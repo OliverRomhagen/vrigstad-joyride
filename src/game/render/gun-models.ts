@@ -1,0 +1,836 @@
+// The guns in the hand (#1105): each weapon drawn as its drafted paintball model instead of the placeholder box. A
+// build (sim/gun-builds.ts) names a part per slot, which is put together here as the workshop draft does it
+// (docs/plans/paintball-pistol/workshop.ts), less what flickers at the chase camera's distance (the trigger, iron
+// sights, the clamp rings) and with its thin parts thickened (gun-parts.ts). The minigun is the draft's six-barrel
+// sketch instead. Every body has the same mounting points and the same two fittings, so any part fits any body; the
+// fittings, clamps and brackets take the body maker's trim colour.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { AMMOS, AmmoId } from '#game/sim/ammo';
+import {
+  GUN_BUILDS,
+  GunBarrel,
+  GunBody,
+  type GunBuild,
+  GunCharm,
+  GunFeed,
+  GunPower,
+  GunSight,
+  GunUnder,
+} from '#game/sim/gun-builds';
+import { WeaponId } from '#game/sim/shots';
+import { col } from '#world/three-legacy';
+import {
+  ARMY,
+  ASH,
+  BALL_R_M,
+  BARE_STEEL,
+  BEECH,
+  BORE,
+  BRASS,
+  balls,
+  box,
+  FIRE_RED,
+  GAS_GREEN,
+  GASOL_BLUE,
+  GOLD_LEAF,
+  GOLD_PEA,
+  GUN_GLASS,
+  type GunPart,
+  grip,
+  HOSE_DARK,
+  HOSE_R_M,
+  HUNTER_GREEN,
+  hose,
+  IRON,
+  KIOSK_RED,
+  KIOSK_TRIM,
+  KIOSK_YELLOW,
+  LEATHER,
+  LENS,
+  type Point,
+  RUST,
+  SHEET,
+  SKROT_TRIM,
+  STEEL,
+  STEEL_LIGHT,
+  slab,
+  TAPE,
+  THIN_R_M,
+  TWINE,
+  tubeY,
+  tubeZ,
+  WALNUT,
+  WELD,
+  WOOD,
+} from './gun-parts';
+import { bakeInkEdges } from './ink-edges';
+import { mergeGeo, paintMat } from './models';
+import { GunHold, type GunLook } from './shot-fx';
+import { INK_CREASE_DEG } from './toon-style';
+
+// ---------- mounting points, shared by every body ----------
+
+/** Where a body takes its parts. Every body has all of them, which is what lets any part fit it. */
+interface Mounts {
+  muzzle: Point; // the barrel starts here and runs towards -z
+  deck: Point; // the middle of the body's top, where the glass stands
+  port: Point; // where the power's hose goes in: low on the right, at the back
+  bottomY: number; // the body's lowest edge, which the hose runs along
+  side: number; // the body's half width (m)
+  charm: Point; // where a charm hangs, on the left side
+  trim: string; // the maker's trim: fittings, clamps, straps and scope risers
+}
+
+interface Piece {
+  parts: GunPart[];
+  ammo?: GunPart[]; // the balls in the glass, kept out of the dirt so they stay bright
+  glass?: THREE.BufferGeometry;
+}
+
+// the two fittings every body has, in its trim: a six-sided collar the barrel plugs into, a socket the glass stands in
+const fittings = (m: Mounts): GunPart[] => [
+  [tubeZ(m.muzzle[2] + 0.004, m.muzzle[2] - 0.008, 0.02, 0.02, m.muzzle[1], 6), m.trim],
+  [tubeY(m.deck[1] - 0.005, m.deck[1] + 0.005, 0.032, 0.032, m.deck[2], 6), m.trim],
+];
+
+// ---------- bodies: the maker's piece, its grip and its mounting points ----------
+
+// Jaktlaget's outline, which Smedjan shares: a long stock reaching back over the shoulder
+const RIFLE_OUTLINE: [number, number][] = [
+  [0.36, 0.064],
+  [0.13, 0.07],
+  [0.05, 0.075],
+  [-0.075, 0.075],
+  [-0.082, 0.058],
+  [-0.072, 0.042],
+  [0.07, 0.03],
+  [0.36, -0.08],
+];
+const rifleMounts = (trim: string): Mounts => ({
+  muzzle: [0, 0.088, -0.07],
+  deck: [0, 0.104, -0.01],
+  port: [0.014, 0.075, 0.05],
+  bottomY: 0.042,
+  side: 0.02,
+  charm: [-0.024, 0.0, 0.2],
+  trim,
+});
+// the rifles' sling, of baler twine on Jaktlaget's
+const rifleSling = (colour: string): GunPart => [
+  hose(
+    [
+      [0, -0.055, 0.29],
+      [0.004, -0.13, 0.13],
+      [0.004, -0.12, -0.02],
+      [0, 0.03, -0.065],
+    ],
+    THIN_R_M,
+  ),
+  colour,
+];
+
+function body(kind: GunBody, gold: boolean): Piece & { mounts: Mounts } {
+  const paint = (colour: string) => (gold ? GOLD_LEAF : colour);
+  switch (kind) {
+    case GunBody.KIOSKEN:
+      return {
+        parts: [
+          [
+            slab(
+              [
+                [0.08, 0.03],
+                [0.086, 0.09],
+                [0.07, 0.104],
+                [-0.095, 0.104],
+                [-0.11, 0.09],
+                [-0.11, 0.042],
+                [-0.08, 0.03],
+              ],
+              0.03,
+              0.008,
+            ),
+            paint(KIOSK_RED),
+          ],
+          [box(0.064, 0.012, 0.15, 0, 0.06, -0.012), KIOSK_YELLOW],
+          ...grip(KIOSK_YELLOW),
+        ],
+        mounts: {
+          muzzle: [0, 0.066, -0.11],
+          deck: [0, 0.112, -0.01],
+          port: [0.026, 0.04, 0.07],
+          bottomY: 0.03,
+          side: 0.03,
+          charm: [-0.034, 0.04, 0.07],
+          trim: KIOSK_TRIM,
+        },
+      };
+    case GunBody.SKROTEN:
+      return {
+        parts: [
+          [
+            slab(
+              [
+                [0.085, 0.036],
+                [0.091, 0.09],
+                [0.081, 0.1],
+                [-0.02, 0.1],
+                [-0.02, 0.036],
+              ],
+              0.028,
+              0.006,
+            ),
+            paint(SHEET),
+          ],
+          [
+            slab(
+              [
+                [-0.02, 0.036],
+                [-0.02, 0.1],
+                [-0.105, 0.1],
+                [-0.115, 0.09],
+                [-0.115, 0.036],
+              ],
+              0.028,
+              0.006,
+            ),
+            paint(RUST),
+          ],
+          [box(0.06, 0.07, 0.007, 0, 0.068, -0.02), WELD],
+          [box(0.044, 0.14, 0.052, 0, -0.035, 0.045), STEEL],
+          [box(0.05, 0.07, 0.04, 0, -0.04, 0.045), WOOD],
+        ],
+        mounts: {
+          muzzle: [0, 0.068, -0.115],
+          deck: [0, 0.106, -0.01],
+          port: [0.024, 0.046, 0.08],
+          bottomY: 0.036,
+          side: 0.028,
+          charm: [-0.032, 0.045, 0.075],
+          trim: SKROT_TRIM,
+        },
+      };
+    case GunBody.JAKTLAGET:
+      return {
+        parts: [
+          [slab(RIFLE_OUTLINE, 0.02, 0.006), gold ? GOLD_LEAF : WALNUT],
+          [box(0.038, 0.15, 0.012, 0, -0.008, 0.368), HUNTER_GREEN],
+          [tubeZ(0.05, -0.07, 0.016, 0.016, 0.088), STEEL],
+          rifleSling(TWINE),
+          ...grip(gold ? WALNUT : BEECH),
+        ],
+        mounts: rifleMounts(HUNTER_GREEN),
+      };
+    case GunBody.SMEDJAN:
+      // Jaktlaget's outline from the smithy: a pale ash stock, black iron for the action, the butt plate and the trim,
+      // and a leather sling, as baler twine is Jaktlaget's own thread
+      return {
+        parts: [
+          [slab(RIFLE_OUTLINE, 0.02, 0.006), ASH],
+          [box(0.038, 0.15, 0.012, 0, -0.008, 0.368), IRON],
+          [tubeZ(0.05, -0.07, 0.016, 0.016, 0.088), IRON],
+          rifleSling(LEATHER),
+          ...grip(ASH),
+        ],
+        mounts: rifleMounts(IRON),
+      };
+  }
+}
+
+// ---------- barrels ----------
+
+const DOUBLE_FLARE_M = 0.05, // the shotgun's two muzzles flare over their last 5 cm
+  DOUBLE_FLARE_R_M = 0.03; // to this much wider, a short funnel each
+
+function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: number } {
+  const [, y, z] = m.muzzle,
+    bore = (x: number, r: number, end: number, dy = 0): GunPart => [
+      tubeZ(end - 0.0005, end - 0.0015, r, r, y + dy).translate(x, 0, 0),
+      BORE,
+    ];
+  switch (kind) {
+    case GunBarrel.SHORT: {
+      const end = z - 0.12;
+      return {
+        parts: [[tubeZ(z, end, 0.015, 0.015, y), STEEL], bore(0, 0.011, end)],
+        endZ: end,
+        topY: y + 0.015,
+      };
+    }
+    case GunBarrel.LONG: {
+      const end = z - 0.36;
+      return {
+        parts: [
+          [tubeZ(z, end, 0.011, 0.011, y), STEEL],
+          [tubeZ(end + 0.02, end - 0.004, 0.015, 0.015, y), STEEL_LIGHT],
+          bore(0, 0.007, end - 0.004),
+        ],
+        endZ: end,
+        topY: y + 0.011,
+      };
+    }
+    case GunBarrel.DOUBLE: {
+      const end = z - 0.14,
+        r = 0.012,
+        flareFrom = end + DOUBLE_FLARE_M;
+      return {
+        parts: [
+          ...[-0.013, 0.013].flatMap((x): GunPart[] => [
+            [tubeZ(z, flareFrom, r, r, y).translate(x, 0, 0), STEEL],
+            [tubeZ(flareFrom, end, r, r + DOUBLE_FLARE_R_M, y).translate(x, 0, 0), STEEL],
+            bore(x, r + DOUBLE_FLARE_R_M - 0.004, end),
+          ]),
+          // the band that holds the two together, behind the flares
+          [box(0.058, 0.03, 0.01, 0, y, flareFrom + 0.016), m.trim],
+        ],
+        endZ: end,
+        topY: y + r,
+      };
+    }
+    case GunBarrel.SPRING: {
+      const end = z - 0.15;
+      return {
+        parts: [
+          // the rod runs on through the coils, a guide the spring sits on
+          [tubeZ(z, end + 0.001, 0.015, 0.015, y), STEEL],
+          ...[0, 1, 2, 3].map(
+            (i): GunPart => [
+              // coils thicker than the draft's, which flickered at the chase camera's distance
+              new THREE.TorusGeometry(0.02, 0.005, 6, 14).translate(0, y, end + 0.046 - i * 0.014),
+              BRASS,
+            ],
+          ),
+          bore(0, 0.011, end + 0.001),
+        ],
+        endZ: end,
+        topY: y + 0.022,
+      };
+    }
+  }
+}
+
+// ---------- the ammo glass, on the deck ----------
+
+function feed(kind: GunFeed, m: Mounts, colours: readonly string[]): Piece {
+  const [, deckY, deckZ] = m.deck,
+    filled = (spots: readonly Point[], radiusM = BALL_R_M) =>
+      spots.flatMap((spot, i) => balls([spot], colours[i % colours.length], radiusM));
+  switch (kind) {
+    case GunFeed.TUBE: {
+      const r = 0.02,
+        y = deckY + r + 0.009;
+      return {
+        glass: tubeZ(deckZ + 0.06, deckZ - 0.06, r, r, y),
+        parts: [
+          [tubeZ(deckZ + 0.072, deckZ + 0.058, r + 0.003, r + 0.003, y), m.trim],
+          [tubeZ(deckZ - 0.058, deckZ - 0.072, r + 0.003, r + 0.003, y), m.trim],
+          ...[0.035, -0.035].map((dz): GunPart => [box(0.03, 0.016, 0.012, 0, deckY + 0.005, deckZ + dz), STEEL_LIGHT]),
+        ],
+        ammo: filled([0.034, 0, -0.034].map((dz): Point => [0, y - r + BALL_R_M + 0.002, deckZ + dz])),
+      };
+    }
+    case GunFeed.JAR: {
+      const r = 0.036,
+        y0 = deckY + 0.008,
+        y1 = y0 + 0.07,
+        ring = (y: number, turn: number): Point[] =>
+          [0, 1, 2].map((i): Point => {
+            const a = turn + (i * Math.PI * 2) / 3;
+            return [Math.sin(a) * 0.018, y, deckZ + Math.cos(a) * 0.018];
+          });
+      return {
+        glass: tubeY(y0, y1, r, r, deckZ),
+        parts: [
+          [tubeY(deckY - 0.002, y0 + 0.006, r + 0.004, r + 0.004, deckZ), STEEL_LIGHT],
+          [tubeY(y1 - 0.004, y1 + 0.012, 0.04, 0.04, deckZ), m.trim],
+        ],
+        ammo: filled([...ring(y0 + 0.022, 0), ...ring(y0 + 0.046, Math.PI / 3)]),
+      };
+    }
+    case GunFeed.JAM_JAR: {
+      // screwed in by its lid, the jar standing on it: two big shots
+      const r = 0.03,
+        y0 = deckY + 0.012,
+        y1 = y0 + 0.07;
+      return {
+        glass: tubeY(y0, y1, r, r, deckZ),
+        parts: [[tubeY(deckY - 0.002, y0, r + 0.003, r + 0.003, deckZ), FIRE_RED]],
+        ammo: filled(
+          [y0 + 0.02, y0 + 0.05].map((y, i): Point => [i ? 0.006 : -0.005, y, deckZ + (i ? -0.004 : 0.004)]),
+          0.018,
+        ),
+      };
+    }
+  }
+}
+
+// ---------- power, under the barrel ----------
+
+const POWER_R_M: Record<GunPower, number> = {
+    [GunPower.CARTRIDGE]: 0.014,
+    [GunPower.BOTTLE]: 0.02,
+    [GunPower.GASOL]: 0.024,
+  },
+  POWER_LENGTH_M: Record<GunPower, number> = {
+    [GunPower.CARTRIDGE]: 0.08,
+    [GunPower.BOTTLE]: 0.1,
+    [GunPower.GASOL]: 0.07,
+  },
+  // each power's body and cap
+  POWER_PAINT: Record<GunPower, [body: string, cap: string]> = {
+    [GunPower.CARTRIDGE]: [BARE_STEEL, STEEL],
+    [GunPower.BOTTLE]: [GAS_GREEN, BRASS],
+    [GunPower.GASOL]: [GASOL_BLUE, BRASS],
+  };
+
+function power(kind: GunPower, m: Mounts): Piece & { frontZ: number; bottomY: number } {
+  const [, my, mz] = m.muzzle,
+    r = POWER_R_M[kind],
+    len = POWER_LENGTH_M[kind],
+    y = my - 0.034 - r,
+    z0 = mz + 0.005,
+    z1 = z0 - len,
+    // the hose: from the valve, low along the body's right edge, into the port at the back
+    route: Point[] = [
+      [0.012, y, z0 + 0.014],
+      [0.016, y + 0.006, z0 + 0.024],
+      [m.side + 0.006, m.bottomY + 0.004, m.muzzle[2] + 0.04],
+      [m.side + 0.006, m.bottomY + 0.004, m.port[2] - 0.03],
+      m.port,
+    ],
+    // a link up to the barrel in the trim; the draft's thin ring round the power is left out, as it flickers
+    strap: GunPart = [box(0.008, my - y - r, 0.008, 0, (my + y + r) / 2 - 0.006, z0 - len / 2), m.trim],
+    bottle = (colour: string, cap: string): GunPart[] => [
+      [tubeZ(z0, z1, r, r, y), colour],
+      [new THREE.SphereGeometry(r, 12, 6).translate(0, y, z1), colour],
+      [tubeZ(z0, z0 + 0.018, r * 0.6, r * 0.6, y, 8), cap],
+    ];
+  return {
+    parts: [...bottle(...POWER_PAINT[kind]), [hose(route, HOSE_R_M), HOSE_DARK], strap],
+    frontZ: z1 - r,
+    bottomY: y - r,
+  };
+}
+
+// ---------- sights, on the barrel just in front of the body ----------
+
+/** A sight, and its feet: where it stands on the barrel, for the risers that reach down to it. */
+function sight(kind: GunSight, m: Mounts, barrelTopY: number, barrelEndZ: number): Piece & { feet: Point[] } {
+  // iron sights are a few pixels in play, where they flicker: the game's model leaves them out
+  if (kind === GunSight.NONE || kind === GunSight.IRON) return { parts: [], feet: [] };
+  const z0 = m.muzzle[2] - 0.016,
+    big = kind === GunSight.SUPER,
+    r = big ? 0.016 : 0.009,
+    rise = 0.026, // tall risers, so a scope never reads as a second barrel
+    y = barrelTopY + rise + r,
+    z1 = z0 - (big ? 0.2 : 0.12),
+    // the front riser stays over the barrel, even where the scope reaches past a short one
+    feet: Point[] = [z0 - 0.025, Math.max(z1 + 0.025, barrelEndZ + 0.015)].map((z): Point => [0, barrelTopY, z]);
+  return {
+    parts: [
+      [tubeZ(z0, z1, r, r, y), STEEL],
+      [tubeZ(z1, z1 - 0.03, r, r + 0.008, y), BRASS],
+      [tubeZ(z0 + 0.02, z0, r + 0.005, r, y), BRASS],
+      [tubeZ(z0 + 0.0205, z0 + 0.0215, r + 0.002, r + 0.002, y), LENS], // the lens, at the back
+      ...feet.map(([, , z]): GunPart => [box(0.008, y - barrelTopY, 0.012, 0, (y + barrelTopY) / 2, z), m.trim]),
+      // the super scope's aerial, a pea on its tip, thicker than the draft's so it reads in play: its shots will home
+      ...(big
+        ? ([
+            [tubeY(y + r - 0.002, y + r + 0.09, 0.005, 0.004, z1 + 0.04, 6), BRASS],
+            [new THREE.IcosahedronGeometry(0.012, 1).translate(0, y + r + 0.098, z1 + 0.04), GOLD_PEA],
+          ] as GunPart[])
+        : []),
+    ],
+    feet,
+  };
+}
+
+// ---------- under the barrel, at the front of the power ----------
+
+function under(kind: GunUnder, z: number, y: number, trim: string): Piece {
+  if (kind === GunUnder.NONE) return { parts: [] };
+  return {
+    parts: [
+      ...[-1, 1].map(
+        (side): GunPart => [
+          hose(
+            [
+              [side * 0.008, y, z],
+              [side * 0.06, y - 0.12, z - 0.03],
+            ],
+            THIN_R_M,
+          ),
+          STEEL,
+        ],
+      ),
+      [box(0.03, 0.012, 0.014, 0, y - 0.002, z), trim],
+    ],
+  };
+}
+
+// ---------- charms ----------
+
+function charm(kind: GunCharm, m: Mounts): Piece {
+  if (kind === GunCharm.NONE) return { parts: [] };
+  const [x, y, z] = m.charm,
+    to: Point = [x - 0.006, y - 0.052, z];
+  // a wooden duck call on baler twine
+  return {
+    parts: [
+      [hose([[x, y, z], [(x + to[0]) / 2 - 0.004, (y + to[1]) / 2, (z + to[2]) / 2 + 0.006], to], THIN_R_M), TWINE],
+      [tubeZ(z + 0.03, z - 0.02, 0.009, 0.006, y - 0.06, 10).translate(x - 0.006, 0, 0), BEECH],
+      [tubeZ(z + 0.034, z + 0.03, 0.011, 0.011, y - 0.06, 10).translate(x - 0.006, 0, 0), HUNTER_GREEN],
+    ],
+  };
+}
+
+// ---------- the grit: dirt painted into the vertex colours once, when it's built ----------
+
+// a repeatable 0..1 from a position, for blotches: the same place always gets the same dirt
+const hash = (x: number, y: number, z: number) => {
+  const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** Darkens a merged geometry's colours: grime low down, wear where the hand goes, blotches here and there. */
+function dirty(geometry: THREE.BufferGeometry, bounds: THREE.Box3) {
+  const pos = geometry.attributes.position,
+    colour = geometry.attributes.color,
+    height = Math.max(0.001, bounds.max.y - bounds.min.y);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i),
+      low = 0.78 + 0.22 * Math.min(1, (y - bounds.min.y) / height),
+      handled = Math.hypot(y + 0.03, z - 0.06) < 0.06 ? 0.85 : 1,
+      k = low * handled * (0.94 + 0.12 * hash(x, y, z));
+    colour.setXYZ(i, colour.getX(i) * k, colour.getY(i) * k, colour.getZ(i) * k);
+  }
+  colour.needsUpdate = true;
+}
+
+// ---------- brackets: what holds a hanging part to the gun ----------
+
+const BRACKET_MIN_M = 0.002, // a smaller gap is a touch, and needs no bracket
+  BRACKET_MAX_M = 0.12, // a longer one finds nothing worth hanging from
+  UNDER_REACH_M = 0.013, // about a pair of legs' block's half width
+  FOOT_REACH_M = 0.004; // the half width of a sight's riser
+/** The axis a bracket runs along, as an index into a point. */
+const Axis = { X: 0, Y: 1 } as const;
+type Axis = (typeof Axis)[keyof typeof Axis];
+// where else to look, beside a bracket's end (m, along the two other axes): either side of the gap between two turns
+// of a spring, and either side of the gap between two barrels side by side
+const RAY_OFFSETS_M: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0, 0.006],
+  [0, -0.006],
+  [-0.012, 0],
+  [0.012, 0],
+  [-0.024, 0],
+  [0.024, 0],
+];
+const _solid = new THREE.Mesh(undefined, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })),
+  _raycaster = new THREE.Raycaster(),
+  _from = new THREE.Vector3(),
+  _way = new THREE.Vector3();
+
+const boxAt = (sizes: number[], at: number[]) => box(sizes[0], sizes[1], sizes[2], at[0], at[1], at[2]);
+
+/**
+ * A strut and a saddle in the maker's trim, from a part's end at `from` along `axis`, `way` (1 or -1), to the first
+ * surface of `hosts`, where the part would otherwise float; nothing where it already touches. Any part fits any body,
+ * so a part placed for one barrel can end up over or under nothing on another: the workshop bridges it, as a village
+ * gunsmith would (the draft's bracket, workshop.ts, says how the rays decide).
+ */
+function bracket(from: Point, axis: Axis, way: 1 | -1, reachM: number, hosts: GunPart[], trim: string): GunPart[] {
+  const across = axis === Axis.X ? [1, 2] : [0, 2];
+  _solid.geometry = mergeGeo(hosts);
+  _way.set(0, 0, 0).setComponent(axis, way);
+  let gap = Number.POSITIVE_INFINITY,
+    foot = [...from],
+    touching = false;
+  for (const [a, b] of RAY_OFFSETS_M) {
+    const start = [...from];
+    start[across[0]] += a;
+    start[across[1]] += b;
+    _from.fromArray(start).setComponent(axis, start[axis] - 0.001 * way);
+    _raycaster.set(_from, _way);
+    const hit = _raycaster.intersectObject(_solid, false)[0];
+    if (!hit) continue;
+    const found = hit.distance - 0.001,
+      within = Math.hypot(a, b) <= reachM;
+    // a surface met from behind: the ray began inside a host, so the end is held there
+    if (hit.face && hit.face.normal.dot(_way) > 0) touching ||= within;
+    else if (found < BRACKET_MIN_M && within) touching = true;
+    // a surface just beside the end: the strut is as short as a bracket gets
+    else if (found < gap) [gap, foot] = [Math.max(found, BRACKET_MIN_M), start];
+  }
+  _solid.geometry.dispose();
+  if (touching || gap > BRACKET_MAX_M) return [];
+  const along = (size: number, others: number[]) => {
+      const sizes = [0, 0, 0];
+      sizes[axis] = size;
+      [sizes[across[0]], sizes[across[1]]] = others;
+      return sizes;
+    },
+    at = (distance: number) => foot.map((v, i) => (i === axis ? v + way * distance : v)),
+    parts: GunPart[] = [
+      [boxAt(along(gap, [0.008, 0.008]), at(gap / 2)), trim],
+      [boxAt(along(0.004, [0.022, 0.016]), at(gap - 0.002)), trim],
+    ],
+    aside = foot.map((v, i) => v - from[i]);
+  // the crossbar, from the end out to the strut's foot
+  if (aside.some(v => v !== 0))
+    parts.push([
+      boxAt(
+        aside.map(v => Math.abs(v) + 0.008),
+        foot.map((v, i) => v - aside[i] / 2),
+      ),
+      trim,
+    ]);
+  return parts;
+}
+
+// ---------- a build, put together ----------
+
+/** A gun's paint, the balls in its glass, the glass, and its muzzle, in the workshop's frame (muzzle -z, top +y). */
+interface Assembled {
+  paint: GunPart[];
+  ammo: GunPart[];
+  glass: THREE.BufferGeometry[];
+  muzzle: Point;
+}
+
+const ammoColours = (id: AmmoId): readonly string[] => AMMOS.find(ammo => ammo.id === id)?.colours ?? [];
+
+function assemble(build: GunBuild): Assembled {
+  const b = body(build.body, build.gold),
+    m = b.mounts,
+    br = barrel(build.barrel, m),
+    fd = feed(build.feed, m, ammoColours(build.ammo)),
+    pw = power(build.power, m),
+    st = sight(build.sight, m, br.topY, br.endZ),
+    // under the power's nose or just behind the barrel's end, whichever is further forward, level with the power's
+    // underside, where the hand clears it; a bracket holds it up to whatever is above
+    underAt: Point = [0, pw.bottomY, Math.max(pw.frontZ, br.endZ + 0.03) - 0.01],
+    un = under(build.under, underAt[2], underAt[1], m.trim),
+    ch = charm(build.charm, m),
+    held = [...fittings(m), ...b.parts];
+  return {
+    paint: [
+      ...held,
+      ...br.parts,
+      ...fd.parts,
+      ...pw.parts,
+      ...st.parts,
+      ...st.feet.flatMap(foot => bracket(foot, Axis.Y, -1, FOOT_REACH_M, [...held, ...br.parts], m.trim)),
+      ...(un.parts.length
+        ? [...un.parts, ...bracket(underAt, Axis.Y, 1, UNDER_REACH_M, [...held, ...br.parts, ...pw.parts], m.trim)]
+        : []),
+      // an eyelet from the body's side out to where the charm's string starts
+      ...(ch.parts.length ? [...ch.parts, ...bracket(m.charm, Axis.X, 1, 0, b.parts, m.trim)] : []),
+    ],
+    ammo: fd.ammo ?? [],
+    glass: fd.glass ? [fd.glass] : [],
+    muzzle: [0, m.muzzle[1], br.endZ],
+  };
+}
+
+// ---------- the minigun: the draft's six-barrel sketch ----------
+
+// a heavy rotary gun carried from the hip, worn rather than shiny: gunmetal with a mismatched plate bolted on, rust
+// where the paint went, gaffer tape round the barrels, an army ammo can of paintballs on a feed chute
+const MINIGUN = {
+  Y: 0.09, // the barrels' axis, above the grip
+  BARREL_R: 0.02, // each barrel's radius: fat, so the bundle reads from the chase camera
+  BUNDLE_R: 0.06, // the barrels' circle, nearly the drum's width
+  REAR_Z: -0.38, // where the barrels leave the motor's drum
+  MUZZLE_Z: -1.02,
+};
+
+// six barrels round the z axis at y, from z0 forward to z1, on a spindle, each with its bore at the front
+function barrelBundle(z0: number, z1: number, y: number): GunPart[] {
+  return [
+    ...Array.from({ length: 6 }, (_, i): GunPart[] => {
+      const a = (i / 6) * Math.PI * 2,
+        x = Math.cos(a) * MINIGUN.BUNDLE_R,
+        dy = Math.sin(a) * MINIGUN.BUNDLE_R;
+      return [
+        [tubeZ(z0, z1, MINIGUN.BARREL_R, MINIGUN.BARREL_R, y).translate(x, dy, 0), STEEL],
+        [tubeZ(z1, z1 - 0.004, MINIGUN.BARREL_R * 0.6, MINIGUN.BARREL_R * 0.6, y).translate(x, dy, 0), BORE],
+      ];
+    }).flat(),
+    [tubeZ(z0, z1 + 0.02, 0.012, 0.012, y), IRON], // the spindle they turn on
+  ];
+}
+
+function minigun(): Assembled {
+  const { Y: y, REAR_Z: rearZ, MUZZLE_Z: muzzleZ } = MINIGUN,
+    colours = ammoColours(AmmoId.PANG),
+    band = (z: number, r: number, colour: string): GunPart => [tubeZ(z, z - 0.03, r, r, y), colour];
+  return {
+    paint: [
+      // the receiver, gunmetal, with a mismatched sheet bolted over the back and rust where the paint went
+      [box(0.13, 0.14, 0.3, 0, y, -0.05), IRON],
+      [box(0.134, 0.06, 0.09, 0, y + 0.025, 0.03), SHEET],
+      [box(0.136, 0.022, 0.05, 0, y - 0.045, -0.13), RUST],
+      [box(0.06, 0.012, 0.08, 0, y + 0.08, -0.3), RUST],
+      ...grip(HOSE_DARK),
+      // the motor's drum behind the barrels, a band of the bolted-on sheet round it
+      [tubeZ(-0.2, rearZ, 0.08, 0.08, y), IRON],
+      [tubeZ(-0.25, -0.28, 0.083, 0.083, y), SHEET],
+      ...barrelBundle(rearZ, muzzleZ, y),
+      band(-0.66, 0.085, IRON),
+      [tubeZ(-0.8, -0.85, 0.083, 0.083, y), TAPE], // gaffer tape where a band went missing
+      band(muzzleZ + 0.04, 0.086, IRON),
+      // the carry handle on two posts, its bar wrapped in tape
+      [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, 0.02), STEEL],
+      [tubeY(y + 0.07, y + 0.16, 0.01, 0.01, -0.26), STEEL],
+      [tubeZ(0.04, -0.28, 0.012, 0.012, y + 0.16), STEEL],
+      [tubeZ(-0.04, -0.2, 0.017, 0.017, y + 0.16), TAPE],
+      // a front grip under the drum, for the other hand
+      [box(0.04, 0.03, 0.05, 0, y - 0.085, -0.3), IRON],
+      [tubeY(y - 0.21, y - 0.09, 0.017, 0.017, -0.3), HOSE_DARK],
+      // the ammo can on the left, its lid open, a chute feeding the paintballs into the receiver
+      [box(0.09, 0.1, 0.14, -0.13, y - 0.08, -0.08), ARMY],
+      [new THREE.BoxGeometry(0.006, 0.08, 0.14).rotateZ(0.6).translate(-0.195, y, -0.08), ARMY],
+      [
+        hose(
+          [
+            [-0.13, y - 0.03, -0.14],
+            [-0.14, y + 0.06, -0.21],
+            [-0.066, y + 0.05, -0.19],
+          ],
+          0.02,
+        ),
+        HOSE_DARK,
+      ],
+    ],
+    // in the open can, not behind glass
+    ammo: (
+      [
+        [-0.14, y - 0.022, -0.08],
+        [-0.11, y - 0.018, -0.05],
+        [-0.12, y - 0.02, -0.11],
+        [-0.15, y - 0.016, -0.03],
+      ] as Point[]
+    ).flatMap((spot, i) => balls([spot], colours[i % colours.length])),
+    glass: [],
+    muzzle: [0, y, muzzleZ],
+  };
+}
+
+// ---------- into the hand ----------
+
+// Where the game's arm meets the gun, in the workshop's frame: preview.html holds the arm (0.14 × 0.16 m, as
+// person-body.ts builds it) straight out along +z with its axis at y = -0.045 and the hand from z = 0.01 to 0.11, round
+// the grip. The arm's end, ARM_M from the shoulder, is the hand's front: the gun is placed so this point lies there.
+const HAND_FRONT_M: Point = [0, -0.045, 0.01];
+// one-handed guns are drawn bigger than drafted, so they read at the chase camera's distance; long guns as drafted,
+// and the minigun too: its size is its joke
+const ONE_HANDED_K = 1.4;
+const HAND_SCALE: Partial<Record<WeaponId, number>> = {
+  [WeaponId.ARTPUFFRA]: ONE_HANDED_K,
+  [WeaponId.PICKADOLL]: ONE_HANDED_K,
+  [WeaponId.KPISTEN]: ONE_HANDED_K,
+};
+
+/** A weapon's model, built once: its opaque geometry, its glass (null with none), and its muzzle, in the hand's frame. */
+interface GunModel {
+  readonly paint: THREE.BufferGeometry;
+  readonly glass: THREE.BufferGeometry | null;
+  readonly muzzleM: Point;
+}
+const madeModels = new Map<WeaponId, GunModel>();
+
+const assembled = (weapon: WeaponId): Assembled | null => {
+  if (weapon === WeaponId.MINIGUN) return minigun();
+  const build = GUN_BUILDS[weapon];
+  return build ? assemble(build) : null;
+};
+
+/**
+ * A weapon's model in the hand's frame, built once for the page's life, or null for a weapon with no model. The
+ * paint is dirtied, merged with the clean balls and its ink baked, all before it is turned into the hand: the hand's
+ * front at the origin, the barrel down -y and the gun's top towards -z, which is up while the arm aims.
+ */
+export function gunModel(weapon: WeaponId): GunModel | null {
+  const made = madeModels.get(weapon);
+  if (made) return made;
+  const gun = assembled(weapon);
+  if (!gun) return null;
+  const painted = mergeGeo(gun.paint);
+  painted.computeBoundingBox();
+  dirty(painted, painted.boundingBox as THREE.Box3);
+  const paint = gun.ammo.length ? mergeGeometries([painted, mergeGeo(gun.ammo)]) : painted;
+  bakeInkEdges(paint, INK_CREASE_DEG);
+  const glass = gun.glass.length ? mergeGeometries(gun.glass.map(g => (g.index ? g.toNonIndexed() : g))) : null,
+    k = HAND_SCALE[weapon] ?? 1,
+    // a turn about x, not a mirror: the workshop's -z (the muzzle) to -y, its +y (the top) to -z
+    toHand = new THREE.Matrix4()
+      .makeRotationX(-Math.PI / 2)
+      .multiply(new THREE.Matrix4().makeScale(k, k, k))
+      .multiply(new THREE.Matrix4().makeTranslation(-HAND_FRONT_M[0], -HAND_FRONT_M[1], -HAND_FRONT_M[2]));
+  paint.applyMatrix4(toHand);
+  glass?.applyMatrix4(toHand);
+  paint.computeBoundingSphere();
+  const muzzle = new THREE.Vector3(...gun.muzzle).applyMatrix4(toHand),
+    model = { paint, glass, muzzleM: [muzzle.x, muzzle.y, muzzle.z] as const };
+  madeModels.set(weapon, model);
+  return model;
+}
+
+/** The weapons with a model here, in the order they are built ahead (buildGunsAhead). */
+export const MODELLED_WEAPONS: readonly WeaponId[] = [...(Object.keys(GUN_BUILDS) as WeaponId[]), WeaponId.MINIGUN];
+
+/**
+ * Builds every gun's model ahead of its first look, one each time `later` calls back (an idle moment), so switching
+ * weapons doesn't stop a frame: the eight take about 90 ms together on a laptop, up to 20 ms each, and a phone several
+ * times that. A look asked for before its turn builds it there and then.
+ */
+export function buildGunsAhead(later: (next: () => void) => void) {
+  const queue = [...MODELLED_WEAPONS],
+    step = () => {
+      const weapon = queue.shift();
+      if (weapon) gunModel(weapon);
+      if (queue.length) later(step);
+    };
+  later(step);
+}
+
+// the glass the paintballs wait in, shared by every gun: named so the toon style gives it glass's bands (finishOf)
+const glassMat = new THREE.MeshLambertMaterial({
+  name: 'gun-glass',
+  color: col(GUN_GLASS),
+  transparent: true,
+  opacity: 0.28,
+  depthWrite: false,
+});
+
+/**
+ * One holder's guns: a model of their own for each weapon, made on its first ask, as lookGun moves a model onto the
+ * holder's arm and two holders can't share one. The geometry is shared by everyone (gunModel).
+ */
+export class GunsInHand {
+  private readonly looks = new Map<WeaponId, GunLook | null>();
+
+  constructor(private readonly castsShadow: boolean) {}
+
+  /** The look of `weapon` in this holder's hand, the same object every time, or null for one with no model. */
+  look(weapon: WeaponId): GunLook | null {
+    const seen = this.looks.get(weapon);
+    if (seen !== undefined) return seen;
+    const made = gunModel(weapon);
+    let look: GunLook | null = null;
+    if (made) {
+      const model = new THREE.Group(),
+        paint = new THREE.Mesh(made.paint, paintMat);
+      paint.castShadow = this.castsShadow;
+      model.add(paint);
+      if (made.glass) model.add(new THREE.Mesh(made.glass, glassMat)); // casts no shadow, as a mesh starts
+      look = { model, hold: GunHold.GRIP, muzzleM: made.muzzleM };
+    }
+    this.looks.set(weapon, look);
+    return look;
+  }
+}

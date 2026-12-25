@@ -50,6 +50,22 @@ const PUFF_BALLS = 3,
   PUFF_SPREAD = 0.6; // its balls sit up to this share of its size apart
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
+/** How a gun model sits in the hand (ShotFx.lookGun). */
+export const GunHold = {
+  // its origin at the end of its stock, the barrel down -y, sitting on top of the hand as the box does: Tysta Tora
+  STOCK: 'stock',
+  // its origin at the hand's front, the barrel down -y and its top towards -z, the grip in the fist (gun-models.ts)
+  GRIP: 'grip',
+} as const;
+export type GunHold = (typeof GunHold)[keyof typeof GunHold];
+
+/** A model drawn in the gun's place, how it is held, and where its muzzle is in its own frame (m), when it says. */
+export interface GunLook {
+  readonly model: THREE.Object3D;
+  readonly hold: GunHold;
+  readonly muzzleM?: readonly [x: number, y: number, z: number];
+}
+
 const ARM_M = 0.6, // the player's arm, shoulder to hand (models.ts)
   ARM_HALF_THICK_M = 0.08,
   GUN_GRIP_M = 0.08; // the hand holds the gun this far in from its end
@@ -160,7 +176,7 @@ export class ShotFx {
   private readonly arc: THREE.InstancedMesh;
   private readonly arcEnd: THREE.Mesh;
   private readonly gun: THREE.Mesh;
-  private gunLook: THREE.Object3D | null = null; // a model drawn in the gun's place (lookGun)
+  private gunLook: GunLook | null = null; // a model drawn in the gun's place (lookGun)
   private readonly hookLine: THREE.Mesh; // Entrahaken's line: a box along z, stretched from the hand to the hook
   private isGunAway = false;
   private gunBackM = 0; // how far the last shot's recoil has the gun back along the arm
@@ -592,22 +608,22 @@ export class ShotFx {
   holsterGun(away: boolean) {
     this.isGunAway = away;
     this.gun.visible = !away && !this.gunLook;
-    if (this.gunLook) this.gunLook.visible = !away;
+    if (this.gunLook) this.gunLook.model.visible = !away;
   }
 
   /**
-   * Draws the gun in the hand as `model` instead of the placeholder box, or as the box again (null). The model's
-   * origin is the end of its stock and its barrel runs down -y, as the box lies along the arm; it isn't freed here.
+   * Draws the gun in the hand as `look`'s model instead of the placeholder box, or as the box again (null). Its model
+   * isn't freed here, and is moved onto the arm, so a model is one holder's.
    */
-  lookGun(model: THREE.Object3D | null) {
-    if (model === this.gunLook) return;
-    this.gunLook?.removeFromParent();
-    this.gunLook = model;
-    if (model) {
-      this.gun.parent?.add(model);
+  lookGun(look: GunLook | null) {
+    if (look === this.gunLook) return;
+    this.gunLook?.model.removeFromParent();
+    this.gunLook = look;
+    if (look) {
+      this.gun.parent?.add(look.model);
       // on the box's layers: first person moves the body and its gun to a layer of their own every frame, but only
       // what is on the arm as it ends, so a model taken off meanwhile would come back on that layer, unseen
-      model.traverse(o => {
+      look.model.traverse(o => {
         o.layers.mask = this.gun.layers.mask;
       });
     }
@@ -630,12 +646,17 @@ export class ShotFx {
     const stockY = -ARM_M + GUN_GRIP_M * 2 + backM,
       onTopZ = -(ARM_HALF_THICK_M + this.gunThickM / 2);
     this.gun.position.set(0, stockY - this.gunLengthM / 2, onTopZ);
-    this.gunLook?.position.set(0, stockY, onTopZ);
+    const look = this.gunLook;
+    if (!look) return;
+    // held by its grip in the fist: the model's origin is the hand's front, at the arm's end
+    if (look.hold === GunHold.GRIP) look.model.position.set(0, -ARM_M + backM, 0);
+    else look.model.position.set(0, stockY, onTopZ);
   }
 
   /** Where the gun's far end is, as a distance from the shoulder along the arm (m): a muzzle puff goes there. */
   get gunReachM() {
-    return ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
+    const muzzle = this.gunLook?.muzzleM;
+    return muzzle ? ARM_M - muzzle[1] : ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
   }
 
   /** Draws the fotanglar that lie on the ground. Call it when the list changes. */

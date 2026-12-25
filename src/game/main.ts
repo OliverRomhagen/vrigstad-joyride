@@ -14,6 +14,7 @@ import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
 import { connyParts } from './render/conny-body';
 import { KID_SCALE, lillebrorParts } from './render/lillebror-body';
+import { buildGunsAhead, GunsInHand } from './render/gun-models';
 import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
 import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
@@ -228,7 +229,7 @@ import { Ragdolls } from './ragdolls';
 import type { Melee } from './melee';
 import { throwDriver } from './thrown-driver';
 import { Pickadoll } from './pickadoll';
-import { ShotFx } from './render/shot-fx';
+import { GunHold, ShotFx } from './render/shot-fx';
 import { WeaponSound } from './audio/weapon-sound';
 import type { CrewsLab } from './crews-lab';
 import type { CrewMembers } from './render/crew-members';
@@ -1487,8 +1488,13 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 const RANGE_MUSIC_OWNER = 'range';   // who holds the music slot through a round
 // as Kaparen, his Tysta Tora takes the Älgstudsare's place, and leaves his back while it's in his hand (#1484), and his
 // boarding hook Entrahaken the minigun's (#1494): his own, so his from the start
-const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, model: tystaToraInHand(true) };
-const gunLook = ownRifle ? (weapon: WeaponId | null) => { const held = weapon === ownRifle.weapon; ownRifle.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; return held ? ownRifle.model : null; } : undefined;
+const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, look: { model: tystaToraInHand(true), hold: GunHold.STOCK } };
+// every other weapon with a drafted model is drawn with it (#1105: src/game/render/gun-models.ts), the rest as the box
+const gunsInHand = new GunsInHand(true);
+// their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
+const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next); else setTimeout(next, 100); };
+if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
+const gunLook = (weapon: WeaponId | null) => { if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon) : null; };
 // ---------- melee (lab melee, #2185) ----------
 // with nothing in your hands Fire shoves and Aim kicks (#616), with the shovel Fire swings it (#341); the weapons hand
 // the presses over, and the swing runs on the crowd's steps (updateNpcs)

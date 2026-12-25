@@ -40,7 +40,7 @@ import {
 import type { RenderedCar } from './render/car-meshes';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
-import type { ShotFx } from './render/shot-fx';
+import type { GunLook, ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
 import {
@@ -274,7 +274,7 @@ const ARC_STEP_S = 1 / 20, // the arc has a dot this often along the flight
 const RAISED_S = 1.2, // the arm stays up this long after a shot
   ARM_EASE_PER_S = 18, // the arm follows the aim's pitch this fast (1/s), so crossing something near doesn't flick it
   WIND_UP_RAD = -0.9; // the arm goes back this far while you hold a throw
-// the placeholder gun in the hand, by weapon: its length and thickness (m). No models yet
+// the placeholder gun in the hand, by weapon: its length and thickness (m), for the weapons with no model (gun-models.ts)
 const GUN_M: Record<WeaponId, readonly [number, number]> = {
   [WeaponId.ARTPUFFRA]: [0.5, 0.04],
   [WeaponId.PICKADOLL]: [0.3, 0.08],
@@ -392,8 +392,11 @@ export interface PickadollDeps {
   ownWeapons?: readonly { weapon: WeaponId; replaces: WeaponId }[];
   /** Pulls the vehicle you ride this hard (m/s², along the ground) in every step from now on, until told 0, 0: Entrahaken's tow. */
   tow?(ax: number, az: number): void;
-  /** The model of the gun in your hand for a weapon, or null for the placeholder box; also told when the gun goes away. */
-  gunLook?(weapon: WeaponId | null): Object3D | null;
+  /**
+   * The model of the gun in your hand for a weapon and how it is held, or null for the placeholder box; also told when
+   * the gun goes away. The same look each time for a weapon (ShotFx.lookGun).
+   */
+  gunLook?(weapon: WeaponId | null): GunLook | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
   sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
