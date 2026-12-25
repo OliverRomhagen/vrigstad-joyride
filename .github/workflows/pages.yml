@@ -58,6 +58,8 @@ jobs:
               [ -e "site/play/assets/$f" ] || git show "FETCH_HEAD:play/assets/$f" > "site/play/assets/$f" || rm -f "site/play/assets/$f"
             done
           fi
+          # the blob-less fetch above set this for every later fetch; the deploy's own fetch of gh-pages below gets every blob again
+          git config --unset remote.origin.partialclonefilter || true
       - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
           folder: site
