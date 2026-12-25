@@ -35,6 +35,13 @@ const LOW_SUN_Y = 0.35,
   HIGH_SUN_HALO = 0.5;
 const DISC_DIST_M = 2000; // inside the sky dome (3000 m) and the far plane; nearer things hide the disc
 const DISC_SIZE = 0.19; // the disc sprite's width over its distance: the lab's 29 at 150
+/**
+ * `object`'s draw order. three sorts by the nearest Group's renderOrder before a mesh's own, so the quad's own 1e6
+ * counts only among things with the same group order: this puts it after every Group with a lower one, the
+ * first-person gun's (gun-view.ts, VIEW_ORDER) and its muzzle puff's too, so the glare lightens them as it does the
+ * world
+ */
+const STREAKS_ORDER = 1e6;
 
 export interface SunStreakOptions {
   /** unit direction to the sun; shared, not copied */
@@ -191,13 +198,18 @@ export class SunStreaks {
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
     this.quad.frustumCulled = false;
-    this.quad.renderOrder = 1e6; // after everything else in the frame
+    this.quad.renderOrder = 1e6; // after the disc, in object's order (STREAKS_ORDER)
     this.disc = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: discTexture(), depthWrite: false, fog: false, toneMapped: false }),
     );
     this.disc.scale.setScalar(DISC_DIST_M * DISC_SIZE);
     this.disc.frustumCulled = false;
-    this.object.add(this.disc, this.quad);
+    // the disc in a Group of its own at order 0, so it keeps its place among what is drawn see-through, by distance:
+    // drawn last, it would show over a smoke puff or a window in front of the sun
+    const discOrder = new THREE.Group();
+    discOrder.add(this.disc);
+    this.object.renderOrder = STREAKS_ORDER;
+    this.object.add(discOrder, this.quad);
   }
 
   /**

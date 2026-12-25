@@ -36,6 +36,8 @@ export interface HouseFront {
   atDriveway: boolean;
   /** that driveway's road index, when `atDriveway` */
   drivewayRi?: number;
+  /** and its far end, the one away from the street */
+  drivewayEnd?: { readonly x: number; readonly z: number };
 }
 
 /** The point on a road nearest a given point: how far along the road (m), how far from it (m), and which side. */
@@ -89,9 +91,10 @@ export function nearestHouseStreet(
   return best as (StreetMatch & { ri: number }) | null;
 }
 
-/** A driveway that reaches a house: which one, how close its far end is to the house (m), and where its mouth meets the street (m along it). */
+/** A driveway that reaches a house: which one, its far end and how close that is to the house (m), and where its mouth meets the street (m along it). */
 interface DrivewayMatch {
   di: number;
+  end: { x: number; z: number };
   toHouseM: number;
   alongM: number;
 }
@@ -111,7 +114,7 @@ function drivewayFront(street: RoadLine, side: -1 | 1, x: number, z: number, dri
       // the mouth at the street's edge, on the house's side (or on the centre line, where the driveway joins it)
       if (atStreet.d > ROAD_WIDTH_M[street.c] / 2 + DRIVEWAY_STREET_M || (atStreet.side !== side && atStreet.d > 1))
         continue;
-      best = { di, toHouseM, alongM: atStreet.s };
+      best = { di, end: { x: end[0], z: end[1] }, toHouseM, alongM: atStreet.s };
     }
   }
   return best;
@@ -154,7 +157,7 @@ export function houseFronts(
     if (m && m.toHouseM < (nearestM.get(m.di) ?? Infinity)) nearestM.set(m.di, m.toHouseM);
   return found.map(({ front, driveway: m }) =>
     m && nearestM.get(m.di) === m.toHouseM
-      ? { ...front, alongM: m.alongM, atDriveway: true, drivewayRi: drivewayRis[m.di] }
+      ? { ...front, alongM: m.alongM, atDriveway: true, drivewayRi: drivewayRis[m.di], drivewayEnd: m.end }
       : front,
   );
 }
