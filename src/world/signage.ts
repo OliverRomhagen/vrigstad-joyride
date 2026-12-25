@@ -1,6 +1,6 @@
 // Generic shop signs for the buildings that hold a mapped business or service (#798). Pure: no three.js. Where a sign
-// goes is decided here; src/game/render/signs.ts draws it. The words are Swedish, generic and never a name or a brand
-// from the data (docs/plans/style-and-tone.md): `Livs`, not the supermarket's chain.
+// goes is decided here; src/game/render/signs.ts draws it. What it says is an invented name for its trade
+// (sign-names.ts) or a generic Swedish word, and never a name or a brand from the data (docs/plans/style-and-tone.md).
 
 import {
   CANOPY_W_M,
@@ -39,6 +39,7 @@ import {
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hash01, hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
+import { type SignName, signNames, TradeWord } from '#world/sign-names';
 
 /** a facade shorter than this (m) gets no sign */
 const MIN_FACADE_M = 3.5;
@@ -60,6 +61,9 @@ const SIGN_MARGIN_M = 0.4;
 const SIGN_MIN_W_M = 1.4;
 /** what a sign's width needs, in heights of it: a letter, the margins, and the trade's mark or the turn of the stripes beside them */
 const SIGN_LETTER_H = 0.62,
+  // and a letter of the big and of the small line, where a sign has both
+  SIGN_BIG_LETTER_H = 0.5,
+  SIGN_SMALL_LETTER_H = 0.27,
   SIGN_PAD_H = 0.9,
   SIGN_BESIDE_H = 1.1;
 /** a shopfront's glass leaves this much room for the sign over it (m), where the wall has it */
@@ -124,6 +128,8 @@ export interface Sign {
   poi: number;
   building: number;
   text: string;
+  /** a second line in small letters, or none */
+  small: string | null;
   look: SignLook;
   /** the middle of its face, SIGN_DEPTH_M off the wall (m) */
   x: number;
@@ -161,67 +167,72 @@ const SEVENTIES = [
   { board: 0x5e6e1e, text: 0xfff0c0, stripes: [0xc8501a, 0xf0a020, 0xfff0c0] },
 ];
 
-/** The sign's word and look for a POI, or null where a building needs no sign (a church, a market square, an office). */
-export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: string; style: SignStyle } | null {
+/** The generic word for a POI's trade and its sign's colours, or null where a building needs no sign (a church, a market square, an office). */
+export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: TradeWord; style: SignStyle } | null {
   const s = poi.s;
-  const pick = (text: string, style: SignStyle) => ({ text, style });
+  const pick = (text: TradeWord, style: SignStyle) => ({ text, style });
   switch (poi.k) {
     case PoiKind.FUEL:
-      return pick('Bensin', STYLES.fuel);
+      return pick(TradeWord.FUEL, STYLES.fuel);
     case PoiKind.FOOD_SHOP:
-      return pick({ bakery: 'Bageri', kiosk: 'Kiosk' }[s] ?? 'Livs', STYLES.food);
+      return pick({ bakery: TradeWord.BAKERY, kiosk: TradeWord.KIOSK }[s] ?? TradeWord.GROCERY, STYLES.food);
     case PoiKind.SHOP:
       return pick(
         {
-          hairdresser: 'Frisör',
-          florist: 'Blommor',
-          antiques: 'Antik',
-          charity: 'Second Hand',
-          second_hand: 'Second Hand',
-          fabric: 'Tyg',
-          sports: 'Sport',
-          clothes: 'Kläder',
-        }[s] ?? 'Butik',
+          hairdresser: TradeWord.HAIRDRESSER,
+          florist: TradeWord.FLORIST,
+          antiques: TradeWord.ANTIQUES,
+          charity: TradeWord.SECOND_HAND,
+          second_hand: TradeWord.SECOND_HAND,
+          fabric: TradeWord.FABRIC,
+          sports: TradeWord.SPORTS,
+          clothes: TradeWord.CLOTHES,
+        }[s] ?? TradeWord.SHOP,
         STYLES.shop,
       );
     case PoiKind.PHARMACY:
-      return pick('Apotek', STYLES.pharmacy);
+      return pick(TradeWord.PHARMACY, STYLES.pharmacy);
     case PoiKind.RESTAURANT:
       return pick(
         s === 'pub' || s === 'bar'
-          ? 'Pub'
+          ? TradeWord.PUB
           : poi.t?.cuisine?.split(';').includes('pizza') || /^pizza/.test(poi.t?.cuisine ?? '')
-            ? 'Pizzeria'
+            ? TradeWord.PIZZERIA
             : s === 'fast_food'
-              ? 'Snabbmat'
-              : 'Restaurang',
+              ? TradeWord.FAST_FOOD
+              : TradeWord.RESTAURANT,
         STYLES.eat,
       );
     case PoiKind.CAFE:
-      return pick(s === 'ice_cream' ? 'Glass' : 'Café', STYLES.eat);
+      return pick(s === 'ice_cream' ? TradeWord.ICE_CREAM : TradeWord.CAFE, STYLES.eat);
     case PoiKind.BANK:
-      return pick(s === 'atm' ? 'Bankomat' : 'Bank', STYLES.bank);
+      return pick(s === 'atm' ? TradeWord.ATM : TradeWord.BANK, STYLES.bank);
     case PoiKind.POST:
-      return pick('Post', STYLES.public);
+      return pick(TradeWord.POST, STYLES.public);
     case PoiKind.LIBRARY:
-      return pick('Bibliotek', STYLES.public);
+      return pick(TradeWord.LIBRARY, STYLES.public);
     case PoiKind.SCHOOL:
-      return pick(s === 'kindergarten' ? 'Förskola' : 'Skola', STYLES.public);
+      return pick(s === 'kindergarten' ? TradeWord.PRESCHOOL : TradeWord.SCHOOL, STYLES.public);
     case PoiKind.HEALTH:
       return pick(
-        { dentist: 'Tandläkare', veterinary: 'Veterinär', hospital: 'Sjukhus' }[s] ?? 'Vårdcentral',
+        { dentist: TradeWord.DENTIST, veterinary: TradeWord.VET, hospital: TradeWord.HOSPITAL }[s] ??
+          TradeWord.HEALTH_CENTRE,
         STYLES.health,
       );
     case PoiKind.LODGING:
-      return pick(s === 'hotel' ? 'Hotell' : 'Logi', STYLES.stay);
+      return pick(s === 'hotel' ? TradeWord.HOTEL : TradeWord.LODGING, STYLES.stay);
     case PoiKind.CULTURE:
-      return s === 'museum' ? pick('Museum', STYLES.public) : s === 'gallery' ? pick('Galleri', STYLES.public) : null;
+      return s === 'museum'
+        ? pick(TradeWord.MUSEUM, STYLES.public)
+        : s === 'gallery'
+          ? pick(TradeWord.GALLERY, STYLES.public)
+          : null;
     case PoiKind.CIVIC:
-      return s === 'police' ? pick('Polis', STYLES.public) : null;
+      return s === 'police' ? pick(TradeWord.POLICE, STYLES.public) : null;
     case PoiKind.SERVICE:
-      return s === 'car_wash' ? pick('Biltvätt', STYLES.service) : null;
+      return s === 'car_wash' ? pick(TradeWord.CAR_WASH, STYLES.service) : null;
     case PoiKind.STATION:
-      return pick('Station', STYLES.public);
+      return pick(TradeWord.STATION, STYLES.public);
     default:
       return null; // worship
   }
@@ -507,7 +518,7 @@ function doorClearance(shape: BuildingShape, doors: readonly DoorSpan[]) {
 /**
  * One sign for each POI that is surely in its building (the same OSM element, or inside its footprint: not the nearest-
  * building guess), on the building's facade towards the street, above the ground floor's windows. Several on one
- * facade share it side by side, the ones that don't fit are left out; the same word twice on one building is one sign.
+ * facade share it side by side, the ones that don't fit are left out; the same trade twice on one building is one sign.
  */
 export function planSigns(
   data: WorldData,
@@ -523,8 +534,10 @@ export function planSigns(
     if (p.b === undefined || p.m === PoiMatch.NEAREST || !signFor(p)) return;
     byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
   });
-  const signs: Sign[] = [],
-    streetOf = doorStreets(data, roads); // the street each door faces, as the render code asks it
+  const streetOf = doorStreets(data, roads), // the street each door faces, as the render code asks it
+    planned: ((names: ReadonlyMap<number, SignName>) => void)[] = [],
+    signed: { id: number; word: TradeWord }[] = [],
+    signs: Sign[] = [];
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
     bi++;
@@ -554,31 +567,44 @@ export function planSigns(
       .filter(c => !seen.has(c.sign.text) && seen.add(c.sign.text))
       .slice(0, Math.max(1, Math.floor(facade.len / MIN_SLOT_M)));
     chosen.sort((a, b) => a.p.i - b.p.i); // left to right in a stable order
-    const slot = facade.len / chosen.length;
-    chosen.forEach((c, k) => {
-      // what the word needs, never past its slot
-      const look = signLook(c.p, c.sign.style),
-        beside = look.layout === SignLayout.MARK || look.layout === SignLayout.STRIPES ? SIGN_BESIDE_H : 0,
-        wanted = (c.sign.text.length * SIGN_LETTER_H + SIGN_PAD_H + beside) * h;
-      const w = Math.max(SIGN_MIN_W_M, Math.min(slot - SIGN_MARGIN_M, wanted));
-      const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
-      if (!place) return;
-      const { along, y0, hh } = place;
-      signs.push({
-        poi: c.pi,
-        building: bi,
-        text: c.sign.text,
-        look,
-        x: facade.ax + facade.ux * along + facade.nx * SIGN_DEPTH_M,
-        y: y0 + hh / 2,
-        z: facade.az + facade.uz * along + facade.nz * SIGN_DEPTH_M,
-        nx: facade.nx,
-        nz: facade.nz,
-        w,
-        h: hh,
-      });
-    });
+    for (const c of chosen) signed.push({ id: c.p.i, word: c.sign.text });
+    const slot = facade.len / chosen.length,
+      building = bi;
+    // placed once every building's signs are chosen: only those take one of their trade's few names (signNames)
+    planned.push(names =>
+      chosen.forEach((c, k) => {
+        // what the lettering needs, never past its slot
+        const { text, small = null } = names.get(c.p.i) ?? { text: c.sign.text },
+          look = signLook(c.p, c.sign.style),
+          letters =
+            small === null
+              ? text.length * SIGN_LETTER_H
+              : Math.max(text.length * SIGN_BIG_LETTER_H, small.length * SIGN_SMALL_LETTER_H),
+          beside = look.layout === SignLayout.MARK || look.layout === SignLayout.STRIPES ? SIGN_BESIDE_H : 0,
+          wanted = (letters + SIGN_PAD_H + beside) * h;
+        const w = Math.max(SIGN_MIN_W_M, Math.min(slot - SIGN_MARGIN_M, wanted));
+        const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
+        if (!place) return;
+        const { along, y0, hh } = place;
+        signs.push({
+          poi: c.pi,
+          building,
+          text,
+          small,
+          look,
+          x: facade.ax + facade.ux * along + facade.nx * SIGN_DEPTH_M,
+          y: y0 + hh / 2,
+          z: facade.az + facade.uz * along + facade.nz * SIGN_DEPTH_M,
+          nx: facade.nx,
+          nz: facade.nz,
+          w,
+          h: hh,
+        });
+      }),
+    );
   });
+  const names = signNames(signed);
+  for (const place of planned) place(names);
   return signs;
 }
 

@@ -25,6 +25,7 @@ import {
   outbuildingDoors,
 } from '#world/outbuilding-doors';
 import { RoadNetwork } from '#world/roads';
+import { NAMES_BY_WORD } from '#world/sign-names';
 import {
   planShopfronts,
   planSigns,
@@ -123,6 +124,23 @@ describe('signLook', () => {
 });
 
 describe('planSigns', () => {
+  it('signs a shop with an invented name and what it sells', () => {
+    const [florist] = plan([poi(1, PoiKind.SHOP, 'florist', { n: 'Riktiga Blomman' })]);
+    expect(NAMES_BY_WORD.Blommor).toContainEqual({ text: florist.text, small: florist.small });
+    const [library] = plan([poi(1, PoiKind.LIBRARY, 'library')]);
+    expect(library).toMatchObject({ text: 'Bibliotek', small: null });
+  });
+
+  it('gives names only to the signs it puts up, so a trade twice on one building takes one name', () => {
+    // as many barbers as there are barbers' names in the first building, one sign between them, and one more next door
+    const many = NAMES_BY_WORD.Frisör!.length,
+      barbers = Array.from({ length: many }, (_, i) => poi(i + 1, PoiKind.SHOP, 'hairdresser')),
+      nextDoor = poi(many + 1, PoiKind.SHOP, 'hairdresser', { x: 25, b: 1 }),
+      signs = plan([...barbers, nextDoor], [house(-10, 5, 20, 15), house(15, 5, 20, 15)]);
+    expect(signs).toHaveLength(2);
+    for (const sign of signs) expect(NAMES_BY_WORD.Frisör).toContainEqual({ text: sign.text, small: sign.small });
+  });
+
   it('puts the sign on the wall that faces the street, above the windows, scaled to the wall', () => {
     const [sign] = plan([poi(1, PoiKind.PHARMACY, 'pharmacy', { n: 'Apotek Riktigt', br: 'Kedjan' })]);
     expect(sign).toMatchObject({ text: 'Apotek', nx: 0, nz: -1 });
@@ -191,14 +209,14 @@ describe('planSigns', () => {
     expect(planSigns(data, new Heightfield(data), new RoadNetwork(data, new Heightfield(data)))).toEqual([]);
   });
 
-  it('shares a facade between businesses without overlap, and one word once', () => {
+  it('shares a facade between businesses without overlap, and one trade once', () => {
     const signs = plan([
       poi(1, PoiKind.PHARMACY, 'pharmacy'),
       poi(2, PoiKind.CAFE, 'cafe'),
       poi(3, PoiKind.CAFE, 'ice_cream', { n: 'Annat' }),
       poi(4, PoiKind.CAFE, 'cafe'), // a second Café: one sign
     ]);
-    expect(signs.map(s => s.text)).toEqual(['Apotek', 'Café', 'Glass']);
+    expect(signs.map(s => s.poi)).toEqual([0, 1, 2]);
     const spans = signs.map(s => [s.x - s.w / 2, s.x + s.w / 2]).sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < spans.length; i++) expect(spans[i][0]).toBeGreaterThanOrEqual(spans[i - 1][1]);
     for (const [a, b] of spans) expect(a >= -10 && b <= 10).toBe(true);
@@ -285,7 +303,7 @@ describe('planSigns', () => {
       [poi(1, PoiKind.SHOP, 'florist'), poi(2, PoiKind.FUEL, 'fuel'), poi(3, PoiKind.CAFE, 'cafe')],
       [house(-4, 5, 6, 10)],
     );
-    expect(signs.map(s => s.text).sort()).toEqual(['Bensin', 'Café']);
+    expect(signs.map(s => s.poi).sort()).toEqual([1, 2]); // the fuel and the café
   });
 });
 
