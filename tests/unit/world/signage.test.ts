@@ -16,8 +16,9 @@ import {
   STOREY_M,
   WINDOW_SILL_M,
 } from '#world/buildings';
-import { BuildingKind, type Poi, PoiKind, PoiMatch, type Road, RoadClass, RoadUse } from '#world/data';
+import { BuildingKind, LandUse, type Poi, PoiKind, PoiMatch, type Road, RoadClass, RoadUse } from '#world/data';
 import { Heightfield } from '#world/heightfield';
+import { OUTBUILDING_FRAME_M, type OutbuildingDoor, outbuildingDoors } from '#world/outbuilding-doors';
 import { RoadNetwork } from '#world/roads';
 import { planShopfronts, planSigns, SHOP_MARGIN_M, SHOPFRONT_H_M, signFor } from '#world/signage';
 import { makeWorld } from './fixture';
@@ -198,6 +199,35 @@ describe('planSigns', () => {
       }
     }
     for (const over of overByGable) expect(over).toBeGreaterThan(0); // some doors did fall under the sign's first place
+  });
+
+  it('keeps clear of every door of a workshop: over the loading doors, or beside them under a low roof', () => {
+    // 60 m of wall on industrial land: a loading door in the middle of each half, one with a door for people beside it
+    for (const [h, over] of [
+      [7, true],
+      [3.8, false],
+    ] as const) {
+      const data = makeWorld({
+        b: [house(-30, 5, 60, 15, { h })],
+        r: [street],
+        l: [{ k: LandUse.INDUSTRIAL, p: [-50, 1, 50, 1, 50, 40, -50, 40] }],
+        poi: [poi(1, PoiKind.FUEL, 'fuel'), poi(2, PoiKind.POST, 'post_office')], // no shop, whose glazed front would replace the doors
+      });
+      const field = new Heightfield(data),
+        roads = new RoadNetwork(data, field),
+        doors: OutbuildingDoor[] = [];
+      forEachBuilding(data, field, (shape, i) => doors.push(...(outbuildingDoors(data, roads)(shape, i) ?? [])));
+      expect(doors.map(d => d.kind)).toEqual(['loading', 'loading', 'personnel']);
+      const signs = planSigns(data, field, roads);
+      expect(signs).toHaveLength(2);
+      for (const s of signs)
+        for (const d of doors) {
+          const isOver = s.y - s.h / 2 >= d.heightM + OUTBUILDING_FRAME_M,
+            isBeside = Math.abs(s.x - d.x) >= s.w / 2 + d.widthM / 2 + OUTBUILDING_FRAME_M;
+          expect(isOver || isBeside).toBe(true);
+          if (d.kind === 'loading' && !isBeside) expect(over).toBe(true); // the lower door for people can have the sign over it
+        }
+    }
   });
 
   it('drops what does not fit, the lower priority first', () => {

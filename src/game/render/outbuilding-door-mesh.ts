@@ -42,11 +42,15 @@ const FRAME = col('#f1efe8'),
 /** Whether a wall's colour is a falu red, on which a red door wouldn't show. */
 const isRed = (c: THREE.Color) => c.r > 3 * c.g;
 
-/** Draws one door. `wall` is its building's wall colour, and `groundAt` the ground's height (m). */
+/**
+ * Draws one door. `wall` is its building's wall colour, `roll` (0 to 1) the building's doorRoll, which picks the colour
+ * all its doors of a kind share, and `groundAt` the ground's height (m).
+ */
 export function drawOutbuildingDoor(
   emit: EmitVertex,
   door: OutbuildingDoor,
   wall: THREE.Color,
+  roll: number,
   groundAt: (x: number, z: number) => number,
 ) {
   const { kind, x, z, ux, uz, nx, nz, widthM, heightM } = door,
@@ -56,8 +60,7 @@ export function drawOutbuildingDoor(
     foot = Math.min(...ends) - FOOT_SINK_M,
     ground = Math.max(...ends),
     top = ground + heightM,
-    pick = (choices: readonly THREE.Color[]) =>
-      choices[Math.floor(hash01(Math.round(x * 10), Math.round(z * 10)) * choices.length)],
+    pick = (choices: readonly THREE.Color[]) => choices[Math.floor(roll * choices.length)],
     OUT: Corner = [nx, 0, nz],
     at = (s: number, k: number, y: number): Corner => [x + ux * s + nx * k, y, z + uz * s + nz * k],
     // an upright rectangle from s0 to s1 along the wall and y0 to y1 up, k out from it

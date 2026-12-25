@@ -426,7 +426,7 @@ function houseDrawing(
     const hasDoor = !shopfronts?.has(index) && !noDoorAt.some(s => inPoly(shape.building.p, s.x, s.z));
     // a garage's, a shed's, a barn's or a workshop's own doors, and null for a house, which gets a front door instead
     const ownDoors = hasDoor ? (outbuildingDoorsAt?.(shape, index, roll) ?? null) : null;
-    for (const door of ownDoors ?? []) drawOutbuildingDoor(emit, door, c, hAt);
+    for (const door of ownDoors ?? []) drawOutbuildingDoor(emit, door, c, roll, hAt);
     if (!trimmed(shape)) {
       if (boarded(shape)) untrimmedSeams(skins, shape);
       return;
