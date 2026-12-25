@@ -222,7 +222,7 @@ export class ShotFx {
     this.arc.frustumCulled = false;
     this.arcEnd = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2), pale);
     this.arcEnd.visible = false;
-    // a placeholder gun: one dark box, sized for the weapon held (no models yet)
+    // a placeholder gun: one dark box, sized for the weapon held, for a weapon with no model (lookGun)
     this.gun = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshLambertMaterial({ color: new THREE.Color('#2a2f33').convertSRGBToLinear() }),
@@ -657,6 +657,12 @@ export class ShotFx {
   get gunReachM() {
     const muzzle = this.gunLook?.muzzleM;
     return muzzle ? ARM_M - muzzle[1] : ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
+  }
+
+  /** How far above the arm's middle the barrel runs (m), up while the arm aims: a muzzle puff goes up there too. */
+  get gunAboveArmM() {
+    const muzzle = this.gunLook?.muzzleM;
+    return muzzle ? -muzzle[2] : ARM_HALF_THICK_M + this.gunThickM / 2;
   }
 
   /** Draws the fotanglar that lie on the ground. Call it when the list changes. */

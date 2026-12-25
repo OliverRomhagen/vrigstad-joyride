@@ -1988,13 +1988,16 @@ export class Pickadoll {
       dy = Math.sin(puffPitch),
       dz = -Math.cos(yaw) * cp,
       reach = car ? PUFF_FROM_CAR_M : this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
+      // and up from the arm's middle to the barrel, square to the aim: the barrel sits on top of the fist
+      above = car ? 0 : this.g.fx.gunAboveArmM,
+      sp = Math.sin(puffPitch),
       { muzzle } = this;
     // a suppressed weapon's shot leaves no puff, so nobody sees where it came from
     if (!('suppressed' in weapon && weapon.suppressed))
       this.g.fx.puff(
-        muzzle.x + dx * reach,
-        muzzle.y + dy * reach,
-        muzzle.z + dz * reach,
+        muzzle.x + dx * reach - Math.sin(yaw) * sp * above,
+        muzzle.y + dy * reach + cp * above,
+        muzzle.z + dz * reach + Math.cos(yaw) * sp * above,
         dx,
         dy,
         dz,

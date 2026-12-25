@@ -1491,8 +1491,9 @@ const RANGE_MUSIC_OWNER = 'range';   // who holds the music slot through a round
 const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, look: { model: tystaToraInHand(true), hold: GunHold.STOCK } };
 // every other weapon with a drafted model is drawn with it (#1105: src/game/render/gun-models.ts), the rest as the box
 const gunsInHand = new GunsInHand(true);
+const GUN_BUILD_WAIT_MS = 1000;   // the longest a gun's build waits for an idle moment
 // their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
-const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next); else setTimeout(next, 100); };
+const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: GUN_BUILD_WAIT_MS }); else setTimeout(next, GUN_BUILD_WAIT_MS); };   // Safari has no idle callback: a gun every second, while the Start menu is up
 if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
 const gunLook = (weapon: WeaponId | null) => { if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon) : null; };
 // ---------- melee (lab melee, #2185) ----------
