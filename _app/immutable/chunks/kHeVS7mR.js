@@ -1,0 +1,1 @@
+var e=1/60,t=class{carry=0;advance(t){this.carry=Math.min(this.carry+Math.max(0,t),e*4);let n=Math.floor(this.carry/e+1e-9);return this.carry=Math.max(0,this.carry-n*e),n}get alpha(){return Math.min(1,this.carry/e)}};export{e as n,t};
