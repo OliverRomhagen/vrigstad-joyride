@@ -328,8 +328,7 @@ const QUAD_VERTICES = 6;
 
 /** A run of vertices in a chunk's mesh that belongs to one panel: its quad, or a chain-link's top rail. */
 interface PanelPart {
-  soup: Soup;
-  /** the chunk's mesh, once it is built from `soup` */
+  /** the chunk's mesh, once it is built */
   mesh: THREE.Mesh | null;
   start: number;
   count: number;
@@ -400,6 +399,8 @@ export class PlotBoundaries {
     this.wallNearM = wallNearM;
     const chunks = new Map<string, { boxes: Soup; panels: Soup; chain: Soup }>();
     const walls = new Map<string, { near: Soup; far: Soup }>();
+    /** the buffer each panel part is built into, until its mesh is */
+    const soupOfPart = new Map<PanelPart, Soup>();
     const base = new THREE.Color();
     const shade = new THREE.Color();
     const top = new THREE.Color();
@@ -477,7 +478,8 @@ export class PlotBoundaries {
           const [v0, v1] = band === undefined ? [0, (y1 - y0) / REPEAT_M[kind]] : [band / 2, (band + 1) / 2];
           [uv[0], uv[1], uv[2], uv[3], uv[4], uv[5], uv[6], uv[7]] = [u0, v0, u1, v0, u1, v1, u0, v1];
           const soup = chainLink ? chunk.chain : chunk.panels;
-          const panelPart: PanelPart = { soup, mesh: null, start: soup.vertices, count: QUAD_VERTICES, held: null };
+          const panelPart: PanelPart = { mesh: null, start: soup.vertices, count: QUAD_VERTICES, held: null };
+          soupOfPart.set(panelPart, soup);
           this.panels.push({
             kind,
             x: (ax + bx) / 2,
@@ -495,7 +497,8 @@ export class PlotBoundaries {
             // the top rail goes with its panel when a car knocks it off, or it would hang in the air
             const start = chunk.boxes.vertices;
             box(chunk.boxes, ax, az, bx, bz, TOP_RAIL_M, y1 - TOP_RAIL_M, y1, top, false);
-            const rail = { soup: chunk.boxes, mesh: null, start, count: chunk.boxes.vertices - start, held: null };
+            const rail: PanelPart = { mesh: null, start, count: chunk.boxes.vertices - start, held: null };
+            soupOfPart.set(rail, chunk.boxes);
             this.panelSlots[this.panelSlots.length - 1].parts.push(rail);
           }
           const post = (x: number, z: number) =>
@@ -548,7 +551,8 @@ export class PlotBoundaries {
       if (near) near.visible = false;
       this.walls.push({ x0, z0, near, far: addMesh(wall.far, this.materials.boxes), isNear: false });
     }
-    for (const slot of this.panelSlots) for (const part of slot.parts) part.mesh = meshBySoup.get(part.soup) ?? null;
+    // the build buffers stay local, so they are freed once the meshes have their own copies
+    for (const [part, soup] of soupOfPart) part.mesh = meshBySoup.get(soup) ?? null;
   }
 
   /** Shows each chunk's field walls stone by stone while its square is near the camera, else as their shell; call once a frame. */
