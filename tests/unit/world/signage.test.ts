@@ -134,7 +134,7 @@ describe('planSigns', () => {
 
   it('gives names only to the signs it puts up, so a trade twice on one building takes one name', () => {
     // as many barbers as there are barbers' names in the first building, one sign between them, and one more next door
-    const many = NAMES_BY_WORD.Frisör.length,
+    const many = NAMES_BY_WORD.Frisör!.length,
       barbers = Array.from({ length: many }, (_, i) => poi(i + 1, PoiKind.SHOP, 'hairdresser')),
       nextDoor = poi(many + 1, PoiKind.SHOP, 'hairdresser', { x: 25, b: 1 }),
       signs = plan([...barbers, nextDoor], [house(-10, 5, 20, 15), house(15, 5, 20, 15)]);

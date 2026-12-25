@@ -39,7 +39,7 @@ import {
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hash01, hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
-import { type SignName, signNames } from '#world/sign-names';
+import { type SignName, signNames, TradeWord } from '#world/sign-names';
 
 /** a facade shorter than this (m) gets no sign */
 const MIN_FACADE_M = 3.5;
@@ -168,66 +168,71 @@ const SEVENTIES = [
 ];
 
 /** The generic word for a POI's trade and its sign's colours, or null where a building needs no sign (a church, a market square, an office). */
-export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: string; style: SignStyle } | null {
+export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: TradeWord; style: SignStyle } | null {
   const s = poi.s;
-  const pick = (text: string, style: SignStyle) => ({ text, style });
+  const pick = (text: TradeWord, style: SignStyle) => ({ text, style });
   switch (poi.k) {
     case PoiKind.FUEL:
-      return pick('Bensin', STYLES.fuel);
+      return pick(TradeWord.FUEL, STYLES.fuel);
     case PoiKind.FOOD_SHOP:
-      return pick({ bakery: 'Bageri', kiosk: 'Kiosk' }[s] ?? 'Livs', STYLES.food);
+      return pick({ bakery: TradeWord.BAKERY, kiosk: TradeWord.KIOSK }[s] ?? TradeWord.GROCERY, STYLES.food);
     case PoiKind.SHOP:
       return pick(
         {
-          hairdresser: 'Frisör',
-          florist: 'Blommor',
-          antiques: 'Antik',
-          charity: 'Second Hand',
-          second_hand: 'Second Hand',
-          fabric: 'Tyg',
-          sports: 'Sport',
-          clothes: 'Kläder',
-        }[s] ?? 'Butik',
+          hairdresser: TradeWord.HAIRDRESSER,
+          florist: TradeWord.FLORIST,
+          antiques: TradeWord.ANTIQUES,
+          charity: TradeWord.SECOND_HAND,
+          second_hand: TradeWord.SECOND_HAND,
+          fabric: TradeWord.FABRIC,
+          sports: TradeWord.SPORTS,
+          clothes: TradeWord.CLOTHES,
+        }[s] ?? TradeWord.SHOP,
         STYLES.shop,
       );
     case PoiKind.PHARMACY:
-      return pick('Apotek', STYLES.pharmacy);
+      return pick(TradeWord.PHARMACY, STYLES.pharmacy);
     case PoiKind.RESTAURANT:
       return pick(
         s === 'pub' || s === 'bar'
-          ? 'Pub'
+          ? TradeWord.PUB
           : poi.t?.cuisine?.split(';').includes('pizza') || /^pizza/.test(poi.t?.cuisine ?? '')
-            ? 'Pizzeria'
+            ? TradeWord.PIZZERIA
             : s === 'fast_food'
-              ? 'Snabbmat'
-              : 'Restaurang',
+              ? TradeWord.FAST_FOOD
+              : TradeWord.RESTAURANT,
         STYLES.eat,
       );
     case PoiKind.CAFE:
-      return pick(s === 'ice_cream' ? 'Glass' : 'Café', STYLES.eat);
+      return pick(s === 'ice_cream' ? TradeWord.ICE_CREAM : TradeWord.CAFE, STYLES.eat);
     case PoiKind.BANK:
-      return pick(s === 'atm' ? 'Bankomat' : 'Bank', STYLES.bank);
+      return pick(s === 'atm' ? TradeWord.ATM : TradeWord.BANK, STYLES.bank);
     case PoiKind.POST:
-      return pick('Post', STYLES.public);
+      return pick(TradeWord.POST, STYLES.public);
     case PoiKind.LIBRARY:
-      return pick('Bibliotek', STYLES.public);
+      return pick(TradeWord.LIBRARY, STYLES.public);
     case PoiKind.SCHOOL:
-      return pick(s === 'kindergarten' ? 'Förskola' : 'Skola', STYLES.public);
+      return pick(s === 'kindergarten' ? TradeWord.PRESCHOOL : TradeWord.SCHOOL, STYLES.public);
     case PoiKind.HEALTH:
       return pick(
-        { dentist: 'Tandläkare', veterinary: 'Veterinär', hospital: 'Sjukhus' }[s] ?? 'Vårdcentral',
+        { dentist: TradeWord.DENTIST, veterinary: TradeWord.VET, hospital: TradeWord.HOSPITAL }[s] ??
+          TradeWord.HEALTH_CENTRE,
         STYLES.health,
       );
     case PoiKind.LODGING:
-      return pick(s === 'hotel' ? 'Hotell' : 'Logi', STYLES.stay);
+      return pick(s === 'hotel' ? TradeWord.HOTEL : TradeWord.LODGING, STYLES.stay);
     case PoiKind.CULTURE:
-      return s === 'museum' ? pick('Museum', STYLES.public) : s === 'gallery' ? pick('Galleri', STYLES.public) : null;
+      return s === 'museum'
+        ? pick(TradeWord.MUSEUM, STYLES.public)
+        : s === 'gallery'
+          ? pick(TradeWord.GALLERY, STYLES.public)
+          : null;
     case PoiKind.CIVIC:
-      return s === 'police' ? pick('Polis', STYLES.public) : null;
+      return s === 'police' ? pick(TradeWord.POLICE, STYLES.public) : null;
     case PoiKind.SERVICE:
-      return s === 'car_wash' ? pick('Biltvätt', STYLES.service) : null;
+      return s === 'car_wash' ? pick(TradeWord.CAR_WASH, STYLES.service) : null;
     case PoiKind.STATION:
-      return pick('Station', STYLES.public);
+      return pick(TradeWord.STATION, STYLES.public);
     default:
       return null; // worship
   }
@@ -541,7 +546,7 @@ export function planSigns(
   });
   const streetOf = doorStreets(data, roads), // the street each door faces, as the render code asks it
     planned: ((names: ReadonlyMap<number, SignName>) => void)[] = [],
-    signed: { id: number; word: string }[] = [],
+    signed: { id: number; word: TradeWord }[] = [],
     signs: Sign[] = [];
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
