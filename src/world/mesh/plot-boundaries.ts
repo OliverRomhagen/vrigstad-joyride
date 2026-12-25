@@ -29,7 +29,11 @@ type PlotKind = Exclude<BoundaryKind, typeof BoundaryKind.FIELD_WALL | typeof Bo
 
 /** side of a batching chunk (m), the same chunking as the streetscape's */
 const CHUNK_M = 250;
-/** How far from the camera a chunk's field walls show every stone (m), on desktop and on a touch screen; past it, a plain shell. */
+/**
+ * A chunk's field walls show every stone while the chunk's square comes within this of the camera (m), on desktop and on
+ * a touch screen; past it, a plain shell. The distance is to the square's nearest edge, so the chunk the camera stands in
+ * always shows all its stones, out to about 350 m, and up to four chunks can show them at once where their corners meet.
+ */
 export const WALL_NEAR_M = 120,
   WALL_NEAR_COARSE_M = 80;
 /** a chunk switches back to the shell only this far past that (m), so it doesn't flicker on the line */
@@ -345,7 +349,7 @@ export interface PlotBoundariesOptions {
   /** the ground under (x, z), the same people stand on */
   groundAt(x: number, z: number): number;
   colours?: BoundaryColours;
-  /** within this of the camera, a chunk's field walls show every stone (m) */
+  /** a chunk's field walls show every stone while the chunk's square is within this of the camera (m) */
   wallNearM?: number;
 }
 
@@ -547,7 +551,7 @@ export class PlotBoundaries {
     for (const slot of this.panelSlots) for (const part of slot.parts) part.mesh = meshBySoup.get(part.soup) ?? null;
   }
 
-  /** Shows each chunk's field walls stone by stone near the camera, else as their shell; call once a frame. */
+  /** Shows each chunk's field walls stone by stone while its square is near the camera, else as their shell; call once a frame. */
   update(cameraX: number, cameraZ: number) {
     for (const wall of this.walls) {
       const dx = Math.max(wall.x0 - cameraX, 0, cameraX - wall.x0 - CHUNK_M);
