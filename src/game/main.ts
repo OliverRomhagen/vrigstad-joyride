@@ -14,6 +14,8 @@ import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
 import { connyParts } from './render/conny-body';
 import { KID_SCALE, lillebrorParts } from './render/lillebror-body';
+import { buildGunsAhead, GunsInHand } from './render/gun-models';
+import { GunView } from './render/gun-view';
 import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
 import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
@@ -228,7 +230,7 @@ import { Ragdolls } from './ragdolls';
 import type { Melee } from './melee';
 import { throwDriver } from './thrown-driver';
 import { Pickadoll } from './pickadoll';
-import { ShotFx } from './render/shot-fx';
+import { GunHold, ShotFx } from './render/shot-fx';
 import { WeaponSound } from './audio/weapon-sound';
 import type { CrewsLab } from './crews-lab';
 import type { CrewMembers } from './render/crew-members';
@@ -725,8 +727,8 @@ const carEntry = new CarEntry({ person: () => player.mesh, driven: () => (game.i
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
-function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) return; // the editor camera is the builder's (build-mode.ts), not the player's
-  cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll.aimCamera();   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
+function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); return; } // the editor camera is the builder's (build-mode.ts), not the player's
+  cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped, gunInHand, pickadoll.gunKickRad);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
   houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
   gardens.draw?.update(camera.position.x, camera.position.z);   // the ones near you
   vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail
@@ -1496,8 +1498,17 @@ if (document.readyState === 'complete') startRapier(); else addEventListener('lo
 const RANGE_MUSIC_OWNER = 'range';   // who holds the music slot through a round
 // as Kaparen, his Tysta Tora takes the Älgstudsare's place, and leaves his back while it's in his hand (#1484), and his
 // boarding hook Entrahaken the minigun's (#1494): his own, so his from the start
-const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, model: tystaToraInHand(true) };
-const gunLook = ownRifle ? (weapon: WeaponId | null) => { const held = weapon === ownRifle.weapon; ownRifle.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; return held ? ownRifle.model : null; } : undefined;
+const ownRifle = kaparen && { weapon: WeaponId.TYSTA_TORA, replaces: WeaponId.ALGSTUDSARE, look: { model: tystaToraInHand(true), hold: GunHold.STOCK } };
+// every other weapon with a drafted model is drawn with it (#1105: src/game/render/gun-models.ts), the rest as the box
+const gunsInHand = new GunsInHand(true);
+const GUN_BUILD_WAIT_MS = 1000;   // the longest a gun's build waits for an idle moment
+// their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
+const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: GUN_BUILD_WAIT_MS }); else setTimeout(next, GUN_BUILD_WAIT_MS); };   // Safari has no idle callback: a gun every second, while the Start menu is up
+if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
+// in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts)
+const gunView = new GunView(scene, new GunsInHand(false));   // casts no shadow: your body's gun does
+let gunInHand: WeaponId | null = null;   // the weapon out in your hand, as the weapons last asked for its look
+const gunLook = (weapon: WeaponId | null) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon) : null; };
 // ---------- melee (lab melee, #2185) ----------
 // with nothing in your hands Fire shoves and Aim kicks (#616), with the shovel Fire swings it (#341); the weapons hand
 // the presses over, and the swing runs on the crowd's steps (updateNpcs)
@@ -1505,7 +1516,7 @@ let melee: Melee | null = null;
 if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee({ player, inventory: game.inventory, crowd, ragdolls, stagger: (n, dx, dz) => pickadoll.stagger(n, dx, dz), knockedDown: () => ragdolls.costStar(), get isDown() { return isDown(knockdown); }, holdPicture: s => loop.holdPicture(s), thud: (x, z, v) => impactSound.knockDown(x, z, v) }); pickadoll.ownedChanged(); }).catch(err => console.warn('Lab: melee failed', err));
 
 // toyShotHits: your RC plane's shot through another player's plane (lab rc and multiplayer): counted, and their total rides your snapshots (net/toy-fights.ts); not once your own is shot down
-const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, bodySizeK: lillebrorBody ? KID_SCALE : 1, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, bodySizeK: lillebrorBody ? KID_SCALE : 1, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
   fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: new WeaponSound(sounds),
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you

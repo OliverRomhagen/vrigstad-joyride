@@ -5,6 +5,7 @@ import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HitKind, SHOTS_MAX, type Shot, type ShotHit } from '#game/sim/shots';
 import { SPIKES_MAX } from '#game/sim/spikes';
 import { ColourCache } from '#world/three-legacy';
+import { VIEW_ORDER, VIEW_SCALE } from './gun-view';
 
 const SPLATS_MAX = 600,
   SPLATS_MAX_COARSE = 220; // splats on the ground and the walls; the oldest is painted over first. On a touch screen
@@ -41,15 +42,37 @@ const DROPS_PER_HIT = 5,
   DROP_SIDE_MS = 2, // and along it, up to this
   DROP_GRAVITY_MS2 = 9.8;
 // a puff at the muzzle: a few balls of paint mist that swell and shrink away, in the ammo's colour paled towards white.
-// Not see-through: solid balls read as the cel-shaded style's smoke, and need no sorting
+// Not see-through: solid balls read as the cel-shaded style's smoke, and need no sorting; only your own in first
+// person is (PUFF_NEAR_OPACITY), so close to your eyes it doesn't hide what you aim at
 const PUFF_BALLS = 3,
   PUFF_S = 0.16,
   PUFFS_MAX = 16, // at once; the oldest goes first
   PUFF_PALE = 0.45, // share of white mixed into the ammo's colour
   PUFF_DRIFT_MS = 1.6, // the mist drifts on along the shot's way
   PUFF_SPREAD = 0.6; // its balls sit up to this share of its size apart
+// your own puff in first person, before the gun drawn at your eyes: at that gun's scale, or a puff the size of the one
+// from behind covered half the view; a little see-through, and quicker gone
+const PUFF_NEAR_K = VIEW_SCALE,
+  PUFF_NEAR_S = 0.12,
+  PUFF_NEAR_OPACITY = 0.7;
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
+/** How a gun model sits in the hand (ShotFx.lookGun). */
+export const GunHold = {
+  // its origin at the end of its stock, the barrel down -y, sitting on top of the hand as the box does: Tysta Tora
+  STOCK: 'stock',
+  // its origin at the hand's front, the barrel down -y and its top towards -z, the grip in the fist (gun-models.ts)
+  GRIP: 'grip',
+} as const;
+export type GunHold = (typeof GunHold)[keyof typeof GunHold];
+
+/** A model drawn in the gun's place, how it is held, and where its muzzle is in its own frame (m), when it says. */
+export interface GunLook {
+  readonly model: THREE.Object3D;
+  readonly hold: GunHold;
+  readonly muzzleM?: readonly [x: number, y: number, z: number];
+}
+
 const ARM_M = 0.6, // the player's arm, shoulder to hand (models.ts)
   ARM_HALF_THICK_M = 0.08,
   GUN_GRIP_M = 0.08; // the hand holds the gun this far in from its end
@@ -97,6 +120,9 @@ interface Puff {
   sizeM: number;
   colour: THREE.Color;
   leftS: number;
+  lifeS: number; // all it lasts: PUFF_S, or PUFF_NEAR_S in first person
+  ride: Readonly<{ x: number; y: number; z: number }> | null; // the barrel it rides with, moved every frame; null stays put
+  isNear: boolean; // your own, in first person: drawn in nearPuffMesh, smaller and see-through
 }
 
 /** A droplet in the air. */
@@ -146,6 +172,7 @@ export class ShotFx {
   private readonly puffs: Puff[] = [];
   private nextPuff = 0;
   private readonly puffMesh: THREE.InstancedMesh;
+  private readonly nearPuffMesh: THREE.InstancedMesh; // first person's, see-through (PUFF_NEAR_OPACITY)
   private gunLengthM = 0;
   private gunThickM = 0;
   // the camera as the game and the aim placed it, before this frame's kick: the line of sight is read from it, so the
@@ -160,7 +187,7 @@ export class ShotFx {
   private readonly arc: THREE.InstancedMesh;
   private readonly arcEnd: THREE.Mesh;
   private readonly gun: THREE.Mesh;
-  private gunLook: THREE.Object3D | null = null; // a model drawn in the gun's place (lookGun)
+  private gunLook: GunLook | null = null; // a model drawn in the gun's place (lookGun)
   private readonly hookLine: THREE.Mesh; // Entrahaken's line: a box along z, stretched from the hand to the hook
   private isGunAway = false;
   private gunBackM = 0; // how far the last shot's recoil has the gun back along the arm
@@ -206,7 +233,7 @@ export class ShotFx {
     this.arc.frustumCulled = false;
     this.arcEnd = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40).rotateX(-Math.PI / 2), pale);
     this.arcEnd.visible = false;
-    // a placeholder gun: one dark box, sized for the weapon held (no models yet)
+    // a placeholder gun: one dark box, sized for the weapon held, for a weapon with no model (lookGun)
     this.gun = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
       new THREE.MeshLambertMaterial({ color: new THREE.Color('#2a2f33').convertSRGBToLinear() }),
@@ -241,6 +268,24 @@ export class ShotFx {
     this.puffMesh.frustumCulled = false;
     this.puffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     g.scene.add(this.puffMesh);
+    // see-through, so it needs its own material, and writes no depth, so the view behind it still draws; at most a few
+    // balls at once, all near the camera, so their order hardly shows
+    this.nearPuffMesh = new THREE.InstancedMesh(
+      this.puffMesh.geometry,
+      new THREE.MeshLambertMaterial({ transparent: true, opacity: PUFF_NEAR_OPACITY, depthWrite: false }),
+      PUFFS_MAX * PUFF_BALLS,
+    );
+    this.nearPuffMesh.setColorAt(0, _c.set('#ffffff'));
+    this.nearPuffMesh.count = 0;
+    this.nearPuffMesh.visible = false;
+    this.nearPuffMesh.frustumCulled = false;
+    this.nearPuffMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // after the first-person gun's glass ammo canister, which it is always ahead of, and so after every see-through
+    // thing in the world (VIEW_ORDER): its own Group, as three sorts by a Group's order before a mesh's
+    const nearOrder = new THREE.Group();
+    nearOrder.renderOrder = VIEW_ORDER + 1;
+    nearOrder.add(this.nearPuffMesh);
+    g.scene.add(nearOrder);
     for (const mesh of [this.shots, this.splats]) {
       mesh.setColorAt(0, _c.set('#ffffff')); // makes the colour buffer before the first frame compiles the material
       mesh.count = 0;
@@ -437,9 +482,22 @@ export class ShotFx {
 
   /**
    * A puff of `sizeM` at (x, y, z), where a shot left going along (dx, dy, dz), a unit vector, in the ammo's `colour`.
-   * With less motion it only shrinks away, without swelling or drifting.
+   * With less motion it only shrinks away, without swelling or drifting. With `ride`, a point moved every frame (your
+   * gun's barrel), it goes along with it for its short life: left in the air, a gun walked or turned into it went
+   * through it. `isNear` is your own in first person: smaller, see-through and quicker gone (PUFF_NEAR_K).
    */
-  puff(x: number, y: number, z: number, dx: number, dy: number, dz: number, sizeM: number, colour: string) {
+  puff(
+    x: number,
+    y: number,
+    z: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    sizeM: number,
+    colour: string,
+    ride: Readonly<{ x: number; y: number; z: number }> | null = null,
+    isNear = false,
+  ) {
     if (sizeM <= 0) return;
     const { rnd } = this.g;
     if (this.puffs.length < PUFFS_MAX)
@@ -450,46 +508,66 @@ export class ShotFx {
         sizeM: 0,
         colour: new THREE.Color(),
         leftS: 0,
+        lifeS: 0,
+        ride: null,
+        isNear: false,
       });
     const e = this.puffs[this.nextPuff];
     this.nextPuff = (this.nextPuff + 1) % PUFFS_MAX;
     e.at.set(x, y, z);
     e.dir.set(dx, dy, dz);
-    // the first ball at the muzzle, the others a little ahead along the shot's way and to the sides
-    for (let i = 0; i < PUFF_BALLS; i++)
-      e.offsets[i]
+    // the first ball at the muzzle, the others a little ahead along the shot's way and to the sides. One that rides with
+    // a gun sends none back towards it, and draws each its own size ahead of its place (swellPuffs), clear of the barrel
+    for (let i = 0; i < PUFF_BALLS; i++) {
+      const o = e.offsets[i]
         .set(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1)
-        .multiplyScalar(PUFF_SPREAD * (i ? 1 : 0.3))
-        .addScaledVector(e.dir, i * PUFF_SPREAD);
-    e.sizeM = sizeM;
+        .multiplyScalar(PUFF_SPREAD * (i ? 1 : 0.3));
+      o.addScaledVector(e.dir, (ride ? Math.max(0, -o.dot(e.dir)) : 0) + i * PUFF_SPREAD);
+    }
+    e.ride = ride;
+    e.isNear = isNear;
+    e.sizeM = isNear ? sizeM * PUFF_NEAR_K : sizeM;
     e.colour.copy(this.pale(colour));
-    e.leftS = PUFF_S;
-    this.puffMesh.visible = true;
+    e.lifeS = e.leftS = isNear ? PUFF_NEAR_S : PUFF_S;
+    (isNear ? this.nearPuffMesh : this.puffMesh).visible = true;
   }
 
   private swellPuffs(dt: number) {
-    if (!this.puffMesh.visible) return;
+    const { puffMesh, nearPuffMesh } = this;
+    if (!puffMesh.visible && !nearPuffMesh.visible) return;
     const calm = this.g.calmMotion.matches;
-    let n = 0;
+    let n = 0,
+      nNear = 0;
     for (const e of this.puffs) {
       if (e.leftS <= 0) continue;
       e.leftS -= dt;
-      const t = 1 - Math.max(0, e.leftS) / PUFF_S,
+      const t = 1 - Math.max(0, e.leftS) / e.lifeS,
         // swells fast to its size and shrinks away; with less motion it only shrinks
         k = calm ? 1 - t : Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.15)) * (1 - t * 0.5),
-        drift = calm ? 0 : PUFF_DRIFT_MS * t * PUFF_S;
+        drift = calm ? 0 : PUFF_DRIFT_MS * t * e.lifeS,
+        mesh = e.isNear ? nearPuffMesh : puffMesh;
+      if (e.ride) e.at.set(e.ride.x, e.ride.y, e.ride.z);
       for (let i = 0; i < PUFF_BALLS; i++) {
         const r = e.sizeM * k * (i ? 0.7 : 1);
         if (r <= 0.001) continue;
-        _p.copy(e.at).addScaledVector(e.offsets[i], e.sizeM).addScaledVector(e.dir, drift);
-        this.puffMesh.setMatrixAt(n, _m.makeScale(r, r, r).setPosition(_p));
-        this.puffMesh.setColorAt(n++, e.colour);
+        // riding with a gun, its own radius ahead of its place, so the ball's back is at the muzzle and not over the barrel
+        _p.copy(e.at)
+          .addScaledVector(e.offsets[i], e.sizeM)
+          .addScaledVector(e.dir, e.ride ? drift + r : drift);
+        const at = e.isNear ? nNear++ : n++;
+        mesh.setMatrixAt(at, _m.makeScale(r, r, r).setPosition(_p));
+        mesh.setColorAt(at, e.colour);
       }
     }
-    this.puffMesh.count = n;
-    this.puffMesh.visible = n > 0;
-    this.puffMesh.instanceMatrix.needsUpdate = true;
-    if (this.puffMesh.instanceColor) this.puffMesh.instanceColor.needsUpdate = true;
+    ShotFx.finishPuffs(puffMesh, n);
+    ShotFx.finishPuffs(nearPuffMesh, nNear);
+  }
+
+  private static finishPuffs(mesh: THREE.InstancedMesh, count: number) {
+    mesh.count = count;
+    mesh.visible = count > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   private flyDrops(dt: number) {
@@ -592,22 +670,22 @@ export class ShotFx {
   holsterGun(away: boolean) {
     this.isGunAway = away;
     this.gun.visible = !away && !this.gunLook;
-    if (this.gunLook) this.gunLook.visible = !away;
+    if (this.gunLook) this.gunLook.model.visible = !away;
   }
 
   /**
-   * Draws the gun in the hand as `model` instead of the placeholder box, or as the box again (null). The model's
-   * origin is the end of its stock and its barrel runs down -y, as the box lies along the arm; it isn't freed here.
+   * Draws the gun in the hand as `look`'s model instead of the placeholder box, or as the box again (null). Its model
+   * isn't freed here, and is moved onto the arm, so a model is one holder's.
    */
-  lookGun(model: THREE.Object3D | null) {
-    if (model === this.gunLook) return;
-    this.gunLook?.removeFromParent();
-    this.gunLook = model;
-    if (model) {
-      this.gun.parent?.add(model);
+  lookGun(look: GunLook | null) {
+    if (look === this.gunLook) return;
+    this.gunLook?.model.removeFromParent();
+    this.gunLook = look;
+    if (look) {
+      this.gun.parent?.add(look.model);
       // on the box's layers: first person moves the body and its gun to a layer of their own every frame, but only
       // what is on the arm as it ends, so a model taken off meanwhile would come back on that layer, unseen
-      model.traverse(o => {
+      look.model.traverse(o => {
         o.layers.mask = this.gun.layers.mask;
       });
     }
@@ -630,12 +708,23 @@ export class ShotFx {
     const stockY = -ARM_M + GUN_GRIP_M * 2 + backM,
       onTopZ = -(ARM_HALF_THICK_M + this.gunThickM / 2);
     this.gun.position.set(0, stockY - this.gunLengthM / 2, onTopZ);
-    this.gunLook?.position.set(0, stockY, onTopZ);
+    const look = this.gunLook;
+    if (!look) return;
+    // held by its grip in the fist: the model's origin is the hand's front, at the arm's end
+    if (look.hold === GunHold.GRIP) look.model.position.set(0, -ARM_M + backM, 0);
+    else look.model.position.set(0, stockY, onTopZ);
   }
 
   /** Where the gun's far end is, as a distance from the shoulder along the arm (m): a muzzle puff goes there. */
   get gunReachM() {
-    return ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
+    const muzzle = this.gunLook?.muzzleM;
+    return muzzle ? ARM_M - muzzle[1] : ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
+  }
+
+  /** How far above the arm's middle the barrel runs (m), up while the arm aims: a muzzle puff goes up there too. */
+  get gunAboveArmM() {
+    const muzzle = this.gunLook?.muzzleM;
+    return muzzle ? -muzzle[2] : ARM_HALF_THICK_M + this.gunThickM / 2;
   }
 
   /** Draws the fotanglar that lie on the ground. Call it when the list changes. */
