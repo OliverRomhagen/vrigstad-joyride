@@ -41,7 +41,7 @@ const NUMBER_ID = /^nr-(\d+)$/;
 
 interface State {
   choice: Record<BikeLook, string | null>;
-  made: THREE.Material[];
+  made: Map<string, THREE.Material>; // by variant: what the bike wears now
 }
 const states = new WeakMap<THREE.Object3D, State>();
 
@@ -57,18 +57,16 @@ function cssOf(c: THREE.Color) {
 
 /** Sets one of the three choices and restyles the bike from all of them; a null for every one puts the stock parts back. */
 export function applyBikeLook({ root, materials }: PartTarget, which: BikeLook, id: string | null) {
-  const state = states.get(root) ?? { choice: { plastics: null, graphics: null, number: null }, made: [] };
+  const state = states.get(root) ?? { choice: { plastics: null, graphics: null, number: null }, made: new Map() };
+  if (state.choice[which] === id) return; // every part change runs every drawer, on the cars too: nothing here changed
   states.set(root, state);
   state.choice[which] = id;
-  for (const m of state.made) {
-    materials.delete(m);
-    m.dispose();
-  }
-  state.made = [];
   const { plastics, graphics, number } = state.choice,
     palette = plastics ? PLASTICS[plastics] : undefined,
     digits = number ? Number(NUMBER_ID.exec(number)?.[1]) : Number.NaN,
-    byVariant = new Map<string, THREE.Material>();
+    before = state.made,
+    made = new Map<string, THREE.Material>();
+  state.made = made;
   root.traverse(node => {
     if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
     node.userData[STOCK_KEY] ??= node.material;
@@ -84,7 +82,7 @@ export function applyBikeLook({ root, materials }: PartTarget, which: BikeLook, 
       return;
     }
     const variant = `${stock.uuid}:${ground}:${pattern ?? ''}:${plate ? (front ? 'f' : 's') + digits : ''}`;
-    let m = byVariant.get(variant);
+    let m = made.get(variant) ?? before.get(variant); // the parts the change doesn't touch keep their material
     if (!m) {
       m = stock.clone();
       const own = m as THREE.MeshStandardMaterial;
@@ -96,12 +94,16 @@ export function applyBikeLook({ root, materials }: PartTarget, which: BikeLook, 
         own.color.set(0xffffff);
       } else own.color.copy(col(ground));
       own.name = stock.name; // the ramp the cel-shaded style picks reads the name
-      byVariant.set(variant, m);
-      state.made.push(m);
       materials.add(m);
     }
+    made.set(variant, m);
     if (pattern) ensureBikeUv(node.geometry, BikeUv.PATTERN);
     if (plate) ensureBikeUv(node.geometry, front ? BikeUv.FRONT_NUMBER : BikeUv.SIDE_NUMBER);
     node.material = m;
   });
+  for (const [variant, m] of before) {
+    if (made.has(variant)) continue;
+    materials.delete(m);
+    m.dispose();
+  }
 }

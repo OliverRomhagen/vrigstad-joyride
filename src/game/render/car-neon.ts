@@ -19,6 +19,9 @@ export const NEON_MAX = 32;
 const MARGIN_M = 1.1;
 /** cars further than this from the camera's focus (m) glow no road; the pool fades out towards it */
 const NEON_RANGE_M = 120;
+/** a car in the air throws a pool that weakens and spreads as it rises: gone this high up (m), and this much wider on every side per metre */
+const GONE_AT_M = 2,
+  SPREAD_PER_M = 0.5;
 /** strength = BASE + dark * NIGHT_GAIN: faint enough by day that the asphalt stays asphalt, and short of full in the dark, where a playtest found it too strong */
 const BASE_STRENGTH = 0.15,
   NIGHT_GAIN = 0.55;
@@ -126,15 +129,19 @@ export class CarNeon {
       const colour = neonColour(c.parts[PART_SLOTS.NEON]);
       if (!colour || (!showroomCar && (wrecked(c) || c.neonOff))) continue; // wrecked or switched off with N, but always shown while trying it on
       const fade = showroomCar ? 1 : clamp(2 * (1 - Math.hypot(c.x - focus.x, c.z - focus.z) / NEON_RANGE_M), 0, 1);
-      if (fade === 0) continue;
-      const h = drawnHeading(c.mesh), // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
-        length = c.T.lengthM + 2 * MARGIN_M,
-        width = c.T.widthM + 2 * MARGIN_M;
+      const { x, y, z } = c.mesh.position, // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
+        h = drawnHeading(c.mesh),
+        upM = Math.max(0, y - this.deps.groundAt(x, z)), // below it in water
+        near = fade * (1 - upM / GONE_AT_M);
+      if (near <= 0) continue;
+      const margin = MARGIN_M + upM * SPREAD_PER_M,
+        length = c.T.lengthM + 2 * margin,
+        width = c.T.widthM + 2 * margin;
       this.pools.place(
         n++,
         this.deps.groundAt,
-        c.mesh.position.x,
-        c.mesh.position.z,
+        x,
+        z,
         Math.sin(h),
         -Math.cos(h),
         -length / 2,
@@ -144,7 +151,7 @@ export class CarNeon {
         width,
         width,
         colour,
-        strength * fade,
+        strength * near,
       );
     }
     this.count = n;
