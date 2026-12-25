@@ -204,6 +204,14 @@ describe('the shooting gallery', () => {
       expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
     });
 
+    it('keeps the borrowed gun through a round, which would hand your hands back empty without it', () => {
+      const { commands, lent } = gallery();
+      commands.run('practice minigun');
+      commands.run('gallery');
+      expect(commands.execute('practice off').ok).toBe(false);
+      expect(lent).not.toContain('put back');
+    });
+
     it('borrows the weapon asked for, one after another, and refuses one there is not', () => {
       const { commands, lent } = gallery();
       commands.run('practice minigun');

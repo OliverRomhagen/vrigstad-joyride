@@ -1002,7 +1002,7 @@ function openPassMenu() {
 }
 // ?at=x,z[,yaw[,pitch]] starts the player there, looking that way: for review screenshots, such as the streetscape's (#187); on a building, on its roof (#1526)
 (function () { const at = (new URLSearchParams(location.search).get('at') || '').split(',').map(Number);
-  if (at.length < 2 || !at.every(Number.isFinite)) return; player.x = at[0]; player.z = at[1]; const roof = roofsOnFoot.aboveGround(player.x, player.z); if (roof > 0) player.y = player.floor = roof; if (at.length > 2) view.camYaw = START_CAM[0] = at[2]; if (at.length > 3) START_CAM[1] = clamp(at[3], 0.06, 1.25); })();
+  if (at.length < 2 || !at.every(Number.isFinite)) return; player.x = at[0]; player.z = at[1]; const roof = roofsOnFoot.aboveGround(player.x, player.z); if (roof > 0) player.y = player.floor = roof; if (at.length > 2) view.camYaw = START_CAM[0] = at[2]; if (at.length > 3) START_CAM[1] = clamp(at[3], CAM_PITCH_MIN_RAD, CAM_PITCH_MAX_RAD); })();
 
 // ---------- dev console: § in dev mode; each module registers its own commands (src/game/devconsole.ts) ----------
 // before the input, whose pointerdown listener has to come after the console's

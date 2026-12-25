@@ -2014,9 +2014,14 @@ export class Pickadoll {
     if (up === 0 && side === 0) return 0; // a look the recoil isn't turning is left alone, whoever else moves it
     const was = this.pitchOf(look),
       { view } = this.g;
-    if (look === RecoilLook.AIM) this.aimPitch = clamp(was + up, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
-    else if (look === RecoilLook.FIRST_PERSON)
-      this.g.firstPerson.pitch = clamp(was + up, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
+    const fp = this.g.firstPerson;
+    // in first person the aim and the view are one tilt kept in two places, so a turn of either moves both: what was
+    // owed while aiming comes back to the view when you let go, and back to the aim when you take it up
+    if (look === RecoilLook.AIM) {
+      this.aimPitch = clamp(was + up, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
+      if (fp.on) fp.pitch = this.aimPitch;
+    } else if (look === RecoilLook.FIRST_PERSON)
+      this.aimPitch = fp.pitch = clamp(was + up, -LOOK_PITCH_MAX_RAD, LOOK_PITCH_MAX_RAD);
     else if (look === RecoilLook.HIP) view.camPitch = clamp(view.camPitch - up, CAM_PITCH_MIN_RAD, CAM_PITCH_MAX_RAD);
     else return 0;
     view.camYaw = wrap(view.camYaw + side);

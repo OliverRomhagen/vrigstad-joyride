@@ -30,7 +30,7 @@ import {
   VOID_LINE,
 } from './sim/shooting-gallery';
 import { ringsOf } from './sim/shooting-range';
-import { WeaponId } from './sim/shots';
+import { WEAPONS, WeaponId } from './sim/shots';
 import { RANGE_STING, type RangeSting } from './sim/sounds/music';
 import type { GameState } from './state';
 
@@ -164,6 +164,11 @@ export class ShootingGallery {
     this.plate.replaceChildren(this.time, line);
   }
 
+  /** Whether a round is running, or about to start. */
+  get running(): boolean {
+    return this.round !== null || this.isWaiting;
+  }
+
   /** Whether E at the firing line offers a round: on foot at its spot, with none running. */
   offers(): boolean {
     const { game, player } = this.g;
@@ -208,6 +213,8 @@ export class ShootingGallery {
         const word = words[0]?.toLowerCase() ?? WeaponId.PICKADOLL;
         if (word === PRACTICE_OFF) {
           if (!this.isPractising) return refuse(PRACTICE_REFUSAL.NOT_PRACTISING, 'You have nothing from the range.');
+          // the round hands your hands back as it ends, from what it saved: the borrowed gun gone, they'd come back empty
+          if (this.running) return refuse(PRACTICE_REFUSAL.RUNNING, 'A round is running: give it back after it.');
           this.endPractice();
           return 'The weapon is back with the range.';
         }
@@ -221,7 +228,7 @@ export class ShootingGallery {
         if (!this.g.weapons.borrow(word)) return refuse(PRACTICE_REFUSAL.NO_SUCH_WEAPON, `No ${word} at the range.`);
         if (!this.isPractising) this.g.toast(PRACTICE_START_LINE, PRACTICE_TOAST_S);
         this.isPractising = true;
-        return `Borrowed until you leave the range: ${word}.`;
+        return `Borrowed until you leave the range: ${WEAPONS.find(w => w.id === word)?.name ?? word}.`;
       },
     });
   }
