@@ -52,7 +52,7 @@ jobs:
       - name: Keep the previous deploy's game files
         run: |
           ls site/play/assets > site/play/assets.txt
-          if git fetch -q --depth=1 origin gh-pages && git cat-file -e FETCH_HEAD:play/assets.txt 2>/dev/null; then
+          if git fetch -q --depth=1 --filter=blob:none origin gh-pages && git cat-file -e FETCH_HEAD:play/assets.txt 2>/dev/null; then
             git show FETCH_HEAD:play/assets.txt | while read -r f; do
               case "$f" in */* | .* | '') continue ;; esac   # a bare file name only, as `ls` wrote it
               [ -e "site/play/assets/$f" ] || git show "FETCH_HEAD:play/assets/$f" > "site/play/assets/$f" || rm -f "site/play/assets/$f"
