@@ -165,6 +165,9 @@ function body(kind: GunBody, gold: boolean): Piece & { mounts: Mounts } {
           trim: KIOSK_TRIM,
         },
       };
+    case GunBody.FORRADET:
+    // the minigun's parts are drawn from its own sketch (minigun(), below) and never reach here: this stands in until
+    // they are drawn as parts
     case GunBody.SKROTEN:
       return {
         parts: [
@@ -249,6 +252,11 @@ function barrel(kind: GunBarrel, m: Mounts): Piece & { endZ: number; topY: numbe
       BORE,
     ];
   switch (kind) {
+    case GunBarrel.ROTARY:
+    // the minigun's parts are drawn from its own sketch (minigun(), below) and never reach here: this stands in until
+    // they are drawn as parts
+    // the pea barrel looks as the short one did on the Ärtpuffra, until it is drawn as its own
+    case GunBarrel.PEA:
     case GunBarrel.SHORT: {
       const end = z - 0.12;
       return {
@@ -329,6 +337,9 @@ function feed(kind: GunFeed, m: Mounts, colours: readonly string[]): Piece {
         ammo: filled([0.034, 0, -0.034].map((dz): Point => [0, y - r + BALL_R_M + 0.002, deckZ + dz])),
       };
     }
+    case GunFeed.AMMO_CAN:
+    // the minigun's parts are drawn from its own sketch (minigun(), below) and never reach here: this stands in until
+    // they are drawn as parts
     case GunFeed.JAR: {
       const r = 0.036,
         y0 = deckY + 0.008,
@@ -414,16 +425,21 @@ function power(kind: GunPower, m: Mounts): Piece & { frontZ: number; bottomY: nu
 
 // ---------- sights, on the barrel just in front of the body ----------
 
+const SIGHT_FROM_BODY_M = 0.046;
+
 /** A sight, and its feet: where it stands on the barrel, for the risers that reach down to it. */
 function sight(kind: GunSight, m: Mounts, barrelTopY: number, barrelEndZ: number): Piece & { feet: Point[] } {
   // iron sights are a few pixels in play, where they flicker: the game's model leaves them out
   if (kind === GunSight.NONE || kind === GunSight.IRON) return { parts: [], feet: [] };
-  const z0 = m.muzzle[2] - 0.016,
+  // it starts this far in front of the body, so its eyepiece stands clear of a tube glass on the deck, which it went
+  // into at 0.016
+  const z0 = m.muzzle[2] - SIGHT_FROM_BODY_M,
     big = kind === GunSight.SUPER,
+    short = kind === GunSight.SHORT_SCOPE, // the air rifle's 3×: shorter than the moose rifle's 8×
     r = big ? 0.016 : 0.009,
     rise = 0.026, // tall risers, so a scope never reads as a second barrel
     y = barrelTopY + rise + r,
-    z1 = z0 - (big ? 0.2 : 0.12),
+    z1 = z0 - (big ? 0.2 : short ? 0.08 : 0.12),
     // the front riser stays over the barrel, even where the scope reaches past a short one
     feet: Point[] = [z0 - 0.025, Math.max(z1 + 0.025, barrelEndZ + 0.015)].map((z): Point => [0, barrelTopY, z]);
   return {
@@ -792,7 +808,7 @@ export function gunModel(weapon: WeaponId): GunModel | null {
 }
 
 /** The weapons with a model here, in the order they are built ahead (buildGunsAhead). */
-export const MODELLED_WEAPONS: readonly WeaponId[] = [...(Object.keys(GUN_BUILDS) as WeaponId[]), WeaponId.MINIGUN];
+export const MODELLED_WEAPONS: readonly WeaponId[] = Object.keys(GUN_BUILDS) as WeaponId[];
 
 /**
  * Builds every gun's model ahead of its first look, one each time `later` calls back (an idle moment), so switching
