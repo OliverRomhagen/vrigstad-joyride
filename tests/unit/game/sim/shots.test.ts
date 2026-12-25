@@ -694,6 +694,6 @@ describe('shotsHome', () => {
 
   it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
     expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
-    expect(shotsHome(indexOf(WeaponId.KNALLEN))).toBe(false);
+    expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
   });
 });
