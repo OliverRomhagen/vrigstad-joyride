@@ -1206,9 +1206,9 @@ test.describe('game (index.html)', () => {
   // Space held from braking, then below, a flick and a drift at speed. Together they ran out of their 180 s on a slow runner,
   // so each has a boot of its own. The flick's and the drift's rules have unit tests (cars.test.ts); these check the keys.
   test('Space held from braking does not jump on getting out', async ({ page }) => {
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable with detailed cars
+    await page.setViewportSize({ width: 320, height: 180 }); // as small and plain as the drift's below
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto('/play/?clouds=off&sunrays=off&veg=low');
     await pressStart(page);
     await getInParkedCar(page);
 
@@ -1239,10 +1239,10 @@ test.describe('game (index.html)', () => {
   });
 
   test('a flick at speed breaks the rear loose, and a long drift boosts', async ({ page }, testInfo) => {
-    test.setTimeout(180_000); // the simulation caps dt while software WebGL advances slowly
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable with detailed cars
+    test.setTimeout(240_000); // the simulation caps dt while software WebGL advances slowly
+    await page.setViewportSize({ width: 320, height: 180 }); // small and plain (few trees, no clouds): software WebGL draws it faster
     const errors = watchErrors(page);
-    await page.goto('/play/?dev');
+    await page.goto('/play/?dev&clouds=off&sunrays=off&veg=low');
     await pressStart(page);
     await getInParkedCar(page);
     // back to the middle of Torget: from where the car is parked, the slide ends in the wall of the house east of it
