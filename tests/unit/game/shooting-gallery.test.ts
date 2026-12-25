@@ -212,7 +212,7 @@ describe('the shooting gallery', () => {
       commands.run('practice minigun');
       commands.run('gallery');
       expect(commands.execute('practice off').ok).toBe(true);
-      expect(lent).toEqual(['borrow minigun', 'put back', 'practice ended', 'lend']);
+      expect(lent).toEqual(['borrow minigun', 'put back', 'lend', 'practice ended']);
     });
 
     it('changes guns during a round: the gun from the table takes over from the round’s pickadoll', () => {
@@ -264,6 +264,15 @@ describe('the shooting gallery', () => {
       wanted.stars = 1;
       runTo(STEP_S);
       expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
+    });
+
+    it('lends the round’s pickadoll again as the police end practice in a round, which goes on', () => {
+      const { commands, lent, wanted, runTo } = gallery();
+      commands.run('practice minigun');
+      commands.run('gallery');
+      wanted.stars = 1;
+      runTo(STEP_S);
+      expect(lent).toEqual(['borrow minigun', 'put back', 'lend', 'practice ended']);
     });
   });
 });
