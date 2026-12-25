@@ -319,6 +319,13 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
   SPIKE_HURT_HP = 6, // what stepping on one costs you,
   SPIKE_HURT_EVERY_S = 1; // at most this often
 
+/**
+ * For this long after leaving, a shot you fire in first person has its streak reach back to the barrel it left (s), so
+ * it reads as a line from the gun into the crosshair: seen from the eye, a streak trailing only one frame behind its
+ * shot lies along your line of sight and shrinks to a dash under the crosshair. Only for shots with a streak.
+ */
+const FP_TRACER_S = 0.08; // five frames: long enough to read on a single shot, short enough not to read as a laser
+
 type Point = { x: number; z: number };
 type Point3 = { x: number; y: number; z: number };
 // a shot in the air: its ammo (index in AMMOS), its roll for colour and spread, the car it left, which it passes through
@@ -335,6 +342,7 @@ type FlyingShot = Shot & {
   flare?: Readonly<ShotFlare>; // a look and sound of its own, instead of its weapon's
   isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
   fromToy: boolean;
+  isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
 };
 
 /** The look a shot's recoil turns: the one you aim with on foot, or none (in a car the camera follows the car). */
@@ -1608,7 +1616,14 @@ export class Pickadoll {
     Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
   // a toy's shot is a pea of the Pickadoll's, fired much slower than it (toy-parts.ts), so it stays a ball and takes
   // none of the Pickadoll's streak
-  private readonly streakOf = (s: FlyingShot) => s.flare?.streakM ?? (s.fromToy ? 0 : WEAPONS[s.weapon].streakM);
+  private readonly streakOf = (s: FlyingShot) => {
+    const streakM = s.flare?.streakM ?? (s.fromToy ? 0 : WEAPONS[s.weapon].streakM);
+    // a tracer: drawShots caps it at how far it has flown, so up to FP_TRACER_S it reaches back to the barrel; then its
+    // back end leaves the barrel at twice the shot's speed until it is its usual streak, rather than snapping short.
+    // Not once it has bounced, when it would reach back through the wall
+    if (streakM <= 0 || !s.isTracer || s.bounced || s.ageS >= 2 * FP_TRACER_S) return streakM;
+    return Math.max(streakM, Math.hypot(s.vx, s.vy, s.vz) * (2 * FP_TRACER_S - s.ageS));
+  };
 
   /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
    * it, and a bass box you man (lab crews). */
@@ -1644,6 +1659,7 @@ export class Pickadoll {
       sizeK,
       isMine,
       fromToy: true,
+      isTracer: false,
     };
     s.x = shot.x;
     s.y = shot.y;
@@ -1665,6 +1681,7 @@ export class Pickadoll {
     s.isMine = isMine;
     s.flare = flare ?? undefined;
     s.fromToy = from === null; // an RC toy's guns are on no car; a bass box's shots leave the car it stands on
+    s.isTracer = false;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
     if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
@@ -2022,7 +2039,9 @@ export class Pickadoll {
     // a shot from a moving car keeps the car's speed
     const cvx = this.carVx,
       cvz = this.carVz;
-    const from = car || weapon.thrown ? this.muzzle : this.barrelEnd(this.g.view.camYaw);
+    const from = car || weapon.thrown ? this.muzzle : this.barrelEnd(this.g.view.camYaw),
+      // from the gun drawn before your eyes, not your shoulder behind a wall
+      isTracer = from === this.barrel && this.isBarrelInView;
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
       const s = this.spareShots.pop() ?? {
@@ -2033,6 +2052,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        isTracer: false,
       };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
       s.vx += cvx;
@@ -2050,6 +2070,7 @@ export class Pickadoll {
       s.sizeK = 1;
       s.isMine = true;
       s.fromToy = false;
+      s.isTracer = isTracer;
       this.shots.push(s);
       if ('hook' in weapon) {
         // a new hook lets go of the last one
@@ -2213,6 +2234,7 @@ export class Pickadoll {
           sizeK: 1,
           isMine: true,
           fromToy: false,
+          isTracer: false,
         },
         a = ((k + rnd() * SHARD_JITTER) / n) * Math.PI * 2,
         out = SHARD_MS[0] + rnd() * (SHARD_MS[1] - SHARD_MS[0]);
@@ -2239,6 +2261,7 @@ export class Pickadoll {
       c.from = s.from; // through the car the box stands on, as its shot went: none splat it, nor anger its crew
       c.isShard = true;
       c.fromToy = s.fromToy;
+      c.isTracer = false;
       c.sizeK = s.sizeK * SHARD_SIZE_K;
       c.isMine = s.isMine;
       if (!c.isMine) this.othersInAir++;
@@ -2258,6 +2281,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        isTracer: false,
       };
       scatterSpeed(s, rnd, c);
       c.x = s.x;
@@ -2273,6 +2297,7 @@ export class Pickadoll {
       c.sizeK = s.sizeK;
       c.isMine = s.isMine;
       c.fromToy = s.fromToy;
+      c.isTracer = false;
       if (!c.isMine) this.othersInAir++;
       this.shots.push(c);
     }
