@@ -91,7 +91,11 @@ describe('lightShopfronts', () => {
       spill,
     );
     lit.finish(scene);
-    spill.finish(scene, () => 0);
+    spill.finish(
+      scene,
+      () => 0,
+      () => false,
+    );
     lit.update(1, 2);
     spill.update(1, 2);
     expect(lit.count).toBeGreaterThan(0);

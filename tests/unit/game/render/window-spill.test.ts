@@ -1,19 +1,22 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { litAmount, windowLook } from '#game/render/lit-windows';
-import { WINDOW_SPILL_NAME, WindowSpill } from '#game/render/window-spill';
+import { BLOCK_STEP_M, WINDOW_SPILL_NAME, WindowSpill } from '#game/render/window-spill';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
 const house = { x: 12, z: -30 };
 // a slope and a crest, so a cone that kept one height would leave the ground
 const groundAt = (x: number, z: number) => 0.3 * x + 2 * Math.exp(-((z + 28) ** 2));
 
+/** a cone's corners: 4 rows of 7 */
+const CORNERS = 28;
+
 /** `n` windows of one house along a wall running east, its outward normal south (+z) */
-function build(n: number) {
+function build(n: number, blockedAt: (x: number, z: number, r: number) => boolean = () => false) {
   const scene = new THREE.Scene(),
     spill = new WindowSpill(doc);
   for (let w = 0; w < n; w++) spill.add(w, -30, 0, 1, 1, 0, 1, house, w);
-  spill.finish(scene, groundAt);
+  spill.finish(scene, groundAt, blockedAt);
   return { scene, spill, mesh: scene.getObjectByName(WINDOW_SPILL_NAME) as THREE.Mesh | undefined };
 }
 
@@ -24,7 +27,7 @@ describe('WindowSpill', () => {
     for (let w = 0; w < 200; w++) if (windowLook(house.x, house.z, w).lit) lit++;
     expect(spill.count).toBe(lit);
     expect(lit).toBeGreaterThan(0);
-    expect(mesh?.geometry.getAttribute('position').count).toBe(16 * lit);
+    expect(mesh?.geometry.getAttribute('position').count).toBe(CORNERS * lit);
     expect(build(0).mesh).toBeUndefined();
   });
 
@@ -35,6 +38,29 @@ describe('WindowSpill', () => {
       expect(pos.getY(i) - groundAt(pos.getX(i), pos.getZ(i))).toBeCloseTo(0.05, 5);
       expect(pos.getZ(i)).toBeGreaterThan(-30); // out on the +z side
     }
+  });
+
+  it('ends at a hedge outside the window, cut off there rather than squeezed, and goes on beside it (#1392)', () => {
+    // a hedge 0.7 m thick from z = -28.5, along the wall as far as x = 20
+    const hedge = (x: number, z: number, r: number) => x < 20 + r && z > -28.5 - r && z < -27.8 + r,
+      cut = build(40, hedge).mesh?.geometry,
+      whole = build(40).mesh?.geometry;
+    if (!cut || !whole) throw new Error('no cone');
+    const at = cut.getAttribute('position'),
+      full = whole.getAttribute('position'),
+      v = cut.getAttribute('uv');
+    let stopped = 0,
+      past = 0;
+    for (let i = 0; i < at.count; i++) {
+      const [x, z] = [at.getX(i), at.getZ(i)];
+      if (x < 20) expect(z).toBeLessThan(-28.5 + BLOCK_STEP_M);
+      else if (z > -28) past++;
+      if (z < full.getZ(i) - 1e-6) stopped++;
+      expect(at.getY(i) - groundAt(x, z)).toBeCloseTo(0.05, 5); // on the ground where it now ends
+      expect(v.getY(i)).toBeCloseTo((z + 30 - 0.06) / 3.5, 4); // as bright as it was there
+    }
+    expect(stopped).toBeGreaterThan(0);
+    expect(past).toBeGreaterThan(0);
   });
 
   it('shows nothing by day and fades in with the dark, as the panes do', () => {
@@ -56,7 +82,7 @@ describe('WindowSpill', () => {
         spill.update(1, hour);
         const g = mesh?.geometry as THREE.BufferGeometry,
           cones = new Set<number>();
-        for (let i = 0; i < g.drawRange.count; i++) cones.add(Math.floor((g.index?.getX(i) as number) / 16));
+        for (let i = 0; i < g.drawRange.count; i++) cones.add(Math.floor((g.index?.getX(i) as number) / CORNERS));
         return cones;
       };
     // the cones are made in the windows' order, for the lit ones only

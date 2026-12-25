@@ -253,6 +253,15 @@ describe('forEachBuilding centre', () => {
 });
 
 describe('BuildingIndex barriers', () => {
+  it('contains the points inside a footprint, and not those beside it', () => {
+    const index = new BuildingIndex(
+      makeWorld({ b: [{ p: [0, 0, 10, 0, 10, 4, 4, 4, 4, 10, 0, 10], h: 5, k: BuildingKind.OTHER }] }),
+    );
+    expect(index.contains(2, 8)).toBe(true);
+    expect(index.contains(8, 8)).toBe(false); // in the L's corner, within its bounds
+    expect(index.contains(-1, 2)).toBe(false);
+  });
+
   it('pushes out from a barrier as from a wall, and reports the hit', () => {
     const index = new BuildingIndex(makeWorld());
     const fence = {
