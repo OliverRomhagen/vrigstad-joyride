@@ -27,6 +27,9 @@ Third-party components keep their own licenses:
   Saira Project Authors, under the SIL Open Font License 1.1 (full text
   below), served beside the pages from their npm packages
   (src/fonts/families.ts).
+- Fonts on the shop signs: Archivo Black, Arimo, Caprasimo and Lobster, under
+  the SIL Open Font License 1.1 (copyrights and full text below), served
+  beside the pages from their npm packages (src/fonts/signs.ts).
 - Font: Allo © 2026 Josh Puckett and © 2016 The Inter Project Authors,
   under the SIL Open Font License 1.1, as a latin subset in the type
   plan's specimens (docs/plans/type/allo/, with its OFL.txt). Not in the
@@ -205,12 +208,19 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Barlow and Saira (fonts)
-------------------------
-Sources: https://github.com/jpt/barlow, https://github.com/Omnibus-Type/Saira
+Barlow, Saira, Archivo Black, Arimo, Caprasimo and Lobster (fonts)
+------------------------------------------------------------------
+Sources: https://github.com/jpt/barlow, https://github.com/Omnibus-Type/Saira,
+https://github.com/Omnibus-Type/ArchivoBlack, https://github.com/googlefonts/arimo,
+https://github.com/docrepair-fonts/caprasimo-fonts,
+https://github.com/impallari/The-Lobster-Font
 
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)
+Copyright 2017 The Archivo Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack)
+Copyright 2020 The Arimo Project Authors (https://github.com/googlefonts/arimo)
+Copyright 2023 The Caprasimo Project Authors (https://github.com/docrepair-fonts/caprasimo-fonts)
+Copyright 2010 The Lobster Project Authors (https://github.com/impallari/The-Lobster-Font), with Reserved Font Name "Lobster".
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

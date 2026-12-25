@@ -37,7 +37,7 @@ import {
   outbuildingDoors,
 } from '#world/outbuilding-doors';
 import { segmentDistance, segmentParam } from '#world/polygon';
-import { hashInts } from '#world/random';
+import { hash01, hashInts } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 
 /** a facade shorter than this (m) gets no sign */
@@ -53,14 +53,17 @@ const SIGN_MAX_H_M = 0.7;
 const SIGN_MIN_H_M = 0.45;
 /** what rounding may take off a room made exactly SIGN_MIN_H_M tall, as a shopfront's glass leaves under the next storey (m) */
 const ROUNDING_M = 1e-6;
-/** the sign stands this far off the wall (m) */
-const SIGN_OFF_M = 0.08;
+/** a sign is a box this deep on the wall (m): past a shopfront's frame, which stands out 0.09 */
+export const SIGN_DEPTH_M = 0.16;
 const SIGN_MARGIN_M = 0.4;
-/** a sign is at least this wide (m), and no wider than its word needs: about this much per letter */
+/** a sign is at least this wide (m) */
 const SIGN_MIN_W_M = 1.4;
-const SIGN_LETTER_M = 0.42;
-/** a sign on a long facade grows to at most this many times the width its word needs */
-const SIGN_GROWTH = 1.8;
+/** what a sign's width needs, in heights of it: a letter, the margins, and the trade's mark or the turn of the stripes beside them */
+const SIGN_LETTER_H = 0.62,
+  SIGN_PAD_H = 0.9,
+  SIGN_BESIDE_H = 1.1;
+/** a shopfront's glass leaves this much room for the sign over it (m), where the wall has it */
+const SHOP_SIGN_H_M = 0.6;
 /** two signs on one facade each get at least this much of it (m) */
 const MIN_SLOT_M = 2.2;
 /** wall top above the ground floor windows: where the wall ends, the eave takes over (m) */
@@ -68,10 +71,52 @@ const WALL_TOP_MARGIN_M = 0.05;
 /** a sign keeps this far clear of a front door's frame, along the wall and above it (m) */
 const SIGN_DOOR_GAP_M = 0.1;
 
-/** The look of a sign: its board and its letters, sRGB. Restrained, and apart for each sort of place */
+/** The colours of a sign: its plastic and its letters, sRGB. Apart for each sort of place */
 export interface SignStyle {
   board: number;
   text: number;
+}
+
+/** How a sign's face is laid out (render/signs.ts draws them) */
+export const SignLayout = {
+  /** letters on the coloured plastic, in a line that runs round it */
+  FRAME: 'frame',
+  /** coloured letters on white, with a coloured edge along the foot */
+  FOOT: 'foot',
+  /** the trade's mark on a coloured square, and coloured letters on white beside it */
+  MARK: 'mark',
+  /** the 70s: fat letters, and three stripes that turn up at the end */
+  STRIPES: 'stripes',
+} as const;
+export type SignLayout = (typeof SignLayout)[keyof typeof SignLayout];
+
+/** The lettering a sign maker had on the shelf: the typefaces, by their family's name (src/fonts/signs.ts) */
+export const SignFace = {
+  PLAIN: 'Arimo',
+  HEAVY: 'Archivo Black',
+  ROUND: 'Caprasimo',
+  WRITTEN: 'Lobster',
+} as const;
+export type SignFace = (typeof SignFace)[keyof typeof SignFace];
+
+/** What a trade hangs out */
+export const TradeMark = {
+  CROSS: 'cross',
+  SCISSORS: 'scissors',
+  FLOWER: 'flower',
+  CUP: 'cup',
+  CUTLERY: 'cutlery',
+} as const;
+export type TradeMark = (typeof TradeMark)[keyof typeof TradeMark];
+
+/** The whole look of a sign */
+export interface SignLook extends SignStyle {
+  layout: SignLayout;
+  face: SignFace;
+  /** the mark of SignLayout.MARK */
+  mark: TradeMark | null;
+  /** the three stripes of SignLayout.STRIPES, sRGB; empty for the others */
+  stripes: readonly number[];
 }
 
 export interface Sign {
@@ -79,8 +124,8 @@ export interface Sign {
   poi: number;
   building: number;
   text: string;
-  style: SignStyle;
-  /** the middle of the board, on the wall's skin (m) */
+  look: SignLook;
+  /** the middle of its face, SIGN_DEPTH_M off the wall (m) */
   x: number;
   y: number;
   z: number;
@@ -92,18 +137,29 @@ export interface Sign {
   h: number;
 }
 
+const PALE = 0xfff6e2,
+  DARK = 0x1c1a1c;
 const STYLES = {
-  fuel: { board: 0x3a3f47, text: 0xe6c35a },
-  food: { board: 0x4a6b3a, text: 0xf2ecd8 },
-  pharmacy: { board: 0x2d6a5e, text: 0xf2f2ea },
-  eat: { board: 0x7a3b2e, text: 0xf1e4c8 },
-  bank: { board: 0x2e4a6b, text: 0xe8e8e0 },
-  public: { board: 0x4a4a6b, text: 0xeeeadf },
-  health: { board: 0x3a6b7a, text: 0xf2f2ea },
-  stay: { board: 0x5a4632, text: 0xf0e6cc },
-  shop: { board: 0x6b5a3a, text: 0xf0e6cc },
-  service: { board: 0x4a4f55, text: 0xe8e8e0 },
+  fuel: { board: 0xf2bc18, text: DARK },
+  food: { board: 0x1d7a3c, text: PALE },
+  pharmacy: { board: 0x0f7f6a, text: PALE },
+  eat: { board: 0xb8301c, text: PALE },
+  bank: { board: 0x1f5fb0, text: PALE },
+  public: { board: 0x34466e, text: PALE },
+  health: { board: 0x2f8296, text: PALE },
+  stay: { board: 0x6a4228, text: PALE },
+  shop: { board: 0xe05a14, text: PALE },
+  service: { board: 0x173a78, text: PALE },
 } as const satisfies Record<string, SignStyle>;
+/** the plastic of the small shops, which have no colour of their trade's */
+const SHOP_BOARDS = [STYLES.shop.board, 0x8a1f4a, 0x5a2c14, 0x1f6fd0, 0x0f7f86];
+/** the 70s signs: the plastic, the letters and the three stripes */
+const SEVENTIES = [
+  { board: 0x6a2c10, text: 0xffe6b0, stripes: [0xf07020, 0xffb03a, 0xffe6b0] },
+  { board: 0xe86414, text: 0xfff0c8, stripes: [0x7a2c10, 0xffc030, 0xfff0c8] },
+  { board: 0xf0a818, text: 0x5a2408, stripes: [0x5a2408, 0xe05a18, 0xfff0c8] },
+  { board: 0x5e6e1e, text: 0xfff0c0, stripes: [0xc8501a, 0xf0a020, 0xfff0c0] },
+];
 
 /** The sign's word and look for a POI, or null where a building needs no sign (a church, a market square, an office). */
 export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: string; style: SignStyle } | null {
@@ -169,6 +225,53 @@ export function signFor(poi: Pick<Poi, 'k' | 's' | 't'>): { text: string; style:
     default:
       return null; // worship
   }
+}
+
+/** The places signed soberly: no stripes and no written hand. */
+const SOBER: readonly PoiKind[] = [
+  PoiKind.PHARMACY,
+  PoiKind.HEALTH,
+  PoiKind.BANK,
+  PoiKind.POST,
+  PoiKind.LIBRARY,
+  PoiKind.SCHOOL,
+  PoiKind.CULTURE,
+  PoiKind.CIVIC,
+  PoiKind.STATION,
+];
+/** the trades that like a soft letter or a written hand, as OSM names them */
+const SOFT = ['hairdresser', 'florist', 'fabric', 'antiques', 'bakery', 'cafe', 'ice_cream', 'pub', 'restaurant'];
+
+function markOf({ k, s }: Pick<Poi, 'k' | 's'>): TradeMark | null {
+  if (k === PoiKind.PHARMACY) return TradeMark.CROSS;
+  if (k === PoiKind.CAFE || s === 'bakery') return TradeMark.CUP;
+  if (k === PoiKind.RESTAURANT) return TradeMark.CUTLERY;
+  return s === 'hairdresser' ? TradeMark.SCISSORS : s === 'florist' ? TradeMark.FLOWER : null;
+}
+
+/** The look of a POI's sign, from a hash of its OSM id, so it is the same on every visit; `style` is signFor's. */
+export function signLook(poi: Pick<Poi, 'i' | 'k' | 's'>, style: SignStyle): SignLook {
+  const pick = <T>(what: string, from: readonly T[]) => from[Math.floor(hash01(poi.i, what) * from.length)],
+    isSober = SOBER.includes(poi.k),
+    mark = markOf(poi),
+    layout = pick('sign-layout', [
+      SignLayout.FRAME,
+      SignLayout.FOOT,
+      ...(mark ? [SignLayout.MARK, SignLayout.MARK] : []),
+      ...(isSober ? [] : [SignLayout.STRIPES]),
+    ]);
+  if (layout === SignLayout.STRIPES)
+    return { ...pick('sign-stripes', SEVENTIES), layout, face: SignFace.ROUND, mark: null };
+  const board = poi.k === PoiKind.SHOP ? pick('sign-vinyl', SHOP_BOARDS) : style.board,
+    face = isSober
+      ? SignFace.PLAIN
+      : pick(
+          'sign-face',
+          SOFT.includes(poi.s)
+            ? [SignFace.WRITTEN, SignFace.WRITTEN, SignFace.ROUND, SignFace.PLAIN]
+            : [SignFace.PLAIN, SignFace.HEAVY],
+        );
+  return { board, text: style.text, layout, face, mark: layout === SignLayout.MARK ? mark : null, stripes: [] };
 }
 
 /** Which POI keeps its sign where a facade can't take them all, first first. */
@@ -260,7 +363,7 @@ function signCeiling(shape: BuildingShape) {
  * the next storey's windows, else no lower than the windows it replaces.
  */
 function shopfrontTopY(shape: BuildingShape) {
-  const room = signCeiling(shape) - SIGN_MIN_H_M - SIGN_ABOVE_WINDOWS_M;
+  const room = signCeiling(shape) - SHOP_SIGN_H_M - SIGN_ABOVE_WINDOWS_M;
   return Math.max(groundWindowTopY(shape.hi, shape.top), Math.min(shape.hi + PLINTH_TOP_M + SHOPFRONT_H_M, room));
 }
 
@@ -453,12 +556,11 @@ export function planSigns(
     chosen.sort((a, b) => a.p.i - b.p.i); // left to right in a stable order
     const slot = facade.len / chosen.length;
     chosen.forEach((c, k) => {
-      // the word's own width, grown on a long facade (up to SIGN_GROWTH times, to a third of it), never past its slot
-      const wanted = c.sign.text.length * SIGN_LETTER_M + 0.6;
-      const w = Math.max(
-        SIGN_MIN_W_M,
-        Math.min(slot - SIGN_MARGIN_M, Math.max(wanted, Math.min(wanted * SIGN_GROWTH, slot / 3))),
-      );
+      // what the word needs, never past its slot
+      const look = signLook(c.p, c.sign.style),
+        beside = look.layout === SignLayout.MARK || look.layout === SignLayout.STRIPES ? SIGN_BESIDE_H : 0,
+        wanted = (c.sign.text.length * SIGN_LETTER_H + SIGN_PAD_H + beside) * h;
+      const w = Math.max(SIGN_MIN_W_M, Math.min(slot - SIGN_MARGIN_M, wanted));
       const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
       if (!place) return;
       const { along, y0, hh } = place;
@@ -466,10 +568,10 @@ export function planSigns(
         poi: c.pi,
         building: bi,
         text: c.sign.text,
-        style: c.sign.style,
-        x: facade.ax + facade.ux * along + facade.nx * SIGN_OFF_M,
+        look,
+        x: facade.ax + facade.ux * along + facade.nx * SIGN_DEPTH_M,
         y: y0 + hh / 2,
-        z: facade.az + facade.uz * along + facade.nz * SIGN_OFF_M,
+        z: facade.az + facade.uz * along + facade.nz * SIGN_DEPTH_M,
         nx: facade.nx,
         nz: facade.nz,
         w,
