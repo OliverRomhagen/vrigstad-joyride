@@ -118,6 +118,8 @@ export interface MultiplayerDeps {
   /** `made` stands in for `old`, the same shared car in another model: what the game holds of `old` moves to it */
   rebuilt: (old: Car, made: Car) => void;
   placeCar: (c: Car) => void;
+  /** has the frame place `c`'s meshes after the steps: for the cars the others drive, which move on the steps */
+  placeAfterSteps: (c: Car) => void;
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
@@ -129,6 +131,11 @@ export interface MultiplayerDeps {
 export interface Multiplayer {
   /** one frame */
   update(): void;
+  /**
+   * one fixed step, before the game's rules: moves the cars the others drive to where they were at `at`, the time the
+   * step stands for (ms, on performance.now's clock, which the session runs on) (Session.stepCars)
+   */
+  stepCars(at: number): void;
   /** how many other players are shown */
   readonly peers: number;
   /** how many of them are drawn on foot now */
@@ -178,15 +185,9 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     remotes,
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`, with lab rc
-    // the car this player drives is drawn between its last two steps; the others' cars where the session puts them
-    drawnAt: (c, out) => {
-      if (c === driven()) g.drawnAt(c, out);
-      else {
-        out.x = c.x;
-        out.z = c.z;
-        out.h = c.h;
-      }
-    },
+    // every car is drawn between its last two steps: the one this player drives, and the others', which the session
+    // moves on the steps (stepCars)
+    drawnAt: g.drawnAt,
     carrier: () => {
       const c = driven() ? null : g.carriedBy();
       return c && { car: c, above: Math.max(0, g.player.y - g.player.floor) };
@@ -225,6 +226,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       removeCar: g.removeCar,
       rebuilt: g.rebuilt,
       placeCar: g.placeCar,
+      placeAfterSteps: g.placeAfterSteps,
       lostCar: () => {
         // on foot already: they got out before this player's next snapshot told the host
         if (!driven()) return;
@@ -267,29 +269,41 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     try {
       session.update();
     } catch (err) {
-      running = false;
-      clearInterval(backup);
-      console.warn('Lab: multiplayer stopped', err);
-      try {
-        session.leave();
-      } catch (e) {
-        console.warn('Lab: multiplayer could not leave', e);
-      }
-      // after the leave, so a panel that fails to stop can't keep the session in the room. Its tab says multiplayer
-      // stopped, and the HUD too, for a player with the menu closed
-      try {
-        closePanel();
-      } catch (e) {
-        console.warn('Lab: multiplayer could not stop its invite panel', e);
-      }
-      g.friends.stop(); // here too, so the tab says it stopped even when the panel's stop threw
-      tell('Multiplayer stopped.', 6);
+      stop(err);
     }
+  }
+  function stepCars(at: number) {
+    if (!running) return;
+    try {
+      session.stepCars(at);
+    } catch (err) {
+      stop(err);
+    }
+  }
+  function stop(err: unknown) {
+    running = false;
+    clearInterval(backup);
+    console.warn('Lab: multiplayer stopped', err);
+    try {
+      session.leave();
+    } catch (e) {
+      console.warn('Lab: multiplayer could not leave', e);
+    }
+    // after the leave, so a panel that fails to stop can't keep the session in the room. Its tab says multiplayer
+    // stopped, and the HUD too, for a player with the menu closed
+    try {
+      closePanel();
+    } catch (e) {
+      console.warn('Lab: multiplayer could not stop its invite panel', e);
+    }
+    g.friends.stop(); // here too, so the tab says it stopped even when the panel's stop threw
+    tell('Multiplayer stopped.', 6);
   }
   return {
     // A throw turns multiplayer off with a warning: thrown every frame, it would stop each frame before the drawing.
     // Leaving lets go of the cars the others drove.
     update,
+    stepCars,
     get peers() {
       return running ? session.peers : 0;
     },

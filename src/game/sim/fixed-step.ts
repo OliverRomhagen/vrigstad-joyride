@@ -29,3 +29,13 @@ export class FixedStep {
     return Math.min(1, this.carry / STEP_S);
   }
 }
+
+/**
+ * The time a step stands for (ms, on the clock `frameMs` is on): the frame's time, less the `stepsAfter` steps the frame
+ * still runs after this one and the `alpha` share of a step left over for the next frame (FixedStep.alpha, read after
+ * advance). Steps within a frame come STEP_S apart, and the first of a frame one step after the last of the one before,
+ * unless the frame ran into MAX_STEPS_PER_FRAME: then it jumps forward by the time dropped.
+ */
+export function stepTimeMs(frameMs: number, stepsAfter: number, alpha: number): number {
+  return frameMs - (stepsAfter + alpha) * STEP_S * 1000;
+}

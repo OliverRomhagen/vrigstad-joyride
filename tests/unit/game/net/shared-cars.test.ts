@@ -47,6 +47,7 @@ function client(me: string, hosting: boolean, beforeJoining: (cars: Car[]) => vo
     removeCar: c => void cars.splice(cars.indexOf(c), 1),
     rebuilt: () => {},
     placeCar: () => {},
+    placeAfterSteps: () => {},
     lostCar: () => {
       state.lost++;
       state.driven!.mode = 'idle';

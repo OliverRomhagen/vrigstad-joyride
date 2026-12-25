@@ -43,7 +43,7 @@ import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
-import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S } from './sim/fixed-step';
+import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { type Perf, PerfSection } from './sim/perf';
 import type { GameState, ViewState } from './state';
@@ -201,6 +201,7 @@ export class GameLoop {
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private unstyled: Pick<ToonStyle, 'render'> | null = null;
+  private readonly stepStarts: ((atMs: number) => void)[] = [];
   private readonly stepUpdates: { update: (dt: number) => void; section: PerfSection }[] = [];
   private readonly frameUpdates: { update: (alpha: number) => void; section: PerfSection }[] = [];
   private lapAt = 0; // when the last section's time was booked (ms): see lap
@@ -242,6 +243,17 @@ export class GameLoop {
   /** how far the frame is into the next fixed step (0 to 1): what drawing between two steps blends by */
   get alpha() {
     return this.clock.alpha;
+  }
+
+  /**
+   * Runs `update` at the start of every fixed step, after where everything stood before it is remembered and before the
+   * game's rules, with the time the step stands for (ms, on performance.now's clock): the frame's time, less the steps
+   * after it in this frame and what is left over for the next. ?lab=multiplayer moves the cars the others drive here,
+   * to where they were then, so the step carries you on one's roof by where it moved, and the frame draws the car
+   * between its last two steps as it draws you.
+   */
+  addStepStart(update: (atMs: number) => void) {
+    this.stepStarts.push(update);
   }
 
   /**
@@ -411,6 +423,8 @@ export class GameLoop {
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
       this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
+      const atMs = stepTimeMs(now, n - 1, this.clock.alpha);
+      for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
       this.step(STEP_S, mx, my);
     }
     this.drawFrame(now, dt, steps * STEP_S);

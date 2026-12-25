@@ -2,29 +2,59 @@ import { describe, expect, it } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import { type Link, LoopbackHub } from '#game/net/loopback';
 import { Session, SILENT_MS } from '#game/net/session';
-import type { CarLook, Snapshot } from '#game/net/snapshots';
+import { type CarLook, INTERP_DELAY_MS, type Snapshot } from '#game/net/snapshots';
+import { type CarHold, carry, holdCar, type PlayerState } from '#game/player';
+import { Smoothing } from '#game/render/smoothing';
+import { FixedStep, STEP_S, stepTimeMs } from '#game/sim/fixed-step';
 import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
 const look: CarLook = { type: 'volvo', model: null, color: '#27406b' };
 const FRAME_MS = 16;
+/** a frame's move that drives the car `who` drives at 15 m/s (54 km/h) along x */
+const drive = (who: { p: { driven: Car | null } }) => (dt: number) => {
+  who.p.driven!.x += 15 * dt;
+};
 const BAD: Link = { lagMs: 80, jitterMs: 60, loss: 0.2 }; // worse than most home networks
 
 /** A room, and players in it: each a session over the loopback, with a village of two parked cars 10 m apart. */
 function room(link: Partial<Link> = {}) {
   const hub = new LoopbackHub(link),
-    players: { p: { playing: boolean }; session: Session }[] = [];
+    players: {
+      p: { playing: boolean; skewMs: number; beforeStep: (() => void) | null; afterStep: (() => void) | null };
+      session: Session;
+      steps: FixedStep;
+      lastFrameAt: number;
+    }[] = [];
   let now = 0;
 
   /** `skewMs`: how far this player's computer clock is from the true time; a test can change it on `p` */
   function join(me: string, skewMs = 0) {
     const cars: Car[] = [0, 10].map(x => newCar('volvo', x, 0, 0, 'parked', VEHICLE_SPECS.volvo, look.color)),
       seen = new Map<string, Snapshot>(), // the other players as last drawn
-      p = { x: 0, driven: null as Car | null, on: null as Car | null, playing: true, skewMs, lost: 0 };
+      p = {
+        x: 0,
+        driven: null as Car | null,
+        on: null as Car | null,
+        playing: true,
+        skewMs,
+        lost: 0,
+        beforeStep: null as (() => void) | null, // runs before each fixed step's stepCars, as the loop remembers poses
+        afterStep: null as (() => void) | null, // runs after it, as the game's rules do
+      };
     const transport = hub.join(me);
     const session = new Session({
       transport,
       clock: () => now + p.skewMs,
-      local: () => ({ x: p.driven?.x ?? p.x, z: 0, h: 0, vh: Math.PI / 2, v: 0, y: 0, phase: 0, hidden: false }),
+      local: () => ({
+        x: p.driven?.x ?? p.x,
+        z: p.driven?.z ?? 0,
+        h: p.driven?.h ?? 0,
+        vh: Math.PI / 2,
+        v: 0,
+        y: 0,
+        phase: 0,
+        hidden: false,
+      }),
       carrier: () => (p.on ? { car: p.on, above: 0 } : null),
       drawnAt: (c, out) => void Object.assign(out, { x: c.x, z: c.z, h: c.h }),
       remotes: { show: (id, s) => void seen.set(id, { ...s }), remove: id => void seen.delete(id) },
@@ -47,6 +77,7 @@ function room(link: Partial<Link> = {}) {
         removeCar: c => void cars.splice(cars.indexOf(c), 1),
         rebuilt: () => {},
         placeCar: () => {},
+        placeAfterSteps: () => {},
         lostCar: () => {
           p.lost++;
           p.driven!.mode = 'idle';
@@ -63,18 +94,30 @@ function room(link: Partial<Link> = {}) {
       p.x = p.driven!.x;
       p.driven = null;
     };
-    const player = { p, cars, seen, session, transport, getIn, getOut };
+    const player = { p, cars, seen, session, transport, getIn, getOut, steps: new FixedStep(), lastFrameAt: now };
     players.push(player);
     return player;
   }
 
-  /** Runs every player's frames for `ms`, `frameMs` apart; `move` runs before each frame. */
+  /** Runs every player's frames for `ms`, `frameMs` apart, with the fixed steps each frame holds, as the game's loop does; `move` runs before each frame. */
   function run(ms: number, move: (dtS: number) => void = () => {}, frameMs = FRAME_MS) {
     for (const end = now + ms; now < end; ) {
       now += frameMs;
       move(frameMs / 1000);
       hub.advance(now);
-      for (const { p, session } of players) if (p.playing) session.update();
+      for (const player of players) {
+        const { p, session, steps } = player;
+        if (!p.playing) continue;
+        // the time since this player's last frame: a player who wasn't playing has a long one
+        const frameS = (now - player.lastFrameAt) / 1000;
+        player.lastFrameAt = now;
+        for (let n = steps.advance(frameS); n > 0; n--) {
+          p.beforeStep?.();
+          session.stepCars(stepTimeMs(now + p.skewMs, n - 1, steps.alpha)); // as loop.ts times its steps
+          p.afterStep?.();
+        }
+        session.update();
+      }
     }
   }
   return { hub, join, run };
@@ -107,15 +150,155 @@ describe('Session over the loopback connector', () => {
     let worst = 0;
     run(3000, dt => {
       a.p.driven!.x += 15 * dt; // 54 km/h
-      // b stands on the car as b's screen shows it, a metre to its left
+      // b stands on the car as b's screen shows it, a metre to its left, carried along by each step
       b.p.on = b.cars[0];
-      b.p.x = b.cars[0].x - 1;
+      b.p.afterStep = () => {
+        b.p.x = b.cars[0].x - 1;
+      };
       const shown = a.seen.get('b');
       if (shown?.on) worst = Math.max(worst, Math.abs(shown.x - (a.cars[0].x - 1)));
     });
     expect(a.seen.get('b')!.on?.id).toBe('p0');
     // at most a frame behind the car as a draws it, against 3 m behind by where b was
     expect(worst).toBeLessThan(15 * (FRAME_MS / 1000) + 1e-6);
+  });
+
+  it("moves a friend's car on every fixed step, by the same distance when one frame runs two steps", () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    run(500);
+    a.getIn(a.cars[0]);
+    run(1000);
+    const stepped: number[] = [];
+    b.p.afterStep = () => void stepped.push(b.cars[0].x);
+    // frames of 33 ms: most run two steps. Moved once a frame, the car would stand still for one of them and move twice
+    // as far in the other
+    run(2000, drive(a), 33);
+    expect(stepped.length).toBeGreaterThan(100);
+    let least = Infinity,
+      most = 0;
+    for (let i = 20; i < stepped.length; i++) {
+      const d = stepped[i] - stepped[i - 1];
+      least = Math.min(least, d);
+      most = Math.max(most, d);
+    }
+    // 15 m/s for a step is 0.25 m; snapshots carry places to the centimetre
+    expect(least).toBeGreaterThan(15 * STEP_S - 0.02);
+    expect(most).toBeLessThan(15 * STEP_S + 0.02);
+  });
+
+  it("puts a friend's car where its driver was a moment ago after this player's frames stall, not behind by the stall", () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    run(500);
+    a.getIn(a.cars[0]);
+    run(1000, drive(a));
+    b.p.playing = false; // half a second without a frame: a whole tab's worth of work, or a slow phone
+    run(500, drive(a));
+    b.p.playing = true;
+    run(FRAME_MS, drive(a)); // one frame of 516 ms, which runs only four steps
+    // drawn the snapshots' delay in the past, and a frame's lag on the loopback: about 2 m behind, not 9.5 m
+    const behind = a.cars[0].x - b.cars[0].x;
+    expect(behind).toBeGreaterThan(15 * (INTERP_DELAY_MS / 1000) - 0.5);
+    expect(behind).toBeLessThan(15 * (INTERP_DELAY_MS / 1000 + 0.05));
+  });
+
+  it("carries a player standing on a friend's car and draws them on the same place on it, frame after frame", () => {
+    const { join, run } = room(BAD),
+      a = join('a'),
+      b = join('b');
+    run(500);
+    a.getIn(a.cars[0]);
+    run(500);
+    const car = b.cars[0],
+      rider: PlayerState = { x: car.x - 1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
+      hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 },
+      smoothing = new Smoothing(),
+      carAt = { x: 0, z: 0, h: 0 },
+      riderAt = { x: 0, z: 0, h: 0 };
+    holdCar(hold, car);
+    // as the game's loop: where both stood is remembered, the car moves, then the step carries the rider by its move
+    b.p.beforeStep = () => smoothing.remember([car, rider]);
+    b.p.afterStep = () => {
+      carry(rider, hold);
+      holdCar(hold, car);
+    };
+    let worst = 0;
+    // frames of 7 ms, as a 144 Hz screen draws: most run no step, and the two are drawn between their last two steps
+    run(
+      3000,
+      dt => {
+        a.p.driven!.x += 15 * dt;
+        smoothing.between(car, b.steps.alpha, carAt);
+        smoothing.between(rider, b.steps.alpha, riderAt);
+        worst = Math.max(worst, Math.abs(riderAt.x - carAt.x + 1), Math.abs(riderAt.z - carAt.z));
+      },
+      7,
+    );
+    expect(car.x).toBeGreaterThan(30); // it drove off, with the rider on it
+    expect(worst).toBeLessThan(1e-9);
+  });
+
+  it("carries a player standing on a turning friend's car round with it, on the same place on it as drawn", () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    run(500);
+    a.getIn(a.cars[0]);
+    run(500);
+    const car = b.cars[0],
+      // a metre to the car's left and half a metre back, in its own frame (carry's: x right, z back, at heading 0)
+      off = { x: -1, z: 0.5 },
+      rider: PlayerState = {
+        x: car.x - 1,
+        z: car.z + 0.5,
+        y: 0,
+        vy: 0,
+        floor: 0,
+        landedMs: 0,
+        h: 0.3,
+        speed: 0,
+        phase: 0,
+      },
+      hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 },
+      smoothing = new Smoothing(),
+      carAt = { x: 0, z: 0, h: 0 },
+      riderAt = { x: 0, z: 0, h: 0 };
+    holdCar(hold, car);
+    b.p.beforeStep = () => smoothing.remember([car, rider]);
+    b.p.afterStep = () => {
+      carry(rider, hold);
+      holdCar(hold, car);
+    };
+    let worst = 0,
+      worstH = 0;
+    run(
+      4000,
+      dt => {
+        // round a circle of 30 m at 15 m/s: its heading changes on every step
+        const c = a.p.driven!;
+        c.h += 0.5 * dt;
+        c.x += Math.sin(c.h) * 15 * dt;
+        c.z -= Math.cos(c.h) * 15 * dt;
+        smoothing.between(car, b.steps.alpha, carAt);
+        smoothing.between(rider, b.steps.alpha, riderAt);
+        // the rider as drawn, in the car's own frame as drawn (carry turns by +h: x' = x cos - z sin)
+        const dx = riderAt.x - carAt.x,
+          dz = riderAt.z - carAt.z,
+          cs = Math.cos(carAt.h),
+          sn = Math.sin(carAt.h);
+        worst = Math.max(worst, Math.hypot(dx * cs + dz * sn - off.x, -dx * sn + dz * cs - off.z));
+        worstH = Math.max(worstH, Math.abs(riderAt.h - carAt.h - 0.3));
+      },
+      7,
+    );
+    expect(car.h).toBeGreaterThan(1.5); // it turned most of a quarter round and more, with the rider on it
+    // both drawn straight between their last two steps: the rider's chord falls inside the car's arc by about a
+    // micrometre a step at this turn, nothing anyone sees
+    expect(worst).toBeLessThan(1e-4);
+    expect(worstH).toBeLessThan(1e-9);
   });
 
   it('sends a player on a car the room does not share, such as traffic, by where they are', () => {
@@ -520,6 +703,7 @@ describe('Session over the loopback connector', () => {
             removeCar: () => {},
             rebuilt: () => {},
             placeCar: () => {},
+            placeAfterSteps: () => {},
             lostCar: () => {},
           },
         }),
@@ -565,6 +749,7 @@ describe('Session over the loopback connector', () => {
         removeCar: () => {},
         rebuilt: () => {},
         placeCar: () => {},
+        placeAfterSteps: () => {},
         lostCar: () => {},
       },
     });
