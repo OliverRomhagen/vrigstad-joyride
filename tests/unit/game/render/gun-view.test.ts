@@ -20,7 +20,7 @@ beforeAll(async () => {
 });
 
 const FAR_MAX_M = 0.45, // within this of the eye: the player is kept 0.5 m from a wall
-  NEAR_MIN_M = 0.1, // first person's near plane
+  NEAR_M = 0.1, // first person's near plane (first-person.ts), which cuts by depth along the view
   KICK_RAD = 0.12; // the arm kicked up by two of the hardest shots at once (GUN_FEEL.KICK_MAX_RAD)
 
 // a first-person camera at the eye, looking north (-z), as the game's (stage.ts: 58°), on a wide screen or a phone's
@@ -44,6 +44,38 @@ function vertices(scene: THREE.Scene) {
   return out;
 }
 
+// The near plane cuts by depth along the view, and the cut shows only on the screen: how deep the gun's shallowest
+// vertex on the screen is, and whether an edge of it crosses the near plane on the screen (each triangle's three
+// vertices in turn: the guns are drawn unindexed)
+function nearCut(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+  const tanUp = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)),
+    onScreen = (c: THREE.Vector3, d: number) =>
+      Math.abs(c.y) <= d * tanUp && Math.abs(c.x) <= d * tanUp * camera.aspect;
+  let shallowest = Infinity,
+    isCutSeen = false;
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const position = o.geometry.getAttribute('position'),
+      inCamera = (i: number) =>
+        new THREE.Vector3()
+          .fromBufferAttribute(position, i)
+          .applyMatrix4(o.matrixWorld)
+          .applyMatrix4(camera.matrixWorldInverse);
+    for (let t = 0; t < position.count; t += 3)
+      for (let j = 0; j < 3; j++) {
+        const a = inCamera(t + j),
+          b = inCamera(t + ((j + 1) % 3));
+        if (onScreen(a, -a.z)) shallowest = Math.min(shallowest, -a.z);
+        if (-a.z < camera.near !== -b.z < camera.near) {
+          const crossing = a.clone().lerp(b, (-camera.near - a.z) / (b.z - a.z));
+          if (onScreen(crossing, camera.near)) isCutSeen = true;
+        }
+      }
+  });
+  return { shallowest, isCutSeen };
+}
+
 function drawn(weapon: WeaponId, kickRad = 0, aimK = 0, aspect = 16 / 9) {
   const scene = new THREE.Scene(),
     camera = cameraAt(aspect),
@@ -54,10 +86,10 @@ function drawn(weapon: WeaponId, kickRad = 0, aimK = 0, aspect = 16 / 9) {
 
 describe('the first-person gun', () => {
   it('fits a gun out of the walls when it reaches too far, and leaves a short one as it is', () => {
-    expect(viewFitK(0.2, 0.3)).toBe(1);
-    expect(viewFitK(0.3, 0.9)).toBeCloseTo(0.5);
+    expect(viewFitK(0.2, 0.3, NEAR_M)).toBe(1);
+    expect(viewFitK(0.3, 0.9, NEAR_M)).toBeCloseTo(0.5);
     // the near plane wins over the walls: a gun cut open shows more than one that touches a wall
-    expect(viewFitK(0.15, 0.9)).toBeCloseTo(0.11 / 0.15);
+    expect(viewFitK(0.15, 0.9, NEAR_M)).toBeCloseTo(0.11 / 0.15);
   });
 
   it('draws every held weapon, the boxed ones and Kaparen’s rifle too, within reach of the eye and past the near plane', () => {
@@ -69,10 +101,12 @@ describe('the first-person gun', () => {
         [1, 390 / 844],
       ]) {
         const { scene, camera, view } = drawn(weapon, 0, aimK, aspect),
-          distances = vertices(scene).map(v => v.distanceTo(camera.position));
+          distances = vertices(scene).map(v => v.distanceTo(camera.position)),
+          cut = nearCut(scene, camera);
         expect(distances.length, weapon).toBeGreaterThan(0);
         expect(Math.max(...distances), weapon).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
-        expect(Math.min(...distances), weapon).toBeGreaterThan(NEAR_MIN_M);
+        expect(cut.shallowest, weapon).toBeGreaterThan(NEAR_M);
+        expect(cut.isCutSeen, weapon).toBe(false);
         expect(view.scale, weapon).toBeLessThanOrEqual(VIEW_SCALE);
       }
   });
@@ -80,8 +114,9 @@ describe('the first-person gun', () => {
   it('keeps a kicked gun past the near plane, coming back towards you', () => {
     for (const weapon of Object.values(WeaponId)) {
       const { scene, camera } = drawn(weapon, KICK_RAD),
-        distances = vertices(scene).map(v => v.distanceTo(camera.position));
-      expect(Math.min(...distances), weapon).toBeGreaterThan(NEAR_MIN_M);
+        cut = nearCut(scene, camera);
+      expect(cut.shallowest, weapon).toBeGreaterThan(NEAR_M);
+      expect(cut.isCutSeen, weapon).toBe(false);
     }
   });
 

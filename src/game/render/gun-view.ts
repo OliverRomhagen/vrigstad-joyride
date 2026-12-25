@@ -48,8 +48,17 @@ export const VIEW_SCALE = 0.45;
  * point stays this close (m): you are kept 0.5 m from a wall (WALL_R_M, player.ts)
  */
 const VIEW_FAR_MAX_M = 0.45;
-/** and its nearest this far (m), past first person's near plane (0.1 m, first-person.ts), or its back is cut away */
-const VIEW_NEAR_MIN_M = 0.11;
+/**
+ * and its nearest this many times the camera's near plane in depth, along the view (0.1 m in first person,
+ * first-person.ts), or its back is cut away: the near plane cuts by depth, and a point off to the side is less deep than
+ * it is far
+ */
+const VIEW_NEAR_K = 1.1;
+/**
+ * a cut counts only this far into the view, as a share of its half-width and half-height: a long gun's stock grazes
+ * the bottom edge, where a cut would be a sliver at the screen's edge, and counting it fitted the gun into the wall
+ */
+const VIEW_SEEN_K = 0.97;
 /**
  * the gun's draw order, for all its meshes (the nearest Group's renderOrder sorts them before their own, so it goes on
  * the shown model, itself a Group): after every see-through thing in the world, so a window or water behind it never
@@ -80,33 +89,44 @@ export function viewPlaceOf(weapon: WeaponId | null, aimK: number, out: ViewPlac
 }
 
 /**
- * The scale k (at most 1) for a gun whose nearest and farthest points are `nearM` and `farM` from your eye at k = 1:
- * small enough that its far end stays out of the walls, but not so small its near end goes past the near plane, which
- * wins when both can't be had, as a gun cut open shows more than one that touches a wall.
+ * The scale k (at most 1) for a gun whose shallowest point on the screen is `nearM` deep along the view and whose
+ * farthest is `farM` from your eye, both at k = 1 (nearM is Infinity with nothing on the screen): small enough that its
+ * far end stays out of the walls, but not so small that it is cut by the camera's near plane, `cameraNearM` deep,
+ * which wins when both can't be had, as a gun cut open shows more than one that touches a wall.
  */
-export function viewFitK(nearM: number, farM: number): number {
+export function viewFitK(nearM: number, farM: number, cameraNearM: number): number {
+  // a gun reaching on the screen back level with your eye or behind it (nearM at most 0) can't be helped by scaling
+  // about the eye, which moves no point from behind it to ahead of it. It can't happen with today's models, whose
+  // shallowest point on the screen is over 0.2 m deep at k = 1 (the unit tests check each), so it is left as is
   const kFar = farM > 0 ? VIEW_FAR_MAX_M / farM : 1,
-    kNear = nearM > 0 ? VIEW_NEAR_MIN_M / nearM : 0;
+    kNear = nearM > 0 ? (cameraNearM * VIEW_NEAR_K) / nearM : 0;
   return Math.min(1, Math.max(kFar, kNear));
 }
 
 /**
- * the gun is measured in this many boxes along its barrel, for how near and far it reaches: one box round a long gun
- * reaches far nearer your eye than its stock does, and fitted it smaller than it needs on an upright phone
+ * the gun is measured in boxes, this many along its barrel and this many from its bottom to its top, for how near and
+ * far it reaches: one box round a long gun reaches far nearer your eye than its stock does, and its top corner at the
+ * stock's end into the view, where the stock itself stays below it, which fitted the gun smaller than it needs
  */
-const SLICES = 8;
+const SLICES_LONG = 8,
+  SLICES_HIGH = 4;
 const _p = new THREE.Vector3();
-// how far `at` is outside [min, max] (0 inside it), and from the farther of the two
-const outside = (at: number, min: number, max: number) => Math.max(min - at, 0, at - max);
+// how far `at` is from the farther of min and max
 const farther = (at: number, min: number, max: number) => Math.max(at - min, max - at);
+// the least of a0 + ax·x + ay·y + az·z over `box`: at the corner each term is least at
+const lowest = (box: THREE.Box3, a0: number, ax: number, ay: number, az: number) =>
+  a0 +
+  Math.min(ax * box.min.x, ax * box.max.x) +
+  Math.min(ay * box.min.y, ay * box.max.y) +
+  Math.min(az * box.min.z, az * box.max.z);
 
 export class GunView {
   private readonly holder = new THREE.Group();
   private shown: THREE.Object3D | null = null;
   private weapon: WeaponId | null = null;
   private muzzleM: readonly [number, number, number] | null = null; // the shown gun's muzzle in its model's frame
-  // the shown gun in boxes along its barrel, in the holder's frame (m at scale 1): empty ones are left out
-  private readonly slices = Array.from({ length: SLICES }, () => new THREE.Box3());
+  // the shown gun in boxes along its barrel and up it, in the holder's frame (m at scale 1): empty ones are left out
+  private readonly slices = Array.from({ length: SLICES_LONG * SLICES_HIGH }, () => new THREE.Box3());
   private k = 1; // the scale about your eye that keeps the gun out of the walls (viewFitK)
 
   constructor(
@@ -139,27 +159,37 @@ export class GunView {
       rightM = place.rightK * halfHighM * camera.aspect,
       aheadM = VIEW_AHEAD_M - kickRad * KICK_BACK_M_PER_RAD * VIEW_SCALE,
       tipRad = Math.atan(downM / AIM_AT_M) + kickRad * KICK_TIP_K;
-    // your eye in the holder's frame at k = 1, the holder tipped by tipRad (rotateX, below): from there, the gun's box
-    // is as near and as far as the box's nearest point and farthest corner
+    // At k = 1, the holder tipped by tipRad (rotateX, below), a point p of the holder's frame is in the camera's at
+    // x = rightM + s·px, y = -downM + s·(cos·py - sin·pz), and at a depth along the view of aheadM - s·(sin·py + cos·pz)
+    // (s the view's scale): each is linear, so over one of the gun's boxes it is least at a corner (lowest)
     const cos = Math.cos(tipRad),
       sin = Math.sin(tipRad),
-      eyeX = -rightM / VIEW_SCALE,
-      eyeY = (downM * cos + aheadM * sin) / VIEW_SCALE,
-      eyeZ = (-downM * sin + aheadM * cos) / VIEW_SCALE;
+      s = VIEW_SCALE,
+      tanUp = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * VIEW_SEEN_K,
+      tanSide = tanUp * camera.aspect,
+      eyeX = -rightM / s, // your eye in the holder's frame, for how far the gun reaches
+      eyeY = (downM * cos + aheadM * sin) / s,
+      eyeZ = (-downM * sin + aheadM * cos) / s;
     let nearM = Infinity,
       farM = 0;
-    for (const { min, max } of this.slices) {
+    for (const box of this.slices) {
+      const { min, max } = box;
       if (min.x > max.x) continue; // empty
-      nearM = Math.min(
-        nearM,
-        Math.hypot(outside(eyeX, min.x, max.x), outside(eyeY, min.y, max.y), outside(eyeZ, min.z, max.z)),
-      );
+      // the near plane cuts by depth, but a cut shows only on the screen: a box wholly outside one of the view's four
+      // sides (x or y beyond depth·tan) is cut out of sight, as the stock of a long gun below the view is. Those sides
+      // go through your eye, so scaling the gun about it never brings a box into the view or out of it
+      const isSeen =
+        lowest(box, rightM - aheadM * tanSide, s, s * sin * tanSide, s * cos * tanSide) <= 0 &&
+        lowest(box, -rightM - aheadM * tanSide, -s, s * sin * tanSide, s * cos * tanSide) <= 0 &&
+        lowest(box, -downM - aheadM * tanUp, 0, s * (cos + sin * tanUp), s * (cos * tanUp - sin)) <= 0 &&
+        lowest(box, downM - aheadM * tanUp, 0, s * (sin * tanUp - cos), s * (sin + cos * tanUp)) <= 0;
+      if (isSeen) nearM = Math.min(nearM, lowest(box, aheadM, 0, -s * sin, -s * cos));
       farM = Math.max(
         farM,
         Math.hypot(farther(eyeX, min.x, max.x), farther(eyeY, min.y, max.y), farther(eyeZ, min.z, max.z)),
       );
     }
-    this.k = viewFitK(nearM * VIEW_SCALE, farM * VIEW_SCALE);
+    this.k = viewFitK(nearM, farM * s, camera.near);
     _v.set(rightM, -downM, -aheadM).multiplyScalar(this.k).applyQuaternion(camera.quaternion);
     this.holder.position.copy(camera.position).add(_v);
     this.holder.scale.setScalar(this.scale);
@@ -185,18 +215,20 @@ export class GunView {
     this.holder.add(shown);
   }
 
-  // cuts `shown` into SLICES boxes along its barrel (z), each round its own vertices
+  // cuts `shown` into boxes along its barrel (z) and up it (y), each round its own vertices
   private measure(shown: THREE.Object3D) {
     const whole = new THREE.Box3().setFromObject(shown),
-      lengthM = Math.max(whole.max.z - whole.min.z, 1e-6);
+      lengthM = Math.max(whole.max.z - whole.min.z, 1e-6),
+      highM = Math.max(whole.max.y - whole.min.y, 1e-6);
     for (const slice of this.slices) slice.makeEmpty();
     shown.traverse(o => {
       if (!(o instanceof THREE.Mesh)) return;
       const position = o.geometry.getAttribute('position');
       for (let i = 0; i < position.count; i++) {
         _p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld);
-        const at = Math.min(SLICES - 1, Math.floor(((_p.z - whole.min.z) / lengthM) * SLICES));
-        this.slices[at].expandByPoint(_p);
+        const along = Math.min(SLICES_LONG - 1, Math.floor(((_p.z - whole.min.z) / lengthM) * SLICES_LONG)),
+          up = Math.min(SLICES_HIGH - 1, Math.floor(((_p.y - whole.min.y) / highM) * SLICES_HIGH));
+        this.slices[along * SLICES_HIGH + up].expandByPoint(_p);
       }
     });
   }
