@@ -70,14 +70,15 @@ export function drawOutbuildingDoor(
     // an upright rectangle from s0 to s1 along the wall and y0 to y1 up, k out from it
     panel = (c: THREE.Color, s0: number, s1: number, y0: number, y1: number, k = LEAF_OUT_M) =>
       face(emit, c, OUT, at(s0, k, y0), at(s1, k, y0), at(s1, k, y1), at(s0, k, y1)),
-    // the underside of a lower edge of something on a leaf, from (s0, y0) to (s1, y1) at k back to the leaf: without it
-    // the ink takes that edge, with its face above it, for a foot in the ground and leaves it out (ink-edges.ts)
-    under = (c: THREE.Color, s0: number, y0: number, s1: number, y1: number, k: number) => {
-      const down = Math.sign(s1 - s0) * (y1 - y0); // along the wall, of the normal that points down off the edge
+    // the side of something on a leaf along its edge from (s0, y0) to (s1, y1), k out, back to the leaf; facing down
+    // (`up` -1) under a lower edge, which the ink would otherwise take for a foot in the ground and leave out
+    // (ink-edges.ts), or up over an upper edge, so that edge is a crease too and its line as wide in the ink pass
+    rim = (c: THREE.Color, s0: number, y0: number, s1: number, y1: number, k: number, up: 1 | -1) => {
+      const along = -up * Math.sign(s1 - s0) * (y1 - y0); // along the wall, of the normal that points off the edge
       face(
         emit,
         c,
-        [ux * down, -Math.abs(s1 - s0), uz * down],
+        [ux * along, up * Math.abs(s1 - s0), uz * along],
         at(s0, k, y0),
         at(s1, k, y1),
         at(s1, LEAF_OUT_M, y1),
@@ -137,7 +138,8 @@ export function drawOutbuildingDoor(
         lift = BRACE_W_M / Math.cos(Math.atan2(y1 - y0, Math.abs(s1 - s0))), // its width, measured straight up
         k = LEAF_OUT_M + ON_LEAF_M;
       face(emit, FRAME, OUT, at(s0, k, y0), at(s1, k, y1 - lift), at(s1, k, y1), at(s0, k, y0 + lift));
-      under(FRAME, s0, y0, s1, y1 - lift, k);
+      rim(FRAME, s0, y0, s1, y1 - lift, k, -1);
+      rim(FRAME, s0, y0 + lift, s1, y1, k, 1);
     }
   } else {
     panel(wall.clone().multiplyScalar(SHED_SHADE), -half, half, foot, top);
@@ -157,7 +159,7 @@ export function drawOutbuildingDoor(
           at(s * r * 0.55, k, y + r),
           at(0, k, y + r * 0.5),
         );
-        under(HOLE, 0, y - r, s * r, y + r * 0.3, k);
+        rim(HOLE, 0, y - r, s * r, y + r * 0.3, k, -1);
       }
     }
   }
