@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { VIEW_SCALE, type ViewLook, viewFitK } from '#game/render/gun-view';
+import { WeaponId } from '#game/sim/shots';
+
+// gun-models.ts and kaparen-body.ts build with models.ts, which draws its blob shadow on a canvas as it loads: one whose
+// 2D context draws nothing, as models.test.ts does
+let GunView: typeof import('#game/render/gun-view').GunView;
+let lookOf: (weapon: WeaponId) => ViewLook | null;
+beforeAll(async () => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+  ({ GunView } = await import('#game/render/gun-view'));
+  const { GunBoxes, GunsInHand } = await import('#game/render/gun-models'),
+    { tystaToraInView } = await import('#game/render/kaparen-body'),
+    guns = new GunsInHand(false),
+    boxes = new GunBoxes(),
+    rifle = tystaToraInView();
+  lookOf = weapon => (weapon === WeaponId.TYSTA_TORA ? rifle : (guns.look(weapon) ?? boxes.look(weapon)));
+});
+
+const FAR_MAX_M = 0.45, // within this of the eye: the player is kept 0.5 m from a wall
+  NEAR_MIN_M = 0.1, // first person's near plane
+  KICK_RAD = 0.12; // the arm kicked up by two of the hardest shots at once (GUN_FEEL.KICK_MAX_RAD)
+
+// a first-person camera at the eye, looking north (-z), as the game's (stage.ts: 58°), on a wide screen or a phone's
+function cameraAt(aspect = 16 / 9) {
+  const camera = new THREE.PerspectiveCamera(58, aspect, 0.1);
+  camera.position.set(3, 1.6, -2);
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+// every vertex of the drawn gun, in the world
+function vertices(scene: THREE.Scene) {
+  const out: THREE.Vector3[] = [];
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => {
+    if (!(o instanceof THREE.Mesh) || !o.visible) return;
+    const position = o.geometry.getAttribute('position');
+    for (let i = 0; i < position.count; i++)
+      out.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld));
+  });
+  return out;
+}
+
+function drawn(weapon: WeaponId, kickRad = 0, aspect = 16 / 9) {
+  const scene = new THREE.Scene(),
+    camera = cameraAt(aspect),
+    view = new GunView(scene, lookOf);
+  view.update(camera, true, weapon, kickRad);
+  return { scene, camera, view };
+}
+
+describe('the first-person gun', () => {
+  it('fits a gun out of the walls when it reaches too far, and leaves a short one as it is', () => {
+    expect(viewFitK(0.2, 0.3)).toBe(1);
+    expect(viewFitK(0.3, 0.9)).toBeCloseTo(0.5);
+    // the near plane wins over the walls: a gun cut open shows more than one that touches a wall
+    expect(viewFitK(0.15, 0.9)).toBeCloseTo(0.11 / 0.15);
+  });
+
+  it('draws every held weapon, the boxed ones and Kaparen’s rifle too, within reach of the eye and past the near plane', () => {
+    for (const weapon of Object.values(WeaponId))
+      for (const aspect of [16 / 9, 390 / 844]) {
+        const { scene, camera, view } = drawn(weapon, 0, aspect),
+          distances = vertices(scene).map(v => v.distanceTo(camera.position));
+        expect(distances.length, weapon).toBeGreaterThan(0);
+        expect(Math.max(...distances), weapon).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
+        expect(Math.min(...distances), weapon).toBeGreaterThan(NEAR_MIN_M);
+        expect(view.scale, weapon).toBeLessThanOrEqual(VIEW_SCALE);
+      }
+  });
+
+  it('keeps a kicked gun past the near plane, coming back towards you', () => {
+    for (const weapon of Object.values(WeaponId)) {
+      const { scene, camera } = drawn(weapon, KICK_RAD),
+        distances = vertices(scene).map(v => v.distanceTo(camera.position));
+      expect(Math.min(...distances), weapon).toBeGreaterThan(NEAR_MIN_M);
+    }
+  });
+
+  it('keeps the picture as it was: the fitted gun is the whole one scaled about the eye', () => {
+    // the muzzle on screen is where the gun at its usual scale would draw it, whatever the fit
+    const { camera, view } = drawn(WeaponId.ALGSTUDSARE),
+      muzzle = { x: 0, y: 0, z: 0 };
+    expect(view.muzzleAt(0, muzzle)).toBe(true);
+    const k = view.scale / VIEW_SCALE;
+    expect(k).toBeLessThan(1);
+    const fitted = new THREE.Vector3(muzzle.x, muzzle.y, muzzle.z),
+      unfitted = fitted.clone().sub(camera.position).divideScalar(k).add(camera.position);
+    const a = fitted.project(camera),
+      b = unfitted.project(camera);
+    expect(a.x).toBeCloseTo(b.x, 6);
+    expect(a.y).toBeCloseTo(b.y, 6);
+  });
+
+  it('puts the muzzle of a boxed weapon at its box’s far end, ahead of the fist', () => {
+    const { camera, view } = drawn(WeaponId.ENTRAHAKEN),
+      muzzle = { x: 0, y: 0, z: 0 };
+    expect(view.muzzleAt(0, muzzle)).toBe(true);
+    expect(muzzle.z).toBeLessThan(camera.position.z - 0.1); // ahead, to the north
+  });
+});

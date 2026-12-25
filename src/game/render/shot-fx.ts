@@ -50,10 +50,9 @@ const PUFF_BALLS = 3,
   PUFF_PALE = 0.45, // share of white mixed into the ammo's colour
   PUFF_DRIFT_MS = 1.6, // the mist drifts on along the shot's way
   PUFF_SPREAD = 0.6; // its balls sit up to this share of its size apart
-// your own puff in first person, before the gun drawn at your eyes: at that gun's scale, or a puff the size of the one
-// from behind covered half the view; a little see-through, and quicker gone
-const PUFF_NEAR_K = VIEW_SCALE,
-  PUFF_NEAR_S = 0.12,
+// your own puff in first person, before the gun drawn at your eyes: at that gun's scale (viewScale), or a puff the size
+// of the one from behind covered half the view; a little see-through, and quicker gone
+const PUFF_NEAR_S = 0.12,
   PUFF_NEAR_OPACITY = 0.7;
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
@@ -105,6 +104,7 @@ export interface ShotFxDeps {
   rnd(): number; // its own stream: the shape of the splat
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: an impact doesn't squash, and a splat doesn't grow
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
+  viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your puff there is drawn at it
 }
 
 /** A shot that landed, drawn on the surface it hit for a moment. */
@@ -122,6 +122,7 @@ interface Puff {
   dir: THREE.Vector3; // the shot's way, a unit vector
   offsets: THREE.Vector3[]; // each ball's place, as a share of sizeM
   sizeM: number;
+  driftK: number; // how far it drifts, times a puff's from behind: less before your eyes, with the gun's scale there
   colour: THREE.Color;
   leftS: number;
   lifeS: number; // all it lasts: PUFF_S, or PUFF_NEAR_S in first person
@@ -488,7 +489,7 @@ export class ShotFx {
    * A puff of `sizeM` at (x, y, z), where a shot left going along (dx, dy, dz), a unit vector, in the ammo's `colour`.
    * With less motion it only shrinks away, without swelling or drifting. With `ride`, a point moved every frame (your
    * gun's barrel), it goes along with it for its short life: left in the air, a gun walked or turned into it went
-   * through it. `isNear` is your own in first person: smaller, see-through and quicker gone (PUFF_NEAR_K).
+   * through it. `isNear` is your own in first person: at the gun's scale there (viewScale), see-through and quicker gone.
    */
   puff(
     x: number,
@@ -510,6 +511,7 @@ export class ShotFx {
         dir: new THREE.Vector3(),
         offsets: Array.from({ length: PUFF_BALLS }, () => new THREE.Vector3()),
         sizeM: 0,
+        driftK: 1,
         colour: new THREE.Color(),
         leftS: 0,
         lifeS: 0,
@@ -530,7 +532,11 @@ export class ShotFx {
     }
     e.ride = ride;
     e.isNear = isNear;
-    e.sizeM = isNear ? sizeM * PUFF_NEAR_K : sizeM;
+    // the near one shrunk with the gun and its drift with it, as the gun is shrunk to keep out of walls: the picture as
+    // at the gun's usual scale
+    const nearK = isNear ? this.g.viewScale() : 1;
+    e.sizeM = sizeM * nearK;
+    e.driftK = isNear ? nearK / VIEW_SCALE : 1;
     e.colour.copy(this.pale(colour));
     e.lifeS = e.leftS = isNear ? PUFF_NEAR_S : PUFF_S;
     (isNear ? this.nearPuffMesh : this.puffMesh).visible = true;
@@ -548,7 +554,7 @@ export class ShotFx {
       const t = 1 - Math.max(0, e.leftS) / e.lifeS,
         // swells fast to its size and shrinks away; with less motion it only shrinks
         k = calm ? 1 - t : Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.15)) * (1 - t * 0.5),
-        drift = calm ? 0 : PUFF_DRIFT_MS * t * e.lifeS,
+        drift = calm ? 0 : PUFF_DRIFT_MS * t * e.lifeS * e.driftK,
         mesh = e.isNear ? nearPuffMesh : puffMesh;
       if (e.ride) e.at.set(e.ride.x, e.ride.y, e.ride.z);
       for (let i = 0; i < PUFF_BALLS; i++) {
