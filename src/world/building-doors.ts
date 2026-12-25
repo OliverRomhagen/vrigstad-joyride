@@ -256,7 +256,7 @@ export function nearestStreetPoint(data: WorldData, roads: FurnitureInput['roads
  * The street point a house's door faces, by its outline and its index in `data.b`: on the street its mailbox and wheelie
  * bins front (`houseFronts`), and at a mapped driveway's mouth, so a house has one street side. The index finds a house
  * the builder moved or turned, whose outline is new (#1650): it keeps its street while it is within reach of it, and its
- * driveway while that still ends by it. A building `houseFronts` leaves out (a block, a shop), and a house the builder
+ * driveway while that still ends within DRIVEWAY_HOUSE_M of it. A building `houseFronts` leaves out (a block, a shop), and a house the builder
  * added, gets the nearest street point from the middle of its corners. `fronts` is the furniture's own, when it has
  * them; its streets differ from the ones here only by footpaths, which `nearestHouseStreet` never takes.
  */
@@ -273,9 +273,14 @@ export function doorStreets(
       f = byIndex[index];
     if (!f) return nearestStreetPoint(data, roads, x, z);
     const line = roads.lines[f.ri].p;
-    if (f.atDriveway && Math.hypot(x - f.x, z - f.z) <= DRIVEWAY_HOUSE_M) {
+    if (f.drivewayRi !== undefined) {
       if (!arcs.has(f.ri)) arcs.set(f.ri, arcLengths(line));
-      return pointAtArc(line, arcs.get(f.ri)!, f.alongM);
+      const mouth = pointAtArc(line, arcs.get(f.ri)!, f.alongM),
+        driveway = roads.lines[f.drivewayRi].p,
+        fromMouthM = (end: readonly [number, number]) => Math.hypot(end[0] - mouth.x, end[1] - mouth.z),
+        [first, last] = [driveway[0], driveway[driveway.length - 1]],
+        end = fromMouthM(first) > fromMouthM(last) ? first : last; // the one away from the street
+      if (Math.hypot(x - end[0], z - end[1]) < DRIVEWAY_HOUSE_M) return mouth;
     }
     const at = project(line, x, z);
     return at.d <= HOUSE_REACH_M ? { x: at.x, z: at.z } : nearestStreetPoint(data, roads, x, z);

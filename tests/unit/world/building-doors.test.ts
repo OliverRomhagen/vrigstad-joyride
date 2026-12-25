@@ -144,6 +144,21 @@ describe('doorStreets', () => {
     expect(streetAt(away, 0)!.x).toBeCloseTo(22, 6);
   });
 
+  it('drops the driveway of a house moved out of reach of its end, though not of where the house stood (#2279)', () => {
+    const at = (dx: number, reversed = false) => {
+      const p = reversed ? [16, 8, 16, 2.75] : [16, 2.75, 16, 8]; // mapped from the street, or towards it
+      const { data, roads } = world([A, { c: RoadClass.SERVICE, n: '', p, i: 3, s: RoadUse.DRIVEWAY }]);
+      const moved = outline.map((v, i) => (i % 2 ? v : v + dx));
+      return { middle: vertexCentre(moved).x, door: doorStreets(data, roads)(moved, 0)!.x };
+    };
+    for (const reversed of [false, true]) {
+      const west = at(-15, reversed); // 26 m from the driveway's end at (16, 8)
+      expect(west.door).toBeCloseTo(west.middle, 6); // its street straight ahead
+      // the other way it passes the driveway's end and is still 15 m from it, though 25 m from where it stood
+      expect(at(25, reversed).door).toBeCloseTo(16, 6);
+    }
+  });
+
   it('gives a building the houses leave out the nearest street, as before', () => {
     const { data, roads } = world([A]);
     const small = [0, 8, 1, 8, 1, 9];
