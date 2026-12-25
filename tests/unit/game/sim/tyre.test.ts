@@ -3,7 +3,7 @@ import { SURFACE_MU, type TyreParams, tyreCurve, tyreForce } from '#game/sim/tyr
 import { Surface } from '#world/data';
 
 // the car's numbers (CAR_TYRE), written out here so the tyre core is tested on its own
-const P: TyreParams = { mu: 1.05, slideGrip: 0.72, slideFalloff: 1.2, peakSlipAngle: 0.15, loadExp: 0.85 };
+const P: TyreParams = { mu: 1.05, slideGrip: 0.72, slideFalloff: 1.2, peakSlipAngle: 0.15, loadExp: 0.85, assist: 0 };
 const out = { along: 0, lateral: 0 };
 const contact = (over: Partial<Parameters<typeof tyreForce>[0]> = {}) => ({
   load: 3000,
@@ -60,6 +60,16 @@ describe('the friction circle', () => {
     expect(out.along).toBe(0);
   });
 
+  it('grips further along than across by alongScale, with the same sideways grip: better brakes stop, not turn', () => {
+    tyreForce(contact({ demand: 1500, lateralV: 3 }), base, out);
+    const circle = { ...out };
+    tyreForce(contact({ demand: 2250, lateralV: 3, alongScale: 1.5 }), base, out);
+    expect(out.lateral).toBeCloseTo(circle.lateral); // the same share of the ellipse asked: the same sideways grip
+    expect(out.along).toBeCloseTo(1.5 * circle.along);
+    tyreForce(contact({ demand: 4500, alongScale: 1.5 }), base, out);
+    expect(out.along).toBeCloseTo(4500); // its peak along: 1.5 times the grip of 3000
+  });
+
   it('opposes a sideways slide', () => {
     tyreForce(contact({ lateralV: 2 }), base, out);
     expect(out.lateral).toBeLessThan(0);
@@ -103,5 +113,31 @@ describe('the surfaces', () => {
     expect(mu(Surface.UNKNOWN)).toBeCloseTo(mu(Surface.GRASS));
     expect(SURFACE_MU[Surface.GRASS].rr).toBeGreaterThan(SURFACE_MU[Surface.GRAVEL].rr);
     expect(SURFACE_MU[Surface.GRAVEL].rr).toBeGreaterThan(SURFACE_MU[Surface.ASPHALT].rr);
+  });
+});
+
+describe('traction control and ABS (assist)', () => {
+  const A: TyreParams = { ...P, mu: 1, assist: 0.95 };
+  it('holds a full press at the peak, so pressing harder never gives less', () => {
+    const half = tyreForce(contact({ demand: 1500 }), A, out).along,
+      full = tyreForce(contact({ demand: 9000 }), A, out).along,
+      brake = tyreForce(contact({ demand: -9000 }), A, out).along;
+    expect(full).toBeGreaterThanOrEqual(half);
+    // a slip held at 0.95 of the peak, where the curve is all but flat: nearly the whole grip
+    expect(full).toBeCloseTo(3000 * tyreCurve(0.95, A), 0);
+    expect(brake).toBeCloseTo(-3000 * tyreCurve(0.95, A), 0);
+  });
+
+  it('gives the drive only its least share at the sideways peak: a corner keeps most of its grip under throttle', () => {
+    const side = Math.tan(P.peakSlipAngle) * 10; // the lateral speed at the peak slip, at 10 m/s
+    const cornering = tyreForce(contact({ lateralV: side }), A, out).lateral,
+      withThrottle = tyreForce(contact({ lateralV: side, demand: 9000 }), A, out);
+    expect(withThrottle.along).toBeLessThan(0.5 * 3000); // the drive gets only the least share at the peak
+    expect(Math.abs(withThrottle.lateral)).toBeGreaterThan(0.9 * Math.abs(cornering));
+  });
+
+  it('still brakes a tyre sliding sideways past its peak', () => {
+    const side = 2 * Math.tan(P.peakSlipAngle) * 10; // twice the peak slip
+    expect(tyreForce(contact({ lateralV: side, demand: -9000 }), A, out).along).toBeLessThan(0);
   });
 });

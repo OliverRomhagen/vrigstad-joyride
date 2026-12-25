@@ -2,21 +2,30 @@
 // and the ported drive-v5 tyre model (sim/tyre.ts, #1997). Its chassis is a dynamic body in the shared Rapier world
 // (PhysicsWorld, built by rapier-lab.ts), on that world's ground, concave house walls and props (mailboxes, bins, fence
 // panels), so it can knock them over; the shared world is the one stepper (rapier-run.ts). step() runs the vehicle
-// controller once for its suspension and wheel ray-casts, then applies the tyre model's per-wheel forces itself; it reads
-// back the previous step's pose with a one-step lag (the mesh is drawn from the live body via poseOf). The world comes in
-// as a DriveHost: production hands it the shared PhysicsWorld, tests a bare world. Traffic, police and crashes stay on
-// the old model. Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier
+// controller once for its suspension and wheel ray-casts, then applies the tyre model's per-wheel forces itself; readBack()
+// writes the body's pose into the car after the shared world steps, and the mesh is drawn between the body's last two
+// poses (drawnPose). The world comes in as a DriveHost: production hands it the shared PhysicsWorld, tests a bare world.
+// The car reports its own crashes (deps.crash); traffic and police stay on the old model. Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier
 // in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { STEP_S } from '#game/sim/fixed-step';
-import { STEERING } from '#game/sim/handling';
-import { CHASSIS_GROUPS, type Rapier } from '#game/sim/physics-world';
+import { approach, limitYawRate, STEERING, yawRate } from '#game/sim/handling';
+import { CHASSIS_GROUPS, type Rapier, type SurfaceKind } from '#game/sim/physics-world';
 import { CAR_TYRE, MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { SURFACE_MU, tyreForce } from '#game/sim/tyre';
-import { accelOf, topSpeedOf } from '#game/sim/upgrades';
+import {
+  accelOf,
+  brakeShare,
+  dirtGripShare,
+  gripShare,
+  offroadGripShare,
+  steerResponseOf,
+  topSpeedOf,
+} from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
-import type { Surface, WorldBounds } from '#world/data';
-import { type Car, DRIVING } from './cars';
+import { Surface, type WorldBounds } from '#world/data';
+import { type Car, DRIVING, flatPull, NO_FLAT, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS } from './cars';
+import { topSpeedShare, wrecked } from './health';
 
 const WHEEL_RADIUS_M = 0.33;
 const SUSPENSION_M = 0.3; // rest length of each wheel's spring
@@ -26,15 +35,62 @@ const GROUND_TO_CENTRE_M = SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
 // the chassis box runs from 0.3 m below the centre (as before: a level car's bottom stays clear of the ground) up to 0.67 m
 // above it, the model's roof, so a rolled car rests on its roof instead of through the ground (the 0.3 box let it sink 0.37 m)
 const CHASSIS_HALF_H_M = 0.485;
+// how long the drawn ride height takes to follow the springs' resting length (s): a bump is quicker, so the body is seen
+// to dip toward its wheels and come back, while a change of load, mass or stiffness settles it on its wheels. For this
+// long after the car is placed it follows them at once: it is set down with its springs at full length and settles
+// onto them, which the slow follow drew as a sink into the road and back
+const RIDE_SETTLE_S = 0.6;
+// how far a drawn wheel may move from where the model has it, up into its arch and down out of it (m): a model's arch has
+// a few centimetres over its tyre, so past that the body is seen to bottom out on its wheel rather than swallow it
+const WHEEL_LIFT_MAX_M = 0.08,
+  WHEEL_DROP_MAX_M = 0.15;
+const _lifts = [0, 0, 0, 0]; // wheelLifts' answer, blended between the last two steps
 const EDGE_M = 4; // how far inside the world's edge the car is kept (m), as drive() does
 const G = 9.81;
-// Rapier's brake input is not newtons: 150 stopped the 1200 kg car at about 18 m/s². As a force demand through the
-// tyres, 144 N per unit gives the same deceleration (150 × 144 / 1200 = 18).
+// newtons of braking per unit of brakeInput(), which physics.drive.brake tunes: their product, times the brakes' bite
+// (above 1 once upgraded), is brakeN, the force the four wheels share (N). It asks more than the tyres can hold, so they
+// set the stop, at their grip's peak along the wheel (BRAKE_GRIP_ALONG), about drive()'s DRIVING.BRAKE_MS2 (21; a test
+// pins it)
 const BRAKE_N_PER_UNIT = 144;
+// the car the body was made for, moved further than this (m) from where the body left it, was put there by the game (a
+// respawn, a teleport, another car), so the body is placed there and nothing is read back from it
+const MOVED_BY_GAME_M = 0.5;
 // a parked car this slow, moving and turning, is put to sleep (m/s, rad/s): above what the creep on a slope reaches
 const PARKED_MS = 0.05;
 const PARKED_RAD_S = 0.05;
 const _edge = { x: 0, z: 0 };
+// below this forward speed, or backing up, the car isn't sliding, as far as the camera is concerned (m/s)
+const SLIP_FROM_MS = 1;
+
+type Vec3 = { x: number; y: number; z: number };
+type Quat = { x: number; y: number; z: number; w: number };
+/** Where a car's model goes: its origin on the ground, and its turn. */
+interface DrawnPose {
+  position: Vec3;
+  rotation: Quat;
+}
+/** A body's place and turn, flat, so it is copied without making objects. */
+type FlatPose = { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number };
+const newPose = (): FlatPose => ({ x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 });
+function copyPose(out: FlatPose, t: Vec3 | FlatPose, q?: Quat) {
+  out.x = t.x;
+  out.y = t.y;
+  out.z = t.z;
+  if (q) {
+    out.qx = q.x;
+    out.qy = q.y;
+    out.qz = q.z;
+    out.qw = q.w;
+  } else {
+    const f = t as FlatPose;
+    out.qx = f.qx;
+    out.qy = f.qy;
+    out.qz = f.qz;
+    out.qw = f.qw;
+  }
+}
+const _between = { t: { x: 0, y: 0, z: 0 }, q: { x: 0, y: 0, z: 0, w: 1 } };
+const _drawn: DrawnPose = { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
 const _fwd = { x: 0, y: 0, z: 0 };
 const _side = { x: 0, y: 0, z: 0 };
 const _contact = { x: 0, y: 0, z: 0 };
@@ -43,6 +99,17 @@ const _force = { along: 0, lateral: 0 };
 const _lv = { x: 0, y: 0, z: 0 };
 const _av = { x: 0, y: 0, z: 0 };
 const _com = { x: 0, y: 0, z: 0 };
+// what the body's place and turn are read into, and a vector handed to Rapier: the binding makes an object for each read
+// or argument otherwise
+const _t = { x: 0, y: 0, z: 0 };
+const _q = { x: 0, y: 0, z: 0, w: 1 };
+const _v = { x: 0, y: 0, z: 0 };
+const setVec = (out: Vec3, x: number, y: number, z: number) => {
+  out.x = x;
+  out.y = y;
+  out.z = z;
+  return out;
+};
 // the four wheels' impulses and contact points: computed from one body state, then applied together, so wheel order
 // can't bias the result
 const _imp = [
@@ -58,13 +125,33 @@ const _pts = [
   { x: 0, y: 0, z: 0 },
 ];
 const FRONT = [0, 1] as const; // wheel indices, as WHEEL in cars.ts; the rear pair is 2 and 3
+const AXLES = [
+  [0, 1],
+  [2, 3],
+] as const; // each axle's left and right wheel, for the anti-roll bar
 
 export interface RapierDeps {
+  /**
+   * the ground the wheels stand on at (x, z), where a car put there is set down when the host has no ground of its own
+   * for it (DriveHost.drivenGroundAt): the ground as drawn, and in water the bed
+   */
   heightAt(x: number, z: number): number;
   /** the ground's surface at (x, z), for the tyre's grip and rolling resistance */
   surfaceAt(x: number, z: number): Surface;
   /** the world's [x0, z0, x1, z1] (m): the world is not square since it grew east */
   bounds: WorldBounds;
+  /** whether (x, z) is on Hagabanan's dirt, where the dirt-grip parts count, as in drive() */
+  onTrack?(x: number, z: number): boolean;
+  /** whether (x, z) is on a road, as drive() reads it: off it, on grass or dirt, a car is held to its off-road share. Absent, everywhere is road */
+  onRoad?(x: number, z: number): boolean;
+  /** whether (x, z) is in water, which puts a turbo out and stops a slide, as in drive() */
+  inWater?(x: number, z: number): boolean;
+  /**
+   * the car hit something at `impactMs` (the sudden change of speed at its corners, m/s), its body at `at`: the damage and
+   * what you hear and feel. `hit` is the other car's body if it was one (DriveHost.carOfCollider), else null, and
+   * `speedMs` the car's speed just before the hit (m/s), as drive()'s rule for ramming a police car reads it
+   */
+  crash?(c: Car, hit: object | null, impactMs: number, at: { x: number; z: number }, speedMs: number): void;
 }
 
 /** What RapierDrive needs of the shared world: its Rapier world, and leaving the driven car to its own body. */
@@ -76,6 +163,17 @@ export interface DriveHost {
    * and lets the chassis knock props loose; null releases it
    */
   setDynamicDriven(car: Car | null, body?: RAPIER.RigidBody | null): void;
+  /** the car whose body this collider is, if any: which car the chassis hit */
+  carOfCollider?(colliderHandle: number): object | null;
+  /**
+   * keep the ground as drawn under (x, z), the car's centre, for the chassis and its wheels, which pass through the
+   * world's coarse terrain (CHASSIS_GROUPS); absent, they stand on whatever ground the world has
+   */
+  followDrivenGround?(x: number, z: number): void;
+  /** the height of that ground at (x, z), NaN off it: where a car put there is set down */
+  drivenGroundAt?(x: number, z: number): number;
+  /** what the collider is (a car, a person, a prop, the ground, a wall), for the dev log of what a crash hit */
+  surfaceOfCollider?(colliderHandle: number): SurfaceKind;
 }
 
 // The chassis's local forward is +z (Rapier's vehicle drives that way), so a car at heading h has the rotation about y by
@@ -104,6 +202,8 @@ function rotate(q: RAPIER.Rotation, x: number, y: number, z: number, out: { x: n
 }
 // the brake input on each wheel: what a brake stops is the mass
 const brakeInput = () => (RAPIER_DRIVE.BRAKE_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG;
+// the most one spring pushes (N): scaled with the mass, so a heavier car keeps the headroom the 1200 kg one has
+const springCap = () => (RAPIER_DRIVE.SPRING_CAP_PER_1200_KG * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG;
 
 /** What a rebuilt car keeps from its old body: where it is and how it moves. */
 interface Carried {
@@ -122,10 +222,38 @@ export class RapierDrive {
   private bound: Car | null = null; // the car the body was made for
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
   private lastZ = 0;
+  private readonly touchedKinds: SurfaceKind[] = []; // what the chassis touched at its last crash: `touched`
   private builtGen = -1; // the registry's generation the body was made with: a mass or chassis change makes it again
+  private readonly lastPose = newPose(); // the body after the step before last, and after the last: drawnPose blends them
+  private readonly nowPose = newPose();
+  private fresh = true; // placed since remember() last ran: the next remember() starts both poses there
+  // drive()'s slide, as it keeps it on the Car: its side (0 when not sliding), its charge, the turbo's time left, the rear's recovery (s)
+  private drift = 0;
+  private charge = 0;
+  private boost = 0;
+  private loose = 0;
+  private sinceHit = Number.POSITIVE_INFINITY; // since the last crash (s): the assist fades back in after one
+  private brakeSpent = false; // a slide ran out of speed with Space still held: no braking until it is let go
+  private readonly speedAfter = { x: 0, z: 0, yaw: 0 }; // the body's speed along the ground and its turn (rad/s) as step() left it, before the world stepped
+  private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
   private drove = false; // step() drove the car in this step, so hold() leaves it be
+  private stepped = false; // step() ran since the last read-back: a car not driven that something else moved is let go
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
+  // what the car's parts make of its tyres' grip this step, as drive()'s: `all` everywhere, and `off` on top of it off
+  // paving. Plain numbers, so tyres() reads them without an object made each step
+  private gripAll = 1;
+  private gripOff = 1;
+  private gripAlong = 1; // and how much further they grip along than across: the brakes' share, while braking
+  private groundGrip = 1; // the wheels on the ground's grip this step, as a share of dry asphalt's on stock tyres: the assist's cap
+  private yawCmd = 0; // the held slide's turn (rad/s, as the game's heading grows), eased to RAPIER_DRIVE.DRIFT_YAW
   private readonly shove = { x: 0, z: 0 }; // a shove to the player's car's speed in its next step (m/s): a bass blast's
+  // the springs' length with the car resting on all four wheels, followed over RIDE_SETTLE_S (m): where the model is drawn
+  // from, so it stands on the road at whatever the springs carry. NaN until the car first stands on its wheels
+  private restingLengthM = Number.NaN;
+  private sincePlacedS = 0; // since place() set the body down (s): the ride height follows the springs at once until RIDE_SETTLE_S
+  // how far each wheel is drawn from where the model has it, up (m), by WHEEL's order: its spring against restingLengthM
+  private readonly liftByWheel = [0, 0, 0, 0];
+  private readonly lastLiftByWheel = [0, 0, 0, 0]; // the same, a step before: wheelLifts blends the two, as drawnPose does the body
 
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
@@ -133,43 +261,120 @@ export class RapierDrive {
     this.deps = deps;
   }
 
-  /** The player's car this step: drives it with the intents, and writes back where Rapier put it last step. */
-  step(c: Car, thr: number, steer: number, brake: boolean, _dt: number) {
-    // step() runs before the shared world steps, so the body holds the previous step's result: read it back now. A car
-    // the game moved since (or another car) keeps where the game put it, and place() puts the body there.
-    if (this.body && c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5) {
+  /**
+   * Writes where the body is into the car it was made for: called after the shared world steps (main.ts), so the car
+   * the game reads and draws between steps is the body's latest pose, not one step behind it; step() calls it again
+   * first, which changes nothing then. A car the game moved since (or another car) keeps where the game put it, and
+   * place() puts the body there.
+   */
+  readBack() {
+    const c = this.bound,
+      driven = this.stepped;
+    this.stepped = false;
+    // a car left standing that something else moved (a friend who drove off in it, traffic nudging it) is theirs to move:
+    // its body is let go, or it would put the car back and stand where the car no longer is, meeting shots for it there
+    if (this.body && c && !driven && (c.x !== this.lastX || c.z !== this.lastZ)) {
+      this.release();
+      return;
+    }
+    if (this.body && c && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M) {
       const body = this.body;
-      let t = body.translation();
-      const h = headingOf(body.rotation());
+      let t = body.translation(_t);
+      const h = headingOf(body.rotation(_q));
       // as drive() keeps the car inside the world: past the terrain's edge there is no ground, and the body would fall
       _edge.x = t.x;
       _edge.z = t.z;
       clampInside(this.deps.bounds, _edge, EDGE_M);
       if (_edge.x !== t.x || _edge.z !== t.z) {
-        body.setTranslation({ x: _edge.x, y: t.y, z: _edge.z }, true);
-        t = body.translation();
+        body.setTranslation(setVec(_v, _edge.x, t.y, _edge.z), true);
+        t = body.translation(_t);
       }
       c.x = this.lastX = t.x;
       c.z = this.lastZ = t.z;
       c.h = h;
-      c.vh = Math.atan2(body.linvel().x, -body.linvel().z);
-      c.v = this.forwardSpeed(c);
-      c.slip = wrapAngle(c.h - c.vh);
-      // display-only: the drift effects (sparks, smoke) follow the slip angle; there is no drift state machine
-      c.drift = Math.abs(c.slip) > 0.3 ? Math.sign(c.slip) : 0;
-      c.charge = 0;
-      c.boost = 0;
-      c.loose = 0;
-      c.thr = thr;
-      c.st = steer;
+      const lvNow = body.linvel(_lv);
+      c.vh = Math.atan2(lvNow.x, -lvNow.z);
+      // the speed along the way it goes, as drive()'s c.v, which the speedometer and the sounds read: in a donut the nose
+      // points a radian off it, where the speed along the nose is about half. Negative backing up; only the sign turns
+      // over as a spinning car goes past sideways, so the speedometer doesn't drop to nothing there
+      c.v = Math.sign(this.forwardSpeed(c, lvNow)) * Math.hypot(lvNow.x, lvNow.z);
+      // the camera turns with the slip (camera-rig.ts): slow, the velocity's direction is noise, and backing up it is half a
+      // turn, so neither counts as a slide; and capped as drive() caps it
+      c.slip =
+        c.v < SLIP_FROM_MS
+          ? 0
+          : Math.max(-DRIVING.DRIFT_MAX_SLIP, Math.min(DRIVING.DRIFT_MAX_SLIP, wrapAngle(c.h - c.vh)));
+      if (c.slip === 0) c.vh = c.h;
+      c.wet = this.deps.inWater?.(c.x, c.z) ?? false;
+      // a wall, a car or a heavy prop took the body's speed in the world's step: a crash, as drive()'s push-out reads one
+      if (this.hasSpeedAfter) {
+        // the change at the car's ends, not only its middle: a corner hit sends most of it into a turn, as drive()'s
+        // closing speed at the contact counts it
+        const lv = body.linvel(_lv),
+          hit =
+            Math.hypot(lv.x - this.speedAfter.x, lv.z - this.speedAfter.z) +
+            (Math.abs(body.angvel(_av).y - this.speedAfter.yaw) * c.T.lengthM) / 2;
+        if (hit > RAPIER_DRIVE.CRASH_DV_MS) {
+          this.drift = this.loose = this.boost = 0; // a hit ends the slide, and the turbo with it, as a wall does in drive()
+          this.sinceHit = 0;
+          this.deps.crash?.(c, this.carTouching(body), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
+        }
+      }
+      this.hasSpeedAfter = false;
+      c.drift = this.drift;
+      c.charge = this.charge;
+      c.boost = this.boost;
+      c.loose = this.loose;
     }
+  }
+
+  // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground;
+  // what it touches goes into `touched` meanwhile
+  private carTouching(body: RAPIER.RigidBody): object | null {
+    const world = this.host.world,
+      own = body.collider(0);
+    let hit: object | null = null;
+    this.touchedKinds.length = 0;
+    world.contactPairsWith(own, other => {
+      let touching = false;
+      world.contactPair(own, other, manifold => {
+        if (manifold.numContacts() > 0) touching = true;
+      });
+      if (!touching) return;
+      const kind = this.host.surfaceOfCollider?.(other.handle);
+      if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
+      hit ??= this.host.carOfCollider?.(other.handle) ?? null;
+    });
+    return hit;
+  }
+
+  /** What the chassis touched at its last crash (a car, a prop, the ground, a wall), for the dev log of what it hit. */
+  get touched(): readonly SurfaceKind[] {
+    return this.touchedKinds;
+  }
+
+  /** Keeps the body's pose after this step, and the one before it, for drawnPose: called after the shared world steps. */
+  remember() {
+    const body = this.body;
+    if (!body) return;
+    copyPose(this.lastPose, this.nowPose);
+    copyPose(this.nowPose, body.translation(_t), body.rotation(_q));
+    if (this.fresh) copyPose(this.lastPose, this.nowPose); // just placed: nothing to come from
+    this.fresh = false;
+  }
+
+  /** The player's car this step: drives it with the intents, from where the read-back after the last world step put it. */
+  step(c: Car, thr: number, steer: number, brake: boolean, _dt: number) {
+    this.stepped = true; // driven: where the game put the car, it is placed below, not let go
+    this.readBack();
+    this.stepped = true; // and the read-back after this step's world step reads it as driven too
     let carried: Carried | null = null;
     if (this.body && this.builtGen !== RAPIER_DRIVE.generation) {
       // a mass or chassis change: the driven body goes, and place() makes one with the new numbers. When it is this car's
       // and still where the car is, the new one takes its pose and speed, so a slider dragged mid-slide doesn't set the
       // car level and still every frame
       const old = this.body;
-      if (c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= 0.5)
+      if (c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M)
         carried = { t: old.translation(), q: old.rotation(), lv: old.linvel(), av: old.angvel() };
       if (this.controller) this.host.world.removeVehicleController(this.controller);
       this.controller = null;
@@ -177,49 +382,306 @@ export class RapierDrive {
       this.body = null;
       this.bound = null;
     }
-    if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) this.place(c);
+    if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) this.place(c);
     if (carried && this.body) this.takeOver(this.body, carried);
     const ctl = this.controller;
     const body = this.body;
     if (!ctl || !body) return;
+    // eased in as drive() eases them, by the car's own responses: a key snaps to full, and a full lock at once threw the
+    // rear out
+    const steerIn = steer; // the key as pressed: a slide and a flick read it, as in drive()
+    thr = c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, STEP_S);
+    // a flat tyre drags the car toward its side, as in drive()
+    steer = c.st = approach(c.st, Math.max(-1, Math.min(1, steer + flatPull(c))), steerResponseOf(c), STEP_S);
+    if (wrecked(c)) {
+      thr = c.thr = 0;
+      this.boost = 0;
+    } // the engine is dead: it only rolls to a stop, as in drive()
     body.wakeUp(); // a parked car hold() put to sleep
     const acc = accelOf(c),
-      top = topSpeedOf(c); // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them
+      // with Plåt-Pelle's engine tune and the EPA's limiter switch, as drive() has them: the engine pulls by it
+      top = topSpeedOf(c),
+      road = this.deps.onRoad?.(c.x, c.z) ?? true,
+      dirt = !road && (this.deps.onTrack?.(c.x, c.z) ?? false),
+      // and the speed it is held to, as drive()'s limit is: its off-road share on grass, a better one on Hagabanan's
+      // dirt, a wade in water, and lower with damage and a flat tyre; 0 wrecked, braked to a stop
+      limit =
+        (c.wet ? WATER_TOP_MS : top * (road ? 1 : dirt ? c.T.off + (1 - c.T.off) * DRIVING.DIRT_SHARE : c.T.off)) *
+        topSpeedShare(c.dmg) *
+        (c.flat === NO_FLAT ? 1 : DRIVING.FLAT_TOP);
     const v = this.forwardSpeed(c);
+    c.brk = brake || (thr < 0 && v > 0.5); // the brake lights, and the tyre and engine sounds' braking, as drive() has them
+    // drive()'s slide: Space and a steer at speed start one; letting go of Space ends it, and a slide long enough charges
+    // a turbo that fires when it ends. Water stops it
+    if (this.drift) {
+      // its speed along the way it goes, as drive()'s: a donut's nose points a radian off it, where the speed along the
+      // nose is half
+      const lv = body.linvel(_lv);
+      if (!brake || Math.hypot(lv.x, lv.z) < DRIVING.DRIFT_KEEP_V || c.wet) {
+        const boostS = this.charge > TURBO_AT[1] ? TURBO_S[1] : this.charge > TURBO_AT[0] ? TURBO_S[0] : 0;
+        if (!brake && boostS > 0) this.boost = boostS;
+        this.drift = 0;
+        this.loose = DRIVING.RECOVER_S;
+        if (brake) this.brakeSpent = true; // or the car sits still and ignores the throttle
+      }
+    } else if (brake && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > 0.3 && !c.wet) {
+      this.drift = Math.sign(steerIn);
+      this.charge = 0;
+      // from the turn it has (the body's turn about y is π − h), within what the slide may hold, so a flick's spin
+      // carried in doesn't open it past its cap
+      const most = RAPIER_DRIVE.DRIFT_ASSIST_MS2 / Math.max(1, v);
+      this.yawCmd = Math.max(-most, Math.min(most, -body.angvel(_av).y));
+    }
+    // drive()'s flick: the steering held one way long enough to load the car, then thrown the other, breaks the rear loose
+    // a little more each time, and swings the nose with a turn of its own
+    c.flickT += STEP_S;
+    if (Math.abs(steerIn) > 0.5) {
+      const d = Math.sign(steerIn);
+      if (
+        d !== c.flickDir &&
+        c.flickT < DRIVING.FLICK_S &&
+        c.flickHeld >= DRIVING.FLICK_LOAD_S &&
+        v > DRIVING.DRIFT_MIN_V &&
+        !this.drift &&
+        !c.wet
+      ) {
+        this.loose = Math.min(DRIVING.RECOVER_S, this.loose + DRIVING.FLICK_LOOSE);
+        const av = body.angvel(_av),
+          spin = RAPIER_DRIVE.FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / DRIVING.RECOVER_S);
+        _av.y = av.y - d * spin; // the body's turn about y is π − h, so h grows as it falls
+        body.setAngvel(_av, true);
+      }
+      c.flickHeld = d === c.flickDir && c.flickT < DRIVING.FLICK_S ? c.flickHeld + STEP_S : 0;
+      c.flickDir = d;
+      c.flickT = 0;
+    }
+    if (this.drift && Math.abs(c.slip) > RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD) this.charge += STEP_S;
+    this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
+    this.loose = Math.max(0, this.loose - STEP_S);
+    this.sinceHit += STEP_S;
+    if (!brake) this.brakeSpent = false;
+    const braking = brake && !this.drift && !this.brakeSpent; // the brake isn't used while sliding, as in drive()
+    // the rear's sideways grip: a share while it slides (the slide's own turn and line are drive()'s, below), coming back
+    // over RECOVER_S after, and as the slide left opens past RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
+    const low = RAPIER_DRIVE.DRIFT_REAR_GRIP,
+      hold = RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD,
+      // the slide's own angle, not c.slip, which the camera's cap holds at DRIFT_MAX_SLIP
+      lvNow = body.linvel(_lv),
+      rawSlip = Math.hypot(lvNow.x, lvNow.z) < SLIP_FROM_MS ? 0 : wrapAngle(c.h - Math.atan2(lvNow.x, -lvNow.z)),
+      opened = Math.max(
+        0,
+        // a tuned full angle at or below the hold angle would divide by nothing
+        Math.min(1, (Math.abs(rawSlip) - hold) / Math.max(0.01, RAPIER_DRIVE.DRIFT_FULL_SLIP_RAD - hold)),
+      ),
+      held = low + (1 - low) * opened * opened * (3 - 2 * opened),
+      // after a slide or a flick the hold stays too, or the rear lets go just as the turbo fires
+      rearGrip = this.drift
+        ? low
+        : this.loose > 0
+          ? Math.max(held, low + (1 - low) * (1 - this.loose / DRIVING.RECOVER_S) ** 2)
+          : 1;
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
       ctl.setWheelSuspensionStiffness(i, RAPIER_DRIVE.SUSPENSION_STIFFNESS);
       ctl.setWheelSuspensionCompression(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
       ctl.setWheelSuspensionRelaxation(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
+      ctl.setWheelMaxSuspensionForce(i, springCap());
     }
-    body.setAngularDamping(RAPIER_DRIVE.ANGULAR_DAMPING);
     const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (v / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
+    this.host.followDrivenGround?.(c.x, c.z);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
+    this.antiRoll(ctl, body);
+    this.followSprings(ctl);
     if (this.shove.x !== 0 || this.shove.z !== 0) {
-      body.applyImpulse({ x: RAPIER_DRIVE.MASS_KG * this.shove.x, y: 0, z: RAPIER_DRIVE.MASS_KG * this.shove.z }, true);
+      body.applyImpulse(setVec(_v, RAPIER_DRIVE.MASS_KG * this.shove.x, 0, RAPIER_DRIVE.MASS_KG * this.shove.z), true);
       this.shove.x = this.shove.z = 0;
     }
     const { pull } = this,
       isPulled = pull.ax !== 0 || pull.az !== 0;
     if (isPulled)
       body.applyImpulse(
-        { x: RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, y: 0, z: RAPIER_DRIVE.MASS_KG * pull.az * STEP_S },
+        setVec(_v, RAPIER_DRIVE.MASS_KG * pull.ax * STEP_S, 0, RAPIER_DRIVE.MASS_KG * pull.az * STEP_S),
         true,
       );
+    // a slide left opened past its hold angle is damped toward its line, so it settles instead of spinning out; a held
+    // slide's turn is set outright, below
+    body.setAngularDamping(
+      RAPIER_DRIVE.ANGULAR_DAMPING + (!this.drift && this.loose > 0 ? RAPIER_DRIVE.DRIFT_YAW_DAMPING * opened : 0),
+    );
     // the longitudinal demand of drive()'s engine formula, in newtons
     let a = 0;
-    if (brake) a = 0;
+    // in a slide the tyres only steer it: its speed follows drive()'s rule, below, after them
+    if (this.drift) a = 0;
+    else if (braking) a = 0;
     else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
-    else if (thr < 0) a = (v > 0.5 ? DRIVING.COUNTER_MS2 : acc * 0.6) * thr;
+    else if (thr < 0)
+      a = v > 0.5 ? DRIVING.COUNTER_MS2 * thr : v > -REVERSE_TOP_MS ? acc * 0.6 * thr : 0; // reverse pushes up to drive()'s top speed backing up
     else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
-    if (v > top) a -= RAPIER_DRIVE.OVERSPEED_BRAKE_MS2; // pulled by a line too, as drive() keeps it: a car faster than this stretches the line until it snaps
-    const engineN = RAPIER_DRIVE.MASS_KG * a, // the two driven (rear) wheels share the push
-      brakeN = brake ? brakeInput() * BRAKE_N_PER_UNIT : 0; // the foot brake on all four wheels
-    this.tyres(ctl, body, s, engineN, brakeN);
+    // over the speed it is held to the throttle adds nothing, as in drive(): the engine formula only reaches nothing at 1.67×
+    // top. On a road, where nothing but its own top speed holds it, the excess fades as drive()'s does, so a turbo's speed
+    // carries on after it ends; off it, or over a lower limit, it is braked. Never more than this step's speed, so a car
+    // braked to a stop isn't pushed back past it. A tow line's pull is held the same way, as drive() holds it
+    const cap = limit * (this.boost > 0 ? DRIVING.TURBO_TOP : 1),
+      ownTop = top * (this.boost > 0 ? DRIVING.TURBO_TOP : 1);
+    if (v > cap) {
+      a = Math.min(a, 0);
+      const fades = road && !c.wet && cap >= ownTop,
+        less = fades ? (v - cap) * DRIVING.OVERSPEED_DRAG : RAPIER_DRIVE.OVERSPEED_BRAKE_MS2;
+      a -= Math.min(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2, less, v / STEP_S);
+    }
+    // backing up faster than drive() lets a car, down a hill, it is braked back to it
+    if (v < -REVERSE_TOP_MS) a += Math.min(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2, (-REVERSE_TOP_MS - v) / STEP_S);
+    const engineN = RAPIER_DRIVE.MASS_KG * a, // all four wheels share the push: on the rear alone it tops out near half the grip, below every car's acc
+      // the foot brake on all four wheels, harder on Plåt-Pelle's brakes
+      bite = brakeShare(c.parts),
+      brakeN = braking ? brakeInput() * BRAKE_N_PER_UNIT * bite : 0;
+    // the tyres' grip with the car's parts, as drive()'s. Braking, the brakes' share grips harder along the wheel only:
+    // the tyres, not the brake, set how hard the car stops, so the brakes Plåt-Pelle sells stop it shorter, and don't
+    // turn it harder
+    this.gripsOf(c, braking ? bite * RAPIER_DRIVE.BRAKE_GRIP_ALONG : 1);
+    const before = body.linvel(_lv),
+      speedBefore = Math.hypot(before.x, before.z);
+    this.tyres(ctl, body, s, engineN, brakeN, rearGrip);
+    const grounded =
+      ctl.wheelIsInContact(0) || ctl.wheelIsInContact(1) || ctl.wheelIsInContact(2) || ctl.wheelIsInContact(3);
+    // the turbo pushes the car along the way it goes, as drive()'s adds to its speed: through the tyres, which are still
+    // sliding as a slide ends, it was mostly spent before they gripped again
+    if (this.boost > 0 && grounded) this.turbo(body, cap);
+    if (!this.drift && grounded) this.assist(c, body, steer);
+    if (this.drift) {
+      // what the sliding tyres scrubbed past drive()'s slide (acc·DRIFT_THR·thr − DRIFT_DRAG) is given back along the
+      // way the car goes, so a slide at full throttle holds its speed as in drive(), and lasts as long as Space is held
+      const lv = body.linvel(_lv),
+        now = Math.hypot(lv.x, lv.z),
+        // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
+        // slide doesn't speed it up past it
+        want = Math.min(
+          speedBefore + ((thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) * STEP_S,
+          cap,
+        );
+      if (now > 0.1 && want > now) {
+        const k = (RAPIER_DRIVE.MASS_KG * (want - now)) / now;
+        body.applyImpulse(setVec(_v, lv.x * k, 0, lv.z * k), true);
+      }
+      // on the ground only: in the air there is nothing to turn the line on, and a body bent in flight reads as wrong
+      if (grounded) this.holdSlide(c, body, steer);
+    }
+    const after = body.linvel(_lv);
+    this.speedAfter.x = after.x;
+    this.speedAfter.z = after.z;
+    this.speedAfter.yaw = body.angvel(_av).y;
+    this.hasSpeedAfter = true;
     this.drove = true;
+  }
+
+  // The turbo's push this step, along the way the car goes, up to `held`, the speed the car is held to with the turbo:
+  // along the nose from a standstill or rolling backwards, as drive() adds it to the speed forward
+  private turbo(body: RAPIER.RigidBody, held: number) {
+    const lv = body.linvel(_lv),
+      sp = Math.hypot(lv.x, lv.z),
+      h = headingOf(body.rotation(_q)),
+      nx = Math.sin(h),
+      nz = -Math.cos(h),
+      along = sp > SLIP_FROM_MS && lv.x * nx + lv.z * nz > 0,
+      dv = Math.min(DRIVING.TURBO_ACC * STEP_S, held - (along ? sp : lv.x * nx + lv.z * nz));
+    if (dv <= 0) return;
+    const dx = along ? lv.x / sp : nx,
+      dz = along ? lv.z / sp : nz;
+    body.applyImpulse(setVec(_v, RAPIER_DRIVE.MASS_KG * dv * dx, 0, RAPIER_DRIVE.MASS_KG * dv * dz), true);
+  }
+
+  /**
+   * Out of a held slide, drive()'s handling over the tyres': the nose's turn is pulled toward the one drive() steers (its
+   * yawRate, held to LAT_MAX_MS2 of sideways pull on dry asphalt, less on looser ground and more on grippier tyres), and a slide past RAPIER_DRIVE.LINE_ASSIST_FROM_RAD has its line turned back toward
+   * the nose at drive()'s grip, never more than DRIVING.DRIFT_MAX_SLIP open. Right after a slide or a flick both come back
+   * as drive()'s rear grip does, over RECOVER_S, so the slide carries on a while. After a hit both are held off and fade
+   * back in over ASSIST_AFTER_CRASH_S, so the hit's spin plays out. Backing up, the tyres alone.
+   */
+  private assist(c: Car, body: RAPIER.RigidBody, steer: number) {
+    const lv = body.linvel(_lv),
+      fwd = this.forwardSpeed(c, lv);
+    if (fwd < SLIP_FROM_MS) return;
+    const afterHit = Math.min(1, this.sinceHit / Math.max(STEP_S, RAPIER_DRIVE.ASSIST_AFTER_CRASH_S)),
+      eased = afterHit * afterHit * (3 - 2 * afterHit);
+    if (eased <= 0) return;
+    const back = this.loose > 0 ? (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1,
+      asked = limitYawRate(yawRate(fwd, steer, c.T.handling.wheelbaseM), fwd, DRIVING.LAT_MAX_MS2 * this.groundGrip),
+      av = body.angvel(_av),
+      now = -av.y, // the body's turn about y is π − h, so h grows as it falls
+      // right after a slide or a flick, a turn past what the steering asks dies away at drive()'s SPIN_DECAY, so a flick
+      // keeps its swing; one the steering asks for comes back with the rear's grip
+      spinning = now * asked < 0 || Math.abs(now) > Math.abs(asked),
+      gain = Math.min(1, RAPIER_DRIVE.STEER_ASSIST * STEP_S),
+      k = eased * (this.loose > 0 ? (spinning ? Math.min(gain, DRIVING.SPIN_DECAY * STEP_S) : gain * back) : gain);
+    av.y = -(now + (asked - now) * k);
+    body.setAngvel(av, true);
+    const sp = Math.hypot(lv.x, lv.z),
+      vh = Math.atan2(lv.x, -lv.z),
+      from = RAPIER_DRIVE.LINE_ASSIST_FROM_RAD,
+      slip0 = wrapAngle(headingOf(body.rotation(_q)) - vh),
+      over = Math.abs(slip0) - from;
+    if (over <= 0) return;
+    const grip =
+        // drive()'s grip, its gripping part held to the ground's (which has Hagabanan's dirt and the parts in it)
+        DRIVING.DRIFT_GRIP + Math.max(0, DRIVING.GRIP * this.groundGrip - DRIVING.DRIFT_GRIP) * back,
+      slip1 = Math.sign(slip0) * Math.min(DRIVING.DRIFT_MAX_SLIP, from + over * (1 - Math.min(1, grip * STEP_S))),
+      vh1 = vh + (slip0 - slip1);
+    let dx = Math.sin(vh1) * sp - lv.x,
+      dz = -Math.cos(vh1) * sp - lv.z;
+    const dv = Math.hypot(dx, dz),
+      room = eased * RAPIER_DRIVE.DRIFT_ASSIST_MS2 * STEP_S;
+    if (dv > room) {
+      dx *= room / dv;
+      dz *= room / dv;
+    }
+    lv.x += dx;
+    lv.z += dz;
+    body.setLinvel(lv, true);
+  }
+
+  /**
+   * A held slide turns and carries on as drive()'s does: its nose swings at RAPIER_DRIVE.DRIFT_YAW, and its line follows the
+   * nose as drive()'s DRIFT_GRIP turns it, kept within DRIVING.DRIFT_MAX_SLIP of it. The sliding tyres alone pull about
+   * 5 m/s², a donut at 10 m/s needs about 34, so what they can't give is added, up to DRIFT_ASSIST_MS2: the yaw stays below
+   * DRIFT_ASSIST_MS2 / v, so the pull that holds the slip at its cap is always there and the slide can't spin out.
+   */
+  private holdSlide(c: Car, body: RAPIER.RigidBody, steer: number) {
+    const lv = body.linvel(_lv),
+      v = Math.hypot(lv.x, lv.z);
+    if (v < 0.1) return;
+    const d = this.drift,
+      most = RAPIER_DRIVE.DRIFT_ASSIST_MS2,
+      // drive()'s drift steer: the nose always swings the slide's way; steering tightens or widens it
+      sd = d * (0.6 + 0.4 * steer * d),
+      want = yawRate(v, sd, c.T.handling.wheelbaseM) * (c.T.drift?.yaw ?? RAPIER_DRIVE.DRIFT_YAW),
+      target = Math.sign(want) * Math.min(Math.abs(want), most / v);
+    this.yawCmd += (target - this.yawCmd) * Math.min(1, RAPIER_DRIVE.DRIFT_YAW_RESPONSE * STEP_S);
+    const av = body.angvel(_av);
+    av.y = -this.yawCmd; // set, not pushed: a push would lag by what the tyres turn back
+    body.setAngvel(av, true);
+    // the line, turned toward where the nose is at the step's end as drive()'s grip turns it, never past its cap, and only
+    // ever closer to the nose, so this helps the tyres and never fights them
+    const h1 = headingOf(body.rotation(_q)) + this.yawCmd * STEP_S,
+      vh = Math.atan2(lv.x, -lv.z),
+      slip0 = wrapAngle(h1 - vh),
+      cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
+      slip1 = Math.max(-cap, Math.min(cap, slip0 * (1 - Math.min(1, DRIVING.DRIFT_GRIP * STEP_S))));
+    if (Math.abs(slip1) >= Math.abs(slip0)) return;
+    const vh1 = h1 - slip1;
+    let dx = Math.sin(vh1) * v - lv.x,
+      dz = -Math.cos(vh1) * v - lv.z;
+    const dv = Math.hypot(dx, dz),
+      room = most * STEP_S;
+    if (dv > room) {
+      dx *= room / dv;
+      dz *= room / dv;
+    }
+    lv.x += dx;
+    lv.z += dz;
+    body.setLinvel(lv, true);
   }
 
   /**
@@ -232,12 +694,22 @@ export class RapierDrive {
       this.drove = false;
       return;
     }
+    // not driven this step: a slide, its turbo and its recovery end with the drive, however it ended (a respawn, a
+    // knock-out, someone else taking the car), so getting back in doesn't fire an old turbo or carry on a frozen one; nor
+    // does a shove the drive didn't take land later
+    this.drift = this.charge = this.boost = this.loose = 0;
+    this.sinceHit = Number.POSITIVE_INFINITY;
+    this.brakeSpent = false;
+    this.shove.x = this.shove.z = 0;
     const ctl = this.controller,
       body = this.body;
     if (!ctl || !body || body.isSleeping()) return;
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
+    this.host.followDrivenGround?.(this.lastX, this.lastZ);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
-    this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT);
+    this.followSprings(ctl);
+    if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
+    this.tyres(ctl, body, 0, 0, brakeInput() * BRAKE_N_PER_UNIT, 1);
     // the brake only takes away the speed the last step left, and each step's gravity adds some back, so on a slope a
     // parked car would creep (about 1 m a minute on 10%): once it is all but still, it sleeps, which Rapier ends when
     // something hits it, and step() when it is driven
@@ -247,26 +719,123 @@ export class RapierDrive {
     if (Math.hypot(lv.x, lv.z) < PARKED_MS && Math.hypot(av.x, av.y, av.z) < PARKED_RAD_S) body.sleep();
   }
 
+  /**
+   * The anti-roll bar: on each axle with both wheels on the ground, the more compressed side is pushed up and the other
+   * down, at their springs, by RAPIER_DRIVE.ANTI_ROLL times the difference in compression, scaled by the mass as Rapier
+   * scales the springs. It only turns the body, so the ride over a bump under both wheels is the springs' alone. Shortcut:
+   * the tyres' loads stay the springs', so it changes how far the car leans, not how its grip is shared.
+   */
+  private antiRoll(ctl: RAPIER.DynamicRayCastVehicleController, body: RAPIER.RigidBody) {
+    const k = RAPIER_DRIVE.ANTI_ROLL;
+    if (k <= 0) return;
+    const q = body.rotation(_q),
+      t = body.translation(_t),
+      up = rotate(q, 0, 1, 0, _normal);
+    for (const [l, r] of AXLES) {
+      if (!ctl.wheelIsInContact(l) || !ctl.wheelIsInContact(r)) continue;
+      const ll = ctl.wheelSuspensionLength(l),
+        rl = ctl.wheelSuspensionLength(r);
+      if (ll === null || rl === null) continue;
+      // the left's compression less the right's: the left is the shorter spring when it is the more compressed
+      const push = k * (rl - ll) * RAPIER_DRIVE.MASS_KG * STEP_S;
+      for (let side = 0; side < 2; side++) {
+        const i = side === 0 ? l : r,
+          sign = side === 0 ? 1 : -1,
+          at = ctl.wheelChassisConnectionPointCs(i, _contact);
+        if (!at) continue;
+        const p = rotate(q, at.x, at.y, at.z, _fwd);
+        body.applyImpulseAtPoint(
+          setVec(_v, up.x * push * sign, up.y * push * sign, up.z * push * sign),
+          setVec(_side, t.x + p.x, t.y + p.y, t.z + p.z),
+          true,
+        );
+      }
+    }
+  }
+
+  /**
+   * After the springs have been worked out for this step: follows their resting length while all four wheels stand, and
+   * keeps how far each wheel is from it, for drawing the wheels where the springs put them (wheelLifts).
+   */
+  private followSprings(ctl: RAPIER.DynamicRayCastVehicleController) {
+    for (let i = 0; i < 4; i++) this.lastLiftByWheel[i] = this.liftByWheel[i]!;
+    let sum = 0,
+      standing = 0;
+    for (let i = 0; i < 4; i++) {
+      const len = ctl.wheelSuspensionLength(i);
+      if (ctl.wheelIsInContact(i) && len !== null) {
+        sum += len;
+        standing++;
+      }
+    }
+    this.sincePlacedS += STEP_S;
+    if (standing === 4) {
+      const mean = sum / 4;
+      this.restingLengthM =
+        Number.isNaN(this.restingLengthM) || this.sincePlacedS < RIDE_SETTLE_S
+          ? mean
+          : this.restingLengthM + (mean - this.restingLengthM) * Math.min(1, STEP_S / RIDE_SETTLE_S);
+    }
+    const resting = Number.isNaN(this.restingLengthM) ? SUSPENSION_M : this.restingLengthM;
+    for (let i = 0; i < 4; i++) {
+      // a wheel off the ground hangs at its spring's full length, as Rapier leaves it
+      const len = ctl.wheelSuspensionLength(i) ?? SUSPENSION_M;
+      this.liftByWheel[i] = Math.max(-WHEEL_DROP_MAX_M, Math.min(WHEEL_LIFT_MAX_M, resting - len));
+    }
+  }
+
+  /**
+   * How far each of c's wheels is drawn from where its model has it (m, up), by WHEEL's order: where its spring puts it,
+   * so the tyres stay on the road while the body moves over them: `alpha` (0 to 1) of the way from the step before to
+   * the latest, as drawnPose blends the body. Null when the body isn't c's. Written into one array, reused.
+   */
+  wheelLifts(c: Car, alpha = 1): readonly number[] | null {
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
+    for (let i = 0; i < 4; i++) {
+      const before = this.lastLiftByWheel[i]!;
+      _lifts[i] = before + (this.liftByWheel[i]! - before) * alpha;
+    }
+    return _lifts;
+  }
+
+  /** Whether c's model is drawn from this drive's body: its sway and its wheels are the body's, not drawn ones. */
+  // called from main.ts through liveRapierDrive(), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  drives(c: Car): boolean {
+    return !!this.body && c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M;
+  }
+
+  // The tyres' grip with c's parts, as drive()'s: sport and studded tyres and soft springs everywhere, the off-road and
+  // dirt parts off the paving and on Hagabanan's dirt; `along` is how much further they grip along the wheel
+  private gripsOf(c: Car, along: number) {
+    this.gripAll = gripShare(c.mods, c.parts);
+    this.gripOff = offroadGripShare(c.parts) * (this.deps.onTrack?.(c.x, c.z) ? dirtGripShare(c.parts) : 1);
+    this.gripAlong = along;
+  }
+
   // Each wheel in contact pushes the body with the tyre model's force (sim/tyre.ts), from this step's suspension load:
-  // `s` is the front wheels' steer (rad), `engineN` the push the rear pair shares and `brakeN` the brake all four share (N)
+  // `s` is the front wheels' steer (rad), `engineN` the push and `brakeN` the brake, each shared by all four (N), and
+  // `rearGrip` the share of its sideways grip the rear keeps (1, or less in a slide)
   private tyres(
     ctl: RAPIER.DynamicRayCastVehicleController,
     body: RAPIER.RigidBody,
     s: number,
     engineN: number,
     brakeN: number,
+    rearGrip: number,
   ) {
     const n0 = (RAPIER_DRIVE.MASS_KG * G) / 4, // static load per wheel: the tyre's load-sensitivity reference
       // a quarter of the body mass per wheel (the four share it): a stability bound for the clamp below, not an exact
       // effective-mass solve. Chosen to hold the stiff tyre stable at the 1/60 step; tuned against the swerve and
       // full-lock tests (finite, upright). The true contact effective mass varies with the body's inertia and pose
       mEff = RAPIER_DRIVE.MASS_KG / 4,
-      q = body.rotation(),
+      q = body.rotation(_q),
       // the body's state before any of this step's tyre impulses: all four wheels read the same velocities
       lv = body.linvel(_lv),
       av = body.angvel(_av),
       com = body.worldCom(_com);
-    let n = 0;
+    let n = 0,
+      gripSum = 0;
     for (let i = 0; i < 4; i++) {
       if (!ctl.wheelIsInContact(i)) continue;
       const load = ctl.wheelSuspensionForce(i) ?? 0;
@@ -304,16 +873,25 @@ export class RapierDrive {
         cvz = lv.z + av.x * ry - av.y * rx,
         forwardV = cvx * _fwd.x + cvy * _fwd.y + cvz * _fwd.z,
         lateralV = cvx * _side.x + cvy * _side.y + cvz * _side.z,
-        g = SURFACE_MU[this.deps.surfaceAt(point.x, point.z)];
-      // longitudinal demand: engine on the rear pair (2, 3), brake on all four opposing the wheel's rolling direction
-      let demand = i >= 2 ? engineN / 2 : 0;
+        surface = this.deps.surfaceAt(point.x, point.z),
+        g = SURFACE_MU[surface],
+        paved = surface === Surface.ASPHALT || surface === Surface.PAVING || surface === Surface.CONCRETE,
+        muScale = g.mu * this.gripAll * (paved ? 1 : this.gripOff),
+        alongScale = this.gripAlong;
+      // longitudinal demand: the engine and the brake on all four, the brake opposing the wheel's rolling direction
+      let demand = engineN / 4;
       if (brakeN > 0) demand -= Math.sign(forwardV) * (brakeN / 4);
-      tyreForce({ load, n0, muScale: g.mu, rr: g.rr, demand, forwardV, lateralV }, CAR_TYRE, _force);
+      gripSum += muScale;
+      tyreForce({ load, n0, muScale, rr: g.rr, demand, forwardV, lateralV, alongScale }, CAR_TYRE, _force);
+      if (i >= 2) _force.lateral *= rearGrip; // a slide's rear
       // velocity clamp: cap a decelerating tyre impulse at the quarter-mass stability bound (mEff) along each axis, so
       // the stiff tyre can't fling the body at the 1/60 step
       let along = _force.along * STEP_S,
         lateral = _force.lateral * STEP_S;
-      if (along * forwardV < 0) {
+      // the engine's own push isn't capped: from rolling back on a hill, or a standstill's drift, it would have been cut to
+      // almost nothing, and full throttle went nowhere
+      const engineDrives = brakeN === 0 && demand !== 0 && Math.sign(demand) === Math.sign(along);
+      if (along * forwardV < 0 && !engineDrives) {
         const cap = mEff * Math.abs(forwardV);
         if (Math.abs(along) > cap) along = Math.sign(along) * cap;
       }
@@ -326,12 +904,14 @@ export class RapierDrive {
       out.x = _fwd.x * along + _side.x * lateral;
       out.y = _fwd.y * along + _side.y * lateral;
       out.z = _fwd.z * along + _side.z * lateral;
+      // raised toward the centre of mass, so a sideways push at a curb doesn't lever the car over it (ROLL_INFLUENCE)
       at.x = point.x;
-      at.y = point.y;
+      at.y = com.y + (point.y - com.y) * RAPIER_DRIVE.ROLL_INFLUENCE;
       at.z = point.z;
       n++;
     }
     for (let k = 0; k < n; k++) body.applyImpulseAtPoint(_imp[k], _pts[k], true);
+    if (n > 0) this.groundGrip = gripSum / n; // none bearing load, as on a bounce: the last step's ground
   }
 
   /** Pulls the player's car this hard (m/s², along the ground) in every step from now on, until told 0, 0. */
@@ -346,9 +926,22 @@ export class RapierDrive {
     this.shove.z += dvz;
   }
 
+  /**
+   * The game holds c where it is this step (the garage, where drive() stands it on the lift): its body stays its own, as
+   * when driven, rather than being let go as a car something else moved.
+   */
+  holdInPlace(c: Car) {
+    if (c === this.bound) this.stepped = true;
+  }
+
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
   remove(c: Car) {
-    if (c !== this.bound || !this.body) return;
+    if (c === this.bound) this.release();
+  }
+
+  // The body leaves the world and the car is the shared world's to follow again, as a kinematic body like any other car.
+  private release() {
+    if (!this.body) return;
     if (this.controller) this.host.world.removeVehicleController(this.controller);
     this.host.world.removeRigidBody(this.body);
     this.controller = null;
@@ -363,28 +956,63 @@ export class RapierDrive {
    * it). Null when the body isn't this car's.
    */
   poseOf(c: Car) {
-    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > 0.5) return null;
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
     return this.originOf(this.body);
   }
 
-  // the model's origin is GROUND_TO_CENTRE_M below the body's centre along the body's own up axis
+  /**
+   * As poseOf, but between the body's last two steps, `alpha` (0 to 1) of the way from the earlier: where its model is
+   * drawn, so it moves as smoothly as the camera that follows the car between steps. Written into one object, reused.
+   */
+  drawnPose(c: Car, alpha: number) {
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
+    const a = this.lastPose,
+      b = this.nowPose,
+      t = _between.t,
+      q = _between.q,
+      // the shorter way round: q and −q are the same turn
+      side = a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw < 0 ? -1 : 1;
+    t.x = a.x + (b.x - a.x) * alpha;
+    t.y = a.y + (b.y - a.y) * alpha;
+    t.z = a.z + (b.z - a.z) * alpha;
+    // a step turns the car by little, so the straight blend of the two, made unit again, is as good as a slerp
+    q.x = a.qx + (side * b.qx - a.qx) * alpha;
+    q.y = a.qy + (side * b.qy - a.qy) * alpha;
+    q.z = a.qz + (side * b.qz - a.qz) * alpha;
+    q.w = a.qw + (side * b.qw - a.qw) * alpha;
+    const n = Math.hypot(q.x, q.y, q.z, q.w);
+    q.x /= n;
+    q.y /= n;
+    q.z /= n;
+    q.w /= n;
+    return this.originAt(t, q, _drawn);
+  }
+
+  // the model's origin is where the wheels meet the ground with the springs at their resting length, below the body's
+  // centre along the body's own up axis; GROUND_TO_CENTRE_M, the springs at full length, until the car has stood
   private originOf(body: RAPIER.RigidBody) {
-    const t = body.translation(),
-      q = body.rotation(),
-      g = GROUND_TO_CENTRE_M;
-    return {
-      position: {
-        x: t.x - g * 2 * (q.x * q.y - q.w * q.z),
-        y: t.y - g * (1 - 2 * (q.x * q.x + q.z * q.z)),
-        z: t.z - g * 2 * (q.y * q.z + q.w * q.x),
-      },
-      rotation: q,
-    };
+    return this.originAt(body.translation(), body.rotation(), {
+      position: { x: 0, y: 0, z: 0 },
+      rotation: { x: 0, y: 0, z: 0, w: 1 },
+    });
+  }
+
+  private originAt(t: Vec3, q: Quat, out: DrawnPose) {
+    const g = Number.isNaN(this.restingLengthM)
+      ? GROUND_TO_CENTRE_M
+      : GROUND_TO_CENTRE_M - (SUSPENSION_M - this.restingLengthM);
+    out.position.x = t.x - g * 2 * (q.x * q.y - q.w * q.z);
+    out.position.y = t.y - g * (1 - 2 * (q.x * q.x + q.z * q.z));
+    out.position.z = t.z - g * 2 * (q.y * q.z + q.w * q.x);
+    out.rotation.x = q.x;
+    out.rotation.y = q.y;
+    out.rotation.z = q.z;
+    out.rotation.w = q.w;
+    return out;
   }
 
   // Speed along the car's heading: forward is (sin h, −cos h) in the game's xz.
-  private forwardSpeed(c: Car) {
-    const lv = (this.body as RAPIER.RigidBody).linvel();
+  private forwardSpeed(c: Car, lv: RAPIER.Vector = (this.body as RAPIER.RigidBody).linvel(_lv)) {
     return lv.x * Math.sin(c.h) - lv.z * Math.cos(c.h);
   }
 
@@ -417,14 +1045,26 @@ export class RapierDrive {
       this.wheels(c);
       this.bound = c;
       this.host.setDynamicDriven(c, this.body);
+      this.drift = this.charge = this.boost = this.loose = 0; // a new car starts out of any slide, turbo or recovery
+      this.restingLengthM = Number.NaN; // its own springs, from when it first stands
+      this.liftByWheel.fill(0);
+      this.lastLiftByWheel.fill(0);
+      this.sinceHit = Number.POSITIVE_INFINITY; // nor with an old hit's assist held off
+      this.brakeSpent = false;
     }
-    const body = this.body as RAPIER.RigidBody,
-      y = heightAt(c.x, c.z) + SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
+    this.host.followDrivenGround?.(c.x, c.z);
+    // set down on the very ground its wheels will stand on, or it starts inside it and is thrown out
+    const under = this.host.drivenGroundAt?.(c.x, c.z) ?? Number.NaN,
+      body = this.body as RAPIER.RigidBody,
+      y = (Number.isNaN(under) ? heightAt(c.x, c.z) : under) + SUSPENSION_M + WHEEL_RADIUS_M - CONNECT_Y_M;
     body.setTranslation({ x: c.x, y, z: c.z }, true);
     body.setRotation({ x: 0, y: Math.cos(c.h / 2), z: 0, w: Math.sin(c.h / 2) }, true); // rotation π − h about y, see headingOf
-    body.setLinvel({ x: Math.sin(c.h) * c.v, y: 0, z: -Math.cos(c.h) * c.v }, true);
+    body.setLinvel({ x: Math.sin(c.vh) * c.v, y: 0, z: -Math.cos(c.vh) * c.v }, true); // the way it goes, at the speed along it
     body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.lastX = c.x;
+    this.sincePlacedS = 0; // set down with its springs at full length: the ride height follows them while it settles
+    this.fresh = true;
+    this.hasSpeedAfter = false; // a jump to a new place is no hit
     this.lastZ = c.z;
   }
 
@@ -436,9 +1076,10 @@ export class RapierDrive {
     body.setAngvel(from.av, true);
     this.lastX = from.t.x;
     this.lastZ = from.t.z;
+    this.fresh = false; // the blend goes on from the old body's poses, so a tune change doesn't hold the car still a step
   }
 
-  // Four wheels: the front pair steers, the rear pair is pushed. Local forward is +z, so left is +x (as WHEEL in cars.ts).
+  // Four wheels: the front pair steers, and tyres() shares the engine and the brake across all four. Local forward is +z, so left is +x (as WHEEL in cars.ts).
   private wheels(c: Car) {
     const ctl = this.controller as RAPIER.DynamicRayCastVehicleController;
     const { wheelbaseM, rearAxleM } = c.T.handling;
@@ -456,9 +1097,8 @@ export class RapierDrive {
     // friction is off (sim/tyre.ts applies all grip), so the controller only carries the suspension and wheel ray-casts
     for (let i = 0; i < 4; i++) {
       ctl.setWheelMaxSuspensionTravel(i, 0.3);
-      // Rapier's spring force is stiffness × compression × mass, capped at 6000 N by default: scaled with the mass, so a
-      // heavier car keeps the headroom the 1200 kg one was measured with
-      ctl.setWheelMaxSuspensionForce(i, (6000 * RAPIER_DRIVE.MASS_KG) / MEASURED_AT_KG);
+      // Rapier's spring force is stiffness × compression × mass, capped (RAPIER_DRIVE.SPRING_CAP_PER_1200_KG)
+      ctl.setWheelMaxSuspensionForce(i, springCap());
       ctl.setWheelFrictionSlip(i, 0);
       ctl.setWheelSideFrictionStiffness(i, 0);
     }

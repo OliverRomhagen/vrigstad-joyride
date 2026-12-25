@@ -8,16 +8,17 @@ import { HEADLIGHT_OPTIONS, TAIL_LIGHT_OPTIONS } from '#game/sim/parts/lamps';
 import { col } from '#world/three-legacy';
 import type { PartDrawer, PartTarget } from './index';
 
-const YELLOW_HEAD_GLOW = 0xffc21a, // the lit lens, sRGB
-  YELLOW_LENS = 0xe8b820, // the lens' own colour switched off
-  SMOKED_DARK = 0.3, // what the tail lens' own colour is multiplied by
+/** Yellow headlights' lens, lit and switched off (sRGB): on the model, and on the stand-in body a far car shows (car-meshes.ts). */
+export const YELLOW_HEAD_GLOW = 0xffc21a,
+  YELLOW_LENS = 0xe8b820;
+const SMOKED_DARK = 0.3, // what the tail lens' own colour is multiplied by
   SMOKED_LIT_SHARE = 0.7; // how much of the usual emissive, the road glow and the pool behind it a smoked tail gives
 /** The colour a car's headlights light the road in when yellow (linear), as the glow's HEAD is when stock. */
 const YELLOW_HEAD = new THREE.Color(YELLOW_HEAD_GLOW).convertSRGBToLinear();
 
+export const hasYellowHeads = (parts: CarParts) => parts[PART_SLOTS.HEADLIGHTS] === HEADLIGHT_OPTIONS.YELLOW;
 /** `stock` when the car wears no yellow headlights. */
-export const headColourOf = (parts: CarParts, stock: THREE.Color) =>
-  parts[PART_SLOTS.HEADLIGHTS] === HEADLIGHT_OPTIONS.YELLOW ? YELLOW_HEAD : stock;
+export const headColourOf = (parts: CarParts, stock: THREE.Color) => (hasYellowHeads(parts) ? YELLOW_HEAD : stock);
 /** How much of its usual light a car's tail lights give: 1, or less when smoked. */
 export const tailShareOf = (parts: CarParts) =>
   parts[PART_SLOTS.TAIL_LIGHTS] === TAIL_LIGHT_OPTIONS.SMOKED ? SMOKED_LIT_SHARE : 1;

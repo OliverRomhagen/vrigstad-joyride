@@ -25,6 +25,7 @@ import type { PlayerState } from './player';
 import type { RapierLabState } from './rapier-lab';
 import type { BikeRider } from './render/bike-rider';
 import type { CarEntry } from './render/car-entry';
+import type { FilmGrade } from './render/film-grade';
 import type { GpuBackend } from './render/gpu-backend';
 import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
@@ -175,6 +176,7 @@ export interface TestHookDeps {
     readonly street: Pick<StreetLamps, 'lit' | 'total' | 'cycling' | 'dead'>;
   }; // car lights (car-lamps.ts): ?lights=, lightLevel's dark, glowing lamps; the street lamps' rules (street-lamps.ts)
   sunStreaks: Pick<SunStreaks, 'state'> | null; // null with ?sunrays=off
+  filmGrade: Pick<FilmGrade, 'drawn'> | null; // null without ?grade=
 }
 
 /** Puts the hook on `window.__joyride`. */
@@ -206,7 +208,7 @@ export function installTestHook(g: TestHookDeps) {
   }
   function plotsState() {
     const { layout, runs, draw, drives, ready, ms } = g.plots;
-    const boundaryM = [0, 0, 0, 0, 0];
+    const boundaryM = [0, 0, 0, 0, 0, 0, 0];
     for (const r of runs)
       for (let i = 2; i < r.p.length; i += 2)
         boundaryM[r.kind] += Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]);
@@ -223,6 +225,8 @@ export function installTestHook(g: TestHookDeps) {
         board: metres(BoundaryKind.BOARD),
         wall: metres(BoundaryKind.WALL),
         mesh: metres(BoundaryKind.MESH),
+        fieldWall: metres(BoundaryKind.FIELD_WALL),
+        roundpole: metres(BoundaryKind.ROUNDPOLE),
       },
       meshes: draw.meshes.length,
       drivewayMeshes: drives.meshes.length,
@@ -467,6 +471,7 @@ export function installTestHook(g: TestHookDeps) {
           },
         },
         sunStreaks: g.sunStreaks?.state() ?? null,
+        grade: g.filmGrade?.drawn ?? null, // the ?grade= look; null too once the grade's own pass has failed
         streetscape: streetscapeState(),
         furniture: furnitureState(),
         plots: plotsState(),

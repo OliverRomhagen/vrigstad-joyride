@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { type Door, KIOSK, PlaceKind, type Places } from '#game/places';
-import { DOOR_FRAME_TOP_M, DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, STOOP_W_M } from '#world/building-doors';
+import { DOOR_FRAME_TOP_M, DOOR_FRAME_W_M, DOOR_H_M, DOOR_W_M, STOOP_OUT_M, STOOP_W_M } from '#world/building-doors';
 import { PLINTH_TOP_M } from '#world/buildings';
 import {
   DOOR_FRAME_OUT_M,
@@ -12,7 +12,6 @@ import {
   HOUSE_PLINTH,
   HOUSE_WHITE,
   STOOP_DROP_M,
-  STOOP_OUT_M,
   STOOP_SINK_M,
 } from './house-meshes';
 import { INK_FLAG } from './ink-flag';

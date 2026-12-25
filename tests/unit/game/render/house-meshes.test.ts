@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { HouseMeshes, type HouseMeshOptions } from '#game/render/house-meshes';
+import { drawOutbuildingDoor } from '#game/render/outbuilding-door-mesh';
 import { WORLD_CHUNK_M } from '#world/chunks';
 import { BuildingKind, type WorldData } from '#world/data';
 import { rotateFootprint } from '#world/edits';
 import { Heightfield } from '#world/heightfield';
+import { type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
 import { makeRnd } from '#world/random';
+import { col } from '#world/three-legacy';
 import { makeWorld, square } from '../../world/fixture';
 
 // Node has no canvas: the textures get one that ignores what's drawn on it, and reads back as transparent.
@@ -83,6 +86,70 @@ describe('HouseMeshes', () => {
     expect(meshes.chunkByIndex).toEqual(['0,0', '0,0', '1,0', '-2,0']);
     expect(meshes.paintByIndex).toHaveLength(4);
     for (const objects of meshes.meshesByChunk.values()) for (const o of objects) expect(scene.children).toContain(o);
+  });
+
+  describe("an outbuilding's doors", () => {
+    // a garage door in the middle of the wall that looks south, along z = 10
+    const door: OutbuildingDoor = {
+      ...{ kind: OutbuildingDoorKind.GARAGE, widthM: 2.4, heightM: 2.1 },
+      ...{ x: 5, z: 10, ux: 1, uz: 0, nx: 0, nz: 1 },
+    };
+    const glass = col('#304d61')
+      .toArray()
+      .map(v => v.toFixed(4))
+      .join();
+    const garage = (options: Partial<HouseMeshOptions> = {}) =>
+      drawn([house(0)], { outbuildingDoorsAt: () => [door], ...options }).meshes;
+    // the lowest point of the painted windows on the south wall: they are the mesh without vertex colours
+    const lowestWindow = (meshes: HouseMeshes) => {
+      let low = Infinity;
+      for (const o of meshes.meshesByChunk.get('0,0')!) {
+        const { position, color } = (o as THREE.Mesh).geometry.attributes;
+        if (!color)
+          for (let i = 0; i < position.count; i++) if (position.getZ(i) > 10) low = Math.min(low, position.getY(i));
+      }
+      return low;
+    };
+    it('are drawn in its shell, and take the ground-floor windows behind them away', () => {
+      expect(shellColours(garage()).has(glass)).toBe(true);
+      expect(lowestWindow(garage())).toBeGreaterThan(door.heightM);
+      expect(lowestWindow(garage({ outbuildingDoorsAt: () => null }))).toBeLessThan(1);
+    });
+    it('share one colour on a building with several loading doors', () => {
+      const two = [2, 8].map(x => ({ ...door, kind: OutbuildingDoorKind.LOADING, x }));
+      const hex = ['#7f8c7c', '#8b8f91'].map(h =>
+        col(h)
+          .toArray()
+          .map(v => v.toFixed(4))
+          .join(),
+      );
+      for (const x of [0, 20, 40, 60]) {
+        const colours = shellColours(
+          drawn([house(x)], { outbuildingDoorsAt: () => two.map(d => ({ ...d, x: d.x + x })) }).meshes,
+        );
+        expect(hex.filter(h => colours.has(h))).toHaveLength(1);
+      }
+    });
+    it("don't give a loading door's width away by its colour, though one roll sets both", () => {
+      const loading = { ...door, kind: OutbuildingDoorKind.LOADING },
+        leafOf = (roll: number) => {
+          const drawnIn = new Set<string>();
+          drawOutbuildingDoor(
+            (_x, _y, _z, c) => drawnIn.add(c.getHexString()),
+            loading,
+            col('#ffffff'),
+            roll,
+            () => 0,
+          );
+          return ['#7f8c7c', '#8b8f91'].findIndex(h => drawnIn.has(col(h).getHexString()));
+        };
+      for (const from of [0, 0.5]) // the narrow half, then the wide one
+        expect(new Set([0.03, 0.11, 0.19, 0.27, 0.35, 0.43].map(r => leafOf(from + r)))).toEqual(new Set([0, 1]));
+    });
+    it('are left out of a safehouse, and of a building the game draws itself', () => {
+      expect(shellColours(garage({ noDoorAt: [{ x: 5, z: 5 }] })).has(glass)).toBe(false);
+      expect(shellColours(garage({ skip: [{ x: 5, z: 5 }] })).has(glass)).toBe(false);
+    });
   });
 
   describe('moving a house across a chunk boundary', () => {
