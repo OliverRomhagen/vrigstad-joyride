@@ -473,7 +473,9 @@ export class Pickadoll {
   private readonly line = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 };
   private readonly aim = { yaw: 0, pitch: 0 };
   private readonly probe = { x: 0, z: 0 };
-  private readonly muzzle = { x: 0, y: 0, z: 0 }; // where a shot leaves from this frame
+  private readonly muzzle = { x: 0, y: 0, z: 0 }; // the gun's arm at your shoulder this frame: a shot from a car leaves here
+  private readonly barrel = { x: 0, y: 0, z: 0 }; // where a shot on foot leaves: the end of the gun's barrel as drawn (barrelEnd)
+  private readonly barrelHit = newHit(); // what stands between your shoulder and the barrel, if anything
   // Entrahaken: the hook in flight and where it left from, the reel once it caught, and the car it caught on, with
   // where on it (m from its middle; the reel follows the car)
   private hookShot: Shot | null = null;
@@ -1938,6 +1940,27 @@ export class Pickadoll {
     this.g.toast('”Där brast linan!”', 2);
   }
 
+  /**
+   * Where a shot on foot leaves: the end of the gun's barrel as it is drawn now, along the arm and up from it to the
+   * barrel, as the puff is placed. Your shoulder when something stands between it and the barrel, so a gun pushed into
+   * a wall can't fire through it.
+   */
+  private barrelEnd(yaw: number) {
+    const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
+      cp = Math.cos(pitch),
+      sp = Math.sin(pitch),
+      reach = this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD,
+      above = this.g.fx.gunAboveArmM,
+      { muzzle, barrel, world } = this;
+    barrel.x = muzzle.x + Math.sin(yaw) * cp * reach - Math.sin(yaw) * sp * above;
+    barrel.y = muzzle.y + sp * reach + cp * above;
+    barrel.z = muzzle.z - Math.cos(yaw) * cp * reach + Math.cos(yaw) * sp * above;
+    const blocked = world.cast
+      ? world.cast(muzzle.x, muzzle.y, muzzle.z, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
+      : world.collide({ x: barrel.x, z: barrel.z }, 0);
+    return blocked ? muzzle : barrel;
+  }
+
   private fire(car: RenderedCar | null, yaw: number, pitch: number) {
     const { rnd, player } = this.g,
       weapon = WEAPONS[this.weapon],
@@ -1946,6 +1969,7 @@ export class Pickadoll {
     // a shot from a moving car keeps the car's speed
     const cvx = this.carVx,
       cvz = this.carVz;
+    const from = car ? this.muzzle : this.barrelEnd(yaw);
     for (let i = 0; i < weapon.pellets && this.shots.length < SHOTS_MAX; i++) {
       // a shot that has landed is used again, so firing makes no garbage once the pool has grown
       const s = this.spareShots.pop() ?? {
@@ -1960,9 +1984,9 @@ export class Pickadoll {
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
       s.vx += cvx;
       s.vz += cvz;
-      s.x = this.muzzle.x;
-      s.y = this.muzzle.y;
-      s.z = this.muzzle.z;
+      s.x = from.x;
+      s.y = from.y;
+      s.z = from.z;
       s.ageS = s.bounced = s.lifeS = 0;
       s.lying = false;
       s.scattered = false;
