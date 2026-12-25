@@ -81,7 +81,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
       <div id="menu-tabs"></div>
     </div>
     <div class="menu-pane">
-      <div class="menu-head"><h2 id="menu-title">Play</h2><p id="menu-subtitle"></p></div>
+      <div class="menu-head"><h2 id="menu-title">Menu</h2><p id="menu-subtitle"></p></div>
       <div id="menu-panels"></div>
     </div>
     <button type="button" id="resume" class="menu-resume">Resume<kbd aria-hidden="true">Esc</kbd></button>
