@@ -9,7 +9,6 @@ import {
   MoverKind,
   RANGE_X,
   RANGE_Z,
-  rangeTargets,
   SLIDER_BOARD_M,
   SLIDER_HEIGHT_M,
   TARGET,
@@ -34,8 +33,6 @@ const CAR_UP_M = 0.8;
 
 /** a range board's middle above the ground (m) */
 const BOARD_UP_M = TARGET.heightM - TARGET.boardM / 2;
-/** the range's standing boards, which a pea locks onto as onto people; one knocked over still draws it there */
-const BOARDS: readonly { x: number; z: number }[] = rangeTargets().map(({ x, z }) => ({ x, z }));
 /** how high a shot aims on each moving target, in MOVING_TARGETS' order (m): the middle of the moose's body, a slider's board */
 const MOVER_UP_M = MOVING_TARGETS.map(m =>
   m.kind === MoverKind.MOOSE ? MOOSE.parts[0].y : SLIDER_HEIGHT_M - SLIDER_BOARD_M / 2,
@@ -72,6 +69,8 @@ interface HomeWorld {
   passCar?: unknown;
   /** the range's moving targets where they are now, in MOVING_TARGETS' order */
   movers?: readonly Home[];
+  /** the range's standing boards, in rangeTargets()' order, with the ones knocked over down; none without a physics world, which holds them */
+  boards?: readonly Home[];
 }
 
 /**
@@ -103,7 +102,8 @@ export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec) {
   };
   for (const p of world.people) consider(p, PERSON_UP_M * p.scale);
   for (const c of world.cars) consider(c, CAR_UP_M);
-  if (Math.hypot(s.x - RANGE_X, s.z - RANGE_Z) < BOARDS_NEAR_M) for (const b of BOARDS) consider(b, BOARD_UP_M);
+  if (Math.hypot(s.x - RANGE_X, s.z - RANGE_Z) < BOARDS_NEAR_M)
+    for (const b of world.boards ?? []) consider(b, BOARD_UP_M);
   const movers = world.movers ?? [];
   for (let k = 0; k < movers.length; k++) consider(movers[k], MOVER_UP_M[k] ?? BOARD_UP_M);
 }

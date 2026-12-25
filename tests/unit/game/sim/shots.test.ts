@@ -21,6 +21,7 @@ import {
   type ShotWorld,
   scatterSpeed,
   shareOf,
+  shotsHome,
   shouldScatter,
   sight,
   slideCar,
@@ -695,5 +696,14 @@ describe('where a shot leaves a shooter', () => {
     // EPA-lillebror on foot, drawn at 0.66 of a grown-up (KID_SCALE): his gun 0.46 m lower, at his own drawn shoulder
     expect(muzzleAboveFeetM(0.66)).toBeCloseTo(0.891);
     expect(muzzleAboveFeetM(0.66)).toBeLessThan(MUZZLE_M);
+  });
+});
+
+describe('shotsHome', () => {
+  const indexOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id);
+
+  it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
+    expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
+    expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
   });
 });
