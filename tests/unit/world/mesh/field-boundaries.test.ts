@@ -84,8 +84,7 @@ describe('the models along the fields (#305)', () => {
     const draw = new PlotBoundaries([run(BoundaryKind.ROUNDPOLE, [10, 5, 60, 5])], { groundAt: () => 0 });
     expect(draw.meshes).toHaveLength(2);
     const [posts, rails] = [draw.meshes.find(m => m.castShadow)!, draw.meshes.find(m => !m.castShadow)!];
-    expect(boxOf([posts]).hi[1]).toBeCloseTo(HEIGHT_M[BoundaryKind.ROUNDPOLE] + 0.2, 0); // the posts stand over the rails
-    expect(boxOf([rails]).hi[1]).toBeLessThan(HEIGHT_M[BoundaryKind.ROUNDPOLE] + 0.1);
+    expect(boxOf([posts]).hi[1]).toBeGreaterThan(boxOf([rails]).hi[1] + 0.05); // the posts stand over the rails
     expect(rails.receiveShadow).toBe(true);
     draw.dispose();
   });

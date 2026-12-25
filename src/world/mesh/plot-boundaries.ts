@@ -354,9 +354,10 @@ export interface PlotBoundariesOptions {
 
 /**
  * The hedges, fences and walls on the plots' edges, and along the fields. In each CHUNK_M chunk, one vertex-coloured mesh
- * holds the boxes (hedges, walls, fence posts, the fields' poles) and one the fences' panels, a textured plane each piece,
- * see-through between the pickets. A field's stone walls are two more, every stone and a plain shell, and `update` picks
- * which shows. They cast and take shadows. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
+ * holds the boxes (hedges, walls, fence posts, the roundpole fences' posts) and one the fences' panels, a textured plane
+ * each piece, see-through between the pickets. A field's stone walls are two more, every stone and a plain shell, and
+ * `update` picks which shows. They cast and take shadows; the chain-link's mesh and the roundpole fences' rails, one mesh
+ * each, only take them, being too fine for the shadow map. A fence's panel can be taken out to be drawn on its own (`detach`), as a car knocks it off
  * in the Rapier world. Adds nothing to a scene; dispose() frees every geometry,
  * the materials and the texture.
  */
