@@ -75,7 +75,8 @@ test('two tabs in one room show each other, on foot and in a car', async ({ cont
   await a.keyboard.down('KeyW');
   await a.waitForTimeout(1500);
   await a.keyboard.up('KeyW');
-  expect((await state(b)).remotePlayers).toBe(1);
+  // polled, as gap below: on a slow runner a can be silent for longer than SILENT_MS here, and b lets it go meanwhile
+  await expect.poll(async () => (await state(b)).remotePlayers).toBe(1);
   // the car a drives is the same car in b: b moves its own one, and has no car more than before
   await expect.poll(async () => (await state(b)).remoteCars.length).toBe(1);
   // once a's car has rolled to a stop, b catches up with it: polled, as a coasting car stops later on a slow runner
