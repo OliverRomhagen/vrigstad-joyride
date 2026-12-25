@@ -42,6 +42,14 @@ const GALLERY_REFUSAL = {
   NOT_AT_RANGE: 'not-at-range',
 } as const;
 
+// a mark over the view goes under the prompt and every dialog after it (the pause menu, the bag, the console), which
+// cover it, as the ring course's do (ring-course-hud.ts)
+function underDialogs(stage: HTMLElement, el: HTMLElement) {
+  const prompt = stage.querySelector('#prompt');
+  if (prompt) prompt.before(el);
+  else stage.append(el);
+}
+
 /** Why `practice` didn't lend you a weapon. */
 const PRACTICE_REFUSAL = {
   ...GALLERY_REFUSAL,
@@ -417,7 +425,7 @@ export class ShootingGallery {
     path.setAttribute('d', CHEVRON_DOWN_PATH);
     svg.append(path);
     mark.append(label, svg);
-    stage.append(mark);
+    underDialogs(stage, mark);
     return mark;
   }
 
@@ -505,7 +513,7 @@ export class ShootingGallery {
     el.setAttribute('aria-hidden', 'true'); // the score on the plate says it
     el.style.left = ((_v.x + 1) / 2) * stage.clientWidth + 'px';
     el.style.top = ((1 - _v.y) / 2) * stage.clientHeight + 'px';
-    stage.append(el);
+    underDialogs(stage, el);
     setTimeout(() => el.remove(), PLUS_MS);
   }
 }

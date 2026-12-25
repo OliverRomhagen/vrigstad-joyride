@@ -30,6 +30,9 @@ class FakeElement {
   readonly clientHeight = 360;
   setAttribute() {}
   append() {}
+  querySelector() {
+    return null; // no prompt on the stub's stage: the marks go at its end
+  }
   replaceChildren() {}
   remove() {}
 }
