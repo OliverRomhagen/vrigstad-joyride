@@ -1,4 +1,4 @@
-import"./DrWla_Z6.js";import"./Dj31AgpS.js";import{Material as e,MeshToonMaterial as t}from"./CeVBJVoU.js";var n=`toonInk`,r=`inkEdge`,i={SWING_RAD:1.2,REST:.3,SHEEN:.18},a=e=>Number.isInteger(e)?e.toFixed(1):String(e);`${a(i.REST)}${a(i.SWING_RAD)}${a(i.SHEEN)}`;var o={metalness:.35,roughness:.32},s={CELLS_PER_M:90,TILT:.6,GLINT_SHARPNESS:600,GLINT_STRENGTH:.2,GLINT_TINT:.9,SUNLIT_FADE:.15},c=e=>Number.isInteger(e)?e.toFixed(1):String(e),l=`
+import"./DKSthauu.js";import"./Dj31AgpS.js";import{Material as e,MeshToonMaterial as t}from"./CeVBJVoU.js";var n=`toonInk`,r=`inkEdge`,i={SWING_RAD:1.2,REST:.3,SHEEN:.18},a=e=>Number.isInteger(e)?e.toFixed(1):String(e);`${a(i.REST)}${a(i.SWING_RAD)}${a(i.SHEEN)}`;var o={metalness:.35,roughness:.32},s={CELLS_PER_M:90,TILT:.6,GLINT_SHARPNESS:600,GLINT_STRENGTH:.2,GLINT_TINT:.9,SUNLIT_FADE:.15},c=e=>Number.isInteger(e)?e.toFixed(1):String(e),l=`
 varying vec3 vFlakeAt;`,u=`
 varying vec3 vFlakeAt;
 vec3 flakeHash(vec3 p) {
