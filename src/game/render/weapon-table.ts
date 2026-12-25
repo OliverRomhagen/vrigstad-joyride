@@ -28,11 +28,11 @@ export class WeaponTable {
     this.lying = slots.map(() => null);
   }
 
-  /** Shows each gun you don't have. Builds the table's guns one a frame once you come near it, so none stops a frame. */
-  draw(owns: (item: string) => boolean, x: number, z: number) {
+  /** Shows each gun that isn't `off` the table. Builds the table's guns one a frame once you come near it, so none stops a frame. */
+  draw(off: (item: string) => boolean, x: number, z: number) {
     if (this.built < this.slots.length && Math.hypot(x - PAVILION.x, z - PAVILION.z) < BUILD_NEAR_M)
       this.lay(this.built++);
-    for (const l of this.lying) if (l) l.mesh.visible = !owns(l.item);
+    for (const l of this.lying) if (l) l.mesh.visible = !off(l.item);
   }
 
   // the gun of slot i, on the bench: its middle over its spot, its lowest point on the bench's top

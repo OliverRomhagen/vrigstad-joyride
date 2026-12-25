@@ -1200,11 +1200,12 @@ function takePickup() { const p = nearPickup(); if (!p) return false; give(items
 
 // ---------- the range's weapon table: its guns on the pavilion's bench, each while you don't have it (src/game/sim/weapon-table.ts) ----------
 // E in front of one borrows it (`practice <weapon>`), and the one you had goes back on the table
-// as Kaparen, without the Älgstudsare, which his own Tysta Tora takes the place of (ownRifle, below)
-const tableGuns = kaparen ? WEAPON_TABLE.filter(p => p.item !== WeaponId.ALGSTUDSARE) : WEAPON_TABLE;
-const weaponTable = new WeaponTable(scene, tableGuns, groundAt(PAVILION.x, PAVILION.z), new GunsInHand(false));   // no shadows: they lie under the roof
-const nearTableGun = () => (game.inCar ? null : pickupInReach(tableGuns, ownsItem, player.x, player.z));
-const borrowOffers = new Map(WEAPON_TABLE.map(p => [p.item, { label: 'Borrow the ' + itemName(p.item), run: 'practice ' + p.item }])); // built once: the prompt asks every frame
+const weaponTable = new WeaponTable(scene, WEAPON_TABLE, groundAt(PAVILION.x, PAVILION.z), new GunsInHand(false));   // no shadows: they lie under the roof
+// a gun is off the table while you have it, and for a character who has another in its place (Kaparen's Tysta Tora and
+// Entrahaken); none is offered while the range would refuse to lend it: in a round, or with the police after you
+const offTable = (item: string) => ownsItem(item) || !pickadoll.canBorrow(item);
+const nearTableGun = () => (game.inCar || gallery.running || wanted.stars > 0 ? null : pickupInReach(WEAPON_TABLE, offTable, player.x, player.z));
+const borrowOffers = new Map(WEAPON_TABLE.map(p => [p.item, { label: 'Borrow the ' + (WEAPONS.find(w => w.id === p.item)?.name ?? p.item), run: 'practice ' + p.item }])); // built once: the prompt asks every frame; the names from the weapons' list, as their items are registered later
 
 // ---------- the menu: Esc or the Menu button stops the game and shows its tabs (src/game/pause-menu.ts, #1471) ----------
 const pause = new PauseMenu({ root: $('pause'), resumeEl: $('resume'), tabsEl: $('menu-tabs'), panelsEl: $('menu-panels'), titleEl: $('menu-title'), subtitleEl: $('menu-subtitle'), canvas, behind: [$('ui'), $('kmenu')], game, get input() { return input; }, panels, storage: () => localStorage });
@@ -1434,7 +1435,7 @@ loop.addStepUpdate(dt => { skrotenMeshes.rememberOwner(); if (game.started) yard
 loop.addFrameUpdate(skrotenMeshes.drawOwner);
 loop.addFrameUpdate(() => handsPlate.update());
 loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
-loop.addFrameUpdate(() => weaponTable.draw(ownsItem, player.x, player.z));
+loop.addFrameUpdate(() => weaponTable.draw(offTable, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
 const catWandMeshes = new CatWandMeshes(scene, player.mesh.arms?.[1] ?? player.mesh, WAND_STRING_POINTS);   // the wand in your hand while you play with your cat (#1892)
