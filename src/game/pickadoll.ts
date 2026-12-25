@@ -403,6 +403,8 @@ export interface PickadollDeps {
    * is hidden then, and lower and further back than the one you see, so a shot from it would leave from above the barrel
    */
   firstPersonMuzzle(aheadM: number, out: { x: number; y: number; z: number }): boolean;
+  /** the camera's place: in first person, whether a wall stands before that barrel is looked for from your eyes */
+  readonly eye: Readonly<{ x: number; y: number; z: number }>;
   /**
    * A character's own weapon, which takes the place of the one it was made from and is theirs from the start: Kaparen's
    * Tysta Tora (?character=kaparen).
@@ -2055,8 +2057,14 @@ export class Pickadoll {
     }
     this.probe.x = barrel.x;
     this.probe.z = barrel.z;
+    // from your eyes to the barrel drawn before them, moved on with you as it is: from your shoulder, below the view
+    // for lillebror, a bonnet or a low wall under the gun you see would hold the shot back
+    const { eye } = this.g,
+      fromX = this.isBarrelInView ? eye.x + muzzle.x - lastMuzzle.x : muzzle.x,
+      fromY = this.isBarrelInView ? eye.y + muzzle.y - lastMuzzle.y : muzzle.y,
+      fromZ = this.isBarrelInView ? eye.z + muzzle.z - lastMuzzle.z : muzzle.z;
     const blocked = world.cast
-      ? world.cast(muzzle.x, muzzle.y, muzzle.z, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
+      ? world.cast(fromX, fromY, fromZ, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
       : world.collide(this.probe, 0);
     return blocked ? muzzle : barrel;
   }
