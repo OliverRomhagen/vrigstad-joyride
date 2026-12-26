@@ -44,7 +44,7 @@ const BenchLeave = {
 } as const;
 
 const KEYS =
-  '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd><span lang="sv">Prova</span></span><span><kbd>Esc</kbd><span lang="sv">Avbryt</span></span>';
+  '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd><span lang="sv">Prova</span></span><span><kbd>Esc</kbd><span lang="sv">Avbryt</span></span><span>Drag to turn the gun</span>';
 
 /** What the bench reads from the rest of the game. */
 export interface GunBenchStandDeps {
@@ -145,6 +145,13 @@ export class GunBenchStand {
   /** What the test hook reads: whether the bench is open, on which gun, how many needed parts are off, and builds tried. */
   get state() {
     return { open: this.bench.isOpen, weapon: this.bench.weapon, missing: this.bench.missing, tried: this.tried };
+  }
+
+  /** A drag while the bench is open turns the gun in the vise round (GunBenchView.spin); false when it isn't open. */
+  spin(dx: number, dy: number): boolean {
+    if (!this.bench.isOpen) return false;
+    this.g.view3d.spin(dx, dy);
+    return true;
   }
 
   /** Each frame: the screen, the gun in the vise, and while the bench is open the camera close on it. */

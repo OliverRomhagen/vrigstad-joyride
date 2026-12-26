@@ -176,7 +176,7 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
   [WeaponId.HAGELBOSSA]: preset({
     body: GunBody.SMEDJAN,
     barrel: GunBarrel.DOUBLE,
-    feed: GunFeed.JAR,
+    feed: GunFeed.TUBE,
     power: GunPower.CARTRIDGE,
   }),
   [WeaponId.LUFTGEVAR]: preset({
@@ -228,6 +228,6 @@ interface NamedBuild {
 export const NAMED_BUILDS: readonly NamedBuild[] = [
   {
     name: 'Trimmaren',
-    build: preset({ body: GunBody.EPA, barrel: GunBarrel.VENT_RIB, feed: GunFeed.JAR, power: GunPower.CARTRIDGE }),
+    build: preset({ body: GunBody.EPA, barrel: GunBarrel.VENT_RIB, feed: GunFeed.TUBE, power: GunPower.CARTRIDGE }),
   },
 ];

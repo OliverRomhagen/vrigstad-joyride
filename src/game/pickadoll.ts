@@ -1331,9 +1331,9 @@ export class Pickadoll {
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
       from: Point = car ?? player;
     // after the start line has had its time, and once you own a weapon or the range lends you one: with none, there is
-    // nothing to say yet
+    // nothing to say yet; and not over a screen (the gun bench lends one), where a click doesn't fire: after it closes
     if (game.started && this.introS > 0) this.introS -= dt;
-    if (this.introS <= 0 && !this.isIntroShown && this.ownsWeapon) {
+    if (this.introS <= 0 && !this.isIntroShown && this.ownsWeapon && !this.g.menuOpen) {
       this.isIntroShown = true;
       this.g.toast(
         coarse

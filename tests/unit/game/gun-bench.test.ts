@@ -49,7 +49,7 @@ describe('the gun bench', () => {
     pickNamed(bench, 'Take apart');
     pickNamed(bench, 'Vent-rib barrel');
     expect(bench.shelf).toBe(BenchShelf.FEED);
-    pickNamed(bench, 'Jar');
+    pickNamed(bench, 'Tube');
     expect(bench.shelf).toBe(BenchShelf.POWER);
     pickNamed(bench, 'Gas cartridge');
     expect(bench.missing).toBe(0);

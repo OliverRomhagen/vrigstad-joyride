@@ -8,6 +8,7 @@ import { partIn, type ViseBuild, wholeBuild } from '#game/gun-bench';
 import { buildKey, GUN_BUILDS, type GunBuild, GunSlot } from '#game/sim/gun-builds';
 import { GUN_BENCH } from '#game/sim/shooting-range';
 import type { WeaponId } from '#game/sim/shots';
+import { wrap } from '#world/math';
 import { glassMat, gunSlotModels, type SlotModel } from './gun-models';
 import { box, IRON, STEEL_LIGHT, WOOD } from './gun-parts';
 import { INK_FLAG } from './ink-flag';
@@ -24,6 +25,11 @@ const IN_S = 0.2,
 const STEP_S = 0.09;
 /** how far past its place a part going on overshoots before it settles (easeOutBack's constant) */
 const OVERSHOOT = 1.4;
+/** a drag across a 700 px wide middle turns the gun a full round, as the garage's car (garage.ts) */
+const SPIN_RAD_PER_PX = 0.009;
+/** an up or down drag tips the gun towards or away from you this much a pixel, up to this far either way (rad) */
+const TILT_RAD_PER_PX = 0.006,
+  TILT_MAX_RAD = 0.6;
 /** the gun's middle above the bench's top, standing in the vise (m) */
 const GUN_ABOVE_M = 0.26;
 /**
@@ -69,7 +75,10 @@ const easeOutBack = (t: number) => 1 + (OVERSHOOT + 1) * (t - 1) ** 3 + OVERSHOO
 const easeIn = (t: number) => t * t;
 
 export class GunBenchView {
+  private readonly pivot = new THREE.Group(); // where the gun stands over the vise: a drag tips it about the bench's line
   private readonly gun = new THREE.Group(); // the gun in the vise, in the workshop's frame turned onto the bench
+  private turnRad = 0; // how far a drag has turned the gun round from facing along the bench
+  private tiltRad = 0;
   private readonly drawn = new Map<GunSlot, Drawn>();
   private readonly modelsByBuild = new Map<string, Partial<Record<GunSlot, SlotModel>>>(); // by weapon and build, oldest first
   private shown: ViseBuild | null = null; // the build drawn, compared by object
@@ -87,11 +96,12 @@ export class GunBenchView {
     scene.add(bench);
     // muzzle (the workshop's -z) east along the bench, its top up, its right side (+x) south, towards you
     this.gun.rotation.y = -Math.PI / 2;
-    this.gun.position.set(GUN_BENCH.x, groundY + GUN_BENCH.topM + GUN_ABOVE_M, GUN_BENCH.z);
+    this.pivot.position.set(GUN_BENCH.x, groundY + GUN_BENCH.topM + GUN_ABOVE_M, GUN_BENCH.z);
     this.gun.userData[INK_FLAG] = true;
-    this.gun.visible = false;
-    scene.add(this.gun);
-    this.centre.copy(this.gun.position);
+    this.pivot.visible = false;
+    this.pivot.add(this.gun);
+    scene.add(this.pivot);
+    this.centre.copy(this.pivot.position);
     for (const slot of ORDER) {
       const group = new THREE.Group();
       this.gun.add(group);
@@ -111,10 +121,15 @@ export class GunBenchView {
 
   /** Draws `vise`, the build in the bench's vise for `weapon`, at game time `nowS`; nothing while it's null. */
   draw(vise: ViseBuild | null, weapon: WeaponId | null, nowS: number) {
-    this.gun.visible = !!vise && !!weapon;
+    this.pivot.visible = !!vise && !!weapon;
     if (!vise || !weapon) {
       this.shown = null;
       this.last = null;
+      // the next time the bench opens, the gun faces along it again
+      if (this.turnRad || this.tiltRad) {
+        this.turnRad = this.tiltRad = 0;
+        this.turnGun();
+      }
       return;
     }
     if (vise !== this.shown) this.rebuild(vise, weapon, nowS);
@@ -125,6 +140,21 @@ export class GunBenchView {
       d.drawnShare = share;
       d.group.position.copy(d.out).multiplyScalar(1 - share);
     }
+  }
+
+  /**
+   * Dragging across the screen turns the gun round, all the way, about its upright: `dx` pixels, right turns it clockwise
+   * seen from above; `dy` tips it towards you or away, a little, so its top or underside shows.
+   */
+  spin(dx: number, dy: number) {
+    this.turnRad = wrap(this.turnRad + dx * SPIN_RAD_PER_PX);
+    this.tiltRad = THREE.MathUtils.clamp(this.tiltRad + dy * TILT_RAD_PER_PX, -TILT_MAX_RAD, TILT_MAX_RAD);
+    this.turnGun();
+  }
+
+  private turnGun() {
+    this.gun.rotation.y = -Math.PI / 2 - this.turnRad;
+    this.pivot.rotation.x = this.tiltRad;
   }
 
   /** Puts `camera` before the bench, near enough that the gun and its parts off it fill the view whatever its shape. */

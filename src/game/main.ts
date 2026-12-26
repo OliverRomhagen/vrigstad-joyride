@@ -1323,6 +1323,7 @@ const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, 
   look: (dx, dy) => { if (game.paused) return; // a drag that began before the pause would turn the camera all at once on Resume
     if (pickadoll.wheelLook(dx, dy)) return;   // the weapon wheel points with the raw move: up is up, whatever invert Y says
     const lookSpeed = settings.get(SETTINGS.LOOK_SPEED); dx *= lookSpeed;
+    if (gunBench.spin(dx, lookSpeed * (settings.get(SETTINGS.INVERT_LOOK) ? -dy : dy))) return;   // at the range's gun bench: turn the gun in the vise round, and tip it, before a cat's wand left out
     if (colony.wand && !inGarage()) { steerWand(colony.wand, player, dx, dy * lookSpeed, view.camYaw); return; }   // playing with your cat, the camera holds still and your look moves the wand like a pointer: up is further, whatever invert Y says
     dy *= settings.get(SETTINGS.INVERT_LOOK) ? -lookSpeed : lookSpeed;
     if (inGarage()) { garage.spin(dx); view.camPitch = clamp(view.camPitch + dy * 0.002, 0.1, 0.5); return; }   // turn the car, tilt the camera a little
