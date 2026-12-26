@@ -51,6 +51,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // at night, when the canopy, the price sign and the pumps are lit (#798); the EPA at the pump is yours to take
+  {
+    name: 'macken',
+    lines: 'time night; go macken',
+    help: 'at the petrol station on Jönköpingsvägen at night, with an EPA at the pump to take',
+    showcase: true,
+  },
   // a step in front of the shovel leaning on the fence by Torget, facing it, at noon, so E takes it (#339)
   {
     name: 'shovel',
@@ -91,6 +98,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'range',
     lines: 'go range',
     help: "on the shooting range's firing line: E starts a round, with the pickadoll lent",
+    showcase: true,
+  },
+  // the range lends a weapon from its table while you stay on it, so anyone can try them on the boards, not only in dev
+  // mode; walking off the range hands it back. Its gateway is in front of the pavilion
+  {
+    name: 'skjutbanan',
+    lines: 'go table; practice',
+    help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
     showcase: true,
   },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)

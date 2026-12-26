@@ -44,7 +44,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
   <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
   <div id="ui">
     <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="mode-on" class="plate" role="group" aria-label="Mode" hidden></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
-    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="hands" class="plate" hidden></button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
+    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="hands" class="plate" title="In your hands" hidden></button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
@@ -81,7 +81,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
       <div id="menu-tabs"></div>
     </div>
     <div class="menu-pane">
-      <div class="menu-head"><h2 id="menu-title"></h2><p id="menu-subtitle"></p></div>
+      <div class="menu-head"><h2 id="menu-title">Menu</h2><p id="menu-subtitle"></p></div>
       <div id="menu-panels"></div>
     </div>
     <button type="button" id="resume" class="menu-resume">Resume<kbd aria-hidden="true">Esc</kbd></button>

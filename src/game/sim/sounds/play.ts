@@ -68,9 +68,19 @@ export function settleInputs(
   return patch.wires.filter(wire => !settled.has(wire.from));
 }
 
-/** How long a one-shot lasts, in seconds: its longest envelope, from the start of its delay to the end of its release. */
+/** an echo has died away once its repeats are this much of the sound that went in: about −40 dB */
+const ECHO_GONE = 0.01;
+/** and rings this long at most (s): at the knobs' ends (2 s apart, feedback 0.95) it would hold its voice for minutes */
+const ECHO_MAX_S = 3;
+
+/**
+ * How long a one-shot lasts, in seconds: its longest envelope, from the start of its delay to the end of its release,
+ * and then its longest echo, until the repeats have died away (ECHO_GONE). Without the echo, the voice stopped while
+ * it still rang and cut it off: the Älgstudsare's, 0.17 s apart, lost every repeat.
+ */
 export function oneShotLengthS(modules: Record<string, Module>): number {
-  let longest = 0;
+  let longest = 0,
+    ring = 0;
   for (const mod of Object.values(modules))
     if (mod.kind === KIND.ENVELOPE)
       longest = Math.max(
@@ -80,7 +90,15 @@ export function oneShotLengthS(modules: Record<string, Module>): number {
           knobValue(mod, KNOB.HOLD_S) +
           knobValue(mod, KNOB.RELEASE_S),
       );
-  return longest;
+    else if (mod.kind === KIND.DELAY) ring = Math.max(ring, echoRingS(mod));
+  return longest > 0 ? longest + ring : 0;
+}
+
+// the first repeat, then one for each time the feedback brings it back above ECHO_GONE
+function echoRingS(mod: Module): number {
+  const feedback = knobValue(mod, KNOB.FEEDBACK),
+    repeats = feedback > 0 ? 1 + Math.ceil(Math.log(ECHO_GONE) / Math.log(feedback)) : 1;
+  return Math.min(ECHO_MAX_S, knobValue(mod, KNOB.TIME_S) * repeats);
 }
 
 /**

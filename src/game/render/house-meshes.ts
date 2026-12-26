@@ -71,6 +71,8 @@ const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon s
 export const PLINTH_OUT_M = 0.08;
 /** a wall counts as the shopfront's, or an outbuilding door's, when its ends are this near its line (m) */
 const SHOP_WALL_TOL_M = 0.05;
+/** a window this near an outbuilding door's frame goes with it (m): left there, the two frames read as one. More empties a small garage's wall */
+const DOOR_CLEAR_M = 0.15;
 // front doors: a frame and a door standing just out from the wall (past the painted windows' skin, 0.04), on a stoop; the
 // safehouses' doors (render/places.ts) are drawn from the same numbers
 export const DOOR_FRAME_OUT_M = 0.045,
@@ -154,7 +156,7 @@ function hashedPaint(b: Building, key: string): HousePaint {
   };
 }
 
-/** How many storeys of windows, from the ground up, the wall from a to d loses to the outbuilding doors on it. */
+/** How many storeys of windows, from the ground up, the stretch of wall from a to d loses to the outbuilding doors on it. */
 function rowsBehindDoors(a: PointXZ, d: PointXZ, doors: readonly OutbuildingDoor[], { hi, top }: BuildingShape) {
   const { yb, yt, rows } = groundWindowRows(hi, top),
     storeyM = (yt - yb) / rows;
@@ -498,18 +500,29 @@ function houseDrawing(
         // from d to a where the outline runs the other way, so its front faces out, as the shell's walls do: the shadow's
         // normalBias moves the lookup along the normal, into the wall's own shadow when it points in. The tile is
         // symmetric, so it needs no mirroring
-        const [w1x, w1z, w2x, w2z] = o(WINDOW_SKIN_OUT_M, false),
-          s1x = w1x + ux * run.start,
-          s1z = w1z + uz * run.start,
-          s2x = w2x - ux * run.start,
-          s2z = w2z - uz * run.start;
-        // none painted behind a shopfront's glass, which they show through at a flat angle, or behind an outbuilding's door
-        const row0 = behindGlass ? 1 : rowsBehindDoors(a, d, ownDoors ?? [], shape),
-          y0 = yb + (row0 * (yt - yb)) / rows;
-        if (row0 < rows) {
-          if (wind > 0) quad(skins.wp, s2x, s2z, s1x, s1z, y0, yt, y0, yt);
-          else quad(skins.wp, s1x, s1z, s2x, s2z, y0, yt, y0, yt);
-          skins.wu.push(0, row0, nwin, row0, nwin, rows, 0, row0, nwin, rows, 0, rows);
+        const [w1x, w1z] = o(WINDOW_SKIN_OUT_M, false);
+        // none painted behind a shopfront's glass, which they show through at a flat angle, or behind an outbuilding's door or right beside it
+        const reachM = (WINDOW_W_M * run.tile) / WIN_W / 2 + DOOR_CLEAR_M,
+          onWall = (along: number): PointXZ => ({ x: a.x + ux * along, z: a.z + uz * along }),
+          // the first storey each window along the wall shows on
+          firstRows = Array.from({ length: nwin }, (_, k) => {
+            const mid = run.start + (k + 0.5) * run.tile;
+            return behindGlass ? 1 : rowsBehindDoors(onWall(mid - reachM), onWall(mid + reachM), ownDoors ?? [], shape);
+          });
+        // one quad for each stretch of windows that start on the same storey
+        for (let k0 = 0, k1 = 0; k0 < nwin; k0 = k1) {
+          const row0 = firstRows[k0];
+          while (k1 < nwin && firstRows[k1] === row0) k1++;
+          if (row0 >= rows) continue;
+          const y0 = yb + (row0 * (yt - yb)) / rows,
+            n = k1 - k0,
+            at = (k: number): [number, number] => [
+              w1x + ux * (run.start + k * run.tile),
+              w1z + uz * (run.start + k * run.tile),
+            ],
+            [from, to] = wind > 0 ? [k1, k0] : [k0, k1];
+          quad(skins.wp, ...at(from), ...at(to), y0, yt, y0, yt);
+          skins.wu.push(0, row0, n, row0, n, rows, 0, row0, n, rows, 0, rows);
         }
         if (lit || windowFramesM || spill) {
           // where the tile puts each window: centred along its stretched tile, its frame 0.9-2.15 m up a 2.8 m storey
@@ -523,7 +536,7 @@ function houseDrawing(
                 windowIndex = windowNo++, // one number for the pane and its cone, so they roll alike
                 house = shape.centre,
                 glassW = ((WINDOW_W_M - 2 * GLASS_INSET_M) * tw) / WIN_W;
-              if (r < row0) continue;
+              if (r < firstRows[k]) continue;
               // a cone of its light on the ground outside it for a ground-floor window
               if (r === 0) spill?.add(a.x + ux * along, a.z + uz * along, ox, oz, ux, uz, glassW, house, windowIndex);
               // a pane over the glass of each window, lit or not as the house's hash rolls it (the pane is 7 cm out, in the glass's plane; polygonOffset keeps it on top)

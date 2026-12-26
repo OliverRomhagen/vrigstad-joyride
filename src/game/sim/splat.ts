@@ -33,7 +33,7 @@ const SHOT_SIZE_K = 0.08,
 /** m: the smallest a shot is drawn, so the eye can follow it in flight; a smaller one (an RC toy's) is drawn this big */
 export const SHOT_MIN_M = 0.035;
 // a shot faster than this is drawn as a streak one step of its flight long, so it reads as one shot and not as a row of
-// dots: about the Luftgevär's speed and up
+// dots: the Pickadoll's and the Kpisten's speed and up
 const STREAK_FROM_MS = 120,
   STREAK_STEP_S = 1 / 60;
 

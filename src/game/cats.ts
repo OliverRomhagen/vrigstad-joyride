@@ -311,6 +311,8 @@ export interface CatDeps {
   heart(k: Cat): void;
   /** nothing in your hands (Inventory.held), a weapon least of all: the wand takes that hand, so drawing one calls the game off */
   readonly handsFree: boolean;
+  /** puts away what you hold, as getting into a car does, unless it is a weapon; whether your hands are empty now */
+  freeHands(): boolean;
 }
 
 /** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
@@ -452,15 +454,17 @@ export class CatColony {
     const g = this.g,
       calm =
         (k.state === CatState.SIT || k.state === CatState.WALK || k.state === CatState.FOLLOW) && !k.ride && !k.hop,
-      refusal = !g.handsFree
-        ? CAT_WAND_ARMED
-        : g.player.speed > 0
+      // your hands last: they are only emptied for a game that starts
+      refusal =
+        g.player.speed > 0
           ? CAT_WAND_STILL
           : !calm
             ? CAT_WAND_BUSY
             : this.wandTiredS > 0
               ? CAT_WAND_LATER
-              : null;
+              : !g.freeHands()
+                ? CAT_WAND_ARMED
+                : null;
     if (refusal) {
       g.toast(
         this.pick(refusal).replace('{n}', () => k.name),

@@ -54,12 +54,12 @@ const keysNow = (page, events) =>
 // Starts the game standing on the motocross bike parked by Torget (#299) and gets on it with E. The bike parks on the
 // first spot by Torget clear of every car, so this asks where, then starts there.
 async function getOnBike(page) {
-  await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-  await page.goto('/play/');
+  await page.setViewportSize({ width: 320, height: 180 }); // small and plain (few trees, no clouds): two loads and a ride fit in the time then
+  await page.goto('/play/?clouds=off&sunrays=off&veg=low');
   await expectWebGL(page);
   const { bike } = await state(page);
   expect(bike).not.toBeNull();
-  await page.goto(`/play/?at=${bike.x},${bike.z},0,0`);
+  await page.goto(`/play/?at=${bike.x},${bike.z},0,0&clouds=off&sunrays=off&veg=low`);
   await expectWebGL(page);
   await pressStart(page);
   await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
@@ -285,6 +285,7 @@ test.describe('game (index.html)', () => {
   test('gets on the motocross bike parked by Torget with E, rides it in your own body, Space hops it, and E gets off (#299)', async ({
     page,
   }) => {
+    test.setTimeout(180_000); // two loads and a ride, and software WebGL advances slowly in CI
     const errors = watchErrors(page);
     await getOnBike(page);
     // it wears the Husqvarna's model, not the procedural bike
@@ -976,6 +977,30 @@ test.describe('game (index.html)', () => {
       ['keyup', 'KeyH'],
     ]);
     await expect.poll(async () => (await state(page)).held).toBe('shovel');
+    // the skjutbanan mode: at the range's weapon table with the pickadoll lent, swapped for the minigun, and leaving hands it back
+    const typeLine = async line => {
+      await page.keyboard.press('Backquote');
+      await page.locator('#devcon input').fill(line);
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    };
+    await typeLine('macro skjutbanan');
+    await expect.poll(async () => (await state(page)).held).toBe('pickadoll'); // the shovel put away for the pickadoll
+    // the mode puts you in front of the table's middle gun, the Guldärtpuffran: E borrows it
+    await expect(page.locator('#prompt')).toHaveText('EBorrow the Guldärtpuffran');
+    await page.evaluate(() => {
+      for (const type of ['keydown', 'keyup'])
+        document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', bubbles: true }));
+    });
+    await expect.poll(async () => (await state(page)).held).toBe('guldartpuffra');
+    expect((await state(page)).pickadoll.owned).toEqual(['guldartpuffra']); // the pickadoll went back to the table
+    await typeLine('practice minigun');
+    await expect.poll(async () => (await state(page)).held).toBe('minigun');
+    expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the Guldärtpuffran as the minigun came
+    await typeLine('go torget');
+    await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
+    expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
     expect(errors).toEqual([]);
   });
 
@@ -1171,15 +1196,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).stars).toBeGreaterThanOrEqual(1);
   });
 
-  // One car, one boot: Space held from braking, then a flick and a drift at speed. A test of its own each cost a boot and a walk
-  // to the car, a minute or more each in CI. The flick's and the drift's rules have unit tests (cars.test.ts); these check the keys.
-  test('Space held from braking does not jump on getting out, a flick at speed breaks the rear loose, and a long drift boosts', async ({
-    page,
-  }) => {
-    test.setTimeout(180_000); // the simulation caps dt while software WebGL advances slowly
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable with detailed cars
+  // Space held from braking, then below, a flick and a drift at speed. Together they ran out of their 180 s on a slow runner,
+  // so each has a boot of its own. The flick's and the drift's rules have unit tests (cars.test.ts); these check the keys.
+  test('Space held from braking does not jump on getting out', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 180 }); // as small and plain as the drift's below
     const errors = watchErrors(page);
-    await page.goto('/play/');
+    await page.goto('/play/?clouds=off&sunrays=off&veg=low');
     await pressStart(page);
     await getInParkedCar(page);
 
@@ -1206,8 +1228,22 @@ test.describe('game (index.html)', () => {
     await frames(page, 10);
     expect(await state(page)).toMatchObject({ inCar: false, y: 0 });
     await keysNow(page, [['keyup', 'Space']]);
-    await page.keyboard.press('KeyE');
-    await expect.poll(async () => (await state(page)).inCar).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('a flick at speed breaks the rear loose, and a long drift boosts', async ({ page }) => {
+    test.setTimeout(240_000); // the simulation caps dt while software WebGL advances slowly
+    await page.setViewportSize({ width: 320, height: 180 }); // small and plain (few trees, no clouds): software WebGL draws it faster
+    const errors = watchErrors(page);
+    await page.goto('/play/?dev&clouds=off&sunrays=off&veg=low');
+    await pressStart(page);
+    await getInParkedCar(page);
+    // back to the middle of Torget: from where the car is parked, the slide ends in the wall of the house east of it
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('go torget');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Backquote');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
 
     // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls.
     let pitch = 0,
@@ -1234,8 +1270,8 @@ test.describe('game (index.html)', () => {
     // still steering right, Space slides it
     await page.keyboard.down('Space');
     await expect.poll(async () => (await state(page)).drift, { intervals: [50] }).toBe(1);
-    // past the first spark colour (1 s of sliding, in game time: headless frames are slow), then let go at once: the slide
-    // circles on Torget, and held longer it reaches the parked tractor, whose contact bleeds the speed and ends the drift unboosted
+    // past the first spark colour (1 s of sliding, in game time: headless frames are slow), then let go at once: held longer,
+    // the slide reaches what stands round Torget, which bleeds the speed and ends the drift unboosted
     await expect
       .poll(
         async () => {
@@ -1251,8 +1287,16 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
     expect(roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
-    await expect.poll(async () => (await state(page)).drift, { intervals: [20] }).toBe(0);
-    const q = await state(page);
+    let q; // as the drift ended: the boost lasts well under a second
+    await expect
+      .poll(
+        async () => {
+          q = await state(page);
+          return q.drift;
+        },
+        { intervals: [20] },
+      )
+      .toBe(0);
     expect(q.boost).toBeGreaterThan(0);
     expect(q.loose).toBeGreaterThan(0); // the rear stays loose for a moment after letting go instead of snapping straight
     expect(errors).toEqual([]);
@@ -1424,6 +1468,7 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).lights.windows).toBeGreaterThan(0); // and lit windows in the houses (render/lit-windows.ts)
     await expect.poll(async () => (await state(page)).lights.windowsShown).toBe(true); // drawn, so litWindows.update(dark) runs
     expect((await state(page)).lights.signsLit).toBe(true); // and the shop signs (render/signs.ts)
+    expect((await state(page)).lights.stationsLit).toBe(true); // and the petrol stations (render/petrol-stations.ts)
     expect((await state(page)).lights.windowCones).toBeGreaterThan(0); // and their light on the ground outside (render/window-spill.ts)
     await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
     expect((await state(page)).lights.street.lit).toBe(0); // but not the street lamps: the rules read them, so they follow the clock, and it is morning (#1725)

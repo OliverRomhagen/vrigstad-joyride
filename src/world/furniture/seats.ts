@@ -1,6 +1,6 @@
 // Benches (#144): round Torget, at bus stops, in the parks near Torget and round the church, with how many each place
 // takes. Pure: no three.js.
-import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass } from '#world/data';
+import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass, torgetDistance } from '#world/data';
 import { vertexCentre } from '#world/polygon';
 import { fnv1a, hash01 } from '#world/random';
 import { FURNITURE } from './definitions';
@@ -149,14 +149,12 @@ const parkKey = (ring: readonly number[]) =>
 
 /** Parks near Torget: benches along the inside of each grass area, facing a nearby road or path, else its middle. */
 function parkBenchCandidates(placer: Placer): Candidate[] {
-  const torgetLabel = placer.data.labels.find(l => l.t === 'Torget');
-  if (!torgetLabel) return [];
   const out: Candidate[] = [];
   for (const area of placer.data.l) {
     if (area.k !== LandUse.GRASS) continue;
     const ring = area.p;
     const { x: cx, z: cz } = vertexCentre(ring);
-    if (Math.hypot(cx - torgetLabel.x, cz - torgetLabel.z) > PARK_REACH_M) continue;
+    if (torgetDistance(placer.data, cx, cz) > PARK_REACH_M) continue;
     const park = parkKey(ring);
     for (const spot of insideOutlineSpots(ring, PARK_STEP_M, PARK_STEP_M / 2, PARK_SETBACK_M)) {
       const id = `gen:bench:park:${park}:${spot.count}`;

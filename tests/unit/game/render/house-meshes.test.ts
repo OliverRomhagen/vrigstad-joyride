@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { HouseMeshes, type HouseMeshOptions } from '#game/render/house-meshes';
 import { drawOutbuildingDoor } from '#game/render/outbuilding-door-mesh';
+import { WINDOW_W_M } from '#world/building-doors';
+import { WINDOW_TILE_M, windowRun } from '#world/buildings';
 import { WORLD_CHUNK_M } from '#world/chunks';
 import { BuildingKind, type WorldData } from '#world/data';
 import { rotateFootprint } from '#world/edits';
 import { Heightfield } from '#world/heightfield';
-import { type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
+import { OUTBUILDING_FRAME_M, type OutbuildingDoor, OutbuildingDoorKind } from '#world/outbuilding-doors';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import { makeWorld, square } from '../../world/fixture';
@@ -100,20 +102,58 @@ describe('HouseMeshes', () => {
       .join();
     const garage = (options: Partial<HouseMeshOptions> = {}) =>
       drawn([house(0)], { outbuildingDoorsAt: () => [door], ...options }).meshes;
-    // the lowest point of the painted windows on the south wall: they are the mesh without vertex colours
-    const lowestWindow = (meshes: HouseMeshes) => {
-      let low = Infinity;
+    // the stretches of the south wall with painted windows `y` m up, west to east: they are the mesh without vertex colours
+    const painted = (meshes: HouseMeshes, y: number) => {
+      const found: [number, number][] = [];
       for (const o of meshes.meshesByChunk.get('0,0')!) {
-        const { position, color } = (o as THREE.Mesh).geometry.attributes;
-        if (!color)
-          for (let i = 0; i < position.count; i++) if (position.getZ(i) > 10) low = Math.min(low, position.getY(i));
+        const { position: p, color } = (o as THREE.Mesh).geometry.attributes;
+        if (color) continue;
+        for (let i = 0; i < p.count; i += 6) {
+          const corners = [0, 1, 2, 3, 4, 5].map(k => i + k);
+          if (corners.some(k => p.getZ(k) <= 10)) continue;
+          const [xs, ys] = [corners.map(k => p.getX(k)), corners.map(k => p.getY(k))];
+          if (Math.min(...ys) < y && Math.max(...ys) > y) found.push([Math.min(...xs), Math.max(...xs)]);
+        }
       }
-      return low;
+      return found.sort((p, q) => p[0] - q[0]);
     };
     it('are drawn in its shell, and take the ground-floor windows behind them away', () => {
       expect(shellColours(garage()).has(glass)).toBe(true);
-      expect(lowestWindow(garage())).toBeGreaterThan(door.heightM);
-      expect(lowestWindow(garage({ outbuildingDoorsAt: () => null }))).toBeLessThan(1);
+      const behindDoor = (meshes: HouseMeshes) => painted(meshes, 1.5).filter(([x0, x1]) => x0 < door.x && x1 > door.x);
+      expect(behindDoor(garage())).toHaveLength(0);
+      expect(behindDoor(garage({ outbuildingDoorsAt: () => null }))).toHaveLength(1);
+    });
+    it('leave the windows beside them on a long wall (#2274)', () => {
+      // a workshop 30 m along x: its south wall, along z = 10, has a loading door 7-11 m from its west corner
+      const workshop: Building = { p: [0, 0, 30, 0, 30, 10, 0, 10], h: 5, k: BuildingKind.OTHER };
+      const loading = { ...door, kind: OutbuildingDoorKind.LOADING, widthM: 4, x: 9 };
+      const windows = (doors: OutbuildingDoor[] | null) =>
+        painted(drawn([workshop], { outbuildingDoorsAt: () => doors }).meshes, 1.5);
+      const [[start, end], ...rest] = windows(null);
+      expect(rest).toHaveLength(0); // without a door, one run of windows along the wall
+      const [west, east, ...more] = windows([loading]);
+      expect(more).toHaveLength(0);
+      expect(west[0]).toBeCloseTo(start, 6);
+      expect(east[1]).toBeCloseTo(end, 6);
+      expect(west[1]).toBeGreaterThan(4); // a window's tile is about 3 m, and only those the door overlaps are gone
+      expect(west[1]).toBeLessThan(8);
+      expect(east[0]).toBeGreaterThan(10);
+      expect(east[0]).toBeLessThan(14);
+    });
+    it('take a window that nearly touches their frame too, and leave the one 20 cm from it (#2327)', () => {
+      const workshop: Building = { p: [0, 0, 30, 0, 30, 10, 0, 10], h: 5, k: BuildingKind.OTHER },
+        { start, tile } = windowRun(30, false)!,
+        mid = start + 2.5 * tile, // the third window's middle
+        edge = mid + (WINDOW_W_M * tile) / WINDOW_TILE_M / 2;
+      const isDrawn = (gapM: number) => {
+        const x = edge + gapM + OUTBUILDING_FRAME_M + 4 / 2,
+          loading = { ...door, kind: OutbuildingDoorKind.LOADING, widthM: 4, x };
+        return painted(drawn([workshop], { outbuildingDoorsAt: () => [loading] }).meshes, 1.5).some(
+          ([x0, x1]) => x0 < mid && x1 > mid,
+        );
+      };
+      expect(isDrawn(0.1)).toBe(false);
+      expect(isDrawn(0.2)).toBe(true);
     });
     it('share one colour on a building with several loading doors', () => {
       const two = [2, 8].map(x => ({ ...door, kind: OutbuildingDoorKind.LOADING, x }));

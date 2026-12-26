@@ -70,6 +70,8 @@ export interface ParkingArea {
   k: ParkingKind;
   /** capacity=* */
   cap?: number;
+  /** a petrol station's forecourt, added by petrol-stations.ts: paved as a car park, with no stalls */
+  forecourt?: true;
 }
 
 /** amenity=parking_space mapped as a polygon */
@@ -125,6 +127,19 @@ export interface Label {
   z: number;
   /** 'p' a place, 'w' water */
   k: string;
+}
+
+/**
+ * Torget's label, where the village's centre is, or undefined in a world without one. Then nothing is near the centre:
+ * what needs Torget is left out, and what goes by the distance to it counts as far away.
+ */
+export const torgetLabel = ({ labels }: Pick<WorldData, 'labels'>): Label | undefined =>
+  labels.find(l => l.t === 'Torget');
+
+/** How far (x, z) is from Torget (m): Infinity in a world without it. */
+export function torgetDistance(data: Pick<WorldData, 'labels'>, x: number, z: number): number {
+  const torget = torgetLabel(data);
+  return torget ? Math.hypot(x - torget.x, z - torget.z) : Infinity;
 }
 
 /** world bounds [x0, z0, x1, z1] (m): west, north, east and south edges; the origin is at Torget, not the middle */
