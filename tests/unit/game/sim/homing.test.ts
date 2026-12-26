@@ -66,7 +66,7 @@ describe('homing', () => {
       w = world([], [car]);
     w.passCar = car;
     // it has bounced once already and dives at the ground just ahead: the next bounce locks on again
-    const s = { ...pea(), y: 0.05, vy: -5, bounced: 1 },
+    const s = { ...pea(), y: 0.05, vy: -5, bounced: 1, lifeS: 0.5 }, // in flight, so only the bounce's lock runs
       out = newHit();
     for (let i = 0; i < 10 && s.bounced < 2; i++) stepShot(s, 1 / 60, w as unknown as ShotWorld, out);
     expect(s.bounced).toBe(2);
