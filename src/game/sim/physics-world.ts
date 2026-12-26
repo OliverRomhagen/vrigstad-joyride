@@ -396,17 +396,17 @@ const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it'
 const _at = { x: 0, y: 0, z: 0 },
   _turn = { x: 0, y: 0, z: 0, w: 1 };
 
-/**
- * One Rapier world for the village. `follow` moves the cars and the player to where the game put them and brings the
- * props near the cars into the world, `step` runs one step of the simulation, and `propPose` reads where a prop has gone.
- */
-
 /** Where a range target stands now, and whether it is knocked loose: what a homing shot follows or skips. */
 export interface StandingTarget {
   x: number;
   z: number;
   down: boolean;
 }
+
+/**
+ * One Rapier world for the village. `follow` moves the cars and the player to where the game put them and brings the
+ * props near the cars into the world, `step` runs one step of the simulation, and `propPose` reads where a prop has gone.
+ */
 export class PhysicsWorld {
   /** the props in Rapier's world, by index: the ones a car has come near */
   readonly joined: number[] = [];

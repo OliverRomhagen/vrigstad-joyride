@@ -481,15 +481,16 @@ export type ShotStep = (typeof ShotStep)[keyof typeof ShotStep];
  */
 export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
   const { passCar } = world;
-  if (!s.bounced || !passCar) return moveShot(s, dt, world, out);
+  if (!s.bounced || !passCar) return moveShot(s, dt, world, out, passCar);
   // a shot passes through the car it left only until it first bounces: a ricochet can come back and hit it
   world.passCar = null;
-  const step = moveShot(s, dt, world, out);
+  const step = moveShot(s, dt, world, out, passCar);
   world.passCar = passCar;
   return step;
 }
 
-function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
+// ownCar: the car the shot was fired from, which a homing shot never turns to, though world.passCar is cleared after a bounce
+function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: CarBody | null | undefined): ShotStep {
   const fuseS = WEAPONS[s.weapon].fuseS;
   out.wentOff = false;
   if (s.lying) {
@@ -500,7 +501,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
   }
   const homing = HOMING_BY_WEAPON[s.weapon];
   // a homing shot locks on as it leaves
-  if (homing && s.lifeS === 0) lockHome(s, world, homing);
+  if (homing && s.lifeS === 0) lockHome(s, world, homing, ownCar);
   const { cast } = world,
     speed = Math.hypot(s.vx, s.vy, s.vz),
     steps = Math.max(1, Math.ceil((speed * dt) / (cast ? CAST_STEP_M : STEP_M))),
@@ -526,7 +527,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // and again off each bounce, onto what it now flies towards
-      if (homing && hit.fliesOn) lockHome(s, world, homing);
+      if (homing && hit.fliesOn) lockHome(s, world, homing, ownCar);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;
