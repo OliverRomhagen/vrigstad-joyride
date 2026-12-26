@@ -24,11 +24,20 @@ const STEP_S = 0.09;
 const OVERSHOOT = 1.4;
 /** the gun's middle above the bench's top, standing in the vise (m) */
 const GUN_ABOVE_M = 0.26;
-/** the close-up camera: the half of the bench it keeps in view across and up (m), a little more round it, and how far it looks down (rad) */
-const VIEW_HALF_W_M = 0.75,
-  VIEW_HALF_H_M = 0.4,
+/**
+ * the close-up camera: the half of the bench it keeps in view across and up (m), a little more round it, how far it
+ * looks down (rad), and how far east of the gun it looks (m), so the gun sits left of the screen's plates on the right
+ */
+const VIEW_HALF_W_M = 1.2,
+  VIEW_HALF_H_M = 0.55,
   VIEW_MARGIN = 1.1,
-  VIEW_PITCH_RAD = 0.12;
+  VIEW_PITCH_RAD = 0.15,
+  VIEW_EAST_M = 0.3,
+  // on a screen taller than wide the screen's plates take its lower half: the gun is drawn this share of the screen's
+  // height above its middle, in the band between the tabs and the parts
+  VIEW_UP_SHARE_PORTRAIT = 0.17,
+  // and the half of it kept in view across there (m): the gun with its parts out, the bench cut off at the sides
+  VIEW_HALF_W_PORTRAIT_M = 0.6;
 
 /** the slots in the order their parts go on, which is the order a change's parts step in */
 const ORDER: readonly GunSlot[] = [
@@ -116,11 +125,16 @@ export class GunBenchView {
   placeCamera(camera: THREE.PerspectiveCamera) {
     const halfV = THREE.MathUtils.degToRad(camera.fov) / 2,
       halfH = Math.atan(Math.tan(halfV) * camera.aspect),
-      d = Math.max(VIEW_HALF_W_M / Math.tan(halfH), VIEW_HALF_H_M / Math.tan(halfV)) * VIEW_MARGIN,
+      portrait = camera.aspect < 1,
+      // upright, the screen's plates are under the gun, not beside it: fit the gun with its parts out, not the bench
+      halfW = portrait ? VIEW_HALF_W_PORTRAIT_M : VIEW_HALF_W_M,
+      d = Math.max(halfW / Math.tan(halfH), VIEW_HALF_H_M / Math.tan(halfV)) * VIEW_MARGIN,
       c = this.centre;
     // south of it, out of the pavilion's back wall, a little above, looking a little down
-    camera.position.set(c.x, c.y + Math.sin(VIEW_PITCH_RAD) * d, c.z + Math.cos(VIEW_PITCH_RAD) * d);
-    camera.lookAt(c);
+    const up = portrait ? 2 * VIEW_UP_SHARE_PORTRAIT * d * Math.tan(halfV) : 0;
+    _look.set(c.x + (portrait ? 0 : VIEW_EAST_M), c.y - up, c.z);
+    camera.position.set(_look.x, _look.y + Math.sin(VIEW_PITCH_RAD) * d, c.z + Math.cos(VIEW_PITCH_RAD) * d);
+    camera.lookAt(_look);
   }
 
   // the build changed: every slot's part is made again from it, and each whose part came on, went off or changed slides
@@ -186,7 +200,8 @@ export class GunBenchView {
   }
 }
 
-const _box = new THREE.Box3();
+const _box = new THREE.Box3(),
+  _look = new THREE.Vector3();
 /** the middle of a slot's part, in the workshop's frame */
 function middleOf(model: SlotModel): THREE.Vector3 {
   model.paint.computeBoundingBox();

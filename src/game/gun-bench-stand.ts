@@ -18,7 +18,7 @@ import { WorkshopScreen } from './workshop-screen';
 /** how near the vise E opens the bench (m): it stands at the back wall, out of reach of the guns on the table in front */
 const BENCH_REACH_M = 1.1;
 /** where opening the bench puts you: east of the vise and a step out from it, facing it, out of the close-up's way */
-const STAND_EAST_M = 1.3,
+const STAND_EAST_M = 1.9,
   STAND_OUT_M = 0.7;
 /** the gun the range lends you at the bench when the one in your hand isn't one it works on */
 const LENT_GUN = WeaponId.HAGELBOSSA;
@@ -55,7 +55,7 @@ export interface GunBenchStandDeps {
   /** the gun in your hand was built anew: the first-person view asks for its look again */
   refitted(): void;
   toast(msg: string, secs?: number): void;
-  now(): number; // game time (s), which the parts' slides run on
+  now(): number; // the page's clock (s), which the parts' slides run on
 }
 
 /** The bench in the game: its state, its screen and what E and the camera do while it's open. */
