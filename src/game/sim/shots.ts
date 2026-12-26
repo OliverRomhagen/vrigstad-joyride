@@ -287,6 +287,16 @@ export function fitWeapon(id: WeaponId, build: GunBuild): number | null {
   return index;
 }
 
+/**
+ * The index (gunAt) of the weapon `id` in `arsenal`, a player's weapons as indices: your own build's row once one is
+ * fitted, not its row in WEAPONS. Undefined for a weapon the arsenal doesn't hold.
+ */
+export function weaponIn(arsenal: readonly number[], id: string | null): number | undefined {
+  // a plain loop: the range's table asks for each of its guns every frame
+  for (const i of arsenal) if (gunAt(i).id === id) return i;
+  return undefined;
+}
+
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
 export const SCATTER_LOB_M = 4; // a shot whose arc tops out this high above the ground splits there

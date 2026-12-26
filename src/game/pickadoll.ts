@@ -118,6 +118,7 @@ import {
   WEAPONS,
   type Weapon,
   WeaponId,
+  weaponIn,
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import { SHOT_MIN_M } from './sim/splat';
@@ -888,7 +889,7 @@ export class Pickadoll {
     const held = this.g.inventory.held;
     if (held === this.heldSeen) return;
     this.heldSeen = held;
-    const index = this.arsenal.find(i => gunAt(i).id === held);
+    const index = weaponIn(this.arsenal, held);
     if (index !== undefined && index !== this.weapon) this.becomeWeapon(index);
     this.g.fx.holsterGun(this.holstered);
     this.drawHud();
@@ -965,9 +966,8 @@ export class Pickadoll {
 
   /** Whether the range can lend you `weapon`: one there is, and not another character's own in its place. */
   canBorrow(weapon: string): boolean {
-    // a plain loop: the table asks for each of its guns every frame
-    for (const i of this.arsenal) if (gunAt(i).id === weapon) return true;
-    return false;
+    // every frame, for each of the table's guns: weaponIn is a plain loop
+    return weaponIn(this.arsenal, weapon) !== undefined;
   }
 
   /**
@@ -975,7 +975,7 @@ export class Pickadoll {
    * it is out in your hands. False for a weapon there isn't, or that isn't yours to have (another character's own).
    */
   borrow(weapon: string): boolean {
-    const index = this.arsenal.find(i => gunAt(i).id === weapon);
+    const index = weaponIn(this.arsenal, weapon);
     if (index === undefined) return false;
     const { items, inventory } = this.g,
       { id } = gunAt(index);
@@ -1027,8 +1027,9 @@ export class Pickadoll {
   private pickLoadout(l: Loadout) {
     if (l.weapon === null) return this.holster(true);
     const ammo = AMMOS.findIndex(a => a.id === l.ammo),
-      weapon = WEAPONS.findIndex(w => w.id === l.weapon);
-    if (ammo >= 0 && weapon >= 0) this.keepAmmoPick(weapon, ammo);
+      weapon = weaponIn(this.arsenal, l.weapon); // your own build once one is fitted (fit)
+    if (weapon === undefined) return; // not one of yours to have: another character's own stands in its place
+    if (ammo >= 0) this.keepAmmoPick(weapon, ammo);
     this.pickWeapon(weapon);
   }
 
@@ -1166,7 +1167,7 @@ export class Pickadoll {
         run: ({ weapon }) => {
           if (weapon === HANDS) this.holster(true);
           else if (weapon !== undefined && weapon !== WEAPON_BACK) {
-            const index = WEAPONS.findIndex(w => w.id === weapon);
+            const index = weaponIn(this.arsenal, weapon) ?? WEAPONS.findIndex(w => w.id === weapon); // your build, once fitted
             if (!this.owns(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + gunAt(index).name + '.');
             this.pickWeapon(index);
           } else {

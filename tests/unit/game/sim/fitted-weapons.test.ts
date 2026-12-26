@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GUN_BUILDS, GunBarrel, GunBody, type GunBuild, GunSight } from '#game/sim/gun-builds';
-import { fitWeapon, gunAt, shotsHome, WEAPONS, WeaponId } from '#game/sim/shots';
+import { fitWeapon, gunAt, shotsHome, WEAPONS, WeaponId, weaponIn } from '#game/sim/shots';
 
 const shotgun = GUN_BUILDS[WeaponId.HAGELBOSSA] as GunBuild;
 const standard = WEAPONS.findIndex(w => w.id === WeaponId.HAGELBOSSA);
@@ -39,5 +39,15 @@ describe('a player’s own build of a gun', () => {
   it('is refused for a build whose parts don’t go together, and for a weapon not built from parts', () => {
     expect(fitWeapon(WeaponId.HAGELBOSSA, { ...shotgun, barrel: GunBarrel.ROTARY })).toBeNull();
     expect(fitWeapon(WeaponId.GRANAT, shotgun)).toBeNull();
+  });
+
+  it('is the row a pick by its id finds once fitted, not the stock one', () => {
+    const arsenal = WEAPONS.map((_w, i) => i);
+    expect(weaponIn(arsenal, WeaponId.HAGELBOSSA)).toBe(standard);
+    const index = fitWeapon(WeaponId.HAGELBOSSA, { ...shotgun, barrel: GunBarrel.LONG }) as number;
+    arsenal[standard] = index; // as fit puts it in place of the stock row
+    expect(weaponIn(arsenal, WeaponId.HAGELBOSSA)).toBe(index);
+    expect(gunAt(weaponIn(arsenal, WeaponId.HAGELBOSSA) as number).pellets).toBe(1);
+    expect(weaponIn(arsenal.slice(0, standard), WeaponId.HAGELBOSSA)).toBeUndefined();
   });
 });
