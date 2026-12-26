@@ -166,6 +166,7 @@ export class GunView {
   private readonly holder = new THREE.Group();
   private shown: THREE.Object3D | null = null;
   private weapon: WeaponId | null = null;
+  private stale = false; // the gun in hand was built anew since it was shown (refresh)
   private muzzleM: readonly [number, number, number] | null = null; // the shown gun's muzzle in its model's frame
   // the shown gun in boxes along its barrel and up it, in the holder's frame (m at scale 1): empty ones are left out
   private readonly slices = Array.from({ length: SLICES_LONG * SLICES_HIGH }, () => new THREE.Box3());
@@ -210,7 +211,7 @@ export class GunView {
    * with no model.
    */
   update(camera: THREE.PerspectiveCamera, on: boolean, weapon: WeaponId | null, kickRad: number, aimK = 0) {
-    if (weapon !== this.weapon) this.show(weapon);
+    if (weapon !== this.weapon || this.stale) this.show(weapon);
     this.holder.visible = on && this.shown !== null;
     if (!this.holder.visible) return;
     if (camera.aspect !== this.fitAspect || camera.fov !== this.fitFov || camera.near !== this.fitNear) {
@@ -346,8 +347,14 @@ export class GunView {
     this.farM = farM * s;
   }
 
-  // puts `weapon`'s model in the holder, and measures it there for viewFitK: on a change of weapon only
+  /** The gun in your hand was built anew (the gun bench): its look is asked for again on the next frame. */
+  refresh() {
+    this.stale = true;
+  }
+
+  // puts `weapon`'s model in the holder, and measures it there for viewFitK: on a change of weapon, or after refresh
   private show(weapon: WeaponId | null) {
+    this.stale = false;
     this.shown?.removeFromParent();
     const look = weapon ? this.lookOf(weapon) : null;
     this.shown = look?.model ?? null;

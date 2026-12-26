@@ -65,6 +65,7 @@ export interface TestHookDeps {
   readonly webgpu: GpuBackend | null; // the WebGPU renderer's backend once it has started: 'webgpu' or 'webgl2'; null on a WebGLRenderer, where it can't start
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
   readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
   readonly gateway: { near: GatewayId | null; on: GatewayId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211)
   readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
@@ -390,6 +391,7 @@ export function installTestHook(g: TestHookDeps) {
         },
         pickadoll: g.pickadoll,
         gallery: g.gallery,
+        gunBench: g.gunBench,
         rc: g.rc,
         gateway: g.gateway,
         rings: g.rings,

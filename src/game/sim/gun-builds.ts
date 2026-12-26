@@ -8,7 +8,9 @@ import { WeaponId } from './weapon-id';
 
 /**
  * The maker's body: its grip and where every other part mounts. Smedjan is Jaktlaget's outline in black iron and ash;
- * Förrådet the army-surplus receiver the minigun's barrels turn on (a working name).
+ * Förrådet the army-surplus receiver the minigun's barrels turn on (a working name). EPA-gänget's is a semi-auto in
+ * black plastic with an open stock, tuned by the EPA kids; Förrådet's carbine (karbin) the rifle the storeroom never
+ * got signed back.
  */
 export const GunBody = {
   KIOSKEN: 'kiosken',
@@ -16,10 +18,16 @@ export const GunBody = {
   JAKTLAGET: 'jaktlaget',
   SMEDJAN: 'smedjan',
   FORRADET: 'forradet',
+  EPA: 'epa',
+  KARBIN: 'karbin',
 } as const;
 export type GunBody = (typeof GunBody)[keyof typeof GunBody];
 
-/** The pea barrel is the Ärtpuffra's, whose shot rains; the rotary one the minigun's six, on Förrådet only (gun-stats.ts). */
+/**
+ * The pea barrel is the Ärtpuffra's, whose shot rains; the rotary one the minigun's six, on Förrådet only (gun-stats.ts).
+ * The vent rib is a long single shotgun barrel with a raised rib along its top; the carbine's a slim barrel in a slotted
+ * handguard, with a muzzle brake.
+ */
 export const GunBarrel = {
   PEA: 'pea',
   SHORT: 'short',
@@ -27,35 +35,58 @@ export const GunBarrel = {
   DOUBLE: 'double',
   SPRING: 'spring',
   ROTARY: 'rotary',
+  VENT_RIB: 'vent-rib',
+  CARBINE: 'carbine',
 } as const;
 export type GunBarrel = (typeof GunBarrel)[keyof typeof GunBarrel];
 
 /**
  * The glass the paintballs wait in, on the body's feed mount (render/gun-models.ts); the minigun's wait in an ammo can
- * instead.
+ * instead, and the carbine's in a curved magazine with windows that show them. The can and the magazine keep a gun
+ * firing while its trigger is held (gun-stats.ts).
  */
-export const GunFeed = { TUBE: 'tube', JAR: 'jar', JAM_JAR: 'jam-jar', AMMO_CAN: 'ammo-can' } as const;
+export const GunFeed = {
+  TUBE: 'tube',
+  JAR: 'jar',
+  JAM_JAR: 'jam-jar',
+  AMMO_CAN: 'ammo-can',
+  CURVED_MAG: 'curved-mag',
+} as const;
 export type GunFeed = (typeof GunFeed)[keyof typeof GunFeed];
 
 /** What drives the shots, under the barrel. */
 export const GunPower = { CARTRIDGE: 'cartridge', BOTTLE: 'bottle', GASOL: 'gasol' } as const;
 export type GunPower = (typeof GunPower)[keyof typeof GunPower];
 
-/** The short scope magnifies 3 times, the scope 8 (gun-stats.ts). */
+/** The short scope magnifies 3 times, the scope 8 (gun-stats.ts); the holo sight not at all, but steadies the aim. */
 export const GunSight = {
   NONE: 'none',
   IRON: 'iron',
   SHORT_SCOPE: 'short-scope',
   SCOPE: 'scope',
   SUPER: 'super',
+  HOLO: 'holo',
 } as const;
 export type GunSight = (typeof GunSight)[keyof typeof GunSight];
 
-export const GunUnder = { NONE: 'none', LEGS: 'legs' } as const;
+/** Under the barrel: the rifle's legs, which it rests on, or a grip for the other hand. */
+export const GunUnder = { NONE: 'none', LEGS: 'legs', GRIP: 'grip' } as const;
 export type GunUnder = (typeof GunUnder)[keyof typeof GunUnder];
 
 export const GunCharm = { NONE: 'none', DUCK_CALL: 'duck-call' } as const;
 export type GunCharm = (typeof GunCharm)[keyof typeof GunCharm];
+
+/** A build's slots, each holding one part: the body, and what mounts on it. */
+export const GunSlot = {
+  BODY: 'body',
+  BARREL: 'barrel',
+  FEED: 'feed',
+  POWER: 'power',
+  SIGHT: 'sight',
+  UNDER: 'under',
+  CHARM: 'charm',
+} as const;
+export type GunSlot = (typeof GunSlot)[keyof typeof GunSlot];
 
 /**
  * What a part does to its gun, beside how it looks: its characteristics, as data. Most parts only look; one that does
@@ -92,6 +123,13 @@ export interface GunBuild {
   readonly ammo: AmmoId;
 }
 
+/**
+ * A build as one string, its parts in slot order: two builds with the same parts give the same key, so a model or a
+ * weapon's row made for one is made once (fitWeapon in shots.ts, gunModel in render/gun-models.ts).
+ */
+export const buildKey = (b: GunBuild): string =>
+  [b.body, b.gold ? 'gold' : '', b.barrel, b.feed, b.power, b.sight, b.under, b.charm, b.ammo].join('|');
+
 const preset = (parts: Pick<GunBuild, 'body' | 'barrel' | 'feed' | 'power'> & Partial<GunBuild>): GunBuild => ({
   gold: false,
   sight: GunSight.NONE,
@@ -126,10 +164,19 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     feed: GunFeed.JAM_JAR,
     power: GunPower.CARTRIDGE,
   }),
+  // Förrådet's carbine, from the storeroom: the steady automatic
+  [WeaponId.REPAN]: preset({
+    body: GunBody.KARBIN,
+    barrel: GunBarrel.CARBINE,
+    feed: GunFeed.CURVED_MAG,
+    power: GunPower.CARTRIDGE,
+    sight: GunSight.HOLO,
+    under: GunUnder.GRIP,
+  }),
   [WeaponId.HAGELBOSSA]: preset({
     body: GunBody.SMEDJAN,
     barrel: GunBarrel.DOUBLE,
-    feed: GunFeed.JAR,
+    feed: GunFeed.TUBE,
     power: GunPower.CARTRIDGE,
   }),
   [WeaponId.LUFTGEVAR]: preset({
@@ -167,3 +214,20 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     ammo: AmmoId.PANG, // as the draft's sketch painted its ammo
   }),
 };
+
+/** A build with a name of its own, beside a weapon's default: a higher tier, ready to put together at the gun bench. */
+interface NamedBuild {
+  readonly name: string;
+  readonly build: GunBuild;
+}
+
+/**
+ * The ready-made builds that are no weapon's default, as the gun bench offers them. Trimmaren is the hagelbössa's
+ * higher tier: EPA-gänget's semi-auto body on the long vent-rib barrel, faster and tighter than Smedjan's pump.
+ */
+export const NAMED_BUILDS: readonly NamedBuild[] = [
+  {
+    name: 'Trimmaren',
+    build: preset({ body: GunBody.EPA, barrel: GunBarrel.VENT_RIB, feed: GunFeed.TUBE, power: GunPower.CARTRIDGE }),
+  },
+];

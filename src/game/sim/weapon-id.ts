@@ -6,6 +6,7 @@ export const WeaponId = {
   ARTPUFFRA: 'artpuffra',
   PICKADOLL: 'pickadoll',
   KPISTEN: 'kpisten',
+  REPAN: 'repan',
   HAGELBOSSA: 'hagelbossa',
   MINIGUN: 'minigun',
   GULDARTPUFFRA: 'guldartpuffra',

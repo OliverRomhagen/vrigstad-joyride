@@ -380,7 +380,7 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
-body:is(.in-garage, .in-toy-workshop) :is(#ui, #prompt, #heist-marks) { visibility: hidden; }
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks) { visibility: hidden; }
 body:is(.in-garage, .in-toy-workshop) #gl { cursor: grab; }   /* dragging turns the car on its turntable, or the camera round a toy (lab rc) */
 body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .workshop { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
@@ -414,7 +414,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .g-row .g-sub { font: 500 12px var(--body); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
 .g-row .g-dot { font: 700 12px var(--display); width: 8px; }
 .g-row[aria-pressed="true"], .g-part[aria-pressed="true"] { background: var(--gold); color: #1a1a14 !important; }
-@media (hover: hover) { .g-row:not([aria-pressed="true"]):hover, .g-part:not([aria-pressed="true"]):not(:disabled):hover { background: rgba(244, 241, 230, .16); } }   /* a tapped row mustn't stay lit on a touch screen */
+@media (hover: hover) { .g-row:not([aria-pressed="true"]):hover, .g-part:not([aria-pressed="true"]):not(:disabled):hover, .g-tool:not([aria-disabled="true"]):hover { background: rgba(244, 241, 230, .16); } }   /* a tapped row mustn't stay lit on a touch screen */
 .g-parts { grid-area: parts; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; }
 .g-parts > * { flex-shrink: 0; }   /* the plate scrolls when its content is taller (the colour picker): its lines must keep their height, not shrink over the next */
 .g-pelle { margin: 0 0 4px; font: 600 17px/1.25 var(--display); color: var(--gold); min-height: 2.5em; }
@@ -437,6 +437,9 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .g-actions .g-pay { flex: 1; border: 0; background: var(--gold); color: #1a1a14 !important; font: 700 18px var(--display) !important; letter-spacing: .06em; text-transform: uppercase; }
 .g-actions button:disabled { opacity: .45; }
 .g-actions .g-pay:is(:disabled, [aria-disabled="true"]) { background: rgba(244, 241, 230, .12); color: rgba(244, 241, 230, .6) !important; opacity: 1; }
+.g-tools { display: flex; gap: 8px; margin-bottom: 8px; } /* buttons that act and keep the screen open: quieter than the ways out */
+.g-tool { flex: 1; min-height: 44px; border: 1px solid rgba(244, 241, 230, .18); border-radius: 3px; background: none; font: 600 14px var(--display) !important; }
+.g-tool[aria-disabled="true"] { opacity: .45; }
 .g-leave { display: flex; gap: 8px; } /* E on the lift opens the garage, so getting out is here */
 .g-leave .g-close { flex: 1; }
 .g-close { min-height: 44px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); font: 600 16px var(--display) !important; }

@@ -23,6 +23,23 @@ export interface WorkshopLeave {
   lang?: string;
 }
 
+/** A tool on the screen: a button that does `act` and keeps the screen open, on every tab (the gun bench's Ta isär). */
+export interface WorkshopTool {
+  /** kebab-case; the button's data-act, so it can't be one of the screen's own acts, nor a way out's id */
+  id: string;
+  label: string;
+  /** what it does: the button's description, read by a screen reader, and the pointer's tooltip */
+  help: string;
+  act(): void;
+  /**
+   * Nothing to do now (a gun already apart). Read as the screen draws, so what it reads must change the workshop's
+   * version. It stays in the Tab order, so the focus stays on it once pressed.
+   */
+  disabled?(): boolean;
+  /** The label's language, when it isn't English: on the label alone, as the help is English. */
+  lang?: string;
+}
+
 /** A till: what's picked is paid for on one bill, from the wallet. */
 export interface WorkshopTill {
   kr(): number; // what the wallet holds
@@ -62,6 +79,8 @@ export interface WorkshopScreenDeps<T extends string, S extends string> {
   /** The key strip at the foot: HTML, written by the caller, never from data. */
   keys: string;
   leave: readonly WorkshopLeave[];
+  /** Buttons that act and stay, over the ways out. */
+  tools?: readonly WorkshopTool[];
   till?: WorkshopTill;
   paint?: WorkshopPaint;
 }
@@ -253,8 +272,10 @@ export class WorkshopScreen<T extends string, S extends string> {
     else if (act === ACTS.PAY) till?.pay();
     else if (act === ACTS.UNDO) till?.undo();
     else {
-      const way = this.g.leave.find(l => l.id === act);
+      const way = this.g.leave.find(l => l.id === act),
+        tool = this.g.tools?.find(t => t.id === act);
       if (way) this.leaveBy(way);
+      else tool?.act();
     }
     this.update();
   };
@@ -375,6 +396,12 @@ export class WorkshopScreen<T extends string, S extends string> {
           `<button type="button" class="g-close" data-act="${esc(l.id)}"${l.lang ? ` lang="${esc(l.lang)}"` : ''}${l.disabled?.() ? ` aria-disabled="true" aria-describedby="${this.live.id}"` : ''}>${esc(l.label)}</button>`,
       )
       .join('');
+    const tools = (this.g.tools ?? [])
+      .map(
+        t =>
+          `<button type="button" class="g-tool" data-act="${esc(t.id)}" title="${esc(t.help)}"${t.disabled?.() ? ' aria-disabled="true"' : ''}>${t.lang ? `<span lang="${esc(t.lang)}">${esc(t.label)}</span>` : esc(t.label)}</button>`,
+      )
+      .join('');
     this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">${esc(sign.title)}<small>${esc(sign.sub)}</small></div><div class="g-car plate"><b>${esc(this.g.subject())}</b></div>${till ? `<div class="g-kr plate">${fmtKr(till.kr())}</div>` : ''}</header>
 <div class="g-tabs" role="tablist" aria-label="${esc(this.g.tabsLabel)}"${this.g.tabsLang ? ` lang="${esc(this.g.tabsLang)}"` : ''}>${tabs}</div>
@@ -385,6 +412,7 @@ export class WorkshopScreen<T extends string, S extends string> {
   ${paint?.customOpen ? '<div class="g-picker-slot"></div>' : ''}
   <div class="g-fill"></div>
   ${till ? this.tillHtml(till) : ''}
+  ${tools ? `<div class="g-tools">${tools}</div>` : ''}
   <div class="g-leave">${leave}</div>
 </section>
 <section class="g-stats plate" aria-label="${esc(this.g.statsLabel)}">${stats}${note ? `<p class="g-note">${note.key ? `<kbd>${esc(note.key)}</kbd>` : ''}${esc(note.text)}</p>` : ''}</section>

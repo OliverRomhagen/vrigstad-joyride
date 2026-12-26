@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 
 const ONE_HANDED = [WeaponId.ARTPUFFRA, WeaponId.PICKADOLL, WeaponId.KPISTEN];
-const LONG = [WeaponId.HAGELBOSSA, WeaponId.LUFTGEVAR, WeaponId.ALGSTUDSARE, WeaponId.GULDARTPUFFRA];
+const LONG = [WeaponId.HAGELBOSSA, WeaponId.REPAN, WeaponId.LUFTGEVAR, WeaponId.ALGSTUDSARE, WeaponId.GULDARTPUFFRA];
 const MODELLED = [...ONE_HANDED, ...LONG, WeaponId.MINIGUN];
 const BOXED = [WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN, WeaponId.GRANAT, WeaponId.FOTANGLAR];
 const TRIANGLES_MAX = 4000;

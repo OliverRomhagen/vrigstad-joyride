@@ -23,7 +23,6 @@ interface BarrelPart {
   readonly spreadRad: number;
   readonly landing: Landing;
   readonly bounces: number;
-  readonly auto: boolean;
   readonly twoHanded: boolean; // a long barrel needs the other hand, whatever body it is on
   readonly beatK: number;
   readonly fits?: readonly GunBody[];
@@ -35,9 +34,11 @@ const BODIES: Record<GunBody, BodyPart> = {
   [GunBody.JAKTLAGET]: { beatS: 0.2, twoHanded: true, spreadK: 1 },
   [GunBody.SMEDJAN]: { beatS: 0.2, twoHanded: true, spreadK: 1 },
   [GunBody.FORRADET]: { beatS: 0.12, twoHanded: true, spreadK: 1 },
+  [GunBody.EPA]: { beatS: 0.1, twoHanded: true, spreadK: 1 }, // the semi-auto: it cycles itself, twice Smedjan's pump
+  [GunBody.KARBIN]: { beatS: 0.1, twoHanded: true, spreadK: 1 },
 };
 
-const blot = { landing: Landing.BLOT, blots: 1, bounces: 0, auto: false, twoHanded: false, beatK: 1 } as const;
+const blot = { landing: Landing.BLOT, blots: 1, bounces: 0, twoHanded: false, beatK: 1 } as const;
 const BARRELS: Record<GunBarrel, BarrelPart> = {
   // the Ärtpuffra's: one shot of seven peas that rains near its target (RAIN_SCATTER_NEAR_M)
   [GunBarrel.PEA]: {
@@ -59,19 +60,26 @@ const BARRELS: Record<GunBarrel, BarrelPart> = {
     speedMs: 384,
     radiusM: 0.44,
     spreadRad: 0.055,
-    auto: true,
     twoHanded: true,
     beatK: 0.25,
     fits: [GunBody.FORRADET],
   },
+  // the double barrel's eight pellets from one long barrel: they reach further and spread less
+  [GunBarrel.VENT_RIB]: { ...blot, speedMs: 140, radiusM: 0.51, blots: 8, spreadRad: 0.05, twoHanded: true, beatK: 4 },
+  // a fast, tight shot that leaves at the body's own beat: on a feed that keeps firing, a steady automatic
+  [GunBarrel.CARBINE]: { ...blot, speedMs: 200, radiusM: 0.4, spreadRad: 0.015, twoHanded: true },
 };
 
-/** What a feed sets: the shots a pull fires. It multiplies the blot. */
-const FEEDS: Record<GunFeed, { readonly burst: number; readonly radiusK: number }> = {
-  [GunFeed.TUBE]: { burst: 1, radiusK: 1 },
-  [GunFeed.JAR]: { burst: 1, radiusK: 1 },
-  [GunFeed.JAM_JAR]: { burst: 3, radiusK: 0.85 }, // three at a pull, each a little thinner
-  [GunFeed.AMMO_CAN]: { burst: 1, radiusK: 1 },
+/**
+ * What a feed sets: the shots a pull fires, and whether it keeps firing while the trigger is held: a belt from the ammo
+ * can or a magazine does, a glass that drops balls in one at a time doesn't. It multiplies the blot.
+ */
+const FEEDS: Record<GunFeed, { readonly burst: number; readonly auto: boolean; readonly radiusK: number }> = {
+  [GunFeed.TUBE]: { burst: 1, auto: false, radiusK: 1 },
+  [GunFeed.JAR]: { burst: 1, auto: false, radiusK: 1 },
+  [GunFeed.JAM_JAR]: { burst: 3, auto: false, radiusK: 0.85 }, // three at a pull, each a little thinner
+  [GunFeed.AMMO_CAN]: { burst: 1, auto: true, radiusK: 1 },
+  [GunFeed.CURVED_MAG]: { burst: 1, auto: true, radiusK: 1 },
 };
 
 /** What a power source multiplies: the speed, the blot and the beat. */
@@ -89,12 +97,14 @@ const SIGHTS: Record<GunSight, { readonly scope: number; readonly spreadK: numbe
   [GunSight.SHORT_SCOPE]: { scope: 3, spreadK: 0.5 },
   [GunSight.SCOPE]: { scope: 8, spreadK: 0 }, // the shot goes where the cross is
   [GunSight.SUPER]: { scope: 0, spreadK: 1 }, // its aerial homes the shots instead (SIGHT_TRAITS in gun-builds.ts)
+  [GunSight.HOLO]: { scope: 0, spreadK: 0.4 }, // a steadier aim than iron sights, at the hip's view
 };
 
 /** What an under-barrel part multiplies: the spread. */
 const UNDERS: Record<GunUnder, { readonly spreadK: number }> = {
   [GunUnder.NONE]: { spreadK: 1 },
   [GunUnder.LEGS]: { spreadK: 0.5 },
+  [GunUnder.GRIP]: { spreadK: 0.75 }, // steadier, though not rested on anything as the legs are
 };
 
 // the caps and floors, so no combination runs away
@@ -194,7 +204,7 @@ export function gunStats(build: GunBuild): GunResult {
         burst: feed.burst,
         landing: barrel.landing,
       },
-      auto: barrel.auto,
+      auto: feed.auto,
       bounces: barrel.bounces,
       scope: sight.scope,
       scatterNearM: isRain ? RAIN_SCATTER_NEAR_M : 0,

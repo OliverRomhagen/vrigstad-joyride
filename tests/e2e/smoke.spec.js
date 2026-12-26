@@ -985,17 +985,37 @@ test.describe('game (index.html)', () => {
     };
     await typeLine('macro skjutbanan');
     await expect.poll(async () => (await state(page)).held).toBe('pickadoll'); // the shovel put away for the pickadoll
-    // the mode puts you in front of the table's middle gun, the Guldärtpuffran: E borrows it
-    await expect(page.locator('#prompt')).toHaveText('EBorrow the Guldärtpuffran');
+    // the mode puts you in front of the table's middle gun, the hagelbössa: E borrows it
+    await expect(page.locator('#prompt')).toHaveText('EBorrow the Hagelbössa');
     await page.evaluate(() => {
       for (const type of ['keydown', 'keyup'])
         document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', bubbles: true }));
     });
-    await expect.poll(async () => (await state(page)).held).toBe('guldartpuffra');
-    expect((await state(page)).pickadoll.owned).toEqual(['guldartpuffra']); // the pickadoll went back to the table
+    await expect.poll(async () => (await state(page)).held).toBe('hagelbossa');
+    expect((await state(page)).pickadoll.owned).toEqual(['hagelbossa']); // the pickadoll went back to the table
     await typeLine('practice minigun');
     await expect.poll(async () => (await state(page)).held).toBe('minigun');
-    expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the Guldärtpuffran as the minigun came
+    expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the hagelbössa as the minigun came
+    // the bossmakarn mode (#511): the minigun isn't a gun the bench works on, so the range lends the hagelbössa into its
+    // vise; taken apart it can't be tried, Trimmaren puts it together in one pick, and Prova gives it back built so
+    // the bench's screen closes the console as it opens, and Escape there would be Avbryt: typed without it
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('macro bossmakarn');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await state(page)).gunBench)
+      .toMatchObject({ open: true, weapon: 'hagelbossa', missing: 0 });
+    const bench = page.locator('#gun-bench');
+    await bench.locator('[data-act="take-apart"]').click(); // Ta isär
+    await expect.poll(async () => (await state(page)).gunBench.missing).toBe(3);
+    await expect(bench.locator('[data-act="take-apart"]')).toHaveAttribute('aria-disabled', 'true'); // nothing left to take off
+    await expect(bench.locator('[data-act="try"]')).toHaveAttribute('aria-disabled', 'true');
+    await bench.locator('[data-act="tab:0"]').click(); // Byggen
+    await bench.locator('.g-part', { hasText: 'Trimmaren' }).click();
+    await expect.poll(async () => (await state(page)).gunBench.missing).toBe(0);
+    await bench.locator('[data-act="try"]').click();
+    await expect.poll(async () => (await state(page)).gunBench).toMatchObject({ open: false, tried: 1 });
+    expect((await state(page)).held).toBe('hagelbossa');
     await typeLine('go torget');
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
