@@ -1557,7 +1557,7 @@ export class Pickadoll {
       const step = stepShot(s, dt, this.world, this.hit);
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
       // in its first metre, which in first person is before your eyes, where solid balls would block the view
-      if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.ageS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
+      if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
         const to = step === ShotStep.HIT ? this.hit : s;
         fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
       }
