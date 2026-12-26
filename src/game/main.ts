@@ -18,6 +18,7 @@ import { buildGunsAhead, GunBoxes, GunsInHand } from './render/gun-models';
 import { GunView } from './render/gun-view';
 import { WeaponTable } from './render/weapon-table';
 import { kaparenParts, tystaToraInHand, tystaToraInView } from './render/kaparen-body';
+import type { GunBuild } from './sim/gun-builds';
 import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
@@ -1522,9 +1523,9 @@ if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventL
 // in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts):
 // its model, the box for a weapon with none, and Kaparen's own Tysta Tora. None casts a shadow: your body's gun does
 const fpGuns = new GunsInHand(false), fpBoxes = new GunBoxes(), fpRifle = ownRifle && tystaToraInView();
-const gunView = new GunView(scene, w => (ownRifle && fpRifle && w === ownRifle.weapon ? fpRifle : (fpGuns.look(w) ?? fpBoxes.look(w))));
+const gunView = new GunView(scene, w => (ownRifle && fpRifle && w === ownRifle.weapon ? fpRifle : (fpGuns.look(w, pickadoll.buildOf(w)) ?? fpBoxes.look(w))));   // the gun as you built it (the gun bench): asked on a change of weapon, or after GunView.refresh
 let gunInHand: WeaponId | null = null;   // the weapon out in your hand, as the weapons last asked for its look
-const gunLook = (weapon: WeaponId | null) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon) : null; };
+const gunLook = (weapon: WeaponId | null, build?: GunBuild) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon, build) : null; };
 // ---------- melee (lab melee, #2185) ----------
 // with nothing in your hands Fire shoves and Aim kicks (#616), with the shovel Fire swings it (#341); the weapons hand
 // the presses over, and the swing runs on the crowd's steps (updateNpcs)

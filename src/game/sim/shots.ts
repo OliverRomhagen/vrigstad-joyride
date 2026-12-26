@@ -4,7 +4,7 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
-import { GUN_BUILDS, gunTraits } from './gun-builds';
+import { buildKey, GUN_BUILDS, type GunBuild, gunTraits } from './gun-builds';
 import { type GunStats, gunStats } from './gun-stats';
 import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
 import { type StandingTarget, SurfaceKind } from './physics-world';
@@ -59,7 +59,11 @@ function builtStats(id: WeaponId): GunStats {
 
 /** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
 function built(id: WeaponId) {
-  const { splat, auto, bounces, scope, scatterNearM, twoHanded } = builtStats(id);
+  return rowOf(builtStats(id));
+}
+
+/** The fields of a weapon's row that a build's parts set. */
+function rowOf({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats) {
   return {
     ...shotOf(splat),
     auto,
@@ -240,10 +244,46 @@ export const WEAPONS = [
   },
 ] as const satisfies readonly Weapon[];
 
-/** how each weapon's shots home, from its build's parts, by index in WEAPONS: none for most */
-const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
-/** whether the shots of the weapon at `weapon` in WEAPONS home on a target: the Guldärtpuffran's peas */
+/** how each weapon's shots home, from its build's parts, by index (gunAt): none for most */
+const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+/** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
+
+// A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
+// made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The
+// rows are this page's own: a room sends no weapon (net/), so nobody else needs them
+const FITTED: Weapon[] = [];
+const fittedByKey = new Map<string, number>();
+
+/** The weapon at `index`: one of WEAPONS, or past them one of the players' own builds (fitWeapon). */
+export function gunAt(index: number): Weapon {
+  return index < WEAPONS.length ? WEAPONS[index] : FITTED[index - WEAPONS.length];
+}
+
+/**
+ * The index (gunAt) of `id` built as `build`: its row in WEAPONS when `build` is its default, else a row made for it,
+ * once, with the numbers its parts give and the rest (its name, its ammo) its gun's. Null for a weapon that isn't
+ * built from parts, and for a build whose parts refuse to go together.
+ */
+export function fitWeapon(id: WeaponId, build: GunBuild): number | null {
+  const base = WEAPONS.findIndex(w => w.id === id),
+    standard = GUN_BUILDS[id];
+  if (base < 0 || !standard) return null;
+  const key = buildKey(build);
+  if (key === buildKey(standard)) return base;
+  const fitKey = `${id}:${key}`,
+    seen = fittedByKey.get(fitKey);
+  if (seen !== undefined) return seen;
+  const { stats } = gunStats(build);
+  if (!stats) return null;
+  // its gun's row, less a two hands its own parts may not need, with what its parts set over it
+  const { twoHanded: _twoHanded, ...rest }: Weapon = WEAPONS[base],
+    index = WEAPONS.length + FITTED.length;
+  FITTED.push({ ...rest, ...rowOf(stats) });
+  HOMING_BY_WEAPON[index] = gunTraits(build).homing;
+  fittedByKey.set(fitKey, index);
+  return index;
+}
 
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
@@ -387,7 +427,7 @@ export const knockbackOf = (w: Pick<Weapon, 'shotMassKg' | 'speedMs'>) => w.shot
  * The share of its weapon's push and damage a shot carries: one of the smaller shots a scatter made carries its
  * share of the whole one's, so the rain together hits as one shot would.
  */
-export const shareOf = (s: Pick<Shot, 'weapon' | 'scattered'>) => (s.scattered ? 1 / WEAPONS[s.weapon].scatterInto : 1);
+export const shareOf = (s: Pick<Shot, 'weapon' | 'scattered'>) => (s.scattered ? 1 / gunAt(s.weapon).scatterInto : 1);
 
 // a light throw (pang), as a pea's: who it hits stumbles back a step instead of falling; the Minigun's 16 N·s still throws
 const STAGGER_BELOW_NS = 12;
@@ -446,7 +486,7 @@ export function shouldScatter(
   world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars' | 'passCar'>,
   dt: number,
 ): boolean {
-  const { scatterNearM, speedMs } = WEAPONS[s.weapon];
+  const { scatterNearM, speedMs } = gunAt(s.weapon);
   if (!scatterNearM || s.scattered || s.lying) return false;
   const up = s.y - world.groundAt(s.x, s.z);
   if (up >= SCATTER_LOB_M && s.vy <= 0 && s.vy + GRAVITY_MS2 * dt > 0) return true;
@@ -493,7 +533,7 @@ export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): S
 
 // ownCar: the car the shot was fired from, which a homing shot never turns to, though world.passCar is cleared after a bounce
 function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: CarBody | null | undefined): ShotStep {
-  const fuseS = WEAPONS[s.weapon].fuseS;
+  const fuseS = gunAt(s.weapon).fuseS;
   out.wentOff = false;
   if (s.lying) {
     s.lifeS += dt;
@@ -561,10 +601,10 @@ function burst(s: Shot, world: ShotWorld, out: ShotHit) {
 // off the ground, a wall or a car, if its weapon's shots bounce and it has bounces and speed left: the shot is turned
 // back from the surface and flies on from it. People stop a shot.
 function bounce(s: Shot, hit: ShotHit): boolean {
-  if (hit.kind === HitKind.PERSON || s.bounced >= WEAPONS[s.weapon].bounces) return false;
+  if (hit.kind === HitKind.PERSON || s.bounced >= gunAt(s.weapon).bounces) return false;
   const into = s.vx * hit.nx + s.vy * hit.ny + s.vz * hit.nz;
   if (into >= 0) return false; // already leaving the surface
-  const keep = WEAPONS[s.weapon].thrown ? THROWN_BOUNCE_KEEP : BOUNCE_KEEP;
+  const keep = gunAt(s.weapon).thrown ? THROWN_BOUNCE_KEEP : BOUNCE_KEEP;
   s.vx = (s.vx - 2 * into * hit.nx) * keep;
   s.vy = (s.vy - 2 * into * hit.ny) * keep;
   s.vz = (s.vz - 2 * into * hit.nz) * keep;

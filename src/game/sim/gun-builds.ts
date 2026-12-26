@@ -92,6 +92,13 @@ export interface GunBuild {
   readonly ammo: AmmoId;
 }
 
+/**
+ * A build as one string, its parts in slot order: two builds with the same parts give the same key, so a model or a
+ * weapon's row made for one is made once (fitWeapon in shots.ts, gunModel in render/gun-models.ts).
+ */
+export const buildKey = (b: GunBuild): string =>
+  [b.body, b.gold ? 'gold' : '', b.barrel, b.feed, b.power, b.sight, b.under, b.charm, b.ammo].join('|');
+
 const preset = (parts: Pick<GunBuild, 'body' | 'barrel' | 'feed' | 'power'> & Partial<GunBuild>): GunBuild => ({
   gold: false,
   sight: GunSight.NONE,

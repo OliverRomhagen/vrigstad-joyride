@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { AMMOS, type AmmoId } from '#game/sim/ammo';
 import {
+  buildKey,
   GUN_BUILDS,
   GunBarrel,
   GunBody,
@@ -1080,23 +1081,22 @@ interface GunModel {
   readonly glass: THREE.BufferGeometry | null;
   readonly muzzleM: Point;
 }
-const madeModels = new Map<WeaponId, GunModel>();
-
-const assembled = (weapon: WeaponId): Assembled | null => {
-  const build = GUN_BUILDS[weapon];
-  return build ? assemble(build) : null;
-};
+// by weapon and build (modelKey): a player's own build of a gun (the gun bench) is a model of its own
+const madeModels = new Map<string, GunModel>();
+const modelKey = (weapon: WeaponId, build: GunBuild) => `${weapon}:${buildKey(build)}`;
 
 /**
- * A weapon's model in the hand's frame, built once for the page's life, or null for a weapon with no model. The
- * paint is dirtied, merged with the clean balls and its ink baked, all before it is turned into the hand: the hand's
- * front at the origin, the barrel down -y and the gun's top towards -z, which is up while the arm aims.
+ * A weapon's model in the hand's frame, as `build` (its default build when left out), built once for the page's life,
+ * or null for a weapon with no model. The paint is dirtied, merged with the clean balls and its ink baked, all before it
+ * is turned into the hand: the hand's front at the origin, the barrel down -y and the gun's top towards -z, which is up
+ * while the arm aims. The weapon sets only its scale in the hand.
  */
-export function gunModel(weapon: WeaponId): GunModel | null {
-  const made = madeModels.get(weapon);
+export function gunModel(weapon: WeaponId, build: GunBuild | undefined = GUN_BUILDS[weapon]): GunModel | null {
+  if (!build) return null;
+  const key = modelKey(weapon, build),
+    made = madeModels.get(key);
   if (made) return made;
-  const gun = assembled(weapon);
-  if (!gun) return null;
+  const gun = assemble(build);
   const painted = mergeGeo(gun.paint);
   painted.computeBoundingBox();
   dirty(painted, painted.boundingBox as THREE.Box3);
@@ -1114,7 +1114,7 @@ export function gunModel(weapon: WeaponId): GunModel | null {
   paint.computeBoundingSphere();
   const muzzle = new THREE.Vector3(...gun.muzzle).applyMatrix4(toHand),
     model = { paint, glass, muzzleM: [muzzle.x, muzzle.y, muzzle.z] as const };
-  madeModels.set(weapon, model);
+  madeModels.set(key, model);
   return model;
 }
 
@@ -1150,15 +1150,19 @@ const glassMat = new THREE.MeshLambertMaterial({
  * holder's arm and two holders can't share one. The geometry is shared by everyone (gunModel).
  */
 export class GunsInHand {
-  private readonly looks = new Map<WeaponId, GunLook | null>();
+  private readonly looks = new Map<string, GunLook | null>(); // by weapon and build (modelKey), or weapon alone with none
 
   constructor(private readonly castsShadow: boolean) {}
 
-  /** The look of `weapon` in this holder's hand, the same object every time, or null for one with no model. */
-  look(weapon: WeaponId): GunLook | null {
-    const seen = this.looks.get(weapon);
+  /**
+   * The look of `weapon` as `build` (its default when left out) in this holder's hand, the same object every time for
+   * the two, or null for one with no model.
+   */
+  look(weapon: WeaponId, build: GunBuild | undefined = GUN_BUILDS[weapon]): GunLook | null {
+    const key = build ? modelKey(weapon, build) : weapon,
+      seen = this.looks.get(key);
     if (seen !== undefined) return seen;
-    const made = gunModel(weapon);
+    const made = gunModel(weapon, build);
     let look: GunLook | null = null;
     if (made) {
       const model = new THREE.Group(),
@@ -1168,7 +1172,7 @@ export class GunsInHand {
       if (made.glass) model.add(new THREE.Mesh(made.glass, glassMat)); // casts no shadow, as a mesh starts
       look = { model, hold: GunHold.GRIP, muzzleM: made.muzzleM };
     }
-    this.looks.set(weapon, look);
+    this.looks.set(key, look);
     return look;
   }
 }
