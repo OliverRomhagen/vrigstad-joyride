@@ -4,7 +4,7 @@
 // household's colour, on his cap and his dog Bulten's collar and nobody else, and his beard is his dog's grey. Plain
 // data: render/cast-mesh.ts draws him. The face along +z.
 import { SKIN } from '#game/appearance-colours';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, TaperTo } from '#game/box-part';
 import { type CastPerson, DARK_FLOOR, INK, mirrored } from './body';
 
 /** The household's red: Plåt-Pelle's cap and Bulten's collar, and nobody else's. */
@@ -57,7 +57,8 @@ export const PLAT_PELLE: CastPerson = {
       // stand-in for a logo. Not white on red: a red cap with a white badge, a moustache and blue overalls is a plumber
       [0.1, 0.05, 0.01, 0, 1.8, 0.15, SKROT_ORANGE],
       [0.06, 0.012, 0.005, 0, 1.802, 0.1575, INK],
-      [0.29, 0.22, 0.08, 0, 1.45, 0.17, GREY_BEARD], // a big beard, spilling onto his chest
+      // a big beard, spilling onto his chest, tapering to a point as Bulten's fur does: kept full, as narrower it reads as a goatee
+      [0.29, 0.22, 0.08, 0, 1.45, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.8, 1] }], // narrowing across only: thinner front to back, it stood off his chest
     ],
   },
   head: HEAD,
