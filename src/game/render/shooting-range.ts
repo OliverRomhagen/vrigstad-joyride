@@ -3,9 +3,8 @@
 // their rails, and the boards lit gold in a round at the range (../sim/shooting-gallery.ts). Reads the physics world,
 // never writes it. The layout is in ../sim/shooting-range.ts.
 import * as THREE from 'three';
-import { col } from '#world/three-legacy';
-import type { BoxPart } from '../box-part';
-import type { PhysicsWorld, PropPose } from '../sim/physics-world';
+import type { BoxPart } from '#game/box-part';
+import type { PhysicsWorld, PropPose } from '#game/sim/physics-world';
 import {
   BANK,
   type BoardRings,
@@ -23,7 +22,8 @@ import {
   SLIDER_BOARD_M,
   SLIDER_HEIGHT_M,
   TARGET,
-} from '../sim/shooting-range';
+} from '#game/sim/shooting-range';
+import { col } from '#world/three-legacy';
 
 const FALU = '#8b2a1e', // the red of a Swedish timbered house
   TRIM = '#ece5d3',
