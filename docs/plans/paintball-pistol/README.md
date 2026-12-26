@@ -284,7 +284,7 @@ too: **Rock-Rullen**, a long-barrelled six-shooter, the cowboy, country and rebe
 tail on the lanyard ring, gold leaf round the cylinder and the muzzle. It fires his song, so its shot is his notes, not
 paint. **The Minigun** comes back with no gang: a heavy rotary gun of worn gunmetal, six fat barrels, an ammo can of
 paintballs. It was Freddie's first draft and waits for whoever it fits. The dans weapons are a family
-of their own: Dunken from EPA-gänget, Kassettbandaren from Moheda's raggare, and Ljuva åren at the top. The Knallen, a slingshot, was taken out of the arsenal.
+of their own: Dunken from EPA-gänget, Kassettbandaren from Moheda's raggare, and Ljuva åren at the top. The Knallen, a magnum, was taken out of the arsenal.
 The thrown ones, the Granat and the Fotanglar, are another kind of thing than a gun; the fotanglar fit best thrown
 out of a car in a chase. The shovel is the first melee weapon (#338).
 
