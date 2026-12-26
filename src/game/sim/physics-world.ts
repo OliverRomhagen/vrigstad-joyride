@@ -396,6 +396,13 @@ const _q = { x: 0, y: 0, z: 0, w: 1 }; // yaw's: Rapier copies a rotation as it'
 const _at = { x: 0, y: 0, z: 0 },
   _turn = { x: 0, y: 0, z: 0, w: 1 };
 
+/** Where a range target stands now, and whether it is knocked loose: what a homing shot follows or skips. */
+export interface StandingTarget {
+  x: number;
+  z: number;
+  down: boolean;
+}
+
 /**
  * One Rapier world for the village. `follow` moves the cars and the player to where the game put them and brings the
  * props near the cars into the world, `step` runs one step of the simulation, and `propPose` reads where a prop has gone.
@@ -460,6 +467,8 @@ export class PhysicsWorld {
   private readonly stand: Float64Array;
   /** the props that move while they stand, by index */
   private readonly movers: number[] = [];
+  /** the targets that stand still, by index: the range's boards, in the order they were added */
+  private readonly boards: number[] = [];
   /**
    * each mover's stand at the end of the last step, 4 numbers a prop as in `stand`, which the next step's move starts
    * from
@@ -617,6 +626,7 @@ export class PhysicsWorld {
       this.stand[k + 1] = this.standFrom[k + 1] = p.baseY + p.heightM / 2;
       this.stand[k + 2] = this.standFrom[k + 2] = p.z;
       this.stand[k + 3] = this.standFrom[k + 3] = p.rotationY;
+      if (p.isTarget && !p.moves) this.boards.push(i);
       if (p.moves) {
         this.movers.push(i);
         let back = p.widthM / 2,
@@ -1194,6 +1204,35 @@ export class PhysicsWorld {
     const ns = Math.max(0, t.pushBackNs);
     t.pushBackNs = 0;
     return ns;
+  }
+
+  /**
+   * Where each prop that moves stands now, in the order they were added (the range's MOVING_TARGETS), and whether it is
+   * knocked loose, written to `out`, one entry a mover: what a homing shot follows.
+   */
+  moversNow(out: StandingTarget[]) {
+    this.standingNow(this.movers, out);
+  }
+
+  /**
+   * Where each target that stands still stands, in the order they were added (the range's boards, as rangeTargets()
+   * has them), and whether it is knocked loose, written to `out`, one entry a board: a homing shot skips one that is down.
+   */
+  boardsNow(out: StandingTarget[]) {
+    this.standingNow(this.boards, out);
+  }
+
+  /** writes where each prop of `props` stands and whether it is loose into `out`, reusing its entries */
+  private standingNow(props: readonly number[], out: StandingTarget[]) {
+    for (let k = 0; k < props.length; k++) {
+      const i = props[k];
+      if (!out[k]) out[k] = { x: 0, z: 0, down: false };
+      const m = out[k];
+      m.x = this.stand[i * 4];
+      m.z = this.stand[i * 4 + 2];
+      m.down = this.looseByProp[i] === 1;
+    }
+    out.length = props.length;
   }
 
   /** Whether prop i has been knocked loose and isn't back on its stand. Until then it stands, anchored, where it is drawn. */
