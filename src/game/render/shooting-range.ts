@@ -6,16 +6,18 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { PhysicsWorld, PropPose } from '#game/sim/physics-world';
 import {
-  BANK,
   type BoardRings,
   boardRings,
   FIRING_LINE_HALF_M,
+  groundOnRange,
   MOOSE,
   MOOSE_RINGS,
   MOVING_TARGETS,
   MoverKind,
   PAVILION,
+  PAVILION_DOOR_WALLS,
   RANGE_X,
+  RANGE_YAW,
   RANGE_Z,
   RING_SHARES,
   roofBox,
@@ -29,8 +31,6 @@ const FALU = '#8b2a1e', // the red of a Swedish timbered house
   TRIM = '#ece5d3',
   ROOF = '#2e2b29',
   BOARDS = '#a07a4e', // the floor and the shooting bench, untreated pine
-  BANNER = '#1f3a6b', // the club's banner from 1904, kept in Gröndal now: its blue, on the back wall
-  EARTH = '#74804a', // grassed over
   WHITE = '#f4f1e8',
   BLACK = '#1d1d1d',
   RED = '#c4372b',
@@ -85,25 +85,29 @@ export class ShootingRangeMeshes {
 
   constructor(g: ShootingRangeMeshDeps) {
     this.g = g;
-    const { scene, groundAt, boxGeo, paintMat } = g;
-    const place = (parts: BoxPart[], x: number, z: number, shadow: boolean) => {
+    const { scene, groundAt, boxGeo, paintMat } = g,
+      onRange = groundOnRange(groundAt);
+    // the range's fixed parts are laid out in its frame (x across the lanes, z down them) and turned with it as one
+    const site = new THREE.Group();
+    site.position.set(RANGE_X, 0, RANGE_Z);
+    site.rotation.y = RANGE_YAW;
+    scene.add(site);
+    const place = (parts: BoxPart[], acrossM: number, downM: number, shadow: boolean) => {
       const m = new THREE.Mesh(boxGeo(parts), paintMat);
-      m.position.set(x, groundAt(x, z), z);
+      m.position.set(acrossM, onRange(acrossM, downM), downM);
       m.castShadow = shadow;
       m.receiveShadow = true;
-      scene.add(m);
+      site.add(m);
     };
-    place(pavilion(), PAVILION.x, PAVILION.z, true);
-    const b = BANK;
-    place([[b.widthM, b.heightM + b.sinkM, b.depthM, 0, (b.heightM - b.sinkM) / 2, 0, EARTH]], b.x, b.z, true);
+    place(pavilion(), PAVILION.acrossM, PAVILION.downM, true);
     // the firing line, as one mesh in 2 m pieces that follow the ground: one strip across the lanes would sink into a
     // slope at one end
-    const lineY = groundAt(RANGE_X, RANGE_Z),
+    const lineY = onRange(0, 0),
       lineHalf = FIRING_LINE_HALF_M,
       line: BoxPart[] = [];
     for (let dx = -lineHalf + 1; dx < lineHalf; dx += 2)
-      line.push([2, 0.04, 0.12, dx, groundAt(RANGE_X + dx, RANGE_Z) - lineY + 0.02, 0, WHITE]);
-    place(line, RANGE_X, RANGE_Z, false);
+      line.push([2, 0.04, 0.12, dx, onRange(dx, 0) - lineY + 0.02, 0, WHITE]);
+    place(line, 0, 0, false);
     const geo = boxGeo(target()),
       litMat = new THREE.MeshBasicMaterial({ color: col(LIT_GOLD), fog: false, toneMapped: false }),
       t = TARGET,
@@ -142,18 +146,18 @@ export class ShootingRangeMeshes {
       this.moverMeshes.push(mesh);
       if (m.kind === MoverKind.MOOSE) litFace(mesh, mooseFace, MOOSE_RINGS);
       else litFace(mesh, sliderFace, boardRings(SLIDER_HEIGHT_M, SLIDER_BOARD_M));
-      const z = RANGE_Z + m.distanceM,
-        x0 = RANGE_X + m.fromM - RAIL_PAST_M,
-        x1 = RANGE_X + m.toM + RAIL_PAST_M,
+      const down = m.distanceM,
+        x0 = m.fromM - RAIL_PAST_M,
+        x1 = m.toM + RAIL_PAST_M,
         count = Math.ceil((x1 - x0) / 2),
         piece = (x1 - x0) / count,
-        y0 = groundAt(x0, z),
+        y0 = onRange(x0, down),
         rail: BoxPart[] = [];
       for (let n = 0; n < count; n++) {
         const dx = (n + 0.5) * piece;
-        rail.push([piece, RAIL_M, RAIL_M, dx, groundAt(x0 + dx, z) - y0 + RAIL_M / 2 - 0.04, 0, RAIL]);
+        rail.push([piece, RAIL_M, RAIL_M, dx, onRange(x0 + dx, down) - y0 + RAIL_M / 2 - 0.04, 0, RAIL]);
       }
-      place(rail, x0, z, false);
+      place(rail, x0, down, false);
     }
   }
 
@@ -265,7 +269,7 @@ function moose(): BoxPart[] {
   return parts;
 }
 
-/** The pavilion about its middle at ground level: a floor, three walls and a roof, open to the south, with a bench. */
+/** The pavilion about its middle at ground level: a floor, three walls and a roof, open to the south, with a bench. Its banner is drawn with the grounds (range-grounds.ts). */
 function pavilion(): BoxPart[] {
   const p = PAVILION,
     w = p.widthM,
@@ -277,7 +281,17 @@ function pavilion(): BoxPart[] {
     [w, 0.15, d, 0, 0.075, 0, BOARDS],
     [w, h, wall, 0, h / 2, -d / 2, FALU],
     [wall, h, d, -w / 2, h / 2, 0, FALU],
-    [wall, h, d, w / 2, h / 2, 0, FALU],
+    // the side nearest the firing line, either side of its doorway, and over it
+    ...PAVILION_DOOR_WALLS.map((s): BoxPart => [wall, h, s.toM - s.fromM, w / 2, h / 2, (s.fromM + s.toM) / 2, FALU]),
+    [
+      wall,
+      h - p.doorHeightM,
+      p.doorToM - p.doorFromM,
+      w / 2,
+      (h + p.doorHeightM) / 2,
+      (p.doorFromM + p.doorToM) / 2,
+      FALU,
+    ],
     // white corner boards, as on any falu-red house
     [0.2, h, 0.2, -w / 2, h / 2, d / 2, TRIM],
     [0.2, h, 0.2, w / 2, h / 2, d / 2, TRIM],
@@ -288,6 +302,5 @@ function pavilion(): BoxPart[] {
     [w - 1, 0.08, p.benchDepthM, 0, p.benchTopM - 0.04, d / 2 - p.benchInM, BOARDS],
     [0.1, p.benchTopM - 0.09, 0.5, -w / 2 + 1, (p.benchTopM - 0.09) / 2, d / 2 - p.benchInM, BOARDS],
     [0.1, p.benchTopM - 0.09, 0.5, w / 2 - 1, (p.benchTopM - 0.09) / 2, d / 2 - p.benchInM, BOARDS],
-    [0.9, 1.1, 0.04, 0, 1.6, -d / 2 + wall / 2 + 0.02, BANNER],
   ];
 }

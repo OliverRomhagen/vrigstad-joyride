@@ -9,9 +9,11 @@ import { makeRnd, type Rnd } from '#world/random';
 import {
   FIRING_LINE_HALF_M,
   MOVING_TARGETS,
-  RANGE_X,
-  RANGE_Z,
+  outsideClearingM,
+  RANGE_HEADING,
   RING_SHARES,
+  rangeAt,
+  rangeLocal,
   TARGET_DISTANCES_M,
 } from './shooting-range';
 import { WeaponId } from './shots';
@@ -60,12 +62,20 @@ const RANGE_STEPS_M = [20, 40, 60, 85] as const;
 const LIT_TIMES = 2;
 
 /**
- * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its west end,
+ * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its right-hand end,
  * is inside, the nearest board, 10 m out, too
  */
 const RANGE_LEAVE_M = 12;
-/** where E starts a round and `go range` takes you: on foot, at the firing line's west end beside the pavilion (m) */
-export const GALLERY_SPOT = { x: RANGE_X - FIRING_LINE_HALF_M - 1, z: RANGE_Z - 1 };
+/**
+ * A weapon borrowed from the table goes back once you go further than this outside the range's clearing (m): you can
+ * walk the grounds with it, out to the cottage, the parking and up the strip to the pit, and a little into the woods
+ */
+const GROUNDS_LEAVE_M = 15;
+/**
+ * where E starts a round and `go range` takes you: on foot, at the firing line's right-hand end beside the pavilion,
+ * facing down the lanes (m, rad)
+ */
+export const GALLERY_SPOT = { ...rangeAt(-FIRING_LINE_HALF_M - 1, -1), h: RANGE_HEADING };
 /** how close to GALLERY_SPOT the E prompt offers a round (m) */
 export const GALLERY_REACH_M = 2.5;
 
@@ -304,8 +314,14 @@ export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer'
   };
 }
 
+/** Whether (x, z) is off the range's grounds, where a borrowed weapon goes back: further than GROUNDS_LEAVE_M outside its clearing. */
+export function offGrounds(x: number, z: number): boolean {
+  return outsideClearingM(x, z) > GROUNDS_LEAVE_M;
+}
+
 /** Whether (x, z) is off the range: further than RANGE_LEAVE_M from the painted firing line. */
 export function offRange(x: number, z: number): boolean {
-  const dx = Math.max(0, Math.abs(x - RANGE_X) - FIRING_LINE_HALF_M);
-  return Math.hypot(dx, z - RANGE_Z) > RANGE_LEAVE_M;
+  const { acrossM, downM } = rangeLocal(x, z),
+    past = Math.max(0, Math.abs(acrossM) - FIRING_LINE_HALF_M);
+  return Math.hypot(past, downM) > RANGE_LEAVE_M;
 }

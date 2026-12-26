@@ -3,14 +3,14 @@
 // Rendering only: reads what you own.
 import * as THREE from 'three';
 import type { Pickup } from '#game/sim/pickups';
-import { PAVILION } from '#game/sim/shooting-range';
+import { PAVILION, RANGE_YAW } from '#game/sim/shooting-range';
 import type { WeaponId } from '#game/sim/shots';
 import type { GunsInHand } from './gun-models';
 import { INK_FLAG } from './ink-flag';
 
-/** from the hand's frame (barrel down −y, top towards −z) to lying on its side, barrel north and top east, side up */
+/** from the hand's frame (barrel down −y, top towards −z) to lying on its side, barrel down the lanes and top across them, side up (the table turns it with the range) */
 const ON_ITS_SIDE = new THREE.Matrix4().set(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
-/** each lies aslant, barrel north-west into the pavilion and grip towards you: so a long gun fits the bench's depth (rad) */
+/** each lies aslant, barrel aslant into the pavilion and grip towards you: so a long gun fits the bench's depth (rad) */
 const LIE_YAW_RAD = Math.PI / 3;
 /** how near the table its guns are first built, one a frame (m): their models are shared with the hand's */
 const BUILD_NEAR_M = 150;
@@ -43,7 +43,7 @@ export class WeaponTable {
     const mesh = new THREE.Group();
     look.model.quaternion.setFromRotationMatrix(ON_ITS_SIDE);
     mesh.add(look.model);
-    mesh.rotation.y = LIE_YAW_RAD;
+    mesh.rotation.y = RANGE_YAW + LIE_YAW_RAD; // aslant on the bench, which runs along the firing line
     mesh.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(mesh, true);
     mesh.position.set(
