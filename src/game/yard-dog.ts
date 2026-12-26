@@ -685,7 +685,7 @@ export function dogParts(): BoxPart[] {
     [0.1, 0.12, 0.1, 0.085, 0.08, -0.22, rust],
     [0.11, 0.09, 0.11, -0.085, 0.1, 0.22, rust],
     [0.11, 0.11, 0.11, 0.085, 0.09, 0.22, rust],
-    ...mirrored([0.1, 0.03, 0.11, 0.085, 0.015, -0.24, pale]), // big front paws
+    ...mirrored([0.11, 0.03, 0.11, 0.085, 0.015, -0.24, pale]), // big front paws, 5 mm past the legs' sides
     [0.27, 0.07, 0.14, 0, 0.47, -0.29, PELLE_RED], // the collar, wider than his head and below his jaw: seen all round
     [0.07, 0.06, 0.02, 0, 0.455, -0.37, '#a8843f'], // a brass nut for a tag,
     [0.025, 0.025, 0.005, 0, 0.455, -0.382, '#2e2e2e'], // its hole
@@ -698,7 +698,7 @@ export function dogParts(): BoxPart[] {
     [0.08, 0.04, 0.04, -0.065, 0.675, -0.515, pale], // bushy brows
     [0.08, 0.04, 0.04, 0.07, 0.68, -0.515, pale],
     [0.04, 0.15, 0.08, -0.14, 0.58, -0.38, dark], // the left ear flopped, the right half up and folded over
-    [0.07, 0.07, 0.03, 0.09, 0.745, -0.36, dark],
+    [0.07, 0.07, 0.03, 0.095, 0.745, -0.36, dark],
     [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark],
   ];
 }

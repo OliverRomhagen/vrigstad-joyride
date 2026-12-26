@@ -26,13 +26,13 @@ const BODIES: Record<EpaGangId, CastBody> = {
     body: [
       [0.4, 0.12, 0.24, 0, 0.94, 0, '#3a3d44'],
       [0.42, 0.58, 0.26, 0, 1.21, 0, '#25272b'],
-      [0.42, 0.12, 0.26, 0, 1.46, 0.03, '#25272b'],
+      [0.42, 0.12, 0.26, 0, 1.46, 0.025, '#25272b'], // the collar: 5 mm behind his face, which stood flush with it and flickered through, and 5 mm before the drawstrings
       ...mirrored([0.12, 0.62, 0.15, 0.27, 1.17, 0, '#25272b']),
       ...mirrored([0.1, 0.09, 0.11, 0.27, 0.82, 0.02, SKIN]),
       [0.065, 0.14, 0.065, 0.27, 0.8, 0.09, EPA_GREEN],
       [0.25, 0.26, 0.24, 0, 1.58, 0.04, SKIN],
       [0.33, 0.32, 0.3, 0, 1.6, -0.02, '#25272b'],
-      [0.22, 0.02, 0.12, 0, 1.7, 0.2, '#1b1b1b'],
+      [0.22, 0.02, 0.12, 0, 1.705, 0.2, '#1b1b1b'], // the brim, its top 5 mm over his head's, not flush with it
       [0.26, 0.08, 0.01, 0, 1.3, 0.131, EPA_GREEN], // the gang's green stripe, 8 cm so it reads at 20 m
       ...mirrored([0.02, 0.16, 0.02, 0.06, 1.36, 0.14, EPA_GREEN]), // green drawstrings
     ],

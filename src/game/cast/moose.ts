@@ -14,7 +14,7 @@ const BODY = '#806a55', // lifted off the draft's #4d3b2f: in the game's light i
 // as drafted, nose at z 1.91 and tail at -1.16
 const DRAFTED: BoxPart[] = [
   [0.75, 0.85, 1.9, 0, 1.45, -0.15, BODY],
-  [0.7, 0.3, 0.7, 0, 1.95, 0.45, DARK], // the hump over the front legs
+  [0.7, 0.3, 0.7, 0, 1.95, 0.44, DARK], // the hump over the front legs, a centimetre behind the body's front
   [0.5, 0.55, 0.5, 0, 1.85, 0.95, DARK],
   [0.38, 0.4, 0.55, 0, 1.8, 1.38, BODY],
   [0.34, 0.34, 0.32, 0, 1.72, 1.75, DARK], // the overhanging nose
