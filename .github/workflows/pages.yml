@@ -3,26 +3,62 @@ name: Pages
 # Builds main and deploys it to the root of the gh-pages branch, which GitHub Pages serves.
 # PR previews live in pr-preview/ on the same branch (see preview.yml), so the deploy leaves that folder alone.
 on:
-  push:
+  # Only a commit whose smoke tests passed goes live (#173): this starts when e2e finishes on main, and deploys the commit it
+  # tested; re-running a failed e2e run starts it again. When main's newest commit fails its smoke tests, the site stays where
+  # it was until a newer one passes, and a push with [skip ci] runs no e2e and goes live with the next push. GitHub runs main's
+  # copy of this file for it, so a change to the trigger takes effect once it merges.
+  workflow_run:
+    workflows: [e2e]
+    types: [completed]
     branches: [main]
+  # By hand, it deploys main as it is, with no smoke tests: an escape hatch, such as for a fix while e2e itself is broken
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: pages-main
-  cancel-in-progress: true
-
 jobs:
+  # e2e's runs on main aren't cancelled by newer ones, so two merges' runs can finish out of order: deploy a tested commit only
+  # while it's still main's newest, or the slower run of an older commit would put the live site back. A newer commit that is
+  # still being tested deploys when its own run passes.
+  newest:
+    # A green e2e run of a push to main in this repo; workflows' branches filter alone also matches a fork's PR from a branch
+    # it named main. workflow_dispatch can run from any branch; only main may replace the live site.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$tip" = "$SHA" ]; then
+            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not deploying $SHA: main has moved on to $tip, which deploys once its smoke tests pass."
+          fi
+
   deploy:
-    # workflow_dispatch can run from any branch; only main may replace the live site
-    if: github.ref == 'refs/heads/main'
+    needs: newest
+    if: ${{ needs.newest.outputs.sha }}
+    # On the job, after newest, not on the workflow: an older commit's run then skips without cancelling a newer one's deploy
+    concurrency:
+      group: pages-main
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the commit the smoke tests passed on; a workflow_run checks out main's tip by default, which may be newer
+          ref: ${{ needs.newest.outputs.sha }}
       # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270), so a wiki
       # package that fails to install stops the deploy as well: only a wiki that fails to build is left out, below
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
@@ -73,8 +109,24 @@ jobs:
               [ -e "_deploy/play/assets/$f" ] || git -C "$prev" show "$pages:play/assets/$f" > "_deploy/play/assets/$f" || rm -f "_deploy/play/assets/$f"
             done
           fi
-      - uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
+      # The build takes minutes and the job can wait for a runner before it: check again that main hasn't moved on, or a deploy
+      # that waited long enough could still push an older site over a newer one that finished first
+      - id: still-newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.newest.outputs.sha }}
+        run: |
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$tip" = "$SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not deploying $SHA: main moved on to $tip while it built."
+          fi
+      - if: ${{ steps.still-newest.outputs.deploy }}
+        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445 # v4.9.0
         with:
+          # the commit it built: under workflow_run, GITHUB_SHA, which the default message names, is main's tip when e2e finished
+          commit-message: Deploying to gh-pages from @ ${{ github.repository }}@${{ needs.newest.outputs.sha }}
           folder: _deploy
           branch: gh-pages
           clean: true
