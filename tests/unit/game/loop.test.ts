@@ -339,4 +339,44 @@ describe('GameLoop', () => {
     expect(toy.hurt).toBe(0);
     expect(hitBy('volvo').hurt).toBe(1);
   });
+  it('draws the walk cycle and an emote between the last two steps, as it draws where you stand', () => {
+    const pose = { lift: 0, lean: 0, twist: 0 },
+      walk = vi.fn((_phase: number, _air: boolean) => pose),
+      emote = vi.fn((_id: string, _t: number) => pose),
+      mesh = {
+        scale: { y: 1 },
+        blob: { position: { y: 0, z: 0 }, rotation: { x: 0 } },
+        position: { set: noop },
+        rotation: { set: noop },
+      },
+      player = { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null, mesh },
+      { loop, frame, game } = makeLoop({
+        places: { inside: null },
+        cars: [],
+        player,
+        pose: { walk, emote },
+        swing: null,
+        carried: null,
+        wandArmRad: null,
+        groundAt: () => 0,
+      } as unknown as Partial<GameLoopDeps>);
+    game.inCar = false;
+    game.pcar = null;
+    let steps = 0;
+    loop.addStepUpdate(() => {
+      player.phase = ++steps; // after the walking rules, which would only let it settle while you stand
+    });
+    frame(STEP_S * 1250); // a step and a quarter (ms): the phase went from 0 to 1, and the frame is a quarter towards the next
+    expect(walk.mock.lastCall?.[0]).toBeCloseTo(0.25);
+    frame(STEP_S * 2750); // two steps and three quarters: from 1 to 2
+    expect(walk.mock.lastCall?.[0]).toBeCloseTo(1.75);
+
+    const begun = { id: 'dance', t: 0 };
+    (player as { emote: object | null }).emote = begun;
+    frame(STEP_S * 2900); // 0.9 of the way to the next step, and none since it began: drawn at its start, not before it
+    expect(emote.mock.lastCall?.[1]).toBe(0);
+    begun.t = 3 * STEP_S; // as if three steps in
+    frame(STEP_S * 2950); // 0.95 of the way: drawn 0.05 of a step behind where the last step left it
+    expect(emote.mock.lastCall?.[1]).toBeCloseTo(2.95 * STEP_S);
+  });
 });

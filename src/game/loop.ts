@@ -184,6 +184,7 @@ export class GameLoop {
   };
   private readonly playerOnly: readonly PlayerState[];
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
+  private playerPhaseBefore = 0; // the walk cycle's phase before the last step: the legs are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
   private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
@@ -422,6 +423,7 @@ export class GameLoop {
       // swept from where they were hit
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
+      this.playerPhaseBefore = player.phase;
       this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
       const atMs = stepTimeMs(now, n - 1, this.clock.alpha);
       for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
@@ -618,6 +620,8 @@ export class GameLoop {
     } else {
       this.smoothing.between(player, alpha, at);
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
+        // the phase only grows while you walk and shrinks towards 0 while you stand, never wrapping, so a plain blend is safe
+        phase = this.playerPhaseBefore + (player.phase - this.playerPhaseBefore) * alpha,
         e = player.emote,
         air = player.y > player.floor,
         fallen = downShare(g.knockdown),
@@ -626,12 +630,12 @@ export class GameLoop {
           : g.swing
             ? g.pose.swing(g.swing.move, g.swing.k, g.carried ?? null)
             : e
-              ? g.pose.emote(e.id, e.t)
+              ? g.pose.emote(e.id, Math.max(0, e.t - (1 - alpha) * STEP_S)) // as of this frame, clamped for one begun since the last step
               : g.wandArmRad !== null
                 ? g.pose.wand(now / 1000, g.wandArmRad)
                 : g.remote?.steering
                   ? g.pose.remote(now / 1000)
-                  : (g.carried && g.pose.carry(g.carried, player.phase, air)) || g.pose.walk(player.phase, air),
+                  : (g.carried && g.pose.carry(g.carried, phase, air)) || g.pose.walk(phase, air),
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
