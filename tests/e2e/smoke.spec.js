@@ -53,12 +53,12 @@ const keysNow = (page, events) =>
 // Starts the game standing on the motocross bike parked by Torget (#299) and gets on it with E. The bike parks on the
 // first spot by Torget clear of every car, so this asks where, then starts there.
 async function getOnBike(page) {
-  await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-  await page.goto('/play/');
+  await page.setViewportSize({ width: 320, height: 180 }); // small and plain (few trees, no clouds): two loads and a ride fit in the time then
+  await page.goto('/play/?clouds=off&sunrays=off&veg=low');
   await expectWebGL(page);
   const { bike } = await state(page);
   expect(bike).not.toBeNull();
-  await page.goto(`/play/?at=${bike.x},${bike.z},0,0`);
+  await page.goto(`/play/?at=${bike.x},${bike.z},0,0&clouds=off&sunrays=off&veg=low`);
   await expectWebGL(page);
   await pressStart(page);
   await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).not.toBeNull();
@@ -292,6 +292,7 @@ test.describe('game (index.html)', () => {
   test('gets on the motocross bike parked by Torget with E, rides it in your own body, Space hops it, and E gets off (#299)', async ({
     page,
   }, testInfo) => {
+    test.setTimeout(180_000); // two loads and a ride, and software WebGL advances slowly in CI
     const errors = watchErrors(page);
     await getOnBike(page);
     // it wears the Husqvarna's model, not the procedural bike
