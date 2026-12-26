@@ -32,7 +32,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     player,
     keys,
     joy: { on: false },
-    kmenu: { hidden: true },
+    plateOpen: false,
     get inCar() {
       return drive.inCar;
     },

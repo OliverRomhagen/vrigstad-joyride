@@ -295,7 +295,7 @@ export interface CatDeps {
   readonly player: Point & { speed: number };
   readonly keys: Record<string, boolean | undefined>;
   readonly joy: { on: boolean };
-  readonly kmenu: { readonly hidden: boolean | 'until-found' }; // the menu element main.ts hands in (`hidden` as the DOM types it), until the menu moves into the HUD (rule 4)
+  readonly plateOpen: boolean; // the menu plate is up (the kiosk, a cat, your pets): then a place in reach gets E before a cat
   readonly inCar: boolean;
   readonly pcar: CatCar | null; // the player's car, if they drive one
   readonly inside: unknown;
@@ -368,7 +368,7 @@ export class CatColony {
     return (
       !!kt &&
       (!pl ||
-        (this.g.kmenu.hidden &&
+        (!this.g.plateOpen &&
           Math.hypot(kt.x - player.x, kt.z - player.z) < Math.hypot(pl.x - player.x, pl.z - player.z)))
     );
   }
