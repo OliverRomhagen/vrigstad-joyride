@@ -41,7 +41,7 @@ const opacity = page => layer(page).evaluate(element => Number(element.style.opa
 
 test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard input, and the Graphics settings switch and scale it', async ({
   page,
-}, info) => {
+}) => {
   const errors = watchErrors(page);
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.requestPointerLock = undefined;
@@ -66,7 +66,6 @@ test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard
   await page.setViewportSize({ width: 640, height: 480 });
   await expectCoverage(page);
   expect(await layer(page).evaluate(element => element.style.backgroundImage)).toBe(texture);
-  await page.screenshot({ path: info.outputPath('iso800-menu.png') });
   await page.locator('#go').click();
   await expect(page.locator('#intro')).toBeHidden();
   const before = await page.evaluate(() => window.__joyride.state());
@@ -91,7 +90,6 @@ test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard
   await expect.poll(() => page.evaluate(() => window.__joyride.state().yaw)).not.toBe(before.yaw);
   await expectCoverage(page);
   expect(await layer(page).evaluate(element => element.style.backgroundImage)).toBe(texture);
-  await page.screenshot({ path: info.outputPath('iso800-game.png') });
   // the pause menu's Graphics settings change it while you play: off takes the layer away and greys out the slider, which
   // keeps its amount for when it's switched on again
   await page.keyboard.press('Escape');
@@ -116,7 +114,7 @@ test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard
 test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport, and holds still for reduced motion', async ({
   browser,
   baseURL,
-}, info) => {
+}) => {
   const context = await browser.newContext({
     baseURL,
     viewport: { width: 768, height: 1024 },
@@ -141,7 +139,6 @@ test('grain keeps CSS-pixel scale and touch controls on a high-DPR viewport, and
     await expect(page.locator('#joy')).toBeVisible();
     await page.locator('#p-brake').tap();
     await expect.poll(() => page.evaluate(() => window.__joyride.state().y)).toBeGreaterThan(0);
-    await page.screenshot({ path: info.outputPath('iso800-touch.png') });
     // it boils once motion is allowed, and holds still again when it isn't (after the taps: switching the media mid-test
     // lost the Brake tap's jump, though a page opened with reduced motion jumps as any other)
     await page.emulateMedia({ reducedMotion: 'no-preference' });

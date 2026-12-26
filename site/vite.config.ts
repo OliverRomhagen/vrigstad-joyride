@@ -4,7 +4,7 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { mdsvex } from 'mdsvex';
 import { defineConfig } from 'vite';
-import { builderSave, buildStamp, rapierAsFile } from '../tools/game-vite.ts';
+import { builderSave, buildStamp, gameMediaAsFiles, rapierAsFile } from '../tools/game-vite.ts';
 import { headingId } from './src/lib/anchors.ts';
 
 // the live site's address, from the repo's CNAME, the one place the domain is written. Set before Vite reads the
@@ -28,8 +28,9 @@ export default defineConfig({
     __BUILD__: JSON.stringify(buildStamp()),
   },
   plugins: [
-    // the game's own: Rapier as a file beside it, and the builder's save in dev (tools/game-vite.ts)
+    // the game's own: Rapier as a file beside it, the car models, and the builder's save in dev (tools/game-vite.ts)
     rapierAsFile(),
+    gameMediaAsFiles(),
     builderSave(),
     mdsvex({
       extensions: [
