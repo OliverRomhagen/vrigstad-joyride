@@ -436,8 +436,9 @@ await step(LoadPartId.RENDERER);
 // three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback: a start that hangs is tried again on WebGL 2, on a
 // fresh canvas (startOnCanvas says why), and where that fails too the page can't draw
 let started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
-// the saved Force WebGL 2 setting can't be turned off from the fail screen, which covers the menu: where WebGL 2 fails with it on, WebGPU gets its try
-if (!started.gpu && forcedWebGL2) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio));
+// the saved Force WebGL 2 setting can't be turned off from the fail screen, which covers the menu: where WebGL 2 fails with it on, WebGPU gets its try,
+// unless this tab already lost two WebGPU devices, which would only reload the page again and again
+if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio));
 canvas = started.canvas;
 if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 const gpu: WebGPUStart = started.gpu;
