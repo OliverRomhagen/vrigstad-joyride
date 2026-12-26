@@ -433,9 +433,11 @@ const forcedWebGL2 = settings.get(SETTINGS.FORCE_WEBGL2);
 const gpuSearch = forcedWebGL2 ? forceWebGL2(location.search) : searchAfterLoss(location.search, tabStore);
 if (gpuSearch !== location.search && !forcedWebGL2) console.warn('WebGPU renderer lost its device twice: this tab draws on WebGL 2 until it is closed');
 await step(LoadPartId.RENDERER);
-// three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback: a start that fails is tried again on WebGL 2, on a
+// three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback: a start that hangs is tried again on WebGL 2, on a
 // fresh canvas (startOnCanvas says why), and where that fails too the page can't draw
-const started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
+let started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
+// the saved Force WebGL 2 setting can't be turned off from the fail screen, which covers the menu: where WebGL 2 fails with it on, WebGPU gets its try
+if (!started.gpu && forcedWebGL2) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio));
 canvas = started.canvas;
 if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 const gpu: WebGPUStart = started.gpu;

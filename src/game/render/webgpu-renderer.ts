@@ -1,7 +1,7 @@
 // The game's and the map's renderer (#876, measured in #57): three's WebGPURenderer, which uses WebGPU where the
-// browser has it and WebGL 2 where it doesn't (`?gpu=webgl2` forces the fallback, to measure it). Where WebGPU fails
-// to start, it is started again on WebGL 2 (startOnCanvas); where that fails too, the page can't draw. Nothing makes a
-// WebGLRenderer since #876.
+// browser has it and WebGL 2 where it doesn't, or where WebGPU throws as it starts (`?gpu=webgl2` forces the fallback,
+// to measure it). A start that doesn't settle in time is started again on WebGL 2 (startOnCanvas); where that fails
+// too, the page can't draw. Nothing makes a WebGLRenderer since #876.
 //
 // WebGPURenderer turns the ordinary materials into node materials by itself, but it can't run hand-written GLSL: a
 // ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky, the
@@ -33,6 +33,8 @@ import { sunStreaksNodeMaterial } from './sun-streaks-node';
  * waits for, and this is when that part counts as failed: the game then plays on WebGL 2.
  */
 const START_TIMEOUT_MS = 8000;
+/** How long the second start, on WebGL 2, may take (ms): it does nothing asynchronous of its own, so it settles at once. */
+const RETRY_TIMEOUT_MS = 2000;
 // what a GPU emulated in software calls itself: SwiftShader (Chrome's, which CI's smoke tests draw on), Mesa's llvmpipe and
 // softpipe, and Windows' Microsoft Basic Render Driver
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
@@ -231,11 +233,12 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
 }
 
 /**
- * startWebGPU, and where it fails or doesn't settle in time, the same renderer started again on WebGL 2 (a GPU
- * blocklisted for WebGPU, an adapter request that hangs). A failed start may already hold the canvas's context, which
- * WebGL 2 can't share, so the second start draws on a fresh canvas, returned here: a copy with the same id and
- * attributes, put where the old one was. `gpu` is null where neither starts, and the page shows that it can't draw.
- * Nothing may listen on the canvas before this is called.
+ * startWebGPU, and where it doesn't settle in time (an adapter request that hangs), the same renderer started again on
+ * WebGL 2. Where WebGPU throws instead, three has already fallen back to WebGL 2 inside the first start, so a first
+ * start that fails means WebGL 2 failed too, and the second only tries it once more. The first start, still running
+ * after a timeout, would take WebGL 2's context on its canvas if WebGPU failed in it later, so the second start draws
+ * on a fresh canvas, returned here: a copy with the same id and attributes, put where the old one was. `gpu` is null
+ * where neither starts, and the page shows that it can't draw. Nothing may listen on the canvas before this is called.
  */
 export async function startOnCanvas(
   canvas: HTMLCanvasElement,
@@ -252,7 +255,10 @@ export async function startOnCanvas(
   // nothing left to fall back to
   if (new URLSearchParams(search).get(GPU_PARAM) === GpuBackend.WEBGL2) return { gpu: null, canvas: fresh };
   console.warn('Starting the renderer again on WebGL 2');
-  return { gpu: await startWithin(start(fresh, forceWebGL2(search), antialias), timeoutMs), canvas: fresh };
+  return {
+    gpu: await startWithin(start(fresh, forceWebGL2(search), antialias), Math.min(timeoutMs, RETRY_TIMEOUT_MS)),
+    canvas: fresh,
+  };
 }
 
 /** A start, or null with a warning when it fails or takes longer than `timeoutMs`; one that starts too late is freed. */
@@ -264,7 +270,7 @@ async function startWithin(started: Promise<WebGPUStart>, timeoutMs: number): Pr
   try {
     return await Promise.race([started, timedOut]);
   } catch (err) {
-    console.warn('WebGPU renderer failed to start', err);
+    console.warn('Renderer failed to start', err);
     started.then(
       late => disposeQuietly(late.renderer),
       () => {},

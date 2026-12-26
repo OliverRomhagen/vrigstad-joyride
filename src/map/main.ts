@@ -67,8 +67,8 @@ const isDark = () => { const t = document.documentElement.dataset.theme;
 
 // ---- renderer ----
 // three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback, started as the game starts it
-// (src/game/render/webgpu-renderer.ts): again on WebGL 2 where WebGPU fails, on the fresh canvas a failed start hands
-// back, and where that fails too the map can't draw. Its limits come from gpu, as it has no renderer.capabilities.
+// (src/game/render/webgpu-renderer.ts): again on WebGL 2 where a start hangs, on the fresh canvas it hands back, and
+// where that fails too the map can't draw. Its limits come from gpu, as it has no renderer.capabilities.
 // The tab's own storage remembers a lost device, as the game's does (src/game/render/device-loss.ts)
 const tabStore = (() => { try { return sessionStorage; } catch { return null; } })();
 const { gpu, canvas } = await startOnCanvas(document.getElementById('gl'), searchAfterLoss(location.search, tabStore), true);
