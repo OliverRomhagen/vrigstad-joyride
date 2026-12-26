@@ -5,6 +5,7 @@
 // turned +x lifts its front, and the head turned +y looks to the cat's left.
 import * as THREE from 'three';
 import { CAT_BONES, CatBone } from '#game/cat-coats';
+import { WAND_STALK_MS } from '#game/cat-wand';
 import { type Cat, CatState } from '#game/cats';
 import { clamp, wrap } from '#world/math';
 
@@ -176,7 +177,7 @@ export function catMood(k: Pick<Cat, 'state' | 'speed' | 'owned' | 'ride' | 'dog
     case CatState.EPA:
       return CatMood.FRIENDLY;
     case CatState.PLAY:
-      return CatMood.STALKING; // after the feather on your wand
+      return k.speed > WAND_STALK_MS ? CatMood.FRIENDLY : CatMood.STALKING; // after the feather on your wand: creeping up on it, or running after it dragged behind you (#1906)
     default:
       return k.owned || k.ride ? CatMood.FRIENDLY : CatMood.NEUTRAL;
   }
