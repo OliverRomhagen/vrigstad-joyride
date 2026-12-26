@@ -119,7 +119,8 @@ function boxShape([sx, sy, sz, , , , , taper]: BoxPart): THREE.BufferGeometry {
     [a, b] = [0, 1, 2].filter(i => i !== axis) as [number, number],
     pos = g.attributes.position,
     v = new Float64Array(3),
-    lean = taper.lean ?? [0, 0, 0];
+    lean = [...(taper.lean ?? [0, 0, 0])];
+  lean[axis] = 0; // across its length only: along it, past the base, the box would turn inside out
   for (let i = 0; i < pos.count; i++) {
     v[0] = pos.getX(i);
     v[1] = pos.getY(i);

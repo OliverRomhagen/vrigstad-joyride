@@ -16,8 +16,8 @@ export type TaperTo = (typeof TaperTo)[keyof typeof TaperTo];
  * A box narrowed towards one face, its tip, and that face shifted: a tuft of fur, a brow, a beard, still a box's 8
  * corners and 12 triangles, so it costs what a box does and the ink outlines it as one shape. `tip` is the tip face's
  * size as a share of the box's, along the two other axes in x, y, z order (for UP: x, then z); keep each at 0.25 or more,
- * as a point gives triangles with no area and stray ink. `lean` (m) is added to the tip face's corners: a tuft sweeping
- * back, a whisker drooping.
+ * as a point gives triangles with no area and stray ink. `lean` (m) is added to the tip face's corners across the axis
+ * (its part along the axis is left out: change the box's size for that): a tuft sweeping back, a whisker drooping.
  */
 export interface Taper {
   to: TaperTo;
