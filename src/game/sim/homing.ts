@@ -65,8 +65,6 @@ interface HomeWorld {
   groundAt(x: number, z: number): number;
   people: readonly { x: number; z: number; scale: number; down?: boolean }[];
   cars: readonly { x: number; z: number }[];
-  /** the car the shot left, which it doesn't home on */
-  passCar?: unknown;
   /** the range's moving targets where they are now, in MOVING_TARGETS' order */
   movers?: readonly Home[];
   /** the range's standing boards, in rangeTargets()' order, with the ones knocked over down; none without a physics world, which holds them */
@@ -77,15 +75,16 @@ interface HomeWorld {
  * Locks `s` onto the target nearest its line of flight, within the cone and reach, or onto none. The one you aim at is
  * on the line, so it wins over any beside it. It skips one too near and too far off to turn into: inside its turning
  * circle, where it would loop round past it. Its own speed sets the circle's size: from a moving car, the car's too.
+ * It never homes on `ownCar`, the car it was fired from, even after a bounce, when a ricochet may still hit that car.
  */
-export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec) {
+export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec, ownCar?: unknown) {
   s.home = null;
   const flat = Math.hypot(s.vx, s.vz);
   if (flat < 1e-6) return;
   const turnM = Math.hypot(s.vx, s.vy, s.vz) / spec.turnRadS; // the turning circle's radius
   let bestOff = spec.coneRad;
   const consider = (t: Home, upM: number) => {
-    if (t.down || t === world.passCar) return;
+    if (t.down || t === ownCar) return;
     const dx = t.x - s.x,
       dz = t.z - s.z,
       d = Math.hypot(dx, dz);
