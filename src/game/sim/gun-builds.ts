@@ -140,7 +140,7 @@ const preset = (parts: Pick<GunBuild, 'body' | 'barrel' | 'feed' | 'power'> & Pa
 });
 
 /**
- * The weapons built from parts, by id: the range's table's eight and the minigun, whose parts give their numbers
+ * The weapons built from parts, by id: the range's table's eight, whose parts give their numbers
  * (gun-stats.ts) and their models (render/gun-models.ts). Tysta Tora's model is drawn from Kaparen's rifle, and the
  * rest keep the placeholder box.
  */
