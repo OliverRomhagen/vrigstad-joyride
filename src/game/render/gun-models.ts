@@ -206,7 +206,7 @@ function kiosken(paint: (colour: string) => string): Piece & { mounts: Mounts } 
       scope: [0, 0.094, 0.07],
       trim: KIOSK_TRIM,
       collarR: 0.012,
-      socketR: 0.018,
+      socketR: SIDE_SOCKET_R_M,
     },
   };
 }
@@ -319,10 +319,13 @@ function jaktlaget(gold: boolean): Piece & { mounts: Mounts } {
     mounts: rifleMounts(y, muzzleZ, 0.012, HUNTER_GREEN),
   };
 }
+// a side socket, hidden behind the side glass's lid in profile (its flats, at r·cos 30°, are inside the lid's rim), so
+// no corner shows past the lid on the slimmest receiver
+const SIDE_SOCKET_R_M = 0.016;
 const rifleMounts = (y: number, muzzleZ: number, side: number, trim: string): Mounts => ({
   muzzle: [0, y, muzzleZ],
   // on the right of the action, so the top is left for a scope
-  feed: { at: [side, y + 0.002, -0.015], out: FeedOut.RIGHT },
+  feed: { at: [side, y, -0.015], out: FeedOut.RIGHT }, // level with the receiver's middle, so the lid stays inside it
   // the left of the receiver and the fore-end under it, behind the magazine: the fore-end further out is too low for it
   port: [-0.017, 0.077, -0.058],
   bottomY: 0.05,
@@ -331,7 +334,7 @@ const rifleMounts = (y: number, muzzleZ: number, side: number, trim: string): Mo
   scope: [0, 0.108, 0.055],
   trim,
   collarR: 0.0115,
-  socketR: 0.018,
+  socketR: SIDE_SOCKET_R_M,
 });
 
 // Smedjan's pump gun: a black iron receiver, the magazine's tube under the barrel and a ribbed pump of pale ash round
@@ -1018,18 +1021,19 @@ function standingGlass(
       if (out === FeedOut.UNDER) return hangingJamJar(colours);
       // screwed in by its lid, the jar standing on it: two big shots
       // its thick bottom, on top, is opaque, so it gets ink and the jar an outline the see-through glass can't give it
-      const r = 0.025,
+      // on a side socket its lid is what the profile shows, so it shrinks to the side jar's width, as the plain jar does
+      const j = out === FeedOut.RIGHT ? SIDE_JAM_JAR : JAM_JAR,
         y0 = 0.009,
-        y1 = y0 + 0.058;
+        y1 = y0 + j.h;
       return {
-        glass: tubeY(y0, y1, r, r, 0),
+        glass: tubeY(y0, y1, j.r, j.r, 0),
         parts: [
-          [tubeY(-0.002, y0, r + 0.003, r + 0.003, 0), FIRE_RED],
-          [tubeY(y1, y1 + 0.004, r, r, 0), JAR_BOTTOM],
+          [tubeY(-0.002, y0, j.r + 0.003, j.r + 0.003, 0), FIRE_RED],
+          [tubeY(y1, y1 + 0.004, j.r, j.r, 0), JAR_BOTTOM],
         ],
         ammo: filled(
-          [y0 + 0.014, y0 + 0.036].map((y, i): Point => [i ? 0.004 : -0.004, y, i ? -0.003 : 0.003]),
-          0.0125,
+          j.layers.map((y, i): Point => [i ? j.lean[0] : -j.lean[0], y0 + y, i ? -j.lean[1] : j.lean[1]]),
+          j.ballR,
         ),
       };
     }
@@ -1113,7 +1117,11 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const SMALL_BALL_R_M = 0.0095; // a paintball in a slim gun's glass
 // the jar's radius, height, its balls' radius and the ring they lie on, and the heights of its two layers of three (m)
 const JAR = { r: 0.024, h: 0.05, ballR: SMALL_BALL_R_M, ringR: 0.012, layers: [0.014, 0.032] } as const,
-  SIDE_JAR = { r: 0.017, h: 0.042, ballR: 0.008, ringR: 0.0085, layers: [0.011, 0.027] } as const;
+  // on a side socket a glass's lid (its radius and 3 mm of rim) fits inside the slimmest receiver, Jaktlaget's 32 mm
+  SIDE_JAR = { r: 0.0125, h: 0.036, ballR: 0.0055, ringR: 0.0065, layers: [0.009, 0.023] } as const,
+  // the jam jar's two shots sit a little off its axis (lean: across, along), so they read as loose balls, not a stack
+  JAM_JAR = { r: 0.025, h: 0.058, ballR: 0.0125, layers: [0.014, 0.036], lean: [0.004, 0.003] } as const,
+  SIDE_JAM_JAR = { r: 0.0125, h: 0.04, ballR: 0.0075, layers: [0.01, 0.027], lean: [0.0025, 0.002] } as const;
 
 const _out = new THREE.Vector3(),
   Z_AXIS = new THREE.Vector3(0, 0, 1);
