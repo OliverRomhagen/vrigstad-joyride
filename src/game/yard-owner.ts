@@ -1,13 +1,15 @@
 // Plåt-Pelle working his yard (#449): he walks between his post by the ring, the scrap heaps and the wrecks, throws plåt onto a
-// heap now and then, and stops to say a line to you. When your car stands on the ring, or you have stars, or the yard has
-// closed, he goes back to his post and stays there, facing you: the sale and the closing-time lines come from there, as
-// before. Plain data and rules: render/skroten.ts draws him.
+// heap now and then, and stops to say a line to you. When your car stands on the ring, or you have stars, or you're still in
+// the yard after closing, he goes back to his post and stays there, facing you: the sale and the closing-time lines come
+// from there, as before. When nobody has been about for a while, he goes into his hut and comes out with a cup of coffee;
+// once the yard has closed and you're gone, he goes in for the night, as he lives there. Plain data and rules:
+// render/skroten.ts draws him.
 //
 // His rules are written in the shape docs/plans/npc-behaviour.md proposes for every NPC, as Bulten's are (yard-dog.ts): a mode
 // from an `as const` map, how long he has been in it and a countdown of its own. When the shared brain (#1118) is built,
 // these modes become his table on it.
 import type { Rnd } from '#world/random';
-import { HEAP_SIDE_PER_R, type Heap, OWNER_UV, yardToWorld } from './skroten-yard';
+import { HEAP_SIDE_PER_R, type Heap, HUT, OWNER_UV, yardToWorld } from './skroten-yard';
 import { faceTowards, type Gait, stepTowards, type Walker, type YardGround } from './yard-walk';
 
 export const OwnerMode = {
@@ -16,8 +18,10 @@ export const OwnerMode = {
   WALK: 'walk',
   /** at a heap, throwing plåt onto it: render/skroten.ts times each throw by `modeS` */
   WORK: 'work',
-  /** at his post, facing you: your car on the ring, your stars, or closing time */
+  /** at his post, facing you: your car on the ring, your stars, or you in the yard after closing */
   SERVE: 'serve',
+  /** in his hut, or stepping through its door: `indoors` says how far */
+  INSIDE: 'inside',
 } as const;
 export type OwnerMode = (typeof OwnerMode)[keyof typeof OwnerMode];
 
@@ -33,6 +37,26 @@ const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his wa
   STUCK_S = 2; // and for this long, he gives up on that spot (s)
 const LINGER_S = 10; // once the customer is gone, he stays at his post this long before going back to work (s)
 const LISTEN_S = 6; // you spoke to him: he stops where he is and faces you this long, then goes back to work (s)
+// a break: once nobody has been about for this long (s), you, a villager or a car going by, he goes in for a coffee
+const QUIET_S = 45,
+  AROUND_M = 12, // about: in the yard, or this close to its gate (m)
+  AROUND_EVERY_S = 0.5, // he looks round this often (s)
+  MOVING_MS = 0.5; // a car going faster than this is going by; slower, it is parked (m/s)
+const BREW_S = 20, // he is in this long making it,
+  BREW_SPREAD_S = 20, // and up to this much more (s)
+  POUR_S = 8, // called out sooner than this, he comes without a cup (s)
+  COFFEE_S = 60, // the cup lasts him this long,
+  COFFEE_SPREAD_S = 30, // and up to this much more (s)
+  PUT_AWAY_S = 3, // in again this long to leave the empty cup (s)
+  CUP_STAND_S = 10; // with a cup he stands about longer at a spot, to drink it, and up to IDLE_SPREAD_S more (s)
+const THROUGH_S = 1.2; // he takes this long to step through his hut's door (s)
+// His door opens out, towards the yard: it swings open as he walks up to it, and he steps through once it is open; it
+// shuts behind him once he's in, or once he's walked clear of it
+const DOOR_SWING_S = 0.5, // to swing open or shut (s)
+  DOOR_OPEN_M = 2.5, // he opens it from this far out, on his way to it (m),
+  DOOR_CLEAR_M = 1.2; // and it stays open while he's this close to it (m): its swing would hit him
+const DOOR_OUT_M = 0.5; // he stands this far out from his hut's door, clear of its wall (m)
+const DIRECT_M = 6; // a walk shorter than this goes straight, not through the middle of the yard (m)
 const WATCH_M = 14; // he turns to watch you, on foot, from this close, between jobs (m)
 const CHAT_M = 8, // from this close he has a word with you, between jobs (m),
   CHAT_GAP_S = 40; // at most this often (s)
@@ -56,13 +80,37 @@ interface Spot extends Point {
   look: Point;
   work: boolean;
 }
-const POST = 0; // his spot by the ring, first in the list
+const POST = 0, // his spot by the ring, first in the list,
+  DOOR = 1; // then his hut's door, where he goes in and comes out
+
+/** Why he went into his hut. */
+const Visit = {
+  COFFEE: 0, // to make a cup, and out with it
+  CUP_BACK: 1, // to leave the empty cup
+  NIGHT: 2, // for the night, out again when it opens
+} as const;
+type Visit = (typeof Visit)[keyof typeof Visit];
+
+/** Where he stands at his hut's door, in the yard's frame, and the door he faces there: on the hut's end towards the ring
+ * (render/skroten.ts draws the door there). */
+export const HUT_DOOR_UV = {
+  u: HUT.u + HUT.w / 2 + DOOR_OUT_M,
+  v: HUT.v + 0.3,
+  lookU: HUT.u,
+  lookV: HUT.v + 0.3,
+} as const;
 
 /** Plåt-Pelle as plain data: where he is and which way he faces (as Bulten's), and what he is doing. */
 export interface Owner extends Walker {
   mode: OwnerMode;
   /** seconds in this mode */
   modeS: number;
+  /** he holds a cup of coffee */
+  cup: boolean;
+  /** 0 out in the yard, 1 in his hut, between in its door: from the spot at the door, through it */
+  indoors: number;
+  /** how far his hut's door is open, 0 shut to 1 */
+  door: number;
 }
 
 export interface YardOwnerDeps extends YardGround {
@@ -74,6 +122,8 @@ export interface YardOwnerDeps extends YardGround {
   readonly isOpen: boolean; // inside Skroten's hours
   readonly carOnRing: boolean; // the car you drive stands on the ring
   readonly canSpeak: boolean; // no other line is showing
+  readonly crowd: readonly Point[]; // the villagers on foot
+  readonly cars: readonly (Point & { v: number })[]; // every car, and how fast it goes (m/s)
   chat(): void; // he says his next line
 }
 
@@ -90,6 +140,12 @@ export class YardOwner {
   private freeS = 0; // how long nobody has needed him at his post (s)
   private chatS = 0; // until he may chat again (s)
   private listening = false; // stopped for you, facing you, until the countdown runs out
+  private readonly gate: Point;
+  private quietS = 0; // how long nobody has been about (s)
+  private lookS = 0; // until he looks round again (s)
+  private coffeeS = 0; // until his cup is empty (s)
+  private visit: Visit = Visit.COFFEE; // why he is in his hut
+  private leaving = false; // stepping out of his hut
 
   constructor(g: YardOwnerDeps) {
     this.g = g;
@@ -97,8 +153,10 @@ export class YardOwner {
       middle = at(MIDDLE_UV.u, MIDDLE_UV.v),
       road = at(OWNER_UV.u, 0);
     this.middle = middle;
+    this.gate = at(0, 0);
     this.spots = [
       { ...at(OWNER_UV.u, OWNER_UV.v), look: road, work: false },
+      { ...at(HUT_DOOR_UV.u, HUT_DOOR_UV.v), look: at(HUT_DOOR_UV.lookU, HUT_DOOR_UV.lookV), work: false },
       { ...at(WRECKS_UV.u, WRECKS_UV.v), look: at(WRECKS_UV.lookU, WRECKS_UV.lookV), work: false },
     ];
     for (const h of g.heaps) {
@@ -117,6 +175,9 @@ export class YardOwner {
       speed: 0,
       mode: OwnerMode.IDLE,
       modeS: 0,
+      cup: false,
+      indoors: 0,
+      door: 0,
     };
     this.waitS = IDLE_S;
   }
@@ -124,7 +185,7 @@ export class YardOwner {
   /** You spoke to him (E): he stops walking or working, and turns to you for a moment. At his post for a customer, he
    * is facing you already. */
   listen() {
-    if (this.owner.mode === OwnerMode.SERVE) return;
+    if (this.owner.mode === OwnerMode.SERVE || this.owner.mode === OwnerMode.INSIDE) return;
     this.become(OwnerMode.IDLE, LISTEN_S);
     this.listening = true;
     this.chatS = CHAT_GAP_S; // you have his line already: no second one of his own on top of it
@@ -135,10 +196,20 @@ export class YardOwner {
     return Math.hypot(this.owner.x - post.x, this.owner.z - post.z) < ARRIVE_M;
   }
 
-  /** Someone needs him at his post: your car on the ring, your stars, or closing time. */
+  /** Someone needs him at his post: your car on the ring, your stars, or you in the yard after closing. */
   private get needed() {
     const { g } = this;
-    return g.carOnRing || g.stars > 0 || !g.isOpen;
+    return g.carOnRing || g.stars > 0 || (!g.isOpen && g.inYard(g.you.x, g.you.z));
+  }
+
+  // someone is in the yard or by its gate: you, a villager, or a car going by
+  private someoneAround() {
+    const { g } = this,
+      near = (p: Point) => Math.hypot(p.x - this.gate.x, p.z - this.gate.z) < AROUND_M || g.inYard(p.x, p.z);
+    if (near(g.you)) return true;
+    for (const p of g.crowd) if (near(p)) return true;
+    for (const c of g.cars) if (Math.abs(c.v) > MOVING_MS && near(c)) return true;
+    return false;
   }
 
   update(dt: number) {
@@ -147,12 +218,23 @@ export class YardOwner {
     this.chatS = Math.max(0, this.chatS - dt);
     o.speed = 0;
     this.waitS -= dt;
+    this.lookS -= dt;
+    if (this.lookS <= 0) {
+      this.lookS = AROUND_EVERY_S;
+      if (this.someoneAround()) this.quietS = 0;
+    }
+    this.quietS += dt;
+    if (o.cup) this.coffeeS -= dt;
     if (this.needed) {
       this.freeS = 0;
-      if (this.spot !== POST) this.walkTo(POST);
+      if (this.spot !== POST && o.mode !== OwnerMode.INSIDE) this.walkTo(POST);
     } else this.freeS += dt;
+    o.door = Math.min(1, Math.max(0, o.door + ((this.doorWanted() ? 1 : -1) * dt) / DOOR_SWING_S));
     const spot = this.spots[this.spot];
     switch (o.mode) {
+      case OwnerMode.INSIDE:
+        this.inside(dt);
+        break;
       case OwnerMode.WALK:
         this.walk(dt);
         break;
@@ -182,17 +264,60 @@ export class YardOwner {
     }
   }
 
-  // any spot but the one he stands at
+  // where he goes next, free: in for the night once it has closed, in with an empty cup, in for a coffee once it has been
+  // quiet a while, else any spot but the one he stands at and his door
   private nextSpot() {
-    const n = this.spots.length,
-      pick = 1 + Math.floor(this.g.rnd() * (n - 1));
-    return (this.spot + pick) % n;
+    const { g, owner: o } = this;
+    if (!g.isOpen || (o.cup ? this.coffeeS <= 0 : this.quietS >= QUIET_S)) return DOOR;
+    for (;;) {
+      const pick = Math.floor(g.rnd() * this.spots.length);
+      if (pick !== this.spot && pick !== DOOR) return pick;
+    }
+  }
+
+  // his door is open while he's in it, about to step out, walking up to it, or close by it
+  private doorWanted() {
+    const { owner: o } = this;
+    if (o.mode === OwnerMode.INSIDE) return this.leaving || o.indoors < 1;
+    const door = this.spots[DOOR],
+      d = Math.hypot(door.x - o.x, door.z - o.z);
+    return d < DOOR_CLEAR_M || (o.mode === OwnerMode.WALK && this.spot === DOOR && !this.viaMiddle && d < DOOR_OPEN_M);
+  }
+
+  // in his hut: stepping in, staying, and out again when he's done or needed, through the door once it's open
+  private inside(dt: number) {
+    const { owner: o, g } = this,
+      open = o.door >= 1;
+    if (this.leaving) {
+      if (!open) return; // waiting for his door to swing open
+      o.indoors = Math.max(0, o.indoors - dt / THROUGH_S);
+      if (o.indoors > 0) return;
+      this.leaving = false;
+      // over to his post, clear of the door, so it can shut behind him: he drinks his coffee there, watching the road
+      if (this.needed) this.become(OwnerMode.IDLE, 0);
+      else this.walkTo(POST);
+      return;
+    }
+    if (open || o.indoors >= 1) o.indoors = Math.min(1, o.indoors + dt / THROUGH_S);
+    const done = this.visit === Visit.NIGHT ? g.isOpen : this.waitS <= 0;
+    if (!done && !this.needed) return;
+    // out with a cup once one is poured: the night's first comes once it opens, and a customer after closing gets none
+    o.cup = this.visit === Visit.NIGHT ? g.isOpen : this.visit === Visit.COFFEE && o.modeS >= POUR_S;
+    if (o.cup) this.coffeeS = COFFEE_S + g.rnd() * COFFEE_SPREAD_S;
+    this.quietS = 0;
+    this.leaving = true;
+    // turned about inside, to step out facing the yard
+    const door = this.spots[DOOR];
+    o.h = Math.atan2(door.x - door.look.x, -(door.z - door.look.z));
+    if (this.needed) this.spot = POST;
   }
 
   private walkTo(spot: number) {
+    const { owner: o } = this,
+      to = this.spots[spot];
     this.listening = false;
     this.spot = spot;
-    this.viaMiddle = true;
+    this.viaMiddle = Math.hypot(to.x - o.x, to.z - o.z) > DIRECT_M;
     this.stuckS = 0;
     this.become(OwnerMode.WALK, 0);
   }
@@ -217,10 +342,17 @@ export class YardOwner {
   }
 
   private arrive() {
-    const spot = this.spots[this.spot];
+    const { owner: o, g } = this,
+      spot = this.spots[this.spot];
     if (this.spot === POST && this.needed) this.become(OwnerMode.SERVE, 0);
-    else if (spot.work) this.become(OwnerMode.WORK, WORK_S + this.g.rnd() * WORK_SPREAD_S);
-    else this.become(OwnerMode.IDLE, IDLE_S + this.g.rnd() * IDLE_SPREAD_S);
+    else if (this.spot === DOOR) {
+      this.visit = !g.isOpen ? Visit.NIGHT : o.cup ? Visit.CUP_BACK : Visit.COFFEE;
+      o.cup = false; // left inside
+      o.h = Math.atan2(spot.look.x - o.x, -(spot.look.z - o.z)); // squarely at the door, to step through it
+      this.become(OwnerMode.INSIDE, this.visit === Visit.CUP_BACK ? PUT_AWAY_S : BREW_S + g.rnd() * BREW_SPREAD_S);
+    } else if (spot.work && !o.cup)
+      this.become(OwnerMode.WORK, WORK_S + g.rnd() * WORK_SPREAD_S); // a cup in his hand, he only stands about
+    else this.become(OwnerMode.IDLE, (o.cup ? CUP_STAND_S : IDLE_S) + g.rnd() * IDLE_SPREAD_S);
   }
 
   private become(mode: OwnerMode, waitS: number) {

@@ -2106,7 +2106,7 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect
       .poll(async () => (await state(page)).skroten)
-      .toMatchObject({ open: false, gateClosedShare: 1, owner: { mode: 'serve' } }); // and Plåt-Pelle stays at his post
+      .toMatchObject({ open: false, gateClosedShare: 1, owner: { mode: 'inside' } }); // and, with you outside the gate, Plåt-Pelle has gone into his hut for the night
     // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
     const inYard = async () => {
       const { x, z } = await state(page);

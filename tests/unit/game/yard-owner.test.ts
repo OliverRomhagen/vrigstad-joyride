@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OWNER_UV, yardToWorld } from '#game/skroten-yard';
-import { OwnerMode as Mode, type OwnerMode, YardOwner, type YardOwnerDeps } from '#game/yard-owner';
+import { HUT_DOOR_UV, OwnerMode as Mode, type OwnerMode, YardOwner, type YardOwnerDeps } from '#game/yard-owner';
 import { makeRnd } from '#world/random';
 
 const POST = yardToWorld(OWNER_UV.u, OWNER_UV.v),
@@ -25,6 +25,8 @@ function owner(o: Partial<YardOwnerDeps> = {}) {
       isOpen: true,
       carOnRing: false,
       canSpeak: true,
+      crowd: [] as { x: number; z: number }[],
+      cars: [] as { x: number; z: number; v: number }[],
       chat: () => said.push(t),
       ...o,
     };
@@ -161,5 +163,99 @@ describe('Plåt-Pelle working his yard', () => {
     blocked = false;
     expect(run(40, m => m === Mode.SERVE)).toBe(true);
     expect(fromPost(y.owner)).toBeLessThan(0.5);
+  });
+
+  describe('his hut', () => {
+    // you far off: he walks the yard, and only you stand outside it
+    const away = { x: 5000, z: 5000 },
+      quiet = (o: Partial<YardOwnerDeps> = {}) =>
+        owner({ you: away, inCar: false, inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100, ...o });
+    const inside = (m: OwnerMode) => m === Mode.INSIDE;
+    const DOOR = yardToWorld(HUT_DOOR_UV.u, HUT_DOOR_UV.v),
+      fromDoor = (p: { x: number; z: number }) => Math.hypot(p.x - DOOR.x, p.z - DOOR.z);
+
+    it('goes in for a coffee once nobody has been about a while, and comes out with a cup', () => {
+      const { y, run } = quiet();
+      expect(run(30, inside)).toBe(false); // not before it has been quiet a while
+      expect(run(90, inside)).toBe(true);
+      expect(y.owner.cup).toBe(false);
+      expect(y.owner.door).toBeGreaterThan(0.5); // opened on his way up to it,
+      run(0.5);
+      expect(y.owner.door).toBe(1); // and he steps through once it's open
+      run(5);
+      expect(y.owner.indoors).toBe(1); // in, out of sight,
+      expect(y.owner.door).toBe(0); // and shut behind him
+      expect(run(60, () => y.owner.indoors < 1)).toBe(true);
+      expect(y.owner.door).toBe(1); // open before he steps out
+      expect(run(5, m => m !== Mode.INSIDE)).toBe(true);
+      expect(y.owner.cup).toBe(true);
+      expect(y.owner.indoors).toBe(0);
+      expect(run(5, () => y.owner.door === 0)).toBe(true); // and shut once he's walked off,
+      expect(fromDoor(y.owner)).toBeGreaterThan(1.2);
+      run(3);
+      expect(y.owner.mode).toBe(Mode.IDLE); // over to his post, to drink it there
+      expect(fromPost(y.owner)).toBeLessThan(0.5);
+    });
+
+    it('works no heap with a cup in his hand, and takes it back in once it is empty', () => {
+      const { y, run } = quiet();
+      run(120, inside);
+      run(60, m => m !== Mode.INSIDE);
+      expect(y.owner.cup).toBe(true);
+      expect(run(60, m => m === Mode.WORK)).toBe(false); // the cup lasts at least a minute
+      expect(run(60, inside)).toBe(true); // back in with it
+      run(10, m => m !== Mode.INSIDE);
+      expect(y.owner.cup).toBe(false);
+      expect(run(60, m => m === Mode.WORK)).toBe(true); // and back to work, not straight in for another
+    });
+
+    it('takes no break while someone is about: you, a villager or a car going by, but not a parked one', () => {
+      const P = { x: POST.x + 4, z: POST.z }; // in the yard: about
+      for (const o of [
+        { you: POST, inYard: () => true },
+        { crowd: [P] },
+        { cars: [{ ...P, v: 10 }] },
+      ] as Partial<YardOwnerDeps>[])
+        expect(quiet(o).run(180, inside)).toBe(false);
+      expect(quiet({ cars: [{ ...P, v: 0 }] }).run(180, inside)).toBe(true);
+    });
+
+    it('comes out for a customer, with a cup if he had poured one, and serves you at his post', () => {
+      for (const [inS, cup] of [
+        [2, false],
+        [12, true],
+      ] as const) {
+        const { y, g, run } = quiet();
+        run(120, inside);
+        run(1); // through the door,
+        run(inS); // and in a while
+        g.carOnRing = true;
+        expect(run(30, m => m === Mode.SERVE)).toBe(true);
+        expect(y.owner.cup).toBe(cup);
+        expect(y.owner.indoors).toBe(0);
+        expect(fromPost(y.owner)).toBeLessThan(0.5);
+      }
+    });
+
+    it('goes in for the night once it has closed and you are gone, and comes out with a cup when it opens', () => {
+      const { y, g, run } = quiet({ isOpen: false });
+      expect(run(30, inside)).toBe(true); // straight home, quiet or not
+      expect(run(600, m => m !== Mode.INSIDE)).toBe(false); // all night
+      g.isOpen = true;
+      expect(run(5, m => m !== Mode.INSIDE)).toBe(true);
+      expect(y.owner.cup).toBe(true);
+    });
+
+    it('comes out to see you off when you are in the yard after closing, and cannot be spoken to while in', () => {
+      const you = { ...away },
+        { y, run } = quiet({ isOpen: false, you });
+      run(30, inside);
+      run(5);
+      y.listen(); // nobody to hear it
+      expect(y.owner.mode).toBe(Mode.INSIDE);
+      Object.assign(you, POST); // in the yard
+      expect(run(30, m => m === Mode.SERVE)).toBe(true);
+      expect(y.owner.cup).toBe(false);
+    });
   });
 });
