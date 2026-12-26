@@ -5,11 +5,10 @@ import { RendererKind } from '#game/sim/renderer-kind';
 
 const { renderer, build }: { renderer: RendererKind; build: string } = $props();
 
-/** How each renderer is named to the player: WebGPU, or why it isn't. */
+/** How each backend is named to the player: WebGPU, or its fallback. */
 const DRAWN_WITH: Record<RendererKind, string> = {
   [RendererKind.WEBGPU]: 'WebGPU',
   [RendererKind.WEBGL2]: 'WebGL 2 (WebGPU fallback)', // not "no WebGPU": ?gpu=webgl2 forces it, and a GPU can be blocked
-  [RendererKind.WEBGL]: "WebGL (WebGPU couldn't start)",
 };
 </script>
 
