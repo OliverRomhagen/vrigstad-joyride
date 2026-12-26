@@ -39,7 +39,6 @@ export const WEAPON_SOUND = {
   SLANG_KPISTEN: 'slang-kpisten',
   SLANG_HAGELBOSSA: 'slang-hagelbossa',
   SLANG_GULDARTPUFFRA: 'slang-guldartpuffra',
-  SLANG_KNALLEN: 'slang-knallen',
   SLANG_LUFTGEVAR: 'slang-luftgevar',
   SLANG_ALGSTUDSARE: 'slang-algstudsare',
   THROW_GRANAT: 'throw-granat',
@@ -579,10 +578,6 @@ function slangs(): Record<string, Patch> {
     ),
     [WEAPON_SOUND.SLANG_LUFTGEVAR]: shotPatch(of(WeaponId.LUFTGEVAR), mix(-17)),
     [WEAPON_SOUND.SLANG_HAGELBOSSA]: shotPatch(of(WeaponId.HAGELBOSSA), mix(-13)),
-    [WEAPON_SOUND.SLANG_KNALLEN]: shotPatch(
-      touched(of(WeaponId.KNALLEN), { thwack: { drive: 0.4 }, body: { depth: 1 } }),
-      mix(-12),
-    ),
     [WEAPON_SOUND.SLANG_ALGSTUDSARE]: shotPatch(
       touched(of(WeaponId.ALGSTUDSARE), {
         thwack: { echo: { timeS: 0.17, feedback: 0.3, mix: 0.25 } },
@@ -860,7 +855,6 @@ export const SHOT_SOUND: Readonly<Record<WeaponId, WeaponSoundId | null>> = {
   [WeaponId.KPISTEN]: WEAPON_SOUND.SLANG_KPISTEN,
   [WeaponId.HAGELBOSSA]: WEAPON_SOUND.SLANG_HAGELBOSSA,
   [WeaponId.GULDARTPUFFRA]: WEAPON_SOUND.SLANG_GULDARTPUFFRA,
-  [WeaponId.KNALLEN]: WEAPON_SOUND.SLANG_KNALLEN,
   [WeaponId.LUFTGEVAR]: WEAPON_SOUND.SLANG_LUFTGEVAR,
   [WeaponId.ALGSTUDSARE]: WEAPON_SOUND.SLANG_ALGSTUDSARE,
 };

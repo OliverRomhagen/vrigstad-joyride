@@ -153,7 +153,7 @@ export const WEAPONS = [
       radiusM: 0.44,
       blots: 1,
       fanRad: 0.055,
-      speedMs: 384, // as fast as the Knallen, so the stream reads as a line of streaks
+      speedMs: 384, // a fast shot, so the stream reads as a line of streaks
       beatS: 0.03,
       burst: 1,
       landing: Landing.BLOT,
@@ -192,29 +192,6 @@ export const WEAPONS = [
     scatterNearM: 0,
     ammo: null,
     twoHanded: true,
-  },
-  // fast shots: they arrive nearly as you fire and are drawn as a streak. Knallen is the magnum: slow to fire, and
-  // its push (120 N·s) knocks people flat and nudges a parked car, where the pickadoll's (40) only marks it
-  {
-    id: WeaponId.KNALLEN,
-    name: 'Knallen',
-    ...shotOf({
-      radiusM: 0.87,
-      blots: 1,
-      fanRad: 0.002,
-      speedMs: 384,
-      beatS: 0.6,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
-    blastM: 0,
-    bounces: 0,
-    thrown: false,
-    fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
-    ammo: null,
   },
   // rifles with a scope: slow to fire, and they go where the cross is. The air rifle is the gentle one
   {
@@ -513,13 +490,13 @@ const STUMBLE_FROM_NS = 4.5;
  */
 export const stumbles = (pushNs: number) => pushNs >= STUMBLE_FROM_NS;
 
-// a gegga hit this hard sits who it hits down on the ground, instead of a stumble: the Knallen's and the Älgstudsare's,
+// a gegga hit this hard sits who it hits down on the ground, instead of a stumble: the Älgstudsare's (200 N·s),
 // not the Pickadoll's 40 N·s even on the head, so falling over stays a heavy gun's
 const KNOCK_DOWN_FROM_NS = 100;
 /** Whether a knock (gegga) that pushes `pushNs` (N·s, a headshot's extra included) puts who it hits on the ground. */
 export const knocksDown = (pushNs: number) => pushNs >= KNOCK_DOWN_FROM_NS;
 
-const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a magnum's or a rifle's shoves it
+const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a rifle's shoves it
   CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
 
 /**

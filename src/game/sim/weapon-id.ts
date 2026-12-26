@@ -9,7 +9,6 @@ export const WeaponId = {
   HAGELBOSSA: 'hagelbossa',
   MINIGUN: 'minigun',
   GULDARTPUFFRA: 'guldartpuffra',
-  KNALLEN: 'knallen',
   LUFTGEVAR: 'luftgevar',
   ALGSTUDSARE: 'algstudsare',
   TYSTA_TORA: 'tysta-tora',
