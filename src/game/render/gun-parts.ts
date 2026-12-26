@@ -40,7 +40,10 @@ export const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   GOLD_LEAF = '#d4a52a',
   TAPE = '#8c8f8a', // gaffer tape, grey and dull
   ARMY = '#4b5134', // the minigun's ammo can, olive
-  GUN_GLASS = '#cfe9f2';
+  GUN_GLASS = '#cfe9f2',
+  JAR_BOTTOM = '#9cc4d0', // a jam jar's thick glass bottom, opaque so it takes ink
+  // a slide or receiver: a shade lighter than the barrels, so the two read apart, as on the minigun's receiver
+  GUNMETAL = '#3d454c';
 
 export const BALL_R_M = 0.016; // a paintball in the glass
 // Thin parts flicker at the chase camera's distance: no hose, sling or string is thinner than these (m), and they get
@@ -131,3 +134,74 @@ export const grip = (cheeks: string): GunPart[] => [
     cheeks,
   ],
 ];
+
+// The realistic guns' small parts (the minigun's kin: slim, bolted, gunmetal), each no thinner than about 5 mm, which
+// the hand's scale (1.3–1.5) brings to the size a hose is
+
+/**
+ * A pistol grip at a pistol's rake (about 18°), slimmer than the minigun's, with cheek panels and a magazine's base
+ * plate under it; its top at `topY`, where the frame or the stock above it ends.
+ */
+export function pistolGrip(frame: string, cheeks: string, base: string, topY = 0.035): GunPart[] {
+  const dy = topY - 0.035;
+  return [
+    [
+      slab(
+        [
+          [0.018, 0.035],
+          [0.068, 0.035],
+          [0.104, -0.085],
+          [0.058, -0.085],
+        ],
+        0.015,
+        0.004,
+      ).translate(0, dy, 0),
+      frame,
+    ],
+    [
+      slab(
+        [
+          [0.03, 0.02],
+          [0.062, 0.02],
+          [0.092, -0.072],
+          [0.06, -0.072],
+        ],
+        0.0175,
+        0.003,
+      ).translate(0, dy, 0),
+      cheeks,
+    ],
+    [box(0.034, 0.008, 0.052, 0, -0.089 + dy, 0.081), base],
+  ];
+}
+
+/** A trigger guard hanging from `topY` in front of the pistol grip, its front at `frontZ`, and the trigger in it. */
+export function triggerGuard(frontZ: number, topY: number, colour: string): GunPart[] {
+  const bottom = topY - 0.034,
+    backZ = 0.03; // where the grip's front edge is, at the guard's bottom
+  return [
+    [box(0.008, 0.034, 0.007, 0, topY - 0.017, frontZ), colour],
+    [box(0.008, 0.007, backZ - frontZ, 0, bottom + 0.0035, (frontZ + backZ) / 2), colour],
+    [new THREE.BoxGeometry(0.006, 0.022, 0.006).rotateX(-0.3).translate(0, topY - 0.012, (frontZ + backZ) / 2), colour],
+  ];
+}
+
+/** Six-sided bolt heads on a side at these spots, facing out along x; give each spot on both sides with `bothSides`. */
+export const bolts = (spots: readonly Point[], colour: string): GunPart[] =>
+  spots.map(
+    ([x, y, z]): GunPart => [
+      new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 6).rotateZ(Math.PI / 2).translate(x, y, z),
+      colour,
+    ],
+  );
+
+/** Each spot (at +x) and its mirror on the left. */
+export const bothSides = (spots: readonly Point[]): Point[] =>
+  spots.flatMap(([x, y, z]): Point[] => [
+    [x, y, z],
+    [-x, y, z],
+  ]);
+
+/** A rod across the gun, from x0 to x1 at (y, z): a bolt handle's arm or a charging handle. */
+export const rodX = (x0: number, x1: number, r: number, y: number, z: number) =>
+  new THREE.CylinderGeometry(r, r, Math.abs(x1 - x0), 6).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, y, z);

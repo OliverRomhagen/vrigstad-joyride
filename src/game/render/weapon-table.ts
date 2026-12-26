@@ -8,8 +8,12 @@ import type { WeaponId } from '#game/sim/shots';
 import type { GunsInHand } from './gun-models';
 import { INK_FLAG } from './ink-flag';
 
-/** from the hand's frame (barrel down −y, top towards −z) to lying on its side, barrel north and top east, side up */
-const ON_ITS_SIDE = new THREE.Matrix4().set(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
+/**
+ * from the hand's frame (barrel down −y, top towards −z, its right +x) to lying on its right side, barrel north and top
+ * east, or on its left, top west: a gun lies on the side that sticks out less, so it never rests on its glass
+ */
+const ON_ITS_RIGHT = new THREE.Matrix4().set(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1),
+  ON_ITS_LEFT = new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 /** each lies aslant, barrel north-west into the pavilion and grip towards you: so a long gun fits the bench's depth (rad) */
 const LIE_YAW_RAD = Math.PI / 3;
 /** how near the table its guns are first built, one a frame (m): their models are shared with the hand's */
@@ -40,8 +44,9 @@ export class WeaponTable {
     const p = this.slots[i],
       look = this.guns.look(p.item as WeaponId);
     if (!look) return;
-    const mesh = new THREE.Group();
-    look.model.quaternion.setFromRotationMatrix(ON_ITS_SIDE);
+    const mesh = new THREE.Group(),
+      own = new THREE.Box3().setFromObject(look.model, true); // in the hand's frame, before it is laid down
+    look.model.quaternion.setFromRotationMatrix(own.max.x > -own.min.x ? ON_ITS_LEFT : ON_ITS_RIGHT);
     mesh.add(look.model);
     mesh.rotation.y = LIE_YAW_RAD;
     mesh.updateMatrixWorld(true);
