@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
-import type { BoxPart } from '#game/box-part';
-import { allParts, type CastPerson, castParts, INK, refined, SKIN_SHADE } from '#game/cast/body';
+import { type BoxPart, TaperTo } from '#game/box-part';
+import { allParts, type CastPerson, castParts, INK, mirrored, refined, SKIN_SHADE } from '#game/cast/body';
 import { KIOSK_KEEPER_IN_GAME, KIOSK_KEEPER_NIGHT, KioskSide, kioskKeeper, kioskSideAt } from '#game/cast/kiosk-keeper';
 
 const top = (parts: BoxPart[]) => Math.max(...parts.map(p => p[4] + p[1] / 2));
@@ -110,5 +110,39 @@ describe('the kiosk keeper', () => {
     expect([kioskKeeper().id, KIOSK_KEEPER_NIGHT.id]).toEqual(['kiosk-keeper', 'kiosk-keeper-night']);
     expect(castParts(kioskKeeper()).face.length).toBeGreaterThan(0);
     expect(castParts(KIOSK_KEEPER_NIGHT).face.length).toBeGreaterThan(0);
+  });
+});
+
+describe('a tapered box through the builder', () => {
+  const tuft: BoxPart = [
+    0.1,
+    0.05,
+    0.08,
+    0.06,
+    0.5,
+    0,
+    '#45423e',
+    { to: TaperTo.X_PLUS, tip: [0.3, 0.4], lean: [0.01, -0.02, 0.03] },
+  ];
+
+  it('mirrors to point and lean the other way along x', () => {
+    const [, other] = mirrored(tuft);
+    expect(other).toEqual([
+      0.1,
+      0.05,
+      0.08,
+      -0.06,
+      0.5,
+      0,
+      '#45423e',
+      { to: TaperTo.X_MINUS, tip: [0.3, 0.4], lean: [-0.01, -0.02, 0.03] },
+    ]);
+  });
+
+  it('keeps its taper when the cast lifts a dark colour', () => {
+    const big: BoxPart = [0.5, 0.5, 0.5, 0, 1, 0, '#000000', { to: TaperTo.UP, tip: [0.5, 0.5] }];
+    const out = refined(big);
+    expect(out[6]).not.toBe('#000000');
+    expect(out[7]).toEqual({ to: TaperTo.UP, tip: [0.5, 0.5] });
   });
 });
