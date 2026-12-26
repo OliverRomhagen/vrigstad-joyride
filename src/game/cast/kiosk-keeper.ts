@@ -142,7 +142,7 @@ const NIGHT_BODY: CastBody = {
     [0.09, 0.07, 0.01, 0.58, 1.15, 0.275, '#f4f1ea'], // and the kiosk's biggest price sticker
     [0.13, 0.24, 0.22, -0.33, 1.22, 0.15, '#45403a'], // the other arm down to the counter,
     [0.32, 0.1, 0.13, -0.21, 1.106, 0.31, '#45403a'], // the forearm across it: she leans in
-    [0.09, 0.07, 0.11, -0.02, 1.094, 0.31, SKIN], // its underside 5 mm over the sleeve's, not 1 mm
+    [0.09, 0.07, 0.11, -0.02, 1.094, 0.31, SKIN], // its underside 3 mm over the sleeve's, not 1 mm under it
   ],
 };
 
