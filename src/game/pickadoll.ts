@@ -924,7 +924,9 @@ export class Pickadoll {
 
   /** Whether the range can lend you `weapon`: one there is, and not another character's own in its place. */
   canBorrow(weapon: string): boolean {
-    return this.arsenal.some(i => WEAPONS[i].id === weapon);
+    // a plain loop: the table asks for each of its guns every frame
+    for (const i of this.arsenal) if (WEAPONS[i].id === weapon) return true;
+    return false;
   }
 
   /**
