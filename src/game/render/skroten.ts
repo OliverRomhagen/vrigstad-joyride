@@ -109,6 +109,7 @@ const SIP_EVERY_S = 7,
   SIP_FIRST_S = 1.5, // the first, this long after he stops
   SIP_RAISE_S = 0.6,
   SIP_HOLD_S = 1,
+  SIP_S = 2 * SIP_RAISE_S + SIP_HOLD_S, // a whole sip: up, drinking and down
   SIP_STILL_PACE = 0.25, // standing: slower than this share of his pace
   SIP_POSE = { shoulder: [-0.72, 0.49, 0.29], elbow: -0.48, wrist: [0.65, -0.17, -0.18] } as const;
 const MUG_SIDES = 12; // round enough to read as round, few enough for the cast's blocky look
@@ -192,7 +193,7 @@ export class SkrotenMeshes {
   private readonly leaf = new THREE.Group(); // the gate's, as it stands when shut
   private readonly door = new THREE.Group(); // the hut's, at its hinge
   private readonly doorIn: { x: number; z: number }; // the way into the hut through its door, in the world (a unit vector)
-  private sipS = 0; // his sips' cycle (s)
+  private sipS = SIP_EVERY_S - SIP_FIRST_S; // his sips' cycle (s)
   private leafDropM = 0; // how much lower the ground lies where the leaf stands open than where it stands shut
   private ownerH = 0;
   private readonly middle = yardToWorld(0, YARD.depth / 2);
@@ -588,7 +589,9 @@ export class SkrotenMeshes {
     this.door.rotation.y = DOOR_OPEN_RAD * smooth(o.door); // out, towards the yard
     // lowered as his legs swing, so a foot stays on the ground; his blob shadow, on `n`, stays where it is. Through his
     // door, he steps where he's drawn, in from his spot outside
-    walker.root.position.y = -this.stride.step({ x, z }, dt);
+    _stepAt.x = x;
+    _stepAt.z = z;
+    walker.root.position.y = -this.stride.step(_stepAt, dt);
     hips.rotation.z = WADDLE_RAD * this.stride.roll;
     let pitch = -LEAN_BACK_RAD * this.stride.pace,
       working = false;
@@ -633,7 +636,9 @@ export class SkrotenMeshes {
     rig.walking.visible = free;
     rig.working.visible = working;
     // a sip now and then, standing; the first a while after he stops
-    if (o.cup && this.stride.pace < SIP_STILL_PACE) this.sipS += dt;
+    // a sip begun plays out, even if he sets off or is called away mid-sip, so his arm never drops in one frame
+    const sipping = this.sipS % SIP_EVERY_S < SIP_S;
+    if (o.cup && (this.stride.pace < SIP_STILL_PACE || sipping)) this.sipS += dt;
     else this.sipS = SIP_EVERY_S - SIP_FIRST_S;
     const lift = sipLift(this.sipS % SIP_EVERY_S);
     const { shoulder: sh, elbow, wrist: wr } = SIP_POSE;
@@ -647,7 +652,7 @@ export class SkrotenMeshes {
 function sipLift(t: number) {
   if (t < SIP_RAISE_S) return smooth(t / SIP_RAISE_S);
   if (t < SIP_RAISE_S + SIP_HOLD_S) return 1;
-  if (t < 2 * SIP_RAISE_S + SIP_HOLD_S) return 1 - smooth((t - SIP_RAISE_S - SIP_HOLD_S) / SIP_RAISE_S);
+  if (t < SIP_S) return 1 - smooth((t - SIP_RAISE_S - SIP_HOLD_S) / SIP_RAISE_S);
   return 0;
 }
 
@@ -1014,6 +1019,7 @@ function platPelleAround(cast: THREE.Group): THREE.Group {
 }
 
 const _drawnAt: Pose = { x: 0, z: 0, h: 0 }; // Plåt-Pelle where he is drawn this frame
+const _stepAt = { x: 0, z: 0 }; // where he steps this frame: there, or in his hut's door
 // the matrix that places a model at (x, y, z), turned about y, then tilted about its length
 const _q = new THREE.Quaternion(),
   _e = new THREE.Euler(0, 0, 0, 'YXZ'),
