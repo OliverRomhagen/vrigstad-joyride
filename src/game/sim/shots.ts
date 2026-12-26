@@ -5,9 +5,10 @@ import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
 import { GUN_BUILDS, gunTraits } from './gun-builds';
+import { type GunStats, gunStats } from './gun-stats';
 import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
 import { type StandingTarget, SurfaceKind } from './physics-world';
-import { Landing, type SplatDef, shotOf } from './splat';
+import { shotOf } from './splat';
 
 // the ids live in weapon-id.ts, so the builds can name them while the weapons read the builds (gunTraits)
 import { WeaponId } from './weapon-id';
@@ -43,204 +44,115 @@ export interface Weapon extends AmmoRule {
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
 
-// the moose rifle's splat, shared with Kaparen's Tysta Tora, which was made from one
-const ALGSTUDSARE_SPLAT: SplatDef = {
-  radiusM: 1.026, // the 200 N·s it was tuned to
-  blots: 1,
-  fanRad: 0,
-  speedMs: 912,
-  beatS: 1.4,
-  burst: 1,
-  landing: Landing.BLOT,
-};
+/**
+ * A built gun's numbers, from its parts (gun-stats.ts): its shot (shotOf) and what else its parts set. A weapon with no
+ * build, or one whose parts refuse to go together, throws here, so the game fails as it loads instead of firing a gun
+ * nobody built.
+ */
+function builtStats(id: WeaponId): GunStats {
+  const build = GUN_BUILDS[id];
+  if (!build) throw new Error(`Weapon ${id} has no build`);
+  const { stats, refusal } = gunStats(build);
+  if (!stats) throw new Error(`Weapon ${id}'s build is refused: ${refusal}`);
+  return stats;
+}
+
+/** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
+function built(id: WeaponId) {
+  const { splat, auto, bounces, scope, scatterNearM, twoHanded } = builtStats(id);
+  return {
+    ...shotOf(splat),
+    auto,
+    bounces,
+    scope,
+    scatterNearM,
+    ...(twoHanded && { twoHanded: true as const }), // left out, not false, for a one-handed gun (`'twoHanded' in`)
+  };
+}
 
 /**
  * The pistol ladder from #17, a scatter gun, the village-built bazooka, a minigun, a legendary, a pistol that fires as
- * fast as a real one, two rifles with a scope and two throwables.
+ * fast as a real one, two rifles with a scope and two throwables. The guns with a build (GUN_BUILDS) take their numbers
+ * from its parts.
  */
 export const WEAPONS = [
+  // its seven peas rain near a target: the twist
   {
     id: WeaponId.ARTPUFFRA,
     name: 'Ärtpuffra',
-    ...shotOf({
-      radiusM: 0.16,
-      blots: 7,
-      fanRad: 0.012,
-      speedMs: 32,
-      beatS: 0.08,
-      burst: 1,
-      landing: Landing.RAIN,
-    }),
-    auto: false,
+    ...built(WeaponId.ARTPUFFRA),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 2.5,
     ammo: null,
   },
+  // near the Luftgevär's crispness, under it so the scoped rifle is still the step up: at 84 m/s a shot hung in the air
+  // long enough to lead a mover by a body's width, which played loose. The lob is the pea guns' to keep
   {
     id: WeaponId.PICKADOLL,
     name: 'Pickadoll',
-    ...shotOf({
-      radiusM: 0.6,
-      blots: 1,
-      fanRad: 0.006,
-      // near the Luftgevär's crispness, under it so the scoped rifle is still the step up: at 84 m/s a shot hung in the
-      // air long enough to lead a mover by a body's width, which played loose. The lob is the pea guns' to keep
-      speedMs: 160,
-      beatS: 0.1,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.PICKADOLL),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
     ammo: null,
   },
-  {
-    id: WeaponId.KPISTEN,
-    name: 'Kpisten',
-    ...shotOf({
-      radiusM: 0.51,
-      blots: 1,
-      fanRad: 0.015,
-      speedMs: 160, // as the Pickadoll's
-      beatS: 0.4,
-      burst: 3,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
-    blastM: 0,
-    bounces: 0,
-    thrown: false,
-    fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
-    ammo: null,
-  },
+  // three at a pull, as fast as the Pickadoll's
+  { id: WeaponId.KPISTEN, name: 'Kpisten', ...built(WeaponId.KPISTEN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
+  // its pellets work close up: the gain is the feel, a crack and not a lob
   {
     id: WeaponId.HAGELBOSSA,
     name: 'Hagelbössa',
-    ...shotOf({
-      radiusM: 0.51,
-      blots: 8,
-      fanRad: 0.09,
-      speedMs: 110, // its pellets work close up: the gain is the feel, a crack and not a lob
-      beatS: 0.8,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.HAGELBOSSA),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
     ammo: null,
-    twoHanded: true,
   },
-  {
-    id: WeaponId.MINIGUN,
-    name: 'Minigun',
-    ...shotOf({
-      radiusM: 0.44,
-      blots: 1,
-      fanRad: 0.055,
-      speedMs: 384, // a fast shot, so the stream reads as a line of streaks
-      beatS: 0.03,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: true,
-    blastM: 0,
-    bounces: 0,
-    thrown: false,
-    fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
-    ammo: null,
-    twoHanded: true,
-  },
+  // a fast shot, so the stream reads as a line of streaks
+  { id: WeaponId.MINIGUN, name: 'Minigun', ...built(WeaponId.MINIGUN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
   // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards: its build's
   // super scope has the aerial (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
-  // trigger
+  // trigger. Its blot is just over STAGGER_BELOW_NS, so a body hit still throws, as at its tuned 12 N·s
   {
     id: WeaponId.GULDARTPUFFRA,
     name: 'Guldärtpuffran',
-    ...shotOf({
-      radiusM: 0.402, // just over STAGGER_BELOW_NS, so a body hit still throws, as at its tuned 12 N·s
-      blots: 1,
-      fanRad: 0.012,
-      speedMs: 30,
-      beatS: 0.2,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.GULDARTPUFFRA),
     blastM: 0,
-    bounces: 3,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
     ammo: null,
-    twoHanded: true,
   },
-  // rifles with a scope: slow to fire, and they go where the cross is. The air rifle is the gentle one
+  // rifles with a scope: slow to fire, and they go where the cross is. The air rifle is the gentle one: a 0.51 m blot
+  // kept its old 24 N·s, but read too big for an air rifle in the playtest, where 0.35 m looked right. Its push follows
+  // the blot down, so a body hit now staggers instead of throwing; 0.36 m, which looks the same, keeps a headshot just
+  // over STAGGER_BELOW_NS, so the scope still pays: 8.6 N·s, 12.9 on the head
   {
     id: WeaponId.LUFTGEVAR,
     name: 'Luftgevär',
-    ...shotOf({
-      // 0.51 m kept its old 24 N·s, but read too big for an air rifle in the playtest, where 0.35 m looked right. Its
-      // push follows the blot down, so a body hit now staggers instead of throwing; 0.36 m, which looks the same,
-      // keeps a headshot just over STAGGER_BELOW_NS, so the scope still pays: 8.6 N·s, 12.9 on the head
-      radiusM: 0.36,
-      blots: 1,
-      fanRad: 0.001,
-      speedMs: 204,
-      beatS: 0.7,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.LUFTGEVAR),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 3,
-    scatterNearM: 0,
     ammo: null,
-    twoHanded: true,
   },
-  // the sniper of #17: a moose rifle
+  // the sniper of #17: a moose rifle, its blot the 200 N·s it was tuned to
   {
     id: WeaponId.ALGSTUDSARE,
     name: 'Älgstudsare',
-    ...shotOf(ALGSTUDSARE_SPLAT),
-    auto: false,
+    ...built(WeaponId.ALGSTUDSARE),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 8,
-    scatterNearM: 0,
     ammo: null,
-    twoHanded: true,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
   // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
-    // the same splat, so it hits as the Älgstudsare does even when that is retuned; its bolt is slower to work
-    ...shotOf({ ...ALGSTUDSARE_SPLAT, beatS: 1.8 }),
+    // the Älgstudsare's splat from its parts, so it hits as that does even when that is retuned; its bolt is slower to work
+    ...shotOf({ ...builtStats(WeaponId.ALGSTUDSARE).splat, beatS: 1.8 }),
     streakM: 0, // suppressed: no streak gives away where the shot came from
     auto: false,
     blastM: 0,
