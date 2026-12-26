@@ -72,6 +72,15 @@ describe('a tapered box', () => {
     }
   });
 
+  it('leans only across its length: a lean along it would turn the box inside out', () => {
+    const g = models.boxGeo([
+        [0.2, 0.1, 0.2, 0, 0, 0, '#808080', { to: TaperTo.UP, tip: [0.5, 0.5], lean: [0, -0.5, 0] }],
+      ]),
+      top = corners(g).filter(v => v[1] > 0);
+    expect(top).toHaveLength(18); // its tip face and the top halves of its sides
+    for (const [, y] of top) expect(y).toBeCloseTo(0.05);
+  });
+
   it('has one flat normal per face, of unit length, facing out of its middle', () => {
     const g = models.boxGeo([
         [0.2, 0.2, 0.2, 0, 0, 0, '#808080', { to: TaperTo.X_MINUS, tip: [0.4, 0.6], lean: [0, -0.02, 0] }],

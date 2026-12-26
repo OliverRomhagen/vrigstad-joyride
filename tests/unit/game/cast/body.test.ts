@@ -139,6 +139,11 @@ describe('a tapered box through the builder', () => {
     ]);
   });
 
+  it('mirrors a taper with no lean, which stays without one', () => {
+    const [, other] = mirrored([0.1, 0.05, 0.08, 0.06, 0.5, 0, '#45423e', { to: TaperTo.UP, tip: [0.3, 0.4] }]);
+    expect(other[7]).toEqual({ to: TaperTo.UP, tip: [0.3, 0.4] });
+  });
+
   it('keeps its taper when the cast lifts a dark colour', () => {
     const big: BoxPart = [0.5, 0.5, 0.5, 0, 1, 0, '#000000', { to: TaperTo.UP, tip: [0.5, 0.5] }];
     const out = refined(big);
