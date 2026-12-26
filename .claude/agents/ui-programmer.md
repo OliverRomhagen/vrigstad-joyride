@@ -17,7 +17,7 @@ You can't run git either, so a commit or a branch name alone shows you nothing. 
 - **Hot loop:** the game writes HUD values when they change, not every frame. No DOM reads that force layout inside the loop; no `innerHTML` rebuilds per frame.
 - **Strings into HTML:** `textContent` for anything not constant (`security-engineer` has the details).
 - **Input:** keyboard, touch and gamepad all work; focus doesn't get stuck in a menu so the car keeps steering; touch buttons don't trigger browser zoom or scroll.
-- **A workshop screen closes itself** every frame when the player can't stay at it (moved off its spot, in a car, wanted, a title card showing), as `settle()` in `src/game/garage.ts` and `settleWorkshop()` in `src/game/rc-lab.ts` do: `WorkshopScreen` doesn't, and keys it doesn't take (W, R) still reach the game behind it.
+- **A workshop screen closes itself** every frame when the player can't stay at it, as `settle()` in `src/game/garage.ts` does (the car leaves the lift, the police come, Skroten closes) and `settleWorkshop()` in `src/game/rc-lab.ts` does (moved off its spot, in a car or indoors, a title card showing, the toy broken): `WorkshopScreen` doesn't, and keys it doesn't take (W, R) still reach the game behind it.
 - **Every state** the design lists (hidden, disabled, first time, error) is handled, not just the happy path. Where the design is unclear, name the question for `ux-designer`.
 - **Accessibility:** real buttons, labels, `aria-live` for toasts, reduced motion respected (`accessibility-specialist`).
 - **Smoke tests:** a new screen or button that a smoke step uses gets a field in the test hook if it needs one (`AGENTS.md`, Tests).
