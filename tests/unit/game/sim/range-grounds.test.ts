@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inFrontOf, PICKUP_REACH_M } from '#game/sim/pickups';
-import { HILL_FEET } from '#game/sim/range-hills';
+import { HILL_FEET, rangeHillAt } from '#game/sim/range-hills';
 import { GALLERY_SPOT } from '#game/sim/shooting-gallery';
 import {
   BANK,
@@ -17,6 +17,7 @@ import {
   MOOSE_SCREENS,
   MOVERS,
   OUTHOUSE,
+  outsideClearingM,
   PARKING,
   PAVILION,
   PAVILION_DOOR_WALLS,
@@ -29,6 +30,7 @@ import {
   TARGET,
   TRACK,
   WOODPILE,
+  WORN_PATHS,
   withPathRoundRange,
 } from '#game/sim/shooting-range';
 import { WEAPON_TABLE } from '#game/sim/weapon-table';
@@ -200,6 +202,15 @@ describe("the range's trees", () => {
     for (const [x, z] of points) expect(keepsTreesOut(x, z), `${x}, ${z}`).toBe(true);
   });
 
+  it('keep off the earthworks: every bank’s foot, its flanks at their widest, lies inside the clearing', () => {
+    for (const [k, { a0, a1, d0, d1 }] of HILL_FEET.entries())
+      for (let a = a0; a <= a1 + 1e-9; a += (a1 - a0) / 40)
+        for (let d = d0; d <= d1 + 1e-9; d += (d1 - d0) / 80) {
+          const p = rangeAt(a, d);
+          expect(outsideClearingM(p.x, p.z), `hill ${k} at ${a.toFixed(1)}, ${d.toFixed(1)}`).toBe(0);
+        }
+  });
+
   it('grow well outside the clearing, beside the lanes and behind the firing line', () => {
     for (const p of [rangeAt(60, 50), rangeAt(0, -80)]) expect(keepsTreesOut(p.x, p.z), `${p.x}, ${p.z}`).toBe(false);
   });
@@ -212,6 +223,25 @@ describe("the range's trees", () => {
     const spots = [...inA, 1.1, ...outA, 0.9, ...inB, 1.3, ...outB, 1.2];
     expect(clearOfRange(spots)).toEqual([...outA, 0.9, ...outB, 1.2]);
     expect(clearOfRange([])).toEqual([]);
+  });
+});
+
+describe("the range's worn paths", () => {
+  it('keep off the earthworks, their whole width', () => {
+    for (const [k, { points, widthM }] of WORN_PATHS.entries())
+      for (let i = 0; i + 1 < points.length; i++) {
+        const [a0, d0] = points[i],
+          [a1, d1] = points[i + 1],
+          len = Math.hypot(a1 - a0, d1 - d0),
+          // the path's sides: half its width either side of its line, square to it
+          sa = (-(d1 - d0) / len) * (widthM / 2),
+          sd = ((a1 - a0) / len) * (widthM / 2);
+        for (let t = 0; t <= 1; t += 0.25 / len)
+          for (const side of [-1, 0, 1]) {
+            const p = rangeAt(a0 + (a1 - a0) * t + side * sa, d0 + (d1 - d0) * t + side * sd);
+            expect(rangeHillAt(p.x, p.z), `path ${k}, leg ${i}, at ${t.toFixed(2)}`).toBe(0);
+          }
+      }
   });
 });
 

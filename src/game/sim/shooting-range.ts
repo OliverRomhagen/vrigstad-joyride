@@ -460,16 +460,20 @@ export interface RangeRect {
  */
 /** half the clearing's width across the backstop's foot, its flanks at their widest included (m) */
 const BACKSTOP_CLEAR_HALF_M = 22;
+/** how far down the lanes the wide clearing runs before it narrows to the strip: past the side banks' far feet (m) */
+const WIDE_CLEAR_TO_M = 115;
+/** how far down the lanes the clearing ends: past the strip's end, behind the backstop's back foot (m) */
+const CLEAR_TO_M = STRIP_M - FIRING_LINE_IN_M + 4;
 export const CLEARING: readonly RangeRect[] = [
-  { acrossFromM: -40, acrossToM: 24, downFromM: -28, downToM: 112 },
+  { acrossFromM: -40, acrossToM: 24, downFromM: -28, downToM: WIDE_CLEAR_TO_M },
   { acrossFromM: 24, acrossToM: 37, downFromM: -28, downToM: -4 },
-  { acrossFromM: -9, acrossToM: 9, downFromM: 112, downToM: STRIP_M - FIRING_LINE_IN_M + 2 },
+  { acrossFromM: -9, acrossToM: 9, downFromM: WIDE_CLEAR_TO_M, downToM: CLEAR_TO_M },
   // the backstop's whole foot, the pit's ends and the flagpole: the way round behind the pit's wall stays open
   {
     acrossFromM: -BACKSTOP_CLEAR_HALF_M,
     acrossToM: BACKSTOP_CLEAR_HALF_M,
     downFromM: BANK_FOOT_DOWN_M - 4,
-    downToM: STRIP_M - FIRING_LINE_IN_M + 2,
+    downToM: CLEAR_TO_M,
   },
 ];
 

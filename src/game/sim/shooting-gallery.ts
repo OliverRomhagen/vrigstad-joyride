@@ -62,7 +62,7 @@ const RANGE_STEPS_M = [20, 40, 60, 85] as const;
 const LIT_TIMES = 2;
 
 /**
- * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its west end,
+ * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its right-hand end,
  * is inside, the nearest board, 10 m out, too
  */
 const RANGE_LEAVE_M = 12;

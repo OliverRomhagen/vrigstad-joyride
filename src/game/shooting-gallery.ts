@@ -116,7 +116,7 @@ export interface ShootingGalleryDeps {
   /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends */
   /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends; practice lends one you pick */
   weapons: { lend(): void; giveBack(): void; borrow(weapon: string): boolean; putBack(): void };
-  /** practice is over, by `practice off`, leaving the range or Gripen!: the skjutbanan mode ends with it */
+  /** practice is over, by `practice off`, leaving the range, getting into a car or Gripen!: the skjutbanan mode ends with it */
   practiceEnded(): void;
   records: Pick<RecordsStore, 'offer' | 'best'>;
   rnd: Rnd; // the end lines' own stream
@@ -299,13 +299,19 @@ export class ShootingGallery {
       if (why) this.g.toast(why.text, 2);
       else this.begin();
     }
+    const hadRound = !!this.round;
     this.stepRound(dt);
     // the round first, so leaving the range gives back what it lent before practice takes its own
     const { game, player } = this.g;
-    // Gripen! says it; walking off and the police coming each have their line
-    if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || offGrounds(player.x, player.z))) {
+    // a round that ended this step said so: its void line isn't covered by practice's
+    const isRoundJustOver = hadRound && !this.round;
+    // Gripen! says it; walking off and the police coming each have their line, and getting into a car is walking off:
+    // practice is on foot, as the command is, or the range's guns would drive all over its wide grounds
+    const isLeaving = game.inCar || offGrounds(player.x, player.z);
+    if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || isLeaving)) {
       this.endPractice();
-      if (!game.titleCardT) this.g.toast(this.g.stars > 0 ? PRACTICE_WANTED_LINE : PRACTICE_END_LINE, PRACTICE_TOAST_S);
+      if (!game.titleCardT && !isRoundJustOver)
+        this.g.toast(this.g.stars > 0 ? PRACTICE_WANTED_LINE : PRACTICE_END_LINE, PRACTICE_TOAST_S);
     }
   }
 

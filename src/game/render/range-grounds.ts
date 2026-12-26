@@ -247,7 +247,7 @@ export class RangeGroundsMeshes {
 
 /**
  * The cottage about its middle at ground level, as two geometries: a stone footing, falu-red walls with white corners, two windows on each
- * long side, a blue door on its east gable under a set of antlers, a chimney, and a gable roof (ridge along x).
+ * long side, a blue door on its left-hand gable under a set of antlers, a chimney, and a gable roof (ridge along x).
  */
 function clubhouse(boxGeo: RangeGroundsDeps['boxGeo']) {
   const c = CLUBHOUSE,
@@ -279,7 +279,7 @@ function clubhouse(boxGeo: RangeGroundsDeps['boxGeo']) {
         [winW, 0.06, 0.06, x, winY + 0.1, zf, TRIM],
       );
     }
-  // the door on the east gable, in the club's blue, framed white, with a brass knob
+  // the door on the left-hand gable (+x), in the club's blue, framed white, with a brass knob
   const doorX = w / 2,
     doorH = 2,
     doorY = c.plinthM + doorH / 2;
@@ -302,7 +302,7 @@ function clubhouse(boxGeo: RangeGroundsDeps['boxGeo']) {
   );
   for (const sz of [-1, 1])
     for (const t of [0.36, 0.5, 0.64]) parts.push([0.05, 0.12, 0.05, ax, ay + 0.28, sz * t, BONE]);
-  // the chimney through the ridge, west of the middle
+  // the chimney through the ridge, right of the middle
   parts.push([0.5, 1, 0.5, -1.5, c.ridgeM - 0.15, 0.4, BRICK]);
   // the roof: a gable over the walls, its eaves past them, and the gable ends' falu triangles under it
   const o = c.overhangM,
@@ -342,7 +342,7 @@ function clubhouse(boxGeo: RangeGroundsDeps['boxGeo']) {
   ];
 }
 
-/** The privy about its middle: falu red with white corners, a flat roof and a vent, its door on the east with a heart cut in it. */
+/** The privy about its middle: falu red with white corners, a flat roof and a vent, its door on the left (+x) with a heart cut in it. */
 function outhouse(): BoxPart[] {
   const o = OUTHOUSE,
     s = o.sizeM,
@@ -368,20 +368,20 @@ function outhouse(): BoxPart[] {
 }
 
 /**
- * A screen at an end of the moose's track, from its west end at x = 0: upright planks, every other one set back so the
- * ink draws them, a cap board, and a brace behind. Its outer edge steps down, as a spruce's outline: `outerWest` says
- * which end is outer.
+ * A screen at an end of the moose's track, from its right-hand end at x = 0: upright planks, every other one set back so the
+ * ink draws them, a cap board, and a brace behind. Its outer edge steps down, as a spruce's outline: `outerRight` says
+ * whether the right-hand end is the outer one.
  */
-function mooseScreen(widthM: number, heightM: number, thickM: number, outerWest: boolean): BoxPart[] {
+function mooseScreen(widthM: number, heightM: number, thickM: number, outerRight: boolean): BoxPart[] {
   const planks = 4,
     pw = widthM / planks,
     parts: BoxPart[] = [];
   for (let k = 0; k < planks; k++) {
-    const outer = outerWest ? k === 0 : k === planks - 1,
+    const outer = outerRight ? k === 0 : k === planks - 1,
       h = outer ? heightM - 0.4 : heightM;
     parts.push([pw, h, thickM, pw * (k + 0.5), h / 2, k % 2 ? 0.02 : 0, WOODS_GREEN]);
   }
-  const capFrom = outerWest ? pw : 0;
+  const capFrom = outerRight ? pw : 0;
   parts.push(
     [widthM - pw, 0.06, thickM + 0.06, capFrom + (widthM - pw) / 2, heightM + 0.03, 0, BOARDS],
     [0.1, heightM - 0.3, 0.1, widthM / 2, (heightM - 0.3) / 2, thickM / 2 + 0.3, BOARDS], // the brace, behind, away from the shooters
