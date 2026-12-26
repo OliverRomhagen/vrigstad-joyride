@@ -2,7 +2,7 @@
 // together again, part by part or as a ready-made build, and Prova gives it back to you built that way (Pickadoll.fit).
 // The body stays in the vise: it is the frame every other part mounts on, so taking the gun apart lays the rest on the
 // mat, and picking another body moves the parts on the gun across to it. Parts cost nothing here, as a toy's build mode.
-// No three.js, no DOM: the screen is gun-bench-hud.ts, the bench and the gun in its vise render/gun-bench.ts.
+// No three.js, no DOM: the screen is gun-bench-stand.ts, the bench and the gun in its vise render/gun-bench.ts.
 import {
   GUN_BUILDS,
   GunBarrel,
@@ -399,15 +399,15 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
       label: string,
       of: (s: GunStats) => number,
       top: number,
-      fmt: (n: number) => string,
+      fmt: (n: number, s: GunStats) => string,
       higher = true,
     ): WorkshopStat => {
       const a = of(from),
         b = to ? of(to) : null;
       return {
         label,
-        from: fmt(a),
-        to: b === null ? NO_NUMBER : fmt(b),
+        from: fmt(a, from),
+        to: b === null || !to ? NO_NUMBER : fmt(b, to),
         fromShare: Math.min(1, a / top),
         toShare: b === null ? 0 : Math.min(1, b / top),
         better: b !== null && (higher ? b >= a : b <= a),
@@ -418,7 +418,7 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
         'Shots a second',
         s => s.splat.burst / s.splat.beatS,
         BAR_SHOTS_PER_S,
-        n => `${n.toFixed(1)}${to?.auto ? ' auto' : ''}`,
+        (n, s) => `${n.toFixed(1)}${s.auto ? ' auto' : ''}`,
       ),
       row(
         'Pellets a pull',
@@ -518,7 +518,7 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
   // puts `part` in `shelf`'s slot; a part that fills a slot the gun couldn't fire without moves on to the next one off
   private fit(shelf: PartShelf, part: string) {
     const v = this.vise;
-    if (!v) return;
+    if (!v || v[shelf] === part) return; // already in: nothing to build again
     const wasOff = shelf !== BenchShelf.BODY && v[shelf] === null;
     this.vise = { ...v, [shelf]: part };
     if (wasOff) this.shelf = this.firstOff() ?? this.shelf;

@@ -19,7 +19,11 @@ import { WorkshopScreen } from './workshop-screen';
 const BENCH_REACH_M = 1.1;
 /** where opening the bench puts you: east of the vise and a step out from it, facing it, out of the close-up's way */
 const STAND_EAST_M = 1.9,
-  STAND_OUT_M = 0.7;
+  STAND_OUT_M = 0.7,
+  STAND_X = GUN_BENCH.x + STAND_EAST_M,
+  STAND_Z = GUN_BENCH.z + STAND_OUT_M;
+/** how far from where it put you the bench lets you move before it closes (m): a walk away, or a respawn, ends it */
+const STAND_SLACK_M = 0.5;
 /** the gun the range lends you at the bench when the one in your hand isn't one it works on */
 const LENT_GUN = WeaponId.HAGELBOSSA;
 /** The body's class while the bench is open (the game's page, game.css): hides the HUD and the prompt. */
@@ -33,6 +37,12 @@ const BenchRefusalCode = {
   NO_GUN: 'no-gun',
 } as const;
 
+/** The screen's ways out, as their buttons' data-act. */
+const BenchLeave = {
+  TRY: 'try',
+  CANCEL: 'cancel',
+} as const;
+
 const KEYS =
   '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd><span lang="sv">Prova</span></span><span><kbd>Esc</kbd><span lang="sv">Avbryt</span></span>';
 
@@ -42,10 +52,11 @@ export interface GunBenchStandDeps {
   canvas: Pick<HTMLElement, 'focus'>;
   body: HTMLElement;
   panels: Pick<Panels, 'register' | 'open' | 'close'>;
-  commands: Pick<Commands, 'register' | 'run'>;
-  game: Pick<GameState, 'inCar' | 'inventory'>;
-  player: { x: number; z: number; h: number };
-  view: { camYaw: number };
+  commands: Pick<Commands, 'register' | 'execute'>;
+  game: Pick<GameState, 'inCar' | 'inventory' | 'titleCardT'>;
+  player: { x: number; z: number };
+  /** puts you on foot at (x, z) facing h, stopped, the camera behind you */
+  standAt(x: number, z: number, h: number): void;
   stars(): number;
   weapons: {
     buildOf(weapon: WeaponId): GunBuild | undefined;
@@ -90,13 +101,16 @@ export class GunBenchStand {
       keys: KEYS,
       leave: [
         {
-          id: 'try',
+          id: BenchLeave.TRY,
           label: 'Prova',
           lang: 'sv',
           pressedByEnter: true,
           act: () => {
             const said = bench.tryOn();
-            if (!said) return;
+            if (!said) {
+              g.toast('That build won’t go on this gun.', 3);
+              return;
+            }
             this.tried++;
             g.refitted();
             g.toast(said, 3);
@@ -104,7 +118,7 @@ export class GunBenchStand {
           disabled: () => !!bench.refusal,
         },
         // closing is all it does: the gun stays as you brought it
-        { id: 'cancel', label: 'Avbryt', lang: 'sv', act: () => {} },
+        { id: BenchLeave.CANCEL, label: 'Avbryt', lang: 'sv', act: () => {} },
       ],
     });
     g.commands.register('bench', {
@@ -121,7 +135,11 @@ export class GunBenchStand {
   get offer(): Offer | null {
     const { game, player } = this.g;
     if (this.bench.isOpen || game.inCar || this.g.stars() > 0) return null;
-    return Math.hypot(player.x - GUN_BENCH.x, player.z - GUN_BENCH.z) < BENCH_REACH_M ? this.offerOpen : null;
+    // at the vise, or still where the bench put you last, so it opens again after Prova or Avbryt
+    const near =
+      Math.hypot(player.x - GUN_BENCH.x, player.z - GUN_BENCH.z) < BENCH_REACH_M ||
+      Math.hypot(player.x - STAND_X, player.z - STAND_Z) < BENCH_REACH_M;
+    return near ? this.offerOpen : null;
   }
 
   /** What the test hook reads: whether the bench is open, on which gun, how many needed parts are off, and builds tried. */
@@ -131,9 +149,23 @@ export class GunBenchStand {
 
   /** Each frame: the screen, the gun in the vise, and while the bench is open the camera close on it. */
   update(camera: THREE.PerspectiveCamera) {
+    this.settle();
     this.screen.update();
     this.g.view3d.draw(this.bench.shown, this.bench.weapon, this.g.now());
     if (this.bench.isOpen) this.g.view3d.placeCamera(camera);
+  }
+
+  // the bench closes once you can't stay at it: in a car, wanted, caught or knocked out, or moved off where it put you
+  private settle() {
+    if (!this.bench.isOpen) return;
+    const { game, player } = this.g;
+    if (
+      game.inCar ||
+      this.g.stars() > 0 ||
+      game.titleCardT > 0 ||
+      Math.hypot(player.x - STAND_X, player.z - STAND_Z) > STAND_SLACK_M
+    )
+      this.bench.close();
   }
 
   private open() {
@@ -147,7 +179,8 @@ export class GunBenchStand {
     if (held && onBench(held)) weapon = held;
     else {
       // the range lends it, as its table would: `practice` keeps what you had to give back when you leave the range
-      commands.run(`practice ${LENT_GUN}`, 'input');
+      const lent = commands.execute(`practice ${LENT_GUN}`, 'input');
+      if (!lent.ok) return lent;
       if (game.inventory.held !== LENT_GUN)
         return refuse(BenchRefusalCode.NO_GUN, 'The range has no gun to lend you now.');
       weapon = LENT_GUN;
@@ -155,10 +188,7 @@ export class GunBenchStand {
     const build = weapons.buildOf(weapon);
     if (!build) return refuse(BenchRefusalCode.NO_GUN, 'That gun isn’t built from parts.');
     // a step aside, facing the vise, so the close-up camera sees past you
-    player.x = GUN_BENCH.x + STAND_EAST_M;
-    player.z = GUN_BENCH.z + STAND_OUT_M;
-    player.h = -Math.PI / 2;
-    this.g.view.camYaw = player.h;
+    this.g.standAt(STAND_X, STAND_Z, -Math.PI / 2);
     const name = WEAPONS.find(w => w.id === weapon)?.name ?? weapon;
     this.bench.open({ weapon, name, build }, b => weapons.fit(weapon, b));
     this.bench.setShelf(BenchShelf.BUILDS);

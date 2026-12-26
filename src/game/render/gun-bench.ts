@@ -5,7 +5,7 @@
 // build a beat apart. The close-up camera looks at it from in front. Rendering only: reads the bench's build.
 import * as THREE from 'three';
 import { partIn, type ViseBuild, wholeBuild } from '#game/gun-bench';
-import { GUN_BUILDS, type GunBuild, GunSlot } from '#game/sim/gun-builds';
+import { buildKey, GUN_BUILDS, type GunBuild, GunSlot } from '#game/sim/gun-builds';
 import { GUN_BENCH } from '#game/sim/shooting-range';
 import type { WeaponId } from '#game/sim/shots';
 import { glassMat, gunSlotModels, type SlotModel } from './gun-models';
@@ -15,6 +15,8 @@ import { mergeGeo, paintMat } from './models';
 
 /** how far a part off the gun waits from where it goes, out from the body's middle (m) */
 const EXPLODE_M = 0.22;
+/** how many builds' parts the bench keeps made: a few back and forth without building them again */
+const MODELS_KEPT = 6;
 /** a part going on takes this long to slide in (s), and one coming off this long to slide out: an exit is quicker */
 const IN_S = 0.2,
   OUT_S = 0.12;
@@ -57,8 +59,9 @@ interface Drawn {
   on: boolean;
   shareFrom: number; // 0 off (out at its explode spot) … 1 on, where the slide started
   shareTo: number;
-  startS: number; // when the slide starts (game time)
+  startS: number; // when the slide starts (the page's clock, s)
   lengthS: number;
+  drawnShare: number; // where it was last drawn, eased (0 off … 1 on), for a slide turned back halfway
   readonly out: THREE.Vector3; // its explode spot's offset, from where it goes
 }
 
@@ -68,6 +71,7 @@ const easeIn = (t: number) => t * t;
 export class GunBenchView {
   private readonly gun = new THREE.Group(); // the gun in the vise, in the workshop's frame turned onto the bench
   private readonly drawn = new Map<GunSlot, Drawn>();
+  private readonly modelsByBuild = new Map<string, Partial<Record<GunSlot, SlotModel>>>(); // by weapon and build, oldest first
   private shown: ViseBuild | null = null; // the build drawn, compared by object
   private last: GunBuild | null = null; // the last whole build in the vise: what a part off the gun is drawn as
   private readonly centre = new THREE.Vector3();
@@ -99,6 +103,7 @@ export class GunBenchView {
         shareTo: 0,
         startS: 0,
         lengthS: 0,
+        drawnShare: 0,
         out: new THREE.Vector3(),
       });
     }
@@ -117,6 +122,7 @@ export class GunBenchView {
       const t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1,
         eased = d.shareTo > d.shareFrom ? easeOutBack(t) : easeIn(t),
         share = d.shareFrom + (d.shareTo - d.shareFrom) * eased;
+      d.drawnShare = share;
       d.group.position.copy(d.out).multiplyScalar(1 - share);
     }
   }
@@ -137,6 +143,29 @@ export class GunBenchView {
     camera.lookAt(_look);
   }
 
+  // a build's parts, made once for the last few builds seen here: going back and forth between two parts builds neither
+  // again, and a build that falls out of the cache gives its geometry back
+  private slotModels(weapon: WeaponId, build: GunBuild): Partial<Record<GunSlot, SlotModel>> {
+    const key = `${weapon}:${buildKey(build)}`,
+      seen = this.modelsByBuild.get(key);
+    if (seen) {
+      this.modelsByBuild.delete(key); // to the back: the latest
+      this.modelsByBuild.set(key, seen);
+      return seen;
+    }
+    const made = gunSlotModels(weapon, build);
+    this.modelsByBuild.set(key, made);
+    for (const [old, models] of this.modelsByBuild) {
+      if (this.modelsByBuild.size <= MODELS_KEPT) break;
+      this.modelsByBuild.delete(old);
+      for (const m of Object.values(models)) {
+        m.paint.dispose();
+        m.glass?.dispose();
+      }
+    }
+    return made;
+  }
+
   // the build changed: every slot's part is made again from it, and each whose part came on, went off or changed slides
   private rebuild(vise: ViseBuild, weapon: WeaponId, nowS: number) {
     const whole = wholeBuild(vise);
@@ -153,7 +182,7 @@ export class GunBenchView {
       under: partIn(vise, GunSlot.UNDER) ? vise.under : fill.under,
       charm: partIn(vise, GunSlot.CHARM) ? vise.charm : fill.charm,
     };
-    const models = gunSlotModels(weapon, full),
+    const models = this.slotModels(weapon, full),
       bodyModel = models[GunSlot.BODY],
       bodyAt = bodyModel ? middleOf(bodyModel) : new THREE.Vector3(),
       calm = this.calm();
@@ -163,8 +192,7 @@ export class GunBenchView {
         model = models[slot],
         part = slot === GunSlot.BODY ? vise.body : partIn(vise, slot),
         on = part !== null;
-      for (const m of d.group.children as THREE.Mesh[]) m.geometry.dispose();
-      d.group.clear();
+      d.group.clear(); // the geometry stays with the cache (slotModels), which disposes it
       if (model) {
         d.group.add(new THREE.Mesh(model.paint, paintMat));
         if (model.glass) d.group.add(new THREE.Mesh(model.glass, glassMat));
@@ -174,29 +202,24 @@ export class GunBenchView {
           .copy(slot === GunSlot.BODY || dir.lengthSq() < 1e-8 ? dir.set(0, 0, 0) : dir.normalize())
           .multiplyScalar(slot === GunSlot.BODY ? 0 : EXPLODE_M);
       }
-      const now = this.shareNow(d, nowS),
-        goesOn = on && (!d.on || d.part !== part),
+      const changed = on && d.on && d.part !== part,
+        goesOn = on && (!d.on || changed),
         goesOff = !on && d.on;
-      if (goesOn || goesOff) {
-        d.shareFrom = goesOn ? 0 : now;
+      if (!this.shown) {
+        // the bench has just opened: the gun is there as it came, nothing slides
+        d.shareFrom = d.shareTo = d.drawnShare = on ? 1 : 0;
+        d.lengthS = 0;
+      } else if (goesOn || goesOff) {
+        // from where it was last drawn, so one turned back mid-slide doesn't jump; a new part comes from off the gun
+        d.shareFrom = changed ? 0 : d.drawnShare;
         d.shareTo = on ? 1 : 0;
         d.startS = nowS + (goesOn ? stepping++ * STEP_S : 0);
         d.lengthS = calm ? 0 : goesOn ? IN_S : OUT_S;
-      } else if (!this.shown) {
-        // the bench has just opened: the gun is there as it came, nothing slides
-        d.shareFrom = d.shareTo = on ? 1 : 0;
-        d.lengthS = 0;
       }
       d.on = on;
       d.part = part;
     }
     this.shown = vise;
-  }
-
-  // where a slot's slide is now (0 off … 1 on)
-  private shareNow(d: Drawn, nowS: number) {
-    const t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1;
-    return d.shareFrom + (d.shareTo - d.shareFrom) * t;
   }
 }
 

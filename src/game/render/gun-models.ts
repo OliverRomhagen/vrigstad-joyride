@@ -1453,6 +1453,13 @@ interface GunModel {
 // by weapon and build (modelKey): a player's own build of a gun (the gun bench) is a model of its own
 const madeModels = new Map<string, GunModel>();
 const modelKey = (weapon: WeaponId, build: GunBuild) => `${weapon}:${buildKey(build)}`;
+// a gun's default build is kept for good; of a player's own builds only the last of each gun, since a refit replaces
+// the one before and nothing draws it again: the key of each gun's last own build, by weapon
+const fittedKeyByWeapon = new Map<WeaponId, string>();
+const isDefault = (weapon: WeaponId, build: GunBuild) => {
+  const standard = GUN_BUILDS[weapon];
+  return !!standard && buildKey(standard) === buildKey(build);
+};
 
 /**
  * A weapon's model in the hand's frame, as `build` (its default build when left out), built once for the page's life,
@@ -1483,6 +1490,16 @@ export function gunModel(weapon: WeaponId, build: GunBuild | undefined = GUN_BUI
   paint.computeBoundingSphere();
   const muzzle = new THREE.Vector3(...gun.muzzle).applyMatrix4(toHand),
     model = { paint, glass, muzzleM: [muzzle.x, muzzle.y, muzzle.z] as const };
+  if (!isDefault(weapon, build)) {
+    const before = fittedKeyByWeapon.get(weapon),
+      old = before === undefined ? undefined : madeModels.get(before);
+    if (before !== undefined && old) {
+      madeModels.delete(before);
+      old.paint.dispose();
+      old.glass?.dispose();
+    }
+    fittedKeyByWeapon.set(weapon, key);
+  }
   madeModels.set(key, model);
   return model;
 }
@@ -1557,6 +1574,7 @@ export const glassMat = new THREE.MeshLambertMaterial({
  */
 export class GunsInHand {
   private readonly looks = new Map<string, GunLook | null>(); // by weapon and build (modelKey), or weapon alone with none
+  private readonly fittedKeyByWeapon = new Map<WeaponId, string>(); // each gun's last own build here, as gunModel keeps
 
   constructor(private readonly castsShadow: boolean) {}
 
@@ -1577,6 +1595,12 @@ export class GunsInHand {
       model.add(paint);
       if (made.glass) model.add(new THREE.Mesh(made.glass, glassMat)); // casts no shadow, as a mesh starts
       look = { model, hold: GunHold.GRIP, muzzleM: made.muzzleM };
+    }
+    // a player's own build replaces their last of the same gun, which gunModel has let go of
+    if (build && !isDefault(weapon, build)) {
+      const before = this.fittedKeyByWeapon.get(weapon);
+      if (before !== undefined) this.looks.delete(before);
+      this.fittedKeyByWeapon.set(weapon, key);
     }
     this.looks.set(key, look);
     return look;
