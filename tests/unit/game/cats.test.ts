@@ -13,6 +13,7 @@ import {
   seatOnGround,
 } from '#game/cats';
 import { Commands } from '#game/commands';
+import { RUN_MS } from '#game/player';
 import { type CollideStub, colony, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
@@ -202,12 +203,80 @@ describe('owning a cat', () => {
     expect(w.catches).toBe(0);
   });
 
-  it('puts the wand away when you walk off, or the feather lies still until your cat is bored', () => {
+  const WALK_MS = 4.6; // a walk (player.ts)
+  // you walk north at `ms` for `s` seconds, the colony stepped as you go
+  const walkNorth = (t: ReturnType<typeof playing>, ms: number, s: number, each = () => {}) => {
+    t.player.h = 0;
+    t.player.speed = ms;
+    for (let i = 0; i < s * 30; i++) {
+      t.player.z -= ms / 30;
+      t.step();
+      each();
+    }
+    t.player.speed = 0;
+  };
+
+  // walking or running, the feather drags behind you, and your cat runs after it: close behind once it has caught up
+  // from where it sat, and it pounces once you stop
+  it.each([
+    ['walking', WALK_MS],
+    ['running', RUN_MS],
+  ])('%s on, drags the feather behind you, and your cat runs after it and pounces once you stop (#1906)', (_, ms) => {
     const t = playing();
-    t.player.speed = 1;
-    t.step();
+    let most = 0,
+      n = 0;
+    walkNorth(t, ms, 10, () => {
+      if (++n > 150 && t.c.wand) most = Math.max(most, toyFromCat(t));
+    });
+    const w = t.c.wand!;
+    expect(w).not.toBeNull();
+    expect(w.toy.z).toBeGreaterThan(t.player.z + 1); // behind you
+    expect(t.cat.z).toBeLessThan(-ms * 8); // it came along
+    expect(most).toBeLessThan(1.5); // close behind the feather
+    t.hold(() => w.restS > 0, 150); // stopped: the feather settles, and it pounces
+    expect(w.catches).toBe(1);
+  });
+
+  it('sets off as your cat crouches: it misses, falls behind, and comes on after you stop to pounce (#1906)', () => {
+    const t = playing();
+    t.wave(() => !!t.cat.pounce); // crouched to pounce
+    expect(t.cat.pounce).not.toBeNull();
+    let most = 0;
+    walkNorth(t, RUN_MS, 1.5, () => {
+      most = Math.max(most, Math.hypot(t.cat.x - t.player.x, t.cat.z - t.player.z));
+    });
+    const w = t.c.wand!;
+    expect(w.catches).toBe(0); // it jumped at where the feather was
+    expect(most).toBeGreaterThan(6); // and was left well behind
+    t.hold(() => w.restS > 0 && w.catches > 0, 300); // you stopped: it comes on, and pounces when it gets there
+    expect(t.c.wand).not.toBeNull(); // not bored while it came
+    expect(w.catches).toBe(1);
+  });
+
+  // an east–west wall 8 to 10 m north that holds the cats back (the player isn't checked against it)
+  const wall = (o: { x: number; z: number }) => {
+    if (o.z > -8 || o.z < -10) return false;
+    o.z = -7.9;
+    return true;
+  };
+
+  it('gives up the chase when a wall holds your cat back after you stop, and gets bored rather than run on the spot', () => {
+    const t = playing(undefined, wall);
+    walkNorth(t, WALK_MS, 3); // 13.8 m: about 4 m past the wall
+    expect(t.c.wand!.dragged).toBe(true);
+    t.hold(() => !t.c.wand, 30 * 10);
+    expect(t.c.wand).toBeNull(); // within 10 s, not at the 60 s a tired cat takes
+    expect(t.toasts.at(-1)).toContain('tråkit');
+  });
+
+  it('ends the game when your cat is held up by a wall as it runs after the feather, and says so', () => {
+    const t = playing(undefined, wall);
+    walkNorth(t, WALK_MS, 6);
     expect(t.c.wand).toBeNull();
-    expect(t.cat.state).toBe('sit');
+    expect(t.toasts.at(-1)).toContain('Vart tog du vägen');
+  });
+
+  it('puts the wand away when the feather lies still until your cat is bored', () => {
     const b = playing();
     b.hold(() => !b.c.wand);
     expect(b.c.wand).toBeNull();

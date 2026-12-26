@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { CAT_BONES, CatBone, catRig } from '#game/cat-coats';
+import { WAND_STALK_MS } from '#game/cat-wand';
 import { type Cat, CatState } from '#game/cats';
 import { catMesh } from '#game/render/cat-meshes';
 import { CatMood, CatPose, catMood } from '#game/render/cat-pose';
@@ -54,6 +55,14 @@ describe('catMood', () => {
     expect(catMood({ ...romp, speed: 0 })).toBe(CatMood.STALKING);
     expect(catMood({ ...romp, speed: 3.5 })).toBe(CatMood.FRIENDLY);
     expect(catMood({ ...romp, speed: 0, dog: { ...cat.dog, chasing: true } })).toBe(CatMood.FRIENDLY);
+  });
+
+  it('reads your cat creeping up on the wand’s feather as stalking, and one running after it dragged behind you as friendly (#1906)', () => {
+    const { cat } = colony(),
+      play = { ...cat, state: CatState.PLAY, owned: true };
+    expect(catMood({ ...play, speed: 0 })).toBe(CatMood.STALKING);
+    expect(catMood({ ...play, speed: WAND_STALK_MS })).toBe(CatMood.STALKING);
+    expect(catMood({ ...play, speed: 6 })).toBe(CatMood.FRIENDLY);
   });
 
   it('reads your own cat as friendly, and a stray about its business as neutral', () => {
