@@ -20,6 +20,7 @@ import {
   type ShotWorld,
   scatterSpeed,
   shareOf,
+  shotsHome,
   shouldScatter,
   sight,
   slideCar,
@@ -686,5 +687,14 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
     const tora = byId(WeaponId.TYSTA_TORA);
     expect(tora.streakM).toBe(0);
     expect('suppressed' in tora && tora.suppressed).toBe(true);
+  });
+});
+
+describe('shotsHome', () => {
+  const indexOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id);
+
+  it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
+    expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
+    expect(shotsHome(indexOf(WeaponId.KNALLEN))).toBe(false);
   });
 });

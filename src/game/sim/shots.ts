@@ -4,26 +4,15 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
-import { SurfaceKind } from './physics-world';
+import { GUN_BUILDS, gunTraits } from './gun-builds';
+import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
+import { type StandingTarget, SurfaceKind } from './physics-world';
 import { Landing, type SplatDef, shotOf } from './splat';
 
-/** The weapons, by the id the `weapon` command and the test hook use. */
-export const WeaponId = {
-  ARTPUFFRA: 'artpuffra',
-  PICKADOLL: 'pickadoll',
-  KPISTEN: 'kpisten',
-  HAGELBOSSA: 'hagelbossa',
-  MINIGUN: 'minigun',
-  GULDARTPUFFRA: 'guldartpuffra',
-  KNALLEN: 'knallen',
-  LUFTGEVAR: 'luftgevar',
-  ALGSTUDSARE: 'algstudsare',
-  TYSTA_TORA: 'tysta-tora',
-  ENTRAHAKEN: 'entrahaken',
-  GRANAT: 'granat',
-  FOTANGLAR: 'fotanglar',
-} as const;
-export type WeaponId = (typeof WeaponId)[keyof typeof WeaponId];
+// the ids live in weapon-id.ts, so the builds can name them while the weapons read the builds (gunTraits)
+import { WeaponId } from './weapon-id';
+
+export { WeaponId };
 
 /** How a weapon delivers its shots, and which ammo it fires (AmmoRule: null for every ammo any weapon fires). */
 export interface Weapon extends AmmoRule {
@@ -179,7 +168,9 @@ export const WEAPONS = [
     ammo: null,
     twoHanded: true,
   },
-  // the legendary one from #17: the weakest gun, but its peas bounce
+  // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards: its build's
+  // super scope has the aerial (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
+  // trigger
   {
     id: WeaponId.GULDARTPUFFRA,
     name: 'Guldärtpuffran',
@@ -188,13 +179,13 @@ export const WEAPONS = [
       blots: 1,
       fanRad: 0.012,
       speedMs: 30,
-      beatS: 0.08,
+      beatS: 0.2,
       burst: 1,
       landing: Landing.BLOT,
     }),
     auto: false,
     blastM: 0,
-    bounces: 12,
+    bounces: 3,
     thrown: false,
     fuseS: 0,
     scope: 0,
@@ -360,6 +351,11 @@ export const WEAPONS = [
   },
 ] as const satisfies readonly Weapon[];
 
+/** how each weapon's shots home, from its build's parts, by index in WEAPONS: none for most */
+const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+/** whether the shots of the weapon at `weapon` in WEAPONS home on a target: the Guldärtpuffran's peas */
+export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
+
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
 export const SCATTER_LOB_M = 4; // a shot whose arc tops out this high above the ground splits there
@@ -415,6 +411,8 @@ export interface Shot {
   lifeS: number; // s since it left, bounces and all: the fuse counts this
   lying: boolean; // a shot with a fuse that has come to rest, waiting for it
   scattered?: boolean; // one of the shots a scatter split into: it doesn't split again
+  home?: Home | null; // what a homing shot turns towards (homing.ts), or null for nothing in its sights
+  homeUpM?: number; // and how high above that one's feet it aims (m)
 }
 
 /** What a shot can hit. */
@@ -427,6 +425,10 @@ export interface ShotWorld {
   cars: readonly CarBody[];
   /** the car in `cars` whose body is passed through: the one a shot left, which stepShot keeps only until it first bounces; null for none */
   passCar?: CarBody | null;
+  /** the range's moving targets where they are now, in MOVING_TARGETS' order, which a homing shot follows; none without a physics world */
+  movers?: readonly StandingTarget[];
+  /** the range's standing boards, in rangeTargets()' order, and whether each is knocked over, which a homing shot skips */
+  boards?: readonly StandingTarget[];
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
    * ray cast (Rapier's, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
@@ -590,15 +592,16 @@ export type ShotStep = (typeof ShotStep)[keyof typeof ShotStep];
  */
 export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
   const { passCar } = world;
-  if (!s.bounced || !passCar) return moveShot(s, dt, world, out);
+  if (!s.bounced || !passCar) return moveShot(s, dt, world, out, passCar);
   // a shot passes through the car it left only until it first bounces: a ricochet can come back and hit it
   world.passCar = null;
-  const step = moveShot(s, dt, world, out);
+  const step = moveShot(s, dt, world, out, passCar);
   world.passCar = passCar;
   return step;
 }
 
-function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
+// ownCar: the car the shot was fired from, which a homing shot never turns to, though world.passCar is cleared after a bounce
+function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: CarBody | null | undefined): ShotStep {
   const fuseS = WEAPONS[s.weapon].fuseS;
   out.wentOff = false;
   if (s.lying) {
@@ -607,6 +610,9 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     burst(s, world, out);
     return ShotStep.HIT;
   }
+  const homing = HOMING_BY_WEAPON[s.weapon];
+  // a homing shot locks on as it leaves
+  if (homing && s.lifeS === 0) lockHome(s, world, homing, ownCar);
   const { cast } = world,
     speed = Math.hypot(s.vx, s.vy, s.vz),
     steps = Math.max(1, Math.ceil((speed * dt) / (cast ? CAST_STEP_M : STEP_M))),
@@ -620,6 +626,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     const x0 = s.x,
       y0 = s.y,
       z0 = s.z;
+    if (s.home && homing) steerHome(s, world, homing, h);
     s.vy -= GRAVITY_MS2 * h;
     s.x += s.vx * h;
     s.y += s.vy * h;
@@ -630,6 +637,8 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
       : hitAt(s, world, out);
     if (hit) {
       hit.fliesOn = bounce(s, hit);
+      // and again off each bounce, onto what it now flies towards
+      if (homing && hit.fliesOn) lockHome(s, world, homing, ownCar);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;
