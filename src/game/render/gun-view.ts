@@ -90,7 +90,7 @@ const _v = new THREE.Vector3();
 const _place: ViewPlace = { downK: 0, rightK: 0 };
 
 /** How much smaller every gun is drawn on a screen `aspect` wide for its height: 1 on a wide screen. */
-export const narrowK = (aspect: number) => Math.min(1, Math.max(VIEW_NARROW_MIN_K, Math.sqrt(aspect / WIDE_ASPECT)));
+const narrowK = (aspect: number) => Math.min(1, Math.max(VIEW_NARROW_MIN_K, Math.sqrt(aspect / WIDE_ASPECT)));
 
 /** Where `weapon`'s fist sits in the view, `aimK` of the way (0..1) from the hip to the aim, into `out`. */
 export function viewPlaceOf(weapon: WeaponId | null, aimK: number, out: ViewPlace): ViewPlace {

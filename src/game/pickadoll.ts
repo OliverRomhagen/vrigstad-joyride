@@ -1626,8 +1626,9 @@ export class Pickadoll {
     fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
     // Entrahaken's line, from his hand to the hook in flight or where it caught
     const hookAt = this.hookShot ?? this.reel?.at ?? (this.tow ? this.towAt : undefined);
-    // from the hook gun drawn before your eyes in first person, not from your shoulder below the view
-    const lineFrom = !car && this.isBarrelInView ? this.barrel : this.muzzle;
+    // from the hook gun drawn before your eyes in first person, not from your shoulder below the view; only while armed,
+    // as only then does barrelEnd move that point on with you, so with the wheel open it would stay where you were
+    const lineFrom = !car && armed && this.isBarrelInView ? this.barrel : this.muzzle;
     fx.drawHookLine(hookAt ? lineFrom : null, hookAt ?? lineFrom);
     this.dance(dt);
     this.hopStumbles(dt);
