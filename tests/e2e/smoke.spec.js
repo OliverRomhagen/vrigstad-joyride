@@ -1018,8 +1018,9 @@ test.describe('game (index.html)', () => {
       .poll(async () => (await state(page)).gunBench)
       .toMatchObject({ open: true, weapon: 'hagelbossa', missing: 0 });
     const bench = page.locator('#gun-bench');
-    await bench.locator('[data-act="pick:0"]').click(); // Take apart
+    await bench.locator('[data-act="take-apart"]').click(); // Ta isär
     await expect.poll(async () => (await state(page)).gunBench.missing).toBe(3);
+    await expect(bench.locator('[data-act="take-apart"]')).toHaveAttribute('aria-disabled', 'true'); // nothing left to take off
     await expect(bench.locator('[data-act="try"]')).toHaveAttribute('aria-disabled', 'true');
     await bench.locator('[data-act="tab:0"]').click(); // Byggen
     await bench.locator('.g-part', { hasText: 'Trimmaren' }).click();

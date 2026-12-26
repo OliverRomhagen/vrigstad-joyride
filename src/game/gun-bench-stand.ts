@@ -5,7 +5,7 @@
 // camera. A page module (fallow.toml's page list).
 import type * as THREE from 'three';
 import { type Commands, refuse } from './commands';
-import { BenchShelf, type BenchTab, GunBench, onBench } from './gun-bench';
+import { BenchShelf, type BenchTab, GunBench, onBench, TAKE_APART } from './gun-bench';
 import type { Offer } from './interactions';
 import { PanelId, type Panels } from './panels.svelte';
 import type { GunBenchView } from './render/gun-bench';
@@ -42,6 +42,9 @@ const BenchLeave = {
   TRY: 'try',
   CANCEL: 'cancel',
 } as const;
+
+/** The screen's tools, which keep it open, as their buttons' data-act. */
+const BenchTool = { TAKE_APART: 'take-apart' } as const;
 
 const KEYS =
   '<span><kbd>← →</kbd>Tab</span><span><kbd>↑ ↓</kbd>Shelf</span><span><kbd>1–9</kbd>Pick</span><span><kbd>Enter</kbd><span lang="sv">Prova</span></span><span><kbd>Esc</kbd><span lang="sv">Avbryt</span></span><span>Drag to turn the gun</span>';
@@ -119,6 +122,16 @@ export class GunBenchStand {
         },
         // closing is all it does: the gun stays as you brought it
         { id: BenchLeave.CANCEL, label: 'Avbryt', lang: 'sv', act: () => {} },
+      ],
+      tools: [
+        {
+          id: BenchTool.TAKE_APART,
+          label: TAKE_APART.name,
+          help: TAKE_APART.help,
+          lang: 'sv',
+          act: () => bench.takeApart(),
+          disabled: () => bench.apart,
+        },
       ],
     });
     g.commands.register('bench', {

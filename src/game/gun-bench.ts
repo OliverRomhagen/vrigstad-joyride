@@ -171,7 +171,7 @@ const SHELF_LABELS: Readonly<Record<BenchShelf, string>> = {
   [BenchShelf.CHARM]: 'Charm',
 };
 const SHELF_LINES: Readonly<Record<BenchShelf, string>> = {
-  [BenchShelf.BUILDS]: 'Take it apart, or pick a ready-made build to put it together as one.',
+  [BenchShelf.BUILDS]: 'Pick a ready-made build to put the gun together as one.',
   [BenchShelf.BODY]: 'The frame in the vise. The parts on it move across to the new one.',
   [BenchShelf.BARREL]: 'How the shot leaves: its speed, its spread and how many.',
   [BenchShelf.FEED]: 'What holds the paintballs, and how many go at a pull.',
@@ -183,8 +183,8 @@ const SHELF_LINES: Readonly<Record<BenchShelf, string>> = {
 /** said once the gun is apart and nothing is back on it yet */
 const START_LINE = 'Start with the barrel.';
 
-/** the builds shelf's first row, which isn't a build: it takes the gun apart */
-const TAKE_APART = { name: 'Take apart', help: 'Every part but the body comes off onto the mat' } as const;
+/** The bench's tool that takes the gun apart, at any time: on the screen, over Prova and Avbryt (gun-bench-stand.ts). */
+export const TAKE_APART = { name: 'Ta isär', help: 'Every part but the body comes off onto the mat' } as const;
 /** What a build that is no ready-made one is called. */
 export const OWN_BUILD_NAME = 'Eget bygge';
 /** shown for a number the gun in the vise doesn't have yet: it can't fire */
@@ -476,18 +476,8 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
       locked: false,
     });
     if (this.shelf === BenchShelf.BUILDS) {
-      const whole = wholeBuild(v),
-        apart = BENCH_SLOTS.every(s => partIn(v, s) === null);
+      const whole = wholeBuild(v);
       return [
-        {
-          choice: choice(TAKE_APART.name, TAKE_APART.help, false, false),
-          set: () => {
-            if (apart) return;
-            this.vise = { ...v, ...Object.fromEntries(BENCH_SLOTS.map(s => [s, offOf(s)])) };
-            this.tab = BenchTab.PARTS;
-            this.shelf = BenchShelf.BARREL;
-          },
-        },
         ...this.builds().map(b => ({
           choice: choice(
             b.name,
@@ -513,6 +503,22 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
           ]
         : [],
     );
+  }
+
+  /** Whether every part but the body is off: nothing for Ta isär to do. */
+  get apart(): boolean {
+    const v = this.vise;
+    return !v || BENCH_SLOTS.every(s => partIn(v, s) === null);
+  }
+
+  /** Ta isär: every part but the body off onto the mat, and the parts tab open on the barrel, the first to go back on. */
+  takeApart() {
+    const v = this.vise;
+    if (!v || this.apart) return;
+    this.vise = { ...v, ...Object.fromEntries(BENCH_SLOTS.map(s => [s, offOf(s)])) };
+    this.tab = BenchTab.PARTS;
+    this.shelf = BenchShelf.BARREL;
+    this.version++;
   }
 
   // puts `part` in `shelf`'s slot; a part that fills a slot the gun couldn't fire without moves on to the next one off

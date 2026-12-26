@@ -27,13 +27,15 @@ describe('the gun bench', () => {
     expect(bench.tab).toBe(BenchTab.BUILDS);
     expect(bench.shown).toEqual(shotgun);
     expect(bench.refusal).toBeNull();
-    expect(bench.choices()[0].name).toBe('Take apart');
+    expect(bench.choices().some(c => c.name === 'Ta isär')).toBe(false); // a tool on the screen, not a build
+    expect(bench.apart).toBe(false);
     expect(bench.choices().some(c => c.name === 'Trimmaren')).toBe(true);
   });
 
   it('takes every part but the body off, and can’t be tried until barrel, feed and power are back', () => {
     const { bench } = openBench();
-    pickNamed(bench, 'Take apart');
+    bench.takeApart();
+    expect(bench.apart).toBe(true);
     expect(bench.shown).toMatchObject({ body: GunBody.SMEDJAN, barrel: null, feed: null, power: null });
     expect(bench.missing).toBe(3);
     expect(bench.refusal).toBe(BenchRefusal.NO_BARREL);
@@ -46,7 +48,7 @@ describe('the gun bench', () => {
 
   it('moves on to the next slot that’s off as each one is fitted, then can be tried', () => {
     const { bench, applied } = openBench();
-    pickNamed(bench, 'Take apart');
+    bench.takeApart();
     pickNamed(bench, 'Vent-rib barrel');
     expect(bench.shelf).toBe(BenchShelf.FEED);
     pickNamed(bench, 'Tube');
@@ -61,7 +63,7 @@ describe('the gun bench', () => {
 
   it('puts a ready-made build together in one pick, and names it', () => {
     const { bench } = openBench();
-    pickNamed(bench, 'Take apart');
+    bench.takeApart();
     bench.setTab(BenchTab.BUILDS);
     pickNamed(bench, 'Trimmaren');
     expect(bench.shown).toMatchObject({ body: GunBody.EPA, barrel: GunBarrel.VENT_RIB, ammo: shotgun.ammo });
@@ -82,7 +84,7 @@ describe('the gun bench', () => {
 
   it('closing leaves the gun as it came: Prova after Avbryt’s close does nothing once tried', () => {
     const { bench, applied } = openBench();
-    pickNamed(bench, 'Take apart');
+    bench.takeApart();
     bench.close();
     expect(bench.tryOn()).toBeNull();
     expect(applied).toEqual([]);
@@ -91,7 +93,7 @@ describe('the gun bench', () => {
 
   it('every ready-made build, and every part on every body, makes a gun the rules accept', () => {
     const { bench } = openBench();
-    for (const c of bench.choices().slice(1)) {
+    for (const c of bench.choices()) {
       bench.pick(bench.choices().indexOf(c));
       const whole = wholeBuild(bench.shown!);
       expect(whole && gunStats(whole).refusal, c.name).toBeNull();

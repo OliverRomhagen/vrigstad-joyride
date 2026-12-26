@@ -14,13 +14,14 @@ export type Point = readonly [x: number, y: number, z: number];
 // triangle. Förrådet (the minigun and the carbine): worn gunmetal and army olive. Gold leaf only on a legendary. Deeper and grittier than the drafts' paints, which washed out at the chase camera.
 export const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   STEEL_LIGHT = '#59636b',
-  BARE_STEEL = '#aeb7bd', // a gas cartridge
+  BARE_STEEL = '#aeb7bd',
   BRASS = '#a9803a', // aged, so it never passes for a legendary's gold leaf
   HOSE_DARK = '#23282c',
   WOOD = '#8a5a34',
   BORE = '#0c0e10',
   FIRE_RED = '#c8261c', // a jam jar's lid
-  GASOL_BLUE = '#5d7487',
+  GASOL_BLUE = '#3e6680', // the one power in a strong colour: it is the strong one
+  GAS_STEEL = '#868e94', // a gas cartridge: darker than bare steel, which stood out as the lightest colour on a gun
   GAS_GREEN = '#355e52', // a gas bottle's, dark enough that it never reads as gegga's green
   LENS = '#7fd6ff', // a scope's lens
   GOLD_PEA = '#f5c842', // the homing pea, as the super scope's lens
