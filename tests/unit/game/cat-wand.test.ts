@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chaseMs,
   crouchAt,
   landed,
   leapTop,
@@ -16,7 +17,7 @@ import {
 } from '#game/cat-wand';
 import { colony } from './cat-colony';
 
-const at = { x: 0, z: 0 };
+const at = { x: 0, z: 0, h: 0 };
 // steps the wand for `s` seconds, your look moving `dx` and `dy` pixels a step (60 a second); returns its highest
 const play = (w: WandPlay, s: number, dx = 0, dy = 0) => {
   let top = 0;
@@ -245,5 +246,82 @@ describe('wandMove', () => {
     play(w, 0.3, px(1)); // the first move
     near();
     expect(wandMove(w)).toBe(WandMove.POUNCE);
+  });
+});
+
+describe('walking with the wand (#1906)', () => {
+  // you walk north at a walk for `s` seconds, from where `p` is, the wand stepped as you go
+  const walkNorth = (w: WandPlay, p: { x: number; z: number; h: number }, s: number) => {
+    p.h = 0;
+    for (let t = 0; t < s - 1e-9; t += 1 / 60) {
+      p.z -= 4.6 / 60;
+      moveToy(w, p, 1 / 60, true);
+    }
+  };
+
+  it('swings the wand back as you walk, the feather dragged on the ground behind you', () => {
+    const p = { x: 0, z: 0, h: 0 },
+      w = startWand(colony().cat, p, 0);
+    walkNorth(w, p, 3);
+    expect(w.hasSteered).toBe(true); // walking off moves it
+    expect(w.heading).toBe(0); // you face the way you walk
+    expect(w.tip.z).toBeGreaterThan(p.z); // the tip behind you, low
+    expect(w.tip.y).toBeLessThan(0.5);
+    expect(w.toy.z).toBeGreaterThan(p.z + 1); // and the feather further back, on the ground
+    expect(w.toyY).toBeLessThan(0.05);
+    expect(w.toyMs).toBeCloseTo(4.6, 1);
+  });
+
+  it('leaves the feather lying behind you when you stop, until your look swings the wand round in front', () => {
+    const p = { x: 0, z: 0, h: 0 },
+      w = startWand(colony().cat, p, 0);
+    walkNorth(w, p, 3);
+    for (let t = 0; t < 1; t += 1 / 60) moveToy(w, p, 1 / 60);
+    const lay = { ...w.toy };
+    for (let t = 0; t < 1; t += 1 / 60) moveToy(w, p, 1 / 60);
+    expect(Math.hypot(w.toy.x - lay.x, w.toy.z - lay.z)).toBeLessThan(0.01); // it lies there
+    expect(w.toy.z).toBeGreaterThan(p.z);
+    steerWand(w, p, 1, 0, 0); // a nudge of your look
+    for (let t = 0; t < 2; t += 1 / 60) moveToy(w, p, 1 / 60);
+    expect(w.tip.z).toBeLessThan(p.z); // round in front of you, about the shoulder
+    expect(w.heading).toBeGreaterThan(0); // a little to the right of where the camera looks, as at the start
+    expect(w.heading).toBeLessThan(1.2);
+  });
+
+  it('runs the cat after a feather dragged along the ground, even resting, and as fast as it goes', () => {
+    const { cat } = colony(),
+      w = startWand(cat, { x: 0, z: 0 }, 0);
+    w.hasSteered = true;
+    w.dragged = true;
+    w.toyMs = 4.6;
+    Object.assign(cat, { x: w.toy.x, z: w.toy.z + 0.9 }); // as far behind it as it keeps
+    expect(wandMove(w)).toBe(WandMove.CHASE);
+    expect(chaseMs(w)).toBeCloseTo(4.6);
+    cat.z += 2;
+    expect(chaseMs(w)).toBeGreaterThan(4.6); // further back, faster
+    cat.z += 20;
+    expect(chaseMs(w)).toBe(10); // up to its sprint, faster than you run
+    cat.z -= 20;
+    w.restS = 1;
+    expect(wandMove(w)).toBe(WandMove.CHASE); // rested or not
+    w.dragged = false; // you stopped, and it came up on the feather
+    expect(wandMove(w)).toBe(WandMove.WATCH); // it rests, then pounces
+    w.restS = 0;
+    cat.z -= 2;
+    expect(wandMove(w)).toBe(WandMove.POUNCE);
+  });
+
+  it('never runs the cat after a feather swept briskly while you stand: it creeps, rests and pounces as ever', () => {
+    const { cat } = colony(),
+      w = startWand(cat, at, 0);
+    Object.assign(cat, { x: w.toy.x + 3, z: w.toy.z });
+    let fastest = 0;
+    for (let i = 0; i < 60; i++) {
+      steerWand(w, at, px(3) * (i < 30 ? 1 : -1), 0, 0); // about 3 m/s at the tip, across and back
+      moveToy(w, at, 1 / 60);
+      fastest = Math.max(fastest, w.toyMs);
+      expect(wandMove(w)).not.toBe(WandMove.CHASE);
+    }
+    expect(fastest).toBeGreaterThan(1.5); // faster than a dragged feather it would run after
   });
 });

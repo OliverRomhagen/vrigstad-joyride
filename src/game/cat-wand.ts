@@ -1,6 +1,7 @@
 // Playing with your cat with a cat wand (#1892): Leka puts a wand in your hand, its feather on a string from the tip,
 // and your cat stalks it, wiggles and pounces, or leaps up at it dangled in the air. Yank the feather away as it jumps,
-// or flick it up, and it misses; hold it still and it catches it. Plain data and functions: cats.ts moves the cat, the page reads where you look, render/ draws it.
+// or flick it up, and it misses; hold it still and it catches it. Walk or run on, and you drag the feather behind you, your
+// cat running after it (#1906). Plain data and functions: cats.ts moves the cat, the page reads where you look, render/ draws it.
 import type { PointXZ as Point } from '#world/buildings';
 import { clamp, wrap } from '#world/math';
 import type { Cat } from './cats';
@@ -23,6 +24,9 @@ const SHOULDER_Y_M = 1.42, // as the player's model has it (render/player-pose.t
 const ARM_UP_RAD = -0.6,
   ARM_LOW_RAD = 0.95,
   ARM_START_RAD = 0.75;
+/** walking, you swing your arm back this far below level, past straight down, and the wand with it: its tip low behind
+ * you, the feather dragged along the ground after you (rad) */
+const ARM_TRAIL_RAD = Math.PI / 2 + 0.6;
 /** you first aim this far to the right of where the camera looks (rad): straight ahead, you'd stand between the camera
  * and the feather, and hide it and your cat */
 const START_RIGHT_RAD = 0.45;
@@ -36,6 +40,7 @@ export const WAND_TILT_RAD_PER_PX = WAND_STEER_M_PER_PX / REACH_M;
 export const WAND_STRING_M = 0.85, // the string, from the tip to the feather: long enough to reach the ground from the tip held level
   WAND_STRING_POINTS = 8;
 const TIP_MS = 5, // your hand moves the tip this fast at most (m/s): a mouse can turn the camera faster than an arm swings
+  ARM_SWING_RADS = TIP_MS / REACH_M, // and so swings the arm and the wand round this fast, behind you and back (rad/s)
   STRING_DRAG = 0.06; // the share of its move the string and the feather lose to the air each step: a feather floats
 const TOY_MOVING_MS = 0.3, // the feather faster than this, along or up and down, moves, and catches the cat's eye (m/s)
   TOY_FLICK_MS = 0.8; // and rising faster than this it was flicked up: it twitches
@@ -55,7 +60,12 @@ const WAND_BORED_S = 4, // a feather still this long bores the cat: playing ends
   WAND_CATCH_M = 0.3, // it lands this close to the feather: caught
   WAND_REST_S = 1.5, // after a pounce, caught or missed, it sits this long before it plays on (s)
   WAND_CATCHES = 3, // it is tired after this many catches
-  WAND_LONGEST_S = 60; // and playing ends after this long whatever happens (s)
+  WAND_LONGEST_S = 60, // and playing ends after this long whatever happens (s)
+  WAND_CHASE_MS = 1.2, // a feather dragged along the ground faster than this, it runs after rather than pounce at (m/s)
+  WAND_CHASE_KEEP_M = 0.9, // running after it, it keeps this far behind it: in pouncing reach once it slows
+  WAND_CHASE_K = 3, // and runs this much faster for each metre further back than that (m/s per m)
+  WAND_CHASE_TOP_MS = 10, // up to this fast: faster than you run (player.ts's RUN_MS), so it keeps up and catches up (m/s)
+  WAND_CHASE_AFTER_S = 3; // and runs on this long after you stop, at most: long enough to make up the ground a missed pounce at a run loses; held up by a wall or the water, it gives up (s)
 /** how far up a cat's paws reach over its body in a leap (m): it leaps this much less high than the feather */
 const CAT_PAW_REACH_M = 0.25,
   CAT_LEAP_LEAST_M = 0.3; // and a leap goes at least this high: higher than a pounce along the ground (render/cat-meshes.ts)
@@ -83,9 +93,16 @@ export interface WandPlay {
   heading: number;
   armRad: number;
   rope: Rope;
-  /** where the feather lies, and lay a step before (m): the string's end, read for the cat */
+  /** where the feather lies, and lay a step before (m): the string's end, read for the cat; and how fast it moves
+   * along the ground (m/s) */
   toy: Point;
   was: Point;
+  toyMs: number;
+  /** whether you dragged the feather off behind you, walking or running, and your cat is still coming after it: set as
+   * you move, and cleared once you have stopped, the feather has settled and it is in pouncing reach, or it has given up;
+   * and how long since you stopped (s) */
+  dragged: boolean;
+  stoppedS: number;
   /** how high the feather is off the ground (m) */
   toyY: number;
   /** until its twitch from a flick is over (s) */
@@ -109,10 +126,10 @@ export interface WandPlay {
 /** Why a game with the wand ended. */
 export const WandEnd = {
   PUT_AWAY: 'put-away', // E, or the Use button
-  WALKED: 'walked', // you walked off
   BORED: 'bored', // the feather lay still
   TIRED: 'tired', // enough catches, or long enough
   CALLED_OFF: 'called-off', // a car, a house, Bulten, a scare: something else took over
+  LOST: 'lost', // your cat fell far behind: held up by a wall or the water as it ran after the feather, or you were moved
 } as const;
 export type WandEnd = (typeof WandEnd)[keyof typeof WandEnd];
 
@@ -136,6 +153,9 @@ export function startWand(cat: Cat, player: Point, camYaw: number): WandPlay {
     rope: makeRope(WAND_STRING_POINTS, WAND_STRING_M, tip, end),
     toy: { x: end.x, z: end.z },
     was: { x: end.x, z: end.z },
+    toyMs: 0,
+    dragged: false,
+    stoppedS: 0,
     toyY: 0,
     twitchS: 0,
     t: 0,
@@ -173,6 +193,11 @@ function place(out: Point3, player: Point, heading: number, armRad: number) {
   out.y = SHOULDER_Y_M - REACH_M * Math.sin(armRad);
 }
 
+/** `a` moved toward `b` by at most `step`. */
+function toward(a: number, b: number, step: number) {
+  return a + clamp(b - a, -step, step);
+}
+
 /** Which way you face (rad, 0 north) to have (`x`, `z`) straight ahead of your right shoulder. */
 function facing(player: Point, x: number, z: number) {
   const dx = x - player.x,
@@ -195,22 +220,40 @@ function holdTip(w: Pick<WandPlay, 'tip' | 'heading' | 'armRad'>, player: Point)
 
 /**
  * One step of the wand: the tip toward where you aim, no faster than a hand moves it, the string swinging after it,
- * and the feather on its end. Flicked up off the ground, it twitches, and the cat can't resist it.
+ * and the feather on its end. Flicked up off the ground, it twitches, and the cat can't resist it. `walking`, you face
+ * the way you walk (the player's `h`), and swing the wand back to drag the feather behind you; stopped, it lies there
+ * until your look moves the wand again, which swings it round in front of you.
  */
-export function moveToy(w: WandPlay, player: Point, dt: number) {
+export function moveToy(w: WandPlay, player: Point & { h: number }, dt: number, walking = false) {
   w.t += dt;
   if (w.restS > 0) w.restS -= dt;
   if (dt <= 0) return;
-  const { tip, aim } = w,
-    dx = aim.x - tip.x,
-    dy = aim.y - tip.y,
-    dz = aim.z - tip.z,
-    d = Math.hypot(dx, dy, dz),
-    k = d > TIP_MS * dt ? (TIP_MS * dt) / d : 1;
-  tip.x += dx * k;
-  tip.y += dy * k;
-  tip.z += dz * k;
-  holdTip(w, player);
+  const { tip, aim } = w;
+  if (walking) {
+    // walking off moves it, as your look does
+    w.hasSteered = true;
+    w.heading = player.h;
+    w.armRad = toward(w.armRad, ARM_TRAIL_RAD, ARM_SWING_RADS * dt);
+    place(tip, player, w.heading, w.armRad);
+    w.aimHeading = w.heading;
+    w.aimArmRad = w.armRad;
+    place(aim, player, w.heading, w.armRad);
+  } else if (w.armRad > ARM_LOW_RAD) {
+    // behind you, the wand swings round to your aim: about the shoulder, as an arm does, not through you
+    w.heading += clamp(wrap(w.aimHeading - w.heading), -ARM_SWING_RADS * dt, ARM_SWING_RADS * dt);
+    w.armRad = toward(w.armRad, w.aimArmRad, ARM_SWING_RADS * dt);
+    place(tip, player, w.heading, w.armRad);
+  } else {
+    const dx = aim.x - tip.x,
+      dy = aim.y - tip.y,
+      dz = aim.z - tip.z,
+      d = Math.hypot(dx, dy, dz),
+      k = d > TIP_MS * dt ? (TIP_MS * dt) / d : 1;
+    tip.x += dx * k;
+    tip.y += dy * k;
+    tip.z += dz * k;
+    holdTip(w, player);
+  }
   stepRope(w.rope, dt, tip, STRING_DRAG);
   const e = (w.rope.n - 1) * 3,
     at = w.rope.at,
@@ -225,18 +268,33 @@ export function moveToy(w: WandPlay, player: Point, dt: number) {
     w.twitchS = WAND_TWITCH_S;
     if (!w.landing) w.restS = Math.min(w.restS, WAND_TWITCH_REST_S); // flicked up, it can't sit still for long
   } else if (w.twitchS > 0) w.twitchS -= dt;
-  const ms = Math.hypot(w.toy.x - w.was.x, w.toy.z - w.was.z, w.toyY - wasY) / dt;
-  w.stillS = ms > TOY_MOVING_MS ? 0 : w.stillS + dt;
+  const mx = w.toy.x - w.was.x,
+    mz = w.toy.z - w.was.z,
+    ms = Math.hypot(mx, mz, w.toyY - wasY) / dt;
+  w.toyMs = Math.hypot(mx, mz) / dt;
+  w.stoppedS = walking ? 0 : w.stoppedS + dt;
+  if (walking) w.dragged = true;
+  else if (
+    w.dragged &&
+    (w.stoppedS > WAND_CHASE_AFTER_S ||
+      (w.toyMs < WAND_CHASE_MS && Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z) <= WAND_POUNCE_FAR_M))
+  )
+    w.dragged = false; // the feather has settled and it is upon it, or it gave up
+  // still coming after it, the cat isn't bored, and pounces at it when it gets there
+  w.stillS = ms > TOY_MOVING_MS || w.dragged ? 0 : w.stillS + dt;
 }
 
 /**
  * What the cat does about the feather this step, when it isn't pouncing or resting: watches it, stalks it, pounces at
- * it along the ground, or leaps up at it dangled in the air.
+ * it along the ground, leaps up at it dangled in the air, or runs after it dragged along behind you.
  */
-export const WandMove = { WATCH: 'watch', STALK: 'stalk', POUNCE: 'pounce', LEAP: 'leap' } as const;
+export const WandMove = { WATCH: 'watch', STALK: 'stalk', POUNCE: 'pounce', LEAP: 'leap', CHASE: 'chase' } as const;
 export type WandMove = (typeof WandMove)[keyof typeof WandMove];
 
 export function wandMove(w: WandPlay): WandMove {
+  // dragged off along the ground behind you, it runs after it, rested or not, until it is in reach of it when you stop:
+  // it pounces then
+  if (w.dragged && !w.landing && w.toyY <= WAND_CATCH_UP_M) return WandMove.CHASE;
   // a feather still since a while, or before you first move the wand, it only watches
   if (w.restS > 0 || w.landing || !w.hasSteered || w.stillS >= WAND_FRESH_S) return WandMove.WATCH;
   const d = Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z),
@@ -249,6 +307,13 @@ export function wandMove(w: WandPlay): WandMove {
   if (d >= WAND_POUNCE_NEAR_M && d <= WAND_POUNCE_FAR_M) return WandMove.POUNCE;
   if (d > WAND_POUNCE_FAR_M && d < stalkM) return WandMove.STALK;
   return WandMove.WATCH;
+}
+
+/** How fast the cat runs after the feather (WandMove.CHASE): as fast as it moves, and faster the further behind, up to its
+ * sprint (m/s); slowing as it comes up on a feather that lies still, into pouncing reach. */
+export function chaseMs(w: WandPlay) {
+  const d = Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z);
+  return clamp(w.toyMs + (d - WAND_CHASE_KEEP_M) * WAND_CHASE_K, 0, WAND_CHASE_TOP_MS);
 }
 
 /**
