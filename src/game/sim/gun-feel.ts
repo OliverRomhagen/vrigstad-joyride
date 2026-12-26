@@ -11,8 +11,8 @@ export const GUN_FEEL = {
   // the gun's kick, which the arm, the gun and the crosshair show: the Älgstudsare's 200 N·s kicks about 3.4°, the
   // pickadoll's 40 N·s under a degree. By feel
   KICK_RAD_PER_NS: 0.0003,
-  // a pea still gives a twitch, so every shot answers
-  KICK_MIN_RAD: 0.003,
+  // a pea still gives a twitch, so every shot answers: 0.003 left the Luftgevär's and the pea guns' unseen
+  KICK_MIN_RAD: 0.005,
   // no more than a shotgun's, or the view leaves what you shot at
   KICK_MAX_RAD: 0.06,
   // 90% back in about 0.16 s: back before the next shot of all but the fastest weapons

@@ -290,7 +290,7 @@ const SUPPORT_LOW_RAD = 0.1,
 const MUZZLE_AHEAD_M = 0.03;
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
 const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
-const HIT_MARK_S = 0.1; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page)
+const HIT_MARK_S = 0.15; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page): 0.1 s was missed on one hit far off
 // a headshot (onHead): the crosshair stays red this long, and the hit does more: a harder throw, a longer stare or dance
 const HEAD_MARK_S = 0.35,
   HEAD_THROW_K = 1.5,
@@ -312,6 +312,16 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
  * shot lies along your line of sight and shrinks to a dash under the crosshair. Only for shots with a streak.
  */
 const FP_TRACER_S = 0.08; // five frames: long enough to read on a single shot, short enough not to read as a laser
+/**
+ * m: a tracer's back end stays this far ahead of the barrel. At the barrel itself, under half a metre from the eye, a
+ * streak the shot's size spans a third of the view's height, a Pickadoll's most of all (its shot is the thickest); here
+ * it is a third of that, and the muzzle's puff still joins it to the gun.
+ */
+const TRACER_GAP_M = 0.9;
+// and a tracer is drawn this share of its shot's size, as the gun and its puff are drawn smaller than life before your
+// eyes (GunView's scale, about this). STREAK_MIN_R_M in shot-fx.ts holds every streak to 3 cm at least, so today this
+// takes the Pickadoll's 4.8 cm and the rifles' and minigun's 3.5 cm down to that
+const TRACER_SIZE_K = 0.6;
 
 type Point = { x: number; z: number };
 type Point3 = { x: number; y: number; z: number };
@@ -1601,9 +1611,8 @@ export class Pickadoll {
         const hit = this.hit;
         this.land(s, hit);
         if (hit.fliesOn) continue; // it flies on
-        const streakM = this.streakOf(s),
-          { shotM } = WEAPONS[s.weapon];
-        if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, shotM, this.flightColourOf(s));
+        const streakM = this.streakOf(s);
+        if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, this.drawnRadiusOf(s), this.flightColourOf(s));
         if (s.flare?.shatterInto && !hit.wentOff) this.shatter(s, s.flare.shatterInto, hit);
         // seen on what it hit for a moment, not gone a little short of it: on the ground or a wall, which stay put. Not on
         // a car, a person or a prop, which move on and would leave it in the air; nor one that went off, nor a fotangel
@@ -1623,7 +1632,7 @@ export class Pickadoll {
       this.shots[i] = this.shots[this.shots.length - 1];
       this.shots.pop();
     }
-    fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
+    fx.drawShots(this.shots, this.flightColourOf, this.drawnRadiusOf, this.streakOf, dt);
     // Entrahaken's line, from his hand to the hook in flight or where it caught
     const hookAt = this.hookShot ?? this.reel?.at ?? (this.tow ? this.towAt : undefined);
     // from the hook gun drawn before your eyes in first person, not from your shoulder below the view; only while armed,
@@ -1653,15 +1662,23 @@ export class Pickadoll {
   // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
   private readonly radiusOf = (s: FlyingShot) =>
     Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
+  // as it is drawn in the air: a tracer's streak thinner (TRACER_SIZE_K). Its impact keeps the size it hits with
+  private readonly drawnRadiusOf = (s: FlyingShot) =>
+    this.radiusOf(s) * (this.isTracing(s) && this.streakOf(s) > 0 ? TRACER_SIZE_K : 1); // a round pea keeps its size
+  // a tracer still reaching back towards the barrel (FP_TRACER_S); not once it has bounced, when it would reach back
+  // through the wall
+  private readonly isTracing = (s: FlyingShot) => s.isTracer && !s.bounced && s.ageS < 2 * FP_TRACER_S;
   // a toy's shot is a pea of the Pickadoll's, fired much slower than it (toy-parts.ts), so it stays a ball and takes
   // none of the Pickadoll's streak
   private readonly streakOf = (s: FlyingShot) => {
     const streakM = s.flare?.streakM ?? (s.fromToy ? 0 : WEAPONS[s.weapon].streakM);
-    // a tracer: drawShots caps it at how far it has flown, so up to FP_TRACER_S it reaches back to the barrel; then its
-    // back end leaves the barrel at twice the shot's speed until it is its usual streak, rather than snapping short.
-    // Not once it has bounced, when it would reach back through the wall
-    if (streakM <= 0 || !s.isTracer || s.bounced || s.ageS >= 2 * FP_TRACER_S) return streakM;
-    return Math.max(streakM, Math.hypot(s.vx, s.vy, s.vz) * (2 * FP_TRACER_S - s.ageS));
+    // a tracer: up to FP_TRACER_S it reaches back to TRACER_GAP_M ahead of the barrel (how far it has flown is speed
+    // times age, up to the step it hit in as well); then its back end leaves at twice the shot's speed until it is its
+    // usual streak, rather than snapping short. Never 0, which drawShots would draw round: a ball at its front
+    if (streakM <= 0 || !this.isTracing(s)) return streakM;
+    const speed = Math.hypot(s.vx, s.vy, s.vz),
+      reachM = Math.max(streakM, speed * (2 * FP_TRACER_S - s.ageS));
+    return Math.max(0.001, Math.min(reachM, speed * s.ageS - TRACER_GAP_M));
   };
 
   /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
