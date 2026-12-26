@@ -67,7 +67,6 @@ test('wiki: the menu leads to a place with its map, a character in 3D and the ga
   const scene = page.getByRole('img', { name: `${name} in 3D: drag to look around` });
   await expect(scene.locator('canvas')).toBeVisible();
   await expect(page.locator('figure [role=status]')).toHaveCount(0); // the model stands in the scene
-  await page.screenshot({ path: info.outputPath('wiki-character.png') });
 
   // the garage: the yard comes up with the first car's model on the ring, loaded from the game next door. Picking the
   // next car only checks the card: the page has no sign of a later car's model arriving.
@@ -77,7 +76,6 @@ test('wiki: the menu leads to a place with its map, a character in 3D and the ga
   // the yard is up, with a car or word that it failed
   await expect(page.getByText('Opening the gate…')).toContainClass('gone', { timeout: 30_000 });
   await expect(page.getByRole('alert')).toHaveCount(0); // "can't find the keys" (a model) or "the gate is stuck" (the scene)
-  await page.screenshot({ path: info.outputPath('wiki-garage.png') });
   const onRing = page.getByRole('region', { name: 'The car on the ring' }).getByRole('status');
   await expect(onRing).toContainText('car 1 of');
   await page.getByRole('button', { name: 'Next car' }).click();
@@ -107,7 +105,6 @@ test('wiki: the marketing page starts a getaway and W drives the Volvo, with no 
   await page.keyboard.down('KeyW');
   await expect(page.getByTestId('kmh')).not.toHaveText('0');
   await page.keyboard.up('KeyW');
-  await page.locator('#getaway').screenshot({ path: info.outputPath('about-getaway.png') });
 
   expect(errors).toEqual([]);
 });

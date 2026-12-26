@@ -21,12 +21,15 @@ beforeEach(() => {
       return search;
     },
   });
-  vi.stubGlobal('history', {
-    state: null,
-    replaceState: (_state: unknown, _title: string, url: string) => {
-      search = url;
-    },
-  });
+  // replaceSearch calls History's own method on history, past the copy SvelteKit's router puts there
+  class FakeHistory {
+    state = null;
+    replaceState(_state: unknown, _title: string, url: string) {
+      search = new URL(url, 'https://example.test').search;
+    }
+  }
+  vi.stubGlobal('History', FakeHistory);
+  vi.stubGlobal('history', new FakeHistory());
   // a socket that never hears back: what these tests check happens before the relay answers
   vi.stubGlobal(
     'WebSocket',
