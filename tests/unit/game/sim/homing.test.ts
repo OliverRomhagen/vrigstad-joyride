@@ -56,10 +56,22 @@ describe('homing', () => {
   it('skips people lying down and the car it left', () => {
     const car = { x: 0, z: -10 },
       w = world([{ x: 0, z: -15, scale: 1, down: true }], [car]);
-    w.passCar = car;
     const s = pea();
-    lockHome(s, w, SPEC);
+    lockHome(s, w, SPEC, car);
     expect(s.home).toBeNull();
+  });
+
+  it('does not turn back to the car it left after a bounce, which a ricochet may still hit', () => {
+    const car = { x: 0, z: -15, T: { lengthM: 4 } },
+      w = world([], [car]);
+    w.passCar = car;
+    // it has bounced once already and dives at the ground just ahead: the next bounce locks on again
+    const s = { ...pea(), y: 0.05, vy: -5, bounced: 1 },
+      out = newHit();
+    for (let i = 0; i < 10 && s.bounced < 2; i++) stepShot(s, 1 / 60, w as unknown as ShotWorld, out);
+    expect(s.bounced).toBe(2);
+    expect(s.home).not.toBe(car);
+    expect(w.passCar).toBe(car);
   });
 
   it('passes over a target too near and off its line to turn into, which it would loop round', () => {
