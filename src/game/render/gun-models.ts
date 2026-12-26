@@ -42,7 +42,6 @@ import {
   GAS_STEEL,
   GASOL_BLUE,
   GOLD_LEAF,
-  GOLD_PEA,
   GUN_GLASS,
   GUNMETAL,
   type GunPart,
@@ -675,30 +674,11 @@ function barrel(kind: GunBarrel, m: Mounts): BarrelPiece {
     case GunBarrel.ROTARY:
       return rotary(y, z);
     case GunBarrel.PEA: {
-      // a watering can's rose on a slim tube: its peas leave in a shower, through seven holes
+      // a slim tube, its peas leaving in a shower
       const end = z - 0.13,
-        r = 0.008,
-        roseR = 0.019,
-        roseFrom = end + 0.028;
+        r = 0.008;
       return {
-        parts: [
-          [tubeZ(z, roseFrom, r, r, y), STEEL],
-          [box(0.005, 0.01, 0.008, 0, y + r + 0.004, roseFrom + 0.012), IRON],
-          [tubeZ(roseFrom, end + 0.005, r, roseR, y), BRASS],
-          [tubeZ(end + 0.005, end, roseR, roseR, y), BRASS],
-          ...Array.from({ length: 7 }, (_, i): GunPart => {
-            const a = (i / 6) * Math.PI * 2,
-              out = i === 6 ? 0 : PEA_HOLES_OUT_M;
-            return [
-              tubeZ(end - 0.0005, end - 0.0015, PEA_HOLE_R_M, PEA_HOLE_R_M, y + Math.sin(a) * out, 8).translate(
-                Math.cos(a) * out,
-                0,
-                0,
-              ),
-              BORE,
-            ];
-          }),
-        ],
+        parts: [[tubeZ(z, end + MUZZLE_PIECE_M, r, r, y), STEEL], ...tip(r, end)],
         endZ: end,
         topY: y + r,
         underY: y - r,
@@ -849,9 +829,7 @@ const CARBINE = {
   BRAKE_M: 0.03,
 };
 
-const MUZZLE_PIECE_M = 0.018, // a slim barrel's muzzle piece, a little wider than the barrel
-  PEA_HOLES_OUT_M = 0.011, // the rose's six outer holes, round the one in the middle
-  PEA_HOLE_R_M = 0.004; // big enough not to flicker at the chase camera's distance
+const MUZZLE_PIECE_M = 0.018; // a slim barrel's muzzle piece, a little wider than the barrel
 
 // The rotary barrel, from the minigun's sketch: the motor's drum, six barrels on a spindle with bands round them and
 // gaffer tape where a band went missing, and a front grip under the drum for the other hand
@@ -1329,10 +1307,8 @@ function sight(kind: GunSight, m: Mounts, barrelTopY: number, barrelEndZ: number
         [box(0.01, y - base, 0.01, 0, (y + base) / 2, z), m.trim],
         [tubeZ(z + 0.006, z - 0.006, r + 0.002, r + 0.002, y, 8), m.trim],
       ]),
-      // the super scope looks through a gold pea, seated in its bell's mouth with a brass rim round it: its shots home
-      ...(big
-        ? ([[new THREE.SphereGeometry(r + 0.003, 12, 6).translate(0, y, z1 - 0.032), GOLD_PEA]] as GunPart[])
-        : []),
+      // the super scope shows its lens at the front too, as at the back
+      ...(big ? ([[tubeZ(z1 - 0.0325, z1 - 0.0335, r + 0.005, r + 0.005, y), LENS]] as GunPart[]) : []),
     ],
     feet,
   };

@@ -102,7 +102,7 @@ const BARRELS: Readonly<Partial<Record<GunBarrel, PartInfo>>> = {
   [GunBarrel.DOUBLE]: { name: 'Double barrel', help: 'Eight pellets in a wide spray' },
   [GunBarrel.VENT_RIB]: { name: 'Vent-rib barrel', help: 'Eight pellets, faster and tighter than the double' },
   [GunBarrel.CARBINE]: { name: 'Carbine barrel', help: 'A fast, tight shot at the body’s own pace' },
-  [GunBarrel.PEA]: { name: 'Pea rose', help: 'Seven peas that rain near what you aim at' },
+  [GunBarrel.PEA]: { name: 'Pea shower', help: 'Seven peas that rain near what you aim at' },
   [GunBarrel.SPRING]: { name: 'Spring barrel', help: 'A slow shot that bounces three times' },
 };
 const FEEDS: Readonly<Partial<Record<GunFeed, PartInfo>>> = {

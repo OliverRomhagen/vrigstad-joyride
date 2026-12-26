@@ -24,7 +24,6 @@ export const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   GAS_STEEL = '#868e94', // a gas cartridge: darker than bare steel, which stood out as the lightest colour on a gun
   GAS_GREEN = '#355e52', // a gas bottle's, dark enough that it never reads as gegga's green
   LENS = '#7fd6ff', // a scope's lens
-  GOLD_PEA = '#f5c842', // the homing pea, as the super scope's lens
   KIOSK_RED = '#9e2219',
   KIOSK_YELLOW = '#d6a21e',
   KIOSK_TRIM = '#d6a21e', // Kiosken's fittings and mounts
