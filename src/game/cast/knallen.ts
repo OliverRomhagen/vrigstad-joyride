@@ -80,7 +80,7 @@ const PACK_LAMP: BoxPart[] = [
   tagBack(0.12, 0.8, -0.7),
 ];
 export const PACK_GOODS: BoxPart[] = [
-  [0.16, 0.14, 0.16, 0.36, 1.25, -0.45, KETTLE], // the kettle on his left,
+  [0.16, 0.14, 0.16, 0.36, 1.255, -0.45, KETTLE], // the kettle on his left, its lid 5 mm over the twine,
   [0.1, 0.04, 0.04, 0.46, 1.24, -0.45, KETTLE], // its spout
   tagSide(0.445, 1.12, -0.45),
   [0.1, 0.18, 0.12, -0.36, 1.1, -0.42, KNALLE_BOOT], // a pair of boots by their laces, on his right
@@ -111,7 +111,7 @@ export const knallekapp = (x: number, y0: number, z: number): BoxPart[] => [
   [0.12, 0.12, 0.12, x, y0 + 1.97, z, FLOAT_GLASS], // the glass float in it,
   [0.13, 0.015, 0.13, x, y0 + 1.97, z, KNALLE_TWINE], // in its old net of twine
   [0.055, 0.2, 0.055, x, y0 + 0.95, z, OCHRE], // the grip,
-  [0.05, 0.05, 0.05, x, y0 + 0.025, z, STEEL], // a steel ferrule
+  [0.05, 0.055, 0.05, x, y0 + 0.0225, z, STEEL], // a steel ferrule, 5 mm past the shaft's foot
   tagBack(x, y0 + 0.79, z + 0.03),
 ];
 // Planted in his right hand as he walks: the arm down and a little forward to the grip.
@@ -159,7 +159,8 @@ const DRAGEN_HAIR: BoxPart[] = [
   ...[-0.09, -0.02, 0.06].map(
     (x, i): BoxPart => [0.05, 0.05 + i * 0.01, 0.02, x, 1.335 - i * 0.005, 0.2, i === 1 ? DRAGEN_GREY : DRAGEN_BLACK],
   ), // a ragged fringe, above his eyes,
-  ...[-0.12, -0.06, 0, 0.06, 0.12].map(
+  ...[-0.125, -0.06, 0, 0.06, 0.125].map(
+    // the outer two 5 mm past his head's sides, never flush with them
     (x, i): BoxPart => [
       0.06,
       0.38 + (i % 3) * 0.06,
@@ -171,7 +172,7 @@ const DRAGEN_HAIR: BoxPart[] = [
     ],
   ), // in strands down his back,
   ...[-1, 1].flatMap((sd): BoxPart[] => [
-    [0.05, 0.36, 0.08, sd * 0.17, 1.2, -0.03, DRAGEN_BLACK], // and down each side, the ears poking out between,
+    [0.05, 0.36, 0.09, sd * 0.17, 1.2, -0.03, DRAGEN_BLACK], // and down each side, the ears poking out between, its back 5 mm past his shoulders' rather than flush with it,
     [0.05, 0.44, 0.05, sd * 0.17, 1.13, 0.12, sd > 0 ? DRAGEN_GREY : DRAGEN_BLACK],
   ]),
 ];
@@ -179,7 +180,7 @@ const DRAGEN_HAIR: BoxPart[] = [
 export const DRAGEN_GUITAR: BoxPart[] = [
   [0.42, 0.26, 0.08, 0.03, 0.6, -0.16, BURGUNDY], // the body, wide at the bottom,
   [0.32, 0.2, 0.08, 0.03, 0.82, -0.16, BURGUNDY], // narrower at the top,
-  [0.16, 0.1, 0.081, 0.07, 0.64, -0.16, '#2b2c2e'], // its pickguard,
+  [0.16, 0.1, 0.086, 0.07, 0.64, -0.16, '#2b2c2e'], // its pickguard, 3 mm proud: less flickers into the body far off
   [0.06, 0.6, 0.04, 0.03, 1.22, -0.16, '#6b4a30'], // the neck,
   [0.08, 0.14, 0.04, 0.03, 1.59, -0.16, BURGUNDY], // the headstock
 ];
@@ -202,12 +203,12 @@ const KNALLEN_BODY: CastBody = {
     [0.23, 0.12, 0.3, 0, -0.66, 0.04, KNALLE_BOOT],
   ],
   body: [
-    [0.5, 0.12, 0.32, 0, 0.74, 0, CORDUROY],
+    [0.5, 0.12, 0.33, 0, 0.74, 0, CORDUROY], // 5 mm proud of the coat's front and back, not flush with them
     [0.54, 0.5, 0.32, 0, 1.04, 0, TOBACCO], // the waistcoat,
     [0.54, 0.025, 0.01, 0, 0.95, 0.165, OCHRE], // a windowpane check on its front, lines and not the police's squares
     [0.54, 0.025, 0.01, 0, 1.13, 0.165, OCHRE],
     ...mirrored([0.025, 0.5, 0.01, 0.2, 1.04, 0.165, OCHRE]),
-    [0.14, 0.12, 0.012, 0, 1.22, 0.166, OATMEAL], // the shirt at his neck
+    [0.14, 0.12, 0.012, 0, 1.225, 0.166, OATMEAL], // the shirt at his neck, its foot 5 mm over the beard's
     [0.56, 0.12, 0.3, 0, 1.3, 0, OATMEAL],
     ...KNALLEN_LEFT_ARM,
     ...KNALLEN_AT_REST,
@@ -253,8 +254,8 @@ const DRAGEN_LEGS: Pick<CastBody, 'hipY' | 'legX' | 'leg'> = {
 // from the hips to the band shirt's print: the same man by day and by night
 const DRAGEN_WAIST: BoxPart[] = [
   [0.28, 0.1, 0.18, 0, 0.57, 0, DRAGEN_JEANS],
-  [0.3, 0.05, 0.2, 0, 0.62, 0, '#2b2722'], // a studded belt,
-  ...[-0.09, 0, 0.09].map((x): BoxPart => [0.025, 0.025, 0.01, x, 0.62, 0.105, '#9aa0a4']),
+  [0.31, 0.05, 0.21, 0, 0.62, 0, '#2b2722'], // a studded belt, 5 mm proud of his hips all round
+  ...[-0.09, 0, 0.09].map((x): BoxPart => [0.025, 0.025, 0.01, x, 0.62, 0.11, '#9aa0a4']), // studs on the belt's front, not in it
   [0.3, 0.38, 0.2, 0, 0.83, 0.02, DRAGEN_SHIRT], // the band shirt,
   [0.12, 0.1, 0.01, 0, 0.85, 0.121, '#7a7c80'], // its print, washed out
 ];
@@ -333,7 +334,7 @@ export const DRAUGR: CastPerson = {
       ...DRAGEN_WAIST,
       [0.42, 0.26, 0.08, 0.03, 1.1, -0.16, BURGUNDY], // the guitar upside down, its body the hump,
       [0.32, 0.2, 0.08, 0.03, 0.87, -0.16, BURGUNDY],
-      [0.16, 0.1, 0.081, 0.07, 1.06, -0.16, '#2b2c2e'], // its pickguard,
+      [0.16, 0.1, 0.086, 0.07, 1.06, -0.16, '#2b2c2e'], // its pickguard,
       [0.06, 0.6, 0.04, 0.03, 0.47, -0.16, '#6b4a30'], // the neck down his back,
       [0.08, 0.14, 0.04, 0.03, 0.1, -0.16, BURGUNDY], // the headstock scraping the ground
       ...DRAGEN_STRAP,

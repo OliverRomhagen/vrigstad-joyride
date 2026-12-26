@@ -41,7 +41,7 @@ export const PLAT_PELLE: CastPerson = {
     leg: [
       [0.19, 0.68, 0.21, 0, -0.34, 0, WORKWEAR], // shorter than a pedestrian's, over
       [0.23, 0.06, 0.25, 0, -0.64, 0, CUFF_LINING], // a turned-up cuff
-      [0.21, 0.13, 0.27, 0, -0.735, 0.03, DARK_FLOOR], // and a work boot, the cast's dark floor
+      [0.21, 0.13, 0.28, 0, -0.735, 0.025, DARK_FLOOR], // and a work boot, its heel a centimetre behind the leg's back, the cast's dark floor
     ],
     leftLeg: [[0.13, 0.13, 0.02, 0, -0.42, 0.115, SKROT_ORANGE]], // a patch welded over his left knee, on the leg so it swings with it
     body: [

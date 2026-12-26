@@ -59,10 +59,10 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
     pieces: [
       [0.09, 0.1, 0.62, 0, 0.2, -0.04, TRAINER], // fuselage
       [0.07, 0.07, 0.24, 0, 0.21, 0.37, TRAINER], // its tail boom, narrower
-      [0.07, 0.05, 0.12, 0, 0.27, -0.16, GLASS], // canopy
+      [0.07, 0.05, 0.116, 0, 0.27, -0.16, GLASS], // canopy, its front 2 mm short of the wing's leading edge
       [1.2, 0.02, 0.2, 0, 0.29, -0.12, YELLOW], // wing
-      [0.1, 0.021, 0.2, -0.55, 0.29, -0.12, RED], // wing tips
-      [0.1, 0.021, 0.2, 0.55, 0.29, -0.12, RED],
+      [0.102, 0.025, 0.204, -0.551, 0.29, -0.12, RED], // wing tips, 2 mm past the wing's ends, edges and faces
+      [0.102, 0.025, 0.204, 0.551, 0.29, -0.12, RED],
       [0.012, 0.05, 0.012, -0.05, 0.25, -0.12, DARK], // wing struts
       [0.012, 0.05, 0.012, 0.05, 0.25, -0.12, DARK],
       [0.42, 0.015, 0.12, 0, 0.22, 0.45, YELLOW], // tailplane
@@ -83,11 +83,11 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
       [0.05, 0.025, 0.12, 0, 0.0975, -0.24, GLASS], // canopy, low enough for the racing propeller's blades
       [0.04, 0.04, 0.36, 0, 0.06, 0.38, GLIDER], // tail boom
       [1.7, 0.015, 0.13, 0, 0.0985, -0.08, CANVAS], // wing, on the fuselage's top
-      [0.08, 0.016, 0.131, -0.81, 0.0985, -0.08, TAPE], // tape at the tips
-      [0.08, 0.016, 0.131, 0.81, 0.0985, -0.08, TAPE],
+      [0.082, 0.019, 0.134, -0.811, 0.0985, -0.08, TAPE], // tape at the tips, 2 mm past the wing all round
+      [0.082, 0.019, 0.134, 0.811, 0.0985, -0.08, TAPE],
       [0.36, 0.012, 0.09, 0, 0.086, 0.52, CANVAS], // tailplane
       [0.012, 0.13, 0.1, 0, 0.15, 0.52, CANVAS], // fin
-      [0.013, 0.03, 0.1, 0, 0.2, 0.52, TAPE], // tape at its top
+      [0.016, 0.034, 0.104, 0, 0.2, 0.52, TAPE], // tape at its top, 2 mm past the fin
     ],
   },
   // the coaxial helicopter's body, skids and tail; its tail rotor turns with the collective
@@ -98,14 +98,14 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
       [0.08, 0.04, 0.1, 0, 0.165, 0.0, HELI], // the hump the rotor's mast is clamped on
       [0.03, 0.03, 0.22, 0, 0.12, 0.17, HELI], // tail boom
       [0.012, 0.08, 0.05, 0, 0.155, 0.28, YELLOW], // fin
-      [0.1, 0.01, 0.04, 0, 0.13, 0.25, YELLOW], // tailplane
+      [0.1, 0.01, 0.04, 0, 0.132, 0.25, YELLOW], // tailplane, 2 mm over the boom's top
       [0.012, 0.04, 0.012, -0.045, 0.025, -0.07, DARK], // skid legs
       [0.012, 0.04, 0.012, 0.045, 0.025, -0.07, DARK],
       [0.012, 0.04, 0.012, -0.045, 0.025, 0.04, DARK],
       [0.012, 0.04, 0.012, 0.045, 0.025, 0.04, DARK],
       [0.012, 0.012, 0.22, -0.05, 0.006, -0.015, DARK], // skids
       [0.012, 0.012, 0.22, 0.05, 0.006, -0.015, DARK],
-      [0.102, 0.02, 0.182, 0, 0.065, -0.03, YELLOW], // a yellow stripe round the cabin
+      [0.104, 0.02, 0.184, 0, 0.065, -0.03, YELLOW], // a yellow stripe round the cabin, 2 mm proud of it
     ],
     spins: [
       // on the right of the fin, at the boom's end
@@ -143,7 +143,7 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
     pieces: [
       [0.11, 0.11, CLAMP_D, 0, 0, -CLAMP_D / 2, CLAMP],
       [0.1, 0.1, 0.1, 0, 0, -CLAMP_D - 0.05, '#b8322a'],
-      [0.102, 0.03, 0.05, 0, 0.03, -CLAMP_D - 0.06, '#7e2420'], // a scuff, worn dark
+      [0.104, 0.03, 0.05, 0, 0.03, -CLAMP_D - 0.06, '#7e2420'], // a scuff, worn dark, 2 mm proud of the can
     ],
     spins: [
       {

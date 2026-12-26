@@ -172,7 +172,7 @@ export function faceParts([w, h, d, x, y, z]: Readonly<BoxPart>, f: FaceKit): Bo
       my = y - 0.27 * h;
     parts.push([mw * w, mh * h, 0.01, x + dx * w, my, front, f.mouthColour ?? MOUTH]);
     if (f.teeth)
-      parts.push([0.86 * mw * w, 0.5 * mh * h, 0.01, x + dx * w, my + 0.2 * mh * h, front + 0.003, '#f2efe6']);
+      parts.push([0.86 * mw * w, 0.5 * mh * h, 0.01, x + dx * w, my + 0.15 * mh * h, front + 0.003, '#f2efe6']); // their top a tenth of the mouth under its top: closer, the two flicker seen from above
   }
   return parts;
 }
