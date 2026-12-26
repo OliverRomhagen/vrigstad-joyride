@@ -103,6 +103,8 @@ export const WEAPONS = [
   },
   // three at a pull, as fast as the Pickadoll's
   { id: WeaponId.KPISTEN, name: 'Kpisten', ...built(WeaponId.KPISTEN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
+  // Förrådet's carbine: a steady automatic, accurate at middle range, where the minigun sprays close up
+  { id: WeaponId.REPAN, name: 'Repan', ...built(WeaponId.REPAN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
   // its pellets work close up: the gain is the feel, a crack and not a lob
   {
     id: WeaponId.HAGELBOSSA,

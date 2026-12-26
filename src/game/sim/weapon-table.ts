@@ -10,6 +10,7 @@ export const TABLE_WEAPONS = [
   WeaponId.ARTPUFFRA,
   WeaponId.PICKADOLL,
   WeaponId.KPISTEN,
+  WeaponId.REPAN,
   WeaponId.HAGELBOSSA,
   WeaponId.GULDARTPUFFRA,
   WeaponId.LUFTGEVAR,
@@ -17,8 +18,8 @@ export const TABLE_WEAPONS = [
   WeaponId.MINIGUN,
 ] as const;
 
-/** from one gun's middle to the next along the bench (m): 8 fit its 7 m, the long ones lying aslant (render/weapon-table.ts) */
-const TABLE_SPACING_M = 0.85;
+/** from one gun's middle to the next along the bench (m): 9 fit its 7 m, the long ones lying aslant (render/weapon-table.ts) */
+const TABLE_SPACING_M = 0.75;
 
 /**
  * Where each gun lies: on the bench's middle line, facing out of the pavilion's open side (south), where you stand to

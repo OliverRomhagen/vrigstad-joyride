@@ -24,6 +24,7 @@ export const DEFAULT_SLOTS: readonly Loadout[] = [
   { weapon: WeaponId.PICKADOLL, ammo: AmmoId.DANS },
   { weapon: WeaponId.HAGELBOSSA, ammo: AmmoId.PANG },
   { weapon: WeaponId.HAGELBOSSA, ammo: AmmoId.GEGGA },
+  { weapon: WeaponId.REPAN, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.MINIGUN, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.ALGSTUDSARE, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.GRANAT, ammo: AmmoId.PANG },

@@ -10,7 +10,8 @@ export type Point = readonly [x: number, y: number, z: number];
 // The makers: each family of weapons is made by someone in the village, known by one colour and one shape. Kiosken
 // (the pistols): red plastic, kiosk-yellow trim. Skroten (the sprayer): rust primer welded to a grey-blue sheet.
 // Jaktlaget (the rifles): wood, hunter green and orange baler twine. Smedjan (the shotgun): black iron and pale ash.
-// Gold leaf only on a legendary. Deeper and grittier than the drafts' paints, which washed out at the chase camera.
+// EPA-gänget (the semi-auto shotgun): matte black plastic, the gang's green on its trim and vents, and the slow-vehicle
+// triangle. Förrådet (the minigun and the carbine): worn gunmetal and army olive. Gold leaf only on a legendary. Deeper and grittier than the drafts' paints, which washed out at the chase camera.
 export const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   STEEL_LIGHT = '#59636b',
   BARE_STEEL = '#aeb7bd', // a gas cartridge
@@ -42,6 +43,11 @@ export const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   ARMY = '#4b5134', // the minigun's ammo can, olive
   GUN_GLASS = '#cfe9f2',
   JAR_BOTTOM = '#9cc4d0', // a jam jar's thick glass bottom, opaque so it takes ink
+  EPA_BLACK = '#1d1f22', // EPA-gänget's matte black plastic
+  // the gang's green (cast/epa-gang.ts): only on trim and vents, never by a glass, whose balls it would pass for
+  EPA_GREEN = '#3fd14a',
+  LGF_RED = '#d42a1e', // the slow-vehicle triangle's border
+  LGF_ORANGE = '#ff6a2a', // and its middle
   // a slide or receiver: a shade lighter than the barrels, so the two read apart, as on the minigun's receiver
   GUNMETAL = '#3d454c';
 
