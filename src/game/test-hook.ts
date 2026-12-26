@@ -103,8 +103,9 @@ export interface TestHookDeps {
   readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
   readonly ownCat: boolean;
-  /** playing with your cat with the wand (#1892): its catches so far, and whether a pounce is under way; null when not */
-  readonly catWand: { catches: number; pouncing: boolean } | null;
+  /** playing with your cat with the wand (#1892): its catches so far, whether a pounce is under way, and how far your cat
+   * is from you (m), running after the feather as you walk or run (#1906); null when not */
+  readonly catWand: { catches: number; pouncing: boolean; catM: number } | null;
   readonly displayCar: Car | null; // the car parked by Torget at the start, ?vehicle= picks it
   lift: { readonly x: number; readonly z: number; readonly inX: number; readonly inZ: number } | null; // the middle of the lift's bay in Skroten's workshop, and the way in from its door
   // what the car's model and springs are doing
