@@ -1,6 +1,7 @@
 // The game's and the map's renderer (#876, measured in #57): three's WebGPURenderer, which uses WebGPU where the
-// browser has it and WebGL 2 where it doesn't (`?gpu=webgl2` forces the fallback, to measure it). Where it can't start
-// at all, the page makes a WebGLRenderer instead (startOnCanvas), until #876 retires that.
+// browser has it and WebGL 2 where it doesn't (`?gpu=webgl2` forces the fallback, to measure it). Where WebGPU fails
+// to start, it is started again on WebGL 2 (startOnCanvas); where that fails too, the page can't draw. Nothing makes a
+// WebGLRenderer since #876.
 //
 // WebGPURenderer turns the ordinary materials into node materials by itself, but it can't run hand-written GLSL: a
 // ShaderMaterial isn't drawn, and an onBeforeCompile patch is ignored. portScene swaps in the TSL ports of the sky, the
@@ -14,7 +15,7 @@ import type { RenderInfo } from '#game/presentation/debug-overlay';
 import { AS_WRITTEN, type TslNode as N } from '#world/mesh/tsl';
 import type { WaterMaterial } from '#world/mesh/water-material';
 import { WaterNodeMaterial } from '#world/mesh/water-node-material';
-import { GPU_PARAM, GpuBackend } from './gpu-backend';
+import { forceWebGL2, GPU_PARAM, GpuBackend } from './gpu-backend';
 import type { LitWindows } from './lit-windows';
 import { drawFlakes } from './paint-flakes-node';
 import { drawPointsAtSize } from './sized-points';
@@ -26,10 +27,10 @@ import type { SunStreaks } from './sun-streaks';
 import { sunStreaksNodeMaterial } from './sun-streaks-node';
 
 /**
- * How long the page waits for WebGPU's device before it draws with a WebGLRenderer instead (ms). The game waits on the
+ * How long the page waits for WebGPU's device before it starts the renderer again on WebGL 2 (ms). The game waits on the
  * start, so a browser whose adapter or device request never settles would otherwise hang on the intro. A start takes
  * well under a second on the laptops measured. Once the loader of #542 exists, the start is one of its parts that Start
- * waits for, and this is when that part counts as failed: the game then plays on WebGL.
+ * waits for, and this is when that part counts as failed: the game then plays on WebGL 2.
  */
 const START_TIMEOUT_MS = 8000;
 // what a GPU emulated in software calls itself: SwiftShader (Chrome's, which CI's smoke tests draw on), Mesa's llvmpipe and
@@ -37,6 +38,9 @@ const START_TIMEOUT_MS = 8000;
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|basic render/i;
 // what Chrome and Safari give as WebGL's plain renderer name, which says nothing of the GPU
 const MASKED_GPU_NAME = 'WebKit WebGL';
+
+/** what three says of a lost device */
+type DeviceLostInfo = Parameters<WebGPURenderer['onDeviceLost']>[0];
 
 export interface WebGPUStart {
   renderer: WebGPURenderer;
@@ -55,6 +59,12 @@ export interface WebGPUStart {
    * (ink-pass.ts), whose output step matches it; the game makes that pass, so the map, which has no ink, doesn't load it
    */
   readonly mapping: THREE.ToneMapping;
+  /**
+   * Calls `lost` when the device is lost, after three's own handler has stopped the drawing; at once if it was lost
+   * before this was called, while the page was still setting up. Without it, a loss in that window showed only a black
+   * canvas. One handler: a second replaces the first.
+   */
+  whenLost(lost: (info: DeviceLostInfo) => void): void;
 }
 
 /**
@@ -146,12 +156,33 @@ export function isSoftwareGpu(
 }
 
 /**
+ * Keeps a lost device for the page's handler, which is only set once the page has set itself up: three looks
+ * onDeviceLost up when the device is lost, so a loss from here on is kept, and handed to the handler when it comes
+ * (whenLost). three's own handler still runs first, and stops the drawing.
+ */
+export function keepDeviceLoss(renderer: Pick<WebGPURenderer, 'onDeviceLost'>): WebGPUStart['whenLost'] {
+  const stopDrawing = renderer.onDeviceLost.bind(renderer);
+  let lostBefore: DeviceLostInfo | null = null;
+  let handler: ((info: DeviceLostInfo) => void) | null = null;
+  renderer.onDeviceLost = info => {
+    stopDrawing(info);
+    if (handler) handler(info);
+    else lostBefore = info;
+  };
+  return lost => {
+    handler = lost;
+    if (lostBefore) lost(lostBefore);
+  };
+}
+
+/**
  * Makes the renderer and waits for its device; throws where neither WebGPU nor WebGL 2 can start. `antialias` is
  * fixed when the renderer is made, so the page decides it from the pixel ratio it will draw at (wantsMsaa in stage.ts).
  */
 async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias: boolean): Promise<WebGPUStart> {
   const forceWebGL = new URLSearchParams(search).get(GPU_PARAM) === GpuBackend.WEBGL2;
   const renderer = new WebGPURenderer({ canvas, antialias, forceWebGL });
+  const whenLost = keepDeviceLoss(renderer); // before init(), which may lose the device already
   // a start that fails here has nothing to free: three r187's dispose() frees only a renderer that finished init()
   await renderer.init();
   // the backends aren't typed in three's declarations past these flags and the context they hold
@@ -184,6 +215,7 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
     get mapping() {
       return mapping;
     },
+    whenLost,
     info: {
       render: {
         get calls() {
@@ -199,9 +231,11 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
 }
 
 /**
- * startWebGPU, or null with a warning where it can't start. A start that fails may already hold the canvas's context,
- * which a WebGLRenderer can't share, so the renderer made in its place draws on the fresh canvas this returns: a copy
- * with the same id and attributes, put where the old one was. Nothing may listen on the canvas before this is called.
+ * startWebGPU, and where it fails or doesn't settle in time, the same renderer started again on WebGL 2 (a GPU
+ * blocklisted for WebGPU, an adapter request that hangs). A failed start may already hold the canvas's context, which
+ * WebGL 2 can't share, so the second start draws on a fresh canvas, returned here: a copy with the same id and
+ * attributes, put where the old one was. `gpu` is null where neither starts, and the page shows that it can't draw.
+ * Nothing may listen on the canvas before this is called.
  */
 export async function startOnCanvas(
   canvas: HTMLCanvasElement,
@@ -210,23 +244,32 @@ export async function startOnCanvas(
   start = startWebGPU,
   timeoutMs = START_TIMEOUT_MS,
 ): Promise<{ gpu: WebGPUStart | null; canvas: HTMLCanvasElement }> {
-  const started = start(canvas, search, antialias);
+  const first = await startWithin(start(canvas, search, antialias), timeoutMs);
+  if (first) return { gpu: first, canvas };
+  const fresh = canvas.cloneNode() as HTMLCanvasElement;
+  canvas.replaceWith(fresh);
+  // a start already forced onto WebGL 2 (?gpu=webgl2, the Force WebGL 2 setting, a tab after two lost devices) has
+  // nothing left to fall back to
+  if (new URLSearchParams(search).get(GPU_PARAM) === GpuBackend.WEBGL2) return { gpu: null, canvas: fresh };
+  console.warn('Starting the renderer again on WebGL 2');
+  return { gpu: await startWithin(start(fresh, forceWebGL2(search), antialias), timeoutMs), canvas: fresh };
+}
+
+/** A start, or null with a warning when it fails or takes longer than `timeoutMs`; one that starts too late is freed. */
+async function startWithin(started: Promise<WebGPUStart>, timeoutMs: number): Promise<WebGPUStart | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(`no renderer after ${timeoutMs} ms`)), timeoutMs);
   });
   try {
-    return { gpu: await Promise.race([started, timedOut]), canvas };
+    return await Promise.race([started, timedOut]);
   } catch (err) {
-    console.warn('WebGPU renderer failed to start; drawing with WebGLRenderer', err);
-    // one that starts after all, too late, is freed: the page has already made a WebGLRenderer
+    console.warn('WebGPU renderer failed to start', err);
     started.then(
       late => disposeQuietly(late.renderer),
       () => {},
     );
-    const fresh = canvas.cloneNode() as HTMLCanvasElement;
-    canvas.replaceWith(fresh);
-    return { gpu: null, canvas: fresh };
+    return null;
   } finally {
     clearTimeout(timer);
   }
