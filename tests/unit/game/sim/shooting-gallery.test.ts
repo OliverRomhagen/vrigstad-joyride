@@ -15,6 +15,7 @@ import {
   hitBoard,
   isLit,
   newRound,
+  offGrounds,
   offRange,
   PROGRAM_1_RECORD,
   PROGRAM_1_SEED,
@@ -25,7 +26,7 @@ import {
   timeLeftS,
   verdictOf,
 } from '#game/sim/shooting-gallery';
-import { MOVING_TARGETS, PAVILION, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
+import { MOVING_TARGETS, PAVILION, rangeAt, rangeLocal, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
 import { WeaponId } from '#game/sim/shots';
 
 const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
@@ -179,8 +180,33 @@ describe('the range area', () => {
   it('takes in the firing line, its spot and the pavilion, and not a walk down the range or away', () => {
     expect(offRange(GALLERY_SPOT.x, GALLERY_SPOT.z)).toBe(false);
     expect(offRange(PAVILION.x, PAVILION.z)).toBe(false);
-    expect(offRange(GALLERY_SPOT.x, GALLERY_SPOT.z + 30)).toBe(true); // out towards the boards
-    expect(offRange(GALLERY_SPOT.x, GALLERY_SPOT.z - 30)).toBe(true); // off to the road
+    const spot = rangeLocal(GALLERY_SPOT.x, GALLERY_SPOT.z),
+      towardsBoards = rangeAt(spot.acrossM, spot.downM + 30),
+      awayBehind = rangeAt(spot.acrossM, spot.downM - 30);
+    expect(offRange(towardsBoards.x, towardsBoards.z)).toBe(true); // out down the lanes, towards the boards
+    expect(offRange(awayBehind.x, awayBehind.z)).toBe(true); // off behind the firing line, away from the range
+  });
+
+  it('lets a borrowed weapon go anywhere on the grounds, up the strip and round the cottage, but not off into the woods', () => {
+    for (const [acrossM, downM] of [
+      [0, 0], // the firing line
+      [0, 150], // up the strip
+      [0, 270], // at the pit
+      [-32, -14], // the cottage
+      [20, -15], // the parking
+      [-50, 40], // a few metres into the woods past the right-hand bank
+    ]) {
+      const at = rangeAt(acrossM, downM);
+      expect(offGrounds(at.x, at.z)).toBe(false);
+    }
+    for (const [acrossM, downM] of [
+      [0, -60], // back up the track
+      [80, 50], // off to the left through the woods
+      [-30, 200], // beside the strip, deep in the woods
+    ]) {
+      const at = rangeAt(acrossM, downM);
+      expect(offGrounds(at.x, at.z)).toBe(true);
+    }
   });
 });
 

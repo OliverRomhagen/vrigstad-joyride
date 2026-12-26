@@ -15,7 +15,8 @@ export type Rapier = typeof RAPIER;
 type Body = InstanceType<Rapier['RigidBody']>;
 type CastHit = NonNullable<ReturnType<RAPIER.World['castRayAndGetNormal']>>;
 /** the terrain's elevation grid, which its drawn mesh is built from (src/world/mesh/terrain.ts) */
-type Ground = Pick<Heightfield, 'nx' | 'nz' | 'sampleCoordX' | 'sampleCoordZ' | 'sampleHeight' | 'heightAt'>;
+type Ground = Pick<Heightfield, 'nx' | 'nz' | 'sampleCoordX' | 'sampleCoordZ' | 'sampleHeight' | 'heightAt'> &
+  Partial<Pick<Heightfield, 'cellDetail' | 'fineHeight'>>;
 
 /** the walls reach this far below the lowest corner, so nothing slips under one on a slope (m) */
 const WALL_FOOT_M = 1;
@@ -304,13 +305,19 @@ export interface PhysicsWorldOptions {
   /** the bridges' railings, as `solids` are given, which stop cars and props but not shots: they are open bars */
   railings?: PhysicsWorldOptions['solids'];
   props: readonly PropSpec[];
-  /** more fixed boxes, such as the shooting range's bank: each its middle and half its size (m) */
-  blocks?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number }[];
+  /** more fixed boxes, such as the shooting range's bank: each its middle and half its size (m), turned about the vertical by rotationY (rad) */
+  blocks?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number; rotationY?: number }[];
   /**
    * more fixed shapes, each a convex outline (flat [x, z, ...]) stood up to the height `topY` gives over each corner, from
    * `bottomY`, or from below the ground without it: Skroten's fence, walls, wrecks and heaps (src/game/skroten-yard.ts)
    */
   solids?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
+  /**
+   * boxes in the world (x0, z0, x1, z1) where the ground is built from the heightfield's refined cells, not its coarse
+   * grid: hills finer than the grid, such as the shooting range's banks (range-hills.ts), which the coarse grid would
+   * leave out between its samples and lean out over the lanes from a sample on top
+   */
+  fineGround?: readonly (readonly number[])[];
   /** the buildings, by their index in `data.b`, whose walls `solids` builds instead, such as Skroten's workshop with its door */
   passable?: readonly number[];
 }
@@ -577,6 +584,7 @@ export class PhysicsWorld {
       solids = [],
       railings = [],
       passable = [],
+      fineGround = [],
     }: PhysicsWorldOptions,
   ) {
     this.R = R;
@@ -639,7 +647,7 @@ export class PhysicsWorld {
     this.events = new R.EventQueue(true);
     this.ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
     const fixed = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed());
-    const ground = groundTriangles(heightfield);
+    const ground = groundTriangles(heightfield, fineGround);
     this.groundColliders.add(
       this.rapierWorld.createCollider(
         R.ColliderDesc.trimesh(ground.vertices, ground.indices).setCollisionGroups(TERRAIN_GROUPS),
@@ -653,8 +661,15 @@ export class PhysicsWorld {
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
     );
     this.rapierWorld.createCollider(R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, PERSON_RADIUS_M), this.playerBody);
-    for (const b of blocks)
-      this.rapierWorld.createCollider(R.ColliderDesc.cuboid(b.hx, b.hy, b.hz).setTranslation(b.x, b.y, b.z), fixed);
+    for (const b of blocks) {
+      const half = (b.rotationY ?? 0) / 2;
+      this.rapierWorld.createCollider(
+        R.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
+          .setTranslation(b.x, b.y, b.z)
+          .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
+        fixed,
+      );
+    }
     for (const s of solids) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
       if (hull) this.rapierWorld.createCollider(hull, fixed);
@@ -2150,26 +2165,54 @@ function yaw(angle: number) {
 }
 
 /**
- * The terrain as one triangle mesh, from the elevation grid alone, split along the same diagonal as its drawn mesh
+ * The terrain as one triangle mesh, from the elevation grid, split along the same diagonal as its drawn mesh
  * (src/world/mesh/terrain.ts): about 15,000 triangles. The drawn mesh also refines the cells by the water, which would
  * take it to 230,000 triangles and Rapier's memory from 10 MB to 48 MB, so by the water Rapier's ground is the coarser one.
+ * In the cells that touch a `fineBoxes` box and were refined, it is the refined cell's samples, as the drawn mesh has
+ * them: a hill there stands as it is drawn.
  */
-function groundTriangles(field: Ground) {
+function groundTriangles(field: Ground, fineBoxes: readonly (readonly number[])[]) {
   const { nx, nz } = field,
-    vertices = new Float32Array(nx * nz * 3),
-    indices = new Uint32Array((nx - 1) * (nz - 1) * 6);
-  for (let j = 0, v = 0; j < nz; j++)
-    for (let i = 0; i < nx; i++, v += 3) {
-      vertices[v] = field.sampleCoordX(i);
-      vertices[v + 1] = field.sampleHeight(i, j);
-      vertices[v + 2] = field.sampleCoordZ(j);
+    vertices: number[] = [],
+    indices: number[] = [];
+  for (let j = 0; j < nz; j++)
+    for (let i = 0; i < nx; i++) vertices.push(field.sampleCoordX(i), field.sampleHeight(i, j), field.sampleCoordZ(j));
+  const fineDetail = (i: number, j: number) => {
+    if (!field.cellDetail || !field.fineHeight) return 0;
+    const x0 = field.sampleCoordX(i),
+      x1 = field.sampleCoordX(i + 1),
+      z0 = field.sampleCoordZ(j),
+      z1 = field.sampleCoordZ(j + 1),
+      touches = fineBoxes.some(([bx0, bz0, bx1, bz1]) => x0 < bx1! && x1 > bx0! && z0 < bz1! && z1 > bz0!);
+    return touches ? field.cellDetail(i, j) : 0;
+  };
+  for (let j = 0; j < nz - 1; j++)
+    for (let i = 0; i < nx - 1; i++) {
+      const m = fineDetail(i, j);
+      if (m < 2) {
+        const k = j * nx + i;
+        indices.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1);
+        continue;
+      }
+      const first = vertices.length / 3,
+        x0 = field.sampleCoordX(i),
+        z0 = field.sampleCoordZ(j),
+        sx = field.sampleCoordX(i + 1) - x0,
+        sz = field.sampleCoordZ(j + 1) - z0;
+      for (let b = 0; b <= m; b++)
+        for (let a = 0; a <= m; a++)
+          vertices.push(
+            x0 + (sx * a) / m,
+            (field.fineHeight as Heightfield['fineHeight'])(i, j, a, b),
+            z0 + (sz * b) / m,
+          );
+      for (let b = 0; b < m; b++)
+        for (let a = 0; a < m; a++) {
+          const k = first + b * (m + 1) + a;
+          indices.push(k, k + m + 1, k + 1, k + 1, k + m + 1, k + m + 2);
+        }
     }
-  for (let j = 0, t = 0; j < nz - 1; j++)
-    for (let i = 0; i < nx - 1; i++, t += 6) {
-      const k = j * nx + i;
-      indices.set([k, k + nx, k + 1, k + 1, k + nx, k + nx + 1], t);
-    }
-  return { vertices, indices };
+  return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };
 }
 
 /**

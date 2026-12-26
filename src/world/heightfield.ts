@@ -17,8 +17,11 @@ export interface TerrainCut {
    * only, more for a finer grid. It may say more than needed: a cell the cut turns out not to change stays as it was.
    */
   detail(x0: number, z0: number, x1: number, z1: number): number;
-  /** the cut ground at (x, z), in metres above the lowest sample and not exaggerated, where the uncut ground is `baseM` */
-  cutAt(x: number, z: number, baseM: number): number;
+  /**
+   * the cut ground at (x, z), in metres above the lowest sample and not exaggerated, where the uncut ground is `baseM`;
+   * `baseAt` gives the uncut ground anywhere in the same measure, for a cut that levels ground to a height found elsewhere
+   */
+  cutAt(x: number, z: number, baseM: number, baseAt: (x: number, z: number) => number): number;
 }
 
 export interface HeightfieldOptions {
@@ -211,8 +214,9 @@ export class Heightfield {
           const k = j * n + i;
           touched[k] = touched[k + 1] = touched[k + n] = touched[k + n + 1] = 1;
         }
+    const baseAt = (x: number, z: number) => this.baseAt(x, z);
     for (let k = 0; k < n * this.nz; k++)
-      if (touched[k]) elev[k] = cut.cutAt(atX(k % n), atZ(Math.floor(k / n)), elev[k]);
+      if (touched[k]) elev[k] = cut.cutAt(atX(k % n), atZ(Math.floor(k / n)), elev[k], baseAt);
 
     // the cut at every sub-sample of the detail asked for, and the coarsest grid that holds it
     const full: (Float32Array | null)[] = new Array(cells * rows).fill(null);
@@ -235,7 +239,7 @@ export class Heightfield {
             const x = x0 + (side * a) / m;
             const z = z0 + (side * b) / m;
             const base = this.baseAt(x, z);
-            const y = corner ? elev[(j + (b ? 1 : 0)) * n + i + (a ? 1 : 0)] : cut.cutAt(x, z, base);
+            const y = corner ? elev[(j + (b ? 1 : 0)) * n + i + (a ? 1 : 0)] : cut.cutAt(x, z, base, baseAt);
             h[b * (m + 1) + a] = y;
             if (Math.abs(y - base) > 1e-6) changed = true;
           }

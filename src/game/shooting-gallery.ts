@@ -21,6 +21,7 @@ import {
   hitBoard,
   isLit,
   newRound,
+  offGrounds,
   offRange,
   PROGRAM_1_RECORD,
   PROGRAM_1_SEED,
@@ -100,6 +101,7 @@ export interface GalleryRange {
   readonly world: Pick<PhysicsWorld, 'isLoose' | 'propPose'> | null;
   lightBoard(k: number, on: boolean): void;
   wipeBoards(): void;
+  raiseFlag(up: boolean): void;
 }
 
 /** What a round reads from the rest of the game. */
@@ -144,6 +146,7 @@ export class ShootingGallery {
   private isPractising = false; // a weapon of the range's is lent to you (`practice`), until you leave it
   private hasLent = false; // this round lent you its pickadoll, to give back as it ends or as you take a gun from the table
   private isWaiting = false; // `gallery` ran before Rapier had built the range: the round starts once it has
+  private isFlagUp = false; // the range's red flag, up while a round runs, as on a real range while shooting is on
   private readonly litByBoard: boolean[] = new Array(BOARD_COUNT).fill(false);
   private shownBeat = -1;
   private shownTime = '';
@@ -300,7 +303,7 @@ export class ShootingGallery {
     // the round first, so leaving the range gives back what it lent before practice takes its own
     const { game, player } = this.g;
     // Gripen! says it; walking off and the police coming each have their line
-    if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || offRange(player.x, player.z))) {
+    if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || offGrounds(player.x, player.z))) {
       this.endPractice();
       if (!game.titleCardT) this.g.toast(this.g.stars > 0 ? PRACTICE_WANTED_LINE : PRACTICE_END_LINE, PRACTICE_TOAST_S);
     }
@@ -369,6 +372,10 @@ export class ShootingGallery {
   draw() {
     const range = this.g.range(),
       r = this.round;
+    if (range && this.isFlagUp !== !!r) {
+      this.isFlagUp = !!r;
+      range.raiseFlag(this.isFlagUp);
+    }
     if (range)
       for (let k = 0; k < this.litByBoard.length; k++) {
         const on = !!r && isLit(r, k);

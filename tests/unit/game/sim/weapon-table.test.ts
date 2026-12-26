@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { skjutbananSite } from '#game/sim/gateways';
 import { inFrontOf, PICKUP_REACH_M, pickupInReach } from '#game/sim/pickups';
 import { offRange } from '#game/sim/shooting-gallery';
-import { PAVILION } from '#game/sim/shooting-range';
+import { PAVILION, rangeLocal } from '#game/sim/shooting-range';
 import { WEAPONS } from '#game/sim/shots';
 import { TABLE_WEAPONS, WEAPON_TABLE } from '#game/sim/weapon-table';
 
@@ -17,7 +17,7 @@ describe('the weapon table', () => {
         p.item,
       ).toBe(true);
       // within the bench, which stops half a metre short of each wall
-      expect(Math.abs(p.x - PAVILION.x), p.item).toBeLessThan(PAVILION.widthM / 2 - 0.5);
+      expect(Math.abs(rangeLocal(p.x, p.z).acrossM - PAVILION.acrossM), p.item).toBeLessThan(PAVILION.widthM / 2 - 0.5);
     }
   });
 
@@ -27,7 +27,7 @@ describe('the weapon table', () => {
       expect(offRange(at.x, at.z), p.item).toBe(false);
       expect(pickupInReach(WEAPON_TABLE, ownsNone, at.x, at.z)?.item).toBe(p.item);
       // out of the pavilion's open side, where you stand
-      expect(at.z).toBeGreaterThan(PAVILION.z + PAVILION.depthM / 2);
+      expect(rangeLocal(at.x, at.z).downM).toBeGreaterThan(PAVILION.downM + PAVILION.depthM / 2);
     }
   });
 
