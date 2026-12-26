@@ -32,7 +32,7 @@ jobs:
     outputs:
       version: ${{ steps.lock.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: pnpm-lock.yaml
           sparse-checkout-cone-mode: false
@@ -75,7 +75,7 @@ jobs:
     steps:
       # The image has no Python: tools/process.py and the test server need it.
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The container runs as root on a workspace the runner owns, and checkout trusts it only for its own git calls.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270)
@@ -97,7 +97,7 @@ jobs:
       - run: pnpm test:e2e ${{ matrix.tests }}
       # Screenshots of both pages, plus a trace of any failed test. Not pixel-diffed: headless WebGL output varies.
       # Each runner uploads its own; smoke-result merges them into one e2e-screenshots artifact.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: e2e-screenshots-${{ matrix.id }}
@@ -116,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The screenshots are a convenience: a failed merge (say, no runner uploaded anything) mustn't fail a green suite.
-      - uses: actions/upload-artifact/merge@v4
+      - uses: actions/upload-artifact/merge@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
