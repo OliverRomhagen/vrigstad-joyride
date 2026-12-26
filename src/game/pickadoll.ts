@@ -949,6 +949,8 @@ export class Pickadoll {
    * them, whether you own it now or are lent it later. False, and nothing changes, for a weapon you can't have or one
    * not built from parts, and for a build whose parts refuse to go together.
    */
+  // the gun bench calls it through its deps (gun-bench-stand.ts, `weapons`), which Fallow can't follow
+  // fallow-ignore-next-line unused-class-member
   fit(weapon: WeaponId, build: GunBuild): boolean {
     const k = this.arsenal.findIndex(i => gunAt(i).id === weapon),
       index = k < 0 ? null : fitWeapon(weapon, build);

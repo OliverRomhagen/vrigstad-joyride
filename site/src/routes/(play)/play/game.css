@@ -380,7 +380,7 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
-body:is(.in-garage, .in-toy-workshop) :is(#ui, #prompt, #heist-marks) { visibility: hidden; }
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks) { visibility: hidden; }
 body:is(.in-garage, .in-toy-workshop) #gl { cursor: grab; }   /* dragging turns the car on its turntable, or the camera round a toy (lab rc) */
 body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .workshop { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);

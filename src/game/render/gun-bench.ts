@@ -1,0 +1,212 @@
+// The gun bench, drawn (#511): a workbench against the range pavilion's back wall, a vise on it, and while the bench is
+// open the gun in the vise, standing on its grip with its muzzle along the bench. Each slot's part is a mesh of its own
+// (gunSlotModels): one that comes off slides out from the body's middle and waits there, so a gun taken apart is an
+// exploded view of itself, and one that goes on slides in and settles with a small overshoot, the parts of a ready-made
+// build a beat apart. The close-up camera looks at it from in front. Rendering only: reads the bench's build.
+import * as THREE from 'three';
+import { partIn, type ViseBuild, wholeBuild } from '#game/gun-bench';
+import { GUN_BUILDS, type GunBuild, GunSlot } from '#game/sim/gun-builds';
+import { GUN_BENCH } from '#game/sim/shooting-range';
+import type { WeaponId } from '#game/sim/shots';
+import { glassMat, gunSlotModels, type SlotModel } from './gun-models';
+import { box, IRON, STEEL_LIGHT, WOOD } from './gun-parts';
+import { INK_FLAG } from './ink-flag';
+import { mergeGeo, paintMat } from './models';
+
+/** how far a part off the gun waits from where it goes, out from the body's middle (m) */
+const EXPLODE_M = 0.22;
+/** a part going on takes this long to slide in (s), and one coming off this long to slide out: an exit is quicker */
+const IN_S = 0.2,
+  OUT_S = 0.12;
+/** between the parts of one change going on, a ready-made build's (s) */
+const STEP_S = 0.09;
+/** how far past its place a part going on overshoots before it settles (easeOutBack's constant) */
+const OVERSHOOT = 1.4;
+/** the gun's middle above the bench's top, standing in the vise (m) */
+const GUN_ABOVE_M = 0.26;
+/** the close-up camera: the half of the bench it keeps in view across and up (m), a little more round it, and how far it looks down (rad) */
+const VIEW_HALF_W_M = 0.75,
+  VIEW_HALF_H_M = 0.4,
+  VIEW_MARGIN = 1.1,
+  VIEW_PITCH_RAD = 0.12;
+
+/** the slots in the order their parts go on, which is the order a change's parts step in */
+const ORDER: readonly GunSlot[] = [
+  GunSlot.BODY,
+  GunSlot.BARREL,
+  GunSlot.FEED,
+  GunSlot.POWER,
+  GunSlot.SIGHT,
+  GunSlot.UNDER,
+  GunSlot.CHARM,
+];
+
+/** A slot's part as drawn: its meshes, the part it is, and where its slide is. */
+interface Drawn {
+  readonly group: THREE.Group;
+  part: string | null; // the part on the gun, null while off it
+  on: boolean;
+  shareFrom: number; // 0 off (out at its explode spot) … 1 on, where the slide started
+  shareTo: number;
+  startS: number; // when the slide starts (game time)
+  lengthS: number;
+  readonly out: THREE.Vector3; // its explode spot's offset, from where it goes
+}
+
+const easeOutBack = (t: number) => 1 + (OVERSHOOT + 1) * (t - 1) ** 3 + OVERSHOOT * (t - 1) ** 2;
+const easeIn = (t: number) => t * t;
+
+export class GunBenchView {
+  private readonly gun = new THREE.Group(); // the gun in the vise, in the workshop's frame turned onto the bench
+  private readonly drawn = new Map<GunSlot, Drawn>();
+  private shown: ViseBuild | null = null; // the build drawn, compared by object
+  private last: GunBuild | null = null; // the last whole build in the vise: what a part off the gun is drawn as
+  private readonly centre = new THREE.Vector3();
+
+  constructor(
+    scene: THREE.Scene,
+    groundY: number,
+    private readonly calm: () => boolean, // reduced motion asked for: a part is on or off at once
+  ) {
+    const bench = new THREE.Mesh(mergeGeo(benchParts()), paintMat);
+    bench.position.set(GUN_BENCH.x, groundY, GUN_BENCH.z);
+    bench.userData[INK_FLAG] = true;
+    scene.add(bench);
+    // muzzle (the workshop's -z) east along the bench, its top up, its right side (+x) south, towards you
+    this.gun.rotation.y = -Math.PI / 2;
+    this.gun.position.set(GUN_BENCH.x, groundY + GUN_BENCH.topM + GUN_ABOVE_M, GUN_BENCH.z);
+    this.gun.userData[INK_FLAG] = true;
+    this.gun.visible = false;
+    scene.add(this.gun);
+    this.centre.copy(this.gun.position);
+    for (const slot of ORDER) {
+      const group = new THREE.Group();
+      this.gun.add(group);
+      this.drawn.set(slot, {
+        group,
+        part: null,
+        on: false,
+        shareFrom: 0,
+        shareTo: 0,
+        startS: 0,
+        lengthS: 0,
+        out: new THREE.Vector3(),
+      });
+    }
+  }
+
+  /** Draws `vise`, the build in the bench's vise for `weapon`, at game time `nowS`; nothing while it's null. */
+  draw(vise: ViseBuild | null, weapon: WeaponId | null, nowS: number) {
+    this.gun.visible = !!vise && !!weapon;
+    if (!vise || !weapon) {
+      this.shown = null;
+      this.last = null;
+      return;
+    }
+    if (vise !== this.shown) this.rebuild(vise, weapon, nowS);
+    for (const d of this.drawn.values()) {
+      const t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1,
+        eased = d.shareTo > d.shareFrom ? easeOutBack(t) : easeIn(t),
+        share = d.shareFrom + (d.shareTo - d.shareFrom) * eased;
+      d.group.position.copy(d.out).multiplyScalar(1 - share);
+    }
+  }
+
+  /** Puts `camera` before the bench, near enough that the gun and its parts off it fill the view whatever its shape. */
+  placeCamera(camera: THREE.PerspectiveCamera) {
+    const halfV = THREE.MathUtils.degToRad(camera.fov) / 2,
+      halfH = Math.atan(Math.tan(halfV) * camera.aspect),
+      d = Math.max(VIEW_HALF_W_M / Math.tan(halfH), VIEW_HALF_H_M / Math.tan(halfV)) * VIEW_MARGIN,
+      c = this.centre;
+    // south of it, out of the pavilion's back wall, a little above, looking a little down
+    camera.position.set(c.x, c.y + Math.sin(VIEW_PITCH_RAD) * d, c.z + Math.cos(VIEW_PITCH_RAD) * d);
+    camera.lookAt(c);
+  }
+
+  // the build changed: every slot's part is made again from it, and each whose part came on, went off or changed slides
+  private rebuild(vise: ViseBuild, weapon: WeaponId, nowS: number) {
+    const whole = wholeBuild(vise);
+    if (whole) this.last = whole;
+    const fill = this.last ?? GUN_BUILDS[weapon] ?? null;
+    if (!fill) return;
+    // a part off the gun is drawn as the one that was on it last, so a gun taken apart lies about itself as it was
+    const full: GunBuild = {
+      ...vise,
+      barrel: vise.barrel ?? fill.barrel,
+      feed: vise.feed ?? fill.feed,
+      power: vise.power ?? fill.power,
+      sight: partIn(vise, GunSlot.SIGHT) ? vise.sight : fill.sight,
+      under: partIn(vise, GunSlot.UNDER) ? vise.under : fill.under,
+      charm: partIn(vise, GunSlot.CHARM) ? vise.charm : fill.charm,
+    };
+    const models = gunSlotModels(weapon, full),
+      bodyModel = models[GunSlot.BODY],
+      bodyAt = bodyModel ? middleOf(bodyModel) : new THREE.Vector3(),
+      calm = this.calm();
+    let stepping = 0;
+    for (const slot of ORDER) {
+      const d = this.drawn.get(slot) as Drawn,
+        model = models[slot],
+        part = slot === GunSlot.BODY ? vise.body : partIn(vise, slot),
+        on = part !== null;
+      for (const m of d.group.children as THREE.Mesh[]) m.geometry.dispose();
+      d.group.clear();
+      if (model) {
+        d.group.add(new THREE.Mesh(model.paint, paintMat));
+        if (model.glass) d.group.add(new THREE.Mesh(model.glass, glassMat));
+        // out from the body's middle, the way the part sits from it; the body itself doesn't move
+        const dir = middleOf(model).sub(bodyAt);
+        d.out
+          .copy(slot === GunSlot.BODY || dir.lengthSq() < 1e-8 ? dir.set(0, 0, 0) : dir.normalize())
+          .multiplyScalar(slot === GunSlot.BODY ? 0 : EXPLODE_M);
+      }
+      const now = this.shareNow(d, nowS),
+        goesOn = on && (!d.on || d.part !== part),
+        goesOff = !on && d.on;
+      if (goesOn || goesOff) {
+        d.shareFrom = goesOn ? 0 : now;
+        d.shareTo = on ? 1 : 0;
+        d.startS = nowS + (goesOn ? stepping++ * STEP_S : 0);
+        d.lengthS = calm ? 0 : goesOn ? IN_S : OUT_S;
+      } else if (!this.shown) {
+        // the bench has just opened: the gun is there as it came, nothing slides
+        d.shareFrom = d.shareTo = on ? 1 : 0;
+        d.lengthS = 0;
+      }
+      d.on = on;
+      d.part = part;
+    }
+    this.shown = vise;
+  }
+
+  // where a slot's slide is now (0 off … 1 on)
+  private shareNow(d: Drawn, nowS: number) {
+    const t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1;
+    return d.shareFrom + (d.shareTo - d.shareFrom) * t;
+  }
+}
+
+const _box = new THREE.Box3();
+/** the middle of a slot's part, in the workshop's frame */
+function middleOf(model: SlotModel): THREE.Vector3 {
+  model.paint.computeBoundingBox();
+  return (model.paint.boundingBox ?? _box.makeEmpty()).getCenter(new THREE.Vector3());
+}
+
+// the workbench about the middle of its front at ground level: a top on two legs, and an iron vise in the middle whose
+// jaws close round the gun's grip
+function benchParts() {
+  const { widthM: w, depthM: d, topM: h } = GUN_BENCH,
+    legH = h - 0.05;
+  return [
+    [box(w, 0.05, d, 0, h - 0.025, 0), WOOD],
+    [box(0.07, legH, d - 0.06, -w / 2 + 0.1, legH / 2, 0), WOOD],
+    [box(0.07, legH, d - 0.06, w / 2 - 0.1, legH / 2, 0), WOOD],
+    [box(w - 0.3, 0.06, 0.05, 0, 0.2, -d / 2 + 0.06), WOOD], // a stretcher between the legs, at the back
+    // the vise: its base, and two jaws either side of where the grip stands
+    [box(0.16, 0.05, 0.14, 0, h + 0.025, 0), IRON],
+    [box(0.12, 0.08, 0.025, 0, h + 0.09, 0.035), IRON],
+    [box(0.12, 0.08, 0.025, 0, h + 0.09, -0.035), IRON],
+    [box(0.012, 0.012, 0.2, 0.07, h + 0.07, 0.08), STEEL_LIGHT], // its handle
+  ] as [THREE.BufferGeometry, string][];
+}

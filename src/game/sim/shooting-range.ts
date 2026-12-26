@@ -63,6 +63,18 @@ export const PAVILION = {
   benchDepthM: 0.6, // and its depth
 };
 /**
+ * The gun bench (#511): a workbench against the pavilion's back wall, inside, at its west end, its vise in the middle of
+ * it (world, m). Far enough from the shooting bench in front that E at the vise isn't E at a gun on the weapon table.
+ */
+export const GUN_BENCH = {
+  x: PAVILION.x - PAVILION.widthM / 2 + 1.3,
+  z: PAVILION.z - PAVILION.depthM / 2 + PAVILION.wallM + 0.3,
+  widthM: 1.6,
+  depthM: 0.5,
+  topM: 0.9, // its top above the ground
+};
+
+/**
  * The earth bank behind the farthest target (m). Twice as wide as the lanes, so it stops a shot aimed at any target
  * from its own lane or the next; one aimed across the range from its far end can still pass it.
  */

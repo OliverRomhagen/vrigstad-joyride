@@ -5,10 +5,15 @@
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
 import { HOME } from '#game/player';
-import { PAVILION } from './shooting-range';
+import { GUN_BENCH, PAVILION } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
-export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan', SKJUTBANAN: 'skjutbanan' } as const;
+export const GatewayId = {
+  RC_STAND: 'rc-stand',
+  HAGABANAN: 'hagabanan',
+  SKJUTBANAN: 'skjutbanan',
+  BOSSMAKARN: 'bossmakarn',
+} as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
@@ -96,6 +101,17 @@ export const GATEWAYS: readonly Gateway[] = [
     saysOut: ['The weapon is back with the range.'],
     saysEnded: 'The range took its weapon back.',
   },
+  {
+    id: GatewayId.BOSSMAKARN,
+    name: 'Bössmakarn',
+    enter: 'Build a gun at the bench',
+    leave: 'Leave the gun bench',
+    lines: 'macro bossmakarn', // the `bossmakarn` mode: at the gun bench, the gun in your hand in the vise
+    leaveLines: 'practice off', // a gun the range lent you goes back, and what you own stays
+    saysIn: ['Bössmakarn: take the gun apart and build it again. E at the vise opens the bench.'],
+    saysOut: ['You’ve left the gun bench. Your build stays on the gun.'],
+    saysEnded: 'You’re away from the gun bench.',
+  },
 ];
 
 /** The gateway with this id. */
@@ -150,6 +166,22 @@ export function skjutbananSite(): GatewaySite {
     gateway: gatewayById(GatewayId.SKJUTBANAN)!,
     x: PAVILION.x,
     z: PAVILION.z + PAVILION.depthM / 2 + PAVILION_FRONT_M,
+    h: Math.PI / 2,
+  };
+}
+
+/** how far out from the pavilion's west wall the gun bench's gateway stands (m): outside, where the bench is through the wall */
+const BENCH_WALL_OUT_M = 1.4;
+
+/**
+ * The gun bench's gateway: outside the pavilion's west wall, level with the bench inside, facing east towards it. Its way
+ * in puts you at the vise; leaving puts you back out here, off the range, which hands back a gun the range lent.
+ */
+export function bossmakarnSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.BOSSMAKARN)!,
+    x: PAVILION.x - PAVILION.widthM / 2 - BENCH_WALL_OUT_M,
+    z: GUN_BENCH.z + 1,
     h: Math.PI / 2,
   };
 }
