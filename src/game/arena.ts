@@ -10,7 +10,11 @@
 // grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets. A Halmgubbe spawned with an accuracy shoots
 // back: paintballs at you through the weapons' own shots, each hit a heart, and at none you go down where you stand.
 // `arena challenge` makes it a round: those downed stay down, you win when all are, and lose when you are.
-// Plain data and rules, no three.js or DOM: render/fighter-marks.ts draws the health bar and the birds.
+// A stage is all of that as plain data (sim/arena-stages.ts): `arena stage <id>` lays one out, and `arena copy` gives the
+// grounds as they stand as one, to paste into the code. The gun club's rack behind your start spot lends what you pick
+// (`arena take`, `arena put`), starting from the stage's arsenal; a challenge round waits while you pick, and starts as
+// you step forward past the start, or hit one of them.
+// Plain data and rules, no three.js or DOM: render/fighter-marks.ts draws the health bar and the birds, render/arena-rack.ts the rack.
 
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
@@ -21,12 +25,22 @@ import { type Command, type Commands, refuse } from './commands';
 import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
 import { CROUCH_DROP_M } from './player';
+import {
+  ARENA_STAGES,
+  type ArenaStage,
+  type ArenaStageId,
+  RACK_ITEMS,
+  type StageBot,
+  type StageObstacle,
+} from './sim/arena-stages';
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import { NavGrid } from './sim/nav-grid';
-import { type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
+import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
+import type { Pickup } from './sim/pickups';
 import { aimAt, MUZZLE_M, WeaponId } from './sim/shots';
 import type { GunShot } from './sim/toy-guns';
+import type { Tunables } from './sim/tunables';
 import type { GameState } from './state';
 
 /**
@@ -145,14 +159,69 @@ const LANE_STEP_M = 0.25;
 const MAX_BOTS = 8;
 /** the most health one can be spawned with */
 const MAX_HP = 1000;
+/** a Halmgubbe given a place stands no nearer the grounds' edge than this (m), as an obstacle does */
+const BOT_EDGE_M = ARENA_GROUNDS_M - OBSTACLE_EDGE_M;
+/** a stage's parts as the arena builds them up from spawns, to change */
+type Writable<T> = { -readonly [K in keyof T]: T[K] };
 /** the word that ends the arena, `arena off`, and the one that starts a challenge round, `arena challenge` */
 const ARENA_OFF = 'off';
 const ARENA_CHALLENGE = 'challenge';
 /** the word that plays the last challenge round again, on the same course with the same squad: `arena again` */
 const ARENA_AGAIN = 'again';
+/** `arena stage <id>` lays out a stage, `arena copy` gives the grounds as one, `arena take <item>` and `arena put <item>` change what the rack lends */
+const ARENA_STAGE = 'stage';
+const ARENA_COPY = 'copy';
+const ARENA_TAKE = 'take';
+const ARENA_PUT = 'put';
+
+/** The arena's numbers in the tunables registry (`arena.*`, registerArenaTunables): read as each Halmgubbe is spawned. */
+export const ARENA_TUNE = {
+  /** the health of a Halmgubbe whose stage or spawn gives none: the player's own HP_MAX, so his bar reads as yours would (HP) */
+  BOT_HP: FIGHTER.DUMMY_HP,
+};
+
+/** Adds the arena's numbers to the registry, under `arena.`. */
+export function registerArenaTunables(t: Tunables): void {
+  t.addFields('arena', ARENA_TUNE, {
+    BOT_HP: {
+      name: 'bot-health',
+      unit: 'HP',
+      min: 1,
+      max: MAX_HP,
+      help: 'how much a Halmgubbe takes before he goes utslagen, unless his stage or spawn says; from the next spawn or round',
+    },
+  });
+}
+
+/**
+ * the rack runs east to west this far behind your start spot (m), its items spread along it, the end ones this far in
+ * from its ends (m): room for the shovel, lying flat, to stay on it
+ */
+const RACK_BACK_M = 1.8;
+const RACK_END_M = 0.7;
+const RACK_SPACING_M = ((OBSTACLE_SIZE[ObstacleKind.RACK].hx - RACK_END_M) * 2) / (RACK_ITEMS.length - 1);
+/** the rack's middle (world, m) */
+const RACK_AT = { x: ARENA.x, z: ARENA.z - START_BACK_M - RACK_BACK_M };
+/**
+ * The gun club's rack, behind where the arena puts you: each item lies on it, facing south towards the grounds, while
+ * you don't have it. E at one takes it into your arsenal, and at an empty place puts back what lay there
+ */
+export const ARENA_RACK: readonly Pickup[] = RACK_ITEMS.map((item, i) => ({
+  item,
+  x: RACK_AT.x + (i - (RACK_ITEMS.length - 1) / 2) * RACK_SPACING_M,
+  z: RACK_AT.z,
+  h: Math.PI,
+}));
+/** how near an item's place on the rack you stand for E to take it or put it back (m): within the spacing, so one at a time */
+const RACK_REACH_M = 1.2;
+/** in a challenge, the round starts as you step this far south of your start spot, towards them (m): short of where a
+ * wall right before the start stops you (a body's 0.35 m off its face), so stepping out from behind it counts too */
+const START_LINE_M = 0.5;
 
 /** How a challenge round stands. */
-const ChallengeState = {
+export const ChallengeState = {
+  /** laid out, and waiting while you pick at the rack: it starts as you step forward, or hit one */
+  READY: 'ready',
   RUNNING: 'running',
   /** every Halmgubbe down */
   WON: 'won',
@@ -171,12 +240,17 @@ const ARENA_REFUSAL = {
   OFF_GROUNDS: 'off-grounds',
   HALF_A_PLACE: 'half-a-place',
   NO_ROUND: 'no-round',
+  NO_STAGE: 'no-stage',
+  NOT_ON_RACK: 'not-on-rack',
+  NOT_LENT: 'not-lent',
+  ROUND_RUNNING: 'round-running',
 } as const;
 
 /** what the gun club says as it lends you the pickadoll for Halmgubben, and when he goes down */
 const START_LINE = "Halmgubben tål en hel dä. Ge'n bara, han ställer sej opp igen.";
 const UTSLAGEN_LINE = 'Halmgubben ä utslagen!';
 const CHALLENGE_LINE = 'Fäll alla halmgubbar innan di fäller dej!';
+const READY_LINE = 'Ta va du vill ha från stället, å gå fram när du ä klar.';
 const WON_LINE = 'Alla halmgubbar ä nere!';
 const LOST_LINE = 'Halmgubbarna fällde dej.';
 const YOU_DOWN_LINE = 'Du ä utslagen!';
@@ -213,10 +287,19 @@ export interface ArenaDeps {
   /** puts you at (x, z) on foot, facing h: out of any car first */
   standAt(x: number, z: number, h: number): void;
   /**
-   * the range's weapons: the arena lends the pickadoll as practice does, and takes it back. One loan for both: lending ends
-   * the range's practice first, and taking it back leaves a weapon practice has lent since
+   * the gun club's loan: the items of `kit` you don't own lent you, the rest of what it lent before back, and `out` in
+   * your hands (Pickadoll.lendKit); all of it back as the arena ends. Lending ends the range's practice first
    */
-  weapons: { borrow(weapon: string): boolean; putBack(): void };
+  weapons: {
+    lendKit(kit: readonly string[], out: string | null): void;
+    returnKit(): void;
+    /** whether the rack can lend `item` to you: not another character's own weapon in its place, nor the shovel without lab melee */
+    canLend(item: string): boolean;
+    /** whether you have `item`, lent or your own */
+    has(item: string): boolean;
+    /** whether the loan has `item` out to you now: lent, not your own, and not used up (a grenade thrown) */
+    lent(item: string): boolean;
+  };
   toast(msg: string, secs?: number): void;
   /** ?lab=multiplayer: emptying the village for one player would leave the others' out of step */
   readonly inRoom: boolean;
@@ -227,6 +310,8 @@ export interface ArenaDeps {
 /** One Halmgubbe on the grounds: his body in the crowd, how much he moves, where and how he strafes, and his way back. */
 interface Bot {
   n: Npc;
+  /** what he was spawned as, for `arena copy` and the round played again */
+  spec: StageBot;
   /** how much he moves: 0 stands still, 1 strafes the whole lane at a jog (STRAFE_HALF_M, STRAFE_MS) */
   mobility: number;
   /** how true he shoots, 0 to 1; null for one who doesn't shoot at all */
@@ -283,6 +368,13 @@ export function clockOf(s: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** Where a Halmgubbe given a place stands (world, m), or null for one who takes his place in the rows. */
+function spotOf(spec: StageBot): { x: number; z: number } | null {
+  return spec.east === undefined || spec.south === undefined
+    ? null
+    : { x: ARENA.x + spec.east, z: ARENA.z + spec.south };
+}
+
 function homeOf(i: number, count: number): { x: number; z: number } {
   const row = Math.floor(i / BOTS_PER_ROW),
     inRow = Math.min(BOTS_PER_ROW, count - row * BOTS_PER_ROW);
@@ -303,6 +395,13 @@ const lerp = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t;
 export class Arena {
   /** the obstacles on the grounds: BuildingIndex asks them as a barrier (main.ts), so they stop everything that collides */
   readonly obstacles = new Obstacles();
+  /**
+   * what stands on the grounds while the arena is on, whatever is spawned: the rack. A barrier as the obstacles are, with a
+   * box for the shots and in the paths' grid, but neither spawned, copied nor counted against MAX_OBSTACLES
+   */
+  readonly fixtures = new Obstacles();
+  /** the place on the rack offered last, kept so the prompt, which asks every frame, gets no new object */
+  private readonly rackPlace = { item: '', isLent: false };
   private readonly g: ArenaDeps;
   private isOn = false;
   private readonly bots: Bot[] = [];
@@ -311,13 +410,15 @@ export class Arena {
   private navGrid: NavGrid | null = null;
   /** the obstacles' version the grid was built from */
   private navVersion = -1;
+  private navFixturesVersion = -1;
   /** each obstacle's box in the physics world, by its handle */
   private readonly blockByObstacle = new Map<Obstacle, number>();
   /** the paths planned this step (SEARCHES_PER_STEP) */
   private searches = 0;
-  /** the course and squad spawned for the challenge round, which `arena again` spawns again */
-  private readonly courseObstacles: { kind: ObstacleKind; x: number; z: number; yaw: number }[] = [];
-  private readonly courseBots: { mobility: number; hp: number; accuracy: number | null; aggression: number }[] = [];
+  /** the course and squad laid out for the challenge round, by its stage or its spawns, which `arena again` lays out again */
+  private course: { obstacles: StageObstacle[]; bots: StageBot[] } | null = null;
+  /** what the rack lends you, by item id: the stage's arsenal, as you have changed it at the rack */
+  private kit: string[] = [];
   /** the challenge round, or null for the free arena */
   private round: ChallengeState | null = null;
   /** how long the round has run (s) */
@@ -341,33 +442,61 @@ export class Arena {
   constructor(g: ArenaDeps) {
     this.g = g;
     g.commands.register('arena', {
-      help: 'the arena east of the range: the village switched off, for spawn to fill',
+      help: 'the arena east of the range: the village switched off, for a stage or spawns',
       details:
         'Puts you on foot on the grounds with the pickadoll lent. No traffic, people or police while it is on; ' +
         'arena off, or walking off its grounds, brings the village back. spawn puts targets and obstacles on it. ' +
         'arena challenge starts a round on cleared grounds: those you down stay down, and it is won when all are, lost ' +
-        'when they down you. arena again plays the last round again, on the same course with the same squad, or ' +
-        'starts it over while it runs.',
-      examples: ['arena', 'arena challenge', 'arena again', 'arena off'],
+        'when they down you; it waits while you pick at the rack behind you, and starts as you step forward. arena again ' +
+        'plays the last round again, on the same course with the same squad, or starts it over while it runs. ' +
+        `arena stage lays out one of the stages (${Object.keys(ARENA_STAGES).join(', ')}), and arena copy gives the ` +
+        'grounds as they stand as a stage, to paste into src/game/sim/arena-stages.ts. arena take and arena put lend ' +
+        'you an item from the rack and put it back, as E there does, but not while a round runs.',
+      examples: [
+        'arena',
+        'arena challenge',
+        'arena stage challenge',
+        'arena again',
+        'arena copy',
+        'arena take granat',
+        'arena put granat',
+        'arena off',
+      ],
       run: words => {
-        const word = words[0]?.toLowerCase();
+        const word = words[0]?.toLowerCase(),
+          what = words[1]?.toLowerCase();
         if (word === ARENA_OFF) {
           if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'The arena is not on.');
           this.end();
           return END_LINE;
         }
+        if (word === ARENA_COPY) {
+          if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
+          return JSON.stringify(this.stageNow(), null, 2);
+        }
+        if (word === ARENA_TAKE || word === ARENA_PUT) return this.rackCommand(word === ARENA_TAKE, what);
         if (!g.game.started) return refuse(ARENA_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.inRoom) return refuse(ARENA_REFUSAL.IN_ROOM, 'The arena is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
+        if (word === ARENA_STAGE) {
+          const stage =
+            what !== undefined && Object.hasOwn(ARENA_STAGES, what) ? ARENA_STAGES[what as ArenaStageId] : null;
+          if (!stage)
+            return refuse(ARENA_REFUSAL.NO_STAGE, `No such stage. There are: ${Object.keys(ARENA_STAGES).join(', ')}.`);
+          this.start();
+          this.lay(stage);
+          return stage.challenge ? `Stage ${what}: pick at the rack, then step forward.` : `Stage ${what}.`;
+        }
         if (word === ARENA_AGAIN) {
-          if (!this.isOn || this.round === null)
+          if (!this.isOn || this.round === null || !this.course)
             return refuse(ARENA_REFUSAL.NO_ROUND, 'No challenge round to play again: arena challenge.');
           this.start();
-          this.playAgain();
+          this.lay({ challenge: true, arsenal: this.kit, ...this.course });
           return 'The round again, on the same course.';
         }
         this.start();
         if (word === ARENA_CHALLENGE) {
+          this.clearGrounds();
           this.beginRound();
           return 'A challenge round: those you down stay down. spawn halmgubbe puts them on the grounds.';
         }
@@ -387,30 +516,47 @@ export class Arena {
         examples: ['spawn halmgubbe 0.5', 'spawn bale', 'spawn wall -6 4 90'],
         subcommands: {
           [SpawnKind.HALMGUBBE]: command({
-            help: 'a Halmgubbe in the rows: how he moves, how much he takes, how he shoots',
+            help: 'a Halmgubbe: how he moves, takes and shoots, and where he stands',
             details:
               'mobility is from 0, standing still, to 1, strafing at a jog and turning back at random; health is how ' +
-              `much he takes before he goes utslagen (${FIGHTER.DUMMY_HP} when left out). accuracy, from 0 to 1, has him shoot ` +
+              'much he takes before he goes utslagen (the tunable arena.bot-health when left out). accuracy, from 0 to 1, has him shoot ' +
               "back, truer the higher it is (left out, he doesn't shoot); aggression, from 0 to 1, how quick and how often " +
-              `(his accuracy when left out: the two as one battle level). Up to ${MAX_BOTS} at once, in rows of four.`,
+              "(his accuracy when left out: the two as one battle level). east and south are metres from the arena's middle " +
+              `where he stands; left out, he takes his place in rows of four across from you. Up to ${MAX_BOTS} at once.`,
             examples: [
               'spawn halmgubbe',
               'spawn halmgubbe 0.5',
               'spawn halmgubbe 1 200',
               'spawn halmgubbe 0.4 100 0.5',
               'spawn halmgubbe 0 100 0.9 0.2',
+              'spawn halmgubbe 0.5 100 0.5 0.5 -4 6',
             ],
             args: [
               optional(num('mobility', { min: 0, max: 1 })),
               optional(int('health', { min: 1, max: MAX_HP })),
               optional(num('accuracy', { min: 0, max: 1 })),
               optional(num('aggression', { min: 0, max: 1 })),
+              optional(num('east', { min: -BOT_EDGE_M, max: BOT_EDGE_M })),
+              optional(num('south', { min: -BOT_EDGE_M, max: BOT_EDGE_M })),
             ],
-            run: ({ mobility, health, accuracy, aggression }) => {
+            run: ({ mobility, health, accuracy, aggression, east, south }) => {
               if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
               if (this.bots.length >= MAX_BOTS)
                 return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_BOTS} at most.`);
-              this.spawnBot(mobility ?? 0, health ?? FIGHTER.DUMMY_HP, accuracy ?? null, aggression ?? accuracy ?? 0);
+              if ((east === undefined) !== (south === undefined))
+                return refuse(ARENA_REFUSAL.HALF_A_PLACE, 'Give both east and south, or neither.');
+              const spec: Writable<StageBot> = {}; // only what was given, so `arena copy` writes no defaults
+              if (mobility !== undefined) spec.mobility = mobility;
+              if (health !== undefined) spec.health = health;
+              if (accuracy !== undefined) spec.accuracy = accuracy;
+              if (aggression !== undefined) spec.aggression = aggression;
+              if (east !== undefined && south !== undefined) {
+                if (Math.hypot(east, south) > BOT_EDGE_M)
+                  return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
+                spec.east = east;
+                spec.south = south;
+              }
+              this.spawnBot(spec);
               return `Halmgubbe ${this.bots.length} on the grounds.`;
             },
           }),
@@ -472,36 +618,121 @@ export class Arena {
     return true;
   }
 
-  /** The last round again: cleared grounds, the same course and squad, you up and whole. */
-  private playAgain() {
+  /**
+   * A stage on cleared grounds, you up and whole and facing them: its obstacles, its Halmgubbar and its arsenal lent. A
+   * challenge waits while you pick at the rack behind you; otherwise they shoot once you have found your feet
+   */
+  private lay(stage: ArenaStage) {
+    const { g } = this;
+    this.clearGrounds();
+    if (stage.challenge) this.beginRound();
+    else {
+      this.round = null;
+      this.course = null;
+      this.holdFireS = HOLD_FIRE_S;
+      g.health.hp = HP_MAX;
+      g.drawHealth();
+    }
+    this.kit = stage.arsenal.filter(item => RACK_ITEMS.includes(item) && g.weapons.canLend(item));
+    g.weapons.lendKit(this.kit, this.kit[0] ?? null);
+    for (const o of stage.obstacles)
+      this.addObstacle(o.kind, ARENA.x + o.east, ARENA.z + o.south, (o.turn * Math.PI) / 180);
+    for (const b of stage.bots.slice(0, MAX_BOTS)) this.spawnBot(b);
+    g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing them: the rack is behind you, out of the camera's way
+  }
+
+  /** Empty grounds, and you up: every Halmgubbe and obstacle gone. */
+  private clearGrounds() {
     const { g } = this;
     if (this.youDownS > 0) this.getUp();
     if (isDown(g.knockdown)) standUp(g.knockdown);
-    this.beginRound(true);
-    for (const o of this.courseObstacles) this.obstacles.add(o.kind, o.x, o.z, o.yaw, g.groundAt(o.x, o.z));
-    this.syncBlocks();
-    for (const b of this.courseBots) this.spawnBot(b.mobility, b.hp, b.accuracy, b.aggression, false);
+    while (this.bots.length) g.crowd.removeFighter(this.bots.pop()!.n);
+    this.clearObstacles();
   }
 
   /**
-   * A challenge round on cleared grounds: the Halmgubbar spawned from now stay down once downed. A new one forgets the
-   * last one's course, which its spawns then lay out anew; one played again keeps it
+   * A challenge round on the grounds as they are (cleared first by its callers): the Halmgubbar spawned from now stay
+   * down once downed, and its course is laid out anew from the spawns that follow. It waits at READY until you step
+   * forward or hit one
    */
-  private beginRound(isAgain = false) {
+  private beginRound() {
     const { g } = this;
-    if (!isAgain) {
-      this.courseObstacles.length = 0;
-      this.courseBots.length = 0;
-    }
-    while (this.bots.length) g.crowd.removeFighter(this.bots.pop()!.n);
-    this.clearObstacles();
-    this.round = ChallengeState.RUNNING;
+    this.course = { obstacles: [], bots: [] };
+    this.round = ChallengeState.READY;
     this.roundS = 0;
     this.holdFireS = HOLD_FIRE_S;
     this.youTopHp = HP_MAX;
     g.health.hp = HP_MAX;
     g.drawHealth();
-    g.toast(CHALLENGE_LINE, LINE_S);
+    g.toast(READY_LINE, LINE_S);
+  }
+
+  /** The round set off: you stepped forward, or hit one of them. */
+  private goRound() {
+    this.round = ChallengeState.RUNNING;
+    this.roundS = 0;
+    this.holdFireS = HOLD_FIRE_S;
+    this.g.toast(CHALLENGE_LINE, LINE_S);
+  }
+
+  /** The grounds as they stand, as a stage: what `arena copy` gives, to paste into sim/arena-stages.ts. */
+  private stageNow(): ArenaStage {
+    const r = (v: number) => Math.round(v * 100) / 100; // to the centimetre, and a hundredth of a degree
+    return {
+      challenge: this.round !== null,
+      arsenal: [...this.kit],
+      obstacles: this.obstacles.items.map(o => ({
+        kind: o.kind,
+        east: r(o.x - ARENA.x),
+        south: r(o.z - ARENA.z),
+        turn: r((wrap(o.yaw) * 180) / Math.PI),
+      })),
+      bots: this.bots.map(b => b.spec),
+    };
+  }
+
+  /** `arena take <item>` and `arena put <item>`: the rack lends you one more, or takes back one it lent. */
+  private rackCommand(isTake: boolean, item: string | undefined) {
+    const { g } = this;
+    if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
+    if (this.round === ChallengeState.RUNNING)
+      return refuse(ARENA_REFUSAL.ROUND_RUNNING, 'Not while the round runs: the rack is for before it.');
+    if (item === undefined || !RACK_ITEMS.includes(item) || !g.weapons.canLend(item))
+      return refuse(ARENA_REFUSAL.NOT_ON_RACK, `The rack lends: ${RACK_ITEMS.filter(g.weapons.canLend).join(', ')}.`);
+    if (isTake) {
+      if (g.weapons.has(item) && !g.weapons.lent(item)) return `You have ${item} already.`;
+      if (!this.kit.includes(item)) this.kit.push(item);
+      g.weapons.lendKit(this.kit, item);
+      return `${item}: in your arsenal.`;
+    }
+    if (!g.weapons.lent(item)) return refuse(ARENA_REFUSAL.NOT_LENT, `The rack hasn't lent you ${item}.`);
+    this.kit = this.kit.filter(i => i !== item);
+    g.weapons.lendKit(this.kit, null);
+    return `${item}: back on the rack.`;
+  }
+
+  /**
+   * The place on the rack within reach of (x, z), for E: the item that lies there, and whether it is in your arsenal (E
+   * puts it back) or lies there for you (E takes it). Null out of reach, while a round runs, or at one you own yourself.
+   */
+  rackPlaceNear(x: number, z: number): { readonly item: string; readonly isLent: boolean } | null {
+    if (!this.isOn || this.round === ChallengeState.RUNNING) return null;
+    let best: Pickup | null = null,
+      bestD = RACK_REACH_M;
+    for (const p of ARENA_RACK) {
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bestD && this.g.weapons.canLend(p.item)) {
+        best = p;
+        bestD = d;
+      }
+    }
+    if (!best) return null;
+    // lent: E puts it back. Not yours at all (or thrown since, which the rack lends again): E takes it. Your own: nothing
+    const isLent = this.g.weapons.lent(best.item);
+    if (!isLent && this.g.weapons.has(best.item)) return null;
+    this.rackPlace.item = best.item;
+    this.rackPlace.isLent = isLent;
+    return this.rackPlace;
   }
 
   private endRound(state: ChallengeState) {
@@ -551,12 +782,19 @@ export class Arena {
           yaw = ahead ? g.player.h : ((turn ?? 0) * Math.PI) / 180; // facing h, the long side runs along (cos h, sin h)
         if (Math.hypot(x - ARENA.x, z - ARENA.z) > edge)
           return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
-        this.obstacles.add(kind, x, z, yaw, g.groundAt(x, z));
-        if (this.round === ChallengeState.RUNNING) this.courseObstacles.push({ kind, x, z, yaw });
-        this.syncBlocks();
+        this.addObstacle(kind, x, z, yaw);
         return `A ${kind} on the grounds.`;
       },
     });
+  }
+
+  /** An obstacle on the grounds, kept in the round's course to lay out again. */
+  private addObstacle(kind: ObstacleKind, x: number, z: number, yaw: number) {
+    const { g } = this;
+    this.obstacles.add(kind, x, z, yaw, g.groundAt(x, z));
+    if (this.isLayingOut)
+      this.course?.obstacles.push({ kind, east: x - ARENA.x, south: z - ARENA.z, turn: (yaw * 180) / Math.PI });
+    this.syncBlocks();
   }
 
   private start() {
@@ -572,21 +810,26 @@ export class Arena {
       g.removeCar(c);
       this.trafficTaken++;
     }
-    g.weapons.borrow(WeaponId.PICKADOLL);
+    this.fixtures.add(ObstacleKind.RACK, RACK_AT.x, RACK_AT.z, 0, g.groundAt(RACK_AT.x, RACK_AT.z));
+    this.syncBlocks();
+    this.kit = g.weapons.canLend(WeaponId.PICKADOLL) ? [WeaponId.PICKADOLL] : [];
+    g.weapons.lendKit(this.kit, this.kit[0] ?? null);
     g.toast(START_LINE, LINE_S);
   }
 
   /** One more Halmgubbe on the grounds: those there already walk to their new spots in the rows. */
-  private spawnBot(mobility: number, hp: number, accuracy: number | null, aggression: number, isNew = true) {
-    if (isNew && this.round === ChallengeState.RUNNING) this.courseBots.push({ mobility, hp, accuracy, aggression });
+  private spawnBot(spec: StageBot) {
+    if (this.isLayingOut) this.course?.bots.push(spec);
     const count = this.bots.length + 1,
-      home = homeOf(count - 1, count),
-      staysDown = this.round === ChallengeState.RUNNING;
+      home = spotOf(spec) ?? homeOf(this.unplacedBots(), this.unplacedBots() + 1),
+      staysDown = this.round !== null,
+      hp = spec.health ?? ARENA_TUNE.BOT_HP;
     this.bots.push({
       n: this.g.crowd.addFighter(home.x, home.z, DUMMY_H, DUMMY_LOOK, newFighter(Team.TARGETS, hp, staysDown)),
-      mobility,
-      accuracy,
-      aggression,
+      spec,
+      mobility: spec.mobility ?? 0,
+      accuracy: spec.accuracy ?? null,
+      aggression: spec.aggression ?? spec.accuracy ?? 0,
       seeS: 0,
       lostS: 0,
       reactS: 0,
@@ -618,11 +861,19 @@ export class Arena {
     this.placeBots();
   }
 
-  /** Gives each Halmgubbe his spot in the rows, off any obstacle, and his lane, short of one. */
+  /** how many Halmgubbar on the grounds have no place of their own, and stand in the rows */
+  private unplacedBots() {
+    let n = 0;
+    for (const b of this.bots) if (!spotOf(b.spec)) n++;
+    return n;
+  }
+
+  /** Gives each Halmgubbe his spot, his own or in the rows, off any obstacle, and his lane, short of one. */
   private placeBots() {
-    const count = this.bots.length;
-    this.bots.forEach((b, i) => {
-      const at = homeOf(i, count),
+    const count = this.unplacedBots();
+    let row = 0;
+    this.bots.forEach(b => {
+      const at = spotOf(b.spec) ?? homeOf(row++, count),
         isFree = this.nav.snapFree(at.x, at.z, _snap); // walled in all round, his place in the rows is as good as any
       b.homeX = isFree ? _snap.x : at.x;
       b.homeZ = isFree ? _snap.z : at.z;
@@ -648,7 +899,7 @@ export class Arena {
   private syncBlocks() {
     const { physics } = this.g;
     if (!physics) return;
-    for (const o of this.obstacles.items)
+    for (const o of [...this.obstacles.items, ...this.fixtures.items])
       if (!this.blockByObstacle.has(o))
         this.blockByObstacle.set(
           o,
@@ -665,10 +916,19 @@ export class Arena {
   }
 
   private clearObstacles() {
-    const { physics } = this.g;
-    if (physics) for (const handle of this.blockByObstacle.values()) physics.removeBlock(handle);
-    this.blockByObstacle.clear();
+    this.removeBlocks(this.obstacles.items);
     this.obstacles.clear();
+  }
+
+  // each of these obstacles' boxes out of the physics world
+  private removeBlocks(list: readonly Obstacle[]) {
+    const { physics } = this.g;
+    for (const o of list) {
+      const handle = this.blockByObstacle.get(o);
+      if (handle === undefined) continue;
+      physics?.removeBlock(handle);
+      this.blockByObstacle.delete(o);
+    }
   }
 
   /** Up again after the bots downed you, whole. */
@@ -685,12 +945,14 @@ export class Arena {
     this.isOn = false;
     while (this.bots.length) this.g.crowd.removeFighter(this.bots.pop()!.n);
     this.clearObstacles(); // or they would stand in the village, unseen, still in the way
+    this.removeBlocks(this.fixtures.items); // the rack too
+    this.fixtures.clear();
     this.round = null;
-    this.courseObstacles.length = 0;
-    this.courseBots.length = 0;
+    this.course = null;
     if (this.youDownS > 0) this.getUp();
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
-    g.weapons.putBack();
+    this.kit = [];
+    g.weapons.returnKit();
     g.ended();
   }
 
@@ -704,9 +966,10 @@ export class Arena {
       return;
     }
     if (g.wanted.stars > 0) g.wanted.clear(); // nothing here is a crime: the police leave the arena be
-    if (this.navVersion !== this.obstacles.version) {
-      this.nav.rebuild(this.obstacles.items);
+    if (this.navVersion !== this.obstacles.version || this.navFixturesVersion !== this.fixtures.version) {
+      this.nav.rebuild([...this.obstacles.items, ...this.fixtures.items]);
       this.navVersion = this.obstacles.version;
+      this.navFixturesVersion = this.fixtures.version;
       this.placeBots();
     }
     this.syncBlocks(); // the physics world can load after the obstacles were spawned
@@ -721,6 +984,7 @@ export class Arena {
     this.stepYou(dt);
     for (const b of this.bots) this.stepBot(b, dt);
     this.fireSquad();
+    if (this.round === ChallengeState.READY && this.isRoundSetOff) this.goRound();
     if (this.round === ChallengeState.RUNNING) {
       this.roundS += dt;
       let isAllDown = this.bots.length > 0;
@@ -745,6 +1009,18 @@ export class Arena {
       g.health.hp = this.youTopHp;
       g.drawHealth();
     }
+  }
+
+  /** Whether what is spawned now is part of the round's course: before it is over, not after */
+  private get isLayingOut() {
+    return this.round === ChallengeState.READY || this.round === ChallengeState.RUNNING;
+  }
+
+  /** Whether a round waiting at the rack sets off: you stepped forward past the start, or hit one of them. */
+  private get isRoundSetOff() {
+    if (this.g.player.z > ARENA.z - START_BACK_M + START_LINE_M) return true;
+    for (const b of this.bots) if (b.n.fighter!.hp < b.n.fighter!.hpMax) return true;
+    return false;
   }
 
   /** Whether the bots shoot now: you on foot and standing, and no round over. */
@@ -825,7 +1101,10 @@ export class Arena {
       pz = g.player.z,
       eyeY = g.groundAt(n.x, n.z) + BOT_EYE_M,
       chestY = g.groundAt(px, pz) + g.player.y + YOU_CHEST_M - (g.player.crouched ? CROUCH_DROP_M : 0), // crouched behind a bale, out of sight
-      sees = Math.hypot(px - n.x, pz - n.z) < BOT_SIGHT_M && !this.obstacles.blocksLine(n.x, eyeY, n.z, px, chestY, pz);
+      sees =
+        Math.hypot(px - n.x, pz - n.z) < BOT_SIGHT_M &&
+        !this.obstacles.blocksLine(n.x, eyeY, n.z, px, chestY, pz) &&
+        !this.fixtures.blocksLine(n.x, eyeY, n.z, px, chestY, pz);
     if (sees) {
       if (b.seeS === 0) b.reactS = lerp(BOT_REACT_S, b.aggression) + this.rnd() * BOT_REACT_JITTER_S;
       b.seeS += dt;

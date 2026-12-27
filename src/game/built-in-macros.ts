@@ -109,33 +109,26 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     showcase: true,
   },
   // the arena east of the range: the village switched off around it, and Halmgubben, the first fighter, to shoot until
-  // he's utslagen; walking off its grounds brings the village back
+  // he's utslagen; walking off its grounds brings the village back. Each arena mode lays out one of its stages
+  // (sim/arena-stages.ts), which are plain data
   {
     name: 'arena',
-    lines: 'arena; spawn halmgubbe',
+    lines: 'arena stage halmgubben',
     help: 'in the arena with the pickadoll lent: no traffic, people or police, and Halmgubben to shoot',
     showcase: true,
   },
-  // the arena at a harder setting, as a macro of spawns: a course with cover on your side (a plank wall right before
-  // you, which hides you from the whole row, and two more with gaps to step out to and shoot through: a bale is too low to hide a standing body) and on theirs (two bales and a wall), then four Halmgubbar among it who shoot back: a still sharpshooter slow to fire, one at level 0.4, a quick strafer
-  // spraying wild, and one strafing at a jog with twice the health at level 0.6
+  // the arena at a harder setting: four Halmgubbar who shoot back, among cover on both sides
   {
     name: 'arena-squad',
-    lines:
-      'arena; spawn wall -3.5 -5.5 0; spawn wall 3.5 -5.5 0; spawn wall 0 -6.8 0; ' +
-      'spawn bale -6 -2.5; spawn bale 6 -2.5; spawn wall 0 -1 90; ' +
-      'spawn halmgubbe 0 100 0.9 0.2; spawn halmgubbe 0.4 100 0.4; spawn halmgubbe 0.7 100 0.2 0.9; spawn halmgubbe 1 200 0.6',
+    lines: 'arena stage squad',
     help: 'in the arena against four Halmgubbar who shoot back, among straw bales and plank walls, from one standing still to one strafing quick and taking twice as much',
   },
-  // the arena's challenge: the same course and squad, but those you down stay down. Down them all to win; let them down
-  // you and you lose
+  // the arena's challenge: the same course and squad, but those you down stay down. Pick your arsenal at the rack, step
+  // forward, and down them all to win; let them down you and you lose
   {
     name: 'arena-challenge',
-    lines:
-      'arena challenge; spawn wall -3.5 -5.5 0; spawn wall 3.5 -5.5 0; spawn wall 0 -6.8 0; ' +
-      'spawn bale -6 -2.5; spawn bale 6 -2.5; spawn wall 0 -1 90; ' +
-      'spawn halmgubbe 0 100 0.9 0.2; spawn halmgubbe 0.4 100 0.4; spawn halmgubbe 0.7 100 0.2 0.9; spawn halmgubbe 1 200 0.6',
-    help: 'a challenge round in the arena: four Halmgubbar who shoot back and stay down once downed; down them all before they down you',
+    lines: 'arena stage challenge',
+    help: 'a challenge round in the arena: pick your weapons at the rack, then down four Halmgubbar who shoot back and stay down, before they down you',
     showcase: true,
   },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)

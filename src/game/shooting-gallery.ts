@@ -462,6 +462,14 @@ export class ShootingGallery {
     return this.isPractising;
   }
 
+  /** Ends a round running or waiting for the range, with what it lent back: the arena does, before it lends its own. */
+  stopRound() {
+    this.isWaiting = false;
+    if (!this.round) return;
+    this.end();
+    this.g.music.stop();
+  }
+
   get state() {
     const r = this.round;
     if (!r)

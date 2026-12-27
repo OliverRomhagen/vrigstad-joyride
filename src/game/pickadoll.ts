@@ -593,6 +593,10 @@ export class Pickadoll {
   private borrowed: WeaponId | null = null; // the one it lent you, which you didn't own: back on the table with the next, or as you leave
   private borrowHeld: string | null = null; // what else was in your hands as practice began (the shovel), back in them after
   private borrowLastHeld: string | null = null; // and what H would have taken out
+  private isKitLent = false; // in the arena, with the kit its rack lends (lendKit)
+  private readonly kitLent = new Set<string>(); // the items it lent you, which you didn't own: back as it ends
+  private kitHeld: string | null = null; // what else was in your hands as the arena began (the shovel), back in them after
+  private kitLastHeld: string | null = null; // and what H would have taken out
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private readonly recoil = newRecoil(); // what the kicks have turned the aim by and not yet given back (sim/recoil.ts)
@@ -994,6 +998,55 @@ export class Pickadoll {
     // a round running lent you the pickadoll too, though the table had: it stays for the round, which takes it back
     if (id === WeaponId.PICKADOLL && this.lent) this.isLoaned = true;
     else take(this.g.inventory, id);
+  }
+
+  /**
+   * The arena's loan: each of `kit` you don't own (guns, thrown ones, the shovel) is lent you, and what it lent before
+   * and isn't in `kit` goes back; what you own stays. `out` is put in your hands, if you have it now, or with none, the
+   * first of `kit` when what you held went back. What you held as the first loan began comes back with returnKit.
+   */
+  lendKit(kit: readonly string[], out: string | null) {
+    const { items, inventory } = this.g;
+    if (!this.isKitLent) {
+      this.isKitLent = true;
+      this.kitHeld = this.holstered ? inventory.held : null;
+      this.kitLastHeld = inventory.lastHeld;
+    }
+    const wasHolding = inventory.held !== null;
+    for (const id of [...this.kitLent]) if (!kit.includes(id)) this.returnLent(id);
+    for (const id of kit) if (countOf(inventory, id) === 0 && give(items, inventory, id) > 0) this.kitLent.add(id);
+    // what you held went back: the first of the rest in your hands instead, so putting one back doesn't leave you empty-handed
+    if (out === null && wasHolding && inventory.held === null) out = kit.find(id => countOf(inventory, id) > 0) ?? null;
+    if (out !== null && countOf(inventory, out) > 0) {
+      const index = this.arsenal.find(i => WEAPONS[i].id === out);
+      if (index !== undefined) this.pickWeapon(index);
+      else hold(items, inventory, out);
+    }
+    this.g.itemsChanged(out ?? kit[0] ?? WeaponId.PICKADOLL);
+  }
+
+  /** Whether the arena's loan has `item` out to you: lent, not your own. */
+  hasOnLoan(item: string): boolean {
+    return this.kitLent.has(item);
+  }
+
+  /** The arena is over: what it lent goes back, from your hands too, and what you held as it began is back in them. */
+  returnKit() {
+    if (!this.isKitLent) return;
+    this.isKitLent = false;
+    for (const id of [...this.kitLent]) this.returnLent(id);
+    const was = this.kitHeld,
+      last = this.kitLastHeld;
+    this.kitHeld = this.kitLastHeld = null;
+    if (!this.holstered) this.holster(true); // a weapon of your own out stays yours, but put away, as before the loan
+    this.handBack(was, last);
+    this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
+  }
+
+  // one item the arena lent goes back
+  private returnLent(id: string) {
+    this.kitLent.delete(id);
+    take(this.g.inventory, id);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with

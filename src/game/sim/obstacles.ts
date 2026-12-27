@@ -9,6 +9,11 @@ export const ObstacleKind = {
   BALE: 'bale',
   /** a plank wall on two posts, taller than a man: full cover */
   WALL: 'wall',
+  /**
+   * the gun club's trestle table behind the arena's start, with what it lends lying on it: a fixture of the grounds the
+   * arena puts there itself, never spawned (arena.ts ARENA_RACK; render/arena-rack.ts draws it)
+   */
+  RACK: 'rack',
 } as const;
 export type ObstacleKind = (typeof ObstacleKind)[keyof typeof ObstacleKind];
 
@@ -17,6 +22,8 @@ export const OBSTACLE_SIZE: Record<ObstacleKind, { hx: number; hz: number; topM:
   // a big square bale, 2.4 × 1.2 × 0.9 m: as the farms round Vrigstad stack them
   [ObstacleKind.BALE]: { hx: 1.2, hz: 0.6, topM: 0.9 },
   [ObstacleKind.WALL]: { hx: 1.5, hz: 0.06, topM: 1.9 },
+  // ten places 0.7 m apart, and 0.7 m past the end ones, room for the shovel lying flat: 7.7 × 0.56 m, at table height
+  [ObstacleKind.RACK]: { hx: 3.85, hz: 0.28, topM: 0.8 },
 };
 
 /** One obstacle: plain data, so it can be copied, saved in a macro's words and compared in tests. */

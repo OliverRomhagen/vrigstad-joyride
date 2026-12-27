@@ -328,7 +328,7 @@ describe('built-in macros', () => {
       spawnTraffic: () => {},
       wanted: { stars: 0, clear: () => {} },
       standAt: () => {},
-      weapons: { borrow: () => true, putBack: () => {} },
+      weapons: { lendKit: () => {}, returnKit: () => {}, canLend: () => true, has: () => false, lent: () => false },
       toast: () => {},
       inRoom: false,
       ended: () => {},
