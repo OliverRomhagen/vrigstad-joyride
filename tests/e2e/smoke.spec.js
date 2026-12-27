@@ -228,13 +228,14 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('starts you on the roof of the house by Torget with ?at= (#1526)', async ({ page }) => {
+  test('starts you on the church tower with ?at= (#1526, #225)', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-20.6,52.5,0.6,0.5');
+    await page.goto('/play/?at=-353,-19,0.6,0.5');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     const s = await state(page);
-    expect(s.floor).toBeGreaterThan(2); // up on its roof, not on the ground
+    // up on the spire of the hand-built church, not on the ground or the plain roof the map's building would have
+    expect(s.floor).toBeGreaterThan(30);
     expect(s.y).toBeCloseTo(s.floor, 5);
     expect(errors).toEqual([]);
   });
