@@ -288,6 +288,23 @@ describe('walking with the wand (#1906)', () => {
     expect(w.heading).toBeLessThan(1.2);
   });
 
+  it('gives the chase up as lost only with your cat still far from the feather after you stop (#2397)', () => {
+    const chased = (back: number) => {
+      const w = settled();
+      w.dragged = true; // you walked, and stopped
+      w.cat.x = w.toy.x;
+      w.cat.z = w.toy.z + back;
+      play(w, 4);
+      return w;
+    };
+    const near = chased(2.5); // a couple of metres off, in plain view: the feather out of its reach
+    expect(near.lost).toBe(false);
+    expect(near.dragged).toBe(false);
+    const far = chased(6); // held up well back, by a wall or the water
+    expect(far.lost).toBe(true);
+    expect(far.dragged).toBe(false);
+  });
+
   it('runs the cat after a feather dragged along the ground, even resting, and as fast as it goes', () => {
     const { cat } = colony(),
       w = startWand(cat, { x: 0, z: 0 }, 0);
