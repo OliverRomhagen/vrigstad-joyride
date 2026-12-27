@@ -329,9 +329,16 @@ const sprites = Array.from({ length: 48 }, () => {
   return s;
 });
 const FLASH_S = 0.035; // a flash shows this long; 8 of them outlast it at the minigun's 0.03 s between shots
+// drawn over the gun: seen from the eye, a few centimetres past the minigun's muzzles lie behind their 8 cm face
 const flashes = Array.from({ length: 8 }, () => {
   const s = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: flashTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    new THREE.SpriteMaterial({
+      map: flashTex,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
   );
   s.visible = false;
   scene.add(s);
