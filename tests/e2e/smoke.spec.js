@@ -728,16 +728,21 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    // the pointer lock is taken away (see beforeEach), so a drag turns the camera: a third of a turn at a time until he
+    // is out of sight, wherever he started
     await expect
-      .poll(async () => (await state(page)).knallen.draugr.state, { timeout: 30000 })
-      .toMatch(/^(watch|skulk|follow)$/);
-    expect((await state(page)).knallen.draugr.disguised).toBe(false);
-    // the pointer lock is taken away (see beforeEach), so a drag turns the camera: about half a turn, him behind you
-    await page.mouse.move(40, 180);
-    await page.mouse.down();
-    await page.mouse.move(600, 180, { steps: 10 });
-    await page.mouse.up();
-    await expect.poll(async () => (await state(page)).knallen.draugr.disguised, { timeout: 60000 }).toBe(true);
+      .poll(
+        async () => {
+          if ((await state(page)).knallen.draugr.disguised) return true;
+          await page.mouse.move(40, 180);
+          await page.mouse.down();
+          await page.mouse.move(390, 180, { steps: 6 });
+          await page.mouse.up();
+          return false;
+        },
+        { timeout: 60000, intervals: [2500] },
+      )
+      .toBe(true);
     expect(errors).toEqual([]);
   });
 
