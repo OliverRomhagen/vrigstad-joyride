@@ -203,7 +203,11 @@ describe('Plåt-Pelle working his yard', () => {
       run(60, m => m !== Mode.INSIDE);
       expect(y.owner.cup).toBe(true);
       expect(run(60, m => m === Mode.WORK)).toBe(false); // the cup lasts at least a minute
-      expect(run(60, inside)).toBe(true); // back in with it
+      expect(run(60, inside)).toBe(true); // back in with it,
+      expect(run(5, () => y.owner.indoors > 0)).toBe(true);
+      expect(y.owner.cup).toBe(true); // still in his hand while he steps through the door,
+      run(5, () => y.owner.indoors >= 1);
+      expect(y.owner.cup).toBe(false); // and left inside
       run(10, m => m !== Mode.INSIDE);
       expect(y.owner.cup).toBe(false);
       expect(run(60, m => m === Mode.WORK)).toBe(true); // and back to work, not straight in for another
@@ -235,6 +239,19 @@ describe('Plåt-Pelle working his yard', () => {
         expect(y.owner.indoors).toBe(0);
         expect(fromPost(y.owner)).toBeLessThan(0.5);
       }
+    });
+
+    it('keeps his cup when called back out before he is through the door', () => {
+      const { y, g, run } = quiet();
+      run(120, inside);
+      run(60, m => m !== Mode.INSIDE);
+      expect(run(120, inside)).toBe(true); // back in with the empty cup,
+      expect(run(5, () => y.owner.indoors > 0.3)).toBe(true);
+      g.carOnRing = true; // and a customer calls him out halfway through the door
+      expect(run(30, m => m === Mode.SERVE)).toBe(true);
+      expect(y.owner.cup).toBe(true);
+      g.carOnRing = false;
+      expect(run(120, () => !y.owner.cup)).toBe(true); // he takes it in once he's free
     });
 
     it('goes in for the night once it has closed and you are gone, and comes out with a cup when it opens', () => {

@@ -299,11 +299,15 @@ export class YardOwner {
       return;
     }
     if (open || o.indoors >= 1) o.indoors = Math.min(1, o.indoors + dt / THROUGH_S);
+    if (o.indoors >= 1) o.cup = false; // left inside, once he's through the door with it
     const done = this.visit === Visit.NIGHT ? g.isOpen : this.waitS <= 0;
     if (!done && !this.needed) return;
-    // out with a cup once one is poured: the night's first comes once it opens, and a customer after closing gets none
-    o.cup = this.visit === Visit.NIGHT ? g.isOpen : this.visit === Visit.COFFEE && o.modeS >= POUR_S;
-    if (o.cup) this.coffeeS = COFFEE_S + g.rnd() * COFFEE_SPREAD_S;
+    // out with a cup once one is poured: the night's first comes once it opens, and a customer after closing gets none.
+    // Called back out before he's through the door, he keeps the cup he had, and the empty one sends him in again later
+    if (o.indoors >= 1) {
+      o.cup = this.visit === Visit.NIGHT ? g.isOpen : this.visit === Visit.COFFEE && o.modeS >= POUR_S;
+      if (o.cup) this.coffeeS = COFFEE_S + g.rnd() * COFFEE_SPREAD_S;
+    }
     this.quietS = 0;
     this.leaving = true;
     // turned about inside, to step out facing the yard
@@ -347,7 +351,6 @@ export class YardOwner {
     if (this.spot === POST && this.needed) this.become(OwnerMode.SERVE, 0);
     else if (this.spot === DOOR) {
       this.visit = !g.isOpen ? Visit.NIGHT : o.cup ? Visit.CUP_BACK : Visit.COFFEE;
-      o.cup = false; // left inside
       o.h = Math.atan2(spot.look.x - o.x, -(spot.look.z - o.z)); // squarely at the door, to step through it
       this.become(OwnerMode.INSIDE, this.visit === Visit.CUP_BACK ? PUT_AWAY_S : BREW_S + g.rnd() * BREW_SPREAD_S);
     } else if (spot.work && !o.cup)
