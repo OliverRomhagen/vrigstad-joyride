@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LampFault, newLamp } from '#game/street-lamps';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
 import { LandUse, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { houseFronts } from '#world/furniture/houses';
@@ -12,6 +13,7 @@ import {
   landmarkSolids,
   landmarkSteps,
   landmarksByBuilding,
+  lanternLamps,
   massRoofAt,
   RoofKind,
   withLandmarks,
@@ -106,6 +108,14 @@ describe('withoutBareLandmarks', () => {
       grill = fronts.filter(f => pointInPolygon(f.outline as number[], GRILL_KIOSK.at[0].x, GRILL_KIOSK.at[0].z));
     expect(grill).toHaveLength(1); // it stands by a street, so it would get one
     expect(fronts.filter(f => !withoutBareLandmarks(fronts, world.b).includes(f))).toEqual(grill);
+  });
+});
+
+describe('lanternLamps', () => {
+  it("burn at each side of the church's portal, neither of them dead or flickering", () => {
+    const lamps = lanternLamps();
+    expect(new Set(lamps.map(l => l.id)).size).toBe(2);
+    for (const { x, z } of lamps) expect(newLamp(x, z).fault).toBe(LampFault.NONE);
   });
 });
 
