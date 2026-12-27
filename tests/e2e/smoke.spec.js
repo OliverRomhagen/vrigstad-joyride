@@ -1140,7 +1140,7 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).activeVehicle.wheels).toHaveLength(4);
     const parked = await state(page);
     await page.keyboard.down('KeyW');
-    await page.keyboard.down('KeyD');
+    await page.keyboard.down('KeyA'); // left, towards the houses along the square: to the right is a gap a car gets through
     await expect
       .poll(async () => (await state(page)).activeVehicle.wheels.slice(0, 2).some(w => Math.abs(w.steer) > 0.001))
       .toBe(true);
@@ -1151,7 +1151,7 @@ test.describe('game (index.html)', () => {
       })
       .toBeGreaterThan(2);
     await page.keyboard.up('KeyW');
-    await page.keyboard.up('KeyD');
+    await page.keyboard.up('KeyA');
     const {
       activeVehicle: { wheels },
     } = await state(page);
@@ -1164,7 +1164,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
 
-    // Held straight on, the Volvo soon hits something hard enough to dent it: traffic crossing Torget, or the house past it.
+    // Held straight on, the Volvo soon hits something hard enough to dent it: traffic crossing Torget, or the house 30 m past it.
     await page.keyboard.down('KeyW');
     // At least 0.5, so the bar, which shows the damage rounded, reads 1 or more: a glancing hit can dent it by less.
     await expect
