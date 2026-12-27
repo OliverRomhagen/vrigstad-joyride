@@ -551,6 +551,9 @@ export class CrewsLab {
       n = PAINT_SHOTS_PER_BEAT;
     // a stall or a jump in the music fires nothing it missed
     if (!seat?.firing || !cannon || last === null || beat <= last || beat - last > 1) return;
+    // one cast a step: the camera and what it looks at don't move between this step's slots
+    const to = this.lookAt;
+    seat.lookingAt(to, c); // on nothing, the line's far end: the sky's tilt
     for (let slot = Math.floor(last * n) + 1; slot <= Math.floor(beat * n); slot++) {
       // switched off, the box has no kick to throb with
       this.kickNow = false;
@@ -565,8 +568,6 @@ export class CrewsLab {
       s.x = at.x + fx * out + Math.cos(heading) * side * BASS_BOX_CONE_APART_M;
       s.z = at.z + fz * out + Math.sin(heading) * side * BASS_BOX_CONE_APART_M;
       s.y = seat.heightOf(c) + BASS_BOX_SPEAKER.y; // as its music's speaker is (bass-boxes.ts), on a slope too
-      const to = this.lookAt;
-      seat.lookingAt(to, c); // on nothing, the line's far end: the sky's tilt
       const pitch = Math.max(
           -PAINT_DIP_MAX_RAD,
           Math.min(PAINT_RISE_MAX_RAD, Math.atan2(to.y - s.y, Math.hypot(to.x - s.x, to.z - s.z)) + PAINT_LOFT_RAD),
