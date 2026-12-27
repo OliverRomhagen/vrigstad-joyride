@@ -124,7 +124,7 @@ describe("the range's way in", () => {
       buildings: new BuildingIndex(data),
       driveways,
     }).flatMap(r => Array.from({ length: r.p.length / 2 }, (_, i) => [r.p[2 * i], r.p[2 * i + 1]]));
-  // Åkarevägen's last two pieces as the data has them, its west one ending at the parking; its east one is the other way
+  // Åkarevägen's last two pieces, trimmed from the data's, its west one ending at the parking; its east one is the other way
   const akarevagen = [
     { n: 'Åkarevägen', p: [764.1, 396.9, 843.5, 423.5, 932.3, 453.3] },
     { n: 'Åkarevägen', p: [1000.2, 522.2, 1023.9, 532.2, 1231.9, 481.7] },
@@ -141,6 +141,12 @@ describe("the range's way in", () => {
     // another road ending there, or none: only the parking's own strip
     expect(rangeDriveways([{ n: 'Stockarydsvägen', p: [843.5, 423.5, 932.3, 453.3] }])).toHaveLength(1);
     expect(rangeDriveways([])).toHaveLength(1);
+    // two ends within reach: the nearer the parking's middle wins, whichever piece comes first
+    const near = { n: 'Åkarevägen', p: [843.5, 423.5, 932.3, 453.3] },
+      far = { n: 'Åkarevägen', p: [843.5, 423.5, 905, 440] };
+    expect(akarevagenEnd([far])).toEqual({ x: 905, z: 440 }); // in reach on its own
+    expect(akarevagenEnd([far, near])).toEqual({ x: 932.3, z: 453.3 });
+    expect(akarevagenEnd([near, far])).toEqual({ x: 932.3, z: 453.3 });
   });
   const inParking = ([x, z]: number[]) => {
     const { acrossM, downM } = rangeLocal(x, z);
