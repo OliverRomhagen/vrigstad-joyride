@@ -75,7 +75,7 @@ const { gpu, canvas } = await startOnCanvas(document.getElementById('gl'), searc
 if (!gpu) { document.getElementById('fail').hidden = false; document.getElementById('ui').hidden = true; return; }
 const renderer = gpu.renderer;
 // lost graphics (a phone with the browser in the background, #823) say so and reload, as the game's do
-reloadAfterLoss(canvas, gpu, () => { const fail = document.getElementById('fail'); fail.textContent = 'The graphics were interrupted. Waiting for them to come back…'; fail.hidden = false; document.getElementById('ui').hidden = true; }, tabStore);
+reloadAfterLoss(canvas, gpu, () => { const fail = document.getElementById('fail'); fail.textContent = 'The graphics were interrupted. Waiting for them to come back…'; fail.hidden = false; document.getElementById('ui').hidden = true; document.getElementById('labels').hidden = true; }, tabStore); // the place labels stand over the canvas, and would float over the message
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // as in r128: the map's look was tuned without sRGB output encoding
 renderer.shadowMap.enabled = true;

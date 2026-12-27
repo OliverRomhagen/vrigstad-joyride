@@ -331,7 +331,7 @@ describe('startOnCanvas', () => {
     expect(replaceWith).not.toHaveBeenCalled();
   });
 
-  it("starts again on WebGL 2, on a fresh canvas in the old one's place, when WebGPU cannot start", async () => {
+  it("starts again on WebGL 2, on a fresh canvas in the old one's place, when the first start fails", async () => {
     const { canvas, fresh, replaceWith } = stubCanvas();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const gpu = {} as WebGPUStart;

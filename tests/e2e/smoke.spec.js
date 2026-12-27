@@ -2262,12 +2262,29 @@ test.describe('map (play/map.html)', () => {
       /^WebGPU renderer draws the map on (webgpu|webgl2)\b/.test(m.text()),
     );
     await page.goto('/play/map.html');
-    await drawsOn;
+    const drewOn = (await drawsOn).text();
     await expectWebGL(page);
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);
     await page.screenshot({ path: testInfo.outputPath('map.png') });
     expect(errors).toEqual([]);
+    // a lost context shows the message alone, as in the game (#823), and a restored one reloads the map. Checked after
+    // the errors above: three logs a console error of its own when it loses the context. Only the WebGL 2 fallback's
+    // context can be lost by hand, as the game's test does; a lost WebGPU device reloads the page instead
+    expect(drewOn).toMatch(/ on webgl2\b/);
+    await page.evaluate(() => {
+      window.__lostContextMarker = true;
+      window.__loseContext = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    await expect(page.locator('#ui')).toBeHidden();
+    await expect(page.locator('#labels')).toBeHidden(); // the place labels would float over the message
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await reloaded;
+    await expect(page.locator('#fail')).toBeHidden();
+    expect(await page.evaluate(() => window.__lostContextMarker)).toBeUndefined();
   });
 
   // the wiki's place pages embed the map this way: a small frame over Slättsjön, with only the map and its credit
