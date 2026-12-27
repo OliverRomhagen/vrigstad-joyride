@@ -7,6 +7,7 @@ import type { Heightfield } from '#world/heightfield';
 import {
   BANK_HOUSE,
   CHURCH,
+  CHURCH_LANTERN_M,
   CHURCH_LANTERNS,
   FOUNDRY,
   GRILL_KIOSK,
@@ -14,6 +15,7 @@ import {
   INN_TABLES,
   type Landmark,
   type LandmarkMass,
+  landmarkPoint,
   MILL_DRYING,
   MILL_HALL,
   MILL_HOUSE,
@@ -37,6 +39,7 @@ import {
   WOOD_WORKS,
   YARD_STACKS,
 } from '#world/landmarks';
+import { col } from '#world/three-legacy';
 import { drawChurchyard } from './churchyard';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { boardSeamMaterial, HOUSE_WHITE } from './house-meshes';
@@ -234,7 +237,7 @@ function church(m: LandmarkModel) {
   for (const { u, v } of CHURCH_LANTERNS) {
     const g = m.ground(u, v);
     m.cylinder(dark, u, v, g - 0.2, g + 2.7, 0.06, 0.05, 6);
-    m.box('#e9d9a8', u - 0.16, u + 0.16, g + 2.7, g + 3.15, v - 0.16, v + 0.16);
+    m.box(dark, u - 0.19, u + 0.19, g + CHURCH_LANTERN_M + 0.2, g + CHURCH_LANTERN_M + 0.26, v - 0.19, v + 0.19);
   }
 }
 
@@ -933,13 +936,15 @@ export interface LandmarkDeps {
   /** the seams between the boards on panelled walls, for the toon style; none without it */
   boardSeams: boolean;
   graves: readonly Grave[];
+  /** the street lamps' glass, which the night lights (street-lights.ts) */
+  lampGlass: THREE.Material;
   maxAnisotropy: number;
 }
 
 /** Adds the landmarks to the scene, one mesh each, so the ones out of view are culled. */
 export function addLandmarks(
   scene: THREE.Scene,
-  { heightfield, litWindows, windowSpill, boardSeams, graves, maxAnisotropy }: LandmarkDeps,
+  { heightfield, litWindows, windowSpill, boardSeams, graves, lampGlass, maxAnisotropy }: LandmarkDeps,
 ) {
   const material = new THREE.MeshLambertMaterial({
       name: HOUSE_SHELLS_MATERIAL, // the toon style's house ramp
@@ -967,5 +972,13 @@ export function addLandmarks(
     const seams = new THREE.Mesh(s, seamMaterial);
     seams.renderOrder = -2; // first among the transparent things, as the houses' own seams
     scene.add(seams);
+  }
+  const glass = new THREE.BoxGeometry(0.32, 0.4, 0.32).rotateY(-CHURCH.angle);
+  glass.setAttribute('color', new THREE.Float32BufferAttribute(Array(24).fill(col('#e9d9a8').toArray()).flat(), 3));
+  for (const { u, v } of CHURCH_LANTERNS) {
+    const mesh = new THREE.Mesh(glass, lampGlass),
+      { x, z } = landmarkPoint(CHURCH, u, v);
+    mesh.position.set(x, heightfield.heightAt(x, z) + CHURCH_LANTERN_M, z);
+    scene.add(mesh);
   }
 }

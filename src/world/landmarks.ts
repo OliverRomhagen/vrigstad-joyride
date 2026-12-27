@@ -3,6 +3,7 @@
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
+import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
@@ -114,6 +115,11 @@ export const CHURCH_LANTERNS = [
   { u: 7.8, v: -48.2 },
   { u: 13.8, v: -48.2 },
 ] as const;
+/** how high the middle of a lantern's glass is over the ground (m), and how its light falls: a soft pool round the post */
+export const CHURCH_LANTERN_M = 2.92;
+const LANTERN_CONE_DEG = 120,
+  LANTERN_RANGE_M = 9,
+  HALO_UP_M = 0.45; // street-lights.ts draws a lamp's halo this far under its head: a lantern's belongs in its glass
 /** The church (Scholander, 1865): the tower stands at the nave's north end, the chancel at its south. */
 export const CHURCH = landmark({
   at: [
@@ -812,6 +818,24 @@ export function landmarkSteps(heightfield: Pick<Heightfield, 'heightAt'>) {
     return null;
   };
 }
+
+/** The light in the church's lanterns, as more of the street's lamps (furniture/placement.ts `lampEmitters`). */
+export const lanternLamps = () =>
+  CHURCH_LANTERNS.map(({ u, v }, i) => {
+    const { x, z } = landmarkPoint(CHURCH, u, v);
+    return {
+      id: `church-lantern:${i}`,
+      x,
+      y: CHURCH_LANTERN_M + HALO_UP_M,
+      z,
+      footX: x,
+      footZ: z,
+      direction: [0, -1, 0] as const,
+      coneDeg: LANTERN_CONE_DEG,
+      rangeM: LANTERN_RANGE_M,
+      poolAcrossM: lampPoolAcrossM({ coneDeg: LANTERN_CONE_DEG, y: CHURCH_LANTERN_M, rangeM: LANTERN_RANGE_M }),
+    };
+  });
 
 /** The buildings of `data.b` that are part of a landmark, by index. */
 export function landmarksByBuilding(buildings: readonly Building[]) {
