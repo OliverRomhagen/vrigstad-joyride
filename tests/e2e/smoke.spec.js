@@ -722,6 +722,22 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => (await state(page)).knallen, { timeout: 30000 })
       .toMatchObject({ night: true, activity: 'camp', draugr: { state: expect.not.stringMatching(/^away$/) } });
+    // his disguise (#2444): stood near him and looking at him he stays himself; with the camera turned away he becomes a
+    // tree, which checks that his sight test reads the real camera
+    await page.locator('#devcon input').fill('go knallen');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    await expect
+      .poll(async () => (await state(page)).knallen.draugr.state, { timeout: 30000 })
+      .toMatch(/^(watch|skulk|follow)$/);
+    expect((await state(page)).knallen.draugr.disguised).toBe(false);
+    // the pointer lock is taken away (see beforeEach), so a drag turns the camera: about half a turn, him behind you
+    await page.mouse.move(40, 180);
+    await page.mouse.down();
+    await page.mouse.move(600, 180, { steps: 10 });
+    await page.mouse.up();
+    await expect.poll(async () => (await state(page)).knallen.draugr.disguised, { timeout: 60000 }).toBe(true);
     expect(errors).toEqual([]);
   });
 
