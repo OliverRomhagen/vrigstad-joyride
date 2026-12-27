@@ -185,6 +185,8 @@ export interface RcLabDeps {
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
   readonly missileHeld: boolean; // the right mouse button or C (TOY_KEYS) is held: the helicopter's pods fire
   rnd: Rnd; // the guns' spread: a stream of the toys' own
+  /** sounds a toy breaking at (x, y, z) `impactMs` into the hit (m/s), or falling into the water when `isSplash` */
+  soundBreak(x: number, y: number, z: number, impactMs: number, isSplash: boolean): void;
   /**
    * fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from
    * `seed`; a missile with the look `flare` and the flight `flight`
@@ -850,6 +852,7 @@ export class RcLab {
     if (this.now === ToyKind.CAR) {
       drive(this.car, throttle, steer, brake, dt, true);
       if (this.car.wet || wrecked(this.car)) {
+        if (this.car.wet) this.splashCar(); // a wreck is heard as it crashes (crashes.ts)
         toast(this.car.wet ? 'The RC car is in the water. It’s back at its stand.' : 'The RC car is broken.', 3);
         this.putDown();
         this.carBrokenT = BROKEN_S;
@@ -858,7 +861,10 @@ export class RcLab {
     } else if (this.carBrokenT > 0) {
       this.carBrokenT -= dt;
       if (this.carBrokenT <= 0) this.carHomeAgain();
-    } else if (this.car.wet || wrecked(this.car)) this.carBrokenT = BROKEN_S; // shoved into the lake while parked, or shot to bits
+    } else if (this.car.wet || wrecked(this.car)) {
+      if (this.car.wet) this.splashCar();
+      this.carBrokenT = BROKEN_S; // shoved into the lake while parked, or shot to bits
+    }
 
     this.stepHeliToy(dt, throttle, steer, brake);
 
@@ -899,18 +905,22 @@ export class RcLab {
         stick.climb = 0;
         stick.throttle = 0;
       }
-      // shot down, it spirals with its motor dead, whoever holds the stick, and breaks if it is still up after a while
-      const event = stepHits(this.plane, dt)
-        ? breakUp(this.plane, PlaneEvent.CRASHED, world)
-        : stepPlane(
-            this.plane,
-            this.plane.downed ? downedStick(this.plane, stick, this.planeSpec.BANK_MAX_RAD, this.downedAt) : stick,
-            world,
-            dt,
-            wornSpec(this.planeSpec, this.plane, this.worn),
-          );
+      // shot down, it spirals with its motor dead, whoever holds the stick, and breaks if it is still up after a while.
+      // How fast it flew into it is read first, as breaking stops it
+      const intoMs = this.plane.v,
+        event = stepHits(this.plane, dt)
+          ? breakUp(this.plane, PlaneEvent.CRASHED, world)
+          : stepPlane(
+              this.plane,
+              this.plane.downed ? downedStick(this.plane, stick, this.planeSpec.BANK_MAX_RAD, this.downedAt) : stick,
+              world,
+              dt,
+              wornSpec(this.planeSpec, this.plane, this.worn),
+            );
       if (event !== PlaneEvent.NONE) this.planeEvent = event;
       if (event === PlaneEvent.CRASHED || event === PlaneEvent.SPLASHED) {
+        const { x, y, z } = this.plane;
+        this.g.soundBreak(x, y, z, intoMs, event === PlaneEvent.SPLASHED);
         this.planeBrokenT = BROKEN_S;
         this.breaks++;
         toast(
@@ -992,6 +1002,12 @@ export class RcLab {
   private pickAvailableMissile() {
     const ls = this.heliLaunchers;
     if (!ls.some(l => !!l.launcher.homing === this.homingPicked)) this.homingPicked = ls.some(l => l.launcher.homing);
+  }
+
+  // the car into the water, heard where it went in
+  private splashCar() {
+    const { x, z, v } = this.car;
+    this.g.soundBreak(x, this.g.world.groundAt(x, z), z, v, true);
   }
 
   // the car, the plane or the helicopter
@@ -1359,9 +1375,11 @@ export class RcLab {
       : ROTOR_HOVER + (1 - ROTOR_HOVER) * s.lift;
     this.rotor += (rotorTo - this.rotor) * (1 - Math.exp(-dt / ROTOR_RESPONSE_S));
     if (!flying && c.onGround) return; // resting: nothing to step
-    const event = stepHeli(c, s, this.g.world, dt, this.heliSpec);
+    const intoMs = Math.hypot(c.vx, c.vy, c.vz), // before the step, as breaking stops it
+      event = stepHeli(c, s, this.g.world, dt, this.heliSpec);
     if (event !== HeliEvent.NONE) this.heliEvent = event;
     if (event === HeliEvent.CRASHED || event === HeliEvent.SPLASHED) {
+      this.g.soundBreak(c.x, c.y, c.z, intoMs, event === HeliEvent.SPLASHED);
       this.heliBrokenT = BROKEN_S;
       this.breaks++;
       this.g.toast(

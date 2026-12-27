@@ -422,6 +422,9 @@ export const SOUND = {
   PROP_SOFT: 'prop-soft',
   /** a car driving into water */
   SPLASH: 'splash',
+  /** an RC toy breaking, and into the water (lab rc) */
+  CRASH_TOY: 'crash-toy',
+  SPLASH_TOY: 'splash-toy',
   /** the drift's mini-turbo firing from the blue spark: a deep whoff */
   TURBO_KICK_BLUE: 'turbo-kick-blue',
   /** from the orange spark: a deeper, longer one */
@@ -544,6 +547,8 @@ export const SOUNDS = {
   [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
   [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
+  [SOUND.CRASH_TOY]: IMPACTS[IMPACT.TOY],
+  [SOUND.SPLASH_TOY]: IMPACTS[IMPACT.TOY_SPLASH],
   // the police in the chase, from each car (siren.ts)
   [SOUND.SIREN]: siren,
   [SOUND.RADIO_SQUELCH]: radioSquelch,
@@ -593,6 +598,8 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.WOOD]: SOUND.PROP_WOOD,
   [IMPACT.SOFT]: SOUND.PROP_SOFT,
   [IMPACT.SPLASH]: SOUND.SPLASH,
+  [IMPACT.TOY]: SOUND.CRASH_TOY,
+  [IMPACT.TOY_SPLASH]: SOUND.SPLASH_TOY,
 };
 
 /** Each ground's step. */

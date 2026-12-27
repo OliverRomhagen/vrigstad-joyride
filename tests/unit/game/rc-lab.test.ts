@@ -20,7 +20,8 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
     toasts: string[] = [],
     trigger = { held: false, missile: false }, // the left button or X, and the right button or C
     shots: { shot: GunShot; sizeK: number; flight: MissileFlight | null }[] = [],
-    held = { down: false, turn: 0 }; // Shift, or the touch Down button; and Q/E, -1 to 1
+    held = { down: false, turn: 0 }, // Shift, or the touch Down button; and Q/E, -1 to 1
+    broke: { impactMs: number; isSplash: boolean }[] = []; // the toys' crashes and splashes, as they sound
   const lab = new RcLab(
     {
       coarse: false,
@@ -56,13 +57,14 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
         return trigger.missile;
       },
       rnd: () => 0.5, // no spread
+      soundBreak: (_x, _y, _z, impactMs, isSplash) => void broke.push({ impactMs, isSplash }),
       fireShot: (shot, sizeK, _seed, _ammo, _flare, flight) =>
         void shots.push({ shot: { ...shot }, sizeK, flight: flight ? { ...flight } : null }),
     },
     { x: 0, z: 0 },
     Math.PI / 2,
   );
-  return { game, view, player, lab, toasts, trigger, shots, held };
+  return { game, view, player, lab, toasts, trigger, shots, held, broke };
 }
 
 describe('rc lab: the remote’s range', () => {
@@ -84,6 +86,19 @@ describe('rc lab: the remote’s range', () => {
     expect(Math.hypot(lab.car.x - player.x, lab.car.z - player.z)).toBeGreaterThanOrEqual(RANGE_M[ToyKind.CAR]);
     expect(lab.car.v).toBe(0);
     expect(lab.car.mode).toBe(CarMode.PARKED);
+  });
+});
+
+describe('rc lab: the car into the water', () => {
+  it('splashes once as it goes in, steered or parked, and goes back to its stand', () => {
+    const { lab, broke } = setup();
+    lab.press();
+    expect(lab.steering).toBe(ToyKind.CAR);
+    lab.car.wet = true; // driven into the lake (the fleet's drive sets it)
+    lab.step(DT, 1, 0, false);
+    expect(lab.steering).toBeNull();
+    for (let i = 0; i < 30; i++) lab.step(DT, 0, 0, false);
+    expect(broke).toEqual([{ impactMs: expect.any(Number), isSplash: true }]);
   });
 });
 
@@ -147,12 +162,15 @@ describe('rc lab: taking and putting down the remote', () => {
   });
 
   it('puts a broken plane back at its stand, whole, a moment after it hits', () => {
-    const { lab, player } = setup();
+    const { lab, player, broke } = setup();
     player.x = 0;
     player.z = 1.6;
     lab.press();
     for (let t = 0; t < 10 && !lab.planeBroken; t += DT) lab.step(DT, -1, 0, false); // S: dive into the ground
     expect(lab.planeBroken).toBe(true);
+    // heard once, as hard as it flew in: its speed from before the hit, which stops it
+    expect(broke).toEqual([{ impactMs: expect.any(Number), isSplash: false }]);
+    expect(broke[0].impactMs).toBeGreaterThan(3);
     expect(lab.steering).toBe(ToyKind.PLANE); // the camera stays on the wreck a moment
     for (let t = 0; t < 3; t += DT) lab.step(DT, 0, 0, false);
     expect(lab.planeBroken).toBe(false);
@@ -526,12 +544,15 @@ describe('rc lab: the helicopter', () => {
   });
 
   it('crashes flying into the ground at speed, and is back at its stand a moment later', () => {
-    const { lab, held } = flying();
+    const { lab, held, broke } = flying();
     climb(lab, 1.5);
     for (let i = 0; i < 120; i++) lab.step(DT, 1, 0, false); // up to speed
     held.down = true;
     for (let t = 0; t < 10 && !lab.heliBroken; t += DT) lab.step(DT, 1, 0, false); // down, still tilted forward
     expect(lab.heliBroken).toBe(true);
+    expect(broke).toHaveLength(1);
+    expect(broke[0].isSplash).toBe(false);
+    expect(broke[0].impactMs).toBeGreaterThan(2);
     expect(lab.report.heli.broken).toBe(true);
     expect(lab.report.breaks).toBe(1);
     held.down = false;
