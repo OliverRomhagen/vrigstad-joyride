@@ -40,9 +40,7 @@ const PAGE_ZOOM_CHARS = /^[-+=]$/,
 // The game's own keys besides KEYMAP's, and what each one calls in InputDeps. A held key doesn't press again, but R
 // does: holding it respawns again and again. A module's control can't take these.
 const GAME_KEYS: Record<string, 'action' | 'respawn' | 'rain' | 'toggleView' | 'pause'> = {
-  KeyE: 'action',
-  KeyF: 'action',
-  Enter: 'action',
+  ...keysTo(GAME_KEY.ACTION.CODES, 'action'),
   KeyR: 'respawn',
   KeyL: 'rain',
   ...keysTo(GAME_KEY.VIEW.CODES, 'toggleView'),
@@ -75,6 +73,12 @@ export interface ControlSpec {
   // a key's repeats don't press it: only a key that goes down in the game does, never one held since a menu took
   // it. Such a control may share the keys the menus use only while open (InputDeps.keyShared)
   ignoresRepeats?: boolean;
+  // While this returns true, its keys are this control's even where the game or another control has them (E, the
+  // weapons' Q): an RC toy claims Q and E to turn while you steer it. Otherwise they do what they always do. Asked as
+  // each key goes down, not on its repeats, which go on to whoever it went to: a key held as the claim ends stays this
+  // control's until it is let go, and one held as it starts stays its owner's. Not the movement
+  // keys, nor the menus' and the console's, and one control at most claims each key
+  claimsWhile?(): boolean;
 }
 /** A control a module added with `Input.addControl`. */
 export interface Control {
@@ -160,6 +164,19 @@ class HeldControl implements Control {
     return !!this.spec.ignoresRepeats;
   }
 
+  get claims() {
+    return !!this.spec.claimsWhile;
+  }
+
+  get claiming() {
+    return !!this.spec.claimsWhile?.();
+  }
+
+  /** Whether the key `code` holds it now. */
+  heldBy(code: string) {
+    return this.holders.has(code);
+  }
+
   take(by: string | object, isRepeat = false) {
     if (this.holders.has(by) || !this.playing() || (isRepeat && this.spec.ignoresRepeats)) return;
     this.holders.add(by);
@@ -198,6 +215,7 @@ export class Input {
   private pinchD = 0; // the two touches' last distance apart (px); 0 until two are down
   private readonly controls: HeldControl[] = [];
   private readonly byCode = new Map<string, HeldControl>();
+  private readonly claimedBy = new Map<string, HeldControl>(); // the controls that claim keys while they say so, by key
   private mouseButtons = 0; // the mouse buttons down, as PointerEvent.buttons
   private mouseMask = 0; // the mouse buttons the controls took, as PointerEvent.buttons
   private cursorHolds = 0; // the windows open that need the cursor (holdCursor)
@@ -224,7 +242,12 @@ export class Input {
         this.g.map();
         return;
       }
-      if (k) {
+      const claimer = this.claimedBy.get(e.code);
+      // a fresh press asks the claim; a repeat goes on to whoever the press went to
+      if (claimer && (e.repeat ? claimer.heldBy(e.code) : claimer.claiming) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        claimer.take(e.code, e.repeat);
+      } else if (k) {
         keys[k] = true;
         e.preventDefault();
         if (k === 'brake' && !e.repeat) this.g.jump();
@@ -238,6 +261,7 @@ export class Input {
     win.addEventListener('keyup', ev => {
       const code = (ev as KeyboardEvent).code,
         k = KEYMAP[code];
+      this.claimedBy.get(code)?.drop(code);
       if (k) keys[k] = false;
       else this.byCode.get(code)?.drop(code);
     });
@@ -471,6 +495,13 @@ export class Input {
     const bound = new HeldControl(spec, () => this.g.started && !this.cursorHeld);
     for (const code of bound.codes) {
       if (MODIFIER_KEYS.test(code)) throw new Error(`Input: ${code} is a modifier, which can't hold a control`);
+      if (bound.claims) {
+        // a claim takes a key from the game's own and the other controls, while it lasts, but never the movement keys,
+        // which the toys read as their sticks, nor a menu's or the console's, which see each key first anyway
+        if (KEYMAP[code] || this.g.keyTaken(code) || this.claimedBy.has(code))
+          throw new Error(`Input: ${code} can't be claimed`);
+        continue;
+      }
       if (KEYMAP[code] || GAME_KEYS[code] || this.g.keyTaken(code) || this.byCode.has(code))
         throw new Error(`Input: ${code} is already taken`);
       if (this.g.keyShared(code) && !bound.ignoresRepeats)
@@ -479,7 +510,7 @@ export class Input {
     if (this.mouseMask & bound.mouseButton)
       throw new Error(`Input: mouse button ${bound.mouseButton} is already taken`);
     this.controls.push(bound);
-    for (const code of bound.codes) this.byCode.set(code, bound);
+    for (const code of bound.codes) (bound.claims ? this.claimedBy : this.byCode).set(code, bound);
     this.mouseMask |= bound.mouseButton;
     return bound;
   }

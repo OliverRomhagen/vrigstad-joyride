@@ -366,6 +366,7 @@ describe('Actions.action', () => {
       prompt: null,
       plate: null,
       buildPrompt: null,
+      putDownKey: 'E',
       rangePrompt: 'Fly the RC helicopter',
       nearM: null,
       press: () => false,
@@ -857,6 +858,7 @@ describe('what E does, as commands typed or run by a script', () => {
       nearM: null,
       plate: null,
       buildPrompt: null,
+      putDownKey: 'E',
       rangePrompt: null,
       press: () => {
         calls.push(steering ? 'put down' : 'take');

@@ -119,6 +119,7 @@ import { SHOT_MIN_M } from './sim/splat';
 import {
   type GunShot,
   hasRoomFor,
+  type MissileFlight,
   type ShotFlare,
   type SizedShot,
   sizedShot,
@@ -344,6 +345,7 @@ type FlyingShot = Shot & {
   flare?: Readonly<ShotFlare>; // a look and sound of its own, instead of its weapon's
   isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
   fromToy: boolean;
+  hitsPlanes: boolean; // yours, from your RC plane's guns: only those count as hits on another player's plane (toyShotHits)
   isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
 };
 
@@ -428,7 +430,7 @@ export interface PickadollDeps {
    */
   gunLook?(weapon: WeaponId | null): GunLook | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
-  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered'>; // what firing, landing and hitting sound like (#512)
+  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -1557,14 +1559,24 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
+      // an RC toy's missile's motor, heard while it burns (lab rc); a bounce cuts it for good, as the motor tumbles
+      if (s.burnS !== undefined && !s.isShard)
+        this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
       // in its first metre, which in first person is before your eyes, where solid balls would block the view
-      if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
+      if (
+        step !== ShotStep.GONE &&
+        (s.homing || shotsHome(s.weapon)) &&
+        s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M
+      ) {
         const to = step === ShotStep.HIT ? this.hit : s;
         fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
       }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
-      if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+      if (s.hitsPlanes && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+        if (s.burnS !== undefined) this.g.sounds.missile(s, false); // its motor goes with it
+        s.homing = s.burnS = s.flare = undefined; // a missile's or its shard's: the next to fire it has its own look
+        s.isShard = false;
         this.spareShots.push(s);
         this.shots[i] = this.shots[this.shots.length - 1];
         this.shots.pop();
@@ -1610,6 +1622,8 @@ export class Pickadoll {
       }
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
+      if (s.burnS !== undefined) this.g.sounds.missile(s, false); // a missile scattered or gone: its motor with it
+      s.homing = s.burnS = undefined; // and its weapon's flight: a missile's homing and motor are its own
       s.isShard = false;
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
@@ -1659,6 +1673,11 @@ export class Pickadoll {
     return this.trigger.held;
   }
 
+  /** The right mouse button is held, which aims on foot: an RC helicopter's missiles read it (lab rc). */
+  get aimButtonHeld() {
+    return this.aimHold.held;
+  }
+
   /**
    * Fires a shot of `ammo` from somewhere other than your hands, an RC toy's gun (lab rc) or a bass box (lab crews): from
    * where `shot` says and at its speed, `sizeK` the size of the pickadoll's, and its splat with it, its colour from `seed`
@@ -1668,6 +1687,9 @@ export class Pickadoll {
    * it doesn't mark your crosshair, score in your round or raise the heist's noise, and such shots have a share of
    * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room. `from` is the car it leaves, which it
    * passes through: a bass box's (lab crews). With a `flare` it has a look of its own: its streak, and a puff where it starts.
+   * With a `flight` it flies as an RC toy's missile: on its motor without falling for its burnS, homing as it says.
+   * Only with `hitsPlanes` (yours, from your RC plane's guns) can it hit another player's plane: the fights are between
+   * planes, and a hit is checked against the shooter's plane's guns (net/toy-fights.ts).
    */
   fireFrom(
     shot: Readonly<GunShot>,
@@ -1677,6 +1699,8 @@ export class Pickadoll {
     isMine: boolean,
     from: RenderedCar | null = null,
     flare: Readonly<ShotFlare> | null = null,
+    flight: Readonly<MissileFlight> | null = null,
+    hitsPlanes = false,
   ) {
     if (!hasRoomFor(this.shots.length, this.othersInAir, isMine, SHOTS_MAX)) return;
     const s = this.spareShots.pop() ?? {
@@ -1687,6 +1711,7 @@ export class Pickadoll {
       sizeK,
       isMine,
       fromToy: true,
+      hitsPlanes: false,
       isTracer: false,
     };
     s.x = shot.x;
@@ -1708,7 +1733,10 @@ export class Pickadoll {
     s.sizeK = sizeK;
     s.isMine = isMine;
     s.flare = flare ?? undefined;
+    s.homing = flight?.homing;
+    s.burnS = flight?.burnS;
     s.fromToy = from === null; // an RC toy's guns are on no car; a bass box's shots leave the car it stands on
+    s.hitsPlanes = s.fromToy && hitsPlanes;
     s.isTracer = false;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
@@ -2085,6 +2113,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        hitsPlanes: false,
         isTracer: false,
       };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
@@ -2103,6 +2132,7 @@ export class Pickadoll {
       s.sizeK = 1;
       s.isMine = true;
       s.fromToy = false;
+      s.hitsPlanes = false;
       s.isTracer = isTracer;
       this.shots.push(s);
       if ('hook' in weapon) {
@@ -2267,6 +2297,7 @@ export class Pickadoll {
           sizeK: 1,
           isMine: true,
           fromToy: false,
+          hitsPlanes: false,
           isTracer: false,
         },
         a = ((k + rnd() * SHARD_JITTER) / n) * Math.PI * 2,
@@ -2294,6 +2325,7 @@ export class Pickadoll {
       c.from = s.from; // through the car the box stands on, as its shot went: none splat it, nor anger its crew
       c.isShard = true;
       c.fromToy = s.fromToy;
+      c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
       c.sizeK = s.sizeK * SHARD_SIZE_K;
       c.isMine = s.isMine;
@@ -2314,6 +2346,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        hitsPlanes: false,
         isTracer: false,
       };
       scatterSpeed(s, rnd, c);
@@ -2330,6 +2363,7 @@ export class Pickadoll {
       c.sizeK = s.sizeK;
       c.isMine = s.isMine;
       c.fromToy = s.fromToy;
+      c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
       if (!c.isMine) this.othersInAir++;
       this.shots.push(c);

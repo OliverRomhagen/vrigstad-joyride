@@ -60,7 +60,7 @@ const GAP_MS = 500;
 const CM_PER_M = 100; // places and heights to the centimetre, speeds to the cm/s
 const MRAD_PER_RAD = 1000; // headings and the walk cycle to the milliradian
 const DMG_STEPS = 100; // damage to the hundredth of a point, rounded down: never wrecked on another screen first
-const SHARE_STEPS = 100; // a toy plane's wear and paint to the hundredth
+const SHARE_STEPS = 100; // a toy plane's wear and paint, and a helicopter's rotor, to the hundredth
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const sameCar = (a: CarRef | null, b: CarRef | null) => a?.id === b?.id;
@@ -119,12 +119,23 @@ function sentToys(t: Toys): Toys {
   if (!sent.paint) delete sent.paint;
   if (sent.paintAmmo === null) delete sent.paintAmmo;
   if (!sent.immune) delete sent.immune;
-  return {
+  const out: Toys = {
     seat: t.seat,
     remote: t.remote,
     car: { ...sentPose(car), v: cm(car.v), dmg: sentDmg(car.dmg) },
     plane: sent as ToyPlaneState, // the fields left out are filled back in where it is received
   };
+  const { heli } = t;
+  if (heli)
+    out.heli = {
+      ...sentPose(heli),
+      y: cm(heli.y),
+      pitch: mrad(heli.pitch),
+      roll: mrad(heli.roll),
+      aim: mrad(heli.aim),
+      rotor: round(heli.rotor, SHARE_STEPS),
+    };
+  return out;
 }
 
 /** The copy of a snapshot that is sent, rounded; the snapshot itself is left as it is. */

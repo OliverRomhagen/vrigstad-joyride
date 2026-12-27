@@ -11,9 +11,10 @@ import { accordion, comp, dunkBass, kick, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
 import { kioskHatchUp, kioskKnock } from './kiosk-back';
 import { kioskShutterDown, kioskShutterUp } from './kiosk-shutter';
-import { BUS, definePatch, OUT, type Patch, PRIORITY } from './patch';
+import { BUS, definePatch, type Mix, OUT, type Patch, PRIORITY } from './patch';
 import { radioSquelch, siren } from './siren';
 import { STEPS, StepGround, stepLand } from './steps';
+import { toyWhoosh } from './toys';
 import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
 import { WEAPON_SOUND, weaponSounds } from './weapons';
@@ -158,8 +159,68 @@ const TRAKTOR: EngineVoice = {
 // against its real engine as the cars above were
 const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 };
 // a radio-controlled toy's electric motor (#703, lab rc): a smooth whine an octave and more above any engine, with no
-// exhaust to boom and no pistons to beat. A first guess, measured but not yet heard against a real one
-const RC: EngineVoice = { idleHz: 70, topHz: 520, roughness: 0, brightHz: 5000, boom: 0, pistons: 0 };
+// exhaust to boom and no pistons to beat, and the gears' faint high chatter under load (the clatter) and a breath of
+// rasp from the brushes (#2004). Not a beep: no pure tone, the bangs' harmonics sweep through the bands as it revs.
+// Measured, not yet heard against a real one
+// Its idle at 150 Hz and its bangs sharp, so it climbs as it revs: from 70, plain, it measured quieter flat out than at a third
+const RC: EngineVoice = {
+  idleHz: 150,
+  sharpness: 16,
+  topHz: 600,
+  roughness: 0,
+  brightHz: 5000,
+  boom: 0,
+  pistons: 0,
+  rasp: 0.05,
+  clatter: { hz: 3200, idle: 0.05, onLoad: 0.25 },
+};
+// the RC plane's propeller (#2004): the same recipe as a buzz, its firings each a blade passing. An electric motor's
+// blades all alike, so no pistons: with them, and lower, it leaned towards a moped. A rasp band where the air chops.
+// Nothing below 150 Hz: no boom
+const PROP_RC: EngineVoice = {
+  idleHz: 160,
+  topHz: 420,
+  roughness: 0.03,
+  pistons: 0,
+  boom: 0,
+  raspHz: 1800,
+  rasp: 0.2,
+  brightHz: 4500,
+};
+// the RC helicopter's rotor (#2004): the blades' slap, each firing a blade passing overhead, 45 a second spinning idle
+// and 110 flat out, a small rotor's quick flutter (at 22 to 75 it was a real helicopter far off). Sharp bangs, as a
+// slap is short; the block band set high for the small blades' chop, and no boom
+const ROTOR_RC: EngineVoice = {
+  idleHz: 45,
+  topHz: 110,
+  sharpness: 16,
+  roughness: 0.02,
+  pistons: 0.1,
+  boom: 0,
+  blockHz: 420,
+  raspHz: 1100,
+  rasp: 0.35,
+  brightHz: 2500,
+};
+// and its electric motor under the rotor, geared down to it: a whine of its own, well above the slap
+const ROTOR_MOTOR: EngineVoice = {
+  idleHz: 200,
+  topHz: 900,
+  roughness: 0,
+  brightHz: 5000,
+  boom: 0,
+  pistons: 0,
+  rasp: 0.05,
+};
+
+/**
+ * An RC toy's motor: an engine patch at a toy's level, heard from a hand's distance (`referenceM`, m) and stopped past
+ * `maxM`. The engine recipe's own mix is for a car heard from 12 m behind it.
+ */
+const toy = <P extends Patch>(patch: P, mix: Pick<Mix, 'gainDb' | 'referenceM' | 'maxM'>): P => ({
+  ...patch,
+  mix: { ...patch.mix, ...mix },
+});
 
 /**
  * how many other cars are heard at once, the nearest (other-cars.ts): an engine each, and a squeal while one slides.
@@ -318,7 +379,14 @@ export const SOUND = {
   ENGINE_IMPALA: 'engine-impala',
   ENGINE_MICRA: 'engine-micra',
   ENGINE_CROSSER: 'engine-crosser',
+  /** the RC car's electric motor (lab rc) */
   ENGINE_RC: 'engine-rc',
+  /** the RC plane's propeller, and the air it rushes through (toys.ts) */
+  PROP_RC: 'prop-rc',
+  TOY_WHOOSH: 'toy-whoosh',
+  /** the RC helicopter's rotor, and its motor's whine under it */
+  ROTOR_RC: 'rotor-rc',
+  ROTOR_WHINE_RC: 'rotor-whine-rc',
   /** the same engines in the cars that pass you, traffic and the police (#1181) */
   OTHER_ENGINE_VOLVO: 'other-engine-volvo',
   OTHER_ENGINE_SAAB: 'other-engine-saab',
@@ -365,6 +433,9 @@ export const SOUND = {
   PROP_SOFT: 'prop-soft',
   /** a car driving into water */
   SPLASH: 'splash',
+  /** an RC toy breaking, and into the water (lab rc) */
+  CRASH_TOY: 'crash-toy',
+  SPLASH_TOY: 'splash-toy',
   /** the drift's mini-turbo firing from the blue spark: a deep whoff */
   TURBO_KICK_BLUE: 'turbo-kick-blue',
   /** from the orange spark: a deeper, longer one */
@@ -443,7 +514,13 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
-  [SOUND.ENGINE_RC]: engine(RC),
+  // the RC toys (lab rc), each as you hear it from the remote in your hand: quiet, and gone soon past that
+  [SOUND.ENGINE_RC]: toy(engine(RC), { gainDb: -24, referenceM: 2, maxM: 50 }),
+  [SOUND.PROP_RC]: toy(engine(PROP_RC), { gainDb: -21, referenceM: 3, maxM: 120 }),
+  [SOUND.TOY_WHOOSH]: toyWhoosh,
+  [SOUND.ROTOR_RC]: toy(engine(ROTOR_RC), { gainDb: -26, referenceM: 2, maxM: 90 }),
+  // the helicopter's motor under its slap, at the rotor's revs, quieter
+  [SOUND.ROTOR_WHINE_RC]: toy(engine(ROTOR_MOTOR), { gainDb: -30, referenceM: 2, maxM: 90 }),
   [SOUND.OTHER_ENGINE_VOLVO]: fromAnotherCar(engine({ ...VOLVO, passing: true })),
   [SOUND.OTHER_ENGINE_SAAB]: fromAnotherCar(engine({ ...SAAB, passing: true })),
   [SOUND.OTHER_ENGINE_XC70]: fromAnotherCar(engine({ ...XC70, passing: true })),
@@ -481,6 +558,8 @@ export const SOUNDS = {
   [SOUND.PROP_WOOD]: IMPACTS[IMPACT.WOOD],
   [SOUND.PROP_SOFT]: IMPACTS[IMPACT.SOFT],
   [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
+  [SOUND.CRASH_TOY]: IMPACTS[IMPACT.TOY],
+  [SOUND.SPLASH_TOY]: IMPACTS[IMPACT.TOY_SPLASH],
   // the police in the chase, from each car (siren.ts)
   [SOUND.SIREN]: siren,
   [SOUND.RADIO_SQUELCH]: radioSquelch,
@@ -530,6 +609,8 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.WOOD]: SOUND.PROP_WOOD,
   [IMPACT.SOFT]: SOUND.PROP_SOFT,
   [IMPACT.SPLASH]: SOUND.SPLASH,
+  [IMPACT.TOY]: SOUND.CRASH_TOY,
+  [IMPACT.TOY_SPLASH]: SOUND.SPLASH_TOY,
 };
 
 /** Each ground's step. */
