@@ -880,7 +880,7 @@ let plotsBuilt = false;
 function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
-  const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: [...layout.flatMap(p => (p.driveway ? [p.driveway] : [])), ...petrolStations.map(wayIn), ...rangeDriveways()], inWater });   // the range's way in from Åkarevägen crosses the estate's edge
+  const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: [...layout.flatMap(p => (p.driveway ? [p.driveway] : [])), ...petrolStations.map(wayIn), ...rangeDriveways(D.r)], inWater });   // the range's way in from Åkarevägen crosses the estate's edge
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
   plots.runs.push(...fieldBoundaries({ data: D, roads, buildings, plots: layout, runs: plots.runs, inWater, standing: [...furnitureExclusions(places.list), ...furniture.layout.placements.map(({ x, z, kind }) => ({ x, z, r: Math.max(FURNITURE[kind].widthM, FURNITURE[kind].depthM) / 2 }))] }));   // the stone walls and roundpole fences along the fields (#305)
   const fences = new PlotBoundaries(plots.runs, { groundAt, wallNearM: coarse ? WALL_NEAR_COARSE_M : WALL_NEAR_M }); scene.add(...fences.meshes); plots.draw = fences;

@@ -9,7 +9,7 @@
 //
 // Everything on the range is laid out in its own frame: metres across the lanes (+ to the left as you face them, the
 // north-west) and down them from the firing line, turned into the world by rangeAt.
-import type { WorldData } from '#world/data';
+import type { Road, WorldData } from '#world/data';
 import { hashInts } from '#world/random';
 import type { PropSpec } from './physics-world';
 
@@ -563,30 +563,59 @@ export const FLAG_HOIST_S = 2;
 export const ENTRANCE_SIGN = {
   x: 933.6,
   z: 449.5,
-  rotationY: Math.atan2(-88.8, -29.8), // facing back along Åkarevägen's last stretch, from (843.5, 423.5) to its end (AKAREVAGEN_END)
+  rotationY: Math.atan2(-88.8, -29.8), // facing back along Åkarevägen's last stretch, from (843.5, 423.5) to its end (932.3, 453.3) in today's data
   boardWM: 2.4,
   boardHM: 0.55,
   bottomM: 1.3, // the board's bottom edge above the ground
 };
 
-/** where Åkarevägen ends, by the parking (world x, z, m) */
-export const AKAREVAGEN_END = { x: 932.3, z: 453.3 };
+/** the road cars come to the range by, as the map's data names it */
+const WAY_IN_ROAD = 'Åkarevägen';
+/** how far from the parking's middle an end of that road can lie and still be where the way in starts (m) */
+const WAY_IN_REACH_M = 60;
+/** the parking's middle in the world (x, z, m) */
+function parkingMiddle() {
+  return rangeAt((PARKING.acrossFromM + PARKING.acrossToM) / 2, (PARKING.downFromM + PARKING.downToM) / 2);
+}
+
+/**
+ * Where Åkarevägen ends by the parking (world x, z, m), found in `roads` by its name: the end of a piece of it nearest
+ * the parking's middle, or null when none ends within WAY_IN_REACH_M of it. Found, not written down, so the opening in
+ * the estate's fence still meets the road when the map's data is refreshed.
+ */
+export function akarevagenEnd(roads: readonly Pick<Road, 'n' | 'p'>[]) {
+  const middle = parkingMiddle();
+  let best: { x: number; z: number } | null = null,
+    bestM = WAY_IN_REACH_M;
+  for (const road of roads) {
+    if (road.n !== WAY_IN_ROAD) continue;
+    for (const k of [0, road.p.length - 2]) {
+      const x = road.p[k]!,
+        z = road.p[k + 1]!,
+        m = Math.hypot(x - middle.x, z - middle.z);
+      if (m < bestM) [best, bestM] = [{ x, z }, m];
+    }
+  }
+  return best;
+}
 /** how wide the opening from Åkarevägen's end into the parking is (m): two cars pass in it */
 const WAY_IN_WIDTH_M = 6;
 /**
  * The way in from Åkarevägen's end to the parking's middle, and the parking along its length, as driveways: each a flat
- * [x, z, x, z] in world metres and its width (m). Åkarevägen ends just inside the industrial estate's edge and the
+ * [x, z, x, z] in world metres and its width (m), the way in only when `roads` has Åkarevägen ending by the parking
+ * (akarevagenEnd). Åkarevägen ends just inside the industrial estate's edge and the
  * parking lies across it, so the estate's chain-link fence, which leaves a gap only where a road or a driveway crosses
  * it, would otherwise run between the road and the range, and through the parking. Today the parking's own strip
  * reaches the road's end too; the way in keeps the opening if the parking moves.
  */
-export function rangeDriveways() {
+export function rangeDriveways(roads: readonly Pick<Road, 'n' | 'p'>[]) {
   const downM = (PARKING.downFromM + PARKING.downToM) / 2;
-  const middle = rangeAt((PARKING.acrossFromM + PARKING.acrossToM) / 2, downM);
+  const middle = parkingMiddle(),
+    end = akarevagenEnd(roads);
   const near = rangeAt(PARKING.acrossFromM, downM),
     far = rangeAt(PARKING.acrossToM, downM);
   return [
-    { p: [AKAREVAGEN_END.x, AKAREVAGEN_END.z, middle.x, middle.z], widthM: WAY_IN_WIDTH_M },
+    ...(end ? [{ p: [end.x, end.z, middle.x, middle.z], widthM: WAY_IN_WIDTH_M }] : []),
     { p: [near.x, near.z, far.x, far.z], widthM: PARKING.downToM - PARKING.downFromM },
   ];
 }

@@ -3,7 +3,7 @@ import { inFrontOf, PICKUP_REACH_M } from '#game/sim/pickups';
 import { HILL_FEET, rangeHillAt } from '#game/sim/range-hills';
 import { GALLERY_SPOT } from '#game/sim/shooting-gallery';
 import {
-  AKAREVAGEN_END,
+  akarevagenEnd,
   BANK,
   BENCH,
   CLEARING,
@@ -124,9 +124,24 @@ describe("the range's way in", () => {
       buildings: new BuildingIndex(data),
       driveways,
     }).flatMap(r => Array.from({ length: r.p.length / 2 }, (_, i) => [r.p[2 * i], r.p[2 * i + 1]]));
-  const [wayIn] = rangeDriveways();
-  const onWayIn = ([x, z]: number[]) =>
-    segmentDistance(x, z, AKAREVAGEN_END.x, AKAREVAGEN_END.z, wayIn.p[2], wayIn.p[3]) < wayIn.widthM / 2;
+  // Åkarevägen's last two pieces as the data has them, its west one ending at the parking; its east one is the other way
+  const akarevagen = [
+    { n: 'Åkarevägen', p: [764.1, 396.9, 843.5, 423.5, 932.3, 453.3] },
+    { n: 'Åkarevägen', p: [1000.2, 522.2, 1023.9, 532.2, 1231.9, 481.7] },
+  ];
+  const [wayIn] = rangeDriveways(akarevagen);
+  const onWayIn = ([x, z]: number[]) => segmentDistance(x, z, 932.3, 453.3, wayIn.p[2], wayIn.p[3]) < wayIn.widthM / 2;
+
+  it("starts at Åkarevägen's end by the parking, found by the road's name", () => {
+    expect(akarevagenEnd(akarevagen)).toEqual({ x: 932.3, z: 453.3 });
+    expect(wayIn.p.slice(0, 2)).toEqual([932.3, 453.3]);
+    // the road's end moved by a refreshed extract: the way in follows it
+    const moved = [{ n: 'Åkarevägen', p: [843.5, 423.5, 928, 448] }];
+    expect(rangeDriveways(moved)[0].p.slice(0, 2)).toEqual([928, 448]);
+    // another road ending there, or none: only the parking's own strip
+    expect(rangeDriveways([{ n: 'Stockarydsvägen', p: [843.5, 423.5, 932.3, 453.3] }])).toHaveLength(1);
+    expect(rangeDriveways([])).toHaveLength(1);
+  });
   const inParking = ([x, z]: number[]) => {
     const { acrossM, downM } = rangeLocal(x, z);
     return (
@@ -141,7 +156,7 @@ describe("the range's way in", () => {
     const without = fence([]);
     expect(without.some(onWayIn)).toBe(true); // without it, the fence runs across the way in
     expect(without.some(inParking)).toBe(true); // ... and through the parking
-    const withWayIn = fence(rangeDriveways());
+    const withWayIn = fence(rangeDriveways(akarevagen));
     expect(withWayIn.some(onWayIn)).toBe(false);
     expect(withWayIn.some(inParking)).toBe(false);
     expect(withWayIn.length).toBeGreaterThan(0); // the rest of the edge is still fenced
