@@ -30,6 +30,7 @@ function rcLab(cars: Car[] = []) {
       mouseFlies: false,
       invertClimb: false,
       turn: 0,
+      missileHeld: false,
       descending: false,
       game: { started: true, inCar: false, onRoof: false, titleCardT: 0 },
       view: { camYaw: EAST, camPitch: 0.3, lookOff: 0 },

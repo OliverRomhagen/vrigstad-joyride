@@ -41,6 +41,7 @@ function setup(storage = memory()) {
       mouseFlies: false,
       invertClimb: false,
       turn: 0,
+      missileHeld: false,
       game,
       view,
       player,

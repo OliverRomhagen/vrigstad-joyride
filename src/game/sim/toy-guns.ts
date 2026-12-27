@@ -4,11 +4,12 @@
 // Plain data and functions: no three.js, no DOM.
 import type { Rnd } from '#world/random';
 import { AMMOS, type Ammo, EffectKind } from './ammo';
+import type { HomingSpec } from './homing';
 import { RC_PLANE } from './rc-plane';
 import { GRAVITY_MS2, knockbackOf, type Weapon, WeaponId } from './shots';
-import type { WeaponSoundId } from './sounds/weapons';
+import { WEAPON_SOUND, type WeaponSoundId } from './sounds/weapons';
 import { scaledPushOf } from './splat';
-import { type MountedGun, ToySlot } from './toy-parts';
+import { type LauncherPart, type MountedGun, type MountedLauncher, type PylonSlot, ToySlot } from './toy-parts';
 
 /** The weapon a toy gun fires a smaller copy of: its shot, splat and push, at the gun's sizeK. */
 export const TOY_GUN_FIRES = WeaponId.PICKADOLL;
@@ -52,6 +53,8 @@ type Point = readonly [x: number, y: number, z: number];
 export interface GunMounts {
   readonly muzzles: Readonly<Record<MountSlot, Point>>;
   readonly baseM: number;
+  /** each pylon's launcher's mouth, as the muzzles are: none on a toy with no pylons */
+  readonly pylons?: Readonly<Record<PylonSlot, Point>>;
 }
 
 /** The plane's guns: under the wing, either side of its struts; its `y` is GEAR_M above its wheels' bottom. */
@@ -62,11 +65,12 @@ export const PLANE_GUNS: GunMounts = {
 
 /**
  * The helicopter's guns: either side of its cabin, their muzzles level with the bubble at the nose, their hoppers clear
- * of the skids; its `y` is its skids' bottom.
+ * of the skids; its pods under the ends of its stub wing, outside them; its `y` is its skids' bottom.
  */
 export const HELI_GUNS: GunMounts = {
   muzzles: { [ToySlot.LEFT_MOUNT]: [-0.075, 0.085, -0.12], [ToySlot.RIGHT_MOUNT]: [0.075, 0.085, -0.12] },
   baseM: 0,
+  pylons: { [ToySlot.LEFT_PYLON]: [-0.125, 0.07, -0.09], [ToySlot.RIGHT_PYLON]: [0.125, 0.07, -0.09] },
 };
 
 /** A toy's pose, as the sim has it: `y` its mounts' `baseM` above its wheels' or skids' bottom. */
@@ -270,3 +274,50 @@ export function aimPoint(
   out.z += p.z + carry.z * t;
   return out;
 }
+
+/**
+ * The missile the launcher `mounted` fires from a toy at `p` moving at `carry` (m/s), its pylons where `mounts` says:
+ * from its pod's mouth, straight along the toy's nose at the launcher's speed plus the toy's. Written into `out`; null
+ * when the toy has no such pylon.
+ */
+export function missileShot(
+  p: Pose,
+  carry: Readonly<Vec>,
+  mounted: MountedLauncher,
+  out: GunShot,
+  mounts: GunMounts,
+): GunShot | null {
+  const at = mounts.pylons?.[mounted.slot];
+  if (!at) return null;
+  toWorld(p, at[0], at[1], at[2], _d);
+  out.x = p.x + _d.x;
+  out.y = p.y - mounts.baseM + _d.y;
+  out.z = p.z + _d.z;
+  toWorld(p, 0, 0, -mounted.launcher.speedMs, _d);
+  out.vx = _d.x + carry.x;
+  out.vy = _d.y + carry.y;
+  out.vz = _d.z + carry.z;
+  return out;
+}
+
+/** How an RC toy's missile flies, besides where it leaves and how fast: how it homes, and how long its motor burns (s). */
+export interface MissileFlight {
+  homing?: HomingSpec;
+  burnS: number;
+}
+
+/**
+ * How a missile looks and sounds (ShotFlare): a straight rocket a long streak, a homing one a short one, as its trail
+ * shows its curve; each a puff of its paint as it leaves, and a burst of shards where it lands, the big splat that a
+ * pea's isn't. The pop is the ärtpuffra's until the toys have sounds of their own (#2004).
+ */
+const ROCKET_FLARE: Readonly<ShotFlare> = {
+    streakM: 1.4,
+    puffM: 0.3,
+    sound: WEAPON_SOUND.SLANG_ARTPUFFRA,
+    shatterInto: 10,
+  },
+  HOMING_FLARE: Readonly<ShotFlare> = { ...ROCKET_FLARE, streakM: 0.6, shatterInto: 8 };
+
+/** The look a launcher's missiles fly with. */
+export const missileFlare = (launcher: Pick<LauncherPart, 'homing'>) => (launcher.homing ? HOMING_FLARE : ROCKET_FLARE);

@@ -5,21 +5,27 @@
 // or a boat later is a chassis with a new way of moving, not a new slot. Plain data and functions: no three.js, no DOM.
 import { clamp } from '#world/math';
 import { AmmoId, type AmmoRule, accepts } from './ammo';
+import type { HomingSpec } from './homing';
 import { type HeliSpec, RC_HELI } from './rc-heli';
 import { type PlaneSpec, RC_PLANE } from './rc-plane';
 import type { VehicleSpec } from './vehicle-spec';
 
-/** The places on a toy that take a part. The mounts take a gun each, left and right, so a mirrored pair reads as one. */
+/**
+ * The places on a toy that take a part. The mounts take a gun each, left and right, so a mirrored pair reads as one; the
+ * pylons take a missile launcher each, which may differ, as a straight pod on one side and a homing one on the other.
+ */
 export const ToySlot = {
   CHASSIS: 'chassis',
   MOTOR: 'motor',
   LEFT_MOUNT: 'left-mount',
   RIGHT_MOUNT: 'right-mount',
+  LEFT_PYLON: 'left-pylon',
+  RIGHT_PYLON: 'right-pylon',
 } as const;
 export type ToySlot = (typeof ToySlot)[keyof typeof ToySlot];
 
-/** What a part is, which says the slots it goes in: a gun fits either mount. */
-export const ToyPartKind = { CHASSIS: 'chassis', MOTOR: 'motor', GUN: 'gun' } as const;
+/** What a part is, which says the slots it goes in: a gun fits either mount, a launcher either pylon. */
+export const ToyPartKind = { CHASSIS: 'chassis', MOTOR: 'motor', GUN: 'gun', LAUNCHER: 'launcher' } as const;
 type ToyPartKind = (typeof ToyPartKind)[keyof typeof ToyPartKind];
 
 /** The kind of part each slot takes. */
@@ -28,6 +34,8 @@ const SLOT_TAKES: Readonly<Record<ToySlot, ToyPartKind>> = {
   [ToySlot.MOTOR]: ToyPartKind.MOTOR,
   [ToySlot.LEFT_MOUNT]: ToyPartKind.GUN,
   [ToySlot.RIGHT_MOUNT]: ToyPartKind.GUN,
+  [ToySlot.LEFT_PYLON]: ToyPartKind.LAUNCHER,
+  [ToySlot.RIGHT_PYLON]: ToyPartKind.LAUNCHER,
 };
 
 /**
@@ -52,6 +60,7 @@ interface ChassisPart extends PartBase {
   readonly motion: ToyMotion;
   readonly wingM2: number;
   readonly mounts: number; // guns it takes, on the left mount first: a gun on a mount past these is refused (NO_MOUNT)
+  readonly pylons: number; // launchers it takes, on the left pylon first: one past these is refused (NO_PYLON)
 }
 
 /**
@@ -83,13 +92,30 @@ export interface GunPart extends PartBase, AmmoRule {
   readonly sizeK: number;
 }
 
+/**
+ * A missile launcher, on a pylon: a pod of missiles that leave one at a time, each a big shot of the build's ammo that
+ * flies on its motor for `burnS` without falling, then drops as a shot does, and splats wide where it lands. One with
+ * `homing` locks onto what it flies towards as the Guldärtpuffran's peas do (./homing.ts), and turns towards it.
+ */
+export interface LauncherPart extends PartBase, AmmoRule {
+  readonly kind: typeof ToyPartKind.LAUNCHER;
+  /** s between two missiles of the pod */
+  readonly coolS: number;
+  /** m/s a missile leaves at, on top of the toy's own speed */
+  readonly speedMs: number;
+  /** s its motor burns, flying straight on without falling */
+  readonly burnS: number;
+  /** the shot, and its splat, this share of the pickadoll's in size */
+  readonly sizeK: number;
+  readonly homing?: HomingSpec;
+}
 /** A part a toy can be built from. */
-export type ToyPart = ChassisPart | MotorPart | GunPart;
+export type ToyPart = ChassisPart | MotorPart | GunPart | LauncherPart;
 
 /**
  * Every part there is. The four the two toys were made of before parts, chosen so that their builds give exactly the
  * numbers the toys had: the car 12 m/s² and 15 m/s (VEHICLE_SPECS.rc), the plane 7 m/s², 0.024 /m and a 7 m/s stall
- * (RC_PLANE). The helicopter's two, with its pair of guns, give RC_HELI's 19.2 m/s² and 0.037 /m.
+ * (RC_PLANE). The helicopter's, with its pair of guns and its two pods, give RC_HELI's 19.4 m/s² and 0.037 /m.
  */
 export const TOY_PARTS: readonly ToyPart[] = [
   {
@@ -101,6 +127,7 @@ export const TOY_PARTS: readonly ToyPart[] = [
     dragKgPerM: 0.08,
     wingM2: 0,
     mounts: 0,
+    pylons: 0,
   },
   {
     id: 'glider',
@@ -111,6 +138,7 @@ export const TOY_PARTS: readonly ToyPart[] = [
     dragKgPerM: 0.022, // and its wing drags a little more, so it tops out a little slower too, but glides far on it
     wingM2: 0.45,
     mounts: 0,
+    pylons: 0,
   },
   {
     id: 'trainer',
@@ -121,16 +149,18 @@ export const TOY_PARTS: readonly ToyPart[] = [
     dragKgPerM: 0.02,
     wingM2: 0.25,
     mounts: 2,
+    pylons: 0,
   },
   {
     id: 'heli',
     kind: ToyPartKind.CHASSIS,
     name: 'Helicopter',
     motion: ToyMotion.HOVERS,
-    massKg: 0.3, // the body, its skids and the tail, about 0.4 m long
+    massKg: 0.3, // the body, its skids, the tail and the stub wing the pylons hang from, about 0.4 m long
     dragKgPerM: 0.014,
     wingM2: 0,
     mounts: 2,
+    pylons: 2,
   },
   { id: 'can-motor', kind: ToyPartKind.MOTOR, name: 'Can motor', massKg: 0.1, dragKgPerM: 0, thrustN: 18 },
   { id: 'propeller', kind: ToyPartKind.MOTOR, name: 'Propeller', massKg: 0.15, dragKgPerM: 0.004, thrustN: 7 },
@@ -158,17 +188,46 @@ export const TOY_PARTS: readonly ToyPart[] = [
     ammo: null, // whatever any weapon fires: gegga, pang and dans, not fotanglar
     damage: 0.022, // 46 hits of pang shoot a trainer down: 3.55 s of a pair's every shot landing (13 a second)
   },
-  // two blades turning each way, so the toy doesn't spin under them; 10 N lifts the helicopter's 5.1 N with its pair of
-  // guns on (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair) nearly twice over, so it climbs at about 3.8 m/s,
-  // and the 3.9 N of one without them 2.5 times over, at about 6 m/s
+  // two blades turning each way, so the toy doesn't spin under them; 12 N lifts the helicopter's 6.1 N with its pair of
+  // guns (0.06 kg and 0.0015 kg/m of drag each) and its two pods (0.05 kg and 0.002 kg/m each) on, 0.62 kg in all,
+  // nearly twice over, so it climbs at about 3.8 m/s; bare, at 0.4 kg, three times over
   {
     id: 'rotor',
     kind: ToyPartKind.MOTOR,
     name: 'Rotor',
     massKg: 0.1,
     dragKgPerM: 0.002,
-    thrustN: 10,
+    thrustN: 12,
     only: ToyMotion.HOVERS,
+  },
+  // a pod of straight rockets: one every half second, quick and flat for 1.2 s (36 m on its motor), splatting a third
+  // wider than the pickadoll's pea
+  {
+    id: 'rocket-pod',
+    kind: ToyPartKind.LAUNCHER,
+    name: 'Raketkapsel',
+    massKg: 0.05,
+    dragKgPerM: 0.002,
+    coolS: 0.5,
+    speedMs: 30,
+    burnS: 1.2,
+    sizeK: 1.3,
+    ammo: null,
+  },
+  // a pod of homing missiles: slower and fewer, one every 1.2 s, but it turns after what it locks onto within 80 m, at
+  // 2.5 rad/s, a turning circle of about 9 m at its speed, so a car turning hard or someone stepping aside can dodge it
+  {
+    id: 'homing-pod',
+    kind: ToyPartKind.LAUNCHER,
+    name: 'Målsökarkapsel',
+    massKg: 0.05,
+    dragKgPerM: 0.002,
+    coolS: 1.2,
+    speedMs: 22,
+    burnS: 2.5,
+    sizeK: 1.1,
+    ammo: null,
+    homing: { turnRadS: 2.5, coneRad: 0.5, reachM: 80, armedM: 3 },
   },
 ];
 
@@ -191,7 +250,10 @@ export function sameBuild(a: ToyBuild | undefined, b: ToyBuild | undefined) {
   return sameParts(a, b) && buildAmmo(a) === buildAmmo(b);
 }
 
-/** The builds the toys by Torget stand as: the plane and the helicopter each with a pair of gegga guns. */
+/**
+ * The builds the toys by Torget stand as: the plane and the helicopter each with a pair of gegga guns, and the
+ * helicopter a rocket pod on its left pylon and a homing one on its right.
+ */
 export const DEFAULT_BUILDS = {
   RC_CAR: { [ToySlot.CHASSIS]: 'buggy', [ToySlot.MOTOR]: 'can-motor' },
   RC_PLANE: {
@@ -205,12 +267,17 @@ export const DEFAULT_BUILDS = {
     [ToySlot.MOTOR]: 'rotor',
     [ToySlot.LEFT_MOUNT]: 'gegga-gun',
     [ToySlot.RIGHT_MOUNT]: 'gegga-gun',
+    [ToySlot.LEFT_PYLON]: 'rocket-pod',
+    [ToySlot.RIGHT_PYLON]: 'homing-pod',
   },
 } as const satisfies Record<string, ToyBuild>;
 
 /** The mounts in order: a chassis with one mount has the left. */
 export const MOUNTS = [ToySlot.LEFT_MOUNT, ToySlot.RIGHT_MOUNT] as const;
 type MountSlot = (typeof MOUNTS)[number];
+/** The pylons in order: a chassis with one pylon has the left. */
+export const PYLONS = [ToySlot.LEFT_PYLON, ToySlot.RIGHT_PYLON] as const;
+export type PylonSlot = (typeof PYLONS)[number];
 
 /** A build with the name the workshop shows it by. */
 export interface NamedBuild {
@@ -237,6 +304,19 @@ export const VARIANT_BUILDS = {
     },
   },
   GLIDER: { name: 'Glider', build: { [ToySlot.CHASSIS]: 'glider', [ToySlot.MOTOR]: 'propeller' } },
+  // the helicopter bare, which climbs as fast again as the armed one; and with two pods of straight rockets
+  BARE_HELI: { name: 'Unarmed', build: { [ToySlot.CHASSIS]: 'heli', [ToySlot.MOTOR]: 'rotor' } },
+  ROCKET_HELI: {
+    name: 'Rocket pods',
+    build: {
+      [ToySlot.CHASSIS]: 'heli',
+      [ToySlot.MOTOR]: 'rotor',
+      [ToySlot.LEFT_MOUNT]: 'gegga-gun',
+      [ToySlot.RIGHT_MOUNT]: 'gegga-gun',
+      [ToySlot.LEFT_PYLON]: 'rocket-pod',
+      [ToySlot.RIGHT_PYLON]: 'rocket-pod',
+    },
+  },
 } as const satisfies Record<string, NamedBuild>;
 
 /** Why a build can't be made, or can't move as its chassis would. */
@@ -246,6 +326,7 @@ export const ToyRefusal = {
   NO_CHASSIS: 'no-chassis',
   NO_MOTOR: 'no-motor',
   NO_MOUNT: 'no-mount', // a gun on a mount the chassis hasn't got
+  NO_PYLON: 'no-pylon', // a launcher on a pylon the chassis hasn't got
   NO_PULL: 'no-pull', // a motor with no thrust, so it never moves
   UNPHYSICAL: 'unphysical', // parts with no mass or no drag in all, which would move without limit
   NO_WINGS: 'no-wings', // a flying chassis with no wing area
@@ -264,6 +345,8 @@ export interface ToyNumbers {
   readonly wingM2: number;
   /** the guns, each with the mount it is on, the left first */
   readonly guns: readonly MountedGun[];
+  /** the launchers, each with the pylon it is on, the left first */
+  readonly launchers: readonly MountedLauncher[];
   /** the ammo they fire */
   readonly ammo: AmmoId;
 }
@@ -272,6 +355,11 @@ export interface ToyNumbers {
 export interface MountedGun {
   readonly slot: MountSlot;
   readonly gun: GunPart;
+}
+/** A launcher on a toy, and the pylon it is on. */
+export interface MountedLauncher {
+  readonly slot: PylonSlot;
+  readonly launcher: LauncherPart;
 }
 
 /** A build's numbers, or why it can't be made. */
@@ -305,7 +393,8 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     dragKgPerM = 0,
     chassis: ChassisPart | null = null,
     motor: MotorPart | null = null;
-  const guns: MountedGun[] = [];
+  const guns: MountedGun[] = [],
+    launchers: MountedLauncher[] = [];
   for (const slot of Object.values(ToySlot)) {
     const id = build[slot];
     if (id === undefined) continue;
@@ -316,6 +405,7 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     dragKgPerM += part.dragKgPerM;
     if (part.kind === ToyPartKind.CHASSIS) chassis = part;
     else if (part.kind === ToyPartKind.GUN) guns.push({ slot: slot as MountSlot, gun: part });
+    else if (part.kind === ToyPartKind.LAUNCHER) launchers.push({ slot: slot as PylonSlot, launcher: part });
     else {
       thrustN += part.thrustN;
       motor = part;
@@ -326,10 +416,12 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
   if (motor.only && motor.only !== chassis.motion) return refused(ToyRefusal.WRONG_SLOT);
   const mounts = chassis.mounts;
   if (guns.some(g => MOUNTS.indexOf(g.slot) >= mounts)) return refused(ToyRefusal.NO_MOUNT);
+  if (launchers.some(l => PYLONS.indexOf(l.slot) >= chassis.pylons)) return refused(ToyRefusal.NO_PYLON);
   if (thrustN <= 0) return refused(ToyRefusal.NO_PULL);
   if (massKg <= 0 || dragKgPerM <= 0) return refused(ToyRefusal.UNPHYSICAL);
   const ammo = buildAmmo(build);
-  if (!guns.every(g => accepts(g.gun, ammo)) || (!guns.length && !accepts({ ammo: null }, ammo)))
+  const armed = [...guns.map(g => g.gun), ...launchers.map(l => l.launcher)];
+  if (!armed.every(a => accepts(a, ammo)) || (!armed.length && !accepts({ ammo: null }, ammo)))
     return refused(ToyRefusal.WRONG_AMMO);
   const numbers: ToyNumbers = {
     motion: chassis.motion,
@@ -338,6 +430,7 @@ export function buildToy(build: ToyBuild, parts: readonly ToyPart[] = TOY_PARTS)
     dragKgPerM,
     wingM2: chassis.wingM2,
     guns,
+    launchers,
     ammo,
   };
   if (numbers.motion === ToyMotion.FLIES) {

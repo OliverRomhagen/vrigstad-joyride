@@ -41,7 +41,11 @@ import {
   type GunTimers,
   gunShot,
   HELI_GUNS,
+  type MissileFlight,
+  missileFlare,
+  missileShot,
   newGunTimers,
+  type ShotFlare,
   stepGuns,
   toyShotSeed,
 } from './sim/toy-guns';
@@ -55,6 +59,7 @@ import {
   type GunPart,
   heliSpecOf,
   type MountedGun,
+  type MountedLauncher,
   planeSpecOf,
   type ToyBuild,
   ToyMotion,
@@ -151,6 +156,9 @@ export const TOY_KEYS = {
   TURN_LEFT: { code: 'KeyQ', label: 'Q' },
   TURN_RIGHT: { code: 'KeyE', label: 'E' },
   PUT_DOWN: { label: 'F' },
+  /** a missile, beside the right mouse button, and the swap between straight and homing: the weapons' aim and ammo keys on foot */
+  MISSILE: { code: 'KeyC', label: 'C' },
+  SWAP_MISSILE: { code: 'KeyG', label: 'G' },
 } as const;
 
 /** What the controller reads from the rest of the game. */
@@ -173,9 +181,20 @@ export interface RcLabDeps {
   world: PlaneWorld;
   toast(msg: string, secs?: number): void;
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
+  readonly missileHeld: boolean; // the right mouse button or C (TOY_KEYS) is held: the helicopter's pods fire
   rnd: Rnd; // the guns' spread: a stream of the toys' own
-  /** fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from `seed` */
-  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number, ammo: AmmoId): void;
+  /**
+   * fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from
+   * `seed`; a missile with the look `flare` and the flight `flight`
+   */
+  fireShot(
+    shot: Readonly<GunShot>,
+    sizeK: number,
+    seed: number,
+    ammo: AmmoId,
+    flare?: Readonly<ShotFlare> | null,
+    flight?: Readonly<MissileFlight> | null,
+  ): void;
 }
 
 /** Where a steered toy is drawn this frame, for the camera: `y` is its height above the ground (m). */
@@ -328,6 +347,12 @@ export class RcLab {
   private heliGunTimers: GunTimers = newGunTimers(this.heliGuns);
   private heliAmmo: AmmoId = built(DEFAULT_BUILDS.RC_HELI).ammo;
   private heliShots = 0;
+  // its pods (pylons): which kind of missile fires, homing or straight; s until the next may; and how many have
+  private heliLaunchers: readonly MountedLauncher[] = built(DEFAULT_BUILDS.RC_HELI).launchers;
+  private homingPicked = false;
+  private missileT = 0;
+  private missilesFired = 0;
+  private readonly flight: MissileFlight = { burnS: 0 };
   private heliTop = heliTopMs(this.heliSpec); // m/s at full tilt, for the view widening with speed
   private readonly heliHome = { x: 0, z: 0, h: 0 };
   private heliBrokenT = 0;
@@ -482,6 +507,31 @@ export class RcLab {
     return this.now;
   }
 
+  /** Whether you fly the helicopter with pods on it: it claims C and G for its missiles (TOY_KEYS). */
+  get launchersInHand(): boolean {
+    return this.now === ToyKind.HELI && this.heliLaunchers.length > 0;
+  }
+
+  /** Whether the helicopter's missiles home: the kind the trigger fires, which G swaps. */
+  get missilesHome(): boolean {
+    return this.homingPicked;
+  }
+
+  /** G while you fly the helicopter: swaps between its straight and homing missiles, when it carries both. */
+  swapMissile() {
+    if (!this.launchersInHand) return;
+    const hasBoth = this.heliLaunchers.some(l => l.launcher.homing) && this.heliLaunchers.some(l => !l.launcher.homing);
+    if (hasBoth) this.homingPicked = !this.homingPicked;
+    this.g.toast(
+      hasBoth
+        ? this.homingPicked
+          ? 'Homing missiles: they turn after what they fly at.'
+          : 'Straight rockets: fast and flat.'
+        : `Only ${this.homingPicked ? 'homing missiles' : 'straight rockets'} on this build.`,
+      2,
+    );
+  }
+
   /** Whether the toy you steer flies, the plane or the helicopter: it claims Q and E to turn (TOY_KEYS). */
   get claimsKeys(): boolean {
     return this.now === ToyKind.PLANE || this.now === ToyKind.HELI;
@@ -586,7 +636,7 @@ export class RcLab {
   /** The prompt's second key beside a toy: its build mode. Null when it isn't offered: the helicopter has none yet. */
   get buildPrompt(): string | null {
     const near = this.near();
-    return near && near !== ToyKind.HELI ? 'Bygg om' : null;
+    return near && (near !== ToyKind.HELI || this.heli.onGround) ? 'Bygg om' : null;
   }
 
   /** The toy the build mode is open on, or null. */
@@ -597,9 +647,9 @@ export class RcLab {
   /** B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. */
   openWorkshop(): boolean {
     const kind = this.near();
-    if (!kind || kind === ToyKind.HELI) return false; // the workshop shows rolling and flying builds, not hovering ones
+    if (!kind || (kind === ToyKind.HELI && !this.heli.onGround)) return false; // the helicopter on its skids
     const { view, player } = this.g,
-      toy = kind === ToyKind.CAR ? this.car : this.plane;
+      toy = this.toyOf(kind);
     this.buildingNow = kind;
     this.stood.x = player.x;
     this.stood.z = player.z;
@@ -614,7 +664,7 @@ export class RcLab {
     view.lookOff = 0;
     this.workshop.open(
       {
-        name: kind === ToyKind.CAR ? this.car.T.name : PLANE_NAME,
+        name: kind === ToyKind.CAR ? this.car.T.name : kind === ToyKind.PLANE ? PLANE_NAME : HELI_NAME,
         motion: MOTION_OF[kind],
         build: this.builds[kind],
         base: kind === ToyKind.CAR ? this.carBase : null,
@@ -657,6 +707,8 @@ export class RcLab {
       this.heliGuns = n.guns;
       this.heliGunTimers = newGunTimers(n.guns);
       this.heliAmmo = n.ammo;
+      this.heliLaunchers = n.launchers;
+      this.pickAvailableMissile();
     } else {
       this.planeSpec = planeSpecOf(n);
       this.aimClimbMax = aimClimbMaxRad(this.planeSpec);
@@ -859,6 +911,7 @@ export class RcLab {
       }
     } else stepHits(this.plane, dt); // resting where it landed: its paint wears off all the same
     this.fireGuns(dt);
+    this.fireMissiles(dt);
   }
 
   // the guns of the toy you fly while you hold the trigger: the plane's, each shot from its gun's muzzle as the plane is
@@ -895,6 +948,46 @@ export class RcLab {
       );
       this.heliShots++;
     }
+  }
+
+  // the helicopter's missiles, while you fly it and hold the right mouse button or C: one at a time, of the kind picked,
+  // from its pods of that kind in turn, each as it waits its pod's coolS
+  private fireMissiles(dt: number) {
+    const held = this.g.missileHeld && this.launchersInHand && this.heliWhole;
+    this.missileT = Math.max(0, this.missileT - dt);
+    if (!held || this.missileT > 0) return;
+    const kind = this.heliLaunchers.filter(l => !!l.launcher.homing === this.homingPicked),
+      mounted = kind[this.missilesFired % kind.length];
+    if (!mounted) return;
+    const { launcher } = mounted;
+    this.carry.x = this.heli.vx;
+    this.carry.y = this.heli.vy;
+    this.carry.z = this.heli.vz;
+    const shot = missileShot(this.heliGunPose(this.heli, _heliGuns), this.carry, mounted, this.shot, HELI_GUNS);
+    if (!shot) return;
+    this.flight.homing = launcher.homing;
+    this.flight.burnS = launcher.burnS;
+    this.g.fireShot(
+      shot,
+      launcher.sizeK,
+      toyShotSeed(this.standNow, this.heliShots++),
+      this.heliAmmo,
+      missileFlare(launcher),
+      this.flight,
+    );
+    this.missileT = launcher.coolS;
+    this.missilesFired++;
+  }
+
+  // the kind of missile the trigger fires, one the helicopter carries: straight first, homing when that's all it has
+  private pickAvailableMissile() {
+    const ls = this.heliLaunchers;
+    if (!ls.some(l => !!l.launcher.homing === this.homingPicked)) this.homingPicked = ls.some(l => l.launcher.homing);
+  }
+
+  // the car, the plane or the helicopter
+  private toyOf(kind: ToyKind) {
+    return kind === ToyKind.CAR ? this.car : kind === ToyKind.PLANE ? this.plane : this.heli;
   }
 
   /**
@@ -948,7 +1041,7 @@ export class RcLab {
       out.y = p.y - world.groundAt(p.x, p.z);
       return true;
     }
-    if (this.now === ToyKind.HELI) {
+    if (this.now === ToyKind.HELI || building === ToyKind.HELI) {
       const p = this.heliPose(alpha, _heli);
       out.x = p.x;
       out.z = p.z;
@@ -969,7 +1062,7 @@ export class RcLab {
     const v = this.view,
       building = this.building;
     if (building) {
-      const toy = building === ToyKind.CAR ? this.car : this.plane;
+      const toy = this.toyOf(building);
       Object.assign(v, BUILD_CAMERA[building]);
       v.upM = 0;
       v.clearM = 0.15;
@@ -1078,6 +1171,8 @@ export class RcLab {
       },
       heliEvent: this.heliEvent,
       heliShots: this.heliShots,
+      missiles: this.missilesFired,
+      missilesHome: this.homingPicked,
       heli: this.heliReport,
     };
   }
@@ -1093,7 +1188,11 @@ export class RcLab {
       (game.inCar ||
         this.g.inside ||
         game.titleCardT > 0 ||
-        (kind === ToyKind.CAR ? this.carBrokenT > 0 : this.planeBrokenT > 0 || !this.planeResting) ||
+        (kind === ToyKind.CAR
+          ? this.carBrokenT > 0
+          : kind === ToyKind.PLANE
+            ? this.planeBrokenT > 0 || !this.planeResting
+            : !this.heliWhole || !this.heli.onGround) ||
         Math.hypot(player.x - this.stood.x, player.z - this.stood.z) > STAND_SLACK_M)
     )
       this.workshop.close();
@@ -1188,7 +1287,9 @@ export class RcLab {
     this.copyHeliNow();
     this.aimYaw = this.heli.h;
     const armed = this.heliGuns.length > 0,
-      fire = armed ? 'Click or X: fire · ' : '',
+      pods = this.heliLaunchers.length > 0,
+      fire =
+        (armed ? 'Click or X: fire · ' : '') + (pods ? 'Right-click or C: missile · G: straight or homing · ' : ''),
       fireTouch = armed ? 'Fire: fire · ' : '';
     this.g.toast(
       this.aiming

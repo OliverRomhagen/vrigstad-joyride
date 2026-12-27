@@ -3,7 +3,7 @@ import { type Car, CarMode, newCar } from '#game/cars';
 import { RcLab, signalAt, TOY_PITCH_RAD } from '#game/rc-lab';
 import { HeliEvent } from '#game/sim/rc-heli';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
-import type { GunShot } from '#game/sim/toy-guns';
+import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -18,8 +18,8 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [],
-    trigger = { held: false },
-    shots: { shot: GunShot; sizeK: number }[] = [],
+    trigger = { held: false, missile: false }, // the left button or X, and the right button or C
+    shots: { shot: GunShot; sizeK: number; flight: MissileFlight | null }[] = [],
     held = { down: false, turn: 0 }; // Shift, or the touch Down button; and Q/E, -1 to 1
   const lab = new RcLab(
     {
@@ -52,8 +52,12 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
       get fireHeld() {
         return trigger.held;
       },
+      get missileHeld() {
+        return trigger.missile;
+      },
       rnd: () => 0.5, // no spread
-      fireShot: (shot, sizeK) => void shots.push({ shot: { ...shot }, sizeK }),
+      fireShot: (shot, sizeK, _seed, _ammo, _flare, flight) =>
+        void shots.push({ shot: { ...shot }, sizeK, flight: flight ? { ...flight } : null }),
     },
     { x: 0, z: 0 },
     Math.PI / 2,
@@ -302,14 +306,19 @@ describe('rc lab: rebuilding a toy at its stand', () => {
 });
 
 describe('rc lab: rebuilding the helicopter', () => {
-  it('offers no build mode at the helicopter', () => {
+  it('opens the build mode at the helicopter on its skids, with its own builds, and puts one on it', () => {
     const { lab, player } = setup();
     player.x = 0;
     player.z = 3.6; // beside the helicopter
     expect(lab.near()).toBe(ToyKind.HELI);
-    expect(lab.buildPrompt).toBeNull();
-    expect(lab.openWorkshop()).toBe(false);
-    expect(lab.building).toBeNull();
+    expect(lab.buildPrompt).toBe('Bygg om');
+    expect(lab.openWorkshop()).toBe(true);
+    expect(lab.building).toBe(ToyKind.HELI);
+    expect(lab.camera?.h).toBeDefined();
+    lab.workshop.pick(lab.workshop.choices().findIndex(c => c.name === VARIANT_BUILDS.ROCKET_HELI.name));
+    lab.workshop.close();
+    expect(lab.workshop.tryOn()).toContain('Rocket pods');
+    expect(lab.buildOf(ToyKind.HELI)).toEqual(VARIANT_BUILDS.ROCKET_HELI.build);
   });
 
   it('puts a hovering build on it, armed or not, and refuses one that moves another way', () => {
@@ -652,5 +661,56 @@ describe('rc lab: go rc', () => {
     expect(lab.prompt).toBe('Throw the RC plane');
     expect(lab.press()).toBe(true);
     expect(lab.steering).toBe(ToyKind.PLANE);
+  });
+});
+
+describe('rc lab: the helicopter’s missiles', () => {
+  // hovering a few metres up beside its stand, facing east, its remote in your hand
+  const hovering = () => {
+    const s = setup();
+    s.player.x = 0;
+    s.player.z = 3.6;
+    s.lab.press();
+    for (let i = 0; i < 60; i++) s.lab.step(DT, 0, 0, true);
+    return s;
+  };
+
+  it('fire straight rockets on the right button, one per pod’s wait, flat along its heading on their motor', () => {
+    const { lab, trigger, shots } = hovering();
+    expect(lab.launchersInHand).toBe(true);
+    expect(lab.missilesHome).toBe(false);
+    trigger.missile = true;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    expect(lab.report.missiles).toBe(2); // the rocket pod's 0.5 s: at once, and half a second on
+    const m = shots[0];
+    expect(m.flight?.homing).toBeUndefined();
+    expect(m.flight?.burnS).toBeGreaterThan(1);
+    expect(m.shot.vx).toBeGreaterThan(25); // east
+    expect(m.sizeK).toBeGreaterThan(1); // bigger than the pickadoll's pea
+    expect(m.shot.z).toBeLessThan(lab.heli.z); // the rocket pod is on the left pylon: north, flying east
+  });
+
+  it('swap to the homing pod on G, which homes, and say so when the build has only one kind', () => {
+    const { lab, trigger, shots, toasts } = hovering();
+    lab.swapMissile();
+    expect(lab.missilesHome).toBe(true);
+    trigger.missile = true;
+    lab.step(DT, 0, 0, false);
+    expect(shots[0].flight?.homing).toBeDefined();
+    expect(shots[0].shot.z).toBeGreaterThan(lab.heli.z); // the right pylon: south
+    lab.press();
+    expect(lab.applyBuild(ToyKind.HELI, VARIANT_BUILDS.ROCKET_HELI.build)).toBe(true);
+    expect(lab.missilesHome).toBe(false); // it has only straight ones now
+    lab.take(ToyKind.HELI);
+    lab.swapMissile();
+    expect(lab.missilesHome).toBe(false);
+    expect(toasts.at(-1)).toContain('Only straight rockets');
+  });
+
+  it('claims nothing for missiles on a helicopter without pods', () => {
+    const { lab } = setup();
+    expect(lab.applyBuild(ToyKind.HELI, VARIANT_BUILDS.BARE_HELI.build)).toBe(true);
+    lab.take(ToyKind.HELI);
+    expect(lab.launchersInHand).toBe(false);
   });
 });

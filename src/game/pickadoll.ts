@@ -119,6 +119,7 @@ import { SHOT_MIN_M } from './sim/splat';
 import {
   type GunShot,
   hasRoomFor,
+  type MissileFlight,
   type ShotFlare,
   type SizedShot,
   sizedShot,
@@ -1556,12 +1557,17 @@ export class Pickadoll {
       const step = stepShot(s, dt, this.world, this.hit);
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
       // in its first metre, which in first person is before your eyes, where solid balls would block the view
-      if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
+      if (
+        step !== ShotStep.GONE &&
+        (s.homing || shotsHome(s.weapon)) &&
+        s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M
+      ) {
         const to = step === ShotStep.HIT ? this.hit : s;
         fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
       }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
       if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+        s.homing = s.burnS = undefined;
         this.spareShots.push(s);
         this.shots[i] = this.shots[this.shots.length - 1];
         this.shots.pop();
@@ -1607,6 +1613,7 @@ export class Pickadoll {
       }
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
+      s.homing = s.burnS = undefined; // and its weapon's flight: a missile's homing and motor are its own
       s.isShard = false;
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
@@ -1656,6 +1663,11 @@ export class Pickadoll {
     return this.trigger.held;
   }
 
+  /** The right mouse button is held, which aims on foot: an RC helicopter's missiles read it (lab rc). */
+  get aimButtonHeld() {
+    return this.aimHold.held;
+  }
+
   /**
    * Fires a shot of `ammo` from somewhere other than your hands, an RC toy's gun (lab rc) or a bass box (lab crews): from
    * where `shot` says and at its speed, `sizeK` the size of the pickadoll's, and its splat with it, its colour from `seed`
@@ -1665,6 +1677,7 @@ export class Pickadoll {
    * it doesn't mark your crosshair, score in your round or raise the heist's noise, and such shots have a share of
    * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room. `from` is the car it leaves, which it
    * passes through: a bass box's (lab crews). With a `flare` it has a look of its own: its streak, and a puff where it starts.
+   * With a `flight` it flies as an RC toy's missile: on its motor without falling for its burnS, homing as it says.
    */
   fireFrom(
     shot: Readonly<GunShot>,
@@ -1674,6 +1687,7 @@ export class Pickadoll {
     isMine: boolean,
     from: RenderedCar | null = null,
     flare: Readonly<ShotFlare> | null = null,
+    flight: Readonly<MissileFlight> | null = null,
   ) {
     if (!hasRoomFor(this.shots.length, this.othersInAir, isMine, SHOTS_MAX)) return;
     const s = this.spareShots.pop() ?? {
@@ -1705,6 +1719,8 @@ export class Pickadoll {
     s.sizeK = sizeK;
     s.isMine = isMine;
     s.flare = flare ?? undefined;
+    s.homing = flight?.homing;
+    s.burnS = flight?.burnS;
     s.fromToy = from === null; // an RC toy's guns are on no car; a bass box's shots leave the car it stands on
     s.isTracer = false;
     if (!isMine) this.othersInAir++;

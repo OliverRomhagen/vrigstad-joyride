@@ -44,8 +44,12 @@ const gunFit = (mounts: GunMounts, slot: typeof ToySlot.LEFT_MOUNT | typeof ToyS
 });
 
 /**
- * Each chassis's fitting points, by its part id: one for each mount it has (TOY_PARTS's `mounts`), and the motor's.
+ * Each chassis's fitting points, by its part id: one for each mount and pylon it has (TOY_PARTS's `mounts` and
+ * `pylons`), and the motor's.
  */
+// the helicopter's pods hang where its missiles leave from
+const HELI_PYLONS = HELI_GUNS.pylons!;
+
 const CHASSIS_FITS: Readonly<Record<string, Fits>> = {
   // the nose's face, where the fuselage ends; the guns under the wing
   trainer: {
@@ -74,6 +78,8 @@ const CHASSIS_FITS: Readonly<Record<string, Fits>> = {
     [ToySlot.MOTOR]: { at: [0, 0.185, -0.02], drive: FitDrive.LIFT },
     [ToySlot.LEFT_MOUNT]: gunFit(HELI_GUNS, ToySlot.LEFT_MOUNT),
     [ToySlot.RIGHT_MOUNT]: gunFit(HELI_GUNS, ToySlot.RIGHT_MOUNT),
+    [ToySlot.LEFT_PYLON]: { at: HELI_PYLONS[ToySlot.LEFT_PYLON], drive: FitDrive.PULL },
+    [ToySlot.RIGHT_PYLON]: { at: HELI_PYLONS[ToySlot.RIGHT_PYLON], drive: FitDrive.PULL },
   },
 };
 
