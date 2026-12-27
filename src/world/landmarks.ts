@@ -269,7 +269,7 @@ export const TORGET_8 = landmark({
   // the planned signs all hang on the wall to the street: the pizzeria is round the corner, across from the supermarket
   signs: [
     {
-      text: 'Extra Vitkål',
+      text: 'La Gondola',
       small: 'Pizzeria',
       look: {
         ...board(0x5e6e1e, 0xfff0c0, SignLayout.STRIPES),
@@ -840,7 +840,7 @@ export const PIZZERIA = landmark({
   solids: PIZZERIA_BENCHES.map(v => rect(0.55, 1.2, v - 1.1, v + 1.1)),
   signs: [
     {
-      text: 'Ananas På',
+      text: 'Nya Gondola',
       small: 'Pizzeria',
       look: board(0x27324a, 0xf3efe6),
       mass: 'front',

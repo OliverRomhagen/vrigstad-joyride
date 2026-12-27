@@ -61,12 +61,13 @@ export const NAMES_BY_WORD: Readonly<Partial<Record<TradeWord, readonly SignName
     { text: 'Kam & Sax', small: 'Frisersalong' },
     { text: 'Dålig Hårdag', small: 'Frisersalong' },
   ],
+  // all but the same: La Gondola and Nya Gondola are landmarks' signs (landmarks.ts)
   [TradeWord.PIZZERIA]: [
-    { text: 'Sås i Mitten', small: 'Pizzeria' },
-    { text: 'Kartongen', small: 'Pizzeria' },
-    { text: 'Inbakad', small: 'Pizzeria' },
-    { text: 'Skinka & Ost', small: 'Pizzeria' },
-    { text: 'Dubbel Deg', small: 'Pizza & kebab' },
+    { text: 'Gondola Due', small: 'Pizzeria' },
+    { text: 'Gondola Tre', small: 'Pizzeria' },
+    { text: 'Äkta Gondola', small: 'Pizzeria' },
+    { text: 'Gondolissima', small: 'Pizzeria' },
+    { text: 'Bella Gondola', small: 'Pizza & kebab' },
   ],
   [TradeWord.FLORIST]: [
     { text: 'Förlåt Mig', small: 'Blommor' },
