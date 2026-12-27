@@ -332,6 +332,7 @@ describe('built-in macros', () => {
       toast: () => {},
       inRoom: false,
       ended: () => {},
+      openSetup: () => true,
     });
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});

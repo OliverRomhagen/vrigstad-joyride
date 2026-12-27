@@ -6,13 +6,14 @@ import type { Npc } from '#game/pedestrians';
 import { ARENA_STAGES, type ArenaStage } from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
+import { type ModeSetup, type SetupValues, setupLine } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
 import type { GunShot } from '#game/sim/toy-guns';
 import { Tunables } from '#game/sim/tunables';
 
 // an arena on a village of stand-ins: two cars in traffic and one parked, a crowd that holds what it is given, and a log of
 // what the arena asked of the rest of the game
-function setup({ stars = 0, inRoom = false, melee = true } = {}) {
+function setup({ stars = 0, inRoom = false, melee = true, screenBusy = false } = {}) {
   const commands = new Commands(),
     cars: Car[] = [CarMode.AI, CarMode.PARKED, CarMode.AI].map(mode => ({ mode }) as Car),
     people: Npc[] = [],
@@ -23,7 +24,8 @@ function setup({ stars = 0, inRoom = false, melee = true } = {}) {
     blocks = new Map<number, object>(),
     wanted = { stars, clear: () => (wanted.stars = 0) },
     log: string[] = [],
-    lent = new Set<string>();
+    lent = new Set<string>(),
+    opened: { setup: ModeSetup; values: SetupValues }[] = [];
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
     commands,
@@ -76,8 +78,9 @@ function setup({ stars = 0, inRoom = false, melee = true } = {}) {
     toast: () => {},
     inRoom,
     ended: () => log.push('ended'),
+    openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
   });
-  return { arena, commands, cars, people, player, wanted, log, blocks, health, knockdown, shots, lent };
+  return { arena, commands, cars, people, player, wanted, log, blocks, health, knockdown, shots, lent, opened };
 }
 
 const traffic = (cars: Car[]) => cars.filter(c => c.mode === CarMode.AI).length;
@@ -657,6 +660,51 @@ describe('arena', () => {
     unarmed.commands.execute('arena');
     unarmed.commands.execute('spawn halmgubbe 0 100');
     expect(unarmed.arena.holdings[0].accuracy).toBeNull(); // a target: no gun in his hands
+  });
+
+  it('opens the setup screen in the free arena, holding the last picks, and its Start lays out what was picked', () => {
+    const { arena, commands, opened, people, log } = setup({ melee: false });
+    expect(commands.execute('arena setup')).toMatchObject({ ok: true });
+    expect(arena.on).toBe(true); // the free arena under the screen
+    const first = opened[0]!;
+    expect(first.setup.fields.map(f => f.id)).toEqual(['course', 'squad', 'round', 'kit', 'level']);
+    expect(first.values.kit).toEqual(['pickadoll', 'granat']); // no shovel without lab melee, nor on offer
+    const kit = first.setup.fields.find(f => f.id === 'kit')!;
+    expect('options' in kit && kit.options.some(o => o.id === 'shovel')).toBe(false);
+    const line = setupLine(first.setup, { ...first.values, squad: 'armed', level: { aim: 1, rate: 1, health: 2 } });
+    expect(line).toBe('arena play cover armed challenge pickadoll,granat 1 1 2');
+    expect(commands.execute(line)).toMatchObject({ ok: true });
+    expect(people).toHaveLength(5);
+    expect(people[0]!.fighter!.hpMax).toBe(200); // twice the health
+    expect(arena.challenge).toBe('ready');
+    expect(log.at(-1)).toBe('lend pickadoll granat');
+    commands.execute('arena setup');
+    expect(opened[1]!.values).toMatchObject({ squad: 'armed', level: { aim: 1, rate: 1, health: 2 } }); // as last started
+    // every id is one word of Start's line: no spaces, and no commas, which join a pick's ids
+    for (const f of first.setup.fields)
+      for (const o of 'options' in f ? f.options : f.levels) expect(o.id).toMatch(/^[^\s,]+$/);
+  });
+
+  it('leaves the arena off when the setup screen cannot open', () => {
+    const { arena, commands } = setup({ screenBusy: true });
+    expect(commands.execute('arena setup')).toMatchObject({ ok: false });
+    expect(arena.on).toBe(false);
+  });
+
+  it('plays a setup at a level: aim and rate kept to 1, Normal as the stage writes it, and refuses what it cannot lay out', () => {
+    const { commands } = setup();
+    commands.execute('arena play open squad free pickadoll 2 0.5 1');
+    const bots = JSON.parse(commands.execute('arena copy').text).bots;
+    expect(bots[0]).toEqual({ mobility: 0, accuracy: 1, aggression: 0.1, health: 100 });
+    expect(bots[1]).toEqual({ mobility: 0.4, accuracy: 0.8, aggression: 0.2, health: 100 });
+    commands.execute('arena play open squad free - 1 1 1');
+    expect(JSON.parse(commands.execute('arena copy').text)).toMatchObject({
+      arsenal: [],
+      bots: ARENA_STAGES.squad.bots,
+    });
+    expect(commands.execute('arena play nowhere squad free -')).toMatchObject({ code: 'bad-setup' });
+    expect(commands.execute('arena play open squad free minigun,nothing')).toMatchObject({ code: 'not-on-rack' });
+    expect(commands.execute('arena play open squad free - 9')).toMatchObject({ code: 'bad-setup' });
   });
 
   it('stands the rack on the grounds while it is on: a barrier with a box for the shots, never copied, counted or cleared by a stage', () => {

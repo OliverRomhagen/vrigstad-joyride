@@ -26,6 +26,11 @@ import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
 import { CROUCH_DROP_M } from './player';
 import {
+  ARENA_COURSES,
+  ARENA_LEVEL_RANGE,
+  ARENA_LEVELS,
+  ARENA_SETUP_FIRST,
+  ARENA_SQUADS,
   ARENA_STAGES,
   type ArenaStage,
   type ArenaStageId,
@@ -36,10 +41,12 @@ import {
 } from './sim/arena-stages';
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
+import { type ModeSetup, NONE_PICKED, SetupFieldKind, type SetupValues } from './sim/mode-setup';
 import { NavGrid } from './sim/nav-grid';
 import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
 import type { Pickup } from './sim/pickups';
 import { aimAt, MUZZLE_M, WEAPONS, WeaponId } from './sim/shots';
+import { SHOVEL } from './sim/shovel';
 import type { GunShot } from './sim/toy-guns';
 import type { Tunables } from './sim/tunables';
 import type { GameState } from './state';
@@ -196,6 +203,15 @@ const ARENA_STAGE = 'stage';
 const ARENA_COPY = 'copy';
 const ARENA_TAKE = 'take';
 const ARENA_PUT = 'put';
+/** `arena setup` opens the setup screen; its Start runs `arena play <course> <squad> <round> <kit> <aim> <rate> <health>` */
+const ARENA_SETUP = 'setup';
+const ARENA_PLAY = 'play';
+
+/** The kinds of round the setup screen offers: `arena play`'s third word. */
+const RoundKind = { CHALLENGE: 'challenge', FREE: 'free' } as const;
+/** the setup screen's fields, by their ids, and its level's sliders: the order is `arena play`'s words */
+const SetupField = { COURSE: 'course', SQUAD: 'squad', ROUND: 'round', KIT: 'kit', LEVEL: 'level' } as const;
+const LevelSlider = { AIM: 'aim', RATE: 'rate', HEALTH: 'health' } as const;
 
 /** The arena's numbers in the tunables registry (`arena.*`, registerArenaTunables): read as each Halmgubbe is spawned. */
 export const ARENA_TUNE = {
@@ -267,6 +283,8 @@ const ARENA_REFUSAL = {
   NOT_ON_RACK: 'not-on-rack',
   NOT_LENT: 'not-lent',
   ROUND_RUNNING: 'round-running',
+  BAD_SETUP: 'bad-setup',
+  SCREEN_BUSY: 'screen-busy',
 } as const;
 
 /** what the gun club says as it lends you the pickadoll for Halmgubben, and when he goes down */
@@ -328,6 +346,8 @@ export interface ArenaDeps {
   readonly inRoom: boolean;
   /** the arena is over, however it ended: its gateway's mode ends with it */
   ended(): void;
+  /** opens the setup screen with `setup`'s fields, holding `values` (ModeSetupScreen.open): false when another screen is open */
+  openSetup(setup: ModeSetup, values: SetupValues): boolean;
 }
 
 /** One Halmgubbe on the grounds: his body in the crowd, how much he moves, where and how he strafes, and his way back. */
@@ -420,6 +440,45 @@ const _snap = { x: 0, z: 0 },
 /** The number at `t` (0 to 1) between a pair's two ends: at an accuracy or an aggression. */
 const lerp = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t;
 
+/** the Advanced sliders' range, each a factor */
+const SLIDER_RANGE = {
+  min: ARENA_LEVEL_RANGE.MIN,
+  max: ARENA_LEVEL_RANGE.MAX,
+  step: ARENA_LEVEL_RANGE.STEP,
+  prefix: '×',
+}; // a factor on the level's normal
+
+/** A level's slider values, by slider id. */
+function levelValues(id: keyof typeof ARENA_LEVELS): Readonly<Record<string, number>> {
+  const l = ARENA_LEVELS[id];
+  return { [LevelSlider.AIM]: l.aim, [LevelSlider.RATE]: l.rate, [LevelSlider.HEALTH]: l.health };
+}
+
+/** A setup choice's options from a table of them by id. */
+function optionsOf(table: Readonly<Record<string, { label: string; hint: string }>>) {
+  return Object.entries(table).map(([id, o]) => ({ id, label: o.label, hint: o.hint }));
+}
+
+/** What the setup screen calls an item: a weapon's name, or the shovel's. */
+function itemName(id: string): string {
+  return WEAPONS.find(w => w.id === id)?.name ?? (id === SHOVEL.id ? SHOVEL.name : id);
+}
+
+/**
+ * `b` at a level: his accuracy and aggression (his accuracy when his stage gives none) times `aim` and `rate`, at most 1,
+ * and his health times `health`. At Normal he is as written, so a copy of the grounds reads as the stage does
+ */
+function scaledBot(b: StageBot, aim: number, rate: number, health: number): StageBot {
+  if (aim === 1 && rate === 1 && health === 1) return b;
+  const r = (v: number) => Math.round(Math.min(1, v) * 100) / 100,
+    out: Writable<StageBot> = { ...b },
+    aggression = b.aggression ?? b.accuracy;
+  if (b.accuracy !== undefined) out.accuracy = r(b.accuracy * aim);
+  if (aggression !== undefined) out.aggression = r(aggression * rate);
+  out.health = Math.max(1, Math.min(MAX_HP, Math.round((b.health ?? ARENA_TUNE.BOT_HP) * health)));
+  return out;
+}
+
 /** A Halmgubbe's gun as his shots take it (BOT_AUTO_BURST and the rest): the same for every one who holds it. */
 interface BotGun {
   /** his shot's speed (m/s) */
@@ -497,6 +556,14 @@ export class Arena {
   private course: { obstacles: StageObstacle[]; bots: StageBot[] } | null = null;
   /** what the rack lends you, by item id: the stage's arsenal, as you have changed it at the rack */
   private kit: string[] = [];
+  /** what the setup screen last started (or starts with, the first time): it opens holding it again */
+  private setupValues: SetupValues = {
+    [SetupField.COURSE]: ARENA_SETUP_FIRST.course,
+    [SetupField.SQUAD]: ARENA_SETUP_FIRST.squad,
+    [SetupField.ROUND]: RoundKind.CHALLENGE,
+    [SetupField.KIT]: ARENA_SETUP_FIRST.arsenal,
+    [SetupField.LEVEL]: levelValues(ARENA_SETUP_FIRST.level),
+  };
   /** the challenge round, or null for the free arena */
   private round: ChallengeState | null = null;
   /** how long the round has run (s) */
@@ -527,6 +594,9 @@ export class Arena {
         'arena challenge starts a round on cleared grounds: those you down stay down, and it is won when all are, lost ' +
         'when they down you; it waits while you pick at the rack behind you, and starts as you step forward. arena again ' +
         'plays the last round again, on the same course with the same squad, or starts it over while it runs. ' +
+        'arena setup opens a screen to pick the course, the squad, the round, your loadout and the difficulty; its ' +
+        'Start runs arena play with them: arena play <course> <squad> <round> <kit> <aim> <rate> <health>, the kit ' +
+        `comma-separated (${NONE_PICKED} for none), the last three factors on the squad's accuracy, aggression and health. ` +
         `arena stage lays out one of the stages (${Object.keys(ARENA_STAGES).join(', ')}), and arena copy gives the ` +
         'grounds as they stand as a stage, to paste into src/game/sim/arena-stages.ts. arena take and arena put lend ' +
         'you an item from the rack and put it back, as E there does, but not while a round runs.',
@@ -534,6 +604,8 @@ export class Arena {
         'arena',
         'arena challenge',
         'arena stage challenge',
+        'arena setup',
+        'arena play cover armed challenge pickadoll,granat 1.3 1.3 1.5',
         'arena again',
         'arena copy',
         'arena take granat',
@@ -556,6 +628,14 @@ export class Arena {
         if (!g.game.started) return refuse(ARENA_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.inRoom) return refuse(ARENA_REFUSAL.IN_ROOM, 'The arena is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
+        if (word === ARENA_SETUP) {
+          const kit = this.setupValues[SetupField.KIT],
+            values = { ...this.setupValues, [SetupField.KIT]: Array.isArray(kit) ? kit.filter(g.weapons.canLend) : [] };
+          if (!g.openSetup(this.setup(), values)) return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
+          this.start(); // the free arena under the screen, once it is open: Cancel leaves you in it, with the rack
+          return 'Set up your round.';
+        }
+        if (word === ARENA_PLAY) return this.play(words.slice(1));
         if (word === ARENA_STAGE) {
           const stage =
             what !== undefined && Object.hasOwn(ARENA_STAGES, what) ? ARENA_STAGES[what as ArenaStageId] : null;
@@ -727,6 +807,103 @@ export class Arena {
       this.addObstacle(o.kind, ARENA.x + o.east, ARENA.z + o.south, (o.turn * Math.PI) / 180);
     for (const b of stage.bots.slice(0, MAX_BOTS)) this.spawnBot(b);
     g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing them: the rack is behind you, out of the camera's way
+  }
+
+  /** The setup screen's fields, as the arena offers them now: the loadout only what the rack can lend you. */
+  private setup(): ModeSetup {
+    const { canLend } = this.g.weapons;
+    return {
+      title: 'The arena',
+      command: `arena ${ARENA_PLAY}`,
+      start: 'Into the round',
+      fields: [
+        { kind: SetupFieldKind.CHOICE, id: SetupField.COURSE, label: 'Course', options: optionsOf(ARENA_COURSES) },
+        { kind: SetupFieldKind.CHOICE, id: SetupField.SQUAD, label: 'Squad', options: optionsOf(ARENA_SQUADS) },
+        {
+          kind: SetupFieldKind.CHOICE,
+          id: SetupField.ROUND,
+          label: 'Round',
+          options: [
+            {
+              id: RoundKind.CHALLENGE,
+              label: 'Challenge',
+              hint: 'Those you down stay down: down them all before they down you.',
+            },
+            { id: RoundKind.FREE, label: 'Free', hint: 'They get up again, and so do you.' },
+          ],
+        },
+        {
+          kind: SetupFieldKind.PICK,
+          id: SetupField.KIT,
+          label: 'Loadout',
+          options: RACK_ITEMS.filter(canLend).map(id => ({
+            id,
+            label: itemName(id),
+            lang: id === SHOVEL.id ? undefined : 'sv',
+          })), // the guns' names are Swedish, the shovel's English
+          firstHint: 'in your hands',
+          emptyHint: 'Nothing: bare hands.',
+        },
+        {
+          kind: SetupFieldKind.LEVEL,
+          id: SetupField.LEVEL,
+          label: 'Difficulty',
+          levels: Object.entries(ARENA_LEVELS).map(([id, l]) => ({
+            id,
+            label: l.label,
+            hint: l.hint,
+            values: levelValues(id as keyof typeof ARENA_LEVELS),
+          })),
+          sliders: [
+            { id: LevelSlider.AIM, label: 'Their aim', ...SLIDER_RANGE },
+            { id: LevelSlider.RATE, label: 'How quick they fire', ...SLIDER_RANGE },
+            { id: LevelSlider.HEALTH, label: 'Their health', ...SLIDER_RANGE },
+          ],
+        },
+      ],
+    };
+  }
+
+  /** `arena play <course> <squad> <round> <kit> <aim> <rate> <health>`: the setup screen's Start, or a macro's. */
+  private play(words: readonly string[]) {
+    const { g } = this;
+    const [course, squad, round, kitWord, ...factorWords] = words.map(w => w.toLowerCase());
+    if (course === undefined || !Object.hasOwn(ARENA_COURSES, course))
+      return refuse(ARENA_REFUSAL.BAD_SETUP, `No such course. There are: ${Object.keys(ARENA_COURSES).join(', ')}.`);
+    if (squad === undefined || !Object.hasOwn(ARENA_SQUADS, squad))
+      return refuse(ARENA_REFUSAL.BAD_SETUP, `No such squad. There are: ${Object.keys(ARENA_SQUADS).join(', ')}.`);
+    if (round !== RoundKind.CHALLENGE && round !== RoundKind.FREE)
+      return refuse(ARENA_REFUSAL.BAD_SETUP, `A round is ${RoundKind.CHALLENGE} or ${RoundKind.FREE}.`);
+    const kit = kitWord === undefined || kitWord === NONE_PICKED ? [] : kitWord.split(',').filter(Boolean);
+    for (const item of kit)
+      if (!RACK_ITEMS.includes(item) || !g.weapons.canLend(item))
+        return refuse(ARENA_REFUSAL.NOT_ON_RACK, `The rack lends: ${RACK_ITEMS.filter(g.weapons.canLend).join(', ')}.`);
+    const factors = [1, 1, 1];
+    for (let i = 0; i < factors.length && i < factorWords.length; i++) {
+      const k = Number(factorWords[i]);
+      if (!Number.isFinite(k) || k < ARENA_LEVEL_RANGE.MIN || k > ARENA_LEVEL_RANGE.MAX)
+        return refuse(
+          ARENA_REFUSAL.BAD_SETUP,
+          `The squad's aim, rate and health are factors from ${ARENA_LEVEL_RANGE.MIN} to ${ARENA_LEVEL_RANGE.MAX}.`,
+        );
+      factors[i] = k;
+    }
+    const [aim, rate, health] = factors as [number, number, number];
+    this.setupValues = {
+      [SetupField.COURSE]: course,
+      [SetupField.SQUAD]: squad,
+      [SetupField.ROUND]: round,
+      [SetupField.KIT]: kit,
+      [SetupField.LEVEL]: { [LevelSlider.AIM]: aim, [LevelSlider.RATE]: rate, [LevelSlider.HEALTH]: health },
+    };
+    this.start();
+    this.lay({
+      challenge: round === RoundKind.CHALLENGE,
+      arsenal: kit,
+      obstacles: ARENA_COURSES[course as keyof typeof ARENA_COURSES].obstacles,
+      bots: ARENA_SQUADS[squad as keyof typeof ARENA_SQUADS].bots.map(b => scaledBot(b, aim, rate, health)),
+    });
+    return round === RoundKind.CHALLENGE ? 'Your round: step forward when you are ready.' : 'Your round.';
   }
 
   /** Empty grounds, and you up: every Halmgubbe and obstacle gone. */

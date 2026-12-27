@@ -76,6 +76,8 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
   <div id="title-card" hidden><div><h2 id="title-card-t">Gripen!</h2><p id="title-card-p">Busted. The police drop you off at Torget.</p></div></div>
   <!-- the bag, after the title card like the pause menu; it pauses the game itself, so the pause menu never opens over it -->
   <div id="inventory" hidden></div>
+  <!-- a mode's setup screen (the arena's first): it pauses the game itself, as the bag does -->
+  <div id="mode-setup" hidden></div>
   <!-- after the title card, so it paints over a Gripen! card that is up when the game pauses -->
   <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="menu">
     <div class="menu-rail">

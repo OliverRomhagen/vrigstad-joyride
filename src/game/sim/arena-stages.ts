@@ -107,6 +107,57 @@ export const ARENA_STAGES = {
 export type ArenaStageId = keyof typeof ARENA_STAGES;
 
 /**
+ * The courses and the squads the setup screen offers apart, to mix (`arena setup`, `arena play`), by the ids `arena
+ * play` takes, each with what the screen calls it. An id never changes once on main: a saved setup or a macro names it.
+ */
+export const ARENA_COURSES = {
+  open: { label: 'Open grounds', hint: 'Nothing to hide behind, for you or them.', obstacles: [] },
+  cover: {
+    label: 'Cover on both sides',
+    hint: 'Plank walls on your side to step out from, bales and a wall on theirs.',
+    obstacles: SQUAD_COURSE,
+  },
+} as const satisfies Record<string, { label: string; hint: string; obstacles: readonly StageObstacle[] }>;
+export type ArenaCourseId = keyof typeof ARENA_COURSES;
+
+export const ARENA_SQUADS = {
+  halmgubben: { label: 'Halmgubben alone', hint: "One who stands still and doesn't shoot back.", bots: [{}] },
+  squad: {
+    label: 'The squad',
+    hint: 'Four with the pickadoll, from a still sharpshooter to a quick strafer.',
+    bots: SQUAD,
+  },
+  armed: {
+    label: 'The armed squad',
+    hint: 'Five, each with a gun of his own: Älgstudsare, Kpisten, Hagelbössa, Luftgevär, Minigun.',
+    bots: ARMED_SQUAD,
+  },
+} as const satisfies Record<string, { label: string; hint: string; bots: readonly StageBot[] }>;
+export type ArenaSquadId = keyof typeof ARENA_SQUADS;
+
+/**
+ * The levels of the setup screen: each scales the squad's accuracy, aggression and health from its stage's values, by
+ * these factors (accuracy and aggression kept to 1 at most). Its Advanced sliders set the three apart, within
+ * ARENA_LEVEL_RANGE
+ */
+export const ARENA_LEVELS = {
+  easy: { label: 'Easy', hint: 'They miss more, fire less and go down sooner.', aim: 0.6, rate: 0.6, health: 0.6 },
+  normal: { label: 'Normal', hint: 'The squad as it is.', aim: 1, rate: 1, health: 1 },
+  hard: { label: 'Hard', hint: 'Truer, quicker, and they take half again as much.', aim: 1.3, rate: 1.3, health: 1.5 },
+} as const satisfies Record<string, { label: string; hint: string; aim: number; rate: number; health: number }>;
+export type ArenaLevelId = keyof typeof ARENA_LEVELS;
+/** how far the Advanced sliders go each way, as factors */
+export const ARENA_LEVEL_RANGE = { MIN: 0.25, MAX: 3, STEP: 0.05 } as const;
+
+/** what the setup screen starts with, the first time: the challenge stage's course, squad and arsenal, at Normal */
+export const ARENA_SETUP_FIRST = {
+  course: 'cover',
+  squad: 'squad',
+  arsenal: SQUAD_ARSENAL,
+  level: 'normal',
+} as const satisfies { course: ArenaCourseId; squad: ArenaSquadId; arsenal: readonly string[]; level: ArenaLevelId };
+
+/**
  * What the arena's rack holds, west to east, to pick your arsenal from before a round: the guns a round suits (not the
  * golden one, a prize), then the thrown ones, then the shovel
  */

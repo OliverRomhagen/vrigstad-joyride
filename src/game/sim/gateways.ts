@@ -107,7 +107,7 @@ export const GATEWAYS: readonly Gateway[] = [
     name: 'The arena',
     enter: 'Into the arena',
     leave: 'Leave the arena',
-    lines: 'macro arena', // the `arena` mode: in front of Halmgubben with the pickadoll lent, the village switched off
+    lines: 'macro arena; arena setup', // the `arena` mode (in front of Halmgubben with the pickadoll lent, the village switched off), then its setup screen
     leaveLines: 'arena off', // the village back, and the pickadoll with the range
     saysIn: ['The arena: no traffic, people or police while you are in it. Shoot Halmgubben.'],
     saysOut: ["You've left the arena: the village is back."],
