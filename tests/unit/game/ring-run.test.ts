@@ -56,6 +56,7 @@ function setup(storage = memory()) {
       fireHeld: false,
       rnd: () => 0.5,
       soundBreak: () => {},
+      soundHit: () => {},
       fireShot: () => {},
     },
     stand,

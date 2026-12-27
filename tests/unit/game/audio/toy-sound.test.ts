@@ -4,6 +4,7 @@ import type { PlayingSound } from '#game/audio/player';
 import { type HeardToys, ToySound } from '#game/audio/toy-sound';
 import type { InputShares } from '#game/audio/voice';
 import { CarMode, newCar } from '#game/cars';
+import { AmmoId } from '#game/sim/ammo';
 import { newHeli } from '#game/sim/rc-heli';
 import { newPlane } from '#game/sim/rc-plane';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
@@ -183,5 +184,14 @@ describe('ToySound: the guns', () => {
     const { started, sound } = hearing();
     sound.fired(1, 2, 3);
     expect(started).toMatchObject([{ id: SOUND.SLANG_TOY, at: [{ x: 1, y: 2, z: 3 }] }]);
+  });
+
+  it('ticks pang off a plane and slaps paint on it, lightly', () => {
+    const { started, sound } = hearing();
+    sound.hit(AmmoId.PANG, 0, 5, 0);
+    sound.hit(AmmoId.GEGGA, 0, 5, 0);
+    sound.hit(AmmoId.DANS, 0, 5, 0);
+    expect(started.map(v => v.id)).toEqual([SOUND.TOY_TICK, SOUND.TOY_SLAP_GEGGA, SOUND.TOY_SLAP_DANS]);
+    expect(started[0].shares[0][GAME_INPUT.IMPACT]).toBe(0.2);
   });
 });

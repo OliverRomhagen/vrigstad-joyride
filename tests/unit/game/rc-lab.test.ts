@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, newCar } from '#game/cars';
 import { RcLab, signalAt, TOY_PITCH_RAD } from '#game/rc-lab';
+import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HeliEvent } from '#game/sim/rc-heli';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
 import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
@@ -21,7 +22,8 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
     trigger = { held: false, missile: false }, // the left button or X, and the right button or C
     shots: { shot: GunShot; sizeK: number; flight: MissileFlight | null }[] = [],
     held = { down: false, turn: 0 }, // Shift, or the touch Down button; and Q/E, -1 to 1
-    broke: { impactMs: number; isSplash: boolean }[] = []; // the toys' crashes and splashes, as they sound
+    broke: { impactMs: number; isSplash: boolean }[] = [], // the toys' crashes and splashes, as they sound
+    hitsHeard: AmmoId[] = []; // hits on the plane, as they sound
   const lab = new RcLab(
     {
       coarse: false,
@@ -58,13 +60,14 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
       },
       rnd: () => 0.5, // no spread
       soundBreak: (_x, _y, _z, impactMs, isSplash) => void broke.push({ impactMs, isSplash }),
+      soundHit: ammo => void hitsHeard.push(ammo),
       fireShot: (shot, sizeK, _seed, _ammo, _flare, flight) =>
         void shots.push({ shot: { ...shot }, sizeK, flight: flight ? { ...flight } : null }),
     },
     { x: 0, z: 0 },
     Math.PI / 2,
   );
-  return { game, view, player, lab, toasts, trigger, shots, held, broke };
+  return { game, view, player, lab, toasts, trigger, shots, held, broke, hitsHeard };
 }
 
 describe('rc lab: the remote’s range', () => {
@@ -86,6 +89,19 @@ describe('rc lab: the remote’s range', () => {
     expect(Math.hypot(lab.car.x - player.x, lab.car.z - player.z)).toBeGreaterThanOrEqual(RANGE_M[ToyKind.CAR]);
     expect(lab.car.v).toBe(0);
     expect(lab.car.mode).toBe(CarMode.PARKED);
+  });
+});
+
+describe('rc lab: hits on the plane', () => {
+  it('sounds a batch of hits once as it lands, and none on a plane they can’t land on', () => {
+    const { lab, hitsHeard } = setup();
+    const gegga = AMMOS.find(a => a.id === AmmoId.GEGGA) ?? AMMOS[0],
+      gun = { sizeK: 0.5, damage: 0.05 };
+    lab.struck(gegga, gun, 3, 0.3, true); // resting on its wheels at the stand
+    expect(hitsHeard).toEqual([]);
+    Object.assign(lab.plane, { onGround: false, thrownS: 10, y: 20 }); // flying, long since thrown
+    lab.struck(gegga, gun, 3, 0.3, true);
+    expect(hitsHeard).toEqual([AmmoId.GEGGA]);
   });
 });
 

@@ -80,6 +80,10 @@ export const WEAPON_SOUND = {
   PAINT_POMP: 'paint-pomp',
   HIT_MARK: 'hit-mark',
   HIT_MARK_HEAD: 'hit-mark-head',
+  /** an RC plane hit by another player's toy gun (lab rc): pang ticking off its shell, paint slapping on it */
+  TOY_TICK: 'toy-tick',
+  TOY_SLAP_GEGGA: 'toy-slap-gegga',
+  TOY_SLAP_DANS: 'toy-slap-dans',
 } as const;
 export type WeaponSoundId = (typeof WEAPON_SOUND)[keyof typeof WEAPON_SOUND];
 
@@ -398,7 +402,14 @@ const HARD_MIX: Mix = { ...SLAP_MIX, gainDb: -18, maxVoices: 2 };
 /** a member with no thud of its own still names one, as the recipe needs it: this quiet, it isn't heard */
 const NO_THUD = { hz: 300, q: 1, colour: NOISE.PINK, releaseS: 0.02, depth: { from: 0, to: 0.01 } } as const;
 
+/**
+ * A hit on an RC plane, from the toy guns: small, and one sound for each batch of hits, as a stream lands. Heard from
+ * where the plane is, on whichever side: your plane hit, or the plane your guns hit
+ */
+const TOY_HIT_MIX: Mix = { ...SLAP_MIX, gainDb: -22, referenceM: 2, maxM: 60, maxVoices: 1, cooldownS: 0.08 };
+
 const HARD: Record<
+  | typeof WEAPON_SOUND.TOY_TICK
   | typeof WEAPON_SOUND.PANG_SCUFF
   | typeof WEAPON_SOUND.PANG_DENT
   | typeof WEAPON_SOUND.CLINK
@@ -462,6 +473,14 @@ const HARD: Record<
     },
     rattle: { hz: 3200, stutterHz: 21, releaseS: 0.35, depth: { from: 0.3, to: 0.5 } },
     mix: { ...HARD_MIX, gainDb: -16, maxVoices: 1, cooldownS: 0.3 },
+  },
+  // pang off an RC plane's shell: a bright tick of hollow plastic, 15 ms, no thud and no ring. Not the hit mark, two
+  // pure tones a fifth apart: noise, and higher than them
+  [WEAPON_SOUND.TOY_TICK]: {
+    thud: NO_THUD,
+    crunch: { loHz: 3000, hiHz: 4200, q: 2, drive: 0, depth: { from: 0.2, to: 0.5 }, releaseS: 0.015 },
+    // 6 dB over the slaps: a narrow 15 ms tick measured 12 dB under a slap, and under the plane's own air at 2 to 6 kHz
+    mix: { ...TOY_HIT_MIX, gainDb: -16 },
   },
   // a grenade of pang: a deep thump and the dirt falling back
   [WEAPON_SOUND.BURST_PANG]: {
@@ -760,6 +779,9 @@ function slaps(): Record<string, Patch> {
   return {
     [WEAPON_SOUND.SLAP_GEGGA]: of(SLAP, SLAP_MIX),
     [WEAPON_SOUND.SLAP_DANS]: of({ ...SLAP, fwip: FWIP }, SLAP_MIX),
+    // the same slaps on an RC plane, smaller: played at a light hit's hardness (TOY_HIT_IMPACT), and quieter
+    [WEAPON_SOUND.TOY_SLAP_GEGGA]: of(SLAP, TOY_HIT_MIX),
+    [WEAPON_SOUND.TOY_SLAP_DANS]: of({ ...SLAP, fwip: FWIP }, TOY_HIT_MIX),
     // the pellets smeared into one wet spatter, which the slap's cooldown would cut to a single slap
     [WEAPON_SOUND.SLAP_SPATTER]: shotPatch(
       {
@@ -979,6 +1001,17 @@ const BURST_SOUND: Readonly<Partial<Record<AmmoId, WeaponSoundId>>> = {
   [AmmoId.DANS]: WEAPON_SOUND.BURST_DANS,
   [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
 };
+
+/** How hard a toy gun's hit on an RC plane lands, as GAME_INPUT.IMPACT gives it: a pea's, light. */
+export const TOY_HIT_IMPACT = 0.2;
+
+/** What a hit on an RC plane by a toy gun loaded with `ammo` sounds like: pang ticks off it, paint slaps on it. */
+export const toyHitSound = (ammo: AmmoId): WeaponSoundId =>
+  ammo === AmmoId.DANS
+    ? WEAPON_SOUND.TOY_SLAP_DANS
+    : ammo === AmmoId.GEGGA
+      ? WEAPON_SOUND.TOY_SLAP_GEGGA
+      : WEAPON_SOUND.TOY_TICK;
 
 /** A flare's shot shattering where it lands (lab crews): its shards as one wet spatter. */
 export const SHATTER_SOUND: WeaponSoundId = WEAPON_SOUND.SLAP_SPATTER;

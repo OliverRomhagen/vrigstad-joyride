@@ -55,6 +55,7 @@ function rcLab(cars: Car[] = []) {
       },
       rnd: () => 0.5,
       soundBreak: () => {},
+      soundHit: () => {},
       fireShot: (shot, _sizeK, seed, ammo) => {
         seeds.push(seed);
         fired.push({ ...shot, ammo });

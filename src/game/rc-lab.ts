@@ -187,6 +187,8 @@ export interface RcLabDeps {
   rnd: Rnd; // the guns' spread: a stream of the toys' own
   /** sounds a toy breaking at (x, y, z) `impactMs` into the hit (m/s), or falling into the water when `isSplash` */
   soundBreak(x: number, y: number, z: number, impactMs: number, isSplash: boolean): void;
+  /** sounds hits from a gun loaded with `ammo` landing on the plane, at (x, y, z) */
+  soundHit(ammo: AmmoId, x: number, y: number, z: number): void;
   /**
    * fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from
    * `seed`; a missile with the look `flare` and the flight `flight`
@@ -484,7 +486,9 @@ export class RcLab {
    */
   struck(ammo: Ammo, gun: Pick<GunPart, 'sizeK' | 'damage'>, hits: number, seed: number, damages: boolean): boolean {
     if (this.planeBroken) return false;
-    return hitToy(this.plane, ammo, gun, hits, seed, damages);
+    const p = this.plane;
+    if (hits > 0 && !isImmune(p)) this.g.soundHit(ammo.id, p.x, p.y, p.z); // as hitToy has them land
+    return hitToy(p, ammo, gun, hits, seed, damages);
   }
 
   /** Whether the toy you steer has guns, which the trigger fires: the plane or the helicopter, built with them. */

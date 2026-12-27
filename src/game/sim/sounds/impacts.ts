@@ -71,6 +71,8 @@ export interface Impact {
     crumple?: { loHz: number; hiHz: number; sweepHz: number; bHz: number };
     /** a bumper's plastic cracking: the noise high up, through the crumple's second gate (needs `crumple`) */
     crack?: { depth: Depth };
+    /** how long it dies away (s), for a tick rather than a crunch: 0.15 when left out, 0.2 with a crumple */
+    releaseS?: number;
   };
   /**
    * metal ringing as it is struck: up to four tones at a plate's uneven ratios, what makes a hit sound like metal
@@ -393,8 +395,10 @@ export function impact(i: Impact): Patch {
       b.vary(PART.PANEL, KNOB.TIME_S, 0.2);
     }
     const env = crumple
-      ? { attackS: 0.001, holdS: 0.03, releaseS: 0.2 }
-      : { attackS: 0.001, holdS: 0.02, releaseS: 0.15 };
+      ? { attackS: 0.001, holdS: 0.03, releaseS: crunch.releaseS ?? 0.2 }
+      : crunch.releaseS
+        ? { attackS: 0.001, holdS: 0.002, releaseS: crunch.releaseS } // a tick holds next to nothing
+        : { attackS: 0.001, holdS: 0.02, releaseS: 0.15 };
     b.layer(LAYER.CRUNCH, last, env, crunch.depth);
     b.vary(PART.CRUNCH_BAND, KNOB.Q, 0.15);
     if (crumple && crunch.crack) {

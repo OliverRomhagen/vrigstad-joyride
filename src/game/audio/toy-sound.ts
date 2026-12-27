@@ -3,10 +3,11 @@
 // (engine-sound.ts), which has a key, a starter and gears: a toy's motor answers its speed at once, and falls silent
 // when it stops. One loop a sound, fed once a frame. It reads the toys and never writes them. Loaded with the lab.
 import type { RcLab } from '#game/rc-lab';
+import type { AmmoId } from '#game/sim/ammo';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS, type SoundId } from '#game/sim/sounds/library';
 import { approachShare } from '#game/sim/sounds/siren';
-import { WEAPON_SOUND } from '#game/sim/sounds/weapons';
+import { TOY_HIT_IMPACT, toyHitSound, WEAPON_SOUND } from '#game/sim/sounds/weapons';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { FollowingLoop } from './following-loop';
 import { closingMs, type WorldPoint } from './place';
@@ -116,6 +117,17 @@ export class ToySound {
     this.shot.y = y;
     this.shot.z = z;
     this.player.play(WEAPON_SOUND.SLANG_TOY, {}, this.shot);
+  }
+
+  /**
+   * Hits from a toy gun loaded with `ammo` landed on an RC plane at (x, y, z): yours, from another player's gun, or
+   * another player's, from yours. One sound for the batch.
+   */
+  hit(ammo: AmmoId, x: number, y: number, z: number) {
+    this.shot.x = x;
+    this.shot.y = y;
+    this.shot.z = z;
+    this.player.play(toyHitSound(ammo), { [GAME_INPUT.IMPACT]: TOY_HIT_IMPACT }, this.shot);
   }
 
   /** Once a frame. Under the pause menu the toys stand still and their motors sound on, quieted with the engine bus. */
