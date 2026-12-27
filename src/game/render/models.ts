@@ -100,7 +100,7 @@ export function mergeGeo(parts: Part[]) {
   if (cs.length) g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
   return g;
 }
-const boxPart = (p: BoxPart): Part => [boxShape(p).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour, taper?]
+export const boxPart = (p: BoxPart): Part => [boxShape(p).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour, taper?]
 const TAPER_AXIS: Record<TaperTo, [axis: number, sign: number]> = {
   [TaperTo.X_PLUS]: [0, 1],
   [TaperTo.X_MINUS]: [0, -1],

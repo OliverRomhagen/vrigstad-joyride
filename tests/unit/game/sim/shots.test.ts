@@ -20,6 +20,7 @@ import {
   type ShotWorld,
   scatterSpeed,
   shareOf,
+  shotsHome,
   shouldScatter,
   sight,
   slideCar,
@@ -667,7 +668,6 @@ describe('a knock', () => {
   it('sits people down only from a heavy gun, never from the Pickadoll, even on the head', () => {
     expect(knocksDown(push(WeaponId.PICKADOLL) * 1.5)).toBe(false); // a headshot pushes half as hard again
     expect(knocksDown(push(WeaponId.MINIGUN))).toBe(false);
-    expect(knocksDown(push(WeaponId.KNALLEN))).toBe(true);
     expect(knocksDown(push(WeaponId.ALGSTUDSARE))).toBe(true);
   });
 });
@@ -686,5 +686,14 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
     const tora = byId(WeaponId.TYSTA_TORA);
     expect(tora.streakM).toBe(0);
     expect('suppressed' in tora && tora.suppressed).toBe(true);
+  });
+});
+
+describe('shotsHome', () => {
+  const indexOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id);
+
+  it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
+    expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
+    expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
   });
 });

@@ -212,7 +212,7 @@ in Blender before export.
 
 ## Delivery and checks
 
-Vite copies the only tracked GLBs from `src/public` to `dist/play/media/vehicles`, beside the game and the map.
+The site's build copies the only tracked GLBs from `src/public/media` to `dist/play/media/vehicles`, beside the game and the map, and the dev server serves them there (`gameMediaAsFiles` in `tools/game-vite.ts`).
 Relative URLs work under a GitHub Pages project/preview prefix. #167 has landed:
 the built HTML files are no longer tracked, and E2E serves `dist` directly.
 The fleet's Pages workflow publishes root teaser media followed by the entire

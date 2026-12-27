@@ -25,7 +25,9 @@ onMount(() => {
   <meta property="og:site_name" content="Vrigstad Joyride">
 </svelte:head>
 
-<div id="stage">
+<!-- Every link out of the map is a full page load (the root layout's beforeNavigate), so the router doesn't take it, nor
+     download the next page's code on a hover or a tap it would throw away: its hover and tap listeners return at once (#2257) -->
+<div id="stage" data-sveltekit-reload data-sveltekit-preload-data="off">
   <canvas id="gl" tabindex="0" aria-label="3D terrain model of Vrigstad. Drag to rotate, scroll or pinch to zoom, right-drag or two-finger drag to pan."></canvas>
   <div id="labels" aria-hidden="true"></div>
   <div id="fail" hidden>This map needs WebGL, which this browser or view does not provide.</div>

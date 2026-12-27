@@ -75,7 +75,6 @@ describe('the weapons, from their splats', () => {
       [WeaponId.HAGELBOSSA, 24],
       [WeaponId.MINIGUN, 16],
       [WeaponId.GULDARTPUFFRA, 12],
-      [WeaponId.KNALLEN, 120],
       [WeaponId.LUFTGEVAR, 8.6], // its blot shrank after the playtest, and its push with it, kept so a headshot throws
       [WeaponId.ALGSTUDSARE, 200],
     ];
@@ -84,8 +83,7 @@ describe('the weapons, from their splats', () => {
   });
 
   it('tell a heavy hit from a light one by the size of its blot', () => {
-    expect(weapon(WeaponId.ALGSTUDSARE).splatM).toBeGreaterThan(weapon(WeaponId.KNALLEN).splatM);
-    expect(weapon(WeaponId.KNALLEN).splatM).toBeGreaterThan(weapon(WeaponId.PICKADOLL).splatM);
+    expect(weapon(WeaponId.ALGSTUDSARE).splatM).toBeGreaterThan(weapon(WeaponId.PICKADOLL).splatM);
     expect(weapon(WeaponId.PICKADOLL).splatM).toBeGreaterThan(weapon(WeaponId.MINIGUN).splatM);
   });
 });

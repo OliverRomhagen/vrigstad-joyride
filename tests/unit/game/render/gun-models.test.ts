@@ -19,7 +19,7 @@ beforeAll(async () => {
 const ONE_HANDED = [WeaponId.ARTPUFFRA, WeaponId.PICKADOLL, WeaponId.KPISTEN];
 const LONG = [WeaponId.HAGELBOSSA, WeaponId.LUFTGEVAR, WeaponId.ALGSTUDSARE, WeaponId.GULDARTPUFFRA];
 const MODELLED = [...ONE_HANDED, ...LONG, WeaponId.MINIGUN];
-const BOXED = [WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN, WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.KNALLEN];
+const BOXED = [WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN, WeaponId.GRANAT, WeaponId.FOTANGLAR];
 const TRIANGLES_MAX = 4000;
 
 // the gun's extent down the arm (m): from its back end to its muzzle, which is the lowest y
@@ -68,6 +68,10 @@ describe('the guns in the hand', () => {
   });
 
   // the long guns are drawn at the drafts' size: the rifles 0.8 m, the shotgun and Guldärtpuffran about 0.6
+  it('draws the minigun from its parts as long as its sketch was: its muzzle 1.03 m down the arm', () => {
+    expect(gunModel(WeaponId.MINIGUN)!.muzzleM[1]).toBeCloseTo(-1.03, 3);
+  });
+
   it('draws the one-handed guns 0.35–0.7 m long and the long guns 0.75–1.3 m', () => {
     for (const weapon of ONE_HANDED) {
       expect(lengthOf(weapon), weapon).toBeGreaterThan(0.35);
