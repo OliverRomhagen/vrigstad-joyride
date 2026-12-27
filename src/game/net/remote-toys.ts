@@ -1,19 +1,31 @@
 // Multiplayer prototype (lab: multiplayer) with the RC toys (lab rc, #703): the other players' toys, drawn where their
 // snapshots say. Each player flies only their own: here the others' car is a car of the village that nobody here
-// drives (mode 'remote', as a car another player drives is), and their plane only a mesh. Neither is stepped here.
+// drives (mode 'remote', as a car another player drives is), and their plane and helicopter only meshes. None is
+// stepped here.
 // A toy whose build this game refuses, or that isn't the kind of toy it is sent as, isn't drawn. No three.js or DOM.
 // A car drawn at a speed hits what it meets as a moving one would, so the speed a peer sends is checked here: their car
 // moves only while they steer it from within its range, and never faster than its parts allow. A plane's guns fire here
 // as many shots as its player's did, from where it is drawn, of the ammo its build loads; and your own plane's shots are
-// checked against it as drawn, for the fights (toy-fights.ts).
+// checked against it as drawn, for the fights (toy-fights.ts). A helicopter's guns do the same, and its pods as many
+// missiles, of the kind its player picked; nothing hits a helicopter yet.
 import { type Car, CarMode } from '#game/cars';
 import { AmmoId } from '#game/sim/ammo';
 import {
   alongNose,
+  type GunMounts,
   type GunShot,
   type GunTimers,
   gunShot,
+  HELI_GUNS,
+  heliGunPose,
+  type MissileFlight,
+  missileFlare,
+  missileShot,
   newGunTimers,
+  PLANE_GUNS,
+  pickLauncher,
+  type ShotFlare,
+  ShotStream,
   stepGuns,
   toyShotSeed,
 } from '#game/sim/toy-guns';
@@ -23,6 +35,7 @@ import {
   buildToy,
   carSpecOf,
   type MountedGun,
+  type MountedLauncher,
   sameBuild,
   type ToyBuild,
   ToyMotion,
@@ -32,7 +45,7 @@ import type { VehicleSpec } from '#game/sim/vehicle-spec';
 import { clamp } from '#world/math';
 import type { Rnd } from '#world/random';
 import type { ToyRoom } from './session';
-import type { Toys } from './toys';
+import { TOY_JUMP_M, type ToyHeliState, type Toys } from './toys';
 
 /** m above the ground past which a plane with its motor off is gliding, and the air turns its propeller a little */
 const GLIDING_M = 0.3;
@@ -53,6 +66,11 @@ export const REBUILD_MS = 1000;
  */
 const OWED_MAX = 14;
 /**
+ * missiles a helicopter's pods may still owe here, past which the rest are dropped: a pod fires one every half second
+ * at the quickest, so a stall in the snapshots doesn't send a volley long after its player let go
+ */
+const MISSILES_OWED_MAX = 3;
+/**
  * m from you past which a plane's shots aren't fired here, only counted off: they would land too far off to see, and
  * would take room in the shots in the air (pickadoll.ts) for nothing
  */
@@ -71,6 +89,17 @@ export interface ToyPlaneMesh {
   remove(): void;
 }
 
+/** Where a helicopter is drawn: its skids' bottom at (x, y, z), y above sea level as the sim's is, and its attitude (rad). */
+type HeliAt = PlaneAt;
+
+/** A helicopter's mesh, as render/rc-heli-mesh.ts draws one. */
+export interface ToyHeliMesh {
+  update(at: Readonly<HeliAt>, spin: number, broken: boolean, dt: number): void;
+  /** draws it as `build` is built: its body, its rotor, and a gun or a pod on each mount and pylon that has one */
+  build(build: ToyBuild): void;
+  remove(): void;
+}
+
 /** What the others' toys read from the rest of the game. */
 export interface RemoteToysDeps {
   /** makes an RC car nobody here drives, in the village */
@@ -80,18 +109,53 @@ export interface RemoteToysDeps {
   /** draws a car as `build` is built, what turns on it turned on by `dt` s with its speed */
   fitCar(c: Car, build: ToyBuild, dt: number): void;
   makePlane(): ToyPlaneMesh;
+  makeHeli(): ToyHeliMesh;
   groundAt(x: number, z: number): number;
   /** this computer's clock (ms), for the propeller */
   clock(): number;
-  /** fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed: another player's */
-  fireShot(shot: Readonly<GunShot>, sizeK: number, seed: number, ammo: AmmoId): void;
+  /**
+   * fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed: another player's; a
+   * missile with the look `flare` and the flight `flight`
+   */
+  fireShot(
+    shot: Readonly<GunShot>,
+    sizeK: number,
+    seed: number,
+    ammo: AmmoId,
+    flare?: Readonly<ShotFlare> | null,
+    flight?: Readonly<MissileFlight> | null,
+  ): void;
   rnd: Rnd; // the guns' spread: a stream of its own
   /**
-   * where you watch from (the camera, which follows a toy you steer, not where you stand): a plane further than
-   * SHOTS_SEEN_M off fires none of its shots here
+   * where you watch from (the camera, which follows a toy you steer, not where you stand): a plane or a helicopter
+   * further than SHOTS_SEEN_M off fires none of its shots here
    */
   youAt(): Readonly<{ x: number; z: number }>;
 }
+
+/**
+ * A toy's guns as fired here: as its build has them, what they fire, their timers, the shots its player had fired as
+ * last sent (null before the first), and how many of those are still to fire here.
+ */
+type Battery = {
+  guns: readonly MountedGun[];
+  ammo: AmmoId;
+  timers: GunTimers;
+  shots: number | null;
+  owed: number;
+  readonly stream: ShotStream; // whose shots, for their colours
+  readonly mounts: GunMounts; // where on the toy the guns are
+};
+
+const newBattery = (stream: ShotStream, mounts: GunMounts): Battery => ({
+  guns: NO_GUNS,
+  ammo: AmmoId.GEGGA,
+  timers: [],
+  shots: null,
+  owed: 0,
+  stream,
+  mounts,
+});
 
 /** One player's toys as drawn here, and the builds last checked for them. */
 type Shown = {
@@ -105,17 +169,43 @@ type Shown = {
   planeOk: boolean;
   planeAt: number;
   seat: number; // the stand their toys belong to, as last shown
-  guns: readonly MountedGun[]; // the plane's, as its build has them
-  ammo: AmmoId; // what they fire
+  planeGuns: Battery;
   drawn: PlaneAt; // where the plane was drawn last, which your shots are checked against
   flying: boolean; // and whether it was in the air then, whole, not shot down nor just thrown: none land on it otherwise
-  timers: GunTimers;
-  shots: number | null; // the plane's shots as last sent, null before the first
-  owed: number; // shots it fired there that are still to fire here
+  heli: ToyHeliMesh | null;
+  heliBuild: ToyBuild | undefined;
+  heliOk: boolean;
+  heliAt: number;
+  heliGuns: Battery;
+  launchers: readonly MountedLauncher[]; // the helicopter's pods, as its build has them
+  missiles: number | null; // its missiles as last sent, null before the first
+  missilesOwed: number;
+  missileT: number; // s until its next missile may fire here, as its pod waits there
+  heliDrawn: HeliAt; // where the helicopter was drawn last, which its velocity is worked out from
+  heliSeen: boolean; // whether it was drawn on the frame before, whole: only then is there a velocity
+  heliV: { x: number; y: number; z: number }; // its velocity as drawn (m/s), which its shots carry
   last: number; // this clock at the last show
 };
 
 const NO_GUNS: readonly MountedGun[] = [];
+const NO_LAUNCHERS: readonly MountedLauncher[] = [];
+
+/** Loads `b` with the guns and ammo of the build that adds up to `n`; none for a refused one. */
+function arm(b: Battery, n: ToyNumbers | null) {
+  b.guns = n?.guns ?? NO_GUNS;
+  b.ammo = n?.ammo ?? AmmoId.GEGGA;
+  b.timers = newGunTimers(b.guns);
+}
+
+/**
+ * What is still owed of a count that was `before` (null the first time it is heard) and is `now`, with `owed` owed
+ * already, at most `max`: none the first time, and none after a count that went back (a player who reloaded).
+ */
+function owedAfter(owed: number, before: number | null, now: number, max: number) {
+  if (before === null) return 0;
+  if (now < before) return 0;
+  return Math.min(max, owed + now - before);
+}
 
 /** What `build` adds up to when it makes a toy that moves as `motion`; null when the parts are refused, or make the other kind. */
 function builds(build: ToyBuild | undefined, motion: ToyMotion): ToyNumbers | null {
@@ -131,6 +221,9 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
   private readonly firing: number[] = [];
   private readonly shot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   private readonly carry = { x: 0, y: 0, z: 0 }; // the plane's velocity, which its shots carry
+  private readonly heliAt: HeliAt = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+  private readonly aimed: HeliAt = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }; // the helicopter as its guns fire from it
+  private readonly flight: MissileFlight = { burnS: 0 };
 
   constructor(g: RemoteToysDeps) {
     this.g = g;
@@ -156,13 +249,21 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
         planeOk: false,
         planeAt: Number.NEGATIVE_INFINITY,
         seat: toys.seat,
-        guns: NO_GUNS,
-        ammo: AmmoId.GEGGA,
+        planeGuns: newBattery(ShotStream.PLANE_GUNS, PLANE_GUNS),
         drawn: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 },
         flying: false,
-        timers: [],
-        shots: null,
-        owed: 0,
+        heli: null,
+        heliBuild: undefined,
+        heliOk: false,
+        heliAt: Number.NEGATIVE_INFINITY,
+        heliGuns: newBattery(ShotStream.HELI_GUNS, HELI_GUNS),
+        launchers: NO_LAUNCHERS,
+        missiles: null,
+        missilesOwed: 0,
+        missileT: 0,
+        heliDrawn: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 },
+        heliSeen: false,
+        heliV: { x: 0, y: 0, z: 0 },
         last: clock,
       };
       this.shown.set(id, s);
@@ -184,10 +285,18 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       s.planeAt = clock;
       const n = builds(plane.build, ToyMotion.FLIES);
       s.planeOk = n !== null;
-      s.guns = n?.guns ?? NO_GUNS;
-      s.ammo = n?.ammo ?? AmmoId.GEGGA;
-      s.timers = newGunTimers(s.guns);
+      arm(s.planeGuns, n);
       if (n && plane.build) s.plane?.build(plane.build);
+    }
+    const { heli } = toys;
+    if (heli && !sameBuild(heli.build, s.heliBuild) && clock - s.heliAt >= REBUILD_MS) {
+      s.heliBuild = heli.build;
+      s.heliAt = clock;
+      const n = builds(heli.build, ToyMotion.HOVERS);
+      s.heliOk = n !== null;
+      arm(s.heliGuns, n);
+      s.launchers = n?.launchers ?? NO_LAUNCHERS;
+      if (n && heli.build) s.heli?.build(heli.build);
     }
 
     if (!s.carNumbers) this.dropCar(s);
@@ -235,29 +344,111 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     }
     const you = g.youAt(),
       far = Math.hypot(plane.x - you.x, plane.z - you.z) > SHOTS_SEEN_M;
-    this.fireOwed(s, plane.shots, plane.broken || !s.planeOk, far, plane.v, dt);
+    alongNose(this.at, plane.v, this.carry);
+    this.fireOwed(s.planeGuns, s.seat, plane.shots, plane.broken || !s.planeOk, far, this.at, this.carry, dt);
+
+    if (!heli || !s.heliOk) {
+      this.dropHeli(s);
+      // gone, or refused: nothing it fired is owed, and a count heard again later starts afresh
+      s.heliGuns.shots = s.missiles = null;
+      s.heliGuns.owed = s.missilesOwed = 0;
+      return;
+    }
+    this.showHeli(s, heli, dt);
+    const heliFar = Math.hypot(heli.x - you.x, heli.z - you.z) > SHOTS_SEEN_M,
+      aimed = heliGunPose(this.heliAt, heli.aim, this.aimed);
+    this.fireOwed(s.heliGuns, s.seat, heli.shots, heli.broken, heliFar, aimed, s.heliV, dt);
+    this.fireMissilesOwed(s, heli.missiles, heli.home, heli.broken, heliFar, aimed, dt);
   }
 
-  // the shots the plane's player fired since the last snapshot, fired here at its guns' own pace from where it is drawn;
-  // one `far` from you is counted off as it would fire, and not fired
-  private fireOwed(s: Shown, shots: number, gone: boolean, far: boolean, v: number, dt: number) {
-    // the first time none are owed, and after a count that went back (a player who reloaded) none still are
-    if (s.shots !== null && shots > s.shots) s.owed = Math.min(OWED_MAX, s.owed + shots - s.shots);
-    else if (s.shots !== null && shots < s.shots) s.owed = 0;
-    s.shots = shots;
-    if (gone) s.owed = 0;
-    const n = stepGuns(s.timers, s.guns, s.owed > 0, dt, this.firing);
-    for (let k = 0; k < n && s.owed > 0; k++, s.owed--) {
-      if (far) continue;
-      const mounted = s.guns[this.firing[k]],
-        seed = toyShotSeed(s.seat, shots - s.owed); // the shot's number, as its player had it: its colour as there
-      this.g.fireShot(
-        gunShot(this.at, alongNose(this.at, v, this.carry), mounted, this.g.rnd, this.shot),
-        mounted.gun.sizeK,
-        seed,
-        s.ammo,
-      );
+  // draws the helicopter where `heli` has it, and works out its velocity from where it was drawn the frame before
+  private showHeli(s: Shown, heli: Readonly<ToyHeliState>, dt: number) {
+    if (!s.heli) {
+      s.heli = this.g.makeHeli();
+      if (s.heliBuild) s.heli.build(s.heliBuild);
     }
+    const at = this.heliAt,
+      d = s.heliDrawn,
+      v = s.heliV;
+    at.x = heli.x;
+    at.y = this.g.groundAt(heli.x, heli.z) + heli.y;
+    at.z = heli.z;
+    at.h = heli.h;
+    at.pitch = heli.pitch;
+    at.roll = heli.roll;
+    s.heli.update(at, heli.rotor, heli.broken, dt);
+    // a jump (back at its stand: as far as the snapshots don't blend across) is no speed, and nor is a first frame or one
+    // with no time in it
+    if (s.heliSeen && dt > 0 && !heli.broken && Math.hypot(at.x - d.x, at.y - d.y, at.z - d.z) < TOY_JUMP_M) {
+      v.x = (at.x - d.x) / dt;
+      v.y = (at.y - d.y) / dt;
+      v.z = (at.z - d.z) / dt;
+    } else if (dt > 0) v.x = v.y = v.z = 0;
+    Object.assign(d, at);
+    s.heliSeen = !heli.broken;
+  }
+
+  // the shots a toy's player fired since the last snapshot, fired here at its guns' own pace from where it is drawn,
+  // `at`, moving at `carry`, its guns where `b.mounts` says; one `far` from you is counted off as it would fire, and not
+  // fired; none while it is `gone` (broken, or not drawn)
+  private fireOwed(
+    b: Battery,
+    seat: number,
+    shots: number,
+    gone: boolean,
+    far: boolean,
+    at: Readonly<PlaneAt>,
+    carry: Readonly<{ x: number; y: number; z: number }>,
+    dt: number,
+  ) {
+    b.owed = owedAfter(b.owed, b.shots, shots, OWED_MAX);
+    b.shots = shots;
+    if (gone) b.owed = 0;
+    const n = stepGuns(b.timers, b.guns, b.owed > 0, dt, this.firing);
+    for (let k = 0; k < n && b.owed > 0; k++, b.owed--) {
+      if (far) continue;
+      const mounted = b.guns[this.firing[k]],
+        seed = toyShotSeed(seat, shots - b.owed, b.stream); // the shot's number, as its player had it: its colour as there
+      this.g.fireShot(gunShot(at, carry, mounted, this.g.rnd, this.shot, b.mounts), mounted.gun.sizeK, seed, b.ammo);
+    }
+  }
+
+  // the missiles the helicopter's player fired since the last snapshot, one at a time as its pods wait their coolS, of
+  // the kind `home` says (the one picked now: a swap between two snapshots fires the last few as the new kind), from its
+  // pods of that kind in turn as its player's left them (pickLauncher, by the missile's number)
+  private fireMissilesOwed(
+    s: Shown,
+    missiles: number,
+    home: boolean,
+    gone: boolean,
+    far: boolean,
+    at: Readonly<HeliAt>,
+    dt: number,
+  ) {
+    s.missilesOwed = owedAfter(s.missilesOwed, s.missiles, missiles, MISSILES_OWED_MAX);
+    s.missiles = missiles;
+    if (gone) s.missilesOwed = 0;
+    s.missileT = Math.max(0, s.missileT - dt);
+    if (s.missilesOwed <= 0 || s.missileT > 0) return;
+    const n = missiles - s.missilesOwed, // the missile's number, as its player had it
+      mounted = pickLauncher(s.launchers, home, n);
+    s.missilesOwed--;
+    if (!mounted) return; // a build without that kind: the build and the count disagree for a snapshot
+    const { launcher } = mounted;
+    s.missileT = launcher.coolS;
+    if (far) return;
+    const shot = missileShot(at, s.heliV, mounted, this.shot, HELI_GUNS);
+    if (!shot) return;
+    this.flight.homing = launcher.homing; // homing locks on here, onto what this screen has ahead of it (sim/shots.ts)
+    this.flight.burnS = launcher.burnS;
+    this.g.fireShot(
+      shot,
+      launcher.sizeK,
+      toyShotSeed(s.seat, n, ShotStream.HELI_MISSILES),
+      s.heliGuns.ammo,
+      missileFlare(launcher),
+      this.flight,
+    );
   }
 
   /**
@@ -269,15 +460,20 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     return null;
   }
 
-  /** For the test hook: each other player's stand, the builds their toys are drawn with, and their car's top speed (m/s). */
+  /**
+   * For the test hook: each other player's stand, the builds their toys are drawn with, their car's top speed (m/s), and
+   * whether their plane and helicopter are drawn.
+   */
   get report() {
     return [...this.shown].map(([id, s]) => ({
       id,
       seat: s.seat,
       carBuild: s.carBuild ? { ...s.carBuild } : null, // copies of the session's builds: the hook only reads
       planeBuild: s.planeBuild ? { ...s.planeBuild } : null,
+      heliBuild: s.heliBuild ? { ...s.heliBuild } : null,
       car: s.car && { x: s.car.x, z: s.car.z, topMs: s.car.T.max },
       plane: s.planeOk,
+      heli: s.heli !== null,
     }));
   }
 
@@ -288,6 +484,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     this.shown.delete(id);
     this.dropCar(s);
     this.dropPlane(s);
+    this.dropHeli(s);
   }
 
   private dropCar(s: Shown) {
@@ -300,5 +497,12 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     if (!s.plane) return;
     s.plane.remove();
     s.plane = null;
+  }
+
+  private dropHeli(s: Shown) {
+    s.heliSeen = false;
+    if (!s.heli) return;
+    s.heli.remove();
+    s.heli = null;
   }
 }
