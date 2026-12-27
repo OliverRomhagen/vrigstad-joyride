@@ -501,6 +501,8 @@ export class Pickadoll {
   private readonly sized: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 }; // what a hit's shot is at its size
   private readonly aimHit = newHit();
   private readonly line = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 };
+  private readonly crossLine = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 }; // crossInSight's, with its hit
+  private readonly crossHit = newHit();
   private readonly aim = { yaw: 0, pitch: 0 };
   private readonly probe = { x: 0, z: 0 };
   private readonly muzzle = { x: 0, y: 0, z: 0 }; // the gun's arm at your shoulder this frame: a shot from a car leaves here
@@ -1728,15 +1730,22 @@ export class Pickadoll {
   /**
    * What the line of sight through the middle of the view meets past you, as the crosshair's target: the ground, a
    * house, a person or a car, within SIGHT_M, written to `out`; false when it meets nothing, `out` then its far end. It
-   * starts IN_SIGHT_PAST_M past you, so the car under you and the box you stand at aren't it. A bass box's paint shots
-   * go to it (lab crews).
+   * starts IN_SIGHT_PAST_M past you and passes through `under`, the car you stand on, so neither it nor the box you man
+   * is it. A bass box's paint shots go to it (lab crews). Asked from the game's steps, between two of update's frames,
+   * so its line and its hit are its own, and the car the aim passes through is put back.
    */
-  crossInSight(out: { x: number; y: number; z: number }): boolean {
-    const l = this.g.fx.sightLine(0, this.line),
+  crossInSight(out: { x: number; y: number; z: number }, under: ShotWorld['passCar']): boolean {
+    const l = this.g.fx.sightLine(0, this.crossLine),
       { player } = this.g,
-      pastM = Math.hypot(player.x - l.x, player.z - l.z) + IN_SIGHT_PAST_M,
-      hit = this.aimHit,
-      seen = sight(l.x, l.y, l.z, l.dx, l.dy, l.dz, pastM, pastM + SIGHT_M, this.world, hit);
+      // along the line, as sight() measures: from the camera to you, then past you
+      pastM =
+        Math.hypot(player.x - l.x, this.g.world.groundAt(player.x, player.z) + player.y - l.y, player.z - l.z) +
+        IN_SIGHT_PAST_M,
+      hit = this.crossHit,
+      passing = this.world.passCar;
+    this.world.passCar = under;
+    const seen = sight(l.x, l.y, l.z, l.dx, l.dy, l.dz, pastM, pastM + SIGHT_M, this.world, hit);
+    this.world.passCar = passing;
     out.x = hit.x;
     out.y = hit.y;
     out.z = hit.z;

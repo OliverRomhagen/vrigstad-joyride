@@ -154,8 +154,8 @@ export interface BassBoxSeatDeps {
   /** the fire input is held */
   readonly firing: boolean;
   /** what the middle of the view is on past you (the ground, a house, a person, a car), written to `out`, or its line's far
-   * end when it is on nothing, as the false answer says. The paint shots go there */
-  lookingAt(out: { x: number; y: number; z: number }): boolean;
+   * end when it is on nothing, as the false answer says; past `under`, the car the box stands on. The paint shots go there */
+  lookingAt(out: { x: number; y: number; z: number }, under: Car): boolean;
   /** the height (m) `car` is drawn at, its wheels' bottom: the cones stand BASS_BOX_SPEAKER.y over it */
   heightOf(car: Car): number;
   /** fires one of the box's paint shots, as the weapons fly theirs: `sizeK` of the pickadoll's, its colour from `seed`;
@@ -566,7 +566,7 @@ export class CrewsLab {
       s.z = at.z + fz * out + Math.sin(heading) * side * BASS_BOX_CONE_APART_M;
       s.y = seat.heightOf(c) + BASS_BOX_SPEAKER.y; // as its music's speaker is (bass-boxes.ts), on a slope too
       const to = this.lookAt;
-      seat.lookingAt(to); // on nothing, the line's far end: the sky's tilt
+      seat.lookingAt(to, c); // on nothing, the line's far end: the sky's tilt
       const pitch = Math.max(
           -PAINT_DIP_MAX_RAD,
           Math.min(PAINT_RISE_MAX_RAD, Math.atan2(to.y - s.y, Math.hypot(to.x - s.x, to.z - s.z)) + PAINT_LOFT_RAD),
