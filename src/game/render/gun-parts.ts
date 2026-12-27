@@ -103,7 +103,7 @@ export function hose(points: readonly Point[], radiusM: number): THREE.BufferGeo
 export const balls = (spots: readonly Point[], colour: string, radiusM = BALL_R_M): GunPart[] =>
   spots.map(([x, y, z]): GunPart => [new THREE.IcosahedronGeometry(radiusM, 0).translate(x, y, z), colour]);
 
-/** The grip every gun shares: steel, leaning back, with cheeks. The drafts' trigger is left out: it flickers in play. */
+/** The minigun's grip: steel, leaning back, with cheeks. The other guns take pistolGrip and triggerGuard below. */
 export const grip = (cheeks: string): GunPart[] => [
   [
     slab(
@@ -135,8 +135,10 @@ export const grip = (cheeks: string): GunPart[] => [
   ],
 ];
 
-// The realistic guns' small parts (the minigun's kin: slim, bolted, gunmetal), each no thinner than about 5 mm, which
-// the hand's scale (1.3–1.5) brings to the size a hose is
+// The realistic guns' small parts (the minigun's kin: slim, bolted, gunmetal): the trigger and its guard, sight posts and
+// bolt heads, 4–8 mm thick, which the hand's scale (1.3–1.5) brings to 5–12 mm. Thinner than the hoses above, and the
+// old models left such parts out as they flickered at the chase camera's distance: these aren't looked at there yet
+// (#2400)
 
 /**
  * A pistol grip at a pistol's rake (about 18°), slimmer than the minigun's, with cheek panels and a magazine's base

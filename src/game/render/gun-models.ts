@@ -1,7 +1,9 @@
 // The guns in the hand (#1105): each weapon drawn as its drafted paintball model instead of the placeholder box. A
 // build (sim/gun-builds.ts) names a part per slot, which is put together here as the workshop draft does it
-// (docs/plans/paintball-pistol/workshop.ts), less what flickers at the chase camera's distance (the trigger, iron
-// sights, the clamp rings) and with its thin parts thickened (gun-parts.ts). The minigun is a build like the rest, its
+// (docs/plans/paintball-pistol/workshop.ts), in realistic shapes, kin of the minigun: slim barrels with sight posts,
+// receivers with a trigger and its guard, bolt heads, the smallest of them 4–8 mm (gun-parts.ts; whether any flicker at
+// the chase camera's distance is #2400). The sight slot's iron sights stay out, as the bodies and barrels have posts of
+// their own, and hoses, slings and strings are thickened (gun-parts.ts). The minigun is a build like the rest, its
 // parts (Förrådet's receiver, the rotary barrel, the ammo can) drawn from the draft's six-barrel sketch. Every body has
 // the same mounting points and the same two fittings, so any part fits any body; the fittings, clamps and brackets take
 // the body maker's trim colour.
