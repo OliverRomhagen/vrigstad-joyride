@@ -1,4 +1,4 @@
-// What several landmarks share (landmarks.ts, landmarks-works.ts): roof lights, flags, café tables, stacked timber and gates.
+// What several landmarks share (landmarks.ts, landmarks-works.ts, landmarks-civic.ts): roof lights, flags, café tables, stacked timber and gates.
 import * as THREE from 'three';
 import { type LandmarkMass, massRoofAt, PACKAGE } from '#world/landmarks';
 import type { LandmarkModel, Paint, Side, Wall } from './landmark-kit';
@@ -101,3 +101,9 @@ export function gate(m: LandmarkModel, w: Wall, s: number, y: number, wide: numb
   for (let i = 1; i < 5; i++)
     m.board(SHEET_BLACK, w, s - wide / 2, s + wide / 2, y + (h * i) / 5, y + (h * i) / 5 + 0.05, 0.13);
 }
+
+/** The ground in front of a wall: the halls are long and the ground falls along them, so each way in is at its own height. */
+export const groundBy = (m: LandmarkModel, w: Wall, s: number) => {
+  const [u, , v] = w.at(s, 0, 1);
+  return m.ground(u, v) + 0.06;
+};

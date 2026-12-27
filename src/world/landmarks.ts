@@ -1,5 +1,5 @@
 // The village's landmarks, measured off photos: the church, the inn, the houses round Torget, Gamla Bankgården, the
-// sawmill, the school and the industrial estate. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
+// sawmill, the school, the industrial estate, the health centre and the sports hall. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
@@ -701,6 +701,138 @@ export const GRILL_KIOSK = landmark({
     }),
 });
 
+// ---------- along Jönköpingsvägen and Värdshusvägen: plans and roofs off Lantmäteriet's orthophoto; the health centre's and the pizzeria's walls off photos ----------
+/**
+ * The health centre, with the chemist's and a gym in the same house: a long red panelled wing under brown tiles, a flat
+ * back, and a wider house across its end with the way in, towards the car park.
+ */
+export const HEALTH_CENTRE = landmark({
+  at: [{ x: -582, z: -90 }],
+  x: -615.1,
+  z: -119,
+  angle: 0.4021,
+  main: 'front',
+  masses: {
+    front: box(0, 50, 3, 19, 3.1, GABLE, 3.6),
+    back: box(0, 50, 18.8, 37.1, 3.4),
+    wing: box(47.3, 66.3, 0, 37.1, 3.1, GABLE, 4),
+    porch: box(58, 67.8, 4.5, 12.1, 3, GABLE, 2.3),
+  },
+  outline: [0, 3, 47.3, 3, 47.3, 0, 66.3, 0, 66.3, 4.5, 67.8, 4.5, 67.8, 12.1, 66.3, 12.1, 66.3, 37.1, 0, 37.1],
+  grounds: [
+    { sf: Surface.PAVING, p: rect(67.7, 71.6, 4.3, 12.3) }, // red bricks before the doors
+    { sf: Surface.ASPHALT, p: rect(68, 71.6, 12.3, 36.5) },
+    { sf: Surface.ASPHALT, p: rect(68, 71.6, 0.5, 4.3) },
+    { sf: Surface.ASPHALT, p: rect(27, 60, -1.6, 3) }, // the walk along the street
+  ],
+  signs: [
+    {
+      text: 'Vårdcentral',
+      look: board(0xf3f3ee, 0x26323a),
+      mass: 'porch',
+      wall: SignWall.EAST,
+      s: 8.7,
+      y: 3.45,
+      w: 3.1,
+      h: 0.85,
+    },
+    {
+      text: 'Apotek',
+      look: board(0xf3f3ee, 0x1f8f5c),
+      mass: 'porch',
+      wall: SignWall.EAST,
+      s: 6.2,
+      y: 3.35,
+      w: 1.3,
+      h: 0.7,
+    },
+    {
+      text: 'Apotek',
+      look: board(0x8c2f2a, 0x5fe06a),
+      mass: 'wing',
+      wall: SignWall.NORTH,
+      s: 54.6,
+      y: 3,
+      w: 2.6,
+      h: 0.6,
+    },
+    { text: 'Gym', look: board(0xf3f3ee, 0x5d8a1f), mass: 'front', wall: SignWall.NORTH, s: 9, y: 1.7, w: 3, h: 1.2 },
+  ],
+});
+
+/** The sports hall behind the petrol station: one tall pale hall, with the changing rooms in a low house along it and a porch. */
+export const SPORTS_HALL = landmark({
+  at: [{ x: -179, z: -175 }],
+  x: -194.6,
+  z: -203.4,
+  angle: -0.0371,
+  main: 'hall',
+  masses: {
+    hall: box(7.8, 36, 0, 48.5, 8.2, GABLE, 1.5),
+    low: box(0, 8, 0, 37, 3.3),
+    porch: box(-2.8, 2.2, 20.6, 25.6, 3, HIP, 1.7),
+  },
+  outline: [0, 0, 36, 0, 36, 48.5, 7.8, 48.5, 7.8, 37, 0, 37, 0, 25.6, -2.8, 25.6, -2.8, 20.6, 0, 20.6],
+  grounds: [
+    {
+      sf: Surface.ASPHALT,
+      p: [-6, 17, 0.1, 17, 0.1, 36.9, 7.9, 36.9, 7.9, 48.4, 21, 48.4, 21, 53, -9.5, 53, -9.5, 42, -6, 36],
+    },
+  ],
+  signs: [
+    {
+      text: 'Sporthall',
+      look: board(0x1f4f86, PALE),
+      mass: 'hall',
+      wall: SignWall.WEST,
+      s: 23.1,
+      y: 6.1,
+      w: 7,
+      h: 1.3,
+    },
+  ],
+});
+
+/** The benches by the pizzeria's windows: the middle of each along its wall. */
+export const PIZZERIA_BENCHES = [14.4, 17.2];
+/**
+ * The pizzeria by the main road: a yellow brick house, and before it a low front whose steep grey sheet roof comes down
+ * over red panels and the way in, between two plastered corners.
+ */
+export const PIZZERIA = landmark({
+  at: [{ x: -115, z: -42 }],
+  x: -126.2,
+  z: -54.1,
+  angle: -0.1596,
+  main: 'front',
+  masses: {
+    front: box(1.3, 8.2, 0.05, 26.45, 3.5),
+    hall: box(8, 22.8, 0, 26.5, 6, GABLE, 1.5),
+    north: box(0, 8, 0, 4.6, 3.5),
+    south: box(0, 2.8, 22.9, 26.5, 3.5),
+  },
+  outline: [0, 0, 22.8, 0, 22.8, 26.5, 0, 26.5, 0, 22.9, 1.3, 22.9, 1.3, 4.6, 0, 4.6],
+  grounds: [
+    { sf: Surface.ASPHALT, p: [-9.2, 0, -0.1, 0, -0.1, 4.7, 1.4, 4.7, 1.4, 13, -12.4, 13] },
+    { sf: Surface.PAVING, p: [-12.4, 13, 1.4, 13, 1.4, 22.8, -0.1, 22.8, -0.1, 27.5, -4, 27.5, -14.8, 22.5] },
+  ],
+  solids: PIZZERIA_BENCHES.map(v => rect(0.55, 1.2, v - 1.1, v + 1.1)),
+  signs: [
+    {
+      text: 'Venezia',
+      small: 'Pizzeria',
+      look: board(0x27324a, 0xf3efe6),
+      mass: 'front',
+      wall: SignWall.WEST,
+      s: 20.4,
+      y: 3.6,
+      w: 4.6,
+      h: 1.25,
+      out: 1.15,
+    },
+  ],
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -723,6 +855,9 @@ export const LANDMARKS: readonly Landmark[] = [
   WAREHOUSE,
   SIGN_WORKS,
   GRILL_KIOSK,
+  HEALTH_CENTRE,
+  SPORTS_HALL,
+  PIZZERIA,
 ];
 
 /** The world point at (u, v) in a landmark's frame. */

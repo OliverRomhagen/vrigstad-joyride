@@ -11,6 +11,7 @@ import {
   CHURCH_LANTERNS,
   FOUNDRY,
   GRILL_KIOSK,
+  HEALTH_CENTRE,
   INN,
   INN_TABLES,
   type Landmark,
@@ -26,8 +27,10 @@ import {
   MILL_STORE,
   MILL_TANK,
   massRoofAt,
+  PIZZERIA,
   SCHOOL,
   SIGN_WORKS,
+  SPORTS_HALL,
   TORGET_1,
   TORGET_3,
   TORGET_3_WALL,
@@ -60,6 +63,7 @@ import {
   TIMBER,
   table,
 } from './landmark-parts';
+import { healthCentre, pizzeria, sportsHall } from './landmarks-civic';
 import { foundry, grillKiosk, school, signWorks, warehouse, woodWorks } from './landmarks-works';
 import type { LitWindows } from './lit-windows';
 import type { Corner } from './shell-face';
@@ -940,6 +944,9 @@ const models: readonly (readonly [Landmark, (m: LandmarkModel) => void])[] = [
   [WAREHOUSE, warehouse],
   [SIGN_WORKS, signWorks],
   [GRILL_KIOSK, grillKiosk],
+  [HEALTH_CENTRE, healthCentre],
+  [SPORTS_HALL, sportsHall],
+  [PIZZERIA, pizzeria],
 ];
 
 export interface LandmarkDeps {
