@@ -1,16 +1,24 @@
-// Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, and a blob shadow, drawn
-// between his last two steps as the cats are. Reads the dog; never writes him.
+// Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, four legs that trot, and
+// a blob shadow, drawn between his last two steps as the cats are. Reads the dog; never writes him.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { type Grime, refined } from '#game/cast/body';
-import { DOG_TAIL_AT, type Dog, DogMode, dogParts, dogTailParts } from '#game/yard-dog';
+import { DOG_TAIL_AT, type Dog, type DogLeg, DogMode, dogLegs, dogParts, dogTailParts } from '#game/yard-dog';
 import { paintGrimeTogether } from './cast-mesh';
+import { CastStride, type StrideStyle } from './cast-stride';
 import type { CatMeshMaker } from './cat-meshes';
 import { boxGeo, paintMat } from './models';
 import { type Pose, Smoothing } from './smoothing';
 
-const BOB_M = 0.03; // how far he bobs up with each step (m)
-const STEP_HZ_PER_MS = 1.6; // steps a second for each m/s he moves
+// his trot, a diagonal pair of legs at a time: steps by how far he is drawn moving, as the cast's stride does, and his body
+// bobs as his legs swing under him. A short-legged dog's quick steps: at his greeting trot, about four strides a second
+const TROT: Readonly<StrideStyle> = {
+  strideM: 0.35,
+  legSwingRad: 0.5,
+  paceMs: 3,
+  shortestStep: 0.45,
+  maxStrideRadS: 30, // past this, running after you, he covers more ground a step rather than blurring his legs
+};
 const WAG_HZ = 5, // tail beats a second while wagging
   WAG_RAD = 0.7; // and how far either side
 const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you, barking at your cat or playing with it
@@ -37,25 +45,47 @@ export interface YardDogMeshDeps extends CatMeshMaker {
 const GRIME: Grime = { mudM: 0.3, mud: 0.5, wear: 0.2 },
   GRIME_SEED = 'bulten'.length; // seeded as castMesh seeds a person, by the id's length
 
-// He is grimed whole, his tail where it sits on him, so the mud line and the side shade go by the dog's heights, not the
-// tail's own (alone, its sides came out lighter than his rump); the colours are then copied back to each.
-function grimedDog(body: THREE.BufferGeometry, tail: THREE.BufferGeometry) {
+// He is grimed whole, his tail and legs where they sit on him, so the mud line and the side shade go by the dog's heights,
+// not each part's own (alone, the tail's sides came out lighter than his rump); the colours are then copied back to each.
+function grimedDog(body: THREE.BufferGeometry, tail: THREE.BufferGeometry, legs: readonly LegGeometry[]) {
   paintGrimeTogether(
     [
       { geo: body, at: { x: 0, y: 0, z: 0 } },
       { geo: tail, at: { x: 0, ...DOG_TAIL_AT } },
+      ...legs.map(({ geo, hip }) => ({ geo, at: hip })),
     ],
     GRIME,
     GRIME_SEED,
   );
 }
 
-// his body and tail, each its own geometry so the tail can wag, grimed together
+interface LegGeometry {
+  geo: THREE.BufferGeometry; // from its hip at (0, 0, 0)
+  hip: DogLeg['hip'];
+}
+
+// his body, tail and legs, each its own geometry so the tail can wag and the legs swing, grimed together
 function dogGeometry(makeBoxes: (parts: BoxPart[]) => THREE.BufferGeometry) {
   const body = makeBoxes(dogParts().map(refined)),
-    tail = makeBoxes(dogTailParts().map(refined));
-  grimedDog(body, tail);
-  return { body, tail };
+    tail = makeBoxes(dogTailParts().map(refined)),
+    legs = dogLegs().map(({ boxes, hip }) => ({
+      geo: makeBoxes(boxes.map(refined)).translate(-hip.x, -hip.y, -hip.z),
+      hip,
+    }));
+  grimedDog(body, tail, legs);
+  return { body, tail, legs };
+}
+
+const LEG_KEYS = ['yardDogLegFrontRight', 'yardDogLegFrontLeft', 'yardDogLegHindRight', 'yardDogLegHindLeft'] as const;
+
+// his legs as meshes on `body`, each turning at its hip
+function legMeshes(body: THREE.Object3D, legs: readonly LegGeometry[], paint: THREE.Material) {
+  return legs.map(({ geo, hip }) => {
+    const m = new THREE.Mesh(geo, paint);
+    m.position.set(hip.x, hip.y, hip.z);
+    body.add(m);
+    return m;
+  });
 }
 
 const _at: Pose = { x: 0, z: 0, h: 0 };
@@ -66,18 +96,22 @@ export class YardDogMesh {
   private readonly mesh: THREE.Mesh;
   private readonly tail: THREE.Object3D;
   private readonly shadow: THREE.Object3D; // his blob, a child of the mesh, held on the ground while he hops or sits
+  private readonly legs: readonly THREE.Mesh[]; // as dogLegs lists them: right front, left front, right hind, left hind
+  private readonly stride: CastStride; // swings his front legs; each hind leg follows the front one across from it
   private readonly smoothing = new Smoothing();
   private readonly drawn: readonly Dog[]; // him, as the one thing smoothing remembers: made once, not every step
   private pitch = 0;
-  private stepPhase = 0; // how far through his steps he is (rad): added up, so a change of pace doesn't jump it
   private lastS = 0;
 
   constructor(g: YardDogMeshDeps) {
     this.g = g;
-    if (!g.geoCache.yardDog || !g.geoCache.yardDogTail) {
-      const { body, tail } = dogGeometry(g.boxGeo);
+    if (!g.geoCache.yardDog || !g.geoCache.yardDogTail || LEG_KEYS.some(k => !g.geoCache[k])) {
+      const { body, tail, legs } = dogGeometry(g.boxGeo);
       g.geoCache.yardDog = body;
       g.geoCache.yardDogTail = tail;
+      legs.forEach(({ geo }, i) => {
+        g.geoCache[LEG_KEYS[i]] = geo;
+      });
     }
     const mesh = new THREE.Mesh(g.geoCache.yardDog, g.paintMat);
     mesh.rotation.order = 'YXZ';
@@ -86,10 +120,17 @@ export class YardDogMesh {
     tail.position.set(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z);
     tail.add(new THREE.Mesh(g.geoCache.yardDogTail, g.paintMat));
     mesh.add(tail);
+    const hips = dogLegs().map(l => l.hip);
+    this.legs = legMeshes(
+      mesh,
+      LEG_KEYS.map((k, i) => ({ geo: g.geoCache[k], hip: hips[i] })),
+      g.paintMat,
+    );
     g.scene.add(mesh);
     this.mesh = mesh;
     this.tail = tail;
     this.shadow = shadow;
+    this.stride = new CastStride({ legs: [this.legs[0], this.legs[1]] }, TROT);
     this.drawn = [g.dog];
     this.smoothing.remember(this.drawn);
   }
@@ -100,13 +141,15 @@ export class YardDogMesh {
   /** Each frame: `alpha` (0 to 1) of the way through the step after his last. */
   draw = (alpha: number) => {
     const { dog, groundAt, now } = this.g,
-      { mesh, tail, shadow } = this,
+      { mesh, tail, shadow, legs } = this,
       t = now(),
       dt = Math.max(0, t - this.lastS);
     this.lastS = t;
     this.smoothing.between(dog, alpha, _at);
-    this.stepPhase += dt * Math.PI * STEP_HZ_PER_MS * dog.speed;
-    const bob = dog.speed ? Math.abs(Math.sin(this.stepPhase)) * BOB_M : 0;
+    // a trot: each hind leg swings with the front leg across from it, so a diagonal pair is under him at a time
+    const drop = this.stride.step(_at, dt);
+    legs[3].rotation.x = legs[0].rotation.x;
+    legs[2].rotation.x = legs[1].rotation.x;
     this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
     const hop =
         dog.mode === DogMode.LEAP
@@ -117,7 +160,7 @@ export class YardDogMesh {
             ? Math.abs(Math.sin(dog.modeS * Math.PI * PLAY_BOUNCE_HZ)) * PLAY_BOUNCE_M
             : 0,
       sit = HIND_FEET_Z * Math.sin(this.pitch), // tipped back for a pet, his hind feet would sink this far: lift him by it
-      lift = bob + hop + sit;
+      lift = hop + sit - drop;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + lift, _at.z);
     // the blob stays on the ground below him: it's a child of the mesh, so its height is in his own scale and tipped with
     // him, and its own rotation undoes his pitch so it lies flat instead of sinking at the back while he sits
@@ -136,12 +179,13 @@ export class YardDogMesh {
 
 /** Bulten as the game draws him calm, standing at the origin with his tail held up: for the wiki's page (site/src/lib/npc-models.ts). */
 export function bultenModel(): THREE.Mesh {
-  const { body, tail } = dogGeometry(boxGeo);
+  const { body, tail, legs } = dogGeometry(boxGeo);
   const mesh = new THREE.Mesh(body, paintMat),
     tailPivot = new THREE.Object3D();
   tailPivot.position.set(0, DOG_TAIL_AT.y, DOG_TAIL_AT.z);
   tailPivot.rotation.x = -TAIL_UP_RAD;
   tailPivot.add(new THREE.Mesh(tail, paintMat));
   mesh.add(tailPivot);
+  legMeshes(mesh, legs, paintMat);
   return mesh;
 }
