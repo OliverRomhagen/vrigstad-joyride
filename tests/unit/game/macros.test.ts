@@ -259,7 +259,16 @@ describe('built-in macros', () => {
   it('keep every mode a link may name: release notes link to them, so a name never goes away', () => {
     // add a mode here when one is added; never take one out
     expect(MODES).toEqual(
-      expect.arrayContaining(['arena', 'build', 'hagabanan', 'horn', 'hot-potato', 'range', 'police-chase']),
+      expect.arrayContaining([
+        'arena',
+        'arena-challenge',
+        'build',
+        'hagabanan',
+        'horn',
+        'hot-potato',
+        'range',
+        'police-chase',
+      ]),
     );
   });
 
@@ -306,10 +315,14 @@ describe('built-in macros', () => {
     new Arena({
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
-      player: { x: 0, z: 0, h: 0 },
+      player: { x: 0, z: 0, h: 0, y: 0 },
       groundAt: () => 0,
       physics: null,
-      game: { started: true, titleCardT: 0 },
+      health: { hp: 100 },
+      drawHealth: () => {},
+      knockdown: { t: Infinity, slideX: 0, slideZ: 0 },
+      fireAtYou: () => {},
+      game: { started: true, titleCardT: 0, inCar: false },
       cars: [],
       removeCar: () => {},
       spawnTraffic: () => {},

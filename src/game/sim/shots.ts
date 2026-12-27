@@ -268,7 +268,7 @@ const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
 const STEP_M = 0.25; // a shot is checked every this far along its path, so it can't skip through a person
 const CAST_STEP_M = 2; // with a world's ray cast, a shot's path is cast in straight pieces this long: its arc bends little over one
 const WALL_MAX_M = 9; // houses are taken to be this tall: a shot above it flies over
-const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
+export const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
 const CAR_TALL_M = 1.5;
 const HEAD_FROM_K = 0.83, // a hit this share of a person's height up, or higher, is on the head: from 1.54 m on a 1.85 m person
   HEAD_SIDE_M = 0.15; // and no further than this from their middle, across the shot's way: past it is a shoulder
@@ -325,7 +325,15 @@ export interface ShotWorld {
    * when it failed to, those checks find the hit.
    */
   cast?(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: ShotHit): ShotHit | null;
+  /**
+   * you, standing on foot, for a shot that can hit you (an arena bot's): a person's upright body at (x, z), from `baseY`
+   * up, `tallM` tall and `radiusM` round. A hit on you is a PERSON with the target YOU_TARGET. Null for every other shot
+   */
+  you?: { x: number; z: number; baseY: number; tallM: number; radiusM: number } | null;
 }
+
+/** a hit's target when what it met was you (ShotWorld.you), not one of world.people */
+export const YOU_TARGET = -2;
 
 /**
  * what a shot can land on, the kinds a physics world's ray cast meets: a prop is street furniture, which only a world
@@ -347,7 +355,8 @@ export interface ShotHit {
   dz: number;
   /**
    * index in world.people or world.cars for a person or a car, the prop's number for a prop, the box's handle for a wall
-   * that is a box placed while you play (PhysicsWorld.addBlock: the arena's bales and walls), else -1
+   * that is a box placed while you play (PhysicsWorld.addBlock: the arena's bales and walls), YOU_TARGET for a person
+   * that is you (ShotWorld.you), else -1
    */
   target: number;
   /** the shot stays in play: it bounced off and flies on, or it lies here waiting for its fuse; false when it's spent */
@@ -527,6 +536,12 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     const hit = cast
       ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
+    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets you
+    if (world.you && hitsYou(s, x0, y0, z0, world.you, hit, cast ? out : null, out)) {
+      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
+      out.fliesOn = false;
+      return ShotStep.HIT;
+    }
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // and again off each bounce, onto what it now flies towards
@@ -545,6 +560,51 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     if (s.ageS > RANGE_S) return ShotStep.GONE;
   }
   return ShotStep.FLYING;
+}
+
+/**
+ * Whether the shot's step from (x0, y0, z0) to where it is now meets `you` (an upright cylinder) before `hit`, which a
+ * ray cast puts at `cast`'s point and the checks without one at the step's end. When it does, it is moved to where it
+ * meets you and `out` gets that point and the way along the ground it flew (out may be `cast` itself: read first).
+ */
+function hitsYou(
+  s: Shot,
+  x0: number,
+  y0: number,
+  z0: number,
+  you: NonNullable<ShotWorld['you']>,
+  hit: ShotHit | null,
+  cast: ShotHit | null,
+  out: ShotHit,
+): boolean {
+  const dx = s.x - x0,
+    dy = s.y - y0,
+    dz = s.z - z0,
+    a = dx * dx + dz * dz;
+  if (a < 1e-12) return false; // straight down: never through you, standing
+  const fx = x0 - you.x,
+    fz = z0 - you.z,
+    b = fx * dx + fz * dz,
+    c = fx * fx + fz * fz - you.radiusM * you.radiusM,
+    disc = b * b - a * c;
+  if (disc < 0) return false;
+  const t = c <= 0 ? 0 : (-b - Math.sqrt(disc)) / a; // where it first comes within your radius, 0..1 along the step
+  if (t < 0 || t > 1) return false;
+  const y = y0 + dy * t;
+  if (y < you.baseY || y > you.baseY + you.tallM) return false;
+  const len = Math.sqrt(a + dy * dy),
+    tHit = !hit ? Infinity : cast ? Math.hypot(cast.x - x0, cast.y - y0, cast.z - z0) / len : 1;
+  if (t > tHit) return false; // a bale or a wall was in the way
+  s.x = x0 + dx * t;
+  s.y = y;
+  s.z = z0 + dz * t;
+  const flat = Math.sqrt(a);
+  out.x = s.x;
+  out.y = s.y;
+  out.z = s.z;
+  out.dx = dx / flat;
+  out.dz = dz / flat;
+  return true;
 }
 
 // the fuse ran out: it goes off where it is, and what it leaves lands on the ground below

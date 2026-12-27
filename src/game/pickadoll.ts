@@ -42,7 +42,7 @@ import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
-import { pushBodyOut } from './sim/car-body';
+import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, hpLossOf } from './sim/fighter';
 import {
   blastShake,
@@ -98,6 +98,7 @@ import {
   MUZZLE_M,
   newHit,
   onHead,
+  PERSON_TALL_M,
   SHOTS_MAX,
   type Shot,
   type ShotHit,
@@ -114,6 +115,7 @@ import {
   stumbles,
   WEAPONS,
   WeaponId,
+  YOU_TARGET,
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import { SHOT_MIN_M } from './sim/splat';
@@ -345,7 +347,14 @@ type FlyingShot = Shot & {
   isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
   fromToy: boolean;
   isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
+  hurtsYouHp?: number; // not yours, and it hits you (an arena bot's, fireAtYou): the health a hit takes (HP); 0 or none for every other
 };
+
+/** you as a shot that can hit you sees you (ShotWorld.you): a person's height and radius (m) at your body's size 1 */
+const YOU_TALL_M = PERSON_TALL_M,
+  YOU_RADIUS_M = PERSON_RADIUS_M;
+/** a hit on you shakes the view as a crash of this much damage would */
+const HIT_YOU_SHAKE = 6;
 
 /** The look a shot's recoil turns: the one you aim with on foot, or none (in a car the camera follows the car). */
 const RecoilLook = { NONE: 'none', AIM: 'aim', FIRST_PERSON: 'first-person', HIP: 'hip' } as const;
@@ -393,7 +402,7 @@ export interface PickadollDeps {
   readonly consoleOpen: boolean; // the dev console: Q let go as it opens picks nothing from the wheel
   readonly inside: boolean; // in a safehouse
   toast(msg: string, secs?: number): void;
-  hurtPlayer(n: number): void;
+  hurtPlayer(n: number): boolean; // true when it took any: not in god mode, nor at none left
   shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
   holdPicture(seconds: number): void; // a hit pause: the picture holds this long while the game runs on (#1491)
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
@@ -460,6 +469,7 @@ function movingOf(c: RenderedCar, o: typeof _bike) {
 export class Pickadoll {
   private readonly g: PickadollDeps;
   private readonly shots: FlyingShot[] = [];
+  private readonly you = { x: 0, z: 0, baseY: 0, tallM: YOU_TALL_M, radiusM: YOU_RADIUS_M };
   private readonly spareShots: FlyingShot[] = []; // landed, to be fired again
   private othersInAir = 0; // of the shots, other players' toys' (OTHERS_SHOTS_MAX)
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
@@ -1556,7 +1566,9 @@ export class Pickadoll {
       const s = this.shots[i],
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
+      this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.inCar ? this.youBody() : null;
       const step = stepShot(s, dt, this.world, this.hit);
+      this.world.you = null; // for this shot alone: a throw's aim arc steps through the same world
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
       // in its first metre, which in first person is before your eyes, where solid balls would block the view
       if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
@@ -1611,6 +1623,7 @@ export class Pickadoll {
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
       s.isShard = false;
+      s.hurtsYouHp = 0; // nor hurts you, unless fired at you again
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
       this.shots.pop();
@@ -1710,6 +1723,7 @@ export class Pickadoll {
     s.flare = flare ?? undefined;
     s.fromToy = from === null; // an RC toy's guns are on no car; a bass box's shots leave the car it stands on
     s.isTracer = false;
+    s.hurtsYouHp = 0;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
     if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
@@ -1725,6 +1739,28 @@ export class Pickadoll {
       flare.puffM,
       this.colourOf(s),
     );
+  }
+
+  /**
+   * Fires a paintball at you from someone else's gun: an arena bot's (arena.ts). It flies, splats and sounds as a toy's
+   * shot from fireFrom does, hurting nobody else, and a hit on you takes `hurtHp` of your health. Cover stops it.
+   */
+  fireAtYou(shot: Readonly<GunShot>, seed: number, hurtHp: number) {
+    const was = this.shots.length;
+    this.fireFrom(shot, 1, seed, AmmoId.GEGGA, false);
+    if (this.shots.length > was) this.shots[this.shots.length - 1].hurtsYouHp = hurtHp; // none when the air was full
+  }
+
+  // you, for the shots that can hit you: where you stand and how tall
+  private youBody() {
+    const { player, world } = this.g,
+      you = this.you;
+    you.x = player.x;
+    you.z = player.z;
+    you.baseY = world.groundAt(player.x, player.z) + player.y;
+    you.tallM = YOU_TALL_M * this.g.bodySizeK; // the child is shorter, and the shots pass over
+    you.radiusM = YOU_RADIUS_M * this.g.bodySizeK;
+    return you;
   }
 
   /**
@@ -2355,6 +2391,12 @@ export class Pickadoll {
         !!s.flare,
       );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
+    if (hit.kind === HitKind.PERSON && hit.target === YOU_TARGET) {
+      // a bot's shot on you: your health, a jolt, and its paint on you
+      if (this.g.hurtPlayer(s.hurtsYouHp ?? 0)) this.g.shake(HIT_YOU_SHAKE);
+      if (splat) fx.splatOn(this.g.player.mesh, hit, splatM, colour, s.seed);
+      return;
+    }
     if (s.isMine && !s.isShard) {
       this.hits++;
       this.g.landed?.(hit.x, hit.y, hit.z, hit.kind); // the heist hears yours, not another player's

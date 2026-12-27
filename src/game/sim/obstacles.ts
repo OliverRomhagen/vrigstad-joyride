@@ -30,6 +30,8 @@ export interface Obstacle {
   readonly hx: number;
   readonly hz: number;
   readonly topM: number;
+  /** the ground's height under its middle, which it stands on (world, m) */
+  readonly baseY: number;
 }
 
 /** The obstacles in play, and pushing a circle out of them. */
@@ -47,8 +49,8 @@ export class Obstacles {
     return this.changes;
   }
 
-  add(kind: ObstacleKind, x: number, z: number, yaw: number): Obstacle {
-    const o: Obstacle = { kind, x, z, yaw, ...OBSTACLE_SIZE[kind] };
+  add(kind: ObstacleKind, x: number, z: number, yaw: number, baseY = 0): Obstacle {
+    const o: Obstacle = { kind, x, z, yaw, ...OBSTACLE_SIZE[kind], baseY };
     this.list.push(o);
     this.changes++;
     return o;
@@ -58,6 +60,31 @@ export class Obstacles {
     if (!this.list.length) return;
     this.list.length = 0;
     this.changes++;
+  }
+
+  /**
+   * Whether the straight line from (x0, y0, z0) to (x1, y1, z1) passes through an obstacle: whether someone at one end
+   * sees the other over the bales and past the walls.
+   */
+  blocksLine(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    for (const b of this.list) {
+      const c = Math.cos(b.yaw),
+        s = Math.sin(b.yaw);
+      // into the box's own frame, where it spans -hx..hx, baseY..baseY + topM and -hz..hz: the slabs' overlap along the line
+      const u0 = (x0 - b.x) * c + (z0 - b.z) * s,
+        v0 = -(x0 - b.x) * s + (z0 - b.z) * c,
+        u1 = (x1 - b.x) * c + (z1 - b.z) * s,
+        v1 = -(x1 - b.x) * s + (z1 - b.z) * c;
+      _span.t0 = 0;
+      _span.t1 = 1;
+      if (
+        clip(_span, u0, u1 - u0, -b.hx, b.hx) &&
+        clip(_span, y0, y1 - y0, b.baseY, b.baseY + b.topM) &&
+        clip(_span, v0, v1 - v0, -b.hz, b.hz)
+      )
+        return true;
+    }
+    return false;
   }
 
   /** Pushes the circle `o` (radius r, m) out of every obstacle it overlaps, as BuildingIndex's barriers do. True on contact. */
@@ -91,4 +118,17 @@ export class Obstacles {
     }
     return hit;
   }
+}
+
+// the share of a line still inside every slab clipped so far, from t0 to t1 (blocksLine), reused: it runs every step
+const _span = { t0: 0, t1: 1 };
+
+/** Narrows `span` to where the line a + d·t lies within lo..hi; false once nothing of it is left. */
+function clip(span: { t0: number; t1: number }, a: number, d: number, lo: number, hi: number): boolean {
+  if (Math.abs(d) < 1e-12) return a >= lo && a <= hi; // alongside the slab: all of it inside, or none
+  const ta = (lo - a) / d,
+    tb = (hi - a) / d;
+  span.t0 = Math.max(span.t0, Math.min(ta, tb));
+  span.t1 = Math.min(span.t1, Math.max(ta, tb));
+  return span.t0 <= span.t1;
 }

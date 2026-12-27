@@ -3,6 +3,7 @@
 // ./render/ragdoll-meshes.ts; this file decides who goes down and hands them back to the crowd.
 import { makeRnd } from '#world/random';
 import { LOST_MAX_S, type Npc } from './pedestrians';
+import { isUtslagen } from './sim/fighter';
 import {
   carPush,
   HIT_MIN_MS,
@@ -94,7 +95,8 @@ export class Ragdolls {
    * knocks no one.
    */
   readonly push = (n: Npc, dx: number, dz: number, speedMs: number): boolean => {
-    if (n.down || speedMs < HIT_MIN_MS || this.bodies.length >= this.max) return false;
+    // a fighter floored in a fight always goes over, the cap or not: the arena's at most eight, who can lie there for good
+    if (n.down || speedMs < HIT_MIN_MS || (this.bodies.length >= this.max && !n.fighter)) return false;
     // a shot straight up or down has no way along the ground: south, as the old stand-in car threw it
     const len = Math.hypot(dx, dz);
     const fx = len > 1e-6 ? dx / len : 0;
@@ -127,6 +129,8 @@ export class Ragdolls {
         copyInto(b.was, b.r.pos);
         stepRagdoll(b.r, world, pushers);
       }
+      // a fighter out of the fight for good (the arena's challenge) lies where they fell
+      if (b.r.state === 'lie' && b.npc.fighter?.staysDown && isUtslagen(b.npc.fighter)) b.r.t = 0;
       if (b.r.state === 'done') {
         standUp(b);
         this.bodies.splice(i, 1);

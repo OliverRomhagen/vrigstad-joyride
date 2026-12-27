@@ -47,9 +47,18 @@ export interface Fighter {
   outS: number;
   /** s left of the flinch from the last hit */
   flinchS: number;
+  /** once utslagen they stay down, out of the fight for good: the arena's challenge, where a round is won by downing all */
+  staysDown: boolean;
 }
 
-export const newFighter = (team: Team, hpMax: number): Fighter => ({ team, hp: hpMax, hpMax, outS: 0, flinchS: 0 });
+export const newFighter = (team: Team, hpMax: number, staysDown = false): Fighter => ({
+  team,
+  hp: hpMax,
+  hpMax,
+  outS: 0,
+  flinchS: 0,
+  staysDown,
+});
 
 /** Whether they are utslagen: down, and taking no hits until they are up again. */
 export const isUtslagen = (f: Readonly<Fighter>) => f.outS > 0;
@@ -64,7 +73,7 @@ export function damageFighter(f: Fighter, hp: number): boolean {
   f.hp = Math.max(0, f.hp - hp);
   f.flinchS = FIGHTER.FLINCH_S;
   if (f.hp > 0) return false;
-  f.outS = FIGHTER.UTSLAGEN_S;
+  f.outS = f.staysDown ? Infinity : FIGHTER.UTSLAGEN_S;
   f.flinchS = 0;
   return true;
 }

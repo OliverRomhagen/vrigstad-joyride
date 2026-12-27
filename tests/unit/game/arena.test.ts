@@ -4,7 +4,9 @@ import { type Car, CarMode } from '#game/cars';
 import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
+import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
+import type { GunShot } from '#game/sim/toy-guns';
 
 // an arena on a village of stand-ins: two cars in traffic and one parked, a crowd that holds what it is given, and a log of
 // what the arena asked of the rest of the game
@@ -12,7 +14,10 @@ function setup({ stars = 0, inRoom = false } = {}) {
   const commands = new Commands(),
     cars: Car[] = [CarMode.AI, CarMode.PARKED, CarMode.AI].map(mode => ({ mode }) as Car),
     people: Npc[] = [],
-    player = { x: 0, z: 0, h: 0 },
+    player = { x: 0, z: 0, h: 0, y: 0 },
+    health = { hp: 100 },
+    knockdown = newKnockdown(),
+    shots: { shot: GunShot; hurtHp: number }[] = [],
     blocks = new Map<number, object>(),
     wanted = { stars, clear: () => (wanted.stars = 0) },
     log: string[] = [];
@@ -28,6 +33,10 @@ function setup({ stars = 0, inRoom = false } = {}) {
     },
     player,
     groundAt: () => 0,
+    health,
+    drawHealth: () => {},
+    knockdown,
+    fireAtYou: (shot, _seed, hurtHp) => shots.push({ shot: { ...shot }, hurtHp }),
     physics: {
       addBlock: b => {
         const handle = blocks.size + 100;
@@ -36,7 +45,7 @@ function setup({ stars = 0, inRoom = false } = {}) {
       },
       removeBlock: h => blocks.delete(h),
     },
-    game: { started: true, titleCardT: 0 },
+    game: { started: true, titleCardT: 0, inCar: false },
     cars,
     removeCar: c => cars.splice(cars.indexOf(c), 1),
     spawnTraffic: () => cars.push({ mode: CarMode.AI } as Car),
@@ -57,7 +66,7 @@ function setup({ stars = 0, inRoom = false } = {}) {
     inRoom,
     ended: () => log.push('ended'),
   });
-  return { arena, commands, cars, people, player, wanted, log, blocks };
+  return { arena, commands, cars, people, player, wanted, log, blocks, health, knockdown, shots };
 }
 
 const traffic = (cars: Car[]) => cars.filter(c => c.mode === CarMode.AI).length;
@@ -277,5 +286,117 @@ describe('arena', () => {
     player.z = ARENA.z - 8;
     for (let i = 0; i < 60 * 3; i++) arena.step(1 / 60);
     expect(Math.hypot(n.x - ARENA.x, n.z - ARENA.z)).toBeLessThan(0.1);
+  });
+
+  it('has a Halmgubbe with a skill shoot back at you once he has seen you a moment, and one without none', () => {
+    const { arena, commands, shots } = setup();
+    commands.execute('arena'); // you 8 m north of the middle
+    commands.execute('spawn halmgubbe 0 100 1');
+    commands.execute('spawn halmgubbe'); // no skill: a target only
+    for (let i = 0; i < 60 * 3; i++) arena.step(1 / 60);
+    expect(shots).toHaveLength(0); // holding fire while you find your feet
+    for (let i = 0; i < 60 * 3; i++) arena.step(1 / 60);
+    expect(shots.length).toBeGreaterThanOrEqual(2);
+    const { shot, hurtHp } = shots[0];
+    expect(hurtHp).toBe(20); // a heart
+    expect(shot.vz).toBeLessThan(0); // north, at you
+    expect(Math.hypot(shot.vx, shot.vy, shot.vz)).toBeCloseTo(40, 5);
+    expect(Math.hypot(shot.x - (ARENA.x - 2), shot.z - ARENA.z)).toBeGreaterThan(0.5); // out of his own body
+  });
+
+  it('holds his fire with a wall between you, and lets a squad fire one shot each 0.8 s', () => {
+    const hidden = setup();
+    hidden.commands.execute('arena');
+    hidden.commands.execute('spawn wall 0 -4 0'); // across, between you and him
+    hidden.commands.execute('spawn halmgubbe 0 100 1');
+    for (let i = 0; i < 60 * 4; i++) hidden.arena.step(1 / 60);
+    expect(hidden.shots).toHaveLength(0);
+    const squad = setup();
+    squad.commands.execute('arena');
+    for (let i = 0; i < 6; i++) squad.commands.execute('spawn halmgubbe 0 100 1');
+    for (let i = 0; i < 60 * (3 + 1.6 * 5); i++) squad.arena.step(1 / 60);
+    expect(squad.shots.length).toBeLessThanOrEqual(10 + 1); // one each 0.8 s
+    expect(squad.shots.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('puts you down where you stand when your health is gone, and up whole again, and leaves Däckad! to the village', () => {
+    const { arena, commands, health, knockdown, shots } = setup();
+    expect(arena.downYou()).toBe(false); // no arena: the village's knockout
+    commands.execute('arena');
+    commands.execute('spawn halmgubbe 0 100 1');
+    health.hp = 0;
+    expect(arena.downYou()).toBe(true);
+    expect(arena.downYou()).toBe(true); // asked every step while it lasts
+    for (let i = 0; i < 60 * 3; i++) arena.step(1 / 60);
+    expect(isDown(knockdown)).toBe(true); // lying, past the knockdown's own short lie
+    expect(health.hp).toBe(0);
+    const firedDown = shots.length;
+    for (let i = 0; i < 60 * 0.9; i++) arena.step(1 / 60);
+    expect(shots.length).toBe(firedDown); // nobody shoots you lying
+    for (let i = 0; i < 60 * 0.3; i++) arena.step(1 / 60);
+    expect(health.hp).toBe(100);
+    for (let i = 0; i < 60 * 1.8; i++) arena.step(1 / 60);
+    expect(shots.length).toBe(firedDown); // nor while you get up off the ground
+  });
+
+  it('runs a challenge round: cleared grounds, those downed stay down, won when all are', () => {
+    const { arena, commands, people } = setup();
+    commands.execute('arena');
+    commands.execute('spawn halmgubbe');
+    commands.execute('spawn bale');
+    commands.execute('arena challenge');
+    expect(people).toHaveLength(0);
+    expect(arena.obstacles.items).toHaveLength(0);
+    expect(arena.challenge).toBe('running');
+    commands.execute('spawn halmgubbe');
+    commands.execute('spawn halmgubbe');
+    damageFighter(people[0].fighter!, 100);
+    for (let i = 0; i < 60 * 6; i++) arena.step(1 / 60);
+    expect(people[0].fighter!.outS).toBe(Infinity); // still down, long past the 4 s he would get up in
+    expect(arena.challenge).toBe('running');
+    damageFighter(people[1].fighter!, 100);
+    arena.step(1 / 60);
+    expect(arena.challenge).toBe('won');
+  });
+
+  it('loses the round when they down you, and keeps lost hearts lost while it runs', () => {
+    const { arena, commands, health } = setup();
+    commands.execute('arena challenge');
+    commands.execute('spawn halmgubbe');
+    health.hp = 65; // three hearts and a bit
+    arena.step(1 / 60);
+    health.hp = 90; // healing on its own
+    arena.step(1 / 60);
+    expect(health.hp).toBe(80); // back to the top of the heart it was on, not past it
+    health.hp = 0;
+    arena.downYou();
+    expect(arena.challenge).toBe('lost');
+    commands.execute('arena off');
+    expect(arena.challenge).toBe(null);
+  });
+
+  it('ends a finished round with a plain arena, so its Halmgubbar shoot again', () => {
+    const { arena, commands, health, knockdown, shots } = setup();
+    commands.execute('arena challenge');
+    health.hp = 0;
+    arena.downYou();
+    for (let i = 0; i < 60 * 5; i++) arena.step(1 / 60); // up again
+    knockdown.t = Infinity; // on your feet: the game's loop runs the knockdown's clock, which this setup leaves out
+    commands.execute('arena');
+    expect(arena.challenge).toBe(null);
+    commands.execute('spawn halmgubbe 0 100 1');
+    for (let i = 0; i < 60 * 5; i++) arena.step(1 / 60);
+    expect(shots.length).toBeGreaterThan(0);
+  });
+
+  it('fires only facing you', () => {
+    const { arena, commands, shots, player } = setup();
+    commands.execute('arena');
+    commands.execute('spawn halmgubbe 0 100 1');
+    for (let i = 0; i < 60 * 2.9; i++) arena.step(1 / 60);
+    player.x = ARENA.x - 2; // straight behind him, just as fire opens: he has to turn round first
+    player.z = ARENA.z + 6;
+    for (let i = 0; i < 6; i++) arena.step(1 / 60);
+    expect(shots).toHaveLength(0);
   });
 });

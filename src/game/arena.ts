@@ -7,7 +7,9 @@
 // again or walking off the grounds end it, and the village comes back. Enemies that shoot back and fight, obstacles and
 // waves come later, as kinds of their own on the same fighter. `spawn bale` and `spawn wall` put obstacles on the grounds
 // (sim/obstacles.ts), which stop you, them and the shots, and which they walk round on paths from a grid over the
-// grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets.
+// grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets. A Halmgubbe spawned with a skill shoots
+// back: paintballs at you through the weapons' own shots, each hit a heart, and at none you go down where you stand.
+// `arena challenge` makes it a round: those downed stay down, you win when all are, and lose when you are.
 // Plain data and rules, no three.js or DOM: render/fighter-marks.ts draws the health bar and the birds.
 
 import { wrap } from '#world/math';
@@ -16,11 +18,14 @@ import type { Look } from './appearance-colours';
 import { type Car, CarMode } from './cars';
 import { command, group, int, num, optional } from './command-args';
 import { type Command, type Commands, refuse } from './commands';
+import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
-import { FIGHTER, newFighter, Team } from './sim/fighter';
+import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
+import { isDown, KNOCKDOWN, type Knockdown, knockDown } from './sim/knockdown';
 import { NavGrid } from './sim/nav-grid';
 import { type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
-import { WeaponId } from './sim/shots';
+import { aimAt, MUZZLE_M, WeaponId } from './sim/shots';
+import type { GunShot } from './sim/toy-guns';
 import type { GameState } from './state';
 
 /**
@@ -82,6 +87,47 @@ const STUCK_S = 1;
 const NO_WAY_HOLD_S = 1;
 /** with you standing this near his spot (m), as near as the crowd lets him come to you, he waits for you to step off */
 const SPOT_TAKEN_M = 0.9;
+/**
+ * A Halmgubbe with a skill (0 to 1) shoots back. Each pair is the number at skill 0 and at skill 1, blended between:
+ * one knob for reaction, aim and rate together (the systems design: one at 0.5 downs you standing in the open in about
+ * 13 s, a squad sooner, and a first peek shorter than his reaction draws no fire; he remembers you for BOT_FORGET_S,
+ * so peeks close together add up). His paintball flies at BOT_SHOT_MS, 0.25 s at 10 m: a strafe before it beats it more
+ * than a step after it is seen. A hit takes one heart
+ */
+const BOT_SHOT_MS = 40;
+const BOT_HIT_HP = HP_MAX / 5;
+/** between his shots (s), each × (1 ± BOT_FIRE_JITTER) */
+const BOT_FIRE_S = [2.3, 0.9] as const;
+const BOT_FIRE_JITTER = 0.2;
+/** from first seeing you to his first shot (s), plus up to BOT_REACT_JITTER_S */
+const BOT_REACT_S = [0.9, 0.3] as const;
+const BOT_REACT_JITTER_S = 0.2;
+/** out of his sight this long (s), he has to see you anew */
+const BOT_FORGET_S = 1.5;
+/** how much of your way he leads you by, as a share of where you will be when it gets there */
+const BOT_LEAD = [0.2, 0.9] as const;
+/** his aim's spread (rad, one standard deviation), and how much wider while he strafes */
+const BOT_SPREAD_RAD = [0.06, 0.015] as const;
+const BOT_STRAFE_SPREAD_K = 1.5;
+/**
+ * the whole squad fires one shot at a time, at least BOT_SQUAD_GAP_S apart (s): eight are no harder than two in the open,
+ * and never two balls at once, which can't both be dodged
+ */
+const BOT_SQUAD_GAP_S = 0.8;
+/** he fires only once he faces you this nearly (rad): no shots from the chest while he turns, and a turn to read */
+const BOT_FACING_RAD = (25 * Math.PI) / 180;
+/** he sees you this far at most (m), from his eyes to your chest (m above the ground) */
+const BOT_SIGHT_M = 60;
+const BOT_EYE_M = 1.55;
+const YOU_CHEST_M = 1.2;
+/** his paintball leaves this far ahead of him (m): out of his own body, which a shot would meet first */
+const BOT_MUZZLE_AHEAD_M = 0.6;
+/** the bots hold their fire this long after the arena or a round starts (s): time to see where they are and get to cover */
+const HOLD_FIRE_S = 3;
+/** downed in the arena, you lie this long before you get up whole (s) */
+const YOU_DOWN_S = 4;
+/** a heart's worth of health: in the challenge, health comes back only to the top of the heart you are on */
+const HEART_HP = HP_MAX / 5;
 /** at most this many paths are planned in a step, the rest a step later */
 const SEARCHES_PER_STEP = 2;
 /** strafing, held off his line by more than this (you in his way), he turns back from where he is (m) */
@@ -92,8 +138,19 @@ const LANE_STEP_M = 0.25;
 const MAX_BOTS = 8;
 /** the most health one can be spawned with */
 const MAX_HP = 1000;
-/** the word that ends the arena: `arena off` */
+/** the word that ends the arena, `arena off`, and the one that starts a challenge round, `arena challenge` */
 const ARENA_OFF = 'off';
+const ARENA_CHALLENGE = 'challenge';
+
+/** How a challenge round stands. */
+const ChallengeState = {
+  RUNNING: 'running',
+  /** every Halmgubbe down */
+  WON: 'won',
+  /** you down */
+  LOST: 'lost',
+} as const;
+type ChallengeState = (typeof ChallengeState)[keyof typeof ChallengeState];
 
 /** Why `arena` didn't switch it on. */
 const ARENA_REFUSAL = {
@@ -109,6 +166,10 @@ const ARENA_REFUSAL = {
 /** what the gun club says as it lends you the pickadoll for Halmgubben, and when he goes down */
 const START_LINE = "Halmgubben tål en hel dä. Ge'n bara, han ställer sej opp igen.";
 const UTSLAGEN_LINE = 'Halmgubben ä utslagen!';
+const CHALLENGE_LINE = 'Fäll alla halmgubbar innan di fäller dej!';
+const WON_LINE = 'Alla halmgubbar ä nere!';
+const LOST_LINE = 'Halmgubbarna fällde dej.';
+const YOU_DOWN_LINE = 'Du ä utslagen!';
 const END_LINE = 'The village is back: traffic, people and the police.';
 /** how long those lines stay in the toast (s) */
 const LINE_S = 3;
@@ -118,14 +179,21 @@ export interface ArenaDeps {
   commands: Pick<Commands, 'register'>;
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
   /** where you stand, and which way you face: an obstacle spawned with no place goes ahead of you */
-  player: { readonly x: number; readonly z: number; readonly h: number };
+  player: { readonly x: number; readonly z: number; h: number; readonly y: number };
   groundAt(x: number, z: number): number;
   /** the physics world once it has loaded, which the shots cast in: each obstacle gets a box in it */
   readonly physics: {
     addBlock(b: { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number }): number;
     removeBlock(handle: number): void;
   } | null;
-  game: Pick<GameState, 'started' | 'titleCardT'>;
+  game: Pick<GameState, 'started' | 'titleCardT' | 'inCar'>;
+  /** your health, which the Halmgubbars' hits take, and its hearts drawn again after the arena changes it */
+  health: { hp: number };
+  drawHealth(): void;
+  /** you knocked flat (sim/knockdown.ts): the arena keeps you down there when its bots down you */
+  knockdown: Knockdown;
+  /** a paintball at you from a bot's gun, which a hit on you takes `hurtHp` of your health with (Pickadoll.fireAtYou) */
+  fireAtYou(shot: Readonly<GunShot>, seed: number, hurtHp: number): void;
   /** every car in the village, to take the traffic out of */
   cars: readonly Car[];
   removeCar(c: Car): void;
@@ -151,6 +219,18 @@ interface Bot {
   n: Npc;
   /** how much he moves: 0 stands still, 1 strafes the whole lane at a jog (STRAFE_HALF_M, STRAFE_MS) */
   mobility: number;
+  /** how well he shoots back, 0 to 1; null for one who doesn't shoot at all */
+  skill: number | null;
+  /** how long he has seen you (s), and how long since he last did (s) */
+  seeS: number;
+  lostS: number;
+  /** how long from seeing you to his first shot, rolled each time he sees you anew (s) */
+  reactS: number;
+  /** until he can shoot again (s), and how long he has been ready and waiting for the squad's turn (s) */
+  fireS: number;
+  readyS: number;
+  /** strafing this step: his aim is wider */
+  isStrafing: boolean;
   /** his spot, which he strafes across (world, m): his place in the rows, moved off any obstacle */
   homeX: number;
   homeZ: number;
@@ -192,7 +272,12 @@ function homeOf(i: number, count: number): { x: number; z: number } {
   };
 }
 
-const _snap = { x: 0, z: 0 };
+const _snap = { x: 0, z: 0 },
+  _aim = { yaw: 0, pitch: 0 },
+  _shot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+
+/** The number at skill `t` (0 to 1) between a pair's two ends. */
+const lerp = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t;
 
 /** The arena, and the Halmgubbar and obstacles spawned on it while it is on. */
 export class Arena {
@@ -210,6 +295,23 @@ export class Arena {
   private readonly blockByObstacle = new Map<Obstacle, number>();
   /** the paths planned this step (SEARCHES_PER_STEP) */
   private searches = 0;
+  /** the challenge round, or null for the free arena */
+  private round: ChallengeState | null = null;
+  /** how long the round has run (s) */
+  private roundS = 0;
+  /** downed: how long you still lie there (s); 0 standing */
+  private youDownS = 0;
+  /** in a challenge, the most health can come back to: the top of the lowest heart you have been on */
+  private youTopHp = HP_MAX;
+  /** until the bots may open fire (s): HOLD_FIRE_S from a start */
+  private holdFireS = 0;
+  /** until the squad may fire its next shot (s): BOT_SQUAD_GAP_S after the last */
+  private squadGapS = 0;
+  /** where you stood a step ago, and how fast you go, which the bots lead you by (m, m/s) */
+  private youX = 0;
+  private youZ = 0;
+  private youVX = 0;
+  private youVZ = 0;
   /** the traffic the arena took out, to drive back in when it ends */
   private trafficTaken = 0;
 
@@ -219,10 +321,13 @@ export class Arena {
       help: 'the arena east of the range: the village switched off, for spawn to fill',
       details:
         'Puts you on foot on the grounds with the pickadoll lent. No traffic, people or police while it is on; ' +
-        'arena off, or walking off its grounds, brings the village back. spawn puts targets and obstacles on it.',
-      examples: ['arena', 'arena off'],
+        'arena off, or walking off its grounds, brings the village back. spawn puts targets and obstacles on it. ' +
+        'arena challenge starts a round on cleared grounds: those you down stay down, and it is won when all are, lost ' +
+        'when they down you.',
+      examples: ['arena', 'arena challenge', 'arena off'],
       run: words => {
-        if (words[0]?.toLowerCase() === ARENA_OFF) {
+        const word = words[0]?.toLowerCase();
+        if (word === ARENA_OFF) {
           if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'The arena is not on.');
           this.end();
           return END_LINE;
@@ -231,6 +336,14 @@ export class Arena {
         if (g.inRoom) return refuse(ARENA_REFUSAL.IN_ROOM, 'The arena is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
         this.start();
+        if (word === ARENA_CHALLENGE) {
+          this.beginRound();
+          return 'A challenge round: those you down stay down. spawn halmgubbe puts them on the grounds.';
+        }
+        if (this.round !== null) {
+          this.round = null; // the free arena again: its Halmgubbar get up, and shoot once you have found your feet
+          this.holdFireS = HOLD_FIRE_S;
+        }
         return 'In the arena: spawn halmgubbe puts one on it.';
       },
     });
@@ -243,17 +356,27 @@ export class Arena {
         examples: ['spawn halmgubbe 0.5', 'spawn bale', 'spawn wall -6 4 90'],
         subcommands: {
           [SpawnKind.HALMGUBBE]: command({
-            help: 'a Halmgubbe in the rows, with how much he moves and how much he takes',
+            help: 'a Halmgubbe in the rows: how much he moves, takes and shoots back',
             details:
               'mobility is from 0, standing still, to 1, strafing at a jog and turning back at random; health is how ' +
-              `much he takes before he goes utslagen (${FIGHTER.DUMMY_HP} when left out). Up to ${MAX_BOTS} at once, in rows of four.`,
-            examples: ['spawn halmgubbe', 'spawn halmgubbe 0.5', 'spawn halmgubbe 1 200'],
-            args: [optional(num('mobility', { min: 0, max: 1 })), optional(int('health', { min: 1, max: MAX_HP }))],
-            run: ({ mobility, health }) => {
+              `much he takes before he goes utslagen (${FIGHTER.DUMMY_HP} when left out); skill, from 0 to 1, has him shoot ` +
+              `back, quicker, truer and more often the higher it is (left out, he doesn't shoot). Up to ${MAX_BOTS} at once, in rows of four.`,
+            examples: [
+              'spawn halmgubbe',
+              'spawn halmgubbe 0.5',
+              'spawn halmgubbe 1 200',
+              'spawn halmgubbe 0.4 100 0.5',
+            ],
+            args: [
+              optional(num('mobility', { min: 0, max: 1 })),
+              optional(int('health', { min: 1, max: MAX_HP })),
+              optional(num('skill', { min: 0, max: 1 })),
+            ],
+            run: ({ mobility, health, skill }) => {
               if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
               if (this.bots.length >= MAX_BOTS)
                 return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_BOTS} at most.`);
-              this.spawnBot(mobility ?? 0, health ?? FIGHTER.DUMMY_HP);
+              this.spawnBot(mobility ?? 0, health ?? FIGHTER.DUMMY_HP, skill ?? null);
               return `Halmgubbe ${this.bots.length} on the grounds.`;
             },
           }),
@@ -277,6 +400,49 @@ export class Arena {
   /** how many Halmgubbar are on the grounds */
   get botCount() {
     return this.bots.length;
+  }
+
+  /** the challenge round, while there is one: running, won or lost; null in the free arena */
+  get challenge() {
+    return this.round;
+  }
+
+  /**
+   * Your health is gone. In the arena you go down where you stand, and get up whole a while later; in a challenge round
+   * that loses it. True when the arena has taken it, so the village's Däckad! (actions.ts) doesn't move you away.
+   */
+  downYou(): boolean {
+    if (!this.isOn || (this.g.game.inCar && this.youDownS <= 0)) return false; // in a car, the village's Däckad! as ever
+    if (this.youDownS > 0) return true;
+    this.youDownS = YOU_DOWN_S;
+    knockDown(this.g.knockdown, this.g.player, 0, 0);
+    if (this.round === ChallengeState.RUNNING) this.endRound(ChallengeState.LOST);
+    else this.g.toast(YOU_DOWN_LINE, LINE_S);
+    return true;
+  }
+
+  /** A challenge round on cleared grounds: the Halmgubbar spawned from now stay down once downed. */
+  private beginRound() {
+    const { g } = this;
+    while (this.bots.length) g.crowd.removeFighter(this.bots.pop()!.n);
+    this.clearObstacles();
+    this.round = ChallengeState.RUNNING;
+    this.roundS = 0;
+    this.holdFireS = HOLD_FIRE_S;
+    this.youTopHp = HP_MAX;
+    g.health.hp = HP_MAX;
+    g.drawHealth();
+    g.toast(CHALLENGE_LINE, LINE_S);
+  }
+
+  private endRound(state: ChallengeState) {
+    this.round = state;
+    const m = Math.floor(this.roundS / 60),
+      sec = Math.floor(this.roundS % 60);
+    this.g.toast(
+      `${state === ChallengeState.WON ? WON_LINE : LOST_LINE} ${m}:${String(sec).padStart(2, '0')}`,
+      LINE_S * 2,
+    );
   }
 
   /** the obstacle whose box in the physics world has this handle: what a shot hit, for its splat to stick to */
@@ -321,7 +487,7 @@ export class Arena {
           yaw = ahead ? g.player.h : ((turn ?? 0) * Math.PI) / 180; // facing h, the long side runs along (cos h, sin h)
         if (Math.hypot(x - ARENA.x, z - ARENA.z) > edge)
           return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
-        this.obstacles.add(kind, x, z, yaw);
+        this.obstacles.add(kind, x, z, yaw, g.groundAt(x, z));
         this.syncBlocks();
         return `A ${kind} on the grounds.`;
       },
@@ -333,6 +499,7 @@ export class Arena {
     g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing south, at the grounds
     if (this.isOn) return; // on already: only put back in front of them
     this.isOn = true;
+    this.holdFireS = HOLD_FIRE_S;
     g.wanted.clear();
     for (let i = g.cars.length - 1; i >= 0; i--) {
       const c = g.cars[i];
@@ -345,12 +512,20 @@ export class Arena {
   }
 
   /** One more Halmgubbe on the grounds: those there already walk to their new spots in the rows. */
-  private spawnBot(mobility: number, hp: number) {
+  private spawnBot(mobility: number, hp: number, skill: number | null) {
     const count = this.bots.length + 1,
-      home = homeOf(count - 1, count);
+      home = homeOf(count - 1, count),
+      staysDown = this.round === ChallengeState.RUNNING;
     this.bots.push({
-      n: this.g.crowd.addFighter(home.x, home.z, DUMMY_H, DUMMY_LOOK, newFighter(Team.TARGETS, hp)),
+      n: this.g.crowd.addFighter(home.x, home.z, DUMMY_H, DUMMY_LOOK, newFighter(Team.TARGETS, hp, staysDown)),
       mobility,
+      skill,
+      seeS: 0,
+      lostS: 0,
+      reactS: 0,
+      fireS: 0,
+      readyS: 0,
+      isStrafing: false,
       homeX: home.x,
       homeZ: home.z,
       laneW: 0,
@@ -421,15 +596,29 @@ export class Arena {
         );
   }
 
+  private clearObstacles() {
+    const { physics } = this.g;
+    if (physics) for (const handle of this.blockByObstacle.values()) physics.removeBlock(handle);
+    this.blockByObstacle.clear();
+    this.obstacles.clear();
+  }
+
+  /** Up again after the bots downed you, whole. */
+  private getUp() {
+    this.youDownS = 0;
+    for (const b of this.bots) b.seeS = 0; // each has to see you anew: no shot the moment you stand
+    this.g.health.hp = HP_MAX;
+    this.g.drawHealth();
+  }
+
   private end() {
     const { g } = this;
     if (!this.isOn) return;
     this.isOn = false;
     while (this.bots.length) this.g.crowd.removeFighter(this.bots.pop()!.n);
-    const { physics } = g;
-    if (physics) for (const handle of this.blockByObstacle.values()) physics.removeBlock(handle);
-    this.blockByObstacle.clear();
-    this.obstacles.clear(); // or they would stand in the village, unseen, still in the way
+    this.clearObstacles(); // or they would stand in the village, unseen, still in the way
+    this.round = null;
+    if (this.youDownS > 0) this.getUp();
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
     g.weapons.putBack();
     g.ended();
@@ -452,7 +641,123 @@ export class Arena {
     }
     this.syncBlocks(); // the physics world can load after the obstacles were spawned
     this.searches = 0;
+    this.squadGapS = Math.max(0, this.squadGapS - dt);
+    this.holdFireS = Math.max(0, this.holdFireS - dt);
+    this.youVX = (g.player.x - this.youX) / dt;
+    this.youVZ = (g.player.z - this.youZ) / dt;
+    if (Math.hypot(this.youVX, this.youVZ) > 20) this.youVX = this.youVZ = 0; // put somewhere, not running there
+    this.youX = g.player.x;
+    this.youZ = g.player.z;
+    this.stepYou(dt);
     for (const b of this.bots) this.stepBot(b, dt);
+    this.fireSquad();
+    if (this.round === ChallengeState.RUNNING) {
+      this.roundS += dt;
+      let isAllDown = this.bots.length > 0;
+      for (const b of this.bots) if (!isUtslagen(b.n.fighter!)) isAllDown = false;
+      if (isAllDown) this.endRound(ChallengeState.WON);
+    }
+  }
+
+  /** You, while the arena is on: kept down a while once downed, and in a challenge, lost hearts kept lost. */
+  private stepYou(dt: number) {
+    const { g } = this;
+    if (this.youDownS > 0) {
+      const k = g.knockdown;
+      if (k.t > KNOCKDOWN.FALL_S) k.t = KNOCKDOWN.FALL_S; // lying flat, until the time is up
+      this.youDownS -= dt;
+      if (this.youDownS <= 0) this.getUp();
+      return;
+    }
+    if (this.round !== ChallengeState.RUNNING) return;
+    this.youTopHp = Math.min(this.youTopHp, Math.ceil(g.health.hp / HEART_HP) * HEART_HP);
+    if (g.health.hp > this.youTopHp) {
+      g.health.hp = this.youTopHp;
+      g.drawHealth();
+    }
+  }
+
+  /** Whether the bots shoot now: you on foot and standing, and no round over. */
+  private get isOpenFire() {
+    return (
+      this.youDownS <= 0 &&
+      this.holdFireS <= 0 &&
+      !isDown(this.g.knockdown) &&
+      !this.g.game.inCar &&
+      (this.round === null || this.round === ChallengeState.RUNNING)
+    );
+  }
+
+  /** Who of the bots ready to shoot does, once the squad's gap allows: the one who has waited longest. */
+  private fireSquad() {
+    if (this.squadGapS > 0) return;
+    let next: Bot | null = null;
+    for (const b of this.bots) if (b.readyS > 0 && (!next || b.readyS > next.readyS)) next = b;
+    if (!next) return;
+    this.fire(next);
+    this.squadGapS = BOT_SQUAD_GAP_S;
+  }
+
+  /** One paintball from `b` at you: leading you by his skill's share, and spread by it. */
+  private fire(b: Bot) {
+    const { g } = this,
+      { n } = b,
+      skill = b.skill ?? 0;
+    b.readyS = 0;
+    b.fireS = lerp(BOT_FIRE_S, skill) * (1 + (this.rnd() * 2 - 1) * BOT_FIRE_JITTER);
+    const toX = g.player.x - n.x,
+      toZ = g.player.z - n.z,
+      flat = Math.hypot(toX, toZ) || 1,
+      mx = n.x + (toX / flat) * BOT_MUZZLE_AHEAD_M,
+      mz = n.z + (toZ / flat) * BOT_MUZZLE_AHEAD_M,
+      my = g.groundAt(n.x, n.z) + MUZZLE_M,
+      flyS = flat / BOT_SHOT_MS,
+      lead = lerp(BOT_LEAD, skill),
+      tx = g.player.x + this.youVX * flyS * lead,
+      tz = g.player.z + this.youVZ * flyS * lead,
+      ty = g.groundAt(g.player.x, g.player.z) + g.player.y + YOU_CHEST_M;
+    aimAt(BOT_SHOT_MS, mx, my, mz, tx, ty, tz, _aim);
+    const spread = lerp(BOT_SPREAD_RAD, skill) * (b.isStrafing ? BOT_STRAFE_SPREAD_K : 1),
+      yaw = _aim.yaw + this.gauss() * spread,
+      pitch = _aim.pitch + this.gauss() * spread,
+      across = Math.cos(pitch) * BOT_SHOT_MS;
+    _shot.x = mx;
+    _shot.y = my;
+    _shot.z = mz;
+    _shot.vx = Math.sin(yaw) * across; // yaw 0 north (-z), as the weapons aim
+    _shot.vy = Math.sin(pitch) * BOT_SHOT_MS;
+    _shot.vz = -Math.cos(yaw) * across;
+    g.fireAtYou(_shot, this.rnd(), BOT_HIT_HP);
+  }
+
+  /** One roll of a standard bell curve, from the arena's own rolls (Box–Muller). */
+  private gauss() {
+    return Math.sqrt(-2 * Math.log(1 - this.rnd())) * Math.cos(2 * Math.PI * this.rnd());
+  }
+
+  /** Whether `b` sees you, how long, and whether he is ready to shoot, for fireSquad. */
+  private aimBot(b: Bot, dt: number, isFree: boolean) {
+    const { g } = this,
+      { n } = b;
+    if (b.skill === null) return;
+    b.fireS -= dt;
+    const px = g.player.x,
+      pz = g.player.z,
+      eyeY = g.groundAt(n.x, n.z) + BOT_EYE_M,
+      chestY = g.groundAt(px, pz) + g.player.y + YOU_CHEST_M,
+      sees = Math.hypot(px - n.x, pz - n.z) < BOT_SIGHT_M && !this.obstacles.blocksLine(n.x, eyeY, n.z, px, chestY, pz);
+    if (sees) {
+      if (b.seeS === 0) b.reactS = lerp(BOT_REACT_S, b.skill) + this.rnd() * BOT_REACT_JITTER_S;
+      b.seeS += dt;
+      b.lostS = 0;
+    } else {
+      b.lostS += dt;
+      if (b.lostS > BOT_FORGET_S) b.seeS = 0;
+    }
+    const turn = Math.atan2(px - n.x, -(pz - n.z)) - n.h,
+      isFacing = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < BOT_FACING_RAD,
+      isReady = isFree && sees && isFacing && b.seeS >= b.reactS && b.fireS <= 0 && this.isOpenFire;
+    b.readyS = isReady ? b.readyS + dt : 0;
   }
 
   private stepBot(b: Bot, dt: number) {
@@ -466,6 +771,9 @@ export class Arena {
     b.wasOut = out;
     if (n.down || out || f.flinchS > 0) {
       b.path.length = 0; // knocked somewhere new: a fresh way back once he is up
+      b.readyS = 0;
+      b.isStrafing = false;
+      if (b.skill !== null) b.fireS = Math.max(b.fireS, b.reactS / 2); // a hit puts him off his aim a while
       return; // lying, or still stumbling from the last hit
     }
     if (moved > 1e-3 && moved < 1)
@@ -477,6 +785,8 @@ export class Arena {
     b.isReturning = back > (b.isReturning ? DUMMY_HOME_M : DUMMY_BACK_M);
     if (b.isReturning && !wasReturning) b.path.length = 0; // off his spot again: a way from where he is now
     let want = Math.atan2(this.g.player.x - n.x, -(this.g.player.z - n.z)); // facing you
+    b.isStrafing = !b.isReturning && b.mobility > 0;
+    this.aimBot(b, dt, !b.isReturning); // he shoots from his spot, not walking back to it
     if (b.isReturning) want = this.walkBack(b, spotX, b.homeZ, dt) ?? want;
     else if (Math.abs(n.x - b.homeX - b.off) > STRAFE_SLIP_M) {
       // held off his line (you in his way): he strafes on from where he stands, back the other way, or, pushed past his
