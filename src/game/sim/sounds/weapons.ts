@@ -653,10 +653,13 @@ const MISSILE_MIX: Mix = {
   positional: true,
   referenceM: 2,
   maxM: 80,
-  // a pod fires every half second and a rocket burns 1.2 s: three in the air at once, and the oldest goes for a fourth
-  maxVoices: 3,
+  // a pod fires every half second and a rocket burns 1.2 s: up to three in the air, the oldest's hiss going for a third.
+  // On the lowest tier: a phone has eight voices, and a loop is never taken for a one-shot of its own tier or one
+  // below, so on any higher one the burns with the helicopter's rotor would refuse its guns, launches, hits (world)
+  // and crashes. A hiss lost to a shot is heard as its burning out early
+  maxVoices: 2,
   cooldownS: 0,
-  priority: PRIORITY.OWN_ACTION,
+  priority: PRIORITY.AMBIENT,
 };
 
 function missileBurn(isHoming: boolean): Patch {
@@ -697,7 +700,7 @@ function missileLaunch(): Patch {
   b.layer('catch', 'catch-band', { attackS: 0.001, holdS: 0.01, releaseS: 0.06 }, 0.5, OUT);
   b.vary('whump-band', KNOB.CUTOFF_HZ, 0.1);
   b.vary('whump-amp', KNOB.DEPTH, 0.1);
-  return b.patch(false, { ...MISSILE_MIX, maxVoices: 2, cooldownS: 0.05 });
+  return b.patch(false, { ...MISSILE_MIX, maxVoices: 2, cooldownS: 0.05, priority: PRIORITY.OWN_ACTION });
 }
 
 /** Each missile's motor as it burns, by whether it homes. */

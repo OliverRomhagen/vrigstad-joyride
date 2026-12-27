@@ -25,11 +25,8 @@ import type { InputShares } from './voice';
 
 /** frames to wait before asking again for a loop the player wouldn't start (sound off, the voices full) */
 const RETRY_FRAMES = 30;
-/**
- * missiles whose motors are heard at once: three of each kind, as many as each kind's sound keeps voices for (a rocket
- * pod fires every half second and a rocket burns 1.2 s)
- */
-const MISSILES_HEARD = 6;
+/** missiles whose motors are heard at once: two of each kind, as many as each kind's sound keeps voices for */
+const MISSILES_HEARD = 4;
 
 /** What a missile's motor reads of its shot: where it is, how it moves, and whether it homes. */
 type MissileShot = Readonly<Pick<Shot, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'homing'>>;
@@ -99,6 +96,14 @@ export class WeaponSound {
       burn.voice.setInputs(burn.shares);
       burn.voice.moveTo(at);
     } else burn.voice = this.player.play(missileSound(!!shot.homing), burn.shares, at);
+  }
+
+  /**
+   * Once a frame: under the pause menu every missile's motor is let go, as the effects bus plays on there and the
+   * missiles stand still; one still burning as play goes on is heard again from there.
+   */
+  hold(paused: boolean) {
+    if (paused) for (const b of this.burns) if (b.shot) this.letGo(b);
   }
 
   // a burn no missile holds, or the oldest's: past MISSILES_HEARD, its sound has already stopped the oldest of its kind

@@ -1555,8 +1555,9 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
-      // an RC toy's missile's motor, heard while it burns (lab rc); a bounce cuts it, as the motor tumbles
-      if (s.burnS !== undefined && !s.isShard) this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS);
+      // an RC toy's missile's motor, heard while it burns (lab rc); a bounce cuts it for good, as the motor tumbles
+      if (s.burnS !== undefined && !s.isShard)
+        this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
       // in its first metre, which in first person is before your eyes, where solid balls would block the view
       if (

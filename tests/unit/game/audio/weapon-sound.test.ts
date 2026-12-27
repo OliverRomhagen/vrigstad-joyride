@@ -6,7 +6,7 @@ import { AmmoId } from '#game/sim/ammo';
 import { newGunHeat } from '#game/sim/gun-heat';
 import { HitKind, WEAPONS } from '#game/sim/shots';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { SOUNDS } from '#game/sim/sounds/library';
+import { SOUND, SOUNDS } from '#game/sim/sounds/library';
 import { WEAPON_SOUND } from '#game/sim/sounds/weapons';
 import { fakeContext } from './fake-context';
 
@@ -154,11 +154,45 @@ describe('WeaponSound: an RC helicopter’s missiles', () => {
     expect(voices).toHaveLength(2);
   });
 
-  it('gives a seventh missile the oldest one’s burn', () => {
+  it('gives a fifth missile the oldest one’s burn', () => {
     const { sound, voices, heard } = burnsOf();
-    const ms = Array.from({ length: 7 }, (_, i) => missile(i, 10));
+    const ms = Array.from({ length: 5 }, (_, i) => missile(i, 10));
     for (const m of ms) sound.missile(m, true);
     expect(voices[0].stopped).toBe(true);
-    expect(heard()).toHaveLength(6);
+    expect(heard()).toHaveLength(4);
+  });
+
+  it('lets every burn go under the pause menu, and hears one still burning again after it', () => {
+    const { sound, heard, voices } = burnsOf();
+    const m = missile(0, 10);
+    sound.missile(m, true);
+    sound.hold(false);
+    expect(heard()).toHaveLength(1);
+    sound.hold(true);
+    expect(heard()).toHaveLength(0);
+    sound.missile(m, true);
+    expect(heard()).toHaveLength(1);
+    expect(voices).toHaveLength(2);
+  });
+
+  it('leaves a phone’s voices to the helicopter’s guns, launches, hits and crashes with every burn and the rotor playing', () => {
+    const ctx = fakeContext();
+    const player = new SoundPlayer({
+      sounds: SOUNDS,
+      mixer: new Mixer(),
+      budget: 8,
+      rnd: () => 0.5,
+      makeContext: () => ctx.asContext,
+    });
+    player.unlock();
+    const at = { x: 0, y: 1, z: 0 };
+    for (const id of [SOUND.ROTOR_RC, SOUND.ROTOR_WHINE_RC, SOUND.ENGINE_VOLVO, SOUND.AMBIENCE_WIND])
+      expect(player.play(id, {}, at), id).not.toBeNull();
+    const sound = new WeaponSound(player);
+    for (const m of [missile(0, 10), missile(1, 10), missile(2, 10, true), missile(3, 10, true)])
+      sound.missile(m, true);
+    expect(player.state.voices).toBe(8);
+    for (const id of [SOUND.SLANG_TOY, SOUND.MISSILE_LAUNCH, SOUND.TOY_TICK, SOUND.CRASH_TOY])
+      expect(player.play(id, { [GAME_INPUT.IMPACT]: 0.5 }, at), id).not.toBeNull();
   });
 });
