@@ -8,7 +8,15 @@
 // checked against it as drawn, for the fights (toy-fights.ts).
 import { type Car, CarMode } from '#game/cars';
 import { AmmoId } from '#game/sim/ammo';
-import { type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from '#game/sim/toy-guns';
+import {
+  alongNose,
+  type GunShot,
+  type GunTimers,
+  gunShot,
+  newGunTimers,
+  stepGuns,
+  toyShotSeed,
+} from '#game/sim/toy-guns';
 import { shotPassesPlane } from '#game/sim/toy-hits';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import {
@@ -122,6 +130,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
   private readonly at: PlaneAt = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   private readonly firing: number[] = [];
   private readonly shot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  private readonly carry = { x: 0, y: 0, z: 0 }; // the plane's velocity, which its shots carry
 
   constructor(g: RemoteToysDeps) {
     this.g = g;
@@ -242,7 +251,12 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       if (far) continue;
       const mounted = s.guns[this.firing[k]],
         seed = toyShotSeed(s.seat, shots - s.owed); // the shot's number, as its player had it: its colour as there
-      this.g.fireShot(gunShot(this.at, v, mounted, this.g.rnd, this.shot), mounted.gun.sizeK, seed, s.ammo);
+      this.g.fireShot(
+        gunShot(this.at, alongNose(this.at, v, this.carry), mounted, this.g.rnd, this.shot),
+        mounted.gun.sizeK,
+        seed,
+        s.ammo,
+      );
     }
   }
 

@@ -39,7 +39,7 @@ describe('rc heli: hovering', () => {
   it('climbs on the collective and sinks below it', () => {
     const c = aloft();
     fly(c, stick({ lift: 1 }), 2);
-    expect(c.y).toBeGreaterThan(15);
+    expect(c.y).toBeGreaterThan(14.5);
     const y = c.y;
     fly(c, stick({ lift: -1 }), 2);
     expect(c.y).toBeLessThan(y - 2);
@@ -80,7 +80,7 @@ describe('rc heli: moving', () => {
     fly(straight, stick({ forward: 1 }), 20);
     fly(diagonal, stick({ forward: 1, side: 1 }), 20);
     expect(flat(straight)).toBeCloseTo(heliTopMs(RC_HELI), 1);
-    expect(heliTopMs(RC_HELI)).toBeCloseTo(10.9, 1);
+    expect(heliTopMs(RC_HELI)).toBeCloseTo(11.4, 1);
     expect(Math.hypot(diagonal.pitch, diagonal.roll)).toBeLessThanOrEqual(RC_HELI.TILT_MAX_RAD + 1e-9);
     expect(flat(diagonal)).toBeLessThan(flat(straight) * 1.01);
   });

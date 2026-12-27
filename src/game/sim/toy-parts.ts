@@ -89,7 +89,7 @@ export type ToyPart = ChassisPart | MotorPart | GunPart;
 /**
  * Every part there is. The four the two toys were made of before parts, chosen so that their builds give exactly the
  * numbers the toys had: the car 12 m/s² and 15 m/s (VEHICLE_SPECS.rc), the plane 7 m/s², 0.024 /m and a 7 m/s stall
- * (RC_PLANE). The helicopter's two give RC_HELI's 20 m/s² and 0.04 /m.
+ * (RC_PLANE). The helicopter's two, with its pair of guns, give RC_HELI's 19.2 m/s² and 0.037 /m.
  */
 export const TOY_PARTS: readonly ToyPart[] = [
   {
@@ -158,15 +158,16 @@ export const TOY_PARTS: readonly ToyPart[] = [
     ammo: null, // whatever any weapon fires: gegga, pang and dans, not fotanglar
     damage: 0.022, // 46 hits of pang shoot a trainer down: 3.55 s of a pair's every shot landing (13 a second)
   },
-  // two blades turning each way, so the toy doesn't spin under them; 8 N lifts the helicopter's 3.9 N twice over, and
-  // still 1.57 times over with a pair of guns on its mounts (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair)
+  // two blades turning each way, so the toy doesn't spin under them; 10 N lifts the helicopter's 5.1 N with its pair of
+  // guns on (0.06 kg and 0.0015 kg/m of drag each, 0.12 kg the pair) nearly twice over, so it climbs at about 3.8 m/s,
+  // and the 3.9 N of one without them 2.5 times over, at about 6 m/s
   {
     id: 'rotor',
     kind: ToyPartKind.MOTOR,
     name: 'Rotor',
     massKg: 0.1,
     dragKgPerM: 0.002,
-    thrustN: 8,
+    thrustN: 10,
     only: ToyMotion.HOVERS,
   },
 ];
@@ -190,7 +191,7 @@ export function sameBuild(a: ToyBuild | undefined, b: ToyBuild | undefined) {
   return sameParts(a, b) && buildAmmo(a) === buildAmmo(b);
 }
 
-/** The builds the toys by Torget stand as: the plane with a pair of gegga guns. */
+/** The builds the toys by Torget stand as: the plane and the helicopter each with a pair of gegga guns. */
 export const DEFAULT_BUILDS = {
   RC_CAR: { [ToySlot.CHASSIS]: 'buggy', [ToySlot.MOTOR]: 'can-motor' },
   RC_PLANE: {
@@ -199,7 +200,12 @@ export const DEFAULT_BUILDS = {
     [ToySlot.LEFT_MOUNT]: 'gegga-gun',
     [ToySlot.RIGHT_MOUNT]: 'gegga-gun',
   },
-  RC_HELI: { [ToySlot.CHASSIS]: 'heli', [ToySlot.MOTOR]: 'rotor' },
+  RC_HELI: {
+    [ToySlot.CHASSIS]: 'heli',
+    [ToySlot.MOTOR]: 'rotor',
+    [ToySlot.LEFT_MOUNT]: 'gegga-gun',
+    [ToySlot.RIGHT_MOUNT]: 'gegga-gun',
+  },
 } as const satisfies Record<string, ToyBuild>;
 
 /** The mounts in order: a chassis with one mount has the left. */

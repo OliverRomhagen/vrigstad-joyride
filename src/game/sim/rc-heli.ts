@@ -11,12 +11,15 @@ import type { PlaneWorld } from './rc-plane';
  * build of other parts (./toy-parts.ts) gets its thrust and drag from what it is made of, and the rest from here.
  */
 export const RC_HELI = {
-  /** m/s² the rotor pulls at full collective: twice the weight's 9.8, so a full stick climbs briskly */
-  THRUST_MS2: 20,
-  /** 1/m: drag is this times the speed squared (m/s²), so a full tilt levels out at about 11 m/s */
-  DRAG_PER_M: 0.04,
+  /**
+   * m/s² the rotor pulls at full collective: nearly twice the weight's 9.8, so a full stick climbs briskly; the default
+   * build's 10 N on its 0.52 kg, guns and all (./toy-parts.ts)
+   */
+  THRUST_MS2: 10 / 0.52,
+  /** 1/m: drag is this times the speed squared (m/s²), so a full tilt levels out at about 11.4 m/s; its 0.019 kg/m on 0.52 kg */
+  DRAG_PER_M: 0.019 / 0.52,
   GRAVITY_MS2: 9.8,
-  /** 1/s: how quickly the rotor's inflow damps a climb or a sink, so a full stick up climbs at about 4 m/s */
+  /** 1/s: how quickly the rotor's inflow damps a climb or a sink, so a full stick up climbs at about 3.8 m/s */
   VERT_DAMP_PER_S: 2.5,
   /**
    * the share of the weight the collective lets go of at full stick down, so it sinks at about 2.4 m/s: under

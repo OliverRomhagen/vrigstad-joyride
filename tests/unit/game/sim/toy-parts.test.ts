@@ -232,8 +232,8 @@ describe('toy parts: builds that are refused', () => {
     const heliChassis = TOY_PARTS.find(p => p.id === 'heli') as ToyPart,
       parts = [
         ...TOY_PARTS,
-        { ...heliChassis, id: 'lead-heli', massKg: 0.5 }, // 0.6 kg on 8 N: thrust 1.36 × its weight, climbing 1.4 m/s
-        { ...heliChassis, id: 'stout-heli', massKg: 0.48 }, // 0.58 kg: 1.41 × its weight, climbing 1.6 m/s
+        { ...heliChassis, id: 'lead-heli', massKg: 0.53 }, // 0.75 kg on 10 N: thrust 1.36 × its weight, climbing 1.4 m/s
+        { ...heliChassis, id: 'stout-heli', massKg: 0.5 }, // 0.72 kg: 1.42 × its weight, climbing 1.6 m/s
       ] as ToyPart[],
       heli = (chassis: string) => ({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.CHASSIS]: chassis });
     expect(buildToy(heli('lead-heli'), parts).refusal).toBe('too-heavy');

@@ -1,6 +1,6 @@
-// The guns on an RC toy (#703, lab rc): a gun on each of the plane's mounts, firing gegga, smaller than the player's.
-// When each gun fires, where its shot leaves and how fast, and where the pair's shots meet ahead of the plane, for the
-// aim's cross. The shot itself then flies, hits and splats as the player's do (./shots.ts), scaled by the gun's sizeK.
+// The guns on an RC toy (#703, lab rc): a gun on each of the plane's or the helicopter's mounts, firing gegga, smaller
+// than the player's. When each gun fires, where its shot leaves and how fast, and where the pair's shots meet ahead of
+// the toy, for the aim's cross. The shot itself then flies, hits and splats as the player's do (./shots.ts), scaled by the gun's sizeK.
 // Plain data and functions: no three.js, no DOM.
 import type { Rnd } from '#world/random';
 import { AMMOS, type Ammo, EffectKind } from './ammo';
@@ -39,20 +39,37 @@ export const TOY_AMMOS: readonly Ammo[] = AMMOS.map(a => ({
   effects: a.effects.filter(e => !HURTS.includes(e.kind)),
 }));
 
-/** m ahead of the plane where the two guns' lines meet, as it sees them: they are toed in towards it */
+/** m ahead of the toy where the two guns' lines meet, as it sees them: they are toed in towards it */
 const CONVERGE_M = 25;
 
-/**
- * Where each mount's gun is on the plane, in the plane's own frame as its mesh is drawn: m to the right, up from the
- * wheels' bottom and ahead (−z is the nose), at the muzzle. Under the wing, either side of its struts.
- */
-export const MUZZLE_AT: Readonly<Record<MountSlot, readonly [x: number, y: number, z: number]>> = {
-  [ToySlot.LEFT_MOUNT]: [-0.2, 0.255, -0.26],
-  [ToySlot.RIGHT_MOUNT]: [0.2, 0.255, -0.26],
-};
 type MountSlot = MountedGun['slot'];
+type Point = readonly [x: number, y: number, z: number];
 
-/** A plane's pose, as the sim has it: `y` GEAR_M above its wheels' bottom, as RcPlane's. */
+/**
+ * Where a toy's guns are: each mount's muzzle in the toy's own frame as its mesh is drawn (m to the right, up from its
+ * wheels' or skids' bottom, and ahead: −z is the nose), and how far its sim's `y` is above that bottom (m).
+ */
+export interface GunMounts {
+  readonly muzzles: Readonly<Record<MountSlot, Point>>;
+  readonly baseM: number;
+}
+
+/** The plane's guns: under the wing, either side of its struts; its `y` is GEAR_M above its wheels' bottom. */
+export const PLANE_GUNS: GunMounts = {
+  muzzles: { [ToySlot.LEFT_MOUNT]: [-0.2, 0.255, -0.26], [ToySlot.RIGHT_MOUNT]: [0.2, 0.255, -0.26] },
+  baseM: RC_PLANE.GEAR_M,
+};
+
+/**
+ * The helicopter's guns: either side of its cabin, their muzzles level with the bubble at the nose, their hoppers clear
+ * of the skids; its `y` is its skids' bottom.
+ */
+export const HELI_GUNS: GunMounts = {
+  muzzles: { [ToySlot.LEFT_MOUNT]: [-0.075, 0.085, -0.12], [ToySlot.RIGHT_MOUNT]: [0.075, 0.085, -0.12] },
+  baseM: 0,
+};
+
+/** A toy's pose, as the sim has it: `y` its mounts' `baseM` above its wheels' or skids' bottom. */
 interface Pose {
   x: number;
   y: number;
@@ -146,7 +163,7 @@ export function stepGuns(
   return n;
 }
 
-// the plane's own frame to the world's: roll about the nose, then pitch, then heading, as its mesh turns (YXZ)
+// the toy's own frame to the world's: roll about the nose, then pitch, then heading, as its mesh turns (YXZ)
 function toWorld(p: Pose, lx: number, ly: number, lz: number, out: Vec): Vec {
   const cr = Math.cos(-p.roll),
     sr = Math.sin(-p.roll),
@@ -166,8 +183,7 @@ function toWorld(p: Pose, lx: number, ly: number, lz: number, out: Vec): Vec {
 
 const _d = { x: 0, y: 0, z: 0 },
   _r = { x: 0, y: 0, z: 0 },
-  _u = { x: 0, y: 0, z: 0 },
-  _nose = { x: 0, y: 0, z: 0 };
+  _u = { x: 0, y: 0, z: 0 };
 
 /**
  * A look of its own for a shot fired from somewhere else than a gun in the hands (a bass box's, lab crews): drawn as a
@@ -192,19 +208,33 @@ export interface GunShot {
   vz: number;
 }
 
+/** The velocity of a toy at `p` flying `v` m/s along its nose, as a plane flies: into `out`. */
+export function alongNose(p: Pose, v: number, out: Vec): Vec {
+  toWorld(p, 0, 0, -v, out);
+  return out;
+}
+
 /**
- * The shot the gun `mounted` fires from a plane at `p` flying `v` m/s along its nose: from its muzzle, towards where
- * the pair's lines meet, within its spread (two rolls of `rnd`), at its speed plus the plane's. Written into `out`.
+ * The shot the gun `mounted` fires from a toy at `p` moving at `carry` (m/s), its guns where `mounts` says: from its
+ * muzzle, towards where the pair's lines meet, within its spread (two rolls of `rnd`), at its speed plus the toy's.
+ * Written into `out`.
  */
-export function gunShot(p: Pose, v: number, mounted: MountedGun, rnd: Rnd, out: GunShot): GunShot {
-  const [mx, my, mz] = MUZZLE_AT[mounted.slot],
+export function gunShot(
+  p: Pose,
+  carry: Readonly<Vec>,
+  mounted: MountedGun,
+  rnd: Rnd,
+  out: GunShot,
+  mounts: GunMounts = PLANE_GUNS,
+): GunShot {
+  const [mx, my, mz] = mounts.muzzles[mounted.slot],
     { gun } = mounted,
-    base = p.y - RC_PLANE.GEAR_M;
+    base = p.y - mounts.baseM;
   toWorld(p, mx, my, mz, _d);
   out.x = p.x + _d.x;
   out.y = base + _d.y;
   out.z = p.z + _d.z;
-  // the gun's line, in the plane's frame: from its muzzle to the point the pair meets, on the guns' height
+  // the gun's line, in the toy's frame: from its muzzle to the point the pair meets, on the guns' height
   const dx = -mx,
     dz = -CONVERGE_M - mz,
     len = Math.hypot(dx, dz),
@@ -213,25 +243,30 @@ export function gunShot(p: Pose, v: number, mounted: MountedGun, rnd: Rnd, out: 
   toWorld(p, dx / len, 0, dz / len, _d);
   toWorld(p, 1, 0, 0, _r);
   toWorld(p, 0, 1, 0, _u);
-  toWorld(p, 0, 0, -1, _nose);
-  out.vx = (_d.x + _r.x * a + _u.x * b) * gun.speedMs + _nose.x * v;
-  out.vy = (_d.y + _r.y * a + _u.y * b) * gun.speedMs + _nose.y * v;
-  out.vz = (_d.z + _r.z * a + _u.z * b) * gun.speedMs + _nose.z * v;
+  out.vx = (_d.x + _r.x * a + _u.x * b) * gun.speedMs + carry.x;
+  out.vy = (_d.y + _r.y * a + _u.y * b) * gun.speedMs + carry.y;
+  out.vz = (_d.z + _r.z * a + _u.z * b) * gun.speedMs + carry.z;
   return out;
 }
 
 /**
- * Where the guns' shots cross the plane's line, for a plane at `p` flying `v` m/s with `gun`'s muzzle speed: they are
- * toed in to meet CONVERGE_M ahead as the plane sees them, and carry its speed too, so they meet further ahead of where
- * it is now, dropped as far as a shot falls on the way. What stands there now is what they hit: the aim's cross is
- * drawn there. Written into `out`.
+ * Where the guns' shots cross the toy's line, for a toy at `p` moving at `carry` (m/s) with `gun`'s muzzle speed: they
+ * are toed in to meet CONVERGE_M ahead as the toy sees them, and carry its speed too, so they meet further on from
+ * where it is now, dropped as far as a shot falls on the way. What stands there now is what they hit: the aim's cross
+ * is drawn there. Written into `out`.
  */
-export function aimPoint(p: Pose, v: number, gun: Pick<MountedGun['gun'], 'speedMs'>, out: Vec): Vec {
-  const [, my] = MUZZLE_AT[ToySlot.LEFT_MOUNT],
+export function aimPoint(
+  p: Pose,
+  carry: Readonly<Vec>,
+  gun: Pick<MountedGun['gun'], 'speedMs'>,
+  out: Vec,
+  mounts: GunMounts = PLANE_GUNS,
+): Vec {
+  const [, my] = mounts.muzzles[ToySlot.LEFT_MOUNT],
     t = CONVERGE_M / gun.speedMs;
-  toWorld(p, 0, my, -(CONVERGE_M + v * t), out);
-  out.x += p.x;
-  out.y += p.y - RC_PLANE.GEAR_M - (GRAVITY_MS2 * t * t) / 2;
-  out.z += p.z;
+  toWorld(p, 0, my, -CONVERGE_M, out);
+  out.x += p.x + carry.x * t;
+  out.y += p.y - mounts.baseM + carry.y * t - (GRAVITY_MS2 * t * t) / 2;
+  out.z += p.z + carry.z * t;
   return out;
 }

@@ -34,7 +34,17 @@ import {
   stickToward,
   throwPlane,
 } from './sim/rc-plane';
-import { aimPoint, type GunShot, type GunTimers, gunShot, newGunTimers, stepGuns, toyShotSeed } from './sim/toy-guns';
+import {
+  aimPoint,
+  alongNose,
+  type GunShot,
+  type GunTimers,
+  gunShot,
+  HELI_GUNS,
+  newGunTimers,
+  stepGuns,
+  toyShotSeed,
+} from './sim/toy-guns';
 import { downedStick, hitToy, isImmune, stepHits, wornSpec } from './sim/toy-hits';
 import { RANGE_M, ToyKind } from './sim/toy-kinds';
 import {
@@ -298,9 +308,15 @@ export class RcLab {
   private readonly firing: number[] = []; // the guns that fire this step, reused
   private readonly shot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   private shotsFired = 0; // by the plane's guns, ever: the others in a room fire as many (net/toys.ts)
+  private readonly carry = { x: 0, y: 0, z: 0 }; // the velocity of the toy whose guns fire, which its shots carry
   // the helicopter (#703): its hover numbers, its stand, before the last step, and how it last came down
   readonly heli: RcHeli;
   private heliSpec: HeliSpec = heliSpecOf(built(DEFAULT_BUILDS.RC_HELI));
+  // its guns (#2116), and their timers, ammo and shots; the others in a room don't see it yet (#2089), so nor its shots
+  private heliGuns: readonly MountedGun[] = built(DEFAULT_BUILDS.RC_HELI).guns;
+  private heliGunTimers: GunTimers = newGunTimers(this.heliGuns);
+  private heliAmmo: AmmoId = built(DEFAULT_BUILDS.RC_HELI).ammo;
+  private heliShots = 0;
   private heliTop = heliTopMs(this.heliSpec); // m/s at full tilt, for the view widening with speed
   private readonly heliHome = { x: 0, z: 0, h: 0 };
   private heliBrokenT = 0;
@@ -424,9 +440,11 @@ export class RcLab {
     return hitToy(this.plane, ammo, gun, hits, seed, damages);
   }
 
-  /** Whether the toy you steer has guns, which the trigger fires: the plane, built with them. */
+  /** Whether the toy you steer has guns, which the trigger fires: the plane or the helicopter, built with them. */
   get gunsInHand(): boolean {
-    return this.now === ToyKind.PLANE && this.guns.length > 0;
+    return (
+      (this.now === ToyKind.PLANE && this.guns.length > 0) || (this.now === ToyKind.HELI && this.heliGuns.length > 0)
+    );
   }
 
   /**
@@ -604,8 +622,8 @@ export class RcLab {
 
   /**
    * Puts `build` on `kind`: the car's pull and top speed, the plane's flight and the steepest climb the mouse aims it at,
-   * the helicopter's hover. Refused (false) while you steer that toy, for a build that can't be made, for one that moves
-   * another way, and for a helicopter with guns, which nothing fires yet.
+   * the helicopter's hover, and the guns of either. Refused (false) while you steer that toy, for a build that can't be
+   * made, and for one that moves another way.
    */
   applyBuild(kind: ToyKind, build: ToyBuild): boolean {
     if (this.now === kind) return false;
@@ -613,9 +631,11 @@ export class RcLab {
     if (!n || n.motion !== MOTION_OF[kind]) return false;
     if (kind === ToyKind.CAR) this.car.T = carSpecOf(this.carBase, n);
     else if (kind === ToyKind.HELI) {
-      if (n.guns.length) return false;
       this.heliSpec = heliSpecOf(n);
       this.heliTop = heliTopMs(this.heliSpec);
+      this.heliGuns = n.guns;
+      this.heliGunTimers = newGunTimers(n.guns);
+      this.heliAmmo = n.ammo;
     } else {
       this.planeSpec = planeSpecOf(n);
       this.aimClimbMax = aimClimbMaxRad(this.planeSpec);
@@ -818,31 +838,72 @@ export class RcLab {
     this.fireGuns(dt);
   }
 
-  // the plane's guns, while you fly it and hold the trigger: each shot from its gun's muzzle, as the plane is after the step
+  // the guns of the toy you fly while you hold the trigger: the plane's, each shot from its gun's muzzle as the plane is
+  // after the step, or the helicopter's
   private fireGuns(dt: number) {
-    const held = this.now === ToyKind.PLANE && !this.plane.broken && !this.plane.downed && this.g.fireHeld,
-      n = stepGuns(this.gunTimers, this.guns, held, dt, this.firing);
+    const held = this.g.fireHeld,
+      planeHeld = held && this.now === ToyKind.PLANE && !this.plane.broken && !this.plane.downed,
+      n = stepGuns(this.gunTimers, this.guns, planeHeld, dt, this.firing);
     for (let k = 0; k < n; k++) {
       const mounted = this.guns[this.firing[k]],
         seed = toyShotSeed(this.standNow, this.shotsFired); // as the others in a room work it out: the same colour there
       this.g.fireShot(
-        gunShot(this.plane, this.plane.v, mounted, this.g.rnd, this.shot),
+        gunShot(this.plane, alongNose(this.plane, this.plane.v, this.carry), mounted, this.g.rnd, this.shot),
         mounted.gun.sizeK,
         seed,
         this.ammo,
       );
       this.shotsFired++;
     }
+    const heliHeld = held && this.now === ToyKind.HELI && this.heliWhole,
+      m = stepGuns(this.heliGunTimers, this.heliGuns, heliHeld, dt, this.firing);
+    if (!m) return;
+    const level = this.heliGunPose(this.heli, _heliGuns);
+    this.carry.x = this.heli.vx;
+    this.carry.y = this.heli.vy;
+    this.carry.z = this.heli.vz;
+    for (let k = 0; k < m; k++) {
+      const mounted = this.heliGuns[this.firing[k]];
+      this.g.fireShot(
+        gunShot(level, this.carry, mounted, this.g.rnd, this.shot, HELI_GUNS),
+        mounted.gun.sizeK,
+        toyShotSeed(this.standNow, this.heliShots),
+        this.heliAmmo,
+      );
+      this.heliShots++;
+    }
   }
 
   /**
-   * Where the aim's cross is drawn this frame, `alpha` of the way from the plane's last step to this one: where its guns'
-   * shots meet ahead of it. False while you don't fly it, it has no guns or it lies broken.
+   * Where the aim's cross is drawn this frame, `alpha` of the way from the toy's last step to this one, and the pose it
+   * is turned by into `turn`: where the guns' shots meet ahead of the plane or the helicopter you fly. False while you
+   * fly neither, it has no guns or it lies broken.
    */
-  aimMark(alpha: number, out: { x: number; y: number; z: number }): boolean {
+  aimMark(alpha: number, out: { x: number; y: number; z: number }, turn: FlyerPose): boolean {
+    if (this.now === ToyKind.HELI) {
+      if (!this.heliGuns.length || !this.heliWhole) return false;
+      const level = this.heliGunPose(this.heliPose(alpha, turn), turn);
+      this.carry.x = this.heli.vx;
+      this.carry.y = this.heli.vy;
+      this.carry.z = this.heli.vz;
+      aimPoint(level, this.carry, this.heliGuns[0].gun, out, HELI_GUNS);
+      return true;
+    }
     if (this.now !== ToyKind.PLANE || !this.guns.length || this.plane.broken) return false;
-    aimPoint(this.planePose(alpha, _plane), this.plane.v, this.guns[0].gun, out);
+    const p = this.planePose(alpha, turn);
+    aimPoint(p, alongNose(p, this.plane.v, this.carry), this.guns[0].gun, out);
     return true;
+  }
+
+  // the helicopter as its guns fire from it, into `out`: where it is, along its heading, but level. Its guns are on a
+  // gimbal, so the nose it dips to fly forward, and the roll of a sideways drift, don't throw its shots into the ground
+  private heliGunPose(p: Readonly<FlyerPose>, out: FlyerPose): FlyerPose {
+    out.x = p.x;
+    out.y = p.y;
+    out.z = p.z;
+    out.h = p.h;
+    out.pitch = out.roll = 0;
+    return out;
   }
 
   /** The steered toy as this frame draws it, `alpha` of the way from its last step to this one; false when you steer none. */
@@ -993,6 +1054,7 @@ export class RcLab {
         downed: plane.downed,
       },
       heliEvent: this.heliEvent,
+      heliShots: this.heliShots,
       heli: this.heliReport,
     };
   }
@@ -1102,12 +1164,15 @@ export class RcLab {
   private takeHeli() {
     this.copyHeliNow();
     this.aimYaw = this.heli.h;
+    const armed = this.heliGuns.length > 0,
+      fire = armed ? 'Click or X: fire · ' : '',
+      fireTouch = armed ? 'Fire: fire · ' : '';
     this.g.toast(
       this.aiming
-        ? 'Mouse: turn · W/S: forward and back · A/D: sideways · Space: up · Shift: down · E: put the remote down'
+        ? `Mouse: turn · ${fire}W/S: forward and back · A/D: sideways · Space: up · Shift: down · E: put the remote down`
         : this.g.coarse
-          ? 'Joystick: forward, back and turn · Up and Down: climb and sink · Use: put the remote down'
-          : 'Space: up · Shift: down · W/S: forward and back · A/D: turn · E: put the remote down',
+          ? `Joystick: forward, back and turn · Up and Down: climb and sink · ${fireTouch}Use: put the remote down`
+          : `Space: up · Shift: down · W/S: forward and back · A/D: turn · ${fire}E: put the remote down`,
       6,
     );
   }
@@ -1222,3 +1287,4 @@ function poseBetween(b: Readonly<FlyerPose>, p: Readonly<FlyerPose>, alpha: numb
 const MOTOR_RUNS = 0.1;
 const _plane: PlanePose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
 const _heli: FlyerPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+const _heliGuns: FlyerPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };

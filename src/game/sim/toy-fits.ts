@@ -2,7 +2,7 @@
 // as plain data per chassis, so a part can be drawn bolted on where it goes whatever chassis it is on. The motor fits
 // at the nose, the rear deck or the mast; the guns at the mounts, where sim/toy-guns.ts fires them from. Later slots
 // (the wing, the tail and the gear) are new ToySlot entries and a fit each here. No three.js, no DOM.
-import { MUZZLE_AT } from './toy-guns';
+import { type GunMounts, HELI_GUNS, PLANE_GUNS } from './toy-guns';
 import { ToySlot } from './toy-parts';
 
 /** Which way a part at a fit faces: a motor pulls from the nose, pushes from the back, or lifts from a mast. */
@@ -34,22 +34,24 @@ export interface Fit {
 export type FitSlot = Exclude<ToySlot, typeof ToySlot.CHASSIS>;
 type Fits = Readonly<Partial<Record<FitSlot, Fit>>>;
 
-/** A gun's fit: at the mount's muzzle, facing forwards, so what is drawn and where it fires from are one number. */
-const gunFit = (slot: typeof ToySlot.LEFT_MOUNT | typeof ToySlot.RIGHT_MOUNT): Fit => ({
-  at: MUZZLE_AT[slot],
+/**
+ * A gun's fit on a toy with its guns where `mounts` says: at the mount's muzzle, facing forwards, so what is drawn and
+ * where it fires from are one number.
+ */
+const gunFit = (mounts: GunMounts, slot: typeof ToySlot.LEFT_MOUNT | typeof ToySlot.RIGHT_MOUNT): Fit => ({
+  at: mounts.muzzles[slot],
   drive: FitDrive.PULL,
 });
 
 /**
  * Each chassis's fitting points, by its part id: one for each mount it has (TOY_PARTS's `mounts`), and the motor's.
- * The helicopter's mounts take no gun yet (RcLab refuses one), so it has no fit for them.
  */
 const CHASSIS_FITS: Readonly<Record<string, Fits>> = {
   // the nose's face, where the fuselage ends; the guns under the wing
   trainer: {
     [ToySlot.MOTOR]: { at: [0, 0.2, -0.35], drive: FitDrive.PULL },
-    [ToySlot.LEFT_MOUNT]: gunFit(ToySlot.LEFT_MOUNT),
-    [ToySlot.RIGHT_MOUNT]: gunFit(ToySlot.RIGHT_MOUNT),
+    [ToySlot.LEFT_MOUNT]: gunFit(PLANE_GUNS, ToySlot.LEFT_MOUNT),
+    [ToySlot.RIGHT_MOUNT]: gunFit(PLANE_GUNS, ToySlot.RIGHT_MOUNT),
   },
   // low on its belly skid, so the motor stands on a pylon over the wing, its blades clear of the wing and the ground
   glider: {
@@ -67,8 +69,12 @@ const CHASSIS_FITS: Readonly<Record<string, Fits>> = {
       stand: { heightM: 0.13, footM: 0.025, guarded: true },
     },
   },
-  // on the hump over the cabin, where the mast goes up
-  heli: { [ToySlot.MOTOR]: { at: [0, 0.185, -0.02], drive: FitDrive.LIFT } },
+  // on the hump over the cabin, where the mast goes up; the guns either side of the cabin
+  heli: {
+    [ToySlot.MOTOR]: { at: [0, 0.185, -0.02], drive: FitDrive.LIFT },
+    [ToySlot.LEFT_MOUNT]: gunFit(HELI_GUNS, ToySlot.LEFT_MOUNT),
+    [ToySlot.RIGHT_MOUNT]: gunFit(HELI_GUNS, ToySlot.RIGHT_MOUNT),
+  },
 };
 
 /** Where the part in `slot` fits on the chassis `chassis` (its part id): null when that chassis has no place for it. */

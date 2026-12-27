@@ -309,15 +309,14 @@ describe('rc lab: rebuilding the helicopter', () => {
     expect(lab.building).toBeNull();
   });
 
-  it('puts a hovering build on it, and refuses one with guns, which nothing fires', () => {
+  it('puts a hovering build on it, armed or not, and refuses one that moves another way', () => {
     const { lab } = setup();
     const lighter = { [ToySlot.CHASSIS]: 'heli', [ToySlot.MOTOR]: 'can-motor' };
     expect(lab.applyBuild(ToyKind.HELI, lighter)).toBe(true);
     expect(lab.buildOf(ToyKind.HELI)).toBe(lighter);
-    const armed = { ...DEFAULT_BUILDS.RC_HELI, [ToySlot.LEFT_MOUNT]: 'gegga-gun', [ToySlot.RIGHT_MOUNT]: 'gegga-gun' };
-    expect(lab.applyBuild(ToyKind.HELI, armed)).toBe(false);
     expect(lab.applyBuild(ToyKind.HELI, DEFAULT_BUILDS.RC_PLANE)).toBe(false);
     expect(lab.report.builds[ToyKind.HELI]).toEqual(lighter);
+    expect(lab.applyBuild(ToyKind.HELI, DEFAULT_BUILDS.RC_HELI)).toBe(true); // its own, with its pair of guns
   });
 });
 
@@ -355,11 +354,61 @@ describe('rc lab: the plane’s guns', () => {
 
   it('draws the aim’s cross ahead of the plane only while you fly it', () => {
     const { lab } = airborne(),
-      at = { x: 0, y: 0, z: 0 };
-    expect(lab.aimMark(1, at)).toBe(true);
+      at = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    expect(lab.aimMark(1, at, turn)).toBe(true);
     expect(at.x - lab.plane.x).toBeGreaterThan(20); // ahead, to the east
+    expect(turn.h).toBeCloseTo(lab.plane.h);
     lab.press();
-    expect(lab.aimMark(1, at)).toBe(false);
+    expect(lab.aimMark(1, at, turn)).toBe(false);
+  });
+});
+
+describe('rc lab: the helicopter’s guns', () => {
+  // hovering a few metres up beside its stand, facing east, its remote in your hand and the trigger let go
+  const hovering = () => {
+    const s = setup();
+    s.player.x = 0;
+    s.player.z = 3.6;
+    s.lab.press();
+    for (let i = 0; i < 60; i++) s.lab.step(DT, 0, 0, true); // Space: up
+    for (let i = 0; i < 30; i++) s.lab.step(DT, 0, 0, false);
+    return s;
+  };
+
+  it('fire only while you fly it and hold the trigger, level along its heading even as it dips its nose', () => {
+    const { lab, trigger, shots } = hovering();
+    expect(lab.steering).toBe(ToyKind.HELI);
+    expect(lab.gunsInHand).toBe(true);
+    expect(shots).toHaveLength(0);
+    trigger.held = true;
+    for (let i = 0; i < 60; i++) lab.step(DT, 1, 0, false); // forward: the nose goes down
+    expect(lab.heli.pitch).toBeLessThan(-0.2);
+    expect(shots.length).toBeGreaterThanOrEqual(13);
+    expect(lab.report.heliShots).toBe(shots.length);
+    expect(lab.toys.plane.shots).toBe(0); // the plane's count, which the others in a room fire as many of, stays
+    const s = shots[shots.length - 1].shot;
+    expect(s.vx).toBeGreaterThan(40); // east, at the gun's 45 m/s and the helicopter's own
+    expect(Math.abs(s.vy - lab.heli.vy)).toBeLessThan(1); // level: not thrown down by the dipped nose
+    lab.press(); // the remote down: no more
+    const n = shots.length;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+    expect(shots).toHaveLength(n);
+  });
+
+  it('draws the aim’s cross ahead of it while you fly it, and none unarmed', () => {
+    const { lab } = hovering(),
+      at = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 1, roll: 1 };
+    expect(lab.aimMark(1, at, turn)).toBe(true);
+    expect(at.x - lab.heli.x).toBeGreaterThan(20);
+    expect(turn.pitch).toBe(0); // turned level, as its guns fire
+    lab.press();
+    expect(lab.applyBuild(ToyKind.HELI, { [ToySlot.CHASSIS]: 'heli', [ToySlot.MOTOR]: 'rotor' })).toBe(true);
+    lab.take(ToyKind.HELI);
+    expect(lab.steering).toBe(ToyKind.HELI);
+    expect(lab.gunsInHand).toBe(false);
+    expect(lab.aimMark(1, at, turn)).toBe(false);
   });
 });
 
