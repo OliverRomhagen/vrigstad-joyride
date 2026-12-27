@@ -309,12 +309,12 @@ export interface MissileFlight {
 /**
  * How a missile looks and sounds (ShotFlare): a straight rocket a long streak, a homing one a short one, as its trail
  * shows its curve; each a puff of its paint as it leaves, and a burst of shards where it lands, the big splat that a
- * pea's isn't. The pop is the ärtpuffra's until the toys have sounds of their own (#2004).
+ * pea's isn't. It sounds its motor catching as it leaves; its burn is a loop of its own, which follows it (#2004).
  */
 const ROCKET_FLARE: Readonly<ShotFlare> = {
     streakM: 1.4,
     puffM: 0.3,
-    sound: WEAPON_SOUND.SLANG_ARTPUFFRA,
+    sound: WEAPON_SOUND.MISSILE_LAUNCH,
     shatterInto: 10,
   },
   HOMING_FLARE: Readonly<ShotFlare> = { ...ROCKET_FLARE, streakM: 0.6, shatterInto: 8 };

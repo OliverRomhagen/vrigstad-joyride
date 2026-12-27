@@ -6,6 +6,7 @@ import type { RcLab } from '#game/rc-lab';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND, SOUNDS, type SoundId } from '#game/sim/sounds/library';
 import { approachShare } from '#game/sim/sounds/siren';
+import { WEAPON_SOUND } from '#game/sim/sounds/weapons';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { FollowingLoop } from './following-loop';
 import { closingMs, type WorldPoint } from './place';
@@ -93,9 +94,10 @@ export class ToySound {
   private readonly whoosh: ToyLoop;
   private readonly rotor: ToyLoop;
   private readonly whine: ToyLoop;
+  private readonly shot: WorldPoint = { x: 0, y: 0, z: 0 };
 
   constructor(
-    player: Pick<SoundPlayer, 'play'>,
+    private readonly player: Pick<SoundPlayer, 'play'>,
     /** the ground's height at (x, z), in metres */
     private readonly groundAt: (x: number, z: number) => number,
     /** where the ears are: your head while you steer a toy (main.ts) */
@@ -106,6 +108,14 @@ export class ToySound {
     this.whoosh = new ToyLoop(player, SOUND.TOY_WHOOSH);
     this.rotor = new ToyLoop(player, SOUND.ROTOR_RC);
     this.whine = new ToyLoop(player, SOUND.ROTOR_WHINE_RC);
+  }
+
+  /** A gun on the plane or the helicopter you fly fired from its muzzle at (x, y, z). */
+  fired(x: number, y: number, z: number) {
+    this.shot.x = x;
+    this.shot.y = y;
+    this.shot.z = z;
+    this.player.play(WEAPON_SOUND.SLANG_TOY, {}, this.shot);
   }
 
   /** Once a frame. Under the pause menu the toys stand still and their motors sound on, quieted with the engine bus. */

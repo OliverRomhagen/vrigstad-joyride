@@ -177,3 +177,11 @@ describe('ToySound: the RC helicopter', () => {
     expect(playing(SOUND.ROTOR_RC)).toHaveLength(1);
   });
 });
+
+describe('ToySound: the guns', () => {
+  it('fires a toy gun’s shot where its muzzle is', () => {
+    const { started, sound } = hearing();
+    sound.fired(1, 2, 3);
+    expect(started).toMatchObject([{ id: SOUND.SLANG_TOY, at: [{ x: 1, y: 2, z: 3 }] }]);
+  });
+});

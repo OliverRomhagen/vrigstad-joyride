@@ -5,24 +5,46 @@
 // runs.
 import { AmmoId } from '#game/sim/ammo';
 import type { GunHeat } from '#game/sim/gun-heat';
-import { HitKind, type WeaponId } from '#game/sim/shots';
+import { HitKind, type Shot, type WeaponId } from '#game/sim/shots';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
+import { approachShare } from '#game/sim/sounds/siren';
 import {
   landSound,
   landWeight,
   MINIGUN_SOUND,
+  missileSound,
   SHATTER_SOUND,
   SHOT_SOUND,
   WEAPON_SOUND,
   type WeaponSoundId,
 } from '#game/sim/sounds/weapons';
-import type { WorldPoint } from './place';
+import { closingMs, type WorldPoint } from './place';
 import type { PlayingSound, SoundPlayer } from './player';
 import type { InputShares } from './voice';
 
 /** frames to wait before asking again for a loop the player wouldn't start (sound off, the voices full) */
 const RETRY_FRAMES = 30;
+/**
+ * missiles whose motors are heard at once: three of each kind, as many as each kind's sound keeps voices for (a rocket
+ * pod fires every half second and a rocket burns 1.2 s)
+ */
+const MISSILES_HEARD = 6;
+
+/** What a missile's motor reads of its shot: where it is, how it moves, and whether it homes. */
+type MissileShot = Readonly<Pick<Shot, 'x' | 'y' | 'z' | 'vx' | 'vy' | 'vz' | 'homing'>>;
+
+/** One missile's motor, heard while it burns. */
+interface Burn {
+  shot: MissileShot | null;
+  voice: PlayingSound | null;
+  /** which missile heard it was, counting from the first: the lowest is the oldest */
+  startedN: number;
+  readonly shares: InputShares;
+}
+
+/** ears at the world's middle, for a caller that gives none: no Doppler is right then, as nothing is placed */
+const NO_EARS: Readonly<WorldPoint> = { x: 0, y: 0, z: 0 };
 
 export class WeaponSound {
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
@@ -35,7 +57,66 @@ export class WeaponSound {
     [GAME_INPUT.TRIGGER]: 0,
   };
 
-  constructor(private readonly player: Pick<SoundPlayer, 'play'>) {}
+  private readonly burns: Burn[] = Array.from({ length: MISSILES_HEARD }, () => ({
+    shot: null,
+    voice: null,
+    startedN: 0,
+    shares: { [GAME_INPUT.APPROACH]: 0.5 },
+  }));
+  private burnsStarted = 0;
+
+  constructor(
+    private readonly player: Pick<SoundPlayer, 'play'>,
+    /** where the ears are, for how fast a missile comes or goes */
+    private readonly ears: () => Readonly<WorldPoint> = () => NO_EARS,
+  ) {}
+
+  /**
+   * Once a frame for each missile in the air (lab rc), from the step it leaves: its motor heard while it `burning`,
+   * carried with it and bent by how fast it comes or goes. Not burning (burnt out, landed, gone), it is let go. The
+   * same shot may be a missile again later: a new one is told apart by having been let go in between.
+   */
+  missile(shot: MissileShot, burning: boolean) {
+    let burn: Burn | null = null;
+    for (const b of this.burns) if (b.shot === shot) burn = b;
+    if (!burning) {
+      if (burn) this.letGo(burn);
+      return;
+    }
+    if (burn && !burn.voice) return; // refused, or taken for a sound that matters more: quiet until it burns out
+    if (burn?.voice?.isEnding) {
+      burn.voice = null;
+      return;
+    }
+    const at = this.place(shot.x, shot.y, shot.z);
+    if (!burn) {
+      burn = this.freeBurn();
+      burn.shot = shot;
+      burn.startedN = ++this.burnsStarted;
+    }
+    burn.shares[GAME_INPUT.APPROACH] = approachShare(closingMs(at, shot.vx, shot.vy, shot.vz, this.ears()));
+    if (burn.voice) {
+      burn.voice.setInputs(burn.shares);
+      burn.voice.moveTo(at);
+    } else burn.voice = this.player.play(missileSound(!!shot.homing), burn.shares, at);
+  }
+
+  // a burn no missile holds, or the oldest's: past MISSILES_HEARD, its sound has already stopped the oldest of its kind
+  private freeBurn(): Burn {
+    let oldest = this.burns[0];
+    for (const b of this.burns) {
+      if (!b.shot) return b;
+      if (b.startedN < oldest.startedN) oldest = b;
+    }
+    this.letGo(oldest);
+    return oldest;
+  }
+
+  private letGo(burn: Burn) {
+    burn.voice?.stop();
+    burn.voice = null;
+    burn.shot = null;
+  }
 
   /** A shot left `weapon` at (x, y, z): a pop for a gun, a whoosh for a throw. The minigun's are its motor's rattle. */
   fired(weapon: WeaponId, x: number, y: number, z: number) {
