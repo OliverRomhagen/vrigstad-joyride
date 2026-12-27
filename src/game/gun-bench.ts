@@ -187,7 +187,7 @@ const START_LINE = 'Start with the barrel.';
 export const TAKE_APART = {
   name: 'Ta isär',
   help: 'Every part but the body comes off onto the mat',
-  apart: 'Every part but the body is already off',
+  whyDisabled: 'Every part but the body is already off', // said while it's greyed out
 } as const;
 /** What a build that is no ready-made one is called. */
 export const OWN_BUILD_NAME = 'Eget bygge';

@@ -398,12 +398,13 @@ export class WorkshopScreen<T extends string, S extends string> {
           `<button type="button" class="g-close" data-act="${esc(l.id)}"${l.lang ? ` lang="${esc(l.lang)}"` : ''}${l.disabled?.() ? ` aria-disabled="true" aria-describedby="${this.live.id}"` : ''}>${esc(l.label)}</button>`,
       )
       .join('');
-    // each tool is described by a hidden line, so a greyed one says why it is, not only that it's dimmed
+    // each tool is described by a hidden line, so a greyed one says why it is, not only that it's dimmed; `hidden`, so
+    // a screen reader reads it only as the button's description, not again as text after it
     const tools = (this.g.tools ?? [])
       .map(t => {
         const off = !!t.disabled?.(),
-          whyId = `${this.live.id}-${t.id}`;
-        return `<button type="button" class="g-tool" data-act="${esc(t.id)}" title="${esc(t.help)}" aria-describedby="${esc(whyId)}"${off ? ' aria-disabled="true"' : ''}>${t.lang ? `<span lang="${esc(t.lang)}">${esc(t.label)}</span>` : esc(t.label)}</button><span class="g-sr" id="${esc(whyId)}">${esc(off ? (t.whyDisabled ?? t.help) : t.help)}</span>`;
+          whyId = `${this.g.root.id || 'workshop'}-tool-${t.id}`;
+        return `<button type="button" class="g-tool" data-act="${esc(t.id)}" title="${esc(t.help)}" aria-describedby="${esc(whyId)}"${off ? ' aria-disabled="true"' : ''}>${t.lang ? `<span lang="${esc(t.lang)}">${esc(t.label)}</span>` : esc(t.label)}</button><span hidden id="${esc(whyId)}">${esc(off ? (t.whyDisabled ?? t.help) : t.help)}</span>`;
       })
       .join('');
     this.view.innerHTML = `

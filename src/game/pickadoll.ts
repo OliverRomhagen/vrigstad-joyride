@@ -688,8 +688,10 @@ export class Pickadoll {
         codes: key.codes,
         ignoresRepeats: true, // the menus pick with these keys too: one held as a menu closes takes no slot
         press: () => {
-          // not while Q is down either: its tap would step on from the slot at once
+          // not while Q is down either: its tap would step on from the slot at once; nor behind an open screen, which
+          // takes 1-9 for itself but not 0, so the tenth slot's key would swap the gun in your hand behind it
           if (
+            !this.g.menuOpen &&
             !this.wheel.open &&
             this.wheelDownMs < 0 &&
             i < this.slots.length &&

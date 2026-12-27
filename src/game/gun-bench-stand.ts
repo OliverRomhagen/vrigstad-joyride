@@ -128,7 +128,7 @@ export class GunBenchStand {
           id: BenchTool.TAKE_APART,
           label: TAKE_APART.name,
           help: TAKE_APART.help,
-          whyDisabled: TAKE_APART.apart,
+          whyDisabled: TAKE_APART.whyDisabled,
           lang: 'sv',
           act: () => bench.takeApart(),
           disabled: () => bench.apart,
