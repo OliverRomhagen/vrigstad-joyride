@@ -8,8 +8,9 @@ import { SHOVEL } from './shovel';
 import { WeaponId } from './weapon-id';
 
 /**
- * the arena's middle, which a stage's places are from, where Halmgubben stands (world, m): open ground east of the range's earth bank, out of its line of
- * fire, with no house within 90 m. Its own spot, not one of the range's, so moving the range (#545) leaves it where it is
+ * the arena's middle, which a stage's places are from, where Halmgubben stands (world, m): open ground east of the
+ * range's earth bank, out of its line of fire, with no house within 90 m. Its own spot, not one of the range's, so
+ * moving the range (#545) leaves it where it is
  */
 export const ARENA = { x: 620, z: 50 };
 
