@@ -1012,7 +1012,7 @@ test.describe('game (index.html)', () => {
     // no traffic, nobody walking, and Halmgubben whole in front of you with the pickadoll in your hands
     await expect
       .poll(async () => (await state(page)).arena, { timeout: 60_000 })
-      .toMatchObject({ on: true, traffic: 0, people: 0, fighter: { hp: 100, outS: 0 } });
+      .toMatchObject({ on: true, traffic: 0, people: 0, bots: 1, fighter: { hp: 100, outS: 0 } });
     await expect.poll(async () => (await state(page)).held).toBe('pickadoll');
     // the trigger held: the mode faces you at him, so the gegga lands and takes his health
     await page.keyboard.down('KeyX');

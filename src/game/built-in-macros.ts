@@ -112,9 +112,16 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // he's utslagen; walking off its grounds brings the village back
   {
     name: 'arena',
-    lines: 'arena',
+    lines: 'arena; spawn halmgubbe',
     help: 'in the arena with the pickadoll lent: no traffic, people or police, and Halmgubben to shoot',
     showcase: true,
+  },
+  // the arena at a harder setting, as a macro of spawns: four Halmgubbar, from one standing still to one strafing at a
+  // jog with twice the health
+  {
+    name: 'arena-squad',
+    lines: 'arena; spawn halmgubbe 0; spawn halmgubbe 0.4; spawn halmgubbe 0.7; spawn halmgubbe 1 200',
+    help: 'in the arena against four Halmgubbar, from one standing still to one strafing quick and taking twice as much',
   },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
   {
