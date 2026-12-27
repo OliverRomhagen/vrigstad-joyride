@@ -1412,7 +1412,7 @@ const crouchControl = input.addControl({ codes: isMac ? [...CROUCH_KEY.OPTION_CO
 const crouchButton = $('p-crouch');
 let isCrouchKept = false;
 function keepCrouch(isKept: boolean) { isCrouchKept = isKept; crouchButton.setAttribute('aria-pressed', String(isKept)); }
-crouchButton.setAttribute('aria-keyshortcuts', isMac ? `${CROUCH_KEY.ARIA.OPTION} ${CROUCH_KEY.ARIA.KEY}` : CROUCH_KEY.ARIA.KEY);
+crouchButton.setAttribute('aria-keyshortcuts', CROUCH_KEY.ARIA);   // Z only: Option alone, which crouches on a Mac, is no shortcut to announce
 crouchButton.addEventListener('click', () => keepCrouch(!isCrouchKept));
 input.addControl({ codes: [BASS_BOX_KEYS.POWER.CODE], press: () => { const said = flipBassBox(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); } });   // K: the bass box's music off and on; no touch button, the pad is full in an EPA
 input.addControl({ codes: [BASS_BOX_KEYS.DOWN.CODE], press: () => { const said = turnBassBox(game.inCar ? game.pcar : null, -1); if (said) toast(said); } });   // , and .: its volume

@@ -31,6 +31,6 @@ export const CROUCH_KEY = {
   CODE: 'KeyZ',
   /** a Mac's Option */
   OPTION_CODES: ['AltLeft', 'AltRight'],
-  /** as aria-keyshortcuts names them */
-  ARIA: { KEY: 'Z', OPTION: 'Alt' },
+  /** as aria-keyshortcuts names it, on a Mac too: Option on its own isn't a shortcut a button can announce */
+  ARIA: 'Z',
 } as const;
