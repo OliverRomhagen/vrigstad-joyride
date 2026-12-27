@@ -380,6 +380,10 @@ const dist = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 // whoever stands by Knallen at night sees him only at the edge of it. Out of the woods
 // he never goes: a player outside them sees him stop at the treeline and watch, which is the point. He never attacks in
 // this version. Before sunrise he walks back to the camp, to where Dragen sits by day.
+// His disguise (#2444, the design in #2442): once he has followed or watched you a while without you looking at him, he
+// stands still as a copy of a tree near him, and between your looks creeps closer, always as himself: a tree never
+// moves, so whatever you catch moving is him. Turn round mid-creep and he freezes and stares, as he does now. Walk at the
+// tree and it turns back into him, and he bolts into the chase. He never changes while anyone can see him.
 
 /** What Draugr is doing. */
 export const DraugrState = {
@@ -392,6 +396,8 @@ export const DraugrState = {
   FLEE: 'flee', // running from them, tiring as he goes
   GONE: 'gone', // caught: vanished for the rest of the night
   HOME: 'home', // back to the camp before sunrise
+  DISGUISED: 'disguised', // standing still as a copy of a tree near him (`disguise`), while nobody looked
+  SNEAK: 'sneak', // walking, as himself and unseen, to the next spot he hides at, nearer the player (`goal`)
 } as const;
 export type DraugrState = (typeof DraugrState)[keyof typeof DraugrState];
 
@@ -420,6 +426,8 @@ export interface Draugr extends Spot {
   wind: number;
   /** the heading he flees along, picked again every FLEE_REPICK_S */
   fleeH: number;
+  /** the tree he stands as, an index into `DraugrDeps.trees`' triples; −1 when he's himself */
+  disguise: number;
 }
 
 /** What Draugr reads from the world. */
@@ -427,6 +435,13 @@ export interface DraugrDeps {
   /** the woods he walks: a polygon, flat [x, z, ...] */
   woods: number[];
   collide(o: Spot, r: number): boolean; // pushes o out of solids, the trunks included; true when it hit one
+  /** His disguise, left out where the deps don't give it (he then never hides): every tree drawn, flat
+   *  [x, z, scale, ...], the woods' among them, */
+  trees?: readonly number[];
+  /** whether any player can see (x, z) now (senses.ts's seenByAny over their cameras), */
+  seen?(x: number, z: number): boolean;
+  /** and whether he may stand as a tree at (x, z): off roads and paths, out of the water, clear of houses */
+  canHide?(x: number, z: number): boolean;
 }
 
 const SEE_M = 40; // he sees the player this far off, in every direction: he's the hunter (m)
@@ -477,8 +492,23 @@ const FLEE_TURN_RAD_S = 12; // he turns his back on you in a blink as he bolts (
 const TURN_RAD_S = 3,
   STUCK_S = 2,
   ARRIVED_M = 1;
+// His disguise: first guesses, for systems-designer to own
+const VIEW_CHECK_S = 0.2; // how often he asks whether anyone sees him (s): a ray or two per player
+const CHANGE_UNSEEN_S = 2; // he turns into a tree once nobody has looked at him for this long (s),
+const CREEP_UNSEEN_S = 1.5; // and creeps on to the next one after this long unlooked at as a tree (s)
+const HIDE_STEP_M = 6; // each creep brings him at most this much nearer (m),
+export const HIDE_NEAREST_M = TOO_NEAR_M + 1; // but he hides no nearer than this, so the creep there doesn't startle him (m)
+export const DISGUISED_NEAR_M = 8; // a player nearer than this to the tree startles him out of it: he bolts (m)
+const COPY_REACH_M = 15; // he copies the nearest tree within this (m),
+const TREE_GAP_M = 1.5; // and stands as one no nearer than this to another trunk (m): one tree too many, in a gap
+const HIDE_RINGS_M = [2, 4] as const, // where his spot won't do, he tries rings this far round it (m),
+  HIDE_RING_TRIES = 8; // this many spots on each
+export const DISGUISE_COOLDOWN_S = 20; // after a bolt, he stays himself this long (s): one round of it at a time
+const SNEAK_MS = 1.6; // his creep from tree to tree, unseen (m/s)
+const TREE_CELL_M = 10; // the cells he finds trees in (m)
 
 const _probe = { x: 0, z: 0 };
+const _near = { i: -1, d: 0 };
 
 /** Draugr in the woods: hidden by day, stalking by night. */
 export class DraugrStalker {
@@ -498,14 +528,23 @@ export class DraugrStalker {
     side: 1,
     wind: 1,
     fleeH: 0,
+    disguise: -1,
   };
   private sidleAtM = 0; // the distance he keeps from the player while he sidles (m)
   private onFootS = 0; // how long the player has been on foot (s)
   private readonly g: DraugrDeps;
   private readonly rnd = makeRnd(1913); // his own stream (AGENTS.md, rule 5)
+  // his disguise: whether anyone saw him at the last check, and how long nobody has (s), the s to the next check, and
+  // the s left before he may hide again after a bolt
+  private isSeen = true;
+  private unseenS = 0;
+  private checkS = 0;
+  private cooldownS = 0;
+  private readonly cells: TreeCells | null;
 
   constructor(g: DraugrDeps) {
     this.g = g;
+    this.cells = g.trees && g.seen ? treeCells(g.trees, g.woods) : null;
   }
 
   /** One step: `hour` is the clock's, `rise` and `set` the sun's that day (h), `player` where they are, or null when
@@ -516,6 +555,7 @@ export class DraugrStalker {
       home = out && hour < rise && hour >= rise - HOME_BEFORE_RISE_H;
     d.speed = 0;
     this.onFootS = onFoot ? this.onFootS + dt : 0;
+    this.cooldownS = Math.max(0, this.cooldownS - dt);
     if (!out) {
       this.reset(DraugrState.AWAY);
       return;
@@ -523,8 +563,11 @@ export class DraugrStalker {
     if (d.state === DraugrState.AWAY) this.reset(DraugrState.WANDER); // dusk: he leaves the camp
     if (d.state === DraugrState.GONE) return; // caught: nowhere till daybreak
     if (d.state !== DraugrState.FLEE) d.wind = Math.min(1, d.wind + dt / RECOVER_S);
-    // a chase runs its course first: he heads home once it ends, 30 m off
+    this.look(dt);
+    // a chase runs its course first: he heads home once it ends, 30 m off; a tree waits till nobody looks
+    if (home && d.state === DraugrState.DISGUISED && this.isSeen) return;
     if (home && d.state !== DraugrState.STARTLE && d.state !== DraugrState.FLEE) {
+      d.disguise = -1;
       d.state = DraugrState.HOME;
       this.walkTo(DRAGEN_AT_CAMP, HOME_MS, dt, false);
       return;
@@ -539,6 +582,7 @@ export class DraugrStalker {
     const playerDistM = player ? Math.hypot(player.x - d.x, player.z - d.z) : Infinity;
     if (playerDistM > FAR_M) {
       d.state = DraugrState.WANDER;
+      d.disguise = -1; // far past anyone's sight
       return;
     }
     if (d.state === DraugrState.HOME) d.state = DraugrState.WANDER; // a clock set back to the night: out again
@@ -552,6 +596,7 @@ export class DraugrStalker {
       case DraugrState.SKULK:
         this.face(p, dt);
         if (playerDistM < TOO_NEAR_M) this.startle();
+        else if (playerDistM <= SEE_M && this.mayHide()) this.hide(p, false);
         else if (playerDistM > SEE_M) {
           d.t -= dt;
           if (d.t <= 0) this.reset(DraugrState.WANDER);
@@ -565,9 +610,34 @@ export class DraugrStalker {
         break;
       case DraugrState.FOLLOW:
         if (playerDistM < TOO_NEAR_M) this.startle();
+        else if (this.mayHide()) this.hide(p, false);
         else if (playerDistM <= FOLLOW_TO_M || playerDistM > SEE_M) this.watch();
         else if (this.creep(dt)) this.walkTo(p, FOLLOW_MS, dt, true);
         else this.face(p, dt); // frozen mid-creep, looking at you
+        break;
+      case DraugrState.DISGUISED:
+        if (playerDistM < DISGUISED_NEAR_M) {
+          d.disguise = -1; // walked at: the tree turns back into him, and he bolts
+          this.cooldownS = DISGUISE_COOLDOWN_S;
+          this.startle();
+        } else if (playerDistM > SEE_M) {
+          d.t -= dt; // you went: once you're long gone, and nobody looks, he steps out and wanders again
+          if (d.t <= 0 && !this.isSeen) {
+            d.disguise = -1;
+            this.reset(DraugrState.WANDER);
+          }
+        } else {
+          d.t = LOSE_S;
+          if (this.unseenS >= CREEP_UNSEEN_S && playerDistM > HIDE_NEAREST_M + 1) this.hide(p, true);
+        }
+        break;
+      case DraugrState.SNEAK:
+        if (playerDistM < TOO_NEAR_M) this.startle();
+        else if (this.isSeen)
+          this.watch(); // caught mid-creep: he freezes and stares
+        else if (Math.hypot(d.goal.x - d.x, d.goal.z - d.z) < ARRIVED_M || d.stuckS > STUCK_S) {
+          if (!this.disguiseAt(p)) this.watch();
+        } else this.walkTo(d.goal, SNEAK_MS, dt, true);
         break;
       case DraugrState.STARTLE:
       case DraugrState.FLEE:
@@ -586,6 +656,91 @@ export class DraugrStalker {
         else this.flee(p, dt);
         break;
     }
+  }
+
+  // whether anyone sees him, asked every VIEW_CHECK_S while it matters: while he watches, follows or hides
+  private look(dt: number) {
+    const d = this.draugr,
+      { seen } = this.g;
+    if (!this.cells || !seen || !HIDING_STATES.has(d.state)) {
+      this.isSeen = true; // so nothing counts as unseen once it matters again
+      this.unseenS = 0;
+      this.checkS = 0;
+      return;
+    }
+    this.checkS -= dt;
+    if (this.checkS <= 0) {
+      this.checkS = VIEW_CHECK_S;
+      this.isSeen = seen(d.x, d.z);
+    }
+    this.unseenS = this.isSeen ? 0 : this.unseenS + dt;
+  }
+
+  // whether he may turn into a tree now: nobody has looked at him for a while, and he isn't just out of one
+  private mayHide() {
+    return this.cells !== null && this.cooldownS <= 0 && this.unseenS >= CHANGE_UNSEEN_S;
+  }
+
+  // to a tree: where he stands, if it will do and `onward` is false, or else at a spot nearby, `onward` one a creep
+  // nearer the player, walked to as himself
+  private hide(p: Spot, onward: boolean) {
+    const d = this.draugr,
+      gap = Math.hypot(p.x - d.x, p.z - d.z),
+      step = onward ? Math.min(HIDE_STEP_M, gap - HIDE_NEAREST_M) : 0,
+      cx = d.x + ((p.x - d.x) / gap) * step,
+      cz = d.z + ((p.z - d.z) / gap) * step;
+    if (!onward && this.disguiseAt(p)) return;
+    if (!this.hideSpotNear(cx, cz, p, onward)) {
+      if (onward) this.unseenS = 0; // nowhere nearer will do: he stays a tree, and tries again later
+      return;
+    }
+    d.disguise = -1;
+    d.state = DraugrState.SNEAK;
+    d.stuckS = 0;
+  }
+
+  // a spot to hide at near (cx, cz), into his goal: the spot itself first, unless `away` from where he stands, then rings round it
+  private hideSpotNear(cx: number, cz: number, p: Spot, away: boolean) {
+    const d = this.draugr;
+    if (!(away && Math.hypot(cx - d.x, cz - d.z) < ARRIVED_M) && this.canHideAt(cx, cz, p) >= 0) {
+      d.goal.x = cx;
+      d.goal.z = cz;
+      return true;
+    }
+    for (const r of HIDE_RINGS_M)
+      for (let k = 0; k < HIDE_RING_TRIES; k++) {
+        const a = d.h + (k / HIDE_RING_TRIES) * Math.PI * 2,
+          x = cx + Math.sin(a) * r,
+          z = cz - Math.cos(a) * r;
+        if (away && Math.hypot(x - d.x, z - d.z) < ARRIVED_M) continue;
+        if (this.canHideAt(x, z, p) < 0) continue;
+        d.goal.x = x;
+        d.goal.z = z;
+        return true;
+      }
+    return false;
+  }
+
+  // he becomes the tree nearest him, if where he stands will do; false if it won't
+  private disguiseAt(p: Spot) {
+    const d = this.draugr,
+      tree = this.canHideAt(d.x, d.z, p);
+    if (tree < 0) return false;
+    d.disguise = tree;
+    d.state = DraugrState.DISGUISED;
+    d.t = LOSE_S;
+    this.unseenS = 0;
+    return true;
+  }
+
+  // the tree he'd copy standing at (x, z), or −1 where he can't hide: in the woods, out of the light, off paths and
+  // roads, in a gap between trunks, with a tree to copy in reach and the player no nearer than HIDE_NEAREST_M
+  private canHideAt(x: number, z: number, p: Spot): number {
+    const { cells, g } = this;
+    if (!cells || !g.trees || Math.hypot(p.x - x, p.z - z) < HIDE_NEAREST_M) return -1;
+    if (!pointInPolygon(g.woods, x, z) || inLight(x, z) || (g.canHide && !g.canHide(x, z))) return -1;
+    nearestTree(cells, g.trees, x, z, COPY_REACH_M, _near);
+    return _near.i >= 0 && _near.d >= TREE_GAP_M ? _near.i : -1;
   }
 
   private startle() {
@@ -627,6 +782,7 @@ export class DraugrStalker {
     d.state = state;
     d.t = 0;
     d.stuckS = 0;
+    d.disguise = -1;
     if (state === DraugrState.AWAY) {
       d.x = d.goal.x = DRAGEN_AT_CAMP.x;
       d.z = d.goal.z = DRAGEN_AT_CAMP.z;
@@ -774,6 +930,66 @@ export class DraugrStalker {
 /** The mapped woods (flat [x, z, ...] outlines) that hold `at`, or null. */
 export function woodsAt(woods: readonly number[][], at: Spot): number[] | null {
   return woods.find(p => pointInPolygon(p, at.x, at.z)) ?? null;
+}
+
+// the states in which he may hide, or is hiding: those in which he has seen the player and keeps an eye on them
+const HIDING_STATES: ReadonlySet<DraugrState> = new Set([
+  DraugrState.WATCH,
+  DraugrState.SKULK,
+  DraugrState.FOLLOW,
+  DraugrState.DISGUISED,
+  DraugrState.SNEAK,
+]);
+
+/** The trees of his woods by TREE_CELL_M cell, made once: indices into the trees' triples. */
+interface TreeCells {
+  x0: number;
+  z0: number;
+  cols: number;
+  rows: number;
+  cells: number[][];
+}
+
+// the trees in (and just round) the woods' outline, by cell, so the nearest is found without looking at every tree
+function treeCells(trees: readonly number[], woods: readonly number[]): TreeCells {
+  const [bx0, bz0, bx1, bz1] = boxOf(woods),
+    x0 = bx0 - COPY_REACH_M,
+    z0 = bz0 - COPY_REACH_M,
+    cols = Math.max(1, Math.ceil((bx1 - bx0 + 2 * COPY_REACH_M) / TREE_CELL_M)),
+    rows = Math.max(1, Math.ceil((bz1 - bz0 + 2 * COPY_REACH_M) / TREE_CELL_M)),
+    cells: number[][] = Array.from({ length: cols * rows }, () => []);
+  for (let i = 0; i * 3 < trees.length; i++) {
+    const cx = Math.floor((trees[i * 3] - x0) / TREE_CELL_M),
+      cz = Math.floor((trees[i * 3 + 1] - z0) / TREE_CELL_M);
+    if (cx >= 0 && cz >= 0 && cx < cols && cz < rows) cells[cz * cols + cx].push(i);
+  }
+  return { x0, z0, cols, rows, cells };
+}
+
+// the tree nearest (x, z) within `reachM`, into `out` (its index, or −1, and its distance, m); ties to the lower index
+function nearestTree(
+  c: TreeCells,
+  trees: readonly number[],
+  x: number,
+  z: number,
+  reachM: number,
+  out: { i: number; d: number },
+) {
+  out.i = -1;
+  out.d = Infinity;
+  const ax = Math.max(0, Math.floor((x - reachM - c.x0) / TREE_CELL_M)),
+    bx = Math.min(c.cols - 1, Math.floor((x + reachM - c.x0) / TREE_CELL_M)),
+    az = Math.max(0, Math.floor((z - reachM - c.z0) / TREE_CELL_M)),
+    bz = Math.min(c.rows - 1, Math.floor((z + reachM - c.z0) / TREE_CELL_M));
+  for (let cz = az; cz <= bz; cz++)
+    for (let cx = ax; cx <= bx; cx++)
+      for (const i of c.cells[cz * c.cols + cx]) {
+        const d = Math.hypot(trees[i * 3] - x, trees[i * 3 + 1] - z);
+        if (d <= reachM && (d < out.d || (d === out.d && i < out.i))) {
+          out.i = i;
+          out.d = d;
+        }
+      }
 }
 
 /** Whether (x, z) is in the ring Knallen's lantern lights round the camp at night. */

@@ -4,12 +4,15 @@ import {
   CAMP,
   CAMP_H,
   CATCH_GRACE_S,
+  DISGUISE_COOLDOWN_S,
+  DISGUISED_NEAR_M,
   DRAGEN_AT_CAMP,
   DraugrStalker,
   DraugrState,
   EARLIEST_START_H,
   FIRE_AT_CAMP,
   FLEE_SAFE_M,
+  HIDE_NEAREST_M,
   HOME_BEFORE_RISE_H,
   KNALLEN_AT_CAMP,
   KnallenActivity,
@@ -441,5 +444,140 @@ describe('Draugr', () => {
       s.update(8 - HOME_BEFORE_RISE_H / 2, 8, 16, afar, true, DT);
     expect(s.draugr.state).toBe(DraugrState.HOME);
     expect(Math.hypot(s.draugr.x - DRAGEN_AT_CAMP.x, s.draugr.z - DRAGEN_AT_CAMP.z)).toBeLessThan(0.1);
+  });
+});
+
+describe("Draugr's disguise", () => {
+  // the square wood of the tests above, with a tree every 5 m, the camp's ring left clear
+  const W = 150,
+    woods = [CAMP.x - W, CAMP.z - W, CAMP.x + W, CAMP.z - W, CAMP.x + W, CAMP.z + W, CAMP.x - W, CAMP.z + W],
+    trees: number[] = [];
+  for (let x = -W + 2.5; x < W; x += 5)
+    for (let z = -W + 2.5; z < W; z += 5)
+      if (Math.hypot(x, z) > LANTERN_SAFE_M + 2) trees.push(CAMP.x + x, CAMP.z + z, 1);
+  const DT = 1 / 60;
+  const fromCamp = (d: { x: number; z: number }) => Math.hypot(d.x - CAMP.x, d.z - CAMP.z);
+  const nearestTrunk = (x: number, z: number) => {
+    let best = Infinity;
+    for (let i = 0; i < trees.length; i += 3) best = Math.min(best, Math.hypot(trees[i] - x, trees[i + 1] - z));
+    return best;
+  };
+  // a stalker whose `seen` answers `looking.now`, out of the lantern's light, and a player 22 m further out than him
+  const setUp = () => {
+    const looking = { now: true },
+      s = new DraugrStalker({ woods, collide: () => false, trees, seen: () => looking.now });
+    for (let i = 0; i < 60 * 30 && fromCamp(s.draugr) < LANTERN_SAFE_M; i++) s.update(22, 8, 16, null, true, DT);
+    const away = Math.atan2(s.draugr.x - CAMP.x, -(s.draugr.z - CAMP.z)),
+      player = { x: s.draugr.x + Math.sin(away) * 22, z: s.draugr.z - Math.cos(away) * 22 };
+    return { s, looking, player };
+  };
+  const gapTo = (d: { x: number; z: number }, p: { x: number; z: number }) => Math.hypot(d.x - p.x, d.z - p.z);
+
+  it('turns into a tree once nobody has looked at him for a while, in a gap between trunks, never near you', () => {
+    const { s, looking, player } = setUp();
+    looking.now = false;
+    for (let i = 0; i < 60 * 10 && s.draugr.state !== DraugrState.DISGUISED; i++) s.update(22, 8, 16, player, true, DT);
+    const d = s.draugr;
+    expect(d.state).toBe(DraugrState.DISGUISED);
+    expect(d.disguise).toBeGreaterThanOrEqual(0);
+    expect(nearestTrunk(d.x, d.z)).toBeGreaterThanOrEqual(1.5);
+    expect(gapTo(d, player)).toBeGreaterThanOrEqual(HIDE_NEAREST_M);
+    expect(fromCamp(d)).toBeGreaterThanOrEqual(LANTERN_SAFE_M);
+  });
+
+  it('never changes while you stare at him', () => {
+    const { s, player } = setUp(); // looking the whole time
+    for (let i = 0; i < 60 * 30; i++) {
+      s.update(22, 8, 16, player, true, DT);
+      expect(s.draugr.disguise).toBe(-1);
+      expect(s.draugr.state).not.toBe(DraugrState.DISGUISED);
+    }
+  });
+
+  it('creeps closer between your looks, as himself, and a tree never moves', () => {
+    const { s, looking, player } = setUp(),
+      start = gapTo(s.draugr, player);
+    let unseenS = 0,
+      last = { disguise: -1, x: 0, z: 0 };
+    for (let i = 0; i < 60 * 120; i++) {
+      looking.now = Math.floor(i / (60 * 4)) % 2 === 1; // 4 s away, 4 s looking, in turns
+      unseenS = looking.now ? 0 : unseenS + DT;
+      s.update(22, 8, 16, player, true, DT);
+      const d = s.draugr;
+      if (d.disguise !== last.disguise) expect(unseenS).toBeGreaterThan(0.2 - 1e-9); // only unseen, a check after you looked away
+      if (d.disguise >= 0 && d.disguise === last.disguise) expect([d.x, d.z]).toEqual([last.x, last.z]);
+      if (d.disguise >= 0) expect(d.state).toBe(DraugrState.DISGUISED);
+      expect(gapTo(d, player)).toBeGreaterThan(TOO_NEAR_M);
+      last = { disguise: d.disguise, x: d.x, z: d.z };
+    }
+    expect(gapTo(s.draugr, player)).toBeLessThan(start - 5);
+    expect(gapTo(s.draugr, player)).toBeGreaterThanOrEqual(HIDE_NEAREST_M - 0.5);
+  });
+
+  it('freezes and stares when you catch him mid-creep', () => {
+    const { s, looking, player } = setUp();
+    looking.now = false;
+    let sneaking = false;
+    for (let i = 0; i < 60 * 60 && !sneaking; i++) {
+      s.update(22, 8, 16, player, true, DT);
+      sneaking = s.draugr.state === DraugrState.SNEAK;
+    }
+    expect(sneaking).toBe(true);
+    looking.now = true;
+    for (let i = 0; i < 30; i++) s.update(22, 8, 16, player, true, DT);
+    expect(s.draugr.state).toBe(DraugrState.WATCH);
+    expect(s.draugr.disguise).toBe(-1);
+  });
+
+  it('bolts out of the tree when you walk at it, into the chase, and stays himself a while after', () => {
+    const { s, looking, player } = setUp();
+    looking.now = false;
+    for (let i = 0; i < 60 * 10 && s.draugr.state !== DraugrState.DISGUISED; i++) s.update(22, 8, 16, player, true, DT);
+    looking.now = true;
+    const d = s.draugr,
+      at = { x: d.x, z: d.z },
+      ux = (at.x - player.x) / gapTo(at, player),
+      uz = (at.z - player.z) / gapTo(at, player),
+      near = DISGUISED_NEAR_M - 1,
+      you = { x: at.x - ux * near, z: at.z - uz * near };
+    s.update(22, 8, 16, you, true, DT);
+    expect(d.state).toBe(DraugrState.STARTLE);
+    expect(d.disguise).toBe(-1);
+    for (let i = 0; i < 60; i++) s.update(22, 8, 16, you, true, DT);
+    expect(d.state).toBe(DraugrState.FLEE);
+    looking.now = false; // gone and unlooked at: still no tree till the cooldown runs out
+    for (let i = 0; i < 60 * (DISGUISE_COOLDOWN_S - 2); i++) {
+      s.update(22, 8, 16, player, true, DT);
+      expect(d.disguise).toBe(-1);
+    }
+  });
+
+  it('steps out of the tree before sunrise only while nobody looks', () => {
+    const { s, looking, player } = setUp();
+    looking.now = false;
+    for (let i = 0; i < 60 * 10 && s.draugr.state !== DraugrState.DISGUISED; i++) s.update(22, 8, 16, player, true, DT);
+    looking.now = true;
+    for (let i = 0; i < 15; i++) s.update(22, 8, 16, player, true, DT); // a check sees you looking: one every 0.2 s
+    const homeH = 8 - HOME_BEFORE_RISE_H / 2;
+    for (let i = 0; i < 60 * 5; i++) s.update(homeH, 8, 16, player, true, DT);
+    expect(s.draugr.state).toBe(DraugrState.DISGUISED);
+    looking.now = false;
+    for (let i = 0; i < 30; i++) s.update(homeH, 8, 16, player, true, DT);
+    expect(s.draugr.state).toBe(DraugrState.HOME);
+    expect(s.draugr.disguise).toBe(-1);
+  });
+
+  it('gives the same night twice from the same inputs', () => {
+    const trace = () => {
+      const { s, looking, player } = setUp(),
+        out: number[] = [];
+      for (let i = 0; i < 60 * 60; i++) {
+        looking.now = Math.floor(i / (60 * 3)) % 3 === 2;
+        s.update(22, 8, 16, player, true, DT);
+        if (i % 30 === 0) out.push(s.draugr.x, s.draugr.z, s.draugr.disguise);
+      }
+      return out;
+    };
+    expect(trace()).toEqual(trace());
   });
 });
