@@ -133,7 +133,8 @@ import { LAB_KEYS } from './weapon-keys';
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
 // The shot still leaves from you, not from the camera, so something close beside you can be in its way
 const CROSSHAIR_NDC_Y = 0.3, // how far above the middle of the screen, as a share of half its height; #lab-crosshair's top is the same point
-  SIGHT_M = 160; // the line of sight looks this far past you
+  SIGHT_M = 160, // the line of sight looks this far past you
+  IN_SIGHT_PAST_M = 4; // what a bass box's crosshair is on starts this far past you (m): past the car under you and the box
 // a weapon with a scope: aiming looks through it, from your eye, and the line of sight reaches further
 const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear of your own head
   SCOPE_CLEAR_M = 1.1, // and keeps this far back from a wall ahead: the camera draws nothing nearer than 0.8 m (stage.ts)
@@ -1725,23 +1726,21 @@ export class Pickadoll {
   }
 
   /**
-   * Where the line of sight through the middle of the view meets the ground, within SIGHT_M, written to `out`: false
-   * when it looks over the horizon or past SIGHT_M. A bass box's paint shots go down to it (lab crews).
+   * What the line of sight through the middle of the view meets past you, as the crosshair's target: the ground, a
+   * house, a person or a car, within SIGHT_M, written to `out`; false when it meets nothing, `out` then its far end. It
+   * starts IN_SIGHT_PAST_M past you, so the car under you and the box you stand at aren't it. A bass box's paint shots
+   * go to it (lab crews).
    */
-  groundInSight(out: { x: number; y: number; z: number }): boolean {
-    const l = this.g.fx.sightLine(0, this.line);
-    if (l.dy >= 0) return false;
-    for (let m = 1; m <= SIGHT_M; m++) {
-      const x = l.x + l.dx * m,
-        y = l.y + l.dy * m,
-        z = l.z + l.dz * m;
-      if (y > this.g.world.groundAt(x, z)) continue;
-      out.x = x;
-      out.y = y;
-      out.z = z;
-      return true;
-    }
-    return false;
+  crossInSight(out: { x: number; y: number; z: number }): boolean {
+    const l = this.g.fx.sightLine(0, this.line),
+      { player } = this.g,
+      pastM = Math.hypot(player.x - l.x, player.z - l.z) + IN_SIGHT_PAST_M,
+      hit = this.aimHit,
+      seen = sight(l.x, l.y, l.z, l.dx, l.dy, l.dz, pastM, pastM + SIGHT_M, this.world, hit);
+    out.x = hit.x;
+    out.y = hit.y;
+    out.z = hit.z;
+    return seen;
   }
 
   // on foot only: from a car you aim with the car's own camera. Up on a bass box you man (lab crews) the camera stays

@@ -97,8 +97,9 @@ const WAVE_AHEAD_M = 12;
  * size; drawn as streaks this long (m) */
 const PAINT_MS = 220;
 const PAINT_LOFT_RAD = 0.012;
-/** they dip down to where you look at the ground, at most this steeply (rad); looking over the horizon they loft */
+/** they go to what you look at, down at most this steeply (rad) and up at most this (rad) */
 const PAINT_DIP_MAX_RAD = 0.45; // the nearest land about 3 m out, clear of your own car
+const PAINT_RISE_MAX_RAD = 0.6; // onto a roof across the street, or a balcony
 const PAINT_SIZE_K = 0.7; // each a throw, as a minigun shot is, a little over its push
 const PAINT_STREAK_M = 2.2;
 /** the stream plays on the music's grid, a shot on each 32nd of its beat: a kick's own shot pomps, and of the rest every
@@ -152,7 +153,8 @@ export interface BassBoxSeatDeps {
   readonly aimYaw: number;
   /** the fire input is held */
   readonly firing: boolean;
-  /** where the middle of the view looks at the ground, written to `out`: false over the horizon. The paint shots go there */
+  /** what the middle of the view is on past you (the ground, a house, a person, a car), written to `out`, or its line's far
+   * end when it is on nothing, as the false answer says. The paint shots go there */
   lookingAt(out: { x: number; y: number; z: number }): boolean;
   /** the height (m) `car` is drawn at, its wheels' bottom: the cones stand BASS_BOX_SPEAKER.y over it */
   heightOf(car: Car): number;
@@ -563,13 +565,12 @@ export class CrewsLab {
       s.x = at.x + fx * out + Math.cos(heading) * side * BASS_BOX_CONE_APART_M;
       s.z = at.z + fz * out + Math.sin(heading) * side * BASS_BOX_CONE_APART_M;
       s.y = seat.heightOf(c) + BASS_BOX_SPEAKER.y; // as its music's speaker is (bass-boxes.ts), on a slope too
-      const to = this.lookAt,
-        pitch = seat.lookingAt(to)
-          ? Math.max(
-              -PAINT_DIP_MAX_RAD,
-              Math.min(PAINT_LOFT_RAD, Math.atan2(to.y - s.y, Math.hypot(to.x - s.x, to.z - s.z))),
-            )
-          : PAINT_LOFT_RAD,
+      const to = this.lookAt;
+      seat.lookingAt(to); // on nothing, the line's far end: the sky's tilt
+      const pitch = Math.max(
+          -PAINT_DIP_MAX_RAD,
+          Math.min(PAINT_RISE_MAX_RAD, Math.atan2(to.y - s.y, Math.hypot(to.x - s.x, to.z - s.z)) + PAINT_LOFT_RAD),
+        ),
         flat = Math.cos(pitch) * PAINT_MS;
       s.vx = fx * flat;
       s.vz = fz * flat;
