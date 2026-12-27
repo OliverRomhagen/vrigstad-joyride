@@ -186,9 +186,12 @@ export const MOVING_TARGETS: readonly MovingTarget[] = Object.values(MOVERS);
 
 /**
  * a slider's height, to the top of its board: below the lowest muzzle, EPA-lillebror's on foot (0.89 m), or his shot at
- * the bottom of a far board could catch the near slider on its way (m)
+ * the bottom of a far board could catch the near slider on its way. On flat ground that clears every line; the range's
+ * ground rises towards the targets, which takes some of it back: measured on it, his closest line to the far board clears
+ * the near slider by about 8 cm (at 0.85 m, by 3 cm; at the old 1 m it hit it by 12 cm). Measure again if the range or
+ * its ground moves (m)
  */
-export const SLIDER_HEIGHT_M = 0.85;
+export const SLIDER_HEIGHT_M = 0.8;
 /** a slider's board, square: smaller than a standing one, as a 1 m board would leave no post under it (m) */
 export const SLIDER_BOARD_M = 0.7;
 
