@@ -551,10 +551,13 @@ export class CrewsLab {
       n = PAINT_SHOTS_PER_BEAT;
     // a stall or a jump in the music fires nothing it missed
     if (!seat?.firing || !cannon || last === null || beat <= last || beat - last > 1) return;
+    const first = Math.floor(last * n) + 1,
+      end = Math.floor(beat * n);
+    if (first > end) return; // no shot falls in this step: no cast either
     // one cast a step: the camera and what it looks at don't move between this step's slots
     const to = this.lookAt;
     seat.lookingAt(to, c); // on nothing, the line's far end: the sky's tilt
-    for (let slot = Math.floor(last * n) + 1; slot <= Math.floor(beat * n); slot++) {
+    for (let slot = first; slot <= end; slot++) {
       // switched off, the box has no kick to throb with
       this.kickNow = false;
       if (!c.bassBoxOff) eachKick(cannon.kicks, (slot - 1) / n, slot / n, this.markKick);
