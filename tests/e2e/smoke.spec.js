@@ -728,19 +728,27 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await state(page)).devcon).toBe(false);
-    // the pointer lock is taken away (see beforeEach), so a drag turns the camera: a third of a turn at a time until he
-    // is out of sight, wherever he started
+    // the pointer lock is taken away (see beforeEach), so a drag turns the camera: a tenth of a turn at a time until he
+    // is behind you, wherever he started, and then held there. Turning on past him would bring him back into view and
+    // cut his creep to a tree short, which at CI's few frames a second it always did
     await expect
       .poll(
         async () => {
-          if ((await state(page)).knallen.draugr.disguised) return true;
-          await page.mouse.move(40, 180);
-          await page.mouse.down();
-          await page.mouse.move(390, 180, { steps: 6 });
-          await page.mouse.up();
+          const s = await state(page),
+            d = s.knallen.draugr;
+          if (d.disguised) return true;
+          // the camera looks along (sin yaw, −cos yaw), as a heading; how far off that he stands, seen from you (rad, 0 to π)
+          const a = Math.atan2(d.x - s.x, s.z - d.z) - s.yaw,
+            off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+          if (off < 2.4) {
+            await page.mouse.move(40, 180);
+            await page.mouse.down();
+            await page.mouse.move(145, 180, { steps: 4 });
+            await page.mouse.up();
+          }
           return false;
         },
-        { timeout: 60000, intervals: [2500] },
+        { timeout: 60000, intervals: [1000] },
       )
       .toBe(true);
     expect(errors).toEqual([]);
