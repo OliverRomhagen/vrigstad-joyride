@@ -39,7 +39,9 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
   <meta property="og:site_name" content="Vrigstad Joyride">
 </svelte:head>
 
-<div id="stage">
+<!-- Every link out of the game is a full page load (the root layout's beforeNavigate), so the router doesn't take it, nor
+     download the next page's code on a hover or a tap it would throw away: its hover and tap listeners return at once (#2257) -->
+<div id="stage" data-sveltekit-reload data-sveltekit-preload-data="off">
   <canvas id="gl" tabindex="0" aria-label="Game view: Vrigstad at street level"></canvas>
   <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
   <div id="ui">
