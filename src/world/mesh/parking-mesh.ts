@@ -1,10 +1,11 @@
 import '#world/three-legacy';
 import * as THREE from 'three';
-import { RoadClass, Surface, type WorldData } from '#world/data';
+import { type ParkingArea, RoadClass, Surface, type WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
 import { pointInPolygon } from '#world/polygon';
 import { roadLiftM } from '#world/roads';
 import {
+  clip,
   cutToTerrain,
   type GridLike,
   Part,
@@ -67,6 +68,45 @@ export class ParkingMesh {
   }
 }
 
+/** An area's surface as flat triangles [x, z × 3, ...], its holes left out. */
+function trianglesOf({ p, h = [] }: Pick<ParkingArea, 'p' | 'h'>) {
+  const v2 = (ring: number[]) => {
+    const pts: THREE.Vector2[] = [];
+    for (let i = 0; i < ring.length; i += 2) pts.push(new THREE.Vector2(ring[i], ring[i + 1]));
+    return pts;
+  };
+  const contour = v2(p);
+  const holes = h.map(v2);
+  const all = [...contour, ...holes.flat()];
+  return THREE.ShapeUtils.triangulateShape(contour, holes).flatMap(t => t.flatMap(i => [all[i].x, all[i].y]));
+}
+
+const triangle = (tris: readonly number[], t: number) => [0, 2, 4].map(k => [tris[t + k], tris[t + k + 1]]);
+
+/** What is left of flat triangles once the ones of `cover` are taken out of them. */
+function without(tris: readonly number[], cover: readonly number[]): number[] {
+  let left: number[][][] = [];
+  for (let t = 0; t < tris.length; t += 6) left.push(triangle(tris, t));
+  for (let t = 0; t < cover.length; t += 6) {
+    const c = triangle(cover, t);
+    const turn = Math.sign((c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) - (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]));
+    left = left.flatMap(poly => {
+      const outside: number[][][] = [];
+      let rest = poly;
+      for (let i = 0; i < 3; i++) {
+        const [p, q] = [c[i], c[(i + 1) % 3]];
+        const [a, b] = [(p[1] - q[1]) * turn, (q[0] - p[0]) * turn]; // positive on the triangle's side
+        const d = -a * p[0] - b * p[1];
+        outside.push(clip(rest, -a, -b, -d));
+        rest = clip(rest, a, b, d);
+        if (rest.length < 3) return [poly]; // they don't meet: left whole
+      }
+      return outside.filter(o => o.length >= 3);
+    });
+  }
+  return left.flatMap(o => o.slice(2).flatMap((r, k) => [o[0], o[k + 1], r].flat()));
+}
+
 /** The parking areas' surface and skirt triangles, wound outward. */
 export function parkingSurfaces(
   layout: Pick<StreetscapeLayout, 'lots'>,
@@ -75,21 +115,14 @@ export function parkingSurfaces(
 ): Soup {
   const out: Soup = { pos: [], part: [], src: [], surface: [], tone: [] };
   const lift = roadLiftM(RoadClass.SERVICE);
-  const v2 = (p: number[]) => {
-    const pts: THREE.Vector2[] = [];
-    for (let i = 0; i < p.length; i += 2) pts.push(new THREE.Vector2(p[i], p[i + 1]));
-    return pts;
-  };
   for (const lot of layout.lots) {
     const a = data.pa![lot.ai];
     const sf = a.sf ?? Surface.UNKNOWN;
     const src = SOURCES.indexOf(lot.source);
-    const contour = v2(a.p);
-    const holes = (a.h ?? []).map(v2);
-    const all = [...contour, ...holes.flat()];
-    const flat: number[] = [];
-    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, holes))
-      flat.push(all[i].x, all[i].y, all[j].x, all[j].y, all[k].x, all[k].y);
+    // what is laid on top of it, such as the paving at a shop's door, lies at the same height: they would flicker through each other
+    let flat = trianglesOf(a);
+    for (const over of layout.lots)
+      if (over.ai > lot.ai && data.pa![over.ai].forecourt) flat = without(flat, trianglesOf(data.pa![over.ai]));
     const cut = cutToTerrain(flat, heightfield);
     for (let t = 0; t < cut.length; t += 6) {
       const v = [0, 2, 4].map(o => [

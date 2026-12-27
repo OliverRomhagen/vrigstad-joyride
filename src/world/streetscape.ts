@@ -1441,6 +1441,23 @@ export interface GridLike {
   cellDetail?(i: number, j: number): number;
 }
 
+/** The part of a convex polygon of (u, v) points on one side of a line: where a·u + b·v + c >= 0. */
+export function clip(poly: number[][], a: number, b: number, c: number) {
+  const res: number[][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    const dp = a * p[0] + b * p[1] + c;
+    const dq = a * q[0] + b * q[1] + c;
+    if (dp >= 0) res.push(p);
+    if (dp >= 0 !== dq >= 0) {
+      const t = dp / (dp - dq);
+      res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return res;
+}
+
 /**
  * Cuts flat (x, z) triangles along the heightfield's triangles, so each piece lies inside one terrain triangle and is
  * planar on the ground. The terrain splits each grid cell along the diagonal from (i + 1, j) to (i, j + 1), as
@@ -1451,22 +1468,6 @@ export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] 
   const z0 = grid.sampleCoordZ(0);
   const cell = grid.sampleCoordX(1) - x0;
   const out: number[] = [];
-  const clip = (poly: number[][], a: number, b: number, c: number) => {
-    // keep a·u + b·v + c >= 0
-    const res: number[][] = [];
-    for (let i = 0; i < poly.length; i++) {
-      const p = poly[i];
-      const q = poly[(i + 1) % poly.length];
-      const dp = a * p[0] + b * p[1] + c;
-      const dq = a * q[0] + b * q[1] + c;
-      if (dp >= 0) res.push(p);
-      if (dp >= 0 !== dq >= 0) {
-        const t = dp / (dp - dq);
-        res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-      }
-    }
-    return res;
-  };
   for (let t = 0; t < tris.length; t += 6) {
     const uv = [0, 2, 4].map(k => [(tris[t + k] - x0) / cell, (tris[t + k + 1] - z0) / cell]);
     const i0 = Math.max(0, Math.floor(Math.min(uv[0][0], uv[1][0], uv[2][0])));
