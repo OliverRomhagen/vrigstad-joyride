@@ -69,7 +69,7 @@ export interface GameLoopDeps {
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
   pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch'>; // the player's arms and legs
-  /** whether you hold crouch down (Ctrl, Option or Z, or the touch button): you crouch on your feet, out of water */
+  /** whether you hold crouch down (Z, Option on a Mac, or the touch button): you crouch on your feet, out of water */
   crouching(): boolean;
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;

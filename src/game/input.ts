@@ -50,7 +50,7 @@ const GAME_KEYS: Record<string, 'action' | 'respawn' | 'rain' | 'toggleView' | '
 };
 // A module's control can't take the menus' and the dev console's keys either: they name their own (InputDeps.keyTaken).
 // Nor ⌘ itself (OS is ⌘ in older browsers): a key pressed with it held is the browser's or the system's, and on a Mac
-// its keyup never comes for a key let go while it is down. Ctrl and Alt can (crouch: Ctrl, or Option on a Mac): a
+// its keyup never comes for a key let go while it is down. Ctrl and Alt can (crouch: Option on a Mac): a
 // control on one makes it the game's (keydown, below). Alt is AltGr on many keyboards, which types: only a Mac's can.
 const MODIFIER_KEYS = /^(?:Meta|OS)(?:Left|Right)$/,
   CTRL_KEYS = /^Control(?:Left|Right)$/,
@@ -204,7 +204,7 @@ export class Input {
   private pinchD = 0; // the two touches' last distance apart (px); 0 until two are down
   private readonly controls: HeldControl[] = [];
   private readonly byCode = new Map<string, HeldControl>();
-  private isCtrlTaken = false; // a control holds on Ctrl (crouch), so keys pressed with it held are the game's too
+  private isCtrlTaken = false; // a control holds on Ctrl (none of the game's does now: car-keys.ts), so keys pressed with it held are the game's too
   private isAltTaken = false; // a control holds on Alt (crouch on a Mac, Option), so keys pressed with it are too
   private ctrlControl: HeldControl | null = null; // the control on Ctrl, if one took it
   private altControl: HeldControl | null = null; // the control on Alt, if one took it
@@ -232,8 +232,8 @@ export class Input {
       }
       if (this.g.menuKey(e)) return;
       // With Ctrl, Cmd or Alt held, a key is the browser's or the system's, unless a control takes that Ctrl or Alt
-      // itself (crouch): then it is the game's, and a key the game uses pressed with it is too, kept from the browser
-      // where a page can (Ctrl+R would respawn you and then reload). Ctrl+W, Ctrl+T and Ctrl+N it can't keep (car-keys.ts)
+      // itself (crouch's Option on a Mac): then it is the game's, and a key the game uses pressed with it is too, kept
+      // from the browser where a page can. On Ctrl, Ctrl+W, Ctrl+T and Ctrl+N it couldn't keep: so no control is (car-keys.ts)
       const isPlain = this.isGameKey(e),
         isGameModifier = isPlain && (e.ctrlKey || e.altKey);
       if (isPlain) this.retakeModifiers(e);
@@ -495,8 +495,8 @@ export class Input {
   }
 
   /**
-   * Whether a key pressed with these modifiers is the game's: with none, or only those a control took (crouch's Ctrl,
-   * or Option on a Mac). With ⌘, or Ctrl or Alt that no control took, it is the browser's or the system's.
+   * Whether a key pressed with these modifiers is the game's: with none, or only those a control took (crouch's Option
+   * on a Mac). With ⌘, or Ctrl or Alt that no control took, it is the browser's or the system's.
    */
   isGameKey(e: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'altKey'>) {
     return !(e.metaKey || (e.ctrlKey && !this.isCtrlTaken) || (e.altKey && !this.isAltTaken));

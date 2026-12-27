@@ -189,8 +189,8 @@ export class MenuPlate {
         return true;
       }
     } // Enter is labelled on Spara, so it saves wherever focus is
-    if (e.code === PETS_KEY && !e.repeat && hasPets) {
-      e.preventDefault(); // Ctrl held to crouch: not the browser's Print
+    // not with Ctrl or ⌘ held: Ctrl+P and ⌘P stay the browser's Print. Option is crouch's on a Mac, so P opens them then
+    if (e.code === PETS_KEY && !e.repeat && hasPets && !e.ctrlKey && !e.metaKey) {
       if (this.kind === 'pets') this.closeMenu();
       else openPets();
       return true;
