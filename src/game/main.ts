@@ -1629,10 +1629,10 @@ if (lab.on('rc')) labLoad(Promise.all([import('./ring-run'), import('./sim/ring-
 // rules in knallen-round.ts, the meshes in render/knallen-meshes.ts)
 let knallenLab: KnallenLab | null = null;
 if (lab.on('knallen')) labLoad(Promise.all([import('./knallen-lab'), import('./render/knallen-meshes')])).then(([m, r]) => {
-  // Draugr's disguise: he changes only while nobody sees him, which is your camera's view, past the trunks and houses
+  // Draugr's disguise: he changes only while nobody sees him, which is your camera's view, past the houses, fences, cars and the ground to the top of the tallest tree (knallen-lab.ts); not the trees, which aren't in the physics world
   const eye = { x: 0, z: 0, h: 0, halfFovRad: 0 }, views = [eye], noViews: never[] = [], dir = new THREE.Vector3();
   const knallenViews = () => { if (places.inside) return noViews; camera.getWorldDirection(dir); eye.x = camera.position.x; eye.z = camera.position.z; eye.h = Math.atan2(dir.x, -dir.z); eye.halfFovRad = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect); return views; };   // across the screen: the vertical fov widened by the aspect
-  const run = new m.KnallenLab({ data: D, roads, collide, inWater, clock: dayClock, walkOffset, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar, trees: allTreeSpots, views: knallenViews, clearLine: physicsClearLine(() => rapierLab?.world ?? null, groundAt), treeStanding: i => treeStanding(i) });
+  const run = new m.KnallenLab({ data: D, roads, collide, inWater, clock: dayClock, walkOffset, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar, trees: allTreeSpots, views: knallenViews, clearLine: physicsClearLine(() => rapierLab?.world ?? null, groundAt, m.TALLEST_TREE_M), treeStanding: i => treeStanding(i) });
   run.step(0);   // its pose for this hour now, not the placeholder it's made with, so its first frame isn't drawn at the camp
   const meshes = new r.KnallenMeshes({ scene, doc: document, groundAt, pose: run.pose, draugr: run.stalker.draugr, now: () => loop.drawnS, trees: drawnTrees, calmMotion });
   knallenLab = run;

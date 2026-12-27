@@ -32,6 +32,14 @@ const KERB_CLEAR_M = 0.3, // Dragen keeps this far off a carriageway's edge (m),
 // past this, in the dark of the woods, nobody counts as seeing him (m): far enough that a tree too many, its scarf
 // lost in the dark, isn't something to pick out
 const SEEN_FAR_M = 60;
+/**
+ * How far above Draugr's spot the line of sight to him ends (m): the top of the tallest tree drawn, a spruce of scale
+ * 1.5 (`treeSpots`' largest in main.ts) stretched up to 1.15 (world-meshes.ts's `addTrees`), 12.5 m × 1.5 × 1.15. What
+ * blocks the line stands on the ground (a rise, a house, a fence, a car), so it blocks every lower line too: when the
+ * line to the top is blocked, the whole tree he stands as is out of sight. One to his chest could be blocked while the
+ * crown shows above it, and the tree would vanish in full view.
+ */
+export const TALLEST_TREE_M = 22;
 const _stand = { x: 0, z: 0 },
   _seenAt = { x: 0, z: 0 };
 
@@ -51,7 +59,8 @@ export interface KnallenLabDeps {
   trees: readonly number[];
   /** each player's camera, in a buffer made once (empty when nobody is out to see), for whether anyone sees Draugr */
   views(): readonly Readonly<PlayerView>[];
-  /** the line of sight from a camera, past the trunks and the houses (police-sight.ts's physicsClearLine) */
+  /** the line of sight from a camera to `TALLEST_TREE_M` above Draugr's spot, past the houses, fences, cars and the
+   *  ground; not the trees, which aren't in the physics world (police-sight.ts's physicsClearLine) */
   clearLine: ClearLine;
   /** whether tree `i` of `trees` still stands, not snapped by a car */
   treeStanding(i: number): boolean;

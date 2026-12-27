@@ -249,6 +249,12 @@ describe('physicsClearLine', () => {
     expect(physicsClearLine(() => world(null).physics, flat)(0, 0, 0, -30)).toBe(true);
   });
 
+  it('ends the line as high above the ground as it is asked to', () => {
+    const { physics, casts } = world(null);
+    expect(physicsClearLine(() => physics, flat, 22)(0, 0, 0, -30)).toBe(true);
+    expect(casts[0].slice(3)).toEqual([0, 32, -30]); // the ground's 10 m and the 22 asked for
+  });
+
   it('sees the car the player sits in, but not past a parked one', () => {
     expect(physicsClearLine(() => world(SurfaceKind.CAR, 0, -28).physics, flat)(0, 0, 0, -30)).toBe(true);
     expect(physicsClearLine(() => world(SurfaceKind.CAR, 0, -15).physics, flat)(0, 0, 0, -30)).toBe(false);
