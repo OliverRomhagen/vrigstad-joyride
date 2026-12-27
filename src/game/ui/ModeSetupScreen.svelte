@@ -1,21 +1,28 @@
 <script lang="ts">
-// A mode's setup screen: its fields as sim/mode-setup.ts describes them, drawn for any mode. A choice is a row of
+// A mode's setup screen: its fields as sim/mode-setup.ts describes them, drawn for any mode. A choice is a joined row of
 // buttons, one pressed; a pick a grid of buttons, any pressed; a level a row of its levels, with its sliders folded away
-// under Advanced (moving one leaves the levels for Custom); a loadout of slots is SetupLoadout's. Draws what ../mode-setup-screen.svelte.ts says and sends it
-// what was pressed; the look follows the bag's. A setup with a preview gets its map and roster beside the fields on a
-// wide screen, and among them on a narrow one, after the fields it names (mapAfter, rosterAfter).
+// under Advanced (moving one leaves the levels for Custom); a loadout of slots is SetupLoadout's. Draws what
+// ../mode-setup-screen.svelte.ts says and sends it what was pressed; the look follows the bag's. A setup with a hero
+// field (SetupEmphasis) draws it first and big, under its own label, and the rest small together under the setup's
+// compactLabel: side by side on a wide screen, one under the other on a narrow one, where a line of the compact picks
+// goes first and takes you to them. The map and roster go among the compact fields, after the fields they name
+// (mapAfter, rosterAfter). What is drawn first comes first in the page too, so Tab follows the screen.
 import Check from '@lucide/svelte/icons/check';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
+import { MediaQuery } from 'svelte/reactivity';
 import { type ModeSetupScreen, SETUP_CLOSE_KEY } from '#game/mode-setup-screen.svelte';
 import {
   type ChoiceField,
   type LevelField,
   levelOf,
   type PickField,
+  pickedLabel,
+  type SetupField,
   SetupFieldKind,
   type SetupLevel,
   type SetupSlider,
   sliderValue,
+  splitFields,
 } from '#game/sim/mode-setup';
 import ScreenCard from './ScreenCard.svelte';
 import SetupLoadout from './SetupLoadout.svelte';
@@ -24,11 +31,34 @@ import SetupRoster from './SetupRoster.svelte';
 
 const { screen }: { screen: ModeSetupScreen } = $props();
 
+const HERO_HEADING_ID = 'mode-setup-hero-h';
+const COMPACT_HEADING_ID = 'mode-setup-compact-h';
+
+// the hero field, drawn first, and the rest
+const parts = $derived(screen.setup ? splitFields(screen.setup) : { hero: undefined, compact: [] });
+
 // the map and roster for the picks now; a setup without them is its fields alone
 const preview = $derived(screen.setup?.preview?.(screen.values));
 const map = $derived(preview?.map);
 const roster = $derived(preview?.roster?.length ? preview.roster : undefined);
-const hasPreview = $derived(Boolean(map || roster));
+// where among the compact fields the map and roster go: after the field at this index, or before them all (-1)
+const mapAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.mapAfter));
+const rosterAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.rosterAfter));
+// the choice the map follows gives the map's caption its chosen option's line, in place of its own under it
+const mapLead = $derived.by(() => {
+  const f = parts.compact[mapAt];
+  return map && f?.kind === SetupFieldKind.CHOICE ? f.options.find(o => o.id === chosen(f))?.hint : undefined;
+});
+// the compact picks in a line, which a narrow screen shows over the hero
+const summary = $derived(
+  parts.compact
+    .map(f => pickedLabel(f, screen.values[f.id]))
+    .filter(Boolean)
+    .join(' · '),
+);
+
+// a narrow screen folds the roster away under its count, so the hero comes sooner
+const narrow = new MediaQuery('(max-width: 759.98px)');
 
 // the foe the pointer is on, in the map or the roster, lit in both
 let hotFoe = $state<number | null>(null);
@@ -36,11 +66,11 @@ const highlight = (n: number | null) => {
   hotFoe = n;
 };
 
-// on a narrow screen each field is at an even place (2i) and the map and roster at the odd place after the field they
-// follow (2i + 1), or before every field (-1) when they name none
-function orderAfter(fieldId: string | undefined): number {
-  const i = screen.setup?.fields.findIndex(f => f.id === fieldId) ?? -1;
-  return i < 0 ? -1 : 2 * i + 1;
+// the summary's Change: to the compact fields' heading, and the keyboard with it
+function goToCompact() {
+  const compactHeading = document.getElementById(COMPACT_HEADING_ID);
+  compactHeading?.scrollIntoView({ block: 'start' });
+  compactHeading?.focus({ preventScroll: true });
 }
 
 function chosen(f: ChoiceField): string | undefined {
@@ -92,21 +122,145 @@ function pickLevel(f: LevelField, l: SetupLevel) {
   screen.set(f.id, { ...l.values });
 }
 
-// the first field's chosen option takes focus as the screen opens, so the keyboard starts inside it (a selector list
-// would give the first input in the page's order, checked or not)
+// the hero's chosen option takes focus as the screen opens, else the first field's, so the keyboard starts inside it
+// (a selector list would give the first input in the page's order, checked or not)
 function focusFirst(el: HTMLElement) {
   if (!screen.isOpen) return;
   // this component lives as long as the page, the card only while open: what the last open left starts afresh (the
   // loadout's active slot with it, as SetupLoadout is made with the card)
   hotFoe = null;
-  (el.querySelector<HTMLElement>('input:checked') ?? el.querySelector<HTMLElement>('input'))?.focus({
-    preventScroll: true,
-  });
+  (
+    el.querySelector<HTMLElement>('.hero input:checked') ??
+    el.querySelector<HTMLElement>('input:checked') ??
+    el.querySelector<HTMLElement>('input')
+  )?.focus({ preventScroll: true });
 }
 </script>
 
+<!-- a field's choices, without its legend: the hero's heading and a compact field's legend are drawn round it -->
+{#snippet fieldBody(f: SetupField, captioned: boolean)}
+  {#if f.kind === SetupFieldKind.CHOICE}
+    {@const now = chosen(f)}
+    <div class="line">
+      <div class="options">
+        {#each f.options as o (o.id)}
+          <label class="option" lang={o.lang}>
+            <input
+              type="radio"
+              name="setup-{f.id}"
+              checked={o.id === now}
+              aria-describedby={o.hint ? hintId(f.id, o.id) : undefined}
+              onchange={() => screen.set(f.id, o.id)}
+            >
+            {o.label}
+            {#if o.hint}
+              <span class="visually-hidden" id={hintId(f.id, o.id)}>{o.hint}</span>
+            {/if}
+          </label>
+        {/each}
+      </div>
+      <!-- the map's caption says it when the map follows -->
+      {#if !captioned}
+        <p class="hint" aria-hidden="true">{f.options.find(o => o.id === now)?.hint ?? ''}</p>
+      {/if}
+    </div>
+  {:else if f.kind === SetupFieldKind.PICK}
+    {@const now = picked(f)}
+    <div class="picks">
+      {#each f.options as o (o.id)}
+        {@const isPicked = now.includes(o.id)}
+        <label class="option pick" lang={o.lang}>
+          <input type="checkbox" checked={isPicked} onchange={() => togglePick(f, o.id)}>
+          <span class="tick" aria-hidden="true">
+            {#if isPicked}
+              <Check size="1em" />
+            {/if}
+          </span>
+          {o.label}
+        </label>
+      {/each}
+    </div>
+    <p class="hint">{pickHint(f, now)}</p>
+  {:else if f.kind === SetupFieldKind.SLOTS}
+    <SetupLoadout {screen} field={f} />
+  {:else}
+    {@const values = sliders(f)}
+    {@const level = levelOf(f, values)}
+    <div class="line">
+      <div class="options">
+        {#each f.levels as l (l.id)}
+          <label class="option" lang={l.lang}>
+            <input
+              type="radio"
+              name="setup-{f.id}"
+              checked={l.id === level?.id}
+              aria-describedby={l.hint ? hintId(f.id, l.id) : undefined}
+              onchange={() => pickLevel(f, l)}
+            >
+            {l.label}
+            {#if l.hint}
+              <span class="visually-hidden" id={hintId(f.id, l.id)}>{l.hint}</span>
+            {/if}
+          </label>
+        {/each}
+      </div>
+      <p class="hint" aria-hidden={level ? 'true' : undefined}>
+        {level ? (level.hint ?? '') : 'Custom: set under Advanced.'}
+      </p>
+    </div>
+    <details class="advanced">
+      <summary><ChevronRight size="1em" aria-hidden="true" class="chev" />Advanced</summary>
+      {#each f.sliders as s (s.id)}
+        {@const v = sliderValue(s, values)}
+        <label class="slider">
+          <span>{s.label}</span>
+          <input
+            type="range"
+            min={s.min}
+            max={s.max}
+            step={s.step}
+            value={v}
+            aria-valuetext={shown(s, v)}
+            oninput={e => slide(f, s.id, Number(e.currentTarget.value))}
+          >
+          <output aria-hidden="true">{shown(s, v)}</output>
+        </label>
+      {/each}
+    </details>
+  {/if}
+{/snippet}
+
+<!-- the map and the roster, where they go among the compact fields -->
+{#snippet previewAt(i: number)}
+  {#if map && mapAt === i}
+    <div class="map-slot"><SetupMap {map} lead={mapLead} {hotFoe} {highlight} /></div>
+  {/if}
+  {#if roster && rosterAt === i}
+    {#if narrow.current}
+      <details class="roster-fold">
+        <summary><ChevronRight size="1em" aria-hidden="true" class="chev" />Who you face ({roster.length})</summary>
+        <SetupRoster {roster} {hotFoe} {highlight} />
+      </details>
+    {:else}
+      <div class="roster-slot"><SetupRoster {roster} {hotFoe} {highlight} /></div>
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet compactFields()}
+  {@render previewAt(-1)}
+  {#each parts.compact as f, i (f.id)}
+    <fieldset class="field">
+      <legend>{f.label}</legend>
+      {@render fieldBody(f, i === mapAt && mapLead !== undefined)}
+    </fieldset>
+    {@render previewAt(i)}
+  {/each}
+{/snippet}
+
 {#if screen.setup}
   {@const setup = screen.setup}
+  {@const hero = parts.hero}
   <ScreenCard
     title={setup.title}
     titleId="mode-setup-t"
@@ -114,114 +268,30 @@ function focusFirst(el: HTMLElement) {
     closeTitle="Close ({SETUP_CLOSE_KEY.LABEL})"
     onclose={() => screen.close()}
     width={480}
-    wideWidth={hasPreview ? 940 : 480}
+    wideWidth={hero ? 1040 : 480}
     {focusFirst}
   >
-    <div class={['body', { split: hasPreview }]}>
-      {#if hasPreview}
-        <div class="side">
-          {#if map}
-            <div class="map-slot" style:order={orderAfter(setup.mapAfter)}>
-              <SetupMap {map} {hotFoe} {highlight} />
-            </div>
-          {/if}
-          {#if roster}
-            <div class="roster-slot" style:order={orderAfter(setup.rosterAfter)}>
-              <SetupRoster {roster} {hotFoe} {highlight} />
-            </div>
-          {/if}
-        </div>
-      {/if}
-      <div class="fields">
-        {#each setup.fields as f, i (f.id)}
-          <fieldset class="field" style:order={hasPreview ? 2 * i : undefined}>
-            <legend>{f.label}</legend>
-            {#if f.kind === SetupFieldKind.CHOICE}
-              {@const now = chosen(f)}
-              <div class="options">
-                {#each f.options as o (o.id)}
-                  <label class="option" lang={o.lang}>
-                    <input
-                      type="radio"
-                      name="setup-{f.id}"
-                      checked={o.id === now}
-                      aria-describedby={o.hint ? hintId(f.id, o.id) : undefined}
-                      onchange={() => screen.set(f.id, o.id)}
-                    >
-                    {o.label}
-                    {#if o.hint}
-                      <span class="visually-hidden" id={hintId(f.id, o.id)}>{o.hint}</span>
-                    {/if}
-                  </label>
-                {/each}
-              </div>
-              <p class="hint" aria-hidden="true">{f.options.find(o => o.id === now)?.hint ?? ''}</p>
-            {:else if f.kind === SetupFieldKind.PICK}
-              {@const now = picked(f)}
-              <div class="picks">
-                {#each f.options as o (o.id)}
-                  {@const isPicked = now.includes(o.id)}
-                  <label class="option pick" lang={o.lang}>
-                    <input type="checkbox" checked={isPicked} onchange={() => togglePick(f, o.id)}>
-                    <span class="tick" aria-hidden="true">
-                      {#if isPicked}
-                        <Check size="1em" />
-                      {/if}
-                    </span>
-                    {o.label}
-                  </label>
-                {/each}
-              </div>
-              <p class="hint">{pickHint(f, now)}</p>
-            {:else if f.kind === SetupFieldKind.SLOTS}
-              <SetupLoadout {screen} field={f} />
-            {:else}
-              {@const values = sliders(f)}
-              {@const level = levelOf(f, values)}
-              <div class="options">
-                {#each f.levels as l (l.id)}
-                  <label class="option" lang={l.lang}>
-                    <input
-                      type="radio"
-                      name="setup-{f.id}"
-                      checked={l.id === level?.id}
-                      aria-describedby={l.hint ? hintId(f.id, l.id) : undefined}
-                      onchange={() => pickLevel(f, l)}
-                    >
-                    {l.label}
-                    {#if l.hint}
-                      <span class="visually-hidden" id={hintId(f.id, l.id)}>{l.hint}</span>
-                    {/if}
-                  </label>
-                {/each}
-              </div>
-              <p class="hint" aria-hidden={level ? 'true' : undefined}>
-                {level ? (level.hint ?? '') : 'Custom: set under Advanced.'}
-              </p>
-              <details class="advanced">
-                <summary><ChevronRight size="1em" aria-hidden="true" class="chev" />Advanced</summary>
-                {#each f.sliders as s (s.id)}
-                  {@const v = sliderValue(s, values)}
-                  <label class="slider">
-                    <span>{s.label}</span>
-                    <input
-                      type="range"
-                      min={s.min}
-                      max={s.max}
-                      step={s.step}
-                      value={v}
-                      aria-valuetext={shown(s, v)}
-                      oninput={e => slide(f, s.id, Number(e.currentTarget.value))}
-                    >
-                    <output aria-hidden="true">{shown(s, v)}</output>
-                  </label>
-                {/each}
-              </details>
-            {/if}
-          </fieldset>
-        {/each}
+    {#if hero}
+      <div class="body split">
+        {#if summary}
+          <button type="button" class="summary" onclick={goToCompact}>
+            <span class="summary-text">{summary}</span>
+            <span class="change">Change</span>
+          </button>
+        {/if}
+        <section class="hero" aria-labelledby={HERO_HEADING_ID}>
+          <h3 id={HERO_HEADING_ID}>{hero.label}</h3>
+          <!-- named by the heading, so its choices stay one group for a screen reader without saying it twice -->
+          <fieldset class="field" aria-labelledby={HERO_HEADING_ID}>{@render fieldBody(hero, false)}</fieldset>
+        </section>
+        <section class="compact" aria-labelledby={COMPACT_HEADING_ID}>
+          <h3 id={COMPACT_HEADING_ID} tabindex="-1">{setup.compactLabel ?? 'Setup'}</h3>
+          {@render compactFields()}
+        </section>
       </div>
-    </div>
+    {:else}
+      <div class="body">{@render compactFields()}</div>
+    {/if}
     {#snippet foot()}
       <p class="note" aria-live="polite">{screen.note}</p>
       <!-- closing leaves you in the free arena by the rack, as Esc and the close button do -->
@@ -232,47 +302,108 @@ function focusFirst(el: HTMLElement) {
 {/if}
 
 <style>
-/* one column on a narrow screen: the two columns' boxes give way, so the map and roster take their places among the
-   fields by order */
-.body.split {
+/* a hero and the compact group: one under the other on a narrow screen, the summary line first */
+.split {
   display: flex;
   flex-direction: column;
+  gap: 24px;
 }
-.split .side,
-.split .fields {
-  display: contents;
-}
-.map-slot,
-.roster-slot {
-  margin-top: 12px;
-}
-/* wide enough for two columns: the map and roster on the left, the fields on the right */
+/* wide enough for two columns: the hero on the left, the compact group on the right, and no summary: it's in view */
 @media (min-width: 760px) {
-  .body.split {
+  .split {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 0 24px;
+    grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+    gap: 0 28px;
     align-items: start;
   }
-  .split .side,
-  .split .fields {
-    display: block;
-    min-width: 0;
+  .split .summary {
+    display: none;
   }
 }
-legend {
+.hero,
+.compact {
+  min-width: 0;
+}
+h3 {
   margin: 0 0 6px;
+  font: 700 20px / 1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+h3:focus {
+  outline: none;
+}
+h3:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--ink);
+  font: 500 13px var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+.summary-text {
+  flex: 1;
+  min-width: 0;
+}
+.change {
+  flex: none;
+  font: 700 13px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+legend {
+  margin: 0 0 4px;
   padding: 0;
-  font: 700 15px / 1 var(--display);
+  font: 700 13px / 1 var(--display);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--dim);
 }
 .field {
   min-width: 0;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
+}
+/* 10px between the compact fields; the heading sits close over the first by its own margin */
+.compact > :not(h3) + *,
+.body:not(.split) > * + * {
+  margin-top: 10px;
+}
+/* the roster sits closer under the squad it lists */
+.compact > .roster-slot {
+  margin-top: 4px;
+}
+.roster-fold {
+  font: 500 13px var(--body);
+  color: var(--dim);
+}
+.roster-fold summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  font: 700 13px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  list-style: none;
+  cursor: pointer;
+}
+.roster-fold summary::-webkit-details-marker {
+  display: none;
 }
 /* the radios and checkboxes out of sight: their labels are the buttons, and they keep the keyboard and the screen reader's grouping */
 .option input {
@@ -283,36 +414,44 @@ legend {
   opacity: 0;
   pointer-events: none;
 }
+/* a choice's options joined on one dark strip, a segmented control; they wrap when they don't fit */
 .options {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 2px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.35);
 }
 .picks {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 4px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
 }
 .option {
   position: relative;
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  min-height: 36px;
-  padding: 6px 12px;
+  min-height: 32px;
+  padding: 4px 10px;
   border: 0;
   border-radius: 3px;
-  background: rgba(0, 0, 0, 0.28);
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.35);
   color: var(--ink);
-  font: 600 15px var(--body);
+  font: 600 14px var(--body);
   cursor: pointer;
 }
 .option:has(input:checked) {
   color: var(--gold);
-  box-shadow:
-    inset 0 0 0 2px var(--gold),
-    inset 0 2px 3px rgba(0, 0, 0, 0.35);
+  background: rgba(240, 200, 60, 0.14);
+  box-shadow: inset 0 0 0 2px var(--gold);
 }
 .pick {
   display: flex;
@@ -328,8 +467,8 @@ legend {
 .hint,
 .note {
   min-height: 1.3em;
-  margin: 6px 0 0;
-  font: 500 14px var(--body);
+  margin: 4px 0 0;
+  font: 500 13px var(--body);
   color: var(--dim);
 }
 .note {
@@ -338,8 +477,19 @@ legend {
   margin: 0;
   color: var(--ink);
 }
+/* a choice's options and the chosen one's line beside them, or under them when there's no room */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.line .hint {
+  flex: 1 1 14em;
+  margin: 0;
+}
 .advanced {
-  margin-top: 6px;
+  margin-top: 2px;
   font: 500 14px var(--body);
   color: var(--dim);
 }
@@ -347,14 +497,15 @@ legend {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 32px;
+  min-height: 28px;
   list-style: none;
   cursor: pointer;
 }
 .advanced summary::-webkit-details-marker {
   display: none;
 }
-.advanced[open] :global(.chev) {
+.advanced[open] :global(.chev),
+.roster-fold[open] :global(.chev) {
   transform: rotate(90deg);
 }
 .slider {
@@ -395,7 +546,9 @@ legend {
 .option:has(input:focus-visible),
 .practice:focus-visible,
 .start:focus-visible,
-.advanced summary:focus-visible {
+.summary:focus-visible,
+.advanced summary:focus-visible,
+.roster-fold summary:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 1px;
 }
@@ -406,6 +559,9 @@ legend {
   .practice:hover {
     color: var(--ink);
   }
+  .summary:hover {
+    background: rgba(244, 241, 230, 0.1);
+  }
   .start:hover {
     filter: brightness(1.08);
   }
@@ -414,7 +570,8 @@ legend {
   .option,
   .practice,
   .start,
-  .advanced summary {
+  .advanced summary,
+  .roster-fold summary {
     min-height: 44px;
   }
   .slider input {
@@ -422,7 +579,8 @@ legend {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .advanced :global(.chev) {
+  .advanced :global(.chev),
+  .roster-fold :global(.chev) {
     transition: transform 120ms ease-out;
   }
   .option:active,

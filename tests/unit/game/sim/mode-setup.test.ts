@@ -4,10 +4,13 @@ import {
   fillSlots,
   levelOf,
   type ModeSetup,
+  pickedLabel,
+  SetupEmphasis,
   SetupFieldKind,
   type SlotsField,
   setupLine,
   slotPicks,
+  splitFields,
 } from '#game/sim/mode-setup';
 
 const LEVEL = {
@@ -105,5 +108,26 @@ describe('mode setup', () => {
     expect(compareStats(null, [rate])).toEqual([
       { label: 'Rate', from: '6.0', to: '6.0', fromShare: 0.5, toShare: 0.5, better: true },
     ]);
+  });
+
+  it("draws the hero first and the rest in order, while Start keeps the fields' own order", () => {
+    expect(splitFields(SETUP)).toEqual({ hero: undefined, compact: SETUP.fields });
+    const kit = { ...SETUP.fields[1]!, emphasis: SetupEmphasis.HERO } as const;
+    const withHero: ModeSetup = { ...SETUP, fields: [SETUP.fields[0]!, kit, LEVEL] };
+    const { hero, compact } = splitFields(withHero);
+    expect([hero?.id, compact.map(f => f.id)]).toEqual(['kit', ['course', 'level']]);
+    expect(setupLine(withHero, { course: 'open', kit: ['a'], level: { aim: 1, health: 1 } })).toBe(
+      'mode play open a 1 1',
+    );
+  });
+
+  it("says each field's pick in words, for the summary line", () => {
+    const [course, kit] = SETUP.fields;
+    expect(pickedLabel(course!, 'open')).toBe('Open');
+    expect(pickedLabel(course!, undefined)).toBe('Open'); // the first option, as Start's line takes it
+    expect(pickedLabel(kit!, ['b', 'a'])).toBe('A, B');
+    expect(pickedLabel(kit!, [])).toBe('');
+    expect(pickedLabel(LEVEL, { aim: 0.5, health: 0.5 })).toBe('Easy');
+    expect(pickedLabel(LEVEL, { aim: 0.6, health: 0.5 })).toBe('Custom');
   });
 });

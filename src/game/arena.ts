@@ -52,6 +52,7 @@ import {
   NONE_PICKED,
   type RosterRow,
   type RosterStat,
+  SetupEmphasis,
   SetupFieldKind,
   type SetupMap,
   type SetupPreview,
@@ -539,7 +540,8 @@ function kitField(canLend: (item: string) => boolean): SlotsField {
   return {
     kind: SetupFieldKind.SLOTS,
     id: SetupField.KIT,
-    label: 'Loadout',
+    label: 'Your loadout',
+    emphasis: SetupEmphasis.HERO, // what the screen is most about: the rest is 'The fight'
     slots: Object.values(LoadoutSlot).map(slot => ({
       id: slot,
       ...SLOT_NAMES[slot],
@@ -1097,6 +1099,7 @@ export class Arena {
       preview: values => this.preview(values),
       mapAfter: SetupField.COURSE,
       rosterAfter: SetupField.SQUAD,
+      compactLabel: 'The fight',
       fields: [
         { kind: SetupFieldKind.CHOICE, id: SetupField.COURSE, label: 'Course', options: optionsOf(ARENA_COURSES) },
         { kind: SetupFieldKind.CHOICE, id: SetupField.SQUAD, label: 'Squad', options: optionsOf(ARENA_SQUADS) },

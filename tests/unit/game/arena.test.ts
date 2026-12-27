@@ -6,7 +6,7 @@ import type { Npc } from '#game/pedestrians';
 import { ARENA_STAGES, type ArenaStage } from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
-import { type ModeSetup, type SetupValues, setupLine } from '#game/sim/mode-setup';
+import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
 import type { GunShot } from '#game/sim/toy-guns';
 import { Tunables } from '#game/sim/tunables';
@@ -668,6 +668,9 @@ describe('arena', () => {
     expect(arena.on).toBe(true); // the free arena under the screen
     const first = opened[0]!;
     expect(first.setup.fields.map(f => f.id)).toEqual(['course', 'squad', 'round', 'kit', 'level']);
+    // the loadout is what the screen is most about: drawn first, big, and the rest under 'The fight'
+    expect(splitFields(first.setup).hero?.id).toBe('kit');
+    expect(first.setup.compactLabel).toBe('The fight');
     // one of each, in slots: no shovel without lab melee, so fists
     expect(first.values.kit).toEqual({ main: '-', sidearm: 'pickadoll', melee: '-', thrown: 'granat' });
     const kit = first.setup.fields.find(f => f.id === 'kit')!;

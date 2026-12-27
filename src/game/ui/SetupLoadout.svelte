@@ -37,20 +37,22 @@ function fill(slot: SetupSlot, optionId: string) {
   screen.set(field.id, { ...bySlot, [slot.id]: optionId });
 }
 
-// a slot's stops in the carousel: its options, then what it is empty, last
+// a slot's stops in the carousel: what it is empty, first, then its options
 function stopsOf(slot: SetupSlot): SetupOption[] {
-  return [...slot.options, { id: NONE_PICKED, label: slot.empty, stats: slot.emptyStats, traits: slot.emptyTraits }];
+  return [{ id: NONE_PICKED, label: slot.empty, stats: slot.emptyStats, traits: slot.emptyTraits }, ...slot.options];
 }
 
 // the slot being filled: the first until another is chosen, so it starts on the first again each time
 let activeId = $state<string | null>(null);
 const active = $derived(field.slots.find(s => s.id === activeId) ?? field.slots[0]);
 const stops = $derived(active ? stopsOf(active) : []);
-// the stop shown: what the active slot holds, else its empty one
-const shownAt = $derived.by(() => {
-  const i = stops.findIndex(o => o.id === (active && held(active)?.id));
-  return i < 0 ? stops.length - 1 : i;
-});
+// the stop shown: what the active slot holds, else its empty one, the first
+const shownAt = $derived(
+  Math.max(
+    0,
+    stops.findIndex(o => o.id === (active && held(active)?.id)),
+  ),
+);
 const shown = $derived(stops[shownAt]);
 const prev = $derived(stops[(shownAt - 1 + stops.length) % stops.length]);
 const next = $derived(stops[(shownAt + 1) % stops.length]);
@@ -62,6 +64,8 @@ const rows = $derived.by(() => {
   return compareStats(opening?.stats ?? null, shown.stats);
 });
 let hasModel = $state(true);
+// whether the page gave a 3D box: without one the stage is the slots, the name with its arrows and the plate
+let hasBox = $state(true);
 
 function flip(by: 1 | -1) {
   if (!active || !stops.length) return;
@@ -73,7 +77,7 @@ function flip(by: 1 | -1) {
 function itemBox(host: HTMLElement) {
   const box = screen.startItemPreview(host);
   if (!box) {
-    hasModel = false;
+    hasBox = false;
     return;
   }
   // an effect, not a derived: it drives the box, outside Svelte, and keeps what the box answers (whether it had a model)
@@ -85,6 +89,10 @@ function itemBox(host: HTMLElement) {
 
 // what you start with in your hands: the first filled slot's option
 const inHands = $derived(field.slots.map(held).find(o => o !== undefined));
+// what an empty slot's stage says: what you would hold instead, or that your hands are bare
+const emptyLine = $derived(
+  inHands ? `Empty: ${inHands.label}${field.firstHint ? ` ${field.firstHint}` : ''}` : (field.emptyHint ?? 'Empty'),
+);
 
 const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id}-${o.id}-hint`;
 </script>
@@ -110,15 +118,14 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
 
 {#if field.showsItems && active && shown && prev && next}
   <div class="bench">
-    <div class="stage">
+    <div class={['stage', { 'no-box': !hasBox }]}>
       <div class="item-3d" aria-hidden="true" {@attach itemBox}></div>
-      <span class="caption" aria-hidden="true" lang={shown.lang}>
-        {#if boxItem === null}
-          {shown.label}
-        {:else if !hasModel}
-          {shown.label}: no look yet
-        {/if}
-      </span>
+      <!-- the hint under the loadout says the same in words: these are for the eye -->
+      {#if boxItem === null}
+        <span class="empty" aria-hidden="true" lang={inHands?.lang}>{emptyLine}</span>
+      {:else if !hasModel}
+        <span class="caption" aria-hidden="true" lang={shown.lang}>{shown.label}: no look yet</span>
+      {/if}
       <fieldset class="slots">
         <legend class="visually-hidden">Slot to fill</legend>
         {#each field.slots as s (s.id)}
@@ -282,6 +289,22 @@ fieldset {
   height: 100%;
   touch-action: pan-y; /* a sideways drag turns the gun, an upright one scrolls the card */
 }
+/* an empty slot: a faint outline where the item would turn */
+.empty {
+  grid-area: gun;
+  position: relative;
+  align-self: center;
+  justify-self: center;
+  box-sizing: border-box;
+  max-width: calc(100% - 96px); /* clear of the carousel's buttons */
+  padding: 16px 18px;
+  border: 2px dashed rgba(244, 241, 230, 0.22);
+  border-radius: 6px;
+  font: 600 13px var(--body);
+  color: var(--dim);
+  text-align: center;
+  pointer-events: none;
+}
 .caption {
   grid-area: gun;
   display: grid;
@@ -432,14 +455,34 @@ fieldset {
   white-space: nowrap;
 }
 
+/* no 3D box: the stage closes up round the name, the arrows at its sides */
+.stage.no-box {
+  grid-template-rows: auto auto auto;
+  grid-template-areas: "slots" "shown" "plate";
+  min-height: 0;
+  cursor: auto;
+}
+.no-box .item-3d {
+  display: none;
+}
+.no-box .flip {
+  grid-area: shown;
+}
+
 /* a wider stage: the plate on the right, the item and its carousel in the rest, and taller */
 @container bench (min-width: 420px) {
   .stage {
     grid-template-columns: minmax(0, 1fr) minmax(200px, 44%);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "slots slots" "gun plate" "shown plate";
-    height: 290px;
+    /* the hero: about as tall as the fight column beside it, so the loadout fills its side rather than ending halfway */
+    height: clamp(260px, calc(100vh - 340px), 480px);
     min-height: 0;
+  }
+  .stage.no-box {
+    grid-template-rows: auto auto;
+    grid-template-areas: "slots slots" "shown plate";
+    height: auto;
   }
   .item-3d {
     grid-row: 1 / 4;
@@ -458,11 +501,6 @@ fieldset {
     grid-column: 1 / -1;
     grid-row: 2;
     height: 6px;
-  }
-}
-@container bench (min-width: 640px) {
-  .stage {
-    height: 310px;
   }
 }
 

@@ -60,10 +60,21 @@ export function compareStats(from: readonly SetupStat[] | null, to: readonly Set
   });
 }
 
+/** How much room a field gets on the screen. */
+export const SetupEmphasis = {
+  /** what the setup is most about, such as the arena's loadout: drawn first and big, its label its heading */
+  HERO: 'hero',
+  /** the rest, drawn small together under the setup's compactLabel */
+  COMPACT: 'compact',
+} as const;
+type SetupEmphasis = (typeof SetupEmphasis)[keyof typeof SetupEmphasis];
+
 interface FieldBase {
   /** the field's id: the key of its value in SetupValues */
   readonly id: string;
   readonly label: string;
+  /** COMPACT when left out; one field at most is the HERO (the first, if several say so) */
+  readonly emphasis?: SetupEmphasis;
 }
 
 export interface ChoiceField extends FieldBase {
@@ -225,9 +236,46 @@ export interface ModeSetup {
    * function, where the rest is data, as what it shows follows every field at once (a squad at a level, on a course)
    */
   readonly preview?: (values: SetupValues) => SetupPreview;
-  /** on a narrow screen, where the map and the roster go among the fields: after the field with this id */
+  /** where the map and the roster go among the compact fields: after the field with this id, else before them all */
   readonly mapAfter?: string;
   readonly rosterAfter?: string;
+  /** the heading over the compact fields when a field is the hero, such as 'The fight' */
+  readonly compactLabel?: string;
+}
+
+/**
+ * A setup's fields as the screen draws them: the hero (the first field marked HERO), and the rest in order. Start's
+ * line keeps the fields' own order (setupLine), whatever the screen draws first.
+ */
+export function splitFields(setup: ModeSetup): { hero: SetupField | undefined; compact: SetupField[] } {
+  const hero = setup.fields.find(f => f.emphasis === SetupEmphasis.HERO);
+  return { hero, compact: setup.fields.filter(f => f !== hero) };
+}
+
+/**
+ * What a field holds, in words, for a summary of the picks: a choice's option, a pick's options, a level's name or
+ * 'Custom', a loadout's items; '' when nothing is picked.
+ */
+export function pickedLabel(field: SetupField, value: SetupValue | undefined): string {
+  if (field.kind === SetupFieldKind.CHOICE)
+    return (field.options.find(o => o.id === value) ?? field.options[0])?.label ?? '';
+  if (field.kind === SetupFieldKind.PICK) {
+    const ids = Array.isArray(value) ? value : [];
+    return field.options
+      .filter(o => ids.includes(o.id))
+      .map(o => o.label)
+      .join(', ');
+  }
+  if (field.kind === SetupFieldKind.SLOTS) {
+    const ids = slotPicks(field, value);
+    return field.slots
+      .flatMap(s => s.options)
+      .filter(o => ids.includes(o.id))
+      .map(o => o.label)
+      .join(', ');
+  }
+  const nums = typeof value === 'object' && !Array.isArray(value) ? (value as Readonly<Record<string, number>>) : {};
+  return levelOf(field, nums)?.label ?? 'Custom';
 }
 
 /**
