@@ -1437,6 +1437,8 @@ export interface GridLike {
   nz: number;
   sampleCoordX(i: number): number;
   sampleCoordZ(j: number): number;
+  /** samples along each side of a cell a lake's cut refined, 0 for a plain one (Heightfield.cellDetail) */
+  cellDetail?(i: number, j: number): number;
 }
 
 /**
@@ -1473,11 +1475,17 @@ export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] 
     const j1 = Math.min(grid.nz - 2, Math.floor(Math.max(uv[0][1], uv[1][1], uv[2][1])));
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
-        const cellPoly = clip(clip(clip(clip(uv, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
-        if (cellPoly.length < 3) continue;
-        for (const lower of [true, false]) {
+        const inCell = clip(clip(clip(clip(uv, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
+        if (inCell.length < 3) continue;
+        const m = grid.cellDetail?.(i, j) || 1;
+        for (let n = 0; n < 2 * m * m; n++) {
+          // the cell's own grid of m by m squares, each split like a plain cell
+          const [u, v, d] = [i + ((n >> 1) % m) / m, j + Math.floor((n >> 1) / m) / m, 1 / m];
+          const square =
+            m === 1 ? inCell : clip(clip(clip(clip(inCell, 1, 0, -u), -1, 0, u + d), 0, 1, -v), 0, -1, v + d);
+          if (square.length < 3) continue;
           // lower triangle: (u - i) + (v - j) <= 1
-          const piece = lower ? clip(cellPoly, -1, -1, i + j + 1) : clip(cellPoly, 1, 1, -(i + j + 1));
+          const piece = n % 2 ? clip(square, 1, 1, -(u + v + d)) : clip(square, -1, -1, u + v + d);
           for (let k = 1; k + 1 < piece.length; k++) {
             const [p, q, r] = [piece[0], piece[k], piece[k + 1]];
             // clipping repeats a corner where an edge lies on a cut line: drop the slivers it leaves

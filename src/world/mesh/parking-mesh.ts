@@ -153,7 +153,7 @@ export function parkingSurfaces(
 }
 
 /** The segment split wherever it crosses a terrain triangle's edge, so a skirt's top follows the cut surface exactly. */
-function splitAtTerrain(ax: number, az: number, bx: number, bz: number, grid: GridLike): [number, number][] {
+export function splitAtTerrain(ax: number, az: number, bx: number, bz: number, grid: GridLike): [number, number][] {
   const x0 = grid.sampleCoordX(0);
   const z0 = grid.sampleCoordZ(0);
   const cell = grid.sampleCoordX(1) - x0;
@@ -169,6 +169,24 @@ function splitAtTerrain(ax: number, az: number, bx: number, bz: number, grid: Gr
   cross(ua, ub);
   cross(va, vb);
   cross(ua + va, ub + vb);
+  // and at the finer triangles of the cells a lake's cut refined
+  const cells = [...ts].sort((p, q) => p - q);
+  for (let k = 1; k < cells.length; k++) {
+    const mid = (cells[k - 1] + cells[k]) / 2,
+      // the nearest cell for a stretch on the grid's edge or past it, as cutToTerrain has it
+      m =
+        grid.cellDetail?.(
+          Math.min(grid.nx - 2, Math.max(0, Math.floor(ua + (ub - ua) * mid))),
+          Math.min(grid.nz - 2, Math.max(0, Math.floor(va + (vb - va) * mid))),
+        ) ?? 0;
+    if (m > 1)
+      for (const [a, b] of [
+        [ua, ub],
+        [va, vb],
+        [ua + va, ub + vb],
+      ])
+        cross(a * m, b * m);
+  }
   return [...ts]
     .filter(t => t >= 0 && t <= 1)
     .sort((p, q) => p - q)
