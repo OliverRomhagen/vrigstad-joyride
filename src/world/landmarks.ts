@@ -2,7 +2,7 @@
 // sawmill, the school and the industrial estate. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
 import { withChurchyard } from './churchyard';
-import { type Building, ParkingKind, Surface, type WorldData } from './data';
+import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
@@ -67,10 +67,12 @@ export interface Landmark<Name extends string = string> {
   main: NoInfer<Name>;
   /** the footprint of the first of its buildings, where OSM's is too rough: u and v in turn, in the frame */
   outline?: readonly number[];
-  /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls */
+  /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls; grass is land */
   grounds?: readonly { sf: Surface; p: readonly number[] }[];
   /** doors with steps you can climb down to the ground: what the drawing and the feet both go by (landmarkSteps) */
   doors?: readonly LandmarkDoor<NoInfer<Name>>[];
+  /** trees that stand by it: u and v in turn. They grow as the mapped ones do */
+  trees?: readonly number[];
   /** things beside it that stop you, as outlines in the frame */
   solids?: readonly (readonly number[])[];
   /** its own signs, which take the place of the ones its businesses would have (landmark-signs.ts) */
@@ -301,6 +303,13 @@ export const YARD_STACKS = [
 ] as const;
 /** A package's length and width with the gap to the next one (m) */
 export const PACKAGE = { lengthM: 5.1, widthM: 1.32 } as const;
+const stackOutline = ({ u, v, rows, cols }: { u: number; v: number; rows: number; cols: number }) =>
+  rect(
+    u - PACKAGE.lengthM / 2,
+    u + (cols - 0.5) * PACKAGE.lengthM,
+    v - PACKAGE.widthM / 2,
+    v + (rows - 0.5) * PACKAGE.widthM,
+  );
 
 /** The sawmill's yard (V-Timber's planing mill), as its buildings stand in a drone photo from 2025. */
 export const MILL_HALL = landmark({
@@ -315,14 +324,7 @@ export const MILL_HALL = landmark({
   },
   // the whole yard is asphalt, from the road in the west to the last stacks
   grounds: [{ sf: Surface.ASPHALT, p: [-15.5, -42, 98, -38, 98, 160, 40, 214, -14.5, 214] }],
-  solids: YARD_STACKS.map(({ u, v, rows, cols }) =>
-    rect(
-      u - PACKAGE.lengthM / 2,
-      u + (cols - 0.5) * PACKAGE.lengthM,
-      v - PACKAGE.widthM / 2,
-      v + (rows - 0.5) * PACKAGE.widthM,
-    ),
-  ),
+  solids: YARD_STACKS.map(stackOutline),
 });
 export const MILL_STORE = landmark({
   at: [{ x: 820, z: 67 }],
@@ -437,54 +439,85 @@ export const SCHOOL = landmark({
 });
 
 // ---------- the industrial estate along Källebergsvägen ----------
-/** Stacks of aluminium ingots and crates of castings on the foundry's yard: the middle of each. */
-export const FOUNDRY_INGOTS = [
-  { u: 45, v: 27, r: 0.9 },
-  { u: 45, v: 29.2, r: 0.9 },
-  { u: 45, v: 31.4, r: 0.9 },
-  { u: -4, v: 30, r: 0.9 },
-  { u: -4, v: 32.2, r: 0.9 },
+/** The foundry's sign by the main road: three posts through a board that faces both ways along it. */
+export const FOUNDRY_PYLON = { u: -8.5, v: 6, w: 7, h: 2, upM: 6.2 } as const;
+/** The evergreens in front of its offices, slim ones and round ones. */
+export const FOUNDRY_CONIFERS = [
+  { u: -0.9, v: -1.4, r: 0.9, h: 5.6 },
+  { u: 4.6, v: -1.6, r: 0.85, h: 5 },
+  { u: 14, v: -1.5, r: 0.6, h: 3 },
+  { u: 15.6, v: -1.5, r: 0.6, h: 3 },
 ];
-/** Open skips for scrap: 2.2 by 5 m, their middles. */
+export const FOUNDRY_BUSHES = [
+  { u: 1.8, v: -1.5, r: 0.95 },
+  { u: 8.2, v: -1.6, r: 1.25 },
+  { u: 10.9, v: -1.6, r: 1.25 },
+];
+/** The fenced filters under a lean-to on the road side, and the dust collector under a canopy on the yard side. */
+export const FOUNDRY_FILTERS = { u0: -3.6, u1: 0, v0: 69.6, v1: 82 } as const;
+export const FOUNDRY_CANOPY = { u0: 42, u1: 46.2, v0: 63, v1: 84 } as const;
+/** Skips on the yard: 2 by 4 m, their middles. */
 export const FOUNDRY_SKIPS = [
-  { u: -5, v: 50 },
-  { u: -5, v: 57 },
+  { u: 44.4, v: 12.4 },
+  { u: 44.4, v: 7.4 },
 ];
-/** The die-casting foundry: a long dark hall under a low roof, the taller casting hall behind it and the offices in front. */
+/**
+ * The die-casting foundry: a tall red hall with a lower one along the main road in front of it, the offices round its
+ * north-west corner and a tower of a hall at the south end.
+ */
 export const FOUNDRY = landmark({
   at: [{ x: -119, z: 931 }],
   x: -133.3,
   z: 883.1,
   angle: 0.2485,
-  main: 'offices',
+  main: 'hall',
   masses: {
-    offices: box(0, 42, 0, 13, 6.2),
-    hall: box(0, 42, 12.6, 60.4, 7, GABLE, 1.6),
-    casting: box(0, 42, 60, 85.8, 9.6),
+    hall: box(14, 42, 6.5, 85.8, 6.9),
+    // round the hall's corner: it runs on inside it
+    offices: box(0, 42, 0, 22, 3.3),
+    low: box(0, 14.3, 21.8, 68.2, 3.7),
+    south: box(0, 14.3, 68, 85.8, 7.6),
   },
-  grounds: [{ sf: Surface.ASPHALT, p: [-13, -9, 53, -9, 54, 15, 49.5, 45, 48.5, 92, -13, 92] }],
-  solids: [...FOUNDRY_INGOTS.map(round), ...FOUNDRY_SKIPS.map(({ u, v }) => rect(u - 1.1, u + 1.1, v - 2.5, v + 2.5))],
+  grounds: [
+    // the way in from the main road, and round to the yard on the east side
+    {
+      sf: Surface.ASPHALT,
+      p: [-12.5, -16, 53, -16, 53, 15, 48.8, 45, 46.6, 60, 48.5, 92, 38, 92, 38, -0.1, -12.5, -0.1],
+    },
+    { sf: Surface.GRASS, p: rect(-13, 1, -0.1, 88) },
+  ],
+  trees: [-9.5, 25, -8, 33, -9.5, 58],
+  solids: [
+    ...[...FOUNDRY_CONIFERS, ...FOUNDRY_BUSHES].map(round),
+    ...FOUNDRY_SKIPS.map(({ u, v }) => rect(u - 1, u + 1, v - 2, v + 2)),
+    ...[FOUNDRY_FILTERS, FOUNDRY_CANOPY].map(({ u0, u1, v0, v1 }) => rect(u0, u1, v0, v1)),
+    rect(FOUNDRY_PYLON.u - 0.9, FOUNDRY_PYLON.u + 0.9, FOUNDRY_PYLON.v - 0.2, FOUNDRY_PYLON.v + 0.2),
+  ],
   signs: [
     {
       text: 'Pressgjuteriet',
-      look: board(0xb3262c, PALE),
-      mass: 'offices',
-      wall: SignWall.EAST,
-      s: 6.5,
-      y: 5.2,
-      w: 7,
-      h: 0.95,
-    },
-    {
-      text: 'Pressgjuteriet',
-      look: board(0xb3262c, PALE),
-      mass: 'casting',
+      look: board(0xae4d38, 0xf0dfb4, SignLayout.STRIPES),
+      mass: 'low',
       wall: SignWall.WEST,
-      s: 72.9,
-      y: 7.4,
-      w: 11,
-      h: 1.5,
+      s: 48.8,
+      y: 0.9,
+      w: 6.4,
+      h: 0.8,
     },
+    // along the board by the road, from its left end as you read it
+    ...([SignWall.NORTH, SignWall.SOUTH] as const).map(
+      (wall): LandmarkSign<'offices'> => ({
+        text: 'Pressgjuteriet',
+        look: board(0xeceeed, 0x2d3033, SignLayout.STRIPES),
+        mass: 'offices',
+        wall,
+        s: FOUNDRY_PYLON.u + (wall === SignWall.NORTH ? 0.45 : -0.45),
+        y: FOUNDRY_PYLON.upM - 1,
+        w: 5.9,
+        h: 0.95,
+        out: wall === SignWall.NORTH ? -FOUNDRY_PYLON.v : FOUNDRY_PYLON.v - 22,
+      }),
+    ),
   ],
 });
 
@@ -492,6 +525,8 @@ export const FOUNDRY = landmark({
 export const WOOD_STACKS = [
   { u: -6.4, v: 6, rows: 12, cols: 1, high: 3 },
   { u: -6.4, v: 34, rows: 16, cols: 1, high: 4 },
+  // up against the foundry's end, in sight from the main road
+  { u: 3.5, v: -18.5, rows: 9, cols: 3, high: 4 },
 ] as const;
 /** The wood works next door: two dark red halls side by side. */
 export const WOOD_WORKS = landmark({
@@ -504,10 +539,8 @@ export const WOOD_WORKS = landmark({
     west: box(0, 22, 0, 63.4, 5.8, GABLE, 2.8),
     east: box(21.8, 43.4, 0, 63.4, 5.8, GABLE, 2.8),
   },
-  grounds: [{ sf: Surface.ASPHALT, p: [-12, -8, 52, -8, 57, 70, -12, 70] }],
-  solids: WOOD_STACKS.map(({ u, v, rows }) =>
-    rect(u - PACKAGE.lengthM / 2, u + PACKAGE.lengthM / 2, v - PACKAGE.widthM / 2, v + (rows - 0.5) * PACKAGE.widthM),
-  ),
+  grounds: [{ sf: Surface.ASPHALT, p: [-12, -20.5, 47, -20.5, 52, -8, 57, 70, -12, 70] }],
+  solids: WOOD_STACKS.map(stackOutline),
   signs: [
     {
       text: 'Hyvel & List',
@@ -741,13 +774,18 @@ export const landmarkSolids = () => LANDMARKS.flatMap(l => (l.solids ?? []).map(
  */
 export function withLandmarks(data: WorldData): WorldData {
   const b = data.b.slice(),
-    pa = (data.pa ?? []).slice();
+    pa = (data.pa ?? []).slice(),
+    land = data.l.slice(),
+    t = (data.t ?? []).slice();
   for (const l of LANDMARKS) {
     const i = b.findIndex(o => pointInPolygon(o.p, l.at[0].x, l.at[0].z)); // the church's tower keeps its own
     if (i < 0) continue;
     b[i] = { ...b[i], h: l.masses[l.main].eaveM, ...(l.outline && { p: inWorld(l, l.outline) }) };
+    // mown grass, as a pitch: painted over industrial land, and nothing plants its own trees on it, as on GRASS
     for (const { sf, p } of l.grounds ?? [])
-      pa.push({ i: 0, p: inWorld(l, p), sf, k: ParkingKind.SURFACE, forecourt: true });
+      if (sf === Surface.GRASS) land.push({ k: LandUse.PITCH, p: inWorld(l, p) });
+      else pa.push({ i: 0, p: inWorld(l, p), sf, k: ParkingKind.SURFACE, forecourt: true });
+    t.push(...inWorld(l, l.trees ?? []));
   }
-  return withChurchyard({ ...data, b, pa });
+  return withChurchyard({ ...data, b, pa, l: land, t });
 }
