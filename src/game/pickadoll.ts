@@ -985,6 +985,12 @@ export class Pickadoll {
     return true;
   }
 
+  /** `weapon` as you would hold it: your own build once fitted (fit), else its row; undefined for one you can't have. */
+  rowOf(weapon: string): Weapon | undefined {
+    const index = weaponIn(this.arsenal, weapon);
+    return index === undefined ? undefined : gunAt(index);
+  }
+
   /** Whether the range can lend you `weapon`: one there is, and not another character's own in its place. */
   canBorrow(weapon: string): boolean {
     // every frame, for each of the table's guns: weaponIn is a plain loop
@@ -1509,8 +1515,9 @@ export class Pickadoll {
     body.z = from.z;
     muzzle.x = from.x + Math.cos(sideYaw) * side;
     muzzle.z = from.z + Math.sin(sideYaw) * side;
-    // crouched, the gun comes down with you
-    muzzle.y = body.y + (car ? muzzleAboveFeetM(1) : muzzleAboveFeetM(sizeK) - (player.crouched ? CROUCH_DROP_M : 0));
+    // crouched, the gun comes down with you, as far as your size takes your body down (loop.ts)
+    muzzle.y =
+      body.y + (car ? muzzleAboveFeetM(1) : muzzleAboveFeetM(sizeK) - (player.crouched ? CROUCH_DROP_M * sizeK : 0));
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
       pastM = Math.hypot(muzzle.x - line.x, muzzle.y - line.y, muzzle.z - line.z),

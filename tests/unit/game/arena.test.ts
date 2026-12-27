@@ -8,12 +8,20 @@ import { damageFighter, FIGHTER } from '#game/sim/fighter';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
+import { WEAPONS, type Weapon } from '#game/sim/shots';
 import type { GunShot } from '#game/sim/toy-guns';
 import { Tunables } from '#game/sim/tunables';
 
 // an arena on a village of stand-ins: two cars in traffic and one parked, a crowd that holds what it is given, and a log of
 // what the arena asked of the rest of the game
-function setup({ stars = 0, inRoom = false, melee = true, screenBusy = false } = {}) {
+// `built`: weapons the player rebuilt at the gun bench, which the loan hands out as built
+function setup({
+  stars = 0,
+  inRoom = false,
+  melee = true,
+  screenBusy = false,
+  built = {} as Record<string, Weapon>,
+} = {}) {
   const commands = new Commands(),
     cars: Car[] = [CarMode.AI, CarMode.PARKED, CarMode.AI].map(mode => ({ mode }) as Car),
     people: Npc[] = [],
@@ -72,6 +80,7 @@ function setup({ stars = 0, inRoom = false, melee = true, screenBusy = false } =
         lent.clear();
       },
       canLend: item => item !== 'shovel' || melee,
+      rowOf: item => built[item] ?? WEAPONS.find(w => w.id === item),
       has: item => lent.has(item),
       lent: item => lent.has(item),
     },
@@ -718,6 +727,25 @@ describe('arena', () => {
     expect(melee.emptyStats!.map(s => s.text)).toEqual(['1.3 m', '0.30 s', '110°']); // the shove's
     // without the melee lab, bare hands do nothing in the arena
     expect(kitOf(false).slots.find(s => s.id === 'melee')!.emptyStats).toBeUndefined();
+    // a pea gun's pellets are the drops its one shot rains into, as the gun bench counts them
+    const peas = WEAPONS.find(w => w.id === 'artpuffra')!;
+    expect(peas.scatterInto).toBeGreaterThan(1);
+    expect(option('artpuffra').stats!.find(s => s.label === 'Pellets a pull')!.value).toBe(
+      peas.scatterInto * peas.burst,
+    );
+  });
+
+  it('files and describes a gun as you rebuilt it at the gun bench: a pickadoll on a two-handed body is a main gun', () => {
+    const stock = WEAPONS.find(w => w.id === 'pickadoll')!,
+      { commands, opened } = setup({ built: { pickadoll: { ...stock, twoHanded: true } } });
+    commands.execute('arena setup');
+    const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
+    if (!('slots' in kit)) throw new Error('the kit is slots');
+    const main = kit.slots.find(s => s.id === 'main')!;
+    expect(main.options.find(o => o.id === 'pickadoll')!.traits).toContain('Two hands');
+    expect(kit.slots.find(s => s.id === 'sidearm')!.options.map(o => o.id)).not.toContain('pickadoll');
+    // so it can't go in beside another two-handed gun
+    expect(commands.execute('arena play open squad free hagelbossa,pickadoll')).toMatchObject({ code: 'one-per-slot' });
   });
 
   it("previews the picks: the course and squad on a map from your end, and each at the level's numbers", () => {
@@ -768,6 +796,9 @@ describe('arena', () => {
     // one of each at most: two sidearms, or two things to throw, are refused
     expect(commands.execute('arena play open squad free pickadoll,kpisten')).toMatchObject({ code: 'one-per-slot' });
     expect(commands.execute('arena play open squad free minigun,pickadoll,granat')).toMatchObject({ ok: true });
+    // in the slots' order whatever order was typed, so the gun, not the grenade, is in your hands
+    commands.execute('arena play open squad free granat,pickadoll');
+    expect(JSON.parse(commands.execute('arena copy').text).arsenal).toEqual(['pickadoll', 'granat']);
     expect(commands.execute('arena play open squad free - 9')).toMatchObject({ code: 'bad-setup' });
   });
 

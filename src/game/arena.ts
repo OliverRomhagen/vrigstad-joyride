@@ -64,7 +64,7 @@ import {
 import { NavGrid } from './sim/nav-grid';
 import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
 import type { Pickup } from './sim/pickups';
-import { aimAt, MUZZLE_M, WEAPONS, WeaponId } from './sim/shots';
+import { aimAt, MUZZLE_M, WEAPONS, type Weapon, WeaponId } from './sim/shots';
 import { SHOVEL } from './sim/shovel';
 import type { GunShot } from './sim/toy-guns';
 import type { Tunables } from './sim/tunables';
@@ -405,6 +405,11 @@ export interface ArenaDeps {
     has(item: string): boolean;
     /** whether the loan has `item` out to you now: lent, not your own, and not used up (a grenade thrown) */
     lent(item: string): boolean;
+    /**
+     * the weapon `item` as the loan hands it you: your own build once you fitted one at the gun bench (Pickadoll.fit),
+     * else its row in WEAPONS; undefined for what isn't a weapon (the shovel)
+     */
+    rowOf(item: string): Weapon | undefined;
   };
   toast(msg: string, secs?: number): void;
   /** ?lab=multiplayer: emptying the village for one player would leave the others' out of step */
@@ -524,16 +529,22 @@ function optionsOf(table: Readonly<Record<string, { label: string; hint: string 
   return Object.entries(table).map(([id, o]) => ({ id, label: o.label, hint: o.hint }));
 }
 
-/** The loadout slot a rack item goes in: by whether the game holds it in two hands, throws it, or swings it. */
-function slotOf(item: string): LoadoutSlot {
+/** What the loadout asks of the weapons: what the rack lends, and each weapon as built (ArenaDeps' weapons). */
+type KitWeapons = Pick<ArenaDeps['weapons'], 'canLend' | 'rowOf'>;
+
+/**
+ * The loadout slot a rack item goes in: by whether it is held in two hands, thrown or swung, as you have it built: a
+ * Pickadoll rebuilt at the bench on a two-handed body is a main gun.
+ */
+function slotOf(item: string, rowOf: KitWeapons['rowOf']): LoadoutSlot {
   if (item === SHOVEL.id) return LoadoutSlot.MELEE;
-  const w = WEAPONS.find(x => x.id === item);
+  const w = rowOf(item);
   if (w?.thrown) return LoadoutSlot.THROWN;
   return w && 'twoHanded' in w ? LoadoutSlot.MAIN : LoadoutSlot.SIDEARM;
 }
 
 /** The setup screen's loadout: a slot of each kind, of what the rack can lend you now. */
-function kitField(canLend: (item: string) => boolean): SlotsField {
+function kitField({ canLend, rowOf }: KitWeapons): SlotsField {
   return {
     kind: SetupFieldKind.SLOTS,
     id: SetupField.KIT,
@@ -542,12 +553,12 @@ function kitField(canLend: (item: string) => boolean): SlotsField {
     slots: Object.values(LoadoutSlot).map(slot => ({
       id: slot,
       ...SLOT_NAMES[slot],
-      options: RACK_ITEMS.filter(item => slotOf(item) === slot && canLend(item)).map(id => ({
+      options: RACK_ITEMS.filter(item => slotOf(item, rowOf) === slot && canLend(item)).map(id => ({
         id,
         label: itemName(id),
         lang: id === SHOVEL.id ? undefined : 'sv', // the guns' names are Swedish, the shovel's English
-        stats: itemStats(id),
-        traits: itemTraits(id),
+        stats: itemStats(id, rowOf(id)),
+        traits: itemTraits(rowOf(id)),
       })),
       // bare hands shove, where the melee lab swings at all: the rack lends the shovel only then (main.ts arenaCanLend)
       ...(slot === LoadoutSlot.MELEE && canLend(SHOVEL.id) && { emptyStats: swingStats(MELEE_MOVES[MeleeMove.SHOVE]) }),
@@ -579,11 +590,11 @@ function swingStats(move: MeleeMoveSpec): SetupStat[] {
  * leaves, and its pellets, blast and fuse where it has them. The shovel: its swing. No damage: what a hit takes off a
  * Halmgubbe follows its push and its ammo, not a number of the weapon's.
  */
-function itemStats(id: string): SetupStat[] {
+function itemStats(id: string, w: Weapon | undefined): SetupStat[] {
   if (id === SHOVEL.id) return swingStats(MELEE_MOVES[MeleeMove.SHOVEL]);
-  const w = WEAPONS.find(x => x.id === id);
   if (!w) return [];
-  const pellets = w.pellets * w.burst,
+  // a pea gun's row fires one shot that rains into its drops (scatterInto), which the gun bench counts as its pellets
+  const pellets = (w.scatterInto || w.pellets) * w.burst,
     pelletRow: SetupStat = {
       label: ItemStat.PELLETS,
       value: pellets,
@@ -622,9 +633,8 @@ function itemStats(id: string): SetupStat[] {
   ];
 }
 
-/** What the setup's loadout says a rack item is, in a word or two each. */
-function itemTraits(id: string): string[] {
-  const w = WEAPONS.find(x => x.id === id);
+/** What the setup's loadout says a rack item is, in a word or two each, as built. */
+function itemTraits(w: Weapon | undefined): string[] {
   if (!w) return [];
   const traits: string[] = [];
   if (w.auto) traits.push(ItemTrait.AUTO);
@@ -915,7 +925,7 @@ export class Arena {
           const kit = this.setupValues[SetupField.KIT],
             values = {
               ...this.setupValues,
-              [SetupField.KIT]: fillSlots(kitField(g.weapons.canLend), Array.isArray(kit) ? kit : []),
+              [SetupField.KIT]: fillSlots(kitField(g.weapons), Array.isArray(kit) ? kit : []),
             };
           if (!g.openSetup(this.setup(), values)) return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           this.start(); // the free arena under the screen, once it is open: Cancel leaves you in it, with the rack
@@ -1097,7 +1107,6 @@ export class Arena {
 
   /** The setup screen's fields, as the arena offers them now: the loadout only what the rack can lend you. */
   private setup(): ModeSetup {
-    const { canLend } = this.g.weapons;
     return {
       title: 'The arena',
       command: `arena ${ARENA_PLAY}`,
@@ -1123,7 +1132,7 @@ export class Arena {
             { id: RoundKind.FREE, label: 'Free', hint: 'They get up again, and so do you.' },
           ],
         },
-        kitField(canLend),
+        kitField(this.g.weapons),
         {
           kind: SetupFieldKind.LEVEL,
           id: SetupField.LEVEL,
@@ -1173,16 +1182,20 @@ export class Arena {
       return refuse(ARENA_REFUSAL.BAD_SETUP, `No such squad. There are: ${Object.keys(ARENA_SQUADS).join(', ')}.`);
     if (round !== RoundKind.CHALLENGE && round !== RoundKind.FREE)
       return refuse(ARENA_REFUSAL.BAD_SETUP, `A round is ${RoundKind.CHALLENGE} or ${RoundKind.FREE}.`);
-    const kit = kitWord === undefined || kitWord === NONE_PICKED ? [] : kitWord.split(',').filter(Boolean);
-    for (const item of kit)
+    const typed = kitWord === undefined || kitWord === NONE_PICKED ? [] : kitWord.split(',').filter(Boolean);
+    for (const item of typed)
       if (!RACK_ITEMS.includes(item) || !g.weapons.canLend(item))
         return refuse(ARENA_REFUSAL.NOT_ON_RACK, `The rack lends: ${RACK_ITEMS.filter(g.weapons.canLend).join(', ')}.`);
-    const filled = new Set(kit.map(slotOf));
-    if (filled.size < kit.length)
+    const slotFor = (item: string) => slotOf(item, g.weapons.rowOf);
+    if (new Set(typed.map(slotFor)).size < typed.length)
       return refuse(
         ARENA_REFUSAL.ONE_PER_SLOT,
         'One of each at most: a main gun, a sidearm, something to hit with and something to throw.',
       );
+    // in the slots' order, as the setup screen sends it, so the first in your hands is the main gun, else the sidearm,
+    // whatever order a typed line or a macro gave
+    const slotOrder: readonly LoadoutSlot[] = Object.values(LoadoutSlot),
+      kit = [...typed].sort((a, b) => slotOrder.indexOf(slotFor(a)) - slotOrder.indexOf(slotFor(b)));
     const factors = [1, 1, 1];
     for (let i = 0; i < factors.length && i < factorWords.length; i++) {
       const k = Number(factorWords[i]);
