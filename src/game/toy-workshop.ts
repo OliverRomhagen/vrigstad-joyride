@@ -40,6 +40,8 @@ export const ToyShelf = {
   BUILDS: 'builds',
   CHASSIS: ToySlot.CHASSIS,
   MOTOR: ToySlot.MOTOR,
+  LEFT_MOUNT: ToySlot.LEFT_MOUNT,
+  RIGHT_MOUNT: ToySlot.RIGHT_MOUNT,
   LEFT_PYLON: ToySlot.LEFT_PYLON,
   RIGHT_PYLON: ToySlot.RIGHT_PYLON,
   AMMO: 'ammo',
@@ -51,13 +53,23 @@ const TABS: readonly WorkshopTab<ToyTab, ToyShelf>[] = [
   {
     id: ToyTab.PARTS,
     label: 'Delar',
-    shelves: [ToyShelf.CHASSIS, ToyShelf.MOTOR, ToyShelf.LEFT_PYLON, ToyShelf.RIGHT_PYLON, ToyShelf.AMMO],
+    shelves: [
+      ToyShelf.CHASSIS,
+      ToyShelf.MOTOR,
+      ToyShelf.LEFT_MOUNT,
+      ToyShelf.RIGHT_MOUNT,
+      ToyShelf.LEFT_PYLON,
+      ToyShelf.RIGHT_PYLON,
+      ToyShelf.AMMO,
+    ],
   },
 ];
 const SHELF_LABELS: Readonly<Record<ToyShelf, string>> = {
   [ToyShelf.BUILDS]: 'Färdiga byggen',
   [ToyShelf.CHASSIS]: 'Chassi',
   [ToyShelf.MOTOR]: 'Motor',
+  [ToyShelf.LEFT_MOUNT]: 'Vänster fäste',
+  [ToyShelf.RIGHT_MOUNT]: 'Höger fäste',
   [ToyShelf.LEFT_PYLON]: 'Vänster balk',
   [ToyShelf.RIGHT_PYLON]: 'Höger balk',
   [ToyShelf.AMMO]: 'Ammo',
@@ -67,6 +79,8 @@ const SHELF_LINES: Readonly<Record<ToyShelf, string>> = {
   [ToyShelf.BUILDS]: 'Pick a ready-made build to try it, or put one together from the parts.',
   [ToyShelf.CHASSIS]: 'What the toy is built on: its weight, its drag and, on a plane, its wing.',
   [ToyShelf.MOTOR]: 'What pushes it. Any motor fits any chassis.',
+  [ToyShelf.LEFT_MOUNT]: 'A gun on its left mount, or nothing: lighter without.',
+  [ToyShelf.RIGHT_MOUNT]: 'A gun on its right mount, or nothing: lighter without.',
   [ToyShelf.LEFT_PYLON]: 'A pod of missiles under the left of its wing, straight or homing, or nothing.',
   [ToyShelf.RIGHT_PYLON]: 'A pod of missiles under the right of its wing, straight or homing, or nothing.',
   [ToyShelf.AMMO]:
@@ -92,8 +106,8 @@ export const REFUSAL_TEXT: Readonly<Record<ToyRefusal, string>> = {
 
 /** The name the toy's own build has on the builds shelf. */
 const STOCK_NAME = 'Standard';
-/** What an empty pylon is called on its shelf. */
-const EMPTY_PYLON_NAME = 'Tom';
+/** What an empty mount or pylon is called on its shelf. */
+const EMPTY_NAME = 'Tom';
 /** Each way of moving's own build, the builds shelf's first. */
 const STOCK_OF: Readonly<Record<ToyMotion, ToyBuild>> = {
   [ToyMotion.ROLLS]: DEFAULT_BUILDS.RC_CAR,
@@ -237,11 +251,10 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   shelves(): readonly ToyShelf[] {
     const all = (TABS.find(t => t.id === this.tab) ?? TABS[0]!).shelves,
       chassis = this.parts.find(p => p.id === this.want[ToySlot.CHASSIS]),
-      pylons = chassis?.kind === ToyPartKind.CHASSIS ? chassis.pylons : 0;
-    // the ammo only for a build with guns to fire it; a pylon's shelf only on a chassis that has it
-    return all.filter(
-      s => (s !== ToyShelf.AMMO || gunOf(this.want, this.parts)) && !PYLONS.slice(pylons).some(p => p === s),
-    );
+      isChassis = chassis?.kind === ToyPartKind.CHASSIS,
+      missing = [...MOUNTS.slice(isChassis ? chassis.mounts : 0), ...PYLONS.slice(isChassis ? chassis.pylons : 0)];
+    // the ammo only for a build with guns to fire it; a mount's or a pylon's shelf only on a chassis that has it
+    return all.filter(s => (s !== ToyShelf.AMMO || gunOf(this.want, this.parts)) && !missing.some(m => m === s));
   }
   shelfLabel(s: ToyShelf): string {
     return SHELF_LABELS[s];
@@ -259,7 +272,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   pickedName(s: ToyShelf): string {
     if (s === ToyShelf.BUILDS) return this.builds().find(b => sameParts(b.build, this.want))?.name ?? OWN_BUILD_NAME;
     if (s === ToyShelf.AMMO) return AMMOS.find(a => a.id === buildAmmo(this.want))?.name ?? '';
-    return this.parts.find(p => p.id === this.want[s])?.name ?? (isPylon(s) ? EMPTY_PYLON_NAME : '');
+    return this.parts.find(p => p.id === this.want[s])?.name ?? (isHanger(s) ? EMPTY_NAME : '');
   }
   changed(s: ToyShelf): boolean {
     const own = this.toy?.build;
@@ -377,25 +390,29 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       }));
     }
     const slot = this.shelf;
-    if (isPylon(slot)) {
-      // the launchers, and the pylon left empty
-      const empty: Choice = {
-        choice: choice(
-          EMPTY_PYLON_NAME,
-          'Nothing hangs here: lighter, and no missiles from this side.',
-          !toy.build[slot],
-          !this.want[slot],
-        ),
-        set: () => {
-          const want = { ...this.want };
-          delete want[slot];
-          this.want = want;
-        },
-      };
+    if (isHanger(slot)) {
+      // a mount's guns or a pylon's launchers, and the slot left empty; with no guns left, their ammo goes
+      const isMount = MOUNTS.some(m => m === slot),
+        empty: Choice = {
+          choice: choice(
+            EMPTY_NAME,
+            isMount
+              ? 'Nothing here: lighter, and no gun on this side.'
+              : 'Nothing hangs here: lighter, and no missiles from this side.',
+            !toy.build[slot],
+            !this.want[slot],
+          ),
+          set: () => {
+            const want = { ...this.want };
+            delete want[slot];
+            if (!gunOf(want, this.parts)) delete want.ammo;
+            this.want = want;
+          },
+        };
       return [
         empty,
         ...this.parts
-          .filter(p => p.kind === ToyPartKind.LAUNCHER)
+          .filter(p => p.kind === (isMount ? ToyPartKind.GUN : ToyPartKind.LAUNCHER))
           .map(p => ({
             choice: choice(p.name, partHelp(p), toy.build[slot] === p.id, this.want[slot] === p.id),
             set: () => {
@@ -459,5 +476,6 @@ function partHelp(p: ToyPart): string {
   return p.wingM2 > 0 ? `${p.wingM2} m² of wing · ${g}` : g;
 }
 
-// whether a shelf is a pylon's, whose choices are the launchers and leaving it empty
-const isPylon = (s: ToyShelf): s is (typeof PYLONS)[number] => PYLONS.some(p => p === s);
+// whether a shelf is a gun mount's or a pylon's, whose choices are its guns or launchers and leaving it empty
+const isHanger = (s: ToyShelf): s is (typeof MOUNTS)[number] | (typeof PYLONS)[number] =>
+  MOUNTS.some(m => m === s) || PYLONS.some(p => p === s);
