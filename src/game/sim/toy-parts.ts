@@ -332,7 +332,7 @@ export const ToyRefusal = {
   NO_WINGS: 'no-wings', // a flying chassis with no wing area
   TOO_HEAVY: 'too-heavy', // a flying build its motor can't climb or that stalls too close to a throw's speed, or a hovering one its rotor barely lifts
   NO_GLIDE: 'no-glide', // a flying build with so much drag that its glide with the motor off stalls
-  WRONG_AMMO: 'wrong-ammo', // guns loaded with an ammo they don't fire, or one there is none of
+  WRONG_AMMO: 'wrong-ammo', // guns or pods loaded with an ammo they don't fire, or one there is none of
 } as const;
 export type ToyRefusal = (typeof ToyRefusal)[keyof typeof ToyRefusal];
 

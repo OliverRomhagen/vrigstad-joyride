@@ -233,6 +233,25 @@ describe('toy workshop: the helicopter’s pods', () => {
     plane.setTab(ToyTab.PARTS);
     expect(plane.shelves()).not.toContain(ToyShelf.LEFT_PYLON);
   });
+
+  it('keeps the Ammo shelf for pods with the guns taken off, as the pods fire the ammo too', () => {
+    const { shop, applied } = open(HELI);
+    shop.setTab(ToyTab.PARTS);
+    shop.setShelf(ToyShelf.AMMO);
+    shop.pick(1); // Pang
+    for (const mount of [ToyShelf.LEFT_MOUNT, ToyShelf.RIGHT_MOUNT]) {
+      shop.setShelf(mount);
+      shop.pick(0); // empty
+    }
+    expect(shop.shelves()).toContain(ToyShelf.AMMO);
+    shop.setShelf(ToyShelf.AMMO);
+    expect(shop.choices().length).toBeGreaterThan(1);
+    expect(shop.refusal).toBeNull();
+    shop.close();
+    shop.tryOn();
+    expect(applied[0][ToySlot.LEFT_MOUNT]).toBeUndefined();
+    expect(applied[0].ammo).toBe(AmmoId.PANG);
+  });
 });
 
 describe('toy workshop: the gun mounts', () => {

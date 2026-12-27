@@ -84,7 +84,7 @@ const SHELF_LINES: Readonly<Record<ToyShelf, string>> = {
   [ToyShelf.LEFT_PYLON]: 'A pod of missiles under the left of its wing, straight or homing, or nothing.',
   [ToyShelf.RIGHT_PYLON]: 'A pod of missiles under the right of its wing, straight or homing, or nothing.',
   [ToyShelf.AMMO]:
-    'What both its guns fire. In a room, only pang can shoot a plane down, and only when hits do damage.',
+    'What its guns and pods fire. In a room, only pang can shoot a plane down, and only when hits do damage.',
 };
 
 /** Why a build can't be tried, in words: said in place of the shelf's line, so it doesn't rest on a colour. */
@@ -101,7 +101,7 @@ export const REFUSAL_TEXT: Readonly<Record<ToyRefusal, string>> = {
   [ToyRefusal.TOO_HEAVY]:
     'Too heavy for its motor: it would drop from your hand. Try a lighter chassis or a stronger motor.',
   [ToyRefusal.NO_GLIDE]: 'Too much drag: with the motor off it would stall instead of gliding. Try a cleaner chassis.',
-  [ToyRefusal.WRONG_AMMO]: 'Its guns don’t fire that ammo. Pick another.',
+  [ToyRefusal.WRONG_AMMO]: 'Its guns or pods don’t fire that ammo. Pick another.',
 };
 
 /** The name the toy's own build has on the builds shelf. */
@@ -149,12 +149,12 @@ export interface ToyWorkshopDeps {
 
 type Choice = { choice: WorkshopChoice; set(): void };
 
-/** A build's guns' rule for their ammo: the left gun's, which a pair shares; null without guns. */
-const gunOf = (build: ToyBuild, parts: readonly ToyPart[]) => {
-  const id = MOUNTS.map(m => build[m]).find(Boolean),
-    part = parts.find(p => p.id === id);
-  return part?.kind === ToyPartKind.GUN ? part : null;
-};
+/** What fires a build's ammo: its guns and its pods, each of which must take it; none on an unarmed build. */
+const firersOf = (build: ToyBuild, parts: readonly ToyPart[]) =>
+  [...MOUNTS, ...PYLONS]
+    .map(s => parts.find(p => p.id === build[s]))
+    .filter(p => p?.kind === ToyPartKind.GUN || p?.kind === ToyPartKind.LAUNCHER)
+    .filter(p => p !== undefined);
 const kg = (n: number) => `${n.toFixed(2)} kg`;
 
 /** The build mode's state: the toy in front of you, and the build you try on it. */
@@ -211,7 +211,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
     this.apply = null; // once: a second Prova would need the build mode opened again
     if (!toy || !apply || this.refusal || !apply({ ...this.want })) return null;
     const verb = VERB_OF[toy.motion],
-      ammo = gunOf(this.want, this.parts) ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '';
+      ammo = firersOf(this.want, this.parts).length ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '';
     return `${toy.name}: ${this.pickedName(ToyShelf.BUILDS)}${ammo}. E to ${verb} it.`;
   }
 
@@ -253,8 +253,10 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       chassis = this.parts.find(p => p.id === this.want[ToySlot.CHASSIS]),
       isChassis = chassis?.kind === ToyPartKind.CHASSIS,
       missing = [...MOUNTS.slice(isChassis ? chassis.mounts : 0), ...PYLONS.slice(isChassis ? chassis.pylons : 0)];
-    // the ammo only for a build with guns to fire it; a mount's or a pylon's shelf only on a chassis that has it
-    return all.filter(s => (s !== ToyShelf.AMMO || gunOf(this.want, this.parts)) && !missing.some(m => m === s));
+    // the ammo only for a build with guns or pods to fire it; a mount's or a pylon's shelf only on a chassis that has it
+    return all.filter(
+      s => (s !== ToyShelf.AMMO || firersOf(this.want, this.parts).length > 0) && !missing.some(m => m === s),
+    );
   }
   shelfLabel(s: ToyShelf): string {
     return SHELF_LABELS[s];
@@ -371,15 +373,16 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       return this.builds().map(b => ({
         choice: choice(b.name, this.partsLine(b.build), sameParts(b.build, toy.build), sameParts(b.build, this.want)),
         set: () => {
-          // the ammo picked stays, for a build with guns to fire it
+          // the ammo picked stays, for a build with guns or pods to fire it
           const { ammo } = this.want;
           this.want = { ...b.build };
-          if (ammo && gunOf(b.build, this.parts)) this.want.ammo = ammo;
+          if (ammo && firersOf(b.build, this.parts).length) this.want.ammo = ammo;
         },
       }));
     if (this.shelf === ToyShelf.AMMO) {
-      const gun = gunOf(this.want, this.parts);
-      return AMMOS.filter(a => gun && accepts(gun, a.id) && AMMO_HELP[a.id]).map(a => ({
+      // only what every gun and pod fires, as the build is refused otherwise
+      const firers = firersOf(this.want, this.parts);
+      return AMMOS.filter(a => firers.length && firers.every(f => accepts(f, a.id)) && AMMO_HELP[a.id]).map(a => ({
         choice: {
           ...choice(a.name, AMMO_HELP[a.id] ?? '', buildAmmo(toy.build) === a.id, buildAmmo(this.want) === a.id),
           swatch: a.colours[0],
@@ -391,7 +394,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
     }
     const slot = this.shelf;
     if (isHanger(slot)) {
-      // a mount's guns or a pylon's launchers, and the slot left empty; with no guns left, their ammo goes
+      // a mount's guns or a pylon's launchers, and the slot left empty; with no guns or pods left, their ammo goes
       const isMount = MOUNTS.some(m => m === slot),
         empty: Choice = {
           choice: choice(
@@ -405,7 +408,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
           set: () => {
             const want = { ...this.want };
             delete want[slot];
-            if (!gunOf(want, this.parts)) delete want.ammo;
+            if (!firersOf(want, this.parts).length) delete want.ammo;
             this.want = want;
           },
         };
@@ -434,12 +437,12 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
         set: () => {
           this.want = { ...this.want, [slot]: p.id };
           // a chassis with fewer mounts or pylons takes the guns and pods past them off, rather than refuse the build;
-          // with no guns, their ammo
+          // with no guns or pods, their ammo
           if (p.kind === ToyPartKind.CHASSIS) {
             for (const m of MOUNTS.slice(p.mounts)) delete this.want[m];
             for (const m of PYLONS.slice(p.pylons)) delete this.want[m];
           }
-          if (!gunOf(this.want, this.parts)) delete this.want.ammo;
+          if (!firersOf(this.want, this.parts).length) delete this.want.ammo;
         },
       }));
   }
