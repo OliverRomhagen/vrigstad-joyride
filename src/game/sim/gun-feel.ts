@@ -2,8 +2,10 @@
 // at the muzzle and the punch of a big hit. Each weapon's feel comes from its push (knockbackOf), so a pea barely
 // moves the view and the Älgstudsare snaps it up, and a new weapon feels right without a row of its own. The numbers
 // are in the tunables registry (#217), as `feel.*`. Pure: no DOM, no three.js; the drawing is in ../render/shot-fx.ts.
+
+import { STEP_S } from './fixed-step';
 import { registerRecoilTunables } from './recoil';
-import { knockbackOf, type Weapon } from './shots';
+import { BURST_GAP_S, knockbackOf, type Weapon } from './shots';
 import type { Tunables } from './tunables';
 
 // Each number's unit, range and meaning are in registerGunFeelTunables below, and only there; the comments keep reasons.
@@ -60,13 +62,37 @@ export function kickOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 't
   return Math.min(GUN_FEEL.KICK_MAX_RAD, Math.max(GUN_FEEL.KICK_MIN_RAD, push * GUN_FEEL.KICK_RAD_PER_NS));
 }
 
+/** how long steadyKickOf holds the trigger: long enough for the slowest pile-up to settle (s) */
+const STEADY_FIRE_S = 2;
+
 /**
- * The most `w`'s kick builds to with the trigger held (rad): each pull adds kickOf, which eases back between pulls
- * (KICK_RETURN_PER_S), so a fast gun's small kicks pile up: the minigun's to about three of them.
+ * The most `w`'s kick builds to with the trigger held (rad). Each shot adds kickOf, which eases back between shots
+ * (KICK_RETURN_PER_S), so a fast gun's small kicks pile up, the minigun's to over three of them, and so do a burst's:
+ * fired as pickadoll.ts fires, a shot at most a frame (at 60 frames a second, the most common and the coarsest), what a
+ * frame overshot coming off the next wait, which makes some of the minigun's waits a frame short, and a burst's shots
+ * BURST_GAP_S apart. A spinning-up minigun only waits longer, so it builds less.
  */
-export function steadyKickOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 'thrown' | 'coolS'>): number {
+export function steadyKickOf(
+  w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 'thrown' | 'coolS' | 'burst'>,
+): number {
   const kick = kickOf(w);
-  return w.coolS > 0 ? kick / (1 - Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * w.coolS)) : kick;
+  if (kick === 0) return 0;
+  const back = Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * STEP_S);
+  let kickUp = 0,
+    peak = 0,
+    coolS = 0,
+    burstLeft = 0;
+  for (let frame = 0; frame * STEP_S < STEADY_FIRE_S; frame++) {
+    coolS -= STEP_S;
+    if (coolS <= 0) {
+      burstLeft = burstLeft > 0 ? burstLeft - 1 : w.burst - 1;
+      coolS = Math.max(coolS, -STEP_S) + (burstLeft > 0 ? BURST_GAP_S : w.coolS);
+      kickUp += kick;
+      peak = Math.max(peak, kickUp);
+    }
+    kickUp *= back;
+  }
+  return peak;
 }
 
 /** The view's kick: its angle up (rad) and how fast it turns (rad/s), a spring that pushViewKick pushes and stepViewKick moves. */

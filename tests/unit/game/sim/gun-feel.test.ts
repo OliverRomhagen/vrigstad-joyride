@@ -10,7 +10,7 @@ import {
   steadyKickOf,
   stepViewKick,
 } from '#game/sim/gun-feel';
-import { knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
+import { BURST_GAP_S, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { Tunables } from '#game/sim/tunables';
 
 const t = new Tunables();
@@ -24,11 +24,26 @@ const weapon = (id: WeaponId) => {
 };
 
 describe('steadyKickOf', () => {
-  it('is where the kick settles with the trigger held: each pull adds as much as eases back between pulls', () => {
+  it('is at least where the kick settles with a shot every coolS, and at most a few shots’ worth more', () => {
     for (const w of WEAPONS) {
-      const peak = steadyKickOf(w);
-      expect(peak * Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * w.coolS) + kickOf(w), w.id).toBeCloseTo(peak, 9);
+      if (w.thrown) continue;
+      const even = kickOf(w) / (1 - Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * w.coolS));
+      expect(steadyKickOf(w), w.id).toBeGreaterThanOrEqual(even - 1e-9);
+      expect(steadyKickOf(w), w.id).toBeLessThan(even + kickOf(w) * w.burst);
     }
+  });
+
+  it('counts a burst’s shots, and the minigun’s waits a frame short', () => {
+    // the K-pisten's jar fires three, BURST_GAP_S apart: they pile up before the wait
+    const kpisten = weapon(WeaponId.KPISTEN),
+      a = Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * BURST_GAP_S);
+    expect(kpisten.burst).toBe(3);
+    // (some a frame short: 0.06 s is 3.6 frames), but no more than the three kicks together
+    expect(steadyKickOf(kpisten)).toBeGreaterThanOrEqual(kickOf(kpisten) * (1 + a + a * a));
+    expect(steadyKickOf(kpisten)).toBeLessThan(kickOf(kpisten) * 3);
+    // 0.03 s is 1.8 frames: its shots land 2, 2, 2, 2, then 1 frame apart, about 3.2 kicks at the peak, not 2.9
+    const minigun = weapon(WeaponId.MINIGUN);
+    expect(steadyKickOf(minigun) / kickOf(minigun)).toBeGreaterThan(3.1);
   });
 
   it('piles the minigun’s small kicks up, but leaves a slow gun’s one kick about as it is', () => {

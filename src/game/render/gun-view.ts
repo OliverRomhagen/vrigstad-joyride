@@ -187,7 +187,7 @@ export class GunView {
   private hipScale = VIEW_SCALE;
   private aimScale = VIEW_SCALE;
   // the kick the shown gun is also fitted at: the most it builds to with the trigger held (steadyKickOf), so firing
-  // doesn't push it past the walls
+  // doesn't push it past the walls. Read as the gun is shown: a kick tuned in the console fits it at the next gun
   private fitKickRad = 0;
   private fitAspect = Number.NaN;
   private fitFov = Number.NaN;

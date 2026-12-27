@@ -228,19 +228,24 @@ describe('the first-person gun', () => {
     expect(fistY(0)).toBeGreaterThan(-1.2); // just below the screen's edge, its grip off it as every gun's
   });
 
-  it('keeps the minigun within reach of the eye with the trigger held, part-way through the aim too', () => {
-    // its kick piles up while it fires (steadyKickOf); fitted only unkicked, it reached a centimetre or two past
-    const minigun = WEAPONS.find(w => w.id === WeaponId.MINIGUN)!,
-      held = steadyKickOf(minigun);
-    expect(held).toBeGreaterThan(kickOf(minigun) * 2); // the small kicks pile up
-    for (const aspect of [16 / 9, 390 / 844])
-      for (let aimK = 0; aimK <= 1.0001; aimK += 0.05)
-        for (const kickRad of [0, held / 2, held]) {
-          const { scene, camera } = drawn(WeaponId.MINIGUN, kickRad, aimK, aspect),
-            farM = Math.max(...vertices(scene).map(v => v.distanceTo(camera.position))),
-            cut = nearCut(scene, camera);
-          expect(farM, `at ${aimK.toFixed(2)}, kicked ${kickRad.toFixed(3)}`).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
-          expect(cut.shallowest).toBeGreaterThan(NEAR_M);
-        }
+  it('keeps the minigun and the K-pisten within reach of the eye with the trigger held, part-way through the aim too', () => {
+    // their kicks pile up while they fire (steadyKickOf): fitted only unkicked, the minigun reached a centimetre or two
+    // past, and the K-pisten's bursts add up the same way
+    for (const id of [WeaponId.MINIGUN, WeaponId.KPISTEN]) {
+      const gun = WEAPONS.find(w => w.id === id)!,
+        held = steadyKickOf(gun);
+      expect(held, id).toBeGreaterThan(kickOf(gun) * 1.5); // the kicks pile up
+      for (const aspect of [16 / 9, 390 / 844])
+        for (let aimK = 0; aimK <= 1.0001; aimK += 0.05)
+          for (const kickRad of [0, held / 2, held]) {
+            const { scene, camera } = drawn(id, kickRad, aimK, aspect),
+              farM = Math.max(...vertices(scene).map(v => v.distanceTo(camera.position))),
+              cut = nearCut(scene, camera),
+              at = `${id} at ${aimK.toFixed(2)}, kicked ${kickRad.toFixed(3)}`;
+            expect(farM, at).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
+            expect(cut.shallowest, at).toBeGreaterThan(NEAR_M);
+            expect(cut.isCutSeen, at).toBe(false);
+          }
+    }
   });
 });
