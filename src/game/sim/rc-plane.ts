@@ -28,6 +28,8 @@ export const RC_PLANE = {
   BANK_RESPONSE_S: 0.22,
   /** rad/s it turns at most, however steep the bank and slow the speed */
   TURN_MAX_RAD_S: 2.4,
+  /** rad/s the rudder swings its nose at full stick, flat, with no bank: a nudge to line up, slower than a banked turn */
+  RUDDER_RAD_S: 0.6,
   /** rad/s the nose pitches at full stick, and the steepest it climbs or dives (rad) */
   PITCH_RAD_S: 1.3,
   PITCH_MAX_RAD: 0.95,
@@ -109,11 +111,15 @@ export interface PlaneWorld {
   inWater(x: number, z: number): boolean;
 }
 
-/** The stick, as the plane reads it: `bank` right positive, `climb` nose up positive, both -1 to 1, and the throttle 0 to 1. */
+/**
+ * The stick, as the plane reads it: `bank` right positive, `climb` nose up positive, both -1 to 1, and the throttle 0 to
+ * 1; `rudder` right positive, -1 to 1, none when left out.
+ */
 export interface PlaneStick {
   bank: number;
   climb: number;
   throttle: number;
+  rudder?: number;
 }
 
 /** A plane resting on its wheels at (x, z), nose towards h. */
@@ -188,7 +194,8 @@ export function stepPlane(
     p.pitch = clamp(p.pitch + stick.climb * P.PITCH_RAD_S * dt, 0, 0.25);
     if (stick.climb <= 0) p.pitch = easeTo(p.pitch, 0, 0.2, dt);
     p.v = Math.max(0, p.v + (pull - P.DRAG_PER_M * p.v * p.v - P.ROLL_DRAG_MS2 * (p.thr < 0.1 ? 1 : 0.2)) * dt);
-    p.h = wrap(p.h + stick.bank * Math.min(1.5, p.v * 0.4) * dt); // steering on the ground, as a tail wheel would
+    // steering on the ground, as a tail wheel would, on the bank's stick or the rudder's
+    p.h = wrap(p.h + clamp(stick.bank + (stick.rudder ?? 0), -1, 1) * Math.min(1.5, p.v * 0.4) * dt);
     p.x += Math.sin(p.h) * p.v * dt;
     p.z -= Math.cos(p.h) * p.v * dt;
     p.y = w.groundAt(p.x, p.z) + P.GEAR_M;
@@ -203,7 +210,7 @@ export function stepPlane(
   // in the air: the bank follows the stick, and turns the plane as much as the bank and the speed give (a level turn)
   p.roll = easeTo(p.roll, stick.bank * P.BANK_MAX_RAD, P.BANK_RESPONSE_S, dt);
   const turn = clamp((P.GRAVITY_MS2 * Math.tan(p.roll)) / Math.max(p.v, 1), -P.TURN_MAX_RAD_S, P.TURN_MAX_RAD_S);
-  p.h = wrap(p.h + turn * lift * dt);
+  p.h = wrap(p.h + (turn + clamp(stick.rudder ?? 0, -1, 1) * P.RUDDER_RAD_S) * lift * dt);
   if (stick.climb !== 0) p.pitch += stick.climb * P.PITCH_RAD_S * lift * dt;
   else p.pitch = easeTo(p.pitch, stick.throttle < 0.1 ? P.GLIDE_PITCH_RAD : 0, 1 / P.PITCH_LEVEL_PER_S, dt);
   p.pitch -= (1 - lift) * P.STALL_NOSE_RAD_S * dt; // stalling, the nose drops whatever the stick says

@@ -5,12 +5,29 @@ import { REBUILD_MS, RemoteToys, SHOTS_SEEN_M, type ToyPlaneMesh } from '#game/n
 import { ToyHits } from '#game/net/room-rules';
 import { Session, type SessionDeps, SILENT_MS, type ToyRoom } from '#game/net/session';
 import { blankSnapshot, SnapshotBuffer, sentSnapshot } from '#game/net/snapshots';
-import { BUILD_REFRESH_MS, BUILD_REPEATS, BuildSender, MAX_SEATS, pickSeat, type Toys } from '#game/net/toys';
+import {
+  BUILD_REFRESH_MS,
+  BUILD_REPEATS,
+  BuildSender,
+  MAX_SEATS,
+  pickSeat,
+  type ToyHeliState,
+  type Toys,
+} from '#game/net/toys';
 import { RcLab, standFor } from '#game/rc-lab';
 import { AmmoId } from '#game/sim/ammo';
-import type { GunShot } from '#game/sim/toy-guns';
+import { heliTopMs } from '#game/sim/rc-heli';
+import { type GunShot, HELI_GUNS, missileShot, ShotStream, toyShotSeed } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
-import { buildToy, carSpecOf, DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import {
+  buildToy,
+  carSpecOf,
+  DEFAULT_BUILDS,
+  heliSpecOf,
+  type ToyBuild,
+  ToySlot,
+  VARIANT_BUILDS,
+} from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -21,14 +38,18 @@ const STAND = { x: 0, z: 0 },
 /** An RC lab on flat open ground, its first stand at STAND facing east, with a player beside it. */
 function rcLab(cars: Car[] = []) {
   const player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: EAST, speed: 0, phase: 0 },
-    trigger = { held: false },
-    seeds: number[] = [], // the colour rolls of the shots its plane fired
+    trigger = { held: false, missile: false }, // the left button or X, and the right button or C
+    seeds: number[] = [], // the colour rolls of the shots its plane and helicopter fired
     fired: (GunShot & { ammo: AmmoId })[] = []; // and the shots, with their ammo
   const lab = new RcLab(
     {
       coarse: false,
       mouseFlies: false,
       invertClimb: false,
+      turn: 0,
+      get missileHeld() {
+        return trigger.missile;
+      },
       descending: false,
       game: { started: true, inCar: false, onRoof: false, titleCardT: 0 },
       view: { camYaw: EAST, camPitch: 0.3, lookOff: 0 },
@@ -52,6 +73,8 @@ function rcLab(cars: Car[] = []) {
         return trigger.held;
       },
       rnd: () => 0.5,
+      soundBreak: () => {},
+      soundHit: () => {},
       fireShot: (shot, _sizeK, seed, ammo) => {
         seeds.push(seed);
         fired.push({ ...shot, ammo });
@@ -65,6 +88,10 @@ function rcLab(cars: Car[] = []) {
 
 /** What a remote plane mesh was last told: where, spinning or not, broken or not. */
 type DrawnPlane = { x: number; y: number; z: number; pitch: number; roll: number; spin: number; broken: boolean };
+/** What a remote helicopter mesh was last told, as a plane's is. */
+type DrawnHeli = DrawnPlane & { h: number; hidden: boolean };
+/** A shot another player's toy fired here: where and how fast, its colour's roll, and for a missile how it homes. */
+type SeenShot = GunShot & { seed: number; missile: boolean; homing: boolean };
 
 /**
  * A player in a room over the loopback: an RC lab, a session, and the others' toys drawn into `others` (cars) and
@@ -73,7 +100,7 @@ type DrawnPlane = { x: number; y: number; z: number; pitch: number; roll: number
 function player(hub: LoopbackHub, me: string, now: () => number) {
   const toasts: string[] = [];
   const { lab, player: you, trigger, seeds, fired } = rcLab(),
-    { remote, cars: others, planes, shotsSeen } = remoteToys(now);
+    { remote, cars: others, planes, helis, shotsSeen } = remoteToys(now);
   const toys: ToyRoom = {
     local: () => lab.toys,
     seat: n => {
@@ -92,6 +119,7 @@ function player(hub: LoopbackHub, me: string, now: () => number) {
     session,
     others,
     planes,
+    helis,
     remote,
     transport: deps.transport,
     trigger,
@@ -103,15 +131,16 @@ function player(hub: LoopbackHub, me: string, now: () => number) {
 }
 
 /**
- * The others' toys drawn on the clock `now`: their cars in `cars`, each plane mesh's last place in `planes`, and how
- * many cars and planes were ever made in `made`, and the shots the others' planes fired here in `shotsSeen`, with you
- * standing at `you`.
+ * The others' toys drawn on the clock `now`: their cars in `cars`, each plane and helicopter mesh's last place in
+ * `planes` and `helis`, how many of each were ever made in `made`, and the shots the others' toys fired here in
+ * `shotsSeen`, with you standing at `you`.
  */
 function remoteToys(now: () => number) {
   const cars: Car[] = [],
     planes: DrawnPlane[] = [],
-    made = { cars: 0, planes: 0 },
-    shotsSeen: (GunShot & { seed: number })[] = [],
+    helis: DrawnHeli[] = [],
+    made = { cars: 0, planes: 0, helis: 0 },
+    shotsSeen: SeenShot[] = [],
     you = { x: 0, z: 0 };
   const remote = new RemoteToys({
     addCar: (x, z, h) => {
@@ -134,13 +163,27 @@ function remoteToys(now: () => number) {
         remove: () => void planes.splice(planes.indexOf(drawn), 1),
       };
     },
+    makeHeli: () => {
+      const drawn: DrawnHeli = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0, spin: 0, broken: false, hidden: false };
+      helis.push(drawn);
+      made.helis++;
+      return {
+        update: (at, spin, broken) => void Object.assign(drawn, at, { spin, broken, hidden: false }),
+        build: () => {},
+        hide: () => {
+          drawn.hidden = true;
+        },
+        remove: () => void helis.splice(helis.indexOf(drawn), 1),
+      };
+    },
     groundAt: () => 0,
     clock: now,
-    fireShot: (shot, _sizeK, seed) => void shotsSeen.push({ ...shot, seed }),
+    fireShot: (shot, _sizeK, seed, _ammo, _flare, flight) =>
+      void shotsSeen.push({ ...shot, seed, missile: !!flight, homing: !!flight?.homing }),
     rnd: () => 0.5,
     youAt: () => you,
   });
-  return { remote, cars, planes, made, shotsSeen, you };
+  return { remote, cars, planes, helis, made, shotsSeen, you };
 }
 
 /** A session's deps with no cars and nobody drawn: only the toys travel. */
@@ -178,7 +221,24 @@ function quietDeps(hub: LoopbackHub, me: string, now: () => number): SessionDeps
 /** A room's toys that never fight: no plane is hit, and nothing is said. */
 const NO_FIGHTS = { struck: () => false, toast: () => {} };
 
-/** A whole, plausible set of toys, as a player sends them. */
+/** A whole, plausible helicopter, resting by its stand, as a player sends it. */
+const goodHeli = (): ToyHeliState => ({
+  x: 3,
+  y: 0,
+  z: 0.2,
+  h: EAST,
+  pitch: 0,
+  roll: 0,
+  aim: 0,
+  rotor: 0,
+  broken: false,
+  shots: 0,
+  missiles: 0,
+  home: false,
+  build: DEFAULT_BUILDS.RC_HELI,
+});
+
+/** A whole, plausible set of toys, as a player sends them; with no helicopter, as a tab from before it travelled. */
 const goodToys = (): Toys => ({
   seat: 0,
   remote: null,
@@ -293,26 +353,26 @@ describe('rc toys in a room: the stands', () => {
   });
 });
 
-describe('rc toys in a room: what a snapshot may say of them', () => {
-  /** whether a session takes a snapshot that carries `toys`: it shows the sender, and their toys */
-  function takes(toys: unknown) {
-    const hub = new LoopbackHub(),
-      peer = hub.join('peer'),
-      shown: string[] = [];
-    const room: ToyRoom = {
-      local: () => null,
-      seat: () => {},
-      show: id => void shown.push(id),
-      remove: () => {},
-      ...NO_FIGHTS,
-    };
-    const session = new Session({ ...quietDeps(hub, 'me', () => 1000), toys: room });
-    peer.send({ host: 'peer', snap: { ...blankSnapshot(), t: 1, toys } }, false);
-    hub.advance(1);
-    session.update();
-    return session.peers === 1 && shown.includes('peer');
-  }
+/** whether a session takes a snapshot that carries `toys`: it shows the sender, and their toys */
+function takes(toys: unknown) {
+  const hub = new LoopbackHub(),
+    peer = hub.join('peer'),
+    shown: string[] = [];
+  const room: ToyRoom = {
+    local: () => null,
+    seat: () => {},
+    show: id => void shown.push(id),
+    remove: () => {},
+    ...NO_FIGHTS,
+  };
+  const session = new Session({ ...quietDeps(hub, 'me', () => 1000), toys: room });
+  peer.send({ host: 'peer', snap: { ...blankSnapshot(), t: 1, toys } }, false);
+  hub.advance(1);
+  session.update();
+  return session.peers === 1 && shown.includes('peer');
+}
 
+describe('rc toys in a room: what a snapshot may say of them', () => {
   it('takes whole toys, and a snapshot with none', () => {
     expect(takes(goodToys())).toBe(true);
     expect(takes({ ...goodToys(), remote: ToyKind.PLANE })).toBe(true);
@@ -1098,5 +1158,304 @@ describe('rc toys in a room: the host’s rules arrive out of order', () => {
     expect(m.session.rules.toyHits).toBe(ToyHits.PAINT);
     send({ snap: snap(300), rules: { toyHits: ToyHits.DAMAGE } });
     expect(m.session.rules.toyHits).toBe(ToyHits.DAMAGE);
+  });
+});
+
+describe("rc toys in a room: what a snapshot may say of a player's helicopter", () => {
+  it('takes a whole helicopter, and toys from a tab before the helicopter travelled, with none', () => {
+    expect(takes({ ...goodToys(), heli: goodHeli() })).toBe(true);
+    expect(takes(goodToys())).toBe(true);
+    expect(takes({ ...goodToys(), heli: { ...goodHeli(), build: undefined } })).toBe(true); // sent without its build
+  });
+
+  it('drops a snapshot whose helicopter is not whole and in range', () => {
+    const g = goodToys(),
+      h = goodHeli();
+    for (const bad of [
+      { ...h, x: 1e6 },
+      { ...h, y: 1e4 },
+      { ...h, y: null }, // what NaN becomes on the wire
+      { ...h, pitch: 100 },
+      { ...h, aim: 2 }, // past straight up
+      { ...h, aim: '0' },
+      { ...h, rotor: 1.5 },
+      { ...h, broken: 'no' },
+      { ...h, shots: -1 },
+      { ...h, shots: 2.5 },
+      { ...h, missiles: 'many' },
+      { ...h, home: 1 },
+      { ...h, build: 'heli' },
+      'heli',
+    ])
+      expect(takes({ ...g, heli: bad }), JSON.stringify(bad)).toBe(false);
+  });
+
+  it('sends its build in the next BUILD_REPEATS snapshots, then none, and the receiver keeps the one it heard', () => {
+    const sender = new BuildSender(),
+      toys = { ...goodToys(), heli: goodHeli() };
+    const sent = Array.from({ length: BUILD_REPEATS + 2 }, (_, i) => !!sender.toSend(toys, i * 66).heli?.build);
+    expect(sent).toEqual([...Array(BUILD_REPEATS).fill(true), false, false]);
+    toys.heli = { ...toys.heli, build: { ...VARIANT_BUILDS.ROCKET_HELI.build } }; // a new build goes at once
+    expect(sender.toSend(toys, 400).heli?.build).toEqual(VARIANT_BUILDS.ROCKET_HELI.build);
+
+    // the receiver: the build in the first snapshot, kept through the next ones, which carry none
+    const hub = new LoopbackHub(),
+      peer = hub.join('peer'),
+      builds: (ToyBuild | undefined)[] = [];
+    const room: ToyRoom = {
+      local: () => null,
+      seat: () => {},
+      show: (_id, t) => void builds.push(t.heli?.build),
+      remove: () => {},
+      ...NO_FIGHTS,
+    };
+    const session = new Session({ ...quietDeps(hub, 'me', () => 1000), toys: room });
+    const send = (t: number, heli: ToyHeliState) => {
+      peer.send({ host: 'peer', snap: sentSnapshot({ ...blankSnapshot(), t, toys: { ...goodToys(), heli } }) }, false);
+      hub.advance(t);
+      session.update();
+    };
+    send(1, goodHeli());
+    send(2, { ...goodHeli(), build: undefined });
+    send(3, JSON.parse(JSON.stringify({ ...goodHeli(), build: undefined })));
+    expect(builds.length).toBeGreaterThan(0);
+    for (const b of builds) expect(b).toEqual(DEFAULT_BUILDS.RC_HELI);
+  });
+
+  it('goes on the wire rounded, and a snapshot without one carries none', () => {
+    const wire = (t: Toys) => JSON.parse(JSON.stringify(sentSnapshot({ ...blankSnapshot(), t: 0, toys: t }))).toys;
+    const heli = wire({ ...goodToys(), heli: { ...goodHeli(), y: 1.23456, aim: -0.12345, rotor: 0.756 } }).heli;
+    expect(heli).toMatchObject({ y: 1.23, aim: -0.123, rotor: 0.76, shots: 0, missiles: 0, home: false });
+    expect(wire(goodToys())).not.toHaveProperty('heli');
+  });
+
+  it('is drawn between two snapshots, its aim too, and put back at its stand without sliding there', () => {
+    const buffer = new SnapshotBuffer(),
+      out = blankSnapshot(),
+      g = goodToys(),
+      at = (heli: Partial<ToyHeliState>) => ({ ...g, heli: { ...goodHeli(), ...heli } });
+    buffer.push(sentSnapshot({ ...blankSnapshot(), t: 0, toys: at({ x: 20, y: 10, aim: 0 }) }));
+    buffer.push(sentSnapshot({ ...blankSnapshot(), t: 100, toys: at({ x: 21, y: 11, aim: -0.4 }) }));
+    buffer.push(sentSnapshot({ ...blankSnapshot(), t: 200, toys: at({}) }));
+    buffer.sample(50, out);
+    expect(out.toys?.heli?.x).toBeCloseTo(20.5);
+    expect(out.toys?.heli?.y).toBeCloseTo(10.5);
+    expect(out.toys?.heli?.aim).toBeCloseTo(-0.2);
+    buffer.sample(150, out);
+    expect(out.toys?.heli?.x).toBe(21); // not halfway home across the field
+    // and from a tab before the helicopter travelled, the buffer's copy has none
+    buffer.push(sentSnapshot({ ...blankSnapshot(), t: 300, toys: g }));
+    buffer.sample(300, out);
+    expect(out.toys?.heli).toBeUndefined();
+  });
+});
+
+describe("rc toys in a room: another player's helicopter is drawn and fires here", () => {
+  // shows a helicopter as `heli` has it (in the air by default), every frame for `ms`
+  function hover(remote: RemoteToys, clock: { now: number }, heli: Partial<ToyHeliState>, ms: number) {
+    const g = goodToys();
+    for (let t = 0; t < ms; t += FRAME_MS) {
+      clock.now += FRAME_MS;
+      remote.show('p', { ...g, heli: { ...goodHeli(), y: 10, rotor: 0.75, ...heli } }, g.car);
+    }
+  }
+
+  it('draws it where it is sent, lying broken when it is, and takes it away with its player', () => {
+    const clock = { now: 0 },
+      { remote, helis } = remoteToys(() => clock.now);
+    hover(remote, clock, { x: 5 }, 100);
+    expect(helis).toHaveLength(1);
+    expect(helis[0]).toMatchObject({ x: 5, y: 10, spin: 0.75, broken: false });
+    hover(remote, clock, { y: 0, rotor: 0, broken: true }, 100);
+    expect(helis[0].broken).toBe(true);
+    expect(remote.report[0]).toMatchObject({ heli: true, heliBuild: DEFAULT_BUILDS.RC_HELI });
+    remote.remove('p');
+    expect(helis).toHaveLength(0);
+  });
+
+  it('hides it, and makes no new one, while snapshots flip between one with it and one without', () => {
+    const clock = { now: 0 },
+      { remote, helis, made } = remoteToys(() => clock.now),
+      g = goodToys();
+    for (let i = 0; i < 30; i++) {
+      clock.now += 1000 / 15;
+      remote.show('p', i % 2 ? g : { ...g, heli: { ...goodHeli(), y: 10 } }, g.car);
+      expect(helis[0].hidden).toBe(i % 2 === 1);
+    }
+    expect(made.helis).toBe(1);
+  });
+
+  // the speed east that a shot of a helicopter carries, fired as it shows at x 0 and then, `ms` later, at `x`
+  function carriedAfter(x: number, ms: number) {
+    const clock = { now: 0 },
+      seen = (moving: boolean) => {
+        const { remote, shotsSeen } = remoteToys(() => clock.now),
+          g = goodToys();
+        remote.show('p', { ...g, heli: { ...goodHeli(), x: moving ? 0 : x, y: 10, shots: 0 } }, g.car);
+        clock.now += ms;
+        remote.show('p', { ...g, heli: { ...goodHeli(), x, y: 10, shots: 1 } }, g.car);
+        return shotsSeen[0].vx;
+      };
+    return seen(true) - seen(false);
+  }
+
+  it('gives its shots the speed it moved at over the real time between two shows, after a stall too', () => {
+    // 4 m in half a second: 8 m/s, though a frame's time is capped at a tenth of a second
+    expect(carriedAfter(4, 500)).toBeCloseTo(8, 1);
+  });
+
+  it('gives its shots no more speed than its build flies, however far it moved in a moment', () => {
+    const n = buildToy(DEFAULT_BUILDS.RC_HELI).numbers;
+    if (!n) throw new Error('the default helicopter adds up');
+    const top = heliTopMs(heliSpecOf(n));
+    const carried = carriedAfter(9, 100); // 90 m/s, as drawn
+    expect(carried).toBeGreaterThan(top);
+    expect(carried).toBeLessThan(top * 1.2); // a little over its top speed, for a dive
+  });
+
+  it('draws none from a tab before the helicopter travelled, nor one whose build is not a helicopter', () => {
+    const clock = { now: 0 },
+      { remote, helis } = remoteToys(() => clock.now),
+      g = goodToys();
+    remote.show('p', g, g.car);
+    expect(helis).toHaveLength(0);
+    hover(remote, clock, { build: DEFAULT_BUILDS.RC_PLANE }, 100);
+    expect(helis).toHaveLength(0);
+  });
+
+  it('fires as many shots as its player did, each the colour it is there, and none for a count that went back', () => {
+    const clock = { now: 0 },
+      { remote, shotsSeen } = remoteToys(() => clock.now);
+    hover(remote, clock, { shots: 4 }, 100); // the first count heard: none owed
+    hover(remote, clock, { shots: 10 }, 1000);
+    expect(shotsSeen.map(s => s.seed)).toEqual([4, 5, 6, 7, 8, 9].map(n => toyShotSeed(0, n, ShotStream.HELI_GUNS)));
+    expect(shotsSeen.every(s => !s.missile)).toBe(true);
+    hover(remote, clock, { shots: 3 }, 1000); // their tab reloaded
+    expect(shotsSeen).toHaveLength(6);
+  });
+
+  it('fires none of what it owes once it lies broken', () => {
+    const clock = { now: 0 },
+      { remote, shotsSeen } = remoteToys(() => clock.now);
+    hover(remote, clock, { shots: 0, missiles: 0 }, 100);
+    hover(remote, clock, { shots: 10, missiles: 2, broken: true }, 1000);
+    expect(shotsSeen).toHaveLength(0);
+  });
+
+  it('fires its shots along its guns, tilted by its aim and carrying its speed', () => {
+    const clock = { now: 0 },
+      { remote, shotsSeen } = remoteToys(() => clock.now),
+      g = goodToys();
+    // flying east at 6 m/s, its guns tilted down
+    for (let t = 0; t < 500; t += FRAME_MS) {
+      clock.now += FRAME_MS;
+      const shots = t < 200 ? 0 : 1;
+      remote.show('p', { ...g, heli: { ...goodHeli(), x: (6 * t) / 1000, y: 10, aim: -0.5, shots } }, g.car);
+    }
+    expect(shotsSeen).toHaveLength(1);
+    const [shot] = shotsSeen;
+    expect(shot.vy).toBeLessThan(0); // down, as its guns tilt
+    expect(shot.vx).toBeGreaterThan(0); // east, ahead of it
+    // the same tilt, standing still: its shot is slower east by the helicopter's speed
+    const still = remoteToys(() => clock.now);
+    for (let t = 0; t < 500; t += FRAME_MS) {
+      clock.now += FRAME_MS;
+      still.remote.show('p', { ...g, heli: { ...goodHeli(), y: 10, aim: -0.5, shots: t < 200 ? 0 : 1 } }, g.car);
+    }
+    expect(shot.vx - still.shotsSeen[0].vx).toBeCloseTo(6, 0);
+  });
+
+  it('fires its missiles of the kind its player picked, from that kind of pod, each the colour it is there', () => {
+    const clock = { now: 0 },
+      { remote, shotsSeen } = remoteToys(() => clock.now);
+    hover(remote, clock, { missiles: 0 }, 100);
+    hover(remote, clock, { missiles: 1, home: false }, 2000);
+    hover(remote, clock, { missiles: 2, home: true }, 2000);
+    expect(shotsSeen.map(s => [s.missile, s.homing])).toEqual([
+      [true, false],
+      [true, true],
+    ]);
+    expect(shotsSeen.map(s => s.seed)).toEqual([0, 1].map(n => toyShotSeed(0, n, ShotStream.HELI_MISSILES)));
+    // the straight rocket from the left pylon and the homing one from the right: facing east, left is north (−z)
+    expect(shotsSeen[0].z).toBeLessThan(goodHeli().z);
+    expect(shotsSeen[1].z).toBeGreaterThan(goodHeli().z);
+  });
+
+  it('fires a run of missiles from its pods of one kind in turn, as its player did, at their pace', () => {
+    const clock = { now: 0 },
+      { remote, shotsSeen } = remoteToys(() => clock.now),
+      build = VARIANT_BUILDS.ROCKET_HELI.build,
+      { launchers } = buildToy(build).numbers ?? { launchers: [] };
+    hover(remote, clock, { build, missiles: 5 }, 100);
+    hover(remote, clock, { build, missiles: 7 }, 300);
+    expect(shotsSeen).toHaveLength(1); // the second waits for the pod's half second
+    hover(remote, clock, { build, missiles: 7 }, 1000);
+    // missile 5 from the second pod, 6 from the first, as its player's pickLauncher had them
+    const pose = { x: goodHeli().x, y: 10, z: goodHeli().z, h: EAST, pitch: 0, roll: 0 },
+      from = (slot: ToySlot) =>
+        missileShot(
+          pose,
+          { x: 0, y: 0, z: 0 },
+          launchers.find(l => l.slot === slot) ?? launchers[0],
+          { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+          HELI_GUNS,
+        );
+    expect(shotsSeen.map(s => s.z)).toEqual([from(ToySlot.RIGHT_PYLON)?.z, from(ToySlot.LEFT_PYLON)?.z]);
+  });
+
+  it('counts off, unfired, the shots and missiles of a helicopter further than SHOTS_SEEN_M from you', () => {
+    const clock = { now: 0 },
+      { remote, shotsSeen, you } = remoteToys(() => clock.now);
+    you.x = SHOTS_SEEN_M + 10;
+    hover(remote, clock, {}, 100);
+    hover(remote, clock, { shots: 6, missiles: 2 }, 2000);
+    expect(shotsSeen).toHaveLength(0);
+  });
+
+  it('rolls other colours for the helicopter than for the plane, from the same stand and number', () => {
+    const seeds = new Set<number>();
+    for (const stream of Object.values(ShotStream))
+      for (let seat = 0; seat < 4; seat++) for (let n = 0; n < 50; n++) seeds.add(toyShotSeed(seat, n, stream));
+    expect(seeds.size).toBe(Object.values(ShotStream).length * 4 * 50);
+    expect(toyShotSeed(2, 7)).toBe(toyShotSeed(2, 7, ShotStream.PLANE_GUNS)); // the plane's as they were
+  });
+});
+
+describe("rc toys in a room: a player's helicopter over the loopback connector", () => {
+  it('shows the other player the helicopter flying, with its shots and missiles the colours they are there', () => {
+    const hub = new LoopbackHub({ lagMs: 40, jitterMs: 30 });
+    let now = 0;
+    const a = player(hub, 'a', () => now),
+      b = player(hub, 'b', () => now);
+    const run = (ms: number, lift: boolean) => {
+      for (const end = now + ms; now < end; ) {
+        now += FRAME_MS;
+        a.lab.remember();
+        a.lab.step(FRAME_MS / 1000, 0, 0, lift); // the brake is the collective up
+        hub.advance(now);
+        a.session.update();
+        b.session.update();
+      }
+    };
+    run(1000, false);
+    expect(b.helis).toHaveLength(1);
+    a.lab.take(ToyKind.HELI);
+    run(2000, true);
+    expect(a.lab.heli.onGround).toBe(false);
+    const seen = b.helis[0];
+    expect(seen.y).toBeGreaterThan(1);
+    expect(Math.hypot(seen.x - a.lab.heli.x, seen.z - a.lab.heli.z)).toBeLessThan(2);
+    expect(seen.spin).toBeGreaterThan(0.5);
+    // a fires its guns and a missile, then lets go: b fires as many, each the colour it is on a's screen
+    a.trigger.held = a.trigger.missile = true;
+    run(300, false);
+    a.trigger.held = a.trigger.missile = false;
+    run(1500, false);
+    const heli = a.lab.toys.heli;
+    expect(heli?.shots).toBeGreaterThan(2);
+    expect(heli?.missiles).toBeGreaterThan(0);
+    expect(b.shotsSeen).toHaveLength(a.seeds.length);
+    expect(b.shotsSeen.map(s => s.seed).sort()).toEqual([...a.seeds].sort());
+    expect(b.shotsSeen.filter(s => s.missile)).toHaveLength(heli?.missiles ?? -1);
   });
 });

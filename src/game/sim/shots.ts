@@ -356,6 +356,8 @@ export interface Shot {
   scattered?: boolean; // one of the shots a scatter split into: it doesn't split again
   home?: Home | null; // what a homing shot turns towards (homing.ts), or null for nothing in its sights
   homeUpM?: number; // and how high above that one's feet it aims (m)
+  homing?: HomingSpec; // how it homes, its own rather than its weapon's: an RC toy's homing missile (toy-parts.ts)
+  burnS?: number; // s it flies on its motor without falling, from when it left: an RC toy's missile
 }
 
 /** What a shot can hit. */
@@ -553,7 +555,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     burst(s, world, out);
     return ShotStep.HIT;
   }
-  const homing = HOMING_BY_WEAPON[s.weapon];
+  const homing = s.homing ?? HOMING_BY_WEAPON[s.weapon];
   // a homing shot locks on as it leaves
   if (homing && s.lifeS === 0) lockHome(s, world, homing, ownCar);
   const { cast } = world,
@@ -570,7 +572,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
       y0 = s.y,
       z0 = s.z;
     if (s.home && homing) steerHome(s, world, homing, h);
-    s.vy -= GRAVITY_MS2 * h;
+    if (!s.burnS || s.lifeS > s.burnS) s.vy -= GRAVITY_MS2 * h; // a missile's motor holds it up while it burns
     s.x += s.vx * h;
     s.y += s.vy * h;
     s.z += s.vz * h;

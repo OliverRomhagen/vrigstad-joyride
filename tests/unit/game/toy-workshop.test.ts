@@ -13,10 +13,11 @@ import { specFor } from '#game/sim/vehicle-spec';
 import { REFUSAL_TEXT, ToyShelf, ToyTab, ToyWorkshop } from '#game/toy-workshop';
 
 const PLANE = { name: 'RC-plan', motion: ToyMotion.FLIES, build: DEFAULT_BUILDS.RC_PLANE, base: null },
-  CAR = { name: 'RC-bil', motion: ToyMotion.ROLLS, build: DEFAULT_BUILDS.RC_CAR, base: specFor('rc') };
+  CAR = { name: 'RC-bil', motion: ToyMotion.ROLLS, build: DEFAULT_BUILDS.RC_CAR, base: specFor('rc') },
+  HELI = { name: 'RC-helikopter', motion: ToyMotion.HOVERS, build: DEFAULT_BUILDS.RC_HELI, base: null };
 
 // opened on `toy`, with what Prova puts on it caught in `applied`
-function open(toy: typeof PLANE | typeof CAR = PLANE, parts?: readonly ToyPart[]) {
+function open(toy: typeof PLANE | typeof CAR | typeof HELI = PLANE, parts?: readonly ToyPart[]) {
   const shop = new ToyWorkshop({ parts }),
     applied: ToyBuild[] = [];
   shop.open(toy, b => {
@@ -139,7 +140,13 @@ describe('toy workshop: the guns’ ammo', () => {
   it('shows an Ammo shelf under the parts while the build has guns, with what the guns fire', () => {
     const { shop } = open();
     shop.setTab(ToyTab.PARTS);
-    expect(shop.shelves()).toEqual([ToyShelf.CHASSIS, ToyShelf.MOTOR, ToyShelf.AMMO]);
+    expect(shop.shelves()).toEqual([
+      ToyShelf.CHASSIS,
+      ToyShelf.MOTOR,
+      ToyShelf.LEFT_MOUNT,
+      ToyShelf.RIGHT_MOUNT,
+      ToyShelf.AMMO,
+    ]);
     shop.setShelf(ToyShelf.AMMO);
     expect(shop.choices().map(c => c.name)).toEqual(['Gegga', 'Pang']); // no fotanglar, nor dans, which does nothing to a plane yet
     expect(shop.choices()[0]).toMatchObject({ picked: true, price: 'Fitted' });
@@ -194,5 +201,98 @@ describe('toy workshop: the toy as you build it', () => {
     shop.pick(1); // the propeller
     expect(shop.shown?.[ToySlot.MOTOR]).toBe('propeller');
     expect(applied).toEqual([]);
+  });
+});
+
+describe('toy workshop: the helicopter’s pods', () => {
+  it('opens on the hovering builds, its own first, with its climb and top speed', () => {
+    const { shop } = open(HELI);
+    expect(shop.choices().map(c => c.name)).toEqual(['Standard', 'Unarmed', 'Rocket pods']);
+    expect(shop.stats().map(s => s.label)).toEqual(['Climb', 'Top speed', 'Weight']);
+  });
+
+  it('has a shelf for each pylon, with the pods and an empty one, and only on a chassis with pylons', () => {
+    const { shop, applied } = open(HELI);
+    shop.setTab(ToyTab.PARTS);
+    expect(shop.shelves()).toContain(ToyShelf.LEFT_PYLON);
+    shop.setShelf(ToyShelf.RIGHT_PYLON);
+    const names = shop.choices().map(c => c.name);
+    expect(names).toEqual(['Tom', 'Raketkapsel', 'Målsökarkapsel']);
+    shop.pick(names.indexOf('Raketkapsel'));
+    expect(shop.pickedName(ToyShelf.RIGHT_PYLON)).toBe('Raketkapsel');
+    expect(shop.pickedName(ToyShelf.BUILDS)).toBe('Rocket pods');
+    shop.setShelf(ToyShelf.LEFT_PYLON);
+    shop.pick(0); // empty
+    expect(shop.pickedName(ToyShelf.LEFT_PYLON)).toBe('Tom');
+    expect(shop.refusal).toBeNull();
+    shop.close();
+    expect(shop.tryOn()).toContain('E to fly it');
+    expect(applied[0][ToySlot.LEFT_PYLON]).toBeUndefined();
+    expect(applied[0][ToySlot.RIGHT_PYLON]).toBe('rocket-pod');
+    const plane = open(PLANE).shop;
+    plane.setTab(ToyTab.PARTS);
+    expect(plane.shelves()).not.toContain(ToyShelf.LEFT_PYLON);
+  });
+
+  it('keeps the Ammo shelf for pods with the guns taken off, as the pods fire the ammo too', () => {
+    const { shop, applied } = open(HELI);
+    shop.setTab(ToyTab.PARTS);
+    shop.setShelf(ToyShelf.AMMO);
+    shop.pick(1); // Pang
+    for (const mount of [ToyShelf.LEFT_MOUNT, ToyShelf.RIGHT_MOUNT]) {
+      shop.setShelf(mount);
+      shop.pick(0); // empty
+    }
+    expect(shop.shelves()).toContain(ToyShelf.AMMO);
+    shop.setShelf(ToyShelf.AMMO);
+    expect(shop.choices().length).toBeGreaterThan(1);
+    expect(shop.refusal).toBeNull();
+    shop.close();
+    shop.tryOn();
+    expect(applied[0][ToySlot.LEFT_MOUNT]).toBeUndefined();
+    expect(applied[0].ammo).toBe(AmmoId.PANG);
+  });
+});
+
+describe('toy workshop: the gun mounts', () => {
+  it('has a shelf for each mount, with the guns and an empty one, so an unarmed toy can be armed', () => {
+    const { shop, applied } = open(HELI);
+    shop.pick(shop.choices().findIndex(c => c.name === 'Unarmed'));
+    shop.setTab(ToyTab.PARTS);
+    expect(shop.shelves()).not.toContain(ToyShelf.AMMO); // no guns, no ammo
+    shop.setShelf(ToyShelf.LEFT_MOUNT);
+    const names = shop.choices().map(c => c.name);
+    expect(names).toEqual(['Tom', 'Geggagevär']);
+    expect(shop.pickedName(ToyShelf.LEFT_MOUNT)).toBe('Tom');
+    shop.pick(names.indexOf('Geggagevär'));
+    expect(shop.shelves()).toContain(ToyShelf.AMMO); // a gun now, and its ammo with it
+    expect(shop.refusal).toBeNull();
+    shop.close();
+    shop.tryOn();
+    expect(applied[0][ToySlot.LEFT_MOUNT]).toBe('gegga-gun');
+    expect(applied[0][ToySlot.RIGHT_MOUNT]).toBeUndefined();
+  });
+
+  it('takes the guns off, and their ammo with the last of them', () => {
+    const { shop, applied } = open();
+    shop.setTab(ToyTab.PARTS);
+    shop.setShelf(ToyShelf.AMMO);
+    shop.pick(1); // Pang
+    for (const mount of [ToyShelf.LEFT_MOUNT, ToyShelf.RIGHT_MOUNT]) {
+      shop.setShelf(mount);
+      shop.pick(0); // empty
+    }
+    expect(shop.shelves()).not.toContain(ToyShelf.AMMO);
+    expect(shop.refusal).toBeNull();
+    shop.close();
+    shop.tryOn();
+    expect(applied[0][ToySlot.LEFT_MOUNT]).toBeUndefined();
+    expect(applied[0].ammo).toBeUndefined();
+  });
+
+  it('shows no mount shelves on a chassis without mounts', () => {
+    const { shop } = open(CAR);
+    shop.setTab(ToyTab.PARTS);
+    expect(shop.shelves()).not.toContain(ToyShelf.LEFT_MOUNT);
   });
 });

@@ -156,6 +156,7 @@ describe('toy parts: what a part changes', () => {
     motion: ToyMotion.FLIES,
     massKg: 1.05, // 0.2 kg more than the trainer, as a pair of guns will be
     dragKgPerM: 0.022,
+    pylons: 0,
     wingM2: 0.25,
     mounts: 2,
   };
@@ -180,7 +181,7 @@ describe('toy parts: what a part changes', () => {
 describe('toy parts: a heavier helicopter', () => {
   it('climbs slower on the same rotor', () => {
     const heliChassis = TOY_PARTS.find(p => p.id === 'heli') as ToyPart,
-      parts = withPart({ ...heliChassis, id: 'heavy-heli', massKg: 0.42 }), // 0.12 kg more, as a pair of guns will be
+      parts = withPart({ ...heliChassis, id: 'heavy-heli', massKg: 0.5 }), // 0.2 kg more, as two more pods and a pair of guns would be
       heavy = heliSpecOf(numbersOf({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.CHASSIS]: 'heavy-heli' }, parts)),
       climbAfter = (spec: typeof RC_HELI) => {
         const c = newHeli(0, 0, 0, 0);
@@ -193,6 +194,26 @@ describe('toy parts: a heavier helicopter', () => {
     expect(heavy.THRUST_MS2).toBeLessThan(RC_HELI.THRUST_MS2);
     expect(climbAfter(heavy)).toBeGreaterThan(0.5); // it still lifts off
     expect(climbAfter(heavy)).toBeLessThan(climbAfter(RC_HELI) - 2);
+  });
+});
+
+describe('toy parts: the missile pods', () => {
+  it('hang on the helicopter’s pylons, a straight pod and a homing one, and on nothing without pylons', () => {
+    const heli = numbersOf(DEFAULT_BUILDS.RC_HELI);
+    expect(heli.launchers.map(l => [l.slot, !!l.launcher.homing])).toEqual([
+      [ToySlot.LEFT_PYLON, false],
+      [ToySlot.RIGHT_PYLON, true],
+    ]);
+    expect(buildToy({ ...PLANE, [ToySlot.LEFT_PYLON]: 'rocket-pod' }).refusal).toBe('no-pylon');
+    expect(buildToy({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.LEFT_PYLON]: 'gegga-gun' }).refusal).toBe('wrong-slot');
+    expect(buildToy({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.LEFT_MOUNT]: 'rocket-pod' }).refusal).toBe('wrong-slot');
+  });
+
+  it('cost the helicopter a little climb, as the guns do', () => {
+    expect(hoverClimbMs(numbersOf(DEFAULT_BUILDS.RC_HELI))).toBeGreaterThan(3.5);
+    expect(hoverClimbMs(numbersOf(VARIANT_BUILDS.BARE_HELI.build))).toBeGreaterThan(
+      hoverClimbMs(numbersOf(DEFAULT_BUILDS.RC_HELI)) + 3,
+    );
   });
 });
 
@@ -232,8 +253,8 @@ describe('toy parts: builds that are refused', () => {
     const heliChassis = TOY_PARTS.find(p => p.id === 'heli') as ToyPart,
       parts = [
         ...TOY_PARTS,
-        { ...heliChassis, id: 'lead-heli', massKg: 0.5 }, // 0.6 kg on 8 N: thrust 1.36 × its weight, climbing 1.4 m/s
-        { ...heliChassis, id: 'stout-heli', massKg: 0.48 }, // 0.58 kg: 1.41 × its weight, climbing 1.6 m/s
+        { ...heliChassis, id: 'lead-heli', massKg: 0.58 }, // 0.9 kg on 12 N: thrust 1.36 × its weight, climbing 1.4 m/s
+        { ...heliChassis, id: 'stout-heli', massKg: 0.54 }, // 0.86 kg: 1.42 × its weight, climbing 1.7 m/s
       ] as ToyPart[],
       heli = (chassis: string) => ({ ...DEFAULT_BUILDS.RC_HELI, [ToySlot.CHASSIS]: chassis });
     expect(buildToy(heli('lead-heli'), parts).refusal).toBe('too-heavy');
