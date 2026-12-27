@@ -883,16 +883,6 @@ const LIBRARY = [
     href: 'melee/game-view.html',
     note: 'The same fights through the game’s camera, its box people and its first person',
   },
-  // the first-person muzzle smoke: the game's puff today beside two lighter ones, to pick from before it is built
-  {
-    id: 'muzzle-smoke',
-    name: 'Muzzle smoke · first person',
-    category: Category.SCENES,
-    family: 'Fights',
-    status: Status.SKETCH,
-    href: 'muzzle-smoke/index.html',
-    note: 'The puff a shot leaves at the barrel, as you see it from your own eyes: today’s, a smaller one, and a flash and wisp',
-  },
   ...Object.entries(CREW_SCENES).map(([scene, { name, note }]) => ({
     id: `${CREW_PREFIX}:${scene}`,
     name,
