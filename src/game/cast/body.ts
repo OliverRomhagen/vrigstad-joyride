@@ -4,7 +4,7 @@
 // render/cast-mesh.ts turns a person into a mesh. Metres, feet at y = 0, the face looking along +z, as the drafts draw
 // them.
 import { SKIN, SKIN_DARK } from '#game/appearance-colours';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, mirroredTaper, type Taper } from '#game/box-part';
 
 /** The ink's black, for eyes and small dark parts: cloth never goes this dark (DARK_FLOOR). */
 export const INK = '#1d1d1d';
@@ -13,8 +13,17 @@ export const SKIN_SHADE = '#cf9f7c';
 /** The dark skin's hand and nose (SKIN_DARK, src/game/appearance-colours.ts); skin varies per person, never per family. */
 export const SKIN_DARK_SHADE = '#74482e';
 
+/** A box made from another keeps that one's taper (src/game/box-part.ts), if it had one. */
+const withTaper = (q: BoxPart, taper: Taper | undefined): BoxPart => {
+  if (taper) q[7] = taper;
+  return q;
+};
+
 /** A box and its mirror image across x = 0: a pair of arms, of eyes, of shoes. */
-export const mirrored = (p: BoxPart): BoxPart[] => [p, [p[0], p[1], p[2], -p[3], p[4], p[5], p[6]]];
+export const mirrored = (p: BoxPart): BoxPart[] => [
+  p,
+  withTaper([p[0], p[1], p[2], -p[3], p[4], p[5], p[6]], p[7] && mirroredTaper(p[7])),
+];
 
 /** A person's boxes: the legs hang from `hipY` at ±`legX`, their boxes measured down from the hip, so a walk can swing
  * them; everything else is the body. */
@@ -94,15 +103,10 @@ export function refined(p: BoxPart): BoxPart {
     big = Math.max(sx, sy, sz);
   // a hand: skin, off the middle, small; the neck and the head sit at x = 0, forearms are longer
   if (HAND_SHADE[colour] && Math.abs(x) >= HAND_OFF_M && big <= HAND_MAX_M)
-    return [
-      Math.min(sx, MITTEN_M[0]),
-      Math.min(sy, MITTEN_M[1]),
-      Math.min(sz, MITTEN_M[2]),
-      x,
-      y,
-      z,
-      HAND_SHADE[colour],
-    ];
+    return withTaper(
+      [Math.min(sx, MITTEN_M[0]), Math.min(sy, MITTEN_M[1]), Math.min(sz, MITTEN_M[2]), x, y, z, HAND_SHADE[colour]],
+      p[7],
+    );
   if (big >= DARK_AREA_M && colour.startsWith('#') && colour.length === 7) {
     const c = rgb(colour),
       l = luma(c);
@@ -110,7 +114,7 @@ export function refined(p: BoxPart): BoxPart {
       // lift it to the floor's lightness, keeping its hue: a near-black stays a dark grey, a navy a navy
       const k = l > 1 ? FLOOR_LUMA / l : 1,
         lifted = c.map(v => Math.min(255, Math.round(l > 1 ? v * k : FLOOR_LUMA)));
-      return [sx, sy, sz, x, y, z, `#${lifted.map(v => v.toString(16).padStart(2, '0')).join('')}`];
+      return withTaper([sx, sy, sz, x, y, z, `#${lifted.map(v => v.toString(16).padStart(2, '0')).join('')}`], p[7]);
     }
   }
   return p;
@@ -127,8 +131,8 @@ const soleStripes = (legs: BoxPart[], colour: string | undefined): BoxPart[] =>
 /** A pair of limbs, right (−x) then left (+x): `right`'s boxes at (−`x`, `y`) and `left`'s at (`x`, `y`), from their own
  * space, measured from the hip or the shoulder, into the body's. */
 const pairAt = (x: number, y: number, right: BoxPart[], left: BoxPart[]): [right: BoxPart[], left: BoxPart[]] => [
-  right.map((p): BoxPart => [p[0], p[1], p[2], p[3] - x, p[4] + y, p[5], p[6]]),
-  left.map((p): BoxPart => [p[0], p[1], p[2], p[3] + x, p[4] + y, p[5], p[6]]),
+  right.map(p => withTaper([p[0], p[1], p[2], p[3] - x, p[4] + y, p[5], p[6]], p[7])),
+  left.map(p => withTaper([p[0], p[1], p[2], p[3] + x, p[4] + y, p[5], p[6]], p[7])),
 ];
 
 /** The two legs of a body, each at its side of the hip: its boxes in the body's own space. */

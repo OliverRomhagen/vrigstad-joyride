@@ -55,6 +55,13 @@ const PUFF_BALLS = 3,
 const PUFF_NEAR_K = VIEW_SCALE,
   PUFF_NEAR_S = 0.12,
   PUFF_NEAR_OPACITY = 0.7;
+// a homing pea's trail: small balls dropped along its way that shrink to nothing where they lie, so a player sees it
+// curve. Solid and lit like the puffs, in the pea's colour paled as theirs is; they stay put, so they suit less motion
+const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a frame at the pea's 30 m/s and 60 fps
+  TRAIL_PER_STEP = 6, // at most this many for one stretch, however long a slow frame made it
+  TRAILS_MAX = 128, // at once; the oldest goes first
+  TRAIL_S = 0.3, // each shrinks away in this long
+  TRAIL_K = 0.6; // starting at this share of the pea's radius
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
 /** How a gun model sits in the hand (ShotFx.lookGun). */
@@ -135,6 +142,17 @@ interface Drop {
   leftS: number;
 }
 
+/** A ball of a homing pea's trail, shrinking where it was dropped. */
+interface TrailDot {
+  at: THREE.Vector3;
+  radiusM: number; // as it was dropped
+  colour: THREE.Color;
+  leftS: number;
+}
+
+/** How many trail balls go along a stretch `lengthM` long: one every TRAIL_GAP_M, at least one, at most TRAIL_PER_STEP. */
+export const trailDots = (lengthM: number) => Math.max(1, Math.min(TRAIL_PER_STEP, Math.floor(lengthM / TRAIL_GAP_M)));
+
 /** A splat growing to its size: an instance of the splats' mesh, or a mesh of its own on a car or a person. */
 interface Pop {
   index: number; // in the splats' mesh; -1 for `mesh`
@@ -173,6 +191,9 @@ export class ShotFx {
   private nextPuff = 0;
   private readonly puffMesh: THREE.InstancedMesh;
   private readonly nearPuffMesh: THREE.InstancedMesh; // first person's, see-through (PUFF_NEAR_OPACITY)
+  private readonly trailPool: TrailDot[] = []; // the whole pool, filled once
+  private nextTrailDot = 0;
+  private readonly trailMesh: THREE.InstancedMesh;
   private gunLengthM = 0;
   private gunThickM = 0;
   // the camera as the game and the aim placed it, before this frame's kick: the line of sight is read from it, so the
@@ -286,6 +307,15 @@ export class ShotFx {
     nearOrder.renderOrder = VIEW_ORDER + 1;
     nearOrder.add(this.nearPuffMesh);
     g.scene.add(nearOrder);
+    for (let i = 0; i < TRAILS_MAX; i++)
+      this.trailPool.push({ at: new THREE.Vector3(), radiusM: 0, colour: new THREE.Color(), leftS: 0 });
+    this.trailMesh = new THREE.InstancedMesh(this.puffMesh.geometry, this.puffMesh.material, TRAILS_MAX);
+    this.trailMesh.setColorAt(0, _c.set('#ffffff'));
+    this.trailMesh.count = 0;
+    this.trailMesh.visible = false; // no trail: no draw call
+    this.trailMesh.frustumCulled = false;
+    this.trailMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    g.scene.add(this.trailMesh);
     for (const mesh of [this.shots, this.splats]) {
       mesh.setColorAt(0, _c.set('#ffffff')); // makes the colour buffer before the first frame compiles the material
       mesh.count = 0;
@@ -336,6 +366,7 @@ export class ShotFx {
     this.growSplats(dt);
     this.flyDrops(dt);
     this.swellPuffs(dt);
+    this.fadeTrail(dt);
     const n = Math.min(shots.length, SHOTS_MAX);
     if (!n && !this.shots.count) return; // nothing in the air, and nothing was: no buffers to send
     let balls = 0;
@@ -530,6 +561,43 @@ export class ShotFx {
     e.colour.copy(this.pale(colour));
     e.lifeS = e.leftS = isNear ? PUFF_NEAR_S : PUFF_S;
     (isNear ? this.nearPuffMesh : this.puffMesh).visible = true;
+  }
+
+  /**
+   * Drops a homing pea's trail along the stretch it flew this frame, from (x0, y0, z0) to (x1, y1, z1): balls a little
+   * smaller than its `radiusM`, in its `colour` paled. The last sits where it got to, inside it until it flies on.
+   */
+  trail(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, radiusM: number, colour: string) {
+    const n = trailDots(Math.hypot(x1 - x0, y1 - y0, z1 - z0)),
+      pale = this.pale(colour);
+    for (let i = 1; i <= n; i++) {
+      const t = i / n,
+        e = this.trailPool[this.nextTrailDot];
+      this.nextTrailDot = (this.nextTrailDot + 1) % TRAILS_MAX;
+      e.at.set(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t);
+      e.radiusM = radiusM * TRAIL_K;
+      e.colour.copy(pale);
+      e.leftS = TRAIL_S;
+    }
+    this.trailMesh.visible = true;
+  }
+
+  private fadeTrail(dt: number) {
+    const mesh = this.trailMesh;
+    if (!mesh.visible) return;
+    let n = 0;
+    for (const e of this.trailPool) {
+      if (e.leftS <= 0) continue;
+      e.leftS -= dt;
+      const r = (e.radiusM * Math.max(0, e.leftS)) / TRAIL_S;
+      if (r <= 0.001) continue;
+      mesh.setMatrixAt(n, _m.makeScale(r, r, r).setPosition(e.at));
+      mesh.setColorAt(n++, e.colour);
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
   private swellPuffs(dt: number) {

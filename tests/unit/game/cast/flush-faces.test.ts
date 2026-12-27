@@ -38,6 +38,7 @@ describe('no two faces of a model lie flush in different colours', () => {
     const collar: BoxPart = [0.42, 0.12, 0.26, 0, 1.46, 0.03, '#25272b'],
       head: BoxPart = [0.25, 0.26, 0.24, 0, 1.58, 0.04, '#e2b796'];
     expect(flushFaces([collar, head])).toHaveLength(1);
-    expect(flushFaces([[...collar.slice(0, 5), 0.025, collar[6]] as BoxPart, head])).toEqual([]);
+    const movedBack: BoxPart = [collar[0], collar[1], collar[2], collar[3], collar[4], 0.025, collar[6]];
+    expect(flushFaces([movedBack, head])).toEqual([]);
   });
 });

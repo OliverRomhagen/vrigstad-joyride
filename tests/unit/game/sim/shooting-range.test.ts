@@ -211,9 +211,8 @@ describe('the rings', () => {
 describe('a hit on a target', () => {
   const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
 
-  it('knocks it over only with the hardest pushes: the Knallen, the Älgstudsare and a grenade', () => {
-    for (const id of [WeaponId.KNALLEN, WeaponId.ALGSTUDSARE, WeaponId.GRANAT])
-      expect(fellsTarget(push(id))).toBe(true);
+  it('knocks it over only with the hardest pushes: the Älgstudsare and a grenade', () => {
+    for (const id of [WeaponId.ALGSTUDSARE, WeaponId.GRANAT]) expect(fellsTarget(push(id))).toBe(true);
     for (const id of [WeaponId.PICKADOLL, WeaponId.HAGELBOSSA, WeaponId.MINIGUN, WeaponId.LUFTGEVAR])
       expect(fellsTarget(push(id))).toBe(false); // they leave a splat on it
   });

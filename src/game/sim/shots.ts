@@ -4,26 +4,16 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
-import { SurfaceKind } from './physics-world';
-import { Landing, type SplatDef, shotOf } from './splat';
+import { GUN_BUILDS, gunTraits } from './gun-builds';
+import { type GunStats, gunStats } from './gun-stats';
+import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
+import { type StandingTarget, SurfaceKind } from './physics-world';
+import { shotOf } from './splat';
 
-/** The weapons, by the id the `weapon` command and the test hook use. */
-export const WeaponId = {
-  ARTPUFFRA: 'artpuffra',
-  PICKADOLL: 'pickadoll',
-  KPISTEN: 'kpisten',
-  HAGELBOSSA: 'hagelbossa',
-  MINIGUN: 'minigun',
-  GULDARTPUFFRA: 'guldartpuffra',
-  KNALLEN: 'knallen',
-  LUFTGEVAR: 'luftgevar',
-  ALGSTUDSARE: 'algstudsare',
-  TYSTA_TORA: 'tysta-tora',
-  ENTRAHAKEN: 'entrahaken',
-  GRANAT: 'granat',
-  FOTANGLAR: 'fotanglar',
-} as const;
-export type WeaponId = (typeof WeaponId)[keyof typeof WeaponId];
+// the ids live in weapon-id.ts, so the builds can name them while the weapons read the builds (gunTraits)
+import { WeaponId } from './weapon-id';
+
+export { WeaponId };
 
 /** How a weapon delivers its shots, and which ammo it fires (AmmoRule: null for every ammo any weapon fires). */
 export interface Weapon extends AmmoRule {
@@ -54,225 +44,115 @@ export interface Weapon extends AmmoRule {
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
 
-// the moose rifle's splat, shared with Kaparen's Tysta Tora, which was made from one
-const ALGSTUDSARE_SPLAT: SplatDef = {
-  radiusM: 1.026, // the 200 N·s it was tuned to
-  blots: 1,
-  fanRad: 0,
-  speedMs: 912,
-  beatS: 1.4,
-  burst: 1,
-  landing: Landing.BLOT,
-};
+/**
+ * A built gun's numbers, from its parts (gun-stats.ts): its shot (shotOf) and what else its parts set. A weapon with no
+ * build, or one whose parts refuse to go together, throws here, so the game fails as it loads instead of firing a gun
+ * nobody built.
+ */
+function builtStats(id: WeaponId): GunStats {
+  const build = GUN_BUILDS[id];
+  if (!build) throw new Error(`Weapon ${id} has no build`);
+  const { stats, refusal } = gunStats(build);
+  if (!stats) throw new Error(`Weapon ${id}'s build is refused: ${refusal}`);
+  return stats;
+}
+
+/** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
+function built(id: WeaponId) {
+  const { splat, auto, bounces, scope, scatterNearM, twoHanded } = builtStats(id);
+  return {
+    ...shotOf(splat),
+    auto,
+    bounces,
+    scope,
+    scatterNearM,
+    ...(twoHanded && { twoHanded: true as const }), // left out, not false, for a one-handed gun (`'twoHanded' in`)
+  };
+}
 
 /**
  * The pistol ladder from #17, a scatter gun, the village-built bazooka, a minigun, a legendary, a pistol that fires as
- * fast as a real one, two rifles with a scope and two throwables.
+ * fast as a real one, two rifles with a scope and two throwables. The guns with a build (GUN_BUILDS) take their numbers
+ * from its parts.
  */
 export const WEAPONS = [
+  // its seven peas rain near a target: the twist
   {
     id: WeaponId.ARTPUFFRA,
     name: 'Ärtpuffra',
-    ...shotOf({
-      radiusM: 0.16,
-      blots: 7,
-      fanRad: 0.012,
-      speedMs: 32,
-      beatS: 0.08,
-      burst: 1,
-      landing: Landing.RAIN,
-    }),
-    auto: false,
+    ...built(WeaponId.ARTPUFFRA),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 2.5,
     ammo: null,
   },
+  // near the Luftgevär's crispness, under it so the scoped rifle is still the step up: at 84 m/s a shot hung in the air
+  // long enough to lead a mover by a body's width, which played loose. The lob is the pea guns' to keep
   {
     id: WeaponId.PICKADOLL,
     name: 'Pickadoll',
-    ...shotOf({
-      radiusM: 0.6,
-      blots: 1,
-      fanRad: 0.006,
-      // near the Luftgevär's crispness, under it so the scoped rifle is still the step up: at 84 m/s a shot hung in the
-      // air long enough to lead a mover by a body's width, which played loose. The lob is the pea guns' to keep
-      speedMs: 160,
-      beatS: 0.1,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.PICKADOLL),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
     ammo: null,
   },
-  {
-    id: WeaponId.KPISTEN,
-    name: 'Kpisten',
-    ...shotOf({
-      radiusM: 0.51,
-      blots: 1,
-      fanRad: 0.015,
-      speedMs: 160, // as the Pickadoll's
-      beatS: 0.4,
-      burst: 3,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
-    blastM: 0,
-    bounces: 0,
-    thrown: false,
-    fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
-    ammo: null,
-  },
+  // three at a pull, as fast as the Pickadoll's
+  { id: WeaponId.KPISTEN, name: 'Kpisten', ...built(WeaponId.KPISTEN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
+  // its pellets work close up: the gain is the feel, a crack and not a lob
   {
     id: WeaponId.HAGELBOSSA,
     name: 'Hagelbössa',
-    ...shotOf({
-      radiusM: 0.51,
-      blots: 8,
-      fanRad: 0.09,
-      speedMs: 110, // its pellets work close up: the gain is the feel, a crack and not a lob
-      beatS: 0.8,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.HAGELBOSSA),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
     ammo: null,
-    twoHanded: true,
   },
-  {
-    id: WeaponId.MINIGUN,
-    name: 'Minigun',
-    ...shotOf({
-      radiusM: 0.44,
-      blots: 1,
-      fanRad: 0.055,
-      speedMs: 384, // as fast as the Knallen, so the stream reads as a line of streaks
-      beatS: 0.03,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: true,
-    blastM: 0,
-    bounces: 0,
-    thrown: false,
-    fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
-    ammo: null,
-    twoHanded: true,
-  },
-  // the legendary one from #17: the weakest gun, but its peas bounce
+  // a fast shot, so the stream reads as a line of streaks
+  { id: WeaponId.MINIGUN, name: 'Minigun', ...built(WeaponId.MINIGUN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
+  // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards: its build's
+  // super scope has the aerial (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
+  // trigger. Its blot is just over STAGGER_BELOW_NS, so a body hit still throws, as at its tuned 12 N·s
   {
     id: WeaponId.GULDARTPUFFRA,
     name: 'Guldärtpuffran',
-    ...shotOf({
-      radiusM: 0.402, // just over STAGGER_BELOW_NS, so a body hit still throws, as at its tuned 12 N·s
-      blots: 1,
-      fanRad: 0.012,
-      speedMs: 30,
-      beatS: 0.08,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.GULDARTPUFFRA),
     blastM: 0,
-    bounces: 12,
     thrown: false,
     fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
-    ammo: null,
-    twoHanded: true,
-  },
-  // fast shots: they arrive nearly as you fire and are drawn as a streak. Knallen is the magnum: slow to fire, and
-  // its push (120 N·s) knocks people flat and nudges a parked car, where the pickadoll's (40) only marks it
-  {
-    id: WeaponId.KNALLEN,
-    name: 'Knallen',
-    ...shotOf({
-      radiusM: 0.87,
-      blots: 1,
-      fanRad: 0.002,
-      speedMs: 384,
-      beatS: 0.6,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
-    blastM: 0,
-    bounces: 0,
-    thrown: false,
-    fuseS: 0,
-    scope: 0,
-    scatterNearM: 0,
     ammo: null,
   },
-  // rifles with a scope: slow to fire, and they go where the cross is. The air rifle is the gentle one
+  // rifles with a scope: slow to fire, and they go where the cross is. The air rifle is the gentle one: a 0.51 m blot
+  // kept its old 24 N·s, but read too big for an air rifle in the playtest, where 0.35 m looked right. Its push follows
+  // the blot down, so a body hit now staggers instead of throwing; 0.36 m, which looks the same, keeps a headshot just
+  // over STAGGER_BELOW_NS, so the scope still pays: 8.6 N·s, 12.9 on the head
   {
     id: WeaponId.LUFTGEVAR,
     name: 'Luftgevär',
-    ...shotOf({
-      // 0.51 m kept its old 24 N·s, but read too big for an air rifle in the playtest, where 0.35 m looked right. Its
-      // push follows the blot down, so a body hit now staggers instead of throwing; 0.36 m, which looks the same,
-      // keeps a headshot just over STAGGER_BELOW_NS, so the scope still pays: 8.6 N·s, 12.9 on the head
-      radiusM: 0.36,
-      blots: 1,
-      fanRad: 0.001,
-      speedMs: 204,
-      beatS: 0.7,
-      burst: 1,
-      landing: Landing.BLOT,
-    }),
-    auto: false,
+    ...built(WeaponId.LUFTGEVAR),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 3,
-    scatterNearM: 0,
     ammo: null,
-    twoHanded: true,
   },
-  // the sniper of #17: a moose rifle
+  // the sniper of #17: a moose rifle, its blot the 200 N·s it was tuned to
   {
     id: WeaponId.ALGSTUDSARE,
     name: 'Älgstudsare',
-    ...shotOf(ALGSTUDSARE_SPLAT),
-    auto: false,
+    ...built(WeaponId.ALGSTUDSARE),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 8,
-    scatterNearM: 0,
     ammo: null,
-    twoHanded: true,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
   // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
-    // the same splat, so it hits as the Älgstudsare does even when that is retuned; its bolt is slower to work
-    ...shotOf({ ...ALGSTUDSARE_SPLAT, beatS: 1.8 }),
+    // the Älgstudsare's splat from its parts, so it hits as that does even when that is retuned; its bolt is slower to work
+    ...shotOf({ ...builtStats(WeaponId.ALGSTUDSARE).splat, beatS: 1.8 }),
     streakM: 0, // suppressed: no streak gives away where the shot came from
     auto: false,
     blastM: 0,
@@ -360,6 +240,11 @@ export const WEAPONS = [
   },
 ] as const satisfies readonly Weapon[];
 
+/** how each weapon's shots home, from its build's parts, by index in WEAPONS: none for most */
+const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+/** whether the shots of the weapon at `weapon` in WEAPONS home on a target: the Guldärtpuffran's peas */
+export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
+
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
 export const SCATTER_LOB_M = 4; // a shot whose arc tops out this high above the ground splits there
@@ -415,6 +300,8 @@ export interface Shot {
   lifeS: number; // s since it left, bounces and all: the fuse counts this
   lying: boolean; // a shot with a fuse that has come to rest, waiting for it
   scattered?: boolean; // one of the shots a scatter split into: it doesn't split again
+  home?: Home | null; // what a homing shot turns towards (homing.ts), or null for nothing in its sights
+  homeUpM?: number; // and how high above that one's feet it aims (m)
 }
 
 /** What a shot can hit. */
@@ -427,6 +314,10 @@ export interface ShotWorld {
   cars: readonly CarBody[];
   /** the car in `cars` whose body is passed through: the one a shot left, which stepShot keeps only until it first bounces; null for none */
   passCar?: CarBody | null;
+  /** the range's moving targets where they are now, in MOVING_TARGETS' order, which a homing shot follows; none without a physics world */
+  movers?: readonly StandingTarget[];
+  /** the range's standing boards, in rangeTargets()' order, and whether each is knocked over, which a homing shot skips */
+  boards?: readonly StandingTarget[];
   /**
    * What the straight line from (x0, y0, z0) to (x1, y1, z1) meets first, written to `out`, or null: a physics world's
    * ray cast (Rapier's, shot-physics.ts). With it, shots and the line of sight ask it instead of the checks below,
@@ -511,13 +402,13 @@ const STUMBLE_FROM_NS = 4.5;
  */
 export const stumbles = (pushNs: number) => pushNs >= STUMBLE_FROM_NS;
 
-// a gegga hit this hard sits who it hits down on the ground, instead of a stumble: the Knallen's and the Älgstudsare's,
+// a gegga hit this hard sits who it hits down on the ground, instead of a stumble: the Älgstudsare's (200 N·s),
 // not the Pickadoll's 40 N·s even on the head, so falling over stays a heavy gun's
 const KNOCK_DOWN_FROM_NS = 100;
 /** Whether a knock (gegga) that pushes `pushNs` (N·s, a headshot's extra included) puts who it hits on the ground. */
 export const knocksDown = (pushNs: number) => pushNs >= KNOCK_DOWN_FROM_NS;
 
-const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a magnum's or a rifle's shoves it
+const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a rifle's shoves it
   CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
 
 /**
@@ -590,15 +481,16 @@ export type ShotStep = (typeof ShotStep)[keyof typeof ShotStep];
  */
 export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
   const { passCar } = world;
-  if (!s.bounced || !passCar) return moveShot(s, dt, world, out);
+  if (!s.bounced || !passCar) return moveShot(s, dt, world, out, passCar);
   // a shot passes through the car it left only until it first bounces: a ricochet can come back and hit it
   world.passCar = null;
-  const step = moveShot(s, dt, world, out);
+  const step = moveShot(s, dt, world, out, passCar);
   world.passCar = passCar;
   return step;
 }
 
-function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep {
+// ownCar: the car the shot was fired from, which a homing shot never turns to, though world.passCar is cleared after a bounce
+function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: CarBody | null | undefined): ShotStep {
   const fuseS = WEAPONS[s.weapon].fuseS;
   out.wentOff = false;
   if (s.lying) {
@@ -607,6 +499,9 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     burst(s, world, out);
     return ShotStep.HIT;
   }
+  const homing = HOMING_BY_WEAPON[s.weapon];
+  // a homing shot locks on as it leaves
+  if (homing && s.lifeS === 0) lockHome(s, world, homing, ownCar);
   const { cast } = world,
     speed = Math.hypot(s.vx, s.vy, s.vz),
     steps = Math.max(1, Math.ceil((speed * dt) / (cast ? CAST_STEP_M : STEP_M))),
@@ -620,6 +515,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
     const x0 = s.x,
       y0 = s.y,
       z0 = s.z;
+    if (s.home && homing) steerHome(s, world, homing, h);
     s.vy -= GRAVITY_MS2 * h;
     s.x += s.vx * h;
     s.y += s.vy * h;
@@ -630,6 +526,8 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): ShotStep
       : hitAt(s, world, out);
     if (hit) {
       hit.fliesOn = bounce(s, hit);
+      // and again off each bounce, onto what it now flies towards
+      if (homing && hit.fliesOn) lockHome(s, world, homing, ownCar);
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;
