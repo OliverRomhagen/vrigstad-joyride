@@ -382,6 +382,40 @@ describe("Draugr's disguise, drawn", () => {
     expect(him().scale.toArray()).toEqual([1, 1, 1]);
   });
 
+  it('cuts straight to him when he leaves the tree unseen to creep on: a tree never moves', () => {
+    const { d, frame, him, shownCopies } = setUp();
+    d.state = DraugrState.DISGUISED;
+    d.disguise = 0;
+    frame(0.1);
+    d.state = DraugrState.SNEAK;
+    d.disguise = -1;
+    frame(0.016);
+    expect(him().visible).toBe(true);
+    expect(him().scale.toArray()).toEqual([1, 1, 1]);
+    expect(shownCopies()).toHaveLength(0);
+  });
+
+  it('takes the needles of a turning back with it when a new tree comes before it ends', () => {
+    const { d, frame, him } = setUp();
+    let scene = him();
+    while (scene.parent) scene = scene.parent;
+    // what stands loose in the scene, shown: the needles among them while they fall
+    const loose = () =>
+      scene.children.filter(o => o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.visible).length;
+    d.state = DraugrState.DISGUISED;
+    d.disguise = 0;
+    frame(0.1);
+    const asTree = loose();
+    d.state = DraugrState.STARTLE;
+    d.disguise = -1;
+    frame(0.2); // popped up, the needles falling
+    expect(loose()).toBeGreaterThan(asTree);
+    d.state = DraugrState.DISGUISED;
+    d.disguise = 0;
+    frame(0.016);
+    expect(loose()).toBe(asTree);
+  });
+
   it('turns back in a cut for a player who asked for less motion', () => {
     const { d, frame, him, shownCopies } = setUp(true);
     d.state = DraugrState.DISGUISED;

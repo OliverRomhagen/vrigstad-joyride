@@ -107,12 +107,13 @@ export class DraugrDisguise {
   }
 
   /** Each frame: `disguise` the tree he stands as (−1 for none), at (x, z) facing `h`, and `dt` since the last (s).
-   *  `away` when he isn't out at all (sunrise took him, as Dragen, to the camp): a tree then goes without turning back
-   *  into anyone. */
-  draw(disguise: number, x: number, z: number, h: number, dt: number, away = false) {
+   *  `bolt` when he bolts out of it, walked at: the one change a player is meant to see, so only then does the tree
+   *  turn back into him. Any other way it goes (he creeps off unseen, or sunrise takes him to the camp) is a cut, as
+   *  someone who turns round just then must never see a tree move. */
+  draw(disguise: number, x: number, z: number, h: number, dt: number, bolt = false) {
     if (disguise !== this.shown) {
-      if (this.shown >= 0 && disguise < 0 && !away) this.turnBack();
-      else this.goneS = -1;
+      if (this.shown >= 0 && disguise < 0 && bolt) this.turnBack();
+      else this.stopTurning();
       if (disguise >= 0) this.copy(disguise, x, z, h);
       this.shown = disguise;
     }
@@ -171,14 +172,19 @@ export class DraugrDisguise {
     if (this.goneS < 0) this.root.visible = false;
   }
 
+  // no turning back, or none any more: a new tree, or a cut, takes the needles of one still playing with it
+  private stopTurning() {
+    this.goneS = -1;
+    for (const n of this.needles) n.visible = false;
+  }
+
   // the turning back, this frame: the flinch, the tree shrinking away, the needles falling
   private turning() {
     const t = this.goneS;
     if (t >= POP_S + NEEDLE_S) {
       // the last needle gone, and he long settled: done
-      this.goneS = -1;
+      this.stopTurning();
       this.root.visible = false;
-      for (const n of this.needles) n.visible = false;
       return;
     }
     this.root.visible = t < GONE_S;
