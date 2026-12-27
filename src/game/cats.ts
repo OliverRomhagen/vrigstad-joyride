@@ -10,6 +10,7 @@ import { makeRnd } from '#world/random';
 import { CarMode } from './cars';
 import { CAT_COATS, type CatCoat } from './cat-coats';
 import {
+  chaseMs,
   crouchAt,
   landed,
   leapTop,
@@ -158,13 +159,14 @@ const CAT_WAND_CATCH = [
 const CAT_WAND_END: Partial<Record<WandEnd, readonly string[]>> = {
   [WandEnd.TIRED]: ['”Nu orkar {n} inte mer.”', '”Mjau.”\n”Ja ja, du vann, du vann.”'],
   [WandEnd.BORED]: ['”Ä dä tråkit nu, {n}?”'],
+  [WandEnd.LOST]: ['”{n}? Vart tog du vägen?”'],
 };
 const CAT_WAND_TIRED_S = 20, // a tired cat won't play again for this long after (s); it can still be petted
-  CAT_WAND_GONE_M = 8; // you this far from your cat ends the game: you were moved, it was (m)
+  CAT_WAND_GONE_M = 16; // you this far from your cat ends the game: you were moved, it was (m); a cat that missed a pounce as you run on is about 12 m behind, and one held up by a wall or the water gets left here
 const CAT_WAND_LATER = ['”Mjau.”\n”Nä, {n} orkar inte leka mer just nu.”'];
 const CAT_WAND_ARMED = ['”Inte me vapnet framme, {n} blir ju rädd.”']; // Leka with a weapon drawn: the wand takes that hand
 const CAT_WAND_BUSY = ['”{n} har annat för sej just nu.”']; // Leka while it cowers, romps with Bulten or rides
-const CAT_WAND_STILL = ['”Stå still, {n}, så ska du få se!”']; // Leka on the move: walking off ends the game, so it doesn't start
+const CAT_WAND_STILL = ['”Stå still, {n}, så ska du få se!”']; // Leka on the move: the wand comes out as you stand
 export const CAT_NAME = 'Kisse',
   CAT_NAME_MAX = 16; // a new cat's name until you give it one; longest name (code points)
 const CAT_BOLT = [
@@ -292,7 +294,7 @@ export interface CatDeps {
   cars: readonly CatCar[];
   toast(msg: string, secs: number): void;
   scratched(): void; // the player loses a little health
-  readonly player: Point & { speed: number };
+  readonly player: Point & { speed: number; h: number };
   readonly keys: Record<string, boolean | undefined>;
   readonly joy: { on: boolean };
   readonly kmenu: { readonly hidden: boolean | 'until-found' }; // the menu element main.ts hands in (`hidden` as the DOM types it), until the menu moves into the HUD (rule 4)
@@ -511,21 +513,12 @@ export class CatColony {
     if (!w) return;
     const g = this.g,
       k = w.cat;
-    if (g.player.speed > 0) return this.endWand(WandEnd.WALKED);
     const playing =
       k.state === CatState.PLAY || k.state === CatState.HOP || (k.state === CatState.SIT && w.landing !== null);
-    if (
-      g.inCar ||
-      g.inside ||
-      !g.handsFree ||
-      this.home ||
-      !k.owned ||
-      !playing ||
-      !this.cats.includes(k) ||
-      Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M
-    )
+    if (g.inCar || g.inside || !g.handsFree || this.home || !k.owned || !playing || !this.cats.includes(k))
       return this.endWand(WandEnd.CALLED_OFF);
-    moveToy(w, g.player, dt);
+    if (Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M) return this.endWand(WandEnd.LOST);
+    moveToy(w, g.player, dt, g.player.speed > 0); // walking or running, you drag the feather behind you
     if (k.state === CatState.PLAY && !k.pounce && w.landing) pounceDropped(w); // it gave the pounce up while it crouched
     if (k.state === CatState.SIT) {
       // the pounce has landed (the hop sat it down)
@@ -1232,6 +1225,7 @@ export class CatColony {
         k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z)); // eyes on the feather
         const move = wandMove(w);
         if (move === WandMove.STALK) playSpeed = WAND_STALK_MS;
+        else if (move === WandMove.CHASE) playSpeed = chaseMs(w);
         else if ((move === WandMove.POUNCE || move === WandMove.LEAP) && this.clearPounce(k, w.toy)) {
           // at where the feather is now: flicked away before it jumps, it misses; dangled, a quick crouch and up at it
           const leap = move === WandMove.LEAP;

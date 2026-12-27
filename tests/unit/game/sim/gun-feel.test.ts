@@ -24,9 +24,7 @@ const weapon = (id: WeaponId) => {
 
 describe('kickOf', () => {
   it('kicks harder the more a pull pushes', () => {
-    const order = [WeaponId.ARTPUFFRA, WeaponId.PICKADOLL, WeaponId.KNALLEN, WeaponId.ALGSTUDSARE].map(id =>
-      kickOf(weapon(id)),
-    );
+    const order = [WeaponId.ARTPUFFRA, WeaponId.PICKADOLL, WeaponId.ALGSTUDSARE].map(id => kickOf(weapon(id)));
     for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]);
   });
 
@@ -114,13 +112,11 @@ describe('hitStopOf', () => {
 
   it("holds the picture for a heavy gun's hit, not the Pickadoll's even on the head", () => {
     expect(hitStopOf(push(WeaponId.PICKADOLL) * 1.5)).toBe(0); // a headshot pushes half as hard again
-    expect(hitStopOf(push(WeaponId.KNALLEN))).toBeCloseTo(2 / 60);
     expect(hitStopOf(push(WeaponId.ALGSTUDSARE))).toBeCloseTo(2 / 60);
   });
 
   it('holds it for a heavy shot into a prop, which gets the same push as a person, and not for a light one', () => {
     // pickadoll.ts gives a prop the shot's push as it is, with no headshot's extra
-    expect(hitStopOf(push(WeaponId.KNALLEN))).toBeGreaterThan(0);
     expect(hitStopOf(push(WeaponId.ALGSTUDSARE))).toBeGreaterThan(0);
     expect(hitStopOf(push(WeaponId.PICKADOLL))).toBe(0);
   });
@@ -135,6 +131,6 @@ describe('hitStopOf', () => {
 
   it('follows the registry', () => {
     t.set('feel.hitstop', 0);
-    expect(hitStopOf(push(WeaponId.KNALLEN))).toBe(0);
+    expect(hitStopOf(push(WeaponId.ALGSTUDSARE))).toBe(0);
   });
 });
