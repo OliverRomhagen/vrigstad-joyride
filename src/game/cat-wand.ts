@@ -65,7 +65,8 @@ const WAND_BORED_S = 4, // a feather still this long bores the cat: playing ends
   WAND_CHASE_KEEP_M = 0.9, // running after it, it keeps this far behind it: in pouncing reach once it slows
   WAND_CHASE_K = 3, // and runs this much faster for each metre further back than that (m/s per m)
   WAND_CHASE_TOP_MS = 10, // up to this fast: faster than you run (player.ts's RUN_MS), so it keeps up and catches up (m/s)
-  WAND_CHASE_AFTER_S = 3; // and runs on this long after you stop, at most: long enough to make up the ground a missed pounce at a run loses; held up by a wall or the water, it gives up (s)
+  WAND_CHASE_AFTER_S = 3, // and runs on this long after you stop, at most: long enough to make up the ground a missed pounce at a run loses; then gives up (s)
+  WAND_LOST_M = 3; // and still this far from the feather then, a wall or the water held it up: at its top speed it would have come up on it, so it is lost behind them (m)
 /** how far up a cat's paws reach over its body in a leap (m): it leaps this much less high than the feather */
 const CAT_PAW_REACH_M = 0.25,
   CAT_LEAP_LEAST_M = 0.3; // and a leap goes at least this high: higher than a pounce along the ground (render/cat-meshes.ts)
@@ -100,9 +101,12 @@ export interface WandPlay {
   toyMs: number;
   /** whether you dragged the feather off behind you, walking or running, and your cat is still coming after it: set as
    * you move, and cleared once you have stopped, the feather has settled and it is in pouncing reach, or it has given up;
-   * and how long since you stopped (s) */
+   * and how long since you stopped, counted only while the feather is low enough for your cat to chase (s) */
   dragged: boolean;
   stoppedS: number;
+  /** whether it gave up the chase still far from the feather, held up by a wall or the water: it ends the game (no path
+   * round them yet, #2393) */
+  lost: boolean;
   /** how high the feather is off the ground (m) */
   toyY: number;
   /** until its twitch from a flick is over (s) */
@@ -129,7 +133,8 @@ export const WandEnd = {
   BORED: 'bored', // the feather lay still
   TIRED: 'tired', // enough catches, or long enough
   CALLED_OFF: 'called-off', // a car, a house, Bulten, a scare: something else took over
-  LOST: 'lost', // your cat fell far behind: held up by a wall or the water as it ran after the feather, or you were moved
+  LOST: 'lost', // your cat fell far behind: held up by a wall or the water as it ran after the feather
+  LEFT: 'left', // you were moved, and left it: R, Gripen! or a knock-out
 } as const;
 export type WandEnd = (typeof WandEnd)[keyof typeof WandEnd];
 
@@ -156,6 +161,7 @@ export function startWand(cat: Cat, player: Point, camYaw: number): WandPlay {
     toyMs: 0,
     dragged: false,
     stoppedS: 0,
+    lost: false,
     toyY: 0,
     twitchS: 0,
     t: 0,
@@ -272,14 +278,20 @@ export function moveToy(w: WandPlay, player: Point & { h: number }, dt: number, 
     mz = w.toy.z - w.was.z,
     ms = Math.hypot(mx, mz, w.toyY - wasY) / dt;
   w.toyMs = Math.hypot(mx, mz) / dt;
-  w.stoppedS = walking ? 0 : w.stoppedS + dt;
+  // the give-up counts only while the feather is low enough to chase: held up, the cat watches, and lowered late it
+  // still gets its full time to come up before it counts as lost
+  w.stoppedS = walking ? 0 : w.toyY <= WAND_CATCH_UP_M ? w.stoppedS + dt : w.stoppedS;
   if (walking) w.dragged = true;
   else if (
     w.dragged &&
-    (w.stoppedS > WAND_CHASE_AFTER_S ||
-      (w.toyMs < WAND_CHASE_MS && Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z) <= WAND_POUNCE_FAR_M))
+    w.toyMs < WAND_CHASE_MS &&
+    Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z) <= WAND_POUNCE_FAR_M
   )
-    w.dragged = false; // the feather has settled and it is upon it, or it gave up
+    w.dragged = false; // the feather has settled and it is upon it
+  else if (w.dragged && w.stoppedS > WAND_CHASE_AFTER_S) {
+    w.dragged = false; // it gave up: lost behind a wall or the water; or near, and plays on
+    w.lost = Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z) > WAND_LOST_M;
+  }
   // still coming after it, the cat isn't bored, and pounces at it when it gets there
   w.stillS = ms > TOY_MOVING_MS || w.dragged ? 0 : w.stillS + dt;
 }
@@ -383,9 +395,10 @@ export function landed(w: WandPlay) {
   return caught;
 }
 
-/** Whether the game is over by itself: tired, or bored (not mid-pounce). */
+/** Whether the game is over by itself: your cat lost behind a wall, tired, or bored (not mid-pounce). */
 export function wandOver(w: WandPlay): WandEnd | null {
   if (w.restS > 0 || w.landing) return null; // not in the middle of a pounce or the rest after it
+  if (w.lost) return WandEnd.LOST;
   if (w.catches >= WAND_CATCHES || w.t >= WAND_LONGEST_S) return WandEnd.TIRED;
   if (w.stillS >= WAND_BORED_S) return WandEnd.BORED;
   return null;
