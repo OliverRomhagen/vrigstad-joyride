@@ -57,6 +57,11 @@ export class Roofs {
     });
   }
 
+  /** Gives the footprint at `index` a roof of its own shape: a landmark's (landmarks.ts), built of several masses. */
+  setHeight(index: number, heightAt: (v: PointXZ) => number) {
+    this.heightAt[index] = heightAt;
+  }
+
   /** The highest roof over (x, z), in the terrain's heights (m); -Infinity where no roof is. */
   topAt(x: number, z: number) {
     const cell = this.index.grid.get(Math.floor(x / BUILDING_CELL_M) + ',' + Math.floor(z / BUILDING_CELL_M));

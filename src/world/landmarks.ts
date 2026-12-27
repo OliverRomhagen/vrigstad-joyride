@@ -1,0 +1,424 @@
+// The village's landmarks, measured off photos: the church, the inn, the houses round Torget, Gamla Bankgården and the
+// sawmill. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
+// own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
+import { withChurchyard } from './churchyard';
+import { type Building, ParkingKind, Surface, type WorldData } from './data';
+import type { Heightfield } from './heightfield';
+import { pointInPolygon } from './polygon';
+
+export const RoofKind = {
+  /** two slopes, with its ridge along the longer side and a gable wall at each end */
+  GABLE: 'gable',
+  /** a slope up from every side: a pyramid over a square */
+  HIP: 'hip',
+} as const;
+export type RoofKind = (typeof RoofKind)[keyof typeof RoofKind];
+
+/** One box of a landmark, in its frame: u runs along its x axis (east, turned by the frame's angle) and v along its z axis (south) (m). */
+export interface LandmarkMass {
+  u0: number;
+  u1: number;
+  v0: number;
+  v1: number;
+  /** the walls' top over the highest ground at the mass's corners, as a building's height is (m) */
+  eaveM: number;
+  /** flat without one; `riseM` is from the eave to the ridge */
+  roof?: { kind: RoofKind; riseM: number };
+}
+
+export interface Landmark<Name extends string = string> {
+  /** a point inside each of the buildings in `data.b` it is: their indices change when the map is refreshed */
+  at: readonly { x: number; z: number }[];
+  /** the frame's origin (m), and its turn from the world's axes (radians, clockwise on the map) */
+  x: number;
+  z: number;
+  angle: number;
+  masses: Readonly<Record<Name, LandmarkMass>>;
+  /** the mass whose eave is the building's own height, which the signs on its wall are placed by */
+  main: NoInfer<Name>;
+  /** the footprint of the first of its buildings, where OSM's is too rough: u and v in turn, in the frame */
+  outline?: readonly number[];
+  /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls */
+  grounds?: readonly { sf: Surface; p: readonly number[] }[];
+  /** things beside it that stop you, as outlines in the frame */
+  solids?: readonly (readonly number[])[];
+}
+
+const landmark = <Name extends string>(l: Landmark<Name>) => l;
+const box = (
+  u0: number,
+  u1: number,
+  v0: number,
+  v1: number,
+  eaveM: number,
+  kind?: RoofKind,
+  riseM = 0,
+): LandmarkMass => ({ u0, u1, v0, v1, eaveM, roof: kind && { kind, riseM } });
+const { GABLE, HIP } = RoofKind;
+const rect = (u0: number, u1: number, v0: number, v1: number) => [u0, v0, u1, v0, u1, v1, u0, v1];
+const round = ({ u, v, r }: { u: number; v: number; r: number }) =>
+  Array.from({ length: 8 }, (_, i) => [
+    u + r * Math.cos((i * Math.PI) / 4),
+    v + r * Math.sin((i * Math.PI) / 4),
+  ]).flat();
+
+/** The church (Scholander, 1865): the tower stands at the nave's north end, the chancel at its south. */
+export const CHURCH = landmark({
+  at: [
+    { x: -355.5, z: 3 },
+    { x: -353, z: -19 },
+  ],
+  x: -368,
+  z: 21.8,
+  angle: 0.0971,
+  main: 'nave',
+  masses: {
+    nave: box(0, 21.1, -39.2, -5, 7.6, GABLE, 6.4),
+    // the chancel runs on inside the nave, so its ridge follows the nave's
+    chancel: box(4.6, 16.5, -12, 0.1, 5.4, GABLE, 3.4),
+    tower: box(6.6, 15, -45.8, -37.4, 23.4, HIP, 13),
+  },
+  // OSM has the nave as wide all the way to the south
+  outline: [0, -39.2, 21.1, -39.2, 21.1, -5, 16.5, -5, 16.5, 0.1, 4.6, 0.1, 4.6, -5, 0, -5],
+});
+
+/** The tables under parasols on the ground, `r` wide with their chairs (m), in each landmark's frame. */
+export const INN_TABLES = [
+  { u: 52.6, v: -46.5, r: 0.8 },
+  { u: 53, v: -42, r: 0.8 },
+  { u: 52.4, v: -37.6, r: 0.8 },
+  { u: -20.6, v: -29, r: 0.8 },
+  { u: -6, v: -27, r: 0.8 },
+];
+/** by the west gable: the street runs too close to the front for them */
+export const TORGET_9_TABLES = [
+  { u: -1.8, v: 7.4, r: 0.8 },
+  { u: -1.9, v: 11, r: 0.8 },
+];
+
+/**
+ * The inn: the big house with the steep roof is the block by the church's car park, its veranda to the north and its
+ * balcony to the east; the rest are the hotel's low wings.
+ */
+export const INN = landmark({
+  at: [{ x: -487.7, z: -11.3 }],
+  x: -495.4,
+  z: 1.4,
+  angle: 0.1138,
+  main: 'house',
+  masses: {
+    house: box(30.4, 47.3, -56.5, -30.1, 2.9, GABLE, 8.8),
+    veranda: box(31.9, 46.1, -60.4, -52, 2.7, HIP, 1.7),
+    terrace: box(44, 50.2, -48.7, -38, 2.9),
+    kitchen: box(27.7, 32, -56.5, -41.9, 2.7),
+    corridor: box(13, 30.5, -41.9, -37.2, 2.6, GABLE, 1.2),
+    north: box(-18, 15, -55.6, -39.5, 2.8, GABLE, 3.4),
+    porch: box(-5.2, 5.9, -61.1, -53, 2.7, GABLE, 2),
+    pavilion: box(-10, -2.4, -39.6, -31.9, 2.9, HIP, 2.8),
+    link: box(-2.5, 13.6, -42, -13, 2.8, GABLE, 3.2),
+    west: box(-24.3, 18.2, -15.6, 0.2, 2.8, GABLE, 3.4),
+    neck: box(-3.6, 0, 0, 5, 2.4),
+    south: box(-10.4, 6.2, 4.5, 60.9, 2.8, GABLE, 3.4),
+  },
+  grounds: [
+    // the terrace towards the church, out to the car park, and the way round to the veranda
+    { sf: Surface.PAVING, p: rect(47, 55.5, -59, -30) },
+    // the courtyard with the pool, and the way in to the rooms from the car park
+    { sf: Surface.PAVING, p: rect(-23.5, -2.6, -31.5, -15.8) },
+    { sf: Surface.PAVING, p: rect(13.8, 21, -37, -15) },
+  ],
+  solids: INN_TABLES.map(round),
+});
+
+export const TORGET_3_WALL = [
+  [-8.6, -20, -11.6, -26.5],
+  [-5.6, -11, -7.9, -18],
+] as const;
+/** Torget 3, the sports shop and the florist: a two-storey house along the street and the low shop hall behind it. */
+export const TORGET_3 = landmark({
+  at: [{ x: 32.8, z: 4 }],
+  x: 27.5,
+  z: 31.8,
+  angle: 0.0948,
+  main: 'house',
+  masses: {
+    house: box(0, 11, -33.8, -9.3, 6, GABLE, 2.8),
+    back: box(10, 17.6, -33.8, -16, 3.4),
+    hall: box(0, 61.3, -9.5, 0, 4.1, HIP, 1),
+    store: box(10, 61.3, -16.7, -9, 3.6),
+  },
+  grounds: [{ sf: Surface.PAVING, p: [-4.3, 0.3, 0.3, 0.3, 0.3, -34, -13, -34, -14, -30, -9.3, -20, -5.9, -10] }],
+  // the low granite wall between the shops and the street
+  solids: TORGET_3_WALL.map(([ua, va, ub, vb]) => [ua, va, ub, vb, ub + 0.4, vb, ua + 0.4, va]),
+});
+
+/** Torget 1, the yellow house across the street, north of the square. */
+export const TORGET_1 = landmark({
+  at: [{ x: 6.1, z: -27.8 }],
+  x: -2.8,
+  z: -35.1,
+  angle: 0.1112,
+  main: 'house',
+  masses: { house: box(0, 19.8, 0, 11.6, 6, GABLE, 3.8) },
+  grounds: [{ sf: Surface.PAVING, p: rect(-2.6, 22, 11.4, 16.6) }],
+});
+
+/** Torget 5, the supermarket: an old two-storey corner house, the entrance built on to its south, and the store behind. */
+export const TORGET_5 = landmark({
+  at: [{ x: 54, z: 44.5 }],
+  x: 64.1,
+  z: 53,
+  angle: 0.0823,
+  main: 'house',
+  masses: {
+    house: box(-38.9, -26, -14.3, 4.5, 6, HIP, 3),
+    entrance: box(-38.9, -28.5, 4, 15.3, 3.3, GABLE, 2),
+    store: box(-29.5, 0.1, -14.3, 15.3, 4),
+    stock: box(-0.5, 7.1, 0, 10.2, 3.4),
+  },
+  grounds: [{ sf: Surface.PAVING, p: [-41.6, -14.5, -38.7, -14.5, -38.7, 15, -24, 15, -24, 18.6, -42, 18.6] }],
+});
+
+/** Torget 8, the brick corner house with the pizzeria. */
+export const TORGET_8 = landmark({
+  at: [{ x: 26.8, z: 104.7 }],
+  x: 27.6,
+  z: 130.6,
+  angle: 0.0596,
+  main: 'corner',
+  masses: {
+    corner: box(-11, 7.1, -28.5, -15, 6.2, HIP, 2.2),
+    wing: box(-11, 0, -26, 0.1, 6.2, HIP, 1.8),
+  },
+  grounds: [{ sf: Surface.PAVING, p: [-15.6, 0, -10.8, 0, -10.8, -28.3, 7, -28.3, 7, -32.6, -15.6, -32.6] }],
+});
+
+/** Torget 9, south of the square: the long white panelled house and the lower beige one. */
+export const TORGET_9 = landmark({
+  at: [{ x: -7.4, z: 75.8 }],
+  x: -41.8,
+  z: 68.1,
+  angle: 0.1225,
+  main: 'white',
+  masses: {
+    beige: box(0, 16, 0, 13, 5.7, GABLE, 2.4),
+    white: box(15.4, 53.2, -0.1, 13, 6.3, GABLE, 3.4),
+  },
+  // the square's own paving, from its car park up to the shops
+  grounds: [
+    { sf: Surface.PAVING, p: rect(-1.5, 54.5, -7.4, 0.2) },
+    { sf: Surface.PAVING, p: [-1.5, 0.2, 0.2, 0.2, 0.2, 13, -3.6, 13, -3.6, 5.4] },
+  ],
+  solids: TORGET_9_TABLES.map(round),
+});
+
+/** Gamla Bankgården on Jönköpingsvägen, with a low wing at each end. */
+export const BANK_HOUSE = landmark({
+  at: [{ x: -67, z: -25 }],
+  x: -91.7,
+  z: -33.1,
+  angle: 0.076,
+  main: 'house',
+  masses: {
+    // the wings run on inside the house, so their ridges follow the street as its own does
+    west: box(0, 18, 0, 11.7, 3.1, GABLE, 2.8),
+    house: box(6.5, 24.7, 0, 11.7, 6, GABLE, 3.6),
+    east: box(12.3, 30.3, 0, 11.7, 3.1, GABLE, 2.8),
+  },
+  grounds: [{ sf: Surface.PAVING, p: rect(-1, 31.5, 11.5, 14.4) }],
+});
+
+/** Stacks of wrapped timber on the yard, in the hall's frame: where the first package's middle is, and how many rows, columns and packages high. */
+export const YARD_STACKS = [
+  { u: -7, v: 38, rows: 12, cols: 1, high: 4 },
+  { u: 28, v: 43, rows: 10, cols: 2, high: 4 },
+  { u: 46, v: 43, rows: 7, cols: 1, high: 3 },
+  { u: 60, v: 40, rows: 14, cols: 1, high: 4 },
+  { u: 60, v: 5, rows: 12, cols: 2, high: 4 },
+  { u: 92, v: 0, rows: 26, cols: 1, high: 3 },
+  { u: 92, v: 48, rows: 18, cols: 1, high: 4 },
+] as const;
+/** A package's length and width with the gap to the next one (m) */
+export const PACKAGE = { lengthM: 5.1, widthM: 1.32 } as const;
+
+/** The sawmill's yard (V-Timber's planing mill), as its buildings stand in a drone photo from 2025. */
+export const MILL_HALL = landmark({
+  at: [{ x: 765, z: 105 }],
+  x: 762,
+  z: 85.8,
+  angle: 0.2442,
+  main: 'hall',
+  masses: {
+    hall: box(0, 22.1, 0, 59.6, 6, GABLE, 2.6),
+    office: box(21.8, 48.5, 22.2, 37.3, 3.4, GABLE, 1.6),
+  },
+  // the whole yard is asphalt, from the road in the west to the last stacks
+  grounds: [{ sf: Surface.ASPHALT, p: [-15.5, -42, 98, -38, 98, 160, 40, 214, -14.5, 214] }],
+  solids: YARD_STACKS.map(({ u, v, rows, cols }) =>
+    rect(
+      u - PACKAGE.lengthM / 2,
+      u + (cols - 0.5) * PACKAGE.lengthM,
+      v - PACKAGE.widthM / 2,
+      v + (rows - 0.5) * PACKAGE.widthM,
+    ),
+  ),
+});
+export const MILL_STORE = landmark({
+  at: [{ x: 820, z: 67 }],
+  x: 785.3,
+  z: 66.8,
+  angle: 0.2834,
+  main: 'shed',
+  masses: { shed: box(0, 70.1, -18.2, 0, 4.8, GABLE, 2) },
+});
+export const MILL_PLANER = landmark({
+  at: [{ x: 820, z: 185 }],
+  x: 797,
+  z: 203.6,
+  angle: 0.2697,
+  main: 'bay',
+  masses: {
+    line: box(11.5, 23, -60.9, -12, 5, GABLE, 1.8),
+    bay: box(0, 23, -12.7, 0, 5.6, GABLE, 1.6),
+  },
+});
+export const MILL_DRYING = landmark({
+  at: [{ x: 771, z: 201 }],
+  x: 755.3,
+  z: 217.2,
+  angle: 0.2822,
+  main: 'shed',
+  masses: { shed: box(0, 22.4, -38.4, 0, 5.4, GABLE, 2.6) },
+});
+/** The round tank and the silver silo beside the sawmill's office. */
+export const MILL_TANK = { u: 18, v: -17, r: 4.6 };
+export const MILL_SILO = { u: 11.6, v: -13, r: 1.4 };
+export const MILL_HOUSE = landmark({
+  at: [{ x: 744.6, z: 172.8 }],
+  x: 738.6,
+  z: 178.6,
+  angle: 0.245,
+  main: 'house',
+  masses: { house: box(0, 8.9, -14.1, 0, 3.4, GABLE, 2) },
+  solids: [round(MILL_TANK), round(MILL_SILO)],
+});
+export const MILL_SOUTH = landmark({
+  at: [{ x: 725.7, z: 265.6 }],
+  x: 705.5,
+  z: 290.9,
+  angle: 0.2707,
+  main: 'hall',
+  masses: { hall: box(0, 25.4, -59.5, 0, 5.6, GABLE, 2.6) },
+});
+/** OSM still has a shed here; in the photo it is open yard, where the wrapped timber stands. */
+export const MILL_STACKS = landmark({
+  at: [{ x: 745, z: 200 }],
+  x: 734.5,
+  z: 215.5,
+  angle: 0.2416,
+  main: 'stacks',
+  masses: { stacks: box(0, 12.9, -35.5, 0, 2.5) },
+});
+
+export const LANDMARKS: readonly Landmark[] = [
+  CHURCH,
+  INN,
+  TORGET_3,
+  TORGET_1,
+  TORGET_5,
+  TORGET_8,
+  TORGET_9,
+  BANK_HOUSE,
+  MILL_HALL,
+  MILL_STORE,
+  MILL_PLANER,
+  MILL_DRYING,
+  MILL_HOUSE,
+  MILL_SOUTH,
+  MILL_STACKS,
+];
+
+/** The world point at (u, v) in a landmark's frame. */
+export function landmarkPoint({ x, z, angle }: Landmark, u: number, v: number) {
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  return { x: x + u * c - v * s, z: z + u * s + v * c };
+}
+
+/** The highest ground at a mass's corners, which its heights count from (m), as BuildingShape's `hi`. */
+export function massBase(l: Landmark, m: LandmarkMass, heightfield: Pick<Heightfield, 'heightAt'>) {
+  let hi = -Infinity;
+  for (const u of [m.u0, m.u1])
+    for (const v of [m.v0, m.v1]) {
+      const p = landmarkPoint(l, u, v);
+      hi = Math.max(hi, heightfield.heightAt(p.x, p.z));
+    }
+  return hi;
+}
+
+/** How high a mass's roof is over its own base at (u, v) in the frame (m), carried on past its walls for the overhang. */
+export function massRoofAt({ u0, u1, v0, v1, eaveM, roof }: LandmarkMass, u: number, v: number) {
+  if (!roof) return eaveM;
+  const w = u1 - u0,
+    d = v1 - v0,
+    half = Math.min(w, d) / 2,
+    fromU = Math.min(u - u0, u1 - u),
+    fromV = Math.min(v - v0, v1 - v),
+    // how far in from the eave: across a gable roof, or from the nearest of a hip roof's four
+    inM = roof.kind === HIP ? Math.min(fromU, fromV) : w >= d ? fromV : fromU;
+  return eaveM + (roof.riseM * Math.min(inM, half)) / half;
+}
+
+/** a point on the outline is on the mass beside it, for all the rounding in the map's corners (m) */
+const MASS_LAP_M = 0.4;
+
+/** The roof over a landmark, in the terrain's heights: its highest mass at that point. For Roofs.setHeight. */
+export function landmarkRoofAt(l: Landmark, heightfield: Pick<Heightfield, 'heightAt'>) {
+  const masses = Object.values(l.masses).map(m => ({ m, base: massBase(l, m, heightfield) })),
+    lowest = Math.min(...masses.map(({ m, base }) => base + m.eaveM)),
+    c = Math.cos(l.angle),
+    s = Math.sin(l.angle);
+  return ({ x, z }: { x: number; z: number }) => {
+    const u = (x - l.x) * c + (z - l.z) * s,
+      v = (z - l.z) * c - (x - l.x) * s;
+    let top = -Infinity;
+    for (const { m, base } of masses)
+      if (u > m.u0 - MASS_LAP_M && u < m.u1 + MASS_LAP_M && v > m.v0 - MASS_LAP_M && v < m.v1 + MASS_LAP_M)
+        top = Math.max(top, base + massRoofAt(m, u, v));
+    return top === -Infinity ? lowest : top; // never lower than a roof: feet over it would walk through the wall
+  };
+}
+
+/** The buildings of `data.b` that are part of a landmark, by index. */
+export function landmarksByBuilding(buildings: readonly Building[]) {
+  const byBuilding = new Map<number, Landmark>();
+  for (const l of LANDMARKS)
+    for (const { x, z } of l.at) {
+      const i = buildings.findIndex(b => pointInPolygon(b.p, x, z));
+      if (i >= 0) byBuilding.set(i, l);
+    }
+  return byBuilding;
+}
+
+const inWorld = (l: Landmark, p: readonly number[]) =>
+  p.flatMap((u, k) => (k % 2 ? [] : Object.values(landmarkPoint(l, u, p[k + 1]))));
+
+/** The outlines of the things beside the landmarks that stop you, for BuildingIndex.addSolid. */
+export const landmarkSolids = () => LANDMARKS.flatMap(l => (l.solids ?? []).map(p => inWorld(l, p)));
+
+/**
+ * The world with each landmark's building as high as its main mass, so the signs on it hang where its storeys leave
+ * room, with its own outline where it has one, and with the ground laid round them.
+ */
+export function withLandmarks(data: WorldData): WorldData {
+  const b = data.b.slice(),
+    pa = (data.pa ?? []).slice();
+  for (const l of LANDMARKS) {
+    const i = b.findIndex(o => pointInPolygon(o.p, l.at[0].x, l.at[0].z)); // the church's tower keeps its own
+    if (i < 0) continue;
+    b[i] = { ...b[i], h: l.masses[l.main].eaveM, ...(l.outline && { p: inWorld(l, l.outline) }) };
+    for (const { sf, p } of l.grounds ?? [])
+      pa.push({ i: 0, p: inWorld(l, p), sf, k: ParkingKind.SURFACE, forecourt: true });
+  }
+  return withChurchyard({ ...data, b, pa });
+}
