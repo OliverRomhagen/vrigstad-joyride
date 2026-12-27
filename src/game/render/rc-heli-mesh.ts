@@ -3,6 +3,7 @@
 // end of the boom, spinning with the collective. Reads the helicopter's pose, never writes it; the flight is in
 // sim/rc-heli.ts.
 import * as THREE from 'three';
+import type { ToyHeliMesh } from '#game/net/remote-toys';
 import { DEFAULT_BUILDS, type ToyBuild } from '#game/sim/toy-parts';
 import { INK_FLAG } from './ink-flag';
 import { ToyParts } from './toy-parts-mesh';
@@ -20,11 +21,13 @@ export interface HeliDrawn {
   roll: number;
 }
 
-export class RcHeliMesh {
+export class RcHeliMesh implements ToyHeliMesh {
   private readonly root = new THREE.Group();
   private readonly parts: ToyParts;
+  private readonly scene: THREE.Scene;
 
   constructor(scene: THREE.Scene) {
+    this.scene = scene;
     this.parts = new ToyParts(this.root);
     this.parts.build(DEFAULT_BUILDS.RC_HELI);
     this.root.userData[INK_FLAG] = true; // outlined in the toon style, as the cars are
@@ -42,6 +45,7 @@ export class RcHeliMesh {
    */
   update(at: Readonly<HeliDrawn>, spin: number, broken: boolean, dt: number) {
     const r = this.root;
+    r.visible = true;
     r.position.set(at.x, at.y + (broken ? BROKEN_LIFT_M : 0), at.z);
     // heading, then pitch, then roll, each about its own axes: right side down is a turn of −z here, as +x is right
     if (broken) r.rotation.set(0.2, -at.h, 1.45, 'YXZ');
@@ -49,5 +53,19 @@ export class RcHeliMesh {
     // along the boom, so the blades don't reach into the ground it lies on
     if (broken) this.parts.rest(Math.PI / 2);
     else this.parts.update(spin, dt);
+  }
+
+  /** Leaves the helicopter out of the picture until the next update. */
+  hide() {
+    this.root.visible = false;
+  }
+
+  /**
+   * Takes the helicopter out of the scene: another player's, who left (net/remote-toys.ts). Its geometry is shared, and
+   * kept, so each object's own dispose event is what frees the renderer's objects for it.
+   */
+  remove() {
+    this.scene.remove(this.root);
+    this.root.traverse(o => o.dispose());
   }
 }
