@@ -31,8 +31,7 @@ describe('Conny', () => {
   });
 
   it('reaches as far as the box person, so a hand held to the bars or in a fist is his hand', () => {
-    const reach = (arm: readonly (readonly [number, number, number, number, number, number, string])[]) =>
-      Math.min(...arm.map(b => b[4] - b[1] / 2));
+    const reach = (arm: readonly Readonly<BoxPart>[]) => Math.min(...arm.map(b => b[4] - b[1] / 2));
     expect(reach(CONNY_BODY.arm)).toBeCloseTo(reach(partOf(BOX_PERSON, BodyPartName.LEFT_ARM).boxes), 5);
   });
 

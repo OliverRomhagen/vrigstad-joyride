@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
 import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, TaperTo } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import type { Appearance } from '#game/sim/appearance';
 import { isMetallicPaint, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
@@ -100,7 +100,39 @@ export function mergeGeo(parts: Part[]) {
   if (cs.length) g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
   return g;
 }
-const boxPart = (p: BoxPart): Part => [new THREE.BoxGeometry(p[0], p[1], p[2]).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour]
+export const boxPart = (p: BoxPart): Part => [boxShape(p).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour, taper?]
+const TAPER_AXIS: Record<TaperTo, [axis: number, sign: number]> = {
+  [TaperTo.X_PLUS]: [0, 1],
+  [TaperTo.X_MINUS]: [0, -1],
+  [TaperTo.UP]: [1, 1],
+  [TaperTo.DOWN]: [1, -1],
+  [TaperTo.Z_PLUS]: [2, 1],
+  [TaperTo.Z_MINUS]: [2, -1],
+};
+// a part's box at the origin, narrowed towards its taper's tip face and that face shifted (src/game/box-part.ts). Each of
+// the box's faces has its own four corners, so a face stays flat (its tip edge is parallel to its base edge) and the normals
+// worked out again from the moved corners stay flat, one per face, for the cel shading and the ink
+function boxShape([sx, sy, sz, , , , , taper]: BoxPart): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(sx, sy, sz);
+  if (!taper) return g;
+  const [axis, sign] = TAPER_AXIS[taper.to],
+    [a, b] = [0, 1, 2].filter(i => i !== axis) as [number, number],
+    pos = g.attributes.position,
+    v = new Float64Array(3),
+    lean = [...(taper.lean ?? [0, 0, 0])];
+  lean[axis] = 0; // across its length only: along it, past the base, the box would turn inside out
+  for (let i = 0; i < pos.count; i++) {
+    v[0] = pos.getX(i);
+    v[1] = pos.getY(i);
+    v[2] = pos.getZ(i);
+    if (v[axis]! * sign <= 0) continue; // the base face's corners stay
+    v[a] = v[a]! * taper.tip[0];
+    v[b] = v[b]! * taper.tip[1];
+    pos.setXYZ(i, v[0]! + lean[0], v[1]! + lean[1], v[2]! + lean[2]);
+  }
+  g.computeVertexNormals();
+  return g;
+}
 export const boxGeo = (parts: BoxPart[]) => mergeGeo(parts.map(boxPart));
 export const paintMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const carMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: col(0x555555) }); // glossy paint and glass
