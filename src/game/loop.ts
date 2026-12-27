@@ -196,6 +196,8 @@ export class GameLoop {
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched
+  private drawnAhead = 0; // how far the model stands ahead of your feet this frame, along the way it faces (m): back, crouched
+  private drawnTwist = 0; // the pose's own turn of the model this frame, on top of the way you face (rad)
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
@@ -311,6 +313,20 @@ export class GameLoop {
    */
   get playerGroundY() {
     return this.groundY;
+  }
+
+  /**
+   * The weapons turn you to the aim after you were placed (updateRagdolls), while you aim or fire: the model's step back
+   * from your feet goes the way it faces as drawn. Along the way the steps had you face, a crouched body moving sideways
+   * as it aimed or fired was drawn off to one side, shaking as that way swung between the walk's and the aim's each frame.
+   */
+  private standBackAsTurned() {
+    const m = this.g.player.mesh,
+      h = this.drawnTwist - m.rotation.y, // the way you face as drawn, without the pose's own turn
+      { feet } = this;
+    m.position.x = feet.x + Math.sin(h) * this.drawnAhead;
+    m.position.z = feet.z - Math.cos(h) * this.drawnAhead;
+    feet.yaw = -h;
   }
 
   /** Where your feet are drawn this frame, between the game's steps: the model itself stands back from them as you crouch. */
@@ -672,6 +688,8 @@ export class GameLoop {
       // a sit takes the eye down with you, and a crouch; a bob or a dance doesn't
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0) - CROUCH_DROP_M * this.crouchK * size;
       const ahead = pose.ahead * size;
+      this.drawnAhead = ahead;
+      this.drawnTwist = pose.twist;
       m.position.set(at.x + Math.sin(at.h) * ahead, standY + poseLift, at.z - Math.cos(at.h) * ahead);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       const feet = this.feet;
@@ -721,6 +739,7 @@ export class GameLoop {
     this.lap(PerfSection.EFFECTS);
     // not while paused: the weapons read a menu as a reason to let go, and would drop a throw being wound up
     if (!game.paused) g.updateRagdolls(dt);
+    if (!game.inCar && this.drawnAhead) this.standBackAsTurned();
     this.lap(PerfSection.RAGDOLLS);
     if (this.chased) {
       this.blinkT += dt;
