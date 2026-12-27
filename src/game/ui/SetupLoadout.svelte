@@ -155,43 +155,43 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
         <legend class="visually-hidden">{active.label}</legend>
         {@render slotOptions(active)}
       </fieldset>
-      <p class="shown">
+      <!-- the header: what is shown, its place in the carousel and what it is -->
+      <div class="shown">
         {#key shown.id}
           <span class="name" lang={shown.lang}>{shown.label}</span>
         {/key}
         <span class="place">{shownAt + 1} of {stops.length}</span>
-      </p>
-      {#if shown.traits?.length || rows.length}
+        {#if shown.traits?.length}
+          <ul class="traits" aria-label="What it is">
+            {#each shown.traits as t (t)}
+              <li>{t}</li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+      <!-- the footer: what it does, in the garage's rows side by side -->
+      {#if rows.length}
         <div class="plate">
-          {#if shown.traits?.length}
-            <ul class="traits" aria-label="What it is">
-              {#each shown.traits as t (t)}
-                <li>{t}</li>
-              {/each}
-            </ul>
-          {/if}
-          {#if rows.length}
-            <div class="stats">
-              {#each rows as r (r.label)}
-                {@const changed = r.from !== r.to}
-                <div class="g-stat">
-                  <span>{r.label}</span>
-                  <div class="g-bar">
-                    <i class={r.better ? 'up' : 'down'} style:width="{Math.max(r.fromShare, r.toShare) * 100}%"></i>
-                    <i style:width="{Math.min(r.fromShare, r.toShare) * 100}%"></i>
-                  </div>
-                  <span class="g-val">
-                    {r.from}
-                    {#if changed}
-                      <em class={r.better ? 'up' : 'down'}>
-                        → {r.to}<span class="visually-hidden"> ({r.better ? 'better' : 'worse'})</span>
-                      </em>
-                    {/if}
-                  </span>
+          <div class="stats">
+            {#each rows as r (r.label)}
+              {@const changed = r.from !== r.to}
+              <div class="g-stat">
+                <span>{r.label}</span>
+                <div class="g-bar">
+                  <i class={r.better ? 'up' : 'down'} style:width="{Math.max(r.fromShare, r.toShare) * 100}%"></i>
+                  <i style:width="{Math.min(r.fromShare, r.toShare) * 100}%"></i>
                 </div>
-              {/each}
-            </div>
-          {/if}
+                <span class="g-val">
+                  {r.from}
+                  {#if changed}
+                    <em class={r.better ? 'up' : 'down'}>
+                      → {r.to}<span class="visually-hidden"> ({r.better ? 'better' : 'worse'})</span>
+                    </em>
+                  {/if}
+                </span>
+              </div>
+            {/each}
+          </div>
         </div>
       {/if}
     </div>
@@ -259,16 +259,17 @@ fieldset {
 .bench {
   container: bench / inline-size;
 }
-/* the stage, on a phone: the slots over the top, the item under them with the carousel's buttons at its sides, its
-   name, and the plate at the bottom; the item fills all but the plate, and its middle is left to drag it round */
+/* the stage: the slots over the top, a header naming what is shown, the item filling all the rest with the carousel's
+   buttons at its sides, and its numbers as a footer; the item is drawn behind the header too, and its middle is left to
+   drag it round */
 .stage {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(130px, 1fr) auto auto;
-  grid-template-areas: "slots" "gun" "shown" "plate";
+  grid-template-rows: auto auto minmax(170px, 1fr) auto;
+  grid-template-areas: "slots" "shown" "gun" "plate";
   gap: 4px;
-  min-height: 330px;
+  min-height: 400px;
   padding: 6px;
   box-sizing: border-box;
   border-radius: 3px;
@@ -278,9 +279,9 @@ fieldset {
 }
 .item-3d {
   position: relative; /* under what lies over it, which comes after it and is positioned too */
-  grid-row: 1 / 4;
+  grid-row: 2 / 4;
   grid-column: 1;
-  margin: -6px -6px 0;
+  margin: 0 -6px;
   min-height: 0;
 }
 .item-3d :global(canvas) {
@@ -389,8 +390,10 @@ fieldset {
   position: relative;
   justify-self: center;
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
   margin: 0;
   padding: 2px 10px;
   border-radius: 3px;
@@ -400,7 +403,7 @@ fieldset {
   outline: 3px solid #fff;
 }
 .name {
-  font: 700 16px var(--display);
+  font: 700 20px var(--display);
   color: var(--gold);
 }
 .place {
@@ -415,9 +418,9 @@ fieldset {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-radius: 3px;
-  background: rgba(16, 22, 20, 0.5);
+  background: rgba(16, 22, 20, 0.6);
   pointer-events: none;
 }
 .traits {
@@ -438,14 +441,19 @@ fieldset {
   color: var(--dim);
 }
 .stats {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 16px;
 }
-/* the garage's rows, narrower: its label and value columns are made for a whole screen */
+/* the garage's rows, side by side: the label and value on a line, the bar under them */
 .stats :global(.g-stat) {
-  grid-template-columns: 7.5em minmax(24px, 1fr) auto;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+}
+.stats :global(.g-bar) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 6px;
 }
 .stats :global(.g-stat > span:first-child) {
   font-size: 13px;
@@ -459,6 +467,7 @@ fieldset {
 .stage.no-box {
   grid-template-rows: auto auto auto;
   grid-template-areas: "slots" "shown" "plate";
+  height: auto;
   min-height: 0;
   cursor: auto;
 }
@@ -469,38 +478,11 @@ fieldset {
   grid-area: shown;
 }
 
-/* a wider stage: the plate on the right, the item and its carousel in the rest, and taller */
+/* a wider stage: the same, taller, as tall as the fight column beside it, so the item fills its side */
 @container bench (min-width: 420px) {
-  .stage {
-    grid-template-columns: minmax(0, 1fr) minmax(200px, 44%);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: "slots slots" "gun plate" "shown plate";
-    /* the hero: about as tall as the fight column beside it, so the loadout fills its side rather than ending halfway */
-    height: clamp(260px, calc(100vh - 340px), 480px);
+  .stage:not(.no-box) {
+    height: clamp(360px, calc(100vh - 300px), 560px);
     min-height: 0;
-  }
-  .stage.no-box {
-    grid-template-rows: auto auto;
-    grid-template-areas: "slots slots" "shown plate";
-    height: auto;
-  }
-  .item-3d {
-    grid-row: 1 / 4;
-    grid-column: 1;
-    margin: -6px 0 -6px -6px;
-  }
-  .plate {
-    align-self: center;
-  }
-  /* in the plate's narrow column a bar beside the label is a sliver: the label and value on a line, the bar under */
-  .stats :global(.g-stat) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 3px;
-  }
-  .stats :global(.g-bar) {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    height: 6px;
   }
 }
 
