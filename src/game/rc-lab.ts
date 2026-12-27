@@ -229,6 +229,7 @@ export interface ToyCamera {
   readonly lookM: number; // m above it the camera aims
   readonly clearM: number; // m above the terrain the camera stays at least
   readonly pitch: number | null; // the pitch the camera eases to (rad), flying with the mouse; null: wherever the mouse put it
+  readonly aim: Readonly<{ x: number; y: number; z: number }> | null; // where its guns' cross is: the camera frames it too; null with no guns
 }
 
 const CAR_CAMERA = { distM: 1.7, distPerMs: 0.05, upM: 0.25, lookM: 0.15, clearM: 0.2 },
@@ -314,6 +315,8 @@ export class RcLab {
   /** how many times a toy has broken, and how the plane last came down, for the test hook */
   private breaks = 0;
   private planeEvent: PlaneEvent = PlaneEvent.NONE;
+  private readonly camAim = { x: 0, y: 0, z: 0 }; // the cross the camera frames, and the pose that turned it
+  private readonly camAimTurn: FlyerPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   private readonly view = {
     h: 0,
     v: 0,
@@ -324,6 +327,7 @@ export class RcLab {
     lookM: 0,
     clearM: 0,
     pitch: null as number | null,
+    aim: null as Readonly<{ x: number; y: number; z: number }> | null,
   };
   private aimYaw = 0; // where the mouse points the plane, flying with it: a heading (rad) and a climb, nose up positive (rad)
   private aimPitch = 0;
@@ -1082,6 +1086,7 @@ export class RcLab {
       v.topMs = 1;
       v.h = wrap(toy.h + this.buildYaw);
       v.pitch = this.buildPitch;
+      v.aim = null;
       return v;
     }
     if (!this.now) return null;
@@ -1109,6 +1114,8 @@ export class RcLab {
       v.v = this.plane.v;
       v.topMs = 20;
     }
+    // the guns' cross as the latest step leaves it: the camera looks between it and the toy, so a climb keeps it in view
+    v.aim = this.aimMark(1, this.camAim, this.camAimTurn) ? this.camAim : null;
     return v;
   }
 

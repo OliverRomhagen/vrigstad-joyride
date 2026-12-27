@@ -428,6 +428,18 @@ describe('rc lab: the helicopter’s guns', () => {
     expect(turn.pitch).toBe(-0.8);
   });
 
+  it('give the camera the cross to frame with the helicopter, and none for a toy without guns', () => {
+    const { lab } = hovering(),
+      at = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    lab.aimMark(1, at, turn);
+    expect(lab.camera?.aim).toEqual(at);
+    lab.press();
+    expect(lab.applyBuild(ToyKind.HELI, VARIANT_BUILDS.BARE_HELI.build)).toBe(true);
+    lab.take(ToyKind.HELI);
+    expect(lab.camera?.aim).toBeNull();
+  });
+
   it('draws the aim’s cross ahead of it while you fly it, and none unarmed', () => {
     const { lab } = hovering(),
       at = { x: 0, y: 0, z: 0 },
