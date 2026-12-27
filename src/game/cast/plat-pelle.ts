@@ -59,6 +59,20 @@ export const PLAT_PELLE: CastPerson = {
       [0.06, 0.012, 0.005, 0, 1.802, 0.1575, INK],
       // a big beard, spilling onto his chest, tapering to a point as Bulten's fur does: kept full, as narrower it reads as a goatee
       [0.29, 0.22, 0.08, 0, 1.45, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.8, 1] }], // narrowing across only: thinner front to back, it stood off his chest
+      // and scruffy at its edges, as Bulten is: points hanging from its bottom, uneven, and one tuft out at each side
+      [0.05, 0.05, 0.05, -0.075, 1.33, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.45, 0.5], lean: [-0.01, 0, 0] }],
+      [0.06, 0.065, 0.05, 0, 1.322, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.4, 0.5] }],
+      [0.05, 0.045, 0.05, 0.07, 1.332, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.45, 0.5], lean: [0.01, 0, 0] }],
+      ...mirrored([
+        0.04,
+        0.04,
+        0.05,
+        0.15,
+        1.5,
+        0.17,
+        GREY_BEARD,
+        { to: TaperTo.X_PLUS, tip: [0.45, 0.5], lean: [0, -0.015, 0] },
+      ]),
     ],
   },
   head: HEAD,
