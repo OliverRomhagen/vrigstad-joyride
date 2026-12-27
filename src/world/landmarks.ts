@@ -824,6 +824,15 @@ export function landmarksByBuilding(buildings: readonly Building[]) {
   return byBuilding;
 }
 
+/** The house fronts that get a plot: not those of a landmark nobody lives in. A front has its building's own outline. */
+export function withoutBareLandmarks<F extends { outline: readonly number[] }>(
+  fronts: readonly F[],
+  buildings: readonly Building[],
+) {
+  const bare = new Set([...landmarksByBuilding(buildings)].flatMap(([i, l]) => (l.noPlot ? [buildings[i].p] : [])));
+  return fronts.filter(f => !bare.has(f.outline as number[]));
+}
+
 const inWorld = (l: Landmark, p: readonly number[]) =>
   p.flatMap((u, k) => (k % 2 ? [] : Object.values(landmarkPoint(l, u, p[k + 1]))));
 
