@@ -108,6 +108,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
     showcase: true,
   },
+  // the arena east of the range: the village switched off around it, and Halmgubben, the first fighter, to shoot until
+  // he's utslagen; walking off its grounds brings the village back
+  {
+    name: 'arena',
+    lines: 'arena',
+    help: 'in the arena with the pickadoll lent: no traffic, people or police, and Halmgubben to shoot',
+    showcase: true,
+  },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
   {
     name: 'cats',

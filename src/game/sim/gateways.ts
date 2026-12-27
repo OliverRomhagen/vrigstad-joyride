@@ -4,11 +4,17 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { ARENA } from '#game/arena';
 import { HOME } from '#game/player';
 import { PAVILION } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
-export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan', SKJUTBANAN: 'skjutbanan' } as const;
+export const GatewayId = {
+  RC_STAND: 'rc-stand',
+  HAGABANAN: 'hagabanan',
+  SKJUTBANAN: 'skjutbanan',
+  ARENA: 'arena',
+} as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
@@ -96,6 +102,17 @@ export const GATEWAYS: readonly Gateway[] = [
     saysOut: ['The weapon is back with the range.'],
     saysEnded: 'The range took its weapon back.',
   },
+  {
+    id: GatewayId.ARENA,
+    name: 'The arena',
+    enter: 'Into the arena',
+    leave: 'Leave the arena',
+    lines: 'macro arena', // the `arena` mode: in front of Halmgubben with the pickadoll lent, the village switched off
+    leaveLines: 'arena off', // the village back, and the pickadoll with the range
+    saysIn: ['The arena: no traffic, people or police while you are in it. Shoot Halmgubben.'],
+    saysOut: ["You've left the arena: the village is back."],
+    saysEnded: "You're out of the arena.",
+  },
 ];
 
 /** The gateway with this id. */
@@ -152,6 +169,14 @@ export function skjutbananSite(): GatewaySite {
     z: PAVILION.z + PAVILION.depthM / 2 + PAVILION_FRONT_M,
     h: Math.PI / 2,
   };
+}
+
+/** how far north of Halmgubben the arena's gateway stands (m): towards the road you come from, behind where it puts you */
+const ARENA_GATE_M = 20;
+
+/** The arena's gateway: north of Halmgubben, facing north, so leaving puts you a step towards the road. */
+export function arenaSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.ARENA)!, x: ARENA.x, z: ARENA.z - ARENA_GATE_M, h: 0 };
 }
 
 /** A gateway's mark (its ring on the ground), by its id. */

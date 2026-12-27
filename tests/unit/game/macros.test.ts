@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Arena } from '#game/arena';
 import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
 import type { Cat } from '#game/cats';
@@ -258,7 +259,7 @@ describe('built-in macros', () => {
   it('keep every mode a link may name: release notes link to them, so a name never goes away', () => {
     // add a mode here when one is added; never take one out
     expect(MODES).toEqual(
-      expect.arrayContaining(['build', 'hagabanan', 'horn', 'hot-potato', 'range', 'police-chase']),
+      expect.arrayContaining(['arena', 'build', 'hagabanan', 'horn', 'hot-potato', 'range', 'police-chase']),
     );
   });
 
@@ -301,6 +302,22 @@ describe('built-in macros', () => {
     // and practice for the range's, which refuses off the range this test's places don't stand you on; its own tests pin it
     // (shooting-gallery.test.ts)
     commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
+    // the arena on an empty village: no traffic to take out, and a crowd that takes its fighter (arena.test.ts pins the rest)
+    new Arena({
+      commands,
+      crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
+      player: { x: 0, z: 0 },
+      game: { started: true },
+      cars: [],
+      removeCar: () => {},
+      spawnTraffic: () => {},
+      wanted: { stars: 0, clear: () => {} },
+      standAt: () => {},
+      weapons: { borrow: () => true, putBack: () => {} },
+      toast: () => {},
+      inRoom: false,
+      ended: () => {},
+    });
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
