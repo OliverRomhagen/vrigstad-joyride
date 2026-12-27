@@ -203,7 +203,7 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
   'rocket-pod': {
     pieces: [
       [0.032, 0.032, 0.11, 0, 0, 0.055, DARK],
-      [0.026, 0.026, 0.006, 0, 0, 0.003, '#d8342c'], // the rockets' noses in the mouth
+      [0.026, 0.026, 0.006, 0, 0, 0.001, '#d8342c'], // the rockets' noses in the mouth, 2 mm proud of it
       [0.02, 0.028 - 0.016 + CLAMP_D, 0.03, 0, 0.016 + (0.028 - 0.016 + CLAMP_D) / 2 - 0.001, 0.05, CLAMP],
     ],
   },
