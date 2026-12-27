@@ -237,6 +237,7 @@ import type { CrewsLab } from './crews-lab';
 import type { CrewMembers } from './render/crew-members';
 import type { BassWaves } from './render/bass-waves';
 import type { HeistLab } from './heist-lab';
+import type { ToySound } from './audio/toy-sound';
 import type { RcLab } from './rc-lab';
 import type { RcHeliMesh } from './render/rc-heli-mesh';
 import type { RcAimCross, RcPlaneMesh } from './render/rc-plane-mesh';
@@ -1584,7 +1585,7 @@ if (lab.on('crews')) labLoad(Promise.all([import('./crews-lab'), import('./rende
 // from where you stand (src/game/rc-lab.ts, the flights in sim/rc-plane.ts and sim/rc-heli.ts, their meshes in
 // render/rc-plane-mesh.ts and render/rc-heli-mesh.ts). The helicopter's Down is Shift or the touch #p-down, added here
 const OTHERS_RC_CAR = '#2f6fd0';   // another player's RC car is blue, so yours, red, is the one you know
-if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud'), import('./render/rc-heli-mesh'), import('./render/toy-parts-mesh')])).then(([m, r, w, rh, tp]) => {
+if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud'), import('./render/rc-heli-mesh'), import('./render/toy-parts-mesh'), import('./audio/toy-sound')])).then(([m, r, w, rh, tp, ts]) => {
   const downButton = $('p-down'), heliDown = input.addControl({}); heliDown.hold(downButton);   // no key of its own: Shift, run on foot, is read as it is held
   // Q and E turn a flying toy while you steer it, taken from the weapons' wheel and the action key for that long (m.TOY_KEYS)
   const toyKey = (code: string) => input.addControl({ codes: [code], claimsWhile: () => run.claimsKeys }), turnLeft = toyKey(m.TOY_KEYS.TURN_LEFT.code), turnRight = toyKey(m.TOY_KEYS.TURN_RIGHT.code);
@@ -1610,6 +1611,9 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
   // B at a toy you don't steer: its build mode, a workshop screen with the camera round the toy (src/game/toy-workshop.ts, toy-workshop-hud.ts); you stand still meanwhile
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());
+  // the toys' motors, each from where its toy is: the car's whine, the plane's propeller and its air, the helicopter's rotor (src/game/audio/toy-sound.ts, #2004)
+  const toySound: ToySound = new ts.ToySound(sounds, groundAt, () => sounds.ears.position);
+  loop.addFrameUpdate(() => toySound.update(run, game.paused), PerfSection.AUDIO);
   rc = run;
   if (lab.on('multiplayer')) labLoad(import('./net/remote-toys')).then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), fitCar, makePlane: () => new r.RcPlaneMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed, ammo) => pickadoll.fireFrom(shot, sizeK, seed, ammo, false), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
 }).catch(err => console.warn('Lab: rc failed', err));

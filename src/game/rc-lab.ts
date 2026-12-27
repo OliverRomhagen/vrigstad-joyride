@@ -1294,6 +1294,11 @@ export class RcLab {
     return this.rotor;
   }
 
+  /** The helicopter's collective as it flies on it, −1 sinking to 1 climbing: yours, or its failsafe's put down. */
+  get heliLift() {
+    return this.heliStick.lift;
+  }
+
   private takeHeli() {
     this.copyHeliNow();
     this.aimYaw = this.heli.h;

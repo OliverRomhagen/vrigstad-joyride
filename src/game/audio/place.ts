@@ -31,6 +31,24 @@ const GLIDE_S = 0.03;
  */
 const AHEAD_MAKEUP = Math.SQRT2;
 
+/**
+ * How fast a sound at `at` moving at (vx, vy, vz) comes toward `ears` (m/s, negative as it goes), along the line between
+ * them: what its Doppler is worked out from (siren.ts, approachShare), by how it moves and not by the camera turning.
+ */
+export function closingMs(
+  at: Readonly<WorldPoint>,
+  vx: number,
+  vy: number,
+  vz: number,
+  ears: Readonly<WorldPoint>,
+): number {
+  const dx = ears.x - at.x,
+    dy = ears.y - at.y,
+    dz = ears.z - at.z,
+    m = Math.hypot(dx, dy, dz) || 1;
+  return (vx * dx + vy * dy + vz * dz) / m;
+}
+
 /** The ears: where the camera is and which way it looks. It holds them before there is an audio context. */
 export class Ears {
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
@@ -59,6 +77,11 @@ export class Ears {
     facing.y = lookY;
     facing.z = lookZ;
     this.apply(GLIDE_S);
+  }
+
+  /** Where the ears are: the camera, or your head while you steer an RC toy. */
+  get position(): Readonly<WorldPoint> {
+    return this.at;
   }
 
   /** How far a place is from the ears (m). */
