@@ -608,7 +608,7 @@ function itemStats(id: string): SetupStat[] {
       label: ItemStat.RATE,
       value: rate,
       top: GUN_STAT_ROWS.RATE.top,
-      text: `${rate.toFixed(1)}${w.auto ? ' auto' : ''}`,
+      text: rate.toFixed(1), // an auto gun says so in its tags, so the number stays short
     },
     pelletRow,
     { label: ItemStat.SPEED, value: w.speedMs, top: GUN_STAT_ROWS.SPEED.top, text: `${Math.round(w.speedMs)} m/s` },

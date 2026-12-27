@@ -708,7 +708,7 @@ describe('arena', () => {
     const minigun = option('minigun');
     expect(minigun.traits).toEqual(expect.arrayContaining(['Auto', 'Two hands']));
     expect(minigun.stats!.map(s => s.label)).toEqual(['Shots a second', 'Pellets a pull', 'Shot speed', 'Spread']);
-    expect(minigun.stats![0]!.text).toMatch(/ auto$/);
+    expect(minigun.stats![0]!.text).toMatch(/^[\d.]+$/); // a number alone: its Auto tag says the rest
     expect(minigun.stats!.find(s => s.label === 'Spread')!.lowerIsBetter).toBe(true);
     // a grenade's blast and fuse; caltrops have neither, but their pellets
     expect(option('granat').stats!.map(s => s.label)).toEqual(['Throw speed', 'Blast', 'Fuse']);
