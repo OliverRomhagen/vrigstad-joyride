@@ -1,4 +1,4 @@
-// The gun you look at in the arena's setup screen, in 3D: lying side-on in a small box of the screen's, turning slowly,
+// The gun you look at in the arena's setup screen, in 3D (or the shovel, in the Melee slot): lying side-on in a small box of the screen's, turning slowly,
 // and turned round by dragging. A renderer of its own on the preview stage (preview-stage.ts), as the wiki's models have:
 // the paused game draws its canvas once (loop.ts), and drawing the gun there would draw the whole world again every
 // frame. Cel-shaded and inked as the game draws it, with the game's daytime lights. Browser only.
@@ -7,6 +7,7 @@ import type { WeaponId } from '#game/sim/weapon-id';
 import { glassMat, gunModel, MODELLED_WEAPONS } from './gun-models';
 import { INK_FLAG } from './ink-flag';
 import { paintMat } from './models';
+import { heldModel } from './pickup-props';
 import { Stage } from './preview-stage';
 import { gameLights, SUN_DIR } from './stage';
 import { ToonStyle } from './toon-style';
@@ -20,16 +21,21 @@ const NEAR_M = 0.02,
   FAR_M = 20;
 /** from the hand's frame (gun-models.ts: barrel down −y, top towards −z) to side-on: barrel +x (right), top +y, its +x side facing the camera */
 const SIDE_ON = new THREE.Matrix4().set(0, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
+/**
+ * from a held item's frame (pickup-props.ts: along −z from the grip, a shovel's blade flat, thin in y) to face-on: the
+ * shaft along +x (the blade right), the blade's face (+y) towards the camera, so its edge doesn't turn to you
+ */
+const FACE_ON = new THREE.Matrix4().set(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 
 /** The box's gun: what it shows, and its handle to stop. */
 export interface GunPreview {
-  /** Shows `item`'s gun from its side, turning from there; returns whether it has a model to show (null shows none). */
+  /** Shows `item`'s gun (or the shovel) from its side, turning from there; returns whether it has a model to show (null shows none). */
   show(item: string | null): boolean;
   /** Stops drawing and gives up the renderer and its WebGL context. Call it when the box goes. */
   stop(): void;
 }
 
-/** A gun's meshes, centred on its bounding sphere, and the sphere's radius (m). */
+/** A gun's meshes (or the shovel's), centred on its bounding sphere, and the sphere's radius (m). */
 interface LyingGun {
   readonly model: THREE.Object3D;
   readonly radiusM: number;
@@ -54,6 +60,19 @@ function lyingGun(item: string): LyingGun | null {
   if (made.glass) model.add(new THREE.Mesh(made.glass, glassMat));
   if (!made.paint.boundingSphere) made.paint.computeBoundingSphere();
   const sphere = made.paint.boundingSphere as THREE.Sphere;
+  model.position.copy(sphere.center).applyQuaternion(model.quaternion).negate(); // the sphere's middle on the turntable's axis
+  return { model, radiusM: sphere.radius };
+}
+
+// an item with a model of its own that isn't a gun (the shovel): the one your hands and the arena's rack hold, face-on,
+// its grip to the left. Its geometry is shared with them and cached for the page's life, so it isn't disposed either
+function lyingHeld(item: string): LyingGun | null {
+  const held = heldModel(item);
+  if (!held) return null;
+  if (!held.geo.boundingSphere) held.geo.computeBoundingSphere();
+  const sphere = held.geo.boundingSphere as THREE.Sphere,
+    model = new THREE.Mesh(held.geo, paintMat);
+  model.quaternion.setFromRotationMatrix(FACE_ON);
   model.position.copy(sphere.center).applyQuaternion(model.quaternion).negate(); // the sphere's middle on the turntable's axis
   return { model, radiusM: sphere.radius };
 }
@@ -86,7 +105,7 @@ export function startGunPreview(host: HTMLElement): GunPreview {
   const gunFor = (item: string) => {
     let gun = guns.get(item);
     if (gun === undefined) {
-      gun = lyingGun(item);
+      gun = lyingGun(item) ?? lyingHeld(item);
       guns.set(item, gun);
     }
     return gun;
