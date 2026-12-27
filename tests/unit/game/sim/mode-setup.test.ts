@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  compareStats,
   fillSlots,
   levelOf,
   type ModeSetup,
@@ -82,5 +83,27 @@ describe('mode setup', () => {
   it("names the level the sliders are at, or none once they're moved off every level", () => {
     expect(levelOf(LEVEL, { aim: 0.5, health: 0.5 })?.id).toBe('easy');
     expect(levelOf(LEVEL, { aim: 1, health: 1.05 })).toBeNull();
+  });
+
+  it("sets an option's stats against another's of the same label, as the workshop's rows", () => {
+    const rate = { label: 'Rate', value: 6, top: 12, text: '6.0' },
+      spread = { label: 'Spread', value: 2, top: 4, text: '2.0°', lowerIsBetter: true };
+    const rows = compareStats(
+      [rate, spread],
+      [
+        { ...rate, value: 18, text: '18.0' },
+        { ...spread, value: 3, text: '3.0°' },
+        { label: 'Blast', value: 5, top: 6, text: '5 m' },
+      ],
+    );
+    // more is better, its bar clamped full past the top
+    expect(rows[0]).toEqual({ label: 'Rate', from: '6.0', to: '18.0', fromShare: 0.5, toShare: 1, better: true });
+    // a wider spread is worse
+    expect(rows[1]).toMatchObject({ from: '2.0°', to: '3.0°', fromShare: 0.5, toShare: 0.75, better: false });
+    // a row the other hasn't shows alone, unchanged
+    expect(rows[2]).toMatchObject({ from: '5 m', to: '5 m', fromShare: 5 / 6, toShare: 5 / 6, better: true });
+    expect(compareStats(null, [rate])).toEqual([
+      { label: 'Rate', from: '6.0', to: '6.0', fromShare: 0.5, toShare: 0.5, better: true },
+    ]);
   });
 });

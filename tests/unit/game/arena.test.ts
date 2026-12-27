@@ -692,6 +692,31 @@ describe('arena', () => {
         expect(o.id).toMatch(/^[^\s,]+$/);
   });
 
+  it("gives the loadout's items their numbers and traits, and bare hands the shove's where the melee lab swings", () => {
+    const kitOf = (melee: boolean) => {
+      const { commands, opened } = setup({ melee });
+      commands.execute('arena setup');
+      const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
+      if (!('slots' in kit)) throw new Error('the kit is slots');
+      return kit;
+    };
+    const kit = kitOf(true);
+    const option = (id: string) => kit.slots.flatMap(s => s.options).find(o => o.id === id)!;
+    const minigun = option('minigun');
+    expect(minigun.traits).toEqual(expect.arrayContaining(['Auto', 'Two hands']));
+    expect(minigun.stats!.map(s => s.label)).toEqual(['Shots a second', 'Pellets a pull', 'Shot speed', 'Spread']);
+    expect(minigun.stats![0]!.text).toMatch(/ auto$/);
+    expect(minigun.stats!.find(s => s.label === 'Spread')!.lowerIsBetter).toBe(true);
+    // a grenade's blast and fuse; caltrops have neither, but their pellets
+    expect(option('granat').stats!.map(s => s.label)).toEqual(['Throw speed', 'Blast', 'Fuse']);
+    expect(option('fotanglar').stats!.map(s => s.label)).toEqual(['Throw speed', 'Pellets a pull']);
+    const melee = kit.slots.find(s => s.id === 'melee')!;
+    expect(option('shovel').stats!.map(s => s.label)).toEqual(['Reach', 'Swing', 'Arc']);
+    expect(melee.emptyStats!.map(s => s.text)).toEqual(['1.3 m', '0.30 s', '110°']); // the shove's
+    // without the melee lab, bare hands do nothing in the arena
+    expect(kitOf(false).slots.find(s => s.id === 'melee')!.emptyStats).toBeUndefined();
+  });
+
   it("previews the picks: the course and squad on a map from your end, and each at the level's numbers", () => {
     const { commands, opened } = setup({ melee: false });
     commands.execute('arena setup');

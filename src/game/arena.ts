@@ -43,6 +43,7 @@ import {
 } from './sim/arena-stages';
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
+import { MELEE_MOVES, MeleeMove, type MeleeMoveSpec } from './sim/melee';
 import {
   fillSlots,
   type MapMark,
@@ -54,6 +55,7 @@ import {
   SetupFieldKind,
   type SetupMap,
   type SetupPreview,
+  type SetupStat,
   type SetupValues,
   type SlotsField,
 } from './sim/mode-setup';
@@ -240,6 +242,42 @@ const SLOT_NAMES: Record<LoadoutSlot, { label: string; empty: string }> = {
   [LoadoutSlot.MELEE]: { label: 'Melee', empty: 'Fists' },
   [LoadoutSlot.THROWN]: { label: 'Throwable', empty: 'None' },
 };
+
+/**
+ * The rows the setup's loadout shows for an item, by what each says. The guns' four are the gun bench's, with its bars'
+ * tops below, so the two screens agree; rows of the same label are compared, so one label means one number.
+ */
+const ItemStat = {
+  RATE: 'Shots a second',
+  PELLETS: 'Pellets a pull',
+  SPEED: 'Shot speed',
+  SPREAD: 'Spread',
+  THROW_SPEED: 'Throw speed',
+  BLAST: 'Blast',
+  FUSE: 'Fuse',
+  REACH: 'Reach',
+  SWING: 'Swing',
+  ARC: 'Arc',
+} as const;
+/** where each row's bar is full: shots a second, pellets, m/s, degrees (less is better), m/s for a throw, m, s (less is better) */
+const RATE_TOP = 12,
+  PELLETS_TOP = 10,
+  SPEED_TOP_MS = 300,
+  SPREAD_TOP_DEG = 6,
+  THROW_SPEED_TOP_MS = 20,
+  BLAST_TOP_M = 6,
+  FUSE_TOP_S = 4;
+/** a swing's bars: reach (m), how long it takes (s, less is better) and how wide (degrees) */
+const REACH_TOP_M = 2.5,
+  SWING_TOP_S = 1,
+  ARC_TOP_DEG = 180;
+/** what the setup's loadout says an item is, as tags over its rows */
+const ItemTrait = {
+  AUTO: 'Auto',
+  TWO_HANDS: 'Two hands',
+  THROWN: 'Thrown',
+  SCATTERS: 'Scatters',
+} as const;
 
 /** The arena's numbers in the tunables registry (`arena.*`, registerArenaTunables): read as each Halmgubbe is spawned. */
 export const ARENA_TUNE = {
@@ -509,12 +547,84 @@ function kitField(canLend: (item: string) => boolean): SlotsField {
         id,
         label: itemName(id),
         lang: id === SHOVEL.id ? undefined : 'sv', // the guns' names are Swedish, the shovel's English
+        stats: itemStats(id),
+        traits: itemTraits(id),
       })),
+      // bare hands shove, where the melee lab swings at all: the rack lends the shovel only then (main.ts arenaCanLend)
+      ...(slot === LoadoutSlot.MELEE && canLend(SHOVEL.id) && { emptyStats: swingStats(MELEE_MOVES[MeleeMove.SHOVE]) }),
     })),
     firstHint: 'in your hands',
     emptyHint: 'Nothing: bare hands.',
     showsItems: true,
   };
+}
+
+/** A swing's rows: how far it reaches, how long it takes and how wide it is. */
+function swingStats(move: MeleeMoveSpec): SetupStat[] {
+  const arcDeg = (move.arcRad * 180) / Math.PI;
+  return [
+    { label: ItemStat.REACH, value: move.reachM, top: REACH_TOP_M, text: `${move.reachM.toFixed(1)} m` },
+    {
+      label: ItemStat.SWING,
+      value: move.swingS,
+      top: SWING_TOP_S,
+      text: `${move.swingS.toFixed(2)} s`,
+      lowerIsBetter: true,
+    },
+    { label: ItemStat.ARC, value: arcDeg, top: ARC_TOP_DEG, text: `${Math.round(arcDeg)}°` },
+  ];
+}
+
+/**
+ * What the setup's loadout shows of a rack item in numbers. A gun: the gun bench's four rows. A throwable: how fast it
+ * leaves, and its pellets, blast and fuse where it has them. The shovel: its swing. No damage: what a hit takes off a
+ * Halmgubbe follows its push and its ammo, not a number of the weapon's.
+ */
+function itemStats(id: string): SetupStat[] {
+  if (id === SHOVEL.id) return swingStats(MELEE_MOVES[MeleeMove.SHOVEL]);
+  const w = WEAPONS.find(x => x.id === id);
+  if (!w) return [];
+  const pellets = w.pellets * w.burst,
+    pelletRow: SetupStat = { label: ItemStat.PELLETS, value: pellets, top: PELLETS_TOP, text: String(pellets) };
+  if (w.thrown) {
+    const rows: SetupStat[] = [
+      { label: ItemStat.THROW_SPEED, value: w.speedMs, top: THROW_SPEED_TOP_MS, text: `${Math.round(w.speedMs)} m/s` },
+    ];
+    if (pellets > 1) rows.push(pelletRow);
+    if (w.blastM > 0) rows.push({ label: ItemStat.BLAST, value: w.blastM, top: BLAST_TOP_M, text: `${w.blastM} m` });
+    if (w.fuseS > 0)
+      rows.push({ label: ItemStat.FUSE, value: w.fuseS, top: FUSE_TOP_S, text: `${w.fuseS} s`, lowerIsBetter: true });
+    return rows;
+  }
+  // a pull's shots over the wait between pulls, as the gun bench counts them (the burst's own short gaps left out)
+  const rate = w.burst / w.coolS,
+    spreadDeg = (w.spreadRad * 180) / Math.PI;
+  return [
+    { label: ItemStat.RATE, value: rate, top: RATE_TOP, text: `${rate.toFixed(1)}${w.auto ? ' auto' : ''}` },
+    pelletRow,
+    { label: ItemStat.SPEED, value: w.speedMs, top: SPEED_TOP_MS, text: `${Math.round(w.speedMs)} m/s` },
+    {
+      label: ItemStat.SPREAD,
+      value: spreadDeg,
+      top: SPREAD_TOP_DEG,
+      text: `${spreadDeg.toFixed(1)}°`,
+      lowerIsBetter: true,
+    },
+  ];
+}
+
+/** What the setup's loadout says a rack item is, in a word or two each. */
+function itemTraits(id: string): string[] {
+  const w = WEAPONS.find(x => x.id === id);
+  if (!w) return [];
+  const traits: string[] = [];
+  if (w.auto) traits.push(ItemTrait.AUTO);
+  if ('twoHanded' in w) traits.push(ItemTrait.TWO_HANDS);
+  if (w.thrown) traits.push(ItemTrait.THROWN);
+  if (w.scope > 0) traits.push(`Scope ×${w.scope}`);
+  if (w.bounces > 0) traits.push(`Bounces ${w.bounces}`);
+  if (w.scatterNearM > 0) traits.push(ItemTrait.SCATTERS);
+  return traits;
 }
 
 /** What the setup screen calls an item: a weapon's name, or the shovel's. */

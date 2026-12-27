@@ -3,6 +3,8 @@
 // arenaSetup). Start runs one console line made from the picks (setupLine), so the screen changes the game only through
 // a command, as every button does, and a macro or the console can run the same line. Plain data: no three.js, no DOM.
 
+import type { WorkshopStat } from '#game/workshop';
+
 /** The kinds of field a setup has. */
 export const SetupFieldKind = {
   /** one of a few options: a course, a squad, a kind of round */
@@ -23,6 +25,39 @@ export interface SetupOption {
   readonly hint?: string;
   /** the label's language when it isn't English, such as 'sv' for a weapon's Swedish name, for a screen reader */
   readonly lang?: string;
+  /** what it does, in numbers, for a loadout's items: rows the screen draws as the workshop's, with bars */
+  readonly stats?: readonly SetupStat[];
+  /** what it is, in a word or two each, such as 'Auto' or 'Two hands': tags over its stats */
+  readonly traits?: readonly string[];
+}
+
+/** One number an option has: its bar is full at `top`, and `text` says it with its unit. */
+export interface SetupStat {
+  readonly label: string;
+  readonly value: number;
+  readonly top: number;
+  readonly text: string;
+  /** less is better, such as a spread or a fuse */
+  readonly lowerIsBetter?: boolean;
+}
+
+/**
+ * `to`'s stats as the workshop's rows (workshop.ts WorkshopStat), each set against `from`'s row of the same label: what
+ * a slot held before, and what it is shown now. A row `from` hasn't, or no `from`, shows `to` alone, as unchanged.
+ */
+export function compareStats(from: readonly SetupStat[] | null, to: readonly SetupStat[]): WorkshopStat[] {
+  const share = (s: SetupStat) => (s.top > 0 ? Math.min(1, Math.max(0, s.value / s.top)) : 0);
+  return to.map(t => {
+    const f = from?.find(s => s.label === t.label) ?? t;
+    return {
+      label: t.label,
+      from: f.text,
+      to: t.text,
+      fromShare: share(f),
+      toShare: share(t),
+      better: t.lowerIsBetter ? t.value <= f.value : t.value >= f.value,
+    };
+  });
 }
 
 interface FieldBase {
@@ -52,6 +87,9 @@ export interface SetupSlot {
   readonly options: readonly SetupOption[];
   /** what the slot holds when nothing is in it, such as 'Fists' */
   readonly empty: string;
+  /** what nothing in it does, when it does something (fists that shove): as an option's stats and traits */
+  readonly emptyStats?: readonly SetupStat[];
+  readonly emptyTraits?: readonly string[];
 }
 
 /**
