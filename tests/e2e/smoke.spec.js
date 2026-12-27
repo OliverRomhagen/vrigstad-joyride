@@ -606,7 +606,6 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?lab=webgpu');
-    // a renderer that fails to start only warns and the page draws with WebGLRenderer, so wait for the WebGPU one.
     // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
     // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
@@ -1343,7 +1342,7 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ x, z });
 
     expect(await state(page)).toMatchObject({ menuTab: 'help' }); // the first time it opens on Help (#1471)
-    // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
+    // About names the renderer's backend
     await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
     // and below it the intro card's credits, with the map's attribution, which must stay visible
     await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached(); // About isn't the tab shown
@@ -2281,18 +2280,34 @@ test.describe('game (WebGL context loss)', () => {
 test.describe('map (play/map.html)', () => {
   test('loads with no console errors and draws the map with the WebGPU renderer', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    // a renderer that fails to start only warns and the map draws with WebGLRenderer; the WebGPU one says what it draws on
-    // (its WebGL 2 fallback in CI's software rendering)
+    // the renderer says what it draws on (its WebGL 2 fallback in CI's software rendering)
     const drawsOn = page.waitForEvent('console', m =>
       /^WebGPU renderer draws the map on (webgpu|webgl2)\b/.test(m.text()),
     );
     await page.goto('/play/map.html');
-    await drawsOn;
+    const drewOn = (await drawsOn).text();
     await expectWebGL(page);
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);
     await page.screenshot({ path: testInfo.outputPath('map.png') });
     expect(errors).toEqual([]);
+    // a lost context shows the message alone, as in the game (#823), and a restored one reloads the map. Checked after
+    // the errors above: three logs a console error of its own when it loses the context. Only the WebGL 2 fallback's
+    // context can be lost by hand, as the game's test does; a lost WebGPU device reloads the page instead
+    expect(drewOn).toMatch(/ on webgl2\b/);
+    await page.evaluate(() => {
+      window.__lostContextMarker = true;
+      window.__loseContext = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    await expect(page.locator('#ui')).toBeHidden();
+    await expect(page.locator('#labels')).toBeHidden(); // the place labels would float over the message
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await reloaded;
+    await expect(page.locator('#fail')).toBeHidden();
+    expect(await page.evaluate(() => window.__lostContextMarker)).toBeUndefined();
   });
 
   // the wiki's place pages embed the map this way: a small frame over Slättsjön, with only the map and its credit

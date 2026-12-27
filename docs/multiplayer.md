@@ -145,7 +145,7 @@ accepted among friends. A later fix is the hitter sending "I hit you this hard".
 - **Hello**, once, from a guest to the host: the protocol version, the build, and a hash of the world as it was
   built (each parked car's type and place, and the match settings). On any mismatch the host refuses and says which
   side is older: an older guest is told to reload, and a newer guest is told the host must reload, which ends the
-  room. Pages deploys on every merge to `main`, so a host on yesterday's build will meet a guest on today's. A
+  room. Pages deploys `main` once its smoke tests pass, many times a day, so a host on yesterday's build will meet a guest on today's. A
   matching build isn't enough on its own: a URL setting such as `?vehicle=` changes the parked cars under the same
   ids. The match settings travel in the invite or room link, so the guest builds its world with them before it
   hashes it.
