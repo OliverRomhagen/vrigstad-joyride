@@ -1,7 +1,7 @@
 // A toy's build mode at its stand (#703, lab rc): a workshop (workshop.ts) where you try another build of the RC toy in
 // front of you, a ready-made one or part by part, see what it does to the toy's numbers, and Prova puts it on the toy.
-// It costs nothing, so it has no till. Guns come with a ready-made build; there is no shelf for the mounts yet, but the
-// ammo they fire has one, under the parts, while the build has guns. A chassis with pylons (the helicopter's) has a
+// It costs nothing, so it has no till. Each gun mount on the chassis has a shelf, to put a gun on or leave empty, and the
+// ammo the guns fire has one, under the parts, while the build has a gun. A chassis with pylons (the helicopter's) has a
 // shelf for each, to hang a missile launcher on or leave empty. No three.js, no DOM.
 import { AMMOS, AmmoId, accepts } from './sim/ammo';
 import { heliTopMs } from './sim/rc-heli';

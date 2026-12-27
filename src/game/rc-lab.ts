@@ -322,6 +322,7 @@ export class RcLab {
   private planeEvent: PlaneEvent = PlaneEvent.NONE;
   private readonly camAim = { x: 0, y: 0, z: 0 }; // the cross the camera frames, and the pose that turned it
   private readonly camAimTurn: FlyerPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+  private drawnAlpha = 1; // how far between its last two steps drawnAt last drew the toy, which the camera then frames
   private readonly view = {
     h: 0,
     v: 0,
@@ -1098,6 +1099,7 @@ export class RcLab {
 
   /** The steered toy as this frame draws it, `alpha` of the way from its last step to this one; false when you steer none. */
   drawnAt(alpha: number, out: ToyPose): boolean {
+    this.drawnAlpha = alpha;
     const { world } = this.g,
       building = this.building;
     if (building === ToyKind.CAR) {
@@ -1173,8 +1175,9 @@ export class RcLab {
       v.v = this.plane.v;
       v.topMs = 20;
     }
-    // the guns' cross as the latest step leaves it: the camera looks between it and the toy, so a climb keeps it in view
-    v.aim = this.aimMark(1, this.camAim, this.camAimTurn) ? this.camAim : null;
+    // the guns' cross where this frame draws it, as the toy the camera follows (drawnAt): the camera looks between the
+    // two, so a climb keeps it in view, and the cross doesn't run a step ahead of the toy between steps
+    v.aim = this.aimMark(this.drawnAlpha, this.camAim, this.camAimTurn) ? this.camAim : null;
     return v;
   }
 
