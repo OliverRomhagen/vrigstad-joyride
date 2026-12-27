@@ -149,6 +149,18 @@ export const GunRefusal = {
 } as const;
 export type GunRefusal = (typeof GunRefusal)[keyof typeof GunRefusal];
 
+/**
+ * A gun's numbers as screens show them, the gun bench's and the arena's loadout alike: each row's label, and where its
+ * bar is full, a little past the most the bench's builds reach: shots a second, pellets a pull, shot speed (m/s) and
+ * spread (degrees, less is better).
+ */
+export const GUN_STAT_ROWS = {
+  RATE: { label: 'Shots a second', top: 12 },
+  PELLETS: { label: 'Pellets a pull', top: 10 },
+  SPEED: { label: 'Shot speed', top: 300 },
+  SPREAD: { label: 'Spread', top: 6 },
+} as const;
+
 /** A build's numbers, or why it can't be made. */
 export type GunResult =
   | { readonly stats: GunStats; readonly refusal: null }

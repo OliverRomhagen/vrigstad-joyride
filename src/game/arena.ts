@@ -42,6 +42,7 @@ import {
   type StageObstacle,
 } from './sim/arena-stages';
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
+import { GUN_STAT_ROWS } from './sim/gun-stats';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import { MELEE_MOVES, MeleeMove, type MeleeMoveSpec } from './sim/melee';
 import {
@@ -245,14 +246,14 @@ const SLOT_NAMES: Record<LoadoutSlot, { label: string; empty: string }> = {
 };
 
 /**
- * The rows the setup's loadout shows for an item, by what each says. The guns' four are the gun bench's, with its bars'
- * tops below, so the two screens agree; rows of the same label are compared, so one label means one number.
+ * The rows the setup's loadout shows for an item, by what each says. The guns' four are the gun bench's (GUN_STAT_ROWS),
+ * bars and all, so the two screens agree; rows of the same label are compared, so one label means one number.
  */
 const ItemStat = {
-  RATE: 'Shots a second',
-  PELLETS: 'Pellets a pull',
-  SPEED: 'Shot speed',
-  SPREAD: 'Spread',
+  RATE: GUN_STAT_ROWS.RATE.label,
+  PELLETS: GUN_STAT_ROWS.PELLETS.label,
+  SPEED: GUN_STAT_ROWS.SPEED.label,
+  SPREAD: GUN_STAT_ROWS.SPREAD.label,
   THROW_SPEED: 'Throw speed',
   BLAST: 'Blast',
   FUSE: 'Fuse',
@@ -260,12 +261,8 @@ const ItemStat = {
   SWING: 'Swing',
   ARC: 'Arc',
 } as const;
-/** where each row's bar is full: shots a second, pellets, m/s, degrees (less is better), m/s for a throw, m, s (less is better) */
-const RATE_TOP = 12,
-  PELLETS_TOP = 10,
-  SPEED_TOP_MS = 300,
-  SPREAD_TOP_DEG = 6,
-  THROW_SPEED_TOP_MS = 20,
+/** where a thrown item's bars are full: its throw speed (m/s), blast (m) and fuse (s, less is better) */
+const THROW_SPEED_TOP_MS = 20,
   BLAST_TOP_M = 6,
   FUSE_TOP_S = 4;
 /** a swing's bars: reach (m), how long it takes (s, less is better) and how wide (degrees) */
@@ -587,7 +584,12 @@ function itemStats(id: string): SetupStat[] {
   const w = WEAPONS.find(x => x.id === id);
   if (!w) return [];
   const pellets = w.pellets * w.burst,
-    pelletRow: SetupStat = { label: ItemStat.PELLETS, value: pellets, top: PELLETS_TOP, text: String(pellets) };
+    pelletRow: SetupStat = {
+      label: ItemStat.PELLETS,
+      value: pellets,
+      top: GUN_STAT_ROWS.PELLETS.top,
+      text: String(pellets),
+    };
   if (w.thrown) {
     const rows: SetupStat[] = [
       { label: ItemStat.THROW_SPEED, value: w.speedMs, top: THROW_SPEED_TOP_MS, text: `${Math.round(w.speedMs)} m/s` },
@@ -602,13 +604,18 @@ function itemStats(id: string): SetupStat[] {
   const rate = w.burst / w.coolS,
     spreadDeg = (w.spreadRad * 180) / Math.PI;
   return [
-    { label: ItemStat.RATE, value: rate, top: RATE_TOP, text: `${rate.toFixed(1)}${w.auto ? ' auto' : ''}` },
+    {
+      label: ItemStat.RATE,
+      value: rate,
+      top: GUN_STAT_ROWS.RATE.top,
+      text: `${rate.toFixed(1)}${w.auto ? ' auto' : ''}`,
+    },
     pelletRow,
-    { label: ItemStat.SPEED, value: w.speedMs, top: SPEED_TOP_MS, text: `${Math.round(w.speedMs)} m/s` },
+    { label: ItemStat.SPEED, value: w.speedMs, top: GUN_STAT_ROWS.SPEED.top, text: `${Math.round(w.speedMs)} m/s` },
     {
       label: ItemStat.SPREAD,
       value: spreadDeg,
-      top: SPREAD_TOP_DEG,
+      top: GUN_STAT_ROWS.SPREAD.top,
       text: `${spreadDeg.toFixed(1)}°`,
       lowerIsBetter: true,
     },
