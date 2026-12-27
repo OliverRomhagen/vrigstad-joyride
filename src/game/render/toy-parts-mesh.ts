@@ -106,6 +106,7 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
       [0.012, 0.012, 0.22, -0.05, 0.006, -0.015, DARK], // skids
       [0.012, 0.012, 0.22, 0.05, 0.006, -0.015, DARK],
       [0.104, 0.02, 0.184, 0, 0.065, -0.03, YELLOW], // a yellow stripe round the cabin, 2 mm proud of it
+      [0.27, 0.012, 0.045, 0, 0.098, -0.05, DARK], // the stub wing across the cabin, the pylons under its ends
     ],
     spins: [
       // on the right of the fin, at the boom's end
@@ -196,6 +197,22 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
         startRad: 0.8,
         reachM: 0.23,
       },
+    ],
+  },
+  // a tube of rockets from its mouth back, its red nose cones showing, and the clamp up to the stub wing over it
+  'rocket-pod': {
+    pieces: [
+      [0.032, 0.032, 0.11, 0, 0, 0.055, DARK],
+      [0.026, 0.026, 0.006, 0, 0, 0.003, '#d8342c'], // the rockets' noses in the mouth
+      [0.02, 0.028 - 0.016 + CLAMP_D, 0.03, 0, 0.016 + (0.028 - 0.016 + CLAMP_D) / 2 - 0.001, 0.05, CLAMP],
+    ],
+  },
+  // a fatter, shorter pod in gegga's pink with a dark seeker's eye at its nose, so homing reads apart from straight
+  'homing-pod': {
+    pieces: [
+      [0.036, 0.036, 0.09, 0, 0, 0.045, '#ff3b6b'],
+      [0.022, 0.022, 0.012, 0, 0, -0.004, DARK], // the seeker
+      [0.02, 0.028 - 0.018 + CLAMP_D, 0.03, 0, 0.018 + (0.028 - 0.018 + CLAMP_D) / 2 - 0.001, 0.045, CLAMP],
     ],
   },
   // a barrel from the muzzle back, a hopper of gegga under it, and the clamp up to the wing over it
@@ -305,6 +322,8 @@ export class ToyParts {
       [ToySlot.MOTOR]: slot(),
       [ToySlot.LEFT_MOUNT]: slot(),
       [ToySlot.RIGHT_MOUNT]: slot(),
+      [ToySlot.LEFT_PYLON]: slot(),
+      [ToySlot.RIGHT_PYLON]: slot(),
     };
     this.slotList = Object.values(this.slots);
   }

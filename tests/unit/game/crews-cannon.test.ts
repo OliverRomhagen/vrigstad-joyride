@@ -37,7 +37,13 @@ function setUp() {
     aimYaw: 0,
     firing: false,
     heightOf: () => 0,
-    lookingAt: (_out: { x: number; y: number; z: number }) => false,
+    // on nothing: the far end of a level look, 160 m out
+    lookingAt(out: { x: number; y: number; z: number }) {
+      out.x = Math.sin(this.aimYaw) * 160;
+      out.y = 1;
+      out.z = -Math.cos(this.aimYaw) * 160;
+      return false;
+    },
     shoot: (shot: GunShot, sizeK: number, seed: number, from: Car, flare: ShotFlare) => {
       painted.push({ shot: { ...shot }, sizeK, seed, from, flare });
     },
@@ -363,18 +369,26 @@ describe('manning a bass box yourself (#2140)', () => {
     expect(t.lab.yourMode).toBe(BassBoxMode.MUSIC);
   });
 
-  it('dips its paint shots down to where you look at the ground, and lofts them looking over the horizon', () => {
+  it('sends its paint shots to what you look at: down to the ground, up onto a wall, and within its tilt', () => {
     const t = parkedBox();
     t.lab.climbOn();
     t.lab.switchMode();
     t.seat.aimYaw = mountHeading(t.car.h, 0);
-    t.seat.lookingAt = out => {
-      const at = mountAt(t.car, BASS_BOX_MOUNT, { x: 0, z: 0 });
-      out.x = at.x + Math.sin(t.seat.aimYaw) * 15;
-      out.y = 0;
-      out.z = at.z - Math.cos(t.seat.aimYaw) * 15;
-      return true;
+    // the crosshair on a point 15 m out along your look, this high (m), or on nothing
+    const lookAt = (y: number, seen = true) => {
+      t.seat.lookingAt = out => {
+        const at = mountAt(t.car, BASS_BOX_MOUNT, { x: 0, z: 0 });
+        out.x = at.x + Math.sin(t.seat.aimYaw) * 15;
+        out.y = y;
+        out.z = at.z - Math.cos(t.seat.aimYaw) * 15;
+        return seen;
+      };
     };
+    const tilt = () => {
+      const s = t.painted.at(-1)?.shot;
+      return s ? Math.atan2(s.vy, Math.hypot(s.vx, s.vz)) : NaN;
+    };
+    lookAt(0);
     t.seat.firing = true;
     t.run(0.2);
     const down = t.painted.at(-1);
@@ -382,7 +396,14 @@ describe('manning a bass box yourself (#2140)', () => {
     // it reaches the ground about where you look: 15 m out, from the cones' height
     const flat = Math.hypot(down?.shot.vx ?? 0, down?.shot.vz ?? 0);
     expect(((down?.shot.y ?? 0) / -(down?.shot.vy ?? 1)) * flat).toBeGreaterThan(12);
-    t.seat.lookingAt = () => false;
+    lookAt(6); // a wall's upper floor across the street
+    t.run(0.2);
+    const s = t.painted.at(-1)?.shot;
+    expect(tilt()).toBeCloseTo(Math.atan2(6 - (s?.y ?? 0), 15), 1);
+    lookAt(40); // straight up past the roofs: as steeply as the box tilts
+    t.run(0.2);
+    expect(tilt()).toBeCloseTo(0.6, 5);
+    lookAt(5, false); // the sky: the line's far end, which still tilts it
     t.run(0.2);
     expect(t.painted.at(-1)?.shot.vy).toBeGreaterThan(0);
   });
