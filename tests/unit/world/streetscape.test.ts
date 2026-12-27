@@ -16,7 +16,7 @@ import {
   type WorldData,
 } from '#world/data';
 import { Heightfield } from '#world/heightfield';
-import { ParkingMesh, parkingSurfaces } from '#world/mesh/parking-mesh';
+import { ParkingMesh, parkingSurfaces, splitAtTerrain } from '#world/mesh/parking-mesh';
 import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
 import { polygonArea, segmentDistance } from '#world/polygon';
 import { resample, ribbonEdges } from '#world/polyline';
@@ -505,6 +505,26 @@ describe('buildStreetscape: parking', () => {
         );
     }
     expect(a).toBeCloseTo(polygonArea(tri), 6);
+  });
+
+  it('splits an edge at the finer triangles of a refined cell only, and stays inside the grid', () => {
+    const grid = {
+      nx: 3,
+      nz: 3,
+      sampleCoordX: (i: number) => 100 * i,
+      sampleCoordZ: (j: number) => 100 * j,
+      cellDetail: (i: number, j: number) => {
+        if (i < 0 || j < 0 || i > 1 || j > 1) throw new Error(`no cell ${i}, ${j}`);
+        return i === 1 && j === 0 ? 4 : 0;
+      },
+    };
+    const along = (z: number, x0: number, x1: number) => splitAtTerrain(x0, z, x1, z, grid).map(([x]) => Math.round(x));
+    // the plain cell: its corners' line and its diagonal
+    expect(along(110, 0, 100)).toEqual([0, 90, 100]);
+    // the refined one: every 25 m, and its diagonals where x + z is a multiple of 25
+    expect(along(10, 100, 200)).toEqual([100, 115, 125, 140, 150, 165, 175, 190, 200]);
+    // along the grid's own edges and past them
+    for (const z of [-20, 0, 200, 230]) expect(along(z, -30, 240).length).toBeGreaterThan(2);
   });
 
   it('cuts along the rows of a grid whose rows start elsewhere than its columns', () => {
