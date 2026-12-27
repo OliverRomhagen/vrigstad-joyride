@@ -43,6 +43,7 @@ import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { pushBodyOut } from './sim/car-body';
+import { damageFighter, FIGHTER, hpLossOf } from './sim/fighter';
 import {
   blastShake,
   GUN_FEEL,
@@ -2498,7 +2499,15 @@ export class Pickadoll {
     shotNs = knockbackNs, // the whole shot's push (N·s), before a rain's share: whether a knock stumbles them
   ) {
     const { fx, crowd, ragdolls } = this.g;
-    for (const e of ammo.effects)
+    // a fighter (the arena's Halmgubben) takes the hit as health, by its push, from an ammo that knocks or throws; the hit
+    // that floors them throws them down utslagen, and then only its splat shows
+    const isFloored =
+      !!n.fighter &&
+      !!(effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW)) &&
+      damageFighter(n.fighter, hpLossOf(knockbackNs, isHead));
+    if (isFloored) ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
+    for (const e of ammo.effects) {
+      if (isFloored && e.kind !== EffectKind.SPLAT) continue;
       switch (e.kind) {
         case EffectKind.SPLAT:
           if (e.onPeople) {
@@ -2544,6 +2553,7 @@ export class Pickadoll {
           this.dancers.push({ npc: n, leftS: e.s * (isHead ? HEAD_DANCE_K : 1) });
           break;
       }
+    }
   }
 
   // the cars a crash spares (crashes.ts): Plåt-Pelle's for sale, which also stand still, and the one you drive in god mode

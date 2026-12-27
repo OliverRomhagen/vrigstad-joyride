@@ -10,6 +10,7 @@ import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
+import { type Fighter, stepFighter } from './sim/fighter';
 import { glanceRangeM } from './sim/raggar';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
@@ -109,6 +110,9 @@ export interface Npc extends Point {
   chatId?: number;
   chatH?: number;
   dodge?: Dodge; // jumping out of a car's way, while s > 0: made on the first jump and reused after
+  // takes hits as health (sim/fighter.ts): the arena's dummy. The crowd steps their fighter, but where they stand and go is
+  // left to whoever added them (addFighter): they don't walk the paths, and are never despawned or thinned out
+  fighter?: Fighter;
 }
 
 /** Someone jumping out of a car's way: frozen for the first part, then dashing sideways at (vx, vz) for the last dashS. */
@@ -151,6 +155,8 @@ export interface CrowdDeps {
   readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
   /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
+  /** nobody walks the streets (the arena has the village to itself): everyone but the fighters goes, and nobody new comes */
+  readonly emptied?: boolean;
   toast(msg: string): void;
   /** shows a line once the toast on screen has cleared: the shout after a knock-down waits for the police line it would cover */
   sayLater(line: string): void;
@@ -270,6 +276,44 @@ export class Crowd {
       this.npcs.push(n);
       return;
     }
+  }
+
+  /**
+   * A fighter (sim/fighter.ts) joins the crowd at (x, z), facing h, in `look`: hit, stared at and knocked over as anyone
+   * is, but standing where they're put. Whoever adds them moves them, and takes them away again (removeFighter).
+   */
+  addFighter(x: number, z: number, h: number, look: Look, fighter: Fighter): Npc {
+    const at = this.nearestSegment(x, z),
+      n: Npc = {
+        id: this.nextId++,
+        ri: at.ri,
+        a: at.a,
+        dir: 1,
+        t: at.t,
+        side: at.side,
+        speed: 0,
+        idle: 0,
+        walk: 0,
+        x,
+        z,
+        h,
+        phase: 0,
+        first: true,
+        gawk: 0,
+        mad: 0,
+        cool: 0,
+        scale: 1,
+        look,
+        fighter,
+      };
+    this.npcs.push(n);
+    return n;
+  }
+
+  /** Takes the fighter n out of the crowd. */
+  removeFighter(n: Npc) {
+    const i = this.npcs.indexOf(n);
+    if (i >= 0) this.remove(i);
   }
 
   /**
@@ -633,7 +677,7 @@ export class Crowd {
     const { npcs } = this;
     for (let i = npcs.length - 1; i >= 0; i--) {
       const n = npcs[i];
-      if (!n.down && n.mad <= 0 && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
+      if (!n.down && !n.fighter && n.mad <= 0 && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
         this.remove(i);
         return;
       }
@@ -650,16 +694,21 @@ export class Crowd {
       const jump = Math.hypot(T.x - this.npcX, T.z - this.npcZ) > 120;
       this.npcX = T.x;
       this.npcZ = T.z;
+      // emptied, everyone goes at once, wherever they are: the arena's quiet is seen from it
       for (let i = npcs.length - 1; i >= 0; i--)
-        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) this.remove(i);
+        if (!npcs[i].fighter && (this.g.emptied || Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR))
+          this.remove(i);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
-      const want = Math.round(
-        this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour)),
-      );
-      for (let i = 0; i < (jump ? 60 : 3) && npcs.length < want; i++) this.spawn(T, jump ? 0 : 90);
-      if (npcs.length > want) this.thinOut(T);
+      const want = this.g.emptied
+          ? 0
+          : Math.round(this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour))),
+        walkers = () => npcs.reduce((k, n) => (n.fighter ? k : k + 1), 0); // a fighter isn't one of the walkers the area wants
+      for (let i = 0; i < (jump ? 60 : 3) && walkers() < want; i++) this.spawn(T, jump ? 0 : 90);
+      if (walkers() > want) this.thinOut(T);
     }
-    for (const n of npcs) this.updateNpc(n, dt);
+    for (const n of npcs)
+      if (n.fighter) stepFighter(n.fighter, dt);
+      else this.updateNpc(n, dt);
   }
 }
