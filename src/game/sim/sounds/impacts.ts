@@ -71,6 +71,8 @@ export interface Impact {
     crumple?: { loHz: number; hiHz: number; sweepHz: number; bHz: number };
     /** a bumper's plastic cracking: the noise high up, through the crumple's second gate (needs `crumple`) */
     crack?: { depth: Depth };
+    /** how long it dies away (s), for a tick rather than a crunch: 0.15 when left out, 0.2 with a crumple */
+    releaseS?: number;
   };
   /**
    * metal ringing as it is struck: up to four tones at a plate's uneven ratios, what makes a hit sound like metal
@@ -393,8 +395,10 @@ export function impact(i: Impact): Patch {
       b.vary(PART.PANEL, KNOB.TIME_S, 0.2);
     }
     const env = crumple
-      ? { attackS: 0.001, holdS: 0.03, releaseS: 0.2 }
-      : { attackS: 0.001, holdS: 0.02, releaseS: 0.15 };
+      ? { attackS: 0.001, holdS: 0.03, releaseS: crunch.releaseS ?? 0.2 }
+      : crunch.releaseS
+        ? { attackS: 0.001, holdS: 0.002, releaseS: crunch.releaseS } // a tick holds next to nothing
+        : { attackS: 0.001, holdS: 0.02, releaseS: 0.15 };
     b.layer(LAYER.CRUNCH, last, env, crunch.depth);
     b.vary(PART.CRUNCH_BAND, KNOB.Q, 0.15);
     if (crumple && crunch.crack) {
@@ -505,6 +509,10 @@ export const IMPACT = {
   WOOD: 'wood',
   SOFT: 'soft',
   SPLASH: 'splash',
+  /** an RC toy breaking (lab rc): a hit by a car into it, or the toy into a wall, a tree or the ground */
+  TOY: 'toy',
+  /** an RC toy into the water */
+  TOY_SPLASH: 'toy-splash',
 } as const;
 export type ImpactMember = (typeof IMPACT)[keyof typeof IMPACT];
 
@@ -555,6 +563,35 @@ const CAR_CRASH = {
     priority: PRIORITY.OWN_ACTION,
   },
 } as const satisfies Impact;
+
+// a car driving into water: a deep slap, the water thrown up, and its drops falling back
+const SPLASH = {
+  thud: { hz: 90, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.4, to: 1.4 } },
+  crunch: { loHz: 900, hiHz: 1500, q: 0.8, drive: 0, depth: { from: 0.2, to: 0.8 } },
+  rattle: { hz: 3000, stutterHz: 19, releaseS: 0.6, depth: { from: 0.05, to: 0.5, curve: CURVE.EXPONENTIAL } },
+  // the player's own moment, not a prop's: louder, and kept over the props
+  mix: {
+    ...PROP_MIX,
+    gainDb: -8,
+    referenceM: 6,
+    maxM: 80,
+    maxVoices: 1,
+    cooldownS: 1,
+    priority: PRIORITY.OWN_ACTION,
+  },
+} as const satisfies Impact;
+
+/** a toy's crash and splash are heard from the hand holding its remote (m), and not far past that */
+const TOY_MIX: Mix = {
+  bus: BUS.EFFECTS,
+  gainDb: -14,
+  positional: true,
+  referenceM: 2,
+  maxM: 50,
+  maxVoices: 2,
+  cooldownS: 0.12,
+  priority: PRIORITY.OWN_ACTION,
+};
 
 /** The family's members' patches. */
 export const IMPACTS = {
@@ -652,21 +689,30 @@ export const IMPACTS = {
     thud: { hz: 100, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.5, to: 1.2 } },
     mix: { ...PROP_MIX, gainDb: -14 },
   }),
-  // a car driving into water: a deep slap, the water thrown up, and its drops falling back
-  [IMPACT.SPLASH]: impact({
-    thud: { hz: 90, q: 1, colour: NOISE.BROWN, releaseS: 0.2, depth: { from: 0.4, to: 1.4 } },
-    crunch: { loHz: 900, hiHz: 1500, q: 0.8, drive: 0, depth: { from: 0.2, to: 0.8 } },
-    rattle: { hz: 3000, stutterHz: 19, releaseS: 0.6, depth: { from: 0.05, to: 0.5, curve: CURVE.EXPONENTIAL } },
-    // the player's own moment, not a prop's: louder, and kept over the props
-    mix: {
-      ...PROP_MIX,
-      gainDb: -8,
-      referenceM: 6,
-      maxM: 80,
-      maxVoices: 1,
-      cooldownS: 1,
-      priority: PRIORITY.OWN_ACTION,
+  [IMPACT.SPLASH]: impact(SPLASH),
+  // An RC toy breaking: small, hollow and light. A thud high up for its little weight, its plastic shell cracking in a
+  // bright band with no grit (a shaper would make it metal) and a comb too short to ring at a pitch of its own, and
+  // its bits skittering off on a hard hit. No body and no clang: nothing in it is big or metal. Not a bin's (plastic),
+  // which is lower and hollower; not a mailbox's (tin), which rings. The comb is 3 ms, as one shorter rings the same
+  [IMPACT.TOY]: impact({
+    thud: { hz: 380, q: 1, colour: NOISE.PINK, releaseS: 0.06, depth: { from: 0.2, to: 0.6 } },
+    crunch: {
+      loHz: 1800,
+      hiHz: 2600,
+      q: 1.5,
+      drive: 0,
+      depth: { from: 0.15, to: 0.5 },
+      ring: { timeS: 0.003, feedback: 0.3 },
     },
+    rattle: { hz: 3500, stutterHz: 23, releaseS: 0.25, depth: { from: 0.02, to: 0.4, curve: CURVE.EXPONENTIAL } },
+    mix: TOY_MIX,
+  }),
+  // a toy into the water: the car's splash, small, its slap higher and both it and the drops over in half the time
+  [IMPACT.TOY_SPLASH]: impact({
+    ...SPLASH,
+    thud: { ...SPLASH.thud, hz: 220, releaseS: SPLASH.thud.releaseS / 2 },
+    rattle: { ...SPLASH.rattle, releaseS: SPLASH.rattle.releaseS / 2 },
+    mix: { ...TOY_MIX, gainDb: -16, maxVoices: 1 },
   }),
 } as const satisfies Record<ImpactMember, Patch>;
 
@@ -707,6 +753,10 @@ const PROP_FULL_MS = 20;
 export const crashHardness = (impactMs: number) => share((impactMs - CRASH_SOFT_MS) / (CRASH_FULL_MS - CRASH_SOFT_MS));
 /** How hard a person hit by a car at `speedMs` sounds, 0 to 1: 0 at the slowest speed that knocks anyone over. */
 export const personHardness = (speedMs: number) => share((speedMs - HIT_MIN_MS) / (PERSON_FULL_MS - HIT_MIN_MS));
+/** a toy breaking at this speed (m/s) or more sounds at full: about the plane flat out */
+const TOY_FULL_MS = 12;
+/** How hard an RC toy breaking at `impactMs` (the speed into the hit, m/s) sounds, 0 to 1. */
+export const toyHardness = (impactMs: number) => share(Math.abs(impactMs) / TOY_FULL_MS);
 /** How hard a prop knocked over by a car at `speedMs` sounds, 0 to 1. */
 export const propHardness = (speedMs: number) => share(speedMs / PROP_FULL_MS);
 

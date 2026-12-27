@@ -429,7 +429,7 @@ export interface PickadollDeps {
    */
   gunLook?(weapon: WeaponId | null): GunLook | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
-  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered'>; // what firing, landing and hitting sound like (#512)
+  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -1556,6 +1556,9 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
+      // an RC toy's missile's motor, heard while it burns (lab rc); a bounce cuts it for good, as the motor tumbles
+      if (s.burnS !== undefined && !s.isShard)
+        this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
       // in its first metre, which in first person is before your eyes, where solid balls would block the view
       if (
@@ -1568,6 +1571,7 @@ export class Pickadoll {
       }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
       if (s.hitsPlanes && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+        if (s.burnS !== undefined) this.g.sounds.missile(s, false); // its motor goes with it
         s.homing = s.burnS = s.flare = undefined; // a missile's or its shard's: the next to fire it has its own look
         s.isShard = false;
         this.spareShots.push(s);
@@ -1615,6 +1619,7 @@ export class Pickadoll {
       }
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
+      if (s.burnS !== undefined) this.g.sounds.missile(s, false); // a missile scattered or gone: its motor with it
       s.homing = s.burnS = undefined; // and its weapon's flight: a missile's homing and motor are its own
       s.isShard = false;
       this.spareShots.push(s);
