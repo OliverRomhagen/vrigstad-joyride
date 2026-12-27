@@ -771,8 +771,8 @@ export interface DogLeg {
 }
 
 /**
- * His four legs, each its own part so it can swing as he trots (render/yard-dog-mesh.ts): his right front leg (+x, as he
- * faces −z), his left front, his right hind and his left hind. Each has the wiry, dirty furnishings round its lower leg,
+ * His four legs, each its own part so it can swing as he walks, trots and gallops (render/yard-dog-mesh.ts): front left (−x,
+ * as he faces −z), front right, hind left and hind right, in the order a gait lists its legs (render/four-legged-gait.ts). Each has the wiry, dirty furnishings round its lower leg,
  * widest at the paw and not quite the same on any two, and the front ones his big paws.
  */
 export function dogLegs(): DogLeg[] {
@@ -787,10 +787,10 @@ export function dogLegs(): DogLeg[] {
     return { boxes, hip: { x, y: DOG_HIP_Y, z } };
   };
   return [
-    leg(0.085, -0.22, 0.08, [0.1, 0.12, 0.08], true),
     leg(-0.085, -0.22, 0.08, [0.1, 0.1, 0.09], true),
-    leg(0.085, 0.22, 0.09, [0.11, 0.11, 0.09], false),
+    leg(0.085, -0.22, 0.08, [0.1, 0.12, 0.08], true),
     leg(-0.085, 0.22, 0.09, [0.11, 0.09, 0.1], false),
+    leg(0.085, 0.22, 0.09, [0.11, 0.11, 0.09], false),
   ];
 }
 

@@ -1,24 +1,27 @@
-// Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, four legs that trot, and
+// Draws Bulten, Skroten's yard dog (src/game/yard-dog.ts): his body, a tail on a pivot that wags, four legs that walk,
+// trot and gallop, and
 // a blob shadow, drawn between his last two steps as the cats are. Reads the dog; never writes him.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { type Grime, refined } from '#game/cast/body';
 import { DOG_TAIL_AT, type Dog, type DogLeg, DogMode, dogLegs, dogParts, dogTailParts } from '#game/yard-dog';
 import { paintGrimeTogether } from './cast-mesh';
-import { CastStride, type StrideStyle } from './cast-stride';
 import type { CatMeshMaker } from './cat-meshes';
+import { type Gait, gaitAngle, gaitBob, gaitMix, ramp, TAU } from './four-legged-gait';
 import { boxGeo, paintMat } from './models';
 import { type Pose, Smoothing } from './smoothing';
 
-// his trot, a diagonal pair of legs at a time: steps by how far he is drawn moving, as the cast's stride does, and his body
-// bobs as his legs swing under him. A short-legged dog's quick steps: at his greeting trot, about four strides a second
-const TROT: Readonly<StrideStyle> = {
-  strideM: 0.35,
-  legSwingRad: 0.5,
-  paceMs: 3,
-  shortestStep: 0.45,
-  maxStrideRadS: 30, // past this, running after you, he covers more ground a step rather than blurring his legs
-};
+// his gaits, a terrier's, as the cats' are built (cat-pose.ts): an amble about the yard, a brisk, springy trot with his
+// diagonal legs together when he comes to greet you or plays, and a gallop when he's after you. About two strides a second
+// at his amble (1.1 m/s), three and a half at his greeting trot (2.6) and four at a chase (6.5)
+const WALK: Gait = { strideM: 0.5, legs: [0.25, 0.75, 0, 0.5], swing: 0.35, bobM: 0.01, bobsPerStride: 2 },
+  TROT: Gait = { strideM: 0.75, legs: [0, 0.5, 0.5, 0], swing: 0.6, bobM: 0.03, bobsPerStride: 2 },
+  GALLOP: Gait = { strideM: 1.6, legs: [0.5, 0.6, 0, 0.1], swing: 0.9, bobM: 0.06, bobsPerStride: 1 };
+// a walk becomes a trot above 1.6 m/s, and a trot a gallop above 4.5, each crossfaded over 0.3 m/s either side
+const GAIT_SPEEDS = { trotFromMs: 1.6, gallopFromMs: 4.5, blendMs: 0.3 };
+const SPEED_EASE = 5, // his legs catch up with his speed at this rate (per s): only the drawing eases, not where he is
+  MOVING_FROM_MS = 0.3; // below this speed his legs ease to standing (m/s)
+const GALLOP_ROCK_RAD = 0.07; // galloping, he rocks front up and down this far with each bound
 const WAG_HZ = 5, // tail beats a second while wagging
   WAG_RAD = 0.7; // and how far either side
 const TAIL_UP_RAD = 0.5, // his tail's lift: held up calm, higher when he's after you, barking at your cat or playing with it
@@ -97,11 +100,12 @@ export class YardDogMesh {
   private readonly tail: THREE.Object3D;
   private readonly shadow: THREE.Object3D; // his blob, a child of the mesh, held on the ground while he hops or sits
   private readonly legs: readonly THREE.Mesh[]; // as dogLegs lists them: right front, left front, right hind, left hind
-  private readonly stride: CastStride; // swings his front legs; each hind leg follows the front one across from it
   private readonly smoothing = new Smoothing();
   private readonly drawn: readonly Dog[]; // him, as the one thing smoothing remembers: made once, not every step
   private pitch = 0;
   private lastS = 0;
+  private speed = 0; // how fast his legs think he goes (m/s), easing after his speed
+  private stride = 0; // where in his stride he is (rad)
 
   constructor(g: YardDogMeshDeps) {
     this.g = g;
@@ -130,7 +134,6 @@ export class YardDogMesh {
     this.mesh = mesh;
     this.tail = tail;
     this.shadow = shadow;
-    this.stride = new CastStride({ legs: [this.legs[0], this.legs[1]] }, TROT);
     this.drawn = [g.dog];
     this.smoothing.remember(this.drawn);
   }
@@ -141,15 +144,12 @@ export class YardDogMesh {
   /** Each frame: `alpha` (0 to 1) of the way through the step after his last. */
   draw = (alpha: number) => {
     const { dog, groundAt, now } = this.g,
-      { mesh, tail, shadow, legs } = this,
+      { mesh, tail, shadow } = this,
       t = now(),
       dt = Math.max(0, t - this.lastS);
     this.lastS = t;
     this.smoothing.between(dog, alpha, _at);
-    // a trot: each hind leg swings with the front leg across from it, so a diagonal pair is under him at a time
-    const drop = this.stride.step(_at, dt);
-    legs[3].rotation.x = legs[0].rotation.x;
-    legs[2].rotation.x = legs[1].rotation.x;
+    const { bob, rock, drop } = this.step(dog.speed, dt);
     this.pitch += ((dog.mode === DogMode.PETTED ? SIT_PITCH : 0) - this.pitch) * Math.min(1, dt * SIT_EASE);
     const hop =
         dog.mode === DogMode.LEAP
@@ -160,13 +160,13 @@ export class YardDogMesh {
             ? Math.abs(Math.sin(dog.modeS * Math.PI * PLAY_BOUNCE_HZ)) * PLAY_BOUNCE_M
             : 0,
       sit = HIND_FEET_Z * Math.sin(this.pitch), // tipped back for a pet, his hind feet would sink this far: lift him by it
-      lift = hop + sit - drop;
+      lift = hop + sit + bob - drop;
     mesh.position.set(_at.x, groundAt(_at.x, _at.z) + lift, _at.z);
     // the blob stays on the ground below him: it's a child of the mesh, so its height is in his own scale and tipped with
     // him, and its own rotation undoes his pitch so it lies flat instead of sinking at the back while he sits
-    shadow.position.y = (BLOB_Y_M - lift) / (mesh.scale.y * Math.cos(this.pitch));
-    shadow.rotation.x = -this.pitch;
-    mesh.rotation.set(this.pitch, -_at.h, 0);
+    shadow.position.y = (BLOB_Y_M - lift) / (mesh.scale.y * Math.cos(this.pitch + rock));
+    shadow.rotation.x = -this.pitch - rock;
+    mesh.rotation.set(this.pitch + rock, -_at.h, 0);
     const tailHigh =
       dog.mode === DogMode.CHASE || dog.mode === DogMode.GUARD || dog.mode === DogMode.CAT || dog.mode === DogMode.PLAY;
     tail.rotation.set(
@@ -175,6 +175,36 @@ export class YardDogMesh {
       0,
     );
   };
+
+  // swings his legs through his gaits for moving at `ms` (m/s), `dt` s after the last frame, and gives how far his steps lift
+  // him (m), how far a gallop rocks him (rad) and how far to lower him so a foot stays on the ground (m)
+  private step(ms: number, dt: number) {
+    this.speed += (ms - this.speed) * Math.min(1, dt * SPEED_EASE);
+    const sp = this.speed,
+      { walk, trot, gallop } = gaitMix(GAIT_SPEEDS, sp),
+      moving = ramp(sp, 0, MOVING_FROM_MS),
+      strideM = WALK.strideM * walk + TROT.strideM * trot + GALLOP.strideM * gallop;
+    this.stride = (this.stride + (dt * TAU * sp) / strideM) % TAU;
+    let reach = 0; // the share of a leg's length the most upright one reaches down
+    this.legs.forEach((leg, i) => {
+      const a =
+        (gaitAngle(WALK, this.stride, i) * walk +
+          gaitAngle(TROT, this.stride, i) * trot +
+          gaitAngle(GALLOP, this.stride, i) * gallop) *
+        moving;
+      leg.rotation.x = a;
+      reach = Math.max(reach, Math.cos(a));
+    });
+    return {
+      bob:
+        (gaitBob(WALK, this.stride) * walk +
+          gaitBob(TROT, this.stride) * trot +
+          gaitBob(GALLOP, this.stride) * gallop) *
+        moving,
+      rock: GALLOP_ROCK_RAD * Math.sin(this.stride) * gallop * moving,
+      drop: this.legs[0].position.y * (1 - reach),
+    };
+  }
 }
 
 /** Bulten as the game draws him calm, standing at the origin with his tail held up: for the wiki's page (site/src/lib/npc-models.ts). */
