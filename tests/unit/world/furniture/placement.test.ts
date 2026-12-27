@@ -343,15 +343,18 @@ describe('placeFurniture: Torget, bus stops and the church', () => {
     expect(placements.some(p => p.id === 'osm:n50')).toBe(false); // a bus stop is context, never drawn
   });
 
-  it('puts at most two benches round the church, by its paths, facing it', () => {
-    const r = [road(RoadClass.PATH, [214, 170, 214, 230])];
-    const { placements } = place({ world: { r, labels: [{ t: 'Vrigstad Kyrka', x: 200, z: 200, k: 'p' }] } });
+  it('puts at most two benches by the paths along the church: beside the path, square to it, facing the church', () => {
+    const along = road(RoadClass.PATH, [214, 170, 214, 230]);
+    const outFrom = road(RoadClass.PATH, [170, 200, 190, 200]); // leads out from the church: no bench on it or by it
+    const { placements } = place({
+      world: { r: [along, outFrom], labels: [{ t: 'Vrigstad Kyrka', x: 200, z: 200, k: 'p' }] },
+    });
     const benches = placements.filter(p => p.id.startsWith('gen:bench:church'));
-    expect(benches.length).toBe(2);
+    expect(benches.length).toBeGreaterThan(0);
+    expect(benches.length).toBeLessThanOrEqual(2);
     for (const b of benches) {
-      expect(Math.abs(b.x - 214)).toBeLessThanOrEqual(2.5);
-      const [fx, fz] = facing(b.rotationY);
-      expect((fx * (200 - b.x) + fz * (200 - b.z)) / Math.hypot(200 - b.x, 200 - b.z)).toBeGreaterThan(0.98);
+      expect(b.x - 214 - ROAD_WIDTH_M[RoadClass.PATH] / 2 - 0.3).toBeCloseTo(0.35, 6); // its front clear of the path
+      expect(facing(b.rotationY)[0]).toBeCloseTo(-1, 6);
     }
   });
 });
