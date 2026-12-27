@@ -2,7 +2,16 @@
 // doors, signs' boards, balconies and chimneys on them. Everything goes into one vertex-coloured mesh in the houses' own
 // material, so the toon style shades and inks a landmark as it does the houses round it.
 import * as THREE from 'three';
-import { type Landmark, type LandmarkMass, landmarkPoint, massBase, massRoofAt, RoofKind } from '#world/landmarks';
+import {
+  doorSteps,
+  type Landmark,
+  type LandmarkMass,
+  landmarkPoint,
+  massBase,
+  massRoofAt,
+  RoofKind,
+  STEPS_GROUND_M,
+} from '#world/landmarks';
 import { col } from '#world/three-legacy';
 import { BOARD_M, HOUSE_PLINTH, HOUSE_WHITE } from './house-meshes';
 import type { LitWindows } from './lit-windows';
@@ -477,19 +486,10 @@ export class LandmarkModel {
         for (const p of [0.25, 0.62])
           this.board(shade(k), wall, c - lw / 2 + 0.16, c + lw / 2 - 0.16, y + h * p - 0.35, y + h * p + 0.4, 0.11);
     }
-    const [u, , v] = wall.at(s, 0, 0.9),
+    const [u, , v] = wall.at(s, 0, STEPS_GROUND_M),
       ground = this.ground(u, v),
-      steps = Math.max(1, Math.round((y - ground) / 0.18));
-    for (let i = 0; i < steps; i++)
-      this.board(
-        '#8d8f8b',
-        wall,
-        s - w / 2 - 0.35,
-        s + w / 2 + 0.35,
-        ground - 0.4,
-        y - (i * (y - ground)) / steps,
-        0.75 + i * 0.32,
-      );
+      { halfM, treads } = doorSteps(y, ground, w);
+    for (const t of treads) this.board('#8d8f8b', wall, s - halfM, s + halfM, ground - 0.4, t.y, t.outM);
   }
 
   /** A railing of upright bars along points of the frame, from height `y`; a solid one is a panel. */
