@@ -503,11 +503,18 @@ export class Pickadoll {
   // of the field of view); and what the crosshair last showed of them, so it changes only on a change
   private kickUp = 0;
   private readonly viewKick: ViewKick = { angle: 0, speed: 0 };
-  // the barrels and heat of each weapon that spins up and overheats (./sim/gun-heat.ts), by its index; null for the rest
-  private readonly heats: ((GunHeat & { rule: GunHeatRule }) | null)[] = WEAPONS.map(w => {
-    const rule = GUN_HEAT[w.id];
-    return rule ? { ...newGunHeat(), rule } : null;
-  });
+  // the barrels and heat of each weapon that spins up and overheats (./sim/gun-heat.ts), by its id: a build fitted at
+  // the bench (fitWeapon) is the same gun refitted, so it keeps its gun's heat, which an index past WEAPONS would lose
+  private readonly heatById = new Map<WeaponId, GunHeat & { rule: GunHeatRule }>(
+    WEAPONS.flatMap(w => {
+      const rule = GUN_HEAT[w.id];
+      return rule ? [[w.id, { ...newGunHeat(), rule }] as const] : [];
+    }),
+  );
+  private readonly heats = [...this.heatById.values()]; // to cool every frame without asking the map for its values
+  private heatOf(weapon: number) {
+    return this.heatById.get(gunAt(weapon).id) ?? null;
+  }
   private kickSideSign = 0;
   private punch = 0;
   private shownBloom = 1;
@@ -1625,11 +1632,8 @@ export class Pickadoll {
     } else fx.drawArc(this.arc, 0, 0);
     if (!armed) this.burstLeft = 0;
     // the one in hand spins while its trigger is held; every one cools, so changing weapons doesn't cool one faster
-    for (let i = 0; i < this.heats.length; i++) {
-      const h = this.heats[i];
-      if (h) stepGunHeat(h, h.rule, i === this.weapon && armed && pulling, dt);
-    }
-    const heat = this.heats[this.weapon];
+    const heat = this.heatOf(this.weapon);
+    for (const h of this.heats) stepGunHeat(h, h.rule, h === heat && armed && pulling, dt);
     this.g.sounds.gun(
       armed ? (heat ?? null) : null,
       armed && pulling,
@@ -2407,7 +2411,7 @@ export class Pickadoll {
     }
     // the share of the wait done, in steps of 2%; -1 hides the ring. A gun that spins up shows its spin while it comes
     // up to speed, and its cooling down once it has overheated
-    const heat = this.heats[this.weapon];
+    const heat = this.heatOf(this.weapon);
     const cool =
       armed && heat?.overheated
         ? Math.round((1 - heat.heat) * 50) / 50
