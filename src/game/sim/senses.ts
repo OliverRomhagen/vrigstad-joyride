@@ -73,6 +73,48 @@ export function sees(
   return clearLine(viewer.x, viewer.z, target.x, target.z);
 }
 
+/**
+ * One player's view, the other way round from `sees`: what they can see of the world, for an NPC that acts only while
+ * nobody is looking at it (Draugr's disguise, #2443). Where their camera is, where it looks (rad, as `sees`'s `h`) and
+ * half the width of what it shows (rad), across the screen: wider than the height's half on a wide screen.
+ */
+export interface PlayerView {
+  x: number;
+  z: number;
+  h: number;
+  halfFovRad: number;
+}
+
+/**
+ * How much wider than the screen a player's view counts (rad), either side: a miss errs towards the NPC waiting, never
+ * towards it changing at the screen's edge, and it covers a camera that turned a little since the last check.
+ */
+export const VIEW_MARGIN_RAD = 0.15;
+
+/**
+ * Whether any of `views` can see `target`: inside their view, widened by `VIEW_MARGIN_RAD`, within `rangeM`, and with
+ * the line from the camera clear. Not whether it is drawn on screen, which only the renderer knows and the rules can't
+ * ask (AGENTS.md, rule 2). The cheap checks first, as in `sees`, so `clearLine` is cast only for a view that passed them.
+ */
+export function seenByAny(
+  views: readonly Readonly<PlayerView>[],
+  target: { x: number; z: number },
+  rangeM: number,
+  clearLine: ClearLine,
+): boolean {
+  for (const v of views) {
+    const dx = target.x - v.x,
+      dz = target.z - v.z,
+      d2 = dx * dx + dz * dz;
+    if (d2 > rangeM * rangeM) continue;
+    const d = Math.sqrt(d2),
+      ahead = dx * Math.sin(v.h) - dz * Math.cos(v.h);
+    if (ahead < d * Math.cos(Math.min(Math.PI, v.halfFovRad + VIEW_MARGIN_RAD))) continue;
+    if (clearLine(v.x, v.z, target.x, target.z)) return true;
+  }
+  return false;
+}
+
 /** What makes a noise. Each has a first-guess radius in `NOISE_RADIUS_M`. */
 export const NoiseKind = {
   SPRINT: 'sprint',

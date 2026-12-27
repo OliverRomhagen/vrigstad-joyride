@@ -12,7 +12,9 @@ import {
   SENSES,
   SenseKind,
   sees,
+  seenByAny,
   stepMemory,
+  VIEW_MARGIN_RAD,
 } from '#game/sim/senses';
 
 const walker = SENSES[SenseKind.PEDESTRIAN]; // sight 35 m, half angle 1.2 rad, near 8 m
@@ -186,5 +188,45 @@ describe('SenseMemory', () => {
     remember(mem, 1, 1);
     expect(mem.known).toBe(true);
     expect(mem.sinceS).toBe(0);
+  });
+});
+
+describe('seenByAny', () => {
+  // a camera at the origin looking north (−z), 0.6 rad either side across the screen
+  const north = { x: 0, z: 0, h: 0, halfFovRad: 0.6 },
+    east = { x: 0, z: 0, h: Math.PI / 2, halfFovRad: 0.6 };
+
+  it('sees a point ahead, in range, with the line clear', () => {
+    expect(seenByAny([north], { x: 0, z: -20 }, 60, open)).toBe(true);
+  });
+
+  it('does not see through what blocks the line', () => {
+    expect(seenByAny([north], { x: 0, z: -20 }, 60, () => false)).toBe(false);
+  });
+
+  it('does not see behind or beside the view, past its margin', () => {
+    expect(seenByAny([north], { x: 0, z: 20 }, 60, open)).toBe(false);
+    const past = 0.6 + VIEW_MARGIN_RAD + 0.05; // just outside the widened view
+    expect(seenByAny([north], { x: Math.sin(past) * 20, z: -Math.cos(past) * 20 }, 60, open)).toBe(false);
+    const inside = 0.6 + VIEW_MARGIN_RAD - 0.05; // just inside: the margin errs towards seen
+    expect(seenByAny([north], { x: Math.sin(inside) * 20, z: -Math.cos(inside) * 20 }, 60, open)).toBe(true);
+  });
+
+  it('does not see past its range', () => {
+    expect(seenByAny([north], { x: 0, z: -61 }, 60, open)).toBe(false);
+  });
+
+  it('casts the line only for a view that passed the cheap checks', () => {
+    const { line, calls } = countingLine(true);
+    seenByAny([north], { x: 0, z: 20 }, 60, line); // behind
+    seenByAny([north], { x: 0, z: -80 }, 60, line); // too far
+    expect(calls()).toBe(0);
+  });
+
+  it('is seen when any one of two players looks, and not when neither does', () => {
+    const target = { x: 20, z: 0 }; // east of both
+    expect(seenByAny([north, east], target, 60, open)).toBe(true);
+    expect(seenByAny([north, north], target, 60, open)).toBe(false);
+    expect(seenByAny([], target, 60, open)).toBe(false);
   });
 });
