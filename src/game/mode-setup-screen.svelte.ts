@@ -12,6 +12,11 @@ import { type ModeSetup, type SetupValue, type SetupValues, setupLine } from './
 export const SETUP_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
 /** The keys that press Start from a field (a radio, a checkbox, a slider), as a form's Enter would. */
 const SETUP_START_CODES: readonly string[] = ['Enter', 'NumpadEnter'];
+/**
+ * The attribute that marks an input Enter doesn't start from: the loadout's slot buttons, which choose which slot you
+ * fill rather than pick anything (ui/SetupLoadout.svelte).
+ */
+export const SETUP_NO_START_ATTR = 'data-no-start';
 
 /** A box that shows an item in 3D: what the page hands the screen for a loadout of items (render/gun-preview.ts). */
 export interface ItemPreview {
@@ -22,11 +27,12 @@ export interface ItemPreview {
 
 /**
  * Whether Enter on `target` presses Start: on a choice or a slider, as a form's Enter would, but not on a pick's box,
- * where someone ticking with Space may press Enter out of habit before they are done.
+ * where someone ticking with Space may press Enter out of habit before they are done, nor on an input marked
+ * SETUP_NO_START_ATTR, which picks nothing.
  */
 function isStartField(target: EventTarget | null): boolean {
   const el = target as HTMLInputElement | null;
-  return el?.tagName === 'INPUT' && el.type !== 'checkbox';
+  return el?.tagName === 'INPUT' && el.type !== 'checkbox' && !el.hasAttribute(SETUP_NO_START_ATTR);
 }
 
 export interface ModeSetupScreenDeps {

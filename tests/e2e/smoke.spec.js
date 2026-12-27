@@ -1046,6 +1046,17 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).arena).toMatchObject({ on: false, fighter: null });
     expect((await state(page)).arena.traffic).toBeGreaterThan(0); // the traffic it took drives back in
     expect((await state(page)).pickadoll.owned).toEqual([]); // and the pickadoll is back with the range
+    // the setup screen: it closes the console as it opens, so no Escape; the loadout flips, and Start runs a challenge
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('arena setup');
+    await page.keyboard.press('Enter');
+    const setup = page.locator('#mode-setup'),
+      setupHidden = () => setup.evaluate(el => el.hidden); // a wrapper of no size of its own, so not toBeVisible
+    await expect.poll(setupHidden).toBe(false);
+    await setup.getByRole('button', { name: /^Next/ }).click();
+    await setup.locator('button.start').click(); // `.start` alone is the map's start mark too
+    await expect.poll(async () => (await state(page)).arena.challenge).not.toBeNull();
+    await expect.poll(setupHidden).toBe(true);
     expect(errors).toEqual([]);
   });
 

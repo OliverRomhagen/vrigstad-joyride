@@ -7,7 +7,7 @@
 import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { untrack } from 'svelte';
-import type { ModeSetupScreen } from '#game/mode-setup-screen.svelte';
+import { type ModeSetupScreen, SETUP_NO_START_ATTR } from '#game/mode-setup-screen.svelte';
 import {
   compareStats,
   NONE_PICKED,
@@ -67,10 +67,17 @@ let hasModel = $state(true);
 // whether the page gave a 3D box: without one the stage is the slots, the name with its arrows and the plate
 let hasBox = $state(true);
 
+// what Previous and Next last flipped to, said aloud: the buttons' own names already say the next one along, and the
+// hidden radios announce themselves, so only a flip fills it
+let flipped = $state<{ text: string; lang?: string } | null>(null);
+
 function flip(by: 1 | -1) {
   if (!active || !stops.length) return;
-  const to = stops[(shownAt + by + stops.length) % stops.length];
-  if (to) fill(active, to.id);
+  const at = (shownAt + by + stops.length) % stops.length;
+  const to = stops[at];
+  if (!to) return;
+  fill(active, to.id);
+  flipped = { text: `${to.label}, ${at + 1} of ${stops.length}`, lang: to.lang };
 }
 
 // the 3D box: started as the stage is drawn, shown the item as it changes, stopped as it goes
@@ -133,7 +140,8 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
           <label class="option slot">
             <input
               type="radio"
-              name="setup-{field.id}-slot"
+              name="setup-{field.id}--slots"
+              {...{ [SETUP_NO_START_ATTR]: '' }}
               checked={s.id === active.id}
               onchange={() => (activeId = s.id)}
             >
@@ -141,6 +149,12 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
             <span class="slot-held" lang={now?.lang}>{now?.label ?? s.empty}</span>
           </label>
         {/each}
+      </fieldset>
+      <!-- the slot's choices as radios, out of sight, after the slots as the name is: arrow keys flip as the buttons
+           do, and a screen reader hears them -->
+      <fieldset class="choices">
+        <legend class="visually-hidden">{active.label}</legend>
+        {@render slotOptions(active)}
       </fieldset>
       {#if stops.length > 1}
         <button type="button" class="flip prev" aria-label="Previous: {prev.label}" onclick={() => flip(-1)}>
@@ -150,11 +164,7 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
           <ChevronRight size="1em" />
         </button>
       {/if}
-      <!-- the slot's choices as radios, out of sight: arrow keys flip as the buttons do, and a screen reader hears them -->
-      <fieldset class="choices">
-        <legend class="visually-hidden">{active.label}</legend>
-        {@render slotOptions(active)}
-      </fieldset>
+      <span class="visually-hidden" aria-live="polite" lang={flipped?.lang}>{flipped?.text ?? ''}</span>
       <!-- the header: what is shown, its place in the carousel and what it is -->
       <div class="shown">
         {#key shown.id}
@@ -185,7 +195,9 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
                   {r.from}
                   {#if changed}
                     <em class={r.better ? 'up' : 'down'}>
-                      → {r.to}<span class="visually-hidden"> ({r.better ? 'better' : 'worse'})</span>
+                      <span aria-hidden="true">→</span> {r.to}<span class="visually-hidden">
+                        ({r.better ? 'better' : 'worse'})</span
+                      >
                     </em>
                   {/if}
                 </span>
@@ -275,7 +287,6 @@ fieldset {
   border-radius: 3px;
   background: radial-gradient(ellipse at 50% 40%, rgba(244, 241, 230, 0.1), rgba(0, 0, 0, 0.3));
   box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.35);
-  cursor: grab;
 }
 .item-3d {
   position: relative; /* under what lies over it, which comes after it and is positioned too */
@@ -283,6 +294,7 @@ fieldset {
   grid-column: 1;
   margin: 0 -6px;
   min-height: 0;
+  cursor: grab;
 }
 .item-3d :global(canvas) {
   display: block;
@@ -316,17 +328,12 @@ fieldset {
   color: var(--dim);
   pointer-events: none;
 }
-/* the slots let a drag through between their buttons */
 .slots {
   grid-area: slots;
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-  pointer-events: none;
-}
-.slots .option {
-  pointer-events: auto;
 }
 .slot {
   flex-direction: column;
@@ -469,7 +476,6 @@ fieldset {
   grid-template-areas: "slots" "shown" "plate";
   height: auto;
   min-height: 0;
-  cursor: auto;
 }
 .no-box .item-3d {
   display: none;
@@ -482,6 +488,8 @@ fieldset {
 @container bench (min-width: 420px) {
   .stage:not(.no-box) {
     height: clamp(360px, calc(100vh - 300px), 560px);
+    /* biome-ignore lint/suspicious/noDuplicateProperties: the line above is the fallback for a browser without dvh */
+    height: clamp(360px, calc(100dvh - 300px), 560px); /* the phone's toolbars left out where it knows them */
     min-height: 0;
   }
 }

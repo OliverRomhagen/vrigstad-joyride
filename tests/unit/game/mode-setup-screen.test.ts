@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Commands, refuse } from '#game/commands';
-import { ModeSetupScreen, SETUP_CLOSE_KEY } from '#game/mode-setup-screen.svelte';
+import { ModeSetupScreen, SETUP_CLOSE_KEY, SETUP_NO_START_ATTR } from '#game/mode-setup-screen.svelte';
 import { PanelId, Panels } from '#game/panels.svelte';
 import { type ModeSetup, SetupFieldKind } from '#game/sim/mode-setup';
 
-const key = (code: string) => ({ code, repeat: false, preventDefault() {} }) as KeyboardEvent;
+const key = (code: string, target: EventTarget | null = null) =>
+  ({ code, repeat: false, target, preventDefault() {} }) as unknown as KeyboardEvent;
+// an input as Enter's target sees it: its tag, its type and its attributes
+const input = (type: string, attrs: readonly string[] = []) =>
+  ({ tagName: 'INPUT', type, hasAttribute: (name: string) => attrs.includes(name) }) as unknown as HTMLInputElement;
 
 const SETUP: ModeSetup = {
   title: 'A mode',
@@ -83,5 +87,15 @@ describe('ModeSetupScreen', () => {
     expect(screen.note).toBe('');
     screen.start();
     expect([screen.isOpen, ran.at(-1)]).toEqual([false, 'play open']);
+  });
+
+  it("starts on Enter in a choice, but not in a pick's box nor on a slot button, which picks nothing", () => {
+    const { screen, panels, ran } = setup();
+    screen.open(SETUP, { course: 'open' });
+    panels.takeKey(key('Enter', input('checkbox')));
+    panels.takeKey(key('Enter', input('radio', [SETUP_NO_START_ATTR])));
+    expect([screen.isOpen, ran.length]).toEqual([true, 0]);
+    panels.takeKey(key('NumpadEnter', input('radio')));
+    expect([screen.isOpen, ran]).toEqual([false, ['play open']]);
   });
 });

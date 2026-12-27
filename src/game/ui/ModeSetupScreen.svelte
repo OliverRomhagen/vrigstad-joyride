@@ -49,16 +49,14 @@ const mapLead = $derived.by(() => {
   const f = parts.compact[mapAt];
   return map && f?.kind === SetupFieldKind.CHOICE ? f.options.find(o => o.id === chosen(f))?.hint : undefined;
 });
-// the compact picks in a line, which a narrow screen shows over the hero
-const summary = $derived(
-  parts.compact
-    .map(f => pickedLabel(f, screen.values[f.id]))
-    .filter(Boolean)
-    .join(' · '),
-);
+// the compact picks, which a narrow screen shows in a line over the hero
+const summaryPicks = $derived(parts.compact.map(f => pickedLabel(f, screen.values[f.id])).filter(Boolean));
 
+// a narrow screen: one column, the summary first. It must agree with the `@media (min-width: 760px)` below, which
+// splits this screen in two, and the one in ScreenCard.svelte, which widens the card
+const NARROW_SCREEN = '(max-width: 759.98px)';
 // a narrow screen folds the roster away under its count, so the hero comes sooner
-const narrow = new MediaQuery('(max-width: 759.98px)');
+const narrow = new MediaQuery(NARROW_SCREEN);
 
 // the foe the pointer is on, in the map or the roster, lit in both
 let hotFoe = $state<number | null>(null);
@@ -273,13 +271,19 @@ function focusFirst(el: HTMLElement) {
   >
     {#if hero}
       <div class="body split">
-        {#if summary}
-          <button type="button" class="summary" onclick={goToCompact}>
-            <span class="summary-text">{summary}</span>
+        {#if summaryPicks.length}
+          <button
+            type="button"
+            class="summary"
+            aria-label="Change {setup.compactLabel ?? 'setup'}: {summaryPicks.join(', ')}"
+            onclick={goToCompact}
+          >
+            <span class="summary-text">{summaryPicks.join(' · ')}</span>
             <span class="change">Change</span>
           </button>
         {/if}
-        <section class="hero" aria-labelledby={HERO_HEADING_ID}>
+        <!-- not a named region: the fieldset is named by the heading, and naming both would say it three times -->
+        <section class="hero">
           <h3 id={HERO_HEADING_ID}>{hero.label}</h3>
           <!-- named by the heading, so its choices stay one group for a screen reader without saying it twice -->
           <fieldset class="field" aria-labelledby={HERO_HEADING_ID}>{@render fieldBody(hero, false)}</fieldset>
@@ -308,7 +312,8 @@ function focusFirst(el: HTMLElement) {
   flex-direction: column;
   gap: 24px;
 }
-/* wide enough for two columns: the hero on the left, the compact group on the right, and no summary: it's in view */
+/* wide enough for two columns: the hero on the left, the compact group on the right, and no summary: it's in view
+   (NARROW_SCREEN in the script is the other side of this width) */
 @media (min-width: 760px) {
   .split {
     display: grid;
