@@ -61,6 +61,8 @@ export class WeaponSound {
     shares: { [GAME_INPUT.APPROACH]: 0.5 },
   }));
   private burnsStarted = 0;
+  // missiles whose burn a newer one took: quiet until they burn out, or each would take another's back every frame
+  private readonly bumped = new Set<MissileShot>();
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
@@ -78,8 +80,10 @@ export class WeaponSound {
     for (const b of this.burns) if (b.shot === shot) burn = b;
     if (!burning) {
       if (burn) this.letGo(burn);
+      this.bumped.delete(shot);
       return;
     }
+    if (this.bumped.has(shot)) return;
     if (burn && !burn.voice) return; // refused, or taken for a sound that matters more: quiet until it burns out
     if (burn?.voice?.isEnding) {
       burn.voice = null;
@@ -100,7 +104,8 @@ export class WeaponSound {
 
   /**
    * Once a frame: under the pause menu every missile's motor is let go, as the effects bus plays on there and the
-   * missiles stand still; one still burning as play goes on is heard again from there.
+   * missiles stand still; one still burning as play goes on is heard again from there, unless a newer one had taken
+   * its burn.
    */
   hold(paused: boolean) {
     if (paused) for (const b of this.burns) if (b.shot) this.letGo(b);
@@ -113,6 +118,7 @@ export class WeaponSound {
       if (!b.shot) return b;
       if (b.startedN < oldest.startedN) oldest = b;
     }
+    if (oldest.shot) this.bumped.add(oldest.shot);
     this.letGo(oldest);
     return oldest;
   }

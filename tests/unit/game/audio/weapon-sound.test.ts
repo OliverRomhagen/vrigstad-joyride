@@ -162,6 +162,17 @@ describe('WeaponSound: an RC helicopter’s missiles', () => {
     expect(heard()).toHaveLength(4);
   });
 
+  it('keeps the missile whose burn was taken quiet while it burns on, so no burn restarts every frame', () => {
+    const { sound, voices, heard } = burnsOf();
+    const ms = Array.from({ length: 5 }, (_, i) => missile(i, 10));
+    for (let frame = 0; frame < 3; frame++) for (const m of ms) sound.missile(m, true);
+    expect(voices).toHaveLength(5); // the four first, then the fifth's: none started again
+    expect(heard()).toHaveLength(4);
+    sound.missile(ms[0], false); // the bumped one burns out
+    sound.missile(ms[0], true); // and, as a pooled shot, flies again as a new missile
+    expect(voices).toHaveLength(6);
+  });
+
   it('lets every burn go under the pause menu, and hears one still burning again after it', () => {
     const { sound, heard, voices } = burnsOf();
     const m = missile(0, 10);
