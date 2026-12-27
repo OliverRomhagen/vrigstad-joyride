@@ -121,7 +121,7 @@ import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
 import { Crowd, NPC_MAX } from './pedestrians';
-import { BASS_BOX_KEYS, CROUCH_KEY, NEON_KEY } from './car-keys';
+import { BASS_BOX_KEYS, CLOAK_KEY, CROUCH_KEY, NEON_KEY } from './car-keys';
 import { ActionPrompt, SECOND_KEY } from './prompt';
 import { type NamedCharacter, wikiHref } from './characters';
 import { Crashes } from './crashes';
@@ -1389,15 +1389,15 @@ function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar :
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open
 // J: the hydraulics' hop, drawn only (src/game/hop.ts, render/body-motion.ts)
 input.addControl({ codes: ['KeyJ'], press: () => hopIfFitted(game.inCar ? game.pcar : null, c => bodyMotion.hop(meshed(c))) }).hold($('p-hop'));   // a control: no hop with a menu or the console open
-// Z crouches you on foot while held (player.ts); the cloak's Z (lab powers, below) takes the key instead when it loads,
-// as two controls can't share one. The arena's touch button keeps you down until tapped again, as Aim does: a held one
+// Ctrl or Z crouches you on foot while held (player.ts); the cloak's Z (lab powers, below) takes Z instead when it loads,
+// as two controls can't share one, and leaves crouch Ctrl. The arena's touch button keeps you down until tapped again, as Aim does: a held one
 // would take the thumb that looks and fires
 const hasCloak = lab.on('powers') && hasPower(Move.INVISIBILITY);
-const crouchControl = input.addControl({ codes: hasCloak ? [] : [CROUCH_KEY.CODE] });
+const crouchControl = input.addControl({ codes: CROUCH_KEY.CODES.filter(code => !hasCloak || code !== CLOAK_KEY.CODE) });
 const crouchButton = $('p-crouch');
 let isCrouchKept = false;
 function keepCrouch(isKept: boolean) { isCrouchKept = isKept; crouchButton.setAttribute('aria-pressed', String(isKept)); }
-crouchButton.setAttribute('aria-keyshortcuts', CROUCH_KEY.LABEL);
+crouchButton.setAttribute('aria-keyshortcuts', hasCloak ? CROUCH_KEY.ARIA.CTRL : CROUCH_KEY.ARIA.CTRL_OR_Z);
 crouchButton.addEventListener('click', () => keepCrouch(!isCrouchKept));
 input.addControl({ codes: [BASS_BOX_KEYS.POWER.CODE], press: () => { const said = flipBassBox(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); } });   // K: the bass box's music off and on; no touch button, the pad is full in an EPA
 input.addControl({ codes: [BASS_BOX_KEYS.DOWN.CODE], press: () => { const said = turnBassBox(game.inCar ? game.pcar : null, -1); if (said) toast(said); } });   // , and .: its volume
@@ -1561,7 +1561,7 @@ loop.addFrameUpdate(() => gallery.draw());
 const arena = new Arena({ commands, crowd, player, game, cars, removeCar, spawnTraffic: () => spawnTraffic(player), wanted, toast, inRoom: lab.on('multiplayer'), groundAt, get physics() { return rapierLab?.world ?? null; }, health, drawHealth, knockdown, fireAtYou: (shot, seed, hurtHp) => pickadoll.fireAtYou(shot, seed, hurtHp),
   standAt: (x, z, h) => gatewayStandAt(x, z, h), weapons: { borrow: (weapon): boolean => { if (gallery.practising) commands.execute('practice off', 'input'); return pickadoll.borrow(weapon); }, putBack: () => { if (!gallery.practising) pickadoll.putBack(); } }, ended: () => { if (gateways.on === GatewayId.ARENA) gateways.end(); } });
 loop.addStepUpdate(dt => arena.step(dt), PerfSection.PEOPLE);
-const fighterMarks = new FighterMarks({ scene, crowd, groundAt });
+const fighterMarks = new FighterMarks({ scene, crowd, groundAt, headOf: (n, out) => ragdolls.headOf(n, out) });
 loop.addFrameUpdate(() => fighterMarks.update(loop.drawnS), PerfSection.EFFECTS);
 buildings.addBarrier(arena.obstacles);   // the arena's bales and walls stop you, the crowd, cars and the shots' probes, as a house does
 const arenaObstacleMeshes = new ArenaObstacleMeshes({ scene, obstacles: arena.obstacles, groundAt });
@@ -1683,7 +1683,7 @@ if (worn[Item.DOJORNA] >= 1) labLoad(Promise.all([import('./lillebror-lab'), imp
 let cloak: CloakLab | null = null;
 if (hasCloak) labLoad(Promise.all([import('./cloak-lab'), import('./render/shimmer')])).then(([m, fx]) => {
   cloak = new m.CloakLab({ shimmer: new fx.Shimmer({ scene, source: player.mesh, calmMotion }), doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; }, quick: hasPower(Move.QUICK_VANISH) });
-  input.addControl({ codes: [CROUCH_KEY.CODE], press: () => cloak?.vanish() })   // crouch's key, which crouch gives up for it (above)
+  input.addControl({ codes: [CLOAK_KEY.CODE], press: () => cloak?.vanish() })   // crouch's Z, which crouch gives up for it (above)
  .hold($('p-cloak'));
   loop.addFrameUpdate(() => { if (!cloak) return; cloak.draw(loop.drawnS); $('p-cloak').hidden = game.inCar || !!places.inside; });   // where it can't work, no button
 }).catch(err => console.warn('Lab: powers (armbandet) failed', err));

@@ -49,10 +49,10 @@ const GAME_KEYS: Record<string, 'action' | 'respawn' | 'rain' | 'toggleView' | '
   Escape: 'pause', // with the mouse free: a locked mouse's Esc only frees it (see lockLost)
 };
 // A module's control can't take the menus' and the dev console's keys either: they name their own (InputDeps.keyTaken).
-// Nor Ctrl, Alt and ⌘ themselves (OS is ⌘ in older browsers): a key pressed with one of them held is the browser's, and
-// the modifier's own keydown already says it is held, so a control on one is never pressed in most browsers; where
-// it is (AltGr on Linux), it would work for some players only.
-const MODIFIER_KEYS = /^(?:Control|Alt|Meta|OS)(?:Left|Right)$/;
+// Nor Alt and ⌘ themselves (OS is ⌘ in older browsers): a key pressed with one of them held is the browser's or the
+// system's, and AltGr types on many keyboards. Ctrl can (crouch): a control on it makes Ctrl the game's (keydown, below).
+const MODIFIER_KEYS = /^(?:Alt|Meta|OS)(?:Left|Right)$/,
+  CTRL_KEYS = /^Control(?:Left|Right)$/;
 const BUTTON_BITS = [1, 4, 2]; // PointerEvent.button (left, middle, right) as its bit in PointerEvent.buttons
 
 export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
@@ -68,7 +68,7 @@ export const MAP_KEY = { CODE: 'KeyM', LABEL: 'M' } as const;
  * go at once, as the menu takes the lock.
  */
 export interface ControlSpec {
-  codes?: readonly string[]; // keys, as KeyboardEvent.code. With ctrl, alt or ⌘ held they are the browser's
+  codes?: readonly string[]; // keys, as KeyboardEvent.code. With alt or ⌘ held they are the browser's, and with ctrl unless a control takes ctrl
   mouseButton?: MouseButton; // counts only while the mouse is locked on the game: the click that locks it never presses
   press?(): void; // at each fresh press of a key or a button of it: twice when two of them are pressed together,
   release?(): void; // and this once, when the last of them is let go. Don't count one against the other
@@ -198,6 +198,8 @@ export class Input {
   private pinchD = 0; // the two touches' last distance apart (px); 0 until two are down
   private readonly controls: HeldControl[] = [];
   private readonly byCode = new Map<string, HeldControl>();
+  private isCtrlTaken = false; // a control holds on Ctrl (crouch), so keys pressed with it held are the game's too
+  private isCtrlDown = false; // a Ctrl key is down: a wheel with ctrlKey is then a scroll, not a trackpad's pinch
   private mouseButtons = 0; // the mouse buttons down, as PointerEvent.buttons
   private mouseMask = 0; // the mouse buttons the controls took, as PointerEvent.buttons
   private cursorHolds = 0; // the windows open that need the cursor (holdCursor)
@@ -210,6 +212,7 @@ export class Input {
       { keys, joy } = this;
     win.addEventListener('keydown', ev => {
       const e = ev as KeyboardEvent;
+      if (CTRL_KEYS.test(e.code)) this.isCtrlDown = true;
       if (!this.g.started) return;
       const k = KEYMAP[e.code],
         command = GAME_KEYS[e.code];
@@ -219,7 +222,13 @@ export class Input {
         return;
       }
       if (this.g.menuKey(e)) return;
-      if (e.code === MAP_KEY.CODE && !e.repeat && !this.cursorHeld && !(e.ctrlKey || e.metaKey || e.altKey)) {
+      // With Ctrl, Cmd or Alt held, a key is the browser's or the system's, unless a control takes Ctrl itself (crouch):
+      // then Ctrl is the game's, and a key the game uses pressed with it is too, kept from the browser where a page can
+      // (Ctrl+R would respawn you and then reload). Ctrl+W, Ctrl+T and Ctrl+N it can't keep (car-keys.ts, CROUCH_KEY)
+      const isGameCtrl = e.ctrlKey && this.isCtrlTaken && !e.metaKey && !e.altKey,
+        isPlain = !(e.ctrlKey || e.metaKey || e.altKey) || isGameCtrl;
+      if (e.code === MAP_KEY.CODE && !e.repeat && !this.cursorHeld && isPlain) {
+        if (isGameCtrl) e.preventDefault();
         this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
         this.g.map();
         return;
@@ -229,19 +238,28 @@ export class Input {
         e.preventDefault();
         if (k === 'brake' && !e.repeat) this.g.jump();
       } else if (command) {
+        if (isGameCtrl) e.preventDefault();
         if (!e.repeat || command === 'respawn') this.g[command]();
       }
       // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player,
       // unless the control ignores repeats
-      else if (!e.ctrlKey && !e.metaKey && !e.altKey) this.byCode.get(e.code)?.take(e.code, e.repeat);
+      else if (isPlain) {
+        const control = this.byCode.get(e.code);
+        if (control && isGameCtrl) e.preventDefault();
+        control?.take(e.code, e.repeat);
+      }
     });
     win.addEventListener('keyup', ev => {
       const code = (ev as KeyboardEvent).code,
         k = KEYMAP[code];
+      if (CTRL_KEYS.test(code)) this.isCtrlDown = false;
       if (k) keys[k] = false;
       else this.byCode.get(code)?.drop(code);
     });
-    win.addEventListener('blur', () => this.releaseKeys());
+    win.addEventListener('blur', () => {
+      this.isCtrlDown = false; // its keyup goes to wherever the focus went
+      this.releaseKeys();
+    });
     doc.addEventListener('pointerlockchange', () => {
       if (this.locked()) {
         // a lock asked for just before a window took the cursor (Start with ?menu=, #1471) arrives over that window: let
@@ -328,7 +346,7 @@ export class Input {
       e => {
         e.preventDefault();
         const px = e.deltaY * (e.deltaMode ? WHEEL_LINE_PX : 1);
-        const isPinch = e.ctrlKey && !e.deltaMode && Math.abs(px) < PINCH_MAX_PX;
+        const isPinch = e.ctrlKey && !this.isCtrlDown && !e.deltaMode && Math.abs(px) < PINCH_MAX_PX; // a pinch sends ctrlKey with no Ctrl key down
         this.g.zoom(Math.exp(px * (isPinch ? PINCH_WHEEL_ZOOM_K : WHEEL_ZOOM_K)), { x: e.clientX, y: e.clientY });
       },
       { passive: false },
@@ -464,8 +482,8 @@ export class Input {
   /**
    * Adds a control for a module: held while one of its keys, its mouse button or a touch button of its own is down.
    * The dev console and the menus see each key first, as they do the game's own. Throws when a key or the mouse
-   * button is already taken, by the game, a menu, the console or another control, or when a key is Ctrl, Alt or ⌘,
-   * and adds nothing then.
+   * button is already taken, by the game, a menu, the console or another control, or when a key is Alt or ⌘, and adds
+   * nothing then.
    */
   addControl(spec: ControlSpec): Control {
     const bound = new HeldControl(spec, () => this.g.started && !this.cursorHeld);
@@ -480,6 +498,7 @@ export class Input {
       throw new Error(`Input: mouse button ${bound.mouseButton} is already taken`);
     this.controls.push(bound);
     for (const code of bound.codes) this.byCode.set(code, bound);
+    if (bound.codes.some(code => CTRL_KEYS.test(code))) this.isCtrlTaken = true;
     this.mouseMask |= bound.mouseButton;
     return bound;
   }

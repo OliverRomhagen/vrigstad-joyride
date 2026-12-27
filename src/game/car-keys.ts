@@ -19,8 +19,17 @@ export const GAME_KEY = {
   RUN: { CODES: ['ShiftLeft', 'ShiftRight'], LABEL: 'Shift' },
   VIEW: { CODES: ['KeyV'], LABEL: 'V' },
 } as const;
+/** The key the cloak vanishes with (lab powers, cloak-lab.ts): one of crouch's, which crouch then gives up */
+export const CLOAK_KEY = { CODE: 'KeyZ' } as const;
 /**
- * The key you crouch with on foot, held (player.ts). Z, as crouch is in many games: C is taken by aiming (weapon-keys.ts),
- * and Ctrl and Alt can't be, since Input passes no module key with them held and Ctrl+W closes the tab
+ * The keys you crouch with on foot, held (player.ts): Ctrl, as in many games, and Z, unless the cloak takes it (lab
+ * powers). Input makes Ctrl and the keys pressed with it the game's while a control takes Ctrl (input.ts), and keeps them
+ * from the browser where a page can. It can't keep some: on Windows and Linux, Ctrl+W (crouched, walking forward) closes
+ * the tab and Ctrl+Shift+W (running too) the window, and on a Mac, Ctrl with an arrow key switches desktop or opens
+ * Mission Control. Z crouches with none of that (#643 lets players choose)
  */
-export const CROUCH_KEY = { CODE: 'KeyZ', LABEL: 'Z' } as const;
+export const CROUCH_KEY = {
+  CODES: ['ControlLeft', 'ControlRight', CLOAK_KEY.CODE],
+  /** as aria-keyshortcuts names Ctrl, and Ctrl or Z */
+  ARIA: { CTRL: 'Control', CTRL_OR_Z: 'Control Z' },
+} as const;

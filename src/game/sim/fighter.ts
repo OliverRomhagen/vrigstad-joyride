@@ -33,8 +33,11 @@ export const FIGHTER = {
   UTSLAGEN_S: 4,
   /** how long a hit's flinch lasts (s): as long as the Pickadoll's stumble (pickadoll.ts), which its push already gives them */
   FLINCH_S: 0.35,
-  /** the speed the hit that floors them throws them at (m/s): a ragdoll's, over the push a car needs (HIT_MIN_MS) */
-  UTSLAGEN_THROW_MS: 6,
+  /**
+   * the speed the hit that floors them pushes them over at (m/s): well under the push a car needs (HIT_MIN_MS), so they
+   * fold where they stood, their middle about a body's length off, instead of flying the 2.5 to 5 m that push gives
+   */
+  UTSLAGEN_THROW_MS: 1.5,
 } as const;
 
 /** Someone who takes hits as health. */

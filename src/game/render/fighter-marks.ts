@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Npc } from '#game/pedestrians';
 import { FIGHTER } from '#game/sim/fighter';
+import { STANDING_HEAD_M } from '#game/sim/ragdoll';
 
 const BAR_W_M = 0.9,
   BAR_H_M = 0.09,
@@ -15,14 +16,15 @@ const BIRDS = 3,
   BIRD_TURN_S = 1.4; // one round (s)
 const WARN_Y_M = 2.7, // the aim's "!": its middle over a standing fighter's feet, over the bar (m)
   WARN_M = [0.5, 0.8] as const; // its size as the aim starts and as he fires (m)
-const HEAD_Y_M = 1.75, // over a fighter standing, still utslagen: the head (m)
-  LYING_Y_M = 0.45; // over one lying, as the ragdoll leaves them
+const OVER_HEAD_M = 0.3; // over the head, lying where the ragdoll has it or standing still utslagen (m)
 
 /** What the marks read from the rest of the game. */
 export interface FighterMarksDeps {
   scene: THREE.Scene;
   crowd: { readonly npcs: readonly Npc[] };
   groundAt(x: number, z: number): number;
+  /** where a downed one's head is drawn, into `out`; false while they aren't down (Ragdolls.headOf) */
+  headOf(n: Npc, out: { x: number; y: number; z: number }): boolean;
 }
 
 /** One fighter's marks. */
@@ -177,11 +179,17 @@ export class FighterMarks {
       m.fill.scale.set(BAR_W_M * n.scale * share, tall, 1);
     }
     if (!isOut) return;
-    const y = this.g.groundAt(n.x, n.z) + (n.down ? LYING_Y_M : HEAD_Y_M) * n.scale,
-      turn = this.calm ? 0 : (nowS / BIRD_TURN_S) * Math.PI * 2;
+    // round the head: lying, where the ragdoll has it, which the knock carried away from where he stood
+    if (this.g.headOf(n, at)) at.y += OVER_HEAD_M * n.scale;
+    else at.set(n.x, this.g.groundAt(n.x, n.z) + (STANDING_HEAD_M + OVER_HEAD_M) * n.scale, n.z); // as the ragdoll got up
+    const turn = this.calm ? 0 : (nowS / BIRD_TURN_S) * Math.PI * 2;
     for (let i = 0; i < BIRDS; i++) {
       const a = turn + (i / BIRDS) * Math.PI * 2;
-      m.birds[i].position.set(n.x + Math.cos(a) * BIRD_R_M, y + Math.sin(a * 2) * 0.04, n.z + Math.sin(a) * BIRD_R_M);
+      m.birds[i].position.set(
+        at.x + Math.cos(a) * BIRD_R_M,
+        at.y + Math.sin(a * 2) * 0.04,
+        at.z + Math.sin(a) * BIRD_R_M,
+      );
     }
   }
 }

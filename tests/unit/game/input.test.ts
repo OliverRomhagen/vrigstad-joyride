@@ -433,6 +433,23 @@ describe('Input.addControl', () => {
     expect(control.held).toBe(false);
   });
 
+  it('takes ctrl as a key, and then the keys pressed with it held, kept from the browser', () => {
+    const t = input();
+    const fireKey = t.i.addControl({ codes: ['KeyG'] });
+    const crouch = t.i.addControl({ codes: ['ControlLeft', 'ControlRight'] });
+    fire(t.win, 'keydown', { code: 'ControlLeft', ctrlKey: true });
+    expect(crouch.held).toBe(true);
+    const e = fire(t.win, 'keydown', { code: 'KeyG', ctrlKey: true });
+    expect(fireKey.held).toBe(true); // crouched, you still fire
+    expect(e.defaultPrevented).toBe(true); // not the browser's Ctrl+G
+    fire(t.win, 'keyup', { code: 'ControlLeft' });
+    expect(crouch.held).toBe(false);
+    const respawn = fire(t.win, 'keydown', { code: 'KeyR', ctrlKey: true });
+    expect(respawn.defaultPrevented).toBe(true); // the game's own key too: crouched, R respawns and doesn't reload
+    const other = fire(t.win, 'keydown', { code: 'KeyB', ctrlKey: true });
+    expect(other.defaultPrevented).toBe(false); // a key the game doesn't use stays the browser's
+  });
+
   it('is let go by its key after a menu opened or the game stopped, though it can not be pressed then', () => {
     const { win, i, control } = fireControl();
     fire(win, 'keydown', { code: 'KeyX' });
@@ -656,9 +673,9 @@ describe('Input.addControl', () => {
     expect(keptAtPress).toBe(true);
   });
 
-  it('refuses ctrl, alt and ⌘ as keys: their own keydown says a modifier is held, so they can’t be relied on', () => {
+  it('refuses alt and ⌘ as keys: a key pressed with one held is the browser’s or the system’s', () => {
     const { i } = fireControl();
-    for (const code of ['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft'])
+    for (const code of ['AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft'])
       expect(() => i.addControl({ codes: [code] })).toThrow(`${code} is a modifier`);
     expect(() => i.addControl({ codes: ['KeyZ', 'AltLeft'] })).toThrow('AltLeft');
     expect(() => i.addControl({ codes: ['KeyZ'] })).not.toThrow(); // nothing was added

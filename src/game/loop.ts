@@ -69,7 +69,7 @@ export interface GameLoopDeps {
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
   pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch'>; // the player's arms and legs
-  /** whether you hold crouch down (Z, or the touch button): you crouch on your feet, out of water */
+  /** whether you hold crouch down (Ctrl or Z, or the touch button): you crouch on your feet, out of water */
   crouching(): boolean;
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
@@ -486,7 +486,7 @@ export class GameLoop {
       }
     }
     if (game.inCar && game.pcar) {
-      player.crouched = false; // in a seat, not ducked: Z held as you got in counts again once you are out
+      player.crouched = false; // in a seat, not ducked: crouch held as you got in counts again once you are out
       this.crouchK = 0; // and drawn up, so you get out standing
       g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
       ride(player, game.pcar);

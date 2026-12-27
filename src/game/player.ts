@@ -16,7 +16,7 @@ export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the pol
 const WALK_MS = 4.6; // on foot
 export const RUN_MS = 8, // running (Shift, or the touch joystick)
   WADE_MS = 1.6; // in water
-/** crouched (Z held, on your feet), you creep at this share of a walk, never a run */
+/** crouched (Ctrl or Z held, on your feet), you creep at this share of a walk, never a run */
 const CROUCH_PACE = 0.45;
 /**
  * crouched, your head, your eyes and the gun in your hand come down this far (m): 1.83 m tall to 1.23, low enough
@@ -56,7 +56,7 @@ export interface PlayerState extends Point {
   h: number;
   speed: number;
   phase: number;
-  /** ducked down (Z held, on your feet, out of water): slower, and lower to see and to hit (CROUCH_DROP_M). Unset, standing */
+  /** ducked down (Ctrl or Z held, on your feet, out of water): slower, and lower to see and to hit (CROUCH_DROP_M). Unset, standing */
   crouched?: boolean;
 }
 /** A car, as getting in and out sees it: `h` its heading, `v` its speed (m/s). */

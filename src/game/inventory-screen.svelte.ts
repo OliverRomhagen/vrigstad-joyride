@@ -125,7 +125,7 @@ export class InventoryScreen {
   /** Sees each key first: I opens it while nothing else is open; while open, I or Esc closes it and the game keys wait. */
   private takeKey = (e: KeyboardEvent): boolean => {
     if (!this.isOpen) {
-      if (e.code !== INVENTORY_KEY.CODE || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return false;
+      if (e.code !== INVENTORY_KEY.CODE || e.repeat || e.metaKey || e.altKey) return false; // Ctrl may be held: crouch
       this.open(); // which says when it can't open: before Start, under another screen, in the garage
       if (!this.isOpen) return false;
       e.preventDefault();

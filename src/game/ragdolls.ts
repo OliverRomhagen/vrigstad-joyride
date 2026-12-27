@@ -6,6 +6,7 @@ import { LOST_MAX_S, type Npc } from './pedestrians';
 import { isUtslagen } from './sim/fighter';
 import {
   carPush,
+  HEAD,
   HIT_MIN_MS,
   type HitCar,
   knockOver,
@@ -62,6 +63,21 @@ export class Ragdolls {
     this.max = g.coarse ? RAGDOLL_MAX_COARSE : RAGDOLL_MAX;
   }
 
+  /**
+   * Where n's head is drawn while they are down, into `out` (m): true, or false when n isn't down. A fighter's birds go
+   * round it (render/fighter-marks.ts), as the body lies wherever the knock left it, not where they stood.
+   */
+  headOf(n: Npc, out: { x: number; y: number; z: number }): boolean {
+    for (const b of this.bodies) {
+      if (b.npc !== n) continue;
+      out.x = b.shown[HEAD * 3];
+      out.y = b.shown[HEAD * 3 + 1];
+      out.z = b.shown[HEAD * 3 + 2];
+      return true;
+    }
+    return false;
+  }
+
   /** How many are down right now. */
   get count(): number {
     return this.bodies.length;
@@ -92,11 +108,13 @@ export class Ragdolls {
   /**
    * Knocks n over with a push that is no car: a shot (pickadoll.ts). The push goes (dx, dz), a unit vector along the
    * ground, at `speedMs`. No star: the caller decides what a hit costs. Slower than a car must be to knock anyone over, it
-   * knocks no one.
+   * knocks no one but a fighter already floored.
    */
   readonly push = (n: Npc, dx: number, dz: number, speedMs: number): boolean => {
-    // a fighter floored in a fight always goes over, the cap or not: the arena's at most eight, who can lie there for good
-    if (n.down || speedMs < HIT_MIN_MS || (this.bodies.length >= this.max && !n.fighter)) return false;
+    // a fighter in a fight always goes over, the cap or not: the arena's at most eight, who can lie there for good. One
+    // floored is out on their feet, so the slowest push tips them over where they stand (FIGHTER.UTSLAGEN_THROW_MS)
+    const isFloored = !!n.fighter && isUtslagen(n.fighter);
+    if (n.down || (speedMs < HIT_MIN_MS && !isFloored) || (this.bodies.length >= this.max && !n.fighter)) return false;
     // a shot straight up or down has no way along the ground: south, as the old stand-in car threw it
     const len = Math.hypot(dx, dz);
     const fx = len > 1e-6 ? dx / len : 0;

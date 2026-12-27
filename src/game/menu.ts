@@ -190,6 +190,7 @@ export class MenuPlate {
       }
     } // Enter is labelled on Spara, so it saves wherever focus is
     if (e.code === PETS_KEY && !e.repeat && hasPets) {
+      e.preventDefault(); // Ctrl held to crouch: not the browser's Print
       if (this.kind === 'pets') this.closeMenu();
       else openPets();
       return true;

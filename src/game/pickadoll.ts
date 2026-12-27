@@ -259,7 +259,8 @@ const PANG_THROW_MS = 5, // a person leaves at this, plus PANG_THROW_MS_PER_NS f
   PANG_STEP_BACK_M = 0.5; // with too many down already, who is hit is only knocked this far back
 // a knock (gegga): a heavy hit (knocksDown) tips who it hits over at just past the slowest push that knocks anyone over
 // (HIT_MIN_MS, 4.2 m/s), so they sit down hard where they stood instead of flying, as pang throws them. Taken from it,
-// so raising that can't turn every knock-down into a stumble (ragdolls.push refuses a push under HIT_MIN_MS)
+// so raising that can't turn every knock-down into a stumble (ragdolls.push refuses a push under HIT_MIN_MS, but
+// on a fighter already floored)
 const KNOCK_DOWN_MS = HIT_MIN_MS * 1.1; // 4.6 m/s
 // a spatter's drops land between these shares of the blast's radius from the hit, each this share of the weapon's splat
 const DROP_REACH_K = [0.3, 1],
