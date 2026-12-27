@@ -18,9 +18,9 @@ export interface StageObstacle {
 }
 
 /**
- * A Halmgubbe on a stage: `spawn halmgubbe <mobility> <health> <accuracy> <aggression> <east> <south>`. Each left out is
- * the console's default: standing still, the arena's `arena.bot-health`, not shooting, as aggressive as he is accurate,
- * and his place in the rows of four across from you.
+ * A Halmgubbe on a stage: `spawn halmgubbe <mobility> <health> <accuracy> <aggression> <weapon> <east> <south>`. Each
+ * left out is the console's default: standing still, the arena's `arena.bot-health`, not shooting, as aggressive as he
+ * is accurate, the pickadoll, and his place in the rows of four across from you.
  */
 export interface StageBot {
   /** 0 stands still, 1 strafes his lane at a jog */
@@ -31,6 +31,11 @@ export interface StageBot {
   readonly accuracy?: number;
   /** how quick and how often he shoots, 0 to 1 */
   readonly aggression?: number;
+  /**
+   * the gun he holds, one of BOT_WEAPONS: how fast his shots fly, how often, how many at once and how much each takes
+   * follow it. Left out, the pickadoll; given, he shoots, at BOT_ARMED_ACCURACY when no accuracy is given
+   */
+  readonly weapon?: string;
   /** where he stands, metres east and south of the arena's middle; both or neither */
   readonly east?: number;
   readonly south?: number;
@@ -71,6 +76,18 @@ const SQUAD: readonly StageBot[] = [
   { mobility: 1, health: 200, accuracy: 0.6 },
 ];
 
+/**
+ * Five Halmgubbar each with a gun of his own: a sniper with the Älgstudsare far back, a strafer with the Kpisten, one
+ * with the Hagelbössa behind the near bale, for whoever comes round it, the Luftgevär and the Minigun
+ */
+const ARMED_SQUAD: readonly StageBot[] = [
+  { mobility: 0, accuracy: 0.8, aggression: 0.3, weapon: WeaponId.ALGSTUDSARE, east: 0, south: 14 },
+  { mobility: 0.6, accuracy: 0.4, weapon: WeaponId.KPISTEN, east: -3, south: 1 },
+  { mobility: 0.3, accuracy: 0.5, weapon: WeaponId.HAGELBOSSA, east: 6, south: -0.5 },
+  { mobility: 0.2, accuracy: 0.6, aggression: 0.4, weapon: WeaponId.LUFTGEVAR, east: 3, south: 4 },
+  { mobility: 0, accuracy: 0.3, weapon: WeaponId.MINIGUN, east: -5, south: 5 },
+];
+
 /** the pickadoll and gegga: what the arena has always lent */
 const PICKADOLL_ONLY: readonly string[] = [WeaponId.PICKADOLL];
 /** a gun, something to throw and something to hit with, for a round with cover to work round */
@@ -84,6 +101,8 @@ export const ARENA_STAGES = {
   squad: { challenge: false, arsenal: SQUAD_ARSENAL, obstacles: SQUAD_COURSE, bots: SQUAD },
   /** the squad among the course as a challenge round */
   challenge: { challenge: true, arsenal: SQUAD_ARSENAL, obstacles: SQUAD_COURSE, bots: SQUAD },
+  /** the course with a squad that each holds a gun of his own, as a challenge round */
+  armed: { challenge: true, arsenal: SQUAD_ARSENAL, obstacles: SQUAD_COURSE, bots: ARMED_SQUAD },
 } as const satisfies Record<string, ArenaStage>;
 export type ArenaStageId = keyof typeof ARENA_STAGES;
 
@@ -102,4 +121,18 @@ export const RACK_ITEMS: readonly string[] = [
   WeaponId.GRANAT,
   WeaponId.FOTANGLAR,
   SHOVEL.id,
+];
+
+/**
+ * The guns a Halmgubbe can hold, as `spawn halmgubbe` and a stage's `weapon` name them: the rack's guns. Nothing thrown
+ * and no shovel yet: those want an arm that throws and a swing of his own (bots that fight up close come later)
+ */
+export const BOT_WEAPONS: readonly WeaponId[] = [
+  WeaponId.ARTPUFFRA,
+  WeaponId.PICKADOLL,
+  WeaponId.KPISTEN,
+  WeaponId.HAGELBOSSA,
+  WeaponId.LUFTGEVAR,
+  WeaponId.ALGSTUDSARE,
+  WeaponId.MINIGUN,
 ];

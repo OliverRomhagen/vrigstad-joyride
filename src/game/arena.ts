@@ -20,7 +20,7 @@ import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import type { Look } from './appearance-colours';
 import { type Car, CarMode } from './cars';
-import { command, group, int, num, optional } from './command-args';
+import { choice, command, group, int, num, optional } from './command-args';
 import { type Command, type Commands, refuse } from './commands';
 import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
@@ -29,6 +29,7 @@ import {
   ARENA_STAGES,
   type ArenaStage,
   type ArenaStageId,
+  BOT_WEAPONS,
   RACK_ITEMS,
   type StageBot,
   type StageObstacle,
@@ -38,7 +39,7 @@ import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/kno
 import { NavGrid } from './sim/nav-grid';
 import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
 import type { Pickup } from './sim/pickups';
-import { aimAt, MUZZLE_M, WeaponId } from './sim/shots';
+import { aimAt, MUZZLE_M, WEAPONS, WeaponId } from './sim/shots';
 import type { GunShot } from './sim/toy-guns';
 import type { Tunables } from './sim/tunables';
 import type { GameState } from './state';
@@ -135,6 +136,28 @@ const BOT_SQUAD_GAP_S = 0.8;
  * time to duck behind cover, where his ball then goes, or to hit him first, which spoils it. The calmer give longer
  */
 const BOT_AIM_S = [0.6, 0.3] as const;
+/**
+ * His gun (StageBot.weapon) sets his shots against the pickadoll's, which the numbers above are for, so a squad with the
+ * pickadoll plays as it always has. Each by the square root of the gun's own against the pickadoll's, so the guns keep
+ * their order without a moose rifle's shot no strafe can beat: his shot's speed by its muzzle speed, the time between
+ * his pulls by its time between shots. A pull fires its pellets and its burst (an automatic, BOT_AUTO_BURST shots), and
+ * takes about a heart a second of firing however it is split: a heart times the time between pulls, from one heart
+ * (the quick guns, whose stream would be next to harmless otherwise) to BOT_PULL_MAX_HEARTS (no rifle shot takes more
+ * of you than that), shared by the balls of a pull. Pellets spread over the gun's own cone; one ball, over his aim's alone
+ */
+const BOT_AUTO_BURST = 6;
+const BOT_PULL_MAX_HEARTS = 1.5;
+/** between the shots of his burst (s), and an automatic's: no quicker than the gun fires */
+const BOT_BURST_GAP_S = 0.12;
+/** his aim before a pull by the time between his pulls, kept within this: the slow guns give a longer warning */
+const BOT_AIM_K = [0.75, 1.75] as const;
+/**
+ * the squad's next aim waits for the last one's aim and burst to end, and this much after (s), if that is longer than
+ * BOT_SQUAD_GAP_S: a slow gun's long aim or a stream doesn't let a second ball come at once
+ */
+const BOT_SQUAD_AFTER_S = 0.2;
+/** one given a gun and no accuracy shoots this true */
+const BOT_ARMED_ACCURACY = 0.5;
 /** he fires only once he faces you this nearly (rad): no shots from the chest while he turns, and a turn to read */
 const BOT_FACING_RAD = (25 * Math.PI) / 180;
 /** he sees you this far at most (m), from his eyes to your chest (m above the ground) */
@@ -314,8 +337,14 @@ interface Bot {
   spec: StageBot;
   /** how much he moves: 0 stands still, 1 strafes the whole lane at a jog (STRAFE_HALF_M, STRAFE_MS) */
   mobility: number;
-  /** how true he shoots, 0 to 1; null for one who doesn't shoot at all */
+  /** how true he shoots, 0 to 1; null for one who doesn't shoot at all, nor holds a gun */
   accuracy: number | null;
+  /** the gun he holds, and its numbers for his shots */
+  weapon: WeaponId;
+  gun: BotGun;
+  /** shots left of his burst, and until the next (s) */
+  burstLeft: number;
+  burstS: number;
   /** how quick and how often he shoots, 0 to 1 */
   aggression: number;
   /** how long he has seen you (s), and how long since he last did (s) */
@@ -390,6 +419,55 @@ const _snap = { x: 0, z: 0 },
 
 /** The number at `t` (0 to 1) between a pair's two ends: at an accuracy or an aggression. */
 const lerp = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t;
+
+/** A Halmgubbe's gun as his shots take it (BOT_AUTO_BURST and the rest): the same for every one who holds it. */
+interface BotGun {
+  /** his shot's speed (m/s) */
+  shotMs: number;
+  /** the time between his pulls, and his aim before one, by the pickadoll's */
+  fireK: number;
+  aimK: number;
+  /** balls a shot of the burst fires, shots a pull fires, BOT_BURST_GAP_S apart */
+  pellets: number;
+  burst: number;
+  /** the cone the pellets spread over (rad); 0 for one ball */
+  spreadRad: number;
+  /** the health a ball takes (HP) */
+  hitHp: number;
+}
+
+const botGuns = new Map<WeaponId, BotGun>();
+/** `weapon`'s numbers in a Halmgubbe's hands, worked out the first time and kept. */
+function botGun(weapon: WeaponId): BotGun {
+  const kept = botGuns.get(weapon);
+  if (kept) return kept;
+  const w = WEAPONS.find(x => x.id === weapon)!,
+    p = WEAPONS.find(x => x.id === WeaponId.PICKADOLL)!,
+    fireK = Math.sqrt(w.coolS / p.coolS),
+    burst = w.auto ? BOT_AUTO_BURST : w.burst,
+    gun: BotGun = {
+      shotMs: BOT_SHOT_MS * Math.sqrt(w.speedMs / p.speedMs),
+      fireK,
+      aimK: Math.min(BOT_AIM_K[1], Math.max(BOT_AIM_K[0], fireK)),
+      pellets: w.pellets,
+      burst,
+      spreadRad: w.pellets > 1 ? w.spreadRad : 0,
+      hitHp: (BOT_HIT_HP * Math.min(BOT_PULL_MAX_HEARTS, Math.max(1, fireK))) / (w.pellets * burst),
+    };
+  botGuns.set(weapon, gun);
+  return gun;
+}
+
+/**
+ * What the drawing reads of a Halmgubbe: who he is, the gun he holds, whether he holds it at all (an accuracy: he
+ * shoots) and whether he is still firing a burst, when his gun stays up after his aim (his fighter's aimS) runs out
+ */
+export interface BotHolding {
+  readonly n: Npc;
+  readonly weapon: WeaponId;
+  readonly accuracy: number | null;
+  readonly burstLeft: number;
+}
 
 /** The arena, and the Halmgubbar and obstacles spawned on it while it is on. */
 export class Arena {
@@ -521,7 +599,9 @@ export class Arena {
               'mobility is from 0, standing still, to 1, strafing at a jog and turning back at random; health is how ' +
               'much he takes before he goes utslagen (the tunable arena.bot-health when left out). accuracy, from 0 to 1, has him shoot ' +
               "back, truer the higher it is (left out, he doesn't shoot); aggression, from 0 to 1, how quick and how often " +
-              "(his accuracy when left out: the two as one battle level). east and south are metres from the arena's middle " +
+              '(his accuracy when left out: the two as one battle level). weapon is the gun he holds, which sets how fast, ' +
+              `how often and how many he fires (the pickadoll when left out; given, he shoots, at ${BOT_ARMED_ACCURACY} with no accuracy). ` +
+              "east and south are metres from the arena's middle " +
               `where he stands; left out, he takes his place in rows of four across from you. Up to ${MAX_BOTS} at once.`,
             examples: [
               'spawn halmgubbe',
@@ -529,17 +609,19 @@ export class Arena {
               'spawn halmgubbe 1 200',
               'spawn halmgubbe 0.4 100 0.5',
               'spawn halmgubbe 0 100 0.9 0.2',
-              'spawn halmgubbe 0.5 100 0.5 0.5 -4 6',
+              'spawn halmgubbe 0.5 100 0.5 0.5 kpisten',
+              'spawn halmgubbe 0 100 0.8 0.3 algstudsare 0 14',
             ],
             args: [
               optional(num('mobility', { min: 0, max: 1 })),
               optional(int('health', { min: 1, max: MAX_HP })),
               optional(num('accuracy', { min: 0, max: 1 })),
               optional(num('aggression', { min: 0, max: 1 })),
+              optional(choice('weapon', BOT_WEAPONS)),
               optional(num('east', { min: -BOT_EDGE_M, max: BOT_EDGE_M })),
               optional(num('south', { min: -BOT_EDGE_M, max: BOT_EDGE_M })),
             ],
-            run: ({ mobility, health, accuracy, aggression, east, south }) => {
+            run: ({ mobility, health, accuracy, aggression, weapon, east, south }) => {
               if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
               if (this.bots.length >= MAX_BOTS)
                 return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_BOTS} at most.`);
@@ -550,6 +632,7 @@ export class Arena {
               if (health !== undefined) spec.health = health;
               if (accuracy !== undefined) spec.accuracy = accuracy;
               if (aggression !== undefined) spec.aggression = aggression;
+              if (weapon !== undefined) spec.weapon = weapon;
               if (east !== undefined && south !== undefined) {
                 if (Math.hypot(east, south) > BOT_EDGE_M)
                   return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
@@ -575,6 +658,11 @@ export class Arena {
   /** the first Halmgubbe's fighter, while one is on the grounds: for the test hook */
   get fighter() {
     return this.bots[0]?.n.fighter ?? null;
+  }
+
+  /** the Halmgubbar on the grounds, for the drawing to put their guns in their hands: those with an accuracy hold one */
+  get holdings(): readonly BotHolding[] {
+    return this.bots;
   }
 
   /** how many Halmgubbar are on the grounds */
@@ -823,13 +911,20 @@ export class Arena {
     const count = this.bots.length + 1,
       home = spotOf(spec) ?? homeOf(this.unplacedBots(), this.unplacedBots() + 1),
       staysDown = this.round !== null,
-      hp = spec.health ?? ARENA_TUNE.BOT_HP;
+      hp = spec.health ?? ARENA_TUNE.BOT_HP,
+      given = BOT_WEAPONS.find(w => w === spec.weapon),
+      weapon = given ?? WeaponId.PICKADOLL,
+      accuracy = spec.accuracy ?? (given === undefined ? null : BOT_ARMED_ACCURACY);
     this.bots.push({
       n: this.g.crowd.addFighter(home.x, home.z, DUMMY_H, DUMMY_LOOK, newFighter(Team.TARGETS, hp, staysDown)),
       spec,
       mobility: spec.mobility ?? 0,
-      accuracy: spec.accuracy ?? null,
-      aggression: spec.aggression ?? spec.accuracy ?? 0,
+      accuracy,
+      aggression: spec.aggression ?? accuracy ?? 0,
+      weapon,
+      gun: botGun(weapon),
+      burstLeft: 0,
+      burstS: 0,
       seeS: 0,
       lostS: 0,
       reactS: 0,
@@ -1042,41 +1137,56 @@ export class Arena {
     if (!next) return;
     next.readyS = 0;
     const f = next.n.fighter!;
-    f.aimS = f.aimForS = lerp(BOT_AIM_S, next.aggression); // he fires once it runs out (aimBot)
+    f.aimS = f.aimForS = lerp(BOT_AIM_S, next.aggression) * next.gun.aimK; // he fires once it runs out (aimBot)
     next.aimsRushed = next.isStrafing;
-    this.squadGapS = BOT_SQUAD_GAP_S;
+    this.squadGapS = Math.max(BOT_SQUAD_GAP_S, f.aimS + (next.gun.burst - 1) * BOT_BURST_GAP_S + BOT_SQUAD_AFTER_S);
   }
 
-  /** One paintball from `b` at you: leading you by his accuracy's share, and spread by it. */
+  /** One pull of `b`'s trigger: its first shot now, the rest of its burst BOT_BURST_GAP_S apart (aimBot). */
   private fire(b: Bot) {
+    b.readyS = 0;
+    b.fireS = lerp(BOT_FIRE_S, b.aggression) * b.gun.fireK * (1 + (this.rnd() * 2 - 1) * BOT_FIRE_JITTER);
+    b.burstLeft = b.gun.burst - 1;
+    b.burstS = BOT_BURST_GAP_S;
+    this.fireShot(b);
+  }
+
+  /** One shot of `b`'s gun at you, each of its pellets leading you by his accuracy's share, and spread by it. */
+  private fireShot(b: Bot) {
+    for (let i = 0; i < b.gun.pellets; i++) this.fireBall(b);
+  }
+
+  private fireBall(b: Bot) {
     const { g } = this,
       { n } = b,
+      { shotMs, spreadRad } = b.gun,
       accuracy = b.accuracy ?? 0;
-    b.readyS = 0;
-    b.fireS = lerp(BOT_FIRE_S, b.aggression) * (1 + (this.rnd() * 2 - 1) * BOT_FIRE_JITTER);
     const toX = g.player.x - n.x,
       toZ = g.player.z - n.z,
       flat = Math.hypot(toX, toZ) || 1,
       mx = n.x + (toX / flat) * BOT_MUZZLE_AHEAD_M,
       mz = n.z + (toZ / flat) * BOT_MUZZLE_AHEAD_M,
       my = g.groundAt(n.x, n.z) + MUZZLE_M,
-      flyS = flat / BOT_SHOT_MS,
+      flyS = flat / shotMs,
       lead = lerp(BOT_LEAD, accuracy),
       tx = g.player.x + this.youVX * flyS * lead,
       tz = g.player.z + this.youVZ * flyS * lead,
       ty = g.groundAt(g.player.x, g.player.z) + g.player.y + YOU_CHEST_M - (g.player.crouched ? CROUCH_DROP_M : 0);
-    aimAt(BOT_SHOT_MS, mx, my, mz, tx, ty, tz, _aim);
+    aimAt(shotMs, mx, my, mz, tx, ty, tz, _aim);
     const spread = lerp(BOT_SPREAD_RAD, accuracy) * (b.aimsRushed ? BOT_STRAFE_SPREAD_K : 1),
-      yaw = _aim.yaw + this.gauss() * spread,
-      pitch = _aim.pitch + this.gauss() * spread,
-      across = Math.cos(pitch) * BOT_SHOT_MS;
+      // a pellet somewhere in the gun's cone, its middle where he aims; one ball rolls nothing for it
+      coneA = spreadRad > 0 ? this.rnd() * 2 * Math.PI : 0,
+      coneR = spreadRad > 0 ? spreadRad * Math.sqrt(this.rnd()) : 0,
+      yaw = _aim.yaw + this.gauss() * spread + Math.cos(coneA) * coneR,
+      pitch = _aim.pitch + this.gauss() * spread + Math.sin(coneA) * coneR,
+      across = Math.cos(pitch) * shotMs;
     _shot.x = mx;
     _shot.y = my;
     _shot.z = mz;
     _shot.vx = Math.sin(yaw) * across; // yaw 0 north (-z), as the weapons aim
-    _shot.vy = Math.sin(pitch) * BOT_SHOT_MS;
+    _shot.vy = Math.sin(pitch) * shotMs;
     _shot.vz = -Math.cos(yaw) * across;
-    g.fireAtYou(_shot, this.rnd(), BOT_HIT_HP);
+    g.fireAtYou(_shot, this.rnd(), b.gun.hitHp);
   }
 
   /** One roll of a standard bell curve, from the arena's own rolls (Box–Muller). */
@@ -1090,6 +1200,18 @@ export class Arena {
       { n } = b;
     if (b.accuracy === null) return;
     const f = b.n.fighter!;
+    if (b.burstLeft > 0) {
+      // the rest of his burst, each shot at where you are then: you down or gone, or he pushed off his spot, ends it
+      if (!this.isOpenFire || !isFree) b.burstLeft = 0;
+      else {
+        b.burstS -= dt;
+        if (b.burstS > 0) return;
+        b.burstLeft--;
+        b.burstS += BOT_BURST_GAP_S;
+        this.fireShot(b);
+      }
+      return;
+    }
     if (f.aimS > 0) {
       // you down, gone or the round over, or he pushed off his spot to walk back to it: he lowers his gun
       f.aimS = this.isOpenFire && isFree ? Math.max(0, f.aimS - dt) : 0;
@@ -1132,7 +1254,8 @@ export class Arena {
       b.path.length = 0; // knocked somewhere new: a fresh way back once he is up
       b.readyS = 0;
       b.isStrafing = false;
-      f.aimS = 0; // a hit spoils his aim
+      f.aimS = 0; // a hit that floors or staggers him spoils his aim, and the rest of his burst
+      b.burstLeft = 0;
       if (b.accuracy !== null) b.fireS = Math.max(b.fireS, b.reactS / 2); // a hit puts him off his aim a while
       return; // lying, or still stumbling from the last hit
     }
@@ -1145,7 +1268,7 @@ export class Arena {
     b.isReturning = back > (b.isReturning ? DUMMY_HOME_M : DUMMY_BACK_M);
     if (b.isReturning && !wasReturning) b.path.length = 0; // off his spot again: a way from where he is now
     let want = Math.atan2(this.g.player.x - n.x, -(this.g.player.z - n.z)); // facing you
-    b.isStrafing = !b.isReturning && b.mobility > 0 && f.aimS <= 0;
+    b.isStrafing = !b.isReturning && b.mobility > 0 && f.aimS <= 0 && b.burstLeft === 0;
     this.aimBot(b, dt, !b.isReturning); // he shoots from his spot, not walking back to it
     if (b.isReturning) want = this.walkBack(b, spotX, b.homeZ, dt) ?? want;
     else if (Math.abs(n.x - b.homeX - b.off) > STRAFE_SLIP_M) {
@@ -1156,7 +1279,7 @@ export class Arena {
         b.isReturning = true;
         b.path.length = 0;
       } else b.dir = -b.dir;
-    } else if (f.aimS <= 0) this.strafe(b, dt); // aiming, he stands
+    } else if (f.aimS <= 0 && b.burstLeft === 0) this.strafe(b, dt); // aiming or firing, he stands
     n.h = wrap(n.h + wrap(want - n.h) * Math.min(1, dt * DUMMY_TURN_K));
   }
 

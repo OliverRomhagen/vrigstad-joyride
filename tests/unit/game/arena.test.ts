@@ -524,9 +524,9 @@ describe('arena', () => {
   it('spawns a Halmgubbe at a place of his own, the rest in the rows around him', () => {
     const { commands, people } = setup();
     commands.execute('arena');
-    expect(commands.execute('spawn halmgubbe 0 100 0 0 5')).toMatchObject({ code: 'half-a-place' });
-    expect(commands.execute('spawn halmgubbe 0 100 0 0 30 30')).toMatchObject({ code: 'off-grounds' });
-    commands.execute('spawn halmgubbe 0 100 0 0 -6 10');
+    expect(commands.execute('spawn halmgubbe 0 100 0 0 pickadoll 5')).toMatchObject({ code: 'half-a-place' });
+    expect(commands.execute('spawn halmgubbe 0 100 0 0 pickadoll 30 30')).toMatchObject({ code: 'off-grounds' });
+    commands.execute('spawn halmgubbe 0 100 0 0 pickadoll -6 10');
     commands.execute('spawn halmgubbe');
     expect(people[0]).toMatchObject({ x: ARENA.x - 6, z: ARENA.z + 10 });
     expect(people[1]).toMatchObject({ x: ARENA.x, z: ARENA.z }); // alone in the rows: the first spot
@@ -536,7 +536,7 @@ describe('arena', () => {
     const { arena, commands, people } = setup();
     commands.execute('arena challenge');
     commands.execute('spawn wall -3 -5 90');
-    commands.execute('spawn halmgubbe 0.5 150 0.4 0.6 2 3');
+    commands.execute('spawn halmgubbe 0.5 150 0.4 0.6 kpisten 2 3');
     commands.execute('spawn halmgubbe');
     commands.execute('arena take granat');
     const copied = commands.execute('arena copy');
@@ -546,7 +546,7 @@ describe('arena', () => {
       challenge: true,
       arsenal: ['pickadoll', 'granat'],
       obstacles: [{ kind: 'wall', east: -3, south: -5, turn: 90 }],
-      bots: [{ mobility: 0.5, health: 150, accuracy: 0.4, aggression: 0.6, east: 2, south: 3 }, {}],
+      bots: [{ mobility: 0.5, health: 150, accuracy: 0.4, aggression: 0.6, weapon: 'kpisten', east: 2, south: 3 }, {}],
     });
     commands.execute('arena off');
     commands.execute('arena');
@@ -610,6 +610,53 @@ describe('arena', () => {
       expect(arena.obstacles.items).toHaveLength(stage.obstacles.length);
       expect(JSON.parse(commands.execute('arena copy').text)).toEqual(stage);
     }
+  });
+
+  it('fires as his gun does: the Hagelbössa a cone of pellets, the Kpisten a burst of three, the Älgstudsare a quicker shot', () => {
+    const firstPull = (weapon: string, afterS: number) => {
+      const { arena, commands, shots, people } = setup();
+      commands.execute('arena');
+      expect(commands.execute(`spawn halmgubbe 0 100 1 0.5 ${weapon}`)).toMatchObject({ ok: true });
+      let steps = 0;
+      while (shots.length === 0 && steps++ < 60 * 12) arena.step(1 / 60);
+      for (let i = 0; i < 60 * afterS; i++) arena.step(1 / 60);
+      expect(arena.holdings[0]).toMatchObject({ n: people[0], weapon });
+      return shots;
+    };
+    const speed = ({ shot }: { shot: GunShot }) => Math.hypot(shot.vx, shot.vy, shot.vz);
+    const pellets = firstPull('hagelbossa', 0);
+    expect(pellets).toHaveLength(8); // all at once
+    expect(speed(pellets[0])).toBeCloseTo(40 * Math.sqrt(110 / 160), 5);
+    expect(pellets.reduce((a, p) => a + p.hurtHp, 0)).toBeCloseTo(30, 5); // a heart and a half if all hit
+    const yaws = pellets.map(({ shot }) => Math.atan2(shot.vx, -shot.vz));
+    expect(Math.max(...yaws) - Math.min(...yaws)).toBeGreaterThan(0.03); // spread over the cone
+    const burst = firstPull('kpisten', 0.3);
+    expect(burst).toHaveLength(3);
+    expect(burst[0].hurtHp).toBeCloseTo(30 / 3, 5); // a pull's heart and a half, shared
+    const rifle = firstPull('algstudsare', 0);
+    expect(speed(rifle[0])).toBeGreaterThan(90);
+    expect(rifle[0].hurtHp).toBe(30); // never more than a heart and a half
+    const pickadoll = firstPull('pickadoll', 0.3);
+    expect(pickadoll).toHaveLength(1); // the pickadoll as it always was: one ball, a heart, at 40 m/s
+    expect(pickadoll[0].hurtHp).toBe(20);
+    expect(speed(pickadoll[0])).toBeCloseTo(40, 5);
+    expect(firstPull('minigun', 1)[0].hurtHp).toBeCloseTo(20 / 6, 5); // a stream's pull is a heart at least
+  });
+
+  it("has one given a gun and no accuracy shoot, keeps the gun in a copy, and refuses a gun he can't hold", () => {
+    const { arena, commands, shots } = setup();
+    commands.execute('arena');
+    expect(commands.execute('spawn halmgubbe 0 100 0.5 0.5 granat')).toMatchObject({ ok: false });
+    commands.execute('spawn halmgubbe 0 100 0.5 0.5 minigun -2 4');
+    for (let i = 0; i < 60 * 8; i++) arena.step(1 / 60);
+    expect(shots.length).toBeGreaterThanOrEqual(6); // a stream of six a pull
+    expect(JSON.parse(commands.execute('arena copy').text).bots).toEqual([
+      { mobility: 0, health: 100, accuracy: 0.5, aggression: 0.5, weapon: 'minigun', east: -2, south: 4 },
+    ]);
+    const unarmed = setup();
+    unarmed.commands.execute('arena');
+    unarmed.commands.execute('spawn halmgubbe 0 100');
+    expect(unarmed.arena.holdings[0].accuracy).toBeNull(); // a target: no gun in his hands
   });
 
   it('stands the rack on the grounds while it is on: a barrier with a box for the shots, never copied, counted or cleared by a stage', () => {
