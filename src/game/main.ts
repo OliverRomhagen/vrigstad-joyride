@@ -271,6 +271,7 @@ import { addShopfronts, lightShopfronts } from './render/shopfronts';
 import { addSigns } from './render/signs';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
 import { addLandmarks } from './render/landmarks';
+import { withLandmarkSigns } from '#world/landmark-signs';
 import { landmarkRoofAt, landmarksByBuilding, LANDMARKS, landmarkSolids, landmarkSteps, withLandmarks } from '#world/landmarks';
 import { addPetrolStations } from './render/petrol-stations';
 import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut } from '#world/petrol-stations';
@@ -587,7 +588,8 @@ lightShopfronts(shopfrontsAtLoad, litWindows, windowSpill);   // before the hous
 addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShaded, graves, maxAnisotropy });   // with their own shop windows, before the houses for the same reason
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL, ...LANDMARKS.flatMap(l => l.at)], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
-let signMeshes = addSigns(scene, planSigns(D, heightfield, roads, outbuildingDoorsAt, houseStyleAt), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
+const signsOn = (d: WorldData) => withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), D.b, heightfield);   // the landmarks have their own (src/world/landmark-signs.ts)
+let signMeshes = addSigns(scene, signsOn(D), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 const stationMeshes = addPetrolStations({ scene, stations: petrolStations, osmId: s => D.poi![s.poi].i, heightAt: hAt, maxAnisotropy });
 const signedBuildings = new Set((D.poi ?? []).flatMap(p => (p.b === undefined ? [] : [p.b])));   // the buildings a sign can be on: buildingsChanged plans the signs again only when one of them changed
 
@@ -1087,7 +1089,7 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
   const changed = houses.update(shownHouses.buildings, shownHouses.keys);
   shopfrontMeshes?.dispose(); shopfrontMeshes = addShopfronts(scene, fronts, hAt);
   // planSigns measures every house's door, so only when a building with a sign moved: its sign follows its wall. Each draw has its own atlas, so freeing the old one frees nothing the new one uses
-  if (changed.some(i => signedBuildings.has(i))) { signMeshes?.dispose(); signMeshes = addSigns(scene, planSigns({ ...D, b: shownHouses.buildings }, heightfield, roads, outbuildingDoorsAt, houseStyleAt), maxAnisotropy); }
+  if (changed.some(i => signedBuildings.has(i))) { signMeshes?.dispose(); signMeshes = addSigns(scene, signsOn({ ...D, b: shownHouses.buildings }), maxAnisotropy); }
   shownHouses.keys.forEach((k, i) => { const b = shownHouses.buildings[i], old = was.get(k), moved = !old || !samePoints(old.p, b.p); let at = footprintByKey.get(k); was.delete(k);
     if (!moved && old!.h === b.h) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
     if (at === undefined) footprintByKey.set(k, at = buildings.addFootprint(b.p)); else if (moved) buildings.replaceFootprint(at, b.p);

@@ -1,10 +1,11 @@
-// The village's landmarks, measured off photos: the church, the inn, the houses round Torget, Gamla Bankgården and the
-// sawmill. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
+// The village's landmarks, measured off photos: the church, the inn, the houses round Torget, Gamla Bankgården, the
+// sawmill, the school and the industrial estate. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
 import { withChurchyard } from './churchyard';
 import { type Building, ParkingKind, Surface, type WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './polygon';
+import { SignFace, SignLayout, type SignLook } from './signage';
 
 export const RoofKind = {
   /** two slopes, with its ridge along the longer side and a gable wall at each end */
@@ -27,8 +28,8 @@ export interface LandmarkMass {
 }
 
 /** the wall a sign hangs on or a door is in, in the landmark's own frame: north is v0, west is u0 */
-const SignWall = { NORTH: 'north', SOUTH: 'south', WEST: 'west', EAST: 'east' } as const;
-type SignWall = (typeof SignWall)[keyof typeof SignWall];
+export const SignWall = { NORTH: 'north', SOUTH: 'south', WEST: 'west', EAST: 'east' } as const;
+export type SignWall = (typeof SignWall)[keyof typeof SignWall];
 
 /** A door on a mass's wall: its middle `s` along the wall (the frame's u or v), the wall's own front `out` from the mass, and its foot `y` over the mass's base (m). */
 export interface LandmarkDoor<Name extends string = string> {
@@ -38,6 +39,20 @@ export interface LandmarkDoor<Name extends string = string> {
   out: number;
   y: number;
   w: number;
+}
+
+/** A sign on a landmark: its middle `s` along the wall in the frame and `y` over the mass's base, `out` m from the wall. */
+export interface LandmarkSign<Name extends string = string> {
+  text: string;
+  small?: string;
+  look: SignLook;
+  mass: Name;
+  wall: SignWall;
+  s: number;
+  y: number;
+  w: number;
+  h: number;
+  out?: number;
 }
 
 export interface Landmark<Name extends string = string> {
@@ -58,6 +73,8 @@ export interface Landmark<Name extends string = string> {
   doors?: readonly LandmarkDoor<NoInfer<Name>>[];
   /** things beside it that stop you, as outlines in the frame */
   solids?: readonly (readonly number[])[];
+  /** its own signs, which take the place of the ones its businesses would have (landmark-signs.ts) */
+  signs?: readonly LandmarkSign<NoInfer<Name>>[];
 }
 
 const landmark = <Name extends string>(l: Landmark<Name>) => l;
@@ -77,6 +94,16 @@ const round = ({ u, v, r }: { u: number; v: number; r: number }) =>
     u + r * Math.cos((i * Math.PI) / 4),
     v + r * Math.sin((i * Math.PI) / 4),
   ]).flat();
+
+const board = (colour: number, text: number, layout: SignLayout = SignLayout.FRAME): SignLook => ({
+  board: colour,
+  text,
+  layout,
+  face: SignFace.HEAVY,
+  mark: null,
+  stripes: [],
+});
+const PALE = 0xfff6e2;
 
 /** The lanterns on their posts, one to each side of the church's portal. */
 export const CHURCH_LANTERNS = [
@@ -354,6 +381,198 @@ export const MILL_STACKS = landmark({
   masses: { stacks: box(0, 12.9, -35.5, 0, 2.5) },
 });
 
+// ---------- the school ----------
+/** The low hall's outline, from the entrance round the point and the arc to the yard: u and v in turn. */
+export const SCHOOL_HALL = [
+  16.8, 16.7, 58.9, 16.2, 59.1, 27.3, 57.6, 34.8, 55.6, 38.5, 47.9, 43.3, 39.2, 44.3, 32.2, 41.3, 28.6, 48.4, 19.8,
+  39.9, 16.8, 36,
+];
+/** The things on the yard and by the ball court. */
+export const SCHOOL_HOOPS = [
+  { u: 66, v: 6 },
+  { u: 66, v: 26 },
+];
+export const SCHOOL_TABLES = [
+  { u: 30, v: 9.4, r: 0.9 },
+  { u: 42, v: 9.4, r: 0.9 },
+  { u: 52, v: 9.4, r: 0.9 },
+];
+export const SCHOOL_SLIDE = { u: 47, v: -4, r: 1.2 };
+/**
+ * The school: the long brick house of two storeys along Slättsjövägen, its wing towards the yard, and the low white hall
+ * that ends in a half circle towards the church, with the orange entrance between them.
+ */
+export const SCHOOL = landmark({
+  at: [{ x: -340, z: -95 }],
+  x: -345.6,
+  z: -111.8,
+  angle: 0.1419,
+  main: 'house',
+  masses: {
+    house: box(0, 12.1, 0, 37.8, 6.3, GABLE, 2.7),
+    wing: box(11.3, 37.5, -6.5, 5, 6.1, GABLE, 2.5),
+    entrance: box(9.4, 20, 23.8, 42.3, 5.2),
+    hall: box(16.7, 59.1, 16.2, 48.4, 3.6),
+  },
+  grounds: [
+    { sf: Surface.ASPHALT, p: [12.2, 5.1, 37.6, 5.1, 37.6, -3, 82, -3, 82, 30, 59.4, 30, 59, 16.1, 12.2, 16.6] },
+    // the ball court, and the path from the street to the entrance
+    { sf: Surface.GRAVEL, p: rect(63, 82, 31, 45) },
+    { sf: Surface.PAVING, p: [11.5, 42.4, 19.5, 40.4, 17.6, 45, 16.6, 52, 13.6, 52, 13.4, 45] },
+  ],
+  solids: [...SCHOOL_TABLES.map(round), round(SCHOOL_SLIDE), ...SCHOOL_HOOPS.map(h => round({ ...h, r: 0.15 }))],
+  signs: [
+    {
+      text: 'Skola',
+      look: board(0xd5552b, PALE),
+      mass: 'entrance',
+      wall: SignWall.SOUTH,
+      s: 15.4,
+      y: 4.5,
+      w: 3.4,
+      h: 0.95,
+      out: -2.8,
+    },
+  ],
+});
+
+// ---------- the industrial estate along Källebergsvägen ----------
+/** Stacks of aluminium ingots and crates of castings on the foundry's yard: the middle of each. */
+export const FOUNDRY_INGOTS = [
+  { u: 45, v: 27, r: 0.9 },
+  { u: 45, v: 29.2, r: 0.9 },
+  { u: 45, v: 31.4, r: 0.9 },
+  { u: -4, v: 30, r: 0.9 },
+  { u: -4, v: 32.2, r: 0.9 },
+];
+/** Open skips for scrap: 2.2 by 5 m, their middles. */
+export const FOUNDRY_SKIPS = [
+  { u: -5, v: 50 },
+  { u: -5, v: 57 },
+];
+/** The die-casting foundry: a long dark hall under a low roof, the taller casting hall behind it and the offices in front. */
+export const FOUNDRY = landmark({
+  at: [{ x: -119, z: 931 }],
+  x: -133.3,
+  z: 883.1,
+  angle: 0.2485,
+  main: 'offices',
+  masses: {
+    offices: box(0, 42, 0, 13, 6.2),
+    hall: box(0, 42, 12.6, 60.4, 7, GABLE, 1.6),
+    casting: box(0, 42, 60, 85.8, 9.6),
+  },
+  grounds: [{ sf: Surface.ASPHALT, p: [-13, -9, 53, -9, 54, 15, 49.5, 45, 48.5, 92, -13, 92] }],
+  solids: [...FOUNDRY_INGOTS.map(round), ...FOUNDRY_SKIPS.map(({ u, v }) => rect(u - 1.1, u + 1.1, v - 2.5, v + 2.5))],
+  signs: [
+    {
+      text: 'Pressgjuteriet',
+      look: board(0xb3262c, PALE),
+      mass: 'offices',
+      wall: SignWall.EAST,
+      s: 6.5,
+      y: 5.2,
+      w: 7,
+      h: 0.95,
+    },
+    {
+      text: 'Pressgjuteriet',
+      look: board(0xb3262c, PALE),
+      mass: 'casting',
+      wall: SignWall.WEST,
+      s: 72.9,
+      y: 7.4,
+      w: 11,
+      h: 1.5,
+    },
+  ],
+});
+
+/** The timber on the wood works' yard, as YARD_STACKS. */
+export const WOOD_STACKS = [
+  { u: -6.4, v: 6, rows: 12, cols: 1, high: 3 },
+  { u: -6.4, v: 34, rows: 16, cols: 1, high: 4 },
+] as const;
+/** The wood works next door: two dark red halls side by side. */
+export const WOOD_WORKS = landmark({
+  at: [{ x: -147, z: 1025 }],
+  x: -160.3,
+  z: 989.4,
+  angle: 0.2372,
+  main: 'west',
+  masses: {
+    west: box(0, 22, 0, 63.4, 5.8, GABLE, 2.8),
+    east: box(21.8, 43.4, 0, 63.4, 5.8, GABLE, 2.8),
+  },
+  grounds: [{ sf: Surface.ASPHALT, p: [-12, -8, 52, -8, 57, 70, -12, 70] }],
+  solids: WOOD_STACKS.map(({ u, v, rows }) =>
+    rect(u - PACKAGE.lengthM / 2, u + PACKAGE.lengthM / 2, v - PACKAGE.widthM / 2, v + (rows - 0.5) * PACKAGE.widthM),
+  ),
+  signs: [
+    {
+      text: 'Hyvel & List',
+      look: board(0x2b2f31, PALE),
+      mass: 'east',
+      wall: SignWall.EAST,
+      s: 31.7,
+      y: 4.8,
+      w: 6,
+      h: 0.9,
+    },
+  ],
+});
+
+/** The long dark warehouse south of them. */
+export const WAREHOUSE = landmark({
+  at: [{ x: -180, z: 1152 }],
+  x: -184.8,
+  z: 1093.2,
+  angle: 0.2372,
+  main: 'hall',
+  masses: { hall: box(0, 37.4, 0, 112.3, 8, GABLE, 3.2) },
+  grounds: [{ sf: Surface.ASPHALT, p: [-12, -4, 48, -4, 54, 118, -12, 118] }],
+});
+
+/** The sign works: a low white factory edged in pink with black roofing, a yellow brick office on its north side. */
+export const SIGN_WORKS = landmark({
+  at: [{ x: -79, z: 1214 }],
+  x: -106.2,
+  z: 1191,
+  angle: 0.1185,
+  main: 'factory',
+  masses: {
+    factory: box(0, 60.9, 0, 33.4, 4.4, GABLE, 1.3),
+    south: box(0, 26.5, 33.2, 48, 4.2),
+    store: box(26.3, 44.2, 33.2, 43.7, 4),
+    office: box(12.7, 35.9, -9.4, 0.4, 3.1),
+    fans: box(30, 38, 25, 32, 8.2),
+  },
+  grounds: [{ sf: Surface.ASPHALT, p: rect(-16, -1.8, -4, 49) }],
+  signs: [
+    {
+      text: 'Skyltar',
+      small: 'Dekor & ljus',
+      look: board(0xc4202b, PALE),
+      mass: 'factory',
+      wall: SignWall.WEST,
+      s: 17,
+      y: 4.6,
+      w: 4.4,
+      h: 0.85,
+    },
+    {
+      text: 'Bageri',
+      look: board(0x1d7a3c, PALE),
+      mass: 'south',
+      wall: SignWall.WEST,
+      s: 41,
+      y: 3.5,
+      w: 3,
+      h: 0.7,
+    },
+  ],
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -370,6 +589,11 @@ export const LANDMARKS: readonly Landmark[] = [
   MILL_HOUSE,
   MILL_SOUTH,
   MILL_STACKS,
+  SCHOOL,
+  FOUNDRY,
+  WOOD_WORKS,
+  WAREHOUSE,
+  SIGN_WORKS,
 ];
 
 /** The world point at (u, v) in a landmark's frame. */

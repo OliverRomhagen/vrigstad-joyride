@@ -8,6 +8,7 @@ import {
   BANK_HOUSE,
   CHURCH,
   CHURCH_LANTERNS,
+  FOUNDRY,
   INN,
   INN_TABLES,
   type Landmark,
@@ -22,6 +23,8 @@ import {
   MILL_STORE,
   MILL_TANK,
   massRoofAt,
+  SCHOOL,
+  SIGN_WORKS,
   TORGET_1,
   TORGET_3,
   TORGET_3_WALL,
@@ -29,6 +32,8 @@ import {
   TORGET_8,
   TORGET_9,
   TORGET_9_TABLES,
+  WAREHOUSE,
+  WOOD_WORKS,
   YARD_STACKS,
 } from '#world/landmarks';
 import { drawChurchyard } from './churchyard';
@@ -51,6 +56,7 @@ import {
   TIMBER,
   table,
 } from './landmark-parts';
+import { foundry, school, signWorks, warehouse, woodWorks } from './landmarks-works';
 import type { LitWindows } from './lit-windows';
 import type { Corner } from './shell-face';
 import { INK_CREASE_DEG } from './toon-style';
@@ -922,6 +928,11 @@ const models: readonly (readonly [Landmark, (m: LandmarkModel) => void])[] = [
   [MILL_HOUSE, millHouse],
   [MILL_SOUTH, millSouth],
   [MILL_STACKS, m => stacks(m, 3.4, -34.4, 26, 2, 4)],
+  [SCHOOL, school],
+  [FOUNDRY, foundry],
+  [WOOD_WORKS, woodWorks],
+  [WAREHOUSE, warehouse],
+  [SIGN_WORKS, signWorks],
 ];
 
 export interface LandmarkDeps {
