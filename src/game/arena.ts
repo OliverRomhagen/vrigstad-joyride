@@ -26,6 +26,7 @@ import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
 import { CROUCH_DROP_M } from './player';
 import {
+  ARENA,
   ARENA_COURSES,
   ARENA_LEVEL_RANGE,
   ARENA_LEVELS,
@@ -70,11 +71,6 @@ import type { GunShot } from './sim/toy-guns';
 import type { Tunables } from './sim/tunables';
 import type { GameState } from './state';
 
-/**
- * the arena's middle, where Halmgubben stands (world, m): open ground east of the range's earth bank, out of its line of
- * fire, with no house within 90 m. Its own spot, not one of the range's, so moving the range (#545) leaves it where it is
- */
-export const ARENA = { x: 620, z: 50 };
 /** how far north of Halmgubben the arena puts you, facing him (m) */
 const START_BACK_M = 8;
 /** walking further than this from the arena's middle ends it, and the village comes back (m) */

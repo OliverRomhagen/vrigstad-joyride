@@ -4,8 +4,8 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
-import { ARENA } from '#game/arena';
 import { HOME } from '#game/player';
+import { ARENA } from './arena-stages';
 import { GUN_BENCH, PAVILION } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */

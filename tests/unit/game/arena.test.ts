@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, ARENA_RACK, ARENA_TUNE, Arena, registerArenaTunables } from '#game/arena';
+import { ARENA_RACK, ARENA_TUNE, Arena, registerArenaTunables } from '#game/arena';
 import { type Car, CarMode } from '#game/cars';
 import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
-import { ARENA_STAGES, type ArenaStage } from '#game/sim/arena-stages';
+import { ARENA, ARENA_STAGES, type ArenaStage } from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
