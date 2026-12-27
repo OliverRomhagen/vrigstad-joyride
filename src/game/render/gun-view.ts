@@ -3,6 +3,7 @@
 // one more holder of the hand's (gun-models.ts), a placeholder box for a weapon with none. Rendering only: reads the
 // camera, the weapon held, how far you aim and its kick.
 import * as THREE from 'three';
+import { steadyKickOf } from '#game/sim/gun-feel';
 import { WEAPONS, WeaponId } from '#game/sim/shots';
 import { INK_FLAG } from './ink-flag';
 
@@ -186,6 +187,9 @@ export class GunView {
   // the scale before the fit from the hip and fully aimed (fitScale), for the view they were fitted to: NaN to fit again
   private hipScale = VIEW_SCALE;
   private aimScale = VIEW_SCALE;
+  // the kick the shown gun is also fitted at: the most it builds to with the trigger held (steadyKickOf), so firing
+  // doesn't push it past the walls. Read as the gun is shown: a kick tuned in the console fits it at the next gun
+  private fitKickRad = 0;
   private fitAspect = Number.NaN;
   private fitFov = Number.NaN;
   private fitNear = Number.NaN;
@@ -215,8 +219,9 @@ export class GunView {
     this.holder.visible = on && this.shown !== null;
     if (!this.holder.visible) return;
     if (camera.aspect !== this.fitAspect || camera.fov !== this.fitFov || camera.near !== this.fitNear) {
-      this.hipScale = this.fitScale(camera, 0);
-      this.aimScale = this.fitScale(camera, 1);
+      // still and at its steadiest kick, each as the gun then stands: a fit for one doesn't hold for the other
+      this.hipScale = Math.min(this.fitScale(camera, 0, 0), this.fitScale(camera, 0, this.fitKickRad));
+      this.aimScale = Math.min(this.fitScale(camera, 1, 0), this.fitScale(camera, 1, this.fitKickRad));
       this.fitAspect = camera.aspect;
       this.fitFov = camera.fov;
       this.fitNear = camera.near;
@@ -235,15 +240,15 @@ export class GunView {
     this.holder.rotateX(this.tipRad);
   }
 
-  // The gun's scale before the fit at `aimK`, unkicked: smaller on a narrow screen (narrowK), and for a gun too long
+  // The gun's scale before the fit at `aimK`, kicked by `kickRad`: smaller on a narrow screen (narrowK), and for a gun too long
   // for the room between the near plane and the walls drawn smaller about its fist, by as much as brings its seen back
   // and its far end within reach of both
-  private fitScale(camera: THREE.PerspectiveCamera, aimK: number): number {
+  private fitScale(camera: THREE.PerspectiveCamera, aimK: number, kickRad: number): number {
     const nearestM = camera.near * VIEW_NEAR_K,
       roomK = nearestM / VIEW_FAR_MAX_M; // the least near over far that the fit can keep
     let s = VIEW_SCALE * narrowK(camera.aspect);
     for (let pass = 0; pass < 3; pass++) {
-      this.pose(camera, s, aimK, 0);
+      this.pose(camera, s, aimK, kickRad);
       const { nearM, farM, aheadM } = this;
       // both hold when the back is far enough for the far end, and at least the near plane's margin away
       if (pass > 1 || nearM === Infinity || nearM >= nearestM * Math.max(1, farM / VIEW_FAR_MAX_M)) break;
@@ -362,6 +367,8 @@ export class GunView {
     this.weapon = weapon;
     this.sight = null;
     this.fitAspect = Number.NaN; // the new gun is fitted on its first frame
+    const held = weapon ? WEAPONS.find(w => w.id === weapon) : undefined;
+    this.fitKickRad = held ? steadyKickOf(held) : 0;
     const shown = this.shown;
     if (!shown || !weapon) return;
     shown.quaternion.copy(TO_VIEW);

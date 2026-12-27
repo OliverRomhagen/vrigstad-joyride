@@ -364,8 +364,8 @@ export interface PickadollDeps {
   $(id: string): HTMLElement;
   coarse: boolean;
   /**
-   * the body you play, times a grown-up's size, as it is drawn now: EPA-lillebror is smaller on foot, his shots leave
-   * his own barrel, and a small body is thrown about more by a kick
+   * the body you play, times a grown-up's size, as its own rules size it now (EPA-lillebror's lab), which its model is
+   * drawn at: he is smaller on foot, his shots leave his own barrel, and a small body is thrown about more by a kick
    */
   readonly bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
