@@ -305,6 +305,19 @@ describe('walking with the wand (#1906)', () => {
     expect(far.dragged).toBe(false);
   });
 
+  it("doesn't count your cat lost when you hold the feather up, out of its chase, with it far back (#2397)", () => {
+    const w = settled();
+    steerWand(w, at, 0, (0.05 - w.aimArmRad) / WAND_TILT_RAD_PER_PX, 0); // the wand raised to about level
+    play(w, 1);
+    expect(w.toyY).toBeGreaterThan(0.3); // dangled
+    w.dragged = true; // you walked, and stopped, your cat 6 m back
+    w.cat.x = w.toy.x;
+    w.cat.z = w.toy.z + 6;
+    play(w, 4);
+    expect(w.lost).toBe(false);
+    expect(w.dragged).toBe(false);
+  });
+
   it('runs the cat after a feather dragged along the ground, even resting, and as fast as it goes', () => {
     const { cat } = colony(),
       w = startWand(cat, { x: 0, z: 0 }, 0);

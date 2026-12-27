@@ -287,8 +287,8 @@ export function moveToy(w: WandPlay, player: Point & { h: number }, dt: number, 
   )
     w.dragged = false; // the feather has settled and it is upon it
   else if (w.dragged && w.stoppedS > WAND_CHASE_AFTER_S) {
-    w.dragged = false; // it gave up: lost behind a wall or the water, or near but the feather out of its reach, and plays on
-    w.lost = Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z) > WAND_LOST_M;
+    w.dragged = false; // it gave up: lost behind a wall or the water; or near, or the feather held up out of its chase, and plays on
+    w.lost = w.toyY <= WAND_CATCH_UP_M && Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z) > WAND_LOST_M;
   }
   // still coming after it, the cat isn't bored, and pounces at it when it gets there
   w.stillS = ms > TOY_MOVING_MS || w.dragged ? 0 : w.stillS + dt;
