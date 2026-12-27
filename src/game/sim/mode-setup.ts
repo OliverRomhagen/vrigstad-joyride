@@ -41,6 +41,8 @@ export interface PickField extends FieldBase {
   readonly firstHint?: string;
   /** said with nothing picked */
   readonly emptyHint?: string;
+  /** its options are items the game can show in 3D (a gun), in a box under them, the one last pressed or focused */
+  readonly showsItems?: boolean;
 }
 
 /** One of a level's sliders: a number between min and max, in steps. */
@@ -72,6 +74,81 @@ export interface LevelField extends FieldBase {
 
 export type SetupField = ChoiceField | PickField | LevelField;
 
+/** What a mark on a setup's map stands for: its look on the map. */
+export const MapMarkKind = {
+  /** cover taller than a man: a solid bar */
+  FULL_COVER: 'full-cover',
+  /** cover to crouch behind: a hatched bar, told apart by its pattern as well as its colour */
+  LOW_COVER: 'low-cover',
+  /** something on the grounds that isn't cover, such as the arena's rack: an outline with its label */
+  FIXTURE: 'fixture',
+  /** where you start, facing up the map */
+  START: 'start',
+  /** someone against you: a numbered disc, with their lane when they move */
+  FOE: 'foe',
+} as const;
+type MapMarkKind = (typeof MapMarkKind)[keyof typeof MapMarkKind];
+
+/**
+ * One mark on a setup's map, in metres seen from where you start: `across` to your right, `ahead` away from you, so
+ * the map is drawn from your end with you at the bottom.
+ */
+export interface MapMark {
+  readonly kind: MapMarkKind;
+  readonly across: number;
+  readonly ahead: number;
+  /** its size across and ahead before it is turned (m); a start's and a foe's are left to the map */
+  readonly width?: number;
+  readonly depth?: number;
+  /** degrees clockwise on the map */
+  readonly turn?: number;
+  /** a foe's number, the same as their roster row's */
+  readonly n?: number;
+  /** how far a foe moves either side of their spot, across (m) */
+  readonly lane?: number;
+  /** what a fixture is called on the map */
+  readonly label?: string;
+}
+
+/** A setup's map: what stands where for the picks now. */
+export interface SetupMap {
+  /** the map in a few words, for a screen reader: who and how much cover */
+  readonly label: string;
+  /** a line under it */
+  readonly caption?: string;
+  /** what it takes in (m): the marks with a margin */
+  readonly across: readonly [number, number];
+  readonly ahead: readonly [number, number];
+  readonly marks: readonly MapMark[];
+}
+
+/** One measure on a roster row: a share for its bar, and the word for it, which says it without the bar. */
+export interface RosterStat {
+  readonly label: string;
+  /** 0 to 1 */
+  readonly share: number;
+  readonly text: string;
+}
+
+/** One of those against you, as the roster lists them. */
+export interface RosterRow {
+  /** their number, the same as on the map */
+  readonly n: number;
+  /** what tells them apart first, such as the gun they hold */
+  readonly label: string;
+  /** the label's language when it isn't English */
+  readonly lang?: string;
+  /** how they move, in words */
+  readonly move: string;
+  readonly stats: readonly RosterStat[];
+}
+
+/** What a setup shows beside its fields for the picks now: a map of the grounds and who is on them. */
+export interface SetupPreview {
+  readonly map?: SetupMap;
+  readonly roster?: readonly RosterRow[];
+}
+
 /** A mode's setup: its title, its fields in order, the command Start runs and what its button says. */
 export interface ModeSetup {
   readonly title: string;
@@ -79,6 +156,14 @@ export interface ModeSetup {
   readonly command: string;
   readonly start: string;
   readonly fields: readonly SetupField[];
+  /**
+   * The map and roster for the picks now, asked again as they change; left out, the screen is its fields alone. A
+   * function, where the rest is data, as what it shows follows every field at once (a squad at a level, on a course)
+   */
+  readonly preview?: (values: SetupValues) => SetupPreview;
+  /** on a narrow screen, where the map and the roster go among the fields: after the field with this id */
+  readonly mapAfter?: string;
+  readonly rosterAfter?: string;
 }
 
 /** What a field holds: a choice's option id, a pick's option ids, a level's slider values by slider id. */

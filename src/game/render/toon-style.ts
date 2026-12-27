@@ -178,6 +178,8 @@ export class ToonStyle {
   private readonly makeScreenInk: MakeScreenInk | null;
   private readonly lap: ((section: PerfSection) => void) | null; // see the constructor
   private screenInk: ScreenInk | null = null;
+  // what dispose undoes: each listener this style put on a material or geometry that outlives it, with its target
+  private readonly hooks: { target: THREE.EventDispatcher<{ dispose: object }>; listener: () => void }[] = [];
   private screenInkCamera: THREE.Camera | null = null;
   // set when the pass threw while it was built, drawn or freed: the world is then drawn plainly, without ink, rather than
   // failing every frame. The meshes have no lines to fall back on, as they were left out for the pass. A shader that
@@ -464,6 +466,24 @@ export class ToonStyle {
       edges.dispose();
     };
     source.addEventListener('dispose', dispose);
+    this.hooks.push({ target: source, listener: dispose });
+  }
+
+  /**
+   * Lets go of what it made, for a style that goes before the meshes it drew (a preview's, render/gun-preview.ts): its
+   * listeners on their shared materials and geometry, which would keep its toon copies and lines alive, and those copies,
+   * lines, gradients and the ink's material. The game's own style lives as long as the page and never calls it.
+   */
+  dispose() {
+    for (const { target, listener } of this.hooks.splice(0)) {
+      target.removeEventListener('dispose', listener);
+      listener();
+    }
+    for (const g of this.gradients.values()) g.dispose();
+    this.gradients.clear();
+    for (const g of this.sharedInk.values()) g.dispose();
+    this.sharedInk.clear();
+    this.inkMaterial.dispose();
   }
 
   private scaleLight(light: THREE.Light, scale: number) {
@@ -539,7 +559,9 @@ export class ToonStyle {
     // the relief's strength. Only the ground's, so every other toon copy keeps the default as before; copied, since
     // setValues would hand the toon copy the source's own Vector2
     if (finish === 'ground') toon.normalScale.copy(source.normalScale);
-    source.addEventListener('dispose', () => toon.dispose());
+    const dispose = () => toon.dispose();
+    source.addEventListener('dispose', dispose);
+    this.hooks.push({ target: source, listener: dispose });
     return toon;
   }
 }

@@ -899,7 +899,7 @@ export function buildGunsAhead(later: (next: () => void) => void) {
 }
 
 // the glass the paintballs wait in, shared by every gun: named so the toon style gives it glass's bands (finishOf)
-const glassMat = new THREE.MeshLambertMaterial({
+export const glassMat = new THREE.MeshLambertMaterial({
   name: 'gun-glass',
   color: col(GUN_GLASS),
   transparent: true,

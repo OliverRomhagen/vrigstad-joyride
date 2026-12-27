@@ -391,6 +391,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 :is(.workshop, #look) > * { pointer-events: auto; }
 .workshop .g-view, #look .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
 .workshop .g-live, .workshop .g-sr, #look .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, and better or worse beside a stat's colour, for screen readers */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* text for screen readers only, for the Svelte screens (ui/): a hint, a colon between a label and its word */
 .workshop:focus { outline: none; }   /* the screen itself takes the focus only when no choice can: its plates show where you are */
 :is(.workshop, #look) button { font: inherit; color: inherit; cursor: pointer; }
 :is(.workshop, #look) button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }

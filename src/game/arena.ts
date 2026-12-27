@@ -32,6 +32,8 @@ import {
   ARENA_SETUP_FIRST,
   ARENA_SQUADS,
   ARENA_STAGES,
+  type ArenaCourseId,
+  type ArenaSquadId,
   type ArenaStage,
   type ArenaStageId,
   BOT_WEAPONS,
@@ -41,7 +43,18 @@ import {
 } from './sim/arena-stages';
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
-import { type ModeSetup, NONE_PICKED, SetupFieldKind, type SetupValues } from './sim/mode-setup';
+import {
+  type MapMark,
+  MapMarkKind,
+  type ModeSetup,
+  NONE_PICKED,
+  type RosterRow,
+  type RosterStat,
+  SetupFieldKind,
+  type SetupMap,
+  type SetupPreview,
+  type SetupValues,
+} from './sim/mode-setup';
 import { NavGrid } from './sim/nav-grid';
 import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
 import type { Pickup } from './sim/pickups';
@@ -464,6 +477,112 @@ function itemName(id: string): string {
   return WEAPONS.find(w => w.id === id)?.name ?? (id === SHOVEL.id ? SHOVEL.name : id);
 }
 
+/** the margin round what the setup's map takes in (m) */
+const MAP_MARGIN_M = 2;
+/** a roster's health bar is full at this (HP): three times the arena's usual Halmgubbe */
+const ROSTER_FULL_HP = 300;
+/** a roster's words for a share: at or over the first, the first word, and so on down (accuracy, aggression) */
+const AIM_WORDS: readonly (readonly [number, string])[] = [
+  [0.7, 'sharp'],
+  [0.4, 'fair'],
+  [0, 'wild'],
+];
+const RATE_WORDS: readonly (readonly [number, string])[] = [
+  [0.7, 'quick'],
+  [0.4, 'steady'],
+  [0, 'slow'],
+];
+const wordFor = (words: readonly (readonly [number, string])[], share: number) =>
+  words.find(([at]) => share >= at)?.[1] ?? '';
+
+/** How a Halmgubbe at `mobility` moves, in the roster's words. */
+function moveWords(mobility: number): string {
+  if (mobility <= 0) return 'Stands still';
+  if (mobility < 0.5) return 'Steps side to side';
+  return mobility < 1 ? 'Strafes' : 'Strafes at a jog';
+}
+
+/**
+ * The setup screen's map of `course` with `squad` on it, from where the arena puts you: you face south, so your right
+ * is west and ahead is south (mode-setup.ts MapMark). The squad stands where spawnBot would put them.
+ */
+function arenaMap(course: ArenaCourseId, squad: ArenaSquadId): SetupMap {
+  const marks: MapMark[] = [{ kind: MapMarkKind.START, across: 0, ahead: 0 }],
+    view = (east: number, south: number) => ({ across: -east, ahead: south + START_BACK_M }),
+    rack = OBSTACLE_SIZE[ObstacleKind.RACK],
+    obstacles = ARENA_COURSES[course].obstacles,
+    bots: readonly StageBot[] = ARENA_SQUADS[squad].bots;
+  marks.push({
+    kind: MapMarkKind.FIXTURE,
+    ...view(RACK_AT.x - ARENA.x, RACK_AT.z - ARENA.z),
+    width: rack.hx * 2,
+    depth: rack.hz * 2,
+    label: 'Rack',
+  });
+  for (const o of obstacles) {
+    const size = OBSTACLE_SIZE[o.kind];
+    marks.push({
+      kind: o.kind === ObstacleKind.WALL ? MapMarkKind.FULL_COVER : MapMarkKind.LOW_COVER,
+      ...view(o.east, o.south),
+      width: size.hx * 2,
+      depth: size.hz * 2,
+      turn: o.turn, // a turn's long side runs along (cos, sin) of east and south, which the map's flip keeps
+    });
+  }
+  const unplaced = bots.filter(b => !spotOf(b)).length;
+  let row = 0;
+  bots.forEach((b, i) => {
+    const at = spotOf(b) ?? homeOf(row++, unplaced);
+    marks.push({
+      kind: MapMarkKind.FOE,
+      ...view(at.x - ARENA.x, at.z - ARENA.z),
+      n: i + 1,
+      lane: (b.mobility ?? 0) * STRAFE_HALF_M,
+    });
+  });
+  let [minA, maxA, minH, maxH] = [0, 0, 0, 0];
+  for (const m of marks) {
+    const r = Math.max(m.width ?? 0, m.depth ?? 0) / 2 + (m.lane ?? 0);
+    minA = Math.min(minA, m.across - r);
+    maxA = Math.max(maxA, m.across + r);
+    minH = Math.min(minH, m.ahead - r);
+    maxH = Math.max(maxH, m.ahead + r);
+  }
+  const cover = obstacles.length;
+  return {
+    label: `${bots.length} ${bots.length === 1 ? 'Halmgubbe' : 'Halmgubbar'}, ${cover ? `${cover} pieces of cover` : 'no cover'}`,
+    caption: 'You start at the bottom, facing them; the rack is behind you.',
+    across: [minA - MAP_MARGIN_M, maxA + MAP_MARGIN_M],
+    ahead: [minH - MAP_MARGIN_M, maxH + MAP_MARGIN_M],
+    marks,
+  };
+}
+
+/** The setup screen's roster of `squad` at a level: each as spawnBot would arm him, his numbers as the level scales them. */
+function arenaRoster(squad: ArenaSquadId, aim: number, rate: number, health: number): RosterRow[] {
+  return ARENA_SQUADS[squad].bots.map((spec: StageBot, i) => {
+    const b = scaledBot(spec, aim, rate, health),
+      given = BOT_WEAPONS.find(w => w === b.weapon),
+      accuracy = b.accuracy ?? (given === undefined ? undefined : BOT_ARMED_ACCURACY),
+      aggression = b.aggression ?? accuracy,
+      hp = b.health ?? ARENA_TUNE.BOT_HP,
+      shoots: RosterStat[] =
+        accuracy === undefined
+          ? [{ label: 'Aim', share: 0, text: "doesn't shoot back" }]
+          : [
+              { label: 'Aim', share: accuracy, text: wordFor(AIM_WORDS, accuracy) },
+              { label: 'Fire rate', share: aggression ?? 0, text: wordFor(RATE_WORDS, aggression ?? 0) },
+            ];
+    return {
+      n: i + 1,
+      label: itemName(given ?? WeaponId.PICKADOLL),
+      lang: 'sv', // the guns' names are Swedish
+      move: moveWords(b.mobility ?? 0),
+      stats: [...shoots, { label: 'Health', share: Math.min(1, hp / ROSTER_FULL_HP), text: `${hp} HP` }],
+    };
+  });
+}
+
 /**
  * `b` at a level: his accuracy and aggression (his accuracy when his stage gives none) times `aim` and `rate`, at most 1,
  * and his health times `health`. At Normal he is as written, so a copy of the grounds reads as the stage does
@@ -816,6 +935,9 @@ export class Arena {
       title: 'The arena',
       command: `arena ${ARENA_PLAY}`,
       start: 'Into the round',
+      preview: values => this.preview(values),
+      mapAfter: SetupField.COURSE,
+      rosterAfter: SetupField.SQUAD,
       fields: [
         { kind: SetupFieldKind.CHOICE, id: SetupField.COURSE, label: 'Course', options: optionsOf(ARENA_COURSES) },
         { kind: SetupFieldKind.CHOICE, id: SetupField.SQUAD, label: 'Squad', options: optionsOf(ARENA_SQUADS) },
@@ -843,6 +965,7 @@ export class Arena {
           })), // the guns' names are Swedish, the shovel's English
           firstHint: 'in your hands',
           emptyHint: 'Nothing: bare hands.',
+          showsItems: true,
         },
         {
           kind: SetupFieldKind.LEVEL,
@@ -861,6 +984,25 @@ export class Arena {
           ],
         },
       ],
+    };
+  }
+
+  /** The setup screen's map and roster for the picks now; a pick it doesn't know is the first setup's. */
+  private preview(values: SetupValues): SetupPreview {
+    const course = values[SetupField.COURSE],
+      squad = values[SetupField.SQUAD],
+      level = values[SetupField.LEVEL],
+      factors = typeof level === 'object' && !Array.isArray(level) ? (level as Readonly<Record<string, number>>) : {},
+      courseId = typeof course === 'string' && Object.hasOwn(ARENA_COURSES, course) ? course : ARENA_SETUP_FIRST.course,
+      squadId = typeof squad === 'string' && Object.hasOwn(ARENA_SQUADS, squad) ? squad : ARENA_SETUP_FIRST.squad;
+    return {
+      map: arenaMap(courseId as ArenaCourseId, squadId as ArenaSquadId),
+      roster: arenaRoster(
+        squadId as ArenaSquadId,
+        factors[LevelSlider.AIM] ?? 1,
+        factors[LevelSlider.RATE] ?? 1,
+        factors[LevelSlider.HEALTH] ?? 1,
+      ),
     };
   }
 

@@ -4,10 +4,10 @@
 // look follows the pause menu's.
 import Fish from '@lucide/svelte/icons/fish';
 import Package from '@lucide/svelte/icons/package';
-import X from '@lucide/svelte/icons/x';
 import type { Component } from 'svelte';
 import { CAT_TREAT } from '#game/cats';
 import { CLOSE_KEY, INVENTORY_KEY, type InventoryRow, type InventoryScreen } from '#game/inventory-screen.svelte';
+import ScreenCard from './ScreenCard.svelte';
 
 const { screen }: { screen: InventoryScreen } = $props();
 
@@ -60,98 +60,51 @@ function focusFirst(el: HTMLElement) {
 }
 </script>
 
-<div class="backdrop" role="dialog" aria-modal="true" aria-labelledby="inventory-t">
-  <div class="plate card" {@attach focusFirst}>
-    <div class="head">
-      <h2 id="inventory-t">Bag</h2>
-      <button
-        type="button"
-        class="close"
-        aria-label="Close"
-        title="Close ({INVENTORY_KEY.LABEL} or {CLOSE_KEY.LABEL})"
-        onclick={() => screen.close()}
-      >
-        <X size="22" aria-hidden="true" />
-      </button>
-    </div>
-    <ul class="grid" style:--columns={COLUMNS}>
-      {#each screen.rows as row (row.id)}
-        {@const Icon = ICONS[row.id] ?? Package}
-        <!-- one button per item, keyed, so focus stays on it after a press -->
-        <li>
-          <button
-            type="button"
-            class={{ slot: true, held: row.isHeld }}
-            aria-label={nameOf(row)}
-            aria-pressed={row.canHold ? row.isHeld : undefined}
-            onclick={() => press(row)}
-            onpointerenter={() => (hovered = row.id)}
-            onpointerleave={() => (hovered = null)}
-            onfocus={() => focus(row.id)}
-            onblur={() => (focused = null)}
-          >
-            <Icon size="28" aria-hidden="true" />
-            {#if row.count !== null}
-              <span class="count" aria-hidden="true">{row.count}</span>
-            {/if}
-          </button>
-        </li>
-      {/each}
-      {#each emptySlots as slot (slot)}
-        <li class="empty" aria-hidden="true"></li>
-      {/each}
-    </ul>
-    <p class="caption">
-      <span aria-live="polite">{screen.note}</span>
-      {#if !screen.note}
-        <span aria-hidden="true">{hint}</span>
-      {/if}
-    </p>
-  </div>
-</div>
+<ScreenCard
+  title="Bag"
+  titleId="inventory-t"
+  closeLabel="Close"
+  closeTitle="Close ({INVENTORY_KEY.LABEL} or {CLOSE_KEY.LABEL})"
+  onclose={() => screen.close()}
+  width={340}
+  {focusFirst}
+>
+  <ul class="grid" style:--columns={COLUMNS}>
+    {#each screen.rows as row (row.id)}
+      {@const Icon = ICONS[row.id] ?? Package}
+      <!-- one button per item, keyed, so focus stays on it after a press -->
+      <li>
+        <button
+          type="button"
+          class={{ slot: true, held: row.isHeld }}
+          aria-label={nameOf(row)}
+          aria-pressed={row.canHold ? row.isHeld : undefined}
+          onclick={() => press(row)}
+          onpointerenter={() => (hovered = row.id)}
+          onpointerleave={() => (hovered = null)}
+          onfocus={() => focus(row.id)}
+          onblur={() => (focused = null)}
+        >
+          <Icon size="28" aria-hidden="true" />
+          {#if row.count !== null}
+            <span class="count" aria-hidden="true">{row.count}</span>
+          {/if}
+        </button>
+      </li>
+    {/each}
+    {#each emptySlots as slot (slot)}
+      <li class="empty" aria-hidden="true"></li>
+    {/each}
+  </ul>
+  <p class="caption">
+    <span aria-live="polite">{screen.note}</span>
+    {#if !screen.note}
+      <span aria-hidden="true">{hint}</span>
+    {/if}
+  </p>
+</ScreenCard>
 
 <style>
-.backdrop {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: rgba(12, 18, 16, 0.55);
-}
-.card {
-  box-sizing: border-box;
-  width: min(100%, 340px);
-  max-height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 12px 16px 14px 20px;
-  border-top: 6px solid var(--gold);
-}
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-h2 {
-  margin: 0;
-  font: 700 34px / 1 var(--display);
-  text-transform: uppercase;
-  letter-spacing: -0.02em;
-}
-.close {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--dim);
-  cursor: pointer;
-}
 .grid {
   display: grid;
   grid-template-columns: repeat(var(--columns), 1fr);
@@ -200,8 +153,7 @@ h2 {
   font: 500 14px var(--body);
   color: var(--dim);
 }
-.slot:focus-visible,
-.close:focus-visible {
+.slot:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 1px;
 }
@@ -209,29 +161,11 @@ h2 {
   .slot:hover {
     background: rgba(244, 241, 230, 0.1);
   }
-  .close:hover {
-    color: var(--ink);
-  }
-}
-@media (pointer: coarse) {
-  .close {
-    width: 44px;
-    height: 44px;
-  }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .card {
-    animation: rise 160ms ease-out;
-  }
   .slot:active {
     transform: scale(0.95);
     transition: transform 80ms ease-out;
-  }
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
   }
 }
 </style>

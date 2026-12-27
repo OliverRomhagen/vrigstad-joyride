@@ -10,6 +10,24 @@ import { type ModeSetup, type SetupValue, type SetupValues, setupLine } from './
 
 /** The key that closes it, as Cancel's title names it. */
 export const SETUP_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
+/** The keys that press Start from a field (a radio, a checkbox, a slider), as a form's Enter would. */
+const SETUP_START_CODES: readonly string[] = ['Enter', 'NumpadEnter'];
+
+/** A box that shows an item in 3D: what the page hands the screen for a pick of items (render/gun-preview.ts). */
+export interface ItemPreview {
+  /** shows `item`; whether it has a model to show */
+  show(item: string | null): boolean;
+  stop(): void;
+}
+
+/**
+ * Whether Enter on `target` presses Start: on a choice or a slider, as a form's Enter would, but not on a pick's box,
+ * where someone ticking with Space may press Enter out of habit before they are done.
+ */
+function isStartField(target: EventTarget | null): boolean {
+  const el = target as HTMLInputElement | null;
+  return el?.tagName === 'INPUT' && el.type !== 'checkbox';
+}
 
 export interface ModeSetupScreenDeps {
   root: Pick<HTMLElement, 'hidden'>; // #mode-setup, which the view is mounted into
@@ -19,6 +37,8 @@ export interface ModeSetupScreenDeps {
   readonly input: Pick<Input, 'releaseKeys'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
   run(line: string): Outcome; // Start's command
+  /** starts a 3D box in `host` for a pick of items; left out, a pick shows none */
+  startItemPreview?: (host: HTMLElement) => ItemPreview;
 }
 
 export class ModeSetupScreen {
@@ -31,6 +51,11 @@ export class ModeSetupScreen {
   note = $state('');
   private readonly g: ModeSetupScreenDeps;
   private pausedBefore = false;
+
+  /** a 3D box for a pick of items, in `host`, or null when the page gives none */
+  startItemPreview(host: HTMLElement): ItemPreview | null {
+    return this.g.startItemPreview?.(host) ?? null;
+  }
 
   constructor(g: ModeSetupScreenDeps) {
     this.g = g;
@@ -66,6 +91,7 @@ export class ModeSetupScreen {
     const { root, game, canvas, panels } = this.g;
     root.hidden = true;
     this.isOpen = false;
+    this.setup = null; // the view goes with it, and its 3D box with its WebGL context, until the next open
     for (const el of this.g.behind) el.inert = false;
     game.paused = this.pausedBefore;
     canvas.focus();
@@ -90,12 +116,15 @@ export class ModeSetupScreen {
     else this.note = outcome.text;
   };
 
-  /** Sees each key first while open: Esc closes it; the game's keys wait. */
+  /** Sees each key first while open: Esc closes it, Enter in a field starts; the game's keys wait. */
   private takeKey = (e: KeyboardEvent): boolean => {
     if (!this.isOpen) return false;
     if (e.code === SETUP_CLOSE_KEY.CODE && !e.repeat) {
       e.preventDefault();
       this.close();
+    } else if (SETUP_START_CODES.includes(e.code) && !e.repeat && isStartField(e.target)) {
+      e.preventDefault(); // on a button or Advanced, Enter stays theirs
+      this.start();
     }
     return true; // Tab still moves between the buttons: the key isn't prevented
   };

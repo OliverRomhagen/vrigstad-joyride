@@ -685,6 +685,32 @@ describe('arena', () => {
       for (const o of 'options' in f ? f.options : f.levels) expect(o.id).toMatch(/^[^\s,]+$/);
   });
 
+  it("previews the picks: the course and squad on a map from your end, and each at the level's numbers", () => {
+    const { commands, opened } = setup({ melee: false });
+    commands.execute('arena setup');
+    const { setup: arenaSetup } = opened[0]!;
+    const armed = arenaSetup.preview!({ course: 'cover', squad: 'armed', level: { aim: 1, rate: 1, health: 1 } });
+    const marks = armed.map!.marks;
+    expect(marks.filter(m => m.kind === 'foe')).toHaveLength(5);
+    expect(marks.filter(m => m.kind === 'full-cover' || m.kind === 'low-cover')).toHaveLength(6);
+    // the sniper 14 m south of the middle stands 22 m ahead of you, and east is to your left as you face south
+    expect(marks.find(m => m.n === 1)).toMatchObject({ across: -0, ahead: 22, lane: 0 });
+    expect(marks.find(m => m.n === 2)).toMatchObject({ across: 3, ahead: 9 });
+    expect(marks.find(m => m.kind === 'start')).toMatchObject({ across: 0, ahead: 0 });
+    expect(armed.map!.ahead[1]).toBeGreaterThan(22);
+    expect(armed.map!.label).toBe('5 Halmgubbar, 6 pieces of cover');
+    expect(armed.roster!.map(r => r.label)).toEqual(['Älgstudsare', 'Kpisten', 'Hagelbössa', 'Luftgevär', 'Minigun']);
+    expect(armed.roster![0]!.stats.map(s => s.text)).toEqual(['sharp', 'slow', '100 HP']);
+    const hard = arenaSetup.preview!({
+      course: 'open',
+      squad: 'halmgubben',
+      level: { aim: 1.3, rate: 1.3, health: 1.5 },
+    });
+    expect(hard.map!.label).toBe('1 Halmgubbe, no cover');
+    expect(hard.roster![0]).toMatchObject({ label: 'Pickadoll', move: 'Stands still' });
+    expect(hard.roster![0]!.stats.map(s => s.text)).toEqual(["doesn't shoot back", '150 HP']);
+  });
+
   it('leaves the arena off when the setup screen cannot open', () => {
     const { arena, commands } = setup({ screenBusy: true });
     expect(commands.execute('arena setup')).toMatchObject({ ok: false });
