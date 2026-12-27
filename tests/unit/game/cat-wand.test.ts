@@ -315,7 +315,24 @@ describe('walking with the wand (#1906)', () => {
     w.cat.z = w.toy.z + 6;
     play(w, 4);
     expect(w.lost).toBe(false);
-    expect(w.dragged).toBe(false);
+    expect(w.dragged).toBe(true); // held up, its give-up doesn't count down: it plays on
+  });
+
+  it('gives your cat its whole time to come up when you lower the feather late, before it counts as lost (#2397)', () => {
+    const w = settled(),
+      low = w.aimArmRad;
+    steerWand(w, at, 0, (0.05 - w.aimArmRad) / WAND_TILT_RAD_PER_PX, 0); // the wand raised to about level
+    play(w, 1);
+    w.dragged = true; // you walked, and stopped, your cat 6 m back
+    w.cat.x = w.toy.x;
+    w.cat.z = w.toy.z + 6;
+    play(w, 2.5); // held up a while
+    steerWand(w, at, 0, (low - w.aimArmRad) / WAND_TILT_RAD_PER_PX, 0); // and lowered
+    play(w, 1);
+    expect(w.toyY).toBeLessThanOrEqual(0.15); // low enough to chase again
+    expect(w.lost).toBe(false); // over 3 s since you stopped, but not 3 s it could chase
+    play(w, 2.5); // it still doesn't come: held up after all
+    expect(w.lost).toBe(true);
   });
 
   it('runs the cat after a feather dragged along the ground, even resting, and as fast as it goes', () => {

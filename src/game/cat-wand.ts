@@ -278,7 +278,9 @@ export function moveToy(w: WandPlay, player: Point & { h: number }, dt: number, 
     mz = w.toy.z - w.was.z,
     ms = Math.hypot(mx, mz, w.toyY - wasY) / dt;
   w.toyMs = Math.hypot(mx, mz) / dt;
-  w.stoppedS = walking ? 0 : w.stoppedS + dt;
+  // the give-up counts only while the feather is low enough to chase: held up, the cat watches, and lowered late it
+  // still gets its full time to come up before it counts as lost
+  w.stoppedS = walking ? 0 : w.toyY <= WAND_CATCH_UP_M ? w.stoppedS + dt : w.stoppedS;
   if (walking) w.dragged = true;
   else if (
     w.dragged &&
