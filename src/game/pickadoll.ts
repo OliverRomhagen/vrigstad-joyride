@@ -344,6 +344,7 @@ type FlyingShot = Shot & {
   flare?: Readonly<ShotFlare>; // a look and sound of its own, instead of its weapon's
   isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
   fromToy: boolean;
+  hitsPlanes: boolean; // yours, from your RC plane's guns: only those count as hits on another player's plane (toyShotHits)
   isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
 };
 
@@ -1569,7 +1570,7 @@ export class Pickadoll {
         fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
       }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
-      if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+      if (s.hitsPlanes && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
         if (s.burnS !== undefined) this.g.sounds.missile(s, false); // its motor goes with it
         s.homing = s.burnS = s.flare = undefined; // a missile's or its shard's: the next to fire it has its own look
         s.isShard = false;
@@ -1684,6 +1685,8 @@ export class Pickadoll {
    * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room. `from` is the car it leaves, which it
    * passes through: a bass box's (lab crews). With a `flare` it has a look of its own: its streak, and a puff where it starts.
    * With a `flight` it flies as an RC toy's missile: on its motor without falling for its burnS, homing as it says.
+   * Only with `hitsPlanes` (yours, from your RC plane's guns) can it hit another player's plane: the fights are between
+   * planes, and a hit is checked against the shooter's plane's guns (net/toy-fights.ts).
    */
   fireFrom(
     shot: Readonly<GunShot>,
@@ -1694,6 +1697,7 @@ export class Pickadoll {
     from: RenderedCar | null = null,
     flare: Readonly<ShotFlare> | null = null,
     flight: Readonly<MissileFlight> | null = null,
+    hitsPlanes = false,
   ) {
     if (!hasRoomFor(this.shots.length, this.othersInAir, isMine, SHOTS_MAX)) return;
     const s = this.spareShots.pop() ?? {
@@ -1704,6 +1708,7 @@ export class Pickadoll {
       sizeK,
       isMine,
       fromToy: true,
+      hitsPlanes: false,
       isTracer: false,
     };
     s.x = shot.x;
@@ -1728,6 +1733,7 @@ export class Pickadoll {
     s.homing = flight?.homing;
     s.burnS = flight?.burnS;
     s.fromToy = from === null; // an RC toy's guns are on no car; a bass box's shots leave the car it stands on
+    s.hitsPlanes = s.fromToy && hitsPlanes;
     s.isTracer = false;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
@@ -2099,6 +2105,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        hitsPlanes: false,
         isTracer: false,
       };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
@@ -2117,6 +2124,7 @@ export class Pickadoll {
       s.sizeK = 1;
       s.isMine = true;
       s.fromToy = false;
+      s.hitsPlanes = false;
       s.isTracer = isTracer;
       this.shots.push(s);
       if ('hook' in weapon) {
@@ -2281,6 +2289,7 @@ export class Pickadoll {
           sizeK: 1,
           isMine: true,
           fromToy: false,
+          hitsPlanes: false,
           isTracer: false,
         },
         a = ((k + rnd() * SHARD_JITTER) / n) * Math.PI * 2,
@@ -2308,6 +2317,7 @@ export class Pickadoll {
       c.from = s.from; // through the car the box stands on, as its shot went: none splat it, nor anger its crew
       c.isShard = true;
       c.fromToy = s.fromToy;
+      c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
       c.sizeK = s.sizeK * SHARD_SIZE_K;
       c.isMine = s.isMine;
@@ -2328,6 +2338,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        hitsPlanes: false,
         isTracer: false,
       };
       scatterSpeed(s, rnd, c);
@@ -2344,6 +2355,7 @@ export class Pickadoll {
       c.sizeK = s.sizeK;
       c.isMine = s.isMine;
       c.fromToy = s.fromToy;
+      c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
       if (!c.isMine) this.othersInAir++;
       this.shots.push(c);

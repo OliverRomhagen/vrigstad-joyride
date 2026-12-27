@@ -33,7 +33,16 @@ import {
   toCarFrame,
 } from './snapshots';
 import { isHitsOn, ToyFights } from './toy-fights';
-import { BuildSender, MAX_SEATS, pickSeat, seatHolder, type ToyCarState, type ToyPlaneState, type Toys } from './toys';
+import {
+  BuildSender,
+  MAX_SEATS,
+  pickSeat,
+  seatHolder,
+  type ToyCarState,
+  type ToyHeliState,
+  type ToyPlaneState,
+  type Toys,
+} from './toys';
 import type { Transport } from './transport';
 
 export const SILENT_MS = 3000; // a player not heard from this long has gone (closed, or a page the browser suspended)
@@ -43,6 +52,7 @@ const MAX_POS_M = 1500,
   MAX_HEIGHT_M = 500,
   MAX_ON_CAR_M = 20, // a place on a car, from its middle: past half the longest
   MAX_TILT_RAD = 2 * Math.PI, // a toy plane's pitch and roll: once round either way
+  MAX_AIM_RAD = Math.PI / 2, // a toy helicopter's guns' tilt: straight up or down at most; the receiver clamps it to the gimbal's
   MAX_ANGLE_RAD = 1e4, // headings aren't wrapped: a player who spins on the spot counts up
   MAX_SEQ = 2 ** 40, // a player's requests are counted; far past any session's
   SEAT_HOLD_MS = 4000, // the least time between two moves of this player's toys that one peer causes: none hops them about
@@ -167,6 +177,18 @@ const isToyPlane = (p: ToyPlaneState) =>
   (p.immune === undefined || typeof p.immune === 'boolean') &&
   (p.hitsOn === undefined || isHitsOn(p.hitsOn, MAX_SEATS)) &&
   (p.build === undefined || isBuild(p.build));
+const isToyHeli = (c: ToyHeliState) =>
+  isPose(c) &&
+  within(c.y, MAX_HEIGHT_M) &&
+  within(c.pitch, MAX_TILT_RAD) &&
+  within(c.roll, MAX_TILT_RAD) &&
+  within(c.aim, MAX_AIM_RAD) &&
+  isShare(c.rotor) &&
+  typeof c.broken === 'boolean' &&
+  isSeq(c.shots) &&
+  isSeq(c.missiles) &&
+  typeof c.home === 'boolean' &&
+  (c.build === undefined || isBuild(c.build));
 const isToys = (t: Toys) =>
   !!t &&
   Number.isInteger(t.seat) &&
@@ -174,7 +196,8 @@ const isToys = (t: Toys) =>
   t.seat < MAX_SEATS &&
   (t.remote === null || TOY_KINDS.includes(t.remote)) &&
   isToyCar(t.car) &&
-  isToyPlane(t.plane);
+  isToyPlane(t.plane) &&
+  (t.heli === undefined || isToyHeli(t.heli)); // a tab from before the helicopter travelled sends none
 const isSnap = (s: Snapshot) =>
   isPose(s) &&
   isNum(s.t) &&
@@ -230,6 +253,7 @@ type Shown = {
   seat: number | null; // the stand their toys belong to, as their newest snapshot says; null without toys
   carBuild: ToyBuild | undefined; // the builds of their toys last heard: they come now and then, not in every snapshot
   planeBuild: ToyBuild | undefined;
+  heliBuild: ToyBuild | undefined;
 };
 
 /** This player in a room. `update` runs every frame. */
@@ -415,6 +439,7 @@ export class Session {
         seat: null,
         carBuild: undefined,
         planeBuild: undefined,
+        heliBuild: undefined,
       };
       // someone new gets the builds with the next snapshot, not up to BUILD_REFRESH_MS later; one who reloaded, with the
       // next refresh, so a peer that keeps restarting can't have them sent with every snapshot
@@ -445,6 +470,10 @@ export class Session {
       else toys.car.build = peer.carBuild;
       if (toys.plane.build && newer) peer.planeBuild = toys.plane.build;
       else toys.plane.build = peer.planeBuild;
+      if (toys.heli) {
+        if (toys.heli.build && newer) peer.heliBuild = toys.heli.build;
+        else toys.heli.build = peer.heliBuild;
+      }
       // the hits their plane's guns landed: only from a newer snapshot, checked against their plane as drawn here
       if (newer) this.fights?.hitBy(from, toys.plane, peer.out.toys?.plane ?? null, toys.plane.build, clock);
     }

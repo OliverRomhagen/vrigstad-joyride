@@ -474,6 +474,14 @@ without ever missing; then only the cap of 14 hits a second bounds it, which dow
 3.3 s. The shooter hears it downed a plane only if it hit that plane in the last 4 s, so a forged `downedBy` shows
 nothing. Toy shots hurt nobody else: a toy's pang wears only planes.
 
+**RC helicopters** (with lab rc, #2089; `src/game/net/toys.ts`, `remote-toys.ts`). A player's helicopter rides their
+toys' snapshots as `heli`, as the plane does: where it is, its tilt, its guns' tilt (`aim`), its rotor, whether it lies
+broken, running counts of its guns' `shots` and its `missiles`, and which kind of missile is picked (`home`). The
+others fire as many shots and missiles from where they draw it, from the same pods in turn and each the colour it is
+on its owner's screen (`toyShotSeed`, with a stream of its own for each, so none match the plane's). A homing missile
+locks on to what each screen has ahead of it. Nothing hits a helicopter yet, and its shots count as no hits on
+planes: the fights are between planes. A tab from before it travelled sends no `heli`, and is still taken.
+
 ### Across two computers: the `webrtc` connector
 
 Add `&net=webrtc`: `?lab=multiplayer&net=webrtc`. The menu's Friends tab (`&menu=friends` opens it at Start) swaps

@@ -2,6 +2,7 @@
 // than the player's. When each gun fires, where its shot leaves and how fast, and where the pair's shots meet ahead of
 // the toy, for the aim's cross. The shot itself then flies, hits and splats as the player's do (./shots.ts), scaled by the gun's sizeK.
 // Plain data and functions: no three.js, no DOM.
+import { clamp } from '#world/math';
 import type { Rnd } from '#world/random';
 import { AMMOS, type Ammo, EffectKind } from './ammo';
 import type { HomingSpec } from './homing';
@@ -73,6 +74,14 @@ export const HELI_GUNS: GunMounts = {
   pylons: { [ToySlot.LEFT_PYLON]: [-0.125, 0.07, -0.09], [ToySlot.RIGHT_PYLON]: [0.125, 0.07, -0.09] },
 };
 
+/**
+ * How far the helicopter's guns and pods tilt on their gimbal (rad, nose up positive): down to the ground well below
+ * it, and up over a roof, not so steeply they fire into its own rotor. Its owner tilts them with the camera; the others
+ * in a room take the tilt it sends only within these.
+ */
+export const HELI_GUN_DIP_MAX_RAD = 0.8,
+  HELI_GUN_LOFT_MAX_RAD = 0.5;
+
 /** A toy's pose, as the sim has it: `y` its mounts' `baseM` above its wheels' or skids' bottom. */
 interface Pose {
   x: number;
@@ -121,12 +130,20 @@ export const hasRoomFor = (inAir: number, othersInAir: number, isMine: boolean, 
   inAir < max && (isMine || othersInAir < OTHERS_SHOTS_MAX);
 
 /**
- * The roll a toy's shot's colour comes from, the same on every screen: from the stand its toys belong to, `seat`, which
- * each player in a room has their own of, and the shot's number `n` (its toy's shots fired before it), so a shot is the
- * same colour for whoever sees it. 0 to 1.
+ * Whose shots a seed is for, each counted on its own: the plane's guns, the helicopter's guns and its missiles. Each
+ * stream rolls other colours from the same stand and number, so the helicopter's first shot isn't the plane's. The
+ * plane's is 0, which adds nothing: its seeds are what they were before the helicopter had guns.
  */
-export function toyShotSeed(seat: number, n: number): number {
-  let h = Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(n + 1, 0x85ebca6b);
+export const ShotStream = { PLANE_GUNS: 0, HELI_GUNS: 1, HELI_MISSILES: 2 } as const;
+export type ShotStream = (typeof ShotStream)[keyof typeof ShotStream];
+
+/**
+ * The roll a toy's shot's colour comes from, the same on every screen: from the stand its toys belong to, `seat`, which
+ * each player in a room has their own of, the shot's number `n` (its stream's shots fired before it) and its `stream`,
+ * so a shot is the same colour for whoever sees it. 0 to 1.
+ */
+export function toyShotSeed(seat: number, n: number, stream: ShotStream = ShotStream.PLANE_GUNS): number {
+  let h = Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(n + 1, 0x85ebca6b) ^ Math.imul(stream, 0xc2b2ae35);
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
@@ -318,6 +335,34 @@ const ROCKET_FLARE: Readonly<ShotFlare> = {
     shatterInto: 10,
   },
   HOMING_FLARE: Readonly<ShotFlare> = { ...ROCKET_FLARE, streakM: 0.6, shatterInto: 8 };
+
+/**
+ * The pod the next missile leaves from: of the launchers `ls`, those whose missiles home as `homing` says, taken in
+ * turn by `n`, the missiles fired before it. Null when none of them do. Without a new array, so a frame can ask.
+ */
+export function pickLauncher(ls: readonly MountedLauncher[], homing: boolean, n: number): MountedLauncher | null {
+  let count = 0;
+  for (const l of ls) if (!!l.launcher.homing === homing) count++;
+  if (!count) return null;
+  let k = n % count;
+  for (const l of ls) if (!!l.launcher.homing === homing && k-- === 0) return l;
+  return null;
+}
+
+/**
+ * The helicopter as its guns and pods fire from it, into `out`: where `p` has it, along its heading, tilted up or down
+ * by `aim` (rad, nose up positive, within its gimbal's range). Its guns are on a gimbal, so the nose it dips to fly
+ * forward, and the roll of a sideways drift, don't throw its shots into the ground: the aim does.
+ */
+export function heliGunPose(p: Readonly<Pose>, aim: number, out: Pose): Pose {
+  out.x = p.x;
+  out.y = p.y;
+  out.z = p.z;
+  out.h = p.h;
+  out.pitch = clamp(aim, -HELI_GUN_DIP_MAX_RAD, HELI_GUN_LOFT_MAX_RAD);
+  out.roll = 0;
+  return out;
+}
 
 /** The look a launcher's missiles fly with. */
 export const missileFlare = (launcher: Pick<LauncherPart, 'homing'>) => (launcher.homing ? HOMING_FLARE : ROCKET_FLARE);

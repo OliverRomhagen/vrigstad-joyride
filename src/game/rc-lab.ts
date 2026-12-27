@@ -42,12 +42,17 @@ import {
   type GunShot,
   type GunTimers,
   gunShot,
+  HELI_GUN_DIP_MAX_RAD,
+  HELI_GUN_LOFT_MAX_RAD,
   HELI_GUNS,
+  heliGunPose,
   type MissileFlight,
   missileFlare,
   missileShot,
   newGunTimers,
+  pickLauncher,
   type ShotFlare,
+  ShotStream,
   stepGuns,
   toyShotSeed,
 } from './sim/toy-guns';
@@ -191,15 +196,18 @@ export interface RcLabDeps {
   soundHit(ammo: AmmoId, x: number, y: number, z: number): void;
   /**
    * fires a shot of `ammo` `sizeK` the size of the pickadoll's from where `shot` says, at its speed, its colour from
-   * `seed`; a missile with the look `flare` and the flight `flight`
+   * `seed`, from the toy `toy`; a missile with the look `flare` and the flight `flight`. Only the plane's count as hits
+   * on another player's plane (net/toy-fights.ts): the fights are between planes, and a hit is checked against the
+   * shooter's plane's guns
    */
   fireShot(
     shot: Readonly<GunShot>,
     sizeK: number,
     seed: number,
     ammo: AmmoId,
-    flare?: Readonly<ShotFlare> | null,
-    flight?: Readonly<MissileFlight> | null,
+    flare: Readonly<ShotFlare> | null,
+    flight: Readonly<MissileFlight> | null,
+    toy: ToyKind,
   ): void;
 }
 
@@ -233,6 +241,7 @@ export interface ToyCamera {
   readonly lookM: number; // m above it the camera aims
   readonly clearM: number; // m above the terrain the camera stays at least
   readonly pitch: number | null; // the pitch the camera eases to (rad), flying with the mouse; null: wherever the mouse put it
+  readonly aim: Readonly<{ x: number; y: number; z: number }> | null; // where its guns' cross is: the camera frames it too; null with no guns
 }
 
 const CAR_CAMERA = { distM: 1.7, distPerMs: 0.05, upM: 0.25, lookM: 0.15, clearM: 0.2 },
@@ -263,13 +272,6 @@ export const TOY_PITCH_RAD: Readonly<Record<ToyKind, number>> = {
 };
 /** the helicopter's yaw stick per rad between its nose and where the mouse points, flying with the mouse */
 const HELI_AIM_YAW_PER_RAD = 3;
-/**
- * the helicopter's guns and pods tilt with the camera: as far down as you tilt it below where it starts
- * (TOY_PITCH_RAD), and up as far above, within these (rad, nose up positive): down to the ground well below it, and
- * up over a roof, not so steeply they fire into its own rotor
- */
-const HELI_GUN_DIP_MAX_RAD = 0.8,
-  HELI_GUN_LOFT_MAX_RAD = 0.5;
 /**
  * the collective with the remote put down: a model's failsafe, sinking it to land where it is, as Down held does (about
  * 2.35 m/s, under RC_HELI.CRASH_SINK_MS), so it is down before it drifts far
@@ -318,6 +320,8 @@ export class RcLab {
   /** how many times a toy has broken, and how the plane last came down, for the test hook */
   private breaks = 0;
   private planeEvent: PlaneEvent = PlaneEvent.NONE;
+  private readonly camAim = { x: 0, y: 0, z: 0 }; // the cross the camera frames, and the pose that turned it
+  private readonly camAimTurn: FlyerPose = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   private readonly view = {
     h: 0,
     v: 0,
@@ -328,6 +332,7 @@ export class RcLab {
     lookM: 0,
     clearM: 0,
     pitch: null as number | null,
+    aim: null as Readonly<{ x: number; y: number; z: number }> | null,
   };
   private aimYaw = 0; // where the mouse points the plane, flying with it: a heading (rad) and a climb, nose up positive (rad)
   private aimPitch = 0;
@@ -355,12 +360,13 @@ export class RcLab {
   // the helicopter (#703): its hover numbers, its stand, before the last step, and how it last came down
   readonly heli: RcHeli;
   private heliSpec: HeliSpec = heliSpecOf(built(DEFAULT_BUILDS.RC_HELI));
-  // its guns (#2116), and their timers, ammo and shots; the others in a room don't see it yet (#2089), so nor its shots
+  // its guns (#2116), and their timers, ammo and shots, which the others in a room fire as many of (net/toys.ts, #2089)
   private heliGuns: readonly MountedGun[] = built(DEFAULT_BUILDS.RC_HELI).guns;
   private heliGunTimers: GunTimers = newGunTimers(this.heliGuns);
   private heliAmmo: AmmoId = built(DEFAULT_BUILDS.RC_HELI).ammo;
   private heliShots = 0;
-  // its pods (pylons): which kind of missile fires, homing or straight; s until the next may; and how many have
+  // its pods (pylons): which kind of missile fires, homing or straight; s until the next may; and how many have, counted
+  // apart from the guns' shots, so the others in a room work out each one's pod and colour from its own count
   private heliLaunchers: readonly MountedLauncher[] = built(DEFAULT_BUILDS.RC_HELI).launchers;
   private homingPicked = false;
   private missileT = 0;
@@ -411,6 +417,21 @@ export class RcLab {
         paint: 0,
         paintAmmo: null,
         build: this.builds[ToyKind.PLANE],
+      },
+      heli: {
+        x: 0,
+        y: 0,
+        z: 0,
+        h: 0,
+        pitch: 0,
+        roll: 0,
+        aim: 0,
+        rotor: 0,
+        broken: false,
+        shots: 0,
+        missiles: 0,
+        home: false,
+        build: this.builds[ToyKind.HELI],
       },
     }; // the builds are read again each time: the build mode puts new ones on
   }
@@ -477,6 +498,23 @@ export class RcLab {
     p.paint = plane.paint;
     p.paintAmmo = plane.paintAmmo;
     p.immune = !plane.onGround && isImmune(plane); // on its wheels it is low enough for the others to pass it anyway
+    const { heli } = this,
+      hs = sent.heli;
+    if (hs) {
+      hs.build = this.builds[ToyKind.HELI];
+      hs.x = heli.x;
+      hs.y = heli.y - this.g.world.groundAt(heli.x, heli.z); // above the ground, as the plane's: on a roof, the roof's height
+      hs.z = heli.z;
+      hs.h = heli.h;
+      hs.pitch = heli.pitch;
+      hs.roll = heli.roll;
+      hs.aim = clamp(this.heliAim, -HELI_GUN_DIP_MAX_RAD, HELI_GUN_LOFT_MAX_RAD);
+      hs.rotor = clamp(this.rotor, 0, 1); // a share, which the others check: never a snapshot of ours refused for a rounding
+      hs.broken = !this.heliWhole;
+      hs.shots = this.heliShots;
+      hs.missiles = this.missilesFired;
+      hs.home = this.homingPicked;
+    }
     return sent;
   }
 
@@ -951,13 +989,16 @@ export class RcLab {
         mounted.gun.sizeK,
         seed,
         this.ammo,
+        null,
+        null,
+        ToyKind.PLANE,
       );
       this.shotsFired++;
     }
     const heliHeld = held && this.now === ToyKind.HELI && this.heliWhole,
       m = stepGuns(this.heliGunTimers, this.heliGuns, heliHeld, dt, this.firing);
     if (!m) return;
-    const level = this.heliGunPose(this.heli, _heliGuns);
+    const level = heliGunPose(this.heli, this.heliAim, _heliGuns);
     this.carry.x = this.heli.vx;
     this.carry.y = this.heli.vy;
     this.carry.z = this.heli.vz;
@@ -966,37 +1007,46 @@ export class RcLab {
       this.g.fireShot(
         gunShot(level, this.carry, mounted, this.g.rnd, this.shot, HELI_GUNS),
         mounted.gun.sizeK,
-        toyShotSeed(this.standNow, this.heliShots),
+        toyShotSeed(this.standNow, this.heliShots, ShotStream.HELI_GUNS), // as the others in a room work it out
         this.heliAmmo,
+        null,
+        null,
+        ToyKind.HELI,
       );
       this.heliShots++;
     }
   }
 
   // the helicopter's missiles, while you fly it and hold the right mouse button or C: one at a time, of the kind picked,
-  // from its pods of that kind in turn, each as it waits its pod's coolS
+  // from its pods of that kind in turn (pickLauncher, as the others in a room pick it), each as it waits its pod's coolS
   private fireMissiles(dt: number) {
     const held = this.g.missileHeld && this.launchersInHand && this.heliWhole;
     this.missileT = Math.max(0, this.missileT - dt);
     if (!held || this.missileT > 0) return;
-    const kind = this.heliLaunchers.filter(l => !!l.launcher.homing === this.homingPicked),
-      mounted = kind[this.missilesFired % kind.length];
+    const mounted = pickLauncher(this.heliLaunchers, this.homingPicked, this.missilesFired);
     if (!mounted) return;
     const { launcher } = mounted;
     this.carry.x = this.heli.vx;
     this.carry.y = this.heli.vy;
     this.carry.z = this.heli.vz;
-    const shot = missileShot(this.heliGunPose(this.heli, _heliGuns), this.carry, mounted, this.shot, HELI_GUNS);
+    const shot = missileShot(
+      heliGunPose(this.heli, this.heliAim, _heliGuns),
+      this.carry,
+      mounted,
+      this.shot,
+      HELI_GUNS,
+    );
     if (!shot) return;
     this.flight.homing = launcher.homing;
     this.flight.burnS = launcher.burnS;
     this.g.fireShot(
       shot,
       launcher.sizeK,
-      toyShotSeed(this.standNow, this.heliShots++),
+      toyShotSeed(this.standNow, this.missilesFired, ShotStream.HELI_MISSILES),
       this.heliAmmo,
       missileFlare(launcher),
       this.flight,
+      ToyKind.HELI,
     );
     this.missileT = launcher.coolS;
     this.missilesFired++;
@@ -1027,7 +1077,7 @@ export class RcLab {
   aimMark(alpha: number, out: { x: number; y: number; z: number }, turn: FlyerPose): boolean {
     if (this.now === ToyKind.HELI) {
       if (!this.heliGuns.length || !this.heliWhole) return false;
-      const level = this.heliGunPose(this.heliPose(alpha, turn), turn);
+      const level = heliGunPose(this.heliPose(alpha, turn), this.heliAim, turn);
       this.carry.x = this.heli.vx;
       this.carry.y = this.heli.vy;
       this.carry.z = this.heli.vz;
@@ -1040,17 +1090,10 @@ export class RcLab {
     return true;
   }
 
-  // the helicopter as its guns fire from it, into `out`: where it is, along its heading, tilted up or down as the camera
-  // is. Its guns are on a gimbal, so the nose it dips to fly forward, and the roll of a sideways drift, don't throw its
-  // shots into the ground: where you look does
-  private heliGunPose(p: Readonly<FlyerPose>, out: FlyerPose): FlyerPose {
-    out.x = p.x;
-    out.y = p.y;
-    out.z = p.z;
-    out.h = p.h;
-    out.pitch = clamp(TOY_PITCH_RAD[ToyKind.HELI] - this.g.view.camPitch, -HELI_GUN_DIP_MAX_RAD, HELI_GUN_LOFT_MAX_RAD);
-    out.roll = 0;
-    return out;
+  // the tilt of the helicopter's guns and pods (rad, nose up positive), as the camera has it: as far down as you tilt it
+  // below where it starts (TOY_PITCH_RAD), and up as far above, within their gimbal's range (heliGunPose clamps it)
+  private get heliAim() {
+    return TOY_PITCH_RAD[ToyKind.HELI] - this.g.view.camPitch;
   }
 
   /** The steered toy as this frame draws it, `alpha` of the way from its last step to this one; false when you steer none. */
@@ -1102,6 +1145,7 @@ export class RcLab {
       v.topMs = 1;
       v.h = wrap(toy.h + this.buildYaw);
       v.pitch = this.buildPitch;
+      v.aim = null;
       return v;
     }
     if (!this.now) return null;
@@ -1129,6 +1173,8 @@ export class RcLab {
       v.v = this.plane.v;
       v.topMs = 20;
     }
+    // the guns' cross as the latest step leaves it: the camera looks between it and the toy, so a climb keeps it in view
+    v.aim = this.aimMark(1, this.camAim, this.camAimTurn) ? this.camAim : null;
     return v;
   }
 
