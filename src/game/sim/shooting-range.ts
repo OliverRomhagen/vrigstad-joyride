@@ -563,11 +563,33 @@ export const FLAG_HOIST_S = 2;
 export const ENTRANCE_SIGN = {
   x: 933.6,
   z: 449.5,
-  rotationY: Math.atan2(-88.8, -29.8), // facing back along Åkarevägen's last stretch, from (843.5, 423.5) to (932.3, 453.3)
+  rotationY: Math.atan2(-88.8, -29.8), // facing back along Åkarevägen's last stretch, from (843.5, 423.5) to its end (AKAREVAGEN_END)
   boardWM: 2.4,
   boardHM: 0.55,
   bottomM: 1.3, // the board's bottom edge above the ground
 };
+
+/** where Åkarevägen ends, by the parking (world x, z, m) */
+export const AKAREVAGEN_END = { x: 932.3, z: 453.3 };
+/** how wide the opening from Åkarevägen's end into the parking is (m): two cars pass in it */
+const WAY_IN_WIDTH_M = 6;
+/**
+ * The way in from Åkarevägen's end to the parking's middle, and the parking along its length, as driveways: each a flat
+ * [x, z, x, z] in world metres and its width (m). Åkarevägen ends just inside the industrial estate's edge and the
+ * parking lies across it, so the estate's chain-link fence, which leaves a gap only where a road or a driveway crosses
+ * it, would otherwise run between the road and the range, and through the parking. Today the parking's own strip
+ * reaches the road's end too; the way in keeps the opening if the parking moves.
+ */
+export function rangeDriveways() {
+  const downM = (PARKING.downFromM + PARKING.downToM) / 2;
+  const middle = rangeAt((PARKING.acrossFromM + PARKING.acrossToM) / 2, downM);
+  const near = rangeAt(PARKING.acrossFromM, downM),
+    far = rangeAt(PARKING.acrossToM, downM);
+  return [
+    { p: [AKAREVAGEN_END.x, AKAREVAGEN_END.z, middle.x, middle.z], widthM: WAY_IN_WIDTH_M },
+    { p: [near.x, near.z, far.x, far.z], widthM: PARKING.downToM - PARKING.downFromM },
+  ];
+}
 
 /**
  * The footpaths that years of use have worn into the grass, each a line of points (across, down) in the range's frame,

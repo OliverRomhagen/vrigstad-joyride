@@ -3,6 +3,7 @@ import { inFrontOf, PICKUP_REACH_M } from '#game/sim/pickups';
 import { HILL_FEET, rangeHillAt } from '#game/sim/range-hills';
 import { GALLERY_SPOT } from '#game/sim/shooting-gallery';
 import {
+  AKAREVAGEN_END,
   BANK,
   BENCH,
   CLEARING,
@@ -23,6 +24,7 @@ import {
   PAVILION_DOOR_WALLS,
   PIT,
   rangeAt,
+  rangeDriveways,
   rangeLocal,
   rangeSolids,
   rangeTargets,
@@ -34,8 +36,12 @@ import {
   withPathRoundRange,
 } from '#game/sim/shooting-range';
 import { WEAPON_TABLE } from '#game/sim/weapon-table';
-import { RoadClass } from '#world/data';
+import { BuildingIndex } from '#world/buildings';
+import { LandUse, RoadClass } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { industrialFences } from '#world/plot-boundaries';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
+import { RoadNetwork } from '#world/roads';
 import { makeWorld } from '../../world/fixture';
 
 const flat = () => 0;
@@ -103,6 +109,42 @@ describe('the segment test', () => {
     // unturned, the same box is 2 m long along the world's x: a segment along z at x = 1.9 hits it, at 2.1 misses
     expect(segmentHitsBox([1.9, 0, -5], [1.9, 0, 5], { ...box, rotationY: 0 })).toBe(true);
     expect(segmentHitsBox([2.1, 0, -5], [2.1, 0, 5], { ...box, rotationY: 0 })).toBe(false);
+  });
+});
+
+describe("the range's way in", () => {
+  // the industrial estate as the data has it there: Åkarevägen ends 8.6 m inside its east edge, and the parking lies
+  // across that edge
+  const estate = { k: LandUse.INDUSTRIAL, p: [880, 440.4, 944.3, 440.4, 928.6, 503.9, 880, 503.9] };
+  const data = makeWorld({ bounds: [800, 320, 1100, 620], l: [estate] });
+  const fence = (driveways: { p: number[]; widthM: number }[]) =>
+    industrialFences({
+      data,
+      roads: new RoadNetwork(data, new Heightfield(data)),
+      buildings: new BuildingIndex(data),
+      driveways,
+    }).flatMap(r => Array.from({ length: r.p.length / 2 }, (_, i) => [r.p[2 * i], r.p[2 * i + 1]]));
+  const [wayIn] = rangeDriveways();
+  const onWayIn = ([x, z]: number[]) =>
+    segmentDistance(x, z, AKAREVAGEN_END.x, AKAREVAGEN_END.z, wayIn.p[2], wayIn.p[3]) < wayIn.widthM / 2;
+  const inParking = ([x, z]: number[]) => {
+    const { acrossM, downM } = rangeLocal(x, z);
+    return (
+      acrossM > PARKING.acrossFromM &&
+      acrossM < PARKING.acrossToM &&
+      downM > PARKING.downFromM &&
+      downM < PARKING.downToM
+    );
+  };
+
+  it("leaves an opening in the estate's fence from Åkarevägen's end into the parking", () => {
+    const without = fence([]);
+    expect(without.some(onWayIn)).toBe(true); // without it, the fence runs across the way in
+    expect(without.some(inParking)).toBe(true); // ... and through the parking
+    const withWayIn = fence(rangeDriveways());
+    expect(withWayIn.some(onWayIn)).toBe(false);
+    expect(withWayIn.some(inParking)).toBe(false);
+    expect(withWayIn.length).toBeGreaterThan(0); // the rest of the edge is still fenced
   });
 });
 
