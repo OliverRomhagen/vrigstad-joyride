@@ -40,7 +40,7 @@ export const SHOVEL_PARTS: readonly BoxPart[] = [
 
 /**
  * Where the shovel leans, waiting: on the north wall of Torggrillen, the house in the middle of Torget (GRILL_KIOSK in
- * src/world/landmarks.ts), beside its windows, facing the square, 18 m south of where you start. The wall stands at
+ * src/world/landmarks.ts), beside its windows, facing the square, 20 m south of where you start. The wall stands at
  * z ≈ 47.87 here, running a little south of east; the foot is out from it by what the lean tips the top back.
  */
 export const SHOVEL_PICKUP: Pickup = { item: SHOVEL.id, x: -18.03, z: 47.52, h: 0.19 };

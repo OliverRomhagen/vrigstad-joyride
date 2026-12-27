@@ -56,10 +56,10 @@ export function parasol(m: LandmarkModel, u: number, v: number, y: number, k: Pa
 /** A table with a chair to each side, under a parasol. */
 export function table(m: LandmarkModel, u: number, v: number, k: Paint) {
   const y = m.ground(u, v) + 0.05;
-  m.box('#5a4a3c', u - 0.45, u + 0.45, y + 0.68, y + 0.74, v - 0.45, v + 0.45);
+  m.box('#5a4a3c', u - 0.5, u + 0.5, y + 0.74, y + 0.8, v - 0.5, v + 0.5);
   for (const e of [-1, 1]) {
-    m.box('#43484a', u + e * 0.72 - 0.2, u + e * 0.72 + 0.2, y, y + 0.44, v - 0.2, v + 0.2);
-    m.box('#43484a', u + e * 0.92 - 0.03, u + e * 0.92 + 0.03, y + 0.44, y + 0.88, v - 0.2, v + 0.2);
+    m.box('#43484a', u + e * 0.8 - 0.27, u + e * 0.8 + 0.27, y, y + 0.5, v - 0.27, v + 0.27);
+    m.box('#43484a', u + e * 1.05 - 0.03, u + e * 1.05 + 0.03, y + 0.5, y + 1.08, v - 0.27, v + 0.27);
   }
   parasol(m, u, v, y, k);
 }
