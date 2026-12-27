@@ -644,10 +644,11 @@ export class DraugrStalker {
         }
         break;
       case DraugrState.SNEAK:
+        d.t -= dt;
         if (playerDistM < TOO_NEAR_M) this.startle();
         else if (this.isSeen)
           this.watch(); // caught mid-creep: he freezes and stares
-        else if (Math.hypot(d.goal.x - d.x, d.goal.z - d.z) < SNEAK_ARRIVED_M || d.stuckS > STUCK_S) {
+        else if (Math.hypot(d.goal.x - d.x, d.goal.z - d.z) < SNEAK_ARRIVED_M || d.stuckS > STUCK_S || d.t <= 0) {
           if (!this.nobodyLooks()) this.watch();
           else if (!this.creptNearer(p) || !this.disguiseAt(p)) {
             this.unseenS = 0; // the spot won't do after all: he watches, and looks for another next time unseen
@@ -731,6 +732,8 @@ export class DraugrStalker {
     d.disguise = -1;
     d.state = DraugrState.SNEAK;
     d.stuckS = 0;
+    // as long as the walk takes, and STUCK_S more: sliding along something by the goal is no stop, and never arrives
+    d.t = Math.hypot(d.goal.x - d.x, d.goal.z - d.z) / SNEAK_MS + STUCK_S;
     this.sneakFrom.x = d.x;
     this.sneakFrom.z = d.z;
     this.isCreep = onward;
