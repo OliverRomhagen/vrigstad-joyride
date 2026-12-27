@@ -204,7 +204,7 @@ describe('the shooting range', () => {
           expect(clearM, `${far.distanceM} m past ${near.distanceM} m from ${from.acrossM} m`).toBeGreaterThan(0);
           nearestM = Math.min(nearestM, clearM);
         }
-    expect(nearestM).toBeCloseTo(0.6, 2); // past the 45 m board to the 70 m one, from the 70 m lane
+    expect(nearestM).toBeCloseTo(0.6, 2); // past the 115 m board to the 135 m one, from the 20 m lane
   });
 
   it('builds each target as a thin post with the board at its top, standing on the ground', () => {
