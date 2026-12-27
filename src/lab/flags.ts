@@ -109,6 +109,18 @@ export function withParam(search: string, name: string, value: string | null): s
 }
 
 /**
+ * Puts a query string in the page's address in place of the one there, as one of `withParam`'s answers, keeping the path,
+ * the hash and the history entry. The game and the map are routes of the site's SvelteKit app (#1268), whose router puts a
+ * copy of `history.replaceState` on `history` that warns in dev, and whose own way, `goto` with `shallow`, runs the root
+ * layout's `beforeNavigate`, which makes any change of the query a full page load. So this calls the browser's own method,
+ * past the copy: passing `history.state` on keeps the router's data for the entry, so back and forward still work. The
+ * router's `page.url` keeps the old query, which nothing on these pages reads (#2257).
+ */
+export function replaceSearch(search: string): void {
+  History.prototype.replaceState.call(history, history.state, '', location.pathname + search + location.hash);
+}
+
+/**
  * A query string with one experiment switched on or off, to load the page with (see withParam for what stays). The
  * experiments that are on end up in one `lab` parameter; ids that aren't experiments are dropped, as parseLabFlags
  * ignores them. With nothing on the parameter goes.

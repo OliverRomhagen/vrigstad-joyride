@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chaseMs,
   crouchAt,
   landed,
   leapTop,
@@ -16,7 +17,7 @@ import {
 } from '#game/cat-wand';
 import { colony } from './cat-colony';
 
-const at = { x: 0, z: 0 };
+const at = { x: 0, z: 0, h: 0 };
 // steps the wand for `s` seconds, your look moving `dx` and `dy` pixels a step (60 a second); returns its highest
 const play = (w: WandPlay, s: number, dx = 0, dy = 0) => {
   let top = 0;
@@ -245,5 +246,129 @@ describe('wandMove', () => {
     play(w, 0.3, px(1)); // the first move
     near();
     expect(wandMove(w)).toBe(WandMove.POUNCE);
+  });
+});
+
+describe('walking with the wand (#1906)', () => {
+  // you walk north at a walk for `s` seconds, from where `p` is, the wand stepped as you go
+  const walkNorth = (w: WandPlay, p: { x: number; z: number; h: number }, s: number) => {
+    p.h = 0;
+    for (let t = 0; t < s - 1e-9; t += 1 / 60) {
+      p.z -= 4.6 / 60;
+      moveToy(w, p, 1 / 60, true);
+    }
+  };
+
+  it('swings the wand back as you walk, the feather dragged on the ground behind you', () => {
+    const p = { x: 0, z: 0, h: 0 },
+      w = startWand(colony().cat, p, 0);
+    walkNorth(w, p, 3);
+    expect(w.hasSteered).toBe(true); // walking off moves it
+    expect(w.heading).toBe(0); // you face the way you walk
+    expect(w.tip.z).toBeGreaterThan(p.z); // the tip behind you, low
+    expect(w.tip.y).toBeLessThan(0.5);
+    expect(w.toy.z).toBeGreaterThan(p.z + 1); // and the feather further back, on the ground
+    expect(w.toyY).toBeLessThan(0.05);
+    expect(w.toyMs).toBeCloseTo(4.6, 1);
+  });
+
+  it('leaves the feather lying behind you when you stop, until your look swings the wand round in front', () => {
+    const p = { x: 0, z: 0, h: 0 },
+      w = startWand(colony().cat, p, 0);
+    walkNorth(w, p, 3);
+    for (let t = 0; t < 1; t += 1 / 60) moveToy(w, p, 1 / 60);
+    const lay = { ...w.toy };
+    for (let t = 0; t < 1; t += 1 / 60) moveToy(w, p, 1 / 60);
+    expect(Math.hypot(w.toy.x - lay.x, w.toy.z - lay.z)).toBeLessThan(0.01); // it lies there
+    expect(w.toy.z).toBeGreaterThan(p.z);
+    steerWand(w, p, 1, 0, 0); // a nudge of your look
+    for (let t = 0; t < 2; t += 1 / 60) moveToy(w, p, 1 / 60);
+    expect(w.tip.z).toBeLessThan(p.z); // round in front of you, about the shoulder
+    expect(w.heading).toBeGreaterThan(0); // a little to the right of where the camera looks, as at the start
+    expect(w.heading).toBeLessThan(1.2);
+  });
+
+  it('gives the chase up as lost only with your cat still far from the feather after you stop (#2397)', () => {
+    const chased = (back: number) => {
+      const w = settled();
+      w.dragged = true; // you walked, and stopped
+      w.cat.x = w.toy.x;
+      w.cat.z = w.toy.z + back;
+      play(w, 4);
+      return w;
+    };
+    const near = chased(2.5); // a couple of metres off, in plain view: the feather out of its reach
+    expect(near.lost).toBe(false);
+    expect(near.dragged).toBe(false);
+    const far = chased(6); // held up well back, by a wall or the water
+    expect(far.lost).toBe(true);
+    expect(far.dragged).toBe(false);
+  });
+
+  it("doesn't count your cat lost when you hold the feather up, out of its chase, with it far back (#2397)", () => {
+    const w = settled();
+    steerWand(w, at, 0, (0.05 - w.aimArmRad) / WAND_TILT_RAD_PER_PX, 0); // the wand raised to about level
+    play(w, 1);
+    expect(w.toyY).toBeGreaterThan(0.3); // dangled
+    w.dragged = true; // you walked, and stopped, your cat 6 m back
+    w.cat.x = w.toy.x;
+    w.cat.z = w.toy.z + 6;
+    play(w, 4);
+    expect(w.lost).toBe(false);
+    expect(w.dragged).toBe(true); // held up, its give-up doesn't count down: it plays on
+  });
+
+  it('gives your cat its whole time to come up when you lower the feather late, before it counts as lost (#2397)', () => {
+    const w = settled(),
+      low = w.aimArmRad;
+    steerWand(w, at, 0, (0.05 - w.aimArmRad) / WAND_TILT_RAD_PER_PX, 0); // the wand raised to about level
+    play(w, 1);
+    w.dragged = true; // you walked, and stopped, your cat 6 m back
+    w.cat.x = w.toy.x;
+    w.cat.z = w.toy.z + 6;
+    play(w, 2.5); // held up a while
+    steerWand(w, at, 0, (low - w.aimArmRad) / WAND_TILT_RAD_PER_PX, 0); // and lowered
+    play(w, 1);
+    expect(w.toyY).toBeLessThanOrEqual(0.15); // low enough to chase again
+    expect(w.lost).toBe(false); // over 3 s since you stopped, but not 3 s it could chase
+    play(w, 2.5); // it still doesn't come: held up after all
+    expect(w.lost).toBe(true);
+  });
+
+  it('runs the cat after a feather dragged along the ground, even resting, and as fast as it goes', () => {
+    const { cat } = colony(),
+      w = startWand(cat, { x: 0, z: 0 }, 0);
+    w.hasSteered = true;
+    w.dragged = true;
+    w.toyMs = 4.6;
+    Object.assign(cat, { x: w.toy.x, z: w.toy.z + 0.9 }); // as far behind it as it keeps
+    expect(wandMove(w)).toBe(WandMove.CHASE);
+    expect(chaseMs(w)).toBeCloseTo(4.6);
+    cat.z += 2;
+    expect(chaseMs(w)).toBeGreaterThan(4.6); // further back, faster
+    cat.z += 20;
+    expect(chaseMs(w)).toBe(10); // up to its sprint, faster than you run
+    cat.z -= 20;
+    w.restS = 1;
+    expect(wandMove(w)).toBe(WandMove.CHASE); // rested or not
+    w.dragged = false; // you stopped, and it came up on the feather
+    expect(wandMove(w)).toBe(WandMove.WATCH); // it rests, then pounces
+    w.restS = 0;
+    cat.z -= 2;
+    expect(wandMove(w)).toBe(WandMove.POUNCE);
+  });
+
+  it('never runs the cat after a feather swept briskly while you stand: it creeps, rests and pounces as ever', () => {
+    const { cat } = colony(),
+      w = startWand(cat, at, 0);
+    Object.assign(cat, { x: w.toy.x + 3, z: w.toy.z });
+    let fastest = 0;
+    for (let i = 0; i < 60; i++) {
+      steerWand(w, at, px(3) * (i < 30 ? 1 : -1), 0, 0); // about 3 m/s at the tip, across and back
+      moveToy(w, at, 1 / 60);
+      fastest = Math.max(fastest, w.toyMs);
+      expect(wandMove(w)).not.toBe(WandMove.CHASE);
+    }
+    expect(fastest).toBeGreaterThan(1.5); // faster than a dragged feather it would run after
   });
 });

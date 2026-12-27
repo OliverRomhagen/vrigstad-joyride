@@ -1103,6 +1103,28 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('says where each standing target stands and whether it is down, for a homing shot, apart from the movers', () => {
+    const w = world(flat, [
+      { ...mailbox(0, 20), isTarget: true },
+      mailbox(5, 5), // not a target
+      { ...mailbox(10, 20), isTarget: true, moves: true },
+      { ...mailbox(20, 20), isTarget: true },
+    ]);
+    const boards: { x: number; z: number; down: boolean }[] = [];
+    w.boardsNow(boards);
+    expect(boards).toEqual([
+      { x: 0, z: 20, down: false },
+      { x: 20, z: 20, down: false },
+    ]);
+    const first = boards[0];
+    w.knockProp(3, 20, 1, 20.1, 0, 0, -10); // the second board, shot from the south
+    w.step();
+    w.boardsNow(boards);
+    expect(boards[0]).toBe(first); // the same entries, rewritten, so a shot locked onto one sees it go down
+    expect(boards.map(b => b.down)).toEqual([false, true]);
+    w.dispose();
+  });
+
   it('moves a standing prop along its path, where a shot meets it, and lets it fall on from there when knocked', () => {
     // a board 1 m square on a post, 1.8 m tall, that the caller moves east at 4 m/s along z = 20
     const board: PropSpec = {

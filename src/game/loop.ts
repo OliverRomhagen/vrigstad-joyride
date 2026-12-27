@@ -637,7 +637,7 @@ export class GameLoop {
             : e
               ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
               : g.wandArmRad !== null
-                ? g.pose.wand(now / 1000, g.wandArmRad)
+                ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
                 : g.remote?.steering
                   ? g.pose.remote(now / 1000)
                   : (g.carried && g.pose.carry(g.carried, phase, air)) || g.pose.walk(phase, air),

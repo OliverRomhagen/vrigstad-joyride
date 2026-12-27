@@ -1,7 +1,9 @@
 // The game's own build steps, which the site's app (site/vite.config.ts) adds to its Vite config since the game and the map
-// are routes of it (#1268): the commit a page is built from, Rapier as a file of its own, and the builder's save in dev.
+// are routes of it (#1268): the commit a page is built from, Rapier as a file of its own, the car models, and the builder's
+// save in dev.
 import { execSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import type { WorldBounds } from '../src/world/data';
@@ -56,6 +58,56 @@ export function rapierAsFile(): Plugin {
         fileName: RAPIER_LICENCE_FILE,
         source: licence(),
       });
+    },
+  };
+}
+
+// The game's media (the car models), from src/public/media, where the tests and the vehicle tools read them, to play/media/
+// beside the game and the map: served by the dev server, and written by the client's build. Not a symlink in site/static/,
+// which a checkout without symlinks (git's default on Windows) makes a small text file, so the built game had no car models
+// (#2290).
+const MEDIA_DIR = fileURLToPath(new URL('../src/public/media', import.meta.url)),
+  MEDIA_PATH = 'play/media',
+  MEDIA_TYPES: Record<string, string> = { '.glb': 'model/gltf-binary', '.txt': 'text/plain; charset=utf-8' };
+// every file under the folder, as paths from it with forward slashes, which a URL and a build's file name need on any OS.
+// Dotfiles (a Mac's .DS_Store) and symlinks are left out: a link could reach outside the folder, into the build.
+const mediaFiles = (dir = MEDIA_DIR): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+    entry.name.startsWith('.')
+      ? []
+      : entry.isDirectory()
+        ? mediaFiles(join(dir, entry.name))
+        : entry.isFile()
+          ? [relative(MEDIA_DIR, join(dir, entry.name)).split(sep).join('/')]
+          : [],
+  );
+export function gameMediaAsFiles(): Plugin {
+  return {
+    name: 'game-media-as-files',
+    configureServer(server) {
+      server.middlewares.use(`/${MEDIA_PATH}`, (req, res, next) => {
+        let name: string;
+        try {
+          name = decodeURIComponent((req.url ?? '').split('?')[0]).slice(1);
+        } catch {
+          return next(); // a malformed % in the address
+        }
+        // only what the build would write, so a ../ or a link in the folder reaches nothing else
+        if (!mediaFiles().includes(name)) return next();
+        res.setHeader('Content-Type', MEDIA_TYPES[name.slice(name.lastIndexOf('.'))] ?? 'application/octet-stream');
+        res.end(readFileSync(join(MEDIA_DIR, name)));
+      });
+    },
+    generateBundle() {
+      // the client's build only, as for Rapier
+      if (this.environment.name !== 'client') return;
+      for (const file of mediaFiles()) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${MEDIA_PATH}/${file}`,
+          source: readFileSync(join(MEDIA_DIR, file)),
+        });
+      }
     },
   };
 }

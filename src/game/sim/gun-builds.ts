@@ -3,24 +3,49 @@
 // can name a build later; the model is built from it in render/gun-models.ts. Only the parts a weapon here uses are
 // listed: the draft's other parts join these lists as a weapon takes them.
 import { AmmoId } from './ammo';
-import { WeaponId } from './shots';
+import type { HomingSpec } from './homing';
+import { WeaponId } from './weapon-id';
 
-/** The maker's body: its grip and where every other part mounts. Smedjan is Jaktlaget's outline in black iron and ash. */
-export const GunBody = { KIOSKEN: 'kiosken', SKROTEN: 'skroten', JAKTLAGET: 'jaktlaget', SMEDJAN: 'smedjan' } as const;
+/**
+ * The maker's body: its grip and where every other part mounts. Smedjan is Jaktlaget's outline in black iron and ash;
+ * Förrådet the army-surplus receiver the minigun's barrels turn on (a working name).
+ */
+export const GunBody = {
+  KIOSKEN: 'kiosken',
+  SKROTEN: 'skroten',
+  JAKTLAGET: 'jaktlaget',
+  SMEDJAN: 'smedjan',
+  FORRADET: 'forradet',
+} as const;
 export type GunBody = (typeof GunBody)[keyof typeof GunBody];
 
-export const GunBarrel = { SHORT: 'short', LONG: 'long', DOUBLE: 'double', SPRING: 'spring' } as const;
+/** The pea barrel is the Ärtpuffra's, whose shot rains; the rotary one the minigun's six, on Förrådet only (gun-stats.ts). */
+export const GunBarrel = {
+  PEA: 'pea',
+  SHORT: 'short',
+  LONG: 'long',
+  DOUBLE: 'double',
+  SPRING: 'spring',
+  ROTARY: 'rotary',
+} as const;
 export type GunBarrel = (typeof GunBarrel)[keyof typeof GunBarrel];
 
-/** The glass the paintballs wait in, on the body's deck. */
-export const GunFeed = { TUBE: 'tube', JAR: 'jar', JAM_JAR: 'jam-jar' } as const;
+/** The glass the paintballs wait in, on the body's deck; the minigun's wait in an ammo can instead. */
+export const GunFeed = { TUBE: 'tube', JAR: 'jar', JAM_JAR: 'jam-jar', AMMO_CAN: 'ammo-can' } as const;
 export type GunFeed = (typeof GunFeed)[keyof typeof GunFeed];
 
 /** What drives the shots, under the barrel. */
 export const GunPower = { CARTRIDGE: 'cartridge', BOTTLE: 'bottle', GASOL: 'gasol' } as const;
 export type GunPower = (typeof GunPower)[keyof typeof GunPower];
 
-export const GunSight = { NONE: 'none', IRON: 'iron', SCOPE: 'scope', SUPER: 'super' } as const;
+/** The short scope magnifies 3 times, the scope 8 (gun-stats.ts). */
+export const GunSight = {
+  NONE: 'none',
+  IRON: 'iron',
+  SHORT_SCOPE: 'short-scope',
+  SCOPE: 'scope',
+  SUPER: 'super',
+} as const;
 export type GunSight = (typeof GunSight)[keyof typeof GunSight];
 
 export const GunUnder = { NONE: 'none', LEGS: 'legs' } as const;
@@ -28,6 +53,28 @@ export type GunUnder = (typeof GunUnder)[keyof typeof GunUnder];
 
 export const GunCharm = { NONE: 'none', DUCK_CALL: 'duck-call' } as const;
 export type GunCharm = (typeof GunCharm)[keyof typeof GunCharm];
+
+/**
+ * What a part does to its gun, beside how it looks: its characteristics, as data. Most parts only look; one that does
+ * something says so here, and every gun built with it has it.
+ */
+export interface GunTraits {
+  /** its shots lock onto what they fly towards and turn towards it (homing.ts) */
+  readonly homing?: HomingSpec;
+}
+
+/** the sights that do something: the super scope's aerial homes the shots */
+const SIGHT_TRAITS: Partial<Record<GunSight, GunTraits>> = {
+  // at 30 m/s (the Guldärtpuffran's) a shot turns in a circle about 20 m across, so a target that steps aside late can
+  // still dodge one. The reach takes in the range's farthest board (100 m), so the board you aim at down your lane
+  // wins over a near one beside it
+  [GunSight.SUPER]: { homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 } },
+};
+
+/** A build's characteristics, from its parts; none for a weapon with no build. */
+export function gunTraits(build: GunBuild | undefined): GunTraits {
+  return build ? { ...SIGHT_TRAITS[build.sight] } : {};
+}
 
 /** One part per slot, and the ammo whose colours the balls in the glass take. */
 export interface GunBuild {
@@ -52,13 +99,14 @@ const preset = (parts: Pick<GunBuild, 'body' | 'barrel' | 'feed' | 'power'> & Pa
 });
 
 /**
- * The weapons drawn from a build, by id. The minigun is drawn from its own sketch instead, Tysta Tora from Kaparen's
- * rifle, and the rest keep the placeholder box.
+ * The weapons built from parts, by id: the range's table's eight, whose parts give their numbers
+ * (gun-stats.ts) and their models (render/gun-models.ts). Tysta Tora's model is drawn from Kaparen's rifle, and the
+ * rest keep the placeholder box.
  */
 export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
   [WeaponId.ARTPUFFRA]: preset({
     body: GunBody.KIOSKEN,
-    barrel: GunBarrel.SHORT,
+    barrel: GunBarrel.PEA,
     feed: GunFeed.TUBE,
     power: GunPower.CARTRIDGE,
   }),
@@ -86,7 +134,7 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     barrel: GunBarrel.LONG,
     feed: GunFeed.TUBE,
     power: GunPower.CARTRIDGE,
-    sight: GunSight.IRON,
+    sight: GunSight.SHORT_SCOPE,
   }),
   [WeaponId.ALGSTUDSARE]: preset({
     body: GunBody.JAKTLAGET,
@@ -98,7 +146,7 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     charm: GunCharm.DUCK_CALL,
     ammo: AmmoId.PANG,
   }),
-  // its homing aerial stays on the super scope: its peas will home in a later PR
+  // the super scope with its homing aerial: its peas home (SIGHT_TRAITS)
   [WeaponId.GULDARTPUFFRA]: preset({
     body: GunBody.JAKTLAGET,
     gold: true,
@@ -107,5 +155,12 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     power: GunPower.BOTTLE,
     sight: GunSight.SUPER,
     under: GunUnder.LEGS,
+  }),
+  [WeaponId.MINIGUN]: preset({
+    body: GunBody.FORRADET,
+    barrel: GunBarrel.ROTARY,
+    feed: GunFeed.AMMO_CAN,
+    power: GunPower.CARTRIDGE,
+    ammo: AmmoId.PANG, // as the draft's sketch painted its ammo
   }),
 };

@@ -7,6 +7,7 @@
 import { wrap } from '#world/math';
 import { type ActionOffersDeps, actionOffers } from './action-offers';
 import { type Car, CarMode } from './cars';
+import { WandEnd } from './cat-wand';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
@@ -320,6 +321,7 @@ export class Actions {
     standAt(player, HOME.x, HOME.z);
     player.emote = null;
     this.g.settleMoves();
+    if (this.g.wandOut) this.g.endWand(WandEnd.LEFT); // R, Gripen! or a knock-out: you left your cat, with a word
     this.g.respawned?.();
     game.jumpQ = false;
     collide(player, 0.6);

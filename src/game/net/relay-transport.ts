@@ -3,7 +3,7 @@
 // any network a web page works on, and the players don't see each other's addresses; the relay's owner does.
 // Page code: it uses a WebSocket, the page's address and its events.
 
-import { withParam } from '#lab/flags';
+import { replaceSearch, withParam } from '#lab/flags';
 import { NetParam } from './connector-names';
 import {
   LOCAL_HOST,
@@ -64,7 +64,7 @@ export function unjoinableLink(room: string | null): Error | null {
   if (!ROOM_ID.test(room)) return new Error(BROKEN_LINK);
   const linked = new URLSearchParams(location.search).get(NetParam.BUILD);
   if (!linked || linked === __BUILD__) return null;
-  history.replaceState(history.state, '', withParam(location.search, NetParam.BUILD, __BUILD__) + location.hash);
+  replaceSearch(withParam(location.search, NetParam.BUILD, __BUILD__));
   return new Error(OTHER_BUILD);
 }
 
@@ -125,7 +125,7 @@ export class RelayRoom implements Transport {
     if (!room) {
       room = newRoomId(crypto.getRandomValues(new Uint8Array(ROOM_ID_LENGTH)));
       const search = withParam(withParam(location.search, NetParam.ROOM, room), NetParam.BUILD, __BUILD__);
-      history.replaceState(history.state, '', search + location.hash);
+      replaceSearch(search);
     }
     const ws = new WebSocket(relay.url.href.replace(/\/$/, '') + roomPath(__BUILD__, room)),
       url = linkTo(room, relay);

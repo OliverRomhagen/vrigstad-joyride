@@ -58,6 +58,12 @@ const ramp = (t: number, a: number, b: number) => {
   return u * u * (3 - 2 * u);
 };
 
+// walking with something in your right hand (an item carried, the cat wand): how far the legs swing, `phase` along the walk
+// cycle, and the free left arm against them (rad), and how much the body bobs (m), a little less than walking empty-handed
+const strideOf = (phase: number, air: boolean) => (air ? 0.5 : Math.sin(phase) * 0.75),
+  freeArmOf = (stride: number, air: boolean) => (air ? 2.4 : -stride * 0.8),
+  carryBobOf = (phase: number, air: boolean) => (air ? 0 : Math.abs(Math.sin(phase)) * 0.04);
+
 export class PlayerPose {
   private readonly m: Person;
   private readonly finger: THREE.Mesh; // a fist with the middle finger up, on the right hand: only for the finger
@@ -201,16 +207,16 @@ export class PlayerPose {
     this.finger.visible = false;
     this.transmitter.visible = false;
     held.visible = true;
-    const sw = air ? 0.5 : Math.sin(phase) * 0.75,
+    const sw = strideOf(phase, air),
       sway = air ? 0 : Math.sin(phase) * CARRY_SWAY_RAD,
       right = arms[1];
-    this.limbs(sw, -sw, air ? 2.4 : -sw * 0.8, 0, CARRY_ARM_RAD + sway, CARRY_ARM_OUT_RAD);
+    this.limbs(sw, -sw, freeArmOf(sw, air), 0, CARRY_ARM_RAD + sway, CARRY_ARM_OUT_RAD);
     // the item's turn in the arm's frame that keeps it at CARRY_Q in the body's, moved so the point holdM down its
     // shaft is in the hand
     held.quaternion.copy(right.quaternion).invert().multiply(CARRY_Q);
     _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
     held.position.set(0, handY(right), 0).sub(_along);
-    return this.body(air ? 0 : Math.abs(Math.sin(phase)) * 0.04, 0, 0);
+    return this.body(carryBobOf(phase, air), 0, 0);
   }
 
   /**
@@ -277,14 +283,16 @@ export class PlayerPose {
 
   /**
    * Playing with your cat (#1892): the right arm held out `belowRad` below level, in line with the wand in its hand
-   * (cat-wand.ts), bobbing a little.
+   * (cat-wand.ts), bobbing a little; walking on with it (#1906), the legs and the left arm swing as they do with
+   * anything carried, `phase` along the walk cycle.
    */
-  wand(t: number, belowRad: number) {
+  wand(t: number, belowRad: number, phase: number, air: boolean) {
     this.finger.visible = false;
     this.transmitter.visible = false;
     this.held.visible = false;
-    this.limbs(0, 0, 0, 0, Math.PI / 2 - belowRad + 0.03 * Math.sin(5 * t), 0.02 * Math.sin(3 * t));
-    return this.body(0, 0.05, 0);
+    const sw = strideOf(phase, air);
+    this.limbs(sw, -sw, freeArmOf(sw, air), 0, Math.PI / 2 - belowRad + 0.03 * Math.sin(5 * t), 0.02 * Math.sin(3 * t));
+    return this.body(carryBobOf(phase, air), 0.05, 0);
   }
 
   /**

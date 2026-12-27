@@ -8,7 +8,7 @@
 // isn't built yet; when it is, these modes become his table on it.
 import { wrap } from '#world/math';
 import type { Rnd } from '#world/random';
-import type { BoxPart } from './box-part';
+import { type BoxPart, type Taper, TaperTo } from './box-part';
 import { mirrored } from './cast/body';
 import { GREY_BEARD, PELLE_RED } from './cast/plat-pelle';
 import { type Cat, CatState, dogFriends } from './cats';
@@ -654,13 +654,26 @@ export class YardDog {
   }
 }
 
+// his fur's shapes (src/game/box-part.ts): tufts that taper to soft points sweeping back read as a scruffy, friendly
+// dog; pointing up or forward they read as spikes, an angry one. From the art-director agent's review (#1152)
+const swept = (back: number): Taper => ({ to: TaperTo.UP, tip: [0.45, 0.35], lean: [0, 0, back] }), // a tuft on his back; over 0.04 m back, a 4 cm tuft's tip loses its ink line (INK_CREASE_DEG)
+  FRINGE: Taper = { to: TaperTo.DOWN, tip: [0.5, 0.6], lean: [0, 0, 0.02] }, // his belly's, hanging
+  sideTuft = (side: number): Taper => ({
+    to: side > 0 ? TaperTo.X_PLUS : TaperTo.X_MINUS,
+    tip: [0.5, 0.5],
+    lean: [0, -0.015, 0.045],
+  }), // his sides', lying back: standing out, they read as a hedgehog's spines
+  HEAD_TUFT: Taper = { to: TaperTo.UP, tip: [0.5, 0.45], lean: [0, 0, 0.02] }, // his head's, small and swept back
+  BOOT: Taper = { to: TaperTo.UP, tip: [0.85, 0.85] }, // his legs', widest at the paw: narrower at the top, it would sink into the leg
+  brow = (side: number): Taper => ({ to: TaperTo.Z_MINUS, tip: [0.6, 0.5], lean: [side * 0.008, -0.008, 0] }); // out over an eye
+
 /**
  * Bulten's body as boxes, nose towards -z and feet at y = 0, as the cats' parts are: a scruffy, wiry grey mutt, darker and
  * shaggier than the jägare's neat jämthund (docs/plans/npc-drafts/people-model.ts), short in the leg with a big head and
  * nose (taller legs and a chin beard read as a goat), bushy brows, whiskers, ragged tufts along his back, one ear half up
- * and one flopped. His red collar, in Plåt-Pelle's red, sits below his jaw and wider than his head, so it shows from
- * every side, with a brass nut for a tag: "bulten" is the bolt. The tufts stick out at uneven heights on purpose: that
- * is the scruff. His tail is its own part (dogTailParts), so it can wag. From the art-director agent's review (#1152).
+ * and one flopped, his fur tapering to soft points (src/game/box-part.ts). His red collar, in Plåt-Pelle's red, sits
+ * below his jaw and wider than his head, so it shows from every side, with a brass nut for a tag: "bulten" is the bolt.
+ * The tufts stick out at uneven heights on purpose: that is the scruff. His tail is its own part (dogTailParts), so it can wag. From the art-director agent's review (#1152).
  */
 export function dogParts(): BoxPart[] {
   const coat = '#6f6b65', // salt-and-pepper grey
@@ -670,44 +683,97 @@ export function dogParts(): BoxPart[] {
   return [
     [0.26, 0.24, 0.6, 0, 0.36, 0, coat], // body
     [0.27, 0.05, 0.42, 0, 0.495, 0.03, dark], // a darker back
-    [0.1, 0.05, 0.08, -0.05, 0.535, -0.16, dark], // ragged tufts, at uneven heights
-    [0.08, 0.06, 0.07, 0.06, 0.54, -0.02, coat],
-    [0.11, 0.045, 0.09, -0.03, 0.53, 0.13, dark],
-    [0.07, 0.05, 0.06, 0.04, 0.525, 0.25, coat],
-    [0.03, 0.08, 0.14, -0.14, 0.27, -0.05, coat], // the shaggy belly fringe
-    [0.03, 0.07, 0.12, 0.14, 0.26, 0.1, coat],
-    [0.03, 0.06, 0.1, -0.14, 0.28, 0.2, dark],
-    [0.2, 0.17, 0.06, 0, 0.32, -0.31, pale], // shaggy chest
-    [0.12, 0.08, 0.05, 0.02, 0.23, -0.3, pale],
+    [0.06, 0.045, 0.05, -0.06, 0.5325, -0.2, dark, swept(0.04)], // small ragged tufts all along his back, at uneven heights, swept back
+    [0.05, 0.04, 0.05, 0.05, 0.53, -0.12, coat, swept(0.04)],
+    [0.07, 0.05, 0.06, -0.02, 0.535, -0.04, dark, swept(0.04)],
+    [0.05, 0.045, 0.05, 0.07, 0.5325, 0.04, dark, swept(0.04)],
+    [0.06, 0.04, 0.05, -0.06, 0.53, 0.1, coat, swept(0.04)],
+    [0.07, 0.05, 0.06, 0.02, 0.535, 0.17, dark, swept(0.04)],
+    [0.05, 0.045, 0.05, -0.03, 0.5325, 0.25, coat, swept(0.04)],
+    [0.025, 0.04, 0.06, 0.135, 0.41, -0.12, coat, sideTuft(1)], // a few tufts down his sides, lying back against him, not quite the same on either side
+    [0.025, 0.04, 0.06, 0.135, 0.37, 0.05, dark, sideTuft(1)],
+    [0.025, 0.04, 0.06, 0.135, 0.42, 0.2, coat, sideTuft(1)],
+    [0.025, 0.04, 0.06, -0.135, 0.38, -0.18, dark, sideTuft(-1)],
+    [0.025, 0.04, 0.06, -0.135, 0.42, -0.02, coat, sideTuft(-1)],
+    [0.025, 0.04, 0.06, -0.135, 0.37, 0.16, coat, sideTuft(-1)],
+    [0.03, 0.07, 0.08, -0.14, 0.265, -0.12, coat, FRINGE], // the shaggy belly fringe, hanging in points
+    [0.03, 0.065, 0.08, 0.14, 0.2675, -0.06, coat, FRINGE],
+    [0.03, 0.075, 0.08, -0.14, 0.2625, 0.05, dark, FRINGE],
+    [0.03, 0.07, 0.08, 0.14, 0.265, 0.13, coat, FRINGE],
+    [0.03, 0.06, 0.08, -0.14, 0.27, 0.21, dark, FRINGE],
+    [0.2, 0.17, 0.06, 0, 0.32, -0.31, pale, { to: TaperTo.DOWN, tip: [0.7, 0.6], lean: [0, 0, -0.02] }], // shaggy chest,
+    [0.1, 0.09, 0.05, 0.03, 0.225, -0.3, pale, { to: TaperTo.DOWN, tip: [0.4, 0.5], lean: [0, 0, -0.01] }], // ending ragged
     ...mirrored([0.08, 0.26, 0.08, 0.085, 0.13, -0.22, coat]), // front legs
     ...mirrored([0.09, 0.26, 0.09, 0.085, 0.13, 0.22, coat]), // hind legs
-    [0.1, 0.1, 0.1, -0.085, 0.09, -0.22, rust], // wiry, dirty leg furnishings round each lower leg
-    [0.1, 0.12, 0.1, 0.085, 0.08, -0.22, rust],
-    [0.11, 0.09, 0.11, -0.085, 0.1, 0.22, rust],
-    [0.11, 0.11, 0.11, 0.085, 0.09, 0.22, rust],
+    [0.1, 0.1, 0.1, -0.085, 0.09, -0.22, rust, BOOT], // wiry, dirty leg furnishings round each lower leg, widest at the paw
+    [0.1, 0.12, 0.1, 0.085, 0.08, -0.22, rust, BOOT],
+    [0.11, 0.09, 0.11, -0.085, 0.1, 0.22, rust, BOOT],
+    [0.11, 0.11, 0.11, 0.085, 0.09, 0.22, rust, BOOT],
     ...mirrored([0.1, 0.03, 0.11, 0.085, 0.015, -0.24, pale]), // big front paws
     [0.27, 0.07, 0.14, 0, 0.47, -0.29, PELLE_RED], // the collar, wider than his head and below his jaw: seen all round
     [0.07, 0.06, 0.02, 0, 0.455, -0.37, '#a8843f'], // a brass nut for a tag,
     [0.025, 0.025, 0.005, 0, 0.455, -0.382, '#2e2e2e'], // its hole
     [0.25, 0.23, 0.22, 0, 0.6, -0.4, coat], // head, big for his size
-    [0.08, 0.06, 0.06, 0.03, 0.735, -0.37, dark], // a scruffy tuft on top
+    [0.04, 0.03, 0.035, -0.04, 0.725, -0.46, dark, HEAD_TUFT], // little tufts on top of his head, away from his ears
+    [0.035, 0.025, 0.035, 0.025, 0.7225, -0.43, coat, HEAD_TUFT],
+    [0.035, 0.03, 0.035, -0.07, 0.725, -0.38, coat, HEAD_TUFT],
+    [0.04, 0.03, 0.035, 0, 0.725, -0.36, dark, HEAD_TUFT],
+    [0.035, 0.025, 0.035, -0.035, 0.7225, -0.31, dark, HEAD_TUFT],
     [0.16, 0.1, 0.12, 0, 0.55, -0.56, coat], // muzzle, short and wide
-    [0.22, 0.05, 0.07, 0, 0.535, -0.57, pale], // whiskers flared at the muzzle's sides, wider than long: no goat's beard
+    // whiskers drooping from the muzzle's sides, a moustache wider than long: no goat's beard
+    ...mirrored([
+      0.11,
+      0.05,
+      0.07,
+      0.085,
+      0.535,
+      -0.57,
+      pale,
+      { to: TaperTo.X_PLUS, tip: [0.4, 0.4], lean: [0, -0.02, 0] },
+    ]),
+    // a shorter row of whiskers under the first, tufts hanging from the muzzle's sides and shaggy cheeks: beardy, all at the
+    // sides, so still no goat's beard under his chin
+    ...mirrored([
+      0.07,
+      0.035,
+      0.05,
+      0.075,
+      0.51,
+      -0.59,
+      pale,
+      { to: TaperTo.X_PLUS, tip: [0.4, 0.4], lean: [0, -0.015, 0] },
+    ]),
+    ...mirrored([0.05, 0.04, 0.05, 0.05, 0.485, -0.56, pale, { to: TaperTo.DOWN, tip: [0.5, 0.5] }]),
+    ...mirrored([
+      0.05,
+      0.06,
+      0.06,
+      0.13,
+      0.55,
+      -0.46,
+      coat,
+      { to: TaperTo.X_PLUS, tip: [0.5, 0.5], lean: [0, -0.015, 0.01] },
+    ]),
     [0.07, 0.05, 0.04, 0, 0.585, -0.635, '#141414'], // a big black nose, the clearest "dog"
     ...mirrored([0.04, 0.04, 0.01, 0.06, 0.635, -0.515, '#141414']), // eyes, as big as the cast's, to read at 10 m
-    [0.08, 0.04, 0.04, -0.065, 0.675, -0.515, pale], // bushy brows
-    [0.08, 0.04, 0.04, 0.07, 0.68, -0.515, pale],
-    [0.04, 0.15, 0.08, -0.14, 0.58, -0.38, dark], // the left ear flopped, the right half up and folded over
-    [0.07, 0.07, 0.03, 0.09, 0.745, -0.36, dark],
-    [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark],
+    [0.09, 0.045, 0.05, -0.065, 0.68, -0.52, pale, brow(-1)], // bushy brows, jutting out a little over his eyes
+    [0.09, 0.045, 0.05, 0.07, 0.685, -0.52, pale, brow(1)],
+    // the left ear flopped, the right half up and folded over
+    [0.04, 0.15, 0.08, -0.14, 0.58, -0.38, dark, { to: TaperTo.DOWN, tip: [0.6, 0.6], lean: [-0.02, 0, 0] }],
+    [0.07, 0.07, 0.03, 0.09, 0.745, -0.36, dark, { to: TaperTo.UP, tip: [0.8, 0.8] }], // blunt: a point would read as a spike
+    [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark, { to: TaperTo.X_PLUS, tip: [0.4, 0.4], lean: [0, -0.02, 0] }],
   ];
 }
 
 /** His tail, from its root at (0, 0, 0): it is drawn on a pivot at his rump, which turns it to wag. Shaggy at the end. */
 export function dogTailParts(): BoxPart[] {
   return [
-    [0.05, 0.05, 0.2, 0, 0.05, 0.1, '#6f6b65'],
-    [0.08, 0.07, 0.12, 0, 0.05, 0.22, '#45423e'],
+    [0.05, 0.05, 0.2, 0, 0.05, 0.1, '#6f6b65', { to: TaperTo.Z_PLUS, tip: [0.8, 0.8] }],
+    [0.08, 0.07, 0.12, 0, 0.05, 0.22, '#45423e', { to: TaperTo.Z_PLUS, tip: [0.55, 0.6], lean: [0, 0.015, 0] }], // a brush, narrowing
+    // scruffy tufts along it, swept towards its tip
+    [0.03, 0.03, 0.04, 0, 0.085, 0.07, '#6f6b65', { to: TaperTo.UP, tip: [0.5, 0.5], lean: [0, 0, 0.02] }],
+    [0.03, 0.03, 0.04, 0.035, 0.055, 0.17, '#45423e', { to: TaperTo.X_PLUS, tip: [0.5, 0.5], lean: [0, 0, 0.02] }],
+    [0.03, 0.03, 0.04, 0, 0.085, 0.15, '#45423e', { to: TaperTo.UP, tip: [0.5, 0.5], lean: [0, 0, 0.02] }],
   ];
 }
 /** Where his tail's root is on his body (m). */

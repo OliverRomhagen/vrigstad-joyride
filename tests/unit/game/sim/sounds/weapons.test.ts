@@ -28,7 +28,7 @@ describe('weightOf and speedOf', () => {
   it('order the guns by weight as their push does', () => {
     const w = (id: WeaponId) => weightOf(knockbackOf(weapon(id)));
     expect(w(WeaponId.ARTPUFFRA)).toBeLessThan(w(WeaponId.PICKADOLL));
-    expect(w(WeaponId.PICKADOLL)).toBeLessThan(w(WeaponId.KNALLEN));
+    expect(w(WeaponId.PICKADOLL)).toBeLessThan(w(WeaponId.ALGSTUDSARE));
   });
 });
 

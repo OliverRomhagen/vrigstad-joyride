@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTION_REFUSAL, Actions, type ActionsDeps } from '#game/actions';
 import { type Car, CarMode } from '#game/cars';
 import { KioskSide } from '#game/cast/kiosk-keeper';
+import { WandEnd } from '#game/cat-wand';
 import type { Cat } from '#game/cats';
 import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
@@ -198,7 +199,7 @@ function actions(
     },
     kioskSide: KioskSide.DAY,
     wandOut: false,
-    endWand: () => void calls.push('wand away'),
+    endWand: (why?: WandEnd) => void calls.push(why ? `wand away: ${why}` : 'wand away'),
     skrotenHere: () => o.skroten !== undefined, // on his ring: skroten says whether he makes an offer there
     skrotenBuys: () => false,
     skrotenLiftRepairKr: () => null,
@@ -552,6 +553,25 @@ describe('an emote playing', () => {
     startEmote(t.player, EmoteId.DANCE);
     run(t.a);
     expect(t.player.emote).toBeNull();
+  });
+});
+
+describe('the cat wand out', () => {
+  it.each<[string, (a: Actions) => unknown]>([
+    ['R', a => a.backToTorget()],
+    ['Gripen!', a => a.busted()],
+    ['Däckad!', a => a.knockedOut()],
+  ])('%s puts it away as you leaving your cat, with a word', (_name, run) => {
+    const t = actions();
+    (t.deps as { wandOut: boolean }).wandOut = true;
+    run(t.a);
+    expect(t.calls).toContain(`wand away: ${WandEnd.LEFT}`);
+  });
+
+  it('a respawn with no wand out puts nothing away', () => {
+    const t = actions();
+    t.a.respawn();
+    expect(t.calls.filter(c => c.startsWith('wand away'))).toEqual([]);
   });
 });
 
