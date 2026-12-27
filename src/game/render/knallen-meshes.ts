@@ -240,7 +240,7 @@ export class KnallenMeshes {
     this.dragenSat.visible = all || (atCamp && !pose.night);
     this.lantern.visible = this.pool.visible = this.fire.visible = all || pose.night;
     if (this.fire.visible) this.flickerFire(dt);
-    this.disguise.draw(out ? draugr.disguise : -1, draugr.x, draugr.z, draugr.h, dt);
+    this.disguise.draw(out ? draugr.disguise : -1, draugr.x, draugr.z, draugr.h, dt, !out);
     this.meshes[KnallenCastId.DRAUGR].visible = all || (out && this.disguise.himself);
     if (out || all) this.skulk(alpha, dt);
   };

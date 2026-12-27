@@ -349,6 +349,11 @@ describe("Draugr's disguise, drawn", () => {
     expect([a.geometry, b.geometry]).toEqual(expect.arrayContaining([tree.crown.geometry, tree.trunk.geometry]));
     const crown = copies().find(c => c.geometry === tree.crown.geometry) as THREE.InstancedMesh;
     expect(crown.material).toBe(tree.crown.material);
+    // what keeps the copy on the world tree's own compiled shader: an instance colour only where the source has one,
+    // and its shadow settings
+    const trunk = copies().find(c => c.geometry === tree.trunk.geometry) as THREE.InstancedMesh;
+    expect(trunk.instanceColor).toBeNull();
+    expect([crown.castShadow, crown.receiveShadow]).toEqual([tree.crown.castShadow, tree.crown.receiveShadow]);
     const tint = new THREE.Color();
     crown.getColorAt(0, tint);
     for (const [i, v] of [0.1, 0.4, 0.2].entries()) expect(tint.toArray()[i]).toBeCloseTo(v, 5);
@@ -388,5 +393,40 @@ describe("Draugr's disguise, drawn", () => {
     expect(him().visible).toBe(true);
     expect(him().scale.toArray()).toEqual([1, 1, 1]);
     expect(shownCopies()).toHaveLength(0);
+  });
+});
+
+describe("Draugr's disguise at sunrise", () => {
+  it('goes without a turning back when sunrise takes him home', () => {
+    const scene = new THREE.Scene(),
+      crown = new THREE.InstancedMesh(new THREE.ConeGeometry(2, 6), new THREE.MeshLambertMaterial(), 1),
+      trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.3, 2), new THREE.MeshLambertMaterial(), 1),
+      d = draugr(DraugrState.DISGUISED),
+      clock = { s: 0 },
+      meshes = new KnallenMeshes({
+        scene,
+        doc: document,
+        groundAt: () => GROUND_M,
+        pose: makeRoundPose(),
+        draugr: d,
+        now: () => clock.s,
+        trees: [{ crown, trunk, slot: 0, trunkR: 0.3 }],
+        calmMotion: { matches: false },
+      });
+    d.disguise = 0;
+    for (const s of [0, 0.1, 0.1]) {
+      clock.s += s;
+      meshes.draw(1);
+    }
+    d.state = DraugrState.AWAY; // sunrise
+    d.disguise = -1;
+    clock.s += 0.05;
+    meshes.draw(1);
+    const shown: THREE.Object3D[] = [];
+    scene.traverseVisible(o => {
+      if (o instanceof THREE.InstancedMesh && o !== crown && o !== trunk) shown.push(o);
+    });
+    expect(shown).toEqual([]); // no flinch, no tree left standing
+    expect((scene.getObjectByName(KnallenCastId.DRAUGR) as THREE.Object3D).visible).toBe(false);
   });
 });

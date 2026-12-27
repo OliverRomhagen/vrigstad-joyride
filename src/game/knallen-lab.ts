@@ -53,6 +53,8 @@ export interface KnallenLabDeps {
   views(): readonly Readonly<PlayerView>[];
   /** the line of sight from a camera, past the trunks and the houses (police-sight.ts's physicsClearLine) */
   clearLine: ClearLine;
+  /** whether tree `i` of `trees` still stands, not snapped by a car */
+  treeStanding(i: number): boolean;
 }
 
 /** What the test hook shows: where they are, what they're doing, and the day's stops. */
@@ -93,6 +95,7 @@ export class KnallenLab {
         return seenByAny(g.views(), _seenAt, SEEN_FAR_M, g.clearLine);
       },
       canHide: (x, z) => this.canStand(x, z) && !(this.g.roads.nearestRoad(x, z).d < PATH_CLEAR_M),
+      standing: g.treeStanding,
     });
   }
 

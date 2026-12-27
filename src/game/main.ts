@@ -605,6 +605,7 @@ const walkOffset = (ri: number, side: number) => { const onBridge = bridges.walk
 bridges.fitWalkways(R, (ri, side) => (side < 0 ? street.sides[ri].left : street.sides[ri].right).sidewalk === 'present');
 const bridgeMeshes = addBridges(scene, bridges, heightfield);
 // the forests' trees and the street trees, with a soft shadow under each baked into the ground texture (the minimap shows them too)
+let treeStanding = (_i: number) => true;   // whether tree i of allTreeSpots still stands: the trunks, made below, say once they are
 const { spots: allTreeSpots, trees: drawnTrees } = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
 ground.bakeTreeShadows(allTreeSpots, blobTex);
 
@@ -1631,7 +1632,7 @@ if (lab.on('knallen')) labLoad(Promise.all([import('./knallen-lab'), import('./r
   // Draugr's disguise: he changes only while nobody sees him, which is your camera's view, past the trunks and houses
   const eye = { x: 0, z: 0, h: 0, halfFovRad: 0 }, views = [eye], noViews: never[] = [], dir = new THREE.Vector3();
   const knallenViews = () => { if (places.inside) return noViews; camera.getWorldDirection(dir); eye.x = camera.position.x; eye.z = camera.position.z; eye.h = Math.atan2(dir.x, -dir.z); eye.halfFovRad = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect); return views; };   // across the screen: the vertical fov widened by the aspect
-  const run = new m.KnallenLab({ data: D, roads, collide, inWater, clock: dayClock, walkOffset, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar, trees: allTreeSpots, views: knallenViews, clearLine: physicsClearLine(() => rapierLab?.world ?? null, groundAt) });
+  const run = new m.KnallenLab({ data: D, roads, collide, inWater, clock: dayClock, walkOffset, you: () => (places.inside ? null : game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar, trees: allTreeSpots, views: knallenViews, clearLine: physicsClearLine(() => rapierLab?.world ?? null, groundAt), treeStanding: i => treeStanding(i) });
   run.step(0);   // its pose for this hour now, not the placeholder it's made with, so its first frame isn't drawn at the camp
   const meshes = new r.KnallenMeshes({ scene, doc: document, groundAt, pose: run.pose, draugr: run.stalker.draugr, now: () => loop.drawnS, trees: drawnTrees, calmMotion });
   knallenLab = run;
@@ -1716,6 +1717,7 @@ const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => c
     return k === undefined ? null : { ...vegetation.draw.partsOf(k), sunkM: 0 };
   });
   buildings.addBarrier(trunks);
+  treeStanding = i => trunks.isStanding(i);   // Draugr's disguise copies only a standing tree (?lab=knallen)
   // a snap that costs the car enough speed is a crash too, with its damage, sound and jolt: a big spruce, or a birch taken by a light bike
   const snapped = (c: Car, i: number, dx: number, dz: number, lostMs: number) => {
     falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);

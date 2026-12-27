@@ -440,8 +440,10 @@ export interface DraugrDeps {
   trees?: readonly number[];
   /** whether any player can see (x, z) now (senses.ts's seenByAny over their cameras), */
   seen?(x: number, z: number): boolean;
-  /** and whether he may stand as a tree at (x, z): off roads and paths, out of the water, clear of houses */
+  /** whether he may stand as a tree at (x, z): off roads and paths, out of the water, clear of houses, */
   canHide?(x: number, z: number): boolean;
+  /** and whether tree `i` still stands: a tree a car snapped lies on the ground, and is no tree to copy */
+  standing?(i: number): boolean;
 }
 
 const SEE_M = 40; // he sees the player this far off, in every direction: he's the hunter (m)
@@ -505,6 +507,7 @@ const HIDE_RINGS_M = [2, 4] as const, // where his spot won't do, he tries rings
   HIDE_RING_TRIES = 8; // this many spots on each
 export const DISGUISE_COOLDOWN_S = 20; // after a bolt, he stays himself this long (s): one round of it at a time
 const SNEAK_MS = 1.6; // his creep from tree to tree, unseen (m/s)
+const CREEP_GAIN_M = 0.5; // each creep brings him at least this much nearer the player (m)
 const TREE_CELL_M = 10; // the cells he finds trees in (m)
 
 const _probe = { x: 0, z: 0 };
@@ -564,8 +567,15 @@ export class DraugrStalker {
     if (d.state === DraugrState.GONE) return; // caught: nowhere till daybreak
     if (d.state !== DraugrState.FLEE) d.wind = Math.min(1, d.wind + dt / RECOVER_S);
     this.look(dt);
-    // a chase runs its course first: he heads home once it ends, 30 m off; a tree waits till nobody looks
-    if (home && d.state === DraugrState.DISGUISED && this.isSeen) return;
+    // a chase runs its course first: he heads home once it ends, 30 m off; a tree waits till nobody looks, but still
+    // bolts from a player who walks up to it
+    if (home && d.state === DraugrState.DISGUISED) {
+      if (player && Math.hypot(player.x - d.x, player.z - d.z) < DISGUISED_NEAR_M) {
+        this.bolt();
+        return;
+      }
+      if (this.isSeen || !this.nobodyLooks()) return;
+    }
     if (home && d.state !== DraugrState.STARTLE && d.state !== DraugrState.FLEE) {
       d.disguise = -1;
       d.state = DraugrState.HOME;
@@ -610,19 +620,16 @@ export class DraugrStalker {
         break;
       case DraugrState.FOLLOW:
         if (playerDistM < TOO_NEAR_M) this.startle();
-        else if (this.mayHide()) this.hide(p, false);
+        else if (playerDistM <= SEE_M && this.mayHide()) this.hide(p, false);
         else if (playerDistM <= FOLLOW_TO_M || playerDistM > SEE_M) this.watch();
         else if (this.creep(dt)) this.walkTo(p, FOLLOW_MS, dt, true);
         else this.face(p, dt); // frozen mid-creep, looking at you
         break;
       case DraugrState.DISGUISED:
-        if (playerDistM < DISGUISED_NEAR_M) {
-          d.disguise = -1; // walked at: the tree turns back into him, and he bolts
-          this.cooldownS = DISGUISE_COOLDOWN_S;
-          this.startle();
-        } else if (playerDistM > SEE_M) {
+        if (playerDistM < DISGUISED_NEAR_M) this.bolt();
+        else if (playerDistM > SEE_M) {
           d.t -= dt; // you went: once you're long gone, and nobody looks, he steps out and wanders again
-          if (d.t <= 0 && !this.isSeen) {
+          if (d.t <= 0 && !this.isSeen && this.nobodyLooks()) {
             d.disguise = -1;
             this.reset(DraugrState.WANDER);
           }
@@ -636,7 +643,11 @@ export class DraugrStalker {
         else if (this.isSeen)
           this.watch(); // caught mid-creep: he freezes and stares
         else if (Math.hypot(d.goal.x - d.x, d.goal.z - d.z) < ARRIVED_M || d.stuckS > STUCK_S) {
-          if (!this.disguiseAt(p)) this.watch();
+          if (!this.nobodyLooks()) this.watch();
+          else if (!this.disguiseAt(p)) {
+            this.unseenS = 0; // the spot won't do after all: he watches, and looks for another next time unseen
+            this.watch();
+          }
         } else this.walkTo(d.goal, SNEAK_MS, dt, true);
         break;
       case DraugrState.STARTLE:
@@ -676,6 +687,23 @@ export class DraugrStalker {
     this.unseenS = this.isSeen ? 0 : this.unseenS + dt;
   }
 
+  // whether anyone sees him, asked afresh just before he changes: the last check can be VIEW_CHECK_S old, and a camera
+  // that swung onto him since would see the change
+  private nobodyLooks() {
+    const d = this.draugr;
+    this.isSeen = this.g.seen ? this.g.seen(d.x, d.z) : true;
+    this.checkS = VIEW_CHECK_S;
+    if (this.isSeen) this.unseenS = 0;
+    return !this.isSeen;
+  }
+
+  // walked at: the tree turns back into him in front of you, the one change anyone sees, and he bolts
+  private bolt() {
+    this.draugr.disguise = -1;
+    this.cooldownS = DISGUISE_COOLDOWN_S;
+    this.startle();
+  }
+
   // whether he may turn into a tree now: nobody has looked at him for a while, and he isn't just out of one
   private mayHide() {
     return this.cells !== null && this.cooldownS <= 0 && this.unseenS >= CHANGE_UNSEEN_S;
@@ -689,9 +717,10 @@ export class DraugrStalker {
       step = onward ? Math.min(HIDE_STEP_M, gap - HIDE_NEAREST_M) : 0,
       cx = d.x + ((p.x - d.x) / gap) * step,
       cz = d.z + ((p.z - d.z) / gap) * step;
+    if (!this.nobodyLooks()) return;
     if (!onward && this.disguiseAt(p)) return;
-    if (!this.hideSpotNear(cx, cz, p, onward)) {
-      if (onward) this.unseenS = 0; // nowhere nearer will do: he stays a tree, and tries again later
+    if (!this.hideSpotNear(cx, cz, p, onward ? gap : Infinity)) {
+      this.unseenS = 0; // nowhere will do: he goes on as he was, and tries again after the next while unlooked at
       return;
     }
     d.disguise = -1;
@@ -699,10 +728,15 @@ export class DraugrStalker {
     d.stuckS = 0;
   }
 
-  // a spot to hide at near (cx, cz), into his goal: the spot itself first, unless `away` from where he stands, then rings round it
-  private hideSpotNear(cx: number, cz: number, p: Spot, away: boolean) {
-    const d = this.draugr;
-    if (!(away && Math.hypot(cx - d.x, cz - d.z) < ARRIVED_M) && this.canHideAt(cx, cz, p) >= 0) {
+  // a spot to hide at near (cx, cz), into his goal: the spot itself first, then rings round it. A creep (`fromM`, the
+  // player's distance from him now, finite) takes him at least a metre and only nearer them, never sideways or back
+  private hideSpotNear(cx: number, cz: number, p: Spot, fromM: number) {
+    const d = this.draugr,
+      creep = fromM < Infinity,
+      fits = (x: number, z: number) =>
+        !(creep && (Math.hypot(x - d.x, z - d.z) < ARRIVED_M || Math.hypot(x - p.x, z - p.z) > fromM - CREEP_GAIN_M)) &&
+        this.canHideAt(x, z, p) >= 0;
+    if (fits(cx, cz)) {
       d.goal.x = cx;
       d.goal.z = cz;
       return true;
@@ -712,8 +746,7 @@ export class DraugrStalker {
         const a = d.h + (k / HIDE_RING_TRIES) * Math.PI * 2,
           x = cx + Math.sin(a) * r,
           z = cz - Math.cos(a) * r;
-        if (away && Math.hypot(x - d.x, z - d.z) < ARRIVED_M) continue;
-        if (this.canHideAt(x, z, p) < 0) continue;
+        if (!fits(x, z)) continue;
         d.goal.x = x;
         d.goal.z = z;
         return true;
@@ -739,7 +772,7 @@ export class DraugrStalker {
     const { cells, g } = this;
     if (!cells || !g.trees || Math.hypot(p.x - x, p.z - z) < HIDE_NEAREST_M) return -1;
     if (!pointInPolygon(g.woods, x, z) || inLight(x, z) || (g.canHide && !g.canHide(x, z))) return -1;
-    nearestTree(cells, g.trees, x, z, COPY_REACH_M, _near);
+    nearestTree(cells, g.trees, x, z, COPY_REACH_M, g.standing, _near);
     return _near.i >= 0 && _near.d >= TREE_GAP_M ? _near.i : -1;
   }
 
@@ -966,13 +999,14 @@ function treeCells(trees: readonly number[], woods: readonly number[]): TreeCell
   return { x0, z0, cols, rows, cells };
 }
 
-// the tree nearest (x, z) within `reachM`, into `out` (its index, or −1, and its distance, m); ties to the lower index
+// the standing tree nearest (x, z) within `reachM`, into `out` (its index, or −1, and its distance, m); ties to the lower index
 function nearestTree(
   c: TreeCells,
   trees: readonly number[],
   x: number,
   z: number,
   reachM: number,
+  standing: ((i: number) => boolean) | undefined,
   out: { i: number; d: number },
 ) {
   out.i = -1;
@@ -985,7 +1019,7 @@ function nearestTree(
     for (let cx = ax; cx <= bx; cx++)
       for (const i of c.cells[cz * c.cols + cx]) {
         const d = Math.hypot(trees[i * 3] - x, trees[i * 3 + 1] - z);
-        if (d <= reachM && (d < out.d || (d === out.d && i < out.i))) {
+        if (d <= reachM && (d < out.d || (d === out.d && i < out.i)) && (!standing || standing(i))) {
           out.i = i;
           out.d = d;
         }

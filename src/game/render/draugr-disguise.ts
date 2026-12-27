@@ -76,7 +76,8 @@ export class DraugrDisguise {
     this.scarf = new THREE.Mesh(boxGeo([[1, SCARF_WRAP_H_M, 1, 0, 0, 0, BURGUNDY]]), paintMat);
     this.tail = new THREE.Mesh(boxGeo([[...TAIL, 0, -TAIL[1] / 2, 0, BURGUNDY]]), paintMat);
     for (const m of [this.scarf, this.tail]) m.castShadow = true;
-    this.root.add(this.tree, this.scarf, this.tail);
+    this.tree.add(this.scarf, this.tail); // squashed and shrunk with the tree as it goes
+    this.root.add(this.tree);
     this.root.rotation.order = 'YXZ'; // turned first, then leant towards the player
     this.root.visible = false;
     const needle = boxGeo([[0.09, 0.012, 0.03, 0, 0, 0, NEEDLE_GREEN]]);
@@ -105,10 +106,12 @@ export class DraugrDisguise {
     out.xz = 1 - POP_THIN * k;
   }
 
-  /** Each frame: `disguise` the tree he stands as (−1 for none), at (x, z) facing `h`, and `dt` since the last (s). */
-  draw(disguise: number, x: number, z: number, h: number, dt: number) {
+  /** Each frame: `disguise` the tree he stands as (−1 for none), at (x, z) facing `h`, and `dt` since the last (s).
+   *  `away` when he isn't out at all (sunrise took him, as Dragen, to the camp): a tree then goes without turning back
+   *  into anyone. */
+  draw(disguise: number, x: number, z: number, h: number, dt: number, away = false) {
     if (disguise !== this.shown) {
-      if (this.shown >= 0 && disguise < 0) this.turnBack();
+      if (this.shown >= 0 && disguise < 0 && !away) this.turnBack();
       else this.goneS = -1;
       if (disguise >= 0) this.copy(disguise, x, z, h);
       this.shown = disguise;
