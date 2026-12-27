@@ -391,6 +391,38 @@ describe('startOnCanvas', () => {
     expect(dispose).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
+
+  it('starts again on WebGL 2, on a fresh canvas, when the first start hangs, and frees the late one', async () => {
+    const { canvas, fresh, replaceWith } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const dispose = vi.fn();
+    let finish = (_gpu: WebGPUStart) => {};
+    const late = new Promise<WebGPUStart>(resolve => {
+      finish = resolve;
+    });
+    const gpu = {} as WebGPUStart;
+    const starts: [HTMLCanvasElement, string][] = [];
+    const result = await startOnCanvas(
+      canvas,
+      '',
+      true,
+      (on, search) => {
+        starts.push([on, search]);
+        return starts.length === 1 ? late : Promise.resolve(gpu);
+      },
+      10,
+    );
+    expect(result).toEqual({ gpu, canvas: fresh });
+    expect(replaceWith).toHaveBeenCalledWith(fresh);
+    expect(starts.map(([on]) => on)).toEqual([canvas, fresh]);
+    expect(starts[1][1]).toContain('gpu=webgl2');
+    expect(dispose).not.toHaveBeenCalled();
+    finish({ renderer: { dispose } } as unknown as WebGPUStart);
+    await late;
+    await new Promise(resolve => setTimeout(resolve, 0)); // the then()s that free it
+    expect(dispose).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
 });
 
 describe('keepDeviceLoss', () => {
