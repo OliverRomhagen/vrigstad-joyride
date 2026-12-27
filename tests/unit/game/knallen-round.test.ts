@@ -4,6 +4,7 @@ import {
   CAMP,
   CAMP_H,
   CATCH_GRACE_S,
+  CHANGE_UNSEEN_S,
   DISGUISE_COOLDOWN_S,
   DISGUISED_NEAR_M,
   DRAGEN_AT_CAMP,
@@ -519,6 +520,34 @@ describe("Draugr's disguise", () => {
     expect(gapTo(s.draugr, player)).toBeGreaterThanOrEqual(HIDE_NEAREST_M - 0.5);
   });
 
+  it('hides at the end of a short creep only nearer you than the tree he left', () => {
+    let crept = 0;
+    for (const startM of [HIDE_NEAREST_M + 1.2, HIDE_NEAREST_M + 1.6, HIDE_NEAREST_M + 2, HIDE_NEAREST_M + 3]) {
+      const { s, looking, player } = setUp();
+      looking.now = false;
+      for (let i = 0; i < 60 * 10 && s.draugr.state !== DraugrState.DISGUISED; i++)
+        s.update(22, 8, 16, player, true, DT);
+      const d = s.draugr,
+        // the player now just past where he still creeps, on the line they were on
+        ux = (player.x - d.x) / gapTo(d, player),
+        uz = (player.z - d.z) / gapTo(d, player),
+        you = { x: d.x + ux * startM, z: d.z + uz * startM };
+      let wasTree = true,
+        treeM = gapTo(d, you);
+      for (let i = 0; i < 60 * 20; i++) {
+        s.update(22, 8, 16, you, true, DT);
+        const isTree = d.disguise >= 0;
+        if (isTree && !wasTree) {
+          expect(gapTo(d, you)).toBeLessThanOrEqual(treeM - 0.25); // the tree he copies can be the same one
+          crept++;
+          treeM = gapTo(d, you);
+        }
+        wasTree = isTree;
+      }
+    }
+    expect(crept).toBeGreaterThan(0);
+  });
+
   it('freezes and stares when you catch him mid-creep', () => {
     const { s, looking, player } = setUp();
     looking.now = false;
@@ -605,7 +634,8 @@ describe("Draugr's disguise", () => {
       expect(s.draugr.disguise).toBe(-1);
     }
     expect(states).toContain(DraugrState.SKULK); // not stuck staring
-    expect(asked).toBeLessThan(40 * 20); // a search per unseen spell, not every step
+    // a search per unseen spell, not every step: one where he stands, and two rings of eight round it, each spell
+    expect(asked).toBeLessThan((40 / CHANGE_UNSEEN_S + 1) * 18);
   });
 
   it('never copies a tree a car has snapped', () => {

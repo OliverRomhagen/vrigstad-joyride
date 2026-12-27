@@ -496,7 +496,7 @@ const TURN_RAD_S = 3,
   ARRIVED_M = 1;
 // His disguise: first guesses, for systems-designer to own
 const VIEW_CHECK_S = 0.2; // how often he asks whether anyone sees him (s): a ray or two per player
-const CHANGE_UNSEEN_S = 0.8; // he turns into a tree once nobody has looked at him for this long (s): a glance away will do,
+export const CHANGE_UNSEEN_S = 0.8; // he turns into a tree once nobody has looked at him for this long (s): a glance away will do,
 const CREEP_UNSEEN_S = 1.5; // and creeps on to the next one after this long unlooked at as a tree (s)
 const HIDE_STEP_M = 6; // each creep brings him at most this much nearer (m),
 export const HIDE_NEAREST_M = TOO_NEAR_M + 1; // but he hides no nearer than this, so the creep there doesn't startle him (m)
@@ -507,7 +507,9 @@ const HIDE_RINGS_M = [2, 4] as const, // where his spot won't do, he tries rings
   HIDE_RING_TRIES = 8; // this many spots on each
 export const DISGUISE_COOLDOWN_S = 20; // after a bolt, he stays himself this long (s): one round of it at a time
 const SNEAK_MS = 1.6; // his creep from tree to tree, unseen (m/s)
-const CREEP_GAIN_M = 0.5; // each creep brings him at least this much nearer the player (m)
+const CREEP_GAIN_M = 0.5; // each creep brings him at least this much nearer the player (m),
+// and he walks on to within this of the spot he picked (m): well under CREEP_GAIN_M, so stopping short keeps him nearer
+const SNEAK_ARRIVED_M = 0.25;
 const TREE_CELL_M = 10; // the cells he finds trees in (m)
 
 const _probe = { x: 0, z: 0 };
@@ -543,6 +545,9 @@ export class DraugrStalker {
   private unseenS = 0;
   private checkS = 0;
   private cooldownS = 0;
+  // where his creep set off from, and whether it is one (a first hide may go any way): he hides at its end only nearer
+  private readonly sneakFrom = { x: 0, z: 0 };
+  private isCreep = false;
   private readonly cells: TreeCells | null;
 
   constructor(g: DraugrDeps) {
@@ -642,9 +647,9 @@ export class DraugrStalker {
         if (playerDistM < TOO_NEAR_M) this.startle();
         else if (this.isSeen)
           this.watch(); // caught mid-creep: he freezes and stares
-        else if (Math.hypot(d.goal.x - d.x, d.goal.z - d.z) < ARRIVED_M || d.stuckS > STUCK_S) {
+        else if (Math.hypot(d.goal.x - d.x, d.goal.z - d.z) < SNEAK_ARRIVED_M || d.stuckS > STUCK_S) {
           if (!this.nobodyLooks()) this.watch();
-          else if (!this.disguiseAt(p)) {
+          else if (!this.creptNearer(p) || !this.disguiseAt(p)) {
             this.unseenS = 0; // the spot won't do after all: he watches, and looks for another next time unseen
             this.watch();
           }
@@ -726,6 +731,16 @@ export class DraugrStalker {
     d.disguise = -1;
     d.state = DraugrState.SNEAK;
     d.stuckS = 0;
+    this.sneakFrom.x = d.x;
+    this.sneakFrom.z = d.z;
+    this.isCreep = onward;
+  }
+
+  // whether where his creep ended is nearer the player than where it set off, as the goal was: stuck short of it, or a
+  // player who moved, can leave him where he was, and a tree there would be the one he left
+  private creptNearer(p: Spot) {
+    const d = this.draugr;
+    return !this.isCreep || dist(this.sneakFrom, p) - dist(d, p) >= CREEP_GAIN_M - SNEAK_ARRIVED_M;
   }
 
   // a spot to hide at near (cx, cz), into his goal: the spot itself first, then rings round it. A creep (`fromM`, the
