@@ -31,7 +31,7 @@ export const TARGET_DISTANCES_M = [35, 50, 15, 75, 25, 100, 10] as const;
  */
 export const TARGET = {
   postM: 0.1, // square
-  heightM: 2.1, // to the top of the board: its bottom edge 1.1 m up, below a muzzle, and its middle about at eye height
+  heightM: 2.1, // to the top of the board: its bottom edge 1.1 m up, below a grown-up's muzzle, its middle about at eye height
   boardM: 1, // square
   boardThickM: 0.05,
   postKg: 6,
@@ -62,6 +62,18 @@ export const PAVILION = {
   benchInM: 0.4, // its middle line this far in from the open side,
   benchDepthM: 0.6, // and its depth
 };
+/**
+ * The gun bench (#511): a workbench against the pavilion's back wall, inside, at its west end, its vise in the middle of
+ * it (world, m). Far enough from the shooting bench in front that E at the vise isn't E at a gun on the weapon table.
+ */
+export const GUN_BENCH = {
+  x: PAVILION.x - PAVILION.widthM / 2 + 1.3,
+  z: PAVILION.z - PAVILION.depthM / 2 + PAVILION.wallM + 0.3,
+  widthM: 1.6,
+  depthM: 0.5,
+  topM: 0.9, // its top above the ground
+};
+
 /**
  * The earth bank behind the farthest target (m). Twice as wide as the lanes, so it stops a shot aimed at any target
  * from its own lane or the next; one aimed across the range from its far end can still pass it.
@@ -143,8 +155,9 @@ export interface MovingTarget {
  *   at 80 m it is behind every board but the 100 m one, and the lines to that one cross 80 m east of where its muzzle
  *   reaches, the board's edge by 6.6 m from the pavilion's west wall and more from further east. Its track, with the silhouette's
  *   length, is about 18.5 m: under 4 s at a moose's trot. It turns about while it stops at each end.
- * - The sliders are low: their boards' tops are below the standing boards' bottom edges (SLIDER_HEIGHT_M), and a line
- *   from a muzzle above those edges to a board passes over them, wherever they are. So they can cross the lanes, at 27 m
+ * - The sliders are low: their boards' tops are below every muzzle, EPA-lillebror's 0.89 m too (SLIDER_HEIGHT_M), and so
+ *   below the standing boards' bottom edges, and a line from a muzzle up to a board passes over them, wherever they
+ *   are. So they can cross the lanes, at 27 m
  *   and 52 m, clear of the boards at 25 m and 50 m. The near one slides one lane's width, the far one two: at 27 m, a
  *   shot at a board two lanes across would pass the bank.
  */
@@ -183,8 +196,14 @@ export const MOVERS = {
 /** the moving targets, in the order their props are made */
 export const MOVING_TARGETS: readonly MovingTarget[] = Object.values(MOVERS);
 
-/** a slider's height, to the top of its board: below the standing boards' bottom edge, 1.1 m (m) */
-export const SLIDER_HEIGHT_M = 1;
+/**
+ * a slider's height, to the top of its board: below the lowest muzzle, EPA-lillebror's on foot (0.89 m), or his shot at
+ * the bottom of a far board could catch the near slider on its way. On flat ground that clears every line; the range's
+ * ground rises towards the targets, which takes some of it back: measured on it, his closest line to the far board clears
+ * the near slider by about 8 cm (at 0.85 m, by 3 cm; at the old 1 m it hit it by 12 cm). Measure again if the range or
+ * its ground moves (m)
+ */
+export const SLIDER_HEIGHT_M = 0.8;
 /** a slider's board, square: smaller than a standing one, as a 1 m board would leave no post under it (m) */
 export const SLIDER_BOARD_M = 0.7;
 

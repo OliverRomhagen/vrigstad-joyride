@@ -12,6 +12,7 @@ export const PanelId = {
   MENU_PLATE: 'menu-plate',
   GARAGE: 'garage',
   TOY_WORKSHOP: 'toy-workshop',
+  GUN_BENCH: 'gun-bench',
   BUILD: 'build',
   LOOK: 'look',
   INVENTORY: 'inventory',

@@ -7,6 +7,12 @@
 // Plain data and functions: no DOM, no three.js. The `?character=lillebror` page code (lillebror-lab.ts) steps it.
 import type { FootInput, HopStep, PlayerState } from '#game/player';
 
+/**
+ * how big he is on foot, as a share of a grown-up: about 1.35 m with his cap, a kid beside the box person's 2 m. His
+ * model is drawn at it (render/lillebror-body.ts), and his muzzle and reach follow it (shots.ts, pickadoll.ts)
+ */
+export const KID_SCALE = 0.66;
+
 // Each number's unit, range and meaning are in registerCharacterTunables (character-tunables.ts), and only there, so
 // they can't drift apart; the comments here keep the reasons.
 export const LILLEBROR = {

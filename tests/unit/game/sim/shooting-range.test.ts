@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { STEP_S } from '#game/sim/fixed-step';
+import { KID_SCALE } from '#game/sim/lillebror';
 import { registerPhysicsTunables } from '#game/sim/physics-tunables';
 import { newSegmentHit, PhysicsWorld, type PropPose } from '#game/sim/physics-world';
 import {
@@ -34,6 +35,7 @@ import {
   aimShot,
   knockbackOf,
   MUZZLE_M,
+  muzzleAboveFeetM,
   newHit,
   type Shot,
   ShotStep,
@@ -284,11 +286,13 @@ describe('the moving targets', () => {
       }
   });
 
-  it('keeps the sliders below every line from a muzzle to a standing board', () => {
-    // a line from above the board's bottom edge to a point on the board stays above that edge all the way: the sliders,
-    // below it, are under every line, wherever they are
-    expect(SLIDER_HEIGHT_M).toBeLessThan(TARGET.heightM - TARGET.boardM);
-    expect(MUZZLE_M).toBeGreaterThan(TARGET.heightM - TARGET.boardM);
+  it('keeps the sliders below every line from a muzzle to a standing board, lillebror\u2019s too', () => {
+    // a line from a muzzle up to a point on the board stays above the muzzle all the way: the sliders, below the lowest
+    // muzzle and the board's bottom edge, are under every line, wherever they are
+    const lowestMuzzleM = muzzleAboveFeetM(KID_SCALE);
+    expect(lowestMuzzleM).toBeLessThan(MUZZLE_M);
+    expect(lowestMuzzleM).toBeLessThan(TARGET.heightM - TARGET.boardM);
+    expect(SLIDER_HEIGHT_M).toBeLessThan(lowestMuzzleM);
   });
 
   it('stands each slider’s board on a post above the ground', () => {

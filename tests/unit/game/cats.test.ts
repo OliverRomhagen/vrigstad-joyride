@@ -260,13 +260,13 @@ describe('owning a cat', () => {
     return true;
   };
 
-  it('gives up the chase when a wall holds your cat back after you stop, and gets bored rather than run on the spot', () => {
+  it('gives up the chase when a wall holds your cat back after you stop, lost behind it rather than run on the spot', () => {
     const t = playing(undefined, wall);
     walkNorth(t, WALK_MS, 3); // 13.8 m: about 4 m past the wall
     expect(t.c.wand!.dragged).toBe(true);
     t.hold(() => !t.c.wand, 30 * 10);
     expect(t.c.wand).toBeNull(); // within 10 s, not at the 60 s a tired cat takes
-    expect(t.toasts.at(-1)).toContain('tråkit');
+    expect(t.toasts.at(-1)).toContain('Vart tog du vägen');
   });
 
   it('ends the game when your cat is held up by a wall as it runs after the feather, and says so', () => {

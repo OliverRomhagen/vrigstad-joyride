@@ -294,6 +294,7 @@ describe('built-in macros', () => {
         rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand, with lab rc on
         shovel: { x: 0, z: 0, h: 0, name: 'the shovel by Torget' }, // and in front of the shovel, from SHOVEL_PICKUP
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
+        bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
       },
     );
@@ -334,6 +335,9 @@ describe('built-in macros', () => {
       ended: () => {},
       openSetup: () => true,
     });
+    // and bench for the gun bench's, which needs the weapons and the screen (gun-bench-stand.ts); the bench's rules are
+    // pinned in gun-bench.test.ts
+    commands.register('bench', command({ help: 'open the gun bench', args: [], run: () => 'In the vise.' }));
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});

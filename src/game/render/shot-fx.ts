@@ -50,10 +50,9 @@ const PUFF_BALLS = 3,
   PUFF_PALE = 0.45, // share of white mixed into the ammo's colour
   PUFF_DRIFT_MS = 1.6, // the mist drifts on along the shot's way
   PUFF_SPREAD = 0.6; // its balls sit up to this share of its size apart
-// your own puff in first person, before the gun drawn at your eyes: at that gun's scale, or a puff the size of the one
-// from behind covered half the view; a little see-through, and quicker gone
-const PUFF_NEAR_K = VIEW_SCALE,
-  PUFF_NEAR_S = 0.12,
+// your own puff in first person, before the gun drawn at your eyes: at that gun's scale (viewScale), or a puff the size
+// of the one from behind covered half the view; a little see-through, and quicker gone
+const PUFF_NEAR_S = 0.12,
   PUFF_NEAR_OPACITY = 0.7;
 // a homing pea's trail: small balls dropped along its way that shrink to nothing where they lie, so a player sees it
 // curve. Solid and lit like the puffs, in the pea's colour paled as theirs is; they stay put, so they suit less motion
@@ -83,6 +82,10 @@ export interface GunLook {
 const ARM_M = 0.6, // the player's arm, shoulder to hand (models.ts)
   ARM_HALF_THICK_M = 0.08,
   GUN_GRIP_M = 0.08; // the hand holds the gun this far in from its end
+/** how far a placeholder box, or a gun held by its stock, reaches back past the hand's front (m) */
+export const GUN_BEHIND_HAND_M = GUN_GRIP_M * 2;
+/** the placeholder box's colour, for a weapon with no model: a dark gunmetal */
+export const GUN_BOX_COLOUR = '#2a2f33';
 const SPIKE_M = 0.16;
 const FOTANGEL_COLOUR = AMMOS.find(a => a.id === AmmoId.FOTANGLAR)?.colours[0] ?? '#b4bcc3'; // as it flew
 const SLOPE_STEP_M = 0.5; // the ground's slope under a splat is read over this distance
@@ -108,6 +111,7 @@ export interface ShotFxDeps {
   rnd(): number; // its own stream: the shape of the splat
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: an impact doesn't squash, and a splat doesn't grow
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
+  viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your puff there is drawn at it
 }
 
 /** A shot that landed, drawn on the surface it hit for a moment. */
@@ -125,6 +129,7 @@ interface Puff {
   dir: THREE.Vector3; // the shot's way, a unit vector
   offsets: THREE.Vector3[]; // each ball's place, as a share of sizeM
   sizeM: number;
+  driftK: number; // how far it drifts, times a puff's from behind: less before your eyes, with the gun's scale there
   colour: THREE.Color;
   leftS: number;
   lifeS: number; // all it lasts: PUFF_S, or PUFF_NEAR_S in first person
@@ -257,7 +262,7 @@ export class ShotFx {
     // a placeholder gun: one dark box, sized for the weapon held, for a weapon with no model (lookGun)
     this.gun = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshLambertMaterial({ color: new THREE.Color('#2a2f33').convertSRGBToLinear() }),
+      new THREE.MeshLambertMaterial({ color: new THREE.Color(GUN_BOX_COLOUR).convertSRGBToLinear() }),
     );
     this.gun.castShadow = true;
     this.hookLine = new THREE.Mesh(
@@ -515,7 +520,7 @@ export class ShotFx {
    * A puff of `sizeM` at (x, y, z), where a shot left going along (dx, dy, dz), a unit vector, in the ammo's `colour`.
    * With less motion it only shrinks away, without swelling or drifting. With `ride`, a point moved every frame (your
    * gun's barrel), it goes along with it for its short life: left in the air, a gun walked or turned into it went
-   * through it. `isNear` is your own in first person: smaller, see-through and quicker gone (PUFF_NEAR_K).
+   * through it. `isNear` is your own in first person: at the gun's scale there (viewScale), see-through and quicker gone.
    */
   puff(
     x: number,
@@ -537,6 +542,7 @@ export class ShotFx {
         dir: new THREE.Vector3(),
         offsets: Array.from({ length: PUFF_BALLS }, () => new THREE.Vector3()),
         sizeM: 0,
+        driftK: 1,
         colour: new THREE.Color(),
         leftS: 0,
         lifeS: 0,
@@ -557,7 +563,11 @@ export class ShotFx {
     }
     e.ride = ride;
     e.isNear = isNear;
-    e.sizeM = isNear ? sizeM * PUFF_NEAR_K : sizeM;
+    // the near one shrunk with the gun and its drift with it, as the gun is shrunk to keep out of walls: the picture as
+    // at the gun's usual scale
+    const nearK = isNear ? this.g.viewScale() : 1;
+    e.sizeM = sizeM * nearK;
+    e.driftK = isNear ? nearK / VIEW_SCALE : 1;
     e.colour.copy(this.pale(colour));
     e.lifeS = e.leftS = isNear ? PUFF_NEAR_S : PUFF_S;
     (isNear ? this.nearPuffMesh : this.puffMesh).visible = true;
@@ -612,7 +622,7 @@ export class ShotFx {
       const t = 1 - Math.max(0, e.leftS) / e.lifeS,
         // swells fast to its size and shrinks away; with less motion it only shrinks
         k = calm ? 1 - t : Math.sin(Math.PI * Math.min(1, t * 1.1 + 0.15)) * (1 - t * 0.5),
-        drift = calm ? 0 : PUFF_DRIFT_MS * t * e.lifeS,
+        drift = calm ? 0 : PUFF_DRIFT_MS * t * e.lifeS * e.driftK,
         mesh = e.isNear ? nearPuffMesh : puffMesh;
       if (e.ride) e.at.set(e.ride.x, e.ride.y, e.ride.z);
       for (let i = 0; i < PUFF_BALLS; i++) {
@@ -773,7 +783,7 @@ export class ShotFx {
   kickGun(backM: number) {
     this.gunBackM = backM;
     // on top of the hand when the arm is raised (the arm's -z is up then), so it shows over the arm from behind
-    const stockY = -ARM_M + GUN_GRIP_M * 2 + backM,
+    const stockY = -ARM_M + GUN_BEHIND_HAND_M + backM,
       onTopZ = -(ARM_HALF_THICK_M + this.gunThickM / 2);
     this.gun.position.set(0, stockY - this.gunLengthM / 2, onTopZ);
     const look = this.gunLook;
@@ -786,7 +796,7 @@ export class ShotFx {
   /** Where the gun's far end is, as a distance from the shoulder along the arm (m): a muzzle puff goes there. */
   get gunReachM() {
     const muzzle = this.gunLook?.muzzleM;
-    return muzzle ? ARM_M - muzzle[1] : ARM_M + this.gunLengthM - GUN_GRIP_M * 2;
+    return muzzle ? ARM_M - muzzle[1] : ARM_M + this.gunLengthM - GUN_BEHIND_HAND_M;
   }
 
   /** How far above the arm's middle the barrel runs (m), up while the arm aims: a muzzle puff goes up there too. */
