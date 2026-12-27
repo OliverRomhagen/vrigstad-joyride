@@ -4,7 +4,7 @@
 // household's colour, on his cap and his dog Bulten's collar and nobody else, and his beard is his dog's grey. Plain
 // data: render/cast-mesh.ts draws him. The face along +z.
 import { SKIN } from '#game/appearance-colours';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, TaperTo } from '#game/box-part';
 import { type CastPerson, DARK_FLOOR, INK, mirrored, SKIN_SHADE } from './body';
 
 /** The household's red: Plåt-Pelle's cap and Bulten's collar, and nobody else's. */
@@ -32,6 +32,18 @@ const ARMS_OUT: BoxPart[] = [
   ...mirrored([0.1, 0.11, 0.08, 0.33, 1.1, 0.5, SKIN]),
 ];
 
+// a tuft drooping from the side of his beard at (x, y), as Bulten's whiskers droop
+const beardSide = (x: number, y: number): BoxPart => [
+  0.04,
+  0.04,
+  0.05,
+  x,
+  y,
+  0.17,
+  GREY_BEARD,
+  { to: TaperTo.X_PLUS, tip: [0.45, 0.5], lean: [0, -0.035, 0] },
+];
+
 /** Plåt-Pelle: a squint and one brow up as he sizes up your car, the beard where a mouth would be. */
 export const PLAT_PELLE: CastPerson = {
   id: 'plat-pelle',
@@ -57,7 +69,14 @@ export const PLAT_PELLE: CastPerson = {
       // stand-in for a logo. Not white on red: a red cap with a white badge, a moustache and blue overalls is a plumber
       [0.1, 0.05, 0.01, 0, 1.8, 0.15, SKROT_ORANGE],
       [0.06, 0.012, 0.005, 0, 1.802, 0.1575, INK],
-      [0.29, 0.22, 0.08, 0, 1.45, 0.17, GREY_BEARD], // a big beard, spilling onto his chest
+      // a big beard, spilling onto his chest, tapering to a point as Bulten's fur does: kept full, as narrower it reads as a goatee
+      [0.29, 0.22, 0.08, 0, 1.45, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.8, 1] }], // narrowing across only: thinner front to back, it stood off his chest
+      // and scruffy at its edges, as Bulten is: points hanging from its bottom, uneven, and two tufts drooping at each side
+      [0.05, 0.05, 0.05, -0.075, 1.33, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.45, 0.5], lean: [-0.01, 0, 0] }],
+      [0.06, 0.065, 0.05, 0, 1.322, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.4, 0.5] }],
+      [0.05, 0.045, 0.05, 0.07, 1.332, 0.17, GREY_BEARD, { to: TaperTo.DOWN, tip: [0.45, 0.5], lean: [0.01, 0, 0] }],
+      ...mirrored(beardSide(0.15, 1.5)),
+      ...mirrored(beardSide(0.14, 1.42)),
     ],
   },
   head: HEAD,
