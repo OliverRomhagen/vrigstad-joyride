@@ -19,3 +19,8 @@ export const GAME_KEY = {
   RUN: { CODES: ['ShiftLeft', 'ShiftRight'], LABEL: 'Shift' },
   VIEW: { CODES: ['KeyV'], LABEL: 'V' },
 } as const;
+/**
+ * The key you crouch with on foot, held (player.ts). Z, as crouch is in many games: C is taken by aiming (weapon-keys.ts),
+ * and Ctrl and Alt can't be, since Input passes no module key with them held and Ctrl+W closes the tab
+ */
+export const CROUCH_KEY = { CODE: 'KeyZ', LABEL: 'Z' } as const;

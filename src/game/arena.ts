@@ -20,6 +20,7 @@ import { command, group, int, num, optional } from './command-args';
 import { type Command, type Commands, refuse } from './commands';
 import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
+import { CROUCH_DROP_M } from './player';
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import { NavGrid } from './sim/nav-grid';
@@ -115,6 +116,11 @@ const BOT_STRAFE_SPREAD_K = 1.5;
  * and never two balls at once, which can't both be dodged
  */
 const BOT_SQUAD_GAP_S = 0.8;
+/**
+ * before each shot he plants his feet and aims this long (s), at aggression 0 and 1, a mark over him warning of it:
+ * time to duck behind cover, where his ball then goes, or to hit him first, which spoils it. The calmer give longer
+ */
+const BOT_AIM_S = [0.6, 0.3] as const;
 /** he fires only once he faces you this nearly (rad): no shots from the chest while he turns, and a turn to read */
 const BOT_FACING_RAD = (25 * Math.PI) / 180;
 /** he sees you this far at most (m), from his eyes to your chest (m above the ground) */
@@ -183,7 +189,7 @@ export interface ArenaDeps {
   commands: Pick<Commands, 'register'>;
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
   /** where you stand, and which way you face: an obstacle spawned with no place goes ahead of you */
-  player: { readonly x: number; readonly z: number; h: number; readonly y: number };
+  player: { readonly x: number; readonly z: number; h: number; readonly y: number; readonly crouched?: boolean };
   groundAt(x: number, z: number): number;
   /** the physics world once it has loaded, which the shots cast in: each obstacle gets a box in it */
   readonly physics: {
@@ -237,6 +243,8 @@ interface Bot {
   readyS: number;
   /** strafing this step: his aim is wider */
   isStrafing: boolean;
+  /** he was strafing as his aim began, and stopped for it: the shot is still rushed, as wide */
+  aimsRushed: boolean;
   /** his spot, which he strafes across (world, m): his place in the rows, moved off any obstacle */
   homeX: number;
   homeZ: number;
@@ -269,6 +277,12 @@ interface Bot {
 }
 
 /** Where the i-th of `count` Halmgubbar stands: rows of four, across from you, each row further back. */
+/** A round's time (s) as m:ss, as the round's end says it and the plate shows it. */
+export function clockOf(s: number): string {
+  const whole = Math.floor(Math.max(0, s));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+}
+
 function homeOf(i: number, count: number): { x: number; z: number } {
   const row = Math.floor(i / BOTS_PER_ROW),
     inRow = Math.min(BOTS_PER_ROW, count - row * BOTS_PER_ROW);
@@ -332,7 +346,8 @@ export class Arena {
         'Puts you on foot on the grounds with the pickadoll lent. No traffic, people or police while it is on; ' +
         'arena off, or walking off its grounds, brings the village back. spawn puts targets and obstacles on it. ' +
         'arena challenge starts a round on cleared grounds: those you down stay down, and it is won when all are, lost ' +
-        'when they down you. arena again plays the last round again, on the same course with the same squad.',
+        'when they down you. arena again plays the last round again, on the same course with the same squad, or ' +
+        'starts it over while it runs.',
       examples: ['arena', 'arena challenge', 'arena again', 'arena off'],
       run: words => {
         const word = words[0]?.toLowerCase();
@@ -491,12 +506,7 @@ export class Arena {
 
   private endRound(state: ChallengeState) {
     this.round = state;
-    const m = Math.floor(this.roundS / 60),
-      sec = Math.floor(this.roundS % 60);
-    this.g.toast(
-      `${state === ChallengeState.WON ? WON_LINE : LOST_LINE} ${m}:${String(sec).padStart(2, '0')}`,
-      LINE_S * 2,
-    );
+    this.g.toast(`${state === ChallengeState.WON ? WON_LINE : LOST_LINE} ${clockOf(this.roundS)}`, LINE_S * 2);
   }
 
   /** the obstacle whose box in the physics world has this handle: what a shot hit, for its splat to stick to */
@@ -542,7 +552,7 @@ export class Arena {
         if (Math.hypot(x - ARENA.x, z - ARENA.z) > edge)
           return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
         this.obstacles.add(kind, x, z, yaw, g.groundAt(x, z));
-        if (this.round !== null) this.courseObstacles.push({ kind, x, z, yaw });
+        if (this.round === ChallengeState.RUNNING) this.courseObstacles.push({ kind, x, z, yaw });
         this.syncBlocks();
         return `A ${kind} on the grounds.`;
       },
@@ -568,7 +578,7 @@ export class Arena {
 
   /** One more Halmgubbe on the grounds: those there already walk to their new spots in the rows. */
   private spawnBot(mobility: number, hp: number, accuracy: number | null, aggression: number, isNew = true) {
-    if (isNew && this.round !== null) this.courseBots.push({ mobility, hp, accuracy, aggression });
+    if (isNew && this.round === ChallengeState.RUNNING) this.courseBots.push({ mobility, hp, accuracy, aggression });
     const count = this.bots.length + 1,
       home = homeOf(count - 1, count),
       staysDown = this.round === ChallengeState.RUNNING;
@@ -583,6 +593,7 @@ export class Arena {
       fireS: 0,
       readyS: 0,
       isStrafing: false,
+      aimsRushed: false,
       homeX: home.x,
       homeZ: home.z,
       laneW: 0,
@@ -754,7 +765,9 @@ export class Arena {
     for (const b of this.bots) if (b.readyS > 0 && (!next || b.readyS > next.readyS)) next = b;
     if (!next) return;
     next.readyS = 0;
-    next.n.fighter!.aimS = FIGHTER.AIM_S; // he fires once it runs out (aimBot)
+    const f = next.n.fighter!;
+    f.aimS = f.aimForS = lerp(BOT_AIM_S, next.aggression); // he fires once it runs out (aimBot)
+    next.aimsRushed = next.isStrafing;
     this.squadGapS = BOT_SQUAD_GAP_S;
   }
 
@@ -775,9 +788,9 @@ export class Arena {
       lead = lerp(BOT_LEAD, accuracy),
       tx = g.player.x + this.youVX * flyS * lead,
       tz = g.player.z + this.youVZ * flyS * lead,
-      ty = g.groundAt(g.player.x, g.player.z) + g.player.y + YOU_CHEST_M;
+      ty = g.groundAt(g.player.x, g.player.z) + g.player.y + YOU_CHEST_M - (g.player.crouched ? CROUCH_DROP_M : 0);
     aimAt(BOT_SHOT_MS, mx, my, mz, tx, ty, tz, _aim);
-    const spread = lerp(BOT_SPREAD_RAD, accuracy) * (b.isStrafing ? BOT_STRAFE_SPREAD_K : 1),
+    const spread = lerp(BOT_SPREAD_RAD, accuracy) * (b.aimsRushed ? BOT_STRAFE_SPREAD_K : 1),
       yaw = _aim.yaw + this.gauss() * spread,
       pitch = _aim.pitch + this.gauss() * spread,
       across = Math.cos(pitch) * BOT_SHOT_MS;
@@ -802,15 +815,16 @@ export class Arena {
     if (b.accuracy === null) return;
     const f = b.n.fighter!;
     if (f.aimS > 0) {
-      f.aimS = this.isOpenFire ? Math.max(0, f.aimS - dt) : 0; // you down, gone or the round over: he lowers his gun
-      if (f.aimS === 0 && this.isOpenFire) this.fire(b); // where you are now: behind cover, it meets the cover
+      // you down, gone or the round over, or he pushed off his spot to walk back to it: he lowers his gun
+      f.aimS = this.isOpenFire && isFree ? Math.max(0, f.aimS - dt) : 0;
+      if (f.aimS === 0 && this.isOpenFire && isFree) this.fire(b); // where you are now: behind cover, it meets the cover
       return;
     }
     b.fireS -= dt;
     const px = g.player.x,
       pz = g.player.z,
       eyeY = g.groundAt(n.x, n.z) + BOT_EYE_M,
-      chestY = g.groundAt(px, pz) + g.player.y + YOU_CHEST_M,
+      chestY = g.groundAt(px, pz) + g.player.y + YOU_CHEST_M - (g.player.crouched ? CROUCH_DROP_M : 0), // crouched behind a bale, out of sight
       sees = Math.hypot(px - n.x, pz - n.z) < BOT_SIGHT_M && !this.obstacles.blocksLine(n.x, eyeY, n.z, px, chestY, pz);
     if (sees) {
       if (b.seeS === 0) b.reactS = lerp(BOT_REACT_S, b.aggression) + this.rnd() * BOT_REACT_JITTER_S;

@@ -26,7 +26,7 @@ import { damageCar } from './health';
 import { type Control, type Input, MouseButton } from './input';
 import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
-import type { PlayerState } from './player';
+import { CROUCH_DROP_M, type PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
 import {
   CAM_PITCH_MAX_RAD,
@@ -388,6 +388,7 @@ export interface PickadollDeps {
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
   readonly bodyY: number; // how high your body is drawn this frame (m), lifted as the game's camera is (first-person.ts): the aim's cameras sit on it
+  readonly feet: Readonly<{ x: number; z: number }>; // where your feet are drawn, between the game's steps (loop.ts): not the model, which a crouch moves back
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
@@ -1403,7 +1404,10 @@ export class Pickadoll {
     this.lastMuzzle.z = muzzle.z;
     muzzle.x = from.x + Math.cos(sideYaw) * side;
     muzzle.z = from.z + Math.sin(sideYaw) * side;
-    muzzle.y = this.g.world.groundAt(from.x, from.z) + (car ? 0 : Math.max(0, player.y)) + MUZZLE_M;
+    muzzle.y =
+      this.g.world.groundAt(from.x, from.z) +
+      (car ? 0 : Math.max(0, player.y) - (player.crouched ? CROUCH_DROP_M : 0)) + // crouched, the gun comes down with you
+      MUZZLE_M;
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
       pastM = Math.hypot(muzzle.x - line.x, muzzle.y - line.y, muzzle.z - line.z),
@@ -1549,8 +1553,10 @@ export class Pickadoll {
           : null;
       if (stance !== null) {
         player.emote = null;
-        arms[1].rotation.set(stance, 0, 0);
-        if (raised && 'twoHanded' in weapon) arms[0].rotation.set(stance - SUPPORT_LOW_RAD, 0, SUPPORT_IN_RAD);
+        // against the body's lean as drawn (a crouch hunches it forward), so the arm keeps to the aim
+        const level = stance - player.mesh.rotation.x;
+        arms[1].rotation.set(level, 0, 0);
+        if (raised && 'twoHanded' in weapon) arms[0].rotation.set(level - SUPPORT_LOW_RAD, 0, SUPPORT_IN_RAD);
       } else arms[1].rotation.z = 0;
       arms[1].scale.y = 1;
     }
@@ -1758,7 +1764,7 @@ export class Pickadoll {
     you.x = player.x;
     you.z = player.z;
     you.baseY = world.groundAt(player.x, player.z) + player.y;
-    you.tallM = YOU_TALL_M * this.g.bodySizeK; // the child is shorter, and the shots pass over
+    you.tallM = (YOU_TALL_M - (player.crouched ? CROUCH_DROP_M : 0)) * this.g.bodySizeK; // the child is shorter, and the shots pass over; crouched, so are you
     you.radiusM = YOU_RADIUS_M * this.g.bodySizeK;
     return you;
   }
@@ -1857,7 +1863,7 @@ export class Pickadoll {
       lookZ = -Math.cos(yaw) * cp,
       // where you are drawn, between the game's steps (loop.ts), not where the last step left you: the camera followed
       // the steps and you were drawn between them, so you shook in the view while you walked and aimed
-      { x: px, z: pz } = player.mesh.position;
+      { x: px, z: pz } = this.g.feet;
     // through a scope, or in first person, you aim from your own eye
     if (scope || this.g.firstPerson.on) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would

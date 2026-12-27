@@ -13,7 +13,7 @@ const BIRDS = 3,
   BIRD_M = 0.32,
   BIRD_R_M = 0.42, // how many birds, their size and how far from the head they circle (m)
   BIRD_TURN_S = 1.4; // one round (s)
-const WARN_Y_M = 2.6, // the aim's "!": its middle over a standing fighter's feet, over the bar (m)
+const WARN_Y_M = 2.7, // the aim's "!": its middle over a standing fighter's feet, over the bar (m)
   WARN_M = [0.5, 0.8] as const; // its size as the aim starts and as he fires (m)
 const HEAD_Y_M = 1.75, // over a fighter standing, still utslagen: the head (m)
   LYING_Y_M = 0.45; // over one lying, as the ragdoll leaves them
@@ -155,7 +155,7 @@ export class FighterMarks {
     m.warn.visible = f.aimS > 0 && !isOut;
     if (m.warn.visible) {
       // grows towards the shot, so its size says how soon; with less motion it holds the larger size
-      const k = this.calm ? 1 : 1 - Math.min(1, f.aimS / FIGHTER.AIM_S),
+      const k = this.calm ? 1 : 1 - Math.min(1, f.aimS / Math.max(1e-3, f.aimForS)),
         size = (WARN_M[0] + (WARN_M[1] - WARN_M[0]) * k) * n.scale;
       m.warn.position.set(n.x, this.g.groundAt(n.x, n.z) + WARN_Y_M * n.scale, n.z);
       m.warn.scale.set(size, size, 1);

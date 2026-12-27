@@ -457,8 +457,25 @@ describe('arena', () => {
     expect(people).toHaveLength(2);
     expect(people[0].fighter).toMatchObject({ hp: 150, hpMax: 150, staysDown: true });
     expect(arena.botsUp).toBe(2);
+    health.hp = 0;
+    arena.downYou(); // lost again
+    commands.execute('spawn halmgubbe'); // after the round: not part of its course
     commands.execute('arena again'); // and again, without the course growing
     expect(people).toHaveLength(2);
     expect(arena.obstacles.items).toHaveLength(1);
+  });
+
+  it('loses sight of you crouched behind a bale, and sees you standing up again', () => {
+    const { arena, commands, shots, player } = setup();
+    commands.execute('arena'); // you 8 m north of the middle, facing him
+    commands.execute('spawn bale 0 -6.8 0'); // 1.2 m before you, across the line
+    commands.execute('spawn halmgubbe 0 100 1');
+    const crouched = player as { crouched?: boolean };
+    crouched.crouched = true;
+    for (let i = 0; i < 60 * 6; i++) arena.step(1 / 60);
+    expect(shots).toHaveLength(0);
+    crouched.crouched = false;
+    for (let i = 0; i < 60 * 2; i++) arena.step(1 / 60);
+    expect(shots.length).toBeGreaterThan(0);
   });
 });

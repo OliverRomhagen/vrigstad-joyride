@@ -1,13 +1,7 @@
 // The arena's challenge round on screen: a plate under the stars, as the range's round has, with the round's clock and
 // how many Halmgubbar are still up, held at the end as the round left it. The win and the loss are said in the toast,
 // which a screen reader hears. Page code: it writes to the DOM.
-import type { Arena } from './arena';
-
-/** A round's time (s) as m:ss, the way the round's end says it in the toast. */
-function clockOf(s: number) {
-  const whole = Math.floor(Math.max(0, s));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-}
+import { type Arena, clockOf } from './arena';
 
 /** What the plate draws into and reads. */
 export interface ArenaPlateDeps {
@@ -41,7 +35,7 @@ export class ArenaPlate {
     if (plate.hidden === isShown) plate.hidden = !isShown;
     if (!isShown) return;
     const time = clockOf(arena.roundTime),
-      left = `${arena.botsUp}/${arena.botCount} kvar`;
+      left = `${arena.botsUp}/${arena.botCount} left`;
     if (time !== this.shownTime) this.time.textContent = this.shownTime = time;
     if (left !== this.shownLeft) this.left.textContent = this.shownLeft = left;
   }
