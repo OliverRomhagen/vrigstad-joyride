@@ -1,5 +1,6 @@
 // The village's landmarks, measured off photos: the church, the inn, the houses round Torget, Gamla Bankgården, the
-// sawmill, the school, the industrial estate, the health centre and the sports hall. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
+// sawmill, the school, the industrial estate, the health centre, the sports hall, the care home, the
+// antique shop and the works on Stockarydsvägen. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
@@ -74,6 +75,8 @@ export interface Landmark<Name extends string = string> {
   noPlot?: true;
   /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls; grass is land */
   grounds?: readonly { sf: Surface; p: readonly number[] }[];
+  /** the ways in from the street, down the middle: the fence round industrial land leaves a gap for each (plot-boundaries.ts) */
+  waysIn?: readonly { p: readonly number[]; widthM: number }[];
   /** doors with steps you can climb down to the ground: what the drawing and the feet both go by (landmarkSteps) */
   doors?: readonly LandmarkDoor<NoInfer<Name>>[];
   /** trees that stand by it: u and v in turn. They grow as the mapped ones do */
@@ -833,6 +836,186 @@ export const PIZZERIA = landmark({
   ],
 });
 
+// ---------- the big blocks: plans and roofs off Lantmäteriet's orthophoto, walls off what photos there are ----------
+/**
+ * The care home on Göransgatan: wings in yellow brick round a garden, each from its own time. Its west wing stands at
+ * an angle to the rest, so it is a landmark of its own.
+ */
+export const CARE_HOME = landmark({
+  at: [{ x: -472.9, z: -138.8 }],
+  x: -491.8,
+  z: -183.7,
+  angle: 0.368,
+  main: 'south',
+  masses: {
+    south: box(0, 38.6, 46.9, 64, 5, GABLE, 3.8),
+    mid: box(26.4, 39.7, 17, 50, 5, GABLE, 3),
+    bay: box(33, 45.6, 24, 33.6, 3.2, GABLE, 1.8),
+    east: box(42.6, 76, 1.6, 15.8, 4, GABLE, 3),
+    link: box(31, 44, 4.6, 17.2, 3.2, GABLE, 1.9),
+    north: box(17.6, 33, 2, 17, 3.6, GABLE, 2.4),
+    old: box(8.5, 23.6, 7.9, 21.3, 5.4, GABLE, 3.6),
+  },
+  outline: [
+    0, 46.9, 26.4, 46.9, 26.4, 21.3, 8.5, 21.3, 8.5, 7.9, 17.6, 7.9, 17.6, 2, 33, 2, 33, 4.6, 42.6, 4.6, 42.6, 1.6, 76,
+    1.6, 76, 15.8, 44, 15.8, 44, 17.2, 39.7, 17.2, 39.7, 24, 45.6, 24, 45.6, 33.6, 39.7, 33.6, 39.7, 46.9, 38.6, 46.9,
+    38.6, 64, 0, 64,
+  ],
+  noPlot: true,
+  grounds: [
+    { sf: Surface.PAVING, p: [8.4, 21.2, 26.5, 21.2, 26.5, 47, 21, 47, 21, 27, 8.4, 27] }, // round the garden in the yard
+    { sf: Surface.ASPHALT, p: rect(34.6, 38.6, -2.4, 4.7) }, // the way in from the street
+  ],
+  trees: [2, 68.6, 14.6, 68.6, 27, 68.6, 36.4, 69, 14.4, 33.6, 9.6, 39],
+  signs: [
+    {
+      text: 'Äldreboende',
+      look: board(0xf3f3ee, 0x26323a),
+      mass: 'north',
+      wall: SignWall.NORTH,
+      s: 28.6,
+      y: 2.9,
+      w: 4.4,
+      h: 0.75,
+    },
+  ],
+});
+export const CARE_HOME_WEST = landmark({
+  at: [{ x: -505.7, z: -162.2 }],
+  x: -506.2,
+  z: -179.6,
+  angle: 0.49,
+  main: 'wing',
+  masses: { wing: box(0, 17.5, 0, 31.4, 4, GABLE, 3.6) },
+  outline: rect(0, 17.5, 0, 31.4),
+  noPlot: true,
+});
+
+/** The picnic tables in front of the antique shop. */
+export const ANTIQUES_TABLES = [
+  { u: -1.7, v: 14.4 },
+  { u: -1.7, v: 23.6 },
+] as const;
+/** The antique shop: a long low factory in red brick under black roofing, its front to the street in the west, and a tin hall beside it. */
+export const ANTIQUES = landmark({
+  at: [{ x: 126, z: -297 }],
+  x: 77.5,
+  z: -308.9,
+  angle: 0.0512,
+  main: 'hall',
+  masses: {
+    front: box(0, 5.3, 0, 25, 3.1),
+    hall: box(5.1, 99.8, 0, 18.7, 4.2, GABLE, 0.8),
+    south: box(5.1, 43, 18.5, 31.3, 3.7),
+    kitchen: box(42.8, 52.4, 18.5, 27.4, 3.2),
+    lantern: box(30, 34.6, 20.4, 30, 5.6),
+    store: box(79.1, 94.1, 18.7, 44.9, 4.9, GABLE, 1.7),
+    shed: box(84, 91.6, 44.7, 48.6, 2.5),
+  },
+  outline: [
+    0, 0, 99.8, 0, 99.8, 18.7, 94.1, 18.7, 94.1, 44.9, 91.6, 44.9, 91.6, 48.6, 84, 48.6, 84, 44.9, 79.1, 44.9, 79.1,
+    18.7, 52.4, 18.7, 52.4, 27.4, 43, 27.4, 43, 31.3, 5.1, 31.3, 5.1, 25, 0, 25,
+  ],
+  grounds: [
+    { sf: Surface.ASPHALT, p: rect(55, 65.4, -4, 0.1) }, // to the gate towards the street in the north
+    { sf: Surface.GRASS, p: rect(0, 55, -3.6, 0.1) },
+    { sf: Surface.GRASS, p: rect(65.4, 96, -3.6, 0.1) },
+    { sf: Surface.GRASS, p: [43, 27.3, 52.3, 27.3, 52.3, 18.6, 79.2, 18.6, 79.2, 46, 58, 44, 43, 33] },
+  ],
+  // open to the street along the front and the long north side
+  waysIn: [
+    { p: [-6, -4, -6, 38], widthM: 18 },
+    { p: [-6, -4, 102, -4], widthM: 12 },
+  ],
+  solids: ANTIQUES_TABLES.map(({ u, v }) => rect(u - 0.8, u + 0.8, v - 0.95, v + 0.95)),
+  signs: [
+    {
+      text: 'Antikt',
+      small: 'Möbler & kuriosa',
+      look: board(0xf3f3ee, 0x26323a),
+      mass: 'front',
+      wall: SignWall.WEST,
+      s: 17.4,
+      y: 1.75,
+      w: 1.9,
+      h: 1.1,
+    },
+  ],
+});
+
+/** The works' brick chimney, at the corner of its boiler room. */
+export const WORKS_CHIMNEY = { u: 45.4, v: 53.6, r: 0.75 };
+/**
+ * The old works on Stockarydsvägen: a long white hall, a brick front with a tall chimney towards the road, and a third hall
+ * round the yard between them. OSM has the yard as house.
+ */
+export const OLD_WORKS = landmark({
+  at: [{ x: 595.8, z: -84.4 }],
+  x: 591.4,
+  z: -114.9,
+  angle: 0.3173,
+  main: 'hall',
+  masses: {
+    hall: box(0, 15.7, 5.7, 56, 5, GABLE, 1.2),
+    office: box(1.8, 15.7, 55.8, 63.1, 3.1),
+    front: box(18.9, 44.6, 46, 58, 3.4, GABLE, 1.5),
+    store: box(18.9, 32.6, 38.6, 46.2, 3.7),
+    link: box(15.5, 19.1, 39, 55, 2.9),
+    rust: box(30.5, 39.2, 27, 46.2, 3.4, GABLE, 1.1),
+    shed: box(30.5, 39.2, 6.4, 27.2, 4.6, GABLE, 1),
+    boiler: box(39, 44.6, 40, 46.2, 3),
+  },
+  outline: [
+    0, 5.7, 15.7, 5.7, 15.7, 38.6, 30.5, 38.6, 30.5, 6.4, 39.2, 6.4, 39.2, 40, 44.6, 40, 44.6, 58, 18.9, 58, 18.9, 55,
+    15.7, 55, 15.7, 63.1, 1.8, 63.1, 1.8, 56, 0, 56,
+  ],
+  noPlot: true,
+  grounds: [
+    { sf: Surface.ASPHALT, p: [-1, -8, 48, -8, 49, 62, 37, 62, 37, 72, 30, 72, 30, 62, 19, 62, 19, 67, -1, 67] },
+  ],
+  waysIn: [{ p: [33.5, 60, 33.5, 74], widthM: 7 }],
+  solids: [round(WORKS_CHIMNEY)],
+});
+
+/** The packages of timber by the planing works, as YARD_STACKS. */
+export const PLANING_STACKS = [
+  { u: 62, v: -5.8, rows: 3, cols: 2, high: 3 },
+  { u: 38.4, v: 53.4, rows: 2, cols: 2, high: 3 },
+  { u: 80, v: 3, rows: 8, cols: 1, high: 3 },
+  { u: 4, v: 10, rows: 3, cols: 1, high: 2 },
+] as const;
+/** The heap of shavings under the pipes. */
+export const PLANING_HEAP = { u: 40.6, v: 47.4, r: 2.6 };
+/** The planing works across the road from the sawmill: dark red halls built on to each other, with pipes for the shavings over their roofs. */
+export const PLANING_WORKS = landmark({
+  at: [{ x: 635, z: 187 }],
+  x: 600.5,
+  z: 153.2,
+  angle: 0.2133,
+  main: 'core',
+  masses: {
+    west: box(0, 35.6, 17.1, 33.3, 5.8, GABLE, 1.5),
+    core: box(35.4, 70.5, 18, 33.5, 5.4, GABLE, 1.6),
+    north: box(49, 70.5, 0.1, 18.2, 5.8, GABLE, 1.3),
+    tin: box(37.8, 49.2, 0, 14.6, 4, GABLE, 1.2),
+    low: box(37.4, 49.2, 14.4, 18.2, 3.2),
+    mid: box(18.8, 47.5, 33.3, 45.9, 4.7, GABLE, 1.3),
+    lean: box(18.8, 32, 45.7, 51.8, 3.6),
+    inner: box(51.7, 70.4, 33.3, 46, 5, GABLE, 1.4),
+    south: box(51.7, 70.4, 45.8, 58.1, 5.2, GABLE, 1.4),
+    east: box(70.2, 83.5, 19.8, 58.1, 5.6, GABLE, 1.6),
+  },
+  outline: [
+    0, 17.1, 37.4, 17.1, 37.4, 0, 70.5, 0, 70.5, 19.8, 83.5, 19.8, 83.5, 58.1, 51.7, 58.1, 51.7, 33.5, 47.5, 33.5, 47.5,
+    45.9, 32, 45.9, 32, 51.8, 18.8, 51.8, 18.8, 33.3, 0, 33.3,
+  ],
+  grounds: [
+    { sf: Surface.ASPHALT, p: [-6, 2, 24, 2, 26, -13, 88, -13, 88, 70, 80, 72, 45, 54, 7, 40, 1, 35, -3, 30, -8, 4] },
+  ],
+  waysIn: [{ p: [-8, 26, 50, 58], widthM: 30 }], // from the track, over the yard in the south-west
+  solids: [...PLANING_STACKS.map(stackOutline), round(PLANING_HEAP)],
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -858,6 +1041,11 @@ export const LANDMARKS: readonly Landmark[] = [
   HEALTH_CENTRE,
   SPORTS_HALL,
   PIZZERIA,
+  CARE_HOME,
+  CARE_HOME_WEST,
+  ANTIQUES,
+  OLD_WORKS,
+  PLANING_WORKS,
 ];
 
 /** The world point at (u, v) in a landmark's frame. */
@@ -1025,6 +1213,10 @@ const inWorld = (l: Landmark, p: readonly number[]) =>
 
 /** The outlines of the things beside the landmarks that stop you, for BuildingIndex.addSolid. */
 export const landmarkSolids = () => LANDMARKS.flatMap(l => (l.solids ?? []).map(p => inWorld(l, p)));
+
+/** The landmarks' ways in, for industrialFences. */
+export const landmarkWaysIn = () =>
+  LANDMARKS.flatMap(l => (l.waysIn ?? []).map(({ p, widthM }) => ({ p: inWorld(l, p), widthM })));
 
 /**
  * The world with each landmark's building as high as its main mass, so the signs on it hang where its storeys leave

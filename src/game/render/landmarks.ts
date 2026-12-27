@@ -5,7 +5,10 @@ import * as THREE from 'three';
 import type { Grave } from '#world/churchyard';
 import type { Heightfield } from '#world/heightfield';
 import {
+  ANTIQUES,
   BANK_HOUSE,
+  CARE_HOME,
+  CARE_HOME_WEST,
   CHURCH,
   CHURCH_LANTERN_M,
   CHURCH_LANTERNS,
@@ -27,7 +30,9 @@ import {
   MILL_STORE,
   MILL_TANK,
   massRoofAt,
+  OLD_WORKS,
   PIZZERIA,
+  PLANING_WORKS,
   SCHOOL,
   SIGN_WORKS,
   SPORTS_HALL,
@@ -63,6 +68,7 @@ import {
   TIMBER,
   table,
 } from './landmark-parts';
+import { antiques, careHome, careHomeWest, oldWorks, planingWorks } from './landmarks-blocks';
 import { healthCentre, pizzeria, sportsHall } from './landmarks-civic';
 import { foundry, grillKiosk, school, signWorks, warehouse, woodWorks } from './landmarks-works';
 import type { LitWindows } from './lit-windows';
@@ -947,6 +953,11 @@ const models: readonly (readonly [Landmark, (m: LandmarkModel) => void])[] = [
   [HEALTH_CENTRE, healthCentre],
   [SPORTS_HALL, sportsHall],
   [PIZZERIA, pizzeria],
+  [CARE_HOME, careHome],
+  [CARE_HOME_WEST, careHomeWest],
+  [ANTIQUES, antiques],
+  [OLD_WORKS, oldWorks],
+  [PLANING_WORKS, planingWorks],
 ];
 
 export interface LandmarkDeps {
