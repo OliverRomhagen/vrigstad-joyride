@@ -29,6 +29,7 @@ function fire(target: EventTarget, type: string, props: Record<string, unknown> 
 function input(
   opts: {
     coarse?: boolean;
+    altIsOption?: boolean;
     started?: boolean;
     menuKey?: (e: KeyboardEvent) => boolean;
     keyTaken?: (code: string) => boolean;
@@ -62,6 +63,7 @@ function input(
     canvas,
     $: id => (els[id] ??= stub()),
     coarse: opts.coarse ?? false,
+    altIsOption: opts.altIsOption ?? false,
     get started() {
       return game.started;
     },
@@ -450,6 +452,46 @@ describe('Input.addControl', () => {
     expect(other.defaultPrevented).toBe(false); // a key the game doesn't use stays the browser's
   });
 
+  it('takes a Mac’s Option as a key, and then the keys pressed with it, while Ctrl stays the browser’s', () => {
+    const t = input({ altIsOption: true });
+    const fireKey = t.i.addControl({ codes: ['KeyG'] });
+    const crouch = t.i.addControl({ codes: ['AltLeft', 'AltRight'] });
+    fire(t.win, 'keydown', { code: 'AltLeft', altKey: true });
+    expect(crouch.held).toBe(true);
+    const e = fire(t.win, 'keydown', { code: 'KeyG', altKey: true });
+    expect(fireKey.held).toBe(true); // crouched, you still fire
+    expect(e.defaultPrevented).toBe(true);
+    fire(t.win, 'keyup', { code: 'KeyG' });
+    fire(t.win, 'keyup', { code: 'AltLeft' });
+    expect(crouch.held).toBe(false);
+    const withCtrl = fire(t.win, 'keydown', { code: 'KeyG', ctrlKey: true });
+    expect(fireKey.held).toBe(false); // no control took Ctrl: Ctrl+G is the browser's
+    expect(withCtrl.defaultPrevented).toBe(false);
+    fire(t.win, 'keydown', { code: 'KeyG', altKey: true, metaKey: true });
+    expect(fireKey.held).toBe(false); // ⌘ with it: the browser's or the system's
+  });
+
+  it('takes Option again after a window let go of it, as a Mac sends no repeats for a held modifier', () => {
+    const t = input({ altIsOption: true });
+    const crouch = t.i.addControl({ codes: ['AltLeft', 'AltRight'] });
+    fire(t.win, 'keydown', { code: 'AltRight', altKey: true });
+    t.i.releaseKeys(); // the map, a screen or the console opened
+    expect(crouch.held).toBe(false);
+    fire(t.win, 'keydown', { code: 'KeyW', altKey: true }); // still held as you walk on
+    expect(crouch.held).toBe(true);
+    fire(t.win, 'keyup', { code: 'AltRight' });
+    expect(crouch.held).toBe(false); // the right one let go drops it, whichever key it was taken again by
+    fire(t.win, 'keydown', { code: 'KeyW', altKey: true });
+    fire(t.win, 'keydown', { code: 'KeyD' }); // its keyup went elsewhere: the next key without it lets go
+    expect(crouch.held).toBe(false);
+  });
+
+  it('refuses Alt as a key off a Mac, where it is AltGr on many keyboards', () => {
+    const { i } = fireControl();
+    for (const code of ['AltLeft', 'AltRight'])
+      expect(() => i.addControl({ codes: [code] })).toThrow(`${code} is a modifier`);
+  });
+
   it('is let go by its key after a menu opened or the game stopped, though it can not be pressed then', () => {
     const { win, i, control } = fireControl();
     fire(win, 'keydown', { code: 'KeyX' });
@@ -673,11 +715,11 @@ describe('Input.addControl', () => {
     expect(keptAtPress).toBe(true);
   });
 
-  it('refuses alt and ⌘ as keys: a key pressed with one held is the browser’s or the system’s', () => {
+  it('refuses ⌘ as a key: a key pressed with it held is the browser’s or the system’s', () => {
     const { i } = fireControl();
-    for (const code of ['AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'OSLeft'])
+    for (const code of ['MetaLeft', 'MetaRight', 'OSLeft'])
       expect(() => i.addControl({ codes: [code] })).toThrow(`${code} is a modifier`);
-    expect(() => i.addControl({ codes: ['KeyZ', 'AltLeft'] })).toThrow('AltLeft');
+    expect(() => i.addControl({ codes: ['KeyZ', 'MetaLeft'] })).toThrow('MetaLeft');
     expect(() => i.addControl({ codes: ['KeyZ'] })).not.toThrow(); // nothing was added
   });
 });

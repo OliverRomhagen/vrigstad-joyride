@@ -1318,7 +1318,8 @@ const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, ite
 const waypoint = new Waypoint(BOUNDS);
 const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
   places: () => places.list, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
-const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
+const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);   // an iPad with a keyboard says Macintosh too: Option crouches, not Ctrl (car-keys.ts)
+const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, altIsOption: isMac, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
   get started() { return game.started; }, get mapOpen() { return mapOverlay.open; }, map: () => { if (mapOverlay.open || !inGarage()) mapOverlay.toggle(); },   // the garage tells the store it's open a frame late, so M in that frame is refused here
   action: () => { if (!colony.wand && conny?.slam()) { powerMoves?.letGo?.(); return; } action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit.toggle(); },   // what E does stops an emote (Actions.action, #296), and in the air ?character=conny's slams him down instead (#1527), once the wand is put away, as it was first before the offers
   jump: () => { if (bikeRider.takeSpace()) return; if (jumpOk()) game.jumpQ = true; },   // on the motocross Space hops the bike; else queue only where a jump can start (see jumpOk)
@@ -1389,15 +1390,16 @@ function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar :
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open
 // J: the hydraulics' hop, drawn only (src/game/hop.ts, render/body-motion.ts)
 input.addControl({ codes: ['KeyJ'], press: () => hopIfFitted(game.inCar ? game.pcar : null, c => bodyMotion.hop(meshed(c))) }).hold($('p-hop'));   // a control: no hop with a menu or the console open
-// Ctrl or Z crouches you on foot while held (player.ts); the cloak's Z (lab powers, below) takes Z instead when it loads,
-// as two controls can't share one, and leaves crouch Ctrl. The arena's touch button keeps you down until tapped again, as Aim does: a held one
+// Ctrl (Option on a Mac) or Z crouches you on foot while held (player.ts, car-keys.ts); the cloak's Z (lab powers, below)
+// takes Z instead when it loads, as two controls can't share one, and leaves crouch the modifier. The arena's touch button keeps you down until tapped again, as Aim does: a held one
 // would take the thumb that looks and fires
 const hasCloak = lab.on('powers') && hasPower(Move.INVISIBILITY);
-const crouchControl = input.addControl({ codes: CROUCH_KEY.CODES.filter(code => !hasCloak || code !== CLOAK_KEY.CODE) });
+const crouchCodes = isMac ? CROUCH_KEY.OPTION_CODES : CROUCH_KEY.CTRL_CODES;
+const crouchControl = input.addControl({ codes: hasCloak ? [...crouchCodes] : [...crouchCodes, CLOAK_KEY.CODE] });
 const crouchButton = $('p-crouch');
 let isCrouchKept = false;
 function keepCrouch(isKept: boolean) { isCrouchKept = isKept; crouchButton.setAttribute('aria-pressed', String(isKept)); }
-crouchButton.setAttribute('aria-keyshortcuts', hasCloak ? CROUCH_KEY.ARIA.CTRL : CROUCH_KEY.ARIA.CTRL_OR_Z);
+crouchButton.setAttribute('aria-keyshortcuts', (isMac ? CROUCH_KEY.ARIA.OPTION : CROUCH_KEY.ARIA.CTRL) + (hasCloak ? '' : ` ${CLOAK_KEY.LABEL}`));
 crouchButton.addEventListener('click', () => keepCrouch(!isCrouchKept));
 input.addControl({ codes: [BASS_BOX_KEYS.POWER.CODE], press: () => { const said = flipBassBox(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); } });   // K: the bass box's music off and on; no touch button, the pad is full in an EPA
 input.addControl({ codes: [BASS_BOX_KEYS.DOWN.CODE], press: () => { const said = turnBassBox(game.inCar ? game.pcar : null, -1); if (said) toast(said); } });   // , and .: its volume

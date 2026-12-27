@@ -30,7 +30,7 @@ export interface InventoryScreenDeps {
   canvas: Pick<HTMLElement, 'focus'>;
   game: { readonly started: boolean; paused: boolean; readonly inCar: boolean; readonly inventory: Inventory };
   items: Pick<Items, 'list'>;
-  readonly input: Pick<Input, 'releaseKeys'>;
+  readonly input: Pick<Input, 'releaseKeys' | 'isGameKey'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
   run(line: string): Outcome; // a command, as the screen's buttons run it
   inGarage(): boolean; // the garage tells the store it's open a frame late, so I in that frame is refused here
@@ -125,7 +125,7 @@ export class InventoryScreen {
   /** Sees each key first: I opens it while nothing else is open; while open, I or Esc closes it and the game keys wait. */
   private takeKey = (e: KeyboardEvent): boolean => {
     if (!this.isOpen) {
-      if (e.code !== INVENTORY_KEY.CODE || e.repeat || e.metaKey || e.altKey) return false; // Ctrl may be held: crouch
+      if (e.code !== INVENTORY_KEY.CODE || e.repeat || !this.g.input.isGameKey(e)) return false; // crouch's Ctrl or Option may be held
       this.open(); // which says when it can't open: before Start, under another screen, in the garage
       if (!this.isOpen) return false;
       e.preventDefault();

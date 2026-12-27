@@ -20,16 +20,19 @@ export const GAME_KEY = {
   VIEW: { CODES: ['KeyV'], LABEL: 'V' },
 } as const;
 /** The key the cloak vanishes with (lab powers, cloak-lab.ts): one of crouch's, which crouch then gives up */
-export const CLOAK_KEY = { CODE: 'KeyZ' } as const;
+export const CLOAK_KEY = { CODE: 'KeyZ', LABEL: 'Z' } as const;
 /**
- * The keys you crouch with on foot, held (player.ts): Ctrl, as in many games, and Z, unless the cloak takes it (lab
- * powers). Input makes Ctrl and the keys pressed with it the game's while a control takes Ctrl (input.ts), and keeps them
- * from the browser where a page can. It can't keep some: on Windows and Linux, Ctrl+W (crouched, walking forward) closes
- * the tab and Ctrl+Shift+W (running too) the window, and on a Mac, Ctrl with an arrow key switches desktop or opens
- * Mission Control. Z crouches with none of that (#643 lets players choose)
+ * The keys you crouch with on foot, held (player.ts): Ctrl, as in many games, or Option on a Mac, and Z, unless the cloak
+ * takes it (lab powers). Input makes the modifier and the keys pressed with it the game's while a control takes it
+ * (input.ts), and keeps them from the browser where a page can. It can't keep some: on Windows and Linux, Ctrl+W
+ * (crouched, walking forward) closes the tab and Ctrl+Shift+W (running too) the window. A Mac has Option, not Ctrl:
+ * there Ctrl with an arrow key switches desktop, Ctrl+click is a right click, and ⌘ would close the tab with W and
+ * leave a key let go while it is held still walking. Z crouches with none of that (#643 lets players choose)
  */
 export const CROUCH_KEY = {
-  CODES: ['ControlLeft', 'ControlRight', CLOAK_KEY.CODE],
-  /** as aria-keyshortcuts names Ctrl, and Ctrl or Z */
-  ARIA: { CTRL: 'Control', CTRL_OR_Z: 'Control Z' },
+  CTRL_CODES: ['ControlLeft', 'ControlRight'],
+  /** a Mac's Option */
+  OPTION_CODES: ['AltLeft', 'AltRight'],
+  /** as aria-keyshortcuts names them */
+  ARIA: { CTRL: 'Control', OPTION: 'Alt' },
 } as const;

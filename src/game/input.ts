@@ -49,10 +49,15 @@ const GAME_KEYS: Record<string, 'action' | 'respawn' | 'rain' | 'toggleView' | '
   Escape: 'pause', // with the mouse free: a locked mouse's Esc only frees it (see lockLost)
 };
 // A module's control can't take the menus' and the dev console's keys either: they name their own (InputDeps.keyTaken).
-// Nor Alt and ⌘ themselves (OS is ⌘ in older browsers): a key pressed with one of them held is the browser's or the
-// system's, and AltGr types on many keyboards. Ctrl can (crouch): a control on it makes Ctrl the game's (keydown, below).
-const MODIFIER_KEYS = /^(?:Alt|Meta|OS)(?:Left|Right)$/,
-  CTRL_KEYS = /^Control(?:Left|Right)$/;
+// Nor ⌘ itself (OS is ⌘ in older browsers): a key pressed with it held is the browser's or the system's, and on a Mac
+// its keyup never comes for a key let go while it is down. Ctrl and Alt can (crouch: Ctrl, or Option on a Mac): a
+// control on one makes it the game's (keydown, below). Alt is AltGr on many keyboards, which types: only a Mac's can.
+const MODIFIER_KEYS = /^(?:Meta|OS)(?:Left|Right)$/,
+  CTRL_KEYS = /^Control(?:Left|Right)$/,
+  ALT_KEYS = /^Alt(?:Left|Right)$/;
+// What holds a modifier's control when an event says the modifier is down, rather than its own keydown: either of its
+// two keys let go drops it (Input.retakeModifiers)
+const ModifierHold = { CTRL: 'ctrl', ALT: 'alt' } as const;
 const BUTTON_BITS = [1, 4, 2]; // PointerEvent.button (left, middle, right) as its bit in PointerEvent.buttons
 
 export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
@@ -106,6 +111,7 @@ export interface InputDeps {
   }; // older browsers return nothing, or lack the lock
   $(id: string): InputElement; // the joystick, its knob, the touch pad and its buttons
   coarse: boolean; // a touchscreen: show the touch controls from the start
+  altIsOption: boolean; // a Mac's Alt, Option, which a control may take; elsewhere it is AltGr on many keyboards, which types
   readonly started: boolean;
   menuKey(e: KeyboardEvent): boolean; // the windows over the game see each key first (src/game/panels.svelte.ts); true when one used it
   readonly mapOpen: boolean; // the map over the game (#707) has the keys, so the car stays put
@@ -199,6 +205,9 @@ export class Input {
   private readonly controls: HeldControl[] = [];
   private readonly byCode = new Map<string, HeldControl>();
   private isCtrlTaken = false; // a control holds on Ctrl (crouch), so keys pressed with it held are the game's too
+  private isAltTaken = false; // a control holds on Alt (crouch on a Mac, Option), so keys pressed with it are too
+  private ctrlControl: HeldControl | null = null; // the control on Ctrl, if one took it
+  private altControl: HeldControl | null = null; // the control on Alt, if one took it
   private isCtrlDown = false; // a Ctrl key is down: a wheel with ctrlKey is then a scroll, not a trackpad's pinch
   private mouseButtons = 0; // the mouse buttons down, as PointerEvent.buttons
   private mouseMask = 0; // the mouse buttons the controls took, as PointerEvent.buttons
@@ -222,13 +231,14 @@ export class Input {
         return;
       }
       if (this.g.menuKey(e)) return;
-      // With Ctrl, Cmd or Alt held, a key is the browser's or the system's, unless a control takes Ctrl itself (crouch):
-      // then Ctrl is the game's, and a key the game uses pressed with it is too, kept from the browser where a page can
-      // (Ctrl+R would respawn you and then reload). Ctrl+W, Ctrl+T and Ctrl+N it can't keep (car-keys.ts, CROUCH_KEY)
-      const isGameCtrl = e.ctrlKey && this.isCtrlTaken && !e.metaKey && !e.altKey,
-        isPlain = !(e.ctrlKey || e.metaKey || e.altKey) || isGameCtrl;
+      // With Ctrl, Cmd or Alt held, a key is the browser's or the system's, unless a control takes that Ctrl or Alt
+      // itself (crouch): then it is the game's, and a key the game uses pressed with it is too, kept from the browser
+      // where a page can (Ctrl+R would respawn you and then reload). Ctrl+W, Ctrl+T and Ctrl+N it can't keep (car-keys.ts)
+      const isPlain = this.isGameKey(e),
+        isGameModifier = isPlain && (e.ctrlKey || e.altKey);
+      if (isPlain) this.retakeModifiers(e);
       if (e.code === MAP_KEY.CODE && !e.repeat && !this.cursorHeld && isPlain) {
-        if (isGameCtrl) e.preventDefault();
+        if (isGameModifier) e.preventDefault();
         this.releaseKeys(); // a key held into the map would have its keyup go to the map, not here
         this.g.map();
         return;
@@ -238,21 +248,25 @@ export class Input {
         e.preventDefault();
         if (k === 'brake' && !e.repeat) this.g.jump();
       } else if (command) {
-        if (isGameCtrl) e.preventDefault();
+        if (isGameModifier) e.preventDefault();
         if (!e.repeat || command === 'respawn') this.g[command]();
       }
       // a repeat too: a key held since before Start or a menu closed then presses the control, as it moves the player,
       // unless the control ignores repeats
       else if (isPlain) {
         const control = this.byCode.get(e.code);
-        if (control && isGameCtrl) e.preventDefault();
+        if (control && isGameModifier) e.preventDefault();
         control?.take(e.code, e.repeat);
       }
     });
     win.addEventListener('keyup', ev => {
       const code = (ev as KeyboardEvent).code,
         k = KEYMAP[code];
-      if (CTRL_KEYS.test(code)) this.isCtrlDown = false;
+      if (CTRL_KEYS.test(code)) {
+        this.isCtrlDown = false;
+        this.ctrlControl?.drop(ModifierHold.CTRL);
+      }
+      if (ALT_KEYS.test(code)) this.altControl?.drop(ModifierHold.ALT);
       if (k) keys[k] = false;
       else this.byCode.get(code)?.drop(code);
     });
@@ -292,6 +306,7 @@ export class Input {
     // clientX is frozen, so it must not touch lx / ly, or the next touch move jumps.
     canvas.addEventListener('pointermove', e => {
       const lk = this.locked() && e.pointerType === 'mouse';
+      if (lk && this.isGameKey(e)) this.retakeModifiers(e);
       if (!lk && e.pointerId !== this.dragId) return;
       let dx: number, dy: number;
       if (lk) {
@@ -480,15 +495,36 @@ export class Input {
   }
 
   /**
+   * Whether a key pressed with these modifiers is the game's: with none, or only those a control took (crouch's Ctrl,
+   * or Option on a Mac). With ⌘, or Ctrl or Alt that no control took, it is the browser's or the system's.
+   */
+  isGameKey(e: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'altKey'>) {
+    return !(e.metaKey || (e.ctrlKey && !this.isCtrlTaken) || (e.altKey && !this.isAltTaken));
+  }
+
+  /**
+   * A modifier a control took, held through a menu, the map or Start, which let go of every key: a Mac sends no repeats
+   * for a held modifier, as it does for a letter, so the next key or mouse move made with it down takes its control
+   * again, and one made without it lets go of what such an event took, in case its keyup went elsewhere.
+   */
+  private retakeModifiers(e: Pick<KeyboardEvent, 'ctrlKey' | 'altKey'>) {
+    if (e.ctrlKey) this.ctrlControl?.take(ModifierHold.CTRL, true);
+    else this.ctrlControl?.drop(ModifierHold.CTRL);
+    if (e.altKey) this.altControl?.take(ModifierHold.ALT, true);
+    else this.altControl?.drop(ModifierHold.ALT);
+  }
+
+  /**
    * Adds a control for a module: held while one of its keys, its mouse button or a touch button of its own is down.
    * The dev console and the menus see each key first, as they do the game's own. Throws when a key or the mouse
-   * button is already taken, by the game, a menu, the console or another control, or when a key is Alt or ⌘, and adds
+   * button is already taken, by the game, a menu, the console or another control, or when a key is ⌘, and adds
    * nothing then.
    */
   addControl(spec: ControlSpec): Control {
     const bound = new HeldControl(spec, () => this.g.started && !this.cursorHeld);
     for (const code of bound.codes) {
-      if (MODIFIER_KEYS.test(code)) throw new Error(`Input: ${code} is a modifier, which can't hold a control`);
+      if (MODIFIER_KEYS.test(code) || (ALT_KEYS.test(code) && !this.g.altIsOption))
+        throw new Error(`Input: ${code} is a modifier, which can't hold a control`);
       if (KEYMAP[code] || GAME_KEYS[code] || this.g.keyTaken(code) || this.byCode.has(code))
         throw new Error(`Input: ${code} is already taken`);
       if (this.g.keyShared(code) && !bound.ignoresRepeats)
@@ -498,7 +534,14 @@ export class Input {
       throw new Error(`Input: mouse button ${bound.mouseButton} is already taken`);
     this.controls.push(bound);
     for (const code of bound.codes) this.byCode.set(code, bound);
-    if (bound.codes.some(code => CTRL_KEYS.test(code))) this.isCtrlTaken = true;
+    if (bound.codes.some(code => CTRL_KEYS.test(code))) {
+      this.isCtrlTaken = true;
+      this.ctrlControl = bound;
+    }
+    if (bound.codes.some(code => ALT_KEYS.test(code))) {
+      this.isAltTaken = true;
+      this.altControl = bound;
+    }
     this.mouseMask |= bound.mouseButton;
     return bound;
   }
