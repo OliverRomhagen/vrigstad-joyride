@@ -12,7 +12,7 @@ import {
   GunFeed,
   GunPower,
   GunSight,
-  type GunSlot,
+  GunSlot,
   GunUnder,
   NAMED_BUILDS,
 } from './sim/gun-builds';
@@ -24,28 +24,12 @@ import type { Workshop, WorkshopChoice, WorkshopStat, WorkshopTab } from './work
 export const BenchTab = { BUILDS: 'builds', PARTS: 'parts' } as const;
 export type BenchTab = (typeof BenchTab)[keyof typeof BenchTab];
 
-/** Its shelves: the ready-made builds, and one per slot. */
-export const BenchShelf = {
-  BUILDS: 'builds',
-  BODY: 'body',
-  BARREL: 'barrel',
-  FEED: 'feed',
-  POWER: 'power',
-  SIGHT: 'sight',
-  UNDER: 'under',
-  CHARM: 'charm',
-} as const;
+/** Its shelves: the ready-made builds, and one per slot, named as the slots are. */
+export const BenchShelf = { BUILDS: 'builds', ...GunSlot } as const;
 export type BenchShelf = (typeof BenchShelf)[keyof typeof BenchShelf];
 
 /** The slots that can come off the body, in the order they go back on: the ones a gun can't fire without first. */
-const BenchSlot = {
-  BARREL: BenchShelf.BARREL,
-  FEED: BenchShelf.FEED,
-  POWER: BenchShelf.POWER,
-  SIGHT: BenchShelf.SIGHT,
-  UNDER: BenchShelf.UNDER,
-  CHARM: BenchShelf.CHARM,
-} as const;
+const { BODY: _body, ...BenchSlot } = GunSlot;
 type BenchSlot = (typeof BenchSlot)[keyof typeof BenchSlot];
 const BENCH_SLOTS: readonly BenchSlot[] = Object.values(BenchSlot);
 /** the slots a gun can't fire without: the rest come off as their "none" */
@@ -499,7 +483,7 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
         })),
       ];
     }
-    const shelf = this.shelf as PartShelf,
+    const shelf: PartShelf = this.shelf,
       table: Readonly<Partial<Record<string, PartInfo>>> = PARTS[shelf];
     return Object.entries(table).flatMap(([part, info]) =>
       info
