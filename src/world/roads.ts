@@ -198,6 +198,7 @@ export class RoadNetwork {
     if (list) {
       for (let i = 0; i < list.length; i += 5) {
         const road = this.lines[list[i + 4]];
+        if (road.laid) continue; // no ribbon: the ground laid there has its own height (StreetscapeIndex)
         const d = segmentDistance(x, z, list[i], list[i + 1], list[i + 2], list[i + 3]) - ROAD_WIDTH_M[road.c] / 2;
         if (d < 1) lift = Math.max(lift, ribbonLiftM(road) * Math.min(1, 1 - d));
       }

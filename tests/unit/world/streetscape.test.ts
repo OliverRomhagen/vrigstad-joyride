@@ -591,6 +591,20 @@ describe('StreetscapeIndex', () => {
     expect(index.laidWithAt(65, 65)).toBe(Surface.ASPHALT);
     expect(index.laidWithAt(3, 0)).toBeNull();
   });
+
+  it('says a car park’s own surface, and the later one’s where two lie on each other, as they are drawn', () => {
+    const area = (half: number, sf: Surface) => ({
+      i: 0,
+      p: square(0, 0, half),
+      sf,
+      k: ParkingKind.SURFACE,
+      forecourt: true as const,
+    });
+    const { layout, data, heightfield } = build({ pa: [area(20, Surface.SETTS), area(5, Surface.PAVING)] });
+    const ix = new StreetscapeIndex(layout, data, heightfield);
+    expect(ix.laidWithAt(15, 0)).toBe(Surface.SETTS);
+    expect(ix.laidWithAt(0, 0)).toBe(Surface.PAVING);
+  });
 });
 
 describe('streetscape: trees, determinism and disposal', () => {

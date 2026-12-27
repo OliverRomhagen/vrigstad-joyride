@@ -663,7 +663,7 @@ test.describe('game (index.html)', () => {
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-12,50.5,-1.57,0.3'); // in Lillebror's ring in front of Torggrillen, in front of him, facing him; no ?dev: gateways are for every player
+    await page.goto('/play/?at=-27.5,54.7,1.76,0.3'); // in Lillebror's ring behind Torggrillen, in front of him, facing him; no ?dev: gateways are for every player
     await pressStart(page);
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");

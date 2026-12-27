@@ -39,15 +39,31 @@ export const TORGET_GROUND = {
   trees: [-16.8, 6, -14.6, 15.2, -15.4, 25, -17.6, 34],
 } as const satisfies Record<string, readonly number[] | readonly (readonly number[])[]>;
 
+/** which way the car park's west side runs, and square to it, into the car park (unit) */
+const [ALONG_X, ALONG_Z] = [-0.195, 0.981];
+/** A point in the car park: along its west side from its north-west corner, and in from that side (m). */
+const inCarPark = (along: number, inM: number) => [
+  TORGET_GROUND.carPark[0] + ALONG_X * along + ALONG_Z * inM,
+  TORGET_GROUND.carPark[1] + ALONG_Z * along - ALONG_X * inM,
+];
+
 /** The car park's stalls: a row along each side, the way through between them. None are painted in the photo: these are what makes it read as a car park. */
-const STALLS = [0.6, 11.8].flatMap(near =>
+const STALL_W_M = 2.5,
+  STALL_L_M = 5,
+  STALLS_FROM_M = 5.5, // the first stalls, from the car park's north side
+  STALL_ROWS_M = [0.6, 11.8]; // each row, in from the west side
+const STALLS = STALL_ROWS_M.flatMap(near =>
   Array.from({ length: 7 }, (_, k) => {
-    // along the car park's west side from its north-west corner, and in from that side (m)
-    const at = (along: number, inM: number) => [-7.3 - 0.195 * along + 0.981 * inM, 28.1 + 0.981 * along + 0.195 * inM],
-      a = 5.5 + 2.5 * k;
-    return { i: 0, p: [...at(a, near), ...at(a, near + 5), ...at(a + 2.5, near + 5), ...at(a + 2.5, near)] };
+    const a = STALLS_FROM_M + STALL_W_M * k,
+      b = a + STALL_W_M,
+      far = near + STALL_L_M;
+    return { i: 0, p: [...inCarPark(a, near), ...inCarPark(a, far), ...inCarPark(b, far), ...inCarPark(b, near)] };
   }),
 );
+
+const [FIRST_X, FIRST_Z] = inCarPark(STALLS_FROM_M + STALL_W_M / 2, STALL_ROWS_M[0] + STALL_L_M / 2);
+/** The stall nearest where you start: its middle, and the heading of a car backed into it, nose to the way through. */
+export const START_STALL = { x: FIRST_X, z: FIRST_Z, h: Math.atan2(ALONG_Z, ALONG_X) } as const;
 
 /** The square's benches and bins: a pair by the trees and a pair on the quay, each with its bin, all facing the water. The ids are ours: OSM has none here. */
 const SEATS: FurniturePoint[] = [
@@ -63,19 +79,19 @@ const SEATS: FurniturePoint[] = [
 export function withTorgetGround(data: WorldData): WorldData {
   const { setts, carPark, walks, yard, trees } = TORGET_GROUND,
     lane = data.r.findIndex(r => r.i === LANE_WAY),
-    drive = data.r.findIndex(r => r.i === DRIVE_WAY);
-  if (lane < 0 || drive < 0) return data;
+    drive = data.r.findIndex(r => r.i === DRIVE_WAY),
+    out = data.r[lane]?.p.findIndex((x, i) => i % 2 === 0 && x < YARD_END[0]) ?? -1;
+  if (out < 0 || drive < 0) return data;
   const r = data.r.map((o): Road => {
     if (o.i === SQUARE_WAY) return { ...o, laid: true };
     if (o.i === STREET_WAY) return { ...o, sw: [SideState.ABSENT, o.sw?.[1] ?? SideState.UNKNOWN] };
     return o;
   });
-  // the drive comes in where the way in is. The lane is laid to the yard's far end; the rest is a road as before
-  const { p } = r[lane],
-    out = p.findIndex((x, i) => i % 2 === 0 && x < YARD_END[0]);
+  // the drive comes in where the way in is, past the point it shares with the square's outline, where walkers turn in. The lane is laid to the yard's far end; the rest is a road as before
+  const { p } = r[lane];
   r[drive] = {
     ...r[drive],
-    p: [...r[drive].p.slice(0, 2), 12, 31, 5, 32, 1.5, 37, -1, 50, ...r[drive].p.slice(-2)],
+    p: [...r[drive].p.slice(0, 4), 12, 31, 5, 32, 1.5, 37, -1, 50, ...r[drive].p.slice(-2)],
     laid: true,
   };
   r.push({ ...r[lane], p: [...YARD_END, ...p.slice(out)], j: 1 });
@@ -89,7 +105,7 @@ export function withTorgetGround(data: WorldData): WorldData {
       k: ParkingKind.SURFACE,
       forecourt: true as const,
     });
-  // the walks lie on the setts, which are cut to them, and the car park is a hole in them
+  // the car park is a hole in the setts, and the walks lie on them: the mesh cuts what is under a later ground (parkingSurfaces)
   lots.push(ground(Surface.SETTS, setts, [[...carPark]]));
   lots.push(ground(Surface.ASPHALT, yard));
   lots.push(...walks.map(w => ground(Surface.PAVING, w)));

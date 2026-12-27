@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { HOME } from '#game/player';
+import { BuildingIndex } from '#world/buildings';
 import { Surface, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
 import { pointInPolygon } from '#world/polygon';
-import { TORGET_GROUND, withTorgetGround } from '#world/torget-ground';
+import { RoadNetwork } from '#world/roads';
+import { classifyStreetscape } from '#world/streetscape-rules';
+import { START_STALL, TORGET_GROUND, withTorgetGround } from '#world/torget-ground';
 import raw from '../../../data/vrigstad.json';
 
 const mapped = raw as unknown as WorldData,
@@ -26,6 +30,29 @@ describe("Torget's ground", () => {
     const stalls = laid.ps!.slice(mapped.ps?.length ?? 0);
     expect(stalls).toHaveLength(14);
     for (const s of stalls) for (const [x, z] of corners(s.p)) expect(pointInPolygon(lot.p, x, z)).toBe(true);
+  });
+
+  it('keeps the drive joined to the street and to the square’s outline, so walkers can turn in there', () => {
+    const points = (i: number) => laid.r.filter(r => r.i === i).flatMap(r => corners(r.p).map(String));
+    const drive = points(1067895463);
+    expect(points(107908079)).toContain(drive[0]);
+    expect(points(48174897)).toContain(drive[1]);
+  });
+
+  it('parks the car by the start in the middle of a stall', () => {
+    const { x, z } = START_STALL;
+    expect(laid.ps!.filter(s => pointInPolygon(s.p, x, z))).toHaveLength(1);
+    expect(Math.hypot(x - HOME.x, z - HOME.z)).toBeLessThan(7);
+  });
+
+  it('draws no ribbon’s height and no pavement along a laid road', () => {
+    const heightfield = new Heightfield(laid),
+      roads = new RoadNetwork(laid, heightfield),
+      sides = classifyStreetscape(laid, roads, new BuildingIndex(laid));
+    expect(roads.groundAt(-20, 61.2)).toBe(heightfield.heightAt(-20, 61.2)); // on the lane, far from every other road
+    laid.r.forEach((r, ri) => {
+      if (r.laid) expect([sides[ri].left.sidewalk, sides[ri].right.sidewalk]).toEqual(['absent', 'absent']);
+    });
   });
 
   it('keeps every road where it was in the list, and the lane out of the square joined to the piece that is laid', () => {
