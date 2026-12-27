@@ -19,6 +19,13 @@ describe('withLandmarkSigns', () => {
     expect(signs).toHaveLength(2 + LANDMARKS.reduce((n, l) => n + (l.signs?.length ?? 0), 0));
   });
 
+  it("hangs no signs for a landmark whose building isn't in the list", () => {
+    const without = b.filter((_, i) => i !== buildingOf(FOUNDRY)),
+      texts = withLandmarkSigns([], without, flat).map(s => s.text);
+    expect(texts).not.toContain(FOUNDRY.signs![0].text);
+    expect(texts.length).toBeGreaterThan(0);
+  });
+
   it("hangs a landmark's sign on its wall, facing out from it as the building is turned", () => {
     // the foundry's sign on the west wall of its low part, 48.8 m along it and 0.9 m up
     const own = FOUNDRY.signs![0],
