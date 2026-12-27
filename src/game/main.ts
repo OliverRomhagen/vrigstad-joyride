@@ -272,7 +272,7 @@ import { addSigns } from './render/signs';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
 import { addLandmarks } from './render/landmarks';
 import { withLandmarkSigns } from '#world/landmark-signs';
-import { landmarkRoofAt, landmarksByBuilding, LANDMARKS, landmarkSolids, landmarkSteps, withLandmarks } from '#world/landmarks';
+import { landmarkRoofAt, landmarksByBuilding, LANDMARKS, landmarkSolids, landmarkSteps, lanternLamps, withLandmarks, withoutBareLandmarks } from '#world/landmarks';
 import { addPetrolStations } from './render/petrol-stations';
 import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut } from '#world/petrol-stations';
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
@@ -585,7 +585,9 @@ const shopfrontByBuilding = new Map<number, Shopfront>();
 const planShopfrontsOf = (b: WorldData['b']) => { const fronts = planShopfronts({ ...D, b }, heightfield, roads).filter(f => !landmarkByBuilding.has(f.building)); shopfrontByBuilding.clear(); for (const f of fronts) shopfrontByBuilding.set(f.building, f); return fronts; };
 const shopfrontsAtLoad = planShopfrontsOf(D.b);
 lightShopfronts(shopfrontsAtLoad, litWindows, windowSpill);   // before the houses, which make the panes' mesh
-addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShaded, graves, maxAnisotropy });   // with their own shop windows, before the houses for the same reason
+// the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
+const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
+addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShaded, graves, lampGlass, maxAnisotropy });   // with their own shop windows, before the houses for the same reason
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL, ...LANDMARKS.flatMap(l => l.at)], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
 const signsOn = (d: WorldData) => withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield);   // the landmarks have their own (src/world/landmark-signs.ts)
@@ -604,7 +606,7 @@ const DEBUG_STREETSCAPE = showsDebugView(DEBUG_PARAM, DebugView.STREETSCAPE);   
 const street = (function () {
   const t0 = performance.now(), sides = classifyStreetscape(D, roads, buildings, STREETSCAPE_OVERRIDES);
   // the plots (#401, further down) need the streets' sides, and the streetscape lowers the curb at their generated driveways
-  const p0 = performance.now(), plotLayout = layoutPlots({ data: D, roads, buildings, fronts: houseFronts(D, roads, () => true), inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), R[ri].c) }), plotMs = performance.now() - p0;
+  const p0 = performance.now(), plotLayout = layoutPlots({ data: D, roads, buildings, fronts: withoutBareLandmarks(houseFronts(D, roads, () => true), D.b), inWater, frontEdgeM: (ri, side) => propertyLineM(sideSpecOf(sides[ri], side), R[ri].c) }), plotMs = performance.now() - p0;
   const driveways = plotLayout.flatMap(p => (p.driveway?.source === DrivewaySource.INFERRED && !p.driveway.joinsDriveway ? [{ ri: p.driveway.fromRi ?? p.ri, x: p.driveway.p[0], z: p.driveway.p[1], widthM: p.driveway.widthM }] : []));
   const layout = buildStreetscape({ data: D, roads, heightfield, buildings, water, sides, driveways, avoidTrees: forestSpots.filter((_, i) => i % 3 < 2), treeRoadClearanceM: TREE_ROAD_CLEARANCE_M });
   streetIndex = new StreetscapeIndex(layout, D, heightfield);
@@ -851,8 +853,6 @@ await step(LoadPartId.FURNITURE);
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
 // after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
 const DEBUG_FURNITURE = showsDebugView(DEBUG_PARAM, DebugView.FURNITURE);   // ?debug=furniture tints by source
-// the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
-const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
   const layout = placeFurniture({ data: D, roads, heightfield, buildings, water, trees: allTreeSpots, street: street.layout, exclusions, overrides: FURNITURE_OVERRIDES, outbuildingDoorsAt });
@@ -943,7 +943,7 @@ const vegetation = (function () {
   return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
-const lampSpots = [...lampEmitters(furniture.layout.placements), ...petrolStations.map(stationLamp)], streetLamps = new StreetLamps(lampSpots);
+const lampSpots = [...lampEmitters(furniture.layout.placements), ...petrolStations.map(stationLamp), ...lanternLamps()], streetLamps = new StreetLamps(lampSpots);
 const streetLights = new StreetLights({ scene, doc: document, emitters: lampSpots, groundAt, luminaire: lampGlass, lamps: streetLamps });
 landLamps();   // a visit that starts in the dark starts with the lamps warm, not just struck and deep red
 // the kiosk's and the cats' menus (src/game/kiosk-cat-menus.ts); trisslott is declared further down

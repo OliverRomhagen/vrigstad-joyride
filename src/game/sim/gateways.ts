@@ -104,8 +104,8 @@ export function gatewayById(id: string): Gateway | null {
 }
 
 /**
- * Where Lillebror stands for the RC toys (world, m): against the hedge along the red house's east side, facing east across
- * the car park south of Torget. Out of the way of a player starting on Torget, well out of the toys' reach, so E there
+ * Where Lillebror stands for the RC toys (world, m): in front of Torggrillen's windows, facing east across the car park
+ * south of Torget. Out of the way of a player starting on Torget, well out of the toys' reach, so E there
  * is his, and off the car park itself, clear of its service road and the street at its south-west corner, where cars
  * turn and are parked (parkOne in cars.ts). He needn't stand by the toys: his way in (`go rc`) puts you at them.
  */

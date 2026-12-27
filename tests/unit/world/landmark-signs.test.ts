@@ -19,6 +19,14 @@ describe('withLandmarkSigns', () => {
     expect(signs).toHaveLength(2 + LANDMARKS.reduce((n, l) => n + (l.signs?.length ?? 0), 0));
   });
 
+  it("hangs the pizzeria's sign on the corner's north wall, not beside the hairdresser's on the street", () => {
+    const [pizzeria, hairdresser] = ['Pizzeria', 'Frisering'].map(
+      small => withLandmarkSigns([], b, flat).find(s => s.small === small)!,
+    );
+    expect(pizzeria.nz).toBeLessThan(-0.99);
+    expect(hairdresser.nx).toBeLessThan(-0.99);
+  });
+
   it("hangs no signs for a landmark whose building isn't in the list", () => {
     const without = b.filter((_, i) => i !== buildingOf(FOUNDRY)),
       texts = withLandmarkSigns([], without, flat).map(s => s.text);

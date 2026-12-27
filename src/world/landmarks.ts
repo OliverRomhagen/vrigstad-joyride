@@ -3,6 +3,8 @@
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
+import { HALO_DROP_M } from './furniture/definitions';
+import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
@@ -67,6 +69,8 @@ export interface Landmark<Name extends string = string> {
   main: NoInfer<Name>;
   /** the footprint of the first of its buildings, where OSM's is too rough: u and v in turn, in the frame */
   outline?: readonly number[];
+  /** nobody lives there: no garden, hedge or fence round it, as a house on its street gets (plots.ts) */
+  noPlot?: true;
   /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls; grass is land */
   grounds?: readonly { sf: Surface; p: readonly number[] }[];
   /** doors with steps you can climb down to the ground: what the drawing and the feet both go by (landmarkSteps) */
@@ -112,6 +116,10 @@ export const CHURCH_LANTERNS = [
   { u: 7.8, v: -48.2 },
   { u: 13.8, v: -48.2 },
 ] as const;
+/** how high the middle of a lantern's glass is over the ground (m), and how its light falls: a soft pool round the post */
+export const CHURCH_LANTERN_M = 2.92;
+const LANTERN_CONE_DEG = 120,
+  LANTERN_RANGE_M = 9;
 /** The church (Scholander, 1865): the tower stands at the nave's north end, the chancel at its south. */
 export const CHURCH = landmark({
   at: [
@@ -254,6 +262,35 @@ export const TORGET_8 = landmark({
     wing: box(-11, 0, -26, 0.1, 6.2, HIP, 1.8),
   },
   grounds: [{ sf: Surface.PAVING, p: [-15.6, 0, -10.8, 0, -10.8, -28.3, 7, -28.3, 7, -32.6, -15.6, -32.6] }],
+  // the planned signs all hang on the wall to the street: the pizzeria is round the corner, across from the supermarket
+  signs: [
+    {
+      text: 'Capri',
+      small: 'Pizzeria',
+      look: {
+        ...board(0x5e6e1e, 0xfff0c0, SignLayout.STRIPES),
+        face: SignFace.ROUND,
+        stripes: [0xc8501a, 0xf0a020, 0xfff0c0],
+      },
+      mass: 'corner',
+      wall: SignWall.NORTH,
+      s: -0.7,
+      y: 3.35,
+      w: 3.6,
+      h: 0.7,
+    },
+    {
+      text: 'Dam & Herr',
+      small: 'Frisering',
+      look: { ...board(0x0f7f86, PALE), face: SignFace.WRITTEN },
+      mass: 'wing',
+      wall: SignWall.WEST,
+      s: -7.1,
+      y: 3.35,
+      w: 4.1,
+      h: 0.7,
+    },
+  ],
 });
 
 /** Torget 9, south of the square: the long white panelled house and the lower beige one. */
@@ -606,6 +643,65 @@ export const SIGN_WORKS = landmark({
   ],
 });
 
+// ---------- the old grill kiosk on the square ----------
+/** how far its roof and sign band reach out over the hatches (m) */
+export const GRILL_CANOPY_M = 1.1;
+/** The tables on the paving by its north end, and its bins. */
+export const GRILL_TABLES = [
+  { u: 2.4, v: -3, r: 0.9 },
+  { u: 6.2, v: -3.2, r: 0.9 },
+];
+export const GRILL_BINS = [
+  { u: 9.4, v: -0.4, r: 0.28 },
+  { u: 9.6, v: 9.4, r: 0.28 },
+];
+/**
+ * Torggrillen, the old grill kiosk: a long, low, pale yellow house with a white sign band, the only house that stands
+ * free on the square, its front to the east. Not the game's kiosk with the hatch (KIOSK in src/game/places.ts).
+ */
+export const GRILL_KIOSK = landmark({
+  at: [{ x: -20.6, z: 52.5 }],
+  x: -23.5,
+  z: 46.8,
+  angle: 0.1924,
+  main: 'hall',
+  masses: { hall: box(0, 7.8, 0, 10, 3.35) },
+  noPlot: true,
+  grounds: [{ sf: Surface.PAVING, p: [-0.6, -5, 11.4, -5, 11.4, 5, 9.4, 10, 7.6, 10, 7.6, 0.2, -0.6, 0.2] }],
+  solids: [...GRILL_TABLES, ...GRILL_BINS].map(round),
+  signs: (
+    [
+      ['Torggrillen', 6.7, 4.4],
+      ['Kaffe', 3.3, 1.9],
+    ] as const
+  )
+    .map(
+      ([text, s, w]): LandmarkSign<'hall'> => ({
+        text,
+        look: board(0xf6f4ec, 0x1c1a1c),
+        mass: 'hall',
+        wall: SignWall.EAST,
+        s,
+        y: 2.85,
+        w,
+        h: 0.66,
+        out: GRILL_CANOPY_M,
+      }),
+    )
+    .concat({
+      text: 'Kiosk',
+      small: 'Gatukök',
+      look: board(0xc8252c, PALE, SignLayout.FOOT),
+      mass: 'hall',
+      wall: SignWall.EAST,
+      s: 1,
+      y: 2.92,
+      w: 2,
+      h: 0.95,
+      out: GRILL_CANOPY_M,
+    }),
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -627,6 +723,7 @@ export const LANDMARKS: readonly Landmark[] = [
   WOOD_WORKS,
   WAREHOUSE,
   SIGN_WORKS,
+  GRILL_KIOSK,
 ];
 
 /** The world point at (u, v) in a landmark's frame. */
@@ -751,6 +848,24 @@ export function landmarkSteps(heightfield: Pick<Heightfield, 'heightAt'>) {
   };
 }
 
+/** The light in the church's lanterns, as more of the street's lamps (furniture/placement.ts `lampEmitters`). */
+export const lanternLamps = () =>
+  CHURCH_LANTERNS.map(({ u, v }, i) => {
+    const { x, z } = landmarkPoint(CHURCH, u, v);
+    return {
+      id: `church-lantern:${i}`,
+      x,
+      y: CHURCH_LANTERN_M + HALO_DROP_M, // its halo belongs in the glass, not under it
+      z,
+      footX: x,
+      footZ: z,
+      direction: [0, -1, 0] as const,
+      coneDeg: LANTERN_CONE_DEG,
+      rangeM: LANTERN_RANGE_M,
+      poolAcrossM: lampPoolAcrossM({ coneDeg: LANTERN_CONE_DEG, y: CHURCH_LANTERN_M, rangeM: LANTERN_RANGE_M }),
+    };
+  });
+
 /** The buildings of `data.b` that are part of a landmark, by index. */
 export function landmarksByBuilding(buildings: readonly Building[]) {
   const byBuilding = new Map<number, Landmark>();
@@ -760,6 +875,15 @@ export function landmarksByBuilding(buildings: readonly Building[]) {
       if (i >= 0) byBuilding.set(i, l);
     }
   return byBuilding;
+}
+
+/** The house fronts that get a plot: not those of a landmark nobody lives in. A front has its building's own outline. */
+export function withoutBareLandmarks<F extends { outline: readonly number[] }>(
+  fronts: readonly F[],
+  buildings: readonly Building[],
+) {
+  const bare = new Set([...landmarksByBuilding(buildings)].flatMap(([i, l]) => (l.noPlot ? [buildings[i].p] : [])));
+  return fronts.filter(f => !bare.has(f.outline as number[]));
 }
 
 const inWorld = (l: Landmark, p: readonly number[]) =>
