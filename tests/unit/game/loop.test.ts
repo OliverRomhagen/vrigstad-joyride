@@ -4,6 +4,8 @@ import { GameLoop, type GameLoopDeps } from '#game/loop';
 import { OUT_OF_REACH_M } from '#game/player';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
+import { downShare, knockDown, newKnockdown } from '#game/sim/knockdown';
+import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { Perf } from '#game/sim/perf';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
@@ -55,7 +57,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
   vi.spyOn(performance, 'now').mockReturnValue(0); // where the loop's clock starts
   const loop = new GameLoop(deps);
   const frame = (loop as unknown as { frame(now: number): void }).frame;
-  return { loop, frame, game: known.game as GameLoopDeps['game'] };
+  return { loop, frame, game: known.game as GameLoopDeps['game'], deps: known as Record<string, unknown> }; // deps: to change one later
 }
 
 describe('GameLoop', () => {
@@ -378,5 +380,55 @@ describe('GameLoop', () => {
     begun.t = 3 * STEP_S; // as if three steps in
     frame(STEP_S * 2950); // 0.95 of the way: drawn 0.05 of a step behind where the last step left it
     expect(emote.mock.lastCall?.[1]).toBeCloseTo(2.95 * STEP_S);
+  });
+  it('draws the walk cycle, a melee swing and a knockdown between steps when a frame runs several of them', () => {
+    const pose = { lift: 0, lean: 0, twist: 0 },
+      walk = vi.fn((_phase: number, _air: boolean) => pose),
+      swingPose = vi.fn((_move: MeleeMove, _k: number, _carried: string | null) => pose),
+      down = vi.fn((_share: number) => pose),
+      mesh = {
+        scale: { y: 1 },
+        blob: { position: { y: 0, z: 0 }, rotation: { x: 0 } },
+        position: { set: noop },
+        rotation: { set: noop },
+      },
+      player = { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null, mesh },
+      swing = { move: MeleeMove.KICK, k: 0 },
+      knockdown = newKnockdown();
+    let swinging = false;
+    const { loop, frame, game, deps } = makeLoop({
+      places: { inside: null },
+      cars: [],
+      player,
+      pose: { walk, swing: swingPose, down },
+      knockdown,
+      swing: null,
+      carried: null,
+      wandArmRad: null,
+      groundAt: () => 0,
+    } as unknown as Partial<GameLoopDeps>);
+    game.inCar = false;
+    game.pcar = null;
+    let steps = 0;
+    loop.addStepUpdate(() => {
+      player.phase = ++steps;
+      if (swinging) swing.k += STEP_S / MELEE_MOVES[MeleeMove.KICK].swingS; // as Melee.step moves it on
+    });
+    frame(STEP_S * 1250); // one step, a quarter towards the next
+    expect(walk.mock.lastCall?.[0]).toBeCloseTo(0.25);
+    frame(STEP_S * 4500); // three steps in one frame, as below 20 fps: from 3 to 4, not from 1, where the frame began
+    expect(walk.mock.lastCall?.[0]).toBeCloseTo(3.5);
+
+    swinging = true;
+    deps.swing = swing;
+    frame(STEP_S * 6900); // two steps of the kick, 0.9 towards a third
+    expect(swingPose.mock.lastCall?.[1]).toBeCloseTo((1.9 * STEP_S) / MELEE_MOVES[MeleeMove.KICK].swingS, 5); // a tenth of a step is under 0.004 of the swing
+
+    swinging = false;
+    deps.swing = null;
+    knockDown(knockdown, player, 0, 0);
+    frame(STEP_S * 9300); // three steps of the fall (the loop steps it), 0.3 towards a fourth
+    expect(down.mock.lastCall?.[0]).toBeCloseTo(downShare(knockdown, 2.3 * STEP_S), 5);
+    expect(down.mock.lastCall?.[0]).toBeLessThan(downShare(knockdown)); // behind where the last step left it
   });
 });

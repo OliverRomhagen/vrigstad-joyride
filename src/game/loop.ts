@@ -45,6 +45,7 @@ import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
+import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
 import type { GameState, ViewState } from './state';
 
@@ -622,15 +623,19 @@ export class GameLoop {
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
         // the phase only grows while you walk and shrinks towards 0 while you stand, never wrapping, so a plain blend is safe
         phase = this.playerPhaseBefore + (player.phase - this.playerPhaseBefore) * alpha,
+        // how far the last step is behind this frame (s): the timed poses below are drawn that much before where it left
+        // them, clamped for one begun since the last step
+        behindS = (1 - alpha) * STEP_S,
         e = player.emote,
         air = player.y > player.floor,
-        fallen = downShare(g.knockdown),
+        fallen = downShare(g.knockdown, Math.max(0, g.knockdown.t - behindS)),
+        s = g.swing,
         pose = fallen
           ? g.pose.down(fallen)
-          : g.swing
-            ? g.pose.swing(g.swing.move, g.swing.k, g.carried ?? null)
+          : s
+            ? g.pose.swing(s.move, Math.max(0, s.k - behindS / MELEE_MOVES[s.move].swingS), g.carried ?? null)
             : e
-              ? g.pose.emote(e.id, Math.max(0, e.t - (1 - alpha) * STEP_S)) // as of this frame, clamped for one begun since the last step
+              ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
               : g.wandArmRad !== null
                 ? g.pose.wand(now / 1000, g.wandArmRad)
                 : g.remote?.steering
