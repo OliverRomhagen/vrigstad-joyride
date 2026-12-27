@@ -198,7 +198,7 @@ function actions(
     },
     kioskSide: KioskSide.DAY,
     wandOut: false,
-    endWand: () => void calls.push('wand away'),
+    endWand: why => void calls.push(why ? `wand away: ${why}` : 'wand away'),
     skrotenHere: () => o.skroten !== undefined, // on his ring: skroten says whether he makes an offer there
     skrotenBuys: () => false,
     skrotenLiftRepairKr: () => null,
@@ -931,6 +931,13 @@ describe('Actions after a chase or a crash', () => {
     expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
     expect(t.wallet.kr).toBe(500);
     expect(t.calls).toEqual(['abandon']); // a night heist ends: R is no way out with the loot either
+  });
+
+  it('R puts the wand away saying why, as you leave your cat (#2394)', () => {
+    const t = actions();
+    (t.deps as { wandOut: boolean }).wandOut = true;
+    t.a.backToTorget();
+    expect(t.calls).toEqual(['abandon', 'wand away: left']);
   });
 
   it('R with stars is Gripen!, so it is no escape from the police', () => {

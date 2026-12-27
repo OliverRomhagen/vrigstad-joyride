@@ -133,7 +133,8 @@ export const WandEnd = {
   BORED: 'bored', // the feather lay still
   TIRED: 'tired', // enough catches, or long enough
   CALLED_OFF: 'called-off', // a car, a house, Bulten, a scare: something else took over
-  LOST: 'lost', // your cat fell far behind: held up by a wall or the water as it ran after the feather, or you were moved
+  LOST: 'lost', // your cat fell far behind: held up by a wall or the water as it ran after the feather
+  LEFT: 'left', // R took you to Torget: you left it
 } as const;
 export type WandEnd = (typeof WandEnd)[keyof typeof WandEnd];
 

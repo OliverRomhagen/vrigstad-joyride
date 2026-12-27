@@ -160,6 +160,7 @@ const CAT_WAND_END: Partial<Record<WandEnd, readonly string[]>> = {
   [WandEnd.TIRED]: ['”Nu orkar {n} inte mer.”', '”Mjau.”\n”Ja ja, du vann, du vann.”'],
   [WandEnd.BORED]: ['”Ä dä tråkit nu, {n}?”'],
   [WandEnd.LOST]: ['”{n}? Vart tog du vägen?”'],
+  [WandEnd.LEFT]: ['”Såja {n}, vi får leka sen.”'],
 };
 const CAT_WAND_TIRED_S = 20, // a tired cat won't play again for this long after (s); it can still be petted
   CAT_WAND_GONE_M = 16; // you this far from your cat ends the game: you were moved, it was (m); a cat that missed a pounce as you run on is about 12 m behind, and one held up by a wall or the water gets left here
