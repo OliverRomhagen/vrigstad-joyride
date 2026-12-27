@@ -18,7 +18,7 @@ import {
 import { Heightfield } from '#world/heightfield';
 import { ParkingMesh, parkingSurfaces, splitAtTerrain } from '#world/mesh/parking-mesh';
 import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
-import { polygonArea, segmentDistance } from '#world/polygon';
+import { pointInPolygon, polygonArea, segmentDistance } from '#world/polygon';
 import { resample, ribbonEdges } from '#world/polyline';
 import { RoadNetwork, ribbonLiftM, roadLiftM } from '#world/roads';
 import {
@@ -456,6 +456,23 @@ describe('buildStreetscape: parking', () => {
       const onLot = Math.abs(px) < 30 && Math.abs(pz) < 20 && !(Math.abs(px) < 5 && Math.abs(pz) < 5);
       expect(onLot).toBe(false);
     }
+  });
+
+  it('leaves the surface out under what is laid on top of it, which lies at the same height', () => {
+    // paving that is not convex, half over the lot's west edge: 5 × 30 m and 10 × 10 m of it on the lot
+    const paving = { i: 0, p: [-35, -15, -25, -15, -25, -5, -15, -5, -15, 5, -25, 5, -25, 15, -35, 15] },
+      over = { ...paving, k: ParkingKind.SURFACE, sf: Surface.PAVING, forecourt: true as const },
+      { data, heightfield, layout } = build({ pa: [lot, over] });
+    const area = { [Surface.ASPHALT]: 0, [Surface.PAVING]: 0 } as Record<number, number>;
+    const soup = parkingSurfaces(layout, data, heightfield);
+    [...triangles(soup)].forEach(({ v, part }, t) => {
+      if (part !== Part.PARKING) return;
+      area[soup.surface[t]] += normal(v)[1] / 2;
+      const [x, , z] = centroid(v);
+      if (soup.surface[t] === Surface.ASPHALT) expect(pointInPolygon(over.p, x, z)).toBe(false);
+    });
+    expect(area[Surface.PAVING]).toBeCloseTo(300 + 100, 6);
+    expect(area[Surface.ASPHALT]).toBeCloseTo(60 * 40 - 100 - (150 + 100), 6);
   });
 
   it('infers a stall layout on a hard lot, none on gravel, and uses mapped spaces when there are some', () => {
