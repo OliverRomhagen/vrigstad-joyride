@@ -146,7 +146,8 @@ export const KNALLEN_LEFT_ARM: BoxPart[] = [
 // joke. The long stringy hair of those days is still dyed black, but he's stopped keeping up: grey grows through it in
 // streaks. His colour is the guitar's burgundy, on his scarf too: nobody else wears it. Draugr, his night self, is from
 // the art-director agent.
-const BURGUNDY = '#8e3b5a';
+/** Dragen's and Draugr's colour: his guitar and scarf, and the scarf Draugr's disguise gives him away by. */
+export const BURGUNDY = '#8e3b5a';
 /** His band shirt, washed to grey, for the drafts' scenes of him too. */
 export const DRAGEN_SHIRT = '#45474d';
 const DRAGEN_JEANS = '#3a3d44', // black jeans, lifted off the ink like every dark cloth

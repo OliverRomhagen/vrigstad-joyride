@@ -12,6 +12,7 @@ vi.hoisted(() => {
 });
 
 const GROUND_M = 2;
+const NO_DISGUISE = { trees: [], calmMotion: { matches: false } };
 const draugr = (state: Draugr['state']): Draugr => ({
   x: CAMP.x + 30,
   z: CAMP.z,
@@ -28,6 +29,7 @@ const draugr = (state: Draugr['state']): Draugr => ({
   side: 1,
   wind: 1,
   fleeH: 0,
+  disguise: -1,
 });
 
 describe('the knallen meshes', () => {
@@ -35,7 +37,15 @@ describe('the knallen meshes', () => {
     const scene = new THREE.Scene(),
       pose = makeRoundPose(),
       d = draugr(DraugrState.AWAY),
-      meshes = new KnallenMeshes({ scene, doc: document, groundAt: () => GROUND_M, pose, draugr: d, now: () => 0 }),
+      meshes = new KnallenMeshes({
+        scene,
+        doc: document,
+        groundAt: () => GROUND_M,
+        pose,
+        draugr: d,
+        now: () => 0,
+        ...NO_DISGUISE,
+      }),
       shown = (name: string) => (scene.getObjectByName(name) as THREE.Object3D).visible,
       lit = () => [KnallenPropName.LANTERN_POOL, KnallenPropName.FIRE].map(shown);
     pose.x = 10;
@@ -102,6 +112,7 @@ describe('the knallen meshes', () => {
           pose: makeRoundPose(),
           draugr: d,
           now: () => clock.s,
+          ...NO_DISGUISE,
         });
       meshes.remember();
       meshes.draw(1); // the first frame moves nothing
@@ -137,6 +148,7 @@ describe('the knallen meshes', () => {
         pose,
         draugr: draugr(DraugrState.AWAY),
         now: () => clock.s,
+        ...NO_DISGUISE,
       });
     meshes.remember();
     meshes.draw(1);
@@ -224,6 +236,7 @@ describe('the knallen meshes', () => {
         pose,
         draugr: draugr(DraugrState.AWAY),
         now: () => clock.s,
+        ...NO_DISGUISE,
       });
     meshes.remember();
     meshes.draw(1);
@@ -252,6 +265,7 @@ describe('the knallen meshes', () => {
         pose: makeRoundPose(),
         draugr: d,
         now: () => clock.s,
+        ...NO_DISGUISE,
       });
     meshes.remember();
     meshes.draw(1);
@@ -270,5 +284,109 @@ describe('the knallen meshes', () => {
       meshes.draw(1);
     }
     expect(Math.abs(legsOf(scene, KnallenCastId.DRAUGR)[0])).toBeLessThan(0.001);
+  });
+});
+
+describe("Draugr's disguise, drawn", () => {
+  // one world tree, an instance in a crown and a trunk mesh of one slot, tinted, for the disguise to copy
+  const worldTree = () => {
+    const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(2, 6), new THREE.MeshLambertMaterial(), 1),
+      trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.3, 2), new THREE.MeshLambertMaterial(), 1),
+      m = new THREE.Matrix4().compose(
+        new THREE.Vector3(500, 3, -40),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 1, 0)),
+        new THREE.Vector3(1.2, 1.1, 1.2),
+      );
+    crown.setMatrixAt(0, m);
+    trunk.setMatrixAt(0, m);
+    crown.setColorAt(0, new THREE.Color(0.1, 0.4, 0.2));
+    return { crown, trunk, slot: 0, trunkR: 0.36 };
+  };
+  const setUp = (calm = false) => {
+    const scene = new THREE.Scene(),
+      tree = worldTree(),
+      d = draugr(DraugrState.WATCH),
+      clock = { s: 0 },
+      meshes = new KnallenMeshes({
+        scene,
+        doc: document,
+        groundAt: () => GROUND_M,
+        pose: makeRoundPose(),
+        draugr: d,
+        now: () => clock.s,
+        trees: [tree],
+        calmMotion: { matches: calm },
+      }),
+      frame = (s: number) => {
+        clock.s += s;
+        meshes.remember();
+        meshes.draw(1);
+      };
+    const him = () => scene.getObjectByName(KnallenCastId.DRAUGR) as THREE.Object3D;
+    // the copies: one-instance meshes sharing the world tree's geometry
+    const copies = () => {
+      const out: THREE.InstancedMesh[] = [];
+      scene.traverse(o => {
+        if (o instanceof THREE.InstancedMesh && o !== tree.crown && o !== tree.trunk) out.push(o);
+      });
+      return out;
+    };
+    const shownCopies = () => copies().filter(c => c.visible && c.parent?.parent?.visible);
+    frame(0);
+    frame(0.1);
+    return { d, tree, frame, him, copies, shownCopies };
+  };
+
+  it("draws a tree too many where he stands, from the world tree's own geometry, material and tint, and hides him", () => {
+    const { d, tree, frame, him, copies, shownCopies } = setUp();
+    expect(him().visible).toBe(true);
+    d.state = DraugrState.DISGUISED;
+    d.disguise = 0;
+    frame(0.1);
+    expect(him().visible).toBe(false);
+    expect(shownCopies()).toHaveLength(2);
+    const [a, b] = copies();
+    expect([a.geometry, b.geometry]).toEqual(expect.arrayContaining([tree.crown.geometry, tree.trunk.geometry]));
+    const crown = copies().find(c => c.geometry === tree.crown.geometry) as THREE.InstancedMesh;
+    expect(crown.material).toBe(tree.crown.material);
+    const tint = new THREE.Color();
+    crown.getColorAt(0, tint);
+    for (const [i, v] of [0.1, 0.4, 0.2].entries()) expect(tint.toArray()[i]).toBeCloseTo(v, 5);
+    // where he stands, on the ground, not where the world tree is
+    const at = new THREE.Vector3();
+    crown.getWorldPosition(at);
+    expect([at.x, at.z]).toEqual([d.x, d.z]);
+  });
+
+  it('turns back into him in under half a second: the tree flinches, he pops up, and the tree is gone', () => {
+    const { d, frame, him, shownCopies } = setUp();
+    d.state = DraugrState.DISGUISED;
+    d.disguise = 0;
+    frame(0.1);
+    d.state = DraugrState.STARTLE;
+    d.disguise = -1;
+    frame(0.05);
+    expect(him().visible).toBe(false); // the flinch first
+    expect(shownCopies()).toHaveLength(2);
+    frame(0.15);
+    expect(him().visible).toBe(true); // popped up, stretched
+    expect(him().scale.y).toBeGreaterThan(1);
+    frame(0.1);
+    expect(shownCopies()).toHaveLength(0);
+    for (let i = 0; i < 10; i++) frame(0.05);
+    expect(him().scale.toArray()).toEqual([1, 1, 1]);
+  });
+
+  it('turns back in a cut for a player who asked for less motion', () => {
+    const { d, frame, him, shownCopies } = setUp(true);
+    d.state = DraugrState.DISGUISED;
+    d.disguise = 0;
+    frame(0.1);
+    d.state = DraugrState.STARTLE;
+    d.disguise = -1;
+    frame(0.016);
+    expect(him().visible).toBe(true);
+    expect(him().scale.toArray()).toEqual([1, 1, 1]);
+    expect(shownCopies()).toHaveLength(0);
   });
 });

@@ -11,8 +11,8 @@ import {
   remember,
   SENSES,
   SenseKind,
-  sees,
   seenByAny,
+  sees,
   stepMemory,
   VIEW_MARGIN_RAD,
 } from '#game/sim/senses';
