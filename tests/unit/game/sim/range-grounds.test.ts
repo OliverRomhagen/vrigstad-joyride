@@ -108,12 +108,12 @@ describe('the segment test', () => {
 
 describe("the range's grounds", () => {
   it('hide no standing board from anywhere on the firing line, the woodpile and the bench included', () => {
-    const blocks = groundsBlocks(flat),
-      boardMidY = TARGET.heightM - TARGET.boardM / 2;
+    const blocks = groundsBlocks(flat);
     for (const thing of [WOODPILE, BENCH]) // both are among the blocks checked
       expect(blocks.some(b => Math.hypot(b.x - thing.x, b.z - thing.z) < 1e-6)).toBe(true);
     for (const t of rangeTargets())
       for (const across of SHOOTER_ACROSS) {
+        const boardMidY = t.heightM - t.boardM / 2;
         const from = rangeAt(across, 0);
         for (const box of blocks)
           expect(

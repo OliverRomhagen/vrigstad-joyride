@@ -45,9 +45,11 @@ export const PROGRAM_1_SEED = 545;
 /**
  * where the best score of program 1 is kept (RecordsStore). Not `range.program-1`, its first id: that one held scores
  * from when only a lit board scored, 1 to 3 points a hit, which a round now passes in a few shots, so its best would
- * crown the first round under these rules. Nor `range.program-2`, which is for the range's second program
+ * crown the first round under these rules. Nor `range.program-1-v2`, from when the boards stood 10 to 100 m out, on the
+ * old site, and scored ×1 to ×5: a best from there can't be set against one shot at these boards. Nor `range.program-2`,
+ * which is for the range's second program
  */
-export const PROGRAM_1_RECORD = 'range.program-1-v2';
+export const PROGRAM_1_RECORD = 'range.program-1-v3';
 
 /** what a shot scores by the ring it meets, outermost first as RING_SHARES: the outer black, the white, the inner black, the red */
 const RING_POINTS = [2, 3, 5, 10] as const;
@@ -55,15 +57,17 @@ const RING_POINTS = [2, 3, 5, 10] as const;
 const OFF_RINGS_POINTS = 1;
 /**
  * the range multiplier steps up by one at each of these distances from the shooter to where the shot met (m): ×1 under
- * 20 m, ×2 to 40, ×3 to 60, ×4 to 85 and ×5 beyond, so the 100 m board is worth five of a 10 m one
+ * 30 m, ×2 to 55, ×3 to 80, ×4 to 105, ×5 to 125, ×6 to 145 and ×7 beyond. A step falls between each two boards'
+ * distances (TARGET_DISTANCES_M), so each board scores its own multiplier from the firing line, and the 150 m board is
+ * worth seven of the 20 m one
  */
-const RANGE_STEPS_M = [20, 40, 60, 85] as const;
+const RANGE_STEPS_M = [30, 55, 80, 105, 125, 145] as const;
 /** a hit on a lit board scores this many times as much */
 const LIT_TIMES = 2;
 
 /**
  * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its right-hand end,
- * is inside, the nearest board, 10 m out, too
+ * is inside; the nearest board, 20 m out, is not
  */
 const RANGE_LEAVE_M = 12;
 /**
@@ -81,11 +85,12 @@ export const GALLERY_REACH_M = 2.5;
 
 /**
  * under this score a round's line is a poor one; from GOOD_FROM, a good one. A decent shooter hits a board about every
- * 2.5 s, 18 in a round, at about 3 for the ring times 2 for the range, about 6 a hit: some 100 a round, more with the lit
- * boards' double. Poor is well short of that, good well past it: the far boards' rings, or most of the lit ones
+ * 2.5 s, 18 in a round, at about 3 for the ring times 4 for the range (the boards' multipliers, ×1 at 20 m to ×7 at
+ * 150 m, average 4), about 12 a hit: some 200 a round, more with the lit boards' double. Poor is well short of that,
+ * good well past it: the far boards' rings, or most of the lit ones
  */
-const POOR_BELOW = 60,
-  GOOD_FROM = 150;
+const POOR_BELOW = 120,
+  GOOD_FROM = 300;
 
 /** How a round went, for the line at its end. */
 export const GalleryVerdict = { POOR: 'poor', DECENT: 'decent', GOOD: 'good', RECORD: 'record' } as const;

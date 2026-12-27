@@ -20,6 +20,7 @@ import {
   RANGE_YAW,
   RANGE_Z,
   RING_SHARES,
+  rangeTargets,
   roofBox,
   SLIDER_BOARD_M,
   SLIDER_HEIGHT_M,
@@ -39,16 +40,19 @@ const FALU = '#8b2a1e', // the red of a Swedish timbered house
   LIT_GOLD = '#f2c230'; // a lit board's face in a round: the HUD's gold
 /** the colours of the rings, outermost first, as RING_SHARES */
 const RING_COLOURS = [BLACK, WHITE, BLACK, RED] as const;
+/** each ring lies this far proud of the one under it, the first of the board's face, on a board up to 100 m off (m) */
+const RING_LAYER_M = 0.002;
 /**
- * each ring lies this share of its board's side proud of the one under it, the first of the board's face: 2 mm on a 1 m
- * board, so a bigger board's rings stay apart as far off as its face is seen
+ * The ring layer of a board `distanceM` down the lanes (m): further than 100 m it grows with the square of the distance,
+ * as the depth buffer's step does, so a far board's gold face keeps the margin a board at 100 m has and doesn't flicker
+ * through the white
  */
-const RING_LAYER_SHARE = 0.002;
+const ringLayerM = (distanceM: number) => RING_LAYER_M * Math.max(1, distanceM / 100) ** 2;
 /**
  * A lit board's gold face stands half a ring's layer proud of the board's own: under the first ring, so the rings show
  * on the gold. It reaches past the board's edges by as much, so no white shows round it
  */
-const litProudM = (boardM: number) => (boardM * RING_LAYER_SHARE) / 2;
+const litProudM = (layerM: number) => layerM / 2;
 /** the moose's lit face: a square on its shoulder behind the rings, a little shorter than its body is deep (m) */
 const MOOSE_LIT_M = 0.78;
 /** how far each rail reaches past the end of its mover's track, and its size across and up (m) */
@@ -108,17 +112,15 @@ export class ShootingRangeMeshes {
     for (let dx = -lineHalf + 1; dx < lineHalf; dx += 2)
       line.push([2, 0.04, 0.12, dx, onRange(dx, 0) - lineY + 0.02, 0, WHITE]);
     place(line, 0, 0, false);
-    const geo = boxGeo(target()),
-      litMat = new THREE.MeshBasicMaterial({ color: col(LIT_GOLD), fog: false, toneMapped: false }),
+    const litMat = new THREE.MeshBasicMaterial({ color: col(LIT_GOLD), fog: false, toneMapped: false }),
       t = TARGET,
-      // a board's gold face, `boardM` square and as much proud of it all round
-      boardFace = (boardM: number) => {
-        const proud = 2 * litProudM(boardM);
+      // a board's gold face, `boardM` square and as much proud of it all round, under rings `layerM` apart
+      boardFace = (boardM: number, layerM = RING_LAYER_M) => {
+        const proud = 2 * litProudM(layerM);
         return new THREE.BoxGeometry(boardM + proud, boardM + proud, t.boardThickM + proud);
       },
-      targetFace = boardFace(t.boardM),
       sliderFace = boardFace(SLIDER_BOARD_M),
-      mooseFace = new THREE.BoxGeometry(MOOSE_LIT_M, MOOSE_LIT_M, t.boardThickM + 2 * litProudM(MOOSE_RINGS.sizeM));
+      mooseFace = new THREE.BoxGeometry(MOOSE_LIT_M, MOOSE_LIT_M, t.boardThickM + 2 * litProudM(RING_LAYER_M));
     // a gold face on board `m`, about its middle as its model is: behind its rings, on its board or the moose's shoulder
     const litFace = (m: THREE.Mesh, faceGeo: THREE.BufferGeometry, rings: BoardRings) => {
       const face = new THREE.Mesh(faceGeo, litMat);
@@ -127,14 +129,24 @@ export class ShootingRangeMeshes {
       m.add(face);
       this.litFaces.push(face);
     };
-    for (const _ of g.targets) {
+    // one model and one gold face for each size of board: the far boards are bigger (boardSizeM)
+    const targetGeoByBoard = new Map<number, THREE.BufferGeometry>(),
+      targetFaceByBoard = new Map<number, THREE.BufferGeometry>(),
+      boards = rangeTargets();
+    for (const [k] of g.targets.entries()) {
+      const { boardM, heightM, distanceM } = boards[k]!,
+        layerM = ringLayerM(distanceM);
+      const geo = targetGeoByBoard.get(boardM) ?? boxGeo(target(heightM, boardM, layerM)),
+        face = targetFaceByBoard.get(boardM) ?? boardFace(boardM, layerM);
+      targetGeoByBoard.set(boardM, geo);
+      targetFaceByBoard.set(boardM, face);
       const m = new THREE.Mesh(geo, paintMat);
       m.castShadow = m.receiveShadow = true;
       scene.add(m);
       this.targetMeshes.push(m);
       this.targetLooseWhenDrawn.push(null);
       this.targetAwakeWhenDrawn.push(false);
-      litFace(m, targetFace, boardRings(t.heightM, t.boardM));
+      litFace(m, face, boardRings(heightM, boardM));
     }
     // the moving targets, and the rails they run on, low at their feet, each in 2 m pieces that follow the ground
     const sliderGeo = boxGeo(target(SLIDER_HEIGHT_M, SLIDER_BOARD_M)),
@@ -229,7 +241,7 @@ export class ShootingRangeMeshes {
  * A target about its middle, as its body is: a post with a board `boardM` square at the top, `heightM` to the board's
  * top, square rings on both faces.
  */
-function target(heightM = TARGET.heightM, boardM = TARGET.boardM): BoxPart[] {
+function target(heightM = TARGET.heightM, boardM = TARGET.boardM, layerM = RING_LAYER_M): BoxPart[] {
   const t = TARGET,
     half = heightM / 2,
     postH = heightM - boardM,
@@ -238,13 +250,14 @@ function target(heightM = TARGET.heightM, boardM = TARGET.boardM): BoxPart[] {
     [t.postM, postH, t.postM, 0, -half + postH / 2, 0, BOARDS],
     [boardM, boardM, t.boardThickM, 0, at.yM, 0, WHITE],
   ];
-  rings(parts, at, t.boardThickM / 2);
+  rings(parts, at, t.boardThickM / 2, layerM);
   return parts;
 }
 
-/** The rings at `at`, each a square laid a little proud of the one under it, on both faces, `face` out from the middle. */
-function rings(parts: BoxPart[], at: BoardRings, face: number) {
-  const layer = at.sizeM * RING_LAYER_SHARE;
+/**
+ * The rings at `at`, each a square laid `layer` proud of the one under it, on both faces, `face` out from the middle.
+ */
+function rings(parts: BoxPart[], at: BoardRings, face: number, layer = RING_LAYER_M) {
   RING_SHARES.forEach((share, n) => {
     const z = face + layer * (n + 1),
       s = share * at.sizeM;

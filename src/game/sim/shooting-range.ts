@@ -1,5 +1,5 @@
 // The shooting range by Stockarydsvägen (#545): a firing line, a timbered pavilion at its end, seven
-// lanes with a target each, from 10 to 100 m, and the backstop at the far end of the strip. Vrigstads skytteförening shot
+// lanes with a target each, from 20 to 150 m, and the backstop at the far end of the strip. Vrigstads skytteförening shot
 // opposite Hoåsen, south of Stockarydsvägen, from 1949, and put up a timbered pavilion on its 300 m bank in 1960. The
 // economic map of 1953 (sheet 6E Nässjö 1e, Svinseryd) draws it: a strip about 300 m long and 15 m wide cut through the
 // forest from south-west to north-east, with a cart track from the road down to its south-west end. The firing line is
@@ -54,13 +54,15 @@ export const LANE_M = 4;
 /** the painted firing line reaches this far each side of its middle: a metre past the outer lanes (m) */
 export const FIRING_LINE_HALF_M = 13;
 /**
- * each lane's target, right to left as you face the lanes (m from the firing line). Of every order of these, at 4 m apart, this one leaves the
- * most room between a far board and the near ones in front of it, seen from any lane's spot on the firing line: the line
- * to a far board's middle passes a near board's middle 1.14 m off at the least (from the 75 m or the 25 m lane, past
- * the 15 m board to the 35 m one), against a 1 m board, so no target hides another. Of the two orders that do, this is the one that
- * keeps the 25 m and 50 m boards out of the sliders' way (MOVERS)
+ * each lane's target, right to left as you face the lanes (m from the firing line): a step further at each lane but the
+ * last, from the near board by the pavilion out to the 150 m one in the second lane from the left, which stands in line
+ * with the backstop's flagpole, so the red flag shows over the crest behind it. Out past the strip's crest, about
+ * 165 m, a board would sink behind the rise, and past SIGHT_M (pickadoll.ts) a gun without a scope has nothing under its
+ * crosshair to aim at, so 150 m is as far as every gun on the table can still be aimed. Of every order of these, at 4 m
+ * apart, this one leaves the most room between a board and the boards in front of it, seen from any lane's spot on the
+ * firing line, and keeps every board past the moose clear of it and its screens (MOVERS, MOOSE_SCREENS)
  */
-export const TARGET_DISTANCES_M = [35, 50, 15, 75, 25, 100, 10] as const;
+export const TARGET_DISTANCES_M = [20, 70, 95, 115, 135, 150, 45] as const;
 
 /**
  * A target: a board on a thin post. The post is its main box, the board a second box at the top, so a shot past the
@@ -68,8 +70,8 @@ export const TARGET_DISTANCES_M = [35, 50, 15, 75, 25, 100, 10] as const;
  */
 export const TARGET = {
   postM: 0.1, // square
-  heightM: 2.1, // to the top of the board: its bottom edge 1.1 m up, below a muzzle, and its middle about at eye height
-  boardM: 1, // square
+  heightM: 2.1, // to the top of a 1 m board: its bottom edge 1.1 m up, below a muzzle, and its middle about at eye height
+  boardM: 1, // square, out to BOARD_GROWS_FROM_M
   boardThickM: 0.05,
   postKg: 6,
   boardKg: 4, // plywood
@@ -127,20 +129,35 @@ export const BANK = {
 /** how far down the lanes the backstop's foot is, in front of it (m) */
 const BANK_FOOT_DOWN_M = BANK.downM - BANK.depthM / 2 - BANK.flankDownM;
 
-/** Where each target stands: its lane's middle, `distanceM` down the lanes from the firing line. */
+/**
+ * Past this distance a board grows with it, as the far targets on a real range are bigger, but with the square root of
+ * the distance, not the distance: each further board still looks a little smaller and is harder to hit, so its higher
+ * multiplier is earned, and near, middle and far read apart. The 150 m one is about 1.22 m square (m)
+ */
+export const BOARD_GROWS_FROM_M = 100;
+/** The side of the board that stands `distanceM` down the lanes (m). */
+const boardSizeM = (distanceM: number) => TARGET.boardM * Math.sqrt(Math.max(1, distanceM / BOARD_GROWS_FROM_M));
+/** How tall a target with a board `boardM` square is, to the board's top: its bottom edge stays where a 1 m board's is (m). */
+const targetHeightM = (boardM: number) => TARGET.heightM - TARGET.boardM + boardM;
+
+/** Where each target stands: its lane's middle, `distanceM` down the lanes from the firing line, and its board's size (m). */
 export function rangeTargets() {
   return TARGET_DISTANCES_M.map((distanceM, k) => {
-    const acrossM = (k - (TARGET_DISTANCES_M.length - 1) / 2) * LANE_M;
-    return { ...rangeAt(acrossM, distanceM), acrossM, distanceM };
+    const acrossM = (k - (TARGET_DISTANCES_M.length - 1) / 2) * LANE_M,
+      boardM = boardSizeM(distanceM);
+    return { ...rangeAt(acrossM, distanceM), acrossM, distanceM, boardM, heightM: targetHeightM(boardM) };
   });
 }
 
 /** The targets as props for the physics world, standing on the ground as drawn. */
 export function targetSpecs(groundAt: (x: number, z: number) => number): PropSpec[] {
-  return rangeTargets().map(({ x, z }) => boardSpec(x, z, groundAt(x, z), TARGET.heightM, TARGET.boardM));
+  return rangeTargets().map(({ x, z, heightM, boardM }) => boardSpec(x, z, groundAt(x, z), heightM, boardM));
 }
 
-/** A target's board, `boardM` square, on its post, `heightM` to the board's top, standing at (x, z) on ground at `baseY`. */
+/**
+ * A target's board, `boardM` square, on its post, `heightM` to the board's top, standing at (x, z) on ground at `baseY`.
+ * A bigger board weighs more, as plywood does: TARGET.boardKg for each square metre.
+ */
 function boardSpec(x: number, z: number, baseY: number, heightM: number, boardM: number): PropSpec {
   const t = TARGET,
     boardHalf = boardM / 2;
@@ -162,7 +179,7 @@ function boardSpec(x: number, z: number, baseY: number, heightM: number, boardM:
         hx: boardHalf,
         hy: boardHalf,
         hz: t.boardThickM / 2,
-        massKg: t.boardKg,
+        massKg: (t.boardKg * boardM * boardM) / (t.boardM * t.boardM),
       },
     ],
   };
@@ -197,21 +214,21 @@ export interface MovingTarget {
 /**
  * The moving targets. None hides a standing board from anywhere on the firing line, from inside the pavilion to the
  * painted line's left-hand end (TARGET_DISTANCES_M). Right and left here are as you face the lanes:
- * - The moose runs on the right-hand side, in front of lanes 0 to 2 and the ground right of them, in front of the pavilion:
- *   at 80 m it is behind every board but the 100 m one, and the lines to that one cross 80 m left of where its muzzle
- *   reaches, the board's edge by 6.6 m from the pavilion's outer wall and more from further left. Its track, with the silhouette's
- *   length, is about 18.5 m: under 4 s at a moose's trot. It turns about while it stops at each end.
+ * - The moose runs on the right-hand side, right of lane 1, in front of the pavilion: at 92 m it is behind the boards
+ *   of the two right-hand lanes and the 45 m one, and in front of the four far ones, whose lines from anywhere on the
+ *   firing line cross its rail left of where its muzzle reaches and of its left-hand screen. Its track, with the
+ *   silhouette's length, is about 14.5 m: under 3 s at a moose's trot. It turns about while it stops at each end.
  * - The sliders are low: their boards' tops are below the standing boards' bottom edges (SLIDER_HEIGHT_M), and a line
  *   from a muzzle above those edges to a board passes over them, wherever they are. So they can cross the lanes, at 27 m
- *   and 52 m, clear of the boards at 25 m and 50 m. The near one slides one lane's width, the far one two. A shot
+ *   and 52 m, clear of the boards at 20 m and 45 m. The near one slides one lane's width, the far one two. A shot
  *   past either end of a mover flies on into a side bank, or past its far end into the woods.
  */
 export const MOVERS = {
   RUNNING_MOOSE: {
     kind: MoverKind.MOOSE,
-    distanceM: 80,
-    fromM: -22,
-    toM: -7.5,
+    distanceM: 92,
+    fromM: -24.5,
+    toM: -14,
     speedMps: 4,
     pauseS: 1.5,
     startS: 0,
@@ -303,7 +320,10 @@ export const MOOSE_RINGS: BoardRings = {
 /** The rings of board `k`: the standing targets in the order of rangeTargets(), then the moving ones in MOVING_TARGETS'. */
 export function ringsOf(k: number): BoardRings {
   const m = MOVING_TARGETS[k - TARGET_DISTANCES_M.length];
-  if (!m) return boardRings(TARGET.heightM, TARGET.boardM);
+  if (!m) {
+    const boardM = boardSizeM(TARGET_DISTANCES_M[k] ?? 0);
+    return boardRings(targetHeightM(boardM), boardM);
+  }
   return m.kind === MoverKind.MOOSE ? MOOSE_RINGS : boardRings(SLIDER_HEIGHT_M, SLIDER_BOARD_M);
 }
 
@@ -464,10 +484,17 @@ const BACKSTOP_CLEAR_HALF_M = 22;
 const WIDE_CLEAR_TO_M = 115;
 /** how far down the lanes the clearing ends: past the strip's end, behind the backstop's back foot (m) */
 const CLEAR_TO_M = STRIP_M - FIRING_LINE_IN_M + 4;
+/**
+ * where the strip is cut wider on its left, past the wide clearing, round the far boards and the markers' path beside
+ * them: across to and down to (m)
+ */
+const FAR_BOARDS_CLEAR_LEFT_M = 12,
+  FAR_BOARDS_CLEAR_TO_M = 165;
 export const CLEARING: readonly RangeRect[] = [
   { acrossFromM: -40, acrossToM: 24, downFromM: -28, downToM: WIDE_CLEAR_TO_M },
   { acrossFromM: 24, acrossToM: 37, downFromM: -28, downToM: -4 },
   { acrossFromM: -9, acrossToM: 9, downFromM: WIDE_CLEAR_TO_M, downToM: CLEAR_TO_M },
+  { acrossFromM: -9, acrossToM: FAR_BOARDS_CLEAR_LEFT_M, downFromM: WIDE_CLEAR_TO_M, downToM: FAR_BOARDS_CLEAR_TO_M },
   // the backstop's whole foot, the pit's ends and the flagpole: the way round behind the pit's wall stays open
   {
     acrossFromM: -BACKSTOP_CLEAR_HALF_M,
@@ -581,12 +608,13 @@ export const WORN_PATHS: readonly { points: readonly (readonly [number, number])
   {
     points: [
       [12.8, -1],
-      [12.6, 12],
-      [12.2, 40],
+      [12.8, 12],
+      [12.6, 40], // past the 45 m board's post, between the lanes and the left bank
       [12.7, 75],
       [12, 104],
-      [7.5, 116],
-      [6.8, 160],
+      [10.4, 118], // past the far boards' left side, the 150 m one's included
+      [10.3, 158],
+      [7.3, 178],
       [7.3, 220],
       [6.6, BANK_FOOT_DOWN_M - 3], // just short of the pit's wall
     ],
@@ -657,13 +685,13 @@ export const SIDE_BANKS = [-34, 18].map(acrossM => ({
 
 /**
  * The screens at the ends of the running moose's track: plank walls in line with its rail, just past where it turns
- * (MOVERS.RUNNING_MOOSE sweeps from 24 m to 5.5 m right of the lanes' middle as it turns), so the moose runs out of the
+ * (MOVERS.RUNNING_MOOSE sweeps from 26.5 m to 12 m right of the lanes' middle as it turns), so the moose runs out of the
  * woods between them and never goes behind one. The left one stays right of every line from the firing line to the
- * 100 m board, which cross its row from 0.6 m left of the lanes' middle. Each is across from and to (m).
+ * boards past the moose; the right one stands just inside the right-hand bank's foot. Each is across from and to (m).
  */
 export const MOOSE_SCREENS = [
-  { fromM: -28.5, toM: -25 },
-  { fromM: -4.5, toM: -0.5 },
+  { fromM: -29, toM: -26.8 },
+  { fromM: -11, toM: -8.5 },
 ].map(s => ({ ...s, downM: MOVERS.RUNNING_MOOSE.distanceM, thickM: 0.15, heightM: 2.5 }));
 
 /** The grounds' solid parts as boxes for the physics world, as rangeBlocks's: the cottage, the privy, the woodpile, the bench, the pit and the screens. */

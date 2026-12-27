@@ -101,14 +101,16 @@ describe('points', () => {
     expect(ringPoints(0.05, 0, 0.84)).toBe(10);
   });
 
-  it('multiplies by the range: ×1 under 20 m, ×2 to 40, ×3 to 60, ×4 to 85, ×5 beyond', () => {
-    expect([0, 10, 19.9].map(rangeMultiplier)).toEqual([1, 1, 1]);
-    expect([20, 25, 39.9].map(rangeMultiplier)).toEqual([2, 2, 2]);
-    expect([40, 50, 59.9].map(rangeMultiplier)).toEqual([3, 3, 3]);
-    expect([60, 80, 84.9].map(rangeMultiplier)).toEqual([4, 4, 4]);
-    expect([85, 100, 140].map(rangeMultiplier)).toEqual([5, 5, 5]);
-    // from the firing line, each standing board's
-    expect(TARGET_DISTANCES_M.map(rangeMultiplier)).toEqual([2, 3, 1, 4, 2, 5, 1]);
+  it('multiplies by the range: ×1 under 30 m, ×2 to 55, ×3 to 80, ×4 to 105, ×5 to 125, ×6 to 145, ×7 beyond', () => {
+    expect([0, 20, 29.9].map(rangeMultiplier)).toEqual([1, 1, 1]);
+    expect([30, 45, 54.9].map(rangeMultiplier)).toEqual([2, 2, 2]);
+    expect([55, 70, 79.9].map(rangeMultiplier)).toEqual([3, 3, 3]);
+    expect([80, 95, 104.9].map(rangeMultiplier)).toEqual([4, 4, 4]);
+    expect([105, 115, 124.9].map(rangeMultiplier)).toEqual([5, 5, 5]);
+    expect([125, 135, 144.9].map(rangeMultiplier)).toEqual([6, 6, 6]);
+    expect([145, 150, 200].map(rangeMultiplier)).toEqual([7, 7, 7]);
+    // from the firing line, each standing board's own
+    expect(TARGET_DISTANCES_M.map(rangeMultiplier)).toEqual([1, 3, 4, 5, 6, 7, 2]);
   });
 });
 
@@ -131,10 +133,10 @@ describe('a round', () => {
     runTo(r, COUNT_S + first.fromS - 0.1);
     const dark = first.board;
     expect(isLit(r, dark)).toBe(false);
-    expect(hitBoard(r, dark, 10, 100, WeaponId.PICKADOLL)).toBe(50); // the red at 100 m
-    expect(hitBoard(r, dark, 3, 25, WeaponId.PICKADOLL)).toBe(6); // the white at 25 m
-    expect(hitBoard(r, dark, 1, 10, WeaponId.PICKADOLL)).toBe(1); // the edge at 10 m
-    expect(r.score).toBe(57);
+    expect(hitBoard(r, dark, 10, 150, WeaponId.PICKADOLL)).toBe(70); // the red at 150 m
+    expect(hitBoard(r, dark, 3, 45, WeaponId.PICKADOLL)).toBe(6); // the white at 45 m
+    expect(hitBoard(r, dark, 1, 20, WeaponId.PICKADOLL)).toBe(1); // the edge at 20 m
+    expect(r.score).toBe(77);
   });
 
   it('doubles a hit on a lit board, only in its window, and puts it out', () => {
@@ -142,9 +144,9 @@ describe('a round', () => {
       [first] = r.lightings;
     runTo(r, COUNT_S + first.fromS + 0.1);
     expect(isLit(r, first.board)).toBe(true);
-    expect(hitBoard(r, first.board, 5, 50, WeaponId.PICKADOLL)).toBe(30); // the inner black, ×3 for 50 m, ×2 lit
+    expect(hitBoard(r, first.board, 5, 70, WeaponId.PICKADOLL)).toBe(30); // the inner black, ×3 for 70 m, ×2 lit
     expect(isLit(r, first.board)).toBe(false);
-    expect(hitBoard(r, first.board, 5, 50, WeaponId.PICKADOLL)).toBe(15); // out once hit: the plain points
+    expect(hitBoard(r, first.board, 5, 70, WeaponId.PICKADOLL)).toBe(15); // out once hit: the plain points
     expect(r.score).toBe(45);
   });
 
@@ -211,17 +213,17 @@ describe('the range area', () => {
 });
 
 describe('the end of a round', () => {
-  it('says how it went by its score: poor under 60, good from 150, a record above all', () => {
-    expect(verdictOf(59, false)).toBe(GalleryVerdict.POOR);
-    expect(verdictOf(60, false)).toBe(GalleryVerdict.DECENT);
-    expect(verdictOf(149, false)).toBe(GalleryVerdict.DECENT);
-    expect(verdictOf(150, false)).toBe(GalleryVerdict.GOOD);
+  it('says how it went by its score: poor under 120, good from 300, a record above all', () => {
+    expect(verdictOf(119, false)).toBe(GalleryVerdict.POOR);
+    expect(verdictOf(120, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(299, false)).toBe(GalleryVerdict.DECENT);
+    expect(verdictOf(300, false)).toBe(GalleryVerdict.GOOD);
     expect(verdictOf(5, true)).toBe(GalleryVerdict.RECORD);
     expect(verdictOf(0, true)).toBe(GalleryVerdict.POOR); // a first round of nothing is no record to cheer
   });
 
   it('offers the score as program 1’s record, higher is better, and shows the best', () => {
-    expect(PROGRAM_1_RECORD).toBe('range.program-1-v2'); // not the id that held the old rules' scores
+    expect(PROGRAM_1_RECORD).toBe('range.program-1-v3'); // not the ids that held the old rules' or the old boards' scores
     const records = new RecordsStore(() => memory()),
       seq = gallerySequence(PROGRAM_1_SEED),
       round = (score: number) => ({ ...newRound(seq), score });

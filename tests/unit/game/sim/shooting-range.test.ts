@@ -7,8 +7,10 @@ import { HILL_BOXES, rangeHillAt } from '#game/sim/range-hills';
 import {
   ACROSS,
   BANK,
+  BOARD_GROWS_FROM_M,
   DOWN,
   FIRING_LINE_HALF_M,
+  FLAGPOLE,
   fellsTarget,
   LANE_M,
   MOOSE,
@@ -19,6 +21,7 @@ import {
   type MoverPose,
   moverPose,
   moverSpecs,
+  outsideClearingM,
   PAVILION,
   RANGE_HEADING,
   RANGE_X,
@@ -193,22 +196,63 @@ describe('the shooting range', () => {
       for (const far of targets)
         for (const near of targets) {
           if (near.distanceM >= far.distanceM || near === from) continue;
-          // where the line from the shooter to the far board crosses the near board's distance, beside the near board
-          const across = from.acrossM + ((far.acrossM - from.acrossM) * near.distanceM) / far.distanceM;
-          expect(Math.abs(across - near.acrossM)).toBeGreaterThan(TARGET.boardM);
-          nearestM = Math.min(nearestM, Math.abs(across - near.acrossM));
+          // where the line from the shooter to the far board crosses the near board's distance, beside the near board by
+          // more than half of each: the near one, and the far one as it looks from there
+          const across = from.acrossM + ((far.acrossM - from.acrossM) * near.distanceM) / far.distanceM,
+            clearM =
+              Math.abs(across - near.acrossM) - near.boardM / 2 - ((far.boardM / 2) * near.distanceM) / far.distanceM;
+          expect(clearM, `${far.distanceM} m past ${near.distanceM} m from ${from.acrossM} m`).toBeGreaterThan(0);
+          nearestM = Math.min(nearestM, clearM);
         }
-    expect(nearestM).toBeCloseTo(1.14, 2); // as TARGET_DISTANCES_M says
+    expect(nearestM).toBeCloseTo(0.6, 2); // past the 45 m board to the 70 m one, from the 70 m lane
   });
 
   it('builds each target as a thin post with the board at its top, standing on the ground', () => {
-    for (const s of targetSpecs(groundAt)) {
+    const targets = rangeTargets();
+    for (const [k, s] of targetSpecs(groundAt).entries()) {
+      const { boardM, heightM } = targets[k]!;
       expect(s.baseY).toBe(ground);
       expect(s.isTarget).toBe(true);
+      expect(s.heightM).toBeCloseTo(heightM, 6);
       const board = s.parts?.[0];
-      expect(board && board.y + board.hy).toBeCloseTo(TARGET.heightM / 2, 6); // its top is the target's
-      expect(board && board.hx * 2).toBeCloseTo(TARGET.boardM, 6);
+      expect(board && board.y + board.hy).toBeCloseTo(heightM / 2, 6); // its top is the target's
+      expect(board && board.hx * 2).toBeCloseTo(boardM, 6);
+      expect(heightM - boardM).toBeCloseTo(TARGET.heightM - TARGET.boardM, 6); // every board's bottom edge 1.1 m up
     }
+  });
+
+  it('spreads the boards down the strip towards the backstop, bigger the further out, the farthest in line with the flag', () => {
+    const targets = rangeTargets(),
+      far = targets.reduce((a, b) => (b.distanceM > a.distanceM ? b : a));
+    expect(Math.min(...TARGET_DISTANCES_M)).toBeGreaterThanOrEqual(20); // none right in front of you
+    expect(far.distanceM).toBe(150); // half the strip
+    // each a step further than the one to its right, but the last lane's
+    for (let k = 1; k < targets.length - 1; k++)
+      expect(targets[k]!.distanceM).toBeGreaterThan(targets[k - 1]!.distanceM);
+    // bigger out there with the square root of the distance, never smaller than 1 m, so each further board still looks
+    // smaller from the firing line than the one before it: its higher multiplier is earned
+    expect(far.boardM).toBeCloseTo(Math.sqrt(1.5), 6);
+    expect(targets[0]!.boardM).toBe(TARGET.boardM);
+    for (const b of targets)
+      expect(b.boardM).toBeCloseTo(
+        TARGET.boardM * Math.sqrt(Math.max(b.distanceM, BOARD_GROWS_FROM_M) / BOARD_GROWS_FROM_M),
+        6,
+      );
+    const byDistance = [...targets].sort((a, b) => a.distanceM - b.distanceM);
+    for (let k = 1; k < byDistance.length; k++)
+      expect(byDistance[k]!.boardM / byDistance[k]!.distanceM).toBeLessThan(
+        byDistance[k - 1]!.boardM / byDistance[k - 1]!.distanceM,
+      );
+    // the red flag stands behind the farthest board from the firing line's middle: within 2° of it
+    const toFar = Math.atan2(far.acrossM, far.distanceM),
+      toFlag = Math.atan2(FLAGPOLE.acrossM, FLAGPOLE.downM);
+    expect(Math.abs(toFlag - toFar)).toBeLessThan((2 * Math.PI) / 180);
+    // and every board stands in the clearing, its board's whole width
+    for (const b of targets)
+      for (const side of [-1, 1]) {
+        const edge = rangeAt(b.acrossM + (side * b.boardM) / 2, b.distanceM);
+        expect(outsideClearingM(edge.x, edge.z), `${b.distanceM} m`).toBe(0);
+      }
   });
 
   it('holds the targets in the world from the start, with no car or player near', () => {
@@ -220,7 +264,7 @@ describe('the shooting range', () => {
   it('stands a knocked target up again after the reset time, with the player beside it', () => {
     t.set('physics.target-reset-time', 2);
     const w = rangeWorld(),
-      i = 6, // the 10 m target
+      i = 6, // the 45 m target
       { x, z, acrossM, distanceM } = rangeTargets()[i],
       front = rangeAt(acrossM, distanceM - 5),
       p = pose();
@@ -240,7 +284,7 @@ describe('the shooting range', () => {
   it('keeps a knocked target down while the player stands on its stand, and stands it up once they leave', () => {
     t.set('physics.target-reset-time', 1);
     const w = rangeWorld(),
-      i = 6, // the 10 m target
+      i = 6, // the 45 m target
       { x, z } = rangeTargets()[i];
     w.follow([], { x, z }, { x, z }, null); // right where it stands
     w.knockProp(i, x, ground + TARGET.heightM - 0.3, z, 0, 0, 20);
@@ -278,8 +322,8 @@ describe('the shooting range', () => {
       }
       throw new Error('still flying');
     };
-    const ten = rangeTargets()[6];
-    const atTarget = fire(ten.acrossM, 0.02); // a little up: the board is above the muzzle
+    const near = rangeTargets()[6]; // the 45 m board
+    const atTarget = fire(near.acrossM, 0.02); // a little up: the board is above the muzzle
     expect(atTarget.kind).toBe('prop');
     expect(atTarget.target).toBe(6);
     // between two lanes, over every board, up the strip to the bank: aimed to pass 1.8 m up where its top starts, where
@@ -308,7 +352,10 @@ describe('the rings', () => {
     // a standing board: 2.1 m tall about its middle, its 1 m board at the top
     expect(ringsOf(0)).toEqual({ xM: 0, yM: TARGET.heightM / 2 - TARGET.boardM / 2, sizeM: TARGET.boardM });
     expect(ringsOf(0).yM).toBeCloseTo(0.55, 6);
-    expect(ringsOf(standing - 1)).toEqual(ringsOf(0));
+    expect(ringsOf(standing - 1)).toEqual(ringsOf(0)); // the 45 m board's is a 1 m board too
+    // the 150 m board: 2.6 m tall, its 1.5 m board at the top
+    expect(ringsOf(5).sizeM).toBeCloseTo(Math.sqrt(1.5), 6);
+    expect(ringsOf(5).yM).toBeCloseTo((1.1 + Math.sqrt(1.5)) / 2 - Math.sqrt(1.5) / 2, 6); // its bottom edge stays 1.1 m up
     expect(ringsOf(standing)).toBe(MOOSE_RINGS);
     expect(MOOSE_RINGS.xM).toBeCloseTo(0.45, 6); // towards its head
     expect(MOOSE_RINGS.yM).toBeCloseTo(1.3 - MOOSE.heightM / 2, 6); // on the body's middle line
@@ -340,14 +387,14 @@ describe('the moving targets', () => {
   const moose = MOVERS.RUNNING_MOOSE;
   // where a mover's pose is in the range's frame
   const local = (p: MoverPose) => rangeLocal(p.x, p.z);
-  // the moose's round: 14.5 m to the left at 4 m/s, 1.5 s stopped, back, 1.5 s stopped
+  // the moose's round: 10.5 m to the left at 4 m/s, 1.5 s stopped, back, 1.5 s stopped
   const runS = (moose.toM - moose.fromM) / moose.speedMps,
     roundS = 2 * (runS + moose.pauseS);
 
   it('runs the moose left along its rail, turns about while it stops at the end, and runs back', () => {
-    expect(roundS).toBeCloseTo(10.25, 6); // 14.5 m each way at 4 m/s, and two stops of 1.5 s
+    expect(roundS).toBeCloseTo(8.25, 6); // 10.5 m each way at 4 m/s, and two stops of 1.5 s
     const start = at(moose, 0),
-      startAt = rangeAt(moose.fromM, 80);
+      startAt = rangeAt(moose.fromM, 92);
     expect(start.x).toBeCloseTo(startAt.x, 6);
     expect(start.z).toBeCloseTo(startAt.z, 6);
     expect(start.rotationY).toBeCloseTo(RANGE_YAW, 6); // the range's own turn, running left
@@ -406,9 +453,7 @@ describe('the moving targets', () => {
         // where the line from the shooter to the far board's middle crosses the moose's rail, past the moose's nose or
         // tail by more than half the board
         const across = from + ((far.acrossM - from) * moose.distanceM) / far.distanceM;
-        expect(across + TARGET.boardM / 2 < right || across - TARGET.boardM / 2 > left, `from ${from.toFixed(1)}`).toBe(
-          true,
-        );
+        expect(across + far.boardM / 2 < right || across - far.boardM / 2 > left, `from ${from.toFixed(1)}`).toBe(true);
       }
   });
 
@@ -460,9 +505,9 @@ describe('the moving targets', () => {
       p = w.propPose(first, pose());
     expect(p.x).toBeCloseTo(there.x, 3); // the physics world's single floats, a kilometre from the origin
     expect(p.z).toBeCloseTo(there.z, 3);
-    // a line from the firing line meets the moose's body where it has run to, beside its post, towards its head
+    // a line from in front of the pavilion meets the moose's body where it has run to, beside its post, towards its head
     const hit = newSegmentHit(),
-      a = rangeAt(across + 0.5, 0),
+      a = rangeAt(across + 0.5, 5),
       b = rangeAt(across + 0.5, 100);
     expect(w.castSegment(a.x, ground + 1.3, a.z, b.x, ground + 1.3, b.z, null, hit)).toBe(true);
     expect(hit.prop).toBe(first);
