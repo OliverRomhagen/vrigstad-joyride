@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GUN_BUILDS, GunBarrel, GunBody, type GunBuild, GunSight } from '#game/sim/gun-builds';
+import { GUN_BUILDS, GunBarrel, GunBody, type GunBuild, GunCharm, GunSight } from '#game/sim/gun-builds';
+import { GUN_HEAT } from '#game/sim/gun-heat';
 import { fitWeapon, gunAt, shotsHome, WEAPONS, WeaponId, weaponIn } from '#game/sim/shots';
 
 const shotgun = GUN_BUILDS[WeaponId.HAGELBOSSA] as GunBuild;
@@ -28,6 +29,14 @@ describe('a player’s own build of a gun', () => {
     const index = fitWeapon(WeaponId.HAGELBOSSA, { ...shotgun, body: GunBody.KIOSKEN, barrel: GunBarrel.SHORT });
     expect('twoHanded' in WEAPONS[standard]).toBe(true);
     expect('twoHanded' in gunAt(index as number)).toBe(false);
+  });
+
+  it('keeps its gun’s id, which its heat is found by, so a refitted minigun still spins up and overheats', () => {
+    const minigun = GUN_BUILDS[WeaponId.MINIGUN] as GunBuild,
+      index = fitWeapon(WeaponId.MINIGUN, { ...minigun, charm: GunCharm.DUCK_CALL }) as number;
+    expect(index).toBeGreaterThanOrEqual(WEAPONS.length);
+    expect(GUN_HEAT[gunAt(index).id]).toBe(GUN_HEAT[WeaponId.MINIGUN]);
+    expect(GUN_HEAT[WeaponId.MINIGUN]).toBeDefined();
   });
 
   it('homes when its parts home', () => {
