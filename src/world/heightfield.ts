@@ -8,8 +8,9 @@ export interface Vec3Like {
 }
 
 /**
- * A change to the ground that the grid can't show, such as a river channel (`WaterBodies`). The heightfield asks it
- * once, when it is built, and stores what it says on a finer grid in the cells it touches.
+ * A change to the ground that the grid can't show, such as a river channel (`WaterBodies`), or a chain of them, such as
+ * earthworks wrapped round the water's cut (`withPads`, `withMounds` in mounds.ts). The heightfield asks it once, when
+ * it is built, and stores what it says on a finer grid in the cells it touches.
  */
 export interface TerrainCut {
   /**
