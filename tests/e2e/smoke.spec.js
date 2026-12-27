@@ -1608,8 +1608,10 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#kmenu')).toBeHidden();
     await expect.poll(async () => (await state(page)).catWand).toMatchObject({ catches: 0 });
     await expect(page.locator('#prompt')).toHaveText(/^EPut the wand away/);
-    // walking on keeps the game going, the feather dragged behind you and your cat after it (#1906)
+    // running on keeps the game going, the feather dragged behind you and your cat after it (#1906): a run, as a walk
+    // covered too little ground in CI's software WebGL before the poll gave up
     const from = await state(page);
+    await page.keyboard.down('ShiftLeft');
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1621,6 +1623,7 @@ test.describe('game (index.html)', () => {
       ) // game time runs slower in software WebGL
       .toBeGreaterThan(10);
     await page.keyboard.up('KeyW');
+    await page.keyboard.up('ShiftLeft');
     // your cat came along after it: one that sat where it was would be about 11 m off
     const wand = (await state(page)).catWand;
     expect(wand).not.toBeNull();
