@@ -288,11 +288,11 @@ describe('arena', () => {
     expect(Math.hypot(n.x - ARENA.x, n.z - ARENA.z)).toBeLessThan(0.1);
   });
 
-  it('has a Halmgubbe with a skill shoot back at you once he has seen you a moment, and one without none', () => {
+  it('has a Halmgubbe with an accuracy shoot back at you once he has seen you a moment, and one without none', () => {
     const { arena, commands, shots } = setup();
     commands.execute('arena'); // you 8 m north of the middle
     commands.execute('spawn halmgubbe 0 100 1');
-    commands.execute('spawn halmgubbe'); // no skill: a target only
+    commands.execute('spawn halmgubbe'); // no accuracy: a target only
     for (let i = 0; i < 60 * 3; i++) arena.step(1 / 60);
     expect(shots).toHaveLength(0); // holding fire while you find your feet
     for (let i = 0; i < 60 * 3; i++) arena.step(1 / 60);
@@ -398,5 +398,20 @@ describe('arena', () => {
     player.z = ARENA.z + 6;
     for (let i = 0; i < 6; i++) arena.step(1 / 60);
     expect(shots).toHaveLength(0);
+  });
+
+  it('has accuracy set his aim and aggression how often he fires, apart', () => {
+    const fired = (line: string) => {
+      const { arena, commands, shots } = setup();
+      commands.execute('arena');
+      commands.execute(line);
+      for (let i = 0; i < 60 * 20; i++) arena.step(1 / 60);
+      const miss = shots.map(({ shot }) => Math.abs(Math.atan2(shot.vx, -shot.vz))); // you stand straight north of him
+      return { n: shots.length, miss: miss.reduce((a, b) => a + b, 0) / miss.length };
+    };
+    const sharp = fired('spawn halmgubbe 0 100 1 0'),
+      wild = fired('spawn halmgubbe 0 100 0 1');
+    expect(wild.n).toBeGreaterThan(sharp.n * 1.8); // quicker to fire
+    expect(sharp.miss).toBeLessThan(wild.miss / 2); // truer
   });
 });

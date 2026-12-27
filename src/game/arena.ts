@@ -7,7 +7,7 @@
 // again or walking off the grounds end it, and the village comes back. Enemies that shoot back and fight, obstacles and
 // waves come later, as kinds of their own on the same fighter. `spawn bale` and `spawn wall` put obstacles on the grounds
 // (sim/obstacles.ts), which stop you, them and the shots, and which they walk round on paths from a grid over the
-// grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets. A Halmgubbe spawned with a skill shoots
+// grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets. A Halmgubbe spawned with an accuracy shoots
 // back: paintballs at you through the weapons' own shots, each hit a heart, and at none you go down where you stand.
 // `arena challenge` makes it a round: those downed stay down, you win when all are, and lose when you are.
 // Plain data and rules, no three.js or DOM: render/fighter-marks.ts draws the health bar and the birds.
@@ -88,8 +88,9 @@ const NO_WAY_HOLD_S = 1;
 /** with you standing this near his spot (m), as near as the crowd lets him come to you, he waits for you to step off */
 const SPOT_TAKEN_M = 0.9;
 /**
- * A Halmgubbe with a skill (0 to 1) shoots back. Each pair is the number at skill 0 and at skill 1, blended between:
- * one knob for reaction, aim and rate together (the systems design: one at 0.5 downs you standing in the open in about
+ * A Halmgubbe with an accuracy (0 to 1) shoots back, as often and as quick as his aggression (0 to 1, his accuracy when
+ * left out). Each pair is the number at 0 and at 1, blended between: accuracy sets his aim (spread and lead), aggression
+ * his reaction, rate and memory. The two equal make one battle level (the systems design: one at 0.5 downs you standing in the open in about
  * 13 s, a squad sooner, and a first peek shorter than his reaction draws no fire; he remembers you for BOT_FORGET_S,
  * so peeks close together add up). His paintball flies at BOT_SHOT_MS, 0.25 s at 10 m: a strafe before it beats it more
  * than a step after it is seen. A hit takes one heart
@@ -102,8 +103,8 @@ const BOT_FIRE_JITTER = 0.2;
 /** from first seeing you to his first shot (s), plus up to BOT_REACT_JITTER_S */
 const BOT_REACT_S = [0.9, 0.3] as const;
 const BOT_REACT_JITTER_S = 0.2;
-/** out of his sight this long (s), he has to see you anew */
-const BOT_FORGET_S = 1.5;
+/** out of his sight this long (s), he has to see you anew: a keener one keeps you in mind longer */
+const BOT_FORGET_S = [1, 2.5] as const;
 /** how much of your way he leads you by, as a share of where you will be when it gets there */
 const BOT_LEAD = [0.2, 0.9] as const;
 /** his aim's spread (rad, one standard deviation), and how much wider while he strafes */
@@ -219,8 +220,10 @@ interface Bot {
   n: Npc;
   /** how much he moves: 0 stands still, 1 strafes the whole lane at a jog (STRAFE_HALF_M, STRAFE_MS) */
   mobility: number;
-  /** how well he shoots back, 0 to 1; null for one who doesn't shoot at all */
-  skill: number | null;
+  /** how true he shoots, 0 to 1; null for one who doesn't shoot at all */
+  accuracy: number | null;
+  /** how quick and how often he shoots, 0 to 1 */
+  aggression: number;
   /** how long he has seen you (s), and how long since he last did (s) */
   seeS: number;
   lostS: number;
@@ -276,7 +279,7 @@ const _snap = { x: 0, z: 0 },
   _aim = { yaw: 0, pitch: 0 },
   _shot: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
 
-/** The number at skill `t` (0 to 1) between a pair's two ends. */
+/** The number at `t` (0 to 1) between a pair's two ends: at an accuracy or an aggression. */
 const lerp = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t;
 
 /** The arena, and the Halmgubbar and obstacles spawned on it while it is on. */
@@ -356,27 +359,30 @@ export class Arena {
         examples: ['spawn halmgubbe 0.5', 'spawn bale', 'spawn wall -6 4 90'],
         subcommands: {
           [SpawnKind.HALMGUBBE]: command({
-            help: 'a Halmgubbe in the rows: how much he moves, takes and shoots back',
+            help: 'a Halmgubbe in the rows: how he moves, how much he takes, how he shoots',
             details:
               'mobility is from 0, standing still, to 1, strafing at a jog and turning back at random; health is how ' +
-              `much he takes before he goes utslagen (${FIGHTER.DUMMY_HP} when left out); skill, from 0 to 1, has him shoot ` +
-              `back, quicker, truer and more often the higher it is (left out, he doesn't shoot). Up to ${MAX_BOTS} at once, in rows of four.`,
+              `much he takes before he goes utslagen (${FIGHTER.DUMMY_HP} when left out). accuracy, from 0 to 1, has him shoot ` +
+              "back, truer the higher it is (left out, he doesn't shoot); aggression, from 0 to 1, how quick and how often " +
+              `(his accuracy when left out: the two as one battle level). Up to ${MAX_BOTS} at once, in rows of four.`,
             examples: [
               'spawn halmgubbe',
               'spawn halmgubbe 0.5',
               'spawn halmgubbe 1 200',
               'spawn halmgubbe 0.4 100 0.5',
+              'spawn halmgubbe 0 100 0.9 0.2',
             ],
             args: [
               optional(num('mobility', { min: 0, max: 1 })),
               optional(int('health', { min: 1, max: MAX_HP })),
-              optional(num('skill', { min: 0, max: 1 })),
+              optional(num('accuracy', { min: 0, max: 1 })),
+              optional(num('aggression', { min: 0, max: 1 })),
             ],
-            run: ({ mobility, health, skill }) => {
+            run: ({ mobility, health, accuracy, aggression }) => {
               if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
               if (this.bots.length >= MAX_BOTS)
                 return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_BOTS} at most.`);
-              this.spawnBot(mobility ?? 0, health ?? FIGHTER.DUMMY_HP, skill ?? null);
+              this.spawnBot(mobility ?? 0, health ?? FIGHTER.DUMMY_HP, accuracy ?? null, aggression ?? accuracy ?? 0);
               return `Halmgubbe ${this.bots.length} on the grounds.`;
             },
           }),
@@ -512,14 +518,15 @@ export class Arena {
   }
 
   /** One more Halmgubbe on the grounds: those there already walk to their new spots in the rows. */
-  private spawnBot(mobility: number, hp: number, skill: number | null) {
+  private spawnBot(mobility: number, hp: number, accuracy: number | null, aggression: number) {
     const count = this.bots.length + 1,
       home = homeOf(count - 1, count),
       staysDown = this.round === ChallengeState.RUNNING;
     this.bots.push({
       n: this.g.crowd.addFighter(home.x, home.z, DUMMY_H, DUMMY_LOOK, newFighter(Team.TARGETS, hp, staysDown)),
       mobility,
-      skill,
+      accuracy,
+      aggression,
       seeS: 0,
       lostS: 0,
       reactS: 0,
@@ -698,13 +705,13 @@ export class Arena {
     this.squadGapS = BOT_SQUAD_GAP_S;
   }
 
-  /** One paintball from `b` at you: leading you by his skill's share, and spread by it. */
+  /** One paintball from `b` at you: leading you by his accuracy's share, and spread by it. */
   private fire(b: Bot) {
     const { g } = this,
       { n } = b,
-      skill = b.skill ?? 0;
+      accuracy = b.accuracy ?? 0;
     b.readyS = 0;
-    b.fireS = lerp(BOT_FIRE_S, skill) * (1 + (this.rnd() * 2 - 1) * BOT_FIRE_JITTER);
+    b.fireS = lerp(BOT_FIRE_S, b.aggression) * (1 + (this.rnd() * 2 - 1) * BOT_FIRE_JITTER);
     const toX = g.player.x - n.x,
       toZ = g.player.z - n.z,
       flat = Math.hypot(toX, toZ) || 1,
@@ -712,12 +719,12 @@ export class Arena {
       mz = n.z + (toZ / flat) * BOT_MUZZLE_AHEAD_M,
       my = g.groundAt(n.x, n.z) + MUZZLE_M,
       flyS = flat / BOT_SHOT_MS,
-      lead = lerp(BOT_LEAD, skill),
+      lead = lerp(BOT_LEAD, accuracy),
       tx = g.player.x + this.youVX * flyS * lead,
       tz = g.player.z + this.youVZ * flyS * lead,
       ty = g.groundAt(g.player.x, g.player.z) + g.player.y + YOU_CHEST_M;
     aimAt(BOT_SHOT_MS, mx, my, mz, tx, ty, tz, _aim);
-    const spread = lerp(BOT_SPREAD_RAD, skill) * (b.isStrafing ? BOT_STRAFE_SPREAD_K : 1),
+    const spread = lerp(BOT_SPREAD_RAD, accuracy) * (b.isStrafing ? BOT_STRAFE_SPREAD_K : 1),
       yaw = _aim.yaw + this.gauss() * spread,
       pitch = _aim.pitch + this.gauss() * spread,
       across = Math.cos(pitch) * BOT_SHOT_MS;
@@ -739,7 +746,7 @@ export class Arena {
   private aimBot(b: Bot, dt: number, isFree: boolean) {
     const { g } = this,
       { n } = b;
-    if (b.skill === null) return;
+    if (b.accuracy === null) return;
     b.fireS -= dt;
     const px = g.player.x,
       pz = g.player.z,
@@ -747,12 +754,12 @@ export class Arena {
       chestY = g.groundAt(px, pz) + g.player.y + YOU_CHEST_M,
       sees = Math.hypot(px - n.x, pz - n.z) < BOT_SIGHT_M && !this.obstacles.blocksLine(n.x, eyeY, n.z, px, chestY, pz);
     if (sees) {
-      if (b.seeS === 0) b.reactS = lerp(BOT_REACT_S, b.skill) + this.rnd() * BOT_REACT_JITTER_S;
+      if (b.seeS === 0) b.reactS = lerp(BOT_REACT_S, b.aggression) + this.rnd() * BOT_REACT_JITTER_S;
       b.seeS += dt;
       b.lostS = 0;
     } else {
       b.lostS += dt;
-      if (b.lostS > BOT_FORGET_S) b.seeS = 0;
+      if (b.lostS > lerp(BOT_FORGET_S, b.aggression)) b.seeS = 0;
     }
     const turn = Math.atan2(px - n.x, -(pz - n.z)) - n.h,
       isFacing = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < BOT_FACING_RAD,
@@ -773,7 +780,7 @@ export class Arena {
       b.path.length = 0; // knocked somewhere new: a fresh way back once he is up
       b.readyS = 0;
       b.isStrafing = false;
-      if (b.skill !== null) b.fireS = Math.max(b.fireS, b.reactS / 2); // a hit puts him off his aim a while
+      if (b.accuracy !== null) b.fireS = Math.max(b.fireS, b.reactS / 2); // a hit puts him off his aim a while
       return; // lying, or still stumbling from the last hit
     }
     if (moved > 1e-3 && moved < 1)
