@@ -307,7 +307,7 @@ describe('built-in macros', () => {
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
       player: { x: 0, z: 0 },
-      game: { started: true },
+      game: { started: true, titleCardT: 0 },
       cars: [],
       removeCar: () => {},
       spawnTraffic: () => {},

@@ -1002,6 +1002,34 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the arena mode switches the village off, lends the pickadoll for Halmgubben, and arena off brings it back', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&mode=arena&time=12&cycle=off');
+    await pressStart(page);
+    // no traffic, nobody walking, and Halmgubben whole in front of you with the pickadoll in your hands
+    await expect
+      .poll(async () => (await state(page)).arena, { timeout: 60_000 })
+      .toMatchObject({ on: true, traffic: 0, people: 0, fighter: { hp: 100, outS: 0 } });
+    await expect.poll(async () => (await state(page)).held).toBe('pickadoll');
+    // the trigger held: gegga flies at him (whether it lands depends on the aim, which this doesn't check)
+    const before = (await state(page)).pickadoll.fired;
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(before);
+    await page.keyboard.up('KeyX');
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('arena off');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    await expect.poll(async () => (await state(page)).arena).toMatchObject({ on: false, fighter: null });
+    expect((await state(page)).arena.traffic).toBeGreaterThan(0); // the traffic it took drives back in
+    expect((await state(page)).pickadoll.owned).toEqual([]); // and the pickadoll is back with the range
+    expect(errors).toEqual([]);
+  });
+
   test('E takes the shovel leaning by Torget into your hand, H puts it away and takes it out, and its plate follows (#339)', async ({
     page,
   }) => {

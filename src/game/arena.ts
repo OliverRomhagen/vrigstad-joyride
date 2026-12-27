@@ -28,6 +28,8 @@ const ARENA_GROUNDS_M = 45;
 const DUMMY_H = 0;
 /** knocked off his spot by more than this, he walks back to it (m), */
 const DUMMY_BACK_M = 0.4;
+/** until he is this near it (m), */
+const DUMMY_HOME_M = 0.05;
 /** at this speed (m/s) */
 const DUMMY_WALK_MS = 1.2;
 /** and turns to face you this fast: the share of the turn left that he makes in a second */
@@ -57,7 +59,7 @@ export interface ArenaDeps {
   commands: Pick<Commands, 'register'>;
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
   player: { readonly x: number; readonly z: number };
-  game: Pick<GameState, 'started'>;
+  game: Pick<GameState, 'started' | 'titleCardT'>;
   /** every car in the village, to take the traffic out of */
   cars: readonly Car[];
   removeCar(c: Car): void;
@@ -66,7 +68,10 @@ export interface ArenaDeps {
   wanted: { readonly stars: number; clear(): void };
   /** puts you at (x, z) on foot, facing h: out of any car first */
   standAt(x: number, z: number, h: number): void;
-  /** the range's weapons: the arena lends the pickadoll as practice does, and takes it back */
+  /**
+   * the range's weapons: the arena lends the pickadoll as practice does, and takes it back. One loan for both: lending ends
+   * the range's practice first, and taking it back leaves a weapon practice has lent since
+   */
   weapons: { borrow(weapon: string): boolean; putBack(): void };
   toast(msg: string, secs?: number): void;
   /** ?lab=multiplayer: emptying the village for one player would leave the others' out of step */
@@ -82,6 +87,8 @@ export class Arena {
   /** the traffic the arena took out, to drive back in when it ends */
   private trafficTaken = 0;
   private wasOut = false;
+  /** Halmgubben is walking back to his spot */
+  private isReturning = false;
 
   constructor(g: ArenaDeps) {
     this.g = g;
@@ -135,6 +142,7 @@ export class Arena {
       newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
     );
     this.wasOut = false;
+    this.isReturning = false;
     g.weapons.borrow(WeaponId.PICKADOLL);
     g.toast(START_LINE, LINE_S);
   }
@@ -155,19 +163,20 @@ export class Arena {
     if (!n?.fighter) return;
     if (Math.hypot(g.player.x - ARENA.x, g.player.z - ARENA.z) > ARENA_GROUNDS_M) {
       this.end();
-      g.toast(END_LINE, LINE_S);
+      if (g.game.titleCardT <= 0) g.toast(END_LINE, LINE_S); // not over Gripen! or Däckad!, which took you away
       return;
     }
     if (g.wanted.stars > 0) g.wanted.clear(); // nothing here is a crime: the police leave the arena be
     const out = n.fighter.outS > 0;
     if (out && !this.wasOut) g.toast(UTSLAGEN_LINE, LINE_S);
     this.wasOut = out;
-    if (n.down || out) return;
+    if (n.down || out || n.fighter.flinchS > 0) return; // lying, or still stumbling from the last hit
     const bx = ARENA.x - n.x,
       bz = ARENA.z - n.z,
       back = Math.hypot(bx, bz);
+    this.isReturning = back > (this.isReturning ? DUMMY_HOME_M : DUMMY_BACK_M);
     let want: number;
-    if (back > DUMMY_BACK_M) {
+    if (this.isReturning) {
       const s = Math.min(back, DUMMY_WALK_MS * dt) / back;
       n.x += bx * s;
       n.z += bz * s;

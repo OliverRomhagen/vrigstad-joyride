@@ -121,6 +121,6 @@ export class Melee {
     }
     this.g.holdPicture(move === MeleeMove.SHOVEL ? GUN_FEEL.HITSTOP_LONG_S : GUN_FEEL.HITSTOP_S);
     this.g.thud(n.x, n.z, pushMs);
-    this.g.knockedDown();
+    if (!n.fighter) this.g.knockedDown(); // a fighter is there to be hit: knocking one over is no crime
   }
 }

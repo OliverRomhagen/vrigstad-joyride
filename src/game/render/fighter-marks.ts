@@ -3,6 +3,7 @@
 // behind walls with the one they're over. No numbers: the bar shows the hits piling up, not a meter to read.
 import * as THREE from 'three';
 import type { Npc } from '#game/pedestrians';
+import { FIGHTER } from '#game/sim/fighter';
 
 const BAR_W_M = 0.9,
   BAR_H_M = 0.09,
@@ -20,8 +21,6 @@ export interface FighterMarksDeps {
   scene: THREE.Scene;
   crowd: { readonly npcs: readonly Npc[] };
   groundAt(x: number, z: number): number;
-  /** the model a person is drawn with (render/pedestrian-meshes.ts), to keep the bar on it between the rules' steps */
-  meshOf(n: Npc): THREE.Object3D | undefined;
 }
 
 /** One fighter's marks. */
@@ -32,14 +31,18 @@ interface Marks {
 }
 
 /** A flat sprite material drawn once on a canvas: the HUD's colours, not the scene's light. */
-function canvasMaterial(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void) {
+function canvasMaterial(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void, cutOut = false) {
   const cv = document.createElement('canvas');
   cv.width = w;
   cv.height = h;
   paint(cv.getContext('2d')!);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; // painted in sRGB, or it shows paler than painted
-  return new THREE.SpriteMaterial({ map: t, depthWrite: false, fog: false, toneMapped: false });
+  // a cut-out is drawn as an opaque thing is, so the ink pass draws no outline behind it across it; the bar's fill can't be
+  // one, as opaque things draw before see-through ones and its back would then darken it
+  return cutOut
+    ? new THREE.SpriteMaterial({ map: t, transparent: false, alphaTest: 0.5, fog: false, toneMapped: false })
+    : new THREE.SpriteMaterial({ map: t, depthWrite: false, fog: false, toneMapped: false });
 }
 
 /** The health bars and the birds over every fighter in the crowd. */
@@ -56,26 +59,31 @@ export class FighterMarks {
     g.fillRect(0, 0, 64, 8);
   });
   // a small yellow bird side on: a round body, a darker wing, an eye and an orange beak
-  private readonly birdMat = canvasMaterial(32, 32, g => {
-    g.fillStyle = '#f2cf3a';
-    g.beginPath();
-    g.arc(15, 18, 9, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#d6a51f';
-    g.beginPath();
-    g.ellipse(12, 19, 5, 3.5, -0.3, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = '#e8822a';
-    g.beginPath();
-    g.moveTo(23, 15);
-    g.lineTo(30, 17);
-    g.lineTo(23, 19);
-    g.fill();
-    g.fillStyle = '#1c1a18';
-    g.beginPath();
-    g.arc(19, 15, 1.6, 0, Math.PI * 2);
-    g.fill();
-  });
+  private readonly birdMat = canvasMaterial(
+    32,
+    32,
+    g => {
+      g.fillStyle = '#f2cf3a';
+      g.beginPath();
+      g.arc(15, 18, 9, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#d6a51f';
+      g.beginPath();
+      g.ellipse(12, 19, 5, 3.5, -0.3, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#e8822a';
+      g.beginPath();
+      g.moveTo(23, 15);
+      g.lineTo(30, 17);
+      g.lineTo(23, 19);
+      g.fill();
+      g.fillStyle = '#1c1a18';
+      g.beginPath();
+      g.arc(19, 15, 1.6, 0, Math.PI * 2);
+      g.fill();
+    },
+    true,
+  );
   private readonly at = new THREE.Vector3();
 
   constructor(g: FighterMarksDeps) {
@@ -123,11 +131,10 @@ export class FighterMarks {
     m.back.visible = m.fill.visible = showsBar;
     for (const b of m.birds) b.visible = isOut;
     if (showsBar) {
-      // on the model as drawn, between the rules' steps: else it would judder as he walks back to his spot
-      const mesh = this.g.meshOf(n);
-      if (mesh) mesh.getWorldPosition(at);
-      else at.set(n.x, this.g.groundAt(n.x, n.z), n.z);
-      const tall = BAR_H_M * (1 + BAR_POP_K * (f.flinchS > 0 ? 1 : 0)) * n.scale,
+      // where the rules have him, not his drawn model: asking for that would take him out of the instanced crowd for as
+      // long as the bar shows. Between two steps it lags him by at most a step's walk, a couple of centimetres
+      at.set(n.x, this.g.groundAt(n.x, n.z), n.z);
+      const tall = BAR_H_M * (1 + (BAR_POP_K * f.flinchS) / FIGHTER.FLINCH_S) * n.scale,
         y = at.y + BAR_Y_M * n.scale;
       m.back.position.set(at.x, y, at.z);
       m.back.scale.set(BAR_W_M * n.scale, tall, 1);
@@ -141,9 +148,9 @@ export class FighterMarks {
     if (!isOut) return;
     const y = this.g.groundAt(n.x, n.z) + (n.down ? LYING_Y_M : HEAD_Y_M) * n.scale,
       turn = this.calm ? 0 : (nowS / BIRD_TURN_S) * Math.PI * 2;
-    m.birds.forEach((b, i) => {
+    for (let i = 0; i < BIRDS; i++) {
       const a = turn + (i / BIRDS) * Math.PI * 2;
-      b.position.set(n.x + Math.cos(a) * BIRD_R_M, y + Math.sin(a * 2) * 0.04, n.z + Math.sin(a) * BIRD_R_M);
-    });
+      m.birds[i].position.set(n.x + Math.cos(a) * BIRD_R_M, y + Math.sin(a * 2) * 0.04, n.z + Math.sin(a) * BIRD_R_M);
+    }
   }
 }

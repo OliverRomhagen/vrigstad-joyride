@@ -25,7 +25,7 @@ function setup({ stars = 0, inRoom = false } = {}) {
       removeFighter: n => people.splice(people.indexOf(n), 1),
     },
     player,
-    game: { started: true },
+    game: { started: true, titleCardT: 0 },
     cars,
     removeCar: c => cars.splice(cars.indexOf(c), 1),
     spawnTraffic: () => cars.push({ mode: CarMode.AI } as Car),
@@ -111,7 +111,7 @@ describe('arena', () => {
     const n = people[0];
     n.x += 3; // knocked off his spot
     for (let i = 0; i < 60 * 5; i++) arena.step(1 / 60);
-    expect(Math.hypot(n.x - ARENA.x, n.z - ARENA.z)).toBeLessThan(0.5);
+    expect(Math.hypot(n.x - ARENA.x, n.z - ARENA.z)).toBeLessThan(0.1);
     expect(Math.abs(n.h)).toBeLessThan(0.2); // you stand north of him: heading 0 faces you
   });
 

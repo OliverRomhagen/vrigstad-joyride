@@ -1546,9 +1546,9 @@ loop.addStepUpdate(dt => gallery.update(dt));
 loop.addFrameUpdate(() => gallery.draw());
 // ---------- the arena: east of the range, the village switched off around it, and Halmgubben, the first fighter, to shoot until he's utslagen (src/game/arena.ts, sim/fighter.ts, render/fighter-marks.ts) ----------
 const arena = new Arena({ commands, crowd, player, game, cars, removeCar, spawnTraffic: () => spawnTraffic(player), wanted, toast, inRoom: lab.on('multiplayer'),
-  standAt: (x, z, h) => gatewayStandAt(x, z, h), weapons: { borrow: (weapon): boolean => pickadoll.borrow(weapon), putBack: () => pickadoll.putBack() }, ended: () => { if (gateways.on === GatewayId.ARENA) gateways.end(); } });
+  standAt: (x, z, h) => gatewayStandAt(x, z, h), weapons: { borrow: (weapon): boolean => { if (gallery.practising) commands.execute('practice off', 'input'); return pickadoll.borrow(weapon); }, putBack: () => { if (!gallery.practising) pickadoll.putBack(); } }, ended: () => { if (gateways.on === GatewayId.ARENA) gateways.end(); } });
 loop.addStepUpdate(dt => arena.step(dt), PerfSection.PEOPLE);
-const fighterMarks = new FighterMarks({ scene, crowd, groundAt, meshOf: n => npcMeshes.meshOf(n) });
+const fighterMarks = new FighterMarks({ scene, crowd, groundAt });
 loop.addFrameUpdate(() => fighterMarks.update(loop.drawnS), PerfSection.EFFECTS);
 // ?lab=heist: at night, steal Ängeln from the vault behind Gamla Bankgården, past two patrol cars that see you only where
 // you're lit (#1722: src/game/heist-lab.ts, the HUD in heist-hud.ts, the props in render/heist-props.ts). Stepped after the chase

@@ -31,8 +31,8 @@ export const FIGHTER = {
    * to come back at its team's start is the round's rule, not the fighter's
    */
   UTSLAGEN_S: 4,
-  /** how long a hit's flinch shows (s): only a look, as the hit's push already staggers or throws them */
-  FLINCH_S: 0.25,
+  /** how long a hit's flinch lasts (s): as long as the Pickadoll's stumble (pickadoll.ts), which its push already gives them */
+  FLINCH_S: 0.35,
   /** the speed the hit that floors them throws them at (m/s): a ragdoll's, over the push a car needs (HIT_MIN_MS) */
   UTSLAGEN_THROW_MS: 6,
 } as const;
