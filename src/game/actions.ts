@@ -7,7 +7,6 @@
 import { wrap } from '#world/math';
 import { type ActionOffersDeps, actionOffers } from './action-offers';
 import { type Car, CarMode } from './cars';
-import { WandEnd } from './cat-wand';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
@@ -330,7 +329,6 @@ export class Actions {
     const { wanted, abandonHeist } = this.g;
     if (!wanted.stars) {
       abandonHeist(); // or R would carry the loot past the patrols, as looting unseen gives no stars
-      if (this.g.wandOut) this.g.endWand(WandEnd.LEFT); // you leave your cat with a word, where Gripen! or a knock-out puts the wand away without one
       return this.respawn();
     }
     const stars = wanted.stars;
