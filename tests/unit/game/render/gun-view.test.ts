@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { VIEW_BY_WEAPON, VIEW_SCALE, type ViewLook, viewFitK, viewPlaceOf } from '#game/render/gun-view';
+import { kickOf, steadyKickOf } from '#game/sim/gun-feel';
 import { WEAPONS, WeaponId } from '#game/sim/shots';
 
 // gun-models.ts and kaparen-body.ts build with models.ts, which draws its blob shadow on a canvas as it loads: one whose
@@ -225,5 +226,21 @@ describe('the first-person gun', () => {
     };
     expect(fistY(0)).toBeLessThan(fistY(1));
     expect(fistY(0)).toBeGreaterThan(-1.2); // just below the screen's edge, its grip off it as every gun's
+  });
+
+  it('keeps the minigun within reach of the eye with the trigger held, part-way through the aim too', () => {
+    // its kick piles up while it fires (steadyKickOf); fitted only unkicked, it reached a centimetre or two past
+    const minigun = WEAPONS.find(w => w.id === WeaponId.MINIGUN)!,
+      held = steadyKickOf(minigun);
+    expect(held).toBeGreaterThan(kickOf(minigun) * 2); // the small kicks pile up
+    for (const aspect of [16 / 9, 390 / 844])
+      for (let aimK = 0; aimK <= 1.0001; aimK += 0.05)
+        for (const kickRad of [0, held / 2, held]) {
+          const { scene, camera } = drawn(WeaponId.MINIGUN, kickRad, aimK, aspect),
+            farM = Math.max(...vertices(scene).map(v => v.distanceTo(camera.position))),
+            cut = nearCut(scene, camera);
+          expect(farM, `at ${aimK.toFixed(2)}, kicked ${kickRad.toFixed(3)}`).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
+          expect(cut.shallowest).toBeGreaterThan(NEAR_M);
+        }
   });
 });

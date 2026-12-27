@@ -7,6 +7,7 @@ import {
   puffOf,
   pushViewKick,
   registerGunFeelTunables,
+  steadyKickOf,
   stepViewKick,
 } from '#game/sim/gun-feel';
 import { knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
@@ -21,6 +22,21 @@ const weapon = (id: WeaponId) => {
   if (!w) throw new Error(id);
   return w;
 };
+
+describe('steadyKickOf', () => {
+  it('is where the kick settles with the trigger held: each pull adds as much as eases back between pulls', () => {
+    for (const w of WEAPONS) {
+      const peak = steadyKickOf(w);
+      expect(peak * Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * w.coolS) + kickOf(w), w.id).toBeCloseTo(peak, 9);
+    }
+  });
+
+  it('piles the minigun’s small kicks up, but leaves a slow gun’s one kick about as it is', () => {
+    expect(steadyKickOf(weapon(WeaponId.MINIGUN))).toBeGreaterThan(kickOf(weapon(WeaponId.MINIGUN)) * 2);
+    const rifle = weapon(WeaponId.ALGSTUDSARE);
+    expect(steadyKickOf(rifle)).toBeCloseTo(kickOf(rifle), 4);
+  });
+});
 
 describe('kickOf', () => {
   it('kicks harder the more a pull pushes', () => {

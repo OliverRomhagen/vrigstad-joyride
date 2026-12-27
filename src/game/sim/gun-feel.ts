@@ -60,6 +60,15 @@ export function kickOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 't
   return Math.min(GUN_FEEL.KICK_MAX_RAD, Math.max(GUN_FEEL.KICK_MIN_RAD, push * GUN_FEEL.KICK_RAD_PER_NS));
 }
 
+/**
+ * The most `w`'s kick builds to with the trigger held (rad): each pull adds kickOf, which eases back between pulls
+ * (KICK_RETURN_PER_S), so a fast gun's small kicks pile up: the minigun's to about three of them.
+ */
+export function steadyKickOf(w: Pick<Weapon, 'shotMassKg' | 'speedMs' | 'pellets' | 'thrown' | 'coolS'>): number {
+  const kick = kickOf(w);
+  return w.coolS > 0 ? kick / (1 - Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * w.coolS)) : kick;
+}
+
 /** The view's kick: its angle up (rad) and how fast it turns (rad/s), a spring that pushViewKick pushes and stepViewKick moves. */
 export interface ViewKick {
   angle: number;
