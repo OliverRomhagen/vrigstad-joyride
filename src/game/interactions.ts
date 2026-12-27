@@ -123,6 +123,8 @@ export interface Offer {
   readonly run?: string;
   /** the prompt shows no E key: E does nothing here, or only says why not (the kiosk shut) */
   readonly noKey?: boolean;
+  /** the letter the prompt shows for its key, when it isn't E: F while a flying RC toy has Q and E to turn */
+  readonly key?: string;
   /** no prompt at all, though E still runs `run`: a menu covers it, or the touch pad's E button says it */
   readonly quiet?: boolean;
   readonly notes?: readonly PromptNote[];

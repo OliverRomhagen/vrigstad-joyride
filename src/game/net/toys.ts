@@ -52,18 +52,43 @@ export interface ToyPlaneState {
   build?: ToyBuild;
 }
 
+/**
+ * A player's RC helicopter: `y` its skids' height above the ground under it (m), as the plane's is, so 0 resting on the
+ * ground and a roof's height resting on a roof; `pitch` and `roll` as its flight has them (rad); `aim` the tilt of its
+ * guns and pods on their gimbal (rad, nose up positive: sim/toy-guns.ts heliGunPose); `rotor` its rotor's share of its
+ * full turns; whether it lies broken; how many shots its guns and how many missiles its pods have fired so far, and
+ * whether the next missile homes (`home`, which its player swaps); and its parts, sent as the car's are. The others
+ * fire as many of each from where they draw it (remote-toys.ts), as they do the plane's. No shot hits it yet.
+ */
+export interface ToyHeliState {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  pitch: number;
+  roll: number;
+  aim: number;
+  rotor: number;
+  broken: boolean;
+  shots: number;
+  missiles: number;
+  home: boolean;
+  build?: ToyBuild;
+}
+
 /** A shooter's running totals of hits, by the id of the player whose plane they landed on, with the ammo of the last. */
 export type HitsOn = Record<string, { n: number; ammo: AmmoId }>;
 
 /**
  * One player's toys at one moment: the stand they belong to (`seat`), which toy's remote the player holds, if any, and
- * the two toys.
+ * the toys. A tab from before the helicopter travelled sends none of it.
  */
 export interface Toys {
   seat: number;
   remote: ToyKind | null;
   car: ToyCarState;
   plane: ToyPlaneState;
+  heli?: ToyHeliState;
 }
 
 /** As many stands as a room has players (relay-protocol.ts), so each player has one of their own. */
@@ -74,9 +99,25 @@ export const MAX_SEATS = MAX_ROOM;
  */
 export const BUILD_REFRESH_MS = 2000;
 /** m a toy moves between two snapshots past which it was put back at its stand, not driven there: it isn't blended */
-const TOY_JUMP_M = 10;
+export const TOY_JUMP_M = 10;
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+const blankHeli = (): ToyHeliState => ({
+  x: 0,
+  y: 0,
+  z: 0,
+  h: 0,
+  pitch: 0,
+  roll: 0,
+  aim: 0,
+  rotor: 0,
+  broken: false,
+  shots: 0,
+  missiles: 0,
+  home: false,
+  build: {},
+});
 
 /** Empty toys, for a buffer to copy into. */
 export const blankToys = (): Toys => ({
@@ -99,6 +140,7 @@ export const blankToys = (): Toys => ({
     paintAmmo: null,
     build: {},
   },
+  heli: blankHeli(),
 });
 
 /** Copies `from` into `to`, field by field: whatever else a peer put in them stays out. The builds are shared, never changed. */
@@ -126,6 +168,26 @@ export function copyToys(from: Toys, to: Toys): Toys {
     immune: p.immune,
     build: p.build,
   });
+  const fh = from.heli;
+  if (!fh)
+    to.heli = undefined; // from a tab before the helicopter travelled
+  else {
+    to.heli ??= blankHeli(); // made again only after a snapshot without one
+    const h = to.heli;
+    h.x = fh.x;
+    h.y = fh.y;
+    h.z = fh.z;
+    h.h = fh.h;
+    h.pitch = fh.pitch;
+    h.roll = fh.roll;
+    h.aim = fh.aim;
+    h.rotor = fh.rotor;
+    h.broken = fh.broken;
+    h.shots = fh.shots;
+    h.missiles = fh.missiles;
+    h.home = fh.home;
+    h.build = fh.build;
+  }
   return to;
 }
 
@@ -152,6 +214,18 @@ export function blendToys(out: Toys, b: Toys, k: number) {
     p.pitch = lerp(p.pitch, bp.pitch, k);
     p.roll = lerp(p.roll, bp.roll, k);
     p.v = lerp(p.v, bp.v, k);
+  }
+  const hl = out.heli,
+    bh = b.heli;
+  if (hl && bh && Math.hypot(bh.x - hl.x, bh.y - hl.y, bh.z - hl.z) < TOY_JUMP_M) {
+    hl.x = lerp(hl.x, bh.x, k);
+    hl.y = lerp(hl.y, bh.y, k);
+    hl.z = lerp(hl.z, bh.z, k);
+    hl.h += wrap(bh.h - hl.h) * k;
+    hl.pitch = lerp(hl.pitch, bh.pitch, k);
+    hl.roll = lerp(hl.roll, bh.roll, k);
+    hl.aim = lerp(hl.aim, bh.aim, k);
+    hl.rotor = lerp(hl.rotor, bh.rotor, k);
   }
 }
 
@@ -191,17 +265,19 @@ export const BUILD_REPEATS = 3;
 
 /**
  * Which of a player's builds go in the next snapshot: a toy's in the next BUILD_REPEATS snapshots after it changed, and
- * both in the next BUILD_REPEATS every BUILD_REFRESH_MS, or at once after `refresh()`, for a player who came in since.
+ * all of them in the next BUILD_REPEATS every BUILD_REFRESH_MS, or at once after `refresh()`, for a player who came in since.
  */
 export class BuildSender {
   private car: ToyBuild | undefined;
   private plane: ToyBuild | undefined;
+  private heli: ToyBuild | undefined;
   private carLeft = 0; // snapshots that still carry the car's build
   private planeLeft = 0;
+  private heliLeft = 0;
   private sentAt = Number.NEGATIVE_INFINITY;
   private readonly out: Toys = blankToys();
 
-  /** sends both builds with the next BUILD_REPEATS snapshots */
+  /** sends every build with the next BUILD_REPEATS snapshots */
   refresh() {
     this.sentAt = Number.NEGATIVE_INFINITY;
   }
@@ -210,7 +286,7 @@ export class BuildSender {
   toSend(toys: Readonly<Toys>, clock: number): Toys {
     if (clock - this.sentAt >= BUILD_REFRESH_MS) {
       this.sentAt = clock;
-      this.carLeft = this.planeLeft = BUILD_REPEATS;
+      this.carLeft = this.planeLeft = this.heliLeft = BUILD_REPEATS;
     }
     if (!sameBuild(toys.car.build, this.car)) {
       this.car = toys.car.build;
@@ -220,12 +296,20 @@ export class BuildSender {
       this.plane = toys.plane.build;
       this.planeLeft = BUILD_REPEATS;
     }
+    if (toys.heli && !sameBuild(toys.heli.build, this.heli)) {
+      this.heli = toys.heli.build;
+      this.heliLeft = BUILD_REPEATS;
+    }
     const out = copyToys(toys, this.out);
     // set to undefined rather than deleted, which keeps the reused object's shape; JSON leaves it out all the same
     if (this.carLeft > 0) this.carLeft--;
     else out.car.build = undefined;
     if (this.planeLeft > 0) this.planeLeft--;
     else out.plane.build = undefined;
+    if (out.heli) {
+      if (this.heliLeft > 0) this.heliLeft--;
+      else out.heli.build = undefined;
+    }
     return out;
   }
 }

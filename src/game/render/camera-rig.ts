@@ -54,6 +54,8 @@ const HOP_HIGH_M = 1.2;
 // 1/s: how fast the camera comes down under a roof over you, a petrol station's (#798), and how far under it the camera stays (m)
 const CEILING_K = 12,
   CEILING_CLEAR_M = 0.5;
+/** how far a toy's camera turns from the toy towards its guns' cross, by angle: halfway, both as far from the middle */
+const TOY_AIM_SHARE = 0.5;
 /** m: the near plane while the camera follows a toy you steer by remote (lab rc), as close as first person's */
 const TOY_NEAR_M = 0.1;
 
@@ -293,7 +295,26 @@ export class CameraRig {
     // already in under the roof: at once, or a fast car would show the inside of it on the way down
     if (over > 0) this.lowered = Math.max(this.lowered, wanted - overCamera + CEILING_CLEAR_M);
     camera.position.set(cx, Math.max(wanted - this.lowered, under), cz);
-    camera.lookAt(T.x, ty + lookY, T.z);
+    const aim = toy?.aim;
+    if (aim) {
+      // a toy with guns: the camera looks between the toy and where its guns' lines meet, by angle, so the toy sits as far
+      // below the middle as the cross above it, and a climb that lifts the cross keeps it in view
+      const { x: px, y: py, z: pz } = camera.position,
+        tx = T.x - px,
+        tyy = ty + lookY - py,
+        tz = T.z - pz,
+        ax = aim.x - px,
+        ay = aim.y - py,
+        az = aim.z - pz,
+        toToy = Math.hypot(tx, tyy, tz) || 1,
+        toAim = Math.hypot(ax, ay, az) || 1,
+        k = TOY_AIM_SHARE;
+      camera.lookAt(
+        px + (tx / toToy) * (1 - k) + (ax / toAim) * k,
+        py + (tyy / toToy) * (1 - k) + (ay / toAim) * k,
+        pz + (tz / toToy) * (1 - k) + (az / toAim) * k,
+      );
+    } else camera.lookAt(T.x, ty + lookY, T.z);
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const k = Math.max(0, this.shakeT / SHAKE_S) ** 2 * this.shakeM * 2; // eases out, so the jolt fades instead of stopping dead

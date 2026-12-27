@@ -10,6 +10,7 @@ import {
   type ImpactMember,
   personHardness,
   propHardness,
+  toyHardness,
 } from '#game/sim/sounds/impacts';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { IMPACT_SOUND } from '#game/sim/sounds/library';
@@ -24,8 +25,11 @@ const PROP_UP_M = 0.6;
 /** a prop knocked over takes its hardness from the fastest car this close to it (m) */
 const PROP_CAR_M = 6;
 
-/** What a crash reads of a car: where it is and how fast it goes. */
-type ImpactCar = Pick<Car, 'x' | 'z' | 'v'>;
+/** an RC car's crash sounds this far above the ground (m): the toy is a hand high */
+const TOY_UP_M = 0.1;
+
+/** What a crash reads of a car: where it is, how fast it goes, and whether it is an RC toy (lab rc). */
+type ImpactCar = Pick<Car, 'x' | 'z' | 'v'> & { readonly T?: { readonly toy?: true } };
 
 export class ImpactSound {
   // each car's last crash heard: the game reports a crash every step two cars touch (crashHeard)
@@ -54,8 +58,23 @@ export class ImpactSound {
     const last = { atS: nowS, impactMs };
     this.heard.set(c, last);
     if (o) this.heard.set(o, last);
+    // an RC car into anything, or a car into it, is a toy breaking: no car's crunch for a toy against a kerb
+    if (c.T?.toy || o?.T?.toy) this.hit(IMPACT.TOY, toyHardness(impactMs), touch.x, touch.z, TOY_UP_M);
     // where the body touched, so a hit to the nose sounds ahead and one to the flank beside you
-    this.hit(cracked ? IMPACT.CAR_GLASS : IMPACT.CAR, crashHardness(impactMs), touch.x, touch.z, CRASH_UP_M);
+    else this.hit(cracked ? IMPACT.CAR_GLASS : IMPACT.CAR, crashHardness(impactMs), touch.x, touch.z, CRASH_UP_M);
+  }
+
+  /** An RC toy broke at (x, y, z), at `impactMs` into the hit (m/s), or fell into the water (`isSplash`). */
+  toyBroke(x: number, y: number, z: number, impactMs: number, isSplash: boolean) {
+    const { at } = this;
+    at.x = x;
+    at.y = y;
+    at.z = z;
+    this.player.play(
+      IMPACT_SOUND[isSplash ? IMPACT.TOY_SPLASH : IMPACT.TOY],
+      { [GAME_INPUT.IMPACT]: toyHardness(impactMs) },
+      at,
+    );
   }
 
   /** A person at (x, z) knocked down, or the player run over, by a car at `speedMs`. */

@@ -707,3 +707,27 @@ describe('shotsHome', () => {
     expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
   });
 });
+
+describe('a missile from an RC toy (its own homing and motor)', () => {
+  // a pickadoll shot fired east from 3 m up, slowly, as a toy's missile leaves
+  const missile = (over: Partial<Shot> = {}): Shot => ({ ...shot(), x: 0, y: 3, z: 0, vx: 20, vy: 0, vz: 0, ...over });
+  const open = world({ collide: () => false });
+
+  it('flies level while its motor burns, then falls as a shot does', () => {
+    const m = missile({ burnS: 1 }),
+      out = newHit();
+    for (let i = 0; i < 54; i++) stepShot(m, 1 / 60, open, out);
+    expect(m.y).toBeCloseTo(3, 5);
+    expect(m.vy).toBe(0);
+    for (let i = 0; i < 12; i++) stepShot(m, 1 / 60, open, out);
+    expect(m.vy).toBeLessThan(0);
+  });
+
+  it('homes on its own spec, though its weapon’s shots don’t', () => {
+    const someone = world({ collide: () => false, people: [{ x: 30, z: 6, scale: 1 }] }),
+      homing = { turnRadS: 2.5, coneRad: 0.5, reachM: 80, armedM: 3 };
+    expect(shotsHome(PICKADOLL)).toBe(false);
+    expect(fly(missile({ burnS: 3, homing }), someone)).toMatchObject({ kind: 'person', target: 0 });
+    expect(fly(missile({ burnS: 3 }), someone)).not.toMatchObject({ kind: 'person' });
+  });
+});
