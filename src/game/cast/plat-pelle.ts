@@ -5,7 +5,7 @@
 // data: render/cast-mesh.ts draws him. The face along +z.
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
-import { type CastPerson, DARK_FLOOR, INK, mirrored } from './body';
+import { type CastPerson, DARK_FLOOR, INK, mirrored, SKIN_SHADE } from './body';
 
 /** The household's red: Plåt-Pelle's cap and Bulten's collar, and nobody else's. */
 export const PELLE_RED = '#b8322a';
@@ -91,4 +91,20 @@ export const PLAT_PELLE_WALKING: CastPerson = {
       ],
     },
   },
+};
+
+/** Plåt-Pelle's right arm as he holds his coffee, as render/skroten.ts draws it in place of the free one that swings: the upper
+ * arm hanging from the shoulder (the walking arm's), the forearm held forward from the elbow, measured from it, and the hand
+ * round an enamel mug, measured from the wrist. To sip, it turns at all three joints, to bring the mug to his mouth (SIP_POSE
+ * in render/skroten.ts). */
+export const PELLE_CUP_ARM = {
+  /** the elbow, from the shoulder, and the wrist, from the elbow (m) */
+  elbow: { y: -0.36, z: 0.06 },
+  wrist: { z: 0.33 },
+  upper: [[0.14, 0.38, 0.2, 0, -0.17, 0.06, WORKWEAR]] as BoxPart[],
+  forearm: [[0.13, 0.13, 0.32, 0, 0, 0.16, WORKWEAR]] as BoxPart[], // level, forward from the elbow
+  hand: [[0.1, 0.11, 0.08, 0, 0, 0.03, SKIN_SHADE]] as BoxPart[], // the hand (a mitten, as refined makes the rest),
+  // round a white enamel mug, to its inside, standing up over his hand: round, the one thing on him that is, and much bigger
+  // than a real one, so it reads from the chase camera. Its rim blue, as old enamel's is, and full of coffee (m)
+  mug: { r: 0.075, h: 0.17, x: 0.125, y: 0.04, z: 0.03, body: '#e6e1d3', rim: '#2d3a55', coffee: '#4a2e1a' },
 };

@@ -100,7 +100,10 @@ export function mergeGeo(parts: Part[]) {
   if (cs.length) g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3));
   return g;
 }
-const boxPart = (p: BoxPart): Part => [new THREE.BoxGeometry(p[0], p[1], p[2]).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour]
+export const boxPart = (p: BoxPart): Part => [
+  new THREE.BoxGeometry(p[0], p[1], p[2]).translate(p[3], p[4], p[5]),
+  p[6],
+]; // [sx, sy, sz, x, y, z, colour]
 export const boxGeo = (parts: BoxPart[]) => mergeGeo(parts.map(boxPart));
 export const paintMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 export const carMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 60, specular: col(0x555555) }); // glossy paint and glass
