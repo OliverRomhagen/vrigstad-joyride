@@ -6,6 +6,7 @@ import type { BoxPart } from '#game/box-part';
 import { KIOSK_KEEPER_IN_GAME, KIOSK_KEEPER_NIGHT, KioskKeeperId } from '#game/cast/kiosk-keeper';
 import { type KioskShutter, SHUTTER_OUT_M } from '#game/kiosk-shutter';
 import { KIOSK } from '#game/places';
+import { GRILL_KIOSK, massBase } from '#world/landmarks';
 import { castMesh } from './cast-mesh';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
@@ -45,9 +46,11 @@ const SHUTTER_H_M = KIOSK_HATCH.topM - KIOSK_HATCH.counterTopM;
 // Round the back she stands in the niche behind the secret hatch, turned to face it: her front, the coat's flap and
 // what hangs in it, 0.3 m in front of her, just inside the back wall; her back clear of the niche's.
 const BACK_AT_Z_M = -KIOSK.d / 2 + 0.38,
-  BACK_PANEL = '#ddd6c6', // the kiosk's white, a shade off: a hatch you see once you look for it
+  BACK_PANEL = '#e1d498', // the house's yellow, a shade off: a hatch you see once you look for it
   BACK_PANEL_IN_M = 0.04; // set in from the back wall's face
 const BACK_PANEL_H_M = KIOSK_BACK_HATCH.topM - KIOSK_BACK_HATCH.bottomM;
+
+const _you = new THREE.Vector3();
 
 /** Both of her looks, the shutter and the back hatch, built once at the kiosk; `update` follows the clock. */
 export class KioskKeeperMeshes {
@@ -57,12 +60,15 @@ export class KioskKeeperMeshes {
   private down = 1; // how far down the shutter is: 0 rolled up, 1 down on the counter (KioskShutter's)
   private slats = 0; // how many of the shutter's slats are below the box, and drawn
   private backOpenShare = 0; // how far up the back hatch is, 0 to 1 (kiosk-back-hatch.ts)
-  private readonly ground: number;
+  // the kiosk's own frame, turned as it is, its origin on the house's base: everything here is placed in it
+  private readonly kiosk = new THREE.Group();
   private keeperH = KEEPER_REST_RAD; // which way her day look faces, as rotation.y: 0 straight out of the hatch
 
   constructor(scene: THREE.Scene, heightAt: (x: number, z: number) => number) {
-    const ground = heightAt(KIOSK.x, KIOSK.z);
-    this.ground = ground;
+    this.kiosk.position.set(KIOSK.x, massBase(GRILL_KIOSK, GRILL_KIOSK.masses.hall, { heightAt }), KIOSK.z);
+    this.kiosk.rotation.y = KIOSK.turnRad;
+    this.kiosk.updateMatrixWorld();
+    scene.add(this.kiosk);
     // no shadow: it would fall inside the kiosk, which takes no shadows, a draw in the shadow pass for nothing
     const unshadowed = { castShadow: false };
     this.looks = {
@@ -73,17 +79,17 @@ export class KioskKeeperMeshes {
       m.name = id;
       m.visible = false;
     }
-    // the kiosk isn't turned: by day she faces +z, as its hatch does, and at night she faces the back
-    this.looks[KioskKeeperId.DAY].position.set(KIOSK.x, ground + LIFT_M, KIOSK.z + AT_Z_M);
-    this.looks[KioskKeeperId.NIGHT].position.set(KIOSK.x, ground + LIFT_M, KIOSK.z + BACK_AT_Z_M);
+    // by day she faces +z, as the hatch does, and at night she faces the back
+    this.looks[KioskKeeperId.DAY].position.set(0, LIFT_M, AT_Z_M);
+    this.looks[KioskKeeperId.NIGHT].position.set(0, LIFT_M, BACK_AT_Z_M);
     this.looks[KioskKeeperId.NIGHT].rotation.y = Math.PI;
     this.backPanel = new THREE.Mesh(
       boxGeo([[KIOSK_BACK_HATCH.w + 0.04, BACK_PANEL_H_M, 0.03, 0, 0, 0, BACK_PANEL]]),
       paintMat,
     );
-    this.backPanel.position.set(KIOSK.x, 0, KIOSK.z - KIOSK.d / 2 + BACK_PANEL_IN_M);
+    this.backPanel.position.set(0, 0, -KIOSK.d / 2 + BACK_PANEL_IN_M);
     this.shutter = new THREE.Mesh(shutterGeo(), paintMat);
-    this.shutter.position.set(KIOSK.x, ground + KIOSK_HATCH.topM, KIOSK.z + SHUTTER_OUT_M);
+    this.shutter.position.set(0, KIOSK_HATCH.topM, SHUTTER_OUT_M);
     // the WebGL 2 toon style draws ink as a line child built from the whole shutter (toon-style.ts addInk), which the
     // draw range below doesn't reach: it gets the shown slats' share here. Before the shutter draws, not in draw(), as
     // the child is added during the first frame it shows; it draws after the shutter (its renderOrder). WebGPU bakes
@@ -97,13 +103,12 @@ export class KioskKeeperMeshes {
       boxGeo([[KIOSK_HATCH.w + 0.12, 0.16, 0.14, 0, KIOSK_HATCH.topM + 0.06, SHUTTER_OUT_M - 0.02, BOX]]),
       paintMat,
     );
-    housing.position.set(KIOSK.x, ground, KIOSK.z);
     for (const m of [...Object.values(this.looks), this.shutter, housing, this.backPanel]) {
       // the toon style bakes a mesh's ink the first frame it shows, and rebuilds the shared paint's shaders to read it:
       // baked now, what starts hidden comes in with its ink, and without a hitch
       bakeInkEdges(m.geometry, INK_CREASE_DEG);
       m.userData[INK_FLAG] = true;
-      scene.add(m);
+      this.kiosk.add(m);
     }
   }
 
@@ -122,8 +127,9 @@ export class KioskKeeperMeshes {
       this.keeperH = day.rotation.y = KEEPER_REST_RAD;
       return;
     }
-    const dx = you.x - day.position.x,
-      dz = you.z - day.position.z,
+    this.kiosk.worldToLocal(_you.set(you.x, 0, you.z));
+    const dx = _you.x - day.position.x,
+      dz = _you.z - day.position.z,
       // the mesh faces +z at 0, so facing (dx, dz) is atan2(dx, dz)
       target = watchTarget(Math.atan2(dx, dz), Math.hypot(dx, dz), KEEPER_SEES_M, KEEPER_REST_RAD, KEEPER_LOOK_MAX_RAD);
     this.keeperH = easeHeading(this.keeperH, target, dt, KEEPER_TURN_K);
@@ -136,13 +142,13 @@ export class KioskKeeperMeshes {
     const shownM = this.down * SHUTTER_H_M, // how much of it hangs below the hatch's top
       slats = Math.ceil(shownM / SLAT_M - 1e-6),
       edgeM = KIOSK_HATCH.topM - shownM;
-    this.shutter.position.y = this.ground + KIOSK_HATCH.topM + SHUTTER_H_M - shownM;
+    this.shutter.position.y = KIOSK_HATCH.topM + SHUTTER_H_M - shownM;
     this.slats = slats;
     this.shutter.geometry.setDrawRange(0, slats * SLAT_BOXES * VERTICES_PER_BOX);
     this.shutter.visible = slats > 0;
     this.looks[KioskKeeperId.DAY].visible = edgeM > SHOWS_ABOVE_M;
     // the back hatch slides up into the wall over it
-    this.backPanel.position.y = this.ground + KIOSK_BACK_HATCH.bottomM + BACK_PANEL_H_M * (0.5 + this.backOpenShare);
+    this.backPanel.position.y = KIOSK_BACK_HATCH.bottomM + BACK_PANEL_H_M * (0.5 + this.backOpenShare);
     this.backPanel.visible = this.backOpenShare < 1; // all the way up, it's inside the wall: a draw for nothing
     // the panel slides up, so the gap opens from the sill at her chest: she is there from the first crack, and nothing
     // clips her

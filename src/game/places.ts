@@ -1,6 +1,7 @@
 // Places you can walk into: safehouses (lie low to lose your stars) and the trisslott kiosk on Torget; and Skroten, which you drive into to sell a car.
 // Moved from src/game/main.ts (#177); render/places.ts draws them, and main.ts passes in the police, lying low and toasts. No three.js or DOM here.
 import { RoadClass } from '#world/data';
+import { GRILL_KIOSK, landmarkPoint } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
@@ -27,8 +28,22 @@ export const SAFEHOUSES: readonly (readonly [name: string, x: number, z: number]
   ['Sigfridsvägen', 340.2, 271.5],
   ['Backgränd', 91.7, 631.3],
 ];
-/** The kiosk on Torget: its middle, its size across x and z and its walls' height (m), and its counter, which faces south towards the spawn point. */
-export const KIOSK = { x: -13, z: 25.5, w: 3, d: 2.2, heightM: 2.3, counterZ: 2.3 } as const;
+const GRILL = GRILL_KIOSK.masses.hall;
+/**
+ * The kiosk on Torget, in Torggrillen: its hatch is in the house's front, `hatchV` along it in the house's frame. (x, z)
+ * is the middle of the house behind the hatch, `d` how deep the house is (m) and `turnRad` which way the hatch faces, as
+ * a mesh's rotation.y: 0 is +z. Everything at the kiosk stands on the line through the hatch, `outM` from that middle
+ * (kioskPoint): the front wall at d / 2, the back wall at -d / 2, and the counter's ring at `counterOutM`.
+ */
+export const KIOSK = {
+  ...landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2, 5.1),
+  hatchV: 5.1,
+  d: GRILL.u1,
+  counterOutM: GRILL.u1 / 2 + 1.2,
+  turnRad: Math.PI / 2 - GRILL_KIOSK.angle,
+} as const;
+/** The point `outM` in front of the kiosk's middle (m), out through its hatch; behind it when negative. */
+export const kioskPoint = (outM: number) => landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2 + outM, KIOSK.hatchV);
 /** Skroten: its ring, just inside the yard's gate by the treatment plant (skroten-yard.ts). */
 export const SKROTEN = yardToWorld(RING_UV.u, RING_UV.v);
 
@@ -75,6 +90,8 @@ export interface Place {
   name: string;
   x: number;
   z: number;
+  /** the way you face when `go` takes you there (rad, 0 north): the kiosk's counter, with the camera out on the square */
+  h?: number;
   /** a safehouse's door, and its house's outline, which the door's ground and plinth come from */
   door?: Door;
   outline?: readonly number[];
@@ -150,7 +167,7 @@ export class Places {
         outline: b.p,
       });
     }
-    this.list.push({ kind: PlaceKind.KIOSK, name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ });
+    this.list.push({ kind: PlaceKind.KIOSK, name: 'Kiosken', ...kioskPoint(KIOSK.counterOutM), h: -KIOSK.turnRad });
     this.list.push({ kind: PlaceKind.SKROT, name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });
   }
 

@@ -210,7 +210,7 @@ import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
 import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
-import { GO_REFUSAL, KIOSK, type Place, Places, SAFEHOUSES } from './places';
+import { GO_REFUSAL, KIOSK, kioskPoint, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
 import { RendererKind } from './sim/renderer-kind';
@@ -564,7 +564,7 @@ const waterT1 = performance.now(), waterLook = addWater(scene, waterBodies, shor
 await step(LoadPartId.BUILDINGS);
 // ---------- buildings (painted in Swedish house colours) + collision grid ----------
 const buildings = new BuildingIndex(D), { footprints: bPolys } = buildings;
-const addFootprint = buildings.addFootprint.bind(buildings), collide = buildings.collide.bind(buildings);
+const collide = buildings.collide.bind(buildings);
 buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and cats as walls do (#238)
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
@@ -848,10 +848,9 @@ const places: Places = new Places({ footprints: bPolys, roads: R, police: wanted
 placeBuildings({ scene, places, heightAt: hAt, boxGeo, paintMat });
 const skrotenMeshes = new SkrotenMeshes({ scene, heightAt: hAt, owner: () => yardOwner.owner, now: () => loop.drawnS, layout: yard, coarse, carModel: d => vehicleVisuals.template(d), nightLevel: () => dark, calmMotion });
 const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicleVisuals.visibleModel(c) });   // Plåt-Pelle's price in the windscreens and rear windows on his lot
-addFootprint([KIOSK.x - KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z - KIOSK.d / 2, KIOSK.x + KIOSK.w / 2, KIOSK.z + KIOSK.d / 2, KIOSK.x - KIOSK.w / 2, KIOSK.z + KIOSK.d / 2]);   // the kiosk collides like a building
 await step(LoadPartId.FURNITURE);
 // ---------- street furniture: lamps, benches and bins from OSM, rules where OSM says nothing (#144, src/world/furniture/) ----------
-// after the trees, the streetscape and the places, which it keeps clear of; the kiosk is a footprint by now
+// after the trees, the streetscape and the places, which it keeps clear of
 const DEBUG_FURNITURE = showsDebugView(DEBUG_PARAM, DebugView.FURNITURE);   // ?debug=furniture tints by source
 const furniture = (function () {
   const t0 = performance.now(), exclusions = furnitureExclusions(places.list);
@@ -1023,7 +1022,7 @@ const potatoRnd = makeRnd(1972); // own stream, so the rounds don't shift the wo
 const hotPotato = new HotPotato({ random: potatoRnd, toast, wallet, celebrate: kr => confetti.celebrate(kr), holdsIt: () => { const k = menuPlate.menuKind; if (k && k !== 'kiosk' && k !== 'potato') toast('Potatisen ä din! Välj vem i kiosken.', 2.5); else openPassMenu(); },
   atKiosk: () => nearPlace()?.kind === 'kiosk', toKiosk: () => (!game.inCar || commands.execute('exit', 'script').ok) && commands.execute('go kiosk', 'script').ok, draw: () => hud.drawPotato(POTATO_NAMES, hotPotato.holder, hotPotato.aimedAt, hotPotato.aliveByPlayer, hotPotato.playing) });
 // the village players walk up and stand round the kiosk while a round runs, and the potato flies between hands (#1435)
-const potatoPlayers = new PotatoPlayers({ scene, groundAt, personParts: (shirt, pants, hair) => personParts(shirt, pants, hair), ring: { x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ }, you: player.mesh });
+const potatoPlayers = new PotatoPlayers({ scene, groundAt, personParts: (shirt, pants, hair) => personParts(shirt, pants, hair), ring: { ...kioskPoint(KIOSK.counterOutM), turnRad: KIOSK.turnRad }, you: player.mesh });
 function openPassMenu() {
   openMenu('potato', '”Vem ska ha dä?”', hotPotato.targets().map((i): [string, string] => [String(i), POTATO_NAMES[i]]),
     k => hotPotato.pass(Number(k)), () => hotPotato.holding && hotPotato.aimedAt < 0);
@@ -1078,8 +1077,8 @@ const saveBuildingEdits = async (edits: BuildingEdit[], furnitureEdits: Furnitur
 // preview is the same picture
 const appliedEdits: BuildingEdit[] = [...BUILDING_EDITS];
 let shownHouses = applyBuildingEdits(unedited.b, appliedEdits);   // the houses as drawn, by the HouseMeshes' index
-// each house's footprint in the collision index, by its key: the same index for the houses at load (D.b); the kiosk's
-// footprint comes after them, so a house added later gets its own, kept here for when it moves or is discarded
+// each house's footprint in the collision index, by its key: the same index for the houses at load (D.b); a house
+// added later gets its own, kept here for when it moves or is discarded
 const footprintByKey = new Map(shownHouses.keys.map((k, i) => [k, i]));
 const samePoints = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 function buildingsChanged(pending: readonly BuildingEdit[]) {

@@ -1,6 +1,7 @@
 // The school, the industrial estate along Källebergsvägen and the old grill kiosk, drawn on their masses
 // (world/landmarks.ts) as landmarks.ts draws the rest, which lists them.
 import * as THREE from 'three';
+import { KIOSK } from '#game/places';
 import {
   FOUNDRY,
   FOUNDRY_BUSHES,
@@ -28,6 +29,7 @@ import {
 import { HOUSE_WHITE } from './house-meshes';
 import { type LandmarkModel, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
 import { flagpole, gate, outBy, roofPatch, SHEET_BLACK, SHEET_RED, spread, stacks, table } from './landmark-parts';
+import { KIOSK_BACK_HATCH, KIOSK_HATCH } from './places';
 
 const { NORTH, SOUTH, WEST, EAST } = Side;
 const GREY = '#8d9291',
@@ -570,6 +572,29 @@ export function signWorks(m: LandmarkModel) {
 }
 
 // ---------- the old grill kiosk on the square ----------
+const BOOTH = '#b9ad97'; // the house's inside, as far as it shows
+
+/** The inside of a hatch in a wall: its back, floor, ceiling and sides, in from the wall. */
+function booth(
+  m: LandmarkModel,
+  w: Wall,
+  base: number,
+  hatch: { w: number; bottomM: number; topM: number; depthM: number },
+) {
+  const [s0, s1] = [KIOSK.hatchV - hatch.w / 2, KIOSK.hatchV + hatch.w / 2],
+    [y0, y1] = [base + hatch.bottomM, base + hatch.topM],
+    along = w.along,
+    back = along.map(a => -a) as typeof along,
+    piece = (out: typeof along, a: readonly [number, number], b: readonly [number, number]) =>
+      m.quad(BOOTH, out, w.at(...a, 0), w.at(...b, 0), w.at(...b, -hatch.depthM), w.at(...a, -hatch.depthM));
+  piece([0, 1, 0], [s0, y0], [s1, y0]);
+  piece([0, -1, 0], [s0, y1], [s1, y1]);
+  piece(along, [s0, y0], [s0, y1]);
+  piece(back, [s1, y0], [s1, y1]);
+  const at = (s: number, h: number) => w.at(s, h, -hatch.depthM);
+  m.quad(BOOTH, w.normal, at(s0, y0), at(s1, y0), at(s1, y1), at(s0, y1));
+}
+
 export function grillKiosk(m: LandmarkModel) {
   const { hall } = GRILL_KIOSK.masses,
     white = '#f1efe7',
@@ -581,7 +606,30 @@ export function grillKiosk(m: LandmarkModel) {
     out = hall.u1 + GRILL_CANOPY_M,
     sill = y + 0.95,
     pane: PaneLook = { panes: [2, 2], frame: '#e9e7de', shop: true };
-  m.mass(hall, { wall: '#ece0a6', roof: '#4c4a48', trim: edge, boards: true, plinth: '#8b8c86' });
+  // the kiosk's hatch in the front, with the booth and the counter the keeper stands at, and the one in the back wall
+  const hatches = [
+    [EAST, KIOSK_HATCH],
+    [WEST, KIOSK_BACK_HATCH],
+  ] as const;
+  m.mass(hall, {
+    wall: '#ece0a6',
+    roof: '#4c4a48',
+    trim: edge,
+    boards: true,
+    plinth: '#8b8c86',
+    hatches: hatches.map(([side, { w, bottomM, topM }]) => ({
+      side,
+      s0: KIOSK.hatchV - w / 2,
+      s1: KIOSK.hatchV + w / 2,
+      y0: bottomM,
+      y1: topM,
+    })),
+  });
+  for (const [side, hatch] of hatches) booth(m, m.wall(hall, side), y, hatch);
+  const [h0, h1] = [KIOSK.hatchV - KIOSK_HATCH.w / 2, KIOSK.hatchV + KIOSK_HATCH.w / 2],
+    counter = y + KIOSK_HATCH.counterTopM;
+  m.board('#7a4a3c', east, h0 - 0.15, h1 + 0.15, counter - 0.1, counter, KIOSK_HATCH.counterFrontZ - KIOSK.d / 2);
+  for (const s of [h0 - 0.05, h1 + 0.05]) m.board('#e9e7de', east, s - 0.05, s + 0.05, counter, y + 2.14, 0.05);
   // the white band round the top of the walls, out over the front on posts, with a red-brown edge
   for (const side of [NORTH, SOUTH, WEST]) {
     const [a, b] = side === WEST ? [hall.v0, hall.v1] : [hall.u0, hall.u1];
@@ -593,7 +641,7 @@ export function grillKiosk(m: LandmarkModel) {
     m.cylinder(edge, out - 0.12, v, m.ground(out, v) - 0.3, soffit, 0.06, 0.06, 8);
 
   // the row of windows over the white scalloped board
-  for (const v of [2.7, 4.3, 5.9, 7.5, 9.1]) m.window(east, v, sill, 1.45, 1.3, pane);
+  for (const v of [2.7, 7.5, 9.1]) m.window(east, v, sill, 1.45, 1.3, pane);
   m.box('#e9e7de', hall.u1, hall.u1 + 0.26, sill - 0.08, sill, 1.85, 9.9);
   const bays = 6,
     drop = (t: number) => 0.1 + 0.55 * Math.abs(2 * t - 1) ** 2.4;
@@ -623,7 +671,7 @@ export function grillKiosk(m: LandmarkModel) {
   m.box('#c8252c', ru - 0.18, ru + 0.18, g, g + 0.75, rv - 0.25, rv + 0.25);
   m.box('#f0dc5a', ru + 0.18, ru + 0.2, g + 0.1, g + 0.65, rv - 0.21, rv + 0.21);
   m.box('#ece9e0', ru - 0.08, ru + 0.02, g + 0.75, g + 1.15, rv - 0.21, rv + 0.21);
-  const [bu, bv] = [hall.u1 + 2, 6.2],
+  const [bu, bv] = [hall.u1 + 2.2, 0.9], // clear of the counter, and of those who stand round it for het potatis
     f = m.ground(bu, bv);
   for (const e of [-1, 1]) {
     const leaf = (o: number): [number, number, number][] => [

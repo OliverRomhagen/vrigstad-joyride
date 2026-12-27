@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Commands, refuse } from '#game/commands';
 import { DMG_MAX } from '#game/health';
-import { GO_REFUSAL, KIOSK, Places, type PlacesDeps, SKROTEN, streetDoor } from '#game/places';
+import { GO_REFUSAL, KIOSK, kioskPoint, Places, type PlacesDeps, SKROTEN, streetDoor } from '#game/places';
 import { HOME } from '#game/player';
 import { RoadClass } from '#world/data';
 import { square } from '../world/fixture';
@@ -66,7 +66,7 @@ describe('Places', () => {
         door: { mx: 40, mz: -50, nx: 0, nz: -1 },
         outline: expect.any(Array),
       },
-      { kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ },
+      { kind: 'kiosk', name: 'Kiosken', ...kioskPoint(KIOSK.counterOutM), h: -KIOSK.turnRad },
       { kind: 'skrot', name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z },
     ]);
   });
@@ -88,6 +88,9 @@ describe('Places', () => {
     expect(c.run('go torget')).toBe('You are at Torget.');
     expect(went.at(-1)).toEqual([HOME.x, HOME.z, undefined]);
     expect(c.run('go kiosk')).toBe('You are at Kiosken.');
+    const [x, z, h] = went.at(-1)!; // facing the hatch
+    expect(x + 1.2 * Math.sin(h!)).toBeCloseTo(kioskPoint(KIOSK.d / 2).x, 6);
+    expect(z - 1.2 * Math.cos(h!)).toBeCloseTo(kioskPoint(KIOSK.d / 2).z, 6);
     expect(c.run('go gästgivaregatan')).toBe('You are at Gästgivaregatan.');
     expect(c.run('go mars')).toBe(
       'No place called mars. Pick one of: gästgivaregatan, kiosk, skroten, torget, verkstan. Usage: go <place>',

@@ -657,7 +657,7 @@ export const GRILL_BINS = [
 ];
 /**
  * Torggrillen, the old grill kiosk: a long, low, pale yellow house with a white sign band, the only house that stands
- * free on the square, its front to the east. Not the game's kiosk with the hatch (KIOSK in src/game/places.ts).
+ * free on the square, its front to the east. The kiosk you shop at is in it (KIOSK in src/game/places.ts).
  */
 export const GRILL_KIOSK = landmark({
   at: [{ x: -20.6, z: 52.5 }],

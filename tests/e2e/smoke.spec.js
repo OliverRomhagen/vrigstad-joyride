@@ -17,9 +17,9 @@ async function expectWebGL(page) {
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
 
-// Starts on the kiosk lucka's ring (KIOSK in src/game/places.ts: x -13, z 25.5 + counterZ 2.3, reached from 2.2 m), so the
+// Starts on the ring at the kiosk's lucka (kioskPoint in src/game/places.ts, in Torggrillen; reached from 2.2 m), so the
 // kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
-const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
+const KIOSK_LUCKA_URL = '/play/?at=-15.6,53.5';
 
 const state = async page => {
   await hookReady(page);
@@ -687,8 +687,8 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // the night heist (#1722): the console lines its mode will run once the lab graduates hold the night and put you by
-  // the kiosk, and the heist starts with its two patrols
+  // the night heist (#1722): the console lines its mode will run once the lab graduates hold the night and put you on
+  // Torget, and the heist starts with its two patrols
   test('?lab=heist with the night held at its start starts the night heist, with its patrols out and its objective shown', async ({
     page,
   }) => {
@@ -1668,7 +1668,7 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
     // ?lab=kiosk-keeper is the flag it had in the lab: it shows up as no experiment, and the keeper is there with or without it
-    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
+    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-25.2,51.7,1.76,0.1');
     await pressStart(page);
     expect((await state(page)).lab).toEqual([]);
     expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
