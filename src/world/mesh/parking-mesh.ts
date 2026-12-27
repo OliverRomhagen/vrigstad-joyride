@@ -169,6 +169,19 @@ function splitAtTerrain(ax: number, az: number, bx: number, bz: number, grid: Gr
   cross(ua, ub);
   cross(va, vb);
   cross(ua + va, ub + vb);
+  // and at the finer triangles of the cells a lake's cut refined
+  const cells = [...ts].sort((p, q) => p - q);
+  for (let k = 1; k < cells.length; k++) {
+    const mid = (cells[k - 1] + cells[k]) / 2,
+      m = grid.cellDetail?.(Math.floor(ua + (ub - ua) * mid), Math.floor(va + (vb - va) * mid)) ?? 0;
+    if (m > 1)
+      for (const [a, b] of [
+        [ua, ub],
+        [va, vb],
+        [ua + va, ub + vb],
+      ])
+        cross(a * m, b * m);
+  }
   return [...ts]
     .filter(t => t >= 0 && t <= 1)
     .sort((p, q) => p - q)

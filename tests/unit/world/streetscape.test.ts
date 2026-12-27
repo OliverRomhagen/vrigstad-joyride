@@ -482,6 +482,31 @@ describe('buildStreetscape: parking', () => {
     expect(out.length / 6).toBeGreaterThan(8);
   });
 
+  it("cuts along a refined cell's own triangles", () => {
+    const grid = {
+      nx: 3,
+      nz: 3,
+      sampleCoordX: (i: number) => 100 * i,
+      sampleCoordZ: (j: number) => 100 * j,
+      cellDetail: (i: number, j: number) => (i === 1 && j === 0 ? 4 : 0),
+    };
+    const tri = [20, 10, 190, 20, 110, 130];
+    const out = cutToTerrain(tri, grid);
+    let a = 0;
+    for (let t = 0; t < out.length; t += 6) {
+      const piece = out.slice(t, t + 6);
+      a += polygonArea(piece);
+      const [x, z] = [0, 1].map(o => [0, 2, 4].map(k => piece[k + o]));
+      if (Math.min(...x) < 100 - 1e-9 || Math.max(...z) > 100 + 1e-9) continue;
+      // in the refined cell every piece lies in one of its 25 m triangles
+      for (const c of [x, z, x.map((u, k) => u + z[k])])
+        expect(Math.floor(Math.min(...c) / 25 + 1e-6)).toBeGreaterThanOrEqual(
+          Math.ceil(Math.max(...c) / 25 - 1e-6) - 1,
+        );
+    }
+    expect(a).toBeCloseTo(polygonArea(tri), 6);
+  });
+
   it('cuts along the rows of a grid whose rows start elsewhere than its columns', () => {
     // columns from x -200 and rows from z -150, 100 m apart: rows at z -150, -50, 50 and 150
     const grid = {
