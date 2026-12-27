@@ -269,6 +269,9 @@ import { LitWindows } from './render/lit-windows';
 import { lightPast, WindowSpill } from './render/window-spill';
 import { addShopfronts, lightShopfronts } from './render/shopfronts';
 import { addSigns } from './render/signs';
+import { churchyardSolids, layoutGraves } from '#world/churchyard';
+import { addLandmarks } from './render/landmarks';
+import { landmarkRoofAt, landmarksByBuilding, LANDMARKS, landmarkSolids, withLandmarks } from '#world/landmarks';
 import { addPetrolStations } from './render/petrol-stations';
 import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut } from '#world/petrol-stations';
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
@@ -316,7 +319,7 @@ import { SunStreaks } from './render/sun-streaks';
 (async function () {
 'use strict';
 // the optional fields are absent from the JSON's inferred type when the snapshot has none, so read it as WorldData
-const unedited = withShopsCut(data as unknown as WorldData);   // the builder's keys and previews start from it (#779)
+const unedited = withLandmarks(withShopsCut(data as unknown as WorldData));   // the builder's keys and previews start from it (#779)
 const { data: editedWorld, unmatched: unmatchedEdits, addedKeys } = withBuildingEdits(unedited);
 const { data: D, stations: petrolStations } = withForecourts(editedWorld);   // the petrol stations (#798, src/world/petrol-stations.ts), their forecourts among the car parks
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
@@ -569,14 +572,19 @@ floorAt = (x, z) => yardFloorAt(yard, x, z, hAt);   // everyone stands on the ev
 // the roofs you can stand on (#1526), drawn as the building meshes are; heights above the ground where you stand, as the player's are
 const roofs = new Roofs(D, heightfield, buildings), roofsOnFoot = { aboveGround: (x: number, z: number) => { const t = roofs.topAt(x, z); return t === -Infinity ? t : t - groundAt(x, z); },   // no roof: no ground lookup
   edgeNear: (x: number, z: number, reach: number, out: RoofEdge) => { const e = roofs.edgeNear(x, z, reach, out); if (e) e.y -= groundAt(x, z); return e; } };
+const landmarkByBuilding = landmarksByBuilding(D.b);   // the hand-built ones (src/world/landmarks.ts): several masses each, so roofs of their own
+for (const [i, l] of landmarkByBuilding) roofs.setHeight(i, landmarkRoofAt(l, heightfield));
+const graves = layoutGraves();   // the churchyard (src/world/churchyard.ts)
+for (const p of [...landmarkSolids(), ...churchyardSolids(graves)]) buildings.addSolid(p);   // the timber stacks, the café tables, the churchyard's wall and stones
 const litWindows = new LitWindows(), windowSpill = new WindowSpill(document);
 // the glazed fronts of the buildings the POIs say are shops (#1342), from the data only; their houses get no door of their own. By
 // building index, which a builder edit keeps: buildingsChanged refills the map and redraws the fronts where the houses now stand
 const shopfrontByBuilding = new Map<number, Shopfront>();
-const planShopfrontsOf = (b: WorldData['b']) => { const fronts = planShopfronts({ ...D, b }, heightfield, roads); shopfrontByBuilding.clear(); for (const f of fronts) shopfrontByBuilding.set(f.building, f); return fronts; };
+const planShopfrontsOf = (b: WorldData['b']) => { const fronts = planShopfronts({ ...D, b }, heightfield, roads).filter(f => !landmarkByBuilding.has(f.building)); shopfrontByBuilding.clear(); for (const f of fronts) shopfrontByBuilding.set(f.building, f); return fronts; };
 const shopfrontsAtLoad = planShopfrontsOf(D.b);
 lightShopfronts(shopfrontsAtLoad, litWindows, windowSpill);   // before the houses, which make the panes' mesh
-const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
+addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShaded, graves, maxAnisotropy });   // with their own shop windows, before the houses for the same reason
+const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL, ...LANDMARKS.flatMap(l => l.at)], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
 let signMeshes = addSigns(scene, planSigns(D, heightfield, roads, outbuildingDoorsAt, houseStyleAt), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 const stationMeshes = addPetrolStations({ scene, stations: petrolStations, osmId: s => D.poi![s.poi].i, heightAt: hAt, maxAnisotropy });
