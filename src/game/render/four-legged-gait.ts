@@ -1,15 +1,12 @@
 // How a four-legged animal's legs step: a walk, a trot and a gallop, each a stride its legs swing through at their own
 // places, crossfaded by speed. Made for the cats (cat-pose.ts, #1151). Rendering only: angles are radians about each leg's
 // hip, +x swinging it forward.
-import { clamp } from '#world/math';
+import { smoothstep } from '#world/math';
 
 export const TAU = Math.PI * 2;
 
 /** 0 below `a`, 1 above `b`, eased between (smoothstep). */
-export const ramp = (v: number, a: number, b: number) => {
-  const u = clamp((v - a) / (b - a), 0, 1);
-  return u * u * (3 - 2 * u);
-};
+export const ramp = (v: number, a: number, b: number) => smoothstep(a, b, v);
 
 /** one gait: how far a stride carries the animal (m), each leg's place in the stride (front left, front right, hind left, hind right; a share of it), how far the legs swing (rad), and how high the body bobs (m) and how often in a stride */
 export interface Gait {
