@@ -435,21 +435,10 @@ describe('Input.addControl', () => {
     expect(control.held).toBe(false);
   });
 
-  it('takes ctrl as a key, and then the keys pressed with it held, kept from the browser', () => {
-    const t = input();
-    const fireKey = t.i.addControl({ codes: ['KeyG'] });
-    const crouch = t.i.addControl({ codes: ['ControlLeft', 'ControlRight'] });
-    fire(t.win, 'keydown', { code: 'ControlLeft', ctrlKey: true });
-    expect(crouch.held).toBe(true);
-    const e = fire(t.win, 'keydown', { code: 'KeyG', ctrlKey: true });
-    expect(fireKey.held).toBe(true); // crouched, you still fire
-    expect(e.defaultPrevented).toBe(true); // not the browser's Ctrl+G
-    fire(t.win, 'keyup', { code: 'ControlLeft' });
-    expect(crouch.held).toBe(false);
-    const respawn = fire(t.win, 'keydown', { code: 'KeyR', ctrlKey: true });
-    expect(respawn.defaultPrevented).toBe(true); // the game's own key too: crouched, R respawns and doesn't reload
-    const other = fire(t.win, 'keydown', { code: 'KeyB', ctrlKey: true });
-    expect(other.defaultPrevented).toBe(false); // a key the game doesn't use stays the browser's
+  it('refuses Ctrl as a key: crouched on it, Ctrl+W as you walk would close the tab', () => {
+    const { i } = fireControl();
+    for (const code of ['ControlLeft', 'ControlRight'])
+      expect(() => i.addControl({ codes: [code] })).toThrow(`${code} is a modifier`);
   });
 
   it('takes a Mac’s Option as a key, and then the keys pressed with it, while Ctrl stays the browser’s', () => {
