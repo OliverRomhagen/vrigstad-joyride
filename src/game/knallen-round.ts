@@ -496,7 +496,7 @@ const TURN_RAD_S = 3,
   ARRIVED_M = 1;
 // His disguise: first guesses, for systems-designer to own
 const VIEW_CHECK_S = 0.2; // how often he asks whether anyone sees him (s): a ray or two per player
-const CHANGE_UNSEEN_S = 2; // he turns into a tree once nobody has looked at him for this long (s),
+const CHANGE_UNSEEN_S = 0.8; // he turns into a tree once nobody has looked at him for this long (s): a glance away will do,
 const CREEP_UNSEEN_S = 1.5; // and creeps on to the next one after this long unlooked at as a tree (s)
 const HIDE_STEP_M = 6; // each creep brings him at most this much nearer (m),
 export const HIDE_NEAREST_M = TOO_NEAR_M + 1; // but he hides no nearer than this, so the creep there doesn't startle him (m)
