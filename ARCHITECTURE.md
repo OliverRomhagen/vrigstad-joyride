@@ -57,6 +57,7 @@ data/vrigstad.json ──► streetscape-rules.ts ──► StreetSides per road
 - `withLandmarks` puts them into `WorldData` before anything reads it: heights, a better outline where OSM's is rough, and the grounds as car parks with no stalls, so the streetscape paves them, and trees, furniture and gardens keep off, with no code of their own; a grass ground goes in as mown land, and its `trees` as mapped ones. The roofs you walk on (`landmarkRoofAt`, through `Roofs.setHeight`) come from the same masses. So do the steps at a landmark's `doors`: `landmarkSteps` gives their height to `groundAt`, and `doorSteps` their shape to the drawing.
 - `src/game/render/landmarks.ts` and `landmarks-works.ts` draw them with `landmark-kit.ts` (`LandmarkModel`: walls, roofs, windows, doors, railings), one merged set of meshes a landmark, in the houses' materials, so ink, house colours and lit windows are the same as everywhere else. `houses` skips their buildings.
 - The churchyard (`src/world/churchyard.ts`) lays out its graves by a hash of their place, never `rnd()`, so the world's other random choices stay as they were.
+- `src/world/torget-ground.ts` lays the square's ground (#678) the same way, before the landmarks' own: setts, the car park and the walks, traced from Lantmäteriet's orthophoto. The roads that OSM draws the square with stay in the road network as `laid` ones, which get no ribbon.
 - The map page draws the plain extruded buildings still, and the builder can't change a landmark's shape.
 
 ### Street furniture (#144)

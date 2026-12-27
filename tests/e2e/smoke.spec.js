@@ -160,9 +160,9 @@ test.describe('game (index.html)', () => {
 
   test('a jump against the parked Volvo pulls you up onto it, and you stand on it (#451)', async ({ page }) => {
     const errors = watchErrors(page);
-    // the Volvo parked by Torget stands at (-1.9, 33.1), nose at 0.6 rad: start at its right side, where the push out of
+    // the Volvo parked by Torget stands at (-5.6, 35.3), nose at 1.77 rad: start at its right side, where the push out of
     // cars leaves you against it, so a jump alone climbs it, with no run-up to time at software WebGL's frame rate
-    await page.goto('/play/?at=-1.08,33.67,-0.97,0.3');
+    await page.goto('/play/?at=-5.8,36.28,0.2,0.3');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     await pressStart(page);

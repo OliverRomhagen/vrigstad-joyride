@@ -8,6 +8,7 @@ import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
 import { pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
+import { withTorgetGround } from './torget-ground';
 
 export const RoofKind = {
   /** two slopes, with its ridge along the longer side and a gable wall at each end */
@@ -305,10 +306,8 @@ export const TORGET_9 = landmark({
     white: box(15.4, 53.2, -0.1, 13, 6.3, GABLE, 3.4),
   },
   // the square's own paving, from its car park up to the shops
-  grounds: [
-    { sf: Surface.PAVING, p: rect(-1.5, 54.5, -7.4, 0.2) },
-    { sf: Surface.PAVING, p: [-1.5, 0.2, 0.2, 0.2, 0.2, 13, -3.6, 13, -3.6, 5.4] },
-  ],
+  // the square's own setts run up to its front (torget-ground.ts)
+  grounds: [{ sf: Surface.PAVING, p: [-1.5, 0.2, 0.2, 0.2, 0.2, 13, -3.6, 13, -3.6, 5.4] }],
   solids: TORGET_9_TABLES.map(round),
 });
 
@@ -896,7 +895,8 @@ export const landmarkSolids = () => LANDMARKS.flatMap(l => (l.solids ?? []).map(
  * The world with each landmark's building as high as its main mass, so the signs on it hang where its storeys leave
  * room, with its own outline where it has one, and with the ground laid round them.
  */
-export function withLandmarks(data: WorldData): WorldData {
+export function withLandmarks(mapped: WorldData): WorldData {
+  const data = withTorgetGround(mapped);
   const b = data.b.slice(),
     pa = (data.pa ?? []).slice(),
     land = data.l.slice(),

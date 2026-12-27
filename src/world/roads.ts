@@ -12,6 +12,8 @@ export interface RoadLine {
   sf?: Surface;
   /** one-way for vehicles, walkers go both ways; absent when vehicles do too */
   ow?: OneWay;
+  /** drawn as laid ground, not as a ribbon (Road.laid) */
+  laid?: true;
 }
 
 export interface NearestRoad {
@@ -43,6 +45,7 @@ export const SOFTNESS: Readonly<Record<Surface, number>> = {
   [Surface.ASPHALT]: 0,
   [Surface.CONCRETE]: 0,
   [Surface.PAVING]: 1,
+  [Surface.SETTS]: 1,
   [Surface.GRAVEL]: 2,
   [Surface.UNPAVED]: 3,
   [Surface.GRASS]: 3,
@@ -93,6 +96,7 @@ export class RoadNetwork {
       const line: RoadLine = { p, c: r.c, n: r.n };
       if (r.sf) line.sf = r.sf;
       if (r.ow) line.ow = r.ow;
+      if (r.laid) line.laid = true;
       return line;
     });
 
