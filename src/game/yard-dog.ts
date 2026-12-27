@@ -763,6 +763,7 @@ export function dogParts(): BoxPart[] {
 
 /** How high his legs turn, at the top of each, just inside his body (m). */
 const DOG_HIP_Y = 0.26;
+const HIP_STUB_M = 0.06; // how tall each leg's top is, centred on its hip, inside his body (m)
 
 /** One of his legs: its boxes, placed on him as in dogParts, and its hip, where it turns (m). */
 export interface DogLeg {
@@ -771,9 +772,10 @@ export interface DogLeg {
 }
 
 /**
- * His four legs, each its own part so it can swing as he walks, trots and gallops (render/yard-dog-mesh.ts): front left (−x,
- * as he faces −z), front right, hind left and hind right, in the order a gait lists its legs (render/four-legged-gait.ts). Each has the wiry, dirty furnishings round its lower leg,
- * widest at the paw and not quite the same on any two, and the front ones his big paws.
+ * His four legs, each its own part so it can swing as he walks, trots and gallops (render/yard-dog-mesh.ts): front left
+ * (−x, as he faces −z), front right, hind left and hind right, in the order a gait lists its legs
+ * (render/four-legged-gait.ts). Each has the wiry, dirty furnishings round its lower leg, widest at the paw and not quite
+ * the same on any two, and the front ones his big paws.
  */
 export function dogLegs(): DogLeg[] {
   // a leg at (x, z) `w` wide, its furnishings `boot` (width, height, how high their middle is) and, in front, a paw
@@ -781,6 +783,9 @@ export function dogLegs(): DogLeg[] {
     const [bw, bh, by] = boot,
       boxes: BoxPart[] = [
         [w, DOG_HIP_Y, w, x, DOG_HIP_Y / 2, z, DOG_COAT],
+        // the leg's top, carried on up into his body, a hair narrower so it sits inside his sides: a leg swung far back
+        // would otherwise show its top corner below his belly
+        [w - 0.01, HIP_STUB_M, w - 0.01, x, DOG_HIP_Y, z, DOG_COAT],
         [bw, bh, bw, x, by, z, DOG_LEG_RUST, BOOT],
       ];
     if (paw) boxes.push([0.1, 0.03, 0.11, x, 0.015, z - 0.02, DOG_PAWS]);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CAT_DOG_PALS, CatState, dogFriends } from '#game/cats';
 import { ClosingTime, LEAVE_LINES } from '#game/closing-time';
 import { OWNER_UV, worldToYard, YARD, yardToWorld } from '#game/skroten-yard';
-import { type DogCar, DogMode, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
+import { type DogCar, DogMode, dogLegs, NIP_HP, NIP_M, PET_M, SENT_LINE, YardDog } from '#game/yard-dog';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { colony } from './cat-colony';
@@ -944,5 +944,22 @@ describe('Bulten playing tag with a real cat', () => {
       h = dog.dog.h;
     }
     expect(played).toBeGreaterThan(60 * 8);
+  });
+});
+
+describe('Bulten’s legs', () => {
+  it('come in a gait’s order, front left first: he faces −z, so his left is −x', () => {
+    const hips = dogLegs().map(l => l.hip);
+    expect(hips.map(h => Math.sign(h.x))).toEqual([-1, 1, -1, 1]);
+    expect(hips.map(h => Math.sign(h.z))).toEqual([-1, -1, 1, 1]);
+  });
+
+  it('reach from the ground up to their hips, and only the front ones have paws', () => {
+    for (const [i, { boxes, hip }] of dogLegs().entries()) {
+      const bottom = Math.min(...boxes.map(b => b[4] - b[1] / 2));
+      expect(bottom).toBeCloseTo(0, 10);
+      expect(Math.max(...boxes.map(b => b[4] + b[1] / 2))).toBeGreaterThan(hip.y);
+      expect(boxes.some(b => b[5] !== hip.z)).toBe(i < 2); // a paw reaches forward of its leg
+    }
   });
 });
