@@ -601,7 +601,9 @@ function torget8(m: LandmarkModel) {
       m.windowsAt(outBy(wall, 0.05), [s - wide / 4, s + wide / 4], y + 4.1, 1.2, 1.35, { panes: [1, 1] });
       if (i === panels - 1 && wall === w) m.door(wall, s, y + 0.4, 1.1, '#e9e7e1', { glazed: true });
       else m.window(wall, s - wide / 5, y + 0.75, wide * 0.42, 1.85, shop);
-      if (i < panels - 1 || wall === n) m.window(wall, s + wide / 3.4, y + 0.75, wide * 0.3, 1.85, shop);
+      if (i === 1 && wall === n)
+        m.door(wall, s + wide / 3.4, y + 0.4, 1.1, '#e9e7e1', { glazed: true }); // the pizzeria's
+      else if (i < panels - 1 || wall === n) m.window(wall, s + wide / 3.4, y + 0.75, wide * 0.3, 1.85, shop);
     }
   }
   m.door(cut, cutLen / 2, y + 0.55, 1.3, '#e9e7e1', { glazed: true, h: 2.2 });

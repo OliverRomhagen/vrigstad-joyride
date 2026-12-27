@@ -262,6 +262,35 @@ export const TORGET_8 = landmark({
     wing: box(-11, 0, -26, 0.1, 6.2, HIP, 1.8),
   },
   grounds: [{ sf: Surface.PAVING, p: [-15.6, 0, -10.8, 0, -10.8, -28.3, 7, -28.3, 7, -32.6, -15.6, -32.6] }],
+  // the planned signs all hang on the wall to the street: the pizzeria is round the corner, across from the supermarket
+  signs: [
+    {
+      text: 'Capri',
+      small: 'Pizzeria',
+      look: {
+        ...board(0x5e6e1e, 0xfff0c0, SignLayout.STRIPES),
+        face: SignFace.ROUND,
+        stripes: [0xc8501a, 0xf0a020, 0xfff0c0],
+      },
+      mass: 'corner',
+      wall: SignWall.NORTH,
+      s: -0.7,
+      y: 3.35,
+      w: 3.6,
+      h: 0.7,
+    },
+    {
+      text: 'Dam & Herr',
+      small: 'Frisering',
+      look: { ...board(0x0f7f86, PALE), face: SignFace.WRITTEN },
+      mass: 'wing',
+      wall: SignWall.WEST,
+      s: -7.1,
+      y: 3.35,
+      w: 4.1,
+      h: 0.7,
+    },
+  ],
 });
 
 /** Torget 9, south of the square: the long white panelled house and the lower beige one. */
