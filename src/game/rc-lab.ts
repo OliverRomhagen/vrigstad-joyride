@@ -260,6 +260,13 @@ export const TOY_PITCH_RAD: Readonly<Record<ToyKind, number>> = {
 /** the helicopter's yaw stick per rad between its nose and where the mouse points, flying with the mouse */
 const HELI_AIM_YAW_PER_RAD = 3;
 /**
+ * the helicopter's guns and pods tilt with the camera: as far down as you tilt it below where it starts
+ * (TOY_PITCH_RAD), and up as far above, within these (rad, nose up positive): down to the ground well below it, and
+ * up over a roof, not so steeply they fire into its own rotor
+ */
+const HELI_GUN_DIP_MAX_RAD = 0.8,
+  HELI_GUN_LOFT_MAX_RAD = 0.5;
+/**
  * the collective with the remote put down: a model's failsafe, sinking it to land where it is, as Down held does (about
  * 2.35 m/s, under RC_HELI.CRASH_SINK_MS), so it is down before it drifts far
  */
@@ -1013,14 +1020,16 @@ export class RcLab {
     return true;
   }
 
-  // the helicopter as its guns fire from it, into `out`: where it is, along its heading, but level. Its guns are on a
-  // gimbal, so the nose it dips to fly forward, and the roll of a sideways drift, don't throw its shots into the ground
+  // the helicopter as its guns fire from it, into `out`: where it is, along its heading, tilted up or down as the camera
+  // is. Its guns are on a gimbal, so the nose it dips to fly forward, and the roll of a sideways drift, don't throw its
+  // shots into the ground: where you look does
   private heliGunPose(p: Readonly<FlyerPose>, out: FlyerPose): FlyerPose {
     out.x = p.x;
     out.y = p.y;
     out.z = p.z;
     out.h = p.h;
-    out.pitch = out.roll = 0;
+    out.pitch = clamp(TOY_PITCH_RAD[ToyKind.HELI] - this.g.view.camPitch, -HELI_GUN_DIP_MAX_RAD, HELI_GUN_LOFT_MAX_RAD);
+    out.roll = 0;
     return out;
   }
 

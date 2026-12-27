@@ -408,13 +408,33 @@ describe('rc lab: the helicopter’s guns', () => {
     expect(shots).toHaveLength(n);
   });
 
+  it('tilt their shots and the cross down and up as you tilt the camera, within the guns’ reach', () => {
+    const { lab, trigger, shots, view } = hovering(),
+      at = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    view.camPitch = 0.3 + 0.4; // looking 0.4 rad further down than the camera starts
+    trigger.held = true;
+    lab.step(DT, 0, 0, false);
+    const down = shots[0].shot;
+    expect(Math.atan2(down.vy - lab.heli.vy, down.vx)).toBeCloseTo(-0.4, 1);
+    expect(lab.aimMark(1, at, turn)).toBe(true);
+    expect(turn.pitch).toBeCloseTo(-0.4);
+    expect(at.y).toBeLessThan(lab.heli.y - 5); // the cross on the ground ahead, below it
+    view.camPitch = -0.25; // as far up as the camera goes: the guns stop short of their rotor
+    lab.aimMark(1, at, turn);
+    expect(turn.pitch).toBe(0.5);
+    view.camPitch = 1.25; // and as far down
+    lab.aimMark(1, at, turn);
+    expect(turn.pitch).toBe(-0.8);
+  });
+
   it('draws the aim’s cross ahead of it while you fly it, and none unarmed', () => {
     const { lab } = hovering(),
       at = { x: 0, y: 0, z: 0 },
       turn = { x: 0, y: 0, z: 0, h: 0, pitch: 1, roll: 1 };
     expect(lab.aimMark(1, at, turn)).toBe(true);
     expect(at.x - lab.heli.x).toBeGreaterThan(20);
-    expect(turn.pitch).toBe(0); // turned level, as its guns fire
+    expect(turn.pitch).toBe(0); // turned level, as its guns fire with the camera where it starts
     lab.press();
     expect(lab.applyBuild(ToyKind.HELI, { [ToySlot.CHASSIS]: 'heli', [ToySlot.MOTOR]: 'rotor' })).toBe(true);
     lab.take(ToyKind.HELI);
