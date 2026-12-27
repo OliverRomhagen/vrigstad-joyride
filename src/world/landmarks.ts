@@ -67,6 +67,8 @@ export interface Landmark<Name extends string = string> {
   main: NoInfer<Name>;
   /** the footprint of the first of its buildings, where OSM's is too rough: u and v in turn, in the frame */
   outline?: readonly number[];
+  /** nobody lives there: no garden, hedge or fence round it, as a house on its street gets (plots.ts) */
+  noPlot?: true;
   /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls; grass is land */
   grounds?: readonly { sf: Surface; p: readonly number[] }[];
   /** doors with steps you can climb down to the ground: what the drawing and the feet both go by (landmarkSteps) */
@@ -606,6 +608,65 @@ export const SIGN_WORKS = landmark({
   ],
 });
 
+// ---------- the old grill kiosk on the square ----------
+/** how far its roof and sign band reach out over the hatches (m) */
+export const GRILL_CANOPY_M = 1.1;
+/** The tables on the paving by its north end, and its bins. */
+export const GRILL_TABLES = [
+  { u: 2.4, v: -3, r: 0.9 },
+  { u: 6.2, v: -3.2, r: 0.9 },
+];
+export const GRILL_BINS = [
+  { u: 9.4, v: -0.4, r: 0.28 },
+  { u: 9.6, v: 9.4, r: 0.28 },
+];
+/**
+ * Torggrillen, the old grill kiosk: a long, low, pale yellow house with a white sign band, the only house that stands
+ * free on the square, its front to the east. Not the game's kiosk with the hatch (KIOSK in src/game/places.ts).
+ */
+export const GRILL_KIOSK = landmark({
+  at: [{ x: -20.6, z: 52.5 }],
+  x: -23.5,
+  z: 46.8,
+  angle: 0.1924,
+  main: 'hall',
+  masses: { hall: box(0, 7.8, 0, 10, 3.35) },
+  noPlot: true,
+  grounds: [{ sf: Surface.PAVING, p: [-0.6, -5, 11.4, -5, 11.4, 5, 9.4, 10, 7.6, 10, 7.6, 0.2, -0.6, 0.2] }],
+  solids: [...GRILL_TABLES, ...GRILL_BINS].map(round),
+  signs: (
+    [
+      ['Torggrillen', 6.7, 4.4],
+      ['Kaffe', 3.3, 1.9],
+    ] as const
+  )
+    .map(
+      ([text, s, w]): LandmarkSign<'hall'> => ({
+        text,
+        look: board(0xf6f4ec, 0x1c1a1c),
+        mass: 'hall',
+        wall: SignWall.EAST,
+        s,
+        y: 2.85,
+        w,
+        h: 0.66,
+        out: GRILL_CANOPY_M,
+      }),
+    )
+    .concat({
+      text: 'Kiosk',
+      small: 'Gatukök',
+      look: board(0xc8252c, PALE, SignLayout.FOOT),
+      mass: 'hall',
+      wall: SignWall.EAST,
+      s: 1,
+      y: 2.92,
+      w: 2,
+      h: 0.95,
+      out: GRILL_CANOPY_M,
+    }),
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -627,6 +688,7 @@ export const LANDMARKS: readonly Landmark[] = [
   WOOD_WORKS,
   WAREHOUSE,
   SIGN_WORKS,
+  GRILL_KIOSK,
 ];
 
 /** The world point at (u, v) in a landmark's frame. */

@@ -1,4 +1,4 @@
-// The school and the industrial estate along Källebergsvägen, drawn on their masses
+// The school, the industrial estate along Källebergsvägen and the old grill kiosk, drawn on their masses
 // (world/landmarks.ts) as landmarks.ts draws the rest, which lists them.
 import * as THREE from 'three';
 import {
@@ -9,6 +9,10 @@ import {
   FOUNDRY_FILTERS,
   FOUNDRY_PYLON,
   FOUNDRY_SKIPS,
+  GRILL_BINS,
+  GRILL_CANOPY_M,
+  GRILL_KIOSK,
+  GRILL_TABLES,
   type LandmarkMass,
   massRoofAt,
   SCHOOL,
@@ -23,7 +27,7 @@ import {
 } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
 import { type LandmarkModel, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
-import { flagpole, gate, outBy, roofPatch, SHEET_BLACK, SHEET_RED, spread, stacks } from './landmark-parts';
+import { flagpole, gate, outBy, roofPatch, SHEET_BLACK, SHEET_RED, spread, stacks, table } from './landmark-parts';
 
 const { NORTH, SOUTH, WEST, EAST } = Side;
 const GREY = '#8d9291',
@@ -563,4 +567,77 @@ export function signWorks(m: LandmarkModel) {
   const lid = m.base(fans) + 4;
   m.cylinder(SHEET_RED, 41, 28.5, lid, lid + 10.5, 0.3, 0.26, 12);
   flagpole(m, -14.6, 6, 8);
+}
+
+// ---------- the old grill kiosk on the square ----------
+export function grillKiosk(m: LandmarkModel) {
+  const { hall } = GRILL_KIOSK.masses,
+    white = '#f1efe7',
+    edge = '#9c4f3c',
+    y = m.base(hall),
+    top = y + hall.eaveM,
+    soffit = y + 2.35,
+    east = m.wall(hall, EAST),
+    out = hall.u1 + GRILL_CANOPY_M,
+    sill = y + 0.95,
+    pane: PaneLook = { panes: [2, 2], frame: '#e9e7de', shop: true };
+  m.mass(hall, { wall: '#ece0a6', roof: '#4c4a48', trim: edge, boards: true, plinth: '#8b8c86' });
+  // the white band round the top of the walls, out over the front on posts, with a red-brown edge
+  for (const side of [NORTH, SOUTH, WEST]) {
+    const [a, b] = side === WEST ? [hall.v0, hall.v1] : [hall.u0, hall.u1];
+    m.board(white, m.wall(hall, side), a - 0.06, b + 0.06, soffit, top, 0.06);
+  }
+  m.box(white, hall.u1, out, soffit, top, hall.v0 - 0.06, hall.v1 + 0.06);
+  m.box(edge, hall.u1 - 0.1, out + 0.08, top, top + 0.12, hall.v0 - 0.14, hall.v1 + 0.14);
+  for (const v of [hall.v0 + 0.1, hall.v1 - 0.1])
+    m.cylinder(edge, out - 0.12, v, m.ground(out, v) - 0.3, soffit, 0.06, 0.06, 8);
+
+  // the row of windows over the white scalloped board
+  for (const v of [2.7, 4.3, 5.9, 7.5, 9.1]) m.window(east, v, sill, 1.45, 1.3, pane);
+  m.box('#e9e7de', hall.u1, hall.u1 + 0.26, sill - 0.08, sill, 1.85, 9.9);
+  const bays = 6,
+    drop = (t: number) => 0.1 + 0.55 * Math.abs(2 * t - 1) ** 2.4;
+  for (let b = 0; b < bays; b++)
+    for (let i = 0; i < 8; i++) {
+      const at = (t: number, d: number) => east.at(1.9 + ((b + t) * 7.9) / bays, sill - 0.06 - d, 0.06),
+        [t0, t1] = [i / 8, (i + 1) / 8];
+      m.quad(white, east.normal, at(t0, 0), at(t1, 0), at(t1, drop(t1)), at(t0, drop(t0)));
+    }
+  m.door(east, 1.1, y + 0.1, 0.95, '#c08a4c', { h: 2 });
+  m.windowsAt(m.wall(hall, NORTH), [1.5, 3.7], sill, 1.3, 1.1, { panes: [2, 1] });
+  m.windowsAt(m.wall(hall, SOUTH), [2.4, 5.4], sill, 1.3, 1.1, { panes: [2, 1] });
+  m.door(m.wall(hall, WEST), 7, y + 0.1, 0.9, '#6f5a41');
+  // pennants for ice cream, slanting out from the front
+  for (const [v, k] of [
+    [8.3, '#3d9ad1'],
+    [3.5, white],
+    [1.8, '#d23a34'],
+  ] as const) {
+    const [a, b] = [east.at(v, y + 1.7, 0.05), east.at(v, y + 2.15, 0.6)];
+    m.beam('#d23a34', a, b, 0.035);
+    for (const e of [-1, 1]) m.quad(k, [0, 0, e], a, b, [b[0], b[1] - 0.62, b[2]], [a[0] + 0.12, a[1] - 0.4, a[2]]);
+  }
+  // the newspaper rack, and the board with today's offer
+  const [ru, rv] = [hall.u1 + 0.5, 8.3],
+    g = m.ground(ru, rv);
+  m.box('#c8252c', ru - 0.18, ru + 0.18, g, g + 0.75, rv - 0.25, rv + 0.25);
+  m.box('#f0dc5a', ru + 0.18, ru + 0.2, g + 0.1, g + 0.65, rv - 0.21, rv + 0.21);
+  m.box('#ece9e0', ru - 0.08, ru + 0.02, g + 0.75, g + 1.15, rv - 0.21, rv + 0.21);
+  const [bu, bv] = [hall.u1 + 2, 6.2],
+    f = m.ground(bu, bv);
+  for (const e of [-1, 1]) {
+    const leaf = (o: number): [number, number, number][] => [
+      [bu + e * 0.32 + o, f, bv - 0.35],
+      [bu + e * 0.32 + o, f, bv + 0.35],
+      [bu + e * 0.04 + o, f + 1.1, bv + 0.35],
+      [bu + e * 0.04 + o, f + 1.1, bv - 0.35],
+    ];
+    m.hull('#d9c79a', leaf(0), leaf(e * 0.04));
+  }
+  for (const { u, v } of GRILL_TABLES) table(m, u, v, '#cf2f2b');
+  for (const { u, v, r } of GRILL_BINS) {
+    const at = m.ground(u, v);
+    m.cylinder('#cf2f2b', u, v, at - 0.1, at + 0.85, r * 0.85, r, 12);
+    m.cylinder('#cf2f2b', u, v, at + 0.85, at + 1.1, r * 1.05, r * 0.4, 12);
+  }
 }

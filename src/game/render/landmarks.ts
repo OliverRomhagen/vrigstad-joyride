@@ -9,6 +9,7 @@ import {
   CHURCH,
   CHURCH_LANTERNS,
   FOUNDRY,
+  GRILL_KIOSK,
   INN,
   INN_TABLES,
   type Landmark,
@@ -56,7 +57,7 @@ import {
   TIMBER,
   table,
 } from './landmark-parts';
-import { foundry, school, signWorks, warehouse, woodWorks } from './landmarks-works';
+import { foundry, grillKiosk, school, signWorks, warehouse, woodWorks } from './landmarks-works';
 import type { LitWindows } from './lit-windows';
 import type { Corner } from './shell-face';
 import { INK_CREASE_DEG } from './toon-style';
@@ -933,6 +934,7 @@ const models: readonly (readonly [Landmark, (m: LandmarkModel) => void])[] = [
   [WOOD_WORKS, woodWorks],
   [WAREHOUSE, warehouse],
   [SIGN_WORKS, signWorks],
+  [GRILL_KIOSK, grillKiosk],
 ];
 
 export interface LandmarkDeps {
