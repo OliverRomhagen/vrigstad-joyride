@@ -52,15 +52,23 @@ const VIEW_HALF_W_M = 1.2,
 /**
  * the bench's lamp: a point light over the gun and towards you (m from the gun's middle: up, south), its intensity at
  * night (candela: about the sun's light on the gun from this near), the share of that it keeps by day, when the sun
- * lights the gun too but the pavilion's roof and wall shade it, and how far it reaches (m), so nothing past the bench
- * catches it. A light in the scene costs every lit fragment and recompiles the materials as it comes and goes, so it is
- * in the scene only while the bench is open
+ * lights the gun too but the pavilion's roof and wall shade it, and how far it reaches (m): the gun and the parts off it,
+ * not you where the bench stands you, about 1.9 m off
  */
 const LAMP_UP_M = 0.5,
   LAMP_SOUTH_M = 0.6,
   LAMP_CD = 0.7 * LEGACY_LIGHT,
   LAMP_DAY_SHARE = 0.35,
-  LAMP_REACH_M = 3;
+  LAMP_REACH_M = 2;
+/**
+ * the lamp is in the scene while you are this near the vise (m), dark while the bench is closed, and leaves it once you
+ * are this far off (m), so the edge doesn't add and remove it each frame. A light coming or going rebuilds every
+ * material in the scene (lighting is part of each render object's cache key), so it comes as you walk up, not as the
+ * bench opens, and every lit pixel pays for it only near the bench. In: past where E offers the bench (gun-bench-stand.ts's
+ * BENCH_REACH_M round the vise and round where it stands you, about 3.1 m from the vise at most)
+ */
+const LAMP_IN_M = 3.5,
+  LAMP_OUT_M = 4.5;
 
 /** the slots in the order their parts go on, which is the order a change's parts step in */
 const ORDER: readonly GunSlot[] = [
@@ -99,7 +107,7 @@ export class GunBenchView {
   private shown: ViseBuild | null = null; // the build drawn, compared by object
   private last: GunBuild | null = null; // the last whole build in the vise: what a part off the gun is drawn as
   private readonly centre = new THREE.Vector3();
-  private lamp: THREE.PointLight | null = null; // over the bench while it's open
+  private readonly lamp = new THREE.PointLight(col(0xfff1d6), 0, LAMP_REACH_M); // over the bench, in the scene while you're near it
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -119,6 +127,8 @@ export class GunBenchView {
     this.pivot.add(this.gun);
     scene.add(this.pivot);
     this.centre.copy(this.pivot.position);
+    this.lamp.name = 'gun-bench-lamp';
+    this.lamp.position.set(this.centre.x, this.centre.y + LAMP_UP_M, this.centre.z + LAMP_SOUTH_M);
     for (const slot of ORDER) {
       const group = new THREE.Group();
       this.gun.add(group);
@@ -142,7 +152,7 @@ export class GunBenchView {
     if (!vise || !weapon) {
       this.shown = null;
       this.last = null;
-      this.putOutLamp();
+      this.lamp.intensity = 0;
       // the next time the bench opens, the gun faces along it again
       if (this.turnRad || this.tiltRad) {
         this.turnRad = this.tiltRad = 0;
@@ -151,7 +161,7 @@ export class GunBenchView {
       return;
     }
     if (vise !== this.shown) this.rebuild(vise, weapon, nowS);
-    this.light();
+    this.lamp.intensity = LAMP_CD * (LAMP_DAY_SHARE + (1 - LAMP_DAY_SHARE) * this.dark());
     for (const d of this.drawn.values()) {
       const t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1,
         eased = d.shareTo > d.shareFrom ? easeOutBack(t) : easeIn(t),
@@ -171,22 +181,17 @@ export class GunBenchView {
     this.turnGun();
   }
 
-  // the lamp on, put up the first time the bench is drawn open, brighter the darker it is
-  private light() {
-    if (!this.lamp) {
-      this.lamp = new THREE.PointLight(col(0xfff1d6), 0, LAMP_REACH_M);
-      this.lamp.name = 'gun-bench-lamp';
-      this.lamp.position.set(this.centre.x, this.centre.y + LAMP_UP_M, this.centre.z + LAMP_SOUTH_M);
-      this.scene.add(this.lamp);
-    }
-    this.lamp.intensity = LAMP_CD * (LAMP_DAY_SHARE + (1 - LAMP_DAY_SHARE) * this.dark());
-  }
-
-  private putOutLamp() {
-    if (!this.lamp) return;
-    this.scene.remove(this.lamp);
-    this.lamp.dispose();
-    this.lamp = null;
+  /**
+   * Each frame, with you `distM` from the vise: the lamp goes into the scene as you come near the bench and out once
+   * you're well away, the same light each time, so opening and closing the bench adds and removes none.
+   */
+  near(distM: number) {
+    const inScene = this.lamp.parent !== null;
+    // adding or removing a light rebuilds the scene's materials once, as the headlights do at dusk: here as you walk
+    // into the pavilion and out of it. compileAsync can't warm it up ahead: the cel shading swaps its own materials in
+    // only as it draws
+    if (!inScene && distM < LAMP_IN_M) this.scene.add(this.lamp);
+    else if (inScene && distM > LAMP_OUT_M) this.scene.remove(this.lamp);
   }
 
   private turnGun() {

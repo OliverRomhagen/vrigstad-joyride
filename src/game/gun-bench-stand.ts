@@ -56,7 +56,7 @@ export interface GunBenchStandDeps {
   body: HTMLElement;
   panels: Pick<Panels, 'register' | 'open' | 'close'>;
   commands: Pick<Commands, 'register' | 'execute'>;
-  game: Pick<GameState, 'inCar' | 'inventory' | 'titleCardT'>;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'inventory' | 'titleCardT'>;
   player: { x: number; z: number };
   /** puts you on foot at (x, z) facing h, stopped, the camera behind you */
   standAt(x: number, z: number, h: number): void;
@@ -168,10 +168,13 @@ export class GunBenchStand {
     return true;
   }
 
-  /** Each frame: the screen, the gun in the vise, and while the bench is open the camera close on it. */
+  /** Each frame: the screen, the bench's lamp as you come and go, the gun in the vise, and while the bench is open the camera close on it. */
   update(camera: THREE.PerspectiveCamera) {
     this.settle();
     this.screen.update();
+    const { player, game } = this.g,
+      you = game.inCar && game.pcar ? game.pcar : player; // driving off from the bench takes its lamp out too
+    this.g.view3d.near(Math.hypot(you.x - GUN_BENCH.x, you.z - GUN_BENCH.z));
     this.g.view3d.draw(this.bench.shown, this.bench.weapon, this.g.now());
     if (this.bench.isOpen) this.g.view3d.placeCamera(camera);
   }
