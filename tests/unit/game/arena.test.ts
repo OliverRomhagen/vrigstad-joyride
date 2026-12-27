@@ -414,4 +414,51 @@ describe('arena', () => {
     expect(wild.n).toBeGreaterThan(sharp.n * 1.8); // quicker to fire
     expect(sharp.miss).toBeLessThan(wild.miss / 2); // truer
   });
+
+  it('aims a moment before each shot, standing, with the warning up, and a hit then spoils it', () => {
+    const { arena, commands, shots, people } = setup();
+    commands.execute('arena');
+    commands.execute('spawn halmgubbe 1 100 1');
+    const f = people[0].fighter!;
+    let steps = 0;
+    while (f.aimS === 0 && steps++ < 60 * 6) arena.step(1 / 60);
+    expect(f.aimS).toBeGreaterThan(0);
+    expect(shots).toHaveLength(0); // the warning comes first
+    const x = people[0].x;
+    for (let i = 0; i < 6; i++) arena.step(1 / 60);
+    expect(people[0].x).toBe(x); // planted while he aims
+    for (let i = 0; i < 60 * 0.3; i++) arena.step(1 / 60);
+    expect(shots).toHaveLength(1);
+    while (f.aimS === 0 && steps++ < 60 * 12) arena.step(1 / 60);
+    damageFighter(f, 1); // hit while aiming
+    for (let i = 0; i < 60 * 0.5; i++) arena.step(1 / 60);
+    expect(shots).toHaveLength(1); // no second shot from that aim
+  });
+
+  it('plays a finished round again on the same course with the same squad, and offers E for it only once it is over', () => {
+    const { arena, commands, health, people } = setup();
+    expect(commands.execute('arena again')).toMatchObject({ code: 'no-round' });
+    commands.execute('arena challenge');
+    commands.execute('spawn wall 0 -5 0');
+    commands.execute('spawn halmgubbe 0.5 150 0.4');
+    commands.execute('spawn halmgubbe');
+    expect(arena.canPlayAgain).toBe(false);
+    damageFighter(people[0].fighter!, 150);
+    arena.step(1 / 60);
+    expect(arena.botsUp).toBe(1);
+    health.hp = 0;
+    arena.downYou();
+    expect(arena.canPlayAgain).toBe(true);
+    commands.execute('arena again');
+    expect(arena.challenge).toBe('running');
+    expect(arena.roundTime).toBe(0);
+    expect(health.hp).toBe(100);
+    expect(arena.obstacles.items).toHaveLength(1);
+    expect(people).toHaveLength(2);
+    expect(people[0].fighter).toMatchObject({ hp: 150, hpMax: 150, staysDown: true });
+    expect(arena.botsUp).toBe(2);
+    commands.execute('arena again'); // and again, without the course growing
+    expect(people).toHaveLength(2);
+    expect(arena.obstacles.items).toHaveLength(1);
+  });
 });

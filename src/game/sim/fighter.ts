@@ -15,6 +15,11 @@ export const Team = {
 export type Team = (typeof Team)[keyof typeof Team];
 
 export const FIGHTER = {
+  /**
+   * before each shot one plants their feet and aims this long (s), a mark over them warning of it: time to duck behind
+   * cover, where the ball then goes, or to hit them first, which spoils it
+   */
+  AIM_S: 0.3,
   /** a training dummy's health: the player's own HP_MAX (health.ts), so its bar reads as yours would (HP) */
   DUMMY_HP: 100,
   /**
@@ -49,6 +54,8 @@ export interface Fighter {
   flinchS: number;
   /** once utslagen they stay down, out of the fight for good: the arena's challenge, where a round is won by downing all */
   staysDown: boolean;
+  /** s left of their aim before they fire, which a mark over them warns of; 0 when not aiming */
+  aimS: number;
 }
 
 export const newFighter = (team: Team, hpMax: number, staysDown = false): Fighter => ({
@@ -58,6 +65,7 @@ export const newFighter = (team: Team, hpMax: number, staysDown = false): Fighte
   outS: 0,
   flinchS: 0,
   staysDown,
+  aimS: 0,
 });
 
 /** Whether they are utslagen: down, and taking no hits until they are up again. */

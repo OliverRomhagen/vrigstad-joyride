@@ -14,6 +14,8 @@ export const INTERACTION_RANK = {
   WAND: 100,
   /** inside a safehouse, E takes you out */
   INSIDE: 200,
+  /** a challenge round over in the arena: E plays it again, before the range's table and gateway behind you */
+  ARENA_AGAIN: 250,
   /** a screen is open (the menu plate, the garage, the pause menu): the prompt waits, and E closes only the menu plate */
   MENU: 300,
   /** up on a bass box you man (lab crews): E gets you down */

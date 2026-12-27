@@ -21,7 +21,7 @@ import { type Command, type Commands, refuse } from './commands';
 import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
-import { isDown, KNOCKDOWN, type Knockdown, knockDown } from './sim/knockdown';
+import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import { NavGrid } from './sim/nav-grid';
 import { type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
 import { aimAt, MUZZLE_M, WeaponId } from './sim/shots';
@@ -142,6 +142,8 @@ const MAX_HP = 1000;
 /** the word that ends the arena, `arena off`, and the one that starts a challenge round, `arena challenge` */
 const ARENA_OFF = 'off';
 const ARENA_CHALLENGE = 'challenge';
+/** the word that plays the last challenge round again, on the same course with the same squad: `arena again` */
+const ARENA_AGAIN = 'again';
 
 /** How a challenge round stands. */
 const ChallengeState = {
@@ -162,6 +164,7 @@ const ARENA_REFUSAL = {
   FULL: 'full',
   OFF_GROUNDS: 'off-grounds',
   HALF_A_PLACE: 'half-a-place',
+  NO_ROUND: 'no-round',
 } as const;
 
 /** what the gun club says as it lends you the pickadoll for Halmgubben, and when he goes down */
@@ -298,6 +301,9 @@ export class Arena {
   private readonly blockByObstacle = new Map<Obstacle, number>();
   /** the paths planned this step (SEARCHES_PER_STEP) */
   private searches = 0;
+  /** the course and squad spawned for the challenge round, which `arena again` spawns again */
+  private readonly courseObstacles: { kind: ObstacleKind; x: number; z: number; yaw: number }[] = [];
+  private readonly courseBots: { mobility: number; hp: number; accuracy: number | null; aggression: number }[] = [];
   /** the challenge round, or null for the free arena */
   private round: ChallengeState | null = null;
   /** how long the round has run (s) */
@@ -326,8 +332,8 @@ export class Arena {
         'Puts you on foot on the grounds with the pickadoll lent. No traffic, people or police while it is on; ' +
         'arena off, or walking off its grounds, brings the village back. spawn puts targets and obstacles on it. ' +
         'arena challenge starts a round on cleared grounds: those you down stay down, and it is won when all are, lost ' +
-        'when they down you.',
-      examples: ['arena', 'arena challenge', 'arena off'],
+        'when they down you. arena again plays the last round again, on the same course with the same squad.',
+      examples: ['arena', 'arena challenge', 'arena again', 'arena off'],
       run: words => {
         const word = words[0]?.toLowerCase();
         if (word === ARENA_OFF) {
@@ -338,6 +344,13 @@ export class Arena {
         if (!g.game.started) return refuse(ARENA_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.inRoom) return refuse(ARENA_REFUSAL.IN_ROOM, 'The arena is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
+        if (word === ARENA_AGAIN) {
+          if (!this.isOn || this.round === null)
+            return refuse(ARENA_REFUSAL.NO_ROUND, 'No challenge round to play again: arena challenge.');
+          this.start();
+          this.playAgain();
+          return 'The round again, on the same course.';
+        }
         this.start();
         if (word === ARENA_CHALLENGE) {
           this.beginRound();
@@ -413,6 +426,23 @@ export class Arena {
     return this.round;
   }
 
+  /** how long the challenge round has run, or ran (s) */
+  get roundTime() {
+    return this.roundS;
+  }
+
+  /** how many Halmgubbar are still up in a challenge round: those downed for good don't count */
+  get botsUp() {
+    let up = 0;
+    for (const b of this.bots) if (!isUtslagen(b.n.fighter!)) up++;
+    return up;
+  }
+
+  /** Whether E plays the round again: one is over, won or lost. */
+  get canPlayAgain() {
+    return this.isOn && (this.round === ChallengeState.WON || this.round === ChallengeState.LOST);
+  }
+
   /**
    * Your health is gone. In the arena you go down where you stand, and get up whole a while later; in a challenge round
    * that loses it. True when the arena has taken it, so the village's Däckad! (actions.ts) doesn't move you away.
@@ -427,9 +457,27 @@ export class Arena {
     return true;
   }
 
-  /** A challenge round on cleared grounds: the Halmgubbar spawned from now stay down once downed. */
-  private beginRound() {
+  /** The last round again: cleared grounds, the same course and squad, you up and whole. */
+  private playAgain() {
     const { g } = this;
+    if (this.youDownS > 0) this.getUp();
+    if (isDown(g.knockdown)) standUp(g.knockdown);
+    this.beginRound(true);
+    for (const o of this.courseObstacles) this.obstacles.add(o.kind, o.x, o.z, o.yaw, g.groundAt(o.x, o.z));
+    this.syncBlocks();
+    for (const b of this.courseBots) this.spawnBot(b.mobility, b.hp, b.accuracy, b.aggression, false);
+  }
+
+  /**
+   * A challenge round on cleared grounds: the Halmgubbar spawned from now stay down once downed. A new one forgets the
+   * last one's course, which its spawns then lay out anew; one played again keeps it
+   */
+  private beginRound(isAgain = false) {
+    const { g } = this;
+    if (!isAgain) {
+      this.courseObstacles.length = 0;
+      this.courseBots.length = 0;
+    }
     while (this.bots.length) g.crowd.removeFighter(this.bots.pop()!.n);
     this.clearObstacles();
     this.round = ChallengeState.RUNNING;
@@ -494,6 +542,7 @@ export class Arena {
         if (Math.hypot(x - ARENA.x, z - ARENA.z) > edge)
           return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
         this.obstacles.add(kind, x, z, yaw, g.groundAt(x, z));
+        if (this.round !== null) this.courseObstacles.push({ kind, x, z, yaw });
         this.syncBlocks();
         return `A ${kind} on the grounds.`;
       },
@@ -518,7 +567,8 @@ export class Arena {
   }
 
   /** One more Halmgubbe on the grounds: those there already walk to their new spots in the rows. */
-  private spawnBot(mobility: number, hp: number, accuracy: number | null, aggression: number) {
+  private spawnBot(mobility: number, hp: number, accuracy: number | null, aggression: number, isNew = true) {
+    if (isNew && this.round !== null) this.courseBots.push({ mobility, hp, accuracy, aggression });
     const count = this.bots.length + 1,
       home = homeOf(count - 1, count),
       staysDown = this.round === ChallengeState.RUNNING;
@@ -625,6 +675,8 @@ export class Arena {
     while (this.bots.length) this.g.crowd.removeFighter(this.bots.pop()!.n);
     this.clearObstacles(); // or they would stand in the village, unseen, still in the way
     this.round = null;
+    this.courseObstacles.length = 0;
+    this.courseBots.length = 0;
     if (this.youDownS > 0) this.getUp();
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
     g.weapons.putBack();
@@ -701,7 +753,8 @@ export class Arena {
     let next: Bot | null = null;
     for (const b of this.bots) if (b.readyS > 0 && (!next || b.readyS > next.readyS)) next = b;
     if (!next) return;
-    this.fire(next);
+    next.readyS = 0;
+    next.n.fighter!.aimS = FIGHTER.AIM_S; // he fires once it runs out (aimBot)
     this.squadGapS = BOT_SQUAD_GAP_S;
   }
 
@@ -747,6 +800,12 @@ export class Arena {
     const { g } = this,
       { n } = b;
     if (b.accuracy === null) return;
+    const f = b.n.fighter!;
+    if (f.aimS > 0) {
+      f.aimS = this.isOpenFire ? Math.max(0, f.aimS - dt) : 0; // you down, gone or the round over: he lowers his gun
+      if (f.aimS === 0 && this.isOpenFire) this.fire(b); // where you are now: behind cover, it meets the cover
+      return;
+    }
     b.fireS -= dt;
     const px = g.player.x,
       pz = g.player.z,
@@ -780,6 +839,7 @@ export class Arena {
       b.path.length = 0; // knocked somewhere new: a fresh way back once he is up
       b.readyS = 0;
       b.isStrafing = false;
+      f.aimS = 0; // a hit spoils his aim
       if (b.accuracy !== null) b.fireS = Math.max(b.fireS, b.reactS / 2); // a hit puts him off his aim a while
       return; // lying, or still stumbling from the last hit
     }
@@ -792,7 +852,7 @@ export class Arena {
     b.isReturning = back > (b.isReturning ? DUMMY_HOME_M : DUMMY_BACK_M);
     if (b.isReturning && !wasReturning) b.path.length = 0; // off his spot again: a way from where he is now
     let want = Math.atan2(this.g.player.x - n.x, -(this.g.player.z - n.z)); // facing you
-    b.isStrafing = !b.isReturning && b.mobility > 0;
+    b.isStrafing = !b.isReturning && b.mobility > 0 && f.aimS <= 0;
     this.aimBot(b, dt, !b.isReturning); // he shoots from his spot, not walking back to it
     if (b.isReturning) want = this.walkBack(b, spotX, b.homeZ, dt) ?? want;
     else if (Math.abs(n.x - b.homeX - b.off) > STRAFE_SLIP_M) {
@@ -803,7 +863,7 @@ export class Arena {
         b.isReturning = true;
         b.path.length = 0;
       } else b.dir = -b.dir;
-    } else this.strafe(b, dt);
+    } else if (f.aimS <= 0) this.strafe(b, dt); // aiming, he stands
     n.h = wrap(n.h + wrap(want - n.h) * Math.min(1, dt * DUMMY_TURN_K));
   }
 

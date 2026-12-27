@@ -1,5 +1,5 @@
-// What shows over a fighter (sim/fighter.ts): a thin health bar once they have been hit, and, while they are utslagen,
-// little birds going round their head. Sprites in the scene, as the adopt heart is, so they shrink with distance and hide
+// What shows over a fighter (sim/fighter.ts): a thin health bar once they have been hit, while they are utslagen little
+// birds going round their head, and while they aim, a gold "!" that grows as the shot comes. Sprites in the scene, as the adopt heart is, so they shrink with distance and hide
 // behind walls with the one they're over. No numbers: the bar shows the hits piling up, not a meter to read.
 import * as THREE from 'three';
 import type { Npc } from '#game/pedestrians';
@@ -13,6 +13,8 @@ const BIRDS = 3,
   BIRD_M = 0.32,
   BIRD_R_M = 0.42, // how many birds, their size and how far from the head they circle (m)
   BIRD_TURN_S = 1.4; // one round (s)
+const WARN_Y_M = 2.6, // the aim's "!": its middle over a standing fighter's feet, over the bar (m)
+  WARN_M = [0.5, 0.8] as const; // its size as the aim starts and as he fires (m)
 const HEAD_Y_M = 1.75, // over a fighter standing, still utslagen: the head (m)
   LYING_Y_M = 0.45; // over one lying, as the ragdoll leaves them
 
@@ -28,6 +30,7 @@ interface Marks {
   back: THREE.Sprite;
   fill: THREE.Sprite;
   birds: THREE.Sprite[];
+  warn: THREE.Sprite;
 }
 
 /** A flat sprite material drawn once on a canvas: the HUD's colours, not the scene's light. */
@@ -84,6 +87,25 @@ export class FighterMarks {
     },
     true,
   );
+  // a gold disc with a dark "!": the HUD's gold, which no paint or straw in the arena is, so it reads as a warning
+  private readonly warnMat = canvasMaterial(
+    32,
+    32,
+    g => {
+      g.fillStyle = '#1c1a18';
+      g.beginPath();
+      g.arc(16, 16, 15, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#f2b632';
+      g.beginPath();
+      g.arc(16, 16, 12.5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#1c1a18';
+      g.fillRect(14, 7, 4, 12);
+      g.fillRect(14, 22, 4, 4);
+    },
+    true,
+  );
   private readonly at = new THREE.Vector3();
 
   constructor(g: FighterMarksDeps) {
@@ -108,19 +130,20 @@ export class FighterMarks {
     const { scene } = this.g,
       back = new THREE.Sprite(this.backMat),
       fill = new THREE.Sprite(this.fillMat),
-      birds = Array.from({ length: BIRDS }, () => new THREE.Sprite(this.birdMat));
+      birds = Array.from({ length: BIRDS }, () => new THREE.Sprite(this.birdMat)),
+      warn = new THREE.Sprite(this.warnMat);
     back.renderOrder = 1;
     fill.renderOrder = 2; // over its back
-    for (const s of [back, fill, ...birds]) {
+    for (const s of [back, fill, warn, ...birds]) {
       s.visible = false;
       scene.add(s);
     }
     for (const b of birds) b.scale.setScalar(BIRD_M);
-    return { back, fill, birds };
+    return { back, fill, birds, warn };
   }
 
   private drop(m: Marks) {
-    for (const s of [m.back, m.fill, ...m.birds]) this.g.scene.remove(s);
+    for (const s of [m.back, m.fill, m.warn, ...m.birds]) this.g.scene.remove(s);
   }
 
   private place(n: Npc, m: Marks, nowS: number) {
@@ -129,6 +152,14 @@ export class FighterMarks {
       isOut = f.outS > 0,
       showsBar = !isOut && !n.down && f.hp < f.hpMax;
     m.back.visible = m.fill.visible = showsBar;
+    m.warn.visible = f.aimS > 0 && !isOut;
+    if (m.warn.visible) {
+      // grows towards the shot, so its size says how soon; with less motion it holds the larger size
+      const k = this.calm ? 1 : 1 - Math.min(1, f.aimS / FIGHTER.AIM_S),
+        size = (WARN_M[0] + (WARN_M[1] - WARN_M[0]) * k) * n.scale;
+      m.warn.position.set(n.x, this.g.groundAt(n.x, n.z) + WARN_Y_M * n.scale, n.z);
+      m.warn.scale.set(size, size, 1);
+    }
     for (const b of m.birds) b.visible = isOut;
     if (showsBar) {
       // where the rules have him, not his drawn model: asking for that would take him out of the instanced crowd for as
