@@ -6,10 +6,10 @@ import type { BoxPart } from '#game/box-part';
 // A face a few millimetres off the other is enough at the distances people and animals are seen from.
 
 /**
- * faces closer than this count as flush (m): half a millimetre already flickers past about 40 m. Well clear of a 1 mm
- * gap, which counts as apart and which rounding would otherwise put on either side of a 1 mm limit
+ * faces closer than this count as flush (m): half a millimetre already flickers past about 40 m. Between 0.5 mm and
+ * 1 mm, so rounding can't put a gap of either on the wrong side: every 0.5 mm gap is flush and every 1 mm gap apart
  */
-const FLUSH_M = 0.0005;
+const FLUSH_M = 0.0008;
 /** an overlap smaller than this, of the part you can see, is too small to notice (m²): 2 cm² */
 const NOTICED_M2 = 2e-4;
 /** a bottom face this near the model's foot stands on the ground (m) */

@@ -41,4 +41,14 @@ describe('no two faces of a model lie flush in different colours', () => {
     const movedBack: BoxPart = [collar[0], collar[1], collar[2], collar[3], collar[4], 0.025, collar[6]];
     expect(flushFaces([movedBack, head])).toEqual([]);
   });
+
+  it('counts a 0.5 mm gap as flush, and a 1 mm gap as apart', () => {
+    // the old spinner's gap: a smaller box 0.5 mm shallower than the one it sits in, so their front faces are 0.5 mm
+    // apart, and their back faces too
+    const face: BoxPart = [0.1, 0.1, 0.012, 0, 0.5, 0, '#c9a24a'],
+      halfMm: BoxPart = [0.06, 0.06, 0.011, 0, 0.5, 0, '#222222'],
+      oneMm: BoxPart = [0.06, 0.06, 0.01, 0, 0.5, 0, '#222222'];
+    expect(flushFaces([face, halfMm]).map(found => found.slice(0, 2))).toEqual(['z-', 'z+']);
+    expect(flushFaces([face, oneMm])).toEqual([]);
+  });
 });
