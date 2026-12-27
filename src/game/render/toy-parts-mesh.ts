@@ -151,7 +151,7 @@ export const PART_LOOKS: Readonly<Record<string, PartLook>> = {
           [0.24, 0.025, 0.012, 0, 0, 0, DARK],
           [0.04, 0.026, 0.013, -0.14, 0, 0, '#ff7a1a'], // orange tips
           [0.04, 0.026, 0.013, 0.14, 0, 0, '#ff7a1a'],
-          [0.035, 0.035, 0.035, 0, 0, -0.012, '#b8902e'], // brass spinner
+          [0.035, 0.035, 0.035, 0, 0, -0.014, '#b8902e'], // brass spinner, its back 2.5 mm inside the blades' so the two don't flicker
         ],
         at: [0, 0, -0.13],
         axis: SpinAxis.Z,

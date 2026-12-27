@@ -21,4 +21,10 @@ describe('no two faces lie flush in different colours', () => {
   it("in each RC toy part's look", () => {
     for (const [id, look] of Object.entries(looks)) expect(flushFaces(look.pieces), id).toEqual([]);
   });
+  // a propeller's blades, tips and spinner turn as one, in their own frame: checked among themselves
+  it("in each RC toy part's spinning pieces", () => {
+    for (const [id, look] of Object.entries(looks))
+      for (const [i, spin] of (look.spins ?? []).entries())
+        expect(flushFaces(spin.pieces), `${id} spin ${i}`).toEqual([]);
+  });
 });
