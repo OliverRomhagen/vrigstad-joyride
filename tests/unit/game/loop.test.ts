@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CarMode, newCar } from '#game/cars';
+import { EmoteId } from '#game/emotes';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
 import { OUT_OF_REACH_M } from '#game/player';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
@@ -373,7 +374,7 @@ describe('GameLoop', () => {
     frame(STEP_S * 2750); // two steps and three quarters: from 1 to 2
     expect(walk.mock.lastCall?.[0]).toBeCloseTo(1.75);
 
-    const begun = { id: 'dance', t: 0 };
+    const begun = { id: EmoteId.DANCE, t: 0 };
     (player as { emote: object | null }).emote = begun;
     frame(STEP_S * 2900); // 0.9 of the way to the next step, and none since it began: drawn at its start, not before it
     expect(emote.mock.lastCall?.[1]).toBe(0);
