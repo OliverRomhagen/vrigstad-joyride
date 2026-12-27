@@ -722,35 +722,35 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => (await state(page)).knallen, { timeout: 30000 })
       .toMatchObject({ night: true, activity: 'camp', draugr: { state: expect.not.stringMatching(/^away$/) } });
-    // his disguise (#2444): stood near him and looking at him he stays himself; with the camera turned away he becomes a
-    // tree, which checks that his sight test reads the real camera
+    // his disguise (#2444) changes him only while nobody sees him: check that the sight test it asks reads the real camera
     await page.locator('#devcon input').fill('go knallen');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    // `go knallen` stands you 20 m from him, facing him: his sight test, the one his disguise asks, sees him
+    await expect.poll(async () => (await state(page)).knallen.draugr.seen).toBe(true);
     // the pointer lock is taken away (see beforeEach), so a drag turns the camera: a tenth of a turn at a time until he
-    // is behind you, wherever he started, and then held there. Turning on past him would bring him back into view and
-    // cut his creep to a tree short, which at CI's few frames a second it always did
+    // is behind you, wherever he stands, and then his sight test no longer sees him, which checks that it reads the
+    // real camera. Waiting for him to become a tree takes too long in CI: at a frame a second there, his walk out of
+    // the lantern's light alone takes minutes
     await expect
       .poll(
         async () => {
           const s = await state(page),
             d = s.knallen.draugr;
-          if (d.disguised) return true;
           // the camera looks along (sin yaw, −cos yaw), as a heading; how far off that he stands, seen from you (rad, 0 to π)
           const a = Math.atan2(d.x - s.x, s.z - d.z) - s.yaw,
             off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-          if (off < 2.4) {
-            await page.mouse.move(40, 180);
-            await page.mouse.down();
-            await page.mouse.move(145, 180, { steps: 4 });
-            await page.mouse.up();
-          }
-          return false;
+          if (off > 2.4) return d.seen;
+          await page.mouse.move(40, 180);
+          await page.mouse.down();
+          await page.mouse.move(145, 180, { steps: 4 });
+          await page.mouse.up();
+          return true;
         },
         { timeout: 60000, intervals: [1000] },
       )
-      .toBe(true);
+      .toBe(false);
     expect(errors).toEqual([]);
   });
 

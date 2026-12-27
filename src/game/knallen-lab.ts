@@ -72,7 +72,8 @@ export interface KnallenReport {
   stop: RoundStop | null;
   night: boolean;
   knallen: Spot;
-  draugr: { state: DraugrState; x: number; z: number; caught: boolean; disguised: boolean };
+  /** `seen`: whether anyone's camera sees him now, by the same test his disguise asks (asked afresh on each read) */
+  draugr: { state: DraugrState; x: number; z: number; caught: boolean; disguised: boolean; seen: boolean };
   stops: RoundStop[];
 }
 
@@ -98,11 +99,7 @@ export class KnallenLab {
       woods: woodsAt(forests, CAMP) ?? [],
       collide: g.collide,
       trees: g.trees,
-      seen: (x, z) => {
-        _seenAt.x = x;
-        _seenAt.z = z;
-        return seenByAny(g.views(), _seenAt, SEEN_FAR_M, g.clearLine);
-      },
+      seen: (x, z) => this.seenAt(x, z),
       canHide: (x, z) => this.canStand(x, z) && !(this.g.roads.nearestRoad(x, z).d < PATH_CLEAR_M),
       standing: g.treeStanding,
     });
@@ -152,6 +149,13 @@ export class KnallenLab {
     return { x: pose.x + MEET_DAY_M, z: pose.z + MEET_DAY_M, h: -Math.PI / 4, name: `Knallen, at ${at}` };
   }
 
+  // whether anyone's camera sees (x, z) now: in their view, near enough in the dark, and with a clear line to it
+  private seenAt(x: number, z: number) {
+    _seenAt.x = x;
+    _seenAt.z = z;
+    return seenByAny(this.g.views(), _seenAt, SEEN_FAR_M, this.g.clearLine);
+  }
+
   get report(): KnallenReport {
     const { pose } = this,
       d = this.stalker.draugr;
@@ -160,7 +164,14 @@ export class KnallenLab {
       stop: pose.stop,
       night: pose.night,
       knallen: { x: pose.x, z: pose.z },
-      draugr: { state: d.state, x: d.x, z: d.z, caught: d.state === DraugrState.GONE, disguised: d.disguise >= 0 },
+      draugr: {
+        state: d.state,
+        x: d.x,
+        z: d.z,
+        caught: d.state === DraugrState.GONE,
+        disguised: d.disguise >= 0,
+        seen: this.seenAt(d.x, d.z),
+      },
       stops: this.stops,
     };
   }
