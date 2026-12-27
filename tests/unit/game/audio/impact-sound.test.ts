@@ -57,6 +57,28 @@ describe('ImpactSound', () => {
     expect(played.map(p => p.id)).toEqual(['crash', 'crash-glass']);
   });
 
+  it('breaks an RC car as a toy, not a car, whichever of the two is the toy', () => {
+    const { played, sound, wait } = impactsOf();
+    const toy = { x: 0, z: 0, v: 6, T: { toy: true as const } },
+      car = { x: 3, z: 0, v: 10 };
+    sound.crash(toy, null, 6, NOSE);
+    wait(1);
+    sound.crash(car, toy, 12, { x: 1, z: 0 });
+    expect(played.map(p => p.id)).toEqual(['crash-toy', 'crash-toy']);
+    expect(played[0].hardness).toBeCloseTo(0.5); // as hard as a toy can break from 12 m/s
+    expect(played[1].hardness).toBe(1);
+  });
+
+  it('breaks a flying toy where it hit, and splashes one into the water', () => {
+    const { played, sound } = impactsOf();
+    sound.toyBroke(5, 3, 1, 9, false);
+    sound.toyBroke(6, 0, 1, 3, true);
+    expect(played).toEqual([
+      { id: 'crash-toy', hardness: 0.75, at: { x: 5, y: 3, z: 1 } },
+      { id: 'splash-toy', hardness: 0.25, at: { x: 6, y: 0, z: 1 } },
+    ]);
+  });
+
   it('keeps a car scraping along a wall from crashing every step', () => {
     const { played, sound, wait } = impactsOf();
     const car = { x: 0, z: 0, v: 5 };

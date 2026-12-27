@@ -92,6 +92,19 @@ describe('rc plane: flying', () => {
   });
 });
 
+describe('rc plane: the rudder', () => {
+  it('swings the nose flat on Q/E, slower than a banked turn, with the wings level', () => {
+    const ruddered = thrown(),
+      banked = thrown(),
+      h = ruddered.h;
+    fly(ruddered, { ...LEVEL, rudder: 1 }, 2);
+    fly(banked, { ...LEVEL, bank: 1 }, 2);
+    expect(ruddered.h - h).toBeGreaterThan(1);
+    expect(ruddered.h - h).toBeLessThan(banked.h - h);
+    expect(Math.abs(ruddered.roll)).toBeLessThan(1e-6);
+  });
+});
+
 describe('rc plane: coming down', () => {
   it('glides down with the motor off and the stick let go, and lands on its wheels', () => {
     const p = thrown();

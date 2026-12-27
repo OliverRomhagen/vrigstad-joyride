@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FitDrive, fitOf } from '#game/sim/toy-fits';
-import { MUZZLE_AT } from '#game/sim/toy-guns';
+import { HELI_GUNS, PLANE_GUNS } from '#game/sim/toy-guns';
 import { MOUNTS, TOY_PARTS, ToyMotion, ToyPartKind, ToySlot } from '#game/sim/toy-parts';
 
 const chassis = TOY_PARTS.filter(p => p.kind === ToyPartKind.CHASSIS);
@@ -19,14 +19,17 @@ describe('toy fits', () => {
     }
   });
 
-  it('put a flying chassis’s guns where they fire from, and only on the mounts it has', () => {
-    for (const c of chassis.filter(p => p.motion === ToyMotion.FLIES))
+  it('put a flying or hovering chassis’s guns where they fire from, and only on the mounts it has', () => {
+    for (const c of chassis.filter(p => p.motion !== ToyMotion.ROLLS)) {
+      const mounts = c.motion === ToyMotion.HOVERS ? HELI_GUNS : PLANE_GUNS;
       MOUNTS.forEach((slot, i) => {
         const fit = fitOf(c.id, slot);
-        if (i < c.mounts) expect(fit?.at).toEqual(MUZZLE_AT[slot]);
+        if (i < c.mounts) expect(fit?.at).toEqual(mounts.muzzles[slot]);
         else expect(fit, `${c.id} ${slot}`).toBeNull();
       });
+    }
     expect(fitOf('glider', ToySlot.LEFT_MOUNT)).toBeNull();
+    expect(fitOf('heli', ToySlot.RIGHT_MOUNT)).not.toBeNull();
   });
 
   it('raise a propeller on a stand where the body is low, clear of the ground', () => {
