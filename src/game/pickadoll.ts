@@ -174,11 +174,11 @@ const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   BOX_AIM_NARROW_K = 0.45, // a phone held upright: you stay in the picture, at its left edge
   BOX_AIM_UP_M = 2.1,
   BOX_AIM_BACK_M = 3.6;
-// the number keys, 1 to 9: each takes the slice in that place on the wheel, counted from the top clockwise, as the
-// `slot` command counts
-const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({
-  codes: ['Digit' + (i + 1), 'Numpad' + (i + 1)],
-  label: String(i + 1),
+// the number keys, 1 to 9 and then 0 for the tenth, as they run along the keyboard: each takes the slice in that place
+// on the wheel, counted from the top clockwise, as the `slot` command counts (0 is its 10)
+const SLOT_KEYS = Array.from({ length: 10 }, (_k, i) => ({
+  codes: ['Digit' + ((i + 1) % 10), 'Numpad' + ((i + 1) % 10)],
+  label: String((i + 1) % 10),
 }));
 // each ammo's icon, beside its name on the ammo button, so a glance tells which one is loaded: Lucide, as in the wiki
 const AMMO_ICONS: Record<AmmoId, LucideIcon> = {

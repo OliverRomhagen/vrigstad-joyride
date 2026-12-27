@@ -36,6 +36,8 @@ export interface WorkshopTool {
    * version. It stays in the Tab order, so the focus stays on it once pressed.
    */
   disabled?(): boolean;
+  /** why there is nothing to do while it's disabled: its description then, in place of `help` */
+  whyDisabled?: string;
   /** The label's language, when it isn't English: on the label alone, as the help is English. */
   lang?: string;
 }
@@ -396,11 +398,13 @@ export class WorkshopScreen<T extends string, S extends string> {
           `<button type="button" class="g-close" data-act="${esc(l.id)}"${l.lang ? ` lang="${esc(l.lang)}"` : ''}${l.disabled?.() ? ` aria-disabled="true" aria-describedby="${this.live.id}"` : ''}>${esc(l.label)}</button>`,
       )
       .join('');
+    // each tool is described by a hidden line, so a greyed one says why it is, not only that it's dimmed
     const tools = (this.g.tools ?? [])
-      .map(
-        t =>
-          `<button type="button" class="g-tool" data-act="${esc(t.id)}" title="${esc(t.help)}"${t.disabled?.() ? ' aria-disabled="true"' : ''}>${t.lang ? `<span lang="${esc(t.lang)}">${esc(t.label)}</span>` : esc(t.label)}</button>`,
-      )
+      .map(t => {
+        const off = !!t.disabled?.(),
+          whyId = `${this.live.id}-${t.id}`;
+        return `<button type="button" class="g-tool" data-act="${esc(t.id)}" title="${esc(t.help)}" aria-describedby="${esc(whyId)}"${off ? ' aria-disabled="true"' : ''}>${t.lang ? `<span lang="${esc(t.lang)}">${esc(t.label)}</span>` : esc(t.label)}</button><span class="g-sr" id="${esc(whyId)}">${esc(off ? (t.whyDisabled ?? t.help) : t.help)}</span>`;
+      })
       .join('');
     this.view.innerHTML = `
 <header class="g-top"><div class="g-sign">${esc(sign.title)}<small>${esc(sign.sub)}</small></div><div class="g-car plate"><b>${esc(this.g.subject())}</b></div>${till ? `<div class="g-kr plate">${fmtKr(till.kr())}</div>` : ''}</header>
