@@ -21,7 +21,7 @@ import type { GameState } from './state';
  */
 export const ARENA = { x: 620, z: 50 };
 /** how far north of Halmgubben the arena puts you, facing him (m) */
-const START_BACK_M = 12;
+const START_BACK_M = 8;
 /** walking further than this from the arena's middle ends it, and the village comes back (m) */
 const ARENA_GROUNDS_M = 45;
 /** Halmgubben faces north, towards where you start */

@@ -1014,10 +1014,9 @@ test.describe('game (index.html)', () => {
       .poll(async () => (await state(page)).arena, { timeout: 60_000 })
       .toMatchObject({ on: true, traffic: 0, people: 0, fighter: { hp: 100, outS: 0 } });
     await expect.poll(async () => (await state(page)).held).toBe('pickadoll');
-    // the trigger held: gegga flies at him (whether it lands depends on the aim, which this doesn't check)
-    const before = (await state(page)).pickadoll.fired;
+    // the trigger held: the mode faces you at him, so the gegga lands and takes his health
     await page.keyboard.down('KeyX');
-    await expect.poll(async () => (await state(page)).pickadoll.fired).toBeGreaterThan(before);
+    await expect.poll(async () => (await state(page)).arena.fighter.hp, { timeout: 30_000 }).toBeLessThan(100);
     await page.keyboard.up('KeyX');
     await page.keyboard.press('Backquote');
     await page.locator('#devcon input').fill('arena off');
