@@ -116,12 +116,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in the arena with the pickadoll lent: no traffic, people or police, and Halmgubben to shoot',
     showcase: true,
   },
-  // the arena at a harder setting, as a macro of spawns: four Halmgubbar, from one standing still to one strafing at a
-  // jog with twice the health
+  // the arena at a harder setting, as a macro of spawns: a course of two straw bales and a plank wall, then four
+  // Halmgubbar among them, from one standing still to one strafing at a jog with twice the health
   {
     name: 'arena-squad',
-    lines: 'arena; spawn halmgubbe 0; spawn halmgubbe 0.4; spawn halmgubbe 0.7; spawn halmgubbe 1 200',
-    help: 'in the arena against four Halmgubbar, from one standing still to one strafing quick and taking twice as much',
+    lines:
+      'arena; spawn bale -6 -2.5; spawn bale 6 -2.5; spawn wall 0 -1 90; ' +
+      'spawn halmgubbe 0; spawn halmgubbe 0.4; spawn halmgubbe 0.7; spawn halmgubbe 1 200',
+    help: 'in the arena against four Halmgubbar among straw bales and a plank wall, from one standing still to one strafing quick and taking twice as much',
   },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
   {

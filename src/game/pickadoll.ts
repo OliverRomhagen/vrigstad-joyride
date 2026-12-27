@@ -403,6 +403,8 @@ export interface PickadollDeps {
   > | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
+  /** the model of the box placed while you play with this handle (an arena's bale or wall), which a splat sticks to, so it goes with it */
+  blockMesh?(handle: number): Object3D | null;
   /** a shot from `weapon` met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
   hitTarget(i: number, x: number, y: number, z: number, weapon: WeaponId): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
@@ -2419,7 +2421,12 @@ export class Pickadoll {
           pushNs * KNOCKBACK_UP_SHARE,
           hit.dz * pushNs,
         );
-    } else if (splat) fx.splat(hit, splatM, colour, s.seed);
+    } else if (splat) {
+      // a box placed while you play keeps the mark on its model, which takes it away with it: not left in the air
+      const block = hit.kind === HitKind.WALL && hit.target >= 0 ? this.g.blockMesh?.(hit.target) : null;
+      if (block) fx.splatOn(block, hit, splatM, colour, s.seed);
+      else fx.splat(hit, splatM, colour, s.seed);
+    }
     // a stream with a flare of its own (a bass box's) ticks at most once a FLARE_MARK_S, and its shards not at all: held
     // on someone, twenty a second would be a chime's run
     if ((person || car) && s.isMine && !s.isShard && (!s.flare || this.flareMarkS <= 0)) {

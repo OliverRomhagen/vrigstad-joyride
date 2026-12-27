@@ -5,17 +5,21 @@
 // turns to face you. Each one spawned has his own mobility (standing still, or strafing his lane) and health, so a macro
 // of spawns is a scenario, at its own difficulty: the `arena` mode and its gateway run one. `arena off`, the gateway
 // again or walking off the grounds end it, and the village comes back. Enemies that shoot back and fight, obstacles and
-// waves come later, as kinds of their own on the same fighter.
+// waves come later, as kinds of their own on the same fighter. `spawn bale` and `spawn wall` put obstacles on the grounds
+// (sim/obstacles.ts), which stop you, them and the shots, and which they walk round on paths from a grid over the
+// grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets.
 // Plain data and rules, no three.js or DOM: render/fighter-marks.ts draws the health bar and the birds.
 
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import type { Look } from './appearance-colours';
 import { type Car, CarMode } from './cars';
-import { choice, command, int, num, optional } from './command-args';
-import { type Commands, refuse } from './commands';
+import { command, group, int, num, optional } from './command-args';
+import { type Command, type Commands, refuse } from './commands';
 import type { Crowd, Npc } from './pedestrians';
 import { FIGHTER, newFighter, Team } from './sim/fighter';
+import { NavGrid } from './sim/nav-grid';
+import { type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
 import { WeaponId } from './sim/shots';
 import type { GameState } from './state';
 
@@ -56,8 +60,34 @@ const DUMMY_WALK_MS = 1.2;
 const DUMMY_TURN_K = 4;
 /** his old blue overall and the straw for hair */
 const DUMMY_LOOK: Look = { shirt: '#3c5a86', pants: '#3c5a86', hair: '#d8b45a' };
-/** what `spawn` can put on the grounds: Halmgubben for now; the enemies that shoot back and fight come as kinds of their own */
+/** what `spawn` can put on the grounds besides obstacles: Halmgubben for now; the enemies that shoot back and fight come as kinds of their own */
 const SpawnKind = { HALMGUBBE: 'halmgubbe' } as const;
+/** the most obstacles on the grounds at once */
+const MAX_OBSTACLES = 32;
+/** an obstacle spawned with no place given stands this far ahead of you, its long side across your view (m) */
+const OBSTACLE_AHEAD_M = 4;
+/** and none stands nearer the grounds' edge than this (m), so walking round it never ends the arena */
+const OBSTACLE_EDGE_M = 4;
+/** the paths' grid: half-metre cells over the grounds and a little past them (m), */
+const NAV_HALF_M = 48;
+const NAV_CELL_M = 0.5;
+/** each obstacle grown by a fighter's radius, as the crowd pushes him off it (pedestrians.ts standClear), and a margin (m) */
+const NAV_CLEAR_M = 0.35 + 0.15;
+/** on his way back, a point of his path counts as reached this near (m), the last one at DUMMY_HOME_M */
+const WAYPOINT_ARRIVE_M = 0.4;
+/** a path is planned again when his spot has moved off its end, or when he has made less than this much way (m) in STUCK_S, pushed off it by you or another */
+const STUCK_PROGRESS_M = 0.2;
+const STUCK_S = 1;
+/** with no way to his spot at all, he stands this long before he looks again (s) */
+const NO_WAY_HOLD_S = 1;
+/** with you standing this near his spot (m), as near as the crowd lets him come to you, he waits for you to step off */
+const SPOT_TAKEN_M = 0.9;
+/** at most this many paths are planned in a step, the rest a step later */
+const SEARCHES_PER_STEP = 2;
+/** strafing, held off his line by more than this (you in his way), he turns back from where he is (m) */
+const STRAFE_SLIP_M = 0.15;
+/** his lane is looked along in steps this long, to stop it short of an obstacle (m) */
+const LANE_STEP_M = 0.25;
 /** the most Halmgubbar on the grounds at once: two rows of four */
 const MAX_BOTS = 8;
 /** the most health one can be spawned with */
@@ -72,6 +102,8 @@ const ARENA_REFUSAL = {
   IN_ROOM: 'in-room',
   NOT_ON: 'not-on',
   FULL: 'full',
+  OFF_GROUNDS: 'off-grounds',
+  HALF_A_PLACE: 'half-a-place',
 } as const;
 
 /** what the gun club says as it lends you the pickadoll for Halmgubben, and when he goes down */
@@ -85,7 +117,14 @@ const LINE_S = 3;
 export interface ArenaDeps {
   commands: Pick<Commands, 'register'>;
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
-  player: { readonly x: number; readonly z: number };
+  /** where you stand, and which way you face: an obstacle spawned with no place goes ahead of you */
+  player: { readonly x: number; readonly z: number; readonly h: number };
+  groundAt(x: number, z: number): number;
+  /** the physics world once it has loaded, which the shots cast in: each obstacle gets a box in it */
+  readonly physics: {
+    addBlock(b: { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number }): number;
+    removeBlock(handle: number): void;
+  } | null;
   game: Pick<GameState, 'started' | 'titleCardT'>;
   /** every car in the village, to take the traffic out of */
   cars: readonly Car[];
@@ -107,14 +146,17 @@ export interface ArenaDeps {
   ended(): void;
 }
 
-/** One Halmgubbe on the grounds: his body in the crowd, how much he moves, and where and how he strafes. */
+/** One Halmgubbe on the grounds: his body in the crowd, how much he moves, where and how he strafes, and his way back. */
 interface Bot {
   n: Npc;
   /** how much he moves: 0 stands still, 1 strafes the whole lane at a jog (STRAFE_HALF_M, STRAFE_MS) */
   mobility: number;
-  /** his spot, which he strafes across (world, m) */
+  /** his spot, which he strafes across (world, m): his place in the rows, moved off any obstacle */
   homeX: number;
   homeZ: number;
+  /** how far his lane runs west and east of his spot at mobility 1 (m): STRAFE_HALF_M, or short of an obstacle */
+  laneW: number;
+  laneE: number;
   /** how far east of his spot he strafes to now (m), and which way he goes: 1 east, -1 west */
   off: number;
   dir: number;
@@ -123,6 +165,21 @@ interface Bot {
   /** walking back to where he should be, after a hit knocked him off it */
   isReturning: boolean;
   wasOut: boolean;
+  /** his way back: the points to walk to as x, z pairs, the one he walks to now, and the grid and the spot it was planned for */
+  path: number[];
+  pathI: number;
+  pathVersion: number;
+  goalX: number;
+  goalZ: number;
+  /** how long he has made too little way, and from where (s, m) */
+  stuckS: number;
+  checkX: number;
+  checkZ: number;
+  /** with no way back, until he looks again (s) */
+  holdS: number;
+  /** where he stood a step ago, so his legs swing as far as he really went (m) */
+  lastX: number;
+  lastZ: number;
 }
 
 /** Where the i-th of `count` Halmgubbar stands: rows of four, across from you, each row further back. */
@@ -135,12 +192,24 @@ function homeOf(i: number, count: number): { x: number; z: number } {
   };
 }
 
-/** The arena, and the Halmgubbar spawned on it while it is on. */
+const _snap = { x: 0, z: 0 };
+
+/** The arena, and the Halmgubbar and obstacles spawned on it while it is on. */
 export class Arena {
+  /** the obstacles on the grounds: BuildingIndex asks them as a barrier (main.ts), so they stop everything that collides */
+  readonly obstacles = new Obstacles();
   private readonly g: ArenaDeps;
   private isOn = false;
   private readonly bots: Bot[] = [];
   private readonly rnd = makeRnd(ARENA_SEED);
+  /** the paths' grid, made the first time the arena is on: its arrays are a few MB, which a game with no arena never needs */
+  private navGrid: NavGrid | null = null;
+  /** the obstacles' version the grid was built from */
+  private navVersion = -1;
+  /** each obstacle's box in the physics world, by its handle */
+  private readonly blockByObstacle = new Map<Obstacle, number>();
+  /** the paths planned this step (SEARCHES_PER_STEP) */
+  private searches = 0;
   /** the traffic the arena took out, to drive back in when it ends */
   private trafficTaken = 0;
 
@@ -150,7 +219,7 @@ export class Arena {
       help: 'the arena east of the range: the village switched off, for spawn to fill',
       details:
         'Puts you on foot on the grounds with the pickadoll lent. No traffic, people or police while it is on; ' +
-        'arena off, or walking off its grounds, brings the village back. spawn halmgubbe puts the targets on it.',
+        'arena off, or walking off its grounds, brings the village back. spawn puts targets and obstacles on it.',
       examples: ['arena', 'arena off'],
       run: words => {
         if (words[0]?.toLowerCase() === ARENA_OFF) {
@@ -167,22 +236,29 @@ export class Arena {
     });
     g.commands.register(
       'spawn',
-      command({
-        help: 'puts a target on the arena grounds, with how much he moves and how much he takes',
+      group({
+        help: 'puts a target or an obstacle on the arena grounds',
         details:
-          'Only in the arena. mobility is from 0, standing still, to 1, strafing at a jog and turning back at random; ' +
-          `health is how much he takes before he goes utslagen (${FIGHTER.DUMMY_HP} when left out). Up to ${MAX_BOTS} at once, in rows of four.`,
-        examples: ['spawn halmgubbe', 'spawn halmgubbe 0.5', 'spawn halmgubbe 1 200'],
-        args: [
-          choice('kind', Object.values(SpawnKind)),
-          optional(num('mobility', { min: 0, max: 1 })),
-          optional(int('health', { min: 1, max: MAX_HP })),
-        ],
-        run: ({ mobility, health }) => {
-          if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
-          if (this.bots.length >= MAX_BOTS) return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_BOTS} at most.`);
-          this.spawn(mobility ?? 0, health ?? FIGHTER.DUMMY_HP);
-          return `Halmgubbe ${this.bots.length} on the grounds.`;
+          'Only in the arena. A macro of spawns lays out a course: its obstacles, and the targets with how much each moves and takes.',
+        examples: ['spawn halmgubbe 0.5', 'spawn bale', 'spawn wall -6 4 90'],
+        subcommands: {
+          [SpawnKind.HALMGUBBE]: command({
+            help: 'a Halmgubbe in the rows, with how much he moves and how much he takes',
+            details:
+              'mobility is from 0, standing still, to 1, strafing at a jog and turning back at random; health is how ' +
+              `much he takes before he goes utslagen (${FIGHTER.DUMMY_HP} when left out). Up to ${MAX_BOTS} at once, in rows of four.`,
+            examples: ['spawn halmgubbe', 'spawn halmgubbe 0.5', 'spawn halmgubbe 1 200'],
+            args: [optional(num('mobility', { min: 0, max: 1 })), optional(int('health', { min: 1, max: MAX_HP }))],
+            run: ({ mobility, health }) => {
+              if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
+              if (this.bots.length >= MAX_BOTS)
+                return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_BOTS} at most.`);
+              this.spawnBot(mobility ?? 0, health ?? FIGHTER.DUMMY_HP);
+              return `Halmgubbe ${this.bots.length} on the grounds.`;
+            },
+          }),
+          [ObstacleKind.BALE]: this.obstacleCommand(ObstacleKind.BALE, 'a big square straw bale: low cover'),
+          [ObstacleKind.WALL]: this.obstacleCommand(ObstacleKind.WALL, 'a plank wall taller than a man: full cover'),
         },
       }),
     );
@@ -203,6 +279,55 @@ export class Arena {
     return this.bots.length;
   }
 
+  /** the obstacle whose box in the physics world has this handle: what a shot hit, for its splat to stick to */
+  obstacleOfBlock(handle: number): Obstacle | null {
+    for (const [o, h] of this.blockByObstacle) if (h === handle) return o;
+    return null;
+  }
+
+  private get nav() {
+    this.navGrid ??= new NavGrid(
+      { x0: ARENA.x - NAV_HALF_M, z0: ARENA.z - NAV_HALF_M, x1: ARENA.x + NAV_HALF_M, z1: ARENA.z + NAV_HALF_M },
+      NAV_CELL_M,
+      NAV_CLEAR_M,
+    );
+    return this.navGrid;
+  }
+
+  private obstacleCommand(kind: ObstacleKind, help: string): Command {
+    const edge = ARENA_GROUNDS_M - OBSTACLE_EDGE_M;
+    return command({
+      help,
+      details:
+        "east and south are metres from the arena's middle, where the first Halmgubbe stands, and turn is degrees: 0 " +
+        `runs east to west, across your line of fire from the start. Left out, it stands ${OBSTACLE_AHEAD_M} m ahead of you, ` +
+        `across your view. Up to ${MAX_OBSTACLES} at once.`,
+      examples: [`spawn ${kind}`, `spawn ${kind} 0 -4`, `spawn ${kind} -6 4 90`],
+      args: [
+        optional(num('east', { min: -edge, max: edge })),
+        optional(num('south', { min: -edge, max: edge })),
+        optional(num('turn', { min: -360, max: 360 })),
+      ],
+      run: ({ east, south, turn }) => {
+        const { g } = this;
+        if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
+        if (this.obstacles.items.length >= MAX_OBSTACLES)
+          return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_OBSTACLES} obstacles at most.`);
+        if ((east === undefined) !== (south === undefined))
+          return refuse(ARENA_REFUSAL.HALF_A_PLACE, 'Give both east and south, or neither.');
+        const ahead = east === undefined || south === undefined,
+          x = ahead ? g.player.x + Math.sin(g.player.h) * OBSTACLE_AHEAD_M : ARENA.x + east,
+          z = ahead ? g.player.z - Math.cos(g.player.h) * OBSTACLE_AHEAD_M : ARENA.z + south,
+          yaw = ahead ? g.player.h : ((turn ?? 0) * Math.PI) / 180; // facing h, the long side runs along (cos h, sin h)
+        if (Math.hypot(x - ARENA.x, z - ARENA.z) > edge)
+          return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
+        this.obstacles.add(kind, x, z, yaw);
+        this.syncBlocks();
+        return `A ${kind} on the grounds.`;
+      },
+    });
+  }
+
   private start() {
     const { g } = this;
     g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing south, at the grounds
@@ -220,7 +345,7 @@ export class Arena {
   }
 
   /** One more Halmgubbe on the grounds: those there already walk to their new spots in the rows. */
-  private spawn(mobility: number, hp: number) {
+  private spawnBot(mobility: number, hp: number) {
     const count = this.bots.length + 1,
       home = homeOf(count - 1, count);
     this.bots.push({
@@ -228,21 +353,72 @@ export class Arena {
       mobility,
       homeX: home.x,
       homeZ: home.z,
+      laneW: 0,
+      laneE: 0,
       off: 0,
       dir: count % 2 ? 1 : -1, // neighbours set off opposite ways
       turnS: this.turnAfter(),
       isReturning: false,
       wasOut: false,
+      path: [],
+      pathI: 0,
+      pathVersion: -1,
+      goalX: home.x,
+      goalZ: home.z,
+      stuckS: 0,
+      checkX: home.x,
+      checkZ: home.z,
+      holdS: 0,
+      lastX: home.x,
+      lastZ: home.z,
     });
+    this.placeBots();
+  }
+
+  /** Gives each Halmgubbe his spot in the rows, off any obstacle, and his lane, short of one. */
+  private placeBots() {
+    const count = this.bots.length;
     this.bots.forEach((b, i) => {
-      const at = homeOf(i, count);
-      b.homeX = at.x;
-      b.homeZ = at.z;
+      const at = homeOf(i, count),
+        isFree = this.nav.snapFree(at.x, at.z, _snap); // walled in all round, his place in the rows is as good as any
+      b.homeX = isFree ? _snap.x : at.x;
+      b.homeZ = isFree ? _snap.z : at.z;
+      b.laneW = this.laneRun(b, -1);
+      b.laneE = this.laneRun(b, 1);
+      b.off = Math.max(-b.laneW * b.mobility, Math.min(b.laneE * b.mobility, b.off));
     });
+  }
+
+  /** How far west (-1) or east (1) of his spot his lane runs before an obstacle, up to STRAFE_HALF_M (m). */
+  private laneRun(b: Bot, dir: number) {
+    let run = 0;
+    while (run + LANE_STEP_M <= STRAFE_HALF_M && this.nav.isFree(b.homeX + dir * (run + LANE_STEP_M), b.homeZ))
+      run += LANE_STEP_M;
+    return run;
   }
 
   private turnAfter() {
     return STRAFE_TURN_MIN_S + this.rnd() * (STRAFE_TURN_MAX_S - STRAFE_TURN_MIN_S);
+  }
+
+  /** Gives every obstacle without one its box in the physics world, once it has loaded, so the shots it casts stop there. */
+  private syncBlocks() {
+    const { physics } = this.g;
+    if (!physics) return;
+    for (const o of this.obstacles.items)
+      if (!this.blockByObstacle.has(o))
+        this.blockByObstacle.set(
+          o,
+          physics.addBlock({
+            x: o.x,
+            y: this.g.groundAt(o.x, o.z),
+            z: o.z,
+            hx: o.hx,
+            hy: o.topM / 2,
+            hz: o.hz,
+            yaw: o.yaw,
+          }),
+        );
   }
 
   private end() {
@@ -250,6 +426,10 @@ export class Arena {
     if (!this.isOn) return;
     this.isOn = false;
     while (this.bots.length) this.g.crowd.removeFighter(this.bots.pop()!.n);
+    const { physics } = g;
+    if (physics) for (const handle of this.blockByObstacle.values()) physics.removeBlock(handle);
+    this.blockByObstacle.clear();
+    this.obstacles.clear(); // or they would stand in the village, unseen, still in the way
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
     g.weapons.putBack();
     g.ended();
@@ -265,45 +445,120 @@ export class Arena {
       return;
     }
     if (g.wanted.stars > 0) g.wanted.clear(); // nothing here is a crime: the police leave the arena be
+    if (this.navVersion !== this.obstacles.version) {
+      this.nav.rebuild(this.obstacles.items);
+      this.navVersion = this.obstacles.version;
+      this.placeBots();
+    }
+    this.syncBlocks(); // the physics world can load after the obstacles were spawned
+    this.searches = 0;
     for (const b of this.bots) this.stepBot(b, dt);
   }
 
   private stepBot(b: Bot, dt: number) {
     const { n } = b,
       f = n.fighter!;
+    const moved = Math.hypot(n.x - b.lastX, n.z - b.lastZ);
+    b.lastX = n.x;
+    b.lastZ = n.z;
     const out = f.outS > 0;
     if (out && !b.wasOut) this.g.toast(UTSLAGEN_LINE, LINE_S);
     b.wasOut = out;
-    if (n.down || out || f.flinchS > 0) return; // lying, or still stumbling from the last hit
-    const half = STRAFE_HALF_M * b.mobility,
-      speed = STRAFE_MS * b.mobility;
-    const bx = b.homeX + b.off - n.x,
-      bz = b.homeZ - n.z,
-      back = Math.hypot(bx, bz);
+    if (n.down || out || f.flinchS > 0) {
+      b.path.length = 0; // knocked somewhere new: a fresh way back once he is up
+      return; // lying, or still stumbling from the last hit
+    }
+    if (moved > 1e-3 && moved < 1)
+      n.phase += moved * 2.1; // the legs swing as a walker's (pedestrians.ts), as far as he went
+    else n.phase *= 0.8;
+    const spotX = b.homeX + b.off,
+      back = Math.hypot(spotX - n.x, b.homeZ - n.z);
+    const wasReturning = b.isReturning;
     b.isReturning = back > (b.isReturning ? DUMMY_HOME_M : DUMMY_BACK_M);
+    if (b.isReturning && !wasReturning) b.path.length = 0; // off his spot again: a way from where he is now
     let want = Math.atan2(this.g.player.x - n.x, -(this.g.player.z - n.z)); // facing you
-    if (b.isReturning) {
-      const walk = Math.max(DUMMY_WALK_MS, speed) * dt,
-        s = Math.min(back, walk) / back;
-      n.x += bx * s;
-      n.z += bz * s;
-      n.phase += walk * 2.1; // the legs swing as a walker's (pedestrians.ts)
-      want = Math.atan2(bx, -bz);
-    } else if (speed > 0) {
-      b.turnS -= dt;
-      const was = b.off;
-      b.off += b.dir * speed * dt;
-      if (Math.abs(b.off) >= half) {
-        b.off = Math.sign(b.off) * half;
-        b.dir = -Math.sign(b.off);
-        b.turnS = this.turnAfter();
-      } else if (b.turnS <= 0) {
-        b.dir = -b.dir;
-        b.turnS = this.turnAfter();
-      }
-      n.x += b.off - was; // by the step, not to the spot: the crowd's push off you and each other stays
-      n.phase += Math.abs(b.off - was) * 2.1;
-    } else n.phase *= 0.8;
+    if (b.isReturning) want = this.walkBack(b, spotX, b.homeZ, dt) ?? want;
+    else if (Math.abs(n.x - b.homeX - b.off) > STRAFE_SLIP_M) {
+      // held off his line (you in his way): he strafes on from where he stands, back the other way, or, pushed past his
+      // lane's end, walks back onto it
+      b.off = Math.max(-b.laneW * b.mobility, Math.min(b.laneE * b.mobility, n.x - b.homeX));
+      if (Math.abs(n.x - b.homeX - b.off) > STRAFE_SLIP_M) {
+        b.isReturning = true;
+        b.path.length = 0;
+      } else b.dir = -b.dir;
+    } else this.strafe(b, dt);
     n.h = wrap(n.h + wrap(want - n.h) * Math.min(1, dt * DUMMY_TURN_K));
+  }
+
+  /** Strafes him along his lane, turning back at its ends and at random. */
+  private strafe(b: Bot, dt: number) {
+    const speed = STRAFE_MS * b.mobility;
+    if (speed <= 0) return;
+    const west = -b.laneW * b.mobility,
+      east = b.laneE * b.mobility,
+      was = b.off;
+    b.turnS -= dt;
+    b.off += b.dir * speed * dt;
+    if (b.off >= east || b.off <= west) {
+      b.off = Math.max(west, Math.min(east, b.off));
+      b.dir = b.off >= east ? -1 : 1;
+      b.turnS = this.turnAfter();
+    } else if (b.turnS <= 0) {
+      b.dir = -b.dir;
+      b.turnS = this.turnAfter();
+    }
+    b.n.x += b.off - was; // by the step, not to the spot: the crowd's push off you and each other stays
+  }
+
+  /**
+   * Walks him a step along his path back to (gx, gz), planning it first when there is none, the obstacles or his spot
+   * have changed since, or he is stuck. Returns the way he faces, or null while he waits for a path.
+   */
+  private walkBack(b: Bot, gx: number, gz: number, dt: number): number | null {
+    const { n } = b,
+      { player } = this.g;
+    if (Math.hypot(player.x - gx, player.z - gz) < SPOT_TAKEN_M) return null; // you stand on it: no way there to plan
+    if (b.holdS > 0) {
+      b.holdS -= dt;
+      return null;
+    }
+    const isStale =
+      !b.path.length || b.pathVersion !== this.navVersion || Math.hypot(gx - b.goalX, gz - b.goalZ) > DUMMY_HOME_M;
+    if (isStale || b.stuckS > STUCK_S) {
+      if (this.searches >= SEARCHES_PER_STEP) return null; // a step later
+      this.searches++;
+      b.stuckS = 0;
+      b.checkX = n.x;
+      b.checkZ = n.z;
+      if (!this.nav.findPath(n.x, n.z, gx, gz, b.path)) {
+        b.holdS = NO_WAY_HOLD_S;
+        return null;
+      }
+      b.pathI = 0;
+      b.pathVersion = this.navVersion;
+      b.goalX = gx;
+      b.goalZ = gz;
+    }
+    let tx = b.path[b.pathI],
+      tz = b.path[b.pathI + 1],
+      d = Math.hypot(tx - n.x, tz - n.z);
+    while (d < WAYPOINT_ARRIVE_M && b.pathI + 2 < b.path.length) {
+      b.pathI += 2;
+      tx = b.path[b.pathI];
+      tz = b.path[b.pathI + 1];
+      d = Math.hypot(tx - n.x, tz - n.z);
+    }
+    if (d < 1e-6) return null;
+    const facing = Math.atan2(tx - n.x, -(tz - n.z)),
+      step = Math.min(d, Math.max(DUMMY_WALK_MS, STRAFE_MS * b.mobility) * dt);
+    n.x += ((tx - n.x) / d) * step;
+    n.z += ((tz - n.z) / d) * step;
+    b.stuckS += dt;
+    if (Math.hypot(n.x - b.checkX, n.z - b.checkZ) > STUCK_PROGRESS_M) {
+      b.stuckS = 0;
+      b.checkX = n.x;
+      b.checkZ = n.z;
+    }
+    return facing;
   }
 }

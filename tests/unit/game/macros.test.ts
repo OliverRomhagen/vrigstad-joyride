@@ -306,7 +306,9 @@ describe('built-in macros', () => {
     new Arena({
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
-      player: { x: 0, z: 0 },
+      player: { x: 0, z: 0, h: 0 },
+      groundAt: () => 0,
+      physics: null,
       game: { started: true, titleCardT: 0 },
       cars: [],
       removeCar: () => {},

@@ -345,7 +345,10 @@ export interface ShotHit {
   nz: number;
   dx: number;
   dz: number;
-  /** index in world.people or world.cars for a person or a car, the prop's number for a prop, else -1 */
+  /**
+   * index in world.people or world.cars for a person or a car, the prop's number for a prop, the box's handle for a wall
+   * that is a box placed while you play (PhysicsWorld.addBlock: the arena's bales and walls), else -1
+   */
   target: number;
   /** the shot stays in play: it bounced off and flies on, or it lies here waiting for its fuse; false when it's spent */
   fliesOn: boolean;
