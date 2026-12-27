@@ -107,6 +107,26 @@ describe('the gun bench', () => {
               expect(gunStats({ ...shotgun, body, barrel, feed, power, sight }).refusal).toBeNull();
   });
 
+  it('offers a legendary its own gold build back, but no other gun’s gold', () => {
+    const gold = GUN_BUILDS[WeaponId.GULDARTPUFFRA] as GunBuild,
+      applied: GunBuild[] = [],
+      bench = new GunBench();
+    bench.open({ weapon: WeaponId.GULDARTPUFFRA, name: 'Guldärtpuffran', build: gold }, b => {
+      applied.push(b);
+      return true;
+    });
+    pickNamed(bench, 'Trimmaren');
+    expect(bench.shown).toMatchObject({ gold: false });
+    pickNamed(bench, 'Guldärtpuffran as it comes');
+    expect(bench.shown).toEqual(gold);
+    bench.close();
+    expect(bench.tryOn()).not.toBeNull();
+    expect(applied).toEqual([gold]);
+    // on another gun the Guldärtpuffran's build isn't offered: the bench can't lay its gold
+    const { bench: other } = openBench();
+    expect(other.choices().some(c => c.name.startsWith('Guldärtpuffran'))).toBe(false);
+  });
+
   it('works on the guns built from parts, but not the minigun or a throwable', () => {
     expect(onBench(WeaponId.HAGELBOSSA)).toBe(true);
     expect(onBench(WeaponId.REPAN)).toBe(true);

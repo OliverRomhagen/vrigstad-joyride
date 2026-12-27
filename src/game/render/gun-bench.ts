@@ -2,13 +2,15 @@
 // open the gun in the vise, standing on its grip with its muzzle along the bench. Each slot's part is a mesh of its own
 // (gunSlotModels): one that comes off slides out from the body's middle and waits there, so a gun taken apart is an
 // exploded view of itself, and one that goes on slides in and settles with a small overshoot, the parts of a ready-made
-// build a beat apart. The close-up camera looks at it from in front. Rendering only: reads the bench's build.
+// build a beat apart. The close-up camera looks at it from in front. A lamp over the bench lights the gun while it's open,
+// so it reads the same at noon and at night (#1878 is the garage's same problem). Rendering only: reads the bench's build.
 import * as THREE from 'three';
 import { partIn, type ViseBuild, wholeBuild } from '#game/gun-bench';
 import { buildKey, GUN_BUILDS, type GunBuild, GunSlot } from '#game/sim/gun-builds';
 import { GUN_BENCH } from '#game/sim/shooting-range';
 import type { WeaponId } from '#game/sim/shots';
 import { wrap } from '#world/math';
+import { col, LEGACY_LIGHT } from '#world/three-legacy';
 import { glassMat, gunSlotModels, type SlotModel } from './gun-models';
 import { box, IRON, STEEL_LIGHT, WOOD } from './gun-parts';
 import { INK_FLAG } from './ink-flag';
@@ -47,6 +49,19 @@ const VIEW_HALF_W_M = 1.2,
   // and the half of it kept in view across there (m): the gun with its parts out, the bench cut off at the sides
   VIEW_HALF_W_PORTRAIT_M = 0.6;
 
+/**
+ * the bench's lamp: a point light over the gun and towards you (m from the gun's middle: up, south), its intensity at
+ * night (candela: about the sun's light on the gun from this near), the share of that it keeps by day, when the sun
+ * lights the gun too but the pavilion's roof and wall shade it, and how far it reaches (m), so nothing past the bench
+ * catches it. A light in the scene costs every lit fragment and recompiles the materials as it comes and goes, so it is
+ * in the scene only while the bench is open
+ */
+const LAMP_UP_M = 0.5,
+  LAMP_SOUTH_M = 0.6,
+  LAMP_CD = 0.7 * LEGACY_LIGHT,
+  LAMP_DAY_SHARE = 0.35,
+  LAMP_REACH_M = 3;
+
 /** the slots in the order their parts go on, which is the order a change's parts step in */
 const ORDER: readonly GunSlot[] = [
   GunSlot.BODY,
@@ -84,11 +99,13 @@ export class GunBenchView {
   private shown: ViseBuild | null = null; // the build drawn, compared by object
   private last: GunBuild | null = null; // the last whole build in the vise: what a part off the gun is drawn as
   private readonly centre = new THREE.Vector3();
+  private lamp: THREE.PointLight | null = null; // over the bench while it's open
 
   constructor(
-    scene: THREE.Scene,
+    private readonly scene: THREE.Scene,
     groundY: number,
     private readonly calm: () => boolean, // reduced motion asked for: a part is on or off at once
+    private readonly dark: () => number, // how dark it is, 0 by day … 1 at night (lightLevel's)
   ) {
     const bench = new THREE.Mesh(mergeGeo(benchParts()), paintMat);
     bench.position.set(GUN_BENCH.x, groundY, GUN_BENCH.z);
@@ -125,6 +142,7 @@ export class GunBenchView {
     if (!vise || !weapon) {
       this.shown = null;
       this.last = null;
+      this.putOutLamp();
       // the next time the bench opens, the gun faces along it again
       if (this.turnRad || this.tiltRad) {
         this.turnRad = this.tiltRad = 0;
@@ -133,6 +151,7 @@ export class GunBenchView {
       return;
     }
     if (vise !== this.shown) this.rebuild(vise, weapon, nowS);
+    this.light();
     for (const d of this.drawn.values()) {
       const t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1,
         eased = d.shareTo > d.shareFrom ? easeOutBack(t) : easeIn(t),
@@ -150,6 +169,24 @@ export class GunBenchView {
     this.turnRad = wrap(this.turnRad + dx * SPIN_RAD_PER_PX);
     this.tiltRad = THREE.MathUtils.clamp(this.tiltRad + dy * TILT_RAD_PER_PX, -TILT_MAX_RAD, TILT_MAX_RAD);
     this.turnGun();
+  }
+
+  // the lamp on, put up the first time the bench is drawn open, brighter the darker it is
+  private light() {
+    if (!this.lamp) {
+      this.lamp = new THREE.PointLight(col(0xfff1d6), 0, LAMP_REACH_M);
+      this.lamp.name = 'gun-bench-lamp';
+      this.lamp.position.set(this.centre.x, this.centre.y + LAMP_UP_M, this.centre.z + LAMP_SOUTH_M);
+      this.scene.add(this.lamp);
+    }
+    this.lamp.intensity = LAMP_CD * (LAMP_DAY_SHARE + (1 - LAMP_DAY_SHARE) * this.dark());
+  }
+
+  private putOutLamp() {
+    if (!this.lamp) return;
+    this.scene.remove(this.lamp);
+    this.lamp.dispose();
+    this.lamp = null;
   }
 
   private turnGun() {

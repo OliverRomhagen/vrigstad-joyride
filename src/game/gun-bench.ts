@@ -184,7 +184,11 @@ const SHELF_LINES: Readonly<Record<BenchShelf, string>> = {
 const START_LINE = 'Start with the barrel.';
 
 /** The bench's tool that takes the gun apart, at any time: on the screen, over Prova and Avbryt (gun-bench-stand.ts). */
-export const TAKE_APART = { name: 'Ta isär', help: 'Every part but the body comes off onto the mat' } as const;
+export const TAKE_APART = {
+  name: 'Ta isär',
+  help: 'Every part but the body comes off onto the mat',
+  apart: 'Every part but the body is already off',
+} as const;
 /** What a build that is no ready-made one is called. */
 export const OWN_BUILD_NAME = 'Eget bygge';
 /** shown for a number the gun in the vise doesn't have yet: it can't fire */
@@ -457,9 +461,13 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
         const build = GUN_BUILDS[w.id];
         return build && w.id !== gun.weapon && onBench(w.id) ? [{ name: w.name, build }] : [];
       });
-    return [...(standard ? [{ name: `${gun.name} as it comes`, build: standard }] : []), ...NAMED_BUILDS, ...others]
-      .filter(b => onBenchBuild(b.build))
-      .map(b => ({ name: b.name, build: { ...b.build, ammo: gun.build.ammo } }));
+    // the gun's own build is offered even with its gold leaf, so a legendary taken apart can get its gold back; the
+    // others' gold the bench can't lay
+    const own = standard && onBenchParts(standard) ? [{ name: `${gun.name} as it comes`, build: standard }] : [];
+    return [...own, ...[...NAMED_BUILDS, ...others].filter(b => onBenchBuild(b.build))].map(b => ({
+      name: b.name,
+      build: { ...b.build, ammo: gun.build.ammo },
+    }));
   }
 
   // the choices on the open shelf, each with what picking it does
@@ -545,9 +553,14 @@ function sameParts(a: GunBuild, b: GunBuild): boolean {
   );
 }
 
-/** Whether every part of a build is on the bench: no minigun parts, and no gold leaf, which the bench can't lay. */
+/** Whether every part of a build is on the bench: no minigun parts. */
+function onBenchParts(b: GunBuild): boolean {
+  return !!BODIES[b.body] && !!BARRELS[b.barrel] && !!FEEDS[b.feed];
+}
+
+/** Whether the bench can put a build together: its parts are on the bench, and no gold leaf, which the bench can't lay. */
 function onBenchBuild(b: GunBuild): boolean {
-  return !b.gold && !!BODIES[b.body] && !!BARRELS[b.barrel] && !!FEEDS[b.feed];
+  return !b.gold && onBenchParts(b);
 }
 
 function infoOf(s: BenchSlot, part: string): PartInfo | undefined {
