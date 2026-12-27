@@ -7,6 +7,7 @@
 import { BASS_BOX_KEYS, GAME_KEY } from './car-keys';
 import type { Car } from './cars';
 import { KioskSide } from './cast/kiosk-keeper';
+import type { WandEnd } from './cat-wand';
 import { type Cat, treatsOf } from './cats';
 import { CHARACTERS, NamedCharacter } from './characters';
 import { command } from './command-args';
@@ -39,7 +40,7 @@ export interface ActionOffersDeps {
   player: { readonly x: number; readonly z: number }; // where you stand: how far each spot is
   places: { readonly inside: Place | null };
   readonly wandOut: boolean; // you play with your cat with the wand (cats.ts)
-  endWand(): void;
+  endWand(why?: WandEnd): void; // put the wand away, saying why (cats.ts's CAT_WAND_END); by default you put it away
   menuOpen(): boolean; // a screen is open: the menu plate, the garage or the pause menu
   plateOpen(): boolean; // the menu plate is open, the one screen closeMenu closes
   closeMenu(): void;
