@@ -712,3 +712,27 @@ describe('Input: a control that claims keys while it says so', () => {
     expect(() => t.i.addControl({ codes: ['KeyE'] })).toThrow('KeyE'); // the game's own still
   });
 });
+
+describe('Input: a claimed key’s repeats', () => {
+  it('go on to whoever the press went to, however the claim changes while it is held', () => {
+    const t = input(),
+      claim = { on: false },
+      wheel = t.i.addControl({ codes: ['KeyQ'] }),
+      turn = t.i.addControl({ codes: ['KeyQ', 'KeyE'], claimsWhile: () => claim.on });
+    // E pressed to take a toy's remote, which starts the claim: its repeats press nothing, as the action's don't
+    fire(t.win, 'keydown', { code: 'KeyE' });
+    claim.on = true;
+    fire(t.win, 'keydown', { code: 'KeyE', repeat: true });
+    expect(turn.held).toBe(false);
+    expect(t.calls).toEqual(['action']);
+    fire(t.win, 'keyup', { code: 'KeyE' });
+    // Q held to turn, the claim ends (the remote put down with F): its repeats stay the claimer's, not the wheel's
+    fire(t.win, 'keydown', { code: 'KeyQ' });
+    claim.on = false;
+    fire(t.win, 'keydown', { code: 'KeyQ', repeat: true });
+    expect(turn.held).toBe(true);
+    expect(wheel.held).toBe(false);
+    fire(t.win, 'keyup', { code: 'KeyQ' });
+    expect(turn.held).toBe(false);
+  });
+});

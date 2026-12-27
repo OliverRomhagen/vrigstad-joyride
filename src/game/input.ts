@@ -40,9 +40,7 @@ const PAGE_ZOOM_CHARS = /^[-+=]$/,
 // The game's own keys besides KEYMAP's, and what each one calls in InputDeps. A held key doesn't press again, but R
 // does: holding it respawns again and again. A module's control can't take these.
 const GAME_KEYS: Record<string, 'action' | 'respawn' | 'rain' | 'toggleView' | 'pause'> = {
-  KeyE: 'action',
-  KeyF: 'action',
-  Enter: 'action',
+  ...keysTo(GAME_KEY.ACTION.CODES, 'action'),
   KeyR: 'respawn',
   KeyL: 'rain',
   ...keysTo(GAME_KEY.VIEW.CODES, 'toggleView'),
@@ -77,7 +75,8 @@ export interface ControlSpec {
   ignoresRepeats?: boolean;
   // While this returns true, its keys are this control's even where the game or another control has them (E, the
   // weapons' Q): an RC toy claims Q and E to turn while you steer it. Otherwise they do what they always do. Asked as
-  // each key goes down, so a key held as the claim ends stays this control's until it is let go. Not the movement
+  // each key goes down, not on its repeats, which go on to whoever it went to: a key held as the claim ends stays this
+  // control's until it is let go, and one held as it starts stays its owner's. Not the movement
   // keys, nor the menus' and the console's, and one control at most claims each key
   claimsWhile?(): boolean;
 }
@@ -173,6 +172,11 @@ class HeldControl implements Control {
     return !!this.spec.claimsWhile?.();
   }
 
+  /** Whether the key `code` holds it now. */
+  heldBy(code: string) {
+    return this.holders.has(code);
+  }
+
   take(by: string | object, isRepeat = false) {
     if (this.holders.has(by) || !this.playing() || (isRepeat && this.spec.ignoresRepeats)) return;
     this.holders.add(by);
@@ -239,7 +243,8 @@ export class Input {
         return;
       }
       const claimer = this.claimedBy.get(e.code);
-      if (claimer?.claiming && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // a fresh press asks the claim; a repeat goes on to whoever the press went to
+      if (claimer && (e.repeat ? claimer.heldBy(e.code) : claimer.claiming) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         claimer.take(e.code, e.repeat);
       } else if (k) {

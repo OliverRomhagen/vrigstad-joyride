@@ -67,10 +67,8 @@ const SHELF_LINES: Readonly<Record<ToyShelf, string>> = {
   [ToyShelf.BUILDS]: 'Pick a ready-made build to try it, or put one together from the parts.',
   [ToyShelf.CHASSIS]: 'What the toy is built on: its weight, its drag and, on a plane, its wing.',
   [ToyShelf.MOTOR]: 'What pushes it. Any motor fits any chassis.',
-  [ToyShelf.LEFT_PYLON]:
-    'A pod of missiles under the left of its wing: right-click fires, G swaps straight and homing.',
-  [ToyShelf.RIGHT_PYLON]:
-    'A pod of missiles under the right of its wing: right-click fires, G swaps straight and homing.',
+  [ToyShelf.LEFT_PYLON]: 'A pod of missiles under the left of its wing, straight or homing, or nothing.',
+  [ToyShelf.RIGHT_PYLON]: 'A pod of missiles under the right of its wing, straight or homing, or nothing.',
   [ToyShelf.AMMO]:
     'What both its guns fire. In a room, only pang can shoot a plane down, and only when hits do damage.',
 };

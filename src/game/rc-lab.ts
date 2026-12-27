@@ -5,8 +5,10 @@
 // helicopter into a wall, the car wrecked or in the lake) is back at its stand a moment later.
 // The car is a car to the sim, of type `rc` (VEHICLE_SPECS), driven by the Fleet's drive() like any other; the plane
 // and the helicopter have models of their own (sim/rc-plane.ts, sim/rc-heli.ts). No three.js, no DOM.
+
 import { clamp, wrap } from '#world/math';
 import type { Rnd } from '#world/random';
+import { GAME_KEY } from './car-keys';
 import { type Car, CarMode, type Fleet, NO_FLAT } from './cars';
 import { wrecked } from './health';
 import type { Toys } from './net/toys';
@@ -68,6 +70,7 @@ import {
 import type { VehicleSpec } from './sim/vehicle-spec';
 import type { GameState, ViewState } from './state';
 import { ToyWorkshop } from './toy-workshop';
+import { LAB_KEYS } from './weapon-keys';
 
 type Point = { x: number; z: number };
 
@@ -150,15 +153,14 @@ function built(build: ToyBuild) {
 
 /**
  * The keys a flying toy claims while you steer it (Input's claimsWhile): Q and E turn it, as an RC transmitter's yaw
- * stick does, so E, which puts a remote down everywhere else, doesn't; F (the action key, as E is) does it then.
+ * stick does, so E, which puts a remote down everywhere else, doesn't; F (GAME_KEY.ACTION's second key) does it then.
  */
 export const TOY_KEYS = {
-  TURN_LEFT: { code: 'KeyQ', label: 'Q' },
-  TURN_RIGHT: { code: 'KeyE', label: 'E' },
-  PUT_DOWN: { label: 'F' },
+  TURN_LEFT: { code: LAB_KEYS.WEAPON.code, label: LAB_KEYS.WEAPON.label },
+  TURN_RIGHT: { code: GAME_KEY.ACTION.CODES[0], label: GAME_KEY.ACTION.LABEL },
   /** a missile, beside the right mouse button, and the swap between straight and homing: the weapons' aim and ammo keys on foot */
-  MISSILE: { code: 'KeyC', label: 'C' },
-  SWAP_MISSILE: { code: 'KeyG', label: 'G' },
+  MISSILE: LAB_KEYS.AIM,
+  SWAP_MISSILE: LAB_KEYS.AMMO,
 } as const;
 
 /** What the controller reads from the rest of the game. */
@@ -539,7 +541,7 @@ export class RcLab {
 
   /** The letter of the key that puts the remote down, for the prompt: F while a flying toy has E to turn, else E. */
   get putDownKey(): string {
-    return this.claimsKeys ? TOY_KEYS.PUT_DOWN.label : 'E';
+    return this.claimsKeys ? GAME_KEY.ACTION.SECOND_LABEL : GAME_KEY.ACTION.LABEL;
   }
 
   /** Whether the mouse points the plane where to fly: you fly the plane, with the `fly-with-mouse` setting on and a mouse. */
@@ -633,7 +635,7 @@ export class RcLab {
           : null;
   }
 
-  /** The prompt's second key beside a toy: its build mode. Null when it isn't offered: the helicopter has none yet. */
+  /** The prompt's second key beside a toy: its build mode. Null when it isn't offered: the helicopter's only on its skids. */
   get buildPrompt(): string | null {
     const near = this.near();
     return near && (near !== ToyKind.HELI || this.heli.onGround) ? 'Bygg om' : null;
@@ -1323,7 +1325,10 @@ export class RcLab {
       // as an RC transmitter: Q/E (or the mouse) turn it and A/D slide it sideways. On touch the joystick's left and
       // right turn it, with no sideways
       s.side = this.g.coarse ? 0 : steer;
-      s.yaw = byMouse ? clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1) : this.g.coarse ? steer : turn;
+      // Q/E from a keyboard on a touch screen too
+      s.yaw = byMouse
+        ? clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1)
+        : turn || (this.g.coarse ? steer : 0);
       if (!byMouse) this.aimYaw = c.h;
     } else {
       const settled =

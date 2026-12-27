@@ -1567,7 +1567,8 @@ export class Pickadoll {
       }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
       if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
-        s.homing = s.burnS = undefined;
+        s.homing = s.burnS = s.flare = undefined; // a missile's or its shard's: the next to fire it has its own look
+        s.isShard = false;
         this.spareShots.push(s);
         this.shots[i] = this.shots[this.shots.length - 1];
         this.shots.pop();

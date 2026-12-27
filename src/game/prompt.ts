@@ -1,7 +1,7 @@
 // The E prompt (the first offer of the interactions, interactions.ts: what pressing E would do here), the safehouse plate with its lying-low timer, and the speed plate.
 // DOM over the canvas. Moved from src/game/main.ts (#177); main.ts passes in what the prompt asks about.
 
-import { NEON_KEY } from './car-keys';
+import { GAME_KEY, NEON_KEY } from './car-keys';
 import type { Car } from './cars';
 import { CHARACTERS, type NamedCharacter } from './characters';
 import { wrecked } from './health';
@@ -137,7 +137,7 @@ export class ActionPrompt {
       } else if (n.kind === PromptNoteKind.BOX_MODE && coarse)
         after += `<button type="button" class="build" data-box-mode>${esc(n.text)}</button>`;
     }
-    return before + (o.noKey ? '' : `<kbd>${esc(o.key ?? 'E')}</kbd>`) + esc(o.label) + after;
+    return before + (o.noKey ? '' : `<kbd>${esc(o.key ?? GAME_KEY.ACTION.LABEL)}</kbd>`) + esc(o.label) + after;
   }
 
   update() {
