@@ -45,6 +45,7 @@ export class RcHeliMesh implements ToyHeliMesh {
    */
   update(at: Readonly<HeliDrawn>, spin: number, broken: boolean, dt: number) {
     const r = this.root;
+    r.visible = true;
     r.position.set(at.x, at.y + (broken ? BROKEN_LIFT_M : 0), at.z);
     // heading, then pitch, then roll, each about its own axes: right side down is a turn of −z here, as +x is right
     if (broken) r.rotation.set(0.2, -at.h, 1.45, 'YXZ');
@@ -52,6 +53,11 @@ export class RcHeliMesh implements ToyHeliMesh {
     // along the boom, so the blades don't reach into the ground it lies on
     if (broken) this.parts.rest(Math.PI / 2);
     else this.parts.update(spin, dt);
+  }
+
+  /** Leaves the helicopter out of the picture until the next update. */
+  hide() {
+    this.root.visible = false;
   }
 
   /**

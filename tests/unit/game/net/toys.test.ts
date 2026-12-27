@@ -16,9 +16,18 @@ import {
 } from '#game/net/toys';
 import { RcLab, standFor } from '#game/rc-lab';
 import { AmmoId } from '#game/sim/ammo';
+import { heliTopMs } from '#game/sim/rc-heli';
 import { type GunShot, HELI_GUNS, missileShot, ShotStream, toyShotSeed } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
-import { buildToy, carSpecOf, DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import {
+  buildToy,
+  carSpecOf,
+  DEFAULT_BUILDS,
+  heliSpecOf,
+  type ToyBuild,
+  ToySlot,
+  VARIANT_BUILDS,
+} from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -78,7 +87,7 @@ function rcLab(cars: Car[] = []) {
 /** What a remote plane mesh was last told: where, spinning or not, broken or not. */
 type DrawnPlane = { x: number; y: number; z: number; pitch: number; roll: number; spin: number; broken: boolean };
 /** What a remote helicopter mesh was last told, as a plane's is. */
-type DrawnHeli = DrawnPlane & { h: number };
+type DrawnHeli = DrawnPlane & { h: number; hidden: boolean };
 /** A shot another player's toy fired here: where and how fast, its colour's roll, and for a missile how it homes. */
 type SeenShot = GunShot & { seed: number; missile: boolean; homing: boolean };
 
@@ -153,12 +162,15 @@ function remoteToys(now: () => number) {
       };
     },
     makeHeli: () => {
-      const drawn: DrawnHeli = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0, spin: 0, broken: false };
+      const drawn: DrawnHeli = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0, spin: 0, broken: false, hidden: false };
       helis.push(drawn);
       made.helis++;
       return {
-        update: (at, spin, broken) => void Object.assign(drawn, at, { spin, broken }),
+        update: (at, spin, broken) => void Object.assign(drawn, at, { spin, broken, hidden: false }),
         build: () => {},
+        hide: () => {
+          drawn.hidden = true;
+        },
         remove: () => void helis.splice(helis.indexOf(drawn), 1),
       };
     },
@@ -1257,6 +1269,46 @@ describe("rc toys in a room: another player's helicopter is drawn and fires here
     expect(remote.report[0]).toMatchObject({ heli: true, heliBuild: DEFAULT_BUILDS.RC_HELI });
     remote.remove('p');
     expect(helis).toHaveLength(0);
+  });
+
+  it('hides it, and makes no new one, while snapshots flip between one with it and one without', () => {
+    const clock = { now: 0 },
+      { remote, helis, made } = remoteToys(() => clock.now),
+      g = goodToys();
+    for (let i = 0; i < 30; i++) {
+      clock.now += 1000 / 15;
+      remote.show('p', i % 2 ? g : { ...g, heli: { ...goodHeli(), y: 10 } }, g.car);
+      expect(helis[0].hidden).toBe(i % 2 === 1);
+    }
+    expect(made.helis).toBe(1);
+  });
+
+  // the speed east that a shot of a helicopter carries, fired as it shows at x 0 and then, `ms` later, at `x`
+  function carriedAfter(x: number, ms: number) {
+    const clock = { now: 0 },
+      seen = (moving: boolean) => {
+        const { remote, shotsSeen } = remoteToys(() => clock.now),
+          g = goodToys();
+        remote.show('p', { ...g, heli: { ...goodHeli(), x: moving ? 0 : x, y: 10, shots: 0 } }, g.car);
+        clock.now += ms;
+        remote.show('p', { ...g, heli: { ...goodHeli(), x, y: 10, shots: 1 } }, g.car);
+        return shotsSeen[0].vx;
+      };
+    return seen(true) - seen(false);
+  }
+
+  it('gives its shots the speed it moved at over the real time between two shows, after a stall too', () => {
+    // 4 m in half a second: 8 m/s, though a frame's time is capped at a tenth of a second
+    expect(carriedAfter(4, 500)).toBeCloseTo(8, 1);
+  });
+
+  it('gives its shots no more speed than its build flies, however far it moved in a moment', () => {
+    const n = buildToy(DEFAULT_BUILDS.RC_HELI).numbers;
+    if (!n) throw new Error('the default helicopter adds up');
+    const top = heliTopMs(heliSpecOf(n));
+    const carried = carriedAfter(9, 100); // 90 m/s, as drawn
+    expect(carried).toBeGreaterThan(top);
+    expect(carried).toBeLessThan(top * 1.2); // a little over its top speed, for a dive
   });
 
   it('draws none from a tab before the helicopter travelled, nor one whose build is not a helicopter', () => {

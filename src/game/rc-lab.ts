@@ -501,7 +501,7 @@ export class RcLab {
       hs.pitch = heli.pitch;
       hs.roll = heli.roll;
       hs.aim = clamp(this.heliAim, -HELI_GUN_DIP_MAX_RAD, HELI_GUN_LOFT_MAX_RAD);
-      hs.rotor = this.rotor;
+      hs.rotor = clamp(this.rotor, 0, 1); // a share, which the others check: never a snapshot of ours refused for a rounding
       hs.broken = !this.heliWhole;
       hs.shots = this.heliShots;
       hs.missiles = this.missilesFired;

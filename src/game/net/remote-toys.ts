@@ -10,6 +10,7 @@
 // missiles, of the kind its player picked; nothing hits a helicopter yet.
 import { type Car, CarMode } from '#game/cars';
 import { AmmoId } from '#game/sim/ammo';
+import { heliTopMs } from '#game/sim/rc-heli';
 import {
   alongNose,
   type GunMounts,
@@ -34,6 +35,7 @@ import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import {
   buildToy,
   carSpecOf,
+  heliSpecOf,
   type MountedGun,
   type MountedLauncher,
   sameBuild,
@@ -53,7 +55,10 @@ const GLIDING_M = 0.3;
 const GLIDE_SPIN = 0.08;
 /** m past the car's range that its owner may stand and still steer it: they are drawn a little behind where they are */
 const RANGE_SLACK_M = 5;
-/** how much faster than its build's top speed a car may be sent going: a little, for a slope or a shove */
+/**
+ * how much faster than its build's top speed a car may be sent going, or a helicopter's shots carry its speed: a
+ * little, for a slope, a shove or a dive
+ */
 const TOP_SPEED_SLACK = 1.1;
 /**
  * ms a peer's toy is checked and made again at most once in: a build that flips between one this game takes and one it
@@ -97,6 +102,8 @@ export interface ToyHeliMesh {
   update(at: Readonly<HeliAt>, spin: number, broken: boolean, dt: number): void;
   /** draws it as `build` is built: its body, its rotor, and a gun or a pod on each mount and pylon that has one */
   build(build: ToyBuild): void;
+  /** leaves it out of the picture until the next update: its player's snapshot said nothing of it */
+  hide(): void;
   remove(): void;
 }
 
@@ -183,6 +190,7 @@ type Shown = {
   missileT: number; // s until its next missile may fire here, as its pod waits there
   heliDrawn: HeliAt; // where the helicopter was drawn last, which its velocity is worked out from
   heliSeen: boolean; // whether it was drawn on the frame before, whole: only then is there a velocity
+  heliTopMs: number; // the fastest its build flies (m/s), a little over: no faster is its velocity taken
   heliV: { x: number; y: number; z: number }; // its velocity as drawn (m/s), which its shots carry
   last: number; // this clock at the last show
 };
@@ -263,12 +271,14 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
         missileT: 0,
         heliDrawn: { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 },
         heliSeen: false,
+        heliTopMs: 0,
         heliV: { x: 0, y: 0, z: 0 },
         last: clock,
       };
       this.shown.set(id, s);
     }
-    const dt = Math.min(0.1, Math.max(0, clock - s.last) / 1000);
+    const sinceS = Math.max(0, clock - s.last) / 1000, // the real time since the last show, for the helicopter's speed
+      dt = Math.min(0.1, sinceS);
     s.last = clock;
     s.seat = toys.seat;
     // a build is checked when it changes, not every frame, and at most once every REBUILD_MS: until then the toy stays
@@ -296,6 +306,7 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
       s.heliOk = n !== null;
       arm(s.heliGuns, n);
       s.launchers = n?.launchers ?? NO_LAUNCHERS;
+      s.heliTopMs = n ? heliTopMs(heliSpecOf(n)) * TOP_SPEED_SLACK : 0;
       if (n && heli.build) s.heli?.build(heli.build);
     }
 
@@ -348,21 +359,26 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     this.fireOwed(s.planeGuns, s.seat, plane.shots, plane.broken || !s.planeOk, far, this.at, this.carry, dt);
 
     if (!heli || !s.heliOk) {
-      this.dropHeli(s);
+      // refused, it goes (and is made again at most once every REBUILD_MS); left out of a snapshot, it is only hidden,
+      // so a peer whose snapshots flip between one and none costs no new mesh
+      if (!s.heliOk) this.dropHeli(s);
+      else s.heli?.hide();
+      s.heliSeen = false;
       // gone, or refused: nothing it fired is owed, and a count heard again later starts afresh
       s.heliGuns.shots = s.missiles = null;
       s.heliGuns.owed = s.missilesOwed = 0;
       return;
     }
-    this.showHeli(s, heli, dt);
+    this.showHeli(s, heli, dt, sinceS);
     const heliFar = Math.hypot(heli.x - you.x, heli.z - you.z) > SHOTS_SEEN_M,
       aimed = heliGunPose(this.heliAt, heli.aim, this.aimed);
     this.fireOwed(s.heliGuns, s.seat, heli.shots, heli.broken, heliFar, aimed, s.heliV, dt);
     this.fireMissilesOwed(s, heli.missiles, heli.home, heli.broken, heliFar, aimed, dt);
   }
 
-  // draws the helicopter where `heli` has it, and works out its velocity from where it was drawn the frame before
-  private showHeli(s: Shown, heli: Readonly<ToyHeliState>, dt: number) {
+  // draws the helicopter where `heli` has it, and works out its velocity from where it was drawn the show before,
+  // `sinceS` ago, no faster than its build flies
+  private showHeli(s: Shown, heli: Readonly<ToyHeliState>, dt: number, sinceS: number) {
     if (!s.heli) {
       s.heli = this.g.makeHeli();
       if (s.heliBuild) s.heli.build(s.heliBuild);
@@ -379,11 +395,14 @@ export class RemoteToys implements Pick<ToyRoom, 'show' | 'remove'> {
     s.heli.update(at, heli.rotor, heli.broken, dt);
     // a jump (back at its stand: as far as the snapshots don't blend across) is no speed, and nor is a first frame or one
     // with no time in it
-    if (s.heliSeen && dt > 0 && !heli.broken && Math.hypot(at.x - d.x, at.y - d.y, at.z - d.z) < TOY_JUMP_M) {
-      v.x = (at.x - d.x) / dt;
-      v.y = (at.y - d.y) / dt;
-      v.z = (at.z - d.z) / dt;
-    } else if (dt > 0) v.x = v.y = v.z = 0;
+    const moved = Math.hypot(at.x - d.x, at.y - d.y, at.z - d.z);
+    if (s.heliSeen && sinceS > 0 && !heli.broken && moved < TOY_JUMP_M) {
+      const speed = moved / sinceS,
+        k = (speed > s.heliTopMs ? s.heliTopMs / speed : 1) / sinceS; // catching up after a stall is no speed of its own
+      v.x = (at.x - d.x) * k;
+      v.y = (at.y - d.y) * k;
+      v.z = (at.z - d.z) * k;
+    } else if (sinceS > 0) v.x = v.y = v.z = 0;
     Object.assign(d, at);
     s.heliSeen = !heli.broken;
   }
