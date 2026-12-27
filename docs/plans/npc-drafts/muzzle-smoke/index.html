@@ -324,6 +324,7 @@ const sprites = Array.from({ length: 48 }, () => {
   scene.add(s);
   return s;
 });
+const FLASH_S = 0.035; // a flash shows this long; 8 of them outlast it at the minigun's 0.03 s between shots
 const flashes = Array.from({ length: 8 }, () => {
   const s = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: flashTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
@@ -432,8 +433,12 @@ function updatePuffs(dt) {
         .addScaledVector(side, t);
       s.position.y += t * v.lifeS * 0.25;
     }
+    // a flash is let go once it has shown, so the minigun can hand it to a newer shot while this puff still lives
+    if (p.flash && p.ageS >= FLASH_S) {
+      p.flash.visible = false;
+      p.flash = null;
+    }
     if (p.flash) {
-      p.flash.visible = p.ageS < 0.035;
       p.flash.position.copy(p.at).addScaledVector(p.dir, 0.01);
       p.flash.scale.setScalar(0.06 * (0.6 + puffOf(weapon) * 3));
     }
