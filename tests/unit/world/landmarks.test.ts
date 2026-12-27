@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
-import { ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { LandUse, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import {
   CHURCH,
+  FOUNDRY,
   LANDMARKS,
   landmarkPoint,
   landmarkRoofAt,
@@ -111,6 +112,15 @@ describe('what stands beside the landmarks', () => {
             );
           }
         }
+  });
+
+  it("lays the foundry's lawn, with its trees on it", () => {
+    const lawns = world.l.slice(raw.l.length).filter(a => a.k === LandUse.PITCH),
+      trees = world.t ?? [];
+    const on = trees.filter((x, i) => i % 2 === 0 && lawns.some(a => pointInPolygon(a.p, x, trees[i + 1])));
+    expect(lawns).toHaveLength(1);
+    expect(on).toHaveLength(FOUNDRY.trees?.length ? FOUNDRY.trees.length / 2 : 0);
+    expect(on.length).toBeGreaterThan(0);
   });
 
   it('keeps out of the houses', () => {

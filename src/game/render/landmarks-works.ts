@@ -3,7 +3,11 @@
 import * as THREE from 'three';
 import {
   FOUNDRY,
-  FOUNDRY_INGOTS,
+  FOUNDRY_BUSHES,
+  FOUNDRY_CANOPY,
+  FOUNDRY_CONIFERS,
+  FOUNDRY_FILTERS,
+  FOUNDRY_PYLON,
   FOUNDRY_SKIPS,
   type LandmarkMass,
   massRoofAt,
@@ -235,95 +239,243 @@ function roofLights(m: LandmarkModel, mass: LandmarkMass, sides: readonly Side[]
   }
 }
 
-/** The pale sheet along the top of a mass's walls. */
-function topBand(m: LandmarkModel, mass: LandmarkMass, k: Paint, sides: readonly Side[], tallM: number) {
-  const top = m.base(mass) + mass.eaveM;
-  for (const side of sides) {
-    const [a, b] = side === WEST || side === EAST ? [mass.v0, mass.v1] : [mass.u0, mass.u1];
-    m.board(k, m.wall(mass, side), a - 0.05, b + 0.05, top - tallM, top - 0.05, 0.07);
+/** A round-backed roof light across a flat roof, from `u0` to `u1` and `r` to each side of `v`. */
+function barrel(m: LandmarkModel, k: Paint, u0: number, u1: number, v: number, y: number, r: number, rise: number) {
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape().absellipse(0, 0, r, rise, 0, Math.PI, false, 0), {
+    depth: u1 - u0,
+    bevelEnabled: false,
+    curveSegments: 5,
+  });
+  g.rotateY(Math.PI / 2);
+  m.solid(k, g, u0, y, v);
+}
+
+/** A slim evergreen, `r` wide at its middle and `h` tall. */
+function conifer(m: LandmarkModel, u: number, v: number, r: number, h: number, k: Paint = '#3f6b35') {
+  const g = m.ground(u, v);
+  m.cylinder(k, u, v, g - 0.2, g + h * 0.3, r * 0.68, r, 9);
+  m.cylinder(k, u, v, g + h * 0.3, g + h, r, 0.06, 9);
+}
+
+/** A low fence of brown boards with crosses on it, from `s0` to `s1` along a wall's line and `out` m from it. */
+function crossedFence(m: LandmarkModel, w: Wall, s0: number, s1: number, out: number, h: number) {
+  const bays = Math.max(1, Math.round((s1 - s0) / 2.6)),
+    wide = (s1 - s0) / bays;
+  for (let i = 0; i < bays; i++) {
+    const [a, b] = [s0 + i * wide + 0.05, s0 + (i + 1) * wide - 0.05],
+      y = groundBy(m, w, (a + b) / 2);
+    m.board('#4a3527', w, a, b, y - 0.4, y + h, out, out - 0.08);
+    for (const at of [0.08, h - 0.2]) m.board('#6b4c35', w, a, b, y + at, y + at + 0.14, out + 0.05, out);
+    for (const [y0, y1] of [
+      [0.2, h - 0.15],
+      [h - 0.15, 0.2],
+    ])
+      m.beam('#6b4c35', w.at(a + 0.1, y + y0, out + 0.03), w.at(b - 0.1, y + y1, out + 0.03), 0.1);
   }
 }
 
 export function foundry(m: LandmarkModel) {
-  const { offices, hall, casting } = FOUNDRY.masses,
-    o = m.base(offices),
-    c = m.base(casting),
-    step = groundBy(m, m.wall(offices, EAST), 6.5) + 0.3,
-    row: PaneLook = { panes: [2, 1], frame: '#d9dbd8' };
-  m.mass(offices, { wall: DARK_SHEET, roof: SHEET_BLACK, trim: PALE_SHEET, plinth: '#a3a29c' });
-  m.mass(hall, { wall: DARK_SHEET, roof: SHEET_BLACK, trim: PALE_SHEET, plinth: '#a3a29c' });
-  m.mass(casting, { wall: DARK_SHEET, roof: SHEET_BLACK, trim: PALE_SHEET, plinth: '#a3a29c' });
-  topBand(m, hall, PALE_SHEET, [WEST, EAST], 1.1);
-  topBand(m, casting, PALE_SHEET, [WEST, EAST, NORTH, SOUTH], 1.4);
-  for (const h of [0.95, 3.75]) {
-    m.windowsAt(m.wall(offices, NORTH), spread(1, 41, 14), o + h, 1.9, 1.3, row);
-    m.windowsAt(m.wall(offices, WEST), spread(1, 12.5, 4), o + h, 1.9, 1.3, row);
-  }
-  m.windowsAt(m.wall(offices, EAST), [1.9, 11.2], o + 0.95, 1.9, 1.3, row);
-  m.windowsAt(m.wall(offices, EAST), spread(0.6, 12.4, 4), o + 3.05, 1.9, 1.2, row);
-  m.door(m.wall(offices, EAST), 6.5, step, 2, '#b3262c', { h: 2.2, glazed: true });
-  m.box('#b3262c', 42, 44.4, step + 2.4, step + 2.6, 4.4, 8.6);
-  for (const v of [4.6, 8.4]) m.cylinder(HOUSE_WHITE, 44.2, v, m.ground(44.2, v) - 0.3, step + 2.4, 0.06, 0.06, 8);
-  for (const s of [20, 38, 52]) gateIn(m, m.wall(hall, EAST), s, 4, 4.2, PALE_SHEET);
-  for (const s of [24, 45]) gateIn(m, m.wall(hall, WEST), s, 4, 4.2, PALE_SHEET);
-  roofLights(m, hall, [WEST, EAST], 7, 5, 11);
-  // the casting hall: an open gate with the furnaces' glow in it, and their chimneys and fans on the roof
-  for (const [side, s] of [
-    [EAST, 67],
-    [WEST, 80],
-  ] as const) {
-    const w = m.wall(casting, side),
-      g = groundBy(m, w, s);
-    m.board('#d9dbd8', w, s - 2.4, s + 2.4, g - 1.5, g + 4.7, 0.05);
-    m.window(outBy(w, 0.02), s, g, 4.4, 4.4, {
-      panes: [1, 1],
-      frame: '#5a2a1a',
-      frameM: 0.25,
-      glass: '#ff8a2a',
-      shop: true,
-    });
-  }
-  gateIn(m, m.wall(casting, EAST), 78, 4.4, 4.6, PALE_SHEET);
-  m.windowsAt(m.wall(casting, SOUTH), spread(2, 40, 9), c + 6.2, 3, 1.1, { panes: [3, 1], frame: '#d9dbd8' });
-  for (const u of [9, 21, 33]) vent(m, casting, u, 70, 0.55, 5.2);
-  for (const u of [6, 15, 27, 37]) vent(m, casting, u, 80, 0.45, 1.3);
-  for (const v of [18, 28, 38, 48]) vent(m, hall, 21, v, 0.5, 0.9);
-  const lid = c + casting.eaveM;
-  m.box(PALE_SHEET, 13, 18.5, lid, lid + 2, 73.5, 77);
-  m.beam(STEEL, [18.5, lid + 1.2, 75.2], [21, lid + 1.2, 75.2], 0.8);
-  m.beam(STEEL, [21, lid + 1.2, 75.2], [21, lid + 1.2, 70], 0.8);
-
-  // aluminium ingots stacked crosswise, and skips of scrap
-  for (const { u, v } of FOUNDRY_INGOTS) {
-    const g = m.ground(u, v);
-    m.box('#8a6a48', u - 0.6, u + 0.6, g, g + 0.14, v - 0.6, v + 0.6);
-    for (let l = 0; l < 6; l++)
-      for (let i = 0; i < 4; i++) {
-        const a = -0.45 + i * 0.3,
-          y0 = g + 0.15 + l * 0.15,
-          k = (l + i) % 3 ? '#c3cacc' : '#a9b2b5';
-        if (l % 2) m.box(k, u + a - 0.12, u + a + 0.12, y0, y0 + 0.13, v - 0.56, v + 0.56);
-        else m.box(k, u - 0.56, u + 0.56, y0, y0 + 0.13, v + a - 0.12, v + a + 0.12);
+  const { hall, offices, low, south } = FOUNDRY.masses,
+    red = '#ae4d38',
+    dark = '#974130', // the joints between the wall's panels
+    strip = '#cdc8bd',
+    fascia = '#4b3a33',
+    seam = '#9ba1a3',
+    [y, o, l, s] = [hall, offices, low, south].map(x => m.base(x)),
+    top = y + hall.eaveM,
+    lid = o + offices.eaveM,
+    lowTop = l + low.eaveM,
+    /** the red panels' joints and the pale strips that part them */
+    panels = (w: Wall, a: number, b: number, y1: number, every: number, trim: Paint = strip) => {
+      const foot = Math.min(groundBy(m, w, a), groundBy(m, w, b)) - 0.4;
+      for (let h = y1 - 0.8; h > foot; h -= 0.8)
+        m.quad(dark, w.normal, w.at(a, h, 0.02), w.at(b, h, 0.02), w.at(b, h + 0.05, 0.02), w.at(a, h + 0.05, 0.02));
+      const n = Math.round((b - a) / every);
+      for (let i = 0; i <= n; i++) {
+        const at = a + 0.1 + ((b - a - 0.2) * i) / n;
+        m.board(trim, w, at - 0.1, at + 0.1, foot, y1, 0.09);
       }
+    },
+    row: PaneLook = { panes: [1, 1], frame: '#e8e8e2' };
+  for (const mass of [hall, offices, low, south])
+    m.mass(mass, { wall: red, roof: SHEET_BLACK, trim: mass === offices ? seam : SHEET_BLACK, plinth: null });
+
+  // the offices: a deep band of grey seamed sheet over small windows with red blinds
+  const west = m.wall(offices, WEST),
+    north = m.wall(offices, NORTH);
+  panels(west, 0, 22, lid - 0.9, 11);
+  panels(m.wall(offices, EAST), 0, 6.5, lid - 0.9, 6.5);
+  m.board(seam, m.wall(offices, EAST), -0.14, 6.5, lid - 0.95, lid + 0.24, 0.16);
+  panels(north, 0, 42, lid - 0.9, 7);
+  for (const [w, a, b] of [
+    [west, -0.14, 22],
+    [north, -0.14, 42.14],
+  ] as const) {
+    m.board(seam, w, a, b, lid - 0.95, lid + 0.24, 0.16);
+    for (let at = a + 0.5; at < b; at += 0.5) m.board('#7f8688', w, at, at + 0.04, lid - 0.95, lid + 0.24, 0.2);
   }
+  const blind = (w: Wall, at: number) => {
+    const g = groundBy(m, w, at) + 0.85;
+    m.window(w, at, g, 1.25, 1.3, row);
+    m.board('#7d3327', w, at - 0.8, at + 0.8, g + 1.34, g + 1.46, 0.5);
+  };
+  for (const at of [1.9, 4.6, 7.3, 10, 17, 20]) blind(west, at);
+  for (const at of [19, 23, 27, 31, 38]) blind(north, at);
+  // the way in on the lawn, set behind a brown pergola
+  const step = groundBy(m, west, 13.6);
+  m.door(west, 13.6, step + 0.1, 1, '#e8e8e2', { glazed: true });
+  m.box('#3c2c25', -1.9, 0, step + 2.35, step + 2.5, 11.8, 15.6);
+  for (const v of [11.9, 13.7, 15.5])
+    m.box('#3c2c25', -1.85, -1.7, m.ground(-1.8, v) - 0.3, step + 2.35, v - 0.08, v + 0.08);
+  // fans and boxes on their roof
+  for (const [u, v, w, h] of [
+    [6, 7, 2, 0.6],
+    [7, 11, 1.4, 0.9],
+    [9, 15, 2.2, 1.3],
+    [24, 3.5, 1.6, 0.7],
+  ])
+    m.box(STEEL, u - w / 2, u + w / 2, lid, lid + 0.24 + h, v - w / 2, v + w / 2);
+
+  // the low hall along the road: a brown board on top, and a strip of pale glass in each bay
+  const road = m.wall(low, WEST);
+  panels(road, 22, 68, lowTop - 0.95, 46 / 6);
+  m.board(fascia, road, 21.9, 68.1, lowTop - 1, lowTop + 0.24, 0.18);
+  for (let at = 22.4; at < 68; at += 0.4) m.board('#3b2d27', road, at, at + 0.05, lowTop - 1, lowTop + 0.24, 0.21);
+  for (let bay = 0; bay < 6; bay++) {
+    const [a, b] = [22 + (46 / 6) * bay + 0.75, 22 + (46 / 6) * (bay + 1) - 0.75];
+    m.board('#b9c0ba', road, a, b, lowTop - 1.95, lowTop - 1.2, 0.07);
+    for (let i = 1; i < 7; i++)
+      m.board(
+        '#8b938f',
+        road,
+        a + ((b - a) * i) / 7 - 0.02,
+        a + ((b - a) * i) / 7 + 0.02,
+        lowTop - 1.95,
+        lowTop - 1.2,
+        0.09,
+      );
+  }
+
+  // the tall hall behind them, with round roof lights in a row, and the south one with its own
+  const [hw, hn, he, hs] = [WEST, NORTH, EAST, SOUTH].map(side => m.wall(hall, side));
+  panels(hn, 14, 42, top - 0.1, 7);
+  panels(he, 6.5, 85.8, top - 0.1, 79.3 / 14);
+  panels(hs, 14.3, 42, top - 0.1, 7);
+  m.board(strip, hn, 13.9, 42.1, top - 0.1, top + 0.25, 0.17);
+  m.windowsAt(hw, [10, 17], lid + 0.75, 2.6, 0.8, { panes: [2, 1], frame: '#e8e8e2' });
+  m.window(hn, 17.5, lid + 0.6, 1.2, 1.9, row);
+  m.windowsAt(hn, [37.8, 39.3, 40.8], m.base(hall) - 0.4, 0.8, 1.3, row);
+  for (const v of [12, 21, 30, 39, 48, 57, 66, 76]) barrel(m, DARK_SHEET, 17, 27, v, top + 0.2, 1.9, 1);
+  for (const v of [16, 34, 52, 70]) vent(m, hall, 34, v, 0.45, 1);
+  const tower = s + south.eaveM;
+  panels(m.wall(south, WEST), 68, 85.8, tower - 0.1, 17.6);
+  panels(m.wall(south, SOUTH), 0, 14.3, tower - 0.1, 7);
+  panels(m.wall(south, NORTH), 0, 14.3, tower - 0.1, 14);
+  m.window(m.wall(south, NORTH), 1.7, lowTop + 0.6, 1.1, 1.5, row);
+  barrel(m, '#3d463b', 3, 11, 77, tower + 0.2, 2.6, 1.7);
+  for (let u = 3.4; u < 11; u += 0.8) barrel(m, '#59634f', u, u + 0.12, 77, tower + 0.2, 2.66, 1.76);
+
+  // the duct from the low hall's roof, down its wall and into the filters under their lean-to
+  const f = FOUNDRY_FILTERS,
+    g = groundBy(m, road, 68),
+    pipe = (a: [number, number, number], b: [number, number, number]) => {
+      const way = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]),
+        tube = new THREE.CylinderGeometry(0.32, 0.32, way.length() + 0.3, 12);
+      tube.applyQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()),
+      );
+      m.solid(STEEL, tube, a[0] + way.x / 2, a[1] + way.y / 2, a[2] + way.z / 2);
+    };
+  pipe([1.2, lowTop + 0.75, 66.6], [-0.65, lowTop + 0.75, 66.6]);
+  pipe([-0.65, lowTop + 0.75, 66.6], [-0.65, g + 1.9, 66.6]);
+  pipe([-0.65, g + 1.9, 66.6], [-0.65, g + 1.9, 74.4]);
+  m.cylinder('#8d9291', -1.1, 73, g + 1.2, g + 1.75, 0.2, 0.55, 10);
+  m.cylinder('#8d9291', -1.1, 73, g + 1.75, g + 2.4, 0.55, 0.3, 10);
+  const floor = m.ground(-1.8, 76);
+  for (let i = 0; i < 4; i++) {
+    m.box('#aab3ab', -2.6, -0.5, floor - 0.6, floor + 2.6, 75.6 + i * 1.25, 76.75 + i * 1.25);
+    m.box('#6d7670', -2.66, -2.6, floor + 1.7, floor + 2.3, 75.8 + i * 1.25, 76.55 + i * 1.25);
+  }
+  const roofRing = (d: number): [number, number, number][] => [
+    [f.u0 - 0.5, floor + 3 + d, f.v0 - 0.3],
+    [0, floor + 3.5 + d, f.v0 - 0.3],
+    [0, floor + 3.5 + d, f.v1 + 0.5],
+    [f.u0 - 0.5, floor + 3 + d, f.v1 + 0.5],
+  ];
+  m.hull('#33302e', roofRing(0), roofRing(0.16));
+  for (const v of [f.v0 + 0.2, (f.v0 + f.v1) / 2, f.v1 - 0.2])
+    m.box('#5e4030', f.u0 + 0.1, f.u0 + 0.32, m.ground(f.u0, v) - 0.3, floor + 3.05, v - 0.11, v + 0.11);
+  crossedFence(m, road, f.v0, f.v1, -f.u0, 1.8);
+  for (const v of [f.v0, f.v1]) m.box('#4a3527', f.u0, 0, floor - 0.8, floor + 1.7, v - 0.05, v + 0.05);
+
+  // the yard side: tall windows, a sliding door, and the dust collector behind its brown gates
+  const glass: PaneLook = { panes: [2, 4], frame: '#e8e8e2' };
+  for (const at of [24, 30.4, 36.8, 43.2, 49.6]) m.window(he, at, groundBy(m, he, at) + 1.4, 1.9, 4.3, glass);
+  m.board('#d5d8d6', he, 13.2, 18.6, groundBy(m, he, 16) - 0.3, groundBy(m, he, 16) + 3.9, 0.3);
+  for (let at = 13.6; at < 18.6; at += 0.45)
+    m.board('#aeb4b2', he, at, at + 0.05, groundBy(m, he, 16), groundBy(m, he, 16) + 3.9, 0.33);
+  gateIn(m, hs, 30, 4.4, 4.2, PALE_SHEET);
+  const c = FOUNDRY_CANOPY,
+    yard = m.ground(44, 72);
+  m.box(DARK_SHEET, c.u0, c.u1 + 0.5, yard + 5.2, yard + 5.5, c.v0 - 0.4, c.v1 + 0.4);
+  m.box(STEEL, c.u1 + 0.4, c.u1 + 0.56, yard + 5.15, yard + 5.55, c.v0 - 0.4, c.v1 + 0.4);
+  for (const v of [c.v0, (c.v0 + c.v1) / 2, c.v1]) {
+    m.box(DARK_SHEET, c.u1 - 0.2, c.u1, m.ground(c.u1, v) - 0.3, yard + 5.2, v - 0.1, v + 0.1);
+    m.beam(DARK_SHEET, [c.u1 - 0.1, yard + 4.2, v], [c.u1 - 1.4, yard + 5.2, v], 0.12);
+  }
+  crossedFence(m, he, c.v0, c.v1, c.u1 - c.u0, 2.1);
+  m.box('#31557c', 42.9, 45.2, yard - 0.5, yard + 3.5, 66, 69.4);
+  m.box('#3d6690', 43.2, 45, yard - 0.5, yard + 2, 69.4, 71.4);
+  m.cylinder(STEEL, 44, 70.4, yard + 2, yard + 4.4, 0.3, 0.3, 12);
+  m.cylinder('#c23b2c', 44, 70.4, yard + 3.2, yard + 3.7, 0.36, 0.36, 12);
+  m.box('#39423f', 42.8, 45, yard - 0.5, yard + 3, 76, 80);
+
   FOUNDRY_SKIPS.forEach(({ u, v }, i) => {
-    const g = m.ground(u, v),
-      ring = (h: number, a: number, b: number) =>
-        [
-          [u - a, g + h, v - b],
-          [u + a, g + h, v - b],
-          [u + a, g + h, v + b],
-          [u - a, g + h, v + b],
-        ] as [number, number, number][];
-    m.hull(i ? '#2f6a4a' : '#2f5f94', ring(0.12, 1.05, 2), ring(1.5, 1.1, 2.5), '#9aa3a6');
-    for (let k = 0; k < 7; k++)
+    const at = m.ground(u, v),
+      ring = (h: number, a: number, b: number): [number, number, number][] => [
+        [u - a, at + h, v - b],
+        [u + a, at + h, v - b],
+        [u + a, at + h, v + b],
+        [u - a, at + h, v + b],
+      ];
+    m.hull(i ? '#2f5f94' : '#a5352c', ring(0.1, 0.95, 1.5), ring(1.4, 1, 2), '#5d6163');
+    for (let k = 0; k < 6; k++)
       m.beam(
         k % 2 ? '#c3cacc' : '#8f999c',
-        [u - 0.8, g + 1.5 + (k % 3) * 0.12, v - 1.9 + k * 0.6],
-        [u + 0.7, g + 1.62 + ((k + 1) % 3) * 0.12, v - 1.5 + k * 0.5],
-        0.22,
+        [u - 0.7, at + 1.4 + (k % 3) * 0.1, v - 1.5 + k * 0.5],
+        [u + 0.6, at + 1.5 + ((k + 1) % 3) * 0.1, v - 1.2 + k * 0.45],
+        0.2,
       );
   });
+
+  // the sign by the road, the evergreens by the offices and the lamps on the lawn
+  const p = FOUNDRY_PYLON,
+    foot = m.ground(p.u, p.v),
+    mid = o + p.upM - 1;
+  for (const u of [-0.75, 0, 0.75])
+    m.box('#a9b1b0', p.u + u - 0.24, p.u + u + 0.24, foot - 0.4, mid + p.h / 2 + 0.5 + u * 0.2, p.v - 0.08, p.v + 0.08);
+  m.box(
+    '#eceeed',
+    p.u - p.w / 2 - 0.1,
+    p.u + p.w / 2 + 0.1,
+    mid - p.h / 2 - 0.1,
+    mid + p.h / 2 + 0.1,
+    p.v - 0.1,
+    p.v + 0.1,
+  );
+  for (const e of [-1, 1]) {
+    // a plum field where the letters end, on its right as you read it
+    const at = p.u + e * (p.w / 2 - 0.95);
+    m.box('#6e3547', at - 0.55, at + 0.55, mid - p.h / 2, mid + p.h / 2, p.v + e * 0.1, p.v + e * 0.27);
+  }
+  for (const [i, { u, v, r, h }] of FOUNDRY_CONIFERS.entries()) conifer(m, u, v, r, h, i ? '#3f6b35' : '#5b3a3e');
+  for (const { u, v, r } of FOUNDRY_BUSHES)
+    m.solid('#567a38', new THREE.IcosahedronGeometry(r * 1.1, 1), u, m.ground(u, v) + r * 0.75, v);
+  for (const v of [18, 36, 64]) {
+    const at = m.ground(-7, v);
+    m.cylinder('#a9b1b0', -7, v, at - 0.3, at + 3, 0.07, 0.05, 8);
+    m.cylinder('#eceade', -7, v, at + 3, at + 3.35, 0.14, 0.2, 10);
+  }
 }
 
 export function woodWorks(m: LandmarkModel) {
@@ -377,11 +529,7 @@ export function signWorks(m: LandmarkModel) {
     low = m.wall(south, WEST);
   m.windowsAt(front, [9, 14.5, 20, 25.5, 31], y + 0.7, 0.75, 2.3, tall);
   m.windowsAt(low, [36, 44.5], m.base(south) + 0.7, 0.75, 2.3, tall);
-  for (const v of [6.4, 11.8, 17.2, 22.8, 28.2, 34, 42.6]) {
-    const g = m.ground(-0.9, v);
-    m.cylinder('#3f6b35', -0.9, v, g - 0.2, g + 1, 0.42, 0.62, 9);
-    m.cylinder('#477a3b', -0.9, v, g + 1, g + 3.3, 0.62, 0.06, 9);
-  }
+  for (const v of [6.4, 11.8, 17.2, 22.8, 28.2, 34, 42.6]) conifer(m, -0.9, v, 0.62, 3.3);
   // the way in by the corner, under a curved black roof
   m.door(front, 2.6, y + 0.35, 1.8, '#3a3f42', { glazed: true });
   for (let i = 0; i < 6; i++) {
