@@ -22,8 +22,8 @@ export const GAME_KEY = {
 /** The key the cloak vanishes with (lab powers, cloak-lab.ts): one of crouch's, which crouch then gives up */
 export const CLOAK_KEY = { CODE: 'KeyZ', LABEL: 'Z' } as const;
 /**
- * The keys you crouch with on foot, held (player.ts): Ctrl, as in many games, or Option on a Mac, and Z, unless the cloak
- * takes it (lab powers). Input makes the modifier and the keys pressed with it the game's while a control takes it
+ * The keys you crouch with on foot, held (player.ts): Z, and Option on a Mac; Ctrl, as in many games, only off a Mac
+ * while the cloak takes Z (lab powers), as there it is the one left. Input makes the modifier and the keys pressed with it the game's while a control takes it
  * (input.ts), and keeps them from the browser where a page can. It can't keep some: on Windows and Linux, Ctrl+W
  * (crouched, walking forward) closes the tab and Ctrl+Shift+W (running too) the window. A Mac has Option, not Ctrl:
  * there Ctrl with an arrow key switches desktop, Ctrl+click is a right click, and ⌘ would close the tab with W and

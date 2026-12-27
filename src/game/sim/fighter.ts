@@ -87,6 +87,15 @@ export function damageFighter(f: Fighter, hp: number): boolean {
   return true;
 }
 
+/**
+ * f no longer stays down once utslagen: the round that kept them down is over. Downed for good already, they get up as
+ * from an ordinary hit, UTSLAGEN_S from now.
+ */
+export function letGetUp(f: Fighter) {
+  f.staysDown = false;
+  if (f.outS === Infinity) f.outS = FIGHTER.UTSLAGEN_S;
+}
+
 /** Moves f on by dt (s): the flinch fades, and once the time utslagen is over they are up with their health back. */
 export function stepFighter(f: Fighter, dt: number) {
   f.flinchS = Math.max(0, f.flinchS - dt);

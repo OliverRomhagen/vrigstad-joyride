@@ -1405,16 +1405,17 @@ function flipLimiterSwitch() { const said = flipLimiter(game.inCar ? game.pcar :
 input.addControl({ codes: ['KeyT'], press: flipLimiterSwitch }).hold($('p-limiter'));   // a control: no flip with a menu or the console open
 // J: the hydraulics' hop, drawn only (src/game/hop.ts, render/body-motion.ts)
 input.addControl({ codes: ['KeyJ'], press: () => hopIfFitted(game.inCar ? game.pcar : null, c => bodyMotion.hop(meshed(c))) }).hold($('p-hop'));   // a control: no hop with a menu or the console open
-// Ctrl (Option on a Mac) or Z crouches you on foot while held (player.ts, car-keys.ts); the cloak's Z (lab powers, below)
-// takes Z instead when it loads, as two controls can't share one, and leaves crouch the modifier. The arena's touch button keeps you down until tapped again, as Aim does: a held one
+// Z (and Option on a Mac) crouches you on foot while held (player.ts, car-keys.ts): not Ctrl off a Mac, where Ctrl+W, crouched
+// and walking, closes the tab. The cloak's Z (lab powers, below) takes Z instead when it loads, as two controls can't share
+// one, and leaves crouch the modifier: Ctrl off a Mac then, in that lab only. The arena's touch button keeps you down until tapped again, as Aim does: a held one
 // would take the thumb that looks and fires
 const hasCloak = lab.on('powers') && hasPower(Move.INVISIBILITY);
-const crouchCodes = isMac ? CROUCH_KEY.OPTION_CODES : CROUCH_KEY.CTRL_CODES;
+const crouchCodes = isMac ? CROUCH_KEY.OPTION_CODES : hasCloak ? CROUCH_KEY.CTRL_CODES : [];
 const crouchControl = input.addControl({ codes: hasCloak ? [...crouchCodes] : [...crouchCodes, CLOAK_KEY.CODE] });
 const crouchButton = $('p-crouch');
 let isCrouchKept = false;
 function keepCrouch(isKept: boolean) { isCrouchKept = isKept; crouchButton.setAttribute('aria-pressed', String(isKept)); }
-crouchButton.setAttribute('aria-keyshortcuts', (isMac ? CROUCH_KEY.ARIA.OPTION : CROUCH_KEY.ARIA.CTRL) + (hasCloak ? '' : ` ${CLOAK_KEY.LABEL}`));
+crouchButton.setAttribute('aria-keyshortcuts', [isMac ? CROUCH_KEY.ARIA.OPTION : hasCloak ? CROUCH_KEY.ARIA.CTRL : '', hasCloak ? '' : CLOAK_KEY.LABEL].filter(Boolean).join(' '));
 crouchButton.addEventListener('click', () => keepCrouch(!isCrouchKept));
 input.addControl({ codes: [BASS_BOX_KEYS.POWER.CODE], press: () => { const said = flipBassBox(game.inCar ? game.pcar : null); if (said) toast(said, 2.5); } });   // K: the bass box's music off and on; no touch button, the pad is full in an EPA
 input.addControl({ codes: [BASS_BOX_KEYS.DOWN.CODE], press: () => { const said = turnBassBox(game.inCar ? game.pcar : null, -1); if (said) toast(said); } });   // , and .: its volume
@@ -1581,7 +1582,7 @@ loop.addFrameUpdate(() => gallery.draw());
 // ---------- the arena: east of the range, the village switched off around it, and Halmgubben, the first fighter, to shoot until he's utslagen (src/game/arena.ts, sim/fighter.ts, render/fighter-marks.ts) ----------
 function arenaCanLend(item: string): boolean { return item === SHOVEL.id ? lab.on('melee') : pickadoll.canBorrow(item); }   // what the arena's rack lends: not another character's own gun in its place, nor the shovel without lab melee, which swings it
 const arena = new Arena({ commands, crowd, player, game, cars, removeCar, spawnTraffic: () => spawnTraffic(player), wanted, toast, inRoom: lab.on('multiplayer'), groundAt, get physics() { return rapierLab?.world ?? null; }, health, drawHealth, knockdown, fireAtYou: (shot, seed, hurtHp) => pickadoll.fireAtYou(shot, seed, hurtHp),
-  standAt: (x, z, h) => gatewayStandAt(x, z, h), weapons: { lendKit: (kit, out) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: () => { if (gateways.on === GatewayId.ARENA) gateways.end(); }, openSetup: (setup, values) => modeSetup.open(setup, values) });
+  standAt: (x, z, h) => gatewayStandAt(x, z, h), weapons: { lendKit: (kit, out, isFresh) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out, isFresh); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: () => { if (gateways.on === GatewayId.ARENA) gateways.end(); }, openSetup: (setup, values) => modeSetup.open(setup, values) });
 loop.addStepUpdate(dt => arena.step(dt), PerfSection.PEOPLE);
 const fighterMarks = new FighterMarks({ scene, crowd, groundAt, headOf: (n, out) => ragdolls.headOf(n, out) });
 loop.addFrameUpdate(() => fighterMarks.update(loop.drawnS), PerfSection.EFFECTS);

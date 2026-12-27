@@ -384,6 +384,26 @@ describe('arena', () => {
     expect(arena.challenge).toBe('won');
   });
 
+  it('lets those a round downed get up once you go back to the free arena, with arena or the setup screen', () => {
+    for (const line of ['arena', 'arena setup']) {
+      const { arena, commands, people } = setup();
+      commands.execute('arena challenge');
+      commands.execute('spawn halmgubbe');
+      commands.execute('spawn halmgubbe');
+      damageFighter(people[0]!.fighter!, 100);
+      arena.step(1 / 60);
+      expect(people[0]!.fighter!.outS).toBe(Infinity);
+      commands.execute(line);
+      expect(arena.challenge).toBe(null);
+      // up as from any hit, and the one still up gets up again too once downed
+      expect(people[0]!.fighter!.outS).toBe(FIGHTER.UTSLAGEN_S);
+      damageFighter(people[1]!.fighter!, 100);
+      expect(people[1]!.fighter!.outS).toBe(FIGHTER.UTSLAGEN_S);
+      expect(commands.execute('arena again')).toMatchObject({ ok: true }); // the round's course is still there to play
+      expect(arena.challenge).toBe('ready');
+    }
+  });
+
   it('loses the round when they down you, and keeps lost hearts lost while it runs', () => {
     const { arena, commands, health, player } = setup();
     commands.execute('arena challenge');

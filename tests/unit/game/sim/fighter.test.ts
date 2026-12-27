@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { damageFighter, FIGHTER, hpLossOf, isUtslagen, newFighter, stepFighter, Team } from '#game/sim/fighter';
+import {
+  damageFighter,
+  FIGHTER,
+  hpLossOf,
+  isUtslagen,
+  letGetUp,
+  newFighter,
+  stepFighter,
+  Team,
+} from '#game/sim/fighter';
 
 const run = (f: ReturnType<typeof newFighter>, s: number, dt = 1 / 60) => {
   for (let t = 0; t < s - 1e-9; t += dt) stepFighter(f, dt);
 };
 
 describe('fighter', () => {
+  it('gets up from a downing for good once let, as from any hit, and stays down no longer', () => {
+    const f = newFighter(Team.TARGETS, 100, true);
+    damageFighter(f, 100);
+    expect(f.outS).toBe(Infinity);
+    letGetUp(f);
+    run(f, FIGHTER.UTSLAGEN_S + 0.1);
+    expect(f).toMatchObject({ hp: 100, outS: 0, staysDown: false });
+    damageFighter(f, 100);
+    expect(f.outS).toBe(FIGHTER.UTSLAGEN_S);
+  });
+
   it('starts whole and standing', () => {
     const f = newFighter(Team.TARGETS, 100);
     expect(f).toMatchObject({ hp: 100, hpMax: 100, outS: 0, flinchS: 0 });

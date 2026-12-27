@@ -1053,9 +1053,11 @@ export class Pickadoll {
   /**
    * The arena's loan: each of `kit` you don't own (guns, thrown ones, the shovel) is lent you, and what it lent before
    * and isn't in `kit` goes back; what you own stays. `out` is put in your hands, if you have it now, or with none, the
-   * first of `kit` when what you held went back. What you held as the first loan began comes back with returnKit.
+   * first of `kit` when what you held went back. What you held as the first loan began comes back with returnKit. One
+   * lent before and used up since (a grenade thrown) is lent again only as `out`, or with `isFresh` (a stage laid anew),
+   * so taking or putting back another item doesn't hand it back for free.
    */
-  lendKit(kit: readonly string[], out: string | null) {
+  lendKit(kit: readonly string[], out: string | null, isFresh = false) {
     const { items, inventory } = this.g;
     if (!this.isKitLent) {
       this.isKitLent = true;
@@ -1064,7 +1066,10 @@ export class Pickadoll {
     }
     const wasHolding = inventory.held !== null;
     for (const id of [...this.kitLent]) if (!kit.includes(id)) this.returnLent(id);
-    for (const id of kit) if (countOf(inventory, id) === 0 && give(items, inventory, id) > 0) this.kitLent.add(id);
+    for (const id of kit) {
+      if (countOf(inventory, id) > 0 || (this.kitLent.has(id) && !isFresh && id !== out)) continue;
+      if (give(items, inventory, id) > 0) this.kitLent.add(id);
+    }
     // what you held went back: the first of the rest in your hands instead, so putting one back doesn't leave you empty-handed
     if (out === null && wasHolding && inventory.held === null) out = kit.find(id => countOf(inventory, id) > 0) ?? null;
     if (out !== null && countOf(inventory, out) > 0) {
@@ -1075,9 +1080,12 @@ export class Pickadoll {
     this.g.itemsChanged(out ?? kit[0] ?? WeaponId.PICKADOLL);
   }
 
-  /** Whether the arena's loan has `item` out to you: lent, not your own. */
+  /**
+   * Whether the arena's loan has `item` out to you: lent, not your own, and not used up (a grenade thrown). One used up
+   * stays in kitLent, so lendKit knows not to hand it back unasked.
+   */
   hasOnLoan(item: string): boolean {
-    return this.kitLent.has(item);
+    return this.kitLent.has(item) && countOf(this.g.inventory, item) > 0;
   }
 
   /** The arena is over: what it lent goes back, from your hands too, and what you held as it began is back in them. */

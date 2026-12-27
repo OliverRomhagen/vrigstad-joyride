@@ -41,7 +41,7 @@ import {
   type StageBot,
   type StageObstacle,
 } from './sim/arena-stages';
-import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
+import { FIGHTER, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
 import { GUN_STAT_ROWS } from './sim/gun-stats';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import { MELEE_MOVES, MeleeMove, type MeleeMoveSpec } from './sim/melee';
@@ -394,10 +394,11 @@ export interface ArenaDeps {
   standAt(x: number, z: number, h: number): void;
   /**
    * the gun club's loan: the items of `kit` you don't own lent you, the rest of what it lent before back, and `out` in
-   * your hands (Pickadoll.lendKit); all of it back as the arena ends. Lending ends the range's practice first
+   * your hands (Pickadoll.lendKit); all of it back as the arena ends. One used up (a grenade thrown) is lent again as
+   * `out`, or with `isFresh`, for a stage laid anew. Lending ends the range's practice first
    */
   weapons: {
-    lendKit(kit: readonly string[], out: string | null): void;
+    lendKit(kit: readonly string[], out: string | null, isFresh?: boolean): void;
     returnKit(): void;
     /** whether the rack can lend `item` to you: not another character's own weapon in its place, nor the shovel without lab melee */
     canLend(item: string): boolean;
@@ -929,6 +930,7 @@ export class Arena {
             };
           if (!g.openSetup(this.setup(), values)) return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           this.start(); // the free arena under the screen, once it is open: Cancel leaves you in it, with the rack
+          if (this.round !== null) this.freeArena(); // after a round too (Play again), and in place of one still running
           return 'Set up your round.';
         }
         if (word === ARENA_PLAY) return this.play(words.slice(1));
@@ -942,7 +944,8 @@ export class Arena {
           return stage.challenge ? `Stage ${what}: pick at the rack, then step forward.` : `Stage ${what}.`;
         }
         if (word === ARENA_AGAIN) {
-          if (!this.isOn || this.round === null || !this.course)
+          // the last round's course, though the free arena came back after it (Play again, then Cancel)
+          if (!this.isOn || !this.course)
             return refuse(ARENA_REFUSAL.NO_ROUND, 'No challenge round to play again: arena challenge.');
           this.start();
           this.lay({ challenge: true, arsenal: this.kit, ...this.course });
@@ -954,10 +957,7 @@ export class Arena {
           this.beginRound();
           return 'A challenge round: those you down stay down. spawn halmgubbe puts them on the grounds.';
         }
-        if (this.round !== null) {
-          this.round = null; // the free arena again: its Halmgubbar get up, and shoot once you have found your feet
-          this.holdFireS = HOLD_FIRE_S;
-        }
+        if (this.round !== null) this.freeArena();
         return 'In the arena: spawn halmgubbe puts one on it.';
       },
     });
@@ -1098,7 +1098,7 @@ export class Arena {
       g.drawHealth();
     }
     this.kit = stage.arsenal.filter(item => RACK_ITEMS.includes(item) && g.weapons.canLend(item));
-    g.weapons.lendKit(this.kit, this.kit[0] ?? null);
+    g.weapons.lendKit(this.kit, this.kit[0] ?? null, true); // a stage anew: a grenade thrown in the last one is back
     for (const o of stage.obstacles)
       this.addObstacle(o.kind, ARENA.x + o.east, ARENA.z + o.south, (o.turn * Math.PI) / 180);
     for (const b of stage.bots.slice(0, MAX_BOTS)) this.spawnBot(b);
@@ -1248,6 +1248,16 @@ export class Arena {
     g.health.hp = HP_MAX;
     g.drawHealth();
     g.toast(READY_LINE, LINE_S);
+  }
+
+  /**
+   * The free arena again, after a round or in place of one: the Halmgubbar it downed for good get up a while later, as
+   * from any hit, and they shoot once you have found your feet
+   */
+  private freeArena() {
+    this.round = null;
+    this.holdFireS = HOLD_FIRE_S;
+    for (const b of this.bots) letGetUp(b.n.fighter!);
   }
 
   /** The round set off: you stepped forward, or hit one of them. */
