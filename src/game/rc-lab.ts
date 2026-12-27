@@ -143,6 +143,16 @@ function built(build: ToyBuild) {
   return r.numbers;
 }
 
+/**
+ * The keys a flying toy claims while you steer it (Input's claimsWhile): Q and E turn it, as an RC transmitter's yaw
+ * stick does, so E, which puts a remote down everywhere else, doesn't; F (the action key, as E is) does it then.
+ */
+export const TOY_KEYS = {
+  TURN_LEFT: { code: 'KeyQ', label: 'Q' },
+  TURN_RIGHT: { code: 'KeyE', label: 'E' },
+  PUT_DOWN: { label: 'F' },
+} as const;
+
 /** What the controller reads from the rest of the game. */
 export interface RcLabDeps {
   coarse: boolean; // a touch screen: the controls are the joystick and the pad's buttons, not keys
@@ -151,6 +161,7 @@ export interface RcLabDeps {
   // forward is the key that drives the car forward, and "up goes up" is what someone who has never flown expects
   readonly invertClimb: boolean;
   readonly descending: boolean; // Shift or the touch Down button: the helicopter's collective down (Space, the brake, is up)
+  readonly turn: number; // Q and E (TOY_KEYS) while you fly: -1 left, 1 right, 0 neither or both
   game: Pick<GameState, 'started' | 'inCar' | 'onRoof' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after; a plane is thrown where it looks
   player: PlayerState;
@@ -471,6 +482,16 @@ export class RcLab {
     return this.now;
   }
 
+  /** Whether the toy you steer flies, the plane or the helicopter: it claims Q and E to turn (TOY_KEYS). */
+  get claimsKeys(): boolean {
+    return this.now === ToyKind.PLANE || this.now === ToyKind.HELI;
+  }
+
+  /** The letter of the key that puts the remote down, for the prompt: F while a flying toy has E to turn, else E. */
+  get putDownKey(): string {
+    return this.claimsKeys ? TOY_KEYS.PUT_DOWN.label : 'E';
+  }
+
   /** Whether the mouse points the plane where to fly: you fly the plane, with the `fly-with-mouse` setting on and a mouse. */
   get aiming(): boolean {
     return (this.now === ToyKind.PLANE || this.now === ToyKind.HELI) && this.g.mouseFlies && !this.g.coarse;
@@ -704,10 +725,10 @@ export class RcLab {
         fireTouch = this.guns.length ? 'Fire: fire · ' : '';
       toast(
         this.aiming
-          ? `Mouse: point where to fly · ${fire}W/S, A/D: fly by keys · Space: motor off, to glide and land · E: put the remote down`
+          ? `Mouse: point where to fly · ${fire}W/S, A/D: fly by keys · Q/E: rudder · Space: motor off, to glide and land · F: put the remote down`
           : this.g.coarse
             ? `Joystick: left and right bank, ${climb} · ${fireTouch}Glide: motor off, to land · Use: put the remote down`
-            : `A/D: bank and turn · ${forwardClimbs ? 'W: climb · S: dive' : 'W: dive · S: climb'} · ${fire}Space: motor off, to glide and land · E: put the remote down`,
+            : `A/D: bank and turn · ${forwardClimbs ? 'W: climb · S: dive' : 'W: dive · S: climb'} · Q/E: rudder · ${fire}Space: motor off, to glide and land · F: put the remote down`,
         6,
       );
     }
@@ -789,13 +810,15 @@ export class RcLab {
       }
     } else if (this.now === ToyKind.PLANE || !this.planeResting) {
       const flying = this.now === ToyKind.PLANE,
-        byMouse = flying && this.aiming && throttle === 0 && steer === 0; // the keys win while held
+        turn = flying ? this.g.turn : 0,
+        byMouse = flying && this.aiming && throttle === 0 && steer === 0 && turn === 0; // the keys win while held
       if (!byMouse) {
         // flown by keys, or with the setting off: the aim stays on the nose, so the mouse takes over from where it points
         this.aimYaw = this.plane.h;
         this.aimPitch = Math.min(this.plane.pitch, this.aimClimbMax);
       }
       const stick = this.stick;
+      stick.rudder = turn;
       if (byMouse)
         stickToward(
           this.plane,
@@ -1169,10 +1192,10 @@ export class RcLab {
       fireTouch = armed ? 'Fire: fire · ' : '';
     this.g.toast(
       this.aiming
-        ? `Mouse: turn · ${fire}W/S: forward and back · A/D: sideways · Space: up · Shift: down · E: put the remote down`
+        ? `Mouse or Q/E: turn · ${fire}W/S: forward and back · A/D: sideways · Space: up · Shift: down · F: put the remote down`
         : this.g.coarse
           ? `Joystick: forward, back and turn · Up and Down: climb and sink · ${fireTouch}Use: put the remote down`
-          : `Space: up · Shift: down · W/S: forward and back · A/D: turn · ${fire}E: put the remote down`,
+          : `Space: up · Shift: down · W/S: forward and back · A/D: sideways · Q/E: turn · ${fire}F: put the remote down`,
       6,
     );
   }
@@ -1192,12 +1215,14 @@ export class RcLab {
     }
     const s = this.heliStick;
     if (flying) {
-      const byMouse = this.aiming;
+      const turn = this.g.turn,
+        byMouse = this.aiming && turn === 0; // Q/E win while held, and the mouse takes over from where they left it
       s.lift = (brake ? 1 : 0) - (this.g.descending ? 1 : 0);
       s.forward = throttle;
-      // flying with the mouse it turns where the mouse points, and A/D slide it sideways; by keys A/D turn it
-      s.side = byMouse ? steer : 0;
-      s.yaw = byMouse ? clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1) : steer;
+      // as an RC transmitter: Q/E (or the mouse) turn it and A/D slide it sideways. On touch the joystick's left and
+      // right turn it, with no sideways
+      s.side = this.g.coarse ? 0 : steer;
+      s.yaw = byMouse ? clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1) : this.g.coarse ? steer : turn;
       if (!byMouse) this.aimYaw = c.h;
     } else {
       const settled =

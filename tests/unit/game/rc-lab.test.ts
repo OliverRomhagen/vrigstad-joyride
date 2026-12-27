@@ -20,7 +20,7 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
     toasts: string[] = [],
     trigger = { held: false },
     shots: { shot: GunShot; sizeK: number }[] = [],
-    held = { down: false }; // Shift, or the touch Down button
+    held = { down: false, turn: 0 }; // Shift, or the touch Down button; and Q/E, -1 to 1
   const lab = new RcLab(
     {
       coarse: false,
@@ -28,6 +28,9 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
       invertClimb,
       get descending() {
         return held.down;
+      },
+      get turn() {
+        return held.turn;
       },
       game,
       view,
@@ -450,16 +453,35 @@ describe('rc lab: the helicopter', () => {
     expect(lab.heliRotor).toBeGreaterThan(0.5);
   });
 
-  it('flies forward on W and turns on D', () => {
-    const { lab } = flying();
+  it('flies forward on W, slides sideways on D and turns on E, as an RC transmitter has them', () => {
+    const { lab, held } = flying();
     climb(lab, 1.5);
     for (let i = 0; i < 120; i++) lab.step(DT, 1, 0, false);
     expect(lab.heli.x).toBeGreaterThan(5); // east, where its nose points
     expect(Math.abs(lab.heli.z - 3.2)).toBeLessThan(0.5);
-    const h = lab.heli.h;
-    for (let i = 0; i < 30; i++) lab.step(DT, 0, 1, false);
-    expect(lab.heli.h).toBeGreaterThan(h + 0.5); // right, towards the south
+    const h = lab.heli.h,
+      z = lab.heli.z;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 1, false);
+    expect(lab.heli.h).toBeCloseTo(h, 5); // D doesn't turn it
+    expect(lab.heli.z).toBeGreaterThan(z + 0.5); // it slides right, south
+    held.turn = 1;
+    for (let i = 0; i < 30; i++) lab.step(DT, 0, 0, false);
+    expect(lab.heli.h).toBeGreaterThan(h + 0.5); // E turns it right, towards the south
     expect(lab.camera?.h).toBeCloseTo(lab.heli.h);
+  });
+
+  it('claims Q and E while a flying toy is steered, so F puts its remote down, and not while you drive the car', () => {
+    const { lab, player } = flying();
+    expect(lab.claimsKeys).toBe(true);
+    expect(lab.putDownKey).toBe('F');
+    lab.press();
+    expect(lab.claimsKeys).toBe(false);
+    player.x = -1;
+    player.z = 0;
+    lab.press(); // the car
+    expect(lab.steering).toBe(ToyKind.CAR);
+    expect(lab.claimsKeys).toBe(false);
+    expect(lab.putDownKey).toBe('E');
   });
 
   it('lands softly on the collective down, and keeps its remote in your hand', () => {

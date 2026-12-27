@@ -137,7 +137,7 @@ export class ActionPrompt {
       } else if (n.kind === PromptNoteKind.BOX_MODE && coarse)
         after += `<button type="button" class="build" data-box-mode>${esc(n.text)}</button>`;
     }
-    return before + (o.noKey ? '' : '<kbd>E</kbd>') + esc(o.label) + after;
+    return before + (o.noKey ? '' : `<kbd>${esc(o.key ?? 'E')}</kbd>`) + esc(o.label) + after;
   }
 
   update() {
