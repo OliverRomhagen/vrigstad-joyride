@@ -112,7 +112,7 @@ export const OWNER_LINES = [
 export interface SkrotenDeps {
   game: Pick<GameState, 'inCar' | 'pcar'>;
   player: { readonly x: number; readonly z: number };
-  readonly owner: { readonly x: number; readonly z: number }; // where Plåt-Pelle is (yard-owner.ts)
+  readonly owner: { readonly x: number; readonly z: number } | null; // where Plåt-Pelle is (yard-owner.ts); null while he's in his hut
   readonly stars: number;
   readonly isOpen: boolean; // it is inside SKROTEN_HOURS
   openMenu(
@@ -181,8 +181,9 @@ export class Skroten {
 
   /** You stand on foot next to Plåt-Pelle, nearer him than `car` (the car E would get you into), so E right after getting out on the ring gets you back in. */
   nearOwner(car?: { x: number; z: number } | null) {
-    const { game, player } = this.g,
-      d = Math.hypot(player.x - this.g.owner.x, player.z - this.g.owner.z);
+    const { game, player, owner } = this.g;
+    if (!owner) return false;
+    const d = Math.hypot(player.x - owner.x, player.z - owner.z);
     return !game.inCar && d < TALK_M && (!car || d < Math.hypot(player.x - car.x, player.z - car.z));
   }
 
