@@ -38,6 +38,8 @@ const PARK_FACE_REACH_M = 40;
 const CHURCH_RINGS_M = [16, 22];
 const CHURCH_SPOTS_PER_RING = 12;
 const CHURCH_BENCHES = 2;
+/** and each within this of a path or road (m), not out on the lawn among the graves */
+const CHURCH_PATH_REACH_M = 2.5;
 /** how many benches each place takes at most; a park's cap is per park */
 const BENCH_CAP: Partial<Record<CandidateOrigin, number>> = {
   torget: TORGET_BENCHES.max,
@@ -177,7 +179,7 @@ function parkBenchCandidates(placer: Placer): Candidate[] {
   return out;
 }
 
-/** The church: benches on rings round its label, facing it. */
+/** The church: benches on rings round its label, by its paths, facing it. */
 function churchBenchCandidates(placer: Placer): Candidate[] {
   const church = placer.data.labels.find(l => l.t === 'Vrigstad Kyrka');
   if (!church) return [];
@@ -186,11 +188,14 @@ function churchBenchCandidates(placer: Placer): Candidate[] {
     for (let k = 0; k < CHURCH_SPOTS_PER_RING; k++) {
       const a = (k / CHURCH_SPOTS_PER_RING) * Math.PI * 2;
       const id = `gen:bench:church:${ring}.${k}`;
+      const x = church.x + Math.cos(a) * radius;
+      const z = church.z + Math.sin(a) * radius;
+      if (!placer.nearestRoadPoint(x, z, RoadClass.PATH, CHURCH_PATH_REACH_M)) continue;
       out.push(
         benchCandidate(
           id,
-          church.x + Math.cos(a) * radius,
-          church.z + Math.sin(a) * radius,
+          x,
+          z,
           heading(-Math.cos(a), -Math.sin(a)) + jitterRad(id, BENCH_JITTER_RAD),
           'church',
           1 + hash01(id, 'order'),

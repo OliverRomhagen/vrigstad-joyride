@@ -34,6 +34,7 @@ import {
 import { drawChurchyard } from './churchyard';
 import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { boardSeamMaterial, HOUSE_WHITE } from './house-meshes';
+import { bakeInkEdges } from './ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
 import { LandmarkModel, type MassLook, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
 import {
@@ -52,6 +53,7 @@ import {
 } from './landmark-parts';
 import type { LitWindows } from './lit-windows';
 import type { Corner } from './shell-face';
+import { INK_CREASE_DEG } from './toon-style';
 import type { WindowSpill } from './window-spill';
 
 const { NORTH, SOUTH, WEST, EAST } = Side;
@@ -342,8 +344,8 @@ function inn(m: LandmarkModel) {
     }
   }
   m.door(m.wall(porch, NORTH), 0.3, m.base(porch) + 0.35, 1.9, white, { glazed: true });
-  roofPatch(m, link, WEST, '#2b3442', -30, -17.5, 1.2, 6.6); // solar panels, facing the pool
-  roofPatch(m, west, NORTH, '#2b3442', -22, -5, 1.2, 6.4);
+  solarPanels(m, link, WEST, -30, -17.5); // facing the pool
+  solarPanels(m, west, NORTH, -22, -5);
 
   // the glazed pavilion by the pool
   const g = m.base(pavilion);
@@ -361,9 +363,19 @@ function inn(m: LandmarkModel) {
   flagpole(m, 54.6, -32, 9.5);
 }
 
-/** The pool behind the inn: a dark deck, a white edge and the water, level at the highest ground under it. */
+/** Solar panels on a roof's slope, from `s0` to `s1` along it: three rows, with the roof showing between them. */
+function solarPanels(m: LandmarkModel, mass: LandmarkMass, side: Side, s0: number, s1: number) {
+  const n = Math.round((s1 - s0) / 1.15),
+    wide = (s1 - s0) / n,
+    gapM = 0.12;
+  for (let i = 0; i < n; i++)
+    for (const inM of [1.2, 3, 4.8])
+      roofPatch(m, mass, side, '#2b3442', s0 + i * wide, s0 + (i + 1) * wide - gapM, inM, inM + 1.8 - gapM);
+}
+
+/** The pool behind the inn: a dark deck, a white edge and the water, level over the paving at its highest corner. */
 function pool(m: LandmarkModel, u0: number, u1: number, v0: number, v1: number) {
-  const y = Math.max(m.ground(u0, v0), m.ground(u1, v0), m.ground(u0, v1), m.ground(u1, v1)) + 0.05;
+  const y = Math.max(m.ground(u0, v0), m.ground(u1, v0), m.ground(u0, v1), m.ground(u1, v1)) + 0.15;
   m.box('#4b4a4a', u0, u1, y - 1.5, y, v0, v1);
   m.box('#e8e6de', u0 + 3, u1 - 3, y, y + 0.06, v0 + 1.6, v1 - 1.6);
   m.quad(
@@ -584,7 +596,7 @@ function torget8(m: LandmarkModel) {
   }
   m.door(cut, cutLen / 2, y + 0.55, 1.3, '#e9e7e1', { glazed: true, h: 2.2 });
   m.window(cut, cutLen / 2, y + 3.5, 1.5, 2, { panes: [2, 1] });
-  // the balcony round the corner, and the small one down the street
+  // the balcony round the corner, and the small one down the street, between the shops' signs
   balcony(m, dark, y + 3.05, [
     [-6.2, -28.5],
     [-6.2, -29.6],
@@ -595,10 +607,10 @@ function torget8(m: LandmarkModel) {
     [-11, -23.7],
   ]);
   balcony(m, dark, y + 3.05, [
-    [-11, -11.6],
-    [-12.3, -11.6],
-    [-12.3, -7.6],
-    [-11, -7.6],
+    [-11, -15],
+    [-12.3, -15],
+    [-12.3, -11],
+    [-11, -11],
   ]);
   for (const v of [-12, -4]) m.window(m.wall(wing, EAST), v, y + 4, 1.3, 1.3);
   for (const v of [-12, -4]) m.window(m.wall(wing, EAST), v, y + 1, 1.3, 1.3);
@@ -943,6 +955,7 @@ export function addLandmarks(
     g.setAttribute('position', new THREE.Float32BufferAttribute(m.positions, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(m.colours, 3));
     g.computeVertexNormals();
+    bakeInkEdges(g, INK_CREASE_DEG, { noFeet: true }); // while loading: left to the first frame it shows, it is a hitch
     const mesh = new THREE.Mesh(g, material);
     mesh.castShadow = mesh.receiveShadow = true;
     for (const flag of [INK_FLAG, INK_NO_FEET_FLAG, INK_ANY_DISTANCE_FLAG]) mesh.userData[flag] = true;

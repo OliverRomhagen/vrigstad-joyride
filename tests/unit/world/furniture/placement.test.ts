@@ -343,11 +343,13 @@ describe('placeFurniture: Torget, bus stops and the church', () => {
     expect(placements.some(p => p.id === 'osm:n50')).toBe(false); // a bus stop is context, never drawn
   });
 
-  it('puts at most two benches round the church, facing it', () => {
-    const { placements } = place({ world: { labels: [{ t: 'Vrigstad Kyrka', x: 200, z: 200, k: 'p' }] } });
+  it('puts at most two benches round the church, by its paths, facing it', () => {
+    const r = [road(RoadClass.PATH, [214, 170, 214, 230])];
+    const { placements } = place({ world: { r, labels: [{ t: 'Vrigstad Kyrka', x: 200, z: 200, k: 'p' }] } });
     const benches = placements.filter(p => p.id.startsWith('gen:bench:church'));
     expect(benches.length).toBe(2);
     for (const b of benches) {
+      expect(Math.abs(b.x - 214)).toBeLessThanOrEqual(2.5);
       const [fx, fz] = facing(b.rotationY);
       expect((fx * (200 - b.x) + fz * (200 - b.z)) / Math.hypot(200 - b.x, 200 - b.z)).toBeGreaterThan(0.98);
     }
