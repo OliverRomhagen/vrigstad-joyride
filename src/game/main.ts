@@ -271,7 +271,7 @@ import { addShopfronts, lightShopfronts } from './render/shopfronts';
 import { addSigns } from './render/signs';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
 import { addLandmarks } from './render/landmarks';
-import { landmarkRoofAt, landmarksByBuilding, LANDMARKS, landmarkSolids, withLandmarks } from '#world/landmarks';
+import { landmarkRoofAt, landmarksByBuilding, LANDMARKS, landmarkSolids, landmarkSteps, withLandmarks } from '#world/landmarks';
 import { addPetrolStations } from './render/petrol-stations';
 import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut } from '#world/petrol-stations';
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
@@ -568,7 +568,8 @@ buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and 
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 for (const s of petrolStations) for (const { p } of s.solids) buildings.addSolid(p);   // the pumps' islands and the price signs
-floorAt = (x, z) => yardFloorAt(yard, x, z, hAt);   // everyone stands on the even floor of Skroten's workshop
+const landmarkStepAt = landmarkSteps(heightfield);
+floorAt = (x, z) => yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z);   // everyone stands on the even floor of Skroten's workshop, and on the steps at the church's doors
 // the roofs you can stand on (#1526), drawn as the building meshes are; heights above the ground where you stand, as the player's are
 const roofs = new Roofs(D, heightfield, buildings), roofsOnFoot = { aboveGround: (x: number, z: number) => { const t = roofs.topAt(x, z); return t === -Infinity ? t : t - groundAt(x, z); },   // no roof: no ground lookup
   edgeNear: (x: number, z: number, reach: number, out: RoofEdge) => { const e = roofs.edgeNear(x, z, reach, out); if (e) e.y -= groundAt(x, z); return e; } };

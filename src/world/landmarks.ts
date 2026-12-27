@@ -26,6 +26,20 @@ export interface LandmarkMass {
   roof?: { kind: RoofKind; riseM: number };
 }
 
+/** the wall a sign hangs on or a door is in, in the landmark's own frame: north is v0, west is u0 */
+const SignWall = { NORTH: 'north', SOUTH: 'south', WEST: 'west', EAST: 'east' } as const;
+type SignWall = (typeof SignWall)[keyof typeof SignWall];
+
+/** A door on a mass's wall: its middle `s` along the wall (the frame's u or v), the wall's own front `out` from the mass, and its foot `y` over the mass's base (m). */
+export interface LandmarkDoor<Name extends string = string> {
+  mass: Name;
+  wall: SignWall;
+  s: number;
+  out: number;
+  y: number;
+  w: number;
+}
+
 export interface Landmark<Name extends string = string> {
   /** a point inside each of the buildings in `data.b` it is: their indices change when the map is refreshed */
   at: readonly { x: number; z: number }[];
@@ -40,6 +54,8 @@ export interface Landmark<Name extends string = string> {
   outline?: readonly number[];
   /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls */
   grounds?: readonly { sf: Surface; p: readonly number[] }[];
+  /** doors with steps you can climb down to the ground: what the drawing and the feet both go by (landmarkSteps) */
+  doors?: readonly LandmarkDoor<NoInfer<Name>>[];
   /** things beside it that stop you, as outlines in the frame */
   solids?: readonly (readonly number[])[];
 }
@@ -62,6 +78,11 @@ const round = ({ u, v, r }: { u: number; v: number; r: number }) =>
     v + r * Math.sin((i * Math.PI) / 4),
   ]).flat();
 
+/** The lanterns on their posts, one to each side of the church's portal. */
+export const CHURCH_LANTERNS = [
+  { u: 7.8, v: -48.2 },
+  { u: 13.8, v: -48.2 },
+] as const;
 /** The church (Scholander, 1865): the tower stands at the nave's north end, the chancel at its south. */
 export const CHURCH = landmark({
   at: [
@@ -80,6 +101,19 @@ export const CHURCH = landmark({
   },
   // OSM has the nave as wide all the way to the south
   outline: [0, -39.2, 21.1, -39.2, 21.1, -5, 16.5, -5, 16.5, 0.1, 4.6, 0.1, 4.6, -5, 0, -5],
+  // the side doors' feet are low enough for their steps to end by the path along the wall
+  doors: [
+    { mass: 'tower', wall: SignWall.NORTH, s: 10.8, out: 0.7, y: 0.35, w: 2.6 },
+    { mass: 'nave', wall: SignWall.WEST, s: -21.8, out: 0.5, y: -0.2, w: 1.7 },
+    { mass: 'nave', wall: SignWall.EAST, s: -21.8, out: 0.5, y: 0.2, w: 1.7 },
+  ],
+  solids: [
+    // the portals, which stand out from the walls
+    rect(8.3, 13.3, -46.5, -45.8),
+    rect(-0.5, 0, -23.6, -20),
+    rect(21.15, 21.6, -23.6, -20),
+    ...CHURCH_LANTERNS.map(({ u, v }) => round({ u, v, r: 0.15 })),
+  ],
 });
 
 /** The tables under parasols on the ground, `r` wide with their chairs (m), in each landmark's frame. */
@@ -386,6 +420,77 @@ export function landmarkRoofAt(l: Landmark, heightfield: Pick<Heightfield, 'heig
       if (u > m.u0 - MASS_LAP_M && u < m.u1 + MASS_LAP_M && v > m.v0 - MASS_LAP_M && v < m.v1 + MASS_LAP_M)
         top = Math.max(top, base + massRoofAt(m, u, v));
     return top === -Infinity ? lowest : top; // never lower than a roof: feet over it would walk through the wall
+  };
+}
+
+/** the steps at a door: about how high each is, how far out the top one reaches and each one below it, and how much wider than the door they are on each side (m) */
+const STEP_RISE_M = 0.18,
+  TOP_STEP_M = 0.75,
+  STEP_M = 0.32,
+  STEPS_WIDER_M = 0.35;
+/** where in front of a door the ground is measured that its steps come down to (m) */
+export const STEPS_GROUND_M = 0.9;
+
+/** The steps from a door's foot at `y` down to `ground`, the top one first: how high each is, how far out from the wall it reaches, and half their width at a door `w` wide (m). */
+export function doorSteps(y: number, ground: number, w: number) {
+  const n = Math.max(1, Math.round((y - ground) / STEP_RISE_M));
+  return {
+    halfM: w / 2 + STEPS_WIDER_M,
+    treads: Array.from({ length: n }, (_, i) => ({ y: y - (i * (y - ground)) / n, outM: TOP_STEP_M + i * STEP_M })),
+  };
+}
+
+/** How a point of the frame lies to a wall: how far along it, and how far out from it. */
+const fromWall = ({ u0, u1, v0, v1 }: LandmarkMass, wall: SignWall, u: number, v: number) => {
+  switch (wall) {
+    case SignWall.NORTH:
+      return { s: u, out: v0 - v };
+    case SignWall.SOUTH:
+      return { s: u, out: v - v1 };
+    case SignWall.WEST:
+      return { s: v, out: u0 - u };
+    case SignWall.EAST:
+      return { s: v, out: u - u1 };
+  }
+};
+/** The way back: the point of the frame at `s` along a wall and `out` from it. */
+const besideWall = ({ u0, u1, v0, v1 }: LandmarkMass, wall: SignWall, s: number, out: number) => {
+  switch (wall) {
+    case SignWall.NORTH:
+      return [s, v0 - out];
+    case SignWall.SOUTH:
+      return [s, v1 + out];
+    case SignWall.WEST:
+      return [u0 - out, s];
+    case SignWall.EAST:
+      return [u1 + out, s];
+  }
+};
+
+/** How high the step at (x, z) is at one of the landmarks' `doors`, in the terrain's heights (m); null where there is none. */
+export function landmarkSteps(heightfield: Pick<Heightfield, 'heightAt'>) {
+  const stairs = LANDMARKS.flatMap((l: Landmark) =>
+    (l.doors ?? []).map(({ mass, wall, s, out, y, w }) => {
+      const m = l.masses[mass],
+        [u, v] = besideWall(m, wall, s, out + STEPS_GROUND_M),
+        foot = landmarkPoint(l, u, v),
+        steps = doorSteps(massBase(l, m, heightfield) + y, heightfield.heightAt(foot.x, foot.z), w);
+      return { l, m, wall, s, out, foot, ...steps, reachM: steps.halfM + steps.treads[steps.treads.length - 1].outM };
+    }),
+  );
+  return (x: number, z: number) => {
+    for (const { l, m, wall, s, out, foot, halfM, treads, reachM } of stairs) {
+      if (Math.abs(x - foot.x) > reachM || Math.abs(z - foot.z) > reachM) continue; // nearly every foot and wheel is far away
+      const c = Math.cos(l.angle),
+        n = Math.sin(l.angle),
+        dx = x - l.x,
+        dz = z - l.z,
+        at = fromWall(m, wall, dx * c + dz * n, dz * c - dx * n),
+        o = at.out - out;
+      if (o < 0 || Math.abs(at.s - s) > halfM) continue;
+      for (const t of treads) if (o <= t.outM) return t.y;
+    }
+    return null;
   };
 }
 

@@ -4,8 +4,10 @@ import { ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import {
   CHURCH,
   LANDMARKS,
+  landmarkPoint,
   landmarkRoofAt,
   landmarkSolids,
+  landmarkSteps,
   landmarksByBuilding,
   massRoofAt,
   RoofKind,
@@ -68,6 +70,28 @@ describe('the landmarks on the map', () => {
     }
     const church = landmarkRoofAt(CHURCH, flat);
     expect(church({ x: -353, z: -19 })).toBeGreaterThan(30); // the spire over the tower
+  });
+});
+
+describe('landmarkSteps', () => {
+  const stepAt = landmarkSteps(flat),
+    under = (u: number, v: number) => {
+      const p = landmarkPoint(CHURCH, u, v);
+      return stepAt(p.x, p.z);
+    };
+
+  it("climb from the ground to the foot of the church's portal, and end there", () => {
+    const front = -45.8 - 0.7; // the portal's, out from the tower
+    expect(under(10.8, front - 0.4)).toBeCloseTo(0.35); // the top one
+    expect(under(10.8, front - 1)).toBeCloseTo(0.175);
+    expect(under(10.8, front - 1.2)).toBeNull(); // the ground in front
+    expect(under(10.8, front + 0.2)).toBeNull(); // inside the portal
+    expect(under(10.8 + 1.8, front - 0.4)).toBeNull(); // beside them
+  });
+
+  it('are at both side doors too', () => {
+    expect(under(21.1 + 0.5 + 0.4, -21.8)).toBeCloseTo(0.2);
+    expect(under(-0.5 - 0.4, -21.8)).toBeCloseTo(-0.2); // on flat ground this foot is under it
   });
 });
 

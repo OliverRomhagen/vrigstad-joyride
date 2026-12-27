@@ -7,6 +7,7 @@ import type { Heightfield } from '#world/heightfield';
 import {
   BANK_HOUSE,
   CHURCH,
+  CHURCH_LANTERNS,
   INN,
   INN_TABLES,
   type Landmark,
@@ -145,13 +146,19 @@ function church(m: LandmarkModel) {
   /** two narrow arched windows under one wall's stretch */
   const pair = (w: Wall, s: number, foot: number, width: number, h: number, look = glass) =>
     m.windowsAt(w, [s - width * 0.62, s + width * 0.62], foot, width, h, look);
+  for (const { mass, wall, s, out, y: up, w } of CHURCH.doors ?? []) {
+    const of = CHURCH.masses[mass];
+    m.door(outBy(m.wall(of, wall), out), s, m.base(of) + up, w, dark, {
+      h: mass === 'tower' ? 3.1 : 2.9,
+      frame: '#dedacf',
+    });
+  }
   for (const side of [WEST, EAST]) {
     const w = m.wall(nave, side);
     for (const s of [-34.5, -28, -15.6, -9]) pair(w, s, y + 2.1, 1.15, 3.7);
     // the side door, under its own gable
     gablet(m, w, { s: -21.8, w: 3.6, y0: y - 1, eave: y + 6.3, rise: 2.3, out: 0.5 }, white, eaveLine);
     const front = outBy(w, 0.5);
-    m.door(front, -21.8, y + 0.4, 1.7, dark, { h: 2.9, frame: '#dedacf' });
     pair(front, -21.8, y + 4.3, 0.75, 1.7, { ...glass, panes: [1, 3] });
   }
   for (const s of [3.3, 17.8]) m.window(m.wall(nave, NORTH), s, y + 2.4, 1.3, 3.6, glass);
@@ -213,14 +220,12 @@ function church(m: LandmarkModel) {
   const n = m.wall(tower, NORTH),
     p = outBy(n, 0.7);
   gablet(m, n, { s: um, w: 5, y0: t - 1, eave: t + 6.1, rise: 2.5, out: 0.7 }, white, dark);
-  m.door(p, um, t + 0.35, 2.6, dark, { h: 3.1, frame: '#dedacf' });
   pair(p, um, t + 4.1, 1.15, 2, { ...glass, panes: [2, 3] });
   cross(m, um, v0 - 0.6, t + 8.7, 1, dark);
   gablet(m, n, { s: um, w: 1.9, y0: t + 10.2, eave: t + 12.5, rise: 0.9, out: 0.2 }, white, dark);
   m.window(outBy(n, 0.2), um, t + 10.4, 0.9, 2, { ...glass, panes: [2, 3] });
-  for (const s of [um - 3, um + 3]) {
-    const [u, , v] = n.at(s, 0, 2.4),
-      g = m.ground(u, v);
+  for (const { u, v } of CHURCH_LANTERNS) {
+    const g = m.ground(u, v);
     m.cylinder(dark, u, v, g - 0.2, g + 2.7, 0.06, 0.05, 6);
     m.box('#e9d9a8', u - 0.16, u + 0.16, g + 2.7, g + 3.15, v - 0.16, v + 0.16);
   }
