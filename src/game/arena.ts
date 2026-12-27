@@ -44,6 +44,7 @@ import {
 import { FIGHTER, isUtslagen, newFighter, Team } from './sim/fighter';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import {
+  fillSlots,
   type MapMark,
   MapMarkKind,
   type ModeSetup,
@@ -54,6 +55,7 @@ import {
   type SetupMap,
   type SetupPreview,
   type SetupValues,
+  type SlotsField,
 } from './sim/mode-setup';
 import { NavGrid } from './sim/nav-grid';
 import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, Obstacles } from './sim/obstacles';
@@ -225,6 +227,19 @@ const RoundKind = { CHALLENGE: 'challenge', FREE: 'free' } as const;
 /** the setup screen's fields, by their ids, and its level's sliders: the order is `arena play`'s words */
 const SetupField = { COURSE: 'course', SQUAD: 'squad', ROUND: 'round', KIT: 'kit', LEVEL: 'level' } as const;
 const LevelSlider = { AIM: 'aim', RATE: 'rate', HEALTH: 'health' } as const;
+/**
+ * A round's loadout holds one of each (`arena play`, the setup screen's slots), in this order, the first filled in your
+ * hands: a two-handed gun, a one-handed one, something to hit with (fists when empty) and something to throw
+ */
+const LoadoutSlot = { MAIN: 'main', SIDEARM: 'sidearm', MELEE: 'melee', THROWN: 'thrown' } as const;
+type LoadoutSlot = (typeof LoadoutSlot)[keyof typeof LoadoutSlot];
+/** what the setup screen calls each slot, and each slot empty */
+const SLOT_NAMES: Record<LoadoutSlot, { label: string; empty: string }> = {
+  [LoadoutSlot.MAIN]: { label: 'Main gun', empty: 'None' },
+  [LoadoutSlot.SIDEARM]: { label: 'Sidearm', empty: 'None' },
+  [LoadoutSlot.MELEE]: { label: 'Melee', empty: 'Fists' },
+  [LoadoutSlot.THROWN]: { label: 'Throwable', empty: 'None' },
+};
 
 /** The arena's numbers in the tunables registry (`arena.*`, registerArenaTunables): read as each Halmgubbe is spawned. */
 export const ARENA_TUNE = {
@@ -294,6 +309,7 @@ const ARENA_REFUSAL = {
   NO_ROUND: 'no-round',
   NO_STAGE: 'no-stage',
   NOT_ON_RACK: 'not-on-rack',
+  ONE_PER_SLOT: 'one-per-slot',
   NOT_LENT: 'not-lent',
   ROUND_RUNNING: 'round-running',
   BAD_SETUP: 'bad-setup',
@@ -470,6 +486,35 @@ function levelValues(id: keyof typeof ARENA_LEVELS): Readonly<Record<string, num
 /** A setup choice's options from a table of them by id. */
 function optionsOf(table: Readonly<Record<string, { label: string; hint: string }>>) {
   return Object.entries(table).map(([id, o]) => ({ id, label: o.label, hint: o.hint }));
+}
+
+/** The loadout slot a rack item goes in: by whether the game holds it in two hands, throws it, or swings it. */
+function slotOf(item: string): LoadoutSlot {
+  if (item === SHOVEL.id) return LoadoutSlot.MELEE;
+  const w = WEAPONS.find(x => x.id === item);
+  if (w?.thrown) return LoadoutSlot.THROWN;
+  return w && 'twoHanded' in w ? LoadoutSlot.MAIN : LoadoutSlot.SIDEARM;
+}
+
+/** The setup screen's loadout: a slot of each kind, of what the rack can lend you now. */
+function kitField(canLend: (item: string) => boolean): SlotsField {
+  return {
+    kind: SetupFieldKind.SLOTS,
+    id: SetupField.KIT,
+    label: 'Loadout',
+    slots: Object.values(LoadoutSlot).map(slot => ({
+      id: slot,
+      ...SLOT_NAMES[slot],
+      options: RACK_ITEMS.filter(item => slotOf(item) === slot && canLend(item)).map(id => ({
+        id,
+        label: itemName(id),
+        lang: id === SHOVEL.id ? undefined : 'sv', // the guns' names are Swedish, the shovel's English
+      })),
+    })),
+    firstHint: 'in your hands',
+    emptyHint: 'Nothing: bare hands.',
+    showsItems: true,
+  };
 }
 
 /** What the setup screen calls an item: a weapon's name, or the shovel's. */
@@ -749,7 +794,10 @@ export class Arena {
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
         if (word === ARENA_SETUP) {
           const kit = this.setupValues[SetupField.KIT],
-            values = { ...this.setupValues, [SetupField.KIT]: Array.isArray(kit) ? kit.filter(g.weapons.canLend) : [] };
+            values = {
+              ...this.setupValues,
+              [SetupField.KIT]: fillSlots(kitField(g.weapons.canLend), Array.isArray(kit) ? kit : []),
+            };
           if (!g.openSetup(this.setup(), values)) return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           this.start(); // the free arena under the screen, once it is open: Cancel leaves you in it, with the rack
           return 'Set up your round.';
@@ -935,6 +983,7 @@ export class Arena {
       title: 'The arena',
       command: `arena ${ARENA_PLAY}`,
       start: 'Into the round',
+      leave: 'Free practice', // the screen opens over the free arena, which closing it leaves you in, by the rack
       preview: values => this.preview(values),
       mapAfter: SetupField.COURSE,
       rosterAfter: SetupField.SQUAD,
@@ -954,19 +1003,7 @@ export class Arena {
             { id: RoundKind.FREE, label: 'Free', hint: 'They get up again, and so do you.' },
           ],
         },
-        {
-          kind: SetupFieldKind.PICK,
-          id: SetupField.KIT,
-          label: 'Loadout',
-          options: RACK_ITEMS.filter(canLend).map(id => ({
-            id,
-            label: itemName(id),
-            lang: id === SHOVEL.id ? undefined : 'sv',
-          })), // the guns' names are Swedish, the shovel's English
-          firstHint: 'in your hands',
-          emptyHint: 'Nothing: bare hands.',
-          showsItems: true,
-        },
+        kitField(canLend),
         {
           kind: SetupFieldKind.LEVEL,
           id: SetupField.LEVEL,
@@ -1020,6 +1057,12 @@ export class Arena {
     for (const item of kit)
       if (!RACK_ITEMS.includes(item) || !g.weapons.canLend(item))
         return refuse(ARENA_REFUSAL.NOT_ON_RACK, `The rack lends: ${RACK_ITEMS.filter(g.weapons.canLend).join(', ')}.`);
+    const filled = new Set(kit.map(slotOf));
+    if (filled.size < kit.length)
+      return refuse(
+        ARENA_REFUSAL.ONE_PER_SLOT,
+        'One of each at most: a main gun, a sidearm, something to hit with and something to throw.',
+      );
     const factors = [1, 1, 1];
     for (let i = 0; i < factors.length && i < factorWords.length; i++) {
       const k = Number(factorWords[i]);

@@ -668,9 +668,15 @@ describe('arena', () => {
     expect(arena.on).toBe(true); // the free arena under the screen
     const first = opened[0]!;
     expect(first.setup.fields.map(f => f.id)).toEqual(['course', 'squad', 'round', 'kit', 'level']);
-    expect(first.values.kit).toEqual(['pickadoll', 'granat']); // no shovel without lab melee, nor on offer
+    // one of each, in slots: no shovel without lab melee, so fists
+    expect(first.values.kit).toEqual({ main: '-', sidearm: 'pickadoll', melee: '-', thrown: 'granat' });
     const kit = first.setup.fields.find(f => f.id === 'kit')!;
-    expect('options' in kit && kit.options.some(o => o.id === 'shovel')).toBe(false);
+    expect('slots' in kit && kit.slots.map(s => s.options.map(o => o.id))).toEqual([
+      ['hagelbossa', 'luftgevar', 'algstudsare', 'minigun'], // two-handed: the main gun
+      ['artpuffra', 'pickadoll', 'kpisten'],
+      [], // the shovel, only with lab melee
+      ['granat', 'fotanglar'],
+    ]);
     const line = setupLine(first.setup, { ...first.values, squad: 'armed', level: { aim: 1, rate: 1, health: 2 } });
     expect(line).toBe('arena play cover armed challenge pickadoll,granat 1 1 2');
     expect(commands.execute(line)).toMatchObject({ ok: true });
@@ -682,7 +688,8 @@ describe('arena', () => {
     expect(opened[1]!.values).toMatchObject({ squad: 'armed', level: { aim: 1, rate: 1, health: 2 } }); // as last started
     // every id is one word of Start's line: no spaces, and no commas, which join a pick's ids
     for (const f of first.setup.fields)
-      for (const o of 'options' in f ? f.options : f.levels) expect(o.id).toMatch(/^[^\s,]+$/);
+      for (const o of 'options' in f ? f.options : 'slots' in f ? f.slots.flatMap(s => s.options) : f.levels)
+        expect(o.id).toMatch(/^[^\s,]+$/);
   });
 
   it("previews the picks: the course and squad on a map from your end, and each at the level's numbers", () => {
@@ -730,6 +737,9 @@ describe('arena', () => {
     });
     expect(commands.execute('arena play nowhere squad free -')).toMatchObject({ code: 'bad-setup' });
     expect(commands.execute('arena play open squad free minigun,nothing')).toMatchObject({ code: 'not-on-rack' });
+    // one of each at most: two sidearms, or two things to throw, are refused
+    expect(commands.execute('arena play open squad free pickadoll,kpisten')).toMatchObject({ code: 'one-per-slot' });
+    expect(commands.execute('arena play open squad free minigun,pickadoll,granat')).toMatchObject({ ok: true });
     expect(commands.execute('arena play open squad free - 9')).toMatchObject({ code: 'bad-setup' });
   });
 

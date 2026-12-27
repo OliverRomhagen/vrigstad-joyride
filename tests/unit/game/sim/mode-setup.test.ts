@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { levelOf, type ModeSetup, SetupFieldKind, setupLine } from '#game/sim/mode-setup';
+import {
+  fillSlots,
+  levelOf,
+  type ModeSetup,
+  SetupFieldKind,
+  type SlotsField,
+  setupLine,
+  slotPicks,
+} from '#game/sim/mode-setup';
 
 const LEVEL = {
   kind: SetupFieldKind.LEVEL,
@@ -41,6 +49,34 @@ describe('mode setup', () => {
     );
     // nothing picked, and what was never set: the first option, the sliders' least
     expect(setupLine(SETUP, { kit: [] })).toBe('mode play open - 0.25 0.25');
+  });
+
+  it('fills a loadout from a list, one to a slot, and writes what the slots hold in their order', () => {
+    const slots: SlotsField = {
+      kind: SetupFieldKind.SLOTS,
+      id: 'kit',
+      label: 'Kit',
+      slots: [
+        { id: 'main', label: 'Main', empty: 'None', options: [{ id: 'rifle', label: 'Rifle' }] },
+        {
+          id: 'side',
+          label: 'Side',
+          empty: 'None',
+          options: [
+            { id: 'pistol', label: 'Pistol' },
+            { id: 'smg', label: 'SMG' },
+          ],
+        },
+        { id: 'hit', label: 'Hit', empty: 'Fists', options: [{ id: 'shovel', label: 'Shovel' }] },
+      ],
+    };
+    // the first of each slot's options in the list; what fits no slot is left out
+    expect(fillSlots(slots, ['smg', 'pistol', 'nothing'])).toEqual({ main: '-', side: 'smg', hit: '-' });
+    // in the slots' order, so the main gun is first, in your hands; an id a slot doesn't offer is dropped
+    expect(slotPicks(slots, { side: 'pistol', main: 'rifle', hit: 'spoon' })).toEqual(['rifle', 'pistol']);
+    const setup: ModeSetup = { title: 'A mode', command: 'mode play', start: 'Go', fields: [slots] };
+    expect(setupLine(setup, { kit: { main: '-', side: 'pistol', hit: 'shovel' } })).toBe('mode play pistol,shovel');
+    expect(setupLine(setup, { kit: { main: '-', side: '-', hit: '-' } })).toBe('mode play -');
   });
 
   it("names the level the sliders are at, or none once they're moved off every level", () => {

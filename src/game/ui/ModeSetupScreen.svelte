@@ -1,7 +1,7 @@
 <script lang="ts">
 // A mode's setup screen: its fields as sim/mode-setup.ts describes them, drawn for any mode. A choice is a row of
 // buttons, one pressed; a pick a grid of buttons, any pressed; a level a row of its levels, with its sliders folded away
-// under Advanced (moving one leaves the levels for Custom). Draws what ../mode-setup-screen.svelte.ts says and sends it
+// under Advanced (moving one leaves the levels for Custom); a loadout of slots is SetupLoadout's. Draws what ../mode-setup-screen.svelte.ts says and sends it
 // what was pressed; the look follows the bag's. A setup with a preview gets its map and roster beside the fields on a
 // wide screen, and among them on a narrow one, after the fields it names (mapAfter, rosterAfter).
 import Check from '@lucide/svelte/icons/check';
@@ -18,6 +18,7 @@ import {
   sliderValue,
 } from '#game/sim/mode-setup';
 import ScreenCard from './ScreenCard.svelte';
+import SetupLoadout from './SetupLoadout.svelte';
 import SetupMap from './SetupMap.svelte';
 import SetupRoster from './SetupRoster.svelte';
 
@@ -57,30 +58,8 @@ function sliders(f: LevelField): Readonly<Record<string, number>> {
   return typeof v === 'object' && !Array.isArray(v) ? (v as Readonly<Record<string, number>>) : {};
 }
 
-// the item the 3D box shows: the one last pressed or focused in a pick of items, the first picked before either
-let shownItem = $state<string | null>(null);
-let shownHasModel = $state(true);
-// what the box shows: the one last pressed or focused, else the first picked of the pick that shows its items
-const boxItem = $derived.by(() => {
-  if (shownItem !== null) return shownItem;
-  const f = screen.setup?.fields.find(x => x.kind === SetupFieldKind.PICK && x.showsItems);
-  return f ? (picked(f as PickField)[0] ?? null) : null;
-});
-
-// the 3D box: started as it is drawn, shown the item as it changes, stopped as it goes
-function itemBox(host: HTMLElement) {
-  const box = screen.startItemPreview(host);
-  if (!box) return;
-  // an effect, not a derived: it drives the box, outside Svelte, and keeps what the box answers (whether it had a model)
-  $effect(() => {
-    shownHasModel = box.show(boxItem);
-  });
-  return () => box.stop();
-}
-
 function togglePick(f: PickField, id: string) {
   const now = picked(f);
-  shownItem = id;
   // kept in the field's own order, so the first picked is the one in your hands
   const next = now.includes(id)
     ? now.filter(p => p !== id)
@@ -117,8 +96,8 @@ function pickLevel(f: LevelField, l: SetupLevel) {
 // would give the first input in the page's order, checked or not)
 function focusFirst(el: HTMLElement) {
   if (!screen.isOpen) return;
-  // this component lives as long as the page, the card only while open: what the last open left starts afresh
-  shownItem = null;
+  // this component lives as long as the page, the card only while open: what the last open left starts afresh (the
+  // loadout's active slot with it, as SetupLoadout is made with the card)
   hotFoe = null;
   (el.querySelector<HTMLElement>('input:checked') ?? el.querySelector<HTMLElement>('input'))?.focus({
     preventScroll: true,
@@ -131,8 +110,8 @@ function focusFirst(el: HTMLElement) {
   <ScreenCard
     title={setup.title}
     titleId="mode-setup-t"
-    closeLabel="Cancel"
-    closeTitle="Cancel ({SETUP_CLOSE_KEY.LABEL})"
+    closeLabel="Close"
+    closeTitle="Close ({SETUP_CLOSE_KEY.LABEL})"
     onclose={() => screen.close()}
     width={480}
     wideWidth={hasPreview ? 940 : 480}
@@ -183,12 +162,7 @@ function focusFirst(el: HTMLElement) {
                 {#each f.options as o (o.id)}
                   {@const isPicked = now.includes(o.id)}
                   <label class="option pick" lang={o.lang}>
-                    <input
-                      type="checkbox"
-                      checked={isPicked}
-                      onchange={() => togglePick(f, o.id)}
-                      onfocus={() => (shownItem = o.id)}
-                    >
+                    <input type="checkbox" checked={isPicked} onchange={() => togglePick(f, o.id)}>
                     <span class="tick" aria-hidden="true">
                       {#if isPicked}
                         <Check size="1em" />
@@ -198,16 +172,9 @@ function focusFirst(el: HTMLElement) {
                   </label>
                 {/each}
               </div>
-              {#if f.showsItems}
-                {@const label = f.options.find(o => o.id === boxItem)}
-                <div class="item-box" aria-hidden="true">
-                  <div class="item-3d" {@attach itemBox}></div>
-                  <span class="item-name" lang={label?.lang}>
-                    {label ? (shownHasModel ? label.label : `${label.label}: no look yet`) : ''}
-                  </span>
-                </div>
-              {/if}
               <p class="hint">{pickHint(f, now)}</p>
+            {:else if f.kind === SetupFieldKind.SLOTS}
+              <SetupLoadout {screen} field={f} />
             {:else}
               {@const values = sliders(f)}
               {@const level = levelOf(f, values)}
@@ -257,7 +224,8 @@ function focusFirst(el: HTMLElement) {
     </div>
     {#snippet foot()}
       <p class="note" aria-live="polite">{screen.note}</p>
-      <button type="button" class="cancel" onclick={() => screen.close()}>Cancel</button>
+      <!-- closing leaves you in the free arena by the rack, as Esc and the close button do -->
+      <button type="button" class="practice" onclick={() => screen.close()}>{setup.leave ?? 'Cancel'}</button>
       <button type="button" class="start" onclick={() => screen.start()}>{setup.start}</button>
     {/snippet}
   </ScreenCard>
@@ -353,35 +321,6 @@ legend {
   width: 100%;
   text-align: left;
 }
-.item-box {
-  position: relative;
-  height: 128px;
-  margin-top: 6px;
-  border-radius: 3px;
-  background: radial-gradient(ellipse at 50% 60%, rgba(244, 241, 230, 0.1), rgba(0, 0, 0, 0.3));
-  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.35);
-  cursor: grab;
-}
-.item-3d {
-  position: absolute;
-  inset: 0;
-}
-.item-3d :global(canvas) {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: pan-y; /* a sideways drag turns the gun, an upright one scrolls the card */
-}
-.item-name {
-  position: absolute;
-  left: 8px;
-  bottom: 6px;
-  font: 700 13px var(--display);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--dim);
-  pointer-events: none;
-}
 .tick {
   display: inline-flex;
   width: 1em;
@@ -435,7 +374,7 @@ legend {
   touch-action: pan-y; /* a sideways drag moves it, as the settings' sliders do, and doesn't scroll the card */
   accent-color: var(--gold);
 }
-.cancel,
+.practice,
 .start {
   min-height: 40px;
   padding: 8px 18px;
@@ -445,7 +384,7 @@ legend {
   text-transform: uppercase;
   cursor: pointer;
 }
-.cancel {
+.practice {
   background: none;
   color: var(--dim);
 }
@@ -454,7 +393,7 @@ legend {
   color: #1a1a14;
 }
 .option:has(input:focus-visible),
-.cancel:focus-visible,
+.practice:focus-visible,
 .start:focus-visible,
 .advanced summary:focus-visible {
   outline: 3px solid #fff;
@@ -464,7 +403,7 @@ legend {
   .option:hover {
     background: rgba(244, 241, 230, 0.1);
   }
-  .cancel:hover {
+  .practice:hover {
     color: var(--ink);
   }
   .start:hover {
@@ -473,7 +412,7 @@ legend {
 }
 @media (pointer: coarse) {
   .option,
-  .cancel,
+  .practice,
   .start,
   .advanced summary {
     min-height: 44px;

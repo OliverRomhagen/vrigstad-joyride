@@ -11,6 +11,8 @@ export const SetupFieldKind = {
   PICK: 'pick',
   /** one of a few levels, each a set of slider values, with the sliders themselves folded away as Advanced */
   LEVEL: 'level',
+  /** a loadout of slots, each one option or none: a main gun, a sidearm, something to hit with, something to throw */
+  SLOTS: 'slots',
 } as const;
 
 /** One option of a choice or a pick, or one level: its id in the command line, and what the screen says. */
@@ -41,7 +43,29 @@ export interface PickField extends FieldBase {
   readonly firstHint?: string;
   /** said with nothing picked */
   readonly emptyHint?: string;
-  /** its options are items the game can show in 3D (a gun), in a box under them, the one last pressed or focused */
+}
+
+/** One slot of a loadout: what goes in it, and what it is called empty. */
+export interface SetupSlot {
+  readonly id: string;
+  readonly label: string;
+  readonly options: readonly SetupOption[];
+  /** what the slot holds when nothing is in it, such as 'Fists' */
+  readonly empty: string;
+}
+
+/**
+ * A loadout: slots, each one of its options or none (NONE_PICKED). The first slot filled is what you start with in your
+ * hands, so the slots' order is also which comes first.
+ */
+export interface SlotsField extends FieldBase {
+  readonly kind: typeof SetupFieldKind.SLOTS;
+  readonly slots: readonly SetupSlot[];
+  /** said after what is in your hands, such as 'in your hands' */
+  readonly firstHint?: string;
+  /** said with every slot empty */
+  readonly emptyHint?: string;
+  /** its options are items the game can show in 3D (a gun): the screen shows them big, with the slots over them */
   readonly showsItems?: boolean;
 }
 
@@ -72,7 +96,7 @@ export interface LevelField extends FieldBase {
   readonly sliders: readonly SetupSlider[];
 }
 
-export type SetupField = ChoiceField | PickField | LevelField;
+export type SetupField = ChoiceField | PickField | LevelField | SlotsField;
 
 /** What a mark on a setup's map stands for: its look on the map. */
 export const MapMarkKind = {
@@ -155,6 +179,8 @@ export interface ModeSetup {
   /** the command the picks are added to, each field's value a word, in the fields' order (setupLine) */
   readonly command: string;
   readonly start: string;
+  /** what the button that closes it, starting nothing, says: what leaving does in this mode; 'Cancel' when left out */
+  readonly leave?: string;
   readonly fields: readonly SetupField[];
   /**
    * The map and roster for the picks now, asked again as they change; left out, the screen is its fields alone. A
@@ -166,8 +192,15 @@ export interface ModeSetup {
   readonly rosterAfter?: string;
 }
 
-/** What a field holds: a choice's option id, a pick's option ids, a level's slider values by slider id. */
-export type SetupValue = string | readonly string[] | Readonly<Record<string, number>>;
+/**
+ * What a field holds: a choice's option id, a pick's option ids, a level's slider values by slider id, a loadout's
+ * option id by slot id (NONE_PICKED for an empty one).
+ */
+export type SetupValue =
+  | string
+  | readonly string[]
+  | Readonly<Record<string, number>>
+  | Readonly<Record<string, string>>;
 export type SetupValues = Readonly<Record<string, SetupValue>>;
 
 /** the word for a pick with nothing picked: a command line has no empty word */
@@ -185,12 +218,33 @@ export function setupLine(setup: ModeSetup, values: SetupValues): string {
     else if (f.kind === SetupFieldKind.PICK) {
       const ids = Array.isArray(v) ? v : [];
       words.push(ids.length ? ids.join(',') : NONE_PICKED);
+    } else if (f.kind === SetupFieldKind.SLOTS) {
+      const ids = slotPicks(f, v);
+      words.push(ids.length ? ids.join(',') : NONE_PICKED);
     } else {
       const nums = typeof v === 'object' && !Array.isArray(v) ? (v as Readonly<Record<string, number>>) : {};
       for (const s of f.sliders) words.push(String(sliderValue(s, nums)));
     }
   }
   return words.join(' ');
+}
+
+/** What a loadout's slots hold, in the slots' order, leaving out the empty ones and any id not among a slot's options. */
+export function slotPicks(field: SlotsField, value: SetupValue | undefined): string[] {
+  const bySlot = typeof value === 'object' && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : {};
+  const ids: string[] = [];
+  for (const s of field.slots) {
+    const id = bySlot[s.id];
+    if (typeof id === 'string' && s.options.some(o => o.id === id)) ids.push(id);
+  }
+  return ids;
+}
+
+/** A loadout's slots filled from a list of items: each slot takes the first of them among its options, or none. */
+export function fillSlots(field: SlotsField, items: readonly string[]): Readonly<Record<string, string>> {
+  const bySlot: Record<string, string> = {};
+  for (const s of field.slots) bySlot[s.id] = items.find(id => s.options.some(o => o.id === id)) ?? NONE_PICKED;
+  return bySlot;
 }
 
 /** The level whose values the sliders hold now, or null when they were moved off every level's (custom). */

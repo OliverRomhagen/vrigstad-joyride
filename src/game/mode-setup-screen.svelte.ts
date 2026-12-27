@@ -8,12 +8,12 @@ import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import { type ModeSetup, type SetupValue, type SetupValues, setupLine } from './sim/mode-setup';
 
-/** The key that closes it, as Cancel's title names it. */
+/** The key that closes it, as the close button's title names it. */
 export const SETUP_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
 /** The keys that press Start from a field (a radio, a checkbox, a slider), as a form's Enter would. */
 const SETUP_START_CODES: readonly string[] = ['Enter', 'NumpadEnter'];
 
-/** A box that shows an item in 3D: what the page hands the screen for a pick of items (render/gun-preview.ts). */
+/** A box that shows an item in 3D: what the page hands the screen for a loadout of items (render/gun-preview.ts). */
 export interface ItemPreview {
   /** shows `item`; whether it has a model to show */
   show(item: string | null): boolean;
@@ -37,7 +37,7 @@ export interface ModeSetupScreenDeps {
   readonly input: Pick<Input, 'releaseKeys'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
   run(line: string): Outcome; // Start's command
-  /** starts a 3D box in `host` for a pick of items; left out, a pick shows none */
+  /** starts a 3D box in `host` for a loadout of items; left out, a loadout shows none */
   startItemPreview?: (host: HTMLElement) => ItemPreview;
 }
 
@@ -52,7 +52,7 @@ export class ModeSetupScreen {
   private readonly g: ModeSetupScreenDeps;
   private pausedBefore = false;
 
-  /** a 3D box for a pick of items, in `host`, or null when the page gives none */
+  /** a 3D box for a loadout of items, in `host`, or null when the page gives none */
   startItemPreview(host: HTMLElement): ItemPreview | null {
     return this.g.startItemPreview?.(host) ?? null;
   }
