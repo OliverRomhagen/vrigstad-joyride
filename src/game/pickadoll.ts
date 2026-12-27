@@ -1801,9 +1801,14 @@ export class Pickadoll {
   // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
   private readonly radiusOf = (s: FlyingShot) =>
     Math.max(SHOT_MIN_M, gunAt(s.weapon).shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
-  // as it is drawn in the air: a tracer's streak thinner (TRACER_SIZE_K). Its impact keeps the size it hits with
-  private readonly drawnRadiusOf = (s: FlyingShot) =>
-    this.radiusOf(s) * (this.isTracing(s) && this.streakOf(s) > 0 ? TRACER_SIZE_K : 1); // a round pea keeps its size
+  // as it is drawn in the air: a tracer's streak thinner (TRACER_SIZE_K), easing back to its full size over the second
+  // FP_TRACER_S, as its length eases back to its usual streak, so its thickness doesn't pop. Its impact keeps the size
+  // it hits with
+  private readonly drawnRadiusOf = (s: FlyingShot) => {
+    if (!this.isTracing(s) || this.streakOf(s) <= 0) return this.radiusOf(s); // a round pea keeps its size
+    const eased = Math.min(1, Math.max(0, s.ageS / FP_TRACER_S - 1));
+    return this.radiusOf(s) * (TRACER_SIZE_K + (1 - TRACER_SIZE_K) * eased);
+  };
   // a tracer still reaching back towards the barrel (FP_TRACER_S); not once it has bounced, when it would reach back
   // through the wall
   private readonly isTracing = (s: FlyingShot) => s.isTracer && !s.bounced && s.ageS < 2 * FP_TRACER_S;
