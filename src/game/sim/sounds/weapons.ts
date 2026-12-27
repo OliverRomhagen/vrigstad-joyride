@@ -478,9 +478,10 @@ const HARD: Record<
   // pure tones a fifth apart: noise, and higher than them
   [WEAPON_SOUND.TOY_TICK]: {
     thud: NO_THUD,
-    crunch: { loHz: 3000, hiHz: 4200, q: 2, drive: 0, depth: { from: 0.2, to: 0.5 }, releaseS: 0.015 },
-    // 6 dB over the slaps: a narrow 15 ms tick measured 12 dB under a slap, and under the plane's own air at 2 to 6 kHz
-    mix: { ...TOY_HIT_MIX, gainDb: -16 },
+    crunch: { loHz: 3000, hiHz: 4200, q: 1.2, drive: 0, depth: { from: 0.2, to: 0.5 }, releaseS: 0.015 },
+    // 4 dB over the slaps, and wider than a tick needs: a narrow 15 ms tick measured 12 dB under a slap, and under the
+    // plane's own air at 2 to 6 kHz
+    mix: { ...TOY_HIT_MIX, gainDb: -18 },
   },
   // a grenade of pang: a deep thump and the dirt falling back
   [WEAPON_SOUND.BURST_PANG]: {
@@ -604,7 +605,7 @@ function slangs(): Record<string, Patch> {
     [WEAPON_SOUND.SLANG_LUFTGEVAR]: shotPatch(of(WeaponId.LUFTGEVAR), mix(-17)),
     [WEAPON_SOUND.SLANG_HAGELBOSSA]: shotPatch(of(WeaponId.HAGELBOSSA), mix(-13)),
     // an RC toy's gun: the lightest band there is, cut small. Only the pouch's tick, high, and a short bright thwack: no
-    // flap and no body, as nothing in it is big enough to carry them. Quiet, and heard only close: a toy, not the
+    // flap and no body, as nothing in it is big enough to carry them. Quiet: a toy, not the
     // Ärtpuffran (which keeps its flap, a third lower)
     [WEAPON_SOUND.SLANG_TOY]: shotPatch(
       touched(of(WeaponId.ARTPUFFRA), {
@@ -613,7 +614,8 @@ function slangs(): Record<string, Patch> {
         flap: null,
         body: null,
       }),
-      { ...SHOT_MIX, gainDb: -24, referenceM: 1.5, maxM: 40, cooldownS: 0.06 },
+      // full level to 6 m: the plane flies its guns that far from the hand at least, and from 1.5 m they were lost
+      { ...SHOT_MIX, gainDb: -24, referenceM: 6, maxM: 40, cooldownS: 0.06 },
     ),
     [WEAPON_SOUND.SLANG_ALGSTUDSARE]: shotPatch(
       touched(of(WeaponId.ALGSTUDSARE), {

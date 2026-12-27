@@ -162,8 +162,10 @@ const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz:
 // exhaust to boom and no pistons to beat, and the gears' faint high chatter under load (the clatter) and a breath of
 // rasp from the brushes (#2004). Not a beep: no pure tone, the bangs' harmonics sweep through the bands as it revs.
 // Measured, not yet heard against a real one
+// Its idle at 150 Hz and its bangs sharp, so it climbs as it revs: from 70, plain, it measured quieter flat out than at a third
 const RC: EngineVoice = {
-  idleHz: 70,
+  idleHz: 150,
+  sharpness: 16,
   topHz: 600,
   roughness: 0,
   brightHz: 5000,
@@ -172,26 +174,25 @@ const RC: EngineVoice = {
   rasp: 0.05,
   clatter: { hz: 3200, idle: 0.05, onLoad: 0.25 },
 };
-// the RC plane's propeller (#2004): the same recipe as a buzz, its firings each a blade passing, two blades a turn, so
-// the pattern's uneven pair of steps is the prop's slight imbalance. Between an electric whine and a two-stroke, low
-// enough for the blades to be heard as a buzz; a rasp band where the air chops. Nothing below 150 Hz: no boom
+// the RC plane's propeller (#2004): the same recipe as a buzz, its firings each a blade passing. An electric motor's
+// blades all alike, so no pistons: with them, and lower, it leaned towards a moped. A rasp band where the air chops.
+// Nothing below 150 Hz: no boom
 const PROP_RC: EngineVoice = {
-  idleHz: 110,
-  topHz: 280,
+  idleHz: 160,
+  topHz: 420,
   roughness: 0.03,
-  pistons: 0.08,
-  firing: [1, 0.9, 1, 0.9],
+  pistons: 0,
   boom: 0,
   raspHz: 1800,
-  rasp: 0.3,
+  rasp: 0.2,
   brightHz: 4500,
 };
-// the RC helicopter's rotor (#2004): the blades' slap, each firing a blade passing overhead, 22 a second spinning idle
-// and 75 flat out, so it stays a beat and never runs into a tone. Sharp bangs, as a slap is short; the block band set
-// high for the small blades' chop, and no boom
+// the RC helicopter's rotor (#2004): the blades' slap, each firing a blade passing overhead, 45 a second spinning idle
+// and 110 flat out, a small rotor's quick flutter (at 22 to 75 it was a real helicopter far off). Sharp bangs, as a
+// slap is short; the block band set high for the small blades' chop, and no boom
 const ROTOR_RC: EngineVoice = {
-  idleHz: 22,
-  topHz: 75,
+  idleHz: 45,
+  topHz: 110,
   sharpness: 16,
   roughness: 0.02,
   pistons: 0.1,
@@ -200,6 +201,16 @@ const ROTOR_RC: EngineVoice = {
   raspHz: 1100,
   rasp: 0.35,
   brightHz: 2500,
+};
+// and its electric motor under the rotor, geared down to it: a whine of its own, well above the slap
+const ROTOR_MOTOR: EngineVoice = {
+  idleHz: 200,
+  topHz: 900,
+  roughness: 0,
+  brightHz: 5000,
+  boom: 0,
+  pistons: 0,
+  rasp: 0.05,
 };
 
 /**
@@ -508,8 +519,8 @@ export const SOUNDS = {
   [SOUND.PROP_RC]: toy(engine(PROP_RC), { gainDb: -21, referenceM: 3, maxM: 120 }),
   [SOUND.TOY_WHOOSH]: toyWhoosh,
   [SOUND.ROTOR_RC]: toy(engine(ROTOR_RC), { gainDb: -26, referenceM: 2, maxM: 90 }),
-  // the helicopter's motor under its slap, the car's whine at the rotor's revs, quieter
-  [SOUND.ROTOR_WHINE_RC]: toy(engine(RC), { gainDb: -30, referenceM: 2, maxM: 90 }),
+  // the helicopter's motor under its slap, at the rotor's revs, quieter
+  [SOUND.ROTOR_WHINE_RC]: toy(engine(ROTOR_MOTOR), { gainDb: -30, referenceM: 2, maxM: 90 }),
   [SOUND.OTHER_ENGINE_VOLVO]: fromAnotherCar(engine({ ...VOLVO, passing: true })),
   [SOUND.OTHER_ENGINE_SAAB]: fromAnotherCar(engine({ ...SAAB, passing: true })),
   [SOUND.OTHER_ENGINE_XC70]: fromAnotherCar(engine({ ...XC70, passing: true })),
