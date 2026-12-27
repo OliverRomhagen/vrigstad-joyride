@@ -37,11 +37,12 @@ import {
 } from '#game/sim/shooting-range';
 import { WEAPON_TABLE } from '#game/sim/weapon-table';
 import { BuildingIndex } from '#world/buildings';
-import { LandUse, RoadClass } from '#world/data';
+import { LandUse, RoadClass, type WorldData } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { industrialFences } from '#world/plot-boundaries';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
+import vrigstad from '../../../../data/vrigstad.json';
 import { makeWorld } from '../../world/fixture';
 
 const flat = () => 0;
@@ -157,6 +158,10 @@ describe("the range's way in", () => {
       downM < PARKING.downToM
     );
   };
+
+  it("finds Åkarevägen's end by the parking in the real data, so a refreshed extract that loses it fails here", () => {
+    expect(akarevagenEnd((vrigstad as unknown as WorldData).r)).toEqual({ x: 932.3, z: 453.3 });
+  });
 
   it("leaves an opening in the estate's fence from Åkarevägen's end into the parking", () => {
     const without = fence([]);
