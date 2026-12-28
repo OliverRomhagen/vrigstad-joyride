@@ -3,6 +3,7 @@ import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
+import { HOME } from '#game/player';
 import { gilletNoticeSite, hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
 
@@ -275,9 +276,25 @@ describe('a lab gateway', () => {
   });
 });
 
+describe("Gunnar's notice", () => {
+  it('is nailed to the side of its tree towards where you start, facing there', () => {
+    const trunk = { x: -15, z: 25, rM: 0.4 };
+    const s = gilletNoticeSite(trunk);
+    expect(s.onTree).toBe(true);
+    expect(Math.hypot(s.x - trunk.x, s.z - trunk.z)).toBeCloseTo(0.4);
+    const toHome = Math.atan2(HOME.x - trunk.x, -(HOME.z - trunk.z));
+    expect(s.h).toBeCloseTo(toHome);
+    expect(Math.hypot(HOME.x - s.x, HOME.z - s.z)).toBeLessThan(Math.hypot(HOME.x - trunk.x, HOME.z - trunk.z));
+  });
+
+  it('stands on its own post with no tree', () => {
+    expect(gilletNoticeSite(null).onTree).toBeUndefined();
+  });
+});
+
 describe('a gateway with a note pinned up', () => {
   it('offers to read the note, and E opens it with the way in as its button', () => {
-    const notice = gilletNoticeSite();
+    const notice = gilletNoticeSite(null);
     const { gateways, deps, player, commands, ran } = setUp({ sites: [notice] });
     commands.register('arena', {
       help: 'a stand-in',

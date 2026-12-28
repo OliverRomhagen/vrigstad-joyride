@@ -1137,7 +1137,7 @@ test.describe('game (index.html)', () => {
   test("Gunnar's notice at Torget opens to read, and its button takes you into the arena", async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-7.06,26.56,0.48,0.3&time=12&cycle=off'); // a step in front of the board, facing it; no ?dev: notes are for every player
+    await page.goto('/play/?at=-14.33,25.84,-0.91,0.3&time=12&cycle=off'); // a step in front of the board on its tree, facing it; no ?dev: notes are for every player
     await pressStart(page);
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('gillet-notice');
     await expect(page.locator('#prompt')).toHaveText("ERead the guild's notice");

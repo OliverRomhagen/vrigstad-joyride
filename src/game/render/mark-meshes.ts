@@ -45,6 +45,8 @@ export interface MarkMeshesDeps {
   scene: Pick<THREE.Object3D, 'add'>;
   marks: readonly Mark[];
   groundAt(x: number, z: number): number; // what is walked on, roads included, which the rings lie on
+  /** how far a floor stands above the ground at (x, z), such as the range pavilion's boards (m): a ring whose middle is on one lies on it where it reaches */
+  floorAt?(x: number, z: number): number;
   paintMat: THREE.Material; // vertex colours, toon-shaded and inked like every prop
   /** one geometry from [geometry, sRGB colour] parts, painted for paintMat (render/models.ts) */
   mergeGeo(parts: [THREE.BufferGeometry, string][]): THREE.BufferGeometry;
@@ -87,8 +89,11 @@ export class MarkMeshes {
         lift = mark.purpose === MarkPurpose.CARS ? MARK_RING_HIGH_LIFT_M : undefined,
         ringMat = markRingMaterial(colour, restOpacity, gateway ? this.dashes : null),
         fillMat = markRingMaterial(colour, 0),
-        ring = groundRing(mark.x, mark.z, mark.radiusM, ringMat, g.groundAt, lift),
-        fill = groundDisc(mark.x, mark.z, mark.radiusM, fillMat, g.groundAt, lift),
+        { floorAt } = g,
+        // on a floor, the ring lies on it and down to the ground past it; off one, it stays on the ground, under one it reaches
+        lieAt = floorAt?.(mark.x, mark.z) ? (x: number, z: number) => g.groundAt(x, z) + floorAt(x, z) : g.groundAt,
+        ring = groundRing(mark.x, mark.z, mark.radiusM, ringMat, lieAt, lift),
+        fill = groundDisc(mark.x, mark.z, mark.radiusM, fillMat, lieAt, lift),
         geo = icons[mark.purpose],
         icon = geo ? new THREE.Mesh(geo, g.paintMat) : null,
         iconY = ring.position.y + ICON_UP_M;

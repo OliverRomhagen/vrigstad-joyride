@@ -64,10 +64,13 @@ Left for the art-director's next round: the 3° lean back of a man on parade, wh
 ## At the gateway
 
 He is in the game now (`src/game/cast/gunnar.ts`, #2677), and the workbench draws him from there. He stands at the
-shooting range, not at the arena: at the edge of the parking, 12 m behind the firing line, facing up it, where you meet
-him arriving (`arenaSite` in `src/game/sim/gateways.ts`). E on him puts you at the arena, half a kilometre north-west, as
-Lillebror's E puts you at the RC toys. His notice for the guild, pinned up at Torget (`src/game/sim/notes.ts`), is a
-second way in: E there opens it to read, and its button takes you to the arena.
+shooting range, not at the arena: in the pavilion, by its back wall, facing the doorway you come in by from the
+parking (`arenaSite` in `src/game/sim/gateways.ts`). E on him puts you at the arena, half a kilometre north-west, as
+Lillebror's E puts you at the RC toys. His notice for the guild, nailed to the big tree on the lawn by where you start
+at Torget (`src/game/sim/notes.ts`), is a second way in: E there opens it to read, and its button takes you to the arena.
+
+He would live in the club's cottage, with its privy, behind the pavilion, and go in for the night as Plåt-Pelle goes into
+his hut (`src/game/yard-owner.ts`). Not built yet: he stands in the pavilion day and night.
 
 What is built: him standing there, and his lines on the way in, out and when the police end it. The rest below is
 still to do.

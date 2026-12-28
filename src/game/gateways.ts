@@ -106,7 +106,7 @@ export class Gateways {
       isIn = s === this.active;
     const { player } = this.g;
     return {
-      label: isIn ? gateway.leave : gateway.note ? NOTES[gateway.note].read : gateway.enter, // a note's: a reading verb
+      label: isIn ? gateway.leave : gateway.note ? NOTES[gateway.note].readLabel : gateway.enter, // a note's: a reading verb
       run: 'gateway',
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),

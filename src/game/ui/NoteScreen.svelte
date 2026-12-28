@@ -4,12 +4,24 @@
 // anything, and putting it back. The note's words are Swedish, as people in the village write them; the buttons are the
 // game's, in its interface type. The first is Gunnar's notice at Torget (sim/notes.ts).
 import { NOTE_ACTION_KEY, NOTE_CLOSE_KEY, type NoteScreen } from '#game/note-screen.svelte';
-import { HAND_FONT } from '#game/sim/notes';
+import { HAND_FONT, type OnPaper, PAPER_TALL, TARGET_LOOK } from '#game/sim/notes';
 
 const { screen }: { screen: NoteScreen } = $props();
 
 const HEADING_ID = 'note-heading',
   TEXT_ID = 'note-text';
+
+// A shot target's holes in their strip: across as on the paper, and about the strip's middle as far apart as on the paper,
+// in shares of the paper's width (cqi). The strip is tall enough for the group and its grey rings, and a little more.
+const L = TARGET_LOOK,
+  SHOTS_ROOM_CQI = 4;
+const across = (p: OnPaper) => `${p.x * 100}%`;
+const middleOf = (holes: readonly OnPaper[]) => holes.reduce((sum, h) => sum + h.y, 0) / holes.length;
+const fromMiddle = (p: OnPaper, middle: number) => `calc(50% + ${(p.y - middle) * PAPER_TALL * 100}cqi)`;
+const shotsHeight = (holes: readonly OnPaper[]) => {
+  const ys = holes.map(h => h.y);
+  return `${((Math.max(...ys) - Math.min(...ys)) * PAPER_TALL + 2 * L.WIPE_R) * 100 + SHOTS_ROOM_CQI}cqi`;
+};
 
 // the keyboard on the note itself as it opens, not on a button: Enter, one of the game's E keys, may have opened it,
 // and the same key's press would click a button focused under it. Enter on the note takes its action; Tab reaches the buttons
@@ -32,17 +44,34 @@ const focusNote = (el: HTMLElement) => {
   >
     <article
       id={TEXT_ID}
-      class="paper"
-      class:print={!screen.handwritten}
+      class={['paper', { print: !screen.handwritten }]}
       lang="sv"
       style:--paper={note.paper}
       style:--note-ink={note.ink}
+      style:--ring-step="{L.RING_STEP * 100}cqi"
+      style:--rings={L.RINGS}
+      style:--bull-rings={L.BULL_RINGS}
+      style:--ring-line={L.LINE / L.RING_STEP}
+      style:--hole-r="{L.HOLE_R * 100}cqi"
+      style:--wipe="{(L.WIPE_R - L.HOLE_R) * 100}cqi"
     >
       <h2 id={HEADING_ID}>{note.heading}</h2>
       {#each note.lines as line, i (i)}
         <p>{line}</p>
       {/each}
-      <p class="signed">{note.signed}</p>
+      {#if note.onTarget}
+        {@const target = note.onTarget}
+        {@const middle = middleOf(target.holes)}
+        <!-- the target it is written on the back of: its rings under the writing, its shots in a strip of their own, so
+             none lands on a word. Nothing to a screen reader -->
+        <div class="shots" aria-hidden="true" style:min-height={shotsHeight(target.holes)}>
+          <span class="rings" style:left={across(target.bull)} style:top={fromMiddle(target.bull, middle)}></span>
+          {#each target.holes as hole, i (i)}
+            <span class="hole" style:left={across(hole)} style:top={fromMiddle(hole, middle)}></span>
+          {/each}
+        </div>
+      {/if}
+      <p class="signed">{note.signature}</p>
     </article>
     <div class="buttons">
       {#if screen.action}
@@ -72,8 +101,17 @@ const focusNote = (el: HTMLElement) => {
   outline: none; /* focused itself as it opens, for the keys: the buttons show the ring */
 }
 .paper {
+  container-type: inline-size; /* the target's rings and holes are measured in the paper's width */
+  isolation: isolate; /* its rings go under its writing, not under the paper */
+  overflow: hidden; /* the rings reach past its edges */
+  flex-shrink: 0; /* a short window scrolls it, rather than squeezing it */
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   width: min(440px, 100%);
+  /* at least A5 at its width, as on the board: taller with more to read. Not aspect-ratio, which a clipped box keeps to,
+     cutting off what doesn't fit. Its width less the backdrop's padding, as below */
+  min-height: calc(min(440px, 100vw - 32px) * 50 / 36);
   padding: 22px 26px 18px;
   background: var(--paper);
   color: var(--note-ink);
@@ -99,8 +137,47 @@ const focusNote = (el: HTMLElement) => {
   margin: 0;
 }
 .paper .signed {
-  margin-top: 12px;
+  margin-top: auto; /* at the bottom, as written, with the paper's room above it */
+  padding-top: 12px;
+}
+.paper .shots + .signed {
+  margin-top: 0; /* the shots' strip takes the room */
   text-align: right;
+}
+/* the strip the shots went through, across the paper to its edges, taking the room above the signature */
+.shots {
+  position: relative;
+  flex: 1;
+  margin: 0 -26px;
+}
+/* the target's rings and black bull, faint through the paper from behind, under the writing */
+.rings {
+  position: absolute;
+  z-index: -1;
+  width: calc(2 * var(--rings) * var(--ring-step));
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle closest-side,
+      rgba(0, 0, 0, 0.05) calc(100% * var(--bull-rings) / var(--rings)),
+      transparent 0
+    ),
+    repeating-radial-gradient(
+      circle closest-side,
+      transparent 0 calc(100% / var(--rings) * (1 - var(--ring-line))) /* --ring-line: its share of a step */,
+      rgba(0, 0, 0, 0.07) 0 calc(100% / var(--rings))
+    );
+}
+.hole {
+  position: absolute;
+  width: calc(2 * var(--hole-r));
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: #2b1d10;
+  box-shadow: 0 0 0 var(--wipe) rgba(70, 66, 60, 0.45); /* the grey a bullet wipes off round its hole */
 }
 /* the Handwriting setting off: the same paper, in print */
 .paper.print {
@@ -168,6 +245,12 @@ const focusNote = (el: HTMLElement) => {
     background: Canvas;
     color: CanvasText;
     border: 1px solid CanvasText;
+  }
+  .rings {
+    display: none;
+  }
+  .hole {
+    background: CanvasText;
   }
 }
 /* the paper settles onto the screen; putting it back is quicker and goes nowhere */
