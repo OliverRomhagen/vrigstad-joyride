@@ -227,7 +227,7 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
   private gun: GunOnBench | null = null; // the gun it was last opened on: kept after it closes, for Prova
   private opened = false;
   private vise: ViseBuild | null = null;
-  private apply: ((build: GunBuild) => boolean) | null = null;
+  private applyBuild: ((build: GunBuild) => boolean) | null = null;
   tab: BenchTab = BenchTab.BUILDS;
   shelf: BenchShelf = BenchShelf.BUILDS;
   version = 0; // goes up whenever what the screen draws changes
@@ -260,12 +260,12 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
     return v ? NEEDED.filter(s => !v[s]).length : 0;
   }
 
-  /** Opens on `gun`, as it is built now; `apply` puts a build on it when you press Prova, and says whether it took. */
-  open(gun: GunOnBench, apply: (build: GunBuild) => boolean) {
+  /** Opens on `gun`, as it is built now; `applyBuild` puts a build on it when you press Prova, and says whether it took. */
+  open(gun: GunOnBench, applyBuild: (build: GunBuild) => boolean) {
     this.gun = gun;
     this.opened = true;
     this.vise = { ...gun.build };
-    this.apply = apply;
+    this.applyBuild = applyBuild;
     this.tab = BenchTab.BUILDS;
     this.shelf = BenchShelf.BUILDS;
     this.version++;
@@ -284,10 +284,10 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
    */
   tryOn(): string | null {
     const gun = this.gun,
-      apply = this.apply,
+      applyBuild = this.applyBuild,
       build = this.vise && wholeBuild(this.vise);
-    this.apply = null; // once: a second Prova needs the bench opened again
-    if (!gun || !apply || !build || this.refusal || !apply(build)) return null;
+    this.applyBuild = null; // once: a second Prova needs the bench opened again
+    if (!gun || !applyBuild || !build || this.refusal || !applyBuild(build)) return null;
     return `${gun.name}: ${this.pickedName(BenchShelf.BUILDS)}. Try it on the boards.`;
   }
 

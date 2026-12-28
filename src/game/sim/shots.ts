@@ -59,11 +59,11 @@ function builtStats(id: WeaponId): GunStats {
 
 /** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
 function built(id: WeaponId) {
-  return rowOf(builtStats(id));
+  return partsRow(builtStats(id));
 }
 
 /** The fields of a weapon's row that a build's parts set. */
-function rowOf({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats) {
+function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats) {
   return {
     ...shotOf(splat),
     auto,
@@ -281,7 +281,7 @@ export function fitWeapon(id: WeaponId, build: GunBuild): number | null {
   // its gun's row, less a two hands its own parts may not need, with what its parts set over it
   const { twoHanded: _twoHanded, ...rest }: Weapon = WEAPONS[base],
     index = WEAPONS.length + FITTED.length;
-  FITTED.push({ ...rest, ...rowOf(stats) });
+  FITTED.push({ ...rest, ...partsRow(stats) });
   HOMING_BY_WEAPON[index] = gunTraits(build).homing;
   fittedByKey.set(fitKey, index);
   return index;
