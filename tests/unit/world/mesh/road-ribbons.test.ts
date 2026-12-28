@@ -12,7 +12,7 @@ const terrainAt = (heightM: number) => ({ heightAt: () => heightM });
 // a primary road along z = 0, from x = -40 to 40
 const MAIN_ROAD = { c: RoadClass.PRIMARY, n: 'Storgatan', p: [-40, 0, 40, 0] };
 const SURFACE_COLOURS = [
-  0x101010, 0x202020, 0x303030, 0x404040, 0x505050, 0x606060, 0x707070,
+  0x101010, 0x202020, 0x303030, 0x404040, 0x505050, 0x606060, 0x707070, 0x808080,
 ] as const satisfies Record<Surface, number>;
 
 describe('RoadRibbons', () => {

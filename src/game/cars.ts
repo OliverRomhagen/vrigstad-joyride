@@ -554,7 +554,7 @@ export class Fleet {
       canPark,
     } = this.g;
     const r = pick(R);
-    if (r.c !== 2 && r.c !== 3) return null;
+    if ((r.c !== 2 && r.c !== 3) || r.laid) return null; // not on the square: along its edge is the quay
     const i = 1 + Math.floor(rnd() * (r.p.length - 1)),
       a = r.p[i - 1],
       b = r.p[i],

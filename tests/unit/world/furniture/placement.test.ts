@@ -311,6 +311,13 @@ describe('placeFurniture: checks', () => {
 });
 
 describe('placeFurniture: Torget, bus stops and the church', () => {
+  it('leaves Torget to its mapped benches where it has any, and generates neither benches nor bins there', () => {
+    const fu = [{ i: 9, k: FurnitureCode.BENCH, x: 110, z: 110, d: 270 }];
+    const { placements } = place({ world: { r: TORGET(), fu }, profiles: [sides('centre'), sides('centre')] });
+    expect(kinds(placements, 'bench').map(p => p.id)).toEqual(['osm:n9']);
+    expect(placements.filter(p => p.id.startsWith('gen:waste-bin:torget'))).toEqual([]);
+  });
+
   it('furnishes Torget with benches facing in, apart, and bins beside some of them', () => {
     const { placements, torget } = place({ world: { r: TORGET() }, profiles: [sides('centre'), sides('centre')] });
     expect(torget?.fromData).toBe(true);

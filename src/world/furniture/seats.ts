@@ -1,7 +1,7 @@
 // Benches (#144): round Torget, at bus stops, in the parks near Torget and round the church, with how many each place
 // takes. Pure: no three.js.
 import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass, torgetDistance } from '#world/data';
-import { vertexCentre } from '#world/polygon';
+import { pointInPolygon, vertexCentre } from '#world/polygon';
 import { fnv1a, hash01 } from '#world/random';
 import { FURNITURE } from './definitions';
 import {
@@ -79,10 +79,12 @@ function benchCandidate(
   };
 }
 
-/** Torget: benches along the inside of the outline, facing its middle, in a hash order so they spread round it. */
+/** Torget, unless its benches are mapped: benches along the inside of the outline, facing its middle, in a hash order so they spread round it. */
 function torgetBenchCandidates(placer: Placer): Candidate[] {
   const { torget } = placer;
   if (!torget) return [];
+  const mapped = (placer.data.fu ?? []).some(f => f.k === FurnitureCode.BENCH && pointInPolygon(torget.ring, f.x, f.z));
+  if (mapped) return [];
   const out: Candidate[] = [];
   for (const spot of insideOutlineSpots(torget.ring, TORGET_STEP_M, TORGET_STEP_M / 2, TORGET_SETBACK_M)) {
     if (placer.input.buildings.collide({ x: spot.ex, z: spot.ez }, TORGET_WALL_M)) continue; // a building's front: no bench before its door
