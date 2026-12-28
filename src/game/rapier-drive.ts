@@ -998,6 +998,25 @@ export class RapierDrive {
     return this.originAt(t, q, _drawn);
   }
 
+  /**
+   * How the body leans, for the car it was made for, as BodyMotion reports the sway it draws on other cars: `pitch` (rad)
+   * with the nose up, `roll` (rad) with the roof to the car's left, `heave` 0, as the ride height is the springs'. Null when
+   * the body isn't this car's. For the test hook: the Rapier car's mesh leans with its body, so BodyMotion draws none.
+   */
+  tiltOf(c: Car) {
+    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
+    const q = this.body.rotation(),
+      // how high the body's forward (+z), up and left (+x: the model is turned half a turn from the body) point, turned by q
+      forwardY = 2 * (q.y * q.z - q.w * q.x),
+      upY = 1 - 2 * (q.x * q.x + q.z * q.z),
+      leftY = 2 * (q.x * q.y + q.w * q.z);
+    return {
+      pitch: Math.asin(Math.max(-1, Math.min(1, forwardY))),
+      roll: Math.atan2(-leftY, upY), // the roof to the left dips the left axis
+      heave: 0,
+    };
+  }
+
   // the model's origin is where the wheels meet the ground with the springs at their resting length, below the body's
   // centre along the body's own up axis; GROUND_TO_CENTRE_M, the springs at full length, until the car has stood
   private originOf(body: RAPIER.RigidBody) {

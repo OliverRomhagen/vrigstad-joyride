@@ -1111,9 +1111,18 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
+    // watched every frame in the page, from before E: the climb lasts DOOR_SHUT_S (0.55 s), a window polls from here can miss
+    await page.evaluate(() => {
+      window.__climbSeen = null;
+      const watch = () => {
+        window.__climbSeen ??= window.__joyride.state().carEntry;
+        if (!window.__climbSeen) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
     await getInParkedCar(page);
     // you are in at once, and the climb through the driver's door is drawn after: the door opens, and shuts again (#548)
-    await expect.poll(async () => (await state(page)).carEntry, { intervals: [20] }).toMatchObject({ mode: 'enter' });
+    await expect.poll(() => page.evaluate(() => window.__climbSeen)).toMatchObject({ mode: 'enter' });
     await expect.poll(async () => (await state(page)).carEntry).toBeNull();
     await expect(page.locator('#speed')).toBeVisible();
     await expect(page.locator('#carname')).toHaveText('Volvo 240');

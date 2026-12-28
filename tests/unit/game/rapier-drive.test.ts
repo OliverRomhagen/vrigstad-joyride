@@ -124,6 +124,25 @@ describe('rapier drive', () => {
     expect(Math.abs(c.x)).toBeLessThan(0.5);
   });
 
+  it('reports its lean as the drawn sway does: nose up as it pulls away, roof out to the left in a right-hand turn', () => {
+    const rig = makeRig(wide),
+      c = car();
+    expect(rig.drive.tiltOf(car())).toBeNull(); // not the car its body was made for
+    let pitch = 0;
+    for (let i = 0; i < 60; i++) {
+      tick(rig, c, 1, 0, false);
+      pitch = Math.max(pitch, rig.drive.tiltOf(c)?.pitch ?? 0);
+    }
+    expect(pitch).toBeGreaterThan(0.003);
+    for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+    let roll = 0;
+    for (let i = 0; i < 60; i++) {
+      tick(rig, c, 0.3, 0.6, false);
+      roll = Math.max(roll, rig.drive.tiltOf(c)?.roll ?? 0);
+    }
+    expect(roll).toBeGreaterThan(0.01);
+  });
+
   it('cornering grips: the body slip stays small and it follows a finite turn', () => {
     const rig = makeRig(wide),
       c = car();
