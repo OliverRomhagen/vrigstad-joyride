@@ -35,7 +35,8 @@ const PERSON_GROUP = 0x0002,
   CHASSIS_GROUP = 0x0004,
   TERRAIN_GROUP = 0x0008,
   DRIVEN_GROUND_GROUP = 0x0010,
-  DRIVEN_OBSTACLE_GROUP = 0x0020;
+  DRIVEN_OBSTACLE_GROUP = 0x0020,
+  CAST_GROUP = 0x0040;
 /** a person's capsule: touches everything but the externally driven car's chassis */
 const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 /**
@@ -57,6 +58,11 @@ export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & 
  * the game's own collide stops everything else at already
  */
 export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;
+/**
+ * a ray cast's own groups (a shot, the police's sight): it meets everything but the driven car's obstacles, which stand
+ * only for its chassis, so a shot or a look stops where the game's own trunks and gate stop it, not at those colliders
+ */
+const CAST_GROUPS = (CAST_GROUP << 16) | (0xffff & ~DRIVEN_OBSTACLE_GROUP);
 /**
  * the props this near the player join the world, anchored, so a shot meets them: a shot further off passes through one
  * no car has been near. Short of the line of sight, as each one joined stays (m)
@@ -1339,7 +1345,7 @@ export class PhysicsWorld {
     ray.dir.x = dx;
     ray.dir.y = dy;
     ray.dir.z = dz;
-    const hit = this.rapierWorld.castRay(ray, maxM, true);
+    const hit = this.rapierWorld.castRay(ray, maxM, true, undefined, CAST_GROUPS);
     return hit ? hit.timeOfImpact : null;
   }
 
@@ -1388,7 +1394,7 @@ export class PhysicsWorld {
       len,
       true,
       undefined,
-      undefined,
+      CAST_GROUPS,
       skipped,
       player,
       undefined,
@@ -1403,7 +1409,7 @@ export class PhysicsWorld {
         len,
         true,
         undefined,
-        undefined,
+        CAST_GROUPS,
         skipped,
         player,
         this.castable,

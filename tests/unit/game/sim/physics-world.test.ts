@@ -5,6 +5,7 @@ import { STEP_S } from '#game/sim/fixed-step';
 import { PHYSICS } from '#game/sim/physics-tunables';
 import {
   CHASSIS_GROUPS,
+  DRIVEN_OBSTACLE_GROUPS,
   newSegmentHit,
   PhysicsWorld,
   type PhysicsWorldOptions,
@@ -167,6 +168,27 @@ describe("the driven car's patch of the ground as drawn (#2166)", () => {
     expect(across?.timeOfImpact).toBeCloseTo(4.9, 2);
     const hit = newSegmentHit();
     expect(w.castSegment(0, 1.5, 0, 9, 1.5, 0, null, hit)).toBe(false);
+    w.dispose();
+  });
+
+  it('stops the chassis at a trunk only it meets, but lets a shot and a look through it', () => {
+    // a trunk 5 m along x, as driven-obstacles.ts stands one near the player's car
+    const w = make();
+    w.world.createCollider(
+      RAPIER.ColliderDesc.cylinder(1.75, 0.3).setTranslation(5, 1.25, 0).setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
+    );
+    w.step();
+    const across = w.world.castRay(
+      new RAPIER.Ray({ x: 0, y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }),
+      20,
+      true,
+      undefined,
+      CHASSIS_GROUPS,
+    );
+    expect(across?.timeOfImpact).toBeCloseTo(4.7, 2);
+    const hit = newSegmentHit();
+    expect(w.castSegment(0, 1.5, 0, 9, 1.5, 0, null, hit)).toBe(false);
+    expect(w.castRay(0, 1.5, 0, 1, 0, 0, 9)).toBeNull();
     w.dispose();
   });
 });
