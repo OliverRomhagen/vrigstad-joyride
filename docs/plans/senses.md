@@ -210,7 +210,7 @@ As planned, but for these:
   ignore no noise of their own, since they raise none yet (their siren isn't a noise). Ids come with witnesses, which
   must tell who saw what.
 - **Noises raised**: your sprint and horn, a crash, a shot from Pickadoll's guns (not a throw, the hook or the suppressed Tysta Tora) and the heist's breaking glass.
-- **The debug view** draws the police's viewsheds (the first six cars, each cast again every sixth frame and one field a frame, filled where
+- **The debug view** draws the police's viewsheds (the first six cars, each cast again every seventh frame and one field a frame, filled where
   they would see you plainly and in yellow where only your head), the people's
   and cats' cones within 60 m, the rays, the noises, and the picked NPC's viewshed, hearing reach and line to you. Not
   yet: the per-step ray budget (Budget, above), labels, and the colour of a ray by what it hit. Over water, an area lies

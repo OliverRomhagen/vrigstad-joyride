@@ -861,7 +861,7 @@ const noises = new Noises((ax, az, bx, bz, max) => buildings.crossings(ax, az, b
 const youHeard: YouHeard = { x: 0, z: 0, onFoot: false, speed: 0, honking: false };   // stepped once the loop is made, further down
 const seeThrough = (prop: number) => !!rapierLab?.seeThrough(prop);   // a picket or chain-link fence panel, which sight passes through
 const sightLine = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough);   // the line of sight to you: the car you drive is what is seen, not cover, and a picket or chain-link fence is seen through; ?debug=senses logs each ray
-const youAsSeen = (out: SightTarget) => { const o = game.inCar && game.pcar ? game.pcar : player; out.x = o.x; out.z = o.z; out.baseY = roads.groundAt(o.x, o.z) + youLift(); out.pose = game.inCar ? SightPose.IN_CAR : SightPose.STANDING; return out; };   // you, as those who look at you see you
+const youAsSeen = (out: SightTarget) => { const o = game.inCar && game.pcar ? game.pcar : player; out.x = o.x; out.z = o.z; out.baseY = groundAt(o.x, o.z) + youLift(); out.pose = game.inCar ? SightPose.IN_CAR : SightPose.STANDING; return out; };   // you, as those who look at you see you
 let witnessLab: WitnessLab | null = null;   // ?lab=witnesses once its code has loaded (further down): who sees and hears a crime, and calls
 const policeClearLine = lab.on('heist') || lab.on('witnesses') ? sightLine : undefined;   // the police see you, for the chase and the heist's patrols; with witnesses, so a call can send them where the deed was rather than to you
 const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how high above the ground you are, for those who look at you: a roof, a jump
@@ -875,7 +875,7 @@ const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, r
   get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return youRaggar(); },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
   // and hear what the noises raise: a sprint, your horn, a shot, a crash, a lamp shot out
-  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, noises, groundAt: (x, z) => roads.groundAt(x, z), get targetLift() { return youLift(); } } : undefined });
+  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, noises, groundAt, get targetLift() { return youLift(); } } : undefined });
 
 // ---------- onlookers: people stop and stare at a chase, your crash, a drift or a fast pass (src/game/onlookers.ts) ----------
 const onlookers = new Onlookers({ get started() { return game.started; }, get stars() { return wanted.stars; }, get you() { return game.inCar && game.pcar ? game.pcar : player; }, police: wanted.police, get yourCar() { return game.inCar ? game.pcar : null; }, stare: (o, r, s) => crowd.stare(o, r, s) });

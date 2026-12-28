@@ -255,7 +255,9 @@ export class SenseDebugView {
   /**
    * The cells of a field of view (`viewCells`) from (cx, cz): `rays` directions from `fromRad`, `stepRad` apart (0
    * north), each `perRay` cells of `cellM` deep in `seen`; a cell where you are plainly seen is filled in `plain`, one
-   * where only your head is in `head`, and a hidden one is left empty.
+   * where only your head is in `head`, and a hidden one is left empty. `heights` keeps the ground's height at every
+   * corner of the cells, `(rays + 1) × (perRay + 1)` of them, for the frames until they are cast again: it is filled
+   * when `fillHeights` says they were cast since.
    */
   // called through SenseDebugDeps' view (sense-debug.ts), which fallow doesn't follow
   // fallow-ignore-next-line unused-class-member
@@ -268,35 +270,51 @@ export class SenseDebugView {
     cellM: number,
     perRay: number,
     seen: Uint8Array,
+    heights: Float32Array,
+    fillHeights: boolean,
     plain: Shade,
     head: Shade,
   ): void {
-    const toRad = fromRad + stepRad * (rays - 1);
+    const toRad = fromRad + stepRad * (rays - 1),
+      corners = perRay + 1;
+    if (fillHeights)
+      for (let k = 0; k <= rays; k++) {
+        const e = edgeRad(fromRad, toRad, stepRad, k),
+          s = Math.sin(e),
+          c = -Math.cos(e);
+        for (let j = 0; j <= perRay; j++) {
+          const r = j * cellM;
+          heights[k * corners + j] = this.groundAt(cx + s * r, cz + c * r) + LIFT_M;
+        }
+      }
     for (let i = 0; i < rays; i++) {
-      // each direction's cells reach half way to the next on either side, and no further than the field's edges
-      const a = Math.max(fromRad, fromRad + (i - 0.5) * stepRad),
-        b = Math.min(toRad, fromRad + (i + 0.5) * stepRad),
+      const a = edgeRad(fromRad, toRad, stepRad, i),
+        b = edgeRad(fromRad, toRad, stepRad, i + 1),
         sa = Math.sin(a),
         ca = -Math.cos(a),
         sb = Math.sin(b),
-        cb = -Math.cos(b);
+        cb = -Math.cos(b),
+        ka = i * corners,
+        kb = ka + corners;
       for (let j = 0; j < perRay; j++) {
         const code = seen[i * perRay + j];
         if (code === SeenCell.HIDDEN) continue;
-        const shade = code === SeenCell.PLAIN ? plain : head,
+        const colour = SHADES[code === SeenCell.PLAIN ? plain : head],
           r0 = j * cellM,
           r1 = r0 + cellM;
-        this.groundTriangle(cx + sa * r0, cz + ca * r0, cx + sa * r1, cz + ca * r1, cx + sb * r1, cz + cb * r1, shade);
-        if (j > 0)
-          this.groundTriangle(
-            cx + sa * r0,
-            cz + ca * r0,
-            cx + sb * r1,
-            cz + cb * r1,
-            cx + sb * r0,
-            cz + cb * r0,
-            shade,
-          );
+        if (this.areaVerts + (j > 0 ? 6 : 3) > AREA_TRIANGLES_MAX * 3) return;
+        const ax0 = cx + sa * r0,
+          az0 = cz + ca * r0,
+          bx1 = cx + sb * r1,
+          bz1 = cz + cb * r1;
+        put(this.areaPos, this.areaColour, this.areaVerts++, ax0, heights[ka + j]!, az0, colour);
+        put(this.areaPos, this.areaColour, this.areaVerts++, cx + sa * r1, heights[ka + j + 1]!, cz + ca * r1, colour);
+        put(this.areaPos, this.areaColour, this.areaVerts++, bx1, heights[kb + j + 1]!, bz1, colour);
+        if (j > 0) {
+          put(this.areaPos, this.areaColour, this.areaVerts++, ax0, heights[ka + j]!, az0, colour);
+          put(this.areaPos, this.areaColour, this.areaVerts++, bx1, heights[kb + j + 1]!, bz1, colour);
+          put(this.areaPos, this.areaColour, this.areaVerts++, cx + sb * r0, heights[kb + j]!, cz + cb * r0, colour);
+        }
       }
     }
   }
@@ -309,6 +327,14 @@ export class SenseDebugView {
     put(this.areaPos, this.areaColour, this.areaVerts++, bx, g(bx, bz) + LIFT_M, bz, colour);
     put(this.areaPos, this.areaColour, this.areaVerts++, qx, g(qx, qz) + LIFT_M, qz, colour);
   }
+}
+
+/**
+ * The edge `k` of a field of view's directions, `stepRad` apart from `fromRad` to `toRad` (rad): each direction's cells
+ * reach half way to the next on either side, and no further than the field's edges.
+ */
+function edgeRad(fromRad: number, toRad: number, stepRad: number, k: number): number {
+  return Math.min(toRad, Math.max(fromRad, fromRad + (k - 0.5) * stepRad));
 }
 
 function put(

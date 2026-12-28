@@ -60,9 +60,10 @@ const POLICE_RAYS = 32,
 const POLICE_FANS = 6;
 /**
  * a field of view's cells are cast again every this many frames, and only one field is cast in a frame, the picked
- * NPC's first: a police car's is 768 cells, up to two rays each
+ * NPC's first: a police car's is 768 cells, up to two rays each. One frame for each police car's field and one for the
+ * picked NPC's, so each gets its turn
  */
-const FAN_EVERY_FRAMES = 6;
+const FAN_EVERY_FRAMES = POLICE_FANS + 1;
 /** the picked NPC's hearing reach is worked out again every this many frames */
 const HEARING_EVERY_FRAMES = 10;
 const POLICE_CELLS = viewCellsPerRay(SENSES[SenseKind.POLICE]),
@@ -94,6 +95,10 @@ interface Looker {
 /** A field of view's cells as last cast (`viewCells`), with the eye they were cast from, which they are drawn from. */
 interface CellCast {
   readonly seen: Uint8Array;
+  /** the ground's height at the cells' corners, as the view keeps them between casts (SenseDebugView.cells) */
+  readonly heights: Float32Array;
+  /** the frame whose cast `heights` were filled for, or -1 before the first */
+  heightsFrame: number;
   /** whom they were cast for, or null before the first cast */
   of: Looker | null;
   x: number;
@@ -103,8 +108,10 @@ interface CellCast {
   frame: number;
 }
 
-const newCellCast = (cells: number): CellCast => ({
-  seen: new Uint8Array(cells),
+const newCellCast = (rays: number, perRay: number): CellCast => ({
+  seen: new Uint8Array(rays * perRay),
+  heights: new Float32Array((rays + 1) * (perRay + 1)),
+  heightsFrame: -1,
   of: null,
   x: 0,
   z: 0,
@@ -181,8 +188,8 @@ export class SenseDebug {
   private castingCells = false;
   private readonly eye = newEye();
   private readonly target = newSightTarget();
-  private readonly fans = Array.from({ length: POLICE_FANS }, () => newCellCast(POLICE_RAYS * POLICE_CELLS));
-  private readonly pickedCells = newCellCast(PICKED_RAYS * PICKED_CELLS);
+  private readonly fans = Array.from({ length: POLICE_FANS }, () => newCellCast(POLICE_RAYS, POLICE_CELLS));
+  private readonly pickedCells = newCellCast(PICKED_RAYS, PICKED_CELLS);
   /** how lit (x, z) is to a police car at `this.eye`, its beam included at night; and to anyone else */
   private readonly policeLight = (x: number, z: number) =>
     policeLightAt(this.eye, x, z, this.g.lightAt(x, z), this.g.dark);
@@ -396,9 +403,12 @@ export class SenseDebug {
         viewCellM(spec),
         perRay,
         cells.seen,
+        cells.heights,
+        cells.heightsFrame !== cells.frame,
         shade,
         Shade.HEAD,
       );
+    cells.heightsFrame = cells.frame;
   }
 
   private drawCone(x: number, z: number, h: number, spec: Readonly<SenseSpec>, light: number, shade: Shade) {
