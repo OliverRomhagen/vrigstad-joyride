@@ -730,6 +730,11 @@ describe('arena', () => {
     expect(log.at(-1)).toBe('lend pickadoll granat');
     commands.execute('arena setup');
     expect(opened[1]!.values).toMatchObject({ squad: 'armed', level: { aim: 1, rate: 1, health: 2 } }); // as last started
+    // and the loadout as changed at the rack before the round: the minigun taken there is in it
+    commands.execute(line);
+    expect(commands.execute('arena take minigun')).toMatchObject({ ok: true });
+    commands.execute('arena setup');
+    expect(opened[2]!.values.kit).toMatchObject({ main: 'minigun', sidearm: 'pickadoll', thrown: 'granat' });
     // every id is one word of Start's line: no spaces, and no commas, which join a pick's ids
     for (const f of first.setup.fields)
       for (const o of 'options' in f ? f.options : 'slots' in f ? f.slots.flatMap(s => s.options) : f.levels)

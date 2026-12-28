@@ -1283,6 +1283,11 @@ export class Arena {
   }
 
   /** `arena take <item>` and `arena put <item>`: the rack lends you one more, or takes back one it lent. */
+  // what the rack lends now, as the setup screen next opens holding it: the picks there are the round's too
+  private keepKit() {
+    this.setupValues = { ...this.setupValues, [SetupField.KIT]: [...this.kit] };
+  }
+
   private rackCommand(isTake: boolean, item: string | undefined) {
     const { g } = this;
     if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
@@ -1294,11 +1299,13 @@ export class Arena {
       if (g.weapons.has(item) && !g.weapons.lent(item)) return `You have ${item} already.`;
       if (!this.kit.includes(item)) this.kit.push(item);
       g.weapons.lendKit(this.kit, item);
+      this.keepKit();
       return `${item}: in your arsenal.`;
     }
     if (!g.weapons.lent(item)) return refuse(ARENA_REFUSAL.NOT_LENT, `The rack hasn't lent you ${item}.`);
     this.kit = this.kit.filter(i => i !== item);
     g.weapons.lendKit(this.kit, null);
+    this.keepKit();
     return `${item}: back on the rack.`;
   }
 
