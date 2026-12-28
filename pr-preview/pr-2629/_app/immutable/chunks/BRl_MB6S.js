@@ -1,0 +1,1 @@
+function e(e){let t=e=>document.getElementById(e);return t(`go`).hasAttribute(`data-loading`)?(t(`fail`).textContent=`Something broke while the game was loading, so it can't start. Reloading the page may help. What broke: ${String(e)}`,t(`fail`).hidden=!1,t(`ui`).hidden=!0,t(`intro`).hidden=!0,!0):!1}export{e as t};
