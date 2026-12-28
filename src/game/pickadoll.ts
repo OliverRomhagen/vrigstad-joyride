@@ -26,7 +26,7 @@ import { damageCar } from './health';
 import { type Control, type Input, MouseButton } from './input';
 import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
-import type { PlayerState } from './player';
+import { CROUCH_DROP_M, type PlayerState } from './player';
 import type { Ragdolls } from './ragdolls';
 import {
   CAM_PITCH_MAX_RAD,
@@ -43,7 +43,9 @@ import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
-import { pushBodyOut } from './sim/car-body';
+import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
+import { damageFighter, FIGHTER, hpLossOf } from './sim/fighter';
+import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
 import {
   blastShake,
   GUN_FEEL,
@@ -85,6 +87,7 @@ import {
   stepRecoil,
 } from './sim/recoil';
 import { NOISE_RADIUS_M, NoiseKind, NoiseSource, type Noises } from './sim/senses';
+import { countsForBest } from './sim/shooting-gallery';
 import { fellsTarget, TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
@@ -94,13 +97,16 @@ import {
   BURST_GAP_S,
   blastPush,
   firesShot,
+  fitWeapon,
   flightPath,
+  gunAt,
   HitKind,
   heardAsShot,
   knocksDown,
   muzzleAboveFeetM,
   newHit,
   onHead,
+  PERSON_TALL_M,
   SHOTS_MAX,
   type Shot,
   type ShotHit,
@@ -116,7 +122,10 @@ import {
   stepShot,
   stumbles,
   WEAPONS,
+  type Weapon,
   WeaponId,
+  weaponIn,
+  YOU_TARGET,
 } from './sim/shots';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import { SHOT_MIN_M } from './sim/splat';
@@ -174,11 +183,11 @@ const AIM_BACK_M = 3, // the camera sits this far behind your shoulder
   BOX_AIM_NARROW_K = 0.45, // a phone held upright: you stay in the picture, at its left edge
   BOX_AIM_UP_M = 2.1,
   BOX_AIM_BACK_M = 3.6;
-// the number keys, 1 to 9: each takes the slice in that place on the wheel, counted from the top clockwise, as the
-// `slot` command counts
-const SLOT_KEYS = Array.from({ length: 9 }, (_k, i) => ({
-  codes: ['Digit' + (i + 1), 'Numpad' + (i + 1)],
-  label: String(i + 1),
+// the number keys, 1 to 9 and then 0 for the tenth, as they run along the keyboard: each takes the slice in that place
+// on the wheel, counted from the top clockwise, as the `slot` command counts (0 is its 10)
+const SLOT_KEYS = Array.from({ length: 10 }, (_k, i) => ({
+  codes: ['Digit' + ((i + 1) % 10), 'Numpad' + ((i + 1) % 10)],
+  label: String((i + 1) % 10),
 }));
 // each ammo's icon, beside its name on the ammo button, so a glance tells which one is loaded: Lucide, as in the wiki
 const AMMO_ICONS: Record<AmmoId, LucideIcon> = {
@@ -262,7 +271,8 @@ const PANG_THROW_MS = 5, // a person leaves at this, plus PANG_THROW_MS_PER_NS f
   PANG_STEP_BACK_M = 0.5; // with too many down already, who is hit is only knocked this far back
 // a knock (gegga): a heavy hit (knocksDown) tips who it hits over at just past the slowest push that knocks anyone over
 // (HIT_MIN_MS, 4.2 m/s), so they sit down hard where they stood instead of flying, as pang throws them. Taken from it,
-// so raising that can't turn every knock-down into a stumble (ragdolls.push refuses a push under HIT_MIN_MS)
+// so raising that can't turn every knock-down into a stumble (ragdolls.push refuses a push under HIT_MIN_MS, but
+// on a fighter already floored)
 const KNOCK_DOWN_MS = HIT_MIN_MS * 1.1; // 4.6 m/s
 // a spatter's drops land between these shares of the blast's radius from the hit, each this share of the weapon's splat
 const DROP_REACH_K = [0.3, 1],
@@ -308,7 +318,7 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
   LIMP_SPEED = 0.35, // at this share of their speed,
   LIMP_HOP_M = 0.14, // hopping this high,
   LIMP_HOP_HZ = 2.4,
-  SPIKE_HURT_HP = 6, // what stepping on one costs you,
+  SPIKE_HURT_HP = 6, // what stepping on one costs you, or a Halmgubbe in the arena,
   SPIKE_HURT_EVERY_S = 1; // at most this often
 
 /**
@@ -346,7 +356,14 @@ type FlyingShot = Shot & {
   fromToy: boolean;
   hitsPlanes: boolean; // yours, from your RC plane's guns: only those count as hits on another player's plane (toyShotHits)
   isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
+  hurtsYouHp?: number; // not yours, and it hits you (an arena bot's, fireAtYou): the health a hit takes (HP); 0 or none for every other
 };
+
+/** you as a shot that can hit you sees you (ShotWorld.you): a person's height and radius (m) at your body's size 1 */
+const YOU_TALL_M = PERSON_TALL_M,
+  YOU_RADIUS_M = PERSON_RADIUS_M;
+/** a hit on you shakes the view as a crash of this much damage would */
+const HIT_YOU_SHAKE = 6;
 
 /** The look a shot's recoil turns: the one you aim with on foot, or none (in a car the camera follows the car). */
 const RecoilLook = { NONE: 'none', AIM: 'aim', FIRST_PERSON: 'first-person', HIP: 'hip' } as const;
@@ -383,6 +400,7 @@ export interface PickadollDeps {
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
   readonly bodyY: number; // how high your body is drawn this frame (m), lifted as the game's camera is (first-person.ts): the aim's cameras sit on it
+  readonly feet: Readonly<{ x: number; z: number }>; // where your feet are drawn, between the game's steps (loop.ts): not the model, which a crouch moves back
   world: Pick<ShotWorld, 'groundAt' | 'collide'>;
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   crowd: { readonly npcs: Npc[]; stare(o: Point, r: number, s: number): boolean };
@@ -397,7 +415,7 @@ export interface PickadollDeps {
   readonly consoleOpen: boolean; // the dev console: Q let go as it opens picks nothing from the wheel
   readonly inside: boolean; // in a safehouse
   toast(msg: string, secs?: number): void;
-  hurtPlayer(n: number): void;
+  hurtPlayer(n: number): boolean; // true when it took any: not in god mode, nor at none left
   shake(dmg: number): void; // the camera's jolt, as a crash of `dmg` damage gives it: a blast near you
   holdPicture(seconds: number): void; // a hit pause: the picture holds this long while the game runs on (#1491)
   /** Rapier's world once it has loaded, whose ray casts then find what a shot hits; null without it */
@@ -407,8 +425,13 @@ export interface PickadollDeps {
   > | null;
   /** the model of the range target that is prop i, which a shot's splat sticks to; null for other props, or without it */
   targetMesh(i: number): Object3D | null;
-  /** a shot from `weapon` met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
-  hitTarget(i: number, x: number, y: number, z: number, weapon: WeaponId): boolean;
+  /** the model of the box placed while you play with this handle (an arena's bale or wall), which a splat sticks to, so it goes with it */
+  blockMesh?(handle: number): Object3D | null;
+  /**
+   * a shot met range target i at (x, y, z), `isForBest` when its gun can set the range's best (countsForBest): true when
+   * it scored in a round, which knocks the board down
+   */
+  hitTarget(i: number, x: number, y: number, z: number, isForBest: boolean): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
@@ -430,9 +453,9 @@ export interface PickadollDeps {
   tow?(ax: number, az: number): void;
   /**
    * The model of the gun in your hand for a weapon and how it is held, or null for the placeholder box; also told when
-   * the gun goes away. The same look each time for a weapon (ShotFx.lookGun).
+   * the gun goes away, and the build it is drawn as (buildOf). The same look each time for a weapon and build (ShotFx.lookGun).
    */
-  gunLook?(weapon: WeaponId | null): GunLook | null;
+  gunLook?(weapon: WeaponId | null, build?: GunBuild): GunLook | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
   sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile'>; // what firing, landing and hitting sound like (#512)
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
@@ -467,6 +490,7 @@ function movingOf(c: RenderedCar, o: typeof _bike) {
 export class Pickadoll {
   private readonly g: PickadollDeps;
   private readonly shots: FlyingShot[] = [];
+  private readonly you = { x: 0, z: 0, baseY: 0, tallM: YOU_TALL_M, radiusM: YOU_RADIUS_M };
   private readonly spareShots: FlyingShot[] = []; // landed, to be fired again
   private othersInAir = 0; // of the shots, other players' toys' (OTHERS_SHOTS_MAX)
   private readonly dancers: { npc: Npc; leftS: number }[] = [];
@@ -492,11 +516,18 @@ export class Pickadoll {
   // of the field of view); and what the crosshair last showed of them, so it changes only on a change
   private kickUp = 0;
   private readonly viewKick: ViewKick = { angle: 0, speed: 0 };
-  // the barrels and heat of each weapon that spins up and overheats (./sim/gun-heat.ts), by its index; null for the rest
-  private readonly heats: ((GunHeat & { rule: GunHeatRule }) | null)[] = WEAPONS.map(w => {
-    const rule = GUN_HEAT[w.id];
-    return rule ? { ...newGunHeat(), rule } : null;
-  });
+  // the barrels and heat of each weapon that spins up and overheats (./sim/gun-heat.ts), by its id: a build fitted at
+  // the bench (fitWeapon) is the same gun refitted, so it keeps its gun's heat, which an index past WEAPONS would lose
+  private readonly heatById = new Map<WeaponId, GunHeat & { rule: GunHeatRule }>(
+    WEAPONS.flatMap(w => {
+      const rule = GUN_HEAT[w.id];
+      return rule ? [[w.id, { ...newGunHeat(), rule }] as const] : [];
+    }),
+  );
+  private readonly heats = [...this.heatById.values()]; // to cool every frame without asking the map for its values
+  private heatOf(weapon: number) {
+    return this.heatById.get(gunAt(weapon).id) ?? null;
+  }
   private kickSideSign = 0;
   private punch = 0;
   private shownBloom = 1;
@@ -593,6 +624,10 @@ export class Pickadoll {
   private borrowed: WeaponId | null = null; // the one it lent you, which you didn't own: back on the table with the next, or as you leave
   private borrowHeld: string | null = null; // what else was in your hands as practice began (the shovel), back in them after
   private borrowLastHeld: string | null = null; // and what H would have taken out
+  private isKitLent = false; // in the arena, with the kit its rack lends (lendKit)
+  private readonly kitLent = new Set<string>(); // the items it lent you, which you didn't own: back as it ends
+  private kitHeld: string | null = null; // what else was in your hands as the arena began (the shovel), back in them after
+  private kitLastHeld: string | null = null; // and what H would have taken out
   private aimK = 0; // 0 the game's camera, 1 over the shoulder
   private aimPitch = 0; // rad above level, while aiming
   private readonly recoil = newRecoil(); // what the kicks have turned the aim by and not yet given back (sim/recoil.ts)
@@ -617,9 +652,10 @@ export class Pickadoll {
   // the weapons there are, as indices in WEAPONS, in the order Q goes through the ones you own: every one, but a
   // character's own weapon only for that character, in place of the one it was made from (PickadollDeps.ownWeapons)
   private readonly arsenal: number[];
+  private readonly fitted = new Map<WeaponId, GunBuild>(); // your own builds of a gun (fit), by its id
   private readonly history: LoadoutHistory = { now: DEFAULT_SLOTS[0], last: null };
   private isStepBack = false; // Shift was held as Q went down: a tap steps back
-  private scopeTimes: number = WEAPONS[START_WEAPON].scope; // the scope's magnification now, which the wheel changes
+  private scopeTimes: number = gunAt(START_WEAPON).scope; // the scope's magnification now, which the wheel changes
   private wheelDownMs = -1; // performance.now() when Q or the weapon button went down, -1 while neither is held
   private readonly wheelPointer = { x: 0, y: 0 };
   private wheelPointed = -1; // the slot the pointer is on, -1 for none
@@ -644,7 +680,7 @@ export class Pickadoll {
     );
     // each weapon you can have is an item, owned once and never in the hands slot: a weapon is held through these
     // controls instead. A character's own weapons are theirs from the start (Kaparen's Tysta Tora and Entrahaken)
-    for (const i of this.arsenal) g.items.register(weaponItem(WEAPONS[i]));
+    for (const i of this.arsenal) g.items.register(weaponItem(gunAt(i)));
     for (const o of own) give(g.items, g.inventory, o.weapon);
     this.allSlots = DEFAULT_SLOTS.map(l => (l.weapon ? { ...l, weapon: swap(l.weapon) } : l));
     this.slots = ownedSlots(this.allSlots, w => this.owns(w));
@@ -693,8 +729,10 @@ export class Pickadoll {
         codes: key.codes,
         ignoresRepeats: true, // the menus pick with these keys too: one held as a menu closes takes no slot
         press: () => {
-          // not while Q is down either: its tap would step on from the slot at once
+          // not while Q is down either: its tap would step on from the slot at once; nor behind an open screen, which
+          // takes 1-9 for itself but not 0, so the tenth slot's key would swap the gun in your hand behind it
           if (
+            !this.g.menuOpen &&
             !this.wheel.open &&
             this.wheelDownMs < 0 &&
             i < this.slots.length &&
@@ -856,7 +894,7 @@ export class Pickadoll {
   // the weapons you own, as indices in WEAPONS, in the order Q goes through them: a round at the range lends you the
   // pickadoll as an item, so it is among them for the round
   private get ownedWeapons(): number[] {
-    return this.arsenal.filter(i => this.owns(WEAPONS[i].id));
+    return this.arsenal.filter(i => this.owns(gunAt(i).id));
   }
 
   /** What you own or hold changed (`give`, the inventory's commands, the bag, a car): the wheel's slots, the weapon out and the HUD follow. */
@@ -884,7 +922,7 @@ export class Pickadoll {
 
   // whether no weapon is out: the weapon out is the one in your hands, so anything else there (the shovel, nothing) is Hands
   private get holstered(): boolean {
-    return this.g.inventory.held !== WEAPONS[this.weapon].id;
+    return this.g.inventory.held !== gunAt(this.weapon).id;
   }
 
   // follows what is in your hands, however it changed: these controls, or from outside (the `hold` and `stow`
@@ -894,7 +932,7 @@ export class Pickadoll {
     const held = this.g.inventory.held;
     if (held === this.heldSeen) return;
     this.heldSeen = held;
-    const index = this.arsenal.find(i => WEAPONS[i].id === held);
+    const index = weaponIn(this.arsenal, held);
     if (index !== undefined && index !== this.weapon) this.becomeWeapon(index);
     this.g.fx.holsterGun(this.holstered);
     this.drawHud();
@@ -903,9 +941,7 @@ export class Pickadoll {
 
   // what is in your hand, as a slot would hold it
   private get loadout(): Loadout {
-    return this.holstered
-      ? { weapon: null, ammo: null }
-      : { weapon: WEAPONS[this.weapon].id, ammo: AMMOS[this.ammo].id };
+    return this.holstered ? { weapon: null, ammo: null } : { weapon: gunAt(this.weapon).id, ammo: AMMOS[this.ammo].id };
   }
 
   /** A round at the range lends you the pickadoll, loaded with gegga, keeping what you held to give back after. */
@@ -947,11 +983,40 @@ export class Pickadoll {
     else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
   }
 
+  /** What `weapon` is built of: your own build of it (fit), or its default; none for a weapon not built from parts. */
+  buildOf(weapon: WeaponId): GunBuild | undefined {
+    return this.fitted.get(weapon) ?? GUN_BUILDS[weapon];
+  }
+
+  /**
+   * Puts `build` on your `weapon` (the gun bench): from now on it fires with the numbers its parts give and is drawn as
+   * them, whether you own it now or are lent it later. False, and nothing changes, for a weapon you can't have or one
+   * not built from parts, and for a build whose parts refuse to go together.
+   */
+  // the gun bench calls it through its deps (gun-bench-stand.ts, `weapons`), which Fallow can't follow
+  // fallow-ignore-next-line unused-class-member
+  fit(weapon: WeaponId, build: GunBuild): boolean {
+    const k = this.arsenal.findIndex(i => gunAt(i).id === weapon),
+      index = k < 0 ? null : fitWeapon(weapon, build);
+    if (index === null) return false;
+    const wasHeld = this.arsenal[k] === this.weapon;
+    this.arsenal[k] = index;
+    this.fitted.set(weapon, build);
+    if (wasHeld) this.becomeWeapon(index);
+    this.drawHud();
+    return true;
+  }
+
+  /** `weapon` as you would hold it: your own build once fitted (fit), else its row; undefined for one you can't have. */
+  rowOf(weapon: string): Weapon | undefined {
+    const index = weaponIn(this.arsenal, weapon);
+    return index === undefined ? undefined : gunAt(index);
+  }
+
   /** Whether the range can lend you `weapon`: one there is, and not another character's own in its place. */
   canBorrow(weapon: string): boolean {
-    // a plain loop: the table asks for each of its guns every frame
-    for (const i of this.arsenal) if (WEAPONS[i].id === weapon) return true;
-    return false;
+    // every frame, for each of the table's guns: weaponIn is a plain loop
+    return weaponIn(this.arsenal, weapon) !== undefined;
   }
 
   /**
@@ -959,10 +1024,10 @@ export class Pickadoll {
    * it is out in your hands. False for a weapon there isn't, or that isn't yours to have (another character's own).
    */
   borrow(weapon: string): boolean {
-    const index = this.arsenal.find(i => WEAPONS[i].id === weapon);
+    const index = weaponIn(this.arsenal, weapon);
     if (index === undefined) return false;
     const { items, inventory } = this.g,
-      { id } = WEAPONS[index];
+      { id } = gunAt(index);
     if (!this.isBorrowing) {
       this.isBorrowing = true;
       this.borrowHeld = this.holstered ? inventory.held : null;
@@ -999,12 +1064,70 @@ export class Pickadoll {
     take(this.g.inventory, id);
   }
 
+  /**
+   * The arena's loan: each of `kit` you don't own (guns, thrown ones, the shovel) is lent you, and what it lent before
+   * and isn't in `kit` goes back; what you own stays. `out` is put in your hands, if you have it now, or with none, the
+   * first of `kit` when what you held went back. What you held as the first loan began comes back with returnKit. One
+   * lent before and used up since (a grenade thrown) is lent again only as `out`, or with `isFresh` (a stage laid anew),
+   * so taking or putting back another item doesn't hand it back for free.
+   */
+  lendKit(kit: readonly string[], out: string | null, isFresh = false) {
+    const { items, inventory } = this.g;
+    if (!this.isKitLent) {
+      this.isKitLent = true;
+      this.kitHeld = this.holstered ? inventory.held : null;
+      this.kitLastHeld = inventory.lastHeld;
+    }
+    const wasHolding = inventory.held !== null;
+    for (const id of [...this.kitLent]) if (!kit.includes(id)) this.returnLent(id);
+    for (const id of kit) {
+      if (countOf(inventory, id) > 0 || (this.kitLent.has(id) && !isFresh && id !== out)) continue;
+      if (give(items, inventory, id) > 0) this.kitLent.add(id);
+    }
+    // what you held went back: the first of the rest in your hands instead, so putting one back doesn't leave you empty-handed
+    if (out === null && wasHolding && inventory.held === null) out = kit.find(id => countOf(inventory, id) > 0) ?? null;
+    if (out !== null && countOf(inventory, out) > 0) {
+      const index = this.arsenal.find(i => WEAPONS[i].id === out);
+      if (index !== undefined) this.pickWeapon(index);
+      else hold(items, inventory, out);
+    }
+    this.g.itemsChanged(out ?? kit[0] ?? WeaponId.PICKADOLL);
+  }
+
+  /**
+   * Whether the arena's loan has `item` out to you: lent, not your own, and not used up (a grenade thrown). One used up
+   * stays in kitLent, so lendKit knows not to hand it back unasked.
+   */
+  hasOnLoan(item: string): boolean {
+    return this.kitLent.has(item) && countOf(this.g.inventory, item) > 0;
+  }
+
+  /** The arena is over: what it lent goes back, from your hands too, and what you held as it began is back in them. */
+  returnKit() {
+    if (!this.isKitLent) return;
+    this.isKitLent = false;
+    for (const id of [...this.kitLent]) this.returnLent(id);
+    const was = this.kitHeld,
+      last = this.kitLastHeld;
+    this.kitHeld = this.kitLastHeld = null;
+    if (!this.holstered) this.holster(true); // a weapon of your own out stays yours, but put away, as before the loan
+    this.handBack(was, last);
+    this.g.itemsChanged(was ?? WeaponId.PICKADOLL);
+  }
+
+  // one item the arena lent goes back
+  private returnLent(id: string) {
+    this.kitLent.delete(id);
+    take(this.g.inventory, id);
+  }
+
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
   private pickLoadout(l: Loadout) {
     if (l.weapon === null) return this.holster(true);
     const ammo = AMMOS.findIndex(a => a.id === l.ammo),
-      weapon = WEAPONS.findIndex(w => w.id === l.weapon);
-    if (ammo >= 0 && weapon >= 0) this.keepAmmoPick(weapon, ammo);
+      weapon = weaponIn(this.arsenal, l.weapon); // your own build once one is fitted (fit)
+    if (weapon === undefined) return; // not one of yours to have: another character's own stands in its place
+    if (ammo >= 0) this.keepAmmoPick(weapon, ammo);
     this.pickWeapon(weapon);
   }
 
@@ -1039,10 +1162,10 @@ export class Pickadoll {
     this.hud.showFor(isShown, hasMelee);
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
-    const { id } = WEAPONS[this.weapon],
+    const { id } = gunAt(this.weapon),
       [lengthM, thickM] = GUN_BOX_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
-    this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id) ?? null);
+    this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id, this.buildOf(id)) ?? null);
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
@@ -1070,9 +1193,9 @@ export class Pickadoll {
   // the weapon held last is now `index`, out or not
   private becomeWeapon(index: number) {
     this.weapon = index;
-    this.scopeTimes = WEAPONS[index].scope;
+    this.scopeTimes = gunAt(index).scope;
     this.burstLeft = 0; // a burst stops with its weapon
-    this.coolS = Math.min(this.coolS, WEAPONS[index].coolS); // the wait left, at most the new weapon's own
+    this.coolS = Math.min(this.coolS, gunAt(index).coolS); // the wait left, at most the new weapon's own
   }
 
   // what the weapon button and the console call what is in your hand
@@ -1086,14 +1209,14 @@ export class Pickadoll {
   }
 
   private get weaponName() {
-    return this.holstered ? HANDS_NAME : WEAPONS[this.weapon].name;
+    return this.holstered ? HANDS_NAME : gunAt(this.weapon).name;
   }
 
   // to Hands, which also stops aiming and a throw held back, or back to the weapon held last, in your hands in place of
   // whatever was there
   private holster(away: boolean) {
     const { items, inventory } = this.g;
-    if (!away) hold(items, inventory, WEAPONS[this.weapon].id);
+    if (!away) hold(items, inventory, gunAt(this.weapon).id);
     else if (inventory.held !== null) stow(inventory); // Hands is empty hands, the shovel's as well as a weapon's
     this.syncHands();
     this.drawHud();
@@ -1117,13 +1240,13 @@ export class Pickadoll {
   // Nor is one on a weapon that fires only one ammo (Entrahaken), where there is nothing to choose: a slot that holds it
   // leaves the pick made on another weapon as it was
   private keepAmmoPick(weapon: number, ammo: number) {
-    const choosing = AMMOS.filter(a => accepts(WEAPONS[weapon], a.id)).length > 1;
+    const choosing = AMMOS.filter(a => accepts(gunAt(weapon), a.id)).length > 1;
     if (AMMOS[ammo].anyWeapon && choosing) this.chosenAmmo = ammo;
   }
 
   // the ammo the weapon in your hand fires: the one picked last, if it fires that
   private get ammo() {
-    return ammoFor(WEAPONS[this.weapon], this.chosenAmmo);
+    return ammoFor(gunAt(this.weapon), this.chosenAmmo);
   }
 
   // weapon, ammo and aim: with no word each goes on to the next, which is what Q, G, C and the buttons run. Firing and
@@ -1138,12 +1261,12 @@ export class Pickadoll {
         examples: ['weapon', 'weapon ' + WEAPON_BACK, 'weapon ' + WeaponId.HAGELBOSSA, 'weapon ' + HANDS], // one everyone holds
         access: 'player', // Q runs it
         // every weapon there is, owned or not, so naming one you don't own says so rather than calling it unknown
-        args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => WEAPONS[i].id)]))],
+        args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => gunAt(i).id)]))],
         run: ({ weapon }) => {
           if (weapon === HANDS) this.holster(true);
           else if (weapon !== undefined && weapon !== WEAPON_BACK) {
-            const index = WEAPONS.findIndex(w => w.id === weapon);
-            if (!this.owns(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + WEAPONS[index].name + '.');
+            const index = weaponIn(this.arsenal, weapon) ?? WEAPONS.findIndex(w => w.id === weapon); // your build, once fitted
+            if (!this.owns(weapon)) return refuse(REFUSED.NOT_OWNED, "You don't have " + gunAt(index).name + '.');
             this.pickWeapon(index);
           } else {
             // the next or the one before in the cycle, Hands among them; with nothing to hold, there is nothing to step to
@@ -1173,7 +1296,7 @@ export class Pickadoll {
           ),
         ],
         run: ({ ammo }) => {
-          const weapon = WEAPONS[this.weapon];
+          const weapon = gunAt(this.weapon);
           if (ammo !== undefined && !accepts(weapon, ammo))
             throw new UsageError(
               weapon.name +
@@ -1283,12 +1406,12 @@ export class Pickadoll {
       headshots: this.headshots,
       punctures: this.punctures,
       splats: this.g.fx.splatted,
-      weapon: this.holstered ? HANDS : WEAPONS[this.weapon].id,
+      weapon: this.holstered ? HANDS : gunAt(this.weapon).id,
       ammo: AMMOS[this.ammo].id,
       aiming: this.aimK > 0.5,
       scoped: this.isScoped,
       holstered: this.holstered,
-      owned: this.ownedWeapons.map(i => WEAPONS[i].id), // the weapons you own, by id
+      owned: this.ownedWeapons.map(i => gunAt(i).id), // the weapons you own, by id
       wheel: this.wheel.open,
       spikes: this.spikes.length,
       limping: this.limping.length,
@@ -1303,13 +1426,13 @@ export class Pickadoll {
     this.syncHands(); // what is in your hands may have changed from outside since the last step
     if (this.g.game.inCar !== this.inCarSeen) this.drawHud(); // getting in or out may change nothing you hold
     const { game, view, player, fx, coarse } = this.g,
-      weapon = WEAPONS[this.weapon],
+      weapon = gunAt(this.weapon),
       car = game.inCar ? (game.pcar as RenderedCar | null) : null,
       from: Point = car ?? player;
     // after the start line has had its time, and once you own a weapon or the range lends you one: with none, there is
-    // nothing to say yet
+    // nothing to say yet; and not over a screen (the gun bench lends one), where a click doesn't fire: after it closes
     if (game.started && this.introS > 0) this.introS -= dt;
-    if (this.introS <= 0 && !this.isIntroShown && this.ownsWeapon) {
+    if (this.introS <= 0 && !this.isIntroShown && this.ownsWeapon && !this.g.menuOpen) {
       this.isIntroShown = true;
       this.g.toast(
         coarse
@@ -1401,7 +1524,7 @@ export class Pickadoll {
     // gun), else the way you last walked, so a throw's wind-up and a hook's rope start at the drawn right hand
     const sizeK = this.g.bodySizeK,
       side = car ? this.aimK * AIM_MUZZLE_SIDE_M : GUN_SHOULDER_SIDE_M * sizeK,
-      facesCam = car || aiming || this.raisedS > 0 || (pulling && !WEAPONS[this.weapon].thrown),
+      facesCam = car || aiming || this.raisedS > 0 || (pulling && !gunAt(this.weapon).thrown),
       sideYaw = facesCam ? view.camYaw : player.h,
       muzzle = this.muzzle;
     const { body, lastBody } = this,
@@ -1414,7 +1537,9 @@ export class Pickadoll {
     body.z = from.z;
     muzzle.x = from.x + Math.cos(sideYaw) * side;
     muzzle.z = from.z + Math.sin(sideYaw) * side;
-    muzzle.y = body.y + (car ? muzzleAboveFeetM(1) : muzzleAboveFeetM(sizeK));
+    // crouched, the gun comes down with you, as far as your size takes your body down (loop.ts)
+    muzzle.y =
+      body.y + (car ? muzzleAboveFeetM(1) : muzzleAboveFeetM(sizeK) - (player.crouched ? CROUCH_DROP_M * sizeK : 0));
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
       pastM = Math.hypot(muzzle.x - line.x, muzzle.y - line.y, muzzle.z - line.z),
@@ -1514,11 +1639,8 @@ export class Pickadoll {
     } else fx.drawArc(this.arc, 0, 0);
     if (!armed) this.burstLeft = 0;
     // the one in hand spins while its trigger is held; every one cools, so changing weapons doesn't cool one faster
-    for (let i = 0; i < this.heats.length; i++) {
-      const h = this.heats[i];
-      if (h) stepGunHeat(h, h.rule, i === this.weapon && armed && pulling, dt);
-    }
-    const heat = this.heats[this.weapon];
+    const heat = this.heatOf(this.weapon);
+    for (const h of this.heats) stepGunHeat(h, h.rule, h === heat && armed && pulling, dt);
     this.g.sounds.gun(
       armed ? (heat ?? null) : null,
       armed && pulling,
@@ -1560,8 +1682,10 @@ export class Pickadoll {
           : null;
       if (stance !== null) {
         player.emote = null;
-        arms[1].rotation.set(stance, 0, 0);
-        if (raised && 'twoHanded' in weapon) arms[0].rotation.set(stance - SUPPORT_LOW_RAD, 0, SUPPORT_IN_RAD);
+        // against the body's lean as drawn (a crouch hunches it forward), so the arm keeps to the aim
+        const level = stance - player.mesh.rotation.x;
+        arms[1].rotation.set(level, 0, 0);
+        if (raised && 'twoHanded' in weapon) arms[0].rotation.set(level - SUPPORT_LOW_RAD, 0, SUPPORT_IN_RAD);
       } else arms[1].rotation.z = 0;
       arms[1].scale.y = 1;
     }
@@ -1577,7 +1701,9 @@ export class Pickadoll {
       const s = this.shots[i],
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
+      this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.inCar ? this.youBody() : null;
       const step = stepShot(s, dt, this.world, this.hit);
+      this.world.you = null; // for this shot alone: a throw's aim arc steps through the same world
       // an RC toy's missile's motor, heard while it burns (lab rc); a bounce cuts it for good, as the motor tumbles
       if (s.burnS !== undefined && !s.isShard)
         this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
@@ -1602,7 +1728,7 @@ export class Pickadoll {
         continue;
       }
       // Entrahaken's hook: it flies until it catches or runs out of line, and catching starts the reel. No splat
-      if ('hook' in WEAPONS[s.weapon]) {
+      if ('hook' in gunAt(s.weapon)) {
         // only the latest hook flies on and catches: a new one, or a let-go line, lets an older one fall away
         const from = this.hookFrom,
           isLatest = this.hookShot === s;
@@ -1617,8 +1743,7 @@ export class Pickadoll {
       } else if (step === ShotStep.FLYING) {
         // without room for every smaller one it flies on whole: each carries only its share, so fewer would hit for less.
         // It is still in the pool while they go in
-        if (!shouldScatter(s, this.world, dt) || this.shots.length + WEAPONS[s.weapon].scatterInto > SHOTS_MAX)
-          continue;
+        if (!shouldScatter(s, this.world, dt) || this.shots.length + gunAt(s.weapon).scatterInto > SHOTS_MAX) continue;
         this.scatter(s); // it splits where it is, into smaller ones that rain on; it is gone itself
       } else if (step === ShotStep.HIT) {
         const hit = this.hit;
@@ -1643,6 +1768,7 @@ export class Pickadoll {
       if (s.burnS !== undefined) this.g.sounds.missile(s, false); // a missile scattered or gone: its motor with it
       s.homing = s.burnS = undefined; // and its weapon's flight: a missile's homing and motor are its own
       s.isShard = false;
+      s.hurtsYouHp = 0; // nor hurts you, unless fired at you again
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
       this.shots.pop();
@@ -1676,7 +1802,7 @@ export class Pickadoll {
 
   // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
   private readonly radiusOf = (s: FlyingShot) =>
-    Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
+    Math.max(SHOT_MIN_M, gunAt(s.weapon).shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
   // as it is drawn in the air: a tracer's streak thinner (TRACER_SIZE_K), easing back to its full size over the second
   // FP_TRACER_S, as its length eases back to its usual streak, so its thickness doesn't pop. Its impact keeps the size
   // it hits with
@@ -1691,7 +1817,7 @@ export class Pickadoll {
   // a toy's shot is a pea of the Pickadoll's, fired much slower than it (toy-parts.ts), so it stays a ball and takes
   // none of the Pickadoll's streak
   private readonly streakOf = (s: FlyingShot) => {
-    const streakM = s.flare?.streakM ?? (s.fromToy ? 0 : WEAPONS[s.weapon].streakM);
+    const streakM = s.flare?.streakM ?? (s.fromToy ? 0 : gunAt(s.weapon).streakM);
     // a tracer: up to FP_TRACER_S it reaches back to TRACER_GAP_M ahead of the barrel (how far it has flown is speed
     // times age, up to the step it hit in as well); then its back end leaves at twice the shot's speed until it is its
     // usual streak, rather than snapping short. Never 0, which drawShots would draw round: a ball at its front
@@ -1772,6 +1898,7 @@ export class Pickadoll {
     s.fromToy = from === null; // an RC toy's guns are on no car; a bass box's shots leave the car it stands on
     s.hitsPlanes = s.fromToy && hitsPlanes;
     s.isTracer = false;
+    s.hurtsYouHp = 0;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
     if (flare?.sound) this.g.sounds.firedOwn(flare.sound, shot.x, shot.y, shot.z);
@@ -1787,6 +1914,28 @@ export class Pickadoll {
       flare.puffM,
       this.colourOf(s),
     );
+  }
+
+  /**
+   * Fires a paintball at you from someone else's gun: an arena bot's (arena.ts). It flies, splats and sounds as a toy's
+   * shot from fireFrom does, hurting nobody else, and a hit on you takes `hurtHp` of your health. Cover stops it.
+   */
+  fireAtYou(shot: Readonly<GunShot>, seed: number, hurtHp: number) {
+    const was = this.shots.length;
+    this.fireFrom(shot, 1, seed, AmmoId.GEGGA, false);
+    if (this.shots.length > was) this.shots[this.shots.length - 1].hurtsYouHp = hurtHp; // none when the air was full
+  }
+
+  // you, for the shots that can hit you: where you stand and how tall
+  private youBody() {
+    const { player, world } = this.g,
+      you = this.you;
+    you.x = player.x;
+    you.z = player.z;
+    you.baseY = world.groundAt(player.x, player.z) + player.y;
+    you.tallM = (YOU_TALL_M - (player.crouched ? CROUCH_DROP_M : 0)) * this.g.bodySizeK; // the child is shorter, and the shots pass over; crouched, so are you
+    you.radiusM = YOU_RADIUS_M * this.g.bodySizeK;
+    return you;
   }
 
   /**
@@ -1823,7 +1972,7 @@ export class Pickadoll {
 
   // the held weapon's scope, or 0 for none: none up on a bass box, whose handlebar takes both hands
   private get scopeNow() {
-    return this.g.onHandlebar ? 0 : WEAPONS[this.weapon].scope;
+    return this.g.onHandlebar ? 0 : gunAt(this.weapon).scope;
   }
 
   /**
@@ -1832,7 +1981,7 @@ export class Pickadoll {
    */
   zoomScope(factor: number): boolean {
     if (!this.isScoped) return false;
-    const { scope } = WEAPONS[this.weapon];
+    const { scope } = gunAt(this.weapon);
     this.scopeTimes = clamp(this.scopeTimes / factor, scope * SCOPE_ZOOM_MIN_K, scope * SCOPE_ZOOM_MAX_K);
     return true;
   }
@@ -1888,7 +2037,7 @@ export class Pickadoll {
       lookZ = -Math.cos(yaw) * cp,
       // where you are drawn, between the game's steps (loop.ts), not where the last step left you: the camera followed
       // the steps and you were drawn between them, so you shook in the view while you walked and aimed
-      { x: px, z: pz } = player.mesh.position;
+      { x: px, z: pz } = this.g.feet;
     // through a scope, or in first person, you aim from your own eye
     if (scope || this.g.firstPerson.on) {
       // forward of your middle, but back from a wall you stand against: nearer than the camera draws, the wall would
@@ -2026,7 +2175,7 @@ export class Pickadoll {
     if (
       (car && !car.T.twoWheel) ||
       this.holstered ||
-      !('hook' in WEAPONS[this.weapon]) ||
+      !('hook' in gunAt(this.weapon)) ||
       game.titleCardT > 0 ||
       inside
     ) {
@@ -2136,7 +2285,7 @@ export class Pickadoll {
 
   private fire(car: RenderedCar | null, yaw: number, pitch: number) {
     const { rnd, player } = this.g,
-      weapon = WEAPONS[this.weapon],
+      weapon = gunAt(this.weapon),
       ammo = this.ammo;
     if (!car) player.h = yaw; // you turn to face where you fire
     // a shot from a moving car keeps the car's speed
@@ -2303,7 +2452,7 @@ export class Pickadoll {
 
   // the kick eases back, the crosshair opens with it and a slow weapon's ring fills up; the gun jerks back in the hand.
   // With less motion the view and the crosshair stay still: only the arm and the gun move
-  private feel(dt: number, weapon: (typeof WEAPONS)[number], armed: boolean) {
+  private feel(dt: number, weapon: Weapon, armed: boolean) {
     this.stepAimRecoil(dt);
     const back = Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * dt);
     this.kickUp *= back;
@@ -2319,7 +2468,7 @@ export class Pickadoll {
     }
     // the share of the wait done, in steps of 2%; -1 hides the ring. A gun that spins up shows its spin while it comes
     // up to speed, and its cooling down once it has overheated
-    const heat = this.heats[this.weapon];
+    const heat = this.heatOf(this.weapon);
     const cool =
       armed && heat?.overheated
         ? Math.round((1 - heat.heat) * 50) / 50
@@ -2391,7 +2540,7 @@ export class Pickadoll {
   // a shot splits where it is into its weapon's scatterInto smaller ones, which keep its ammo and rain on
   private scatter(s: FlyingShot) {
     const { rnd } = this.g;
-    for (let k = 0; k < WEAPONS[s.weapon].scatterInto && this.shots.length < SHOTS_MAX; k++) {
+    for (let k = 0; k < gunAt(s.weapon).scatterInto && this.shots.length < SHOTS_MAX; k++) {
       const c = this.spareShots.pop() ?? {
         ...this.flown,
         seed: 0,
@@ -2427,7 +2576,7 @@ export class Pickadoll {
   // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
   private land(s: FlyingShot, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
-      weapon = WEAPONS[s.weapon],
+      weapon = gunAt(s.weapon),
       ammo: Ammo = (s.fromToy ? TOY_AMMOS : AMMOS)[s.ammo], // a toy's shot hurts nobody: it only splats
       colour = this.colourOf(s),
       splat = effectOf(ammo, EffectKind.SPLAT),
@@ -2448,6 +2597,12 @@ export class Pickadoll {
         !!s.flare,
       );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
+    if (hit.kind === HitKind.PERSON && hit.target === YOU_TARGET) {
+      // a bot's shot on you: your health, a jolt, and its paint on you
+      if (this.g.hurtPlayer(s.hurtsYouHp ?? 0)) this.g.shake(HIT_YOU_SHAKE);
+      if (splat) fx.splatOn(this.g.player.mesh, hit, splatM, colour, s.seed);
+      return;
+    }
     if (s.isMine && !s.isShard) {
       this.hits++;
       this.g.landed?.(hit.x, hit.y, hit.z, hit.kind); // the heist hears yours, not another player's
@@ -2500,8 +2655,9 @@ export class Pickadoll {
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
-      // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show. Only yours score
-      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, weapon.id),
+      // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show. Only yours score, and
+      // only the pickadoll as it comes sets a best: a bench build of it fires from a row of its own (countsForBest)
+      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, countsForBest(s.weapon)),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
       movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
       if (movedProp)
@@ -2514,7 +2670,12 @@ export class Pickadoll {
           pushNs * KNOCKBACK_UP_SHARE,
           hit.dz * pushNs,
         );
-    } else if (splat) fx.splat(hit, splatM, colour, s.seed);
+    } else if (splat) {
+      // a box placed while you play keeps the mark on its model, which takes it away with it: not left in the air
+      const block = hit.kind === HitKind.WALL && hit.target >= 0 ? this.g.blockMesh?.(hit.target) : null;
+      if (block) fx.splatOn(block, hit, splatM, colour, s.seed);
+      else fx.splat(hit, splatM, colour, s.seed);
+    }
     // a stream with a flare of its own (a bass box's) ticks at most once a FLARE_MARK_S, and its shards not at all: held
     // on someone, twenty a second would be a chime's run
     if ((person || car) && s.isMine && !s.isShard && (!s.flare || this.flareMarkS <= 0)) {
@@ -2594,7 +2755,15 @@ export class Pickadoll {
     shotNs = knockbackNs, // the whole shot's push (N·s), before a rain's share: whether a knock stumbles them
   ) {
     const { fx, crowd, ragdolls } = this.g;
-    for (const e of ammo.effects)
+    // a fighter (the arena's Halmgubben) takes the hit as health, by its push, from an ammo that knocks or throws; the hit
+    // that floors them throws them down utslagen, and then only its splat shows
+    const isFloored =
+      !!n.fighter &&
+      !!(effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW)) &&
+      damageFighter(n.fighter, hpLossOf(knockbackNs, isHead));
+    if (isFloored) ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
+    for (const e of ammo.effects) {
+      if (isFloored && e.kind !== EffectKind.SPLAT) continue;
       switch (e.kind) {
         case EffectKind.SPLAT:
           if (e.onPeople) {
@@ -2640,6 +2809,7 @@ export class Pickadoll {
           this.dancers.push({ npc: n, leftS: e.s * (isHead ? HEAD_DANCE_K : 1) });
           break;
       }
+    }
   }
 
   // the cars a crash spares (crashes.ts): Plåt-Pelle's for sale, which also stand still, and the one you drive in god mode
@@ -2671,6 +2841,10 @@ export class Pickadoll {
       if (limping.some(l => l.npc === n)) continue;
       limping.push({ npc: n, leftS: LIMP_S, speed: n.speed });
       n.speed *= LIMP_SPEED;
+      // a fighter (the arena's Halmgubbar) also loses health to one, as you do, as the arena moves him, not his speed;
+      // the step that floors him trips him over forwards, utslagen
+      if (n.fighter && damageFighter(n.fighter, SPIKE_HURT_HP))
+        this.g.ragdolls.push(n, Math.sin(n.h), -Math.cos(n.h), FIGHTER.UTSLAGEN_THROW_MS);
     }
     if (step.walker && this.spikeHurtS <= 0) {
       this.spikeHurtS = SPIKE_HURT_EVERY_S;

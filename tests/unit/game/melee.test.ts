@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Melee, MeleeButton } from '#game/melee';
 import type { Npc } from '#game/pedestrians';
+import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S } from '#game/sim/melee';
 import { HIT_MIN_MS } from '#game/sim/ragdoll';
 import { SHOVEL } from '#game/sim/shovel';
@@ -40,6 +41,22 @@ function rig(held: string | null = null) {
 }
 
 describe('melee', () => {
+  it("takes a fighter's health with the shovel, and floors one at the blow that empties it, without a star", () => {
+    const { n, t, melee, run } = rig(SHOVEL.id),
+      hp = MELEE_MOVES[MeleeMove.SHOVEL].hp;
+    n.fighter = newFighter(Team.TARGETS, 100);
+    const blows = Math.ceil(100 / hp);
+    for (let i = 0; i < blows; i++) {
+      melee.press(MeleeButton.HIT);
+      run(MELEE_MOVES[MeleeMove.SHOVEL].swingS);
+      n.down = undefined; // up again between blows, as the ragdolls would have him
+    }
+    expect(n.fighter.hp).toBe(0);
+    expect(n.fighter.outS).toBe(FIGHTER.UTSLAGEN_S);
+    expect(t.pushes.at(-1)).toBe(FIGHTER.UTSLAGEN_THROW_MS); // folds where he stood, as a shot's floor does
+    expect(t.stars).toBe(0);
+  });
+
   it('a shove makes them flinch, and a second in a row knocks them over at the cost of a star', () => {
     const { n, t, melee, run } = rig();
     expect(melee.press(MeleeButton.HIT)).toBe(true);

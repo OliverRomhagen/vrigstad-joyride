@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import { Commands } from '#game/commands';
+import { RcPlay } from '#game/rc-play';
+import {
+  type ChoiceField,
+  choiceOf,
+  type ModeSetup,
+  type SetupValues,
+  setupLine,
+  shownOptions,
+} from '#game/sim/mode-setup';
+import { TORGET_RINGS } from '#game/sim/ring-course';
+import { ToyKind } from '#game/sim/toy-kinds';
+import { DEFAULT_BUILDS, type ToyBuild, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import type { OwnBuild } from '#game/toy-builds-store';
+
+// the toys as rc play uses them, recording what it asks; one build of yours, a glider
+function setUp(started = true) {
+  const did: string[] = [],
+    applied: { kind: ToyKind; build: ToyBuild }[] = [],
+    stood: number[][] = [],
+    opened: { setup: ModeSetup; values: SetupValues }[] = [],
+    own: OwnBuild[] = [{ id: 'own-1', name: 'Mitt bygge 1', build: VARIANT_BUILDS.GLIDER.build }];
+  const rc = {
+    steering: null as ToyKind | null,
+    building: null as ToyKind | null,
+    readyAt: (kind: ToyKind) => {
+      did.push('ready ' + kind);
+      return { x: 1, z: 2, h: 3 };
+    },
+    take: (kind: ToyKind) => {
+      rc.steering = kind;
+      did.push('take ' + kind);
+      return true;
+    },
+    applyBuild: (kind: ToyKind, build: ToyBuild) => {
+      applied.push({ kind, build });
+      return true;
+    },
+    putDown: () => {
+      rc.steering = null;
+    },
+  };
+  const commands = new Commands(),
+    play = new RcPlay({
+      commands,
+      rc: rc as never, // the stand-in has only what rc play uses
+      builds: { list: () => own, byId: id => own.find(b => b.id === id) },
+      records: { best: id => (id === 'rings.torget-trial' ? 48.5 : null) },
+      game: { started, inCar: false },
+      standAt: (x, z, h) => {
+        stood.push([x, z, h]);
+      },
+      openSetup: (setup, values) => {
+        opened.push({ setup, values });
+        return true;
+      },
+    });
+  const run = (line: string) => commands.execute(line, 'panel');
+  return { play, rc, did, applied, stood, opened, run };
+}
+
+describe('the RC toys: rc play', () => {
+  it('stands you behind the toy with its build on, takes its remote, and runs its challenge while you steer it', () => {
+    const t = setUp(),
+      out = t.run('rc play car standard torget-trial');
+    expect(out.ok).toBe(true);
+    expect(t.did).toEqual(['ready car', 'take car']);
+    expect(t.applied).toEqual([{ kind: ToyKind.CAR, build: DEFAULT_BUILDS.RC_CAR }]);
+    expect(t.stood).toEqual([[1, 2, 3]]);
+    expect(t.play.challengeOn(ToyKind.CAR)).toBe(true);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('throws the plane towards the first ring, free roam or not, not along its stand', () => {
+    const t = setUp(),
+      ring = TORGET_RINGS.rings[0]!,
+      towards = Math.atan2(ring.x - 1, 2 - ring.z);
+    t.run('rc play plane standard free');
+    t.run('rc play plane standard torget-rings');
+    expect(t.stood).toEqual([
+      [1, 2, towards],
+      [1, 2, towards],
+    ]);
+  });
+
+  it('runs no challenge for free roam, nor once the remote is put down, even when another toy is taken by hand', () => {
+    const t = setUp();
+    t.run('rc play plane glider free');
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.run('rc play plane own-1 torget-rings');
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(true);
+    t.rc.putDown();
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.rc.take(ToyKind.PLANE); // taken at the stand by hand: roaming, as it always was
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('runs a challenge a mode set up once its remote is taken by hand, and forgets it for another toy', () => {
+    const t = setUp();
+    t.play.ready(ToyKind.PLANE); // go ringbanan: beside the plane, its remote not taken yet
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.rc.take(ToyKind.PLANE);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(true);
+    t.rc.putDown();
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.play.ready(ToyKind.PLANE);
+    t.rc.take(ToyKind.CAR);
+    expect(t.play.challengeOn(ToyKind.CAR)).toBe(false);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('leaves a challenge a mode set up with rc off, or go rc, before its remote is taken', () => {
+    const t = setUp();
+    t.play.ready(ToyKind.PLANE); // go ringbanan
+    expect(t.run('rc off')).toMatchObject({ ok: true });
+    t.rc.take(ToyKind.PLANE);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.rc.putDown();
+    expect(t.run('rc off')).toMatchObject({ ok: false, code: 'not-on' }); // nothing left to leave
+    t.play.ready(ToyKind.PLANE);
+    t.play.forget(); // go rc
+    t.rc.take(ToyKind.PLANE);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it("refuses a build for another toy, an unknown toy, another toy's challenge, and before Start", () => {
+    const t = setUp();
+    expect(t.run('rc play car glider free')).toMatchObject({ ok: false, code: 'no-such-build' });
+    expect(t.run('rc play heli own-1 free')).toMatchObject({ ok: false, code: 'no-such-build' });
+    expect(t.run('rc play boat standard free')).toMatchObject({ ok: false, code: 'no-such-toy' });
+    expect(t.run('rc play car standard torget-rings')).toMatchObject({ ok: false, code: 'no-such-activity' });
+    expect(t.did).toEqual([]);
+    expect(setUp(false).run('rc setup')).toMatchObject({ ok: false, code: 'not-started' });
+  });
+
+  it("opens Lillebror's screen, whose Start line plays what it shows", () => {
+    const t = setUp();
+    expect(t.run('rc setup').ok).toBe(true);
+    const { setup, values } = t.opened[0]!;
+    expect(setupLine(setup, values)).toBe('rc play plane standard torget-rings');
+    // the car picked: its own builds and its challenge, with your best time
+    const car = { ...values, toy: ToyKind.CAR },
+      [, build, activity] = setup.fields as ChoiceField[];
+    expect(shownOptions(build!, car).map(o => o.id)).toEqual(['standard', 'fan-buggy']);
+    expect(shownOptions(activity!, car).map(o => o.id)).toEqual(['free', 'torget-trial']);
+    expect(shownOptions(activity!, car)[1]!.hint).toMatch(/Best 48\.5 s/);
+    expect(setupLine(setup, car)).toBe('rc play car standard free'); // the plane's rings, hidden now, fall back to free roam
+    expect(t.run(setupLine(setup, car)).ok).toBe(true);
+    // the Swedish names marked so for a screen reader: the toys, the challenges and your builds, not the English ones
+    const [toy] = setup.fields as ChoiceField[],
+      langOf = (f: ChoiceField, id: string) => f.options.find(o => o.id === id)?.lang;
+    expect(toy!.options.every(o => o.lang === 'sv')).toBe(true);
+    expect(langOf(activity!, 'torget-trial')).toBe('sv');
+    expect(langOf(activity!, 'free')).toBeUndefined();
+    expect(langOf(build!, 'own-1')).toBe('sv');
+    expect(langOf(build!, 'standard')).toBeUndefined();
+  });
+
+  it('lists your builds with the ready-made ones of the toy they fit', () => {
+    const t = setUp();
+    t.run('rc setup');
+    const build = t.opened[0]!.setup.fields[1] as ChoiceField,
+      plane = shownOptions(build, { toy: ToyKind.PLANE }).map(o => o.id);
+    expect(plane).toContain('own-1');
+    expect(shownOptions(build, { toy: ToyKind.HELI }).map(o => o.id)).not.toContain('own-1');
+    expect(choiceOf(build, { toy: ToyKind.HELI, build: 'own-1' })).toBe('standard');
+  });
+});

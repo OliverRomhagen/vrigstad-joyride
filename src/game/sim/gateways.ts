@@ -4,10 +4,18 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
-import { ACROSS_HEADING, PAVILION, rangeAt } from './shooting-range';
+import { CROUCH_KEY } from '#game/car-keys';
+import { ARENA } from './arena-stages';
+import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
-export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan', SKJUTBANAN: 'skjutbanan' } as const;
+export const GatewayId = {
+  RC_STAND: 'rc-stand',
+  HAGABANAN: 'hagabanan',
+  SKJUTBANAN: 'skjutbanan',
+  ARENA: 'arena',
+  BOSSMAKARN: 'bossmakarn',
+} as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
@@ -58,7 +66,7 @@ export const GATEWAYS: readonly Gateway[] = [
     name: 'RC toys',
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
-    lines: 'go rc', // behind the plane at the stand, the remote put down; E there throws it
+    lines: 'go rc; rc setup', // behind the plane at the stand, the remote put down, and Lillebror's screen: a toy, its build, and free roam or its challenge
     leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
     lab: 'rc', // a gate of lab rc too, beside its lab.on('rc') checks: the gateway shows its notice and reloads with it on
     host: GatewayHost.LILLEBROR,
@@ -94,6 +102,31 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Skjutbanan: the pickadoll is yours while you're on the range. E at a gun on the table swaps it."],
     saysOut: ['The weapon is back with the range.'],
     saysEnded: 'The range took its weapon back.',
+  },
+  {
+    id: GatewayId.ARENA,
+    name: 'The arena',
+    enter: 'Into the arena',
+    leave: 'Leave the arena',
+    lines: 'macro arena; arena setup', // the `arena` mode (in front of Halmgubben with the pickadoll lent, the village switched off), then its setup screen
+    leaveLines: 'arena off', // the village back, and the pickadoll with the range
+    // the arena's one word on crouching, which no other text says: bales hide you only crouched
+    saysIn: [
+      `The arena: no traffic, people or police while you are in it. Shoot Halmgubben. Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`,
+    ],
+    saysOut: ["You've left the arena: the village is back."],
+    saysEnded: "You're out of the arena.",
+  },
+  {
+    id: GatewayId.BOSSMAKARN,
+    name: 'Bössmakarn',
+    enter: 'Build a gun at the bench',
+    leave: 'Leave the gun bench',
+    lines: 'macro bossmakarn', // the `bossmakarn` mode: at the gun bench, the gun in your hand in the vise
+    leaveLines: 'practice off', // a gun the range lent you goes back, and what you own stays
+    saysIn: ['Bössmakarn: take the gun apart and build it again. E at the vise opens the bench.'],
+    saysOut: ['You’ve left the gun bench. Your build stays on the gun.'],
+    saysEnded: 'You’re away from the gun bench.',
   },
 ];
 
@@ -151,6 +184,30 @@ export function skjutbananSite(): GatewaySite {
   return {
     gateway: gatewayById(GatewayId.SKJUTBANAN)!,
     ...rangeAt(PAVILION.acrossM, PAVILION.downM + PAVILION.depthM / 2 + PAVILION_FRONT_M),
+    h: ACROSS_HEADING,
+  };
+}
+
+/** how far north of Halmgubben the arena's gateway stands (m): towards the road you come from, behind where it puts you */
+const ARENA_GATE_M = 20;
+
+/** The arena's gateway: north of Halmgubben, facing north, so leaving puts you a step towards the road. */
+export function arenaSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.ARENA)!, x: ARENA.x, z: ARENA.z - ARENA_GATE_M, h: 0 };
+}
+
+/** how far out from the pavilion's right-hand wall the gun bench's gateway stands (m): outside, where the bench is through the wall */
+const BENCH_WALL_OUT_M = 1.4;
+
+/**
+ * The gun bench's gateway: outside the pavilion's right-hand wall as you face the lanes, a step nearer the open front
+ * than the bench inside, facing along the firing line towards it. Its way
+ * in puts you at the vise; leaving puts you back out here, off the range, which hands back a gun the range lent.
+ */
+export function bossmakarnSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.BOSSMAKARN)!,
+    ...rangeAt(PAVILION.acrossM - PAVILION.widthM / 2 - BENCH_WALL_OUT_M, GUN_BENCH.downM + 1),
     h: ACROSS_HEADING,
   };
 }

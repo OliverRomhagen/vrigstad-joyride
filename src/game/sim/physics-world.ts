@@ -265,6 +265,8 @@ export interface SegmentHit {
   person: PersonBody | null;
   /** the prop's index in the world's props, or -1 */
   prop: number;
+  /** the handle addBlock gave the box it met, or -1 */
+  block: number;
 }
 
 export const newSegmentHit = (): SegmentHit => ({
@@ -278,6 +280,7 @@ export const newSegmentHit = (): SegmentHit => ({
   car: null,
   person: null,
   prop: -1,
+  block: -1,
 });
 
 /** Where a prop is: its middle and its rotation as a quaternion. */
@@ -506,6 +509,9 @@ export class PhysicsWorld {
   private viewerZ = 0;
   /** which prop each joined prop's collider belongs to, by the collider's handle */
   private readonly propByCollider = new Map<number, number>();
+  /** the boxes addBlock added: each one's handle by its collider's, and its collider's by its handle */
+  private readonly blockByCollider = new Map<number, number>();
+  private readonly colliderByBlock = new Map<number, number>();
   private readonly events: InstanceType<Rapier['EventQueue']>;
   private readonly ray: InstanceType<Rapier['Ray']>;
   private readonly propCells = new Map<number, number[]>();
@@ -730,6 +736,41 @@ export class PhysicsWorld {
   /** the Rapier world itself, for a lab that builds its own bodies in it (rapier-drive.ts) */
   get world(): InstanceType<Rapier['World']> {
     return this.rapierWorld;
+  }
+
+  /**
+   * Adds a fixed box after the world is built: the centre of its foot at (x, y, z), half extents (m), turned by `yaw`
+   * about the vertical, its own x axis towards (cos yaw, sin yaw) in x and z. It reaches WALL_FOOT_M below its foot, as
+   * the walls do, so on a slope no shot passes under its raised end. Shots stop at it as at a wall, and a cast says which
+   * box it met (SegmentHit.block). Returns its handle, for removeBlock: the arena's straw bales and walls, placed and taken
+   * away while you play.
+   */
+  // called through ArenaDeps (arena.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  addBlock(b: { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number }): number {
+    const half = -b.yaw / 2, // a turn about +y by θ takes x to (cos θ, -sin θ): -yaw takes it to (cos yaw, sin yaw)
+      body = this.rapierWorld.createRigidBody(
+        this.R.RigidBodyDesc.fixed()
+          .setTranslation(b.x, b.y + b.hy - WALL_FOOT_M / 2, b.z)
+          .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
+      ),
+      collider = this.rapierWorld.createCollider(
+        this.R.ColliderDesc.cuboid(b.hx, b.hy + WALL_FOOT_M / 2, b.hz),
+        body,
+      ).handle;
+    this.blockByCollider.set(collider, body.handle);
+    this.colliderByBlock.set(body.handle, collider);
+    return body.handle;
+  }
+
+  /** Takes out a box addBlock added, by its handle. */
+  // called through ArenaDeps (arena.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  removeBlock(handle: number) {
+    const body = this.rapierWorld.getRigidBody(handle);
+    if (body) this.rapierWorld.removeRigidBody(body); // and its collider with it
+    this.blockByCollider.delete(this.colliderByBlock.get(handle) ?? -1);
+    this.colliderByBlock.delete(handle);
   }
 
   /** The car whose body `colliderHandle` is, or null: what the player's dynamic chassis hit, for its crash. */
@@ -1439,6 +1480,7 @@ export class PhysicsWorld {
     out.car = this.carByCollider.get(h) ?? null;
     out.person = this.personByCollider.get(h) ?? null;
     out.prop = this.propByCollider.get(h) ?? -1;
+    out.block = this.blockByCollider.get(h) ?? -1;
     out.kind = this.surfaceOfCollider(h);
     return true;
   }

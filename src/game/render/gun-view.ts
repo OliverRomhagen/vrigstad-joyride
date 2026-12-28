@@ -4,7 +4,7 @@
 // camera, the weapon held, how far you aim and its kick.
 import * as THREE from 'three';
 import { steadyKickOf } from '#game/sim/gun-feel';
-import { WEAPONS, WeaponId } from '#game/sim/shots';
+import { WEAPONS, type Weapon, WeaponId } from '#game/sim/shots';
 import { INK_FLAG } from './ink-flag';
 
 /** A gun as first person draws it: its model, the hand's front at its origin and the barrel down -y, and its muzzle. */
@@ -176,6 +176,7 @@ export class GunView {
   private readonly holder = new THREE.Group();
   private shown: THREE.Object3D | null = null;
   private weapon: WeaponId | null = null;
+  private stale = false; // the gun in hand was built anew since it was shown (refresh)
   private muzzleM: readonly [number, number, number] | null = null; // the shown gun's muzzle in its model's frame
   // the shown gun in boxes along its barrel and up it, in the holder's frame (m at scale 1): empty ones are left out
   private readonly slices = Array.from({ length: SLICES_LONG * SLICES_HIGH }, () => new THREE.Box3());
@@ -196,7 +197,8 @@ export class GunView {
   private hipScale = VIEW_SCALE;
   private aimScale = VIEW_SCALE;
   // the kick the shown gun is also fitted at: the most it builds to with the trigger held (steadyKickOf), so firing
-  // doesn't push it past the walls. Read as the gun is shown: a kick tuned in the console fits it at the next gun
+  // doesn't push it past the walls. Read as the gun is shown (or refreshed), from the row it fires from (rowOf): a kick
+  // tuned in the console fits it at the next gun
   private fitKickRad = 0;
   private fitAspect = Number.NaN;
   private fitFov = Number.NaN;
@@ -205,6 +207,9 @@ export class GunView {
   constructor(
     scene: THREE.Scene,
     private readonly lookOf: (weapon: WeaponId) => ViewLook | null,
+    // the row `weapon` fires from: your own build of it once the gun bench has fitted one, whose kick it is fitted at;
+    // undefined for its row in WEAPONS
+    private readonly rowOf: (weapon: WeaponId) => Weapon | undefined = () => undefined,
   ) {
     this.holder.visible = false;
     this.holder.scale.setScalar(VIEW_SCALE);
@@ -223,7 +228,7 @@ export class GunView {
    * with no model.
    */
   update(camera: THREE.PerspectiveCamera, on: boolean, weapon: WeaponId | null, kickRad: number, aimK = 0) {
-    if (weapon !== this.weapon) this.show(weapon);
+    if (weapon !== this.weapon || this.stale) this.show(weapon);
     this.holder.visible = on && this.shown !== null;
     if (!this.holder.visible) return;
     if (camera.aspect !== this.fitAspect || camera.fov !== this.fitFov || camera.near !== this.fitNear) {
@@ -384,8 +389,14 @@ export class GunView {
     this.farM = farM * s;
   }
 
-  // puts `weapon`'s model in the holder, and measures it there for viewFitK: on a change of weapon only
+  /** The gun in your hand was built anew (the gun bench): its look is asked for again on the next frame. */
+  refresh() {
+    this.stale = true;
+  }
+
+  // puts `weapon`'s model in the holder, and measures it there for viewFitK: on a change of weapon, or after refresh
   private show(weapon: WeaponId | null) {
+    this.stale = false;
     this.shown?.removeFromParent();
     const look = weapon ? this.lookOf(weapon) : null;
     this.shown = look?.model ?? null;
@@ -393,7 +404,7 @@ export class GunView {
     this.weapon = weapon;
     this.sight = null;
     this.fitAspect = Number.NaN; // the new gun is fitted on its first frame
-    const held = weapon ? WEAPONS.find(w => w.id === weapon) : undefined;
+    const held = weapon ? (this.rowOf(weapon) ?? WEAPONS.find(w => w.id === weapon)) : undefined; // the fitted row: a build can kick harder than its gun
     this.fitKickRad = held ? steadyKickOf(held) : 0;
     const shown = this.shown;
     if (!shown || !weapon) return;
