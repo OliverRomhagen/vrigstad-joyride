@@ -1441,6 +1441,23 @@ export interface GridLike {
   cellDetail?(i: number, j: number): number;
 }
 
+/** The part of a convex polygon of (u, v) points on one side of a line: where a·u + b·v + c >= 0. */
+export function clip(poly: number[][], a: number, b: number, c: number) {
+  const res: number[][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    const dp = a * p[0] + b * p[1] + c;
+    const dq = a * q[0] + b * q[1] + c;
+    if (dp >= 0) res.push(p);
+    if (dp >= 0 !== dq >= 0) {
+      const t = dp / (dp - dq);
+      res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return res;
+}
+
 /**
  * Cuts flat (x, z) triangles along the heightfield's triangles, so each piece lies inside one terrain triangle and is
  * planar on the ground. The terrain splits each grid cell along the diagonal from (i + 1, j) to (i, j + 1), as
@@ -1451,22 +1468,6 @@ export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] 
   const z0 = grid.sampleCoordZ(0);
   const cell = grid.sampleCoordX(1) - x0;
   const out: number[] = [];
-  const clip = (poly: number[][], a: number, b: number, c: number) => {
-    // keep a·u + b·v + c >= 0
-    const res: number[][] = [];
-    for (let i = 0; i < poly.length; i++) {
-      const p = poly[i];
-      const q = poly[(i + 1) % poly.length];
-      const dp = a * p[0] + b * p[1] + c;
-      const dq = a * q[0] + b * q[1] + c;
-      if (dp >= 0) res.push(p);
-      if (dp >= 0 !== dq >= 0) {
-        const t = dp / (dp - dq);
-        res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-      }
-    }
-    return res;
-  };
   for (let t = 0; t < tris.length; t += 6) {
     const uv = [0, 2, 4].map(k => [(tris[t + k] - x0) / cell, (tris[t + k + 1] - z0) / cell]);
     const i0 = Math.max(0, Math.floor(Math.min(uv[0][0], uv[1][0], uv[2][0])));
@@ -1515,7 +1516,8 @@ export class StreetscapeIndex {
   private topSurface: Surface = Surface.UNKNOWN;
   /** cell (packed into one number, see cellOf) -> triangle indices */
   private readonly grid = new Map<number, number[]>();
-  private readonly lots: { p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] = [];
+  private readonly lots: { sf: Surface; p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] =
+    [];
   private readonly heightfield: Pick<Heightfield, 'heightAt'>;
   private readonly lotLift = roadLiftM(RoadClass.SERVICE);
 
@@ -1548,7 +1550,8 @@ export class StreetscapeIndex {
         }
       }
     }
-    for (const a of data.pa ?? []) this.lots.push({ p: a.p, h: a.h ?? [], ...polygonBounds(a.p) });
+    for (const a of data.pa ?? [])
+      this.lots.push({ sf: a.sf ?? Surface.ASPHALT, p: a.p, h: a.h ?? [], ...polygonBounds(a.p) });
   }
 
   /** Height of the raised strip or parking surface at (x, z), or null where there is none. */
@@ -1589,9 +1592,10 @@ export class StreetscapeIndex {
       )
         continue;
       const y = this.heightfield.heightAt(x, z) + this.lotLift;
-      if (best === null || y > best) {
+      // at the same height the later one is on top, as drawn (parkingSurfaces): Torget's walks lie on its setts
+      if (best === null || y >= best) {
         best = y;
-        this.topSurface = Surface.ASPHALT; // a car park is drawn as a service road's tarmac
+        this.topSurface = l.sf;
       }
     }
     return best;
@@ -1599,7 +1603,7 @@ export class StreetscapeIndex {
 
   /**
    * What the raised strip or car park at (x, z) is laid with: a sidewalk's paving, a verge's grass, a car park's
-   * tarmac; the top one where they overlap, as surfaceAt's height. Null where there is none.
+   * own surface, or tarmac when none is mapped; the top one where they overlap, as surfaceAt's height. Null where there is none.
    */
   laidWithAt(x: number, z: number): Surface | null {
     return this.surfaceAt(x, z) === null ? null : this.topSurface;

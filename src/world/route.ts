@@ -55,6 +55,13 @@ const SNAP_TIE_M = 0.01;
 /** A spot this close (m) to a road vertex is on it. */
 const ON_NODE_M = 0.01;
 
+/**
+ * When no road reaches the spot, the way to where the roads end and straight on from there may be this many times the
+ * straight line, or the straight line is the better guide. On the real map half of these ways are under 1.3 times it, and
+ * about one in thirty is over 3.
+ */
+const MAX_DETOUR = 3;
+
 /** A way onto or off the roads at a spot: a node of the road piece beside it, and the metres to it along that piece. */
 interface Access {
   node: number;
@@ -117,8 +124,8 @@ function nearPieces(g: RoadGraph, p: Point): { a: number; b: number; t: number }
  * nearest `from` and ends at an end of the one nearest `to`, whichever makes the way shorter, so from the middle of a long road
  * it doesn't lead back to a vertex behind you. Two spots on one road piece, with the piece running from the first towards the
  * second, need no vertex: the route is empty and the caller draws the straight line. When no road reaches `to`, it ends at
- * the reachable vertex nearest `to`, if that is nearer `to` than `from` is. Null when `from` has no way onto the roads, or no
- * reachable vertex is nearer `to`. Dijkstra over the junction graph.
+ * the reachable vertex nearest `to`, if that is nearer `to` than `from` is. Null when `from` has no way onto the roads, no
+ * reachable vertex is nearer `to`, or the way to it is a long detour (MAX_DETOUR). Dijkstra over the junction graph.
  */
 export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null {
   const starts = accessAt(g, from, true),
@@ -153,6 +160,7 @@ export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null 
   }
   // the shortest way; on a tie, the end nearest the spot, so a waypoint on a vertex ends on it
   let t = -1,
+    reached = true,
     total = Infinity,
     tail = Infinity;
   for (const e of ends) {
@@ -166,6 +174,7 @@ export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null 
   if (t < 0) {
     // no road reaches the spot: go as far as the roads do, to the reachable node nearest it (#1234), and the caller draws the rest
     // only when that node is nearer the spot than `from` is: a route that leads away from it is worse than the straight line
+    reached = false;
     let best = Math.hypot(from[0] - to[0], from[1] - to[1]);
     for (let v = 0; v < n; v++) {
       if (dist[v] === Infinity) continue;
@@ -179,7 +188,15 @@ export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null 
   }
   const path: Point[] = [];
   for (let v = t; v !== -1; v = prev[v]) path.push(g.pos[v]);
-  return path.reverse();
+  path.reverse();
+  if (!reached) {
+    // in metres from the points, as a graph's weights needn't be (walk-router.ts)
+    const way = [from, ...path, to];
+    let lengthM = 0;
+    for (let i = 1; i < way.length; i++) lengthM += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]);
+    if (lengthM > MAX_DETOUR * Math.hypot(from[0] - to[0], from[1] - to[1])) return null;
+  }
+  return path;
 }
 
 // a binary min-heap on the distance; the entries are [distance, node]

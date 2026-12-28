@@ -36,7 +36,7 @@ export const VegetationPriority = { LANDMARK: 0, YOUNG: 1, SHRUBS: 2 } as const;
 export type VegetationPriority = (typeof VegetationPriority)[keyof typeof VegetationPriority];
 
 export interface VegetationPlacement {
-  /** stable: 'gen:<context>:<cell, area or bank key>:<n>' */
+  /** stable: 'gen:<context>:<cell, area or bank key>:<n>', or 'set:<context>:<x>,<z>' for one placed by hand */
   id: string;
   kind: VegetationKind;
   /** null for shrubs */
@@ -318,6 +318,14 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
   // trees before shrubs and landmarks before young trees, so undergrowth never blocks a tree; then in id order
   candidates.sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const placements: VegetationPlacement[] = [];
+  const { bt = [] } = data;
+  for (let i = 0; i < bt.length; i += 2) {
+    const id = `set:${VegetationContext.TOWN_GREEN}:${bt[i]},${bt[i + 1]}`;
+    const c = candidate(id, VegetationContext.TOWN_GREEN, bt[i], bt[i + 1], TreeArchetype.BROAD, 0);
+    accepted.add(c);
+    const { r: _r, buildingM: _b, ...placement } = c;
+    placements.push(placement);
+  }
   for (const c of candidates) {
     const why = check(c);
     if (why) {
