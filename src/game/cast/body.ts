@@ -4,7 +4,7 @@
 // render/cast-mesh.ts turns a person into a mesh. Metres, feet at y = 0, the face looking along +z, as the drafts draw
 // them.
 import { SKIN, SKIN_DARK } from '#game/appearance-colours';
-import { type BoxPart, mirroredTaper, type Taper } from '#game/box-part';
+import { type BoxPart, mirroredTaper, withTaper } from '#game/box-part';
 
 /** The ink's black, for eyes and small dark parts: cloth never goes this dark (DARK_FLOOR). */
 export const INK = '#1d1d1d';
@@ -12,12 +12,6 @@ export const INK = '#1d1d1d';
 export const SKIN_SHADE = '#cf9f7c';
 /** The dark skin's hand and nose (SKIN_DARK, src/game/appearance-colours.ts); skin varies per person, never per family. */
 export const SKIN_DARK_SHADE = '#74482e';
-
-/** A box made from another keeps that one's taper (src/game/box-part.ts), if it had one. */
-const withTaper = (q: BoxPart, taper: Taper | undefined): BoxPart => {
-  if (taper) q[7] = taper;
-  return q;
-};
 
 /** A box and its mirror image across x = 0: a pair of arms, of eyes, of shoes. */
 export const mirrored = (p: BoxPart): BoxPart[] => [

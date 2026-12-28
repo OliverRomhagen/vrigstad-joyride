@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, TaperTo } from '#game/box-part';
 import { allParts, castParts } from '#game/cast/body';
-import { DRAGEN, DRAUGR, KnallenCastId, knallen } from '#game/cast/knallen';
+import { DRAGEN, DRAUGR, KnallenCastId, knallen, lifted } from '#game/cast/knallen';
 
 const top = (parts: BoxPart[]) => Math.max(...parts.map(p => p[4] + p[1] / 2));
 const bottom = (parts: BoxPart[]) => Math.min(...parts.map(p => p[4] - p[1] / 2));
@@ -33,5 +33,14 @@ describe('Knallen, Dragen and Draugr', () => {
     expect(DRAUGR.face?.teeth).toBeFalsy();
     // the guitar's headstock scrapes the ground behind him
     expect(night.some(p => p[6] === '#8e3b5a' && p[4] - p[1] / 2 < 0.05 && p[5] < 0)).toBe(true);
+  });
+});
+
+describe('lifted', () => {
+  it('moves a tapered box with its taper', () => {
+    const tuft: BoxPart = [0.05, 0.04, 0.05, 0.1, 0.2, 0.3, '#45423e', { to: TaperTo.UP, tip: [0.5, 0.5] }];
+    expect(lifted([tuft], 1, 2, 3)).toEqual([
+      [0.05, 0.04, 0.05, 1.1, 2.2, 3.3, '#45423e', { to: TaperTo.UP, tip: [0.5, 0.5] }],
+    ]);
   });
 });
