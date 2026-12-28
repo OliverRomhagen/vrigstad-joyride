@@ -129,3 +129,52 @@ describe('the witnesses lab', () => {
     expect(commands.execute('deed shot').text).toBe('Saw it: 1. Heard it: 1.');
   });
 });
+
+describe('the callers whose rings show', () => {
+  it('are the nearest two, nearest first', () => {
+    const npcs = [person(0, -30, Math.PI), person(0, -10, Math.PI), person(0, -20, Math.PI)],
+      w = world(npcs);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(SAW_S + 0.3);
+    const out: Npc[] = [];
+    w.lab.nearestCallers(0, 0, 2, out);
+    expect(out.map(n => n.z)).toEqual([-10, -20]);
+  });
+
+  it('are none once you were put back somewhere safe, and no star comes', () => {
+    const w = world([person(0, -20, Math.PI)]);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(SAW_S + 0.3);
+    w.lab.forget();
+    expect(w.lab.nearestCallers(0, 0, 2, [])).toHaveLength(0);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+});
+
+describe('who is asked', () => {
+  it('not the one knocked down: they are down before the deed is raised', () => {
+    const victim = person(0, -1, Math.PI),
+      w = world([victim]);
+    victim.down = true;
+    expect(w.lab.deed(DeedKind.KNOCK_DOWN)).toBe(false);
+    expect(victim.witness).toBeUndefined();
+  });
+
+  it('those who heard a shot in a crowd look round without casting more than 16 rays a step', () => {
+    const npcs = Array.from({ length: 40 }, (_, i) =>
+      person(Math.cos(i) * 30, Math.sin(i) * 30, Math.atan2(Math.cos(i), -Math.sin(i))),
+    );
+    let rays = 0;
+    const w = world(npcs, [], () => {
+      rays++;
+      return false;
+    });
+    w.lab.deed(DeedKind.SHOT);
+    for (let i = 0; i < 30; i++) {
+      rays = 0;
+      w.lab.step(DT);
+      expect(rays).toBeLessThanOrEqual(16);
+    }
+  });
+});

@@ -22,10 +22,12 @@ import {
   visibleShare,
 } from './sim/senses';
 import {
+  ALARMED_S,
   canWitness,
   type Deed,
   DeedKind,
   Deeds,
+  dropWitness,
   newWitness,
   REJUDGE_S,
   Sensing,
@@ -34,12 +36,14 @@ import {
   startAlarmed,
   startSaw,
   stepWitness,
+  WITNESS_LOOK_S,
   WitnessMode,
   WitnessStep,
   witnessing,
 } from './sim/witnesses';
 
-/** a deed casts at most this many rays, for the nearest who might see it: a crowd at Torget would cast 80 */
+/** a deed casts at most this many rays, for the police and then the nearest who might see it (a crowd at Torget would
+ * cast 80); so do the looks of those who heard it, in a step */
 const RAYS_PER_DEED = 16;
 /** a shout from someone who saw a deed waits at least this long after the last one (s): one shout for a group */
 const SHOUT_GAP_S = 3;
@@ -52,16 +56,24 @@ const PEDESTRIAN = SENSES[SenseKind.PEDESTRIAN],
 // what someone who saw it shouts, in the local Swedish
 const SAW_LINES: Readonly<Record<DeedKind, readonly string[]>> = {
   [DeedKind.CAR_TAKEN]: ['”Hallå! Va gör du mä den bilen?!”', '”Dä där ä inte din bil, dä!”'],
-  [DeedKind.KNOCK_DOWN]: ['”Herregud! Han körde på’n!”', '”Va fan gör du?! Ja ringer polisen!”'],
-  [DeedKind.SHOT]: ['”Han skjuter! Ring polisen!”', '”Hjälp! Han har ett vapen!”'],
+  [DeedKind.KNOCK_DOWN]: [
+    "”Herregud! Han körde på'n!”",
+    '”Ja såg dä! Nu ringer ja snuten!”',
+    '”Nämen! Ligger han där nu? Ring nån!”',
+  ],
+  [DeedKind.SHOT]: [
+    '”Han skjuter! Ring polisen!”',
+    '”Hjälp! Han har en bössa!”',
+    '”Va i helvete, skjuter han mitt i byn?!”',
+  ],
 };
 // what the toast says as a call gets through
 const CALLED: Readonly<Record<DeedKind, string>> = {
   [DeedKind.CAR_TAKEN]: 'Someone saw you take the car and called the police.',
-  [DeedKind.KNOCK_DOWN]: 'Someone saw you knock a person down and called the police.',
+  [DeedKind.KNOCK_DOWN]: 'Someone saw you run a person down and called the police.',
   [DeedKind.SHOT]: 'Someone saw you shoot and called the police.',
 };
-const POLICE_SAW = 'A police car saw it.';
+const POLICE_SAW = 'A police car saw you.';
 
 export interface WitnessLabDeps {
   crowd: { readonly npcs: readonly Npc[] };
@@ -131,6 +143,8 @@ export class WitnessLab {
     return this.line(ax, ay, az, bx, by, bz);
   };
   private readonly housesUpTo2 = (ax: number, az: number, bx: number, bz: number) => this.g.houses(ax, az, bx, bz, 2);
+  /** the squared distances of `nearestCallers`'s list, in its order: reused */
+  private readonly callerD2: number[] = [];
   private readonly byNear = (a: Npc, b: Npc) => this.nearD2.get(a)! - this.nearD2.get(b)!;
 
   constructor(g: WitnessLabDeps) {
@@ -152,6 +166,7 @@ export class WitnessLab {
       counts = this.counts;
     counts.lastSaw = counts.lastHeard = 0;
     counts.lastPolice = false;
+    this.raysLeft = RAYS_PER_DEED; // shared by the police and the people
     if (!deed.called && this.policeSaw(deed, you, light)) {
       counts.lastPolice = true;
       deed.called = deed.witnessed = true;
@@ -161,7 +176,6 @@ export class WitnessLab {
     }
     if (deed.called) return deed.witnessed;
     let shouted = false;
-    this.raysLeft = RAYS_PER_DEED;
     for (const n of this.nearby(kind, you)) {
       if (n.witness?.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue; // already saw it
       this.line = g.clearLineFrom(n);
@@ -176,7 +190,12 @@ export class WitnessLab {
         if (!shouted) shouted = this.shout(kind);
       } else {
         counts.lastHeard++;
-        if (n.witness.mode !== WitnessMode.ALARMED || n.witness.deedId !== deed.id) startAlarmed(n.witness, deed);
+        if (n.witness.mode === WitnessMode.ALARMED && n.witness.deedId === deed.id)
+          n.witness.s = ALARMED_S; // heard again, in a burst: they keep looking rather than walk on and stop again
+        else {
+          startAlarmed(n.witness, deed);
+          n.witness.lookS = WITNESS_LOOK_S * this.rnd(); // their first looks spread over a look's time, not all one step
+        }
       }
     }
     return deed.witnessed;
@@ -186,7 +205,6 @@ export class WitnessLab {
   private policeSaw(deed: Deed, you: SightTarget, light: number): boolean {
     const g = this.g;
     this.line = g.clearLineFrom(null);
-    this.raysLeft = RAYS_PER_DEED;
     for (const p of g.police) {
       if (outOfChase(p)) continue;
       const dx = p.x - deed.x,
@@ -232,6 +250,7 @@ export class WitnessLab {
     this.deeds.step(dt);
     this.shoutS = Math.max(0, this.shoutS - dt);
     counts.witnessing = counts.calling = 0;
+    this.raysLeft = RAYS_PER_DEED; // the looks of those alarmed, in a step: past it, a look sees nothing, and the next is 0.25 s on
     let you: SightTarget | null = null;
     for (const n of g.crowd.npcs) {
       const w = n.witness;
@@ -243,10 +262,10 @@ export class WitnessLab {
         w.lookZ = you.z;
       }
       const r = stepWitness(w, dt, Math.hypot(you.x - n.x, you.z - n.z), deed, this.rnd);
-      if (r === WitnessStep.LOOK && deed) {
+      if (r === WitnessStep.LOOK && deed && !deed.called) {
         this.line = g.clearLineFrom(n);
         fillEye(_eye, PEDESTRIAN, n.x, n.z, Math.atan2(w.lookX - n.x, -(w.lookZ - n.z)), g.groundAt(n.x, n.z));
-        if (visibleShare(_eye, PEDESTRIAN, you, g.lightAt(you.x, you.z), this.line) >= PLAINLY_SEEN_SHARE) {
+        if (visibleShare(_eye, PEDESTRIAN, you, g.lightAt(you.x, you.z), this.budgeted) >= PLAINLY_SEEN_SHARE) {
           startSaw(w, deed, you.x, you.z);
           this.shout(deed.kind);
         }
@@ -262,18 +281,29 @@ export class WitnessLab {
 
   /** The callers nearest (x, z), at most `max`, into `out`, nearest first: the ones whose ring shows. */
   nearestCallers(x: number, z: number, max: number, out: Npc[]): Npc[] {
+    const d2s = this.callerD2;
     out.length = 0;
     for (const n of this.g.crowd.npcs) {
       if (n.witness?.mode !== WitnessMode.CALLING) continue;
-      const d = Math.hypot(n.x - x, n.z - z);
+      const d2 = (n.x - x) ** 2 + (n.z - z) ** 2;
       let i = out.length;
-      while (i > 0 && Math.hypot(out[i - 1]!.x - x, out[i - 1]!.z - z) > d) i--;
-      if (i < max) {
-        out.splice(i, 0, n);
-        if (out.length > max) out.length = max;
+      while (i > 0 && d2s[i - 1]! > d2) i--;
+      if (i >= max) continue;
+      // moved along by hand, not spliced: this runs every frame, and splice makes an array
+      if (out.length < max) out.length++;
+      for (let j = out.length - 1; j > i; j--) {
+        out[j] = out[j - 1]!;
+        d2s[j] = d2s[j - 1]!;
       }
+      out[i] = n;
+      d2s[i] = d2;
     }
     return out;
+  }
+
+  /** You were put back somewhere safe (Gripen!, R, knocked out): every witness drops what they were doing about you. */
+  forget(): void {
+    for (const n of this.g.crowd.npcs) if (n.witness) dropWitness(n.witness);
   }
 
   /** What the test hook and the debug view read. */
@@ -293,7 +323,7 @@ export class WitnessLab {
         run: ({ kind }) => {
           if (!this.deed(kind)) return 'Nobody saw or heard it.';
           const c = this.counts;
-          return c.lastPolice ? 'A police car saw it.' : `Saw it: ${c.lastSaw}. Heard it: ${c.lastHeard}.`;
+          return c.lastPolice ? POLICE_SAW : `Saw it: ${c.lastSaw}. Heard it: ${c.lastHeard}.`;
         },
       }),
     );

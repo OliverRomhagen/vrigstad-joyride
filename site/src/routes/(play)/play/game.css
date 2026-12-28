@@ -89,7 +89,7 @@ body { isolation: isolate; }
 /* a witness on the phone to the police (?lab=witnesses, src/game/witness-hud.ts): a ring over their head that fills as the call goes through */
 #witness-rings { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .witness-ring { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; display: grid; place-items: center; opacity: 0;
-  background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .6) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }
+  background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .85) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }
 .witness-ring svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .witness-ring.on { opacity: .9; }
 @media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }

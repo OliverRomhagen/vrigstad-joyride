@@ -74,6 +74,7 @@ export class Ragdolls {
     if (!bump) return false;
     const r = knockOver(n, bump, this.g.world, this.rnd, n.scale);
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
+    n.down = true; // as the crowd sets it on our true, but before the star: those who witness it (lab) don't count the one knocked down
     this.costStar();
     return true;
   };

@@ -66,7 +66,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'witnesses',
     name: 'Witnesses: a stolen car, a knock-down or a shot costs a star only when someone sees or hears it, and calls',
-    cost: 'A small extra download; at each crime, at most 16 rays through the physics world, and the police see you as in the night heist',
+    cost: 'A small extra download; at each crime, at most 16 rays through the physics world, and as many a step while those who heard it look round; the police see you as in the night heist',
   },
   {
     id: 'melee',

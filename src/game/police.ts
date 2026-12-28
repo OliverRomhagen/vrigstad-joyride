@@ -307,6 +307,7 @@ export class Wanted {
       md = Math.min(md, d);
       if (seen === target) bustMd = Math.min(bustMd, d);
     }
+    this.toldAt = false; // the call's spot was for the cars told now, and those sent this step: later ones start from you
     if (md > EVADE_DIST_M) {
       this.evade += dt;
       if (this.evade > EVADE_S) {
@@ -345,7 +346,11 @@ export class Wanted {
     this.callIn = false;
     if (!this.g.sight) return;
     const at = this.toldAt ? this.told : T;
-    for (const p of this.police) alertPoliceEyes(this.eyesOf(p, T), at.x, at.z);
+    for (const p of this.police) {
+      const eyes = this.eyesOf(p, T);
+      if (this.toldAt && eyes.noticed) continue; // a car that sees you keeps to you, not to where a call says it happened
+      alertPoliceEyes(eyes, at.x, at.z);
+    }
   }
 
   /** Car `c`'s eyes; a car without them yet was sent after you, so it starts out knowing where you are, or the call's spot. */

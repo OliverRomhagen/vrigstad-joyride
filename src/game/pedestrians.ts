@@ -447,9 +447,10 @@ export class Crowd {
         n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2); // back to the path, as after a fall
       }
     } else if (watch?.mode === WitnessMode.SCARED) {
-      // running from you, straight away; the walls stop them as walking does. Back to their path afterwards, as after a fall
-      const ex = n.x - player.x,
-        ez = n.z - player.z,
+      // running from where they last saw you (the crowd's player is where you got out of a car, not the car), straight
+      // away; the walls stop them as walking does. Back to their path afterwards, as after a fall
+      const ex = n.x - watch.lookX,
+        ez = n.z - watch.lookZ,
         d = Math.hypot(ex, ez);
       if (d > 0.01) {
         rx = ex / d;
