@@ -66,8 +66,19 @@ export const LIFT_OFF = {
   HELD_S: 0.4,
   /** the foot is off below this */
   LIFTED: 0.1,
-  /** eased off, between the two, for longer than this (s), the pull is forgotten */
+  /** eased off, between the two and holding steady, for longer than this (s), the pull is forgotten */
   EASE_S: 0.4,
+  /**
+   * the throttle falling faster than this (share/s) is still on its way off, not easing: the car's throttle follows
+   * the key through its response (`throttleResponseS`, cars.ts), so a slow one takes most of a second to cross the band.
+   * At the tunable's slowest (2 s) it still falls at 0.05/s at LIFTED
+   */
+  FALLING_PER_S: 0.03,
+  /**
+   * not falling for this long (s) is steady: longer than a frame without a step of the rules, or a gap between a
+   * peer's snapshots, where the throttle holds still on its way down
+   */
+  STEADY_S: 0.15,
   /** after a pop, none for this long (s), however the throttle is pumped */
   REST_S: 1.5,
 } as const;
@@ -78,12 +89,23 @@ export interface LiftOff {
   heldS: number;
   /** the revs' share the last frame it was down */
   heldRevs: number;
-  /** how long the throttle has been eased off since (s) */
+  /** how long the throttle has held steady, eased off, since (s) */
   easedS: number;
+  /** the throttle the last frame */
+  lastThrottle: number;
+  /** how long the throttle hasn't fallen (s) */
+  steadyS: number;
   /** no pop before this, on the caller's clock (s) */
   quietUntilS: number;
 }
-export const newLiftOff = (): LiftOff => ({ heldS: 0, heldRevs: 0, easedS: 0, quietUntilS: Number.NEGATIVE_INFINITY });
+export const newLiftOff = (): LiftOff => ({
+  heldS: 0,
+  heldRevs: 0,
+  easedS: 0,
+  lastThrottle: 0,
+  steadyS: 0,
+  quietUntilS: Number.NEGATIVE_INFINITY,
+});
 
 /**
  * Once a frame, `dt` seconds after the last: whether the pipe pops now, as the throttle (0 to 1, the driver's foot)
@@ -91,6 +113,9 @@ export const newLiftOff = (): LiftOff => ({ heldS: 0, heldRevs: 0, easedS: 0, qu
  * nothing in it is random.
  */
 export function liftOffPops(s: LiftOff, throttle: number, revs: number, nowS: number, dt: number): boolean {
+  const isFalling = s.lastThrottle - throttle > LIFT_OFF.FALLING_PER_S * dt;
+  s.lastThrottle = throttle;
+  s.steadyS = isFalling ? 0 : s.steadyS + dt;
   if (throttle >= LIFT_OFF.PRESSED) {
     s.heldS += dt;
     s.heldRevs = revs;
@@ -98,8 +123,9 @@ export function liftOffPops(s: LiftOff, throttle: number, revs: number, nowS: nu
     return false;
   }
   if (throttle >= LIFT_OFF.LIFTED) {
-    // easing off: the lift is still to come, unless this goes on into cruising
-    s.easedS += dt;
+    // easing off: the lift is still to come, unless this settles into cruising. A throttle still falling is a foot
+    // coming off through the car's response, so only the time it holds steady counts
+    if (s.steadyS > LIFT_OFF.STEADY_S) s.easedS += dt;
     if (s.easedS > LIFT_OFF.EASE_S) {
       s.heldS = 0;
       s.heldRevs = 0;

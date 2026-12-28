@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { approach } from '#game/sim/handling';
 import { EXHAUSTS } from '#game/sim/parts/exhaust';
 import { ENGINE_DEFAULTS, type EngineVoice } from '#game/sim/sounds/engine';
 import { EXHAUST_ORDER, EXHAUST_TONE, exhaustVoice, LIFT_OFF, liftOffPops, newLiftOff } from '#game/sim/sounds/exhaust';
@@ -124,6 +125,49 @@ describe('a lift-off’s pops', () => {
     const held = drive(undefined, 1, 0.85, 1);
     const cruise = drive(held.lift, 0.3, 0.4, 60, held.t);
     expect(drive(cruise.lift, 0, 0.3, 0.5, cruise.t).pops).toBe(0);
+  });
+
+  // the car's throttle follows the key through approach() (cars.ts, rapier-drive.ts), so letting go of W it falls
+  // through the band between LIFTED and PRESSED for responseS × ln 5: 0.8 s on the traktor, longer than EASE_S
+  it.each([
+    [0.5, 60],
+    [0.5, 30],
+    [0.37, 60],
+    [0.37, 30],
+    [0.25, 60],
+    [0.14, 60],
+    [0.14, 30],
+    [2, 60], // the tunable's slowest
+  ])('pops once as a throttle with a %s s response lets go, at %s fps', (responseS, fps) => {
+    const dt = 1 / fps;
+    const lift = newLiftOff();
+    let thr = 0;
+    let pops = 0;
+    let t = 0;
+    // a hard pull for 2 s, then the foot off, for as long as the throttle takes to fall to nothing
+    for (let i = 0; i < (2 + 6 * responseS) * fps; i++, t += dt) {
+      const key = i < 2 * fps ? 1 : 0;
+      thr = approach(thr, key, responseS, dt);
+      if (liftOffPops(lift, thr, 0.85, t, dt)) pops++;
+    }
+    expect(pops).toBe(1);
+  });
+
+  it('pops on a slow throttle drawn at 120 fps, whose rules step at 60, and forgets one eased through it to a cruise', () => {
+    // every other frame runs no step, so the throttle holds still on its way down
+    const steps = (key: (t: number) => number, s: number, lift = newLiftOff()) => {
+      const dt = 1 / 120;
+      let thr = 0;
+      let pops = 0;
+      for (let i = 0, t = 0; i < s * 120; i++, t += dt) {
+        if (i % 2 === 0) thr = approach(thr, key(t), 0.5, 2 * dt);
+        if (liftOffPops(lift, thr, 0.85, t, dt)) pops++;
+      }
+      return pops;
+    };
+    expect(steps(t => (t < 2 ? 1 : 0), 5)).toBe(1);
+    // a hard pull, then a minute at 0.3 through the same response, then the foot off
+    expect(steps(t => (t < 2 ? 1 : t < 62 ? 0.3 : 0), 63)).toBe(0);
   });
 
   it('never pops at idle, from low revs, or from a quick tap', () => {
