@@ -1,7 +1,7 @@
 // Places you can walk into: safehouses (lie low to lose your stars) and the trisslott kiosk on Torget; and Skroten, which you drive into to sell a car.
 // Moved from src/game/main.ts (#177); render/places.ts draws them, and main.ts passes in the police, lying low and toasts. No three.js or DOM here.
 import { RoadClass } from '#world/data';
-import { GRILL_KIOSK, landmarkPoint } from '#world/landmarks';
+import { GRILL_KIOSK, HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
@@ -44,6 +44,12 @@ export const KIOSK = {
 } as const;
 /** The point `outM` in front of the kiosk's middle (m), out through its hatch; behind it when negative. */
 export const kioskPoint = (outM: number) => landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2 + outM, KIOSK.hatchV);
+const PORCH = HEALTH_CENTRE.masses.porch;
+/** Where you come to after a knock-out: outside the health centre's doors, `yaw` towards them (radians, as `?at=`). */
+export const WAKE_SPOT = {
+  ...landmarkPoint(HEALTH_CENTRE, PORCH.u1 + 2.6, (PORCH.v0 + PORCH.v1) / 2),
+  yaw: HEALTH_CENTRE.angle - Math.PI / 2,
+} as const;
 /** Skroten: its ring, just inside the yard's gate by the treatment plant (skroten-yard.ts). */
 export const SKROTEN = yardToWorld(RING_UV.u, RING_UV.v);
 
