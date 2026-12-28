@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BUILT_IN_MACROS } from '#game/built-in-macros';
 import { BACK_KNOCK_AT } from '#game/kiosk-back-hatch';
 import { HOME } from '#game/player';
 import { standFor } from '#game/rc-lab';
@@ -38,6 +39,23 @@ describe('the gateways', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     expect([...ids].sort()).toEqual(Object.values(GatewayId).sort());
+  });
+
+  // E is the player's own key press, so what its lines change is saved: a `time` there would turn off Follow Swedish time
+  // for good (main.ts keepTimeSettings), and `settings` changes a setting outright. A ?mode= link may set the clock; E may not.
+  it('runs nothing on the way in or out that changes a saved setting', () => {
+    const expand = (lines: string): string[] =>
+      lines
+        .split(';')
+        .map(l => l.trim())
+        .flatMap(l => {
+          const [word, name] = l.split(/\s+/);
+          const macro = word === 'macro' ? BUILT_IN_MACROS.find(m => m.name === name) : undefined;
+          return macro ? expand(macro.lines) : [l];
+        });
+    for (const g of GATEWAYS)
+      for (const line of expand(`${g.lines};${g.leaveLines ?? ''}`))
+        expect(['time', 'settings'], `${g.id}: ${line}`).not.toContain(line.split(/\s+/)[0]);
   });
 
   it('names only lab experiments that exist', () => {

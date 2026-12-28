@@ -4,6 +4,7 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { TALLASEN_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { ARENA } from './arena-stages';
@@ -135,7 +136,7 @@ export const GATEWAYS: readonly Gateway[] = [
     name: 'Tallåsen',
     enter: 'Drive onto the pitch',
     leave: 'Leave the pitch',
-    lines: 'macro tallasen', // the `tallasen` mode: in a Volvo on the A-plan's centre spot
+    lines: TALLASEN_LINES, // the `tallasen` mode's setup, in a Volvo on the A-plan's centre spot, without its noon
     saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
@@ -230,7 +231,7 @@ export function bossmakarnSite(): GatewaySite {
  */
 const TALLASEN_GATEWAY_AT = { u: -31, v: -70 } as const;
 
-/** Tallåsen's gateway, facing west across the gravel way in, so leaving puts you between it and the way you came. */
+/** Tallåsen's gateway, facing west across the asphalt way in, so leaving puts you between it and the way you came. */
 export function tallasenSite(): GatewaySite {
   return {
     gateway: gatewayById(GatewayId.TALLASEN)!,
