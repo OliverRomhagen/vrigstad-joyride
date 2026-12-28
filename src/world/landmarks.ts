@@ -1,5 +1,5 @@
 // The village's landmarks, measured off photos: the church, the inn, the houses round Torget, Gamla Bankgården, the
-// sawmill, the school, the industrial estate, the health centre and the sports hall. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
+// sawmill, the school, the industrial estate, the health centre, the sports hall and the pizzeria. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
@@ -723,7 +723,8 @@ export const HEALTH_CENTRE = landmark({
     { sf: Surface.PAVING, p: rect(67.7, 71.6, 4.3, 12.3) }, // red bricks before the doors
     { sf: Surface.ASPHALT, p: rect(68, 71.6, 12.3, 36.5) },
     { sf: Surface.ASPHALT, p: rect(68, 71.6, 0.5, 4.3) },
-    { sf: Surface.ASPHALT, p: rect(27, 60, -1.6, 3) }, // the walk along the street
+    // the walk along the street, round the wing's corner rather than under it
+    { sf: Surface.ASPHALT, p: [27, -1.6, 60, -1.6, 60, 0, 47.3, 0, 47.3, 3, 27, 3] },
   ],
   signs: [
     {

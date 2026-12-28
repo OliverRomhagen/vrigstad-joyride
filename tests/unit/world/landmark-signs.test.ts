@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorldData } from '#world/data';
 import { withLandmarkSigns } from '#world/landmark-signs';
-import { CHURCH, FOUNDRY, LANDMARKS, landmarkPoint, landmarksByBuilding } from '#world/landmarks';
+import { CHURCH, FOUNDRY, LANDMARKS, landmarkPoint, landmarksByBuilding, TORGET_8 } from '#world/landmarks';
 import { SIGN_DEPTH_M, type Sign } from '#world/signage';
 import raw from '../../../data/vrigstad.json';
 
@@ -20,8 +20,9 @@ describe('withLandmarkSigns', () => {
   });
 
   it("hangs the pizzeria's sign on the corner's north wall, not beside the hairdresser's on the street", () => {
-    const [pizzeria, hairdresser] = ['Pizzeria', 'Frisering'].map(
-      small => withLandmarkSigns([], b, flat).find(s => s.small === small)!,
+    // by the corner house's own signs, not their words: the pizzeria by the main road's sign says Pizzeria too
+    const [pizzeria, hairdresser] = TORGET_8.signs!.map(
+      own => withLandmarkSigns([], b, flat).find(s => s.text === own.text && s.small === own.small)!,
     );
     expect(pizzeria.nz).toBeLessThan(-0.99);
     expect(hairdresser.nx).toBeLessThan(-0.99);
