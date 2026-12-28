@@ -125,7 +125,7 @@ const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(rol
 
 /** What the pedestrians read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
 export interface CrowdDeps {
-  roads: Pick<RoadNetwork, 'lines' | 'grid'>;
+  roads: Pick<RoadNetwork, 'lines' | 'forEachCell'>;
   buildings: Pick<BuildingIndex, 'footprints' | 'collide'>;
   labels: readonly Label[];
   /** how far from road ri's centre line people walk on `side` (-1 left, +1 right of the road's own direction) (m) */
@@ -190,8 +190,8 @@ export class Crowd {
       const k = Math.floor((b.x0 + b.x1) / 2 / RC) + ',' + Math.floor((b.z0 + b.z1) / 2 / RC);
       cnt.set(k, (cnt.get(k) || 0) + 1);
     }
-    for (const k of g.roads.grid.keys()) {
-      const [x, z] = k.split(',').map(Number),
+    g.roads.forEachCell((x, z) => {
+      const k = x + ',' + z,
         cx = (x + 0.5) * RC,
         cz = (z + 0.5) * RC;
       let n = 0;
@@ -200,7 +200,7 @@ export class Crowd {
       for (const l of g.labels) if (l.k === 'p') d += 0.45 * Math.max(0, 1 - Math.hypot(l.x - cx, l.z - cz) / 110);
       for (const o of NPC_ZONES) if (Math.hypot(o.x - cx, o.z - cz) < o.r) d *= o.m;
       dens.set(k, Math.min(1, d));
-    }
+    });
     this.R.forEach((r, ri) => {
       r.p.forEach((p, vi) => {
         const k = nodeKey(p);

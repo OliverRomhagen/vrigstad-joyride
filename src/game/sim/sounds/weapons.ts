@@ -41,6 +41,12 @@ export const WEAPON_SOUND = {
   SLANG_GULDARTPUFFRA: 'slang-guldartpuffra',
   SLANG_LUFTGEVAR: 'slang-luftgevar',
   SLANG_ALGSTUDSARE: 'slang-algstudsare',
+  /** an RC toy's gegga gun (lab rc): a small, light shot */
+  SLANG_TOY: 'slang-toy',
+  /** an RC helicopter's missile leaving its pod, and its motor burning as it flies, a straight rocket's and a homing one's */
+  MISSILE_LAUNCH: 'missile-launch',
+  MISSILE_ROCKET: 'missile-rocket',
+  MISSILE_HOMING: 'missile-homing',
   THROW_GRANAT: 'throw-granat',
   THROW_FOTANGLAR: 'throw-fotanglar',
   /** the minigun's barrels: a loop while they turn or it cools */
@@ -74,6 +80,10 @@ export const WEAPON_SOUND = {
   PAINT_POMP: 'paint-pomp',
   HIT_MARK: 'hit-mark',
   HIT_MARK_HEAD: 'hit-mark-head',
+  /** an RC plane hit by another player's toy gun (lab rc): pang ticking off its shell, paint slapping on it */
+  TOY_TICK: 'toy-tick',
+  TOY_SLAP_GEGGA: 'toy-slap-gegga',
+  TOY_SLAP_DANS: 'toy-slap-dans',
 } as const;
 export type WeaponSoundId = (typeof WEAPON_SOUND)[keyof typeof WEAPON_SOUND];
 
@@ -392,7 +402,14 @@ const HARD_MIX: Mix = { ...SLAP_MIX, gainDb: -18, maxVoices: 2 };
 /** a member with no thud of its own still names one, as the recipe needs it: this quiet, it isn't heard */
 const NO_THUD = { hz: 300, q: 1, colour: NOISE.PINK, releaseS: 0.02, depth: { from: 0, to: 0.01 } } as const;
 
+/**
+ * A hit on an RC plane, from the toy guns: small, and one sound for each batch of hits, as a stream lands. Heard from
+ * where the plane is, on whichever side: your plane hit, or the plane your guns hit
+ */
+const TOY_HIT_MIX: Mix = { ...SLAP_MIX, gainDb: -22, referenceM: 2, maxM: 60, maxVoices: 1, cooldownS: 0.08 };
+
 const HARD: Record<
+  | typeof WEAPON_SOUND.TOY_TICK
   | typeof WEAPON_SOUND.PANG_SCUFF
   | typeof WEAPON_SOUND.PANG_DENT
   | typeof WEAPON_SOUND.CLINK
@@ -456,6 +473,15 @@ const HARD: Record<
     },
     rattle: { hz: 3200, stutterHz: 21, releaseS: 0.35, depth: { from: 0.3, to: 0.5 } },
     mix: { ...HARD_MIX, gainDb: -16, maxVoices: 1, cooldownS: 0.3 },
+  },
+  // pang off an RC plane's shell: a bright tick of hollow plastic, 15 ms, no thud and no ring. Not the hit mark, two
+  // pure tones a fifth apart: noise, and higher than them
+  [WEAPON_SOUND.TOY_TICK]: {
+    thud: NO_THUD,
+    crunch: { loHz: 3000, hiHz: 4200, q: 1.2, drive: 0, depth: { from: 0.2, to: 0.5 }, releaseS: 0.015 },
+    // 4 dB over the slaps, and wider than a tick needs: a narrow 15 ms tick measured 12 dB under a slap, and under the
+    // plane's own air at 2 to 6 kHz
+    mix: { ...TOY_HIT_MIX, gainDb: -18 },
   },
   // a grenade of pang: a deep thump and the dirt falling back
   [WEAPON_SOUND.BURST_PANG]: {
@@ -578,6 +604,19 @@ function slangs(): Record<string, Patch> {
     ),
     [WEAPON_SOUND.SLANG_LUFTGEVAR]: shotPatch(of(WeaponId.LUFTGEVAR), mix(-17)),
     [WEAPON_SOUND.SLANG_HAGELBOSSA]: shotPatch(of(WeaponId.HAGELBOSSA), mix(-13)),
+    // an RC toy's gun: the lightest band there is, cut small. Only the pouch's tick, high, and a short bright thwack: no
+    // flap and no body, as nothing in it is big enough to carry them. Quiet: a toy, not the
+    // Ärtpuffran (which keeps its flap, a third lower)
+    [WEAPON_SOUND.SLANG_TOY]: shotPatch(
+      touched(of(WeaponId.ARTPUFFRA), {
+        tick: { hz: 5000 },
+        thwack: { hz: 2400, env: { attackS: 0.002, holdS: 0.004, releaseS: 0.02 } },
+        flap: null,
+        body: null,
+      }),
+      // full level to 6 m: the plane flies its guns that far from the hand at least, and from 1.5 m they were lost
+      { ...SHOT_MIX, gainDb: -24, referenceM: 6, maxM: 40, cooldownS: 0.06 },
+    ),
     [WEAPON_SOUND.SLANG_ALGSTUDSARE]: shotPatch(
       touched(of(WeaponId.ALGSTUDSARE), {
         thwack: { echo: { timeS: 0.17, feedback: 0.3, mix: 0.25 } },
@@ -587,6 +626,88 @@ function slangs(): Record<string, Patch> {
     ),
   };
 }
+
+// ---------- missiles: an RC helicopter's (lab rc) ----------
+// A model rocket's motor: a hiss, no tone and no grit, that flutters as it burns unevenly. One loop a missile, carried
+// with it while its motor burns, and let go quickly as it burns out; a one-shot as it leaves the pod, the motor
+// catching. Not the minigun's sizzle, which is white noise above 6 kHz and only as it heats; not a throw's swoosh,
+// which sweeps up through a band: this holds still, but for the Doppler, as it comes or goes
+
+/** the burn's floor (Hz), and how far Doppler moves it: ×2^(±0.2) is the ±240 cents GAME_INPUT.APPROACH spans */
+const BURN_HZ = 2500,
+  HOMING_BURN_HZ = 1800,
+  BURN_DOPPLER = 2 ** (240 / 1200);
+/**
+ * the burn's top (Hz): pink noise left open above its floor puts its weight over 6 kHz, where the minigun's sizzle is;
+ * closed here, it is a roar in 2 to 6 kHz instead
+ */
+const BURN_TOP_HZ = 6500;
+/** how fast the burn flutters (Hz), and how deep: a homing missile's motor burns longer, and steadier */
+const FLUTTER_HZ = 23,
+  FLUTTER = 0.15,
+  HOMING_FLUTTER = 0.08;
+/** a homing missile's motor is smaller, so it burns longer: quieter (dB) */
+const HOMING_DB = -5;
+
+const MISSILE_MIX: Mix = {
+  bus: BUS.EFFECTS,
+  gainDb: -20,
+  positional: true,
+  referenceM: 2,
+  maxM: 80,
+  // a pod fires every half second and a rocket burns 1.2 s: up to three in the air, the oldest's hiss going for a third.
+  // On the lowest tier: a phone has eight voices, and a loop is never taken for a one-shot of its own tier or one
+  // below, so on any higher one the burns with the helicopter's rotor would refuse its guns, launches, hits (world)
+  // and crashes. A hiss lost to a shot is heard as its burning out early
+  maxVoices: 2,
+  cooldownS: 0,
+  priority: PRIORITY.AMBIENT,
+};
+
+function missileBurn(isHoming: boolean): Patch {
+  const b = new Builder(),
+    hz = isHoming ? HOMING_BURN_HZ : BURN_HZ;
+  b.band('burn-band', NOISE.PINK, FILTER.HIGHPASS, hz);
+  b.add('burn-approach', {
+    kind: KIND.INPUT,
+    input: GAME_INPUT.APPROACH,
+    toMin: hz / BURN_DOPPLER,
+    toMax: hz * BURN_DOPPLER,
+    curve: CURVE.EXPONENTIAL,
+    smoothS: 0.12,
+  });
+  b.wire('burn-approach', 'burn-band', KNOB.CUTOFF_HZ);
+  b.chain('burn-top', { kind: KIND.FILTER, type: FILTER.LOWPASS, cutoffHz: BURN_TOP_HZ, q: 0.71 }, 'burn-band');
+  b.add('flutter', { kind: KIND.GAIN, gain: 1 });
+  b.add('flutter-lfo', {
+    kind: KIND.LFO,
+    wave: WAVE.SINE,
+    rateHz: FLUTTER_HZ,
+    depth: isHoming ? HOMING_FLUTTER : FLUTTER,
+  });
+  b.wire('burn-top', 'flutter');
+  b.wire('flutter-lfo', 'flutter', KNOB.GAIN);
+  // as it leaves, the loop fades in under the launch's one-shot; it burns out in a few hundredths of a second
+  b.layer('burn', 'flutter', { attackS: 0.01, releaseS: 0.08 }, 0.6, OUT);
+  b.vary('flutter-lfo', KNOB.RATE_HZ, 0.15);
+  return b.patch(true, isHoming ? { ...MISSILE_MIX, gainDb: MISSILE_MIX.gainDb + HOMING_DB } : MISSILE_MIX);
+}
+
+// The motor catching as it leaves the pod: a short low-mid whump of noise, and the hiss starting hard over it
+function missileLaunch(): Patch {
+  const b = new Builder();
+  b.band('whump-band', NOISE.PINK, FILTER.BANDPASS, 900, 1);
+  b.layer('whump', 'whump-band', { attackS: 0.001, releaseS: 0.12 }, 1, OUT);
+  b.band('catch-band', NOISE.PINK, FILTER.HIGHPASS, BURN_HZ);
+  b.layer('catch', 'catch-band', { attackS: 0.001, holdS: 0.01, releaseS: 0.06 }, 0.5, OUT);
+  b.vary('whump-band', KNOB.CUTOFF_HZ, 0.1);
+  b.vary('whump-amp', KNOB.DEPTH, 0.1);
+  return b.patch(false, { ...MISSILE_MIX, maxVoices: 2, cooldownS: 0.05, priority: PRIORITY.OWN_ACTION });
+}
+
+/** Each missile's motor as it burns, by whether it homes. */
+export const missileSound = (isHoming: boolean): WeaponSoundId =>
+  isHoming ? WEAPON_SOUND.MISSILE_HOMING : WEAPON_SOUND.MISSILE_ROCKET;
 
 // ---------- slaps: paint landing ----------
 // A small fall in a wide band, not a vowel; the paint's mass under it; a squish of grains after. Dans rises in noise,
@@ -663,6 +784,9 @@ function slaps(): Record<string, Patch> {
   return {
     [WEAPON_SOUND.SLAP_GEGGA]: of(SLAP, SLAP_MIX),
     [WEAPON_SOUND.SLAP_DANS]: of({ ...SLAP, fwip: FWIP }, SLAP_MIX),
+    // the same slaps on an RC plane, smaller: played at a light hit's hardness (TOY_HIT_IMPACT), and quieter
+    [WEAPON_SOUND.TOY_SLAP_GEGGA]: of(SLAP, TOY_HIT_MIX),
+    [WEAPON_SOUND.TOY_SLAP_DANS]: of({ ...SLAP, fwip: FWIP }, TOY_HIT_MIX),
     // the pellets smeared into one wet spatter, which the slap's cooldown would cut to a single slap
     [WEAPON_SOUND.SLAP_SPATTER]: shotPatch(
       {
@@ -826,6 +950,9 @@ export function weaponSounds() {
     [WEAPON_SOUND.THROW_FOTANGLAR]: swoosh(700, 2000, 0.16),
     [WEAPON_SOUND.MINIGUN_SLANG]: minigunLoop(),
     [WEAPON_SOUND.MINIGUN_OVERHEAT]: minigunOverheat(),
+    [WEAPON_SOUND.MISSILE_LAUNCH]: missileLaunch(),
+    [WEAPON_SOUND.MISSILE_ROCKET]: missileBurn(false),
+    [WEAPON_SOUND.MISSILE_HOMING]: missileBurn(true),
     ...slaps(),
     ...paintShots(),
     ...Object.fromEntries(Object.entries(HARD).map(([id, member]) => [id, impact(member)])),
@@ -879,6 +1006,17 @@ const BURST_SOUND: Readonly<Partial<Record<AmmoId, WeaponSoundId>>> = {
   [AmmoId.DANS]: WEAPON_SOUND.BURST_DANS,
   [AmmoId.PANG]: WEAPON_SOUND.BURST_PANG,
 };
+
+/** How hard a toy gun's hit on an RC plane lands, as GAME_INPUT.IMPACT gives it: a pea's, light. */
+export const TOY_HIT_IMPACT = 0.2;
+
+/** What a hit on an RC plane by a toy gun loaded with `ammo` sounds like: pang ticks off it, paint slaps on it. */
+export const toyHitSound = (ammo: AmmoId): WeaponSoundId =>
+  ammo === AmmoId.DANS
+    ? WEAPON_SOUND.TOY_SLAP_DANS
+    : ammo === AmmoId.GEGGA
+      ? WEAPON_SOUND.TOY_SLAP_GEGGA
+      : WEAPON_SOUND.TOY_TICK;
 
 /** A flare's shot shattering where it lands (lab crews): its shards as one wet spatter. */
 export const SHATTER_SOUND: WeaponSoundId = WEAPON_SOUND.SLAP_SPATTER;

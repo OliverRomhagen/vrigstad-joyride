@@ -38,6 +38,7 @@ import {
   LOOK_YAW_K,
 } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
+import { GUN_BOX_M } from './render/gun-models';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
@@ -94,7 +95,7 @@ import {
   flightPath,
   HitKind,
   knocksDown,
-  MUZZLE_M,
+  muzzleAboveFeetM,
   newHit,
   onHead,
   SHOTS_MAX,
@@ -119,6 +120,7 @@ import { SHOT_MIN_M } from './sim/splat';
 import {
   type GunShot,
   hasRoomFor,
+  type MissileFlight,
   type ShotFlare,
   type SizedShot,
   sizedShot,
@@ -133,7 +135,8 @@ import { LAB_KEYS } from './weapon-keys';
 // aiming: a crosshair fixed on screen, a little above your head, and shots go to what is under it, as in any shooter.
 // The shot still leaves from you, not from the camera, so something close beside you can be in its way
 const CROSSHAIR_NDC_Y = 0.3, // how far above the middle of the screen, as a share of half its height; #lab-crosshair's top is the same point
-  SIGHT_M = 160; // the line of sight looks this far past you
+  SIGHT_M = 160, // the line of sight looks this far past you
+  IN_SIGHT_PAST_M = 4; // what a bass box's crosshair is on starts this far past you (m): past the car under you and the box
 // a weapon with a scope: aiming looks through it, from your eye, and the line of sight reaches further
 const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear of your own head
   SCOPE_CLEAR_M = 1.1, // and keeps this far back from a wall ahead: the camera draws nothing nearer than 0.8 m (stage.ts)
@@ -282,21 +285,6 @@ const RAISED_S = 1.2, // the arm stays up this long after a shot
 // From the shoulders 0.66 m apart (person-body.ts), 0.8 rad puts the left hand 0.4 m ahead and 0.43 m to the right
 const SUPPORT_LOW_RAD = 0.1,
   SUPPORT_IN_RAD = 0.8;
-// the placeholder gun in the hand, by weapon: its length and thickness (m), for the weapons with no model (gun-models.ts)
-const GUN_M: Record<WeaponId, readonly [number, number]> = {
-  [WeaponId.ARTPUFFRA]: [0.5, 0.04],
-  [WeaponId.PICKADOLL]: [0.3, 0.08],
-  [WeaponId.KPISTEN]: [0.55, 0.08],
-  [WeaponId.HAGELBOSSA]: [0.65, 0.09],
-  [WeaponId.MINIGUN]: [0.75, 0.17],
-  [WeaponId.GULDARTPUFFRA]: [0.5, 0.05],
-  [WeaponId.LUFTGEVAR]: [0.95, 0.05],
-  [WeaponId.ALGSTUDSARE]: [1.1, 0.07],
-  [WeaponId.TYSTA_TORA]: [1.42, 0.07], // the Älgstudsare with a suppressor (its look: gunLook, in PickadollDeps)
-  [WeaponId.ENTRAHAKEN]: [0.7, 0.09], // a speargun with a winch
-  [WeaponId.GRANAT]: [0.14, 0.14],
-  [WeaponId.FOTANGLAR]: [0.12, 0.16],
-};
 /**
  * a shot on foot and its puff leave this far ahead of the barrel's end, along it: at the end itself the puff sits inside
  * the barrel and the shot's first stretch is drawn over the gun
@@ -304,7 +292,7 @@ const GUN_M: Record<WeaponId, readonly [number, number]> = {
 const MUZZLE_AHEAD_M = 0.03;
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
 const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
-const HIT_MARK_S = 0.1; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page)
+const HIT_MARK_S = 0.15; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page): 0.1 s was missed on one hit far off
 // a headshot (onHead): the crosshair stays red this long, and the hit does more: a harder throw, a longer stare or dance
 const HEAD_MARK_S = 0.35,
   HEAD_THROW_K = 1.5,
@@ -326,6 +314,16 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
  * shot lies along your line of sight and shrinks to a dash under the crosshair. Only for shots with a streak.
  */
 const FP_TRACER_S = 0.08; // five frames: long enough to read on a single shot, short enough not to read as a laser
+/**
+ * m: a tracer's back end stays this far ahead of the barrel. At the barrel itself, under half a metre from the eye, a
+ * streak the shot's size spans a third of the view's height, a Pickadoll's most of all (its shot is the thickest); here
+ * it is a third of that, and the muzzle's puff still joins it to the gun.
+ */
+const TRACER_GAP_M = 0.9;
+// and a tracer is drawn this share of its shot's size, as the gun and its puff are drawn smaller than life before your
+// eyes (GunView's scale, about this). STREAK_MIN_R_M in shot-fx.ts holds every streak to 3 cm at least, so today this
+// takes the Pickadoll's 4.8 cm and the rifles' and minigun's 3.5 cm down to that
+const TRACER_SIZE_K = 0.6;
 
 type Point = { x: number; z: number };
 type Point3 = { x: number; y: number; z: number };
@@ -343,6 +341,7 @@ type FlyingShot = Shot & {
   flare?: Readonly<ShotFlare>; // a look and sound of its own, instead of its weapon's
   isShard?: boolean; // one of those shards: its landing is part of its shot's, so it doesn't count as a hit of its own
   fromToy: boolean;
+  hitsPlanes: boolean; // yours, from your RC plane's guns: only those count as hits on another player's plane (toyShotHits)
   isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
 };
 
@@ -362,8 +361,11 @@ export interface PickadollDeps {
   canvas: Pick<HTMLCanvasElement, 'focus' | 'after' | 'clientWidth' | 'clientHeight'>;
   $(id: string): HTMLElement;
   coarse: boolean;
-  /** the body you play, times a grown-up's size: EPA-lillebror is smaller, and a small body is thrown about more by a kick */
-  bodySizeK: number;
+  /**
+   * the body you play, times a grown-up's size, as its own rules size it now (EPA-lillebror's lab), which its model is
+   * drawn at: he is smaller on foot, his shots leave his own barrel, and a small body is thrown about more by a kick
+   */
+  readonly bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
@@ -414,6 +416,8 @@ export interface PickadollDeps {
    * is hidden then, and lower and further back than the one you see, so a shot from it would leave from above the barrel
    */
   firstPersonMuzzle(aheadM: number, out: { x: number; y: number; z: number }): boolean;
+  /** the camera's place: in first person, whether a wall stands before that barrel is looked for from your eyes */
+  readonly eye: Readonly<{ x: number; y: number; z: number }>;
   /**
    * A character's own weapon, which takes the place of the one it was made from and is theirs from the start: Kaparen's
    * Tysta Tora (?character=kaparen).
@@ -427,7 +431,7 @@ export interface PickadollDeps {
    */
   gunLook?(weapon: WeaponId | null): GunLook | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
-  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered'>; // what firing, landing and hitting sound like (#512)
+  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile'>; // what firing, landing and hitting sound like (#512)
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -500,12 +504,17 @@ export class Pickadoll {
   private readonly sized: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 }; // what a hit's shot is at its size
   private readonly aimHit = newHit();
   private readonly line = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 };
+  private readonly crossLine = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 }; // crossInSight's, with its hit
+  private readonly crossHit = newHit();
   private readonly aim = { yaw: 0, pitch: 0 };
   private readonly probe = { x: 0, z: 0 };
   private readonly muzzle = { x: 0, y: 0, z: 0 }; // the gun's arm at your shoulder this frame: a shot from a car leaves here
-  // the muzzle as the last frame left it, when the first-person gun was last placed: it is drawn after the shot, so a
-  // shot reads it a frame late and moves it on by how far you have gone since (barrelEnd)
-  private readonly lastMuzzle = { x: 0, y: 0, z: 0 };
+  // where you (or your car) stood this frame and the last, when the first-person gun was last placed: it is drawn after
+  // the shot, so a shot reads it a frame late and moves it on by how far you have gone since (barrelEnd). Your body, not
+  // the shoulder: a first shot turns you to the camera, which swings the shoulder round without moving the gun drawn
+  // before your eyes, and moving the barrel by that swing sent the first shot or two from above the gun
+  private readonly body = { x: 0, y: 0, z: 0 };
+  private readonly lastBody = { x: 0, y: 0, z: 0 };
   private readonly barrel = { x: 0, y: 0, z: 0 }; // where a shot on foot leaves: the end of the gun's barrel as drawn (barrelEnd)
   private isBarrelInView = false; // that barrel is the gun drawn before your eyes in first person, as barrelEnd last found
   private readonly barrelHit = newHit(); // what stands between your shoulder and the barrel, if anything
@@ -615,7 +624,13 @@ export class Pickadoll {
 
   constructor(g: PickadollDeps) {
     this.g = g;
-    this.shooter = { touch: g.coarse, sizeK: g.bodySizeK };
+    this.shooter = {
+      touch: g.coarse,
+      // read as it is now: lillebror's size eases as he gets on the bike or off it
+      get sizeK() {
+        return g.bodySizeK;
+      },
+    };
     const own = g.ownWeapons ?? [],
       swap = (id: WeaponId) => own.find(o => o.replaces === id)?.weapon ?? id;
     this.arsenal = WEAPONS.flatMap((w, i) =>
@@ -851,6 +866,11 @@ export class Pickadoll {
     return this.kickUp;
   }
 
+  /** How far you aim (0..1), eased as the camera goes over the shoulder, at once with less motion: the first-person gun rises with it. */
+  get aimShare() {
+    return this.aimK;
+  }
+
   /** Whether you look through a scope: its view hides the first-person gun. */
   get scoped() {
     return this.isScoped;
@@ -960,14 +980,8 @@ export class Pickadoll {
       lent = this.borrowed;
     this.returnBorrowed();
     this.borrowHeld = this.borrowLastHeld = null;
-    if (!this.lent) this.handBack(was, last);
-    else {
-      // during a round (the police came, or you left by the gateway) its end gives your hands back, so it takes over
-      // what practice began with: the borrowed gun the round saved is gone, so Hands, and the shovel back in them
-      if (this.lent.weapon === lent) this.lent = { weapon: null, ammo: null };
-      this.lentHeld = was;
-      this.lentLastHeld = last;
-    }
+    // a round never lends while you practise (the range gives its loan back first), so there's no loan to hand over to
+    this.handBack(was, last);
     this.g.itemsChanged(was ?? lent ?? WeaponId.PICKADOLL);
   }
 
@@ -976,9 +990,7 @@ export class Pickadoll {
     const id = this.borrowed;
     if (!id) return;
     this.borrowed = null;
-    // a round running lent you the pickadoll too, though the table had: it stays for the round, which takes it back
-    if (id === WeaponId.PICKADOLL && this.lent) this.isLoaned = true;
-    else take(this.g.inventory, id);
+    take(this.g.inventory, id);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with
@@ -1022,7 +1034,7 @@ export class Pickadoll {
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = WEAPONS[this.weapon],
-      [lengthM, thickM] = GUN_M[id];
+      [lengthM, thickM] = GUN_BOX_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
     this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id) ?? null);
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
@@ -1381,16 +1393,22 @@ export class Pickadoll {
     // crosshair, and leave from the middle of you instead of from the gun
     // Sideways from the way the body faces: the camera's when you are about to face it (aiming, the arm up, a pull of a
     // gun), else the way you last walked, so a throw's wind-up and a hook's rope start at the drawn right hand
-    const side = car ? this.aimK * AIM_MUZZLE_SIDE_M : GUN_SHOULDER_SIDE_M * this.g.bodySizeK,
+    const sizeK = this.g.bodySizeK,
+      side = car ? this.aimK * AIM_MUZZLE_SIDE_M : GUN_SHOULDER_SIDE_M * sizeK,
       facesCam = car || aiming || this.raisedS > 0 || (pulling && !WEAPONS[this.weapon].thrown),
       sideYaw = facesCam ? view.camYaw : player.h,
       muzzle = this.muzzle;
-    this.lastMuzzle.x = muzzle.x;
-    this.lastMuzzle.y = muzzle.y;
-    this.lastMuzzle.z = muzzle.z;
+    const { body, lastBody } = this,
+      groundY = this.g.world.groundAt(from.x, from.z);
+    lastBody.x = body.x;
+    lastBody.y = body.y;
+    lastBody.z = body.z;
+    body.x = from.x;
+    body.y = groundY + (car ? 0 : Math.max(0, player.y));
+    body.z = from.z;
     muzzle.x = from.x + Math.cos(sideYaw) * side;
     muzzle.z = from.z + Math.sin(sideYaw) * side;
-    muzzle.y = this.g.world.groundAt(from.x, from.z) + (car ? 0 : Math.max(0, player.y)) + MUZZLE_M;
+    muzzle.y = body.y + (car ? muzzleAboveFeetM(1) : muzzleAboveFeetM(sizeK));
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
       pastM = Math.hypot(muzzle.x - line.x, muzzle.y - line.y, muzzle.z - line.z),
@@ -1554,14 +1572,24 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       const step = stepShot(s, dt, this.world, this.hit);
+      // an RC toy's missile's motor, heard while it burns (lab rc); a bounce cuts it for good, as the motor tumbles
+      if (s.burnS !== undefined && !s.isShard)
+        this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
       // in its first metre, which in first person is before your eyes, where solid balls would block the view
-      if (step !== ShotStep.GONE && shotsHome(s.weapon) && s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M) {
+      if (
+        step !== ShotStep.GONE &&
+        (s.homing || shotsHome(s.weapon)) &&
+        s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M
+      ) {
         const to = step === ShotStep.HIT ? this.hit : s;
         fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
       }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
-      if (s.fromToy && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+      if (s.hitsPlanes && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
+        if (s.burnS !== undefined) this.g.sounds.missile(s, false); // its motor goes with it
+        s.homing = s.burnS = s.flare = undefined; // a missile's or its shard's: the next to fire it has its own look
+        s.isShard = false;
         this.spareShots.push(s);
         this.shots[i] = this.shots[this.shots.length - 1];
         this.shots.pop();
@@ -1590,9 +1618,8 @@ export class Pickadoll {
         const hit = this.hit;
         this.land(s, hit);
         if (hit.fliesOn) continue; // it flies on
-        const streakM = this.streakOf(s),
-          { shotM } = WEAPONS[s.weapon];
-        if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, shotM, this.flightColourOf(s));
+        const streakM = this.streakOf(s);
+        if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, this.drawnRadiusOf(s), this.flightColourOf(s));
         if (s.flare?.shatterInto && !hit.wentOff) this.shatter(s, s.flare.shatterInto, hit);
         // seen on what it hit for a moment, not gone a little short of it: on the ground or a wall, which stay put. Not on
         // a car, a person or a prop, which move on and would leave it in the air; nor one that went off, nor a fotangel
@@ -1607,15 +1634,20 @@ export class Pickadoll {
       }
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
+      if (s.burnS !== undefined) this.g.sounds.missile(s, false); // a missile scattered or gone: its motor with it
+      s.homing = s.burnS = undefined; // and its weapon's flight: a missile's homing and motor are its own
       s.isShard = false;
       this.spareShots.push(s);
       this.shots[i] = this.shots[this.shots.length - 1];
       this.shots.pop();
     }
-    fx.drawShots(this.shots, this.flightColourOf, this.radiusOf, this.streakOf, dt);
+    fx.drawShots(this.shots, this.flightColourOf, this.drawnRadiusOf, this.streakOf, dt);
     // Entrahaken's line, from his hand to the hook in flight or where it caught
     const hookAt = this.hookShot ?? this.reel?.at ?? (this.tow ? this.towAt : undefined);
-    fx.drawHookLine(hookAt ? this.muzzle : null, hookAt ?? this.muzzle);
+    // from the hook gun drawn before your eyes in first person, not from your shoulder below the view; only while armed,
+    // as only then does barrelEnd move that point on with you, so with the wheel open it would stay where you were
+    const lineFrom = !car && armed && this.isBarrelInView ? this.barrel : this.muzzle;
+    fx.drawHookLine(hookAt ? lineFrom : null, hookAt ?? lineFrom);
     this.dance(dt);
     this.hopStumbles(dt);
     this.stepSpikes(dt);
@@ -1639,21 +1671,39 @@ export class Pickadoll {
   // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
   private readonly radiusOf = (s: FlyingShot) =>
     Math.max(SHOT_MIN_M, WEAPONS[s.weapon].shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
+  // as it is drawn in the air: a tracer's streak thinner (TRACER_SIZE_K), easing back to its full size over the second
+  // FP_TRACER_S, as its length eases back to its usual streak, so its thickness doesn't pop. Its impact keeps the size
+  // it hits with
+  private readonly drawnRadiusOf = (s: FlyingShot) => {
+    if (!this.isTracing(s) || this.streakOf(s) <= 0) return this.radiusOf(s); // a round pea keeps its size
+    const eased = Math.min(1, Math.max(0, s.ageS / FP_TRACER_S - 1));
+    return this.radiusOf(s) * (TRACER_SIZE_K + (1 - TRACER_SIZE_K) * eased);
+  };
+  // a tracer still reaching back towards the barrel (FP_TRACER_S); not once it has bounced, when it would reach back
+  // through the wall
+  private readonly isTracing = (s: FlyingShot) => s.isTracer && !s.bounced && s.ageS < 2 * FP_TRACER_S;
   // a toy's shot is a pea of the Pickadoll's, fired much slower than it (toy-parts.ts), so it stays a ball and takes
   // none of the Pickadoll's streak
   private readonly streakOf = (s: FlyingShot) => {
     const streakM = s.flare?.streakM ?? (s.fromToy ? 0 : WEAPONS[s.weapon].streakM);
-    // a tracer: drawShots caps it at how far it has flown, so up to FP_TRACER_S it reaches back to the barrel; then its
-    // back end leaves the barrel at twice the shot's speed until it is its usual streak, rather than snapping short.
-    // Not once it has bounced, when it would reach back through the wall
-    if (streakM <= 0 || !s.isTracer || s.bounced || s.ageS >= 2 * FP_TRACER_S) return streakM;
-    return Math.max(streakM, Math.hypot(s.vx, s.vy, s.vz) * (2 * FP_TRACER_S - s.ageS));
+    // a tracer: up to FP_TRACER_S it reaches back to TRACER_GAP_M ahead of the barrel (how far it has flown is speed
+    // times age, up to the step it hit in as well); then its back end leaves at twice the shot's speed until it is its
+    // usual streak, rather than snapping short. Never 0, which drawShots would draw round: a ball at its front
+    if (streakM <= 0 || !this.isTracing(s)) return streakM;
+    const speed = Math.hypot(s.vx, s.vy, s.vz),
+      reachM = Math.max(streakM, speed * (2 * FP_TRACER_S - s.ageS));
+    return Math.max(0.001, Math.min(reachM, speed * s.ageS - TRACER_GAP_M));
   };
 
   /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
    * it, and a bass box you man (lab crews). */
   get triggerHeld() {
     return this.trigger.held;
+  }
+
+  /** The right mouse button is held, which aims on foot: an RC helicopter's missiles read it (lab rc). */
+  get aimButtonHeld() {
+    return this.aimHold.held;
   }
 
   /**
@@ -1665,6 +1715,9 @@ export class Pickadoll {
    * it doesn't mark your crosshair, score in your round or raise the heist's noise, and such shots have a share of
    * the shots in the air of their own (OTHERS_SHOTS_MAX), so yours always have room. `from` is the car it leaves, which it
    * passes through: a bass box's (lab crews). With a `flare` it has a look of its own: its streak, and a puff where it starts.
+   * With a `flight` it flies as an RC toy's missile: on its motor without falling for its burnS, homing as it says.
+   * Only with `hitsPlanes` (yours, from your RC plane's guns) can it hit another player's plane: the fights are between
+   * planes, and a hit is checked against the shooter's plane's guns (net/toy-fights.ts).
    */
   fireFrom(
     shot: Readonly<GunShot>,
@@ -1674,6 +1727,8 @@ export class Pickadoll {
     isMine: boolean,
     from: RenderedCar | null = null,
     flare: Readonly<ShotFlare> | null = null,
+    flight: Readonly<MissileFlight> | null = null,
+    hitsPlanes = false,
   ) {
     if (!hasRoomFor(this.shots.length, this.othersInAir, isMine, SHOTS_MAX)) return;
     const s = this.spareShots.pop() ?? {
@@ -1684,6 +1739,7 @@ export class Pickadoll {
       sizeK,
       isMine,
       fromToy: true,
+      hitsPlanes: false,
       isTracer: false,
     };
     s.x = shot.x;
@@ -1705,7 +1761,10 @@ export class Pickadoll {
     s.sizeK = sizeK;
     s.isMine = isMine;
     s.flare = flare ?? undefined;
+    s.homing = flight?.homing;
+    s.burnS = flight?.burnS;
     s.fromToy = from === null; // an RC toy's guns are on no car; a bass box's shots leave the car it stands on
+    s.hitsPlanes = s.fromToy && hitsPlanes;
     s.isTracer = false;
     if (!isMine) this.othersInAir++;
     this.shots.push(s);
@@ -1725,23 +1784,28 @@ export class Pickadoll {
   }
 
   /**
-   * Where the line of sight through the middle of the view meets the ground, within SIGHT_M, written to `out`: false
-   * when it looks over the horizon or past SIGHT_M. A bass box's paint shots go down to it (lab crews).
+   * What the line of sight through the middle of the view meets past you, as the crosshair's target: the ground, a
+   * house, a person or a car, within SIGHT_M, written to `out`; false when it meets nothing, `out` then its far end. It
+   * starts IN_SIGHT_PAST_M past you and passes through `under`, the car you stand on, so neither it nor the box you man
+   * is it. A bass box's paint shots go to it (lab crews). Asked from the game's steps, between two of update's frames,
+   * so its line and its hit are its own, and the car the aim passes through is put back.
    */
-  groundInSight(out: { x: number; y: number; z: number }): boolean {
-    const l = this.g.fx.sightLine(0, this.line);
-    if (l.dy >= 0) return false;
-    for (let m = 1; m <= SIGHT_M; m++) {
-      const x = l.x + l.dx * m,
-        y = l.y + l.dy * m,
-        z = l.z + l.dz * m;
-      if (y > this.g.world.groundAt(x, z)) continue;
-      out.x = x;
-      out.y = y;
-      out.z = z;
-      return true;
-    }
-    return false;
+  crossInSight(out: { x: number; y: number; z: number }, under: ShotWorld['passCar']): boolean {
+    const l = this.g.fx.sightLine(0, this.crossLine),
+      { player } = this.g,
+      // along the line, as sight() measures: from the camera to you, then past you
+      pastM =
+        Math.hypot(player.x - l.x, this.g.world.groundAt(player.x, player.z) + player.y - l.y, player.z - l.z) +
+        IN_SIGHT_PAST_M,
+      hit = this.crossHit,
+      passing = this.world.passCar;
+    this.world.passCar = under;
+    const seen = sight(l.x, l.y, l.z, l.dx, l.dy, l.dz, pastM, pastM + SIGHT_M, this.world, hit);
+    this.world.passCar = passing;
+    out.x = hit.x;
+    out.y = hit.y;
+    out.z = hit.z;
+    return seen;
   }
 
   // on foot only: from a car you aim with the car's own camera. Up on a bass box you man (lab crews) the camera stays
@@ -2031,27 +2095,35 @@ export class Pickadoll {
    * Your shoulder when something stands between it and the barrel, so a gun pushed into a wall can't fire through it.
    */
   private barrelEnd(yaw: number) {
-    const { muzzle, barrel, world, lastMuzzle } = this;
+    const { muzzle, barrel, world, body, lastBody } = this;
     this.isBarrelInView = this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
     if (this.isBarrelInView) {
       // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
-      barrel.x += muzzle.x - lastMuzzle.x;
-      barrel.y += muzzle.y - lastMuzzle.y;
-      barrel.z += muzzle.z - lastMuzzle.z;
+      barrel.x += body.x - lastBody.x;
+      barrel.y += body.y - lastBody.y;
+      barrel.z += body.z - lastBody.z;
     } else {
       const pitch = this.armPitch + this.kickUp * GUN_FEEL.ARM_KICK_K,
         cp = Math.cos(pitch),
         sp = Math.sin(pitch),
-        reach = this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD + MUZZLE_AHEAD_M,
-        above = this.g.fx.gunAboveArmM;
+        // the arm and its gun are drawn at the body's size: lillebror's reach less far, and their barrel lower over the arm
+        sizeK = this.g.bodySizeK,
+        reach = (this.g.fx.gunReachM - this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD) * sizeK + MUZZLE_AHEAD_M,
+        above = this.g.fx.gunAboveArmM * sizeK;
       barrel.x = muzzle.x + Math.sin(yaw) * cp * reach - Math.sin(yaw) * sp * above;
       barrel.y = muzzle.y + sp * reach + cp * above;
       barrel.z = muzzle.z - Math.cos(yaw) * cp * reach + Math.cos(yaw) * sp * above;
     }
     this.probe.x = barrel.x;
     this.probe.z = barrel.z;
+    // from your eyes to the barrel drawn before them, moved on with you as it is: from your shoulder, below the view
+    // for lillebror, a bonnet or a low wall under the gun you see would hold the shot back
+    const { eye } = this.g,
+      fromX = this.isBarrelInView ? eye.x + body.x - lastBody.x : muzzle.x,
+      fromY = this.isBarrelInView ? eye.y + body.y - lastBody.y : muzzle.y,
+      fromZ = this.isBarrelInView ? eye.z + body.z - lastBody.z : muzzle.z;
     const blocked = world.cast
-      ? world.cast(muzzle.x, muzzle.y, muzzle.z, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
+      ? world.cast(fromX, fromY, fromZ, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
       : world.collide(this.probe, 0);
     return blocked ? muzzle : barrel;
   }
@@ -2077,6 +2149,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        hitsPlanes: false,
         isTracer: false,
       };
       aimShot(weapon, yaw, pitch, rnd() * 2 - 1, rnd() * 2 - 1, s);
@@ -2095,6 +2168,7 @@ export class Pickadoll {
       s.sizeK = 1;
       s.isMine = true;
       s.fromToy = false;
+      s.hitsPlanes = false;
       s.isTracer = isTracer;
       this.shots.push(s);
       if ('hook' in weapon) {
@@ -2259,6 +2333,7 @@ export class Pickadoll {
           sizeK: 1,
           isMine: true,
           fromToy: false,
+          hitsPlanes: false,
           isTracer: false,
         },
         a = ((k + rnd() * SHARD_JITTER) / n) * Math.PI * 2,
@@ -2286,6 +2361,7 @@ export class Pickadoll {
       c.from = s.from; // through the car the box stands on, as its shot went: none splat it, nor anger its crew
       c.isShard = true;
       c.fromToy = s.fromToy;
+      c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
       c.sizeK = s.sizeK * SHARD_SIZE_K;
       c.isMine = s.isMine;
@@ -2306,6 +2382,7 @@ export class Pickadoll {
         sizeK: 1,
         isMine: true,
         fromToy: false,
+        hitsPlanes: false,
         isTracer: false,
       };
       scatterSpeed(s, rnd, c);
@@ -2322,6 +2399,7 @@ export class Pickadoll {
       c.sizeK = s.sizeK;
       c.isMine = s.isMine;
       c.fromToy = s.fromToy;
+      c.hitsPlanes = s.hitsPlanes;
       c.isTracer = false;
       if (!c.isMine) this.othersInAir++;
       this.shots.push(c);

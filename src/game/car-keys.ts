@@ -15,6 +15,8 @@ export const BASS_BOX_KEYS = {
  * the brake (a toy's brake or motor off), run (the helicopter's down, either Shift) and the view switch.
  */
 export const GAME_KEY = {
+  /** E, and F and Enter beside it; F is the one an offer names when a flying RC toy has E to turn (rc-lab.ts) */
+  ACTION: { CODES: ['KeyE', 'KeyF', 'Enter'], LABEL: 'E', SECOND_LABEL: 'F' },
   BRAKE: { CODES: ['Space'], LABEL: 'Space' },
   RUN: { CODES: ['ShiftLeft', 'ShiftRight'], LABEL: 'Shift' },
   VIEW: { CODES: ['KeyV'], LABEL: 'V' },

@@ -5,6 +5,7 @@ import { RcLab } from '#game/rc-lab';
 import { RECORDS_KEY, RecordsStore } from '#game/records-store';
 import { finishLines, spokenTime, stopwatchText } from '#game/ring-course-hud';
 import { RingRun, RunEvent, recordIdOf } from '#game/ring-run';
+import { RC_STAND_SPOT } from '#game/sim/gateways';
 import { MISS_PENALTY_S, type RingPoint, TORGET_RINGS } from '#game/sim/ring-course';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -27,10 +28,10 @@ function memory(): MacroStorage & { data: Map<string, string> } {
   };
 }
 
-// the RC toys' stand by Torget, where the game puts it, on flat ground with no houses; a roof as high as `roofM` says,
+// the RC toys' stand behind Torggrillen, where the game puts it, on flat ground with no houses; a roof as high as `roofM` says,
 // to crash the plane into
 function setup(storage = memory()) {
-  const stand = { x: -5.9, z: 27.1 },
+  const stand = RC_STAND_SPOT,
     game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: 0, camPitch: 0.3, lookOff: 0 },
     player = { x: stand.x, z: stand.z + 2.6, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
@@ -40,6 +41,8 @@ function setup(storage = memory()) {
       coarse: false,
       mouseFlies: false,
       invertClimb: false,
+      turn: 0,
+      missileHeld: false,
       game,
       view,
       player,
@@ -53,10 +56,12 @@ function setup(storage = memory()) {
       descending: false,
       fireHeld: false,
       rnd: () => 0.5,
+      soundBreak: () => {},
+      soundHit: () => {},
       fireShot: () => {},
     },
     stand,
-    Math.PI / 2,
+    stand.h,
   );
   const heard: RunEvent[] = [],
     run = new RingRun(
@@ -261,9 +266,8 @@ describe('ring course run with the RC plane', () => {
   });
 
   it('keeps the course within the plane’s remote range of its stand', () => {
-    const stand = { x: -5.9, z: 27.1 };
     for (const r of TORGET_RINGS.rings)
-      expect(Math.hypot(r.x - stand.x, r.z - stand.z) + LINE_UP_M).toBeLessThan(RANGE_M[ToyKind.PLANE]);
+      expect(Math.hypot(r.x - RC_STAND_SPOT.x, r.z - RC_STAND_SPOT.z) + LINE_UP_M).toBeLessThan(RANGE_M[ToyKind.PLANE]);
   });
 });
 

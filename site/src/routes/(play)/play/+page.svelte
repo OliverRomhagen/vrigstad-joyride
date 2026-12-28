@@ -43,7 +43,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
      download the next page's code on a hover or a tap it would throw away: its hover and tap listeners return at once (#2257) -->
 <div id="stage" data-sveltekit-reload data-sveltekit-preload-data="off">
   <canvas id="gl" tabindex="0" aria-label="Game view: Vrigstad at street level"></canvas>
-  <div id="fail" hidden>This game needs WebGL, which this browser or view does not provide.</div>
+  <div id="fail" hidden>This game needs WebGPU or WebGL 2, which this browser or view does not provide.</div>
   <div id="ui">
     <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="mode-on" class="plate" role="group" aria-label="Mode" hidden></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
     <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="hands" class="plate" title="In your hands" hidden></button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
@@ -103,7 +103,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         <dt>Back to Torget</dt><dd>R</dd>
       </dl>
       <button type="button" id="go" data-loading disabled={!hydrated} onclick={markEarlyTap}>Loading…</button><!-- its text is START_TEXT's, src/game/ui/loading.svelte.ts -->
-      <p id="credits" class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
+      <p id="credits" class="fine">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Elevation: Mapzen terrain tiles. Landmarks and Torget traced from <a href="https://minkarta.lantmateriet.se/" target="_blank" rel="noopener">Lantmäteriets Min karta</a>, ©Lantmäteriet, processed, CC BY 4.0. Vehicle models by Axel Tidehorn, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; tractor model by Axel Tidehorn, created with Meshy, CC BY 4.0 (<a href="media/vehicles/NOTICE.txt" target="_blank" rel="noopener">sources and licence</a>).</p>
     </div>
   </div>
 </div>

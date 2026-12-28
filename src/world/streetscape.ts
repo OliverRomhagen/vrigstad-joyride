@@ -2,7 +2,7 @@
 // curbs at driveways and crossings, street parking, parking-lot stalls and street-tree spots, as plain numbers.
 // Pure: no three.js, no DOM. The mesh builders in mesh/ batch the triangles it makes; the map paints its outlines;
 // StreetscapeIndex answers how high the walkable surface is under a point.
-import type { BuildingIndex } from './buildings';
+import { BUILDING_CELL_M, type BuildingIndex } from './buildings';
 import {
   CrossingKind,
   Kerb,
@@ -200,9 +200,9 @@ export interface StreetscapeLayout {
 
 export interface StreetscapeInputs {
   data: WorldData;
-  roads: Pick<RoadNetwork, 'lines' | 'grid'>;
+  roads: Pick<RoadNetwork, 'lines' | 'segmentsAt'>;
   heightfield: Pick<Heightfield, 'heightAt'>;
-  buildings: Pick<BuildingIndex, 'footprints' | 'grid'>;
+  buildings: Pick<BuildingIndex, 'footprints' | 'cellAt' | 'footprintsAt'>;
   water?: { inWater(x: number, z: number): boolean };
   sides: StreetSides[];
   /** tree spots already taken (forest trees), flat [x, z, ...]; street trees keep TREE_CLEAR_TREE_M from them */
@@ -642,7 +642,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   function nearestSide(x: number, z: number, onlyRi?: number): { ri: number; side: -1 | 1; s: number } | null {
     let best: { ri: number; side: -1 | 1; s: number } | null = null;
     let bestD = KERB_REACH_M;
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+    const list = roads.segmentsAt(x, z) ?? [];
     for (let i = 0; i < list.length; i += 5) {
       const ri = list[i + 4];
       if (!isCarriageway(lines[ri].c, data.r[ri].s) || !samples[ri] || (onlyRi !== undefined && ri !== onlyRi))
@@ -705,7 +705,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     for (const a of at) joinedNodes[a.ri].push(lines[a.ri].p[a.v] as V2);
   }
   function inOtherCarriageway(ri: number, x: number, z: number) {
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50));
+    const list = roads.segmentsAt(x, z);
     if (!list) return false;
     for (let i = 0; i < list.length; i += 5) {
       const rj = list[i + 4];
@@ -750,7 +750,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     !!water && wetCells.has(Math.floor(x / WATER_CELL_M) + ',' + Math.floor(z / WATER_CELL_M)) && water.inWater(x, z);
 
   function buildingAt(x: number, z: number) {
-    const list = buildings.grid.get(Math.floor(x / 40) + ',' + Math.floor(z / 40));
+    const list = buildings.footprintsAt(x, z);
     if (!list) return false;
     for (const bi of list) {
       const b = buildings.footprints[bi];
@@ -760,9 +760,9 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   }
   function buildingDistance(x: number, z: number, reach: number) {
     let best = Infinity;
-    for (let gx = Math.floor((x - reach) / 40); gx <= Math.floor((x + reach) / 40); gx++) {
-      for (let gz = Math.floor((z - reach) / 40); gz <= Math.floor((z + reach) / 40); gz++) {
-        for (const bi of buildings.grid.get(gx + ',' + gz) ?? []) {
+    for (let gx = Math.floor((x - reach) / BUILDING_CELL_M); gx <= Math.floor((x + reach) / BUILDING_CELL_M); gx++) {
+      for (let gz = Math.floor((z - reach) / BUILDING_CELL_M); gz <= Math.floor((z + reach) / BUILDING_CELL_M); gz++) {
+        for (const bi of buildings.cellAt(gx, gz) ?? []) {
           const b = buildings.footprints[bi];
           if (x < b.x0 - reach || x > b.x1 + reach || z < b.z0 - reach || z > b.z1 + reach) continue;
           if (pointInPolygon(b.p, x, z)) return 0;
@@ -1279,7 +1279,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       return d;
     };
     const nearRoad = (x: number, z: number) => {
-      const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+      const list = roads.segmentsAt(x, z) ?? [];
       for (let i = 0; i < list.length; i += 5) {
         const ri = list[i + 4];
         if (!isCarriageway(lines[ri].c, data.r[ri].s)) continue;
@@ -1357,7 +1357,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     return false;
   }
   function otherRoadWithin(ri: number, x: number, z: number, reach: number) {
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+    const list = roads.segmentsAt(x, z) ?? [];
     for (let i = 0; i < list.length; i += 5) {
       const rj = list[i + 4];
       if (rj === ri || !isCarriageway(lines[rj].c, data.r[rj].s)) continue;
@@ -1437,6 +1437,25 @@ export interface GridLike {
   nz: number;
   sampleCoordX(i: number): number;
   sampleCoordZ(j: number): number;
+  /** samples along each side of a cell a lake's cut refined, 0 for a plain one (Heightfield.cellDetail) */
+  cellDetail?(i: number, j: number): number;
+}
+
+/** The part of a convex polygon of (u, v) points on one side of a line: where a·u + b·v + c >= 0. */
+export function clip(poly: number[][], a: number, b: number, c: number) {
+  const res: number[][] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    const q = poly[(i + 1) % poly.length];
+    const dp = a * p[0] + b * p[1] + c;
+    const dq = a * q[0] + b * q[1] + c;
+    if (dp >= 0) res.push(p);
+    if (dp >= 0 !== dq >= 0) {
+      const t = dp / (dp - dq);
+      res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return res;
 }
 
 /**
@@ -1449,22 +1468,6 @@ export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] 
   const z0 = grid.sampleCoordZ(0);
   const cell = grid.sampleCoordX(1) - x0;
   const out: number[] = [];
-  const clip = (poly: number[][], a: number, b: number, c: number) => {
-    // keep a·u + b·v + c >= 0
-    const res: number[][] = [];
-    for (let i = 0; i < poly.length; i++) {
-      const p = poly[i];
-      const q = poly[(i + 1) % poly.length];
-      const dp = a * p[0] + b * p[1] + c;
-      const dq = a * q[0] + b * q[1] + c;
-      if (dp >= 0) res.push(p);
-      if (dp >= 0 !== dq >= 0) {
-        const t = dp / (dp - dq);
-        res.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
-      }
-    }
-    return res;
-  };
   for (let t = 0; t < tris.length; t += 6) {
     const uv = [0, 2, 4].map(k => [(tris[t + k] - x0) / cell, (tris[t + k + 1] - z0) / cell]);
     const i0 = Math.max(0, Math.floor(Math.min(uv[0][0], uv[1][0], uv[2][0])));
@@ -1473,11 +1476,17 @@ export function cutToTerrain(tris: readonly number[], grid: GridLike): number[] 
     const j1 = Math.min(grid.nz - 2, Math.floor(Math.max(uv[0][1], uv[1][1], uv[2][1])));
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
-        const cellPoly = clip(clip(clip(clip(uv, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
-        if (cellPoly.length < 3) continue;
-        for (const lower of [true, false]) {
+        const inCell = clip(clip(clip(clip(uv, 1, 0, -i), -1, 0, i + 1), 0, 1, -j), 0, -1, j + 1);
+        if (inCell.length < 3) continue;
+        const m = grid.cellDetail?.(i, j) || 1;
+        for (let n = 0; n < 2 * m * m; n++) {
+          // the cell's own grid of m by m squares, each split like a plain cell
+          const [u, v, d] = [i + ((n >> 1) % m) / m, j + Math.floor((n >> 1) / m) / m, 1 / m];
+          const square =
+            m === 1 ? inCell : clip(clip(clip(clip(inCell, 1, 0, -u), -1, 0, u + d), 0, 1, -v), 0, -1, v + d);
+          if (square.length < 3) continue;
           // lower triangle: (u - i) + (v - j) <= 1
-          const piece = lower ? clip(cellPoly, -1, -1, i + j + 1) : clip(cellPoly, 1, 1, -(i + j + 1));
+          const piece = n % 2 ? clip(square, 1, 1, -(u + v + d)) : clip(square, -1, -1, u + v + d);
           for (let k = 1; k + 1 < piece.length; k++) {
             const [p, q, r] = [piece[0], piece[k], piece[k + 1]];
             // clipping repeats a corner where an edge lies on a cut line: drop the slivers it leaves
@@ -1507,7 +1516,8 @@ export class StreetscapeIndex {
   private topSurface: Surface = Surface.UNKNOWN;
   /** cell (packed into one number, see cellOf) -> triangle indices */
   private readonly grid = new Map<number, number[]>();
-  private readonly lots: { p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] = [];
+  private readonly lots: { sf: Surface; p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] =
+    [];
   private readonly heightfield: Pick<Heightfield, 'heightAt'>;
   private readonly lotLift = roadLiftM(RoadClass.SERVICE);
 
@@ -1540,7 +1550,8 @@ export class StreetscapeIndex {
         }
       }
     }
-    for (const a of data.pa ?? []) this.lots.push({ p: a.p, h: a.h ?? [], ...polygonBounds(a.p) });
+    for (const a of data.pa ?? [])
+      this.lots.push({ sf: a.sf ?? Surface.ASPHALT, p: a.p, h: a.h ?? [], ...polygonBounds(a.p) });
   }
 
   /** Height of the raised strip or parking surface at (x, z), or null where there is none. */
@@ -1581,9 +1592,10 @@ export class StreetscapeIndex {
       )
         continue;
       const y = this.heightfield.heightAt(x, z) + this.lotLift;
-      if (best === null || y > best) {
+      // at the same height the later one is on top, as drawn (parkingSurfaces): Torget's walks lie on its setts
+      if (best === null || y >= best) {
         best = y;
-        this.topSurface = Surface.ASPHALT; // a car park is drawn as a service road's tarmac
+        this.topSurface = l.sf;
       }
     }
     return best;
@@ -1591,7 +1603,7 @@ export class StreetscapeIndex {
 
   /**
    * What the raised strip or car park at (x, z) is laid with: a sidewalk's paving, a verge's grass, a car park's
-   * tarmac; the top one where they overlap, as surfaceAt's height. Null where there is none.
+   * own surface, or tarmac when none is mapped; the top one where they overlap, as surfaceAt's height. Null where there is none.
    */
   laidWithAt(x: number, z: number): Surface | null {
     return this.surfaceAt(x, z) === null ? null : this.topSurface;

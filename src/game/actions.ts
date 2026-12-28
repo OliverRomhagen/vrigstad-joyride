@@ -12,9 +12,9 @@ import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fine, fmtKr, pay, type Wallet } from './economy';
 import type { Emoting } from './emotes';
-import { type Health, HP_MAX, wakeSpot, wrecked } from './health';
+import { type Health, HP_MAX, wrecked } from './health';
 import { INTERACTION_REFUSAL, Interactions } from './interactions';
-import type { Place, Places } from './places';
+import { type Places, WAKE_SPOT } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
 import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
@@ -353,9 +353,9 @@ export class Actions {
     );
     titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
   };
-  // health at zero: with the police after you it's Gripen!, otherwise you come to at the nearest safehouse, or Torget
+  // health at zero: with the police after you it's Gripen!, otherwise you come to at the health centre
   knockedOut = () => {
-    const { player, view, places, wanted, health, collide, drawHealth, titleCard, sayLater, pickLine } = this.g;
+    const { player, view, wanted, health, collide, drawHealth, titleCard, sayLater, pickLine } = this.g;
     if (wanted.stars) {
       const stars = wanted.stars;
       wanted.clear();
@@ -363,21 +363,13 @@ export class Actions {
       return;
     } // Gripen! expects the stars cleared
     this.g.abandonHeist();
-    const spot = wakeSpot(player.x, player.z, HOME, places.list);
     this.respawn();
-    standAt(player, spot.x, spot.z);
+    standAt(player, WAKE_SPOT.x, WAKE_SPOT.z);
     collide(player, 0.6);
-    // you and the camera face the door, which is behind the spot: the spot is the door's outward normal away, so the door is the other way
-    const { door } = spot as Place;
-    if (door) view.camYaw = player.h = Math.atan2(-door.nx, door.nz);
+    view.camYaw = player.h = WAKE_SPOT.yaw; // the doors in view, so you see where you are (#285)
     health.hp = HP_MAX;
     drawHealth();
-    titleCard(
-      'Däckad!',
-      'Knocked out. You come to ' +
-        ('name' in spot && spot.name ? 'at the safehouse on ' + spot.name : 'at Torget') +
-        '.',
-    );
+    titleCard('Däckad!', 'Knocked out. You come to at the health centre.');
     sayLater(pickLine(WAKE_LINES));
   };
 }

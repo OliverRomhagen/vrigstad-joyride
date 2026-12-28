@@ -8,13 +8,14 @@ import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
 import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
-import type { Door, Place } from '#game/places';
+import type { Place } from '#game/places';
 import { HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
+import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
 import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
@@ -366,6 +367,7 @@ describe('Actions.action', () => {
       prompt: null,
       plate: null,
       buildPrompt: null,
+      putDownKey: 'E',
       rangePrompt: 'Fly the RC helicopter',
       nearM: null,
       press: () => false,
@@ -857,6 +859,7 @@ describe('what E does, as commands typed or run by a script', () => {
       nearM: null,
       plate: null,
       buildPrompt: null,
+      putDownKey: 'E',
       rangePrompt: null,
       press: () => {
         calls.push(steering ? 'put down' : 'take');
@@ -971,26 +974,19 @@ describe('Actions after a chase or a crash', () => {
     t.a.knockedOut();
     expect(t.calls).toEqual(['abandon', 'title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
     expect(t.health.hp).toBe(HP_MAX);
-    expect(t.screens.at(-1)).toBe('Knocked out. You come to at Torget.');
+    expect(t.screens.at(-1)).toBe('Knocked out. You come to at the health centre.');
   });
 
-  it('a knock-out wakes you at the nearest safehouse when it is nearer than Torget', () => {
-    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0 };
-    const t = actions({ places: [safe, { kind: 'kiosk', name: 'Kiosken', x: 0, z: 0 }] });
-    t.a.knockedOut();
-    expect(t.screens.at(-1)).toBe('Knocked out. You come to at the safehouse on Storgatan.');
-  });
-
-  it('a knock-out at a safehouse turns the camera to its door', () => {
-    const door: Door = { mx: 0, mz: 0, nx: 1, nz: 0 }; // wall faces east, so the door is to the west of where you stand
-    const safe: Place = { kind: 'safe', name: 'Storgatan', x: 1, z: 0, door };
-    const far: Place = { ...safe, name: 'Backgränd', x: 90, door: { mx: 90, mz: 0, nx: 0, nz: 1 } };
-    const t = actions({ places: [{ kind: 'kiosk', name: 'Kiosken', x: 50, z: 50 }, far, safe] }); // the order doesn't matter
+  it('a knock-out wakes you outside the health centre, facing its doors, wherever you were', () => {
+    const t = actions({ places: [{ kind: 'safe', name: 'Storgatan', x: 1, z: 0 }] }); // not at a safehouse, however near
     t.view.camYaw = 2;
     t.a.knockedOut();
-    // the camera looks along (sin yaw, -cos yaw): west is (-1, 0)
-    expect(Math.sin(t.view.camYaw)).toBeCloseTo(-1);
-    expect(Math.cos(t.view.camYaw)).toBeCloseTo(0);
-    expect(t.player.h).toBeCloseTo(t.view.camYaw);
+    const doors = landmarkPoint(HEALTH_CENTRE, HEALTH_CENTRE.masses.porch.u1, 8.3),
+      [dx, dz] = [doors.x - t.player.x, doors.z - t.player.z];
+    expect(Math.hypot(dx, dz)).toBeCloseTo(2.6);
+    // the camera looks along (sin yaw, -cos yaw)
+    expect(Math.sin(t.view.camYaw)).toBeCloseTo(dx / 2.6);
+    expect(Math.cos(t.view.camYaw)).toBeCloseTo(-dz / 2.6);
+    expect(t.player.h).toBe(t.view.camYaw);
   });
 });

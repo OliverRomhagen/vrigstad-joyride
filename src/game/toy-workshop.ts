@@ -1,16 +1,21 @@
 // A toy's build mode at its stand (#703, lab rc): a workshop (workshop.ts) where you try another build of the RC toy in
 // front of you, a ready-made one or part by part, see what it does to the toy's numbers, and Prova puts it on the toy.
-// It costs nothing, so it has no till. Guns come with a ready-made build; there is no shelf for the mounts yet, but the
-// ammo they fire has one, under the parts, while the build has guns. No three.js, no DOM.
+// It costs nothing, so it has no till. Each gun mount on the chassis has a shelf, to put a gun on or leave empty, and the
+// ammo its guns and pods fire has one, under the parts, while the build has a gun or a pod. A chassis with pylons (the helicopter's) has a
+// shelf for each, to hang a missile launcher on or leave empty. No three.js, no DOM.
 import { AMMOS, AmmoId, accepts } from './sim/ammo';
+import { heliTopMs } from './sim/rc-heli';
 import {
   buildAmmo,
   buildToy,
   carSpecOf,
   climbMs,
   DEFAULT_BUILDS,
+  heliSpecOf,
+  hoverClimbMs,
   MOUNTS,
   type NamedBuild,
+  PYLONS,
   planeSpecOf,
   sameBuild,
   sameParts,
@@ -30,18 +35,43 @@ import type { Workshop, WorkshopChoice, WorkshopStat, WorkshopTab } from './work
 export const ToyTab = { BUILDS: 'builds', PARTS: 'parts' } as const;
 export type ToyTab = (typeof ToyTab)[keyof typeof ToyTab];
 
-/** Its shelves: the ready-made builds, a shelf per slot that has parts to pick, and the guns' ammo. */
-export const ToyShelf = { BUILDS: 'builds', CHASSIS: ToySlot.CHASSIS, MOTOR: ToySlot.MOTOR, AMMO: 'ammo' } as const;
+/** Its shelves: the ready-made builds, a shelf per slot that has parts to pick, and the ammo its guns and pods fire. */
+export const ToyShelf = {
+  BUILDS: 'builds',
+  CHASSIS: ToySlot.CHASSIS,
+  MOTOR: ToySlot.MOTOR,
+  LEFT_MOUNT: ToySlot.LEFT_MOUNT,
+  RIGHT_MOUNT: ToySlot.RIGHT_MOUNT,
+  LEFT_PYLON: ToySlot.LEFT_PYLON,
+  RIGHT_PYLON: ToySlot.RIGHT_PYLON,
+  AMMO: 'ammo',
+} as const;
 export type ToyShelf = (typeof ToyShelf)[keyof typeof ToyShelf];
 
 const TABS: readonly WorkshopTab<ToyTab, ToyShelf>[] = [
   { id: ToyTab.BUILDS, label: 'Byggen', shelves: [ToyShelf.BUILDS] },
-  { id: ToyTab.PARTS, label: 'Delar', shelves: [ToyShelf.CHASSIS, ToyShelf.MOTOR, ToyShelf.AMMO] },
+  {
+    id: ToyTab.PARTS,
+    label: 'Delar',
+    shelves: [
+      ToyShelf.CHASSIS,
+      ToyShelf.MOTOR,
+      ToyShelf.LEFT_MOUNT,
+      ToyShelf.RIGHT_MOUNT,
+      ToyShelf.LEFT_PYLON,
+      ToyShelf.RIGHT_PYLON,
+      ToyShelf.AMMO,
+    ],
+  },
 ];
 const SHELF_LABELS: Readonly<Record<ToyShelf, string>> = {
   [ToyShelf.BUILDS]: 'Färdiga byggen',
   [ToyShelf.CHASSIS]: 'Chassi',
   [ToyShelf.MOTOR]: 'Motor',
+  [ToyShelf.LEFT_MOUNT]: 'Vänster fäste',
+  [ToyShelf.RIGHT_MOUNT]: 'Höger fäste',
+  [ToyShelf.LEFT_PYLON]: 'Vänster balk',
+  [ToyShelf.RIGHT_PYLON]: 'Höger balk',
   [ToyShelf.AMMO]: 'Ammo',
 };
 // what is said over each shelf's choices, while the build can be made
@@ -49,8 +79,12 @@ const SHELF_LINES: Readonly<Record<ToyShelf, string>> = {
   [ToyShelf.BUILDS]: 'Pick a ready-made build to try it, or put one together from the parts.',
   [ToyShelf.CHASSIS]: 'What the toy is built on: its weight, its drag and, on a plane, its wing.',
   [ToyShelf.MOTOR]: 'What pushes it. Any motor fits any chassis.',
+  [ToyShelf.LEFT_MOUNT]: 'A gun on its left mount, or nothing: lighter without.',
+  [ToyShelf.RIGHT_MOUNT]: 'A gun on its right mount, or nothing: lighter without.',
+  [ToyShelf.LEFT_PYLON]: 'A pod of missiles under the left of its wing, straight or homing, or nothing.',
+  [ToyShelf.RIGHT_PYLON]: 'A pod of missiles under the right of its wing, straight or homing, or nothing.',
   [ToyShelf.AMMO]:
-    'What both its guns fire. In a room, only pang can shoot a plane down, and only when hits do damage.',
+    'What its guns and pods fire. In a room, only pang can shoot a plane down, and only when hits do damage.',
 };
 
 /** Why a build can't be tried, in words: said in place of the shelf's line, so it doesn't rest on a colour. */
@@ -60,22 +94,38 @@ export const REFUSAL_TEXT: Readonly<Record<ToyRefusal, string>> = {
   [ToyRefusal.NO_CHASSIS]: 'It needs a chassis to be built on.',
   [ToyRefusal.NO_MOTOR]: 'It needs a motor to move.',
   [ToyRefusal.NO_MOUNT]: 'Its chassis has no mount for one of its guns.',
+  [ToyRefusal.NO_PYLON]: 'Its chassis has no pylon for one of its pods.',
   [ToyRefusal.NO_PULL]: 'Its motor has no pull: it would never move.',
   [ToyRefusal.UNPHYSICAL]: 'Its parts add up to no weight or no drag, which no toy can.',
   [ToyRefusal.NO_WINGS]: 'It has no wing to fly on.',
   [ToyRefusal.TOO_HEAVY]:
     'Too heavy for its motor: it would drop from your hand. Try a lighter chassis or a stronger motor.',
   [ToyRefusal.NO_GLIDE]: 'Too much drag: with the motor off it would stall instead of gliding. Try a cleaner chassis.',
-  [ToyRefusal.WRONG_AMMO]: 'Its guns don’t fire that ammo. Pick another.',
+  [ToyRefusal.WRONG_AMMO]: 'Its guns or pods don’t fire that ammo. Pick another.',
 };
 
 /** The name the toy's own build has on the builds shelf. */
 const STOCK_NAME = 'Standard';
+/** What an empty mount or pylon is called on its shelf. */
+const EMPTY_NAME = 'Tom';
+/** Each way of moving's own build, the builds shelf's first. */
+const STOCK_OF: Readonly<Record<ToyMotion, ToyBuild>> = {
+  [ToyMotion.ROLLS]: DEFAULT_BUILDS.RC_CAR,
+  [ToyMotion.FLIES]: DEFAULT_BUILDS.RC_PLANE,
+  [ToyMotion.HOVERS]: DEFAULT_BUILDS.RC_HELI,
+};
+/** What Prova's line says you do with each toy next. */
+const VERB_OF: Readonly<Record<ToyMotion, string>> = {
+  [ToyMotion.ROLLS]: 'drive',
+  [ToyMotion.FLIES]: 'throw',
+  [ToyMotion.HOVERS]: 'fly',
+};
 /** What picked parts that make no ready-made build are called. */
 const OWN_BUILD_NAME = 'Eget bygge';
 
 // where the stats' bars are full: a little past the fastest, strongest, heaviest builds there are
 const BAR_TOP_KMH = 80,
+  BAR_HOVER_TOP_KMH = 60,
   BAR_PULL_MS2 = 20,
   BAR_CLIMB_MS = 8,
   BAR_STALL_KMH = 40,
@@ -87,7 +137,7 @@ export interface ToyOnStand {
   readonly name: string; // what the plate beside the sign calls it
   readonly motion: ToyMotion;
   readonly build: ToyBuild; // what it is built of now
-  /** A rolling toy's own spec, which its build's numbers are put on; unused for a flying one. */
+  /** A rolling toy's own spec, which its build's numbers are put on; unused for a flying or hovering one. */
   readonly base: VehicleSpec | null;
 }
 
@@ -99,12 +149,12 @@ export interface ToyWorkshopDeps {
 
 type Choice = { choice: WorkshopChoice; set(): void };
 
-/** A build's guns' rule for their ammo: the left gun's, which a pair shares; null without guns. */
-const gunOf = (build: ToyBuild, parts: readonly ToyPart[]) => {
-  const id = MOUNTS.map(m => build[m]).find(Boolean),
-    part = parts.find(p => p.id === id);
-  return part?.kind === ToyPartKind.GUN ? part : null;
-};
+/** What fires a build's ammo: its guns and its pods, each of which must take it; none on an unarmed build. */
+const firersOf = (build: ToyBuild, parts: readonly ToyPart[]) =>
+  [...MOUNTS, ...PYLONS]
+    .map(s => parts.find(p => p.id === build[s]))
+    .filter(p => p?.kind === ToyPartKind.GUN || p?.kind === ToyPartKind.LAUNCHER)
+    .filter(p => p !== undefined);
 const kg = (n: number) => `${n.toFixed(2)} kg`;
 
 /** The build mode's state: the toy in front of you, and the build you try on it. */
@@ -160,8 +210,8 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       apply = this.apply;
     this.apply = null; // once: a second Prova would need the build mode opened again
     if (!toy || !apply || this.refusal || !apply({ ...this.want })) return null;
-    const verb = toy.motion === ToyMotion.ROLLS ? 'drive' : 'throw',
-      ammo = gunOf(this.want, this.parts) ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '';
+    const verb = VERB_OF[toy.motion],
+      ammo = firersOf(this.want, this.parts).length ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '';
     return `${toy.name}: ${this.pickedName(ToyShelf.BUILDS)}${ammo}. E to ${verb} it.`;
   }
 
@@ -199,9 +249,14 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
     this.setTab(TABS[(i + d + TABS.length) % TABS.length]!.id);
   }
   shelves(): readonly ToyShelf[] {
-    const all = (TABS.find(t => t.id === this.tab) ?? TABS[0]!).shelves;
-    // the ammo only for a build with guns to fire it
-    return gunOf(this.want, this.parts) ? all : all.filter(s => s !== ToyShelf.AMMO);
+    const all = (TABS.find(t => t.id === this.tab) ?? TABS[0]!).shelves,
+      chassis = this.parts.find(p => p.id === this.want[ToySlot.CHASSIS]),
+      isChassis = chassis?.kind === ToyPartKind.CHASSIS,
+      missing = [...MOUNTS.slice(isChassis ? chassis.mounts : 0), ...PYLONS.slice(isChassis ? chassis.pylons : 0)];
+    // the ammo only for a build with guns or pods to fire it; a mount's or a pylon's shelf only on a chassis that has it
+    return all.filter(
+      s => (s !== ToyShelf.AMMO || firersOf(this.want, this.parts).length > 0) && !missing.some(m => m === s),
+    );
   }
   shelfLabel(s: ToyShelf): string {
     return SHELF_LABELS[s];
@@ -219,7 +274,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   pickedName(s: ToyShelf): string {
     if (s === ToyShelf.BUILDS) return this.builds().find(b => sameParts(b.build, this.want))?.name ?? OWN_BUILD_NAME;
     if (s === ToyShelf.AMMO) return AMMOS.find(a => a.id === buildAmmo(this.want))?.name ?? '';
-    return this.parts.find(p => p.id === this.want[s])?.name ?? '';
+    return this.parts.find(p => p.id === this.want[s])?.name ?? (isHanger(s) ? EMPTY_NAME : '');
   }
   changed(s: ToyShelf): boolean {
     const own = this.toy?.build;
@@ -271,6 +326,14 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
         row('Weight', from.massKg, to.massKg, BAR_ROLLING_KG, kg, false),
       ];
     }
+    if (toy.motion === ToyMotion.HOVERS) {
+      const [f, t] = [heliSpecOf(from), heliSpecOf(to)];
+      return [
+        row('Climb', hoverClimbMs(from), hoverClimbMs(to), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
+        row('Top speed', heliTopMs(f) * 3.6, heliTopMs(t) * 3.6, BAR_HOVER_TOP_KMH, n => `${Math.round(n)} km/h`),
+        row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
+      ];
+    }
     const [f, t] = [planeSpecOf(from), planeSpecOf(to)];
     return [
       row('Climb', climbMs(f), climbMs(t), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
@@ -284,8 +347,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   private builds(): NamedBuild[] {
     const toy = this.toy;
     if (!toy) return [];
-    const stock = toy.motion === ToyMotion.ROLLS ? DEFAULT_BUILDS.RC_CAR : DEFAULT_BUILDS.RC_PLANE;
-    return [{ name: STOCK_NAME, build: stock }, ...Object.values(VARIANT_BUILDS)].filter(
+    return [{ name: STOCK_NAME, build: STOCK_OF[toy.motion] }, ...Object.values(VARIANT_BUILDS)].filter(
       b => this.motionOf(b.build) === toy.motion,
     );
   }
@@ -311,15 +373,16 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       return this.builds().map(b => ({
         choice: choice(b.name, this.partsLine(b.build), sameParts(b.build, toy.build), sameParts(b.build, this.want)),
         set: () => {
-          // the ammo picked stays, for a build with guns to fire it
+          // the ammo picked stays, for a build with guns or pods to fire it
           const { ammo } = this.want;
           this.want = { ...b.build };
-          if (ammo && gunOf(b.build, this.parts)) this.want.ammo = ammo;
+          if (ammo && firersOf(b.build, this.parts).length) this.want.ammo = ammo;
         },
       }));
     if (this.shelf === ToyShelf.AMMO) {
-      const gun = gunOf(this.want, this.parts);
-      return AMMOS.filter(a => gun && accepts(gun, a.id) && AMMO_HELP[a.id]).map(a => ({
+      // only what every gun and pod fires, as the build is refused otherwise
+      const firers = firersOf(this.want, this.parts);
+      return AMMOS.filter(a => firers.length && firers.every(f => accepts(f, a.id)) && AMMO_HELP[a.id]).map(a => ({
         choice: {
           ...choice(a.name, AMMO_HELP[a.id] ?? '', buildAmmo(toy.build) === a.id, buildAmmo(this.want) === a.id),
           swatch: a.colours[0],
@@ -330,6 +393,37 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       }));
     }
     const slot = this.shelf;
+    if (isHanger(slot)) {
+      // a mount's guns or a pylon's launchers, and the slot left empty; with no guns or pods left, their ammo goes
+      const isMount = MOUNTS.some(m => m === slot),
+        empty: Choice = {
+          choice: choice(
+            EMPTY_NAME,
+            isMount
+              ? 'Nothing here: lighter, and no gun on this side.'
+              : 'Nothing hangs here: lighter, and no missiles from this side.',
+            !toy.build[slot],
+            !this.want[slot],
+          ),
+          set: () => {
+            const want = { ...this.want };
+            delete want[slot];
+            if (!firersOf(want, this.parts).length) delete want.ammo;
+            this.want = want;
+          },
+        };
+      return [
+        empty,
+        ...this.parts
+          .filter(p => p.kind === (isMount ? ToyPartKind.GUN : ToyPartKind.LAUNCHER))
+          .map(p => ({
+            choice: choice(p.name, partHelp(p), toy.build[slot] === p.id, this.want[slot] === p.id),
+            set: () => {
+              this.want = { ...this.want, [slot]: p.id };
+            },
+          })),
+      ];
+    }
     // a chassis that moves another way would make the toy another toy: not at its stand yet
     return this.parts
       .filter(
@@ -342,14 +436,18 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
         choice: choice(p.name, partHelp(p), toy.build[slot] === p.id, this.want[slot] === p.id),
         set: () => {
           this.want = { ...this.want, [slot]: p.id };
-          // a chassis with fewer mounts takes the guns past them off, rather than refuse the build; with none, their ammo
-          if (p.kind === ToyPartKind.CHASSIS) for (const m of MOUNTS.slice(p.mounts)) delete this.want[m];
-          if (!gunOf(this.want, this.parts)) delete this.want.ammo;
+          // a chassis with fewer mounts or pylons takes the guns and pods past them off, rather than refuse the build;
+          // with no guns or pods, their ammo
+          if (p.kind === ToyPartKind.CHASSIS) {
+            for (const m of MOUNTS.slice(p.mounts)) delete this.want[m];
+            for (const m of PYLONS.slice(p.pylons)) delete this.want[m];
+          }
+          if (!firersOf(this.want, this.parts).length) delete this.want.ammo;
         },
       }));
   }
 
-  // a build's parts, as its row's help: its guns too, when it has any
+  // a build's parts, as its row's help: its guns and pods too, when it has any
   private partsLine(build: ToyBuild) {
     const named = (s: ToySlot) => this.parts.find(p => p.id === build[s])?.name ?? '–',
       guns = MOUNTS.filter(m => build[m]);
@@ -357,6 +455,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       named(ToySlot.CHASSIS),
       named(ToySlot.MOTOR),
       ...(guns.length ? [`${guns.length} × ${named(guns[0]!)}`] : []),
+      ...PYLONS.filter(m => build[m]).map(named),
     ].join(' · ');
   }
 }
@@ -375,5 +474,11 @@ function partHelp(p: ToyPart): string {
   const g = `${Math.round(p.massKg * 1000)} g`;
   if (p.kind === ToyPartKind.MOTOR) return `${p.thrustN} N of thrust · ${g}`;
   if (p.kind === ToyPartKind.GUN) return `${Math.round(1 / p.coolS)} shots a second · ${g}`;
+  if (p.kind === ToyPartKind.LAUNCHER)
+    return `${p.homing ? 'Homing' : 'Straight'} · one every ${p.coolS.toFixed(1)} s · ${g}`;
   return p.wingM2 > 0 ? `${p.wingM2} m² of wing · ${g}` : g;
 }
+
+// whether a shelf is a gun mount's or a pylon's, whose choices are its guns or launchers and leaving it empty
+const isHanger = (s: ToyShelf): s is (typeof MOUNTS)[number] | (typeof PYLONS)[number] =>
+  MOUNTS.some(m => m === s) || PYLONS.some(p => p === s);

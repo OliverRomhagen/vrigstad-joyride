@@ -664,3 +664,75 @@ describe('Input.addControl', () => {
     expect(() => i.addControl({ codes: ['KeyZ'] })).not.toThrow(); // nothing was added
   });
 });
+
+describe('Input: a control that claims keys while it says so', () => {
+  it('takes E from the game’s action and Q from another control while it claims them, and gives them back after', () => {
+    const t = input(),
+      claim = { on: false },
+      log: string[] = [],
+      wheel = t.i.addControl({ codes: ['KeyQ'], press: () => log.push('wheel') }),
+      turn = t.i.addControl({ codes: ['KeyQ', 'KeyE'], claimsWhile: () => claim.on, press: () => log.push('turn') });
+    fire(t.win, 'keydown', { code: 'KeyE' });
+    fire(t.win, 'keyup', { code: 'KeyE' });
+    fire(t.win, 'keydown', { code: 'KeyQ' });
+    fire(t.win, 'keyup', { code: 'KeyQ' });
+    expect(t.calls).toEqual(['action']);
+    expect(log).toEqual(['wheel']);
+    claim.on = true;
+    fire(t.win, 'keydown', { code: 'KeyE' });
+    expect(turn.held).toBe(true);
+    fire(t.win, 'keydown', { code: 'KeyQ' });
+    expect(wheel.held).toBe(false);
+    expect(t.calls).toEqual(['action']); // E pressed nothing of the game's
+    claim.on = false; // the claim ends with E still down: it stays the claimer's until let go
+    fire(t.win, 'keyup', { code: 'KeyE' });
+    fire(t.win, 'keyup', { code: 'KeyQ' });
+    expect(turn.held).toBe(false);
+    expect(log).toEqual(['wheel', 'turn', 'turn']);
+    fire(t.win, 'keydown', { code: 'KeyE' });
+    expect(t.calls).toEqual(['action', 'action']);
+  });
+
+  it('is let go with the other controls, and claims nothing with ctrl, alt or ⌘ held', () => {
+    const t = input(),
+      turn = t.i.addControl({ codes: ['KeyE'], claimsWhile: () => true });
+    fire(t.win, 'keydown', { code: 'KeyE', ctrlKey: true });
+    expect(turn.held).toBe(false);
+    fire(t.win, 'keydown', { code: 'KeyE' });
+    t.i.releaseKeys();
+    expect(turn.held).toBe(false);
+  });
+
+  it('can’t claim a movement key, a menu’s key or one another control claims', () => {
+    const t = input({ keyTaken: code => code === 'KeyP' });
+    expect(() => t.i.addControl({ codes: ['KeyW'], claimsWhile: () => true })).toThrow('KeyW');
+    expect(() => t.i.addControl({ codes: ['KeyP'], claimsWhile: () => true })).toThrow('KeyP');
+    t.i.addControl({ codes: ['KeyE'], claimsWhile: () => true });
+    expect(() => t.i.addControl({ codes: ['KeyE'], claimsWhile: () => true })).toThrow('KeyE');
+    expect(() => t.i.addControl({ codes: ['KeyE'] })).toThrow('KeyE'); // the game's own still
+  });
+});
+
+describe('Input: a claimed key’s repeats', () => {
+  it('go on to whoever the press went to, however the claim changes while it is held', () => {
+    const t = input(),
+      claim = { on: false },
+      wheel = t.i.addControl({ codes: ['KeyQ'] }),
+      turn = t.i.addControl({ codes: ['KeyQ', 'KeyE'], claimsWhile: () => claim.on });
+    // E pressed to take a toy's remote, which starts the claim: its repeats press nothing, as the action's don't
+    fire(t.win, 'keydown', { code: 'KeyE' });
+    claim.on = true;
+    fire(t.win, 'keydown', { code: 'KeyE', repeat: true });
+    expect(turn.held).toBe(false);
+    expect(t.calls).toEqual(['action']);
+    fire(t.win, 'keyup', { code: 'KeyE' });
+    // Q held to turn, the claim ends (the remote put down with F): its repeats stay the claimer's, not the wheel's
+    fire(t.win, 'keydown', { code: 'KeyQ' });
+    claim.on = false;
+    fire(t.win, 'keydown', { code: 'KeyQ', repeat: true });
+    expect(turn.held).toBe(true);
+    expect(wheel.held).toBe(false);
+    fire(t.win, 'keyup', { code: 'KeyQ' });
+    expect(turn.held).toBe(false);
+  });
+});

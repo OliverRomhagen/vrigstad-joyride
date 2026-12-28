@@ -17,9 +17,9 @@ async function expectWebGL(page) {
   expect(await page.evaluate(() => document.getElementById('gl').getContext('2d'))).toBeNull();
 }
 
-// Starts on the kiosk lucka's ring (KIOSK in src/game/places.ts: x -13, z 25.5 + counterZ 2.3, reached from 2.2 m), so the
+// Starts on the ring at the kiosk's lucka (kioskPoint in src/game/places.ts, in Torggrillen; reached from 2.2 m), so the
 // kiosk tests don't walk there, a walk that depends on how many frames a slow runner draws (#481).
-const KIOSK_LUCKA_URL = '/play/?at=-13,28.5';
+const KIOSK_LUCKA_URL = '/play/?at=-15.6,53.5';
 
 const state = async page => {
   await hookReady(page);
@@ -160,9 +160,9 @@ test.describe('game (index.html)', () => {
 
   test('a jump against the parked Volvo pulls you up onto it, and you stand on it (#451)', async ({ page }) => {
     const errors = watchErrors(page);
-    // the Volvo parked by Torget stands at (-1.9, 33.1), nose at 0.6 rad: start at its right side, where the push out of
+    // the Volvo parked by Torget stands at (-5.6, 35.3), nose at 1.77 rad: start at its right side, where the push out of
     // cars leaves you against it, so a jump alone climbs it, with no run-up to time at software WebGL's frame rate
-    await page.goto('/play/?at=-1.08,33.67,-0.97,0.3');
+    await page.goto('/play/?at=-5.8,36.28,0.2,0.3');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     await pressStart(page);
@@ -228,13 +228,14 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('starts you on the roof of the house by Torget with ?at= (#1526)', async ({ page }) => {
+  test('starts you on the church tower with ?at= (#1526, #225)', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-20.6,52.5,0.6,0.5');
+    await page.goto('/play/?at=-353,-19,0.6,0.5');
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     await expectWebGL(page);
     const s = await state(page);
-    expect(s.floor).toBeGreaterThan(2); // up on its roof, not on the ground
+    // up on the spire of the hand-built church, not on the ground or the plain roof the map's building would have
+    expect(s.floor).toBeGreaterThan(30);
     expect(s.y).toBeCloseTo(s.floor, 5);
     expect(errors).toEqual([]);
   });
@@ -606,7 +607,6 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
     await page.goto('/play/?lab=webgpu');
-    // a renderer that fails to start only warns and the page draws with WebGLRenderer, so wait for the WebGPU one.
     // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
     // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
@@ -662,7 +662,7 @@ test.describe('game (index.html)', () => {
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-12,50.5,-1.57,0.3'); // in Lillebror's ring by the red house's hedge, in front of him, facing him; no ?dev: gateways are for every player
+    await page.goto('/play/?at=-27.5,54.7,1.76,0.3'); // in Lillebror's ring behind Torggrillen, in front of him, facing him; no ?dev: gateways are for every player
     await pressStart(page);
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");
@@ -686,8 +686,8 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // the night heist (#1722): the console lines its mode will run once the lab graduates hold the night and put you by
-  // the kiosk, and the heist starts with its two patrols
+  // the night heist (#1722): the console lines its mode will run once the lab graduates hold the night and put you on
+  // Torget, and the heist starts with its two patrols
   test('?lab=heist with the night held at its start starts the night heist, with its patrols out and its objective shown', async ({
     page,
   }) => {
@@ -1036,7 +1036,7 @@ test.describe('game (index.html)', () => {
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&cmd=give pickadoll&at=-18.03,45.7,3.14,0.3&time=12&cycle=off'); // a metre north of it, looking south at it, with a weapon too
+    await page.goto('/play/?dev&cmd=give pickadoll&at=-18.03,46.5,3.14,0.3&time=12&cycle=off'); // a metre north of it, looking south at it, with a weapon too
     await pressStart(page);
     await expect.poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 }).toBe('ETake the shovel');
     expect(await state(page)).toMatchObject({ held: null, owned: { pickadoll: 1 } });
@@ -1168,7 +1168,7 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).activeVehicle.wheels).toHaveLength(4);
     const parked = await state(page);
     await page.keyboard.down('KeyW');
-    await page.keyboard.down('KeyD');
+    await page.keyboard.down('KeyA'); // left, towards the houses along the square: to the right is a gap a car gets through
     await expect
       .poll(async () => (await state(page)).activeVehicle.wheels.slice(0, 2).some(w => Math.abs(w.steer) > 0.001))
       .toBe(true);
@@ -1179,7 +1179,7 @@ test.describe('game (index.html)', () => {
       })
       .toBeGreaterThan(2);
     await page.keyboard.up('KeyW');
-    await page.keyboard.up('KeyD');
+    await page.keyboard.up('KeyA');
     const {
       activeVehicle: { wheels },
     } = await state(page);
@@ -1192,7 +1192,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
 
-    // Held straight on, the Volvo soon hits something hard enough to dent it: traffic crossing Torget, or the house past it.
+    // Held straight on, the Volvo soon hits something hard enough to dent it: traffic crossing Torget, or the house 30 m past it.
     await page.keyboard.down('KeyW');
     // At least 0.5, so the bar, which shows the damage rounded, reads 1 or more: a glancing hit can dent it by less.
     await expect
@@ -1352,7 +1352,7 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ x, z });
 
     expect(await state(page)).toMatchObject({ menuTab: 'help' }); // the first time it opens on Help (#1471)
-    // About names the renderer: never WebGLRenderer, which draws only when the WebGPU renderer fails to start
+    // About names the renderer's backend
     await expect(page.locator('#pause-about dd').first()).toHaveText(/^(WebGPU|WebGL 2 \(WebGPU fallback\))$/);
     // and below it the intro card's credits, with the map's attribution, which must stay visible
     await expect(page.locator('#pause-about + .fine a[href*="openstreetmap.org"]')).toBeAttached(); // About isn't the tab shown
@@ -1696,7 +1696,7 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     // at the knock spot behind the kiosk (BACK_KNOCK_AT in src/game/kiosk-back-hatch.ts), facing its back wall
     // ?lab=kiosk-keeper is the flag it had in the lab: it shows up as no experiment, and the keeper is there with or without it
-    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-13,23.7,3.14,0.1');
+    await page.goto('/play/?lab=kiosk-keeper&time=18.5&cycle=off&at=-25.2,51.7,1.76,0.1');
     await pressStart(page);
     expect((await state(page)).lab).toEqual([]);
     expect((await state(page)).kioskKeeper.shutterDown).toBe(1);
@@ -2290,18 +2290,34 @@ test.describe('game (WebGL context loss)', () => {
 test.describe('map (play/map.html)', () => {
   test('loads with no console errors and draws the map with the WebGPU renderer', async ({ page }, testInfo) => {
     const errors = watchErrors(page);
-    // a renderer that fails to start only warns and the map draws with WebGLRenderer; the WebGPU one says what it draws on
-    // (its WebGL 2 fallback in CI's software rendering)
+    // the renderer says what it draws on (its WebGL 2 fallback in CI's software rendering)
     const drawsOn = page.waitForEvent('console', m =>
       /^WebGPU renderer draws the map on (webgpu|webgl2)\b/.test(m.text()),
     );
     await page.goto('/play/map.html');
-    await drawsOn;
+    const drewOn = (await drawsOn).text();
     await expectWebGL(page);
     // A place label only gets a screen position once a frame has been drawn with the camera.
     await expect(page.locator('#labels .lbl', { hasText: /^Torget$/ })).toHaveAttribute('style', /translate/);
     await page.screenshot({ path: testInfo.outputPath('map.png') });
     expect(errors).toEqual([]);
+    // a lost context shows the message alone, as in the game (#823), and a restored one reloads the map. Checked after
+    // the errors above: three logs a console error of its own when it loses the context. Only the WebGL 2 fallback's
+    // context can be lost by hand, as the game's test does; a lost WebGPU device reloads the page instead
+    expect(drewOn).toMatch(/ on webgl2\b/);
+    await page.evaluate(() => {
+      window.__lostContextMarker = true;
+      window.__loseContext = document.getElementById('gl').getContext('webgl2').getExtension('WEBGL_lose_context');
+      window.__loseContext.loseContext();
+    });
+    await expect(page.locator('#fail')).toContainText('graphics were interrupted');
+    await expect(page.locator('#ui')).toBeHidden();
+    await expect(page.locator('#labels')).toBeHidden(); // the place labels would float over the message
+    const reloaded = page.waitForEvent('load');
+    await page.evaluate(() => window.__loseContext.restoreContext());
+    await reloaded;
+    await expect(page.locator('#fail')).toBeHidden();
+    expect(await page.evaluate(() => window.__lostContextMarker)).toBeUndefined();
   });
 
   // the wiki's place pages embed the map this way: a small frame over Slättsjön, with only the map and its credit

@@ -16,10 +16,18 @@ import {
   WALL_TOUCH_M,
 } from './player';
 import type { Afterimage } from './render/afterimage';
-import { KID_SCALE } from './render/lillebror-body';
 import { NEON, type SneakerTracks } from './render/sneaker-tracks';
 import { Move } from './sim/items';
-import { LILLEBROR, newLillebror, paceLillebror, settleLillebror, stepWall, WallRun, wallRun } from './sim/lillebror';
+import {
+  KID_SCALE,
+  LILLEBROR,
+  newLillebror,
+  paceLillebror,
+  settleLillebror,
+  stepWall,
+  WallRun,
+  wallRun,
+} from './sim/lillebror';
 
 /** a step that moves him further than this was no move of his own, but getting out of a car or another jump of place (m) */
 const MOVED_M = 5;
@@ -122,6 +130,11 @@ export class LillebrorLab {
     this.sizeNow = this.sizeNow < want ? Math.min(want, this.sizeNow + step) : Math.max(want, this.sizeNow - step);
     this.g.size(this.sizeNow);
     this.meter.show(this.state.charges / LILLEBROR.CHARGES, this.g.busy);
+  }
+
+  /** His size now, as a share of a grown-up's: KID_SCALE on foot, easing to 1 on the bike. */
+  get sizeK() {
+    return this.sizeNow;
   }
 
   private has(move: Move) {

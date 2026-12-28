@@ -52,10 +52,12 @@ export function stepKnockdown(k: Knockdown, p: { x: number; z: number }, dt: num
   k.t += dt;
 }
 
-/** How far over you are, 0 standing to 1 flat: going over fast, lying, getting up. */
-export function downShare(k: Readonly<Knockdown>): number {
-  const { FALL_S, DOWN_S, RISE_S } = KNOCKDOWN,
-    t = k.t;
+/**
+ * How far over you are, 0 standing to 1 flat: going over fast, lying, getting up. At `t` s since you went over, by
+ * default now; a frame drawn between two steps asks for a moment before the last step's.
+ */
+export function downShare(k: Readonly<Knockdown>, t = k.t): number {
+  const { FALL_S, DOWN_S, RISE_S } = KNOCKDOWN;
   if (!(t < TOTAL_S)) return 0;
   if (t < FALL_S) return easeOut(t / FALL_S);
   if (t < FALL_S + DOWN_S) return 1;

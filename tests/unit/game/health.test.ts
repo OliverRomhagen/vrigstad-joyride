@@ -22,7 +22,6 @@ import {
   runOverHurt,
   smokeLevel,
   topSpeedShare,
-  wakeSpot,
   wrecked,
 } from '#game/health';
 import { noMods, UPGRADES } from '#game/sim/upgrades';
@@ -180,24 +179,6 @@ describe('crashes', () => {
     expect(crashCars(0, HARD_MS, a, null)).toEqual([{ car: a, wrecked: false, smokeUp: true }]); // 40 → 85: black smoke
     expect(crashCars(1, HARD_MS, a, null)).toEqual([{ car: a, wrecked: true, smokeUp: false }]);
     expect(crashCars(2, HARD_MS, a, null)).toEqual([{ car: a, wrecked: false, smokeUp: false }]); // already wrecked
-  });
-});
-
-describe('waking up after a knock-out', () => {
-  const home = { x: 0, z: 0 };
-  const places = [
-    { x: 100, z: 0, kind: 'safe', name: 'Storgatan' },
-    { x: 30, z: 0, kind: 'kiosk', name: 'Kiosken' },
-    { x: -60, z: 0, kind: 'safe', name: 'Torggatan' },
-  ];
-
-  it('comes to at the nearest safehouse when it is nearer than home', () => {
-    expect(wakeSpot(90, 0, home, places)).toBe(places[0]);
-    expect(wakeSpot(-50, 0, home, places)).toBe(places[2]);
-  });
-
-  it('comes to at home when that is nearer, even with a kiosk closer still', () => {
-    expect(wakeSpot(25, 0, home, places)).toBe(home);
   });
 });
 

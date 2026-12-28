@@ -12,6 +12,7 @@ import {
   knockbackOf,
   knocksDown,
   MUZZLE_M,
+  muzzleAboveFeetM,
   newHit,
   onHead,
   SCATTER_LOB_M,
@@ -30,6 +31,8 @@ import {
   WeaponId,
 } from '#game/sim/shots';
 
+// a push this much under a line is under it, and far less than any retune of the line would move it (N·s)
+const PUSH_EPSILON_NS = 0.01;
 const PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 const T = { lengthM: 4.6, widthM: 1.8 };
 
@@ -670,6 +673,13 @@ describe('a knock', () => {
     expect(knocksDown(push(WeaponId.MINIGUN))).toBe(false);
     expect(knocksDown(push(WeaponId.ALGSTUDSARE))).toBe(true);
   });
+
+  // a made-up shot's push, not a real gun's, so taking a gun out can't leave the line untested (#2468); the line is
+  // written out, not read from the module, so moving it fails this
+  it('sits people down from 100 N·s, and not from just under it', () => {
+    expect(knocksDown(100 - PUSH_EPSILON_NS)).toBe(false);
+    expect(knocksDown(100)).toBe(true);
+  });
 });
 
 describe('Tysta Tora, Kaparen’s rifle', () => {
@@ -689,11 +699,44 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
   });
 });
 
+describe('where a shot leaves a shooter', () => {
+  it('leaves a grown-up at the shoulder, and a smaller body at its own, lower shoulder', () => {
+    expect(muzzleAboveFeetM(1)).toBe(MUZZLE_M);
+    // EPA-lillebror on foot, drawn at 0.66 of a grown-up (KID_SCALE): his gun 0.46 m lower, at his own drawn shoulder
+    expect(muzzleAboveFeetM(0.66)).toBeCloseTo(0.891);
+    expect(muzzleAboveFeetM(0.66)).toBeLessThan(MUZZLE_M);
+  });
+});
+
 describe('shotsHome', () => {
   const indexOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id);
 
   it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
     expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
     expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
+  });
+});
+
+describe('a missile from an RC toy (its own homing and motor)', () => {
+  // a pickadoll shot fired east from 3 m up, slowly, as a toy's missile leaves
+  const missile = (over: Partial<Shot> = {}): Shot => ({ ...shot(), x: 0, y: 3, z: 0, vx: 20, vy: 0, vz: 0, ...over });
+  const open = world({ collide: () => false });
+
+  it('flies level while its motor burns, then falls as a shot does', () => {
+    const m = missile({ burnS: 1 }),
+      out = newHit();
+    for (let i = 0; i < 54; i++) stepShot(m, 1 / 60, open, out);
+    expect(m.y).toBeCloseTo(3, 5);
+    expect(m.vy).toBe(0);
+    for (let i = 0; i < 12; i++) stepShot(m, 1 / 60, open, out);
+    expect(m.vy).toBeLessThan(0);
+  });
+
+  it('homes on its own spec, though its weapon’s shots don’t', () => {
+    const someone = world({ collide: () => false, people: [{ x: 30, z: 6, scale: 1 }] }),
+      homing = { turnRadS: 2.5, coneRad: 0.5, reachM: 80, armedM: 3 };
+    expect(shotsHome(PICKADOLL)).toBe(false);
+    expect(fly(missile({ burnS: 3, homing }), someone)).toMatchObject({ kind: 'person', target: 0 });
+    expect(fly(missile({ burnS: 3 }), someone)).not.toMatchObject({ kind: 'person' });
   });
 });

@@ -21,7 +21,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
   const hands = { free: true, armed: false }; // what you hold, when they aren't free, is a weapon or a tool
   const deps: CatDeps = {
     // only what the cats touch; a real index needs the map data
-    buildings: { collide, grid: new Map(), footprints: [] } as unknown as BuildingIndex,
+    buildings: { collide, footprintsAt: () => undefined, footprints: [] } as unknown as BuildingIndex,
     inWater: water,
     bounds: [-1100, -1100, 1100, 1100],
     coarse: false,
@@ -32,7 +32,7 @@ export function colony(water: (x: number, z: number) => boolean = () => false, c
     player,
     keys,
     joy: { on: false },
-    kmenu: { hidden: true },
+    plateOpen: false,
     get inCar() {
       return drive.inCar;
     },

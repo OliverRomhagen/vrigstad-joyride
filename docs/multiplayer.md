@@ -145,7 +145,7 @@ accepted among friends. A later fix is the hitter sending "I hit you this hard".
 - **Hello**, once, from a guest to the host: the protocol version, the build, and a hash of the world as it was
   built (each parked car's type and place, and the match settings). On any mismatch the host refuses and says which
   side is older: an older guest is told to reload, and a newer guest is told the host must reload, which ends the
-  room. Pages deploys on every merge to `main`, so a host on yesterday's build will meet a guest on today's. A
+  room. Pages deploys `main` once its smoke tests pass, many times a day, so a host on yesterday's build will meet a guest on today's. A
   matching build isn't enough on its own: a URL setting such as `?vehicle=` changes the parked cars under the same
   ids. The match settings travel in the invite or room link, so the guest builds its world with them before it
   hashes it.
@@ -473,6 +473,14 @@ ignore them: trusted among friends, as cars are. The other way round, a changed 
 without ever missing; then only the cap of 14 hits a second bounds it, which downs a plane within range in about
 3.3 s. The shooter hears it downed a plane only if it hit that plane in the last 4 s, so a forged `downedBy` shows
 nothing. Toy shots hurt nobody else: a toy's pang wears only planes.
+
+**RC helicopters** (with lab rc, #2089; `src/game/net/toys.ts`, `remote-toys.ts`). A player's helicopter rides their
+toys' snapshots as `heli`, as the plane does: where it is, its tilt, its guns' tilt (`aim`), its rotor, whether it lies
+broken, running counts of its guns' `shots` and its `missiles`, and which kind of missile is picked (`home`). The
+others fire as many shots and missiles from where they draw it, from the same pods in turn and each the colour it is
+on its owner's screen (`toyShotSeed`, with a stream of its own for each, so none match the plane's). A homing missile
+locks on to what each screen has ahead of it. Nothing hits a helicopter yet, and its shots count as no hits on
+planes: the fights are between planes. A tab from before it travelled sends no `heli`, and is still taken.
 
 ### Across two computers: the `webrtc` connector
 

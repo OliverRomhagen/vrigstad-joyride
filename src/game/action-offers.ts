@@ -79,7 +79,15 @@ export interface ActionOffersDeps {
   } | null;
   readonly remote?: Pick<
     RcLab,
-    'steering' | 'prompt' | 'plate' | 'rangePrompt' | 'buildPrompt' | 'press' | 'pressFromRange' | 'nearM'
+    | 'steering'
+    | 'prompt'
+    | 'putDownKey'
+    | 'plate'
+    | 'rangePrompt'
+    | 'buildPrompt'
+    | 'press'
+    | 'pressFromRange'
+    | 'nearM'
   > | null;
   readonly gateway?: { readonly offer: Offer | null; press(): boolean } | null;
   readonly rangeTable?: { readonly offer: Offer | null } | null; // a gun on the range's weapon table in reach: E borrows it
@@ -192,7 +200,7 @@ export function actionOffers(
         // what Space (and Shift, for the helicopter) does with the toy, after the controls' toast has gone
         const notes = [keys(r.plate?.brake ?? '', GAME_KEY.BRAKE.LABEL)];
         if (r.plate?.down) notes.push(keys(r.plate.down, GAME_KEY.RUN.LABEL));
-        return { label: r.prompt, run: 'remote', notes };
+        return { label: r.prompt, run: 'remote', notes, key: r.putDownKey };
       },
     },
     { rank: INTERACTION_RANK.RANGE_TABLE, reaches: true, offer: () => g.rangeTable?.offer ?? null },

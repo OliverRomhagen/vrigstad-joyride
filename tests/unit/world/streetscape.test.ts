@@ -16,9 +16,9 @@ import {
   type WorldData,
 } from '#world/data';
 import { Heightfield } from '#world/heightfield';
-import { ParkingMesh, parkingSurfaces } from '#world/mesh/parking-mesh';
+import { ParkingMesh, parkingSurfaces, splitAtTerrain } from '#world/mesh/parking-mesh';
 import { SidewalkMesh } from '#world/mesh/sidewalk-mesh';
-import { polygonArea, segmentDistance } from '#world/polygon';
+import { pointInPolygon, polygonArea, segmentDistance } from '#world/polygon';
 import { resample, ribbonEdges } from '#world/polyline';
 import { RoadNetwork, ribbonLiftM, roadLiftM } from '#world/roads';
 import {
@@ -458,6 +458,23 @@ describe('buildStreetscape: parking', () => {
     }
   });
 
+  it('leaves the surface out under what is laid on top of it, which lies at the same height', () => {
+    // paving that is not convex, half over the lot's west edge: 5 × 30 m and 10 × 10 m of it on the lot
+    const paving = { i: 0, p: [-35, -15, -25, -15, -25, -5, -15, -5, -15, 5, -25, 5, -25, 15, -35, 15] },
+      over = { ...paving, k: ParkingKind.SURFACE, sf: Surface.PAVING, forecourt: true as const },
+      { data, heightfield, layout } = build({ pa: [lot, over] });
+    const area = { [Surface.ASPHALT]: 0, [Surface.PAVING]: 0 } as Record<number, number>;
+    const soup = parkingSurfaces(layout, data, heightfield);
+    [...triangles(soup)].forEach(({ v, part }, t) => {
+      if (part !== Part.PARKING) return;
+      area[soup.surface[t]] += normal(v)[1] / 2;
+      const [x, , z] = centroid(v);
+      if (soup.surface[t] === Surface.ASPHALT) expect(pointInPolygon(over.p, x, z)).toBe(false);
+    });
+    expect(area[Surface.PAVING]).toBeCloseTo(300 + 100, 6);
+    expect(area[Surface.ASPHALT]).toBeCloseTo(60 * 40 - 100 - (150 + 100), 6);
+  });
+
   it('infers a stall layout on a hard lot, none on gravel, and uses mapped spaces when there are some', () => {
     const asphalt = build({ pa: [lot] }).layout.lots[0];
     expect(asphalt.stallSource).toBe('inferred');
@@ -480,6 +497,51 @@ describe('buildStreetscape: parking', () => {
     for (let t = 0; t < out.length; t += 6) a += polygonArea(out.slice(t, t + 6));
     expect(a).toBeCloseTo(polygonArea(tri), 6);
     expect(out.length / 6).toBeGreaterThan(8);
+  });
+
+  it("cuts along a refined cell's own triangles", () => {
+    const grid = {
+      nx: 3,
+      nz: 3,
+      sampleCoordX: (i: number) => 100 * i,
+      sampleCoordZ: (j: number) => 100 * j,
+      cellDetail: (i: number, j: number) => (i === 1 && j === 0 ? 4 : 0),
+    };
+    const tri = [20, 10, 190, 20, 110, 130];
+    const out = cutToTerrain(tri, grid);
+    let a = 0;
+    for (let t = 0; t < out.length; t += 6) {
+      const piece = out.slice(t, t + 6);
+      a += polygonArea(piece);
+      const [x, z] = [0, 1].map(o => [0, 2, 4].map(k => piece[k + o]));
+      if (Math.min(...x) < 100 - 1e-9 || Math.max(...z) > 100 + 1e-9) continue;
+      // in the refined cell every piece lies in one of its 25 m triangles
+      for (const c of [x, z, x.map((u, k) => u + z[k])])
+        expect(Math.floor(Math.min(...c) / 25 + 1e-6)).toBeGreaterThanOrEqual(
+          Math.ceil(Math.max(...c) / 25 - 1e-6) - 1,
+        );
+    }
+    expect(a).toBeCloseTo(polygonArea(tri), 6);
+  });
+
+  it('splits an edge at the finer triangles of a refined cell only, and stays inside the grid', () => {
+    const grid = {
+      nx: 3,
+      nz: 3,
+      sampleCoordX: (i: number) => 100 * i,
+      sampleCoordZ: (j: number) => 100 * j,
+      cellDetail: (i: number, j: number) => {
+        if (i < 0 || j < 0 || i > 1 || j > 1) throw new Error(`no cell ${i}, ${j}`);
+        return i === 1 && j === 0 ? 4 : 0;
+      },
+    };
+    const along = (z: number, x0: number, x1: number) => splitAtTerrain(x0, z, x1, z, grid).map(([x]) => Math.round(x));
+    // the plain cell: its corners' line and its diagonal
+    expect(along(110, 0, 100)).toEqual([0, 90, 100]);
+    // the refined one: every 25 m, and its diagonals where x + z is a multiple of 25
+    expect(along(10, 100, 200)).toEqual([100, 115, 125, 140, 150, 165, 175, 190, 200]);
+    // along the grid's own edges and past them
+    for (const z of [-20, 0, 200, 230]) expect(along(z, -30, 240).length).toBeGreaterThan(2);
   });
 
   it('cuts along the rows of a grid whose rows start elsewhere than its columns', () => {
@@ -528,6 +590,20 @@ describe('StreetscapeIndex', () => {
     expect(index.laidWithAt(3, z)).toBe(sidewalk);
     expect(index.laidWithAt(65, 65)).toBe(Surface.ASPHALT);
     expect(index.laidWithAt(3, 0)).toBeNull();
+  });
+
+  it('says a car park’s own surface, and the later one’s where two lie on each other, as they are drawn', () => {
+    const area = (half: number, sf: Surface) => ({
+      i: 0,
+      p: square(0, 0, half),
+      sf,
+      k: ParkingKind.SURFACE,
+      forecourt: true as const,
+    });
+    const { layout, data, heightfield } = build({ pa: [area(20, Surface.SETTS), area(5, Surface.PAVING)] });
+    const ix = new StreetscapeIndex(layout, data, heightfield);
+    expect(ix.laidWithAt(15, 0)).toBe(Surface.SETTS);
+    expect(ix.laidWithAt(0, 0)).toBe(Surface.PAVING);
   });
 });
 
