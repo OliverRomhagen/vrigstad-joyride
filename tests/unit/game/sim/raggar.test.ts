@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { partsFor } from '#game/sim/car-parts';
 import { DECAL_ORDER, DECALS, FRESH_COLOURS, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
-import { newPoliceEyes, stepPoliceEyes } from '#game/sim/police-sight';
+import { fillPoliceEye, newPoliceEyes, stepPoliceEyes } from '#game/sim/police-sight';
 import {
   fullPointsFor,
   GLANCE_BASE_M,
@@ -13,6 +13,7 @@ import {
   raggarOf,
   recognitionK,
 } from '#game/sim/raggar';
+import { newEye, SightPose } from '#game/sim/senses';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
@@ -98,7 +99,18 @@ describe('what a high rating does', () => {
     expect(recognitionK(10)).toBeGreaterThan(1.3);
     const fill = (raggar: number) => {
       const eyes = newPoliceEyes();
-      stepPoliceEyes(eyes, { x: 0, z: 0, h: 0 }, { x: 0, z: -10 }, 0, 1, 0, 0.1, null, () => true, raggar);
+      stepPoliceEyes(
+        eyes,
+        fillPoliceEye(newEye(), { x: 0, z: 0, h: 0 }, 0),
+        { x: 0, z: -10, baseY: 0, pose: SightPose.STANDING },
+        0,
+        1,
+        0,
+        0.1,
+        null,
+        () => true,
+        raggar,
+      );
       return eyes.suspicion;
     };
     expect(fill(10)).toBeCloseTo(fill(0) * recognitionK(10), 5);

@@ -86,6 +86,7 @@ import {
   type Shooter,
   stepRecoil,
 } from './sim/recoil';
+import { NOISE_RADIUS_M, NoiseKind, NoiseSource, type Noises } from './sim/senses';
 import { countsForBest } from './sim/shooting-gallery';
 import { fellsTarget, TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
@@ -99,6 +100,7 @@ import {
   flightPath,
   gunAt,
   HitKind,
+  heardAsShot,
   knocksDown,
   muzzleAboveFeetM,
   newHit,
@@ -455,6 +457,7 @@ export interface PickadollDeps {
   gunLook?(weapon: WeaponId | null, build?: GunBuild): GunLook | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
   sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile'>; // what firing, landing and hitting sound like (#512)
+  noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -2329,6 +2332,14 @@ export class Pickadoll {
     }
     this.fired++;
     this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
+    if (heardAsShot(weapon))
+      this.g.noises?.raise(
+        this.muzzle.x,
+        this.muzzle.z,
+        NOISE_RADIUS_M[NoiseKind.SHOT],
+        NoiseKind.SHOT,
+        NoiseSource.PLAYER,
+      );
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
     const kick = kickOf(weapon),
       last = this.shots[this.shots.length - 1];

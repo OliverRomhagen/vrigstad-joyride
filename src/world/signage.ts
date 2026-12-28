@@ -545,9 +545,13 @@ export function planSigns(
     byBuilding.set(p.b, [...(byBuilding.get(p.b) ?? []), pi]);
   });
   const streetOf = doorStreets(data, roads), // the street each door faces, as the render code asks it
-    planned: ((names: ReadonlyMap<number, SignName>) => void)[] = [],
-    signed: { id: number; word: TradeWord }[] = [],
-    signs: Sign[] = [];
+    planned: ((
+      names: ReadonlyMap<number, SignName>,
+      gone: ReadonlySet<number>,
+      signs: Sign[],
+      dropped: number[],
+    ) => void)[] = [],
+    signed: { id: number; word: TradeWord }[] = [];
   let bi = -1;
   forEachBuilding(data, heightfield, shape => {
     bi++;
@@ -581,8 +585,9 @@ export function planSigns(
     const slot = facade.len / chosen.length,
       building = bi;
     // placed once every building's signs are chosen: only those take one of their trade's few names (signNames)
-    planned.push(names =>
+    planned.push((names, gone, signs, dropped) =>
       chosen.forEach((c, k) => {
+        if (gone.has(c.p.i)) return;
         // what the lettering needs, never past its slot
         const { text, small = null } = names.get(c.p.i) ?? { text: c.sign.text },
           look = signLook(c.p, c.sign.style),
@@ -594,7 +599,10 @@ export function planSigns(
           wanted = (letters + SIGN_PAD_H + beside) * h;
         const w = Math.max(SIGN_MIN_W_M, Math.min(slot - SIGN_MARGIN_M, wanted));
         const place = clear(slot * k, slot * (k + 1), slot * (k + 0.5), w, bottom, h);
-        if (!place) return;
+        if (!place) {
+          dropped.push(c.p.i);
+          return;
+        }
         const { along, y0, hh } = place;
         signs.push({
           poi: c.pi,
@@ -613,9 +621,18 @@ export function planSigns(
       }),
     );
   });
-  const names = new Map([...signNames(signed), ...stationNames(pois)]); // a station is named whether or not its wall is signed
-  for (const place of planned) place(names);
-  return signs;
+  // A sign the door check leaves out (doorClearance) gives its name back: name the rest again and place them again. A
+  // new name changes a sign's width, so another may drop; it stays out too, so each round leaves out more and it ends.
+  const stations = stationNames(pois), // a station is named whether or not its wall is signed
+    gone = new Set<number>();
+  for (;;) {
+    const names = new Map([...signNames(signed.filter(s => !gone.has(s.id))), ...stations]),
+      signs: Sign[] = [],
+      dropped: number[] = [];
+    for (const place of planned) place(names, gone, signs, dropped);
+    if (!dropped.length) return signs;
+    for (const id of dropped) gone.add(id);
+  }
 }
 
 /**

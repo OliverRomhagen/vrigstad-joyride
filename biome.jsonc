@@ -158,6 +158,7 @@
         "!src/game/shooting-gallery.ts",
         "!src/game/arena-plate.ts",
         "!src/game/heist-hud.ts",
+        "!src/game/sense-debug.ts",
         "!src/game/conny-lab.ts",
         "!src/game/move-meter.ts",
         "!src/game/lillebror-lab.ts",
