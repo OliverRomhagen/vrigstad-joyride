@@ -108,8 +108,8 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
     showcase: true,
   },
-  // the arena east of the range: the village switched off around it, and Halmgubben, the first fighter, to shoot until
-  // he's utslagen; walking off its grounds brings the village back. Each arena mode lays out one of its stages
+  // the arena north-west of the range: the village switched off around it, and Halmgubben, the first fighter, to shoot
+  // until he's utslagen; walking off its grounds brings the village back. Each arena mode lays out one of its stages
   // (sim/arena-stages.ts), which are plain data
   {
     name: 'arena',
