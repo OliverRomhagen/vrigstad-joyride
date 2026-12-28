@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { showSetupFailure } from '#game/ui/setup-failure';
+import { LOADING_ATTR, showSetupFailure } from '#game/ui/setup-failure';
 
-// the game page's elements it touches, as plain objects: Start is held (data-loading) until the setup is done
+// the game page's elements it touches, as plain objects: Start is held (LOADING_ATTR) until the setup is done
 function page(loading: boolean) {
   const el = (attrs: string[] = []) => ({
     hidden: false,
@@ -12,7 +12,7 @@ function page(loading: boolean) {
     fail: el(),
     ui: el(),
     intro: el(),
-    go: el(loading ? ['data-loading'] : []),
+    go: el(loading ? [LOADING_ATTR] : []),
   };
   els.fail!.hidden = true;
   vi.stubGlobal('document', { getElementById: (id: string) => els[id] ?? null });
