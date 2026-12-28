@@ -295,4 +295,11 @@ function place(out: BodyPose, limbs: BodyPose, at: THREE.Vector3, yaw: number) {
     out.limbs[i]!.copy(limbs.limbs[i]!);
     out.reach[i] = limbs.reach[i]!;
   }
+  // crouched as you went for the door (loop.ts): legs shortened and turned back under a hunch that the body here
+  // doesn't keep, so at the door and in the seat they are put straight and whole
+  if (limbs.reach[0]! < 1)
+    for (let i = 0; i < 2; i++) {
+      out.limbs[i]!.identity();
+      out.reach[i] = 1;
+    }
 }

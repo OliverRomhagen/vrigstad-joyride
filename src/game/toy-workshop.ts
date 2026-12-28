@@ -145,6 +145,13 @@ export interface ToyOnStand {
 export interface ToyWorkshopDeps {
   /** The part catalogue; a test passes its own. */
   parts?: readonly ToyPart[];
+  /** Your own builds (toy-builds-store.ts), shelved after the ready-made ones; none when left out. */
+  ownBuilds?(): readonly NamedBuild[];
+  /**
+   * Keeps a build Prova put on a toy that is none of the shelf's, as one of yours: the build as kept, and whether it lasts
+   * past this visit (false while the browser refuses to save it), or null
+   */
+  keepOwn?(build: ToyBuild): { readonly build: NamedBuild; readonly kept: boolean } | null;
 }
 
 type Choice = { choice: WorkshopChoice; set(): void };
@@ -157,9 +164,17 @@ const firersOf = (build: ToyBuild, parts: readonly ToyPart[]) =>
     .filter(p => p !== undefined);
 const kg = (n: number) => `${n.toFixed(2)} kg`;
 
+/**
+ * The one shelf build that is `build`: the one with its parts and its ammo, as the store keeps them apart, else the
+ * first with its parts, for a stock build with other ammo that isn't kept as one of yours.
+ */
+const matchOf = (builds: readonly NamedBuild[], build: ToyBuild) =>
+  builds.find(b => sameBuild(b.build, build)) ?? builds.find(b => sameParts(b.build, build));
+
 /** The build mode's state: the toy in front of you, and the build you try on it. */
 export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   private readonly parts: readonly ToyPart[];
+  private readonly g: ToyWorkshopDeps;
   private toy: ToyOnStand | null = null; // the toy it was last opened on: kept after it closes, for Prova
   private opened = false;
   private want: { -readonly [K in keyof ToyBuild]: ToyBuild[K] } = {};
@@ -171,6 +186,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   version = 0; // goes up whenever what the screen draws changes
 
   constructor(g: ToyWorkshopDeps = {}) {
+    this.g = g;
     this.parts = g.parts ?? TOY_PARTS;
   }
 
@@ -210,9 +226,16 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       apply = this.apply;
     this.apply = null; // once: a second Prova would need the build mode opened again
     if (!toy || !apply || this.refusal || !apply({ ...this.want })) return null;
-    const verb = VERB_OF[toy.motion],
-      ammo = firersOf(this.want, this.parts).length ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '';
-    return `${toy.name}: ${this.pickedName(ToyShelf.BUILDS)}${ammo}. E to ${verb} it.`;
+    // parts and ammo that make none of the shelf's builds are kept as one of yours, to pick again, at Lillebror's too:
+    // compared as the store compares them (sameBuild), so a stock toy with other ammo is kept
+    const isOwn = !this.builds().some(b => sameBuild(b.build, this.want)),
+      kept = isOwn ? this.g.keepOwn?.({ ...this.want }) : null,
+      verb = VERB_OF[toy.motion],
+      ammo = firersOf(this.want, this.parts).length ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '',
+      name = kept
+        ? `${kept.build.name}, ${kept.kept ? 'kept' : 'kept for this visit'}`
+        : this.pickedName(ToyShelf.BUILDS);
+    return `${toy.name}: ${name}${ammo}. E to ${verb} it.`;
   }
 
   /**
@@ -272,7 +295,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   }
 
   pickedName(s: ToyShelf): string {
-    if (s === ToyShelf.BUILDS) return this.builds().find(b => sameParts(b.build, this.want))?.name ?? OWN_BUILD_NAME;
+    if (s === ToyShelf.BUILDS) return matchOf(this.builds(), this.want)?.name ?? OWN_BUILD_NAME;
     if (s === ToyShelf.AMMO) return AMMOS.find(a => a.id === buildAmmo(this.want))?.name ?? '';
     return this.parts.find(p => p.id === this.want[s])?.name ?? (isHanger(s) ? EMPTY_NAME : '');
   }
@@ -343,13 +366,15 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
     ];
   }
 
-  // the ready-made builds that move as the toy does: its own build first
+  // the builds that move as the toy does: its own build first, then the ready-made ones, then yours
   private builds(): NamedBuild[] {
     const toy = this.toy;
     if (!toy) return [];
-    return [{ name: STOCK_NAME, build: STOCK_OF[toy.motion] }, ...Object.values(VARIANT_BUILDS)].filter(
-      b => this.motionOf(b.build) === toy.motion,
-    );
+    return [
+      { name: STOCK_NAME, build: STOCK_OF[toy.motion] },
+      ...Object.values(VARIANT_BUILDS),
+      ...(this.g.ownBuilds?.() ?? []),
+    ].filter(b => this.motionOf(b.build) === toy.motion);
   }
 
   private motionOf(build: ToyBuild): ToyMotion | null {
@@ -369,9 +394,12 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       picked,
       locked: false,
     });
-    if (this.shelf === ToyShelf.BUILDS)
-      return this.builds().map(b => ({
-        choice: choice(b.name, this.partsLine(b.build), sameParts(b.build, toy.build), sameParts(b.build, this.want)),
+    if (this.shelf === ToyShelf.BUILDS) {
+      const builds = this.builds(),
+        fitted = matchOf(builds, toy.build),
+        picked = matchOf(builds, this.want);
+      return builds.map(b => ({
+        choice: choice(b.name, this.partsLine(b.build), b === fitted, b === picked),
         set: () => {
           // the ammo picked stays, for a build with guns or pods to fire it
           const { ammo } = this.want;
@@ -379,6 +407,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
           if (ammo && firersOf(b.build, this.parts).length) this.want.ammo = ammo;
         },
       }));
+    }
     if (this.shelf === ToyShelf.AMMO) {
       // only what every gun and pod fires, as the build is refused otherwise
       const firers = firersOf(this.want, this.parts);
