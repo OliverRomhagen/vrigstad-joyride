@@ -1771,9 +1771,11 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
     await page.keyboard.up('KeyW');
+    // once its wait after the pet is over (game time, slow in CI); the hidden prompt keeps its old text, so check both
+    const prompt = page.locator('#prompt');
     await expect
-      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
-      .toMatch(/^EHang out with /); // once it can be tended again
+      .poll(async () => ((await prompt.isVisible()) ? await prompt.textContent() : ''), { timeout: 60_000 })
+      .toMatch(/^EHang out with /);
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.locator('#kmenu button[data-k="play"]').click();
