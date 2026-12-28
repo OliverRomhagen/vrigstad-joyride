@@ -12,6 +12,9 @@ import {
 import { knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { Tunables } from '#game/sim/tunables';
 
+// a push this much under a line is under it, and far less than any retune of the line would move it (N·s)
+const PUSH_EPSILON_NS = 0.01;
+
 const t = new Tunables();
 registerGunFeelTunables(t);
 afterEach(() => t.reset());
@@ -127,6 +130,18 @@ describe('hitStopOf', () => {
 
   it('never holds for a single frame, which nobody feels', () => {
     for (const ns of [0, 50, 90, 120, 249, 250, 400]) expect([0, 2 / 60, 3 / 60]).toContain(hitStopOf(ns));
+  });
+
+  // a made-up shot's push, not a real gun's, so taking a gun out can't leave the lines untested (#2468); the lines are
+  // written out, not read from the module, so moving one fails this
+  it('holds from 90 N·s, and not from just under it', () => {
+    expect(hitStopOf(90 - PUSH_EPSILON_NS)).toBe(0);
+    expect(hitStopOf(90)).toBe(2 / 60);
+  });
+
+  it('holds longer from 250 N·s, and not from just under it', () => {
+    expect(hitStopOf(250 - PUSH_EPSILON_NS)).toBe(2 / 60);
+    expect(hitStopOf(250)).toBe(3 / 60);
   });
 
   it('follows the registry', () => {
