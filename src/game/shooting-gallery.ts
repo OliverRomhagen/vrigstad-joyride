@@ -373,6 +373,16 @@ export class ShootingGallery {
     return true;
   }
 
+  /**
+   * Whether board `k` shows lit: in its turn and standing. One that lies down from a hit stays dark, and lights for what
+   * is left of its turn once it stands, as only then can it be hit (#2223); the order and the turns stay as they were.
+   */
+  private isLitStanding(r: GalleryRound, k: number) {
+    const range = this.g.range(),
+      prop = range ? range.propOf(k) : -1;
+    return isLit(r, k) && !(prop >= 0 && range?.world?.isLoose(prop));
+  }
+
   /** Every frame: the lit boards and the plate. */
   draw() {
     const range = this.g.range(),
@@ -383,7 +393,7 @@ export class ShootingGallery {
     }
     if (range)
       for (let k = 0; k < this.litByBoard.length; k++) {
-        const on = !!r && isLit(r, k);
+        const on = !!r && this.isLitStanding(r, k);
         if (this.litByBoard[k] === on) continue;
         this.litByBoard[k] = on;
         range.lightBoard(k, on);
@@ -405,7 +415,7 @@ export class ShootingGallery {
     for (let k = 0; k < this.markByBoard.length; k++) {
       const mark = this.markByBoard[k],
         prop = range ? range.propOf(k) : -1;
-      if (!r || !world || prop < 0 || !isLit(r, k)) {
+      if (!r || !world || prop < 0 || !this.isLitStanding(r, k)) {
         mark.hidden = true;
         continue;
       }
@@ -495,7 +505,7 @@ export class ShootingGallery {
         best: this.bestScore,
       };
     let lit = 0;
-    for (let k = 0; k < this.litByBoard.length; k++) if (isLit(r, k)) lit++;
+    for (let k = 0; k < this.litByBoard.length; k++) if (this.isLitStanding(r, k)) lit++;
     return {
       running: true,
       waiting: false,
