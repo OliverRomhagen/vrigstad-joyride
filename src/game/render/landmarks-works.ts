@@ -623,7 +623,7 @@ export function grillKiosk(m: LandmarkModel) {
   const [h0, h1] = [KIOSK.hatchV - KIOSK_HATCH.w / 2, KIOSK.hatchV + KIOSK_HATCH.w / 2],
     counter = y + KIOSK_HATCH.counterTopM;
   m.board('#7a4a3c', east, h0 - 0.15, h1 + 0.15, counter - 0.1, counter, KIOSK_HATCH.counterFrontZ - KIOSK.d / 2);
-  for (const s of [h0 - 0.05, h1 + 0.05]) m.board('#e9e7de', east, s - 0.05, s + 0.05, counter, y + 2.14, 0.05);
+  for (const s of [h0 - 0.05, h1 + 0.05]) m.board('#e9e7de', east, s - 0.05, s + 0.05, counter, y + 2.12, 0.05);
   // the white band round the top of the walls, out over the front on posts, with a red-brown edge
   for (const side of [NORTH, SOUTH, WEST]) {
     const [a, b] = side === WEST ? [hall.v0, hall.v1] : [hall.u0, hall.u1];

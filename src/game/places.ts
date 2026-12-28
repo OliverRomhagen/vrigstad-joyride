@@ -44,6 +44,8 @@ export const KIOSK = {
 } as const;
 /** The point `outM` in front of the kiosk's middle (m), out through its hatch; behind it when negative. */
 export const kioskPoint = (outM: number) => landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2 + outM, KIOSK.hatchV);
+/** How far from the kiosk's wall `go kiosk` puts the car you drive (m): the widest car's half-width (about 1 m) and room to open a door. */
+const KIOSK_CAR_FROM_WALL_M = 2.2;
 const PORCH = HEALTH_CENTRE.masses.porch;
 /** Where you come to after a knock-out: outside the health centre's doors, `yaw` towards them (radians, as `?at=`). */
 export const WAKE_SPOT = {
@@ -59,6 +61,14 @@ export interface GoSpot {
   z: number;
   name: string;
   h?: number;
+  /** where the car you drive goes instead, when the spot is for you on foot, such as the kiosk's ring by its wall */
+  car?: CarSpot;
+}
+/** Where `go` puts the car you drive, and its heading (radians). */
+export interface CarSpot {
+  x: number;
+  z: number;
+  h: number;
 }
 /** A spot `go` works out as it runs, such as by a car that moves: the spot, or `refuse(…)` when there is none. */
 export type GoTarget = GoSpot | (() => GoSpot | Outcome);
@@ -98,6 +108,8 @@ export interface Place {
   z: number;
   /** the way you face when `go` takes you there (rad, 0 north): the kiosk's counter, with the camera out on the square */
   h?: number;
+  /** where `go` puts the car you drive instead: clear of the kiosk's wall, side-on to it */
+  car?: CarSpot;
   /** a safehouse's door, and its house's outline, which the door's ground and plinth come from */
   door?: Door;
   outline?: readonly number[];
@@ -173,7 +185,14 @@ export class Places {
         outline: b.p,
       });
     }
-    this.list.push({ kind: PlaceKind.KIOSK, name: 'Kiosken', ...kioskPoint(KIOSK.counterOutM), h: -KIOSK.turnRad });
+    this.list.push({
+      kind: PlaceKind.KIOSK,
+      name: 'Kiosken',
+      ...kioskPoint(KIOSK.counterOutM),
+      h: -KIOSK.turnRad,
+      // a car faced to the counter would have its nose in the house: it stands side-on, along the wall
+      car: { ...kioskPoint(KIOSK.d / 2 + KIOSK_CAR_FROM_WALL_M), h: -KIOSK.turnRad + Math.PI / 2 },
+    });
     this.list.push({ kind: PlaceKind.SKROT, name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z });
   }
 
@@ -196,11 +215,12 @@ export class Places {
 
   /**
    * go <place> (also tp): takes you to Torget, to a place's ring (the kiosk, Skroten, a safehouse by its street) or to one of `more`
-   * (Skroten's workshop lift, a traffic car's door), in the car if you are in one. `goTo` moves you, and says where you are.
+   * (Skroten's workshop lift, a traffic car's door), in the car if you are in one. `goTo` moves you, or the car you drive to
+   * `car` where the spot has one, and says where you are.
    */
   registerCommands(
     commands: Pick<Commands, 'register'>,
-    goTo: (x: number, z: number, name: string, h?: number) => string,
+    goTo: (x: number, z: number, name: string, h?: number, car?: CarSpot) => string,
     more: Readonly<Record<string, GoTarget>> = {},
   ) {
     const spots = new Map<string, GoTarget>([['torget', { ...HOME, name: 'Torget' }]]);
@@ -223,7 +243,7 @@ export class Places {
           const target = spots.get(place)!, // choice() only gives back a name from the list
             spot = typeof target === 'function' ? target() : target;
           if ('ok' in spot) return spot;
-          return goTo(spot.x, spot.z, spot.name, spot.h);
+          return goTo(spot.x, spot.z, spot.name, spot.h, spot.car);
         },
       }),
     );
