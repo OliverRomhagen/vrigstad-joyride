@@ -703,7 +703,7 @@ export function dogParts(): BoxPart[] {
     [0.03, 0.065, 0.08, 0.14, 0.2675, -0.06, coat, FRINGE],
     [0.03, 0.075, 0.08, -0.14, 0.2625, 0.05, dark, FRINGE],
     [0.03, 0.07, 0.08, 0.14, 0.265, 0.13, coat, FRINGE],
-    [0.03, 0.06, 0.08, -0.14, 0.27, 0.21, dark, FRINGE],
+    [0.03, 0.06, 0.08, -0.14, 0.265, 0.21, dark, FRINGE], // its tip 5 mm under his belly, not flush with it
     [0.2, 0.17, 0.06, 0, 0.32, -0.31, pale, { to: TaperTo.DOWN, tip: [0.7, 0.6], lean: [0, 0, -0.02] }], // shaggy chest,
     [0.1, 0.09, 0.05, 0.03, 0.225, -0.3, pale, { to: TaperTo.DOWN, tip: [0.4, 0.5], lean: [0, 0, -0.01] }], // ending ragged
     [0.27, 0.07, 0.14, 0, 0.47, -0.29, PELLE_RED], // the collar, wider than his head and below his jaw: seen all round
