@@ -1,13 +1,15 @@
-// The ring course flown with the RC plane (#2068, lab rc): while you fly the plane the course is there to fly, and the
-// first ring is its start gate. Flying through it starts the clock; the last ring stops it, and the run's total is kept
-// as a record (records-store.ts) beside the course's par. Crashing the plane or putting its remote down ends a run, and
-// taking the remote again starts the next fresh. The rules of a run are in sim/ring-course.ts; this joins them to the
-// plane and the records. Each player flies on their own: nothing of a run is sent to a room. No three.js, no DOM.
-import type { RcLab } from './rc-lab';
-import { RecordOrder, type RecordsStore } from './records-store';
+// A course run with an RC toy (#2068, lab rc): the plane's rings, or the car's gates on the ground. While the course is
+// on (its toy steered, whole, with its challenge picked) it is there to run, and the first ring is its start gate.
+// Passing it starts the clock; the last ring stops it, and the run's total is kept as a record (records-store.ts) beside
+// the course's par. A crash or the remote put down ends a run, and picking the course again starts the next fresh. The
+// rules of a run are in sim/ring-course.ts; this joins them to a toy and the records. Each player runs on their own:
+// nothing of a run is sent to a room. No three.js, no DOM.
+import { believableTime, RecordOrder, type RecordsStore } from './records-store';
 import {
   CourseEvent,
   type CourseState,
+  gateAt,
+  gateCount,
   newCourseState,
   type RingCourse,
   type RingPoint,
@@ -15,7 +17,6 @@ import {
   stepCourse,
   totalTimeS,
 } from './sim/ring-course';
-import { ToyKind } from './sim/toy-kinds';
 
 /** What a step of a run did: a course's events, and a run ended before its last ring by a crash or the remote put down. */
 export const RunEvent = { ...CourseEvent, ENDED: 'ended' } as const;
@@ -28,6 +29,8 @@ export interface RunResult {
   penaltyS: number;
   missed: number;
   parS: number;
+  /** s each lap took, on a course with laps */
+  lapsS: readonly number[];
   /** the best total after this run, which is this run's when it is a record */
   bestS: number;
   /** the best before this run, null on the first */
@@ -39,18 +42,17 @@ export interface RunResult {
 
 /** What a run reads from the rest of the game. */
 export interface RingRunDeps {
-  /** the RC toys: whether you fly the plane, whether it broke, and where it is */
-  flyer: Pick<RcLab, 'steering' | 'planeBroken'> & { readonly plane: RingPoint };
+  /**
+   * Who runs it: whether the course is on (its toy steered and whole, its challenge picked), and where the toy is, its
+   * height above sea level, and a count of the picks made at the setup screen, so picking the course again starts it
+   * fresh; read after the toys' step
+   */
+  runner: { readonly on: boolean; readonly at: RingPoint; readonly pick?: number };
   groundAt(x: number, z: number): number;
   records: Pick<RecordsStore, 'offer' | 'best'>;
   /** each event of a run as it happens, `ring` the ring it was at (the one passed or missed), or -1 */
   heard?(event: RunEvent, ring: number): void;
 }
-
-/** s past which a saved best can't be a run's: one edited by hand, or broken. A run's total is under it by far */
-const BEST_MAX_S = 3600;
-/** A saved best that could be a run's, or null: none, or one of 0 s or less, or over an hour. */
-const believable = (s: number | null) => (s !== null && s > 0 && s <= BEST_MAX_S ? s : null);
 
 /** The record id a course's best total is kept under. */
 export const recordIdOf = (course: RingCourse) => `rings.${course.id}`;
@@ -60,17 +62,18 @@ export class RingRun {
   readonly course: RingCourse;
   readonly state: CourseState = newCourseState();
   private isFlying = false;
-  private readonly last: RingPoint = { x: 0, y: 0, z: 0 }; // where the plane was after the step before
+  private pickSeen: number | undefined; // the runner's pick this run is for
+  private readonly last: RingPoint = { x: 0, y: 0, z: 0 }; // where the toy was after the step before
   private resultNow: RunResult | null = null;
   private runs = 0; // finished runs this visit, for the test hook
 
   constructor(g: RingRunDeps, course: RingCourse) {
     this.g = g;
     this.course = course;
-    this.state.bestS = believable(g.records.best(recordIdOf(course)));
+    this.state.bestS = believableTime(g.records.best(recordIdOf(course)), course.parTimeS);
   }
 
-  /** Whether you fly the plane, so the course is there to fly: the HUD and the next ring's mark show. */
+  /** Whether the course is on, so it is there to run: the HUD and the next ring's mark show. */
   get flying() {
     return this.isFlying;
   }
@@ -80,17 +83,18 @@ export class RingRun {
     return this.resultNow;
   }
 
-  /** One fixed step, after the toys': the plane's move this step through the course. */
+  /** One fixed step, after the toys': the toy's move this step through the course. */
   step(dt: number) {
-    const { flyer } = this.g,
-      flies = flyer.steering === ToyKind.PLANE && !flyer.planeBroken;
-    if (!flies) {
+    const { runner } = this.g;
+    if (!runner.on) {
       if (this.isFlying) this.end();
       return;
     }
-    const p = flyer.plane;
+    const p = runner.at;
+    if (this.isFlying && runner.pick !== this.pickSeen) this.end(); // picked again: the toy was sent home, mid-run
     if (!this.isFlying) {
-      // the remote just taken: a fresh run, from where the plane leaves your hand
+      this.pickSeen = runner.pick;
+      // the remote just taken: a fresh run, from where the toy is
       this.isFlying = true;
       restartCourse(this.state);
       this.remember(p);
@@ -114,13 +118,14 @@ export class RingRun {
    */
   get report() {
     const s = this.state,
-      r = this.course.rings[s.next];
+      r = gateAt(this.course, s.next);
     return {
       flying: this.isFlying,
       started: s.started,
       next: s.next,
       nextAt: r ? { x: r.x, y: this.g.groundAt(r.x, r.z) + r.y, z: r.z, h: r.h } : null,
-      rings: this.course.rings.length,
+      rings: gateCount(this.course),
+      lapsS: s.lapTimesS.map(t => Math.round(t * 100) / 100),
       clockS: Math.round(s.clockS * 100) / 100,
       penaltyS: s.penaltyS,
       missed: s.missed,
@@ -140,14 +145,20 @@ export class RingRun {
   private finish(bestBefore: number | null) {
     const s = this.state,
       total = totalTimeS(s),
-      outcome = this.g.records.offer(recordIdOf(this.course), total, RecordOrder.LOWER);
-    s.bestS = believable(outcome.best) ?? total;
+      outcome = this.g.records.offer(
+        recordIdOf(this.course),
+        total,
+        RecordOrder.LOWER,
+        b => believableTime(b, this.course.parTimeS) !== null,
+      );
+    s.bestS = believableTime(outcome.best, this.course.parTimeS) ?? total;
     this.resultNow = {
       totalS: total,
       clockS: s.clockS,
       penaltyS: s.penaltyS,
       missed: s.missed,
       parS: this.course.parTimeS,
+      lapsS: [...s.lapTimesS],
       bestS: s.bestS,
       bestBeforeS: bestBefore,
       isRecord: outcome.isRecord,
@@ -157,7 +168,7 @@ export class RingRun {
     restartCourse(s);
   }
 
-  // the plane crashed or its remote was put down: a run under way is over, with nothing kept
+  // the toy crashed, its remote was put down or its challenge left: a run under way is over, with nothing kept
   private end() {
     this.isFlying = false;
     const wasRunning = this.state.started;

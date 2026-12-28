@@ -800,6 +800,36 @@ describe('rc lab: go rc', () => {
     expect(lab.steering).toBe(ToyKind.PLANE);
   });
 
+  it('puts you beside the car, on the side away from the plane, the car brought back first', () => {
+    const { lab } = setup();
+    lab.car.x += 5;
+    lab.car.v = 3; // away and rolling
+    const at = lab.readyAt(ToyKind.CAR);
+    expect(lab.car.x).toBeCloseTo(0);
+    expect(lab.car.z).toBeCloseTo(0);
+    expect(lab.car.v).toBe(0);
+    // the plane is 1.6 m south of the car, so the spot is 1.1 m (ASIDE_TOY_M) north of it, facing the stand's way
+    expect(at.x).toBeCloseTo(0);
+    expect(at.z).toBeCloseTo(-1.1);
+    expect(at.h).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('puts you beside the helicopter, beyond it from the plane, the helicopter brought back first', () => {
+    const { lab } = setup();
+    const home = { x: lab.heli.x, z: lab.heli.z };
+    lab.heli.x += 5;
+    const at = lab.readyAt(ToyKind.HELI);
+    expect(lab.heli.x).toBeCloseTo(home.x);
+    expect(lab.heli.z).toBeCloseTo(home.z);
+    // beyond the plane (at z 1.6): 1.1 m further along from the plane through the helicopter
+    const outZ = home.z - 1.6,
+      out = Math.hypot(home.x, outZ);
+    expect(out).toBeGreaterThan(0.1);
+    expect(at.x).toBeCloseTo(home.x + (home.x / out) * 1.1);
+    expect(at.z).toBeCloseTo(home.z + (outZ / out) * 1.1);
+    expect(at.h).toBeCloseTo(Math.PI / 2);
+  });
+
   it('brings back a plane that is away, and puts the remote down, so E takes the plane again', () => {
     const { lab, player } = setup();
     Object.assign(player, lab.readyAtStand());

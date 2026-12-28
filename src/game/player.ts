@@ -16,6 +16,13 @@ export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the pol
 const WALK_MS = 4.6; // on foot
 export const RUN_MS = 8, // running (Shift, or the touch joystick)
   WADE_MS = 1.6; // in water
+/** crouched (Z or Option held, on your feet), you creep at this share of a walk, never a run */
+const CROUCH_PACE = 0.45;
+/**
+ * crouched, your head, your eyes and the gun in your hand come down this far (m): 1.83 m tall to 1.23, low enough
+ * behind a bale (sim/obstacles.ts, 0.9 m) that a bot's sight of your chest goes into the straw
+ */
+export const CROUCH_DROP_M = 0.6;
 const MOVE_MIN = 0.08; // keys or stick below this much don't move you
 const TURN_K = 12; // how fast you turn to face where you walk (1/s)
 const STRIDE_K = 2.1,
@@ -49,6 +56,8 @@ export interface PlayerState extends Point {
   h: number;
   speed: number;
   phase: number;
+  /** ducked down (Z or Option held, on your feet, out of water): slower, and lower to see and to hit (CROUCH_DROP_M). Unset, standing */
+  crouched?: boolean;
 }
 /** A car, as getting in and out sees it: `h` its heading, `v` its speed (m/s). */
 export interface CarNearby extends Point {
@@ -144,13 +153,14 @@ export function walk(
   mx: number,
   my: number,
   yaw: number,
-  o: { run: boolean; wet: boolean; still: boolean; pace?: number },
+  o: { run: boolean; wet: boolean; still: boolean; pace?: number; crouched?: boolean },
   bounds: WorldBounds,
 ) {
   const mag = Math.min(1, Math.hypot(mx, my)),
     way = o.still ? null : wayOf(mx, my, yaw);
   if (way !== null) {
-    const sp = (o.wet ? WADE_MS : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading, no pace hurries you
+    const sp =
+      (o.wet ? WADE_MS : o.crouched ? WALK_MS * CROUCH_PACE : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading or crouched, no pace hurries you
     p.x += Math.sin(way) * sp * dt;
     p.z -= Math.cos(way) * sp * dt;
     clampInside(bounds, p, EDGE_M);

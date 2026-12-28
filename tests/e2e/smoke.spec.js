@@ -542,9 +542,9 @@ test.describe('game (index.html)', () => {
     const errors = watchErrors(page);
     await page.goto('/play/');
     await expect(page.locator('#intro')).toBeVisible(); // covers the whole view, HUD included
-    // the film grain is on by default, barely there: half the lab's 0.4 (grain.spec.js)
+    // the film grain is on by default, barely there: a quarter of the lab's 0.4 (grain.spec.js)
     await expect(page.locator('#iso800-grain')).toHaveCount(1);
-    expect(await page.locator('#iso800-grain').evaluate(element => Number(element.style.opacity))).toBeCloseTo(0.2);
+    expect(await page.locator('#iso800-grain').evaluate(element => Number(element.style.opacity))).toBeCloseTo(0.1);
     await expectWebGL(page);
     // no audio context before Start: a browser lets sound begin only from a click (#580)
     expect(await state(page)).toMatchObject({ started: false, inCar: false, sound: { context: 'none', started: 0 } });
@@ -656,7 +656,7 @@ test.describe('game (index.html)', () => {
 
   // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
   // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
-  test("Lillebror's gateway loads the page again with the RC toys on, lends them, and the menu's Leave hands them back", async ({
+  test("Lillebror's gateway loads the page again with the RC toys on, opens his screen, starts the car's time trial, and the menu's Leave hands them back", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
@@ -677,6 +677,20 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).rc).not.toBeNull();
     expect(new URL(page.url()).searchParams.get('gateway')).toBeNull(); // a reload doesn't run it again
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
+    // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings
+    const setup = page.locator('#mode-setup'),
+      setupHidden = () => setup.evaluate(el => el.hidden); // a wrapper of no size of its own, so not toBeVisible
+    await expect.poll(setupHidden).toBe(false);
+    // a label, as a player taps it: the radio inside is drawn by its label
+    const option = name => setup.locator('label.option', { hasText: name });
+    await option('RC-bil').click();
+    await option('Runt Torget').click(); // the car's challenge, shown once the car is picked
+    await expect(option('Runt Torget').locator('input')).toBeChecked();
+    await setup.locator('button.start').click();
+    await expect.poll(setupHidden).toBe(true);
+    await expect.poll(async () => (await state(page)).rc.steering).toBe('car');
+    await expect.poll(async () => (await state(page)).trial?.flying).toBe(true);
+    await expect(page.locator('#rings')).toContainText('Drive through gate 1 to start');
     await page.locator('#menu').click();
     await page.getByRole('tab', { name: 'Play' }).click(); // a first visit opens on Help
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
@@ -984,20 +998,78 @@ test.describe('game (index.html)', () => {
     };
     await typeLine('macro skjutbanan');
     await expect.poll(async () => (await state(page)).held).toBe('pickadoll'); // the shovel put away for the pickadoll
-    // the mode puts you in front of the table's middle gun, the Guldärtpuffran: E borrows it
-    await expect(page.locator('#prompt')).toHaveText('EBorrow the Guldärtpuffran');
+    // the mode puts you in front of the table's middle gun, the hagelbössa: E borrows it
+    await expect(page.locator('#prompt')).toHaveText('EBorrow the Hagelbössa');
     await page.evaluate(() => {
       for (const type of ['keydown', 'keyup'])
         document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', bubbles: true }));
     });
-    await expect.poll(async () => (await state(page)).held).toBe('guldartpuffra');
-    expect((await state(page)).pickadoll.owned).toEqual(['guldartpuffra']); // the pickadoll went back to the table
+    await expect.poll(async () => (await state(page)).held).toBe('hagelbossa');
+    expect((await state(page)).pickadoll.owned).toEqual(['hagelbossa']); // the pickadoll went back to the table
     await typeLine('practice minigun');
     await expect.poll(async () => (await state(page)).held).toBe('minigun');
-    expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the Guldärtpuffran as the minigun came
+    expect((await state(page)).pickadoll.owned).toEqual(['minigun']); // and the hagelbössa as the minigun came
+    // the bossmakarn mode (#511): the minigun isn't a gun the bench works on, so the range lends the hagelbössa into its
+    // vise; taken apart it can't be tried, Trimmaren puts it together in one pick, and Prova gives it back built so
+    // the bench's screen closes the console as it opens, and Escape there would be Avbryt: typed without it
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('macro bossmakarn');
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await state(page)).gunBench)
+      .toMatchObject({ open: true, weapon: 'hagelbossa', missing: 0 });
+    const bench = page.locator('#gun-bench');
+    await bench.locator('[data-act="take-apart"]').click(); // Ta isär
+    await expect.poll(async () => (await state(page)).gunBench.missing).toBe(3);
+    await expect(bench.locator('[data-act="take-apart"]')).toHaveAttribute('aria-disabled', 'true'); // nothing left to take off
+    await expect(bench.locator('[data-act="try"]')).toHaveAttribute('aria-disabled', 'true');
+    await bench.locator('[data-act="tab:0"]').click(); // Byggen
+    await bench.locator('.g-part', { hasText: 'Trimmaren' }).click();
+    await expect.poll(async () => (await state(page)).gunBench.missing).toBe(0);
+    await bench.locator('[data-act="try"]').click();
+    await expect.poll(async () => (await state(page)).gunBench).toMatchObject({ open: false, tried: 1 });
+    expect((await state(page)).held).toBe('hagelbossa');
     await typeLine('go torget');
     await expect.poll(async () => (await state(page)).pickadoll.owned, { timeout: 30_000 }).toEqual([]);
     expect(await state(page)).toMatchObject({ owned: { shovel: 1 }, held: 'shovel' }); // what you held before is back
+    expect(errors).toEqual([]);
+  });
+
+  test('the arena mode switches the village off, lends the pickadoll for Halmgubben, and arena off brings it back', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?dev&mode=arena&time=12&cycle=off');
+    await pressStart(page);
+    // no traffic, nobody walking, and Halmgubben whole in front of you with the pickadoll in your hands
+    await expect
+      .poll(async () => (await state(page)).arena, { timeout: 60_000 })
+      .toMatchObject({ on: true, traffic: 0, people: 0, bots: 1, fighter: { hp: 100, outS: 0 } });
+    await expect.poll(async () => (await state(page)).held).toBe('pickadoll');
+    // the trigger held: the mode faces you at him, so the gegga lands and takes his health
+    await page.keyboard.down('KeyX');
+    await expect.poll(async () => (await state(page)).arena.fighter.hp, { timeout: 30_000 }).toBeLessThan(100);
+    await page.keyboard.up('KeyX');
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('arena off');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    await expect.poll(async () => (await state(page)).arena).toMatchObject({ on: false, fighter: null });
+    expect((await state(page)).arena.traffic).toBeGreaterThan(0); // the traffic it took drives back in
+    expect((await state(page)).pickadoll.owned).toEqual([]); // and the pickadoll is back with the range
+    // the setup screen: it closes the console as it opens, so no Escape; the loadout flips, and Start runs a challenge
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('arena setup');
+    await page.keyboard.press('Enter');
+    const setup = page.locator('#mode-setup'),
+      setupHidden = () => setup.evaluate(el => el.hidden); // a wrapper of no size of its own, so not toBeVisible
+    await expect.poll(setupHidden).toBe(false);
+    await setup.getByRole('button', { name: /^Next/ }).click();
+    await setup.locator('button.start').click(); // `.start` alone is the map's start mark too
+    await expect.poll(async () => (await state(page)).arena.challenge).not.toBeNull();
+    await expect.poll(setupHidden).toBe(true);
     expect(errors).toEqual([]);
   });
 
@@ -2337,4 +2409,29 @@ test.describe('map (play/map.html)', () => {
     for (const id of ['#north', '#credit']) await expect(page.locator(id)).toBeVisible();
     expect(errors).toEqual([]);
   });
+});
+
+// the page stops at its first import, so nothing is drawn
+test('a page whose code a newer deploy took away reloads once for that deploy', async ({ page }) => {
+  let newest = 'newer',
+    loads = 0,
+    failed = 0;
+  page.on('load', () => loads++);
+  page.on('console', m => m.text().includes('dynamically imported module') && failed++);
+  await page.route('**/_app/version.json', route => route.fulfill({ json: { version: newest } }));
+  await page.route('**/_app/immutable/chunks/*.js', async route => {
+    const response = await route.fetch();
+    if ((await response.text()).includes('__joyride')) await route.fulfill({ status: 404 });
+    else await route.fulfill({ response });
+  });
+  await page.goto('/play/');
+  await expect.poll(() => failed).toBe(2); // the reload finds the file missing too, as when the old page is still cached
+  await page.evaluate(() => fetch('/_app/version.json').then(r => r.json())); // the page has had its answer by now
+  expect(loads).toBe(2);
+  newest = 'newest';
+  await page.reload();
+  await expect.poll(() => failed).toBe(4); // a deploy later: once more
+  await page.evaluate(() => fetch('/_app/version.json').then(r => r.json()));
+  expect(loads).toBe(4);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a chunk may still be on its way, and its route fails once the page closes
 });
