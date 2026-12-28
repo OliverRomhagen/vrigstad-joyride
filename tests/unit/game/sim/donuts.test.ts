@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { DONUT, DONUT_LOT_MARGIN_M, DonutEnd, newDonutRun, onDonutLot, stepDonuts } from '#game/sim/donuts';
+import {
+  DONUT,
+  DONUT_LOT_ID,
+  DONUT_LOT_MARGIN_M,
+  DONUT_RAGGARE,
+  DonutEnd,
+  newDonutRun,
+  onDonutLot,
+  stepDonuts,
+} from '#game/sim/donuts';
+import data from '../../../../data/vrigstad.json';
 
 const car = { h: 0, drift: 1, boost: 0, dmg: 0 };
 const STEPS_PER_TURN = 16;
@@ -84,4 +94,9 @@ describe('onDonutLot', () => {
     expect(onDonutLot(lot, -DONUT_LOT_MARGIN_M + 0.1, 5)).toBe(true);
     expect(onDonutLot(lot, -DONUT_LOT_MARGIN_M - 0.1, 5)).toBe(false);
   });
+});
+
+it('stands the raggare clear of where you drift', () => {
+  const lot = data.pa.find(p => p.i === DONUT_LOT_ID)!.p;
+  expect(onDonutLot(lot, DONUT_RAGGARE.x, DONUT_RAGGARE.z)).toBe(false);
 });
