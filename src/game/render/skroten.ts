@@ -1479,7 +1479,7 @@ function bake(pieces: THREE.BufferGeometry[]) {
 
 // a rusty board with white lettering on its front (+z), and an arrow under the text when `arrow` is given (1 right, -1 left);
 // with `around`, the text is big, with a small handwritten line above it from its left end and a small one below it to its right end
-function board(
+export function board(
   w: number,
   h: number,
   text: string,

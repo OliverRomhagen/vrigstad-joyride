@@ -108,6 +108,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
     showcase: true,
   },
+  // Tallåsen idrottsplats, Vrigstad IF's football ground (#2530): its gateway stands in the gap in the main pitch's rail
+  {
+    name: 'tallasen',
+    lines: 'go tallasen',
+    help: "by the main pitch at Tallåsen, Vrigstad IF's football ground",
+    showcase: true,
+  },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
   {
     name: 'cats',

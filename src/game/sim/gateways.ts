@@ -8,7 +8,12 @@ import { HOME } from '#game/player';
 import { ACROSS_HEADING, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
-export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan', SKJUTBANAN: 'skjutbanan' } as const;
+export const GatewayId = {
+  RC_STAND: 'rc-stand',
+  HAGABANAN: 'hagabanan',
+  SKJUTBANAN: 'skjutbanan',
+  TALLASEN: 'tallasen',
+} as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
@@ -95,6 +100,16 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Skjutbanan: the pickadoll is yours while you're on the range. E at a gun on the table swaps it."],
     saysOut: ['The weapon is back with the range.'],
     saysEnded: 'The range took its weapon back.',
+  },
+  {
+    id: GatewayId.TALLASEN,
+    name: 'Tallåsen',
+    enter: 'Walk onto the pitch',
+    leave: 'Leave the pitch',
+    lines: 'macro tallasen', // the `tallasen` mode: by the main pitch's entrance, facing it (sim/tallasen.ts)
+    saysIn: ["Tallåsen idrottsplats: Vrigstad IF's home ground."],
+    saysOut: ["You've left Tallåsen's pitch."],
+    saysEnded: "You're off Tallåsen's pitch.",
   },
 ];
 

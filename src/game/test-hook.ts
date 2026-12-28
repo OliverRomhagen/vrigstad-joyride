@@ -59,6 +59,7 @@ export interface TestHookDeps {
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
   readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
+  readonly pitches: { count: number; tallasen: boolean }; // the mapped pitches drawn, and whether Tallåsen's main pitch got its rail, benches and clubhouse (#2530)
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
@@ -363,6 +364,7 @@ export function installTestHook(g: TestHookDeps) {
         multiplayer: g.multiplayer,
         sound: g.sound,
         ragdolls: g.ragdolls,
+        pitches: g.pitches,
         pedestrians: g.pedestrians,
         loading: {
           ready: g.loader.isStartReady,

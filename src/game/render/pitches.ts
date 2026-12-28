@@ -155,6 +155,8 @@ export interface PitchesMeshDeps {
 export class PitchesMeshes {
   /** how many pitches the world has */
   readonly count: number;
+  /** each football pitch's two goals, by its index in data.l, in the order its markings list them */
+  readonly goals = new Map<number, THREE.Group[]>();
 
   constructor({ scene, data, groundAt, boxGeo, paintMat }: PitchesMeshDeps) {
     const all = pitches(data);
@@ -176,6 +178,8 @@ export class PitchesMeshes {
       if (p.football) {
         const f = p.football;
         lines.push(...f.lines);
+        const goals: THREE.Group[] = [];
+        this.goals.set(p.index, goals);
         for (const anchor of f.goals) {
           const group = new THREE.Group();
           group.position.set(anchor.x, groundAt(anchor.x, anchor.z), anchor.z);
@@ -187,6 +191,7 @@ export class PitchesMeshes {
           net.receiveShadow = true;
           group.add(frame, net);
           scene.add(group);
+          goals.push(group);
         }
         for (const c of f.corners) {
           const turn = Math.atan2(-(p.centre.z - c.z), p.centre.x - c.x); // the flag points at the pitch's middle

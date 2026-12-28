@@ -285,6 +285,7 @@ describe('built-in macros', () => {
         shovel: { x: 0, z: 0, h: 0, name: 'the shovel by Torget' }, // and in front of the shovel, from SHOVEL_PICKUP
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
+        tallasen: { x: 0, z: 0, h: 0, name: 'Tallåsen idrottsplats' }, // and Tallåsen's main pitch, from tallasenLayout
       },
     );
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests

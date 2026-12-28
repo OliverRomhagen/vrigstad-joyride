@@ -19,7 +19,8 @@ import { PhysicsWorld, type PhysicsWorldOptions, type PropSpec, type Rapier } fr
 import { RANGE_GROUND_BOXES } from './sim/range-hills';
 import { type RapierRunDeps, runRapierWorld } from './sim/rapier-run';
 import { groundsBlocks, moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
-import { FURNITURE_IMPACT, type ImpactMember, PANEL_IMPACT } from './sim/sounds/impacts';
+import { FURNITURE_IMPACT, IMPACT, type ImpactMember, PANEL_IMPACT } from './sim/sounds/impacts';
+import { type TallasenProp, TallasenPropKind, tallasenSpecs } from './sim/tallasen';
 import type { YardLayout } from './skroten-yard';
 
 /** what a car can knock over, and what each weighs (kg) */
@@ -37,6 +38,15 @@ const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
   [BoundaryKind.PICKET]: 15,
   [BoundaryKind.BOARD]: 30,
   [BoundaryKind.MESH]: 20,
+};
+/** what each of Tallåsen's props (#2530) sounds like knocked over: aluminium goals and steel-framed boards, timber benches */
+const TALLASEN_IMPACT: Record<TallasenPropKind, ImpactMember> = {
+  [TallasenPropKind.GOAL]: IMPACT.POLE,
+  [TallasenPropKind.TEAM_BENCH]: IMPACT.TIN,
+  [TallasenPropKind.SPECTATOR_BENCH]: IMPACT.WOOD,
+  [TallasenPropKind.SCOREBOARD]: IMPACT.TIN,
+  [TallasenPropKind.ENTRANCE_SIGN]: IMPACT.TIN,
+  [TallasenPropKind.RAIL_PANEL]: IMPACT.POLE,
 };
 /** a panel collides as a board this thick (m): its pickets or boards and their rails */
 const PANEL_THICK_M = 0.1;
@@ -64,6 +74,12 @@ export interface RapierLabDeps extends RapierRunDeps {
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
+  /** Tallåsen's goals, benches, boards and rail panels (#2530), and their models (render/tallasen.ts); null without its main pitch */
+  tallasen: {
+    props: readonly TallasenProp[];
+    detach(i: number): THREE.Object3D | null;
+    reattach(i: number): void;
+  } | null;
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
   knockDown(id: string, down: boolean): void;
   /** something was knocked off its foot at (x, z): what it is made of, for the sound of it */
@@ -219,7 +235,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       massKg,
     });
   });
-  const drawnProps = specs.length; // the furniture and the fence panels, drawn by PhysicsProps
+  const tallasenFrom = specs.length,
+    tallasenProps = g.tallasen?.props ?? [];
+  specs.push(...tallasenSpecs(tallasenProps, g.groundAt));
+  const drawnProps = specs.length; // the furniture, the fence panels and Tallåsen's props, drawn by PhysicsProps
   // the shooting range by Stockarydsvägen (#545): its targets go last, so the furniture's and the panels' indices
   // match their own lists
   const standing = targetSpecs(g.groundAt).map(t => specs.push(t) - 1),
@@ -243,9 +262,16 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
   const draw = new PhysicsProps({
     scene: g.scene,
     world,
-    // the furniture first, then the fence panels; a street lamp's light is out while it's off its foot, and a panel
+    // the furniture first, then the fence panels, then Tallåsen's props; a street lamp's light is out while it's off its foot, and a panel
     // slows no car where it stood
     detach: i => {
+      if (i >= tallasenFrom) {
+        const k = i - tallasenFrom,
+          p = tallasenProps[k]!,
+          model = g.tallasen!.detach(k);
+        if (model) g.knockedOver(TALLASEN_IMPACT[p.kind], p.x, p.z);
+        return model;
+      }
       if (i >= furnitureProps) {
         const k = panelByProp[i - furnitureProps];
         const panel = g.fences.panels[k];
@@ -267,6 +293,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       return model;
     },
     reattach: i => {
+      if (i >= tallasenFrom) return g.tallasen!.reattach(i - tallasenFrom);
       if (i >= furnitureProps) {
         const k = panelByProp[i - furnitureProps];
         g.fenceDown(k, false);
