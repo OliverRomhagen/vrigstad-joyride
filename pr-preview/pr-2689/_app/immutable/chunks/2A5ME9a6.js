@@ -1,0 +1,1 @@
+import{Color as e,ColorManagement as t}from"./VR814sSY.js";t.enabled=!1;var n=Math.PI,r=t=>new e(t).convertSRGBToLinear(),i=t=>new e(t),a=class{byHex=new Map;get(e){let t=this.byHex.get(e);return t||(t=r(e),this.byHex.set(e,t)),t}};export{i,n,r,a as t};
