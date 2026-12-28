@@ -211,7 +211,8 @@ export class Showroom {
    * drawn on the next frame is lit as ever. The same two lights rather than lamps of its own, as three builds each
    * material's shader for the lights that light it: a light more or less in the showroom would rebuild the car's and the
    * room's on every opening and closing. The sun's shadow stays, of what's on the showroom's layer only (three r187's
-   * ShadowNode draws with the camera's layers).
+   * ShadowNode draws with the camera's layers). The lamps' colour and strength reach the shader once a frame, at the first
+   * render that uses them: anything that drew this scene before the main draw in the same frame would keep the day's.
    */
   lit(draw: () => void) {
     if (!this.car) return draw();
