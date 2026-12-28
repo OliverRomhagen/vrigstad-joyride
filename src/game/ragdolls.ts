@@ -3,8 +3,10 @@
 // ./render/ragdoll-meshes.ts; this file decides who goes down and hands them back to the crowd.
 import { makeRnd } from '#world/random';
 import { LOST_MAX_S, type Npc } from './pedestrians';
+import { isUtslagen } from './sim/fighter';
 import {
   carPush,
+  HEAD,
   HIT_MIN_MS,
   type HitCar,
   knockOver,
@@ -30,8 +32,11 @@ export interface RagdollDeps {
   coarse: boolean;
   /** your car, when you drive one; only your car knocks people over */
   readonly pcar: HitCar | null;
-  /** you knocked someone over and it costs you a star */
-  knockedDown(): void;
+  /**
+   * You knocked someone over and it may cost you a star: true when it gave one now, and the next STAR_COOL_S of
+   * knock-downs are the same crash; false leaves telling crashes apart to the caller (the witnesses lab's deeds).
+   */
+  knockedDown(): boolean;
 }
 
 /** One knocked-over pedestrian and the physics that moves them. */
@@ -61,6 +66,21 @@ export class Ragdolls {
     this.max = g.coarse ? RAGDOLL_MAX_COARSE : RAGDOLL_MAX;
   }
 
+  /**
+   * Where n's head is drawn while they are down, into `out` (m): true, or false when n isn't down. A fighter's birds go
+   * round it (render/fighter-marks.ts), as the body lies wherever the knock left it, not where they stood.
+   */
+  headOf(n: Npc, out: { x: number; y: number; z: number }): boolean {
+    for (const b of this.bodies) {
+      if (b.npc !== n) continue;
+      out.x = b.shown[HEAD * 3];
+      out.y = b.shown[HEAD * 3 + 1];
+      out.z = b.shown[HEAD * 3 + 2];
+      return true;
+    }
+    return false;
+  }
+
   /** How many are down right now. */
   get count(): number {
     return this.bodies.length;
@@ -74,27 +94,30 @@ export class Ragdolls {
     if (!bump) return false;
     const r = knockOver(n, bump, this.g.world, this.rnd, n.scale);
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
+    n.down = true; // as the crowd sets it on our true, but before the star: those who witness it (lab) don't count the one knocked down
     this.costStar();
     return true;
   };
 
   /**
    * You knocked someone over: a star, but at most one every STAR_COOL_S, whether it was your car or a hit on foot (lab
-   * melee), so a run of knocks is one crime.
+   * melee), so a run of knocks is one crime. A knock-down that gave no star now (witnesses lab) holds no cooldown.
    */
   costStar() {
     if (this.starCool > 0) return;
-    this.starCool = STAR_COOL_S;
-    this.g.knockedDown();
+    if (this.g.knockedDown()) this.starCool = STAR_COOL_S;
   }
 
   /**
    * Knocks n over with a push that is no car: a shot (pickadoll.ts). The push goes (dx, dz), a unit vector along the
    * ground, at `speedMs`. No star: the caller decides what a hit costs. Slower than a car must be to knock anyone over, it
-   * knocks no one.
+   * knocks no one but a fighter already floored.
    */
   readonly push = (n: Npc, dx: number, dz: number, speedMs: number): boolean => {
-    if (n.down || speedMs < HIT_MIN_MS || this.bodies.length >= this.max) return false;
+    // a fighter in a fight always goes over, the cap or not: the arena's at most eight, who can lie there for good. One
+    // floored is out on their feet, so the slowest push tips them over where they stand (FIGHTER.UTSLAGEN_THROW_MS)
+    const isFloored = !!n.fighter && isUtslagen(n.fighter);
+    if (n.down || (speedMs < HIT_MIN_MS && !isFloored) || (this.bodies.length >= this.max && !n.fighter)) return false;
     // a shot straight up or down has no way along the ground: south, as the old stand-in car threw it
     const len = Math.hypot(dx, dz);
     const fx = len > 1e-6 ? dx / len : 0;
@@ -127,6 +150,8 @@ export class Ragdolls {
         copyInto(b.was, b.r.pos);
         stepRagdoll(b.r, world, pushers);
       }
+      // a fighter out of the fight for good (the arena's challenge) lies where they fell
+      if (b.r.state === 'lie' && b.npc.fighter?.staysDown && isUtslagen(b.npc.fighter)) b.r.t = 0;
       if (b.r.state === 'done') {
         standUp(b);
         this.bodies.splice(i, 1);

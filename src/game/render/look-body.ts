@@ -3,6 +3,7 @@
 // lists are, until the wardrobe (#137) and the village's posable people (#1025) bring the real ones. The default look is
 // the box person, in the player's old yellow shirt and blue jeans. With ?lab=characters it has a face (#2086).
 import { SKIN, SKIN_DARK } from '#game/appearance-colours';
+import { turnedTaper, withTaper } from '#game/box-part';
 import { faceParts, SKIN_DARK_SHADE, SKIN_SHADE } from '#game/cast/body';
 import { type Appearance, Bottom, Build, Face, Hair, Hat, Skin, Top } from '#game/sim/appearance';
 import {
@@ -50,7 +51,7 @@ const CAP: readonly BodyBox[] = [
 /** The cap on `head` with no hair under it: both boxes lowered until the crown's bottom rests on the head's top. */
 function capOnBald(head: BodyBox): BodyBox[] {
   const drop = CAP[0][4] - CAP[0][1] / 2 - (head[4] + head[1] / 2);
-  return CAP.map(([w, h, d, x, y, z, paint]): BodyBox => [w, h, d, x, y - drop, z, paint]);
+  return CAP.map(([w, h, d, x, y, z, paint, taper]): BodyBox => withTaper([w, h, d, x, y - drop, z, paint], taper));
 }
 // shorts: the leg in its pants to above the knee, bare below; from the hip, as the leg's own box is
 const SHORTS_LEG: readonly BodyBox[] = [
@@ -75,7 +76,8 @@ const faceOn = (head: BodyBox, look: Appearance): BodyBox[] =>
     mouthColour: MOUTHS[look.skin],
   }).map(
     // every colour the kit paints a face in is a hex of its own, which no look changes
-    ([sx, sy, sz, x, y, z, colour]): BodyBox => [sx, sy, sz, -x, y, -z, colour as OwnColour],
+    ([sx, sy, sz, x, y, z, colour, taper]): BodyBox =>
+      withTaper([sx, sy, sz, -x, y, -z, colour as OwnColour], taper && turnedTaper(taper)),
   );
 
 /** The plan, paint and width that draw `look`; `face` puts the face on (?lab=characters, given by the page). */

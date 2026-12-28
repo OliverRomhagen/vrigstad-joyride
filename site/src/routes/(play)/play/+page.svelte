@@ -3,6 +3,7 @@
 // and src/game/main.ts starts in the browser, finding the page's elements by id. Its styles are global.
 import { onMount } from 'svelte';
 import { tabTitle } from '#lib/site';
+import { showSetupFailure } from '#game/ui/setup-failure';
 import './game.css';
 
 // the tab's title is the game's name; a shared link's card invites you to play it
@@ -17,7 +18,11 @@ let hydrated = $state(false);
 onMount(() => {
   hydrated = true;
   if (import.meta.env.SSR) return; // keeps the game out of the prerender's own build
-  import('#game/main').catch(err => console.error(err));
+  // the game's code failed to load, or threw as it started: the fail message says what broke (#2196)
+  import('#game/main').catch(err => {
+    console.error(err);
+    showSetupFailure(err);
+  });
 });
 
 // A tap on Start before the game's code has arrived marks the button with how it was pressed, and the game starts from it
@@ -46,11 +51,11 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
   <div id="fail" hidden>This game needs WebGPU or WebGL 2, which this browser or view does not provide.</div>
   <div id="ui">
     <div id="tl"><canvas id="mini" width="296" height="296" aria-label="Minimap"></canvas><div id="sign"><span id="street">Torget</span><small id="near"></small></div><div id="mode-on" class="plate" role="group" aria-label="Mode" hidden></div><div id="clock" class="plate" role="group" aria-label="Time of day"></div><button type="button" id="coords" class="plate" title="Copy a link to this spot" hidden><span></span><small></small></button></div>
-    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="hands" class="plate" title="In your hands" hidden></button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
+    <div id="tr"><div id="hp" class="plate" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i><b></b></i></div><div id="stars" class="plate" aria-label="Wanted level"></div><div id="gallery" class="plate" role="group" aria-label="Round at the range" hidden></div><div id="arena" class="plate" role="group" aria-label="Challenge round" hidden></div><div id="kr" class="plate"></div><div id="potato" class="plate" role="group" aria-label="Het potatis" hidden></div><button type="button" id="pets" class="plate" aria-keyshortcuts="P" hidden><kbd aria-hidden="true">P</kbd>Pets</button><button type="button" id="hands" class="plate" title="In your hands" hidden></button><button type="button" id="menu" class="plate" aria-keyshortcuts="Escape"><kbd aria-hidden="true">Esc</kbd>Menu<small class="build" id="build" aria-hidden="true"></small></button></div>
     <div id="bl"><div id="joy" hidden><div id="knob"></div></div></div>
     <div id="br">
       <div id="speed" class="plate" hidden><em id="carname"></em><b id="kmh">0</b><span>km/h</span><div id="dmg" class="meter" role="meter" aria-label="Car damage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Damage</span><i><b></b></i></div></div>
-      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-down" hidden>Down</button><button type="button" id="p-act">Use</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-hop" hidden>Hop</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
+      <div id="pad" hidden><button type="button" id="p-brake">Brake</button><button type="button" id="p-down" hidden>Down</button><button type="button" id="p-act">Use</button><button type="button" id="p-crouch" aria-pressed="false" hidden>Crouch</button><button type="button" id="p-view" hidden>View</button><button type="button" id="p-limiter" hidden>Limiter</button><button type="button" id="p-hop" hidden>Hop</button><button type="button" id="p-cloak" hidden>Cloak</button></div>
     </div>
   </div>
   <div id="prompt" class="plate" hidden></div>
@@ -76,6 +81,8 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
   <div id="title-card" hidden><div><h2 id="title-card-t">Gripen!</h2><p id="title-card-p">Busted. The police drop you off at Torget.</p></div></div>
   <!-- the bag, after the title card like the pause menu; it pauses the game itself, so the pause menu never opens over it -->
   <div id="inventory" hidden></div>
+  <!-- a mode's setup screen (the arena's first): it pauses the game itself, as the bag does -->
+  <div id="mode-setup" hidden></div>
   <!-- after the title card, so it paints over a Gripen! card that is up when the game pauses -->
   <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="menu">
     <div class="menu-rail">

@@ -159,9 +159,9 @@ export const SETTINGS = {
     label: 'Grain amount',
     help: 'How strong the film grain is, from barely there to heavy.',
     group: SETTING_GROUPS.GRAPHICS,
-    default: 0.5, // × full strength: seen only if you look for it, there to hold the picture together; at 0.3 it was a level of
-    // brightness out of 255, which nobody sees
-    min: 0.2, // below it the grain can't be seen at all
+    default: 0.25, // × full strength: barely there, to tie the picture together rather than show as grain; halved from
+    // 0.5, which still read as grain. #2175 found 0.3 moved a pixel by about one level of brightness out of 255
+    min: 0.2, // the faintest the slider offers: on mid-grey it still moves over half the pixels, by up to 3 levels out of 255
     max: 1,
     step: 0.05,
     format: amount => `${Math.round(amount * 100)}%`,
@@ -292,6 +292,8 @@ function fromWord(setting: SettingDef, word: string): boolean | number | undefin
  */
 export class Settings {
   private readonly values = $state<Values>(defaults());
+  // whether this player's system asks for high contrast, which starts the film grain off
+  private readonly highContrast: boolean;
   // what is saved: the values, but for any the address gave for this visit, which keep what was saved before
   private readonly saved: Values;
   // what each value was when the page loaded, which is what the game built with
@@ -305,7 +307,10 @@ export class Settings {
   constructor(
     private readonly storage: SettingsStorage | null,
     private readonly address: SettingsAddress | null = null,
+    { highContrast = false } = {},
   ) {
+    this.highContrast = highContrast;
+    this.write(SETTINGS.GRAIN, this.defaultOf(SETTINGS.GRAIN));
     const { values, fromLegacy } = read(storage);
     for (const [id, value] of Object.entries(values)) {
       const setting = byId(id),
@@ -389,7 +394,7 @@ export class Settings {
     }
     for (const setting of Object.values(SETTINGS))
       if (!held.some(h => h.group === setting.group))
-        this.set(setting, setting.default as SettingValue<typeof setting>);
+        this.set(setting, this.defaultOf(setting) as SettingValue<typeof setting>);
     return held;
   }
 
@@ -425,6 +430,10 @@ export class Settings {
   /** Whether any setting waits for a reload. */
   get reloadPending(): boolean {
     return this.waitingForReload.length > 0;
+  }
+
+  private defaultOf(setting: Setting): boolean | number {
+    return setting.id === SETTINGS.GRAIN.id && this.highContrast ? false : setting.default;
   }
 
   private write(setting: Setting, value: boolean | number) {

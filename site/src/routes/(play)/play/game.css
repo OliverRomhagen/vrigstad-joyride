@@ -86,6 +86,13 @@ body { isolation: isolate; }
 .heist-mark.on { opacity: .9; }
 .heist-mark.alert { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 6px; font-size: 17px; background: var(--alarm); }
 @media (prefers-reduced-motion: no-preference) { .heist-mark { transition: opacity .15s ease-in; } .heist-mark.on { transition: opacity .3s ease-out; } }
+/* a witness on the phone to the police (?lab=witnesses, src/game/witness-hud.ts): a ring over their head that fills as the call goes through */
+#witness-rings { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.witness-ring { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; display: grid; place-items: center; opacity: 0;
+  background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .85) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }
+.witness-ring svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.witness-ring.on { opacity: .9; }
+@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }
 
 /* het potatis: the round's players in a row; the potato's holder lit, those out struck through (src/game/hud.ts) */
 #potato { padding: 4px 10px 5px; font: 500 13px var(--body); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
@@ -96,8 +103,9 @@ body { isolation: isolate; }
 #potato small { opacity: .7; font-size: 11px; }
 #potato .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* a round at the range (#545): the time left, gold in its last 10 s, and the score with the best beside it (src/game/shooting-gallery.ts) */
-#gallery { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
-#gallery .time { font: 600 26px/1.05 var(--display); }
+/* the arena's challenge round: its clock and how many Halmgubbar are still up, as the range's round (src/game/arena-plate.ts) */
+#gallery, #arena { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+#gallery .time, #arena .time { font: 600 26px/1.05 var(--display); }
 #gallery .time.hurry { color: var(--gold); }
 /* a lit board's marker: "×2" over an arrow pointing down at it, the same size at any distance, gold on a dark edge so it
    reads against sky, trees and sand alike; a slow pulse where motion is welcome */
@@ -112,7 +120,7 @@ body { isolation: isolate; }
   .gallery-mark { animation: gallery-mark 1s ease-in-out infinite alternate; }
   @keyframes gallery-mark { from { translate: 0 -4px; } to { translate: 0 2px; } }
 }
-#gallery .score { font: 500 13px var(--body); }
+#gallery .score, #arena .score { font: 500 13px var(--body); }
 #gallery small { opacity: .7; font-size: 11px; margin-left: 6px; }
 /* a hit board's points, popping off it where it is on screen: in with a small overshoot, rising 40 px as they fade,
    where motion is welcome; held then faded otherwise. Gone after 900 ms (PLUS_MS) */
@@ -153,7 +161,8 @@ body { isolation: isolate; }
 #joy { width: 124px; height: 124px; border-radius: 50%; background: var(--hud); position: relative; pointer-events: auto; touch-action: none; }
 #knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: var(--ink); opacity: .85; }
 #br { grid-area: br; align-self: end; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
-#speed { padding: 4px 12px 6px; text-align: right; }
+/* --dim lifted for the unit and the damage label: 4.75:1 with white behind the plate, where the shared .55 is 3.35:1 (#2135) */
+#speed { --dim: rgba(244, 241, 230, .75); padding: 4px 12px 6px; text-align: right; }
 #speed > b { font: 700 40px/1 var(--display); font-variant-numeric: tabular-nums; }
 #speed > span { font: 500 12px var(--body); color: var(--dim); margin-left: 4px; }
 #speed em { display: block; font: 600 14px var(--display); font-style: normal; letter-spacing: .06em; text-transform: uppercase; color: var(--gold); }
@@ -286,18 +295,18 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #lab-scope.on { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { #lab-scope { transition: opacity .08s ease-in; } #lab-scope.on { transition-duration: .14s; } }
 #stage:has(#lab-wheel.open) #toast { visibility: hidden; }   /* a toast would cover the top of the wheel */
-#p-aim[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
+#p-aim[aria-pressed="true"], #p-crouch[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
    With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (lab powers) are each a third on foot the same way,
    beside Brake and Use, and the two together a fourth: with the lab's Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the lab's
-   class, is a third the same way, and the cloak with it a fourth.
+   class, is a third the same way, and the cloak with it a fourth. The arena's Crouch is a third on foot too, with Fire a fourth, and with the lab's five, and the cloak six.
    Rules of their own, so a browser without :has() drops only these and keeps the lab's above */
-@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad.lab:has(#p-down:not([hidden])):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad:has(#p-down:not([hidden]), #p-fire):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-fire) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad.lab:has(#p-down:not([hidden])):has(#p-cloak:not([hidden])), #pad.lab:has(#p-crouch:not([hidden])):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-crouch:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad:has(#p-down:not([hidden]), #p-fire):has(#p-cloak:not([hidden])), #pad:has(#p-fire):has(#p-crouch:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-crouch:not([hidden]), #p-fire) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 #pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 #hands[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }   /* in your hands: a ring, which a touch screen shows too, and not by colour alone */
 #hands[aria-pressed="true"] kbd { background: var(--gold); }
@@ -364,7 +373,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
 /* the character builder (#18, src/game/look-builder-hud.ts): the garage's plates round you, the camera on you in the middle */
-body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks { visibility: hidden; }
+body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks, body.in-look #witness-rings { visibility: hidden; }
 body.in-look #gl { cursor: grab; }   /* dragging looks round you */
 body.in-look #gl:active { cursor: grabbing; }
 #look { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
@@ -380,9 +389,9 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
-body:is(.in-garage, .in-toy-workshop) :is(#ui, #prompt, #heist-marks) { visibility: hidden; }
-body:is(.in-garage, .in-toy-workshop) #gl { cursor: grab; }   /* dragging turns the car on its turntable, or the camera round a toy (lab rc) */
-body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks, #witness-rings) { visibility: hidden; }
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl { cursor: grab; }   /* dragging turns the car on its turntable, the camera round a toy (lab rc), or the gun in the bench's vise */
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl:active { cursor: grabbing; }
 .workshop { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
   padding: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   display: grid; grid-template-columns: 236px minmax(0, 1fr) 372px; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
@@ -390,6 +399,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 :is(.workshop, #look) > * { pointer-events: auto; }
 .workshop .g-view, #look .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
 .workshop .g-live, .workshop .g-sr, #look .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, and better or worse beside a stat's colour, for screen readers */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* text for screen readers only, for the Svelte screens (ui/): a hint, a colon between a label and its word */
 .workshop:focus { outline: none; }   /* the screen itself takes the focus only when no choice can: its plates show where you are */
 :is(.workshop, #look) button { font: inherit; color: inherit; cursor: pointer; }
 :is(.workshop, #look) button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
@@ -414,7 +424,7 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .g-row .g-sub { font: 500 12px var(--body); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
 .g-row .g-dot { font: 700 12px var(--display); width: 8px; }
 .g-row[aria-pressed="true"], .g-part[aria-pressed="true"] { background: var(--gold); color: #1a1a14 !important; }
-@media (hover: hover) { .g-row:not([aria-pressed="true"]):hover, .g-part:not([aria-pressed="true"]):not(:disabled):hover { background: rgba(244, 241, 230, .16); } }   /* a tapped row mustn't stay lit on a touch screen */
+@media (hover: hover) { .g-row:not([aria-pressed="true"]):hover, .g-part:not([aria-pressed="true"]):not(:disabled):hover, .g-tool:not([aria-disabled="true"]):hover { background: rgba(244, 241, 230, .16); } }   /* a tapped row mustn't stay lit on a touch screen */
 .g-parts { grid-area: parts; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; }
 .g-parts > * { flex-shrink: 0; }   /* the plate scrolls when its content is taller (the colour picker): its lines must keep their height, not shrink over the next */
 .g-pelle { margin: 0 0 4px; font: 600 17px/1.25 var(--display); color: var(--gold); min-height: 2.5em; }
@@ -437,6 +447,9 @@ body:is(.in-garage, .in-toy-workshop) #gl:active { cursor: grabbing; }
 .g-actions .g-pay { flex: 1; border: 0; background: var(--gold); color: #1a1a14 !important; font: 700 18px var(--display) !important; letter-spacing: .06em; text-transform: uppercase; }
 .g-actions button:disabled { opacity: .45; }
 .g-actions .g-pay:is(:disabled, [aria-disabled="true"]) { background: rgba(244, 241, 230, .12); color: rgba(244, 241, 230, .6) !important; opacity: 1; }
+.g-tools { display: flex; gap: 8px; margin-bottom: 8px; } /* buttons that act and keep the screen open: quieter than the ways out */
+.g-tool { flex: 1; min-height: 44px; border: 1px solid rgba(244, 241, 230, .18); border-radius: 3px; background: none; font: 600 14px var(--display) !important; }
+.g-tool[aria-disabled="true"] { opacity: .45; }
 .g-leave { display: flex; gap: 8px; } /* E on the lift opens the garage, so getting out is here */
 .g-leave .g-close { flex: 1; }
 .g-close { min-height: 44px; border: 0; border-radius: 3px; background: rgba(244, 241, 230, .08); font: 600 16px var(--display) !important; }

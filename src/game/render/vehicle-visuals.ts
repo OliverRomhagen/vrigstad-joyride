@@ -8,6 +8,7 @@ import { STEP_S } from '#game/sim/fixed-step';
 import type { LoadCounter } from '#game/sim/loader';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
+import { rideOffsetM } from '#game/sim/parts/suspension';
 import { projectOnBody } from './body-projection';
 import { PART_DRAWERS, type PartDrawer, type PartFrame, type PartTarget } from './car-parts';
 import { LAMP_GROUPS, type Lamp, type LampGroup, LampLook, type LitLook } from './lamp-look';
@@ -17,6 +18,7 @@ import type { Pose } from './smoothing';
 import {
   BEACON_PARTS,
   BODY_NODE,
+  type DoorOutline,
   isPaintedPanel,
   kitOf,
   STEERING_NODE,
@@ -373,6 +375,7 @@ export class VehicleVisuals {
         modelId: view.definition.id,
         kit: kitOf(view.definition),
         body: root.getObjectByName(BODY_NODE) ?? undefined,
+        rideOffsetM: rideOffsetM(view.parts),
         shade: mesh => {
           mesh.castShadow = !this.coarse && castsShadow(mesh);
           mesh.receiveShadow = true;
@@ -573,6 +576,11 @@ export class VehicleVisuals {
   }
   definition(car: Car) {
     return this.records.get(car)?.definition;
+  }
+  /** The outline of the shown model's driver's door (#548), or null while the simple car shows, or for a model without one. */
+  doorOf(car: Car): DoorOutline | null {
+    const definition = this.visibleModel(car) && this.definition(car);
+    return definition && 'door' in definition ? definition.door : null;
   }
   state(car: Car) {
     const view = this.records.get(car);

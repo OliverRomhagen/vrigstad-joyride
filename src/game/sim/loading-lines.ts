@@ -16,6 +16,7 @@ export const LoadPartId = {
   FINISHING: 'finishing',
   COLLISION: 'collision',
   CAR_MODELS: 'car-models',
+  BUILDING_MODELS: 'building-models',
   LAB: 'lab',
 } as const;
 export type LoadPartId = (typeof LoadPartId)[keyof typeof LoadPartId];
@@ -45,6 +46,17 @@ export const COLLISION_FAILED = 'Playing with simpler collisions';
 /** The cars' models, each loaded the first time its kind of car comes near; a car is drawn as simple shapes until then. */
 export const CAR_MODELS_PART: LoadPartInfo = { line: 'Loading car models…', need: LoadNeed.OPTIONAL };
 export const CAR_MODELS_FAILED = 'Some cars are drawn as simple shapes';
+
+/**
+ * The two churches modelled in Blender (src/game/render/landmark-glb.ts), fetched while the setup runs and waited for at the
+ * landmarks; a church that fails is drawn as its plain masses. Weighed as a quick download, 250 kB in all.
+ */
+export const BUILDING_MODELS_PART: LoadPartInfo = {
+  line: 'Loading the church models…',
+  need: LoadNeed.START,
+  weight: 50,
+};
+export const BUILDING_MODELS_FAILED = 'A church is drawn as a plain building';
 
 /** The code of the lab experiments switched on, files of their own fetched after the page (#1267), counted by file, not by experiment; one that fails is left out. */
 export const LAB_PART: LoadPartInfo = { line: 'Loading lab files…', need: LoadNeed.OPTIONAL };

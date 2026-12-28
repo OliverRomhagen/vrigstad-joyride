@@ -900,6 +900,18 @@ describe('traffic', () => {
     expect(cars.cars).toEqual([c]);
   });
 
+  it('spawns away from whichever player it is given (#723)', () => {
+    // traffic starts at this road's first or second vertex, never its last: x = -600 or x = 0
+    const road = { ...STREET, p: [-600, 0, 0, 0, 600, 0] };
+    for (const [at, x] of [
+      [{ x: -600, z: 0 }, 0],
+      [{ x: 0, z: 0 }, -600],
+    ] as const) {
+      const { cars } = fleet({ r: [road] });
+      expect(cars.spawnTraffic(at)?.x).toBe(x);
+    }
+  });
+
   it('spawns only where no other car stands, parked or in traffic (#409)', () => {
     // traffic spawns at a road's vertices: five of them, 20 m apart, the first one taken by a parked car
     const { cars } = fleet({ r: [{ c: RoadClass.PRIMARY, n: 'Storgatan', p: [0, 40, 0, 20, 0, 0, 0, -20, 0, -40] }] });

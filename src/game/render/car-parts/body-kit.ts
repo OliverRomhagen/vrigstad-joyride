@@ -128,8 +128,9 @@ const HOOD_SHARE = 0.96; // of the hood's flat middle
 const SCOOP_LENGTH_M = 0.5;
 const SCOOP_HEIGHT_M = 0.11;
 const hoodScoop: BoltOnDesigner = kit => {
+  // no longer than the bonnet's flat, past which it falls away to the nose or rises to the windscreen (the XC70's is 37 cm)
   const width = Math.min(0.5, kit.hood.halfWidth * 2 * 0.6),
-    half = SCOOP_LENGTH_M / 2;
+    half = Math.min(SCOOP_LENGTH_M, kit.hood.zBack - kit.hood.zFront) / 2;
   return {
     seat: hoodSeat(kit, 0.5),
     shapes: {

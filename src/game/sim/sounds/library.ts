@@ -1,11 +1,12 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
 import { MAX_STARS } from '#game/police';
+import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { forest, lake, wind } from './ambience';
 import { carDoorOpen, carDoorShut, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
-import { HORNS, horn } from './horns';
+import { CUCARACHA_S, cowHorn, cucarachaHorn, HORN_PARTS, HORNS, horn } from './horns';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { accordion, comp, dunkBass, kick, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
@@ -162,13 +163,14 @@ const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz:
 // exhaust to boom and no pistons to beat, and the gears' faint high chatter under load (the clatter) and a breath of
 // rasp from the brushes (#2004). Not a beep: no pure tone, the bangs' harmonics sweep through the bands as it revs.
 // Measured, not yet heard against a real one
-// Its idle at 150 Hz and its bangs sharp, so it climbs as it revs: from 70, plain, it measured quieter flat out than at a third
+// Its idle at 125 Hz and its bangs sharp, so it climbs as it revs: from 70, plain, it measured quieter flat out than at a third.
+// The toys' whines sit about 3½ semitones under their first guesses (150–600 Hz here), which wore on the ear over a flight
 const RC: EngineVoice = {
-  idleHz: 150,
+  idleHz: 125,
   sharpness: 16,
-  topHz: 600,
+  topHz: 490,
   roughness: 0,
-  brightHz: 5000,
+  brightHz: 4200,
   boom: 0,
   pistons: 0,
   rasp: 0.05,
@@ -176,16 +178,16 @@ const RC: EngineVoice = {
 };
 // the RC plane's propeller (#2004): the same recipe as a buzz, its firings each a blade passing. An electric motor's
 // blades all alike, so no pistons: with them, and lower, it leaned towards a moped. A rasp band where the air chops.
-// Nothing below 150 Hz: no boom
+// No boom: nothing under its firing note
 const PROP_RC: EngineVoice = {
-  idleHz: 160,
-  topHz: 420,
+  idleHz: 130,
+  topHz: 340,
   roughness: 0.03,
   pistons: 0,
   boom: 0,
   raspHz: 1800,
   rasp: 0.2,
-  brightHz: 4500,
+  brightHz: 3700,
 };
 // the RC helicopter's rotor (#2004): the blades' slap, each firing a blade passing overhead, 45 a second spinning idle
 // and 110 flat out, a small rotor's quick flutter (at 22 to 75 it was a real helicopter far off). Sharp bangs, as a
@@ -204,17 +206,17 @@ const ROTOR_RC: EngineVoice = {
 };
 // and its electric motor under the rotor, geared down to it: a whine of its own, well above the slap
 const ROTOR_MOTOR: EngineVoice = {
-  idleHz: 200,
-  topHz: 900,
+  idleHz: 165,
+  topHz: 740,
   roughness: 0,
-  brightHz: 5000,
+  brightHz: 4200,
   boom: 0,
   pistons: 0,
   rasp: 0.05,
 };
 
 /**
- * An RC toy's motor: an engine patch at a toy's level, heard from a hand's distance (`referenceM`, m) and stopped past
+ * An RC toy's motor: an engine patch at a toy's level, full within `referenceM` (m), about the camera's distance behind it, and stopped past
  * `maxM`. The engine recipe's own mix is for a car heard from 12 m behind it.
  */
 const toy = <P extends Patch>(patch: P, mix: Pick<Mix, 'gainDb' | 'referenceM' | 'maxM'>): P => ({
@@ -411,6 +413,9 @@ export const SOUND = {
   HORN_MICRA: 'horn-micra',
   HORN_EPA: 'horn-epa',
   HORN_TRAKTOR: 'horn-traktor',
+  /** the horns Plåt-Pelle sells (#465): a cow, held, and La Cucaracha, played through once a press */
+  HORN_COW: 'horn-cow',
+  HORN_CUCARACHA: 'horn-cucaracha',
   /** the starter cranking as you get in, before the engine catches */
   ENGINE_START: 'engine-start',
   /** the engine switched off as you get out */
@@ -514,7 +519,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
-  // the RC toys (lab rc), each as you hear it from the remote in your hand: quiet, and gone soon past that
+  // the RC toys (lab rc), heard from the camera that follows them, as your own car is: quiet, and gone soon past that
   [SOUND.ENGINE_RC]: toy(engine(RC), { gainDb: -24, referenceM: 2, maxM: 50 }),
   [SOUND.PROP_RC]: toy(engine(PROP_RC), { gainDb: -21, referenceM: 3, maxM: 120 }),
   [SOUND.TOY_WHOOSH]: toyWhoosh,
@@ -545,6 +550,8 @@ export const SOUNDS = {
   [SOUND.HORN_MICRA]: horn(HORNS.MICRA),
   [SOUND.HORN_EPA]: horn(HORNS.EPA),
   [SOUND.HORN_TRAKTOR]: horn(HORNS.TRAKTOR),
+  [SOUND.HORN_COW]: cowHorn,
+  [SOUND.HORN_CUCARACHA]: cucarachaHorn,
   [SOUND.CAR_DOOR_SHUT]: carDoorShut,
   [SOUND.ENGINE_START]: engineStart,
   [SOUND.ENGINE_OFF]: engineOff,
@@ -675,9 +682,30 @@ const HORN_BY_MODEL: Readonly<Record<string, SoundId | null>> = {
   'husqvarna-250cr': null,
 };
 
-/** The horn a car sounds: its model's, or its type's when it has no model; null for one with no horn. */
-export const hornSoundFor = (car: { type: CarType; model: string | null }): SoundId | null =>
-  car.model !== null && Object.hasOwn(HORN_BY_MODEL, car.model) ? HORN_BY_MODEL[car.model] : HORN_BY_CAR[car.type];
+/** The car types with a horn of their own: what the horn shelf may fit (sim/parts/horn.ts, which can't import this file). */
+export const typeHasHorn = (type: CarType): boolean => HORN_BY_CAR[type] !== null;
+
+/** Each horn Plåt-Pelle sells, by its option id on the horn shelf (#465). */
+const HORN_BY_PART: Readonly<Record<string, SoundId>> = {
+  [HORN_PARTS.COW]: SOUND.HORN_COW,
+  [HORN_PARTS.CUCARACHA]: SOUND.HORN_CUCARACHA,
+};
+
+/** How long a horn that plays its tune through once a press plays (s): null for a held one. */
+export const HORN_TUNE_S: Readonly<Partial<Record<SoundId, number>>> = { [SOUND.HORN_CUCARACHA]: CUCARACHA_S };
+
+/**
+ * The horn a car sounds: the one bought on Plåt-Pelle's lift, else its model's, or its type's when it has no model;
+ * null for one with no horn.
+ */
+export function hornSoundFor(car: { type: CarType; model: string | null; parts?: CarParts }): SoundId | null {
+  const bought = car.parts?.[PART_SLOTS.HORN];
+  if (bought !== undefined && Object.hasOwn(HORN_BY_PART, bought) && HORN_BY_CAR[car.type] !== null)
+    return HORN_BY_PART[bought];
+  return car.model !== null && Object.hasOwn(HORN_BY_MODEL, car.model)
+    ? HORN_BY_MODEL[car.model]
+    : HORN_BY_CAR[car.type];
+}
 
 /** Each engine's copy in a car that passes you (#1181). */
 const OTHER_ENGINE: Readonly<Partial<Record<SoundId, SoundId>>> = {

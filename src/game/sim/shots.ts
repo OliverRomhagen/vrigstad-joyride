@@ -4,7 +4,7 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
-import { GUN_BUILDS, gunTraits } from './gun-builds';
+import { buildKey, GUN_BUILDS, type GunBuild, gunTraits } from './gun-builds';
 import { type GunStats, gunStats } from './gun-stats';
 import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
 import { type StandingTarget, SurfaceKind } from './physics-world';
@@ -39,7 +39,7 @@ export interface Weapon extends AmmoRule {
   // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
   scatterNearM: number;
   scatterInto: number;
-  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
+  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak, and makes no bang: nobody sees or hears where it came from
   twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
@@ -59,7 +59,11 @@ function builtStats(id: WeaponId): GunStats {
 
 /** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
 function built(id: WeaponId) {
-  const { splat, auto, bounces, scope, scatterNearM, twoHanded } = builtStats(id);
+  return partsRow(builtStats(id));
+}
+
+/** The fields of a weapon's row that a build's parts set. */
+function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats) {
   return {
     ...shotOf(splat),
     auto,
@@ -99,6 +103,8 @@ export const WEAPONS = [
   },
   // three at a pull, as fast as the Pickadoll's
   { id: WeaponId.KPISTEN, name: 'Kpisten', ...built(WeaponId.KPISTEN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
+  // Förrådet's carbine: a steady automatic, accurate at middle range, where the minigun sprays close up
+  { id: WeaponId.REPAN, name: 'Repan', ...built(WeaponId.REPAN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
   // its pellets work close up: the gain is the feel, a crack and not a lob
   {
     id: WeaponId.HAGELBOSSA,
@@ -112,7 +118,7 @@ export const WEAPONS = [
   // a fast shot, so the stream reads as a line of streaks
   { id: WeaponId.MINIGUN, name: 'Minigun', ...built(WeaponId.MINIGUN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
   // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards: its build's
-  // super scope has the aerial (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
+  // super scope homes them (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
   // trigger. Its blot is just over STAGGER_BELOW_NS, so a body hit still throws, as at its tuned 12 N·s
   {
     id: WeaponId.GULDARTPUFFRA,
@@ -147,7 +153,7 @@ export const WEAPONS = [
     ammo: null,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
-  // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
+  // a stronger scope. The same shot; slower to work its bolt, and nobody sees or hears where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
@@ -240,10 +246,60 @@ export const WEAPONS = [
   },
 ] as const satisfies readonly Weapon[];
 
-/** how each weapon's shots home, from its build's parts, by index in WEAPONS: none for most */
-const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
-/** whether the shots of the weapon at `weapon` in WEAPONS home on a target: the Guldärtpuffran's peas */
+/** how each weapon's shots home, from its build's parts, by index (gunAt): none for most */
+const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+/** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
+/** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
+export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
+/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for a suppressed one (Tysta Tora) */
+export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
+
+// A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
+// made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The
+// rows are this page's own: a room sends no weapon (net/), so nobody else needs them
+const FITTED: Weapon[] = [];
+const fittedByKey = new Map<string, number>();
+
+/** The weapon at `index`: one of WEAPONS, or past them one of the players' own builds (fitWeapon). */
+export function gunAt(index: number): Weapon {
+  return index < WEAPONS.length ? WEAPONS[index] : FITTED[index - WEAPONS.length];
+}
+
+/**
+ * The index (gunAt) of `id` built as `build`: its row in WEAPONS when `build` is its default, else a row made for it,
+ * once, with the numbers its parts give and the rest (its name, its ammo) its gun's. Null for a weapon that isn't
+ * built from parts, and for a build whose parts refuse to go together.
+ */
+export function fitWeapon(id: WeaponId, build: GunBuild): number | null {
+  const base = WEAPONS.findIndex(w => w.id === id),
+    standard = GUN_BUILDS[id];
+  if (base < 0 || !standard) return null;
+  const key = buildKey(build);
+  if (key === buildKey(standard)) return base;
+  const fitKey = `${id}:${key}`,
+    seen = fittedByKey.get(fitKey);
+  if (seen !== undefined) return seen;
+  const { stats } = gunStats(build);
+  if (!stats) return null;
+  // its gun's row, less a two hands its own parts may not need, with what its parts set over it
+  const { twoHanded: _twoHanded, ...rest }: Weapon = WEAPONS[base],
+    index = WEAPONS.length + FITTED.length;
+  FITTED.push({ ...rest, ...partsRow(stats) });
+  HOMING_BY_WEAPON[index] = gunTraits(build).homing;
+  fittedByKey.set(fitKey, index);
+  return index;
+}
+
+/**
+ * The index (gunAt) of the weapon `id` in `arsenal`, a player's weapons as indices: your own build's row once one is
+ * fitted, not its row in WEAPONS. Undefined for a weapon the arsenal doesn't hold.
+ */
+export function weaponIn(arsenal: readonly number[], id: string | null): number | undefined {
+  // a plain loop: the range's table asks for each of its guns every frame
+  for (const i of arsenal) if (gunAt(i).id === id) return i;
+  return undefined;
+}
 
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there
@@ -270,7 +326,7 @@ const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
 const STEP_M = 0.25; // a shot is checked every this far along its path, so it can't skip through a person
 const CAST_STEP_M = 2; // with a world's ray cast, a shot's path is cast in straight pieces this long: its arc bends little over one
 const WALL_MAX_M = 9; // houses are taken to be this tall: a shot above it flies over
-const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
+export const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
 const CAR_TALL_M = 1.5;
 const HEAD_FROM_K = 0.83, // a hit this share of a person's height up, or higher, is on the head: from 1.54 m on a 1.85 m person
   HEAD_SIDE_M = 0.15; // and no further than this from their middle, across the shot's way: past it is a shoulder
@@ -329,7 +385,15 @@ export interface ShotWorld {
    * when it failed to, those checks find the hit.
    */
   cast?(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: ShotHit): ShotHit | null;
+  /**
+   * you, standing on foot, for a shot that can hit you (an arena bot's): a person's upright body at (x, z), from `baseY`
+   * up, `tallM` tall and `radiusM` round. A hit on you is a PERSON with the target YOU_TARGET. Null for every other shot
+   */
+  you?: { x: number; z: number; baseY: number; tallM: number; radiusM: number } | null;
 }
+
+/** a hit's target when what it met was you (ShotWorld.you), not one of world.people */
+export const YOU_TARGET = -2;
 
 /**
  * what a shot can land on, the kinds a physics world's ray cast meets: a prop is street furniture, which only a world
@@ -349,12 +413,18 @@ export interface ShotHit {
   nz: number;
   dx: number;
   dz: number;
-  /** index in world.people or world.cars for a person or a car, the prop's number for a prop, else -1 */
+  /**
+   * index in world.people or world.cars for a person or a car, the prop's number for a prop, the box's handle for a wall
+   * that is a box placed while you play (PhysicsWorld.addBlock: the arena's bales and walls), YOU_TARGET for a person
+   * that is you (ShotWorld.you), else -1
+   */
   target: number;
   /** the shot stays in play: it bounced off and flies on, or it lies here waiting for its fuse; false when it's spent */
   fliesOn: boolean;
   /** its fuse ran out here: it goes off, in the air or on the ground */
   wentOff: boolean;
+  /** it bounced and locked onto a new target, so it curves away on a new line: never its lock as it leaves (homing.ts) */
+  reLocked: boolean;
 }
 
 /**
@@ -389,7 +459,7 @@ export const knockbackOf = (w: Pick<Weapon, 'shotMassKg' | 'speedMs'>) => w.shot
  * The share of its weapon's push and damage a shot carries: one of the smaller shots a scatter made carries its
  * share of the whole one's, so the rain together hits as one shot would.
  */
-export const shareOf = (s: Pick<Shot, 'weapon' | 'scattered'>) => (s.scattered ? 1 / WEAPONS[s.weapon].scatterInto : 1);
+export const shareOf = (s: Pick<Shot, 'weapon' | 'scattered'>) => (s.scattered ? 1 / gunAt(s.weapon).scatterInto : 1);
 
 // a light throw (pang), as a pea's: who it hits stumbles back a step instead of falling; the Minigun's 16 N·s still throws
 const STAGGER_BELOW_NS = 12;
@@ -448,7 +518,7 @@ export function shouldScatter(
   world: Pick<ShotWorld, 'groundAt' | 'people' | 'cars' | 'passCar'>,
   dt: number,
 ): boolean {
-  const { scatterNearM, speedMs } = WEAPONS[s.weapon];
+  const { scatterNearM, speedMs } = gunAt(s.weapon);
   if (!scatterNearM || s.scattered || s.lying) return false;
   const up = s.y - world.groundAt(s.x, s.z);
   if (up >= SCATTER_LOB_M && s.vy <= 0 && s.vy + GRAVITY_MS2 * dt > 0) return true;
@@ -495,8 +565,8 @@ export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): S
 
 // ownCar: the car the shot was fired from, which a homing shot never turns to, though world.passCar is cleared after a bounce
 function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: CarBody | null | undefined): ShotStep {
-  const fuseS = WEAPONS[s.weapon].fuseS;
-  out.wentOff = false;
+  const fuseS = gunAt(s.weapon).fuseS;
+  out.wentOff = out.reLocked = false;
   if (s.lying) {
     s.lifeS += dt;
     if (s.lifeS < fuseS) return ShotStep.FLYING;
@@ -528,10 +598,20 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     const hit = cast
       ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
+    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets you
+    if (world.you && hitsYou(s, x0, y0, z0, world.you, hit, cast ? out : null, out)) {
+      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
+      out.fliesOn = false;
+      return ShotStep.HIT;
+    }
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // and again off each bounce, onto what it now flies towards
-      if (homing && hit.fliesOn) lockHome(s, world, homing, ownCar);
+      if (homing && hit.fliesOn) {
+        const was = s.home;
+        lockHome(s, world, homing, ownCar);
+        out.reLocked = s.home != null && s.home !== was;
+      }
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;
@@ -546,6 +626,51 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     if (s.ageS > RANGE_S) return ShotStep.GONE;
   }
   return ShotStep.FLYING;
+}
+
+/**
+ * Whether the shot's step from (x0, y0, z0) to where it is now meets `you` (an upright cylinder) before `hit`, which a
+ * ray cast puts at `cast`'s point and the checks without one at the step's end. When it does, it is moved to where it
+ * meets you and `out` gets that point and the way along the ground it flew (out may be `cast` itself: read first).
+ */
+function hitsYou(
+  s: Shot,
+  x0: number,
+  y0: number,
+  z0: number,
+  you: NonNullable<ShotWorld['you']>,
+  hit: ShotHit | null,
+  cast: ShotHit | null,
+  out: ShotHit,
+): boolean {
+  const dx = s.x - x0,
+    dy = s.y - y0,
+    dz = s.z - z0,
+    a = dx * dx + dz * dz;
+  if (a < 1e-12) return false; // straight down: never through you, standing
+  const fx = x0 - you.x,
+    fz = z0 - you.z,
+    b = fx * dx + fz * dz,
+    c = fx * fx + fz * fz - you.radiusM * you.radiusM,
+    disc = b * b - a * c;
+  if (disc < 0) return false;
+  const t = c <= 0 ? 0 : (-b - Math.sqrt(disc)) / a; // where it first comes within your radius, 0..1 along the step
+  if (t < 0 || t > 1) return false;
+  const y = y0 + dy * t;
+  if (y < you.baseY || y > you.baseY + you.tallM) return false;
+  const len = Math.sqrt(a + dy * dy),
+    tHit = !hit ? Infinity : cast ? Math.hypot(cast.x - x0, cast.y - y0, cast.z - z0) / len : 1;
+  if (t > tHit) return false; // a bale or a wall was in the way
+  s.x = x0 + dx * t;
+  s.y = y;
+  s.z = z0 + dz * t;
+  const flat = Math.sqrt(a);
+  out.x = s.x;
+  out.y = s.y;
+  out.z = s.z;
+  out.dx = dx / flat;
+  out.dz = dz / flat;
+  return true;
 }
 
 // the fuse ran out: it goes off where it is, and what it leaves lands on the ground below
@@ -563,10 +688,10 @@ function burst(s: Shot, world: ShotWorld, out: ShotHit) {
 // off the ground, a wall or a car, if its weapon's shots bounce and it has bounces and speed left: the shot is turned
 // back from the surface and flies on from it. People stop a shot.
 function bounce(s: Shot, hit: ShotHit): boolean {
-  if (hit.kind === HitKind.PERSON || s.bounced >= WEAPONS[s.weapon].bounces) return false;
+  if (hit.kind === HitKind.PERSON || s.bounced >= gunAt(s.weapon).bounces) return false;
   const into = s.vx * hit.nx + s.vy * hit.ny + s.vz * hit.nz;
   if (into >= 0) return false; // already leaving the surface
-  const keep = WEAPONS[s.weapon].thrown ? THROWN_BOUNCE_KEEP : BOUNCE_KEEP;
+  const keep = gunAt(s.weapon).thrown ? THROWN_BOUNCE_KEEP : BOUNCE_KEEP;
   s.vx = (s.vx - 2 * into * hit.nx) * keep;
   s.vy = (s.vy - 2 * into * hit.ny) * keep;
   s.vz = (s.vz - 2 * into * hit.nz) * keep;
@@ -773,6 +898,7 @@ export const newHit = (): ShotHit => ({
   target: -1,
   fliesOn: false,
   wentOff: false,
+  reLocked: false,
 });
 
 /**

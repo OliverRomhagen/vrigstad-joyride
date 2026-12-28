@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GUN_BUILDS, GunSight, gunTraits } from '#game/sim/gun-builds';
 import { type HomingSpec, lockHome, steerHome } from '#game/sim/homing';
-import { newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, WeaponId } from '#game/sim/shots';
+import { HitKind, newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, WeaponId } from '#game/sim/shots';
 
 const flat = { groundAt: () => 0 };
 const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
@@ -33,7 +33,7 @@ const world = (
 });
 
 describe('homing', () => {
-  it('comes with the super scope’s aerial: the Guldärtpuffran’s, and any build with it', () => {
+  it('comes with the super scope: the Guldärtpuffran’s, and any build with it', () => {
     expect(gunTraits(GUN_BUILDS[WeaponId.GULDARTPUFFRA]).homing).toEqual(SPEC);
     expect(WEAPONS.filter(w => gunTraits(GUN_BUILDS[w.id]).homing).map(w => w.id)).toEqual([WeaponId.GULDARTPUFFRA]);
     const pistol = GUN_BUILDS[WeaponId.ARTPUFFRA]!;
@@ -180,6 +180,79 @@ describe('homing', () => {
     lockHome(fast, world([near]), SPEC);
     expect(slow.home).toBe(near);
     expect(fast.home).toBeNull();
+  });
+
+  it('lands in the same place at 30 and 60 frames a second', () => {
+    // a pea at its own muzzle speed homes on a moose well off its line, turning at its full rate most of the way, flies
+    // through it (a shot meets a mover only through a physics world's cast), lets go once past and falls to the ground.
+    // It turns every sub-step by the time stepped, so a 30 Hz frame's twice as many sub-steps land it where 60 Hz's do
+    const land = (fps: number) => {
+      const s = pea(WEAPONS[GULD].speedMs),
+        w = { ...world([]), movers: [{ x: 12, z: -30, down: false }] },
+        out = newHit();
+      let step: string = ShotStep.FLYING;
+      for (let i = 0; i < 4 * fps && step === ShotStep.FLYING; i++)
+        step = stepShot(s, 1 / fps, w as unknown as ShotWorld, out);
+      expect(step).toBe(ShotStep.HIT);
+      expect(out.kind).toBe(HitKind.GROUND);
+      return out;
+    };
+    const at60 = land(60),
+      at30 = land(30);
+    expect(at60.x).toBeGreaterThan(15); // it turned: a straight pea lands on x = 0
+    // 10 cm, under half a sub-step (STEP_M): turning by the frame's time on each sub-step, or once a frame, puts it 1–5 m off
+    expect(Math.hypot(at30.x - at60.x, at30.z - at60.z)).toBeLessThan(0.1);
+  });
+
+  describe('re-lock after a bounce', () => {
+    // a pea in flight (so only the bounce's lock runs), tracking `home`, diving at the ground just ahead; steps until it
+    // bounces and returns the hit of that step, with what it tracks after
+    const bounceOnce = (w: ReturnType<typeof world>, home: { x: number; z: number } | null, weapon = GULD) => {
+      const s: Shot = { ...pea(), y: 0.05, vy: -5, lifeS: 0.5, home, homeUpM: 0, weapon },
+        out = newHit();
+      for (let i = 0; i < 10 && !s.bounced; i++) stepShot(s, 1 / 60, w as unknown as ShotWorld, out);
+      expect(s.bounced).toBe(1);
+      return { out, s };
+    };
+    const far = { x: 1, z: -60, scale: 1 }; // what it tracked before, out of the world's lists: no bounce finds it again
+
+    it('flags a bounce that locks onto a new target', () => {
+      const next = { x: 0, z: -20, scale: 1 },
+        { out, s } = bounceOnce(world([next]), far);
+      expect(s.home).toBe(next);
+      expect(out.reLocked).toBe(true);
+    });
+
+    it('flags a bounce that locks on where it tracked nothing', () => {
+      const next = { x: 0, z: -20, scale: 1 };
+      expect(bounceOnce(world([next]), null).out.reLocked).toBe(true);
+    });
+
+    it('does not flag a bounce that keeps the same target, or loses it', () => {
+      const same = { x: 0, z: -20, scale: 1 },
+        kept = bounceOnce(world([same]), same);
+      expect(kept.s.home).toBe(same);
+      expect(kept.out.reLocked).toBe(false);
+      const lost = bounceOnce(world([]), far);
+      expect(lost.s.home).toBeNull();
+      expect(lost.out.reLocked).toBe(false);
+    });
+
+    it('does not flag the lock as it leaves, nor a step after a re-lock', () => {
+      const next = { x: 0, z: -20, scale: 1 },
+        s = pea(),
+        out = newHit();
+      out.reLocked = true; // left over from an earlier step
+      stepShot(s, 1 / 60, world([next]) as unknown as ShotWorld, out);
+      expect(s.home).toBe(next);
+      expect(out.reLocked).toBe(false);
+    });
+
+    it('does not flag a bounce of a shot that does not home', () => {
+      const granat = WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
+        { out } = bounceOnce(world([{ x: 0, z: -20, scale: 1 }]), null, granat);
+      expect(out.reLocked).toBe(false);
+    });
   });
 
   it('hits a person standing well off its line, which a straight shot misses', () => {

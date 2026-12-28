@@ -10,7 +10,9 @@ import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
+import { type Fighter, stepFighter } from './sim/fighter';
 import { glanceRangeM } from './sim/raggar';
+import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } from './sim/witness-modes';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
@@ -54,6 +56,8 @@ const _dodgeRule: DodgeRule = { minMs: DODGE_MIN_MS, warnS: DODGE_WARN_S, pathHa
 export const NIGHT_PACE_UP = 0.15; // in full dark they walk this much faster (a share of their own speed)
 export const NIGHT_STOP_CUT = 0.5; // and stand this much less long at a stop (a share of the stop)
 export const NIGHT_WALK_LONGER = 0.5; // and walk this much longer between stops (a share of the walk), so they stop less often
+/** how round a villager is to the walls as they walk (m): a little slimmer than to cars (PERSON_RADIUS_M) */
+export const PEDESTRIAN_WALL_R_M = 0.35;
 export const STAND_MIN_LIGHT = 0.35; // a spot lit less than this (lightAt's, 0 … 1) is too dark to stand in: they walk on
 export const DARK_WALK_ON_S = 2; // and look for a spot again this long later (s), so they stop under the next lamp they reach
 const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55', '#c9862f', '#8c1c1c', '#4d4a48'],
@@ -109,6 +113,11 @@ export interface Npc extends Point {
   chatId?: number;
   chatH?: number;
   dodge?: Dodge; // jumping out of a car's way, while s > 0: made on the first jump and reused after
+  // witnessing a crime (lab witnesses, sim/witnesses.ts; witness-lab.ts steps it): made the first time and reused after
+  witness?: Witness;
+  // takes hits as health (sim/fighter.ts): the arena's dummy. The crowd steps their fighter, but where they stand and go is
+  // left to whoever added them (addFighter): they don't walk the paths, and are never despawned or thinned out
+  fighter?: Fighter;
 }
 
 /** Someone jumping out of a car's way: frozen for the first part, then dashing sideways at (vx, vz) for the last dashS. */
@@ -121,6 +130,8 @@ export interface Dodge {
 
 /** A car as the crowd sees it: its body, and how it's moving, to tell one coming at someone. */
 export type CrowdCar = CarBody & Pick<Car, 'v' | 'vh' | 'mode'>;
+/** Whether n is on the phone to the police about something they saw (lab witnesses). */
+const calling = (n: Npc) => n.witness?.mode === WitnessMode.CALLING;
 const pickFrom = <T>(roll: () => number, a: readonly T[]): T => a[Math.floor(roll() * a.length)];
 
 /** What the pedestrians read from the rest of the game. The getters are read when used, so main.ts can declare those later. */
@@ -151,6 +162,8 @@ export interface CrowdDeps {
   readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
   /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
+  /** nobody walks the streets (the arena has the village to itself): everyone but the fighters goes, and nobody new comes */
+  readonly emptied?: boolean;
   toast(msg: string): void;
   /** shows a line once the toast on screen has cleared: the shout after a knock-down waits for the police line it would cover */
   sayLater(line: string): void;
@@ -273,6 +286,44 @@ export class Crowd {
   }
 
   /**
+   * A fighter (sim/fighter.ts) joins the crowd at (x, z), facing h, in `look`: hit, stared at and knocked over as anyone
+   * is, but standing where they're put. Whoever adds them moves them, and takes them away again (removeFighter).
+   */
+  addFighter(x: number, z: number, h: number, look: Look, fighter: Fighter): Npc {
+    const at = this.nearestSegment(x, z),
+      n: Npc = {
+        id: this.nextId++,
+        ri: at.ri,
+        a: at.a,
+        dir: 1,
+        t: at.t,
+        side: at.side,
+        speed: 0,
+        idle: 0,
+        walk: 0,
+        x,
+        z,
+        h,
+        phase: 0,
+        first: true,
+        gawk: 0,
+        mad: 0,
+        cool: 0,
+        scale: 1,
+        look,
+        fighter,
+      };
+    this.npcs.push(n);
+    return n;
+  }
+
+  /** Takes the fighter n out of the crowd. */
+  removeFighter(n: Npc) {
+    const i = this.npcs.indexOf(n);
+    if (i >= 0) this.remove(i);
+  }
+
+  /**
    * A driver thrown out of their car (#1763) joins the crowd at (x, z), facing h, and is angry: once the ragdolls have
    * them back on their feet they glare, and come after you on foot. Their place on the path is the nearest walk segment,
    * which they run back to once they calm down.
@@ -347,9 +398,10 @@ export class Crowd {
       if (n.chatId !== undefined) this.unpair(n); // knocked over: the one they stood with faces their own way again
       // knocked over mid-jump, by a car or a shot: the jump is over, so it mustn't resume along the old car's line once they're up
       if (n.dodge) n.dodge.s = 0;
+      if (n.witness) dropWitness(n.witness); // and a call they were making is dropped
       return;
     }
-    const { rnd, advance, cars, hit, player, inCar, outOfReach, toast, sayLater, shove } = this.g,
+    const { rnd, advance, player, inCar, outOfReach, toast, shove } = this.g,
       { R } = this;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
@@ -359,13 +411,18 @@ export class Crowd {
     if (mad && n.dodge) n.dodge.s = 0;
     else if (!mad && !(n.dodge && n.dodge.s > 0)) this.spotCar(n);
     const dodge = !mad && n.dodge && n.dodge.s > 0 ? n.dodge : null;
-    if (n.chatId !== undefined && (mad || dodge || n.idle <= 0)) this.unpair(n); // walked on, after the player or jumped from a car
+    // witnessing a crime: looking, calling or running, unless a chase or a car's jump comes first
+    const watch = !mad && !dodge && witnessing(n.witness) ? n.witness : null;
+    if (n.chatId !== undefined && (mad || dodge || watch || n.idle <= 0)) this.unpair(n); // walked on, after the player or jumped from a car
     if (mad) {
       // chasing: their place on the path waits for them
       n.mad -= dt;
       n.cool -= dt;
     } else if (dodge) {
       // jumping out of a car's way: their place on the path waits for them, as in a chase
+    } else if (watch) {
+      // witnessing: their place on the path waits for them too
+      if (watch.mode !== WitnessMode.SCARED) n.phase *= 0.8;
     } else if (n.idle > 0) {
       n.idle -= dt;
       n.phase *= 0.8;
@@ -435,6 +492,23 @@ export class Crowd {
         dodge.s = 0;
         n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2); // back to the path, as after a fall
       }
+    } else if (watch?.mode === WitnessMode.SCARED) {
+      // running from where they last saw you (the crowd's player is where you got out of a car, not the car), straight
+      // away; the walls stop them as walking does. Back to their path afterwards, as after a fall
+      const ex = n.x - watch.lookX,
+        ez = n.z - watch.lookZ,
+        d = Math.hypot(ex, ez);
+      if (d > 0.01) {
+        rx = ex / d;
+        rz = ez / d;
+        const s = SCARED_RUN_MS * dt;
+        n.x += rx * s;
+        n.z += rz * s;
+        n.phase += s * 2.1;
+      }
+      n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
+    } else if (watch) {
+      // standing where they saw it: frozen, or on the phone
     } else if (n.lost) {
       const ex = px - n.x,
         ez = pz - n.z,
@@ -458,6 +532,34 @@ export class Crowd {
     }
     // from (px, pz), not n.x/n.z: they still trail their place on the path and ease the rest of the way after stopping
     if (stopped) this.pairUp(n, px, pz);
+    if (this.standClear(n, true)) return;
+    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
+    // else face whoever they stand with; angry: glare at the player
+    const ph = Math.hypot(player.x - n.x, player.z - n.z),
+      want =
+        n.mad > 0
+          ? Math.atan2(player.x - n.x, -(player.z - n.z))
+          : rx || rz
+            ? Math.atan2(rx, -rz)
+            : watch
+              ? Math.atan2(watch.lookX - n.x, -(watch.lookZ - n.z)) // at the noise, or at you once they saw you
+              : dodge
+                ? n.h // startled by a car: frozen as they were, for a moment
+                : n.idle > 0
+                  ? ph < glanceRangeM(this.g.inCar ? (this.g.raggar ?? 0) : 0) || n.gawk > 0
+                    ? Math.atan2(player.x - n.x, -(player.z - n.z))
+                    : (n.chatH ?? n.h)
+                  : Math.atan2(dx, -dz);
+    n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
+    n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
+  }
+
+  /**
+   * Pushes n out of the cars, out of your way on foot and out of the house walls. `knocks`: a car that can (CrowdDeps.hit)
+   * knocks them over instead, and they're angry once up; a fighter is only pushed, as a hit costs a star. True when knocked over.
+   */
+  private standClear(n: Npc, knocks: boolean): boolean {
+    const { cars, hit, player, inCar, sayLater } = this.g;
     for (const c of cars) {
       if (Math.abs(n.x - c.x) > c.T.lengthM || Math.abs(n.z - c.z) > c.T.lengthM) continue;
       nearestOnSpine(c, n.x, n.z, _onCar);
@@ -466,7 +568,7 @@ export class Crowd {
         d = Math.hypot(ex, ez),
         apart = bodyRadius(c) + PERSON_RADIUS_M;
       if (d < apart && d > 0.01) {
-        if (hit?.(n, c)) {
+        if (knocks && hit?.(n, c)) {
           // knocked over by your car: angry once they're up (another hit starts the time again)
           if (n.mad <= 0 && this.shoutT <= 0) {
             sayLater(this.line(MAD_LINES));
@@ -474,7 +576,7 @@ export class Crowd {
           }
           n.mad = MAD_S;
           n.down = true;
-          return;
+          return true;
         }
         n.x += (ex / d) * (apart - d);
         n.z += (ez / d) * (apart - d);
@@ -489,24 +591,8 @@ export class Crowd {
         n.z += (ez / d) * (0.75 - d);
       }
     }
-    this.collide(n, 0.35);
-    // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
-    // else face whoever they stand with; angry: glare at the player
-    const ph = Math.hypot(player.x - n.x, player.z - n.z),
-      want =
-        n.mad > 0
-          ? Math.atan2(player.x - n.x, -(player.z - n.z))
-          : rx || rz
-            ? Math.atan2(rx, -rz)
-            : dodge
-              ? n.h // startled by a car: frozen as they were, for a moment
-              : n.idle > 0
-                ? ph < glanceRangeM(this.g.inCar ? (this.g.raggar ?? 0) : 0) || n.gawk > 0
-                  ? Math.atan2(player.x - n.x, -(player.z - n.z))
-                  : (n.chatH ?? n.h)
-                : Math.atan2(dx, -dz);
-    n.h = n.first ? want : wrap(n.h + wrap(want - n.h) * Math.min(1, dt * 5));
-    n.first = false; // drawn by render/pedestrian-meshes.ts, between this step and the last
+    this.collide(n, PEDESTRIAN_WALL_R_M);
+    return false;
   }
 
   /** n has just stopped, to stand at (x, z): pairs them with the nearest other person standing within CHAT_M, who isn't paired yet. Both must stand at least CHAT_MIN_S more. */
@@ -524,6 +610,7 @@ export class Crowd {
         m.mad > 0 ||
         m.lost ||
         (m.dodge && m.dodge.s > 0) ||
+        witnessing(m.witness) ||
         m.idle < CHAT_MIN_S
       )
         continue;
@@ -616,11 +703,11 @@ export class Crowd {
     return this.g.inWater(_landing.x, _landing.z);
   }
 
-  /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up, and anyone angry is already after you. True when anyone saw. */
+  /** Everyone within r metres of o stops and stares at the player for s seconds; anyone knocked over is busy getting up, anyone angry is already after you, and a witness is busy with what they saw. True when anyone saw. */
   stare(o: Point, r: number, s: number) {
     let seen = false;
     for (const n of this.npcs)
-      if (!n.down && n.mad <= 0 && Math.hypot(n.x - o.x, n.z - o.z) < r) {
+      if (!n.down && n.mad <= 0 && !witnessing(n.witness) && Math.hypot(n.x - o.x, n.z - o.z) < r) {
         n.gawk = Math.max(n.gawk, s); // a shorter look doesn't cut a longer one short
         n.idle = Math.max(n.idle, s);
         seen = true;
@@ -633,7 +720,7 @@ export class Crowd {
     const { npcs } = this;
     for (let i = npcs.length - 1; i >= 0; i--) {
       const n = npcs[i];
-      if (!n.down && n.mad <= 0 && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
+      if (!n.down && !n.fighter && n.mad <= 0 && !calling(n) && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
         this.remove(i);
         return;
       }
@@ -650,16 +737,29 @@ export class Crowd {
       const jump = Math.hypot(T.x - this.npcX, T.z - this.npcZ) > 120;
       this.npcX = T.x;
       this.npcZ = T.z;
+      // emptied, everyone goes at once, wherever they are: the arena's quiet is seen from it
+      // someone on the phone to the police stays until the call ends: outrunning them mustn't stop it
       for (let i = npcs.length - 1; i >= 0; i--)
-        if (Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR) this.remove(i);
+        if (
+          !npcs[i].fighter &&
+          (this.g.emptied || (!calling(npcs[i]) && Math.hypot(npcs[i].x - T.x, npcs[i].z - T.z) > NPC_FAR))
+        )
+          this.remove(i);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
-      const want = Math.round(
-        this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour)),
-      );
-      for (let i = 0; i < (jump ? 60 : 3) && npcs.length < want; i++) this.spawn(T, jump ? 0 : 90);
-      if (npcs.length > want) this.thinOut(T);
+      const want = this.g.emptied
+        ? 0
+        : Math.round(this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour)));
+      let fighters = 0; // a fighter isn't one of the walkers the area wants
+      for (const n of npcs) if (n.fighter) fighters++;
+      for (let i = 0; i < (jump ? 60 : 3) && npcs.length - fighters < want; i++) this.spawn(T, jump ? 0 : 90);
+      if (npcs.length - fighters > want) this.thinOut(T);
     }
-    for (const n of npcs) this.updateNpc(n, dt);
+    for (const n of npcs)
+      if (!n.fighter) this.updateNpc(n, dt);
+      else {
+        stepFighter(n.fighter, dt);
+        if (!n.down) this.standClear(n, false);
+      }
   }
 }

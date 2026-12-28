@@ -402,10 +402,14 @@ the host model (#734). What is still rough:
   "Crashes between players" proposes.
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
 - **The host is a player's browser.** It can't be stopped from cheating; a room is for friends (#1).
+- **A host whose network drops** without closing the connection, and who reloads the page before the relay notices,
+  comes in as a guest of their own old connection. When that times out, the room ends for everyone. Rejoining as
+  oneself is #1300.
+- **A host tab that crashes** never says goodbye, so it keeps the host's place in the `tabs` room until the others
+  reload.
 - **What comes in** is checked for shape and range, booleans as booleans. Not yet as the security section
   proposes: a snapshot's time is checked only as a number, not against that sender's learned offset; codes never
-  expire; a peer may offer a link again at most every 5 s, but nothing limits how fast it sends anything else; and
-  a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not into a fixed shape.
+  expire; and a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not into a fixed shape.
 
 Open the game in **two windows side by side** (a tab in the background stops its frames) with `?lab=multiplayer`;
 add `&room=<name>` for a room of your own. Each window shows the other's player in a blue shirt on foot, and the car
@@ -426,24 +430,50 @@ What it is, in `src/game/net/`, in the layers described above:
 - The menu's Friends tab, there only with the lab on: `src/game/ui/InvitePanel.svelte`, which `main.ts` adds as a tab
   at once, so `?menu=friends` can open it before the rest has loaded. It shows the room (connecting, how many play,
   or that multiplayer stopped, from `friends.svelte.ts`) and the way to invite: the swap of codes in
-  `invite-swap.svelte.ts` or the room's link in `room-link.svelte.ts`. `invite-panel.ts` fills it in from the
-  transport, and puts on the HUD, as toasts, what the closed menu would hide: a friend joining or leaving, a swap that
-  failed, a room the relay lost. Opening the menu pauses the game, so a player who opens Friends while driving stands
+  `invite-swap.svelte.ts` or the room's link in `room-link.svelte.ts`. From the tabs room it has **Play online**, and
+  from any other room, a broken link's included, **Leave the online room**: each loads the page again where the player
+  stands, over the relay in a new room or back in the tabs room, and the car, money and stars start over (`switchRoom`
+  in `main.ts`). `invite-panel.ts` fills it in from the transport, and puts on the HUD, as toasts, what the closed menu
+  would hide: a friend joining or leaving, a swap that failed, a room the relay lost. Opening the menu pauses the game, so a player who opens Friends while driving stands
   still for the others until they close it; before Start the menu can't open.
 - `loopback.ts`: the `loopback` connector, a room in memory with lag, jitter and loss on a clock the test moves.
-- `session.ts`: sends this player's snapshots, checks and draws the others', keeps the shared cars, and works out
-  who hosts. It never touches the page, so the unit tests run two or three sessions over a bad loopback room.
+- `session.ts`: sends this player's snapshots, checks and draws the others', and keeps the shared
+  cars. It never touches the page, so the unit tests run two or three sessions over a bad loopback room.
 - `snapshots.ts` (drawing in the past), `shared-cars.ts`, and the other players' meshes in
   `src/game/render/remote-players.ts`.
 
 The message hooks (`net.use`) and the capabilities are not built yet.
 
-**The host.** The prototype doesn't follow the decision yet that the one who made the room is its host, nor the
-proposal that the room ends when they leave. Every window starts as the host of a room of one. When two hosts meet,
-the one more players follow keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
-message names whose word its sender follows), so the two agree. The one who gives way tells the new host where it
-left cars, which the host takes for any car it has no word of its own about. When the host leaves, each guest hosts
-again, and they meet as above: the room carries on, with every car where it last stood. There is no shared clock:
+**Limits.** Each player drops what another sends past the relay's own limits (`src/game/net/relay-protocol.ts`), as over
+WebRTC no relay stands between them, and says so once in the console. Every connector
+reads through `peer-reader.ts`, which drops a message past 100 a second (200 in a burst) from one player, or over 32 kB,
+before parsing it. A tab can get around the rate by inventing a new sender id for each message, which is accepted: every
+tab is the same browser.
+
+The host's answers stay under the relay's rate too, or a few guests could have the relay cut the host off, which ends the
+room. It sends 30 reliable messages a second at most, on average: what guests ask for meanwhile waits and goes out together,
+as the newest word on each car and one table of who drives what, which names the last request settled of each guest. In
+a quiet room that is at once; with 13 guests flooding a full room, within about a second.
+
+**The host.** The one who made the room hosts it. No message says who that is: each connector knows it by itself
+(`host` in `transport.ts`), so a guest can't become the host by what it sends.
+
+| Connector | The host is |
+|---|---|
+| `relay` | the first to join the room, as the relay notes and tells everyone who joins |
+| `webrtc` | the player who sent the invite |
+| `tabs` | the tab that opened the room first, by the time each tab puts on the envelope |
+| `loopback` | the first to join |
+
+Until a player over WebRTC or in a tab meets the host, they host alone; coming in, they tell the host where they left
+cars, which it takes for any car it has no word of its own about, and ask it for the car they drive.
+
+When the host leaves, the room ends: each guest plays on alone, with every car where it last stood. The relay closes the
+others' connections, and the Friends tab says why; the room's link then makes a new room, hosted by whoever opens it
+first. A host who only goes silent (a locked phone, a page in the background) keeps the place: nobody draws them, and
+what they settled stands until they are back. A host whose connection drops, or who reloads the page, has left.
+
+There is no shared clock:
 each window times a sender's snapshots against its own `performance.now()`, by the shortest delay seen from them in
 the last 3 s.
 
@@ -451,7 +481,7 @@ the last 3 s.
 of their own, and only in a room with the toys (lab rc): with the first message of the reliable welcome to each guest,
 with the host's next three snapshots when the host changes one (three, as a lost snapshot may be), and with one
 snapshot a second besides, so a guest who lost all three still settles on them within a second or so. A guest plays by the last it heard from its host, and
-takes only the fields it knows. When the host leaves, the guest who takes over keeps the rules as they were. The first
+takes only the fields it knows. When the host leaves, each guest plays on alone by the rules as they were. The first
 is `toyHits` (`damage`, the default, or `paint`), set by the host's switch "Toy hits only paint" in the menu's
 Friends tab (with lab rc on; a guest sees it, greyed), their `room toy-hits` console line or `?toy-hits=` in their
 address; a friendly-fire rule comes later.
@@ -517,8 +547,10 @@ The browsers then talk straight to each other. There is no server of ours, and n
 
 ### Everyone with one link: the `relay` connector
 
-Add `&net=relay`: `?lab=multiplayer&net=relay`. The page makes a new room and puts it in the address
-(`&room=k3m9…`, with `&build=` the commit the page was built from); the menu's Friends tab shows the room's link,
+Add `&net=relay`: `?lab=multiplayer&net=relay`, or press **Play online** in the Friends tab of the tabs room, which
+loads the page again with it where the player stands (**Leave the online room** goes back). The page makes a new
+room and puts it in the address (`&room=k3m9…`, with `&build=` the commit the page was built from); the menu's
+Friends tab shows the room's link,
 with **Share** and **Copy link**. Everyone who opens the link is in the room, on any network a web page works on, with
 no codes to swap. The relay keeps each build's rooms apart, as two builds' messages can mean different things, so a
 link opened, or a page reloaded, after the site has been deployed again names a build the page isn't: the page says
@@ -653,11 +685,11 @@ What it leaves out, on purpose:
 - A guest in a background tab stops stepping: after 3 s the host drops them, says where their car stands, and owns
   it from then on.
 - A host in a background tab still answers and relays, from its message handler, but the cars it owns stop moving,
-  and a browser may freeze a tab left in the background for minutes, which stops the whole room. When the host's
-  frames stop, guests show "the host is away" instead of dropping it after 3 s.
+  and a browser may freeze a tab left in the background for minutes, which stops the whole room. After 3 s without
+  a word from the host, guests no longer draw them and the Friends tab says a friend left, though the host keeps the
+  place. The tab should say "the host is away" instead; it doesn't yet.
 - **When the host leaves**, the room ends, as proposed for now: the world is the host's (#741), and each guest goes
-  on playing alone in their own copy. Handing the host's role to a guest is an open question. The prototype does
-  hand it on: its guests pick a new host among themselves ("Trying the two-tab prototype", "The host").
+  on playing alone in their own copy. Handing the host's role to a guest is an open question.
 - No reconnect: a link that fails needs a new swap of codes (webrtc) or a reload (relay), and a player who rejoins
   gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.

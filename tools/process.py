@@ -585,7 +585,8 @@ def segments_cross(a, b, c, d):
 
 
 # Hagabanan's track (highway=raceway), kept out of the roads: the game lays it as dirt of its own (#765). A footbridge
-# over it still has no deck to stand on, so it is drawn as a plain footway on the ground; a deck is for #117.
+# over it is left out too, until it has a deck to stand on (#1469): on the ground it was a footway striped across the
+# dirt, and as it joins no other path, pedestrians walked its few metres back and forth in the middle of the track.
 RACEWAY_SEGS = [(q[i - 1], q[i]) for q in (geom(e) for e in elements if e.get('tags', {}).get('highway') == 'raceway')
                 for i in range(1, len(q))]
 
@@ -751,8 +752,9 @@ for e in elements:
         if any(pk): extra['pk'] = pk
         if any(po): extra['po'] = po
         if t.get('bridge', 'no') != 'no' and crosses_raceway(pts):
-            report['bridges over the raceway, kept on the ground'] += 1
-        elif t.get('bridge', 'no') != 'no':
+            report['bridges over the raceway, left out'] += 1
+            continue
+        if t.get('bridge', 'no') != 'no':
             br = {}                                # layer is kept to confirm grade separation, never read as height
             if re.fullmatch(r'-?\d+', t.get('layer', '')): br['l'] = int(t['layer'])
             if t.get('bicycle') == 'designated': br['cy'] = 1
@@ -902,7 +904,7 @@ print(f'trees: {len(trees)} points ({report["tree rows"]} tree rows, sampled eve
 surf = collections.Counter(r.get('sf', 0) for r in carriage)
 br = [r for r in roads if 'br' in r]
 print(f'bridges: {len(br)} pieces ' + ', '.join(f"{r['i']} (class {r['c']}, {round(length(list(zip(r['p'][::2], r['p'][1::2]))), 1)} m)" for r in br))
-print(f'bridges over the raceway, kept on the ground: {report["bridges over the raceway, kept on the ground"]}')
+print(f'bridges over the raceway, left out: {report["bridges over the raceway, left out"]}')
 print('one-way carriageways: ' + ', '.join(f"{r['i']} ({r['ow']:+d})" for r in carriage if 'ow' in r))
 print(f'carriageway surface tags: {sum(v for k, v in surf.items() if k)} of {len(carriage)} pieces')
 

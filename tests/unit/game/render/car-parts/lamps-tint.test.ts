@@ -64,6 +64,7 @@ const targetOf = (lamps: Lamp[], root = new THREE.Group()): PartTarget => ({
   // nothing is bolted on here
   modelId: 'volvo240',
   kit: undefined,
+  rideOffsetM: 0,
   body: undefined,
   shade: () => {},
   lamp: () => () => {},

@@ -255,6 +255,27 @@ describe('speedAfterPushBack', () => {
 });
 
 describe('PhysicsWorld', () => {
+  it('stops only the chassis at the person who stands in the way, and not once they have gone (#2041)', () => {
+    const w = world(flat),
+      across = () =>
+        w.world.castRay(
+          new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }),
+          20,
+          true,
+          undefined,
+          CHASSIS_GROUPS,
+        );
+    w.followSolidPerson({ x: 5, z: 0 }, 0.35);
+    w.step();
+    expect(across()?.timeOfImpact).toBeCloseTo(4.65, 2);
+    // only the chassis: a shot and the police's sight (castSegment) pass him, as they did before he had a body
+    expect(w.castSegment(0, 1, 0, 9, 1, 0, null, newSegmentHit())).toBe(false);
+    w.followSolidPerson(null, 0.35);
+    w.step();
+    expect(across()).toBeNull();
+    w.dispose();
+  });
+
   it('lays the ground where the terrain is, both ways round', () => {
     const w = world(sloped);
     for (const [x, z] of [
@@ -1249,6 +1270,30 @@ describe('PhysicsWorld', () => {
     }
   });
 
+  it('lets a moving prop past where Plåt-Pelle stood while his body is parked in his hut (#2041)', () => {
+    // a 3 m board running east at 4 m/s along z = 0, over (0, 0), under which his capsule waits 1000 m down
+    const board: PropSpec = {
+      ...mailbox(-6, 0),
+      widthM: 0.1,
+      depthM: 0.05,
+      heightM: 1.8,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
+    };
+    const w = world(flat, [board]);
+    w.followSolidPerson({ x: 30, z: 30 }, 0.35);
+    w.followSolidPerson(null, 0.35);
+    let x = -6;
+    for (let k = 0; k < 180; k++) {
+      x += 4 * STEP_S;
+      w.moveStanding(0, x, 0, 0, 0);
+      w.step();
+    }
+    expect(x).toBeGreaterThan(5);
+    expect(w.isLoose(0)).toBe(false);
+    w.dispose();
+  });
+
   it("puts back a moving prop that isn't a target and walks into the player's car while it stands", () => {
     // every moving prop in the game is a range target, which is never kept; this pins the rule for one that isn't
     const board: PropSpec = {
@@ -1529,5 +1574,59 @@ describe('PhysicsWorld', () => {
     expect(alone.onC).toBeGreaterThan(1000);
     expect(both.gap).toBeLessThan(0.15); // the bin did reach the rear
     expect(both.onC).toBeCloseTo(alone.onC, 0);
+  });
+});
+
+describe('what only sight meets', () => {
+  // a house 10 m square, walls 5 m high, under a pitched roof whose ridge runs north–south along x 25, 3.5 m over the
+  // walls (ROOF_PITCH 0.7 of the 5 m half width); and a hedge 1.6 m high along z 10, from x -5 to 5
+  const make = () =>
+    new PhysicsWorld(RAPIER, {
+      data: makeWorld({ b: [{ p: square(20, -5, 10), h: 5, k: BuildingKind.OTHER, g: [25, -5, 25, 5, 5] }] }),
+      heightfield: flat,
+      props: [],
+      sightWalls: [{ p: [-5, 10, 5, 10], heightM: 1.6 }],
+    });
+  const hit = newSegmentHit();
+
+  it('hides someone on the far slope of a roof from the street, but not one at its edge', () => {
+    const w = make();
+    // from a street eye at 1.6 m to a chest 1.1 m over the far slope at x 28 (6.4 m up): the line clears the wall at
+    // x 20 and meets the near slope at about x 21.7, which only the sight world holds
+    expect(w.castSegment(0, 1.6, 0, 28, 7.5, 0, null, hit)).toBe(false);
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(true);
+    expect(hit.x).toBeCloseTo(21.7, 0);
+    expect(w.sightBlocked(0, 1.6, 0, 20.5, 6.45, 0, hit)).toBe(false); // at the edge, 0.35 m up the slope
+    w.dispose();
+  });
+
+  it('hides someone behind a hedge from sight alone: shots and everything else pass through it', () => {
+    const w = make();
+    expect(w.sightBlocked(0, 1.6, 0, 0, 1.1, 20, hit)).toBe(true);
+    expect(hit.z).toBeCloseTo(9.85, 1); // its near side
+    expect(w.castSegment(0, 1.6, 0, 0, 1.1, 20, null, hit)).toBe(false);
+    expect(w.sightBlocked(0, 5, 0, 0, 1.6, 20, hit)).toBe(false); // over it, from a window
+    expect(w.sightBlocked(10, 1.6, 0, 10, 1.1, 20, hit)).toBe(false); // past its end
+    w.dispose();
+  });
+});
+
+describe('a box added while you play', () => {
+  it('stops a shot as a wall and says which box, turned as asked, and is gone once removed', () => {
+    const w = world(flat);
+    // 3 m long and 0.12 m thick, turned a quarter: its length runs north to south, across x = 10
+    const handle = w.addBlock({ x: 10, y: 0, z: 0, hx: 1.5, hy: 0.95, hz: 0.06, yaw: Math.PI / 2 });
+    w.step();
+    const hit = newSegmentHit();
+    expect(w.castSegment(0, 1, 0, 20, 1, 0, null, hit)).toBe(true);
+    expect(hit.kind).toBe('wall');
+    expect(hit.block).toBe(handle);
+    expect(hit.x).toBeCloseTo(10 - 0.06, 2);
+    expect(w.castSegment(0, 1, 1.4, 20, 1, 1.4, null, hit)).toBe(true); // within its length
+    expect(w.castSegment(0, 1, 1.7, 20, 1, 1.7, null, hit)).toBe(false); // past its end
+    w.removeBlock(handle);
+    w.step();
+    expect(w.castSegment(0, 1, 0, 20, 1, 0, null, hit)).toBe(false);
+    w.dispose();
   });
 });

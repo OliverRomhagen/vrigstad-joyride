@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { LOST_MAX_S, type Npc } from '#game/pedestrians';
 import { Ragdolls } from '#game/ragdolls';
+import { FIGHTER } from '#game/sim/fighter';
 import { HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 
 // Flat ground with no houses; your car drives north (towards -z) at 14 m/s, 2 m south of each person it hits.
 const flat = { groundAt: () => 0, collide: () => false };
 const person = (x = 0): Npc => ({ x, z: 0, h: 0, scale: 1, idle: 0 }) as Npc;
 
-function setUp(coarse = false) {
+/** `starNow` false: each knock-down gives no star itself, as with the witnesses lab, where its deeds tell crashes apart */
+function setUp(coarse = false, starNow = true) {
   const npcs: Npc[] = [];
   const drive = { pcar: { x: 0, z: 2, v: 14, vh: 0 } as HitCar | null };
   let stars = 0;
@@ -18,7 +20,10 @@ function setUp(coarse = false) {
     get pcar() {
       return drive.pcar;
     },
-    knockedDown: () => stars++,
+    knockedDown: () => {
+      stars++;
+      return starNow;
+    },
   });
   // the crowd's side of a hit: it takes the person out of its hands when the hook says so
   const hit = (n: Npc, car: HitCar | null = drive.pcar) => {
@@ -45,6 +50,14 @@ describe('Ragdolls', () => {
     expect(stars()).toBe(1);
     ragdolls.update(3.1);
     hit(person(-0.5));
+    expect(stars()).toBe(2);
+  });
+
+  it('holds no cooldown for a knock-down that gave no star now, so the next one 2 s later is still raised', () => {
+    const { ragdolls, hit, stars } = setUp(false, false);
+    hit(person(0)); // behind a barn: nobody saw it
+    ragdolls.update(2);
+    hit(person(0.5)); // in front of a crowd
     expect(stars()).toBe(2);
   });
 
@@ -99,6 +112,34 @@ describe('Ragdolls', () => {
     npcs.push(n);
     expect(ragdolls.push(n, 1, 0, HIT_MIN_MS - 0.1)).toBe(false);
     expect(n.down).toBeFalsy();
+  });
+
+  it('tips a floored fighter over where they stood, at a push too slow for anyone else', () => {
+    const { ragdolls, npcs } = setUp();
+    // several in turn, as each push takes the next rolls of the throw's spin and tumble
+    const fighters = [0, 10, 20, 30, 40].map(x => ({ ...person(x), fighter: { outS: 5 } }) as Npc);
+    const head = { x: 0, y: 0, z: 0 };
+    for (const n of fighters) {
+      npcs.push(n);
+      expect(ragdolls.push(n, 1, 0, FIGHTER.UTSLAGEN_THROW_MS)).toBe(true);
+    }
+    for (let t = 0; t < 1.5; t += 1 / 60) ragdolls.update(1 / 60);
+    for (const n of fighters) {
+      expect(ragdolls.headOf(n, head)).toBe(true); // where the birds go round
+      expect(head.y).toBeLessThan(0.5); // lying by now
+    }
+    for (let t = 0; t < 30 && ragdolls.count; t += 1 / 60) ragdolls.update(1 / 60);
+    for (const [i, n] of fighters.entries()) {
+      expect(ragdolls.headOf(n, head)).toBe(false); // up again
+      expect(Math.hypot(n.x - i * 10, n.z)).toBeLessThan(1.5); // about a body's length, not the 2.5 m or more a throw flies
+    }
+  });
+
+  it('leaves a fighter still standing to the push anyone needs', () => {
+    const { ragdolls, npcs } = setUp();
+    const n = { ...person(), fighter: { outS: 0 } } as Npc;
+    npcs.push(n);
+    expect(ragdolls.push(n, 1, 0, FIGHTER.UTSLAGEN_THROW_MS)).toBe(false);
   });
 
   it('throws a shot with no way along the ground as it throws one going south', () => {

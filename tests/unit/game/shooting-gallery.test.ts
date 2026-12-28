@@ -5,6 +5,7 @@ import { type GalleryMusic, ShootingGallery } from '#game/shooting-gallery';
 import { STEP_S } from '#game/sim/fixed-step';
 import type { PropPose } from '#game/sim/physics-world';
 import {
+  BOARD_COUNT,
   COUNT_WORDS,
   GALLERY_SPOT,
   gallerySequence,
@@ -14,11 +15,20 @@ import {
   VOID_LINE,
 } from '#game/sim/shooting-gallery';
 import { MOOSE_RINGS, ringsOf, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
-import { WeaponId } from '#game/sim/shots';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
 
 const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
+const IS_FOR_BEST = true, // a shot from the pickadoll as it comes (countsForBest)
+  OTHER_GUN = false; // from any other, a bench build of the pickadoll too
+
+/** every element the stub document made, in order: a lit board's "×2" marks among them */
+let made: FakeElement[] = [];
+const make = () => {
+  const el = new FakeElement();
+  made.push(el);
+  return el;
+};
 
 // Node has no DOM: the plate and the stage get a stub that carries only what the gallery touches.
 class FakeElement {
@@ -27,7 +37,7 @@ class FakeElement {
   textContent = '';
   readonly style: Record<string, string> = {};
   readonly classList = { toggle() {} };
-  readonly ownerDocument = { createElement: () => new FakeElement(), createElementNS: () => new FakeElement() };
+  readonly ownerDocument = { createElement: make, createElementNS: make };
   readonly clientWidth = 640;
   readonly clientHeight = 360;
   setAttribute() {}
@@ -48,7 +58,9 @@ const MOOSE_PROP = TARGET_DISTANCES_M.length;
 // board's body stands at BOARD_AT, facing the firing line, but the moose's, turned about to run west; the props in
 // `loose` are down.
 function gallery(o: { isRecord?: boolean } = {}) {
-  const loose = new Set<number>();
+  made = [];
+  const loose = new Set<number>(),
+    shown: boolean[] = new Array(BOARD_COUNT).fill(false); // each board's gold face, as the range was last told
   const world = {
     isLoose: (prop: number) => loose.has(prop),
     propPose(prop: number, out: PropPose) {
@@ -81,7 +93,9 @@ function gallery(o: { isRecord?: boolean } = {}) {
       boardOf: prop => prop,
       propOf: board => board,
       world,
-      lightBoard() {},
+      lightBoard(k: number, on: boolean) {
+        shown[k] = on;
+      },
       wipeBoards() {},
       raiseFlag: (up: boolean) => void flags.push(up),
     }),
@@ -110,7 +124,18 @@ function gallery(o: { isRecord?: boolean } = {}) {
   const runTo = (s: number) => {
     for (; clockS < s - 1e-9; clockS += STEP_S) g.update(STEP_S);
   };
-  return { g, commands, heard, game, player, runTo, loose, lent, wanted, flags, toasts };
+  // the "×2" over each board, in board order: the HUD's marks
+  const marks = made.filter(el => el.className === 'gallery-mark');
+  return { g, commands, heard, game, player, runTo, loose, shown, marks, lent, wanted, flags, toasts };
+}
+
+const SEQ = gallerySequence(PROGRAM_1_SEED);
+
+/** the boards drawn gold now, the boards whose "×2" shows, and the count the test hook gives, after a frame's draw */
+function lights(t: ReturnType<typeof gallery>) {
+  t.g.draw();
+  const on = (xs: boolean[]) => xs.flatMap((x, k) => (x ? [k] : []));
+  return { gold: on(t.shown), marks: on(t.marks.map(m => !m.hidden)), lit: t.g.state.lit };
 }
 
 describe('the shooting gallery', () => {
@@ -154,7 +179,7 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     const first = gallerySequence(PROGRAM_1_SEED).reduce((a, b) => (b.fromS < a.fromS ? b : a));
     runTo(COUNT_S + first.fromS + 0.1);
-    expect(g.hit(first.board, 0, 0, 10, WeaponId.PICKADOLL)).toBe(true); // behind the camera, so no "+N" is drawn
+    expect(g.hit(first.board, 0, 0, 10, IS_FOR_BEST)).toBe(true); // behind the camera, so no "+N" is drawn
     runTo(COUNT_S + ROUND_S + 0.1);
     expect(heard.slice(-2)).toEqual(['stop', 'sting record']);
   });
@@ -163,7 +188,7 @@ describe('the shooting gallery', () => {
     const { g, commands, heard, runTo } = gallery({ isRecord: true });
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
-    expect(g.hit(0, 0, 0, 10, WeaponId.MINIGUN)).toBe(true); // it still scores
+    expect(g.hit(0, 0, 0, 10, OTHER_GUN)).toBe(true); // it still scores
     runTo(COUNT_S + ROUND_S + 0.1);
     expect(heard.slice(-2)).toEqual(['stop', 'sting end']);
   });
@@ -176,10 +201,10 @@ describe('the shooting gallery', () => {
       rings = ringsOf(board);
     expect(rings.sizeM).toBe(1);
     // the red, 30 m off: 10 × 2
-    expect(g.hit(board, BOARD_AT.x, BOARD_AT.y + rings.yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(true);
+    expect(g.hit(board, BOARD_AT.x, BOARD_AT.y + rings.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(true);
     expect(g.state.score).toBe(20);
     // the white, 0.2 m to the side: 3 × 2
-    expect(g.hit(board, BOARD_AT.x + 0.2, BOARD_AT.y + rings.yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(true);
+    expect(g.hit(board, BOARD_AT.x + 0.2, BOARD_AT.y + rings.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(true);
     expect(g.state.score).toBe(26);
   });
 
@@ -188,13 +213,13 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
     // turned about, its head and its rings are to the west of its middle
-    expect(
-      g.hit(MOOSE_PROP, BOARD_AT.x - MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, WeaponId.PICKADOLL),
-    ).toBe(true);
+    expect(g.hit(MOOSE_PROP, BOARD_AT.x - MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(
+      true,
+    );
     expect(g.state.score).toBe(20); // the red, 30 m off
-    expect(
-      g.hit(MOOSE_PROP, BOARD_AT.x + MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, WeaponId.PICKADOLL),
-    ).toBe(true);
+    expect(g.hit(MOOSE_PROP, BOARD_AT.x + MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(
+      true,
+    );
     expect(g.state.score).toBe(22); // its rump: off the rings, 1 × 2
   });
 
@@ -203,10 +228,130 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
     loose.add(0);
-    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(false);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, IS_FOR_BEST)).toBe(false);
     expect(g.state.score).toBe(0);
     loose.delete(0);
-    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, WeaponId.PICKADOLL)).toBe(true);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, IS_FOR_BEST)).toBe(true);
+  });
+
+  describe('a board that lies down in its turn to be lit (#2223)', () => {
+    const first = SEQ.reduce((a, b) => (b.fromS < a.fromS ? b : a)),
+      last = SEQ.reduce((a, b) => (b.toS > a.toS ? b : a)),
+      long = SEQ.find(l => l.toS - l.fromS >= 2)!, // room to hit it, let it fall and stand again inside its turn
+      red = (board: number) => [BOARD_AT.x, BOARD_AT.y + ringsOf(board).yM, BOARD_AT.z] as const;
+
+    it('stays dark while it lies down, and lights for the rest of its turn once it stands', () => {
+      const t = gallery();
+      t.commands.run('gallery');
+      t.loose.add(first.board);
+      t.runTo(COUNT_S + first.fromS + 0.1);
+      expect(lights(t)).toEqual({ gold: [], marks: [], lit: 0 });
+      t.loose.delete(first.board); // back on its stand, just after its turn began
+      expect(lights(t)).toEqual({ gold: [first.board], marks: [first.board], lit: 1 });
+      expect(t.g.hit(first.board, ...red(first.board), IS_FOR_BEST)).toBe(true);
+      expect(t.g.state.score).toBe(40); // the red, ×2 for 30 m, ×2 lit: the double is still there to earn
+    });
+
+    it('lights on time when it stands just before its turn', () => {
+      const t = gallery();
+      t.commands.run('gallery');
+      t.loose.add(first.board);
+      t.runTo(COUNT_S + first.fromS - STEP_S);
+      t.loose.delete(first.board);
+      t.runTo(COUNT_S + first.fromS + STEP_S);
+      expect(lights(t).gold).toEqual([first.board]);
+    });
+
+    it('lights nothing while every board lies down, all round, and the order stays as it was', () => {
+      const t = gallery();
+      t.commands.run('gallery');
+      for (let k = 0; k < BOARD_COUNT; k++) t.loose.add(k);
+      for (const l of SEQ) {
+        t.runTo(COUNT_S + (l.fromS + l.toS) / 2);
+        expect(lights(t)).toEqual({ gold: [], marks: [], lit: 0 });
+      }
+      t.runTo(COUNT_S + ROUND_S + 0.1);
+      expect(t.g.state.running).toBe(false);
+      expect(gallerySequence(PROGRAM_1_SEED)).toEqual(SEQ); // skipped turns move no other board's
+    });
+
+    it('stays out once hit while lit, though it stands again inside its turn', () => {
+      const t = gallery();
+      t.commands.run('gallery');
+      t.runTo(COUNT_S + long.fromS + 0.1);
+      expect(lights(t).gold).toContain(long.board);
+      expect(t.g.hit(long.board, ...red(long.board), IS_FOR_BEST)).toBe(true);
+      expect(t.g.state.score).toBe(40);
+      t.loose.add(long.board); // it falls
+      t.runTo(COUNT_S + long.fromS + 0.6);
+      expect(lights(t).gold).not.toContain(long.board);
+      t.loose.delete(long.board); // and stands again before its turn is over
+      expect(lights(t).gold).not.toContain(long.board);
+    });
+
+    it('never lights the last board of the program if it lies down through its turn, and the round ends as ever', () => {
+      const t = gallery();
+      t.commands.run('gallery');
+      t.loose.add(last.board);
+      t.runTo(COUNT_S + last.fromS + 0.1);
+      expect(lights(t).gold).not.toContain(last.board);
+      t.runTo(COUNT_S + last.toS - STEP_S);
+      expect(lights(t).gold).not.toContain(last.board);
+      t.runTo(COUNT_S + ROUND_S + 0.1);
+      expect(t.g.state.running).toBe(false);
+      expect(lights(t)).toEqual({ gold: [], marks: [], lit: 0 });
+    });
+
+    it('keeps a board dark in the next round while it still lies down from the last', () => {
+      const t = gallery();
+      t.commands.run('gallery');
+      t.runTo(COUNT_S + 1);
+      for (let k = 0; k < BOARD_COUNT; k++) t.loose.add(k); // shot down, and the round void as you walk off
+      t.player.x += 100;
+      t.runTo(COUNT_S + 1.1);
+      t.player.x -= 100;
+      expect(t.g.state.running).toBe(false);
+      t.commands.run('gallery');
+      t.runTo(COUNT_S + 1.1 + COUNT_S + first.fromS + 0.1);
+      expect(lights(t)).toEqual({ gold: [], marks: [], lit: 0 });
+      t.loose.clear();
+      expect(lights(t)).toEqual({ gold: [first.board], marks: [first.board], lit: 1 });
+    });
+
+    it('lights the same boards at 30 fps as at 60, and none while it is down', () => {
+      // each board lies down from half a second before each of its turns to half a second into it
+      const isDown = (k: number, shotS: number) =>
+          SEQ.some(l => l.board === k && shotS >= l.fromS - 0.5 && shotS < l.fromS + 0.5),
+        isDue = (k: number, shotS: number) => SEQ.some(l => l.board === k && shotS >= l.fromS && shotS < l.toS);
+      const play = (stepsPerFrame: number) => {
+        const t = gallery(),
+          seen = new Map<number, ReturnType<typeof lights>>(); // by step
+        t.commands.run('gallery');
+        for (let n = 0; n * STEP_S < COUNT_S + ROUND_S + 0.5; ) {
+          for (let s = 0; s < stepsPerFrame; s++, n++) {
+            // down or up as of the clock this step brings the round to, as the physics step before it left the board
+            for (let k = 0; k < BOARD_COUNT; k++)
+              if (isDown(k, (n + 1) * STEP_S - COUNT_S)) t.loose.add(k);
+              else t.loose.delete(k);
+            t.g.update(STEP_S);
+          }
+          const now = lights(t),
+            shotS = n * STEP_S - COUNT_S;
+          expect(now.marks).toEqual(now.gold);
+          expect(now.lit).toBe(now.gold.length);
+          for (let k = 0; k < BOARD_COUNT; k++)
+            expect(now.gold.includes(k), `board ${k} at ${shotS.toFixed(3)} s`).toBe(
+              t.g.state.running && !isDown(k, shotS) && isDue(k, shotS),
+            );
+          seen.set(n, now);
+        }
+        return seen;
+      };
+      const at60 = play(1),
+        at30 = play(2);
+      expect([...at60.values()].some(f => f.gold.length > 0)).toBe(true);
+      for (const [n, frame] of at30) expect(at60.get(n)).toEqual(frame);
+    });
   });
 
   it('only stops the music when the round is void or the title card ends it', () => {

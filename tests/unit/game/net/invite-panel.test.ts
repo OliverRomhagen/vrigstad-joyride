@@ -22,10 +22,11 @@ function relayRoom() {
 
 // the HUD's toast behind friendsToasts, with a menu that opens on a tab and closes
 function toasts() {
-  const toast = vi.fn();
+  const toast = vi.fn(),
+    drop = vi.fn();
   let tab: MenuTab | null = null;
-  const tell = friendsToasts({ toast, menuTab: () => tab });
-  return { toast, tell, showTab: (t: MenuTab | null) => (tab = t) };
+  const tell = friendsToasts({ toast, drop, menuTab: () => tab });
+  return { toast, drop, tell, showTab: (t: MenuTab | null) => (tab = t) };
 }
 
 function panel() {
@@ -110,14 +111,11 @@ describe('showInvitePanel', () => {
     p.stop();
   });
 
-  it('holds what the room says while the menu is open, even once its poll has stopped', () => {
+  it('passes what the room says on while the menu is open on another tab, for the HUD to hold', () => {
     const p = panel();
     p.showTab(MenuTab.SETTINGS);
     p.room.lose('Lost the connection to the relay.');
     vi.advanceTimersByTime(POLL_MS * 3);
-    expect(p.toast).not.toHaveBeenCalled();
-    p.showTab(null);
-    vi.advanceTimersByTime(POLL_MS);
     expect(p.toast).toHaveBeenCalledTimes(1);
     expect(p.toast).toHaveBeenCalledWith('Lost the connection to the relay.', expect.any(Number));
     p.stop();
@@ -134,50 +132,44 @@ describe('friendsToasts', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('shows a toast at once while the menu is closed', () => {
+  it('passes a toast on while the menu is closed or on another tab, where the HUD holds it until the game runs', () => {
     const t = toasts();
     t.tell('A friend joined.', 4);
-    expect(t.toast).toHaveBeenCalledWith('A friend joined.', 4);
-  });
-
-  it('holds the newest toast while the menu is open on another tab, and shows it when the menu closes', () => {
-    const t = toasts();
     t.showTab(MenuTab.PLAY);
-    t.tell('A friend joined.', 4);
     t.tell('A friend left.', 4);
-    vi.advanceTimersByTime(POLL_MS * 5);
-    expect(t.toast).not.toHaveBeenCalled();
-    t.showTab(MenuTab.SETTINGS); // another tab, still not the Friends tab
-    vi.advanceTimersByTime(POLL_MS);
-    expect(t.toast).not.toHaveBeenCalled();
-    t.showTab(null);
-    vi.advanceTimersByTime(POLL_MS);
-    expect(t.toast).toHaveBeenCalledTimes(1);
-    expect(t.toast).toHaveBeenCalledWith('A friend left.', 4);
-    vi.advanceTimersByTime(POLL_MS * 5);
-    expect(t.toast).toHaveBeenCalledTimes(1);
+    expect(t.toast.mock.calls).toEqual([
+      ['A friend joined.', 4],
+      ['A friend left.', 4],
+    ]);
   });
 
-  it('drops the held toast once the Friends tab has shown the room', () => {
+  it('drops a toast the Friends tab is showing', () => {
+    const t = toasts();
+    t.showTab(MenuTab.FRIENDS);
+    t.tell('A friend joined.', 4);
+    t.showTab(null);
+    expect(t.toast).not.toHaveBeenCalled();
+  });
+
+  it('drops the held toasts once the Friends tab has shown the room', () => {
     const t = toasts();
     t.showTab(MenuTab.PLAY);
     t.tell('A friend joined.', 4);
     vi.advanceTimersByTime(POLL_MS);
+    expect(t.drop).not.toHaveBeenCalled();
     t.showTab(MenuTab.FRIENDS);
     vi.advanceTimersByTime(POLL_MS);
-    t.showTab(MenuTab.PLAY);
-    vi.advanceTimersByTime(POLL_MS);
-    t.showTab(null);
-    vi.advanceTimersByTime(POLL_MS * 3);
-    expect(t.toast).not.toHaveBeenCalled();
+    expect(t.drop.mock.calls).toEqual([['A friend joined.']]);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('stops checking the menu once nothing is held', () => {
+  it('stops checking the menu once it closes, and drops nothing', () => {
     const t = toasts();
     t.showTab(MenuTab.PLAY);
     t.tell('A friend joined.', 4);
     t.showTab(null);
     vi.advanceTimersByTime(POLL_MS);
+    expect(t.drop).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 });
@@ -229,7 +221,7 @@ describe('showInvitePanel: the room’s rules (lab rc)', () => {
     book.rules = { toyHits: ToyHits.PAINT }; // the host's word came with their snapshots
     vi.advanceTimersByTime(POLL_MS);
     expect(friends.toyHits).toBe(ToyHits.PAINT);
-    book.hosting = true; // the host left, and this player took over
+    book.hosting = true; // the host left, and this player plays on alone
     vi.advanceTimersByTime(POLL_MS);
     expect(friends.hosting).toBe(true);
     stop();

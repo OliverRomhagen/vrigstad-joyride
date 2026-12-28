@@ -71,6 +71,8 @@ export const WEAPON_SOUND = {
   CLINK: 'clink',
   /** the golden pea bouncing */
   PEA_TING: 'pea-ting',
+  /** the golden pea locking onto a new target off a bounce: a glint over its ting, so it reads as the same pea */
+  PEA_RELOCK: 'pea-relock',
   /** fotanglar landing, all of a throw's as one rattle */
   SPIKES: 'spikes',
   /** a bass box's paint shots (lab crews), played on its music's grid: a closed and an open hi-hat tick on the 16ths,
@@ -414,6 +416,7 @@ const HARD: Record<
   | typeof WEAPON_SOUND.PANG_DENT
   | typeof WEAPON_SOUND.CLINK
   | typeof WEAPON_SOUND.PEA_TING
+  | typeof WEAPON_SOUND.PEA_RELOCK
   | typeof WEAPON_SOUND.SPIKES
   | typeof WEAPON_SOUND.BURST_PANG,
   Impact
@@ -459,6 +462,20 @@ const HARD: Record<
       level: { from: 0.5, to: 1 },
     },
     mix: { ...HARD_MIX, gainDb: -22, referenceM: 4, maxM: 40, maxVoices: 3, cooldownS: 0.03 },
+  },
+  // the golden pea finding a new mark off a bounce: a quieter glint a fifth over its ting, ringing a little longer and
+  // bending up, laid over the ting it bounced with
+  [WEAPON_SOUND.PEA_RELOCK]: {
+    thud: NO_THUD,
+    clang: {
+      tones: [
+        { wave: WAVE.SINE, hz: 2850, releaseS: 0.12, depth: 0.25 },
+        { wave: WAVE.SINE, hz: 3800, releaseS: 0.06, depth: 0.1 },
+      ],
+      bendHz: 120,
+      level: { from: 0.5, to: 1 },
+    },
+    mix: { ...HARD_MIX, gainDb: -26, referenceM: 4, maxM: 40, maxVoices: 2, cooldownS: 0.03 },
   },
   // fotanglar landing: steel scattering, a rattle and two small high rings
   [WEAPON_SOUND.SPIKES]: {
@@ -980,6 +997,7 @@ export const SHOT_SOUND: Readonly<Record<WeaponId, WeaponSoundId | null>> = {
   [WeaponId.ARTPUFFRA]: WEAPON_SOUND.SLANG_ARTPUFFRA,
   [WeaponId.PICKADOLL]: WEAPON_SOUND.SLANG_PICKADOLL,
   [WeaponId.KPISTEN]: WEAPON_SOUND.SLANG_KPISTEN,
+  [WeaponId.REPAN]: WEAPON_SOUND.SLANG_KPISTEN, // Kpisten's crack until it has a sound of its own
   [WeaponId.HAGELBOSSA]: WEAPON_SOUND.SLANG_HAGELBOSSA,
   [WeaponId.GULDARTPUFFRA]: WEAPON_SOUND.SLANG_GULDARTPUFFRA,
   [WeaponId.LUFTGEVAR]: WEAPON_SOUND.SLANG_LUFTGEVAR,

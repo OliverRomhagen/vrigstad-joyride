@@ -349,10 +349,10 @@ export class ShootingGallery {
   /**
    * A shot met the range target that is prop `prop`, at (x, y, z): a standing board scores by the ring it met and how far
    * from you, twice if lit, rings, and its points pop off it. Whether it scored, so the shot knocks the board down
-   * whatever the weapon (it stands again by itself, and scores nothing until it has). `weapon` fired the shot: one other
-   * than the pickadoll scores, but the round then sets no best.
+   * whatever the weapon (it stands again by itself, and scores nothing until it has). `isForBest` when the gun that fired
+   * it can set a best (countsForBest): another gun scores, but the round then sets no best.
    */
-  hit(prop: number, x: number, y: number, z: number, weapon: WeaponId): boolean {
+  hit(prop: number, x: number, y: number, z: number, isForBest: boolean): boolean {
     const r = this.round,
       range = r ? this.g.range() : null,
       world = range?.world,
@@ -366,11 +366,21 @@ export class ShootingGallery {
     const { player } = this.g,
       ring = ringPoints(_v.x - rings.xM, _v.y - rings.yM, rings.sizeM),
       wasLit = isLit(r, board),
-      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), weapon); // from where you stand as it lands
+      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), isForBest); // from where you stand as it lands
     if (!points) return false;
     this.float(wasLit ? `+${points} ${LIT_LABEL}` : `+${points}`, x, y, z);
     this.g.chime();
     return true;
+  }
+
+  /**
+   * Whether board `k` shows lit: in its turn and standing. One that lies down from a hit stays dark, and lights for what
+   * is left of its turn once it stands, as only then can it be hit (#2223); the order and the turns stay as they were.
+   */
+  private isLitStanding(r: GalleryRound, k: number) {
+    const range = this.g.range(),
+      prop = range ? range.propOf(k) : -1;
+    return isLit(r, k) && !(prop >= 0 && range?.world?.isLoose(prop));
   }
 
   /** Every frame: the lit boards and the plate. */
@@ -383,7 +393,7 @@ export class ShootingGallery {
     }
     if (range)
       for (let k = 0; k < this.litByBoard.length; k++) {
-        const on = !!r && isLit(r, k);
+        const on = !!r && this.isLitStanding(r, k);
         if (this.litByBoard[k] === on) continue;
         this.litByBoard[k] = on;
         range.lightBoard(k, on);
@@ -405,7 +415,7 @@ export class ShootingGallery {
     for (let k = 0; k < this.markByBoard.length; k++) {
       const mark = this.markByBoard[k],
         prop = range ? range.propOf(k) : -1;
-      if (!r || !world || prop < 0 || !isLit(r, k)) {
+      if (!r || !world || prop < 0 || !this.isLitStanding(r, k)) {
         mark.hidden = true;
         continue;
       }
@@ -465,6 +475,19 @@ export class ShootingGallery {
     return mark;
   }
 
+  /** whether a weapon of the range's is lent to you (`practice`): the arena ends it before lending its own */
+  get practising() {
+    return this.isPractising;
+  }
+
+  /** Ends a round running or waiting for the range, with what it lent back: the arena does, before it lends its own. */
+  stopRound() {
+    this.isWaiting = false;
+    if (!this.round) return;
+    this.end();
+    this.g.music.stop();
+  }
+
   /**
    * What the test hook shows: whether a round runs (or waits for the range), whether its count is over, its score, the
    * time left (s), how many boards are lit, and the best score kept
@@ -482,7 +505,7 @@ export class ShootingGallery {
         best: this.bestScore,
       };
     let lit = 0;
-    for (let k = 0; k < this.litByBoard.length; k++) if (isLit(r, k)) lit++;
+    for (let k = 0; k < this.litByBoard.length; k++) if (this.isLitStanding(r, k)) lit++;
     return {
       running: true,
       waiting: false,

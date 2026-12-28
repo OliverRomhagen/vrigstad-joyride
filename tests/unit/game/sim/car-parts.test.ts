@@ -11,8 +11,10 @@ import {
   shelfFor,
 } from '#game/sim/car-parts';
 import { ARCHES, HOODS } from '#game/sim/parts/body-kit';
+import { HORN_TYPES } from '#game/sim/parts/horn';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
+import { typeHasHorn } from '#game/sim/sounds/library';
 import { accelOf, damageShare, flipNeon, gripShare, noMods, topSpeedOf } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 
@@ -108,6 +110,18 @@ describe('the car parts catalogue', () => {
       ['blue', 'Blått neon'],
       ['pink', 'Rosa neon'],
       ['green', 'Grönt neon'],
+    ]);
+  });
+
+  it('fits a horn on every type that has one but the police car, in the special tab, priced', () => {
+    const horn = shelfFor(PART_SLOTS.HORN)!;
+    expect(horn.tab).toBe(PART_TABS.SPECIAL);
+    expect(TYPES.filter(t => horn.fits(t)).sort()).toEqual(['epa', 'saab', 'traktor', 'volvo']);
+    // the shelf's own list, held to the sound library's horns, which it can't import
+    expect([...HORN_TYPES].sort()).toEqual(TYPES.filter(t => t !== 'polis' && typeHasHorn(t)).sort());
+    expect(horn.options.map(o => [o.id, o.kr, o.raggar])).toEqual([
+      ['cucaracha', 800, 3],
+      ['cow', 350, 2],
     ]);
   });
 

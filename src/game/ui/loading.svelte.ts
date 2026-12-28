@@ -7,9 +7,8 @@ import { JOKE_S, shuffledJokes } from '#game/sim/loading-lines';
 import type { SimulatedLoad } from '#game/sim/loading-scenarios';
 import LoadingBar from './LoadingBar.svelte';
 import LoadingSign from './LoadingSign.svelte';
+import { LOADING_ATTR } from './setup-failure';
 
-/** Marks Start as held while the game loads, for its look (the game's page). */
-const LOADING_ATTR = 'data-loading';
 /** What Start says; the game's page starts it at LOADING, which this always writes over. */
 const START_TEXT = { LOADING: 'Loading…', STARTING: 'Starting…', READY: 'Start' } as const;
 /** How long a part's failure stays on the sign (ms). */
@@ -93,6 +92,12 @@ export class LoadingView {
     this.read();
   }
 
+  /** No new joke from now on: Start is ready, or the setup failed (#2196). */
+  stopJokes() {
+    if (this.jokeTimer !== null) clearInterval(this.jokeTimer);
+    this.jokeTimer = null;
+  }
+
   private read() {
     const loader = this.loader,
       current = loader.current;
@@ -100,8 +105,7 @@ export class LoadingView {
     this.line = current?.line ?? '';
     if (loader.isStartReady && !this.isStartReady) {
       this.isStartReady = true;
-      if (this.jokeTimer !== null) clearInterval(this.jokeTimer);
-      this.jokeTimer = null;
+      this.stopJokes();
     }
     this.showStart();
     const optional = current?.need === LoadNeed.OPTIONAL ? current : null;

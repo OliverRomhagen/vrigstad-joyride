@@ -34,7 +34,7 @@ describe('ISO 800 presentation texture', () => {
     }
   });
 
-  it('boils slowly while still, at full rate while moving, and cleans up on disposal', () => {
+  it('holds still until the game starts, then boils slowly while still, at full rate while moving, and cleans up on disposal', () => {
     const cancel = vi.fn(),
       remove = vi.fn();
     const animation = { cancel, playbackRate: 1 };
@@ -57,6 +57,8 @@ describe('ISO 800 presentation texture', () => {
     });
     const grain = new FilmGrain({ append: vi.fn() } as unknown as HTMLElement, 1);
     expect(grain.enabled).toBe(true);
+    expect(animate).not.toHaveBeenCalled(); // on the title screen it holds still: its switch can't be reached there
+    grain.start();
     expect(animate).toHaveBeenCalledOnce();
     expect(animation.playbackRate).toBeCloseTo(still);
     grain.setMoving(true);

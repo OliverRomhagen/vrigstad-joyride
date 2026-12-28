@@ -21,6 +21,7 @@ import {
   reaim,
   recordTrail,
   startWand,
+  underDeck,
   WAND_CROUCH_MIN_S,
   WAND_CROUCH_SPREAD_S,
   WAND_LEAP_CROUCH_S,
@@ -88,8 +89,9 @@ const CAT_MENU_M = 4; // a cat's menu (the adopt question, or your own cat's) cl
 const CAT_OFF_SIDE_M = 1.8,
   CAT_OFF_BACK_M = 1.4, // a cat hopping off a car lands this far to its side and behind its middle (m); yours on the side away from you
   CAT_OFF_END_M = 3.2, // or, with a wall or water there, this far behind or ahead of its middle (m), clear of its ends
-  CAT_OFF_STEP_M = 0.2, // the way there is checked in steps this short, so a thin fence is seen
-  CAT_R_M = 0.25; // half as wide as a cat collides (m)
+  CAT_OFF_STEP_M = 0.2; // the way there is checked in steps this short, so a thin fence is seen
+/** half as wide as a cat collides (m) */
+export const CAT_R_M = 0.25;
 const STILL_MS = 0.3; // a car slower than this (m/s) counts as standing still
 const CAT_EPA_TROT_S = 15; // a cat trotting to an EPA gives up after this long (s)
 // owning a cat: enough good pets of the same cat and it asks to come home with you; then it follows you on foot
@@ -295,6 +297,10 @@ export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, inCar:
 export interface CatDeps {
   buildings: BuildingIndex;
   inWater(x: number, z: number): boolean;
+  /** how high the ground is (m): a bridge's deck over the water */
+  groundAt(x: number, z: number): number;
+  /** how high a bridge's deck is (m), or null off the bridges: the wand's feather can lie under one */
+  deckAt(x: number, z: number): number | null;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   coarse: boolean; // touch screen: fewer cats
   cars: readonly CatCar[];
@@ -319,7 +325,7 @@ export interface CatDeps {
   heart(k: Cat): void;
   /** nothing in your hands (Inventory.held), a weapon least of all: the wand takes that hand, so drawing one calls the game off */
   readonly handsFree: boolean;
-  /** puts away what you hold, as getting into a car does, unless it is a weapon; whether your hands are empty now */
+  /** puts away what you hold unless it is on the weapons list (WEAPONS); whether your hands are empty now */
   freeHands(): boolean;
 }
 
@@ -534,7 +540,7 @@ export class CatColony {
     if (k.state === CatState.SIT) {
       // the pounce has landed (the hop sat it down)
       k.state = CatState.PLAY;
-      if (landed(w)) {
+      if (landed(w, this.reachesToy(w))) {
         g.heart(k);
         g.toast(
           this.pick(CAT_WAND_CATCH).replace('{n}', () => k.name),
@@ -692,6 +698,12 @@ export class CatColony {
 
   // your cat's own way round, where yours went over a fence or through the water
   private readonly findWay = (a: Point, b: Point) => gridPath(a, b, this.clearWayTo);
+
+  // whether your cat can get at the wand's feather: not under a bridge, as you wade beside it, with the cat on the deck
+  private reachesToy(w: WandPlay) {
+    const { player } = this.g;
+    return !underDeck(this.g, w.toy.x, w.toy.z, this.g.groundAt(player.x, player.z));
+  }
 
   // whether a pounce from the cat to `to` lands on dry ground, clear of walls and fences, with none of them in the way
   private clearPounce(k: Cat, to: Point) {
@@ -1244,7 +1256,11 @@ export class CatColony {
           const to = chaseTo(w, this.clearWayTo, this.findWay, dt); // the feather, or round a wall the way you went
           k.want = Math.atan2(to.x - k.x, -(to.z - k.z));
           playSpeed = chaseMs(w);
-        } else if ((move === WandMove.POUNCE || move === WandMove.LEAP) && this.clearPounce(k, w.toy)) {
+        } else if (
+          (move === WandMove.POUNCE || move === WandMove.LEAP) &&
+          this.reachesToy(w) &&
+          this.clearPounce(k, w.toy)
+        ) {
           // at where the feather is now: flicked away before it jumps, it misses; dangled, a quick crouch and up at it
           const leap = move === WandMove.LEAP;
           k.pounce = {
@@ -1254,7 +1270,7 @@ export class CatColony {
             up: crouchAt(w, leap, k.want),
           };
         }
-      } else if (w.landing && wandInReach(w) && this.clearPounce(k, w.toy)) {
+      } else if (w.landing && wandInReach(w) && this.reachesToy(w) && this.clearPounce(k, w.toy)) {
         // its eyes and its aim stay on the feather through the wiggle: swung round it or pulled out of reach, it jumps
         // at where it last had it, and misses
         k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z));
