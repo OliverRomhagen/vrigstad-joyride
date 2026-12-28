@@ -153,8 +153,9 @@ export class WitnessLab {
 
   /**
    * You did a deed of `kind` where you stand: the police and the people near sense it now. True when anyone saw or heard
-   * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S, but for a knock-down, asked each time. `heard` false makes
-   * this one silent, though its kind makes a noise: a suppressed gun's shot is a crime only for whoever sees it.
+   * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S, but a knock-down is
+   * asked each time. `heard` false makes this one silent, though its kind makes a noise: a suppressed gun's shot is a
+   * crime only for whoever sees it.
    */
   deed(kind: DeedKind, heard = true): boolean {
     const g = this.g,

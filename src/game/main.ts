@@ -777,7 +777,12 @@ const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, in
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
 // the getter and the star are read when someone is hit, so they can name things declared further down
 const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get pcar() { return game.inCar ? game.pcar : null; },
-  knockedDown: () => { if (witnessLab) { witnessLab.deed(DeedKind.KNOCK_DOWN); return false; } wanted.addStar('”Aj! Va gör du?!” Someone calls the police.'); return true; } });   // with witnesses (lab), only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
+  // with witnesses (lab), only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
+  knockedDown: () => {
+    if (witnessLab) { witnessLab.deed(DeedKind.KNOCK_DOWN); return false; }
+    wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
+    return true;
+  } });
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };
 const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });
