@@ -728,6 +728,13 @@ export const FURNITURE_IMPACT: Readonly<Record<FurnitureKind, ImpactMember>> = {
   'roadside-post': IMPACT.PLASTIC,
   'silage-bale': IMPACT.SOFT,
   'utility-pole': IMPACT.WOOD,
+  'football-goal': IMPACT.POLE,
+  'small-goal': IMPACT.POLE,
+  'corner-flag': IMPACT.PLASTIC,
+  'team-shelter': IMPACT.TIN,
+  'pitch-rail': IMPACT.TIN,
+  'tennis-net': IMPACT.SOFT,
+  'court-fence': IMPACT.TIN,
 };
 
 /** What a fence panel knocked off its posts sounds like; a hedge and a wall don't come off. */

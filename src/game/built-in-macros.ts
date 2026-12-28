@@ -51,6 +51,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // on foot first and then again in the car, as for Hagabanan, so it stands on the centre spot, facing a goal (#2530)
+  {
+    name: 'tallasen',
+    lines: 'time noon; go tallasen; car volvo240; enter; go tallasen',
+    help: "in a Volvo 240 on the centre spot at Tallåsen, Vrigstads IF's ground, facing a goal",
+    showcase: true,
+  },
   // at night, when the canopy, the price sign and the pumps are lit (#798); the EPA at the pump is yours to take
   {
     name: 'macken',

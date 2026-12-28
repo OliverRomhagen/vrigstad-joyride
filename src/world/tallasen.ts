@@ -35,3 +35,10 @@ export function pitchPoint({ x, z, angle }: PitchFrame, u: number, v: number) {
     s = Math.sin(angle);
   return { x: x + u * c - v * s, z: z + u * s + v * c };
 }
+
+/** The courts' small goals stand this far from the middle, one at each end (m). */
+export const COURT_GOAL_M = 14.9;
+/** The rail round the A-plan: how far it stands from the pitch's middle, across and along (m). */
+export const A_RAIL = { u: 36, v: 57 } as const;
+/** Where the A-plan's team shelters stand, on the side across from the clubhouse. */
+export const SHELTERS_V = [-12.5, 3.5] as const;

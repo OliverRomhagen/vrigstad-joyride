@@ -13,7 +13,15 @@ export type FurnitureKind =
   // along the country roads and in the fields (#305)
   | 'roadside-post'
   | 'silage-bale'
-  | 'utility-pole';
+  | 'utility-pole'
+  // round Tallåsen's pitches and courts (#2530)
+  | 'football-goal'
+  | 'small-goal'
+  | 'corner-flag'
+  | 'team-shelter'
+  | 'pitch-rail'
+  | 'tennis-net'
+  | 'court-fence';
 /** every model src/world/mesh/street-furniture.ts can build, so a misspelt id is a compile error */
 export type FurnitureModelId =
   | 'lamp-arm'
@@ -33,7 +41,14 @@ export type FurnitureModelId =
   | 'roadside-post'
   | 'silage-bale-white'
   | 'silage-bale-green'
-  | 'utility-pole';
+  | 'utility-pole'
+  | 'football-goal'
+  | 'small-goal'
+  | 'corner-flag'
+  | 'team-shelter'
+  | 'pitch-rail'
+  | 'tennis-net'
+  | 'court-fence';
 /** where a road or place is, for what furniture it gets; see context.ts */
 export type FurnitureContext = 'torget' | 'centre' | 'main' | 'residential' | 'outer' | 'path';
 /** osm: drawn where OpenStreetMap maps it; override: local knowledge in overrides.ts; procedural: a rule placed it */
@@ -72,7 +87,78 @@ export interface FurnitureDefinition {
   /** steepest ground it may stand on (degrees) */
   maxSlopeDeg: number;
   emitter?: LampEmitter;
+  /**
+   * the boxes an open frame is solid in (m, model space, y from the ground to the box's middle), for one that isn't solid
+   * all the way through its footprint: a car drives into a goal's mouth and is stopped by its net
+   */
+  solids?: readonly SolidBox[];
 }
+
+export interface SolidBox {
+  x: number;
+  y: number;
+  z: number;
+  widthM: number;
+  heightM: number;
+  depthM: number;
+}
+
+/** A goal's inside width and height, how far back its net reaches at the ground and at the crossbar, and its posts' thickness (m). */
+export interface GoalSize {
+  mouthM: number;
+  barM: number;
+  baseM: number;
+  roofM: number;
+  postM: number;
+}
+export const GOAL: GoalSize = { mouthM: 7.32, barM: 2.44, baseM: 2, roofM: 0.8, postM: 0.12 };
+export const SMALL_GOAL: GoalSize = { mouthM: 5, barM: 2, baseM: 1.4, roofM: 0.6, postM: 0.1 };
+/** the net stops a car this high up: over it, it leans in towards the crossbar (m) */
+const NET_SOLID_M = 1.1,
+  NET_THICK_M = 0.06;
+
+/** a goal's footprint and solids: the mouth is at +z, the net at the back */
+function goalShape({ mouthM, barM, baseM, postM }: GoalSize) {
+  const widthM = mouthM + 2 * postM,
+    depthM = baseM + postM,
+    heightM = barM + postM,
+    side = (mouthM + postM) / 2,
+    front = depthM / 2 - postM / 2;
+  return {
+    widthM,
+    depthM,
+    heightM,
+    solids: [
+      ...[-side, side].flatMap(x => [
+        { x, y: heightM / 2, z: front, widthM: postM, heightM, depthM: postM },
+        { x, y: NET_SOLID_M / 2, z: 0, widthM: NET_THICK_M, heightM: NET_SOLID_M, depthM: baseM },
+      ]),
+      { x: 0, y: barM + postM / 2, z: front, widthM, heightM: postM, depthM: postM },
+      { x: 0, y: NET_SOLID_M / 2, z: -depthM / 2, widthM, heightM: NET_SOLID_M, depthM: NET_THICK_M },
+    ],
+  };
+}
+/** a panel's solid stops this short of its ends (m): touching the next in its row, one knocked loose took the whole side with it */
+const PANEL_APART_M = 0.2;
+/** solid all through, but met along its own length: a car beside a long, thin panel hasn't touched it */
+const panel = (widthM: number, heightM: number, depthM: number) => ({
+  widthM,
+  heightM,
+  depthM,
+  solids: [{ x: 0, y: heightM / 2, z: 0, widthM: widthM - 2 * PANEL_APART_M, heightM, depthM }],
+});
+/** how far apart the rail's and the court fence's posts stand: a panel's length (m) */
+export const PITCH_PANEL_M = 3;
+export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
+/** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
+const PITCH_SIDE = {
+  clearanceM: 0.2,
+  carriagewayClearanceM: 0.5,
+  treeClearanceM: 0.5,
+  dedupeRadiusM: 1,
+  junctionKeepM: 0,
+  maxSlopeDeg: 15,
+};
 
 export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
   'street-lamp': {
@@ -210,6 +296,45 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
     junctionKeepM: 0, // its distance to every carriageway keeps it out of a side road's mouth
     maxSlopeDeg: 25,
   },
+  // #2530: Tallåsen. A goal faces +z, the pitch; a shelter's open side, a rail's and a fence's front too
+  'football-goal': { kind: 'football-goal', modelId: 'football-goal', ...PITCH_SIDE, ...goalShape(GOAL) },
+  'small-goal': { kind: 'small-goal', modelId: 'small-goal', ...PITCH_SIDE, ...goalShape(SMALL_GOAL) },
+  'corner-flag': {
+    kind: 'corner-flag',
+    modelId: 'corner-flag',
+    ...PITCH_SIDE,
+    widthM: 0.44,
+    depthM: 0.04,
+    heightM: 1.55,
+    solids: [{ x: 0, y: 0.775, z: 0, widthM: 0.05, heightM: 1.55, depthM: 0.05 }], // the pole, not the cloth
+  },
+  'team-shelter': {
+    kind: 'team-shelter',
+    modelId: 'team-shelter',
+    ...PITCH_SIDE,
+    ...SHELTER,
+    solids: [
+      ...[-1, 1].map(side => ({
+        x: (side * (SHELTER.widthM - SHELTER.wallM)) / 2,
+        y: SHELTER.heightM / 2,
+        z: 0,
+        widthM: SHELTER.wallM,
+        heightM: SHELTER.heightM,
+        depthM: SHELTER.depthM,
+      })),
+      {
+        x: 0,
+        y: SHELTER.heightM / 2,
+        z: (SHELTER.wallM - SHELTER.depthM) / 2,
+        widthM: SHELTER.widthM,
+        heightM: SHELTER.heightM,
+        depthM: SHELTER.wallM,
+      },
+    ],
+  },
+  'pitch-rail': { kind: 'pitch-rail', modelId: 'pitch-rail', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 1, 0.08) },
+  'tennis-net': { kind: 'tennis-net', modelId: 'tennis-net', ...PITCH_SIDE, ...panel(12.8, 1.07, 0.08) },
+  'court-fence': { kind: 'court-fence', modelId: 'court-fence', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 2.4, 0.08) },
 };
 /** where a utility pole's three wires hang (m, model space): over the crossarm's ends and the pole's top */
 export const POLE_WIRES: readonly { y: number; z: number }[] = [

@@ -1,0 +1,111 @@
+// What stands round Tallåsen's pitches (#2530), on the real map.
+import { describe, expect, it } from 'vitest';
+import { BuildingIndex } from '#world/buildings';
+import { ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { FURNITURE } from '#world/furniture/definitions';
+import type { FurniturePlacement } from '#world/furniture/placement';
+import { RAIL_GAPS, tallasenFurniture } from '#world/furniture/tallasen';
+import { withLandmarks } from '#world/landmarks';
+import { segmentDistance } from '#world/polygon';
+import { A_PLAN, A_RAIL, B_PLAN, C_PLAN, type PitchFrame, pitchPoint } from '#world/tallasen';
+import raw from '../../../../data/vrigstad.json';
+import { makeWorld } from '../fixture';
+
+const data = withLandmarks(raw as unknown as WorldData),
+  items = tallasenFurniture(data),
+  byId = (id: string) => items.find(p => p.id === `ovr:tallasen-${id}`)!;
+/** the world point `ahead` m in front of an item and `side` m to its side */
+const from = ({ x, z, rotationY: r }: FurniturePlacement, side: number, ahead: number) => ({
+  x: x + side * Math.cos(r) + ahead * Math.sin(r),
+  z: z - side * Math.sin(r) + ahead * Math.cos(r),
+});
+/** spots all over an item's footprint, no more than about 0.3 m apart */
+const spots = (p: FurniturePlacement) => {
+  const { widthM: w, depthM: d } = FURNITURE[p.kind],
+    n = Math.ceil(w / 0.3),
+    m = Math.ceil(d / 0.3);
+  return Array.from({ length: (n + 1) * (m + 1) }, (_, i) =>
+    from(p, w * ((i % (n + 1)) / n - 0.5), d * (Math.floor(i / (n + 1)) / m - 0.5)),
+  );
+};
+const inFrame = ({ x, z, angle }: PitchFrame, p: { x: number; z: number }) => ({
+  u: (p.x - x) * Math.cos(angle) + (p.z - z) * Math.sin(angle),
+  v: (p.z - z) * Math.cos(angle) - (p.x - x) * Math.sin(angle),
+});
+
+describe('tallasenFurniture', () => {
+  it('puts nothing in a world without the ground, and gives everything an id of its own', () => {
+    expect(tallasenFurniture(makeWorld())).toEqual([]);
+    expect(new Set(items.map(p => p.id)).size).toBe(items.length);
+  });
+
+  it('centres a goal on each goal line, its mouth on the line and facing the pitch', () => {
+    for (const [name, f] of [
+      ['a', A_PLAN],
+      ['b', B_PLAN],
+      ['c', C_PLAN],
+    ] as const)
+      for (const [end, sign] of [
+        ['north', -1],
+        ['south', 1],
+      ] as const) {
+        const goal = byId(`${name}-goal-${end}`),
+          front = FURNITURE[goal.kind].solids![0].z, // a post's middle
+          mouth = from(goal, 0, front),
+          line = pitchPoint(f, 0, (sign * f.lengthM) / 2);
+        expect(Math.hypot(mouth.x - line.x, mouth.z - line.z)).toBeLessThan(0.01);
+        const ahead = from(goal, 0, 10);
+        expect(Math.hypot(ahead.x - f.x, ahead.z - f.z)).toBeLessThan(f.lengthM / 2);
+      }
+  });
+
+  it('runs the rail all round the A-plan but for its gaps', () => {
+    const rail = items.filter(p => p.kind === 'pitch-rail').map(p => inFrame(A_PLAN, p));
+    const covered = (u: number, v: number) =>
+      rail.some(r =>
+        Math.abs(Math.abs(r.u) - A_RAIL.u) < 0.01
+          ? Math.abs(u - r.u) < 0.01 && Math.abs(v - r.v) <= 1.501
+          : Math.abs(v - r.v) < 0.01 && Math.abs(u - r.u) <= 1.501,
+      );
+    const isOpen = (gaps: readonly (readonly [number, number])[], s: number) => gaps.some(([a, b]) => s > a && s < b);
+    for (let s = -A_RAIL.v + 0.25; s < A_RAIL.v; s += 0.5) {
+      expect(covered(-A_RAIL.u, s)).toBe(!isOpen(RAIL_GAPS.west, s));
+      expect(covered(A_RAIL.u, s)).toBe(!isOpen(RAIL_GAPS.east, s));
+    }
+    for (let s = -A_RAIL.u + 0.25; s < A_RAIL.u; s += 0.5) {
+      expect(covered(s, -A_RAIL.v)).toBe(!isOpen(RAIL_GAPS.north, s));
+      expect(covered(s, A_RAIL.v)).toBe(!isOpen(RAIL_GAPS.south, s));
+    }
+  });
+
+  it('stands clear of itself, the buildings and the roads', () => {
+    const buildings = new BuildingIndex(data),
+      all = items.map(p => ({ p, at: spots(p) }));
+    for (const [i, { p, at }] of all.entries()) {
+      for (const q of all.slice(i + 1)) {
+        if (Math.hypot(p.x - q.p.x, p.z - q.p.z) > 14) continue;
+        // panels in a row share an end, and the shelters stand in the rail's line
+        const d = FURNITURE[q.p.kind];
+        const inside = at.some(o => {
+          const dx = o.x - q.p.x,
+            dz = o.z - q.p.z,
+            c = Math.cos(q.p.rotationY),
+            s = Math.sin(q.p.rotationY);
+          return Math.abs(dx * c - dz * s) < d.widthM / 2 - 0.05 && Math.abs(dx * s + dz * c) < d.depthM / 2 - 0.05;
+        });
+        expect(inside, `${p.id} in ${q.p.id}`).toBe(false);
+      }
+      expect(
+        at.some(o => buildings.collide({ ...o }, 0.1)),
+        p.id,
+      ).toBe(false);
+      for (const r of data.r) {
+        if (r.c > RoadClass.TRACK) continue;
+        for (let k = 2; k < r.p.length; k += 2)
+          expect(segmentDistance(p.x, p.z, r.p[k - 2], r.p[k - 1], r.p[k], r.p[k + 1]), p.id).toBeGreaterThan(
+            ROAD_WIDTH_M[r.c] / 2,
+          );
+      }
+    }
+  });
+});

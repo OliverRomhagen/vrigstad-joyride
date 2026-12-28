@@ -228,7 +228,7 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
 
   const candidates: Candidate[] = [];
   townGreen(input, candidates, areaKindsAt, waterDistance);
-  openGrass(data, candidates);
+  openGrass(data, candidates, areaKindsAt);
   for (const bank of banks(water.bodies)) plantBank(bank, input, candidates, areaKindsAt);
 
   // ---------- checks ----------
@@ -448,13 +448,14 @@ function townGreen(
     }
 }
 
-/** Trees along the inside of each grass area's edge, so a sports field or playground stays open. */
-function openGrass(data: WorldData, out: Candidate[]) {
+/** Trees along the inside of each grass area's edge, so a sports field or playground stays open, and off the pitches in it. */
+function openGrass(data: WorldData, out: Candidate[], areaKindsAt: (x: number, z: number) => number) {
   for (const a of data.l) {
     if (a.k !== LandUse.GRASS) continue;
     // keyed by the outline's first corner, not its place in the data
     const key = `gen:${VegetationContext.OPEN_GRASS}:${a.p[0].toFixed(1)},${a.p[1].toFixed(1)}`;
     for (const s of insideOutlineSpots(a.p, GRASS_STEP_M, GRASS_STEP_M / 2, GRASS_EDGE_M)) {
+      if (areaKindsAt(s.x, s.z) & (1 << LandUse.PITCH)) continue;
       const id = `${key}:${s.count}`;
       out.push(candidate(id, VegetationContext.OPEN_GRASS, s.x, s.z, townArchetype(hash01(id, 'kind')), 0));
     }

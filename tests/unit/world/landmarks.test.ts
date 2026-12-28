@@ -4,8 +4,11 @@ import { BuildingIndex } from '#world/buildings';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
 import { LandUse, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { houseFronts } from '#world/furniture/houses';
+import { Heightfield } from '#world/heightfield';
 import {
   CHURCH,
+  CLUB_HOUSE,
+  CLUB_PORTAL,
   FOUNDRY,
   GRILL_KIOSK,
   LANDMARKS,
@@ -17,6 +20,7 @@ import {
   landmarkSteps,
   landmarksByBuilding,
   landmarkWaysIn,
+  massBase,
   massRoofAt,
   RoofKind,
   SCHOOL,
@@ -109,6 +113,19 @@ describe('the landmarks on the map', () => {
     }
     const church = landmarkRoofAt(CHURCH, flat);
     expect(church({ x: -353, z: -19 })).toBeGreaterThan(30); // the spire over the tower
+  });
+});
+
+describe("Tallåsen's portal", () => {
+  it('lets a tractor through: 4.5 m free under the beam and 5.5 m between the posts', () => {
+    const heightfield = new Heightfield(world),
+      { u, v, w, y } = CLUB_PORTAL,
+      beam = massBase(CLUB_HOUSE, CLUB_HOUSE.masses.kiosk, heightfield) + y;
+    for (const e of [-1, 0, 1]) {
+      const at = landmarkPoint(CLUB_HOUSE, u + (e * w) / 2, v);
+      expect(beam - heightfield.heightAt(at.x, at.z)).toBeGreaterThan(4.5);
+    }
+    expect(w - 0.5).toBeGreaterThan(5.5); // the posts' footings are half a metre wide
   });
 });
 
