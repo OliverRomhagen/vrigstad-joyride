@@ -453,10 +453,6 @@ export class ShootingGallery {
     return mark;
   }
 
-  /**
-   * What the test hook shows: whether a round runs (or waits for the range), whether its count is over, its score, the
-   * time left (s), how many boards are lit, and the best score kept
-   */
   /** whether a weapon of the range's is lent to you (`practice`): the arena ends it before lending its own */
   get practising() {
     return this.isPractising;
@@ -470,6 +466,10 @@ export class ShootingGallery {
     this.g.music.stop();
   }
 
+  /**
+   * What the test hook shows: whether a round runs (or waits for the range), whether its count is over, its score, the
+   * time left (s), how many boards are lit, and the best score kept
+   */
   get state() {
     const r = this.round;
     if (!r)
