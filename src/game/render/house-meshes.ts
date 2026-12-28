@@ -65,8 +65,9 @@ const LIT_PANE_OUT_M = WINDOW_SKIN_OUT_M + 0.03,
 /** the painted window's cross bars: their width, and how far over the sill the one across has its middle (m) */
 const CROSS_BAR_M = 0.07,
   CROSS_BAR_UP_M = 0.815;
-const BOARD_M = 0.2, // the width of a timber house's panel boards in the toon style (m)
-  BOARD_SEAM_ALPHA = 0.28;
+/** the width of a timber house's panel boards in the toon style (m) */
+export const BOARD_M = 0.2;
+const BOARD_SEAM_ALPHA = 0.28;
 /** how far the plinth stands out from a house's wall (m) */
 export const PLINTH_OUT_M = 0.08;
 /** a wall counts as the shopfront's, or an outbuilding door's, when its ends are this near its line (m) */
@@ -178,6 +179,34 @@ function rowsBehindDoors(a: PointXZ, d: PointXZ, doors: readonly OutbuildingDoor
 interface ChunkDraw {
   objects: THREE.Object3D[];
   frames: number[];
+}
+
+/**
+ * The seams between panel boards, a board to a unit of u: a dark line at one edge of each, half transparent so it darkens
+ * any wall colour, unlit so the toon style leaves it alone; its mips fade it out with distance instead of shimmering.
+ */
+export function boardSeamMaterial(maxAnisotropy: number) {
+  const cv = document.createElement('canvas');
+  cv.width = 32;
+  cv.height = 4;
+  const x = cv.getContext('2d')!;
+  x.globalAlpha = BOARD_SEAM_ALPHA;
+  x.fillStyle = `#${INK_COLOR.toString(16).padStart(6, '0')}`; // the ink lines' colour
+  x.fillRect(0, 0, 2, 4);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = maxAnisotropy;
+  return new THREE.MeshBasicMaterial({
+    map: t,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    forceSinglePass: true, // as the windows'
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
 }
 
 /**
@@ -766,33 +795,7 @@ function houseDrawing(
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     return new THREE.Mesh(g, material);
   };
-  // the seams: a dark line at one edge of each board, half transparent so it darkens any wall colour, unlit so the
-  // toon style leaves it alone; its mips fade it out with distance instead of shimmering
-  const seamMat = boardSeams
-    ? (() => {
-        const cv = document.createElement('canvas');
-        cv.width = 32;
-        cv.height = 4;
-        const x = cv.getContext('2d')!;
-        x.globalAlpha = BOARD_SEAM_ALPHA;
-        x.fillStyle = `#${INK_COLOR.toString(16).padStart(6, '0')}`; // the ink lines' colour
-        x.fillRect(0, 0, 2, 4);
-        const t = new THREE.CanvasTexture(cv);
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.anisotropy = maxAnisotropy;
-        return new THREE.MeshBasicMaterial({
-          map: t,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          forceSinglePass: true, // as the windows'
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        });
-      })()
-    : null;
+  const seamMat = boardSeams ? boardSeamMaterial(maxAnisotropy) : null;
   return (buildings: readonly Building[], indices: readonly number[], lights = false): ChunkDraw => {
     const skins: Skins = { wp: [], wu: [], bp: [], bu: [] };
     const frames: number[] = []; // each window's centre, facing and size, for WindowFrames
@@ -1001,7 +1004,7 @@ export class HouseMeshes {
       return;
     }
     const { objects, frames } = this.draw(buildings, indices, lights);
-    this.scene.add(...objects);
+    if (objects.length) this.scene.add(...objects); // none where every house in the chunk is left out (skip)
     this.meshesByChunk.set(key, objects);
     this.framesByChunk.set(key, frames);
   }

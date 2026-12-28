@@ -3,7 +3,7 @@
 // and homes.ts; placement.ts runs them in order.
 import { insideBounds } from '#world/bounds';
 import { BUILDING_CELL_M } from '#world/buildings';
-import { type FurniturePoint, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { type FurniturePoint, ROAD_WIDTH_M, RoadClass, Surface, type WorldData } from '#world/data';
 import type { OutbuildingDoorsAt } from '#world/outbuilding-doors';
 import { pointInPolygon, polygonBounds, segmentDistance, segmentParam } from '#world/polygon';
 import { arcLengths, pointAtArc } from '#world/polyline';
@@ -295,8 +295,9 @@ export class Placer {
     }
     for (let i = 0; i < input.trees.length; i += 3) this.trees.add({ x: input.trees[i], z: input.trees[i + 1] });
     this.lots = street.lots.flatMap(l => {
-      const p = data.pa?.[l.ai]?.p;
-      return p ? [{ p, ...polygonBounds(p) }] : [];
+      const { p, sf } = data.pa?.[l.ai] ?? {};
+      // the setts are the square itself, where the benches stand, not a car park
+      return p && sf !== Surface.SETTS ? [{ p, ...polygonBounds(p) }] : [];
     });
   }
 

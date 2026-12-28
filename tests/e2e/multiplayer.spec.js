@@ -10,10 +10,10 @@ const state = async page => {
 
 // Each test runs two pages in software WebGL, a few frames a second each in CI, where the game runs that much slower
 // (a frame runs at most 4 steps of 1/60 s). So the two tests take turns rather than run side by side, the sky has no clouds, and
-// the walk to the Volvo starts 2.5 m east of Torget, about 1 m from its reach, instead of 3.8 m.
+// the walk to the Volvo (D, facing west) starts south of it in its row of the car park, about 1 m from its reach.
 test.describe.configure({ mode: 'serial' });
 const NO_CLOUDS = 'clouds=off',
-  NEAR_VOLVO = 'at=-6.4,30.1';
+  NEAR_VOLVO = 'at=-5.2,40.5,-1.57';
 // Start asks for the pointer lock, which headless Chromium grants on Linux (CI) but not on macOS. Locked, the canvas
 // takes every click, so these pages never get it, as in the game's own smoke tests
 const twoPages = async context => {
