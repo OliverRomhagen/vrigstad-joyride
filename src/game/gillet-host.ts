@@ -60,7 +60,8 @@ export const GILLET_HOST_R_M = GAIT.r;
 const WATCH_M = 6, // at his spot, he turns to you, on foot, from this close (m)
   WAIT_S = 2, // stopped by someone in his way, he waits this long before walking on (s)
   WAIT_WATCH_M = 8, // waiting, he faces you if it's you in his way, from this close; else on along his way (m)
-  BLOCKED_S = 20, // blocked this long on one trip, or in the cottage's doorway, he is put where the trip ends (s)
+  BLOCKED_S = 20, // blocked this long on one trip, or in the cottage's doorway, he is put where the trip ends (s),
+  UNSEEN_M = 40, // but only while you are further off than this, on foot or in a car, so he never jumps where you see it (m)
   FACED_RAD = 0.05, // turned this near the cottage's door, he steps through it (rad)
   // he wakes, his walk run, within WAKE_M of you, and sleeps, where the clock says he is, past SLEEP_M: apart, so
   // standing about one distance doesn't flick him between the two
@@ -194,9 +195,9 @@ export class GilletHost {
         } else if (g.isOpen) this.setOff(false, 0); // it opened again before he was in
         break;
     }
-    // held up too long, by a car parked on his way or someone at his door: put where the trip ends. Not while you're by
-    // him on foot, most likely what holds him up, and watching: he waits for you to step aside
-    if (!g.inCar && fromYou < WAIT_WATCH_M) this.blockedS = 0;
+    // held up too long, by a car parked on his way or someone at his door: put where the trip ends. Not while you're
+    // near, on foot or in the car that may be what holds him up: he would jump in plain view, so he waits on instead
+    if (fromYou < UNSEEN_M) this.blockedS = 0;
     else if (this.blockedS > BLOCKED_S) this.settle(true);
   }
 

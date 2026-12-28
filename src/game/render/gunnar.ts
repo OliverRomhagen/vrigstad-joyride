@@ -49,6 +49,7 @@ export class GunnarMeshes {
   private remembered: readonly Readonly<Pose & { indoors: number }>[] = []; // him, as the one thing smoothing remembers: read at the first step
   private lastS = -1;
   private indoorsBefore = 0; // how far in he was before the last step, drawn between as his place is
+  private readonly before = { x: 0, z: 0 }; // where he was before the last step, to tell a walk from being put somewhere
 
   constructor(g: GunnarMeshesDeps) {
     this.g = g;
@@ -67,7 +68,10 @@ export class GunnarMeshes {
   remember = () => {
     if (!this.remembered.length) this.remembered = [this.g.host()];
     this.smoothing.remember(this.remembered);
-    this.indoorsBefore = this.remembered[0]!.indoors;
+    const o = this.remembered[0]!;
+    this.indoorsBefore = o.indoors;
+    this.before.x = o.x;
+    this.before.z = o.z;
   };
 
   /** Each frame: `alpha` (0 to 1) of the way through the step after his last. */
@@ -77,8 +81,15 @@ export class GunnarMeshes {
       dt = this.lastS < 0 ? 0 : Math.max(0, t - this.lastS);
     this.lastS = t;
     this.smoothing.between(o, alpha, _at);
+    // put somewhere in one step (held up too long, or the clock set), not walked there: drawn where he is, not swept
+    const put = Math.hypot(o.x - this.before.x, o.z - this.before.z) > PUT_M;
+    if (put) {
+      _at.x = o.x;
+      _at.z = o.z;
+      _at.h = o.h;
+    }
     // in the door: stepping through it, in from his spot outside, at a walk, between the steps as his place is
-    const indoors = o.indoors >= 1 ? 1 : this.indoorsBefore + (o.indoors - this.indoorsBefore) * alpha,
+    const indoors = o.indoors >= 1 || put ? o.indoors : this.indoorsBefore + (o.indoors - this.indoorsBefore) * alpha,
       x = _at.x + this.doorIn.x * indoors * THROUGH_M,
       z = _at.z + this.doorIn.z * indoors * THROUGH_M,
       r = this.root;
@@ -95,5 +106,7 @@ export class GunnarMeshes {
   };
 }
 
+/** further than this in one step he was put there, not walked: no walker goes 2 m in a sixtieth of a second (m) */
+const PUT_M = 2;
 const _at: Pose = { x: 0, z: 0, h: 0 }; // where he is drawn this frame
 const _stepAt = { x: 0, z: 0 }; // where he steps this frame: there, or in the cottage's door

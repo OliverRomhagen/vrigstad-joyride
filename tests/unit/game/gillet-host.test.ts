@@ -17,6 +17,8 @@ const DT = 1 / 60,
   DOOR = GILLET_DOORWAY.out,
   // out on the grounds by the parking, near enough that his walk runs, clear of it
   NEARBY = rangeAt(10, -15),
+  // further off, out of sight of a jump, still near enough that his walk runs
+  FAR_OFF = rangeAt(40, -40),
   apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Gunnar among the range's walls, as main.ts collides him: the pavilion's, with its doorway, the cottage's and the rest
@@ -189,8 +191,8 @@ describe('Galne Gunnar going home', () => {
     expect(apart(o, POST)).toBeLessThan(0.3);
   });
 
-  it('is put in the cottage when a parked car holds him up on his way home too long', () => {
-    const { g, run, o } = gunnar();
+  it('is put in the cottage when a parked car holds him up on his way home too long, out of your sight', () => {
+    const { g, run, o } = gunnar({ you: { ...FAR_OFF } });
     g.cars = [car(rangeAt(-21.4, -9), 0.3)];
     g.isOpen = false;
     expect(run(15, () => o.mode === Mode.INSIDE)).toBe(false); // held up by it,
@@ -199,8 +201,8 @@ describe('Galne Gunnar going home', () => {
     expect(o.door).toBe(0);
   });
 
-  it('is put at his post when a car parked on the cottage step keeps him in its doorway too long', () => {
-    const { g, run, o } = gunnar({ isOpen: false });
+  it('is put at his post when a car parked on the cottage step keeps him in its doorway too long, out of your sight', () => {
+    const { g, run, o } = gunnar({ isOpen: false, you: { ...FAR_OFF } });
     run(60, () => o.indoors >= 1);
     g.cars = [car(DOOR)];
     g.isOpen = true;
@@ -208,6 +210,17 @@ describe('Galne Gunnar going home', () => {
     expect(run(20, () => o.mode === Mode.POST)).toBe(true); // then at his post
     expect(apart(o, POST)).toBeLessThan(1e-9);
     expect(o.indoors).toBe(0);
+  });
+
+  it('waits on, never jumping, while you sit nearby in the car that holds him up', () => {
+    const { g, run, o } = gunnar();
+    const blocker = car(rangeAt(-21.4, -9), 0.3);
+    g.cars = [blocker];
+    g.you = blocker;
+    g.inCar = true;
+    g.isOpen = false;
+    expect(run(60, () => o.mode === Mode.INSIDE)).toBe(false);
+    expect(o.mode).toBe(Mode.WAIT);
   });
 
   it('waits on, held up by a car, facing along his way, not at you far off', () => {
