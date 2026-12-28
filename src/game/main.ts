@@ -110,7 +110,7 @@ import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
 import { WaterBodies } from '#world/water-shapes';
 import { type Car, CarMode, Fleet, newCar, ON_ROAD_M, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
-import { LightsMode, lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
+import { type LampState, LightsMode, lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarBeams } from './render/car-beams';
 import { CarGlow } from './render/car-glow';
 import { CarNeon } from './render/car-neon';
@@ -215,7 +215,7 @@ import { ARENA_RACK, Arena, registerArenaTunables } from './arena';
 import { RecordsStore } from './records-store';
 import { GALLERY_SPOT, offRange } from './sim/shooting-gallery';
 import { ShootingGallery } from './shooting-gallery';
-import { Showroom } from './render/showroom';
+import { SHOWROOM_DARK, Showroom } from './render/showroom';
 import { inYard, nearYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
 import { DOG_R_M, YardDog } from './yard-dog';
 import { YardDogMesh } from './render/yard-dog-mesh';
@@ -665,7 +665,7 @@ const bodyMotion: BodyMotion = new BodyMotion(c => carMeshes.rideY(c as Rendered
 // ?lights=on|off forces the dark or the day for the cars' lamps and the lit windows, never the street lamps, which the rules read; dark is lightLevel's, set once a frame in updateLights; the procedural lamps and the glow are updated in updateBodies, once traffic has moved, so the glow doesn't trail a frame behind
 const lightsMode = lightsModeOf(dayQs.get('lights'));
 let dark = 0;
-const lamps = lampsOff(), noLamps = lampsOff(), lampsOf = (c: Car) => lampState(c, dark, game.clockS, lamps), carGlow = new CarGlow({ scene, doc: document }), carBeams = new CarBeams({ scene, doc: document, groundAt }), carNeon = new CarNeon({ scene, doc: document, groundAt, calm: () => calmMotion.matches }), carHeadlight = new CarHeadlight(scene);
+const lamps = lampsOff(), noLamps = lampsOff(), lampsOf = (c: Car): LampState => lampState(c, c === garage.car ? SHOWROOM_DARK : dark, game.clockS, lamps), carGlow = new CarGlow({ scene, doc: document }), carBeams = new CarBeams({ scene, doc: document, groundAt }), carNeon = new CarNeon({ scene, doc: document, groundAt, calm: () => calmMotion.matches }), carHeadlight = new CarHeadlight(scene);   // the car on the lift shows its lamps as the showroom's dark at any hour, and its headlight lights nothing there, as the hour would change the room (#1878)
 // his camo crosser (#1484): awaited, as a bike's model can be built before the first frame, and dressed as it is built
 const kaparenBike = lab.on('characters') && playingAs === Playable.KAPAREN ? await labLoad(import('./render/kaparen-bike')).catch(err => { console.warn('Lab: characters failed', err); return null; }) : null;
 const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
@@ -1046,7 +1046,7 @@ const garage = new Garage({ skroten, game, wallet, carName, recentColours: new R
 const garageHud = garageScreen({ root: $('garage'), canvas, body: document.body, garage, wallet, carName: () => (garage.car ? carName(garage.car) : ''),
   panels,
   getOut: () => { const o = commands.execute('exit', 'input'); if (!o.ok) toast(o.text, 2); } });   // the exit command, as E is: its refusals and hooks apply
-const showroom = new Showroom({ scene, groundAt });
+const showroom = new Showroom({ scene, groundAt, sun, hemi });   // lit by its own lamps at any hour (#1878): its lit() wraps the frame's draw, in the loop's drawWithoutOwn
 const inGarage = () => garage.isOpen;   // the car stands still, the cursor is free, and dragging turns the car
 // every frame, after the car is driven (held still): the turntable turns its model, and the showroom stands round it
 function placeGarage() { const c = garage.car; if (c) placeCar(meshed(c), garage.turn); showroom.update(c ? meshed(c).mesh : null, c ? c.h + garage.turn : 0, c ? c.h : 0); }
@@ -1516,10 +1516,11 @@ if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')
 // loaded; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 // pruneCars spares the village's cars in a room: they are shared, and taking one away here would park a new one only this window has (#1404)
-const loop: GameLoop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) standIn.drawWithoutOwn(draw, spot); else draw(); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, crouching: () => crouchControl.held || isCrouchKept, knockdown, get wandArmRad() { return colony.wand?.armRad ?? null; }, get swing() { return melee?.swing ?? null; }, get carried() { const h = game.inventory.held; return h !== null && !game.inCar && heldModel(h) ? h : null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
+let litDraw = () => {}; const drawLit = () => showroom.lit(litDraw);   // the frame's draw in the garage's light, made once: the stand-in (lab characters) takes it every frame
+const loop: GameLoop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) { litDraw = draw; standIn.drawWithoutOwn(drawLit, spot); } else showroom.lit(draw); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, crouching: () => crouchControl.held || isCrouchKept, knockdown, get wandArmRad() { return colony.wand?.armRad ?? null; }, get swing() { return melee?.swing ?? null; }, get carried() { const h = game.inventory.held; return h !== null && !game.inCar && heldModel(h) ? h : null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
   get toasting() { return hud.toasting; }, get footMoves() { return powerMoves; }, inWater, collide, groundAt, roofs: roofsOnFoot, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? (liveRapierDrive()?.holdInPlace(c), drive(c, 0, 0, true, dt, canDrift)) : canDrift && !c.T.twoWheel && liveRapierDrive() ? (rapierDrive!.step(c, thr, steer, brake, dt), loop.placeAfterSteps(c)) : (drive(c, thr, steer, brake, dt, canDrift), canDrift && (towPull.ax || towPull.az) && tugCar(c, towPull.ax, towPull.az, dt)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }, c => !!net?.isVillageCar(c)), knockedOut: () => { if (!arena.downYou()) knockedOut(); }, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(), releaseTitleCard: () => hud.releaseTitleCard(),
   stepDay, passPausedTime, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { markMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); signMeshes?.update(dark); stationMeshes.update(dark); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
-  updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carNeon.update(cars, dark, T, game.clockS, inGarage() ? meshed(garage.car!) : null); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
+  updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carNeon.update(cars, dark, T, game.clockS, inGarage() ? meshed(garage.car!) : null); carHeadlight.update(game.inCar && game.pcar && !inGarage() ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => { gateways.update(); prompt.update(); }, drawHealth,
   perf, timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu.info); }, showPaused: () => debugOverlay?.pause(gpu.info) });
 const LIMITED_FPS = 30;   // what Limit to 30 fps holds the game to
