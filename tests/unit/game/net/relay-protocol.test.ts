@@ -58,7 +58,7 @@ describe('readRelay', () => {
   });
 
   it("reads the relay's news", () => {
-    const welcome: News = { t: RelayNews.WELCOME, me: 'id-a', peers: ['id-b'] };
+    const welcome: News = { t: RelayNews.WELCOME, me: 'id-a', host: 'id-b', peers: ['id-b'] };
     expect(readRelay(news(welcome))).toEqual({ news: welcome });
     expect(readRelay(news({ t: RelayNews.LEAVE, id: 'id-b' }))).toEqual({ news: { t: 'leave', id: 'id-b' } });
   });
@@ -67,7 +67,10 @@ describe('readRelay', () => {
     expect(readRelay('no line break')).toBeNull();
     expect(readRelay('\nno sender')).toBeNull();
     expect(readRelay(CONTROL + 'not json')).toBeNull();
-    expect(readRelay(CONTROL + '{"t":"welcome","me":"id-a"}')).toBeNull();
+    expect(readRelay(CONTROL + '{"t":"welcome","me":"id-a","host":"id-a"}')).toBeNull();
+    // a host who isn't in the room, and a relay from before it named one
+    expect(readRelay(CONTROL + '{"t":"welcome","me":"id-a","host":"id-c","peers":["id-b"]}')).toBeNull();
+    expect(readRelay(CONTROL + '{"t":"welcome","me":"id-a","peers":["id-b"]}')).toBeNull();
     expect(readRelay(CONTROL + '{"t":"join","id":5}')).toBeNull();
     expect(readRelay(CONTROL + '{"t":"party"}')).toBeNull();
   });
