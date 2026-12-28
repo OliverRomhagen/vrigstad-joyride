@@ -43,7 +43,7 @@ export class Roofs {
   constructor(
     data: WorldData,
     private readonly heightfield: Pick<Heightfield, 'heightAt'>,
-    private readonly index: Pick<BuildingIndex, 'footprints' | 'grid'>,
+    private readonly index: Pick<BuildingIndex, 'footprints' | 'cellAt' | 'footprintsAt'>,
   ) {
     forEachBuilding(data, heightfield, ({ yAt }) => {
       this.heightAt.push(yAt);
@@ -59,7 +59,7 @@ export class Roofs {
 
   /** The highest roof over (x, z), in the terrain's heights (m); -Infinity where no roof is. */
   topAt(x: number, z: number) {
-    const cell = this.index.grid.get(Math.floor(x / BUILDING_CELL_M) + ',' + Math.floor(z / BUILDING_CELL_M));
+    const cell = this.index.footprintsAt(x, z);
     let top = -Infinity;
     if (cell)
       for (const i of cell) {
@@ -82,7 +82,7 @@ export class Roofs {
     out.d = reach;
     for (let gx = Math.floor((x - reach) / BUILDING_CELL_M); gx <= Math.floor((x + reach) / BUILDING_CELL_M); gx++)
       for (let gz = Math.floor((z - reach) / BUILDING_CELL_M); gz <= Math.floor((z + reach) / BUILDING_CELL_M); gz++) {
-        const cell = this.index.grid.get(gx + ',' + gz);
+        const cell = this.index.cellAt(gx, gz);
         if (!cell) continue;
         for (const i of cell) {
           const roof = this.heightAt[i],
