@@ -287,6 +287,7 @@ export function stepWitness(
       w.s -= dt;
       if (w.s <= 0) {
         w.mode = WitnessMode.NONE;
+        w.deedId = 0; // they only heard it: the same deed going on can still be seen
         return WitnessStep.NONE;
       }
       w.lookS -= dt;
