@@ -358,9 +358,10 @@ test.describe('game (index.html)', () => {
     expect(f.byKind['waste-bin']).toBeGreaterThanOrEqual(2);
     // and the villa streets: a mailbox and wheelie bins at the houses, cabinets in the verges (#305)
     for (const k of ['wheelie-bin', 'mailbox', 'street-cabinet']) expect(f.byKind[k]).toBeGreaterThan(0);
+    expect(f.byKind['football-goal']).toBeGreaterThanOrEqual(4); // Tallåsen's A- and B-plan (#2530)
     expect(f.bySource.osm + f.bySource.override + f.bySource.procedural).toBe(f.total);
     expect(f.meshes).toBeGreaterThan(0);
-    expect(f.meshes).toBeLessThanOrEqual(16 * 49); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
+    expect(f.meshes).toBeLessThanOrEqual(34 * 49); // per 400 m cell at most one per model (32, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
     // and the paving are built after the first frame
@@ -1721,6 +1722,31 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyI');
     await expect(bag).toBeHidden();
     expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
+    expect(errors).toEqual([]);
+  });
+
+  test("?mode=tallasen puts you in a Volvo on the A-plan's centre spot at noon, with the ground built (#2530)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=tallasen'); // no ?dev: a mode is for every player (#1516)
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).inCar).toBe(true);
+    const s = await state(page);
+    expect(s).toMatchObject({ car: 'volvo', gateway: { on: null } });
+    await expect(page.locator('#carname')).toHaveText('Volvo 240');
+    // go tallasen: the centre spot of the A-plan (484.1, 217.1, src/world/tallasen.ts), facing its north goal
+    expect(Math.hypot(s.carAt.x - 484.1, s.carAt.z - 217.1)).toBeLessThan(1);
+    expect(Math.cos(s.carAt.h - 0.113)).toBeGreaterThan(0.99);
+    expect(s.hour).toBeCloseTo(12, 0); // time noon
+    // its goals, rail, shelters, and the tennis court's one net (src/world/furniture/tallasen.ts)
+    const { byKind } = s.furniture;
+    expect(byKind['football-goal']).toBeGreaterThanOrEqual(6); // the A- and B-plan's, and the B-plan's two spares
+    expect(byKind['team-shelter']).toBe(2);
+    expect(byKind['pitch-rail']).toBeGreaterThan(60);
+    expect(byKind['tennis-net']).toBe(1);
+    await frames(page, 5);
     expect(errors).toEqual([]);
   });
 

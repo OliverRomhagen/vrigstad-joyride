@@ -24,6 +24,7 @@ import { RoadNetwork } from '#world/roads';
 import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { classifyStreetscape } from '#world/streetscape-rules';
+import { GroundCover, TALLASEN_GROUND, TALLASEN_MARKINGS } from '#world/tallasen-markings';
 import { LEGACY_LIGHT } from '#world/three-legacy';
 import { treeSpots } from '#world/trees';
 import { placeVegetation } from '#world/vegetation';
@@ -54,11 +55,13 @@ const PAL = {
   light: { streetSw: '#9a9a8e', sidewalk: '#e4ded2', parking: '#dcd8cf', crossing: '#ffffff', sky: '#dfe9ea', ground: '#eef0d2', land: ['#f1e9d8', '#f7edb0', '#e3dcd6', '#d5e8b8', '#cfe0bd', '#bcd9a2', '#a9d48f'],
     water: '#9fcdea', waterLine: '#6fb0dc', sand: 'rgba(222,206,160,.9)', gravel: 'rgba(170,165,152,.8)', contour: 'rgba(150,95,50,.42)',
     road: [['#f0a03c', '#8a5a1e'], ['#f7d774', '#9a8440'], ['#ffffff', '#9a9a8e'], ['#ffffff', '#b0b0a4']], track: '#9c7a52', path: '#6b5a48', raceDirt: TRACK_DIRT_COLOUR, raceApron: TRACK_APRON_COLOUR,
+    sport: { [GroundCover.GRASS]: '#a9d48f', [GroundCover.GRASS_DARK]: '#a4d08a', [GroundCover.CLAY]: '#c9876a', [GroundCover.SAND]: '#ead9a8', [GroundCover.ASPHALT]: '#c9c7c0', [GroundCover.RED_GRAVEL]: '#dfc0ae', [GroundCover.TIMBER]: '#9c7a52', [GroundCover.LINE]: '#ffffff' },
     text: '#2b2b26', halo: 'rgba(255,255,255,.85)', tree: '#5f9150', earth: '#b79f7c',
     wall: '#e9e2d3', roof: '#7b6a5e', lmWall: '#a8392a', lmRoof: '#5b2a22', bridge: '#ffffff' },
   dark: { streetSw: '#5b6660', sidewalk: '#3f4842', parking: '#343b37', crossing: '#9aa39c', sky: '#0e1513', ground: '#232d27', land: ['#2b2f2b', '#353522', '#2e2c2f', '#26372a', '#26352b', '#1c3a26', '#2c4a2c'],
     water: '#163d57', waterLine: '#2a6289', sand: 'rgba(120,108,80,.9)', gravel: 'rgba(90,90,86,.8)', contour: 'rgba(200,150,100,.26)',
     road: [['#c98a3a', '#3a2a12'], ['#a8914a', '#332d16'], ['#5b6660', '#151a17'], ['#4b5550', '#151a17']], track: '#7a6548', path: '#8a7b68', raceDirt: '#5e4434', raceApron: '#4b372a',
+    sport: { [GroundCover.GRASS]: '#2c4a2c', [GroundCover.GRASS_DARK]: '#2a472a', [GroundCover.CLAY]: '#5a3426', [GroundCover.SAND]: '#5a5138', [GroundCover.ASPHALT]: '#4b5550', [GroundCover.RED_GRAVEL]: '#4f3d35', [GroundCover.TIMBER]: '#6b5236', [GroundCover.LINE]: '#9aa39c' },
     text: '#dfe5dd', halo: 'rgba(10,14,12,.85)', tree: '#2f5a3a', earth: '#3a3229',
     wall: '#a9a497', roof: '#5f5a55', lmWall: '#c5543f', lmRoof: '#6b3028', bridge: '#8f938e' }
 };
@@ -244,6 +247,12 @@ function paint(pal) {
     ctx.strokeStyle = pal.raceApron; ctx.lineWidth = 2 * (TRACK_HALF_W_M + TRACK_APRON_M) * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
     ctx.strokeStyle = pal.raceDirt; ctx.lineWidth = 2 * TRACK_HALF_W_M * K; ctx.beginPath(); trace(line, closed); ctx.stroke();
   }
+  // Tallåsen's pitches, courts, gravel and asphalt (#2530), as the game lays them, in the palette's colours; the lines no thinner than a pixel
+  ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
+  for (const { cover, p, widthM, closed } of [...TALLASEN_GROUND, ...TALLASEN_MARKINGS]) {
+    ctx.strokeStyle = pal.sport[cover]; ctx.lineWidth = Math.max(1, widthM * K); ctx.beginPath(); trace(p, closed); ctx.stroke();
+  }
+  ctx.lineJoin = 'round';
   // paths and tracks
   ctx.lineCap = 'butt';
   ctx.setLineDash([4 * K, 3 * K]); ctx.strokeStyle = pal.path; ctx.lineWidth = Math.max(1.2, 1.1 * K);

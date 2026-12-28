@@ -115,6 +115,10 @@ const MOVER_SAMPLE_M = 0.25;
  * will stand (m)
  */
 const STAND_CLEAR_M = 0.5;
+/** a `hollow` prop's boxes that start higher than this over its foot go clear over every car: a goal's crossbar (m) */
+const FRAME_OVER_CAR_M = 1.9;
+/** a car's middle line is looked at in this many pieces, for how near it is to a `hollow` prop's boxes */
+const FRAME_SAMPLES = 8;
 /** props are found by a grid of cells this size (m) */
 const PROP_CELL_M = 16;
 /**
@@ -224,6 +228,11 @@ export interface PropSpec {
    * in the prop's own frame (z its front, as the model's), half `hx` by `hy` by `hz` across, and weighs `massKg`.
    */
   parts?: readonly { x: number; y: number; z: number; hx: number; hy: number; hz: number; massKg: number }[];
+  /**
+   * An open frame, solid only in its `parts`, and a car knocks it loose where it meets one of them: a football goal,
+   * which a car drives into through its mouth. The main box is then only its outline, and holds nothing.
+   */
+  hollow?: true;
   /**
    * A target at the shooting range (shooting-range.ts): in the world from the start, wherever the cars are, and back on
    * its stand PHYSICS.TARGET_RESET_S after it's knocked, however near the player is.
@@ -1817,10 +1826,35 @@ export class PhysicsWorld {
    * middle at (x, z), its length along (ux, uz).
    */
   private gapToCar(i: number, x: number, z: number, ux: number, uz: number, car: Pick<CarShape, 'radius' | 'spine'>) {
+    if (this.props[i].hollow) return this.gapToFrame(i, x, z, ux, uz, car);
     const px = this.stand[i * 4],
       pz = this.stand[i * 4 + 2],
       along = Math.max(-car.spine, Math.min(car.spine, (px - x) * ux + (pz - z) * uz));
     return Math.hypot(px - (x + ux * along), pz - (z + uz * along)) - car.radius - this.reachByProp[i];
+  }
+
+  /** gapToCar for a `hollow` prop: to the nearest of its boxes that a car can reach, not one it drives under. */
+  private gapToFrame(i: number, x: number, z: number, ux: number, uz: number, car: Pick<CarShape, 'radius' | 'spine'>) {
+    const k = i * 4,
+      c = Math.cos(this.stand[k + 3]),
+      s = Math.sin(this.stand[k + 3]),
+      { heightM, parts = [] } = this.props[i];
+    let gap = Number.POSITIVE_INFINITY;
+    for (let n = 0; n <= FRAME_SAMPLES; n++) {
+      const along = car.spine * ((2 * n) / FRAME_SAMPLES - 1),
+        dx = x + ux * along - this.stand[k],
+        dz = z + uz * along - this.stand[k + 2],
+        // the point of the car's middle line in the prop's own frame
+        px = dx * c - dz * s,
+        pz = dx * s + dz * c;
+      for (const p of parts) {
+        if (heightM / 2 + p.y - p.hy > FRAME_OVER_CAR_M) continue;
+        const outX = Math.max(0, Math.abs(px - p.x) - p.hx),
+          outZ = Math.max(0, Math.abs(pz - p.z) - p.hz);
+        gap = Math.min(gap, Math.hypot(outX, outZ) - car.radius);
+      }
+    }
+    return gap;
   }
 
   /**
@@ -1889,16 +1923,18 @@ export class PhysicsWorld {
         .setTranslation(s[k], s[k + 1], s[k + 2])
         .setRotation(yaw(s[k + 3])),
     );
-    const collider = this.rapierWorld.createCollider(
-      (p.round
-        ? R.ColliderDesc.cylinder(p.widthM / 2, p.heightM / 2).setRotation(Z_TO_X) // Rapier's cylinder stands along y
-        : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
-      )
-        .setMass(p.massKg)
-        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
-      body,
-    );
-    this.propByCollider.set(collider.handle, i);
+    if (!p.hollow) {
+      const collider = this.rapierWorld.createCollider(
+        (p.round
+          ? R.ColliderDesc.cylinder(p.widthM / 2, p.heightM / 2).setRotation(Z_TO_X) // Rapier's cylinder stands along y
+          : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
+        )
+          .setMass(p.massKg)
+          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+        body,
+      );
+      this.propByCollider.set(collider.handle, i);
+    }
     for (const part of p.parts ?? []) {
       const extra = this.rapierWorld.createCollider(
         R.ColliderDesc.cuboid(part.hx, part.hy, part.hz)
