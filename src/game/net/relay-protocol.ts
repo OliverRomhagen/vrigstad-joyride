@@ -23,8 +23,8 @@ export const MAX_ROOM = 16;
 export const MAX_MESSAGE_BYTES = 32 * 1024;
 /**
  * Messages a player may send each second, on average, and at most in one burst. A player sends about 15 a second; the
- * host adds the drivers table each time it settles a car or a player leaves. Its biggest burst is a new host welcoming
- * 15 guests at once, each with the drivers and the car list in pieces of 16 kB (shared-cars.ts): at most about 460
+ * host adds the drivers table each time it settles a car or a player leaves. Its biggest burst is a host back from a
+ * silence welcoming 15 guests at once, each with the drivers and the car list in pieces of 16 kB (shared-cars.ts): at most about 460
  * cars (the 58 parked, 200 made and 200 sold), so 5 pieces and about 90 messages, under BURST.
  */
 export const RATE_PER_S = 100,
@@ -56,12 +56,13 @@ export const CONTROL = '#';
 export const RelayNews = { WELCOME: 'welcome', JOIN: 'join', LEAVE: 'leave' } as const;
 /** One piece of the relay's news. */
 export type News =
-  | { t: typeof RelayNews.WELCOME; me: string; peers: string[] }
+  /** `host`: who made the room, by the relay's own word: this player, or one of `peers` */
+  | { t: typeof RelayNews.WELCOME; me: string; host: string; peers: string[] }
   | { t: typeof RelayNews.JOIN; id: string }
   | { t: typeof RelayNews.LEAVE; id: string };
 
 /** Why the relay closed a player's connection: WebSocket close codes, the 4000s being free for our own. */
-export const RelayClose = { TOO_BIG: 1009, TOO_FAST: 1008, NOT_TEXT: 1003, FULL: 4001 } as const;
+export const RelayClose = { TOO_BIG: 1009, TOO_FAST: 1008, NOT_TEXT: 1003, FULL: 4001, HOST_LEFT: 4002 } as const;
 
 /** The word between a room's build and its id in its path. */
 const ROOM_SEGMENT = 'room';
@@ -84,8 +85,12 @@ export function newRoomId(bytes: ArrayLike<number>): string {
   return id;
 }
 
-/** Whether a message is over MAX_MESSAGE_BYTES. A character is 1 to 3 bytes in UTF-8, so only a long one is counted. */
-export const tooBig = (text: string) => text.length > MAX_MESSAGE_BYTES / 3 && utf8Bytes(text) > MAX_MESSAGE_BYTES;
+/**
+ * Whether a message is over MAX_MESSAGE_BYTES. A character is 1 to 3 bytes in UTF-8, so only one whose length doesn't
+ * settle it is counted: a peer's message can be far longer than any the game sends.
+ */
+export const tooBig = (text: string) =>
+  text.length > MAX_MESSAGE_BYTES || (text.length > MAX_MESSAGE_BYTES / 3 && utf8Bytes(text) > MAX_MESSAGE_BYTES);
 
 /**
  * How many bytes a string takes in UTF-8, as a WebSocket or a data channel sends it. Counted by hand: the rules have no
@@ -125,7 +130,8 @@ export function readRelay(
 const isId = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 64 && !v.includes('\n');
 function isNews(n: News | null): n is News {
   if (!n || typeof n !== 'object') return false;
-  if (n.t === RelayNews.WELCOME) return isId(n.me) && Array.isArray(n.peers) && n.peers.every(isId);
+  if (n.t === RelayNews.WELCOME)
+    return isId(n.me) && Array.isArray(n.peers) && n.peers.every(isId) && (n.host === n.me || n.peers.includes(n.host));
   return (n.t === RelayNews.JOIN || n.t === RelayNews.LEAVE) && isId(n.id);
 }
 

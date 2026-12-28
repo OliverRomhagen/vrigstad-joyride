@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
 import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
-import { type BoxPart, TaperTo } from '#game/box-part';
+import { type BoxPart, TAPER_AXIS } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import type { Appearance } from '#game/sim/appearance';
 import { isMetallicPaint, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
@@ -29,8 +29,11 @@ type Profile = {
 /** A person's mesh: the legs (and the player's arms) swing as they walk. */
 export type Person = THREE.Group & { body: THREE.Mesh; legs: THREE.Mesh[]; blob: THREE.Mesh; arms?: THREE.Mesh[] };
 
-// soft round shadow under cars, people and trees, so nothing looks pasted onto the ground
-export const blobTex = (() => {
+// soft round shadow under cars, people and trees, so nothing looks pasted onto the ground; drawn on first use, not as
+// this file loads (#2575), so a module reaching it in Node needs no DOM
+let blobCanvas: HTMLCanvasElement | undefined, blobMaterial: THREE.MeshBasicMaterial | undefined;
+export function blobTex() {
+  if (blobCanvas) return blobCanvas;
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;
   const x = cv.getContext('2d')!,
@@ -40,18 +43,21 @@ export const blobTex = (() => {
   g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g;
   x.fillRect(0, 0, 64, 64);
+  blobCanvas = cv;
   return cv;
-})();
-const blobMat = new THREE.MeshBasicMaterial({
-    color: 0x000000,
-    map: new THREE.CanvasTexture(blobTex),
-    transparent: true,
-    opacity: 0.5,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -6,
-  }),
+}
+// the one material every blob shares, made with the canvas
+const blobMat = () =>
+    (blobMaterial ??= new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      map: new THREE.CanvasTexture(blobTex()),
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -6,
+    })),
   blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 // a blob lies this far above what it's on (m), and is drawn after it
 const BLOB_Y_M = 0.06,
@@ -63,13 +69,15 @@ const BLOB_Y_M = 0.06,
  */
 export const blobParts = {
   geometry: blobGeo,
-  material: blobMat,
+  get material() {
+    return blobMat();
+  },
   y: BLOB_Y_M,
   renderOrder: BLOB_ORDER,
   personBlobM: PERSON_BLOB_M,
 };
 export function blob(parent: THREE.Object3D, w: number, l: number) {
-  const m = new THREE.Mesh(blobGeo, blobMat);
+  const m = new THREE.Mesh(blobGeo, blobMat());
   m.scale.set(w, 1, l);
   m.position.y = BLOB_Y_M;
   m.renderOrder = BLOB_ORDER;
@@ -101,14 +109,6 @@ export function mergeGeo(parts: Part[]) {
   return g;
 }
 export const boxPart = (p: BoxPart): Part => [boxShape(p).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour, taper?]
-const TAPER_AXIS: Record<TaperTo, [axis: number, sign: number]> = {
-  [TaperTo.X_PLUS]: [0, 1],
-  [TaperTo.X_MINUS]: [0, -1],
-  [TaperTo.UP]: [1, 1],
-  [TaperTo.DOWN]: [1, -1],
-  [TaperTo.Z_PLUS]: [2, 1],
-  [TaperTo.Z_MINUS]: [2, -1],
-};
 // a part's box at the origin, narrowed towards its taper's tip face and that face shifted (src/game/box-part.ts). Each of
 // the box's faces has its own four corners, so a face stays flat (its tip edge is parallel to its base edge) and the normals
 // worked out again from the moved corners stay flat, one per face, for the cel shading and the ink

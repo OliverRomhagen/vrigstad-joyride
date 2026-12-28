@@ -34,6 +34,8 @@ import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 import { type CastWalker, castMesh, castWalker, swingLegs } from './cast-mesh';
 import { CastStride, type StrideStyle } from './cast-stride';
+import { DraugrDisguise } from './draugr-disguise';
+import type { DrawnTree } from './drawn-trees';
 import { boxGeo, paintMat } from './models';
 import { type Pose, Smoothing } from './smoothing';
 
@@ -89,9 +91,14 @@ export interface KnallenMeshDeps {
   draugr: Readonly<Draugr>;
   /** the game's time as this frame draws it (s), so the flicker and Draugr's lean run by time, not by frames */
   now(): number;
+  /** every tree drawn, for the one Draugr stands as (draugr-disguise.ts) */
+  trees: readonly DrawnTree[];
+  /** whether the player asked for less motion: his turning back from a tree is then a cut */
+  calmMotion: { readonly matches: boolean };
 }
 
 const _at: Pose = { x: 0, z: 0, h: 0 };
+const _pop = { y: 1, xz: 1 };
 /** The two who walk the round by day, their legs swung by `walk`. */
 type Walking = typeof KnallenCastId.KNALLEN | typeof KnallenCastId.DRAGEN;
 
@@ -116,6 +123,7 @@ export class KnallenMeshes {
   // whether a frame has drawn them yet: everything is shown on the first, by day too, so the ink pass bakes their edges and
   // rebuilds the shared shaders then, at load, and not as a hitch at dusk (toon-style.ts)
   private drawnOnce = false;
+  private readonly disguise: DraugrDisguise;
 
   constructor(g: KnallenMeshDeps) {
     this.g = g;
@@ -198,6 +206,12 @@ export class KnallenMeshes {
     this.fire.rotation.y = FACE_TURN - CAMP_H;
     this.fire.name = KnallenPropName.FIRE;
     g.scene.add(this.fire);
+    this.disguise = new DraugrDisguise({
+      scene: g.scene,
+      trees: g.trees,
+      groundAt: g.groundAt,
+      calmMotion: g.calmMotion,
+    });
     this.pool = poolAt(CAMP, g.groundAt, glow);
     this.pool.visible = false;
     g.scene.add(this.pool);
@@ -226,7 +240,9 @@ export class KnallenMeshes {
     this.dragenSat.visible = all || (atCamp && !pose.night);
     this.lantern.visible = this.pool.visible = this.fire.visible = all || pose.night;
     if (this.fire.visible) this.flickerFire(dt);
-    this.meshes[KnallenCastId.DRAUGR].visible = all || out;
+    const bolt = draugr.state === DraugrState.STARTLE; // walked at: the tree turns back into him; any other way, a cut
+    this.disguise.draw(out ? draugr.disguise : -1, draugr.x, draugr.z, draugr.h, dt, bolt);
+    this.meshes[KnallenCastId.DRAUGR].visible = all || (out && this.disguise.himself);
     if (out || all) this.skulk(alpha, dt);
   };
 
@@ -245,6 +261,8 @@ export class KnallenMeshes {
     const drop = swingLegs(this.walkers[KnallenCastId.DRAUGR], this.skulkSwing);
     m.position.set(_at.x, this.g.groundAt(_at.x, _at.z) - drop, _at.z);
     m.rotation.set(this.lean, FACE_TURN - _at.h, this.sway);
+    this.disguise.popScale(_pop); // popping up out of a tree he was, stretched, and settling
+    m.scale.set(_pop.xz, _pop.y, _pop.xz);
   }
 
   // the fire's flames rising and falling, and its glow with them

@@ -82,6 +82,39 @@ export interface VehicleKit {
   exhaust: { y: number; z: number; sideX: number; sillY: number };
 }
 
+/** How a car's door opens. Every car's swings on its front edge for now. */
+export const DoorKind = { SWING: 'swing' } as const;
+export type DoorKind = (typeof DoorKind)[keyof typeof DoorKind];
+/**
+ * The driver's door's outline (#548), read off the model from its left side, along its shut lines where it has them: what
+ * door-cut.ts cuts out of its meshes while the door swings. In the car's frame (m, +z to the rear): a panel from `front`
+ * (the hinge) to `rear` and from `sill` up to `belt`, and over it the window's frame up to `top`, whose front edge leans
+ * back along the windscreen pillar from `pillarFoot` at the belt to `pillarTop`. `mirror` is a box around a door mirror
+ * that reaches out of that outline, which goes with the door whole. A model without a `door` swings a plain slab.
+ */
+export interface DoorOutline {
+  kind: DoorKind;
+  front: number;
+  rear: number;
+  sill: number;
+  belt: number;
+  top: number;
+  pillarFoot: number;
+  pillarTop: number;
+  mirror?: { front: number; rear: number; low: number; high: number };
+}
+const XC70_DOOR: DoorOutline = {
+  kind: DoorKind.SWING,
+  front: -0.79,
+  rear: 0.27,
+  sill: 0.3,
+  belt: 1.01,
+  top: 1.465,
+  pillarFoot: -0.79,
+  pillarTop: -0.2,
+  mirror: { front: -0.83, rear: -0.55, low: 1.0, high: 1.17 },
+};
+
 export const VEHICLES = [
   {
     id: 'volvo240',
@@ -97,6 +130,17 @@ export const VEHICLES = [
     height: 1.46,
     roofRear: -1.0,
     roofFront: 0.45,
+    door: {
+      kind: DoorKind.SWING,
+      front: -0.777,
+      rear: 0.195,
+      sill: 0.32,
+      belt: 0.97,
+      top: 1.395,
+      pillarFoot: -0.777,
+      pillarTop: -0.42,
+      mirror: { front: -0.8, rear: -0.69, low: 0.96, high: 1.1 },
+    },
     lamps: {
       head: ['lamp_front_lenses'],
       rear: ['lamp_rear_red', 'lamp_rear_ribs'],
@@ -136,6 +180,17 @@ export const VEHICLES = [
     height: 1.42,
     roofRear: -1.0,
     roofFront: 0.5,
+    door: {
+      kind: DoorKind.SWING,
+      front: -0.867,
+      rear: 0.4,
+      sill: 0.33,
+      belt: 0.925,
+      top: 1.335,
+      pillarFoot: -0.54,
+      pillarTop: -0.365,
+      mirror: { front: -0.55, rear: -0.4, low: 0.93, high: 1.04 },
+    },
     lamps: { head: ['round3_headlamp_ivory'], rear: ['round3_tail_lamp_red'], hazard: ['round3_indicator_amber'] },
     police: false,
     kit: {
@@ -180,6 +235,7 @@ export const VEHICLES = [
       pitchPerAcc: 0.003,
       maxPitchRad: 0.05,
     },
+    door: XC70_DOOR,
     lamps: XC70_LAMPS,
     coolHead: true, // a newer car's whiter headlamps
     police: false,
@@ -215,6 +271,7 @@ export const VEHICLES = [
     height: 1.56,
     roofRear: -2.2,
     roofFront: 0.3, // the redrawn body's roof reaches further forward (#471)
+    door: XC70_DOOR,
     lamps: XC70_LAMPS,
     coolHead: true, // a newer car's whiter headlamps
     police: true,
@@ -234,6 +291,16 @@ export const VEHICLES = [
     roofRear: -1.1,
     roofFront: 0.75,
     suspension: { freqHz: 1.0, damping: 0.45, rollPerAcc: 0.006, maxRollRad: 0.09 }, // a soft American barge
+    door: {
+      kind: DoorKind.SWING,
+      front: -1.046,
+      rear: 0.136,
+      sill: 0.31,
+      belt: 0.92,
+      top: 1.335,
+      pillarFoot: -1.046,
+      pillarTop: -0.7,
+    },
     lamps: {
       head: ['lamp_headlights'],
       rear: ['lamp_taillights'],
@@ -274,6 +341,17 @@ export const VEHICLES = [
     roofRear: -1.3,
     roofFront: 0.05,
     suspension: { freqHz: 1.9, rollPerAcc: 0.004 }, // short, light and busy
+    door: {
+      kind: DoorKind.SWING,
+      front: -0.8,
+      rear: 0.477,
+      sill: 0.24,
+      belt: 0.93,
+      top: 1.375,
+      pillarFoot: -0.64,
+      pillarTop: 0.035,
+      mirror: { front: -0.79, rear: -0.6, low: 0.86, high: 1.03 },
+    },
     lamps: { head: ['lamp_headlights'], rear: ['lamp_taillights_red'], hazard: ['parts_amber_indicators'] },
     rallyNumber: { lift: 0.05 }, // up from the sill, where the body curves in under the car
     police: false,
@@ -309,6 +387,17 @@ export const VEHICLES = [
     height: 1.55,
     roofRear: -0.85,
     roofFront: 0.2,
+    door: {
+      kind: DoorKind.SWING,
+      front: -0.44,
+      rear: 0.7,
+      sill: 0.4,
+      belt: 1.1,
+      top: 1.53,
+      pillarFoot: -0.35,
+      pillarTop: 0.0,
+      mirror: { front: -0.28, rear: -0.12, low: 1.0, high: 1.32 },
+    },
     lamps: { head: ['lamp_headlamp'], rear: ['parts_tail_red'], hazard: ['lamp_indicator'] },
     police: false,
     kit: {

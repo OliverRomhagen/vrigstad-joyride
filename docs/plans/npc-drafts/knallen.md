@@ -140,6 +140,13 @@ it's Dragen who wakes, with pine needles in his hair and no idea why.
   some fifteen seconds, and sooner by driving him into the treeline. Walk after him, or give up, and he gets away,
   and turns to stare again from 30 m. Caught, he's gone for the rest of the night. From a car he runs from you, but
   can't be caught. A second chase soon after the first starts him tired.
+- **His disguise** (#2444): once he has followed or watched you and nobody has looked at him for 0.8 s, he
+  stands still as a copy of a birch near him, one tree too many in a gap between the trunks, leaning a little towards
+  you, with his burgundy scarf round its trunk as the one tell. Only a birch: a spruce's crown comes down low and wide
+  and would hide the scarf. Each time you look away a while, he creeps a few metres nearer as himself and stands as a
+  tree again, never nearer than 13 m: a tree never moves, so whatever you catch moving is him, and turn round mid-creep
+  and he freezes and stares. Walk within 8 m of the tree and it turns back into him in front of you, and he bolts into
+  the chase; after that he stays himself for 20 s. He never changes while anyone can see the tree, its crown included.
 - **Knallen's lantern** is the safe place. At night Knallen sits by the fire with the kerosene lamp off his pack lit
   at his feet, and its warm light lies on the ground round the camp, 9 m across each way. Draugr slinks out of it at dusk and never comes back
   into it before dawn: standing by Knallen, you see him only at the edge of the light, watching. The light is drawn,
@@ -237,7 +244,7 @@ either.
 ## What he sells
 
 He's not a maker; he's how the makers' parts get around. The weapon plan (`../paintball-pistol/README.md`) leaves
-open how you get parts, and says "The Knallen has no place yet". This is his place: he sells loose parts, from every
+open how you get parts. This is his place: he sells loose parts, from every
 maker, that he picked up somewhere he won't name.
 
 - **Loose parts:** a barrel, a stock, a hose, sold one at a time, never a whole gun. No part is strictly better than

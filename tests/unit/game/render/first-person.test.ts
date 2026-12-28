@@ -28,6 +28,7 @@ function withGame(jolt = { x: 0, y: 0, z: 0 }, world = { bodyY: 2, waterY: -Infi
     game,
     view,
     player,
+    feet: player.mesh.position, // the feet under the body, as standing
     shadowCamera,
     get bodyY() {
       return world.bodyY;

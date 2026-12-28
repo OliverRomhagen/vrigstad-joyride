@@ -46,6 +46,13 @@ export interface Transport {
   /** this player's id, the same one the others get as `from` */
   readonly me: string;
   /**
+   * The id of the room's host: the player who made the room, or this one while they are alone. The connector knows it
+   * by itself (who sent the invite, what the relay says), never from a message of the game's, so no player can make
+   * themselves host by what they send. It changes when this player comes into another's room, and when the host leaves,
+   * which ends the room: the connector then moves no more of its messages, and this player hosts alone.
+   */
+  readonly host: string;
+  /**
    * Sends plain data to every other player in the room. A reliable message arrives, and in the order sent; one that
    * isn't may be lost or arrive late, which suits what is sent again soon anyway.
    */

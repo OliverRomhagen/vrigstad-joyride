@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
+import { TaperTo } from '#game/box-part';
 import { BOX_PERSON, BodyPartName, LookSlot, type Paint, paintedBoxes, partOf } from '#game/render/person-body';
 
 const paint: Paint = {
@@ -35,6 +36,17 @@ describe('the box person', () => {
       boxes: [[0.1, 0.1, 0.01, 0, 0.2, 0.15, '#e6e0cf']],
     } as const;
     expect(paintedBoxes([badge], paint, false)).toEqual([[0.1, 0.1, 0.01, 0, 1.2, 0.15, '#e6e0cf']]);
+  });
+
+  it('keeps a tapered box’s taper, moved by its pivot or not', () => {
+    const tuft = {
+      name: BodyPartName.BODY,
+      pivot: [0, 1, 0],
+      boxes: [[0.1, 0.1, 0.1, 0, 0.2, 0, LookSlot.HAIR, { to: TaperTo.UP, tip: [0.5, 0.4] }]],
+    } as const;
+    expect(paintedBoxes([tuft], paint, false)).toEqual([
+      [0.1, 0.1, 0.1, 0, 1.2, 0, '#5a4632', { to: TaperTo.UP, tip: [0.5, 0.4] }],
+    ]);
   });
 
   it('says so when a plan has no part of that name', () => {

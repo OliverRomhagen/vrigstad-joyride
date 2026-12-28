@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Melee, MeleeButton } from '#game/melee';
 import type { Npc } from '#game/pedestrians';
+import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S } from '#game/sim/melee';
 import { HIT_MIN_MS } from '#game/sim/ragdoll';
 import { SHOVEL } from '#game/sim/shovel';
@@ -13,8 +14,12 @@ function rig(held: string | null = null) {
     t = { staggers: 0, pushes: [] as number[], stars: 0, pauses: 0, thuds: 0 },
     inventory = { held },
     me = { isDown: false },
+    player = { x: 0, z: 0, h: 0, y: 0 },
+    world = { walled: false },
     melee = new Melee({
-      player: { x: 0, z: 0, h: 0 },
+      player,
+      groundAt: () => 0,
+      collide: () => world.walled,
       inventory,
       crowd: { npcs: [n] },
       ragdolls: {
@@ -36,10 +41,26 @@ function rig(held: string | null = null) {
   const run = (s: number) => {
     for (let i = 0; i <= Math.round(s / STEP_S); i++) melee.step(STEP_S); // a step past, so a swing of exactly s is over
   };
-  return { n, t, melee, inventory, me, run };
+  return { n, t, melee, inventory, me, player, world, run };
 }
 
 describe('melee', () => {
+  it("takes a fighter's health with the shovel, and floors one at the blow that empties it, without a star", () => {
+    const { n, t, melee, run } = rig(SHOVEL.id),
+      hp = MELEE_MOVES[MeleeMove.SHOVEL].hp;
+    n.fighter = newFighter(Team.TARGETS, 100);
+    const blows = Math.ceil(100 / hp);
+    for (let i = 0; i < blows; i++) {
+      melee.press(MeleeButton.HIT);
+      run(MELEE_MOVES[MeleeMove.SHOVEL].swingS);
+      n.down = undefined; // up again between blows, as the ragdolls would have him
+    }
+    expect(n.fighter.hp).toBe(0);
+    expect(n.fighter.outS).toBe(FIGHTER.UTSLAGEN_S);
+    expect(t.pushes.at(-1)).toBe(FIGHTER.UTSLAGEN_THROW_MS); // folds where he stood, as a shot's floor does
+    expect(t.stars).toBe(0);
+  });
+
   it('a shove makes them flinch, and a second in a row knocks them over at the cost of a star', () => {
     const { n, t, melee, run } = rig();
     expect(melee.press(MeleeButton.HIT)).toBe(true);
@@ -122,5 +143,18 @@ describe('melee', () => {
     melee.press(MeleeButton.KICK);
     run(1);
     expect(t.pushes.length + t.staggers + t.stars).toBe(0);
+  });
+
+  it("doesn't reach through a wall, nor down from a car's roof (#2250)", () => {
+    const walled = rig();
+    walled.world.walled = true;
+    walled.melee.press(MeleeButton.KICK);
+    walled.run(MELEE_MOVES[MeleeMove.KICK].swingS);
+    expect(walled.n.down).toBeUndefined();
+    const roof = rig();
+    roof.player.y = 1.45;
+    roof.melee.press(MeleeButton.KICK);
+    roof.run(MELEE_MOVES[MeleeMove.KICK].swingS);
+    expect(roof.n.down).toBeUndefined();
   });
 });

@@ -39,7 +39,7 @@ export interface Weapon extends AmmoRule {
   // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
   scatterNearM: number;
   scatterInto: number;
-  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
+  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak, and makes no bang: nobody sees or hears where it came from
   twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
@@ -153,7 +153,7 @@ export const WEAPONS = [
     ammo: null,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
-  // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
+  // a stronger scope. The same shot; slower to work its bolt, and nobody sees or hears where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
@@ -250,6 +250,10 @@ export const WEAPONS = [
 const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
 /** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
+/** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
+export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
+/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for a suppressed one (Tysta Tora) */
+export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
 // made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The
@@ -322,7 +326,7 @@ const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
 const STEP_M = 0.25; // a shot is checked every this far along its path, so it can't skip through a person
 const CAST_STEP_M = 2; // with a world's ray cast, a shot's path is cast in straight pieces this long: its arc bends little over one
 const WALL_MAX_M = 9; // houses are taken to be this tall: a shot above it flies over
-const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
+export const PERSON_TALL_M = 1.85; // a standard person, to the top of the head
 const CAR_TALL_M = 1.5;
 const HEAD_FROM_K = 0.83, // a hit this share of a person's height up, or higher, is on the head: from 1.54 m on a 1.85 m person
   HEAD_SIDE_M = 0.15; // and no further than this from their middle, across the shot's way: past it is a shoulder
@@ -381,7 +385,15 @@ export interface ShotWorld {
    * when it failed to, those checks find the hit.
    */
   cast?(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: ShotHit): ShotHit | null;
+  /**
+   * you, standing on foot, for a shot that can hit you (an arena bot's): a person's upright body at (x, z), from `baseY`
+   * up, `tallM` tall and `radiusM` round. A hit on you is a PERSON with the target YOU_TARGET. Null for every other shot
+   */
+  you?: { x: number; z: number; baseY: number; tallM: number; radiusM: number } | null;
 }
+
+/** a hit's target when what it met was you (ShotWorld.you), not one of world.people */
+export const YOU_TARGET = -2;
 
 /**
  * what a shot can land on, the kinds a physics world's ray cast meets: a prop is street furniture, which only a world
@@ -401,12 +413,18 @@ export interface ShotHit {
   nz: number;
   dx: number;
   dz: number;
-  /** index in world.people or world.cars for a person or a car, the prop's number for a prop, else -1 */
+  /**
+   * index in world.people or world.cars for a person or a car, the prop's number for a prop, the box's handle for a wall
+   * that is a box placed while you play (PhysicsWorld.addBlock: the arena's bales and walls), YOU_TARGET for a person
+   * that is you (ShotWorld.you), else -1
+   */
   target: number;
   /** the shot stays in play: it bounced off and flies on, or it lies here waiting for its fuse; false when it's spent */
   fliesOn: boolean;
   /** its fuse ran out here: it goes off, in the air or on the ground */
   wentOff: boolean;
+  /** it bounced and locked onto a new target, so it curves away on a new line: never its lock as it leaves (homing.ts) */
+  reLocked: boolean;
 }
 
 /**
@@ -548,7 +566,7 @@ export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): S
 // ownCar: the car the shot was fired from, which a homing shot never turns to, though world.passCar is cleared after a bounce
 function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: CarBody | null | undefined): ShotStep {
   const fuseS = gunAt(s.weapon).fuseS;
-  out.wentOff = false;
+  out.wentOff = out.reLocked = false;
   if (s.lying) {
     s.lifeS += dt;
     if (s.lifeS < fuseS) return ShotStep.FLYING;
@@ -580,10 +598,20 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     const hit = cast
       ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
+    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets you
+    if (world.you && hitsYou(s, x0, y0, z0, world.you, hit, cast ? out : null, out)) {
+      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
+      out.fliesOn = false;
+      return ShotStep.HIT;
+    }
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // and again off each bounce, onto what it now flies towards
-      if (homing && hit.fliesOn) lockHome(s, world, homing, ownCar);
+      if (homing && hit.fliesOn) {
+        const was = s.home;
+        lockHome(s, world, homing, ownCar);
+        out.reLocked = s.home != null && s.home !== was;
+      }
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;
@@ -598,6 +626,51 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     if (s.ageS > RANGE_S) return ShotStep.GONE;
   }
   return ShotStep.FLYING;
+}
+
+/**
+ * Whether the shot's step from (x0, y0, z0) to where it is now meets `you` (an upright cylinder) before `hit`, which a
+ * ray cast puts at `cast`'s point and the checks without one at the step's end. When it does, it is moved to where it
+ * meets you and `out` gets that point and the way along the ground it flew (out may be `cast` itself: read first).
+ */
+function hitsYou(
+  s: Shot,
+  x0: number,
+  y0: number,
+  z0: number,
+  you: NonNullable<ShotWorld['you']>,
+  hit: ShotHit | null,
+  cast: ShotHit | null,
+  out: ShotHit,
+): boolean {
+  const dx = s.x - x0,
+    dy = s.y - y0,
+    dz = s.z - z0,
+    a = dx * dx + dz * dz;
+  if (a < 1e-12) return false; // straight down: never through you, standing
+  const fx = x0 - you.x,
+    fz = z0 - you.z,
+    b = fx * dx + fz * dz,
+    c = fx * fx + fz * fz - you.radiusM * you.radiusM,
+    disc = b * b - a * c;
+  if (disc < 0) return false;
+  const t = c <= 0 ? 0 : (-b - Math.sqrt(disc)) / a; // where it first comes within your radius, 0..1 along the step
+  if (t < 0 || t > 1) return false;
+  const y = y0 + dy * t;
+  if (y < you.baseY || y > you.baseY + you.tallM) return false;
+  const len = Math.sqrt(a + dy * dy),
+    tHit = !hit ? Infinity : cast ? Math.hypot(cast.x - x0, cast.y - y0, cast.z - z0) / len : 1;
+  if (t > tHit) return false; // a bale or a wall was in the way
+  s.x = x0 + dx * t;
+  s.y = y;
+  s.z = z0 + dz * t;
+  const flat = Math.sqrt(a);
+  out.x = s.x;
+  out.y = s.y;
+  out.z = s.z;
+  out.dx = dx / flat;
+  out.dz = dz / flat;
+  return true;
 }
 
 // the fuse ran out: it goes off where it is, and what it leaves lands on the ground below
@@ -825,6 +898,7 @@ export const newHit = (): ShotHit => ({
   target: -1,
   fliesOn: false,
   wentOff: false,
+  reLocked: false,
 });
 
 /**

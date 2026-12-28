@@ -2,6 +2,7 @@
 // houses round Torget, Gamla Bankgården and the sawmill. No real shop's name or logo is on them: the signs are the
 // invented ones every shop here gets (world/signage.ts). Built from landmark-kit.ts's parts.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Grave } from '#world/churchyard';
 import type { Heightfield } from '#world/heightfield';
 import {
@@ -60,6 +61,7 @@ import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { boardSeamMaterial, HOUSE_WHITE } from './house-meshes';
 import { bakeInkEdges } from './ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import { type FreeChurchModels, freeChurches } from './landmark-glb';
 import { LandmarkModel, type MassLook, type Paint, type PaneLook, type Wall } from './landmark-kit';
 import {
   flagpole,
@@ -971,6 +973,8 @@ export interface LandmarkDeps {
   /** the seams between the boards on panelled walls, for the toon style; none without it */
   boardSeams: boolean;
   graves: readonly Grave[];
+  /** the churches modelled in Blender (loadFreeChurches) */
+  freeChurchModels: FreeChurchModels;
   /** the street lamps' glass, which the night lights (street-lights.ts) */
   lampGlass: THREE.Material;
   maxAnisotropy: number;
@@ -979,7 +983,16 @@ export interface LandmarkDeps {
 /** Adds the landmarks to the scene, one mesh each, so the ones out of view are culled. */
 export function addLandmarks(
   scene: THREE.Scene,
-  { heightfield, litWindows, windowSpill, boardSeams, graves, lampGlass, maxAnisotropy }: LandmarkDeps,
+  {
+    heightfield,
+    litWindows,
+    windowSpill,
+    boardSeams,
+    graves,
+    freeChurchModels,
+    lampGlass,
+    maxAnisotropy,
+  }: LandmarkDeps,
 ) {
   const material = new THREE.MeshLambertMaterial({
       name: HOUSE_SHELLS_MATERIAL, // the toon style's house ramp
@@ -989,7 +1002,11 @@ export function addLandmarks(
     seamMaterial = boardSeams ? boardSeamMaterial(maxAnisotropy) : null;
   // the churchyard has no frame of its own: it is drawn in the world's
   const yard: Landmark = { at: [], x: 0, z: 0, angle: 0, main: '', masses: {} };
-  for (const [landmark, build] of [...models, [yard, (m: LandmarkModel) => drawChurchyard(m, graves)] as const]) {
+  for (const [landmark, build] of [
+    ...models,
+    ...freeChurches(freeChurchModels),
+    [yard, (m: LandmarkModel) => drawChurchyard(m, graves)] as const,
+  ]) {
     const m = new LandmarkModel(landmark, heightfield, { litWindows, windowSpill });
     build(m);
     const g = new THREE.BufferGeometry();
@@ -1015,15 +1032,15 @@ export function addLandmarks(
       { l: SCHOOL, at: SCHOOL_BOLLARDS, y: BOLLARD_LAMP_M, glass: new THREE.CylinderGeometry(0.1, 0.1, 0.17, 10) },
       { l: FOUNDRY, at: FOUNDRY_LAMPS, y: FOUNDRY_LAMP_M, glass: new THREE.CylinderGeometry(0.2, 0.14, 0.35, 10) },
     ];
-  for (const { l, at, y, glass } of lamps) {
+  // every lamp's glass in one mesh, one draw call
+  const glasses = lamps.flatMap(({ l, at, y, glass }) => {
     glass.rotateY(-l.angle);
     const colours = Array.from({ length: glass.getAttribute('position').count }, () => lampColour).flat();
     glass.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-    for (const { u, v } of at) {
-      const mesh = new THREE.Mesh(glass, lampGlass),
-        { x, z } = landmarkPoint(l, u, v);
-      mesh.position.set(x, heightfield.heightAt(x, z) + y, z);
-      scene.add(mesh);
-    }
-  }
+    return at.map(({ u, v }) => {
+      const { x, z } = landmarkPoint(l, u, v);
+      return glass.clone().translate(x, heightfield.heightAt(x, z) + y, z);
+    });
+  });
+  scene.add(new THREE.Mesh(mergeGeometries(glasses), lampGlass));
 }

@@ -3,7 +3,7 @@
 // pedestrian is today is the first plan; the village's drafted people (#1025) become plans of the same shape, with more
 // parts (the poses spec's seven limbs). Drawn as separate meshes (personParts in models.ts) or, for a crowd, as one
 // instanced mesh per part and slot, coloured per person.
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, type Taper, withTaper } from '#game/box-part';
 
 /** The slots of a person's look a box is painted in. Skin is everyone's; the rest are their clothes and hair. */
 export const LookSlot = { SHIRT: 'shirt', PANTS: 'pants', HAIR: 'hair', SKIN: 'skin' } as const;
@@ -14,9 +14,9 @@ export type Paint = Record<LookSlot, string>;
 /** A colour of a box's own (sRGB, `#rrggbb`), which no look changes: a badge, a camo patch, a strap. */
 export type OwnColour = `#${string}`;
 /**
- * One box of a part: its size, its centre from the part's pivot (m), and what it's painted in: a slot of the look, or a
- * colour of its own. The instanced crowd (instanced-crowd.ts) draws only slot boxes, so a plan for the crowd keeps to
- * those.
+ * One box of a part: its size, its centre from the part's pivot (m), what it's painted in: a slot of the look, or a
+ * colour of its own, and a taper, if it narrows (src/game/box-part.ts). The instanced crowd (instanced-crowd.ts) draws
+ * only plain slot boxes, so a plan for the crowd keeps to those.
  */
 export type BodyBox = readonly [
   sx: number,
@@ -26,6 +26,7 @@ export type BodyBox = readonly [
   y: number,
   z: number,
   paint: LookSlot | OwnColour,
+  taper?: Taper,
 ];
 
 /** The parts a body can have. Kebab-case: they're read as names in the workbench and the poses. */
@@ -80,9 +81,9 @@ export function partOf(plan: BodyPlan, name: BodyPartName): BodyPart {
  */
 export function paintedBoxes(parts: readonly BodyPart[], paint: Paint, atPivot = true): BoxPart[] {
   return parts.flatMap(({ pivot: [px, py, pz], boxes }) =>
-    boxes.map(([sx, sy, sz, x, y, z, colour]): BoxPart => {
+    boxes.map(([sx, sy, sz, x, y, z, colour, taper]): BoxPart => {
       const at = atPivot ? [x, y, z] : [x + px, y + py, z + pz];
-      return [sx, sy, sz, at[0], at[1], at[2], isOwnColour(colour) ? colour : paint[colour]];
+      return withTaper([sx, sy, sz, at[0], at[1], at[2], isOwnColour(colour) ? colour : paint[colour]], taper);
     }),
   );
 }

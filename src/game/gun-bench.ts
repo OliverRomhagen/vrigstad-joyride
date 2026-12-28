@@ -16,7 +16,7 @@ import {
   GunUnder,
   NAMED_BUILDS,
 } from './sim/gun-builds';
-import { type GunStats, gunStats } from './sim/gun-stats';
+import { GUN_STAT_ROWS, type GunStats, gunStats } from './sim/gun-stats';
 import { WEAPONS, WeaponId } from './sim/shots';
 import type { Workshop, WorkshopChoice, WorkshopStat, WorkshopTab } from './workshop';
 
@@ -177,12 +177,6 @@ export const TAKE_APART = {
 export const OWN_BUILD_NAME = 'Eget bygge';
 /** shown for a number the gun in the vise doesn't have yet: it can't fire */
 const NO_NUMBER = '—';
-
-// where the stats' bars are full: a little past the most the bench's builds reach
-const BAR_SHOTS_PER_S = 12,
-  BAR_PELLETS = 10,
-  BAR_SPEED_MS = 300,
-  BAR_SPREAD_DEG = 6;
 
 /** The gun on the bench: which weapon it is, what it is called and how it is built now. */
 export interface GunOnBench {
@@ -403,27 +397,27 @@ export class GunBench implements Workshop<BenchTab, BenchShelf> {
     };
     return [
       row(
-        'Shots a second',
+        GUN_STAT_ROWS.RATE.label,
         s => s.splat.burst / s.splat.beatS,
-        BAR_SHOTS_PER_S,
+        GUN_STAT_ROWS.RATE.top,
         (n, s) => `${n.toFixed(1)}${s.auto ? ' auto' : ''}`,
       ),
       row(
-        'Pellets a pull',
+        GUN_STAT_ROWS.PELLETS.label,
         s => s.splat.blots * s.splat.burst,
-        BAR_PELLETS,
+        GUN_STAT_ROWS.PELLETS.top,
         n => `${Math.round(n)}`,
       ),
       row(
-        'Shot speed',
+        GUN_STAT_ROWS.SPEED.label,
         s => s.splat.speedMs,
-        BAR_SPEED_MS,
+        GUN_STAT_ROWS.SPEED.top,
         n => `${Math.round(n)} m/s`,
       ),
       row(
-        'Spread',
+        GUN_STAT_ROWS.SPREAD.label,
         s => (s.splat.fanRad * 180) / Math.PI,
-        BAR_SPREAD_DEG,
+        GUN_STAT_ROWS.SPREAD.top,
         n => `${n.toFixed(1)}°`,
         false,
       ),

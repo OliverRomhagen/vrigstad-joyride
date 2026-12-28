@@ -8,7 +8,7 @@ import type { MenuTab } from '#game/menu-tab';
 import { RemotePlayers, type RemotePlayersDeps } from '#game/render/remote-players';
 import type { AmmoId } from '#game/sim/ammo';
 import type { GameState } from '#game/state';
-import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
+import { JOIN_NOTICE_ID, joinLine, NetParam } from './connector-names';
 import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
@@ -123,7 +123,9 @@ export interface MultiplayerDeps {
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
-  /** the tab the menu shows, null while it's closed: the room's toasts wait for it to close (friendsToasts) */
+  /** forgets a toast the HUD still holds */
+  dropToast: (text: string) => void;
+  /** the tab the menu shows, null while it's closed: the room's toasts are dropped once it shows the Friends tab, which says the same (friendsToasts) */
   menuTab: () => MenuTab | null;
 }
 
@@ -151,19 +153,17 @@ export interface Multiplayer {
 
 /** Joins the room, and shows it in the menu's Friends tab. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
-  const tell = friendsToasts({ toast: g.toast, menuTab: g.menuTab }),
-    query = new URLSearchParams(location.search),
-    transport = await connect(
-      query.get(NetParam.NET) || Connector.TABS,
-      query.get(NetParam.ROOM),
-      noticeBeforeStart(g),
-    ).catch((err: unknown) => {
-      // the player asked for a room and gets none: say so, rather than leave them alone in the village, and in the tab
-      const why = err instanceof Error ? err.message : String(err);
-      sayNoRoom(g, tell, why);
-      g.friends.stop(why);
-      throw err;
-    }),
+  const query = new URLSearchParams(location.search);
+  const tell = friendsToasts({ toast: g.toast, drop: g.dropToast, menuTab: g.menuTab }),
+    transport = await connect(g.friends.connector, query.get(NetParam.ROOM), noticeBeforeStart(g)).catch(
+      (err: unknown) => {
+        // the player asked for a room and gets none: say so, rather than leave them alone in the village, and in the tab
+        const why = err instanceof Error ? err.message : String(err);
+        sayNoRoom(g, tell, why);
+        g.friends.stop(why);
+        throw err;
+      },
+    ),
     driven = () => (g.game.inCar ? g.game.pcar : null);
   // while the game is paused the speed is 0, whatever it was when the game stopped, or the others would coast the player
   // on past where they stand, and pull them back at each snapshot. The pause, not a gap between frames: below five

@@ -9,7 +9,17 @@ import { HOUSE_MIN_M2 } from './buildings';
 import { LandUse, ROAD_WIDTH_M, RoadClass, RoadUse, type WorldData } from './data';
 import { HOUSE_LINE_M, HOUSE_PAST_SIDEWALK_M } from './furniture/homes';
 import { type HouseFront, project } from './furniture/houses';
-import { type Bounds, pointInPolygon, polygonArea, polygonBounds, segmentDistance, segmentParam } from './polygon';
+import {
+  type Bounds,
+  crossesOutline,
+  pointInPolygon,
+  polygonArea,
+  polygonBounds,
+  segmentDistance,
+  segmentParam,
+  segmentsCross,
+  turnOf,
+} from './polygon';
 import { arcLengths } from './polyline';
 import { hash01 } from './random';
 import type { Point, RoadLine, RoadNetwork } from './roads';
@@ -189,18 +199,6 @@ interface Pt {
 const _a: Pt = { x: 0, z: 0 };
 const _b: Pt = { x: 0, z: 0 };
 
-/** > 0 when c is left of the line from a to b, < 0 right of it (x east, z south). */
-const turnOf = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) =>
-  (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
-
-/** True when segment a–b crosses segment c–d. */
-function segmentsCross(a: Pt, b: Pt, cx: number, cz: number, dx: number, dz: number) {
-  return (
-    turnOf(a.x, a.z, b.x, b.z, cx, cz) * turnOf(a.x, a.z, b.x, b.z, dx, dz) < 0 &&
-    turnOf(cx, cz, dx, dz, a.x, a.z) * turnOf(cx, cz, dx, dz, b.x, b.z) < 0
-  );
-}
-
 /** Distance between segment a–b and segment c–d (m), 0 where they cross. */
 function segmentsDistance(a: Pt, b: Pt, cx: number, cz: number, dx: number, dz: number) {
   if (segmentsCross(a, b, cx, cz, dx, dz)) return 0;
@@ -223,13 +221,6 @@ export function outlineDistance(p: readonly number[], x: number, z: number) {
 
 /** Orders two boxes by their west, then north edge: a tie-break that follows where they are, not the data's order. */
 const byCorner = (a: Bounds, b: Bounds) => a.x0 - b.x0 || a.z0 - b.z0;
-
-/** True when segment a–b crosses the polygon's outline, flat [x, z, ...]. */
-function crossesOutline(p: readonly number[], a: Pt, b: Pt) {
-  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
-    if (segmentsCross(a, b, p[j], p[j + 1], p[i], p[i + 1])) return true;
-  return false;
-}
 
 /** The furthest an edge can move out, up to maxM, while `free` says the ground at that distance is free (m). */
 function reach(maxM: number, free: (m: number) => boolean) {

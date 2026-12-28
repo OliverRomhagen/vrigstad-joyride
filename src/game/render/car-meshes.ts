@@ -244,6 +244,9 @@ export class CarMeshes {
   /** Disposes a car's meshes; the Fleet takes the car itself out of the list. */
   detach(c: RenderedCar) {
     const { scene, vehicleVisuals, bodyMotion } = this.g;
+    // the renderer's objects for a mesh listen on its shared geometry and paint, so only its own dispose event frees them;
+    // before the model, its parts and the decals come off the car, or the walk would miss them (#2149)
+    c.mesh.traverse(o => o.dispose());
     vehicleVisuals.dispose(c);
     const look = this.looks.get(c);
     if (look && !this.g.sharesCarGeo(look.paint)) c.body.geometry.dispose(); // its own body, in a colour mixed to order

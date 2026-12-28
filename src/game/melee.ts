@@ -4,9 +4,10 @@
 
 import type { Npc } from './pedestrians';
 import type { Ragdolls } from './ragdolls';
+import { damageFighter, FIGHTER } from './sim/fighter';
 import { GUN_FEEL } from './sim/gun-feel';
 import type { Inventory } from './sim/inventory';
-import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S, SHOVE_OVER_MS, swingTarget } from './sim/melee';
+import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S, SHOVE_OVER_MS, swingTarget, walledOff } from './sim/melee';
 import { SHOVEL } from './sim/shovel';
 
 /** Which button was pressed: the trigger (left mouse, X, Fire) or the aim (right mouse, C, Aim). */
@@ -14,7 +15,12 @@ export const MeleeButton = { HIT: 'hit', KICK: 'kick' } as const;
 export type MeleeButton = (typeof MeleeButton)[keyof typeof MeleeButton];
 
 export interface MeleeDeps {
-  readonly player: { readonly x: number; readonly z: number; readonly h: number };
+  /** y: your feet over the ground (m), up on a car or a roof or in a jump */
+  readonly player: { readonly x: number; readonly z: number; readonly h: number; readonly y: number };
+  /** the ground's height at (x, z) (m) */
+  groundAt(x: number, z: number): number;
+  /** the walls you walk against on foot (BuildingIndex.collide, passing over the roof under your feet): true on contact */
+  collide(o: { x: number; z: number }, r: number): boolean;
   readonly inventory: Pick<Inventory, 'held'>;
   readonly crowd: { readonly npcs: readonly Npc[] };
   readonly ragdolls: Pick<Ragdolls, 'push'>;
@@ -93,14 +99,28 @@ export class Melee {
   }
 
   private land(move: MeleeMove) {
-    const { player, crowd } = this.g,
+    const { player, crowd, groundAt, collide } = this.g,
       spec = MELEE_MOVES[move],
-      n = swingTarget(crowd.npcs, player.x, player.z, player.h, spec);
+      n = swingTarget(crowd.npcs, player.x, player.z, player.h, spec, {
+        y: groundAt(player.x, player.z) + player.y,
+        feetY: p => groundAt(p.x, p.z), // the crowd walks on the ground
+        blocked: (ax, az, bx, bz) => walledOff(collide, ax, az, bx, bz),
+      });
     if (!n) return;
     const d = Math.hypot(n.x - player.x, n.z - player.z),
       // straight away from you; one right on top of you goes the way you face
       dx = d > 1e-6 ? (n.x - player.x) / d : Math.sin(player.h),
       dz = d > 1e-6 ? (n.z - player.z) / d : -Math.cos(player.h);
+    // a fighter (the arena's Halmgubbar) takes the swing as health; the blow that floors them throws them down utslagen,
+    // as a shot's does (Pickadoll.hitPerson). Up from the ragdoll but still utslagen, they take nothing, and the push below
+    // only knocks them over again
+    if (n.fighter && damageFighter(n.fighter, spec.hp)) {
+      this.shovedAtS.delete(n);
+      this.g.ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
+      this.g.holdPicture(GUN_FEEL.HITSTOP_LONG_S);
+      this.g.thud(n.x, n.z, FIGHTER.UTSLAGEN_THROW_MS);
+      return;
+    }
     let pushMs = spec.pushMs;
     // forget shoves too old to count, so people who left the crowd don't stay in the map
     for (const [m, at] of this.shovedAtS) if (this.clockS - at > SHOVE_AGAIN_S) this.shovedAtS.delete(m);
@@ -121,6 +141,6 @@ export class Melee {
     }
     this.g.holdPicture(move === MeleeMove.SHOVEL ? GUN_FEEL.HITSTOP_LONG_S : GUN_FEEL.HITSTOP_S);
     this.g.thud(n.x, n.z, pushMs);
-    this.g.knockedDown();
+    if (!n.fighter) this.g.knockedDown(); // a fighter is there to be hit: knocking one over is no crime
   }
 }
