@@ -5,16 +5,19 @@
 //   pnpm run sound:measure turbo-kick-orange engine-volvo:revs=0.75,throttle=1,speed=0.6 tyres:skid=1,hard=1
 //
 // Each argument is a sound's id (src/game/sim/sounds/library.ts), with its game inputs after a colon. A one-shot plays
-// to its end; a loop for 1.2 s, measured from 0.2 s, once its inputs have settled. Levels are dBFS after the patch's
+// to its end; a loop for 1.2 s, measured from 0.2 s, once its inputs have settled. An ambience bed plays for 60 s, a
+// full turn of its slowest swell (the wind's 48 s wander, the second bird's 45 s mood), so its gaps are measured with
+// its events. `--seconds 60` renders every loop in the run for that long instead. Levels are dBFS after the patch's
 // own mix (its gainDb), before its bus, the distance and the master: what to compare between sounds of one moment.
 // Needs Playwright's Chromium (pnpm exec playwright install chromium).
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+import { LOOP_SETTLE_S, parseArgs } from './measure-sounds-args.ts';
 
 const BANDS_HZ = [0, 150, 500, 2000, 6000];
 const LOOP_S = 1.2;
-const LOOP_SETTLE_S = 0.2;
+const BED_S = 60;
 
 const parse = arg => {
   const [id, inputs = ''] = arg.split(':');
@@ -30,9 +33,19 @@ const parse = arg => {
   return { id, shares, label: arg };
 };
 
-const asked = process.argv.slice(2).map(parse);
+const USAGE =
+  'Usage: pnpm run sound:measure [--seconds N] <id>[:input=share,…] …  (ids in src/game/sim/sounds/library.ts)';
+let args;
+try {
+  args = parseArgs(process.argv.slice(2));
+} catch (error) {
+  console.log(`${error.message}\n${USAGE}`);
+  process.exit(1);
+}
+const { seconds } = args;
+const asked = args.sounds.map(parse);
 if (asked.length === 0) {
-  console.log('Usage: pnpm run sound:measure <id>[:input=share,…] …  (ids in src/game/sim/sounds/library.ts)');
+  console.log(USAGE);
   process.exit(1);
 }
 
@@ -44,7 +57,7 @@ try {
   const page = await browser.newPage();
   await page.goto(server.resolvedUrls.local[0]);
   const rows = await page.evaluate(
-    async ({ asked, BANDS_HZ, LOOP_S, LOOP_SETTLE_S }) => {
+    async ({ asked, seconds, BANDS_HZ, LOOP_S, BED_S, LOOP_SETTLE_S }) => {
       const { Voice } = await import('/src/game/audio/voice.ts');
       const { NoiseBank } = await import('/src/game/audio/noise.ts');
       const { SOUNDS } = await import('/src/game/sim/sounds/library.ts');
@@ -90,7 +103,8 @@ try {
         }
         // the variation held at its middle, so two runs measure the same take
         const take = rollTake(patch, () => 0.5);
-        const lengthS = patch.isLoop ? LOOP_S : oneShotLengthS(take) + 0.1;
+        const loopS = seconds ?? (patch.mix.bus === 'ambience' ? BED_S : LOOP_S);
+        const lengthS = patch.isLoop ? loopS : oneShotLengthS(take) + 0.1;
         const skipS = patch.isLoop ? LOOP_SETTLE_S : 0;
         const ctx = new OfflineAudioContext(1, Math.ceil(lengthS * RATE), RATE);
         let seed = 0.37;
@@ -144,7 +158,7 @@ try {
       }
       return rows;
     },
-    { asked, BANDS_HZ, LOOP_S, LOOP_SETTLE_S },
+    { asked, seconds, BANDS_HZ, LOOP_S, BED_S, LOOP_SETTLE_S },
   );
   const heads = BANDS_HZ.map((hz, i) => (i + 1 < BANDS_HZ.length ? `${hz}–${BANDS_HZ[i + 1]} Hz` : `>${hz} Hz`));
   console.log(['sound', 'mix dB', 's', 'peak', 'loudness', ...heads, 'centroid Hz'].join(' | '));
