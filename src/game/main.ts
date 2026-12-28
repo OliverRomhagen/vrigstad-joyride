@@ -34,7 +34,7 @@ import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
 import { screenInk } from './render/ink-pass';
 import { FilmGrade } from './render/film-grade';
 import { filmLookOf } from './sim/film-grade';
-import { forceWebGL2 } from './render/gpu-backend';
+import { forceWebGL2, GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { reloadAfterLoss, searchAfterLoss } from './render/device-loss';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
@@ -461,8 +461,9 @@ await step(LoadPartId.RENDERER);
 // fresh canvas (startOnCanvas says why), and where that fails too the page can't draw
 let started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
 // the saved Force WebGL 2 setting can't be turned off from the fail screen, which covers the menu: where WebGL 2 fails with it on, WebGPU gets its try,
-// unless this tab already lost two WebGPU devices, which would only reload the page again and again
-if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio));
+// unless this tab already lost two WebGPU devices, which would only reload the page again and again, or the address itself asks for WebGL 2 (?gpu=webgl2),
+// which would only start it again; a rescue that hangs isn't tried on WebGL 2 a second time (#2498)
+if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search && loadingQs.get(GPU_PARAM) !== GpuBackend.WEBGL2) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio), { retryOnWebGL2: false });
 canvas = started.canvas;
 if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 const gpu: WebGPUStart = started.gpu;
@@ -905,7 +906,7 @@ let plotsBuilt = false;
 function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
-  const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: [...layout.flatMap(p => (p.driveway ? [p.driveway] : [])), ...petrolStations.map(wayIn), ...landmarkWaysIn(), ...rangeDriveways(D.r)], inWater });   // the range's way in from Åkarevägen crosses the estate's edge
+  const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: [...layout.flatMap(p => (p.driveway ? [p.driveway] : [])), ...petrolStations.map(wayIn), ...rangeDriveways(D.r), ...landmarkWaysIn()], inWater });   // the range's way in from Åkarevägen crosses the estate's edge
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
   plots.runs.push(...fieldBoundaries({ data: D, roads, buildings, plots: layout, runs: plots.runs, inWater, standing: [...furnitureExclusions(places.list), ...furniture.layout.placements.map(({ x, z, kind }) => ({ x, z, r: Math.max(FURNITURE[kind].widthM, FURNITURE[kind].depthM) / 2 }))] }));   // the stone walls and roundpole fences along the fields (#305)
   const fences = new PlotBoundaries(plots.runs, { groundAt, wallNearM: coarse ? WALL_NEAR_COARSE_M : WALL_NEAR_M }); scene.add(...fences.meshes); plots.draw = fences;
@@ -1000,7 +1001,7 @@ await step(LoadPartId.FINISHING);
 // every cell it touches, so each is counted once, by its index
 const HOUSES_FOR_VILLAGE = 3, _housesNear = new Set<number>();
 const houseNear = (x: number, z: number) => { const cx = Math.floor(x / BUILDING_CELL_M), cz = Math.floor(z / BUILDING_CELL_M); _housesNear.clear();
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of buildings.grid.get(cx + i + ',' + (cz + j)) ?? []) _housesNear.add(b); return _housesNear.size >= HOUSES_FOR_VILLAGE; };
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of buildings.cellAt(cx + i, cz + j) ?? []) _housesNear.add(b); return _housesNear.size >= HOUSES_FOR_VILLAGE; };
 const moose = new MooseHerd({ inWater, nearestRoad: (x, z, out) => roads.nearestRoad(x, z, out), collide, nearHouse: houseNear, bounds: BOUNDS, coarse, cars,
   hit: (m, car) => { const c = car as Car, impact = Math.abs(c.v) * (1 - MOOSE_HIT_KEEP), cracks = crackLevel(c.dmg); crashes.crash(c, null, impact); impactSound.crash(c, null, impact, m, crackLevel(c.dmg) > cracks); c.v *= MOOSE_HIT_KEEP; } });   // a moose hit is a crash by the speed it takes off the car, as a snapped tree's, heard where it stood, then a hard slowdown
 const mooseMesh = new MooseMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, herd: moose });

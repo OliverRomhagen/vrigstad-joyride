@@ -327,7 +327,7 @@ describe('startOnCanvas', () => {
   it('keeps the canvas when the renderer starts', async () => {
     const { canvas, replaceWith } = stubCanvas();
     const gpu = {} as WebGPUStart;
-    expect(await startOnCanvas(canvas, '', true, async () => gpu)).toEqual({ gpu, canvas });
+    expect(await startOnCanvas(canvas, '', true, { start: async () => gpu })).toEqual({ gpu, canvas });
     expect(replaceWith).not.toHaveBeenCalled();
   });
 
@@ -336,10 +336,12 @@ describe('startOnCanvas', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const gpu = {} as WebGPUStart;
     const starts: [HTMLCanvasElement, string][] = [];
-    const result = await startOnCanvas(canvas, '?at=1,2', true, async (on, search) => {
-      starts.push([on, search]);
-      if (starts.length === 1) throw new Error('no adapter');
-      return gpu;
+    const result = await startOnCanvas(canvas, '?at=1,2', true, {
+      start: async (on, search) => {
+        starts.push([on, search]);
+        if (starts.length === 1) throw new Error('no adapter');
+        return gpu;
+      },
     });
     expect(result).toEqual({ gpu, canvas: fresh });
     expect(starts).toEqual([
@@ -356,7 +358,7 @@ describe('startOnCanvas', () => {
     const start = vi.fn(async () => {
       throw new Error('no context');
     });
-    expect(await startOnCanvas(canvas, '', true, start)).toEqual({ gpu: null, canvas: fresh });
+    expect(await startOnCanvas(canvas, '', true, { start })).toEqual({ gpu: null, canvas: fresh });
     expect(start).toHaveBeenCalledTimes(2);
     warn.mockRestore();
   });
@@ -367,7 +369,7 @@ describe('startOnCanvas', () => {
     const start = vi.fn(async () => {
       throw new Error('no context');
     });
-    expect(await startOnCanvas(canvas, '?gpu=webgl2', true, start)).toEqual({ gpu: null, canvas: fresh });
+    expect(await startOnCanvas(canvas, '?gpu=webgl2', true, { start })).toEqual({ gpu: null, canvas: fresh });
     expect(start).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
@@ -383,7 +385,7 @@ describe('startOnCanvas', () => {
     const late = new Promise<WebGPUStart>(resolve => {
       finish = resolve;
     });
-    const result = await startOnCanvas(canvas, '?gpu=webgl2', true, () => late, 10);
+    const result = await startOnCanvas(canvas, '?gpu=webgl2', true, { start: () => late, timeoutMs: 10 });
     expect(result).toEqual({ gpu: null, canvas: fresh });
     finish({ renderer: { dispose } } as unknown as WebGPUStart);
     await late;
@@ -402,16 +404,13 @@ describe('startOnCanvas', () => {
     });
     const gpu = {} as WebGPUStart;
     const starts: [HTMLCanvasElement, string][] = [];
-    const result = await startOnCanvas(
-      canvas,
-      '',
-      true,
-      (on, search) => {
+    const result = await startOnCanvas(canvas, '', true, {
+      start: (on, search) => {
         starts.push([on, search]);
         return starts.length === 1 ? late : Promise.resolve(gpu);
       },
-      10,
-    );
+      timeoutMs: 10,
+    });
     expect(result).toEqual({ gpu, canvas: fresh });
     expect(replaceWith).toHaveBeenCalledWith(fresh);
     expect(starts.map(([on]) => on)).toEqual([canvas, fresh]);
@@ -421,6 +420,25 @@ describe('startOnCanvas', () => {
     await late;
     await new Promise(resolve => setTimeout(resolve, 0)); // the then()s that free it
     expect(dispose).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("gives up after its own timeout, with no WebGL 2 start, when a forced WebGL 2 start's rescue hangs (#2498)", async () => {
+    vi.useFakeTimers();
+    const { canvas, fresh } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const start = vi.fn((_on: HTMLCanvasElement, _search: string) => new Promise<WebGPUStart>(() => {}));
+    let result: Awaited<ReturnType<typeof startOnCanvas>> | undefined;
+    startOnCanvas(canvas, '', true, { retryOnWebGL2: false, start, timeoutMs: 8000 }).then(r => {
+      result = r;
+    });
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual({ gpu: null, canvas: fresh });
+    expect(start).toHaveBeenCalledOnce();
+    expect(start.mock.calls[0][1]).not.toContain('gpu=webgl2');
+    vi.useRealTimers();
     warn.mockRestore();
   });
 });

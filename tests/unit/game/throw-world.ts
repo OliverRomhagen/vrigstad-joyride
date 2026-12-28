@@ -32,7 +32,7 @@ export function throwWorld(o: { collide?: ThrowDeps['collide']; seed?: number; c
     n: '',
   } as unknown as RoadLine;
   const crowd = new Crowd({
-    roads: { lines: [path], grid: new Map() },
+    roads: { lines: [path], forEachCell: () => {} },
     buildings: { collide: () => false, footprints: [] } as unknown as BuildingIndex,
     labels: [],
     walkOffset: () => 0,

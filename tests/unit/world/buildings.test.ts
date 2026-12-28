@@ -6,6 +6,14 @@ import { makeWorld, square } from './fixture';
 
 const HOUSE = square(0, 0, 10);
 const indexWithHouse = () => new BuildingIndex(makeWorld({ b: [{ p: HOUSE, h: 5, k: BuildingKind.OTHER }] }));
+/** whether every cell the index visits lists a footprint: an emptied one is dropped */
+const everyCellListed = (index: BuildingIndex) => {
+  let listed = true;
+  index.forEachCell((gx, gz) => {
+    if (!index.cellAt(gx, gz)?.length) listed = false;
+  });
+  return listed;
+};
 
 describe('collide', () => {
   it('leaves a circle clear of every wall alone', () => {
@@ -26,7 +34,7 @@ describe('collide', () => {
     index.stopColliding(0);
     expect(index.collide(o, 1)).toBe(false);
     expect(index.footprints).toHaveLength(1);
-    expect([...index.grid.values()].every(list => list.length > 0)).toBe(true);
+    expect(everyCellListed(index)).toBe(true);
   });
 
   it('collides with a solid too, which is no building and stays out of the footprints', () => {
@@ -53,6 +61,41 @@ describe('collide', () => {
   });
 });
 
+describe('the lookup grid', () => {
+  // HOUSE is in cell 0,0 of 40 m; the shed, x from 38 to 42 m and z from -2 to 2 m, straddles cells 0 and 1 across and -1
+  // and 0 down
+  const index = new BuildingIndex(
+    makeWorld({
+      b: [
+        { p: HOUSE, h: 5, k: BuildingKind.OTHER },
+        { p: square(38, -2, 4), h: 3, k: BuildingKind.OTHER },
+      ],
+    }),
+  );
+
+  it('lists the footprints filed in a cell', () => {
+    expect(index.cellAt(0, 0)).toEqual([0, 1]);
+    expect(index.cellAt(1, -1)).toEqual([1]);
+  });
+
+  it('has nothing in a cell no footprint reaches', () => {
+    expect(index.cellAt(-1, 0)).toBeUndefined();
+    expect(index.cellAt(0, 1)).toBeUndefined();
+  });
+
+  it('finds the cell a point is in', () => {
+    expect(index.footprintsAt(39.9, -0.1)).toBe(index.cellAt(0, -1));
+    expect(index.footprintsAt(40, 0)).toBe(index.cellAt(1, 0));
+    expect(index.footprintsAt(-0.1, 5)).toBeUndefined();
+  });
+
+  it('visits every cell that lists a footprint', () => {
+    const cells: string[] = [];
+    index.forEachCell((gx, gz) => cells.push(`${gx},${gz}`));
+    expect(cells.sort()).toEqual(['0,-1', '0,0', '1,-1', '1,0']);
+  });
+});
+
 describe('addFootprint', () => {
   it('adds an outline after the data, which things then collide with', () => {
     const index = indexWithHouse();
@@ -76,10 +119,13 @@ describe('addFootprint', () => {
 });
 
 describe('replaceFootprint', () => {
-  const cellsOf = (index: BuildingIndex) =>
-    [...index.grid]
-      .map(([key, list]) => [key, [...list].sort((a, b) => a - b)] as const)
-      .sort(([a], [b]) => (a < b ? -1 : 1));
+  const cellsOf = (index: BuildingIndex) => {
+    const cells: (readonly [string, number[]])[] = [];
+    index.forEachCell((gx, gz) =>
+      cells.push([`${gx},${gz}`, [...(index.cellAt(gx, gz) ?? [])].sort((a, b) => a - b)] as const),
+    );
+    return cells.sort(([a], [b]) => (a < b ? -1 : 1));
+  };
   const at = (index: BuildingIndex, x: number) => index.collide({ x, z: 5 }, 0.5);
 
   it('moves a house: no collision at the old spot, collision at the new one', () => {
@@ -102,7 +148,7 @@ describe('replaceFootprint', () => {
     const cell = BUILDING_CELL_M;
     for (let gx = -2; gx < 6; gx++) {
       for (let gz = -2; gz < 6; gz++) {
-        const listed = index.grid.get(`${gx},${gz}`) ?? [];
+        const listed = index.cellAt(gx, gz) ?? [];
         index.footprints.forEach((f, i) => {
           const touches = f.x0 < (gx + 1) * cell && f.x1 >= gx * cell && f.z0 < (gz + 1) * cell && f.z1 >= gz * cell;
           // a bound exactly on a cell border is filed in the cell it starts, as floor() puts it
@@ -116,7 +162,7 @@ describe('replaceFootprint', () => {
         });
       }
     }
-    expect([...index.grid.values()].every(list => list.length > 0)).toBe(true);
+    expect(everyCellListed(index)).toBe(true);
   });
 
   it('gives the grid of a fresh index when a house moves back', () => {
@@ -143,8 +189,8 @@ describe('replaceFootprint', () => {
     expect(at(index, 95)).toBe(true);
     index.stopColliding(added);
     expect(at(index, 95)).toBe(false);
-    expect(index.grid.has('2,0')).toBe(false);
-    expect([...index.grid.values()].every(list => list.length > 0)).toBe(true);
+    expect(index.cellAt(2, 0)).toBeUndefined();
+    expect(everyCellListed(index)).toBe(true);
   });
 });
 
