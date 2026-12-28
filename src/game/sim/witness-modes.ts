@@ -2,7 +2,7 @@
 // the plain data on a pedestrian. Kept apart from sim/witnesses.ts so the crowd, main.ts and the debug view, which load
 // with the flag off, don't take the deeds and their stepping with them: those load behind the flag (witness-lab.ts).
 import { hashInts } from '#world/random';
-import { SENSES, SenseKind, type SenseSpec } from './senses';
+import { type Eye, litShare, SENSES, SenseKind, type SenseSpec, type SightTarget, sightRangeM } from './senses';
 
 /** The crimes a witness can see or hear. Taking a car from its driver, a crew's car and ramming the police aren't here: they cost a star always, as before. */
 export const DeedKind = {
@@ -24,6 +24,8 @@ export const WitnessMode = {
   NONE: 'none',
   /** heard it: turns to the noise and looks for the doer */
   ALARMED: 'alarmed',
+  /** saw you far off or in poor light: keeps watching, and has seen it once you stayed plainly seen long enough */
+  NOTICING: 'noticing',
   /** saw it: freezes facing you, and shouts */
   SAW: 'saw',
   /** on the phone to the police: a ring fills over their head */
@@ -54,6 +56,37 @@ export function witnessSenses(out: SenseSpec, attentive: number): SenseSpec {
   return out;
 }
 
+/**
+ * Noticing takes time at the edge (docs/plans/senses.md, decided): a deed seen near is seen at once, but one seen past
+ * this share of the way from `nearSenseM` to the viewer's range (scaled by their attentiveness and the light) needs
+ * you plainly seen for a while first, rising smoothly to `NOTICE_MAX_S` at the range's edge …
+ */
+export const NOTICE_START_SHARE = 0.5;
+export const NOTICE_MAX_S = 1;
+/** … and in light under this (0 dark … 1 day) it takes up to `NOTICE_MAX_S` anywhere past `nearSenseM`, darker longer */
+export const NOTICE_GOOD_LIGHT = 0.6;
+/**
+ * How long a viewer at `eye`, of senses `spec`, must see `doer` plainly before it counts (s), at `light` (lightAt's):
+ * 0 within `nearSenseM`, and in good light up to `NOTICE_START_SHARE` of the way to its range; from there it rises to
+ * `NOTICE_MAX_S` at the range's edge, and in poor light it is at least the dark's share of it.
+ */
+export function noticeS(
+  eye: Readonly<Eye>,
+  spec: Readonly<SenseSpec>,
+  doer: Readonly<SightTarget>,
+  light: number,
+): number {
+  const d = Math.hypot(doer.x - eye.x, doer.z - eye.z),
+    near = spec.nearSenseM;
+  if (d <= near) return 0;
+  const rangeM = sightRangeM(spec, light),
+    u = rangeM > near ? Math.min(1, (d - near) / (rangeM - near)) : 1,
+    k = Math.max(0, (u - NOTICE_START_SHARE) / (1 - NOTICE_START_SHARE)),
+    far = k * k * (3 - 2 * k), // smoothstep
+    dark = Math.max(0, (NOTICE_GOOD_LIGHT - litShare(light)) / NOTICE_GOOD_LIGHT);
+  return NOTICE_MAX_S * Math.max(far, dark);
+}
+
 /** One NPC's part in a deed. Plain data on the NPC, made the first time they witness one and reused after. */
 export interface Witness {
   /** how observant they are (`attentiveness`), fixed when the witness is made */
@@ -73,8 +106,11 @@ export interface Witness {
   lookZ: number;
   /** how long the call takes in all, for the ring's fill (s) */
   callS: number;
-  /** time until the next look while alarmed (s) */
+  /** time until the next look while alarmed or noticing (s) */
   lookS: number;
+  /** while noticing: how long they have watched you plainly seen (s), and how long they need to (s) */
+  seenS: number;
+  needS: number;
   /** you have been farther than `CALL_DROP_M` during their call: coming within it now is reaching them */
   doerWasFar: boolean;
 }
@@ -89,6 +125,8 @@ export const newWitness = (attentive = 1): Witness => ({
   lookZ: 0,
   callS: 0,
   lookS: 0,
+  seenS: 0,
+  needS: 0,
   doerWasFar: false,
 });
 

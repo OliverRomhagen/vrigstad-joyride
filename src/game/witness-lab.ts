@@ -26,6 +26,7 @@ import {
   DeedKind,
   dropWitness,
   newWitness,
+  noticeS,
   type Witness,
   WitnessMode,
   witnessing,
@@ -36,12 +37,15 @@ import {
   canWitness,
   type Deed,
   Deeds,
+  NoticeLook,
+  noticeLook,
   REJUDGE_S,
   Sensing,
   senseDeed,
   senseReachM,
   startAlarmed,
   startCalling,
+  startNoticing,
   startSaw,
   stepWitness,
   WITNESS_LOOK_S,
@@ -115,8 +119,12 @@ export interface WitnessCounts {
   calling: number;
   /** calls that got through, and police that saw a deed, since the page loaded */
   called: number;
-  /** of the last deed asked: how many people saw it, how many heard it, and whether a police car saw it */
+  /**
+   * of the last deed asked: how many people saw it, how many began noticing it (saw you far off or in poor light, and
+   * watch you a while first), how many heard it, and whether a police car saw it
+   */
   lastSaw: number;
+  lastNoticing: number;
   lastHeard: number;
   lastPolice: boolean;
 }
@@ -142,6 +150,7 @@ export class WitnessLab {
     calling: 0,
     called: 0,
     lastSaw: 0,
+    lastNoticing: 0,
     lastHeard: 0,
     lastPolice: false,
   };
@@ -186,7 +195,7 @@ export class WitnessLab {
     deed.judgedHeard = heard;
     const light = g.lightAt(you.x, you.z),
       counts = this.counts;
-    counts.lastSaw = counts.lastHeard = 0;
+    counts.lastSaw = counts.lastNoticing = counts.lastHeard = 0;
     counts.lastPolice = false;
     this.raysLeft = RAYS_PER_DEED; // shared by the police and the people
     if (!deed.called && this.policeSaw(deed, you, light)) {
@@ -220,6 +229,13 @@ export class WitnessLab {
       deed.witnessed = true;
       n.witness ??= newWitness(attentiveness(n.id)); // made the first time, reused after
       if (sensed === Sensing.SAW) {
+        // seen near, or in good light not far off: at once; past that, they watch you a while first
+        const needS = noticeS(_eye, spec, you, light);
+        if (needS > 0) {
+          counts.lastNoticing++;
+          startNoticing(n.witness, deed, needS, you.x, you.z);
+          continue;
+        }
         counts.lastSaw++;
         startSaw(n.witness, deed, you.x, you.z);
         if (!shouted) shouted = this.shout(kind);
@@ -294,16 +310,26 @@ export class WitnessLab {
       if (!witnessing(w)) continue;
       you ??= g.you(_you);
       const deed = this.deeds.byId(w.deedId);
-      if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) {
+      if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING || w.mode === WitnessMode.NOTICING) {
         w.lookX = you.x; // they keep their eyes on you
         w.lookZ = you.z;
       }
       const r = stepWitness(w, dt, Math.hypot(you.x - n.x, you.z - n.z), deed, this.rnd);
-      if (r === WitnessStep.LOOK && deed && !deed.called) {
+      // a look past the step's rays is skipped: for one noticing, it neither adds to what they watched nor drains it
+      if (r === WitnessStep.LOOK && deed && !deed.called && this.raysLeft > 0) {
         this.line = g.clearLineFrom(n);
-        const spec = sensesOf(n);
+        const spec = sensesOf(n),
+          light = g.lightAt(you.x, you.z);
         fillEye(_eye, spec, n.x, n.z, Math.atan2(w.lookX - n.x, -(w.lookZ - n.z)), g.groundAt(n.x, n.z));
-        if (visibleShare(_eye, spec, you, g.lightAt(you.x, you.z), this.budgeted) >= PLAINLY_SEEN_SHARE) {
+        const isSeen = visibleShare(_eye, spec, you, light, this.budgeted) >= PLAINLY_SEEN_SHARE,
+          needS = noticeS(_eye, spec, you, light);
+        if (w.mode === WitnessMode.NOTICING) {
+          if (noticeLook(w, isSeen, needS) === NoticeLook.SAW) {
+            startSaw(w, deed, you.x, you.z);
+            this.shout(deed.kind);
+          }
+        } else if (isSeen && needS > 0) startNoticing(w, deed, needS, you.x, you.z);
+        else if (isSeen) {
           startSaw(w, deed, you.x, you.z);
           this.shout(deed.kind);
         }

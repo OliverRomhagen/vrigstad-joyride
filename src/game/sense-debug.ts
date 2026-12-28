@@ -39,7 +39,15 @@ import {
   sightRangeM,
   visibleShare,
 } from './sim/senses';
-import { attentiveness, DEEDS_MAX, type Witness, WitnessMode, witnessing, witnessSenses } from './sim/witness-modes';
+import {
+  attentiveness,
+  DEEDS_MAX,
+  noticeS,
+  type Witness,
+  WitnessMode,
+  witnessing,
+  witnessSenses,
+} from './sim/witness-modes';
 import type { Deeds } from './sim/witnesses';
 
 /** people and cats further than this from you aren't drawn (m) */
@@ -68,6 +76,7 @@ const DEED_SHOWN_S = 9;
 const WITNESS_SHADE: Readonly<Record<WitnessMode, Shade>> = {
   [WitnessMode.NONE]: Shade.CONE,
   [WitnessMode.ALARMED]: Shade.SEARCH,
+  [WitnessMode.NOTICING]: Shade.NOTICING,
   [WitnessMode.SAW]: Shade.SUSPICIOUS,
   [WitnessMode.CALLING]: Shade.ALERT,
   [WitnessMode.SCARED]: Shade.HEAD,
@@ -239,6 +248,8 @@ export class SenseDebug {
       const y = g.groundAt(p.x, p.z) + 2.2;
       v.cross(p.x, y, p.z, 0.8, shade);
       v.line(p.x, y, p.z, w.lookX, g.groundAt(w.lookX, w.lookZ) + 1.1, w.lookZ, shade, 0.6);
+      // one noticing you: a ring round them that fills in as they watch, full when they count as having seen it
+      if (w.mode === WitnessMode.NOTICING && w.needS > 0) v.ring(p.x, p.z, 1.2, shade, Math.min(1, w.seenS / w.needS));
     }
     // the deeds of the last few seconds: red once called in
     const deeds = g.deeds;
@@ -470,13 +481,19 @@ export class SenseDebug {
       spec = this.sensesOf(p),
       eye = this.eyeOf(p);
     g.you(target);
+    const light = this.lightFor(p, eye, g.lightAt(target.x, target.z));
     const lines = [`The ${p.kind}, its eyes ${spec.eyeHeightM} m over the ground:`];
     if (p.kind === PickKind.PERSON && g.deeds) {
       const person = p.it as Person,
         a = person.witness?.attentiveness ?? attentiveness(person.id);
       lines.push(`  attentiveness ${a.toFixed(2)}: sees ${spec.sightM.toFixed(1)} m by day`);
+      const needS = noticeS(eye, spec, target, light);
+      lines.push(
+        needS > 0
+          ? `  seeing you here plainly counts after ${needS.toFixed(2)} s of watching`
+          : '  seeing you here plainly counts at once',
+      );
     }
-    const light = this.lightFor(p, eye, g.lightAt(target.x, target.z));
     lines.push(...explainSight(eye, spec, target, light, this.lineOf(p)).map(l => `  ${l}`));
     const heard = newHeardNoise();
     if (g.noises.clearestHeard(p.it.x, p.it.z, spec.hearScale, NoiseSource.NONE, heard))
@@ -486,6 +503,8 @@ export class SenseDebug {
     else lines.push(`  hears nothing of the ${g.noises.count} noise${g.noises.count === 1 ? '' : 's'} now`);
     const w = p.kind === PickKind.PERSON ? (p.it as { witness?: Witness }).witness : undefined;
     if (witnessing(w)) lines.push(`  witnessing deed ${w.deedId}: ${w.mode}, ${w.s.toFixed(1)} s left in it`);
+    if (w?.mode === WitnessMode.NOTICING)
+      lines.push(`  noticing: watched you ${w.seenS.toFixed(2)} of ${w.needS.toFixed(2)} s`);
     return lines.join('\n');
   }
 

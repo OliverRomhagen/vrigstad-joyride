@@ -3,13 +3,17 @@ import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import type { PoliceCar } from '#game/police';
 import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
-import { DeedKind, newWitness, WitnessMode } from '#game/sim/witness-modes';
+import { ATTENTIVENESS_MIN_SHARE, DeedKind, newWitness, WitnessMode, witnessing } from '#game/sim/witness-modes';
 import { DEED_SPECS, SAW_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
-/** someone standing at (x, z), looking along `h` (rad, 0 north, −z) */
-const person = (x: number, z: number, h: number): Npc => ({ x, z, h, scale: 1, mad: 0 }) as Npc;
+/**
+ * someone standing at (x, z), looking along `h` (rad, 0 north, −z), as observant as anyone (`attentive` 1 sees 35 m
+ * by day, so 20 m off is seen at once)
+ */
+const person = (x: number, z: number, h: number, attentive = 1): Npc =>
+  ({ x, z, h, scale: 1, mad: 0, witness: newWitness(attentive) }) as Npc;
 const policeCar = (x: number, z: number, h: number): PoliceCar =>
   ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 0, dmg: 0 }) as PoliceCar;
 
@@ -89,6 +93,48 @@ describe('the witnesses lab', () => {
     expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
     expect(w.lab.state.lastSaw).toBe(1);
     expect(n.witness?.deedId).toBe(1); // still about the shot
+  });
+
+  it('a theft seen at the edge of their sight counts only once they have watched you a while', () => {
+    const hidden = false;
+    const n = person(0, -32, Math.PI), // 32 m north, looking south: near the 35 m they see by day
+      w = world([n], [], () => !hidden);
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true); // noticed, so not "Nobody noticed."
+    expect(n.witness?.mode).toBe(WitnessMode.NOTICING);
+    expect(w.lab.state.lastNoticing).toBe(1);
+    expect(w.shouts).toHaveLength(0); // no shout yet: they haven't seen it
+    const needS = n.witness!.needS;
+    expect(needS).toBeGreaterThan(0.5);
+    w.run(needS + 0.2);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+    expect(w.shouts).toHaveLength(1);
+  });
+
+  it('a glimpse at the edge shorter than the dwell is no sighting: they lose you and let it go', () => {
+    let hidden = false;
+    const n = person(0, -32, Math.PI),
+      w = world([n], [], () => !hidden);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(0.3); // two looks, well short of the dwell
+    hidden = true; // into the car, round a corner
+    w.run(5);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('up close it is instant, however unobservant', () => {
+    const n = person(0, -6, Math.PI, ATTENTIVENESS_MIN_SHARE),
+      w = world([n]);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+  });
+
+  it('someone less observant sees less far than someone sharp at the same spot', () => {
+    const sharp = world([person(0, -30, Math.PI, 1)]),
+      dull = world([person(0, -30, Math.PI, ATTENTIVENESS_MIN_SHARE)]); // sees 24.5 m by day
+    expect(sharp.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(dull.lab.deed(DeedKind.CAR_TAKEN)).toBe(false);
   });
 
   // someone 20 m north of you, looking south at you, already on the phone about a shot elsewhere: 1 s left of the call
@@ -202,7 +248,7 @@ describe('the witnesses lab', () => {
     const n = person(0, -20, 0), // looking north, away from you, near enough to hear a loud one
       w = world([n], [], () => false);
     expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
-    expect(n.witness).toBeUndefined();
+    expect(witnessing(n.witness)).toBe(false);
     w.run(15);
     expect(w.stars).toHaveLength(0);
   });
@@ -285,7 +331,7 @@ describe('who is asked', () => {
       w = world([victim]);
     victim.down = true;
     expect(w.lab.deed(DeedKind.KNOCK_DOWN)).toBe(false);
-    expect(victim.witness).toBeUndefined();
+    expect(witnessing(victim.witness)).toBe(false);
   });
 
   it('those who heard a shot in a crowd look round without casting more than 16 rays a step', () => {

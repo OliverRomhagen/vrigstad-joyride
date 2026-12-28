@@ -27,6 +27,8 @@ export const Shade = {
   SUSPICIOUS: 'suspicious',
   SEARCH: 'search',
   ALERT: 'alert',
+  /** a witness watching you, before they count as having seen it (lab witnesses) */
+  NOTICING: 'noticing',
 } as const;
 export type Shade = (typeof Shade)[keyof typeof Shade];
 
@@ -43,6 +45,7 @@ const SHADES: Readonly<Record<Shade, THREE.Color>> = {
   [Shade.SUSPICIOUS]: col(0xfacc15),
   [Shade.SEARCH]: col(0xfb923c),
   [Shade.ALERT]: col(0xef4444),
+  [Shade.NOTICING]: col(0xfde68a),
 };
 const _c = new THREE.Color();
 /** `shade`'s colour, `k` as bright (0 … 1): a fading ray darkens, as the lines share one opacity */

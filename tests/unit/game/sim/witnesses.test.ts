@@ -6,7 +6,11 @@ import {
   DEEDS_MAX,
   DeedKind,
   dropWitness,
+  NOTICE_GOOD_LIGHT,
+  NOTICE_MAX_S,
+  NOTICE_START_SHARE,
   newWitness,
+  noticeS,
   WitnessMode,
   witnessing,
   witnessSenses,
@@ -19,6 +23,11 @@ import {
   DEED_SAME_S,
   DEED_SPECS,
   Deeds,
+  NOTICE_DRAIN_PER_S,
+  NOTICE_GIVE_UP_S,
+  NOTICE_LOOK_S,
+  NoticeLook,
+  noticeLook,
   ringFill,
   SAW_S,
   SCARED_S,
@@ -26,6 +35,7 @@ import {
   senseDeed,
   senseReachM,
   startAlarmed,
+  startNoticing,
   startSaw,
   stepWitness,
   WITNESS_LOOK_S,
@@ -303,5 +313,63 @@ describe('attentiveness', () => {
       dull = witnessSenses({ ...walker }, ATTENTIVENESS_MIN_SHARE); // sees 24.5 m by day
     expect(senseDeed(eye, sharp, DeedKind.CAR_TAKEN, doer, 1, open, noHouses)).toBe(Sensing.SAW);
     expect(senseDeed(eye, dull, DeedKind.CAR_TAKEN, doer, 1, open, noHouses)).toBe(Sensing.NOTHING);
+  });
+});
+
+describe('noticing takes time at the edge', () => {
+  const eye = fillEye(newEye(), walker, 0, 0, 0, 0); // looks north; sees 8 m all round, 35 m by day
+  const at = (z: number) => doerAt(0, -z);
+
+  it('is instant within near range, in any light, and in good light up to half the way to the range', () => {
+    expect(noticeS(eye, walker, at(7), 0)).toBe(0);
+    expect(noticeS(eye, walker, at(8 + (35 - 8) * NOTICE_START_SHARE), 1)).toBe(0);
+  });
+
+  it('rises smoothly to NOTICE_MAX_S at the edge of the range', () => {
+    const mid = noticeS(eye, walker, at(29), 1),
+      edge = noticeS(eye, walker, at(35), 1);
+    expect(mid).toBeGreaterThan(0);
+    expect(mid).toBeLessThan(edge);
+    expect(edge).toBeCloseTo(NOTICE_MAX_S);
+  });
+
+  it('takes longer in poor light, past near range', () => {
+    const lit = NOTICE_GOOD_LIGHT / 2; // half of good light: sees 8 + 27 × 0.3 = 16.1 m
+    expect(noticeS(eye, walker, at(9), lit)).toBeCloseTo(NOTICE_MAX_S / 2);
+    expect(noticeS(eye, walker, at(9), 1)).toBe(0);
+  });
+
+  it('one noticing sees it once watched long enough; a look that loses you drains it, and empty they let it go', () => {
+    const deeds = new Deeds(),
+      deed = deeds.raise(DeedKind.CAR_TAKEN, at(30)).deed,
+      w = newWitness();
+    startNoticing(w, deed, 0.6, 0, -30);
+    expect(w.mode).toBe(WitnessMode.NOTICING);
+    for (let i = 0; i < 3; i++) expect(noticeLook(w, true, 0.6)).toBe(NoticeLook.WATCHING);
+    expect(noticeLook(w, false, 0.6)).toBe(NoticeLook.WATCHING); // drained, not wiped
+    expect(w.seenS).toBeCloseTo(3 * NOTICE_LOOK_S - NOTICE_DRAIN_PER_S * NOTICE_LOOK_S);
+    expect(noticeLook(w, false, 0.6)).toBe(NoticeLook.LOST);
+    expect(w.mode).toBe(WitnessMode.NONE);
+    startNoticing(w, deed, 0.6, 0, -30);
+    for (let i = 0; i < 3; i++) noticeLook(w, true, 0.6);
+    expect(noticeLook(w, true, 0.6)).toBe(NoticeLook.SAW);
+  });
+
+  it('looks every NOTICE_LOOK_S, and gives up after NOTICE_GIVE_UP_S or once the deed is called in', () => {
+    const deeds = new Deeds(),
+      deed = deeds.raise(DeedKind.CAR_TAKEN, at(30)).deed,
+      w = newWitness(),
+      rnd = makeRnd(1);
+    startNoticing(w, deed, 1, 0, -30);
+    let looks = 0;
+    for (let t = 0; t < NOTICE_GIVE_UP_S - 0.01; t += 1 / 60)
+      if (stepWitness(w, 1 / 60, 30, deed, rnd) === WitnessStep.LOOK) looks++;
+    expect(Math.abs(looks - NOTICE_GIVE_UP_S / NOTICE_LOOK_S)).toBeLessThanOrEqual(2); // about one a NOTICE_LOOK_S
+    stepWitness(w, 0.02, 30, deed, rnd);
+    expect(w.mode).toBe(WitnessMode.NONE);
+    startNoticing(w, deed, 1, 0, -30);
+    deed.called = true;
+    stepWitness(w, 1 / 60, 30, deed, rnd);
+    expect(w.mode).toBe(WitnessMode.NONE);
   });
 });

@@ -51,6 +51,13 @@ export const WITNESS_LOOK_S = 0.25;
 export const SAW_S = 0.6;
 /** one whose nerve failed runs this long (s), and doesn't call */
 export const SCARED_S = 10;
+/** one noticing looks again this often (s): each look casts a ray or two */
+export const NOTICE_LOOK_S = 0.15;
+/** a look that loses you takes this much off what they have watched, per second of looking (s/s): a lamppost passed doesn't wipe it */
+export const NOTICE_DRAIN_PER_S = 2;
+/** one who hasn't seen enough of you in this long (s) shrugs it off */
+export const NOTICE_GIVE_UP_S = 3;
+
 /** reached this near (m) while calling, from farther off, they drop the call: one this near as the call starts keeps on */
 export const CALL_DROP_M = 3;
 
@@ -238,6 +245,51 @@ export function startSaw(w: Witness, deed: Readonly<Deed>, x: number, z: number)
   w.lookZ = z;
 }
 
+/**
+ * `w` plainly saw the doer of `deed` at (x, z), but from far off or in poor light: they watch you, and have seen it once
+ * they watched `needS` (noticeS). One already noticing keeps what they watched.
+ */
+export function startNoticing(w: Witness, deed: Readonly<Deed>, needS: number, x: number, z: number): void {
+  if (w.mode !== WitnessMode.NOTICING) w.seenS = 0;
+  w.mode = WitnessMode.NOTICING;
+  w.s = NOTICE_GIVE_UP_S;
+  w.deedId = deed.id;
+  w.needS = needS;
+  w.lookS = NOTICE_LOOK_S;
+  w.lookX = x;
+  w.lookZ = z;
+}
+
+/** What one look of a noticing witness came to. */
+export const NoticeLook = {
+  /** still watching */
+  WATCHING: 'watching',
+  /** watched long enough: they saw it (the caller calls `startSaw`) */
+  SAW: 'saw',
+  /** lost you for good: back about their day */
+  LOST: 'lost',
+} as const;
+export type NoticeLook = (typeof NoticeLook)[keyof typeof NoticeLook];
+
+/**
+ * One look of noticing witness `w`: `isSeen` whether they plainly saw you, `needS` how long they need to from where you
+ * are now (noticeS). A look that sees you adds `NOTICE_LOOK_S`; one that doesn't drains it, and drained empty they
+ * have lost you.
+ */
+export function noticeLook(w: Witness, isSeen: boolean, needS: number): NoticeLook {
+  w.needS = needS;
+  if (isSeen) {
+    w.seenS += NOTICE_LOOK_S;
+    return w.seenS >= needS ? NoticeLook.SAW : NoticeLook.WATCHING;
+  }
+  w.seenS -= NOTICE_DRAIN_PER_S * NOTICE_LOOK_S;
+  if (w.seenS > 0) return NoticeLook.WATCHING;
+  w.seenS = 0;
+  w.mode = WitnessMode.NONE;
+  w.deedId = 0;
+  return NoticeLook.LOST;
+}
+
 /** `w` heard deed `deed`: they turn to it and look for the doer, for `ALARMED_S`. */
 export function startAlarmed(w: Witness, deed: Readonly<Deed>): void {
   w.mode = WitnessMode.ALARMED;
@@ -262,13 +314,13 @@ export function startCalling(w: Witness, deed: Readonly<Deed>, roll: () => numbe
 
 /** Whether a new deed can make `w` a witness of it: someone calling, running or frozen stays with what they saw. */
 export const canWitness = (w: Readonly<Witness> | undefined): boolean =>
-  w === undefined || w.mode === WitnessMode.NONE || w.mode === WitnessMode.ALARMED;
+  w === undefined || w.mode === WitnessMode.NONE || w.mode === WitnessMode.ALARMED || w.mode === WitnessMode.NOTICING;
 
 /** What a step of a witness ended in, for the caller to act on. */
 export const WitnessStep = {
   /** nothing to act on */
   NONE: 'none',
-  /** looking while alarmed: the caller asks whether they see the doer, and calls `startSaw` if so */
+  /** looking while alarmed or noticing: the caller asks whether they see the doer (startSaw, startNoticing, noticeLook) */
   LOOK: 'look',
   /** frozen long enough, nerve held: started calling (the caller shows the shout) */
   CALLING: 'calling',
@@ -305,6 +357,18 @@ export function stepWitness(
       w.lookS -= dt;
       if (w.lookS > 0) return WitnessStep.NONE;
       w.lookS = WITNESS_LOOK_S;
+      return WitnessStep.LOOK;
+    case WitnessMode.NOTICING:
+      w.s -= dt;
+      // given up, or the deed called in or forgotten: nothing left to notice
+      if (w.s <= 0 || !deed || deed.called) {
+        w.mode = WitnessMode.NONE;
+        w.deedId = 0;
+        return WitnessStep.NONE;
+      }
+      w.lookS -= dt;
+      if (w.lookS > 0) return WitnessStep.NONE;
+      w.lookS = NOTICE_LOOK_S;
       return WitnessStep.LOOK;
     case WitnessMode.SAW: {
       w.s -= dt;

@@ -135,8 +135,9 @@ today any theft is a star while any police car is out anywhere (`src/game/action
 
 | Witness mode | Does | Moves to |
 |---|---|---|
-| unaware | its day | sees a deed: saw; hears one: alarmed |
-| alarmed | turns to the noise and looks for 2 s | sees the doer: saw; else back to unaware |
+| unaware | its day | sees a deed: saw, or noticing when far off or in poor light; hears one: alarmed |
+| alarmed | turns to the noise and looks for 2 s | sees the doer: saw, or noticing; else back to unaware |
+| noticing | faces you and keeps watching, for up to 3 s | watched you plainly for its dwell: saw; lost you: unaware |
 | saw | freezes facing you for 0.6 s and shouts: the sign the player reads | calling, or scared if its nerve fails |
 | calling | phone to the ear, a ring over its head fills | ring full: a star, the police told the deed's spot, not yours; reached within 3 m, walking up from farther off: drops the call |
 | scared | flees for 10 s and doesn't call | unaware |
@@ -224,6 +225,22 @@ As planned, but for these:
 - **Who is asked**: the police in the chase first (one that plainly sees it calls at once), then the pedestrians who
   could sense it, nearest first, at most 16 rays a deed. A pedestrian's ray passes through their own body, and nobody
   sees anything before the physics world has loaded.
+- **Attentiveness and noticing** (decided 2026-12-28): no dice roll on whether someone sees you, so sight stays
+  readable and learnable, with no luck in being detected. Instead:
+  - Each person has a fixed attentiveness, 0.7 to 1 (`ATTENTIVENESS_MIN_SHARE`), from their crowd id, so the same
+    person always sees as far. It scales only their daylight sight (24.5 to 35 m): within `nearSenseM` (8 m) everyone
+    sees, and the field of view stays a pedestrian's, as the cone is what a player reads.
+  - Noticing takes time at the edge. Seen within 8 m, or in good light within half the way from there to their
+    range, a deed is seen at once. Past that, they need you plainly seen for a dwell first, rising smoothly to
+    `NOTICE_MAX_S` (1 s) at the range's edge; in light under 0.6 (`NOTICE_GOOD_LIGHT`), the dwell is at least the
+    dark's share of 1 s past 8 m. While noticing they face you and look every 0.15 s: a look that sees you adds
+    0.15 s, one that doesn't takes 0.3 s off (a lamppost passed doesn't wipe it), and drained empty, or after 3 s,
+    they let it go. A look past the step's rays is skipped, neither adding nor draining. The dwell comes before the
+    0.6 s freeze, so the freeze still means "seen". The police see at once, as before, and so does someone busy who
+    sees a second deed (they already face you).
+  - `?debug=senses` draws someone noticing in pale yellow, with a ring that fills as they watch; `senses why` on a
+    person says their attentiveness, how far they see by day, the dwell where you stand, and how much of it they
+    have watched.
 - **Witness modes** live on the pedestrian (`Npc.witness`); the crowd stands them still facing what they look at, or
   runs them from you, and keeps a caller from being removed. Nerve and the call's spread come from the witnesses' own
   stream (seed 34). Nerve fails for 10% of a theft's witnesses, 30% of a knock-down's, 50% of a shot's: first guesses.
