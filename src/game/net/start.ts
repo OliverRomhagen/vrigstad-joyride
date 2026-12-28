@@ -123,7 +123,9 @@ export interface MultiplayerDeps {
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
-  /** the tab the menu shows, null while it's closed: the room's toasts skip the Friends tab, which shows the same (friendsToasts) */
+  /** forgets a toast the HUD still holds */
+  dropToast: (text: string) => void;
+  /** the tab the menu shows, null while it's closed: the room's toasts are dropped once it shows the Friends tab, which says the same (friendsToasts) */
   menuTab: () => MenuTab | null;
 }
 
@@ -151,7 +153,7 @@ export interface Multiplayer {
 
 /** Joins the room, and shows it in the menu's Friends tab. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
-  const tell = friendsToasts({ toast: g.toast, menuTab: g.menuTab }),
+  const tell = friendsToasts({ toast: g.toast, drop: g.dropToast, menuTab: g.menuTab }),
     query = new URLSearchParams(location.search),
     transport = await connect(
       query.get(NetParam.NET) || Connector.TABS,

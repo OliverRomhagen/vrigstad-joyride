@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type HeldToast, holdToast, MAX_HELD_TOASTS, nextHeldToast } from '#game/sim/held-toasts';
+import { dropHeldToast, type HeldToast, holdToast, MAX_HELD_TOASTS, nextHeldToast } from '#game/sim/held-toasts';
 
 const joined: HeldToast = { msg: 'A friend joined.', secs: 4 },
   left: HeldToast = { msg: 'A friend left.', secs: 4 };
@@ -20,6 +20,13 @@ describe('held toasts', () => {
     holdToast(held, joined);
     expect(nextHeldToast(held, false, true)).toBeUndefined();
     expect(nextHeldToast(held, false, false)).toEqual(joined);
+  });
+
+  it('drops a held toast by its line, and leaves the rest', () => {
+    const held: HeldToast[] = [joined, left];
+    expect(dropHeldToast(held, joined.msg)).toBe(true);
+    expect(dropHeldToast(held, joined.msg)).toBe(false);
+    expect(held).toEqual([left]);
   });
 
   it('keeps only the newest few, dropping the oldest', () => {

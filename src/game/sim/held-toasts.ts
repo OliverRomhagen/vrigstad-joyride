@@ -21,3 +21,10 @@ export function holdToast(held: HeldToast[], t: HeldToast) {
 export function nextHeldToast(held: HeldToast[], paused: boolean, toasting: boolean): HeldToast | undefined {
   return paused || toasting ? undefined : held.shift();
 }
+
+/** Takes a held toast off the list unshown; false when it isn't held. */
+export function dropHeldToast(held: HeldToast[], msg: string): boolean {
+  const i = held.findIndex(t => t.msg === msg);
+  if (i >= 0) held.splice(i, 1);
+  return i >= 0;
+}
