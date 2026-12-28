@@ -7,8 +7,9 @@ import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './
 import { HALO_DROP_M } from './furniture/definitions';
 import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
-import { pointInPolygon } from './polygon';
+import { inFrame, pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
+import { BIN, PICNIC_TABLES } from './slattsjon';
 import { withTorgetGround } from './torget-ground';
 
 export const RoofKind = {
@@ -1259,6 +1260,28 @@ export const MISSIONSKYRKAN = landmark({
   signs: [],
 });
 
+// ---------- by Slättsjön (#2602): OSM's outline, the walls and roofs off Lantmäteriet's orthophoto ----------
+/**
+ * The red shed between Slättsjövägen and the bathing place's grass, OSM way 57935194: two low falu-red wooden sheds end
+ * to end under grey roofs, as the photo has them, on OSM's outline. A door each towards the grass (a guess: the photo
+ * shows only the roofs). Nothing inside yet; #2605's ice-cream kiosk may open a hatch in it.
+ */
+const SLATTSJON_FRAME = { x: -624.2, z: -906.7, angle: 1.0249 };
+/** The bathing place's picnic tables and its bin, in the shed's frame, which draws them (src/world/slattsjon.ts has where they stand). */
+export const SLATTSJON_TABLES = PICNIC_TABLES.map(t => inFrame(SLATTSJON_FRAME, t.x, t.z));
+export const SLATTSJON_BIN = inFrame(SLATTSJON_FRAME, BIN.x, BIN.z);
+export const SLATTSJON_SHED = landmark({
+  at: [{ x: -617.55, z: -900.28 }],
+  ...SLATTSJON_FRAME,
+  main: 'south',
+  noPlot: true,
+  masses: {
+    north: box(0, 8.9, -4.67, 0, 2.4, GABLE, 0.9),
+    south: box(8.9, 17.9, -4.67, 0, 2.4, GABLE, 0.9),
+  },
+  solids: [...SLATTSJON_TABLES.map(t => ({ ...t, r: 1.2 })), { ...SLATTSJON_BIN, r: 0.3 }].map(round),
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -1294,6 +1317,7 @@ export const LANDMARKS: readonly Landmark[] = [
   CLUB_CABIN,
   PINGSTKYRKAN,
   MISSIONSKYRKAN,
+  SLATTSJON_SHED,
 ];
 
 /** The world point at (u, v) in a landmark's frame, or any other frame with an origin and an angle. */
