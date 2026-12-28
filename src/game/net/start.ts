@@ -183,7 +183,6 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     clock: () => performance.now(), // never set back or forward, as the computer's own clock can be
     transport,
     remotes,
-    warn: line => console.warn(line),
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`, with lab rc
     // every car is drawn between its last two steps: the one this player drives, and the others', which the session

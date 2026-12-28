@@ -8,7 +8,6 @@ import { AMMOS, type Ammo, type AmmoId } from '#game/sim/ammo';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
-import { MessageRate, RateVerdict } from './relay-protocol';
 import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';
 import {
   type CarMessage,
@@ -122,8 +121,6 @@ export interface SessionDeps {
   cars: Omit<SharedCarsDeps, 'me' | 'hosting' | 'send'>;
   /** the RC toys, with lab rc on too */
   toys?: ToyRoom;
-  /** tells whoever reads the console what the session dropped */
-  warn: (line: string) => void;
   /** the rules this player sets for a room they host; the defaults when left out */
   rules?: RoomRules;
 }
@@ -268,8 +265,6 @@ export class Session {
   // when each other player last sent anything (ms, this clock), and whose word they follow
   private readonly heard = new Map<string, number>();
   private readonly hostByPeer = new Map<string, string>();
-  private readonly rates = new Map<string, MessageRate>(); // how fast each other player may send: the relay's own limits
-  private floodSaid = false; // the console has heard that messages over the rate are dropped
   private readonly welcomed = new Set<string>(); // as the host: the guests told the whole table and every car
   // as the host: until when (ms, this clock) each player who gave up hosting to this one may hand over their cars
   private readonly handoverUntil = new Map<string, number>();
@@ -390,10 +385,8 @@ export class Session {
   private receive = (from: string, data: unknown) => {
     const m = data as Message,
       { me } = this.g.transport;
-    if (!isStr(from) || from === me) return;
+    if (!isStr(from) || from === me || !valid(m)) return;
     const clock = this.g.clock();
-    // over WebRTC no relay stands between the players, so each caps what the others send, before looking at it
-    if (this.overRate(from, clock) || !valid(m)) return;
     this.heard.set(from, clock);
     // a player who hosted (every player does, alone, until they meet another) and now follows this one
     const was = this.hostByPeer.get(from);
@@ -422,16 +415,6 @@ export class Session {
     if (m.rules && from === this.host && !this.hosting) this.hostRulesFrom(m.rules, m.snap ? m.snap.t : null);
     if (m.snap) this.snapshot(from, m.snap, clock);
   };
-
-  // whether `from` sends more than the relay would pass on: said once, whoever floods, so a flood can't fill the console
-  private overRate(from: string, clock: number) {
-    const rate = this.rates.get(from) ?? new MessageRate(clock);
-    this.rates.set(from, rate);
-    if (rate.take(clock) === RateVerdict.PASS) return false;
-    if (!this.floodSaid) this.g.warn('Lab: multiplayer drops the messages of a player who sends too many');
-    this.floodSaid = true;
-    return true;
-  }
 
   // The host's rules, from a snapshot sent at `t` on their clock, or from the welcome (`t` null). Snapshots go on a
   // channel that may reorder them: a late one's rules are older than those already taken, and are left. The welcome's
@@ -504,7 +487,6 @@ export class Session {
   private drop = (peer: string) => {
     this.heard.delete(peer);
     this.hostByPeer.delete(peer);
-    this.rates.delete(peer);
     this.welcomed.delete(peer);
     this.handoverUntil.delete(peer);
     this.seatMovedBy.delete(peer);

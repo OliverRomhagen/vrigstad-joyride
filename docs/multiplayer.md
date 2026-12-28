@@ -438,9 +438,10 @@ What it is, in `src/game/net/`, in the layers described above:
 The message hooks (`net.use`) and the capabilities are not built yet.
 
 **Limits.** Each player drops what another sends past the relay's own limits (`src/game/net/relay-protocol.ts`), as over
-WebRTC no relay stands between them, and says so once in the console. The `webrtc` and `tabs` connectors drop a message over
-32 kB before parsing it, and the session drops messages past 100 a second (200 in a burst) from one player, on every
-connector.
+WebRTC no relay stands between them, and says so once in the console. Every connector
+reads through `peer-reader.ts`, which drops a message past 100 a second (200 in a burst) from one player, or over 32 kB,
+before parsing it. A tab can get around the rate by inventing a new sender id for each message, which is accepted: every
+tab is the same browser.
 
 **The host.** The prototype doesn't follow the decision yet that the one who made the room is its host, nor the
 proposal that the room ends when they leave. Every window starts as the host of a room of one. When two hosts meet,
