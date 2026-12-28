@@ -473,6 +473,12 @@ const variantButtons = Object.entries(VARIANTS).map(([id, v]) => {
 });
 function pickVariant(id) {
   variant = id;
+  // the balls share one material, so a puff left from the old variant would take the new one's opacity
+  for (const p of puffs) {
+    for (const { s } of p.wisps) s.visible = false;
+    if (p.flash) p.flash.visible = false;
+  }
+  puffs.length = 0;
   for (const [vid, b] of variantButtons) b.setAttribute('aria-pressed', String(vid === id));
   aboutEl.textContent = VARIANTS[id].about;
 }
