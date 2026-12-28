@@ -5,7 +5,7 @@ import type * as THREE from 'three';
 import { extrude } from '#game/render/extrude';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { ARCH_TRACK_WIDEN_M, ARCH_TYRE_WIDEN, ARCHES } from '#game/sim/parts/body-kit';
-import { type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
+import { type BoltOnDesigner, BoltOnMaterial, boltOnDrawer, boltOnName } from './bolt-ons';
 import type { PartDrawer, PartTarget } from './index';
 
 const FLARE_GAP_M = 0.045; // between the tyre and the flare's inside
@@ -47,6 +47,7 @@ const wideArches: BoltOnDesigner = kit => {
 
 const FLARES = boltOnDrawer({ [ARCHES.WIDE]: wideArches });
 const STOCK = 'stockWheelFit'; // on a wheel's pivot: its x and its node's scale before the arches
+const SEATED_Y = 'seatedY'; // on the flares' group: its y as boltOnDrawer seated it, before the ride offset
 
 /** The wheel node's pivot (render/vehicle-visuals.ts: pivot > spin > wheel), or undefined for a model that isn't laid out so. */
 const pivotOf = (root: THREE.Object3D, name: string) => {
@@ -58,6 +59,14 @@ const pivotOf = (root: THREE.Object3D, name: string) => {
 export const ARCHES_DRAWER: PartDrawer = {
   apply(target: PartTarget, id) {
     FLARES.apply(target, id);
+    // the flares hang on the body, in the sprung group the suspension drops while the wheels stay: raised by the drop, they stay
+    // round the tyre at every ride height (#1991). Every part change comes here, a new ride height too, whether or not the arches changed
+    // from the y boltOnDrawer seated them at, which allows for a model whose body node is moved, kept the first time
+    const flares = target.body?.getObjectByName(boltOnName(ARCHES.WIDE));
+    if (flares) {
+      flares.userData[SEATED_Y] ??= flares.position.y;
+      flares.position.y = flares.userData[SEATED_Y] - target.rideOffsetM;
+    }
     for (const name of WHEEL_NODES) {
       const found = pivotOf(target.root, name);
       if (!found) continue;
@@ -66,7 +75,7 @@ export const ARCHES_DRAWER: PartDrawer = {
       const stock = pivot.userData[STOCK] as { x: number; scale: number };
       const wide = !!id && !!target.kit;
       pivot.position.x = stock.x + (wide ? Math.sign(stock.x) * ARCH_TRACK_WIDEN_M : 0);
-      wheel.scale.x = stock.scale * (wide ? ARCH_TYRE_WIDEN : 1);
+      wheel.scale.x = stock.scale * (wide ? ARCH_TYRE_WIDEN : 1); // x is the axle on every model's wheel node (assets.test.ts)
     }
   },
 };
