@@ -2,6 +2,7 @@
 // from the game's clock and says where they are, for the meshes, the console's `go knallen` and the test hook. Plain
 // data, no three.js or DOM: render/knallen-meshes.ts draws them.
 
+import { type ClearLine, type PlayerView, seenByAny } from '#game/sim/senses';
 import type { Spot } from '#game/sim/walk-router';
 import { BuildingIndex } from '#world/buildings';
 import { LandUse, RoadClass, type WorldData } from '#world/data';
@@ -26,8 +27,25 @@ const MEET_DAY_M = 4, // `go knallen` puts you this far south and east of him by
   MEET_NIGHT_M = 20; // and this far east of Draugr at night, inside the distance he watches from (m)
 
 const KERB_CLEAR_M = 0.3, // Dragen keeps this far off a carriageway's edge (m),
-  STAND_R_M = 0.35; // and as wide as Draugr from a wall or a trunk (m)
-const _stand = { x: 0, z: 0 };
+  STAND_R_M = 0.35, // and as wide as Draugr from a wall or a trunk (m)
+  PATH_CLEAR_M = 1.5; // Draugr hides as a tree no nearer than this to the edge of any road or path (m)
+// past this, in the dark of the woods, nobody counts as seeing him (m): far enough that a tree too many, its scarf
+// lost in the dark, isn't something to pick out
+const SEEN_FAR_M = 60;
+/**
+ * How far above Draugr's spot the line of sight to him ends (m): the top of the tallest tree drawn, a spruce of scale
+ * 1.5 (`treeSpots`' largest in main.ts) stretched up to 1.15 (world-meshes.ts's `addTrees`), 12.5 m × 1.5 × 1.15. What
+ * blocks the line stands on the ground (a rise, a house, a fence, a car), so it blocks every lower line too: when the
+ * line to the top is blocked, the whole tree he stands as is out of sight. One to his chest could be blocked while the
+ * crown shows above it, and the tree would vanish in full view. It is still one line, to the trunk: a house corner can
+ * block it while the edge of the crown shows beside the corner.
+ */
+const TALLEST_TREE_M = 22;
+// how far the widest crown drawn reaches out from its trunk (m): a spruce's lowest cone, 3.2 m (world-meshes.ts's
+// `addTrees`), at the largest scale, 1.5; the view widens by it, so a crown at the edge of the screen counts as seen
+const WIDEST_CROWN_M = 3.2 * 1.5;
+const _stand = { x: 0, z: 0 },
+  _seenAt = { x: 0, y: 0, z: 0 };
 
 /** What the lab reads from the rest of the game. */
 export interface KnallenLabDeps {
@@ -41,6 +59,20 @@ export interface KnallenLabDeps {
   /** whether the player is on foot, so they can catch Draugr; from a car they can only chase him */
   onFoot(): boolean;
   walkOffset: RoundDeps['walkOffset'];
+  /** every tree drawn, flat [x, z, scale, ...], for Draugr's disguise: he stands as a copy of one */
+  trees: readonly number[];
+  /** each player's camera, in a buffer made once (empty when nobody is out to see), for whether anyone sees Draugr */
+  views(): readonly Readonly<PlayerView>[];
+  /** the line of sight from a camera to `TALLEST_TREE_M` above Draugr's spot, past the houses, roofs, hedges, board
+   *  fences, cars and the ground; not the trees, which aren't in the physics world (police-sight.ts's physicsClearLine) */
+  clearLine: ClearLine;
+  /** the road or terrain under a spot (m), no roof or deck: what the line to the top of Draugr's tree rises from */
+  groundAt(x: number, z: number): number;
+  /** whether tree `i` of `trees` still stands, not snapped by a car */
+  treeStanding(i: number): boolean;
+  /** whether Draugr may copy tree `i` of `trees`: one with his scarf in sight under its crown
+   *  (render/draugr-disguise.ts's showsScarf) */
+  treeCopyable(i: number): boolean;
 }
 
 /** What the test hook shows: where they are, what they're doing, and the day's stops. */
@@ -49,7 +81,8 @@ export interface KnallenReport {
   stop: RoundStop | null;
   night: boolean;
   knallen: Spot;
-  draugr: { state: DraugrState; x: number; z: number; caught: boolean };
+  /** `seen`: whether anyone's camera sees him now, by the same test his disguise asks (asked afresh on each read) */
+  draugr: { state: DraugrState; x: number; z: number; caught: boolean; disguised: boolean; seen: boolean };
   stops: RoundStop[];
 }
 
@@ -71,7 +104,15 @@ export class KnallenLab {
       walkOffset: g.walkOffset,
       canStand: (x, z) => this.canStand(x, z),
     });
-    this.stalker = new DraugrStalker({ woods: woodsAt(forests, CAMP) ?? [], collide: g.collide });
+    this.stalker = new DraugrStalker({
+      woods: woodsAt(forests, CAMP) ?? [],
+      collide: g.collide,
+      trees: g.trees,
+      seen: (x, z) => this.seenAt(x, z),
+      canHide: (x, z) => this.canStand(x, z) && !(this.g.roads.nearestRoad(x, z).d < PATH_CLEAR_M),
+      standing: g.treeStanding,
+      copyable: g.treeCopyable,
+    });
   }
 
   // whether Dragen can stand at (x, z) as he wanders about a stop: off the carriageway, out of the water, clear of the
@@ -118,6 +159,14 @@ export class KnallenLab {
     return { x: pose.x + MEET_DAY_M, z: pose.z + MEET_DAY_M, h: -Math.PI / 4, name: `Knallen, at ${at}` };
   }
 
+  // whether anyone's camera sees (x, z) now: in their view, near enough in the dark, and with a clear line to it
+  private seenAt(x: number, z: number) {
+    _seenAt.x = x;
+    _seenAt.y = this.g.groundAt(x, z) + TALLEST_TREE_M;
+    _seenAt.z = z;
+    return seenByAny(this.g.views(), _seenAt, SEEN_FAR_M, this.g.clearLine, WIDEST_CROWN_M);
+  }
+
   get report(): KnallenReport {
     const { pose } = this,
       d = this.stalker.draugr;
@@ -126,7 +175,14 @@ export class KnallenLab {
       stop: pose.stop,
       night: pose.night,
       knallen: { x: pose.x, z: pose.z },
-      draugr: { state: d.state, x: d.x, z: d.z, caught: d.state === DraugrState.GONE },
+      draugr: {
+        state: d.state,
+        x: d.x,
+        z: d.z,
+        caught: d.state === DraugrState.GONE,
+        disguised: d.disguise >= 0,
+        seen: this.seenAt(d.x, d.z),
+      },
       stops: this.stops,
     };
   }

@@ -17,6 +17,7 @@ import type { Pose } from './smoothing';
 import {
   BEACON_PARTS,
   BODY_NODE,
+  type DoorOutline,
   isPaintedPanel,
   kitOf,
   STEERING_NODE,
@@ -573,6 +574,11 @@ export class VehicleVisuals {
   }
   definition(car: Car) {
     return this.records.get(car)?.definition;
+  }
+  /** The outline of the shown model's driver's door (#548), or null while the simple car shows, or for a model without one. */
+  doorOf(car: Car): DoorOutline | null {
+    const definition = this.visibleModel(car) && this.definition(car);
+    return definition && 'door' in definition ? definition.door : null;
   }
   state(car: Car) {
     const view = this.records.get(car);

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import { type Link, LoopbackHub } from '#game/net/loopback';
+import { MAX_ROOM, MessageRate, RateVerdict, tooBig } from '#game/net/relay-protocol';
 import { Session, SILENT_MS } from '#game/net/session';
 import { type CarLook, INTERP_DELAY_MS, type Snapshot } from '#game/net/snapshots';
 import { type CarHold, carry, holdCar, type PlayerState } from '#game/player';
@@ -427,15 +428,72 @@ describe('Session over the loopback connector', () => {
     expect(dropped).toBe(false);
   });
 
-  it('makes one host of two players who meet, the same one for both, and a third joins them', () => {
+  it('has the one who made the room as its host, whatever the ids of those who join', () => {
     const { join, run } = room(BAD),
+      c = join('c'),
+      b = join('b');
+    run(1000);
+    expect([b.session.hosting, c.session.hosting]).toEqual([false, true]);
+    const a = join('a');
+    run(1000);
+    expect([a.session.hosting, b.session.hosting, c.session.hosting]).toEqual([false, false, true]);
+  });
+
+  it("ignores a guest's claim to be the host, and what it says as one", () => {
+    const { join, run } = room(),
+      host = join('m'),
+      cheat = join('0'), // the lowest id, which used to win the place between two players
+      guest = join('z');
+    host.getIn(host.cars[1]);
+    run(1000);
+    expect(guest.cars[1].mode).toBe('remote');
+    const sold = [0, 1].map(i => ({ id: 'p' + i, x: 0, z: 0, h: 0, dmg: 0, look, gone: true })),
+      table = [
+        ['p0', '0'],
+        ['p1', '0'],
+      ];
+    // as a guest who changed their game would say it: that they host, that the others follow them, that every car is
+    // sold and that they drive both
+    run(1000, () => {
+      for (const hostId of ['0', 'm', 'z'])
+        cheat.transport.send({ host: hostId, cars: sold, drivers: { table, settled: [['m', 99]] } }, true);
+    });
+    expect([host, cheat, guest].map(p => p.session.hosting)).toEqual([true, false, false]);
+    for (const p of [host, guest]) {
+      expect(p.cars).toHaveLength(2);
+      expect(p.p.lost).toBe(0);
+    }
+    expect(host.p.driven).toBe(host.cars[1]);
+    expect(guest.cars[1].mode).toBe('remote'); // still m's
+    guest.getIn(guest.cars[0]); // and m still settles who gets a car
+    run(1000);
+    expect(guest.p.driven).toBe(guest.cars[0]);
+    expect(host.cars[0].mode).toBe('remote');
+  });
+
+  it('keeps the host, and what they settled, while they are silent for a while', () => {
+    const { join, run } = room(BAD),
+      a = join('a'),
       b = join('b'),
       c = join('c');
+    run(500);
+    a.getIn(a.cars[1]);
+    b.getIn(b.cars[0]);
     run(1000);
-    expect([b.session.hosting, c.session.hosting]).toEqual([true, false]); // two alone: the lower id keeps it
-    const a = join('a'); // a lower id, but alone: the host with a guest keeps the place
-    run(1000);
-    expect([a.session.hosting, b.session.hosting, c.session.hosting]).toEqual([false, true, false]);
+    a.p.playing = false; // their phone locked: nothing sent, and nothing said of leaving
+    run(2 * SILENT_MS, drive(b));
+    expect(b.cars[1]).toMatchObject({ mode: 'remote', v: 0 });
+    expect([b.session.hosting, c.session.hosting]).toEqual([false, false]);
+    expect(b.seen.has('a')).toBe(false); // not drawn meanwhile
+    expect(b.seen.has('c')).toBe(true);
+    a.p.playing = true;
+    run(1500);
+    expect([a, b, c].map(p => p.session.hosting)).toEqual([true, false, false]);
+    expect(b.p.driven).toBe(b.cars[0]);
+    expect(b.p.lost).toBe(0);
+    expect(b.cars[1].mode).toBe('remote'); // a's, as before
+    expect(a.cars[0].mode).toBe('remote');
+    expect(Math.abs(a.cars[0].x - b.cars[0].x)).toBeLessThan(1);
   });
 
   it('moves the car a player drives, and leaves it where they got out to the centimetre, whatever was lost', () => {
@@ -570,14 +628,37 @@ describe('Session over the loopback connector', () => {
     expect(b.p.lost + a.p.lost).toBe(0);
   });
 
-  it('lets a player who drove off alone keep their car when another player joins and hosts', () => {
-    const { join, run } = room(BAD),
+  it('gives a guest the car they got into while the host was frozen, though the backlog was over the rate', () => {
+    const { join, run } = room(),
+      a = join('a'),
+      b = join('b');
+    run(1000);
+    // the page of the host is frozen for 20 s, and then hears all that b sent at once: more than a burst's 200
+    const held: [string, unknown][] = [],
+      deliver = a.transport.receive;
+    a.p.playing = false;
+    a.transport.receive = (from, data) => void held.push([from, data]);
+    run(18_000);
+    expect(held.length).toBeGreaterThan(200);
+    b.getIn(b.cars[1]); // asked past the 200th
+    run(2000);
+    a.transport.receive = deliver;
+    for (const [from, data] of held) deliver(from, data);
+    a.p.playing = true;
+    run(1000);
+    expect(b.p.driven).toBe(b.cars[1]);
+    expect(a.cars[1].mode).toBe('remote');
+  });
+
+  it('lets a player who drove off alone keep their car when they join a room another player made', () => {
+    const { hub, join, run } = room(BAD),
       b = join('b');
     b.getIn(b.cars[0]);
     run(2000, dt => {
       b.cars[0].x = Math.min(60, b.cars[0].x + 40 * dt);
     });
-    const a = join('a'); // alone too, with the lower id: b gives way, and asks a for the car it drives
+    const a = join('a');
+    hub.maker = 'a'; // as over WebRTC, where b hosts alone until they accept a's invite: b asks a for the car it drives
     run(1500);
     expect([a.session.hosting, b.session.hosting]).toEqual([true, false]);
     expect(b.p.driven).toBe(b.cars[0]);
@@ -631,7 +712,7 @@ describe('Session over the loopback connector', () => {
     expect(a.session.hosting).toBe(true);
   });
 
-  it('carries on with the cars where they stood when the host leaves, and the guest hosts', () => {
+  it('ends the room when the host leaves: each plays on alone, with the cars where they stood', () => {
     const { join, run } = room(),
       a = join('a'),
       b = join('b'),
@@ -642,18 +723,23 @@ describe('Session over the loopback connector', () => {
       b.cars[0].x = Math.min(30, b.cars[0].x + 40 * dt);
     });
     b.getOut();
+    c.getIn(c.cars[1]);
     run(500);
     a.p.playing = false;
     a.transport.close();
     run(1000);
-    expect([b.session.hosting, c.session.hosting]).toEqual([true, false]);
+    expect([b.session.hosting, c.session.hosting]).toEqual([true, true]);
+    expect([b.session.peers, c.session.peers]).toEqual([0, 0]);
+    expect([b.seen.size, c.seen.size]).toEqual([0, 0]);
     expect(c.cars[0].x).toBe(30);
+    expect(c.p.driven).toBe(c.cars[1]); // keeps the car they sat in
+    expect(b.cars[1].mode).toBe('idle'); // where nobody is in it for b
+    c.getOut();
     c.p.x = 30;
-    run(500);
     c.getIn(c.cars[0]);
     run(1000);
     expect(c.p.driven).toBe(c.cars[0]);
-    expect(b.cars[0].mode).toBe('remote');
+    expect(b.cars[0].mode).toBe('idle');
   });
 
   it('takes away a player who says goodbye at once, and one who goes silent after a while', () => {
@@ -672,52 +758,6 @@ describe('Session over the loopback connector', () => {
     expect(a.session.peers).toBe(1);
     run(1000);
     expect(a.session.peers).toBe(0);
-  });
-
-  it('settles two hosts who gave way to each other at once on the lower id of the two', () => {
-    // a and b host a guest each; each hears the other's guest but not its own yet, so each counts the other as
-    // followed by more, and follows them
-    const crossed = (me: string, other: string, othersGuest: string) => {
-      const hub = new LoopbackHub(),
-        session = new Session({
-          transport: hub.join(me),
-          clock: () => 0,
-          local: () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
-          carrier: () => null,
-          drawnAt: () => {},
-          remotes: { show: () => {}, remove: () => {} },
-          cars: {
-            cars: [],
-            seeded: [],
-            seededAt: [],
-            replacementOf: () => null,
-            canSell: () => true,
-            driven: () => null,
-            look: () => look,
-            modelOf: () => null,
-            replaces: () => true,
-            setReplaceable: () => {},
-            addCar: () => {
-              throw new Error('no car is made here');
-            },
-            removeCar: () => {},
-            rebuilt: () => {},
-            placeCar: () => {},
-            placeAfterSteps: () => {},
-            lostCar: () => {},
-          },
-        }),
-        from = (id: string, host: string) => hub.join(id).send({ host }, true);
-      from(othersGuest, other);
-      from(other, other);
-      hub.advance(1);
-      expect(session.hosting).toBe(false); // gave way
-      from(other, me); // and the other gave way to this one
-      hub.advance(2);
-      return session.hosting;
-    };
-    expect(crossed('a', 'b', 'c')).toBe(true);
-    expect(crossed('b', 'a', 'd')).toBe(false);
   });
 
   it('drops what is not a whole message with real numbers and a known car type', () => {
@@ -753,42 +793,40 @@ describe('Session over the loopback connector', () => {
         lostCar: () => {},
       },
     });
-    const host = 'bad',
-      snap = { t: 1, x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null },
+    const snap = { t: 1, x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null },
       car = { id: 'x', dmg: 0, look: { type: 'tank', model: null, color: '#000' } },
       rest = { id: 'p0', x: 0, z: 0, h: 0, dmg: 0, look, gone: false };
     for (const m of [
       null,
       'hello',
-      { snap }, // whose word they follow is missing
-      { host, snap: { ...snap, x: 'far' } },
-      { host, snap: { ...snap, z: null } }, // what NaN and Infinity become on the wire
-      { host, snap: { ...snap, car } },
-      { host, snap: { ...snap, car: { ...car, look: { ...look, type: 'constructor' } } } },
-      { host, cars: 'all of them' },
-      { host, cars: [{ ...rest, look: { ...look, type: 'tank' } }] },
+      { snap: { ...snap, x: 'far' } },
+      { snap: { ...snap, z: null } }, // what NaN and Infinity become on the wire
+      { snap: { ...snap, car } },
+      { snap: { ...snap, car: { ...car, look: { ...look, type: 'constructor' } } } },
+      { cars: 'all of them' },
+      { cars: [{ ...rest, look: { ...look, type: 'tank' } }] },
       // a toy (lab rc), which a player without the lab has no model for
-      { host, snap: { ...snap, car: { ...car, look: { ...look, type: 'rc' } } } },
+      { snap: { ...snap, car: { ...car, look: { ...look, type: 'rc' } } } },
       // numbers that would overflow the blending or speed a car up
-      { host, snap: { ...snap, x: 1e308 } },
-      { host, snap: { ...snap, v: 9000 } },
-      { host, snap: { ...snap, car: { ...car, look, dmg: -50 } } },
+      { snap: { ...snap, x: 1e308 } },
+      { snap: { ...snap, v: 9000 } },
+      { snap: { ...snap, car: { ...car, look, dmg: -50 } } },
       // a look that would make a new car geometry for every message, or a type that only looks like one
-      { host, snap: { ...snap, car: { ...car, look: { ...look, color: 'rgb(1,2,3)' } } } },
-      { host, snap: { ...snap, car: { ...car, look: { ...look, type: ['volvo'] } } } },
+      { snap: { ...snap, car: { ...car, look: { ...look, color: 'rgb(1,2,3)' } } } },
+      { snap: { ...snap, car: { ...car, look: { ...look, type: ['volvo'] } } } },
       // flags that aren't true or false: a car said to be sold that way would be taken out of the game
-      { host, snap: { ...snap, hidden: 'yes' } },
+      { snap: { ...snap, hidden: 'yes' } },
       // a place on a car far off it, or no place at all
-      { host, snap: { ...snap, on: { id: 'p0', x: 1e6, z: 0, y: 0, h: 0 } } },
-      { host, snap: { ...snap, on: 'roof' } },
-      { host, snap, cars: [{ ...rest, gone: 1 }] },
-      { host, snap, cars: [{ ...rest, gone: 'x' }] },
+      { snap: { ...snap, on: { id: 'p0', x: 1e6, z: 0, y: 0, h: 0 } } },
+      { snap: { ...snap, on: 'roof' } },
+      { snap, cars: [{ ...rest, gone: 1 }] },
+      { snap, cars: [{ ...rest, gone: 'x' }] },
       // requests and tables that aren't counted or paired as they should be
-      { host, snap, enter: { seq: -1, car: { ...car, look }, x: 0, z: 0, h: 0 } },
-      { host, snap, enter: { seq: 0.5, car: { ...car, look }, x: 0, z: 0, h: 0 } },
-      { host, snap, exit: { seq: 1, rest: { ...rest, gone: 'no' } } },
-      { host, snap, drivers: { table: [['p0']], settled: [] } },
-      { host, snap, drivers: { table: [], settled: [['me', 'one']] } },
+      { snap, enter: { seq: -1, car: { ...car, look }, x: 0, z: 0, h: 0 } },
+      { snap, enter: { seq: 0.5, car: { ...car, look }, x: 0, z: 0, h: 0 } },
+      { snap, exit: { seq: 1, rest: { ...rest, gone: 'no' } } },
+      { snap, drivers: { table: [['p0']], settled: [] } },
+      { snap, drivers: { table: [], settled: [['me', 'one']] } },
     ])
       bad.send(m, true);
     hub.advance(1);
@@ -809,7 +847,7 @@ describe('Session over the loopback connector', () => {
       const still = { z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null };
       for (let i = 0; i < n; i++) {
         x++;
-        flooder.send({ host: 'a', snap: { ...still, x: x / 100, t: x } }, true);
+        flooder.send({ snap: { ...still, x: x / 100, t: x } }, true);
       }
     };
     flood(200); // the whole of a burst's allowance, at once
@@ -837,5 +875,77 @@ describe('Session over the loopback connector', () => {
     expect(a.p.lost + b.p.lost).toBe(0);
     expect(a.session.hosting).toBe(true);
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  // Each guest keeps within the rate the relay lets a player send at. What the host answers mustn't pass it, or the
+  // relay cuts the host off and the room ends
+  it.each([
+    ['taking and selling a new car with every message', { sells: true, handsOver: 0 }],
+    ['leaving new cars, and handing over ten with every message', { sells: false, handsOver: 10 }],
+  ])('answers a full room of guests, all but two %s, within the relay’s rate', (_name, { sells, handsOver }) => {
+    const ANSWER_MS = 1000;
+    const { hub, join, run } = room(),
+      host = join('m'),
+      honest = join('z'),
+      watcher = join('y'), // hears of it only from the host
+      cheats = Array.from({ length: MAX_ROOM - 3 }, (_, i) => hub.join('c' + i)),
+      rate = new MessageRate(0),
+      send = host.transport.send;
+    let now = 0,
+      sent = 0,
+      over = 0;
+    host.transport.send = (m, reliable) => {
+      sent++;
+      if (rate.take(now) !== RateVerdict.PASS) over++;
+      if (tooBig(JSON.stringify(m))) over++;
+      send(m, reliable);
+    };
+    run(500);
+    const snap = { x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null };
+    let n = 0;
+    const attack = (id: string) => {
+      const long = '\u0001'.repeat(65), // the longest names a session takes: six bytes a character as JSON
+        car = { id: long + id + n, dmg: 0, look: { ...look, model: long } },
+        at = { x: 0, z: 0, h: 0 },
+        rest = { ...car, ...at, gone: sells };
+      return {
+        cars: Array.from({ length: handsOver }, (_, i) => ({ ...rest, id: rest.id + '.' + i })),
+        enter: { seq: 2 * n, car, ...at },
+        exit: { seq: 2 * n + 1, rest },
+      };
+    };
+    const flood = () => {
+      now += 10;
+      n++;
+      // 100 a second each; and every 4 s each goes quiet for long enough to be let go, and is welcomed again
+      cheats.forEach((c, i) => {
+        if ((now + i * 100) % 8000 < 4000) c.send({ snap: { ...snap, t: now }, ...attack('c' + i) }, true);
+      });
+    };
+    run(5000, flood, 10);
+    const [car, sold] = honest.cars,
+      seen = [host, watcher].map(p => p.cars[0]);
+    for (let i = 0; i < 2; i++) {
+      honest.getIn(car);
+      run(ANSWER_MS, flood, 10);
+      expect(honest.p.driven).toBe(car);
+      expect(seen.map(c => c.mode)).toEqual(['remote', 'remote']);
+      car.x += 5;
+      run(200, flood, 10);
+      honest.getOut();
+      run(ANSWER_MS, flood, 10);
+      expect(seen.map(c => c.mode)).toEqual(['idle', 'idle']);
+      expect(seen.map(c => c.x)).toEqual([car.x, car.x]);
+    }
+    const shared = [host, watcher].map(p => p.cars[1]);
+    honest.getIn(sold);
+    run(ANSWER_MS, flood, 10);
+    honest.cars.splice(honest.cars.indexOf(sold), 1);
+    honest.getOut();
+    run(ANSWER_MS, flood, 10);
+    expect([host, watcher].map((p, i) => p.cars.includes(shared[i]))).toEqual([false, false]);
+    expect(honest.p.lost).toBe(0);
+    expect(over).toBe(0);
+    expect(sent / (now / 1000)).toBeLessThan(50); // a second, against the relay's 100
   });
 });

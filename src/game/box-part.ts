@@ -12,6 +12,16 @@ export const TaperTo = {
 } as const;
 export type TaperTo = (typeof TaperTo)[keyof typeof TaperTo];
 
+/** The axis each tip face is across (0, 1, 2 for x, y, z) and which way along it (1 or −1). */
+export const TAPER_AXIS: Record<TaperTo, readonly [axis: number, sign: number]> = {
+  [TaperTo.X_PLUS]: [0, 1],
+  [TaperTo.X_MINUS]: [0, -1],
+  [TaperTo.UP]: [1, 1],
+  [TaperTo.DOWN]: [1, -1],
+  [TaperTo.Z_PLUS]: [2, 1],
+  [TaperTo.Z_MINUS]: [2, -1],
+};
+
 /**
  * A box narrowed towards one face, its tip, and that face shifted: a tuft of fur, a brow, a beard, still a box's 8
  * corners and 12 triangles, so it costs what a box does and the ink outlines it as one shape. `tip` is the tip face's
@@ -52,5 +62,55 @@ export function mirroredTaper(t: Taper): Taper {
     to: MIRRORED_TO[t.to],
     tip: t.tip,
     ...(t.lean && { lean: [-t.lean[0], t.lean[1], t.lean[2]] as const }),
+  };
+}
+
+/** A box made from another, `q` from slots 0–6 of one, given that one's taper, if it had one. Generic, so a box whose
+ * colour slot is narrower than a string (render/person-body.ts's BodyBox) stays that type. */
+export function withTaper<Q extends readonly [number, number, number, number, number, number, string, Taper?]>(
+  q: Q,
+  taper: Taper | undefined,
+): Q {
+  return taper ? ([...q.slice(0, 7), taper] as unknown as Q) : q;
+}
+
+const TURNED_TO: Record<TaperTo, TaperTo> = {
+  [TaperTo.X_PLUS]: TaperTo.X_MINUS,
+  [TaperTo.X_MINUS]: TaperTo.X_PLUS,
+  [TaperTo.UP]: TaperTo.UP,
+  [TaperTo.DOWN]: TaperTo.DOWN,
+  [TaperTo.Z_PLUS]: TaperTo.Z_MINUS,
+  [TaperTo.Z_MINUS]: TaperTo.Z_PLUS,
+};
+
+/** A taper on a box turned half round the vertical, (x, z) to (−x, −z), as a draft facing +z is turned to face −z:
+ * pointing the other way along x and z, and leaning the other way along both. */
+export function turnedTaper(t: Taper): Taper {
+  return {
+    to: TURNED_TO[t.to],
+    tip: t.tip,
+    ...(t.lean && { lean: [-t.lean[0], t.lean[1], -t.lean[2]] as const }),
+  };
+}
+
+/** Where a quarter turn with `side` 1 points each face: (x, z) to (z, −x). With −1, the other way: (x, z) to (−z, x). */
+const QUARTER_TO: Record<TaperTo, TaperTo> = {
+  [TaperTo.X_PLUS]: TaperTo.Z_MINUS,
+  [TaperTo.X_MINUS]: TaperTo.Z_PLUS,
+  [TaperTo.UP]: TaperTo.UP,
+  [TaperTo.DOWN]: TaperTo.DOWN,
+  [TaperTo.Z_PLUS]: TaperTo.X_PLUS,
+  [TaperTo.Z_MINUS]: TaperTo.X_MINUS,
+};
+
+/** A taper on a box turned a quarter round the vertical, its centre (x, z) to (`side`·z, −`side`·x) and its x and z sizes
+ * swapped: pointing and leaning along the other axis, and its tip's two shares swapped, as the sizes are (whichever axis
+ * it points along, the two across it trade places). */
+export function quarterTurnedTaper(t: Taper, side: 1 | -1): Taper {
+  const to = side > 0 ? QUARTER_TO[t.to] : TURNED_TO[QUARTER_TO[t.to]];
+  return {
+    to,
+    tip: [t.tip[1], t.tip[0]],
+    ...(t.lean && { lean: [side * t.lean[2], t.lean[1], -side * t.lean[0]] as const }),
   };
 }

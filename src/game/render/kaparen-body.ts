@@ -5,6 +5,7 @@
 // the bike's pose (bike-rider.ts) is measured on those joints.
 import * as THREE from 'three';
 import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
+import { mirroredTaper, turnedTaper, withTaper } from '#game/box-part';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { blob, blobParts, boxGeo, type Person, paintMat } from './models';
@@ -41,7 +42,10 @@ export function jollyRoger(x: number, y: number, z: number, w: number, dir: 1 | 
     ...[-1, 1].map((s): BodyBox => [0.035 * k, 0.07 * k, plate, x + s * 0.15 * k, y - 0.11 * k, at(0.002), BONE]), // knuckled
   ];
 }
-const mirrored = (b: BodyBox): BodyBox[] => [b, [b[0], b[1], b[2], -b[3], b[4], b[5], b[6]]];
+const mirrored = (b: BodyBox): BodyBox[] => [
+  b,
+  withTaper([b[0], b[1], b[2], -b[3], b[4], b[5], b[6]], b[7] && mirroredTaper(b[7])),
+];
 
 // The rifle upright on his back, muzzle up behind his right shoulder: the club's Älgstudsare, blacked over and wrapped
 // in camo strips, with a long suppressor; the walnut shows where the paint wore off, and the bolt is an antler's tine.
@@ -114,7 +118,9 @@ const LEG: BodyBox[] = [
 
 // from the drafts' facing (+z) to the game's (-z): a half turn about the vertical
 const turned = (boxes: readonly BodyBox[]): BodyBox[] =>
-  boxes.map(([sx, sy, sz, x, y, z, paint]) => [sx, sy, sz, -x, y, -z, paint]);
+  boxes.map(([sx, sy, sz, x, y, z, paint, taper]) =>
+    withTaper([sx, sy, sz, -x, y, -z, paint], taper && turnedTaper(taper)),
+  );
 
 /** Kaparen as a body plan: his parts on the box person's pivots (BOX_PERSON), facing -z. */
 export const KAPAREN: BodyPlan = [

@@ -60,7 +60,9 @@ const TRAIL_GAP_M = 0.5, // a ball about this far apart along the way: one a fra
   TRAIL_PER_STEP = 6, // at most this many for one stretch, however long a slow frame made it
   TRAILS_MAX = 128, // at once; the oldest goes first
   TRAIL_S = 0.3, // each shrinks away in this long
-  TRAIL_K = 0.6; // starting at this share of the pea's radius
+  TRAIL_K = 0.6, // starting at this share of the pea's radius
+  TRAIL_BRIGHT_K = 0.85, // or larger, on the new line a pea locked onto off a bounce (at 1 the newest dot pokes through the pea),
+  TRAIL_BRIGHT_PALE = 0.75; // and paled further, towards white: lighter, whatever its hue
 const ARC_MAX = 64, // dots in a throw's arc
   ARC_DOT_M = 0.045;
 /** How a gun model sits in the hand (ShotFx.lookGun). */
@@ -223,6 +225,7 @@ export class ShotFx {
   // a colour as the renderer wants it, worked out once: the shots in the air ask every frame
   private readonly colours = new ColourCache();
   private readonly paled = new Map<string, THREE.Color>(); // puff colours, by the ammo colour they pale
+  private readonly brightened = new Map<string, THREE.Color>(); // a re-locked pea's trail colours, likewise
   private readonly stuck: THREE.Mesh[] = [];
   private readonly stuckMax: number;
   private readonly fov: number; // the camera's usual field of view
@@ -348,11 +351,15 @@ export class ShotFx {
   }
 
   // a colour paled towards white for a puff, mixed as written (sRGB) and then converted: mixed in linear, white took over
-  private pale(colour: string) {
-    let c = this.paled.get(colour);
+  // `bright`: paled further, for a re-locked pea's trail
+  private pale(colour: string, bright = false) {
+    const cache = bright ? this.brightened : this.paled;
+    let c = cache.get(colour);
     if (!c) {
-      c = new THREE.Color(colour).lerp(_c.setRGB(1, 1, 1), PUFF_PALE).convertSRGBToLinear();
-      this.paled.set(colour, c);
+      c = new THREE.Color(colour)
+        .lerp(_c.setRGB(1, 1, 1), bright ? TRAIL_BRIGHT_PALE : PUFF_PALE)
+        .convertSRGBToLinear();
+      cache.set(colour, c);
     }
     return c;
   }
@@ -576,16 +583,28 @@ export class ShotFx {
   /**
    * Drops a homing pea's trail along the stretch it flew this frame, from (x0, y0, z0) to (x1, y1, z1): balls a little
    * smaller than its `radiusM`, in its `colour` paled. The last sits where it got to, inside it until it flies on.
+   * `bright`: just after it locked onto a new target off a bounce, as big as the pea and paler still, so the new line
+   * stands out from the one it came in on and reads as the same pea, by size and lightness, not by hue.
    */
-  trail(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, radiusM: number, colour: string) {
+  trail(
+    x0: number,
+    y0: number,
+    z0: number,
+    x1: number,
+    y1: number,
+    z1: number,
+    radiusM: number,
+    colour: string,
+    bright = false,
+  ) {
     const n = trailDots(Math.hypot(x1 - x0, y1 - y0, z1 - z0)),
-      pale = this.pale(colour);
+      pale = this.pale(colour, bright);
     for (let i = 1; i <= n; i++) {
       const t = i / n,
         e = this.trailPool[this.nextTrailDot];
       this.nextTrailDot = (this.nextTrailDot + 1) % TRAILS_MAX;
       e.at.set(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t);
-      e.radiusM = radiusM * TRAIL_K;
+      e.radiusM = radiusM * (bright ? TRAIL_BRIGHT_K : TRAIL_K);
       e.colour.copy(pale);
       e.leftS = TRAIL_S;
     }

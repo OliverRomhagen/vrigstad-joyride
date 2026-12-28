@@ -86,6 +86,7 @@ import {
   type Shooter,
   stepRecoil,
 } from './sim/recoil';
+import { NOISE_RADIUS_M, NoiseKind, NoiseSource, type Noises } from './sim/senses';
 import { countsForBest } from './sim/shooting-gallery';
 import { fellsTarget, TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
@@ -95,10 +96,12 @@ import {
   assistTarget,
   BURST_GAP_S,
   blastPush,
+  firesShot,
   fitWeapon,
   flightPath,
   gunAt,
   HitKind,
+  heardAsShot,
   knocksDown,
   muzzleAboveFeetM,
   newHit,
@@ -153,6 +156,7 @@ const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
 const TARGET_UP_M = 1; // the soft lock aims this far above its target's feet
 const TRAIL_FROM_M = 1; // a homing pea's trail starts this far along its way
+const RELOCK_TRAIL_M = 1.5; // and is drawn bright this far on from a bounce that locked it onto a new target
 // weapons only their own character holds (PickadollDeps.ownWeapons)
 const OWN_WEAPONS: ReadonlySet<WeaponId> = new Set([WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
 const LINE_TIE_M = 1.2, // Entrahaken's line pulls on him this high above his feet: his hands, up the line
@@ -353,6 +357,7 @@ type FlyingShot = Shot & {
   fromToy: boolean;
   hitsPlanes: boolean; // yours, from your RC plane's guns: only those count as hits on another player's plane (toyShotHits)
   isTracer: boolean; // yours, fired in first person from the gun drawn before your eyes (FP_TRACER_S)
+  reLitM?: number; // a homing pea's bright trail left to draw, since it locked onto a new target off a bounce (m)
   hurtsYouHp?: number; // not yours, and it hits you (an arena bot's, fireAtYou): the health a hit takes (HP); 0 or none for every other
 };
 
@@ -454,7 +459,10 @@ export interface PickadollDeps {
    */
   gunLook?(weapon: WeaponId | null, build?: GunBuild): GunLook | null;
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
-  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile'>; // what firing, landing and hitting sound like (#512)
+  sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile' | 'relock'>; // what firing, landing and hitting sound like (#512)
+  noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
+  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (lab witnesses, #34) */
+  shotFired?(heard: boolean): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -1708,13 +1716,15 @@ export class Pickadoll {
         (s.homing || shotsHome(s.weapon)) &&
         s.lifeS * Math.hypot(s.vx, s.vy, s.vz) > TRAIL_FROM_M
       ) {
-        const to = step === ShotStep.HIT ? this.hit : s;
-        fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s));
+        const to = step === ShotStep.HIT ? this.hit : s,
+          litM = s.reLitM ?? 0;
+        fx.trail(x, y, z, to.x, to.y, to.z, this.radiusOf(s), this.flightColourOf(s), litM > 0);
+        if (litM > 0) s.reLitM = Math.max(0, litM - Math.hypot(to.x - x, to.y - y, to.z - z));
       }
       // your RC plane's shot, through another player's plane on its way: it is taken there, and lands nowhere else
       if (s.hitsPlanes && s.isMine && step !== ShotStep.GONE && this.toyShotHit(s, x, y, z, step === ShotStep.HIT)) {
         if (s.burnS !== undefined) this.g.sounds.missile(s, false); // its motor goes with it
-        s.homing = s.burnS = s.flare = undefined; // a missile's or its shard's: the next to fire it has its own look
+        s.homing = s.burnS = s.flare = s.reLitM = undefined; // a missile's or its shard's: the next to fire it has its own look
         s.isShard = false;
         this.spareShots.push(s);
         this.shots[i] = this.shots[this.shots.length - 1];
@@ -1742,6 +1752,12 @@ export class Pickadoll {
       } else if (step === ShotStep.HIT) {
         const hit = this.hit;
         this.land(s, hit);
+        // the pea locked onto a new target off this bounce: a glint over its ting, and its new line drawn bright, so it
+        // reads as the same pea curving away, not a second shot. Not a missile's, which homes by its own flight
+        if (hit.reLocked && !s.homing) {
+          this.g.sounds.relock(hit.x, hit.y, hit.z);
+          s.reLitM = RELOCK_TRAIL_M;
+        } else if (hit.fliesOn) s.reLitM = undefined; // a later bounce that keeps its line ends the bright stretch
         if (hit.fliesOn) continue; // it flies on
         const streakM = this.streakOf(s);
         if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, this.drawnRadiusOf(s), this.flightColourOf(s));
@@ -1760,7 +1776,7 @@ export class Pickadoll {
       if (!s.isMine) this.othersInAir--;
       s.flare = undefined; // the next to fire it has its weapon's look, unless it brings its own
       if (s.burnS !== undefined) this.g.sounds.missile(s, false); // a missile scattered or gone: its motor with it
-      s.homing = s.burnS = undefined; // and its weapon's flight: a missile's homing and motor are its own
+      s.homing = s.burnS = s.reLitM = undefined; // and its weapon's flight: a missile's homing and motor are its own
       s.isShard = false;
       s.hurtsYouHp = 0; // nor hurts you, unless fired at you again
       this.spareShots.push(s);
@@ -2329,6 +2345,18 @@ export class Pickadoll {
     }
     this.fired++;
     this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
+    if (firesShot(weapon)) {
+      const heard = heardAsShot(weapon);
+      if (heard)
+        this.g.noises?.raise(
+          this.muzzle.x,
+          this.muzzle.z,
+          NOISE_RADIUS_M[NoiseKind.SHOT],
+          NoiseKind.SHOT,
+          NoiseSource.PLAYER,
+        );
+      this.g.shotFired?.(heard);
+    }
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
     const kick = kickOf(weapon),
       last = this.shots[this.shots.length - 1];

@@ -1,26 +1,26 @@
 // The wanted level and the police: stars, police cars that chase you, losing them, lying low and getting caught.
 // Moved from src/game/main.ts (#177); main.ts passes in car spawning, removal and the driving model, the roads, the seeded rolls and what the HUD shows. No three.js or DOM here.
 import { clamp, wrap } from '#world/math';
-import type { RoadNetwork } from '#world/roads';
+import type { RoadNetwork, Point as RoadPoint } from '#world/roads';
+import { buildRoadGraph, nearestOnGraph, planRoute, type RoadGraph, RouteMode } from '#world/route';
 import { DRIVING, NO_FLAT } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
+import { EVADE_DIST_M, EVADE_S } from './sim/evade';
 import { RadioEvent, withRadio } from './sim/police-radio';
-import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
-import type { ClearLine, Noises } from './sim/senses';
+import { advanceOnRoute, offRouteDistM, routeLength, steerPoint } from './sim/police-route';
+import { alertPoliceEyes, fillPoliceEye, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
+import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from './sim/senses';
 
 /** The most stars you can have: each star sends one police car. */
 export const MAX_STARS = 3;
 const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
   SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on any road
-// stay further than this from every police car for this long (s) to lose them; the stars show it after EVADE_SHOW_S. The
-// marketing page's getaway (site/src/lib/landing/chase.ts) loses them by the same rule.
-/** How far from every police car you must stay to lose them (m). */
-export const EVADE_DIST_M = 170;
-/** How long you must stay that far from them to lose them (s). */
-export const EVADE_S = 18;
+
+// stay EVADE_DIST_M from every police car for EVADE_S to lose them (sim/evade.ts); the stars show it after EVADE_SHOW_S
+export { EVADE_DIST_M, EVADE_S };
 export const EVADE_SHOW_S = 2;
 const BUST_DIST_M = 7.5,
   BUST_SPEED_MS = 2.5,
@@ -41,6 +41,30 @@ export const FOOT_REACH_M = 2.9;
 // when the safehouse timer ends the police drive off, and a car is removed once it is this far from you (m) or has been leaving this long (s), e.g. stuck
 const LEAVE_GONE_M = 260,
   LEAVE_MAX_S = 30;
+
+/** Further than this from where it believes you are, a working police car drives the roads to you instead of straight at you; within it, it makes straight for you as before (the last stretch). */
+export const ROAD_FOLLOW_M = 60;
+const REPLAN_S = 1.5, // at most one re-plan per car per this many seconds
+  REPLAN_MOVE_M = 25, // re-plan early if the aim moved at least this far since the plan (m)
+  OFF_ROUTE_M = 18, // or if the car is at least this far off its planned line (m)
+  ROAD_NEAR_M = 30, // off-road and no road this near: no route to take (m)
+  LOOK_AHEAD_M = 12, // how far along the planned line the car steers (m)
+  DETOUR_RATIO = 1.6, // road way this much longer than the straight line, with nothing solid between, is cut across
+  DETOUR_DROP_RATIO = 1.4, // a car already cutting across keeps to it down to this ratio, so it doesn't flip at 1.6
+  // a car that has left the road for the straight line stays straight until this far out, and one on the route holds it
+  // until this far in; the band stops it flipping between the two each step
+  ROAD_FOLLOW_BAND_M = 10;
+
+/** A police car's road route to where it believes you are, and the throttle on re-planning it. */
+interface ChasePlan {
+  line: RoadPoint[]; // [from, ...road vertices, aim]; empty when there is no route to take
+  toX: number; // the aim point this line was planned to
+  toZ: number;
+  cooldown: number; // seconds until the next re-plan is allowed
+  seg: number; // index of the next unreached vertex on line
+  onRoute: boolean; // last step steered along line (for the ROAD_FOLLOW_M hysteresis)
+  cut: boolean; // the open-shortcut verdict, judged once per re-plan: the walk over the building grid is too dear per step
+}
 
 type Point = { x: number; z: number };
 /** A police car, as the chase sees it. `rev` > 0 while it backs out, steering `revSteer`; `stuck` is how long it has been stuck (s); `dmg` is its damage (health.ts). */
@@ -71,8 +95,16 @@ export interface WantedSight {
   /** the line-of-sight ray: required, so sight can't go through walls by leaving it out */
   clearLine: ClearLine;
   /** the step's noises, once something raises them */
-  noises?: Pick<Noises, 'clearestHeard'>;
+  noises?: Pick<Noises, 'clearestHeard' | 'newestSerial'>;
+  /** the road or terrain at (x, z) (m): what a police car's eye and you stand on */
+  groundAt(x: number, z: number): number;
+  /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  readonly targetLift: number;
 }
+
+// what a police car looks from and at, filled for each car each step
+const _eye = newEye(),
+  _target = newSightTarget();
 
 /** What the wanted level reads from the rest of the game. The getter is read when used, so main.ts can declare it later. */
 export interface WantedDeps {
@@ -91,6 +123,8 @@ export interface WantedDeps {
   readonly raggar?: number; // the Raggarpoäng of the car you drive, 0 on foot: the police recognise a loud car quicker
   readonly sight?: WantedSight; // the police see you instead of knowing where you are; without it they always know
   radio?(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts); without it the police say nothing
+  /** true when the straight line from (ax, az) to (bx, bz) crosses no solid wall or building; without it the open-shortcut rule is never taken */
+  openLine?(ax: number, az: number, bx: number, bz: number): boolean;
 }
 
 /** The radio's moment for a star that brought the stars to `stars`: at three, every further star is the third's. */
@@ -104,7 +138,14 @@ export class Wanted {
   evade = 0; // time out of reach of every police car (s)
   bust = 0; // time with a police car on you while you're slow or on foot (s); it drains when you get going
   private readonly eyesByCar = new WeakMap<PoliceCar, PoliceEyes>(); // with `sight`: what each police car perceives of you
+  private readonly plans = new WeakMap<PoliceCar, ChasePlan>(); // each car's road route to where it believes you are
+  private graph: RoadGraph | null = null; // the streets-only DRIVE graph, built the first time a car needs a route
+  private readonly steerOut = { x: 0, z: 0 }; // steerPoint's result, reused so a frame allocates nothing
   private callIn = false; // a star was set: the next update tells every police car where you are, as the radio would
+  // where the last call said the crime was, while `toldAt` is set (a witness's call, lab witnesses): what the radio tells
+  // the police, in place of where you are
+  private readonly told = { x: 0, z: 0 };
+  private toldAt = false;
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
@@ -116,11 +157,19 @@ export class Wanted {
     this.g = g;
   }
 
-  /** A star, with `msg` saying why; the radio answers it with the line for the stars reached, or for `radio` when given. */
-  addStar(msg?: string, radio?: RadioEvent) {
+  /**
+   * A star, with `msg` saying why; the radio answers it with the line for the stars reached, or for `radio` when given.
+   * `at` is where a witness's call said it happened: with `sight`, the police are sent there rather than to you.
+   */
+  addStar(msg?: string, radio?: RadioEvent, at?: Point) {
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
     this.callIn = true;
+    this.toldAt = at !== undefined;
+    if (at) {
+      this.told.x = at.x;
+      this.told.z = at.z;
+    }
     this.recall();
     this.g.drawStars();
     if (msg) this.say(msg, radio ?? starEvent(this.stars));
@@ -170,6 +219,7 @@ export class Wanted {
       if (outOfChase(car)) i++;
       else {
         this.police.push(car);
+        this.plans.delete(car); // its route is from before it drove off
         this.leaving.splice(i, 1);
         live++;
       }
@@ -194,6 +244,7 @@ export class Wanted {
 
   private resetStars() {
     this.decoyS = 0;
+    this.toldAt = false;
     this.stars = 0;
     this.evade = 0;
     this.bust = 0;
@@ -228,6 +279,7 @@ export class Wanted {
     this.stars = n;
     this.evade = this.bust = 0;
     this.callIn = true;
+    this.toldAt = false;
     let live = this.police.filter(p => !outOfChase(p)).length;
     for (let i = this.police.length - 1; i >= 0 && live > n; i--) {
       if (outOfChase(this.police[i])) continue;
@@ -281,12 +333,13 @@ export class Wanted {
     for (const p of this.police) {
       // where it believes you are; fooled by a decoy, it steers for that instead, but brakes for you as ever, its eyes
       // keep working, and you're as far from it as you really are
-      const seen = this.aim(p, dt, target, speed, light),
-        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen);
+      const seen = this.aim(p, dt, target, speed, light, onFoot),
+        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen, !fooled && seen === target);
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
       if (seen === target) bustMd = Math.min(bustMd, d);
     }
+    this.toldAt = false; // the call's spot was for the cars told now, and those sent this step: later ones start from you
     if (md > EVADE_DIST_M) {
       this.evade += dt;
       if (this.evade > EVADE_S) {
@@ -313,19 +366,32 @@ export class Wanted {
     return true;
   }
 
-  /** Every police car learns where you are now (a star was set). */
+  /** What police car `c` perceives of you, once it has eyes (with `sight`): for the debug view. */
+  // called through SenseDebugDeps' Pick<Wanted, 'eyesFor'> (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  eyesFor(c: PoliceCar): Readonly<PoliceEyes> | undefined {
+    return this.eyesByCar.get(c);
+  }
+
+  /** Every police car learns where you are now, or where the call said the crime was (a star was set). */
   private tellWhere(T: Point) {
     this.callIn = false;
     if (!this.g.sight) return;
-    for (const p of this.police) alertPoliceEyes(this.eyesOf(p, T), T.x, T.z);
+    const at = this.toldAt ? this.told : T;
+    for (const p of this.police) {
+      const eyes = this.eyesOf(p, T);
+      if (this.toldAt && eyes.noticed) continue; // a car that sees you keeps to you, not to where a call says it happened
+      alertPoliceEyes(eyes, at.x, at.z);
+    }
   }
 
-  /** Car `c`'s eyes; a car without them yet was sent after you, so it starts out knowing where you are. */
+  /** Car `c`'s eyes; a car without them yet was sent after you, so it starts out knowing where you are, or the call's spot. */
   private eyesOf(c: PoliceCar, T: Point) {
     let eyes = this.eyesByCar.get(c);
     if (!eyes) {
       eyes = newPoliceEyes();
-      alertPoliceEyes(eyes, T.x, T.z);
+      const at = this.toldAt ? this.told : T;
+      alertPoliceEyes(eyes, at.x, at.z);
       this.eyesByCar.set(c, eyes);
     }
     return eyes;
@@ -335,11 +401,27 @@ export class Wanted {
    * Where police car `c` believes you are: with `sight`, you while it sees you, else where it last saw (or heard) you;
    * without it, always you. You move at `speed` (m/s), lit `light` (sight's lightAt where you stand).
    */
-  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number): Point {
+  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number, onFoot: boolean): Point {
     const sight = this.g.sight;
     if (!sight || outOfChase(c)) return T;
     const eyes = this.eyesOf(c, T);
-    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine, this.g.raggar ?? 0);
+    fillPoliceEye(_eye, c, sight.groundAt(c.x, c.z));
+    _target.x = T.x;
+    _target.z = T.z;
+    _target.baseY = sight.groundAt(T.x, T.z) + sight.targetLift;
+    _target.pose = onFoot ? SightPose.STANDING : SightPose.IN_CAR;
+    stepPoliceEyes(
+      eyes,
+      _eye,
+      _target,
+      speed,
+      light,
+      sight.dark,
+      dt,
+      sight.noises ?? null,
+      sight.clearLine,
+      this.g.raggar ?? 0,
+    );
     return eyes.noticed ? T : eyes.mem;
   }
 
@@ -381,18 +463,21 @@ export class Wanted {
   /**
    * Drives one police car towards the target, moving at `tv` (m/s), or towards `aim` (where it believes you are: your
    * last known position, or a decoy), which it treats as someone standing still on foot, while still braking for the
-   * target; returns its distance from the target (m).
+   * target; returns its distance from the target (m). `seen`: it has you in sight (aim is you).
    */
-  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean, aim: Point = T) {
+  private chase(c: PoliceCar, dt: number, T: Point, tv: number, onFoot: boolean, aim: Point = T, seen = aim === T) {
     const d = Math.hypot(T.x - c.x, T.z - c.z),
       fooled = aim !== T,
-      dx = aim.x - c.x,
-      dz = aim.z - c.z,
-      ad = Math.hypot(dx, dz);
+      ad = Math.hypot(aim.x - c.x, aim.z - c.z);
     if (outOfChase(c)) {
       this.g.drive(c, 0, 0, false, dt);
       return d;
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()
+    // far from where it believes you are it steers along the roads to that spot; close, reversed or with no road route
+    // it steers straight at it, as before
+    const steerAt = c.rev <= 0 ? (this.routeTarget(c, dt, aim, seen, ad) ?? aim) : aim,
+      dx = steerAt.x - c.x,
+      dz = steerAt.z - c.z;
     // the stuck test is counted only away from you: on foot out of bust range, in a car outside the stop distance
     const { thr, steer, reversing } = this.steering(
       c,
@@ -413,6 +498,80 @@ export class Wanted {
     }
     this.g.drive(c, throttle, steer, brake, dt);
     return d;
+  }
+
+  /**
+   * The point on a car's planned road route to steer at, or null to steer straight at `aim`: straight when close and
+   * seeing you, or when there is no road route to take (off-road with no road near, or `planRoute` gives none).
+   * Re-plans at most once per REPLAN_S, and only when the aim has moved REPLAN_MOVE_M or the car has strayed
+   * OFF_ROUTE_M from its planned line.
+   */
+  private routeTarget(
+    c: PoliceCar,
+    dt: number,
+    aim: Point,
+    seen: boolean,
+    ad: number,
+  ): { x: number; z: number } | null {
+    let plan = this.plans.get(c);
+    if (!plan) {
+      // a random starting phase spreads the first Dijkstra of several cars over a step or two
+      plan = { line: [], toX: 0, toZ: 0, cooldown: this.g.rnd() * REPLAN_S, seg: 1, onRoute: false, cut: false };
+      this.plans.set(c, plan);
+    }
+    if (plan.cooldown > 0) plan.cooldown -= dt;
+    // close and seeing you: leave the road for the last stretch; a car already on the route holds it through a band
+    if (seen && ad <= (plan.onRoute ? ROAD_FOLLOW_M - ROAD_FOLLOW_BAND_M : ROAD_FOLLOW_M)) {
+      plan.onRoute = false;
+      return null;
+    }
+    if (
+      plan.cooldown <= 0 &&
+      (plan.line.length < 2 ||
+        Math.hypot(aim.x - plan.toX, aim.z - plan.toZ) >= REPLAN_MOVE_M ||
+        offRouteDistM(plan.line, c.x, c.z) >= OFF_ROUTE_M)
+    )
+      this.replan(c, plan, aim);
+    if (plan.line.length < 2) {
+      plan.onRoute = false;
+      return null;
+    }
+    // the road way much longer than the straight line, with nothing solid between: cut across instead, all the way in,
+    // so a car going for where it last saw you doesn't turn back to the road at ROAD_FOLLOW_M and stray off it again
+    if (plan.cut) {
+      plan.onRoute = false;
+      return null;
+    }
+    plan.seg = advanceOnRoute(plan.line, plan.seg, c.x, c.z);
+    steerPoint(plan.line, plan.seg, c.x, c.z, LOOK_AHEAD_M, this.steerOut);
+    plan.onRoute = true;
+    return this.steerOut;
+  }
+
+  /** Plans `plan`'s line from `c` to `aim` along the streets, leaving it empty when no road route reaches `aim`. */
+  private replan(c: PoliceCar, plan: ChasePlan, aim: Point) {
+    plan.cooldown = REPLAN_S;
+    plan.toX = aim.x;
+    plan.toZ = aim.z;
+    plan.seg = 1;
+    plan.line.length = 0;
+    const wasCut = plan.cut;
+    plan.cut = false;
+    this.graph ??= buildRoadGraph(this.g.roads.lines, RouteMode.DRIVE);
+    const from: RoadPoint = [c.x, c.z],
+      near = nearestOnGraph(this.graph, from);
+    if (!near || Math.hypot(c.x - near.x, c.z - near.z) > ROAD_NEAR_M) return;
+    const to: RoadPoint = [aim.x, aim.z],
+      roads = planRoute(this.graph, from, to);
+    if (!roads?.length) return;
+    plan.line.push(from, [near.x, near.z]); // onto the road beside it first, not across to the road piece's far vertex
+    for (const p of roads) plan.line.push(p);
+    plan.line.push(to);
+    // judged here, where the car is at the line's start, so the whole line is what's left of it
+    plan.cut =
+      !!this.g.openLine &&
+      routeLength(plan.line) >= (wasCut ? DETOUR_DROP_RATIO : DETOUR_RATIO) * Math.hypot(aim.x - c.x, aim.z - c.z) &&
+      this.g.openLine(c.x, c.z, aim.x, aim.z);
   }
 
   /** Whether a police car `d` m from someone moving at `tv` must brake (true) or coast (false) to meet them safely; null to drive on. */
