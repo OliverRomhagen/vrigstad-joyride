@@ -1516,7 +1516,8 @@ export class StreetscapeIndex {
   private topSurface: Surface = Surface.UNKNOWN;
   /** cell (packed into one number, see cellOf) -> triangle indices */
   private readonly grid = new Map<number, number[]>();
-  private readonly lots: { p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] = [];
+  private readonly lots: { sf: Surface; p: number[]; h: number[][]; x0: number; x1: number; z0: number; z1: number }[] =
+    [];
   private readonly heightfield: Pick<Heightfield, 'heightAt'>;
   private readonly lotLift = roadLiftM(RoadClass.SERVICE);
 
@@ -1549,7 +1550,8 @@ export class StreetscapeIndex {
         }
       }
     }
-    for (const a of data.pa ?? []) this.lots.push({ p: a.p, h: a.h ?? [], ...polygonBounds(a.p) });
+    for (const a of data.pa ?? [])
+      this.lots.push({ sf: a.sf ?? Surface.ASPHALT, p: a.p, h: a.h ?? [], ...polygonBounds(a.p) });
   }
 
   /** Height of the raised strip or parking surface at (x, z), or null where there is none. */
@@ -1590,9 +1592,10 @@ export class StreetscapeIndex {
       )
         continue;
       const y = this.heightfield.heightAt(x, z) + this.lotLift;
-      if (best === null || y > best) {
+      // at the same height the later one is on top, as drawn (parkingSurfaces): Torget's walks lie on its setts
+      if (best === null || y >= best) {
         best = y;
-        this.topSurface = Surface.ASPHALT; // a car park is drawn as a service road's tarmac
+        this.topSurface = l.sf;
       }
     }
     return best;
@@ -1600,7 +1603,7 @@ export class StreetscapeIndex {
 
   /**
    * What the raised strip or car park at (x, z) is laid with: a sidewalk's paving, a verge's grass, a car park's
-   * tarmac; the top one where they overlap, as surfaceAt's height. Null where there is none.
+   * own surface, or tarmac when none is mapped; the top one where they overlap, as surfaceAt's height. Null where there is none.
    */
   laidWithAt(x: number, z: number): Surface | null {
     return this.surfaceAt(x, z) === null ? null : this.topSurface;

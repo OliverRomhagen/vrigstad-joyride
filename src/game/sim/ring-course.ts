@@ -170,7 +170,7 @@ function finishIfLast(s: CourseState, count: number, t: number, dt: number) {
 }
 
 /**
- * The first course: ten rings in a loop around Torget, starting north of the RC toys' stand (about x −7, z 27), climbing
+ * The first course: ten rings in a loop around Torget, starting across the square from the RC toys' stand (RC_STAND_SPOT), climbing
  * over the shops to the east to 40 m, coming back low from the west and ending 8 m over the square. A first layout for
  * the level designer to refine; consecutive rings are 55–120 m apart and turn gently enough for the plane at 15 m/s.
  */

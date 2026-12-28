@@ -80,6 +80,8 @@ export interface MassLook {
   boards?: boolean;
   /** walls left out, for an open shed */
   open?: readonly Side[];
+  /** hatches cut in the walls: from `s0` to `s1` along one, `y0` to `y1` over the base (m) */
+  hatches?: readonly { side: Side; s0: number; s1: number; y0: number; y1: number }[];
 }
 
 const UP: Corner = [0, 1, 0];
@@ -240,7 +242,17 @@ export class LandmarkModel {
         isGable = roof?.kind === RoofKind.GABLE && (alongU ? u1 - u0 < v1 - v0 : u1 - u0 >= v1 - v0),
         ridge = eave + (roof?.riseM ?? 0),
         mid = (s0 + s1) / 2;
-      this.quad(look.wall, w.normal, w.at(s0, foot, 0), w.at(s1, foot, 0), w.at(s1, eave, 0), w.at(s0, eave, 0));
+      // round a hatch the wall is a grid of three by three without its middle: the pieces share their corners, so the
+      // ink draws no line between them
+      const h = look.hatches?.find(o => o.side === side),
+        ss = h ? [s0, h.s0, h.s1, s1] : [s0, s1],
+        ys = h ? [foot, base + h.y0, base + h.y1, eave] : [foot, eave],
+        pieces = ss
+          .slice(1)
+          .flatMap((b, i) => ys.slice(1).map((d, j) => [ss[i], b, ys[j], d, i === 1 && j === 1] as const))
+          .filter(p => !p[4]);
+      for (const [a, b, c, d] of pieces)
+        this.quad(look.wall, w.normal, w.at(a, c, 0), w.at(b, c, 0), w.at(b, d, 0), w.at(a, d, 0));
       if (isGable)
         this.quad(
           look.gable ?? look.wall,
@@ -254,7 +266,10 @@ export class LandmarkModel {
       if (look.boards) {
         const top = eave - 0.1,
           low = base + PLINTH_M;
-        this.seam(w, [s0, low], [s1, low], [s1, top], [s0, top]);
+        for (const [a, b, c, d] of pieces) {
+          const [lo, hi] = [Math.max(c, low), Math.min(d, top)];
+          this.seam(w, [a, lo], [b, lo], [b, hi], [a, hi]);
+        }
         if (isGable) this.seam(w, [s0, top], [s1, top], [mid, ridge - 0.1], [mid, ridge - 0.1]);
       }
       if (look.corners)

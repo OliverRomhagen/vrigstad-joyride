@@ -38,6 +38,8 @@ A police car that stops next to you while you're on foot, or while your car has 
 
 Pressing R to go back to Torget with the police after you counts as giving up, and costs the same.
 
+Run out of health with nobody after you and it costs nothing: you come to outside the health centre, west of the church.
+
 ## Driving away
 
 For the keys, drifting and what a crash does to the car, see [Driving](driving.md).

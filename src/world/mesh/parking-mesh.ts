@@ -14,11 +14,14 @@ import {
   type Soup,
   type StreetscapeLayout,
 } from '#world/streetscape';
+import { worldUv } from './road-ribbons';
 import { batchByChunk, partColour, SOURCE_TINTS, STREETSCAPE_COLOURS, type StreetscapeColours } from './sidewalk-mesh';
 
 export interface ParkingMeshOptions {
   /** a vertex-coloured material, FrontSide; it stays the caller's */
   surface: THREE.Material;
+  /** the material for setts, vertex-coloured with a tile TILE_M wide; without one they wear `surface` */
+  setts?: THREE.Material;
   /** the stall lines' paint; it stays the caller's */
   markings: THREE.Material;
   colours?: StreetscapeColours;
@@ -39,14 +42,14 @@ export class ParkingMesh {
     layout: Pick<StreetscapeLayout, 'lots' | 'lotMarkings'>,
     data: Pick<WorldData, 'pa'>,
     heightfield: Pick<Heightfield, 'heightAt'> & GridLike,
-    { surface, markings, colours = STREETSCAPE_COLOURS, debugSources = false }: ParkingMeshOptions,
+    { surface, setts, markings, colours = STREETSCAPE_COLOURS, debugSources = false }: ParkingMeshOptions,
   ) {
     this.soup = parkingSurfaces(layout, data, heightfield);
     const s = this.soup;
     const linear = (srgb: number) => new THREE.Color(srgb).convertSRGBToLinear();
     const cache = new Map<string, THREE.Color>();
-    this.meshes.push(
-      ...batchByChunk(s, surface, (t, out) => {
+    const drawn = (s: Soup, material: THREE.Material) =>
+      batchByChunk(s, material, (t, out) => {
         const key = s.part[t] + ':' + s.surface[t] + ':' + s.src[t];
         let c = cache.get(key);
         if (!c) {
@@ -55,8 +58,20 @@ export class ParkingMesh {
           cache.set(key, c);
         }
         out.copy(c);
-      }),
+      });
+    const isSett = (t: number) => !!setts && !debugSources && s.surface[t] === Surface.SETTS;
+    this.meshes.push(
+      ...drawn(
+        trianglesWhere(s, t => !isSett(t)),
+        surface,
+      ),
     );
+    if (setts)
+      for (const m of drawn(trianglesWhere(s, isSett), setts)) {
+        const uv = worldUv(m.geometry.getAttribute('position').array, m.position.x, m.position.z);
+        m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        this.meshes.push(m);
+      }
     for (const m of batchByChunk(layout.lotMarkings, markings, null)) {
       m.renderOrder = 9;
       this.meshes.push(m);
@@ -66,6 +81,17 @@ export class ParkingMesh {
   dispose() {
     for (const mesh of this.meshes) mesh.geometry.dispose();
   }
+}
+
+function trianglesWhere(s: Soup, keep: (t: number) => boolean): Soup {
+  const of = <T>(list: readonly T[]) => list.filter((_, t) => keep(t));
+  return {
+    pos: s.pos.filter((_, i) => keep(Math.floor(i / 9))),
+    part: of(s.part),
+    src: of(s.src),
+    surface: of(s.surface),
+    tone: of(s.tone),
+  };
 }
 
 /** An area's surface as flat triangles [x, z × 3, ...], its holes left out. */

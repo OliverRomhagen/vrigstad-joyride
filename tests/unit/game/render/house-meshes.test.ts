@@ -81,6 +81,14 @@ function shellBounds(meshes: HouseMeshes, chunk: string) {
 }
 
 describe('HouseMeshes', () => {
+  it('adds nothing where every house in a chunk is left out', () => {
+    const warned = vi.spyOn(console, 'error').mockImplementation(() => {}),
+      { scene } = drawn(base(), { skip: base().map(b => ({ x: b.p[0] + 1, z: b.p[1] + 1 })) });
+    expect(scene.children).toHaveLength(0);
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
+  });
+
   it('draws every chunk with a house in it once, each house in the chunk its middle is in', () => {
     expect(WORLD_CHUNK_M).toBe(CHUNK_M);
     const { meshes, scene } = drawn(base());

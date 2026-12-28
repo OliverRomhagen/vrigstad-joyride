@@ -19,7 +19,7 @@ export interface PotatoPlayersDeps {
   scene: THREE.Scene;
   groundAt(x: number, z: number): number;
   personParts(shirt: string, pants: string, hair: string): Person;
-  ring: Point; // the kiosk's ring, where you stand to play
+  ring: Point & { turnRad: number }; // the kiosk's ring, where you stand to play, and which way the counter faces (rotation.y)
   you: THREE.Object3D; // your body as drawn, whose hands the potato sits in when it's yours
 }
 
@@ -30,7 +30,7 @@ const LOOKS: readonly [shirt: string, pants: string, hair: string][] = [
   ['#5c7a4a', '#23272b', '#c9a560'],
   ['#7a5a8a', '#3a3a3a', '#7a3f22'],
 ];
-// where each stands, as an angle round the ring from straight south (rad): a half ring on the side away from the
+// where each stands, as an angle round the ring from straight out from the counter (rad): a half ring on the side away from the
 // counter, so the kiosk is at your back and all four are in view
 const SPOT_ANGLES = [-1.2, -0.42, 0.42, 1.2];
 const SPOT_M = 2.8; // how far from the ring's centre they stand
@@ -82,7 +82,7 @@ export class PotatoPlayers {
     const { ring, groundAt } = this.g;
     for (let i = 0; i < this.bodies.length; i++) {
       const b = this.bodies[i],
-        a = SPOT_ANGLES[i];
+        a = ring.turnRad + SPOT_ANGLES[i];
       const inIt = r.playing && r.aliveByPlayer[i + 1];
       if (!inIt && !b.visible) continue; // gone home, until the next round calls them
       // where they're headed: their spot while in the round, back to their side of the square once out
@@ -120,7 +120,8 @@ export class PotatoPlayers {
     const { scene, ring, personParts } = this.g;
     this.bodies = LOOKS.map(([shirt, pants, hair], i) => {
       const b = personParts(shirt, pants, hair);
-      b.position.set(ring.x + Math.sin(SPOT_ANGLES[i]) * FROM_M, 0, ring.z + Math.cos(SPOT_ANGLES[i]) * FROM_M);
+      const a = ring.turnRad + SPOT_ANGLES[i];
+      b.position.set(ring.x + Math.sin(a) * FROM_M, 0, ring.z + Math.cos(a) * FROM_M);
       b.visible = false;
       scene.add(b);
       this.phaseByBody.push(0);
