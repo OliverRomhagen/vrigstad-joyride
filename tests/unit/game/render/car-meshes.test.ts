@@ -20,6 +20,7 @@ function meshes(
   bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null },
   sharesCarGeo: (paint: string) => boolean = () => true,
   decorate: () => void = () => {},
+  model: THREE.Object3D | null = null, // the car's detailed model, which VehicleVisuals takes off the car as it goes
 ) {
   return new CarMeshes({
     scene: new THREE.Scene(),
@@ -39,7 +40,13 @@ function meshes(
     },
     barGeo: new THREE.BufferGeometry(),
     barMat: new THREE.MeshBasicMaterial(),
-    vehicleVisuals: { sync() {}, attach() {}, dispose() {}, paint() {}, decorate } as never,
+    vehicleVisuals: {
+      sync() {},
+      attach: (c: RenderedCar) => model && c.mesh.add(model),
+      dispose: () => model?.removeFromParent(),
+      paint() {},
+      decorate,
+    } as never,
     bodyMotion: { add() {}, remove() {}, setRide() {} } as never,
     repainted: () => {},
     bike,
@@ -232,5 +239,30 @@ describe('CarMeshes and a colour mixed to order (#1044)', () => {
     c.color = '#f0e8d0'; // dark to light: dark stripes now
     m.placeCar(c);
     expect(decorate).toHaveBeenCalledOnce();
+  });
+});
+
+describe('CarMeshes and what the renderer holds for a removed car (#2149)', () => {
+  it('sends every mesh of the car its dispose event, and keeps the geometry and materials other cars share', () => {
+    const model = new THREE.Group();
+    model.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()));
+    const m = meshes(byEnd, undefined, undefined, undefined, model),
+      c = m.attach(car('polis'), 'xc70-police');
+    m.updateLamps([c], lit({ brake: 1, head: 1 }));
+    const all: THREE.Mesh[] = [],
+      freed = new Set<THREE.Object3D>(),
+      sharedGone = vi.fn();
+    c.mesh.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      all.push(o);
+      o.addEventListener('dispose', () => freed.add(o));
+      o.geometry.addEventListener('dispose', sharedGone);
+      o.material.addEventListener('dispose', sharedGone);
+    });
+    expect(all).toHaveLength(6); // the body, its blob shadow, the light bar, the rear and head lamps, and the model
+    m.detach(c);
+    expect(c.mesh.parent).toBeNull();
+    expect(freed.size).toBe(all.length);
+    expect(sharedGone).not.toHaveBeenCalled();
   });
 });

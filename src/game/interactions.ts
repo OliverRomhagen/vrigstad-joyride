@@ -20,10 +20,16 @@ export const INTERACTION_RANK = {
   BOX_SEAT: 400,
   /** steering a toy by remote (lab rc): E puts the remote down */
   REMOTE_HELD: 500,
+  /** at the range's gun bench: E puts the gun in your hand in its vise (#511) */
+  GUN_BENCH: 540,
   /** at the range's weapon table: E borrows the gun in reach, before the table's gateway in front of it */
   RANGE_TABLE: 550,
+  /** at the arena's rack, before a round runs: E takes the item in reach into your arsenal, or puts it back, before the arena's gateway */
+  ARENA_RACK: 560,
   /** on foot at a gateway (#2211): before the cats, places and cars around it */
   GATEWAY: 600,
+  /** a challenge round over in the arena: E plays it again, after the arena's own gateway, so E there still leaves */
+  ARENA_AGAIN: 620,
   /** on foot at an item lying in the village (#339): E takes it into your hands */
   PICKUP: 650,
   /** a cat in reach, when it is nearer than a place (catFirst) */

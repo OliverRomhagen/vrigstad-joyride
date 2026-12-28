@@ -7,6 +7,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { type BuildingShape, forEachBuilding } from '#world/buildings';
 import type { WorldData } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
+import { triangulate } from '#world/polygon';
 import { bodyRadius, bodyReach, type CarBody, PERSON_RADIUS_M, spineAhead, spineHalf } from './car-body';
 import { STEP_S } from './fixed-step';
 import { PHYSICS } from './physics-tunables';
@@ -20,6 +21,10 @@ type Ground = Pick<Heightfield, 'nx' | 'nz' | 'sampleCoordX' | 'sampleCoordZ' | 
 
 /** the walls reach this far below the lowest corner, so nothing slips under one on a slope (m) */
 const WALL_FOOT_M = 1;
+/** how thick a hedge stands in the sight world (m): enough that a ray along its line meets it */
+const SIGHT_WALL_THICK_M = 0.3;
+/** a hedge longer than this is boxed in pieces, each on the ground under its own middle, so it follows a slope (m) */
+const SIGHT_WALL_PIECE_M = 4;
 /** half the height of the player's capsule's straight part: with PERSON_RADIUS_M, a person 1.8 m tall (m) */
 const PLAYER_HALF_HEIGHT_M = 0.5;
 /** a car or the player that moves further than this in one step was put there, not driven: it jumps, unswept (m) */
@@ -272,6 +277,8 @@ export interface SegmentHit {
   person: PersonBody | null;
   /** the prop's index in the world's props, or -1 */
   prop: number;
+  /** the handle addBlock gave the box it met, or -1 */
+  block: number;
 }
 
 export const newSegmentHit = (): SegmentHit => ({
@@ -285,6 +292,7 @@ export const newSegmentHit = (): SegmentHit => ({
   car: null,
   person: null,
   prop: -1,
+  block: -1,
 });
 
 /** Where a prop is: its middle and its rotation as a quaternion. */
@@ -332,6 +340,14 @@ export interface PhysicsWorldOptions {
   fineGround?: readonly (readonly number[])[];
   /** the buildings, by their index in `data.b`, whose walls `solids` builds instead, such as Skroten's workshop with its door */
   passable?: readonly number[];
+  /**
+   * what only sight meets, beside the houses' roofs, which are always in it: the hedges, each a line (flat [x, z, ...])
+   * standing `heightM` over the ground. Nothing else in the game meets them: cars stop at them by their own check
+   * (BoundaryIndex), and shots pass through a hedge. A board fence isn't one: its panels are knockable props in this
+   * world already, which sight meets as it meets a parked car, and stops meeting once they are knocked down. A box
+   * stands on the run's line, the hedge's outer face, which every line through the hedge crosses
+   */
+  sightWalls?: readonly { p: readonly number[]; heightM: number }[];
 }
 
 /**
@@ -505,6 +521,9 @@ export class PhysicsWorld {
   private viewerZ = 0;
   /** which prop each joined prop's collider belongs to, by the collider's handle */
   private readonly propByCollider = new Map<number, number>();
+  /** the boxes addBlock added: each one's handle by its collider's, and its collider's by its handle */
+  private readonly blockByCollider = new Map<number, number>();
+  private readonly colliderByBlock = new Map<number, number>();
   private readonly events: InstanceType<Rapier['EventQueue']>;
   private readonly ray: InstanceType<Rapier['Ray']>;
   private readonly propCells = new Map<number, number[]>();
@@ -513,6 +532,14 @@ export class PhysicsWorld {
   private readonly carColliders = new Map<CarBody, number>();
   /** the last ray cast's hit, which the next one writes into instead of making a new one */
   private castHit: CastHit | undefined;
+  /**
+   * What only sight meets, in a world of its own: the roofs, which the walls in the main world stop under, and the
+   * hedges. Kept apart so no shot, wheel or body ever meets them; only `sightBlocked` casts into it, and it is built on
+   * its first cast, so a game where nothing looks (no heist, no `?debug=senses`) never pays for it.
+   */
+  private sightWorld: RAPIER.World | null = null;
+  private readonly buildSight: () => RAPIER.World;
+  private sightHit: CastHit | undefined;
   private readonly carByCollider = new Map<number, CarBody>();
   /** the car the player drives, as `follow` was last told; null on foot */
   private yours: CarBody | null = null;
@@ -609,6 +636,7 @@ export class PhysicsWorld {
       solids = [],
       railings = [],
       passable = [],
+      sightWalls = [],
       fineGround = [],
     }: PhysicsWorldOptions,
   ) {
@@ -707,6 +735,7 @@ export class PhysicsWorld {
       if (p.isTarget || p.moves) this.join(i);
     });
     this.rapierWorld.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
+    this.buildSight = () => buildSightWorld(R, data, heightfield, this.standAt, sightWalls);
   }
 
   /**
@@ -737,6 +766,41 @@ export class PhysicsWorld {
   /** the Rapier world itself, for code that builds its own bodies in it (rapier-drive.ts) */
   get world(): InstanceType<Rapier['World']> {
     return this.rapierWorld;
+  }
+
+  /**
+   * Adds a fixed box after the world is built: the centre of its foot at (x, y, z), half extents (m), turned by `yaw`
+   * about the vertical, its own x axis towards (cos yaw, sin yaw) in x and z. It reaches WALL_FOOT_M below its foot, as
+   * the walls do, so on a slope no shot passes under its raised end. Shots stop at it as at a wall, and a cast says which
+   * box it met (SegmentHit.block). Returns its handle, for removeBlock: the arena's straw bales and walls, placed and taken
+   * away while you play.
+   */
+  // called through ArenaDeps (arena.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  addBlock(b: { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number }): number {
+    const half = -b.yaw / 2, // a turn about +y by θ takes x to (cos θ, -sin θ): -yaw takes it to (cos yaw, sin yaw)
+      body = this.rapierWorld.createRigidBody(
+        this.R.RigidBodyDesc.fixed()
+          .setTranslation(b.x, b.y + b.hy - WALL_FOOT_M / 2, b.z)
+          .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
+      ),
+      collider = this.rapierWorld.createCollider(
+        this.R.ColliderDesc.cuboid(b.hx, b.hy + WALL_FOOT_M / 2, b.hz),
+        body,
+      ).handle;
+    this.blockByCollider.set(collider, body.handle);
+    this.colliderByBlock.set(body.handle, collider);
+    return body.handle;
+  }
+
+  /** Takes out a box addBlock added, by its handle. */
+  // called through ArenaDeps (arena.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  removeBlock(handle: number) {
+    const body = this.rapierWorld.getRigidBody(handle);
+    if (body) this.rapierWorld.removeRigidBody(body); // and its collider with it
+    this.blockByCollider.delete(this.colliderByBlock.get(handle) ?? -1);
+    this.colliderByBlock.delete(handle);
   }
 
   /** The car whose body `colliderHandle` is, or null: what the player's dynamic chassis hit, for its crash. */
@@ -1446,7 +1510,58 @@ export class PhysicsWorld {
     out.car = this.carByCollider.get(h) ?? null;
     out.person = this.personByCollider.get(h) ?? null;
     out.prop = this.propByCollider.get(h) ?? -1;
+    out.block = this.blockByCollider.get(h) ?? -1;
     out.kind = this.surfaceOfCollider(h);
+    return true;
+  }
+
+  /**
+   * Whether the line from (x0, y0, z0) to (x1, y1, z1) meets what only sight meets (a roof, a hedge),
+   * written to `out` as a wall; false when it meets none. With `castSegment`, which meets everything else, it is the
+   * whole line of sight.
+   */
+  sightBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, out: SegmentHit) {
+    const dx = x1 - x0,
+      dy = y1 - y0,
+      dz = z1 - z0,
+      len = Math.hypot(dx, dy, dz);
+    if (len < 1e-6) return false;
+    if (!this.sightWorld) this.sightWorld = this.buildSight();
+    const { ray } = this,
+      w = this.sightWorld;
+    ray.origin.x = x0;
+    ray.origin.y = y0;
+    ray.origin.z = z0;
+    ray.dir.x = dx / len;
+    ray.dir.y = dy / len;
+    ray.dir.z = dz / len;
+    const hit = w.broadPhase.castRayAndGetNormal(
+      w.narrowPhase,
+      w.bodies,
+      w.colliders,
+      ray,
+      len,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      this.sightHit,
+    );
+    if (!hit) return false;
+    this.sightHit = hit;
+    const t = hit.timeOfImpact;
+    out.x = x0 + ray.dir.x * t;
+    out.y = y0 + ray.dir.y * t;
+    out.z = z0 + ray.dir.z * t;
+    out.nx = hit.normal.x;
+    out.ny = hit.normal.y;
+    out.nz = hit.normal.z;
+    out.car = null;
+    out.person = null;
+    out.prop = -1;
+    out.kind = SurfaceKind.WALL;
     return true;
   }
 
@@ -1476,6 +1591,7 @@ export class PhysicsWorld {
   dispose() {
     this.events.free(); // the queue is Rapier's memory too, and the world doesn't own it
     this.rapierWorld.free();
+    this.sightWorld?.free();
   }
 
   /**
@@ -2360,6 +2476,69 @@ function wallTriangles(
         k = vertices.length / 3;
       vertices.push(a.x, base - WALL_FOOT_M, a.z, d.x, base - WALL_FOOT_M, d.z, d.x, yAt(d), d.z, a.x, yAt(a), a.z);
       indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    }
+  });
+  return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };
+}
+
+/**
+ * The world only sight casts into (PhysicsWorld.sightBlocked): every building's roof, a passable one's too (only its
+ * walls are built elsewhere), and the `walls` (the hedges) as thin boxes, one per
+ * piece of line, from below the ground at its middle up to its height.
+ */
+function buildSightWorld(
+  R: Rapier,
+  data: WorldData,
+  heightfield: Pick<Heightfield, 'heightAt'>,
+  groundAt: (x: number, z: number) => number,
+  walls: NonNullable<PhysicsWorldOptions['sightWalls']>,
+): RAPIER.World {
+  const world = new R.World({ x: 0, y: 0, z: 0 }),
+    fixed = world.createRigidBody(R.RigidBodyDesc.fixed()),
+    roofs = roofTriangles(data, heightfield);
+  if (roofs.indices.length) world.createCollider(R.ColliderDesc.trimesh(roofs.vertices, roofs.indices), fixed);
+  for (const wall of walls)
+    for (let i = 0; i + 3 < wall.p.length; i += 2) {
+      const ax = wall.p[i],
+        az = wall.p[i + 1],
+        dx = wall.p[i + 2] - ax,
+        dz = wall.p[i + 3] - az,
+        len = Math.hypot(dx, dz);
+      if (len < 1e-3) continue;
+      // a turn about y that lays the box's x along the piece: (1, 0, 0) turned by a goes to (cos a, 0, −sin a)
+      const half = Math.atan2(-dz, dx) / 2,
+        n = Math.ceil(len / SIGHT_WALL_PIECE_M);
+      for (let k = 0; k < n; k++) {
+        const mx = ax + (dx * (k + 0.5)) / n,
+          mz = az + (dz * (k + 0.5)) / n,
+          ground = groundAt(mx, mz),
+          foot = ground - WALL_FOOT_M,
+          top = ground + wall.heightM;
+        world.createCollider(
+          R.ColliderDesc.cuboid(len / n / 2, (top - foot) / 2, SIGHT_WALL_THICK_M / 2)
+            .setTranslation(mx, (top + foot) / 2, mz)
+            .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
+          fixed,
+        );
+      }
+    }
+  world.step(); // its casts read the broad phase, which a step builds
+  return world;
+}
+
+/** Every building's roof faces as one triangle mesh: flat roofs at the walls' top, pitched halves up to the ridge. */
+function roofTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>) {
+  const vertices: number[] = [],
+    indices: number[] = [];
+  forEachBuilding(data, heightfield, ({ sides, roofY }: BuildingShape) => {
+    for (const side of sides) {
+      const k = vertices.length / 3,
+        flat: number[] = [];
+      for (const v of side) {
+        vertices.push(v.x, roofY(v), v.z);
+        flat.push(v.x, v.z);
+      }
+      for (const i of triangulate(flat)) indices.push(k + i);
     }
   });
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };

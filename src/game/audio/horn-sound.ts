@@ -19,6 +19,8 @@ export class HornSound {
   private voice: PlayingSound | null = null;
   private car: HornCar | null = null;
   private isHeld = false;
+  /** the player cut its voice to make room for another sound: it stays silent until the next press, as it always has, but is still blown */
+  private isCut = false;
   private startedS = 0;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
 
@@ -35,11 +37,17 @@ export class HornSound {
     return this.voice !== null && !this.voice.isEnding;
   }
 
+  /** Whether the horn is blown, whether or not a sound plays (sound off, no voice free): what NPCs hear. */
+  get isBlown(): boolean {
+    return this.car !== null && !!hornSoundFor(this.car);
+  }
+
   /** H went down: `car` is the one you drive, or null on foot, where H puts away what you hold or takes it out again (main.ts) and the horn is silent. */
   press(car: HornCar | null) {
     this.isHeld = true;
     if (!car || this.isHonking) return;
     this.car = car;
+    this.isCut = false;
     this.startedS = this.now();
     this.start(car);
   }
@@ -53,15 +61,20 @@ export class HornSound {
   update(car: HornCar | null, paused: boolean) {
     if (!this.car) return;
     const isDone = !this.isHeld && this.now() - this.startedS >= MIN_HONK_S;
-    if (this.voice?.isEnding || !car || car !== this.car || paused || isDone) {
+    if (!car || car !== this.car || paused || isDone) {
       this.voice?.stop();
       this.voice = null;
       this.car = null;
       return;
     }
+    // cut by the player to make room for another sound: silent until the next press, but still blown for NPCs to hear
+    if (this.voice?.isEnding) {
+      this.voice = null;
+      this.isCut = true;
+    }
     // refused at the press (the context still waking, every voice taken): held, it tries again each frame
-    if (!this.voice) this.start(car);
-    else this.voice.moveTo(this.noseOf(car));
+    if (!this.voice && !this.isCut) this.start(car);
+    else if (this.voice) this.voice.moveTo(this.noseOf(car));
   }
 
   private start(car: HornCar) {

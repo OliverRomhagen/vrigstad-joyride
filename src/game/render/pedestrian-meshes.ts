@@ -33,8 +33,8 @@ const _crowdPose: CrowdPose = {
  */
 type Ground = { x: number; z: number; now: number; before: number };
 
-/** A person's model, as personParts in render/models.ts builds it: legs apart, so they swing. */
-export type PersonMesh = THREE.Object3D & { legs: THREE.Object3D[] };
+/** A person's model, as personParts in render/models.ts builds it: legs apart, so they swing, and a fighter's arms too. */
+export type PersonMesh = THREE.Object3D & { legs: THREE.Object3D[]; arms?: THREE.Object3D[] };
 
 /** Writes where to draw person `n` into `out`: between where they were before the last step and where they are. */
 export type NpcPose = (n: Npc, out: Pose) => void;
@@ -46,7 +46,8 @@ export type CrowdInstances = Pick<InstancedCrowd, 'begin' | 'add' | 'hide' | 'en
 export interface PedestrianMeshDeps {
   scene: Pick<THREE.Scene, 'add'>;
   groundAt(x: number, z: number): number;
-  personParts(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair']): PersonMesh;
+  /** with `arms`, the arms apart from the body, to turn: a fighter's, which hold a gun (render/arena-guns.ts) */
+  personParts(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair'], arms: boolean): PersonMesh;
   crowd: { readonly npcs: readonly Npc[] };
   /**
    * Draws everyone on their feet as one crowd of instances, and gives a model of their own only to whoever needs one:
@@ -106,12 +107,13 @@ export class PedestrianMeshes {
    * every dance, fall or splat
    */
   private modelFor(n: Npc): PersonMesh {
-    const m = this.spareByNpc.get(n) ?? this.g.personParts(n.look.shirt, n.look.pants, n.look.hair);
+    const m = this.spareByNpc.get(n) ?? this.g.personParts(n.look.shirt, n.look.pants, n.look.hair, !!n.fighter);
     this.spareByNpc.delete(n);
     m.scale.setScalar(n.scale);
     m.position.set(n.x, this.groundUnder(n).now, n.z);
     m.rotation.set(0, -n.h, 0); // a dance, a limp or a stumble may have left it turned or tipped
     for (const leg of m.legs) leg.rotation.set(0, 0, 0);
+    if (m.arms) for (const arm of m.arms) arm.rotation.set(0, 0, 0); // a fighter's, left raised to fire
     m.visible = true;
     this.g.scene.add(m);
     this.meshByNpc.set(n, m);

@@ -111,6 +111,25 @@ export const PAVILION_DOOR_WALLS = [
   { fromM: PAVILION.doorToM, toM: PAVILION.depthM / 2 },
 ];
 /**
+ * The gun bench (#511): a workbench against the pavilion's back wall, inside, at its right-hand end as you face the lanes,
+ * away from the doorway, its vise in the middle of it: in the range's frame and the world, and its turn, as three turns
+ * a model (its +z towards the open front, down the lanes; its +x along it, across them) (m, rad). Far enough from the
+ * shooting bench in front that E at the vise isn't E at a gun on the weapon table.
+ */
+const GUN_BENCH_AT = {
+  acrossM: PAVILION.acrossM - PAVILION.widthM / 2 + 1.3,
+  downM: PAVILION.downM - PAVILION.depthM / 2 + PAVILION.wallM + 0.3,
+};
+export const GUN_BENCH = {
+  ...GUN_BENCH_AT,
+  ...rangeAt(GUN_BENCH_AT.acrossM, GUN_BENCH_AT.downM),
+  yaw: RANGE_YAW,
+  widthM: 1.6,
+  depthM: 0.5,
+  topM: 0.9, // its top above the ground
+};
+
+/**
  * The backstop: an earth bank at the strip's far end, wider than the lanes, where the club's 300 m targets stood. A shot
  * that misses a board flies on up the strip into it, or into the rising ground before it. It is a hill in the ground
  * (range-hills.ts): its top `widthM` by `depthM` at `heightM`, rounding down to the ground over `flankAcrossM` at its

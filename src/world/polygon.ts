@@ -2,7 +2,7 @@
 import { clamp } from './math';
 
 /** Even-odd test: true when (x, z) is inside the polygon. */
-export function pointInPolygon(p: number[], x: number, z: number) {
+export function pointInPolygon(p: readonly number[], x: number, z: number) {
   let inside = false;
   for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
     if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i])
@@ -68,4 +68,64 @@ export function signedPolygonArea(p: number[]) {
 /** Area of the polygon (m²), whichever way it winds. */
 export function polygonArea(p: number[]) {
   return Math.abs(signedPolygonArea(p));
+}
+
+/**
+ * The polygon's triangles by ear clipping, as indices into its corners (three per triangle), either winding, convex or
+ * not; a polygon that crosses itself gets what clipping finds before it gives up. Plain arrays, for code that can't use
+ * three's triangulator (the physics world's roofs). O(n²) for n corners: a building's outline, not a lake.
+ */
+export function triangulate(p: readonly number[]): number[] {
+  const n = p.length / 2,
+    out: number[] = [];
+  if (n < 3) return out;
+  let area = 0;
+  for (let i = 0, j = n - 1; i < n; j = i++) area += p[j * 2] * p[i * 2 + 1] - p[i * 2] * p[j * 2 + 1];
+  const turn = area > 0 ? 1 : -1, // the sign a convex corner's cross product has, for this winding
+    left = Array.from({ length: n }, (_, i) => i);
+  const cross = (a: number, b: number, c: number) =>
+    (p[b * 2] - p[a * 2]) * (p[c * 2 + 1] - p[a * 2 + 1]) - (p[b * 2 + 1] - p[a * 2 + 1]) * (p[c * 2] - p[a * 2]);
+  const inside = (a: number, b: number, c: number, k: number) =>
+    cross(a, b, k) * turn >= 0 && cross(b, c, k) * turn >= 0 && cross(c, a, k) * turn >= 0;
+  let guard = 0;
+  while (left.length > 3 && guard++ < n * n) {
+    let clipped = false;
+    for (let i = 0; i < left.length; i++) {
+      const a = left[(i + left.length - 1) % left.length],
+        b = left[i],
+        c = left[(i + 1) % left.length];
+      if (cross(a, b, c) * turn <= 0) continue; // a reflex or flat corner is no ear
+      let ear = true;
+      for (const k of left)
+        if (k !== a && k !== b && k !== c && inside(a, b, c, k)) {
+          ear = false;
+          break;
+        }
+      if (!ear) continue;
+      out.push(a, b, c);
+      left.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) break;
+  }
+  if (left.length === 3) out.push(left[0], left[1], left[2]);
+  return out;
+}
+
+/** Whether the segment from (ax, az) to (bx, bz) crosses the polygon's outline, or lies inside it. */
+export function segmentMeetsPolygon(p: readonly number[], ax: number, az: number, bx: number, bz: number) {
+  if (pointInPolygon(p, ax, az)) return true;
+  const dx = bx - ax,
+    dz = bz - az;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const ex = p[i] - p[j],
+      ez = p[i + 1] - p[j + 1],
+      den = dx * ez - dz * ex;
+    if (den === 0) continue;
+    const t = ((p[j] - ax) * ez - (p[j + 1] - az) * ex) / den,
+      u = ((p[j] - ax) * dz - (p[j + 1] - az) * dx) / den;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return true;
+  }
+  return false;
 }
