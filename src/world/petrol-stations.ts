@@ -2,6 +2,8 @@
 // who knows the place has said where they are, it's in SURVEYED; else they go on the free ground beside the shop, by
 // rule, with the forecourt and the price sign. Pure: no three.js.
 // src/game/render/petrol-stations.ts draws them.
+
+import type { StandingSolid } from './buildings';
 import {
   type ParkingArea,
   ParkingKind,
@@ -14,7 +16,6 @@ import {
   Surface,
   type WorldData,
 } from './data';
-import type { StandingSolid } from './buildings';
 import { lampPoolAcrossM } from './furniture/placement';
 import { outlineDistance } from './plots';
 import { polygonBounds, segmentDistance } from './polygon';
