@@ -254,7 +254,7 @@ As planned, but for these:
   unseen knock-down doesn't hide one in front of a crowd just after. Knock-downs within 3 s of a deed's first, wherever
   they are (a car through a group), are that one deed, as the cooldown counts a crash; the next after that is a new one.
 - **Someone busy** with another deed (frozen or calling) who sees a new one calls about it once their first call ends
-  (decided 2026-12-28), so a deed seen only by someone busy still costs its star, and the player can still reach them
+  (decided 2026-12-28), so a deed that nobody free saw (someone who only heard it, or is still noticing, doesn't count) still costs its star, and the player can still reach them
   before that second call gets through: reaching them stops both calls. One running from a deed calls about neither.
   Each keeps at most one second deed (`Witness.nextDeedId`); a third they see is only noticed, so the theft's toast
   doesn't say nobody did.

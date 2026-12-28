@@ -208,12 +208,13 @@ export class WitnessLab {
       return true;
     }
     if (deed.called) return deed.witnessed;
-    let shouted = false;
+    let shouted = false,
+      willCall = false; // someone who saw it calls about it, or runs scared: not one who only heard it, or is noticing
     for (const n of this.nearby(kind, you, heard)) {
       if (n.witness?.nextDeedId === deed.id) continue; // already saw it, and will call about it
       if (n.witness?.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue; // already saw it
       const busy = !canWitness(n.witness);
-      if (busy && deed.witnessed) continue; // a free witness, or one busy witness, who sensed it is enough
+      if (busy && willCall) continue; // a free witness, or one busy witness, who saw it is enough
       this.line = g.clearLineFrom(n);
       const spec = sensesOf(n);
       fillEye(_eye, spec, n.x, n.z, n.h, g.groundAt(n.x, n.z));
@@ -225,7 +226,10 @@ export class WitnessLab {
         if (sensed !== Sensing.SAW) continue;
         counts.lastSaw++;
         deed.witnessed = true;
-        if (n.witness!.nextDeedId === 0 && n.witness!.mode !== WitnessMode.SCARED) n.witness!.nextDeedId = deed.id;
+        if (n.witness!.nextDeedId === 0 && n.witness!.mode !== WitnessMode.SCARED) {
+          n.witness!.nextDeedId = deed.id;
+          willCall = true;
+        }
         continue;
       }
       deed.witnessed = true;
@@ -239,6 +243,7 @@ export class WitnessLab {
           continue;
         }
         counts.lastSaw++;
+        willCall = true;
         startSaw(n.witness, deed, you.x, you.z);
         if (!shouted) shouted = this.shout(kind);
       } else {

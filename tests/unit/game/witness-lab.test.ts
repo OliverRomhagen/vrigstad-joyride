@@ -157,6 +157,18 @@ describe('the witnesses lab', () => {
     expect(w.stars[1]).toEqual({ msg: expect.stringContaining('take the car'), x: 0, z: 0 });
   });
 
+  it('someone on the phone who sees a second deed calls about it, though someone nearer only heard it', () => {
+    const caller = person(0, -20, Math.PI),
+      hearer = person(0, 8, Math.PI), // nearer, behind a wall
+      w = world([hearer, caller], [], (_ax, _ay, az, _bx, _by, bz) => az < 1 && bz < 1),
+      first = w.lab.deeds.raise(DeedKind.SHOT, { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING }).deed;
+    caller.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 1, callS: 3, deedId: first.id };
+    w.lab.deed(DeedKind.KNOCK_DOWN);
+    expect(hearer.witness?.mode).toBe(WitnessMode.ALARMED);
+    w.run(1.1 + DEED_SPECS[DeedKind.KNOCK_DOWN].callS * 1.4);
+    expect(w.stars).toHaveLength(2);
+  });
+
   it('reaching someone on the phone stops their call and the second one they would have made', () => {
     const { n, w } = busyCaller();
     w.lab.deed(DeedKind.CAR_TAKEN);
