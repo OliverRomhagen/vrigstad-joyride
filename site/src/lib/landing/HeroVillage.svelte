@@ -23,18 +23,12 @@ const POLICE = [0, 1, 2];
   focusable="false"
 >
   <defs>
-    <linearGradient id="hero-village-haze" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#8fb0c4" stop-opacity="0" />
-      <stop offset="0.75" stop-color="#8fb0c4" stop-opacity="0.45" />
-      <stop offset="1" stop-color="#8fb0c4" stop-opacity="0" />
-    </linearGradient>
     <!-- the Swedish police's blue and yellow checks, in a car's own units -->
     <pattern id="hero-village-checks" width="12" height="4" patternUnits="userSpaceOnUse">
       <rect width="6" height="4" class="check-blue" />
       <rect x="6" width="6" height="4" class="check-yellow" />
     </pattern>
   </defs>
-  <rect width={W} height={GROUND} fill="url(#hero-village-haze)" />
   <path d={forest} class="forest" />
   <rect y={GROUND - 10} width={W} height={H - GROUND + 10} class="forest" />
   <path d={village} class="ground" />
