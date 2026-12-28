@@ -255,7 +255,9 @@ export class RcPlay {
     if (this.g.rc.building !== null) return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close the workshop first.');
     const at = this.g.rc.readyAt(toy.kind); // puts any remote down, and brings this toy to its stand
     this.g.rc.applyBuild(toy.kind, build);
-    this.g.standAt(at.x, at.z, at.h);
+    // the plane is thrown at once, where you face: towards the first ring, as the stand's own heading meets a roof
+    const ring = TORGET_RINGS.rings[0]!;
+    this.g.standAt(at.x, at.z, toy.kind === ToyKind.PLANE ? Math.atan2(ring.x - at.x, at.z - ring.z) : at.h);
     this.g.rc.take(toy.kind);
     this.picked = { toy: toy.kind, challenge: activity === challenge.id };
     this.pickCount++;

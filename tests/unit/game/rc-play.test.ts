@@ -9,6 +9,7 @@ import {
   setupLine,
   shownOptions,
 } from '#game/sim/mode-setup';
+import { TORGET_RINGS } from '#game/sim/ring-course';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, type ToyBuild, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import type { OwnBuild } from '#game/toy-builds-store';
@@ -69,6 +70,18 @@ describe('the RC toys: rc play', () => {
     expect(t.stood).toEqual([[1, 2, 3]]);
     expect(t.play.challengeOn(ToyKind.CAR)).toBe(true);
     expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('throws the plane towards the first ring, free roam or not, not along its stand', () => {
+    const t = setUp(),
+      ring = TORGET_RINGS.rings[0]!,
+      towards = Math.atan2(ring.x - 1, 2 - ring.z);
+    t.run('rc play plane standard free');
+    t.run('rc play plane standard torget-rings');
+    expect(t.stood).toEqual([
+      [1, 2, towards],
+      [1, 2, towards],
+    ]);
   });
 
   it('runs no challenge for free roam, nor once the remote is put down, even when another toy is taken by hand', () => {
