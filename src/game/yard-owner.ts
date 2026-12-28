@@ -322,6 +322,8 @@ export class YardOwner {
       open = o.door >= 1;
     if (this.leaving) {
       if (!open) return; // waiting for his door to swing open
+      // his body comes back as he's through, so he waits in the doorway while you, a walker or a car stand on its spot
+      if (o.indoors - dt / THROUGH_S <= 0 && this.doorTaken()) return;
       o.indoors = Math.max(0, o.indoors - dt / THROUGH_S);
       if (o.indoors > 0) return;
       this.leaving = false;
@@ -398,6 +400,21 @@ export class YardOwner {
       if (Math.abs(o.x - c.x) > reach || Math.abs(o.z - c.z) > reach) continue;
       const gap = gapToCar(c, o.x, o.z);
       if (gap < OWNER_R_M && gap < gapToCar(c, ox, oz)) return true;
+    }
+    return false;
+  }
+
+  // someone stands where his body would come back, on his door's spot: you on foot, a walker or a car, at the radii walksInto
+  // collides them at
+  private doorTaken() {
+    const { owner: o, g } = this;
+    if (!g.inCar && Math.hypot(o.x - g.you.x, o.z - g.you.z) < OWNER_R_M + WALL_R_M) return true;
+    for (const w of g.walkers)
+      for (const p of w.list) if (Math.hypot(o.x - p.x, o.z - p.z) < OWNER_R_M + w.r) return true;
+    for (const c of g.cars) {
+      const reach = bodyReach(c) + bodyRadius(c) + OWNER_R_M;
+      if (Math.abs(o.x - c.x) > reach || Math.abs(o.z - c.z) > reach) continue;
+      if (gapToCar(c, o.x, o.z) < OWNER_R_M) return true;
     }
     return false;
   }

@@ -419,6 +419,19 @@ describe('Plåt-Pelle working his yard', () => {
       expect(y.body).toBe(y.owner); // out again
     });
 
+    it('waits in his doorway while you stand on its spot, rather than come out into you', () => {
+      const { y, g, run } = quiet();
+      run(120, inside);
+      run(5, () => y.owner.indoors >= 1);
+      g.you = { x: y.owner.x, z: y.owner.z }; // at his door, as he would step out
+      expect(run(120, m => m !== Mode.INSIDE)).toBe(false);
+      expect(y.body).toBeNull(); // no body to push you
+      expect(y.collide(g.you, 0.4)).toBe(false);
+      g.you = away;
+      expect(run(10, m => m !== Mode.INSIDE)).toBe(true); // out once you've gone
+      expect(y.body).toBe(y.owner);
+    });
+
     it('works no heap with a cup in his hand, and takes it back in once it is empty', () => {
       const { y, run } = quiet();
       run(120, inside);

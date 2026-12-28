@@ -1270,6 +1270,30 @@ describe('PhysicsWorld', () => {
     }
   });
 
+  it('lets a moving prop past where Plåt-Pelle stood while his body is parked in his hut (#2041)', () => {
+    // a 3 m board running east at 4 m/s along z = 0, over (0, 0), under which his capsule waits 1000 m down
+    const board: PropSpec = {
+      ...mailbox(-6, 0),
+      widthM: 0.1,
+      depthM: 0.05,
+      heightM: 1.8,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
+    };
+    const w = world(flat, [board]);
+    w.followSolidPerson({ x: 30, z: 30 }, 0.35);
+    w.followSolidPerson(null, 0.35);
+    let x = -6;
+    for (let k = 0; k < 180; k++) {
+      x += 4 * STEP_S;
+      w.moveStanding(0, x, 0, 0, 0);
+      w.step();
+    }
+    expect(x).toBeGreaterThan(5);
+    expect(w.isLoose(0)).toBe(false);
+    w.dispose();
+  });
+
   it("puts back a moving prop that isn't a target and walks into the player's car while it stands", () => {
     // every moving prop in the game is a range target, which is never kept; this pins the rule for one that isn't
     const board: PropSpec = {

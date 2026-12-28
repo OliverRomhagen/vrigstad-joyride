@@ -553,6 +553,7 @@ export class PhysicsWorld {
   private readonly playerBody: Body;
   /** followSolidPerson's body, made on its first call */
   private solidPerson: Body | null = null;
+  private solidPersonAway = false; // parked far under the ground while he's in his hut, as the player's body is
   /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
   private readonly groundColliders = new Set<number>();
   /** PhysicsWorldOptions.waterBed */
@@ -1174,8 +1175,15 @@ export class PhysicsWorld {
       );
       this.shotsPass.add(collider.handle);
     }
+    this.solidPersonAway = !at;
     if (at) this.aim(this.solidPerson, at.x, this.groundUnder(at) + r + PLAYER_HALF_HEIGHT_M, at.z, Number.NaN, true);
     else this.aim(this.solidPerson, 0, -1000, 0, Number.NaN, true);
+  }
+
+  // a body parked far under the ground, the player's or Plåt-Pelle's, which the loops that compare positions across the
+  // ground alone would see standing at (0, 0)
+  private isParked(body: Body) {
+    return (body === this.playerBody && this.playerAway) || (body === this.solidPerson && this.solidPersonAway);
   }
 
   /** how many people the world holds */
@@ -1766,7 +1774,7 @@ export class PhysicsWorld {
         ahead = this.moverSpan[i * 2 + 1],
         samples = Math.ceil((back + ahead) / MOVER_SAMPLE_M);
       meeting: for (const t of this.targets.values()) {
-        if (t.body === this.playerBody && this.playerAway) continue;
+        if (this.isParked(t.body)) continue;
         const person = Number.isNaN(t.angle), // the player or a person: a capsule standing up
           radius = person ? PERSON_RADIUS_M : t.radius,
           spine = person ? 0 : t.spine,
@@ -2086,7 +2094,7 @@ export class PhysicsWorld {
       clearPropM =
         TARGET_CLEAR_PROP_M + (this.props[i].moves ? Math.max(this.moverSpan[i * 2], this.moverSpan[i * 2 + 1]) : 0);
     for (const t of this.targets.values()) {
-      if (t.body === this.playerBody && this.playerAway) continue;
+      if (this.isParked(t.body)) continue;
       if (Math.hypot(t.x - x, t.z - z) < TARGET_CLEAR_M) return false;
     }
     for (const j of this.loosened) {
@@ -2150,7 +2158,7 @@ export class PhysicsWorld {
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
       for (const t of this.targets.values())
-        if (!t.person && !(t.body === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
+        if (!t.person && !this.isParked(t.body) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
           near = true;
           break;
         }
