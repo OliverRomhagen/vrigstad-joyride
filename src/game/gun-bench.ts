@@ -106,7 +106,7 @@ const SIGHTS: Readonly<Record<GunSight, PartInfo>> = {
   [GunSight.HOLO]: { name: 'Holo sight', help: 'Steadier still, without zooming in' },
   [GunSight.SHORT_SCOPE]: { name: 'Short scope', help: 'Zooms 3 times and halves the spread' },
   [GunSight.SCOPE]: { name: 'Scope', help: 'Zooms 8 times: the shot goes where the cross is' },
-  [GunSight.SUPER]: { name: 'Super scope', help: 'Its aerial homes the shots on what you aim at' },
+  [GunSight.SUPER]: { name: 'Super scope', help: 'Homes the shots on what you aim at' },
 };
 const UNDERS: Readonly<Record<GunUnder, PartInfo>> = {
   [GunUnder.NONE]: { name: 'Nothing under', help: '' },

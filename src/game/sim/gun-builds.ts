@@ -97,7 +97,7 @@ export interface GunTraits {
   readonly homing?: HomingSpec;
 }
 
-/** the sights that do something: the super scope's aerial homes the shots */
+/** the sights that do something: the super scope homes the shots */
 const SIGHT_TRAITS: Partial<Record<GunSight, GunTraits>> = {
   // at 30 m/s (the Guldärtpuffran's) a shot turns in a circle about 20 m across, so a target that steps aside late can
   // still dodge one. The reach takes in the range's farthest board (100 m), so the board you aim at down your lane
@@ -196,7 +196,7 @@ export const GUN_BUILDS: Partial<Record<WeaponId, GunBuild>> = {
     charm: GunCharm.DUCK_CALL,
     ammo: AmmoId.PANG,
   }),
-  // the super scope with its homing aerial: its peas home (SIGHT_TRAITS)
+  // the super scope: its peas home (SIGHT_TRAITS)
   [WeaponId.GULDARTPUFFRA]: preset({
     body: GunBody.JAKTLAGET,
     gold: true,

@@ -118,7 +118,7 @@ export const WEAPONS = [
   // a fast shot, so the stream reads as a line of streaks
   { id: WeaponId.MINIGUN, name: 'Minigun', ...built(WeaponId.MINIGUN), blastM: 0, thrown: false, fuseS: 0, ammo: null },
   // the legendary one from #17: the weakest gun, but its peas bounce, and home on what they fly towards: its build's
-  // super scope has the aerial (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
+  // super scope homes them (gun-builds.ts). Homing pays for itself: three bounces where it had twelve, and a slower
   // trigger. Its blot is just over STAGGER_BELOW_NS, so a body hit still throws, as at its tuned 12 N·s
   {
     id: WeaponId.GULDARTPUFFRA,

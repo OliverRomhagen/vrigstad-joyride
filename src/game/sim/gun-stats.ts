@@ -96,7 +96,7 @@ const SIGHTS: Record<GunSight, { readonly scope: number; readonly spreadK: numbe
   [GunSight.IRON]: { scope: 0, spreadK: 0.5 },
   [GunSight.SHORT_SCOPE]: { scope: 3, spreadK: 0.5 },
   [GunSight.SCOPE]: { scope: 8, spreadK: 0 }, // the shot goes where the cross is
-  [GunSight.SUPER]: { scope: 0, spreadK: 1 }, // its aerial homes the shots instead (SIGHT_TRAITS in gun-builds.ts)
+  [GunSight.SUPER]: { scope: 0, spreadK: 1 }, // it homes the shots instead (SIGHT_TRAITS in gun-builds.ts)
   [GunSight.HOLO]: { scope: 0, spreadK: 0.4 }, // a steadier aim than iron sights, at the hip's view
 };
 
