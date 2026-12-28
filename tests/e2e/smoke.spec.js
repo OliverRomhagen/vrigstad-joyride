@@ -1593,6 +1593,31 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("?mode=tallasen puts you in a Volvo on the A-plan's centre spot at noon, with the ground built (#2530)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=tallasen'); // no ?dev: a mode is for every player (#1516)
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).inCar).toBe(true);
+    const s = await state(page);
+    expect(s).toMatchObject({ car: 'volvo', gateway: { on: null } });
+    await expect(page.locator('#carname')).toHaveText('Volvo 240');
+    // go tallasen: the centre spot of the A-plan (481.6, 216.4, src/world/tallasen.ts), facing its north goal
+    expect(Math.hypot(s.carAt.x - 481.6, s.carAt.z - 216.4)).toBeLessThan(1);
+    expect(Math.cos(s.carAt.h - 0.096)).toBeGreaterThan(0.99);
+    expect(s.hour).toBeCloseTo(12, 0); // time noon
+    // its goals, rail, shelters, and the tennis court's one net (src/world/furniture/tallasen.ts)
+    const { byKind } = s.furniture;
+    expect(byKind['football-goal']).toBeGreaterThanOrEqual(6); // the A- and B-plan's, and the B-plan's two spares
+    expect(byKind['team-shelter']).toBe(2);
+    expect(byKind['pitch-rail']).toBeGreaterThan(60);
+    expect(byKind['tennis-net']).toBe(1);
+    await frames(page, 5);
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
