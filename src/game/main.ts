@@ -1522,7 +1522,7 @@ if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventL
 // in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts):
 // its model, the box for a weapon with none, and Kaparen's own Tysta Tora. None casts a shadow: your body's gun does
 const fpGuns = new GunsInHand(false), fpBoxes = new GunBoxes(), fpRifle = ownRifle && tystaToraInView();
-const gunView: GunView = new GunView(scene, w => (ownRifle && fpRifle && w === ownRifle.weapon ? fpRifle : (fpGuns.look(w, pickadoll.buildOf(w)) ?? fpBoxes.look(w))));   // the gun as you built it (the gun bench): asked on a change of weapon, or after GunView.refresh
+const gunView: GunView = new GunView(scene, w => (ownRifle && fpRifle && w === ownRifle.weapon ? fpRifle : (fpGuns.look(w, pickadoll.buildOf(w)) ?? fpBoxes.look(w))), w => pickadoll.rowOf(w));   // the gun as you built it, fitted to the walls at its own kick (the gun bench): asked on a change of weapon, or after GunView.refresh
 let gunInHand: WeaponId | null = null;   // the weapon out in your hand, as the weapons last asked for its look
 const gunLook = (weapon: WeaponId | null, build?: GunBuild) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon, build) : null; };
 // ---------- melee (lab melee, #2185) ----------

@@ -954,6 +954,12 @@ export class Pickadoll {
     else if (inventory.held === null && last !== null && countOf(inventory, last) > 0) inventory.lastHeld = last;
   }
 
+  /** The row `weapon` fires from: your own build of it once one is fitted (fit), else its row in WEAPONS. */
+  rowOf(weapon: WeaponId): Weapon | undefined {
+    const index = weaponIn(this.arsenal, weapon);
+    return index === undefined ? WEAPONS.find(w => w.id === weapon) : gunAt(index);
+  }
+
   /** What `weapon` is built of: your own build of it (fit), or its default; none for a weapon not built from parts. */
   buildOf(weapon: WeaponId): GunBuild | undefined {
     return this.fitted.get(weapon) ?? GUN_BUILDS[weapon];
