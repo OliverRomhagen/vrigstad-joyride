@@ -40,8 +40,13 @@ it.each(churches)("%s's model stands on its masses: the roofs you walk on are th
           );
         down.set(new THREE.Vector3(u, 50, v), new THREE.Vector3(0, -1, 0));
         const top = down.intersectObject(scene, true)[0]?.point.y ?? -99;
-        // the tiles lie over the mass's own slope; a dormer or a vent may stand higher still
-        if (top < roof - 0.5 || top > roof + 3) off.push(`${part} at ${u}, ${v}: ${top} for ${roof}`);
+        // the highest roof close by: a taller mass's eaves and verges hang out over its neighbours
+        const near = Math.max(
+          ...Object.values(l.masses)
+            .filter(o => u > o.u0 - 0.8 && u < o.u1 + 0.8 && v > o.v0 - 0.8 && v < o.v1 + 0.8)
+            .map(o => massRoofAt(o, u, v)),
+        );
+        if (top < roof - 0.5 || top > near + 0.8) off.push(`${part} at ${u}, ${v}: ${top} for ${roof}`);
       }
   expect(off).toEqual([]);
 });
