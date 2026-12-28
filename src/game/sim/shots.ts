@@ -250,6 +250,8 @@ export const WEAPONS = [
 const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
 /** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
+/** how the shots of the weapon at `weapon` (gunAt) home, or undefined for one whose shots fly straight */
+export const homingOf = (weapon: number): HomingSpec | undefined => HOMING_BY_WEAPON[weapon];
 /** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
 export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
 /** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for a suppressed one (Tysta Tora) */

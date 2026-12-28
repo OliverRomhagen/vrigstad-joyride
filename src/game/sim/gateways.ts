@@ -4,7 +4,9 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { TALLASEN_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
+import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { ARENA } from './arena-stages';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
 
@@ -15,6 +17,7 @@ export const GatewayId = {
   SKJUTBANAN: 'skjutbanan',
   ARENA: 'arena',
   BOSSMAKARN: 'bossmakarn',
+  TALLASEN: 'tallasen',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -128,6 +131,16 @@ export const GATEWAYS: readonly Gateway[] = [
     saysOut: ['You’ve left the gun bench. Your build stays on the gun.'],
     saysEnded: 'You’re away from the gun bench.',
   },
+  {
+    id: GatewayId.TALLASEN,
+    name: 'Tallåsen',
+    enter: 'Drive onto the pitch',
+    leave: 'Leave the pitch',
+    lines: TALLASEN_LINES, // the `tallasen` mode's setup, in a Volvo on the A-plan's centre spot, without its noon
+    saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
+    saysOut: ["You've left Tallåsen's pitch."],
+    saysEnded: "You're off Tallåsen's pitch.",
+  },
 ];
 
 /** The gateway with this id. */
@@ -209,6 +222,21 @@ export function bossmakarnSite(): GatewaySite {
     gateway: gatewayById(GatewayId.BOSSMAKARN)!,
     ...rangeAt(PAVILION.acrossM - PAVILION.widthM / 2 - BENCH_WALL_OUT_M, GUN_BENCH.downM + 1),
     h: ACROSS_HEADING,
+  };
+}
+
+/**
+ * Tallåsen's gateway, in the A-plan's frame (m): just in through the gates from Industrigatan, on the open grass east
+ * of the asphalt way in, near enough to it for its ring to show as you walk in, and well north of the rail's gap.
+ */
+const TALLASEN_GATEWAY_AT = { u: -31, v: -70 } as const;
+
+/** Tallåsen's gateway, facing west across the asphalt way in, so leaving puts you between it and the way you came. */
+export function tallasenSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.TALLASEN)!,
+    ...pitchPoint(A_PLAN, TALLASEN_GATEWAY_AT.u, TALLASEN_GATEWAY_AT.v),
+    h: A_PLAN.angle - Math.PI / 2, // the frame's west (−u), as a heading
   };
 }
 

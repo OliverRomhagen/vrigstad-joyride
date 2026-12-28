@@ -358,9 +358,10 @@ test.describe('game (index.html)', () => {
     expect(f.byKind['waste-bin']).toBeGreaterThanOrEqual(2);
     // and the villa streets: a mailbox and wheelie bins at the houses, cabinets in the verges (#305)
     for (const k of ['wheelie-bin', 'mailbox', 'street-cabinet']) expect(f.byKind[k]).toBeGreaterThan(0);
+    expect(f.byKind['football-goal']).toBeGreaterThanOrEqual(4); // Tallåsen's A- and B-plan (#2530)
     expect(f.bySource.osm + f.bySource.override + f.bySource.procedural).toBe(f.total);
     expect(f.meshes).toBeGreaterThan(0);
-    expect(f.meshes).toBeLessThanOrEqual(16 * 49); // per 400 m cell at most one per model (14, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
+    expect(f.meshes).toBeLessThanOrEqual(34 * 49); // per 400 m cell at most one per model (32, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
     // and the paving are built after the first frame
@@ -533,6 +534,25 @@ test.describe('game (index.html)', () => {
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
     expect(errors).toEqual([]);
+  });
+
+  // ?dev&loading=broken throws in the setup's last step (src/game/sim/loading-scenarios.ts)
+  test('a setup that throws shows the fail message with what broke, not a stuck Loading…, and the jokes stop (#2196)', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the DOM; keep software WebGL affordable
+    await page.goto('/play/?dev&loading=broken');
+    await expect(page.locator('#fail')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('#fail')).toContainText('What broke: Error: simulated by ?loading=');
+    await expect(page.locator('#intro')).toBeHidden(); // Start with it
+    await expect(page.locator('#ui')).toBeHidden();
+    expect(errors.join('\n')).toContain('simulated by ?loading='); // the error still reaches the console
+    const joke = () => page.locator('.loading .joke').textContent();
+    const before = await joke();
+    await page.waitForTimeout(3000); // past JOKE_S (2.5 s), when the next joke would show
+    expect(await joke()).toBe(before);
+    await page.screenshot({ path: testInfo.outputPath('game-setup-failed.png') });
   });
 
   test('loads with no console errors, a WebGL canvas and the default fleet, and Start shows the HUD', async ({
@@ -1705,6 +1725,31 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("?mode=tallasen puts you in a Volvo on the A-plan's centre spot at noon, with the ground built (#2530)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=tallasen'); // no ?dev: a mode is for every player (#1516)
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).inCar).toBe(true);
+    const s = await state(page);
+    expect(s).toMatchObject({ car: 'volvo', gateway: { on: null } });
+    await expect(page.locator('#carname')).toHaveText('Volvo 240');
+    // go tallasen: the centre spot of the A-plan (484.1, 217.1, src/world/tallasen.ts), facing its north goal
+    expect(Math.hypot(s.carAt.x - 484.1, s.carAt.z - 217.1)).toBeLessThan(1);
+    expect(Math.cos(s.carAt.h - 0.113)).toBeGreaterThan(0.99);
+    expect(s.hour).toBeCloseTo(12, 0); // time noon
+    // its goals, rail, shelters, and the tennis court's one net (src/world/furniture/tallasen.ts)
+    const { byKind } = s.furniture;
+    expect(byKind['football-goal']).toBeGreaterThanOrEqual(6); // the A- and B-plan's, and the B-plan's two spares
+    expect(byKind['team-shelter']).toBe(2);
+    expect(byKind['pitch-rail']).toBeGreaterThan(60);
+    expect(byKind['tennis-net']).toBe(1);
+    await frames(page, 5);
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
@@ -2185,6 +2230,12 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#garage .g-bill b')).toHaveText('650 riksdaler');
     await page.locator('#garage [data-act="pay"]').click();
     await expect(page.locator('#garage .g-kr')).toHaveText('550 riksdaler');
+    // a horn of its own (#465): picking one on Specialare honks it once, so it's heard before it's paid for
+    await page.locator('#garage [role="tab"][data-id="special"]').click();
+    await page.locator('#garage .g-row[data-id="horn"]').click();
+    await page.locator('#garage .g-part', { hasText: 'Kossan' }).click();
+    await expect.poll(async () => (await state(page)).sound.horn).toBe('horn-cow');
+    await expect(page.locator('#garage .g-bill b')).toHaveText('350 riksdaler');
     expect((await state(page)).carColor).not.toBe(carColor);
     expect((await state(page)).carDecal).toBe('flames');
     await expect.poll(async () => (await state(page)).activeVehicle?.status).toBe('loaded');
@@ -2201,13 +2252,14 @@ test.describe('game (index.html)', () => {
 
   test('Skroten’s gate stops you outside its hours', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 });
+    // Plåt-Pelle's way into his hut takes 5 s of game time from Start (3 s at his post, then 2.3 m to his door), which software
+    // WebGL slows to some 40 s in CI (#2436): a small view draws more frames, he walks while you try the gate, and the wait
+    // for him below is sized for a game running at a twelfth of the clock
+    await page.setViewportSize({ width: 320, height: 180 });
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
     await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await pressStart(page);
-    await expect
-      .poll(async () => (await state(page)).skroten)
-      .toMatchObject({ open: false, gateClosedShare: 1, owner: { mode: 'inside' } }); // and, with you outside the gate, Plåt-Pelle has gone into his hut for the night
+    await expect.poll(async () => (await state(page)).skroten).toMatchObject({ open: false, gateClosedShare: 1 });
     // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
     const inYard = async () => {
       const { x, z } = await state(page);
@@ -2218,6 +2270,8 @@ test.describe('game (index.html)', () => {
     await frames(page, 15); // far enough to walk a metre or more past it
     await page.keyboard.up('KeyS');
     expect(await inYard()).toBeLessThan(0.3); // and no further
+    // and, with you outside the gate, Plåt-Pelle has gone into his hut for the night
+    await expect.poll(async () => (await state(page)).skroten.owner.mode, { timeout: 45_000 }).toBe('inside');
     expect(errors).toEqual([]);
   });
 

@@ -268,6 +268,7 @@ describe('built-in macros', () => {
         'hot-potato',
         'range',
         'police-chase',
+        'tallasen',
       ]),
     );
   });
@@ -289,6 +290,7 @@ describe('built-in macros', () => {
       (_x, _z, name) => `You are at ${name}.`,
       {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
+        tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
         rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand, with lab rc on

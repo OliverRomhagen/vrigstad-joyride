@@ -8,6 +8,7 @@ import { STEP_S } from '#game/sim/fixed-step';
 import type { LoadCounter } from '#game/sim/loader';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
+import { rideOffsetM } from '#game/sim/parts/suspension';
 import { projectOnBody } from './body-projection';
 import { PART_DRAWERS, type PartDrawer, type PartFrame, type PartTarget } from './car-parts';
 import { LAMP_GROUPS, type Lamp, type LampGroup, LampLook, type LitLook } from './lamp-look';
@@ -374,6 +375,7 @@ export class VehicleVisuals {
         modelId: view.definition.id,
         kit: kitOf(view.definition),
         body: root.getObjectByName(BODY_NODE) ?? undefined,
+        rideOffsetM: rideOffsetM(view.parts),
         shade: mesh => {
           mesh.castShadow = !this.coarse && castsShadow(mesh);
           mesh.receiveShadow = true;

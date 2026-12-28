@@ -255,6 +255,27 @@ describe('speedAfterPushBack', () => {
 });
 
 describe('PhysicsWorld', () => {
+  it('stops only the chassis at the person who stands in the way, and not once they have gone (#2041)', () => {
+    const w = world(flat),
+      across = () =>
+        w.world.castRay(
+          new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }),
+          20,
+          true,
+          undefined,
+          CHASSIS_GROUPS,
+        );
+    w.followSolidPerson({ x: 5, z: 0 }, 0.35);
+    w.step();
+    expect(across()?.timeOfImpact).toBeCloseTo(4.65, 2);
+    // only the chassis: a shot and the police's sight (castSegment) pass him, as they did before he had a body
+    expect(w.castSegment(0, 1, 0, 9, 1, 0, null, newSegmentHit())).toBe(false);
+    w.followSolidPerson(null, 0.35);
+    w.step();
+    expect(across()).toBeNull();
+    w.dispose();
+  });
+
   it('lays the ground where the terrain is, both ways round', () => {
     const w = world(sloped);
     for (const [x, z] of [
@@ -1078,6 +1099,77 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it('lets a car drive into a hollow goal by its mouth, and take it along once it meets the net', () => {
+    // a goal at (10, 0) with its mouth to the west, the way the car comes from: posts, a crossbar and a net at the back
+    const wide = 7.56,
+      goal: PropSpec = {
+        ...mailbox(10, 0),
+        rotationY: -Math.PI / 2,
+        widthM: wide,
+        depthM: 2.12,
+        heightM: 2.56,
+        massKg: 130,
+        hollow: true,
+        parts: [
+          { x: -3.72, y: 0, z: 1, hx: 0.06, hy: 1.28, hz: 0.06, massKg: 30 },
+          { x: 3.72, y: 0, z: 1, hx: 0.06, hy: 1.28, hz: 0.06, massKg: 30 },
+          { x: 0, y: 1.22, z: 1, hx: wide / 2, hy: 0.06, hz: 0.06, massKg: 40 },
+          { x: 0, y: -0.73, z: -1.06, hx: wide / 2, hy: 0.55, hz: 0.03, massKg: 30 },
+        ],
+      };
+    const w = world(flat, [goal]),
+      c = car(0),
+      to = (x: number, speed = 6) => {
+        while (c.x < x) {
+          c.x += speed * STEP_S;
+          w.follow([c], null, c, null);
+          w.step();
+        }
+      };
+    to(8.2); // its nose is 1.6 m in past the goal line, under the crossbar, 0.5 m short of the net
+    expect(w.joined).toEqual([0]);
+    expect(w.loosened).toEqual([]);
+    to(12);
+    expect(w.loosened).toEqual([0]);
+    const p = w.propPose(0, pose());
+    expect(p.x).toBeGreaterThan(12); // shoved along by the car in it
+    expect(Math.abs(p.z)).toBeLessThan(1);
+    w.dispose();
+
+    // past its side, a hand's breadth off the post: not touched, though well inside a circle round the goal
+    const by = world(flat, [goal]),
+      past = car(0, 4.9);
+    for (; past.x < 20; past.x += 0.1) {
+      by.follow([past], null, past, null);
+      by.step();
+    }
+    expect(by.loosened).toEqual([]);
+    by.dispose();
+  });
+
+  it("lets a car in under a small goal's crossbar, 2 m up", () => {
+    // as above, its crossbar's underside exactly 2 m over its foot, worked out from its boxes as rapier-lab.ts does
+    const wide = 5.2,
+      goal: PropSpec = {
+        ...mailbox(10, 0),
+        rotationY: -Math.PI / 2,
+        widthM: wide,
+        depthM: 1.5,
+        heightM: 2.1,
+        hollow: true,
+        parts: [{ x: 0, y: 2.05 - 2.1 / 2, z: 0.7, hx: wide / 2, hy: 0.05, hz: 0.05, massKg: 40 }],
+      };
+    const w = world(flat, [goal]),
+      c = car(0);
+    while (c.x < 8.2) {
+      c.x += 6 * STEP_S;
+      w.follow([c], null, c, null);
+      w.step();
+    }
+    expect(w.loosened).toEqual([]);
+    w.dispose();
+  });
+
   it("gives a prop more boxes on the same body, turned with it: a lamp's arm", () => {
     // a 6 m pole at (10, 0) facing +x (rotationY π/2), with a 1.2 m arm at the top reaching towards +x
     const lamp: PropSpec = {
@@ -1247,6 +1339,30 @@ describe('PhysicsWorld', () => {
       expect(knockedAt, what).toBeLessThan(meets + 0.05);
       w.dispose();
     }
+  });
+
+  it('lets a moving prop past where Plåt-Pelle stood while his body is parked in his hut (#2041)', () => {
+    // a 3 m board running east at 4 m/s along z = 0, over (0, 0), under which his capsule waits 1000 m down
+    const board: PropSpec = {
+      ...mailbox(-6, 0),
+      widthM: 0.1,
+      depthM: 0.05,
+      heightM: 1.8,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
+    };
+    const w = world(flat, [board]);
+    w.followSolidPerson({ x: 30, z: 30 }, 0.35);
+    w.followSolidPerson(null, 0.35);
+    let x = -6;
+    for (let k = 0; k < 180; k++) {
+      x += 4 * STEP_S;
+      w.moveStanding(0, x, 0, 0, 0);
+      w.step();
+    }
+    expect(x).toBeGreaterThan(5);
+    expect(w.isLoose(0)).toBe(false);
+    w.dispose();
   });
 
   it("puts back a moving prop that isn't a target and walks into the player's car while it stands", () => {

@@ -109,6 +109,17 @@ describe('CarNeon (#455)', () => {
     expect((scene.getObjectByName('car-neon') as THREE.Mesh).layers.isEnabled(SHOWROOM_LAYER)).toBe(true);
   });
 
+  it('glows the same on the lift at noon and at night, lit by the room, not the day (#1878)', () => {
+    const { scene, neon } = make();
+    const lift = car(0, 0, 'blue'),
+      colourAt = (dark: number, onLift: RenderedCar | null) => {
+        neon.update([lift], dark, { x: 0, z: 0 }, 0, onLift);
+        return (scene.getObjectByName('car-neon') as THREE.Mesh).geometry.getAttribute('color').getZ(0);
+      };
+    expect(colourAt(1, lift)).toBeCloseTo(colourAt(0, lift));
+    expect(colourAt(0, lift)).toBeGreaterThan(colourAt(0, null)); // brighter than on the road by day
+  });
+
   it('draws no pool for a car whose neon is switched off, but shows it on the lift while trying it on', () => {
     const { neon } = make();
     const off = car(0, 0, 'blue', true);
