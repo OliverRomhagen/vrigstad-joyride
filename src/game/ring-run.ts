@@ -4,7 +4,7 @@
 // the course's par. A crash or the remote put down ends a run, and taking the remote again starts the next fresh. The
 // rules of a run are in sim/ring-course.ts; this joins them to a toy and the records. Each player runs on their own:
 // nothing of a run is sent to a room. No three.js, no DOM.
-import { RecordOrder, type RecordsStore } from './records-store';
+import { believableTime, RecordOrder, type RecordsStore } from './records-store';
 import {
   CourseEvent,
   type CourseState,
@@ -53,11 +53,6 @@ export interface RingRunDeps {
   heard?(event: RunEvent, ring: number): void;
 }
 
-/** s past which a saved best can't be a run's: one edited by hand, or broken. A run's total is under it by far */
-const BEST_MAX_S = 3600;
-/** A saved best that could be a run's, or null: none, or one of 0 s or less, or over an hour. */
-const believable = (s: number | null) => (s !== null && s > 0 && s <= BEST_MAX_S ? s : null);
-
 /** The record id a course's best total is kept under. */
 export const recordIdOf = (course: RingCourse) => `rings.${course.id}`;
 
@@ -73,7 +68,7 @@ export class RingRun {
   constructor(g: RingRunDeps, course: RingCourse) {
     this.g = g;
     this.course = course;
-    this.state.bestS = believable(g.records.best(recordIdOf(course)));
+    this.state.bestS = believableTime(g.records.best(recordIdOf(course)), course.parTimeS);
   }
 
   /** Whether the course is on, so it is there to run: the HUD and the next ring's mark show. */
@@ -146,8 +141,13 @@ export class RingRun {
   private finish(bestBefore: number | null) {
     const s = this.state,
       total = totalTimeS(s),
-      outcome = this.g.records.offer(recordIdOf(this.course), total, RecordOrder.LOWER);
-    s.bestS = believable(outcome.best) ?? total;
+      outcome = this.g.records.offer(
+        recordIdOf(this.course),
+        total,
+        RecordOrder.LOWER,
+        b => believableTime(b, this.course.parTimeS) !== null,
+      );
+    s.bestS = believableTime(outcome.best, this.course.parTimeS) ?? total;
     this.resultNow = {
       totalS: total,
       clockS: s.clockS,

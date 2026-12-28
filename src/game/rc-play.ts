@@ -9,7 +9,7 @@
 import { type Commands, refuse, UsageError } from './commands';
 import { deliveryRecordId } from './delivery-run';
 import type { RcLab } from './rc-lab';
-import type { RecordsStore } from './records-store';
+import { believableTime, type RecordsStore } from './records-store';
 import { recordIdOf } from './ring-run';
 import { KIOSK_ROUND } from './sim/delivery';
 import { type ModeSetup, SetupEmphasis, SetupFieldKind, type SetupOption, type SetupValues } from './sim/mode-setup';
@@ -190,11 +190,11 @@ export class RcPlay {
 
   private challengeOption(kind: ToyKind): SetupOption {
     const c = CHALLENGE_OF[kind],
-      best = this.g.records.best(c.recordId);
+      best = believableTime(this.g.records.best(c.recordId), c.parS);
     return {
       id: c.id,
       label: c.name,
-      hint: `${best !== null && best > 0 ? `Best ${secs(best)} · ` : ''}par ${secs(c.parS)}.`,
+      hint: `${best !== null ? `Best ${secs(best)} · ` : ''}par ${secs(c.parS)}.`,
       shownWhen: { field: RcField.TOY, is: [kind] },
     };
   }

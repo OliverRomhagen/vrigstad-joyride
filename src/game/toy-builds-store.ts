@@ -114,12 +114,13 @@ export class ToyBuildsStore {
     return out;
   }
 
-  // a saved build as it may be used: an id and a name of the shape we write, and parts that make a toy
+  // a saved build as it may be used: an id of the shape we write, and parts that make a toy. Its name is made again from
+  // the id's number, as no build is renamed yet, so a name edited into the save never shows
   private checked(b: unknown): OwnBuild | null {
     if (typeof b !== 'object' || b === null) return null;
-    const { id, name, build } = b as { id?: unknown; name?: unknown; build?: unknown };
-    if (typeof id !== 'string' || !/^own-\d{1,4}$/.test(id) || typeof name !== 'string' || name.length > 40)
-      return null;
+    const { id, build } = b as { id?: unknown; build?: unknown },
+      n = typeof id === 'string' ? /^own-(\d{1,4})$/.exec(id)?.[1] : undefined;
+    if (typeof id !== 'string' || n === undefined) return null;
     if (typeof build !== 'object' || build === null || Array.isArray(build)) return null;
     // only the slots and the ammo there are, each read by its own name, never the saved object's own keys
     const from = build as Record<string, unknown>,
@@ -131,7 +132,7 @@ export class ToyBuildsStore {
     const ammo = AMMOS.find(a => a.id === from.ammo);
     if (ammo) parts.ammo = ammo.id;
     if (buildToy(parts, this.parts).refusal) return null;
-    return { id, name, build: parts };
+    return { id, name: `${OWN_NAME} ${Number(n)}`, build: parts };
   }
 
   private write(): boolean {

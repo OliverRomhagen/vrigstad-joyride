@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MacroStorage } from '#game/macros';
-import { RECORDS_KEY, RecordOrder, RecordsStore } from '#game/records-store';
+import { believableTime, RECORDS_KEY, RecordOrder, RecordsStore } from '#game/records-store';
 
 /** An in-memory stand-in for localStorage. */
 function memory(): MacroStorage & { data: Map<string, string> } {
@@ -148,5 +148,22 @@ describe('RecordsStore', () => {
     expect(store.offer(SCORE, 11, RecordOrder.HIGHER)).toEqual({ isRecord: true, best: 11, kept: false });
     expect(store.best(SCORE)).toBe(11);
     expect(store.offer(SCORE, 8, RecordOrder.HIGHER)).toEqual({ isRecord: false, best: 11, kept: false });
+  });
+
+  it("lets a real time beat a saved best that couldn't be one", () => {
+    const storage = memory();
+    storage.data.set(RECORDS_KEY, JSON.stringify({ v: 1, records: { [TIME]: -1 } }));
+    const store = new RecordsStore(() => storage),
+      couldBe = (b: number) => believableTime(b, 60) !== null;
+    expect(store.offer(TIME, 70, RecordOrder.LOWER, couldBe)).toMatchObject({ isRecord: true, best: 70 });
+    expect(store.offer(TIME, 80, RecordOrder.LOWER, couldBe)).toMatchObject({ isRecord: false, best: 70 });
+  });
+
+  it('believes a time of at least a fifth of par and at most an hour', () => {
+    expect(believableTime(12, 60)).toBe(12);
+    expect(believableTime(11.9, 60)).toBeNull();
+    expect(believableTime(3601, 60)).toBeNull();
+    expect(believableTime(Number.NaN, 60)).toBeNull();
+    expect(believableTime(null, 60)).toBeNull();
   });
 });

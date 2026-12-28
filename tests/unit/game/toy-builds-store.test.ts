@@ -78,7 +78,11 @@ describe('your saved toy builds', () => {
       }),
     );
     const builds = new ToyBuildsStore(() => storage).list();
-    expect(builds.map(b => b.id)).toEqual(['own-1']);
+    // a saved name is made again from the id, so only our own names show
+    expect(builds.map(b => [b.id, b.name])).toEqual([
+      ['own-1', 'Mitt bygge 1'],
+      ['own-2', 'Mitt bygge 2'],
+    ]);
     expect(builds[0]!.build).toEqual(VARIANT_BUILDS.GLIDER.build);
     storage.data.set(TOY_BUILDS_KEY, '{not json');
     expect(new ToyBuildsStore(() => storage).list()).toEqual([]);

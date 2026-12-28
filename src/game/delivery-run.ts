@@ -2,7 +2,7 @@
 // picked at Lillebror's), a parcel waits by him to be taken; the round's rules are in sim/delivery.ts. Its time is kept
 // as a record (records-store.ts) beside the round's par, as a course's is (ring-run.ts). A crash, the remote put down or
 // the challenge left ends a round. Each player flies it alone: nothing of it goes to a room. No three.js, no DOM.
-import { RecordOrder, type RecordsStore } from './records-store';
+import { believableTime, RecordOrder, type RecordsStore } from './records-store';
 import {
   DeliveryEvent,
   type DeliveryRound,
@@ -38,10 +38,6 @@ export interface DeliveryRunDeps {
   heard?(event: RoundEvent, drop: number): void;
 }
 
-/** s past which a saved best can't be a round's */
-const BEST_MAX_S = 3600;
-const believable = (s: number | null) => (s !== null && s > 0 && s <= BEST_MAX_S ? s : null);
-
 /** The record id a round's best time is kept under. */
 export const deliveryRecordId = (round: DeliveryRound) => `delivery.${round.id}`;
 
@@ -55,7 +51,7 @@ export class DeliveryRun {
     private readonly g: DeliveryRunDeps,
     readonly round: DeliveryRound,
   ) {
-    this.state.bestS = believable(g.records.best(deliveryRecordId(round)));
+    this.state.bestS = believableTime(g.records.best(deliveryRecordId(round)), round.parTimeS);
   }
 
   /** Whether the round is on: the HUD, the parcel and the next drop's mark show. */
@@ -109,8 +105,13 @@ export class DeliveryRun {
 
   private finish(bestBefore: number | null) {
     const s = this.state,
-      outcome = this.g.records.offer(deliveryRecordId(this.round), s.clockS, RecordOrder.LOWER);
-    s.bestS = believable(outcome.best) ?? s.clockS;
+      outcome = this.g.records.offer(
+        deliveryRecordId(this.round),
+        s.clockS,
+        RecordOrder.LOWER,
+        b => believableTime(b, this.round.parTimeS) !== null,
+      );
+    s.bestS = believableTime(outcome.best, this.round.parTimeS) ?? s.clockS;
     this.resultNow = {
       totalS: s.clockS,
       broken: s.broken,

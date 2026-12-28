@@ -53,6 +53,20 @@ export function choiceOf(f: ChoiceField, values: SetupValues): string | undefine
   return typeof v === 'string' && shown.some(o => o.id === v) ? v : shown[0]?.id;
 }
 
+/**
+ * The picks with each choice on an option that is shown: a pick a change hid moves to its field's first option shown,
+ * so the screen never holds a value its Start, its summary or its preview would read differently.
+ */
+export function shownPicks(setup: ModeSetup, values: SetupValues): SetupValues {
+  let out = values;
+  for (const f of setup.fields) {
+    if (f.kind !== SetupFieldKind.CHOICE) continue;
+    const id = choiceOf(f, out);
+    if (id !== undefined && out[f.id] !== id) out = { ...out, [f.id]: id };
+  }
+  return out;
+}
+
 /** One number an option has: its bar is full at `top`, and `text` says it with its unit. */
 export interface SetupStat {
   readonly label: string;
@@ -278,9 +292,10 @@ export function splitFields(setup: ModeSetup): { hero: SetupField | undefined; c
  * What a field holds, in words, for a summary of the picks: a choice's option, a pick's options, a level's name or
  * 'Custom', a loadout's items; '' when nothing is picked.
  */
-export function pickedLabel(field: SetupField, value: SetupValue | undefined, values: SetupValues = {}): string {
+export function pickedLabel(field: SetupField, value: SetupValue | undefined, values?: SetupValues): string {
   if (field.kind === SetupFieldKind.CHOICE) {
-    const id = choiceOf(field, { ...values, [field.id]: value as SetupValue });
+    // without the other picks, an option is taken as shown: which are hidden depends on them
+    const id = values ? choiceOf(field, { ...values, [field.id]: value as SetupValue }) : value;
     return (field.options.find(o => o.id === id) ?? field.options[0])?.label ?? '';
   }
   if (field.kind === SetupFieldKind.PICK) {

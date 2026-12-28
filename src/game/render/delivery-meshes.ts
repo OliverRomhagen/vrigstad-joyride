@@ -12,6 +12,7 @@ import {
   PARCEL_M,
 } from '#game/sim/delivery';
 import { col } from '#world/three-legacy';
+import { INK_FLAG } from './ink-flag';
 
 const CARDBOARD = col('#b0895a'),
   TAPE = col('#e8dcc0'),
@@ -55,10 +56,20 @@ export class DeliveryMeshes {
     );
     this.line.position.y = PARCEL_M;
     this.parcel.add(this.line);
-    for (const m of [body, band]) m.castShadow = true;
+    body.castShadow = true; // the band is 2 mm over it: its shadow would add nothing
+    this.parcel.userData[INK_FLAG] = true; // outlined in the toon style, as the helicopter carrying it is
     this.parcel.visible = false;
     const ring = new THREE.RingGeometry(1 - MARK_RING_M, 1, 32).rotateX(-Math.PI / 2);
-    this.mark = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: MARK, side: THREE.DoubleSide }));
+    this.mark = new THREE.Mesh(
+      ring,
+      // over the surface it lies on, even far off where depth is coarse, as the game's ground marks are (ground-ring.ts)
+      new THREE.MeshBasicMaterial({
+        color: MARK,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -6,
+      }),
+    );
     this.mark.visible = false;
     scene.add(this.parcel, this.mark);
   }
@@ -74,7 +85,7 @@ export class DeliveryMeshes {
       this.parcel.position.set(heli.x, heli.y - HANG_M, heli.z);
       this.parcel.rotation.y = -heli.h;
       this.line.visible = true;
-      const k = drop.radiusM;
+      const k = drop.markM ?? drop.radiusM;
       this.mark.position.set(drop.x, dropSurfaceY(drop, this.world) + MARK_UP_M, drop.z);
       this.mark.scale.set(k, 1, k);
     } else {

@@ -9,6 +9,7 @@ import {
   SetupFieldKind,
   type SlotsField,
   setupLine,
+  shownPicks,
   slotPicks,
   splitFields,
 } from '#game/sim/mode-setup';
@@ -129,5 +130,35 @@ describe('mode setup', () => {
     expect(pickedLabel(kit!, [])).toBe('');
     expect(pickedLabel(LEVEL, { aim: 0.5, health: 0.5 })).toBe('Easy');
     expect(pickedLabel(LEVEL, { aim: 0.6, health: 0.5 })).toBe('Custom');
+  });
+
+  it('moves a pick that a change hid to the first option still shown', () => {
+    const setup: ModeSetup = {
+      title: 'Toys',
+      command: 'toy play',
+      start: 'Go',
+      fields: [
+        {
+          kind: SetupFieldKind.CHOICE,
+          id: 'toy',
+          label: 'Toy',
+          options: [
+            { id: 'car', label: 'Car' },
+            { id: 'plane', label: 'Plane' },
+          ],
+        },
+        {
+          kind: SetupFieldKind.CHOICE,
+          id: 'play',
+          label: 'Play',
+          options: [
+            { id: 'free', label: 'Free roam' },
+            { id: 'trial', label: 'Trial', shownWhen: { field: 'toy', is: ['car'] } },
+          ],
+        },
+      ],
+    };
+    expect(shownPicks(setup, { toy: 'car', play: 'trial' })).toEqual({ toy: 'car', play: 'trial' });
+    expect(shownPicks(setup, { toy: 'plane', play: 'trial' })).toEqual({ toy: 'plane', play: 'free' });
   });
 });

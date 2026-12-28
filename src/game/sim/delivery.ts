@@ -29,6 +29,8 @@ export interface Drop {
   radiusM: number;
   /** m over the ground of a table or a counter it is set on; on a roof the roof's own height is used, as the world says */
   upM?: number;
+  /** m across its drawn mark from its middle, where the surface is smaller than what counts: a table's top; else radiusM */
+  markM?: number;
   /** what the parcel is, as the plate says it: "Korv med bröd" */
   parcel: string;
   /** where it goes, as the plate says it: "the café tables" */
@@ -175,8 +177,9 @@ export const KIOSK_ROUND: DeliveryRound = {
   pickup: { x: -27.5, z: 54.6 },
   parTimeS: 90,
   drops: [
-    { x: -44.5, z: 75.2, radiusM: 1.2, upM: 0.75, parcel: 'Korv med bröd', to: 'the café tables' },
-    { x: -16.6, z: 53.3, radiusM: 0.8, upM: 1.1, parcel: 'En trisslott', to: 'the kiosk counter' },
+    // a café table's top is 0.85 m up, 1 m square (table() in render/landmark-parts.ts)
+    { x: -44.5, z: 75.2, radiusM: 1.2, upM: 0.85, markM: 0.45, parcel: 'Korv med bröd', to: 'the café tables' },
+    { x: -16.6, z: 53.3, radiusM: 0.8, upM: 1.1, markM: 0.4, parcel: 'En trisslott', to: 'the kiosk counter' },
     { x: 49.4, z: 52.3, radiusM: 1.5, parcel: 'Paket till brorsan', to: 'the supermarket roof' },
   ],
 };

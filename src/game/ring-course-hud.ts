@@ -249,15 +249,17 @@ export class RingCourseHud {
     if (tenths !== this.shownTenths || run !== this.shownRun) this.time.textContent = stopwatchText(run.clockS);
     if (run.step !== this.shownStep || run.started !== this.shownStarted || run !== this.shownRun)
       this.at.textContent = run.line();
+    if (run.penaltyS !== this.shownPenaltyS || run !== this.shownRun)
+      this.penalty.textContent = run.penaltyS > 0 ? ` · +${run.penaltyS} s` : '';
+    if (run.bestS !== this.shownBestS || run !== this.shownRun)
+      this.best.textContent =
+        (run.bestS === null ? '' : `best ${stopwatchText(run.bestS)} · `) + `par ${stopwatchText(run.parS)}`;
     this.shownRun = run;
     this.shownStarted = run.started;
     this.shownTenths = tenths;
     this.shownStep = run.step;
     this.shownPenaltyS = run.penaltyS;
     this.shownBestS = run.bestS;
-    this.penalty.textContent = run.penaltyS > 0 ? ` · +${run.penaltyS} s` : '';
-    this.best.textContent =
-      (run.bestS === null ? '' : `best ${stopwatchText(run.bestS)} · `) + `par ${stopwatchText(run.parS)}`;
   }
 
   // the next target's label over an arrow pointing down at it while it's in view; out of view, only the arrow, at the
