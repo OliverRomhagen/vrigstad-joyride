@@ -147,7 +147,7 @@ function focusFirst(el: HTMLElement) {
     <div class="line">
       <div class="options">
         {#each options as o (o.id)}
-          <label class="option" lang={o.lang}>
+          <label class="option">
             <input
               type="radio"
               name="setup-{f.id}"
@@ -155,7 +155,7 @@ function focusFirst(el: HTMLElement) {
               aria-describedby={o.hint ? hintId(f.id, o.id) : undefined}
               onchange={() => screen.set(f.id, o.id)}
             >
-            {o.label}
+            <span lang={o.lang}>{o.label}</span>
             {#if o.hint}
               <span class="visually-hidden" id={hintId(f.id, o.id)}>{o.hint}</span>
             {/if}
@@ -172,14 +172,14 @@ function focusFirst(el: HTMLElement) {
     <div class="picks">
       {#each f.options as o (o.id)}
         {@const isPicked = now.includes(o.id)}
-        <label class="option pick" lang={o.lang}>
+        <label class="option pick">
           <input type="checkbox" checked={isPicked} onchange={() => togglePick(f, o.id)}>
           <span class="tick" aria-hidden="true">
             {#if isPicked}
               <Check size="1em" />
             {/if}
           </span>
-          {o.label}
+          <span lang={o.lang}>{o.label}</span>
         </label>
       {/each}
     </div>
@@ -192,7 +192,7 @@ function focusFirst(el: HTMLElement) {
     <div class="line">
       <div class="options">
         {#each f.levels as l (l.id)}
-          <label class="option" lang={l.lang}>
+          <label class="option">
             <input
               type="radio"
               name="setup-{f.id}"
@@ -200,7 +200,7 @@ function focusFirst(el: HTMLElement) {
               aria-describedby={l.hint ? hintId(f.id, l.id) : undefined}
               onchange={() => pickLevel(f, l)}
             >
-            {l.label}
+            <span lang={l.lang}>{l.label}</span>
             {#if l.hint}
               <span class="visually-hidden" id={hintId(f.id, l.id)}>{l.hint}</span>
             {/if}

@@ -107,7 +107,7 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
 {#snippet slotOptions(slot: SetupSlot)}
   {@const now = held(slot)}
   {#each stopsOf(slot) as o (o.id)}
-    <label class="option" lang={o.lang}>
+    <label class="option">
       <input
         type="radio"
         name="setup-{field.id}-{slot.id}"
@@ -115,7 +115,7 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
         aria-describedby={o.hint ? hintId(slot, o) : undefined}
         onchange={() => fill(slot, o.id)}
       >
-      {o.label}
+      <span lang={o.lang}>{o.label}</span>
       {#if o.hint}
         <span class="visually-hidden" id={hintId(slot, o)}>{o.hint}</span>
       {/if}
