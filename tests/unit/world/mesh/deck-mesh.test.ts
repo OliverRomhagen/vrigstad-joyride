@@ -93,6 +93,10 @@ describe('deckMeshes', () => {
     for (const p of [ladder, buoy])
       expect(box.containsPoint(new THREE.Vector3(p.x, LEVEL + DECK_RISE_M, p.z))).toBe(true);
     expect((fittings.material as THREE.MeshLambertMaterial).vertexColors).toBe(true);
+    // its back feet stand on dark beams on the planks: the only dark wood among the fittings
+    const colours = fittings.geometry.getAttribute('color'),
+      dark = Array.from({ length: colours.count }, (_, i) => colours.getX(i)).some(r => r < 0.05);
+    expect(dark).toBe(true);
   });
 
   it("lays a low uneven rock on the ground at the jetty's foot, its top where rockTopAt stands you", () => {

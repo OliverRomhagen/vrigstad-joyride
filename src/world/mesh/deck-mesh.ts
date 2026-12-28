@@ -212,7 +212,15 @@ export function tube(a: THREE.Vector3, b: THREE.Vector3, r: number, colour: numb
   return painted(g.translate(a.x, a.y, a.z), colour);
 }
 
-/** A steel bathing ladder over the deck's edge at (u, v): two rails that bow up over the planks and down into the water, and its steps. */
+/** the dark beams a bathing ladder's back feet stand on, laid on the planks in from the edge: their length, width and height (m) */
+const LADDER_BEAM_M = 0.9,
+  LADDER_BEAM_W_M = 0.12,
+  LADDER_BEAM_H_M = 0.1;
+
+/**
+ * A steel bathing ladder over the deck's edge at (u, v): two rails that bow up over the planks and down into the water,
+ * standing on two dark beams on the planks, as in a photo from the owner, and its steps.
+ */
 function ladder(deck: Deck, { u, v, du, dv }: { u: number; v: number; du: number; dv: number }, top: number) {
   const at = (side: number, out: number, y: number) => {
     const p = landmarkPoint(deck, u + du * out - dv * side, v + dv * out + du * side);
@@ -224,9 +232,23 @@ function ladder(deck: Deck, { u, v, du, dv }: { u: number; v: number; du: number
       at(side, 0.15, top - LADDER_DOWN_M),
       at(side, 0.15, top + 0.1),
       at(side, 0, top + LADDER_UP_M),
-      at(side, -0.45, top),
+      at(side, -0.45, top + LADDER_BEAM_H_M),
     ];
     parts.push(tube(foot, edge, 0.025, STEEL), tube(edge, crown, 0.025, STEEL), tube(crown, back, 0.025, STEEL));
+    const mid = at(side, -LADDER_BEAM_M / 2, top + LADDER_BEAM_H_M / 2);
+    parts.push(
+      painted(
+        new THREE.BoxGeometry(LADDER_BEAM_W_M, LADDER_BEAM_H_M, LADDER_BEAM_M)
+          .rotateY(
+            Math.atan2(
+              du * Math.cos(deck.angle) - dv * Math.sin(deck.angle),
+              du * Math.sin(deck.angle) + dv * Math.cos(deck.angle),
+            ),
+          ) // along the way out
+          .translate(mid.x, mid.y, mid.z),
+        POLE_COLOUR,
+      ),
+    );
   }
   for (let y = top - 0.35; y > top - LADDER_DOWN_M; y -= 0.3)
     parts.push(tube(at(-LADDER_HALF_M, 0.15, y), at(LADDER_HALF_M, 0.15, y), 0.03, STEEL));
