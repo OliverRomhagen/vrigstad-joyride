@@ -654,6 +654,10 @@ export class YardDog {
   }
 }
 
+const DOG_COAT = '#6f6b65', // salt-and-pepper grey
+  DOG_PAWS = GREY_BEARD, // his feet, gone grey-white as his whiskers have
+  DOG_LEG_RUST = '#7b6650'; // a dirty brownish tinge on his legs, from the yard
+
 // his fur's shapes (src/game/box-part.ts): tufts that taper to soft points sweeping back read as a scruffy, friendly
 // dog; pointing up or forward they read as spikes, an angry one. From the art-director agent's review (#1152)
 const swept = (back: number): Taper => ({ to: TaperTo.UP, tip: [0.45, 0.35], lean: [0, 0, back] }), // a tuft on his back; over 0.04 m back, a 4 cm tuft's tip loses its ink line (INK_CREASE_DEG)
@@ -673,13 +677,12 @@ const swept = (back: number): Taper => ({ to: TaperTo.UP, tip: [0.45, 0.35], lea
  * nose (taller legs and a chin beard read as a goat), bushy brows, whiskers, ragged tufts along his back, one ear half up
  * and one flopped, his fur tapering to soft points (src/game/box-part.ts). His red collar, in Plåt-Pelle's red, sits
  * below his jaw and wider than his head, so it shows from every side, with a brass nut for a tag: "bulten" is the bolt.
- * The tufts stick out at uneven heights on purpose: that is the scruff. His tail is its own part (dogTailParts), so it can wag. From the art-director agent's review (#1152).
+ * The tufts stick out at uneven heights on purpose: that is the scruff. His tail and his legs are parts of their own (dogTailParts, dogLegs), so the tail can wag and the legs swing. From the art-director agent's review (#1152).
  */
 export function dogParts(): BoxPart[] {
-  const coat = '#6f6b65', // salt-and-pepper grey
+  const coat = DOG_COAT,
     dark = '#45423e', // the darker grizzle on his back, ears and brows
-    pale = GREY_BEARD, // his whiskers, brows, chest and feet, gone grey-white: Plåt-Pelle's beard is the same grey
-    rust = '#7b6650'; // a dirty brownish tinge on his legs, from the yard
+    pale = GREY_BEARD; // his whiskers, brows and chest, gone grey-white: Plåt-Pelle's beard is the same grey
   return [
     [0.26, 0.24, 0.6, 0, 0.36, 0, coat], // body
     [0.27, 0.05, 0.42, 0, 0.495, 0.03, dark], // a darker back
@@ -703,13 +706,6 @@ export function dogParts(): BoxPart[] {
     [0.03, 0.06, 0.08, -0.14, 0.27, 0.21, dark, FRINGE],
     [0.2, 0.17, 0.06, 0, 0.32, -0.31, pale, { to: TaperTo.DOWN, tip: [0.7, 0.6], lean: [0, 0, -0.02] }], // shaggy chest,
     [0.1, 0.09, 0.05, 0.03, 0.225, -0.3, pale, { to: TaperTo.DOWN, tip: [0.4, 0.5], lean: [0, 0, -0.01] }], // ending ragged
-    ...mirrored([0.08, 0.26, 0.08, 0.085, 0.13, -0.22, coat]), // front legs
-    ...mirrored([0.09, 0.26, 0.09, 0.085, 0.13, 0.22, coat]), // hind legs
-    [0.1, 0.1, 0.1, -0.085, 0.09, -0.22, rust, BOOT], // wiry, dirty leg furnishings round each lower leg, widest at the paw
-    [0.1, 0.12, 0.1, 0.085, 0.08, -0.22, rust, BOOT],
-    [0.11, 0.09, 0.11, -0.085, 0.1, 0.22, rust, BOOT],
-    [0.11, 0.11, 0.11, 0.085, 0.09, 0.22, rust, BOOT],
-    ...mirrored([0.11, 0.03, 0.11, 0.085, 0.015, -0.24, pale]), // big front paws, 5 mm past the leg fur's foot where it reaches them
     [0.27, 0.07, 0.14, 0, 0.47, -0.29, PELLE_RED], // the collar, wider than his head and below his jaw: seen all round
     [0.07, 0.06, 0.02, 0, 0.455, -0.37, '#a8843f'], // a brass nut for a tag,
     [0.025, 0.025, 0.005, 0, 0.455, -0.382, '#2e2e2e'], // its hole
@@ -765,10 +761,49 @@ export function dogParts(): BoxPart[] {
   ];
 }
 
+/** How high his legs turn, at the top of each, just inside his body (m). */
+const DOG_HIP_Y = 0.26;
+const HIP_STUB_M = 0.06; // how tall each leg's top is, centred on its hip, inside his body (m)
+
+/** One of his legs: its boxes, placed on him as in dogParts, and its hip, where it turns (m). */
+export interface DogLeg {
+  boxes: BoxPart[];
+  hip: { x: number; y: number; z: number };
+}
+
+/**
+ * His four legs, each its own part so it can swing as he walks, trots and gallops (render/yard-dog-mesh.ts): front left
+ * (−x, as he faces −z), front right, hind left and hind right, in the order a gait lists its legs
+ * (render/four-legged-gait.ts). Each has the wiry, dirty furnishings round its lower leg, widest at the paw and not quite
+ * the same on any two, and the front ones his big paws.
+ */
+export function dogLegs(): DogLeg[] {
+  // a leg at (x, z) `w` wide, its furnishings `boot` (width, height, how high their middle is) and, in front, a paw
+  const leg = (x: number, z: number, w: number, boot: readonly [number, number, number], paw: boolean): DogLeg => {
+    const [bw, bh, by] = boot,
+      boxes: BoxPart[] = [
+        [w, DOG_HIP_Y, w, x, DOG_HIP_Y / 2, z, DOG_COAT],
+        // the leg's top, carried on up into his body, a hair narrower so it sits inside his sides: a leg swung far back
+        // would otherwise show its top corner below his belly
+        [w - 0.01, HIP_STUB_M, w - 0.01, x, DOG_HIP_Y, z, DOG_COAT],
+        [bw, bh, bw, x, by, z, DOG_LEG_RUST, BOOT],
+      ];
+    // a paw 5 mm past the furnishings' foot each side, where they reach it: as wide, their sides would z-fight
+    if (paw) boxes.push([0.11, 0.03, 0.11, x, 0.015, z - 0.02, DOG_PAWS]);
+    return { boxes, hip: { x, y: DOG_HIP_Y, z } };
+  };
+  return [
+    leg(-0.085, -0.22, 0.08, [0.1, 0.1, 0.09], true),
+    leg(0.085, -0.22, 0.08, [0.1, 0.12, 0.08], true),
+    leg(-0.085, 0.22, 0.09, [0.11, 0.09, 0.1], false),
+    leg(0.085, 0.22, 0.09, [0.11, 0.11, 0.09], false),
+  ];
+}
+
 /** His tail, from its root at (0, 0, 0): it is drawn on a pivot at his rump, which turns it to wag. Shaggy at the end. */
 export function dogTailParts(): BoxPart[] {
   return [
-    [0.05, 0.05, 0.2, 0, 0.05, 0.1, '#6f6b65', { to: TaperTo.Z_PLUS, tip: [0.8, 0.8] }],
+    [0.05, 0.05, 0.2, 0, 0.05, 0.1, DOG_COAT, { to: TaperTo.Z_PLUS, tip: [0.8, 0.8] }],
     [0.08, 0.07, 0.12, 0, 0.05, 0.22, '#45423e', { to: TaperTo.Z_PLUS, tip: [0.55, 0.6], lean: [0, 0.015, 0] }], // a brush, narrowing
     // scruffy tufts along it, swept towards its tip
     [0.03, 0.03, 0.04, 0, 0.085, 0.07, '#6f6b65', { to: TaperTo.UP, tip: [0.5, 0.5], lean: [0, 0, 0.02] }],
