@@ -11,6 +11,7 @@ import {
   type PoliceMarker,
   PoliceMode,
   physicsClearLine,
+  policeLightAt,
   SEARCH_S,
   SUSPICION_DRAIN_PER_S,
   SUSPICION_HOLD_S,
@@ -123,6 +124,13 @@ describe('stepPoliceEyes', () => {
     const tLamp = watch(lamp, { player: { x: 0, z: -20 }, light: 1, dark: NIGHT }, 8, alerted),
       tBeam = watch(beam, { player: { x: 0, z: -20 }, light: MOON_LIGHT, dark: NIGHT }, 8, alerted);
     expect(tLamp).toBeLessThan(tBeam);
+  });
+
+  it('says how lit you are to it as its eyes take it: its beam at night, the light you stand in otherwise', () => {
+    expect(policeLightAt(car, 0, -20, MOON_LIGHT, NIGHT)).toBeGreaterThan(MOON_LIGHT); // in its beam
+    expect(policeLightAt(car, 20, 0, MOON_LIGHT, NIGHT)).toBe(MOON_LIGHT); // beside it, out of the beam
+    expect(policeLightAt(car, 0, -20, 0, DAY)).toBe(0);
+    expect(policeLightAt(car, 0, -20, 1, NIGHT)).toBe(1); // a lamp lights you more than the beam
   });
 
   it('only lights with its headlights after dark', () => {
@@ -274,6 +282,89 @@ describe('physicsClearLine', () => {
         () => null,
       )(0, 1.3, -3, 0, 1.1, -30),
     ).toBe(false);
+  });
+
+  it('looks past a see-through fence panel to what is behind it, and is blocked by one that is not', () => {
+    // a picket panel (prop 3) at z −10, then a wall at z −20 when `wall`; every cast from past the panel meets the wall or nothing
+    const fence = (wall: boolean) => {
+      const casts: number[][] = [];
+      return {
+        casts,
+        castSegment(
+          x0: number,
+          y0: number,
+          z0: number,
+          x1: number,
+          y1: number,
+          z1: number,
+          _skip: unknown,
+          out = newSegmentHit(),
+        ) {
+          casts.push([x0, y0, z0, x1, y1, z1]);
+          if (z0 > -10) Object.assign(out, { x: 0, y: 1.2, z: -10, prop: 3, kind: SurfaceKind.WALL });
+          else if (wall) Object.assign(out, { x: 0, y: 1.2, z: -20, prop: -1, kind: SurfaceKind.WALL });
+          else return false;
+          return true;
+        },
+        sightBlocked: () => false,
+      };
+    };
+    const picket = (prop: number) => prop === 3,
+      open = fence(false);
+    expect(
+      physicsClearLine(
+        () => open,
+        () => null,
+        () => null,
+        picket,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(true);
+    expect(open.casts).toHaveLength(2);
+    expect(open.casts[1]![2]).toBeLessThan(-10); // the second cast starts past the panel
+    expect(
+      physicsClearLine(
+        () => fence(true),
+        () => null,
+        () => null,
+        picket,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(false);
+    expect(
+      physicsClearLine(
+        () => fence(false),
+        () => null,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(false); // a board panel hides you
+  });
+
+  it('looks past a panel the line crosses at a slant, inside it for several casts, as one panel', () => {
+    // a panel 0.1 m thick across x = 0.0 … 0.1, which the line from x −3 to x 30 crosses nearly along z: about 0.5 m inside it
+    const slab = {
+      castSegment(
+        x0: number,
+        _y0: number,
+        z0: number,
+        x1: number,
+        _y1: number,
+        z1: number,
+        _skip: unknown,
+        out = newSegmentHit(),
+      ) {
+        if (x0 >= 0.1 || x1 < 0) return false;
+        const t = x0 >= 0 ? 0 : -x0 / (x1 - x0); // a cast that starts inside meets it at once
+        Object.assign(out, { x: x0 + (x1 - x0) * t, y: 1.2, z: z0 + (z1 - z0) * t, prop: 3, kind: SurfaceKind.WALL });
+        return true;
+      },
+      sightBlocked: () => false,
+    };
+    expect(
+      physicsClearLine(
+        () => slab,
+        () => null,
+        () => null,
+        prop => prop === 3,
+      )(-3, 1.3, 0, 30, 1.1, -150),
+    ).toBe(true);
   });
 
   it('passes through the car it looks at, the one you drive', () => {

@@ -9,10 +9,11 @@ import type { Commands } from './commands';
 import type { PoliceCar, Wanted } from './police';
 import { type SenseDebugView, Shade } from './render/sense-debug-view';
 import { newSegmentHit, type PhysicsWorld } from './sim/physics-world';
-import { fillPoliceEye, PoliceMode } from './sim/police-sight';
+import { castPastSeeThrough, fillPoliceEye, PoliceMode, policeLightAt } from './sim/police-sight';
 import { explainSight, hearingReach, SIGHT_RAY_SHOWN_S, SightRays, viewshed } from './sim/sense-debug';
 import {
   type ClearLine,
+  type Eye,
   fillEye,
   type Muffle,
   NOISE_HOLD_S,
@@ -69,6 +70,8 @@ export interface SenseDebugDeps {
   physics(): Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null;
   /** the line of sight, as the police cast it: the car you drive is seen, not cover */
   clearLine: ClearLine;
+  /** whether sight passes through prop i, a picket or chain-link fence panel, as the line of sight does */
+  seeThrough: (prop: number) => boolean;
   noises: Pick<Noises, 'count' | 'at' | 'timeS' | 'clearestHeard'>;
   muffle: Muffle;
   readonly people: readonly Looker[];
@@ -80,6 +83,8 @@ export interface SenseDebugDeps {
   you(out: SightTarget): SightTarget;
   /** how lit the ground at (x, z) is, 0 dark … 1 day (light-at.ts) */
   lightAt(x: number, z: number): number;
+  /** how dark it is, lightLevel's 0 day … 1 full dark: at night a police car's beam lights you */
+  readonly dark: number;
   /** where you look (rad, 0 north): the camera's yaw */
   readonly facing: number;
 }
@@ -121,7 +126,7 @@ export class SenseDebug {
     if (!world) return 1;
     const len = Math.hypot(bx - ax, by - ay, bz - az) || 1;
     let t = 1;
-    if (world.castSegment(ax, ay, az, bx, by, bz, null, this.hit))
+    if (castPastSeeThrough(world, ax, ay, az, bx, by, bz, null, this.g.seeThrough, this.hit))
       t = Math.hypot(this.hit.x - ax, this.hit.y - ay, this.hit.z - az) / len;
     if (world.sightBlocked(ax, ay, az, bx, by, bz, this.hit))
       t = Math.min(t, Math.hypot(this.hit.x - ax, this.hit.y - ay, this.hit.z - az) / len);
@@ -168,9 +173,9 @@ export class SenseDebug {
       if (eyes?.mem.known)
         v.cross(eyes.mem.x, g.groundAt(eyes.mem.x, eyes.mem.z) + 1, eyes.mem.z, 1.5, MODE_SHADE[eyes.mode]);
     }
-    const patrols = g.patrols;
-    for (let i = 0; i < patrols.length; i++)
-      this.drawPolice(chase.length + i, patrols[i]!.car, patrols[i]!.mode, light);
+    // a patrol that has joined the chase is drawn with it already
+    let n = chase.length;
+    for (const p of g.patrols) if (!chase.includes(p.car as PoliceCar)) this.drawPolice(n++, p.car, p.mode, light);
     // the people and cats near you: their kind's field of view, unclipped
     for (const p of g.people)
       if (near(p, target)) this.drawCone(p.x, p.z, p.h, SENSES[SenseKind.PEDESTRIAN], light, Shade.CONE);
@@ -200,12 +205,16 @@ export class SenseDebug {
     v.end();
   }
 
-  /** Police car number `i` in this frame's order: its field of view, a fan clipped by rays for the first few. */
-  private drawPolice(i: number, car: Watcher, mode: PoliceMode, light: number) {
-    const { g, eye } = this,
+  /**
+   * Police car number `i` in this frame's order: its field of view, a fan clipped by rays for the first few. `youLight`
+   * is how lit you are, which its beam raises at night.
+   */
+  private drawPolice(i: number, car: Watcher, mode: PoliceMode, youLight: number) {
+    const { g, eye, target } = this,
       v = g.view(),
       spec = SENSES[SenseKind.POLICE];
     fillPoliceEye(eye, car, g.groundAt(car.x, car.z));
+    const light = policeLightAt(car, target.x, target.z, youLight, g.dark);
     if (i < POLICE_FANS) {
       if (this.fanCars[i] !== car || (this.frame + i) % FAN_EVERY_FRAMES === 0) {
         viewshed(eye, spec, light, POLICE_RAYS, this.reach, g.groundAt, CHEST_M, this.fans[i]!);
@@ -219,7 +228,7 @@ export class SenseDebug {
   }
 
   /** The picked NPC: what it sees, how far it hears a shot, and its line to you, coloured by how much of you it sees. */
-  private drawPicked(light: number) {
+  private drawPicked(youLight: number) {
     const p = this.picked;
     if (!p) return;
     if (!this.stillHere(p)) {
@@ -230,6 +239,7 @@ export class SenseDebug {
       v = g.view(),
       spec = SENSES[SENSE_OF[p.kind]];
     this.eyeOf(p, eye);
+    const light = this.lightFor(p, eye, youLight);
     if (this.frame % 3 === 0) {
       viewshed(eye, spec, light, PICKED_RAYS, this.reach, g.groundAt, CHEST_M, this.pickedFan);
       viewshed(eye, spec, light, PICKED_RAYS, this.reach, g.groundAt, HEAD_M, this.pickedHeadFan);
@@ -269,6 +279,12 @@ export class SenseDebug {
     const { g } = this;
     if (p.kind === PickKind.POLICE) return fillPoliceEye(out, p.it as Watcher, g.groundAt(p.it.x, p.it.z));
     return fillEye(out, SENSES[SENSE_OF[p.kind]], p.it.x, p.it.z, p.it.h, g.groundAt(p.it.x, p.it.z));
+  }
+
+  /** How lit you are to the picked NPC, whose `eye` it is: `youLight`, or a police car's beam's at night, as stepPoliceEyes takes it. */
+  private lightFor(p: { kind: PickKind }, eye: Readonly<Eye>, youLight: number) {
+    const { target } = this;
+    return p.kind === PickKind.POLICE ? policeLightAt(eye, target.x, target.z, youLight, this.g.dark) : youLight;
   }
 
   private stillHere(p: { kind: PickKind; it: Looker }) {
@@ -316,7 +332,8 @@ export class SenseDebug {
       eye = this.eyeOf(p);
     g.you(target);
     const lines = [`The ${p.kind}, its eyes ${spec.eyeHeightM} m over the ground:`];
-    lines.push(...explainSight(eye, spec, target, g.lightAt(target.x, target.z), g.clearLine).map(l => `  ${l}`));
+    const light = this.lightFor(p, eye, g.lightAt(target.x, target.z));
+    lines.push(...explainSight(eye, spec, target, light, g.clearLine).map(l => `  ${l}`));
     const heard = newHeardNoise();
     if (g.noises.clearestHeard(p.it.x, p.it.z, spec.hearScale, NoiseSource.NONE, heard))
       lines.push(

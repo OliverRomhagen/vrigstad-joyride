@@ -6,7 +6,7 @@
 // Every number here is a first guess, for systems-designer to own.
 
 import type { CarBody } from './car-body';
-import { newSegmentHit, type PhysicsWorld } from './physics-world';
+import { newSegmentHit, type PhysicsWorld, type SegmentHit } from './physics-world';
 import { recognitionK } from './raggar';
 import type { SightRays } from './sense-debug';
 import {
@@ -131,6 +131,22 @@ export function inHeadlights(car: { x: number; z: number; h: number }, x: number
   return ahead >= Math.sqrt(d2) * Math.cos(HEADLIGHT_HALF_ANGLE_RAD);
 }
 
+/**
+ * Whether the beam of the car at (car.x, car.z) facing `car.h` lights (x, z), which stands in light `playerLight`
+ * (lightAt's, 0 … 1) at darkness `dark` (lightLevel's): only at night, and only where nothing lights you more.
+ */
+const litByBeam = (car: { x: number; z: number; h: number }, x: number, z: number, playerLight: number, dark: number) =>
+  playerLight < HEADLIGHT_LIGHT && dark >= NIGHT_DARK && inHeadlights(car, x, z);
+
+/** How lit (x, z) is to the police car `car`, as `stepPoliceEyes` takes it: `playerLight`, or its beam's at night. */
+export const policeLightAt = (
+  car: { x: number; z: number; h: number },
+  x: number,
+  z: number,
+  playerLight: number,
+  dark: number,
+) => (litByBeam(car, x, z, playerLight, dark) ? HEADLIGHT_LIGHT : playerLight);
+
 const POLICE = SENSES[SenseKind.POLICE];
 const _heard = newHeardNoise(); // stepPoliceEyes runs every step: the noise it hears is written here
 
@@ -152,9 +168,8 @@ export function stepPoliceEyes(
   clearLine: ClearLine,
   raggar = 0,
 ): void {
-  // the beam lights you only where nothing lights you more
   const car = eye,
-    beam = playerLight < HEADLIGHT_LIGHT && dark >= NIGHT_DARK && inHeadlights(car, player.x, player.z),
+    beam = litByBeam(car, player.x, player.z, playerLight, dark),
     light = beam ? HEADLIGHT_LIGHT : playerLight;
   eyes.seenShare = visibleShare(eye, POLICE, player, light, clearLine);
   eyes.noticed = eyes.seenShare > 0;
@@ -213,24 +228,76 @@ export function stepPoliceEyes(
 export const fillPoliceEye = (out: Eye, car: { x: number; z: number; h: number; air?: number }, groundY: number): Eye =>
   fillEye(out, POLICE, car.x, car.z, car.h, groundY + (car.air ?? 0));
 
+/** the see-through props (`physicsClearLine`'s `seeThrough`) one line of sight looks past before it counts as blocked */
+const SEE_THROUGH_MAX = 4;
+/**
+ * how far past a see-through prop's face the line starts again (m). A panel is 0.1 m thick, more along a line that meets
+ * it at a slant, so a cast can start inside it and meet it again: that counts as the same prop, and only
+ * SEE_THROUGH_CASTS_MAX casts are made in all, for a line that runs along inside a fence
+ */
+const SEE_THROUGH_STEP_M = 0.05,
+  SEE_THROUGH_CASTS_MAX = 16;
+
+/**
+ * What hides the line from (ax, ay, az) to (bx, by, bz) in the physics world (castSegment, past `skip`), written to `out`;
+ * false when nothing does. It looks past the props `seeThrough` names, by index, as through a picket or chain-link
+ * fence's gaps, and up to SEE_THROUGH_MAX different ones.
+ */
+export function castPastSeeThrough(
+  world: Pick<PhysicsWorld, 'castSegment'>,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  skip: CarBody | null,
+  seeThrough: (prop: number) => boolean,
+  out: SegmentHit,
+): boolean {
+  const dx = bx - ax,
+    dy = by - ay,
+    dz = bz - az,
+    k = SEE_THROUGH_STEP_M / (Math.hypot(dx, dy, dz) || 1);
+  let x = ax,
+    y = ay,
+    z = az,
+    last = -1,
+    passed = 0;
+  for (let n = 0; n < SEE_THROUGH_CASTS_MAX; n++) {
+    if (!world.castSegment(x, y, z, bx, by, bz, skip, out)) return false;
+    if (out.prop < 0 || !seeThrough(out.prop)) return true;
+    if (out.prop !== last && ++passed > SEE_THROUGH_MAX) return true;
+    last = out.prop;
+    x = out.x + dx * k;
+    y = out.y + dy * k;
+    z = out.z + dz * k;
+    if ((bx - x) * dx + (by - y) * dy + (bz - z) * dz <= 0) return false; // stepped past the end
+  }
+  return true; // still inside a fence after every cast it may make
+}
+
 /**
  * A line-of-sight test through the physics world, for `visibleShare`: a house, a roof, a hedge, a board fence, a parked
  * car, a person or a hill hides you (PhysicsWorld.sightBlocked for what only sight meets). `physics` is read on each
  * cast, so the test works once the physics world has loaded, and counts the line as clear until then. `lookedAt` is the
  * car the line looks at, if any (the one you drive): it is what is seen, not cover. While `rays` gives a log
- * (`?debug=senses`), each cast is written to it with where it was stopped.
+ * (`?debug=senses`), each cast is written to it with where it was stopped. `seeThrough` says which props, by index, the
+ * line looks past, as it does through a picket or chain-link fence's gaps (RapierLabState.seeThrough).
  */
 export function physicsClearLine(
   physics: () => Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null,
   lookedAt: () => CarBody | null,
   rays: () => Pick<SightRays, 'record'> | null = () => null,
+  seeThrough: (prop: number) => boolean = () => false,
 ): ClearLine {
   const hit = newSegmentHit();
   return (ax, ay, az, bx, by, bz) => {
     const world = physics();
     if (!world) return true;
     const clear =
-      !world.castSegment(ax, ay, az, bx, by, bz, lookedAt(), hit) && !world.sightBlocked(ax, ay, az, bx, by, bz, hit);
+      !castPastSeeThrough(world, ax, ay, az, bx, by, bz, lookedAt(), seeThrough, hit) &&
+      !world.sightBlocked(ax, ay, az, bx, by, bz, hit);
     const log = rays();
     if (log) {
       if (clear) log.record(ax, ay, az, bx, by, bz, true, bx, by, bz);

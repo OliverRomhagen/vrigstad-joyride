@@ -36,6 +36,8 @@ const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
   [BoundaryKind.BOARD]: 30,
   [BoundaryKind.MESH]: 20,
 };
+/** the panels a line of sight passes through, as it does through their gaps: picket and chain-link; a board fence hides you */
+const SEE_THROUGH_PANELS: ReadonlySet<BoundaryKind> = new Set([BoundaryKind.PICKET, BoundaryKind.MESH]);
 /** a panel collides as a board this thick (m): its pickets or boards and their rails */
 const PANEL_THICK_M = 0.1;
 /**
@@ -115,6 +117,8 @@ export interface RapierLabState {
   lightBoard(k: number, on: boolean): void;
   /** takes every shot's mark off the range's boards, for a new round */
   wipeBoards(): void;
+  /** whether prop i is a fence panel sight passes through (a picket or chain-link one), for the line of sight */
+  seeThrough(i: number): boolean;
 }
 
 /** A model's size: across, front to back and up from its foot (m), from its own geometry, as a stand's width depends on its boxes. */
@@ -338,6 +342,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     propOf: k => targets[k] ?? -1,
     lightBoard: (k, on) => range.light(k, on),
     wipeBoards: () => range.wipe(),
+    seeThrough: i =>
+      i >= furnitureProps &&
+      i < drawnProps &&
+      SEE_THROUGH_PANELS.has(g.fences.panels[panelByProp[i - furnitureProps]].kind),
   };
 }
 
