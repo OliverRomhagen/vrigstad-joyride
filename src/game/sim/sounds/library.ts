@@ -1,11 +1,12 @@
 // The game's sounds, by the id people type (`sound play click`, once the commands exist): each a patch (patch.ts),
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
 import { MAX_STARS } from '#game/police';
+import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { forest, lake, wind } from './ambience';
 import { carDoorOpen, carDoorShut, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
-import { HORNS, horn } from './horns';
+import { CUCARACHA_S, cowHorn, cucarachaHorn, HORN_PARTS, HORNS, horn } from './horns';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { accordion, comp, dunkBass, kick, oompah, reed } from './instruments';
 import { FILTER, KIND, KNOB, NOISE, WAVE } from './kinds';
@@ -412,6 +413,9 @@ export const SOUND = {
   HORN_MICRA: 'horn-micra',
   HORN_EPA: 'horn-epa',
   HORN_TRAKTOR: 'horn-traktor',
+  /** the horns Plåt-Pelle sells (#465): a cow, held, and La Cucaracha, played through once a press */
+  HORN_COW: 'horn-cow',
+  HORN_CUCARACHA: 'horn-cucaracha',
   /** the starter cranking as you get in, before the engine catches */
   ENGINE_START: 'engine-start',
   /** the engine switched off as you get out */
@@ -546,6 +550,8 @@ export const SOUNDS = {
   [SOUND.HORN_MICRA]: horn(HORNS.MICRA),
   [SOUND.HORN_EPA]: horn(HORNS.EPA),
   [SOUND.HORN_TRAKTOR]: horn(HORNS.TRAKTOR),
+  [SOUND.HORN_COW]: cowHorn,
+  [SOUND.HORN_CUCARACHA]: cucarachaHorn,
   [SOUND.CAR_DOOR_SHUT]: carDoorShut,
   [SOUND.ENGINE_START]: engineStart,
   [SOUND.ENGINE_OFF]: engineOff,
@@ -676,9 +682,30 @@ const HORN_BY_MODEL: Readonly<Record<string, SoundId | null>> = {
   'husqvarna-250cr': null,
 };
 
-/** The horn a car sounds: its model's, or its type's when it has no model; null for one with no horn. */
-export const hornSoundFor = (car: { type: CarType; model: string | null }): SoundId | null =>
-  car.model !== null && Object.hasOwn(HORN_BY_MODEL, car.model) ? HORN_BY_MODEL[car.model] : HORN_BY_CAR[car.type];
+/** The car types with a horn of their own: what the horn shelf may fit (sim/parts/horn.ts, which can't import this file). */
+export const typeHasHorn = (type: CarType): boolean => HORN_BY_CAR[type] !== null;
+
+/** Each horn Plåt-Pelle sells, by its option id on the horn shelf (#465). */
+const HORN_BY_PART: Readonly<Record<string, SoundId>> = {
+  [HORN_PARTS.COW]: SOUND.HORN_COW,
+  [HORN_PARTS.CUCARACHA]: SOUND.HORN_CUCARACHA,
+};
+
+/** How long a horn that plays its tune through once a press plays (s): null for a held one. */
+export const HORN_TUNE_S: Readonly<Partial<Record<SoundId, number>>> = { [SOUND.HORN_CUCARACHA]: CUCARACHA_S };
+
+/**
+ * The horn a car sounds: the one bought on Plåt-Pelle's lift, else its model's, or its type's when it has no model;
+ * null for one with no horn.
+ */
+export function hornSoundFor(car: { type: CarType; model: string | null; parts?: CarParts }): SoundId | null {
+  const bought = car.parts?.[PART_SLOTS.HORN];
+  if (bought !== undefined && Object.hasOwn(HORN_BY_PART, bought) && HORN_BY_CAR[car.type] !== null)
+    return HORN_BY_PART[bought];
+  return car.model !== null && Object.hasOwn(HORN_BY_MODEL, car.model)
+    ? HORN_BY_MODEL[car.model]
+    : HORN_BY_CAR[car.type];
+}
 
 /** Each engine's copy in a car that passes you (#1181). */
 const OTHER_ENGINE: Readonly<Partial<Record<SoundId, SoundId>>> = {
