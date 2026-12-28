@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  chaseM,
   chaseMs,
+  chaseTo,
   crouchAt,
+  type FindWay,
   landed,
   leapTop,
   moveToy,
+  recordTrail,
   startWand,
   steerWand,
   WAND_STEER_M_PER_PX,
@@ -15,6 +19,7 @@ import {
   wandInReach,
   wandMove,
 } from '#game/cat-wand';
+import { type ClearStep, gridPath } from '#game/sim/grid-path';
 import { colony } from './cat-colony';
 
 const at = { x: 0, z: 0, h: 0 };
@@ -370,5 +375,228 @@ describe('walking with the wand (#1906)', () => {
       expect(wandMove(w)).not.toBe(WandMove.CHASE);
     }
     expect(fastest).toBeGreaterThan(1.5); // faster than a dragged feather it would run after
+  });
+});
+
+describe('running round a wall after the feather (#2393)', () => {
+  type P = { x: number; z: number };
+  // whether a–b crosses the wall from c to d (both strictly)
+  const crosses = (a: P, b: P, c: P, d: P) => {
+    const side = (p: P, q: P, r: P) => Math.sign((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x));
+    return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+  };
+  const wallOf =
+    (c: P, d: P): ClearStep =>
+    (a, b) =>
+      !crosses(a, b, c, d);
+  // you walk from `p` through `to` in turn at a walk, then stand `standS`; your cat runs as the game has it, stopped by
+  // what `clear` says is in its way
+  const walk = (
+    w: WandPlay,
+    p: P & { h: number },
+    to: P[],
+    standS: number,
+    clear: ClearStep,
+    route: FindWay = () => null,
+  ) => {
+    const cat = w.cat,
+      step = (walking: boolean) => {
+        moveToy(w, p, 1 / 60, walking);
+        recordTrail(w, p, clear, () => true);
+        if (wandMove(w) !== WandMove.CHASE) return;
+        const t = chaseTo(w, clear, route, 1 / 60),
+          d = Math.hypot(t.x - cat.x, t.z - cat.z),
+          s = Math.min(d, chaseMs(w) / 60),
+          next = { x: cat.x + ((t.x - cat.x) / (d || 1)) * s, z: cat.z + ((t.z - cat.z) / (d || 1)) * s };
+        if (clear(cat, next)) Object.assign(cat, next);
+      };
+    for (const q of to)
+      for (;;) {
+        const dx = q.x - p.x,
+          dz = q.z - p.z,
+          d = Math.hypot(dx, dz);
+        if (d < 1e-6) break;
+        const s = Math.min(d, 4.6 / 60);
+        p.h = Math.atan2(dx, -dz);
+        p.x += (dx / d) * s;
+        p.z += (dz / d) * s;
+        step(true);
+      }
+    for (let t = 0; t < standS; t += 1 / 60) step(false);
+  };
+  const begin = (p: P, catAt: P) => {
+    const { cat } = colony();
+    Object.assign(cat, catAt);
+    return startWand(cat, p, 0);
+  };
+
+  it('runs round the corner of a wall you walked round, and reaches the feather', () => {
+    const clear = wallOf({ x: 0, z: -30 }, { x: 0, z: 0 }), // a wall running north from (0, 0)
+      p = { x: -2, z: 2, h: 0 },
+      w = begin(p, { x: -2, z: 3 });
+    walk(
+      w,
+      p,
+      [
+        { x: 2, z: 2 },
+        { x: 2, z: -10 },
+      ],
+      4,
+      clear,
+    ); // east past its end, then north up its far side
+    expect(clear(w.cat, w.toy)).toBe(true); // round on your side
+    expect(w.lost).toBe(false);
+    expect(w.dragged).toBe(false); // it came up on the feather
+    expect(Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z)).toBeLessThan(2);
+  });
+
+  it('runs straight at the feather when nothing is in the way, past the corners you turned', () => {
+    const clear: ClearStep = () => true,
+      p = { x: 0, z: 0, h: 0 },
+      w = begin(p, { x: 0, z: 1 });
+    walk(
+      w,
+      p,
+      [
+        { x: 6, z: 0 },
+        { x: 6, z: -6 },
+      ],
+      0,
+      clear,
+    );
+    chaseTo(w, clear, () => null, 1);
+    expect(w.trailAt).toBe(w.trail.length);
+    expect(chaseM(w)).toBeCloseTo(Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z));
+  });
+
+  it("is held up where you went a way it can't, through the water, and loses you", () => {
+    const clear = wallOf({ x: -30, z: 0 }, { x: 30, z: 0 }), // the shore, all along z = 0
+      p = { x: 0, z: 3, h: 0 },
+      w = begin(p, { x: 0, z: 4 });
+    walk(w, p, [{ x: 0, z: -6 }], 0, clear);
+    expect(w.trail.every(c => c.z < 0)).toBe(true); // it started again across the water
+    walk(w, p, [], 4, clear);
+    expect(w.cat.z).toBeGreaterThan(0); // still on its side
+    expect(w.lost).toBe(true);
+  });
+
+  it('finds its own way over a bridge where you waded through the water, and reaches the feather', () => {
+    const clear = wallOf({ x: -30, z: 0 }, { x: 30, z: 0 }), // the water, all along z = 0 up to the bridge at x = 40
+      bridge: FindWay = () => [
+        { x: 40, z: 2 },
+        { x: 40, z: -2 },
+      ],
+      p = { x: 0, z: 3, h: 0 },
+      w = begin(p, { x: 0, z: 4 });
+    walk(w, p, [{ x: 0, z: -6 }], 12, clear, bridge);
+    expect(w.cat.z).toBeLessThan(0); // over on your side
+    expect(w.lost).toBe(false);
+    expect(Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z)).toBeLessThan(2);
+  });
+
+  // a stream 3 m wide, from z = −3 to 0, but for a footbridge from x = 8 to 10; you wade through it from (0, 3) by way
+  // of `to`, and stand `standS`, with your cat on the bank behind you, which doesn't wade. Gives the times it looked
+  // for its own way (s), and the cat's z each step
+  const stream = (to: P[], standS: number) => {
+    const wet = (q: P) => q.z > -3 && q.z < 0 && (q.x < 8 || q.x > 10),
+      // as cats.ts's clearWay, which looks only between the ends
+      clear: ClearStep = (a, b) => {
+        const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.2);
+        for (let i = 1; i < n; i++)
+          if (wet({ x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n })) return false;
+        return true;
+      },
+      dry = (q: P) => !wet(q),
+      looks: number[] = [],
+      catZ: number[] = [],
+      p = { x: 0, z: 3, h: 0 },
+      w = begin(p, { x: 0, z: 4 });
+    let s = 0;
+    const findWay: FindWay = (a, b) => {
+      looks.push(s);
+      return gridPath(a, b, clear);
+    };
+    const step = (walking: boolean) => {
+      s += 1 / 60;
+      moveToy(w, p, 1 / 60, walking);
+      recordTrail(w, p, clear, dry);
+      catZ.push(w.cat.z);
+      if (wandMove(w) !== WandMove.CHASE) return;
+      const t = chaseTo(w, clear, findWay, 1 / 60),
+        cat = w.cat,
+        d = Math.hypot(t.x - cat.x, t.z - cat.z),
+        m = Math.min(d, chaseMs(w) / 60),
+        next = { x: cat.x + ((t.x - cat.x) / (d || 1)) * m, z: cat.z + ((t.z - cat.z) / (d || 1)) * m };
+      if (dry(next) && clear(cat, next)) Object.assign(cat, next);
+    };
+    for (const q of to)
+      for (;;) {
+        const dx = q.x - p.x,
+          dz = q.z - p.z,
+          d = Math.hypot(dx, dz);
+        if (d < 1e-6) break;
+        const m = Math.min(d, 1.5 / 60); // a slow wade, and a walk on as slow
+        p.x += (dx / d) * m;
+        p.z += (dz / d) * m;
+        step(true);
+      }
+    for (let t = 0; t < standS * 60; t++) step(false);
+    return { w, looks, catZ };
+  };
+
+  it('finds its own way over a footbridge as you wade across the stream step by step, looking at most once a second', () => {
+    const { w, looks } = stream([{ x: 0, z: -6 }], 12);
+    expect(w.cat.z).toBeLessThan(-3); // over the bridge
+    expect(w.lost).toBe(false);
+    expect(Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z)).toBeLessThan(2);
+    expect(w.trail.length).toBeLessThan(4); // not a corner a step in the water
+    for (let i = 1; i < looks.length; i++) expect(looks[i] - looks[i - 1]).toBeGreaterThan(0.99);
+  });
+
+  it('runs on from the end of its own way, not back to a corner of your trail from before it', () => {
+    const p = { x: 0, z: 0 },
+      w = begin(p, { x: 0, z: 0 }),
+      corner = { x: -5, z: 0 }, // your trail's corner, which it couldn't see when it looked for its way
+      toy = { x: 10, z: 0 };
+    w.trail = [corner];
+    w.trailAt = 0;
+    w.toy = { ...toy };
+    let blind = true; // at the start, it sees nothing
+    const clear: ClearStep = (_a, b) => !blind && b === corner,
+      way: FindWay = () => [{ x: 5, z: 5 }, { ...toy }];
+    chaseTo(w, clear, way, 1);
+    expect(w.wayAt).toBe(0);
+    Object.assign(w.cat, toy); // at the way's end; the feather has gone on, out of sight, and the old corner is in sight
+    w.wayAt = w.way.length;
+    w.toy = { x: 20, z: 0 };
+    blind = false;
+    expect(chaseTo(w, clear, () => null, 1)).not.toBe(corner);
+  });
+
+  it('starts the trail again where you were moved to', () => {
+    const p = { x: 0, z: 0 },
+      w = begin(p, { x: 0, z: 1 });
+    w.trail.push({ x: 1, z: 1 }, { x: 2, z: 2 });
+    recordTrail(
+      w,
+      { x: 30, z: 0 },
+      () => true,
+      () => true,
+    );
+    expect(w.trail).toEqual([{ x: 30, z: 0 }]);
+  });
+
+  it('sprints after a feather a metre off through a wall but far round it', () => {
+    const p = { x: 0, z: 0 },
+      w = begin(p, { x: -0.5, z: 0 });
+    w.toy = { x: 0.5, z: 0 };
+    w.toyMs = 0;
+    w.trail = [
+      { x: -0.5, z: 4 },
+      { x: 0.5, z: 4 },
+    ]; // round the end of the wall between them, 4 m off
+    w.trailAt = 0;
+    expect(chaseM(w)).toBeCloseTo(9);
+    expect(chaseMs(w)).toBe(10);
   });
 });
