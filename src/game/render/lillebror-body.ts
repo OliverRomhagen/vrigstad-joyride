@@ -8,6 +8,7 @@
 
 import { SKIN } from '#game/appearance-colours';
 import type { BoxPart } from '#game/box-part';
+import { mirrored } from '#game/cast/body';
 import type { Person } from './models';
 import { fromDraft, ownBodyParts } from './own-body';
 import { NEON } from './sneaker-tracks'; // the stripe on his soles is his tracks' green
@@ -22,7 +23,6 @@ const HOODIE = '#25272b',
   HAIR = '#c9a46a', // his brother's colouring
   EYES = '#1d1d1d',
   MOUTH = '#7a3b30';
-const mirrored = (b: BoxPart): BoxPart[] => [b, [b[0], b[1], b[2], -b[3], b[4], b[5], b[6]]];
 
 // Drawn facing +z with his right at -x, as the drafts are, every box from the ground; own-body.ts turns him to the game's.
 // Everything above 0.72 m, so the sit emote, which lowers him 0.7 m, sinks none of it into the ground.
