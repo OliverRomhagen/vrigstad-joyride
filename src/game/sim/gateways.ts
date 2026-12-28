@@ -4,6 +4,7 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
 import { ARENA } from './arena-stages';
 import { GUN_BENCH, PAVILION } from './shooting-range';
@@ -110,7 +111,10 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Leave the arena',
     lines: 'macro arena; arena setup', // the `arena` mode (in front of Halmgubben with the pickadoll lent, the village switched off), then its setup screen
     leaveLines: 'arena off', // the village back, and the pickadoll with the range
-    saysIn: ['The arena: no traffic, people or police while you are in it. Shoot Halmgubben.'],
+    // the arena's one word on crouching, which no other text says: bales hide you only crouched
+    saysIn: [
+      `The arena: no traffic, people or police while you are in it. Shoot Halmgubben. Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`,
+    ],
     saysOut: ["You've left the arena: the village is back."],
     saysEnded: "You're out of the arena.",
   },
