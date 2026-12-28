@@ -1,6 +1,6 @@
 # Senses: witnesses, true line of sight and hearing
 
-**Status: a plan, decided 2026-12-28 (below); PR 1 is being built.** It takes ticket 3 of [npc-behaviour.md](npc-behaviour.md) ("NPCs see, hear and
+**Status: decided 2026-12-28 (below); PR 1 is built ("What PR 1 built", below), PRs 2 and 3 are to come.** It takes ticket 3 of [npc-behaviour.md](npc-behaviour.md) ("NPCs see, hear and
 remember", #1120) the rest of the way, and builds witnesses (#34) on it. The numbers are first guesses for
 `systems-designer`; the rules a player meets are `game-designer`'s. Written from the reports of `ai-programmer`,
 `game-designer` and `threejs-specialist`, and a read of the code on `main` on 2026-12-28.
@@ -77,12 +77,14 @@ above. One ray then sees houses, cars and hedges alike. Low walls (0.6 m), and p
 you see through, get none. Tree trunks join later, if a playtest misses them; a crown is not solid enough to hide
 someone, and a fan of crowns would cost the most colliders.
 
-Sight-only takes changes in the physics world, since every collider there today keeps Rapier's default groups, in every
-group and touching all, and `castSegment` passes no groups:
+They live in a **sight world** of their own: a second, static Rapier world beside the physics world, holding only the
+hedge and fence boxes and the roofs, which only `PhysicsWorld.sightBlocked` casts into. Nothing that drives, walks or
+shoots ever meets them, so no collision groups were needed, and the Rapier-driven car's wheel rays stay as they were.
+A line of sight is clear when neither world stops it.
 
-- the sight colliders are sensors with no collision of their own, so no car or person bumps into one;
-- `castSegment` takes a groups argument: the sight ray includes them, and shots leave them out;
-- the Rapier-driven car's wheel rays (`CHASSIS_GROUPS`) leave them out too.
+The roofs are meshes of their sloped faces, from the same parts the houses are drawn with. Only a pitched roof needs
+one: a line that rises past a flat roof's eave stays above the roof, so the house's own box already hides whatever a
+flat roof would.
 
 The fallback, if the colliders cost too much to build or to cast: a 2D test of the line against the boundaries' segments
 in a grid, beside the ray.
@@ -172,9 +174,11 @@ Everything a sense decides can be seen, and asked why. `?debug=senses`, and `sen
 
 How it's built:
 
-- The sim writes what it decided (rays, noises, crossings, witnesses) into a `SenseDebug` of preallocated typed arrays,
-  made only while the view is on and handed to the sim (null otherwise): the first debug channel from sim to render, so
-  later debug views copy its shape. Render only draws it.
+- The rays the senses cast are logged into `SightRays` (`src/game/sim/sense-debug.ts`), a ring of preallocated numbers,
+  which the line of sight (`physicsClearLine`) is handed only while the view is on (null otherwise): the first debug
+  channel from sim to render, so later debug views copy its shape. The rest of what is drawn (cones, viewsheds, hearing
+  reach, noise rings) is worked out by the page module `src/game/sense-debug.ts` from the same numbers the senses use,
+  and drawn by `src/game/render/sense-debug-view.ts`, which reads only what it is handed.
 - The viewshed fan is a pure sim function given a cast callback, as `ClearLine` is, so render never queries the physics
   world. It casts the same eye and target heights as the real check, or the view would lie.
 - Drawing: one `Mesh` of fan triangles and one `LineSegments`, built once with every attribute and updated in place
@@ -191,6 +195,20 @@ How it's built:
   deed's check loops over them all for less than a grid costs to fill.
 - `performance-analyst` measures it on a phone against npc-behaviour.md's target (80 brains under 0.2 ms a step), with
   #1742's police rays.
+
+## What PR 1 built
+
+As planned, but for these:
+
+- **The sight world** (What hides you, above) instead of sight-only colliders in the physics world.
+- **No sense ids yet.** Each listener remembers the newest noise it has heard by the noise's serial, and the police
+  ignore no noise of their own, since they raise none yet (their siren isn't a noise). Ids come with witnesses, which
+  must tell who saw what.
+- **Noises raised**: your sprint and horn, a crash, a shot from Pickadoll's guns and the heist's breaking glass.
+- **The debug view** draws the police's viewsheds (the first six cars, each cast again every sixth frame), the people's
+  and cats' cones within 60 m, the rays, the noises, and the picked NPC's viewshed, hearing reach and line to you. Not
+  yet: the per-step ray budget (Budget, above), labels, and the colour of a ray by what it hit. Over water, an area lies
+  on the bed under the water's surface, so it is hidden there.
 
 ## PRs
 
