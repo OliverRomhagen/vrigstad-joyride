@@ -28,6 +28,7 @@ export const SURFACE_MU: Readonly<Record<Surface, { mu: number; rr: number }>> =
   // relative to drive-v5's mu of 1.05: its gravel 0.7 and grass 0.6
   [Surface.ASPHALT]: { mu: 1, rr: 0.015 },
   [Surface.PAVING]: { mu: 0.95, rr: 0.015 },
+  [Surface.SETTS]: { mu: 0.95, rr: 0.015 }, // as paving: no road is mapped as setts, only Torget's ground
   [Surface.CONCRETE]: { mu: 0.95, rr: 0.015 },
   [Surface.GRAVEL]: { mu: 0.67, rr: 0.03 },
   [Surface.UNPAVED]: { mu: 0.67, rr: 0.03 },

@@ -16,7 +16,7 @@ export interface WallsBeside {
  * A building counts once, by the point of its outline nearest to (x, z); standing inside one, its walls count too.
  */
 export function wallsBeside(
-  buildings: Pick<BuildingIndex, 'footprints' | 'grid'>,
+  buildings: Pick<BuildingIndex, 'footprints' | 'cellAt'>,
   x: number,
   z: number,
   forwardX: number,
@@ -28,7 +28,7 @@ export function wallsBeside(
   out.rightM = Number.POSITIVE_INFINITY;
   for (let gx = Math.floor((x - rangeM) / BUILDING_CELL_M); gx <= Math.floor((x + rangeM) / BUILDING_CELL_M); gx++) {
     for (let gz = Math.floor((z - rangeM) / BUILDING_CELL_M); gz <= Math.floor((z + rangeM) / BUILDING_CELL_M); gz++) {
-      const cell = buildings.grid.get(gx + ',' + gz);
+      const cell = buildings.cellAt(gx, gz);
       if (!cell) continue;
       // a building that spans two cells is met twice, which finds the same nearest point twice
       for (const index of cell) {

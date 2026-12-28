@@ -23,6 +23,7 @@ import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } 
 import { hashInts } from '#world/random';
 import { SOFTNESS } from '#world/roads';
 import { type ShoreLayout, STRETCH_M } from '#world/shore';
+import { TORGET_GROUND } from '#world/torget-ground';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '#world/water-shapes';
 
 /** What the ground texture reads from the renderer. */
@@ -37,6 +38,7 @@ const WATER_PAINT = '#4d7774',
   BANK_EARTH_M = 1.6, // bare earth up a river's banks, past its water (m)
   LAKE_BANK_PAINT_M = 8, // earth inside a lake's mapped shore (m)
   SHORE_BAND_M = 2.6; // the sand or gravel band along a shore stretch (m)
+const TORGET_WALK_PAINT = '#c2b39f'; // the streetscape's paving
 const DEPA_GRAVEL_PAINT = '#a39a88'; // Hagabanan's depå (#117); the map paints it in its own palette's gravel
 const RANGE_GRAVEL_PAINT = '#a89f8c', // the shooting range's track, parking and markers' pit: worn gravel, a little lighter than the depå's
   RANGE_CLEARING_PAINT = '#93b77d', // its clearing in the forest: mown grass, as the land's grass
@@ -50,6 +52,7 @@ const ROAD_PAINT: Record<Surface, string> = {
   [Surface.UNKNOWN]: '#66696a',
   [Surface.ASPHALT]: '#66696a',
   [Surface.PAVING]: '#807a71',
+  [Surface.SETTS]: '#969087',
   [Surface.CONCRETE]: '#918f8a',
   [Surface.GRAVEL]: '#a08c6c',
   [Surface.UNPAVED]: '#b8ab90',
@@ -278,6 +281,19 @@ export class GroundTexture {
           trace(line, closed);
           ctx.stroke();
         }
+      // Torget (#678): the ground laid there covers it in the game; it shows on the minimap
+      if (D.r.some(r => r.laid)) {
+        const lay = (style: string, outline: readonly number[]) => {
+          ctx.fillStyle = style;
+          ctx.beginPath();
+          trace(outline, true);
+          ctx.fill();
+        };
+        lay(ROAD_PAINT[Surface.SETTS], TORGET_GROUND.setts);
+        for (const w of TORGET_GROUND.walks) lay(TORGET_WALK_PAINT, w);
+        lay(ROAD_PAINT[Surface.ASPHALT], TORGET_GROUND.carPark);
+        lay(ROAD_PAINT[Surface.ASPHALT], TORGET_GROUND.yard);
+      }
       // softest first, so where two surfaces of a class cross the harder one is painted on top, as the ribbons draw it;
       // a fixed order, not the data's, so an OSM refresh can't flip it
       const surfaceByRoad = D.r.map(r => surfaceOf(r)),
@@ -291,7 +307,7 @@ export class GroundTexture {
             ctx.strokeStyle = style;
             ctx.beginPath();
             D.r.forEach((r, ri) => {
-              if (r.c === c && !r.br && keep(ri)) trace(r.p); // not under a bridge: the channel bed shows there
+              if (r.c === c && !r.br && !r.laid && keep(ri)) trace(r.p); // not under a bridge: the channel bed shows there
             });
             ctx.stroke();
           };
