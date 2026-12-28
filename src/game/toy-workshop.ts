@@ -164,6 +164,13 @@ const firersOf = (build: ToyBuild, parts: readonly ToyPart[]) =>
     .filter(p => p !== undefined);
 const kg = (n: number) => `${n.toFixed(2)} kg`;
 
+/**
+ * The one shelf build that is `build`: the one with its parts and its ammo, as the store keeps them apart, else the
+ * first with its parts, for a stock build with other ammo that isn't kept as one of yours.
+ */
+const matchOf = (builds: readonly NamedBuild[], build: ToyBuild) =>
+  builds.find(b => sameBuild(b.build, build)) ?? builds.find(b => sameParts(b.build, build));
+
 /** The build mode's state: the toy in front of you, and the build you try on it. */
 export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   private readonly parts: readonly ToyPart[];
@@ -288,7 +295,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   }
 
   pickedName(s: ToyShelf): string {
-    if (s === ToyShelf.BUILDS) return this.builds().find(b => sameParts(b.build, this.want))?.name ?? OWN_BUILD_NAME;
+    if (s === ToyShelf.BUILDS) return matchOf(this.builds(), this.want)?.name ?? OWN_BUILD_NAME;
     if (s === ToyShelf.AMMO) return AMMOS.find(a => a.id === buildAmmo(this.want))?.name ?? '';
     return this.parts.find(p => p.id === this.want[s])?.name ?? (isHanger(s) ? EMPTY_NAME : '');
   }
@@ -387,9 +394,12 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       picked,
       locked: false,
     });
-    if (this.shelf === ToyShelf.BUILDS)
-      return this.builds().map(b => ({
-        choice: choice(b.name, this.partsLine(b.build), sameParts(b.build, toy.build), sameParts(b.build, this.want)),
+    if (this.shelf === ToyShelf.BUILDS) {
+      const builds = this.builds(),
+        fitted = matchOf(builds, toy.build),
+        picked = matchOf(builds, this.want);
+      return builds.map(b => ({
+        choice: choice(b.name, this.partsLine(b.build), b === fitted, b === picked),
         set: () => {
           // the ammo picked stays, for a build with guns or pods to fire it
           const { ammo } = this.want;
@@ -397,6 +407,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
           if (ammo && firersOf(b.build, this.parts).length) this.want.ammo = ammo;
         },
       }));
+    }
     if (this.shelf === ToyShelf.AMMO) {
       // only what every gun and pod fires, as the build is refused otherwise
       const firers = firersOf(this.want, this.parts);

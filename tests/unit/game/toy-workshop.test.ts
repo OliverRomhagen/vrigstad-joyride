@@ -186,6 +186,23 @@ describe('toy workshop: the guns’ ammo', () => {
     }
   });
 
+  it('picks and names your own stock build with other ammo, not Standard with it', () => {
+    const mine = { ...DEFAULT_BUILDS.RC_PLANE, ammo: AmmoId.PANG },
+      shop = new ToyWorkshop({ ownBuilds: () => [{ name: 'Mitt bygge 1', build: mine }] });
+    shop.open({ ...PLANE, build: mine }, () => true);
+    const picked = shop.choices().filter(c => c.picked);
+    expect(picked.map(c => c.name)).toEqual(['Mitt bygge 1']);
+    expect(
+      shop
+        .choices()
+        .filter(c => c.price === 'Fitted')
+        .map(c => c.name),
+    ).toEqual(['Mitt bygge 1']);
+    expect(shop.pickedName(ToyShelf.BUILDS)).toBe('Mitt bygge 1');
+    shop.close();
+    expect(shop.tryOn()).toContain('Mitt bygge 1, pang.');
+  });
+
   it('has no Ammo shelf for a build without guns, and drops the ammo with the guns', () => {
     const { shop } = open();
     shop.setTab(ToyTab.PARTS);
