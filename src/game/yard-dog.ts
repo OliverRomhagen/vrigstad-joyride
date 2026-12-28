@@ -39,7 +39,8 @@ export const DOG_NAME = 'Bulten';
 const DOG_SAYS = DOG_NAME + ': ';
 const WALK_MS = 1.1, // ambling about the yard (m/s)
   RUN_MS = 6.5; // chasing: faster than your walk (4.6), slower than your sprint (8), so you get away by running
-const DOG_R_M = 0.35; // half as wide as he collides (m)
+/** half as wide as Bulten collides (m) */
+export const DOG_R_M = 0.35;
 // he turns at 12 rad/s, about in a quarter of a second
 const DOG_GAIT: Gait = { r: DOG_R_M, turnRadS: 12 };
 const NOTICE_M = 14; // he notices you, on foot or in a car, from this close (m)

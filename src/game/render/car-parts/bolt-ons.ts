@@ -36,7 +36,7 @@ export type BoltOnDesigner = (kit: VehicleKit) => BoltOnDesign;
 
 // Names the model's paint and the cel-shaded style (toon-style.ts finishOf) read: `body_kit_` is painted bodywork (isPaintedPanel),
 // the others aren't; 'chrome' gets the metal's ramp and 'lens' the lamps'. Never `glass_`: car damage cracks those.
-const MESH_NAMES: Record<BoltOnMaterial, string> = {
+export const MESH_NAMES: Record<BoltOnMaterial, string> = {
   [BoltOnMaterial.PAINT]: 'body_kit_paint',
   [BoltOnMaterial.PLASTIC]: 'kit_plastic',
   [BoltOnMaterial.CHROME]: 'kit_chrome',
@@ -120,6 +120,9 @@ function bodyColour(body: THREE.Object3D, into: THREE.Color) {
   });
 }
 
+/** The name of the group a drawer hangs option `id` of its part in, on the body: what finds it again (arches.ts). */
+export const boltOnName = (id: string) => `bolt_on_${id}`;
+
 let drawers = 0; // makes each drawer's cache keys its own
 
 /**
@@ -175,7 +178,7 @@ export function boltOnDrawer(designs: Readonly<Record<string, BoltOnDesigner>>):
         .multiply(_tip.makeTranslation(entry.seat.x, entry.seat.y, entry.seat.z))
         .multiply(_tip.makeRotationX(entry.seat.rotX))
         .decompose(group.position, group.quaternion, group.scale);
-      group.name = `bolt_on_${id}`;
+      group.name = boltOnName(id!);
       body.add(group);
       fitted.set(target.root, { id: id!, key, group, paint, unlamp });
     },

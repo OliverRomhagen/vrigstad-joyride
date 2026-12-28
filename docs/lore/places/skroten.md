@@ -14,7 +14,7 @@ Skroten is [Plåt-Pelle](../characters/plat-pelle.md)'s scrapyard, at the end of
 
 **Buying one.** The cars in two rows by the workshop, under the TILL SALU board, are for sale, and so is the green tractor at the end of the front row. Walk up to one and press E for his price.
 
-**The workshop.** Drive onto the lift inside the workshop and press E. The car turns on the lift while you go through Pelle's shelves, in four tabs: *Verkstan* for mending, the engine, springs and body, and the turbo, gearbox, brakes and tyres, *Lack & dekor* for paint, decals and rims, *Kaross* for the ride height (the reinforced body is on *Verkstan*) and *Specialare* for neon. What you pick shows on the car before you pay, and one bill pays for all of it. Only the parts that fit your car are there: the motocross has plastics, graphics and start numbers of its own.
+**The workshop.** Drive onto the lift inside the workshop and press E. The car turns on the lift while you go through Pelle's shelves, in four tabs: *Verkstan* for mending, the engine, springs and body, and the turbo, gearbox, brakes and tyres, *Lack & dekor* for paint, decals and rims, *Kaross* for the ride height (the reinforced body is on *Verkstan*) and *Specialare* for neon and a horn of your own, which he honks for you before you buy it (La Cucaracha 800 kr, the cow 350 kr). What you pick shows on the car before you pay, and one bill pays for all of it. Only the parts that fit your car are there: the motocross has plastics, graphics and start numbers of its own.
 
 An exhaust is heard as well as seen: each on the shelf is louder than the one before it.
 

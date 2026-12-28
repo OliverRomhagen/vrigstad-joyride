@@ -581,7 +581,7 @@ const SPLASH = {
   },
 } as const satisfies Impact;
 
-/** a toy's crash and splash are heard from the hand holding its remote (m), and not far past that */
+/** a toy's crash and splash are heard from close by (m), as from the camera that follows it, and not far past that */
 const TOY_MIX: Mix = {
   bus: BUS.EFFECTS,
   gainDb: -14,

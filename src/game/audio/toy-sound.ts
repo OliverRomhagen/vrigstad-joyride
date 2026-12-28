@@ -101,7 +101,7 @@ export class ToySound {
     private readonly player: Pick<SoundPlayer, 'play'>,
     /** the ground's height at (x, z), in metres */
     private readonly groundAt: (x: number, z: number) => number,
-    /** where the ears are: your head while you steer a toy (main.ts) */
+    /** where the ears are: the camera, which follows the toy you steer (main.ts) */
     private readonly ears: () => Readonly<WorldPoint>,
   ) {
     this.car = new ToyLoop(player, SOUND.ENGINE_RC);
@@ -177,11 +177,14 @@ export class ToySound {
     prop.run(propOn, ears);
     if (whooshOn) {
       whoosh.place(p.x, p.y, p.z);
-      // along its nose, as it flies: a heading looks along (sin h, −cos h), and a pitch nose up climbs
+      // along its nose, as it flies: a heading looks along (sin h, −cos h), and a pitch nose up climbs. While you fly it
+      // the ears are the camera riding behind it at its speed, so neither comes or goes and the air isn't bent
       const level = Math.cos(p.pitch) * p.v;
       whoosh.shares[GAME_INPUT.SPEED] = speed;
       whoosh.shares[GAME_INPUT.APPROACH] = approachShare(
-        closingMs(whoosh.at, Math.sin(p.h) * level, Math.sin(p.pitch) * p.v, -Math.cos(p.h) * level, ears),
+        toys.steering === ToyKind.PLANE
+          ? 0
+          : closingMs(whoosh.at, Math.sin(p.h) * level, Math.sin(p.pitch) * p.v, -Math.cos(p.h) * level, ears),
       );
     }
     whoosh.run(whooshOn, ears);

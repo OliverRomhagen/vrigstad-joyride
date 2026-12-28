@@ -42,6 +42,7 @@ export interface PartTarget {
   modelId: string; // the model's registry id: what a built part is cached by
   kit: VehicleKit | undefined; // its anchors, undefined for a model that takes none
   body: THREE.Object3D | undefined; // its body node, which rolls with the springs and which the respray reaches: a part hangs on it
+  rideOffsetM: number; // the body's height from its stock one, set by the suspension part (m, below zero lowers: sim/parts/suspension.ts); BodyMotion moves the sprung group the body hangs in by it
   /** Makes a mesh cast and receive shadows as the model's own parts do. */
   shade(mesh: THREE.Mesh): void;
   /** Lights a mesh with the car's lamps of `group` and makes the lamp's material of the mesh's own; returns what takes it off again. */
@@ -111,5 +112,6 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.BIKE_NUMBER]: BIKE_NUMBER_DRAWER,
   [PART_SLOTS.BIKE_RIMS]: BIKE_RIMS_DRAWER,
   [PART_SLOTS.NEON]: NEON_DRAWER,
+  [PART_SLOTS.HORN]: UNDRAWN, // a horn is heard, not seen (sim/sounds/horns.ts)
   [PART_SLOTS.BASS_BOX]: BASS_BOX_DRAWER,
 };

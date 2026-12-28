@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { newGameState, newViewState } from '#game/state';
+import { newGameState, newPlayerGameState, newViewState } from '#game/state';
 
 describe('newGameState', () => {
   it('starts before Start, on foot, with nothing taken and no timer running', () => {
@@ -24,6 +24,23 @@ describe('newGameState', () => {
     const a = newGameState();
     a.inventory.counts['cat-treat'] = 3;
     expect(newGameState().inventory.counts).toEqual({});
+  });
+});
+
+describe('newPlayerGameState', () => {
+  it('is what a game holds beside the world: the same fields newGameState starts a player with', () => {
+    const { started, paused, clockS, ...player } = newGameState();
+    expect({ started, paused, clockS }).toEqual({ started: false, paused: false, clockS: 0 });
+    expect(newPlayerGameState()).toEqual(player);
+  });
+
+  it('makes a second player who shares nothing with the first', () => {
+    const ann = newPlayerGameState(),
+      bo = newPlayerGameState();
+    ann.inCar = true;
+    ann.stolen = 2;
+    ann.inventory.counts['cat-treat'] = 3;
+    expect(bo).toEqual(newPlayerGameState());
   });
 });
 
