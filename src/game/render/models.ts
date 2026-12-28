@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts hands these to the modules that build the cars, people, cats and places.
 import * as THREE from 'three';
 import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
-import { type BoxPart, TaperTo } from '#game/box-part';
+import { type BoxPart, TAPER_AXIS } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import type { Appearance } from '#game/sim/appearance';
 import { isMetallicPaint, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
@@ -109,14 +109,6 @@ export function mergeGeo(parts: Part[]) {
   return g;
 }
 export const boxPart = (p: BoxPart): Part => [boxShape(p).translate(p[3], p[4], p[5]), p[6]]; // [sx, sy, sz, x, y, z, colour, taper?]
-const TAPER_AXIS: Record<TaperTo, [axis: number, sign: number]> = {
-  [TaperTo.X_PLUS]: [0, 1],
-  [TaperTo.X_MINUS]: [0, -1],
-  [TaperTo.UP]: [1, 1],
-  [TaperTo.DOWN]: [1, -1],
-  [TaperTo.Z_PLUS]: [2, 1],
-  [TaperTo.Z_MINUS]: [2, -1],
-};
 // a part's box at the origin, narrowed towards its taper's tip face and that face shifted (src/game/box-part.ts). Each of
 // the box's faces has its own four corners, so a face stays flat (its tip edge is parallel to its base edge) and the normals
 // worked out again from the moved corners stay flat, one per face, for the cel shading and the ink

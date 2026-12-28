@@ -12,6 +12,16 @@ export const TaperTo = {
 } as const;
 export type TaperTo = (typeof TaperTo)[keyof typeof TaperTo];
 
+/** The axis each tip face is across (0, 1, 2 for x, y, z) and which way along it (1 or −1). */
+export const TAPER_AXIS: Record<TaperTo, readonly [axis: number, sign: number]> = {
+  [TaperTo.X_PLUS]: [0, 1],
+  [TaperTo.X_MINUS]: [0, -1],
+  [TaperTo.UP]: [1, 1],
+  [TaperTo.DOWN]: [1, -1],
+  [TaperTo.Z_PLUS]: [2, 1],
+  [TaperTo.Z_MINUS]: [2, -1],
+};
+
 /**
  * A box narrowed towards one face, its tip, and that face shifted: a tuft of fur, a brow, a beard, still a box's 8
  * corners and 12 triangles, so it costs what a box does and the ink outlines it as one shape. `tip` is the tip face's
