@@ -10,7 +10,6 @@ import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { WET_SINK_M } from './cars';
-import { KIOSK } from './places';
 import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
 import { RangeGroundsMeshes } from './render/range-grounds';
@@ -253,7 +252,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     railings: g.railings,
     decks: g.decks,
     props: specs,
-    blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt), kioskBlock(g.heightfield)],
+    blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)],
     solids: g.yard.solids,
     passable: g.yard.passable,
     fineGround: RANGE_GROUND_BOXES, // the range's banks and the pavilion's and the cottage's pads, finer than the terrain's grid
@@ -379,13 +378,4 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     wipeBoards: () => range.wipe(),
     raiseFlag: up => grounds.raiseFlag(up),
   };
-}
-
-/**
- * The kiosk on Torget as a box, so a shot stops at it as it does without Rapier, where it is a footprint in the game's
- * collisions: its middle and half its size (m), up to the top of its walls. It stands on the terrain, as it is drawn.
- */
-function kioskBlock(terrain: RapierLabDeps['heightfield']) {
-  const { x, z, w, d, heightM } = KIOSK;
-  return { x, y: terrain.heightAt(x, z) + heightM / 2, z, hx: w / 2, hy: heightM / 2, hz: d / 2 };
 }

@@ -2,13 +2,13 @@
 // knocking on the kiosk's back wall. A small hatch slides up after a beat, and she is behind it; she slides it shut
 // when you walk off, and at dawn. Plain data and functions.
 import { KioskSide } from './cast/kiosk-keeper';
-import { KIOSK } from './places';
+import { KIOSK, kioskPoint } from './places';
 
 /** What she says through the hatch, until her night sale (#717): not for you, and the night is the point. */
 export const KEEPER_NIGHT_LINE = '”Nä. Gå hem å lägg dej, natta ä inte för dej.”';
 
-/** Where you stand to knock: behind the kiosk, at the middle of its back wall (the kiosk faces +z). */
-export const BACK_KNOCK_AT = { x: KIOSK.x, z: KIOSK.z - KIOSK.d / 2 - 0.7 } as const;
+/** Where you stand to knock: behind the kiosk, at its back wall, straight behind the front hatch. */
+export const BACK_KNOCK_AT = kioskPoint(-KIOSK.d / 2 - 0.7);
 const KNOCK_M = 1.5; // how close to that spot you knock, and talk through the hatch
 const ANSWER_S = 1.6; // she takes a moment to come to it
 /** How long the hatch takes to slide up (s): slowly, a crack at first. Its sound (sim/sounds/kiosk-back.ts) keeps to it. */

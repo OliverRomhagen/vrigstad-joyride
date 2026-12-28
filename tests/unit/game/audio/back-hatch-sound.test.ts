@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BackHatchSound } from '#game/audio/back-hatch-sound';
 import type { WorldPoint } from '#game/audio/place';
-import { KIOSK } from '#game/places';
+import { KIOSK, kioskPoint } from '#game/places';
 
 function backOf() {
   const played: { id: string; at: WorldPoint }[] = [];
@@ -11,7 +11,7 @@ function backOf() {
       return null;
     },
   };
-  return { played, back: new BackHatchSound(player, () => 3) };
+  return { played, back: new BackHatchSound(player, 3) };
 }
 
 /** Feeds the readings in order and returns the ids played. */
@@ -51,10 +51,10 @@ describe('BackHatchSound', () => {
     const { played, back } = backOf();
     back.update({ knocks: 0, openShare: 0 });
     back.update({ knocks: 1, openShare: 0.1 });
-    const z = KIOSK.z - KIOSK.d / 2;
+    const wall = kioskPoint(-KIOSK.d / 2);
     expect(played.map(p => p.at)).toEqual([
-      { x: KIOSK.x, y: 4.5, z: expect.closeTo(z, 6) },
-      { x: KIOSK.x, y: 4.6, z: expect.closeTo(z, 6) },
+      { ...wall, y: 4.5 },
+      { ...wall, y: 4.6 },
     ]);
   });
 });

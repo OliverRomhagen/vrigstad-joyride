@@ -49,6 +49,8 @@ export interface Road {
   ow?: OneWay;
   /** bridge=* other than no: the road crosses on a bridge (#238) */
   br?: BridgeTags;
+  /** it runs over ground laid for a square (torget-ground.ts), so no ribbon or verge is drawn along it */
+  laid?: true;
 }
 
 export interface BridgeTags {
@@ -70,7 +72,7 @@ export interface ParkingArea {
   k: ParkingKind;
   /** capacity=* */
   cap?: number;
-  /** a petrol station's forecourt, added by petrol-stations.ts: paved as a car park, with no stalls */
+  /** a petrol station's forecourt or the ground laid round a landmark, added by petrol-stations.ts, landmarks.ts and torget-ground.ts: paved as a car park, with no stalls */
   forecourt?: true;
 }
 
@@ -173,6 +175,8 @@ export interface WorldData {
   kb?: KerbPoint[];
   /** mapped trees, flat [x, z, ...]; tree rows sampled every 8 m */
   t?: number[];
+  /** big old trees placed by hand, flat [x, z, ...] (torget-ground.ts): drawn as the town's, which make room for them */
+  bt?: number[];
   /** mapped street furniture and bus stops, sorted by code and id */
   fu?: FurniturePoint[];
   /** motocross tracks (highway=raceway) inside the world, never roads */
@@ -314,7 +318,16 @@ export type RoadUse = (typeof RoadUse)[keyof typeof RoadUse];
 export const SideState = { UNKNOWN: 0, PRESENT: 1, ABSENT: 2, SEPARATE: 3 } as const;
 export type SideState = (typeof SideState)[keyof typeof SideState];
 
-export const Surface = { UNKNOWN: 0, ASPHALT: 1, PAVING: 2, CONCRETE: 3, GRAVEL: 4, UNPAVED: 5, GRASS: 6 } as const;
+export const Surface = {
+  UNKNOWN: 0,
+  ASPHALT: 1,
+  PAVING: 2,
+  CONCRETE: 3,
+  GRAVEL: 4,
+  UNPAVED: 5,
+  GRASS: 6,
+  SETTS: 7,
+} as const;
 export type Surface = (typeof Surface)[keyof typeof Surface];
 
 export const StreetParking = {

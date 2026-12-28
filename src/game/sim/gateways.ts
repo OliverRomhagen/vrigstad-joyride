@@ -4,7 +4,6 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
-import { HOME } from '#game/player';
 import { ACROSS_HEADING, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -119,15 +118,18 @@ export function gatewayById(id: string): Gateway | null {
 }
 
 /**
- * Where Lillebror stands for the RC toys (world, m): against the hedge along the red house's east side, facing east across
- * the car park south of Torget. Out of the way of a player starting on Torget, well out of the toys' reach, so E there
- * is his, and off the car park itself, clear of its service road and the street at its south-west corner, where cars
- * turn and are parked (parkOne in cars.ts). He needn't stand by the toys: his way in (`go rc`) puts you at them.
+ * Where Lillebror stands for the RC toys (world, m): with his back to Torggrillen's west wall, facing the quay. Out of
+ * sight from where you start, clear of the kiosk's back hatch in the same wall, and well out of the toys' reach, so E
+ * there is his. He needn't stand by the toys: his way in (`go rc`) puts you at them.
  */
-export const RC_HOST_AT = { x: -13.2, z: 50.5, h: Math.PI / 2 };
+export const RC_HOST_AT = { x: -26.3, z: 54.9, h: -1.38 };
 
-/** The RC toys' stand on Torget (world, m): where the lab puts its car, and where Lillebror's way in puts you. */
-export const RC_STAND_SPOT = { x: HOME.x + 3, z: HOME.z - 3 };
+/**
+ * The RC toys' stand (world, m): where the lab puts its car, and where Lillebror's way in puts you. Behind Torggrillen,
+ * 5 m in from the quay and with their backs to it, so a toy sets off over the yard and the stands of the others in a
+ * room (standFor in rc-lab.ts) line up along the quay, not out over the water.
+ */
+export const RC_STAND_SPOT = { x: -31.4, z: 53.2, h: 2.48 };
 
 /**
  * The RC stand's gateway: Lillebror where `at` says. Fixed, not read from the lab, so he stands there while the lab is off

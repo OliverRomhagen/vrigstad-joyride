@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { STEP_S } from '#game/sim/fixed-step';
+import { KID_SCALE } from '#game/sim/lillebror';
 import { registerPhysicsTunables } from '#game/sim/physics-tunables';
 import { newSegmentHit, PhysicsWorld, type PropPose } from '#game/sim/physics-world';
 import { HILL_BOXES, rangeHillAt } from '#game/sim/range-hills';
@@ -49,6 +50,7 @@ import {
   GRAVITY_MS2,
   knockbackOf,
   MUZZLE_M,
+  muzzleAboveFeetM,
   newHit,
   type Shot,
   ShotStep,
@@ -372,12 +374,21 @@ describe('the rings', () => {
 });
 
 describe('a hit on a target', () => {
+  // a push this much under a line is under it, and far less than any retune of the line would move it (N·s)
+  const PUSH_EPSILON_NS = 0.01;
   const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
 
   it('knocks it over only with the hardest pushes: the Älgstudsare and a grenade', () => {
     for (const id of [WeaponId.ALGSTUDSARE, WeaponId.GRANAT]) expect(fellsTarget(push(id))).toBe(true);
     for (const id of [WeaponId.PICKADOLL, WeaponId.HAGELBOSSA, WeaponId.MINIGUN, WeaponId.LUFTGEVAR])
       expect(fellsTarget(push(id))).toBe(false); // they leave a splat on it
+  });
+
+  // a made-up shot's push, not a real gun's, so taking a gun out can't leave the line untested (#2468); the line is
+  // written out, not read from the module, so moving it fails this
+  it('knocks it over from 100 N·s, and not from just under it', () => {
+    expect(fellsTarget(100 - PUSH_EPSILON_NS)).toBe(false);
+    expect(fellsTarget(100)).toBe(true);
   });
 });
 
@@ -456,11 +467,13 @@ describe('the moving targets', () => {
       }
   });
 
-  it('keeps the sliders below every line from a muzzle to a standing board', () => {
-    // a line from above the board's bottom edge to a point on the board stays above that edge all the way: the sliders,
-    // below it, are under every line, wherever they are
-    expect(SLIDER_HEIGHT_M).toBeLessThan(TARGET.heightM - TARGET.boardM);
-    expect(MUZZLE_M).toBeGreaterThan(TARGET.heightM - TARGET.boardM);
+  it('keeps the sliders below every line from a muzzle to a standing board, lillebror\u2019s too', () => {
+    // a line from a muzzle up to a point on the board stays above the muzzle all the way: the sliders, below the lowest
+    // muzzle and the board's bottom edge, are under every line, wherever they are
+    const lowestMuzzleM = muzzleAboveFeetM(KID_SCALE);
+    expect(lowestMuzzleM).toBeLessThan(MUZZLE_M);
+    expect(lowestMuzzleM).toBeLessThan(TARGET.heightM - TARGET.boardM);
+    expect(SLIDER_HEIGHT_M).toBeLessThan(lowestMuzzleM);
   });
 
   it('stands each slider’s board on a post above the ground', () => {
