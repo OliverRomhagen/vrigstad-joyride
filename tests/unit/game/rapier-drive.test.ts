@@ -483,6 +483,25 @@ describe('rapier drive', () => {
     expect(snapped.hits).toBe(0);
   });
 
+  it('takes the trunks round the car out of the world once its body goes', () => {
+    const trunks = new TreeTrunks([{ x: 0, z: -5, r: 0.3, canSnap: true }]),
+      host = makeHost(),
+      drive = makeRapierDrive(R, host, { ...wide, trunks }),
+      c = car(),
+      colliders = () => {
+        let n = 0;
+        host.world.forEachCollider(() => n++);
+        return n;
+      },
+      ground = colliders();
+    drive.step(c, 0, 0, false, STEP_S);
+    host.world.step();
+    const driven = colliders();
+    expect(driven).toBeGreaterThan(ground + 1); // the chassis and the trunk
+    drive.remove(c);
+    expect(colliders()).toBe(ground);
+  });
+
   it('a shut gate stops the car where its leaf is, and an open one lets it through', () => {
     // a leaf across the car's line 30 m ahead, as SkrotenGate.leafBox gives it: 6 m along x, thin along z
     const driveAt = (shut: boolean) => {

@@ -1031,6 +1031,7 @@ export class RapierDrive {
     this.body = null;
     this.bound = null;
     this.wroteV = Number.NaN;
+    this.obstacles.clear(); // nothing drives into them now; the next car's step brings back what is round it
     this.host.setDynamicDriven(null);
   }
 

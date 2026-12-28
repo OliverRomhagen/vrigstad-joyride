@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DrivenObstacles, type FlatBox } from '#game/sim/driven-obstacles';
 import type { Rapier } from '#game/sim/physics-world';
 import { TreeTrunks } from '#world/tree-trunks';
@@ -71,5 +71,46 @@ describe('the obstacles round the driven car', () => {
     deps.trunks = new TreeTrunks([{ x: 0, z: -3, r: 0.3, canSnap: true }]);
     o.follow(0, 0.5); // made since, and the car hardly moved
     expect(count(world).all).toBe(1);
+  });
+  it('places a shut leaf again only when it has moved', () => {
+    const world = new R.World({ x: 0, y: -9.81, z: 0 }),
+      leaf = { x: 0, z: -30, hx: 6, hz: 0.15, rotationY: 0.4 },
+      gate = {
+        leafBox: (out: FlatBox) => {
+          Object.assign(out, leaf);
+          return true;
+        },
+      },
+      o = new DrivenObstacles(R, world, { heightAt: flat, gate });
+    o.follow(0, 0);
+    let made: ReturnType<typeof world.getCollider> | null = null;
+    world.forEachCollider(c => {
+      made = c;
+    });
+    const moved = vi.spyOn(made!, 'setTranslation');
+    o.follow(0, 0);
+    o.follow(0, 0);
+    expect(moved).not.toHaveBeenCalled(); // shut and still
+    leaf.hx = 3; // sliding
+    o.follow(0, 0);
+    expect(moved).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the trunks and the leaf when the car they stood for leaves, and brings them back for the next', () => {
+    const world = new R.World({ x: 0, y: -9.81, z: 0 }),
+      trunks = new TreeTrunks([{ x: 0, z: -3, r: 0.3, canSnap: true }]),
+      gate = {
+        leafBox: (out: FlatBox) => {
+          Object.assign(out, { x: 0, z: -30, hx: 6, hz: 0.15, rotationY: 0 });
+          return true;
+        },
+      },
+      o = new DrivenObstacles(R, world, { heightAt: flat, trunks, gate });
+    o.follow(0, 0);
+    expect(count(world).all).toBe(2);
+    o.clear();
+    expect(count(world).all).toBe(0);
+    o.follow(0, 0); // where it was: looked for again all the same
+    expect(count(world)).toEqual({ all: 2, on: 2 });
   });
 });

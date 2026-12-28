@@ -47,6 +47,7 @@ export class DrivenObstacles {
   private lookedZ = Number.NaN;
   private leaf: RAPIER.Collider | null = null;
   private readonly leafBox: FlatBox = { x: 0, z: 0, hx: 0, hz: 0, rotationY: 0 };
+  private readonly written: FlatBox = { x: 0, z: 0, hx: Number.NaN, hz: 0, rotationY: 0 }; // the leaf as last placed
   private readonly at = { x: 0, y: 0, z: 0 };
   private readonly turn = { x: 0, y: 0, z: 0, w: 1 };
   private readonly half = { x: 0, y: 0, z: 0 };
@@ -100,20 +101,46 @@ export class DrivenObstacles {
     }
   }
 
+  /**
+   * Takes every trunk and the leaf out of the world: the car they stood for left it (RapierDrive.release), and the next
+   * follow brings back what is near the car then.
+   */
+  clear() {
+    for (const col of this.colliderByTrunk.values()) this.world.removeCollider(col, false);
+    this.colliderByTrunk.clear();
+    this.lookedX = this.lookedZ = Number.NaN;
+    if (this.leaf) this.world.removeCollider(this.leaf, false);
+    this.leaf = null;
+  }
+
   private followLeaf() {
     const gate = this.deps.gate;
     if (!gate) return;
     const box = this.leafBox;
     if (!gate.leafBox(box)) {
-      this.leaf?.setEnabled(false);
+      if (this.leaf?.isEnabled()) this.leaf.setEnabled(false);
       return;
     }
-    const halfH = (LEAF_UP_M + LEAF_DOWN_M) / 2;
-    this.leaf ??= this.world.createCollider(
-      this.R.ColliderDesc.cuboid(box.hx, halfH, box.hz).setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
-    );
-    const { at, turn, half } = this,
-      leaf = this.leaf;
+    const halfH = (LEAF_UP_M + LEAF_DOWN_M) / 2,
+      { at, turn, half, written } = this;
+    if (!this.leaf) {
+      this.leaf = this.world.createCollider(
+        this.R.ColliderDesc.cuboid(box.hx, halfH, box.hz).setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
+      );
+      written.hx = Number.NaN; // placed below
+    }
+    const leaf = this.leaf;
+    if (!leaf.isEnabled()) leaf.setEnabled(true);
+    // shut, the leaf stands still: written only when it has moved, not every step
+    if (
+      written.x === box.x &&
+      written.z === box.z &&
+      written.hx === box.hx &&
+      written.hz === box.hz &&
+      written.rotationY === box.rotationY
+    )
+      return;
+    Object.assign(written, box);
     half.x = box.hx;
     half.y = halfH;
     half.z = box.hz;
@@ -125,6 +152,5 @@ export class DrivenObstacles {
     turn.y = Math.sin(box.rotationY / 2);
     turn.w = Math.cos(box.rotationY / 2);
     leaf.setRotation(turn);
-    leaf.setEnabled(true);
   }
 }
