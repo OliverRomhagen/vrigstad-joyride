@@ -6,6 +6,7 @@ import {
   aimShot,
   assistTarget,
   blastPush,
+  firesShot,
   flightPath,
   GRAVITY_MS2,
   HitKind,
@@ -716,6 +717,15 @@ describe('shotsHome', () => {
   it('is true for the Guldärtpuffran, whose build has the super scope, and not for a plain gun', () => {
     expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
     expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
+  });
+});
+
+describe('firesShot', () => {
+  // the throws and the grappling hook are no shot; every gun's is, the suppressed Tysta Tora's too, for whoever sees it
+  const NO_SHOT: readonly WeaponId[] = [WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.ENTRAHAKEN];
+
+  it.each(WEAPONS.map(w => [w.id, w] as const))('%s fires a shot only if it is a gun', (id, weapon) => {
+    expect(firesShot(weapon)).toBe(!NO_SHOT.includes(id));
   });
 });
 

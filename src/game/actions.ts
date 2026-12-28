@@ -66,6 +66,11 @@ export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   sayLater(line: string): void;
   pickLine(lines: readonly string[]): string;
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
+  /**
+   * You took a parked car, and sit in it: whether anyone saw (lab witnesses, witness-lab.ts), who then calls the police.
+   * Unset, a neighbour may have seen, as before: a star while any police car is out, else a roll.
+   */
+  readonly tookParked?: ((c: Car) => boolean) | null;
 }
 
 /**
@@ -246,6 +251,10 @@ export class Actions {
     if (c.saleKr) return refuse(ACTION_REFUSAL.CAR_FOR_SALE, 'The ' + carName(c) + ' is for sale at Skroten.');
     // as fast as you could get out of a car, and no faster, you can still pull open the door of one someone drives
     if (tooFastToTake(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
+    // with witnesses (lab), whether anyone saw you take a parked car is asked once you sit in it, below: before, the car's
+    // own body would hide you from anyone across it
+    const { tookParked } = this.g,
+      askWitnesses = c.mode !== CarMode.AI && c.mode !== CarMode.CREW && !c.owned ? tookParked : null;
     if (c.mode === CarMode.AI) {
       driverOut(c);
       wanted.addStar(
@@ -269,7 +278,7 @@ export class Actions {
           "”Ge hit'n! Ja har inte ens fått köra än!”",
         ]) + ' Someone nearby calls the police.',
       );
-    } else if (!c.owned) {
+    } else if (!c.owned && !tookParked) {
       if (wanted.police.length || rnd() < 0.35)
         wanted.addStar(
           pickLine(WANTED_LINES) + ' A neighbour saw you take the ' + carName(c) + ' and called the police.',
@@ -297,6 +306,12 @@ export class Actions {
     showPlayer(false);
     view.lookOff = 0;
     view.camYaw = c.h;
+    if (askWitnesses && !askWitnesses(c))
+      toast(
+        c.type === 'epa'
+          ? 'EPA-traktor: legally limited to 30 km/h. Good luck outrunning anyone.'
+          : 'You took the ' + carName(c) + '. Nobody noticed.',
+      );
     return 'You are in the ' + carName(c) + '.';
   };
   /** The `exit` command: out of the car you drive, unless it is still too fast. Returns the line to show, or a refusal with its reason. */

@@ -6,7 +6,7 @@
 // Every number here is a first guess, for systems-designer to own.
 
 import type { CarBody } from './car-body';
-import { newSegmentHit, type PhysicsWorld, type SegmentHit } from './physics-world';
+import { newSegmentHit, type PersonBody, type PhysicsWorld, type SegmentHit } from './physics-world';
 import { recognitionK } from './raggar';
 import type { SightRays } from './sense-debug';
 import {
@@ -240,9 +240,9 @@ const SEE_THROUGH_STEP_M = 0.05,
   SEE_THROUGH_CASTS_MAX = 16;
 
 /**
- * What hides the line from (ax, ay, az) to (bx, by, bz) in the physics world (castSegment, past `skip`), written to `out`;
- * false when nothing does. It looks past the props `seeThrough` names, by index, as through a picket or chain-link
- * fence's gaps, and up to SEE_THROUGH_MAX different ones.
+ * What hides the line from (ax, ay, az) to (bx, by, bz) in the physics world (castSegment, past `skip` and any car or
+ * person `hittable` says no to), written to `out`; false when nothing does. It looks past the props `seeThrough` names,
+ * by index, as through a picket or chain-link fence's gaps, and up to SEE_THROUGH_MAX different ones.
  */
 function castPastSeeThrough(
   world: Pick<PhysicsWorld, 'castSegment'>,
@@ -255,6 +255,7 @@ function castPastSeeThrough(
   skip: CarBody | null,
   seeThrough: (prop: number) => boolean,
   out: SegmentHit,
+  hittable?: (thing: CarBody | PersonBody) => boolean,
 ): boolean {
   const dx = bx - ax,
     dy = by - ay,
@@ -266,7 +267,7 @@ function castPastSeeThrough(
     last = -1,
     passed = 0;
   for (let n = 0; n < SEE_THROUGH_CASTS_MAX; n++) {
-    if (!world.castSegment(x, y, z, bx, by, bz, skip, out)) return false;
+    if (!world.castSegment(x, y, z, bx, by, bz, skip, out, hittable)) return false;
     if (out.prop < 0 || !seeThrough(out.prop)) return true;
     if (out.prop !== last && ++passed > SEE_THROUGH_MAX) return true;
     last = out.prop;
@@ -284,20 +285,23 @@ function castPastSeeThrough(
  * cast, so the test works once the physics world has loaded, and counts the line as clear until then. `lookedAt` is the
  * car the line looks at, if any (the one you drive): it is what is seen, not cover. While `rays` gives a log
  * (`?debug=senses`), each cast is written to it with where it was stopped. `seeThrough` says which props, by index, the
- * line looks past, as it does through a picket or chain-link fence's gaps (RapierLabState.seeThrough).
+ * line looks past, as it does through a picket or chain-link fence's gaps (RapierLabState.seeThrough). `viewer`, when
+ * given, is the person who looks: the line passes through their own body.
  */
 export function physicsClearLine(
   physics: () => Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null,
   lookedAt: () => CarBody | null,
   rays: () => Pick<SightRays, 'record'> | null = () => null,
   seeThrough: (prop: number) => boolean = () => false,
+  viewer?: () => PersonBody | null,
 ): ClearLine {
-  const hit = newSegmentHit();
+  const hit = newSegmentHit(),
+    notViewer = viewer ? (thing: CarBody | PersonBody) => thing !== viewer() : undefined;
   return (ax, ay, az, bx, by, bz) => {
     const world = physics();
     if (!world) return true;
     const clear =
-      !castPastSeeThrough(world, ax, ay, az, bx, by, bz, lookedAt(), seeThrough, hit) &&
+      !castPastSeeThrough(world, ax, ay, az, bx, by, bz, lookedAt(), seeThrough, hit, notViewer) &&
       !world.sightBlocked(ax, ay, az, bx, by, bz, hit);
     const log = rays();
     if (log) {

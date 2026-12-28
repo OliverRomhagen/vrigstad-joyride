@@ -128,7 +128,7 @@ import { HandsPlate } from './hands-plate';
 import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
-import { Crowd, NPC_MAX } from './pedestrians';
+import { Crowd, NPC_MAX, type Npc } from './pedestrians';
 import { BASS_BOX_KEYS, CLOAK_KEY, CROUCH_KEY, NEON_KEY } from './car-keys';
 import { ActionPrompt, SECOND_KEY } from './prompt';
 import { type NamedCharacter, wikiHref } from './characters';
@@ -213,7 +213,7 @@ import { CHARACTER_PARAM, parsePlayable, Playable, PLAYABLES } from './sim/playa
 import { AppearanceStore } from './appearance-store';
 import { ARENA_RACK, Arena, registerArenaTunables } from './arena';
 import { RecordsStore } from './records-store';
-import { GALLERY_SPOT } from './sim/shooting-gallery';
+import { GALLERY_SPOT, offRange } from './sim/shooting-gallery';
 import { ShootingGallery } from './shooting-gallery';
 import { Showroom } from './render/showroom';
 import { inYard, nearYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
@@ -240,7 +240,10 @@ import { Wanted } from './police';
 import { PoliceRadio, RadioEvent } from './sim/police-radio';
 import { physicsClearLine } from './sim/police-sight';
 import { raiseYourNoises, type YouHeard } from './sim/player-noises';
-import { NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises, SightPose } from './sim/senses';
+import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises, SightPose, type SightTarget } from './sim/senses';
+import { DeedKind } from './sim/witness-modes';
+import type { WitnessHud } from './witness-hud';
+import type { WitnessLab } from './witness-lab';
 import { registerSenseCommands, SenseDebug } from './sense-debug';
 import { SenseDebugView } from './render/sense-debug-view';
 import { raggarOf } from './sim/raggar';
@@ -642,7 +645,7 @@ bridges.fitWalkways(R, (ri, side) => (side < 0 ? street.sides[ri].left : street.
 const bridgeMeshes = addBridges(scene, bridges, heightfield);
 // the forests' trees and the street trees, with a soft shadow under each baked into the ground texture (the minimap shows them too)
 const { spots: allTreeSpots, trees: drawnTrees } = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
-ground.bakeTreeShadows(allTreeSpots, blobTex);
+ground.bakeTreeShadows(allTreeSpots, blobTex());
 
 await step(LoadPartId.VILLAGE);
 // ---------- cars ----------
@@ -796,7 +799,12 @@ const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, in
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
 // the getter and the star are read when someone is hit, so they can name things declared further down
 const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get pcar() { return game.inCar ? game.pcar : null; },
-  knockedDown: () => wanted.addStar('”Aj! Va gör du?!” Someone calls the police.') });
+  // with witnesses (lab), only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
+  knockedDown: () => {
+    if (witnessLab) { witnessLab.deed(DeedKind.KNOCK_DOWN); return false; }
+    wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
+    return true;
+  } });
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };
 const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });
@@ -855,7 +863,9 @@ const noises = new Noises((ax, az, bx, bz, max) => buildings.crossings(ax, az, b
 const youHeard: YouHeard = { x: 0, z: 0, onFoot: false, speed: 0, honking: false };   // stepped once the loop is made, further down
 const seeThrough = (prop: number) => !!rapierLab?.seeThrough(prop);   // a picket or chain-link fence panel, which sight passes through
 const sightLine = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough);   // the line of sight to you: the car you drive is what is seen, not cover, and a picket or chain-link fence is seen through; ?debug=senses logs each ray
-const policeClearLine = lab.on('heist') ? sightLine : undefined;   // the police see you, for the chase and the heist's patrols
+const youAsSeen = (out: SightTarget) => { const o = game.inCar && game.pcar ? game.pcar : player; out.x = o.x; out.z = o.z; out.baseY = groundAt(o.x, o.z) + youLift(); out.pose = game.inCar ? SightPose.IN_CAR : SightPose.STANDING; return out; };   // you, as those who look at you see you
+let witnessLab: WitnessLab | null = null;   // ?lab=witnesses once its code has loaded (further down): who sees and hears a crime, and calls
+const policeClearLine = lab.on('heist') || lab.on('witnesses') ? sightLine : undefined;   // the police see you, for the chase and the heist's patrols; with witnesses, so a call can send them where the deed was rather than to you
 const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how high above the ground you are, for those who look at you: a roof, a jump
 // the police radio (src/game/sim/police-radio.ts): a line in local Swedish with the chase's messages, naming the street
 // you're on as the street sign does (the road under you, RoadNetwork.ON_ROAD_M), or none off the roads
@@ -968,7 +978,7 @@ const vegetation = (function () {
   // a soft tint of the canopy on the ground, lighter than the forest's shadows: it shades, it doesn't stand in for the moving sun's
   const contact: number[] = [];
   for (const p of draw.kept) contact.push(p.x, p.z, 1.2 * crownRadiusM(p));   // only under what is drawn: low quality thins
-  ground.bakeTreeShadows(contact, blobTex, 0.25, 1);
+  ground.bakeTreeShadows(contact, blobTex(), 0.25, 1);
   return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
@@ -1411,9 +1421,10 @@ registerCoordsCommands(commands, coordsLine);
 const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWater }); };
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const bassBoxSeat = { get on() { return !!crews?.onBox; }, get mode() { return crews?.yourMode ?? BassBoxMode.MUSIC; }, near: () => !!crews?.boxNear(), climb: () => { crews?.climbOn(); }, leave: () => crews?.climbDown(), switchMode: () => { const said = crews?.switchMode(); if (said) toast(said, 2); } };   // lab crews: a parked car's bass box you climb onto and fire yourself (#2140)
-const actions: Actions = new Actions({ bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, plateOpen: () => panels.isOpen(PanelId.MENU_PLATE), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(pelleOut(), nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
+const tookParkedSeen = () => witnessLab?.deed(DeedKind.CAR_TAKEN) ?? false;   // with witnesses (lab): whether anyone saw you take a parked car
+const actions: Actions = new Actions({ get tookParked() { return witnessLab ? tookParkedSeen : null; }, bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, plateOpen: () => panels.isOpen(PanelId.MENU_PLATE), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(pelleOut(), nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
   spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: stowTool, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
-  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, gunBench: { get offer() { return gunBench.offer; } }, rangeTable: { get offer() { const p = nearTableGun(); return p ? borrowOffers.get(p.item) ?? null : null; } }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: why => colony.endWand(why), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); gateways.end(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back (Actions.respawn puts the cat wand away)
+  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, gunBench: { get offer() { return gunBench.offer; } }, rangeTable: { get offer() { const p = nearTableGun(); return p ? borrowOffers.get(p.item) ?? null : null; } }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: why => colony.endWand(why), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); gateways.end(); witnessLab?.forget(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back (Actions.respawn puts the cat wand away)
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
@@ -1608,7 +1619,7 @@ if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee(
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
 if (lab.on('rc')) loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the rc lab's missiles burn
 const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, get bodySizeK() { return lillebrorBody ? (lillebror?.sizeK ?? 1) : 1; }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises,
+  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shotFired: heard => { const o = game.inCar && game.pcar ? game.pcar : player; if (offRange(o.x, o.z) && !arena.on) witnessLab?.deed(DeedKind.SHOT, heard); },   // a shot from the range's firing line isn't a crime: shooting is what it is for
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, isForBest): boolean => gallery.hit(i, x, y, z, isForBest) });
@@ -1649,9 +1660,11 @@ let heist: HeistLab | null = null;
 // the noises (src/game/sense-debug.ts, drawn by render/sense-debug-view.ts; docs/plans/senses.md, "Debugging")
 const NO_PATROLS: readonly HeistMarker[] = [];   // the heist's patrols before it runs: none, without a new array each frame
 let senseDebugView: SenseDebugView | null = null;
-const senseDebug: SenseDebug = new SenseDebug({ view: () => { if (!senseDebugView) { senseDebugView = new SenseDebugView(groundAt); scene.add(senseDebugView.group); } return senseDebugView; }, groundAt, clearLine: sightLine, noises, muffle: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max),
-  get people() { return crowd.npcs; }, get cats() { return cats; }, wanted, get patrols() { return heist?.markers ?? NO_PATROLS; },
-  you: out => { const o = game.inCar && game.pcar ? game.pcar : player; out.x = o.x; out.z = o.z; out.baseY = groundAt(o.x, o.z) + youLift(); out.pose = game.inCar ? SightPose.IN_CAR : SightPose.STANDING; return out; },
+let senseViewer: Npc | null = null;   // the person the debug view looks from: its line passes through their own body, as a witness's does
+const senseLine = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough, () => senseViewer);   // the debug view's line of sight: sightLine, from someone's eyes
+const senseDebug: SenseDebug = new SenseDebug({ view: () => { if (!senseDebugView) { senseDebugView = new SenseDebugView(groundAt); scene.add(senseDebugView.group); } return senseDebugView; }, groundAt, clearLineFrom: n => { senseViewer = n as Npc | null; return senseLine; }, noises, muffle: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max),
+  get people() { return crowd.npcs; }, get cats() { return cats; }, wanted, get patrols() { return heist?.markers ?? NO_PATROLS; }, get deeds() { return witnessLab?.deeds ?? null; },
+  you: youAsSeen,
   lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, get facing() { return view.camYaw; } });
 senseDebug.shown = showsDebugView(DEBUG_PARAM, DebugView.SENSES);
 registerSenseCommands(commands, senseDebug);
@@ -1666,6 +1679,22 @@ if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist
   loop.addStepUpdate(dt => run.step(dt), PerfSection.POLICE);
   loop.addFrameUpdate(() => { heistHud.update(); props.update(run.state); });
 }).catch(err => console.warn('Lab: heist failed', err));
+
+// ?lab=witnesses (#34; docs/plans/senses.md, "Witnesses"): a stolen car, a knock-down or a shot costs a star only when
+// someone sees or hears it: they shout, then call, and the police are told where it happened (src/game/witness-lab.ts,
+// the rules in sim/witnesses.ts, the ring over a caller in witness-hud.ts)
+if (lab.on('witnesses')) labLoad(Promise.all([import('./witness-lab'), import('./witness-hud')])).then(([m, h]) => {
+  let viewer: Npc | null = null;   // whose eyes the next line looks from: it passes through their own body
+  const line = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough, () => viewer);
+  const fromViewer: ClearLine = (ax, ay, az, bx, by, bz) => (rapierLab?.world ? line(ax, ay, az, bx, by, bz) : false);   // nobody sees through walls before the physics world has loaded
+  const run: WitnessLab = new m.WitnessLab({ crowd, police: wanted.police, groundAt, lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLineFrom: n => { viewer = n; return fromViewer; },
+    houses: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max), you: youAsSeen, star: (msg, at) => wanted.addStar(msg, undefined, at), shout: line => toast(line) });
+  const callerRings: WitnessHud = new h.WitnessHud({ witnesses: run, camera, stage: $('stage'), groundAt, you: () => (game.inCar && game.pcar ? game.pcar : player) });
+  run.registerCommands(commands);   // deed shot
+  witnessLab = run;
+  loop.addStepUpdate(dt => run.step(dt), PerfSection.POLICE);
+  loop.addFrameUpdate(() => callerRings.update());
+}).catch(err => console.warn('Lab: witnesses failed', err));
 
 // ?lab=crews: EPA-gänget hang behind their gang EPA in the car park behind Hemköp, and now and then all get in and cruise
 // a lap or two of the village (#704: src/game/crews-lab.ts, the rules in sim/crews.ts, the members in render/crew-members.ts).
@@ -1905,7 +1934,7 @@ loop.start();
 setup.finish();   // Start is ready
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, loader, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get pedestrians() { return crowd.npcs.length; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gunBench() { return gunBench.state; }, get gallery() { return gallery.state; }, get arena() { return { on: arena.on, traffic: cars.filter(c => c.mode === CarMode.AI).length, people: crowd.npcs.filter(n => !n.fighter).length, bots: arena.botCount, obstacles: arena.obstacles.items.length, challenge: arena.challenge, up: arena.botsUp, aiming: crowd.npcs.filter(n => (n.fighter?.aimS ?? 0) > 0).length, fighter: arena.fighter && { ...arena.fighter } }; }, get rc() { return rc ? { ...rc.report, stand: rc.stand, others: rcOthers?.report ?? null } : null; }, get gateway() { return { near: gateways.near()?.gateway.id ?? null, on: gateways.on }; }, get rings() { return rings?.report ?? null; }, get trial() { return trial?.report ?? null; }, get delivery() { return delivery?.report ?? null; }, get heist() { return heist?.hookState ?? null; }, get knallen() { return knallenLab?.report ?? null; }, get crews() { return crews?.report ?? null; }, get bassBoxSeat() { return crews ? { near: !!crews.boxNear(), on: crews.onBox, fired: crews.yourFired, mode: crews.yourMode, shots: crews.yourShots } : null; }, character, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, get standIn() { return standIn?.standingIn ?? null; }, webgpu: gpu.backend, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, sirens: sirenSound.state, honking: hornSound.isHonking, ownEngine: engineSound.isPlaying, music: music.state, placedMusic: placedMusic.state, bassBoxes: bassBoxes.count }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get catWand() { const w = colony.wand; return w ? { catches: w.catches, pouncing: !!w.landing, catM: Math.hypot(w.cat.x - player.x, w.cat.z - player.z) } : null; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, loader, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get pedestrians() { return crowd.npcs.length; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gunBench() { return gunBench.state; }, get gallery() { return gallery.state; }, get arena() { return { on: arena.on, traffic: cars.filter(c => c.mode === CarMode.AI).length, people: crowd.npcs.filter(n => !n.fighter).length, bots: arena.botCount, obstacles: arena.obstacles.items.length, challenge: arena.challenge, up: arena.botsUp, aiming: crowd.npcs.filter(n => (n.fighter?.aimS ?? 0) > 0).length, fighter: arena.fighter && { ...arena.fighter } }; }, get rc() { return rc ? { ...rc.report, stand: rc.stand, others: rcOthers?.report ?? null } : null; }, get gateway() { return { near: gateways.near()?.gateway.id ?? null, on: gateways.on }; }, get rings() { return rings?.report ?? null; }, get trial() { return trial?.report ?? null; }, get delivery() { return delivery?.report ?? null; }, get heist() { return heist?.hookState ?? null; }, get witnesses() { return witnessLab?.state ?? null; }, get knallen() { return knallenLab?.report ?? null; }, get crews() { return crews?.report ?? null; }, get bassBoxSeat() { return crews ? { near: !!crews.boxNear(), on: crews.onBox, fired: crews.yourFired, mode: crews.yourMode, shots: crews.yourShots } : null; }, character, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, get standIn() { return standIn?.standingIn ?? null; }, webgpu: gpu.backend, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, sirens: sirenSound.state, honking: hornSound.isHonking, ownEngine: engineSound.isPlaying, music: music.state, placedMusic: placedMusic.state, bassBoxes: bassBoxes.count }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get catWand() { const w = colony.wand; return w ? { catches: w.catches, pouncing: !!w.landing, catM: Math.hypot(w.cat.x - player.x, w.cat.z - player.z) } : null; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => liveRapierDrive()?.tiltOf(c) ?? bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, gardens, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; }, owner: yardOwner.owner }, get moose() { return moose.moose; }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, get signsLit() { return !!signMeshes?.lit; }, get stationsLit() { return stationMeshes.lit; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks, filmGrade });
 // ---------- a Start tap kept while loading starts the game, last: a link's console lines (runLinkLines) may name any part of the setup above, the lab experiments' included, which don't exist before their lines have run ----------

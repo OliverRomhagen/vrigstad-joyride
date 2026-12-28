@@ -86,6 +86,13 @@ body { isolation: isolate; }
 .heist-mark.on { opacity: .9; }
 .heist-mark.alert { width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 6px; font-size: 17px; background: var(--alarm); }
 @media (prefers-reduced-motion: no-preference) { .heist-mark { transition: opacity .15s ease-in; } .heist-mark.on { transition: opacity .3s ease-out; } }
+/* a witness on the phone to the police (?lab=witnesses, src/game/witness-hud.ts): a ring over their head that fills as the call goes through */
+#witness-rings { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.witness-ring { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; display: grid; place-items: center; opacity: 0;
+  background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .85) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }
+.witness-ring svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.witness-ring.on { opacity: .9; }
+@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }
 
 /* het potatis: the round's players in a row; the potato's holder lit, those out struck through (src/game/hud.ts) */
 #potato { padding: 4px 10px 5px; font: 500 13px var(--body); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
@@ -366,7 +373,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
 /* the character builder (#18, src/game/look-builder-hud.ts): the garage's plates round you, the camera on you in the middle */
-body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks { visibility: hidden; }
+body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks, body.in-look #witness-rings { visibility: hidden; }
 body.in-look #gl { cursor: grab; }   /* dragging looks round you */
 body.in-look #gl:active { cursor: grabbing; }
 #look { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
@@ -382,7 +389,7 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
-body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks) { visibility: hidden; }
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks, #witness-rings) { visibility: hidden; }
 body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl { cursor: grab; }   /* dragging turns the car on its turntable, the camera round a toy (lab rc), or the gun in the bench's vise */
 body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl:active { cursor: grabbing; }
 .workshop { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);

@@ -22,8 +22,6 @@ vi.mock('#game/ui/weapon-hud.svelte', () => ({
     return new Proxy(kept, { get: (_t, key) => (key in kept ? kept[key] : () => {}) });
   },
 }));
-// the real module draws a canvas as it loads, before a test can stub one; any size does for every gun, as nothing is drawn
-vi.mock('#game/render/gun-models', () => ({ GUN_BOX_M: new Proxy({}, { get: () => [0.5, 0.05] }) }));
 
 // anything the weapons only draw, sound or ask about: every property is a function doing nothing
 const anything: unknown = new Proxy(() => undefined, { get: (_t, key) => (key === 'then' ? undefined : anything) });
