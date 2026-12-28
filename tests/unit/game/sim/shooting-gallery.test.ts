@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { MacroStorage } from '#game/macros';
 import { RecordOrder, RecordsStore } from '#game/records-store';
 import { STEP_S } from '#game/sim/fixed-step';
+import { GUN_BUILDS, GunBarrel, type GunBuild } from '#game/sim/gun-builds';
 import {
   BOARD_COUNT,
   COUNT_WORDS,
   countBeat,
+  countsForBest,
   finishRound,
   GALLERY_SPOT,
   GalleryPhase,
@@ -26,9 +28,11 @@ import {
   verdictOf,
 } from '#game/sim/shooting-gallery';
 import { MOVING_TARGETS, PAVILION, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
-import { WeaponId } from '#game/sim/shots';
+import { fitWeapon, WEAPONS, WeaponId } from '#game/sim/shots';
 
 const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
+const IS_FOR_BEST = true, // a shot from the pickadoll as it comes (countsForBest)
+  OTHER_GUN = false; // from any other, a bench build of the pickadoll too
 
 /** Steps the round in fixed steps until `clockS` (s since the count began) is reached; true if its time ran out on the way. */
 function runTo(r: GalleryRound, clockS: number) {
@@ -130,9 +134,9 @@ describe('a round', () => {
     runTo(r, COUNT_S + first.fromS - 0.1);
     const dark = first.board;
     expect(isLit(r, dark)).toBe(false);
-    expect(hitBoard(r, dark, 10, 100, WeaponId.PICKADOLL)).toBe(50); // the red at 100 m
-    expect(hitBoard(r, dark, 3, 25, WeaponId.PICKADOLL)).toBe(6); // the white at 25 m
-    expect(hitBoard(r, dark, 1, 10, WeaponId.PICKADOLL)).toBe(1); // the edge at 10 m
+    expect(hitBoard(r, dark, 10, 100, IS_FOR_BEST)).toBe(50); // the red at 100 m
+    expect(hitBoard(r, dark, 3, 25, IS_FOR_BEST)).toBe(6); // the white at 25 m
+    expect(hitBoard(r, dark, 1, 10, IS_FOR_BEST)).toBe(1); // the edge at 10 m
     expect(r.score).toBe(57);
   });
 
@@ -141,9 +145,9 @@ describe('a round', () => {
       [first] = r.lightings;
     runTo(r, COUNT_S + first.fromS + 0.1);
     expect(isLit(r, first.board)).toBe(true);
-    expect(hitBoard(r, first.board, 5, 50, WeaponId.PICKADOLL)).toBe(30); // the inner black, ×3 for 50 m, ×2 lit
+    expect(hitBoard(r, first.board, 5, 50, IS_FOR_BEST)).toBe(30); // the inner black, ×3 for 50 m, ×2 lit
     expect(isLit(r, first.board)).toBe(false);
-    expect(hitBoard(r, first.board, 5, 50, WeaponId.PICKADOLL)).toBe(15); // out once hit: the plain points
+    expect(hitBoard(r, first.board, 5, 50, IS_FOR_BEST)).toBe(15); // out once hit: the plain points
     expect(r.score).toBe(45);
   });
 
@@ -151,9 +155,9 @@ describe('a round', () => {
     const r = newRound(gallerySequence(PROGRAM_1_SEED));
     runTo(r, 1);
     for (let k = 0; k < BOARD_COUNT; k++) expect(isLit(r, k)).toBe(false);
-    expect(hitBoard(r, 0, 10, 100, WeaponId.PICKADOLL)).toBe(0);
+    expect(hitBoard(r, 0, 10, 100, IS_FOR_BEST)).toBe(0);
     runTo(r, COUNT_S + ROUND_S + 0.1);
-    expect(hitBoard(r, 0, 10, 100, WeaponId.PICKADOLL)).toBe(0);
+    expect(hitBoard(r, 0, 10, 100, IS_FOR_BEST)).toBe(0);
     expect(r.score).toBe(0);
   });
 
@@ -209,11 +213,30 @@ describe('the end of a round', () => {
     expect(records.best(PROGRAM_1_RECORD)).toBe(12);
   });
 
+  it('counts only the pickadoll as it comes for a best, not a bench build of it or another gun', () => {
+    const stock = GUN_BUILDS[WeaponId.PICKADOLL] as GunBuild,
+      pickadoll = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL),
+      built = fitWeapon(WeaponId.PICKADOLL, { ...stock, barrel: GunBarrel.LONG });
+    expect(built).not.toBeNull();
+    expect(countsForBest(pickadoll)).toBe(true);
+    expect(countsForBest(fitWeapon(WeaponId.PICKADOLL, { ...stock }) as number)).toBe(true); // refitted as it was
+    expect(countsForBest(built as number)).toBe(false);
+    expect(countsForBest(WEAPONS.findIndex(w => w.id === WeaponId.MINIGUN))).toBe(false);
+    // a round the build scored in sets no best
+    const records = new RecordsStore(() => memory()),
+      r = newRound(gallerySequence(PROGRAM_1_SEED));
+    runTo(r, COUNT_S + 0.1);
+    expect(hitBoard(r, 0, 10, 100, countsForBest(built as number))).toBeGreaterThan(0);
+    runTo(r, COUNT_S + ROUND_S + 0.1);
+    expect(finishRound(r, records, () => 0).isRecord).toBe(false);
+    expect(records.best(PROGRAM_1_RECORD)).toBeNull();
+  });
+
   it('offers a round only the pickadoll scored in', () => {
     const records = new RecordsStore(() => memory()),
       r = newRound(gallerySequence(PROGRAM_1_SEED));
     runTo(r, COUNT_S + 0.1);
-    hitBoard(r, 0, 10, 100, WeaponId.PICKADOLL);
+    hitBoard(r, 0, 10, 100, IS_FOR_BEST);
     runTo(r, COUNT_S + ROUND_S + 0.1);
     expect(r.hasOtherGunScored).toBe(false);
     expect(finishRound(r, records, () => 0).isRecord).toBe(true);
@@ -225,15 +248,15 @@ describe('the end of a round', () => {
     records.offer(PROGRAM_1_RECORD, 12, RecordOrder.HIGHER); // a best set with the pickadoll
     const r = newRound(gallerySequence(PROGRAM_1_SEED));
     runTo(r, COUNT_S + 0.1);
-    hitBoard(r, 0, 10, 100, WeaponId.PICKADOLL);
-    expect(hitBoard(r, 0, 10, 100, WeaponId.MINIGUN)).toBeGreaterThan(0); // it still scores
+    hitBoard(r, 0, 10, 100, IS_FOR_BEST);
+    expect(hitBoard(r, 0, 10, 100, OTHER_GUN)).toBeGreaterThan(0); // it still scores
     runTo(r, COUNT_S + ROUND_S + 0.1);
     expect(r.hasOtherGunScored).toBe(true);
     const result = finishRound(r, records, () => 0);
     expect(result.isRecord).toBe(false);
     expect(records.best(PROGRAM_1_RECORD)).toBe(12);
     expect(result.text).toMatch(new RegExp(`^${r.score} p · best 12\\n`));
-    expect(result.text).toMatch(/\nOnly a round with the pickadoll counts for the best\.$/);
+    expect(result.text).toMatch(/\nOnly a round with the pickadoll as it comes counts for the best\.$/);
   });
 
   it('shows no best after another gun’s round when there is none yet, and keeps none', () => {
