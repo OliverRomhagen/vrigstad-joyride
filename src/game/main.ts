@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mount } from 'svelte';
 import { DebugOverlay } from './presentation/debug-overlay';
-import { cameraMoved, FilmGrain } from './presentation/iso800-grain';
+import { cameraMoved, FilmGrain, HIGH_CONTRAST_QUERY } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
 import { FighterMarks } from './render/fighter-marks';
 import { ArenaObstacleMeshes } from './render/arena-obstacles';
@@ -456,7 +456,7 @@ const earlyTap = ($('go') as HTMLButtonElement).dataset.tapped; if (earlyTap !==
 // made before the renderer starts: Force WebGL 2 decides which backend it draws on
 // localStorage itself throws where site data is blocked; the settings then keep their defaults and aren't saved
 // a setting the address gives (?outlines=off) holds for this visit, unsaved; a change to it is written back there, so a reload keeps it
-const settings = new Settings((() => { try { return localStorage; } catch { return null; } })(), { search: () => location.search, replace: replaceSearch });
+const settings = new Settings((() => { try { return localStorage; } catch { return null; } })(), { search: () => location.search, replace: replaceSearch }, { highContrast: matchMedia(HIGH_CONTRAST_QUERY).matches });
 const celShaded = settings.get(SETTINGS.CEL_SHADED);   // read once: the houses are built for one look or the other
 
 // the tab's own storage remembers a lost WebGPU device (below); it throws where site data is blocked
@@ -498,7 +498,7 @@ const towPull = { ax: 0, az: 0 }; // Entrahaken's tow pulling the car you drive 
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 
 // ---------- film grain: ISO 800 grain over the whole page, title screen and menus included (src/game/presentation/, #2172) ----------
-// on by default and barely noticeable; made after the renderer check, so the fail screen stays clean; the Graphics settings' switch and slider change it while you play, and switched off it leaves no layer
+// on by default and barely noticeable; made after the renderer check, so the fail screen stays clean; the Graphics settings' switch and slider change it while you play, and switched off it leaves no layer. Still until Start, as they can't be reached before it (#2174)
 const grainAmount = () => (settings.get(SETTINGS.GRAIN) ? settings.get(SETTINGS.GRAIN_AMOUNT) : 0);
 const filmGrain = new FilmGrain(document.body, grainAmount());
 settings.watch(SETTINGS.GRAIN, () => { filmGrain.amount = grainAmount(); });
@@ -1532,7 +1532,7 @@ let entryDrawnS = 0;   // the climb into a car, by the drawn time as the bike's,
 loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - entryDrawnS, 0, 0.1); entryDrawnS = now; carEntry.frame(dt); }, PerfSection.CAR_MESHES);
 // ?menu=settings opens the menu on that tab once Start is pressed (#1471), for links, screenshots and the smoke tests
 const menuAtStart = new URLSearchParams(location.search).get('menu');
-function startGame(e: MouseEvent) { buildPlots(); buildGardens(); loop.startGame(e); loadingView.started(); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
+function startGame(e: MouseEvent) { buildPlots(); buildGardens(); loop.startGame(e); filmGrain.start(); loadingView.started(); if (isMenuTab(menuAtStart)) pause.open(false, menuAtStart); }
 $('go').removeEventListener('click', keepStartTap);   // the rest of the setup runs in this same task, so no tap falls between
 $('go').addEventListener('click', startGame);
 $('go').addEventListener('click', runLinkLines);   // after Start, so a line such as enter meets a started game
