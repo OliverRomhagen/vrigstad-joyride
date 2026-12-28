@@ -11,6 +11,7 @@ import {
   HURRY_S,
   PROGRAM_1_SEED,
   ROUND_S,
+  VOID_LINE,
 } from '#game/sim/shooting-gallery';
 import { MOOSE_RINGS, ringsOf, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
 import { WeaponId } from '#game/sim/shots';
@@ -65,7 +66,9 @@ function gallery(o: { isRecord?: boolean } = {}) {
   const game = newGameState(),
     player = { x: GALLERY_SPOT.x, z: GALLERY_SPOT.z },
     lent: string[] = [], // what the weapons were asked, in order
-    wanted = { stars: 0 };
+    wanted = { stars: 0 },
+    flags: boolean[] = [], // what the range's flag was told, in order
+    toasts: string[] = []; // what the toast said, in order
   const g = new ShootingGallery({
     $: () => new FakeElement() as unknown as HTMLElement,
     game,
@@ -73,8 +76,15 @@ function gallery(o: { isRecord?: boolean } = {}) {
     get stars() {
       return wanted.stars;
     },
-    toast() {},
-    range: () => ({ boardOf: prop => prop, propOf: board => board, world, lightBoard() {}, wipeBoards() {} }),
+    toast: (msg: string) => void toasts.push(msg),
+    range: () => ({
+      boardOf: prop => prop,
+      propOf: board => board,
+      world,
+      lightBoard() {},
+      wipeBoards() {},
+      raiseFlag: (up: boolean) => void flags.push(up),
+    }),
     weapons: {
       lend: () => void lent.push('lend'),
       giveBack: () => void lent.push('give back'),
@@ -100,7 +110,7 @@ function gallery(o: { isRecord?: boolean } = {}) {
   const runTo = (s: number) => {
     for (; clockS < s - 1e-9; clockS += STEP_S) g.update(STEP_S);
   };
-  return { g, commands, heard, game, player, runTo, loose, lent, wanted };
+  return { g, commands, heard, game, player, runTo, loose, lent, wanted, flags, toasts };
 }
 
 describe('the shooting gallery', () => {
@@ -123,6 +133,20 @@ describe('the shooting gallery', () => {
     expect(heard).toEqual(['sting start', 'play', 'hurry']);
     runTo(COUNT_S + ROUND_S + 0.1);
     expect(heard).toEqual(['sting start', 'play', 'hurry', 'stop', 'sting end']);
+  });
+
+  it('raises the range’s red flag while a round runs, and lowers it once the round is over', () => {
+    const { g, commands, runTo, flags } = gallery();
+    g.draw();
+    expect(flags).toEqual([]); // no round: the flag stays down, and isn't told again
+    commands.run('gallery');
+    g.draw();
+    g.draw();
+    expect(flags).toEqual([true]);
+    runTo(COUNT_S + ROUND_S + 60);
+    g.draw();
+    expect(g.state.running).toBe(false);
+    expect(flags).toEqual([true, false]);
   });
 
   it('stings a record when the round set one', () => {
@@ -278,6 +302,24 @@ describe('the shooting gallery', () => {
       wanted.stars = 1;
       runTo(STEP_S);
       expect(lent).toEqual(['borrow pickadoll', 'put back', 'practice ended']);
+    });
+
+    it('ends as you get into a car on the grounds: practice is on foot', () => {
+      const { commands, lent, game, runTo } = gallery();
+      commands.run('practice minigun');
+      game.inCar = true;
+      runTo(STEP_S);
+      expect(lent).toEqual(['borrow minigun', 'put back', 'practice ended']);
+    });
+
+    it('ends with a round as you get into a car in one, and the round’s pickadoll isn’t lent you in the car', () => {
+      const { commands, lent, game, runTo, toasts } = gallery();
+      commands.run('practice minigun');
+      commands.run('gallery');
+      game.inCar = true;
+      runTo(STEP_S);
+      expect(lent).toEqual(['borrow minigun', 'put back', 'practice ended']);
+      expect(toasts.at(-1)).toBe(VOID_LINE); // the round's line, not covered by practice's
     });
 
     it('lends the round’s pickadoll again as the police end practice in a round, which goes on', () => {
