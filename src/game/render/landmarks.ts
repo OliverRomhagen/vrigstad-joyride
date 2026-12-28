@@ -2,6 +2,7 @@
 // houses round Torget, Gamla Bankgården and the sawmill. No real shop's name or logo is on them: the signs are the
 // invented ones every shop here gets (world/signage.ts). Built from landmark-kit.ts's parts.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Grave } from '#world/churchyard';
 import type { Heightfield } from '#world/heightfield';
 import {
@@ -1015,15 +1016,15 @@ export function addLandmarks(
       { l: SCHOOL, at: SCHOOL_BOLLARDS, y: BOLLARD_LAMP_M, glass: new THREE.CylinderGeometry(0.1, 0.1, 0.17, 10) },
       { l: FOUNDRY, at: FOUNDRY_LAMPS, y: FOUNDRY_LAMP_M, glass: new THREE.CylinderGeometry(0.2, 0.14, 0.35, 10) },
     ];
+  const panes: THREE.BufferGeometry[] = [];
   for (const { l, at, y, glass } of lamps) {
     glass.rotateY(-l.angle);
     const colours = Array.from({ length: glass.getAttribute('position').count }, () => lampColour).flat();
     glass.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
     for (const { u, v } of at) {
-      const mesh = new THREE.Mesh(glass, lampGlass),
-        { x, z } = landmarkPoint(l, u, v);
-      mesh.position.set(x, heightfield.heightAt(x, z) + y, z);
-      scene.add(mesh);
+      const { x, z } = landmarkPoint(l, u, v);
+      panes.push(glass.clone().translate(x, heightfield.heightAt(x, z) + y, z));
     }
   }
+  scene.add(new THREE.Mesh(mergeGeometries(panes), lampGlass)); // one draw call for all the lamps
 }

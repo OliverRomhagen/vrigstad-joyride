@@ -4,13 +4,12 @@ import { LANDMARKS } from '#world/landmarks';
 import { NAMES_BY_WORD, signNames, TradeWord } from '#world/sign-names';
 import data from '../../../data/vrigstad.json';
 
+const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, '');
 // one of each name a landmark hangs up more than once: the same name at two places is still a repeat
 const landmarks = LANDMARKS.flatMap(l => [
-    ...new Map((l.signs ?? []).map(n => [`${n.text}|${n.small ?? ''}`, n])).values(),
+    ...new Map((l.signs ?? []).map(n => [plain(n.text + (n.small ?? '')), n])).values(),
   ]),
   all = [...Object.values(NAMES_BY_WORD).flat(), ...landmarks];
-const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, '');
-
 describe('signNames', () => {
   const barbers = Array.from({ length: 30 }, (_, i) => ({ id: 612268700 + i, word: TradeWord.HAIRDRESSER }));
 
