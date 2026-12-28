@@ -19,7 +19,19 @@ Closes #
 
 ### How to playtest
 
-<!-- If Yes: how to get to the change (a mode, a macro, a console command, or where to go), and what to try there. -->
+<!-- If Yes: NUMBERED steps, one action each, in order, so someone who's been away for weeks or doesn't code can follow them without asking. Each step names the key or button to press and where to go. A step that uses an earlier feature says in a few words how ("press E by your cat to open its menu, then pick Leka"); a console step says how to open it ("press § to open the dev console and type `time 23`"). Name the on-screen button where a phone differs (E is the Use button). Example:
+
+1. Walk up to your cat and press **E** to open its menu, then pick **Leka**. You now hold a wand with a feather your cat chases.
+2. Walk into the lake until your cat stops at the shore, then stand still for about 3 seconds.
+-->
+
+### What to expect
+
+<!-- One line per thing to check, as a checkbox, saying what should happen: the tester ticks each or reports which failed. This is the acceptance criteria — it's how a tester tells a bug from the expected result. Include anything that looks wrong but is expected. Example:
+
+- [ ] After step 2, your cat says *"Vart tog du vägen?"* and stops playing.
+- [ ] Behind a house corner your cat finds its way round and keeps playing — expected, not a bug.
+-->
 
 <!-- The URL parameters for the preview's dev link, on the same line as "Preview params:", after it, e.g. lab=rc&time=12&cycle=off&cmd=macro rc-stand. Letters, digits, spaces and . , ; : = & - _ only. The link always has ?dev; leave the line empty for nothing more. A push updates the link. -->
 Preview params:
