@@ -27,6 +27,8 @@ export const Shade = {
   SUSPICIOUS: 'suspicious',
   SEARCH: 'search',
   ALERT: 'alert',
+  /** a witness watching you, before they count as having seen it (lab witnesses) */
+  NOTICING: 'noticing',
 } as const;
 export type Shade = (typeof Shade)[keyof typeof Shade];
 
@@ -43,6 +45,7 @@ const SHADES: Readonly<Record<Shade, THREE.Color>> = {
   [Shade.SUSPICIOUS]: col(0xfacc15),
   [Shade.SEARCH]: col(0xfb923c),
   [Shade.ALERT]: col(0xef4444),
+  [Shade.NOTICING]: col(0xfde68a),
 };
 const _c = new THREE.Color();
 /** `shade`'s colour, `k` as bright (0 … 1): a fading ray darkens, as the lines share one opacity */
@@ -186,11 +189,15 @@ export class SenseDebugView {
     }
   }
 
-  /** A ring of radius `r` round (x, z) over the ground. */
+  /**
+   * A ring of radius `r` round (x, z) over the ground, `k` bright; `share` of it (0 … 1), clockwise from north, for one
+   * that fills as something goes on.
+   */
   // called through SenseDebugDeps' view (sense-debug.ts), which fallow doesn't follow
   // fallow-ignore-next-line unused-class-member
-  ring(x: number, z: number, r: number, shade: Shade, k = 1): void {
-    for (let i = 0; i < RING_SEGMENTS; i++) {
+  ring(x: number, z: number, r: number, shade: Shade, k = 1, share = 1): void {
+    const segments = Math.round(RING_SEGMENTS * Math.min(1, Math.max(0, share)));
+    for (let i = 0; i < segments; i++) {
       const a = (i / RING_SEGMENTS) * Math.PI * 2,
         b = ((i + 1) / RING_SEGMENTS) * Math.PI * 2;
       this.groundLine(x + Math.sin(a) * r, z - Math.cos(a) * r, x + Math.sin(b) * r, z - Math.cos(b) * r, shade, k);

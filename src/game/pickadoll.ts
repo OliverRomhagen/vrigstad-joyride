@@ -96,6 +96,7 @@ import {
   assistTarget,
   BURST_GAP_S,
   blastPush,
+  firesShot,
   fitWeapon,
   flightPath,
   gunAt,
@@ -458,6 +459,8 @@ export interface PickadollDeps {
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
   sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile'>; // what firing, landing and hitting sound like (#512)
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
+  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (lab witnesses, #34) */
+  shotFired?(heard: boolean): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -2332,14 +2335,18 @@ export class Pickadoll {
     }
     this.fired++;
     this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
-    if (heardAsShot(weapon))
-      this.g.noises?.raise(
-        this.muzzle.x,
-        this.muzzle.z,
-        NOISE_RADIUS_M[NoiseKind.SHOT],
-        NoiseKind.SHOT,
-        NoiseSource.PLAYER,
-      );
+    if (firesShot(weapon)) {
+      const heard = heardAsShot(weapon);
+      if (heard)
+        this.g.noises?.raise(
+          this.muzzle.x,
+          this.muzzle.z,
+          NOISE_RADIUS_M[NoiseKind.SHOT],
+          NoiseKind.SHOT,
+          NoiseSource.PLAYER,
+        );
+      this.g.shotFired?.(heard);
+    }
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
     const kick = kickOf(weapon),
       last = this.shots[this.shots.length - 1];

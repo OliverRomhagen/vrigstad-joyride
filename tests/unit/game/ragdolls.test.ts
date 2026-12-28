@@ -8,7 +8,8 @@ import { HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 const flat = { groundAt: () => 0, collide: () => false };
 const person = (x = 0): Npc => ({ x, z: 0, h: 0, scale: 1, idle: 0 }) as Npc;
 
-function setUp(coarse = false) {
+/** `starNow` false: each knock-down gives no star itself, as with the witnesses lab, where its deeds tell crashes apart */
+function setUp(coarse = false, starNow = true) {
   const npcs: Npc[] = [];
   const drive = { pcar: { x: 0, z: 2, v: 14, vh: 0 } as HitCar | null };
   let stars = 0;
@@ -19,7 +20,10 @@ function setUp(coarse = false) {
     get pcar() {
       return drive.pcar;
     },
-    knockedDown: () => stars++,
+    knockedDown: () => {
+      stars++;
+      return starNow;
+    },
   });
   // the crowd's side of a hit: it takes the person out of its hands when the hook says so
   const hit = (n: Npc, car: HitCar | null = drive.pcar) => {
@@ -46,6 +50,14 @@ describe('Ragdolls', () => {
     expect(stars()).toBe(1);
     ragdolls.update(3.1);
     hit(person(-0.5));
+    expect(stars()).toBe(2);
+  });
+
+  it('holds no cooldown for a knock-down that gave no star now, so the next one 2 s later is still raised', () => {
+    const { ragdolls, hit, stars } = setUp(false, false);
+    hit(person(0)); // behind a barn: nobody saw it
+    ragdolls.update(2);
+    hit(person(0.5)); // in front of a crowd
     expect(stars()).toBe(2);
   });
 
