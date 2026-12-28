@@ -21,11 +21,8 @@ export const B_PLAN: PitchFrame = { x: 617.6, z: 328.6, angle: 0.058, widthM: 64
 export const C_PLAN: PitchFrame = { x: 431.2, z: 165.3, angle: 0.096, widthM: 27, lengthM: 58 };
 export const FOOTBALL_PITCHES = [A_PLAN, B_PLAN, C_PLAN] as const;
 
-/** The two fenced courts of artificial grass, side by side, where OSM still has a clay tennis court. */
-export const COURTS: readonly PitchFrame[] = [
-  { x: 534.6, z: 285.5, angle: 0.1, widthM: 15.5, lengthM: 34 },
-  { x: 552.6, z: 287.3, angle: 0.1, widthM: 15.5, lengthM: 34 },
-];
+/** The tennis court, orange clay inside its fence: OSM's outline, 0.2 m in. */
+export const TENNIS_COURT: PitchFrame = { x: 543.4, z: 286.4, angle: 0.1, widthM: 31.6, lengthM: 33.8 };
 /** The boules court's sand, south of the A-plan. */
 export const BOULES: PitchFrame = { x: 484.1, z: 283.7, angle: -0.12, widthM: 15.6, lengthM: 12.6 };
 
@@ -36,8 +33,6 @@ export function pitchPoint({ x, z, angle }: PitchFrame, u: number, v: number) {
   return { x: x + u * c - v * s, z: z + u * s + v * c };
 }
 
-/** The courts' small goals stand this far from the middle, one at each end (m). */
-export const COURT_GOAL_M = 14.9;
 /** The rail round the A-plan: how far it stands from the pitch's middle, across and along (m). */
 export const A_RAIL = { u: 36, v: 57 } as const;
 /** Where the A-plan's team shelters stand, on the side across from the clubhouse. */

@@ -1,19 +1,9 @@
 // What stands round Tallåsen's pitches and courts (#2530): goals, corner flags, the rail, the team shelters, benches,
-// the courts' nets and fences. Placed by hand in the pitches' own frames (src/world/tallasen.ts), as overrides are:
+// the tennis court's net and fence. Placed by hand in the pitches' own frames (src/world/tallasen.ts), as overrides are:
 // nothing generated goes on top of them, and an override can move or remove one by its id. Pure: no three.js.
 import { LandUse, type WorldData } from '#world/data';
 import { pointInPolygon } from '#world/polygon';
-import {
-  A_PLAN,
-  A_RAIL,
-  B_PLAN,
-  C_PLAN,
-  COURT_GOAL_M,
-  COURTS,
-  type PitchFrame,
-  pitchPoint,
-  SHELTERS_V,
-} from '#world/tallasen';
+import { A_PLAN, A_RAIL, B_PLAN, C_PLAN, type PitchFrame, pitchPoint, SHELTERS_V, TENNIS_COURT } from '#world/tallasen';
 import { FURNITURE, type FurnitureKind, GOAL, type GoalSize, PITCH_PANEL_M, SHELTER, SMALL_GOAL } from './definitions';
 import { OVERRIDE_PREFIX } from './overrides';
 import type { FurniturePlacement } from './placer';
@@ -30,15 +20,15 @@ export const RAIL_GAPS = {
   east: [[SHELTERS_V[0] - SHELTER.widthM / 2, SHELTERS_V[1] + SHELTER.widthM / 2]],
   /** by the way in from Industrigatan */
   north: [[-33, -27]],
-  /** by the boules court and the courts */
+  /** by the boules court and the tennis court */
   south: [[24, 30]],
 } as const;
 /** benches along the clubhouse side, outside the rail, on either side of its opening */
 const BENCHES_V = [-27, -21, -15, 31, 37] as const;
 const BENCH_OUT_M = 0.8;
-/** the courts' fence: a whole number of panels each way, inside the court's frame (m) */
-const COURT_FENCE = { u: 7.5, v: 16.5 } as const;
-/** the way in to each court, at its south-east corner, beside the goal */
+/** the tennis court's fence: a whole number of panels each way, inside the court's frame (m) */
+export const COURT_FENCE = { u: 15, v: 16.5 } as const;
+/** the way in to the tennis court, in its south side, east of the middle */
 const COURT_GATE = [[4.5, 7.5]] as const;
 
 /** Everything that stands there, or nothing in a world without the A-plan. */
@@ -116,15 +106,12 @@ export function tallasenFurniture(data: Pick<WorldData, 'l'>): FurniturePlacemen
     put('bench', `bench-${i}`, A_PLAN, -A_RAIL.u - BENCH_OUT_M, v, Facing.EAST);
   });
 
-  COURTS.forEach((f, i) => {
-    const name = `court-${i}`,
-      { u, v } = COURT_FENCE;
-    goals('small-goal', SMALL_GOAL, name, f, COURT_GOAL_M);
-    put('tennis-net', `${name}-net`, f, 0, 0, Facing.SOUTH);
-    panels('court-fence', `${name}-west`, f, v, [], s => [-u, s], Facing.EAST);
-    panels('court-fence', `${name}-east`, f, v, [], s => [u, s], Facing.WEST);
-    panels('court-fence', `${name}-north`, f, u, [], s => [s, -v], Facing.SOUTH);
-    panels('court-fence', `${name}-south`, f, u, COURT_GATE, s => [s, v], Facing.NORTH);
-  });
+  const { u, v } = COURT_FENCE,
+    court = TENNIS_COURT;
+  put('tennis-net', 'court-net', court, 0, 0, Facing.SOUTH);
+  panels('court-fence', 'court-west', court, v, [], s => [-u, s], Facing.EAST);
+  panels('court-fence', 'court-east', court, v, [], s => [u, s], Facing.WEST);
+  panels('court-fence', 'court-north', court, u, [], s => [s, -v], Facing.SOUTH);
+  panels('court-fence', 'court-south', court, u, COURT_GATE, s => [s, v], Facing.NORTH);
   return out;
 }

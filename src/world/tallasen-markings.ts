@@ -1,15 +1,16 @@
-// What lies on the ground at Tallåsen (#2530): mown grass, courts, sand and gravel, and the white lines on them. Each is
+// What lies on the ground at Tallåsen (#2530): mown grass, clay, sand and gravel, and the white lines on them. Each is
 // a strip, a line with a width, so the game's mesh, the minimap and the map page draw one list. Pure: no three.js.
-import { A_PLAN, B_PLAN, BOULES, C_PLAN, COURTS, type PitchFrame, pitchPoint } from './tallasen';
+import { A_PLAN, B_PLAN, BOULES, C_PLAN, type PitchFrame, pitchPoint, TENNIS_COURT } from './tallasen';
 
 export const GroundCover = {
   GRASS: 'grass',
   /** the bands mown the other way */
   GRASS_DARK: 'grass-dark',
-  COURT: 'court',
+  /** the tennis court's */
+  CLAY: 'clay',
   SAND: 'sand',
   GRAVEL: 'gravel',
-  /** the run-up's reddish gravel, by the courts */
+  /** the run-up's reddish gravel, by the tennis court */
   RED_GRAVEL: 'red-gravel',
   TIMBER: 'timber',
   LINE: 'line',
@@ -29,7 +30,7 @@ export interface GroundStrip {
 export const COVER_COLOUR: Record<GroundCover, string> = {
   [GroundCover.GRASS]: '#83c668',
   [GroundCover.GRASS_DARK]: '#6fb157',
-  [GroundCover.COURT]: '#4e8f4c',
+  [GroundCover.CLAY]: '#b56a4e',
   [GroundCover.SAND]: '#dccb9c',
   [GroundCover.GRAVEL]: '#b3a78c',
   [GroundCover.RED_GRAVEL]: '#c9a48e',
@@ -139,7 +140,7 @@ function mown(f: PitchFrame, marginM: number): GroundStrip[] {
   }));
 }
 
-/** the run-up east of the courts, and the open gravel at its south end, by Esri's and Google's aerial photos */
+/** the run-up east of the tennis court, and the open gravel at its south end, by Esri's and Google's aerial photos */
 const RUN_UP: PitchFrame = { x: 568, z: 290, angle: 0.07, widthM: 8.5, lengthM: 45 };
 const GRAVEL_YARD: PitchFrame = { x: 557, z: 316, angle: 0.1, widthM: 27, lengthM: 9 };
 const timberRound = (f: PitchFrame): GroundStrip => {
@@ -153,7 +154,7 @@ export const TALLASEN_GROUND: readonly GroundStrip[] = [
   ...mown(A_PLAN, 1.9),
   ...mown(B_PLAN, 2.5),
   ...mown(C_PLAN, 0.9),
-  ...COURTS.map(c => cover(GroundCover.COURT, c)),
+  cover(GroundCover.CLAY, TENNIS_COURT),
   cover(GroundCover.SAND, BOULES),
   cover(GroundCover.RED_GRAVEL, RUN_UP),
   cover(GroundCover.RED_GRAVEL, GRAVEL_YARD),
@@ -165,7 +166,7 @@ export const TALLASEN_MARKINGS: readonly GroundStrip[] = [
   ...footballLines(A_PLAN, ELEVEN_A_SIDE),
   ...footballLines(B_PLAN, ELEVEN_A_SIDE),
   ...footballLines(C_PLAN, SEVEN_A_SIDE),
-  ...COURTS.flatMap(tennisLines),
+  ...tennisLines(TENNIS_COURT),
   timberRound(BOULES),
   { cover: GroundCover.SAND, p: inWorld(RUN_UP, [0, 12, 0, 20]), widthM: 3 },
 ];

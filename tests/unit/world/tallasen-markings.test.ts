@@ -4,10 +4,11 @@ import { LandUse } from '#world/data';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
-import { B_PLAN, BOULES, C_PLAN, COURTS, FOOTBALL_PITCHES, type PitchFrame, pitchPoint } from '#world/tallasen';
+import { B_PLAN, BOULES, C_PLAN, FOOTBALL_PITCHES, type PitchFrame, pitchPoint, TENNIS_COURT } from '#world/tallasen';
 import {
   ELEVEN_A_SIDE,
   footballLines,
+  GroundCover,
   type GroundStrip,
   LINE_M,
   SEVEN_A_SIDE,
@@ -63,18 +64,21 @@ describe('the lines of a football pitch', () => {
   });
 });
 
-it('lays a full tennis court on each of the courts', () => {
-  for (const c of COURTS) {
-    const outer = corners({ ...c, widthM: c.widthM + 0.01, lengthM: c.lengthM + 0.01 }).flatMap(({ x, z }) => [x, z]);
-    for (const l of tennisLines(c)) for (const [x, z] of points(l)) expect(pointInPolygon(outer, x, z)).toBe(true);
-  }
+it('lays one clay tennis court, its lines on it, and no other court', () => {
+  const c = TENNIS_COURT,
+    outer = corners({ ...c, widthM: c.widthM + 0.01, lengthM: c.lengthM + 0.01 }).flatMap(({ x, z }) => [x, z]);
+  for (const l of tennisLines(c)) for (const [x, z] of points(l)) expect(pointInPolygon(outer, x, z)).toBe(true);
+  const clay = TALLASEN_GROUND.filter(s => s.cover === GroundCover.CLAY);
+  expect(clay).toHaveLength(1);
+  expect(clay[0].widthM).toBe(c.widthM);
+  for (const [x, z] of points(clay[0])) expect(pointInPolygon(outer, x, z)).toBe(true);
 });
 
 describe('Tallåsen on the map', () => {
   const mapped = world.l.filter(l => l.k === LandUse.PITCH);
 
-  it("has its football pitches and boules court inside OpenStreetMap's outlines", () => {
-    for (const f of [...FOOTBALL_PITCHES, BOULES]) {
+  it("has its football pitches, tennis court and boules court inside OpenStreetMap's outlines", () => {
+    for (const f of [...FOOTBALL_PITCHES, TENNIS_COURT, BOULES]) {
       const outline = mapped.find(l => pointInPolygon(l.p, f.x, f.z));
       expect(outline).toBeDefined();
       // the boules court's outline isn't quite square: half a metre in

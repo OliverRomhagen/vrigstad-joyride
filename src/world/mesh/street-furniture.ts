@@ -387,7 +387,7 @@ function tennisNet(): FurnitureModel {
   return { body: merge(parts) };
 }
 
-/** A panel of the courts' green mesh fence: a post at one end, so a row shares them, rails, and wires. */
+/** A panel of the tennis court's green mesh fence: a post at one end, so a row shares them, rails, and wires. */
 function courtFence(): FurnitureModel {
   const { heightM } = FURNITURE['court-fence'],
     half = PITCH_PANEL_M / 2,

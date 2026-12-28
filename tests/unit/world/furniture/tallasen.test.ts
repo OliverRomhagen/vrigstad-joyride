@@ -4,10 +4,10 @@ import { BuildingIndex } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { FURNITURE } from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
-import { RAIL_GAPS, tallasenFurniture } from '#world/furniture/tallasen';
+import { COURT_FENCE, RAIL_GAPS, tallasenFurniture } from '#world/furniture/tallasen';
 import { withLandmarks } from '#world/landmarks';
 import { segmentDistance } from '#world/polygon';
-import { A_PLAN, A_RAIL, B_PLAN, C_PLAN, type PitchFrame, pitchPoint } from '#world/tallasen';
+import { A_PLAN, A_RAIL, B_PLAN, C_PLAN, type PitchFrame, pitchPoint, TENNIS_COURT } from '#world/tallasen';
 import raw from '../../../../data/vrigstad.json';
 import { makeWorld } from '../fixture';
 
@@ -76,6 +76,25 @@ describe('tallasenFurniture', () => {
       expect(covered(s, -A_RAIL.v)).toBe(!isOpen(RAIL_GAPS.north, s));
       expect(covered(s, A_RAIL.v)).toBe(!isOpen(RAIL_GAPS.south, s));
     }
+  });
+
+  it('fences the tennis court inside its clay, with its net across the middle and no goals on it', () => {
+    const court = (p: FurniturePlacement) => {
+      const { u, v } = inFrame(TENNIS_COURT, p);
+      return Math.abs(u) <= TENNIS_COURT.widthM / 2 && Math.abs(v) <= TENNIS_COURT.lengthM / 2;
+    };
+    expect(items.filter(p => p.kind === 'tennis-net')).toEqual([byId('court-net')]);
+    expect(inFrame(TENNIS_COURT, byId('court-net'))).toEqual({ u: expect.closeTo(0), v: expect.closeTo(0) });
+    const fence = items.filter(p => p.kind === 'court-fence');
+    expect(fence.length).toBeGreaterThan(30);
+    for (const p of fence) {
+      const { u, v } = inFrame(TENNIS_COURT, p);
+      const onSide = Math.abs(Math.abs(u) - COURT_FENCE.u) < 0.01 && Math.abs(v) < COURT_FENCE.v,
+        onEnd = Math.abs(Math.abs(v) - COURT_FENCE.v) < 0.01 && Math.abs(u) < COURT_FENCE.u;
+      expect(onSide || onEnd, p.id).toBe(true);
+      expect(court(p)).toBe(true);
+    }
+    expect(items.filter(p => p.kind === 'small-goal' || p.kind === 'football-goal').filter(court)).toEqual([]);
   });
 
   it('stands clear of itself, the buildings and the roads', () => {
