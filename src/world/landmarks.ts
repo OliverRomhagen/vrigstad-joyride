@@ -1131,8 +1131,8 @@ export const CLUB_DECK = landmark({
   // the sponsors' boards, which are the deck's railing towards the pitches: invented names, where real ones hang
   signs: [
     adBoard(
-      'Bettans',
-      'Bullar & bröd',
+      'Bullkalas',
+      'Kaffe & kakor',
       { ...board(0xf4f4f2, 0xb3262b), face: SignFace.WRITTEN },
       WallSide.NORTH,
       3.5,
@@ -1140,7 +1140,7 @@ export const CLUB_DECK = landmark({
     ),
     adBoard('Sladdis', 'El på riktigt', board(0x3c3183, 0xffffff), WallSide.NORTH, 5.6, 2),
     adBoard('Grävlings Grus', undefined, board(0xf4f4f2, 0x3b4a5a, SignLayout.FOOT), WallSide.NORTH, 7.8, 2.2),
-    adBoard('Åsens Såg', undefined, board(0xf4f4f2, 0x2c6b45, SignLayout.FOOT), WallSide.EAST, 1.4, 2.3),
+    adBoard('Spån&Splitter', undefined, board(0xf4f4f2, 0x2c6b45, SignLayout.FOOT), WallSide.EAST, 1.4, 2.3),
     adBoard('Däckarn', 'Hjul & sånt', board(0xe0622a, 0x1f1f1f), WallSide.EAST, 3.9, 2),
     adBoard('Fiket', undefined, { ...board(0xf4f4f2, 0xc9518c), face: SignFace.ROUND }, WallSide.EAST, 6.4, 2),
   ],
