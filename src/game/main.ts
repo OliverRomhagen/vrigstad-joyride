@@ -1454,8 +1454,10 @@ input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) show
 // ---------- multiplayer prototype: ?lab=multiplayer shows the players of this browser's other tabs; with &net=webrtc, a friend's on another computer (src/game/net/start.ts, the design in #1457) ----------
 let net: { update(): void; stepCars(at: number): void; readonly peers: number; readonly onFoot: number; isVillageCar(c: Car): boolean; toyHit(to: string, ammo: AmmoId): boolean } | null = null;
 let friends: Friends | null = null;   // what the menu's Friends tab shows of the room
-if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')).then(m => (friends = new m.Friends()));
+if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')).then(m => (friends = new m.Friends(new URLSearchParams(location.search).get(NetParam.NET))));   // the connector ?net= picks, known to the tab before the room's code has loaded
   made.then(room => settings.hold(SETTING_GROUPS.TIME, () => (room.guest ? 'In a room, the host sets the time of day.' : null))).catch(() => {});   // the room shares the host's clock: #1307
+  // the Friends tab's Play online and Leave the online room (#2577): a new room over that connector, where you stand, with no ?mode= to set you up somewhere else first. Tabs is the default, so it drops ?net=
+  made.then(room => { room.switchRoom = to => { const s = [[NetParam.NET, to === Connector.TABS ? null : to], [NetParam.ROOM, null], [NetParam.BUILD, null], ['at', atParam(spotNow())], ['mode', null]] as const; location.search = s.reduce((q, [k, v]) => withParam(q, k, v), location.search); }; }).catch(() => {});
   // the tab is added at once, not once the code below has loaded: ?menu=friends and a replayed Start tap can open it first; its panel fills in as it loads
   pause.addTab({ id: MenuTab.FRIENDS, title: 'Friends', icon: Users, mount: el => { Promise.all([made, import('./ui/InvitePanel.svelte')]).then(([room, m]) => { mount(m.default, { target: el, props: { friends: room } }); }).catch(err => console.warn('Lab: multiplayer tab failed', err)); } });
   const seeded = cars.filter(c => c.mode === CarMode.PARKED), seededAt = seeded.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));   // now, before anyone takes or pushes one: the import below comes back later
