@@ -200,7 +200,7 @@ export interface StreetscapeLayout {
 
 export interface StreetscapeInputs {
   data: WorldData;
-  roads: Pick<RoadNetwork, 'lines' | 'grid'>;
+  roads: Pick<RoadNetwork, 'lines' | 'segmentsAt'>;
   heightfield: Pick<Heightfield, 'heightAt'>;
   buildings: Pick<BuildingIndex, 'footprints' | 'grid'>;
   water?: { inWater(x: number, z: number): boolean };
@@ -642,7 +642,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   function nearestSide(x: number, z: number, onlyRi?: number): { ri: number; side: -1 | 1; s: number } | null {
     let best: { ri: number; side: -1 | 1; s: number } | null = null;
     let bestD = KERB_REACH_M;
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+    const list = roads.segmentsAt(x, z) ?? [];
     for (let i = 0; i < list.length; i += 5) {
       const ri = list[i + 4];
       if (!isCarriageway(lines[ri].c, data.r[ri].s) || !samples[ri] || (onlyRi !== undefined && ri !== onlyRi))
@@ -705,7 +705,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     for (const a of at) joinedNodes[a.ri].push(lines[a.ri].p[a.v] as V2);
   }
   function inOtherCarriageway(ri: number, x: number, z: number) {
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50));
+    const list = roads.segmentsAt(x, z);
     if (!list) return false;
     for (let i = 0; i < list.length; i += 5) {
       const rj = list[i + 4];
@@ -1279,7 +1279,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       return d;
     };
     const nearRoad = (x: number, z: number) => {
-      const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+      const list = roads.segmentsAt(x, z) ?? [];
       for (let i = 0; i < list.length; i += 5) {
         const ri = list[i + 4];
         if (!isCarriageway(lines[ri].c, data.r[ri].s)) continue;
@@ -1357,7 +1357,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     return false;
   }
   function otherRoadWithin(ri: number, x: number, z: number, reach: number) {
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+    const list = roads.segmentsAt(x, z) ?? [];
     for (let i = 0; i < list.length; i += 5) {
       const rj = list[i + 4];
       if (rj === ri || !isCarriageway(lines[rj].c, data.r[rj].s)) continue;

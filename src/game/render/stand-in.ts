@@ -3,10 +3,11 @@
 // is made the first time it's shown and kept for the visit. It stands still: the builder holds you still too.
 import type * as THREE from 'three';
 import type { Appearance } from '#game/sim/appearance';
+import { KID_SCALE } from '#game/sim/lillebror';
 import { Playable } from '#game/sim/playable';
 import { connyParts } from './conny-body';
 import { kaparenParts } from './kaparen-body';
-import { KID_SCALE, lillebrorParts } from './lillebror-body';
+import { lillebrorParts } from './lillebror-body';
 import { dressPerson, type Person, playerPerson } from './models';
 
 /** Where your feet are drawn this frame and the way you face (radians, as an Object3D's rotation.y), before an emote's pose. */

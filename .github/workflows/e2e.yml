@@ -36,6 +36,7 @@ jobs:
         with:
           sparse-checkout: pnpm-lock.yaml
           sparse-checkout-cone-mode: false
+          persist-credentials: false # only the lock file is read
       # The root importer is the only one with @playwright/test: the line after its specifier holds the locked version.
       # An empty version would pull an image tagged v.
       - id: lock
@@ -75,7 +76,11 @@ jobs:
     steps:
       # The image has no Python: tools/process.py and the test server need it.
       - run: apt-get update -qq && apt-get install -y -qq --no-install-recommends python3
+      # No later step talks to GitHub through git (the build's git rev-parse, git diff and git ls-files are local), so the token
+      # isn't kept where pnpm install and the build could read it (#2379).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The container runs as root on a workspace the runner owns, and checkout trusts it only for its own git calls.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270)
@@ -102,6 +107,8 @@ jobs:
         with:
           name: e2e-screenshots-${{ matrix.id }}
           path: test-results/
+          # A green multiplayer runner takes no screenshot (#2295): upload nothing, without a warning. The merge skips it.
+          if-no-files-found: ignore
           # As long as the merged artifact: when the merge fails, these are the only copy. delete-merged removes them when it works.
           retention-days: 14
 
