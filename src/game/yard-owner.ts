@@ -9,6 +9,7 @@
 // from an `as const` map, how long he has been in it and a countdown of its own. When the shared brain (#1118) is built,
 // these modes become his table on it.
 import type { Rnd } from '#world/random';
+import { bodyRadius, bodyReach, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { HEAP_SIDE_PER_R, type Heap, HUT, OWNER_UV, yardToWorld } from './skroten-yard';
 import { faceTowards, type Gait, stepTowards, type Walker, type YardGround } from './yard-walk';
 
@@ -27,13 +28,19 @@ export type OwnerMode = (typeof OwnerMode)[keyof typeof OwnerMode];
 
 const WALK_MS = 1, // a heavy man's plod about his yard (m/s)
   HURRY_MS = 1.6; // back to his post for a customer: a brisk walk, never a run (m/s)
-const GAIT: Gait = { r: 0.35, turnRadS: 4 }; // he turns slowly, about in under a second
+// he turns slowly, about in under a second. His body is as wide as his gait, as the box he stood as was (0.7 m)
+const GAIT: Gait = { r: 0.35, turnRadS: 4 };
+/** how wide his body is to you and the cars, as a circle (m) */
+export const OWNER_R_M = GAIT.r;
+// he keeps this much further from a car's capsule than his body: its corners reach out past it by up to 0.21 of its width,
+// and a Rapier car is a box, which he would shove (m)
+const CAR_ROOM_M = 0.5;
 const IDLE_S = 3, // stands at a spot this long,
   IDLE_SPREAD_S = 5; // and up to this much more (s)
 const WORK_S = 5, // works at a heap this long,
   WORK_SPREAD_S = 4; // and up to this much more (s)
 const ARRIVE_M = 0.3; // close enough to a spot to call it reached (m)
-const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his way, such as a fence he slides along (cars aren't),
+const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his way, such as a fence he slides along, you or a car,
   STUCK_S = 2; // and for this long, he gives up on that spot (s)
 const LINGER_S = 10; // once the customer is gone, he stays at his post this long before going back to work (s)
 const LISTEN_S = 6; // you spoke to him: he stops where he is and faces you this long, then goes back to work (s)
@@ -123,7 +130,7 @@ export interface YardOwnerDeps extends YardGround {
   readonly carOnRing: boolean; // the car you drive stands on the ring
   readonly canSpeak: boolean; // no other line is showing
   readonly crowd: readonly Point[]; // the villagers on foot
-  readonly cars: readonly (Point & { v: number })[]; // every car, and how fast it goes (m/s)
+  readonly cars: readonly (CarBody & { v: number })[]; // every car, and how fast it goes (m/s)
   chat(): void; // he says his next line
 }
 
@@ -189,6 +196,30 @@ export class YardOwner {
     this.become(OwnerMode.IDLE, LISTEN_S);
     this.listening = true;
     this.chatS = CHAT_GAP_S; // you have his line already: no second one of his own on top of it
+  }
+
+  /** Where his body stands in the yard, or null while he is in his hut or stepping through its door, out of the way. */
+  get body(): Owner | null {
+    return this.owner.indoors > 0 ? null : this.owner;
+  }
+
+  /** Pushes the circle `o` (radius r, m) out of his body, as Skroten's gate does: main.ts adds him to the buildings as a barrier.
+   * True on contact. Never himself, whom his own walk collides. */
+  collide(o: Point, r: number): boolean {
+    const b = this.body;
+    if (!b || o === b) return false;
+    const dx = o.x - b.x,
+      dz = o.z - b.z,
+      apart = r + OWNER_R_M;
+    if (Math.abs(dx) >= apart || Math.abs(dz) >= apart) return false;
+    const d = Math.hypot(dx, dz);
+    if (d >= apart) return false;
+    // dead on his middle: out the way he faces
+    const nx = d > 1e-6 ? dx / d : Math.sin(b.h),
+      nz = d > 1e-6 ? dz / d : -Math.cos(b.h);
+    o.x = b.x + nx * apart;
+    o.z = b.z + nz * apart;
+    return true;
   }
 
   private get atPost() {
@@ -335,7 +366,15 @@ export class YardOwner {
       else this.arrive();
       return;
     }
+    const ox = o.x,
+      oz = o.z;
     stepTowards(o, this.g, GAIT, to.x, to.z, this.needed ? HURRY_MS : WALK_MS, dt, left);
+    // you or a car in his way: he stands, as at a fence, rather than shove you into one, or a car off its spot
+    if (this.walksInto(ox, oz)) {
+      o.x = ox;
+      o.z = oz;
+      o.speed = 0;
+    }
     this.stuckS = o.speed < STUCK_MS ? this.stuckS + dt : 0;
     // something stands in his way: on to the spot from here if it was the middle, else he gives this spot up
     if (this.stuckS > STUCK_S) {
@@ -343,6 +382,21 @@ export class YardOwner {
       if (this.viaMiddle) this.viaMiddle = false;
       else this.become(OwnerMode.IDLE, IDLE_S);
     }
+  }
+
+  // his step from (ox, oz) took him nearer to you on foot, or a car, than his body lets him come: a step away is never
+  // stopped, so one who walked or parked into him doesn't hold him fast
+  private walksInto(ox: number, oz: number) {
+    const { owner: o, g } = this;
+    if (!g.inCar && into(o, g.you, OWNER_R_M + PERSON_RADIUS_M, Math.hypot(ox - g.you.x, oz - g.you.z))) return true;
+    for (const c of g.cars) {
+      const most = OWNER_R_M + bodyRadius(c) + CAR_ROOM_M;
+      if (Math.abs(o.x - c.x) > bodyReach(c) + most || Math.abs(o.z - c.z) > bodyReach(c) + most) continue;
+      nearestOnSpine(c, ox, oz, _on);
+      const before = Math.hypot(ox - _on.x, oz - _on.z);
+      if (into(o, nearestOnSpine(c, o.x, o.z, _on), most, before)) return true;
+    }
+    return false;
   }
 
   private arrive() {
@@ -363,4 +417,11 @@ export class YardOwner {
     this.owner.modeS = 0;
     this.waitS = waitS;
   }
+}
+
+const _on = { x: 0, z: 0 };
+// p is nearer to w than `most`, and nearer than it was before w's step, `before` away
+function into(w: Point, p: Point, most: number, before: number) {
+  const d = Math.hypot(w.x - p.x, w.z - p.z);
+  return d < most && d < before;
 }

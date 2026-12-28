@@ -517,6 +517,8 @@ export class PhysicsWorld {
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
+  /** followSolidPerson's body, made on its first call */
+  private solidPerson: Body | null = null;
   /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
   private readonly groundColliders = new Set<number>();
   /** PhysicsWorldOptions.waterBed */
@@ -1083,6 +1085,21 @@ export class PhysicsWorld {
         this.targets.delete(body);
       }
     }
+  }
+
+  /**
+   * Moves the one person cars stop at as at a wall, Plåt-Pelle (#2041), to where the game put them: a capsule of radius
+   * `r` (m) that the driven car's chassis meets, unlike the people's. Null puts it far under the ground, out of the way.
+   */
+  followSolidPerson(at: { x: number; z: number } | null, r: number) {
+    if (!this.solidPerson) {
+      this.solidPerson = this.rapierWorld.createRigidBody(
+        this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0),
+      );
+      this.rapierWorld.createCollider(this.R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, r), this.solidPerson);
+    }
+    if (at) this.aim(this.solidPerson, at.x, this.groundUnder(at) + r + PLAYER_HALF_HEIGHT_M, at.z, Number.NaN, true);
+    else this.aim(this.solidPerson, 0, -1000, 0, Number.NaN, true);
   }
 
   /** how many people the world holds */

@@ -15,6 +15,10 @@ export interface RapierRunDeps {
   inCar(): boolean;
   /** the car the player drives, while in one */
   playerCar(): CarBody | null;
+  /** where the one person cars stop at stands (Plåt-Pelle, #2041), or null while he's out of the way */
+  solidPerson(): { x: number; z: number } | null;
+  /** and how wide his body is, as a circle (m) */
+  solidPersonR: number;
   /** the ground the furniture is drawn on: curbs, road lifts and floors included */
   groundAt(x: number, z: number): number;
   /** runs a function at the end of every fixed step, after the cars and the player have moved, with its length (s); its time is booked to `section` (#359) */
@@ -32,7 +36,10 @@ export interface RapierRunDeps {
  */
 export function runRapierWorld(
   g: RapierRunDeps,
-  world: Pick<PhysicsWorld, 'follow' | 'followPeople' | 'moveStanding' | 'step' | 'takePushBack' | 'buildRaisedGround'>,
+  world: Pick<
+    PhysicsWorld,
+    'follow' | 'followPeople' | 'followSolidPerson' | 'moveStanding' | 'step' | 'takePushBack' | 'buildRaisedGround'
+  >,
   movers: readonly number[],
   /** draws the knocked props, as far as the frame is into the next step (0 to 1) */
   draw: (alpha: number) => void,
@@ -59,6 +66,7 @@ export function runRapierWorld(
       const viewer = g.playerCar() ?? g.player;
       world.follow(g.cars, g.inCar() ? null : g.player, viewer, g.playerCar());
       world.followPeople(g.people, viewer);
+      world.followSolidPerson(g.solidPerson(), g.solidPersonR);
       rangeS += dt;
       for (let k = 0; k < movers.length; k++) {
         const at = moverPose(MOVING_TARGETS[k], rangeS, moverAt);

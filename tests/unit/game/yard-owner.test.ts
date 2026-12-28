@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { nearestOnSpine } from '#game/sim/car-body';
 import { OWNER_UV, yardToWorld } from '#game/skroten-yard';
 import { HUT_DOOR_UV, OwnerMode as Mode, type OwnerMode, YardOwner, type YardOwnerDeps } from '#game/yard-owner';
 import { makeRnd } from '#world/random';
@@ -26,7 +27,7 @@ function owner(o: Partial<YardOwnerDeps> = {}) {
       carOnRing: false,
       canSpeak: true,
       crowd: [] as { x: number; z: number }[],
-      cars: [] as { x: number; z: number; v: number }[],
+      cars: [] as YardOwnerDeps['cars'],
       chat: () => said.push(t),
       ...o,
     };
@@ -44,6 +45,8 @@ function owner(o: Partial<YardOwnerDeps> = {}) {
 }
 
 const fromPost = (p: { x: number; z: number }) => Math.hypot(p.x - POST.x, p.z - POST.z);
+// a Volvo-sized car at p, pointing along heading h (0 north), going v m/s
+const car = (p: { x: number; z: number }, v = 0, h = 0) => ({ ...p, h, v, T: { lengthM: 4.8, widthM: 1.8 } });
 
 describe('Plåt-Pelle working his yard', () => {
   it('starts at his post, then walks off to work when nobody needs him', () => {
@@ -165,6 +168,72 @@ describe('Plåt-Pelle working his yard', () => {
     expect(fromPost(y.owner)).toBeLessThan(0.5);
   });
 
+  describe('his body (#2041)', () => {
+    const apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+    // the way he walks, from his move over one step
+    const heading = (y: YardOwner, run: (s: number) => unknown) => {
+      const { x, z } = y.owner;
+      run(DT);
+      const d = apart(y.owner, { x, z });
+      return { x: (y.owner.x - x) / d, z: (y.owner.z - z) / d };
+    };
+    const walking = () => {
+      const you = { x: 5000, z: 5000 },
+        o = owner({ you, inCar: false });
+      o.run(30, m => m === Mode.WALK);
+      o.run(0.5);
+      return { ...o, you, dir: heading(o.y, o.run) };
+    };
+
+    it('pushes you out of him as a wall does, and never pushes himself', () => {
+      const { y } = owner(),
+        you = { x: y.owner.x + 0.2, z: y.owner.z };
+      expect(y.collide(you, 0.4)).toBe(true);
+      expect(apart(you, y.owner)).toBeCloseTo(0.75, 6); // his 0.35 and your 0.4
+      expect(you.z).toBeCloseTo(y.owner.z, 6); // straight out, east
+      expect(y.collide(you, 0.4)).toBe(false);
+      const at = { x: y.owner.x, z: y.owner.z };
+      expect(y.collide(y.owner, 0.35)).toBe(false);
+      expect(y.owner).toMatchObject(at);
+    });
+
+    it('stops short of you on foot when you stand in his way, then gives that spot up', () => {
+      const { y, run, you, dir } = walking();
+      you.x = y.owner.x + dir.x;
+      you.z = y.owner.z + dir.z;
+      let nearest = Number.POSITIVE_INFINITY,
+        gaveUp = false;
+      for (let i = 0; i < 6 / DT; i++) {
+        run(DT);
+        nearest = Math.min(nearest, apart(y.owner, you));
+        if (y.owner.mode !== Mode.WALK) gaveUp = true;
+      }
+      expect(nearest).toBeGreaterThanOrEqual(0.75 - 1e-9);
+      expect(gaveUp).toBe(true);
+    });
+
+    it('walks out of you when you stand in him, rather than standing stuck', () => {
+      const { y, run, you, dir } = walking();
+      you.x = y.owner.x - dir.x * 0.3; // just behind him, inside his body
+      you.z = y.owner.z - dir.z * 0.3;
+      const from = { x: y.owner.x, z: y.owner.z };
+      run(0.5);
+      expect(apart(y.owner, from)).toBeGreaterThan(0.3);
+    });
+
+    it('stops short of a car across his way, parked, for sale or yours', () => {
+      const { y, g, run, dir } = walking(),
+        c = car({ x: y.owner.x + dir.x * 2.5, z: y.owner.z + dir.z * 2.5 }, 0, Math.atan2(dir.x, -dir.z) + Math.PI / 2);
+      g.cars = [c];
+      let nearest = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 6 / DT; i++) {
+        run(DT);
+        nearest = Math.min(nearest, apart(y.owner, nearestOnSpine(c, y.owner.x, y.owner.z, { x: 0, z: 0 })));
+      }
+      expect(nearest).toBeGreaterThanOrEqual(0.9 + 0.35); // the car's half width and his
+    });
+  });
+
   describe('his hut', () => {
     // you far off: he walks the yard, and only you stand outside it
     const away = { x: 5000, z: 5000 },
@@ -197,6 +266,21 @@ describe('Plåt-Pelle working his yard', () => {
       expect(fromPost(y.owner)).toBeLessThan(0.5);
     });
 
+    it('leaves no body in the yard while he is in, nor in his door', () => {
+      const { y, run } = quiet();
+      run(120, inside);
+      expect(y.body).not.toBeNull(); // at his door, the door still swinging open
+      run(0.6, () => y.owner.indoors > 0);
+      expect(y.body).toBeNull();
+      const there = { x: y.owner.x, z: y.owner.z };
+      expect(y.collide(there, 0.4)).toBe(false);
+      run(5);
+      expect(y.owner.indoors).toBe(1);
+      expect(y.collide(there, 0.4)).toBe(false);
+      run(120, m => m !== Mode.INSIDE);
+      expect(y.body).toBe(y.owner); // out again
+    });
+
     it('works no heap with a cup in his hand, and takes it back in once it is empty', () => {
       const { y, run } = quiet();
       run(120, inside);
@@ -218,10 +302,10 @@ describe('Plåt-Pelle working his yard', () => {
       for (const o of [
         { you: POST, inYard: () => true },
         { crowd: [P] },
-        { cars: [{ ...P, v: 10 }] },
+        { cars: [car(P, 10)] },
       ] as Partial<YardOwnerDeps>[])
         expect(quiet(o).run(180, inside)).toBe(false);
-      expect(quiet({ cars: [{ ...P, v: 0 }] }).run(180, inside)).toBe(true);
+      expect(quiet({ cars: [car(P)] }).run(180, inside)).toBe(true);
     });
 
     it('comes out for a customer, with a cup if he had poured one, and serves you at his post', () => {
@@ -270,7 +354,7 @@ describe('Plåt-Pelle working his yard', () => {
       run(5);
       y.listen(); // nobody to hear it
       expect(y.owner.mode).toBe(Mode.INSIDE);
-      Object.assign(you, POST); // in the yard
+      Object.assign(you, { x: POST.x + 3, z: POST.z }); // in the yard, clear of his post: on it, he'd stop short of you
       expect(run(30, m => m === Mode.SERVE)).toBe(true);
       expect(y.owner.cup).toBe(false);
     });

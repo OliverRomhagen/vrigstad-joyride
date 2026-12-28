@@ -255,6 +255,25 @@ describe('speedAfterPushBack', () => {
 });
 
 describe('PhysicsWorld', () => {
+  it('stops the chassis at the person who stands in the way, and not once they have gone (#2041)', () => {
+    const w = world(flat),
+      across = () =>
+        w.world.castRay(
+          new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }),
+          20,
+          true,
+          undefined,
+          CHASSIS_GROUPS,
+        );
+    w.followSolidPerson({ x: 5, z: 0 }, 0.35);
+    w.step();
+    expect(across()?.timeOfImpact).toBeCloseTo(4.65, 2);
+    w.followSolidPerson(null, 0.35);
+    w.step();
+    expect(across()).toBeNull();
+    w.dispose();
+  });
+
   it('lays the ground where the terrain is, both ways round', () => {
     const w = world(sloped);
     for (const [x, z] of [
