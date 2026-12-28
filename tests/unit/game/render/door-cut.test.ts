@@ -4,6 +4,9 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { cutDoor } from '#game/render/door-cut';
+import { bakeInkEdges } from '#game/render/ink-edges';
+import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
+import { INK_CREASE_DEG } from '#game/render/toon-style';
 import { BODY_NODE, DoorKind, type DoorOutline, GLASS_PREFIX, VEHICLES } from '#game/render/vehicle-registry';
 
 const HERE = new THREE.Matrix4();
@@ -48,6 +51,22 @@ describe('cutDoor', () => {
       cut = cutDoor(mirror, HERE, { ...DOOR, mirror: { front: -0.2, rear: 0.2, low: 0.5, high: 0.7 } })!;
     expect(area(cut.door)).toBeCloseTo(area(mirror), 5);
     expect(cut.rest.attributes.position!.count).toBe(0);
+  });
+
+  it('keeps each attribute’s array type, and bakes the ink’s edges when the whole had them', () => {
+    const src = side(),
+      normals = new THREE.BufferAttribute(new Int16Array(src.attributes.normal!.count * 3), 3, true);
+    for (let i = 0; i < normals.count; i++) normals.setXYZ(i, -1, 0, 0);
+    src.setAttribute('normal', normals);
+    expect(cutDoor(src, HERE, DOOR)!.door.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(false);
+    bakeInkEdges(src, INK_CREASE_DEG);
+    for (const half of Object.values(cutDoor(src, HERE, DOOR)!)) {
+      const normal = half.getAttribute('normal');
+      expect(normal.array).toBeInstanceOf(Int16Array);
+      expect(normal.normalized).toBe(true);
+      expect(normal.getX(0)).toBeCloseTo(-1);
+      expect(half.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+    }
   });
 
   it('keeps each triangle’s material', () => {

@@ -190,9 +190,12 @@ describe('CarEntry', () => {
       shell = new THREE.Mesh(whole);
     shell.name = 'body';
     w.car.body.add(shell);
+    const ink = new THREE.LineSegments(); // the toon style's lines, of the whole body
+    shell.add(ink);
     w.getIn();
     run(w.entry, 0.2);
     expect(shell.geometry).not.toBe(whole); // a hole where the door was
+    expect(ink.parent).toBeNull(); // or the shut door's outline would stay drawn
     const part = w.door()!.getObjectByName('body') as THREE.Mesh;
     // its rear edge is out to the left of the car, its front edge still in the side
     w.car.mesh.updateMatrixWorld(true);
@@ -203,7 +206,7 @@ describe('CarEntry', () => {
     run(w.entry, DOOR_SHUT_S);
     expect(shell.geometry).toBe(whole);
     expect(w.door()).toBeUndefined();
-    expect(shell.children).toEqual([]);
+    expect(shell.children).toEqual([ink]);
     w.getOut();
     run(w.entry, 0.1);
     expect(shell.geometry).toBe(cutOnce); // cut once, kept for the next climb

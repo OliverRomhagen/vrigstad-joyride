@@ -152,7 +152,7 @@ export interface CarEntryDeps {
 // each kind of car's door has meshes of its own: the WebGL fallback's ink lines are made once per mesh, from its first geometry
 type Door = { fit: DoorFit; hinge: THREE.Group; outline: DoorOutline | null; cabin: THREE.Group | null };
 // a mesh of the car's while its door swings: its own geometry, to give back
-type OpenMesh = { mesh: THREE.Mesh; whole: THREE.BufferGeometry; rest: THREE.BufferGeometry };
+type OpenMesh = { mesh: THREE.Mesh; whole: THREE.BufferGeometry; rest: THREE.BufferGeometry; ink: THREE.Object3D[] };
 // a cut kept for the next climb. The same geometry may hang in two places (a bolt-on on each side), or on two models
 type KeptCut = { toCar: THREE.Matrix4; outline: DoorOutline; cut: DoorCut | null };
 
@@ -266,7 +266,10 @@ export class CarEntry {
       part.position.sub(door.hinge.position);
       door.hinge.add(part);
       this.doorMeshes.push(part);
-      this.opened.push({ mesh, whole: mesh.geometry, rest: cut.rest });
+      // the WebGL fallback's ink lines are of the whole body, door and all: off while the door is open
+      const ink = mesh.children.filter(o => o instanceof THREE.LineSegments);
+      if (ink.length) mesh.remove(...ink);
+      this.opened.push({ mesh, whole: mesh.geometry, rest: cut.rest, ink });
       mesh.geometry = cut.rest;
       if (!isPaintedPanel(mesh.name)) continue;
       // the shell has no inside: its back faces, in the door card's colour, on the door and in the cabin
@@ -283,7 +286,10 @@ export class CarEntry {
   }
 
   private shutShell() {
-    for (const { mesh, whole, rest } of this.opened) if (mesh.geometry === rest) mesh.geometry = whole;
+    for (const { mesh, whole, rest, ink } of this.opened) {
+      if (mesh.geometry === rest) mesh.geometry = whole;
+      if (ink.length) mesh.add(...ink);
+    }
     for (const m of this.doorMeshes) m.removeFromParent();
     this.opened.length = this.doorMeshes.length = 0;
     this.door?.cabin?.removeFromParent();

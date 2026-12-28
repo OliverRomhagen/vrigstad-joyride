@@ -3,7 +3,9 @@
 // meshes the door crosses are split along its outline the first time a car of a kind is climbed into, and the halves kept.
 // The outline is the registry's (`door`), in the car's frame: -Z forward, +X right, y up from where the wheels touch (m).
 import * as THREE from 'three';
+import { bakeInkEdges } from './ink-edges';
 import { INK_EDGE_ATTRIBUTE } from './ink-flag';
+import { INK_CREASE_DEG } from './toon-style';
 import type { DoorOutline } from './vehicle-registry';
 
 /** the door is in the car's left side only: what is nearer its middle than this stays on the car (m) */
@@ -11,8 +13,11 @@ const SIDE_X_M = 0.3;
 /** a corner this near a cut counts as on it, so no slivers are left along it (m) */
 const ON_CUT_M = 1e-5;
 
+const DoorHalf = { DOOR: 'door', REST: 'rest' } as const;
+type DoorHalf = (typeof DoorHalf)[keyof typeof DoorHalf];
+
 /** A mesh's geometry in two: the door's part, and the rest of the car's. */
-export type DoorCut = { door: THREE.BufferGeometry; rest: THREE.BufferGeometry };
+export type DoorCut = Record<DoorHalf, THREE.BufferGeometry>;
 
 /** A corner: where it is in the car's frame (x, y, z), then every attribute's numbers, in order. */
 type Corner = number[];
@@ -76,23 +81,23 @@ export function cutDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: Door
       for (const [, a] of attributes) for (let k = 0; k < a.itemSize; k++) c.push(a.getComponent(at, k));
       return c;
     },
-    halves = { door: [] as Corner[], rest: [] as Corner[] },
-    groups: { half: 'door' | 'rest'; start: number; count: number; material: number }[] = [],
-    keep = (half: 'door' | 'rest', poly: Corner[]) => {
+    halves: Record<DoorHalf, Corner[]> = { [DoorHalf.DOOR]: [], [DoorHalf.REST]: [] },
+    groups: { half: DoorHalf; start: number; count: number; material: number }[] = [],
+    keep = (half: DoorHalf, poly: Corner[]) => {
       for (let i = 2; i < poly.length; i++) halves[half].push(poly[0]!, poly[i - 1]!, poly[i]!);
     };
   for (const g of src.groups.length ? src.groups : [{ start: 0, count, materialIndex: 0 }]) {
-    const doorFrom = halves.door.length,
-      restFrom = halves.rest.length;
+    const doorFrom = halves[DoorHalf.DOOR].length,
+      restFrom = halves[DoorHalf.REST].length;
     for (let i = g.start; i < Math.min(g.start + g.count, count); i += 3) {
       let poly = [corner(i), corner(i + 1), corner(i + 2)];
       if (poly.every(inMirror)) {
-        keep('door', poly);
+        keep(DoorHalf.DOOR, poly);
         continue;
       }
       // all of it past one side of the door: whole, as the car had it, not split by the cuts tried before that side
       if (around.some(([x, y, z, d]) => poly.every(c => c[0]! * x + c[1]! * y + c[2]! * z <= d))) {
-        keep('rest', poly);
+        keep(DoorHalf.REST, poly);
         continue;
       }
       const whole = poly,
@@ -106,31 +111,35 @@ export function cutDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: Door
       // under the belt the panel, over it the window's frame, behind the slanting windscreen pillar
       const [panel, over] = poly.length ? split(poly, belt) : [[], []],
         [frame, ahead] = over.length ? split(over, pillar) : [[], []];
-      keep('door', panel);
-      keep('door', frame);
+      keep(DoorHalf.DOOR, panel);
+      keep(DoorHalf.DOOR, frame);
       // a triangle beside a corner of the door, which no part of it is in, stays whole too
-      if (panel.length || frame.length) for (const off of [...offs, ahead]) keep('rest', off);
-      else keep('rest', whole);
+      if (panel.length || frame.length) for (const off of [...offs, ahead]) keep(DoorHalf.REST, off);
+      else keep(DoorHalf.REST, whole);
     }
     const material = g.materialIndex ?? 0;
-    groups.push({ half: 'door', start: doorFrom, count: halves.door.length - doorFrom, material });
-    groups.push({ half: 'rest', start: restFrom, count: halves.rest.length - restFrom, material });
+    groups.push({ half: DoorHalf.DOOR, start: doorFrom, count: halves[DoorHalf.DOOR].length - doorFrom, material });
+    groups.push({ half: DoorHalf.REST, start: restFrom, count: halves[DoorHalf.REST].length - restFrom, material });
   }
-  if (!halves.door.length) return null;
-  const build = (half: 'door' | 'rest') => {
+  if (!halves[DoorHalf.DOOR].length) return null;
+  const build = (half: DoorHalf) => {
     const out = new THREE.BufferGeometry();
     let from = 3; // after the place in the car's frame
     for (const [name, a] of attributes) {
-      const data = new Float32Array(halves[half].length * a.itemSize);
+      // the source's own array type, so the swap doesn't give three a new vertex layout
+      const Data = a.array.constructor as new (length: number) => THREE.TypedArray,
+        data = new THREE.BufferAttribute(new Data(halves[half].length * a.itemSize), a.itemSize, a.normalized);
       halves[half].forEach((c, i) => {
-        for (let k = 0; k < a.itemSize; k++) data[i * a.itemSize + k] = c[from + k]!;
+        for (let k = 0; k < a.itemSize; k++) data.setComponent(i, k, c[from + k]!);
       });
-      out.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
+      out.setAttribute(name, data);
       from += a.itemSize;
     }
     if (src.groups.length)
       for (const g of groups) if (g.half === half && g.count) out.addGroup(g.start, g.count, g.material);
+    // now, not on the first frame it shows, which would rebuild the model's shaders
+    if (src.hasAttribute(INK_EDGE_ATTRIBUTE)) bakeInkEdges(out, INK_CREASE_DEG);
     return out;
   };
-  return { door: build('door'), rest: build('rest') };
+  return { [DoorHalf.DOOR]: build(DoorHalf.DOOR), [DoorHalf.REST]: build(DoorHalf.REST) };
 }
