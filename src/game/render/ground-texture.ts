@@ -23,6 +23,7 @@ import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } 
 import { hashInts } from '#world/random';
 import { SOFTNESS } from '#world/roads';
 import { type ShoreLayout, STRETCH_M } from '#world/shore';
+import { COVER_COLOUR, TALLASEN_GROUND, TALLASEN_MARKINGS } from '#world/tallasen-markings';
 import { TORGET_GROUND } from '#world/torget-ground';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '#world/water-shapes';
 
@@ -294,6 +295,17 @@ export class GroundTexture {
         lay(ROAD_PAINT[Surface.ASPHALT], TORGET_GROUND.carPark);
         lay(ROAD_PAINT[Surface.ASPHALT], TORGET_GROUND.yard);
       }
+      // Tallåsen (#2530): the mesh covers it in the game; it shows on the minimap, its lines no thinner than a pixel
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'miter';
+      for (const { cover, p, widthM, closed } of [...TALLASEN_GROUND, ...TALLASEN_MARKINGS]) {
+        ctx.strokeStyle = COVER_COLOUR[cover];
+        ctx.lineWidth = Math.max(1, widthM * K);
+        ctx.beginPath();
+        trace(p, closed);
+        ctx.stroke();
+      }
+      ctx.lineCap = ctx.lineJoin = 'round';
       // softest first, so where two surfaces of a class cross the harder one is painted on top, as the ribbons draw it;
       // a fixed order, not the data's, so an OSM refresh can't flip it
       const surfaceByRoad = D.r.map(r => surfaceOf(r)),
