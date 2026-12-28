@@ -104,6 +104,11 @@ describe('many landings at once', () => {
     expect(sounds[WEAPON_SOUND.PAINT_TICK_OPEN]).toBeDefined();
   });
 
+  it('lays the pea’s re-lock glint under its bounce ting, which still plays with it', () => {
+    const sounds = weaponSounds();
+    expect(sounds[WEAPON_SOUND.PEA_RELOCK].mix.gainDb).toBeLessThan(sounds[WEAPON_SOUND.PEA_TING].mix.gainDb);
+  });
+
   it('carries a heavy gun’s shot further than a pea’s', () => {
     const sounds = weaponSounds();
     expect(sounds['slang-algstudsare'].mix.maxM).toBeGreaterThan(sounds['slang-artpuffra'].mix.maxM ?? 0);

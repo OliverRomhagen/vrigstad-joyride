@@ -23,17 +23,29 @@ import {
 } from './sim/heist';
 import { inPatrolWay, newPatrolDrive, type PatrolDrive, type PatrolRoute, stepPatrol } from './sim/patrol';
 import { SurfaceKind } from './sim/physics-world';
-import { NIGHT_DARK, newPoliceEyes, type PoliceEyes, PoliceMode, stepPoliceEyes } from './sim/police-sight';
-import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises } from './sim/senses';
+import {
+  fillPoliceEye,
+  NIGHT_DARK,
+  newPoliceEyes,
+  type PoliceEyes,
+  PoliceMode,
+  stepPoliceEyes,
+} from './sim/police-sight';
+import {
+  type ClearLine,
+  NOISE_RADIUS_M,
+  NoiseKind,
+  NoiseSource,
+  type Noises,
+  newEye,
+  newSightTarget,
+  SightPose,
+} from './sim/senses';
 import type { StreetLamps } from './street-lamps';
 import type { Waypoint } from './waypoint';
 
 /** an ended heist, escaped or caught, shows how it ended this long, then is set up again (s) */
 const ENDED_SHOWN_S = 10;
-/** on foot faster than this you run, and are heard (m/s): a walk is 4.6 (player.ts) */
-const SPRINT_FROM_MS = 5;
-/** running is heard at most this often (s): one noise a stride or so, not one a step */
-const SPRINT_NOISE_EVERY_S = 0.5;
 /** a shot that lands this near a lamp's head, along the ground (m), breaks it … */
 const LAMP_SHOT_M = 2;
 /** … if it hit the lamp itself, or landed at least this high above the ground (m): a lamp's head, not the pavement under it */
@@ -71,12 +83,16 @@ export interface HeistLabDeps {
   readonly speed: number;
   /** on foot, not in a car: running is heard */
   readonly onFoot: boolean;
+  /** how high above the ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  readonly youLift: number;
   /** inside a safehouse: nobody sees you */
   readonly hidden: boolean;
   /** the Raggarpoäng of the car you drive, 0 on foot: a patrol grows sure of a loud car quicker (sim/raggar.ts) */
   readonly raggar?: number;
   /** the police's line of sight (police-sight.ts's physicsClearLine) */
   clearLine: ClearLine;
+  /** what NPCs hear (senses.ts): the patrols listen, and a lamp shot out is raised in it */
+  noises: Pick<Noises, 'raise' | 'clearestHeard' | 'newestSerial'>;
   groundAt(x: number, z: number): number;
   toast(msg: string, secs?: number): void;
 }
@@ -98,12 +114,15 @@ interface Patrol {
 
 /** What the HUD shows over a police car of the heist: its suspicion, "?" filling, "!" once it is sure. */
 export interface HeistMarker {
-  readonly car: Pick<Car, 'x' | 'z'>;
+  readonly car: Pick<Car, 'x' | 'z' | 'h' | 'air'>;
   readonly mode: PoliceMode;
   readonly suspicion: number;
 }
 
 const NEVER_CLEAR: ClearLine = () => false; // inside a safehouse, no line reaches you
+// what a patrol looks from and at, filled for each patrol each step
+const _eye = newEye(),
+  _target = newSightTarget();
 
 /** "m:ss" for a time in seconds. */
 export const runTime = (s: number) => {
@@ -114,8 +133,6 @@ export const runTime = (s: number) => {
 export class HeistLab {
   readonly plan = BANK_HEIST;
   readonly state: HeistState = newHeist(BANK_HEIST);
-  /** the noises raised this step, heard by the patrols and the chase; cleared once the patrols have listened */
-  readonly noises = new Noises();
   /** how lit you stand, 0 … 1 (lightAt's), as of the last step */
   light = 0;
   private readonly g: HeistLabDeps;
@@ -123,7 +140,6 @@ export class HeistLab {
   private readonly events: HeistEvent[] = [];
   private readonly markerList: { car: Car; mode: PoliceMode; suspicion: number }[] = [];
   private endedS = 0;
-  private sprintNoiseS = 0;
   /** the last heist ended because the night did, not because you left; kept until the next one starts */
   private endedAtDawn = false;
   /** the waypoint the heist set, to clear it only if the player hasn't set their own since: each set is a new object */
@@ -154,15 +170,6 @@ export class HeistLab {
     stepHeist(s, this.plan, g.you, dt, events);
     this.light = lightAt(g.you.x, g.you.z, g.lamps);
     this.stepPatrols(dt);
-    this.noises.clear();
-    // raised after the clear: the chase and the patrols hear it in the next step
-    if (heistRunning(s) && g.onFoot && g.speed > SPRINT_FROM_MS && !g.hidden) {
-      this.sprintNoiseS -= dt;
-      if (this.sprintNoiseS <= 0) {
-        this.noises.raise(g.you.x, g.you.z, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT, NoiseSource.PLAYER);
-        this.sprintNoiseS = SPRINT_NOISE_EVERY_S;
-      }
-    } else this.sprintNoiseS = 0;
     this.handOn();
   }
 
@@ -185,7 +192,7 @@ export class HeistLab {
     const lamp = this.g.lamps.lampNear(x, z, LAMP_SHOT_M);
     if (lamp < 0) return;
     this.g.lamps.breakLamp(lamp);
-    this.noises.raise(x, z, NOISE_RADIUS_M[NoiseKind.GLASS], NoiseKind.GLASS, NoiseSource.PLAYER); // the player shot it
+    this.g.noises.raise(x, z, NOISE_RADIUS_M[NoiseKind.GLASS], NoiseKind.GLASS, NoiseSource.PLAYER); // the player shot it
   }
 
   /** Why the last heist was given up (ABANDONED): the dawn, or you left. */
@@ -269,15 +276,20 @@ export class HeistLab {
       const wary = p.eyes.mode === PoliceMode.SUSPICIOUS || p.eyes.mode === PoliceMode.SEARCH;
       stepPatrol(car, p.drive, p.route, blocked, dt, wary);
       g.placeCar(car);
+      fillPoliceEye(_eye, car, g.groundAt(car.x, car.z));
+      _target.x = you.x;
+      _target.z = you.z;
+      _target.baseY = g.groundAt(you.x, you.z) + g.youLift;
+      _target.pose = g.onFoot ? SightPose.STANDING : SightPose.IN_CAR;
       stepPoliceEyes(
         p.eyes,
-        car,
-        you,
+        _eye,
+        _target,
         g.speed,
         this.light,
         g.lamps.dark,
         dt,
-        this.noises,
+        g.noises,
         g.hidden ? NEVER_CLEAR : g.clearLine,
         g.raggar ?? 0,
       );

@@ -437,8 +437,9 @@ listening goes to what only an ear can judge. Do these first:
     sits well over its average: the rebuilt lake's waves peak about 14 dB over it.
 16. **Measure a sound with gaps over as long as its pattern.** `sound:measure` renders a loop for 1.2 s, which says
     nothing about a bed whose waves or phrases come every few seconds: the lake's first rebuild measured silent there,
-    from a gate that was shut for that second. Render the whole pattern, 30 to 60 s for a bed, until the tool takes a
-    length of its own (#2201).
+    from a gate that was shut for that second. It renders an ambience bed for 60 s, a full turn of its slowest swell;
+    for any other loop with gaps, render its whole pattern with `--seconds N` (`pnpm run sound:measure --seconds 30
+    <id>`), which sets every loop in the run. The table's `s` column shows the length each was measured over.
 
 ## The studio
 

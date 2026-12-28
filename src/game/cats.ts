@@ -314,7 +314,7 @@ export interface CatDeps {
   heart(k: Cat): void;
   /** nothing in your hands (Inventory.held), a weapon least of all: the wand takes that hand, so drawing one calls the game off */
   readonly handsFree: boolean;
-  /** puts away what you hold, as getting into a car does, unless it is a weapon; whether your hands are empty now */
+  /** puts away what you hold unless it is on the weapons list (WEAPONS); whether your hands are empty now */
   freeHands(): boolean;
 }
 

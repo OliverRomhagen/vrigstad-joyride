@@ -40,6 +40,21 @@ describe('Settings', () => {
     }
   });
 
+  it('starts with the film grain off for a player who asks for high contrast, unless they saved or are given it on', () => {
+    const highContrast = { highContrast: true },
+      grain = (saved?: unknown, search = '') =>
+        new Settings(storage(saved), address(search), highContrast).get(SETTINGS.GRAIN);
+    expect(new Settings(storage()).get(SETTINGS.GRAIN)).toBe(true);
+    expect(grain()).toBe(false);
+    expect(grain({ version: 1, values: { grain: true } })).toBe(true);
+    expect(grain(undefined, '?grain=on')).toBe(true);
+    const settings = new Settings(null, null, highContrast);
+    expect(settings.get(SETTINGS.OUTLINES)).toBe(true); // the other settings start as for anyone
+    settings.set(SETTINGS.GRAIN, true);
+    settings.reset(); // back to this player's default, not to everyone's
+    expect(settings.get(SETTINGS.GRAIN)).toBe(false);
+  });
+
   it('reads what was saved, and nothing it does not understand', () => {
     expect(new Settings(storage({ version: 1, values: { outlines: false } })).get(SETTINGS.OUTLINES)).toBe(false);
     for (const broken of [

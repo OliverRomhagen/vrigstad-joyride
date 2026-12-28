@@ -25,6 +25,7 @@ describe('addLandmarks', () => {
       windowSpill: { add() {} },
       boardSeams: false,
       graves: [],
+      freeChurchModels: { pingst: null, mission: null },
       lampGlass,
       maxAnisotropy: 1,
     });

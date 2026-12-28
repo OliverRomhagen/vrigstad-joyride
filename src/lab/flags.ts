@@ -64,6 +64,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'A small extra download; one more car, and three people drawn in three draw calls each with their shadows',
   },
   {
+    id: 'witnesses',
+    name: 'Witnesses: a stolen car, a knock-down or a shot costs a star only when someone sees or hears it, and calls',
+    cost: 'A small extra download; at each crime, at most 16 rays through the physics world, and as many a step while those who heard it look round; the police see you as in the night heist',
+  },
+  {
     id: 'melee',
     name: 'Melee: with nothing in your hands Fire shoves and Aim kicks; with the shovel, Fire swings it',
     cost: 'Nothing: a check of who stands in front of you on each swing',

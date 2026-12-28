@@ -69,6 +69,7 @@ describe('url command', () => {
       'debug=fps',
       'debug=furniture',
       'debug=plots',
+      'debug=senses',
       'debug=streetscape',
       'debug=vegetation',
     ]);
