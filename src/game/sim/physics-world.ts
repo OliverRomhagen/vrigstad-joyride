@@ -546,6 +546,8 @@ export class PhysicsWorld {
    */
   private sightWorld: RAPIER.World | null = null;
   private readonly buildSight: () => RAPIER.World;
+  /** the buildings the sight world's roofs are built from: the world's own, then the ones replaceWalls was last given */
+  private sightBuildings: Pick<WorldData, 'b'>;
   private sightHit: CastHit | undefined;
   private readonly carByCollider = new Map<number, CarBody>();
   /** the car the player drives, as `follow` was last told; null on foot */
@@ -719,6 +721,7 @@ export class PhysicsWorld {
         fixed,
       ).handle,
     );
+    this.sightBuildings = data;
     this.replaceWalls(data, passable);
     this.playerBody = this.rapierWorld.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
@@ -745,14 +748,18 @@ export class PhysicsWorld {
       if (p.isTarget || p.moves) this.join(i);
     });
     this.rapierWorld.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
-    this.buildSight = () => buildSightWorld(R, data, heightfield, this.standAt, sightWalls);
+    this.buildSight = () => buildSightWorld(R, this.sightBuildings, heightfield, this.standAt, sightWalls);
   }
 
   /**
    * Builds the buildings' walls again from `data.b`, but the `passable` ones (by their index there): for the builder's
    * houses, added, moved or removed after the world was built (#779). Seen by the cars and ray casts from the next step.
+   * Their roofs, which only sight meets, are built again from them on the next `sightBlocked`.
    */
   replaceWalls(data: Pick<WorldData, 'b'>, passable: readonly number[]) {
+    this.sightBuildings = data;
+    this.sightWorld?.free();
+    this.sightWorld = null;
     if (this.wallCollider) this.rapierWorld.removeCollider(this.wallCollider, true); // waking what leant on the old walls
     this.wallCollider = null;
     const walls = wallTriangles(data, { heightAt: this.terrainAt }, new Set(passable));
@@ -2527,7 +2534,7 @@ function wallTriangles(
  */
 function buildSightWorld(
   R: Rapier,
-  data: WorldData,
+  data: Pick<WorldData, 'b'>,
   heightfield: Pick<Heightfield, 'heightAt'>,
   groundAt: (x: number, z: number) => number,
   walls: NonNullable<PhysicsWorldOptions['sightWalls']>,
@@ -2566,7 +2573,7 @@ function buildSightWorld(
 }
 
 /** Every building's roof faces as one triangle mesh: flat roofs at the walls' top, pitched halves up to the ridge. */
-function roofTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>) {
+function roofTriangles(data: Pick<WorldData, 'b'>, heightfield: Pick<Heightfield, 'heightAt'>) {
   const vertices: number[] = [],
     indices: number[] = [];
   forEachBuilding(data, heightfield, ({ sides, roofY }: BuildingShape) => {

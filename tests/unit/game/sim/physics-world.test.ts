@@ -1674,6 +1674,16 @@ describe('what only sight meets', () => {
     expect(w.sightBlocked(10, 1.6, 0, 10, 1.1, 20, hit)).toBe(false); // past its end
     w.dispose();
   });
+
+  it("follows the builder's houses: a moved roof hides from where it stands now, not from where it stood", () => {
+    const w = make();
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(true); // built from the world's own house, at x 20 to 30
+    // moved 20 m north: its old place hides nothing, its new one does, by the same line moved with it
+    w.replaceWalls({ b: [{ p: square(20, -25, 10), h: 5, k: BuildingKind.OTHER, g: [25, -25, 25, -15, 5] }] }, []);
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(false);
+    expect(w.sightBlocked(0, 1.6, -20, 28, 7.5, -20, hit)).toBe(true);
+    w.dispose();
+  });
 });
 
 describe('a box added while you play', () => {
