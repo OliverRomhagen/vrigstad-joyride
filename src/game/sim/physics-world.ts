@@ -760,6 +760,7 @@ export class PhysicsWorld {
     this.sightBuildings = data;
     this.sightWorld?.free();
     this.sightWorld = null;
+    this.sightHit = undefined; // a hit of the world just freed
     if (this.wallCollider) this.rapierWorld.removeCollider(this.wallCollider, true); // waking what leant on the old walls
     this.wallCollider = null;
     const walls = wallTriangles(data, { heightAt: this.terrainAt }, new Set(passable));

@@ -148,7 +148,7 @@ describe("Skroten's gate", () => {
   });
 
   it('waits for a car parked in the yard whose body the shut leaf would reach, not only its middle', () => {
-    // the Volvo's middle 4.6 m in, its tail 2.2 m in: inside the 2.5 m the shut leaf's box reaches (leafBox)
+    // the Volvo's middle 4.6 m in, past CAR_CLEAR_M, and its tail inside the box the shut leaf reaches into the yard (leafBox)
     const t = gate({ cars: [{ u: 0, v: 4.6, mode: CarMode.PARKED }] });
     t.run(10);
     expect(t.g.closedShare).toBe(0);

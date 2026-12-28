@@ -1682,6 +1682,7 @@ describe('what only sight meets', () => {
     w.replaceWalls({ b: [{ p: square(20, -25, 10), h: 5, k: BuildingKind.OTHER, g: [25, -25, 25, -15, 5] }] }, []);
     expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(false);
     expect(w.sightBlocked(0, 1.6, -20, 28, 7.5, -20, hit)).toBe(true);
+    expect(w.sightBlocked(0, 1.6, 0, 0, 1.1, 20, hit)).toBe(true); // and the hedge, which no house holds, still hides
     w.dispose();
   });
 });
