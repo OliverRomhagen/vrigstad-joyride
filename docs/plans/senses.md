@@ -1,6 +1,6 @@
 # Senses: witnesses, true line of sight and hearing
 
-**Status: a plan, not built.** It takes ticket 3 of [npc-behaviour.md](npc-behaviour.md) ("NPCs see, hear and
+**Status: a plan, decided 2026-12-28 (below); PR 1 is being built.** It takes ticket 3 of [npc-behaviour.md](npc-behaviour.md) ("NPCs see, hear and
 remember", #1120) the rest of the way, and builds witnesses (#34) on it. The numbers are first guesses for
 `systems-designer`; the rules a player meets are `game-designer`'s. Written from the reports of `ai-programmer`,
 `game-designer` and `threejs-specialist`, and a read of the code on `main` on 2026-12-28.
@@ -207,18 +207,16 @@ Three, each with its commits by concern (fewer, larger PRs):
    `witnesses` until a playtest says it's better.
 3. **`feat(npc): a neighbour at her window phones the police`** (#1606), on PR 2's shape.
 
-## Decisions to make before PR 1
+## Decided (2026-12-28)
 
-1. **Hedges hide you how?** Sight-only colliders in the physics world (one ray for everything, the plan), or a 2D test
-   against the boundaries beside the ray (no change to the physics world, sees only hedges and fences).
-2. **What a hedge hides.** A standing head shows over almost every hedge. Either a witness needs your chest (the plan:
-   a head over a hedge makes them look, nothing more), or hiding means crouching, which adds a player pose and a key.
-3. **Sense ids.** The first ids the sim hands out to every NPC and car. A counter of their own now, or wait for the
-   ECS (#55) and multiplayer's shared car ids?
-4. **Deeds: a buffer of their own, or the event bus (#367) first?** A deed is the first game event that feeds the
-   wanted level. The plan: its own buffer, which the bus feeds once it lands, as `Noises` already does.
-5. **Witnesses behind a lab flag?** Removing the theft roll and adding stars for heard shots changes play for every
-   player. The plan: lab `witnesses`.
+1. **Hedges hide you through sight-only colliders** in the physics world: one ray sees houses, cars, hedges and roofs
+   alike. The 2D test against the boundaries stays the fallback if they cost too much.
+2. **A witness needs your chest.** A head over a hedge makes someone look, nothing more. No crouch for now; sneaking
+   (npc-behaviour.md, ticket 8) can add one as a third pose.
+3. **Sense ids are a counter of their own**, handed out at spawn, the player 0. The ECS (#55) or multiplayer's shared
+   car ids can take them over later.
+4. **Deeds are a buffer of their own**, which the event bus (#367) feeds once it lands, as `Noises` is.
+5. **Witnesses ship behind lab `witnesses`** until a playtest says they're better than the roll.
 
 ## Open questions
 
