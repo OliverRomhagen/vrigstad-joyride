@@ -269,7 +269,7 @@ export const TORGET_8 = landmark({
   // the planned signs all hang on the wall to the street: the pizzeria is round the corner, across from the supermarket
   signs: [
     {
-      text: 'Capri',
+      text: 'La Gondola',
       small: 'Pizzeria',
       look: {
         ...board(0x5e6e1e, 0xfff0c0, SignLayout.STRIPES),
@@ -284,7 +284,7 @@ export const TORGET_8 = landmark({
       h: 0.7,
     },
     {
-      text: 'Dam & Herr',
+      text: 'Hårresande',
       small: 'Frisering',
       look: { ...board(0x0f7f86, PALE), face: SignFace.WRITTEN },
       mass: 'wing',
@@ -464,7 +464,8 @@ export const SCHOOL = landmark({
   solids: [...SCHOOL_TABLES.map(round), round(SCHOOL_SLIDE), ...SCHOOL_HOOPS.map(h => round({ ...h, r: 0.15 }))],
   signs: [
     {
-      text: 'Skola',
+      text: 'Håltimmen',
+      small: 'Skola',
       look: board(0xd5552b, PALE),
       mass: 'entrance',
       wall: SignWall.SOUTH,
@@ -534,7 +535,8 @@ export const FOUNDRY = landmark({
   ],
   signs: [
     {
-      text: 'Pressgjuteriet',
+      text: 'Under Press',
+      small: 'Gjuteri',
       look: board(0xae4d38, 0xf0dfb4, SignLayout.STRIPES),
       mass: 'low',
       wall: SignWall.WEST,
@@ -546,7 +548,8 @@ export const FOUNDRY = landmark({
     // along the board by the road, from its left end as you read it
     ...([SignWall.NORTH, SignWall.SOUTH] as const).map(
       (wall): LandmarkSign<'offices'> => ({
-        text: 'Pressgjuteriet',
+        text: 'Under Press',
+        small: 'Gjuteri',
         look: board(0xeceeed, 0x2d3033, SignLayout.STRIPES),
         mass: 'offices',
         wall,
@@ -582,7 +585,8 @@ export const WOOD_WORKS = landmark({
   solids: WOOD_STACKS.map(stackOutline),
   signs: [
     {
-      text: 'Hyvel & List',
+      text: 'Spånskallen',
+      small: 'Hyvel & list',
       look: board(0x2b2f31, PALE),
       mass: 'east',
       wall: SignWall.EAST,
@@ -622,7 +626,7 @@ export const SIGN_WORKS = landmark({
   grounds: [{ sf: Surface.ASPHALT, p: rect(-16, -1.8, -4, 49) }],
   signs: [
     {
-      text: 'Skyltar',
+      text: 'Skylt Saknas',
       small: 'Dekor & ljus',
       look: board(0xc4202b, PALE),
       mass: 'factory',
@@ -633,7 +637,8 @@ export const SIGN_WORKS = landmark({
       h: 0.85,
     },
     {
-      text: 'Bageri',
+      text: 'Jäst i Landet',
+      small: 'Bageri',
       look: board(0x1d7a3c, PALE),
       mass: 'south',
       wall: SignWall.WEST,
@@ -691,8 +696,8 @@ export const GRILL_KIOSK = landmark({
       }),
     )
     .concat({
-      text: 'Kiosk',
-      small: 'Gatukök',
+      text: 'Extra Mos',
+      small: 'Kiosk',
       look: board(0xc8252c, PALE, SignLayout.FOOT),
       mass: 'hall',
       wall: SignWall.EAST,
@@ -731,7 +736,8 @@ export const HEALTH_CENTRE = landmark({
   ],
   signs: [
     {
-      text: 'Vårdcentral',
+      text: 'Krya På Dig',
+      small: 'Vårdcentral',
       look: board(0xf3f3ee, 0x26323a),
       mass: 'porch',
       wall: SignWall.EAST,
@@ -751,7 +757,8 @@ export const HEALTH_CENTRE = landmark({
       h: 0.7,
     },
     {
-      text: 'Apotek',
+      text: 'Två Om Dagen',
+      small: 'Apotek',
       look: board(0x8c2f2a, 0x5fe06a),
       mass: 'wing',
       wall: SignWall.NORTH,
@@ -760,7 +767,17 @@ export const HEALTH_CENTRE = landmark({
       w: 2.6,
       h: 0.6,
     },
-    { text: 'Gym', look: board(0xf3f3ee, 0x5d8a1f), mass: 'front', wall: SignWall.NORTH, s: 9, y: 1.7, w: 3, h: 1.2 },
+    {
+      text: 'Nyårslöftet',
+      small: 'Gym',
+      look: board(0xf3f3ee, 0x5d8a1f),
+      mass: 'front',
+      wall: SignWall.NORTH,
+      s: 9,
+      y: 1.7,
+      w: 3,
+      h: 1.2,
+    },
   ],
 });
 
@@ -785,7 +802,8 @@ export const SPORTS_HALL = landmark({
   ],
   signs: [
     {
-      text: 'Sporthall',
+      text: 'Glömt Skorna',
+      small: 'Sporthall',
       look: board(0x1f4f86, PALE),
       mass: 'hall',
       wall: SignWall.WEST,
@@ -823,7 +841,7 @@ export const PIZZERIA = landmark({
   solids: PIZZERIA_BENCHES.map(v => rect(0.55, 1.2, v - 1.1, v + 1.1)),
   signs: [
     {
-      text: 'Venezia',
+      text: 'Nya Gondola',
       small: 'Pizzeria',
       look: board(0x27324a, 0xf3efe6),
       mass: 'front',
@@ -870,7 +888,8 @@ export const CARE_HOME = landmark({
   trees: [2, 68.6, 14.6, 68.6, 27, 68.6, 36.4, 69, 14.4, 33.6, 9.6, 39],
   signs: [
     {
-      text: 'Äldreboende',
+      text: 'Kaffestunden',
+      small: 'Äldreboende',
       look: board(0xf3f3ee, 0x26323a),
       mass: 'north',
       wall: SignWall.NORTH,
@@ -931,15 +950,15 @@ export const ANTIQUES = landmark({
   solids: ANTIQUES_TABLES.map(({ u, v }) => rect(u - 0.8, u + 0.8, v - 0.95, v + 0.95)),
   signs: [
     {
-      text: 'Antikt',
-      small: 'Möbler & kuriosa',
+      text: 'Prutat & Klart',
+      small: 'Antikt',
       look: board(0xf3f3ee, 0x26323a),
       mass: 'front',
       wall: SignWall.WEST,
-      s: 17.4,
+      s: 17.35,
       y: 1.75,
-      w: 1.9,
-      h: 1.1,
+      w: 2.6,
+      h: 0.9,
     },
   ],
 });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Poi } from '#world/data';
+import { LANDMARKS } from '#world/landmarks';
 import { NAMES_BY_WORD, signNames, TradeWord } from '#world/sign-names';
 import data from '../../../data/vrigstad.json';
 
-const all = Object.values(NAMES_BY_WORD).flat();
+const landmarks = LANDMARKS.flatMap(l => l.signs ?? []).filter((n, i, a) => a.findIndex(o => o.text === n.text) === i),
+  all = [...Object.values(NAMES_BY_WORD).flat(), ...landmarks];
 const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, '');
 
 describe('signNames', () => {
@@ -26,7 +28,7 @@ describe('signNames', () => {
 describe('the names', () => {
   it('fit a sign and are all different', () => {
     for (const { text, small } of all) {
-      expect(text.length, text).toBeLessThanOrEqual(12);
+      expect(text.length, text).toBeLessThanOrEqual(14);
       expect(small?.length ?? 0, small).toBeLessThanOrEqual(14);
     }
     expect(new Set(all.map(n => plain(n.text + (n.small ?? '')))).size).toBe(all.length);
