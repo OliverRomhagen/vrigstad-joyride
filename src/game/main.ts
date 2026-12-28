@@ -460,6 +460,7 @@ const maxAnisotropy = gpu.maxAnisotropy;
 
 // the Rapier car's drive, in the shared world, once that world has loaded
 let rapierDrive: RapierDrive | null = null;
+let treeTrunks: TreeTrunks | null = null;   // the trees' trunks, once made below: the Rapier car's body meets them through its drive, not collide
 // the Rapier car's drive while the shared world runs: once that world has stopped after an error, the drive goes and
 // the car is back on drive(), rather than reading a body that never moves again
 const liveRapierDrive = () => (rapierDrive && !rapierLab?.world ? (rapierDrive = null) : rapierDrive);
@@ -1496,7 +1497,7 @@ const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, sim
   loadRapier()   // the Rapier the shared world loaded, not a second copy
     .then(({ R }) => {
       const host = rapierLab?.world;
-      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
+      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0, get trunks() { return treeTrunks; }, gate: skrotenGate, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
       // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
       loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
     })
@@ -1723,10 +1724,10 @@ const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => c
     const k = keptByTrunk.get(i);
     return k === undefined ? null : { ...vegetation.draw.partsOf(k), sunkM: 0 };
   });
-  buildings.addBarrier(trunks);
+  buildings.addBarrier(trunks); treeTrunks = trunks;
   // a snap that costs the car enough speed is a crash too, with its damage, sound and jolt: a big spruce, or a birch taken by a light bike
   const snapped = (c: Car, i: number, dx: number, dz: number, lostMs: number) => {
-    falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);
+    liveRapierDrive()?.trunkSnapped(i); falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);
     if (lostMs < CRASH_MIN_MS) return;
     const cracks = crackLevel(c.dmg); crashes.crash(c, null, lostMs); impactSound.crash(c, null, lostMs, t, crackLevel(c.dmg) > cracks); };
   // traffic, and a crew's car on its lap (lab crews), keep to their lane and aren't pushed out of walls, so they never meet a trunk; the police snap only thin trees, small birches, so the spruce forest is a way to lose them

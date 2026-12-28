@@ -1,13 +1,15 @@
 // The player's car driven by Rapier's ray-cast vehicle (wheels, suspension)
 // and the ported drive-v5 tyre model (sim/tyre.ts, #1997). Its chassis is a dynamic body in the shared Rapier world
 // (PhysicsWorld, built by rapier-lab.ts), on that world's ground, concave house walls and props (mailboxes, bins, fence
-// panels), so it can knock them over; the shared world is the one stepper (rapier-run.ts). step() runs the vehicle
+// panels), so it can knock them over, and against the trunks and Skroten's gate round it (sim/driven-obstacles.ts), which
+// drive() meets through collide; the shared world is the one stepper (rapier-run.ts). step() runs the vehicle
 // controller once for its suspension and wheel ray-casts, then applies the tyre model's per-wheel forces itself; readBack()
 // writes the body's pose into the car after the shared world steps, and the mesh is drawn between the body's last two
 // poses (drawnPose). The world comes in as a DriveHost: production hands it the shared PhysicsWorld, tests a bare world.
 // The car reports its own crashes (deps.crash); traffic and police stay on the old model. Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier
 // in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
+import { type DrivenObstacleDeps, DrivenObstacles } from '#game/sim/driven-obstacles';
 import { STEP_S } from '#game/sim/fixed-step';
 import { approach, limitYawRate, STEERING, yawRate } from '#game/sim/handling';
 import { CHASSIS_GROUPS, type Rapier, type SurfaceKind } from '#game/sim/physics-world';
@@ -24,7 +26,17 @@ import {
 } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import { Surface, type WorldBounds } from '#world/data';
-import { boundaryKeep, type Car, DRIVING, flatPull, NO_FLAT, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS } from './cars';
+import {
+  boundaryKeep,
+  type Car,
+  DRIVING,
+  flatPull,
+  NO_FLAT,
+  REVERSE_TOP_MS,
+  TURBO_AT,
+  TURBO_S,
+  WATER_TOP_MS,
+} from './cars';
 import { topSpeedShare, wrecked } from './health';
 
 const WHEEL_RADIUS_M = 0.33;
@@ -161,6 +173,10 @@ export interface RapierDeps {
    * (1 << BoundaryKind), as drive() asks them: the car keeps boundaryKeep's share of its speed each second through them
    */
   boundariesTouching?(x: number, z: number, r: number): number;
+  /** the trees' trunks, which stop the car unless it snaps them (snapTreesAhead, then trunkSnapped); null until made */
+  readonly trunks?: DrivenObstacleDeps['trunks'];
+  /** Skroten's gate, whose leaf stops the car while it is shut */
+  readonly gate?: DrivenObstacleDeps['gate'];
 }
 
 /** What RapierDrive needs of the shared world: its Rapier world, and leaving the driven car to its own body. */
@@ -265,10 +281,19 @@ export class RapierDrive {
   private readonly liftByWheel = [0, 0, 0, 0];
   private readonly lastLiftByWheel = [0, 0, 0, 0]; // the same, a step before: wheelLifts blends the two, as drawnPose does the body
 
+  // the trunks and the gate's leaf round the car, which the shared world doesn't hold: drive() met them through collide
+  private readonly obstacles: DrivenObstacles;
+
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
     this.host = host;
     this.deps = deps;
+    this.obstacles = new DrivenObstacles(R, host.world, deps);
+  }
+
+  /** A car snapped trunk i: it stops the player's car no more, from this step's world step on. */
+  trunkSnapped(i: number) {
+    this.obstacles.snapped(i);
   }
 
   /**
@@ -527,6 +552,7 @@ export class RapierDrive {
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
     this.host.followDrivenGround?.(c.x, c.z);
+    this.obstacles.follow(c.x, c.z);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     this.antiRoll(ctl, body);
     this.followSprings(ctl);
@@ -756,6 +782,7 @@ export class RapierDrive {
     if (!ctl || !body || body.isSleeping()) return;
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
     this.host.followDrivenGround?.(this.lastX, this.lastZ);
+    this.obstacles.follow(this.lastX, this.lastZ);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     this.followSprings(ctl);
     if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
@@ -849,8 +876,6 @@ export class RapierDrive {
   }
 
   /** Whether c's model is drawn from this drive's body: its sway and its wheels are the body's, not drawn ones. */
-  // called from main.ts through liveRapierDrive(), which fallow doesn't follow
-  // fallow-ignore-next-line unused-class-member
   drives(c: Car): boolean {
     return !!this.body && c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M;
   }

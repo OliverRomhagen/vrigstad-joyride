@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
 import { SkrotenGate } from '#game/skroten-gate';
-import { inYard, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '#game/skroten-yard';
+import { inYard, LEAF_V_M, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '#game/skroten-yard';
 import { BuildingIndex } from '#world/buildings';
 import type { WorldData } from '#world/data';
 
@@ -173,5 +173,40 @@ describe("Skroten's gate", () => {
         }
         expect(worldToYard(p.x, p.z).v).toBeLessThan(0.3);
       }
+  });
+  it('gives the physics world its leaf as a box where collide has it, covering only what has slid across', () => {
+    const box = { x: 0, z: 0, hx: 0, hz: 0, rotationY: 0 },
+      // (u, v) in the box's own frame: x along it, z across, as Rapier turns a box by rotationY about y
+      inBox = (u: number, v: number) => {
+        const p = yardToWorld(u, v),
+          dx = p.x - box.x,
+          dz = p.z - box.z,
+          c = Math.cos(box.rotationY),
+          s = Math.sin(box.rotationY),
+          lx = dx * c - dz * s,
+          lz = dx * s + dz * c;
+        return Math.abs(lx) <= box.hx && Math.abs(lz) <= box.hz;
+      };
+    const day = gate({ isOpen: true });
+    day.run(10);
+    expect(day.g.leafBox(box)).toBe(false);
+    const night = gate();
+    night.run(DT);
+    expect(night.g.leafBox(box)).toBe(true);
+    for (const u of [-5.5, 0, 5.5]) {
+      expect(inBox(u, LEAF_V_M), `on the leaf at u = ${u}`).toBe(true);
+      expect(inBox(u, 2), `inside it, shut, where collide sends a car back out at u = ${u}`).toBe(true);
+      expect(inBox(u, -0.5), `on the road at u = ${u}`).toBe(false);
+    }
+    // half across: only the part from its post's end
+    const closing = gate({ isOpen: true });
+    closing.run(1);
+    closing.at.isOpen = false;
+    for (let i = 0; i < 100 && closing.g.closedShare < 0.5; i++) closing.run(DT);
+    expect(closing.g.leafBox(box)).toBe(true);
+    const edge = -YARD.gateHalf + 2 * YARD.gateHalf * closing.g.closedShare;
+    expect(inBox(edge - 0.5, LEAF_V_M)).toBe(true);
+    expect(inBox(edge + 0.5, LEAF_V_M)).toBe(false);
+    expect(inBox(edge - 0.5, 2)).toBe(false); // still sliding: no deeper than the leaf
   });
 });

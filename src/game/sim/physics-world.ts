@@ -34,7 +34,8 @@ const PERSON_JOIN_M = 260;
 const PERSON_GROUP = 0x0002,
   CHASSIS_GROUP = 0x0004,
   TERRAIN_GROUP = 0x0008,
-  DRIVEN_GROUND_GROUP = 0x0010;
+  DRIVEN_GROUND_GROUP = 0x0010,
+  DRIVEN_OBSTACLE_GROUP = 0x0020;
 /** a person's capsule: touches everything but the externally driven car's chassis */
 const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 /**
@@ -51,6 +52,11 @@ const DRIVEN_GROUND_GROUPS = (DRIVEN_GROUND_GROUP << 16) | (0xffff & ~PERSON_GRO
  * so the chassis stands on its own patch of the ground as drawn
  */
 export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & ~TERRAIN_GROUP);
+/**
+ * what only the externally driven car's chassis meets: the trunks near it and Skroten's gate (driven-obstacles.ts), which
+ * the game's own collide stops everything else at already
+ */
+export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;
 /**
  * the props this near the player join the world, anchored, so a shot meets them: a shot further off passes through one
  * no car has been near. Short of the line of sight, as each one joined stays (m)

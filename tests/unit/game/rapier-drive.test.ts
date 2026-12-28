@@ -10,6 +10,7 @@ import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
 import { BoundaryKind } from '#world/plot-boundaries';
+import { TreeTrunks } from '#world/tree-trunks';
 import { makeWorld } from '../world/fixture';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
@@ -452,6 +453,53 @@ describe('rapier drive', () => {
       through = speedAt({ ...wide, boundariesTouching: wall });
     expect(through).toBeLessThan(0.8 * open);
     expect(through).toBeGreaterThan(1);
+  });
+
+  it('a trunk that can’t snap stops the car, as drive() has it stop at one, and one snapped lets it through', () => {
+    // a big spruce 40 m ahead on the car's line, 0.45 m across at its foot
+    const driveAt = (snap: boolean) => {
+      let hits = 0;
+      const trunks = new TreeTrunks([{ x: 0, z: -40, r: 0.45, canSnap: false }]),
+        host = makeHost(),
+        drive = makeRapierDrive(R, host, { ...wide, trunks, crash: () => hits++ }),
+        rig = { drive, host },
+        c = car();
+      for (let i = 0; i < 6 * 60 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+      for (let i = 0; i < 4 * 60; i++) {
+        if (snap && c.z < -36.5 && trunks.isStanding(0)) {
+          trunks.snap(0); // as snapTreesAhead snaps it, a step or two ahead of the car, between its step and the world’s
+          drive.trunkSnapped(0);
+        }
+        tick(rig, c, 1, 0, false);
+      }
+      drive.readBack();
+      return { z: c.z, hits };
+    };
+    const stood = driveAt(false);
+    expect(stood.z).toBeGreaterThan(-40); // short of the trunk, against it
+    expect(stood.hits).toBeGreaterThan(0); // a crash, as a wall is
+    const snapped = driveAt(true);
+    expect(snapped.z).toBeLessThan(-60);
+    expect(snapped.hits).toBe(0);
+  });
+
+  it('a shut gate stops the car where its leaf is, and an open one lets it through', () => {
+    // a leaf across the car's line 30 m ahead, as SkrotenGate.leafBox gives it: 6 m along x, thin along z
+    const driveAt = (shut: boolean) => {
+      const gate = {
+          leafBox: (out: { x: number; z: number; hx: number; hz: number; rotationY: number }) => {
+            Object.assign(out, { x: 0, z: -30, hx: 6, hz: 0.15, rotationY: 0 });
+            return shut;
+          },
+        },
+        rig = makeRig({ ...wide, gate }),
+        c = car();
+      for (let i = 0; i < 6 * 60; i++) tick(rig, c, 1, 0, false);
+      rig.drive.readBack();
+      return c.z;
+    };
+    expect(driveAt(true)).toBeGreaterThan(-30);
+    expect(driveAt(false)).toBeLessThan(-60);
   });
 
   it('a car got out of at speed stops, as getting out stops it in drive(), rather than rolling on driverless', () => {
