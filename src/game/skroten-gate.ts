@@ -2,6 +2,7 @@
 // there. It never shuts anyone in: it waits while you or the police are in the yard (traffic never comes in), and until the gateway is clear.
 // Plain data: render/skroten.ts draws it, and main.ts adds it to the buildings as a barrier. No three.js or DOM here.
 import { type Car, CarMode } from './cars';
+import { bodyReach } from './sim/car-body';
 import type { FlatBox } from './sim/driven-obstacles';
 import { LEAF_V_M, worldToYard, YARD, YARD_GATE, YARD_TURN, yardToWorld } from './skroten-yard';
 
@@ -10,7 +11,9 @@ type Point = { x: number; z: number };
 const { gateHalf: HALF_M } = YARD;
 const SLIDE_S = 2.5; // from open to shut
 const LEAF_HALF_THICK_M = 0.15;
-const YOU_CLEAR_M = 2, // the gateway is clear when you are this far from its line on foot, and a car's middle this far
+// the gateway is clear when you are this far from its line on foot, and a car's middle this far, with no part of its
+// body in the box the shut leaf gives the physics world (leafBox), which reaches CAR_THROUGH_M into the yard
+const YOU_CLEAR_M = 2,
   CAR_CLEAR_M = 4.5,
   CAR_SIDE_M = 2; // a car this far past the gateway's ends can still reach into it
 // a car moves over 2 m in a slow frame at top speed, so its middle can end up past the leaf; nobody drives inside while it is all the way
@@ -23,7 +26,7 @@ const REACH_M = HALF_M + 8; // nothing further from the gateway's middle is aske
 export interface GateDeps {
   readonly isOpen: boolean; // Skroten keeps its hours now
   you: Readonly<Point>; // where you are, on foot or in a car
-  cars: readonly Pick<Car, 'x' | 'z' | 'mode'>[];
+  cars: readonly Pick<Car, 'x' | 'z' | 'h' | 'T' | 'mode'>[];
   inYard(x: number, z: number): boolean;
 }
 
@@ -63,7 +66,7 @@ export class SkrotenGate {
   private gatewayClear() {
     const { you, cars } = this.g;
     if (inGateway(you, 0, YOU_CLEAR_M)) return false;
-    for (const c of cars) if (inGateway(c, CAR_SIDE_M, CAR_CLEAR_M)) return false;
+    for (const c of cars) if (carInGateway(c)) return false;
     return true;
   }
 
@@ -114,6 +117,16 @@ function inGateway(p: Point, sideM: number, deepM: number) {
   if (!near(p)) return false;
   const { u, v } = worldToYard(p.x, p.z, _uv);
   return Math.abs(u) < HALF_M + sideM && Math.abs(v) < deepM;
+}
+
+// a car the shut leaf would catch: its middle near the line, or its body in the box leafBox gives once shut, which the
+// player's parked car's body in the physics world would be pushed off (bodyReach: as far as the body reaches any way)
+function carInGateway(c: Pick<Car, 'x' | 'z' | 'h' | 'T'>) {
+  if (!near(c)) return false;
+  const { u, v } = worldToYard(c.x, c.z, _uv),
+    reach = bodyReach(c);
+  if (Math.abs(u) >= HALF_M + CAR_SIDE_M) return false;
+  return Math.abs(v) < CAR_CLEAR_M || (v + reach > LEAF_V_M - LEAF_HALF_THICK_M && v - reach < CAR_THROUGH_M);
 }
 
 function place(o: Point, u: number, v: number) {

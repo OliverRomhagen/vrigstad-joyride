@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { SkrotenGate } from '#game/skroten-gate';
 import { inYard, LEAF_V_M, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '#game/skroten-yard';
 import { BuildingIndex } from '#world/buildings';
@@ -13,7 +14,7 @@ const layout = yardLayout([]);
 // you stand at (u, v) of the yard's frame, the cars where they are said to
 function gate(o: { isOpen?: boolean; u?: number; v?: number; cars?: { u: number; v: number; mode: CarMode }[] } = {}) {
   const at = { isOpen: o.isOpen ?? false, you: yardToWorld(o.u ?? 0, o.v ?? -30) },
-    cars = (o.cars ?? []).map(c => ({ ...yardToWorld(c.u, c.v), mode: c.mode }));
+    cars = (o.cars ?? []).map(c => ({ ...yardToWorld(c.u, c.v), h: 0, T: VEHICLE_SPECS.volvo, mode: c.mode }));
   const g = new SkrotenGate({
     get isOpen() {
       return at.isOpen;
@@ -143,7 +144,17 @@ describe("Skroten's gate", () => {
         return t.g.closedShare;
       };
     for (const o of [{ v: -1.9 }, car(0, -4.4), car(0, 4.4), car(7.9, -3), car(-7.9, 3)]) expect(shutWith(o)).toBe(0);
-    for (const o of [{ v: -2.1 }, car(0, -4.6), car(0, 4.6), car(8.1, -3), car(-8.1, 3)]) expect(shutWith(o)).toBe(1);
+    for (const o of [{ v: -2.1 }, car(0, -4.6), car(0, 5), car(8.1, -3), car(-8.1, 3)]) expect(shutWith(o)).toBe(1);
+  });
+
+  it('waits for a car parked in the yard whose body the shut leaf would reach, not only its middle', () => {
+    // the Volvo's middle 4.6 m in, its tail 2.2 m in: inside the 2.5 m the shut leaf's box reaches (leafBox)
+    const t = gate({ cars: [{ u: 0, v: 4.6, mode: CarMode.PARKED }] });
+    t.run(10);
+    expect(t.g.closedShare).toBe(0);
+    const clear = gate({ cars: [{ u: 0, v: 2.5 + VEHICLE_SPECS.volvo.lengthM / 2 + 0.1, mode: CarMode.PARKED }] });
+    clear.run(10);
+    expect(clear.g.closedShare).toBe(1);
   });
 
   it('waits for a car someone drives in the yard, not for the parked ones', () => {
