@@ -70,6 +70,30 @@ export function polygonArea(p: number[]) {
   return Math.abs(signedPolygonArea(p));
 }
 
+interface Pt {
+  x: number;
+  z: number;
+}
+
+/** > 0 when c is left of the line from a to b, < 0 right of it (x east, z south). */
+export const turnOf = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number) =>
+  (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+
+/** True when segment a–b crosses segment c–d. */
+export function segmentsCross(a: Pt, b: Pt, cx: number, cz: number, dx: number, dz: number) {
+  return (
+    turnOf(a.x, a.z, b.x, b.z, cx, cz) * turnOf(a.x, a.z, b.x, b.z, dx, dz) < 0 &&
+    turnOf(cx, cz, dx, dz, a.x, a.z) * turnOf(cx, cz, dx, dz, b.x, b.z) < 0
+  );
+}
+
+/** True when segment a–b crosses the polygon's outline, flat [x, z, ...]. */
+export function crossesOutline(p: readonly number[], a: Pt, b: Pt) {
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
+    if (segmentsCross(a, b, p[j], p[j + 1], p[i], p[i + 1])) return true;
+  return false;
+}
+
 /**
  * The polygon's triangles by ear clipping, as indices into its corners (three per triangle), either winding, convex or
  * not; a polygon that crosses itself gets what clipping finds before it gives up. Plain arrays, for code that can't use

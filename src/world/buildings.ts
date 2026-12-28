@@ -2,6 +2,7 @@ import type { Building, WorldData } from './data';
 import type { Heightfield } from './heightfield';
 import {
   type Bounds,
+  crossesOutline,
   pointInPolygon,
   polygonBounds,
   segmentMeetsPolygon,
@@ -290,6 +291,31 @@ export class BuildingIndex {
   }
 
   /**
+   * Whether nothing solid lies on the straight segment from (ax, az) to (bx, bz): only the footprints and solids whose
+   * grid cells the segment's bounds touch are checked (barriers, such as bridge railings, are not).
+   */
+  clearOf(ax: number, az: number, bx: number, bz: number): boolean {
+    _segA.x = ax;
+    _segA.z = az;
+    _segB.x = bx;
+    _segB.z = bz;
+    for (
+      let gx = Math.floor(Math.min(ax, bx) / BUILDING_CELL_M);
+      gx <= Math.floor(Math.max(ax, bx) / BUILDING_CELL_M);
+      gx++
+    )
+      for (
+        let gz = Math.floor(Math.min(az, bz) / BUILDING_CELL_M);
+        gz <= Math.floor(Math.max(az, bz) / BUILDING_CELL_M);
+        gz++
+      ) {
+        const key = gx + ',' + gz;
+        if (!clearIn(this.footprints, this.grid, key) || !clearIn(this.solids, this.solidGrid, key)) return false;
+      }
+    return true;
+  }
+
+  /**
    * Gives the footprint at `index` (as `footprints` numbers them, not `data.b`) a new outline, which collides from now on:
    * also one that `stopColliding` had stopped.
    */
@@ -403,6 +429,27 @@ export function nearestOnOutline(p: number[], x: number, z: number, out: PointXZ
 export type PassesOver = (index: number, o: PointXZ, near: PointXZ, inside: boolean) => boolean;
 
 const _near: PointXZ = { x: 0, z: 0 };
+/** the segment `clearOf` is testing, reused so it allocates nothing */
+const _segA: PointXZ = { x: 0, z: 0 };
+const _segB: PointXZ = { x: 0, z: 0 };
+
+// whether the segment _segA–_segB crosses any outline listed in grid's cell `key`
+function clearIn(list: Footprint[], grid: Map<string, number[]>, key: string): boolean {
+  const cell = grid.get(key);
+  if (!cell) return true;
+  for (const i of cell) {
+    const f = list[i]!;
+    if (
+      Math.max(_segA.x, _segB.x) < f.x0 ||
+      Math.min(_segA.x, _segB.x) > f.x1 ||
+      Math.max(_segA.z, _segB.z) < f.z0 ||
+      Math.min(_segA.z, _segB.z) > f.z1
+    )
+      continue;
+    if (crossesOutline(f.p, _segA, _segB)) return false;
+  }
+  return true;
+}
 
 // pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes; true on contact
 function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, number[]>, over?: PassesOver) {
