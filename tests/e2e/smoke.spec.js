@@ -992,8 +992,11 @@ test.describe('game (index.html)', () => {
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?dev&cmd=give shovel;hold shovel;stow;go range;gallery'); // the shovel put away: what H takes out
+    // the round's count and its first board run on game time, which software WebGL slows several times over at the range: a
+    // small, plain view draws more frames, and the weapon table and gun bench have a test of their own, so this fits (#2674)
+    await page.setViewportSize({ width: 320, height: 180 });
+    // the shovel put away: what H takes out
+    await page.goto('/play/?dev&clouds=off&sunrays=off&veg=low&cmd=give shovel;hold shovel;stow;go range;gallery');
     await pressStart(page);
     // the round waits for Rapier to build the range, counts three, and lights the first board a moment after Eld!
     await expect
@@ -1016,7 +1019,18 @@ test.describe('game (index.html)', () => {
       ['keyup', 'KeyH'],
     ]);
     await expect.poll(async () => (await state(page)).held).toBe('shovel');
+    expect(errors).toEqual([]);
+  });
+
+  test('the skjutbanan mode lends the pickadoll for the shovel, swaps it at the weapon table, builds the hagelbössa at the gun bench, and leaving hands it back (#2297, #511)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 });
     // the skjutbanan mode: at the range's weapon table with the pickadoll lent, swapped for the minigun, and leaving hands it back
+    await page.goto('/play/?dev&cmd=give shovel;hold shovel;macro skjutbanan'); // the shovel in your hand: what comes back after
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).held, { timeout: 60_000 }).toBe('pickadoll'); // the shovel put away for the pickadoll
     const typeLine = async line => {
       await page.keyboard.press('Backquote');
       await page.locator('#devcon input').fill(line);
@@ -1024,8 +1038,6 @@ test.describe('game (index.html)', () => {
       await page.keyboard.press('Escape');
       await expect.poll(async () => (await state(page)).devcon).toBe(false);
     };
-    await typeLine('macro skjutbanan');
-    await expect.poll(async () => (await state(page)).held).toBe('pickadoll'); // the shovel put away for the pickadoll
     // the mode puts you in front of the table's middle gun, the hagelbössa: E borrows it
     await expect(page.locator('#prompt')).toHaveText('EBorrow the Hagelbössa');
     await page.evaluate(() => {
