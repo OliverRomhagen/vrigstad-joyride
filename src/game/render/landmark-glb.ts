@@ -3,9 +3,9 @@
 // they are shaded and inked alike; which windows are lit in the dark is said here, over the model's glass.
 import type * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { LoadCounter } from '#game/sim/loader';
 import { type Landmark, MISSIONSKYRKAN, PINGSTKYRKAN, WallSide } from '#world/landmarks';
-import { HOUSE_WHITE } from './house-meshes';
-import type { LandmarkModel } from './landmark-kit';
+import type { LandmarkModel, MassLook } from './landmark-kit';
 import { outBy } from './landmark-parts';
 
 const { NORTH, SOUTH, WEST, EAST } = WallSide;
@@ -19,16 +19,27 @@ export interface FreeChurchModels {
 /** a server that never answers holds the start up no longer than this (ms) */
 const LOAD_TIMEOUT_MS = 8000;
 
-/** Fetches both models. Never rejects: a church that fails is only drawn plainer. */
-export async function loadFreeChurches(): Promise<FreeChurchModels> {
+/**
+ * Fetches both models, each counted on the loading screen by `counter`; `beforeFetch` waits first, for ?loading=.
+ * Never rejects: a church that fails is only drawn plainer.
+ */
+export async function loadFreeChurches(
+  counter: LoadCounter,
+  beforeFetch?: () => Promise<void>,
+): Promise<FreeChurchModels> {
   const loader = new GLTFLoader(),
     load = async (name: string) => {
+      counter.ask();
       try {
+        await beforeFetch?.();
         const res = await fetch(`media/buildings/${name}.glb`, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return (await loader.parseAsync(await res.arrayBuffer(), '')).scene;
+        const { scene } = await loader.parseAsync(await res.arrayBuffer(), '');
+        counter.settle();
+        return scene;
       } catch (err) {
         console.warn(`${name}'s model failed to load`, err);
+        counter.settle(true);
         return null;
       }
     },
@@ -36,12 +47,16 @@ export async function loadFreeChurches(): Promise<FreeChurchModels> {
   return { pingst, mission };
 }
 
-function plain(m: LandmarkModel, roof: string) {
-  for (const mass of Object.values(m.landmark.masses)) m.mass(mass, { wall: HOUSE_WHITE, roof });
+// each church's walls and roof as the model has them, for its plain masses when the model didn't load
+const PINGST_LOOK: MassLook = { wall: '#ece9e1', roof: '#5f4638' },
+  MISSION_LOOK: MassLook = { wall: '#e4d8c6', roof: '#683d33' };
+
+function plain(m: LandmarkModel, look: MassLook) {
+  for (const mass of Object.values(m.landmark.masses)) m.mass(mass, look);
 }
 
 function pingstkyrkan(m: LandmarkModel, scene: THREE.Object3D | null) {
-  if (!scene) return plain(m, '#5f4638');
+  if (!scene) return plain(m, PINGST_LOOK);
   const { nave } = PINGSTKYRKAN.masses,
     y = m.base(nave),
     front = outBy(m.wall(nave, SOUTH), 0.1),
@@ -54,7 +69,7 @@ function pingstkyrkan(m: LandmarkModel, scene: THREE.Object3D | null) {
 }
 
 function missionskyrkan(m: LandmarkModel, scene: THREE.Object3D | null) {
-  if (!scene) return plain(m, '#683d33');
+  if (!scene) return plain(m, MISSION_LOOK);
   const { chapel, house, entrance, annex, wing } = MISSIONSKYRKAN.masses,
     y = m.base(chapel);
   m.model(scene, y);

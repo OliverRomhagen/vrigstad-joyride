@@ -63,8 +63,12 @@ it('draws the plain masses when the models fail to load', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
-    const models = await loadFreeChurches();
+    const counter = { ask: vi.fn(), settle: vi.fn() },
+      models = await loadFreeChurches(counter);
     expect(models).toEqual({ pingst: null, mission: null });
+    // the loading screen counts both, and says they failed
+    expect(counter.ask).toHaveBeenCalledTimes(2);
+    expect(counter.settle.mock.calls).toEqual([[true], [true]]);
     for (const [l, build] of freeChurches(models)) {
       const m = new LandmarkModel(l, flat, lights());
       build(m);
