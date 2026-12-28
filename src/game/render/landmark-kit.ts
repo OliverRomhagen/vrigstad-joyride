@@ -19,7 +19,7 @@ import { type Corner, face } from './shell-face';
 import { WINDOW_GLASS } from './window-frames';
 import type { WindowSpill } from './window-spill';
 
-/** walls go this far into the ground under a mass's highest corner (m): more than the ground falls along any of them */
+/** walls go this far into the ground under a mass's highest corner (m), or to its lowest corner where that is further down */
 const FOOT_M = 3;
 const PLINTH_M = 0.35,
   PLINTH_OUT_M = 0.05;
@@ -73,7 +73,8 @@ export interface MassLook {
   trim?: Paint;
   /** corner boards' colour; none without it */
   corners?: Paint;
-  plinth?: Paint;
+  /** the houses' without one; null leaves it out, where the wall itself goes down to the ground */
+  plinth?: Paint | null;
   overhangM?: number;
   /** upright panel boards on the walls */
   boards?: boolean;
@@ -227,7 +228,8 @@ export class LandmarkModel {
   mass(m: LandmarkMass, look: MassLook) {
     const { u0, u1, v0, v1, eaveM, roof } = m,
       base = this.base(m),
-      foot = base - FOOT_M,
+      // below the ground at its lowest corner, on a slope
+      foot = Math.min(base - FOOT_M, ...[u0, u1].flatMap(u => [v0, v1].map(v => this.ground(u, v) - 0.5))),
       eave = base + eaveM,
       open = look.open ?? [];
     for (const side of Object.values(Side)) {
@@ -248,7 +250,7 @@ export class LandmarkModel {
           w.at(mid, ridge, 0),
           w.at(mid, ridge, 0),
         );
-      this.board(look.plinth ?? HOUSE_PLINTH, w, s0, s1, foot, base + PLINTH_M, PLINTH_OUT_M);
+      if (look.plinth !== null) this.board(look.plinth ?? HOUSE_PLINTH, w, s0, s1, foot, base + PLINTH_M, PLINTH_OUT_M);
       if (look.boards) {
         const top = eave - 0.1,
           low = base + PLINTH_M;
