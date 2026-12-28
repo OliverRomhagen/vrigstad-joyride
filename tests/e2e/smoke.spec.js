@@ -540,6 +540,7 @@ test.describe('game (index.html)', () => {
     page,
   }, testInfo) => {
     const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the DOM; keep software WebGL affordable
     await page.goto('/play/?dev&loading=broken');
     await expect(page.locator('#fail')).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('#fail')).toContainText('What broke: Error: simulated by ?loading=');
