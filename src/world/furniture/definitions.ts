@@ -39,6 +39,9 @@ export type FurnitureContext = 'torget' | 'centre' | 'main' | 'residential' | 'o
 /** osm: drawn where OpenStreetMap maps it; override: local knowledge in overrides.ts; procedural: a rule placed it */
 export type FurnitureSource = 'osm' | 'override' | 'procedural';
 
+/** how far under a lamp's glass its halo's middle hangs (m): centred on the thin head, half of it would glow above it, against the sky, as if the lamp lit upwards */
+export const HALO_DROP_M = 0.45;
+
 /** Where a lamp's light would come from, for the day and night cycle (#99). Model space: origin on the ground, +z along the arm. */
 export interface LampEmitter {
   offset: readonly [number, number, number];

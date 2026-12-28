@@ -32,7 +32,7 @@ const _v: PointXZ = { x: 0, z: 0 },
  * The buildings' roofs as something to stand on (#1526): how high the roof over a point is, the edge to pull yourself up by,
  * and which walls are under your feet, so you walk over them. Heights are the terrain's, as the building meshes are drawn
  * (forEachBuilding), so you stand on the roof you see. Only the buildings in `data` have roofs: the footprints added after
- * them (the kiosk) and those that stopped colliding (Skroten's workshop) have none, until `setRoof` gives one its roof, as
+ * them and those that stopped colliding (Skroten's workshop) have none, until `setRoof` gives one its roof, as
  * the builder's preview does for a house it moves, reshapes or adds.
  */
 export class Roofs {
@@ -55,6 +55,11 @@ export class Roofs {
     forEachBuilding({ b: [building] }, this.heightfield, ({ yAt }) => {
       this.heightAt[index] = yAt;
     });
+  }
+
+  /** Gives the footprint at `index` a roof of its own shape: a landmark's (landmarks.ts), built of several masses. */
+  setHeight(index: number, heightAt: (v: PointXZ) => number) {
+    this.heightAt[index] = heightAt;
   }
 
   /** The highest roof over (x, z), in the terrain's heights (m); -Infinity where no roof is. */

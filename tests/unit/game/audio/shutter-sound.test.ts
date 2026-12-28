@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WorldPoint } from '#game/audio/place';
 import { ShutterSound } from '#game/audio/shutter-sound';
-import { KIOSK } from '#game/places';
+import { KIOSK, kioskPoint } from '#game/places';
 
 function shutterOf() {
   const played: { id: string; at: WorldPoint }[] = [];
@@ -43,6 +43,6 @@ describe('ShutterSound', () => {
     const { played, shutter } = shutterOf();
     shutter.update(0);
     shutter.update(0.2);
-    expect(played[0].at).toEqual({ x: KIOSK.x, y: 5, z: expect.closeTo(KIOSK.z + KIOSK.d / 2 + 0.08, 6) });
+    expect(played[0].at).toEqual({ ...kioskPoint(KIOSK.d / 2 + 0.08), y: 5 });
   });
 });

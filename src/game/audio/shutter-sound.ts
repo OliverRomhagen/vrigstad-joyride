@@ -1,7 +1,7 @@
 // The kiosk's roller shutter (#1521): rolled down at closing and up again, heard at its hatch. It reads how far down the
 // shutter is (KioskShutter's downShare, kiosk-shutter.ts) and never moves it.
 import { SHUTTER_OUT_M } from '#game/kiosk-shutter';
-import { KIOSK } from '#game/places';
+import { kioskPoint } from '#game/places';
 import { SOUND } from '#game/sim/sounds/library';
 import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
@@ -23,8 +23,8 @@ export class ShutterSound {
     /** the ground's height at (x, z), in metres */
     groundAt: (x: number, z: number) => number,
   ) {
-    const z = KIOSK.z + SHUTTER_OUT_M;
-    this.at = { x: KIOSK.x, y: groundAt(KIOSK.x, z) + SHUTTER_UP_M, z };
+    const { x, z } = kioskPoint(SHUTTER_OUT_M);
+    this.at = { x, y: groundAt(x, z) + SHUTTER_UP_M, z };
   }
 
   /**

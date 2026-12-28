@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Commands, refuse } from '#game/commands';
 import { DMG_MAX } from '#game/health';
-import { GO_REFUSAL, KIOSK, Places, type PlacesDeps, SKROTEN, streetDoor } from '#game/places';
+import {
+  type CarSpot,
+  GO_REFUSAL,
+  KIOSK,
+  kioskPoint,
+  Places,
+  type PlacesDeps,
+  SKROTEN,
+  streetDoor,
+} from '#game/places';
 import { HOME } from '#game/player';
 import { RoadClass } from '#world/data';
 import { square } from '../world/fixture';
@@ -66,7 +75,13 @@ describe('Places', () => {
         door: { mx: 40, mz: -50, nx: 0, nz: -1 },
         outline: expect.any(Array),
       },
-      { kind: 'kiosk', name: 'Kiosken', x: KIOSK.x, z: KIOSK.z + KIOSK.counterZ },
+      {
+        kind: 'kiosk',
+        name: 'Kiosken',
+        ...kioskPoint(KIOSK.counterOutM),
+        h: -KIOSK.turnRad,
+        car: { ...kioskPoint(KIOSK.d / 2 + 2.2), h: -KIOSK.turnRad + Math.PI / 2 },
+      },
       { kind: 'skrot', name: 'Skroten', x: SKROTEN.x, z: SKROTEN.z },
     ]);
   });
@@ -74,20 +89,26 @@ describe('Places', () => {
   it('takes you to Torget, the kiosk, Skroten, its lift or a safehouse with go, turned where a spot says', () => {
     const { places: p } = places(),
       c = new Commands(),
-      went: [number, number, number | undefined][] = [];
+      went: [number, number, number | undefined, CarSpot | undefined][] = [];
     p.registerCommands(
       c,
-      (x, z, name, h) => {
-        went.push([x, z, h]);
+      (x, z, name, h, car) => {
+        went.push([x, z, h, car]);
         return 'You are at ' + name + '.';
       },
       { verkstan: { x: 50, z: 60, name: "Plåt-Pelle's lift", h: 1.5 } },
     );
     expect(c.run('go Skroten')).toBe('You are at Skroten.');
-    expect(went.at(-1)).toEqual([SKROTEN.x, SKROTEN.z, undefined]); // a car keeps its heading
+    expect(went.at(-1)).toEqual([SKROTEN.x, SKROTEN.z, undefined, undefined]); // a car keeps its heading
     expect(c.run('go torget')).toBe('You are at Torget.');
-    expect(went.at(-1)).toEqual([HOME.x, HOME.z, undefined]);
+    expect(went.at(-1)).toEqual([HOME.x, HOME.z, undefined, undefined]);
     expect(c.run('go kiosk')).toBe('You are at Kiosken.');
+    const [x, z, h, car] = went.at(-1)!; // facing the hatch
+    expect(x + 1.2 * Math.sin(h!)).toBeCloseTo(kioskPoint(KIOSK.d / 2).x, 6);
+    expect(z - 1.2 * Math.cos(h!)).toBeCloseTo(kioskPoint(KIOSK.d / 2).z, 6);
+    // a car stands side-on to the wall, 2.2 m out, so no part of it is in the house
+    expect(Math.hypot(car!.x - kioskPoint(KIOSK.d / 2).x, car!.z - kioskPoint(KIOSK.d / 2).z)).toBeCloseTo(2.2, 6);
+    expect(Math.sin(car!.h) * (x - car!.x) - Math.cos(car!.h) * (z - car!.z)).toBeCloseTo(0, 6);
     expect(c.run('go gästgivaregatan')).toBe('You are at Gästgivaregatan.');
     expect(c.run('go mars')).toBe(
       'No place called mars. Pick one of: gästgivaregatan, kiosk, skroten, torget, verkstan. Usage: go <place>',
@@ -95,7 +116,7 @@ describe('Places', () => {
     expect(c.run('tp kiosk')).toBe('You are at Kiosken.');
     expect(c.complete('go ')).toEqual(['gästgivaregatan', 'kiosk', 'skroten', 'torget', 'verkstan']);
     expect(c.run('go verkstan')).toBe("You are at Plåt-Pelle's lift.");
-    expect(went.at(-1)).toEqual([50, 60, 1.5]); // turned to drive in
+    expect(went.at(-1)).toEqual([50, 60, 1.5, undefined]); // turned to drive in
   });
 
   it('works out a spot of go as it runs, and passes on its refusal', () => {
