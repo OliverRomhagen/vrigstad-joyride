@@ -16,11 +16,10 @@ const SCARF_Y_M = 1.2,
   SCARF_SLACK_M = 0.03, // the wrap stands this far off the bark (m)
   SCARF_TRUNK_TAPER = 0.85, // the trunk's radius at the scarf, of its radius at the foot
   TAIL: [number, number, number] = [0.07, 0.32, 0.025]; // the tail's width, length and thickness (m)
-// he stands only as a tree whose crown leaves his scarf in sight: one that starts above it by at least this much for
-// every metre the crown reaches out there (m per m), the steepest a player's camera looks down at it, about 3 m up from
-// 15 m off. A birch's crown starts high and narrow, and a spruce's low and wide, over the scarf on all but the tallest
-const SCARF_LOOK_SLOPE = 0.15,
-  CROWN_BASE_SLACK_M = 0.01; // a crown's points this near its lowest count as its base (m): a float's slack
+// he stands only as a tree whose crown leaves his scarf in sight: every point of it stands above the scarf by at least
+// this much for every metre it reaches out from the trunk (m per m), the steepest a player's camera looks down at it,
+// about 3 m up from 15 m off. A birch's crown starts high and narrow; a spruce's starts low and wide, over the scarf
+const SCARF_LOOK_SLOPE = 0.15;
 // turning back: the tree flinches (squashed down, leaning harder, shuddering), shrinks to nothing on its height as he
 // pops up out of it stretched, and he settles into his hunch, all in TURN_BACK_S; with reduced motion, a plain cut
 const TURN_BACK_S = 0.4;
@@ -49,28 +48,33 @@ const _m = new THREE.Matrix4(),
   _s = new THREE.Vector3(),
   _c = new THREE.Color();
 
-// the lowest a crown's geometry goes, and how far it reaches out from its trunk there (m, before the tree's scale)
-const crownBases = new WeakMap<THREE.BufferGeometry, { y: number; r: number }>();
-const crownBase = (geo: THREE.BufferGeometry) => {
-  let base = crownBases.get(geo);
-  if (base) return base;
-  const pos = geo.getAttribute('position');
-  base = { y: Infinity, r: 0 };
-  for (let k = 0; k < pos.count; k++) base.y = Math.min(base.y, pos.getY(k));
-  for (let k = 0; k < pos.count; k++)
-    if (pos.getY(k) < base.y + CROWN_BASE_SLACK_M) base.r = Math.max(base.r, Math.hypot(pos.getX(k), pos.getZ(k)));
-  crownBases.set(geo, base);
-  return base;
-};
+const _up = new THREE.Vector3(),
+  scarfShownBy = new WeakMap<DrawnTree, boolean>(); // each tree's answer, worked out once: trees keep their size
 
-/** Whether a copy of `tree` would show his scarf, the one tell, to a player who looks: its crown starts far enough
- *  above the scarf to see in under it (`SCARF_LOOK_SLOPE`). He hides only as such a tree. */
+/** Whether a copy of `tree` would show his scarf, the one tell, to a player who looks: no point of its crown comes down
+ *  over the line the steepest camera looks in under it along (`SCARF_LOOK_SLOPE`). The crown leans as the copy does,
+ *  the world tree's own tilt and LEAN_RAD towards the player together, which brings its near edge down. He hides only
+ *  as such a tree. */
 export function showsScarf(tree: DrawnTree): boolean {
-  const base = crownBase(tree.crown.geometry);
+  let shows = scarfShownBy.get(tree);
+  if (shows !== undefined) return shows;
   tree.crown.getMatrixAt(tree.slot, _m);
   _m.decompose(_p, _q, _s);
-  const overM = base.y * _s.y - TREE_SUNK_M - (SCARF_Y_M + SCARF_WRAP_H_M / 2);
-  return overM >= SCARF_LOOK_SLOPE * base.r * Math.max(_s.x, _s.z);
+  const pos = tree.crown.geometry.getAttribute('position'),
+    tilt = LEAN_RAD + Math.acos(Math.min(1, _up.set(0, 1, 0).applyQuaternion(_q).y)),
+    cos = Math.cos(tilt),
+    sin = Math.sin(tilt),
+    out = Math.max(_s.x, _s.z),
+    scarfTop = SCARF_Y_M + SCARF_WRAP_H_M / 2;
+  shows = true;
+  for (let k = 0; k < pos.count && shows; k++) {
+    const y = pos.getY(k) * _s.y,
+      r = Math.hypot(pos.getX(k), pos.getZ(k)) * out;
+    // the point as high as it gets on the side leaning down, less the scarf's top, against the camera's line
+    shows = y * cos - r * sin - TREE_SUNK_M - scarfTop >= SCARF_LOOK_SLOPE * r;
+  }
+  scarfShownBy.set(tree, shows);
+  return shows;
 }
 
 const hash = (k: number) => {

@@ -488,9 +488,20 @@ describe('which trees show his scarf', () => {
     expect(showsScarf(tree(birch, 1.5, 1.15))).toBe(true);
   });
 
-  it('hides it in a small spruce, whose wide crown starts below it, and shows it under only the tallest', () => {
+  it('hides it in a spruce, whose wide crown comes down over it as the copy leans, a small one or the tallest', () => {
     expect(showsScarf(tree(spruce, 0.7, 1))).toBe(false); // the crown starts about 0.7 m up
     expect(showsScarf(tree(spruce, 1.5, 1))).toBe(false); // above it, but too wide to look in under
-    expect(showsScarf(tree(spruce, 1.5, 1.15))).toBe(true);
+    expect(showsScarf(tree(spruce, 1.5, 1.15))).toBe(false); // the tallest: its near edge leant down too far
+  });
+
+  it('counts the world tree’s own tilt: a birch leant far enough hides it', () => {
+    const t = tree(birch, 0.7, 0.85),
+      m = new THREE.Matrix4().compose(
+        new THREE.Vector3(500, 3, -40),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0.5, 0, 0)),
+        new THREE.Vector3(0.7, 0.7 * 0.85, 0.7),
+      );
+    t.crown.setMatrixAt(0, m);
+    expect(showsScarf(t)).toBe(false);
   });
 });
