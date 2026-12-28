@@ -21,7 +21,7 @@ Closes #
 
 <!-- If Yes: how to get to the change (a mode, a macro, a console command, or where to go), and what to try there. -->
 
-<!-- The URL parameters for the preview's dev link, on the same line as "Preview params:", after it, e.g. lab=rc&time=12&cycle=off&cmd=macro rc-stand. Letters, digits, spaces and . , ; : = & - _ only. The link always has ?dev; leave the line empty for nothing more. A push updates the link. -->
+<!-- The URL parameters for the preview's dev link, on the same line as "Preview params:", after it, e.g. lab=rc&time=12&cycle=off&cmd=macro rc-stand. Letters, digits, spaces and . , ; : = & - _ + only, and % with two hex digits (%20), so params copied from an address work. The link always has ?dev; leave the line empty for nothing more. A push updates the link. -->
 Preview params:
 
 ## Pics or it didn't happen
