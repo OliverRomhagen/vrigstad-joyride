@@ -76,7 +76,7 @@ describe('the landmarks on the map', () => {
   });
 
   it('are stopped at: no wall drawn outside what you walk into', () => {
-    const outlines = [...world.b.map(b => b.p), ...landmarkSolids()],
+    const outlines = [...world.b.map(b => b.p), ...landmarkSolids().map(s => s.p)],
       // these are drawn to their outlines, inside the box that their roof goes by
       cut: LandmarkMass[] = [TORGET_8.masses.corner, SCHOOL.masses.entrance, SCHOOL.masses.hall];
     for (const [i, l] of byBuilding)
@@ -159,7 +159,7 @@ describe('lanternLamps', () => {
 
 describe('what stands beside the landmarks', () => {
   const graves = layoutGraves(),
-    solids = [...landmarkSolids(), ...churchyardSolids(graves)];
+    solids = [...landmarkSolids(), ...churchyardSolids(graves)].map(s => s.p);
 
   it('keeps off the roads', () => {
     const onRoads: string[] = []; // one expect() at the end: one for each corner and piece of road takes half a minute

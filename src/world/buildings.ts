@@ -134,6 +134,15 @@ export function forEachBuilding(
   }
 }
 
+/**
+ * Something on the ground that stops you and is no building, for BuildingIndex.addSolid and the physics world: its
+ * outline (flat [x, z, …]) and how tall it stands over the ground (m), which the physics world stands it up to.
+ */
+export interface StandingSolid {
+  p: number[];
+  heightM: number;
+}
+
 export interface Footprint extends Bounds {
   p: number[];
 }

@@ -1,6 +1,7 @@
 // The churchyard round the church: its stone wall with the gates, its graves and the big trees along the wall. OSM has
 // only the paths, which the wall and the graves' quarters are drawn from. Pure: no three.js.
 // src/game/render/churchyard.ts draws it.
+import type { StandingSolid } from './buildings';
 import { LandUse, type WorldData } from './data';
 import { pointInPolygon, segmentDistance } from './polygon';
 import { hashInts } from './random';
@@ -76,22 +77,31 @@ export function layoutGraves(): Grave[] {
   return graves;
 }
 
-/** What stops you in the churchyard, as outlines for BuildingIndex.addSolid: the wall and the gravestones. */
-export function churchyardSolids(graves: readonly Grave[]): number[][] {
-  const solids: number[][] = [];
+/**
+ * How tall a gravestone stands as something you collide with (m): the lowest stone's top, so nothing you can't see stands
+ * over one, and above a car's wheels, so a car stops at it. render/churchyard.ts draws them 0.5 to 2 m tall.
+ */
+const STONE_SOLID_M = 0.5;
+
+/** What stops you in the churchyard: the wall and the gravestones. */
+export function churchyardSolids(graves: readonly Grave[]): StandingSolid[] {
+  const solids: StandingSolid[] = [];
   for (const p of YARD_WALLS)
     for (let i = 2; i < p.length; i += 2) {
       const [ax, az, bx, bz] = p.slice(i - 2, i + 2),
         k = YARD_WALL.thickM / 2 / Math.hypot(bx - ax, bz - az),
         nx = -(bz - az) * k,
         nz = (bx - ax) * k;
-      solids.push([ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz]);
+      solids.push({
+        p: [ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz],
+        heightM: YARD_WALL.heightM,
+      });
     }
   const c = Math.cos(ROW_ANGLE),
     s = Math.sin(ROW_ANGLE);
   for (const { x, z } of graves)
-    solids.push(
-      [
+    solids.push({
+      p: [
         [-1, -1],
         [1, -1],
         [1, 1],
@@ -101,7 +111,8 @@ export function churchyardSolids(graves: readonly Grave[]): number[][] {
           v = b * STONE_HALF.v;
         return [x + u * c - v * s, z + u * s + v * c];
       }),
-    );
+      heightM: STONE_SOLID_M,
+    });
   return solids;
 }
 

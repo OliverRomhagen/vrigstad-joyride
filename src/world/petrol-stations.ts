@@ -14,6 +14,7 @@ import {
   Surface,
   type WorldData,
 } from './data';
+import type { StandingSolid } from './buildings';
 import { lampPoolAcrossM } from './furniture/placement';
 import { outlineDistance } from './plots';
 import { polygonBounds, segmentDistance } from './polygon';
@@ -73,7 +74,7 @@ export interface PetrolStation {
   /** the price sign's middle, and the unit normal of its face, along the main road */
   sign: { x: number; z: number; nx: number; nz: number } | null;
   /** what you collide with, each an outline and how tall it stands: the islands with their posts and pumps first, then the price sign */
-  solids: { p: number[]; heightM: number }[];
+  solids: StandingSolid[];
 }
 
 /** A road's piece near the shop, and half its road's width. */
