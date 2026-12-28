@@ -1,1 +1,0 @@
-var e=`stale-deploy`;export{e as t};
