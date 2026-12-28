@@ -250,11 +250,10 @@ export const WEAPONS = [
 const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
 /** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
-/**
- * whether firing `weapon` is heard as a shot (NoiseKind.SHOT): a gun is; a throw (a grenade, caltrops), the grappling hook
- * and a suppressed gun (Tysta Tora) make no bang
- */
-export const heardAsShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon) && !('suppressed' in weapon);
+/** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
+export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
+/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for a suppressed one (Tysta Tora) */
+export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
 // made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The
