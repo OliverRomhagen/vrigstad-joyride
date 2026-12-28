@@ -5,6 +5,7 @@
 // far they show, is sim/lock-mark.ts's.
 import * as THREE from 'three';
 import { LockKind, type LockMark, type LockTarget, lockClosedK, newLockMark, stepLockMark } from '#game/sim/lock-mark';
+import { LOCK_RENDER_ORDER } from './sight-render-order';
 
 /** the brackets' size, as a share of twice the aim's height over the feet: a little more than the body they frame */
 const SIZE_PER_UP = 1.2;
@@ -84,7 +85,7 @@ export class HomingLock {
       toneMapped: false,
     });
     this.sprite = new THREE.Sprite(this.material);
-    this.sprite.renderOrder = 8; // under the RC sights (the mouse-aim square 9, the guns' cross 10), never swapping with them
+    this.sprite.renderOrder = LOCK_RENDER_ORDER; // under the RC toys' sights
     this.sprite.visible = false;
     scene.add(this.sprite);
   }
