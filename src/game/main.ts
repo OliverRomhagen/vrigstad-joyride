@@ -641,7 +641,7 @@ const bridgeMeshes = addBridges(scene, bridges, heightfield);
 // the forests' trees and the street trees, with a soft shadow under each baked into the ground texture (the minimap shows them too)
 let treeStanding = (_i: number) => true;   // whether tree i of allTreeSpots still stands: the trunks, made below, say once they are
 const { spots: allTreeSpots, trees: drawnTrees } = addTrees(scene, forestSpots, street.layout.trees, heightfield, BOUNDS);   // every tree drawn, [x, z, scale, ...]: the street furniture keeps clear of them too
-ground.bakeTreeShadows(allTreeSpots, blobTex);
+ground.bakeTreeShadows(allTreeSpots, blobTex());
 
 await step(LoadPartId.VILLAGE);
 // ---------- cars ----------
@@ -967,7 +967,7 @@ const vegetation = (function () {
   // a soft tint of the canopy on the ground, lighter than the forest's shadows: it shades, it doesn't stand in for the moving sun's
   const contact: number[] = [];
   for (const p of draw.kept) contact.push(p.x, p.z, 1.2 * crownRadiusM(p));   // only under what is drawn: low quality thins
-  ground.bakeTreeShadows(contact, blobTex, 0.25, 1);
+  ground.bakeTreeShadows(contact, blobTex(), 0.25, 1);
   return { layout, draw, quality, ms: performance.now() - t0 };
 })();
 // the lamps light up in the dark, with the cars' lamps (src/game/street-lamps.ts, src/game/render/street-lights.ts, #144 §9)
