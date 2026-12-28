@@ -3,6 +3,8 @@
 // the page's elements by id. Its styles are global.
 import { onMount } from 'svelte';
 import { tabTitle } from '#lib/site';
+import { reloadOnStaleFiles } from '#lib/stale-files';
+import { version } from '$app/env';
 import './map.css';
 
 const TITLE = 'Vrigstad in 3D';
@@ -10,6 +12,7 @@ const DESCRIPTION = 'The village of Vrigstad, Sweden, in 3D: every building and 
 
 onMount(() => {
   if (import.meta.env.SSR) return; // keeps the map out of the prerender's own build
+  reloadOnStaleFiles(version); // a tab left open across a deploy reloads once, rather than missing what loads late (#2350)
   import('../../../../../../src/map/main').catch(err => console.error(err));
 });
 </script>

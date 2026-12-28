@@ -3,6 +3,8 @@
 // and src/game/main.ts starts in the browser, finding the page's elements by id. Its styles are global.
 import { onMount } from 'svelte';
 import { tabTitle } from '#lib/site';
+import { reloadOnStaleFiles } from '#lib/stale-files';
+import { version } from '$app/env';
 import './game.css';
 
 // the tab's title is the game's name; a shared link's card invites you to play it
@@ -17,6 +19,7 @@ let hydrated = $state(false);
 onMount(() => {
   hydrated = true;
   if (import.meta.env.SSR) return; // keeps the game out of the prerender's own build
+  reloadOnStaleFiles(version); // a tab left open across a deploy reloads once, rather than missing what loads late (#2350)
   import('#game/main').catch(err => console.error(err));
 });
 
