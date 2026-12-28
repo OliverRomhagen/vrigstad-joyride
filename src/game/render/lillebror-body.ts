@@ -3,7 +3,7 @@
 // sole stripe his tracks come from. Drafted in the people workbench (docs/plans/npc-drafts/people-model.ts,
 // BodyKind.EPA_KID), with the Basbazookan at rest: here he carries nothing, so nothing gives him away.
 // His body is drawn on the box person's joints (own-body.ts) with a kid's proportions, a big head on a long hoodie and
-// short sturdy legs, and drawn at KID_SCALE of its size on foot, so he's small. On the motocross bike he's drawn full size:
+// short sturdy legs, and drawn at KID_SCALE (sim/lillebror.ts) of its size on foot, so he's small. On the motocross bike he's drawn full size:
 // the bike's riding pose puts the hips on the seat and the hands on the bars at the box person's size.
 
 import { SKIN } from '#game/appearance-colours';
@@ -12,9 +12,6 @@ import { mirrored } from '#game/cast/body';
 import type { Person } from './models';
 import { fromDraft, ownBodyParts } from './own-body';
 import { NEON } from './sneaker-tracks'; // the stripe on his soles is his tracks' green
-
-/** how big he's drawn on foot: about 1.35 m with his cap, a kid beside the box person's 2 m */
-export const KID_SCALE = 0.66;
 
 const HOODIE = '#25272b',
   TROUSERS = '#3a3d44',

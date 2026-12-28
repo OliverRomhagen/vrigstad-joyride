@@ -56,6 +56,19 @@ describe('placeVegetation', () => {
   const of = (context: string) => placements.filter(p => p.context === context);
   const trees = placements.filter(p => p.kind === VegetationKind.TREE);
 
+  it('stands a big tree where one is placed by hand, whatever the checks say, and keeps the rest off it', () => {
+    const { placements: withOne } = setUp({ bt: [120, -150] }).layout; // in a crossroads, where none grows by itself
+    const set = withOne.find(p => p.id === 'set:town-green:120,-150');
+    expect(set).toMatchObject({
+      x: 120,
+      z: -150,
+      archetype: TreeArchetype.BROAD,
+      priority: VegetationPriority.LANDMARK,
+    });
+    const others = withOne.filter(p => p !== set && p.kind === VegetationKind.TREE);
+    for (const p of others) expect(Math.hypot(p.x - 120, p.z + 150)).toBeGreaterThan(5);
+  });
+
   it('is the same every time and whatever order the data comes in', () => {
     expect(placeVegetation(input)).toEqual(layout);
     const reversed = setUp({ l: input.data.l.slice().reverse(), r: input.data.r.slice().reverse() });
