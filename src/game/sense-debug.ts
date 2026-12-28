@@ -50,9 +50,10 @@ const POLICE_RAYS = 32,
 const POLICE_FANS = 6;
 /**
  * a field of view's cells are cast again every this many frames, and only one field is cast in a frame, the picked
- * NPC's first: a police car's is 768 cells, up to two rays each
+ * NPC's first: a police car's is 768 cells, up to two rays each. One frame for each police car's field and one for the
+ * picked NPC's, so each gets its turn
  */
-const FAN_EVERY_FRAMES = 6;
+const FAN_EVERY_FRAMES = POLICE_FANS + 1;
 /** the picked NPC's hearing reach is worked out again every this many frames */
 const HEARING_EVERY_FRAMES = 10;
 const POLICE_CELLS = viewCellsPerRay(SENSES[SenseKind.POLICE]),
