@@ -9,6 +9,7 @@ import {
   flightPath,
   GRAVITY_MS2,
   HitKind,
+  heardAsShot,
   knockbackOf,
   knocksDown,
   MUZZLE_M,
@@ -695,6 +696,15 @@ describe('shotsHome', () => {
   it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
     expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
     expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
+  });
+});
+
+describe('heardAsShot', () => {
+  // the throws and the grappling hook make no bang; every other weapon, the suppressed Tysta Tora too, is heard
+  const SILENT: readonly WeaponId[] = [WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.ENTRAHAKEN];
+
+  it.each(WEAPONS.map(w => [w.id, w] as const))('%s is heard only if it is a gun', (id, weapon) => {
+    expect(heardAsShot(weapon)).toBe(!SILENT.includes(id));
   });
 });
 
