@@ -94,6 +94,7 @@ import {
   blastPush,
   flightPath,
   HitKind,
+  heardAsShot,
   knocksDown,
   MUZZLE_M,
   newHit,
@@ -2146,8 +2147,7 @@ export class Pickadoll {
     }
     this.fired++;
     this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
-    // only a gun is heard as a shot: a throw (a grenade, caltrops) and the grappling hook make no bang
-    if (!weapon.thrown && !('hook' in weapon))
+    if (heardAsShot(weapon))
       this.g.noises?.raise(
         this.muzzle.x,
         this.muzzle.z,
