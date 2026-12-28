@@ -161,7 +161,7 @@ export class ToonStyle {
   private readonly inkNearM: number;
   private inkOn = true;
   private readonly eye = new THREE.Vector3(); // the camera, this frame
-  // every line's material, for the plain WebGLRenderer: with the WebGPU renderer no mesh gets lines (screenInk)
+  // every line's material, for a style made without the ink pass (the unit tests): with the pass no mesh gets lines (screenInk)
   private readonly inkMaterial: THREE.LineBasicMaterial;
   private readonly pullInk = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -407,7 +407,7 @@ export class ToonStyle {
     }
   }
 
-  /** The ink pass for this scene and camera, made on the first frame they're drawn; null without the WebGPU renderer. */
+  /** The ink pass for this scene and camera, made on the first frame they're drawn; null for a style made without the pass, once it has been given up, or for a camera other than a perspective one. */
   private screenInkFor(scene: THREE.Scene, camera: THREE.Camera): ScreenInk | null {
     if (!this.makeScreenInk || this.screenInkFailed || !(camera instanceof THREE.PerspectiveCamera)) return null;
     if (this.screenInk && this.screenInkCamera !== camera) {

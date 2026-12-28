@@ -10,10 +10,11 @@ import { BridgeMesh } from '#world/mesh/bridge-mesh';
 import { ParkingMesh } from '#world/mesh/parking-mesh';
 import { RoadRibbons } from '#world/mesh/road-ribbons';
 import { ShoreProps } from '#world/mesh/shore-props';
-import { ASPHALT_SRGB, SidewalkMesh } from '#world/mesh/sidewalk-mesh';
+import { ASPHALT_SRGB, SETTS_SRGB, SidewalkMesh } from '#world/mesh/sidewalk-mesh';
 import { TerrainMesh } from '#world/mesh/terrain';
 import { WaterMaterial } from '#world/mesh/water-material';
 import { WaterSurface } from '#world/mesh/water-surface';
+import { makeRnd } from '#world/random';
 import type { RoadNetwork } from '#world/roads';
 import type { ShoreLayout } from '#world/shore';
 import type { StreetscapeLayout } from '#world/streetscape';
@@ -102,6 +103,7 @@ export function addWater(
 const ROAD_COLOURS: Record<Surface, number> = {
     [Surface.UNKNOWN]: ASPHALT_SRGB,
     [Surface.ASPHALT]: ASPHALT_SRGB, // today's street grey: the sidewalks, driveways and parking lots wear it too
+    [Surface.SETTS]: SETTS_SRGB,
     [Surface.PAVING]: 0x7a746b, // setts and paving stones: a lighter, warmer grey
     [Surface.CONCRETE]: 0x8c8c88,
     [Surface.GRAVEL]: 0xa08c6c,
@@ -188,6 +190,35 @@ export function addBuildings(
   return new HouseMeshes(scene, D.b, keys, heightfield, { ...options, baseCount, streetAt });
 }
 
+/** Setts in a running bond, each its own shade: a light tile that their colour tints, TILE_M wide. */
+function settsTexture(maxAnisotropy: number) {
+  const SIZE = 512,
+    ROWS = 16, // 25 cm stones: larger than life, so they still read from the camera behind you
+    s = SIZE / ROWS,
+    rnd = makeRnd(1735), // its own stream, so the look doesn't shift the world's rolls
+    cv = document.createElement('canvas');
+  cv.width = cv.height = SIZE;
+  const x = cv.getContext('2d') as CanvasRenderingContext2D;
+  x.fillStyle = '#a9a49c'; // the joints
+  x.fillRect(0, 0, SIZE, SIZE);
+  for (let row = 0; row < ROWS; row++)
+    for (let i = 0; i < ROWS; i++) {
+      const v = Math.round(218 + rnd() * 37),
+        left = (i + (row % 2) / 2) * s;
+      x.fillStyle = `rgb(${v},${v - 2},${v - 6})`;
+      for (const at of left + s > SIZE ? [left, left - SIZE] : [left]) {
+        x.beginPath();
+        x.roundRect(at + 2, row * s + 2, s - 4, s - 4, 6);
+        x.fill();
+      }
+    }
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAnisotropy;
+  return t;
+}
+
 // ---------- streetscape: curbs, pavements, verges, crossings and parking (#187) ----------
 /** The streetscape's meshes; `debug` tints them by evidence (?debug=streetscape). Returns them and their triangle count. */
 export function addStreetscapeMeshes(
@@ -197,6 +228,7 @@ export function addStreetscapeMeshes(
   heightfield: Heightfield,
   ribbons: Pick<RoadRibbons, 'materials' | 'surfaceColour'>,
   debug: boolean,
+  maxAnisotropy: number,
 ) {
   const surface = new THREE.MeshLambertMaterial({ vertexColors: true }),
     paint = new THREE.MeshLambertMaterial({
@@ -212,7 +244,8 @@ export function addStreetscapeMeshes(
     roadMaterials: ribbons.materials,
     roadColour: (s, out) => ribbons.surfaceColour(s, out),
   });
-  const parking = new ParkingMesh(layout, D, heightfield, { surface, markings: paint, debugSources: debug });
+  const setts = new THREE.MeshLambertMaterial({ vertexColors: true, map: settsTexture(maxAnisotropy) });
+  const parking = new ParkingMesh(layout, D, heightfield, { surface, setts, markings: paint, debugSources: debug });
   const meshes = [...sidewalks.meshes, ...parking.meshes];
   scene.add(...meshes);
   const tris = meshes.reduce((n, m) => n + m.geometry.getAttribute('position').count / 3, 0);

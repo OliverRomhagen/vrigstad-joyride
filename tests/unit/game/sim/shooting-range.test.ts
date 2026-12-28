@@ -374,12 +374,21 @@ describe('the rings', () => {
 });
 
 describe('a hit on a target', () => {
+  // a push this much under a line is under it, and far less than any retune of the line would move it (N·s)
+  const PUSH_EPSILON_NS = 0.01;
   const push = (id: WeaponId) => knockbackOf(WEAPONS.find(w => w.id === id) ?? WEAPONS[0]);
 
   it('knocks it over only with the hardest pushes: the Älgstudsare and a grenade', () => {
     for (const id of [WeaponId.ALGSTUDSARE, WeaponId.GRANAT]) expect(fellsTarget(push(id))).toBe(true);
     for (const id of [WeaponId.PICKADOLL, WeaponId.HAGELBOSSA, WeaponId.MINIGUN, WeaponId.LUFTGEVAR])
       expect(fellsTarget(push(id))).toBe(false); // they leave a splat on it
+  });
+
+  // a made-up shot's push, not a real gun's, so taking a gun out can't leave the line untested (#2468); the line is
+  // written out, not read from the module, so moving it fails this
+  it('knocks it over from 100 N·s, and not from just under it', () => {
+    expect(fellsTarget(100 - PUSH_EPSILON_NS)).toBe(false);
+    expect(fellsTarget(100)).toBe(true);
   });
 });
 
