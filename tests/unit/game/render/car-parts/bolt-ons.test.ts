@@ -49,7 +49,7 @@ function carWith() {
         return () => lamps.splice(lamps.indexOf(mesh), 1);
       },
     };
-  return { target, body, lamps, materials };
+  return { target, body, sprung, lamps, materials };
 }
 const meshes = (body: THREE.Object3D) => {
   const found: THREE.Mesh[] = [];
@@ -245,14 +245,14 @@ describe('the body kit (#457)', () => {
     expect(body.children).toHaveLength(0);
   });
 
-  // the flare hangs on the body, which the suspension drops while the wheels stay (render/body-motion.ts)
+  // the flare hangs on the body, in the sprung group the suspension drops while the wheels stay (render/body-motion.ts)
   const rideHeights = Object.entries({ stock: 0, ...RIDE_OFFSET_M });
   it.each(VEHICLES.filter(v => kitOf(v)).flatMap(spec => rideHeights.map(([ride, m]) => ({ spec, ride, m }))))(
     '$spec.id, $ride: the wide arches clear the tyre (#1991)',
     ({ spec, m }) => {
-      const { target, body } = carWith(),
+      const { target, body, sprung } = carWith(),
         kit = kitOf(spec)!;
-      body.position.y = m; // as BodyMotion holds it
+      sprung.position.y = m; // as BodyMotion holds it: the group the body hangs in, not the body node (render/vehicle-visuals.ts)
       PART_DRAWERS[PART_SLOTS.ARCHES].apply({ ...target, modelId: spec.id, kit, rideOffsetM: m }, ARCHES.WIDE);
       const flare = body.getObjectByName('body_kit_paint') as THREE.Mesh;
       flare.updateWorldMatrix(true, false);
