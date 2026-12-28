@@ -6,6 +6,7 @@ import { KIOSK_KEEPER_IN_GAME, KIOSK_KEEPER_NIGHT, kioskKeeper } from '#game/cas
 import { DRAGEN, DRAGEN_AT_CAMP_SAT, DRAUGR, knallen, knallenAtCamp } from '#game/cast/knallen';
 import { MOOSE_PARTS } from '#game/cast/moose';
 import { PLAT_PELLE, PLAT_PELLE_WALKING, PLAT_PELLE_WORKING } from '#game/cast/plat-pelle';
+import { CAT_COATS, catParts } from '#game/cat-coats';
 import { dogLegs, dogParts } from '#game/yard-dog';
 import { flushFaces } from '../flush-faces';
 
@@ -32,6 +33,7 @@ describe('no two faces of a model lie flush in different colours', () => {
   for (const [name, person] of Object.entries(people))
     it(name, () => expect(flushFaces(allParts(castParts(person)))).toEqual([]));
   it('the moose', () => expect(flushFaces(MOOSE_PARTS)).toEqual([]));
+  for (const coat of CAT_COATS) it(`the ${coat.id} cat`, () => expect(flushFaces(catParts(coat))).toEqual([]));
   it('the yard dog', () => expect(flushFaces(dogParts())).toEqual([]));
   // each leg is its own mesh, swinging on its hip, so its boxes are checked against each other
   it('the yard dog’s legs', () => expect(dogLegs().flatMap(leg => flushFaces(leg.boxes))).toEqual([]));
