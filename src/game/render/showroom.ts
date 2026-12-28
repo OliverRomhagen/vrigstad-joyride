@@ -1,8 +1,10 @@
 // The garage's showroom (#3): while the garage is open, the camera sees only its own layer, which holds a dark
 // round room with a turntable, the car on the lift and the lights. Everything else (the workshop, the lot, the sky) stays on
 // layer 0, out of the picture, so the car stands alone. Dragging turns the car's model and the plate, not the car itself.
+// The room has lamps of its own, the same at any hour (lit, #1878).
 import * as THREE from 'three';
 import { makeRnd } from '#world/random';
+import { col, LEGACY_LIGHT } from '#world/three-legacy';
 import { SHOWROOM_LAYER, SHOWROOM_SIDE } from './camera-rig';
 import { oilTexture } from './car-damage';
 import { smokeTexture } from './puffs';
@@ -22,6 +24,22 @@ const ROOM_R_M = 15, // takes in the camera, which stands 7 m off a Volvo 240 ab
   SIGN_RAD = 0.12,
   SIGN_R_M = 10.5, // stood off the wall: the camera looks down, so it sees little of the wall itself (m)
   OIL_SPREAD_RAD = 0.9; // the far oil pools lie this far either side of the far side, where the camera sees the floor
+// the room's own light (#1878), the same at any hour: the lamps under the ceiling, from above the camera's side of the car and
+// a little to its left, so the paint shows its shape, and the fill they throw back off the walls and the dark floor. In r128
+// units, as the day's (render/daylight.ts): about a clear noon's
+const LAMP_I = 0.95 * LEGACY_LIGHT,
+  FILL_I = 0.62 * LEGACY_LIGHT,
+  LAMP_OUT = 0.7, // how far towards the camera the lamps' light comes from, per unit up
+  LAMP_TURN_RAD = 0.5, // and how far round to the camera's left (rad)
+  LAMP = col(0xfff4e6),
+  FILL_SKY = col(0xf2f0ea),
+  FILL_FLOOR = col(0x3a3833);
+/** the garage's room is lit by lamps, not by the day: the car on the lift shows its lamps and neon as in this dark (0 to 1, as lightLevel's) */
+export const SHOWROOM_DARK = 0.85;
+const _sunColour = new THREE.Color(),
+  _sunAt = new THREE.Vector3(),
+  _sky = new THREE.Color(),
+  _ground = new THREE.Color();
 let meshCount = 0; // meshes on the car, counted as they're put on the showroom's layer: a new one means measure it again
 // one function, not a closure a frame
 const enableShowroom = (o: THREE.Object3D) => {
@@ -57,6 +75,9 @@ interface Puff {
 export interface ShowroomDeps {
   scene: THREE.Scene;
   groundAt(x: number, z: number): number;
+  // the world's lights, which light the room too while it draws (lit)
+  sun: THREE.DirectionalLight;
+  hemi: THREE.HemisphereLight;
 }
 
 /** The showroom round the car on the lift; `update` shows it, puts it under the car, and turns the plate with it. */
@@ -76,6 +97,7 @@ export class Showroom {
   private lastT = 0;
   // the tyres, the drum, the sign and the oil: turned with the car, so they stand beyond it from the camera however the lift faces
   private readonly dressing = new THREE.Group();
+  private readonly lampFrom = new THREE.Vector3(0, 1, 0); // the way to the lamps from the car, a unit vector
 
   constructor(g: ShowroomDeps) {
     this.g = g;
@@ -177,7 +199,46 @@ export class Showroom {
     // the camera stands off the car at SHOWROOM_SIDE, so the side across the car from it lies a quarter turn on: the dressing's
     // angle 0 goes there
     this.dressing.rotation.y = Math.PI / 2 - facing - SHOWROOM_SIDE;
+    // the camera stands off the car along (-sin, cos) of its yaw (camera-rig.ts)
+    const lampYaw = facing + SHOWROOM_SIDE - LAMP_TURN_RAD;
+    this.lampFrom.set(-Math.sin(lampYaw) * LAMP_OUT, 1, Math.cos(lampYaw) * LAMP_OUT).normalize();
     this.spinDust(yaw);
+  }
+
+  /**
+   * Draws with `draw`. While the garage is open, the world's sun and sky light take the lamps' colour, strength and direction
+   * for the draw, and get the day's back after it, also when it throws: the car looks the same at any hour, and the world
+   * drawn on the next frame is lit as ever. The same two lights rather than lamps of its own, as three builds each
+   * material's shader for the lights that light it: a light more or less in the showroom would rebuild the car's and the
+   * room's on every opening and closing. The sun's shadow stays, of what's on the showroom's layer only (three r187's
+   * ShadowNode draws with the camera's layers).
+   */
+  lit(draw: () => void) {
+    if (!this.car) return draw();
+    const { sun, hemi } = this.g,
+      sunI = sun.intensity,
+      hemiI = hemi.intensity;
+    _sunColour.copy(sun.color);
+    _sunAt.copy(sun.position);
+    _sky.copy(hemi.color);
+    _ground.copy(hemi.groundColor);
+    sun.intensity = LAMP_I;
+    sun.color.copy(LAMP);
+    // as far off as the day's sun, so the shadow's depth (render/sun-shadow.ts) still takes the car in
+    sun.position.copy(sun.target.position).addScaledVector(this.lampFrom, _sunAt.distanceTo(sun.target.position));
+    hemi.intensity = FILL_I;
+    hemi.color.copy(FILL_SKY);
+    hemi.groundColor.copy(FILL_FLOOR);
+    try {
+      draw();
+    } finally {
+      sun.intensity = sunI;
+      sun.color.copy(_sunColour);
+      sun.position.copy(_sunAt);
+      hemi.intensity = hemiI;
+      hemi.color.copy(_sky);
+      hemi.groundColor.copy(_ground);
+    }
   }
 
   // the workshop round the room, beyond the car from the camera (angle 0 in the dressing): a stack of tyres and an oil drum by
