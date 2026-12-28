@@ -127,3 +127,4 @@ All rights reserved. The game and map code are not open source; see [LICENSE](LI
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the Open Database License.
 - Elevation from Mapzen terrain tiles (terrarium format) hosted on AWS Open Data.
+- The landmarks' plans and Torget's ground are traced from the orthophoto in [Lantmäteriets Min karta](https://minkarta.lantmateriet.se/), ©Lantmäteriet, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), processed.

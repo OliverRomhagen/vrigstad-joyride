@@ -299,7 +299,7 @@ function catGroups(c: CatCoat) {
       [0.045, 0.045, 0.1, 0, 0.235, 0.24, tail], // root, straight back from the rump
       [0.045, 0.1, 0.045, 0, 0.28, 0.29, tail], // riser, lower half
       [0.045, 0.1, 0.045, 0, 0.38, 0.29, tail], // riser, upper half
-      [0.045, 0.045, 0.08, 0, 0.43, 0.265, c.tip ?? tail], // hook, bent forward over the back
+      [0.05, 0.045, 0.08, 0, 0.43, 0.265, c.tip ?? tail], // hook, bent forward over the back, 2.5 mm proud of the riser's sides
       ...(c.marks.tail ?? []),
     ] as BoxPart[],
   };

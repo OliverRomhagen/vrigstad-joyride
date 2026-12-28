@@ -2,6 +2,7 @@
 // be as bad as a real network (late, uneven, lossy), on a clock the caller moves, so a test of two sessions in one
 // process gives the same result every run.
 import { makeRnd } from '#world/random';
+import { PeerReader } from './peer-reader';
 import type { Transport } from './transport';
 
 /** How bad the room's network is. */
@@ -11,13 +12,14 @@ export interface Link {
   loss: number; // the share (0–1) of messages that aren't reliable that never arrive
 }
 
-type Packet = { due: number; n: number; from: string; to: string; data: unknown };
+type Packet = { due: number; n: number; from: string; to: string; text: string };
 
 /** A room in memory. `join` gives each player a transport; `advance` delivers what is due. */
 export class LoopbackHub {
   private readonly link: Link;
   private readonly rnd: () => number;
   private readonly ends = new Map<string, Transport>();
+  private readonly readers = new Map<string, PeerReader>(); // each player's, by their id, as in every connector
   private readonly lastReliable = new Map<string, number>(); // when the last reliable message from → to is due
   private queue: Packet[] = [];
   private now = 0;
@@ -28,7 +30,8 @@ export class LoopbackHub {
     this.rnd = makeRnd(seed);
   }
 
-  join(me: string): Transport {
+  /** `warn` hears what the other connectors say in the console. */
+  join(me: string, warn: (line: string) => void = () => {}): Transport {
     const end: Transport = {
       me,
       send: (data, reliable) => this.send(me, data, reliable),
@@ -36,16 +39,20 @@ export class LoopbackHub {
       left: () => {},
       close: () => {
         if (!this.ends.delete(me)) return;
-        for (const other of this.ends.values()) other.left(me);
+        for (const other of this.ends.values()) {
+          this.readers.get(other.me)?.forget(me);
+          other.left(me);
+        }
       },
     };
     this.ends.set(me, end);
+    this.readers.set(me, new PeerReader(() => this.now, warn));
     return end;
   }
 
   private send(from: string, data: unknown, reliable: boolean) {
     const { lagMs, jitterMs, loss } = this.link,
-      wire = JSON.stringify(data); // what crosses is a copy, and only what is plain data
+      text = JSON.stringify(data); // what crosses is a copy, and only what is plain data
     for (const to of this.ends.keys()) {
       if (to === from) continue;
       if (!reliable && this.rnd() < loss) continue;
@@ -55,7 +62,7 @@ export class LoopbackHub {
         due = Math.max(due, this.lastReliable.get(pair) ?? 0); // reliable messages keep their order
         this.lastReliable.set(pair, due);
       }
-      this.queue.push({ due, n: this.sent++, from, to, data: JSON.parse(wire) });
+      this.queue.push({ due, n: this.sent++, from, to, text });
     }
   }
 
@@ -64,6 +71,10 @@ export class LoopbackHub {
     this.now = now;
     const due = this.queue.filter(p => p.due <= now).sort((a, b) => a.due - b.due || a.n - b.n);
     this.queue = this.queue.filter(p => p.due > now);
-    for (const p of due) this.ends.get(p.to)?.receive(p.from, p.data);
+    for (const p of due) {
+      const end = this.ends.get(p.to),
+        data = end && this.readers.get(p.to)?.read(p.from, p.text);
+      if (data !== undefined) end?.receive(p.from, data);
+    }
   }
 }

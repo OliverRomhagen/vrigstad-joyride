@@ -17,15 +17,20 @@ export interface MeleeMoveSpec {
   readonly arcRad: number;
   /** the push it gives whoever it hits (m/s); under the ragdoll's HIT_MIN_MS, only a stagger */
   readonly pushMs: number;
+  /**
+   * the health it takes off a fighter it lands on, the arena's Halmgubbar (HP, of their 100 at Normal): its own number,
+   * not its push's, which is a throw's speed and would floor one at a blow
+   */
+  readonly hp: number;
 }
 
 export const MELEE_MOVES: Readonly<Record<MeleeMove, MeleeMoveSpec>> = {
   // a jab of both hands: a flinch and a step back; a second in a row knocks them over (SHOVE_AGAIN_S)
-  [MeleeMove.SHOVE]: { swingS: 0.3, hitAt: 0.45, reachM: 1.3, arcRad: (110 * Math.PI) / 180, pushMs: 3.2 },
+  [MeleeMove.SHOVE]: { swingS: 0.3, hitAt: 0.45, reachM: 1.3, arcRad: (110 * Math.PI) / 180, pushMs: 3.2, hp: 8 },
   // reaches a little further and knocks them over
-  [MeleeMove.KICK]: { swingS: 0.45, hitAt: 0.5, reachM: 1.5, arcRad: (90 * Math.PI) / 180, pushMs: 7.5 },
-  // the sandbox's club: the longest reach, and a throw
-  [MeleeMove.SHOVEL]: { swingS: 0.5, hitAt: 0.5, reachM: 2.1, arcRad: (120 * Math.PI) / 180, pushMs: 10 },
+  [MeleeMove.KICK]: { swingS: 0.45, hitAt: 0.5, reachM: 1.5, arcRad: (90 * Math.PI) / 180, pushMs: 7.5, hp: 20 },
+  // the sandbox's club: the longest reach, and a throw; three blows down a Halmgubbe at Normal
+  [MeleeMove.SHOVEL]: { swingS: 0.5, hitAt: 0.5, reachM: 2.1, arcRad: (120 * Math.PI) / 180, pushMs: 10, hp: 35 },
 };
 
 /** a second shove on the same person within this long (s) knocks them over */

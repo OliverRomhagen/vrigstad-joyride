@@ -133,30 +133,6 @@ export function crashCars<C extends Crashable>(
   return hits;
 }
 
-export interface Spot {
-  x: number;
-  z: number;
-}
-
-/** Where a knocked-out player comes to: the nearest safehouse, if one is nearer than home. */
-export function wakeSpot<S extends Spot & { kind: string }>(
-  x: number,
-  z: number,
-  home: Spot,
-  places: readonly S[],
-): S | Spot {
-  let spot: S | Spot = home,
-    best = Math.hypot(x - home.x, z - home.z);
-  for (const p of places) {
-    const d = Math.hypot(x - p.x, z - p.z);
-    if (p.kind === 'safe' && d < best) {
-      best = d;
-      spot = p;
-    }
-  }
-  return spot;
-}
-
 /** The dev console's `god [on|off]`: on its own it flips. Switching it on fills the health up too. */
 export function registerHealthCommands(commands: Pick<Commands, 'register'>, h: Health, drawHealth: () => void): void {
   commands.register(

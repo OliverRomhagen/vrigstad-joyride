@@ -2,7 +2,7 @@
 // Moved from src/game/main.ts (#177); main.ts passes in what the cats read from the rest of the game. Plain data and rules:
 // render/cat-meshes.ts draws them (#49).
 import { clampInside, insideBounds } from '#world/bounds';
-import { BUILDING_CELL_M as BC, type BuildingIndex } from '#world/buildings';
+import type { BuildingIndex } from '#world/buildings';
 import type { WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { pointInPolygon as inPoly } from '#world/polygon';
@@ -751,15 +751,13 @@ export class CatColony {
 
   // a spot just outside a random wall of a house in the cell around (x, z)
   private spawn(T: Point, minD: number) {
-    const { grid: bGrid, footprints: bPolys } = this.g.buildings,
+    const { footprints: bPolys } = this.g.buildings,
       { inWater, bounds } = this.g,
       rnd = this.rnd;
     for (let t = 0; t < 10; t++) {
       const ang = rnd() * Math.PI * 2,
         dist = minD + rnd() * (CAT_NEAR - minD),
-        l = bGrid.get(
-          Math.floor((T.x + Math.sin(ang) * dist) / BC) + ',' + Math.floor((T.z + Math.cos(ang) * dist) / BC),
-        );
+        l = this.g.buildings.footprintsAt(T.x + Math.sin(ang) * dist, T.z + Math.cos(ang) * dist);
       if (!l) continue;
       const p = bPolys[this.pick(l)].p,
         i = Math.floor((rnd() * p.length) / 2) * 2,

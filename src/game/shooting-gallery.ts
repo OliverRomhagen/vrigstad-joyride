@@ -21,6 +21,7 @@ import {
   hitBoard,
   isLit,
   newRound,
+  offGrounds,
   offRange,
   PROGRAM_1_RECORD,
   PROGRAM_1_SEED,
@@ -100,6 +101,7 @@ export interface GalleryRange {
   readonly world: Pick<PhysicsWorld, 'isLoose' | 'propPose'> | null;
   lightBoard(k: number, on: boolean): void;
   wipeBoards(): void;
+  raiseFlag(up: boolean): void;
 }
 
 /** What a round reads from the rest of the game. */
@@ -111,10 +113,9 @@ export interface ShootingGalleryDeps {
   toast(msg: string, secs?: number, cls?: string): void;
   /** the range's boards, once Rapier has built them; null until then */
   range(): GalleryRange | null;
-  /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends */
   /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends; practice lends one you pick */
   weapons: { lend(): void; giveBack(): void; borrow(weapon: string): boolean; putBack(): void };
-  /** practice is over, by `practice off`, leaving the range or Gripen!: the skjutbanan mode ends with it */
+  /** practice is over, by `practice off`, leaving the range, getting into a car or Gripen!: the skjutbanan mode ends with it */
   practiceEnded(): void;
   records: Pick<RecordsStore, 'offer' | 'best'>;
   rnd: Rnd; // the end lines' own stream
@@ -144,6 +145,7 @@ export class ShootingGallery {
   private isPractising = false; // a weapon of the range's is lent to you (`practice`), until you leave it
   private hasLent = false; // this round lent you its pickadoll, to give back as it ends or as you take a gun from the table
   private isWaiting = false; // `gallery` ran before Rapier had built the range: the round starts once it has
+  private isFlagUp = false; // the range's red flag, up while a round runs, as on a real range while shooting is on
   private readonly litByBoard: boolean[] = new Array(BOARD_COUNT).fill(false);
   private shownBeat = -1;
   private shownTime = '';
@@ -296,13 +298,19 @@ export class ShootingGallery {
       if (why) this.g.toast(why.text, 2);
       else this.begin();
     }
+    const hadRound = !!this.round;
     this.stepRound(dt);
     // the round first, so leaving the range gives back what it lent before practice takes its own
     const { game, player } = this.g;
-    // Gripen! says it; walking off and the police coming each have their line
-    if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || offRange(player.x, player.z))) {
+    // a round that ended this step said so: its void line isn't covered by practice's
+    const isRoundJustOver = hadRound && !this.round;
+    // Gripen! says it; walking off and the police coming each have their line, and getting into a car is walking off:
+    // practice is on foot, as the command is, or the range's guns would drive all over its wide grounds
+    const isLeaving = game.inCar || offGrounds(player.x, player.z);
+    if (this.isPractising && (game.titleCardT > 0 || this.g.stars > 0 || isLeaving)) {
       this.endPractice();
-      if (!game.titleCardT) this.g.toast(this.g.stars > 0 ? PRACTICE_WANTED_LINE : PRACTICE_END_LINE, PRACTICE_TOAST_S);
+      if (!game.titleCardT && !isRoundJustOver)
+        this.g.toast(this.g.stars > 0 ? PRACTICE_WANTED_LINE : PRACTICE_END_LINE, PRACTICE_TOAST_S);
     }
   }
 
@@ -341,10 +349,10 @@ export class ShootingGallery {
   /**
    * A shot met the range target that is prop `prop`, at (x, y, z): a standing board scores by the ring it met and how far
    * from you, twice if lit, rings, and its points pop off it. Whether it scored, so the shot knocks the board down
-   * whatever the weapon (it stands again by itself, and scores nothing until it has). `weapon` fired the shot: one other
-   * than the pickadoll scores, but the round then sets no best.
+   * whatever the weapon (it stands again by itself, and scores nothing until it has). `isForBest` when the gun that fired
+   * it can set a best (countsForBest): another gun scores, but the round then sets no best.
    */
-  hit(prop: number, x: number, y: number, z: number, weapon: WeaponId): boolean {
+  hit(prop: number, x: number, y: number, z: number, isForBest: boolean): boolean {
     const r = this.round,
       range = r ? this.g.range() : null,
       world = range?.world,
@@ -358,7 +366,7 @@ export class ShootingGallery {
     const { player } = this.g,
       ring = ringPoints(_v.x - rings.xM, _v.y - rings.yM, rings.sizeM),
       wasLit = isLit(r, board),
-      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), weapon); // from where you stand as it lands
+      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), isForBest); // from where you stand as it lands
     if (!points) return false;
     this.float(wasLit ? `+${points} ${LIT_LABEL}` : `+${points}`, x, y, z);
     this.g.chime();
@@ -369,6 +377,10 @@ export class ShootingGallery {
   draw() {
     const range = this.g.range(),
       r = this.round;
+    if (range && this.isFlagUp !== !!r) {
+      this.isFlagUp = !!r;
+      range.raiseFlag(this.isFlagUp);
+    }
     if (range)
       for (let k = 0; k < this.litByBoard.length; k++) {
         const on = !!r && isLit(r, k);
@@ -451,6 +463,19 @@ export class ShootingGallery {
     mark.append(label, svg);
     underDialogs(stage, mark);
     return mark;
+  }
+
+  /** whether a weapon of the range's is lent to you (`practice`): the arena ends it before lending its own */
+  get practising() {
+    return this.isPractising;
+  }
+
+  /** Ends a round running or waiting for the range, with what it lent back: the arena does, before it lends its own. */
+  stopRound() {
+    this.isWaiting = false;
+    if (!this.round) return;
+    this.end();
+    this.g.music.stop();
   }
 
   /**

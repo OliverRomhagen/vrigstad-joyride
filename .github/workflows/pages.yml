@@ -91,7 +91,8 @@ jobs:
           # the commit the smoke tests passed on; a workflow_run checks out main's tip by default, which may be newer
           ref: ${{ needs.newest.outputs.sha }}
       # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270), so a wiki
-      # package that fails to install stops the deploy as well: only a wiki that fails to build is left out, below
+      # package that fails to install stops the deploy as well. The deploy is all or nothing: since #2270 the wiki is part of
+      # the one build below, so a wiki that fails to build stops the whole deploy too
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
         with:
           runtime: node@lts

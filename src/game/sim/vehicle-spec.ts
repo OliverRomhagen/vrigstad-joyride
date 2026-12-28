@@ -192,7 +192,9 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     roofM: 0,
     roofRearM: 0,
     roofFrontM: 0,
-    handling: { wheelbaseM: 0.28, rearAxleM: 0.14, steerResponseS: 0.04, throttleResponseS: 0.06 },
+    // latMaxMs2: about 4 g where a road car holds 1.4, so it turns on a few of its own lengths, as an RC buggy does: at
+    // the road cars' figure a 10 m/s turn took a 7 m radius, fifteen times its length
+    handling: { wheelbaseM: 0.28, rearAxleM: 0.14, steerResponseS: 0.04, throttleResponseS: 0.06, latMaxMs2: 40 },
     suspension: {
       freqHz: 3.2,
       damping: 0.4,
