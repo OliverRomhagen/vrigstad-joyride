@@ -9,6 +9,7 @@ import {
   onDonutLot,
   stepDonuts,
 } from '#game/sim/donuts';
+import { segmentDistance } from '#world/polygon';
 import data from '../../../../data/vrigstad.json';
 
 const car = { h: 0, drift: 1, boost: 0, dmg: 0 };
@@ -98,5 +99,11 @@ describe('onDonutLot', () => {
 
 it('stands the raggare clear of where you drift', () => {
   const lot = data.pa.find(p => p.i === DONUT_LOT_ID)!.p;
-  expect(onDonutLot(lot, DONUT_RAGGARE.x, DONUT_RAGGARE.z)).toBe(false);
+  const { x, z } = DONUT_RAGGARE,
+    carReach = DONUT_LOT_MARGIN_M + 2.7; // half the longest car
+  expect(onDonutLot(lot, x, z)).toBe(false);
+  for (let i = 0; i < lot.length; i += 2) {
+    const j = (i + 2) % lot.length;
+    expect(segmentDistance(x, z, lot[i]!, lot[i + 1]!, lot[j]!, lot[j + 1]!)).toBeGreaterThan(carReach);
+  }
 });

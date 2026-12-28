@@ -7,7 +7,7 @@ import { pointInPolygon, segmentDistance } from '#world/polygon';
 /** the car park by the pharmacy (OSM way id, `pa` in the data), where you start and where the raggare stands (m, rad) */
 export const DONUT_LOT_ID = 66872631;
 export const DONUT_START = { x: -549, z: -45, h: 0.44 };
-export const DONUT_RAGGARE = { x: -522, z: -53.5, h: -1.15 };
+export const DONUT_RAGGARE = { x: -520.2, z: -52.7, h: -1.15 };
 /** how far outside the car park the middle of the car may be before the combo breaks (m) */
 export const DONUT_LOT_MARGIN_M = 3;
 
