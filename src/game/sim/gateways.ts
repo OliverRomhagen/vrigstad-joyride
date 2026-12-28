@@ -5,7 +5,7 @@
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
 import { HOME } from '#game/player';
-import { PAVILION } from './shooting-range';
+import { ACROSS_HEADING, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
 export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan', SKJUTBANAN: 'skjutbanan' } as const;
@@ -142,15 +142,14 @@ export function hagabananSite(start: { x: number; z: number; h: number }): Gatew
 const PAVILION_FRONT_M = 1.5;
 
 /**
- * Skjutbanan's gateway: in front of the pavilion at the west end of the firing line, facing east along it, so leaving
+ * Skjutbanan's gateway: in front of the pavilion at the right-hand end of the firing line, facing along it, so leaving
  * puts you a step towards the lanes. Clear of the round's spot on the firing line, so E there still starts a round.
  */
 export function skjutbananSite(): GatewaySite {
   return {
     gateway: gatewayById(GatewayId.SKJUTBANAN)!,
-    x: PAVILION.x,
-    z: PAVILION.z + PAVILION.depthM / 2 + PAVILION_FRONT_M,
-    h: Math.PI / 2,
+    ...rangeAt(PAVILION.acrossM, PAVILION.downM + PAVILION.depthM / 2 + PAVILION_FRONT_M),
+    h: ACROSS_HEADING,
   };
 }
 

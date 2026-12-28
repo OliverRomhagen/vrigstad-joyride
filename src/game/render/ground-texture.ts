@@ -2,12 +2,25 @@
 // terrain wears and the minimap shows. The trees' shadows are baked in once they are placed.
 // Moved from src/game/main.ts (#177).
 import * as THREE from 'three';
+import {
+  BANK,
+  CLEARING,
+  PARKING,
+  PIT_FLOOR,
+  rangeAt,
+  rangeRectCorners,
+  TRACK,
+  TRACK_WIDTH_M,
+  TRAMPLED,
+  WORN_PATHS,
+} from '#game/sim/shooting-range';
 import { alongEdge } from '#world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '#world/buildings';
 import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '#world/data';
 import { DEPA_GRAVEL } from '#world/hagabanan-layout';
 import { polygonArea as polyArea } from '#world/polygon';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
+import { hashInts } from '#world/random';
 import { SOFTNESS } from '#world/roads';
 import { type ShoreLayout, STRETCH_M } from '#world/shore';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '#world/water-shapes';
@@ -25,6 +38,11 @@ const WATER_PAINT = '#4d7774',
   LAKE_BANK_PAINT_M = 8, // earth inside a lake's mapped shore (m)
   SHORE_BAND_M = 2.6; // the sand or gravel band along a shore stretch (m)
 const DEPA_GRAVEL_PAINT = '#a39a88'; // Hagabanan's depå (#117); the map paints it in its own palette's gravel
+const RANGE_GRAVEL_PAINT = '#a89f8c', // the shooting range's track, parking and markers' pit: worn gravel, a little lighter than the depå's
+  RANGE_CLEARING_PAINT = '#93b77d', // its clearing in the forest: mown grass, as the land's grass
+  RANGE_WORN_RGB = '150,132,98', // the earth its footpaths and firing line are worn down to
+  RANGE_CLEARING_EDGE_M = 5, // how far the clearing's grass fades into the forest's floor (m)
+  RANGE_PATH_WOBBLE_M = 0.35; // how far a worn path strays off the smooth line through its points (m)
 // each road class's asphalt or gravel, from primary to path
 // the road under each ribbon, by its surface (surfaceOf, #399), a shade lighter than the ribbon: one asphalt for every
 // car road, so the paint shows no step at a junction either. The minimap reads the same canvas.
@@ -181,6 +199,66 @@ export class GroundTexture {
         ctx.fillStyle = DEPA_GRAVEL_PAINT;
         ctx.fillRect((gx0 - x0) * K, (gz0 - z0) * K, (gx1 - gx0) * K, (gz1 - gz0) * K);
       }
+      // the shooting range (src/game/sim/shooting-range.ts): its clearing's grass over the forest's floor, fading out at
+      // its edge, then the gravel of the cart track, the parking behind the firing line, and the markers' pit's floor
+      ctx.fillStyle = ctx.shadowColor = RANGE_CLEARING_PAINT;
+      ctx.shadowBlur = RANGE_CLEARING_EDGE_M * K;
+      for (const r of CLEARING) {
+        ctx.beginPath();
+        trace(rangeRectCorners(r), true);
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = 'transparent';
+      // the ground worn bare where the shooters stand, soft at its edges, and the footpaths: a faint wide stroke under a
+      // core that comes and goes along it, as grass wears through in patches
+      ctx.fillStyle = ctx.shadowColor = `rgba(${RANGE_WORN_RGB},.4)`;
+      ctx.shadowBlur = 1.5 * K;
+      ctx.beginPath();
+      trace(rangeRectCorners(TRAMPLED), true);
+      ctx.fill();
+      // the backstop's face, where the shots go in, bare earth up from its foot, soft at its edges
+      ctx.fillStyle = ctx.shadowColor = `rgba(${RANGE_WORN_RGB},.75)`;
+      ctx.shadowBlur = 2 * K;
+      ctx.beginPath();
+      trace(
+        rangeRectCorners({
+          acrossFromM: BANK.acrossM - BANK.widthM / 2,
+          acrossToM: BANK.acrossM + BANK.widthM / 2,
+          downFromM: BANK.downM - BANK.depthM / 2 - BANK.flankDownM * 0.8,
+          downToM: BANK.downM,
+        }),
+        true,
+      );
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = 'transparent';
+      WORN_PATHS.forEach(({ points, widthM }, seed) => {
+        const line = wornLine(points, seed);
+        ctx.strokeStyle = `rgba(${RANGE_WORN_RGB},.3)`;
+        ctx.lineWidth = (widthM + 1.2) * K;
+        ctx.beginPath();
+        trace(line);
+        ctx.stroke();
+        for (let i = 0; i + 3 < line.length; i += 2) {
+          const j = i / 2;
+          ctx.strokeStyle = `rgba(${RANGE_WORN_RGB},${(0.5 + 0.4 * hashInts(seed, j)).toFixed(2)})`;
+          ctx.lineWidth = widthM * (0.75 + 0.45 * hashInts(j, seed + 17)) * K;
+          ctx.beginPath();
+          trace(line.slice(i, i + 4));
+          ctx.stroke();
+        }
+      });
+      ctx.fillStyle = ctx.strokeStyle = RANGE_GRAVEL_PAINT;
+      ctx.lineWidth = TRACK_WIDTH_M * K;
+      ctx.beginPath();
+      trace([...TRACK]);
+      ctx.stroke();
+      for (const r of [PARKING, PIT_FLOOR]) {
+        ctx.beginPath();
+        trace(rangeRectCorners(r), true);
+        ctx.fill();
+      }
       // Hagabanan's track (#117): the apron's earth either side of the dirt, in the mesh's colours, under the roads (they
       // don't reach it). In the game the mesh covers it; it shows on the minimap
       for (const t of D.rc ?? [])
@@ -279,4 +357,38 @@ export class GroundTexture {
     ctx.globalAlpha = 1;
     this.texture.needsUpdate = true;
   }
+}
+
+/**
+ * A worn path's line in the world (flat x, z, ...), about a metre a point: a Catmull-Rom curve through its points in the
+ * range's frame, straying a little to each side of it, slowly, as a path walked round tussocks and stones does.
+ */
+function wornLine(points: readonly (readonly [number, number])[], seed: number) {
+  const curve: [number, number][] = [],
+    last = points.length - 1;
+  for (let i = 0; i < last; i++) {
+    const p0 = points[Math.max(i - 1, 0)],
+      p1 = points[i],
+      p2 = points[i + 1],
+      p3 = points[Math.min(i + 2, last)],
+      n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1])));
+    for (let k = 0; k < n; k++) {
+      const t = k / n,
+        at = (a: number, b: number, c: number, d: number) =>
+          0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+      curve.push([at(p0[0], p1[0], p2[0], p3[0]), at(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  curve.push([points[last][0], points[last][1]]);
+  return curve.flatMap(([a, d], j) => {
+    const [pa, pd] = curve[Math.max(j - 1, 0)],
+      [na, nd] = curve[Math.min(j + 1, curve.length - 1)],
+      len = Math.hypot(na - pa, nd - pd) || 1,
+      // the ends stay put, where a path meets a door or the parking
+      fade = Math.min(1, j / 3, (curve.length - 1 - j) / 3),
+      off =
+        fade * RANGE_PATH_WOBBLE_M * (0.6 * Math.sin(j * 0.31 + seed * 2.1) + 0.4 * Math.sin(j * 0.83 + seed * 5.3)),
+      w = rangeAt(a + (-(nd - pd) / len) * off, d + ((na - pa) / len) * off);
+    return [w.x, w.z];
+  });
 }
