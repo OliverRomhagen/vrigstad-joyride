@@ -33,7 +33,7 @@ const world = (
 });
 
 describe('homing', () => {
-  it('comes with the super scope’s aerial: the Guldärtpuffran’s, and any build with it', () => {
+  it('comes with the super scope: the Guldärtpuffran’s, and any build with it', () => {
     expect(gunTraits(GUN_BUILDS[WeaponId.GULDARTPUFFRA]).homing).toEqual(SPEC);
     expect(WEAPONS.filter(w => gunTraits(GUN_BUILDS[w.id]).homing).map(w => w.id)).toEqual([WeaponId.GULDARTPUFFRA]);
     const pistol = GUN_BUILDS[WeaponId.ARTPUFFRA]!;

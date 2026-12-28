@@ -159,9 +159,9 @@ export const SETTINGS = {
     label: 'Grain amount',
     help: 'How strong the film grain is, from barely there to heavy.',
     group: SETTING_GROUPS.GRAPHICS,
-    default: 0.5, // × full strength: seen only if you look for it, there to hold the picture together; at 0.3 it was a level of
-    // brightness out of 255, which nobody sees
-    min: 0.2, // below it the grain can't be seen at all
+    default: 0.25, // × full strength: barely there, to tie the picture together rather than show as grain; halved from
+    // 0.5, which still read as grain. #2175 found 0.3 moved a pixel by about one level of brightness out of 255
+    min: 0.2, // the faintest the slider offers: on mid-grey it still moves over half the pixels, by up to 3 levels out of 255
     max: 1,
     step: 0.05,
     format: amount => `${Math.round(amount * 100)}%`,

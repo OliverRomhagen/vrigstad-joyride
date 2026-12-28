@@ -1,26 +1,49 @@
-// The ring course on screen (#2068, lab rc): while you fly the RC plane, a plate with the run's clock, the ring you're
-// at and the penalties, the best and the par; a mark over the next ring, or an arrow at the screen's edge towards it
+// An RC toy's challenge on screen (#2068, lab rc): while one is on (the plane's rings, the car's gates, the helicopter's
+// delivery round), a plate with the run's clock, where you are in it (the ring or gate and the lap, or the parcel) and
+// the penalties, the best and the par; a mark over the next ring, or an arrow at the screen's edge towards it
 // when it's out of sight; and at the finish a panel with the total against the best and the par. What matters is said
-// in a live region too: the start, a miss, the finish. Its elements are made here, only with the lab on. Page code: it
-// uses the DOM and the camera.
+// in a live region too: the start, a miss, a parcel taken and delivered, the finish. Its elements are made here, only
+// with the lab on. Page code: it uses the DOM and the camera.
 import * as THREE from 'three';
+import type { DeliveryRun, RoundResult } from './delivery-run';
+import { RoundEvent } from './delivery-run';
 import type { RingRun, RunResult } from './ring-run';
 import { RunEvent } from './ring-run';
-import { MISS_PENALTY_S } from './sim/ring-course';
+import { type DeliveryWorld, dropSurfaceY, PARCEL_M } from './sim/delivery';
+import { GateLook, gateAt, gateCount, MISS_PENALTY_S, type RingCourse } from './sim/ring-course';
 
 /** What the ring course's HUD draws into and reads. */
 export interface RingCourseHudDeps {
   stage: HTMLElement; // the finish panel, the mark and the live region go in it, over the canvas
   tr: HTMLElement; // the plate goes at the top of the top-right column, over the health
-  run: Pick<RingRun, 'flying' | 'state' | 'course' | 'result'>;
+  /** the challenge that is on, of those there are, or null: one HUD for them all, as its elements have ids */
+  run(): HudRun | null;
   camera: THREE.Camera; // the mark goes where the next ring is on screen
-  groundAt(x: number, z: number): number;
 }
+
+/** A challenge as its HUD draws it, whatever its rules: a course's run (ringHud) or a delivery round's (deliveryHud). */
+export interface HudRun {
+  readonly flying: boolean;
+  readonly started: boolean;
+  readonly clockS: number;
+  readonly penaltyS: number;
+  readonly bestS: number | null;
+  readonly parS: number;
+  /** goes up whenever `line()` would say something else: read every frame, so the line is made only then */
+  readonly step: number;
+  /** the plate's line under the clock: where you are in it */
+  line(): string;
+  /** where its mark points down at (heights above sea level) into `out`, and the mark's label; null for none */
+  markAt(out: THREE.Vector3): string | null;
+}
+
+/** What the finish panel and the live region say of a finished run: its lines, shown and in words. */
+type FinishLines = ReturnType<typeof finishLines>;
 
 /** s the finish panel stays up, unless the next run starts first */
 const FINISH_SHOWN_S = 7;
-/** m over a ring's centre its mark points down from: just over the top of a 3 m hoop */
-const MARK_ABOVE_M = 3.8;
+/** m over the top of a ring (or a parcel, or a drop) its mark points down from: just over a hoop, or a gate's cones */
+const MARK_ABOVE_M = 0.8;
 /** how far in from the screen's edge the arrow to a ring out of sight sits (px): clear of the edge, its chevron whole */
 const EDGE_INSET_PX = 28;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -55,9 +78,12 @@ interface TimeWords {
 const SHOWN: TimeWords = { time: stopwatchText, diff: s => `${s.toFixed(1)} s` },
   SPOKEN: TimeWords = { time: spokenTime, diff: spokenTime };
 
+/** What a course's rings are called: hoops are rings, cones on the ground are gates. */
+export const gateWord = (course: Pick<RingCourse, 'look'>) => (course.look === GateLook.CONES ? 'gate' : 'ring');
+
 /** What the finish panel and the live region say of a run: its total, its misses, and how it stands to the best and par. */
-export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN) {
-  const missed = r.missed === 0 ? 'No ring missed' : `${r.missed} missed · +${w.diff(r.penaltyS)}`,
+export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN, word = 'ring') {
+  const missed = r.missed === 0 ? `No ${word} missed` : `${r.missed} missed · +${w.diff(r.penaltyS)}`,
     best = r.isRecord
       ? r.bestBeforeS === null
         ? 'Your first time: kept as your best'
@@ -69,6 +95,7 @@ export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN) {
         : `${w.diff(r.totalS - r.parS)} over par (${w.time(r.parS)})`;
   return {
     total: w.time(r.totalS),
+    laps: r.lapsS.length ? 'Laps ' + r.lapsS.map(l => w.time(l)).join(' · ') : '',
     missed,
     best,
     par,
@@ -88,9 +115,10 @@ export class RingCourseHud {
   private readonly panel: HTMLElement;
   private readonly said: HTMLElement;
   // what the plate was last written for, and what is shown: each written only when it changes
+  private shownRun: HudRun | null = null;
   private shownStarted = false;
   private shownTenths = -1;
-  private shownNext = -1;
+  private shownStep = -1;
   private shownPenaltyS = -1;
   private shownBestS: number | null = -1;
   private panelUntilS = 0;
@@ -108,7 +136,7 @@ export class RingCourseHud {
     this.plate = el('div', 'plate');
     this.plate.id = 'rings';
     this.plate.setAttribute('role', 'group');
-    this.plate.setAttribute('aria-label', 'Ring course');
+    this.plate.setAttribute('aria-label', 'Course');
     this.plate.hidden = true;
     this.time = el('b', 'time');
     this.time.setAttribute('role', 'timer');
@@ -167,84 +195,84 @@ export class RingCourseHud {
     this.h = this.g.stage.clientHeight;
   };
 
-  /** A run's event as it happens, at frame time `nowS` (s): `ring` the ring passed or missed. */
-  heard(event: RunEvent, ring: number, nowS: number) {
-    const n = this.g.run.course.rings.length;
-    if (event === RunEvent.STARTED) {
-      this.panelUntilS = 0;
-      this.say(`Ring course started: ${n} rings against the clock`);
-    } else if (event === RunEvent.MISSED) this.say(`Missed ring ${ring + 1}: plus ${MISS_PENALTY_S} seconds`);
-    // the toys' own toast says why (a crash, out of range), and the plate goes: said, not shown over it
-    else if (event === RunEvent.ENDED) this.say('Ring course run over');
-    else if (event === RunEvent.FINISHED) {
-      const r = this.g.run.result;
-      if (!r) return;
-      this.drawPanel(finishLines(r));
-      this.panelUntilS = nowS + FINISH_SHOWN_S;
-      const l = finishLines(r, SPOKEN);
-      this.say(['Finished in ' + l.total, l.missed, l.best, l.par, l.unsaved].filter(Boolean).join('. '));
-    }
+  /** A run started: the last one's finish panel goes, and `text` is said. */
+  started(text: string) {
+    this.panelUntilS = 0;
+    this.say(text);
+  }
+
+  /** Says `text` in the live region, as a miss or a run's end. */
+  say(text: string) {
+    this.said.textContent = text;
+  }
+
+  /** A run finished at frame time `nowS` (s): its panel shows for a while, and its lines are said. */
+  finished(shown: FinishLines, spoken: FinishLines, nowS: number) {
+    this.drawPanel(shown);
+    this.panelUntilS = nowS + FINISH_SHOWN_S;
+    this.say(
+      ['Finished in ' + spoken.total, spoken.laps, spoken.missed, spoken.best, spoken.par, spoken.unsaved]
+        .filter(Boolean)
+        .join('. '),
+    );
   }
 
   /** Each frame, at frame time `nowS` (s): the plate, the mark and the panel, written only when they change. */
   update(nowS: number) {
-    const { run } = this.g,
+    const run = this.g.run(),
       panelShown = nowS < this.panelUntilS;
     setHidden(this.panel, !panelShown);
-    setHidden(this.plate, !run.flying);
-    if (!run.flying) {
+    setHidden(this.plate, !run?.flying);
+    if (!run?.flying) {
       this.showMark(false);
       return;
     }
-    this.drawPlate();
-    this.drawMark();
+    this.drawPlate(run);
+    this.drawMark(run);
   }
 
   private showMark(shown: boolean) {
     setHidden(this.mark, !shown);
   }
 
-  private say(text: string) {
-    this.said.textContent = text;
-  }
-
-  private drawPlate() {
-    const { state: s, course } = this.g.run,
-      n = course.rings.length,
-      tenths = Math.floor(s.clockS * 10);
+  private drawPlate(run: HudRun) {
+    const tenths = Math.floor(run.clockS * 10);
     if (
-      s.started === this.shownStarted &&
+      run === this.shownRun &&
+      run.started === this.shownStarted &&
       tenths === this.shownTenths &&
-      s.next === this.shownNext &&
-      s.penaltyS === this.shownPenaltyS &&
-      s.bestS === this.shownBestS
+      run.step === this.shownStep &&
+      run.penaltyS === this.shownPenaltyS &&
+      run.bestS === this.shownBestS
     )
       return;
-    if (tenths !== this.shownTenths) this.time.textContent = stopwatchText(s.clockS);
-    this.shownStarted = s.started;
+    if (tenths !== this.shownTenths || run !== this.shownRun) this.time.textContent = stopwatchText(run.clockS);
+    if (run.step !== this.shownStep || run.started !== this.shownStarted || run !== this.shownRun)
+      this.at.textContent = run.line();
+    if (run.penaltyS !== this.shownPenaltyS || run !== this.shownRun)
+      this.penalty.textContent = run.penaltyS > 0 ? ` · +${run.penaltyS} s` : '';
+    if (run.bestS !== this.shownBestS || run !== this.shownRun)
+      this.best.textContent =
+        (run.bestS === null ? '' : `best ${stopwatchText(run.bestS)} · `) + `par ${stopwatchText(run.parS)}`;
+    this.shownRun = run;
+    this.shownStarted = run.started;
     this.shownTenths = tenths;
-    this.shownNext = s.next;
-    this.shownPenaltyS = s.penaltyS;
-    this.shownBestS = s.bestS;
-    this.at.textContent = s.started ? `Ring ${Math.min(s.next + 1, n)} of ${n}` : 'Fly through ring 1 to start';
-    this.penalty.textContent = s.penaltyS > 0 ? ` · +${s.penaltyS} s` : '';
-    this.best.textContent =
-      (s.bestS === null ? '' : `best ${stopwatchText(s.bestS)} · `) + `par ${stopwatchText(course.parTimeS)}`;
+    this.shownStep = run.step;
+    this.shownPenaltyS = run.penaltyS;
+    this.shownBestS = run.bestS;
   }
 
-  // the next ring's number over an arrow pointing down at it while it's in view; out of view, only the arrow, at the
-  // screen's edge on the line from its middle towards the ring, pointing the way to turn
-  private drawMark() {
-    const { run, camera, groundAt } = this.g,
-      s = run.state,
-      ring = run.course.rings[s.next];
-    if (!ring) {
+  // the next target's label over an arrow pointing down at it while it's in view; out of view, only the arrow, at the
+  // screen's edge on the line from its middle towards it, pointing the way to turn
+  private drawMark(run: HudRun) {
+    const label = run.markAt(_v);
+    if (label === null) {
       this.showMark(false);
       return;
     }
-    const label = s.started ? String(s.next + 1) : 'Start';
     if (this.markLabel.textContent !== label) this.markLabel.textContent = label;
-    _v.set(ring.x, groundAt(ring.x, ring.z) + ring.y + MARK_ABOVE_M, ring.z).project(camera);
+    _v.y += MARK_ABOVE_M;
+    _v.project(this.g.camera);
     // behind the camera the projection comes out mirrored: turned back, the arrow points the way to turn
     const isBehind = _v.z > 1,
       x = isBehind ? -_v.x : _v.x,
@@ -270,7 +298,7 @@ export class RingCourseHud {
   }
 
   // the finish panel's lines, built as nodes (no HTML from strings)
-  private drawPanel(l: ReturnType<typeof finishLines>) {
+  private drawPanel(l: FinishLines) {
     const doc = this.panel.ownerDocument,
       line = (tag: 'p' | 'b' | 'small', text: string, cls = '') => {
         const e = doc.createElement(tag);
@@ -281,12 +309,139 @@ export class RingCourseHud {
       parts = [
         line('p', 'Finished', 'title'),
         line('b', l.total, 'total'),
+        ...(l.laps ? [line('p', l.laps)] : []),
         line('p', l.missed),
         line('p', l.best),
         line('p', l.par),
       ];
     if (l.unsaved) parts.push(line('small', l.unsaved));
     this.panel.replaceChildren(...parts);
+  }
+}
+
+/**
+ * A course's run as the HUD draws it: the ring or gate you're at, and the lap on a course with laps. `groundAt` gives
+ * a ring's height. Its events are said with ringHeard.
+ */
+export function ringHud(run: RingRun, groundAt: (x: number, z: number) => number): HudRun {
+  const { course, state: s } = run,
+    n = course.rings.length,
+    word = gateWord(course),
+    Word = word[0]!.toUpperCase() + word.slice(1);
+  return {
+    get flying() {
+      return run.flying;
+    },
+    get started() {
+      return s.started;
+    },
+    get clockS() {
+      return s.clockS;
+    },
+    get penaltyS() {
+      return s.penaltyS;
+    },
+    get bestS() {
+      return s.bestS;
+    },
+    parS: course.parTimeS,
+    get step() {
+      return s.next;
+    },
+    line: () =>
+      !s.started
+        ? `${course.look === GateLook.CONES ? 'Drive' : 'Fly'} through ${word} 1 to start`
+        : course.laps
+          ? s.next >= gateCount(course) - 1
+            ? `Lap ${course.laps} of ${course.laps} · ${word} 1 to finish`
+            : `Lap ${Math.floor(s.next / n) + 1} of ${course.laps} · ${Word} ${(s.next % n) + 1} of ${n}`
+          : `${Word} ${Math.min(s.next + 1, n)} of ${n}`,
+    markAt: out => {
+      const r = gateAt(course, s.next);
+      if (!r) return null;
+      out.set(r.x, groundAt(r.x, r.z) + r.y + r.radiusM, r.z);
+      return s.started ? String((s.next % n) + 1) : 'Start';
+    },
+  };
+}
+
+/** Says a course's event on `hud`, at frame time `nowS` (s): `ring` the ring passed or missed. */
+export function ringHeard(hud: RingCourseHud, run: RingRun, event: RunEvent, ring: number, nowS: number) {
+  const { course } = run,
+    word = gateWord(course),
+    n = course.rings.length;
+  if (event === RunEvent.STARTED)
+    hud.started(`${course.name} started: ${n} ${word}s${course.laps ? `, ${course.laps} laps` : ''} against the clock`);
+  else if (event === RunEvent.MISSED) hud.say(`Missed ${word} ${(ring % n) + 1}: plus ${MISS_PENALTY_S} seconds`);
+  // the toys' own toast says why (a crash, out of range), and the plate goes: said, not shown over it
+  else if (event === RunEvent.ENDED) hud.say(`${course.name}: run over`);
+  else if (event === RunEvent.FINISHED && run.result)
+    hud.finished(finishLines(run.result, SHOWN, word), finishLines(run.result, SPOKEN, word), nowS);
+}
+
+/**
+ * A delivery round as the HUD draws it: the parcel to take or where it goes, its mark over the waiting parcel or the
+ * drop. Its events are said with deliveryHeard.
+ */
+export function deliveryHud(run: DeliveryRun, w: DeliveryWorld): HudRun {
+  const { round, state: s } = run;
+  return {
+    get flying() {
+      return run.flying;
+    },
+    get started() {
+      return s.started;
+    },
+    get clockS() {
+      return s.clockS;
+    },
+    penaltyS: 0,
+    get bestS() {
+      return s.bestS;
+    },
+    parS: round.parTimeS,
+    get step() {
+      return s.next * 2 + (s.carrying ? 1 : 0);
+    },
+    line: () => {
+      const d = round.drops[s.next];
+      if (!d) return '';
+      const of = `Parcel ${s.next + 1} of ${round.drops.length}`;
+      return s.carrying ? `${of}: set it down on ${d.to}` : `${of}: hover low over it to take it`;
+    },
+    markAt: out => {
+      const d = round.drops[s.next];
+      if (!d) return null;
+      if (s.carrying) out.set(d.x, dropSurfaceY(d, w), d.z);
+      else out.set(round.pickup.x, w.groundAt(round.pickup.x, round.pickup.z) + PARCEL_M, round.pickup.z);
+      return s.carrying ? 'Drop' : String(s.next + 1);
+    },
+  };
+}
+
+/** What the finish panel and the live region say of a finished round, as finishLines does a course's. */
+function roundLines(r: Readonly<RoundResult>, w: TimeWords) {
+  return finishLines({ ...r, clockS: r.totalS, penaltyS: 0, missed: 0, lapsS: [] }, w, 'parcel');
+}
+
+/** What a toast says when the parcel broke, for sighted players as for screen readers: the round's one penalty. */
+export const PARCEL_BROKE_LINE = 'The parcel broke: a new one waits by Lillebror';
+
+/** Says a delivery round's event on `hud`, at frame time `nowS` (s): `drop` the drop it was at (0-based). */
+export function deliveryHeard(hud: RingCourseHud, run: DeliveryRun, event: RoundEvent, drop: number, nowS: number) {
+  const { round } = run,
+    d = round.drops[drop];
+  if (event === RoundEvent.STARTED)
+    hud.started(`${round.name} started: ${round.drops.length} parcels against the clock`);
+  else if (event === RoundEvent.TAKEN && d) hud.say(`Parcel ${drop + 1} taken: set it down on ${d.to}`);
+  else if (event === RoundEvent.DELIVERED && d) hud.say(`Delivered to ${d.to}`);
+  // a broken parcel is the toast's (PARCEL_BROKE_LINE), which is shown and read out both: said here too, it would be read twice
+  else if (event === RoundEvent.ENDED) hud.say(`${round.name}: round over`);
+  else if (event === RoundEvent.FINISHED && run.result) {
+    const shown = roundLines(run.result, SHOWN),
+      spoken = roundLines(run.result, SPOKEN),
+      broke = run.result.broken ? `${run.result.broken} broken on the way` : 'Nothing broken';
+    hud.finished({ ...shown, missed: broke }, { ...spoken, missed: broke }, nowS);
   }
 }
 
