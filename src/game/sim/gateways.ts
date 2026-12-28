@@ -260,5 +260,5 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
   };
 }
 
-/** The raggare on the big car park, who offers the donut challenge. */
+/** The raggare on the car park, who offers the donut challenge. */
 export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });

@@ -1,12 +1,12 @@
-// The raggare's donut challenge (lab donuts): points per full turn drifted on the big car park. The combo lives while
+// The raggare's donut challenge (lab donuts): points per full turn drifted on a car park. The combo lives while
 // the car's fire does: the sparks of a drift, or the turbo's flame after it, which is the time you have to throw it the
 // other way. Pure: plain data, stepped with the sim.
 import { wrap } from '#world/math';
 
 /** the car park by OSM way id (`pa` in the data), where you start on it, and where the raggare stands (world m, rad) */
-export const DONUT_LOT_ID = 48286005;
-export const DONUT_START = { x: 100, z: -76, h: -Math.PI / 2 };
-export const DONUT_RAGGARE = { x: 122, z: -73, h: -Math.PI / 2 };
+export const DONUT_LOT_ID = 75285231;
+export const DONUT_START = { x: 329.6, z: -49, h: 0.11 };
+export const DONUT_RAGGARE = { x: 341, z: -49, h: -Math.PI / 2 };
 
 export const DONUT = {
   TURN_POINTS: 100,

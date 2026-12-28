@@ -1270,7 +1270,7 @@ const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => 
   storage: () => localStorage, plate: $('mode-on'), modeNow });
 placeGatewayHosts({ scene, sites: gatewaySites.filter(gateways.shows), groundAt }); // what shows to you: in a room, a lab's gateway only with its lab on
 
-// ?lab=donuts: the raggare's donut challenge on the big car park (src/game/donut-lab.ts, the rules in sim/donuts.ts)
+// ?lab=donuts: the raggare's donut challenge on the car park (src/game/donut-lab.ts, the rules in sim/donuts.ts)
 let donuts: DonutLab | null = null;
 if (lab.on('donuts')) labLoad(import('./donut-lab')).then(m => { const made = new m.DonutLab({ tr: $('tr'), lot: D.pa?.find(p => p.i === DONUT_LOT_ID)?.p ?? [], car: () => (game.inCar && game.pcar ? game.pcar : null), records, toast }); donuts = made; loop.addStepUpdate(() => donuts?.step()); }).catch(err => console.warn('Lab: donuts failed', err));
 
