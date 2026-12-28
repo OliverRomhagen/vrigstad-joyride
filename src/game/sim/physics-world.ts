@@ -60,8 +60,8 @@ const DRIVEN_GROUND_GROUPS = (DRIVEN_GROUND_GROUP << 16) | (0xffff & ~PERSON_GRO
  */
 export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & ~TERRAIN_GROUP);
 /**
- * what only the externally driven car's chassis meets: the trunks near it and Skroten's gate (driven-obstacles.ts), and
- * Plåt-Pelle (followSolidPerson), which the game's own collide stops everything else at already
+ * what only the externally driven car's chassis meets: the trunks near it and Skroten's gate (driven-obstacles.ts), the
+ * landmarks' and the churchyard's solids (`drivenSolids`), and Plåt-Pelle (followSolidPerson), which the game's own collide stops everything else at already
  */
 export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;
 /**
@@ -348,6 +348,13 @@ export interface PhysicsWorldOptions {
    * `bottomY`, or from below the ground without it: Skroten's fence, walls, wrecks and heaps (src/game/skroten-yard.ts)
    */
   solids?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
+  /**
+   * more fixed shapes, as `solids` are given, that only the driven car's chassis meets (DRIVEN_OBSTACLE_GROUPS): the
+   * landmarks' tables and stacks and the churchyard's wall and stones, which the game's own collide stops people on foot
+   * and drive() at. They stand at a car's height, not as drawn (a low wall, a pool's edge), so shots, sight and the props
+   * pass them, as they did before the car drove here
+   */
+  drivenSolids?: PhysicsWorldOptions['solids'];
   /**
    * boxes in the world (x0, z0, x1, z1) where the ground is built from the heightfield's refined cells, not its coarse
    * grid: hills finer than the grid, such as the shooting range's banks (range-hills.ts), which the coarse grid would
@@ -655,6 +662,7 @@ export class PhysicsWorld {
       props,
       blocks = [],
       solids = [],
+      drivenSolids = [],
       railings = [],
       passable = [],
       sightWalls = [],
@@ -748,6 +756,10 @@ export class PhysicsWorld {
     for (const s of solids) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
       if (hull) this.rapierWorld.createCollider(hull, fixed);
+    }
+    for (const s of drivenSolids) {
+      const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
+      if (hull) this.rapierWorld.createCollider(hull.setCollisionGroups(DRIVEN_OBSTACLE_GROUPS), fixed);
     }
     for (const s of railings) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));

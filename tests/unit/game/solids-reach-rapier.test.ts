@@ -13,7 +13,7 @@ const main = source('main.ts'),
 const REACHES_RAPIER: Record<string, string> = {
   'yard.outlines': 'solids: [...yard.solids', // Skroten's yard, laid out once as outlines and once as Rapier's solids
   petrolStations: 'petrolStations.flatMap(st => st.solids)',
-  standingSolids: '...standingSolids]',
+  standingSolids: 'drivenSolids: standingSolids',
   // the range's pavilion, clubhouse and pit, which rapier-lab.ts builds as boxes of their own
   'rangeSolids()': 'blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)]',
 };

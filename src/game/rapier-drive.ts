@@ -9,7 +9,7 @@
 // The car reports its own crashes (deps.crash); traffic and police stay on the old model. Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier
 // in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
-import { type DrivenObstacleDeps, DrivenObstacles } from '#game/sim/driven-obstacles';
+import { type ChassisFootprint, type DrivenObstacleDeps, DrivenObstacles } from '#game/sim/driven-obstacles';
 import { STEP_S } from '#game/sim/fixed-step';
 import { approach, limitYawRate, STEERING, yawRate } from '#game/sim/handling';
 import { CHASSIS_GROUPS, type Rapier, type SurfaceKind } from '#game/sim/physics-world';
@@ -291,6 +291,8 @@ export class RapierDrive {
 
   // the trunks and the gate's leaf round the car, which the shared world doesn't hold: drive() met them through collide
   private readonly obstacles: DrivenObstacles;
+
+  private readonly footprint: ChassisFootprint = { h: 0, halfW: 0, halfL: 0 }; // footprintOf's, reused every step
 
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
@@ -586,7 +588,7 @@ export class RapierDrive {
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
     this.host.followDrivenGround?.(c.x, c.z);
-    this.obstacles.follow(c.x, c.z);
+    this.obstacles.follow(c.x, c.z, this.footprintOf(c));
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     this.antiRoll(ctl, body);
     this.followSprings(ctl);
@@ -816,7 +818,7 @@ export class RapierDrive {
     if (!ctl || !body || body.isSleeping()) return;
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
     this.host.followDrivenGround?.(this.lastX, this.lastZ);
-    this.obstacles.follow(this.lastX, this.lastZ);
+    this.obstacles.follow(this.lastX, this.lastZ, this.bound ? this.footprintOf(this.bound) : undefined);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     this.followSprings(ctl);
     if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
@@ -1151,6 +1153,15 @@ export class RapierDrive {
     out.rotation.z = q.z;
     out.rotation.w = q.w;
     return out;
+  }
+
+  // The chassis's box seen from above (place's cuboid, centred on the body), for the trunks that would join inside it.
+  private footprintOf(c: Car) {
+    const f = this.footprint;
+    f.h = c.h;
+    f.halfW = c.T.widthM / 2;
+    f.halfL = c.T.lengthM / 2;
+    return f;
   }
 
   // Speed along the car's heading: forward is (sin h, −cos h) in the game's xz.

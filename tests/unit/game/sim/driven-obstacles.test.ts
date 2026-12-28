@@ -33,6 +33,19 @@ describe('the obstacles round the driven car', () => {
     expect(count(world).all).toBe(1);
   });
 
+  it('leaves a trunk the car stands over out until the car has moved off it', () => {
+    const world = new R.World({ x: 0, y: -9.81, z: 0 }),
+      trunks = new TreeTrunks([{ x: 0.5, z: 0, r: 0.2, canSnap: true }]), // under the parked car's right side
+      o = new DrivenObstacles(R, world, { heightAt: flat, trunks }),
+      footprint = { h: 0, halfW: 0.9, halfL: 2.4 }; // heading north
+    o.follow(0, 0, footprint);
+    expect(count(world).all).toBe(0);
+    o.follow(0, -1, footprint); // still over it
+    expect(count(world).all).toBe(0);
+    o.follow(0, -3, footprint); // its tail 0.6 m past the trunk, before the trunks are looked for again
+    expect(count(world).all).toBe(1);
+  });
+
   it('takes a snapped trunk out at once, without waiting for the car to move on', () => {
     const world = new R.World({ x: 0, y: -9.81, z: 0 }),
       trunks = new TreeTrunks([{ x: 0, z: -3, r: 0.3, canSnap: true }]),
