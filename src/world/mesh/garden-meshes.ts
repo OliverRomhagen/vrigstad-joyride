@@ -8,6 +8,7 @@ import { chunkCorner, chunkKeyAt } from '#world/chunks';
 import { BedKind, type FlowerBed, type GardenLayout, GardenShrub, type ShrubPlacement } from '#world/gardens';
 import { hash01 } from '#world/random';
 import { GARDEN_ACCENTS, VegetationColour } from '#world/vegetation-palette';
+import { colouredGeometry } from './coloured-geometry';
 import { DetailLevel, vegetationModel } from './tree-models';
 import { VEGETATION_CHUNK_M } from './vegetation-renderer';
 
@@ -210,12 +211,7 @@ export class GardenMeshes {
           }
         });
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
-      geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, this.material);
+      const mesh = new THREE.Mesh(colouredGeometry({ pos, nor, rgb }), this.material);
       mesh.name = 'gardens';
       mesh.position.set(cx, 0, cz);
       mesh.updateMatrix();
