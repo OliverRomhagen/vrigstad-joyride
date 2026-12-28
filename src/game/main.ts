@@ -308,6 +308,7 @@ import { ToyKind } from './sim/toy-kinds';
 import { CAR_MODELS_FAILED, CAR_MODELS_PART, COLLISION_FAILED, COLLISION_PART, LAB_FAILED, LAB_PART, LoadPartId, SETUP_STEPS } from './sim/loading-lines';
 import { LOADING_PARAM, parseLoadingScenarios } from './sim/loading-scenarios';
 import { LoadingView, simulated, untilPainted } from './ui/loading.svelte';
+import { showSetupFailure } from './ui/setup-failure';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
@@ -318,6 +319,10 @@ import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
 
+// A setup that throws, anywhere below and in any step, rejects this function: the fail message then says what broke, in place
+// of a Start that says Loading… for good, and the jokes stop (#2196); once Start is ready it covers nothing. The error
+// goes on to the console as before. The parts allowed to fail catch their own errors, so they never get here
+let stopJokes = () => {};
 (async function () {
 'use strict';
 // the optional fields are absent from the JSON's inferred type when the snapshot has none, so read it as WorldData
@@ -347,6 +352,7 @@ const view = newViewState(START_CAM[0], START_CAM[1]);
 const loader = new Loader(() => performance.now());
 const setup = loader.steps(SETUP_STEPS);
 const loadingView = new LoadingView(loader, { go: $('go') as HTMLButtonElement, plates: $('tr'), isStarted: () => game.started, rnd: makeRnd(Date.now() % 1e9) });   // the jokes' own stream, different on each visit
+stopJokes = () => loadingView.stopJokes();
 // ?dev&loading=slow,no-physics plays the load as on a slow connection or a weak device (src/game/sim/loading-scenarios.ts)
 // dev mode (#218): on with pnpm run dev, or with ?dev on any build (preview links too). § or ` then opens the dev console.
 // Read before the setup starts, for ?loading=, and before the renderer is made, for ?dpr=
@@ -356,8 +362,7 @@ const { simulation: loadingSimulation, unknown: unknownLoading } = parseLoadingS
 if (loadingQs.has(LOADING_PARAM) && !DEV) console.warn('?loading= works in dev mode only: add ?dev');
 if (unknownLoading.length) console.warn(`?loading= doesn't know ${unknownLoading.join(', ')}`);
 if (loadingSimulation.scenarios.length) console.warn(`Loading: simulating ${loadingSimulation.scenarios.join(', ')}`);
-const wait = (ms: number) => simulated({ delayMs: ms, fails: false });
-const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await wait(loadingSimulation.stepDelayMs(id)); };
+const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await simulated({ delayMs: loadingSimulation.stepDelayMs(id), fails: loadingSimulation.stepFails(id) }); };
 // A lab experiment's code is a file of its own (#1267), fetched once its flag is on: counted while it downloads, as the car models are
 const labDownloads = loader.counter(LoadPartId.LAB, LAB_PART, LAB_FAILED);
 const labWork: Promise<unknown>[] = [];   // every lab download asked for, so a link's lines can wait for them (runLinkLines)
@@ -1797,4 +1802,4 @@ installTestHook({ game, view, player, loader, health, cars, track: raceTrack, la
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; }, owner: yardOwner.owner }, get moose() { return moose.moose; }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, get signsLit() { return !!signMeshes?.lit; }, get stationsLit() { return stationMeshes.lit; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks, filmGrade });
 // ---------- a Start tap kept while loading starts the game, last: a link's console lines (runLinkLines) may name any part of the setup above, the lab experiments' included, which don't exist before their lines have run ----------
 if (startTap) { startGame(startTap); sounds.unlock(); runLinkLines(); }   // sound may start from the kept tap if it was recent enough for the browser; the next click starts it otherwise
-})();
+})().catch(err => { if (showSetupFailure(err)) stopJokes(); throw err; });

@@ -3,6 +3,7 @@
 // and src/game/main.ts starts in the browser, finding the page's elements by id. Its styles are global.
 import { onMount } from 'svelte';
 import { tabTitle } from '#lib/site';
+import { showSetupFailure } from '#game/ui/setup-failure';
 import './game.css';
 
 // the tab's title is the game's name; a shared link's card invites you to play it
@@ -17,7 +18,11 @@ let hydrated = $state(false);
 onMount(() => {
   hydrated = true;
   if (import.meta.env.SSR) return; // keeps the game out of the prerender's own build
-  import('#game/main').catch(err => console.error(err));
+  // the game's code failed to load, or threw as it started: the fail message says what broke (#2196)
+  import('#game/main').catch(err => {
+    console.error(err);
+    showSetupFailure(err);
+  });
 });
 
 // A tap on Start before the game's code has arrived marks the button with how it was pressed, and the game starts from it

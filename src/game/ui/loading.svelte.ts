@@ -93,6 +93,12 @@ export class LoadingView {
     this.read();
   }
 
+  /** No new joke from now on: Start is ready, or the setup failed (#2196). */
+  stopJokes() {
+    if (this.jokeTimer !== null) clearInterval(this.jokeTimer);
+    this.jokeTimer = null;
+  }
+
   private read() {
     const loader = this.loader,
       current = loader.current;
@@ -100,8 +106,7 @@ export class LoadingView {
     this.line = current?.line ?? '';
     if (loader.isStartReady && !this.isStartReady) {
       this.isStartReady = true;
-      if (this.jokeTimer !== null) clearInterval(this.jokeTimer);
-      this.jokeTimer = null;
+      this.stopJokes();
     }
     this.showStart();
     const optional = current?.need === LoadNeed.OPTIONAL ? current : null;
