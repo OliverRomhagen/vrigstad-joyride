@@ -6,7 +6,7 @@ import type { Npc } from './pedestrians';
 import type { Ragdolls } from './ragdolls';
 import { GUN_FEEL } from './sim/gun-feel';
 import type { Inventory } from './sim/inventory';
-import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S, SHOVE_OVER_MS, swingTarget } from './sim/melee';
+import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S, SHOVE_OVER_MS, swingTarget, walledOff } from './sim/melee';
 import { SHOVEL } from './sim/shovel';
 
 /** Which button was pressed: the trigger (left mouse, X, Fire) or the aim (right mouse, C, Aim). */
@@ -14,7 +14,12 @@ export const MeleeButton = { HIT: 'hit', KICK: 'kick' } as const;
 export type MeleeButton = (typeof MeleeButton)[keyof typeof MeleeButton];
 
 export interface MeleeDeps {
-  readonly player: { readonly x: number; readonly z: number; readonly h: number };
+  /** y: your feet over the ground (m), up on a car or a roof or in a jump */
+  readonly player: { readonly x: number; readonly z: number; readonly h: number; readonly y: number };
+  /** the ground's height at (x, z) (m) */
+  groundAt(x: number, z: number): number;
+  /** the walls you walk against on foot (BuildingIndex.collide, passing over the roof under your feet): true on contact */
+  collide(o: { x: number; z: number }, r: number): unknown;
   readonly inventory: Pick<Inventory, 'held'>;
   readonly crowd: { readonly npcs: readonly Npc[] };
   readonly ragdolls: Pick<Ragdolls, 'push'>;
@@ -93,9 +98,13 @@ export class Melee {
   }
 
   private land(move: MeleeMove) {
-    const { player, crowd } = this.g,
+    const { player, crowd, groundAt, collide } = this.g,
       spec = MELEE_MOVES[move],
-      n = swingTarget(crowd.npcs, player.x, player.z, player.h, spec);
+      n = swingTarget(crowd.npcs, player.x, player.z, player.h, spec, {
+        y: groundAt(player.x, player.z) + player.y,
+        feetY: p => groundAt(p.x, p.z), // the crowd walks on the ground
+        blocked: (ax, az, bx, bz) => walledOff(collide, ax, az, bx, bz),
+      });
     if (!n) return;
     const d = Math.hypot(n.x - player.x, n.z - player.z),
       // straight away from you; one right on top of you goes the way you face
