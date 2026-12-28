@@ -1041,7 +1041,7 @@ describe('rc lab: the helicopter’s missiles', () => {
     trigger.missile = true;
     lab.step(DT, 0, 0, false);
     expect(shots).toHaveLength(1);
-    expect(shots[0].flight?.homing).toEqual(spec);
+    expect(shots[0].flight?.homing).toBe(spec);
     for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz'] as const) expect(shots[0].shot[k]).toBeCloseTo(out[k], 6);
   });
 

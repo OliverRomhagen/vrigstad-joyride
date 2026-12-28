@@ -3,6 +3,30 @@
 // the cone's edge, can trade it frame by frame. The brackets don't follow every trade, which would flicker: a lost lock
 // stays HOLD_S before it fades, and another target takes the brackets only once it has been the pick for SWITCH_S.
 
+/** What a lock is on, which sets its brackets' size. */
+export const LockKind = {
+  /** a person or the moose: the brackets frame its body, from how high the shot aims on it */
+  BODY: 0,
+  /** a car, wider than it is tall */
+  CAR: 1,
+  /** a range board standing on its post: the shot aims at the board, high up, but it is only about 1 m square */
+  BOARD: 2,
+} as const;
+export type LockKind = (typeof LockKind)[keyof typeof LockKind];
+
+/** What the lock is on this frame: the point the shot aims at (m), how high that is over its feet (m), and what it is. */
+export interface LockTarget {
+  x: number;
+  y: number;
+  z: number;
+  /** how high over the target's feet the shot aims (m): the middle of its body, which sets a body's brackets' size */
+  upM: number;
+  /** what it is: a body, a car or a board, each with brackets of its own size */
+  kind: LockKind;
+  /** the target's own object, followed as it moves: a new one is a new lock, and the brackets close in again */
+  target: object | null;
+}
+
 // Shown and gone, they then change at most about three times a second (ACCESSIBILITY.md), with less motion asked for too (s)
 const HOLD_S = 0.35,
   SWITCH_S = 0.25;

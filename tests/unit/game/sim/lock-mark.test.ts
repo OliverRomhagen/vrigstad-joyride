@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lockClosedK, newLockMark, stepLockMark } from '#game/sim/lock-mark';
+import { type LockMark, lockClosedK, newLockMark, stepLockMark } from '#game/sim/lock-mark';
 
 const DT = 1 / 60;
 // two people side by side, the lock's pick trading between them
@@ -7,7 +7,7 @@ const left = { x: -0.5, z: -20 },
   right = { x: 0.5, z: -20 };
 
 /** steps `m` for `secs` s with `pick` the lock's pick every frame, and gives whether the brackets were on it each frame */
-const hold = (m: ReturnType<typeof newLockMark>, pick: object | null, secs: number, calm = false) => {
+const hold = (m: LockMark, pick: object | null, secs: number, calm = false) => {
   const onPick: boolean[] = [];
   for (let t = 0; t < secs - 1e-9; t += DT) onPick.push(stepLockMark(m, pick, DT, calm));
   return onPick;
@@ -69,7 +69,10 @@ describe('the homing lock’s brackets', () => {
     expect(lockClosedK(m, true)).toBe(1);
     hold(m, right, 0.2, true);
     expect(m.target).toBe(left);
-    hold(m, null, 0.5, true);
+    stepLockMark(m, left, DT, true); // its last frame as the pick
+    hold(m, null, 0.3, true);
+    expect(m.shownK).toBe(1); // held, as with motion
+    hold(m, null, 0.2, true);
     expect(m.shownK).toBe(0);
   });
 });

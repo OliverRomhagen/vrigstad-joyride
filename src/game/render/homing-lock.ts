@@ -4,37 +4,13 @@
 // below MIN_PX however far off the target stands. The brackets are the cue, not their colour. What they are on, and how
 // far they show, is sim/lock-mark.ts's.
 import * as THREE from 'three';
-import { type LockMark, lockClosedK, newLockMark, stepLockMark } from '#game/sim/lock-mark';
-
-/** What a lock is on, which sets its brackets' size. */
-export const LockKind = {
-  /** a person or the moose: the brackets frame its body, from how high the shot aims on it */
-  BODY: 0,
-  /** a car, wider than it is tall */
-  CAR: 1,
-  /** a range board standing on its post: the shot aims at the board, high up, but it is only about 1 m square */
-  BOARD: 2,
-} as const;
-export type LockKind = (typeof LockKind)[keyof typeof LockKind];
-
-/** What the lock is on this frame: the point the shot aims at (m), how high that is over its feet (m), and what it is. */
-export interface LockTarget {
-  x: number;
-  y: number;
-  z: number;
-  /** how high over the target's feet the shot aims (m): the middle of its body, which sets a body's brackets' size */
-  upM: number;
-  /** what it is: a body, a car or a board, each with brackets of its own size */
-  kind: LockKind;
-  /** the target's own object, followed as it moves: a new one is a new lock, and the brackets close in again */
-  target: object | null;
-}
+import { LockKind, type LockMark, type LockTarget, lockClosedK, newLockMark, stepLockMark } from '#game/sim/lock-mark';
 
 /** the brackets' size, as a share of twice the aim's height over the feet: a little more than the body they frame */
 const SIZE_PER_UP = 1.2;
 /** a car's brackets (m): round a car seen from the side, not only its height */
 const CAR_SIZE_M = 4.2;
-/** a board's brackets (m): a little more than a board, 1 m square near and about 1.2 m at 150 m (sim/shooting-range.ts) */
+/** a board's brackets (m): a little more than a near board, 1 m square; the far ones show at MIN_PX (sim/shooting-range.ts) */
 const BOARD_SIZE_M = 1.4;
 /** the fewest CSS pixels across the brackets are drawn, so a target 100 m off still shows its lock on a phone */
 const MIN_PX = 44;

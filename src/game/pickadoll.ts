@@ -39,7 +39,6 @@ import {
 } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
 import { GUN_BOX_M } from './render/gun-models';
-import { LockKind, type LockTarget } from './render/homing-lock';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
@@ -76,6 +75,7 @@ import {
   weaponToTakeOut,
   withAmmo,
 } from './sim/loadout';
+import { LockKind, type LockTarget } from './sim/lock-mark';
 import type { PhysicsWorld, StandingTarget } from './sim/physics-world';
 import { HIT_MIN_MS } from './sim/ragdoll';
 import {
