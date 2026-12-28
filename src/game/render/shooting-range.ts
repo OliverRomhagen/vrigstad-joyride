@@ -282,7 +282,7 @@ function moose(): BoxPart[] {
   return parts;
 }
 
-/** The pavilion about its middle at ground level: a floor, three walls and a roof, open to the south, with a bench. Its banner is drawn with the grounds (range-grounds.ts). */
+/** The pavilion about its middle at ground level: a floor, three walls and a roof, open down the lanes, to the north-east, with a bench. Its banner is drawn with the grounds (range-grounds.ts). */
 function pavilion(): BoxPart[] {
   const p = PAVILION,
     w = p.widthM,

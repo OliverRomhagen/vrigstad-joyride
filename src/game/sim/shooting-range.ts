@@ -483,11 +483,6 @@ export interface RangeRect {
   downToM: number;
 }
 
-/**
- * The clearing cut through the forest: wide where the game's lanes, the moose, the pavilion, the cottage and the
- * parking are, out to where Åkarevägen ends behind the parking, and on up the strip at the real range's width, about
- * 15 m, to the backstop. The forest's trees keep out of it, and the ground is painted as grass (m, in the range's frame).
- */
 /** half the clearing's width across the backstop's foot, its flanks at their widest included (m) */
 const BACKSTOP_CLEAR_HALF_M = 22;
 /** how far down the lanes the wide clearing runs before it narrows to the strip: past the side banks' far feet (m) */
@@ -500,6 +495,11 @@ const CLEAR_TO_M = STRIP_M - FIRING_LINE_IN_M + 4;
  */
 const FAR_BOARDS_CLEAR_LEFT_M = 12,
   FAR_BOARDS_CLEAR_TO_M = 165;
+/**
+ * The clearing cut through the forest: wide where the game's lanes, the moose, the pavilion, the cottage and the
+ * parking are, out to where Åkarevägen ends behind the parking, and on up the strip at the real range's width, about
+ * 15 m, to the backstop. The forest's trees keep out of it, and the ground is painted as grass (m, in the range's frame).
+ */
 export const CLEARING: readonly RangeRect[] = [
   { acrossFromM: -40, acrossToM: 24, downFromM: -28, downToM: WIDE_CLEAR_TO_M },
   { acrossFromM: 24, acrossToM: 37, downFromM: -28, downToM: -4 },
@@ -887,7 +887,6 @@ export function rangeRectCorners(r: RangeRect) {
   });
 }
 
-/** a box's outline in the range's frame, about its middle (across, down), `w` across by `d` down (m) */
 /** how far each piece of the pit's wall runs below the ground at its middle, to meet a slope along it (m) */
 const PIT_SUNK_M = 0.25;
 /** the thinnest a wall's outline is, thicker than some are drawn, so nothing slips through one between two frames (m) */
