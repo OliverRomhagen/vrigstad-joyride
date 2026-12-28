@@ -65,6 +65,18 @@ export interface TestHookDeps {
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
+  readonly arena: {
+    readonly on: boolean;
+    readonly traffic: number;
+    readonly people: number;
+    readonly bots: number;
+    readonly obstacles: number;
+    readonly challenge: string | null;
+    readonly up: number;
+    readonly aiming: number;
+    readonly fighter: object | null;
+  };
   readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
   readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
   readonly gateway: { near: GatewayId | null; on: GatewayId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211)
@@ -392,6 +404,7 @@ export function installTestHook(g: TestHookDeps) {
         },
         pickadoll: g.pickadoll,
         gallery: g.gallery,
+        arena: g.arena,
         gunBench: g.gunBench,
         rc: g.rc,
         gateway: g.gateway,
@@ -411,6 +424,7 @@ export function installTestHook(g: TestHookDeps) {
         x: player.x,
         z: player.z,
         y: player.y,
+        crouched: !!player.crouched, // ducked down on foot (Z, or Option on a Mac, held, player.ts)
         emote: player.emote ? player.emote.id : null,
         floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
         yaw: view.camYaw,

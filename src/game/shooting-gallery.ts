@@ -465,6 +465,19 @@ export class ShootingGallery {
     return mark;
   }
 
+  /** whether a weapon of the range's is lent to you (`practice`): the arena ends it before lending its own */
+  get practising() {
+    return this.isPractising;
+  }
+
+  /** Ends a round running or waiting for the range, with what it lent back: the arena does, before it lends its own. */
+  stopRound() {
+    this.isWaiting = false;
+    if (!this.round) return;
+    this.end();
+    this.g.music.stop();
+  }
+
   /**
    * What the test hook shows: whether a round runs (or waits for the range), whether its count is over, its score, the
    * time left (s), how many boards are lit, and the best score kept

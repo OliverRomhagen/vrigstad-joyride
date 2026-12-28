@@ -4,6 +4,8 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { CROUCH_KEY } from '#game/car-keys';
+import { ARENA } from './arena-stages';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -11,6 +13,7 @@ export const GatewayId = {
   RC_STAND: 'rc-stand',
   HAGABANAN: 'hagabanan',
   SKJUTBANAN: 'skjutbanan',
+  ARENA: 'arena',
   BOSSMAKARN: 'bossmakarn',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
@@ -101,6 +104,20 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: 'The range took its weapon back.',
   },
   {
+    id: GatewayId.ARENA,
+    name: 'The arena',
+    enter: 'Into the arena',
+    leave: 'Leave the arena',
+    lines: 'macro arena; arena setup', // the `arena` mode (in front of Halmgubben with the pickadoll lent, the village switched off), then its setup screen
+    leaveLines: 'arena off', // the village back, and the pickadoll with the range
+    // the arena's one word on crouching, which no other text says: bales hide you only crouched
+    saysIn: [
+      `The arena: no traffic, people or police while you are in it. Shoot Halmgubben. Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`,
+    ],
+    saysOut: ["You've left the arena: the village is back."],
+    saysEnded: "You're out of the arena.",
+  },
+  {
     id: GatewayId.BOSSMAKARN,
     name: 'Bössmakarn',
     enter: 'Build a gun at the bench',
@@ -169,6 +186,14 @@ export function skjutbananSite(): GatewaySite {
     ...rangeAt(PAVILION.acrossM, PAVILION.downM + PAVILION.depthM / 2 + PAVILION_FRONT_M),
     h: ACROSS_HEADING,
   };
+}
+
+/** how far north of Halmgubben the arena's gateway stands (m): towards the road you come from, behind where it puts you */
+const ARENA_GATE_M = 20;
+
+/** The arena's gateway: north of Halmgubben, facing north, so leaving puts you a step towards the road. */
+export function arenaSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.ARENA)!, x: ARENA.x, z: ARENA.z - ARENA_GATE_M, h: 0 };
 }
 
 /** how far out from the pavilion's right-hand wall the gun bench's gateway stands (m): outside, where the bench is through the wall */

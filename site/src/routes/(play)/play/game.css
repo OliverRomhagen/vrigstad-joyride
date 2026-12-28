@@ -96,8 +96,9 @@ body { isolation: isolate; }
 #potato small { opacity: .7; font-size: 11px; }
 #potato .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* a round at the range (#545): the time left, gold in its last 10 s, and the score with the best beside it (src/game/shooting-gallery.ts) */
-#gallery { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
-#gallery .time { font: 600 26px/1.05 var(--display); }
+/* the arena's challenge round: its clock and how many Halmgubbar are still up, as the range's round (src/game/arena-plate.ts) */
+#gallery, #arena { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+#gallery .time, #arena .time { font: 600 26px/1.05 var(--display); }
 #gallery .time.hurry { color: var(--gold); }
 /* a lit board's marker: "×2" over an arrow pointing down at it, the same size at any distance, gold on a dark edge so it
    reads against sky, trees and sand alike; a slow pulse where motion is welcome */
@@ -112,7 +113,7 @@ body { isolation: isolate; }
   .gallery-mark { animation: gallery-mark 1s ease-in-out infinite alternate; }
   @keyframes gallery-mark { from { translate: 0 -4px; } to { translate: 0 2px; } }
 }
-#gallery .score { font: 500 13px var(--body); }
+#gallery .score, #arena .score { font: 500 13px var(--body); }
 #gallery small { opacity: .7; font-size: 11px; margin-left: 6px; }
 /* a hit board's points, popping off it where it is on screen: in with a small overshoot, rising 40 px as they fade,
    where motion is welcome; held then faded otherwise. Gone after 900 ms (PLUS_MS) */
@@ -286,18 +287,18 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #lab-scope.on { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) { #lab-scope { transition: opacity .08s ease-in; } #lab-scope.on { transition-duration: .14s; } }
 #stage:has(#lab-wheel.open) #toast { visibility: hidden; }   /* a toast would cover the top of the wheel */
-#p-aim[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
+#p-aim[aria-pressed="true"], #p-crouch[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
 /* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
    With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (lab powers) are each a third on foot the same way,
    beside Brake and Use, and the two together a fourth: with the lab's Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the lab's
-   class, is a third the same way, and the cloak with it a fourth.
+   class, is a third the same way, and the cloak with it a fourth. The arena's Crouch is a third on foot too, with Fire a fourth, and with the lab's five, and the cloak six.
    Rules of their own, so a browser without :has() drops only these and keeps the lab's above */
-@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad.lab:has(#p-down:not([hidden])):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad:has(#p-down:not([hidden]), #p-fire):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
-@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-fire) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad.lab:has(#p-down:not([hidden])):has(#p-cloak:not([hidden])), #pad.lab:has(#p-crouch:not([hidden])):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-crouch:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad:has(#p-down:not([hidden]), #p-fire):has(#p-cloak:not([hidden])), #pad:has(#p-fire):has(#p-crouch:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
+@media (max-width: 389px) { #pad:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-crouch:not([hidden]), #p-fire) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 #pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 #hands[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }   /* in your hands: a ring, which a touch screen shows too, and not by colour alone */
 #hands[aria-pressed="true"] kbd { background: var(--gold); }
@@ -390,6 +391,7 @@ body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl:active { cursor: grabbi
 :is(.workshop, #look) > * { pointer-events: auto; }
 .workshop .g-view, #look .g-view { display: contents; }   /* what each draw rebuilds; its plates are the grid's items */
 .workshop .g-live, .workshop .g-sr, #look .g-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* Plåt-Pelle's line, and better or worse beside a stat's colour, for screen readers */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* text for screen readers only, for the Svelte screens (ui/): a hint, a colon between a label and its word */
 .workshop:focus { outline: none; }   /* the screen itself takes the focus only when no choice can: its plates show where you are */
 :is(.workshop, #look) button { font: inherit; color: inherit; cursor: pointer; }
 :is(.workshop, #look) button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; }
