@@ -20,10 +20,8 @@ const OFF_M = 0.002;
 const inside = (p: readonly number[], c: readonly number[]) =>
   [0, 1, 2].every(k => Math.abs(p[k]! - c[3 + k]!) < c[k]! / 2);
 
-/** a box as a model lists it: its size and middle (m), then its colour or what it's painted in */
-type AnyBox = Readonly<BoxPart> | readonly [number, number, number, number, number, number, string];
 /** Each pair of boxes in `parts` with flush faces whose overlap shows by more than NOTICED_M2, as a line to read. */
-export function flushFaces(parts: readonly AnyBox[]): string[] {
+export function flushFaces(parts: readonly Readonly<BoxPart>[]): string[] {
   const found: string[] = [],
     // each box's size and middle as plain numbers, x y z then x y z
     boxes = parts.map(p => p.slice(0, 6) as number[]);
