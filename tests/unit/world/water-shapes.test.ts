@@ -142,6 +142,22 @@ describe('WaterBodies: flow direction', () => {
   });
 });
 
+describe('WaterBodies: a stretch of shore corrected by hand', () => {
+  // the mapped lake, and the same lake with its north-east corner pulled in, as land the map missed
+  const mapped = makeValley({ w: [[square(-100, -100, 120)]] });
+  const ring = square(-100, -100, 120);
+  const corrected = { ...mapped, w: [[[...ring.slice(0, 4), 20, -70, 0, -70, 0, 20, ...ring.slice(6)]]] };
+  const base = new Heightfield(mapped);
+
+  it('keeps the level the mapped shore gives it, and is dry where the shore moved', () => {
+    const level = new WaterBodies(mapped, base).lakes[0].level;
+    const bodies = new WaterBodies(corrected, base, { levelsFrom: mapped });
+    expect(bodies.lakes[0].level).toBe(level);
+    expect(bodies.levelAt(10, -50)).toBeNaN();
+    expect(bodies.levelAt(-50, -50)).toBe(level);
+  });
+});
+
 describe('WaterBodies: a lake with an island', () => {
   const lake = [square(-100, -100, 120), square(-60, -60, 40)];
   // a river flowing into it from the east
