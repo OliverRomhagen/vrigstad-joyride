@@ -736,8 +736,20 @@ describe('rc lab: the helicopter', () => {
     expect(lab.heli.h).toBeCloseTo(wrap(h - Math.PI / 2), 1);
   });
 
+  it('never spins backwards while E is held and the mouse moves the same way', () => {
+    const { lab, held } = flying(true);
+    climb(lab, 1.5);
+    held.turn = 1;
+    for (let t = 0; t < 3; t += DT) {
+      lab.aimBy(2 * DT, 0); // rad: the mouse moving right at 2 rad/s
+      const h = lab.heli.h;
+      lab.step(DT, 0, 0, false);
+      expect(wrap(lab.heli.h - h)).toBeGreaterThanOrEqual(0);
+    }
+  });
+
   it('keeps the mouse turning it while E is held: a flick left slows the spin, and it still spins clockwise', () => {
-    // the same flight twice, the second with the mouse flicked a quarter left a second into E
+    // the same flight twice, the second with the mouse flicked 0.5 rad left a second into E
     const fly = (flick: boolean) => {
       const { lab, held } = flying(true);
       climb(lab, 1.5);

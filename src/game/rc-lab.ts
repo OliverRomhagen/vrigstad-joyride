@@ -1417,12 +1417,14 @@ export class RcLab {
       // right turn it, with no sideways
       s.side = this.g.coarse ? 0 : steer;
       // Q/E from a keyboard on a touch screen too. Flying with the mouse, Q/E add to its aim rather than take over:
-      // E alone spins it clockwise on the spot, the aim turning with it, and the mouse still turns it meanwhile
-      // Q/E's share of the turn only, so what the mouse asks on top still closes; none on its skids, where it can't turn
-      if (this.aiming && turn !== 0 && !c.onGround)
-        this.aimYaw = wrap(this.aimYaw + turn * this.heliSpec.YAW_RAD_S * dt);
-      if (this.aiming) s.yaw = clamp(turn + wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1);
-      else {
+      // E alone spins it clockwise on the spot, the aim turning with it, and the mouse still turns it meanwhile.
+      // The aim turns by what Q/E add after the clamp: at full stick already it waits for the nose, or the mouse's lead
+      // would pile up past half a turn and flip the spin. None on its skids, where it can't turn
+      if (this.aiming) {
+        const mouseYaw = clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1);
+        s.yaw = clamp(turn + mouseYaw, -1, 1);
+        if (!c.onGround) this.aimYaw = wrap(this.aimYaw + (s.yaw - mouseYaw) * this.heliSpec.YAW_RAD_S * dt);
+      } else {
         s.yaw = turn || (this.g.coarse ? steer : 0);
         this.aimYaw = c.h;
       }
