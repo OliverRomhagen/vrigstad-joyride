@@ -10,7 +10,11 @@ import type { WebGPUStart } from './webgpu-renderer';
  */
 export const REPEAT_LOSS_MS = 60_000;
 
-/** where the tab remembers a lost device: the time of the last one (ms), or OFF_WEBGPU once two came close together */
+/**
+ * where the tab remembers a lost device: the time of the last one (ms), or OFF_WEBGPU once two came close together.
+ * The map's page (src/map/main.ts) passes the same sessionStorage, so the two pages share this key: a lost device in
+ * either, then another in either within REPEAT_LOSS_MS in the same tab, keeps both pages off WebGPU for the tab's life.
+ */
 const LOSS_KEY = 'joyride.device-lost';
 const OFF_WEBGPU = 'off';
 
