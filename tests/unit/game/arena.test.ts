@@ -122,6 +122,18 @@ describe('arena', () => {
     expect(commands.execute('arena off')).toMatchObject({ ok: false });
   });
 
+  it('gives you back the health you came in with: no free heal, and no fight’s hurt, follows you out', () => {
+    const { arena, commands, health } = setup();
+    health.hp = 10;
+    commands.execute('arena');
+    commands.execute('arena play open squad free pickadoll');
+    expect(health.hp).toBe(100); // a stage lays you whole for its fights
+    health.hp = 40; // and they hurt you
+    commands.execute('arena off');
+    expect(arena.on).toBe(false);
+    expect(health.hp).toBe(10);
+  });
+
   it('a second arena only puts you in front of him again: one Halmgubben, one loan', () => {
     const { commands, people, log } = setup();
     commands.execute('arena');
@@ -718,6 +730,11 @@ describe('arena', () => {
     expect(log.at(-1)).toBe('lend pickadoll granat');
     commands.execute('arena setup');
     expect(opened[1]!.values).toMatchObject({ squad: 'armed', level: { aim: 1, rate: 1, health: 2 } }); // as last started
+    // and the loadout as changed at the rack before the round: the minigun taken there is in it
+    commands.execute(line);
+    expect(commands.execute('arena take minigun')).toMatchObject({ ok: true });
+    commands.execute('arena setup');
+    expect(opened[2]!.values.kit).toMatchObject({ main: 'minigun', sidearm: 'pickadoll', thrown: 'granat' });
     // every id is one word of Start's line: no spaces, and no commas, which join a pick's ids
     for (const f of first.setup.fields)
       for (const o of 'options' in f ? f.options : 'slots' in f ? f.slots.flatMap(s => s.options) : f.levels)

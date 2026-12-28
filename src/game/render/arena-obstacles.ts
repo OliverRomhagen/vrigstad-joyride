@@ -2,8 +2,8 @@
 // posts, each standing on the ground where the list has it and turned as it is. One mesh for each, made when it is
 // spawned and disposed of when it goes (the arena ends), taking the splats stuck to it along. Reads the sim, never writes it.
 import * as THREE from 'three';
-import type { BoxPart } from '../box-part';
-import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, type Obstacles } from '../sim/obstacles';
+import type { BoxPart } from '#game/box-part';
+import { OBSTACLE_SIZE, type Obstacle, ObstacleKind, type Obstacles } from '#game/sim/obstacles';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
 

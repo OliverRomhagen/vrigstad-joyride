@@ -703,7 +703,7 @@ describe('where a shot leaves a shooter', () => {
 describe('shotsHome', () => {
   const indexOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id);
 
-  it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
+  it('is true for the Guldärtpuffran, whose build has the super scope, and not for a plain gun', () => {
     expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
     expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
   });

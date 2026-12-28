@@ -10,18 +10,21 @@ import type { Offer } from './interactions';
 import { PanelId, type Panels } from './panels.svelte';
 import type { GunBenchView } from './render/gun-bench';
 import type { GunBuild } from './sim/gun-builds';
-import { GUN_BENCH } from './sim/shooting-range';
+import { ACROSS_HEADING, GUN_BENCH, rangeAt } from './sim/shooting-range';
 import { WEAPONS, WeaponId } from './sim/shots';
 import type { GameState } from './state';
 import { WorkshopScreen } from './workshop-screen';
 
 /** how near the vise E opens the bench (m): it stands at the back wall, out of reach of the guns on the table in front */
 const BENCH_REACH_M = 1.1;
-/** where opening the bench puts you: east of the vise and a step out from it, facing it, out of the close-up's way */
-const STAND_EAST_M = 1.9,
+/**
+ * where opening the bench puts you: along the bench from the vise towards the pavilion's middle (across the lanes, to
+ * the left as you face them) and a step out from it, facing it, out of the close-up's way
+ */
+const STAND_ALONG_M = 1.9,
   STAND_OUT_M = 0.7,
-  STAND_X = GUN_BENCH.x + STAND_EAST_M,
-  STAND_Z = GUN_BENCH.z + STAND_OUT_M;
+  { x: STAND_X, z: STAND_Z } = rangeAt(GUN_BENCH.acrossM + STAND_ALONG_M, GUN_BENCH.downM + STAND_OUT_M),
+  STAND_H = ACROSS_HEADING + Math.PI; // back along the bench, towards the vise
 /** how far from where it put you the bench lets you move before it closes (m): a walk away, or a respawn, ends it */
 const STAND_SLACK_M = 0.5;
 /** the gun the range lends you at the bench when the one in your hand isn't one it works on */
@@ -196,7 +199,7 @@ export class GunBenchStand {
     const { game, player, weapons, commands } = this.g;
     if (game.inCar) return refuse(BenchRefusalCode.IN_CAR, 'Get out of the car first.');
     if (this.g.stars() > 0) return refuse(BenchRefusalCode.WANTED, 'Not with the police after you.');
-    if (Math.hypot(player.x - GUN_BENCH.x, player.z - GUN_BENCH.z) > BENCH_REACH_M + STAND_EAST_M)
+    if (Math.hypot(player.x - GUN_BENCH.x, player.z - GUN_BENCH.z) > BENCH_REACH_M + STAND_ALONG_M)
       return refuse(BenchRefusalCode.NOT_AT_BENCH, 'Go to the gun bench in the range’s pavilion first.');
     const held = game.inventory.held;
     let weapon: WeaponId;
@@ -212,7 +215,7 @@ export class GunBenchStand {
     const build = weapons.buildOf(weapon);
     if (!build) return refuse(BenchRefusalCode.NO_GUN, 'That gun isn’t built from parts.');
     // a step aside, facing the vise, so the close-up camera sees past you
-    this.g.standAt(STAND_X, STAND_Z, -Math.PI / 2);
+    this.g.standAt(STAND_X, STAND_Z, STAND_H);
     const name = WEAPONS.find(w => w.id === weapon)?.name ?? weapon;
     this.bench.open({ weapon, name, build }, b => weapons.fit(weapon, b));
     this.bench.setShelf(BenchShelf.BUILDS);

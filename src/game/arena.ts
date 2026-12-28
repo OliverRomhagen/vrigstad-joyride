@@ -873,6 +873,8 @@ export class Arena {
   private youVZ = 0;
   /** the traffic the arena took out, to drive back in when it ends */
   private trafficTaken = 0;
+  // your health as you came in (HP): the arena heals you for its fights, but a free heal mustn't follow you out
+  private hpIn = HP_MAX;
 
   constructor(g: ArenaDeps) {
     this.g = g;
@@ -1281,6 +1283,11 @@ export class Arena {
   }
 
   /** `arena take <item>` and `arena put <item>`: the rack lends you one more, or takes back one it lent. */
+  // what the rack lends now, as the setup screen next opens holding it: the picks there are the round's too
+  private keepKit() {
+    this.setupValues = { ...this.setupValues, [SetupField.KIT]: [...this.kit] };
+  }
+
   private rackCommand(isTake: boolean, item: string | undefined) {
     const { g } = this;
     if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
@@ -1292,11 +1299,13 @@ export class Arena {
       if (g.weapons.has(item) && !g.weapons.lent(item)) return `You have ${item} already.`;
       if (!this.kit.includes(item)) this.kit.push(item);
       g.weapons.lendKit(this.kit, item);
+      this.keepKit();
       return `${item}: in your arsenal.`;
     }
     if (!g.weapons.lent(item)) return refuse(ARENA_REFUSAL.NOT_LENT, `The rack hasn't lent you ${item}.`);
     this.kit = this.kit.filter(i => i !== item);
     g.weapons.lendKit(this.kit, null);
+    this.keepKit();
     return `${item}: back on the rack.`;
   }
 
@@ -1391,6 +1400,7 @@ export class Arena {
     g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing south, at the grounds
     if (this.isOn) return; // on already: only put back in front of them
     this.isOn = true;
+    this.hpIn = g.health.hp;
     this.holdFireS = HOLD_FIRE_S;
     g.wanted.clear();
     for (let i = g.cars.length - 1; i >= 0; i--) {
@@ -1493,9 +1503,16 @@ export class Arena {
 
   /** Gives every obstacle without one its box in the physics world, once it has loaded, so the shots it casts stop there. */
   private syncBlocks() {
+    if (!this.g.physics) return;
+    // a list at a time, not the two spread into one: step() calls it every frame
+    this.syncBlocksOf(this.obstacles.items);
+    this.syncBlocksOf(this.fixtures.items);
+  }
+
+  private syncBlocksOf(list: readonly Obstacle[]) {
     const { physics } = this.g;
     if (!physics) return;
-    for (const o of [...this.obstacles.items, ...this.fixtures.items])
+    for (const o of list)
       if (!this.blockByObstacle.has(o))
         this.blockByObstacle.set(
           o,
@@ -1546,6 +1563,8 @@ export class Arena {
     this.round = null;
     this.course = null;
     if (this.youDownS > 0) this.getUp();
+    g.health.hp = this.hpIn; // back as you came in, neither healed nor hurt by the fights
+    g.drawHealth();
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
     this.kit = [];
     g.weapons.returnKit();

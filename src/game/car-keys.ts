@@ -31,6 +31,8 @@ export const CLOAK_KEY = { CODE: 'KeyU', LABEL: 'U' } as const;
  */
 export const CROUCH_KEY = {
   CODE: 'KeyZ',
+  /** the letter text names it by */
+  LABEL: 'Z',
   /** a Mac's Option */
   OPTION_CODES: ['AltLeft', 'AltRight'],
   /** as aria-keyshortcuts names it, on a Mac too: Option on its own isn't a shortcut a button can announce */

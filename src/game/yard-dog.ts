@@ -703,7 +703,7 @@ export function dogParts(): BoxPart[] {
     [0.03, 0.065, 0.08, 0.14, 0.2675, -0.06, coat, FRINGE],
     [0.03, 0.075, 0.08, -0.14, 0.2625, 0.05, dark, FRINGE],
     [0.03, 0.07, 0.08, 0.14, 0.265, 0.13, coat, FRINGE],
-    [0.03, 0.06, 0.08, -0.14, 0.27, 0.21, dark, FRINGE],
+    [0.03, 0.06, 0.08, -0.14, 0.265, 0.21, dark, FRINGE], // its tip 5 mm under his belly, not flush with it
     [0.2, 0.17, 0.06, 0, 0.32, -0.31, pale, { to: TaperTo.DOWN, tip: [0.7, 0.6], lean: [0, 0, -0.02] }], // shaggy chest,
     [0.1, 0.09, 0.05, 0.03, 0.225, -0.3, pale, { to: TaperTo.DOWN, tip: [0.4, 0.5], lean: [0, 0, -0.01] }], // ending ragged
     [0.27, 0.07, 0.14, 0, 0.47, -0.29, PELLE_RED], // the collar, wider than his head and below his jaw: seen all round
@@ -756,7 +756,7 @@ export function dogParts(): BoxPart[] {
     [0.09, 0.045, 0.05, 0.07, 0.685, -0.52, pale, brow(1)],
     // the left ear flopped, the right half up and folded over
     [0.04, 0.15, 0.08, -0.14, 0.58, -0.38, dark, { to: TaperTo.DOWN, tip: [0.6, 0.6], lean: [-0.02, 0, 0] }],
-    [0.07, 0.07, 0.03, 0.09, 0.745, -0.36, dark, { to: TaperTo.UP, tip: [0.8, 0.8] }], // blunt: a point would read as a spike
+    [0.07, 0.07, 0.03, 0.095, 0.745, -0.36, dark, { to: TaperTo.UP, tip: [0.8, 0.8] }], // blunt: a point would read as a spike
     [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark, { to: TaperTo.X_PLUS, tip: [0.4, 0.4], lean: [0, -0.02, 0] }],
   ];
 }
@@ -788,7 +788,8 @@ export function dogLegs(): DogLeg[] {
         [w - 0.01, HIP_STUB_M, w - 0.01, x, DOG_HIP_Y, z, DOG_COAT],
         [bw, bh, bw, x, by, z, DOG_LEG_RUST, BOOT],
       ];
-    if (paw) boxes.push([0.1, 0.03, 0.11, x, 0.015, z - 0.02, DOG_PAWS]);
+    // a paw 5 mm past the furnishings' foot each side, where they reach it: as wide, their sides would z-fight
+    if (paw) boxes.push([0.11, 0.03, 0.11, x, 0.015, z - 0.02, DOG_PAWS]);
     return { boxes, hip: { x, y: DOG_HIP_Y, z } };
   };
   return [
