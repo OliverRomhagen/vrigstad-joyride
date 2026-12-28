@@ -1591,18 +1591,18 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test("?mode=tallasen puts you inside the gap in the main pitch's rail, with the pitches drawn (#2530)", async ({
+  test("?mode=tallasen puts you in from the gap in the main pitch's rail, with the pitches drawn (#2530)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
     await page.goto('/play/?mode=tallasen'); // no ?dev: a mode is for every player (#1516)
     await pressStart(page);
-    // go tallasen: just inside the entrance, west of the main pitch (sim/tallasen.ts, from the mapped outline)
+    // go tallasen: in from the entrance, west of the main pitch (sim/tallasen.ts, from the mapped outline)
     await expect
       .poll(async () => {
         const s = await state(page);
-        return Math.hypot(s.x - 445.7, s.z - 229.8);
+        return Math.hypot(s.x - 450.2, s.z - 230.3);
       })
       .toBeLessThan(2);
     expect((await state(page)).pitches).toEqual({ count: 7, tallasen: true });

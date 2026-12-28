@@ -106,11 +106,11 @@ describe('Tallåsen layout (#2530)', () => {
     expect(
       fx * (layout.pitch.centre.x - layout.entrance.x) + fz * (layout.pitch.centre.z - layout.entrance.z),
     ).toBeGreaterThan(0);
-    // the go spot is just inside the rail at the gap, facing the pitch
+    // the go spot is in from the gap, facing the pitch: far enough that the camera, 6.2 m behind you on foot
+    // (render/camera-rig.ts), stands inside the rail, not in the clubhouse a few metres outside it
     const spot = local(layout, layout.spot.x, layout.spot.z);
     expect(spot.u).toBeCloseTo(entrance.u, 5);
-    expect(Math.abs(spot.v)).toBeLessThan(layout.pitch.railHalfWidthM);
-    expect(Math.abs(spot.v)).toBeGreaterThan(layout.pitch.halfWidthM);
+    expect(layout.pitch.railHalfWidthM - Math.abs(spot.v)).toBeGreaterThan(6.2);
     expect(Math.hypot(layout.spot.x - layout.entrance.x, layout.spot.z - layout.entrance.z)).toBeGreaterThan(1.6);
   });
 

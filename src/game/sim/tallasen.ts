@@ -42,8 +42,11 @@ export const TALLASEN_RAIL = {
   /** a rail's solid is this thick, so nothing slips through between two frames (m) */
   SOLID_M: 0.3,
 };
-/** the gap in the rail on the main side, opposite the clubhouse, and how far inside it `go tallasen` puts you (m) */
-export const TALLASEN_ENTRANCE = { GAP_M: 4, SPOT_IN_M: 2.5 };
+/**
+ * the gap in the rail on the main side, opposite the clubhouse, and how far inside it `go tallasen` puts you (m): far
+ * enough that the camera behind you (6.2 m on foot) stands inside the rail, not in the clubhouse ~3 m outside it
+ */
+export const TALLASEN_ENTRANCE = { GAP_M: 4, SPOT_IN_M: 7 };
 /** the two team benches: dugouts along the main touchline either side of the halfway line */
 export const TALLASEN_TEAM_BENCH = {
   LENGTH_M: 4,
@@ -131,7 +134,7 @@ export interface TallasenLayout {
   };
   /** the gap in the rail: on the rail, facing in */
   entrance: { x: number; z: number; h: number };
-  /** `go tallasen`: just inside the gap, facing the pitch */
+  /** `go tallasen`: in from the gap, facing the pitch */
   spot: { x: number; z: number; h: number };
   goals: Goal[];
   teamBenches: Box[];
