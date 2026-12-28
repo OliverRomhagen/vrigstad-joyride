@@ -202,6 +202,47 @@ describe('homing', () => {
     expect(s.home).toBe(moose);
   });
 
+  it('flies a pea locked on a far board all the way to it, from the firing line and from 12 m behind it (#2690)', async () => {
+    const { DOWN, rangeAt, rangeLocal, rangeTargets } = await import('#game/sim/shooting-range');
+    const boards = rangeTargets(),
+      far = boards.find(b => b.distanceM === 150)!,
+      upM = far.heightM - far.boardM / 2;
+    for (const backM of [0, 12]) {
+      const from = rangeAt(far.acrossM, -backM),
+        s = pea(WEAPONS[GULD].speedMs),
+        w = { ...world([]), boards: boards.map(({ x, z }) => ({ x, z, down: false })) },
+        out = newHit();
+      s.x = from.x;
+      s.z = from.z;
+      s.y = 1.35; // a grown-up's muzzle
+      s.vz = DOWN.z * WEAPONS[GULD].speedMs;
+      s.vx = DOWN.x * WEAPONS[GULD].speedMs;
+      // the boards meet a shot only through a physics world's cast, so without one it flies through: step it until it
+      // is level with the board, and see where it is then
+      let step: string = ShotStep.FLYING;
+      for (let i = 0; i < 8 * 60 && step === ShotStep.FLYING && rangeLocal(s.x, s.z).downM < far.distanceM; i++)
+        step = stepShot(s, 1 / 60, w as unknown as ShotWorld, out);
+      expect(step).toBe(ShotStep.FLYING);
+      expect(s.home).toMatchObject({ x: far.x, z: far.z });
+      expect(rangeLocal(s.x, s.z).acrossM).toBeCloseTo(far.acrossM, 0);
+      expect(Math.abs(s.y - upM)).toBeLessThan(0.25);
+    }
+  });
+
+  it('lets a pea with no lock on the range go after its usual flight, as one in the village does', () => {
+    const s = pea(WEAPONS[GULD].speedMs),
+      out = newHit();
+    s.y = 200; // high over flat ground with nothing in reach, so it meets nothing before it is gone
+    s.vy = 0;
+    let step: string = ShotStep.FLYING,
+      t = 0;
+    for (let i = 0; i < 8 * 60 && step === ShotStep.FLYING; i++, t += 1 / 60)
+      step = stepShot(s, 1 / 60, world([]) as unknown as ShotWorld, out);
+    expect(step).toBe(ShotStep.GONE);
+    expect(t).toBeGreaterThan(3.9);
+    expect(t).toBeLessThan(4.1);
+  });
+
   it('sizes the turning circle from its own speed, a moving car’s included', () => {
     const near = { x: 5, z: -10, scale: 1 }, // 0.46 rad off and 11 m away: inside a 50 m/s shot's circle, not a 30 m/s one's
       slow = pea(),

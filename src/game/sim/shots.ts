@@ -315,6 +315,19 @@ export const MUZZLE_M = 1.35; // a shot leaves this far above a grown-up shooter
 /** How far above the feet a shot leaves a shooter `sizeK` times a grown-up's size (m): from their own shoulder. */
 export const muzzleAboveFeetM = (sizeK: number) => MUZZLE_M * sizeK;
 const RANGE_S = 4; // a shot that has hit nothing by then is gone; a bounce starts the count again
+/** how much longer than its reach at its gun's speed a pea locked on the range flies: its curve is longer than the line, and one fired from a reversing car leaves slower */
+const RANGE_FLIGHT_SPARE = 1.2;
+/**
+ * How long shot `s` flies before it is gone, having hit nothing: RANGE_S, or for one locked on a range board or moving
+ * target, long enough at its gun's speed to cover its homing's reach there (rangeReachM), which is farther than
+ * RANGE_S flies (#2690). A lock it lets go of, or one on a person or car, keeps RANGE_S, as a pea in the village does
+ */
+function flightS(s: Shot, world: ShotWorld, homing: HomingSpec | undefined): number {
+  const t = s.home;
+  if (!t || !homing?.rangeReachM) return RANGE_S;
+  const onRange = world.boards?.some(b => b === t) || world.movers?.some(m => m === t);
+  return onRange ? Math.max(RANGE_S, (RANGE_FLIGHT_SPARE * homing.rangeReachM) / gunAt(s.weapon).speedMs) : RANGE_S;
+}
 const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce
   THROWN_BOUNCE_KEEP = 0.4, // and a thrown thing, which thuds: it lands near where it was thrown at
   BOUNCE_MIN_MS = 4, // slower than this after a bounce, it stops there
@@ -623,7 +636,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
       }
       return ShotStep.HIT;
     }
-    if (s.ageS > RANGE_S) return ShotStep.GONE;
+    if (s.ageS > RANGE_S && s.ageS > flightS(s, world, homing)) return ShotStep.GONE;
   }
   return ShotStep.FLYING;
 }
