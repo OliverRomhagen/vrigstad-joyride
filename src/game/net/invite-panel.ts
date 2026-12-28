@@ -20,17 +20,34 @@ type Tell = (text: string, seconds: number) => void;
 /** Where the friends toasts go, and what decides when. */
 export interface FriendsToastsDeps {
   toast: Tell;
+  /** forgets a toast the HUD still holds */
+  drop(text: string): void;
   /** the tab the menu shows; null while the menu is closed */
   menuTab(): MenuTab | null;
 }
 
 /**
- * The HUD's toasts about the room, which the HUD holds while the menu is open (Hud.toast); one raised while the menu
- * shows the Friends tab is dropped, as the tab says it already.
+ * The HUD's toasts about the room, which the HUD holds while the menu is open (Hud.toast). One raised while the menu
+ * shows the Friends tab is dropped, as the tab says it already, and so is a held one once the menu shows that tab.
+ * Checked every POLL_MS: a look at the tab shorter than that may be missed, and the toast then shows after all.
  */
 export function friendsToasts(g: FriendsToastsDeps): Tell {
+  const sent: string[] = []; // passed on while the menu was open
+  let watch: ReturnType<typeof setInterval> | undefined;
+  const check = () => {
+    const tab = g.menuTab();
+    if (tab !== null && tab !== MenuTab.FRIENDS) return;
+    if (tab === MenuTab.FRIENDS) for (const text of sent) g.drop(text);
+    sent.length = 0;
+    clearInterval(watch);
+    watch = undefined;
+  };
   return (text, seconds) => {
-    if (g.menuTab() !== MenuTab.FRIENDS) g.toast(text, seconds);
+    if (g.menuTab() === MenuTab.FRIENDS) return;
+    g.toast(text, seconds);
+    sent.push(text);
+    watch ??= setInterval(check, POLL_MS);
+    check();
   };
 }
 

@@ -11,7 +11,7 @@ import { MARK_COLOUR, MarkPurpose } from './interactions';
 import { PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
-import { type HeldToast, holdToast, nextHeldToast } from './sim/held-toasts';
+import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
 import { toastSecsFor } from './sim/toast-secs';
 import { minimapOffset, type Waypoint } from './waypoint';
 
@@ -20,6 +20,7 @@ const NO_DASH: number[] = [];
 const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route guide
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MR = 210; // the minimap shows this far around the player (m)
+const TOAST_FADE_S = 0.3; // a toast fades out over its last this many seconds
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
 
 type Point = { x: number; z: number };
@@ -46,6 +47,7 @@ export interface HudDeps {
   readonly inCar: boolean; // the route follows the streets a car may drive, not the paths a walker takes
   readonly guide: Pick<RouteGuide, 'update'>; // the way along the roads to the waypoint, planned again as needed
   readonly paused: boolean; // a screen pauses the game: toasts raised then wait for it to close (sim/held-toasts.ts)
+  readonly titleCardUp: boolean; // held toasts wait for it too, so they don't show over Gripen!
 }
 
 /** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
@@ -55,6 +57,7 @@ export class Hud {
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
   private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
+  private shownMsg: string | null = null; // the timed toast on screen, kept again if one raised while paused covers it
   private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
   private spokenN = 0; // the same for `say`, which has a region of its own, so a toast and a line in one frame are both read
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
@@ -80,6 +83,12 @@ export class Hud {
 
   /** Shows `msg` for `secs`, or for as long as it takes to read (toastSecsFor). cls 'win' pops the toast in; the reflow in between restarts the pop when one win follows another. Raised while paused, it's held (sim/held-toasts.ts) */
   toast(msg: string, secs?: number, cls?: string) {
+    // behind those still held, so they show in the order raised
+    if (!this.g.paused && this.held.length) holdToast(this.held, { msg, secs, cls });
+    else this.show(msg, secs, cls);
+  }
+
+  private show(msg: string, secs?: number, cls?: string) {
     const t = this.g.$('toast');
     t.textContent = msg;
     t.className = 'plate';
@@ -91,6 +100,10 @@ export class Hud {
     t.style.opacity = '1';
     // paused: seen at once, as feedback on the screen (the Lab tab's refusals), but timed and read out once it closes
     if (this.g.paused) {
+      // without its pop: it was seen already, and only comes back for the time it had left
+      if (this.toastT > TOAST_FADE_S && this.shownMsg)
+        holdRunningToast(this.held, { msg: this.shownMsg, secs: this.toastT });
+      this.shownMsg = null;
       holdToast(this.held, { msg, secs, cls });
       this.toastT = 0;
       return;
@@ -104,6 +117,7 @@ export class Hud {
       if (n === this.saidN && this.toastT > 0) said.textContent = msg;
     });
     this.toastT = toastSecsFor(msg, secs);
+    this.shownMsg = msg;
   }
 
   /**
@@ -117,6 +131,12 @@ export class Hud {
     requestAnimationFrame(() => {
       if (n === this.spokenN) said.textContent = msg;
     });
+  }
+
+  /** Forgets a held toast, and takes its plate away, as no timer will. */
+  dropHeld(msg: string) {
+    const t = this.g.$('toast');
+    if (dropHeldToast(this.held, msg) && this.toastT <= 0 && t.textContent === msg) t.hidden = true;
   }
 
   hideToast() {
@@ -151,14 +171,14 @@ export class Hud {
     if ($('p-view').hidden !== viewHidden) $('p-view').hidden = viewHidden;
     if (this.toastT > 0) {
       this.toastT -= dt;
-      if (this.toastT <= 0.3) $('toast').style.opacity = '0';
+      if (this.toastT <= TOAST_FADE_S) $('toast').style.opacity = '0';
       if (this.toastT <= 0) {
         $('toast').hidden = true;
         $('toast-said').textContent = '';
       }
     }
-    const next = nextHeldToast(this.held, this.g.paused, this.toasting);
-    if (next) this.toast(next.msg, next.secs, next.cls);
+    const next = nextHeldToast(this.held, this.g.paused || this.g.titleCardUp, this.toasting);
+    if (next) this.show(next.msg, next.secs, next.cls);
   }
 
   /** The money plate (fmtKr: 10 000 riksdaler), redrawn only when the amount changes. */

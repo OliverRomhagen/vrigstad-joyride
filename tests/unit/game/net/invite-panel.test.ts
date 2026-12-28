@@ -22,10 +22,11 @@ function relayRoom() {
 
 // the HUD's toast behind friendsToasts, with a menu that opens on a tab and closes
 function toasts() {
-  const toast = vi.fn();
+  const toast = vi.fn(),
+    drop = vi.fn();
   let tab: MenuTab | null = null;
-  const tell = friendsToasts({ toast, menuTab: () => tab });
-  return { toast, tell, showTab: (t: MenuTab | null) => (tab = t) };
+  const tell = friendsToasts({ toast, drop, menuTab: () => tab });
+  return { toast, drop, tell, showTab: (t: MenuTab | null) => (tab = t) };
 }
 
 function panel() {
@@ -128,6 +129,9 @@ describe('showInvitePanel', () => {
 });
 
 describe('friendsToasts', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
   it('passes a toast on while the menu is closed or on another tab, where the HUD holds it until the game runs', () => {
     const t = toasts();
     t.tell('A friend joined.', 4);
@@ -145,6 +149,28 @@ describe('friendsToasts', () => {
     t.tell('A friend joined.', 4);
     t.showTab(null);
     expect(t.toast).not.toHaveBeenCalled();
+  });
+
+  it('drops the held toasts once the Friends tab has shown the room', () => {
+    const t = toasts();
+    t.showTab(MenuTab.PLAY);
+    t.tell('A friend joined.', 4);
+    vi.advanceTimersByTime(POLL_MS);
+    expect(t.drop).not.toHaveBeenCalled();
+    t.showTab(MenuTab.FRIENDS);
+    vi.advanceTimersByTime(POLL_MS);
+    expect(t.drop.mock.calls).toEqual([['A friend joined.']]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stops checking the menu once it closes, and drops nothing', () => {
+    const t = toasts();
+    t.showTab(MenuTab.PLAY);
+    t.tell('A friend joined.', 4);
+    t.showTab(null);
+    vi.advanceTimersByTime(POLL_MS);
+    expect(t.drop).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

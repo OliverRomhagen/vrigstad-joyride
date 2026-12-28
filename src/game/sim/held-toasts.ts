@@ -17,7 +17,23 @@ export function holdToast(held: HeldToast[], t: HeldToast) {
   if (held.length > MAX_HELD_TOASTS) held.shift();
 }
 
+/**
+ * Keeps the toast that was still on screen when a new one is raised while paused, ahead of those held, for the time it
+ * had left: shown over, it would otherwise be lost. It's the oldest, so it goes first when the newer ones pass the cap.
+ */
+export function holdRunningToast(held: HeldToast[], t: HeldToast) {
+  held.unshift(t);
+  if (held.length > MAX_HELD_TOASTS) held.shift();
+}
+
 /** The next held toast to show, taken off the list: only once the game runs and the toast on screen has ended. */
 export function nextHeldToast(held: HeldToast[], paused: boolean, toasting: boolean): HeldToast | undefined {
   return paused || toasting ? undefined : held.shift();
+}
+
+/** Takes a held toast off the list unshown; false when it isn't held. */
+export function dropHeldToast(held: HeldToast[], msg: string): boolean {
+  const i = held.findIndex(t => t.msg === msg);
+  if (i >= 0) held.splice(i, 1);
+  return i >= 0;
 }
