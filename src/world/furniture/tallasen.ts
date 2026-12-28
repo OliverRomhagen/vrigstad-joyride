@@ -1,5 +1,7 @@
 // What stands round Tallåsen's pitches and courts (#2530): goals, corner flags, the rail, the team shelters, benches,
-// lamps, boards, the tennis court's net and the fences. The A-plan's side is after photos of the real ground. Placed by hand in the pitches' own frames (src/world/tallasen.ts), as overrides are:
+// lamps, boards, the tennis court's net and the fences. The benches, the south shelter and the fences' lines are
+// measured off Lantmäteriet's orthophoto in Min karta; the lamps, the boards and the rest are after photos from the
+// ground. Placed by hand in the pitches' own frames (src/world/tallasen.ts), as overrides are:
 // nothing generated goes on top of them, and an override can move or remove one by its id. Pure: no three.js.
 import { LandUse, type WorldData } from '#world/data';
 import { pointInPolygon } from '#world/polygon';
@@ -37,17 +39,17 @@ export const RAIL_GAPS = {
   /** in front of the clubhouse, where the players walk out */
   west: [[3, 9]],
   /** the shelters stand in the rail's line */
-  east: [[-15, 6]],
+  east: [[-9, 12]],
   /** by the way in from Industrigatan */
-  north: [[-33, -27]],
+  north: [[-34.5, -28.5]],
   /** by the boules court and the tennis court */
-  south: [[24, 30]],
+  south: [[22.5, 28.5]],
 } as const;
 /** the row of benches on the path, right behind the rail, from the entrance to the clubhouse */
-const BENCHES = { count: 11, fromV: -54, everyM: 4.6 } as const;
+const BENCHES = { count: 8, fromV: -42, everyM: 5.85 } as const;
 const BENCH_OUT_M = 0.8;
 /** the lamps by the rail along the path, between two benches */
-const LAMPS_V = [-37.9, -14.9] as const;
+const LAMPS_V = [-33.2, -15.7] as const;
 const LAMP_OUT_M = 0.45;
 /** how far inside the rail the boards stand, and which stretches of the south and the east side they fill (m) */
 const BOARD_IN_M = 0.7;
@@ -57,14 +59,14 @@ const BOARDS = {
     [-3, 21],
   ],
   east: [
-    [-54, -18],
-    [12, 54],
+    [-54, -12],
+    [15, 54],
   ],
 } as const;
 /** the street fence's ends, along its line from the entrance (m): west by the car park, east where the street ends */
-const STREET_FENCE_U = [-37.5, 61.5] as const;
+const STREET_FENCE_U = [-40.5, 58.5] as const;
 /** the tennis court's fence: a whole number of panels each way, inside the court's frame (m) */
-export const COURT_FENCE = { u: 15, v: 16.5 } as const;
+export const COURT_FENCE = { u: 18, v: 18 } as const;
 /** the way in to the tennis court, in its south side, east of the middle */
 const COURT_GATE = [[4.5, 7.5]] as const;
 

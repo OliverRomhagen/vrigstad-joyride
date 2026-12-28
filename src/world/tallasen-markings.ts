@@ -141,31 +141,26 @@ function mown(f: PitchFrame, marginM: number): GroundStrip[] {
   }));
 }
 
-/** the run-up east of the tennis court, and the open gravel at its south end, by Esri's and Google's aerial photos */
-const RUN_UP: PitchFrame = { x: 568, z: 290, angle: 0.07, widthM: 8.5, lengthM: 45 };
-const GRAVEL_YARD: PitchFrame = { x: 557, z: 316, angle: 0.1, widthM: 27, lengthM: 9 };
+/** the run-up east of the tennis court, and the open gravel at its south end, by Lantmäteriet's orthophoto: the yard is rounder than this */
+const RUN_UP: PitchFrame = { x: 570, z: 287.9, angle: 0.063, widthM: 7.3, lengthM: 38 };
+const GRAVEL_YARD: PitchFrame = { x: 558.4, z: 314.3, angle: 0.045, widthM: 27.4, lengthM: 11.6 };
 const timberRound = (f: PitchFrame): GroundStrip => {
   const u = f.widthM / 2,
     v = f.lengthM / 2;
   return { cover: GroundCover.TIMBER, p: inWorld(f, [-u, -v, u, -v, u, v, -u, v]), widthM: 0.2, closed: true };
 };
 
-/** the way in from Industrigatan, by photos: asphalt right up to the A-plan's rail, narrower past the clubhouse's front (m) */
-const PATH_M = 4.1,
-  PATH_BY_CLUB_M = 3,
-  CLUB_FROM_V = -8;
-/** the path's middle where it is `widthM` wide, across the A-plan's frame */
-const pathU = (widthM: number) => -A_RAIL.u - widthM / 2;
+/** the way in from Industrigatan, by Lantmäteriet's orthophoto: asphalt from the A-plan's rail almost to the clubhouse's walls (m) */
+const PATH_M = 3.8;
 const ASPHALT: readonly GroundStrip[] = [
-  { p: inWorld(A_PLAN, [pathU(PATH_M), -86, pathU(PATH_M), CLUB_FROM_V]), widthM: PATH_M },
-  { p: inWorld(A_PLAN, [pathU(PATH_BY_CLUB_M), CLUB_FROM_V, pathU(PATH_BY_CLUB_M), 22]), widthM: PATH_BY_CLUB_M },
+  { p: inWorld(A_PLAN, [-A_RAIL.u - PATH_M / 2, -86, -A_RAIL.u - PATH_M / 2, 22]), widthM: PATH_M },
   // the apron along the street, before the gate
-  { p: inWorld(A_PLAN, [-46, -81.5, -32, -81.5]), widthM: 6 },
-  // the branch up the slope, round the clubhouse's north side to the cabin
+  { p: inWorld(A_PLAN, [-46, -84, -32, -84]), widthM: 6 },
+  // the branch round the clubhouse's north and west sides, close by its walls, to the yard by the cabin
   {
     p: [
-      443.5, 199, 440, 199.7, 436.6, 200.9, 433.5, 202.4, 431, 204.4, 429, 207.2, 427.4, 210.6, 426.2, 214.4, 425.4,
-      219, 425.2, 223.5,
+      442.6, 203.4, 438.8, 203.4, 435.8, 203.7, 433.6, 204.5, 432.2, 205.9, 431.7, 207.6, 431.6, 210.7, 431.5, 214.5,
+      431.4, 218.3, 430, 220.5, 428.8, 223.5,
     ],
     widthM: 2.6,
   },

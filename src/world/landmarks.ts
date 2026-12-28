@@ -1081,7 +1081,7 @@ export const PLANING_WORKS = landmark({
   solids: [...PLANING_STACKS.map(stackOutline), round(PLANING_HEAP)],
 });
 
-// ---------- Tallåsen, Vrigstads IF's ground (#2530): plans off the map and an aerial, the rest off photos ----------
+// ---------- Tallåsen, Vrigstads IF's ground (#2530): plans off the map and Lantmäteriet's orthophoto, the rest off photos ----------
 /** How high the clubhouse's ground floor is, and the deck on top of its north part, over the deck's base (m). */
 export const CLUB_DECK_M = 2.7;
 /** The deck's stairs, by the house on the west side, and how far out they reach on the ground we have (m): the real ones are five steps, up a slope the terrain data doesn't show. */
@@ -1089,9 +1089,9 @@ export const CLUB_STAIRS = { s: 7, w: 0.9, runM: 5.2 } as const;
 /** How far the deck's railing stands in the way, just outside its edge (m). */
 const DECK_RAIL_M = 0.1;
 /** The ticket booth at the entrance on Industrigatan: the roof over it goes on west over the gates. */
-export const CLUB_BOOTH: LandmarkMass = { u0: 17.4, u1: 19.4, v0: -77.4, v1: -75.1, eaveM: 3.35 };
+export const CLUB_BOOTH: LandmarkMass = { u0: 20.3, u1: 22.3, v0: -79.9, v1: -77.6, eaveM: 3.35 };
 /** The gates across the path, standing open: the posts they hang on, and what is free under the beam over them, over the booth's base (m). The real beam is about 2.5 m up; a tractor has to pass here. */
-export const CLUB_GATE = { u0: 11.7, u1: 16.2, freeM: 3.2 } as const;
+export const CLUB_GATE = { u0: 14.6, u1: 19.1, freeM: 3.2 } as const;
 /** The white board behind the A-plan's south goal, its foot `upM` over the ground (m). */
 export const CLUB_SCOREBOARD = { u: 48.9, v: 61.9, w: 3, h: 1.5, upM: 1.35 } as const;
 export const CLUB_TABLES = [{ u: 5, v: -2.6, r: 1.05 }];
@@ -1155,24 +1155,24 @@ export const CLUB_HOUSE = landmark({
   angle: CLUB_DECK.angle,
   main: 'house',
   masses: { house: box(-0.95, 7.9, 8, 25.7, 4.6, GABLE, 1.45), porch: box(5.7, 7.9, 6.4, 8, 4.7) },
-  outline: [-0.95, 8, 5.7, 8, 5.7, 6.4, 7.9, 6.4, 7.9, 25.7, -0.95, 25.7], // the map has a gap to the deck, which the aerial hasn't
+  outline: [-0.95, 8, 5.7, 8, 5.7, 6.4, 7.9, 6.4, 7.9, 25.7, -0.95, 25.7], // the map has a gap to the deck, which the orthophoto hasn't
   noPlot: true,
 });
-/** The small red shed north of the cabin, in its frame. It isn't in OSM and trees hide it in the aerial: placed from two photos, to a few metres. */
+/** The small red shed north of the cabin, in its frame. It isn't in OSM: where its roof is in the orthophoto, by the wood's edge, its size from two photos. */
 export const CLUB_SHED: LandmarkMass = {
-  u0: 5,
-  u1: 9.2,
-  v0: -16.7,
-  v1: -13.5,
+  u0: -0.9,
+  u1: 3.3,
+  v0: -9.3,
+  v1: -6.1,
   eaveM: 2.1,
   roof: { kind: GABLE, riseM: 1.1 },
 };
-/** The tall pines by the shed and behind the cabin, `h` tall (m): the wood's edge by the aerial, each tree's own place roughly. */
+/** The tall pines by the shed and behind the cabin, `h` tall (m): each on a crown at the wood's edge in Lantmäteriet's orthophoto, roughly. */
 export const CLUB_PINES = [
-  // among the grass by the shed
-  { u: 14.8, v: -14.6, h: 17 },
-  { u: 17.4, v: -13.2, h: 15.5 },
-  { u: 12.6, v: -20.4, h: 16 },
+  // at the wood's edge north of the shed
+  { u: 1.7, v: -16.5, h: 17 },
+  { u: -0.8, v: -20.8, h: 15.5 },
+  { u: 6.5, v: -24.5, h: 16 },
   // the wood behind, which the map ends south of here
   { u: 6.7, v: -30.0, h: 17 },
   { u: -0.7, v: -27.4, h: 18.5 },
@@ -1185,9 +1185,9 @@ export const CLUB_PINES = [
   { u: -16.6, v: -6.1, h: 18 },
   { u: -9.6, v: 1.7, h: 17.5 },
   { u: -16.6, v: 2.7, h: 18.5 },
-  { u: -10.5, v: 9.9, h: 17 },
+  { u: -17.2, v: 17.7, h: 17 },
   { u: -17.8, v: 12.5, h: 18 },
-  { u: -7.7, v: 18.0, h: 16.5 },
+  { u: -10.9, v: 22.9, h: 16.5 },
   { u: -2.1, v: 23.2, h: 18 },
 ] as const;
 /** The red cabin up behind the clubhouse, with an open porch in its long side. */
