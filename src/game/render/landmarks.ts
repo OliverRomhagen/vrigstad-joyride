@@ -64,6 +64,7 @@ import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { boardSeamMaterial, HOUSE_WHITE } from './house-meshes';
 import { bakeInkEdges } from './ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
+import { type FreeChurchModels, freeChurches } from './landmark-glb';
 import { LandmarkModel, type MassLook, type Paint, type PaneLook, type Wall } from './landmark-kit';
 import {
   flagpole,
@@ -979,6 +980,8 @@ export interface LandmarkDeps {
   /** the seams between the boards on panelled walls, for the toon style; none without it */
   boardSeams: boolean;
   graves: readonly Grave[];
+  /** the churches modelled in Blender (loadFreeChurches) */
+  freeChurchModels: FreeChurchModels;
   /** the street lamps' glass, which the night lights (street-lights.ts) */
   lampGlass: THREE.Material;
   maxAnisotropy: number;
@@ -987,7 +990,16 @@ export interface LandmarkDeps {
 /** Adds the landmarks to the scene, one mesh each, so the ones out of view are culled. */
 export function addLandmarks(
   scene: THREE.Scene,
-  { heightfield, litWindows, windowSpill, boardSeams, graves, lampGlass, maxAnisotropy }: LandmarkDeps,
+  {
+    heightfield,
+    litWindows,
+    windowSpill,
+    boardSeams,
+    graves,
+    freeChurchModels,
+    lampGlass,
+    maxAnisotropy,
+  }: LandmarkDeps,
 ) {
   const material = new THREE.MeshLambertMaterial({
       name: HOUSE_SHELLS_MATERIAL, // the toon style's house ramp
@@ -997,7 +1009,11 @@ export function addLandmarks(
     seamMaterial = boardSeams ? boardSeamMaterial(maxAnisotropy) : null;
   // the churchyard has no frame of its own: it is drawn in the world's
   const yard: Landmark = { at: [], x: 0, z: 0, angle: 0, main: '', masses: {} };
-  for (const [landmark, build] of [...models, [yard, (m: LandmarkModel) => drawChurchyard(m, graves)] as const]) {
+  for (const [landmark, build] of [
+    ...models,
+    ...freeChurches(freeChurchModels),
+    [yard, (m: LandmarkModel) => drawChurchyard(m, graves)] as const,
+  ]) {
     const m = new LandmarkModel(landmark, heightfield, { litWindows, windowSpill });
     build(m);
     const g = new THREE.BufferGeometry();

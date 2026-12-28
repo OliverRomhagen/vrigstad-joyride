@@ -123,7 +123,9 @@ export interface MultiplayerDeps {
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
-  /** the tab the menu shows, null while it's closed: the room's toasts wait for it to close (friendsToasts) */
+  /** forgets a toast the HUD still holds */
+  dropToast: (text: string) => void;
+  /** the tab the menu shows, null while it's closed: the room's toasts are dropped once it shows the Friends tab, which says the same (friendsToasts) */
   menuTab: () => MenuTab | null;
 }
 
@@ -152,7 +154,7 @@ export interface Multiplayer {
 /** Joins the room, and shows it in the menu's Friends tab. */
 export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer> {
   const query = new URLSearchParams(location.search);
-  const tell = friendsToasts({ toast: g.toast, menuTab: g.menuTab }),
+  const tell = friendsToasts({ toast: g.toast, drop: g.dropToast, menuTab: g.menuTab }),
     transport = await connect(g.friends.connector, query.get(NetParam.ROOM), noticeBeforeStart(g)).catch(
       (err: unknown) => {
         // the player asked for a room and gets none: say so, rather than leave them alone in the village, and in the tab

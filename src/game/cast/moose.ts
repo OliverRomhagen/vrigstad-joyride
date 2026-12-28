@@ -3,7 +3,7 @@
 // shaped (src/game/sim/shooting-range.ts) but alive, a step darker: pale stockings, a bell under the throat, and lopsided
 // palms, the left one smaller with a tine fewer; the ears, hooves and tail are from the art-director agent. Plain data:
 // render/moose-mesh.ts draws it. Metres, feet at y = 0, the nose along +z, as the drafts draw them.
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, withTaper } from '#game/box-part';
 import { mirrored } from './body';
 
 const BODY = '#806a55', // lifted off the draft's #4d3b2f: in the game's light it reached the ink
@@ -43,7 +43,9 @@ const DRAFTED: BoxPart[] = [
 const MIDDLE_Z = 0.375;
 
 /** The bull's boxes, nose along +z, its length centred on the origin, where the game's moose stands and is hit. */
-export const MOOSE_PARTS: BoxPart[] = DRAFTED.map(([w, h, d, x, y, z, c]) => [w, h, d, x, y, z - MIDDLE_Z, c]);
+export const MOOSE_PARTS: BoxPart[] = DRAFTED.map(([w, h, d, x, y, z, c, taper]) =>
+  withTaper([w, h, d, x, y, z - MIDDLE_Z, c], taper),
+);
 
 /** How far the bull reaches ahead of and behind where it stands, nose and tail (m), before its size: where cars hit it. */
 export const MOOSE_HALF_LENGTH_M = Math.max(...MOOSE_PARTS.map(([, , d, , , z]) => Math.abs(z) + d / 2));

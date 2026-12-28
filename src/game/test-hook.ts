@@ -84,6 +84,7 @@ export interface TestHookDeps {
   readonly trial: object | null; // ?lab=rc once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
   readonly delivery: object | null; // ?lab=rc once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
+  readonly witnesses: object | null; // ?lab=witnesses once its code runs: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
   readonly crews: CrewsReport | null; // ?lab=crews once its code runs: each crew's mode (HANG, BOARD, CRUISE, STRANDED), laps left and its car
   readonly knallen: KnallenReport | null; // ?lab=knallen once its code runs: what Knallen is doing and where, the day's stops, and what Draugr is doing
@@ -414,6 +415,7 @@ export function installTestHook(g: TestHookDeps) {
         trial: g.trial,
         delivery: g.delivery,
         heist: g.heist,
+        witnesses: g.witnesses,
         knallen: g.knallen,
         crews: g.crews,
         bassBoxSeat: g.bassBoxSeat,

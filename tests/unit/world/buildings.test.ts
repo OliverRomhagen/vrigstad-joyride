@@ -324,3 +324,52 @@ describe('BuildingIndex barriers', () => {
     expect(index.collide({ x: 0, z: 5 }, 1)).toBe(false);
   });
 });
+
+describe('BuildingIndex.clearOf', () => {
+  it('is false across a footprint and true beside it', () => {
+    const index = indexWithHouse(); // a 10 m square at the origin
+    expect(index.clearOf(5, -5, 5, 15)).toBe(false);
+    expect(index.clearOf(-5, 0, -5, 10)).toBe(true);
+    expect(index.clearOf(10, 5, 20, 5)).toBe(true); // starts at the wall, runs away from it
+  });
+
+  it('is false across a solid, and true when the wall is far off the segment', () => {
+    const index = indexWithHouse();
+    index.addSolid(square(40, 0, 10));
+    expect(index.clearOf(35, 5, 55, 5)).toBe(false);
+    expect(index.clearOf(35, -5, 55, -5)).toBe(true); // just north of it
+  });
+
+  it('ignores a footprint in another part of the world', () => {
+    const index = new BuildingIndex(makeWorld());
+    index.addFootprint(square(500, 500, 10));
+    expect(index.clearOf(0, 0, 100, 100)).toBe(true);
+  });
+});
+
+describe('BuildingIndex.crossings', () => {
+  // two houses side by side along x, 10 m square, in different 40 m cells: x 30–40 and 50–60
+  const houses = () =>
+    new BuildingIndex(makeWorld({ b: [30, 50].map(x => ({ p: square(x, 0, 10), h: 5, k: BuildingKind.OTHER })) }));
+
+  it('counts each house a line passes through once', () => {
+    const index = houses();
+    expect(index.crossings(0, 5, 100, 5)).toBe(2);
+    expect(index.crossings(0, 5, 45, 5)).toBe(1);
+    expect(index.crossings(0, 20, 100, 20)).toBe(0); // past them
+    expect(index.crossings(35, 5, 36, 5)).toBe(1); // inside one
+  });
+
+  it('stops counting at max', () => {
+    expect(houses().crossings(0, 5, 100, 5, 1)).toBe(1);
+  });
+
+  it('follows a house that stops colliding, or moves', () => {
+    const index = houses();
+    index.stopColliding(0);
+    expect(index.crossings(0, 5, 100, 5)).toBe(1);
+    index.replaceFootprint(0, square(30, 30, 10));
+    expect(index.crossings(0, 5, 100, 5)).toBe(1);
+    expect(index.crossings(0, 35, 100, 35)).toBe(1);
+  });
+});

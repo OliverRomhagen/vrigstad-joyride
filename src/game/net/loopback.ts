@@ -23,6 +23,8 @@ export class LoopbackHub {
   private readonly lastReliable = new Map<string, number>(); // when the last reliable message from → to is due
   private queue: Packet[] = [];
   private now = 0;
+  /** the player who made the room, who hosts it: the first to join, until a test says another */
+  maker = '';
   private sent = 0;
 
   constructor(link: Partial<Link> = {}, seed = 1) {
@@ -32,14 +34,24 @@ export class LoopbackHub {
 
   /** `warn` hears what the other connectors say in the console. */
   join(me: string, warn: (line: string) => void = () => {}): Transport {
+    if (!this.maker) this.maker = me;
+    const hub = this;
     const end: Transport = {
       me,
+      get host() {
+        return hub.ends.has(me) ? hub.maker : me;
+      },
       send: (data, reliable) => this.send(me, data, reliable),
       receive: () => {},
       left: () => {},
       close: () => {
         if (!this.ends.delete(me)) return;
-        for (const other of this.ends.values()) {
+        const others = [...this.ends.values()];
+        if (me === this.maker) {
+          this.ends.clear(); // the room ends with its host
+          this.maker = '';
+        }
+        for (const other of others) {
           this.readers.get(other.me)?.forget(me);
           other.left(me);
         }

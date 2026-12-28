@@ -1,6 +1,14 @@
 import type { Building, WorldData } from './data';
 import type { Heightfield } from './heightfield';
-import { type Bounds, pointInPolygon, polygonBounds, segmentParam, signedPolygonArea } from './polygon';
+import {
+  type Bounds,
+  crossesOutline,
+  pointInPolygon,
+  polygonBounds,
+  segmentMeetsPolygon,
+  segmentParam,
+  signedPolygonArea,
+} from './polygon';
 
 export interface PointXZ {
   x: number;
@@ -208,6 +216,11 @@ export class BuildingIndex {
   /** outlines you collide with that are no buildings (addSolid), and their grid */
   readonly solids: Footprint[] = [];
   private readonly solidGrid = new Map<string, number[]>();
+  /** `grid` keyed by number (`cellNumber`), for `crossings`, which runs every step; rebuilt once `grid` changes */
+  private numberGrid: Map<number, number[]> | null = null;
+  /** per footprint, the `crossings` call that last counted it, so one met in two cells counts once */
+  private countedAt = new Uint32Array(0);
+  private crossingsCall = 0;
 
   constructor(data: Pick<WorldData, 'b'>) {
     for (const b of data.b) this.addFootprint(b.p);
@@ -224,6 +237,7 @@ export class BuildingIndex {
 
   /** Adds an outline that things collide with; returns its index in `footprints`. */
   addFootprint(p: number[]) {
+    this.numberGrid = null;
     return addTo(this.footprints, this.grid, p);
   }
 
@@ -277,11 +291,37 @@ export class BuildingIndex {
   }
 
   /**
+   * Whether nothing solid lies on the straight segment from (ax, az) to (bx, bz): only the footprints and solids whose
+   * grid cells the segment's bounds touch are checked (barriers, such as bridge railings, are not).
+   */
+  clearOf(ax: number, az: number, bx: number, bz: number): boolean {
+    _segA.x = ax;
+    _segA.z = az;
+    _segB.x = bx;
+    _segB.z = bz;
+    for (
+      let gx = Math.floor(Math.min(ax, bx) / BUILDING_CELL_M);
+      gx <= Math.floor(Math.max(ax, bx) / BUILDING_CELL_M);
+      gx++
+    )
+      for (
+        let gz = Math.floor(Math.min(az, bz) / BUILDING_CELL_M);
+        gz <= Math.floor(Math.max(az, bz) / BUILDING_CELL_M);
+        gz++
+      ) {
+        const key = gx + ',' + gz;
+        if (!clearIn(this.footprints, this.grid, key) || !clearIn(this.solids, this.solidGrid, key)) return false;
+      }
+    return true;
+  }
+
+  /**
    * Gives the footprint at `index` (as `footprints` numbers them, not `data.b`) a new outline, which collides from now on:
    * also one that `stopColliding` had stopped.
    */
   replaceFootprint(index: number, p: number[]) {
     this.stopColliding(index);
+    this.numberGrid = null;
     const { x0, x1, z0, z1 } = polygonBounds(p);
     this.footprints[index] = { p, x0, x1, z0, z1 };
     fileInGrid(this.grid, index, { x0, x1, z0, z1 });
@@ -289,6 +329,7 @@ export class BuildingIndex {
 
   /** Stops the footprint at `index` from colliding; it stays in `footprints`. For a building the game rebuilds as walls you can pass between. */
   stopColliding(index: number) {
+    this.numberGrid = null;
     // a cell left empty is dropped: readers such as the cat spawn take a non-empty list as having a house in it
     for (const [key, list] of this.grid) {
       const i = list.indexOf(index);
@@ -296,8 +337,48 @@ export class BuildingIndex {
       if (!list.length) this.grid.delete(key);
     }
   }
+
+  /**
+   * How many footprints the segment from (ax, az) to (bx, bz) crosses, or starts or ends in, counting each once and
+   * stopping at `max`: how many houses stand between two spots, for what muffles a noise (senses.ts). Allocates nothing.
+   */
+  crossings(ax: number, az: number, bx: number, bz: number, max = Number.POSITIVE_INFINITY) {
+    const grid = this.numberGrid ?? this.numberedGrid();
+    if (this.countedAt.length < this.footprints.length) this.countedAt = new Uint32Array(this.footprints.length * 2);
+    const call = ++this.crossingsCall,
+      x0 = Math.min(ax, bx),
+      x1 = Math.max(ax, bx),
+      z0 = Math.min(az, bz),
+      z1 = Math.max(az, bz);
+    let n = 0;
+    for (let cx = Math.floor(x0 / BUILDING_CELL_M); cx <= Math.floor(x1 / BUILDING_CELL_M); cx++)
+      for (let cz = Math.floor(z0 / BUILDING_CELL_M); cz <= Math.floor(z1 / BUILDING_CELL_M); cz++) {
+        const cell = grid.get(cellNumber(cx, cz));
+        if (!cell) continue;
+        for (const i of cell) {
+          if (this.countedAt[i] === call) continue;
+          this.countedAt[i] = call;
+          const f = this.footprints[i]!;
+          if (f.x1 < x0 || f.x0 > x1 || f.z1 < z0 || f.z0 > z1) continue;
+          if (segmentMeetsPolygon(f.p, ax, az, bx, bz) && ++n >= max) return n;
+        }
+      }
+    return n;
+  }
+
+  private numberedGrid() {
+    const grid = new Map<number, number[]>();
+    for (const [key, list] of this.grid) {
+      const [cx, cz] = key.split(',').map(Number);
+      grid.set(cellNumber(cx!, cz!), list);
+    }
+    this.numberGrid = grid;
+    return grid;
+  }
 }
 
+/** A grid cell's number, for a cell within ±32 768 cells of the origin: far past the village's edges. */
+const cellNumber = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 const cellKey = (gx: number, gz: number) => gx + ',' + gz;
 
 // adds outline p to list and to grid's cells under its bounds; returns its index in list
@@ -348,6 +429,27 @@ export function nearestOnOutline(p: number[], x: number, z: number, out: PointXZ
 export type PassesOver = (index: number, o: PointXZ, near: PointXZ, inside: boolean) => boolean;
 
 const _near: PointXZ = { x: 0, z: 0 };
+/** the segment `clearOf` is testing, reused so it allocates nothing */
+const _segA: PointXZ = { x: 0, z: 0 };
+const _segB: PointXZ = { x: 0, z: 0 };
+
+// whether the segment _segA–_segB crosses any outline listed in grid's cell `key`
+function clearIn(list: Footprint[], grid: Map<string, number[]>, key: string): boolean {
+  const cell = grid.get(key);
+  if (!cell) return true;
+  for (const i of cell) {
+    const f = list[i]!;
+    if (
+      Math.max(_segA.x, _segB.x) < f.x0 ||
+      Math.min(_segA.x, _segB.x) > f.x1 ||
+      Math.max(_segA.z, _segB.z) < f.z0 ||
+      Math.min(_segA.z, _segB.z) > f.z1
+    )
+      continue;
+    if (crossesOutline(f.p, _segA, _segB)) return false;
+  }
+  return true;
+}
 
 // pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes; true on contact
 function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, number[]>, over?: PassesOver) {

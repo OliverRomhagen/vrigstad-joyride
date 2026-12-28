@@ -92,6 +92,8 @@ export class RelayRoom implements Transport {
 
   private constructor(
     readonly me: string,
+    // as the relay said in its welcome; this player once the connection has ended
+    private hostId: string,
     private readonly ws: WebSocket,
     // the others in the room, as the relay last said
     private readonly peers: Set<string>,
@@ -146,13 +148,17 @@ export class RelayRoom implements Transport {
         clearTimeout(timer);
         // the session is made, and sets `receive`, in a callback this queues, before the socket's next message: an
         // await between the two would lose the first messages
-        resolve(new RelayRoom(m.news.me, ws, new Set(m.news.peers.slice(0, MAX_ROOM)), relay, url));
+        resolve(new RelayRoom(m.news.me, m.news.host, ws, new Set(m.news.peers.slice(0, MAX_ROOM)), relay, url));
       };
       ws.onclose = e => {
         clearTimeout(timer);
         reject(new Error(whyClosed(e, false)));
       };
     });
+  }
+
+  get host() {
+    return this.hostId;
   }
 
   send(data: unknown, reliable: boolean) {
@@ -191,15 +197,22 @@ export class RelayRoom implements Transport {
   private news(n: News) {
     // a relay that isn't ours could name players without end; each costs the session a buffer and a resend
     if (n.t === RelayNews.JOIN && this.peers.size < MAX_ROOM) this.peers.add(n.id);
-    else if (n.t === RelayNews.LEAVE && this.peers.delete(n.id)) {
+    else if (n.t === RelayNews.LEAVE && n.id === this.host) {
+      // the room ends with its host: the relay closes the connection too, but that can take seconds to arrive
+      const { ws } = this;
+      ws.onmessage = ws.onclose = null;
+      ws.close();
+      this.closed({ code: RelayClose.HOST_LEFT, reason: '' });
+    } else if (n.t === RelayNews.LEAVE && this.peers.delete(n.id)) {
       this.reader.forget(n.id);
       this.left(n.id);
     }
   }
 
   // the others are gone with the connection: the session lets go of them, and of the cars they drove, at once
-  private closed(e: CloseEvent) {
+  private closed(e: Pick<CloseEvent, 'code' | 'reason'>) {
     if (!this.leaving) this.lost(whyClosed(e, true));
+    this.hostId = this.me;
     for (const id of this.peers) this.left(id);
     this.peers.clear();
   }
@@ -246,8 +259,9 @@ function linkTo(room: string, relay: Relay) {
 }
 
 /** Why the connection ended, for the player: `joined` once the room had taken them, before that refused or unreached. */
-function whyClosed(e: CloseEvent, joined: boolean) {
+function whyClosed(e: Pick<CloseEvent, 'code' | 'reason'>, joined: boolean) {
   if (e.code === RelayClose.FULL) return 'The room is full.';
+  if (e.code === RelayClose.HOST_LEFT) return 'The host left, which ends the room.';
   if (e.code === RelayClose.TOO_BIG || e.code === RelayClose.TOO_FAST)
     return 'The relay closed the connection: ' + e.reason + '.';
   // before the welcome, a refusal (too many connections from this address) looks to a page like one that never opened

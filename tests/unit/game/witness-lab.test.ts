@@ -1,0 +1,375 @@
+import { describe, expect, it } from 'vitest';
+import { Commands } from '#game/commands';
+import type { Npc } from '#game/pedestrians';
+import type { PoliceCar } from '#game/police';
+import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
+import { ATTENTIVENESS_MIN_SHARE, DeedKind, newWitness, WitnessMode, witnessing } from '#game/sim/witness-modes';
+import { DEED_SPECS, SAW_S } from '#game/sim/witnesses';
+import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
+
+const DT = 1 / 60;
+/**
+ * someone standing at (x, z), looking along `h` (rad, 0 north, −z), as observant as anyone (`attentive` 1 sees 35 m
+ * by day, so 20 m off is seen at once)
+ */
+const person = (x: number, z: number, h: number, attentive = 1): Npc =>
+  ({ x, z, h, scale: 1, mad: 0, witness: newWitness(attentive) }) as Npc;
+const policeCar = (x: number, z: number, h: number): PoliceCar =>
+  ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 0, dmg: 0 }) as PoliceCar;
+
+/** A witness lab over a flat, lit, open world, with you at `you` and the stars it gives in `stars`. */
+function world(npcs: Npc[], police: PoliceCar[] = [], line: ClearLine = () => true, light = 1, dark = 0) {
+  const you = { x: 0, z: 0 },
+    stars: { msg: string; x: number; z: number }[] = [],
+    shouts: string[] = [];
+  let rays = 0;
+  const deps: WitnessLabDeps = {
+    crowd: { npcs },
+    police,
+    groundAt: () => 0,
+    lightAt: () => light,
+    dark,
+    clearLineFrom: () => (ax, ay, az, bx, by, bz) => {
+      rays++;
+      return line(ax, ay, az, bx, by, bz);
+    },
+    houses: () => 0,
+    you: (out: SightTarget) => {
+      out.x = you.x;
+      out.z = you.z;
+      out.baseY = 0;
+      out.pose = SightPose.STANDING;
+      return out;
+    },
+    star: (msg, at) => stars.push({ msg, x: at.x, z: at.z }),
+    shout: line => shouts.push(line),
+  };
+  const lab = new WitnessLab(deps);
+  const run = (s: number) => {
+    for (let t = 0; t < s; t += DT) lab.step(DT);
+  };
+  return { lab, you, stars, shouts, run, rays: () => rays };
+}
+
+describe('the witnesses lab', () => {
+  it('a theft seen from across the street: a shout, then after the call a star at where it was, not where you went', () => {
+    const w = world([person(0, -20, Math.PI)]); // 20 m north of you, looking south at you
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(w.shouts).toHaveLength(1);
+    w.you.x = 100; // you drive off; outrunning them doesn't stop the call
+    w.run(SAW_S + DEED_SPECS[DeedKind.CAR_TAKEN].callS * 0.6);
+    expect(w.stars).toHaveLength(0);
+    w.run(DEED_SPECS[DeedKind.CAR_TAKEN].callS);
+    expect(w.stars).toEqual([{ msg: expect.stringContaining('take the car'), x: 0, z: 0 }]);
+    expect(w.lab.state.called).toBe(1);
+  });
+
+  it('a theft behind their back, past what they sense all round, is noticed by nobody', () => {
+    const w = world([person(0, -20, 0)]); // looking north, away from you
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(false);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('reaching a caller within 3 m drops the call', () => {
+    const n = person(0, -20, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(SAW_S + 0.5);
+    expect(n.witness?.mode).toBe(WitnessMode.CALLING);
+    w.you.z = -18;
+    w.run(DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('someone already on the phone about a shot who sees you take a car has noticed it', () => {
+    const n = person(0, -20, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(SAW_S + 0.3);
+    expect(n.witness?.mode).not.toBe(WitnessMode.SAW); // calling, or running
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(w.lab.state.lastSaw).toBe(1);
+    expect(n.witness?.deedId).toBe(1); // still about the shot
+  });
+
+  it('a theft seen at the edge of their sight counts only once they have watched you a while', () => {
+    const hidden = false;
+    const n = person(0, -32, Math.PI), // 32 m north, looking south: near the 35 m they see by day
+      w = world([n], [], () => !hidden);
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true); // noticed, so not "Nobody noticed."
+    expect(n.witness?.mode).toBe(WitnessMode.NOTICING);
+    expect(w.lab.state.lastNoticing).toBe(1);
+    expect(w.shouts).toHaveLength(0); // no shout yet: they haven't seen it
+    const needS = n.witness!.needS;
+    expect(needS).toBeGreaterThan(0.5);
+    w.run(needS + 0.2);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+    expect(w.shouts).toHaveLength(1);
+  });
+
+  it('a glimpse at the edge shorter than the dwell is no sighting: they lose you and let it go', () => {
+    let hidden = false;
+    const n = person(0, -32, Math.PI),
+      w = world([n], [], () => !hidden);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(0.3); // two looks, well short of the dwell
+    hidden = true; // into the car, round a corner
+    w.run(5);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('up close it is instant, however unobservant', () => {
+    const n = person(0, -6, Math.PI, ATTENTIVENESS_MIN_SHARE),
+      w = world([n]);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+  });
+
+  it('someone less observant sees less far than someone sharp at the same spot', () => {
+    const sharp = world([person(0, -30, Math.PI, 1)]),
+      dull = world([person(0, -30, Math.PI, ATTENTIVENESS_MIN_SHARE)]); // sees 24.5 m by day
+    expect(sharp.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(dull.lab.deed(DeedKind.CAR_TAKEN)).toBe(false);
+  });
+
+  // someone 20 m north of you, looking south at you, already on the phone about a shot elsewhere: 1 s left of the call
+  const busyCaller = () => {
+    const n = person(0, -20, Math.PI),
+      w = world([n]),
+      shot = w.lab.deeds.raise(DeedKind.SHOT, { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING }).deed;
+    n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 1, callS: 3, deedId: shot.id };
+    return { n, w };
+  };
+
+  it('someone on the phone who sees a second deed calls about it once their first call ends', () => {
+    const { n, w } = busyCaller();
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    w.run(1.1);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]); // the first call got through
+    expect(n.witness?.mode).toBe(WitnessMode.CALLING); // and the second began
+    w.run(DEED_SPECS[DeedKind.CAR_TAKEN].callS * 1.4);
+    expect(w.stars).toHaveLength(2);
+    expect(w.stars[1]).toEqual({ msg: expect.stringContaining('take the car'), x: 0, z: 0 });
+  });
+
+  it('someone on the phone who sees a second deed calls about it, though someone nearer only heard it', () => {
+    const caller = person(0, -20, Math.PI),
+      hearer = person(0, 8, Math.PI), // nearer, behind a wall
+      w = world([hearer, caller], [], (_ax, _ay, az, _bx, _by, bz) => az < 1 && bz < 1),
+      first = w.lab.deeds.raise(DeedKind.SHOT, { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING }).deed;
+    caller.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 1, callS: 3, deedId: first.id };
+    w.lab.deed(DeedKind.KNOCK_DOWN);
+    expect(hearer.witness?.mode).toBe(WitnessMode.ALARMED);
+    w.run(1.1 + DEED_SPECS[DeedKind.KNOCK_DOWN].callS * 1.4);
+    expect(w.stars).toHaveLength(2);
+  });
+
+  it('reaching someone on the phone stops their call and the second one they would have made', () => {
+    const { n, w } = busyCaller();
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(DT * 2); // you were far from them, so coming within 3 m is reaching them
+    w.you.z = -18;
+    w.run(DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('someone running from a shot makes no call about a second deed they see', () => {
+    const { n, w } = busyCaller();
+    n.witness = { ...n.witness!, mode: WitnessMode.SCARED, s: 1 };
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('callers about a shot, nearer and facing you, leave the rays for a free passer-by, who sees the theft', () => {
+    const callers = Array.from({ length: 8 }, (_, i) => {
+        const n = person(i - 4, -6, Math.PI);
+        n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 5, deedId: 99 };
+        return n;
+      }),
+      free = person(0, 15, 0), // south of you, looking north at you
+      w = world([...callers, free], [], (_ax, _ay, az) => az > 0); // the callers' view is blocked: each casts all its rays
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(free.witness?.mode).toBe(WitnessMode.SAW);
+  });
+
+  it('three who saw one deed give one star', () => {
+    const w = world([person(0, -20, Math.PI), person(5, -20, Math.PI), person(-5, -20, Math.PI)]);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(15);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('a police car that sees it calls at once, and nobody else is asked', () => {
+    const w = world([person(0, -20, Math.PI)], [policeCar(0, 30, 0)]); // 30 m south of you, facing north at you
+    expect(w.lab.deed(DeedKind.SHOT)).toBe(true);
+    expect(w.stars).toHaveLength(1);
+    expect(w.lab.state.lastPolice).toBe(true);
+    w.run(10);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('a police car sees a deed done in its headlights at night, and not in the same dark by day', () => {
+    const night = world([], [policeCar(0, 20, 0)], () => true, 0, 1); // 20 m south of you, facing north at you, unlit
+    expect(night.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(night.stars).toHaveLength(1);
+    const day = world([], [policeCar(0, 20, 0)], () => true, 0, 0); // as dark a spot, but by day: no beam
+    expect(day.lab.deed(DeedKind.CAR_TAKEN)).toBe(false);
+  });
+
+  it('a shot heard behind a wall alarms; seeing you as they look round, they saw it after all', () => {
+    let hidden = true;
+    const n = person(0, -20, 0), // looking away: they can't see you, but hear the shot
+      w = world([n], [], () => !hidden);
+    w.lab.deed(DeedKind.SHOT);
+    expect(n.witness?.mode).toBe(WitnessMode.ALARMED);
+    hidden = false;
+    w.run(0.5);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+  });
+
+  it.each([0.3, 2.3])('a knock-down in view %f s after one they only heard, or missed, is seen', gapS => {
+    let inView = false;
+    const n = person(0, -20, Math.PI),
+      w = world([n], [], () => inView);
+    w.lab.deed(DeedKind.KNOCK_DOWN);
+    w.run(gapS); // 0.3 s: still looking, within REJUDGE_S; 2.3 s: gave up looking (ALARMED_S), still the same deed
+    inView = true;
+    w.lab.deed(DeedKind.KNOCK_DOWN);
+    expect(w.lab.state.deeds).toBe(1);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+  });
+
+  it('a silent shot (a suppressed gun) seen from across the street is a crime: a shout, then a star', () => {
+    const w = world([person(0, -20, Math.PI)]); // 20 m north of you, looking south at you
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
+    expect(w.lab.state.lastSaw).toBe(1);
+    expect(w.shouts).toHaveLength(1);
+    w.run(15);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('a silent shot behind their back, out of their view, is noticed by nobody', () => {
+    const n = person(0, -20, 0), // looking north, away from you, near enough to hear a loud one
+      w = world([n], [], () => false);
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
+    expect(witnessing(n.witness)).toBe(false);
+    w.run(15);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('a loud shot they only hear still counts: it alarms them', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false);
+    expect(w.lab.deed(DeedKind.SHOT)).toBe(true);
+    expect(w.lab.state.lastHeard).toBe(1);
+    expect(n.witness?.mode).toBe(WitnessMode.ALARMED);
+  });
+
+  it('a police car sees a silent shot done in front of it', () => {
+    const w = world([], [policeCar(0, 30, 0)]); // 30 m south of you, facing north at you
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
+    expect(w.lab.state.lastPolice).toBe(true);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('a loud shot just after a silent one is asked again at once, so it is heard; still one deed', () => {
+    const n = person(0, -20, 0), // looking away: hears a loud shot only
+      w = world([n], [], () => false);
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
+    w.run(0.1);
+    expect(w.lab.deed(DeedKind.SHOT)).toBe(true);
+    expect(n.witness?.mode).toBe(WitnessMode.ALARMED);
+    expect(w.lab.state.deeds).toBe(1);
+  });
+
+  it('a deed in a crowd casts at most 16 rays', () => {
+    const npcs = Array.from({ length: 40 }, (_, i) => person(Math.cos(i) * 20, Math.sin(i) * 20, 0));
+    const w = world(npcs, [], () => false); // everyone's view blocked: each would cast both its rays
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    expect(w.rays()).toBeLessThanOrEqual(16);
+  });
+
+  it('a burst of shots is one deed, asked again only every half second', () => {
+    const w = world([person(0, -20, Math.PI)]);
+    w.lab.deed(DeedKind.SHOT);
+    const rays = w.rays();
+    w.run(0.1);
+    w.lab.deed(DeedKind.SHOT);
+    expect(w.rays()).toBe(rays);
+    expect(w.lab.state.deeds).toBe(1);
+  });
+
+  it('the console does a deed where you stand and says who sensed it', () => {
+    const w = world([person(0, -20, Math.PI), person(0, 30, Math.PI)]); // one sees you, one hears it from behind you
+    const commands = new Commands();
+    w.lab.registerCommands(commands);
+    expect(commands.execute('deed shot').text).toBe('Saw it: 1. Heard it: 1.');
+  });
+});
+
+describe('the callers whose rings show', () => {
+  it('are the nearest two, nearest first', () => {
+    const npcs = [person(0, -30, Math.PI), person(0, -10, Math.PI), person(0, -20, Math.PI)],
+      w = world(npcs);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(SAW_S + 0.3);
+    const out: Npc[] = [];
+    w.lab.nearestCallers(0, 0, 2, out);
+    expect(out.map(n => n.z)).toEqual([-10, -20]);
+  });
+
+  it('are none once you were put back somewhere safe, and no star comes', () => {
+    const w = world([person(0, -20, Math.PI)]);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(SAW_S + 0.3);
+    w.lab.forget();
+    expect(w.lab.nearestCallers(0, 0, 2, [])).toHaveLength(0);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+});
+
+describe('who is asked', () => {
+  it('not the one knocked down: they are down before the deed is raised', () => {
+    const victim = person(0, -1, Math.PI),
+      w = world([victim]);
+    victim.down = true;
+    expect(w.lab.deed(DeedKind.KNOCK_DOWN)).toBe(false);
+    expect(witnessing(victim.witness)).toBe(false);
+  });
+
+  it('not an arena dummy, though it faces you: it stands to be shot at', () => {
+    const dummy = person(0, -5, Math.PI),
+      w = world([dummy]);
+    dummy.fighter = {} as NonNullable<Npc['fighter']>;
+    expect(w.lab.deed(DeedKind.SHOT, true)).toBe(false);
+    expect(witnessing(dummy.witness)).toBe(false);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('those who heard a shot in a crowd look round without casting more than 16 rays a step', () => {
+    const npcs = Array.from({ length: 40 }, (_, i) =>
+      person(Math.cos(i) * 30, Math.sin(i) * 30, Math.atan2(Math.cos(i), -Math.sin(i))),
+    );
+    let rays = 0;
+    const w = world(npcs, [], () => {
+      rays++;
+      return false;
+    });
+    w.lab.deed(DeedKind.SHOT);
+    for (let i = 0; i < 30; i++) {
+      rays = 0;
+      w.lab.step(DT);
+      expect(rays).toBeLessThanOrEqual(16);
+    }
+  });
+});

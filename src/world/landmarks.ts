@@ -71,6 +71,8 @@ export interface Landmark<Name extends string = string> {
   main: NoInfer<Name>;
   /** the footprint of the first of its buildings, where OSM's is too rough: u and v in turn, in the frame */
   outline?: readonly number[];
+  /** a point of the frame (u, v): every mass counts its heights from the ground there, not from its own highest corner. For a building modelled in one piece, with one floor on sloping ground */
+  floor?: readonly [number, number];
   /** nobody lives there: no garden, hedge or fence round it, as a house on its street gets (plots.ts) */
   noPlot?: true;
   /** the ground it stands on, where it is laid: outlines in the frame. The streetscape paves them, as car parks with no stalls; grass is land */
@@ -1203,6 +1205,60 @@ export const CLUB_CABIN = landmark({
   ],
 });
 
+/** The black canopy's piers over Pingstkyrkan's forecourt, and its flower bed. */
+const PINGST_PIERS = [1.75, 6.2, 10.7, 15.2, 19.75];
+/**
+ * Pingstkyrkan on Mejerigatan: a steep nave with its gable to the street, and a low flat part to the east. Modelled in
+ * Blender on these masses (tools/buildings/free_churches.py), so a change here is a change there. The canopy is in the
+ * model alone, as you walk in under it.
+ */
+export const PINGSTKYRKAN = landmark({
+  at: [{ x: 158, z: 78 }],
+  x: 149,
+  z: 61.9,
+  angle: 0.0593,
+  main: 'nave',
+  floor: [12, 28],
+  noPlot: true,
+  masses: {
+    nave: box(0.2, 11.8, 0, 28.2, 2.9, GABLE, 8.5),
+    low: box(11.5, 19.7, 0, 27, 3.45),
+    corner: box(16.3, 19.7, 20, 28.2, 3.45), // beside the way in, which is set back
+  },
+  outline: [0.2, 0, 19.7, 0, 19.7, 28.2, 16.3, 28.2, 15.3, 27, 11.8, 27, 11.8, 28.2, 0.2, 28.2],
+  grounds: [{ sf: Surface.PAVING, p: rect(0.4, 20.6, 28.2, 37.2) }],
+  solids: [...PINGST_PIERS.map(u => rect(u - 0.25, u + 0.25, 30.57, 31.07)), rect(4.2, 9.2, 33.6, 35.6)],
+  signs: [], // its name is in the model
+});
+
+/**
+ * Missionskyrkan on Sigfridsvägen: the nave and the lower chapel before it with their gables to the street, a two-storey
+ * house across, and low parts round it to the car park. Modelled in Blender on these masses, as Pingstkyrkan is.
+ */
+export const MISSIONSKYRKAN = landmark({
+  at: [{ x: 38, z: 268 }],
+  x: 27.1,
+  z: 254.3,
+  angle: 0.1755,
+  main: 'nave',
+  floor: [24, 15.5],
+  noPlot: true,
+  masses: {
+    nave: box(0, 12, 5, 20.9, 3.2, GABLE, 7.8),
+    chapel: box(0.3, 9.7, 0, 10, 3, GABLE, 5.6),
+    house: box(11, 24, 6, 15.5, 5.7, GABLE, 3.6),
+    entrance: box(9.6, 21.4, 1.6, 6.2, 3.3),
+    annex: box(21.4, 33.8, 3.45, 13.5, 3, HIP, 1.35),
+    wing: box(11, 33.8, 12.5, 20.9, 3, GABLE, 2.5),
+  },
+  outline: [0, 5, 0.3, 5, 0.3, 0, 9.7, 0, 9.7, 1.6, 21.4, 1.6, 21.4, 3.45, 33.8, 3.45, 33.8, 20.9, 0, 20.9],
+  grounds: [
+    { sf: Surface.ASPHALT, p: [10.4, -3, 35, -3, 35, 21, 33.9, 21, 33.9, 3.3, 21.5, 3.3, 21.5, 1.4, 10.4, 1.4] },
+  ],
+  solids: [rect(2, 10.2, -2.15, -0.1)], // the ramp up to the chapel, with its railing
+  signs: [],
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -1236,6 +1292,8 @@ export const LANDMARKS: readonly Landmark[] = [
   CLUB_DECK,
   CLUB_HOUSE,
   CLUB_CABIN,
+  PINGSTKYRKAN,
+  MISSIONSKYRKAN,
 ];
 
 /** The world point at (u, v) in a landmark's frame. */
@@ -1245,8 +1303,12 @@ export function landmarkPoint({ x, z, angle }: Landmark, u: number, v: number) {
   return { x: x + u * c - v * s, z: z + u * s + v * c };
 }
 
-/** The highest ground at a mass's corners, which its heights count from (m), as BuildingShape's `hi`. */
+/** The highest ground at a mass's corners, which its heights count from (m), as BuildingShape's `hi`; or the ground at the landmark's `floor`. */
 export function massBase(l: Landmark, m: LandmarkMass, heightfield: Pick<Heightfield, 'heightAt'>) {
+  if (l.floor) {
+    const p = landmarkPoint(l, ...l.floor);
+    return heightfield.heightAt(p.x, p.z);
+  }
   let hi = -Infinity;
   for (const u of [m.u0, m.u1])
     for (const v of [m.v0, m.v1]) {
