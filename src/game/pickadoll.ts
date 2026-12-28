@@ -960,14 +960,8 @@ export class Pickadoll {
       lent = this.borrowed;
     this.returnBorrowed();
     this.borrowHeld = this.borrowLastHeld = null;
-    if (!this.lent) this.handBack(was, last);
-    else {
-      // during a round (the police came, or you left by the gateway) its end gives your hands back, so it takes over
-      // what practice began with: the borrowed gun the round saved is gone, so Hands, and the shovel back in them
-      if (this.lent.weapon === lent) this.lent = { weapon: null, ammo: null };
-      this.lentHeld = was;
-      this.lentLastHeld = last;
-    }
+    // a round never lends while you practise (the range gives its loan back first), so there's no loan to hand over to
+    this.handBack(was, last);
     this.g.itemsChanged(was ?? lent ?? WeaponId.PICKADOLL);
   }
 
@@ -976,9 +970,7 @@ export class Pickadoll {
     const id = this.borrowed;
     if (!id) return;
     this.borrowed = null;
-    // a round running lent you the pickadoll too, though the table had: it stays for the round, which takes it back
-    if (id === WeaponId.PICKADOLL && this.lent) this.isLoaned = true;
-    else take(this.g.inventory, id);
+    take(this.g.inventory, id);
   }
 
   // a slot's weapon and ammo at once: the ammo first, so the HUD and the history see only the loadout you end up with

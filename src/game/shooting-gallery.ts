@@ -111,7 +111,6 @@ export interface ShootingGalleryDeps {
   toast(msg: string, secs?: number, cls?: string): void;
   /** the range's boards, once Rapier has built them; null until then */
   range(): GalleryRange | null;
-  /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends */
   /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends; practice lends one you pick */
   weapons: { lend(): void; giveBack(): void; borrow(weapon: string): boolean; putBack(): void };
   /** practice is over, by `practice off`, leaving the range or Gripen!: the skjutbanan mode ends with it */
