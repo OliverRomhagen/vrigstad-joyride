@@ -47,6 +47,7 @@ const wideArches: BoltOnDesigner = kit => {
 
 const FLARES = boltOnDrawer({ [ARCHES.WIDE]: wideArches });
 const STOCK = 'stockWheelFit'; // on a wheel's pivot: its x and its node's scale before the arches
+const SEATED_Y = 'seatedY'; // on the flares' group: its y as boltOnDrawer seated it, before the ride offset
 
 /** The wheel node's pivot (render/vehicle-visuals.ts: pivot > spin > wheel), or undefined for a model that isn't laid out so. */
 const pivotOf = (root: THREE.Object3D, name: string) => {
@@ -60,8 +61,12 @@ export const ARCHES_DRAWER: PartDrawer = {
     FLARES.apply(target, id);
     // the flares hang on the body, in the sprung group the suspension drops while the wheels stay: raised by the drop, they stay
     // round the tyre at every ride height (#1991). Every part change comes here, a new ride height too, whether or not the arches changed
+    // from the y boltOnDrawer seated them at, which allows for a model whose body node is moved, kept the first time
     const flares = target.body?.getObjectByName(boltOnName(ARCHES.WIDE));
-    if (flares) flares.position.y = -target.rideOffsetM;
+    if (flares) {
+      flares.userData[SEATED_Y] ??= flares.position.y;
+      flares.position.y = flares.userData[SEATED_Y] - target.rideOffsetM;
+    }
     for (const name of WHEEL_NODES) {
       const found = pivotOf(target.root, name);
       if (!found) continue;

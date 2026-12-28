@@ -36,7 +36,7 @@ export type BoltOnDesigner = (kit: VehicleKit) => BoltOnDesign;
 
 // Names the model's paint and the cel-shaded style (toon-style.ts finishOf) read: `body_kit_` is painted bodywork (isPaintedPanel),
 // the others aren't; 'chrome' gets the metal's ramp and 'lens' the lamps'. Never `glass_`: car damage cracks those.
-const MESH_NAMES: Record<BoltOnMaterial, string> = {
+export const MESH_NAMES: Record<BoltOnMaterial, string> = {
   [BoltOnMaterial.PAINT]: 'body_kit_paint',
   [BoltOnMaterial.PLASTIC]: 'kit_plastic',
   [BoltOnMaterial.CHROME]: 'kit_chrome',

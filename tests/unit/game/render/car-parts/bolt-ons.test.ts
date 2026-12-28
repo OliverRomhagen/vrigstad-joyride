@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { PART_DRAWERS, type PartTarget } from '#game/render/car-parts';
-import { BOLT_ON_FLAG, builtCount } from '#game/render/car-parts/bolt-ons';
+import { BOLT_ON_FLAG, BoltOnMaterial, builtCount, MESH_NAMES } from '#game/render/car-parts/bolt-ons';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import { isPaintedPanel, kitOf, VEHICLES, WHEEL_NODES } from '#game/render/vehicle-registry';
 import { PART_SLOTS } from '#game/sim/car-part-types';
@@ -10,6 +10,7 @@ import {
   ARCH_TYRE_WIDEN,
   ARCHES,
   BODY_KIT_SHELVES,
+  HOODS,
   MOOSE_BARS,
   SKIRTS,
 } from '#game/sim/parts/body-kit';
@@ -196,7 +197,7 @@ describe('the body kit (#457)', () => {
   it.each(VEHICLES.filter(v => kitOf(v)))('$id: the bonnet scoop stays on the flat of the bonnet', spec => {
     const { target, body } = carWith(),
       kit = kitOf(spec)!;
-    PART_DRAWERS[PART_SLOTS.HOOD].apply({ ...target, modelId: spec.id, kit }, 'scoop');
+    PART_DRAWERS[PART_SLOTS.HOOD].apply({ ...target, modelId: spec.id, kit }, HOODS.SCOOP);
     const box = new THREE.Box3().setFromObject(body.children[0]!);
     // past it the bonnet falls away to the nose, or rises to the windscreen (the XC70's flat is 37 cm); the margin is the mouth's
     // top leaning forward with a steep bonnet
@@ -246,27 +247,32 @@ describe('the body kit (#457)', () => {
   });
 
   // the flare hangs on the body, in the sprung group the suspension drops while the wheels stay (render/body-motion.ts)
-  const rideHeights = Object.entries({ stock: 0, ...RIDE_OFFSET_M });
-  it.each(VEHICLES.filter(v => kitOf(v)).flatMap(spec => rideHeights.map(([ride, m]) => ({ spec, ride, m }))))(
-    '$spec.id, $ride: the wide arches clear the tyre (#1991)',
-    ({ spec, m }) => {
-      const { target, body, sprung } = carWith(),
-        kit = kitOf(spec)!;
-      sprung.position.y = m; // as BodyMotion holds it: the group the body hangs in, not the body node (render/vehicle-visuals.ts)
-      PART_DRAWERS[PART_SLOTS.ARCHES].apply({ ...target, modelId: spec.id, kit, rideOffsetM: m }, ARCHES.WIDE);
-      const flare = body.getObjectByName('body_kit_paint') as THREE.Mesh;
-      flare.updateWorldMatrix(true, false);
-      const at = new THREE.Vector3(),
-        position = flare.geometry.getAttribute('position');
-      let nearest = Infinity;
-      for (let i = 0; i < position.count; i++) {
-        at.fromBufferAttribute(position, i).applyMatrix4(flare.matrixWorld);
-        const axle = at.z < 0 ? kit.wheels.front : kit.wheels.rear;
-        nearest = Math.min(nearest, Math.hypot(at.z - axle.z, at.y - kit.wheels.y) - kit.wheels.radius);
-      }
-      // nothing of the flare comes inside the tyre's round, nor more than a hand above it
-      expect(nearest).toBeGreaterThan(0.03);
-      expect(nearest).toBeLessThan(0.06);
-    },
-  );
+  const rideHeights = Object.entries({ stock: 0, ...RIDE_OFFSET_M }),
+    kitted = VEHICLES.filter(v => kitOf(v));
+  it.each([
+    ...kitted.flatMap(spec => rideHeights.map(([ride, m]) => ({ spec, ride, m, bodyY: 0 }))),
+    // a model whose body node sits above the car's origin: boltOnDrawer seats the flares lower to allow for it
+    ...rideHeights.map(([ride, m]) => ({ spec: model, ride: `${ride}, body node moved up`, m, bodyY: 0.25 })),
+  ])('$spec.id, $ride: the wide arches clear the tyre (#1991)', ({ spec, m, bodyY }) => {
+    const { target, body, sprung } = carWith(),
+      kit = kitOf(spec)!;
+    sprung.position.y = m; // as BodyMotion holds it: the group the body hangs in, not the body node (render/vehicle-visuals.ts)
+    body.position.y = bodyY;
+    // fitted, then the ride height changed, as the garage does: every part change comes back to the arches
+    PART_DRAWERS[PART_SLOTS.ARCHES].apply({ ...target, modelId: spec.id, kit, rideOffsetM: 0 }, ARCHES.WIDE);
+    PART_DRAWERS[PART_SLOTS.ARCHES].apply({ ...target, modelId: spec.id, kit, rideOffsetM: m }, ARCHES.WIDE);
+    const flare = body.getObjectByName(MESH_NAMES[BoltOnMaterial.PAINT]) as THREE.Mesh;
+    flare.updateWorldMatrix(true, false);
+    const at = new THREE.Vector3(),
+      position = flare.geometry.getAttribute('position');
+    let nearest = Infinity;
+    for (let i = 0; i < position.count; i++) {
+      at.fromBufferAttribute(position, i).applyMatrix4(flare.matrixWorld);
+      const axle = at.z < 0 ? kit.wheels.front : kit.wheels.rear;
+      nearest = Math.min(nearest, Math.hypot(at.z - axle.z, at.y - kit.wheels.y) - kit.wheels.radius);
+    }
+    // nothing of the flare comes inside the tyre's round, nor more than a hand above it
+    expect(nearest).toBeGreaterThan(0.03);
+    expect(nearest).toBeLessThan(0.06);
+  });
 });
