@@ -83,6 +83,29 @@ export function table(m: LandmarkModel, u: number, v: number, k: Paint) {
   parasol(m, u, v, y, k);
 }
 
+/** which of the frame's axes something long lies along */
+export const Heading = { U: 'u', V: 'v' } as const;
+export type Heading = (typeof Heading)[keyof typeof Heading];
+
+/** A picnic table with its two benches, lengthwise along `heading`. */
+export function picnicTable(m: LandmarkModel, u: number, v: number, heading: Heading, k: Paint, legs = k) {
+  const y = m.ground(u, v) + 0.03,
+    // `a` along the table and `b` across it, as a point of the frame
+    at = (a: number, up: number, b: number): Corner =>
+      heading === Heading.U ? [u + a, y + up, v + b] : [u + b, y + up, v + a],
+    plank = (b: number, half: number, y0: number, y1: number) => {
+      const [u0, lo, v0] = at(-0.9, y0, b - half),
+        [u1, hi, v1] = at(0.9, y1, b + half);
+      m.box(k, u0, u1, lo, hi, v0, v1);
+    };
+  plank(0, 0.38, 0.7, 0.76);
+  for (const e of [-1, 1]) {
+    plank(e * 0.68, 0.13, 0.42, 0.47);
+    m.beam(legs, at(e * 0.6, -0.1, -0.7), at(e * 0.6, 0.72, 0.25), 0.08);
+    m.beam(legs, at(e * 0.6, -0.1, 0.7), at(e * 0.6, 0.72, -0.25), 0.08);
+  }
+}
+
 /** Packages of planed timber in their white wrapping, in stacks round (u, v): `rows` by `cols` of them, up to `high` packages tall. */
 export function stacks(
   m: LandmarkModel,

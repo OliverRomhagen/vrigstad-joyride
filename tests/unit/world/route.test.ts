@@ -72,6 +72,28 @@ describe('planRoute', () => {
     ]);
   });
 
+  it('takes no long way round to a road that stops short of the spot, whatever its ways are weighed', () => {
+    // a road that loops 2.65 km round to end 150 m beside the spot, which is 200 m away on a stub of its own (#1788)
+    const stub = road([
+      [0, -200],
+      [0, -210],
+    ]);
+    const loop = (eastM: number) =>
+      road([
+        [0, 0],
+        [eastM, 0],
+        [eastM, -200],
+        [150, -200],
+      ]);
+    const g = buildRoadGraph([loop(1300), stub], RouteMode.WALK);
+    expect(planRoute(g, [0, 0], [0, -200])).toBeNull();
+    // ways weighed at a tenth of their length (walk-router.ts weighs them) are as long to walk
+    const cheap = { ...g, adj: g.adj.map(ways => ways.map(e => ({ to: e.to, w: e.w / 10 }))) };
+    expect(planRoute(cheap, [0, 0], [0, -200])).toBeNull();
+    // a short way round is still taken: 450 m of road and 150 m more, for 200 m as the crow flies
+    expect(planRoute(buildRoadGraph([loop(200), stub], RouteMode.WALK), [0, 0], [0, -200])).toHaveLength(4);
+  });
+
   it('ends a drive at the nearest vertex it can reach when a one-way cuts the driver off', () => {
     // road 2 runs only from x = 200 to the start, so a driver can't take it to the spot beside its far end
     const lines = (o: Partial<RoadLine>) => [

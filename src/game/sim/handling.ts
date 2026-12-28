@@ -10,6 +10,11 @@ export type Handling = {
   steerResponseS: number;
   /** Seconds for the throttle to cover ~63% of the way to the pedal. */
   throttleResponseS: number;
+  /**
+   * The most sideways pull its tyres hold gripping, in m/s², past which it takes a wider line: DRIVING.LAT_MAX_MS2 when
+   * not given. For a type whose turns that road car's figure would make far wider than it looks, such as a toy.
+   */
+  latMaxMs2?: number;
 };
 
 // in one object so the tunables registry can change them while the game runs; each one's unit, range and meaning are
