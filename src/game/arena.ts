@@ -1,4 +1,4 @@
-// The arena: a battle simulator on the open ground east of the shooting range, the village switched off around it. While
+// The arena: a battle simulator on the open ground north-west of the range, the village switched off around it. While
 // it is on, no traffic drives, nobody walks the streets and the police leave you be; the houses and the parked cars stay.
 // `spawn halmgubbe` fills it: Halmgubben, the gun club's training dummy, a straw man in an old overall who takes your
 // shots as health (sim/fighter.ts), goes utslagen at none, and gets up whole again, then walks back to his spot and
@@ -879,7 +879,7 @@ export class Arena {
   constructor(g: ArenaDeps) {
     this.g = g;
     g.commands.register('arena', {
-      help: 'the arena east of the range: the village switched off, for a stage or spawns',
+      help: 'the arena north-west of the range: the village off, for a stage or spawns',
       details:
         'Puts you on foot on the grounds with the pickadoll lent. No traffic, people or police while it is on; ' +
         'arena off, or walking off its grounds, brings the village back. spawn puts targets and obstacles on it. ' +
@@ -1282,12 +1282,12 @@ export class Arena {
     };
   }
 
-  /** `arena take <item>` and `arena put <item>`: the rack lends you one more, or takes back one it lent. */
   // what the rack lends now, as the setup screen next opens holding it: the picks there are the round's too
   private keepKit() {
     this.setupValues = { ...this.setupValues, [SetupField.KIT]: [...this.kit] };
   }
 
+  /** `arena take <item>` and `arena put <item>`: the rack lends you one more, or takes back one it lent. */
   private rackCommand(isTake: boolean, item: string | undefined) {
     const { g } = this;
     if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
