@@ -110,7 +110,7 @@ jobs:
           # in the link, and the game decodes them as it does any address's.
           params=$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | perl -0pe 's/<!--.*?-->//gs' |
             sed -nE 's/^[[:space:]]*Preview params:[[:space:]]*(.*)$/\1/p' | head -n 1 | tr -d '`\r' |
-            sed -E 's/^[[:space:]?&]+//; s/[[:space:]]+$//')
+            sed -E 's/^[[:space:]?&+]+//; s/[[:space:]]+$//')
           dev="${URL}play/?dev"
           allowed='^([A-Za-z0-9 .,;:=&_+-]|%[0-9A-Fa-f]{2})*$'
           if [[ $params =~ $allowed ]]; then
