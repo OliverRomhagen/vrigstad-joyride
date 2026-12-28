@@ -39,6 +39,7 @@ import {
 } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
 import { GUN_BOX_M } from './render/gun-models';
+import type { LockTarget } from './render/homing-lock';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
@@ -57,6 +58,7 @@ import {
   type ViewKick,
 } from './sim/gun-feel';
 import { GUN_HEAT, type GunHeat, type GunHeatRule, heatShot, newGunHeat, spunWaitS, stepGunHeat } from './sim/gun-heat';
+import { type HomingSpec, lockHome } from './sim/homing';
 import { HOOK_REACH_M, type Reel, startReel, startTow, stepReel, stepTow, type Tow } from './sim/hook';
 import { countOf, give, hold, type Inventory, type Items, stow, take } from './sim/inventory';
 import {
@@ -102,6 +104,7 @@ import {
   gunAt,
   HitKind,
   heardAsShot,
+  homingOf,
   knocksDown,
   muzzleAboveFeetM,
   newHit,
@@ -577,6 +580,10 @@ export class Pickadoll {
    * starts or stops the crosshair moves at once, but the camera only follows after the line is read
    */
   private shownCrossY = CROSSHAIR_NDC_Y;
+  // a homing shot as it would leave now, flown no further: what it would lock onto is the homing lock's (lockFor)
+  private readonly lockShot: Parameters<typeof lockHome>[0] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, lifeS: 0 };
+  private readonly lockNow: LockTarget = { x: 0, y: 0, z: 0, upM: 0, isCar: false, target: null };
+  private isLocked = false; // a homing gun in your hands would lock onto lockNow if it fired now
   private readonly flown: Shot = {
     x: 0,
     y: 0,
@@ -1608,6 +1615,18 @@ export class Pickadoll {
       this.aim.pitch = Math.asin(clamp(wy / Math.hypot(wx, wy, wz), -1, 1));
     }
     const { yaw, pitch } = this.aim;
+    // what a homing gun's shot would lock onto if it fired now, from where it would leave: its brackets show it
+    const homing = armed && !weapon.thrown ? homingOf(this.weapon) : undefined;
+    if (homing) {
+      const probe = this.lockShot;
+      aimShot(weapon, yaw, pitch, 0, 0, probe);
+      probe.x = origin.x;
+      probe.y = origin.y;
+      probe.z = origin.z;
+      probe.vx += this.carVx;
+      probe.vz += this.carVz;
+    }
+    this.isLocked = !!homing && this.lockFor(this.lockShot, homing, this.lockNow, car);
     this.crosshair.hidden = !armed && !(this.g.onHandlebar && aiming); // on a bass box, where its paint goes
     this.crosshair.classList.toggle('on', onTarget);
     this.markS -= dt;
@@ -1836,6 +1855,38 @@ export class Pickadoll {
       reachM = Math.max(streakM, speed * (2 * FP_TRACER_S - s.ageS));
     return Math.max(0.001, Math.min(reachM, speed * s.ageS - TRACER_GAP_M));
   };
+
+  /** What the homing gun in your hands would lock onto if it fired now (render/homing-lock.ts), or null. */
+  get homingLock(): Readonly<LockTarget> | null {
+    return this.isLocked ? this.lockNow : null;
+  }
+
+  /**
+   * What a homing shot leaving as `shot` says would lock onto, homing as `spec` says (sim/homing.ts lockHome), among what
+   * your shots meet this frame, written to `out`: where it aims on that target and what the target is. False for nothing
+   * in its sights. `ownCar` is the car it would leave, never its target. Your own gun's lock asks it, and an RC
+   * helicopter's homing missiles (lab rc) do.
+   */
+  lockFor(shot: Readonly<GunShot>, spec: HomingSpec, out: LockTarget, ownCar: RenderedCar | null = null): boolean {
+    const probe = this.lockShot;
+    probe.x = shot.x;
+    probe.y = shot.y;
+    probe.z = shot.z;
+    probe.vx = shot.vx;
+    probe.vy = shot.vy;
+    probe.vz = shot.vz;
+    probe.lifeS = 0;
+    lockHome(probe, this.world, spec, ownCar);
+    const t = probe.home;
+    if (!t) return false;
+    out.upM = probe.homeUpM ?? 0;
+    out.x = t.x;
+    out.z = t.z;
+    out.y = this.g.world.groundAt(t.x, t.z) + out.upM;
+    out.isCar = this.world.cars.includes(t as RenderedCar);
+    out.target = t;
+    return true;
+  }
 
   /** The trigger is held (the left mouse button, X or the Fire button), whatever is in your hands: an RC plane's guns read
    * it, and a bass box you man (lab crews). */

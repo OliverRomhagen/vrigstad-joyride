@@ -14,6 +14,7 @@ import { wrecked } from './health';
 import type { Toys } from './net/toys';
 import type { PlayerState } from './player';
 import type { Ammo, AmmoId } from './sim/ammo';
+import type { HomingSpec } from './sim/homing';
 import {
   HeliEvent,
   type HeliSpec,
@@ -601,6 +602,24 @@ export class RcLab {
   /** Whether the helicopter's missiles home: the kind the trigger fires, which G swaps. */
   get missilesHome(): boolean {
     return this.homingPicked;
+  }
+
+  /**
+   * The homing missile the trigger would fire now, written to `out` as it would leave its pod, and how it homes: what the
+   * homing lock's brackets work out what it would lock onto from (render/homing-lock.ts). Null while you fly no
+   * helicopter with homing pods, it lies broken, or the kind picked is the straight one.
+   */
+  homingMissileNow(out: GunShot): HomingSpec | null {
+    if (!this.launchersInHand || !this.heliWhole || !this.homingPicked) return null;
+    const mounted = pickLauncher(this.heliLaunchers, true, this.missilesFired),
+      homing = mounted?.launcher.homing;
+    if (!mounted || !homing) return null;
+    this.carry.x = this.heli.vx;
+    this.carry.y = this.heli.vy;
+    this.carry.z = this.heli.vz;
+    return missileShot(heliGunPose(this.heli, this.heliAim, _heliGuns), this.carry, mounted, out, HELI_GUNS)
+      ? homing
+      : null;
   }
 
   /** G while you fly the helicopter: swaps between its straight and homing missiles, when it carries both. */

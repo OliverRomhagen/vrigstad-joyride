@@ -6,6 +6,8 @@ import { DebugOverlay } from './presentation/debug-overlay';
 import { cameraMoved, FilmGrain, HIGH_CONTRAST_QUERY } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
 import { FighterMarks } from './render/fighter-marks';
+import { HomingLock, type LockTarget } from './render/homing-lock';
+import type { GunShot } from './sim/toy-guns';
 import { ArenaObstacleMeshes } from './render/arena-obstacles';
 import { ArenaRack } from './render/arena-rack';
 import { ArenaGuns } from './render/arena-guns';
@@ -765,6 +767,7 @@ fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 const dmgRnd = makeRnd(808);                   // own stream for the shake and the smoke puffs, which roll every frame
 // ?lab=rc: the radio-controlled toys (#703), declared here as the camera, the loop, E and the prompt read it; made near the end
 let rc: RcLab | null = null;
+let toyLock: ((out: LockTarget) => boolean) | null = null;   // what an RC helicopter's homing missile would lock onto now, written to out (lab rc)
 // with ?lab=multiplayer too, each player in a room steers their own set, and sees the others' (src/game/net/toys.ts): the
 // others' are drawn by rcOthers, made with the lab's code below; the session reaches both through rcRoom
 let rcOthers: RemoteToys | null = null;
@@ -1651,6 +1654,10 @@ const arena = new Arena({ commands, crowd, player, game, cars, removeCar: c => {
 loop.addStepUpdate(dt => arena.step(dt), PerfSection.PEOPLE);
 const fighterMarks = new FighterMarks({ scene, crowd, groundAt, headOf: (n, out) => ragdolls.headOf(n, out) });
 loop.addFrameUpdate(() => fighterMarks.update(loop.drawnS), PerfSection.EFFECTS);
+// brackets round what a homing shot fired now would lock onto: the Guldärtpuffran's peas, an RC helicopter's homing missiles (#2390)
+const homingLock = new HomingLock(scene, camera, () => renderer.getSize(_viewSize).y, () => calmMotion.matches), toyLockNow: LockTarget = { x: 0, y: 0, z: 0, upM: 0, isCar: false, target: null };
+let lastLockMs = performance.now();
+loop.addFrameUpdate(() => { const now = performance.now(), dt = game.paused ? 0 : Math.min(0.1, (now - lastLockMs) / 1000); lastLockMs = now; homingLock.update(pickadoll.homingLock ?? (toyLock?.(toyLockNow) ? toyLockNow : null), dt); }, PerfSection.EFFECTS);
 buildings.addBarrier(arena.obstacles);   // the arena's bales and walls stop you, the crowd, cars and the shots' probes, as a house does
 buildings.addBarrier(arena.fixtures);   // and its rack
 const arenaObstacleMeshes = new ArenaObstacleMeshes({ scene, obstacles: arena.obstacles, groundAt });
@@ -1769,6 +1776,8 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
   loop.addFrameUpdate(() => workshopHud.update());
   loop.addFrameUpdate(() => toySound.update(run, game.paused), PerfSection.AUDIO);
   rc = run;
+  const missileNow: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  toyLock = out => { const spec = run.homingMissileNow(missileNow); return !!spec && pickadoll.lockFor(missileNow, spec, out); };
   startRcChallenges(run, ownBuilds);
   if (lab.on('multiplayer')) labLoad(import('./net/remote-toys')).then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), fitCar, makePlane: () => new r.RcPlaneMesh(scene), makeHeli: () => new rh.RcHeliMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed, ammo, flare, flight) => pickadoll.fireFrom(shot, sizeK, seed, ammo, false, null, flare, flight), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
 }).catch(err => console.warn('Lab: rc failed', err));
