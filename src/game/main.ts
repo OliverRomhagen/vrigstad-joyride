@@ -179,7 +179,7 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-n
 import { relayNotice } from './net/relay-transport';
 import { ModeNow, PlayCounts } from './menu-tabs.svelte';
 import { Gateways } from './gateways';
-import { GATEWAY_PARAM, GatewayId, type GatewaySite, hagabananSite, RC_STAND_SPOT, rcStandSite, skjutbananSite } from './sim/gateways';
+import { GATEWAY_PARAM, GatewayId, type GatewaySite, hagabananSite, RC_STAND_SPOT, rcStandSite, skjutbananSite, tallasenSite } from './sim/gateways';
 import { placeGatewayHosts } from './render/gateway-hosts';
 import { MarkMeshes } from './render/mark-meshes';
 import { KioskCatMenus } from './kiosk-cat-menus';
@@ -1204,8 +1204,8 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 
 // ---------- gateways: E at one switches you into a mode, a lab's after a notice (src/game/gateways.ts, #2211) ----------
 // Lillebror lends you the RC toys behind Torggrillen (lab rc: the page loads again with the lab on, then the way in runs), and
-// Hagabanan's start gate puts you on the motocross. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
-const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite()];
+// Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its portal, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
+const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), tallasenSite()];
 const modeNow = new ModeNow();
 const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast,
   standAt: (x, z, h) => { leaveHouse(); if (crews?.onBox) crews.climbDown(); if (game.inCar && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; },   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it

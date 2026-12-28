@@ -4,10 +4,16 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { ACROSS_HEADING, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
-export const GatewayId = { RC_STAND: 'rc-stand', HAGABANAN: 'hagabanan', SKJUTBANAN: 'skjutbanan' } as const;
+export const GatewayId = {
+  RC_STAND: 'rc-stand',
+  HAGABANAN: 'hagabanan',
+  SKJUTBANAN: 'skjutbanan',
+  TALLASEN: 'tallasen',
+} as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
@@ -95,6 +101,16 @@ export const GATEWAYS: readonly Gateway[] = [
     saysOut: ['The weapon is back with the range.'],
     saysEnded: 'The range took its weapon back.',
   },
+  {
+    id: GatewayId.TALLASEN,
+    name: 'Tallåsen',
+    enter: 'Drive onto the pitch',
+    leave: 'Leave the pitch',
+    lines: 'macro tallasen', // the `tallasen` mode: in a Volvo on the A-plan's centre spot
+    saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
+    saysOut: ["You've left Tallåsen's pitch."],
+    saysEnded: "You're off Tallåsen's pitch.",
+  },
 ];
 
 /** The gateway with this id. */
@@ -152,6 +168,21 @@ export function skjutbananSite(): GatewaySite {
     gateway: gatewayById(GatewayId.SKJUTBANAN)!,
     ...rangeAt(PAVILION.acrossM, PAVILION.downM + PAVILION.depthM / 2 + PAVILION_FRONT_M),
     h: ACROSS_HEADING,
+  };
+}
+
+/**
+ * Tallåsen's gateway, in the A-plan's frame (m): just in through the portal from Industrigatan, on the open grass east
+ * of the gravel way in, near enough to it for its ring to show as you walk in, and well north of the rail's gap.
+ */
+export const TALLASEN_GATEWAY_AT = { u: -31, v: -70 } as const;
+
+/** Tallåsen's gateway, facing west across the gravel way in, so leaving puts you between it and the way you came. */
+export function tallasenSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.TALLASEN)!,
+    ...pitchPoint(A_PLAN, TALLASEN_GATEWAY_AT.u, TALLASEN_GATEWAY_AT.v),
+    h: A_PLAN.angle - Math.PI / 2, // the frame's west (−u), as a heading
   };
 }
 
