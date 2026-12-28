@@ -25,6 +25,7 @@ import {
   stepHeli,
 } from './sim/rc-heli';
 import {
+  aimedPitch,
   breakUp,
   liftShare,
   newPlane,
@@ -345,6 +346,10 @@ export class RcLab {
   };
   private aimYaw = 0; // where the mouse points the plane, flying with it: a heading (rad) and a climb, nose up positive (rad)
   private aimPitch = 0;
+  // the throttle and the height over the ground (m) the mouse flew the plane at last step, which cap the climb it flies
+  // to (aimedPitch); flown by keys, none, so the aim's square stays on the nose
+  private aimThrottle = 1;
+  private aimHeightM = Infinity;
   private readonly stick: PlaneStick = { bank: 0, climb: 0, throttle: 0 };
   private planeSpec: PlaneSpec = planeSpecOf(built(DEFAULT_BUILDS.RC_PLANE)); // what the plane's build flies on
   private aimClimbMax = aimClimbMaxRad(this.planeSpec);
@@ -852,6 +857,8 @@ export class RcLab {
       this.copyPlane(this.planeBefore);
       this.aimYaw = this.plane.h;
       this.aimPitch = this.plane.pitch;
+      this.aimThrottle = 1; // not flown yet: the last flight's glide no longer caps the aim
+      this.aimHeightM = Infinity;
       const forwardClimbs = !this.g.invertClimb,
         climb = forwardClimbs ? 'up climbs, down dives' : 'up dives, down climbs',
         fire = this.guns.length ? 'Click or X: fire · ' : '',
@@ -964,15 +971,9 @@ export class RcLab {
       }
       const stick = this.stick;
       stick.rudder = turn;
-      if (byMouse)
-        stickToward(
-          this.plane,
-          this.aimYaw,
-          this.aimPitch,
-          brake ? 0 : 1,
-          this.plane.y - world.groundAt(this.plane.x, this.plane.z),
-          stick,
-        );
+      this.aimThrottle = byMouse && brake ? 0 : 1;
+      this.aimHeightM = byMouse ? this.plane.y - world.groundAt(this.plane.x, this.plane.z) : Infinity;
+      if (byMouse) stickToward(this.plane, this.aimYaw, this.aimPitch, this.aimThrottle, this.aimHeightM, stick);
       else if (flying) {
         stick.bank = steer;
         stick.climb = this.g.invertClimb ? -throttle : throttle;
@@ -1131,7 +1132,7 @@ export class RcLab {
    * nose, or the helicopter's heading, has come round to the mouse's, so the cross settles on it. The toy turns after
    * the mouse over a moment, and this shows where it is going. A plane without guns gets it too, at the distance their
    * shots would meet, without their lead and drop. The pose it is turned by goes into `turn`. False while you don't fly
-   * with the mouse, or the toy is broken or a helicopter without guns.
+   * with the mouse, or the toy is broken, shot down (lab multiplayer) or a helicopter without guns.
    */
   aimTarget(alpha: number, out: { x: number; y: number; z: number }, turn: FlyerPose): boolean {
     if (!this.aiming) return false;
@@ -1145,10 +1146,11 @@ export class RcLab {
       aimPoint(level, this.carry, this.heliGuns[0].gun, out, HELI_GUNS);
       return true;
     }
-    if (this.plane.broken) return false;
+    if (this.plane.broken || this.plane.downed) return false;
     const p = this.planePose(alpha, turn);
     p.h = this.aimYaw;
-    p.pitch = this.aimPitch;
+    // the climb the plane really flies to, gliding or near the ground, so the cross settles in the square there too
+    p.pitch = aimedPitch(this.aimPitch, this.aimThrottle, this.aimHeightM);
     p.roll = 0;
     aimPoint(p, alongNose(p, this.plane.v, this.carry), this.guns[0]?.gun ?? NO_GUN, out);
     return true;

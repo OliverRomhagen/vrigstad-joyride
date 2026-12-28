@@ -244,6 +244,58 @@ describe('rc lab: flying with the mouse', () => {
     expect(lab.aimTarget(1, target, turn)).toBe(false);
   });
 
+  // how far the guns' cross is from the mouse's mark, drawn now (m)
+  const crossOffMark = (lab: RcLab) => {
+    const target = { x: 0, y: 0, z: 0 },
+      cross = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    expect(lab.aimTarget(1, target, turn)).toBe(true);
+    expect(lab.aimMark(1, cross, turn)).toBe(true);
+    return Math.hypot(cross.x - target.x, cross.y - target.y, cross.z - target.z);
+  };
+  // the plane flown with the mouse up to about `heightM` over the ground, then level
+  const climbedTo = (heightM: number) => {
+    const s = flying();
+    s.lab.aimBy(0, -0.3); // nose up
+    for (let i = 0; i < 60 * 20 && s.lab.plane.y < heightM; i++) s.lab.step(DT, 0, 0, false);
+    s.lab.aimBy(0, 0.3);
+    for (let i = 0; i < 60 * 2; i++) s.lab.step(DT, 0, 0, false);
+    return s;
+  };
+
+  it('marks the glide’s climb with the motor off, so the cross comes into the mark gliding too', () => {
+    const { lab } = climbedTo(40);
+    expect(lab.plane.y).toBeGreaterThan(30);
+    for (let i = 0; i < 60 * 3; i++) lab.step(DT, 0, 0, true); // Space: the motor off, the aim level
+    expect(lab.plane.pitch).toBeLessThan(RC_PLANE.GLIDE_PITCH_RAD / 2); // gliding down, not level
+    expect(crossOffMark(lab)).toBeLessThan(2);
+  });
+
+  it('marks the flare near the ground, so the cross comes into the mark in a low dive too', () => {
+    const { lab } = climbedTo(12);
+    lab.aimBy(0, 0.6); // steeply down
+    let off = Infinity;
+    for (let i = 0; i < 60 * 5 && !lab.plane.onGround && !lab.planeBroken; i++) {
+      lab.step(DT, 0, 0, false);
+      if (lab.plane.y < 4) off = Math.min(off, crossOffMark(lab));
+    }
+    expect(lab.planeBroken).toBe(false); // the aim flared it
+    expect(off).toBeLessThan(2);
+  });
+
+  it('marks where the mouse aims a plane with no guns, ahead of it', () => {
+    const s = setup(true);
+    s.player.x = 0;
+    s.player.z = 1.6;
+    expect(s.lab.applyBuild(ToyKind.PLANE, VARIANT_BUILDS.GLIDER.build)).toBe(true);
+    s.lab.press();
+    const target = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    expect(s.lab.aimMark(1, target, turn)).toBe(false); // no guns, no cross
+    expect(s.lab.aimTarget(1, target, turn)).toBe(true);
+    expect(target.x - s.lab.plane.x).toBeGreaterThan(20); // ahead, to the east
+  });
+
   it('marks no aim without the setting', () => {
     const off = setup(false);
     off.player.x = 0;
@@ -507,6 +559,32 @@ describe('rc lab: the helicopter’s guns', () => {
     const n = shots.length;
     for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
     expect(shots).toHaveLength(n);
+  });
+
+  it('mark where the mouse turns it at once, flying with the mouse, and the cross comes into the mark as it turns', () => {
+    const s = setup(true);
+    s.player.x = 0;
+    s.player.z = 3.6;
+    s.lab.press();
+    for (let i = 0; i < 60; i++) s.lab.step(DT, 0, 0, true); // Space: up
+    for (let i = 0; i < 30; i++) s.lab.step(DT, 0, 0, false);
+    const { lab } = s,
+      target = { x: 0, y: 0, z: 0 },
+      cross = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    lab.aimBy(-Math.PI / 2, 0); // from east to north
+    expect(lab.aimTarget(1, target, turn)).toBe(true);
+    expect(lab.heli.z - target.z).toBeGreaterThan(10); // north of it, still facing east
+    expect(Math.abs(target.x - lab.heli.x)).toBeLessThan(2);
+    let off = Infinity;
+    for (let i = 0; i < 60 * 4 && off >= 2; i++) {
+      lab.step(DT, 0, 0, false);
+      lab.aimTarget(1, target, turn);
+      expect(lab.aimMark(1, cross, turn)).toBe(true);
+      off = Math.hypot(cross.x - target.x, cross.y - target.y, cross.z - target.z);
+    }
+    expect(off).toBeLessThan(2);
+    expect(Math.abs(wrap(lab.heli.h))).toBeLessThan(0.2); // turned north
   });
 
   it('tilt their shots and the cross down and up as you tilt the camera, within the guns’ reach', () => {
