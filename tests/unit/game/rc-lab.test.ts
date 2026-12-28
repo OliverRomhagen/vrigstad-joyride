@@ -1016,6 +1016,35 @@ describe('rc lab: the helicopter’s missiles', () => {
     expect(toasts.at(-1)).toContain('Only straight rockets');
   });
 
+  it('has no homing missile for the lock with straight rockets picked, or with the helicopter broken', () => {
+    const { lab } = hovering();
+    const out: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+    expect(lab.missilesHome).toBe(false);
+    expect(lab.homingMissileNow(out)).toBeNull();
+    lab.swapMissile();
+    expect(lab.homingMissileNow(out)).not.toBeNull();
+    lab.heli.broken = true; // as a crash leaves it, the remote still in your hand
+    expect(lab.homingMissileNow(out)).toBeNull();
+  });
+
+  it('gives the lock the homing missile the trigger then fires, as it leaves its pod', () => {
+    // on its skids, where a step doesn't move it, so the missile it fires leaves from where the lock asked
+    const { lab, player, trigger, shots } = setup();
+    player.x = 0;
+    player.z = 3.6;
+    lab.press();
+    lab.swapMissile();
+    const out: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+      spec = lab.homingMissileNow(out);
+    expect(spec).not.toBeNull();
+    expect(out.z).toBeGreaterThan(lab.heli.z); // written: from the homing pod, on the right pylon, south
+    trigger.missile = true;
+    lab.step(DT, 0, 0, false);
+    expect(shots).toHaveLength(1);
+    expect(shots[0].flight?.homing).toEqual(spec);
+    for (const k of ['x', 'y', 'z', 'vx', 'vy', 'vz'] as const) expect(shots[0].shot[k]).toBeCloseTo(out[k], 6);
+  });
+
   it('claims nothing for missiles on a helicopter without pods', () => {
     const { lab } = setup();
     expect(lab.applyBuild(ToyKind.HELI, VARIANT_BUILDS.BARE_HELI.build)).toBe(true);
