@@ -5,7 +5,7 @@ import { HitKind, newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS
 
 const flat = { groundAt: () => 0 };
 const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
-const SPEC: HomingSpec = { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 };
+const SPEC: HomingSpec = { turnRadS: 3, coneRad: 0.5, reachM: 110, rangeReachM: 165, armedM: 2 };
 
 // a pea at the origin, 1 m up, flying north (−z) at `speedMs`
 const pea = (speedMs = 30): Shot => ({
@@ -94,6 +94,37 @@ describe('homing', () => {
     s.vz = DOWN.z * 30;
     lockHome(s, { ...world([]), boards: boards.map(({ x, z }) => ({ x, z, down: false })) }, SPEC);
     expect(s.home).toMatchObject({ x: far.x, z: far.z });
+  });
+
+  it("locks the board down your lane from the firing line, the far ones too, and aims at each one's own middle (#2690)", async () => {
+    const { DOWN, rangeAt, rangeTargets } = await import('#game/sim/shooting-range');
+    const boards = rangeTargets(),
+      home = boards.map(({ x, z }) => ({ x, z, down: false }));
+    for (const b of boards) {
+      // on the firing line in its lane, aiming down it
+      const from = rangeAt(b.acrossM, 0),
+        s = pea();
+      s.x = from.x;
+      s.z = from.z;
+      s.vx = DOWN.x * 30;
+      s.vz = DOWN.z * 30;
+      lockHome(s, { ...world([]), boards: home }, SPEC);
+      expect(s.home).toMatchObject({ x: b.x, z: b.z });
+      expect(s.homeUpM).toBeCloseTo(b.heightM - b.boardM / 2, 6);
+    }
+    const last = boards.find(b => b.distanceM === 150)!;
+    expect(last.heightM - last.boardM / 2).toBeCloseTo(1.71, 2); // a 1 m board's middle is 1.6 m
+    // a homing spec with no reach of its own for the range keeps to its reach there too: with the 150 m board past it,
+    // it takes the 45 m one beside its line
+    const from = rangeAt(last.acrossM, 0),
+      s = pea();
+    s.x = from.x;
+    s.z = from.z;
+    s.vx = DOWN.x * 30;
+    s.vz = DOWN.z * 30;
+    lockHome(s, { ...world([]), boards: home }, { ...SPEC, rangeReachM: undefined });
+    const near = boards.find(b => b.distanceM === 45)!;
+    expect(s.home).toMatchObject({ x: near.x, z: near.z });
   });
 
   it('skips a board knocked over, and lets go of one that falls while a pea flies at it', async () => {
