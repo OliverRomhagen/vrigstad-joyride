@@ -21,7 +21,7 @@ import {
   type SightTarget,
   visibleShare,
 } from './sim/senses';
-import { DeedKind, dropWitness, newWitness, WitnessMode, witnessing } from './sim/witness-modes';
+import { DeedKind, dropWitness, newWitness, type Witness, WitnessMode, witnessing } from './sim/witness-modes';
 import {
   ALARMED_S,
   canWitness,
@@ -32,6 +32,7 @@ import {
   senseDeed,
   senseReachM,
   startAlarmed,
+  startCalling,
   startSaw,
   stepWitness,
   WITNESS_LOOK_S,
@@ -185,18 +186,21 @@ export class WitnessLab {
     if (deed.called) return deed.witnessed;
     let shouted = false;
     for (const n of this.nearby(kind, you, heard)) {
+      if (n.witness?.nextDeedId === deed.id) continue; // already saw it, and will call about it
       if (n.witness?.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue; // already saw it
       const busy = !canWitness(n.witness);
-      if (busy && deed.witnessed) continue; // one busy witness who saw it is enough: they can only notice it
+      if (busy && deed.witnessed) continue; // a free witness, or one busy witness, who sensed it is enough
       this.line = g.clearLineFrom(n);
       fillEye(_eye, PEDESTRIAN, n.x, n.z, n.h, g.groundAt(n.x, n.z));
       const sensed = senseDeed(_eye, PEDESTRIAN, kind, you, light, this.budgeted, this.housesUpTo2, heard);
       if (sensed === Sensing.NOTHING) continue;
       if (busy) {
-        // frozen, calling or running about another deed: they stay with it, but one who sees this too has noticed it
+        // frozen, calling or running about another deed: they stay with it, and one who sees this too calls about it
+        // once that call ends (unless they already have a second deed to call about, or run)
         if (sensed !== Sensing.SAW) continue;
         counts.lastSaw++;
         deed.witnessed = true;
+        if (n.witness!.nextDeedId === 0 && n.witness!.mode !== WitnessMode.SCARED) n.witness!.nextDeedId = deed.id;
         continue;
       }
       deed.witnessed = true;
@@ -293,9 +297,18 @@ export class WitnessLab {
         counts.called++;
         g.star(CALLED[deed.kind], deed);
       }
+      // a call ended (got through, or someone else's did): one who saw a second deed meanwhile calls about it now
+      if ((r === WitnessStep.CALLED || r === WitnessStep.DROPPED) && w.nextDeedId !== 0) this.callNext(w);
       if (witnessing(w)) counts.witnessing++;
       if (w.mode === WitnessMode.CALLING) counts.calling++;
     }
+  }
+
+  /** `w`'s call ended: they call about the second deed they saw, if nobody has called it in and it isn't forgotten. */
+  private callNext(w: Witness): void {
+    const next = this.deeds.byId(w.nextDeedId);
+    w.nextDeedId = 0;
+    if (next && !next.called) startCalling(w, next, this.rnd);
   }
 
   /** The callers nearest (x, z), at most `max`, into `out`, nearest first: the ones whose ring shows. */

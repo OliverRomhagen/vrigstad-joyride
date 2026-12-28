@@ -91,6 +91,45 @@ describe('the witnesses lab', () => {
     expect(n.witness?.deedId).toBe(1); // still about the shot
   });
 
+  // someone 20 m north of you, looking south at you, already on the phone about a shot elsewhere: 1 s left of the call
+  const busyCaller = () => {
+    const n = person(0, -20, Math.PI),
+      w = world([n]),
+      shot = w.lab.deeds.raise(DeedKind.SHOT, { x: 50, z: 50, baseY: 0, pose: SightPose.STANDING }).deed;
+    n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 1, callS: 3, deedId: shot.id };
+    return { n, w };
+  };
+
+  it('someone on the phone who sees a second deed calls about it once their first call ends', () => {
+    const { n, w } = busyCaller();
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    w.run(1.1);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]); // the first call got through
+    expect(n.witness?.mode).toBe(WitnessMode.CALLING); // and the second began
+    w.run(DEED_SPECS[DeedKind.CAR_TAKEN].callS * 1.4);
+    expect(w.stars).toHaveLength(2);
+    expect(w.stars[1]).toEqual({ msg: expect.stringContaining('take the car'), x: 0, z: 0 });
+  });
+
+  it('reaching someone on the phone stops their call and the second one they would have made', () => {
+    const { n, w } = busyCaller();
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(DT * 2); // you were far from them, so coming within 3 m is reaching them
+    w.you.z = -18;
+    w.run(DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('someone running from a shot makes no call about a second deed they see', () => {
+    const { n, w } = busyCaller();
+    n.witness = { ...n.witness!, mode: WitnessMode.SCARED, s: 1 };
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
   it('callers about a shot, nearer and facing you, leave the rays for a free passer-by, who sees the theft', () => {
     const callers = Array.from({ length: 8 }, (_, i) => {
         const n = person(i - 4, -6, Math.PI);

@@ -248,6 +248,18 @@ export function startAlarmed(w: Witness, deed: Readonly<Deed>): void {
   w.lookS = 0;
 }
 
+/**
+ * `w` starts calling about `deed`: from SAW once their nerve held, or straight after a first call, about the second deed
+ * they saw meanwhile (`Witness.nextDeedId`). `roll` is the witnesses' stream, for the call's spread.
+ */
+export function startCalling(w: Witness, deed: Readonly<Deed>, roll: () => number): void {
+  w.mode = WitnessMode.CALLING;
+  w.deedId = deed.id;
+  w.doerWasFar = false;
+  w.callS = DEED_SPECS[deed.kind].callS * (1 + CALL_SPREAD * (2 * roll() - 1));
+  w.s = w.callS;
+}
+
 /** Whether a new deed can make `w` a witness of it: someone calling, running or frozen stays with what they saw. */
 export const canWitness = (w: Readonly<Witness> | undefined): boolean =>
   w === undefined || w.mode === WitnessMode.NONE || w.mode === WitnessMode.ALARMED;
@@ -301,16 +313,13 @@ export function stepWitness(
         w.mode = WitnessMode.NONE;
         return WitnessStep.DROPPED;
       }
-      const spec = DEED_SPECS[deed.kind];
-      if (roll() < spec.scaredShare) {
+      if (roll() < DEED_SPECS[deed.kind].scaredShare) {
         w.mode = WitnessMode.SCARED;
         w.s = SCARED_S;
+        w.nextDeedId = 0; // running, they call about nothing
         return WitnessStep.SCARED;
       }
-      w.mode = WitnessMode.CALLING;
-      w.doerWasFar = false;
-      w.callS = spec.callS * (1 + CALL_SPREAD * (2 * roll() - 1));
-      w.s = w.callS;
+      startCalling(w, deed, roll);
       return WitnessStep.CALLING;
     }
     case WitnessMode.CALLING:
@@ -323,6 +332,7 @@ export function stepWitness(
       if (doerDistM > CALL_DROP_M) w.doerWasFar = true;
       else if (w.doerWasFar) {
         w.mode = WitnessMode.NONE;
+        w.nextDeedId = 0; // stopped: the second deed they saw goes uncalled too
         return WitnessStep.DROPPED;
       }
       w.s -= dt;

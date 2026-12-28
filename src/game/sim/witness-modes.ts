@@ -38,6 +38,11 @@ export interface Witness {
   s: number;
   /** the deed they witnessed (`Deed.id`) */
   deedId: number;
+  /**
+   * a second deed they saw while busy with the first (`Deed.id`, 0 for none): they call about it once their first call
+   * ends, unless they are stopped or run first
+   */
+  nextDeedId: number;
   /** where they look: the noise while alarmed, you once they saw you */
   lookX: number;
   lookZ: number;
@@ -53,6 +58,7 @@ export const newWitness = (): Witness => ({
   mode: WitnessMode.NONE,
   s: 0,
   deedId: 0,
+  nextDeedId: 0,
   lookX: 0,
   lookZ: 0,
   callS: 0,
@@ -68,4 +74,5 @@ export const witnessing = (w: Readonly<Witness> | undefined): w is Witness =>
 export function dropWitness(w: Witness): void {
   w.mode = WitnessMode.NONE;
   w.s = 0;
+  w.nextDeedId = 0;
 }
