@@ -1626,7 +1626,7 @@ export class Pickadoll {
         if (hit.reLocked && !s.homing) {
           this.g.sounds.relock(hit.x, hit.y, hit.z);
           s.reLitM = RELOCK_TRAIL_M;
-        }
+        } else if (hit.fliesOn) s.reLitM = undefined; // a later bounce that keeps its line ends the bright stretch
         if (hit.fliesOn) continue; // it flies on
         const streakM = this.streakOf(s);
         if (streakM) fx.endStreak(x, y, z, hit.x, hit.y, hit.z, streakM, this.drawnRadiusOf(s), this.flightColourOf(s));
