@@ -9,6 +9,8 @@
 // from an `as const` map, how long he has been in it and a countdown of its own. When the shared brain (#1118) is built,
 // these modes become his table on it.
 import type { Rnd } from '#world/random';
+import { WALL_R_M } from './player';
+import { bodyRadius, bodyReach, type CarBody, nearestOnSpine } from './sim/car-body';
 import { HEAP_SIDE_PER_R, type Heap, HUT, OWNER_UV, yardToWorld } from './skroten-yard';
 import { faceTowards, type Gait, stepTowards, type Walker, type YardGround } from './yard-walk';
 
@@ -27,13 +29,16 @@ export type OwnerMode = (typeof OwnerMode)[keyof typeof OwnerMode];
 
 const WALK_MS = 1, // a heavy man's plod about his yard (m/s)
   HURRY_MS = 1.6; // back to his post for a customer: a brisk walk, never a run (m/s)
-const GAIT: Gait = { r: 0.35, turnRadS: 4 }; // he turns slowly, about in under a second
+// he turns slowly, about in under a second. His body is as wide as his gait, as the box he stood as was (0.7 m)
+const GAIT: Gait = { r: 0.35, turnRadS: 4 };
+/** how wide his body is to you and the cars, as a circle (m) */
+export const OWNER_R_M = GAIT.r;
 const IDLE_S = 3, // stands at a spot this long,
   IDLE_SPREAD_S = 5; // and up to this much more (s)
 const WORK_S = 5, // works at a heap this long,
   WORK_SPREAD_S = 4; // and up to this much more (s)
 const ARRIVE_M = 0.3; // close enough to a spot to call it reached (m)
-const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his way, such as a fence he slides along (cars aren't),
+const STUCK_MS = 0.15, // walking slower than this (m/s): something is in his way, such as a fence he slides along, you or a car,
   STUCK_S = 2; // and for this long, he gives up on that spot (s)
 const LINGER_S = 10; // once the customer is gone, he stays at his post this long before going back to work (s)
 const LISTEN_S = 6; // you spoke to him: he stops where he is and faces you this long, then goes back to work (s)
@@ -123,7 +128,10 @@ export interface YardOwnerDeps extends YardGround {
   readonly carOnRing: boolean; // the car you drive stands on the ring
   readonly canSpeak: boolean; // no other line is showing
   readonly crowd: readonly Point[]; // the villagers on foot
-  readonly cars: readonly (Point & { v: number })[]; // every car, and how fast it goes (m/s)
+  readonly cars: readonly (CarBody & { v: number })[]; // every car, and how fast it goes (m/s)
+  // the villagers, the cats and Bulten, each list with the radius it collides with (m): he stops for them as for you, or he
+  // would shove one into a fence
+  readonly walkers: readonly { readonly list: readonly Point[]; readonly r: number }[];
   chat(): void; // he says his next line
 }
 
@@ -189,6 +197,30 @@ export class YardOwner {
     this.become(OwnerMode.IDLE, LISTEN_S);
     this.listening = true;
     this.chatS = CHAT_GAP_S; // you have his line already: no second one of his own on top of it
+  }
+
+  /** Where his body stands in the yard, or null while he is in his hut or stepping through its door, out of the way. */
+  get body(): Owner | null {
+    return this.owner.indoors > 0 ? null : this.owner;
+  }
+
+  /** Pushes the circle `o` (radius r, m) out of his body, as Skroten's gate does: main.ts adds him to the buildings as a barrier.
+   * True on contact. Never himself, whom his own walk collides. */
+  collide(o: Point, r: number): boolean {
+    const b = this.body;
+    if (!b || o === b) return false;
+    const dx = o.x - b.x,
+      dz = o.z - b.z,
+      apart = r + OWNER_R_M;
+    if (Math.abs(dx) >= apart || Math.abs(dz) >= apart) return false;
+    const d = Math.hypot(dx, dz);
+    if (d >= apart) return false;
+    // dead on his middle: out the way he faces
+    const nx = d > 1e-6 ? dx / d : Math.sin(b.h),
+      nz = d > 1e-6 ? dz / d : -Math.cos(b.h);
+    o.x = b.x + nx * apart;
+    o.z = b.z + nz * apart;
+    return true;
   }
 
   private get atPost() {
@@ -290,6 +322,8 @@ export class YardOwner {
       open = o.door >= 1;
     if (this.leaving) {
       if (!open) return; // waiting for his door to swing open
+      // his body comes back as he's through, so he waits in the doorway while you, a walker or a car stand on its spot
+      if (o.indoors - dt / THROUGH_S <= 0 && this.doorTaken()) return;
       o.indoors = Math.max(0, o.indoors - dt / THROUGH_S);
       if (o.indoors > 0) return;
       this.leaving = false;
@@ -335,7 +369,15 @@ export class YardOwner {
       else this.arrive();
       return;
     }
+    const ox = o.x,
+      oz = o.z;
     stepTowards(o, this.g, GAIT, to.x, to.z, this.needed ? HURRY_MS : WALK_MS, dt, left);
+    // you or a car in his way: he stands, as at a fence, rather than shove you into one, or a car off its spot
+    if (this.walksInto(ox, oz)) {
+      o.x = ox;
+      o.z = oz;
+      o.speed = 0;
+    }
     this.stuckS = o.speed < STUCK_MS ? this.stuckS + dt : 0;
     // something stands in his way: on to the spot from here if it was the middle, else he gives this spot up
     if (this.stuckS > STUCK_S) {
@@ -343,6 +385,38 @@ export class YardOwner {
       if (this.viaMiddle) this.viaMiddle = false;
       else this.become(OwnerMode.IDLE, IDLE_S);
     }
+  }
+
+  // his step from (ox, oz) took him into someone, as each is collided: you on foot at WALL_R_M, as loop.ts does; the
+  // villagers, the cats and Bulten at theirs; a car as drive() pushes it (its capsule, pushBodyOut) and as the Rapier car is
+  // (a box as long and wide as it, rapier-drive.ts). A step away is never stopped, so one who walked or parked into him
+  // doesn't hold him fast
+  private walksInto(ox: number, oz: number) {
+    const { owner: o, g } = this;
+    if (!g.inCar && stepsInto(o, ox, oz, g.you, WALL_R_M)) return true;
+    for (const w of g.walkers) for (const p of w.list) if (stepsInto(o, ox, oz, p, w.r)) return true;
+    for (const c of g.cars) {
+      const reach = bodyReach(c) + bodyRadius(c) + OWNER_R_M; // the box's corners too
+      if (Math.abs(o.x - c.x) > reach || Math.abs(o.z - c.z) > reach) continue;
+      const gap = gapToCar(c, o.x, o.z);
+      if (gap < OWNER_R_M && gap < gapToCar(c, ox, oz)) return true;
+    }
+    return false;
+  }
+
+  // someone stands where his body would come back, on his door's spot: you on foot, a walker or a car, at the radii walksInto
+  // collides them at
+  private doorTaken() {
+    const { owner: o, g } = this;
+    if (!g.inCar && Math.hypot(o.x - g.you.x, o.z - g.you.z) < OWNER_R_M + WALL_R_M) return true;
+    for (const w of g.walkers)
+      for (const p of w.list) if (Math.hypot(o.x - p.x, o.z - p.z) < OWNER_R_M + w.r) return true;
+    for (const c of g.cars) {
+      const reach = bodyReach(c) + bodyRadius(c) + OWNER_R_M;
+      if (Math.abs(o.x - c.x) > reach || Math.abs(o.z - c.z) > reach) continue;
+      if (gapToCar(c, o.x, o.z) < OWNER_R_M) return true;
+    }
+    return false;
   }
 
   private arrive() {
@@ -363,4 +437,23 @@ export class YardOwner {
     this.owner.modeS = 0;
     this.waitS = waitS;
   }
+}
+
+const _on = { x: 0, z: 0 };
+// w's step from (ox, oz) took his body into p's, a circle of radius r, and deeper than it was
+function stepsInto(w: Point, ox: number, oz: number, p: Point, r: number) {
+  const apart = OWNER_R_M + r,
+    d = Math.hypot(w.x - p.x, w.z - p.z);
+  return d < apart && d < Math.hypot(ox - p.x, oz - p.z);
+}
+// how far (x, z) is from car c's body, the nearer of its capsule and its box (m); 0 inside the box
+function gapToCar(c: CarBody, x: number, z: number) {
+  nearestOnSpine(c, x, z, _on);
+  const fx = Math.sin(c.h),
+    fz = -Math.cos(c.h),
+    dx = x - c.x,
+    dz = z - c.z,
+    along = Math.max(0, Math.abs(dx * fx + dz * fz) - c.T.lengthM / 2),
+    across = Math.max(0, Math.abs(dz * fx - dx * fz) - c.T.widthM / 2);
+  return Math.min(Math.hypot(x - _on.x, z - _on.z) - bodyRadius(c), Math.hypot(along, across));
 }

@@ -1,7 +1,8 @@
 // The shooting range's first timed program (#545): a shooting-gallery round. A count of three, then
 // 45 s of free fire: a shot on any standing board scores by the ring it meets times how far it was fired from, and knocks
 // the board down until it stands again. Meanwhile the boards light up one or two at a time, each for a few seconds, in a
-// fixed order, so the best score can be learned; a hit on a lit one scores double, and puts it out. Pure: no three.js, no
+// fixed order, so the best score can be learned; a hit on a lit one scores double, and puts it out. A board that lies down
+// in its turn stays dark until it stands, and the turn isn't passed on (../shooting-gallery.ts, #2223). Pure: no three.js, no
 // DOM. The page wiring is ../shooting-gallery.ts, the lit boards are drawn by ../render/shooting-range.ts.
 
 import { RecordOrder, type RecordsStore } from '#game/records-store';
@@ -256,7 +257,7 @@ function litLighting(r: GalleryRound, board: number): number {
   return -1;
 }
 
-/** Whether `board` is lit now. */
+/** Whether it is `board`'s turn to be lit now, and it isn't hit yet: the page shows it lit only while it stands. */
 export function isLit(r: GalleryRound, board: number): boolean {
   return litLighting(r, board) >= 0;
 }

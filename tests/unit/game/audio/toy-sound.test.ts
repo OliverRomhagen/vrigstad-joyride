@@ -142,6 +142,17 @@ describe('ToySound: the RC plane', () => {
     expect(coming).toBeGreaterThan(0.5);
     expect(going).toBeLessThan(0.5);
   });
+
+  it('leaves the air unbent while you fly it, heard from the camera riding behind it', () => {
+    const { toys, ears, sound, playing } = hearing();
+    toys.steering = ToyKind.PLANE;
+    // flying north (−z) with the ears 5 m behind it, as its camera is
+    toys.plane.z = -5;
+    toys.plane.v = 15;
+    ears.y = 2;
+    sound.update(toys, false);
+    expect(playing(SOUND.TOY_WHOOSH)[0].shares.at(-1)?.[GAME_INPUT.APPROACH]).toBeCloseTo(0.5);
+  });
 });
 
 describe('ToySound: the RC helicopter', () => {
