@@ -145,6 +145,10 @@ export interface ToyOnStand {
 export interface ToyWorkshopDeps {
   /** The part catalogue; a test passes its own. */
   parts?: readonly ToyPart[];
+  /** Your own builds (toy-builds-store.ts), shelved after the ready-made ones; none when left out. */
+  ownBuilds?(): readonly NamedBuild[];
+  /** Keeps a build Prova put on a toy that is none of the shelf's, as one of yours: the build as kept, or null. */
+  keepOwn?(build: ToyBuild): NamedBuild | null;
 }
 
 type Choice = { choice: WorkshopChoice; set(): void };
@@ -160,6 +164,7 @@ const kg = (n: number) => `${n.toFixed(2)} kg`;
 /** The build mode's state: the toy in front of you, and the build you try on it. */
 export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   private readonly parts: readonly ToyPart[];
+  private readonly g: ToyWorkshopDeps;
   private toy: ToyOnStand | null = null; // the toy it was last opened on: kept after it closes, for Prova
   private opened = false;
   private want: { -readonly [K in keyof ToyBuild]: ToyBuild[K] } = {};
@@ -171,6 +176,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   version = 0; // goes up whenever what the screen draws changes
 
   constructor(g: ToyWorkshopDeps = {}) {
+    this.g = g;
     this.parts = g.parts ?? TOY_PARTS;
   }
 
@@ -210,9 +216,13 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       apply = this.apply;
     this.apply = null; // once: a second Prova would need the build mode opened again
     if (!toy || !apply || this.refusal || !apply({ ...this.want })) return null;
-    const verb = VERB_OF[toy.motion],
-      ammo = firersOf(this.want, this.parts).length ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '';
-    return `${toy.name}: ${this.pickedName(ToyShelf.BUILDS)}${ammo}. E to ${verb} it.`;
+    // parts that make none of the shelf's builds are kept as one of yours, to pick again, at Lillebror's too
+    const isOwn = !this.builds().some(b => sameParts(b.build, this.want)),
+      kept = isOwn ? this.g.keepOwn?.({ ...this.want }) : null,
+      verb = VERB_OF[toy.motion],
+      ammo = firersOf(this.want, this.parts).length ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '',
+      name = kept ? `${kept.name}, kept` : this.pickedName(ToyShelf.BUILDS);
+    return `${toy.name}: ${name}${ammo}. E to ${verb} it.`;
   }
 
   /**
@@ -343,13 +353,15 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
     ];
   }
 
-  // the ready-made builds that move as the toy does: its own build first
+  // the builds that move as the toy does: its own build first, then the ready-made ones, then yours
   private builds(): NamedBuild[] {
     const toy = this.toy;
     if (!toy) return [];
-    return [{ name: STOCK_NAME, build: STOCK_OF[toy.motion] }, ...Object.values(VARIANT_BUILDS)].filter(
-      b => this.motionOf(b.build) === toy.motion,
-    );
+    return [
+      { name: STOCK_NAME, build: STOCK_OF[toy.motion] },
+      ...Object.values(VARIANT_BUILDS),
+      ...(this.g.ownBuilds?.() ?? []),
+    ].filter(b => this.motionOf(b.build) === toy.motion);
   }
 
   private motionOf(build: ToyBuild): ToyMotion | null {

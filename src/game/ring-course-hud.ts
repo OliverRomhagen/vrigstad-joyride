@@ -1,26 +1,27 @@
-// The ring course on screen (#2068, lab rc): while you fly the RC plane, a plate with the run's clock, the ring you're
-// at and the penalties, the best and the par; a mark over the next ring, or an arrow at the screen's edge towards it
+// A course on screen (#2068, lab rc): while a course is on (the plane's rings, the car's gates), a plate with the run's
+// clock, the ring or gate you're at (and the lap, on a course with laps) and the penalties, the best and the par; a mark over the next ring, or an arrow at the screen's edge towards it
 // when it's out of sight; and at the finish a panel with the total against the best and the par. What matters is said
 // in a live region too: the start, a miss, the finish. Its elements are made here, only with the lab on. Page code: it
 // uses the DOM and the camera.
 import * as THREE from 'three';
 import type { RingRun, RunResult } from './ring-run';
 import { RunEvent } from './ring-run';
-import { MISS_PENALTY_S } from './sim/ring-course';
+import { GateLook, gateCount, gateAt, MISS_PENALTY_S, type RingCourse } from './sim/ring-course';
 
 /** What the ring course's HUD draws into and reads. */
 export interface RingCourseHudDeps {
   stage: HTMLElement; // the finish panel, the mark and the live region go in it, over the canvas
   tr: HTMLElement; // the plate goes at the top of the top-right column, over the health
-  run: Pick<RingRun, 'flying' | 'state' | 'course' | 'result'>;
+  /** the course that is on, of those there are, or null: one HUD for them all, as its elements have ids */
+  run(): Pick<RingRun, 'flying' | 'state' | 'course' | 'result'> | null;
   camera: THREE.Camera; // the mark goes where the next ring is on screen
   groundAt(x: number, z: number): number;
 }
 
 /** s the finish panel stays up, unless the next run starts first */
 const FINISH_SHOWN_S = 7;
-/** m over a ring's centre its mark points down from: just over the top of a 3 m hoop */
-const MARK_ABOVE_M = 3.8;
+/** m over the top of a ring its mark points down from: just over a hoop, or over a gate's cones */
+const MARK_ABOVE_M = 0.8;
 /** how far in from the screen's edge the arrow to a ring out of sight sits (px): clear of the edge, its chevron whole */
 const EDGE_INSET_PX = 28;
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -55,9 +56,12 @@ interface TimeWords {
 const SHOWN: TimeWords = { time: stopwatchText, diff: s => `${s.toFixed(1)} s` },
   SPOKEN: TimeWords = { time: spokenTime, diff: spokenTime };
 
+/** What a course's rings are called: hoops are rings, cones on the ground are gates. */
+export const gateWord = (course: Pick<RingCourse, 'look'>) => (course.look === GateLook.CONES ? 'gate' : 'ring');
+
 /** What the finish panel and the live region say of a run: its total, its misses, and how it stands to the best and par. */
-export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN) {
-  const missed = r.missed === 0 ? 'No ring missed' : `${r.missed} missed · +${w.diff(r.penaltyS)}`,
+export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN, word = 'ring') {
+  const missed = r.missed === 0 ? `No ${word} missed` : `${r.missed} missed · +${w.diff(r.penaltyS)}`,
     best = r.isRecord
       ? r.bestBeforeS === null
         ? 'Your first time: kept as your best'
@@ -69,6 +73,7 @@ export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN) {
         : `${w.diff(r.totalS - r.parS)} over par (${w.time(r.parS)})`;
   return {
     total: w.time(r.totalS),
+    laps: r.lapsS.length ? 'Laps ' + r.lapsS.map(l => w.time(l)).join(' · ') : '',
     missed,
     best,
     par,
@@ -108,7 +113,7 @@ export class RingCourseHud {
     this.plate = el('div', 'plate');
     this.plate.id = 'rings';
     this.plate.setAttribute('role', 'group');
-    this.plate.setAttribute('aria-label', 'Ring course');
+    this.plate.setAttribute('aria-label', 'Course');
     this.plate.hidden = true;
     this.time = el('b', 'time');
     this.time.setAttribute('role', 'timer');
@@ -169,35 +174,42 @@ export class RingCourseHud {
 
   /** A run's event as it happens, at frame time `nowS` (s): `ring` the ring passed or missed. */
   heard(event: RunEvent, ring: number, nowS: number) {
-    const n = this.g.run.course.rings.length;
+    const run = this.g.run();
+    if (!run) return;
+    const { course } = run,
+      word = gateWord(course),
+      n = course.rings.length;
     if (event === RunEvent.STARTED) {
       this.panelUntilS = 0;
-      this.say(`Ring course started: ${n} rings against the clock`);
-    } else if (event === RunEvent.MISSED) this.say(`Missed ring ${ring + 1}: plus ${MISS_PENALTY_S} seconds`);
+      this.say(
+        `${course.name} started: ${n} ${word}s${course.laps ? `, ${course.laps} laps` : ''} against the clock`,
+      );
+    } else if (event === RunEvent.MISSED)
+      this.say(`Missed ${word} ${(ring % n) + 1}: plus ${MISS_PENALTY_S} seconds`);
     // the toys' own toast says why (a crash, out of range), and the plate goes: said, not shown over it
-    else if (event === RunEvent.ENDED) this.say('Ring course run over');
+    else if (event === RunEvent.ENDED) this.say(`${course.name}: run over`);
     else if (event === RunEvent.FINISHED) {
-      const r = this.g.run.result;
+      const r = run.result;
       if (!r) return;
-      this.drawPanel(finishLines(r));
+      this.drawPanel(finishLines(r, SHOWN, word));
       this.panelUntilS = nowS + FINISH_SHOWN_S;
-      const l = finishLines(r, SPOKEN);
-      this.say(['Finished in ' + l.total, l.missed, l.best, l.par, l.unsaved].filter(Boolean).join('. '));
+      const l = finishLines(r, SPOKEN, word);
+      this.say(['Finished in ' + l.total, l.laps, l.missed, l.best, l.par, l.unsaved].filter(Boolean).join('. '));
     }
   }
 
   /** Each frame, at frame time `nowS` (s): the plate, the mark and the panel, written only when they change. */
   update(nowS: number) {
-    const { run } = this.g,
+    const run = this.g.run(),
       panelShown = nowS < this.panelUntilS;
     setHidden(this.panel, !panelShown);
-    setHidden(this.plate, !run.flying);
-    if (!run.flying) {
+    setHidden(this.plate, !run?.flying);
+    if (!run?.flying) {
       this.showMark(false);
       return;
     }
-    this.drawPlate();
-    this.drawMark();
+    this.drawPlate(run);
+    this.drawMark(run);
   }
 
   private showMark(shown: boolean) {
@@ -208,9 +220,11 @@ export class RingCourseHud {
     this.said.textContent = text;
   }
 
-  private drawPlate() {
-    const { state: s, course } = this.g.run,
+  private drawPlate(run: Pick<RingRun, 'state' | 'course'>) {
+    const { state: s, course } = run,
       n = course.rings.length,
+      word = gateWord(course),
+      Word = word[0].toUpperCase() + word.slice(1),
       tenths = Math.floor(s.clockS * 10);
     if (
       s.started === this.shownStarted &&
@@ -226,7 +240,13 @@ export class RingCourseHud {
     this.shownNext = s.next;
     this.shownPenaltyS = s.penaltyS;
     this.shownBestS = s.bestS;
-    this.at.textContent = s.started ? `Ring ${Math.min(s.next + 1, n)} of ${n}` : 'Fly through ring 1 to start';
+    this.at.textContent = !s.started
+      ? `${course.look === GateLook.CONES ? 'Drive' : 'Fly'} through ${word} 1 to start`
+      : course.laps
+        ? s.next >= gateCount(course) - 1
+          ? `Lap ${course.laps} of ${course.laps} · ${word} 1 to finish`
+          : `Lap ${Math.floor(s.next / n) + 1} of ${course.laps} · ${Word} ${(s.next % n) + 1} of ${n}`
+        : `${Word} ${Math.min(s.next + 1, n)} of ${n}`;
     this.penalty.textContent = s.penaltyS > 0 ? ` · +${s.penaltyS} s` : '';
     this.best.textContent =
       (s.bestS === null ? '' : `best ${stopwatchText(s.bestS)} · `) + `par ${stopwatchText(course.parTimeS)}`;
@@ -234,17 +254,17 @@ export class RingCourseHud {
 
   // the next ring's number over an arrow pointing down at it while it's in view; out of view, only the arrow, at the
   // screen's edge on the line from its middle towards the ring, pointing the way to turn
-  private drawMark() {
-    const { run, camera, groundAt } = this.g,
+  private drawMark(run: Pick<RingRun, 'state' | 'course'>) {
+    const { camera, groundAt } = this.g,
       s = run.state,
-      ring = run.course.rings[s.next];
+      ring = gateAt(run.course, s.next);
     if (!ring) {
       this.showMark(false);
       return;
     }
-    const label = s.started ? String(s.next + 1) : 'Start';
+    const label = s.started ? String((s.next % run.course.rings.length) + 1) : 'Start';
     if (this.markLabel.textContent !== label) this.markLabel.textContent = label;
-    _v.set(ring.x, groundAt(ring.x, ring.z) + ring.y + MARK_ABOVE_M, ring.z).project(camera);
+    _v.set(ring.x, groundAt(ring.x, ring.z) + ring.y + ring.radiusM + MARK_ABOVE_M, ring.z).project(camera);
     // behind the camera the projection comes out mirrored: turned back, the arrow points the way to turn
     const isBehind = _v.z > 1,
       x = isBehind ? -_v.x : _v.x,
@@ -281,6 +301,7 @@ export class RingCourseHud {
       parts = [
         line('p', 'Finished', 'title'),
         line('b', l.total, 'total'),
+        ...(l.laps ? [line('p', l.laps)] : []),
         line('p', l.missed),
         line('p', l.best),
         line('p', l.par),

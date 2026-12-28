@@ -1,6 +1,8 @@
 // A ring course (#2068): hoops hung over Vrigstad, flown through in order against the clock, as in Pilotwings 64's ring
-// courses. The rules only know a point that moves from one step to the next, so the RC plane flies it and a helicopter
-// can later. Plain data and functions: no three.js, no DOM.
+// courses. The rules only know a point that moves from one step to the next, so the RC plane flies it, and the RC car
+// drives a course of gates on the ground the same way: a gate is a ring whose centre is on the ground, half its width
+// across, so only how far to the side the car passes counts. A course may go round more than once (laps), back through
+// its first gate each time, with each lap's time kept, as a race will need. Plain data and functions: no three.js, no DOM.
 
 /** s added to the time for each ring missed */
 export const MISS_PENALTY_S = 5;
@@ -23,6 +25,15 @@ export interface Ring {
   radiusM: number;
 }
 
+/** How a course's rings are drawn: what they are in the world, not how they are passed, which is the same. */
+export const GateLook = {
+  /** hoops hung in the air, for a flyer */
+  HOOP: 'hoop',
+  /** a pair of cones on the ground with a chalk line between them, a ring `radiusM` either side of the line's middle */
+  CONES: 'cones',
+} as const;
+export type GateLook = (typeof GateLook)[keyof typeof GateLook];
+
 export interface RingCourse {
   /** kebab-case, as a lab or vehicle id */
   id: string;
@@ -30,7 +41,22 @@ export interface RingCourse {
   rings: readonly Ring[];
   /** s a good run takes, to measure a result against */
   parTimeS: number;
+  /** HOOP when left out */
+  look?: GateLook;
+  /**
+   * How many times round: the rings in order, and then the first again to end each lap, so the run ends back through
+   * the first. Left out, the run ends at the last ring, as a ring course does.
+   */
+  laps?: number;
 }
+
+/** How many rings a run passes or misses from start to finish: each lap's, and the first again at the end of a lapped course. */
+export const gateCount = (course: RingCourse) =>
+  course.laps ? course.rings.length * course.laps + 1 : course.rings.length;
+
+/** The ring that is the run's `k`th to pass, counting from 0 at the start: round the course again on a lapped one. */
+export const gateAt = (course: RingCourse, k: number): Ring | undefined =>
+  k < gateCount(course) ? course.rings[k % course.rings.length] : undefined;
 
 /** What a course step did, for the sound, the flash and the toasts. One per step: the one that matters most. */
 export const CourseEvent = {
@@ -53,10 +79,12 @@ export interface CourseState {
   penaltyS: number;
   /** the best total time (s) of a finished run, kept across runs; null before the first */
   bestS: number | null;
+  /** s each lap took on the clock, for each lap finished so far: empty on a course without laps */
+  lapTimesS: number[];
 }
 
 export function newCourseState(): CourseState {
-  return { next: 0, started: false, finished: false, clockS: 0, missed: 0, penaltyS: 0, bestS: null };
+  return { next: 0, started: false, finished: false, clockS: 0, missed: 0, penaltyS: 0, bestS: null, lapTimesS: [] };
 }
 
 /** Puts the run back to its start, keeping the best time. */
@@ -67,6 +95,7 @@ export function restartCourse(s: CourseState) {
   s.clockS = 0;
   s.missed = 0;
   s.penaltyS = 0;
+  s.lapTimesS.length = 0;
 }
 
 /** The run's time so far (s): the clock and the penalties. */
@@ -122,36 +151,53 @@ export function stepCourse(
   dt: number,
   groundAt: (x: number, z: number) => number,
 ): CourseEvent {
-  const rings = course.rings;
-  if (s.finished || rings.length === 0) return CourseEvent.NONE;
+  const count = gateCount(course),
+    first = gateAt(course, 0);
+  if (s.finished || !first) return CourseEvent.NONE;
   if (!s.started) {
-    const c = crossing(rings[0], groundAt, from, to);
-    if (!c || c.offM > rings[0].radiusM) return CourseEvent.NONE;
+    const c = crossing(first, groundAt, from, to);
+    if (!c || c.offM > first.radiusM) return CourseEvent.NONE;
     s.started = true;
     s.clockS = dt * (1 - c.t);
     s.next = 1;
-    return finishIfLast(s, rings.length, c.t, dt) ?? CourseEvent.STARTED;
+    return finishIfLast(s, count, c.t, dt) ?? CourseEvent.STARTED;
   }
   s.clockS += dt;
-  const ring = rings[s.next],
-    c = crossing(ring, groundAt, from, to);
-  if (c && c.offM <= ring.radiusM) {
+  const ring = gateAt(course, s.next),
+    c = ring && crossing(ring, groundAt, from, to);
+  if (ring && c && c.offM <= ring.radiusM) {
     s.next++;
-    return finishIfLast(s, rings.length, c.t, dt) ?? CourseEvent.PASSED;
+    lapIfRound(s, course, c.t, dt);
+    return finishIfLast(s, count, c.t, dt) ?? CourseEvent.PASSED;
   }
   if (c && c.offM <= MISS_REACH_M) {
     miss(s);
     s.next++;
-    return finishIfLast(s, rings.length, c.t, dt) ?? CourseEvent.MISSED;
+    lapIfRound(s, course, c.t, dt);
+    return finishIfLast(s, count, c.t, dt) ?? CourseEvent.MISSED;
   }
-  const after = rings[s.next + 1],
+  const after = gateAt(course, s.next + 1),
     skip = after && crossing(after, groundAt, from, to);
-  if (skip && skip.offM <= after.radiusM) {
+  if (after && skip && skip.offM <= after.radiusM) {
     miss(s);
-    s.next += 2;
-    return finishIfLast(s, rings.length, skip.t, dt) ?? CourseEvent.MISSED;
+    s.next++;
+    lapIfRound(s, course, skip.t, dt); // the ring skipped may be the one that ends a lap
+    s.next++;
+    lapIfRound(s, course, skip.t, dt);
+    return finishIfLast(s, count, skip.t, dt) ?? CourseEvent.MISSED;
   }
   return CourseEvent.NONE;
+}
+
+// a lapped course's first ring just passed or missed again, at `t` of the step: the lap's time is the clock to there,
+// less the laps before it
+function lapIfRound(s: CourseState, course: RingCourse, t: number, dt: number) {
+  const n = course.rings.length,
+    done = s.next - 1;
+  if (!course.laps || done === 0 || done % n !== 0) return;
+  let before = 0;
+  for (const lap of s.lapTimesS) before += lap;
+  s.lapTimesS.push(s.clockS - dt * (1 - t) - before);
 }
 
 function miss(s: CourseState) {
