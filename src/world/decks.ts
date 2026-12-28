@@ -29,6 +29,8 @@ export const DECK_RISE_M = 0.4;
  * end, or from ankle-deep water there; never from the lake bed beside it
  */
 export const DECK_STEP_M = 0.5;
+/** how deep the planks and the floats under them reach below the deck's top, as one solid (m) */
+const DECK_DEPTH_M = 0.6;
 
 interface Placed {
   deck: Deck;
@@ -73,6 +75,28 @@ export class Decks {
       for (const k of p.deck.planks) if (u >= k.u0 && u <= k.u1 && v >= k.v0 && v <= k.v1) return p.top;
     }
     return null;
+  }
+
+  /**
+   * Each plank rectangle as a box: its middle and half its size (m), turned about the vertical by `rotationY`, from its
+   * top down DECK_DEPTH_M, as PhysicsWorldOptions.blocks are given.
+   */
+  boxes() {
+    return this.placed.flatMap(({ deck, top }) =>
+      deck.planks.map(k => {
+        const { x, z } = landmarkPoint(deck, (k.u0 + k.u1) / 2, (k.v0 + k.v1) / 2);
+        // a turn by rotationY takes the box's x to (cos, -sin) of it: -angle takes it along the frame's u
+        return {
+          x,
+          y: top - DECK_DEPTH_M / 2,
+          z,
+          hx: (k.u1 - k.u0) / 2,
+          hy: DECK_DEPTH_M / 2,
+          hz: (k.v1 - k.v0) / 2,
+          rotationY: -deck.angle,
+        };
+      }),
+    );
   }
 
   onDeck(x: number, z: number) {
