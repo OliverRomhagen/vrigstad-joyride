@@ -22,8 +22,7 @@ function project(line: readonly Point[], i: number, x: number, z: number): numbe
 /** Total metres along the polyline `line`. */
 export function routeLength(line: readonly Point[]): number {
   let len = 0;
-  for (let i = 1; i < line.length; i++)
-    len += Math.hypot(line[i]![0] - line[i - 1]![0], line[i]![1] - line[i - 1]![1]);
+  for (let i = 1; i < line.length; i++) len += Math.hypot(line[i]![0] - line[i - 1]![0], line[i]![1] - line[i - 1]![1]);
   return len;
 }
 

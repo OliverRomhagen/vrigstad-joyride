@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  advanceOnRoute,
-  offRouteDistM,
-  routeLength,
-  steerPoint,
-} from '#game/sim/police-route';
+import { advanceOnRoute, offRouteDistM, routeLength, steerPoint } from '#game/sim/police-route';
 import type { Point } from '#world/roads';
 
 const STRAIGHT: Point[] = [
