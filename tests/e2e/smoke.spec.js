@@ -1251,9 +1251,12 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Backquote');
     await expect.poll(async () => (await state(page)).devcon).toBe(false);
 
-    // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls.
-    let pitch = 0,
-      roll = 0;
+    // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls, and
+    // measured from how it stands before W: the Rapier car's lean is its body's against the world, so the ground's slope
+    // is in it (up to 0.018 round Torget), and only the rise over that is the squat and the lean
+    const standing = (await state(page)).body;
+    let pitch = standing.pitch,
+      roll = standing.roll;
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1265,7 +1268,7 @@ test.describe('game (index.html)', () => {
         { intervals: [50], timeout: 60_000 },
       )
       .toBeGreaterThan(9);
-    expect(pitch).toBeGreaterThan(0.003); // nose up
+    expect(pitch - standing.pitch).toBeGreaterThan(0.003); // nose up
     // A flick: left long enough to load the car up (FLICK_LOAD_S), then right
     expect((await state(page)).loose).toBe(0);
     await page.keyboard.down('KeyA');
@@ -1292,7 +1295,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
-    expect(roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
+    expect(roll - standing.roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
     let q; // as the drift ended: the boost lasts well under a second
     await expect
       .poll(
