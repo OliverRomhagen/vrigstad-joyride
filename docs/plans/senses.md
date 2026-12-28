@@ -138,7 +138,7 @@ today any theft is a star while any police car is out anywhere (`src/game/action
 | unaware | its day | sees a deed: saw; hears one: alarmed |
 | alarmed | turns to the noise and looks for 2 s | sees the doer: saw; else back to unaware |
 | saw | freezes facing you for 0.6 s and shouts: the sign the player reads | calling, or scared if its nerve fails |
-| calling | phone to the ear, a ring over its head fills | ring full: a star, the police told the deed's spot, not yours; reached within 3 m: drops the call |
+| calling | phone to the ear, a ring over its head fills | ring full: a star, the police told the deed's spot, not yours; reached within 3 m, walking up from farther off: drops the call |
 | scared | flees for 10 s and doesn't call | unaware |
 
 - A witness who is calling doesn't despawn until the call ends, and leaving their sight doesn't stop it: otherwise
@@ -225,11 +225,21 @@ As planned, but for these:
 - **The theft** asks once you sit in the car, as the car's own body would hide you from anyone across it before.
 - **A shot** is a deed for every gun fired (`firesShot`), not for a throw or the hook. It is raised once a shot, apart
   from its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
-  so only someone who sees it is a witness. A shot both seen and heard is still one deed.
+  so only someone who sees it is a witness. A shot both seen and heard is still one deed. A shot on the shooting
+  range's firing line (within 12 m of it, `offRange` false) is no deed: shooting is what the range is for. A shot from
+  there at someone walking past is no deed either, and one from beside the targets is.
+- **A knock-down** is a deed every time: the ragdolls' 3 s one-star-a-crash cooldown holds only without the lab, so an
+  unseen knock-down doesn't hide one in front of a crowd just after. Knock-downs within 3 s of a deed's first, wherever
+  they are (a car through a group), are that one deed, as the cooldown counts a crash; the next after that is a new one.
+- **Someone busy** with another deed (frozen, calling or running) who sees a new one has noticed it, so the theft's
+  toast doesn't say nobody did, but they stay with the first: their call is about it alone.
 - **The police see** under `witnesses` as under `heist`, so a call can send them to the deed's spot: a playtest of
   witnesses is also one of police sight in the chase. Compare it with `?lab=heist`, which changes the chase alone.
-- **Not yet**: the heist's patrols as witnesses, traffic's drivers, a knock-down's victim as a witness, the shouts
-  checked by `writer`.
+- **Not yet** (each in #34's description, under "Left after the witnesses PR"): the heist's patrols as witnesses,
+  traffic's drivers, a knock-down's victim as a witness; the phone to the ear while calling (only the ring shows it);
+  the debug view's labels over each witness with their mode, timer and nerve (`senses why` on a person says the mode
+  and time left); a toast for every deed nobody noticed, not the theft's alone; and whether someone busy with one deed
+  should also call about a second they see.
 
 ## PRs
 
