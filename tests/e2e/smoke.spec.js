@@ -1750,6 +1750,27 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?mode=cats: Klappa plays the pet out, and a step calls it off (#2670)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=cats');
+    await pressStart(page);
+    await expect
+      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
+      .toMatch(/^EHang out with /);
+    // you crouch and your hand gets there; then a step calls the rest of it off, as the move itself would outlast the
+    // poll in CI's software WebGL, where game time runs slower
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="pet"]').click();
+    expect((await state(page)).catPet).toMatchObject({ landed: false });
+    await expect.poll(async () => (await state(page)).catPet?.landed ?? true, { timeout: 30_000 }).toBe(true);
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
@@ -1761,21 +1782,6 @@ test.describe('game (index.html)', () => {
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /);
     expect((await state(page)).catWand).toBeNull();
-    // Klappa plays the pet out (#2670): you crouch and your hand gets there; then a step calls the rest of it off, as the
-    // move itself would outlast the poll in CI's software WebGL, where game time runs slower
-    await page.keyboard.press('KeyE');
-    await expect(page.locator('#kmenu')).toBeVisible();
-    await page.locator('#kmenu button[data-k="pet"]').click();
-    expect((await state(page)).catPet).toMatchObject({ landed: false });
-    await expect.poll(async () => (await state(page)).catPet?.landed ?? true, { timeout: 30_000 }).toBe(true);
-    await page.keyboard.down('KeyW');
-    await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
-    await page.keyboard.up('KeyW');
-    // once its wait after the pet is over (game time, slow in CI); the hidden prompt keeps its old text, so check both
-    const prompt = page.locator('#prompt');
-    await expect
-      .poll(async () => ((await prompt.isVisible()) ? await prompt.textContent() : ''), { timeout: 60_000 })
-      .toMatch(/^EHang out with /);
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.locator('#kmenu button[data-k="play"]').click();
