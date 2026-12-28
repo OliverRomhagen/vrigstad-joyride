@@ -15,11 +15,12 @@ const LOOK_EVERY_M = 4;
 const TRUNK_UP_M = 3,
   TRUNK_DOWN_M = 0.5;
 /**
- * a trunk this near the chassis's box when it would join is left out until the car is clear of it (m): a parked car can
- * stand over a street tree, as the cars are parked before the trunks are made, and a trunk made inside the chassis would
- * throw it out at the first step
+ * a trunk reaching this far into the chassis's box when it would join is left out until the car is clear of it (m): a
+ * parked car can stand over a street tree, as the cars are parked before the trunks are made, and a trunk made inside
+ * the chassis would throw it out at the first step. A car resting against a trunk, as Rapier leaves one it stopped at,
+ * reaches into it less: that trunk joins, and stays a wall
  */
-const OVERLAP_MARGIN_M = 0.05;
+const OVERLAP_DEPTH_M = 0.05;
 /** the gate's leaf, the same: from under the ground to over a car's roof (m) */
 const LEAF_UP_M = 2,
   LEAF_DOWN_M = 0.5;
@@ -186,7 +187,7 @@ export class DrivenObstacles {
   }
 }
 
-/** Whether trunk `t` reaches within OVERLAP_MARGIN_M of the chassis's box at (x, z): never without a footprint. */
+/** Whether trunk `t` reaches more than OVERLAP_DEPTH_M into the chassis's box at (x, z): never without a footprint. */
 function overlaps(t: { x: number; z: number; r: number }, x: number, z: number, footprint?: ChassisFootprint) {
   if (!footprint) return false;
   const fx = Math.sin(footprint.h),
@@ -197,5 +198,5 @@ function overlaps(t: { x: number; z: number; r: number }, x: number, z: number, 
     side = dx * -fz + dz * fx,
     outL = Math.max(0, Math.abs(along) - footprint.halfL),
     outW = Math.max(0, Math.abs(side) - footprint.halfW);
-  return Math.hypot(outL, outW) < t.r + OVERLAP_MARGIN_M;
+  return Math.hypot(outL, outW) < t.r - OVERLAP_DEPTH_M;
 }

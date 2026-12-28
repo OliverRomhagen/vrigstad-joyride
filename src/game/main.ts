@@ -507,9 +507,9 @@ let treeTrunks: TreeTrunks | null = null;   // the trees' trunks, once made belo
 // the car is back on drive(), rather than reading a body that never moves again
 const liveRapierDrive = () => (rapierDrive && !rapierLab?.world ? (rapierDrive = null) : rapierDrive);
 // runs a Rapier call the shared world's own guard doesn't cover (runRapierWorld): an error thrown in a step update would end
-// every frame, so the first one drops the drive, the car is back on drive() and the game's own walls, and the walls stop
-// being rebuilt; true when it ran
-const rapierSafely = (f: () => void) => { try { f(); return true; } catch (err) { rapierDrive = null; rapierWallsStale = false; console.warn('Rapier driving failed, and has stopped', err); return false; } };
+// every frame, so the first one drops the drive, its body leaves the world, and the car is back on drive() and the game's
+// own walls; true when it ran
+const rapierSafely = (f: () => void) => { try { f(); return true; } catch (err) { const d = rapierDrive; rapierDrive = null; console.warn('Rapier driving failed, and has stopped', err); try { d?.drop(); } catch (e) { console.warn('Rapier driving could not take its body out', e); } return false; } };
 const towPull = { ax: 0, az: 0 }; // Entrahaken's tow pulling the car you drive (m/s²; ?character=kaparen, #1494), set by the weapons, applied in each step
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 

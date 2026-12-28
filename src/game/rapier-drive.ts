@@ -1057,6 +1057,14 @@ export class RapierDrive {
     if (c === this.bound) this.stepped = true;
   }
 
+  /**
+   * The drive has failed and is dropped: its body and obstacles leave the world, so the car, back on drive(), isn't
+   * met where the body stood. Rapier may throw again here, after the error that dropped it.
+   */
+  drop() {
+    this.release();
+  }
+
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
   remove(c: Car) {
     if (c === this.bound) this.release();
@@ -1180,6 +1188,7 @@ export class RapierDrive {
       if (this.body) world.removeRigidBody(this.body);
       this.body = world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
       this.builtGen = RAPIER_DRIVE.generation;
+      this.obstacles.clear(); // the trunks the last car had joined come back round this one, none inside its chassis
       this.chassis = world.createCollider(
         this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)
           .setTranslation(0, RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, 0)
