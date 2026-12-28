@@ -2146,13 +2146,15 @@ export class Pickadoll {
     }
     this.fired++;
     this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
-    this.g.noises?.raise(
-      this.muzzle.x,
-      this.muzzle.z,
-      NOISE_RADIUS_M[NoiseKind.SHOT],
-      NoiseKind.SHOT,
-      NoiseSource.PLAYER,
-    );
+    // only a gun is heard as a shot: a throw (a grenade, caltrops) and the grappling hook make no bang
+    if (!weapon.thrown && !('hook' in weapon))
+      this.g.noises?.raise(
+        this.muzzle.x,
+        this.muzzle.z,
+        NOISE_RADIUS_M[NoiseKind.SHOT],
+        NoiseKind.SHOT,
+        NoiseSource.PLAYER,
+      );
     // the kick: up, and a little to one side, which side by the last shot's own roll, so it takes nothing from rnd
     const kick = kickOf(weapon),
       last = this.shots[this.shots.length - 1];

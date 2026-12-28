@@ -9,7 +9,7 @@ import { choice, command } from './command-args';
 import type { Commands } from './commands';
 import type { Npc } from './pedestrians';
 import { outOfChase, type PoliceCar } from './police';
-import { fillPoliceEye } from './sim/police-sight';
+import { fillPoliceEye, policeLightAt } from './sim/police-sight';
 import {
   type ClearLine,
   fillEye,
@@ -82,6 +82,8 @@ export interface WitnessLabDeps {
   groundAt(x: number, z: number): number;
   /** how lit the ground at (x, z) is, 0 … 1 (light-at.ts) */
   lightAt(x: number, z: number): number;
+  /** how dark it is, lightLevel's 0 day … 1 full dark: at night a police car's beam lights you */
+  readonly dark: number;
   /**
    * The line-of-sight ray, looking from `viewer`'s eyes, through their own body (null: a police car's, whose `clearM`
    * clears its bonnet). It must say blocked until the physics world has loaded, or everyone would see through walls.
@@ -211,7 +213,9 @@ export class WitnessLab {
         dz = p.z - deed.z;
       if (dx * dx + dz * dz > POLICE.sightM * POLICE.sightM) continue;
       fillPoliceEye(_eye, p, g.groundAt(p.x, p.z));
-      if (visibleShare(_eye, POLICE, you, light, this.budgeted) >= PLAINLY_SEEN_SHARE) return true;
+      // its beam lights you at night, as the police's own eyes take it (stepPoliceEyes)
+      const lit = policeLightAt(_eye, you.x, you.z, light, g.dark);
+      if (visibleShare(_eye, POLICE, you, lit, this.budgeted) >= PLAINLY_SEEN_SHARE) return true;
     }
     return false;
   }

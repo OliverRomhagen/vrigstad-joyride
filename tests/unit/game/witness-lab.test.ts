@@ -13,7 +13,7 @@ const policeCar = (x: number, z: number, h: number): PoliceCar =>
   ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 0, dmg: 0 }) as PoliceCar;
 
 /** A witness lab over a flat, lit, open world, with you at `you` and the stars it gives in `stars`. */
-function world(npcs: Npc[], police: PoliceCar[] = [], line: ClearLine = () => true) {
+function world(npcs: Npc[], police: PoliceCar[] = [], line: ClearLine = () => true, light = 1, dark = 0) {
   const you = { x: 0, z: 0 },
     stars: { msg: string; x: number; z: number }[] = [],
     shouts: string[] = [];
@@ -22,7 +22,8 @@ function world(npcs: Npc[], police: PoliceCar[] = [], line: ClearLine = () => tr
     crowd: { npcs },
     police,
     groundAt: () => 0,
-    lightAt: () => 1,
+    lightAt: () => light,
+    dark,
     clearLineFrom: () => (ax, ay, az, bx, by, bz) => {
       rays++;
       return line(ax, ay, az, bx, by, bz);
@@ -92,6 +93,14 @@ describe('the witnesses lab', () => {
     expect(w.lab.state.lastPolice).toBe(true);
     w.run(10);
     expect(w.stars).toHaveLength(1);
+  });
+
+  it('a police car sees a deed done in its headlights at night, and not in the same dark by day', () => {
+    const night = world([], [policeCar(0, 20, 0)], () => true, 0, 1); // 20 m south of you, facing north at you, unlit
+    expect(night.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(night.stars).toHaveLength(1);
+    const day = world([], [policeCar(0, 20, 0)], () => true, 0, 0); // as dark a spot, but by day: no beam
+    expect(day.lab.deed(DeedKind.CAR_TAKEN)).toBe(false);
   });
 
   it('a shot heard behind a wall alarms; seeing you as they look round, they saw it after all', () => {

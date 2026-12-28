@@ -1429,7 +1429,7 @@ export class PhysicsWorld {
   }
 
   /**
-   * Whether the line from (x0, y0, z0) to (x1, y1, z1) meets what only sight meets (a roof, a hedge, a board fence),
+   * Whether the line from (x0, y0, z0) to (x1, y1, z1) meets what only sight meets (a roof, a hedge),
    * written to `out` as a wall; false when it meets none. With `castSegment`, which meets everything else, it is the
    * whole line of sight.
    */
@@ -2364,7 +2364,7 @@ function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt
 
 /**
  * The world only sight casts into (PhysicsWorld.sightBlocked): every building's roof, a passable one's too (only its
- * walls are built elsewhere), and the `walls` (hedges, board fences) as thin boxes, one per
+ * walls are built elsewhere), and the `walls` (the hedges) as thin boxes, one per
  * piece of line, from below the ground at its middle up to its height.
  */
 function buildSightWorld(

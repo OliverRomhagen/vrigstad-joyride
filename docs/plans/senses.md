@@ -74,7 +74,7 @@ visibleShare(eye, spec, target, light, clearLine): number
 Hedges (`BoundaryKind` in `src/world/plot-boundaries.ts`, which already holds each run's height) become **sight-only
 colliders**: thin boxes along each run, at its height, plus the roofs. A board fence needs none: its panels are already
 knockable props in the physics world, which a line of sight meets until a car knocks them down. One ray then sees houses, cars and hedges alike. Low walls (0.6 m), and picket, mesh and roundpole fences, which
-you see through, get none. Tree trunks join later, if a playtest misses them; a crown is not solid enough to hide
+you see through, get none: picket and chain-link panels are knockable props too, and a line of sight looks past them (`castPastSeeThrough`). Tree trunks join later, if a playtest misses them; a crown is not solid enough to hide
 someone, and a fan of crowns would cost the most colliders.
 
 They live in a **sight world** of their own: a second, static Rapier world beside the physics world, holding only the
