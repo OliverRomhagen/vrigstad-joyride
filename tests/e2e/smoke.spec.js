@@ -1750,7 +1750,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=cats: Klappa plays the pet out, and a step calls it off (#2670)', async ({ page }) => {
+  test('?mode=cats: Klappa starts a pet, and a step calls it off (#2670)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
     await page.goto('/play/?mode=cats');
@@ -1758,13 +1758,13 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /);
-    // you crouch and your hand gets there; then a step calls the rest of it off, as the move itself would outlast the
-    // poll in CI's software WebGL, where game time runs slower
+    // the pet starts, drawn a few frames, and a step calls it off; when the hand lands is the unit tests' (cat-petting),
+    // as CI's software WebGL can run the game at a few steps a second, too slow to wait for it here
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.locator('#kmenu button[data-k="pet"]').click();
     expect((await state(page)).catPet).toMatchObject({ landed: false });
-    await expect.poll(async () => (await state(page)).catPet?.landed ?? true, { timeout: 30_000 }).toBe(true);
+    await frames(page, 5);
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
     await page.keyboard.up('KeyW');
