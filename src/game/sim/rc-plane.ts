@@ -171,6 +171,12 @@ export function throwPlane(p: RcPlane, x: number, groundY: number, z: number, h:
 export const liftShare = (v: number, P: PlaneSpec = RC_PLANE) =>
   clamp((v - P.STALL_MS * P.STALL_SOFT) / (P.STALL_MS * (1 - P.STALL_SOFT)), 0, 1);
 
+/**
+ * a stick's throttle (0 to 1) below which the motor counts as off: the nose eases down to the glide's
+ * (RC_PLANE.GLIDE_PITCH_RAD), and the mouse aims no higher than that (aimedPitch)
+ */
+const MOTOR_OFF_THROTTLE = 0.1;
+
 const easeTo = (from: number, to: number, responseS: number, dt: number) =>
   from + (to - from) * (1 - Math.exp(-dt / responseS));
 
@@ -212,7 +218,8 @@ export function stepPlane(
   const turn = clamp((P.GRAVITY_MS2 * Math.tan(p.roll)) / Math.max(p.v, 1), -P.TURN_MAX_RAD_S, P.TURN_MAX_RAD_S);
   p.h = wrap(p.h + (turn + clamp(stick.rudder ?? 0, -1, 1) * P.RUDDER_RAD_S) * lift * dt);
   if (stick.climb !== 0) p.pitch += stick.climb * P.PITCH_RAD_S * lift * dt;
-  else p.pitch = easeTo(p.pitch, stick.throttle < 0.1 ? P.GLIDE_PITCH_RAD : 0, 1 / P.PITCH_LEVEL_PER_S, dt);
+  else
+    p.pitch = easeTo(p.pitch, stick.throttle < MOTOR_OFF_THROTTLE ? P.GLIDE_PITCH_RAD : 0, 1 / P.PITCH_LEVEL_PER_S, dt);
   p.pitch -= (1 - lift) * P.STALL_NOSE_RAD_S * dt; // stalling, the nose drops whatever the stick says
   p.pitch = clamp(p.pitch, -P.PITCH_MAX_RAD, P.PITCH_MAX_RAD);
   p.v = Math.max(0, p.v + (pull - P.DRAG_PER_M * p.v * p.v - P.GRAVITY_MS2 * Math.sin(p.pitch)) * dt);
@@ -265,7 +272,7 @@ const MOUSE_AIM = {
  */
 export function aimedPitch(pitch: number, throttle: number, heightM: number): number {
   return Math.max(
-    throttle < 0.1 ? Math.min(pitch, RC_PLANE.GLIDE_PITCH_RAD) : pitch,
+    throttle < MOTOR_OFF_THROTTLE ? Math.min(pitch, RC_PLANE.GLIDE_PITCH_RAD) : pitch,
     -MOUSE_AIM.FLARE_RAD_PER_M * Math.max(0, heightM),
   );
 }

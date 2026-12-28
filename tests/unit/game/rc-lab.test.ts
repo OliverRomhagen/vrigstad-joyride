@@ -283,6 +283,15 @@ describe('rc lab: flying with the mouse', () => {
     expect(off).toBeLessThan(2);
   });
 
+  it('marks no aim once the plane is shot down, as it no longer flies where you point', () => {
+    const { lab } = climbedTo(20),
+      pang = AMMOS.find(a => a.id === AmmoId.PANG) ?? AMMOS[0];
+    expect(crossOffMark(lab)).toBeLessThan(50); // marked while it flies
+    expect(lab.struck(pang, { sizeK: 1, damage: 1 }, 1, 0.3, true)).toBe(true); // shot down
+    expect(lab.plane.downed).toBe(true);
+    expect(lab.aimTarget(1, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 })).toBe(false);
+  });
+
   it('marks where the mouse aims a plane with no guns, ahead of it', () => {
     const s = setup(true);
     s.player.x = 0;
