@@ -186,3 +186,32 @@ export const TALLASEN_MARKINGS: readonly GroundStrip[] = [
   timberRound(BOULES),
   { cover: GroundCover.SAND, p: inWorld(RUN_UP, [0, 12, 0, 20]), widthM: 3 },
 ];
+
+const GROUND_BOX = TALLASEN_GROUND.reduce(
+  (b, { p, widthM }) => {
+    for (let i = 0; i < p.length; i += 2) {
+      b[0] = Math.min(b[0], p[i] - widthM);
+      b[1] = Math.min(b[1], p[i + 1] - widthM);
+      b[2] = Math.max(b[2], p[i] + widthM);
+      b[3] = Math.max(b[3], p[i + 1] + widthM);
+    }
+    return b;
+  },
+  [Infinity, Infinity, -Infinity, -Infinity],
+);
+/** Whether (x, z) is on any of Tallåsen's ground: its mown grass, clay, sand, gravel or asphalt. */
+export function onTallasenGround(x: number, z: number): boolean {
+  if (x < GROUND_BOX[0] || z < GROUND_BOX[1] || x > GROUND_BOX[2] || z > GROUND_BOX[3]) return false;
+  return TALLASEN_GROUND.some(({ p, widthM }) => {
+    for (let i = 2; i < p.length; i += 2) {
+      const ax = p[i - 2],
+        az = p[i - 1],
+        dx = p[i] - ax,
+        dz = p[i + 1] - az,
+        len = Math.hypot(dx, dz),
+        along = ((x - ax) * dx + (z - az) * dz) / len;
+      if (along > 0 && along < len && Math.abs((x - ax) * dz - (z - az) * dx) / len < widthM / 2) return true;
+    }
+    return false;
+  });
+}

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { BuildingIndex } from '#world/buildings';
 import type { WorldData } from '#world/data';
 import { LandUse } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { withLandmarks } from '#world/landmarks';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { makeRnd } from '#world/random';
+import { RoadNetwork } from '#world/roads';
 import {
   A_PLAN,
   A_RAIL,
@@ -26,6 +30,8 @@ import {
   tennisLines,
 } from '#world/tallasen-markings';
 import { treeSpots } from '#world/trees';
+import { placeVegetation, VegetationKind } from '#world/vegetation';
+import { Water } from '#world/water';
 import raw from '../../../data/vrigstad.json';
 
 const world = raw as unknown as WorldData;
@@ -112,6 +118,24 @@ describe('Tallåsen on the map', () => {
         expect(off).toBeLessThan(4);
       }
     }
+  });
+
+  it('grows no town tree on what is laid there', () => {
+    const data = withLandmarks(world),
+      heightfield = new Heightfield(data),
+      roads = new RoadNetwork(data, heightfield),
+      { placements } = placeVegetation({
+        data,
+        roads,
+        buildings: new BuildingIndex(data),
+        heightfield,
+        water: new Water(data, roads),
+        trees: [],
+      });
+    const on = placements.filter(
+      p => p.kind === VegetationKind.TREE && TALLASEN_GROUND.some(strip => covers(strip, p.x, p.z)),
+    );
+    expect(on.map(p => p.id)).toEqual([]);
   });
 
   it('has no wood growing on what is laid there', () => {

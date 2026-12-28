@@ -12,6 +12,7 @@ import type { Heightfield } from './heightfield';
 import { type Bounds, pointInPolygon, polygonBounds, segmentDistance } from './polygon';
 import { hash01 } from './random';
 import { nodeKey, type RoadNetwork } from './roads';
+import { onTallasenGround } from './tallasen-markings';
 import type { WaterBodies } from './water-shapes';
 
 export const VegetationKind = { TREE: 'tree', SHRUBS: 'shrubs' } as const;
@@ -68,7 +69,7 @@ export const VegetationCheck = {
   FURNITURE: 'furniture',
   TREE: 'tree',
   SPACING: 'spacing',
-  /** on a pavement, a verge or a car park */
+  /** on a pavement, a verge or a car park, or on what is laid at Tallåsen */
   PAVED: 'paved',
   /** on Hagabanan's track, or within TRACK_CLEAR_M of it */
   TRACK: 'track',
@@ -290,7 +291,8 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
     if (water.inWater(c.x, c.z) || waterDistance(c.x, c.z, 2) < (tree ? TREE_WATER_M : SHRUB_WATER_M))
       return VegetationCheck.WATER;
     if (roadTooNear(c)) return VegetationCheck.ROAD;
-    if (input.street && input.street.surfaceAt(c.x, c.z) !== null) return VegetationCheck.PAVED;
+    if ((input.street && input.street.surfaceAt(c.x, c.z) !== null) || onTallasenGround(c.x, c.z))
+      return VegetationCheck.PAVED;
     if (input.track?.onTrack(c.x, c.z, TRACK_CLEAR_M)) return VegetationCheck.TRACK;
     if (within(junctions, c.x, c.z, JUNCTION_M)) return VegetationCheck.JUNCTION;
     if (within(crossings, c.x, c.z, tree ? CROSSING_TREE_M : CROSSING_SHRUB_M)) return VegetationCheck.CROSSING;
