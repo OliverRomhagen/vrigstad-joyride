@@ -79,10 +79,8 @@ function rangePad(acrossFromM: number, acrossToM: number, downFromM: number, dow
   };
 }
 
-const p = PAVILION,
-  c = CLUBHOUSE,
-  /** the woodpile's back, against the cottage's back wall: the cottage's pad reaches past it */
-  woodpileBackM = WOODPILE.downM - WOODPILE.depthM / 2;
+/** the woodpile's back, against the cottage's back wall: the cottage's pad reaches past it */
+const woodpileBackM = WOODPILE.downM - WOODPILE.depthM / 2;
 
 /**
  * The ground levelled under the pavilion and the club's cottage, so their floors lie on it instead of a slope poking
@@ -91,16 +89,16 @@ const p = PAVILION,
  */
 export const PADS: readonly Pad[] = [
   rangePad(
-    p.acrossM - p.widthM / 2 - PAD_ROUND_M,
-    p.acrossM + p.widthM / 2 + PAD_ROUND_M,
-    p.downM - p.depthM / 2 - PAD_ROUND_M,
-    p.downM + p.depthM / 2 + PAD_FRONT_M,
+    PAVILION.acrossM - PAVILION.widthM / 2 - PAD_ROUND_M,
+    PAVILION.acrossM + PAVILION.widthM / 2 + PAD_ROUND_M,
+    PAVILION.downM - PAVILION.depthM / 2 - PAD_ROUND_M,
+    PAVILION.downM + PAVILION.depthM / 2 + PAD_FRONT_M,
   ),
   rangePad(
-    c.acrossM - c.widthM / 2 - PAD_ROUND_M,
-    c.acrossM + c.widthM / 2 + PAD_FRONT_M,
-    Math.min(c.downM - c.depthM / 2, woodpileBackM) - PAD_ROUND_M,
-    c.downM + c.depthM / 2 + PAD_ROUND_M,
+    CLUBHOUSE.acrossM - CLUBHOUSE.widthM / 2 - PAD_ROUND_M,
+    CLUBHOUSE.acrossM + CLUBHOUSE.widthM / 2 + PAD_FRONT_M,
+    Math.min(CLUBHOUSE.downM - CLUBHOUSE.depthM / 2, woodpileBackM) - PAD_ROUND_M,
+    CLUBHOUSE.downM + CLUBHOUSE.depthM / 2 + PAD_ROUND_M,
   ),
 ];
 
