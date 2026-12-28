@@ -1,0 +1,1 @@
+import{i as e}from"./gIWHm6Oc.js";var t={opensH:8,closesH:17},n={opensH:5,closesH:17},r={opensH:18,closesH:5},i=t=>Number.isInteger(t)?String(t):e(t).replace(/^0/,``).replace(`:`,`.`),a=({opensH:e,closesH:t})=>`”Dä ä stängt. Ja har öppet `+i(e)+` te `+i(t)+`.”`;function o({opensH:e,closesH:t},n){return e<=t?n>=e&&n<t:n>=e||n<t}export{o as a,a as i,r as n,t as r,n as t};
