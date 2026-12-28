@@ -132,6 +132,16 @@ describe('placeVegetation', () => {
     }
   });
 
+  it('grows no grass-area tree on a pitch inside it', () => {
+    const onPitch = (p: { x: number; z: number }) => p.x > -180 && p.x < -150 && p.z > 75 && p.z < 125;
+    expect(of(VegetationContext.OPEN_GRASS).some(onPitch)).toBe(true); // without the pitch, trees stand there
+    const pitch = { k: LandUse.PITCH, p: [-180, 75, -150, 75, -150, 125, -180, 125] };
+    const { layout: played } = setUp({ l: [...input.data.l, pitch] });
+    const grass = played.placements.filter(p => p.context === VegetationContext.OPEN_GRASS);
+    expect(grass.length).toBeGreaterThan(0);
+    expect(grass.some(onPitch)).toBe(false);
+  });
+
   it('keeps clear of the trees and furniture already there', () => {
     const t = trees[0];
     const { layout: moved } = setUp({}, { trees: [t.x, t.z, 1], furniture: [{ x: trees[1].x, z: trees[1].z }] });
