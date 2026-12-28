@@ -165,8 +165,9 @@ export class GunBenchView {
     }
     if (vise !== this.shown) this.rebuild(vise, weapon, nowS);
     this.lamp.intensity = LAMP_CD * (LAMP_DAY_SHARE + (1 - LAMP_DAY_SHARE) * this.dark());
-    for (const d of this.drawn.values()) {
-      const t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1,
+    for (const slot of ORDER) {
+      const d = this.drawn.get(slot) as Drawn, // ORDER, not the map's values(): no iterator made every frame
+        t = d.lengthS > 0 ? Math.min(1, Math.max(0, (nowS - d.startS) / d.lengthS)) : 1,
         eased = d.shareTo > d.shareFrom ? easeOutBack(t) : easeIn(t),
         share = d.shareFrom + (d.shareTo - d.shareFrom) * eased;
       d.drawnShare = share;
