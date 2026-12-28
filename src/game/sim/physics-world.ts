@@ -35,7 +35,8 @@ const TELEPORT_M = 8;
  */
 const PERSON_JOIN_M = 260;
 // Rapier's collision groups: the high 16 bits are the groups a collider is in, the low 16 the groups it touches. Every
-// other collider keeps Rapier's default, in every group and touching all
+// other collider keeps Rapier's default, in every group and touching all: those are fixed, or kinematic, and so meet no
+// fixed collider anyway. The props, which come loose as dynamic bodies, have groups of their own (PROP_GROUPS)
 const PERSON_GROUP = 0x0002,
   CHASSIS_GROUP = 0x0004,
   TERRAIN_GROUP = 0x0008,
@@ -68,6 +69,12 @@ export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GR
  * only for its chassis, so a shot or a look stops where the game's own trunks and gate stop it, not at those colliders
  */
 const CAST_GROUPS = (CAST_GROUP << 16) | (0xffff & ~DRIVEN_OBSTACLE_GROUP);
+/**
+ * a prop's colliders, the furniture and fence panels a car knocks loose: in every group, as Rapier's default, but
+ * touching nothing of the driven car's obstacles, which stand only for its chassis; a knocked prop meets the game's own
+ * trunks and gate no more than it did before them. `>>> 0` keeps the top bit a u32's, not a sign
+ */
+const PROP_GROUPS = ((0xffff << 16) | (0xffff & ~DRIVEN_OBSTACLE_GROUP)) >>> 0;
 /**
  * the props this near the player join the world, anchored, so a shot meets them: a shot further off passes through one
  * no car has been near. Short of the line of sight, as each one joined stays (m)
@@ -1888,7 +1895,8 @@ export class PhysicsWorld {
         : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
       )
         .setMass(p.massKg)
-        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+        .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+        .setCollisionGroups(PROP_GROUPS),
       body,
     );
     this.propByCollider.set(collider.handle, i);
@@ -1897,7 +1905,8 @@ export class PhysicsWorld {
         R.ColliderDesc.cuboid(part.hx, part.hy, part.hz)
           .setTranslation(part.x, part.y, part.z)
           .setMass(part.massKg)
-          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+          .setCollisionGroups(PROP_GROUPS),
         body,
       );
       this.propByCollider.set(extra.handle, i);

@@ -849,6 +849,31 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("lets a knocked mailbox fly through the driven car's trunks, which stand only for its chassis", () => {
+    const flight = (obstacle: boolean) => {
+      const w = world(flat, [mailbox(10, 0)]),
+        c = car(8, 4);
+      w.follow([c], null, c, null);
+      c.x += 1; // traffic passes: it joins, anchored
+      w.follow([c], null, c, null);
+      // a trunk 1 m east of the mailbox, as driven-obstacles.ts stands one near the player's car
+      if (obstacle)
+        w.world.createCollider(
+          RAPIER.ColliderDesc.cylinder(1.75, 0.3)
+            .setTranslation(11, 1.25, 0)
+            .setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
+        );
+      w.knockProp(0, 10, 0.65, 0, 120, 0, 0); // 10 m/s east
+      for (let k = 0; k < 30; k++) w.step();
+      const x = w.propPose(0, pose()).x;
+      w.dispose();
+      return x;
+    };
+    const past = flight(true);
+    expect(past).toBeGreaterThan(12);
+    expect(past).toBeCloseTo(flight(false), 3);
+  });
+
   it('keeps a mailbox down that one the player shot over knocks over in turn', () => {
     // with room for one kept prop, the second, kept by the chain and the newer, sends the shot one back; were it not
     // kept, the shot one, still kept and lying on its stand, would hold it down and neither would go back

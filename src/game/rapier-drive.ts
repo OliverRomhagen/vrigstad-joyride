@@ -250,6 +250,7 @@ export class RapierDrive {
   private readonly host: DriveHost;
   private readonly deps: RapierDeps;
   private body: RAPIER.RigidBody | null = null;
+  private chassis: RAPIER.Collider | null = null; // the body's box, kept as it is made: carTouching asks for its contacts
   private controller: RAPIER.DynamicRayCastVehicleController | null = null;
   private bound: Car | null = null; // the car the body was made for
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
@@ -360,14 +361,15 @@ export class RapierDrive {
         if (hit > RAPIER_DRIVE.CRASH_DV_MS) {
           this.drift = this.loose = this.boost = 0; // a hit ends the slide, and the turbo with it, as a wall does in drive()
           this.sinceHit = 0;
-          this.deps.crash?.(c, this.carTouching(body), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
+          this.deps.crash?.(c, this.carTouching(), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
         }
       }
       // a police car rammed, by the speed just before this step's contacts took any of it, as drive() reads c.v before its
       // push-out slows it; once a world step, as step()'s own call of this one comes after none
       if (this.hasSpeedAfter && this.deps.rammed && Math.hypot(this.speedAfter.x, this.speedAfter.z) > RAM_MS) {
-        const rammed = this.deps.rammed;
-        this.carTouching(body, false, other => rammed(c, other)); // every car it touches, as drive() checks each
+        this.ramming = c;
+        this.carTouching(false, this.ramEach); // every car it touches, as drive() checks each
+        this.ramming = null;
       }
       this.hasSpeedAfter = false;
       c.drift = this.drift;
@@ -402,26 +404,43 @@ export class RapierDrive {
   }
 
   // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground;
-  // at a crash (`record`), what it touches goes into `touched` meanwhile, and `each` is told of every car it touches
-  private carTouching(body: RAPIER.RigidBody, record = true, each?: (car: object) => void): object | null {
-    const world = this.host.world,
-      own = body.collider(0);
-    let hit: object | null = null;
+  // at a crash (`record`), what it touches goes into `touched` meanwhile, and `each` is told of every car it touches. It
+  // runs every world step while the car rams, so its callbacks are made once, and what they share is in fields
+  private carTouching(record = true, each: ((car: object) => void) | null = null): object | null {
+    const own = this.chassis;
+    if (!own) return null;
+    this.touchRecord = record;
+    this.touchEach = each;
+    this.touchHit = null;
     if (record) this.touchedKinds.length = 0;
-    world.contactPairsWith(own, other => {
-      let touching = false;
-      world.contactPair(own, other, manifold => {
-        if (manifold.numContacts() > 0) touching = true;
-      });
-      if (!touching) return;
-      const kind = record ? this.host.surfaceOfCollider?.(other.handle) : undefined;
-      if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
-      const car = this.host.carOfCollider?.(other.handle) ?? null;
-      if (car) each?.(car);
-      hit ??= car;
-    });
-    return hit;
+    this.host.world.contactPairsWith(own, this.touchPair);
+    this.touchEach = null;
+    return this.touchHit;
   }
+
+  private touchRecord = false; // carTouching's own: whether it logs into `touched`
+  private touchEach: ((car: object) => void) | null = null; // and whom it tells of each car
+  private touchHit: object | null = null; // the first car it found
+  private touchingNow = false; // the pair touchPair looks at has a contact
+  private ramming: Car | null = null; // the car ramEach tells `rammed` of, while it runs
+  private readonly ramEach = (other: object) => {
+    if (this.ramming) this.deps.rammed?.(this.ramming, other);
+  };
+  private readonly countContact = (manifold: RAPIER.TempContactManifold) => {
+    if (manifold.numContacts() > 0) this.touchingNow = true;
+  };
+  private readonly touchPair = (other: RAPIER.Collider) => {
+    const own = this.chassis;
+    if (!own) return;
+    this.touchingNow = false;
+    this.host.world.contactPair(own, other, this.countContact);
+    if (!this.touchingNow) return;
+    const kind = this.touchRecord ? this.host.surfaceOfCollider?.(other.handle) : undefined;
+    if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
+    const car = this.host.carOfCollider?.(other.handle) ?? null;
+    if (car) this.touchEach?.(car);
+    this.touchHit ??= car;
+  };
 
   /** What the chassis touched at its last crash (a car, a prop, the ground, a wall), for the dev log of what it hit. */
   get touched(): readonly SurfaceKind[] {
@@ -454,7 +473,7 @@ export class RapierDrive {
       if (this.controller) this.host.world.removeVehicleController(this.controller);
       this.controller = null;
       this.host.world.removeRigidBody(old);
-      this.body = null;
+      this.body = this.chassis = null;
       this.bound = null;
     }
     if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) this.place(c);
@@ -1047,7 +1066,7 @@ export class RapierDrive {
     if (this.controller) this.host.world.removeVehicleController(this.controller);
     this.host.world.removeRigidBody(this.body);
     this.controller = null;
-    this.body = null;
+    this.body = this.chassis = null;
     this.bound = null;
     this.wroteV = Number.NaN;
     this.obstacles.clear(); // nothing drives into them now; the next car's step brings back what is round it
@@ -1150,7 +1169,7 @@ export class RapierDrive {
       if (this.body) world.removeRigidBody(this.body);
       this.body = world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
       this.builtGen = RAPIER_DRIVE.generation;
-      world.createCollider(
+      this.chassis = world.createCollider(
         this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)
           .setTranslation(0, RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, 0)
           .setMassProperties(
