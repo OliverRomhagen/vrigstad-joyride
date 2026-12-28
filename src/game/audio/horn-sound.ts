@@ -35,6 +35,11 @@ export class HornSound {
     return this.voice !== null && !this.voice.isEnding;
   }
 
+  /** Whether the horn is blown, whether or not a sound plays (sound off, no voice free): what NPCs hear. */
+  get isBlown(): boolean {
+    return this.car !== null && !!hornSoundFor(this.car);
+  }
+
   /** H went down: `car` is the one you drive, or null on foot, where H puts away what you hold or takes it out again (main.ts) and the horn is silent. */
   press(car: HornCar | null) {
     this.isHeld = true;
