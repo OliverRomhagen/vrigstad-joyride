@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { WorldData } from '#world/data';
 import { placementFeet } from '#world/furniture/bales';
-import type { FurnitureKind, FurnitureModelId } from '#world/furniture/definitions';
+import { FURNITURE, type FurnitureKind, type FurnitureModelId } from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
 import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
@@ -30,6 +30,15 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'street-lamp': 120, // a steel pole, which on a real road is built to break away from its foot when a car hits it
   'roadside-post': 3, // a hollow plastic post, made to give way
   'silage-bale': 700, // wrapped grass, 1.5 m across and 1.3 m long
+  'football-goal': 130, // aluminium, with its ground frame and net; it slides off with the car in it
+  'small-goal': 60,
+  'corner-flag': 2,
+  'team-shelter': 280,
+  'pitch-rail': 200, // a granite post and its pipe
+  'rail-post': 190,
+  'tennis-net': 45,
+  'court-fence': 35,
+  'ad-board': 18,
 };
 /** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
 const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
@@ -172,7 +181,8 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     const size = modelSize(p.modelId),
       s = p.scale,
       heightM = size.heightM * s,
-      isLamp = p.kind === 'street-lamp';
+      isLamp = p.kind === 'street-lamp',
+      { solids } = FURNITURE[p.kind];
     placements.push(p);
     specs.push({
       // where it is drawn: a bale on a pyramid lies in the groove of those under it
@@ -198,7 +208,16 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
               massKg: massKg * LAMP_ARM_SHARE,
             },
           ]
-        : undefined,
+        : solids?.map(b => ({
+            x: b.x * s,
+            y: b.y * s - heightM / 2,
+            z: b.z * s,
+            hx: (b.widthM * s) / 2,
+            hy: (b.heightM * s) / 2,
+            hz: (b.depthM * s) / 2,
+            massKg: massKg / solids.length,
+          })),
+      hollow: solids ? true : undefined,
     });
   }
   // a bale on a pyramid, by the indices of the ones it lies on, so it goes back on its stand only with them

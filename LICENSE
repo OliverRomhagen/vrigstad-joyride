@@ -18,8 +18,10 @@ Third-party components keep their own licenses:
   ODbL, including its attribution and share-alike terms.
 - Elevation tiles: Mapzen terrarium terrain tiles on AWS Open Data.
   See the dataset's terms before reusing them.
-- The plans and roofs of the village's landmarks (src/world/landmarks.ts) and
-  the ground on Torget (src/world/torget-ground.ts): traced from the
+- The plans and roofs of the village's landmarks (src/world/landmarks.ts),
+  the ground on Torget (src/world/torget-ground.ts) and the layout of
+  Tallåsen's ground (src/world/tallasen.ts, src/world/tallasen-markings.ts
+  and src/world/furniture/tallasen.ts): traced from the
   orthophoto in Lantmäteriets Min karta (https://minkarta.lantmateriet.se/),
   ©Lantmäteriet, licensed under CC BY 4.0:
   https://creativecommons.org/licenses/by/4.0/ . The information has been

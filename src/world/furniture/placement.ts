@@ -1,8 +1,8 @@
 // Where street lamps, benches and waste bins stand (#144). Pure: no three.js, no DOM. OpenStreetMap objects stand where
 // they are mapped; overrides add local knowledge; documented rules fill in the rest, deterministically, and every
 // generated object is labelled `procedural`. Placement knows each kind's footprint, never how it is modelled.
-// The steps: mapped objects, override additions, lamps (lamps.ts), benches (seats.ts), bins (bins.ts), what the houses
-// have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), bales in the fields (bales.ts, #305),
+// The steps: mapped objects, override additions, what stands round Tallåsen's pitches (tallasen.ts, #2530), lamps
+// (lamps.ts), benches (seats.ts), bins (bins.ts), what the houses have at their street (homes.ts, #305), posts along the country roads (posts.ts, #305), bales in the fields (bales.ts, #305),
 // utility poles along the country roads (poles.ts, #305), override edits.
 import { FurnitureCode, RoadClass } from '#world/data';
 import { placeBales } from './bales';
@@ -25,6 +25,7 @@ import {
 import { placePoles } from './poles';
 import { postCandidates } from './posts';
 import { placeBenches, TORGET_BENCHES } from './seats';
+import { tallasenFurniture } from './tallasen';
 
 export type { FurnitureInput, FurniturePlacement, Rejection } from './placer';
 
@@ -58,6 +59,7 @@ export function placeFurniture(input: FurnitureInput): FurnitureLayout {
   const placer = new Placer(input);
   placeMapped(placer);
   for (const o of input.overrides ?? []) if (o.op === FurnitureOp.ADD) placer.placeAuthoritative(overrideAddition(o));
+  for (const p of tallasenFurniture(input.data)) placer.placeAuthoritative(p);
   for (const c of lampCandidates(placer).sort(byOrder)) placer.tryPlace(c);
   const { torgetBenches, busBins } = placeBenches(placer);
   placeBins(placer, torgetBenches, busBins);
