@@ -292,6 +292,8 @@ function fromWord(setting: SettingDef, word: string): boolean | number | undefin
  */
 export class Settings {
   private readonly values = $state<Values>(defaults());
+  // whether this player's system asks for high contrast, which starts the film grain off
+  private readonly highContrast: boolean;
   // what is saved: the values, but for any the address gave for this visit, which keep what was saved before
   private readonly saved: Values;
   // what each value was when the page loaded, which is what the game built with
@@ -305,7 +307,10 @@ export class Settings {
   constructor(
     private readonly storage: SettingsStorage | null,
     private readonly address: SettingsAddress | null = null,
+    { highContrast = false } = {},
   ) {
+    this.highContrast = highContrast;
+    this.write(SETTINGS.GRAIN, this.defaultOf(SETTINGS.GRAIN));
     const { values, fromLegacy } = read(storage);
     for (const [id, value] of Object.entries(values)) {
       const setting = byId(id),
@@ -389,7 +394,7 @@ export class Settings {
     }
     for (const setting of Object.values(SETTINGS))
       if (!held.some(h => h.group === setting.group))
-        this.set(setting, setting.default as SettingValue<typeof setting>);
+        this.set(setting, this.defaultOf(setting) as SettingValue<typeof setting>);
     return held;
   }
 
@@ -425,6 +430,10 @@ export class Settings {
   /** Whether any setting waits for a reload. */
   get reloadPending(): boolean {
     return this.waitingForReload.length > 0;
+  }
+
+  private defaultOf(setting: Setting): boolean | number {
+    return setting.id === SETTINGS.GRAIN.id && this.highContrast ? false : setting.default;
   }
 
   private write(setting: Setting, value: boolean | number) {

@@ -101,11 +101,12 @@ export class FilmGrain {
   private motion?: MediaQueryList;
   private animation?: Animation;
   private moving = false;
+  private started = false;
   private readonly updateMotion = () => {
     if (!this.layer || !this.motion) return;
     this.animation?.cancel();
     this.animation = undefined;
-    if (!this.motion.matches) {
+    if (this.started && !this.motion.matches) {
       this.animation = this.layer.animate(grainKeyframes(), {
         duration: (GRAIN_SEQUENCE_LENGTH / GRAIN_UPDATES_PER_SECOND) * 1000,
         iterations: Infinity,
@@ -177,6 +178,12 @@ export class FilmGrain {
     this.motion = undefined;
     this.layer?.remove();
     this.layer = undefined;
+  }
+
+  /** Lets the grain move, once the game has started: before that a player can't reach its switch to stop it (#2174). */
+  start() {
+    this.started = true;
+    this.updateMotion();
   }
 
   /** False when grain is off: the host can skip its per-frame motion check. */
