@@ -90,6 +90,8 @@ jobs:
         with:
           # the commit the smoke tests passed on; a workflow_run checks out main's tip by default, which may be newer
           ref: ${{ needs.newest.outputs.sha }}
+          # keeps the write token out of .git/config while the build runs (#2497); the deploy action logs in by itself
+          persist-credentials: false
       # pnpm and Node in one step; it runs `pnpm install --frozen-lockfile`, which installs the wiki too (#1270), so a wiki
       # package that fails to install stops the deploy as well: only a wiki that fails to build is left out, below
       - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
