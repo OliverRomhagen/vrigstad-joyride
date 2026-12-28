@@ -24,7 +24,7 @@ import {
 } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import { Surface, type WorldBounds } from '#world/data';
-import { type Car, DRIVING, flatPull, NO_FLAT, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS } from './cars';
+import { boundaryKeep, type Car, DRIVING, flatPull, NO_FLAT, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS } from './cars';
 import { topSpeedShare, wrecked } from './health';
 
 const WHEEL_RADIUS_M = 0.33;
@@ -156,6 +156,11 @@ export interface RapierDeps {
    * `speedMs` the car's speed just before the hit (m/s), as drive()'s rule for ramming a police car reads it
    */
   crash?(c: Car, hit: object | null, impactMs: number, at: { x: number; z: number }, speedMs: number): void;
+  /**
+   * the hedges, fences and walls round the plots and along the fields a circle at (x, z) of radius r touches, as bits
+   * (1 << BoundaryKind), as drive() asks them: the car keeps boundaryKeep's share of its speed each second through them
+   */
+  boundariesTouching?(x: number, z: number, r: number): number;
 }
 
 /** What RapierDrive needs of the shared world: its Rapier world, and leaving the driven car to its own body. */
@@ -599,12 +604,27 @@ export class RapierDrive {
       // on the ground only: in the air there is nothing to turn the line on, and a body bent in flight reads as wrong
       if (grounded) this.holdSlide(c, body, steer);
     }
+    this.throughBoundaries(c, body);
     const after = body.linvel(_lv);
     this.speedAfter.x = after.x;
     this.speedAfter.z = after.z;
     this.speedAfter.yaw = body.angvel(_av).y;
     this.hasSpeedAfter = true;
     this.drove = true;
+  }
+
+  // Through a hedge, a fence or a stone wall the car is slowed, never stopped, as drive() slows it: boundaryKeep's share
+  // of its speed along the ground each second, the hardest of what its body touches
+  private throughBoundaries(c: Car, body: RAPIER.RigidBody) {
+    const touching = this.deps.boundariesTouching;
+    if (!touching) return;
+    const keep = boundaryKeep(c, touching);
+    if (keep >= 1) return;
+    const lv = body.linvel(_lv),
+      k = keep ** STEP_S;
+    lv.x *= k;
+    lv.z *= k;
+    body.setLinvel(lv, true);
   }
 
   // The turbo's push this step, along the way the car goes, up to `held`, the speed the car is held to with the turbo:

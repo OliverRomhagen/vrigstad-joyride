@@ -9,6 +9,7 @@ import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } fr
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
+import { BoundaryKind } from '#world/plot-boundaries';
 import { makeWorld } from '../world/fixture';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
@@ -434,6 +435,23 @@ describe('rapier drive', () => {
     rig.drive.readBack();
     expect(c.v).toBeLessThan(0.4 * before);
     expect(hits).toBe(0);
+  });
+
+  it('through a stone wall, as drive() has it, the car is slowed, not stopped', () => {
+    // a garden wall across the road 40 m ahead, as BoundaryIndex.touching reports one
+    const wall = (_x: number, z: number, r: number) => (Math.abs(z + 40) < r + 0.3 ? 1 << BoundaryKind.WALL : 0),
+      speedAt = (deps: RapierDeps) => {
+        const rig = makeRig(deps),
+          c = car();
+        for (let i = 0; i < 6 * 60 && c.z > -38; i++) tick(rig, c, 0.6, 0, false);
+        for (let i = 0; i < 30; i++) tick(rig, c, 0.6, 0, false); // half a second in it
+        rig.drive.readBack();
+        return c.v;
+      },
+      open = speedAt(wide),
+      through = speedAt({ ...wide, boundariesTouching: wall });
+    expect(through).toBeLessThan(0.8 * open);
+    expect(through).toBeGreaterThan(1);
   });
 
   it('a car got out of at speed stops, as getting out stops it in drive(), rather than rolling on driverless', () => {
