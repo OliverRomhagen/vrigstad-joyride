@@ -605,4 +605,16 @@ describe('EngineSound', () => {
       expect(player.started.filter(v => v.id === SOUND.EXHAUST_POP)).toHaveLength(pops);
     }
   });
+
+  it('leaves no old loop playing when you get out in the middle of a swap', () => {
+    const { player, start, engine } = engineOf();
+    const volvo = car('volvo', { model: 'volvo240' });
+    start(volvo);
+    volvo.parts = { exhaust: EXHAUSTS.TWIN };
+    engine.update(volvo, false);
+    volvo.parts = { exhaust: EXHAUSTS.SIDE };
+    engine.update(volvo, false);
+    engine.update(null, false);
+    expect(loops(player.started).map(v => v.stopped)).toEqual([true, true, true]);
+  });
 });
