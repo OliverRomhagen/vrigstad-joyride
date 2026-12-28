@@ -15,6 +15,7 @@ import type { Npc } from './pedestrians';
 import type { Places } from './places';
 import {
   type CarHold,
+  CROUCH_DROP_M,
   carry,
   carTopAt,
   type FootInput,
@@ -68,7 +69,9 @@ export interface GameLoopDeps {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
-  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing'>; // the player's arms and legs
+  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch'>; // the player's arms and legs
+  /** whether you hold crouch down (Z, Option on a Mac, or the touch button): you crouch on your feet, out of water */
+  crouching(): boolean;
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
@@ -150,6 +153,8 @@ export interface GameLoopDeps {
 
 /** Runs the game: `start` begins the frames, `startGame` is the Start button. */
 const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz screen's 33.3 ms isn't missed by a hair
+/** how fast the drawn crouch follows the rules' (1/s): down or up in about a fifth of a second */
+const CROUCH_EASE_PER_S = 14;
 const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 
@@ -192,6 +197,9 @@ export class GameLoop {
   private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame (lab rc)
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
+  private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched
+  private drawnAhead = 0; // how far the model stands ahead of your feet this frame, along the way it faces (m): back, crouched
+  private drawnYaw = 0; // the model's turn as placed this frame (rad, three's rotation.y): the way you face and the pose's own
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
   private readonly carsToPlace = new Set<Car>(); // the cars a step moved or changed: drawn once, by the frame, not by each step
   private signT = 0;
@@ -307,6 +315,26 @@ export class GameLoop {
    */
   get playerGroundY() {
     return this.groundY;
+  }
+
+  /**
+   * The weapons turned you to the aim after you were placed (updateRagdolls), while you aim or fire, the whole turn, the
+   * pose's own with it: the model's step back from your feet goes the way it faces as drawn, and so does a stand-in.
+   * Along the way the steps had you face, a crouched body moving sideways as it aimed or fired was drawn off to one
+   * side, shaking as that way swung between the walk's and the aim's each frame.
+   */
+  private faceAsTurned() {
+    const m = this.g.player.mesh,
+      h = -m.rotation.y,
+      { feet } = this;
+    m.position.x = feet.x + Math.sin(h) * this.drawnAhead;
+    m.position.z = feet.z - Math.cos(h) * this.drawnAhead;
+    feet.yaw = -h;
+  }
+
+  /** Where your feet are drawn this frame, between the game's steps: the model itself stands back from them as you crouch. */
+  get drawnFeet(): Readonly<StandSpot> {
+    return this.feet;
   }
 
   /** Draws the frames without a style through this in place of the renderer: the film grade (render/film-grade.ts). */
@@ -478,6 +506,8 @@ export class GameLoop {
       }
     }
     if (game.inCar && game.pcar) {
+      player.crouched = false; // in a seat, not ducked: crouch held as you got in counts again once you are out
+      this.crouchK = 0; // and drawn up, so you get out standing
       g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
       ride(player, game.pcar);
       player.emote = null;
@@ -499,6 +529,7 @@ export class GameLoop {
       input.standing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       input.wading = input.standing && wet;
       const still = game.titleCardT > 0 || !!places.inside || g.posing || down;
+      player.crouched = g.crouching() && input.standing && !wet && !down && !places.inside && !player.emote;
       if (down) stepKnockdown(g.knockdown, player, dt); // the fall's slide: the wall check below keeps it out of walls
       input.way = still ? null : wayOf(mx, my, view.camYaw);
       walk(
@@ -512,6 +543,7 @@ export class GameLoop {
           pace: moves?.pace ? moves.pace(player, dt, input) : 1, // a character's burst of speed takes its Jump press
           wet,
           still,
+          crouched: player.crouched,
         },
         g.bounds,
       );
@@ -629,39 +661,51 @@ export class GameLoop {
         e = player.emote,
         air = player.y > player.floor,
         fallen = downShare(g.knockdown, Math.max(0, g.knockdown.t - behindS)),
-        s = g.swing,
-        pose = fallen
+        swing = g.swing,
+        // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
+        carry =
+          !fallen && !swing && !e && g.wandArmRad === null && !g.remote?.steering && g.carried
+            ? g.pose.carry(g.carried, phase, air)
+            : null,
+        posed = fallen
           ? g.pose.down(fallen)
-          : s
-            ? g.pose.swing(s.move, Math.max(0, s.k - behindS / MELEE_MOVES[s.move].swingS), g.carried ?? null)
+          : swing
+            ? g.pose.swing(
+                swing.move,
+                Math.max(0, swing.k - behindS / MELEE_MOVES[swing.move].swingS),
+                g.carried ?? null,
+              )
             : e
               ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
               : g.wandArmRad !== null
                 ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
                 : g.remote?.steering
                   ? g.pose.remote(now / 1000)
-                  : (g.carried && g.pose.carry(g.carried, phase, air)) || g.pose.walk(phase, air),
+                  : carry || g.pose.walk(phase, air);
+      this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
+      if (this.crouchK < 1e-3 || fallen || e || carry) this.crouchK = 0; // knocked flat, in an emote or carrying: up at once
+      const pose = g.pose.crouch(posed, this.crouchK),
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
         lift = y + poseLift;
-      m.blob.position.y = (0.06 - lift) / size; // the blob shadow stays flat on the ground: in the model's own units
-      m.blob.position.z = 0;
+      // the blob shadow stays flat on the ground, in the turned model's own frame: under your feet, which a crouch puts
+      // ahead of the model (pose.ahead), or knocked flat, under your middle
+      const down = (0.06 - lift) / size,
+        along = fallen ? LYING_SHADOW_M * Math.sin(pose.lean) : pose.ahead, // in the model's own units, as `down`
+        c = Math.cos(pose.lean),
+        s = Math.sin(pose.lean);
+      m.blob.position.y = down * c + along * s;
+      m.blob.position.z = -down * s + along * c;
       m.blob.rotation.x = -pose.lean;
-      if (fallen) {
-        // lying back, the body is turned about the feet: the shadow goes under its middle, down on the ground, in the
-        // turned model's own frame
-        const down = (0.06 - lift) / size,
-          along = LYING_SHADOW_M * Math.sin(pose.lean), // in world metres, as `down`: the model's scale is drawn before its lean
-          c = Math.cos(pose.lean),
-          s = Math.sin(pose.lean);
-        m.blob.position.y = down * c + along * s;
-        m.blob.position.z = -down * s + along * c;
-      }
       const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
-      this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0); // a sit takes the eye down with you; a bob or a dance doesn't
-      m.position.set(at.x, standY + poseLift, at.z);
+      // a sit takes the eye down with you, and a crouch; a bob or a dance doesn't
+      this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0) - CROUCH_DROP_M * this.crouchK * size;
+      const ahead = pose.ahead * size;
+      this.drawnAhead = ahead;
+      m.position.set(at.x + Math.sin(at.h) * ahead, standY + poseLift, at.z - Math.cos(at.h) * ahead);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
+      this.drawnYaw = m.rotation.y;
       const feet = this.feet;
       feet.x = at.x;
       feet.y = standY;
@@ -709,6 +753,7 @@ export class GameLoop {
     this.lap(PerfSection.EFFECTS);
     // not while paused: the weapons read a menu as a reason to let go, and would drop a throw being wound up
     if (!game.paused) g.updateRagdolls(dt);
+    if (!game.inCar && g.player.mesh.rotation.y !== this.drawnYaw) this.faceAsTurned();
     this.lap(PerfSection.RAGDOLLS);
     if (this.chased) {
       this.blinkT += dt;

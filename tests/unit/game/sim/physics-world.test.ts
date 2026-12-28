@@ -1552,3 +1552,23 @@ describe('PhysicsWorld', () => {
     expect(both.onC).toBeCloseTo(alone.onC, 0);
   });
 });
+
+describe('a box added while you play', () => {
+  it('stops a shot as a wall and says which box, turned as asked, and is gone once removed', () => {
+    const w = world(flat);
+    // 3 m long and 0.12 m thick, turned a quarter: its length runs north to south, across x = 10
+    const handle = w.addBlock({ x: 10, y: 0, z: 0, hx: 1.5, hy: 0.95, hz: 0.06, yaw: Math.PI / 2 });
+    w.step();
+    const hit = newSegmentHit();
+    expect(w.castSegment(0, 1, 0, 20, 1, 0, null, hit)).toBe(true);
+    expect(hit.kind).toBe('wall');
+    expect(hit.block).toBe(handle);
+    expect(hit.x).toBeCloseTo(10 - 0.06, 2);
+    expect(w.castSegment(0, 1, 1.4, 20, 1, 1.4, null, hit)).toBe(true); // within its length
+    expect(w.castSegment(0, 1, 1.7, 20, 1, 1.7, null, hit)).toBe(false); // past its end
+    w.removeBlock(handle);
+    w.step();
+    expect(w.castSegment(0, 1, 0, 20, 1, 0, null, hit)).toBe(false);
+    w.dispose();
+  });
+});

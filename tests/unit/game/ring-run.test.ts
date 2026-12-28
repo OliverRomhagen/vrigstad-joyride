@@ -63,9 +63,26 @@ function setup(storage = memory()) {
     stand,
     stand.h,
   );
-  const heard: RunEvent[] = [],
+  const picks = { count: 0 },
+    heard: RunEvent[] = [],
     run = new RingRun(
-      { flyer: lab, groundAt: () => 0, records: new RecordsStore(() => storage), heard: e => heard.push(e) },
+      {
+        // the plane, whole and in hand, as main.ts gives it while its challenge is picked
+        runner: {
+          get on() {
+            return lab.steering === ToyKind.PLANE && !lab.planeBroken;
+          },
+          get at() {
+            return lab.plane;
+          },
+          get pick() {
+            return picks.count;
+          },
+        },
+        groundAt: () => 0,
+        records: new RecordsStore(() => storage),
+        heard: e => heard.push(e),
+      },
       TORGET_RINGS,
     );
   // one step of the game: the toys' step, then the run's, as the loop runs them
@@ -75,7 +92,7 @@ function setup(storage = memory()) {
     if (at) Object.assign(lab.plane, at, { pitch: 0, roll: 0 });
     run.step(DT);
   };
-  return { lab, run, heard, step, world, storage };
+  return { lab, run, heard, step, world, storage, picks };
 }
 
 // the flight the script flies: lined up behind each ring, through its middle and out the other side, in order
@@ -197,6 +214,19 @@ describe('ring course run with the RC plane', () => {
     expect(t.run.state.penaltyS).toBe(0);
   });
 
+  it('starts afresh when the course is picked again mid-run, with no miss for the trip home', () => {
+    const t = setup(),
+      from = takeOff(t);
+    flyAlong(t.step, from, courseWaypoints().slice(0, 4));
+    expect(t.run.state.next).toBe(2);
+    t.picks.count++; // picked again at the setup screen: the plane sent home in the same moment
+    t.step();
+    expect(t.run.flying).toBe(true);
+    expect(t.run.state.started).toBe(false);
+    expect(t.run.state.next).toBe(0);
+    expect(t.run.state.penaltyS).toBe(0);
+  });
+
   it('is not there to fly with the helicopter: flying it through the first ring starts no clock', () => {
     const t = setup();
     t.lab.take(ToyKind.HELI);
@@ -292,7 +322,7 @@ describe('ring course HUD text', () => {
   });
 
   it('says a finish against the best and the par', () => {
-    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true };
+    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true, lapsS: [] };
     expect(finishLines({ ...base, totalS: 40, bestS: 40, bestBeforeS: null, isRecord: true })).toMatchObject({
       total: '0:40.0',
       missed: 'No ring missed',

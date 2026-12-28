@@ -4,6 +4,7 @@
 
 import type { Npc } from './pedestrians';
 import type { Ragdolls } from './ragdolls';
+import { damageFighter, FIGHTER } from './sim/fighter';
 import { GUN_FEEL } from './sim/gun-feel';
 import type { Inventory } from './sim/inventory';
 import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S, SHOVE_OVER_MS, swingTarget } from './sim/melee';
@@ -101,6 +102,16 @@ export class Melee {
       // straight away from you; one right on top of you goes the way you face
       dx = d > 1e-6 ? (n.x - player.x) / d : Math.sin(player.h),
       dz = d > 1e-6 ? (n.z - player.z) / d : -Math.cos(player.h);
+    // a fighter (the arena's Halmgubbar) takes the swing as health; the blow that floors them throws them down utslagen,
+    // as a shot's does (Pickadoll.hitPerson). Up from the ragdoll but still utslagen, they take nothing, and the push below
+    // only knocks them over again
+    if (n.fighter && damageFighter(n.fighter, spec.hp)) {
+      this.shovedAtS.delete(n);
+      this.g.ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
+      this.g.holdPicture(GUN_FEEL.HITSTOP_LONG_S);
+      this.g.thud(n.x, n.z, FIGHTER.UTSLAGEN_THROW_MS);
+      return;
+    }
     let pushMs = spec.pushMs;
     // forget shoves too old to count, so people who left the crowd don't stay in the map
     for (const [m, at] of this.shovedAtS) if (this.clockS - at > SHOVE_AGAIN_S) this.shovedAtS.delete(m);
@@ -121,6 +132,6 @@ export class Melee {
     }
     this.g.holdPicture(move === MeleeMove.SHOVEL ? GUN_FEEL.HITSTOP_LONG_S : GUN_FEEL.HITSTOP_S);
     this.g.thud(n.x, n.z, pushMs);
-    this.g.knockedDown();
+    if (!n.fighter) this.g.knockedDown(); // a fighter is there to be hit: knocking one over is no crime
   }
 }

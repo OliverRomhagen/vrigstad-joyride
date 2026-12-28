@@ -147,7 +147,7 @@ const STRUCTURED_DATA =
   {@html OLD_GAME_LINK_REDIRECT}
   <title>{tabTitle('Vrigstad Joyride')}</title>
   <!-- a phone's browser bar in the top of the hero's sky (--sky-top in landing.css) -->
-  <meta name="theme-color" content="#34495a">
+  <meta name="theme-color" content="#1f2c38">
   <meta name="description" content={DESCRIPTION}>
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Vrigstad Joyride">
@@ -307,27 +307,9 @@ section {
   min-height: 100svh;
   display: grid;
   overflow: hidden;
-  background: linear-gradient(
-    180deg,
-    var(--sky-top) 0%,
-    var(--sky) 46%,
-    color-mix(in srgb, var(--sky) 30%, var(--road)) 70%,
-    var(--road) 100%
-  );
+  background: linear-gradient(180deg, var(--sky-top), var(--sky));
 }
-.hero::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--road) 15%, transparent) 0%,
-    color-mix(in srgb, var(--road) 45%, transparent) 30%,
-    color-mix(in srgb, var(--road) 75%, transparent) 75%,
-    var(--road) 100%
-  );
-}
-/* the village by day along the hero's foot, over the darkening into the page and under the words */
+/* the village by day along the hero's foot, under the words; its ground joins the page below */
 .hero .village {
   position: absolute;
   inset: auto 0 0;
@@ -454,7 +436,7 @@ nav {
   display: block;
   font-size: 0.8125rem;
   margin-top: 6px;
-  color: var(--cream); /* not muted: on a wide window it sits over the village's haze, which needs the brighter text */
+  color: var(--cream); /* not muted: it can sit over the sky's bright foot */
   text-shadow: 0 1px 4px var(--road);
 }
 /* Three stars on the hero: blue lights at the window's edges. The two sides alternate, 2.5 flashes a second in all, under WCAG
