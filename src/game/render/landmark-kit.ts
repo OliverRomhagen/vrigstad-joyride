@@ -184,6 +184,22 @@ export class LandmarkModel {
     g.dispose();
   }
 
+  /** A model made in Blender in the landmark's frame, its floor at height `y`. Its materials are named for their colours, as CSS writes them. */
+  model(scene: THREE.Object3D, y: number) {
+    scene.updateMatrixWorld(true);
+    const p = new THREE.Vector3();
+    scene.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const position = o.geometry.getAttribute('position'),
+        index = o.geometry.getIndex(),
+        k = paint(o.material.name);
+      for (let i = 0; i < (index ?? position).count; i++) {
+        p.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld);
+        this.emit(p.x, y + p.y, p.z, k);
+      }
+    });
+  }
+
   /** An upright round thing, `r1` wide at its top. */
   cylinder(k: Paint, u: number, v: number, y0: number, y1: number, r: number, r1 = r, sides = 18) {
     this.solid(k, new THREE.CylinderGeometry(r1, r, y1 - y0, sides), u, (y0 + y1) / 2, v);
@@ -456,7 +472,7 @@ export class LandmarkModel {
   }
 
   /** A pane of light over a window's glass and, for a shop, its light on the ground, when the window rolls lit. */
-  private light(wall: Wall, s: number, y: number, w: number, h: number, shop: boolean) {
+  light(wall: Wall, s: number, y: number, w: number, h: number, shop: boolean) {
     const { litWindows, windowSpill } = this.lights,
       { x, z } = this.landmark,
       [u, , v] = wall.at(s, y, GLASS_OUT_M + 0.005),

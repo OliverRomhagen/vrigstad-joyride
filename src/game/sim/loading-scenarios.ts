@@ -16,7 +16,7 @@ export const LoadingScenario = {
   SLOW_MODELS: 'slow-models',
   /** Rapier fails to load: the game plays on its own collisions, and says so */
   NO_PHYSICS: 'no-physics',
-  /** every car model fails: the cars stay simple shapes, and the sign says so */
+  /** every car model fails, and the churches' models: the cars stay simple shapes, the churches plain, and the sign says so */
   NO_MODELS: 'no-models',
 } as const;
 export type LoadingScenario = (typeof LoadingScenario)[keyof typeof LoadingScenario];

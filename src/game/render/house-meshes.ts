@@ -833,7 +833,10 @@ function houseDrawing(
 
 /** The options of `HouseMeshes`: those of `addBuildings`, but for who the builder's houses are, which `baseCount` says. */
 export interface HouseMeshOptions extends Omit<BuildingMeshOptions, 'addedKeys' | 'roads'> {
-  /** The street point a house (by its outline) faces, so it gets a front door on the wall towards it; none without it. */
+  /**
+   * The street point a house (by its outline and its index in the building list) faces, so it gets a front door on the
+   * wall towards it; none without it.
+   */
   streetAt?(outline: readonly number[], index: number): PointXZ | null;
   /** How many of the buildings are the data's: the ones after them were added in the builder, and take their colours from their keys. */
   baseCount: number;

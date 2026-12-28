@@ -1,6 +1,6 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): what the menu's Friends tab shows for inviting friends,
 // by codes the players pass each other by hand (the webrtc connector) or by the room's link (the relay), and the toasts
-// that say on the HUD what the closed menu would hide, held while the menu is open. The tab is src/game/ui/InvitePanel.svelte, mounted by main.ts;
+// that say on the HUD what the closed menu would hide, but not what the Friends tab is showing. The tab is src/game/ui/InvitePanel.svelte, mounted by main.ts;
 // the steps of a swap of codes are in ./invite-swap.svelte.ts, and sharing the link in ./room-link.svelte.ts. Page code:
 // it polls the transport on a timer.
 import { MenuTab } from '#game/menu-tab';
@@ -20,36 +20,34 @@ type Tell = (text: string, seconds: number) => void;
 /** Where the friends toasts go, and what decides when. */
 export interface FriendsToastsDeps {
   toast: Tell;
+  /** forgets a toast the HUD still holds */
+  drop(text: string): void;
   /** the tab the menu shows; null while the menu is closed */
   menuTab(): MenuTab | null;
 }
 
 /**
- * The HUD's toasts about the room. The game's loop, and with it the HUD, stops while the menu is open, so a toast shown
- * then would wait behind the menu and show its whole time after Resume, and a screen reader may skip it under the menu.
- * So while the menu is open the newest is held, and shown once the menu closes; it's dropped if the menu showed the
- * Friends tab meanwhile, which says what the toast would. Checked every POLL_MS: a look at the tab shorter than that
- * may be missed, and the toast then shows after all.
+ * The HUD's toasts about the room, which the HUD holds while the menu is open (Hud.toast). One raised while the menu
+ * shows the Friends tab is dropped, as the tab says it already, and so is a held one once the menu shows that tab.
+ * Checked every POLL_MS: a look at the tab shorter than that may be missed, and the toast then shows after all.
  */
 export function friendsToasts(g: FriendsToastsDeps): Tell {
-  let held: { text: string; seconds: number } | null = null;
+  const sent: string[] = []; // passed on while the menu was open
   let watch: ReturnType<typeof setInterval> | undefined;
   const check = () => {
     const tab = g.menuTab();
-    if (tab === MenuTab.FRIENDS) held = null;
-    else if (tab === null && held) {
-      g.toast(held.text, held.seconds);
-      held = null;
-    }
-    if (!held) {
-      clearInterval(watch);
-      watch = undefined;
-    }
+    if (tab !== null && tab !== MenuTab.FRIENDS) return;
+    if (tab === MenuTab.FRIENDS) for (const text of sent) g.drop(text);
+    sent.length = 0;
+    clearInterval(watch);
+    watch = undefined;
   };
   return (text, seconds) => {
-    held = { text, seconds };
+    if (g.menuTab() === MenuTab.FRIENDS) return;
+    g.toast(text, seconds);
+    sent.push(text);
+    watch ??= setInterval(check, POLL_MS);
     check();
-    watch ??= held ? setInterval(check, POLL_MS) : undefined;
   };
 }
 
@@ -60,7 +58,7 @@ export interface InvitePanelDeps {
   peers(): number;
   /** whether this player hosts the room */
   hosting(): boolean;
-  /** says a change on the HUD: friendsToasts' toast, which the menu holds back */
+  /** says a change on the HUD: friendsToasts' toast */
   tell: Tell;
   /** the room's rules, which the tab shows and its host sets there; absent without the rc lab, whose rules they are */
   rules?: RuleBook;
@@ -122,7 +120,7 @@ export function showInvitePanel(g: InvitePanelDeps, { invites, roomLink }: JoinB
       joined = now;
       failed = failures;
     }
-    showRules(); // the host may change hands, and a guest hears the host's rules with their snapshots
+    showRules(); // a player alone hosts until they come into a friend's room, and a guest hears the host's rules with their snapshots
     const peers = g.peers();
     if (peers > friends.peers) tell(peers - friends.peers === 1 ? 'A friend joined.' : 'Friends joined.', TOAST_S);
     else if (peers < friends.peers) tell(friends.peers - peers === 1 ? 'A friend left.' : 'Friends left.', TOAST_S);

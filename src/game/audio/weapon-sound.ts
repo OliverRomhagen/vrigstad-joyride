@@ -145,6 +145,11 @@ export class WeaponSound {
     this.player.play(SHATTER_SOUND, {}, this.place(x, y, z));
   }
 
+  /** A homing pea bounced at (x, y, z) and locked onto a new target: a glint over its bounce's ting. */
+  relock(x: number, y: number, z: number) {
+    this.player.play(WEAPON_SOUND.PEA_RELOCK, {}, this.place(x, y, z));
+  }
+
   /**
    * A shot of `weapon`'s, loaded with `ammo`, met `kind` at (x, y, z) with `pushNs` of push. `bounced`: it flies on, off
    * the ground, a wall or a car; `wentOff`: a grenade's fuse ran out, or it met a person. `isStream`: one of a stream's

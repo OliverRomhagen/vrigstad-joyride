@@ -23,6 +23,12 @@ const lab = (clock: DayClock, you: { x: number; z: number } | null = null) =>
     inWater: () => false,
     clock,
     walkOffset: () => 0,
+    trees: [],
+    views: () => [],
+    clearLine: () => true,
+    groundAt: () => 0,
+    treeStanding: () => true,
+    treeCopyable: () => true,
     you: () => you,
     onFoot: () => true,
   });

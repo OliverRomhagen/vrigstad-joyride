@@ -132,6 +132,14 @@ inside it with it, rather than turning each front wheel about the vertical. The 
 is `bakedPaint`, and it has no lamps (`hasLamps`). Compressed without simplification (`-vp 16 -vn 10 -vpf`): 12,440
 triangles in 127 kB.
 
+## The driver's door
+
+No model has door parts: as you get in or out, `src/game/render/door-cut.ts` cuts the driver's door out of the model's
+own meshes along the registry's `door` outline, so cars in traffic draw no extra parts (#548). After changing a body, check
+its outline: from the car's left side, `front` and `rear` follow the shut lines, `belt` the window's foot, and `pillarFoot`
+to `pillarTop` runs between the side window and the windscreen. A `mirror` box takes along a mirror that reaches out of it.
+`tests/unit/game/render/door-cut.test.ts` cuts every model. One without a `door` swings a plain slab.
+
 ## Compression
 
 `gltfpack` is pinned to 1.3.0 in the dev dependencies. The runtime uses the

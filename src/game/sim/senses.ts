@@ -198,6 +198,68 @@ export function visibleShare(
   return 0;
 }
 
+/**
+ * One player's view, the other way round from `visibleShare`: what they can see of the world, for an NPC that acts
+ * only while nobody is looking at it (Draugr's disguise, #2443). Where their camera is (`y` its real height, m, up on a
+ * roof too), where it looks (rad, as an `Eye`'s `h`) and half the width of what it shows (rad), across the screen:
+ * wider than the height's half on a wide screen.
+ */
+export interface PlayerView {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  halfFovRad: number;
+}
+
+/**
+ * How much wider than the screen a player's view counts (rad), either side: a miss errs towards the NPC waiting, never
+ * towards it changing at the screen's edge, and it covers a camera that turned a little since the last check.
+ */
+export const VIEW_MARGIN_RAD = 0.15;
+
+/**
+ * The line from a camera starts this far out towards the target (m): a third-person camera doesn't pull in for walls,
+ * so it can stand inside a hedge, a wall or a parked car while it draws the view out through it, and a line cast from
+ * inside one is blocked at once. Missing a blocker this near a camera errs towards seen, the NPC waiting.
+ */
+export const VIEW_START_M = 3;
+
+/**
+ * Whether any of `views` can see `target`: inside their view, widened by `VIEW_MARGIN_RAD`, within `rangeM`, and with
+ * the line from the camera to (target.x, target.y, target.z) clear (`y` the line's end, m, as an `Eye`'s). Not whether
+ * it is drawn on screen, which only the renderer knows and the rules can't ask (AGENTS.md, rule 2). The cheap checks
+ * first, as in `visibleShare`, so `clearLine` is cast only for a view that passed them. The line starts `VIEW_START_M`
+ * out from the camera; a target nearer than that counts as seen.
+ * `targetRadiusM` is how far the target reaches out from its middle (m), such as a tree's crown: the view widens by the
+ * angle it takes up, so a target whose middle is just off screen counts as seen while its edge is still on it.
+ */
+export function seenByAny(
+  views: readonly Readonly<PlayerView>[],
+  target: { x: number; y: number; z: number },
+  rangeM: number,
+  clearLine: ClearLine,
+  targetRadiusM = 0,
+): boolean {
+  for (const v of views) {
+    const dx = target.x - v.x,
+      dz = target.z - v.z,
+      d2 = dx * dx + dz * dz;
+    if (d2 > rangeM * rangeM) continue;
+    const d = Math.sqrt(d2),
+      ahead = dx * Math.sin(v.h) - dz * Math.cos(v.h),
+      // the angle the target's half width takes up, seen from the camera; all round when the camera is within it
+      wideRad = d <= targetRadiusM ? Math.PI : Math.asin(targetRadiusM / d);
+    if (ahead < d * Math.cos(Math.min(Math.PI, v.halfFovRad + VIEW_MARGIN_RAD + wideRad))) continue;
+    const dy = target.y - v.y,
+      len = Math.hypot(dx, dy, dz);
+    if (len <= VIEW_START_M) return true;
+    const out = VIEW_START_M / len;
+    if (clearLine(v.x + dx * out, v.y + dy * out, v.z + dz * out, target.x, target.y, target.z)) return true;
+  }
+  return false;
+}
+
 /** What makes a noise. Each has a first-guess radius in `NOISE_RADIUS_M`. */
 export const NoiseKind = {
   SPRINT: 'sprint',
