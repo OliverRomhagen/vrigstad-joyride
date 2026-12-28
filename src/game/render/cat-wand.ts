@@ -2,6 +2,7 @@
 // its tip, the string hanging from that (#1904), and the feather on its end. Rendering only: reads the wand, writes no
 // rules.
 import * as THREE from 'three';
+import { underDeck, type WandGround } from '#game/cat-wand';
 import type { Rope } from '#game/sim/rope';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
@@ -66,21 +67,35 @@ export class CatWandMeshes {
 
   /**
    * Each frame: the string `alpha` of the way from where its points were a step ago to where they are now, as the
-   * player and the cats are drawn between steps, its heights over the ground (`groundAt`); the stick from your hand to
-   * its first point, and the feather on its last; or the wand put away when `w` is null.
+   * player and the cats are drawn between steps. The rules give its heights over the ground under you, taken as flat:
+   * the tip, held up, is drawn over your feet as drawn (`feetY`, sunk as you wade), and what lies on the ground over the
+   * ground under it (`world`; in the water, sunk as you are, and under a bridge's deck, at your feet: `standY` is the
+   * ground you stand on), with the string between going from one to the other as it comes down. Then the stick from
+   * your hand to its first point, and the feather on its last; or the wand put away when `w` is null.
    */
-  draw(w: { readonly rope: Rope } | null, alpha: number, groundAt: (x: number, z: number) => number) {
+  draw(
+    w: { readonly rope: Rope } | null,
+    alpha: number,
+    world: WandGround & { inWater(x: number, z: number): boolean },
+    standY: number,
+    feetY: number,
+  ) {
     const { stick, string, feather } = this;
     stick.visible = string.visible = feather.visible = w !== null;
     if (!w) return;
     const { n, at, was } = w.rope;
     if (this.points.length !== n * 3) this.points = new Float32Array(n * 3);
-    const p = this.points;
+    const p = this.points,
+      sink = standY - feetY, // how deep you wade (m)
+      tipUp = Math.max(was[1] + (at[1] - was[1]) * alpha, 1e-3);
     for (let i = 0; i < n * 3; i += 3) {
       const x = was[i] + (at[i] - was[i]) * alpha,
-        z = was[i + 2] + (at[i + 2] - was[i + 2]) * alpha;
+        z = was[i + 2] + (at[i + 2] - was[i + 2]) * alpha,
+        up = was[i + 1] + (at[i + 1] - was[i + 1]) * alpha,
+        lies = underDeck(world, x, z, standY) ? feetY : world.groundAt(x, z) - (world.inWater(x, z) ? sink : 0),
+        held = Math.min(1, Math.max(0, up / tipUp)); // 1 at the tip, 0 on the ground
       p[i] = x;
-      p[i + 1] = groundAt(x, z) + was[i + 1] + (at[i + 1] - was[i + 1]) * alpha;
+      p[i + 1] = lies + (feetY - lies) * held + up;
       p[i + 2] = z;
     }
     const e = (n - 1) * 3;

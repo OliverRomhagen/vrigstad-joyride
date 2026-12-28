@@ -111,6 +111,8 @@ export interface TestHookDeps {
     readonly sirens: { readonly wailing: number; readonly yelping: number };
     /** whether the horn of the car you drive sounds now (horn-sound.ts) */
     readonly honking: boolean;
+    /** the horn that last began to sound, a garage try-on's included, or null before any (horn-sound.ts, #465) */
+    readonly horn: string | null;
     readonly ownEngine: boolean;
     readonly music: { readonly piece: string; readonly sting: string | null; readonly bar: number } | null;
     readonly placedMusic: { readonly heard: string | null; readonly sources: number };

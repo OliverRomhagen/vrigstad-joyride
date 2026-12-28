@@ -2226,6 +2226,12 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#garage .g-bill b')).toHaveText('650 riksdaler');
     await page.locator('#garage [data-act="pay"]').click();
     await expect(page.locator('#garage .g-kr')).toHaveText('550 riksdaler');
+    // a horn of its own (#465): picking one on Specialare honks it once, so it's heard before it's paid for
+    await page.locator('#garage [role="tab"][data-id="special"]').click();
+    await page.locator('#garage .g-row[data-id="horn"]').click();
+    await page.locator('#garage .g-part', { hasText: 'Kossan' }).click();
+    await expect.poll(async () => (await state(page)).sound.horn).toBe('horn-cow');
+    await expect(page.locator('#garage .g-bill b')).toHaveText('350 riksdaler');
     expect((await state(page)).carColor).not.toBe(carColor);
     expect((await state(page)).carDecal).toBe('flames');
     await expect.poll(async () => (await state(page)).activeVehicle?.status).toBe('loaded');
@@ -2242,13 +2248,14 @@ test.describe('game (index.html)', () => {
 
   test('Skroten’s gate stops you outside its hours', async ({ page }) => {
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 });
+    // Plåt-Pelle's way into his hut takes 5 s of game time from Start (3 s at his post, then 2.3 m to his door), which software
+    // WebGL slows to some 40 s in CI (#2436): a small view draws more frames, he walks while you try the gate, and the wait
+    // for him below is sized for a game running at a twelfth of the clock
+    await page.setViewportSize({ width: 320, height: 180 });
     // by the road, 2.4 m from the gate (YARD_GATE), with your back to it and looking down: little is in view, which is cheaper
     await page.goto('/play/?dev&at=-443.48,1028.20,2.4785,1.2&time=18&cycle=off&clouds=off&sunrays=off&veg=low');
     await pressStart(page);
-    await expect
-      .poll(async () => (await state(page)).skroten)
-      .toMatchObject({ open: false, gateClosedShare: 1, owner: { mode: 'inside' } }); // and, with you outside the gate, Plåt-Pelle has gone into his hut for the night
+    await expect.poll(async () => (await state(page)).skroten).toMatchObject({ open: false, gateClosedShare: 1 });
     // how far into the yard you stand, from the gate's line (m): along INTO in src/game/skroten-yard.ts
     const inYard = async () => {
       const { x, z } = await state(page);
@@ -2259,6 +2266,8 @@ test.describe('game (index.html)', () => {
     await frames(page, 15); // far enough to walk a metre or more past it
     await page.keyboard.up('KeyS');
     expect(await inYard()).toBeLessThan(0.3); // and no further
+    // and, with you outside the gate, Plåt-Pelle has gone into his hut for the night
+    await expect.poll(async () => (await state(page)).skroten.owner.mode, { timeout: 45_000 }).toBe('inside');
     expect(errors).toEqual([]);
   });
 
