@@ -239,21 +239,22 @@ async function startWebGPU(canvas: HTMLCanvasElement, search: string, antialias:
  * after a timeout, would take WebGL 2's context on its canvas if WebGPU failed in it later, so the second start draws
  * on a fresh canvas, returned here: a copy with the same id and attributes, put where the old one was. `gpu` is null
  * where neither starts, and the page shows that it can't draw. Nothing may listen on the canvas before this is called.
+ * `retryOnWebGL2: false` skips the second start, for a start that is itself the rescue of a WebGL 2 start that failed.
  */
 export async function startOnCanvas(
   canvas: HTMLCanvasElement,
   search: string,
   antialias: boolean,
-  start = startWebGPU,
-  timeoutMs = START_TIMEOUT_MS,
+  { retryOnWebGL2 = true, start = startWebGPU, timeoutMs = START_TIMEOUT_MS } = {},
 ): Promise<{ gpu: WebGPUStart | null; canvas: HTMLCanvasElement }> {
   const first = await startWithin(start(canvas, search, antialias), timeoutMs);
   if (first) return { gpu: first, canvas };
   const fresh = canvas.cloneNode() as HTMLCanvasElement;
   canvas.replaceWith(fresh);
   // a start already forced onto WebGL 2 (?gpu=webgl2, the Force WebGL 2 setting, a tab after two lost devices) has
-  // nothing left to fall back to
-  if (new URLSearchParams(search).get(GPU_PARAM) === GpuBackend.WEBGL2) return { gpu: null, canvas: fresh };
+  // nothing left to fall back to, nor has a rescue whose WebGL 2 start already failed
+  if (!retryOnWebGL2 || new URLSearchParams(search).get(GPU_PARAM) === GpuBackend.WEBGL2)
+    return { gpu: null, canvas: fresh };
   console.warn('Starting the renderer again on WebGL 2');
   return {
     gpu: await startWithin(start(fresh, forceWebGL2(search), antialias), Math.min(timeoutMs, RETRY_TIMEOUT_MS)),

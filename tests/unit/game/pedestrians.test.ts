@@ -56,7 +56,7 @@ function crowd(sideM = 0) {
     n: '',
   } as unknown as RoadLine;
   const deps: CrowdDeps = {
-    roads: { lines: [path], grid: new Map() },
+    roads: { lines: [path], forEachCell: () => {} },
     // only what the pedestrians touch; a real index needs the map data
     buildings: {
       collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),

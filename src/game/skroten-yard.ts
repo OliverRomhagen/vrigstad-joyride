@@ -401,6 +401,13 @@ export function inYard({ grounds }: Pick<YardLayout, 'grounds'>, x: number, z: n
   return pointInPolygon(grounds, x, z);
 }
 
+const _uv = { u: 0, v: 0 };
+/** Whether (x, z) is in the yard or less than `withinM` metres outside its fence (a little more at the corners). */
+export function nearYard(x: number, z: number, withinM: number) {
+  const { u, v } = worldToYard(x, z, _uv);
+  return u > U_MIN - withinM && u < U_MAX + withinM && v > -withinM && v < DEPTH_M + withinM;
+}
+
 export const WRECK_COLOURS = [
   '#7d3a24',
   '#6b6f5a',
