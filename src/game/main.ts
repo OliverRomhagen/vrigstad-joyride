@@ -548,7 +548,7 @@ const trackMesh = raceTrackMesh(D.rc ?? [], { heightAt: (x, z) => raceTrack.heig
 trackMesh.castShadow = trackMesh.receiveShadow = true;
 (trackMesh.material as THREE.Material).shadowSide = THREE.FrontSide;   // only the top faces go into the shadow map: both faces of a double-sided sheet would shadow itself
 scene.add(trackMesh);
-// Tallåsen's pitches, courts and gravel, and the lines on them (#2530)
+// Tallåsen's pitches, courts, gravel and asphalt, and the lines on them (#2530)
 for (const [strips, layer] of [[TALLASEN_GROUND, { liftM: 0.03, order: 1 }], [TALLASEN_MARKINGS, { liftM: 0.045, order: 2 }]] as const) scene.add(groundStripMesh(strips, (x, z) => heightfield.heightAt(x, z), layer));
 let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable height, built further down once the buildings and trees are known
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
@@ -1204,7 +1204,7 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 
 // ---------- gateways: E at one switches you into a mode, a lab's after a notice (src/game/gateways.ts, #2211) ----------
 // Lillebror lends you the RC toys behind Torggrillen (lab rc: the page loads again with the lab on, then the way in runs), and
-// Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its portal, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
+// Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its gates, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
 const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), tallasenSite()];
 const modeNow = new ModeNow();
 const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast,

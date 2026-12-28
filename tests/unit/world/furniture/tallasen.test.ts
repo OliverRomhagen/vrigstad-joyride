@@ -3,11 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { BuildingIndex } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { FURNITURE } from '#world/furniture/definitions';
-import type { FurniturePlacement } from '#world/furniture/placement';
+import { type FurniturePlacement, lampEmitters } from '#world/furniture/placement';
 import { COURT_FENCE, RAIL_GAPS, tallasenFurniture } from '#world/furniture/tallasen';
 import { withLandmarks } from '#world/landmarks';
 import { segmentDistance } from '#world/polygon';
-import { A_PLAN, A_RAIL, B_PLAN, C_PLAN, type PitchFrame, pitchPoint, TENNIS_COURT } from '#world/tallasen';
+import {
+  A_PLAN,
+  A_RAIL,
+  B_PLAN,
+  C_PLAN,
+  type PitchFrame,
+  pitchPoint,
+  STREET_FENCE,
+  TENNIS_COURT,
+} from '#world/tallasen';
 import raw from '../../../../data/vrigstad.json';
 import { makeWorld } from '../fixture';
 
@@ -85,7 +94,7 @@ describe('tallasenFurniture', () => {
     };
     expect(items.filter(p => p.kind === 'tennis-net')).toEqual([byId('court-net')]);
     expect(inFrame(TENNIS_COURT, byId('court-net'))).toEqual({ u: expect.closeTo(0), v: expect.closeTo(0) });
-    const fence = items.filter(p => p.kind === 'court-fence');
+    const fence = items.filter(p => p.kind === 'court-fence' && p.modelId === FURNITURE['court-fence'].modelId); // not the street's chain-link
     expect(fence.length).toBeGreaterThan(30);
     for (const p of fence) {
       const { u, v } = inFrame(TENNIS_COURT, p);
@@ -97,12 +106,26 @@ describe('tallasenFurniture', () => {
     expect(items.filter(p => p.kind === 'small-goal' || p.kind === 'football-goal').filter(court)).toEqual([]);
   });
 
+  it('leaves the entrance on Industrigatan open in the chain-link, and lines the path with lit lamps and benches', () => {
+    const fence = items.filter(p => p.modelId === 'chain-link').map(p => inFrame(STREET_FENCE, p));
+    expect(Math.max(...fence.filter(p => p.u < 0).map(p => p.u))).toBeCloseTo(-STREET_FENCE.widthM / 2 - 1.5);
+    expect(Math.min(...fence.filter(p => p.u > 0).map(p => p.u))).toBeCloseTo(STREET_FENCE.widthM / 2 + 1.5);
+    expect(lampEmitters(items)).toHaveLength(2);
+    for (const p of items.filter(p => p.kind === 'bench')) {
+      const at = inFrame(A_PLAN, p),
+        ahead = inFrame(A_PLAN, from(p, 0, 1));
+      expect(at.u).toBeLessThan(-A_RAIL.u);
+      expect(ahead.u).toBeGreaterThan(at.u); // facing the pitch
+    }
+  });
+
   it('stands clear of itself, the buildings and the roads', () => {
     const buildings = new BuildingIndex(data),
       all = items.map(p => ({ p, at: spots(p) }));
     for (const [i, { p, at }] of all.entries()) {
       for (const q of all.slice(i + 1)) {
         if (Math.hypot(p.x - q.p.x, p.z - q.p.z) > 14) continue;
+        if ([p, q.p].every(o => o.kind === 'pitch-rail' || o.kind === 'rail-post')) continue; // the pipes meet on the end posts
         // panels in a row share an end, and the shelters stand in the rail's line
         const d = FURNITURE[q.p.kind];
         const inside = at.some(o => {

@@ -1,6 +1,6 @@
-// What lies on the ground at Tallåsen (#2530): mown grass, clay, sand and gravel, and the white lines on them. Each is
+// What lies on the ground at Tallåsen (#2530): mown grass, clay, sand, gravel and asphalt, and the white lines on them. Each is
 // a strip, a line with a width, so the game's mesh, the minimap and the map page draw one list. Pure: no three.js.
-import { A_PLAN, B_PLAN, BOULES, C_PLAN, type PitchFrame, pitchPoint, TENNIS_COURT } from './tallasen';
+import { A_PLAN, A_RAIL, B_PLAN, BOULES, C_PLAN, type PitchFrame, pitchPoint, TENNIS_COURT } from './tallasen';
 
 export const GroundCover = {
   GRASS: 'grass',
@@ -9,7 +9,8 @@ export const GroundCover = {
   /** the tennis court's */
   CLAY: 'clay',
   SAND: 'sand',
-  GRAVEL: 'gravel',
+  /** the way in and up to the cabin: old asphalt, worn grey */
+  ASPHALT: 'asphalt',
   /** the run-up's reddish gravel, by the tennis court */
   RED_GRAVEL: 'red-gravel',
   TIMBER: 'timber',
@@ -28,11 +29,11 @@ export interface GroundStrip {
 
 /** the covers' colours in the game, sRGB: the pitches' grass is the ground texture's, as mown both ways */
 export const COVER_COLOUR: Record<GroundCover, string> = {
-  [GroundCover.GRASS]: '#83c668',
-  [GroundCover.GRASS_DARK]: '#6fb157',
+  [GroundCover.GRASS]: '#7fc264',
+  [GroundCover.GRASS_DARK]: '#78b95e',
   [GroundCover.CLAY]: '#b56a4e',
   [GroundCover.SAND]: '#dccb9c',
-  [GroundCover.GRAVEL]: '#b3a78c',
+  [GroundCover.ASPHALT]: '#868889',
   [GroundCover.RED_GRAVEL]: '#c9a48e',
   [GroundCover.TIMBER]: '#7a5c40',
   [GroundCover.LINE]: '#f7f7f0',
@@ -149,7 +150,28 @@ const timberRound = (f: PitchFrame): GroundStrip => {
   return { cover: GroundCover.TIMBER, p: inWorld(f, [-u, -v, u, -v, u, v, -u, v]), widthM: 0.2, closed: true };
 };
 
-/** The ground itself. No two of these overlap, so they can lie at one height. */
+/** the way in from Industrigatan, by photos: asphalt right up to the A-plan's rail, narrower past the clubhouse's front (m) */
+const PATH_M = 4.1,
+  PATH_BY_CLUB_M = 3,
+  CLUB_FROM_V = -8;
+/** the path's middle where it is `widthM` wide, across the A-plan's frame */
+const pathU = (widthM: number) => -A_RAIL.u - widthM / 2;
+const ASPHALT: readonly GroundStrip[] = [
+  { p: inWorld(A_PLAN, [pathU(PATH_M), -86, pathU(PATH_M), CLUB_FROM_V]), widthM: PATH_M },
+  { p: inWorld(A_PLAN, [pathU(PATH_BY_CLUB_M), CLUB_FROM_V, pathU(PATH_BY_CLUB_M), 22]), widthM: PATH_BY_CLUB_M },
+  // the apron along the street, before the gate
+  { p: inWorld(A_PLAN, [-46, -81.5, -32, -81.5]), widthM: 6 },
+  // the branch up the slope, round the clubhouse's north side to the cabin
+  {
+    p: [
+      443.5, 199, 440, 199.7, 436.6, 200.9, 433.5, 202.4, 431, 204.4, 429, 207.2, 427.4, 210.6, 426.2, 214.4, 425.4,
+      219, 425.2, 223.5,
+    ],
+    widthM: 2.6,
+  },
+].map(s => ({ ...s, cover: GroundCover.ASPHALT }));
+
+/** The ground itself, at one height: only strips of one cover overlap. */
 export const TALLASEN_GROUND: readonly GroundStrip[] = [
   ...mown(A_PLAN, 1.9),
   ...mown(B_PLAN, 2.5),
@@ -158,8 +180,7 @@ export const TALLASEN_GROUND: readonly GroundStrip[] = [
   cover(GroundCover.SAND, BOULES),
   cover(GroundCover.RED_GRAVEL, RUN_UP),
   cover(GroundCover.RED_GRAVEL, GRAVEL_YARD),
-  // the way in from Industrigatan, between the A- and the C-plan, to the clubhouse
-  { cover: GroundCover.GRAVEL, p: inWorld(A_PLAN, [-37.4, -88, -37.4, 20]), widthM: 3.4 },
+  ...ASPHALT,
 ];
 /** What is laid or painted on it: the lines, the sand to jump into and the timber round the boules court. */
 export const TALLASEN_MARKINGS: readonly GroundStrip[] = [

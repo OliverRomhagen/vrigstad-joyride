@@ -7,8 +7,11 @@ import { houseFronts } from '#world/furniture/houses';
 import { Heightfield } from '#world/heightfield';
 import {
   CHURCH,
-  CLUB_HOUSE,
-  CLUB_PORTAL,
+  CLUB_BOOTH,
+  CLUB_DECK,
+  CLUB_DECK_M,
+  CLUB_GATE,
+  CLUB_STAIRS,
   FOUNDRY,
   GRILL_KIOSK,
   LANDMARKS,
@@ -32,6 +35,7 @@ import { withShopsCut } from '#world/petrol-stations';
 import { industrialFences } from '#world/plot-boundaries';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
+import { Roofs } from '#world/roofs';
 import raw from '../../../data/vrigstad.json';
 
 const flat = { heightAt: () => 0 };
@@ -116,16 +120,58 @@ describe('the landmarks on the map', () => {
   });
 });
 
-describe("Tallåsen's portal", () => {
-  it('lets a tractor through: 4.5 m free under the beam and 5.5 m between the posts', () => {
+describe("Tallåsen's entrance", () => {
+  it('lets a tractor through its open gates: 3 m free under the beam and 3.5 m between the leaves', () => {
     const heightfield = new Heightfield(world),
-      { u, v, w, y } = CLUB_PORTAL,
-      beam = massBase(CLUB_HOUSE, CLUB_HOUSE.masses.kiosk, heightfield) + y;
-    for (const e of [-1, 0, 1]) {
-      const at = landmarkPoint(CLUB_HOUSE, u + (e * w) / 2, v);
-      expect(beam - heightfield.heightAt(at.x, at.z)).toBeGreaterThan(4.5);
+      { u0, u1, freeM } = CLUB_GATE,
+      beam = massBase(CLUB_DECK, CLUB_BOOTH, heightfield) + freeM;
+    for (const u of [u0, (u0 + u1) / 2, u1])
+      for (const v of [CLUB_BOOTH.v0, CLUB_BOOTH.v1]) {
+        const at = landmarkPoint(CLUB_DECK, u, v);
+        expect(beam - heightfield.heightAt(at.x, at.z)).toBeGreaterThan(3);
+      }
+    const inGate = landmarkSolids().filter(p => {
+      const { x, z } = landmarkPoint(CLUB_DECK, (u0 + u1) / 2, (CLUB_BOOTH.v0 + CLUB_BOOTH.v1) / 2);
+      return p.some((_, i) => i % 2 === 0 && Math.hypot(p[i] - x, p[i + 1] - z) < 1.75);
+    });
+    expect(inGate).toEqual([]);
+  });
+});
+
+describe("the clubhouse's deck", () => {
+  const heightfield = new Heightfield(world),
+    buildings = new BuildingIndex(world),
+    roofs = new Roofs(world, heightfield, buildings),
+    stepAt = landmarkSteps(heightfield);
+  for (const [i, l] of landmarksByBuilding(world.b)) roofs.setHeight(i, landmarkRoofAt(l, heightfield));
+  for (const p of landmarkSolids()) buildings.addSolid(p);
+
+  it('is reached by its stairs, and its railing and the house keep you on it', () => {
+    const o = landmarkPoint(CLUB_DECK, -CLUB_STAIRS.runM - 0.8, CLUB_STAIRS.s),
+      { angle } = CLUB_DECK;
+    let feet = heightfield.heightAt(o.x, o.z);
+    /** walks `m` metres along the frame's axes at 5 cm a step, never more than a stair's step up or down at once */
+    const walk = (du: number, dv: number, m: number) => {
+      for (let i = 0; i < m / 0.05; i++) {
+        o.x += (du * Math.cos(angle) - dv * Math.sin(angle)) * 0.05;
+        o.z += (du * Math.sin(angle) + dv * Math.cos(angle)) * 0.05;
+        buildings.collide(o, 0.4, roofs.under(feet));
+        const next = Math.max(stepAt(o.x, o.z) ?? heightfield.heightAt(o.x, o.z), roofs.topAt(o.x, o.z));
+        expect(Math.abs(next - feet)).toBeLessThan(0.3); // no wall climbed at once, and no crack to fall through
+        feet = next;
+      }
+    };
+    walk(1, 0, 9);
+    const deck = massBase(CLUB_DECK, CLUB_DECK.masses.deck, heightfield) + CLUB_DECK_M;
+    expect(feet).toBeCloseTo(deck);
+    for (const [du, dv] of [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+    ]) {
+      walk(du, dv, 10);
+      expect(feet).toBeCloseTo(deck);
     }
-    expect(w - 0.5).toBeGreaterThan(5.5); // the posts' footings are half a metre wide
   });
 });
 

@@ -22,9 +22,10 @@ import { LAB_EXPERIMENTS } from '#lab/flags';
 import { BuildingIndex } from '#world/buildings';
 import { ROAD_WIDTH_M, type WorldData } from '#world/data';
 import { tallasenFurniture } from '#world/furniture/tallasen';
-import { CLUB_HOUSE, CLUB_PORTAL, GRILL_KIOSK, landmarkPoint, withLandmarks } from '#world/landmarks';
+import { CLUB_BOOTH, CLUB_DECK, CLUB_GATE, GRILL_KIOSK, landmarkPoint, withLandmarks } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { A_PLAN, A_RAIL } from '#world/tallasen';
+import { GroundCover, TALLASEN_GROUND } from '#world/tallasen-markings';
 import { TORGET_GROUND } from '#world/torget-ground';
 import raw from '../../../../data/vrigstad.json';
 
@@ -111,7 +112,7 @@ describe('where the gateways stand', () => {
     expect(Math.hypot(s.x - GALLERY_SPOT.x, s.z - GALLERY_SPOT.z)).toBeGreaterThan(GATEWAY_REACH_M + GALLERY_REACH_M);
   });
 
-  it('puts Tallåsen’s gateway in by the portal, clear of the way in, the portal, the rail, the clubhouse, the roads and the props', () => {
+  it('puts Tallåsen’s gateway in by the gates, clear of the way in, the gates, the booth, the rail, the clubhouse, the roads and the props', () => {
     const data = withLandmarks(raw as unknown as WorldData),
       s = tallasenSite(),
       back = spotBeside(s),
@@ -121,18 +122,37 @@ describe('where the gateways stand', () => {
         u: (x - A_PLAN.x) * Math.cos(A_PLAN.angle) + (z - A_PLAN.z) * Math.sin(A_PLAN.angle),
         v: (z - A_PLAN.z) * Math.cos(A_PLAN.angle) - (x - A_PLAN.x) * Math.sin(A_PLAN.angle),
       });
-    const portal = landmarkPoint(CLUB_HOUSE, CLUB_PORTAL.u, CLUB_PORTAL.v);
-    for (const e of [-1, 1]) {
-      const post = landmarkPoint(CLUB_HOUSE, CLUB_PORTAL.u + (e * CLUB_PORTAL.w) / 2, CLUB_PORTAL.v);
-      expect(clearOf(post.x, post.z, 2)).toBe(true);
+    // the gates' posts and the booth's corners
+    const { u0, u1, v0, v1 } = CLUB_BOOTH;
+    for (const [u, v] of [
+      [CLUB_GATE.u0, v0],
+      [CLUB_GATE.u0, v1],
+      [CLUB_GATE.u1, v0],
+      [CLUB_GATE.u1, v1],
+      [u0, v0],
+      [u0, v1],
+      [u1, v0],
+      [u1, v1],
+    ]) {
+      const p = landmarkPoint(CLUB_DECK, u, v);
+      expect(clearOf(p.x, p.z, 2)).toBe(true);
     }
-    expect(Math.hypot(s.x - portal.x, s.z - portal.z)).toBeLessThan(25); // in sight as you come in through it
-    const at = inA(s.x, s.z),
-      way = inA(portal.x, portal.z);
-    expect(at.u - GATEWAY_REACH_M).toBeGreaterThan(way.u + 1.7 + 2); // off the gravel, 3.4 m wide
-    expect(at.u - way.u).toBeLessThan(10); // its ring shows from 14 m (RING_SHOW_M), fading from 10: in sight from the gravel
-    expect(at.v).toBeGreaterThan(way.v); // inside the portal
-    // well north of the rail, so a car turning off the gravel for the gap by the way in has room
+    const gate = landmarkPoint(CLUB_DECK, (CLUB_GATE.u0 + CLUB_GATE.u1) / 2, (v0 + v1) / 2),
+      at = inA(s.x, s.z);
+    expect(Math.hypot(s.x - gate.x, s.z - gate.z)).toBeLessThan(14); // its ring shows from 14 m (RING_SHOW_M): in sight through the gates
+    expect(at.v).toBeGreaterThan(inA(gate.x, gate.z).v); // inside them
+    // off the asphalt the cars come in on, but near enough to it for its ring to show from it
+    const offAsphalt = Math.min(
+      ...TALLASEN_GROUND.filter(g => g.cover === GroundCover.ASPHALT).flatMap(({ p, widthM }) =>
+        Array.from(
+          { length: p.length / 2 - 1 },
+          (_, i) => segmentDistance(s.x, s.z, p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3]) - widthM / 2,
+        ),
+      ),
+    );
+    expect(offAsphalt).toBeGreaterThan(GATEWAY_REACH_M + 2);
+    expect(offAsphalt).toBeLessThan(10);
+    // well north of the rail, so a car turning off the asphalt for the gap by the way in has room
     expect(at.v + GATEWAY_REACH_M).toBeLessThan(-A_RAIL.v - 8);
     // the way back faces the ring and stands on clear grass too
     expect(Math.hypot(back.x - s.x, back.z - s.z)).toBeCloseTo(GATEWAY_BACK_M);

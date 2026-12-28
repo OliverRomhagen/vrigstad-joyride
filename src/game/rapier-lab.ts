@@ -34,9 +34,11 @@ const PROP_MASS_KG: Partial<Record<FurnitureKind, number>> = {
   'small-goal': 60,
   'corner-flag': 2,
   'team-shelter': 280,
-  'pitch-rail': 25,
+  'pitch-rail': 200, // a granite post and its pipe
+  'rail-post': 190,
   'tennis-net': 45,
   'court-fence': 35,
+  'ad-board': 18,
 };
 /** a fence's panel between two posts, by its kind (kg): pickets on two rails, close boards, or chain-link and its top rail */
 const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {

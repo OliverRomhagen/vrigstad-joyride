@@ -361,7 +361,7 @@ test.describe('game (index.html)', () => {
     expect(f.byKind['football-goal']).toBeGreaterThanOrEqual(4); // Tallåsen's A- and B-plan (#2530)
     expect(f.bySource.osm + f.bySource.override + f.bySource.procedural).toBe(f.total);
     expect(f.meshes).toBeGreaterThan(0);
-    expect(f.meshes).toBeLessThanOrEqual(27 * 49); // per 400 m cell at most one per model (25, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
+    expect(f.meshes).toBeLessThanOrEqual(35 * 49); // per 400 m cell at most one per model (33, FurnitureModelId; raise this with the next model) and per lamp glass (2), and the 2600 × 2350 m world spans 7 × 7 cells from the origin (x and z each from cell −3 to 3)
     expect(f.debug).toBe(true);
     // every house that fronts a street has a plot (#401), most a driveway, and some edges are closed; the boundaries
     // and the paving are built after the first frame

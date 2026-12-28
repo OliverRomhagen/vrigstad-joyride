@@ -4,7 +4,17 @@ import { LandUse } from '#world/data';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { pointInPolygon } from '#world/polygon';
 import { makeRnd } from '#world/random';
-import { B_PLAN, BOULES, C_PLAN, FOOTBALL_PITCHES, type PitchFrame, pitchPoint, TENNIS_COURT } from '#world/tallasen';
+import {
+  A_PLAN,
+  A_RAIL,
+  B_PLAN,
+  BOULES,
+  C_PLAN,
+  FOOTBALL_PITCHES,
+  type PitchFrame,
+  pitchPoint,
+  TENNIS_COURT,
+} from '#world/tallasen';
 import {
   ELEVEN_A_SIDE,
   footballLines,
@@ -22,6 +32,14 @@ const world = raw as unknown as WorldData;
 /** a pitch at the origin, square to the axes, so its lines are in metres from its middle */
 const straight: PitchFrame = { x: 0, z: 0, angle: 0, widthM: 66, lengthM: 105 };
 const points = ({ p }: GroundStrip) => p.flatMap((x, i) => (i % 2 ? [] : [[x, p[i + 1]]]));
+/** whether (x, z) is on a strip, `insetM` in from its sides */
+const covers = ({ p, widthM }: GroundStrip, x: number, z: number, insetM = 0) =>
+  Array.from({ length: p.length / 2 - 1 }, (_, i) => p.slice(2 * i, 2 * i + 4)).some(([ax, az, bx, bz]) => {
+    const len = Math.hypot(bx - ax, bz - az),
+      along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / len,
+      off = Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / len;
+    return along > 0 && along < len && off < widthM / 2 - insetM;
+  });
 const corners = (f: PitchFrame) =>
   [
     [-1, -1],
@@ -96,18 +114,35 @@ describe('Tallåsen on the map', () => {
       ),
       spots = treeSpots({ ...world, l: woods }, makeRnd(1), { squareMetresPerTry: 10, minScale: 1, scaleSpread: 0 });
     expect(spots.length).toBeGreaterThan(300);
-    for (const strip of TALLASEN_GROUND) {
-      const [ax, az, bx, bz] = strip.p,
-        len = Math.hypot(bx - ax, bz - az),
-        [tx, tz] = [(bx - ax) / len, (bz - az) / len];
-      for (let i = 0; i < spots.length; i += 3) {
-        const dx = spots[i] - ax,
-          dz = spots[i + 1] - az,
-          along = dx * tx + dz * tz,
-          on = along > 0 && along < len && Math.abs(dx * tz - dz * tx) < strip.widthM / 2;
-        expect(on, `a tree at ${spots[i]}, ${spots[i + 1]} on the ${strip.cover}`).toBe(false);
-      }
+    for (let i = 0; i < spots.length; i += 3) {
+      const under = TALLASEN_GROUND.find(strip => covers(strip, spots[i], spots[i + 1]));
+      expect(under?.cover, `a tree at ${spots[i]}, ${spots[i + 1]}`).toBeUndefined();
     }
+  });
+
+  it('has asphalt up to the rail and along the clubhouse, under neither it, the cabin nor the pitches', () => {
+    const asphalt = TALLASEN_GROUND.filter(s => s.cover === GroundCover.ASPHALT),
+      isLaid = (x: number, z: number) => asphalt.some(s => covers(s, x, z, 0.01));
+    for (let v = -76; v < 20; v += 2) {
+      const path = pitchPoint(A_PLAN, -A_RAIL.u - 0.8, v), // where the benches stand
+        grass = pitchPoint(A_PLAN, -A_RAIL.u + 0.1, v);
+      expect(isLaid(path.x, path.z)).toBe(true);
+      expect(isLaid(grass.x, grass.z)).toBe(false);
+    }
+    // the map's outlines of the clubhouse's two parts and the cabin
+    for (const [x, z] of [
+      [435.9, 229],
+      [437.7, 214.7],
+      [421.9, 230.2],
+    ]) {
+      const p = world.b.find(b => pointInPolygon(b.p, x, z))!.p;
+      for (let i = 0; i < p.length; i += 2)
+        for (let t = 0; t < 1; t += 0.1) {
+          const j = (i + 2) % p.length;
+          expect(isLaid(p[i] + t * (p[j] - p[i]), p[i + 1] + t * (p[j + 1] - p[i + 1]))).toBe(false);
+        }
+    }
+    for (const { x, z } of corners(C_PLAN)) expect(isLaid(x, z)).toBe(false);
   });
 });
 

@@ -172,8 +172,8 @@ export function skjutbananSite(): GatewaySite {
 }
 
 /**
- * Tallåsen's gateway, in the A-plan's frame (m): just in through the portal from Industrigatan, on the open grass east
- * of the gravel way in, near enough to it for its ring to show as you walk in, and well north of the rail's gap.
+ * Tallåsen's gateway, in the A-plan's frame (m): just in through the gates from Industrigatan, on the open grass east
+ * of the asphalt way in, near enough to it for its ring to show as you walk in, and well north of the rail's gap.
  */
 const TALLASEN_GATEWAY_AT = { u: -31, v: -70 } as const;
 
