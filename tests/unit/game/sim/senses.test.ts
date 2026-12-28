@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type ClearLine,
   MUFFLE_FLOOR,
+  MUFFLE_TESTS_MAX,
   muffledReachM,
   NOISE_HOLD_S,
   NOISE_RADIUS_M,
@@ -328,6 +329,23 @@ describe('Noises over time', () => {
     expect(asked).toBe(0);
     noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard);
     expect(asked).toBe(1);
+  });
+
+  it('counts houses at most MUFFLE_TESTS_MAX times a step, and hears the rest as in the open', () => {
+    let asked = 0;
+    const noises = new Noises(() => {
+      asked++;
+      return 9;
+    });
+    shot(noises);
+    for (let i = 1; i < MUFFLE_TESTS_MAX; i++) noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard);
+    expect(noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard)).toBe(false); // the last one counted: muffled
+    expect(noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard)).toBe(true); // over the cap: in the open
+    expect(heard.houses).toBe(0);
+    expect(asked).toBe(MUFFLE_TESTS_MAX);
+    noises.step(0);
+    noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard);
+    expect(asked).toBe(MUFFLE_TESTS_MAX + 1); // a new step, a new budget
   });
 });
 

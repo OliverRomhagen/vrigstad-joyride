@@ -179,7 +179,9 @@ export function visibleShare(
   }
   const d = Math.sqrt(d2);
   if (d <= eye.clearM) {
-    // nearer than the viewer's own body reaches, touching it: no ray to cast, but a hidden target stays hidden
+    // nearer than the viewer's own body reaches, touching it: no ray to cast, but a hidden target stays hidden. So a
+    // wall between a viewer and someone this near hides nothing (a police car's 3 m, a person's 0.4 m): a ray from the
+    // eye would start inside the viewer's own body or car, which the cast meets first
     const by = target.baseY + SIGHT_POINTS[target.pose][0]!.heightM;
     return clearLine(target.x, by, target.z, target.x, by, target.z) ? 1 : 0;
   }
@@ -238,6 +240,12 @@ const MUFFLE_PER_HOUSE = 0.5;
 export const MUFFLE_FLOOR = 0.3;
 // houses past this many muffle no more (MUFFLE_PER_HOUSE^2 = 0.25 is under the floor), so the count stops there
 const MUFFLE_HOUSES_MAX = 2;
+/**
+ * how many house counts (`Muffle`) all listeners together make in one step (docs/plans/senses.md, "Cost"): past it, a
+ * noise within its open reach is heard as in the open, so a crowd of listeners can't stall a step. Far over what the
+ * police and the debug view ask for today
+ */
+export const MUFFLE_TESTS_MAX = 64;
 
 /**
  * Who made a noise, so a listener can leave out its own (a police car its siren, a dog its bark). The game has no entity
@@ -296,6 +304,7 @@ export class Noises {
   private filled = 0;
   private nowS = 0;
   private lastSerial = 0;
+  private mufflesLeft = MUFFLE_TESTS_MAX;
 
   constructor(private readonly muffle: Muffle | null = null) {}
 
@@ -373,6 +382,7 @@ export class Noises {
   /** Moves the buffer's time on by `dt` (s), once a step, and lets go of noises older than `NOISE_HOLD_S`. */
   step(dt: number): void {
     this.nowS += dt;
+    this.mufflesLeft = MUFFLE_TESTS_MAX;
     for (let i = 0; i < this.filled; ) {
       if (this.nowS - this.slots[i]!.raisedAtS <= NOISE_HOLD_S) {
         i++;
@@ -398,7 +408,7 @@ export class Noises {
    * `NoiseSource.NONE` to hear all). The clearest, the one it stands furthest inside the reach of, is written into
    * `out`: not the loudest, so a sprint 2 m away (8 m inside) beats a siren 75 m away (5 m inside), as the near one is
    * the surer lead. When none is heard, `out` is left as it was. Houses are counted only for a noise within its open
-   * reach, so the cost stays with the noises near enough to matter.
+   * reach, so the cost stays with the noises near enough to matter, and at most `MUFFLE_TESTS_MAX` times a step.
    */
   clearestHeard(x: number, z: number, hearScale: number, ignoreId: number, out: HeardNoise, after = 0): boolean {
     let heard = false;
@@ -411,7 +421,7 @@ export class Noises {
         d2 = dx * dx + dz * dz;
       if (d2 > openM * openM) continue;
       const d = Math.sqrt(d2),
-        houses = this.muffle ? this.muffle(x, z, n.x, n.z, MUFFLE_HOUSES_MAX) : 0,
+        houses = this.muffle && this.mufflesLeft-- > 0 ? this.muffle(x, z, n.x, n.z, MUFFLE_HOUSES_MAX) : 0,
         marginM = muffledReachM(openM, houses) - d;
       if (marginM < 0 || (heard && marginM <= out.marginM)) continue;
       heard = true;
