@@ -13,12 +13,16 @@ it('times a toast with no time of its own, or a time of 0, by its length', () =>
   expect(toastSecsFor('x'.repeat(60), 0)).toBe(5);
 });
 
-it('keeps a short toast’s own time, however quick', () => {
-  expect(toastSecsFor('Tre…', 0.95)).toBe(0.95); // the range's count
-  expect(toastSecsFor('Skrap, skrap, skrap…', 1.5)).toBe(1.5);
-  expect(toastSecsFor('Du siktar på Lasse…', 0.4)).toBe(0.4); // hot potato's aim, for what's left of the hold
-  expect(toastSecsFor('x'.repeat(37), 2)).toBe(2); // read within the 3.5 s a toast with no time gets
+it('keeps a short toast with a quicker time of its own up long enough to read', () => {
+  expect(toastSecsFor('Tre…', 0.95)).toBeCloseTo(1 + 4 / 15); // the range's count, replaced by its next word anyway
+  expect(toastSecsFor('Skicka vidare innan dä smäller!', 2)).toBeCloseTo(1 + 31 / 15); // hot potato's start, was 2 s
+  expect(toastSecsFor('Du siktar på Lasse…', 0.4)).toBeCloseTo(1 + 19 / 15); // hot potato's aim, replaced by the throw
+  expect(toastSecsFor('x'.repeat(37), 2)).toBeCloseTo(1 + 37 / 15);
+});
+
+it('keeps a toast’s own time when it is longer than the time to read it', () => {
   expect(toastSecsFor('Kort.', 8)).toBe(8);
+  expect(toastSecsFor('Tre…', 2)).toBe(2);
 });
 
 it('keeps a long toast with a short time of its own up long enough to read, up to 8 s', () => {
