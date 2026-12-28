@@ -567,7 +567,7 @@ trackMesh.castShadow = trackMesh.receiveShadow = true;
 (trackMesh.material as THREE.Material).shadowSide = THREE.FrontSide;   // only the top faces go into the shadow map: both faces of a double-sided sheet would shadow itself
 scene.add(trackMesh);
 // Tallåsen's pitches, courts, gravel and asphalt, and the lines on them (#2530)
-for (const [strips, layer] of [[TALLASEN_GROUND, { liftM: 0.03, order: 1 }], [TALLASEN_MARKINGS, { liftM: 0.045, order: 2 }]] as const) scene.add(groundStripMesh(strips, (x, z) => heightfield.heightAt(x, z), layer));
+for (const [strips, layer] of [[TALLASEN_GROUND, { liftM: 0.03, order: 1 }], [TALLASEN_MARKINGS, { liftM: 0.045, order: 2 }]] as const) scene.add(groundStripMesh(strips, heightfield, layer));
 let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable height, built further down once the buildings and trees are known
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down

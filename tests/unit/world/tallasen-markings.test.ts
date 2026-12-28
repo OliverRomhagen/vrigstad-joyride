@@ -147,14 +147,31 @@ describe('Tallåsen on the map', () => {
 });
 
 describe('groundStripMesh', () => {
-  it('faces up, lies on the slope and squares off its corners', () => {
+  it('shades like the ground, lies on the slope and squares off its corners', () => {
     const slope = (x: number, z: number) => 0.03 * x - 0.02 * z,
-      mesh = groundStripMesh(footballLines(B_PLAN, ELEVEN_A_SIDE), slope, { liftM: 0.05, order: 1 }),
+      // the ground's own up vector, bent a little by place so a normal worked out from the strip's triangles can't match it
+      normalAt = <T extends { x: number; y: number; z: number }>(x: number, _z: number, out: T) => {
+        const nx = -0.03 + 0.001 * Math.sin(x),
+          nz = 0.02,
+          len = Math.hypot(nx, 1, nz);
+        out.x = nx / len;
+        out.y = 1 / len;
+        out.z = nz / len;
+        return out;
+      },
+      mesh = groundStripMesh(
+        footballLines(B_PLAN, ELEVEN_A_SIDE),
+        { heightAt: slope, normalAt },
+        { liftM: 0.05, order: 1 },
+      ),
       at = mesh.geometry.getAttribute('position'),
       up = mesh.geometry.getAttribute('normal');
     for (let i = 0; i < at.count; i++) {
       expect(at.getY(i)).toBeCloseTo(slope(at.getX(i), at.getZ(i)) + 0.05, 3);
-      expect(up.getY(i)).toBeGreaterThan(0.9);
+      const ground = normalAt(at.getX(i), at.getZ(i), { x: 0, y: 0, z: 0 });
+      expect(up.getX(i)).toBeCloseTo(ground.x, 5);
+      expect(up.getY(i)).toBeCloseTo(ground.y, 5);
+      expect(up.getZ(i)).toBeCloseTo(ground.z, 5);
     }
     // the first line is the pitch's edge: its outer side reaches the corners exactly
     const [corner] = corners(B_PLAN);

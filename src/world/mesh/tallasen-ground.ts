@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Heightfield } from '#world/heightfield';
 import { COVER_COLOUR, type GroundStrip } from '#world/tallasen-markings';
 import { col } from '#world/three-legacy';
 
@@ -7,15 +8,19 @@ const PIECE_M = 2.5;
 
 /**
  * Tallåsen's ground or its markings as one vertex-coloured mesh, each strip draped `liftM` over the ground and its
- * corners mitred. Adds nothing to a scene. `order` is what lies on what: a higher one is drawn over a lower one.
+ * corners mitred. It takes the terrain's own normals, not its triangles', so under the cel-shaded bands its edges shade
+ * like the grass around them. Adds nothing to a scene. `order` is what lies on what: a higher one is drawn over a
+ * lower one.
  */
 export function groundStripMesh(
   strips: readonly GroundStrip[],
-  heightAt: (x: number, z: number) => number,
+  ground: Pick<Heightfield, 'heightAt' | 'normalAt'>,
   { liftM, order }: { liftM: number; order: number },
 ) {
-  const positions: number[] = [],
+  const up = { x: 0, y: 1, z: 0 },
+    positions: number[] = [],
     colors: number[] = [],
+    normals: number[] = [],
     indices: number[] = [];
   for (const strip of strips) {
     const { r, g, b } = col(COVER_COLOUR[strip.cover]),
@@ -33,7 +38,9 @@ export function groundStripMesh(
         const o = strip.widthM * (j / (cols - 1) - 0.5),
           px = x + (o * (a[0] + c[0])) / mitre,
           pz = z + (o * (a[1] + c[1])) / mitre;
-        positions.push(px, heightAt(px, pz) + liftM, pz);
+        positions.push(px, ground.heightAt(px, pz) + liftM, pz);
+        ground.normalAt(px, pz, up);
+        normals.push(up.x, up.y, up.z);
         colors.push(r, g, b);
       }
     });
@@ -47,8 +54,8 @@ export function groundStripMesh(
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
   const mesh = new THREE.Mesh(
     geometry,
     new THREE.MeshLambertMaterial({
