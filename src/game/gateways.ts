@@ -17,6 +17,8 @@ const SOURCE: CallSource = 'input';
 export const SEEN_KEY = 'gateway-labs-seen';
 /** the notice's menu kind, which the menu plate reports */
 const NOTICE = 'gateway';
+/** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
+const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
@@ -53,6 +55,8 @@ export class Gateways {
   private readonly g: GatewaysDeps;
   private active: GatewaySite | null = null;
   private pending: GatewaySite | null;
+  /** where you stood when the pending way in was asked for (null after a reload until the game starts) */
+  private pendingAt: { x: number; z: number } | null = null;
   /** how many times each gateway's lines have been said, so each comes in turn */
   private readonly said = new Map<string, number>();
   /** a lab gateway's reload is on its way: the plate says so until the page goes */
@@ -140,22 +144,38 @@ export class Gateways {
     if (caught) this.g.toast(s.gateway.saysEnded, 3);
   }
 
-  /** A few times a second: a lab gateway's way in, once the page is back from its reload and the lab's code is in. */
+  /**
+   * A few times a second: a lab gateway's way in, once the page is back from its reload and the lab's code is in, or
+   * once its notice has closed. Dropped if you walked off from where it was asked for meanwhile.
+   */
   update() {
     const s = this.pending,
       lab = s?.gateway.lab;
-    if (!s || !this.g.game.started || (lab && !this.g.labLoaded(lab))) return;
-    this.pending = null;
+    if (!s || !this.g.game.started) return;
+    const { player } = this.g;
+    // where it was asked for, or after a reload, where you start: the way in runs wherever that is
+    this.pendingAt ??= { x: player.x, z: player.z };
+    const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
+    if (!left && lab && !this.g.labLoaded(lab)) return;
+    this.pending = this.pendingAt = null;
     this.g.forgetPending();
+    if (left) return; // walked off while the lab's code was on its way: not sent back to the gateway
     this.markSeen(lab);
     this.enter(s);
   }
 
   private open(s: GatewaySite) {
     if (this.reloading) return this.sayReloading();
+    if (this.pending === s) return; // already on its way in, at the next update: no second notice over it
     const { gateway } = s,
       { lab } = gateway;
-    if (!lab || (this.g.labOn(lab) && this.seen().includes(lab))) return this.enter(s);
+    if (!lab) return this.enter(s);
+    if (this.g.labOn(lab) && this.seen().includes(lab)) {
+      // its code may still be on its way: entered by the next update once it is in, as after a reload
+      if (!this.g.labLoaded(lab)) this.wait(s);
+      else this.enter(s);
+      return;
+    }
     const reloads = !this.g.labOn(lab);
     this.g.openMenu(
       NOTICE,
@@ -167,8 +187,9 @@ export class Gateways {
       k => {
         if (k !== MenuKey.OK) return;
         if (!reloads) {
-          this.markSeen(lab);
-          this.enter(s);
+          // entered by the next update, as the menu plate closes this notice only after its pick: a screen the mode
+          // opens (rc setup) would be refused while it is open
+          this.wait(s);
           return;
         }
         this.reloading = true;
@@ -181,6 +202,12 @@ export class Gateways {
           ? ' The page loads again to switch it on: you start here, on foot, and your car, money and stars start over.'
           : ''),
     );
+  }
+
+  // a way in for the next update to run, from where you stand now
+  private wait(s: GatewaySite) {
+    this.pending = s;
+    this.pendingAt = { x: this.g.player.x, z: this.g.player.z };
   }
 
   // nothing to press: Esc or E closes it, and E at the gateway brings it back rather than a second reload

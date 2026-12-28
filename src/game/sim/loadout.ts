@@ -16,7 +16,8 @@ const HANDS: Loadout = { weapon: null, ammo: null };
 /**
  * The wheel's slots, clockwise from the top. The same weapon can sit in two slots with different ammo, so a slot
  * stands for picking a weapon and its ammo at once; its slots sit side by side, so they read as one weapon with two
- * ammos. Nine fit a ring a thumb can point at; the slots of weapons you don't own are left out (ownedSlots).
+ * ammos. Ten fit a ring a thumb can point at, one for each number key (1 to 9, then 0); the slots of weapons you don't
+ * own are left out (ownedSlots).
  */
 export const DEFAULT_SLOTS: readonly Loadout[] = [
   HANDS,
@@ -24,6 +25,7 @@ export const DEFAULT_SLOTS: readonly Loadout[] = [
   { weapon: WeaponId.PICKADOLL, ammo: AmmoId.DANS },
   { weapon: WeaponId.HAGELBOSSA, ammo: AmmoId.PANG },
   { weapon: WeaponId.HAGELBOSSA, ammo: AmmoId.GEGGA },
+  { weapon: WeaponId.REPAN, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.MINIGUN, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.ALGSTUDSARE, ammo: AmmoId.GEGGA },
   { weapon: WeaponId.GRANAT, ammo: AmmoId.PANG },
