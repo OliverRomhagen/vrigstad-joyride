@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { noteDeviceLost, REPEAT_LOSS_MS, searchAfterLoss } from '#game/render/device-loss';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { noteDeviceLost, REPEAT_LOSS_MS, reloadAfterLoss, searchAfterLoss } from '#game/render/device-loss';
+import { GpuBackend } from '#game/render/gpu-backend';
+import type { WebGPUStart } from '#game/render/webgpu-renderer';
 
 function tabStore() {
   const items = new Map<string, string>();
@@ -56,5 +58,75 @@ describe('a lost WebGPU device', () => {
     expect(searchAfterLoss('?dev', blocked)).toBe('?dev');
     noteDeviceLost(null, 0);
     expect(searchAfterLoss('?dev', null)).toBe('?dev');
+  });
+});
+
+describe('reloading after a lost WebGPU device', () => {
+  const canvas = { addEventListener: () => {} } as unknown as HTMLCanvasElement;
+  let visibilityState: DocumentVisibilityState;
+  let shown: (() => void) | null;
+  let reload: ReturnType<typeof vi.fn>;
+  type LostHandler = Parameters<WebGPUStart['whenLost']>[0];
+  const lostDevice: Parameters<LostHandler>[0] = { api: 'WebGPU', message: 'lost', reason: null, originalEvent: null };
+  let lose: LostHandler | null;
+  const gpu = (backend: GpuBackend): Pick<WebGPUStart, 'backend' | 'whenLost'> => ({
+    backend,
+    whenLost: lost => {
+      lose = lost;
+    },
+  });
+
+  beforeEach(() => {
+    visibilityState = 'hidden';
+    shown = null;
+    lose = null;
+    reload = vi.fn();
+    vi.stubGlobal('document', {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: (type: string, listener: () => void) => {
+        if (type === 'visibilitychange') shown = listener;
+      },
+    });
+    vi.stubGlobal('location', { reload });
+    vi.useFakeTimers();
+    vi.setSystemTime(5000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('says so, notes the loss and reloads once the page is in view', () => {
+    const store = tabStore();
+    const showLost = vi.fn();
+    reloadAfterLoss(canvas, gpu(GpuBackend.WEBGPU), showLost, store);
+    expect(showLost).not.toHaveBeenCalled();
+    lose?.(lostDevice);
+    expect(showLost).toHaveBeenCalledTimes(1);
+    expect(store.getItem('joyride.device-lost')).toBe('5000');
+    expect(reload).not.toHaveBeenCalled();
+    visibilityState = 'visible';
+    shown?.();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads at once when the device is lost in view, and a second loss soon after keeps the tab off WebGPU', () => {
+    const store = tabStore();
+    visibilityState = 'visible';
+    reloadAfterLoss(canvas, gpu(GpuBackend.WEBGPU), () => {}, store);
+    lose?.(lostDevice);
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(5000 + REPEAT_LOSS_MS - 1);
+    reloadAfterLoss(canvas, gpu(GpuBackend.WEBGPU), () => {}, store);
+    lose?.(lostDevice);
+    expect(searchAfterLoss('', store)).toBe('?gpu=webgl2');
+  });
+
+  it('waits for the lost context on WebGL 2 instead of watching for a lost device', () => {
+    reloadAfterLoss(canvas, gpu(GpuBackend.WEBGL2), () => {}, tabStore());
+    expect(lose).toBeNull();
   });
 });
