@@ -5,6 +5,7 @@
 // Nothing here lights the cars or the houses: no lights in the scene, no shader cost.
 import * as THREE from 'three';
 import type { StreetLamps } from '#game/street-lamps';
+import { HALO_DROP_M } from '#world/furniture/definitions';
 import { col } from '#world/three-legacy';
 import { glowDot } from './car-glow';
 
@@ -16,8 +17,6 @@ const LAMP_COLOUR = col(0xffb35c),
 const POOL_STRENGTH = 0.5;
 /** a halo's size (m), shrinking with distance */
 const HALO_M = 1.4;
-/** how far under the glass a halo's middle hangs (m): centred on the thin head, half of it would glow above it, against the sky, as if the lamp lit upwards */
-const HALO_DROP_M = 0.45;
 /** pools lie this far over the ground (m), and are drawn in front of the roads and pavements by the polygon offset */
 const POOL_LIFT_M = 0.04;
 /** the highest step a pool climbs (m): ground rising more than this beside a pool is a wall, a deck or a bank, and the
