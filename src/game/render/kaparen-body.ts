@@ -92,7 +92,7 @@ const BODY: BodyBox[] = [
   [0.34, 0.08, 0.34, 0, 1.82, -0.02, CAMO_OLIVE], // the hood,
   ...mirrored([0.04, 0.34, 0.31, 0.155, 1.64, -0.02, CAMO_OLIVE]),
   [0.34, 0.36, 0.05, 0, 1.64, -0.165, CAMO_OLIVE],
-  [0.3, 0.04, 0.05, 0, 1.8, 0.14, CAMO_DARK], // its peak
+  [0.3, 0.04, 0.05, 0, 1.805, 0.14, CAMO_DARK], // its peak, 5 mm over the hood's underside
 ];
 // an arm from the shoulder: the cape's sleeve, a fingerless glove
 const ARM: BodyBox[] = [

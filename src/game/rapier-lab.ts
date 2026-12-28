@@ -13,10 +13,12 @@ import { WET_SINK_M } from './cars';
 import { KIOSK } from './places';
 import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
+import { RangeGroundsMeshes } from './render/range-grounds';
 import { ShootingRangeMeshes } from './render/shooting-range';
 import { PhysicsWorld, type PhysicsWorldOptions, type PropSpec, type Rapier } from './sim/physics-world';
+import { RANGE_GROUND_BOXES } from './sim/range-hills';
 import { type RapierRunDeps, runRapierWorld } from './sim/rapier-run';
-import { moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
+import { groundsBlocks, moverSpecs, rangeBlocks, targetSpecs } from './sim/shooting-range';
 import { FURNITURE_IMPACT, type ImpactMember, PANEL_IMPACT } from './sim/sounds/impacts';
 import type { YardLayout } from './skroten-yard';
 
@@ -119,6 +121,8 @@ export interface RapierLabState {
   wipeBoards(): void;
   /** whether prop i is a fence panel sight passes through (a picket or chain-link one), for the line of sight */
   seeThrough(i: number): boolean;
+  /** raises the range's red flag while a round runs, or lowers it */
+  raiseFlag(up: boolean): void;
 }
 
 /** A model's size: across, front to back and up from its foot (m), from its own geometry, as a stand's width depends on its boxes. */
@@ -237,9 +241,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     sightWalls: g.sightWalls,
     decks: g.decks,
     props: specs,
-    blocks: [...rangeBlocks(g.groundAt), kioskBlock(g.heightfield)],
+    blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt), kioskBlock(g.heightfield)],
     solids: g.yard.solids,
     passable: g.yard.passable,
+    fineGround: RANGE_GROUND_BOXES, // the range's banks and the pavilion's and the cottage's pads, finer than the terrain's grid
   });
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({
@@ -288,6 +293,15 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     targets: standing,
     movers,
   });
+  // the range's grounds: the club's buildings, the banks, the screens, the banner, and the flag a round raises
+  const grounds = new RangeGroundsMeshes({
+    scene: g.scene,
+    groundAt: g.groundAt,
+    boxGeo,
+    paintMat,
+    doc: document,
+    nowS: () => performance.now() / 1000,
+  });
   const run = runRapierWorld(
     g,
     world,
@@ -295,6 +309,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     alpha => {
       draw.update(alpha);
       range.update(alpha);
+      grounds.update();
     },
     () => performance.now(),
     err => console.warn('Lab: rapier failed, and has stopped', err),
@@ -346,6 +361,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
       i >= furnitureProps &&
       i < drawnProps &&
       SEE_THROUGH_PANELS.has(g.fences.panels[panelByProp[i - furnitureProps]].kind),
+    raiseFlag: up => grounds.raiseFlag(up),
   };
 }
 
