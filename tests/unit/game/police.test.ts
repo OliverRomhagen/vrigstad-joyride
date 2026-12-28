@@ -494,7 +494,13 @@ describe('police that see you (lab heist)', () => {
   /** Broad day everywhere; the line is clear while `view.clear`. */
   function seeing() {
     const view = { clear: true };
-    const sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear };
+    const sight: WantedSight = {
+      lightAt: () => 1,
+      dark: 0,
+      clearLine: () => view.clear,
+      groundAt: () => 0,
+      targetLift: 0,
+    };
     return { ...wanted(false, 14, sight), view };
   }
   // the police car spawns at (300, 0) facing you at the origin, due west; this spot is 0.67 rad to its right, 64 m off

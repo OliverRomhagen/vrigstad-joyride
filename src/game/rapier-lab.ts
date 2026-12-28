@@ -37,6 +37,8 @@ const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
   [BoundaryKind.BOARD]: 30,
   [BoundaryKind.MESH]: 20,
 };
+/** the panels a line of sight passes through, as it does through their gaps: picket and chain-link; a board fence hides you */
+const SEE_THROUGH_PANELS: ReadonlySet<BoundaryKind> = new Set([BoundaryKind.PICKET, BoundaryKind.MESH]);
 /** a panel collides as a board this thick (m): its pickets or boards and their rails */
 const PANEL_THICK_M = 0.1;
 /**
@@ -61,6 +63,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
+  /** what only sight meets but the roofs: the hedges (PhysicsWorldOptions.sightWalls) */
+  sightWalls: PhysicsWorldOptions['sightWalls'];
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
@@ -114,6 +118,8 @@ export interface RapierLabState {
   lightBoard(k: number, on: boolean): void;
   /** takes every shot's mark off the range's boards, for a new round */
   wipeBoards(): void;
+  /** whether prop i is a fence panel sight passes through (a picket or chain-link one), for the line of sight */
+  seeThrough(i: number): boolean;
   /** raises the range's red flag while a round runs, or lowers it */
   raiseFlag(up: boolean): void;
 }
@@ -231,6 +237,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     groundAt: g.groundAt,
     waterBed: { inWater: g.inWater, sinkM: WET_SINK_M },
     railings: g.railings,
+    sightWalls: g.sightWalls,
     decks: g.decks,
     props: specs,
     blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)],
@@ -349,6 +356,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     propOf: k => targets[k] ?? -1,
     lightBoard: (k, on) => range.light(k, on),
     wipeBoards: () => range.wipe(),
+    seeThrough: i =>
+      i >= furnitureProps &&
+      i < drawnProps &&
+      SEE_THROUGH_PANELS.has(g.fences.panels[panelByProp[i - furnitureProps]].kind),
     raiseFlag: up => grounds.raiseFlag(up),
   };
 }

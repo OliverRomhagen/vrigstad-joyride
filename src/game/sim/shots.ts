@@ -39,7 +39,7 @@ export interface Weapon extends AmmoRule {
   // ones that rain on, out and down: the Ärtpuffra's twist. 0 for never
   scatterNearM: number;
   scatterInto: number;
-  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak: nobody sees where it came from
+  suppressed?: true; // a shot leaves no puff at the muzzle, and no streak, and makes no bang: nobody sees or hears where it came from
   twoHanded?: true; // a long gun or the minigun, too big for one hand: the other comes up under it while it's raised (#1077)
   hook?: true; // it fires a hook on a line, which reels you to where it catches (sim/hook.ts), not a paintball
 }
@@ -153,7 +153,7 @@ export const WEAPONS = [
     ammo: null,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
-  // a stronger scope. The same shot; slower to work its bolt, and nobody sees where the shot came from
+  // a stronger scope. The same shot; slower to work its bolt, and nobody sees or hears where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
@@ -250,6 +250,11 @@ export const WEAPONS = [
 const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
 /** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
+/**
+ * whether firing `weapon` is heard as a shot (NoiseKind.SHOT): a gun is; a throw (a grenade, caltrops), the grappling hook
+ * and a suppressed gun (Tysta Tora) make no bang
+ */
+export const heardAsShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon) && !('suppressed' in weapon);
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
 // made once, after WEAPONS's, so a shot still names its weapon by one index and every rule reads its row as before. The

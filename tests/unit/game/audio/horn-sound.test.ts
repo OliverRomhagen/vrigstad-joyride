@@ -125,4 +125,36 @@ describe('HornSound', () => {
     horn.update(volvo, false);
     expect(started.map(v => v.id)).toEqual([SOUND.HORN_VOLVO]);
   });
+
+  it('keeps being blown, but stays silent until the next press, when the player cuts its voice for another sound', () => {
+    const { started, horn } = hornOf();
+    const volvo = car();
+    horn.press(volvo);
+    started[0]!.stopped = true; // cut
+    horn.update(volvo, false);
+    horn.update(volvo, false);
+    expect(horn.isBlown).toBe(true);
+    expect(horn.isHonking).toBe(false);
+    expect(started).toHaveLength(1);
+    horn.release();
+    horn.press(volvo);
+    expect(started).toHaveLength(2);
+  });
+
+  it('is blown while H is held even when no sound plays, so the police still hear it with sound off', () => {
+    const { started, refusals, clock, horn } = hornOf();
+    const volvo = car();
+    refusals.left = 99;
+    horn.press(volvo);
+    horn.update(volvo, false);
+    expect(started).toHaveLength(0);
+    expect(horn.isHonking).toBe(false);
+    expect(horn.isBlown).toBe(true);
+    horn.release();
+    clock.s = MIN_HONK_S;
+    horn.update(volvo, false);
+    expect(horn.isBlown).toBe(false);
+    horn.press(car({ type: 'crosser', model: 'husqvarna-250cr' }));
+    expect(horn.isBlown).toBe(false);
+  });
 });
