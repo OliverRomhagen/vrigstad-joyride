@@ -77,11 +77,11 @@ export function layoutGraves(): Grave[] {
   return graves;
 }
 
-/**
- * How tall a gravestone stands as something you collide with (m): the lowest stone's top, so nothing you can't see stands
- * over one, and above a car's wheels, so a car stops at it. render/churchyard.ts draws them 0.5 to 2 m tall.
- */
-const STONE_SOLID_M = 0.5;
+/** How tall a gravestone stands over the ground (m), from its grave's `roll`: mostly 0.8 to 1.15, a low one 0.5 to 0.65, a tall one 1.5 to 2. */
+export function gravestoneHeightM(roll: number): number {
+  const part = (roll * 1000) % 1; // the third of the roll's digits, which render/churchyard.ts takes nothing else from
+  return roll < 0.28 ? 0.5 + part * 0.15 : roll > 0.94 ? 1.5 + part * 0.5 : 0.8 + part * 0.35;
+}
 
 /** What stops you in the churchyard: the wall and the gravestones. */
 export function churchyardSolids(graves: readonly Grave[]): StandingSolid[] {
@@ -99,7 +99,7 @@ export function churchyardSolids(graves: readonly Grave[]): StandingSolid[] {
     }
   const c = Math.cos(ROW_ANGLE),
     s = Math.sin(ROW_ANGLE);
-  for (const { x, z } of graves)
+  for (const { x, z, roll } of graves)
     solids.push({
       p: [
         [-1, -1],
@@ -111,7 +111,7 @@ export function churchyardSolids(graves: readonly Grave[]): StandingSolid[] {
           v = b * STONE_HALF.v;
         return [x + u * c - v * s, z + u * s + v * c];
       }),
-      heightM: STONE_SOLID_M,
+      heightM: gravestoneHeightM(roll),
     });
   return solids;
 }
