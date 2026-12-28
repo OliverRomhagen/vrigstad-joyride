@@ -5,7 +5,7 @@ import type * as THREE from 'three';
 import { extrude } from '#game/render/extrude';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { ARCH_TRACK_WIDEN_M, ARCH_TYRE_WIDEN, ARCHES } from '#game/sim/parts/body-kit';
-import { type BoltOnDesigner, BoltOnMaterial, boltOnDrawer } from './bolt-ons';
+import { type BoltOnDesigner, BoltOnMaterial, boltOnDrawer, boltOnName } from './bolt-ons';
 import type { PartDrawer, PartTarget } from './index';
 
 const FLARE_GAP_M = 0.045; // between the tyre and the flare's inside
@@ -58,9 +58,9 @@ const pivotOf = (root: THREE.Object3D, name: string) => {
 export const ARCHES_DRAWER: PartDrawer = {
   apply(target: PartTarget, id) {
     FLARES.apply(target, id);
-    // the flares hang on the body, which the suspension drops while the wheels stay: raised by the drop, they stay round the
-    // tyre at every ride height (#1991). Every part change comes here, a new ride height too, whether or not the arches changed
-    const flares = target.body?.getObjectByName(`bolt_on_${ARCHES.WIDE}`);
+    // the flares hang on the body, in the sprung group the suspension drops while the wheels stay: raised by the drop, they stay
+    // round the tyre at every ride height (#1991). Every part change comes here, a new ride height too, whether or not the arches changed
+    const flares = target.body?.getObjectByName(boltOnName(ARCHES.WIDE));
     if (flares) flares.position.y = -target.rideOffsetM;
     for (const name of WHEEL_NODES) {
       const found = pivotOf(target.root, name);
