@@ -121,7 +121,7 @@ the deed.
 |---|---|---|
 | Taking a parked car | seen | 6 s |
 | Knocking someone down | seen, or heard as a crash (40 m) | 3 s |
-| A shot | heard far (60 m today), muffled by houses; seen too. Tysta Tora's, suppressed, is never heard | 3 s |
+| A shot | heard far (60 m today), muffled by houses; seen too. Tysta Tora's, suppressed, is only seen | 3 s |
 | Taking a car from its driver, a crew's car, ramming the police | as today: always a star, the victim or the police are the witness | – |
 
 Each call gives one star; a second deed gives the next. A police car that sees a deed calls at once. That is a change:
@@ -223,6 +223,9 @@ As planned, but for these:
   runs them from you, and keeps a caller from being removed. Nerve and the call's spread come from the witnesses' own
   stream (seed 34). Nerve fails for 10% of a theft's witnesses, 30% of a knock-down's, 50% of a shot's: first guesses.
 - **The theft** asks once you sit in the car, as the car's own body would hide you from anyone across it before.
+- **A shot** is a deed for every gun fired (`firesShot`), not for a throw or the hook. It is raised once a shot, apart
+  from its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
+  so only someone who sees it is a witness. A shot both seen and heard is still one deed.
 - **The police see** under `witnesses` as under `heist`, so a call can send them to the deed's spot: a playtest of
   witnesses is also one of police sight in the chase. Compare it with `?lab=heist`, which changes the chase alone.
 - **Not yet**: the heist's patrols as witnesses, traffic's drivers, a knock-down's victim as a witness, the shouts

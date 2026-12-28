@@ -66,6 +66,15 @@ describe('sensing a deed', () => {
     expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 50), 1, open, noHouses)).toBe(Sensing.HEARD);
   });
 
+  it('hears no silent shot (a suppressed gun) behind its back, yet sees one in front of it', () => {
+    expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 50), 1, open, noHouses, false)).toBe(
+      Sensing.NOTHING,
+    );
+    expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, -20), 1, open, noHouses, false)).toBe(
+      Sensing.SAW,
+    );
+  });
+
   it('hears a shot past one house only within half its reach', () => {
     const oneHouse = () => 1;
     expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 25), 1, walled, oneHouse)).toBe(Sensing.HEARD);
@@ -90,6 +99,7 @@ describe('sensing a deed', () => {
   it('reaches as far as sight for a theft, and as far as the shot carries for a shot', () => {
     expect(senseReachM(walker, DeedKind.CAR_TAKEN)).toBe(35);
     expect(senseReachM(walker, DeedKind.SHOT)).toBe(60);
+    expect(senseReachM(walker, DeedKind.SHOT, false)).toBe(35); // a silent shot: only as far as sight
   });
 });
 

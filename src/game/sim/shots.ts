@@ -244,11 +244,10 @@ export const WEAPONS = [
 const HOMING_BY_WEAPON: readonly (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
 /** whether the shots of the weapon at `weapon` in WEAPONS home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
-/**
- * whether firing `weapon` is heard as a shot (NoiseKind.SHOT): a gun is; a throw (a grenade, caltrops), the grappling hook
- * and a suppressed gun (Tysta Tora) make no bang
- */
-export const heardAsShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon) && !('suppressed' in weapon);
+/** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
+export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
+/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for a suppressed one (Tysta Tora) */
+export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
 
 export const GRAVITY_MS2 = 9.8;
 // a scatter: a shot splits into smaller ones near a target, or at the top of a lob, and they rain on from there

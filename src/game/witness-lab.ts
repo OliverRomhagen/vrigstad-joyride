@@ -155,15 +155,17 @@ export class WitnessLab {
 
   /**
    * You did a deed of `kind` where you stand: the police and the people near sense it now. True when anyone saw or heard
-   * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S.
+   * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S. `heard` false makes
+   * this one silent, though its kind makes a noise: a suppressed gun's shot is a crime only for whoever sees it.
    */
-  deed(kind: DeedKind): boolean {
+  deed(kind: DeedKind, heard = true): boolean {
     const g = this.g,
       you = g.you(_you),
       { deed, fresh } = this.deeds.raise(kind, you);
     if (fresh) this.counts.deeds++;
-    else if (this.deeds.timeS - deed.judgedAtS < REJUDGE_S) return deed.witnessed;
+    else if (this.deeds.timeS - deed.judgedAtS < REJUDGE_S && (deed.judgedHeard || !heard)) return deed.witnessed;
     deed.judgedAtS = this.deeds.timeS;
+    deed.judgedHeard = heard;
     const light = g.lightAt(you.x, you.z),
       counts = this.counts;
     counts.lastSaw = counts.lastHeard = 0;
@@ -178,11 +180,11 @@ export class WitnessLab {
     }
     if (deed.called) return deed.witnessed;
     let shouted = false;
-    for (const n of this.nearby(kind, you)) {
+    for (const n of this.nearby(kind, you, heard)) {
       if (n.witness?.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue; // already saw it
       this.line = g.clearLineFrom(n);
       fillEye(_eye, PEDESTRIAN, n.x, n.z, n.h, g.groundAt(n.x, n.z));
-      const sensed = senseDeed(_eye, PEDESTRIAN, kind, you, light, this.budgeted, this.housesUpTo2);
+      const sensed = senseDeed(_eye, PEDESTRIAN, kind, you, light, this.budgeted, this.housesUpTo2, heard);
       if (sensed === Sensing.NOTHING) continue;
       deed.witnessed = true;
       n.witness ??= newWitness(); // made the first time, reused after
@@ -220,10 +222,10 @@ export class WitnessLab {
     return false;
   }
 
-  /** The people who could sense a deed of `kind` done by `you`, nearest first, into `near`. */
-  private nearby(kind: DeedKind, you: SightTarget): readonly Npc[] {
+  /** The people who could sense a deed of `kind` done by `you`, nearest first, into `near`; `heard` as deed's. */
+  private nearby(kind: DeedKind, you: SightTarget, heard: boolean): readonly Npc[] {
     const { near, nearD2 } = this,
-      reach = senseReachM(PEDESTRIAN, kind);
+      reach = senseReachM(PEDESTRIAN, kind, heard);
     near.length = 0;
     nearD2.clear();
     for (const n of this.g.crowd.npcs) {

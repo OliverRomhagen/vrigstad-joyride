@@ -114,6 +114,49 @@ describe('the witnesses lab', () => {
     expect(n.witness?.mode).toBe(WitnessMode.SAW);
   });
 
+  it('a silent shot (a suppressed gun) seen from across the street is a crime: a shout, then a star', () => {
+    const w = world([person(0, -20, Math.PI)]); // 20 m north of you, looking south at you
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
+    expect(w.lab.state.lastSaw).toBe(1);
+    expect(w.shouts).toHaveLength(1);
+    w.run(15);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('a silent shot behind their back, out of their view, is noticed by nobody', () => {
+    const n = person(0, -20, 0), // looking north, away from you, near enough to hear a loud one
+      w = world([n], [], () => false);
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
+    expect(n.witness).toBeUndefined();
+    w.run(15);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('a loud shot they only hear still counts: it alarms them', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false);
+    expect(w.lab.deed(DeedKind.SHOT)).toBe(true);
+    expect(w.lab.state.lastHeard).toBe(1);
+    expect(n.witness?.mode).toBe(WitnessMode.ALARMED);
+  });
+
+  it('a police car sees a silent shot done in front of it', () => {
+    const w = world([], [policeCar(0, 30, 0)]); // 30 m south of you, facing north at you
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
+    expect(w.lab.state.lastPolice).toBe(true);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('a loud shot just after a silent one is asked again at once, so it is heard; still one deed', () => {
+    const n = person(0, -20, 0), // looking away: hears a loud shot only
+      w = world([n], [], () => false);
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
+    w.run(0.1);
+    expect(w.lab.deed(DeedKind.SHOT)).toBe(true);
+    expect(n.witness?.mode).toBe(WitnessMode.ALARMED);
+    expect(w.lab.state.deeds).toBe(1);
+  });
+
   it('a deed in a crowd casts at most 16 rays', () => {
     const npcs = Array.from({ length: 40 }, (_, i) => person(Math.cos(i) * 20, Math.sin(i) * 20, 0));
     const w = world(npcs, [], () => false); // everyone's view blocked: each would cast both its rays

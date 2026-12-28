@@ -126,6 +126,8 @@ export interface Deed {
   witnessed: boolean;
   /** the buffer's time when who sensed it was last asked (s): a deed going on is asked again only every `REJUDGE_S` */
   judgedAtS: number;
+  /** it was heard as well as seen when last asked: a silent shot's asking, then a loud one's, asks again at once */
+  judgedHeard: boolean;
 }
 
 /** a deed going on (a burst of shots) asks again who senses it at most this often (s): each asking casts rays */
@@ -149,6 +151,7 @@ const newDeed = (): Deed => ({
   called: false,
   witnessed: false,
   judgedAtS: Number.NEGATIVE_INFINITY,
+  judgedHeard: false,
 });
 
 /**
@@ -191,6 +194,7 @@ export class Deeds {
     d.called = false;
     d.witnessed = false;
     d.judgedAtS = Number.NEGATIVE_INFINITY;
+    d.judgedHeard = false;
     _raised.deed = d;
     _raised.fresh = true;
     return _raised;
@@ -232,7 +236,8 @@ export type Sensing = (typeof Sensing)[keyof typeof Sensing];
  * What a viewer at `eye`, of kind `spec`, makes of a deed of `kind` done by `doer`: saw it (the doer plainly seen,
  * `PLAINLY_SEEN_SHARE`), heard it (within its noise's reach, cut by `houses` between, `muffledReachM`), or nothing.
  * `light` is how lit the doer's spot is (lightAt's), `clearLine` the line-of-sight ray. Sight is asked first, so a
- * deed close enough to be seen casts no muffle count; one too far to hear and see costs no ray.
+ * deed close enough to be seen casts no muffle count; one too far to hear and see costs no ray. `heard` false makes
+ * this one silent though its kind has a noise: a suppressed gun's shot is only seen.
  */
 export function senseDeed(
   eye: Readonly<Eye>,
@@ -242,9 +247,10 @@ export function senseDeed(
   light: number,
   clearLine: ClearLine,
   houses: (ax: number, az: number, bx: number, bz: number) => number,
+  heard = true,
 ): Sensing {
   if (visibleShare(eye, spec, doer, light, clearLine) >= PLAINLY_SEEN_SHARE) return Sensing.SAW;
-  const noise = DEED_SPECS[kind].heard;
+  const noise = deedNoise(kind, heard);
   if (noise === null) return Sensing.NOTHING;
   const openM = NOISE_RADIUS_M[noise] * spec.hearScale,
     d = Math.hypot(doer.x - eye.x, doer.z - eye.z);
@@ -252,9 +258,15 @@ export function senseDeed(
   return d <= muffledReachM(openM, houses(eye.x, eye.z, doer.x, doer.z)) ? Sensing.HEARD : Sensing.NOTHING;
 }
 
-/** The farthest a kind could sense a deed of `kind` from (m): its sight by day, or the deed's noise if that carries further. */
-export function senseReachM(spec: Readonly<SenseSpec>, kind: DeedKind): number {
-  const noise = DEED_SPECS[kind].heard;
+/** the noise a deed of `kind` makes, or null when it is only seen: its kind's, unless this one is silent (`heard` false) */
+const deedNoise = (kind: DeedKind, heard: boolean): NoiseKind | null => (heard ? DEED_SPECS[kind].heard : null);
+
+/**
+ * The farthest a kind could sense a deed of `kind` from (m): its sight by day, or the deed's noise if that carries
+ * further; `heard` false for a silent one, as senseDeed's.
+ */
+export function senseReachM(spec: Readonly<SenseSpec>, kind: DeedKind, heard = true): number {
+  const noise = deedNoise(kind, heard);
   return Math.max(spec.sightM, noise === null ? 0 : NOISE_RADIUS_M[noise] * spec.hearScale);
 }
 
