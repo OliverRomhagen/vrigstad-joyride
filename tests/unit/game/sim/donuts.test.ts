@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PARK_HALF_LENGTH_M } from '#game/cars';
 import {
   DONUT,
   DONUT_LOT_ID,
@@ -100,7 +101,7 @@ describe('onDonutLot', () => {
 it('stands the raggare clear of where you drift', () => {
   const lot = data.pa.find(p => p.i === DONUT_LOT_ID)!.p;
   const { x, z } = DONUT_RAGGARE,
-    carReach = DONUT_LOT_MARGIN_M + 2.7; // half the longest car
+    carReach = DONUT_LOT_MARGIN_M + PARK_HALF_LENGTH_M; // half the longest car
   expect(onDonutLot(lot, x, z)).toBe(false);
   for (let i = 0; i < lot.length; i += 2) {
     const j = (i + 2) % lot.length;
