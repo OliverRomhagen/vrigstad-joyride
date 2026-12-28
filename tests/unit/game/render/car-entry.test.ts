@@ -196,6 +196,11 @@ describe('CarEntry', () => {
     run(w.entry, 0.2);
     expect(shell.geometry).not.toBe(whole); // a hole where the door was
     expect(ink.parent).toBeNull(); // or the shut door's outline would stay drawn
+    const lining = shell.children.find(o => o instanceof THREE.Mesh)!,
+      liningInk = new THREE.LineSegments(); // as the style gives every mesh, in the render after it first shows
+    lining.add(liningInk);
+    w.entry.frame(1 / 60);
+    expect(liningInk.parent).toBeNull(); // the door's parts draw those edges already
     const part = w.door()!.getObjectByName('body') as THREE.Mesh;
     // its rear edge is out to the left of the car, its front edge still in the side
     w.car.mesh.updateMatrixWorld(true);

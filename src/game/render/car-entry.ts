@@ -393,6 +393,12 @@ export class CarEntry {
       share = doorShare(this.t);
     OPENS[outline?.kind ?? DoorKind.SWING](hinge, share);
     hinge.visible = !!outline || doorTurn(share) < -DOOR_SHOWS_RAD;
+    // the lining gets no ink lines on the WebGL fallback: the door's parts have their own along the same edges. Every
+    // frame, as cockpit.ts takes them: the style inks a mesh in the render after it first shows
+    for (const lining of this.doorMeshes)
+      if (lining.material === this.lining)
+        for (let i = lining.children.length - 1; i >= 0; i--)
+          if (lining.children[i] instanceof THREE.LineSegments) lining.children[i]!.removeFromParent();
     if (this.g.calm()) return; // in, or out, at once: the game has already put you there
     // the opening and the seat where the car is drawn now, upright and turned as it is
     car.mesh.updateMatrixWorld();

@@ -19,6 +19,8 @@ type DoorHalf = (typeof DoorHalf)[keyof typeof DoorHalf];
 /** A mesh's geometry in two: the door's part, and the rest of the car's. */
 export type DoorCut = Record<DoorHalf, THREE.BufferGeometry>;
 
+const _box = new THREE.Box3();
+
 /** A corner: where it is in the car's frame (x, y, z), then every attribute's numbers, in order. */
 type Corner = number[];
 /** The side of a cut to keep: where `x*px + y*py + z*pz >= d`. */
@@ -54,6 +56,18 @@ function split(poly: Corner[], [x, y, z, d]: Cut): [kept: Corner[], off: Corner[
 /** Splits `src` along the driver's door, or null when none of it is in the door. `toCar` takes it to the car's frame. */
 export function cutDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: DoorOutline): DoorCut | null {
   if (!src.attributes.position) return null;
+  const m = o.mirror;
+  // most of a car's meshes are nowhere near the door: told by their box, before any corner is built
+  if (!src.boundingBox) src.computeBoundingBox();
+  _box.copy(src.boundingBox!).applyMatrix4(toCar);
+  if (
+    _box.min.x > -SIDE_X_M ||
+    _box.max.z < Math.min(o.front, m?.front ?? o.front) ||
+    _box.min.z > Math.max(o.rear, m?.rear ?? o.rear) ||
+    _box.max.y < Math.min(o.sill, m?.low ?? o.sill) ||
+    _box.min.y > Math.max(o.top, m?.high ?? o.top)
+  )
+    return null;
   // the ink's edges are baked again for each half: the cut has edges the whole didn't
   const attributes = Object.entries(src.attributes).filter(([name]) => name !== INK_EDGE_ATTRIBUTE),
     position = src.attributes.position,
@@ -72,7 +86,6 @@ export function cutDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: Door
     belt: Cut = [0, -1, 0, -o.belt],
     slant = Math.hypot(rise, lean),
     pillar: Cut = [0, -lean / slant, rise / slant, (o.pillarFoot * rise - o.belt * lean) / slant],
-    m = o.mirror,
     inMirror = (c: Corner) =>
       !!m && c[0]! < -SIDE_X_M && c[2]! > m.front && c[2]! < m.rear && c[1]! > m.low && c[1]! < m.high,
     corner = (i: number): Corner => {
@@ -128,9 +141,10 @@ export function cutDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: Door
     for (const [name, a] of attributes) {
       // the source's own array type, so the swap doesn't give three a new vertex layout
       const Data = a.array.constructor as new (length: number) => THREE.TypedArray,
-        data = new THREE.BufferAttribute(new Data(halves[half].length * a.itemSize), a.itemSize, a.normalized);
+        data = new THREE.BufferAttribute(new Data(halves[half].length * a.itemSize), a.itemSize, a.normalized),
+        whole = !a.normalized && !(data.array instanceof Float32Array); // plain integers: rounded, not cut short
       halves[half].forEach((c, i) => {
-        for (let k = 0; k < a.itemSize; k++) data.setComponent(i, k, c[from + k]!);
+        for (let k = 0; k < a.itemSize; k++) data.setComponent(i, k, whole ? Math.round(c[from + k]!) : c[from + k]!);
       });
       out.setAttribute(name, data);
       from += a.itemSize;

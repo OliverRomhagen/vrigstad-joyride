@@ -69,6 +69,17 @@ describe('cutDoor', () => {
     }
   });
 
+  it('rounds what it works out along a cut into an attribute of plain integers', () => {
+    const src = side(),
+      z = src.attributes.position!,
+      tags = new THREE.BufferAttribute(new Uint8Array(z.count), 1);
+    for (let i = 0; i < z.count; i++) tags.setX(i, (z.getZ(i) + 1.5) / 2); // 0 at the wall's front, 2 at its rear
+    src.setAttribute('tag', tags);
+    const tag = cutDoor(src, HERE, DOOR)!.door.getAttribute('tag');
+    // 0.75 at the door's front edge and 1.25 at its rear: cut short, the front's would be 0
+    expect(Array.from(tag.array)).toEqual(Array(tag.count).fill(1));
+  });
+
   it('keeps each triangle’s material', () => {
     const box = new THREE.BoxGeometry(2, 3, 4).translate(0, 0.5, 0.5), // six sides, six materials: the left is 1
       { door, rest } = cutDoor(box, HERE, DOOR)!;
