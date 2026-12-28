@@ -27,9 +27,17 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'small-goal': 520,
   'corner-flag': 40,
   'team-shelter': 210,
-  'pitch-rail': 50,
+  'pitch-rail': 70,
+  'rail-post': 40,
   'tennis-net': 320,
   'court-fence': 180,
+  'bench-brown': 300,
+  'football-goal-green': 700,
+  'small-goal-green': 520,
+  'chain-link': 180,
+  'ad-board-red': 80,
+  'ad-board-blue': 80,
+  'ad-board-green': 80,
 };
 const tris = (g?: THREE.BufferGeometry) => (g ? g.getAttribute('position').count / 3 : 0);
 const place = (
@@ -95,8 +103,12 @@ describe('street furniture models', () => {
       ['corner-flag', 'corner-flag'],
       ['team-shelter', 'team-shelter'],
       ['pitch-rail', 'pitch-rail'],
+      ['rail-post', 'rail-post'],
       ['tennis-net', 'tennis-net'],
       ['court-fence', 'court-fence'],
+      ['court-fence', 'chain-link'],
+      ['ad-board', 'ad-board-red'],
+      ['football-goal', 'football-goal-green'],
     ] as const) {
       const m = FURNITURE_MODELS[id]();
       m.body.computeBoundingBox();

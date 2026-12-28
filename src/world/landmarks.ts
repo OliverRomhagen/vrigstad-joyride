@@ -1079,161 +1079,127 @@ export const PLANING_WORKS = landmark({
   solids: [...PLANING_STACKS.map(stackOutline), round(PLANING_HEAP)],
 });
 
-// ---------- Tallåsen, Vrigstads IF's ground (#2530) ----------
-// Plans off the map and an aerial, which also shows the roofs' tones: dark on the house and the store, pale on the part to
-// the north. Nobody has sent a photo, so the walls, what is in which room, the scoreboard and the portal are invented.
-/** The hatch the coffee is sold through, in the kiosk's wall to the A-plan: along it, and up from its base (m). */
-export const CLUB_HATCH = { v0: 2, v1: 6, bottomM: 0.95, topM: 2.15, counterM: 0.55 } as const;
-/** The roof on posts along the house's front, `depthM` out from it. */
-export const CLUB_VERANDA = { v0: 8.4, v1: 25.4, depthM: 2.1, posts: [8.6, 12.8, 17, 21.2, 25.2] } as const;
-export const CLUB_TABLES = [
-  { u: 0.4, v: -4.4, r: 1.05 },
-  { u: 3.8, v: -4.8, r: 1.05 },
-  { u: 7.2, v: -4.4, r: 1.05 },
-];
-/** The line the shirts dry on, between two posts behind the house. */
-export const CLUB_LINE = { u: -4.2, v0: 9.5, v1: 17.5 } as const;
-/** The posts of the scoreboard, behind the A-plan's north goal: a board `w` by `h`, its foot at `y` over the kiosk's base (m). */
-export const CLUB_SCOREBOARD = { u: 37, v: -55.7, w: 5.2, h: 2.3, y: 0.95 } as const;
-/** The portal over the gravel path from Industrigatan: `w` between its posts, and 4.6 m free under a beam that starts `y` over the kiosk's base (m), for a tractor. */
-export const CLUB_PORTAL = { u: 14.65, v: -76.4, w: 6.4, y: 2.9, h: 0.95 } as const;
-const postAt = (u: number, v: number, half: number) => rect(u - half, u + half, v - half, v + half);
-/** The clubhouse: changing rooms and the club's room under one roof, and the kiosk built on to the north. */
-export const CLUB_HOUSE = landmark({
-  at: [
-    { x: 435.9, z: 229 },
-    { x: 437.7, z: 214.7 },
-  ],
+// ---------- Tallåsen, Vrigstads IF's ground (#2530): plans off the map and an aerial, the rest off photos ----------
+/** How high the clubhouse's ground floor is, and the deck on top of its north part, over the deck's base (m). */
+export const CLUB_DECK_M = 2.7;
+/** The deck's stairs, by the house on the west side, and how far out they reach on the ground we have (m): the real ones are five steps, up a slope the terrain data doesn't show. */
+export const CLUB_STAIRS = { s: 7, w: 0.9, runM: 5.2 } as const;
+/** How far the deck's railing stands in the way, just outside its edge (m). */
+const DECK_RAIL_M = 0.1;
+/** The ticket booth at the entrance on Industrigatan: the roof over it goes on west over the gates. */
+export const CLUB_BOOTH: LandmarkMass = { u0: 17.4, u1: 19.4, v0: -77.4, v1: -75.1, eaveM: 3.35 };
+/** The gates across the path, standing open: the posts they hang on, and what is free under the beam over them, over the booth's base (m). The real beam is about 2.5 m up; a tractor has to pass here. */
+export const CLUB_GATE = { u0: 11.7, u1: 16.2, freeM: 3.2 } as const;
+/** The white board behind the A-plan's south goal, its foot `upM` over the ground (m). */
+export const CLUB_SCOREBOARD = { u: 48.9, v: 61.9, w: 3, h: 1.5, upM: 1.35 } as const;
+export const CLUB_TABLES = [{ u: 5, v: -2.6, r: 1.05 }];
+const adBoard = (
+  text: string,
+  small: string | undefined,
+  look: SignLook,
+  wall: WallSide,
+  s: number,
+  w: number,
+): LandmarkSign<'deck'> => ({ text, small, look, mass: 'deck', wall, s, y: CLUB_DECK_M + 0.42, w, h: 0.8, out: 0.13 });
+/** The clubhouse's north part: a ground floor with a deck on it, which you can stand on. A landmark of its own, so its roof is the deck right up to the house's wall. */
+export const CLUB_DECK = landmark({
+  at: [{ x: 437.7, z: 214.7 }],
   x: 433.4,
   z: 210.5,
   angle: 0.052,
-  main: 'house',
-  masses: { house: box(-0.95, 7.9, 8, 25.7, 3.1, GABLE, 2.2), kiosk: box(0, 9, 0, 8, 2.9, GABLE, 1.3) },
-  outline: [-0.95, 8, 7.9, 8, 7.9, 25.7, -0.95, 25.7], // the map has a gap to the kiosk, which the aerial hasn't
+  main: 'deck',
+  masses: { deck: box(0, 9, 0, 8, CLUB_DECK_M) },
+  outline: rect(-0.05, 9.05, -0.05, 8.05), // a little past the walls, so no crack opens between the stairs' top step and the deck
   noPlot: true,
-  grounds: [
-    { sf: Surface.GRAVEL, p: [-2, -7.5, 10.4, -7.5, 10.4, 8, -2, 8] },
-    { sf: Surface.PAVING, p: [7.9, 8, 10.4, 8, 10.4, 26, 7.9, 26] },
-  ],
-  doors: [
-    { mass: 'house', wall: WallSide.EAST, s: 9.9, out: 0, y: 0.05, w: 0.95 },
-    { mass: 'house', wall: WallSide.EAST, s: 13.6, out: 0, y: 0.05, w: 0.95 },
-    { mass: 'house', wall: WallSide.EAST, s: 16.1, out: 0, y: 0.05, w: 0.95 },
-    { mass: 'house', wall: WallSide.EAST, s: 21.2, out: 0, y: 0.05, w: 1.6 },
-    { mass: 'kiosk', wall: WallSide.NORTH, s: 7.4, out: 0, y: 0.05, w: 0.95 },
-  ],
+  doors: [{ mass: 'deck', wall: WallSide.WEST, s: CLUB_STAIRS.s, out: 0, y: CLUB_DECK_M, w: CLUB_STAIRS.w }],
   solids: [
     ...CLUB_TABLES.map(round),
-    ...CLUB_VERANDA.posts.map(v => postAt(7.9 + CLUB_VERANDA.depthM - 0.12, v, 0.1)),
-    ...[CLUB_LINE.v0, CLUB_LINE.v1].map(v => postAt(CLUB_LINE.u, v, 0.1)),
-    ...[-1, 1].flatMap(e => [
-      postAt(CLUB_SCOREBOARD.u + e * 1.9, CLUB_SCOREBOARD.v, 0.15),
-      postAt(CLUB_PORTAL.u + (e * CLUB_PORTAL.w) / 2, CLUB_PORTAL.v, 0.25),
-    ]),
+    // the railing round the deck, which leaves the stairs free, and the stairs' own
+    rect(-DECK_RAIL_M, 9 + DECK_RAIL_M, -DECK_RAIL_M, -0.06),
+    rect(9.06, 9 + DECK_RAIL_M, -DECK_RAIL_M, 8),
+    rect(7.98, 9 + DECK_RAIL_M, 8.06, 8.12), // past the house's corner, which the deck is wider than
+    rect(-DECK_RAIL_M, -0.06, -DECK_RAIL_M, 6.1),
+    ...[6.1, 7.9].map(v => rect(-CLUB_STAIRS.runM, -0.06, v - 0.05, v + 0.05)),
+    rect(CLUB_BOOTH.u0, CLUB_BOOTH.u1, CLUB_BOOTH.v0, CLUB_BOOTH.v1),
+    // the gate leaves, open between the front posts and the back ones
+    rect(CLUB_GATE.u0 - 0.12, CLUB_GATE.u0 + 0.12, CLUB_BOOTH.v0 - 0.1, CLUB_BOOTH.v1 + 0.1),
+    rect(CLUB_GATE.u1 - 0.12, CLUB_GATE.u1 + 0.12, CLUB_BOOTH.v0 - 0.1, CLUB_BOOTH.v1 + 0.1),
+    ...[-1.2, 1.2].map(e =>
+      rect(CLUB_SCOREBOARD.u + e - 0.1, CLUB_SCOREBOARD.u + e + 0.1, CLUB_SCOREBOARD.v - 0.1, CLUB_SCOREBOARD.v + 0.1),
+    ),
   ],
+  // the sponsors' boards, which are the deck's railing towards the pitches: invented names, where real ones hang
   signs: [
-    ...(
-      [
-        ['Hemma', 9.9],
-        ['Borta', 13.6],
-        ['Domare', 16.1],
-      ] as const
-    ).map(
-      ([text, s]): LandmarkSign<'house'> => ({
-        text,
-        look: board(0xf4f1e6, 0x1f4a34),
-        mass: 'house',
-        wall: WallSide.EAST,
-        s,
-        y: 2.42,
-        w: 1.4,
-        h: 0.36,
-        out: CLUB_VERANDA.depthM + 0.1, // on the veranda's edge, which would hide them on the wall
-      }),
+    adBoard(
+      'Bettans',
+      'Bullar & bröd',
+      { ...board(0xf4f4f2, 0xb3262b), face: SignFace.WRITTEN },
+      WallSide.NORTH,
+      3.5,
+      2,
     ),
-    {
-      text: 'Klubbstugan',
-      look: board(0x1f4a34, PALE),
-      mass: 'house',
-      wall: WallSide.EAST,
-      s: 21.2,
-      y: 2.55,
-      w: 3.2,
-      h: 0.5,
-      out: CLUB_VERANDA.depthM + 0.1,
-    },
-    {
-      text: 'Kiosk',
-      small: 'Kaffe & korv',
-      look: board(0x1f4a34, PALE),
-      mass: 'kiosk',
-      wall: WallSide.EAST,
-      s: 4,
-      y: 3.05,
-      w: 2.6,
-      h: 0.8,
-    },
-    ...[WallSide.NORTH, WallSide.SOUTH].map(
-      (wall): LandmarkSign<'kiosk'> => ({
-        text: 'Tallåsen',
-        look: board(0x1f4a34, PALE),
-        mass: 'kiosk',
-        wall,
-        s: CLUB_PORTAL.u,
-        y: CLUB_PORTAL.y + CLUB_PORTAL.h / 2,
-        w: 5,
-        h: 0.8,
-        out: wall === WallSide.NORTH ? 0.14 - CLUB_PORTAL.v : CLUB_PORTAL.v - 8 + 0.14,
-      }),
-    ),
-    ...(
-      [
-        ['Hemma', -1.35],
-        ['Borta', 1.35],
-      ] as const
-    ).map(
-      ([text, s]): LandmarkSign<'kiosk'> => ({
-        text,
-        look: board(0x1b2420, PALE),
-        mass: 'kiosk',
-        wall: WallSide.SOUTH,
-        s: CLUB_SCOREBOARD.u + s,
-        y: CLUB_SCOREBOARD.y + CLUB_SCOREBOARD.h - 0.42,
-        w: 2,
-        h: 0.5,
-        out: CLUB_SCOREBOARD.v - 8 + 0.12,
-      }),
-    ),
+    adBoard('Sladdis', 'El på riktigt', board(0x3c3183, 0xffffff), WallSide.NORTH, 5.6, 2),
+    adBoard('Grävlings Grus', undefined, board(0xf4f4f2, 0x3b4a5a, SignLayout.FOOT), WallSide.NORTH, 7.8, 2.2),
+    adBoard('Åsens Såg', undefined, board(0xf4f4f2, 0x2c6b45, SignLayout.FOOT), WallSide.EAST, 1.4, 2.3),
+    adBoard('Däckarn', 'Hjul & sånt', board(0xe0622a, 0x1f1f1f), WallSide.EAST, 3.9, 2),
+    adBoard('Fiket', undefined, { ...board(0xf4f4f2, 0xc9518c), face: SignFace.ROUND }, WallSide.EAST, 6.4, 2),
   ],
 });
-/** Beside the store, by its gate: the machine that chalks the lines, and the mower. */
-export const CLUB_LINER = { u: 8.1, v: 9.6 } as const;
-export const CLUB_MOWER = { u: 8.6, v: 2.2 } as const;
-/** The store behind the clubhouse, for the mower, the nets and the chalk. */
-export const CLUB_STORE = landmark({
+/** The clubhouse itself, in the deck's frame: changing rooms below, the club's rooms above, and a glazed porch out on the deck. */
+export const CLUB_HOUSE = landmark({
+  at: [{ x: 435.9, z: 229 }],
+  x: CLUB_DECK.x,
+  z: CLUB_DECK.z,
+  angle: CLUB_DECK.angle,
+  main: 'house',
+  masses: { house: box(-0.95, 7.9, 8, 25.7, 4.6, GABLE, 1.45), porch: box(5.7, 7.9, 6.4, 8, 4.7) },
+  outline: [-0.95, 8, 5.7, 8, 5.7, 6.4, 7.9, 6.4, 7.9, 25.7, -0.95, 25.7], // the map has a gap to the deck, which the aerial hasn't
+  noPlot: true,
+});
+/** The small red shed north of the cabin, in its frame. It isn't in OSM and trees hide it in the aerial: placed from two photos, to a few metres. */
+export const CLUB_SHED: LandmarkMass = {
+  u0: 5,
+  u1: 9.2,
+  v0: -16.7,
+  v1: -13.5,
+  eaveM: 2.1,
+  roof: { kind: GABLE, riseM: 1.1 },
+};
+/** The tall pines by the shed and behind the cabin, `h` tall (m): the wood's edge by the aerial, each tree's own place roughly. */
+export const CLUB_PINES = [
+  // among the grass by the shed
+  { u: 14.8, v: -14.6, h: 17 },
+  { u: 17.4, v: -13.2, h: 15.5 },
+  { u: 12.6, v: -20.4, h: 16 },
+  // the wood behind, which the map ends south of here
+  { u: 6.7, v: -30.0, h: 17 },
+  { u: -0.7, v: -27.4, h: 18.5 },
+  { u: 3.6, v: -21.9, h: 16 },
+  { u: -7.4, v: -22.1, h: 17.5 },
+  { u: -3.2, v: -15.5, h: 18 },
+  { u: -2.1, v: -9.6, h: 16.5 },
+  { u: -10.3, v: -13.4, h: 19 },
+  { u: -8.5, v: -5.9, h: 17 },
+  { u: -16.6, v: -6.1, h: 18 },
+  { u: -9.6, v: 1.7, h: 17.5 },
+  { u: -16.6, v: 2.7, h: 18.5 },
+  { u: -10.5, v: 9.9, h: 17 },
+  { u: -17.8, v: 12.5, h: 18 },
+  { u: -7.7, v: 18.0, h: 16.5 },
+  { u: -2.1, v: 23.2, h: 18 },
+] as const;
+/** The red cabin up behind the clubhouse, with an open porch in its long side. */
+export const CLUB_CABIN = landmark({
   at: [{ x: 421.9, z: 230.2 }],
   x: 415.8,
   z: 227.1,
   angle: -0.545,
-  main: 'store',
-  masses: { store: box(0, 7.13, 0, 11.57, 2.8, GABLE, 1.7) },
+  main: 'cabin',
+  masses: { cabin: box(0, 7.13, 0, 11.57, 2.45, GABLE, 1.55) },
   noPlot: true,
-  grounds: [{ sf: Surface.GRAVEL, p: [7.1, 0, 10.6, 0, 10.6, 11.6, 7.1, 11.6] }],
   solids: [
-    rect(CLUB_LINER.u - 0.3, CLUB_LINER.u + 0.3, CLUB_LINER.v - 0.5, CLUB_LINER.v + 0.5),
-    rect(CLUB_MOWER.u - 0.65, CLUB_MOWER.u + 0.65, CLUB_MOWER.v - 1, CLUB_MOWER.v + 1),
-  ],
-  signs: [
-    {
-      text: 'Förråd',
-      look: board(0xf4f1e6, 0x1f4a34),
-      mass: 'store',
-      wall: WallSide.EAST,
-      s: 5.6,
-      y: 2.55,
-      w: 1.4,
-      h: 0.32,
-    },
+    rect(CLUB_SHED.u0, CLUB_SHED.u1, CLUB_SHED.v0, CLUB_SHED.v1),
+    ...CLUB_PINES.map(p => round({ ...p, r: 0.3 })),
   ],
 });
 
@@ -1267,8 +1233,9 @@ export const LANDMARKS: readonly Landmark[] = [
   ANTIQUES,
   OLD_WORKS,
   PLANING_WORKS,
+  CLUB_DECK,
   CLUB_HOUSE,
-  CLUB_STORE,
+  CLUB_CABIN,
 ];
 
 /** The world point at (u, v) in a landmark's frame. */

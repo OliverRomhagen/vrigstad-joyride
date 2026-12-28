@@ -106,16 +106,16 @@ const BACK_TILT = 0.1; // rad
 const BACK_SLAT_Z = -0.24 + 0.025 - 0.195 * Math.tan(BACK_TILT) + 0.035 / 2;
 
 /** Slatted wooden seat and back on dark painted metal ends, 1.8 × 0.6 × 0.8 m; it faces +z. */
-function bench(): FurnitureModel {
+function bench(wood = WOOD, metal = BENCH_METAL): FurnitureModel {
   const parts: Part[] = [];
-  for (const z of [-0.13, 0, 0.13]) parts.push([box(1.8, 0.04, 0.11, 0, 0.45, z), WOOD]);
+  for (const z of [-0.13, 0, 0.13]) parts.push([box(1.8, 0.04, 0.11, 0, 0.45, z), wood]);
   // the back leans back by BACK_TILT (rotateX by a negative angle tips the top towards -z), the slats on the legs' front
   for (const y of [0.6, 0.74])
-    parts.push([box(1.8, 0.1, 0.035, 0, y, BACK_SLAT_Z - (y - 0.6) * Math.tan(BACK_TILT), -BACK_TILT), WOOD]);
+    parts.push([box(1.8, 0.1, 0.035, 0, y, BACK_SLAT_Z - (y - 0.6) * Math.tan(BACK_TILT), -BACK_TILT), wood]);
   for (const x of [-0.78, 0.78]) {
-    parts.push([box(0.05, 0.43, 0.05, x, 0.215, 0.2), BENCH_METAL]); // front leg
-    parts.push([box(0.05, 0.8, 0.05, x, 0.405, -0.24, -BACK_TILT), BENCH_METAL]); // back leg and back support in one, tilted: lifted clear of the ground
-    parts.push([box(0.05, 0.04, 0.5, x, 0.42, -0.02), BENCH_METAL]); // seat rail
+    parts.push([box(0.05, 0.43, 0.05, x, 0.215, 0.2), metal]); // front leg
+    parts.push([box(0.05, 0.8, 0.05, x, 0.405, -0.24, -BACK_TILT), metal]); // back leg and back support in one, tilted: lifted clear of the ground
+    parts.push([box(0.05, 0.04, 0.5, x, 0.42, -0.02), metal]); // seat rail
   }
   return { body: merge(parts) };
 }
@@ -262,7 +262,11 @@ const GOAL_WHITE = 0xf2f2ee,
   FLAG = 0xe8622c,
   SHELTER_FRAME = 0x2b3a34,
   SHELTER_PANEL = 0xcfdcdd,
-  FENCE_GREEN = 0x2f4f3c;
+  FENCE_GREEN = 0x2f4f3c,
+  NET_GREEN = 0x2f8f5b,
+  BENCH_BROWN = 0x4a3227,
+  GRANITE = 0x85847d,
+  PIPE = 0x2c3034;
 type Spot = readonly [number, number, number];
 const between = (a: Spot, b: Spot) => {
   const along = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)),
@@ -284,7 +288,7 @@ const cord = (a: Spot, b: Spot, r = 0.011) => bar(a, b, r, 3);
 const steps = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
 
 /** A football goal with its net: white posts and crossbar with the mouth at +z, and a steel frame holding the net out at the back. */
-function goal({ mouthM, barM, baseM, roofM, postM }: GoalSize): FurnitureModel {
+function goal({ mouthM, barM, baseM, roofM, postM }: GoalSize, net = NET): FurnitureModel {
   const side = (mouthM + postM) / 2,
     front = baseM / 2,
     back = -baseM / 2,
@@ -303,21 +307,21 @@ function goal({ mouthM, barM, baseM, roofM, postM }: GoalSize): FurnitureModel {
     // the side nets: cords up, each to the roof or the leaning back, and along
     for (const z of steps(front, back, Math.round(baseM / meshM)).slice(1, -1)) {
       const y = z >= roof ? top : low + ((top - low) * (z - back)) / (roof - back);
-      parts.push([cord([x, low, z], [x, y, z]), NET]);
+      parts.push([cord([x, low, z], [x, y, z]), net]);
     }
     for (const t of steps(0, 1, Math.round(barM / meshM)).slice(1, -1)) {
       const [y, z] = slope(t);
-      parts.push([cord([x, y, front], [x, y, z]), NET]);
+      parts.push([cord([x, y, front], [x, y, z]), net]);
     }
   }
   parts.push([bar([-side, low, back], [side, low, back], low), FRAME_STEEL]);
   for (const x of steps(-side, side, Math.round(mouthM / meshM)).slice(1, -1)) {
-    parts.push([cord([x, low, back], [x, top, roof]), NET]);
-    parts.push([cord([x, top, roof], [x, top, front]), NET]);
+    parts.push([cord([x, low, back], [x, top, roof]), net]);
+    parts.push([cord([x, top, roof], [x, top, front]), net]);
   }
   for (const t of steps(0, 1, Math.round(barM / meshM)).slice(1)) {
     const [y, z] = slope(t);
-    parts.push([cord([-side, y, z], [side, y, z]), NET]);
+    parts.push([cord([-side, y, z], [side, y, z]), net]);
   }
   return { body: merge(parts) };
 }
@@ -355,14 +359,42 @@ function teamShelter(): FurnitureModel {
   return { body: merge(parts) };
 }
 
-/** A length of the low white rail round the pitch: the bar you lean on and one under it, on two posts set in from its ends. */
+/** A block split from rock: a box whose sides aren't quite flat, the same way every time. */
+function hewn(w: number, h: number, d: number, x: number, z: number) {
+  const g = new THREE.BoxGeometry(w, h, d, 1, 3, 1).toNonIndexed(),
+    p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    // by where the corner is, so the faces that share it stay together
+    const at = Math.sin(p.getX(i) * 91 + p.getY(i) * 37 + p.getZ(i) * 53);
+    p.setX(i, p.getX(i) + 0.022 * at);
+    p.setZ(i, p.getZ(i) + 0.022 * Math.sin(at * 40));
+  }
+  g.translate(x, h / 2, z).computeVertexNormals();
+  return g;
+}
+
+/** A rough granite post of that rail. */
+const railPost = (): Part[] => [[hewn(0.24, FURNITURE['rail-post'].heightM, 0.22, 0, -0.04), GRANITE]];
+
+/** A length of the rail round the A-plan: a rough granite post, and the dark steel pipe along the posts, on the pitch side (+z). */
 function pitchRail(): FurnitureModel {
-  const { heightM } = FURNITURE['pitch-rail'],
-    parts: Part[] = [
-      [box(PITCH_PANEL_M, 0.08, 0.08, 0, heightM - 0.04, 0), GOAL_WHITE],
-      [box(PITCH_PANEL_M, 0.05, 0.05, 0, 0.5, 0), GOAL_WHITE],
-    ];
-  for (const x of [-0.75, 0.75]) parts.push([box(0.07, heightM - 0.08, 0.07, x, (heightM - 0.08) / 2, 0), GOAL_WHITE]);
+  // a little into the next one, which stands higher or lower on the slope
+  const pipe = new THREE.CylinderGeometry(0.04, 0.04, PITCH_PANEL_M + 0.06, 6)
+    .rotateZ(Math.PI / 2)
+    .translate(0, 0.95, 0.12);
+  return {
+    body: merge([...railPost(), [pipe, PIPE]]),
+  };
+}
+
+/** An advertising board: white, with a painted end and stripe, on two short legs. No name on it: letters would cost more than the rest. */
+function adBoard(colour: number): FurnitureModel {
+  const { widthM: w, heightM: h } = FURNITURE['ad-board'],
+    parts: Part[] = [[box(w - 0.06, h - 0.12, 0.04, 0, 0.12 + (h - 0.12) / 2, 0), GOAL_WHITE]];
+  for (const x of [-1, 1]) parts.push([box(0.06, h - 0.05, 0.05, x, (h - 0.05) / 2, -0.024), FRAME_STEEL]);
+  parts.push([box(0.5, 0.44, 0.012, -w / 2 + 0.42, 0.46, 0.022), colour]);
+  parts.push([box(1.7, 0.12, 0.012, 0.35, 0.56, 0.022), colour]);
+  parts.push([box(1.2, 0.07, 0.012, 0.1, 0.34, 0.022), PIPE]);
   return { body: merge(parts) };
 }
 
@@ -387,17 +419,17 @@ function tennisNet(): FurnitureModel {
   return { body: merge(parts) };
 }
 
-/** A panel of the courts' green mesh fence: a post at one end, so a row shares them, rails, and wires. */
-function courtFence(): FurnitureModel {
+/** A panel of mesh fence, a post at each end, rails and wires: green round the courts, bare steel along Industrigatan. */
+function meshFence(colour: number): FurnitureModel {
   const { heightM } = FURNITURE['court-fence'],
     half = PITCH_PANEL_M / 2,
     parts: Part[] = [];
-  for (const x of [-half + 0.04, half - 0.04]) parts.push([bar([x, 0, 0], [x, heightM, 0], 0.035), FENCE_GREEN]);
-  for (const y of [0.08, heightM - 0.04]) parts.push([bar([-half, y, 0], [half, y, 0], 0.025, 4), FENCE_GREEN]);
+  for (const x of [-half + 0.04, half - 0.04]) parts.push([bar([x, 0, 0], [x, heightM, 0], 0.035), colour]);
+  for (const y of [0.08, heightM - 0.04]) parts.push([bar([-half, y, 0], [half, y, 0], 0.025, 4), colour]);
   for (const x of steps(-half, half, 12).slice(1, -1))
-    parts.push([cord([x, 0.08, 0], [x, heightM - 0.04, 0], 0.008), FENCE_GREEN]);
+    parts.push([cord([x, 0.08, 0], [x, heightM - 0.04, 0], 0.008), colour]);
   for (const y of steps(0.08, heightM - 0.04, 6).slice(1, -1))
-    parts.push([cord([-half, y, 0], [half, y, 0], 0.008), FENCE_GREEN]);
+    parts.push([cord([-half, y, 0], [half, y, 0], 0.008), colour]);
   return { body: merge(parts) };
 }
 const WIRE = 0x23262a;
@@ -442,7 +474,8 @@ function wires(placements: readonly FurniturePlacement[], groundAt: (x: number, 
 export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => FurnitureModel>> = {
   'lamp-arm': () => lamp(6.5, 1.25, 1),
   'lamp-arm-short': () => lamp(5, 1, 0.8),
-  'bench-wood': bench,
+  'bench-wood': () => bench(),
+  'bench-brown': () => bench(BENCH_BROWN),
   'bin-green': bin,
   'wheelie-bin-green': () => wheelieBin(WHEELIE.green),
   'wheelie-bin-black': () => wheelieBin(WHEELIE.black),
@@ -463,8 +496,15 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'corner-flag': cornerFlag,
   'team-shelter': teamShelter,
   'pitch-rail': pitchRail,
+  'rail-post': () => ({ body: merge(railPost()) }),
   'tennis-net': tennisNet,
-  'court-fence': courtFence,
+  'court-fence': () => meshFence(FENCE_GREEN),
+  'chain-link': () => meshFence(FRAME_STEEL),
+  'football-goal-green': () => goal(GOAL, NET_GREEN),
+  'small-goal-green': () => goal(SMALL_GOAL, NET_GREEN),
+  'ad-board-red': () => adBoard(0xb5322b),
+  'ad-board-blue': () => adBoard(0x2d5aa0),
+  'ad-board-green': () => adBoard(0x2f7a4a),
 };
 
 export interface StreetFurnitureOptions {

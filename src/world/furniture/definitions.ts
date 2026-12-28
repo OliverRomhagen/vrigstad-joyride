@@ -20,8 +20,10 @@ export type FurnitureKind =
   | 'corner-flag'
   | 'team-shelter'
   | 'pitch-rail'
+  | 'rail-post'
   | 'tennis-net'
-  | 'court-fence';
+  | 'court-fence'
+  | 'ad-board';
 /** every model src/world/mesh/street-furniture.ts can build, so a misspelt id is a compile error */
 export type FurnitureModelId =
   | 'lamp-arm'
@@ -47,8 +49,16 @@ export type FurnitureModelId =
   | 'corner-flag'
   | 'team-shelter'
   | 'pitch-rail'
+  | 'rail-post'
   | 'tennis-net'
-  | 'court-fence';
+  | 'court-fence'
+  | 'bench-brown'
+  | 'football-goal-green'
+  | 'small-goal-green'
+  | 'chain-link'
+  | 'ad-board-red'
+  | 'ad-board-blue'
+  | 'ad-board-green';
 /** where a road or place is, for what furniture it gets; see context.ts */
 export type FurnitureContext = 'torget' | 'centre' | 'main' | 'residential' | 'outer' | 'path';
 /** osm: drawn where OpenStreetMap maps it; override: local knowledge in overrides.ts; procedural: a rule placed it */
@@ -147,7 +157,7 @@ const panel = (widthM: number, heightM: number, depthM: number) => ({
   depthM,
   solids: [{ x: 0, y: heightM / 2, z: 0, widthM: widthM - 2 * PANEL_APART_M, heightM, depthM }],
 });
-/** how far apart the rail's and the court fence's posts stand: a panel's length (m) */
+/** the length of a panel of the rail, the fences and the boards (m) */
 export const PITCH_PANEL_M = 3;
 export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as const;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
@@ -332,9 +342,32 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
       },
     ],
   },
-  'pitch-rail': { kind: 'pitch-rail', modelId: 'pitch-rail', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 1, 0.08) },
+  // one granite post in the middle, and its length of the pipe that runs along the posts' tops on the pitch side
+  'pitch-rail': {
+    kind: 'pitch-rail',
+    modelId: 'pitch-rail',
+    ...PITCH_SIDE,
+    widthM: PITCH_PANEL_M + 0.06, // its pipe reaches a little into the next
+    depthM: 0.34,
+    heightM: 1.05,
+    solids: [
+      { x: 0, y: 0.525, z: -0.04, widthM: 0.26, heightM: 1.05, depthM: 0.26 },
+      { x: 0, y: 0.95, z: 0.12, widthM: PITCH_PANEL_M - 2 * PANEL_APART_M, heightM: 0.08, depthM: 0.08 },
+    ],
+  },
+  // the post that ends the rail at a gap or a corner
+  'rail-post': {
+    kind: 'rail-post',
+    modelId: 'rail-post',
+    ...PITCH_SIDE,
+    widthM: 0.3,
+    depthM: 0.34,
+    heightM: 1.05,
+    solids: [{ x: 0, y: 0.525, z: -0.04, widthM: 0.26, heightM: 1.05, depthM: 0.26 }],
+  },
   'tennis-net': { kind: 'tennis-net', modelId: 'tennis-net', ...PITCH_SIDE, ...panel(12.8, 1.07, 0.08) },
   'court-fence': { kind: 'court-fence', modelId: 'court-fence', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 2.4, 0.08) },
+  'ad-board': { kind: 'ad-board', modelId: 'ad-board-red', ...PITCH_SIDE, ...panel(PITCH_PANEL_M, 0.8, 0.1) },
 };
 /** where a utility pole's three wires hang (m, model space): over the crossarm's ends and the pole's top */
 export const POLE_WIRES: readonly { y: number; z: number }[] = [
@@ -344,6 +377,13 @@ export const POLE_WIRES: readonly { y: number; z: number }[] = [
 ];
 /** a silage bale's wrap: white plastic, or green */
 export const BALE_MODELS = ['silage-bale-white', 'silage-bale-green'] as const satisfies readonly FurnitureModelId[];
+
+/** the advertising boards round the A-plan, in turn: plain colours, no company's */
+export const AD_BOARD_MODELS = [
+  'ad-board-red',
+  'ad-board-blue',
+  'ad-board-green',
+] as const satisfies readonly FurnitureModelId[];
 
 /** the shorter lamp on residential streets and paths, with its light lower and nearer the pole */
 export const SHORT_LAMP_MODEL: FurnitureModelId = 'lamp-arm-short';

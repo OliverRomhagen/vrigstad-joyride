@@ -40,5 +40,7 @@ export function pitchPoint({ x, z, angle }: PitchFrame, u: number, v: number) {
 export const COURT_GOAL_M = 14.9;
 /** The rail round the A-plan: how far it stands from the pitch's middle, across and along (m). */
 export const A_RAIL = { u: 36, v: 57 } as const;
+/** The line of the chain-link fence along Industrigatan, its middle where the way in crosses it; its width is what the entrance takes (m). */
+export const STREET_FENCE: PitchFrame = { x: 450, z: 133.1, angle: 0.111, widthM: 15, lengthM: 0 };
 /** Where the A-plan's team shelters stand, on the side across from the clubhouse. */
-export const SHELTERS_V = [-12.5, 3.5] as const;
+export const SHELTERS_V = [-12.3, 3.3] as const;
