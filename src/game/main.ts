@@ -24,7 +24,7 @@ import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
 import { screenInk } from './render/ink-pass';
 import { FilmGrade } from './render/film-grade';
 import { filmLookOf } from './sim/film-grade';
-import { forceWebGL2 } from './render/gpu-backend';
+import { forceWebGL2, GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { reloadAfterLoss, searchAfterLoss } from './render/device-loss';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
@@ -438,8 +438,9 @@ await step(LoadPartId.RENDERER);
 // fresh canvas (startOnCanvas says why), and where that fails too the page can't draw
 let started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
 // the saved Force WebGL 2 setting can't be turned off from the fail screen, which covers the menu: where WebGL 2 fails with it on, WebGPU gets its try,
-// unless this tab already lost two WebGPU devices, which would only reload the page again and again
-if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio));
+// unless this tab already lost two WebGPU devices, which would only reload the page again and again, or the address itself asks for WebGL 2 (?gpu=webgl2),
+// which would only start it again; a rescue that hangs isn't tried on WebGL 2 a second time (#2498)
+if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search && loadingQs.get(GPU_PARAM) !== GpuBackend.WEBGL2) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio), { retryOnWebGL2: false });
 canvas = started.canvas;
 if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
 const gpu: WebGPUStart = started.gpu;
