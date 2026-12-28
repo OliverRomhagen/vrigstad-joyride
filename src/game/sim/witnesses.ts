@@ -53,8 +53,11 @@ export const SAW_S = 0.6;
 export const SCARED_S = 10;
 /** one noticing looks again this often (s): each look casts a ray or two */
 export const NOTICE_LOOK_S = 0.15;
-/** a look that loses you takes this much off what they have watched, per second of looking (s/s): a lamppost passed doesn't wipe it */
-export const NOTICE_DRAIN_PER_S = 2;
+/**
+ * a look that loses you takes this much off what they have watched, per second of looking (s/s): as much as one that
+ * sees you adds, so a lamppost passed doesn't wipe it, and they let it go once they have missed you more than seen you
+ */
+export const NOTICE_DRAIN_PER_S = 1;
 /** one who hasn't seen enough of you in this long (s) shrugs it off */
 export const NOTICE_GIVE_UP_S = 3;
 
@@ -250,7 +253,8 @@ export function startSaw(w: Witness, deed: Readonly<Deed>, x: number, z: number)
  * they watched `needS` (noticeS). One already noticing keeps what they watched.
  */
 export function startNoticing(w: Witness, deed: Readonly<Deed>, needS: number, x: number, z: number): void {
-  if (w.mode !== WitnessMode.NOTICING) w.seenS = 0;
+  // the sighting that started it counts as a look, so one miss just after (a lamppost) doesn't end it at once
+  if (w.mode !== WitnessMode.NOTICING) w.seenS = NOTICE_LOOK_S;
   w.mode = WitnessMode.NOTICING;
   w.s = NOTICE_GIVE_UP_S;
   w.deedId = deed.id;
@@ -273,8 +277,8 @@ export type NoticeLook = (typeof NoticeLook)[keyof typeof NoticeLook];
 
 /**
  * One look of noticing witness `w`: `isSeen` whether they plainly saw you, `needS` how long they need to from where you
- * are now (noticeS). A look that sees you adds `NOTICE_LOOK_S`; one that doesn't drains it, and drained empty they
- * have lost you.
+ * are now (noticeS). A look that sees you adds `NOTICE_LOOK_S`; one that doesn't takes as much off, and below empty
+ * they have lost you.
  */
 export function noticeLook(w: Witness, isSeen: boolean, needS: number): NoticeLook {
   w.needS = needS;
@@ -283,7 +287,7 @@ export function noticeLook(w: Witness, isSeen: boolean, needS: number): NoticeLo
     return w.seenS >= needS ? NoticeLook.SAW : NoticeLook.WATCHING;
   }
   w.seenS -= NOTICE_DRAIN_PER_S * NOTICE_LOOK_S;
-  if (w.seenS > 0) return NoticeLook.WATCHING;
+  if (w.seenS >= 0) return NoticeLook.WATCHING;
   w.seenS = 0;
   w.mode = WitnessMode.NONE;
   w.deedId = 0;

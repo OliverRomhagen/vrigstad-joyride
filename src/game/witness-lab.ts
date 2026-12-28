@@ -55,6 +55,8 @@ import {
 /** a deed casts at most this many rays, for the police and then the nearest who might see it (a crowd at Torget would
  * cast 80); so do the looks of those who heard it, in a step */
 const RAYS_PER_DEED = 16;
+/** the most rays one look casts: a standing person's chest, then their head (senses.ts, SIGHT_POINTS) */
+const LOOK_RAYS_MAX = 2;
 /** a shout from someone who saw a deed waits at least this long after the last one (s): one shout for a group */
 const SHOUT_GAP_S = 3;
 /** the stream witnesses roll their nerve and their call's length from: their rolls don't shift the game's */
@@ -315,8 +317,9 @@ export class WitnessLab {
         w.lookZ = you.z;
       }
       const r = stepWitness(w, dt, Math.hypot(you.x - n.x, you.z - n.z), deed, this.rnd);
-      // a look past the step's rays is skipped: for one noticing, it neither adds to what they watched nor drains it
-      if (r === WitnessStep.LOOK && deed && !deed.called && this.raysLeft > 0) {
+      // a look past the step's rays is skipped: for one noticing, it neither adds to what they watched nor drains it.
+      // A look can take two rays (chest, then head over a hedge), so it waits for two
+      if (r === WitnessStep.LOOK && deed && !deed.called && this.raysLeft >= LOOK_RAYS_MAX) {
         this.line = g.clearLineFrom(n);
         const spec = sensesOf(n),
           light = g.lightAt(you.x, you.z);

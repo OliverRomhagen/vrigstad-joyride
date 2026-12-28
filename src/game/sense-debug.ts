@@ -248,8 +248,12 @@ export class SenseDebug {
       const y = g.groundAt(p.x, p.z) + 2.2;
       v.cross(p.x, y, p.z, 0.8, shade);
       v.line(p.x, y, p.z, w.lookX, g.groundAt(w.lookX, w.lookZ) + 1.1, w.lookZ, shade, 0.6);
-      // one noticing you: a ring round them that fills in as they watch, full when they count as having seen it
-      if (w.mode === WitnessMode.NOTICING && w.needS > 0) v.ring(p.x, p.z, 1.2, shade, Math.min(1, w.seenS / w.needS));
+      // one noticing you: a faint ring round them, and over it an arc that fills as they watch, full when they count
+      // as having seen it
+      if (w.mode === WitnessMode.NOTICING && w.needS > 0) {
+        v.ring(p.x, p.z, 1.2, shade, 0.3);
+        v.ring(p.x, p.z, 1.2, shade, 1, w.seenS / w.needS);
+      }
     }
     // the deeds of the last few seconds: red once called in
     const deeds = g.deeds;
@@ -408,7 +412,6 @@ export class SenseDebug {
     this.g.view().fan(x, z, this.cone, n, false, shade, false);
   }
 
-  /** The line of sight from `p`'s eyes: through their own body when they are a person. */
   /** `p`'s senses: a person's own attentiveness while the witnesses run (lab), otherwise their kind's */
   private sensesOf(p: { kind: PickKind; it: Looker }): Readonly<SenseSpec> {
     return p.kind === PickKind.PERSON ? this.personSenses(p.it as Person) : SENSES[SENSE_OF[p.kind]];
@@ -420,6 +423,7 @@ export class SenseDebug {
     return witnessSenses(this.scaledSenses, p.witness?.attentiveness ?? attentiveness(p.id));
   }
 
+  /** The line of sight from `p`'s eyes: through their own body when they are a person. */
   private lineOf(p: { kind: PickKind; it: Looker }): ClearLine {
     return this.g.clearLineFrom(p.kind === PickKind.PERSON ? p.it : null);
   }

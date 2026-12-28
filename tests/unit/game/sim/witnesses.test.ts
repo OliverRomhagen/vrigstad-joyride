@@ -343,16 +343,20 @@ describe('noticing takes time at the edge', () => {
     const deeds = new Deeds(),
       deed = deeds.raise(DeedKind.CAR_TAKEN, at(30)).deed,
       w = newWitness();
-    startNoticing(w, deed, 0.6, 0, -30);
+    startNoticing(w, deed, 0.75, 0, -30);
     expect(w.mode).toBe(WitnessMode.NOTICING);
-    for (let i = 0; i < 3; i++) expect(noticeLook(w, true, 0.6)).toBe(NoticeLook.WATCHING);
-    expect(noticeLook(w, false, 0.6)).toBe(NoticeLook.WATCHING); // drained, not wiped
-    expect(w.seenS).toBeCloseTo(3 * NOTICE_LOOK_S - NOTICE_DRAIN_PER_S * NOTICE_LOOK_S);
-    expect(noticeLook(w, false, 0.6)).toBe(NoticeLook.LOST);
+    expect(w.seenS).toBe(NOTICE_LOOK_S); // the sighting that started it counts as a look …
+    expect(noticeLook(w, false, 0.75)).toBe(NoticeLook.WATCHING); // … so one miss just after doesn't end it
+    expect(w.seenS).toBeCloseTo(NOTICE_LOOK_S - NOTICE_DRAIN_PER_S * NOTICE_LOOK_S);
+    expect(noticeLook(w, false, 0.75)).toBe(NoticeLook.LOST); // missed more often than seen
     expect(w.mode).toBe(WitnessMode.NONE);
-    startNoticing(w, deed, 0.6, 0, -30);
-    for (let i = 0; i < 3; i++) noticeLook(w, true, 0.6);
-    expect(noticeLook(w, true, 0.6)).toBe(NoticeLook.SAW);
+    startNoticing(w, deed, 0.75, 0, -30);
+    for (let i = 0; i < 2; i++) expect(noticeLook(w, true, 0.75)).toBe(NoticeLook.WATCHING);
+    expect(noticeLook(w, false, 0.75)).toBe(NoticeLook.WATCHING); // drained, not wiped
+    startNoticing(w, deed, 0.75, 0, -30); // a new sighting while noticing keeps what they watched
+    expect(w.seenS).toBeCloseTo(3 * NOTICE_LOOK_S - NOTICE_DRAIN_PER_S * NOTICE_LOOK_S);
+    for (let i = 0; i < 2; i++) expect(noticeLook(w, true, 0.75)).toBe(NoticeLook.WATCHING);
+    expect(noticeLook(w, true, 0.75)).toBe(NoticeLook.SAW);
   });
 
   it('looks every NOTICE_LOOK_S, and gives up after NOTICE_GIVE_UP_S or once the deed is called in', () => {

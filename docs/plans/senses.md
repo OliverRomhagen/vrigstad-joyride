@@ -234,8 +234,8 @@ As planned, but for these:
     range, a deed is seen at once. Past that, they need you plainly seen for a dwell first, rising smoothly to
     `NOTICE_MAX_S` (1 s) at the range's edge; in light under 0.6 (`NOTICE_GOOD_LIGHT`), the dwell is at least the
     dark's share of 1 s past 8 m. While noticing they face you and look every 0.15 s: a look that sees you adds
-    0.15 s, one that doesn't takes 0.3 s off (a lamppost passed doesn't wipe it), and drained empty, or after 3 s,
-    they let it go. A look past the step's rays is skipped, neither adding nor draining. The dwell comes before the
+    0.15 s, one that doesn't takes as much off, and the sighting that started it counts as a look: so a lamppost
+    passed doesn't wipe it, and once they have missed you more often than seen you, or after 3 s, they let it go. A look past the step's rays is skipped, neither adding nor draining. The dwell comes before the
     0.6 s freeze, so the freeze still means "seen". The police see at once, as before, and so does someone busy who
     sees a second deed (they already face you).
   - `?debug=senses` draws someone noticing in pale yellow, with a ring that fills as they watch; `senses why` on a
