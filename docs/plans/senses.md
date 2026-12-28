@@ -83,9 +83,9 @@ nothing looks never pays for it. Nothing that drives, walks or
 shoots ever meets them, so no collision groups were needed, and the Rapier-driven car's wheel rays stay as they were.
 A line of sight is clear when neither world stops it.
 
-The roofs are meshes of their sloped faces, from the same parts the houses are drawn with. Only a pitched roof needs
-one: a line that rises past a flat roof's eave stays above the roof, so the house's own box already hides whatever a
-flat roof would.
+The roofs are meshes from the same parts the houses are drawn with: a pitched roof's sloped faces, and a flat roof as
+a lid at the walls' top (`roofTriangles` in `physics-world.ts`). Both are needed: the walls' boxes alone leave the top
+of a house open, so a line could pass over the near wall and through where the roof is (**Roofs**, above).
 
 The fallback, if the colliders cost too much to build or to cast: a 2D test of the line against the boundaries' segments
 in a grid, beside the ray.
