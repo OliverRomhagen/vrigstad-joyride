@@ -204,6 +204,17 @@ describe('the body kit (#457)', () => {
     },
   );
 
+  it.each(VEHICLES.filter(v => kitOf(v)))('$id: the bonnet scoop stays on the flat of the bonnet', spec => {
+    const { target, body } = carWith(),
+      kit = kitOf(spec)!;
+    PART_DRAWERS[PART_SLOTS.HOOD].apply({ ...target, modelId: spec.id, kit }, 'scoop');
+    const box = new THREE.Box3().setFromObject(body.children[0]!);
+    // past it the bonnet falls away to the nose, or rises to the windscreen (the XC70's flat is 37 cm); the margin is the mouth's
+    // top leaning forward with a steep bonnet
+    expect(box.min.z).toBeGreaterThan(kit.hood.zFront - 0.04);
+    expect(box.max.z).toBeLessThan(kit.hood.zBack + 0.04);
+  });
+
   it('puts the skirts between the wheels and the bumper at the nose, the bar ahead of it', () => {
     const { target, body } = carWith(),
       kit = kitOf(model)!;
