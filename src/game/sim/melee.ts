@@ -84,7 +84,7 @@ export function swingTarget<P extends { readonly x: number; readonly z: number; 
 
 /** the probes' radius (m): they stand at most twice this apart, so whatever crosses the line touches one */
 const PROBE_R_M = 0.05;
-const probe = { x: 0, z: 0 };
+const _probe = { x: 0, z: 0 };
 
 /**
  * Whether `collide` (BuildingIndex.collide's shape: true when the circle touches something) finds anything on the line
@@ -92,7 +92,7 @@ const probe = { x: 0, z: 0 };
  * walks against, so a swing is stopped by what would stop you: houses, solids such as a yard's fence, and barriers.
  */
 export function walledOff(
-  collide: (o: { x: number; z: number }, r: number) => unknown,
+  collide: (o: { x: number; z: number }, r: number) => boolean,
   ax: number,
   az: number,
   bx: number,
@@ -100,9 +100,9 @@ export function walledOff(
 ) {
   const n = Math.ceil(Math.hypot(bx - ax, bz - az) / (2 * PROBE_R_M));
   for (let i = 1; i < n; i++) {
-    probe.x = ax + ((bx - ax) * i) / n;
-    probe.z = az + ((bz - az) * i) / n;
-    if (collide(probe, PROBE_R_M)) return true;
+    _probe.x = ax + ((bx - ax) * i) / n;
+    _probe.z = az + ((bz - az) * i) / n;
+    if (collide(_probe, PROBE_R_M)) return true;
   }
   return false;
 }

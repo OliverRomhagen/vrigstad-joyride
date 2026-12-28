@@ -19,7 +19,7 @@ export interface MeleeDeps {
   /** the ground's height at (x, z) (m) */
   groundAt(x: number, z: number): number;
   /** the walls you walk against on foot (BuildingIndex.collide, passing over the roof under your feet): true on contact */
-  collide(o: { x: number; z: number }, r: number): unknown;
+  collide(o: { x: number; z: number }, r: number): boolean;
   readonly inventory: Pick<Inventory, 'held'>;
   readonly crowd: { readonly npcs: readonly Npc[] };
   readonly ragdolls: Pick<Ragdolls, 'push'>;
