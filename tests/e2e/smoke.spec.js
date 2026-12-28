@@ -712,7 +712,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#menu').click();
     await page.getByRole('tab', { name: 'Play' }).click(); // a first visit opens on Help
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
-    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null });
+    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null, reading: null });
     await expect(page.locator('#mode-on')).toBeHidden();
     expect(errors).toEqual([]);
   });
@@ -1129,6 +1129,30 @@ test.describe('game (index.html)', () => {
     await setup.locator('button.start').click(); // `.start` alone is the map's start mark too
     await expect.poll(async () => (await state(page)).arena.challenge).not.toBeNull();
     await expect.poll(setupHidden).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  // the first handwritten note (#2677): Gunnar's notice for his guild, on its board by where you start at Torget. E opens it
+  // to read, Esc puts it back, and Enter on it is the arena's way in, as E at Gunnar by the range is
+  test("Gunnar's notice at Torget opens to read, and its button takes you into the arena", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-7.06,26.56,0.48,0.3&time=12&cycle=off'); // a step in front of the board, facing it; no ?dev: notes are for every player
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('gillet-notice');
+    await expect(page.locator('#prompt')).toHaveText("ERead the guild's notice");
+    const reader = page.locator('#note-screen');
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).gateway.reading).toBe('gillet');
+    await expect(reader.getByRole('dialog')).toContainText('Kom å gå mä i gillet!');
+    await expect(reader.locator('article')).toHaveAttribute('lang', 'sv');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'gillet-notice', on: null, reading: null });
+    await page.keyboard.press('KeyE');
+    await expect(reader.getByRole('button', { name: "Go to the guild's arena" })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).arena?.on, { timeout: 60_000 }).toBe(true);
+    expect((await state(page)).gateway).toMatchObject({ on: 'gillet-notice', reading: null });
     expect(errors).toEqual([]);
   });
 

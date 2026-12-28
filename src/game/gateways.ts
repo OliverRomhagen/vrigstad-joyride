@@ -1,14 +1,17 @@
 // Gateways (#2211): E at a gateway switches you into its mode, and E there again, or the Play tab's Leave, takes you out,
 // back beside it, unless the police are after you. A lab gateway says first that its mode is an experiment: once per experiment while the lab is on, and
 // every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
-// a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
+// a knock-out or going back to Torget ends the mode where you are. A gateway with a note pinned up at it (Gunnar's
+// notice at Torget, #2677) opens the note to read first, and the note's button is its way in. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
 import { MenuKey, type MenuPlate } from './menu';
 import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
+import type { NoteAction } from './note-screen.svelte';
 import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';
+import { NOTES, type Note } from './sim/notes';
 import type { GameState } from './state';
 
 /** what a gateway's lines run as: E, the player's own key press, as `enter` at a car does */
@@ -35,6 +38,8 @@ export interface GatewaysDeps {
   commands: Pick<Commands, 'executeLines'>;
   openMenu: MenuPlate['openMenu'];
   toast(msg: string, secs?: number): void;
+  /** opens a note to read, with the way in as its button (note-screen.svelte.ts); false when it can't open now */
+  readNote(note: Note, action: NoteAction): boolean;
   /** puts you at (x, z) on foot, facing h: out of any car first */
   standAt(x: number, z: number, h: number): void;
   /** loads the page again with the lab on, the gateway to run once it's back, and where you stand */
@@ -101,7 +106,7 @@ export class Gateways {
       isIn = s === this.active;
     const { player } = this.g;
     return {
-      label: isIn ? gateway.leave : gateway.enter,
+      label: isIn ? gateway.leave : gateway.note ? NOTES[gateway.note].read : gateway.enter, // a note's: a reading verb
       run: 'gateway',
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),
@@ -114,6 +119,8 @@ export class Gateways {
     const s = this.near();
     if (!s) return false;
     if (s === this.active) this.leave();
+    else if (s.gateway.note)
+      this.g.readNote(NOTES[s.gateway.note], { label: s.gateway.enter, run: () => this.open(s) });
     else this.open(s);
     return true;
   }

@@ -135,6 +135,7 @@ patterns = [
   "src/game/menu-tabs.svelte.ts",
   "src/game/inventory-screen.svelte.ts",
   "src/game/mode-setup-screen.svelte.ts",
+  "src/game/note-screen.svelte.ts",
   "src/game/hands-plate.ts",
   "src/game/ui/**",
   "src/game/settings-commands.ts",

@@ -17,6 +17,7 @@ export const PanelId = {
   LOOK: 'look',
   INVENTORY: 'inventory',
   MODE_SETUP: 'mode-setup',
+  NOTE: 'note',
   TUNE: 'tune',
 } as const;
 export type PanelId = (typeof PanelId)[keyof typeof PanelId];

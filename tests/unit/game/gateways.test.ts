@@ -3,7 +3,8 @@ import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
-import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+import { gilletNoticeSite, hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+import { NoteId } from '#game/sim/notes';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 });
@@ -50,6 +51,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
         menus.push({ title, items, pick, note: note ?? null });
       },
       toast: vi.fn(),
+      readNote: vi.fn(() => true),
       standAt: vi.fn((x: number, z: number) => {
         player.x = x;
         player.z = z;
@@ -270,5 +272,30 @@ describe('a lab gateway', () => {
     store.set(SEEN_KEY, '{oops');
     gateways.press();
     expect(menus).toHaveLength(1);
+  });
+});
+
+describe('a gateway with a note pinned up', () => {
+  it('offers to read the note, and E opens it with the way in as its button', () => {
+    const notice = gilletNoticeSite();
+    const { gateways, deps, player, commands, ran } = setUp({ sites: [notice] });
+    commands.register('arena', {
+      help: 'a stand-in',
+      run: a => {
+        ran.push('arena ' + a.join(' '));
+        return 'ok';
+      },
+    });
+    player.x = notice.x;
+    player.z = notice.z;
+    expect(gateways.offer).toMatchObject({ label: "Read the guild's notice", mark: 'gateway:gillet-notice' });
+    expect(gateways.press()).toBe(true);
+    expect(gateways.on).toBeNull(); // only read, so far
+    const [note, action] = vi.mocked(deps.readNote).mock.calls[0]!;
+    expect(note.id).toBe(NoteId.GILLET);
+    expect(action.label).toBe("Go to the guild's arena");
+    action.run();
+    expect(ran).toEqual(['macro arena', 'arena setup']);
+    expect(gateways.on).toBe('gillet-notice');
   });
 });

@@ -186,6 +186,15 @@ export const SETTINGS = {
     default: false,
     needsReload: false,
   },
+  HANDWRITING: {
+    id: 'handwriting',
+    kind: SettingKind.TOGGLE,
+    label: 'Handwriting',
+    help: 'Notes people in the village pin up show in their own hand when you read them. Off: in print, easier to read.',
+    group: SETTING_GROUPS.GRAPHICS,
+    default: true,
+    needsReload: false, // read each time a note opens
+  },
   SOUND,
   VOLUME: {
     id: 'volume',

@@ -63,8 +63,14 @@ Left for the art-director's next round: the 3° lean back of a man on parade, wh
 
 ## At the gateway
 
-He stands where the arena's gateway is (`arenaSite` in `src/game/sim/gateways.ts`): north of Halmgubben, facing the
-road you come from, about half a kilometre north-west of the range.
+He is in the game now (`src/game/cast/gunnar.ts`, #2677), and the workbench draws him from there. He stands at the
+shooting range, not at the arena: at the edge of the parking, 12 m behind the firing line, facing up it, where you meet
+him arriving (`arenaSite` in `src/game/sim/gateways.ts`). E on him puts you at the arena, half a kilometre north-west, as
+Lillebror's E puts you at the RC toys. His notice for the guild, pinned up at Torget (`src/game/sim/notes.ts`), is a
+second way in: E there opens it to read, and its button takes you to the arena.
+
+What is built: him standing there, and his lines on the way in, out and when the police end it. The rest below is
+still to do.
 
 1. You walk up, and he greets you.
 2. E on him makes you a member, then starts the arena and its setup screen, as the gateway's E does now. The English
