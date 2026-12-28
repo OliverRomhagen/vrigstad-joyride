@@ -42,6 +42,7 @@ export interface PartTarget {
   modelId: string; // the model's registry id: what a built part is cached by
   kit: VehicleKit | undefined; // its anchors, undefined for a model that takes none
   body: THREE.Object3D | undefined; // its body node, which rolls with the springs and which the respray reaches: a part hangs on it
+  rideOffsetM: number; // how far the car's suspension part drops that body below its stock height (m, below zero lowers: sim/parts/suspension.ts)
   /** Makes a mesh cast and receive shadows as the model's own parts do. */
   shade(mesh: THREE.Mesh): void;
   /** Lights a mesh with the car's lamps of `group` and makes the lamp's material of the mesh's own; returns what takes it off again. */

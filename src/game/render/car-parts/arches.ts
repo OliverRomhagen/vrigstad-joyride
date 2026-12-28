@@ -68,6 +68,10 @@ const pivotOf = (root: THREE.Object3D, name: string) => {
 export const ARCHES_DRAWER: PartDrawer = {
   apply(target: PartTarget, id) {
     FLARES.apply(target, id);
+    // the flares hang on the body, which the suspension drops while the wheels stay: raised by the drop, they stay round the
+    // tyre at every ride height (#1991). Every part change comes here, a new ride height too, whether or not the arches changed
+    const flares = target.body?.getObjectByName(`bolt_on_${ARCHES.WIDE}`);
+    if (flares) flares.position.y = -target.rideOffsetM;
     for (const name of WHEEL_NODES) {
       const found = pivotOf(target.root, name);
       if (!found) continue;

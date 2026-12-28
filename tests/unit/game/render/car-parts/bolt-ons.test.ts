@@ -14,6 +14,7 @@ import {
   SKIRTS,
 } from '#game/sim/parts/body-kit';
 import { EXHAUSTS } from '#game/sim/parts/exhaust';
+import { RIDE_OFFSET_M } from '#game/sim/parts/suspension';
 
 const model = VEHICLES.find(v => v.id === 'volvo240')!;
 
@@ -39,6 +40,7 @@ function carWith() {
       modelId: model.id,
       kit: kitOf(model),
       body,
+      rideOffsetM: 0,
       shade: mesh => {
         mesh.castShadow = true;
       },
@@ -269,4 +271,29 @@ describe('the body kit (#457)', () => {
     PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, null);
     for (const w of wheels) expect(size(w).x).toBeCloseTo(0.26, 5);
   });
+
+  // the flare hangs on the body, which the suspension drops while the wheels stay (render/body-motion.ts)
+  const rideHeights = Object.entries({ stock: 0, ...RIDE_OFFSET_M });
+  it.each(VEHICLES.filter(v => kitOf(v)).flatMap(spec => rideHeights.map(([ride, m]) => ({ spec, ride, m }))))(
+    '$spec.id, $ride: the wide arches clear the tyre (#1991)',
+    ({ spec, m }) => {
+      const { target, body } = carWith(),
+        kit = kitOf(spec)!;
+      body.position.y = m; // as BodyMotion holds it
+      PART_DRAWERS[PART_SLOTS.ARCHES].apply({ ...target, modelId: spec.id, kit, rideOffsetM: m }, ARCHES.WIDE);
+      const flare = body.getObjectByName('body_kit_paint') as THREE.Mesh;
+      flare.updateWorldMatrix(true, false);
+      const at = new THREE.Vector3(),
+        position = flare.geometry.getAttribute('position');
+      let nearest = Infinity;
+      for (let i = 0; i < position.count; i++) {
+        at.fromBufferAttribute(position, i).applyMatrix4(flare.matrixWorld);
+        const axle = at.z < 0 ? kit.wheels.front : kit.wheels.rear;
+        nearest = Math.min(nearest, Math.hypot(at.z - axle.z, at.y - kit.wheels.y) - kit.wheels.radius);
+      }
+      // nothing of the flare comes inside the tyre's round, nor more than a hand above it
+      expect(nearest).toBeGreaterThan(0.03);
+      expect(nearest).toBeLessThan(0.06);
+    },
+  );
 });
