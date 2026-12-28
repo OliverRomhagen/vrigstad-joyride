@@ -29,8 +29,11 @@ type Profile = {
 /** A person's mesh: the legs (and the player's arms) swing as they walk. */
 export type Person = THREE.Group & { body: THREE.Mesh; legs: THREE.Mesh[]; blob: THREE.Mesh; arms?: THREE.Mesh[] };
 
-// soft round shadow under cars, people and trees, so nothing looks pasted onto the ground
-export const blobTex = (() => {
+// soft round shadow under cars, people and trees, so nothing looks pasted onto the ground; drawn on first use, not as
+// this file loads (#2575), so a module reaching it in Node needs no DOM
+let blobCanvas: HTMLCanvasElement | undefined, blobMaterial: THREE.MeshBasicMaterial | undefined;
+export function blobTex() {
+  if (blobCanvas) return blobCanvas;
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;
   const x = cv.getContext('2d')!,
@@ -40,18 +43,21 @@ export const blobTex = (() => {
   g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g;
   x.fillRect(0, 0, 64, 64);
+  blobCanvas = cv;
   return cv;
-})();
-const blobMat = new THREE.MeshBasicMaterial({
-    color: 0x000000,
-    map: new THREE.CanvasTexture(blobTex),
-    transparent: true,
-    opacity: 0.5,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -6,
-  }),
+}
+// the one material every blob shares, made with the canvas
+const blobMat = () =>
+    (blobMaterial ??= new THREE.MeshBasicMaterial({
+      color: 0x000000,
+      map: new THREE.CanvasTexture(blobTex()),
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -6,
+    })),
   blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 // a blob lies this far above what it's on (m), and is drawn after it
 const BLOB_Y_M = 0.06,
@@ -63,13 +69,15 @@ const BLOB_Y_M = 0.06,
  */
 export const blobParts = {
   geometry: blobGeo,
-  material: blobMat,
+  get material() {
+    return blobMat();
+  },
   y: BLOB_Y_M,
   renderOrder: BLOB_ORDER,
   personBlobM: PERSON_BLOB_M,
 };
 export function blob(parent: THREE.Object3D, w: number, l: number) {
-  const m = new THREE.Mesh(blobGeo, blobMat);
+  const m = new THREE.Mesh(blobGeo, blobMat());
   m.scale.set(w, 1, l);
   m.position.y = BLOB_Y_M;
   m.renderOrder = BLOB_ORDER;
