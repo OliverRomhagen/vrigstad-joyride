@@ -381,6 +381,11 @@ describe('the footpath across the grounds', () => {
     expect(outsideWide(across, 2)).toBe(0); // the fixture does cross it
   });
 
+  it('finds the path in the real data, so a refreshed extract that changes its id fails here', () => {
+    const real = vrigstad as unknown as WorldData;
+    expect(withPathRoundRange(real)).not.toBe(real);
+  });
+
   it('leaves any other path as it is', () => {
     const data = makeWorld({ r: [{ c: RoadClass.PATH, n: '', p: across, i: 12345 }] });
     expect(withPathRoundRange(data)).toBe(data);
