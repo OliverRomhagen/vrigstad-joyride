@@ -252,8 +252,12 @@ const targetSides = (long: number, thick: number, colour: string): BoxPart[] => 
     [thick, long, 0.1, -off, 0, 0, colour],
   ];
 };
-// the cross: over the target, so it reads on top as it comes into it; turned as the plane is
-const CROSS_LOOK = { parts: CROSS, opacity: 0.8, renderOrder: 10, facesCamera: false };
+/** the aim cross's place in the draw order: drawn over everything else, as it tests no depth */
+export const CROSS_RENDER_ORDER = 10;
+/** the mouse's aim square's: under the cross, so the cross reads on top as it comes into it */
+export const TARGET_RENDER_ORDER = CROSS_RENDER_ORDER - 1;
+// the cross, turned as the plane is
+const CROSS_LOOK = { parts: CROSS, opacity: 0.8, renderOrder: CROSS_RENDER_ORDER, facesCamera: false };
 const TARGET: BoxPart[] = [
   ...targetSides(TARGET_SIDE_PX + CROSS_RIM_PX * 2, TARGET_THICK_PX + CROSS_RIM_PX * 2, DARK),
   ...targetSides(TARGET_SIDE_PX, TARGET_THICK_PX, '#f4f4ec'),
@@ -365,6 +369,11 @@ export class RcAimCross {
  */
 export class RcAimTarget extends RcAimCross {
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, heightPx: () => number) {
-    super(scene, camera, heightPx, { parts: TARGET, opacity: TARGET_OPACITY, renderOrder: 9, facesCamera: true });
+    super(scene, camera, heightPx, {
+      parts: TARGET,
+      opacity: TARGET_OPACITY,
+      renderOrder: TARGET_RENDER_ORDER,
+      facesCamera: true,
+    });
   }
 }
