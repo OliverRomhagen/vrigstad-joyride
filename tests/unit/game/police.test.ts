@@ -461,6 +461,9 @@ describe('two players, each with their own wanted level (#723)', () => {
       }
     };
     ann.w.addStar();
+    step(0.01);
+    expect(bo.w.police).toHaveLength(0); // Ann's star sends no police after Bo
+    expect(bo.w.stars).toBe(0);
     bo.w.addStar();
     step(0.01);
     expect(ann.w.police).toHaveLength(1);
@@ -479,17 +482,6 @@ describe('two players, each with their own wanted level (#723)', () => {
     expect(ann.toasts).toContain('You lost them.');
     expect(bo.toasts).not.toContain('You lost them.');
     expect(bo.world.caught).toBe(1);
-  });
-
-  it('keeps a star one player gets from sending police after the other', () => {
-    const rnd = makeRnd(1);
-    const ann = wanted(false, 14, undefined, undefined, undefined, rnd),
-      bo = wanted(false, 14, undefined, undefined, undefined, rnd);
-    ann.w.addStar();
-    ann.w.update(0.01, { x: 0, z: 0 }, 0);
-    expect(bo.w.update(0.01, { x: 600, z: 0 }, 0)).toBe(false); // not wanted
-    expect(bo.w.police).toHaveLength(0);
-    expect(bo.w.stars).toBe(0);
   });
 });
 
