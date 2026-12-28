@@ -270,6 +270,7 @@ import { lightPast, WindowSpill } from './render/window-spill';
 import { addShopfronts, lightShopfronts } from './render/shopfronts';
 import { addSigns } from './render/signs';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
+import { loadFreeChurches } from './render/landmark-glb';
 import { addLandmarks } from './render/landmarks';
 import { withLandmarkSigns } from '#world/landmark-signs';
 import { landmarkRoofAt, landmarksByBuilding, LANDMARKS, landmarkSolids, landmarkWaysIn, landmarkSteps, landmarkLamps, withLandmarks, withoutBareLandmarks } from '#world/landmarks';
@@ -362,6 +363,7 @@ const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); 
 const labDownloads = loader.counter(LoadPartId.LAB, LAB_PART, LAB_FAILED);
 const labWork: Promise<unknown>[] = [];   // every lab download asked for, so a link's lines can wait for them (runLinkLines)
 const labLoad = <T>(work: Promise<T>): Promise<T> => { labDownloads.ask(); labWork.push(work); work.then(() => labDownloads.settle(), () => labDownloads.settle(true)); return work; };
+const freeChurchModels = loadFreeChurches();   // fetched while the ground is set up, and waited for at the landmarks
 setup.begin(LoadPartId.HEIGHTS);
 
 // ---------- terrain height (matches the mesh triangles exactly), with the rivers' channels and the lakes' shores cut in ----------
@@ -584,7 +586,7 @@ const shopfrontsAtLoad = planShopfrontsOf(D.b);
 lightShopfronts(shopfrontsAtLoad, litWindows, windowSpill);   // before the houses, which make the panes' mesh
 // the lamps' glass: one material for every furniture draw, so a draw rebuilt in build mode keeps the glass the street lights light
 const lampGlass = new THREE.MeshLambertMaterial({ vertexColors: true });
-addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShaded, graves, lampGlass, maxAnisotropy });   // with their own shop windows, before the houses for the same reason
+addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShaded, graves, freeChurchModels: await freeChurchModels, lampGlass, maxAnisotropy });   // with their own shop windows, before the houses for the same reason
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL, ...LANDMARKS.flatMap(l => l.at)], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
 const signsOn = (d: WorldData) => withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield);   // the landmarks have their own (src/world/landmark-signs.ts)
