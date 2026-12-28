@@ -1004,7 +1004,7 @@ export class RapierDrive {
    * the body isn't this car's. For the test hook: the Rapier car's mesh leans with its body, so BodyMotion draws none.
    */
   tiltOf(c: Car) {
-    if (!this.body || c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) return null;
+    if (!this.body || !this.drives(c)) return null;
     const q = this.body.rotation(),
       // how high the body's forward (+z), up and left (+x: the model is turned half a turn from the body) point, turned by q
       forwardY = 2 * (q.y * q.z - q.w * q.x),
