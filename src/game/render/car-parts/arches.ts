@@ -1,7 +1,7 @@
 // Wide arches (#457): a flare over each wheel, in the car's colour, and the wheels moved out and made wider to fill them. Looks only:
 // the car's hitbox and grip are the same (sim/parts/body-kit.ts). The flares are a part like the others (bolt-ons.ts); moving the
 // wheels is the one thing here that changes the model, so it is put back when the arches come off.
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { extrude } from '#game/render/extrude';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { ARCH_TRACK_WIDEN_M, ARCH_TYRE_WIDEN, ARCHES } from '#game/sim/parts/body-kit';
@@ -46,7 +46,17 @@ const wideArches: BoltOnDesigner = kit => {
 };
 
 const FLARES = boltOnDrawer({ [ARCHES.WIDE]: wideArches });
-const STOCK = 'stockWheelFit'; // on a wheel's pivot: its x and its node's scale before the arches
+const STOCK = 'stockWheelFit'; // on a wheel's pivot: its x, its node's scale before the arches, and which of the node's axes is the axle
+const AXES = ['x', 'y', 'z'] as const;
+const _axle = new THREE.Vector3(),
+  _toNode = new THREE.Quaternion();
+
+/** Which of the wheel node's own axes lies along its axle, the car's x, however the model turned the node (#2035). */
+function axleAxis(wheel: THREE.Object3D) {
+  _axle.set(1, 0, 0).applyQuaternion(_toNode.copy(wheel.quaternion).invert());
+  const along = AXES.map(a => Math.abs(_axle[a]));
+  return AXES[along.indexOf(Math.max(...along))]!;
+}
 
 /** The wheel node's pivot (render/vehicle-visuals.ts: pivot > spin > wheel), or undefined for a model that isn't laid out so. */
 const pivotOf = (root: THREE.Object3D, name: string) => {
@@ -62,11 +72,12 @@ export const ARCHES_DRAWER: PartDrawer = {
       const found = pivotOf(target.root, name);
       if (!found) continue;
       const { wheel, pivot } = found;
-      pivot.userData[STOCK] ??= { x: pivot.position.x, scale: wheel.scale.x };
-      const stock = pivot.userData[STOCK] as { x: number; scale: number };
+      pivot.userData[STOCK] ??= { x: pivot.position.x, scale: wheel.scale.clone(), axis: axleAxis(wheel) };
+      const stock = pivot.userData[STOCK] as { x: number; scale: THREE.Vector3; axis: (typeof AXES)[number] };
       const wide = !!id && !!target.kit;
       pivot.position.x = stock.x + (wide ? Math.sign(stock.x) * ARCH_TRACK_WIDEN_M : 0);
-      wheel.scale.x = stock.scale * (wide ? ARCH_TYRE_WIDEN : 1);
+      wheel.scale.copy(stock.scale);
+      if (wide) wheel.scale[stock.axis] *= ARCH_TYRE_WIDEN;
     }
   },
 };
