@@ -242,7 +242,9 @@ export const MUFFLE_FLOOR = 0.3;
 const MUFFLE_HOUSES_MAX = 2;
 /**
  * how many house counts (`Muffle`) all listeners together make in one step (docs/plans/senses.md, "Cost"): past it, a
- * noise within its open reach is heard as in the open, so a crowd of listeners can't stall a step. Far over what the
+ * noise is counted as behind every house that muffles (MUFFLE_HOUSES_MAX), so a crowd of listeners can't stall a step.
+ * Erring that way only costs a listener a noise now and then; heard as in the open, a police car that judges a noise
+ * once would hear you through the house you hid behind. Far over what the
  * police and the debug view ask for today
  */
 export const MUFFLE_TESTS_MAX = 64;
@@ -421,7 +423,11 @@ export class Noises {
         d2 = dx * dx + dz * dz;
       if (d2 > openM * openM) continue;
       const d = Math.sqrt(d2),
-        houses = this.muffle && this.mufflesLeft-- > 0 ? this.muffle(x, z, n.x, n.z, MUFFLE_HOUSES_MAX) : 0,
+        houses = !this.muffle
+          ? 0
+          : this.mufflesLeft-- > 0
+            ? this.muffle(x, z, n.x, n.z, MUFFLE_HOUSES_MAX)
+            : MUFFLE_HOUSES_MAX,
         marginM = muffledReachM(openM, houses) - d;
       if (marginM < 0 || (heard && marginM <= out.marginM)) continue;
       heard = true;
