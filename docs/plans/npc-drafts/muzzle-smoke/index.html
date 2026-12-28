@@ -119,7 +119,7 @@ import { smokeTexture } from '/src/game/render/puffs.ts';
 import { buildStage, pixelRatio, setUpRenderer, wantsMsaa } from '/src/game/render/stage.ts';
 import { ToonStyle } from '/src/game/render/toon-style.ts';
 import { AMMOS } from '/src/game/sim/ammo.ts';
-import { puffOf } from '/src/game/sim/gun-feel.ts';
+import { GUN_FEEL, kickOf, puffOf } from '/src/game/sim/gun-feel.ts';
 import { WEAPONS, WeaponId } from '/src/game/sim/shots.ts';
 import { col } from '/src/world/three-legacy.ts';
 
@@ -263,7 +263,7 @@ const _v = new THREE.Vector3(),
   _white = new THREE.Color(1, 1, 1);
 function placeView() {
   camera.position.set(me.x, EYE_M, me.z);
-  camera.rotation.set(me.pitch + me.kick * 0.3, me.yaw, 0, 'YXZ');
+  camera.rotation.set(me.pitch + me.kick * GUN_FEEL.VIEW_KICK_SHARE, me.yaw, 0, 'YXZ');
   camera.updateMatrixWorld();
   const halfWideM = VIEW_M.ahead * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
   _v.set(
@@ -400,7 +400,7 @@ function fire() {
     p.flash = s;
   }
   puffs.push(p);
-  me.kick += 0.03 + puffOf(weapon) * 0.25;
+  me.kick += kickOf(weapon); // the game's kick per shot, so a held minigun rises as little as in the game
 }
 
 function updatePuffs(dt) {
@@ -568,7 +568,7 @@ renderer.setAnimationLoop(() => {
     speedMs = 4;
   me.x += (fx * c + fz * s) * speedMs * dt;
   me.z += (-fx * s + fz * c) * speedMs * dt;
-  me.kick *= Math.exp(-10 * dt);
+  me.kick *= Math.exp(-GUN_FEEL.KICK_RETURN_PER_S * dt);
   coolS -= dt;
   placeView();
   // a pull fires once even when let go before this frame, as a quick tap is; holding fires on only for an automatic.
