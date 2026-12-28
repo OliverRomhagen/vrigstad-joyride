@@ -8,6 +8,7 @@ import type { Doorway } from '#game/home-walk';
 import { castWalker } from './cast-mesh';
 import { CastStride, type StrideStyle } from './cast-stride';
 import { bakeInkEdges } from './ink-edges';
+import { smooth } from './pose-blend';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
 
@@ -20,6 +21,7 @@ const GUNNAR_STRIDE: Readonly<StrideStyle> = {
   maxStrideRadS: 7,
 };
 const FACE_TURN = Math.PI, // the cast faces +z, and a heading of 0 looks along −z
+  SILL_UP_PER_IN = 2, // he is up on the sill half way through his step in
   THROUGH_M = 1.1; // he steps this far in from his spot outside the cottage's door, through the wall and out of sight
 
 /** What drawing him reads: his rules' state, the scene, what he stands on, and a clock. */
@@ -31,6 +33,8 @@ export interface GunnarMeshesDeps {
   doorway: Doorway;
   /** what he stands on: the ground, the pavilion's floor, the cottage's step (m) */
   standAt(x: number, z: number): number;
+  /** the cottage's door sill, on its footing, which he steps up onto through the door (world y, m) */
+  sillY: number;
   /** a clock in seconds, for his stride */
   nowS(): number;
 }
@@ -42,8 +46,9 @@ export class GunnarMeshes {
   private readonly stride: CastStride;
   private readonly smoothing = new Smoothing();
   private readonly doorIn: { x: number; z: number }; // the way into the cottage through its door (a unit vector)
-  private remembered: readonly Pose[] = []; // him, as the one thing smoothing remembers: read at the first step
+  private remembered: readonly Readonly<Pose & { indoors: number }>[] = []; // him, as the one thing smoothing remembers: read at the first step
   private lastS = -1;
+  private indoorsBefore = 0; // how far in he was before the last step, drawn between as his place is
 
   constructor(g: GunnarMeshesDeps) {
     this.g = g;
@@ -62,6 +67,7 @@ export class GunnarMeshes {
   remember = () => {
     if (!this.remembered.length) this.remembered = [this.g.host()];
     this.smoothing.remember(this.remembered);
+    this.indoorsBefore = this.remembered[0]!.indoors;
   };
 
   /** Each frame: `alpha` (0 to 1) of the way through the step after his last. */
@@ -71,16 +77,20 @@ export class GunnarMeshes {
       dt = this.lastS < 0 ? 0 : Math.max(0, t - this.lastS);
     this.lastS = t;
     this.smoothing.between(o, alpha, _at);
-    // in the door: stepping through it, in from his spot outside, at a walk
-    const x = _at.x + this.doorIn.x * o.indoors * THROUGH_M,
-      z = _at.z + this.doorIn.z * o.indoors * THROUGH_M,
+    // in the door: stepping through it, in from his spot outside, at a walk, between the steps as his place is
+    const indoors = o.indoors >= 1 ? 1 : this.indoorsBefore + (o.indoors - this.indoorsBefore) * alpha,
+      x = _at.x + this.doorIn.x * indoors * THROUGH_M,
+      z = _at.z + this.doorIn.z * indoors * THROUGH_M,
       r = this.root;
-    r.visible = o.indoors < 1;
+    r.visible = indoors < 1;
     if (!r.visible) return;
     _stepAt.x = x;
     _stepAt.z = z;
+    // on what is under his spot outside, and up onto the sill as he steps through, not on the ground in the wall
+    const outY = this.g.standAt(_at.x, _at.z),
+      y = indoors > 0 ? outY + (this.g.sillY - outY) * smooth(Math.min(1, indoors * SILL_UP_PER_IN)) : outY;
     // lowered as his legs swing, so a foot stays on the ground
-    r.position.set(x, this.g.standAt(x, z) - this.stride.step(_stepAt, dt), z);
+    r.position.set(x, y - this.stride.step(_stepAt, dt), z);
     r.rotation.y = FACE_TURN - _at.h;
   };
 }

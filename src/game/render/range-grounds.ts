@@ -61,7 +61,8 @@ const AREA_NEAR = 'near', // by the firing line: the cottage, the privy, the woo
 /** how far the cottage's footing runs below its middle's ground, for its downhill side on the slope (m) */
 const FOOTING_SUNK_M = 0.6;
 /** how far the cottage's door swings open, out towards the grounds (rad) */
-const DOOR_OPEN_RAD = 1.6;
+const DOOR_OPEN_RAD = 1.6,
+  DOOR_HINGE_OUT_M = 0.04; // the hinge's line, out from the gable's face: the leaf's middle when shut (m)
 /** the furled flag's middle on the pole while no round runs, and the hoisted flag's top below the pole's (m) */
 const FURLED_Y_M = 1.5,
   FLAG_TOP_BELOW_M = 0.15;
@@ -199,7 +200,8 @@ export class RangeGroundsMeshes {
     const leaf = new THREE.Mesh(geo, paintMat);
     leaf.castShadow = leaf.receiveShadow = true;
     leaf.userData[INK_FLAG] = true;
-    this.door.position.set(c.acrossM + c.widthM / 2 + 0.02, groundAt(c.x, c.z), c.downM - c.doorWM / 2);
+    // its hinge a little out from the wall, so the open leaf swings clear of the frame on its side
+    this.door.position.set(c.acrossM + c.widthM / 2 + DOOR_HINGE_OUT_M, groundAt(c.x, c.z), c.downM - c.doorWM / 2);
     this.door.add(leaf);
     this.site.add(this.door);
   }
