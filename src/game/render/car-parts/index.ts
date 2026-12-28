@@ -112,5 +112,6 @@ export const PART_DRAWERS: Readonly<Record<PartSlot, PartDrawer>> = {
   [PART_SLOTS.BIKE_NUMBER]: BIKE_NUMBER_DRAWER,
   [PART_SLOTS.BIKE_RIMS]: BIKE_RIMS_DRAWER,
   [PART_SLOTS.NEON]: NEON_DRAWER,
+  [PART_SLOTS.HORN]: UNDRAWN, // a horn is heard, not seen (sim/sounds/horns.ts)
   [PART_SLOTS.BASS_BOX]: BASS_BOX_DRAWER,
 };

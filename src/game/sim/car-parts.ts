@@ -19,6 +19,7 @@ import { LGF } from './parts/epa-lgf';
 import { EXHAUST } from './parts/exhaust';
 import { FINISH } from './parts/finish';
 import { GEARBOX } from './parts/gearbox';
+import { HORN } from './parts/horn';
 import { HEADLIGHTS, TAIL_LIGHTS } from './parts/lamps';
 import { NEON } from './parts/neon';
 import { PIPE } from './parts/pipe';
@@ -70,6 +71,7 @@ export const PART_SHELVES: readonly PartShelf[] = [
   UNDERHOOD,
   SUSPENSION,
   NEON,
+  HORN,
   BASS_BOX,
   BIKE_PLASTICS,
   BIKE_GRAPHICS,
