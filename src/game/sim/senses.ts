@@ -95,12 +95,15 @@ export const VIEW_MARGIN_RAD = 0.15;
  * Whether any of `views` can see `target`: inside their view, widened by `VIEW_MARGIN_RAD`, within `rangeM`, and with
  * the line from the camera clear. Not whether it is drawn on screen, which only the renderer knows and the rules can't
  * ask (AGENTS.md, rule 2). The cheap checks first, as in `sees`, so `clearLine` is cast only for a view that passed them.
+ * `targetRadiusM` is how far the target reaches out from its middle (m), such as a tree's crown: the view widens by the
+ * angle it takes up, so a target whose middle is just off screen counts as seen while its edge is still on it.
  */
 export function seenByAny(
   views: readonly Readonly<PlayerView>[],
   target: { x: number; z: number },
   rangeM: number,
   clearLine: ClearLine,
+  targetRadiusM = 0,
 ): boolean {
   for (const v of views) {
     const dx = target.x - v.x,
@@ -108,8 +111,10 @@ export function seenByAny(
       d2 = dx * dx + dz * dz;
     if (d2 > rangeM * rangeM) continue;
     const d = Math.sqrt(d2),
-      ahead = dx * Math.sin(v.h) - dz * Math.cos(v.h);
-    if (ahead < d * Math.cos(Math.min(Math.PI, v.halfFovRad + VIEW_MARGIN_RAD))) continue;
+      ahead = dx * Math.sin(v.h) - dz * Math.cos(v.h),
+      // the angle the target's half width takes up, seen from the camera; all round when the camera is within it
+      wideRad = d <= targetRadiusM ? Math.PI : Math.asin(targetRadiusM / d);
+    if (ahead < d * Math.cos(Math.min(Math.PI, v.halfFovRad + VIEW_MARGIN_RAD + wideRad))) continue;
     if (clearLine(v.x, v.z, target.x, target.z)) return true;
   }
   return false;

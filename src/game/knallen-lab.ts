@@ -37,9 +37,13 @@ const SEEN_FAR_M = 60;
  * 1.5 (`treeSpots`' largest in main.ts) stretched up to 1.15 (world-meshes.ts's `addTrees`), 12.5 m × 1.5 × 1.15. What
  * blocks the line stands on the ground (a rise, a house, a fence, a car), so it blocks every lower line too: when the
  * line to the top is blocked, the whole tree he stands as is out of sight. One to his chest could be blocked while the
- * crown shows above it, and the tree would vanish in full view.
+ * crown shows above it, and the tree would vanish in full view. It is still one line, to the trunk: a house corner can
+ * block it while the edge of the crown shows beside the corner.
  */
 export const TALLEST_TREE_M = 22;
+// how far the widest crown drawn reaches out from its trunk (m): a spruce's lowest cone, 3.2 m (world-meshes.ts's
+// `addTrees`), at the largest scale, 1.5; the view widens by it, so a crown at the edge of the screen counts as seen
+const WIDEST_CROWN_M = 3.2 * 1.5;
 const _stand = { x: 0, z: 0 },
   _seenAt = { x: 0, z: 0 };
 
@@ -153,7 +157,7 @@ export class KnallenLab {
   private seenAt(x: number, z: number) {
     _seenAt.x = x;
     _seenAt.z = z;
-    return seenByAny(this.g.views(), _seenAt, SEEN_FAR_M, this.g.clearLine);
+    return seenByAny(this.g.views(), _seenAt, SEEN_FAR_M, this.g.clearLine, WIDEST_CROWN_M);
   }
 
   get report(): KnallenReport {

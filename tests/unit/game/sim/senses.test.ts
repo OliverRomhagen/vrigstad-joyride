@@ -212,6 +212,16 @@ describe('seenByAny', () => {
     expect(seenByAny([north], { x: Math.sin(inside) * 20, z: -Math.cos(inside) * 20 }, 60, open)).toBe(true);
   });
 
+  it('widens the view by a wide target’s own width, so its edge on screen counts', () => {
+    const past = 0.6 + VIEW_MARGIN_RAD + 0.01, // the middle just outside the widened view, at 14 m
+      at = { x: Math.sin(past) * 14, z: -Math.cos(past) * 14 };
+    expect(seenByAny([north], at, 60, open)).toBe(false);
+    expect(seenByAny([north], at, 60, open, 4.8)).toBe(true); // a crown 4.8 m wide still reaches into it
+    const far = 0.6 + VIEW_MARGIN_RAD + Math.asin(4.8 / 14) + 0.01; // past even the crown's edge
+    expect(seenByAny([north], { x: Math.sin(far) * 14, z: -Math.cos(far) * 14 }, 60, open, 4.8)).toBe(false);
+    expect(seenByAny([north], { x: 0, z: 2 }, 60, open, 4.8)).toBe(true); // behind, but the crown reaches over the camera
+  });
+
   it('does not see past its range', () => {
     expect(seenByAny([north], { x: 0, z: -61 }, 60, open)).toBe(false);
   });
