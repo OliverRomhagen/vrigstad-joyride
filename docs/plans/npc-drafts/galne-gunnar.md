@@ -93,7 +93,7 @@ written "Dunk!" at the start of a line, since a toast has no italics. Each line 
 | A challenge opens | ”Dunk! Paragraf ett: den som faller, ligger.” |
 | A round closes | ”Dunk! Mötet ä avslutat. Ja för protokollet.” · ”Dunk! Inga övriga frågor? Mötet ä avslutat.” · ”Dunk! Ajournerat. Protokollet justeras sen.” |
 | A Halmgubbe goes down, and gets up again | ”{namn} ä utslagen. Opp me dej, {namn}!” · ”{namn}, född -{år}. Opp å stå igen!” · ”Antecknas: {namn} nere. Igen.” |
-| A Halmgubbe goes down in a challenge | ”{namn}, född -{år}, utslagen. Antecknas.” · ”{namn} ä ute för kvällen. Bokförs.” · ”Där föll {namn}. Va ändå alltid sist te kaffet.” |
+| A Halmgubbe goes down in a challenge | ”{namn}, född -{år}, utslagen. Antecknas.” · ”{namn} ä ute för kvällen. Bokförs.” · ”Där föll {namn}. Kom ändå alltid sist te kaffet.” |
 | You win the challenge (your time follows) | ”Dunk! Alla nere. Tid te protokollet:” · ”Rekord! Dä skriver ja me stora bokstäver.” · ”Bifalles enhälligt: du vann. Ja röstade ja.” |
 | The straw men down you | ”Gubbarna vann. Ja sa ju att di skjuter.” · ”Ser du? Di har lärt sej. Å ingen tror mej.” · ”Dunk! Halmen vann. Bättre lycka på årsmötet.” |
 | You leave the arena | ”Mötet ajourneras. Kom tebaks te årsmötet!” · ”Hälsa i byn att gillet lever!” · ”Bössan stannar hos gillet. Du ä alltid välkommen.” |
