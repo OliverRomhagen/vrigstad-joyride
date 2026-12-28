@@ -121,7 +121,7 @@ the deed.
 |---|---|---|
 | Taking a parked car | seen | 6 s |
 | Knocking someone down | seen, or heard as a crash (40 m) | 3 s |
-| A shot | heard far (60 m today), muffled by houses; seen too | 3 s |
+| A shot | heard far (60 m today), muffled by houses; seen too. Tysta Tora's, suppressed, is never heard | 3 s |
 | Taking a car from its driver, a crew's car, ramming the police | as today: always a star, the victim or the police are the witness | – |
 
 Each call gives one star; a second deed gives the next. A police car that sees a deed calls at once. That is a change:
@@ -205,7 +205,7 @@ As planned, but for these:
 - **No sense ids yet.** Each listener remembers the newest noise it has heard by the noise's serial, and the police
   ignore no noise of their own, since they raise none yet (their siren isn't a noise). Ids come with witnesses, which
   must tell who saw what.
-- **Noises raised**: your sprint and horn, a crash, a shot from Pickadoll's guns and the heist's breaking glass.
+- **Noises raised**: your sprint and horn, a crash, a shot from Pickadoll's guns (not a throw, the hook or the suppressed Tysta Tora) and the heist's breaking glass.
 - **The debug view** draws the police's viewsheds (the first six cars, each cast again every sixth frame), the people's
   and cats' cones within 60 m, the rays, the noises, and the picked NPC's viewshed, hearing reach and line to you. Not
   yet: the per-step ray budget (Budget, above), labels, and the colour of a ray by what it hit. Over water, an area lies

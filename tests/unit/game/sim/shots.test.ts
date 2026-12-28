@@ -700,12 +700,15 @@ describe('shotsHome', () => {
 });
 
 describe('heardAsShot', () => {
-  // the throws and the grappling hook make no bang; every other weapon, the suppressed Tysta Tora too, is heard
-  const SILENT: readonly WeaponId[] = [WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.ENTRAHAKEN];
+  // the throws, the grappling hook and the suppressed Tysta Tora make no bang; every other weapon is heard
+  const SILENT: readonly WeaponId[] = [WeaponId.GRANAT, WeaponId.FOTANGLAR, WeaponId.ENTRAHAKEN, WeaponId.TYSTA_TORA];
 
-  it.each(WEAPONS.map(w => [w.id, w] as const))('%s is heard only if it is a gun', (id, weapon) => {
-    expect(heardAsShot(weapon)).toBe(!SILENT.includes(id));
-  });
+  it.each(WEAPONS.map(w => [w.id, w] as const))(
+    '%s is heard only if it is a gun without a suppressor',
+    (id, weapon) => {
+      expect(heardAsShot(weapon)).toBe(!SILENT.includes(id));
+    },
+  );
 });
 
 describe('a missile from an RC toy (its own homing and motor)', () => {
