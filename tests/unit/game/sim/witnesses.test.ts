@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { type ClearLine, fillEye, newEye, SENSES, SenseKind, SightPose, type SightTarget } from '#game/sim/senses';
-import { DEEDS_MAX, DeedKind, dropWitness, newWitness, WitnessMode, witnessing } from '#game/sim/witness-modes';
+import {
+  ATTENTIVENESS_MIN_SHARE,
+  attentiveness,
+  DEEDS_MAX,
+  DeedKind,
+  dropWitness,
+  newWitness,
+  WitnessMode,
+  witnessing,
+  witnessSenses,
+} from '#game/sim/witness-modes';
 import {
   ALARMED_S,
   CALL_DROP_M,
@@ -262,5 +272,36 @@ describe('a witness', () => {
       return scared;
     };
     expect(split()).toBe(split());
+  });
+});
+
+describe('attentiveness', () => {
+  it('is the same for the same person every time, and within its range', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => i + 1),
+      shares = ids.map(attentiveness);
+    expect(ids.map(attentiveness)).toEqual(shares);
+    for (const a of shares) {
+      expect(a).toBeGreaterThanOrEqual(ATTENTIVENESS_MIN_SHARE);
+      expect(a).toBeLessThanOrEqual(1);
+    }
+    expect(Math.min(...shares)).toBeLessThan(0.75); // it spreads over the range, not all one value
+    expect(Math.max(...shares)).toBeGreaterThan(0.95);
+  });
+
+  it('scales only how far a person sees by day: up close and the field of view stay a pedestrian’s', () => {
+    const s = witnessSenses({ ...walker }, 0.8);
+    expect(s.sightM).toBeCloseTo(walker.sightM * 0.8);
+    expect(s.nearSenseM).toBe(walker.nearSenseM);
+    expect(s.sightHalfAngleRad).toBe(walker.sightHalfAngleRad);
+    expect(witnessSenses(s, 1).sightM).toBe(walker.sightM); // reused, it starts from a pedestrian's again
+  });
+
+  it('a less observant person misses a deed that a sharp one sees, at the same spot', () => {
+    const eye = fillEye(newEye(), walker, 0, 0, 0, 0), // looks north
+      doer = doerAt(0, -30);
+    const sharp = witnessSenses({ ...walker }, 1),
+      dull = witnessSenses({ ...walker }, ATTENTIVENESS_MIN_SHARE); // sees 24.5 m by day
+    expect(senseDeed(eye, sharp, DeedKind.CAR_TAKEN, doer, 1, open, noHouses)).toBe(Sensing.SAW);
+    expect(senseDeed(eye, dull, DeedKind.CAR_TAKEN, doer, 1, open, noHouses)).toBe(Sensing.NOTHING);
   });
 });

@@ -39,7 +39,7 @@ import {
   sightRangeM,
   visibleShare,
 } from './sim/senses';
-import { DEEDS_MAX, type Witness, WitnessMode, witnessing } from './sim/witness-modes';
+import { attentiveness, DEEDS_MAX, type Witness, WitnessMode, witnessing, witnessSenses } from './sim/witness-modes';
 import type { Deeds } from './sim/witnesses';
 
 /** people and cats further than this from you aren't drawn (m) */
@@ -103,6 +103,9 @@ const newCellCast = (cells: number): CellCast => ({
   frame: 0,
 });
 
+/** A person near you, with their crowd id (for their attentiveness) and what they witness (lab witnesses). */
+type Person = Looker & { readonly id: number; readonly witness?: Readonly<Witness> };
+
 /** A police car as the view looks from it: where, facing where, and how high it is off the ground in a jump (m). */
 interface Watcher extends Looker {
   readonly air?: number;
@@ -122,7 +125,7 @@ export interface SenseDebugDeps {
   noises: Pick<Noises, 'count' | 'at' | 'timeS' | 'clearestHeard'>;
   muffle: Muffle;
   /** the people near you, with what they witness (lab witnesses) */
-  readonly people: readonly (Looker & { readonly witness?: Readonly<Witness> })[];
+  readonly people: readonly Person[];
   /** the deeds witnesses sense, once the lab `witnesses` runs */
   readonly deeds?: Pick<Deeds, 'at' | 'timeS'> | null;
   readonly cats: readonly Looker[];
@@ -177,6 +180,8 @@ export class SenseDebug {
   private readonly plainLight = (x: number, z: number) => this.g.lightAt(x, z);
   private readonly hearing = new Float32Array(HEARING_RAYS * 2);
   private readonly cone = new Float32Array(16 * 2);
+  /** a person's senses with their attentiveness: reused */
+  private readonly scaledSenses = { ...SENSES[SenseKind.PEDESTRIAN] };
 
   constructor(private readonly g: SenseDebugDeps) {}
 
@@ -229,7 +234,7 @@ export class SenseDebug {
       if (!near(p, target)) continue;
       const w = p.witness,
         shade = witnessing(w) ? WITNESS_SHADE[w.mode] : Shade.CONE;
-      this.drawCone(p.x, p.z, p.h, SENSES[SenseKind.PEDESTRIAN], light, shade);
+      this.drawCone(p.x, p.z, p.h, this.personSenses(p), light, shade);
       if (!witnessing(w)) continue;
       const y = g.groundAt(p.x, p.z) + 2.2;
       v.cross(p.x, y, p.z, 0.8, shade);
@@ -301,7 +306,7 @@ export class SenseDebug {
     }
     const { g, eye, target } = this,
       v = g.view(),
-      spec = SENSES[SENSE_OF[p.kind]];
+      spec = this.sensesOf(p);
     this.eyeOf(p, eye);
     const light = this.lightFor(p, eye, youLight),
       isNew = this.pickedIsNew;
@@ -393,6 +398,17 @@ export class SenseDebug {
   }
 
   /** The line of sight from `p`'s eyes: through their own body when they are a person. */
+  /** `p`'s senses: a person's own attentiveness while the witnesses run (lab), otherwise their kind's */
+  private sensesOf(p: { kind: PickKind; it: Looker }): Readonly<SenseSpec> {
+    return p.kind === PickKind.PERSON ? this.personSenses(p.it as Person) : SENSES[SENSE_OF[p.kind]];
+  }
+
+  /** A person's senses: their attentiveness scales their sight while the witnesses run (lab), as the witnesses' check does. */
+  private personSenses(p: Person): Readonly<SenseSpec> {
+    if (!this.g.deeds) return SENSES[SenseKind.PEDESTRIAN];
+    return witnessSenses(this.scaledSenses, p.witness?.attentiveness ?? attentiveness(p.id));
+  }
+
   private lineOf(p: { kind: PickKind; it: Looker }): ClearLine {
     return this.g.clearLineFrom(p.kind === PickKind.PERSON ? p.it : null);
   }
@@ -411,7 +427,7 @@ export class SenseDebug {
 
   private stillHere(p: { kind: PickKind; it: Looker }) {
     const { g } = this;
-    if (p.kind === PickKind.PERSON) return g.people.includes(p.it);
+    if (p.kind === PickKind.PERSON) return g.people.includes(p.it as Person);
     if (p.kind === PickKind.CAT) return g.cats.includes(p.it);
     return g.wanted.police.includes(p.it as PoliceCar) || g.patrols.some(q => q.car === p.it);
   }
@@ -451,10 +467,15 @@ export class SenseDebug {
     const p = this.picked;
     if (!p || !this.stillHere(p)) return 'Pick someone first: senses pick takes whoever is least off where you look.';
     const { g, target } = this,
-      spec = SENSES[SENSE_OF[p.kind]],
+      spec = this.sensesOf(p),
       eye = this.eyeOf(p);
     g.you(target);
     const lines = [`The ${p.kind}, its eyes ${spec.eyeHeightM} m over the ground:`];
+    if (p.kind === PickKind.PERSON && g.deeds) {
+      const person = p.it as Person,
+        a = person.witness?.attentiveness ?? attentiveness(person.id);
+      lines.push(`  attentiveness ${a.toFixed(2)}: sees ${spec.sightM.toFixed(1)} m by day`);
+    }
     const light = this.lightFor(p, eye, g.lightAt(target.x, target.z));
     lines.push(...explainSight(eye, spec, target, light, this.lineOf(p)).map(l => `  ${l}`));
     const heard = newHeardNoise();

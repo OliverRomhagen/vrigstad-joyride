@@ -1,6 +1,8 @@
 // What the rest of the game reads of the witnesses (the lab `witnesses`, #34): the kinds of deed, a witness's modes and
 // the plain data on a pedestrian. Kept apart from sim/witnesses.ts so the crowd, main.ts and the debug view, which load
 // with the flag off, don't take the deeds and their stepping with them: those load behind the flag (witness-lab.ts).
+import { hashInts } from '#world/random';
+import { SENSES, SenseKind, type SenseSpec } from './senses';
 
 /** The crimes a witness can see or hear. Taking a car from its driver, a crew's car and ramming the police aren't here: they cost a star always, as before. */
 export const DeedKind = {
@@ -31,8 +33,31 @@ export const WitnessMode = {
 } as const;
 export type WitnessMode = (typeof WitnessMode)[keyof typeof WitnessMode];
 
+/**
+ * How observant a person is, as a share of a pedestrian's daylight sight (`SenseSpec.sightM`): the least observant
+ * (on their phone, a cap pulled low) see this share as far, the most see all of it. Fixed per person, from their id, so
+ * the same person always sees as far: no dice roll on whether you are seen (docs/plans/senses.md, decided). It scales
+ * only the far sight: within `nearSenseM` everyone sees, and the field of view stays the kind's.
+ */
+export const ATTENTIVENESS_MIN_SHARE = 0.7;
+/** mixed into the person's id, so attentiveness doesn't follow any other choice made from the id */
+const ATTENTIVENESS_SALT = 34;
+
+/** How observant the person with crowd id `personId` is, `ATTENTIVENESS_MIN_SHARE` … 1: the same for the same id. */
+export const attentiveness = (personId: number): number =>
+  ATTENTIVENESS_MIN_SHARE + (1 - ATTENTIVENESS_MIN_SHARE) * hashInts(personId, ATTENTIVENESS_SALT);
+
+/** Writes into `out` a pedestrian's senses with the sight of someone `attentive` (`attentiveness`), and returns it. */
+export function witnessSenses(out: SenseSpec, attentive: number): SenseSpec {
+  Object.assign(out, SENSES[SenseKind.PEDESTRIAN]);
+  out.sightM *= attentive;
+  return out;
+}
+
 /** One NPC's part in a deed. Plain data on the NPC, made the first time they witness one and reused after. */
 export interface Witness {
+  /** how observant they are (`attentiveness`), fixed when the witness is made */
+  attentiveness: number;
   mode: WitnessMode;
   /** seconds left in the mode */
   s: number;
@@ -54,7 +79,8 @@ export interface Witness {
   doerWasFar: boolean;
 }
 
-export const newWitness = (): Witness => ({
+export const newWitness = (attentive = 1): Witness => ({
+  attentiveness: attentive,
   mode: WitnessMode.NONE,
   s: 0,
   deedId: 0,

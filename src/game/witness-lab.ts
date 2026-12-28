@@ -21,7 +21,16 @@ import {
   type SightTarget,
   visibleShare,
 } from './sim/senses';
-import { DeedKind, dropWitness, newWitness, type Witness, WitnessMode, witnessing } from './sim/witness-modes';
+import {
+  attentiveness,
+  DeedKind,
+  dropWitness,
+  newWitness,
+  type Witness,
+  WitnessMode,
+  witnessing,
+  witnessSenses,
+} from './sim/witness-modes';
 import {
   ALARMED_S,
   canWitness,
@@ -113,7 +122,11 @@ export interface WitnessCounts {
 }
 
 const _you = newSightTarget(),
-  _eye = newEye();
+  _eye = newEye(),
+  _senses = { ...PEDESTRIAN };
+
+/** `n`'s senses: a pedestrian's, with their own attentiveness (witness-modes.ts), into a reused object */
+const sensesOf = (n: Npc) => witnessSenses(_senses, n.witness?.attentiveness ?? attentiveness(n.id));
 
 export class WitnessLab {
   private readonly g: WitnessLabDeps;
@@ -191,8 +204,9 @@ export class WitnessLab {
       const busy = !canWitness(n.witness);
       if (busy && deed.witnessed) continue; // a free witness, or one busy witness, who sensed it is enough
       this.line = g.clearLineFrom(n);
-      fillEye(_eye, PEDESTRIAN, n.x, n.z, n.h, g.groundAt(n.x, n.z));
-      const sensed = senseDeed(_eye, PEDESTRIAN, kind, you, light, this.budgeted, this.housesUpTo2, heard);
+      const spec = sensesOf(n);
+      fillEye(_eye, spec, n.x, n.z, n.h, g.groundAt(n.x, n.z));
+      const sensed = senseDeed(_eye, spec, kind, you, light, this.budgeted, this.housesUpTo2, heard);
       if (sensed === Sensing.NOTHING) continue;
       if (busy) {
         // frozen, calling or running about another deed: they stay with it, and one who sees this too calls about it
@@ -204,7 +218,7 @@ export class WitnessLab {
         continue;
       }
       deed.witnessed = true;
-      n.witness ??= newWitness(); // made the first time, reused after
+      n.witness ??= newWitness(attentiveness(n.id)); // made the first time, reused after
       if (sensed === Sensing.SAW) {
         counts.lastSaw++;
         startSaw(n.witness, deed, you.x, you.z);
@@ -287,8 +301,9 @@ export class WitnessLab {
       const r = stepWitness(w, dt, Math.hypot(you.x - n.x, you.z - n.z), deed, this.rnd);
       if (r === WitnessStep.LOOK && deed && !deed.called) {
         this.line = g.clearLineFrom(n);
-        fillEye(_eye, PEDESTRIAN, n.x, n.z, Math.atan2(w.lookX - n.x, -(w.lookZ - n.z)), g.groundAt(n.x, n.z));
-        if (visibleShare(_eye, PEDESTRIAN, you, g.lightAt(you.x, you.z), this.budgeted) >= PLAINLY_SEEN_SHARE) {
+        const spec = sensesOf(n);
+        fillEye(_eye, spec, n.x, n.z, Math.atan2(w.lookX - n.x, -(w.lookZ - n.z)), g.groundAt(n.x, n.z));
+        if (visibleShare(_eye, spec, you, g.lightAt(you.x, you.z), this.budgeted) >= PLAINLY_SEEN_SHARE) {
           startSaw(w, deed, you.x, you.z);
           this.shout(deed.kind);
         }
