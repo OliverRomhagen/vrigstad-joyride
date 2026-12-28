@@ -36,7 +36,11 @@ export class DonutLab {
   private readonly flame: HTMLElement;
   private readonly pop: HTMLElement;
   private readonly end: HTMLElement;
-  private shown = '';
+  // what was last drawn, compared each step without building anything
+  private shownScore = -1;
+  private shownMult = 0;
+  private isShownFading = false;
+  private shownBest = -1;
   private flameShown = -1;
 
   constructor(private readonly g: DonutLabDeps) {
@@ -68,12 +72,14 @@ export class DonutLab {
     const { run, g } = this,
       car = g.car(),
       onLot = !!car && pointInPolygon(g.lot, car.x, car.z),
-      was = { active: run.active, score: run.score, mult: run.mult },
+      wasActive = run.active,
+      wasScore = run.score,
+      wasMult = run.mult,
       end = stepDonuts(run, car, onLot);
     if (end && run.score > 0) this.finish(end);
-    if (run.active && !was.active) this.end.replaceChildren();
-    if (run.active && run.mult > was.mult) this.say(this.pop, 'switch', `Switch! ×${run.mult}`);
-    else if (run.active && run.score > was.score) this.say(this.pop, 'turn', `+${run.score - was.score}`);
+    if (run.active && !wasActive) this.end.replaceChildren();
+    if (run.active && run.mult > wasMult) this.say(this.pop, 'switch', `Switch! ×${run.mult}`);
+    else if (run.active && run.score > wasScore) this.say(this.pop, 'turn', `+${run.score - wasScore}`);
     this.draw(onLot, car?.drift ? 1 : (car?.boost ?? 0) / TURBO_S[1]);
   }
 
@@ -94,30 +100,34 @@ export class DonutLab {
 
   /** `fire` is how much of the combo's time is left, 0–1. */
   private draw(onLot: boolean, fire: number) {
-    const { run } = this,
-      best = run.active || !onLot ? null : this.g.records.best(BEST_ID),
-      text = run.active
-        ? `${run.score} ${run.mult} ${run.oneWay >= DONUT.FULL_TURNS}`
-        : onLot
-          ? `Drift to start a donut combo${best ? ` · best ${best}` : ''}`
-          : '';
-    if (run.active) {
-      const share = Math.round(Math.min(1, fire) * 50) / 50;
-      if (share !== this.flameShown) {
-        this.flameShown = share;
-        this.flame.style.scale = `${share} 1`;
-      }
+    const { run } = this;
+    if (this.live.hidden === run.active) {
+      this.live.hidden = !run.active;
+      this.shownScore = -1;
     }
-    if (text === this.shown) return;
-    this.shown = text;
-    this.live.hidden = !run.active;
-    this.hint.hidden = run.active || !text;
     if (!run.active) {
-      this.hint.textContent = text;
+      this.hint.hidden = !onLot;
+      if (!onLot) return;
+      const best = this.g.records.best(BEST_ID) ?? 0;
+      if (best !== this.shownBest) {
+        this.shownBest = best;
+        this.hint.textContent = `Drift to start a donut combo${best ? ` · best ${best}` : ''}`;
+      }
       return;
     }
+    this.hint.hidden = true;
+    const share = Math.round(Math.min(1, fire) * 50) / 50;
+    if (share !== this.flameShown) {
+      this.flameShown = share;
+      this.flame.style.scale = `${share} 1`;
+    }
+    const fading = run.oneWay >= DONUT.FULL_TURNS;
+    if (run.score === this.shownScore && run.mult === this.shownMult && fading === this.isShownFading) return;
+    this.shownScore = run.score;
+    this.shownMult = run.mult;
+    this.isShownFading = fading;
     this.score.textContent = String(run.score);
-    this.mult.textContent = run.oneWay >= DONUT.FULL_TURNS ? `×${run.mult} · switch it up!` : `×${run.mult}`;
+    this.mult.textContent = fading ? `×${run.mult} · switch it up!` : `×${run.mult}`;
     this.mult.dataset.heat = run.mult >= RED_MULT ? 'red' : run.mult >= HOT_MULT ? 'hot' : '';
   }
 }
