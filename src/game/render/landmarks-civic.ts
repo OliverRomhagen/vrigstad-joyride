@@ -4,26 +4,15 @@
 import { HEALTH_CENTRE, type LandmarkMass, PIZZERIA, PIZZERIA_BENCHES, SPORTS_HALL } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
 import { type LandmarkModel, type MassLook, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
-import { flagpole, gate, groundBy, outBy, roofPatch, SHEET_BLACK, spread } from './landmark-parts';
+import { flagpole, gate, groundBy, outBy, SHEET_BLACK, solarPanels, spread } from './landmark-parts';
 import type { Corner } from './shell-face';
 
 const { NORTH, SOUTH, WEST, EAST } = Side;
 type Pt = readonly [number, number];
-const GREY = '#8d9291';
-
-/** Solar panels on a slope: `cols` by `rows` of them between `s0` and `s1` along it and `in0` and `in1` in from the eave. */
-function solarPanels(
-  m: LandmarkModel,
-  mass: LandmarkMass,
-  side: Side,
-  [s0, s1, cols]: readonly [number, number, number],
-  [in0, in1, rows]: readonly [number, number, number],
-) {
-  const [w, h] = [(s1 - s0) / cols, (in1 - in0) / rows];
-  for (let c = 0; c < cols; c++)
-    for (let r = 0; r < rows; r++)
-      roofPatch(m, mass, side, '#27466f', s0 + c * w, s0 + (c + 0.93) * w, in0 + r * h, in0 + (r + 0.92) * h);
-}
+const GREY = '#8d9291',
+  PANEL_BLUE = '#27466f';
+/** How far the sports hall's brick stands out from its sheet walls (m). */
+const BRICK_OUT_M = 0.07;
 
 /** A hood or a roof light on a flat roof. */
 const boxOn = (m: LandmarkModel, mass: LandmarkMass, k: Paint, u: number, v: number, half: number, up: number) => {
@@ -54,9 +43,17 @@ const OVER_M = 0.55;
 
 /**
  * The roof of a gabled mass whose tops are hipped back, with white scalloped boards round it, seen from `ends`: one of
- * them where the other end runs into another roof.
+ * them where the other end runs into another roof. With one end, the slopes run `reachM` back from it (m), by default to
+ * the mass's far end: past it, under the roof it runs into, so no gap opens between the two.
  */
-function halfHipped(m: LandmarkModel, mass: LandmarkMass, ends: readonly Side[], wall: Paint, tiles: Paint) {
+function halfHipped(
+  m: LandmarkModel,
+  mass: LandmarkMass,
+  ends: readonly Side[],
+  wall: Paint,
+  tiles: Paint,
+  reachM?: number,
+) {
   const across = ends[0] === NORTH || ends[0] === SOUTH,
     [s0, s1, len] = across ? [mass.u0, mass.u1, mass.v1 - mass.v0] : [mass.v0, mass.v1, mass.u1 - mass.u0],
     [mid, half] = [(s0 + s1) / 2, (s1 - s0) / 2],
@@ -66,7 +63,7 @@ function halfHipped(m: LandmarkModel, mass: LandmarkMass, ends: readonly Side[],
     low = -OVER_M / half,
     setback = half * (1 - CLIP), // as steep as the slopes
     near = m.wall(mass, ends[0]),
-    [back, ridgeBack] = ends.length > 1 ? [-len - OVER_M, setback - len] : [-len, -len],
+    [back, ridgeBack] = ends.length > 1 ? [-len - OVER_M, setback - len] : [-(reachM ?? len), -(reachM ?? len)],
     // one face, not a slab: the ink would draw the slabs' ends as folds across the slope
     face = (...ring: [Corner, Corner, Corner, Corner]) => {
       const [a, b, c, d] = ring.map(([u, h, v]): Corner => [u, h + 0.16, v]);
@@ -130,25 +127,26 @@ export function healthCentre(m: LandmarkModel) {
     red = '#8c2f2a',
     tiles = '#523830',
     y = m.base(front),
+    [yWing, yBack, yPorch] = [m.base(wing), m.base(back), m.base(porch)], // each part on its own ground, as its walls are
     look: MassLook = { wall: red, corners: HOUSE_WHITE, boards: true, plinth: null },
     row: PaneLook = { panes: [4, 3], frame: '#f1f0ea', frameM: 0.14 },
     pair: PaneLook = { ...row, panes: [2, 3] };
   m.mass(back, { ...look, roof: '#3b3d3e', trim: red });
   for (const mass of [front, wing, porch]) m.mass({ ...mass, roof: undefined }, look);
-  halfHipped(m, front, [WEST], red, tiles);
+  halfHipped(m, front, [WEST], red, tiles, (wing.u0 + wing.u1) / 2 - front.u0); // to the wing's ridge, under its roof
   halfHipped(m, wing, [NORTH, SOUTH], red, tiles);
   halfHipped(m, porch, [EAST], red, tiles);
   healthDoors(m);
   const north = m.wall(front, NORTH),
     end = m.wall(wing, NORTH),
     east = m.wall(wing, EAST),
-    lip = y + 3.05;
+    [lip, wingLip] = [y + 3.05, yWing + 3.05];
   scalloped(m, north, [-0.5, lip], [47, lip], OVER_M);
   for (const [a, b] of [
     [-0.5, 4.2],
     [12.4, 37.6],
   ])
-    scalloped(m, east, [a, lip], [b, lip], OVER_M);
+    scalloped(m, east, [a, wingLip], [b, wingLip], OVER_M);
 
   // along the street: the gym furthest off, then the clinic's rooms, and the chemist's in the gable
   m.windowsAt(north, [3, 14.6, 28.5, 36.5], y + 0.85, 2.3, 1.35, row);
@@ -158,15 +156,15 @@ export function healthCentre(m: LandmarkModel) {
   for (const s of [12, 24, 33]) m.board(HOUSE_WHITE, north, s - 0.05, s + 0.05, y - 1, lip - 0.1, 0.12, 0.02);
   heatPump(m, north, 12.6);
   m.door(end, 50, groundBy(m, end, 50), 1, '#eceae2');
-  m.window(end, 54.2, y + 0.85, 2.9, 1.35, row);
+  m.window(end, 54.2, yWing + 0.85, 2.9, 1.35, row);
   heatPump(m, end, 57);
-  m.window(end, 60.6, y + 0.85, 1.4, 1.35, pair);
+  m.window(end, 60.6, yWing + 0.85, 1.4, 1.35, pair);
   m.door(end, 62.3, groundBy(m, end, 62.3), 1, '#eceae2');
 
   // towards the car park
-  m.window(east, 1.9, y + 0.75, 1.5, 1.45, pair);
-  m.window(m.wall(porch, NORTH), 67.1, y + 0.55, 0.9, 1.7, { ...pair, panes: [1, 1] });
-  m.windowsAt(east, [14.2, 20.4, 23.6, 26.8, 30, 33.8], y + 0.75, 1.5, 1.45, pair);
+  m.window(east, 1.9, yWing + 0.75, 1.5, 1.45, pair);
+  m.window(m.wall(porch, NORTH), 67.1, yPorch + 0.55, 0.9, 1.7, { ...pair, panes: [1, 1] });
+  m.windowsAt(east, [14.2, 20.4, 23.6, 26.8, 30, 33.8], yWing + 0.75, 1.5, 1.45, pair);
   m.door(east, 17.4, groundBy(m, east, 17.4), 1, '#eceae2');
   // planters and boulders in the gravel along the wall
   for (const [v, planter] of [
@@ -191,22 +189,24 @@ export function healthCentre(m: LandmarkModel) {
 
   // the rooms at the back and to the south
   m.windowsAt(m.wall(front, WEST), [7, 11, 15], y + 0.85, 1.5, 1.35, pair);
-  m.windowsAt(m.wall(back, WEST), [22, 27, 32], y + 0.85, 1.5, 1.35, pair);
-  m.windowsAt(m.wall(back, SOUTH), spread(1, 34, 8), y + 0.85, 1.5, 1.35, pair);
-  m.windowsAt(m.wall(wing, SOUTH), spread(52, 65.3, 4), y + 0.85, 1.5, 1.35, pair);
+  m.windowsAt(m.wall(back, WEST), [22, 27, 32], yBack + 0.85, 1.5, 1.35, pair);
+  m.windowsAt(m.wall(back, SOUTH), spread(1, 34, 8), yBack + 0.85, 1.5, 1.35, pair);
+  m.windowsAt(m.wall(wing, SOUTH), spread(52, 65.3, 4), yWing + 0.85, 1.5, 1.35, pair);
 
   // round the back: the delivery door under a red roof
   const s = m.wall(back, SOUTH),
     dock = groundBy(m, s, 39.5);
   gate(m, s, 39.5, dock, 3, 2.5, HOUSE_WHITE);
-  m.board('#c65a3e', s, 36, 47.2, m.base(back) + 2.9, m.base(back) + 3.1, 2.4);
-  for (const at of [36.3, 46.9])
-    m.board(HOUSE_WHITE, s, at - 0.08, at + 0.08, dock - 0.5, m.base(back) + 2.9, 2.3, 2.14);
+  m.board('#c65a3e', s, 36, 47.2, yBack + 2.9, yBack + 3.1, 2.4);
+  for (const at of [36.3, 46.9]) m.board(HOUSE_WHITE, s, at - 0.08, at + 0.08, dock - 0.5, yBack + 2.9, 2.3, 2.14);
 
   // the roofs
-  solarPanels(m, front, SOUTH, [2, 43, 27], [0.8, 6.6, 4]);
-  solarPanels(m, wing, EAST, [13, 28, 9], [3, 8.4, 5]);
-  solarPanels(m, wing, WEST, [22, 30, 6], [2.5, 6, 3]);
+  for (const [mass, side, along, up] of [
+    [front, SOUTH, [2, 43, 27], [0.8, 6.6, 4]],
+    [wing, EAST, [13, 28, 9], [3, 8.4, 5]],
+    [wing, WEST, [22, 30, 6], [2.5, 6, 3]],
+  ] as const)
+    solarPanels(m, mass, side, along, up, PANEL_BLUE, 0.1);
   for (const [u, v] of [
     [6, 25],
     [13, 31],
@@ -230,13 +230,16 @@ export function sportsHall(m: LandmarkModel) {
   // corrugated sheet without a window, on brick as high as the changing rooms
   m.mass(hall, { wall: '#cfc1aa', roof, trim: '#2f3a4c', plinth: null, overhangM: 0.2, boards: true });
   m.mass(low, { wall: brick, roof, trim: SHEET_BLACK, plinth: GREY });
+  // the north and south boards reach round the corners to the east and west ones, so no notch runs up a corner
   for (const [side, a, b] of [
-    [NORTH, 7.8, 36],
+    [NORTH, 7.8, 36 + BRICK_OUT_M],
     [EAST, 0, 48.5],
-    [SOUTH, 7.8, 36],
+    [SOUTH, 7.8 - BRICK_OUT_M, 36 + BRICK_OUT_M],
     [WEST, 37, 48.5],
   ] as const)
-    m.board(brick, m.wall(hall, side), a, b, y - 2.5, y + 2.4, 0.07);
+    m.board(brick, m.wall(hall, side), a, b, y - 2.5, y + 2.4, BRICK_OUT_M);
+  // where the changing rooms' north wall lies in the hall's, the brick goes up to their eave: two walls in one plane flicker
+  m.board(brick, m.wall(hall, NORTH), hall.u0, low.u1, y + 2.4, l + low.eaveM, BRICK_OUT_M);
   const back = m.wall(hall, SOUTH);
   m.door(outBy(back, 0.07), 13.6, groundBy(m, back, 13.6), 2, '#eceae2');
 
