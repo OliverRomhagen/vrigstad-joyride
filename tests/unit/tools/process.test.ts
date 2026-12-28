@@ -231,11 +231,9 @@ describe('tools/process.py world bounds', () => {
     expect(out.r.some(r => r.i === 40)).toBe(false);
   });
 
-  it('keeps a footbridge over the raceway on the ground, as a plain footway', () => {
-    const r = out.r.find(r => r.i === 42);
-    expect(r?.c).toBe(5);
-    expect(r?.br).toBeUndefined();
-    expect(log).toContain('bridges over the raceway, kept on the ground: 1');
+  it('leaves a footbridge over the raceway out until it has a deck', () => {
+    expect(out.r.some(r => r.i === 42)).toBe(false);
+    expect(log).toContain('bridges over the raceway, left out: 1');
   });
 });
 

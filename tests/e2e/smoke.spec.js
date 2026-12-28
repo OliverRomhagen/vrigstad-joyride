@@ -2216,6 +2216,12 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#garage .g-bill b')).toHaveText('650 riksdaler');
     await page.locator('#garage [data-act="pay"]').click();
     await expect(page.locator('#garage .g-kr')).toHaveText('550 riksdaler');
+    // a horn of its own (#465): picking one on Specialare honks it once, so it's heard before it's paid for
+    await page.locator('#garage [role="tab"][data-id="special"]').click();
+    await page.locator('#garage .g-row[data-id="horn"]').click();
+    await page.locator('#garage .g-part', { hasText: 'Kossan' }).click();
+    await expect.poll(async () => (await state(page)).sound.horn).toBe('horn-cow');
+    await expect(page.locator('#garage .g-bill b')).toHaveText('350 riksdaler');
     expect((await state(page)).carColor).not.toBe(carColor);
     expect((await state(page)).carDecal).toBe('flames');
     await expect.poll(async () => (await state(page)).activeVehicle?.status).toBe('loaded');
