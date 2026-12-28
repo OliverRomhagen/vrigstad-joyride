@@ -889,7 +889,14 @@ const GUNNAR_AT_REST: BoxPart[] = [
   [0.11, 0.11, 0.22, -0.3, 0.65, 0.05, GAVEL], // the kubbe, long side along z
   [0.115, 0.115, 0.03, -0.3, 0.65, 0.05, BRASS],
 ];
-// armed: the gavel up, about to bang ("Dunk! Mötet ä öppnat."); with the banner on his left, from behind he's a U
+// a gun handed to him: the gavel set aside, the right arm reaching forward as the left does for the ledger
+const GUNNAR_HOLDING: BoxPart[] = [
+  [0.12, 0.26, 0.14, -0.3, 1.27, 0.01, CANVAS],
+  [0.13, 0.1, 0.15, -0.3, 1.13, -0.01, PAD_LEATHER],
+  [0.1, 0.1, 0.24, -0.3, 1.1, 0.12, CANVAS],
+  [0.1, 0.11, 0.08, -0.3, 1.1, 0.26, SKIN_SHADE],
+];
+// his own: the gavel up, about to bang ("Dunk! Mötet ä öppnat."); with the banner on his left, from behind he's a U
 const GUNNAR_ARMED: BoxPart[] = [
   [0.12, 0.44, 0.14, -0.3, 1.62, 0.03, CANVAS],
   [0.13, 0.1, 0.15, -0.3, 1.47, -0.03, PAD_LEATHER],
@@ -1697,7 +1704,7 @@ const BODIES: Record<DraftKind, CastBody> = {
       ...KAPAREN_RIFLE,
     ],
   },
-  // Galne Gunnar, 1.80 m to his cap and 2.31 m to his banner's top: a narrow upright man, chest out as on parade, the
+  // Galne Gunnar, 1.80 m to his cap and 2.33 m to his banner's top: a narrow upright man, chest out as on parade, the
   // guild's square banner off-centre over his left shoulder and a båtmössa nobody else wears. The ledger of members on
   // his left arm, the gavel in his right, straw out of his collar where the chase camera sees it.
   [BodyKind.GUNNAR]: {
@@ -1714,22 +1721,22 @@ const BODIES: Record<DraftKind, CastBody> = {
       [0.2, 0.06, 0.3, -0.15, 1.42, 0, PAD_LEATHER], // its pad over the right shoulder, where the butt goes,
       [0.14, 0.24, 0.02, -0.12, 1.28, 0.145, PAD_LEATHER], // and down his front
       ...[BRASS, STEEL, '#8a5a34'].map((c, i): BoxPart => [0.05, 0.06, 0.012, 0.07 + i * 0.05, 1.33, 0.146, c]), // skyttemärken
-      ...mirrored([0.06, 0.08, 0.04, 0.09, 1.43, -0.12, STRAW]), // straw out of his collar: he stuffs the members
+      ...mirrored([0.06, 0.1, 0.04, 0.09, 1.45, -0.15, STRAW]), // straw out of his collar: he stuffs the members
       [0.1, 0.05, 0.1, 0, 1.415, 0, SKIN],
       [0.27, 0.29, 0.27, 0, 1.575, 0.01, SKIN], // the head,
       [0.2, 0.05, 0.04, 0, 1.51, 0.145, '#d9d4c8'], // a walrus moustache
       [0.28, 0.2, 0.04, 0, 1.61, -0.13, '#c9c6bf'], // cropped grey hair at the back, under the cap
       [0.15, 0.08, 0.3, 0, 1.76, 0, HEMVARN_WOOL], // the båtmössa, long front to back
-      // the guild's banner, on a pole from his belt up past his left shoulder
-      [0.045, 1.38, 0.045, 0.16, 1.62, -0.2, WOOD],
-      [0.46, 0.03, 0.03, 0.16, 2.23, -0.2, WOOD],
-      [0.4, 0.42, 0.02, 0.16, 2.01, -0.2, GILLESBLA],
+      // the guild's banner, on a pole from his belt up past his left shoulder, the cloth hung from the crossbar
+      [0.045, 0.93, 0.045, 0.16, 1.335, -0.16, WOOD], // ends where the cloth starts, clear of the target's gold
+      [0.46, 0.03, 0.03, 0.16, 2.23, -0.16, WOOD],
+      [0.4, 0.42, 0.02, 0.16, 2.01, -0.16, GILLESBLA],
       // the guild's target in rings, square as the old paper ones, through the cloth so both sides show it
-      [0.26, 0.26, 0.026, 0.16, 2.0, -0.2, CREAM],
-      [0.18, 0.18, 0.03, 0.16, 2.0, -0.2, GILLESBLA],
-      [0.1, 0.1, 0.034, 0.16, 2.0, -0.2, CREAM],
-      [0.04, 0.04, 0.038, 0.16, 2.0, -0.2, BRASS], // the gold in the middle
-      [0.06, 0.08, 0.06, 0.16, 2.29, -0.2, BRASS], // the finial
+      [0.26, 0.26, 0.026, 0.16, 2.0, -0.16, CREAM],
+      [0.18, 0.18, 0.03, 0.16, 2.0, -0.16, GILLESBLA],
+      [0.1, 0.1, 0.034, 0.16, 2.0, -0.16, CREAM],
+      [0.04, 0.04, 0.038, 0.16, 2.0, -0.16, BRASS], // the gold in the middle
+      [0.06, 0.08, 0.06, 0.16, 2.29, -0.16, BRASS], // the finial
       // the left arm, the ledger of members held to his chest
       [0.12, 0.26, 0.14, 0.3, 1.27, 0.01, CANVAS],
       [0.13, 0.1, 0.15, 0.3, 1.13, -0.01, PAD_LEATHER],
@@ -1822,7 +1829,7 @@ const HOLD_POSES: Partial<
     own: EPA_KID_OWN_ARMED,
     hand: [-0.3, 0.815, 0.18],
   }, // on the BMX grip
-  [BodyKind.GUNNAR]: { atRest: GUNNAR_AT_REST, armed: GUNNAR_ARMED }, // his own is the gavel, raised to bang
+  [BodyKind.GUNNAR]: { atRest: GUNNAR_AT_REST, armed: GUNNAR_HOLDING, own: GUNNAR_ARMED, hand: [-0.3, 1.1, 0.26] }, // his own is the gavel, raised to bang
 };
 /** The hand a held thing goes in when the body takes its holding pose, or null when it has none. */
 export const holdHandOf = (kind: string) => HOLD_POSES[kind as AnyKind]?.hand ?? null;

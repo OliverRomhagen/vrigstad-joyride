@@ -36,8 +36,8 @@ and apart from the jägare and Kaparen.
 
 ## His look
 
-1.80 m to his cap and 2.31 m to his banner's top: a narrow, upright man with his chest out as on parade, over thin old
-legs. About 40 boxes and 564 triangles, in line with the other drafted people.
+1.80 m to his cap and 2.33 m to his banner's top: a narrow, upright man with his chest out as on parade, over thin old
+legs. 47 boxes and 564 triangles, in line with the other drafted people.
 
 - **Gillesblå, `#4d4a9c`, is his colour and nobody else's:** the indigo of the 1949 banner's velvet. It sits between
   the police's blue, which is only ever worn with its lime checks, and the pensioners' lilac. It is darker than the
