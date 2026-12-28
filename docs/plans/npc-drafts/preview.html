@@ -660,6 +660,7 @@ const FAMILIES = [
   ['The crowd', [K.JOGGER, K.PRAM_PARENT, K.FARMER, K.JKPG, K.CHILD]],
   ['On the road', [K.KNALLEN, K.DRAGEN]],
   ['Player characters', [K.KAPAREN]],
+  ['Skyttegillet', [K.GUNNAR]],
 ];
 const PERSON_NOTES = {
   [K.RAGGARE_LEGEND]: 'Also a Pigga Pensionär',
@@ -676,6 +677,7 @@ const PERSON_NOTES = {
   [K.KAPAREN]: 'Left Jaktlaget for the woods; rides for his own pirate crew',
   [K.KNALLEN]: 'A pedlar from Borås on a round of the village; armed, his staff',
   [K.DRAGEN]: "Knallen's old bandmate; plays at his stops",
+  [K.GUNNAR]: "The shooting guild's last member, at the arena's gateway; armed, his gavel",
 };
 // the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
 const WEAPON_FAMILIES = [
@@ -925,7 +927,7 @@ const lineupNames = new Map([[EVERYONE, 'Everyone']]);
 // raggare as brawlers, with garage tools (raggare-brawlers.md), Freddie with his gun; the pensioners, the
 // Jönköpingsbo, the child and the plain crowd have no weapon of their own, though
 // any of them can hold one they're handed (below).
-const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.KNALLEN]); // Knallen's is his staff, drawn in his body
+const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.KNALLEN, K.GUNNAR]); // Knallen's is his staff, drawn in his body, Gunnar's his gavel
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
   [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär
