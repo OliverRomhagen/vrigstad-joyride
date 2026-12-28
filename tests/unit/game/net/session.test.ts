@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import { type Link, LoopbackHub } from '#game/net/loopback';
 import { Session, SILENT_MS } from '#game/net/session';
@@ -17,7 +17,7 @@ const drive = (who: { p: { driven: Car | null } }) => (dt: number) => {
 const BAD: Link = { lagMs: 80, jitterMs: 60, loss: 0.2 }; // worse than most home networks
 
 /** A room, and players in it: each a session over the loopback, with a village of two parked cars 10 m apart. */
-function room(link: Partial<Link> = {}) {
+function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {}) {
   const hub = new LoopbackHub(link),
     players: {
       p: { playing: boolean; skewMs: number; beforeStep: (() => void) | null; afterStep: (() => void) | null };
@@ -41,7 +41,7 @@ function room(link: Partial<Link> = {}) {
         beforeStep: null as (() => void) | null, // runs before each fixed step's stepCars, as the loop remembers poses
         afterStep: null as (() => void) | null, // runs after it, as the game's rules do
       };
-    const transport = hub.join(me);
+    const transport = hub.join(me, warn);
     const session = new Session({
       transport,
       clock: () => now + p.skewMs,
@@ -795,5 +795,47 @@ describe('Session over the loopback connector', () => {
     session.update();
     expect(session.peers).toBe(0);
     expect(seen).toEqual([]);
+  });
+
+  it("drops a flooding peer's messages past the relay's rate, says so once, and keeps the room in step", () => {
+    const warn = vi.fn(),
+      { hub, join, run } = room({}, warn),
+      a = join('a'),
+      b = join('b'),
+      flooder = hub.join('flooder');
+    run(1000);
+    let x = 0; // where the flooder says it is: one step further with each message, 1 ms apart by its own clock
+    const flood = (n: number) => {
+      const still = { z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null };
+      for (let i = 0; i < n; i++) {
+        x++;
+        flooder.send({ host: 'a', snap: { ...still, x: x / 100, t: x } }, true);
+      }
+    };
+    flood(200); // the whole of a burst's allowance, at once
+    run(2100); // and time to have it back
+    expect([a, b].map(p => p.seen.get('flooder')!.x)).toEqual([2, 2]);
+    expect(warn).not.toHaveBeenCalled();
+    flood(201); // one over
+    run(500);
+    expect([a, b].map(p => p.seen.get('flooder')!.x)).toEqual([4, 4]); // the 400th, not the 401st
+    expect(warn).toHaveBeenCalledTimes(2); // once in each window
+    // the flood goes on, 10 times over the rate, while a guest drives a car, leaves it, and the host takes it
+    b.getIn(b.cars[1]);
+    run(2000, dt => {
+      b.cars[1].x += 10 * dt;
+      flood(16);
+    });
+    expect(a.cars[1].mode).toBe('remote');
+    b.getOut();
+    run(500, () => flood(16));
+    expect(a.cars[1].mode).toBe('idle');
+    expect(Math.abs(a.cars[1].x - b.cars[1].x)).toBeLessThanOrEqual(0.0051);
+    a.getIn(a.cars[1]);
+    run(500, () => flood(16));
+    expect(b.cars[1].mode).toBe('remote');
+    expect(a.p.lost + b.p.lost).toBe(0);
+    expect(a.session.hosting).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(2);
   });
 });

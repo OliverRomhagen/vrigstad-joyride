@@ -23,7 +23,7 @@ function setup({ started = true } = {}) {
     canvas: { focus() {} },
     game,
     items,
-    input: { releaseKeys() {} },
+    input: { releaseKeys() {}, isGameKey: () => true },
     panels,
     run: line => commands.execute(line, 'panel'),
     inGarage: () => false,

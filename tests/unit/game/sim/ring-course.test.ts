@@ -167,3 +167,49 @@ describe('the Torget course', () => {
     }
   });
 });
+
+describe('a course with laps', () => {
+  // two gates on the ground 50 m apart, both driven north, two laps: round the loop back south of the first and through
+  // it again, which closes each lap
+  const loop: RingCourse = {
+    id: 'test-loop',
+    name: 'Test loop',
+    parTimeS: 30,
+    laps: 2,
+    rings: [0, -50].map(z => ({ x: 0, y: 0, z, h: 0, radiusM: 3 })),
+  };
+  const round = (state: ReturnType<typeof newCourseState>, from: RingPoint) => {
+    const events = [
+      ...fly(loop, from, at(0, 0, -60), 10, state).events,
+      ...fly(loop, at(0, 0, -60), at(20, 0, -60), 10, state).events,
+      ...fly(loop, at(20, 0, -60), at(20, 0, 20), 10, state).events,
+      ...fly(loop, at(20, 0, 20), at(0, 0, 20), 10, state).events,
+    ];
+    return events;
+  };
+
+  it('runs each gate once a lap and finishes back through the first, with the time of each lap', () => {
+    const state = newCourseState();
+    const events = [...round(state, at(0, 0, 10)), ...round(state, at(0, 0, 20))];
+    events.push(...fly(loop, at(0, 0, 20), at(0, 0, -10), 10, state).events);
+    expect(events).toEqual([
+      CourseEvent.STARTED,
+      CourseEvent.PASSED,
+      CourseEvent.PASSED,
+      CourseEvent.PASSED,
+      CourseEvent.FINISHED,
+    ]);
+    expect(state.lapTimesS).toHaveLength(2);
+    expect(state.lapTimesS[0]! + state.lapTimesS[1]!).toBeCloseTo(state.clockS, 6);
+    expect(state.lapTimesS[1]).toBeCloseTo(state.lapTimesS[0]!, 1); // the same loop at the same speed
+  });
+
+  it('forgets its laps when it starts again', () => {
+    const state = newCourseState();
+    round(state, at(0, 0, 10));
+    round(state, at(0, 0, 20));
+    expect(state.lapTimesS).toHaveLength(1);
+    restartCourse(state);
+    expect(state.lapTimesS).toEqual([]);
+  });
+});

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { RingMeshes } from '#game/render/ring-meshes';
-import type { Ring } from '#game/sim/ring-course';
+import { GateLook, type Ring } from '#game/sim/ring-course';
 import { col } from '#world/three-legacy';
 
 const rings: Ring[] = [0, 1, 2].map(k => ({ x: k * 50, y: 10, z: 0, h: Math.PI / 2, radiusM: 3 }));
@@ -45,6 +45,25 @@ describe('RingMeshes', () => {
     expect([colour(0), colour(1), colour(2)]).toEqual([PASSED, NEXT, WAITING].map(c => c.getHexString()));
     meshes.draw(1, false, 0);
     expect([colour(0), colour(1), colour(2)]).toEqual([WAITING, WAITING, WAITING].map(c => c.getHexString()));
+  });
+
+  it('shows the course only while its challenge is on, the cones and their lines too', () => {
+    const { meshes, mesh } = setup();
+    meshes.draw(0, false, 0);
+    expect(mesh.visible).toBe(false);
+    meshes.draw(0, true, 0);
+    expect(mesh.visible).toBe(true);
+    const scene = new THREE.Scene(),
+      gates = new RingMeshes(
+        scene,
+        rings,
+        () => 2,
+        () => false,
+        GateLook.CONES,
+      );
+    gates.draw(0, false, 0);
+    expect(scene.children.length).toBeGreaterThan(1);
+    expect(scene.children.every(o => !o.visible)).toBe(true);
   });
 
   it('flashes a missed ring on and off, under three times a second, and holds it red for calm motion', () => {

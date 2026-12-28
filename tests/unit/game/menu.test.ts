@@ -256,6 +256,13 @@ describe('MenuPlate', () => {
     expect(menu.menuKey(key('KeyP'))).toBe(true);
     expect(calls).toEqual(['pets']);
     expect(menu.menuKey(Object.assign(key('KeyP'), { repeat: true }))).toBe(false); // holding P doesn't flicker the menu
+    // Ctrl+P and ⌘P are the browser's Print; Option+P, crouched on a Mac, still opens them
+    expect(menu.menuKey(Object.assign(key('KeyP'), { ctrlKey: true }))).toBe(false);
+    expect(menu.menuKey(Object.assign(key('KeyP'), { metaKey: true }))).toBe(false);
+    menu.menuKey(Object.assign(key('KeyP'), { altKey: true }));
+    expect(calls).toEqual(['pets', 'pets']);
+    menu.closeMenu();
+    calls.length = 1;
     menu.openMenu('cat', 'Katt', YES_NO, () => {});
     menu.menuKey(key('KeyP'));
     expect(calls).toEqual(['pets', 'pets']); // from another menu, P opens your pets
