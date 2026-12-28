@@ -58,12 +58,14 @@ export class HornSound {
   update(car: HornCar | null, paused: boolean) {
     if (!this.car) return;
     const isDone = !this.isHeld && this.now() - this.startedS >= MIN_HONK_S;
-    if (this.voice?.isEnding || !car || car !== this.car || paused || isDone) {
+    if (!car || car !== this.car || paused || isDone) {
       this.voice?.stop();
       this.voice = null;
       this.car = null;
       return;
     }
+    // cut by the player to make room for another sound: the horn is still blown, so it tries again as below
+    if (this.voice?.isEnding) this.voice = null;
     // refused at the press (the context still waking, every voice taken): held, it tries again each frame
     if (!this.voice) this.start(car);
     else this.voice.moveTo(this.noseOf(car));
