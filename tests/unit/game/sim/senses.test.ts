@@ -331,17 +331,19 @@ describe('Noises over time', () => {
     expect(asked).toBe(1);
   });
 
-  it('counts houses at most MUFFLE_TESTS_MAX times a step, and hears the rest as in the open', () => {
+  it('counts houses at most MUFFLE_TESTS_MAX times a step, and takes the rest as muffled by every house', () => {
     let asked = 0;
     const noises = new Noises(() => {
       asked++;
-      return 9;
+      return 0;
     });
     shot(noises);
     for (let i = 1; i < MUFFLE_TESTS_MAX; i++) noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard);
-    expect(noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard)).toBe(false); // the last one counted: muffled
-    expect(noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard)).toBe(true); // over the cap: in the open
+    expect(noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard)).toBe(true); // the last one counted: in the open
     expect(heard.houses).toBe(0);
+    expect(noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard)).toBe(false); // over the cap: muffled
+    expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(heard.houses).toBe(2);
     expect(asked).toBe(MUFFLE_TESTS_MAX);
     noises.step(0);
     noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard);

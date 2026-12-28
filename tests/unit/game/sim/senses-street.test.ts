@@ -79,6 +79,7 @@ describe('the senses on a small street', () => {
     const buildings = new BuildingIndex(data);
     const noises = new Noises((ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max));
     const heard = newHeardNoise();
+    expect(buildings.crossings(25, 0, 25, 8, 2)).toBe(1);
     // a listener on the street north of the house, at x 25; a sprint 8 m off behind the house, then one 8 m along the
     // street
     noises.raise(25, 8, NOISE_RADIUS_M[NoiseKind.SPRINT], NoiseKind.SPRINT, NoiseSource.PLAYER);
