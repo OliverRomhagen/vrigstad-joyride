@@ -181,6 +181,10 @@ describe('a lab gateway', () => {
     gateways.press();
     expect(menus[0]!.note).not.toMatch(/page loads again/);
     menus[0]!.pick(MenuKey.OK);
+    expect(ran).toEqual([]); // the notice is still open as it picks: its setup screen would be refused
+    gateways.press(); // E again before the update: no second notice over the way in
+    expect(menus).toHaveLength(1);
+    gateways.update();
     expect(ran).toEqual(['go rc', 'rc setup']); // behind the plane, with Lillebror's screen open
     expect(store.get(SEEN_KEY)).toBe('["rc"]');
     gateways.press(); // leave: its own lines, then back beside Lillebror
@@ -193,6 +197,7 @@ describe('a lab gateway', () => {
     const { gateways, menus, ran, player } = setUp({}, ['rc']);
     gateways.press();
     menus[0]!.pick(MenuKey.OK);
+    gateways.update();
     expect(gateways.on).toBe('rc-stand');
     player.x = haga.x;
     player.z = haga.z;
@@ -225,6 +230,30 @@ describe('a lab gateway', () => {
     loaded = true;
     gateways.update();
     expect(ran).toEqual(['go rc', 'rc setup']);
+  });
+
+  it('drops the way in when you walk off before the lab’s code is in', () => {
+    let loaded = false;
+    const { gateways, deps, ran, store, player } = setUp({ labLoaded: () => loaded }, ['rc']);
+    store.set(SEEN_KEY, '["rc"]');
+    gateways.press();
+    player.x += 10;
+    gateways.update();
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual([]); // not sent back to Lillebror
+    expect(gateways.on).toBeNull();
+    expect(deps.standAt).not.toHaveBeenCalled();
+  });
+
+  it('drops the way in after the reload when you walk off from where you start', () => {
+    let loaded = false;
+    const { gateways, ran, player } = setUp({ pending: 'rc-stand', labLoaded: () => loaded }, ['rc']);
+    gateways.update(); // where you start
+    player.z += 10;
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual([]);
   });
 
   it('in a room, shows only to a player who has its lab on', () => {

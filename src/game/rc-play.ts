@@ -254,7 +254,10 @@ export class RcPlay {
       return refuse(RC_REFUSAL.NO_SUCH_ACTIVITY, `The ${toy.label} has ${RcActivity.FREE} or ${challenge.id}.`);
     if (this.g.rc.building !== null) return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close the workshop first.');
     const at = this.g.rc.readyAt(toy.kind); // puts any remote down, and brings this toy to its stand
-    this.g.rc.applyBuild(toy.kind, build);
+    // buildFor checked the build and readyAt put the remote down, so this takes; checked all the same, so the screen
+    // never names a build the toy didn't get
+    if (!this.g.rc.applyBuild(toy.kind, build))
+      return refuse(RC_REFUSAL.NO_SUCH_BUILD, `The ${toy.label} can't take that build.`);
     // the plane is thrown at once, where you face: towards the first ring, as the stand's own heading meets a roof
     const ring = TORGET_RINGS.rings[0]!;
     this.g.standAt(at.x, at.z, toy.kind === ToyKind.PLANE ? Math.atan2(ring.x - at.x, at.z - ring.z) : at.h);

@@ -2,8 +2,8 @@
 // delivery round), a plate with the run's clock, where you are in it (the ring or gate and the lap, or the parcel) and
 // the penalties, the best and the par; a mark over the next ring, or an arrow at the screen's edge towards it
 // when it's out of sight; and at the finish a panel with the total against the best and the par. What matters is said
-// in a live region too: the start, a miss, the finish. Its elements are made here, only with the lab on. Page code: it
-// uses the DOM and the camera.
+// in a live region too: the start, a miss, a parcel taken and delivered, the finish. Its elements are made here, only
+// with the lab on. Page code: it uses the DOM and the camera.
 import * as THREE from 'three';
 import type { DeliveryRun, RoundResult } from './delivery-run';
 import { RoundEvent } from './delivery-run';
@@ -433,6 +433,7 @@ export function deliveryHeard(hud: RingCourseHud, run: DeliveryRun, event: Round
     d = round.drops[drop];
   if (event === RoundEvent.STARTED)
     hud.started(`${round.name} started: ${round.drops.length} parcels against the clock`);
+  else if (event === RoundEvent.TAKEN && d) hud.say(`Parcel ${drop + 1} taken: set it down on ${d.to}`);
   else if (event === RoundEvent.DELIVERED && d) hud.say(`Delivered to ${d.to}`);
   // a broken parcel is the toast's (PARCEL_BROKE_LINE), which is shown and read out both: said here too, it would be read twice
   else if (event === RoundEvent.ENDED) hud.say(`${round.name}: round over`);

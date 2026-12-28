@@ -35,7 +35,7 @@ function setUp(started = true) {
     },
     applyBuild: (kind: ToyKind, build: ToyBuild) => {
       applied.push({ kind, build });
-      return null;
+      return true;
     },
     putDown: () => {
       rc.steering = null;
