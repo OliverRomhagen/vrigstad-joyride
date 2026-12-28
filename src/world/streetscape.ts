@@ -2,7 +2,7 @@
 // curbs at driveways and crossings, street parking, parking-lot stalls and street-tree spots, as plain numbers.
 // Pure: no three.js, no DOM. The mesh builders in mesh/ batch the triangles it makes; the map paints its outlines;
 // StreetscapeIndex answers how high the walkable surface is under a point.
-import type { BuildingIndex } from './buildings';
+import { BUILDING_CELL_M, type BuildingIndex } from './buildings';
 import {
   CrossingKind,
   Kerb,
@@ -200,9 +200,9 @@ export interface StreetscapeLayout {
 
 export interface StreetscapeInputs {
   data: WorldData;
-  roads: Pick<RoadNetwork, 'lines' | 'grid'>;
+  roads: Pick<RoadNetwork, 'lines' | 'segmentsAt'>;
   heightfield: Pick<Heightfield, 'heightAt'>;
-  buildings: Pick<BuildingIndex, 'footprints' | 'grid'>;
+  buildings: Pick<BuildingIndex, 'footprints' | 'cellAt' | 'footprintsAt'>;
   water?: { inWater(x: number, z: number): boolean };
   sides: StreetSides[];
   /** tree spots already taken (forest trees), flat [x, z, ...]; street trees keep TREE_CLEAR_TREE_M from them */
@@ -642,7 +642,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   function nearestSide(x: number, z: number, onlyRi?: number): { ri: number; side: -1 | 1; s: number } | null {
     let best: { ri: number; side: -1 | 1; s: number } | null = null;
     let bestD = KERB_REACH_M;
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+    const list = roads.segmentsAt(x, z) ?? [];
     for (let i = 0; i < list.length; i += 5) {
       const ri = list[i + 4];
       if (!isCarriageway(lines[ri].c, data.r[ri].s) || !samples[ri] || (onlyRi !== undefined && ri !== onlyRi))
@@ -705,7 +705,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     for (const a of at) joinedNodes[a.ri].push(lines[a.ri].p[a.v] as V2);
   }
   function inOtherCarriageway(ri: number, x: number, z: number) {
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50));
+    const list = roads.segmentsAt(x, z);
     if (!list) return false;
     for (let i = 0; i < list.length; i += 5) {
       const rj = list[i + 4];
@@ -750,7 +750,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     !!water && wetCells.has(Math.floor(x / WATER_CELL_M) + ',' + Math.floor(z / WATER_CELL_M)) && water.inWater(x, z);
 
   function buildingAt(x: number, z: number) {
-    const list = buildings.grid.get(Math.floor(x / 40) + ',' + Math.floor(z / 40));
+    const list = buildings.footprintsAt(x, z);
     if (!list) return false;
     for (const bi of list) {
       const b = buildings.footprints[bi];
@@ -760,9 +760,9 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
   }
   function buildingDistance(x: number, z: number, reach: number) {
     let best = Infinity;
-    for (let gx = Math.floor((x - reach) / 40); gx <= Math.floor((x + reach) / 40); gx++) {
-      for (let gz = Math.floor((z - reach) / 40); gz <= Math.floor((z + reach) / 40); gz++) {
-        for (const bi of buildings.grid.get(gx + ',' + gz) ?? []) {
+    for (let gx = Math.floor((x - reach) / BUILDING_CELL_M); gx <= Math.floor((x + reach) / BUILDING_CELL_M); gx++) {
+      for (let gz = Math.floor((z - reach) / BUILDING_CELL_M); gz <= Math.floor((z + reach) / BUILDING_CELL_M); gz++) {
+        for (const bi of buildings.cellAt(gx, gz) ?? []) {
           const b = buildings.footprints[bi];
           if (x < b.x0 - reach || x > b.x1 + reach || z < b.z0 - reach || z > b.z1 + reach) continue;
           if (pointInPolygon(b.p, x, z)) return 0;
@@ -1279,7 +1279,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
       return d;
     };
     const nearRoad = (x: number, z: number) => {
-      const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+      const list = roads.segmentsAt(x, z) ?? [];
       for (let i = 0; i < list.length; i += 5) {
         const ri = list[i + 4];
         if (!isCarriageway(lines[ri].c, data.r[ri].s)) continue;
@@ -1357,7 +1357,7 @@ export function buildStreetscape(inp: StreetscapeInputs): StreetscapeLayout {
     return false;
   }
   function otherRoadWithin(ri: number, x: number, z: number, reach: number) {
-    const list = roads.grid.get(Math.floor(x / 50) + ',' + Math.floor(z / 50)) ?? [];
+    const list = roads.segmentsAt(x, z) ?? [];
     for (let i = 0; i < list.length; i += 5) {
       const rj = list[i + 4];
       if (rj === ri || !isCarriageway(lines[rj].c, data.r[rj].s)) continue;

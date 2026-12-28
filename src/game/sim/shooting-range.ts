@@ -70,7 +70,7 @@ export const TARGET_DISTANCES_M = [20, 70, 95, 115, 135, 150, 45] as const;
  */
 export const TARGET = {
   postM: 0.1, // square
-  heightM: 2.1, // to the top of a 1 m board: its bottom edge 1.1 m up, below a muzzle, and its middle about at eye height
+  heightM: 2.1, // to the top of a 1 m board: its bottom edge 1.1 m up, below a grown-up's muzzle, and its middle about at eye height
   boardM: 1, // square, out to BOARD_GROWS_FROM_M
   boardThickM: 0.05,
   postKg: 6,
@@ -218,10 +218,11 @@ export interface MovingTarget {
  *   of the two right-hand lanes and the 45 m one, and in front of the four far ones, whose lines from anywhere on the
  *   firing line cross its rail left of where its muzzle reaches and of its left-hand screen. Its track, with the
  *   silhouette's length, is about 14.5 m: under 3 s at a moose's trot. It turns about while it stops at each end.
- * - The sliders are low: their boards' tops are below the standing boards' bottom edges (SLIDER_HEIGHT_M), and a line
- *   from a muzzle above those edges to a board passes over them, wherever they are. So they can cross the lanes, at 27 m
- *   and 52 m, clear of the boards at 20 m and 45 m. The near one slides one lane's width, the far one two. A shot
- *   past either end of a mover flies on into a side bank, or past its far end into the woods.
+ * - The sliders are low: their boards' tops are below every muzzle, EPA-lillebror's 0.89 m too (SLIDER_HEIGHT_M), and so
+ *   below the standing boards' bottom edges, and a line from a muzzle up to a board passes over them, wherever they
+ *   are. So they can cross the lanes, at 27 m and 52 m, clear of the boards at 20 m and 45 m. The near one slides one
+ *   lane's width, the far one two. A shot past either end of a mover flies on into a side bank, or past its far end
+ *   into the woods.
  */
 export const MOVERS = {
   RUNNING_MOOSE: {
@@ -258,8 +259,14 @@ export const MOVERS = {
 /** the moving targets, in the order their props are made */
 export const MOVING_TARGETS: readonly MovingTarget[] = Object.values(MOVERS);
 
-/** a slider's height, to the top of its board: below the standing boards' bottom edge, 1.1 m (m) */
-export const SLIDER_HEIGHT_M = 1;
+/**
+ * a slider's height, to the top of its board: below the lowest muzzle, EPA-lillebror's on foot (0.89 m), or his shot at
+ * the bottom of a far board could catch the near slider on its way. On flat ground that clears every line; the range's
+ * ground rises towards the targets, which takes some of it back: measured on the range's old site, his closest line to the
+ * far board cleared the near slider by about 8 cm (at 0.85 m, by 3 cm; at the old 1 m it hit it by 12 cm). Not measured
+ * again on the real site the range moved to (#2385) (m)
+ */
+export const SLIDER_HEIGHT_M = 0.8;
 /** a slider's board, square: smaller than a standing one, as a 1 m board would leave no post under it (m) */
 export const SLIDER_BOARD_M = 0.7;
 
