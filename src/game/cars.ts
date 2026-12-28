@@ -842,7 +842,7 @@ export class Fleet {
     const s = c.drift ? c.drift * (0.6 + 0.4 * c.st * c.drift) : c.st; // in a drift the nose always swings the drift's way; steering tightens or widens it
     c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? (c.T.drift?.yaw ?? DRIVING.DRIFT_YAW) : 1); // rad/s
     // the player's car only (canDrift): a police chase never brakes for a turn, so capped it would circle wide. A drift keeps its own slide
-    if (canDrift && !c.drift) c.yr = limitYawRate(c.yr, c.v, DRIVING.LAT_MAX_MS2);
+    if (canDrift && !c.drift) c.yr = limitYawRate(c.yr, c.v, c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2);
     const h0 = c.h;
     if (c.loose > 0) {
       c.loose -= dt;

@@ -8,6 +8,7 @@ import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
+import { wrap } from '#world/math';
 
 const DT = 1 / 60;
 
@@ -255,6 +256,47 @@ describe('rc lab: flying with the mouse', () => {
     s.lab.press();
     for (let i = 0; i < 30; i++) s.lab.step(DT, 1, 0, false);
     expect(s.lab.plane.pitch).toBeLessThan(0);
+  });
+
+  it('yaws round clockwise on the rudder with E alone, the aim turning with it, and flies to the mouse after', () => {
+    const { lab, held } = flying();
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false); // up and away first
+    const h0 = lab.plane.h;
+    held.turn = 1; // E: rudder right
+    for (let t = 0; t < 2; t += DT) lab.step(DT, 0, 0, false);
+    held.turn = 0;
+    expect(wrap(lab.plane.h - h0)).toBeGreaterThan(0.8); // the rudder's 0.6 rad/s, with the aim not pulling it back
+    expect(lab.camera?.h).toBeCloseTo(wrap(h0 + 1.2), 1); // the aim, which the camera follows, went round with it
+    lab.aimBy(-Math.PI / 2, 0); // and the mouse still flies it: a quarter left
+    const aim = lab.camera?.h ?? 0;
+    for (let i = 0; i < 60 * 4; i++) lab.step(DT, 0, 0, false);
+    expect(Math.abs(wrap(lab.plane.h - aim))).toBeLessThan(0.2);
+  });
+
+  it('counts a mouse move made while the rudder is held', () => {
+    const fly = (flick: boolean) => {
+      const { lab, held } = flying();
+      for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);
+      held.turn = 1;
+      for (let t = 0; t < 1; t += DT) {
+        if (flick && Math.abs(t - 0.5) < DT / 2) lab.aimBy(-0.5, 0);
+        lab.step(DT, 0, 0, false);
+      }
+      held.turn = 0;
+      for (let i = 0; i < 60 * 3; i++) lab.step(DT, 0, 0, false);
+      return lab.plane.h;
+    };
+    expect(wrap(fly(true) - fly(false))).toBeCloseTo(-0.5, 1);
+  });
+
+  it('leaves the aim on the nose with the rudder held once the plane has landed', () => {
+    const { lab, held } = flying();
+    held.turn = 1;
+    let steps = 0;
+    while (!lab.plane.onGround && steps++ < 60 * 30) lab.step(DT, 0, 0, true); // motor off: it glides down
+    expect(lab.plane.onGround).toBe(true);
+    for (let i = 0; i < 60 * 5; i++) lab.step(DT, 0, 0, true); // rolled to a stop, E still held
+    expect(Math.abs(wrap((lab.camera?.h ?? 0) - lab.plane.h))).toBeLessThan(0.2);
   });
 
   it('flies by the keys while one is held, and holds the heading they left it on', () => {
@@ -671,6 +713,50 @@ describe('rc lab: the helicopter', () => {
     expect(lab.pressFromRange()).toBe(true);
     climb(lab, 1);
     expect(lab.heli.y).toBeGreaterThan(5);
+  });
+
+  it('spins clockwise on the spot while E is held, flying with the mouse, and the mouse still turns it after', () => {
+    const { lab, held } = flying(true);
+    climb(lab, 1.5);
+    let spun = 0;
+    held.turn = 1; // E alone
+    for (let t = 0; t < 2; t += DT) {
+      const h = lab.heli.h;
+      lab.step(DT, 0, 0, false);
+      spun += wrap(lab.heli.h - h);
+    }
+    expect(spun).toBeGreaterThan(Math.PI); // round past half a turn, clockwise (right), not held back by the aim
+    expect(lab.camera?.h).toBeCloseTo(lab.heli.h, 1); // the aim turned with it
+    held.turn = 0;
+    const h = lab.heli.h;
+    for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false); // let go: it stays where E left it, no swing back
+    expect(lab.heli.h).toBeCloseTo(h, 1);
+    lab.aimBy(-Math.PI / 2, 0); // and the mouse turns it a quarter left
+    for (let i = 0; i < 120; i++) lab.step(DT, 0, 0, false);
+    expect(lab.heli.h).toBeCloseTo(wrap(h - Math.PI / 2), 1);
+  });
+
+  it('keeps the mouse turning it while E is held: a flick left slows the spin, and it still spins clockwise', () => {
+    // the same flight twice, the second with the mouse flicked a quarter left a second into E
+    const fly = (flick: boolean) => {
+      const { lab, held } = flying(true);
+      climb(lab, 1.5);
+      held.turn = 1;
+      let spunAfter = 0;
+      for (let t = 0; t < 2; t += DT) {
+        if (flick && Math.abs(t - 1) < DT / 2) lab.aimBy(-0.5, 0);
+        const h = lab.heli.h;
+        lab.step(DT, 0, 0, false);
+        if (t >= 1) spunAfter += wrap(lab.heli.h - h);
+      }
+      held.turn = 0;
+      for (let i = 0; i < 120; i++) lab.step(DT, 0, 0, false);
+      return { h: lab.heli.h, spunAfter };
+    };
+    const plain = fly(false),
+      flicked = fly(true);
+    expect(flicked.spunAfter).toBeGreaterThan(0.5); // clockwise all the same, only slower for a moment
+    expect(wrap(flicked.h - plain.h)).toBeCloseTo(-0.5, 1); // the flick counted, on top of E's spin
   });
 
   it('turns where the mouse points, flying with the mouse, and slides sideways on A/D', () => {

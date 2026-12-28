@@ -26,6 +26,7 @@ import {
 } from './sim/rc-heli';
 import {
   breakUp,
+  liftShare,
   newPlane,
   PlaneEvent,
   type PlaneSpec,
@@ -921,7 +922,15 @@ export class RcLab {
     } else if (this.now === ToyKind.PLANE || !this.planeResting) {
       const flying = this.now === ToyKind.PLANE,
         turn = flying ? this.g.turn : 0,
-        byMouse = flying && this.aiming && throttle === 0 && steer === 0 && turn === 0; // the keys win while held
+        // the stick's keys win while held. Q/E's rudder adds to the mouse instead: it turns the aim with the nose
+        // (below), so E alone yaws the plane round clockwise and the mouse still flies it meanwhile
+        byMouse = flying && this.aiming && throttle === 0 && steer === 0;
+      // Q/E's share of the nose's turn only, as far as the wing lifts, so the bank's share still closes on the aim; none
+      // shot down, where the rudder turns nothing. Rolling on the ground the rudder steers the wheels, and the aim stays on the nose
+      if (byMouse && turn !== 0 && !this.plane.downed)
+        this.aimYaw = this.plane.onGround
+          ? this.plane.h
+          : wrap(this.aimYaw + turn * this.planeSpec.RUDDER_RAD_S * liftShare(this.plane.v, this.planeSpec) * dt);
       if (!byMouse) {
         // flown by keys, or with the setting off: the aim stays on the nose, so the mouse takes over from where it points
         this.aimYaw = this.plane.h;
@@ -1401,18 +1410,22 @@ export class RcLab {
     }
     const s = this.heliStick;
     if (flying) {
-      const turn = this.g.turn,
-        byMouse = this.aiming && turn === 0; // Q/E win while held, and the mouse takes over from where they left it
+      const turn = this.g.turn;
       s.lift = (brake ? 1 : 0) - (this.g.descending ? 1 : 0);
       s.forward = throttle;
-      // as an RC transmitter: Q/E (or the mouse) turn it and A/D slide it sideways. On touch the joystick's left and
+      // as an RC transmitter: Q/E (and the mouse) turn it and A/D slide it sideways. On touch the joystick's left and
       // right turn it, with no sideways
       s.side = this.g.coarse ? 0 : steer;
-      // Q/E from a keyboard on a touch screen too
-      s.yaw = byMouse
-        ? clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1)
-        : turn || (this.g.coarse ? steer : 0);
-      if (!byMouse) this.aimYaw = c.h;
+      // Q/E from a keyboard on a touch screen too. Flying with the mouse, Q/E add to its aim rather than take over:
+      // E alone spins it clockwise on the spot, the aim turning with it, and the mouse still turns it meanwhile
+      // Q/E's share of the turn only, so what the mouse asks on top still closes; none on its skids, where it can't turn
+      if (this.aiming && turn !== 0 && !c.onGround)
+        this.aimYaw = wrap(this.aimYaw + turn * this.heliSpec.YAW_RAD_S * dt);
+      if (this.aiming) s.yaw = clamp(turn + wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1);
+      else {
+        s.yaw = turn || (this.g.coarse ? steer : 0);
+        this.aimYaw = c.h;
+      }
     } else {
       const settled =
         Math.hypot(c.vx, c.vz) < HELI_FAILSAFE_STILL_MS &&

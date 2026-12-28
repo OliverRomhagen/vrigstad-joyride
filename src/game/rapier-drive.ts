@@ -610,7 +610,11 @@ export class RapierDrive {
       eased = afterHit * afterHit * (3 - 2 * afterHit);
     if (eased <= 0) return;
     const back = this.loose > 0 ? (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1,
-      asked = limitYawRate(yawRate(fwd, steer, c.T.handling.wheelbaseM), fwd, DRIVING.LAT_MAX_MS2 * this.groundGrip),
+      asked = limitYawRate(
+        yawRate(fwd, steer, c.T.handling.wheelbaseM),
+        fwd,
+        (c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2) * this.groundGrip,
+      ),
       av = body.angvel(_av),
       now = -av.y, // the body's turn about y is π − h, so h grows as it falls
       // right after a slide or a flick, a turn past what the steering asks dies away at drive()'s SPIN_DECAY, so a flick
