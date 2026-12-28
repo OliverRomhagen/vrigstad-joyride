@@ -419,6 +419,38 @@ describe('rapier drive', () => {
     w.dispose();
   });
 
+  it('a rule that slows the car by its c.v slows its body, as a moose hit does, and counts no second crash', () => {
+    let hits = 0;
+    const rig = { host: makeHost(), drive: null as unknown as ReturnType<typeof makeRapierDrive> },
+      c = car();
+    rig.drive = makeRapierDrive(R, rig.host, { ...wide, crash: () => hits++ });
+    for (let i = 0; i < 3000 && c.v < 20; i++) tick(rig, c, 1, 0, false);
+    rig.drive.step(c, 1, 0, false, STEP_S);
+    const before = c.v;
+    // MOOSE_HIT_KEEP's share, as main.ts's moose hit writes it: between the car's step and the world's, as the game's
+    // step updates run, so the crash check reads across it
+    c.v *= 0.35;
+    rig.host.world.step();
+    rig.drive.readBack();
+    expect(c.v).toBeLessThan(0.4 * before);
+    expect(hits).toBe(0);
+  });
+
+  it('a car got out of at speed stops, as getting out stops it in drive(), rather than rolling on driverless', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < 25; i++) tick(rig, c, 1, 0, false);
+    rig.drive.readBack();
+    const fromZ = c.z;
+    c.v = 0; // actions.ts's leaveCar
+    for (let i = 0; i < 3 * 60; i++) {
+      rig.drive.hold();
+      rig.host.world.step();
+      rig.drive.readBack();
+    }
+    expect(Math.abs(c.z - fromZ)).toBeLessThan(1); // it rolled 33 m from 30 m/s before
+  });
+
   it('a car left standing stays on its wheels while it is held, rather than sinking onto its box', () => {
     const rig = makeRig(),
       c = car();

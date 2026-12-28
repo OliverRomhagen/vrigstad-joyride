@@ -61,6 +61,8 @@ const PARKED_RAD_S = 0.05;
 const _edge = { x: 0, z: 0 };
 // below this forward speed, or backing up, the car isn't sliding, as far as the camera is concerned (m/s)
 const SLIP_FROM_MS = 1;
+// a car read back slower than this isn't slowed by a lower c.v: the share it keeps of next to nothing is noise (m/s)
+const SLOWED_FROM_MS = 0.01;
 
 type Vec3 = { x: number; y: number; z: number };
 type Quat = { x: number; y: number; z: number; w: number };
@@ -238,6 +240,7 @@ export class RapierDrive {
   private brakeSpent = false; // a slide ran out of speed with Space still held: no braking until it is let go
   private readonly speedAfter = { x: 0, z: 0, yaw: 0 }; // the body's speed along the ground and its turn (rad/s) as step() left it, before the world stepped
   private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
+  private wroteV = Number.NaN; // the speed the read-back last wrote into the car's c.v (m/s): a rule that lowered it since slowed the car
   private drove = false; // step() drove the car in this step, so hold() leaves it be
   private stepped = false; // step() ran since the last read-back: a car not driven that something else moved is let go
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
@@ -294,12 +297,13 @@ export class RapierDrive {
       c.x = this.lastX = t.x;
       c.z = this.lastZ = t.z;
       c.h = h;
+      this.takeSlowdown(c, body);
       const lvNow = body.linvel(_lv);
       c.vh = Math.atan2(lvNow.x, -lvNow.z);
       // the speed along the way it goes, as drive()'s c.v, which the speedometer and the sounds read: in a donut the nose
       // points a radian off it, where the speed along the nose is about half. Negative backing up; only the sign turns
       // over as a spinning car goes past sideways, so the speedometer doesn't drop to nothing there
-      c.v = Math.sign(this.forwardSpeed(c, lvNow)) * Math.hypot(lvNow.x, lvNow.z);
+      c.v = this.wroteV = Math.sign(this.forwardSpeed(c, lvNow)) * Math.hypot(lvNow.x, lvNow.z);
       // the camera turns with the slip (camera-rig.ts): slow, the velocity's direction is noise, and backing up it is half a
       // turn, so neither counts as a slide; and capped as drive() caps it
       c.slip =
@@ -328,6 +332,30 @@ export class RapierDrive {
       c.boost = this.boost;
       c.loose = this.loose;
     }
+  }
+
+  /**
+   * The game's rules slow a car by writing its c.v, as drive() reads it: a moose hit keeps MOOSE_HIT_KEEP of it, a snapped
+   * tree takes what snapping costs, getting out stops it. Here the body's velocity is the car's speed, and the read-back
+   * would write over the lower c.v, so a speed lowered since the last read-back slows the body by as much, along the
+   * ground and in its turn. The speed the crash check compares with is lowered with it, or the loss would count as a
+   * second crash. A speed raised, or turned round, is left to the body.
+   */
+  private takeSlowdown(c: Car, body: RAPIER.RigidBody) {
+    const was = this.wroteV;
+    if (!(Math.abs(was) > SLOWED_FROM_MS) || c.v === was) return;
+    const keep = c.v / was;
+    if (!(keep >= 0 && keep < 1)) return;
+    const lv = body.linvel(_lv);
+    lv.x *= keep;
+    lv.z *= keep;
+    body.setLinvel(lv, true);
+    const av = body.angvel(_av);
+    av.y *= keep;
+    body.setAngvel(av, true);
+    this.speedAfter.x *= keep;
+    this.speedAfter.z *= keep;
+    this.speedAfter.yaw *= keep;
   }
 
   // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground;
@@ -957,6 +985,7 @@ export class RapierDrive {
     this.controller = null;
     this.body = null;
     this.bound = null;
+    this.wroteV = Number.NaN;
     this.host.setDynamicDriven(null);
   }
 
@@ -1094,6 +1123,7 @@ export class RapierDrive {
     this.sincePlacedS = 0; // set down with its springs at full length: the ride height follows them while it settles
     this.fresh = true;
     this.hasSpeedAfter = false; // a jump to a new place is no hit
+    this.wroteV = c.v; // its body goes at c.v: nothing has slowed it yet
     this.lastZ = c.z;
   }
 
