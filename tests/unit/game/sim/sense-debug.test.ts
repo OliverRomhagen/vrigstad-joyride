@@ -1,20 +1,87 @@
 import { describe, expect, it } from 'vitest';
-import { explainSight, hearingReach, SIGHT_RAYS_KEPT, SightRays, viewshed } from '#game/sim/sense-debug';
+import {
+  explainSight,
+  hearingReach,
+  SeenCell,
+  SIGHT_RAYS_KEPT,
+  SightRays,
+  viewCellM,
+  viewCells,
+  viewCellsPerRay,
+} from '#game/sim/sense-debug';
 import { fillEye, SENSES, SenseKind, SightPose } from '#game/sim/senses';
 
 const walker = SENSES[SenseKind.PEDESTRIAN]; // 35 m by day, 1.2 rad either side
 const flat = () => 0;
 
-describe('viewshed', () => {
-  it('reaches the full range where nothing blocks, and stops where something does', () => {
-    const eye = fillEye({ x: 0, y: 0, z: 0, h: 0, clearM: 0 }, walker, 0, 0, 0, 0);
-    const out = new Float32Array(3 * 2);
-    // a wall across everything east of x 0 at half the way
-    viewshed(eye, walker, 1, 3, (_ax, _ay, _az, bx) => (bx > 1 ? 0.5 : 1), flat, 1.1, out);
-    const far = (i: number) => Math.hypot(out[i * 2]!, out[i * 2 + 1]!);
-    expect(far(0)).toBeCloseTo(35); // the west edge of its view
-    expect(far(1)).toBeCloseTo(35); // straight ahead, north
-    expect(far(2)).toBeCloseTo(0.4 + (35 - 0.4) * 0.5); // the east edge: half way past its own body
+describe('viewCells', () => {
+  const police = SENSES[SenseKind.POLICE]; // eyes 1.3 m up, 120 m by day, 0.9 rad either side
+  const eyeAt = () => fillEye({ x: 0, y: 0, z: 0, h: 0, clearM: 0 }, police, 0, 0, 0, 0);
+  /** a hedge across the whole view, `topM` high, 20 m north of the car: a line passes over it only above its top */
+  const hedge =
+    (topM: number) =>
+    (_ax: number, ay: number, az: number, _bx: number, by: number, bz: number): boolean => {
+      if (Math.min(az, bz) > -20 || Math.max(az, bz) < -20) return true;
+      const t = (-20 - az) / (bz - az);
+      return ay + (by - ay) * t > topM;
+    };
+  const day = () => 1;
+  const cellAt = (out: Uint8Array, m: number) => out[Math.floor(m / viewCellM(police))]; // straight ahead: the first ray
+
+  it('sees you plainly everywhere in the open, out to its range in this light', () => {
+    const out = new Uint8Array(viewCellsPerRay(police));
+    viewCells(eyeAt(), { ...police, sightHalfAngleRad: 0 }, day, 1, SightPose.STANDING, () => true, flat, out);
+    expect(cellAt(out, 50)).toBe(SeenCell.PLAIN);
+    expect(cellAt(out, 117)).toBe(SeenCell.PLAIN);
+    viewCells(
+      eyeAt(),
+      { ...police, sightHalfAngleRad: 0 },
+      () => 0.5,
+      1,
+      SightPose.STANDING,
+      () => true,
+      flat,
+      out,
+    );
+    expect(cellAt(out, 117)).toBe(SeenCell.HIDDEN); // too far in half light
+  });
+
+  it('sees you along the very edges of its view, and in each cell by the light there', () => {
+    const out = new Uint8Array(3 * viewCellsPerRay(police));
+    viewCells(eyeAt(), police, day, 3, SightPose.STANDING, () => true, flat, out);
+    expect([...out].every(c => c === SeenCell.PLAIN)).toBe(true);
+    // dark beyond 50 m north: only the near range is seen there
+    viewCells(
+      eyeAt(),
+      police,
+      (_x, z) => (z > -50 ? 1 : 0),
+      3,
+      SightPose.STANDING,
+      () => true,
+      flat,
+      out,
+    );
+    const ahead = out.subarray(viewCellsPerRay(police), 2 * viewCellsPerRay(police));
+    expect(ahead[Math.floor(40 / viewCellM(police))]).toBe(SeenCell.PLAIN);
+    expect(ahead[Math.floor(60 / viewCellM(police))]).toBe(SeenCell.HIDDEN);
+  });
+
+  it('cuts a short sight into finer cells', () => {
+    expect(viewCellM(police)).toBe(5);
+    expect(viewCellM(SENSES[SenseKind.CAT])).toBe(1);
+    expect(viewCellsPerRay(SENSES[SenseKind.CAT])).toBe(SENSES[SenseKind.CAT].sightM);
+  });
+
+  it('behind a hedge, shows your head close behind it and you again further off, as the real check finds', () => {
+    const out = new Uint8Array(viewCellsPerRay(police));
+    // a 1.2 m hedge: just behind it the line to your chest meets it, the line to your head passes over it
+    viewCells(eyeAt(), { ...police, sightHalfAngleRad: 0 }, day, 1, SightPose.STANDING, hedge(1.2), flat, out);
+    expect(cellAt(out, 10)).toBe(SeenCell.PLAIN); // before the hedge
+    expect(cellAt(out, 22)).toBe(SeenCell.HEAD);
+    expect(cellAt(out, 100)).toBe(SeenCell.PLAIN); // far off, the line to the chest comes down past the hedge's top
+    // a 1.5 m hedge: the head is seen behind it, not hidden as a single line to the far end would have it
+    viewCells(eyeAt(), { ...police, sightHalfAngleRad: 0 }, day, 1, SightPose.STANDING, hedge(1.5), flat, out);
+    expect(cellAt(out, 22)).toBe(SeenCell.HEAD);
   });
 });
 

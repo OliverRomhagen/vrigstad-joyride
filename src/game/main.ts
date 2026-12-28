@@ -1557,7 +1557,7 @@ let heist: HeistLab | null = null;
 // the noises (src/game/sense-debug.ts, drawn by render/sense-debug-view.ts; docs/plans/senses.md, "Debugging")
 const NO_PATROLS: readonly HeistMarker[] = [];   // the heist's patrols before it runs: none, without a new array each frame
 let senseDebugView: SenseDebugView | null = null;
-const senseDebug: SenseDebug = new SenseDebug({ view: () => { if (!senseDebugView) { senseDebugView = new SenseDebugView(groundAt); scene.add(senseDebugView.group); } return senseDebugView; }, groundAt, physics: () => rapierLab?.world ?? null, clearLine: sightLine, seeThrough, noises, muffle: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max),
+const senseDebug: SenseDebug = new SenseDebug({ view: () => { if (!senseDebugView) { senseDebugView = new SenseDebugView(groundAt); scene.add(senseDebugView.group); } return senseDebugView; }, groundAt, clearLine: sightLine, noises, muffle: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max),
   get people() { return crowd.npcs; }, get cats() { return cats; }, wanted, get patrols() { return heist?.markers ?? NO_PATROLS; },
   you: out => { const o = game.inCar && game.pcar ? game.pcar : player; out.x = o.x; out.z = o.z; out.baseY = roads.groundAt(o.x, o.z) + youLift(); out.pose = game.inCar ? SightPose.IN_CAR : SightPose.STANDING; return out; },
   lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, get facing() { return view.camYaw; } });

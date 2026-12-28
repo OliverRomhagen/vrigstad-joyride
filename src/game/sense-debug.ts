@@ -1,5 +1,5 @@
 // `?debug=senses` and the console's `senses` (docs/plans/senses.md, "Debugging"): what NPCs can see and hear, drawn
-// over the world. Every police car's field of view, clipped by what hides you; every nearby person's and cat's field
+// over the world. Every police car's field of view, cell by cell where it would see you; every nearby person's and cat's field
 // of view as their kind has it; the rays sight cast, where they were stopped; each noise and how far it carries; and
 // for one picked NPC, what it can see, how far it hears a shot past the houses, and why it does or doesn't see you
 // (`senses why`). Page code: it gathers the game's people and police and hands render/sense-debug-view.ts what to draw.
@@ -8,9 +8,16 @@ import { command, group, optional, toggle } from './command-args';
 import type { Commands } from './commands';
 import type { PoliceCar, Wanted } from './police';
 import { type SenseDebugView, Shade } from './render/sense-debug-view';
-import { newSegmentHit, type PhysicsWorld } from './sim/physics-world';
-import { castPastSeeThrough, fillPoliceEye, PoliceMode, policeLightAt } from './sim/police-sight';
-import { explainSight, hearingReach, SIGHT_RAY_SHOWN_S, SightRays, viewshed } from './sim/sense-debug';
+import { fillPoliceEye, PoliceMode, policeLightAt } from './sim/police-sight';
+import {
+  explainSight,
+  hearingReach,
+  SIGHT_RAY_SHOWN_S,
+  SightRays,
+  viewCellM,
+  viewCells,
+  viewCellsPerRay,
+} from './sim/sense-debug';
 import {
   type ClearLine,
   type Eye,
@@ -39,14 +46,20 @@ const NEAR_M = 60;
 const POLICE_RAYS = 32,
   PICKED_RAYS = 64,
   HEARING_RAYS = 48;
-/** the police cars whose field of view is clipped by what hides you; the rest show it whole */
+/** the police cars whose field of view is cut into cells where it would see you; the rest show it whole */
 const POLICE_FANS = 6;
-/** a field of view clipped by rays is cast again every this many frames, a car at a time across them */
+/**
+ * a field of view's cells are cast again every this many frames, and only one field is cast in a frame, the picked
+ * NPC's first: a police car's is 768 cells, up to two rays each
+ */
 const FAN_EVERY_FRAMES = 6;
-/** the chest and the head a field of view looks for, over the ground (m): a standing person's, as SIGHT_POINTS has
- * them. Filled where it sees a chest (plainly seen), outlined where it sees only a head (a look) */
-const CHEST_M = 1.1,
-  HEAD_M = 1.6;
+/** the picked NPC's hearing reach is worked out again every this many frames */
+const HEARING_EVERY_FRAMES = 10;
+const POLICE_CELLS = viewCellsPerRay(SENSES[SenseKind.POLICE]),
+  // the picked one can be of any kind: room for the one that sees furthest
+  PICKED_CELLS = Math.max(...Object.values(SENSES).map(viewCellsPerRay));
+/** the picked NPC's line to you ends this high over what you stand on (m): a standing person's chest, as SIGHT_POINTS has it */
+const CHEST_M = 1.1;
 /** `senses pick` takes the NPC least off where you look, within this far (m) … */
 const PICK_M = 40;
 
@@ -56,6 +69,27 @@ interface Looker {
   readonly z: number;
   readonly h: number;
 }
+
+/** A field of view's cells as last cast (`viewCells`), with the eye they were cast from, which they are drawn from. */
+interface CellCast {
+  readonly seen: Uint8Array;
+  /** whom they were cast for, or null before the first cast */
+  of: Looker | null;
+  x: number;
+  z: number;
+  h: number;
+  /** the frame they were cast in */
+  frame: number;
+}
+
+const newCellCast = (cells: number): CellCast => ({
+  seen: new Uint8Array(cells),
+  of: null,
+  x: 0,
+  z: 0,
+  h: 0,
+  frame: 0,
+});
 
 /** A police car as the view looks from it: where, facing where, and how high it is off the ground in a jump (m). */
 interface Watcher extends Looker {
@@ -67,11 +101,11 @@ export interface SenseDebugDeps {
   /** the drawing, made on the first call: its buffers are only worth having once someone turns the view on */
   view(): SenseDebugView;
   groundAt(x: number, z: number): number;
-  physics(): Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null;
-  /** the line of sight, as the police cast it: the car you drive is seen, not cover */
+  /**
+   * the line of sight, as the police cast it: the car you drive is seen, not cover, and a picket or chain-link fence
+   * is seen through. The fields of view are cast with it too, so they show what the check would find
+   */
   clearLine: ClearLine;
-  /** whether sight passes through prop i, a picket or chain-link fence panel, as the line of sight does */
-  seeThrough: (prop: number) => boolean;
   noises: Pick<Noises, 'count' | 'at' | 'timeS' | 'clearestHeard'>;
   muffle: Muffle;
   readonly people: readonly Looker[];
@@ -110,28 +144,23 @@ export class SenseDebug {
   private on = false;
   private built = false;
   private picked: { kind: PickKind; it: Looker } | null = null;
+  /** whether the picked NPC's hearing reach is still to be worked out: just picked */
+  private pickedIsNew = false;
   private frame = 0;
+  /** whether a field of view may still be cast this frame */
+  private mayCast = false;
+  /** while the fields of view are cast: their thousands of rays aren't logged, only the senses' own */
+  private castingCells = false;
   private readonly eye = newEye();
   private readonly target = newSightTarget();
-  private readonly hit = newSegmentHit();
-  private readonly fans = Array.from({ length: POLICE_FANS }, () => new Float32Array(POLICE_RAYS * 2));
-  private readonly headFans = Array.from({ length: POLICE_FANS }, () => new Float32Array(POLICE_RAYS * 2));
-  private readonly fanCars: (Watcher | null)[] = new Array(POLICE_FANS).fill(null);
-  private readonly pickedFan = new Float32Array(PICKED_RAYS * 2);
-  private readonly pickedHeadFan = new Float32Array(PICKED_RAYS * 2);
+  private readonly fans = Array.from({ length: POLICE_FANS }, () => newCellCast(POLICE_RAYS * POLICE_CELLS));
+  private readonly pickedCells = newCellCast(PICKED_RAYS * PICKED_CELLS);
+  /** how lit (x, z) is to a police car at `this.eye`, its beam included at night; and to anyone else */
+  private readonly policeLight = (x: number, z: number) =>
+    policeLightAt(this.eye, x, z, this.g.lightAt(x, z), this.g.dark);
+  private readonly plainLight = (x: number, z: number) => this.g.lightAt(x, z);
   private readonly hearing = new Float32Array(HEARING_RAYS * 2);
   private readonly cone = new Float32Array(16 * 2);
-  private readonly reach = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
-    const world = this.g.physics();
-    if (!world) return 1;
-    const len = Math.hypot(bx - ax, by - ay, bz - az) || 1;
-    let t = 1;
-    if (castPastSeeThrough(world, ax, ay, az, bx, by, bz, null, this.g.seeThrough, this.hit))
-      t = Math.hypot(this.hit.x - ax, this.hit.y - ay, this.hit.z - az) / len;
-    if (world.sightBlocked(ax, ay, az, bx, by, bz, this.hit))
-      t = Math.min(t, Math.hypot(this.hit.x - ax, this.hit.y - ay, this.hit.z - az) / len);
-    return t;
-  };
 
   constructor(private readonly g: SenseDebugDeps) {}
 
@@ -150,7 +179,7 @@ export class SenseDebug {
 
   /** The ray log while the view is on, for `physicsClearLine`; null otherwise, so nothing is logged. */
   get rayLog(): SightRays | null {
-    return this.on ? this.rays : null;
+    return this.on && !this.castingCells ? this.rays : null;
   }
 
   /** One frame, at the clock's `nowS` (s): draws what the senses see and hear, while the view is on. */
@@ -163,6 +192,8 @@ export class SenseDebug {
     g.you(target);
     const light = g.lightAt(target.x, target.z);
     v.begin();
+    this.mayCast = true;
+    this.drawPicked(light);
     // the police: each car's field of view, clipped by what hides you, cast again a car at a time; the chase's cars
     // first, then the heist's patrols, whose mode is their marker's
     const chase = g.wanted.police;
@@ -180,7 +211,6 @@ export class SenseDebug {
     for (const p of g.people)
       if (near(p, target)) this.drawCone(p.x, p.z, p.h, SENSES[SenseKind.PEDESTRIAN], light, Shade.CONE);
     for (const c of g.cats) if (near(c, target)) this.drawCone(c.x, c.z, c.h, SENSES[SenseKind.CAT], light, Shade.CONE);
-    this.drawPicked(light);
     // the noises, fading over their hold
     const noises = g.noises;
     for (let i = 0; i < noises.count; i++) {
@@ -206,8 +236,8 @@ export class SenseDebug {
   }
 
   /**
-   * Police car number `i` in this frame's order: its field of view, a fan clipped by rays for the first few. `youLight`
-   * is how lit you are, which its beam raises at night.
+   * Police car number `i` in this frame's order: its field of view, cut into cells where it would see you for the first
+   * few. `youLight` is how lit you are, which its beam raises at night.
    */
   private drawPolice(i: number, car: Watcher, mode: PoliceMode, youLight: number) {
     const { g, eye, target } = this,
@@ -216,14 +246,12 @@ export class SenseDebug {
     fillPoliceEye(eye, car, g.groundAt(car.x, car.z));
     const light = policeLightAt(car, target.x, target.z, youLight, g.dark);
     if (i < POLICE_FANS) {
-      if (this.fanCars[i] !== car || (this.frame + i) % FAN_EVERY_FRAMES === 0) {
-        viewshed(eye, spec, light, POLICE_RAYS, this.reach, g.groundAt, CHEST_M, this.fans[i]!);
-        viewshed(eye, spec, light, POLICE_RAYS, this.reach, g.groundAt, HEAD_M, this.headFans[i]!);
-        this.fanCars[i] = car;
-      }
-      v.fan(car.x, car.z, this.headFans[i]!, POLICE_RAYS, false, Shade.HEAD, false);
-      v.fan(car.x, car.z, this.fans[i]!, POLICE_RAYS, false, MODE_SHADE[mode]);
-    } else this.drawCone(eye.x, eye.z, eye.h, spec, light, MODE_SHADE[mode]);
+      const fan = this.fans[i]!;
+      this.castCells(car, spec, this.policeLight, POLICE_RAYS, fan);
+      // a car new to this slot shows only its outline until its cells are cast
+      if (fan.of === car) this.drawCells(spec, POLICE_RAYS, POLICE_CELLS, fan, MODE_SHADE[mode]);
+    }
+    this.drawCone(eye.x, eye.z, eye.h, spec, light, MODE_SHADE[mode]);
     v.ring(car.x, car.z, spec.nearSenseM, MODE_SHADE[mode]);
   }
 
@@ -239,15 +267,15 @@ export class SenseDebug {
       v = g.view(),
       spec = SENSES[SENSE_OF[p.kind]];
     this.eyeOf(p, eye);
-    const light = this.lightFor(p, eye, youLight);
-    if (this.frame % 3 === 0) {
-      viewshed(eye, spec, light, PICKED_RAYS, this.reach, g.groundAt, CHEST_M, this.pickedFan);
-      viewshed(eye, spec, light, PICKED_RAYS, this.reach, g.groundAt, HEAD_M, this.pickedHeadFan);
-    }
-    v.fan(p.it.x, p.it.z, this.pickedHeadFan, PICKED_RAYS, false, Shade.HEAD, false);
-    v.fan(p.it.x, p.it.z, this.pickedFan, PICKED_RAYS, false, Shade.SIGHT);
+    const light = this.lightFor(p, eye, youLight),
+      isNew = this.pickedIsNew;
+    this.pickedIsNew = false;
+    const cells = this.pickedCells;
+    this.castCells(p.it, spec, p.kind === PickKind.POLICE ? this.policeLight : this.plainLight, PICKED_RAYS, cells);
+    if (cells.of === p.it) this.drawCells(spec, PICKED_RAYS, viewCellsPerRay(spec), cells, Shade.SIGHT);
+    this.drawCone(eye.x, eye.z, eye.h, spec, light, Shade.SIGHT);
     v.ring(p.it.x, p.it.z, spec.nearSenseM, Shade.SIGHT);
-    if (this.frame % 10 === 0)
+    if (isNew || this.frame % HEARING_EVERY_FRAMES === 0)
       hearingReach(
         p.it.x,
         p.it.z,
@@ -262,6 +290,51 @@ export class SenseDebug {
       shade = share >= PLAINLY_SEEN_SHARE ? Shade.CLEAR : share > 0 ? Shade.HEAD : Shade.BLOCKED;
     v.line(eye.x, eye.y, eye.z, target.x, target.baseY + CHEST_M, target.z, shade);
     v.cross(p.it.x, eye.y + 0.6, p.it.z, 0.8, Shade.SIGHT);
+  }
+
+  /**
+   * Casts the cells of `of`'s field of view, from `this.eye`, of kind `spec`, with the real line of sight, into `out`:
+   * when they were cast for someone else or are FAN_EVERY_FRAMES old, and no other field was cast this frame.
+   */
+  private castCells(
+    of: Looker,
+    spec: Readonly<SenseSpec>,
+    lightAt: (x: number, z: number) => number,
+    rays: number,
+    out: CellCast,
+  ) {
+    if (!this.mayCast || (out.of === of && this.frame - out.frame < FAN_EVERY_FRAMES)) return;
+    const { g, eye, target } = this;
+    this.mayCast = false;
+    this.castingCells = true;
+    try {
+      viewCells(eye, spec, lightAt, rays, target.pose, g.clearLine, g.groundAt, out.seen);
+    } finally {
+      this.castingCells = false;
+    }
+    out.of = of;
+    out.x = eye.x;
+    out.z = eye.z;
+    out.h = eye.h;
+    out.frame = this.frame;
+  }
+
+  /** Draws cells cast by `castCells`, from where they were cast: where it sees you plainly in `shade`, only your head in HEAD. */
+  private drawCells(spec: Readonly<SenseSpec>, rays: number, perRay: number, cells: CellCast, shade: Shade) {
+    this.g
+      .view()
+      .cells(
+        cells.x,
+        cells.z,
+        cells.h - spec.sightHalfAngleRad,
+        (2 * spec.sightHalfAngleRad) / Math.max(1, rays - 1),
+        rays,
+        viewCellM(spec),
+        perRay,
+        cells.seen,
+        shade,
+        Shade.HEAD,
+      );
   }
 
   private drawCone(x: number, z: number, h: number, spec: Readonly<SenseSpec>, light: number, shade: Shade) {
@@ -316,6 +389,7 @@ export class SenseDebug {
     for (const c of g.wanted.police) consider(PickKind.POLICE, c);
     for (const p of g.patrols) consider(PickKind.POLICE, p.car);
     this.picked = best;
+    this.pickedIsNew = true;
     if (!this.on) this.shown = true;
     const chosen = this.picked as { kind: PickKind; it: Looker } | null;
     return chosen
@@ -359,7 +433,7 @@ export function registerSenseCommands(commands: Pick<Commands, 'register'>, debu
     group({
       help: "show what NPCs see and hear, or pick one and ask why it does or doesn't see you",
       details:
-        "senses on draws every police car's field of view clipped by what hides you, the people and cats near you, the rays sight casts and each noise. senses pick takes whoever is least off where you look and draws what it sees and how far it hears a shot; senses why says, step by step, what it makes of you; senses drop lets it go.",
+        "senses on draws every police car's field of view, filled where it would see you, the people and cats near you, the rays sight casts and each noise. senses pick takes whoever is least off where you look and draws what it sees and how far it hears a shot; senses why says, step by step, what it makes of you; senses drop lets it go.",
       examples: ['senses on', 'senses pick', 'senses why', 'senses drop', 'senses off'],
       args: [optional(toggle('shown'))],
       run: ({ shown }) => {

@@ -244,7 +244,7 @@ const SEE_THROUGH_STEP_M = 0.05,
  * false when nothing does. It looks past the props `seeThrough` names, by index, as through a picket or chain-link
  * fence's gaps, and up to SEE_THROUGH_MAX different ones.
  */
-export function castPastSeeThrough(
+function castPastSeeThrough(
   world: Pick<PhysicsWorld, 'castSegment'>,
   ax: number,
   ay: number,
