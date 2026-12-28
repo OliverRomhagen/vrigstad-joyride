@@ -283,7 +283,9 @@ const STRUCTURED_DATA =
       <div class="wrap credits">
         <span
           >Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
-          Elevation: Mapzen terrain tiles.</span
+          Elevation: Mapzen terrain tiles. Landmarks traced from
+          <a href="https://minkarta.lantmateriet.se/">Lantmäteriets Min karta</a>, ©Lantmäteriet, processed, CC BY
+          4.0.</span
         >
         <span
           >Made with love for Vrigstad · <a href={DISCORD_URL}>Discord</a> · <a href={SOURCE_URL}>GitHub</a> ·

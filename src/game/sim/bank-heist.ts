@@ -20,7 +20,7 @@ const VAULT_REACH_FROM_M = 1.2;
  */
 export const BIKE = { x: 102.8, z: -54.8, h: 1.157 } as const;
 
-/** The heist: from beside the kiosk, to the vault, out to the crosser on Ägostigen. */
+/** The heist: from Torget, to the vault, out to the crosser on Ägostigen. */
 export const BANK_HEIST: HeistPlan = {
   id: 'bank',
   start: { x: -13, z: 40, reachM: 4 },
@@ -45,7 +45,7 @@ export interface PatrolPlan {
 
 /**
  * Two rounds, along the roads' own points. One round the bank's block: Jönköpingsvägen past its front, Kristina Nilssons
- * väg and the lane behind it, then Gerda Wigströms väg back. The other round Torget's square, with the kiosk inside it.
+ * väg and the lane behind it, then Gerda Wigströms väg back. The other round Torget's square.
  * Each starts where its car is furthest from the player's start, so the first minute is yours.
  */
 export const PATROLS: readonly PatrolPlan[] = [

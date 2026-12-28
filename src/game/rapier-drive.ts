@@ -877,7 +877,11 @@ export class RapierDrive {
         lateralV = cvx * _side.x + cvy * _side.y + cvz * _side.z,
         surface = this.deps.surfaceAt(point.x, point.z),
         g = SURFACE_MU[surface],
-        paved = surface === Surface.ASPHALT || surface === Surface.PAVING || surface === Surface.CONCRETE,
+        paved =
+          surface === Surface.ASPHALT ||
+          surface === Surface.PAVING ||
+          surface === Surface.SETTS ||
+          surface === Surface.CONCRETE,
         muScale = g.mu * this.gripAll * (paved ? 1 : this.gripOff),
         alongScale = this.gripAlong;
       // longitudinal demand: the engine and the brake on all four, the brake opposing the wheel's rolling direction
