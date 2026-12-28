@@ -1761,13 +1761,16 @@ test.describe('game (index.html)', () => {
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /);
     expect((await state(page)).catWand).toBeNull();
-    // Klappa plays the pet out (#2670): you crouch, your hand gets there, the move plays, and it's over
+    // Klappa plays the pet out (#2670): you crouch and your hand gets there; then a step calls the rest of it off, as the
+    // move itself would outlast the poll in CI's software WebGL, where game time runs slower
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
     await page.locator('#kmenu button[data-k="pet"]').click();
     expect((await state(page)).catPet).toMatchObject({ landed: false });
     await expect.poll(async () => (await state(page)).catPet?.landed ?? true, { timeout: 30_000 }).toBe(true);
+    await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
+    await page.keyboard.up('KeyW');
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /); // once it can be tended again
