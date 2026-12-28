@@ -268,4 +268,23 @@ describe('the first-person gun', () => {
           }
     }
   });
+
+  it('fits a gun at the kick of the row it fires from, a bench build’s, not its stock gun’s', () => {
+    // a build that kicks harder than its stock gun: the Hagelbössa's look, firing every 0.05 s, so its kicks pile
+    // up. Fitted at the stock gun's kick, it reached past the walls
+    const stock = WEAPONS.find(w => w.id === WeaponId.HAGELBOSSA)!,
+      build = { ...stock, coolS: 0.05 },
+      held = steadyKickOf(build);
+    expect(held).toBeGreaterThan(steadyKickOf(stock) * 1.5);
+    for (const aimK of [0, 1]) {
+      const scene = new THREE.Scene(),
+        camera = cameraAt(),
+        view = new GunView(scene, lookOf, () => build);
+      view.update(camera, true, WeaponId.HAGELBOSSA, held, aimK);
+      const farM = Math.max(...vertices(scene).map(v => v.distanceTo(camera.position))),
+        cut = nearCut(scene, camera);
+      expect(farM, `aimed ${aimK}`).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
+      expect(cut.shallowest, `aimed ${aimK}`).toBeGreaterThan(NEAR_M);
+    }
+  });
 });

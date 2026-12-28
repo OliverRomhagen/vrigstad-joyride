@@ -108,6 +108,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the shooting range's weapon table with the pickadoll lent: E at another gun swaps it, and leaving the range hands it back",
     showcase: true,
   },
+  // the gun bench in the range's pavilion (#511): the gun in your hand in its vise (the range lends the hagelbössa when
+  // that gun isn't one it works on), to take apart and build again, Trimmaren and Repan among its ready-made builds.
+  // Its gateway is outside the pavilion's west wall
+  {
+    name: 'bossmakarn',
+    lines: 'go bench; bench',
+    help: "at the range's gun bench with a gun in the vise: take it apart, put it together again part by part or as a ready-made build, and Prova to shoot it on the boards",
+    showcase: true,
+  },
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
   {
     name: 'cats',
