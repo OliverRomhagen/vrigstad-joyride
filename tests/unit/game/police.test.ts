@@ -34,8 +34,15 @@ const street = (p: [number, number][]): RoadLine => ({ p, c: RoadClass.STREET, n
 
 // A road that is a single point 300 m east of the target at the origin, inside the 200–480 m spawn ring, so every police car spawns there.
 // The police don't move unless a test moves them: `drive` only records what it was asked.
-function wanted(moving = false, top = 14, sight?: WantedSight, lines?: RoadLine[], openLine?: WantedDeps['openLine']) {
-  const rnd = makeRnd(1);
+// `rnd`: two players in one world pass the same stream, as the game's police rolls all come from one.
+function wanted(
+  moving = false,
+  top = 14,
+  sight?: WantedSight,
+  lines?: RoadLine[],
+  openLine?: WantedDeps['openLine'],
+  rnd = makeRnd(1),
+) {
   const roads = {
     lines: lines ?? [
       {
@@ -435,6 +442,46 @@ describe('Wanted', () => {
     w.update(0.01, target, 0);
     expect(w.police).toHaveLength(2);
     expect(driven.at(-2)).toEqual({ thr: 0, steer: 0, brake: false });
+  });
+});
+
+describe('two players, each with their own wanted level (#723)', () => {
+  it('lets one lose the police while the other is caught, neither touching the other’s stars or cars', () => {
+    // one world: the same road and the same seeded stream. Ann stands at the origin, Bo 600 m east; the road's one
+    // point is 300 m from each, so each gets a police car there.
+    const rnd = makeRnd(1);
+    const ann = wanted(false, 14, undefined, undefined, undefined, rnd),
+      bo = wanted(false, 14, undefined, undefined, undefined, rnd);
+    const annAt = { x: 0, z: 0 },
+      boAt = { x: 600, z: 0 };
+    const step = (secs: number) => {
+      for (let t = 0; t < secs; t += 0.01) {
+        ann.w.update(0.01, annAt, 0);
+        bo.w.update(0.01, boAt, 0);
+      }
+    };
+    ann.w.addStar();
+    step(0.01);
+    expect(bo.w.police).toHaveLength(0); // Ann's star sends no police after Bo
+    expect(bo.w.stars).toBe(0);
+    bo.w.addStar();
+    step(0.01);
+    expect(ann.w.police).toHaveLength(1);
+    expect(bo.w.police).toHaveLength(1);
+    expect(bo.w.police[0]).not.toBe(ann.w.police[0]); // each police car chases one player
+    bo.w.police[0].x = boAt.x - 5; // Bo's is on him; Ann's stays 300 m from her
+    step(2);
+    expect(bo.world.caught).toBe(1);
+    expect(bo.w.stars).toBe(0);
+    expect(ann.world.caught).toBe(0); // Bo's catch is his alone
+    expect(ann.w.stars).toBe(1);
+    expect(ann.w.police).toHaveLength(1);
+    expect(ann.world.removed).toBe(0);
+    step(17);
+    expect(ann.w.stars).toBe(0);
+    expect(ann.toasts).toContain('You lost them.');
+    expect(bo.toasts).not.toContain('You lost them.');
+    expect(bo.world.caught).toBe(1);
   });
 });
 
