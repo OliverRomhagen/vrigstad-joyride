@@ -28,7 +28,13 @@ class FakePeerConnection {
   static made: FakePeerConnection[] = [];
   channels: Record<
     string,
-    { readyState: string; onopen?: () => void; onclose?: () => void; onmessage?: (e: { data: unknown }) => void }
+    {
+      readyState: string;
+      send: (text: string) => void;
+      onopen?: () => void;
+      onclose?: () => void;
+      onmessage?: (e: { data: unknown }) => void;
+    }
   > = {};
   iceGatheringState = 'complete';
   localDescription = { sdp: 'sdp' };
@@ -116,6 +122,27 @@ describe.each([
     expect(heard).toHaveBeenLastCalledWith(peer, { host: 'x' });
   });
 
+  it('is dropped unparsed when the peer sends faster than the relay would pass on, and said so once', async () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000),
+      [transport, say] = await connect(),
+      heard = vi.fn(),
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    transport.receive = heard;
+    const parse = vi.spyOn(JSON, 'parse');
+    const flood = (n: number) => {
+      for (let i = 0; i < n; i++) say('{"a":1}');
+    };
+    flood(200); // the whole of a burst's allowance
+    expect([parse.mock.calls.length, heard.mock.calls.length]).toEqual([200, 200]);
+    expect(warn).not.toHaveBeenCalled();
+    flood(1000);
+    expect([parse.mock.calls.length, heard.mock.calls.length]).toEqual([200, 200]);
+    now.mockReturnValue(1100); // a tenth of a second on: ten more
+    flood(1000);
+    expect([parse.mock.calls.length, heard.mock.calls.length]).toEqual([210, 210]);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('is dropped when it is no JSON, or no text', async () => {
     const [transport, say] = await connect(),
       heard = vi.fn();
@@ -125,6 +152,31 @@ describe.each([
     for (const odd of [undefined, null, 7, { host: 'x' }, new ArrayBuffer(8)]) say(odd as never);
     expect(heard).not.toHaveBeenCalled();
   });
+});
+
+it('over WebRTC a message too big for the friend to take is not sent, and the console says so', async () => {
+  const [transport] = await webrtc('reliable'),
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    send = vi.spyOn(FakePeerConnection.made[0].channels.reliable, 'send');
+  FakePeerConnection.made[0].channels.reliable.readyState = 'open';
+  transport.send({ a: 'a'.repeat(MAX_MESSAGE_BYTES) }, true);
+  expect(send).not.toHaveBeenCalled();
+  expect(warn).toHaveBeenCalledTimes(1);
+  transport.send({ a: 'a' }, true);
+  expect(send).toHaveBeenCalledExactlyOnceWith('{"a":"a"}');
+});
+
+it('a tab that left and came back starts with a whole allowance again', () => {
+  vi.spyOn(performance, 'now').mockReturnValue(1000);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const transport = tabsTransport('room'),
+    other = new FakeBroadcastChannel(FakeBroadcastChannel.open[0].name),
+    heard = vi.fn();
+  transport.receive = heard;
+  for (let i = 0; i < 250; i++) other.postMessage({ from: 'peer', since: 1e15, text: '{}' });
+  other.postMessage({ from: 'peer', since: 1e15, bye: true });
+  other.postMessage({ from: 'peer', since: 1e15, text: '{}' });
+  expect(heard).toHaveBeenCalledTimes(201);
 });
 
 it('a tab hears what another tab of its room sends', () => {

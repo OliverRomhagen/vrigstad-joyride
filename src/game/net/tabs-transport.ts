@@ -1,8 +1,9 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): the tabs connector. Every tab of this browser with
 // the same room is in it, over a BroadcastChannel: nothing leaves the computer, and every message arrives, in order.
 // Page code: it uses the channel and the page's events.
+
+import { PeerReader } from './peer-reader';
 import { randomId } from './random-id';
-import { peerReader } from './relay-protocol';
 import type { Transport } from './transport';
 
 /**
@@ -19,7 +20,10 @@ export function tabsTransport(room: string): Transport {
   const me = randomId(),
     since = performance.timeOrigin + performance.now(),
     channel = new BroadcastChannel('joyride:' + __BUILD__ + ':' + room),
-    read = peerReader(line => console.warn(line));
+    reader = new PeerReader(
+      () => performance.now(),
+      line => console.warn(line),
+    );
   let open = true,
     host = me,
     hostSince = since;
@@ -44,6 +48,7 @@ export function tabsTransport(room: string): Transport {
     const m = e.data as Envelope | null;
     if (typeof m?.from !== 'string' || typeof m.since !== 'number') return;
     if (m.bye) {
+      reader.forget(m.from);
       if (m.from === host) {
         transport.close(); // the room ends with its host
         host = me;
@@ -54,7 +59,7 @@ export function tabsTransport(room: string): Transport {
       host = m.from;
       hostSince = m.since;
     }
-    const data = read(m.text);
+    const data = reader.read(m.from, m.text);
     if (data !== undefined) transport.receive(m.from, data);
   };
   // a page the browser keeps to come back to with Back says goodbye, and stays in the room: its next snapshot,

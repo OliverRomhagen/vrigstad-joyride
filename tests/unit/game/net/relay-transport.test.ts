@@ -245,6 +245,18 @@ describe('a room left with Back', () => {
     expect(told).toEqual(['The host left, which ends the room. Reload to join again.']);
   });
 
+  it('drops what a player sends past the rate unparsed, whatever the relay let through', async () => {
+    const { room } = await joined(),
+      heard = vi.fn();
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    room.receive = heard;
+    const parse = vi.spyOn(JSON, 'parse');
+    for (let i = 0; i < 300; i++) socket.onmessage?.({ data: passOn('friend', '{"a":1}') });
+    expect([parse.mock.calls.length, heard.mock.calls.length]).toEqual([200, 200]);
+    vi.restoreAllMocks();
+  });
+
   it('says nothing on Back after the player left the room on purpose', async () => {
     const { room, told } = await joined();
     room.close();

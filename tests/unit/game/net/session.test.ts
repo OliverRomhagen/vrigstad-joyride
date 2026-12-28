@@ -42,7 +42,7 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
         beforeStep: null as (() => void) | null, // runs before each fixed step's stepCars, as the loop remembers poses
         afterStep: null as (() => void) | null, // runs after it, as the game's rules do
       };
-    const transport = hub.join(me);
+    const transport = hub.join(me, warn);
     const session = new Session({
       transport,
       clock: () => now + p.skewMs,
@@ -57,7 +57,6 @@ function room(link: Partial<Link> = {}, warn: (line: string) => void = () => {})
         hidden: false,
       }),
       carrier: () => (p.on ? { car: p.on, above: 0 } : null),
-      warn,
       drawnAt: (c, out) => void Object.assign(out, { x: c.x, z: c.z, h: c.h }),
       remotes: { show: (id, s) => void seen.set(id, { ...s }), remove: id => void seen.delete(id) },
       cars: {
@@ -772,7 +771,6 @@ describe('Session over the loopback connector', () => {
       local: () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
       carrier: () => null,
       drawnAt: () => {},
-      warn: () => {},
       remotes: { show: id => void seen.push(id), remove: () => {} },
       cars: {
         cars,

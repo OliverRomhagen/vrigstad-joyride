@@ -93,27 +93,6 @@ export const tooBig = (text: string) =>
   text.length > MAX_MESSAGE_BYTES || (text.length > MAX_MESSAGE_BYTES / 3 && utf8Bytes(text) > MAX_MESSAGE_BYTES);
 
 /**
- * Reads what a peer sent with no relay in between: the message, or undefined for one over MAX_MESSAGE_BYTES, which is
- * never parsed, or that is no JSON text. A connector makes one reader, which tells `warn` once that it drops big ones.
- */
-export function peerReader(warn: (line: string) => void) {
-  let said = false;
-  return (text: unknown): unknown => {
-    if (typeof text !== 'string') return undefined;
-    if (tooBig(text)) {
-      if (!said) warn('Lab: multiplayer drops messages too big from a player');
-      said = true;
-      return undefined;
-    }
-    try {
-      return JSON.parse(text);
-    } catch {
-      return undefined;
-    }
-  };
-}
-
-/**
  * How many bytes a string takes in UTF-8, as a WebSocket or a data channel sends it. Counted by hand: the rules have no
  * TextEncoder (no DOM). A pair of surrogates is 4 bytes, so 2 for each half.
  */
