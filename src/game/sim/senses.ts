@@ -228,7 +228,8 @@ export const NOISES_MAX = 32;
 export const NOISE_HOLD_S = 0.5;
 /**
  * a noise raised by the same source, of the same kind, this near a live one is that noise going on (m): a held horn,
- * a minigun's burst, a run of sprint steps. It moves and lasts on, and a listener that heard it doesn't hear it anew
+ * a minigun's burst, a run of sprint steps. It moves and lasts on, and is news again once a hold (NOISE_HOLD_S), not
+ * at every raise: a listener hears it anew once per hold
  */
 const NOISE_SAME_M = 6;
 /** each house between a noise and a listener cuts how far it is heard to this share … */
@@ -325,8 +326,9 @@ export class Noises {
   /**
    * Raise a noise made by `sourceId` (`NoiseSource`) at (x, z), heard within `radiusM` (usually `NOISE_RADIUS_M[kind]`).
    * The same source's live noise of the same kind within `NOISE_SAME_M` goes on instead: it moves here, takes the
-   * larger radius and lasts on, under its old serial. When the buffer is full, a new noise overwrites the quietest (the
-   * smallest radius, the oldest of those), or is dropped if it is quieter still.
+   * larger radius and lasts on, under its old serial until it has gone on `NOISE_HOLD_S`, then under a new one. When
+   * the buffer is full, a new noise overwrites the quietest (the smallest radius, the oldest of those), or is dropped
+   * if it is quieter still.
    */
   raise(x: number, z: number, radiusM: number, kind: NoiseKind, sourceId: number): void {
     for (let k = 0; k < this.filled; k++) {
