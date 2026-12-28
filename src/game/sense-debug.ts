@@ -32,7 +32,8 @@ import {
   sightRangeM,
   visibleShare,
 } from './sim/senses';
-import { DEEDS_MAX, type Deeds, type Witness, WitnessMode, witnessing } from './sim/witnesses';
+import { DEEDS_MAX, type Witness, WitnessMode, witnessing } from './sim/witness-modes';
+import type { Deeds } from './sim/witnesses';
 
 /** people and cats further than this from you aren't drawn (m) */
 const NEAR_M = 60;

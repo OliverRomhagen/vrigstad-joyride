@@ -199,7 +199,7 @@ import type { StandIn } from './render/stand-in';
 import { CHARACTER_PARAM, parsePlayable, Playable, PLAYABLES } from './sim/playable';
 import { AppearanceStore } from './appearance-store';
 import { RecordsStore } from './records-store';
-import { GALLERY_SPOT } from './sim/shooting-gallery';
+import { GALLERY_SPOT, offRange } from './sim/shooting-gallery';
 import { ShootingGallery } from './shooting-gallery';
 import { Showroom } from './render/showroom';
 import { inYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
@@ -227,7 +227,7 @@ import { PoliceRadio, RadioEvent } from './sim/police-radio';
 import { physicsClearLine } from './sim/police-sight';
 import { raiseYourNoises, type YouHeard } from './sim/player-noises';
 import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises, SightPose, type SightTarget } from './sim/senses';
-import { DeedKind } from './sim/witnesses';
+import { DeedKind } from './sim/witness-modes';
 import type { WitnessHud } from './witness-hud';
 import type { WitnessLab } from './witness-lab';
 import { registerSenseCommands, SenseDebug } from './sense-debug';
@@ -759,7 +759,7 @@ const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, in
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
 // the getter and the star are read when someone is hit, so they can name things declared further down
 const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get pcar() { return game.inCar ? game.pcar : null; },
-  knockedDown: () => { if (witnessLab) witnessLab.deed(DeedKind.KNOCK_DOWN); else wanted.addStar('”Aj! Va gör du?!” Someone calls the police.'); } });   // with witnesses (lab), only someone who saw or heard it calls
+  knockedDown: () => { if (witnessLab) { witnessLab.deed(DeedKind.KNOCK_DOWN); return false; } wanted.addStar('”Aj! Va gör du?!” Someone calls the police.'); return true; } });   // with witnesses (lab), only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };
 const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });
@@ -1546,7 +1546,7 @@ if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee(
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
 if (lab.on('rc')) loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the rc lab's missiles burn
 const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, bodySizeK: lillebrorBody ? KID_SCALE : 1, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: weaponSound, noises, shotFired: heard => witnessLab?.deed(DeedKind.SHOT, heard),
+  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: weaponSound, noises, shotFired: heard => { const o = game.inCar && game.pcar ? game.pcar : player; if (offRange(o.x, o.z)) witnessLab?.deed(DeedKind.SHOT, heard); },   // a shot from the range's firing line isn't a crime: shooting is what it is for
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, weapon): boolean => gallery.hit(i, x, y, z, weapon) });

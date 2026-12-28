@@ -11,7 +11,7 @@ import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
 import { glanceRangeM } from './sim/raggar';
-import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } from './sim/witnesses';
+import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } from './sim/witness-modes';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).

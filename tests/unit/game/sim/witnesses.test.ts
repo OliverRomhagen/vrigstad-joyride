@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ClearLine, fillEye, newEye, SENSES, SenseKind, SightPose, type SightTarget } from '#game/sim/senses';
+import { DEEDS_MAX, DeedKind, dropWitness, newWitness, WitnessMode, witnessing } from '#game/sim/witness-modes';
 import {
   ALARMED_S,
   CALL_DROP_M,
@@ -7,11 +8,7 @@ import {
   canWitness,
   DEED_SAME_S,
   DEED_SPECS,
-  DEEDS_MAX,
-  DeedKind,
   Deeds,
-  dropWitness,
-  newWitness,
   ringFill,
   SAW_S,
   SCARED_S,
@@ -22,9 +19,7 @@ import {
   startSaw,
   stepWitness,
   WITNESS_LOOK_S,
-  WitnessMode,
   WitnessStep,
-  witnessing,
 } from '#game/sim/witnesses';
 import { makeRnd } from '#world/random';
 
@@ -125,6 +120,18 @@ describe('the deeds buffer', () => {
     expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0)).fresh).toBe(true);
   });
 
+  it('knock-downs are one crash for its crashS wherever they are, a car through a group; then a new one', () => {
+    const deeds = new Deeds(),
+      crashS = DEED_SPECS[DeedKind.KNOCK_DOWN].crashS!,
+      id = deeds.raise(DeedKind.KNOCK_DOWN, doerAt(0, 0)).deed.id;
+    deeds.step(1);
+    expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(14, 0)).deed.id).toBe(id); // 14 m on, a second later
+    deeds.step(1.5);
+    expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(14, 0)).deed.id).toBe(id);
+    deeds.step(crashS - 2.5 + 0.1); // a hit every 1.5 s at one spot doesn't keep it going for good
+    expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(14, 0)).fresh).toBe(true);
+  });
+
   it('forgets the oldest once full', () => {
     const deeds = new Deeds(),
       first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
@@ -177,11 +184,23 @@ describe('a witness', () => {
     startSaw(w, deed, 0, 0);
     runUntilChange(w, deed, () => 0.9);
     expect(w.mode).toBe(WitnessMode.CALLING);
+    expect(stepWitness(w, DT, 20, deed, () => 0.9)).toBe(WitnessStep.NONE);
     expect(stepWitness(w, DT, CALL_DROP_M - 0.1, deed, () => 0.9)).toBe(WitnessStep.DROPPED);
     startSaw(w, deed, 0, 0);
     runUntilChange(w, deed, () => 0.9);
     deed.called = true;
     expect(stepWitness(w, DT, 20, deed, () => 0.9)).toBe(WitnessStep.DROPPED);
+  });
+
+  it('keeps calling with you beside them from the start: reaching them is coming from farther off', () => {
+    const deed = deedOf(DeedKind.KNOCK_DOWN),
+      w = newWitness();
+    startSaw(w, deed, 0, 0);
+    runUntilChange(w, deed, () => 0.9);
+    expect(stepWitness(w, DT, CALL_DROP_M - 1, deed, () => 0.9)).toBe(WitnessStep.NONE);
+    expect(w.mode).toBe(WitnessMode.CALLING);
+    stepWitness(w, DT, CALL_DROP_M + 1, deed, () => 0.9); // you step back …
+    expect(stepWitness(w, DT, CALL_DROP_M - 1, deed, () => 0.9)).toBe(WitnessStep.DROPPED); // … and come up to them
   });
 
   it("a call's length spreads by CALL_SPREAD either way", () => {

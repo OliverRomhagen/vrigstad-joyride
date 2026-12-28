@@ -1,8 +1,8 @@
 // Witnesses (#34, docs/plans/senses.md, "Witnesses"; the lab `witnesses`): a crime costs a star only when someone sees
 // or hears it. A deed is a crime at a moment and a place, kept in a small buffer; the NPCs near it check, right then,
-// whether they saw or heard it, and those who did go through the witness modes below, the last of which calls the
-// police. Plain data and functions on the shared senses (senses.ts): what each NPC does with its mode (stand still,
-// face you, run) is the crowd's (pedestrians.ts), what raises a deed and gives the star is witness-lab.ts's.
+// whether they saw or heard it, and those who did go through the witness modes (witness-modes.ts), the last of which
+// calls the police. Plain data and functions on the shared senses (senses.ts): what each NPC does with its mode (stand
+// still, face you, run) is the crowd's (pedestrians.ts), what raises a deed and gives the star is witness-lab.ts's.
 //
 // Every number here is a first guess, for systems-designer to own.
 
@@ -18,14 +18,7 @@ import {
   type SightTarget,
   visibleShare,
 } from './senses';
-
-/** The crimes a witness can see or hear. Taking a car from its driver, a crew's car and ramming the police aren't here: they cost a star always, as before. */
-export const DeedKind = {
-  CAR_TAKEN: 'car-taken',
-  KNOCK_DOWN: 'knock-down',
-  SHOT: 'shot',
-} as const;
-export type DeedKind = (typeof DeedKind)[keyof typeof DeedKind];
+import { DEEDS_MAX, DeedKind, type Witness, WitnessMode } from './witness-modes';
 
 /** How one kind of deed is sensed, and what a witness of it does. */
 export interface DeedSpec {
@@ -35,12 +28,17 @@ export interface DeedSpec {
   callS: number;
   /** the share of those who saw it whose nerve fails: they run instead of calling */
   scaredShare: number;
+  /**
+   * one of this kind within this long (s) of the deed's first raising is that deed, wherever it is: a car through a
+   * group, as the ragdolls' one star a crash counts it (STAR_COOL_S). null: `DEED_SAME_M` and `DEED_SAME_S` decide
+   */
+  crashS: number | null;
 }
 
 export const DEED_SPECS: Readonly<Record<DeedKind, Readonly<DeedSpec>>> = {
-  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1 },
-  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3 },
-  [DeedKind.SHOT]: { heard: NoiseKind.SHOT, callS: 3, scaredShare: 0.5 },
+  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1, crashS: null },
+  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3, crashS: 3 },
+  [DeedKind.SHOT]: { heard: NoiseKind.SHOT, callS: 3, scaredShare: 0.5, crashS: null },
 };
 
 /** a call takes its deed's callS times 1 ± this, rolled per witness */
@@ -53,55 +51,8 @@ export const WITNESS_LOOK_S = 0.25;
 export const SAW_S = 0.6;
 /** one whose nerve failed runs this long (s), and doesn't call */
 export const SCARED_S = 10;
-/** reached this near (m) while calling, they drop the call */
+/** reached this near (m) while calling, from farther off, they drop the call: one this near as the call starts keeps on */
 export const CALL_DROP_M = 3;
-/** how fast a scared witness runs from you (m/s): a run, slower than your sprint (8) */
-export const SCARED_RUN_MS = 4.5;
-
-/** What a witness is doing about a deed. */
-export const WitnessMode = {
-  /** about their day */
-  NONE: 'none',
-  /** heard it: turns to the noise and looks for the doer */
-  ALARMED: 'alarmed',
-  /** saw it: freezes facing you, and shouts */
-  SAW: 'saw',
-  /** on the phone to the police: a ring fills over their head */
-  CALLING: 'calling',
-  /** their nerve failed: they run from you, and don't call */
-  SCARED: 'scared',
-} as const;
-export type WitnessMode = (typeof WitnessMode)[keyof typeof WitnessMode];
-
-/** One NPC's part in a deed. Plain data on the NPC, made the first time they witness one and reused after. */
-export interface Witness {
-  mode: WitnessMode;
-  /** seconds left in the mode */
-  s: number;
-  /** the deed they witnessed (`Deed.id`) */
-  deedId: number;
-  /** where they look: the noise while alarmed, you once they saw you */
-  lookX: number;
-  lookZ: number;
-  /** how long the call takes in all, for the ring's fill (s) */
-  callS: number;
-  /** time until the next look while alarmed (s) */
-  lookS: number;
-}
-
-export const newWitness = (): Witness => ({
-  mode: WitnessMode.NONE,
-  s: 0,
-  deedId: 0,
-  lookX: 0,
-  lookZ: 0,
-  callS: 0,
-  lookS: 0,
-});
-
-/** Whether `w` is witnessing anything: the crowd leaves their walk alone while they are. */
-export const witnessing = (w: Readonly<Witness> | undefined): w is Witness =>
-  w !== undefined && w.mode !== WitnessMode.NONE;
 
 /** How full a caller's ring is, 0 … 1; 0 for anyone not calling. */
 export const ringFill = (w: Readonly<Witness>): number =>
@@ -120,6 +71,8 @@ export interface Deed {
   pose: SightPose;
   /** the buffer's time when it was last raised (s) */
   atS: number;
+  /** the buffer's time when it was first raised (s), for its kind's `crashS` */
+  firstAtS: number;
   /** a call about it got through: its star is given, and nobody else's call about it counts */
   called: boolean;
   /** anyone saw or heard it, as last asked */
@@ -133,8 +86,6 @@ export interface Deed {
 /** a deed going on (a burst of shots) asks again who senses it at most this often (s): each asking casts rays */
 export const REJUDGE_S = 0.5;
 
-/** how many deeds are kept: a deed is looked up by its callers until their calls end, the longest about 8 s */
-export const DEEDS_MAX = 8;
 /** a deed of the same kind this near (m) … */
 const DEED_SAME_M = 6;
 /** … and this recent (s) is that deed going on, a minigun's burst or a car through a group: one crime, one star */
@@ -148,6 +99,7 @@ const newDeed = (): Deed => ({
   baseY: 0,
   pose: SightPose.STANDING,
   atS: Number.NEGATIVE_INFINITY,
+  firstAtS: Number.NEGATIVE_INFINITY,
   called: false,
   witnessed: false,
   judgedAtS: Number.NEGATIVE_INFINITY,
@@ -170,15 +122,22 @@ export class Deeds {
   }
 
   /**
-   * Raise a deed of `kind` at `at`. The same kind within `DEED_SAME_M` and `DEED_SAME_S` of a live one is that one going
-   * on: it moves here, under its old id, and `fresh` in the result is false.
+   * Raise a deed of `kind` at `at`. The same kind within `DEED_SAME_M` and `DEED_SAME_S` of a live one (or within its
+   * kind's `crashS` of its first raising) is that one going on: it moves here, under its old id, and `fresh` in the
+   * result is false.
    */
   raise(kind: DeedKind, at: Readonly<SightTarget>): { deed: Deed; fresh: boolean } {
+    const crashS = DEED_SPECS[kind].crashS;
     for (const d of this.slots) {
-      if (d.id === 0 || d.kind !== kind || this.nowS - d.atS > DEED_SAME_S) continue;
-      const dx = d.x - at.x,
-        dz = d.z - at.z;
-      if (dx * dx + dz * dz > DEED_SAME_M * DEED_SAME_M) continue;
+      if (d.id === 0 || d.kind !== kind) continue;
+      if (crashS !== null) {
+        if (this.nowS - d.firstAtS > crashS) continue;
+      } else {
+        if (this.nowS - d.atS > DEED_SAME_S) continue;
+        const dx = d.x - at.x,
+          dz = d.z - at.z;
+        if (dx * dx + dz * dz > DEED_SAME_M * DEED_SAME_M) continue;
+      }
       copySpot(d, at);
       d.atS = this.nowS;
       _raised.deed = d;
@@ -190,7 +149,7 @@ export class Deeds {
     d.id = ++this.lastId;
     d.kind = kind;
     copySpot(d, at);
-    d.atS = this.nowS;
+    d.atS = d.firstAtS = this.nowS;
     d.called = false;
     d.witnessed = false;
     d.judgedAtS = Number.NEGATIVE_INFINITY;
@@ -297,7 +256,7 @@ export const canWitness = (w: Readonly<Witness> | undefined): boolean =>
 export const WitnessStep = {
   /** nothing to act on */
   NONE: 'none',
-  /** looking while alarmed: the caller asks whether they see the doer, and calls `sawDoer` if so */
+  /** looking while alarmed: the caller asks whether they see the doer, and calls `startSaw` if so */
   LOOK: 'look',
   /** frozen long enough, nerve held: started calling (the caller shows the shout) */
   CALLING: 'calling',
@@ -305,7 +264,7 @@ export const WitnessStep = {
   SCARED: 'scared',
   /** the call got through: the caller gives the star for the deed, if nobody's call did yet */
   CALLED: 'called',
-  /** reached within `CALL_DROP_M` mid-call, or the deed was forgotten: the call is dropped */
+  /** reached within `CALL_DROP_M` mid-call from farther off, or the deed was forgotten: the call is dropped */
   DROPPED: 'dropped',
 } as const;
 export type WitnessStep = (typeof WitnessStep)[keyof typeof WitnessStep];
@@ -348,13 +307,20 @@ export function stepWitness(
         return WitnessStep.SCARED;
       }
       w.mode = WitnessMode.CALLING;
+      w.doerWasFar = false;
       w.callS = spec.callS * (1 + CALL_SPREAD * (2 * roll() - 1));
       w.s = w.callS;
       return WitnessStep.CALLING;
     }
     case WitnessMode.CALLING:
       // a deed already called in, or forgotten, ends the call: their star is given, or nobody can be told where
-      if (!deed || deed.called || doerDistM <= CALL_DROP_M) {
+      if (!deed || deed.called) {
+        w.mode = WitnessMode.NONE;
+        return WitnessStep.DROPPED;
+      }
+      // you walking up to them ends it; standing beside them as they dial doesn't
+      if (doerDistM > CALL_DROP_M) w.doerWasFar = true;
+      else if (w.doerWasFar) {
         w.mode = WitnessMode.NONE;
         return WitnessStep.DROPPED;
       }
@@ -367,10 +333,4 @@ export function stepWitness(
       if (w.s <= 0) w.mode = WitnessMode.NONE;
       return WitnessStep.NONE;
   }
-}
-
-/** Ends whatever `w` was doing: knocked down mid-call, or the deed forgotten. */
-export function dropWitness(w: Witness): void {
-  w.mode = WitnessMode.NONE;
-  w.s = 0;
 }

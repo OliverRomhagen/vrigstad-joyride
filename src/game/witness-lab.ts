@@ -21,14 +21,12 @@ import {
   type SightTarget,
   visibleShare,
 } from './sim/senses';
+import { DeedKind, dropWitness, newWitness, WitnessMode, witnessing } from './sim/witness-modes';
 import {
   ALARMED_S,
   canWitness,
   type Deed,
-  DeedKind,
   Deeds,
-  dropWitness,
-  newWitness,
   REJUDGE_S,
   Sensing,
   senseDeed,
@@ -37,9 +35,7 @@ import {
   startSaw,
   stepWitness,
   WITNESS_LOOK_S,
-  WitnessMode,
   WitnessStep,
-  witnessing,
 } from './sim/witnesses';
 
 /** a deed casts at most this many rays, for the police and then the nearest who might see it (a crowd at Torget would
@@ -147,7 +143,9 @@ export class WitnessLab {
   private readonly housesUpTo2 = (ax: number, az: number, bx: number, bz: number) => this.g.houses(ax, az, bx, bz, 2);
   /** the squared distances of `nearestCallers`'s list, in its order: reused */
   private readonly callerD2: number[] = [];
-  private readonly byNear = (a: Npc, b: Npc) => this.nearD2.get(a)! - this.nearD2.get(b)!;
+  /** nearest first, but those free to witness before those busy with another deed, who can only notice it */
+  private readonly byNear = (a: Npc, b: Npc) =>
+    Number(!canWitness(a.witness)) - Number(!canWitness(b.witness)) || this.nearD2.get(a)! - this.nearD2.get(b)!;
 
   constructor(g: WitnessLabDeps) {
     this.g = g;
@@ -182,10 +180,19 @@ export class WitnessLab {
     let shouted = false;
     for (const n of this.nearby(kind, you, heard)) {
       if (n.witness?.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue; // already saw it
+      const busy = !canWitness(n.witness);
+      if (busy && deed.witnessed) continue; // one busy witness who saw it is enough: they can only notice it
       this.line = g.clearLineFrom(n);
       fillEye(_eye, PEDESTRIAN, n.x, n.z, n.h, g.groundAt(n.x, n.z));
       const sensed = senseDeed(_eye, PEDESTRIAN, kind, you, light, this.budgeted, this.housesUpTo2, heard);
       if (sensed === Sensing.NOTHING) continue;
+      if (busy) {
+        // frozen, calling or running about another deed: they stay with it, but one who sees this too has noticed it
+        if (sensed !== Sensing.SAW) continue;
+        counts.lastSaw++;
+        deed.witnessed = true;
+        continue;
+      }
       deed.witnessed = true;
       n.witness ??= newWitness(); // made the first time, reused after
       if (sensed === Sensing.SAW) {
@@ -222,14 +229,14 @@ export class WitnessLab {
     return false;
   }
 
-  /** The people who could sense a deed of `kind` done by `you`, nearest first, into `near`; `heard` as deed's. */
+  /** The people who could sense a deed of `kind` done by `you`, into `near`, in `byNear`'s order; `heard` as deed's. */
   private nearby(kind: DeedKind, you: SightTarget, heard: boolean): readonly Npc[] {
     const { near, nearD2 } = this,
       reach = senseReachM(PEDESTRIAN, kind, heard);
     near.length = 0;
     nearD2.clear();
     for (const n of this.g.crowd.npcs) {
-      if (n.down || n.mad > 0 || !canWitness(n.witness)) continue;
+      if (n.down || n.mad > 0) continue;
       const dx = n.x - you.x,
         dz = n.z - you.z,
         d2 = dx * dx + dz * dz;

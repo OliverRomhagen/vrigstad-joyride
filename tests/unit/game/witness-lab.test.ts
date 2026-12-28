@@ -3,7 +3,8 @@ import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import type { PoliceCar } from '#game/police';
 import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
-import { DEED_SPECS, DeedKind, SAW_S, WitnessMode } from '#game/sim/witnesses';
+import { DeedKind, newWitness, WitnessMode } from '#game/sim/witness-modes';
+import { DEED_SPECS, SAW_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
@@ -77,6 +78,29 @@ describe('the witnesses lab', () => {
     expect(n.witness?.mode).toBe(WitnessMode.NONE);
     w.run(10);
     expect(w.stars).toHaveLength(0);
+  });
+
+  it('someone already on the phone about a shot who sees you take a car has noticed it', () => {
+    const n = person(0, -20, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(SAW_S + 0.3);
+    expect(n.witness?.mode).not.toBe(WitnessMode.SAW); // calling, or running
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(w.lab.state.lastSaw).toBe(1);
+    expect(n.witness?.deedId).toBe(1); // still about the shot
+  });
+
+  it('callers about a shot, nearer and facing you, leave the rays for a free passer-by, who sees the theft', () => {
+    const callers = Array.from({ length: 8 }, (_, i) => {
+        const n = person(i - 4, -6, Math.PI);
+        n.witness = { ...newWitness(), mode: WitnessMode.CALLING, s: 5, deedId: 99 };
+        return n;
+      }),
+      free = person(0, 15, 0), // south of you, looking north at you
+      w = world([...callers, free], [], (_ax, _ay, az) => az > 0); // the callers' view is blocked: each casts all its rays
+    expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(true);
+    expect(free.witness?.mode).toBe(WitnessMode.SAW);
   });
 
   it('three who saw one deed give one star', () => {
