@@ -1605,7 +1605,10 @@ test.describe('game (index.html)', () => {
         return Math.hypot(s.x - 450.2, s.z - 230.3);
       })
       .toBeLessThan(2);
-    expect((await state(page)).pitches).toEqual({ count: 7, tallasen: true });
+    // the seven mapped pitches, and the landmarks' mown lawns, which are laid as pitch land too (#2463)
+    const { pitches } = await state(page);
+    expect(pitches.tallasen).toBe(true);
+    expect(pitches.count).toBeGreaterThanOrEqual(7);
     await frames(page, 5);
     expect(errors).toEqual([]);
   });
