@@ -13,6 +13,7 @@ function wire(cars: { x: number; z: number; h: number; T: { lengthM: number; wid
   const world = {
     follow: () => calls.push('follow'),
     followPeople: () => calls.push('followPeople'),
+    followSolidPerson: () => calls.push('followSolidPerson'),
     moveStanding: () => calls.push('moveStanding'),
     step: () => calls.push('step'),
     takePushBack: () => {
@@ -29,6 +30,8 @@ function wire(cars: { x: number; z: number; h: number; T: { lengthM: number; wid
       player: { x: 0, z: 0 },
       inCar: () => false,
       playerCar: () => null,
+      solidPerson: () => null,
+      solidPersonR: 0.35,
       groundAt: () => 0,
       addStepUpdate: update => {
         stepUpdate = update;
@@ -47,10 +50,10 @@ function wire(cars: { x: number; z: number; h: number; T: { lengthM: number; wid
 }
 
 describe('runRapierWorld', () => {
-  it('moves the cars, the people and the targets into the world in each step, before it steps', () => {
+  it('moves the cars, the people, Plåt-Pelle and the targets into the world in each step, before it steps', () => {
     const { calls, stepUpdate } = wire();
     stepUpdate(1 / 60);
-    expect(calls).toEqual(['follow', 'followPeople', 'moveStanding', 'step']);
+    expect(calls).toEqual(['follow', 'followPeople', 'followSolidPerson', 'moveStanding', 'step']);
   });
 
   it('slows each car by what it hit, after the step that hit it (#691)', () => {

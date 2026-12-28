@@ -84,8 +84,9 @@ const CAT_MENU_M = 4; // a cat's menu (the adopt question, or your own cat's) cl
 const CAT_OFF_SIDE_M = 1.8,
   CAT_OFF_BACK_M = 1.4, // a cat hopping off a car lands this far to its side and behind its middle (m); yours on the side away from you
   CAT_OFF_END_M = 3.2, // or, with a wall or water there, this far behind or ahead of its middle (m), clear of its ends
-  CAT_OFF_STEP_M = 0.2, // the way there is checked in steps this short, so a thin fence is seen
-  CAT_R_M = 0.25; // half as wide as a cat collides (m)
+  CAT_OFF_STEP_M = 0.2; // the way there is checked in steps this short, so a thin fence is seen
+/** half as wide as a cat collides (m) */
+export const CAT_R_M = 0.25;
 const STILL_MS = 0.3; // a car slower than this (m/s) counts as standing still
 const CAT_EPA_TROT_S = 15; // a cat trotting to an EPA gives up after this long (s)
 // owning a cat: enough good pets of the same cat and it asks to come home with you; then it follows you on foot

@@ -277,6 +277,27 @@ describe('speedAfterPushBack', () => {
 });
 
 describe('PhysicsWorld', () => {
+  it('stops only the chassis at the person who stands in the way, and not once they have gone (#2041)', () => {
+    const w = world(flat),
+      across = () =>
+        w.world.castRay(
+          new RAPIER.Ray({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }),
+          20,
+          true,
+          undefined,
+          CHASSIS_GROUPS,
+        );
+    w.followSolidPerson({ x: 5, z: 0 }, 0.35);
+    w.step();
+    expect(across()?.timeOfImpact).toBeCloseTo(4.65, 2);
+    // only the chassis: a shot and the police's sight (castSegment) pass him, as they did before he had a body
+    expect(w.castSegment(0, 1, 0, 9, 1, 0, null, newSegmentHit())).toBe(false);
+    w.followSolidPerson(null, 0.35);
+    w.step();
+    expect(across()).toBeNull();
+    w.dispose();
+  });
+
   it('lays the ground where the terrain is, both ways round', () => {
     const w = world(sloped);
     for (const [x, z] of [
@@ -1312,6 +1333,30 @@ describe('PhysicsWorld', () => {
       expect(knockedAt, what).toBeLessThan(meets + 0.05);
       w.dispose();
     }
+  });
+
+  it('lets a moving prop past where Plåt-Pelle stood while his body is parked in his hut (#2041)', () => {
+    // a 3 m board running east at 4 m/s along z = 0, over (0, 0), under which his capsule waits 1000 m down
+    const board: PropSpec = {
+      ...mailbox(-6, 0),
+      widthM: 0.1,
+      depthM: 0.05,
+      heightM: 1.8,
+      moves: true,
+      parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
+    };
+    const w = world(flat, [board]);
+    w.followSolidPerson({ x: 30, z: 30 }, 0.35);
+    w.followSolidPerson(null, 0.35);
+    let x = -6;
+    for (let k = 0; k < 180; k++) {
+      x += 4 * STEP_S;
+      w.moveStanding(0, x, 0, 0, 0);
+      w.step();
+    }
+    expect(x).toBeGreaterThan(5);
+    expect(w.isLoose(0)).toBe(false);
+    w.dispose();
   });
 
   it("puts back a moving prop that isn't a target and walks into the player's car while it stands", () => {

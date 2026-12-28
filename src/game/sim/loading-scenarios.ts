@@ -18,6 +18,8 @@ export const LoadingScenario = {
   NO_PHYSICS: 'no-physics',
   /** every car model fails, and the churches' models: the cars stay simple shapes, the churches plain, and the sign says so */
   NO_MODELS: 'no-models',
+  /** the setup's last step throws: the fail message says what broke, in place of Start (#2196) */
+  BROKEN: 'broken',
 } as const;
 export type LoadingScenario = (typeof LoadingScenario)[keyof typeof LoadingScenario];
 
@@ -38,6 +40,8 @@ export interface LoadingSimulation {
   scenarios: readonly LoadingScenario[];
   /** extra time before a setup step runs (ms), by step */
   stepDelayMs(id: LoadPartId): number;
+  /** whether a setup step throws once it has waited */
+  stepFails(id: LoadPartId): boolean;
   physics: SimulatedLoad;
   models: SimulatedLoad;
 }
@@ -61,6 +65,7 @@ export function parseLoadingScenarios(value: string | null): { simulation: Loadi
       stepDelayMs: id =>
         (on(LoadingScenario.SLOW) ? SLOW_STEP_MS : 0) +
         (id === LoadPartId.RENDERER && on(LoadingScenario.SLOW_GRAPHICS) ? SLOW_GRAPHICS_MS : 0),
+      stepFails: id => id === LoadPartId.FINISHING && on(LoadingScenario.BROKEN),
       physics: failOr(LoadingScenario.NO_PHYSICS, 0),
       models: failOr(LoadingScenario.NO_MODELS, on(LoadingScenario.SLOW_MODELS) ? SLOW_MODELS_MS : 0),
     },

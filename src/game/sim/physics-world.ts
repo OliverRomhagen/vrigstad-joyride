@@ -60,8 +60,8 @@ const DRIVEN_GROUND_GROUPS = (DRIVEN_GROUND_GROUP << 16) | (0xffff & ~PERSON_GRO
  */
 export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & ~TERRAIN_GROUP);
 /**
- * what only the externally driven car's chassis meets: the trunks near it and Skroten's gate (driven-obstacles.ts), which
- * the game's own collide stops everything else at already
+ * what only the externally driven car's chassis meets: the trunks near it and Skroten's gate (driven-obstacles.ts), and
+ * Plåt-Pelle (followSolidPerson), which the game's own collide stops everything else at already
  */
 export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;
 /**
@@ -563,6 +563,9 @@ export class PhysicsWorld {
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
+  /** followSolidPerson's body, made on its first call */
+  private solidPerson: Body | null = null;
+  private solidPersonAway = false; // parked far under the ground while he's in his hut, as the player's body is
   /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
   private readonly groundColliders = new Set<number>();
   /** the fixed body the ground, the walls and the solids hang on */
@@ -1186,6 +1189,33 @@ export class PhysicsWorld {
     }
   }
 
+  /**
+   * Moves the one person cars stop at as at a wall, Plåt-Pelle (#2041), to where the game put them: a capsule of radius
+   * `r` (m) that only the driven car's chassis meets (DRIVEN_OBSTACLE_GROUPS); shots and sight pass it. Null puts it far
+   * under the ground, out of the way.
+   */
+  followSolidPerson(at: { x: number; z: number } | null, r: number) {
+    if (!this.solidPerson) {
+      this.solidPerson = this.rapierWorld.createRigidBody(
+        this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0),
+      );
+      const collider = this.rapierWorld.createCollider(
+        this.R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, r).setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
+        this.solidPerson,
+      );
+      this.shotsPass.add(collider.handle);
+    }
+    this.solidPersonAway = !at;
+    if (at) this.aim(this.solidPerson, at.x, this.groundUnder(at) + r + PLAYER_HALF_HEIGHT_M, at.z, Number.NaN, true);
+    else this.aim(this.solidPerson, 0, -1000, 0, Number.NaN, true);
+  }
+
+  // a body parked far under the ground, the player's or Plåt-Pelle's, which the loops that compare positions across the
+  // ground alone would see standing at (0, 0)
+  private isParked(body: Body) {
+    return (body === this.playerBody && this.playerAway) || (body === this.solidPerson && this.solidPersonAway);
+  }
+
   /** how many people the world holds */
   get people() {
     return this.personBodies.size;
@@ -1774,7 +1804,7 @@ export class PhysicsWorld {
         ahead = this.moverSpan[i * 2 + 1],
         samples = Math.ceil((back + ahead) / MOVER_SAMPLE_M);
       meeting: for (const t of this.targets.values()) {
-        if (t.body === this.playerBody && this.playerAway) continue;
+        if (this.isParked(t.body)) continue;
         const person = Number.isNaN(t.angle), // the player or a person: a capsule standing up
           radius = person ? PERSON_RADIUS_M : t.radius,
           spine = person ? 0 : t.spine,
@@ -2096,7 +2126,7 @@ export class PhysicsWorld {
       clearPropM =
         TARGET_CLEAR_PROP_M + (this.props[i].moves ? Math.max(this.moverSpan[i * 2], this.moverSpan[i * 2 + 1]) : 0);
     for (const t of this.targets.values()) {
-      if (t.body === this.playerBody && this.playerAway) continue;
+      if (this.isParked(t.body)) continue;
       if (Math.hypot(t.x - x, t.z - z) < TARGET_CLEAR_M) return false;
     }
     for (const j of this.loosened) {
@@ -2160,7 +2190,7 @@ export class PhysicsWorld {
       if (forShots && Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < shotKeepM) continue;
       let near = false;
       for (const t of this.targets.values())
-        if (!t.person && !(t.body === this.playerBody && this.playerAway) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
+        if (!t.person && !this.isParked(t.body) && Math.hypot(t.x - p.x, t.z - p.z) < keepM) {
           near = true;
           break;
         }
