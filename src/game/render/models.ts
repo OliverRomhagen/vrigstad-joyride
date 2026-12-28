@@ -483,7 +483,8 @@ export const playerPerson = () => personParts('#f2c230', '#2b3a55', null, true, 
 
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
-  // arms: separate meshes that swing from the shoulder (two more draw calls, so only the player has them)
+  // arms: separate meshes that swing from the shoulder, each with a forearm that bends at the elbow (four more draw calls,
+  // so only the player, the arena's fighters and the rc lab's other players have them)
   const paint: Paint = { shirt, pants, hair: hair || DEFAULT_HAIR, skin: SKIN },
     armParts = [partOf(BOX_PERSON, BodyPartName.LEFT_ARM), partOf(BOX_PERSON, BodyPartName.RIGHT_ARM)];
   const bk = shirt + paint.hair + (arms ? '+arms' : ''),

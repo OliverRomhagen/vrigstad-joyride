@@ -8,10 +8,11 @@ import { SHOVEL, SHOVEL_HOLD_M, SHOVEL_LENGTH_M } from '#game/sim/shovel';
 let playerPerson: () => Person;
 let kaparenParts: (castsShadow: boolean) => Person;
 let PlayerPose: typeof import('#game/render/player-pose').PlayerPose;
+let dressPerson: typeof import('#game/render/models').dressPerson;
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  ({ playerPerson } = await import('#game/render/models'));
+  ({ playerPerson, dressPerson } = await import('#game/render/models'));
   ({ kaparenParts } = await import('#game/render/kaparen-body'));
   ({ PlayerPose } = await import('#game/render/player-pose'));
 });
@@ -100,3 +101,17 @@ function handOfAt(p: Person) {
   forearm.geometry.computeBoundingBox();
   return forearm.geometry.boundingBox!.min.y + forearm.position.y; // the hand frame is as far above the forearm as it hangs below the shoulder
 }
+
+describe('a dressed body', () => {
+  it('swaps both halves of each arm, and keeps the hand where the forearm ends', async () => {
+    const { DEFAULT_APPEARANCE } = await import('#game/sim/appearance'),
+      m = playerPerson(),
+      [upperBefore, forearmBefore] = [m.arms![0]!.geometry, m.forearms![0]!.geometry];
+    dressPerson(m, { ...DEFAULT_APPEARANCE }, false);
+    expect(m.arms![0]!.geometry).not.toBe(upperBefore);
+    expect(m.forearms![0]!.geometry).not.toBe(forearmBefore);
+    expect(m.forearms![1]!.geometry).toBe(m.forearms![0]!.geometry);
+    new PlayerPose(m).walk(0, false);
+    expect(handOf(m).y).toBeCloseTo(m.arms![1]!.position.y - 0.6, 2); // the box person's 0.6 m arm, hanging
+  });
+});

@@ -223,7 +223,7 @@ export class PlayerPose {
       sway = air ? 0 : Math.sin(phase) * CARRY_SWAY_RAD,
       right = arms[1];
     this.limbs(sw, -sw, freeArmOf(sw, air), 0, CARRY_ARM_RAD + sway, CARRY_ARM_OUT_RAD);
-    // the item's turn in the arm's frame that keeps it at CARRY_Q in the body's, moved so the point holdM down its
+    // the item's turn in the hand's frame (the arm's own, with the elbow straight) that keeps it at CARRY_Q in the body's, moved so the point holdM down its
     // shaft is in the hand
     held.quaternion.copy(right.quaternion).invert().multiply(CARRY_Q);
     _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
