@@ -334,6 +334,8 @@ export interface FleetDeps {
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
   groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
   canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
+  /** keeps a car just moved from (x0, z0), `above` m over the ground there, off a jetty it can't climb (Decks.keepOff): true when it did */
+  offDeck?: (o: Point, x0: number, z0: number, above: number) => boolean;
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
@@ -887,6 +889,7 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
+    if (this.g.offDeck?.(c, lx, lz, c.air)) c.v *= 0.02 ** dt; // in the lake at a jetty's side: held as by a wall, with no crash, as it rolled in at wading speed
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
       const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it

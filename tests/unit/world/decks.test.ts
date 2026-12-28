@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { DECK_RISE_M, DECK_STEP_M, Decks } from '#world/decks';
+
+const LEVEL = 2;
+/** an L: a stem 2 m wide out 10 m north from (0, 0) (angle π turns v from south to north), and an arm 6 m east at its end */
+const L = {
+  x: 0,
+  z: 0,
+  angle: Math.PI,
+  planks: [
+    { u0: -1, u1: 1, v0: 0, v1: 10 },
+    { u0: -7, u1: -1, v0: 8, v1: 10 },
+  ],
+};
+const decks = new Decks([L], () => LEVEL);
+const TOP = LEVEL + DECK_RISE_M;
+const BED = LEVEL - 1.2;
+
+describe('Decks', () => {
+  it('stands on the planks at their height over the lake, and nowhere else', () => {
+    expect(decks.deckAt(0, -5)).toBeCloseTo(TOP); // on the stem, 5 m out (north)
+    expect(decks.deckAt(4, -9)).toBeCloseTo(TOP); // on the arm, which runs east (-u, as π turns u to the west)
+    expect(decks.deckAt(3, -5)).toBeNull(); // a plank's width beside the stem
+    expect(decks.deckAt(4, -6)).toBeNull(); // the water inside the L
+    expect(decks.deckAt(0, 1)).toBeNull(); // behind the shore end
+    expect(decks.onDeck(0, -5)).toBe(true);
+    expect(decks.onDeck(3, -5)).toBe(false);
+  });
+
+  it('takes its height from the lake at its far end', () => {
+    const level = (_x: number, z: number) => (z < -5 ? 1 : Number.NaN); // the shore end is on land
+    expect(new Decks([L], level).deckAt(0, -1)).toBeCloseTo(1 + DECK_RISE_M);
+  });
+
+  it('keeps someone wading in the lake off the deck: its side stops them', () => {
+    const o = { x: 0.9, z: -5 };
+    expect(decks.keepOff(o, 1.3, -5, BED)).toBe(true);
+    expect(o).toEqual({ x: 1.3, z: -5 });
+  });
+
+  it('lets them slide along its side', () => {
+    const o = { x: 0.9, z: -5.2 };
+    expect(decks.keepOff(o, 1.2, -5, BED)).toBe(true);
+    expect(o).toEqual({ x: 1.2, z: -5.2 });
+  });
+
+  it('lets them on from the shore end, from shallow water there, and from above, as a jump landing', () => {
+    for (const feet of [TOP - 0.1, TOP - DECK_STEP_M + 0.01, TOP + 1]) {
+      const o = { x: 0, z: -0.1 };
+      expect(decks.keepOff(o, 0, 0.1, feet)).toBe(false);
+      expect(o).toEqual({ x: 0, z: -0.1 });
+    }
+  });
+
+  it('never stops someone already on the deck, nor anyone off it', () => {
+    const along = { x: 0, z: -6 };
+    expect(decks.keepOff(along, 0, -5.9, TOP)).toBe(false);
+    const off = { x: 0, z: -12 }; // off the far end into the lake
+    expect(decks.keepOff(off, 0, -9.9, TOP)).toBe(false);
+    expect(off).toEqual({ x: 0, z: -12 });
+  });
+});
