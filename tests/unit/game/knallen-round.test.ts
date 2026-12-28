@@ -646,6 +646,21 @@ describe("Draugr's disguise", () => {
     expect(s.draugr.disguise % 2).toBe(0);
   });
 
+  it('never stands inside a tree he may not copy', () => {
+    // a tree every 2 m, so no spot is TREE_GAP_M from all of them; only every seventh shows his scarf (a birch among
+    // low spruces): one in reach to copy, but no gap to stand in
+    const dense: number[] = [];
+    for (let x = -W + 1; x < W; x += 2)
+      for (let z = -W + 1; z < W; z += 2)
+        if (Math.hypot(x, z) > LANTERN_SAFE_M - 2) dense.push(CAMP.x + x, CAMP.z + z, 1); // up to the light's edge
+    const { s, looking, player } = setUp({ trees: dense, copyable: i => i % 7 === 0 });
+    looking.now = false;
+    for (let i = 0; i < 60 * 20; i++) {
+      s.update(22, 8, 16, player, true, DT);
+      expect(s.draugr.disguise).toBe(-1);
+    }
+  });
+
   it('bolts from you at dawn too, though you look at the tree', () => {
     const { s, looking, player } = setUp();
     looking.now = false;

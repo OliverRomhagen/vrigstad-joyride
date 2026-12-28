@@ -66,8 +66,10 @@ export interface KnallenLabDeps {
   /** the line of sight from a camera to `TALLEST_TREE_M` above Draugr's spot, past the houses, fences, cars and the
    *  ground; not the trees, which aren't in the physics world (police-sight.ts's physicsClearLine) */
   clearLine: ClearLine;
-  /** whether Draugr may copy tree `i` of `trees`: still standing, not snapped by a car, and with his scarf in sight
-   *  under its crown (render/draugr-disguise.ts's showsScarf) */
+  /** whether tree `i` of `trees` still stands, not snapped by a car */
+  treeStanding(i: number): boolean;
+  /** whether Draugr may copy tree `i` of `trees`: one with his scarf in sight under its crown
+   *  (render/draugr-disguise.ts's showsScarf) */
   treeCopyable(i: number): boolean;
 }
 
@@ -106,6 +108,7 @@ export class KnallenLab {
       trees: g.trees,
       seen: (x, z) => this.seenAt(x, z),
       canHide: (x, z) => this.canStand(x, z) && !(this.g.roads.nearestRoad(x, z).d < PATH_CLEAR_M),
+      standing: g.treeStanding,
       copyable: g.treeCopyable,
     });
   }

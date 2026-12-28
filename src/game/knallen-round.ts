@@ -442,8 +442,11 @@ export interface DraugrDeps {
   seen?(x: number, z: number): boolean;
   /** whether he may stand as a tree at (x, z): off roads and paths, out of the water, clear of houses, */
   canHide?(x: number, z: number): boolean;
-  /** and whether he may copy tree `i`: one a car snapped lies on the ground, and one whose crown hides his scarf would
-   *  leave him no tell */
+  /** whether tree `i` still stands: a tree a car snapped lies on the ground, and is no tree to copy nor one to keep
+   *  clear of, */
+  standing?(i: number): boolean;
+  /** and whether he may copy tree `i`, standing: one whose crown hides his scarf would leave him no tell. Every
+   *  standing tree, copyable or not, is a trunk he keeps TREE_GAP_M from */
   copyable?(i: number): boolean;
 }
 
@@ -550,6 +553,9 @@ export class DraugrStalker {
   private readonly sneakFrom = { x: 0, z: 0 };
   private isCreep = false;
   private readonly cells: TreeCells | null;
+  // the trees he may copy: standing, and copyable
+  private readonly copyable = (i: number) =>
+    (!this.g.standing || this.g.standing(i)) && (!this.g.copyable || this.g.copyable(i));
 
   constructor(g: DraugrDeps) {
     this.g = g;
@@ -791,8 +797,10 @@ export class DraugrStalker {
     const { cells, g } = this;
     if (!cells || !g.trees || Math.hypot(p.x - x, p.z - z) < HIDE_NEAREST_M) return -1;
     if (!pointInPolygon(g.woods, x, z) || inLight(x, z) || (g.canHide && !g.canHide(x, z))) return -1;
-    nearestTree(cells, g.trees, x, z, COPY_REACH_M, g.copyable, _near);
-    return _near.i >= 0 && _near.d >= TREE_GAP_M ? _near.i : -1;
+    nearestTree(cells, g.trees, x, z, TREE_GAP_M, g.standing, _near);
+    if (_near.i >= 0 && _near.d < TREE_GAP_M) return -1; // inside another tree, copyable or not
+    nearestTree(cells, g.trees, x, z, COPY_REACH_M, this.copyable, _near);
+    return _near.i;
   }
 
   private startle() {
@@ -1018,14 +1026,14 @@ function treeCells(trees: readonly number[], woods: readonly number[]): TreeCell
   return { x0, z0, cols, rows, cells };
 }
 
-// the copyable tree nearest (x, z) within `reachM`, into `out` (its index, or −1, and its distance, m); ties to the lower index
+// the tree nearest (x, z) within `reachM` that passes `pick`, into `out` (its index, or −1, and its distance, m); ties to the lower index
 function nearestTree(
   c: TreeCells,
   trees: readonly number[],
   x: number,
   z: number,
   reachM: number,
-  copyable: ((i: number) => boolean) | undefined,
+  pick: ((i: number) => boolean) | undefined,
   out: { i: number; d: number },
 ) {
   out.i = -1;
@@ -1038,7 +1046,7 @@ function nearestTree(
     for (let cx = ax; cx <= bx; cx++)
       for (const i of c.cells[cz * c.cols + cx]) {
         const d = Math.hypot(trees[i * 3] - x, trees[i * 3 + 1] - z);
-        if (d <= reachM && (d < out.d || (d === out.d && i < out.i)) && (!copyable || copyable(i))) {
+        if (d <= reachM && (d < out.d || (d === out.d && i < out.i)) && (!pick || pick(i))) {
           out.i = i;
           out.d = d;
         }
