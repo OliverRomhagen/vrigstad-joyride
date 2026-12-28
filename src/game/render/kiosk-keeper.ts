@@ -5,8 +5,7 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { KIOSK_KEEPER_IN_GAME, KIOSK_KEEPER_NIGHT, KioskKeeperId } from '#game/cast/kiosk-keeper';
 import { type KioskShutter, SHUTTER_OUT_M } from '#game/kiosk-shutter';
-import { KIOSK } from '#game/places';
-import { GRILL_KIOSK, massBase } from '#world/landmarks';
+import { KIOSK, kioskBaseY } from '#game/places';
 import { castMesh } from './cast-mesh';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
@@ -65,7 +64,7 @@ export class KioskKeeperMeshes {
   private keeperH = KEEPER_REST_RAD; // which way her day look faces, as rotation.y: 0 straight out of the hatch
 
   constructor(scene: THREE.Scene, heightAt: (x: number, z: number) => number) {
-    this.kiosk.position.set(KIOSK.x, massBase(GRILL_KIOSK, GRILL_KIOSK.masses.hall, { heightAt }), KIOSK.z);
+    this.kiosk.position.set(KIOSK.x, kioskBaseY({ heightAt }), KIOSK.z);
     this.kiosk.rotation.y = KIOSK.turnRad;
     this.kiosk.updateMatrixWorld();
     scene.add(this.kiosk);
