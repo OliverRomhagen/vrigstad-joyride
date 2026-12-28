@@ -33,7 +33,8 @@ function setup({
     wanted = { stars, clear: () => (wanted.stars = 0) },
     log: string[] = [],
     lent = new Set<string>(),
-    opened: { setup: ModeSetup; values: SetupValues }[] = [];
+    opened: { setup: ModeSetup; values: SetupValues }[] = [],
+    game = { started: true, titleCardT: 0, inCar: false };
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
     commands,
@@ -59,7 +60,7 @@ function setup({
       },
       removeBlock: h => blocks.delete(h),
     },
-    game: { started: true, titleCardT: 0, inCar: false },
+    game,
     cars,
     removeCar: c => cars.splice(cars.indexOf(c), 1),
     spawnTraffic: () => cars.push({ mode: CarMode.AI } as Car),
@@ -89,7 +90,7 @@ function setup({
     ended: () => log.push('ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
   });
-  return { arena, commands, cars, people, player, wanted, log, blocks, health, knockdown, shots, lent, opened };
+  return { arena, commands, cars, people, player, wanted, log, blocks, health, knockdown, shots, lent, opened, game };
 }
 
 const traffic = (cars: Car[]) => cars.filter(c => c.mode === CarMode.AI).length;
@@ -132,6 +133,18 @@ describe('arena', () => {
     commands.execute('arena off');
     expect(arena.on).toBe(false);
     expect(health.hp).toBe(10);
+  });
+
+  it('leaves the village’s full heal after Däckad! took you off the grounds', () => {
+    const { arena, commands, health, player, game } = setup();
+    health.hp = 10;
+    commands.execute('arena');
+    game.titleCardT = 2; // knocked out in a car: the village laid you at the health centre, whole
+    health.hp = 100;
+    player.x += 5000;
+    arena.step(1 / 60);
+    expect(arena.on).toBe(false);
+    expect(health.hp).toBe(100);
   });
 
   it('a second arena only puts you in front of him again: one Halmgubben, one loan', () => {
