@@ -7,7 +7,8 @@ import '../fonts/families';
 import { BuildingIndex } from '#world/buildings';
 import { withBuildingEdits } from '#world/edits';
 import { DEPA_GRAVEL } from '#world/hagabanan-layout';
-import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
+import { PitchSurface, ROAD_WIDTH_M as ROAD_W } from '#world/data';
+import { pitches } from '#world/pitches';
 import { BridgeIndex } from '#world/bridges';
 import { Heightfield } from '#world/heightfield';
 import { BuildingShellsByMaterial } from '#world/mesh/building-shells';
@@ -52,12 +53,12 @@ document.getElementById('relief').textContent = Math.round(minE) + '–' + Math.
 
 const PAL = {
   light: { streetSw: '#9a9a8e', sidewalk: '#e4ded2', parking: '#dcd8cf', crossing: '#ffffff', sky: '#dfe9ea', ground: '#eef0d2', land: ['#f1e9d8', '#f7edb0', '#e3dcd6', '#d5e8b8', '#cfe0bd', '#bcd9a2', '#a9d48f'],
-    water: '#9fcdea', waterLine: '#6fb0dc', sand: 'rgba(222,206,160,.9)', gravel: 'rgba(170,165,152,.8)', contour: 'rgba(150,95,50,.42)',
+    water: '#9fcdea', waterLine: '#6fb0dc', sand: 'rgba(222,206,160,.9)', clay: '#c9876a', pitchLine: '#ffffff', gravel: 'rgba(170,165,152,.8)', contour: 'rgba(150,95,50,.42)',
     road: [['#f0a03c', '#8a5a1e'], ['#f7d774', '#9a8440'], ['#ffffff', '#9a9a8e'], ['#ffffff', '#b0b0a4']], track: '#9c7a52', path: '#6b5a48', raceDirt: TRACK_DIRT_COLOUR, raceApron: TRACK_APRON_COLOUR,
     text: '#2b2b26', halo: 'rgba(255,255,255,.85)', tree: '#5f9150', earth: '#b79f7c',
     wall: '#e9e2d3', roof: '#7b6a5e', lmWall: '#a8392a', lmRoof: '#5b2a22', bridge: '#ffffff' },
   dark: { streetSw: '#5b6660', sidewalk: '#3f4842', parking: '#343b37', crossing: '#9aa39c', sky: '#0e1513', ground: '#232d27', land: ['#2b2f2b', '#353522', '#2e2c2f', '#26372a', '#26352b', '#1c3a26', '#2c4a2c'],
-    water: '#163d57', waterLine: '#2a6289', sand: 'rgba(120,108,80,.9)', gravel: 'rgba(90,90,86,.8)', contour: 'rgba(200,150,100,.26)',
+    water: '#163d57', waterLine: '#2a6289', sand: 'rgba(120,108,80,.9)', clay: '#5a3426', pitchLine: '#c9d1cb', gravel: 'rgba(90,90,86,.8)', contour: 'rgba(200,150,100,.26)',
     road: [['#c98a3a', '#3a2a12'], ['#a8914a', '#332d16'], ['#5b6660', '#151a17'], ['#4b5550', '#151a17']], track: '#7a6548', path: '#8a7b68', raceDirt: '#5e4434', raceApron: '#4b372a',
     text: '#dfe5dd', halo: 'rgba(10,14,12,.85)', tree: '#2f5a3a', earth: '#3a3229',
     wall: '#a9a497', roof: '#5f5a55', lmWall: '#c5543f', lmRoof: '#6b3028', bridge: '#8f938e' }
@@ -215,6 +216,7 @@ function streetNames(pal) {
     ctx.fillStyle = pal.text; ctx.fillText(name, 0, 0); ctx.restore();
   }
 }
+const PITCHES = pitches(D);
 function paint(pal) {
   ctx.setLineDash([]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   ctx.fillStyle = pal.ground; ctx.fillRect(0, 0, CW, CH);
@@ -222,6 +224,13 @@ function paint(pal) {
     ctx.fillStyle = pal.land[k]; ctx.beginPath();
     for (const l of D.l) if (l.k === k) trace(l.p, true);
     ctx.fill();
+  }
+  // the pitches (#2530), as the game draws them: clay and sand courts over the pitch green, and the football and tennis lines
+  for (const p of PITCHES) {
+    const court = p.surface === PitchSurface.CLAY ? pal.clay : p.surface === PitchSurface.SAND ? pal.sand : null;
+    if (court) { ctx.fillStyle = court; ctx.beginPath(); trace(D.l[p.index].p, true); ctx.fill(); }
+    ctx.strokeStyle = pal.pitchLine;
+    for (const line of [...(p.football?.lines ?? []), ...(p.tennis?.lines ?? [])]) { ctx.lineWidth = Math.max(0.75, line.w * K); ctx.beginPath(); trace(line.p); ctx.stroke(); }
   }
   // Hagabanan's depå gravel (#117), as the game paints it: in the palette's see-through gravel, under the contours
   { const [gx0, gz0, gx1, gz1] = DEPA_GRAVEL; ctx.fillStyle = pal.gravel; ctx.fillRect(PX(gx0), PZ(gz0), (gx1 - gx0) * K, (gz1 - gz0) * K); }
