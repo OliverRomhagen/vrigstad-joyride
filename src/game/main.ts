@@ -1349,7 +1349,7 @@ const { keys, joy } = input;
 // the way along the roads to the waypoint, planned again when it moves off course (src/game/route-guide.ts)
 const routeGuide = new RouteGuide(roads.lines);
 const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), roads, labels: D.labels, cars, places: places.list,
-  get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint, get inCar() { return game.inCar; }, guide: routeGuide });
+  get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint, get inCar() { return game.inCar; }, guide: routeGuide, get paused() { return game.paused; } });
 // a declaration, not a bound const, so the sections above can pass toast on before the HUD exists
 function toast(msg: string, secs?: number, cls?: string) { hud.toast(msg, secs, cls); }
 const drawStars = hud.drawStars.bind(hud), drawMini = hud.drawMini.bind(hud), updateSign = hud.updateSign.bind(hud);

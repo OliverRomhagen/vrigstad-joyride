@@ -1,6 +1,6 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): what the menu's Friends tab shows for inviting friends,
 // by codes the players pass each other by hand (the webrtc connector) or by the room's link (the relay), and the toasts
-// that say on the HUD what the closed menu would hide, held while the menu is open. The tab is src/game/ui/InvitePanel.svelte, mounted by main.ts;
+// that say on the HUD what the closed menu would hide, but not what the Friends tab is showing. The tab is src/game/ui/InvitePanel.svelte, mounted by main.ts;
 // the steps of a swap of codes are in ./invite-swap.svelte.ts, and sharing the link in ./room-link.svelte.ts. Page code:
 // it polls the transport on a timer.
 import { MenuTab } from '#game/menu-tab';
@@ -25,31 +25,12 @@ export interface FriendsToastsDeps {
 }
 
 /**
- * The HUD's toasts about the room. The game's loop, and with it the HUD, stops while the menu is open, so a toast shown
- * then would wait behind the menu and show its whole time after Resume, and a screen reader may skip it under the menu.
- * So while the menu is open the newest is held, and shown once the menu closes; it's dropped if the menu showed the
- * Friends tab meanwhile, which says what the toast would. Checked every POLL_MS: a look at the tab shorter than that
- * may be missed, and the toast then shows after all.
+ * The HUD's toasts about the room, which the HUD holds while the menu is open (Hud.toast); one raised while the menu
+ * shows the Friends tab is dropped, as the tab says it already.
  */
 export function friendsToasts(g: FriendsToastsDeps): Tell {
-  let held: { text: string; seconds: number } | null = null;
-  let watch: ReturnType<typeof setInterval> | undefined;
-  const check = () => {
-    const tab = g.menuTab();
-    if (tab === MenuTab.FRIENDS) held = null;
-    else if (tab === null && held) {
-      g.toast(held.text, held.seconds);
-      held = null;
-    }
-    if (!held) {
-      clearInterval(watch);
-      watch = undefined;
-    }
-  };
   return (text, seconds) => {
-    held = { text, seconds };
-    check();
-    watch ??= held ? setInterval(check, POLL_MS) : undefined;
+    if (g.menuTab() !== MenuTab.FRIENDS) g.toast(text, seconds);
   };
 }
 
@@ -60,7 +41,7 @@ export interface InvitePanelDeps {
   peers(): number;
   /** whether this player hosts the room */
   hosting(): boolean;
-  /** says a change on the HUD: friendsToasts' toast, which the menu holds back */
+  /** says a change on the HUD: friendsToasts' toast */
   tell: Tell;
   /** the room's rules, which the tab shows and its host sets there; absent without the rc lab, whose rules they are */
   rules?: RuleBook;

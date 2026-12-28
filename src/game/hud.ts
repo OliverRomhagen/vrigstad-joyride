@@ -11,6 +11,7 @@ import { MARK_COLOUR, MarkPurpose } from './interactions';
 import { PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
+import { type HeldToast, holdToast, nextHeldToast } from './sim/held-toasts';
 import { toastSecs } from './sim/toast-secs';
 import { minimapOffset, type Waypoint } from './waypoint';
 
@@ -44,6 +45,7 @@ export interface HudDeps {
   readonly waypoint: Pick<Waypoint, 'current' | 'version'>; // the spot the player set on the map; the minimap leads to it
   readonly inCar: boolean; // the route follows the streets a car may drive, not the paths a walker takes
   readonly guide: Pick<RouteGuide, 'update'>; // the way along the roads to the waypoint, planned again as needed
+  readonly paused: boolean; // a screen pauses the game: toasts raised then wait for it to close (sim/held-toasts.ts)
 }
 
 /** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
@@ -52,6 +54,7 @@ export class Hud {
   private readonly mctx: CanvasRenderingContext2D;
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
+  private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
   private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
   private spokenN = 0; // the same for `say`, which has a region of its own, so a toast and a line in one frame are both read
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
@@ -75,10 +78,23 @@ export class Hud {
     return this.toastT > 0;
   }
 
-  /** Shows `msg` for `secs`, or for as long as it takes to read. cls 'win' pops the toast in; the reflow in between restarts the pop when one win follows another */
+  /** Shows `msg` for `secs`, or for as long as it takes to read. cls 'win' pops the toast in; the reflow in between restarts the pop when one win follows another. Raised while paused, it's held (sim/held-toasts.ts) */
   toast(msg: string, secs?: number, cls?: string) {
     const t = this.g.$('toast');
     t.textContent = msg;
+    t.className = 'plate';
+    if (cls) {
+      void t.offsetWidth;
+      t.className = 'plate ' + cls;
+    }
+    t.hidden = false;
+    t.style.opacity = '1';
+    // paused: seen at once, as feedback on the screen (the Lab tab's refusals), but timed and read out once it closes
+    if (this.g.paused) {
+      holdToast(this.held, { msg, secs, cls });
+      this.toastT = 0;
+      return;
+    }
     // for screen readers: emptied, then written a frame later, so the same line twice in a row is read out twice; of two
     // toasts in one frame only the newer is written, as writing both could read both out
     const said = this.g.$('toast-said');
@@ -87,13 +103,6 @@ export class Hud {
     requestAnimationFrame(() => {
       if (n === this.saidN && this.toastT > 0) said.textContent = msg;
     });
-    t.className = 'plate';
-    if (cls) {
-      void t.offsetWidth;
-      t.className = 'plate ' + cls;
-    }
-    t.hidden = false;
-    t.style.opacity = '1';
     this.toastT = secs || toastSecs(msg);
   }
 
@@ -112,6 +121,7 @@ export class Hud {
 
   hideToast() {
     this.toastT = 0;
+    this.held.length = 0;
     this.g.$('toast').hidden = true;
     this.g.$('toast-said').textContent = '';
   }
@@ -131,7 +141,7 @@ export class Hud {
     el.classList.toggle('bad', bad);
   }
 
-  /** Keeps the money plate in step with the wallet and the clock with the time of day, and fades the toast out at the end of its time. */
+  /** Keeps the money plate in step with the wallet and the clock with the time of day, and fades the toast out at the end of its time; then the next toast held while paused shows. */
   update(dt: number) {
     this.clockS += dt;
     const { $ } = this.g;
@@ -147,6 +157,8 @@ export class Hud {
         $('toast-said').textContent = '';
       }
     }
+    const next = nextHeldToast(this.held, this.g.paused, this.toasting);
+    if (next) this.toast(next.msg, next.secs, next.cls);
   }
 
   /** The money plate (fmtKr: 10 000 riksdaler), redrawn only when the amount changes. */

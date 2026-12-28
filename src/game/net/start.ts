@@ -123,7 +123,7 @@ export interface MultiplayerDeps {
   /** puts the player back on their feet */
   getOut: () => void;
   toast: (text: string, seconds: number) => void;
-  /** the tab the menu shows, null while it's closed: the room's toasts wait for it to close (friendsToasts) */
+  /** the tab the menu shows, null while it's closed: the room's toasts skip the Friends tab, which shows the same (friendsToasts) */
   menuTab: () => MenuTab | null;
 }
 
