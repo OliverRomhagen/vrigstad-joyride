@@ -18,6 +18,7 @@ import {
   pounceDropped,
   reaim,
   startWand,
+  underDeck,
   WAND_CROUCH_MIN_S,
   WAND_CROUCH_SPREAD_S,
   WAND_LEAP_CROUCH_S,
@@ -291,6 +292,10 @@ export function canTend(k: Pick<Cat, 'x' | 'z' | 'state'>, player: Point, inCar:
 export interface CatDeps {
   buildings: BuildingIndex;
   inWater(x: number, z: number): boolean;
+  /** how high the ground is (m): a bridge's deck over the water */
+  groundAt(x: number, z: number): number;
+  /** how high a bridge's deck is (m), or null off the bridges: the wand's feather can lie under one */
+  deckAt(x: number, z: number): number | null;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   coarse: boolean; // touch screen: fewer cats
   cars: readonly CatCar[];
@@ -525,7 +530,7 @@ export class CatColony {
     if (k.state === CatState.SIT) {
       // the pounce has landed (the hop sat it down)
       k.state = CatState.PLAY;
-      if (landed(w)) {
+      if (landed(w, this.reachesToy(w))) {
         g.heart(k);
         g.toast(
           this.pick(CAT_WAND_CATCH).replace('{n}', () => k.name),
@@ -676,6 +681,12 @@ export class CatColony {
       if (this.g.inWater(_way.x, _way.z) || this.collide(_way, CAT_R_M)) return false;
     }
     return true;
+  }
+
+  // whether your cat can get at the wand's feather: not under a bridge, as you wade beside it, with the cat on the deck
+  private reachesToy(w: WandPlay) {
+    const { player } = this.g;
+    return !underDeck(this.g, w.toy.x, w.toy.z, this.g.groundAt(player.x, player.z));
   }
 
   // whether a pounce from the cat to `to` lands on dry ground, clear of walls and fences, with none of them in the way
@@ -1226,7 +1237,11 @@ export class CatColony {
         const move = wandMove(w);
         if (move === WandMove.STALK) playSpeed = WAND_STALK_MS;
         else if (move === WandMove.CHASE) playSpeed = chaseMs(w);
-        else if ((move === WandMove.POUNCE || move === WandMove.LEAP) && this.clearPounce(k, w.toy)) {
+        else if (
+          (move === WandMove.POUNCE || move === WandMove.LEAP) &&
+          this.reachesToy(w) &&
+          this.clearPounce(k, w.toy)
+        ) {
           // at where the feather is now: flicked away before it jumps, it misses; dangled, a quick crouch and up at it
           const leap = move === WandMove.LEAP;
           k.pounce = {
@@ -1236,7 +1251,7 @@ export class CatColony {
             up: crouchAt(w, leap, k.want),
           };
         }
-      } else if (w.landing && wandInReach(w) && this.clearPounce(k, w.toy)) {
+      } else if (w.landing && wandInReach(w) && this.reachesToy(w) && this.clearPounce(k, w.toy)) {
         // its eyes and its aim stay on the feather through the wiggle: swung round it or pulled out of reach, it jumps
         // at where it last had it, and misses
         k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z));

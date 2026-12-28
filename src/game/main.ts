@@ -819,7 +819,7 @@ const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, pai
 
 // ---------- cats: lounge by the house walls, wander a little, bolt from cars and running feet (src/game/cats.ts) ----------
 // the getters are read when the cats use them, so they can name things declared further down
-const colony: CatColony = new CatColony({ buildings, inWater, bounds: BOUNDS, coarse, cars, toast,
+const colony: CatColony = new CatColony({ buildings, inWater, groundAt, deckAt: (x, z) => bridges.deckAt(x, z), bounds: BOUNDS, coarse, cars, toast,
   get player() { return player; }, get keys() { return keys; }, get joy() { return joy; }, get plateOpen() { return !kmenu.hidden; }, get inCar() { return game.inCar; }, get pcar() { return game.pcar; }, get inside() { return places.inside; },
   useTreat() { if (!take(game.inventory, CAT_TREAT.id)) return false; inventoryChanged(CAT_TREAT.id); return true; }, scratched() { hurtPlayer(CAT_SCRATCH_HP); },
   get dog() { return yardDog.dog; }, get dark() { return streetLamps.dark; }, view, heart: k => showHeart(k), get handsFree() { return game.inventory.held === null; }, freeHands() { const was = stowUnlessWeapon(game.inventory); if (was) inventoryChanged(was); return game.inventory.held === null; } });   // Bulten, the street lamps and the hearts are made further down; the cats only read them once the game runs
@@ -1537,8 +1537,9 @@ loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
 loop.addFrameUpdate(() => weaponTable.draw(offTable, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
+const wandGround = { groundAt, inWater, deckAt: (x: number, z: number) => bridges.deckAt(x, z) };   // what the wand's string lies on, a bridge's deck or the water under it
 const catWandMeshes = new CatWandMeshes(scene, player.mesh.arms?.[1] ?? player.mesh, WAND_STRING_POINTS);   // the wand in your hand while you play with your cat (#1892)
-loop.addFrameUpdate(alpha => catWandMeshes.draw(colony.wand, alpha, groundAt));
+loop.addFrameUpdate(alpha => catWandMeshes.draw(colony.wand, alpha, wandGround, groundAt(player.x, player.z), loop.playerGroundY));
 loop.addStepUpdate(dt => { mooseMesh.remember(); if (game.started) moose.update(game.inCar && game.pcar ? game.pcar : player, dt); });   // remembered first, so they are drawn between where the step starts and leaves them
 loop.addFrameUpdate(mooseMesh.draw);
 let bikeDrawnS = 0;   // the bike flies by the game's drawn time, so it stops in the air while paused
