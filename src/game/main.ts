@@ -1173,7 +1173,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     traffic: () => { if (game.inCar) return refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.'); const at = fleet.stopNearestTraffic(player);   // go traffic: on foot at a traffic car's driver's door, where it waits for you to take it (#1763)
       return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); },
     range: { ...GALLERY_SPOT, name: "the shooting range's firing line" },   // go range: where E starts a round (#545)
-    ...(lab.on('rc') ? { ringbanan: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rc.readyAtStand(), ringbananSpot()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}),   // go ringbanan (lab rc): beside the RC plane at its stand, the remote put down and the plane brought back first as go rc does, facing the ring course's first ring, so E throws it that way (#2068)
+    ...(lab.on('rc') ? { ringbanan: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rc.readyAtStand(), rcPlay?.ready(ToyKind.PLANE), ringbananSpot()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}),   // go ringbanan (lab rc): beside the RC plane at its stand, the remote put down and the plane brought back first as go rc does, facing the ring course's first ring, so E throws it that way (#2068)
     ...(lab.on('rc') ? { rc: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? rc.readyAtStand() : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}),   // go rc (lab rc): behind the plane at your stand, the plane brought back to it if it is away
     ...(lab.on('heist') ? { heist: { x: BANK_HEIST.start.x, z: BANK_HEIST.start.z, h: START_HEADING, name: 'the start of the night heist' } } : {}),   // go heist (lab heist): by the kiosk, facing the bank
     ...(lab.on('crews') ? { crews: { x: 70, z: 50, h: 0.98, name: "EPA-gänget's spot behind Hemköp" } } : {}),   // go crews (lab crews): in the car park, looking at their gang EPA and them behind its boot
@@ -1690,7 +1690,7 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
 // the helicopter's delivery round (delivery-run.ts, sim/delivery.ts, render/delivery-meshes.ts), with one clock plate and
 // finish panel for them all (ring-course-hud.ts). Each best time is kept between visits with the other records. Each
 // player plays alone: nothing of it goes to a room
-let rings: RingRun | null = null, trial: RingRun | null = null, delivery: DeliveryRun | null = null;
+let rings: RingRun | null = null, trial: RingRun | null = null, delivery: DeliveryRun | null = null, rcPlay: RcPlay | null = null;
 function startRcChallenges(toys: RcLab, ownBuilds: ToyBuildsStore) {
   labLoad(Promise.all([import('./ring-run'), import('./sim/ring-course'), import('./render/ring-meshes'), import('./ring-course-hud'), import('./delivery-run'), import('./sim/delivery'), import('./render/delivery-meshes'), import('./rc-play')])).then(([m, c, r, h, d, sd, dm, p]) => {
     const play: RcPlay = new p.RcPlay({ commands, rc: toys, builds: ownBuilds, records, game, standAt: (x, z, h) => gatewayStandAt(x, z, h), openSetup: (setup, values) => modeSetup.open(setup, values) });
@@ -1709,7 +1709,7 @@ function startRcChallenges(toys: RcLab, ownBuilds: ToyBuildsStore) {
     loop.addFrameUpdate(alpha => { const n = c.TORGET_TRIAL.rings.length;
       ringMeshes.draw(ringRun.state.next, ringRun.flying, loop.drawnS); trialMeshes.draw(trialRun.state.next % n, trialRun.flying, loop.drawnS);   // a lapped course's gates lit for the lap you're on
       parcel.draw(roundRun.state, roundRun.flying, toys.heliPose(alpha, heliAt)); courseHud.update(loop.drawnS); });
-    rings = ringRun; trial = trialRun; delivery = roundRun;
+    rings = ringRun; trial = trialRun; delivery = roundRun; rcPlay = play;
   }).catch(err => console.warn('Lab: rc challenges failed', err));
 }
 // ?lab=knallen: Knallen and Dragen walk a round of the village by day, the same for everyone on the same date, and at night

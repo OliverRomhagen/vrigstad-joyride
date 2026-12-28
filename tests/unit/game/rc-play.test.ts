@@ -83,6 +83,20 @@ describe('the RC toys: rc play', () => {
     expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
   });
 
+  it('runs a challenge a mode set up once its remote is taken by hand, and forgets it for another toy', () => {
+    const t = setUp();
+    t.play.ready(ToyKind.PLANE); // go ringbanan: beside the plane, its remote not taken yet
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.rc.take(ToyKind.PLANE);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(true);
+    t.rc.putDown();
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.play.ready(ToyKind.PLANE);
+    t.rc.take(ToyKind.CAR);
+    expect(t.play.challengeOn(ToyKind.CAR)).toBe(false);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
   it("refuses a build for another toy, an unknown toy, another toy's challenge, and before Start", () => {
     const t = setUp();
     expect(t.run('rc play car glider free')).toMatchObject({ ok: false, code: 'no-such-build' });

@@ -5,7 +5,7 @@
 // the ground (both ring-run.ts), and the helicopter's delivery round (delivery-run.ts). Start runs `rc play <toy>
 // <build> <activity>`, which puts the build on the toy, stands you behind it at its stand and gives you its remote; the
 // challenge picked runs while you steer that toy, until its remote is put down. A toy taken at its stand by hand is for
-// roaming, as it always was. No three.js, no DOM.
+// roaming, as it always was, unless a mode set its challenge up first (`ready`, as go ringbanan does). No three.js, no DOM.
 import { type Commands, refuse, UsageError } from './commands';
 import { deliveryRecordId } from './delivery-run';
 import type { RcLab } from './rc-lab';
@@ -86,7 +86,8 @@ export interface RcPlayDeps {
 }
 
 export class RcPlay {
-  private picked: { toy: ToyKind; challenge: boolean } | null = null;
+  // `waiting` while the challenge is set up for a remote not taken yet (ready)
+  private picked: { toy: ToyKind; challenge: boolean; waiting?: boolean } | null = null;
   private pickCount = 0;
   private values: SetupValues = {
     [RcField.TOY]: ToyKind.PLANE,
@@ -130,9 +131,21 @@ export class RcPlay {
 
   /** Whether `kind`'s challenge is on: you steer it, and picked its challenge at the setup screen. */
   challengeOn(kind: ToyKind): boolean {
-    const p = this.picked;
-    if (p && this.g.rc.steering !== p.toy) this.picked = null; // its remote put down, or another toy's taken by hand
+    const p = this.picked,
+      steering = this.g.rc.steering;
+    if (p?.waiting && steering === null) return false; // its remote not taken yet
+    if (p?.waiting && steering === p.toy) p.waiting = false; // taken: its challenge is on from here
+    if (p && steering !== p.toy) this.picked = null; // its remote put down, or another toy's taken by hand
     return !!this.picked?.challenge && this.picked.toy === kind;
+  }
+
+  /**
+   * Sets `kind`'s challenge up for when its remote is taken by hand, as a mode that stands you at the toy does (go
+   * ringbanan); taking another toy's remote first forgets it.
+   */
+  ready(kind: ToyKind) {
+    this.picked = { toy: kind, challenge: true, waiting: true };
+    this.pickCount++;
   }
 
   /** How many times a toy has been picked: a challenge's run starts fresh when it changes, as the toy was sent home. */
