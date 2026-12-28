@@ -19,8 +19,9 @@ export function registerTunableCommands(
 
   const set = command({
     help: 'change a gameplay number while the game runs',
-    details: 'The value is in the number’s unit and range: tune get <tunable> shows both. tune reset puts it back.',
-    examples: ['tune set driving.grip 8', 'tune set vehicle.volvo.top-speed 45'],
+    details:
+      'The value is in the number’s unit and range: tune get <tunable> shows both. tune reset puts it back. The car you drive runs on physics.drive.*: its mass, springs, tyres and brakes are there. Of driving.* it still takes the slide, the flick, the turbo, the speed limits and the steering’s assist, not driving.brake; all of it is for traffic, the police and the bikes.',
+    examples: ['tune set physics.drive.brake 180', 'tune set driving.grip 8', 'tune set vehicle.volvo.top-speed 45'],
     args: [tunableArg(), described(num('value'), 'in the tunable’s unit, within its range')],
     run: ({ tunable, value }) => {
       const before = tunables.get(tunable);
@@ -48,7 +49,7 @@ export function registerTunableCommands(
     help: 'list the groups of gameplay numbers, or the numbers in one',
     details:
       'On its own it lists the groups, with how many numbers each has changed. A changed number shows its default.',
-    examples: ['tune list', 'tune list driving', 'tune list vehicle.volvo'],
+    examples: ['tune list', 'tune list physics.drive', 'tune list driving', 'tune list vehicle.volvo'],
     args: [optional(prefix(tunables))],
     run: ({ prefix: start }) => {
       if (start === undefined) {

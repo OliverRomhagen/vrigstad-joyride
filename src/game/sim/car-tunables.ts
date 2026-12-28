@@ -47,7 +47,13 @@ export function registerCarTunables(t: Tunables): void {
     },
     DRIFT_DRAG: { name: 'drift-drag', unit: 'm/s²', min: 0, max: 20, help: 'speed lost to sideways scrub' },
     DRIFT_THR: { name: 'drift-throttle', unit: 'share', min: 0, max: 1, help: 'of the acceleration left in a slide' },
-    BRAKE_MS2: { name: 'brake', unit: 'm/s²', min: 1, max: 60, help: 'braking' },
+    BRAKE_MS2: {
+      name: 'brake',
+      unit: 'm/s²',
+      min: 1,
+      max: 60,
+      help: 'braking on drive(); the car you drive brakes by physics.drive.brake',
+    },
     COUNTER_MS2: { name: 'counter-brake', unit: 'm/s²', min: 1, max: 60, help: 'reverse or throttle against the roll' },
     RECOVER_S: { name: 'grip-recovery', unit: 's', min: 0.1, max: 5, help: 'for the grip to come back after a drift' },
     SPIN_DECAY: {
