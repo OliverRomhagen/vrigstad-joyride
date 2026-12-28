@@ -1,0 +1,301 @@
+// Witnesses (?lab=witnesses, #34; docs/plans/senses.md, "Witnesses"): a crime costs a star only when someone sees or
+// hears it. Taking a parked car, knocking someone down and a shot raise a deed; the pedestrians near it and the police
+// sense it right then (sim/witnesses.ts), and a pedestrian who saw it shouts, then calls the police, unless you reach
+// them first or their nerve fails. A police car that sees it calls at once. A call tells the police where the deed was,
+// not where you are now. What the crowd does in each mode is pedestrians.ts's; the ring over a caller is
+// witness-hud.ts's. No three.js or DOM here.
+import { makeRnd } from '#world/random';
+import { choice, command } from './command-args';
+import type { Commands } from './commands';
+import type { Npc } from './pedestrians';
+import { outOfChase, type PoliceCar } from './police';
+import { fillPoliceEye } from './sim/police-sight';
+import {
+  type ClearLine,
+  fillEye,
+  newEye,
+  newSightTarget,
+  PLAINLY_SEEN_SHARE,
+  SENSES,
+  SenseKind,
+  type SightTarget,
+  visibleShare,
+} from './sim/senses';
+import {
+  canWitness,
+  type Deed,
+  DeedKind,
+  Deeds,
+  newWitness,
+  REJUDGE_S,
+  Sensing,
+  senseDeed,
+  senseReachM,
+  startAlarmed,
+  startSaw,
+  stepWitness,
+  WitnessMode,
+  WitnessStep,
+  witnessing,
+} from './sim/witnesses';
+
+/** a deed casts at most this many rays, for the nearest who might see it: a crowd at Torget would cast 80 */
+const RAYS_PER_DEED = 16;
+/** a shout from someone who saw a deed waits at least this long after the last one (s): one shout for a group */
+const SHOUT_GAP_S = 3;
+/** the stream witnesses roll their nerve and their call's length from: their rolls don't shift the game's */
+const WITNESS_SEED = 34;
+
+const PEDESTRIAN = SENSES[SenseKind.PEDESTRIAN],
+  POLICE = SENSES[SenseKind.POLICE];
+
+// what someone who saw it shouts, in the local Swedish
+const SAW_LINES: Readonly<Record<DeedKind, readonly string[]>> = {
+  [DeedKind.CAR_TAKEN]: ['”Hallå! Va gör du mä den bilen?!”', '”Dä där ä inte din bil, dä!”'],
+  [DeedKind.KNOCK_DOWN]: ['”Herregud! Han körde på’n!”', '”Va fan gör du?! Ja ringer polisen!”'],
+  [DeedKind.SHOT]: ['”Han skjuter! Ring polisen!”', '”Hjälp! Han har ett vapen!”'],
+};
+// what the toast says as a call gets through
+const CALLED: Readonly<Record<DeedKind, string>> = {
+  [DeedKind.CAR_TAKEN]: 'Someone saw you take the car and called the police.',
+  [DeedKind.KNOCK_DOWN]: 'Someone saw you knock a person down and called the police.',
+  [DeedKind.SHOT]: 'Someone saw you shoot and called the police.',
+};
+const POLICE_SAW = 'A police car saw it.';
+
+export interface WitnessLabDeps {
+  crowd: { readonly npcs: readonly Npc[] };
+  /** the police cars in the chase: one that sees a deed calls it in at once */
+  readonly police: readonly PoliceCar[];
+  groundAt(x: number, z: number): number;
+  /** how lit the ground at (x, z) is, 0 … 1 (light-at.ts) */
+  lightAt(x: number, z: number): number;
+  /**
+   * The line-of-sight ray, looking from `viewer`'s eyes, through their own body (null: a police car's, whose `clearM`
+   * clears its bonnet). It must say blocked until the physics world has loaded, or everyone would see through walls.
+   */
+  clearLineFrom(viewer: Npc | null): ClearLine;
+  /** how many houses stand between two spots, up to `max` (BuildingIndex.crossings): what muffles a noise */
+  houses(ax: number, az: number, bx: number, bz: number, max: number): number;
+  /** writes where you are, and how you stand, into `out`: you are the doer */
+  you(out: SightTarget): SightTarget;
+  /** a call got through: a star, and the police told the deed's spot (`Wanted.addStar`'s `at`) */
+  star(msg: string, at: { x: number; z: number }): void;
+  /** someone shouts what they saw: shown at once */
+  shout(line: string): void;
+}
+
+/** What the test hook and the debug view read of the witnesses. */
+export interface WitnessCounts {
+  /** deeds raised since the page loaded, a deed going on counted once */
+  deeds: number;
+  /** people looking for the doer, frozen, calling or running, right now */
+  witnessing: number;
+  /** of them, those on the phone */
+  calling: number;
+  /** calls that got through, and police that saw a deed, since the page loaded */
+  called: number;
+  /** of the last deed asked: how many people saw it, how many heard it, and whether a police car saw it */
+  lastSaw: number;
+  lastHeard: number;
+  lastPolice: boolean;
+}
+
+const _you = newSightTarget(),
+  _eye = newEye();
+
+export class WitnessLab {
+  private readonly g: WitnessLabDeps;
+  readonly deeds = new Deeds();
+  private readonly rnd = makeRnd(WITNESS_SEED);
+  private shoutS = 0;
+  /** who is near enough to sense the deed being asked, nearest first: reused */
+  private readonly near: Npc[] = [];
+  private readonly nearD2 = new Map<Npc, number>();
+  private readonly counts: WitnessCounts = {
+    deeds: 0,
+    witnessing: 0,
+    calling: 0,
+    called: 0,
+    lastSaw: 0,
+    lastHeard: 0,
+    lastPolice: false,
+  };
+  /** rays left for the deed being asked */
+  private raysLeft = 0;
+  private line: ClearLine = () => false;
+  /** the line, cast only while rays are left for the deed: past them, nobody more sees it */
+  private readonly budgeted: ClearLine = (ax, ay, az, bx, by, bz) => {
+    if (this.raysLeft <= 0) return false;
+    this.raysLeft--;
+    return this.line(ax, ay, az, bx, by, bz);
+  };
+  private readonly housesUpTo2 = (ax: number, az: number, bx: number, bz: number) => this.g.houses(ax, az, bx, bz, 2);
+  private readonly byNear = (a: Npc, b: Npc) => this.nearD2.get(a)! - this.nearD2.get(b)!;
+
+  constructor(g: WitnessLabDeps) {
+    this.g = g;
+  }
+
+  /**
+   * You did a deed of `kind` where you stand: the police and the people near sense it now. True when anyone saw or heard
+   * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S.
+   */
+  deed(kind: DeedKind): boolean {
+    const g = this.g,
+      you = g.you(_you),
+      { deed, fresh } = this.deeds.raise(kind, you);
+    if (fresh) this.counts.deeds++;
+    else if (this.deeds.timeS - deed.judgedAtS < REJUDGE_S) return deed.witnessed;
+    deed.judgedAtS = this.deeds.timeS;
+    const light = g.lightAt(you.x, you.z),
+      counts = this.counts;
+    counts.lastSaw = counts.lastHeard = 0;
+    counts.lastPolice = false;
+    if (!deed.called && this.policeSaw(deed, you, light)) {
+      counts.lastPolice = true;
+      deed.called = deed.witnessed = true;
+      this.counts.called++;
+      g.star(POLICE_SAW, deed);
+      return true;
+    }
+    if (deed.called) return deed.witnessed;
+    let shouted = false;
+    this.raysLeft = RAYS_PER_DEED;
+    for (const n of this.nearby(kind, you)) {
+      if (n.witness?.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue; // already saw it
+      this.line = g.clearLineFrom(n);
+      fillEye(_eye, PEDESTRIAN, n.x, n.z, n.h, g.groundAt(n.x, n.z));
+      const sensed = senseDeed(_eye, PEDESTRIAN, kind, you, light, this.budgeted, this.housesUpTo2);
+      if (sensed === Sensing.NOTHING) continue;
+      deed.witnessed = true;
+      n.witness ??= newWitness(); // made the first time, reused after
+      if (sensed === Sensing.SAW) {
+        counts.lastSaw++;
+        startSaw(n.witness, deed, you.x, you.z);
+        if (!shouted) shouted = this.shout(kind);
+      } else {
+        counts.lastHeard++;
+        if (n.witness.mode !== WitnessMode.ALARMED || n.witness.deedId !== deed.id) startAlarmed(n.witness, deed);
+      }
+    }
+    return deed.witnessed;
+  }
+
+  /** Whether a police car in the chase plainly sees you do it. */
+  private policeSaw(deed: Deed, you: SightTarget, light: number): boolean {
+    const g = this.g;
+    this.line = g.clearLineFrom(null);
+    this.raysLeft = RAYS_PER_DEED;
+    for (const p of g.police) {
+      if (outOfChase(p)) continue;
+      const dx = p.x - deed.x,
+        dz = p.z - deed.z;
+      if (dx * dx + dz * dz > POLICE.sightM * POLICE.sightM) continue;
+      fillPoliceEye(_eye, p, g.groundAt(p.x, p.z));
+      if (visibleShare(_eye, POLICE, you, light, this.budgeted) >= PLAINLY_SEEN_SHARE) return true;
+    }
+    return false;
+  }
+
+  /** The people who could sense a deed of `kind` done by `you`, nearest first, into `near`. */
+  private nearby(kind: DeedKind, you: SightTarget): readonly Npc[] {
+    const { near, nearD2 } = this,
+      reach = senseReachM(PEDESTRIAN, kind);
+    near.length = 0;
+    nearD2.clear();
+    for (const n of this.g.crowd.npcs) {
+      if (n.down || n.mad > 0 || !canWitness(n.witness)) continue;
+      const dx = n.x - you.x,
+        dz = n.z - you.z,
+        d2 = dx * dx + dz * dz;
+      if (d2 > reach * reach) continue;
+      near.push(n);
+      nearD2.set(n, d2);
+    }
+    return near.sort(this.byNear);
+  }
+
+  /** Someone shouts what they saw, unless someone just did: true when they did. */
+  private shout(kind: DeedKind): boolean {
+    if (this.shoutS > 0) return false;
+    this.shoutS = SHOUT_GAP_S;
+    const lines = SAW_LINES[kind];
+    this.g.shout(lines[Math.floor(this.rnd() * lines.length)]!);
+    return true;
+  }
+
+  /** One step (`dt`, s): each witness looks, calls or runs, and a call that gets through gives its deed's star. */
+  step(dt: number): void {
+    const g = this.g,
+      counts = this.counts;
+    this.deeds.step(dt);
+    this.shoutS = Math.max(0, this.shoutS - dt);
+    counts.witnessing = counts.calling = 0;
+    let you: SightTarget | null = null;
+    for (const n of g.crowd.npcs) {
+      const w = n.witness;
+      if (!witnessing(w)) continue;
+      you ??= g.you(_you);
+      const deed = this.deeds.byId(w.deedId);
+      if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) {
+        w.lookX = you.x; // they keep their eyes on you
+        w.lookZ = you.z;
+      }
+      const r = stepWitness(w, dt, Math.hypot(you.x - n.x, you.z - n.z), deed, this.rnd);
+      if (r === WitnessStep.LOOK && deed) {
+        this.line = g.clearLineFrom(n);
+        fillEye(_eye, PEDESTRIAN, n.x, n.z, Math.atan2(w.lookX - n.x, -(w.lookZ - n.z)), g.groundAt(n.x, n.z));
+        if (visibleShare(_eye, PEDESTRIAN, you, g.lightAt(you.x, you.z), this.line) >= PLAINLY_SEEN_SHARE) {
+          startSaw(w, deed, you.x, you.z);
+          this.shout(deed.kind);
+        }
+      } else if (r === WitnessStep.CALLED && deed && !deed.called) {
+        deed.called = true;
+        counts.called++;
+        g.star(CALLED[deed.kind], deed);
+      }
+      if (witnessing(w)) counts.witnessing++;
+      if (w.mode === WitnessMode.CALLING) counts.calling++;
+    }
+  }
+
+  /** The callers nearest (x, z), at most `max`, into `out`, nearest first: the ones whose ring shows. */
+  nearestCallers(x: number, z: number, max: number, out: Npc[]): Npc[] {
+    out.length = 0;
+    for (const n of this.g.crowd.npcs) {
+      if (n.witness?.mode !== WitnessMode.CALLING) continue;
+      const d = Math.hypot(n.x - x, n.z - z);
+      let i = out.length;
+      while (i > 0 && Math.hypot(out[i - 1]!.x - x, out[i - 1]!.z - z) > d) i--;
+      if (i < max) {
+        out.splice(i, 0, n);
+        if (out.length > max) out.length = max;
+      }
+    }
+    return out;
+  }
+
+  /** What the test hook and the debug view read. */
+  get state(): Readonly<WitnessCounts> {
+    return this.counts;
+  }
+
+  /** The dev console's `deed <kind>`: does a deed where you stand, for trying who sees it. */
+  registerCommands(commands: Pick<Commands, 'register'>) {
+    const kinds = Object.values(DeedKind);
+    commands.register(
+      'deed',
+      command({
+        help: 'do a crime where you stand: who sees or hears it may call the police',
+        examples: ['deed shot', 'deed car-taken'],
+        args: [choice('kind', kinds)],
+        run: ({ kind }) => {
+          if (!this.deed(kind)) return 'Nobody saw or heard it.';
+          const c = this.counts;
+          return c.lastPolice ? 'A police car saw it.' : `Saw it: ${c.lastSaw}. Heard it: ${c.lastHeard}.`;
+        },
+      }),
+    );
+  }
+}

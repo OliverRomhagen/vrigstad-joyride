@@ -31,6 +31,7 @@ import {
   sightRangeM,
   visibleShare,
 } from './sim/senses';
+import { DEEDS_MAX, type Deeds, type Witness, WitnessMode, witnessing } from './sim/witnesses';
 
 /** people and cats further than this from you aren't drawn (m) */
 const NEAR_M = 60;
@@ -46,6 +47,16 @@ const FAN_EVERY_FRAMES = 6;
  * them. Filled where it sees a chest (plainly seen), outlined where it sees only a head (a look) */
 const CHEST_M = 1.1,
   HEAD_M = 1.6;
+/** a deed is drawn this long after it was done (s): the longest call, and a little */
+const DEED_SHOWN_S = 9;
+/** what each witness mode is drawn in: the police's modes' colours, as they mean the same step towards a star */
+const WITNESS_SHADE: Readonly<Record<WitnessMode, Shade>> = {
+  [WitnessMode.NONE]: Shade.CONE,
+  [WitnessMode.ALARMED]: Shade.SEARCH,
+  [WitnessMode.SAW]: Shade.SUSPICIOUS,
+  [WitnessMode.CALLING]: Shade.ALERT,
+  [WitnessMode.SCARED]: Shade.HEAD,
+};
 /** `senses pick` takes the NPC least off where you look, within this far (m) … */
 const PICK_M = 40;
 
@@ -71,7 +82,10 @@ export interface SenseDebugDeps {
   clearLine: ClearLine;
   noises: Pick<Noises, 'count' | 'at' | 'timeS' | 'clearestHeard'>;
   muffle: Muffle;
-  readonly people: readonly Looker[];
+  /** the people near you, with what they witness (lab witnesses) */
+  readonly people: readonly (Looker & { readonly witness?: Readonly<Witness> })[];
+  /** the deeds witnesses sense, once the lab `witnesses` runs */
+  readonly deeds?: Pick<Deeds, 'at' | 'timeS'> | null;
   readonly cats: readonly Looker[];
   wanted: Pick<Wanted, 'police' | 'eyesFor'>;
   /** the night heist's patrols, if it runs */
@@ -172,8 +186,28 @@ export class SenseDebug {
     for (let i = 0; i < patrols.length; i++)
       this.drawPolice(chase.length + i, patrols[i]!.car, patrols[i]!.mode, light);
     // the people and cats near you: their kind's field of view, unclipped
-    for (const p of g.people)
-      if (near(p, target)) this.drawCone(p.x, p.z, p.h, SENSES[SenseKind.PEDESTRIAN], light, Shade.CONE);
+    // a witness, in their mode's colour, with a line to what they look at: the noise, or you
+    for (const p of g.people) {
+      if (!near(p, target)) continue;
+      const w = p.witness,
+        shade = witnessing(w) ? WITNESS_SHADE[w.mode] : Shade.CONE;
+      this.drawCone(p.x, p.z, p.h, SENSES[SenseKind.PEDESTRIAN], light, shade);
+      if (!witnessing(w)) continue;
+      const y = g.groundAt(p.x, p.z) + 2.2;
+      v.cross(p.x, y, p.z, 0.8, shade);
+      v.line(p.x, y, p.z, w.lookX, g.groundAt(w.lookX, w.lookZ) + 1.1, w.lookZ, shade, 0.6);
+    }
+    // the deeds of the last few seconds: red once called in
+    const deeds = g.deeds;
+    if (deeds)
+      for (let i = 0; i < DEEDS_MAX; i++) {
+        const d = deeds.at(i),
+          age = deeds.timeS - d.atS;
+        if (d.id === 0 || age > DEED_SHOWN_S) continue;
+        const shade = d.called ? Shade.ALERT : d.witnessed ? Shade.SUSPICIOUS : Shade.PATROL;
+        v.ring(d.x, d.z, 2, shade, 1 - age / DEED_SHOWN_S);
+        v.cross(d.x, d.baseY + 1, d.z, 1.5, shade);
+      }
     for (const c of g.cats) if (near(c, target)) this.drawCone(c.x, c.z, c.h, SENSES[SenseKind.CAT], light, Shade.CONE);
     this.drawPicked(light);
     // the noises, fading over their hold
@@ -323,6 +357,8 @@ export class SenseDebug {
         `  hears a ${heard.kind} ${Math.hypot(heard.x - p.it.x, heard.z - p.it.z).toFixed(0)} m off, past ${heard.houses} house${heard.houses === 1 ? '' : 's'}, ${heard.marginM.toFixed(1)} m inside its reach`,
       );
     else lines.push(`  hears nothing of the ${g.noises.count} noise${g.noises.count === 1 ? '' : 's'} now`);
+    const w = p.kind === PickKind.PERSON ? (p.it as { witness?: Witness }).witness : undefined;
+    if (witnessing(w)) lines.push(`  witnessing deed ${w.deedId}: ${w.mode}, ${w.s.toFixed(1)} s left in it`);
     return lines.join('\n');
   }
 

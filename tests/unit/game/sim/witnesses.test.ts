@@ -1,0 +1,237 @@
+import { describe, expect, it } from 'vitest';
+import { type ClearLine, fillEye, newEye, SENSES, SenseKind, SightPose, type SightTarget } from '#game/sim/senses';
+import {
+  ALARMED_S,
+  CALL_DROP_M,
+  CALL_SPREAD,
+  canWitness,
+  DEED_SAME_S,
+  DEED_SPECS,
+  DEEDS_MAX,
+  DeedKind,
+  Deeds,
+  dropWitness,
+  newWitness,
+  ringFill,
+  SAW_S,
+  SCARED_S,
+  Sensing,
+  senseDeed,
+  senseReachM,
+  startAlarmed,
+  startSaw,
+  stepWitness,
+  WITNESS_LOOK_S,
+  WitnessMode,
+  WitnessStep,
+  witnessing,
+} from '#game/sim/witnesses';
+import { makeRnd } from '#world/random';
+
+const walker = SENSES[SenseKind.PEDESTRIAN]; // sight 35 m by day, half angle 1.2 rad, near 8 m
+const open: ClearLine = () => true;
+const walled: ClearLine = () => false;
+const noHouses = () => 0;
+const doerAt = (x: number, z: number): SightTarget => ({ x, z, baseY: 0, pose: SightPose.STANDING });
+/** a walker at the origin, on flat ground, looking north (−z) */
+const lookingNorth = () => fillEye(newEye(), walker, 0, 0, 0, 0);
+const DT = 1 / 60;
+
+/** Steps `w` until its mode changes or `maxS` passes, returning the step that ended it. */
+function runUntilChange(
+  w: ReturnType<typeof newWitness>,
+  deed: Parameters<typeof stepWitness>[3],
+  roll: () => number,
+  doerDistM = 20,
+  maxS = 20,
+) {
+  const mode = w.mode;
+  let r: WitnessStep = WitnessStep.NONE;
+  for (let t = 0; t < maxS && w.mode === mode; t += DT) r = stepWitness(w, DT, doerDistM, deed, roll);
+  return r;
+}
+
+describe('sensing a deed', () => {
+  it('sees a deed done in plain view in front, by day', () => {
+    expect(senseDeed(lookingNorth(), walker, DeedKind.CAR_TAKEN, doerAt(0, -20), 1, open, noHouses)).toBe(Sensing.SAW);
+  });
+
+  it('senses nothing of a theft behind its back, past its all-round 8 m', () => {
+    expect(senseDeed(lookingNorth(), walker, DeedKind.CAR_TAKEN, doerAt(0, 20), 1, open, noHouses)).toBe(
+      Sensing.NOTHING,
+    );
+  });
+
+  it('hears a shot behind its back, which it cannot see', () => {
+    expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 50), 1, open, noHouses)).toBe(Sensing.HEARD);
+  });
+
+  it('hears a shot past one house only within half its reach', () => {
+    const oneHouse = () => 1;
+    expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 25), 1, walled, oneHouse)).toBe(Sensing.HEARD);
+    expect(senseDeed(lookingNorth(), walker, DeedKind.SHOT, doerAt(0, 35), 1, walled, oneHouse)).toBe(Sensing.NOTHING);
+  });
+
+  it('a theft behind a wall is neither seen nor heard', () => {
+    expect(senseDeed(lookingNorth(), walker, DeedKind.CAR_TAKEN, doerAt(0, -20), 1, walled, noHouses)).toBe(
+      Sensing.NOTHING,
+    );
+  });
+
+  it('a knock-down out of sight is heard as a crash within 40 m', () => {
+    expect(senseDeed(lookingNorth(), walker, DeedKind.KNOCK_DOWN, doerAt(0, 39), 1, open, noHouses)).toBe(
+      Sensing.HEARD,
+    );
+    expect(senseDeed(lookingNorth(), walker, DeedKind.KNOCK_DOWN, doerAt(0, 41), 1, open, noHouses)).toBe(
+      Sensing.NOTHING,
+    );
+  });
+
+  it('reaches as far as sight for a theft, and as far as the shot carries for a shot', () => {
+    expect(senseReachM(walker, DeedKind.CAR_TAKEN)).toBe(35);
+    expect(senseReachM(walker, DeedKind.SHOT)).toBe(60);
+  });
+});
+
+describe('the deeds buffer', () => {
+  it('a deed of the same kind near and soon after is the same deed', () => {
+    const deeds = new Deeds(),
+      first = deeds.raise(DeedKind.SHOT, doerAt(0, 0));
+    expect(first.fresh).toBe(true);
+    const id = first.deed.id;
+    deeds.step(0.5);
+    const again = deeds.raise(DeedKind.SHOT, doerAt(3, 0));
+    expect(again.fresh).toBe(false);
+    expect(again.deed.id).toBe(id);
+    expect(again.deed.x).toBe(3);
+  });
+
+  it('a deed of another kind, too far or too late is a new one', () => {
+    const deeds = new Deeds(),
+      id = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
+    expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(0, 0)).deed.id).not.toBe(id);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(20, 0)).deed.id).not.toBe(id);
+    deeds.step(DEED_SAME_S + 0.1);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0)).fresh).toBe(true);
+  });
+
+  it('forgets the oldest once full', () => {
+    const deeds = new Deeds(),
+      first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
+    for (let i = 1; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.SHOT, doerAt(i * 100, 0));
+    expect(deeds.byId(first)).toBeNull();
+    expect(deeds.byId(first + DEEDS_MAX)).not.toBeNull();
+  });
+});
+
+describe('a witness', () => {
+  const deedOf = (kind: (typeof DeedKind)[keyof typeof DeedKind]) => {
+    const deeds = new Deeds();
+    return deeds.raise(kind, doerAt(0, 0)).deed;
+  };
+
+  it('who saw freezes, then calls once their nerve holds, and the call gets through after about its delay', () => {
+    const deed = deedOf(DeedKind.CAR_TAKEN),
+      w = newWitness();
+    startSaw(w, deed, 0, 0);
+    expect(witnessing(w)).toBe(true);
+    expect(canWitness(w)).toBe(false);
+    let t = 0;
+    while (w.mode === WitnessMode.SAW) {
+      stepWitness(w, DT, 20, deed, () => 0.5); // nerve 0.5 holds; spread 0.5 is the middle
+      t += DT;
+    }
+    expect(t).toBeCloseTo(SAW_S, 1);
+    expect(w.mode).toBe(WitnessMode.CALLING);
+    expect(w.callS).toBeCloseTo(DEED_SPECS[DeedKind.CAR_TAKEN].callS, 5);
+    expect(runUntilChange(w, deed, () => 0.5)).toBe(WitnessStep.CALLED);
+  });
+
+  it("whose nerve fails runs for SCARED_S and doesn't call", () => {
+    const deed = deedOf(DeedKind.SHOT),
+      w = newWitness();
+    startSaw(w, deed, 0, 0);
+    expect(runUntilChange(w, deed, () => 0)).toBe(WitnessStep.SCARED);
+    let t = 0;
+    while (w.mode === WitnessMode.SCARED) {
+      expect(stepWitness(w, DT, 20, deed, () => 0)).toBe(WitnessStep.NONE);
+      t += DT;
+    }
+    expect(t).toBeCloseTo(SCARED_S, 1);
+    expect(w.mode).toBe(WitnessMode.NONE);
+  });
+
+  it('drops the call when you reach them, or someone else got through first', () => {
+    const deed = deedOf(DeedKind.KNOCK_DOWN),
+      w = newWitness();
+    startSaw(w, deed, 0, 0);
+    runUntilChange(w, deed, () => 0.9);
+    expect(w.mode).toBe(WitnessMode.CALLING);
+    expect(stepWitness(w, DT, CALL_DROP_M - 0.1, deed, () => 0.9)).toBe(WitnessStep.DROPPED);
+    startSaw(w, deed, 0, 0);
+    runUntilChange(w, deed, () => 0.9);
+    deed.called = true;
+    expect(stepWitness(w, DT, 20, deed, () => 0.9)).toBe(WitnessStep.DROPPED);
+  });
+
+  it("a call's length spreads by CALL_SPREAD either way", () => {
+    const deed = deedOf(DeedKind.SHOT),
+      callS = DEED_SPECS[DeedKind.SHOT].callS;
+    for (const [spread, want] of [
+      [0, callS * (1 - CALL_SPREAD)],
+      [1, callS * (1 + CALL_SPREAD)],
+    ] as const) {
+      const w = newWitness();
+      startSaw(w, deed, 0, 0);
+      const rolls = [0.99, spread];
+      runUntilChange(w, deed, () => rolls.shift()!);
+      expect(w.callS).toBeCloseTo(want, 5);
+    }
+  });
+
+  it('the ring fills over the call', () => {
+    const deed = deedOf(DeedKind.SHOT),
+      w = newWitness();
+    expect(ringFill(w)).toBe(0);
+    startSaw(w, deed, 0, 0);
+    runUntilChange(w, deed, () => 0.9);
+    expect(ringFill(w)).toBeCloseTo(0, 1);
+    for (let t = 0; t < w.callS / 2; t += DT) stepWitness(w, DT, 20, deed, () => 0.9);
+    expect(ringFill(w)).toBeCloseTo(0.5, 1);
+  });
+
+  it('who heard it looks every WITNESS_LOOK_S for ALARMED_S, then goes back to their day', () => {
+    const deed = deedOf(DeedKind.SHOT),
+      w = newWitness();
+    startAlarmed(w, deed);
+    expect(canWitness(w)).toBe(true); // a deed they see after hearing makes them a witness of it
+    let looks = 0;
+    for (let t = 0; t < ALARMED_S + 0.5; t += DT)
+      if (stepWitness(w, DT, 20, deed, () => 0) === WitnessStep.LOOK) looks++;
+    expect(looks).toBe(Math.ceil(ALARMED_S / WITNESS_LOOK_S));
+    expect(w.mode).toBe(WitnessMode.NONE);
+  });
+
+  it('knocked down, a witness stops at once', () => {
+    const deed = deedOf(DeedKind.SHOT),
+      w = newWitness();
+    startSaw(w, deed, 0, 0);
+    dropWitness(w);
+    expect(witnessing(w)).toBe(false);
+  });
+
+  it('with a seeded stream, a group of ten who saw a shot splits the same way every time', () => {
+    const split = () => {
+      const roll = makeRnd(34),
+        deed = deedOf(DeedKind.SHOT);
+      let scared = 0;
+      for (let i = 0; i < 10; i++) {
+        const w = newWitness();
+        startSaw(w, deed, 0, 0);
+        if (runUntilChange(w, deed, roll) === WitnessStep.SCARED) scared++;
+      }
+      return scared;
+    };
+    expect(split()).toBe(split());
+  });
+});

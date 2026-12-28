@@ -37,6 +37,7 @@
     "src/game/pickadoll.ts",
     "src/game/shooting-gallery.ts",
     "src/game/heist-hud.ts",
+    "src/game/witness-hud.ts",
     "src/game/sense-debug.ts",
     "src/game/conny-lab.ts",
     "src/game/move-meter.ts",
