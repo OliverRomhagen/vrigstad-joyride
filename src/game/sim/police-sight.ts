@@ -6,7 +6,7 @@
 // Every number here is a first guess, for systems-designer to own.
 
 import type { CarBody } from './car-body';
-import { newSegmentHit, type PhysicsWorld } from './physics-world';
+import { newSegmentHit, type PersonBody, type PhysicsWorld } from './physics-world';
 import { recognitionK } from './raggar';
 import type { SightRays } from './sense-debug';
 import {
@@ -218,19 +218,23 @@ export const fillPoliceEye = (out: Eye, car: { x: number; z: number; h: number; 
  * car, a person or a hill hides you (PhysicsWorld.sightBlocked for what only sight meets). `physics` is read on each
  * cast, so the test works once the physics world has loaded, and counts the line as clear until then. `lookedAt` is the
  * car the line looks at, if any (the one you drive): it is what is seen, not cover. While `rays` gives a log
- * (`?debug=senses`), each cast is written to it with where it was stopped.
+ * (`?debug=senses`), each cast is written to it with where it was stopped. `viewer`, when given, is the person who
+ * looks: the line passes through their own body.
  */
 export function physicsClearLine(
   physics: () => Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null,
   lookedAt: () => CarBody | null,
   rays: () => Pick<SightRays, 'record'> | null = () => null,
+  viewer?: () => PersonBody | null,
 ): ClearLine {
-  const hit = newSegmentHit();
+  const hit = newSegmentHit(),
+    notViewer = viewer ? (thing: CarBody | PersonBody) => thing !== viewer() : undefined;
   return (ax, ay, az, bx, by, bz) => {
     const world = physics();
     if (!world) return true;
     const clear =
-      !world.castSegment(ax, ay, az, bx, by, bz, lookedAt(), hit) && !world.sightBlocked(ax, ay, az, bx, by, bz, hit);
+      !world.castSegment(ax, ay, az, bx, by, bz, lookedAt(), hit, notViewer) &&
+      !world.sightBlocked(ax, ay, az, bx, by, bz, hit);
     const log = rays();
     if (log) {
       if (clear) log.record(ax, ay, az, bx, by, bz, true, bx, by, bz);
