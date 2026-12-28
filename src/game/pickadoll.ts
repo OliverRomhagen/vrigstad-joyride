@@ -39,7 +39,7 @@ import {
 } from './render/camera-rig';
 import type { RenderedCar } from './render/car-meshes';
 import { GUN_BOX_M } from './render/gun-models';
-import type { LockTarget } from './render/homing-lock';
+import { LockKind, type LockTarget } from './render/homing-lock';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
@@ -582,7 +582,7 @@ export class Pickadoll {
   private shownCrossY = CROSSHAIR_NDC_Y;
   // a homing shot as it would leave now, flown no further: what it would lock onto is the homing lock's (lockFor)
   private readonly lockShot: Parameters<typeof lockHome>[0] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, lifeS: 0 };
-  private readonly lockNow: LockTarget = { x: 0, y: 0, z: 0, upM: 0, isCar: false, target: null };
+  private readonly lockNow: LockTarget = { x: 0, y: 0, z: 0, upM: 0, kind: LockKind.BODY, target: null };
   private isLocked = false; // a homing gun in your hands would lock onto lockNow if it fired now
   private readonly flown: Shot = {
     x: 0,
@@ -1883,7 +1883,11 @@ export class Pickadoll {
     out.x = t.x;
     out.z = t.z;
     out.y = this.g.world.groundAt(t.x, t.z) + out.upM;
-    out.isCar = this.world.cars.includes(t as RenderedCar);
+    out.kind = this.world.cars.includes(t as RenderedCar)
+      ? LockKind.CAR
+      : this.world.boards.includes(t as StandingTarget)
+        ? LockKind.BOARD
+        : LockKind.BODY;
     out.target = t;
     return true;
   }
