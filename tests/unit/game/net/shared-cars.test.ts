@@ -154,12 +154,12 @@ describe('SharedCars', () => {
     expect(host.cars[1]).toMatchObject({ mode: 'parked', x: 10 });
   });
 
-  it('takes where a guest who just gave way left cars only for cars it has never seen, and from no other guest', () => {
+  it('takes where a guest who just came in left cars only for cars it has never seen, and from no other guest', () => {
     const { host } = pair();
     const theirs = { id: 'b:0', x: 40, z: 0, h: 0, dmg: 0, look, gone: false };
     host.shared.fromGuest('b', { cars: [theirs] }, { x: 0, z: 0 }, false);
     expect(host.cars).toHaveLength(2);
-    // the village's own cars have ids anyone can guess: a peer saying it gave way can't sell or move them
+    // the village's own cars have ids anyone can guess: a peer saying it just came in can't sell or move them
     const sold = { ...theirs, id: 'p1', gone: true },
       moved = { ...theirs, id: 'p0', x: 300 };
     host.shared.fromGuest('b', { cars: [sold, moved, theirs] }, { x: 0, z: 0 }, true);
@@ -357,7 +357,7 @@ describe('SharedCars', () => {
     expect(told()).toEqual([]);
   });
 
-  it('takes the new host’s word for the village’s cars when two hosts meet, and the other one’s for cars only it had', () => {
+  it('takes the host’s word for the village’s cars when a player who hosted alone comes in, and theirs for cars only they had', () => {
     const { host, guest, deliver, link } = pair();
     guest.state.hosting = true; // b hosted alone before the two met
     const traffic = newCar('volvo', 30, 0, 0, 'ai', VEHICLE_SPECS.volvo, look.color);
@@ -456,7 +456,7 @@ describe('SharedCars', () => {
     expect(guest.state.replaceable.has(remade)).toBe(true);
   });
 
-  it('makes no stand-in from the word of a guest who says they just gave way as host', () => {
+  it('makes no stand-in from the word of a guest who says they just came in', () => {
     const { host } = pair();
     const r = { id: 'b:9', x: 50, z: 0, h: 0, dmg: 0, look, gone: false, standIn: true as const };
     host.shared.fromGuest('b', { cars: [r] }, null, true);
@@ -504,7 +504,7 @@ describe('SharedCars', () => {
     expect(guest.shared.isVillageCar(standIn)).toBe(false); // the prune may take it
   });
 
-  it('turns its stand-ins into plain cars when it gives way as host, as the new host takes them', () => {
+  it('turns its stand-ins into plain cars when it comes into another’s room, as the host takes them', () => {
     const { host, guest, deliver, link } = pair();
     guest.state.hosting = true; // b hosted alone before the two met
     const sold = guest.cars[1];

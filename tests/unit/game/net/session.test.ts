@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { type Car, newCar } from '#game/cars';
 import { type Link, LoopbackHub } from '#game/net/loopback';
+import { MAX_ROOM, MessageRate, RateVerdict, tooBig } from '#game/net/relay-protocol';
 import { Session, SILENT_MS } from '#game/net/session';
 import { type CarLook, INTERP_DELAY_MS, type Snapshot } from '#game/net/snapshots';
 import { type CarHold, carry, holdCar, type PlayerState } from '#game/player';
@@ -876,5 +877,77 @@ describe('Session over the loopback connector', () => {
     expect(a.p.lost + b.p.lost).toBe(0);
     expect(a.session.hosting).toBe(true);
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  // Each guest keeps within the rate the relay lets a player send at. What the host answers mustn't pass it, or the
+  // relay cuts the host off and the room ends
+  it.each([
+    ['taking and selling a new car with every message', { sells: true, handsOver: 0 }],
+    ['leaving new cars, and handing over ten with every message', { sells: false, handsOver: 10 }],
+  ])('answers a full room of guests, all but two %s, within the relay’s rate', (_name, { sells, handsOver }) => {
+    const ANSWER_MS = 1000;
+    const { hub, join, run } = room(),
+      host = join('m'),
+      honest = join('z'),
+      watcher = join('y'), // hears of it only from the host
+      cheats = Array.from({ length: MAX_ROOM - 3 }, (_, i) => hub.join('c' + i)),
+      rate = new MessageRate(0),
+      send = host.transport.send;
+    let now = 0,
+      sent = 0,
+      over = 0;
+    host.transport.send = (m, reliable) => {
+      sent++;
+      if (rate.take(now) !== RateVerdict.PASS) over++;
+      if (tooBig(JSON.stringify(m))) over++;
+      send(m, reliable);
+    };
+    run(500);
+    const snap = { x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null };
+    let n = 0;
+    const attack = (id: string) => {
+      const long = '\u0001'.repeat(65), // the longest names a session takes: six bytes a character as JSON
+        car = { id: long + id + n, dmg: 0, look: { ...look, model: long } },
+        at = { x: 0, z: 0, h: 0 },
+        rest = { ...car, ...at, gone: sells };
+      return {
+        cars: Array.from({ length: handsOver }, (_, i) => ({ ...rest, id: rest.id + '.' + i })),
+        enter: { seq: 2 * n, car, ...at },
+        exit: { seq: 2 * n + 1, rest },
+      };
+    };
+    const flood = () => {
+      now += 10;
+      n++;
+      // 100 a second each; and every 4 s each goes quiet for long enough to be let go, and is welcomed again
+      cheats.forEach((c, i) => {
+        if ((now + i * 100) % 8000 < 4000) c.send({ snap: { ...snap, t: now }, ...attack('c' + i) }, true);
+      });
+    };
+    run(5000, flood, 10);
+    const [car, sold] = honest.cars,
+      seen = [host, watcher].map(p => p.cars[0]);
+    for (let i = 0; i < 2; i++) {
+      honest.getIn(car);
+      run(ANSWER_MS, flood, 10);
+      expect(honest.p.driven).toBe(car);
+      expect(seen.map(c => c.mode)).toEqual(['remote', 'remote']);
+      car.x += 5;
+      run(200, flood, 10);
+      honest.getOut();
+      run(ANSWER_MS, flood, 10);
+      expect(seen.map(c => c.mode)).toEqual(['idle', 'idle']);
+      expect(seen.map(c => c.x)).toEqual([car.x, car.x]);
+    }
+    const shared = [host, watcher].map(p => p.cars[1]);
+    honest.getIn(sold);
+    run(ANSWER_MS, flood, 10);
+    honest.cars.splice(honest.cars.indexOf(sold), 1);
+    honest.getOut();
+    run(ANSWER_MS, flood, 10);
+    expect([host, watcher].map((p, i) => p.cars.includes(shared[i]))).toEqual([false, false]);
+    expect(honest.p.lost).toBe(0);
+    expect(over).toBe(0);
+    expect(sent / (now / 1000)).toBeLessThan(50); // a second, against the relay's 100
   });
 });

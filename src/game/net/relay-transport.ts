@@ -87,7 +87,7 @@ export class RelayRoom implements Transport {
   private constructor(
     readonly me: string,
     // as the relay said in its welcome; this player once the connection has ended
-    public host: string,
+    private hostId: string,
     private readonly ws: WebSocket,
     // the others in the room, as the relay last said
     private readonly peers: Set<string>,
@@ -151,6 +151,10 @@ export class RelayRoom implements Transport {
     });
   }
 
+  get host() {
+    return this.hostId;
+  }
+
   send(data: unknown, reliable: boolean) {
     const { ws } = this;
     // alone, nothing goes out: a room's maker waiting for friends would otherwise send 15 snapshots a second to nobody,
@@ -204,7 +208,7 @@ export class RelayRoom implements Transport {
   // the others are gone with the connection: the session lets go of them, and of the cars they drove, at once
   private closed(e: Pick<CloseEvent, 'code' | 'reason'>) {
     if (!this.leaving) this.lost(whyClosed(e, true));
-    this.host = this.me;
+    this.hostId = this.me;
     for (const id of this.peers) this.left(id);
     this.peers.clear();
   }

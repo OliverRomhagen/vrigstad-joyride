@@ -30,7 +30,7 @@ interface Env {
 interface Player {
   id: string;
   /** whether they made the room: the first to join it. The room ends when they leave */
-  host: boolean;
+  isHost: boolean;
 }
 
 export default {
@@ -83,7 +83,7 @@ export class Room extends DurableObject<Env> {
   private join(): Response {
     const [client, server] = Object.values(new WebSocketPair());
     let others = this.players();
-    if (!others.some(o => o.host)) {
+    if (!others.some(o => o.isHost)) {
       this.end(others); // an old room whose host is gone, though its close wasn't heard yet; or nobody
       others = [];
     }
@@ -91,8 +91,8 @@ export class Room extends DurableObject<Env> {
     if (others.length >= MAX_ROOM) server.close(RelayClose.FULL, 'The room is full');
     else {
       const id = crypto.randomUUID(),
-        host = others.find(o => o.host)?.id ?? id;
-      server.serializeAttachment({ id, host: host === id } satisfies Player);
+        host = others.find(o => o.isHost)?.id ?? id;
+      server.serializeAttachment({ id, isHost: host === id } satisfies Player);
       server.send(news({ t: RelayNews.WELCOME, me: id, host, peers: others.map(o => o.id) }));
       this.tellOthers(server, news({ t: RelayNews.JOIN, id }));
     }
@@ -124,7 +124,7 @@ export class Room extends DurableObject<Env> {
     this.leaveSentFor.add(ws);
     this.tellOthers(ws, news({ t: RelayNews.LEAVE, id: me.id }));
     const others = this.players();
-    if (!others.some(o => o.host)) this.end(others);
+    if (!others.some(o => o.isHost)) this.end(others);
   }
 
   // The room ends with its host. Each player's game goes on alone; the link makes a new room for whoever opens it next
@@ -159,10 +159,10 @@ export class Room extends DurableObject<Env> {
 
   // the players whose connections are open; a refused one (a full room's) has no attachment
   private players() {
-    const list: { ws: WebSocket; id: string; host: boolean }[] = [];
+    const list: (Player & { ws: WebSocket })[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const p = this.player(ws);
-      if (p && ws.readyState === WebSocket.OPEN) list.push({ ws, id: p.id, host: p.host });
+      if (p && ws.readyState === WebSocket.OPEN) list.push({ ws, ...p });
     }
     return list;
   }

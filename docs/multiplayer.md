@@ -402,6 +402,11 @@ the host model (#734). What is still rough:
   "Crashes between players" proposes.
 - **The world** isn't checked beyond the build, so `?vehicle=` gives different cars under the same ids.
 - **The host is a player's browser.** It can't be stopped from cheating; a room is for friends (#1).
+- **A host whose network drops** without closing the connection, and who reloads the page before the relay notices,
+  comes in as a guest of their own old connection. When that times out, the room ends for everyone. Rejoining as
+  oneself is #1300.
+- **A host tab that crashes** never says goodbye, so it keeps the host's place in the `tabs` room until the others
+  reload.
 - **What comes in** is checked for shape and range, booleans as booleans. Not yet as the security section
   proposes: a snapshot's time is checked only as a number, not against that sender's learned offset; codes never
   expire; and a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not into a fixed shape.
@@ -441,6 +446,11 @@ The message hooks (`net.use`) and the capabilities are not built yet.
 WebRTC no relay stands between them, and says so once in the console. The `webrtc` and `tabs` connectors drop a message over
 32 kB before parsing it, and the session drops messages past 100 a second (200 in a burst) from one player, on every
 connector.
+
+The host's answers stay under the relay's rate too, or a few guests could have the relay cut the host off, which ends the
+room. It sends 30 reliable messages a second at most, on average: what guests ask for meanwhile waits and goes out together,
+as the newest word on each car and one table of who drives what, which names the last request settled of each guest. In
+a quiet room that is at once; with 13 guests flooding a full room, within about a second.
 
 **The host.** The one who made the room hosts it. No message says who that is: each connector knows it by itself
 (`host` in `transport.ts`), so a guest can't become the host by what it sends.
@@ -670,8 +680,9 @@ What it leaves out, on purpose:
 - A guest in a background tab stops stepping: after 3 s the host drops them, says where their car stands, and owns
   it from then on.
 - A host in a background tab still answers and relays, from its message handler, but the cars it owns stop moving,
-  and a browser may freeze a tab left in the background for minutes, which stops the whole room. When the host's
-  frames stop, guests show "the host is away" instead of dropping it after 3 s.
+  and a browser may freeze a tab left in the background for minutes, which stops the whole room. After 3 s without
+  a word from the host, guests no longer draw them and the Friends tab says a friend left, though the host keeps the
+  place. The tab should say "the host is away" instead; it doesn't yet.
 - **When the host leaves**, the room ends, as proposed for now: the world is the host's (#741), and each guest goes
   on playing alone in their own copy. Handing the host's role to a guest is an open question.
 - No reconnect: a link that fails needs a new swap of codes (webrtc) or a reload (relay), and a player who rejoins

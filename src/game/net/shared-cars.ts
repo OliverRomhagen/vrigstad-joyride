@@ -158,7 +158,7 @@ interface Waiting {
 }
 
 // resting cars in pieces of at most MAX_CARS, and short enough for any data channel
-function pieces(cars: readonly RestingCar[]) {
+export function pieces(cars: readonly RestingCar[]) {
   const out: RestingCar[][] = [];
   let piece: RestingCar[] = [],
     chars = 0;
@@ -314,6 +314,11 @@ export class SharedCars {
   isVillageCar(c: Car) {
     const id = this.ids.get(c);
     return id !== undefined && (this.startById.has(id) || this.replaceable.has(id));
+  }
+
+  /** Whether the village started with the car `id`, which every player who joins then has too. */
+  isSeeded(id: string) {
+    return this.startById.has(id);
   }
 
   /** The id the room knows `c` by, or null for one it doesn't share, such as traffic. Never makes one. */
@@ -519,15 +524,15 @@ export class SharedCars {
   }
 
   /**
-   * This player gave the host's place to another: they tell the new host where they left cars, which it takes where
-   * it has no word of its own, and ask it for the car they drive.
+   * This player came into another's room after hosting alone: they tell the host where they left cars, which it takes
+   * where it has no word of its own, and ask it for the car they drive.
    */
   becomeGuest() {
     this.settledByPlayer.clear();
     this.waitingByPeer.clear();
-    // The village's own cars take the new host's word, which its welcome brings: until then they stand where the
+    // The village's own cars take the host's word, which its welcome brings: until then they stand where the
     // village started them, as they do for a host with no word about them. The host takes no guest's word about them:
-    // their ids are the same everywhere, and any peer could say they had just given way
+    // their ids are the same everywhere, and any peer could say they had just come in
     for (const [id, r] of [...this.resting]) {
       const at = this.startById.get(id);
       if (!at || (this.mine && this.ids.get(this.mine) === id)) continue;
@@ -575,7 +580,7 @@ export class SharedCars {
   /**
    * As the host: a guest's message about cars. `at` is where the guest's last snapshot put them, if one came: a
    * request for a car far from there, or from a guest not seen yet, is refused. `handingOver`: the guest has just
-   * given up hosting to this player, so where they left cars is taken where this player has no word; any other
+   * come into the room, so where they left cars is taken where this player has no word; any other
    * guest's word on where a car stands is only the car they drove (`exit`).
    */
   fromGuest(peer: string, m: CarMessage, at: { x: number; z: number } | null, handingOver: boolean) {
@@ -594,7 +599,7 @@ export class SharedCars {
 
   /**
    * As the host: a newer snapshot put the guest `peer` at `at`. Their requests waiting for one are settled, as from a
-   * guest who has just given way to this player if `handingOver` holds now.
+   * guest who has just come into the room if `handingOver` holds now.
    */
   seen(peer: string, at: { x: number; z: number }, handingOver: boolean) {
     const waiting = this.waitingByPeer.get(peer);
@@ -620,8 +625,7 @@ export class SharedCars {
       known = this.inVillage(id),
       holder = this.driverByCar.get(id);
     // A guest whose first request this is may have driven a car this player has no word about (so it is where the
-    // village started it here) far off: alone, or in a room that just gave way to this one, or under a host that
-    // left. Any other request is checked against the car as drawn here
+    // village started it here) far off, alone before they came in. Any other request is checked against the car as drawn here
     const first = !this.settledByPlayer.has(peer) && !this.resting.has(id);
     const reached = handingOver || first || this.near(known ?? null, e);
     // a car the host's word says was sold stays sold: a request sent before the guest heard of it can't undo the sale
@@ -676,8 +680,8 @@ export class SharedCars {
     this.g.send({ cars: told });
   }
 
-  // As the host: where a guest who was a host themselves left cars, taken only for cars this player has never seen.
-  // Any peer can say they just gave way, so no word that would move or take away a car this player has is taken: not
+  // As the host: where a guest who hosted alone before left cars, taken only for cars this player has never seen.
+  // Any peer can say they did, so no word that would move or take away a car this player has is taken: not
   // about the village's own, whose ids anyone can guess, nor any other here. The others hear the ones taken. No word
   // makes a stand-in here either: the prune spares one, so a peer could fill the cars made here with ones never freed
   private merge(cars: readonly RestingCar[]) {
@@ -703,7 +707,7 @@ export class SharedCars {
     for (const [car, p] of table) this.driverByCar.set(car, p);
     const mineSettled = settled.find(([p]) => p === this.g.me)?.[1];
     if (mineSettled === undefined) {
-      // a host who has never settled a request of this player's: a new host, or one that dropped this player while
+      // a host who has never settled a request of this player's: one they just came to, or one that dropped this player while
       // they were away. Asked once; the numbers go on counting up, so an answer to an old request never passes
       if (!this.askedAgain) this.askNext = true;
       return;
@@ -724,7 +728,7 @@ export class SharedCars {
 
   /**
    * Where the host says cars were left. One about a car this player has never heard of and can't make is dropped:
-   * every word kept is sent on if this player hosts later, so a peer that sends new ids without end mustn't grow it.
+   * every word kept stays for as long as the game runs, so a peer that sends new ids without end mustn't grow it.
    */
   private hear(cars: readonly RestingCar[]) {
     for (const r of cars) {
@@ -741,7 +745,7 @@ export class SharedCars {
       } else if (!r.gone && !this.startById.has(r.id) && !!r.standIn !== this.isStandIn(r.id)) {
         // The host's word decides whether it stands in for a sold car: one made before the word came, as a car whose
         // sale parks none, or one this player parked when they sold a car, until the host took it. And no longer one
-        // when the host says otherwise: a host that gave way to another kept its stand-ins, which the new one took as
+        // when the host says otherwise: one who hosted alone before kept their stand-ins, which the host took as
         // plain cars (merge). Set before keep, which makes the car when this player has a word but no car, such as
         // one whose sale here the host refused
         if (r.standIn) this.replaceable.add(r.id);
