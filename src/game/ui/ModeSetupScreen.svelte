@@ -13,6 +13,7 @@ import { MediaQuery } from 'svelte/reactivity';
 import { type ModeSetupScreen, SETUP_CLOSE_KEY } from '#game/mode-setup-screen.svelte';
 import {
   type ChoiceField,
+  choiceOf,
   type LevelField,
   levelOf,
   type PickField,
@@ -21,6 +22,7 @@ import {
   SetupFieldKind,
   type SetupLevel,
   type SetupSlider,
+  shownOptions,
   sliderValue,
   splitFields,
 } from '#game/sim/mode-setup';
@@ -50,7 +52,9 @@ const mapLead = $derived.by(() => {
   return map && f?.kind === SetupFieldKind.CHOICE ? f.options.find(o => o.id === chosen(f))?.hint : undefined;
 });
 // the compact picks, which a narrow screen shows in a line over the hero
-const summaryPicks = $derived(parts.compact.map(f => pickedLabel(f, screen.values[f.id])).filter(Boolean));
+const summaryPicks = $derived(
+  parts.compact.map(f => pickedLabel(f, screen.values[f.id], screen.values)).filter(Boolean),
+);
 
 // a narrow screen: one column, the summary first. It must agree with the `@media (min-width: 760px)` below, which
 // splits this screen in two, and the one in ScreenCard.svelte, which widens the card
@@ -71,9 +75,9 @@ function goToCompact() {
   compactHeading?.focus({ preventScroll: true });
 }
 
+// a choice's value for the picks now: its first option shown when what it held was hidden by another field's change
 function chosen(f: ChoiceField): string | undefined {
-  const v = screen.values[f.id];
-  return typeof v === 'string' ? v : undefined;
+  return choiceOf(f, screen.values);
 }
 
 function picked(f: PickField): readonly string[] {
@@ -139,9 +143,10 @@ function focusFirst(el: HTMLElement) {
 {#snippet fieldBody(f: SetupField, captioned: boolean)}
   {#if f.kind === SetupFieldKind.CHOICE}
     {@const now = chosen(f)}
+    {@const options = shownOptions(f, screen.values)}
     <div class="line">
       <div class="options">
-        {#each f.options as o (o.id)}
+        {#each options as o (o.id)}
           <label class="option">
             <input
               type="radio"
@@ -159,7 +164,7 @@ function focusFirst(el: HTMLElement) {
       </div>
       <!-- the map's caption says it when the map follows -->
       {#if !captioned}
-        <p class="hint" aria-hidden="true">{f.options.find(o => o.id === now)?.hint ?? ''}</p>
+        <p class="hint" aria-hidden="true">{options.find(o => o.id === now)?.hint ?? ''}</p>
       {/if}
     </div>
   {:else if f.kind === SetupFieldKind.PICK}

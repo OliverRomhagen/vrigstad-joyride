@@ -6,7 +6,7 @@
 import type { Outcome } from './commands';
 import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
-import { type ModeSetup, type SetupValue, type SetupValues, setupLine } from './sim/mode-setup';
+import { type ModeSetup, type SetupValue, type SetupValues, setupLine, shownPicks } from './sim/mode-setup';
 
 /** The key that closes it, as the close button's title names it. */
 export const SETUP_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
@@ -79,7 +79,7 @@ export class ModeSetupScreen {
     const { root, game, input, panels } = this.g;
     if (!game.started || panels.screenOpen) return false;
     this.setup = setup;
-    this.values = values;
+    this.values = shownPicks(setup, values);
     this.note = '';
     panels.open(PanelId.MODE_SETUP);
     this.pausedBefore = game.paused;
@@ -106,7 +106,8 @@ export class ModeSetupScreen {
 
   /** Sets a field's value: a choice's option, a pick's options, a level's slider values. */
   set(fieldId: string, value: SetupValue) {
-    this.values = { ...this.values, [fieldId]: value };
+    const next = { ...this.values, [fieldId]: value };
+    this.values = this.setup ? shownPicks(this.setup, next) : next;
     this.note = '';
   }
 
