@@ -8,6 +8,7 @@ import {
   knockOver,
   L_FOOT,
   POINTS,
+  type Pusher,
   type Ragdoll,
   type RagdollWorld,
   ragdollCentre,
@@ -23,6 +24,7 @@ const SEAT_M = 0.55; // the points start this far above the ground (m): on the s
 // less, about mirroring its tip back into a dive over the bars
 const DIVE = 0.4,
   DIVE_MAX_MS = 22; // the dive stops growing with the speed here (m/s), as the throw does
+const NO_PUSHERS: readonly Pusher[] = []; // nothing shoves a thrown rider; shared, so no step allocates one
 
 /** The bike you come off: where it is, which way it faces (`h`), its speed `v` (m/s) along `vh`, and how high it flies (`air`, m). */
 export interface ThrownBike {
@@ -96,7 +98,7 @@ export class ThrownRider {
     const r = this.body;
     if (!r) return;
     for (let i = 0; i < r.pos.length; i++) this.was[i] = r.pos[i];
-    stepRagdoll(r, this.world);
+    stepRagdoll(r, this.world, NO_PUSHERS);
     const { x, z } = ragdollCentre(r, this.at);
     p.x = x;
     p.z = z;
