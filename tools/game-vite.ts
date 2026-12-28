@@ -97,8 +97,11 @@ export function gameMediaAsFiles(): Plugin {
         let body: Buffer;
         try {
           body = readFileSync(join(MEDIA_DIR, name));
-        } catch {
-          return next(); // deleted since the listing, so it ends as the usual 404
+        } catch (err) {
+          // deleted since the listing ends as the usual 404; anything else (a file it can't read) is said too
+          if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+            server.config.logger.warn(`game-media-as-files: can't read ${name}: ${err}`);
+          return next();
         }
         res.setHeader('Content-Type', MEDIA_TYPES[name.slice(name.lastIndexOf('.'))] ?? 'application/octet-stream');
         res.end(body);
