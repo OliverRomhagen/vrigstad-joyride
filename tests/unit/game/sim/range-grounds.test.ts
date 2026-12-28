@@ -23,7 +23,9 @@ import {
   PAVILION,
   PAVILION_DOOR_WALLS,
   PIT,
+  pitPieces,
   rangeAt,
+  rangeBlocks,
   rangeDriveways,
   rangeLocal,
   rangeSolids,
@@ -189,6 +191,45 @@ describe("the range's grounds", () => {
             `${t.distanceM} m from ${across.toFixed(1)} m across`,
           ).toBe(false);
       }
+  });
+
+  it('stop a shot at the pit’s wall where it is drawn, piece by piece down a slope along it', () => {
+    const slope = (x: number, z: number) => 0.1 * x + 0.07 * z,
+      onRange = (a: number, d: number) => {
+        const at = rangeAt(a, d);
+        return slope(at.x, at.z);
+      },
+      blocks = groundsBlocks(slope),
+      { lengthM, middlesM } = pitPieces();
+    expect(lengthM).toBeLessThanOrEqual(2);
+    expect(middlesM[0]! - lengthM / 2).toBeCloseTo(PIT.acrossFromM, 9);
+    expect(middlesM.at(-1)! + lengthM / 2).toBeCloseTo(PIT.acrossToM, 9);
+    const ends = [onRange(PIT.acrossFromM, PIT.downM), onRange(PIT.acrossToM, PIT.downM)];
+    expect(Math.abs(ends[1]! - ends[0]!)).toBeGreaterThan(0.5); // the ground does fall along it
+    // a shot down the lanes at each piece, a little under and over the top drawn there
+    const shot = (acrossM: number, y: number) => {
+      const a = rangeAt(acrossM, PIT.downM - 3),
+        b = rangeAt(acrossM, PIT.downM + 3);
+      return blocks.some(box => segmentHitsBox([a.x, y, a.z], [b.x, y, b.z], box));
+    };
+    for (const acrossM of middlesM) {
+      const top = onRange(acrossM, PIT.downM) + PIT.heightM;
+      expect(shot(acrossM, top - 0.2), `under the top at ${acrossM.toFixed(1)} m across`).toBe(true);
+      expect(shot(acrossM, top + 0.2), `over the top at ${acrossM.toFixed(1)} m across`).toBe(false);
+    }
+  });
+
+  it('stop a shot at the pavilion’s wall over its doorway, and let one through the doorway under it', () => {
+    const p = PAVILION,
+      blocks = rangeBlocks(flat),
+      downM = p.downM + (p.doorFromM + p.doorToM) / 2,
+      shot = (y: number) => {
+        const a = rangeAt(p.acrossM + p.widthM / 2 + 1, downM),
+          b = rangeAt(p.acrossM + p.widthM / 2 - 0.5, downM);
+        return blocks.some(box => segmentHitsBox([a.x, y, a.z], [b.x, y, b.z], box));
+      };
+    expect(shot((p.doorHeightM + p.heightM) / 2)).toBe(true);
+    expect(shot(p.doorHeightM - 0.3)).toBe(false);
   });
 
   it('keep the moose screens clear of the moose, wherever it runs or turns', () => {

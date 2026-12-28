@@ -17,6 +17,7 @@ import {
   OUTHOUSE,
   PAVILION,
   PIT,
+  pitPieces,
   RANGE_X,
   RANGE_YAW,
   RANGE_Z,
@@ -57,8 +58,6 @@ const AREA_NEAR = 'near', // by the firing line: the cottage, the privy, the woo
   AREA_PIT = 'pit'; // the pit's wall, under the backstop
 /** how far the cottage's footing runs below its middle's ground, for its downhill side on the slope (m) */
 const FOOTING_SUNK_M = 0.6;
-/** the pieces the pit's wall is drawn in, each at its own height, so it follows the ground (m) */
-const PIT_PIECE_M = 2;
 /** the furled flag's middle on the pole while no round runs, and the hoisted flag's top below the pole's (m) */
 const FURLED_Y_M = 1.5,
   FLAG_TOP_BELOW_M = 0.15;
@@ -395,16 +394,14 @@ type OnRange = (acrossM: number, downM: number) => number;
 /** The pit's wall from its right-hand end (acrossFromM) at its own origin: tarred timbers in pieces at the ground, posts every few metres. */
 function pitWall(onRange: OnRange): BoxPart[] {
   const p = PIT,
-    len = p.acrossToM - p.acrossFromM,
-    count = Math.ceil(len / PIT_PIECE_M),
-    piece = len / count,
+    { lengthM: piece, middlesM } = pitPieces(),
     y0 = onRange(p.acrossFromM, p.downM),
     timbers = 4,
     th = p.heightM / timbers,
     parts: BoxPart[] = [];
-  for (let n = 0; n < count; n++) {
-    const dx = (n + 0.5) * piece,
-      dy = onRange(p.acrossFromM + dx, p.downM) - y0;
+  middlesM.forEach((acrossM, n) => {
+    const dx = acrossM - p.acrossFromM,
+      dy = onRange(acrossM, p.downM) - y0;
     // a sunk timber under the rest, to meet a slope, then the stack, every other one set back so the ink draws them
     parts.push([piece, 0.3, p.thickM, dx, dy - 0.15, 0, TARRED]);
     for (let k = 0; k < timbers; k++)
@@ -419,9 +416,9 @@ function pitWall(onRange: OnRange): BoxPart[] {
         -p.thickM / 2 - 0.05,
         BOARDS,
       ]);
-  }
+  });
   // the marker's pointer, by the left-hand end inside the pit: a pole with a disc, white one side and black the other
-  const px = len - 1.2,
+  const px = p.acrossToM - p.acrossFromM - 1.2,
     py = onRange(p.acrossToM - 1.2, p.downM) - y0;
   parts.push(
     [0.05, 1.8, 0.05, px, py + 0.9, p.thickM / 2 + 0.15, BOARDS],

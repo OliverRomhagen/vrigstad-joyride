@@ -426,20 +426,30 @@ export function rangeBox(
 }
 
 /**
- * The range's solid parts as boxes for the physics world, so a shot stops at them: the pavilion's back wall, its sides
- * and its roof. The banks are hills in the ground (range-hills.ts), which the physics world gets as triangles.
+ * The range's solid parts as boxes for the physics world, so a shot stops at them: the pavilion's back wall, its sides,
+ * the wall over its doorway and its roof. The banks are hills in the ground (range-hills.ts), which the physics world
+ * gets as triangles.
  */
 export function rangeBlocks(groundAt: (x: number, z: number) => number): RangeBlock[] {
   const p = PAVILION,
     py = groundAt(p.x, p.z),
     wall = p.wallM / 2,
     roof = roofBox(),
-    h = p.heightM / 2;
+    h = p.heightM / 2,
+    overDoorHalf = (p.heightM - p.doorHeightM) / 2;
   return [
     rangeBox(p.acrossM, p.downM - p.depthM / 2, py + h, p.widthM / 2, h, wall),
     rangeBox(p.acrossM - p.widthM / 2, p.downM, py + h, wall, h, p.depthM / 2),
     ...PAVILION_DOOR_WALLS.map(s =>
       rangeBox(p.acrossM + p.widthM / 2, p.downM + (s.fromM + s.toM) / 2, py + h, wall, h, (s.toM - s.fromM) / 2),
+    ),
+    rangeBox(
+      p.acrossM + p.widthM / 2,
+      p.downM + (p.doorFromM + p.doorToM) / 2,
+      py + p.doorHeightM + overDoorHalf,
+      wall,
+      overDoorHalf,
+      (p.doorToM - p.doorFromM) / 2,
     ),
     rangeBox(p.acrossM, p.downM + roof.z, py + roof.y, roof.widthM / 2, roof.thickM / 2, roof.depthM / 2),
   ];
@@ -710,6 +720,18 @@ export const PIT = {
   thickM: 0.3,
   heightM: 1,
 };
+/** the pieces the pit's wall is built in, each at the ground's height under its middle, so it follows the ground (m) */
+const PIT_PIECE_M = 2;
+/**
+ * The pit's wall's pieces from its right-hand end (acrossFromM): their length, the same for each, and each one's middle
+ * across the lanes (m). The wall is drawn and solid piece by piece, so a shot stops where the drawn wall is.
+ */
+export function pitPieces() {
+  const len = PIT.acrossToM - PIT.acrossFromM,
+    count = Math.ceil(len / PIT_PIECE_M),
+    lengthM = len / count;
+  return { lengthM, middlesM: Array.from({ length: count }, (_, n) => PIT.acrossFromM + (n + 0.5) * lengthM) };
+}
 /** the gravel behind the pit's wall, up onto the bank's foot */
 export const PIT_FLOOR: RangeRect = {
   acrossFromM: PIT.acrossFromM,
@@ -750,7 +772,7 @@ export function groundsBlocks(groundAt: (x: number, z: number) => number): Range
   const c = CLUBHOUSE,
     o = OUTHOUSE,
     onRange = groundOnRange(groundAt),
-    pitMid = (PIT.acrossFromM + PIT.acrossToM) / 2,
+    pit = pitPieces(),
     cHalf = (c.plinthM + c.wallM) / 2,
     blocks = [
       // the cottage up to its eaves: the roof above is out of reach
@@ -764,14 +786,16 @@ export function groundsBlocks(groundAt: (x: number, z: number) => number): Range
         o.sizeM / 2,
         o.turnRad,
       ),
-      // the pit's wall, a little deeper below the ground than it shows, to meet a slope along it
-      rangeBox(
-        pitMid,
-        PIT.downM,
-        onRange(pitMid, PIT.downM) + PIT.heightM / 2 - PIT_SUNK_M,
-        (PIT.acrossToM - PIT.acrossFromM) / 2,
-        PIT.heightM / 2 + PIT_SUNK_M,
-        PIT.thickM / 2,
+      // the pit's wall, piece by piece as it is drawn, each a little deeper below the ground than it shows, to meet a slope
+      ...pit.middlesM.map(acrossM =>
+        rangeBox(
+          acrossM,
+          PIT.downM,
+          onRange(acrossM, PIT.downM) + PIT.heightM / 2 - PIT_SUNK_M,
+          pit.lengthM / 2,
+          PIT.heightM / 2 + PIT_SUNK_M,
+          PIT.thickM / 2,
+        ),
       ),
       // the woodpile and the bench: you walk round them
       rangeBox(
@@ -864,7 +888,7 @@ export function rangeRectCorners(r: RangeRect) {
 }
 
 /** a box's outline in the range's frame, about its middle (across, down), `w` across by `d` down (m) */
-/** how far the pit's wall runs below the ground at its middle, to meet a slope along it (m) */
+/** how far each piece of the pit's wall runs below the ground at its middle, to meet a slope along it (m) */
 const PIT_SUNK_M = 0.25;
 /** the thinnest a wall's outline is, thicker than some are drawn, so nothing slips through one between two frames (m) */
 const SOLID_WALL_MIN_M = 0.3;
