@@ -194,6 +194,7 @@ function quietDeps(hub: LoopbackHub, me: string, now: () => number): SessionDeps
     local: () => ({ x: -1, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
     carrier: () => null,
     drawnAt: () => {},
+    warn: () => {},
     remotes: { show: () => {}, remove: () => {} },
     cars: {
       cars: [],
