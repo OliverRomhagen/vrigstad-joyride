@@ -254,11 +254,13 @@ export class GunView {
   }
 
   // The gun's scale before the fit at `aimK`, still, at its steadiest kick and at steps between, each as the gun then
-  // stands: the smaller of the fits still and kicked, shrunk on until it holds at every step
+  // stands: the smaller of the fits still and kicked, shrunk on until it holds at every step. When no try holds, that
+  // first scale, as a gun shrunk that far that still fails would only be drawn small for nothing
   private fitStillAndKicked(camera: THREE.PerspectiveCamera, aimK: number): number {
-    let s = Math.min(this.fitScale(camera, aimK, 0), this.fitScale(camera, aimK, this.fitKickRad));
-    for (let i = 0; i < FIT_SHRINK_TRIES && !this.fitsEveryKick(camera, s, aimK); i++) s *= FIT_SHRINK_K;
-    return s;
+    const first = Math.min(this.fitScale(camera, aimK, 0), this.fitScale(camera, aimK, this.fitKickRad));
+    for (let i = 0, s = first; i <= FIT_SHRINK_TRIES; i++, s *= FIT_SHRINK_K)
+      if (this.fitsEveryKick(camera, s, aimK)) return s;
+    return first;
   }
 
   private fitsEveryKick(camera: THREE.PerspectiveCamera, s: number, aimK: number): boolean {
