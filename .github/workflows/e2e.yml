@@ -102,6 +102,8 @@ jobs:
         with:
           name: e2e-screenshots-${{ matrix.id }}
           path: test-results/
+          # A green multiplayer runner takes no screenshot (#2295): upload nothing, without a warning. The merge skips it.
+          if-no-files-found: ignore
           # As long as the merged artifact: when the merge fails, these are the only copy. delete-merged removes them when it works.
           retention-days: 14
 
