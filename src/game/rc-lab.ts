@@ -120,6 +120,8 @@ const STANDS_PER_ROW = 4,
  * another player's toy drawn on the same spot for a moment, before the two stands are settled
  */
 const AT_STAND_M = 1.5;
+/** a gun whose shots arrive at once, for where the mouse aims a plane with no guns: no lead and no drop (aimTarget) */
+const NO_GUN = { speedMs: Infinity };
 /** rad the camera comes down behind the plane per rad its aim climbs, flying with the mouse, so a climb looks up */
 const AIM_CAMERA_PITCH_PER_RAD = 0.6;
 /**
@@ -1121,6 +1123,34 @@ export class RcLab {
     if (this.now !== ToyKind.PLANE || !this.guns.length || this.plane.broken) return false;
     const p = this.planePose(alpha, turn);
     aimPoint(p, alongNose(p, this.plane.v, this.carry), this.guns[0].gun, out);
+    return true;
+  }
+
+  /**
+   * Where the mouse aims, flying with it, drawn this frame: where the guns' cross (aimMark) comes to once the plane's
+   * nose, or the helicopter's heading, has come round to the mouse's, so the cross settles on it. The toy turns after
+   * the mouse over a moment, and this shows where it is going. A plane without guns gets it too, at the distance their
+   * shots would meet, without their lead and drop. The pose it is turned by goes into `turn`. False while you don't fly
+   * with the mouse, or the toy is broken or a helicopter without guns.
+   */
+  aimTarget(alpha: number, out: { x: number; y: number; z: number }, turn: FlyerPose): boolean {
+    if (!this.aiming) return false;
+    if (this.now === ToyKind.HELI) {
+      if (!this.heliGuns.length || !this.heliWhole) return false;
+      const level = heliGunPose(this.heliPose(alpha, turn), this.heliAim, turn);
+      level.h = this.aimYaw;
+      this.carry.x = this.heli.vx;
+      this.carry.y = this.heli.vy;
+      this.carry.z = this.heli.vz;
+      aimPoint(level, this.carry, this.heliGuns[0].gun, out, HELI_GUNS);
+      return true;
+    }
+    if (this.plane.broken) return false;
+    const p = this.planePose(alpha, turn);
+    p.h = this.aimYaw;
+    p.pitch = this.aimPitch;
+    p.roll = 0;
+    aimPoint(p, alongNose(p, this.plane.v, this.carry), this.guns[0]?.gun ?? NO_GUN, out);
     return true;
   }
 

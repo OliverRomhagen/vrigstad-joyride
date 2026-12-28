@@ -227,6 +227,31 @@ describe('rc lab: flying with the mouse', () => {
     expect(Math.abs(lab.plane.h)).toBeLessThan(0.2);
   });
 
+  it('marks where the mouse aims at once, and the guns’ cross comes into the mark as the plane turns after it', () => {
+    const { lab } = flying(),
+      target = { x: 0, y: 0, z: 0 },
+      cross = { x: 0, y: 0, z: 0 },
+      turn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    lab.aimBy(-Math.PI / 2, 0); // from east to north
+    expect(lab.aimTarget(1, target, turn)).toBe(true);
+    expect(lab.plane.z - target.z).toBeGreaterThan(20); // north of the plane, still facing east
+    expect(turn.h).toBeCloseTo(0);
+    for (let i = 0; i < 60 * 4; i++) lab.step(DT, 0, 0, false);
+    lab.aimTarget(1, target, turn);
+    expect(lab.aimMark(1, cross, turn)).toBe(true); // the plane's guns, as it starts
+    expect(Math.hypot(cross.x - target.x, cross.y - target.y, cross.z - target.z)).toBeLessThan(2);
+    lab.press(); // the remote down
+    expect(lab.aimTarget(1, target, turn)).toBe(false);
+  });
+
+  it('marks no aim without the setting', () => {
+    const off = setup(false);
+    off.player.x = 0;
+    off.player.z = 1.6;
+    off.lab.press();
+    expect(off.lab.aimTarget(1, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 })).toBe(false);
+  });
+
   it('climbs where the mouse points up, and the camera comes down behind it to look up', () => {
     const { lab } = flying();
     const level = lab.camera?.pitch ?? 0;
