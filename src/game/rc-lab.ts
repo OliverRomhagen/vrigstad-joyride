@@ -347,7 +347,7 @@ export class RcLab {
   private aimYaw = 0; // where the mouse points the plane, flying with it: a heading (rad) and a climb, nose up positive (rad)
   private aimPitch = 0;
   // the throttle and the height over the ground (m) the mouse flew the plane at last step, which cap the climb it flies
-  // to (aimedPitch); flown by keys, none, so the aim's square stays on the nose
+  // to (aimedPitch); flown by keys, none, so the aim's square stays on the nose, up to the steepest climb the mouse aims
   private aimThrottle = 1;
   private aimHeightM = Infinity;
   private readonly stick: PlaneStick = { bank: 0, climb: 0, throttle: 0 };
