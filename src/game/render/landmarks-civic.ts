@@ -277,23 +277,24 @@ export function pizzeria(m: LandmarkModel) {
   for (const mass of [front, north, south])
     m.mass(mass, { wall: plaster, roof: '#75675a', trim: '#6f7577', plinth: null, overhangM: 0.06 });
 
-  // the steep sheet roof along a wall, from `s0` to `s1`: from `up` at the wall down to a lip `out` m from it
-  const sheet = (w: Wall, s0: number, s1: number, up: number, inM: number, out: number) => {
+  // the steep sheet roof along a wall, from `s0` to `s1`: from `up` at the wall down to a lip `out` m from it. It never
+  // reaches in past the wall: you stand on the low roof there
+  const sheet = (w: Wall, s0: number, s1: number, up: number, out: number) => {
     const ring = (d: number): Corner[] => [
       w.at(s0, y + 2.75 + d, out),
       w.at(s1, y + 2.75 + d, out),
-      w.at(s1, up + d, -inM),
-      w.at(s0, up + d, -inM),
+      w.at(s1, up + d, 0),
+      w.at(s0, up + d, 0),
     ];
     m.hull(seamed, ring(-0.1), ring(0));
     m.board(seamed, w, s0, s1, y + 2.5, y + 2.78, out + 0.04, out - 0.02);
-    for (let s = s0 + 0.6; s < s1; s += 0.6) m.beam('#747a7c', w.at(s, y + 2.76, out), w.at(s, up + 0.01, -inM), 0.04);
+    for (let s = s0 + 0.6; s < s1; s += 0.6) m.beam('#747a7c', w.at(s, y + 2.76, out), w.at(s, up + 0.01, 0), 0.04);
   };
   const west = m.wall(front, WEST),
     road = m.wall(hall, SOUTH);
-  sheet(west, 4.6, 22.9, top, 0.6, 1.3);
-  sheet(road, 2.8, 8, top, 0.6, 0.9);
-  sheet(road, 8, 23.2, h + 3.6, 0, 0.9);
+  sheet(west, 4.6, 22.9, top, 1.3);
+  sheet(road, 2.8, 8, top, 0.9);
+  sheet(road, 8, 23.2, h + 3.6, 0.9);
 
   // the front under it: red boards with a row of windows, narrow and wide by turns, and brown doors
   m.board(red, west, 4.6, 22.9, y - 1.5, y + 2.7, 0.03);

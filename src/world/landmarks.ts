@@ -123,7 +123,24 @@ export const CHURCH_LANTERNS = [
 /** how high the middle of a lantern's glass is over the ground (m), and how its light falls: a soft pool round the post */
 export const CHURCH_LANTERN_M = 2.92;
 const LANTERN_CONE_DEG = 120,
-  LANTERN_RANGE_M = 9;
+  LANTERN_RANGE_M = 9,
+  BOLLARD_RANGE_M = 4;
+/** The knee-high lamps by the school's path, and the lamps on the foundry's lawn, in their frames. */
+export const SCHOOL_BOLLARDS = [
+  { u: 12.6, v: 46 },
+  { u: 18, v: 46.6 },
+  { u: 12.9, v: 51 },
+  { u: 17.5, v: 51 },
+] as const;
+export const FOUNDRY_LAMPS = [
+  { u: -7, v: 18 },
+  { u: -7, v: 36 },
+  { u: -7, v: 64 },
+] as const;
+/** how high the middle of each one's glass is over the ground (m) */
+export const BOLLARD_LAMP_M = 0.935,
+  FOUNDRY_LAMP_M = 3.175;
+
 /** The church (Scholander, 1865): the tower stands at the nave's north end, the chancel at its south. */
 export const CHURCH = landmark({
   at: [
@@ -1040,7 +1057,7 @@ export const PLANING_WORKS = landmark({
   angle: 0.2133,
   main: 'core',
   masses: {
-    west: box(0, 35.6, 17.1, 33.3, 5.8, GABLE, 1.5),
+    west: box(0, 37.4, 17.1, 33.3, 5.8, GABLE, 1.5),
     core: box(35.4, 70.5, 18, 33.5, 5.4, GABLE, 1.6),
     north: box(49, 70.5, 0.1, 18.2, 5.8, GABLE, 1.3),
     tin: box(37.8, 49.2, 0, 14.6, 4, GABLE, 1.2),
@@ -1235,23 +1252,31 @@ export function landmarkSteps(
   };
 }
 
-/** The light in the church's lanterns, as more of the street's lamps (furniture/placement.ts `lampEmitters`). */
-export const lanternLamps = () =>
-  CHURCH_LANTERNS.map(({ u, v }, i) => {
-    const { x, z } = landmarkPoint(CHURCH, u, v);
-    return {
-      id: `church-lantern:${i}`,
-      x,
-      y: CHURCH_LANTERN_M + HALO_DROP_M, // its halo belongs in the glass, not under it
-      z,
-      footX: x,
-      footZ: z,
-      direction: [0, -1, 0] as const,
-      coneDeg: LANTERN_CONE_DEG,
-      rangeM: LANTERN_RANGE_M,
-      poolAcrossM: lampPoolAcrossM({ coneDeg: LANTERN_CONE_DEG, y: CHURCH_LANTERN_M, rangeM: LANTERN_RANGE_M }),
-    };
-  });
+const landmarkLampGroups = () => [
+  { name: 'church-lantern', l: CHURCH, at: CHURCH_LANTERNS, y: CHURCH_LANTERN_M, rangeM: LANTERN_RANGE_M },
+  { name: 'school-bollard', l: SCHOOL, at: SCHOOL_BOLLARDS, y: BOLLARD_LAMP_M, rangeM: BOLLARD_RANGE_M },
+  { name: 'foundry-lamp', l: FOUNDRY, at: FOUNDRY_LAMPS, y: FOUNDRY_LAMP_M, rangeM: LANTERN_RANGE_M },
+];
+
+/** The light in the landmarks' own lamps, as more of the street's lamps (furniture/placement.ts `lampEmitters`). */
+export const landmarkLamps = () =>
+  landmarkLampGroups().flatMap(({ name, l, at, y, rangeM }) =>
+    at.map(({ u, v }, i) => {
+      const { x, z } = landmarkPoint(l, u, v);
+      return {
+        id: `${name}:${i}`,
+        x,
+        y: y + HALO_DROP_M, // its halo belongs in the glass, not under it
+        z,
+        footX: x,
+        footZ: z,
+        direction: [0, -1, 0] as const,
+        coneDeg: LANTERN_CONE_DEG,
+        rangeM,
+        poolAcrossM: lampPoolAcrossM({ coneDeg: LANTERN_CONE_DEG, y, rangeM }),
+      };
+    }),
+  );
 
 /** The buildings of `data.b` that are part of a landmark, by index. */
 export function landmarksByBuilding(buildings: readonly Building[]) {
