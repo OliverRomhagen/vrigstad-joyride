@@ -57,7 +57,8 @@ export interface FurnitureInput {
   /** collide pushes the given point out of a building and says whether it touched one; placement only passes copies */
   buildings: {
     readonly footprints: readonly { x0: number; x1: number; z0: number; z1: number }[];
-    readonly grid: ReadonlyMap<string, readonly number[]>;
+    /** the footprints filed in lookup cell (gx, gz), as BuildingIndex.cellAt gives them */
+    cellAt(gx: number, gz: number): readonly number[] | undefined;
     collide(o: { x: number; z: number }, r: number): boolean;
   };
   water: { inWater(x: number, z: number): boolean };
@@ -426,7 +427,7 @@ export class Placer {
   /** How many buildings stand within FRONTAGE_REACH_M of road ri on each side, scanning the cells along each segment. */
   private frontage(ri: number) {
     const road = this.input.roads.lines[ri];
-    const { footprints, grid } = this.input.buildings;
+    const { footprints } = this.input.buildings;
     const near = new Set<number>();
     for (let i = 1; i < road.p.length; i++) {
       const [ax, az] = road.p[i - 1];
@@ -441,7 +442,7 @@ export class Placer {
           gz <= Math.floor((Math.max(az, bz) + FRONTAGE_REACH_M) / BUILDING_CELL_M);
           gz++
         )
-          for (const bi of grid.get(gx + ',' + gz) ?? []) near.add(bi);
+          for (const bi of this.input.buildings.cellAt(gx, gz) ?? []) near.add(bi);
     }
     let left = 0;
     let right = 0;

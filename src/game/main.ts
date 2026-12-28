@@ -13,19 +13,19 @@ import { PedestrianMeshes } from './render/pedestrian-meshes';
 import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
 import { connyParts } from './render/conny-body';
-import { KID_SCALE, lillebrorParts } from './render/lillebror-body';
-import { buildGunsAhead, GunsInHand } from './render/gun-models';
+import { lillebrorParts } from './render/lillebror-body';
+import { buildGunsAhead, GunBoxes, GunsInHand } from './render/gun-models';
 import { GunView } from './render/gun-view';
 import { WeaponTable } from './render/weapon-table';
-import { kaparenParts, tystaToraInHand } from './render/kaparen-body';
+import { kaparenParts, tystaToraInHand, tystaToraInView } from './render/kaparen-body';
 import { WEAPONS, WeaponId } from './sim/shots';
 import { AmmoId } from './sim/ammo';
 import { startOnCanvas, type WebGPUStart } from './render/webgpu-renderer';
 import { screenInk } from './render/ink-pass';
 import { FilmGrade } from './render/film-grade';
 import { filmLookOf } from './sim/film-grade';
-import { forceWebGL2, GpuBackend } from './render/gpu-backend';
-import { noteDeviceLost, searchAfterLoss } from './render/device-loss';
+import { forceWebGL2, GPU_PARAM, GpuBackend } from './render/gpu-backend';
+import { reloadAfterLoss, searchAfterLoss } from './render/device-loss';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
 import { PuffPool } from './render/puffs';
@@ -214,7 +214,6 @@ import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
-import { RendererKind } from './sim/renderer-kind';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
 import { type FootMoves, HOME, HOP, standAt } from './player';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
@@ -298,7 +297,8 @@ import { registerPerfCommands } from './sim/perf-commands';
 import { countOf, give, handsLine, hold, Items, registerInventoryCommands, stowForCar, take } from './sim/inventory';
 import { stowUnlessWeapon } from './sim/loadout';
 import { inFrontOf, type Pickup, pickupInReach } from './sim/pickups';
-import { PAVILION } from './sim/shooting-range';
+import { withRangeHills } from './sim/range-hills';
+import { clearOfRange, PAVILION, rangeDriveways, rangeSolids, withPathRoundRange } from './sim/shooting-range';
 import { WEAPON_TABLE } from './sim/weapon-table';
 import { SHOVEL, SHOVEL_PICKUP } from './sim/shovel';
 import { heldModel, PickupProps } from './render/pickup-props';
@@ -323,7 +323,7 @@ import { SunStreaks } from './render/sun-streaks';
 // the optional fields are absent from the JSON's inferred type when the snapshot has none, so read it as WorldData
 const unedited = withLandmarks(withShopsCut(data as unknown as WorldData));   // the builder's keys and previews start from it (#779)
 const { data: editedWorld, unmatched: unmatchedEdits, addedKeys } = withBuildingEdits(unedited);
-const { data: D, stations: petrolStations } = withForecourts(editedWorld);   // the petrol stations (#798, src/world/petrol-stations.ts), their forecourts among the car parks
+const { data: D, stations: petrolStations } = withForecourts(withPathRoundRange(editedWorld));   // the petrol stations (#798, src/world/petrol-stations.ts), their forecourts among the car parks; the footpath across the shooting range led round it (src/game/sim/shooting-range.ts)
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 // every id asked for is in the game's page
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -368,7 +368,7 @@ setup.begin(LoadPartId.HEIGHTS);
 // the water bodies read the uncut ground for their levels; everything else stands on the cut one (src/world/water-shapes.ts)
 // the world's queries are bound once, so the code below calls them as plain functions
 const waterT0 = performance.now(), baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround);
-const heightfield = new Heightfield(D, { cut: waterBodies }), hAt = heightfield.heightAt.bind(heightfield);
+const heightfield = new Heightfield(D, { cut: withRangeHills(waterBodies) }), hAt = heightfield.heightAt.bind(heightfield);   // the water carved in, the shooting range's banks heaped up (src/game/sim/range-hills.ts)
 // the mapped bridges (#238): their decks follow the ground before the channels are cut, so they span them at the
 // approaches' height; they are the ground within their footprints, carry the road ribbons, and keep reeds out from under them
 const bridges = new BridgeIndex(D, baseGround, heightfield);
@@ -417,15 +417,10 @@ else if (dprParam !== null && forcedPixelRatio === null) console.warn(`?dpr= nee
 // the ratio both renderers draw at; antialias is fixed when a renderer is made, so either decides it from this too,
 // a forced one included, so a measurement at ?dpr=2 costs what a player's 2× screen does
 const drawPixelRatio = forcedPixelRatio ?? pixelRatio(coarse, devicePixelRatio);
-// three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback; a WebGLRenderer if it can't start, until #876
-// retires that too. It stands in for a WebGLRenderer: every call the game makes on one, it has too, but for the two
-// capabilities read below and renderer.info, which come from gpu instead
-let gpu: WebGPUStart | null = null;
 // Start isn't wired until the end of this setup. A tap on Start while the game was loading is kept, and starts the
 // game once it can (#870)
 let startTap: MouseEvent | null = null;
 const keepStartTap = (e: MouseEvent) => { startTap = e; loadingView.keepStart(); };
-// A start that fails hands back a fresh canvas for the WebGLRenderer made in its place (startOnCanvas says why)
 $('go').addEventListener('click', keepStartTap);
 // ?lab=multiplayer&net=relay: what joining tells the relay shows above Start before this code keeps any tap, so a tap kept from here on was made with it in view (net/start.ts takes the line over, and joins only after Start)
 const relayJoin = lab.on('multiplayer') && new URLSearchParams(location.search).get(NetParam.NET) === Connector.RELAY;
@@ -445,29 +440,29 @@ const forcedWebGL2 = settings.get(SETTINGS.FORCE_WEBGL2);
 const gpuSearch = forcedWebGL2 ? forceWebGL2(location.search) : searchAfterLoss(location.search, tabStore);
 if (gpuSearch !== location.search && !forcedWebGL2) console.warn('WebGPU renderer lost its device twice: this tab draws on WebGL 2 until it is closed');
 await step(LoadPartId.RENDERER);
-({ gpu, canvas } = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio)));
-let renderer: THREE.WebGLRenderer;
-try { renderer = gpu ? gpu.renderer as unknown as THREE.WebGLRenderer : new THREE.WebGLRenderer({ canvas, antialias: wantsMsaa(drawPixelRatio) }); }
-catch { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
-const drawnWith = gpu ? gpu.backend : RendererKind.WEBGL;   // shown by the dev overlay and the pause menu's About
+// three's WebGPURenderer (#876), on WebGPU or its WebGL 2 fallback: a start that hangs is tried again on WebGL 2, on a
+// fresh canvas (startOnCanvas says why), and where that fails too the page can't draw
+let started = await startOnCanvas(canvas, gpuSearch, wantsMsaa(drawPixelRatio));
+// the saved Force WebGL 2 setting can't be turned off from the fail screen, which covers the menu: where WebGL 2 fails with it on, WebGPU gets its try,
+// unless this tab already lost two WebGPU devices, which would only reload the page again and again, or the address itself asks for WebGL 2 (?gpu=webgl2),
+// which would only start it again; a rescue that hangs isn't tried on WebGL 2 a second time (#2498)
+if (!started.gpu && forcedWebGL2 && searchAfterLoss(location.search, tabStore) === location.search && loadingQs.get(GPU_PARAM) !== GpuBackend.WEBGL2) started = await startOnCanvas(started.canvas, location.search, wantsMsaa(drawPixelRatio), { retryOnWebGL2: false });
+canvas = started.canvas;
+if (!started.gpu) { $('fail').hidden = false; $('ui').hidden = true; $('intro').hidden = true; return; }
+const gpu: WebGPUStart = started.gpu;
+// typed as a WebGLRenderer, which it stands in for: every call the game makes on one, it has too, but for the two
+// capabilities read below and renderer.info, which come from gpu instead
+const renderer = gpu.renderer as unknown as THREE.WebGLRenderer;
+const drawnWith = gpu.backend;   // shown by the dev overlay and the pause menu's About
 // a phone can drop the WebGL context when the app is in the background (#69): without this the canvas freezes black.
 // preventDefault is what lets the browser restore it; the game's GPU resources are many, so a restore reloads the page.
 // The 'lost' class hides all else in #stage, so a menu that opens later (Esc) can't cover the message
 const showGraphicsLost = () => { $('fail').textContent = 'The graphics were interrupted. Waiting for them to come back…'; $('fail').hidden = false; $('stage').classList.add('lost'); };
-canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); showGraphicsLost(); });
-canvas.addEventListener('webglcontextrestored', () => location.reload());
-// WebGPU loses its device instead, which three reports through onDeviceLost (its own handler stops the drawing), and
-// a lost device never comes back: the page reloads once it's in view again. Only on WebGPU: on the WebGL 2 fallback
-// three reports a lost context here too, and that one waits for its restore above. A device lost twice in a row would
-// reload for ever, so the tab then starts on WebGL 2 (src/game/render/device-loss.ts)
-if (gpu?.backend === GpuBackend.WEBGPU) {
-  const r = gpu.renderer, stopDrawing = r.onDeviceLost.bind(r);
-  const reloadInView = () => { if (document.visibilityState === 'visible') location.reload(); };
-  r.onDeviceLost = info => { stopDrawing(info); showGraphicsLost(); noteDeviceLost(tabStore, Date.now()); document.addEventListener('visibilitychange', reloadInView); reloadInView(); };
-}
+// a lost WebGPU device never comes back, so the page reloads once it's in view, and a second loss soon after keeps the tab on WebGL 2 (src/game/render/device-loss.ts)
+reloadAfterLoss(canvas, gpu, showGraphicsLost, tabStore);
 setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
-const maxAnisotropy = gpu ? gpu.maxAnisotropy : renderer.capabilities.getMaxAnisotropy();
+const maxAnisotropy = gpu.maxAnisotropy;
 
 // the Rapier car's drive, in the shared world, once its code and the world have loaded (?lab=rapier-drive)
 let rapierDrive: RapierDrive | null = null;
@@ -529,7 +524,7 @@ settings.watch(SETTINGS.CLOCK_RUNS, on => { if (settings.get(SETTINGS.SWEDISH_TI
 
 await step(LoadPartId.GROUND_TEXTURE);
 // ---------- ground texture (also feeds the minimap: src/game/render/ground-texture.ts) ----------
-const ground = new GroundTexture(D, { coarse, maxTextureSize: gpu ? gpu.maxTextureSize : renderer.capabilities.maxTextureSize, maxAnisotropy, shore });
+const ground = new GroundTexture(D, { coarse, maxTextureSize: gpu.maxTextureSize, maxAnisotropy, shore });
 const { canvas: tex2d, texture, K, Px, Pz } = ground;
 
 // ---------- terrain (its mesh, and the roads', buildings', streetscape's and trees': src/game/render/world-meshes.ts) ----------
@@ -600,7 +595,8 @@ const signedBuildings = new Set((D.poi ?? []).flatMap(p => (p.b === undefined ? 
 await step(LoadPartId.STREETS);
 // ---------- trees: spruces and birches, each with its own shade, size and lean ----------
 const TREE_M2_PER_TRY = 110, TREE_ROAD_CLEARANCE_M = 2.5;   // one try at a tree per this much of a wood's bounding box; no trunk closer to a road's edge
-const forestSpots = treeSpots(D, rnd, { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.8, roads, roadClearanceM: TREE_ROAD_CLEARANCE_M });
+// the shooting range's clearing and its cart track are cut out of the forest (src/game/sim/shooting-range.ts), after the rolls, so the rest of the world's stay put
+const forestSpots = clearOfRange(treeSpots(D, rnd, { squareMetresPerTry: TREE_M2_PER_TRY, minScale: 0.7, scaleSpread: 0.8, roads, roadClearanceM: TREE_ROAD_CLEARANCE_M }));
 
 // ---------- streetscape: curbs, pavements, verges, crossings and parking from OSM, rules where OSM says nothing (#187) ----------
 const DEBUG_PARAM = new URLSearchParams(location.search).get('debug');   // one view or several: ?debug=fps,coords (src/game/debug-view.ts)
@@ -740,14 +736,14 @@ const shake = cameraRig.shake;
 // the ISO 800 grain (src/game/presentation/) runs faster while the camera moves; it compares with the camera last frame
 const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
 // the driver's view (#473): V in a car, or zooming in past the closest camera, puts the camera in the driver's seat, after the rig has placed it
-const cockpit = new Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: gpu ? gpu.clipGroup : null, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color), modelCab: c => { const d = vehicleVisuals.definition(c); return d && 'cab' in d ? d.cab : undefined; } });
+const cockpit = new Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: gpu.clipGroup, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color), modelCab: c => { const d = vehicleVisuals.definition(c); return d && 'cab' in d ? d.cab : undefined; } });
 // getting into a car and out of it, drawn: the driver's door swings and your body climbs through it (#548); not the bike, which has its own, nor the tractor's high cab
 const carEntry = new CarEntry({ person: () => player.mesh, driven: () => (game.inCar && game.pcar && !game.pcar.T.twoWheel && game.pcar.type !== 'traktor' ? meshed(game.pcar) : null), steppedOutOf: () => (game.lastCar ? meshed(game.lastCar) : null), body: c => cockpit.bodyOf(c), cabin: (c, body) => cockpit.cabinOf(c, body), widthM: c => (vehicleVisuals.visibleModel(c) ? vehicleVisuals.definition(c)?.width : undefined) ?? c.T.widthM, fitKey: (c, body) => (body === c.body ? 'box:' + c.type : (vehicleVisuals.definition(c)?.id ?? c.type)), driverView: () => cockpit.inside || cockpit.viewOn, calm: () => calmMotion.matches });
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); return; } // the editor camera is the builder's (build-mode.ts), not the player's
-  cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped, gunInHand, pickadoll.gunKickRad);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
+  cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped, gunInHand, pickadoll.gunKickRad, pickadoll.aimShare);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
   houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
   gardens.draw?.update(camera.position.x, camera.position.z);   // the ones near you
   vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail
@@ -768,7 +764,7 @@ const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse
   get outOfReach() { return !!places.inside || game.titleCardT > 0; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll.stepStumbles(dt); if (game.inCar) melee?.stop(); else melee?.step(dt); };   // the weapons' stumbles move on the crowd's steps (declared at the end)
-const crowdInstances = gpu ? new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts }) : null;   // the crowd as instances (#859), with the WebGPU renderer only: its ink pass outlines them, while the plain WebGLRenderer's per-mesh ink lines can't follow instances, so there everyone keeps a model of their own
+const crowdInstances = new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts });   // the crowd as instances (#859), which the ink pass outlines
 const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, instanced: crowdInstances }); // drawn once a frame, between the crowd's steps
 
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
@@ -891,7 +887,7 @@ let plotsBuilt = false;
 function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   const t0 = performance.now(), layout = plots.layout;
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
-  const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: [...layout.flatMap(p => (p.driveway ? [p.driveway] : [])), ...petrolStations.map(wayIn), ...landmarkWaysIn()], inWater });
+  const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: [...layout.flatMap(p => (p.driveway ? [p.driveway] : [])), ...petrolStations.map(wayIn), ...rangeDriveways(D.r), ...landmarkWaysIn()], inWater });   // the range's way in from Åkarevägen crosses the estate's edge
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
   plots.runs.push(...fieldBoundaries({ data: D, roads, buildings, plots: layout, runs: plots.runs, inWater, standing: [...furnitureExclusions(places.list), ...furniture.layout.placements.map(({ x, z, kind }) => ({ x, z, r: Math.max(FURNITURE[kind].widthM, FURNITURE[kind].depthM) / 2 }))] }));   // the stone walls and roundpole fences along the fields (#305)
   const fences = new PlotBoundaries(plots.runs, { groundAt, wallNearM: coarse ? WALL_NEAR_COARSE_M : WALL_NEAR_M }); scene.add(...fences.meshes); plots.draw = fences;
@@ -986,7 +982,7 @@ await step(LoadPartId.FINISHING);
 // every cell it touches, so each is counted once, by its index
 const HOUSES_FOR_VILLAGE = 3, _housesNear = new Set<number>();
 const houseNear = (x: number, z: number) => { const cx = Math.floor(x / BUILDING_CELL_M), cz = Math.floor(z / BUILDING_CELL_M); _housesNear.clear();
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of buildings.grid.get(cx + i + ',' + (cz + j)) ?? []) _housesNear.add(b); return _housesNear.size >= HOUSES_FOR_VILLAGE; };
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of buildings.cellAt(cx + i, cz + j) ?? []) _housesNear.add(b); return _housesNear.size >= HOUSES_FOR_VILLAGE; };
 const moose = new MooseHerd({ inWater, nearestRoad: (x, z, out) => roads.nearestRoad(x, z, out), collide, nearHouse: houseNear, bounds: BOUNDS, coarse, cars,
   hit: (m, car) => { const c = car as Car, impact = Math.abs(c.v) * (1 - MOOSE_HIT_KEEP), cracks = crackLevel(c.dmg); crashes.crash(c, null, impact); impactSound.crash(c, null, impact, m, crackLevel(c.dmg) > cracks); c.v *= MOOSE_HIT_KEEP; } });   // a moose hit is a crash by the speed it takes off the car, as a snapped tree's, heard where it stood, then a hard slowdown
 const mooseMesh = new MooseMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, herd: moose });
@@ -1446,7 +1442,7 @@ const loop: GameLoop = new GameLoop({ get remote() { return rc; }, $, renderer, 
   stepDay, passPausedTime, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { markMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); signMeshes?.update(dark); stationMeshes.update(dark); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carNeon.update(cars, dark, T, game.clockS, inGarage() ? meshed(garage.car!) : null); carHeadlight.update(game.inCar && game.pcar ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => { gateways.update(); prompt.update(); }, drawHealth,
-  perf, timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu ? gpu.info : renderer.info); }, showPaused: () => debugOverlay?.pause(gpu ? gpu.info : renderer.info) });
+  perf, timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu.info); }, showPaused: () => debugOverlay?.pause(gpu.info) });
 const LIMITED_FPS = 30;   // what Limit to 30 fps holds the game to
 loop.capFps = settings.get(SETTINGS.LIMIT_FPS) ? LIMITED_FPS : 0;
 settings.watch(SETTINGS.LIMIT_FPS, on => { loop.capFps = on ? LIMITED_FPS : 0; });
@@ -1486,12 +1482,11 @@ installCaptureHook({ THREE, renderer, camera, game, view, player, cameraTarget: 
   followCamera: () => { houses.frames?.update(camera.position.x, camera.position.z); gardens.draw?.update(camera.position.x, camera.position.z); } }, location.search);
 // ---------- film grade: ?grade=chrome|negative|gold|portrait colours the finished picture like a film stock (#140, src/game/render/film-grade.ts); without it nothing is made and the frame is drawn as ever ----------
 const filmLook = filmLookOf(dayQs.get('grade'));
-const filmGrade = filmLook && gpu ? new FilmGrade(gpu.renderer, filmLook, gpu) : null;
-if (filmLook && !gpu) console.warn('Film grade: this browser draws with the plain WebGL renderer, which has no pass to grade in');
+const filmGrade = filmLook ? new FilmGrade(gpu.renderer, filmLook, gpu) : null;
 // the world is drawn cel-shaded (#206), from the first frame, unless the player turned it off; outlines switch live
 if (celShaded) {
-  // the ink in one pass over the screen (ink-pass.ts, #1027); the plain WebGLRenderer, drawn when the WebGPU renderer can't start, keeps the lines on every mesh
-  const makeInk: MakeScreenInk | undefined = gpu ? (s, c) => screenInk(gpu.renderer, s, c, { coarse, mapping: gpu.mapping, overlays: sunStreaks ? [sunStreaks.quad] : [], grade: filmGrade?.grade, softwareGpu: gpu.softwareGpu, backend: gpu.backend }) : undefined;
+  // the ink in one pass over the screen (ink-pass.ts, #1027)
+  const makeInk: MakeScreenInk = (s, c) => screenInk(gpu.renderer, s, c, { coarse, mapping: gpu.mapping, overlays: sunStreaks ? [sunStreaks.quad] : [], grade: filmGrade?.grade, softwareGpu: gpu.softwareGpu, backend: gpu.backend });
   const toonStyle = new ToonStyle(filmGrade ?? renderer, { coarse, screenInk: makeInk, lap: section => loop.lap(section) });
   toonStyle.ink = settings.get(SETTINGS.OUTLINES);
   settings.watch(SETTINGS.OUTLINES, on => { toonStyle.ink = on; loop.redraw(); });   // switched in the pause menu: show it there
@@ -1509,6 +1504,7 @@ const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, sim
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
+  for (const p of rangeSolids()) buildings.addSolid(p);   // the shooting range's pavilion walls, bench, cottage and the rest, once they are drawn (src/game/sim/shooting-range.ts)
   // the Rapier car drives in this same world (?lab=rapier-drive): chained off its readiness; if it failed, the car stays on drive()
   if (lab.on('rapier-drive'))
     Promise.all([labLoad(import('./rapier-drive')), loadRapier()])   // the Rapier the shared world loaded, not a second copy
@@ -1534,8 +1530,10 @@ const GUN_BUILD_WAIT_MS = 1000;   // the longest a gun's build waits for an idle
 // their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
 const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: GUN_BUILD_WAIT_MS }); else setTimeout(next, GUN_BUILD_WAIT_MS); };   // Safari has no idle callback: a gun every second, while the Start menu is up
 if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
-// in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts)
-const gunView = new GunView(scene, new GunsInHand(false));   // casts no shadow: your body's gun does
+// in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts):
+// its model, the box for a weapon with none, and Kaparen's own Tysta Tora. None casts a shadow: your body's gun does
+const fpGuns = new GunsInHand(false), fpBoxes = new GunBoxes(), fpRifle = ownRifle && tystaToraInView();
+const gunView = new GunView(scene, w => (ownRifle && fpRifle && w === ownRifle.weapon ? fpRifle : (fpGuns.look(w) ?? fpBoxes.look(w))));
 let gunInHand: WeaponId | null = null;   // the weapon out in your hand, as the weapons last asked for its look
 const gunLook = (weapon: WeaponId | null) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon) : null; };
 // ---------- melee (lab melee, #2185) ----------
@@ -1548,8 +1546,8 @@ if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee(
 // the weapons' sounds (src/game/audio/weapon-sound.ts); an RC helicopter's missiles' motors are let go under the pause menu, where nothing steps them
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
 if (lab.on('rc')) loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the rc lab's missiles burn
-const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, bodySizeK: lillebrorBody ? KID_SCALE : 1, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: weaponSound,
+const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, get bodySizeK() { return lillebrorBody ? (lillebror?.sizeK ?? 1) : 1; }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: weaponSound,
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, weapon): boolean => gallery.hit(i, x, y, z, weapon) });
@@ -1696,7 +1694,7 @@ tendKiosk();
 loop.addStepUpdate(tendKiosk);   // on the game's steps: the shutter stands still while paused
 loop.addStepUpdate(dt => kioskKeeper.watch(game.inCar && game.pcar ? game.pcar : player, dt));   // by day she turns to look at you as you pass the hatch
 // the WebGPU renderer: the sky's and the water's TSL ports in, and what can't be drawn yet out, before the first frame
-if (gpu) try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights, [litWindows, windowSpill]); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
+try { const hidden = gpu.port(scene, skyDome, waterLook.materials, sunStreaks, streetLights, [litWindows, windowSpill]); console.info(`WebGPU renderer draws on ${gpu.backend}${gpu.softwareGpu ? ' in software' : ''}${hidden.length ? `; not drawn: ${hidden.join(', ')}` : ''}`); } catch (err) { console.warn('WebGPU renderer could not port the scene', err); }
 // the engine of the car you drive follows it every frame, and is quiet under the pause menu (src/game/audio/engine-sound.ts)
 const engineSound = new EngineSound(sounds, mixer, groundAt, () => performance.now() / 1000);
 // The camera is the ears: a sound with a place is heard from its side of it, quieter with distance. ?place=off plays
@@ -1794,7 +1792,7 @@ loop.start();
 setup.finish();   // Start is ready
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, loader, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get pedestrians() { return crowd.npcs.length; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gallery() { return gallery.state; }, get rc() { return rc ? { ...rc.report, stand: rc.stand, others: rcOthers?.report ?? null } : null; }, get gateway() { return { near: gateways.near()?.gateway.id ?? null, on: gateways.on }; }, get rings() { return rings?.report ?? null; }, get heist() { return heist?.hookState ?? null; }, get knallen() { return knallenLab?.report ?? null; }, get crews() { return crews?.report ?? null; }, get bassBoxSeat() { return crews ? { near: !!crews.boxNear(), on: crews.onBox, fired: crews.yourFired, mode: crews.yourMode, shots: crews.yourShots } : null; }, character, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, get standIn() { return standIn?.standingIn ?? null; }, webgpu: gpu ? gpu.backend : null, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, sirens: sirenSound.state, honking: hornSound.isHonking, ownEngine: engineSound.isPlaying, music: music.state, placedMusic: placedMusic.state, bassBoxes: bassBoxes.count }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get catWand() { const w = colony.wand; return w ? { catches: w.catches, pouncing: !!w.landing, catM: Math.hypot(w.cat.x - player.x, w.cat.z - player.z) } : null; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+installTestHook({ game, view, player, loader, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get pedestrians() { return crowd.npcs.length; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gallery() { return gallery.state; }, get rc() { return rc ? { ...rc.report, stand: rc.stand, others: rcOthers?.report ?? null } : null; }, get gateway() { return { near: gateways.near()?.gateway.id ?? null, on: gateways.on }; }, get rings() { return rings?.report ?? null; }, get heist() { return heist?.hookState ?? null; }, get knallen() { return knallenLab?.report ?? null; }, get crews() { return crews?.report ?? null; }, get bassBoxSeat() { return crews ? { near: !!crews.boxNear(), on: crews.onBox, fired: crews.yourFired, mode: crews.yourMode, shots: crews.yourShots } : null; }, character, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, get standIn() { return standIn?.standingIn ?? null; }, webgpu: gpu.backend, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, sirens: sirenSound.state, honking: hornSound.isHonking, ownEngine: engineSound.isPlaying, music: music.state, placedMusic: placedMusic.state, bassBoxes: bassBoxes.count }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get catWand() { const w = colony.wand; return w ? { catches: w.catches, pouncing: !!w.landing, catM: Math.hypot(w.cat.x - player.x, w.cat.z - player.z) } : null; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
   vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, gardens, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
   get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; }, owner: yardOwner.owner }, get moose() { return moose.moose; }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, get signsLit() { return !!signMeshes?.lit; }, get stationsLit() { return stationMeshes.lit; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks, filmGrade });
 // ---------- a Start tap kept while loading starts the game, last: a link's console lines (runLinkLines) may name any part of the setup above, the lab experiments' included, which don't exist before their lines have run ----------

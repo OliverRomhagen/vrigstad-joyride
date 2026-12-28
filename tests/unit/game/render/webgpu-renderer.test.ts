@@ -9,6 +9,7 @@ import { SunStreaks } from '#game/render/sun-streaks';
 import {
   holdOutputOff,
   isSoftwareGpu,
+  keepDeviceLoss,
   portMeshes,
   portScene,
   startOnCanvas,
@@ -326,20 +327,50 @@ describe('startOnCanvas', () => {
   it('keeps the canvas when the renderer starts', async () => {
     const { canvas, replaceWith } = stubCanvas();
     const gpu = {} as WebGPUStart;
-    expect(await startOnCanvas(canvas, '', true, async () => gpu)).toEqual({ gpu, canvas });
+    expect(await startOnCanvas(canvas, '', true, { start: async () => gpu })).toEqual({ gpu, canvas });
     expect(replaceWith).not.toHaveBeenCalled();
   });
 
-  it("warns and puts a fresh canvas in the old one's place when the renderer cannot start", async () => {
+  it("starts again on WebGL 2, on a fresh canvas in the old one's place, when the first start fails", async () => {
     const { canvas, fresh, replaceWith } = stubCanvas();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const result = await startOnCanvas(canvas, '', true, async () => {
-      throw new Error('no adapter');
+    const gpu = {} as WebGPUStart;
+    const starts: [HTMLCanvasElement, string][] = [];
+    const result = await startOnCanvas(canvas, '?at=1,2', true, {
+      start: async (on, search) => {
+        starts.push([on, search]);
+        if (starts.length === 1) throw new Error('no adapter');
+        return gpu;
+      },
     });
-    expect(result.gpu).toBeNull();
-    expect(result.canvas).toBe(fresh);
+    expect(result).toEqual({ gpu, canvas: fresh });
+    expect(starts).toEqual([
+      [canvas, '?at=1,2'],
+      [fresh, '?at=1%2C2&gpu=webgl2'],
+    ]);
     expect(replaceWith).toHaveBeenCalledWith(fresh);
-    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it('gives up, on a fresh canvas, when WebGL 2 cannot start either', async () => {
+    const { canvas, fresh } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const start = vi.fn(async () => {
+      throw new Error('no context');
+    });
+    expect(await startOnCanvas(canvas, '', true, { start })).toEqual({ gpu: null, canvas: fresh });
+    expect(start).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  it('tries no second time when the start was already forced onto WebGL 2', async () => {
+    const { canvas, fresh } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const start = vi.fn(async () => {
+      throw new Error('no context');
+    });
+    expect(await startOnCanvas(canvas, '?gpu=webgl2', true, { start })).toEqual({ gpu: null, canvas: fresh });
+    expect(start).toHaveBeenCalledOnce();
     warn.mockRestore();
   });
 
@@ -354,13 +385,86 @@ describe('startOnCanvas', () => {
     const late = new Promise<WebGPUStart>(resolve => {
       finish = resolve;
     });
-    const result = await startOnCanvas(canvas, '', true, () => late, 10);
+    const result = await startOnCanvas(canvas, '?gpu=webgl2', true, { start: () => late, timeoutMs: 10 });
     expect(result).toEqual({ gpu: null, canvas: fresh });
     finish({ renderer: { dispose } } as unknown as WebGPUStart);
     await late;
     await new Promise(resolve => setTimeout(resolve, 0)); // the then()s that free it
     expect(dispose).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+
+  it('starts again on WebGL 2, on a fresh canvas, when the first start hangs, and frees the late one', async () => {
+    const { canvas, fresh, replaceWith } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const dispose = vi.fn();
+    let finish = (_gpu: WebGPUStart) => {};
+    const late = new Promise<WebGPUStart>(resolve => {
+      finish = resolve;
+    });
+    const gpu = {} as WebGPUStart;
+    const starts: [HTMLCanvasElement, string][] = [];
+    const result = await startOnCanvas(canvas, '', true, {
+      start: (on, search) => {
+        starts.push([on, search]);
+        return starts.length === 1 ? late : Promise.resolve(gpu);
+      },
+      timeoutMs: 10,
+    });
+    expect(result).toEqual({ gpu, canvas: fresh });
+    expect(replaceWith).toHaveBeenCalledWith(fresh);
+    expect(starts.map(([on]) => on)).toEqual([canvas, fresh]);
+    expect(starts[1][1]).toContain('gpu=webgl2');
+    expect(dispose).not.toHaveBeenCalled();
+    finish({ renderer: { dispose } } as unknown as WebGPUStart);
+    await late;
+    await new Promise(resolve => setTimeout(resolve, 0)); // the then()s that free it
+    expect(dispose).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("gives up after its own timeout, with no WebGL 2 start, when a forced WebGL 2 start's rescue hangs (#2498)", async () => {
+    vi.useFakeTimers();
+    const { canvas, fresh } = stubCanvas();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const start = vi.fn((_on: HTMLCanvasElement, _search: string) => new Promise<WebGPUStart>(() => {}));
+    let result: Awaited<ReturnType<typeof startOnCanvas>> | undefined;
+    startOnCanvas(canvas, '', true, { retryOnWebGL2: false, start, timeoutMs: 8000 }).then(r => {
+      result = r;
+    });
+    await vi.advanceTimersByTimeAsync(7999);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual({ gpu: null, canvas: fresh });
+    expect(start).toHaveBeenCalledOnce();
+    expect(start.mock.calls[0][1]).not.toContain('gpu=webgl2');
+    vi.useRealTimers();
+    warn.mockRestore();
+  });
+});
+
+describe('keepDeviceLoss', () => {
+  const info = { api: 'WebGPU', message: 'gone', reason: null };
+  type Lost = Parameters<WebGPUStart['whenLost']>[0];
+
+  it("hands a loss to the page's handler, after three's own", () => {
+    const calls: string[] = [];
+    const renderer = { onDeviceLost: () => calls.push('three') };
+    const whenLost = keepDeviceLoss(renderer);
+    whenLost((() => calls.push('page')) as Lost);
+    renderer.onDeviceLost();
+    expect(calls).toEqual(['three', 'page']);
+  });
+
+  it('keeps a loss from before the handler was set, and hands it over once it is', () => {
+    const renderer = { onDeviceLost: vi.fn() };
+    const stopDrawing = renderer.onDeviceLost;
+    const whenLost = keepDeviceLoss(renderer);
+    (renderer.onDeviceLost as unknown as Lost)(info as Parameters<Lost>[0]);
+    expect(stopDrawing).toHaveBeenCalledOnce();
+    const page = vi.fn();
+    whenLost(page);
+    expect(page).toHaveBeenCalledWith(info);
   });
 });
 

@@ -87,7 +87,7 @@ const DAY_BODY: CastBody = {
     [0.44, 0.14, 0.26, 0, 0.86, 0, '#2b2d33'],
     [0.48, 0.5, 0.28, 0, 1.17, 0, '#2b2d33'],
     [0.4, 0.66, 0.03, 0, 1.02, 0.15, '#f0ece2'], // the apron
-    [0.4, 0.03, 0.035, 0, 1.35, 0.15, '#f2c230'], // its edge in the kiosk's yellow
+    [0.41, 0.03, 0.035, 0, 1.35, 0.15, '#f2c230'], // its edge in the kiosk's yellow, 5 mm past its sides
     ...mirrored([0.14, 0.16, 0.16, 0.31, 1.34, 0, '#2b2d33']),
     ...mirrored([0.11, 0.14, 0.13, 0.31, 1.2, 0.02, SKIN]),
     ...KEEPER_AT_COUNTER,
@@ -117,7 +117,7 @@ const NIGHT_BODY: CastBody = {
     [0.5, 0.5, 0.3, 0, 0.72, 0, '#45403a'], // the coat, to the knee
     [0.52, 0.54, 0.32, 0, 1.18, 0, '#45403a'],
     [0.22, 0.36, 0.015, 0.13, 1.13, 0.168, '#f0ece2'], // the day's apron, in the open half
-    [0.22, 0.03, 0.02, 0.13, 1.315, 0.17, '#f2c230'], // its yellow edge
+    [0.23, 0.03, 0.02, 0.13, 1.315, 0.17, '#f2c230'], // its yellow edge, 5 mm past its sides
     [0.36, 0.1, 0.3, 0, 1.46, 0, '#45403a'], // the collar, up
     [0.36, 0.34, 0.26, 0, 1.61, -0.01, '#45403a'], // the hood, up over the cap
     [0.3, 0.06, 0.22, 0, 1.81, -0.03, '#45403a'], // its crown
@@ -142,7 +142,7 @@ const NIGHT_BODY: CastBody = {
     [0.09, 0.07, 0.01, 0.58, 1.15, 0.275, '#f4f1ea'], // and the kiosk's biggest price sticker
     [0.13, 0.24, 0.22, -0.33, 1.22, 0.15, '#45403a'], // the other arm down to the counter,
     [0.32, 0.1, 0.13, -0.21, 1.106, 0.31, '#45403a'], // the forearm across it: she leans in
-    [0.09, 0.07, 0.11, -0.02, 1.09, 0.31, SKIN],
+    [0.09, 0.07, 0.11, -0.02, 1.094, 0.31, SKIN], // its underside 3 mm over the sleeve's, not 1 mm under it
   ],
 };
 

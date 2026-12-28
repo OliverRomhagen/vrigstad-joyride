@@ -92,6 +92,34 @@ describe('forEachSegmentNear', () => {
   });
 });
 
+describe('the lookup grid', () => {
+  // MAIN_ROAD, from x = -40 to 40 along z = 0, is filed 14 m past its ends and sides: x from -54 to 54 m is cells -2
+  // to 1 of 50 m, z from -14 to 14 m is cells -1 and 0
+  const roads = new RoadNetwork(makeWorld({ r: [MAIN_ROAD] }), terrainAt(0));
+
+  it('lists the segments filed in a cell as ax, az, bx, bz and road', () => {
+    expect(roads.cellAt(0, 0)).toEqual([-40, 0, 40, 0, 0]);
+    expect(roads.cellAt(-2, -1)).toEqual([-40, 0, 40, 0, 0]);
+  });
+
+  it('has nothing in a cell the road does not reach', () => {
+    expect(roads.cellAt(2, 0)).toBeUndefined();
+    expect(roads.cellAt(0, 1)).toBeUndefined();
+  });
+
+  it('finds the cell a point is in', () => {
+    expect(roads.segmentsAt(49.9, -0.1)).toBe(roads.cellAt(0, -1));
+    expect(roads.segmentsAt(-50, 0)).toBe(roads.cellAt(-1, 0));
+    expect(roads.segmentsAt(0, 50)).toBeUndefined();
+  });
+
+  it('visits every cell that lists a segment', () => {
+    const cells: string[] = [];
+    roads.forEachCell((gx, gz) => cells.push(`${gx},${gz}`));
+    expect(cells.sort()).toEqual(['-1,-1', '-1,0', '-2,-1', '-2,0', '0,-1', '0,0', '1,-1', '1,0']);
+  });
+});
+
 describe('groundAt on a softer surface (#399)', () => {
   it('stands on the lowered ribbon, not the class lift', () => {
     const gravel = { ...MAIN_ROAD, sf: Surface.GRAVEL };

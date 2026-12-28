@@ -125,9 +125,9 @@ describe('summaryLine', () => {
 
   it('keeps two decimals of an uneven pixel ratio', () => {
     const line = summaryLine(
-      { renderer: RendererKind.WEBGL, pixelRatio: 2.625, width: 1, height: 1 },
+      { renderer: RendererKind.WEBGL2, pixelRatio: 2.625, width: 1, height: 1 },
       { frames: 0, medianMs: 0, p95Ms: 0, workMs: 0, calls: 0 },
     );
-    expect(line).toContain('webgl · dpr 2.63 · 1×1 · 0 frames');
+    expect(line).toContain('webgl2 · dpr 2.63 · 1×1 · 0 frames');
   });
 });

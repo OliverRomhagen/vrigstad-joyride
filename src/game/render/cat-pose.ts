@@ -8,34 +8,21 @@ import { CAT_BONES, CatBone } from '#game/cat-coats';
 import { WAND_STALK_MS } from '#game/cat-wand';
 import { type Cat, CatState } from '#game/cats';
 import { clamp, wrap } from '#world/math';
+import { type Gait, type GaitMix, gaitAngle, gaitBob, gaitMix, ramp, TAU } from './four-legged-gait';
 
-const TAU = Math.PI * 2;
 const X_AXIS = new THREE.Vector3(1, 0, 0),
   Y_AXIS = new THREE.Vector3(0, 1, 0),
   _level = new THREE.Quaternion(),
   _turn = new THREE.Quaternion(),
   _tilt = new THREE.Quaternion();
-/** 0 below `a`, 1 above `b`, eased between (smoothstep). */
-const ramp = (v: number, a: number, b: number) => {
-  const u = clamp((v - a) / (b - a), 0, 1);
-  return u * u * (3 - 2 * u);
-};
 /** `from` moved toward `to` at `rate` per second. */
 const ease = (from: number, to: number, rate: number, dt: number) => from + (to - from) * Math.min(1, dt * rate);
 
 // ---------- gaits ----------
 const SPEED_EASE = 5; // the legs catch up with the cat's speed at this rate (per s): only the drawing eases, not where it is
-const TROT_FROM_MS = 1, // a walk becomes a trot above this speed (m/s), and a trot a gallop above GALLOP_FROM_MS,
-  GALLOP_FROM_MS = 2.5,
-  GAIT_BLEND_MS = 0.2; // each crossfaded over this much either side (m/s)
-/** one gait: how far a stride carries the cat (m), each leg's place in the stride (front left, front right, hind left, hind right; a share of it), how far the legs swing (rad), and how high the body bobs (m) and how often in a stride */
-interface Gait {
-  strideM: number;
-  legs: readonly [number, number, number, number];
-  swing: number;
-  bobM: number;
-  bobsPerStride: number;
-}
+// a walk becomes a trot above 1 m/s, and a trot a gallop above 2.5, each crossfaded over 0.2 m/s either side
+const GAIT_SPEEDS = { trotFromMs: 1, gallopFromMs: 2.5, blendMs: 0.2 };
+const _mix: GaitMix = { walk: 1, trot: 0, gallop: 0 };
 const WALK: Gait = { strideM: 0.4, legs: [0.25, 0.75, 0, 0.5], swing: 0.35, bobM: 0.008, bobsPerStride: 2 },
   TROT: Gait = { strideM: 0.6, legs: [0, 0.5, 0.5, 0], swing: 0.5, bobM: 0.015, bobsPerStride: 2 },
   GALLOP: Gait = { strideM: 1.5, legs: [0.5, 0.6, 0, 0.1], swing: 0.9, bobM: 0.04, bobsPerStride: 1 };
@@ -193,8 +180,6 @@ export interface CatPoseInput {
 
 const LEGS = [CatBone.LEG_FRONT_LEFT, CatBone.LEG_FRONT_RIGHT, CatBone.LEG_HIND_LEFT, CatBone.LEG_HIND_RIGHT],
   TAIL = [CatBone.TAIL_ROOT, CatBone.TAIL_LOW, CatBone.TAIL_HIGH, CatBone.TAIL_HOOK];
-const gaitAngle = (g: Gait, stride: number, leg: number) => g.swing * Math.sin(stride + TAU * g.legs[leg]);
-const gaitBob = (g: Gait, stride: number) => g.bobM * (0.5 - 0.5 * Math.cos(stride * g.bobsPerStride));
 
 /** Poses one cat's skeleton each frame, easing from one pose to the next. */
 export class CatPose {
@@ -233,10 +218,7 @@ export class CatPose {
       mood = catMood(k);
     if (hop === null) this.speed = ease(this.speed, k.speed, SPEED_EASE, dt); // held through a leap: it lands running
     const sp = this.speed,
-      trot = ramp(sp, TROT_FROM_MS - GAIT_BLEND_MS, TROT_FROM_MS + GAIT_BLEND_MS),
-      gallop = ramp(sp, GALLOP_FROM_MS - GAIT_BLEND_MS, GALLOP_FROM_MS + GAIT_BLEND_MS),
-      walk = 1 - trot,
-      trotOnly = trot - gallop,
+      { walk, trot: trotOnly, gallop } = gaitMix(GAIT_SPEEDS, sp, _mix),
       strideM = WALK.strideM * walk + TROT.strideM * trotOnly + GALLOP.strideM * gallop,
       moving = hop === null ? ramp(sp, 0, MOVING_FROM_MS) : 0;
     this.stride = (this.stride + (dt * TAU * sp) / strideM) % TAU;
