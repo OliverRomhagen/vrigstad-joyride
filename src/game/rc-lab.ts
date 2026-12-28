@@ -26,6 +26,7 @@ import {
 } from './sim/rc-heli';
 import {
   breakUp,
+  liftShare,
   newPlane,
   PlaneEvent,
   type PlaneSpec,
@@ -74,7 +75,7 @@ import {
 } from './sim/toy-parts';
 import type { VehicleSpec } from './sim/vehicle-spec';
 import type { GameState, ViewState } from './state';
-import { ToyWorkshop } from './toy-workshop';
+import { ToyWorkshop, type ToyWorkshopDeps } from './toy-workshop';
 import { LAB_KEYS } from './weapon-keys';
 
 type Point = { x: number; z: number };
@@ -90,6 +91,11 @@ const MOTION_OF: Readonly<Record<ToyKind, ToyMotion>> = {
 const REACH_M = 2.2;
 /** m behind the plane's tail that `go rc` puts you: within REACH_M, and nearer the plane than the car and the helicopter either side of it */
 const BEHIND_PLANE_M = 1.5;
+/**
+ * m to the outer side of the car or the helicopter, away from the plane between them, that their setup screen stands
+ * you: their cameras are closer behind them than BEHIND_PLANE_M, so standing behind, you'd fill the picture
+ */
+const ASIDE_TOY_M = 1.1;
 /** m from its stand that the plane still counts as at it, for `go rc` */
 const AT_HOME_M = 0.1;
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
@@ -169,7 +175,7 @@ export const TOY_KEYS = {
 } as const;
 
 /** What the controller reads from the rest of the game. */
-export interface RcLabDeps {
+export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'> {
   coarse: boolean; // a touch screen: the controls are the joystick and the pad's buttons, not keys
   readonly mouseFlies: boolean; // the `fly-with-mouse` setting: the mouse points the plane where to go
   // the `invert-climb` setting: pushing the stick forward (W, up) dives, as a model plane's stick does. Off by default:
@@ -347,7 +353,7 @@ export class RcLab {
     [ToyKind.HELI]: DEFAULT_BUILDS.RC_HELI,
   };
   /** The build mode at the toys' stand: open on the toy in front of you, while `building` says which. */
-  readonly workshop = new ToyWorkshop();
+  readonly workshop: ToyWorkshop;
   private buildingNow: ToyKind | null = null;
   private buildYaw = 0; // rad: where the build mode's camera looks from, off the toy's heading, and its pitch
   private buildPitch = BUILD_PITCH_RAD;
@@ -387,6 +393,7 @@ export class RcLab {
   /** Puts the toys at their stand, `at`, facing h: the car first, the plane beside it to its right, the helicopter beyond. */
   constructor(g: RcLabDeps, at: Point, h: number) {
     this.g = g;
+    this.workshop = new ToyWorkshop({ ownBuilds: g.ownBuilds, keepOwn: g.keepOwn });
     this.firstStand = { x: at.x, z: at.z };
     this.standH = h;
     this.placeHomes();
@@ -543,10 +550,28 @@ export class RcLab {
    * broken), so it is always there to take.
    */
   readyAtStand(): Point & { h: number; name: string } {
+    return this.readyAt(ToyKind.PLANE);
+  }
+
+  /**
+   * The spot behind `kind` at its stand, facing the way it faces, as `go rc` is for the plane, or beside the car or the
+   * helicopter, out of its camera's picture: the remote put down and the toy brought back to its stand first if it is
+   * away, broken or on the move. The toys' setup screen (rc-play.ts) puts you there and takes its remote.
+   */
+  readyAt(kind: ToyKind): Point & { h: number; name: string } {
     if (this.now) this.putDown();
-    const { x, z, h } = this.planeHome;
-    if (this.planeBrokenT > 0 || !this.planeResting || Math.hypot(this.plane.x - x, this.plane.z - z) > AT_HOME_M)
-      this.planeHomeAgain();
+    const home = kind === ToyKind.CAR ? this.carHome : kind === ToyKind.HELI ? this.heliHome : this.planeHome,
+      toy = kind === ToyKind.CAR ? this.car : kind === ToyKind.HELI ? this.heli : this.plane,
+      away = Math.hypot(toy.x - home.x, toy.z - home.z) > AT_HOME_M;
+    if (kind === ToyKind.CAR && (this.carBrokenT > 0 || away || this.car.v !== 0)) this.carHomeAgain();
+    else if (kind === ToyKind.HELI && (this.heliBrokenT > 0 || away || !this.heli.onGround)) this.heliHomeAgain();
+    else if (kind === ToyKind.PLANE && (this.planeBrokenT > 0 || !this.planeResting || away)) this.planeHomeAgain();
+    const { x, z, h } = home,
+      outX = x - this.planeHome.x,
+      outZ = z - this.planeHome.z,
+      out = Math.hypot(outX, outZ);
+    if (kind !== ToyKind.PLANE && out > AT_HOME_M)
+      return { x: x + (outX / out) * ASIDE_TOY_M, z: z + (outZ / out) * ASIDE_TOY_M, h, name: "the RC toys' stand" };
     // a heading looks along (sin h, −cos h)
     return {
       x: x - Math.sin(h) * BEHIND_PLANE_M,
@@ -921,7 +946,15 @@ export class RcLab {
     } else if (this.now === ToyKind.PLANE || !this.planeResting) {
       const flying = this.now === ToyKind.PLANE,
         turn = flying ? this.g.turn : 0,
-        byMouse = flying && this.aiming && throttle === 0 && steer === 0 && turn === 0; // the keys win while held
+        // the stick's keys win while held. Q/E's rudder adds to the mouse instead: it turns the aim with the nose
+        // (below), so E alone yaws the plane round clockwise and the mouse still flies it meanwhile
+        byMouse = flying && this.aiming && throttle === 0 && steer === 0;
+      // Q/E's share of the nose's turn only, as far as the wing lifts, so the bank's share still closes on the aim; none
+      // shot down, where the rudder turns nothing. Rolling on the ground the rudder steers the wheels, and the aim stays on the nose
+      if (byMouse && turn !== 0 && !this.plane.downed)
+        this.aimYaw = this.plane.onGround
+          ? this.plane.h
+          : wrap(this.aimYaw + turn * this.planeSpec.RUDDER_RAD_S * liftShare(this.plane.v, this.planeSpec) * dt);
       if (!byMouse) {
         // flown by keys, or with the setting off: the aim stays on the nose, so the mouse takes over from where it points
         this.aimYaw = this.plane.h;
@@ -1401,18 +1434,24 @@ export class RcLab {
     }
     const s = this.heliStick;
     if (flying) {
-      const turn = this.g.turn,
-        byMouse = this.aiming && turn === 0; // Q/E win while held, and the mouse takes over from where they left it
+      const turn = this.g.turn;
       s.lift = (brake ? 1 : 0) - (this.g.descending ? 1 : 0);
       s.forward = throttle;
-      // as an RC transmitter: Q/E (or the mouse) turn it and A/D slide it sideways. On touch the joystick's left and
+      // as an RC transmitter: Q/E (and the mouse) turn it and A/D slide it sideways. On touch the joystick's left and
       // right turn it, with no sideways
       s.side = this.g.coarse ? 0 : steer;
-      // Q/E from a keyboard on a touch screen too
-      s.yaw = byMouse
-        ? clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1)
-        : turn || (this.g.coarse ? steer : 0);
-      if (!byMouse) this.aimYaw = c.h;
+      // Q/E from a keyboard on a touch screen too. Flying with the mouse, Q/E add to its aim rather than take over:
+      // E alone spins it clockwise on the spot, the aim turning with it, and the mouse still turns it meanwhile.
+      // The aim turns by what Q/E add after the clamp: at full stick already it waits for the nose, or the mouse's lead
+      // would pile up past half a turn and flip the spin. None on its skids, where it can't turn
+      if (this.aiming) {
+        const mouseYaw = clamp(wrap(this.aimYaw - c.h) * HELI_AIM_YAW_PER_RAD, -1, 1);
+        s.yaw = clamp(turn + mouseYaw, -1, 1);
+        if (!c.onGround) this.aimYaw = wrap(this.aimYaw + (s.yaw - mouseYaw) * this.heliSpec.YAW_RAD_S * dt);
+      } else {
+        s.yaw = turn || (this.g.coarse ? steer : 0);
+        this.aimYaw = c.h;
+      }
     } else {
       const settled =
         Math.hypot(c.vx, c.vz) < HELI_FAILSAFE_STILL_MS &&

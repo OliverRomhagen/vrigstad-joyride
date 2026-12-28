@@ -3,16 +3,16 @@ import type { BoxPart } from '#game/box-part';
 import type { Person } from '#game/render/models';
 import type { OwnBody } from '#game/render/own-body';
 import { BOX_PERSON, BodyPartName, partOf } from '#game/render/person-body';
+import { KID_SCALE } from '#game/sim/lillebror';
 
 // lillebror-body.ts builds his meshes with models.ts, which draws its blob shadow on a canvas as it loads: one whose 2D
 // context draws nothing, as models.test.ts does
 let LILLEBROR_BODY: OwnBody;
 let lillebrorParts: (castsShadow: boolean) => Person;
-let KID_SCALE: number;
 beforeAll(async () => {
   const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
   vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-  ({ LILLEBROR_BODY, lillebrorParts, KID_SCALE } = await import('#game/render/lillebror-body'));
+  ({ LILLEBROR_BODY, lillebrorParts } = await import('#game/render/lillebror-body'));
 });
 const bottom = (b: BoxPart) => b[4] - b[1] / 2,
   top = (b: BoxPart) => b[4] + b[1] / 2;

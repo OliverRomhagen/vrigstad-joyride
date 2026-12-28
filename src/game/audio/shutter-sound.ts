@@ -1,12 +1,12 @@
 // The kiosk's roller shutter (#1521): rolled down at closing and up again, heard at its hatch. It reads how far down the
 // shutter is (KioskShutter's downShare, kiosk-shutter.ts) and never moves it.
 import { SHUTTER_OUT_M } from '#game/kiosk-shutter';
-import { KIOSK } from '#game/places';
+import { kioskPoint } from '#game/places';
 import { SOUND } from '#game/sim/sounds/library';
 import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
-const SHUTTER_UP_M = 2; // it is heard this far up (m)
+const SHUTTER_UP_M = 2; // it is heard this far up from the house's base (m)
 // A roll first read part-way through is still heard while no more than this share of it is done (the game's first
 // reading finds the shutter at rest, so this guards a reader that starts late): a sound starts at its beginning, so it runs on past the shutter by as much as was missed
 const CATCH_UP_SHARE = 0.5;
@@ -20,11 +20,11 @@ export class ShutterSound {
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
-    /** the ground's height at (x, z), in metres */
-    groundAt: (x: number, z: number) => number,
+    /** the height of Torggrillen's base, which the hatch is built on (kioskBaseY, m) */
+    baseY: number,
   ) {
-    const z = KIOSK.z + SHUTTER_OUT_M;
-    this.at = { x: KIOSK.x, y: groundAt(KIOSK.x, z) + SHUTTER_UP_M, z };
+    const { x, z } = kioskPoint(SHUTTER_OUT_M);
+    this.at = { x, y: baseY + SHUTTER_UP_M, z };
   }
 
   /**

@@ -125,7 +125,7 @@ describe('Settings', () => {
         'cel-shaded': true,
         outlines: false,
         grain: true,
-        'grain-amount': 0.5,
+        'grain-amount': 0.25,
         'force-webgl2': false,
         'limit-fps': false,
         sound: true,

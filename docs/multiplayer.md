@@ -404,8 +404,7 @@ the host model (#734). What is still rough:
 - **The host is a player's browser.** It can't be stopped from cheating; a room is for friends (#1).
 - **What comes in** is checked for shape and range, booleans as booleans. Not yet as the security section
   proposes: a snapshot's time is checked only as a number, not against that sender's learned offset; codes never
-  expire; a peer may offer a link again at most every 5 s, but nothing limits how fast it sends anything else; and
-  a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not into a fixed shape.
+  expire; and a peer's snapshot, once checked, is kept and copied (`Object.assign`) as it came, not into a fixed shape.
 
 Open the game in **two windows side by side** (a tab in the background stops its frames) with `?lab=multiplayer`;
 add `&room=<name>` for a room of your own. Each window shows the other's player in a blue shirt on foot, and the car
@@ -426,9 +425,11 @@ What it is, in `src/game/net/`, in the layers described above:
 - The menu's Friends tab, there only with the lab on: `src/game/ui/InvitePanel.svelte`, which `main.ts` adds as a tab
   at once, so `?menu=friends` can open it before the rest has loaded. It shows the room (connecting, how many play,
   or that multiplayer stopped, from `friends.svelte.ts`) and the way to invite: the swap of codes in
-  `invite-swap.svelte.ts` or the room's link in `room-link.svelte.ts`. `invite-panel.ts` fills it in from the
-  transport, and puts on the HUD, as toasts, what the closed menu would hide: a friend joining or leaving, a swap that
-  failed, a room the relay lost. Opening the menu pauses the game, so a player who opens Friends while driving stands
+  `invite-swap.svelte.ts` or the room's link in `room-link.svelte.ts`. From the tabs room it has **Play online**, and
+  from any other room, a broken link's included, **Leave the online room**: each loads the page again where the player
+  stands, over the relay in a new room or back in the tabs room, and the car, money and stars start over (`switchRoom`
+  in `main.ts`). `invite-panel.ts` fills it in from the transport, and puts on the HUD, as toasts, what the closed menu
+  would hide: a friend joining or leaving, a swap that failed, a room the relay lost. Opening the menu pauses the game, so a player who opens Friends while driving stands
   still for the others until they close it; before Start the menu can't open.
 - `loopback.ts`: the `loopback` connector, a room in memory with lag, jitter and loss on a clock the test moves.
 - `session.ts`: sends this player's snapshots, checks and draws the others', keeps the shared cars, and works out
@@ -437,6 +438,12 @@ What it is, in `src/game/net/`, in the layers described above:
   `src/game/render/remote-players.ts`.
 
 The message hooks (`net.use`) and the capabilities are not built yet.
+
+**Limits.** Each player drops what another sends past the relay's own limits (`src/game/net/relay-protocol.ts`), as over
+WebRTC no relay stands between them, and says so once in the console. Every connector
+reads through `peer-reader.ts`, which drops a message past 100 a second (200 in a burst) from one player, or over 32 kB,
+before parsing it. A tab can get around the rate by inventing a new sender id for each message, which is accepted: every
+tab is the same browser.
 
 **The host.** The prototype doesn't follow the decision yet that the one who made the room is its host, nor the
 proposal that the room ends when they leave. Every window starts as the host of a room of one. When two hosts meet,
@@ -517,8 +524,10 @@ The browsers then talk straight to each other. There is no server of ours, and n
 
 ### Everyone with one link: the `relay` connector
 
-Add `&net=relay`: `?lab=multiplayer&net=relay`. The page makes a new room and puts it in the address
-(`&room=k3m9…`, with `&build=` the commit the page was built from); the menu's Friends tab shows the room's link,
+Add `&net=relay`: `?lab=multiplayer&net=relay`, or press **Play online** in the Friends tab of the tabs room, which
+loads the page again with it where the player stands (**Leave the online room** goes back). The page makes a new
+room and puts it in the address (`&room=k3m9…`, with `&build=` the commit the page was built from); the menu's
+Friends tab shows the room's link,
 with **Share** and **Copy link**. Everyone who opens the link is in the room, on any network a web page works on, with
 no codes to swap. The relay keeps each build's rooms apart, as two builds' messages can mean different things, so a
 link opened, or a page reloaded, after the site has been deployed again names a build the page isn't: the page says

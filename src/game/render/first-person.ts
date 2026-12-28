@@ -27,7 +27,8 @@ export interface FirstPersonDeps {
   camera: THREE.PerspectiveCamera;
   game: Pick<GameState, 'started' | 'inCar'>;
   view: Pick<ViewState, 'camYaw' | 'zoom'>;
-  player: { mesh: THREE.Object3D & { blob: THREE.Object3D } }; // where you are drawn, between the game's steps
+  player: { mesh: THREE.Object3D & { blob: THREE.Object3D } }; // your body, hidden from the eye's own view
+  readonly feet: Readonly<{ x: number; z: number }>; // where your feet are drawn, between the game's steps (loop.ts), which a crouch moves the body back from
   shadowCamera: THREE.Camera; // the sun's (sun.shadow.camera): it draws your body's layer while you are in first person
   readonly bodyY: number; // how high your body is drawn this frame (m), lifted as the game's camera is: a roof eased, a share of a hop (loop.ts, camera-rig.ts)
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
@@ -160,7 +161,7 @@ export class FirstPerson {
       shadowCamera.layers.enable(BODY_LAYER); // with any layer besides 0, three draws the shadow camera's own layers
       this.isHiding = true;
     }
-    const { x, z } = player.mesh.position,
+    const { x, z } = this.g.feet,
       cp = Math.cos(this.pitch);
     // with the body: up a roof or a hop as the game's camera, and down as you wade, but never under the water's surface
     camera.position.set(x, Math.max(this.g.bodyY + EYE_M, this.g.waterLevelAt(x, z) + EYE_ABOVE_WATER_M), z);

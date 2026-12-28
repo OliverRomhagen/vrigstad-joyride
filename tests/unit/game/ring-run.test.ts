@@ -5,6 +5,7 @@ import { RcLab } from '#game/rc-lab';
 import { RECORDS_KEY, RecordsStore } from '#game/records-store';
 import { finishLines, spokenTime, stopwatchText } from '#game/ring-course-hud';
 import { RingRun, RunEvent, recordIdOf } from '#game/ring-run';
+import { RC_STAND_SPOT } from '#game/sim/gateways';
 import { MISS_PENALTY_S, type RingPoint, TORGET_RINGS } from '#game/sim/ring-course';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { specFor } from '#game/sim/vehicle-spec';
@@ -27,10 +28,10 @@ function memory(): MacroStorage & { data: Map<string, string> } {
   };
 }
 
-// the RC toys' stand by Torget, where the game puts it, on flat ground with no houses; a roof as high as `roofM` says,
+// the RC toys' stand behind Torggrillen, where the game puts it, on flat ground with no houses; a roof as high as `roofM` says,
 // to crash the plane into
 function setup(storage = memory()) {
-  const stand = { x: -5.9, z: 27.1 },
+  const stand = RC_STAND_SPOT,
     game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: 0, camPitch: 0.3, lookOff: 0 },
     player = { x: stand.x, z: stand.z + 2.6, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 },
@@ -60,11 +61,28 @@ function setup(storage = memory()) {
       fireShot: () => {},
     },
     stand,
-    Math.PI / 2,
+    stand.h,
   );
-  const heard: RunEvent[] = [],
+  const picks = { count: 0 },
+    heard: RunEvent[] = [],
     run = new RingRun(
-      { flyer: lab, groundAt: () => 0, records: new RecordsStore(() => storage), heard: e => heard.push(e) },
+      {
+        // the plane, whole and in hand, as main.ts gives it while its challenge is picked
+        runner: {
+          get on() {
+            return lab.steering === ToyKind.PLANE && !lab.planeBroken;
+          },
+          get at() {
+            return lab.plane;
+          },
+          get pick() {
+            return picks.count;
+          },
+        },
+        groundAt: () => 0,
+        records: new RecordsStore(() => storage),
+        heard: e => heard.push(e),
+      },
       TORGET_RINGS,
     );
   // one step of the game: the toys' step, then the run's, as the loop runs them
@@ -74,7 +92,7 @@ function setup(storage = memory()) {
     if (at) Object.assign(lab.plane, at, { pitch: 0, roll: 0 });
     run.step(DT);
   };
-  return { lab, run, heard, step, world, storage };
+  return { lab, run, heard, step, world, storage, picks };
 }
 
 // the flight the script flies: lined up behind each ring, through its middle and out the other side, in order
@@ -196,6 +214,19 @@ describe('ring course run with the RC plane', () => {
     expect(t.run.state.penaltyS).toBe(0);
   });
 
+  it('starts afresh when the course is picked again mid-run, with no miss for the trip home', () => {
+    const t = setup(),
+      from = takeOff(t);
+    flyAlong(t.step, from, courseWaypoints().slice(0, 4));
+    expect(t.run.state.next).toBe(2);
+    t.picks.count++; // picked again at the setup screen: the plane sent home in the same moment
+    t.step();
+    expect(t.run.flying).toBe(true);
+    expect(t.run.state.started).toBe(false);
+    expect(t.run.state.next).toBe(0);
+    expect(t.run.state.penaltyS).toBe(0);
+  });
+
   it('is not there to fly with the helicopter: flying it through the first ring starts no clock', () => {
     const t = setup();
     t.lab.take(ToyKind.HELI);
@@ -265,9 +296,8 @@ describe('ring course run with the RC plane', () => {
   });
 
   it('keeps the course within the plane’s remote range of its stand', () => {
-    const stand = { x: -5.9, z: 27.1 };
     for (const r of TORGET_RINGS.rings)
-      expect(Math.hypot(r.x - stand.x, r.z - stand.z) + LINE_UP_M).toBeLessThan(RANGE_M[ToyKind.PLANE]);
+      expect(Math.hypot(r.x - RC_STAND_SPOT.x, r.z - RC_STAND_SPOT.z) + LINE_UP_M).toBeLessThan(RANGE_M[ToyKind.PLANE]);
   });
 });
 
@@ -292,7 +322,7 @@ describe('ring course HUD text', () => {
   });
 
   it('says a finish against the best and the par', () => {
-    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true };
+    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true, lapsS: [] };
     expect(finishLines({ ...base, totalS: 40, bestS: 40, bestBeforeS: null, isRecord: true })).toMatchObject({
       total: '0:40.0',
       missed: 'No ring missed',

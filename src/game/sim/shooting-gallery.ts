@@ -9,12 +9,14 @@ import { makeRnd, type Rnd } from '#world/random';
 import {
   FIRING_LINE_HALF_M,
   MOVING_TARGETS,
-  RANGE_X,
-  RANGE_Z,
+  outsideClearingM,
+  RANGE_HEADING,
   RING_SHARES,
+  rangeAt,
+  rangeLocal,
   TARGET_DISTANCES_M,
 } from './shooting-range';
-import { WeaponId } from './shots';
+import { WEAPONS, WeaponId } from './shots';
 
 /** the count before the round, one word a second; the last one starts it */
 export const COUNT_WORDS = ['Tre…', 'Två…', 'Ett…', 'Eld!'] as const;
@@ -43,9 +45,11 @@ export const PROGRAM_1_SEED = 545;
 /**
  * where the best score of program 1 is kept (RecordsStore). Not `range.program-1`, its first id: that one held scores
  * from when only a lit board scored, 1 to 3 points a hit, which a round now passes in a few shots, so its best would
- * crown the first round under these rules. Nor `range.program-2`, which is for the range's second program
+ * crown the first round under these rules. Nor `range.program-1-v2`, from when the boards stood 10 to 100 m out, on the
+ * old site, and scored ×1 to ×5: a best from there can't be set against one shot at these boards. Nor `range.program-2`,
+ * which is for the range's second program
  */
-export const PROGRAM_1_RECORD = 'range.program-1-v2';
+export const PROGRAM_1_RECORD = 'range.program-1-v3';
 
 /** what a shot scores by the ring it meets, outermost first as RING_SHARES: the outer black, the white, the inner black, the red */
 const RING_POINTS = [2, 3, 5, 10] as const;
@@ -53,29 +57,40 @@ const RING_POINTS = [2, 3, 5, 10] as const;
 const OFF_RINGS_POINTS = 1;
 /**
  * the range multiplier steps up by one at each of these distances from the shooter to where the shot met (m): ×1 under
- * 20 m, ×2 to 40, ×3 to 60, ×4 to 85 and ×5 beyond, so the 100 m board is worth five of a 10 m one
+ * 30 m, ×2 to 55, ×3 to 80, ×4 to 105, ×5 to 125, ×6 to 145 and ×7 beyond. A step falls between each two boards'
+ * distances (TARGET_DISTANCES_M), so each board scores its own multiplier from the firing line, and the 150 m board is
+ * worth seven of the 20 m one
  */
-const RANGE_STEPS_M = [20, 40, 60, 85] as const;
+const RANGE_STEPS_M = [30, 55, 80, 105, 125, 145] as const;
 /** a hit on a lit board scores this many times as much */
 const LIT_TIMES = 2;
 
 /**
- * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its west end,
- * is inside, the nearest board, 10 m out, too
+ * The round is void if you go further than this from the painted firing line (m): the pavilion, 7 m past its right-hand end,
+ * is inside; the nearest board, 20 m out, is not
  */
 const RANGE_LEAVE_M = 12;
-/** where E starts a round and `go range` takes you: on foot, at the firing line's west end beside the pavilion (m) */
-export const GALLERY_SPOT = { x: RANGE_X - FIRING_LINE_HALF_M - 1, z: RANGE_Z - 1 };
+/**
+ * A weapon borrowed from the table goes back once you go further than this outside the range's clearing (m): you can
+ * walk the grounds with it, out to the cottage, the parking and up the strip to the pit, and a little into the woods
+ */
+const GROUNDS_LEAVE_M = 15;
+/**
+ * where E starts a round and `go range` takes you: on foot, at the firing line's right-hand end beside the pavilion,
+ * facing down the lanes (m, rad)
+ */
+export const GALLERY_SPOT = { ...rangeAt(-FIRING_LINE_HALF_M - 1, -1), h: RANGE_HEADING };
 /** how close to GALLERY_SPOT the E prompt offers a round (m) */
 export const GALLERY_REACH_M = 2.5;
 
 /**
  * under this score a round's line is a poor one; from GOOD_FROM, a good one. A decent shooter hits a board about every
- * 2.5 s, 18 in a round, at about 3 for the ring times 2 for the range, about 6 a hit: some 100 a round, more with the lit
- * boards' double. Poor is well short of that, good well past it: the far boards' rings, or most of the lit ones
+ * 2.5 s, 18 in a round, at about 3 for the ring times 4 for the range (the boards' multipliers, ×1 at 20 m to ×7 at
+ * 150 m, average 4), about 12 a hit: some 200 a round, more with the lit boards' double. Poor is well short of that,
+ * good well past it: the far boards' rings, or most of the lit ones
  */
-const POOR_BELOW = 60,
-  GOOD_FROM = 150;
+const POOR_BELOW = 120,
+  GOOD_FROM = 300;
 
 /** How a round went, for the line at its end. */
 export const GalleryVerdict = { POOR: 'poor', DECENT: 'decent', GOOD: 'good', RECORD: 'record' } as const;
@@ -101,10 +116,11 @@ const GALLERY_LINES: Record<GalleryVerdict, readonly string[]> = {
 /** said when the round is void: you walked off the range, or got into a car */
 export const VOID_LINE = '”Hallå! Man går inte från skjutvallen mitt i serien!”';
 /**
- * added to the end of a round that another gun than the pickadoll scored in: such a round sets no best, as each gun's
- * score isn't comparable with the pickadoll's until it has a challenge of its own (#2303)
+ * added to the end of a round that another gun than the pickadoll as it comes scored in, a bench build of it too: such
+ * a round sets no best, as each gun's score isn't comparable with the pickadoll's until it has a challenge of its own
+ * (#2303)
  */
-const OFF_RECORD_LINE = 'Only a round with the pickadoll counts for the best.';
+const OFF_RECORD_LINE = 'Only a round with the pickadoll as it comes counts for the best.';
 /** added to the end of a round when the browser won't keep the best */
 const NOT_KEPT_LINE = "This browser won't keep your best past this visit.";
 
@@ -183,7 +199,10 @@ export interface GalleryRound {
   score: number;
   lightings: readonly Lighting[];
   hitByLighting: boolean[];
-  /** whether a gun other than the pickadoll scored in this round: then it sets no best (finishRound) */
+  /**
+   * whether a gun other than the pickadoll as it comes scored in this round, a bench build of it too: then it sets no
+   * best (finishRound)
+   */
   hasOtherGunScored: boolean;
 }
 
@@ -242,21 +261,32 @@ export function isLit(r: GalleryRound, board: number): boolean {
   return litLighting(r, board) >= 0;
 }
 
+/** the stock pickadoll's row (gunAt): a bench build of it fires from a row of its own (fitWeapon) */
+const STOCK_PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
+
+/**
+ * Whether a shot fired from the row at `weaponIndex` (gunAt) can set a best: only the pickadoll as it comes. A bench
+ * build of it, fitted from other parts, scores with other numbers, so it counts as another gun.
+ */
+export function countsForBest(weaponIndex: number): boolean {
+  return weaponIndex === STOCK_PICKADOLL;
+}
+
 /**
  * A shot met standing `board` while the round's time runs: it scores `ringPoints` (ringPoints) times the range
  * multiplier for `distanceM`, the distance it was fired from (m), and twice that if the board is lit, which puts it out.
- * `weapon` fired it: a gun other than the pickadoll scores as well, but keeps the round from setting a best. What it
- * scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
+ * `isForBest` when the gun that fired it can set a best (countsForBest): another gun scores as well, but keeps the round
+ * from setting one. What it scored, 0 outside the shooting. Whether the board was standing is the caller's to know.
  */
 export function hitBoard(
   r: GalleryRound,
   board: number,
   ringPoints: number,
   distanceM: number,
-  weapon: WeaponId,
+  isForBest: boolean,
 ): number {
   if (r.phase !== GalleryPhase.SHOOTING) return 0;
-  if (weapon !== WeaponId.PICKADOLL) r.hasOtherGunScored = true;
+  if (!isForBest) r.hasOtherGunScored = true;
   let points = ringPoints * rangeMultiplier(distanceM);
   const i = litLighting(r, board);
   if (i >= 0) {
@@ -304,8 +334,14 @@ export function finishRound(r: GalleryRound, records: Pick<RecordsStore, 'offer'
   };
 }
 
+/** Whether (x, z) is off the range's grounds, where a borrowed weapon goes back: further than GROUNDS_LEAVE_M outside its clearing. */
+export function offGrounds(x: number, z: number): boolean {
+  return outsideClearingM(x, z) > GROUNDS_LEAVE_M;
+}
+
 /** Whether (x, z) is off the range: further than RANGE_LEAVE_M from the painted firing line. */
 export function offRange(x: number, z: number): boolean {
-  const dx = Math.max(0, Math.abs(x - RANGE_X) - FIRING_LINE_HALF_M);
-  return Math.hypot(dx, z - RANGE_Z) > RANGE_LEAVE_M;
+  const { acrossM, downM } = rangeLocal(x, z),
+    past = Math.max(0, Math.abs(acrossM) - FIRING_LINE_HALF_M);
+  return Math.hypot(past, downM) > RANGE_LEAVE_M;
 }

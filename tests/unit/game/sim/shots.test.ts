@@ -12,6 +12,7 @@ import {
   knockbackOf,
   knocksDown,
   MUZZLE_M,
+  muzzleAboveFeetM,
   newHit,
   onHead,
   SCATTER_LOB_M,
@@ -28,8 +29,11 @@ import {
   stepShot,
   WEAPONS,
   WeaponId,
+  YOU_TARGET,
 } from '#game/sim/shots';
 
+// a push this much under a line is under it, and far less than any retune of the line would move it (N·s)
+const PUSH_EPSILON_NS = 0.01;
 const PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 const T = { lengthM: 4.6, widthM: 1.8 };
 
@@ -670,6 +674,13 @@ describe('a knock', () => {
     expect(knocksDown(push(WeaponId.MINIGUN))).toBe(false);
     expect(knocksDown(push(WeaponId.ALGSTUDSARE))).toBe(true);
   });
+
+  // a made-up shot's push, not a real gun's, so taking a gun out can't leave the line untested (#2468); the line is
+  // written out, not read from the module, so moving it fails this
+  it('sits people down from 100 N·s, and not from just under it', () => {
+    expect(knocksDown(100 - PUSH_EPSILON_NS)).toBe(false);
+    expect(knocksDown(100)).toBe(true);
+  });
 });
 
 describe('Tysta Tora, Kaparen’s rifle', () => {
@@ -689,12 +700,65 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
   });
 });
 
+describe('where a shot leaves a shooter', () => {
+  it('leaves a grown-up at the shoulder, and a smaller body at its own, lower shoulder', () => {
+    expect(muzzleAboveFeetM(1)).toBe(MUZZLE_M);
+    // EPA-lillebror on foot, drawn at 0.66 of a grown-up (KID_SCALE): his gun 0.46 m lower, at his own drawn shoulder
+    expect(muzzleAboveFeetM(0.66)).toBeCloseTo(0.891);
+    expect(muzzleAboveFeetM(0.66)).toBeLessThan(MUZZLE_M);
+  });
+});
+
 describe('shotsHome', () => {
   const indexOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id);
 
-  it('is true for the Guldärtpuffran, whose build has the aerial, and not for a plain gun', () => {
+  it('is true for the Guldärtpuffran, whose build has the super scope, and not for a plain gun', () => {
     expect(shotsHome(indexOf(WeaponId.GULDARTPUFFRA))).toBe(true);
     expect(shotsHome(indexOf(WeaponId.PICKADOLL))).toBe(false);
+  });
+});
+
+describe('a shot that can hit you', () => {
+  const you = (z: number) => ({ x: 0, z, baseY: 0, tallM: 1.8, radiusM: 0.35 });
+
+  it('meets you where it first comes within your radius', () => {
+    const hit = fly(shot(), world({ you: you(-10) }));
+    expect(hit).toMatchObject({ kind: 'person', target: YOU_TARGET, fliesOn: false });
+    expect(typeof hit === 'object' && hit.z).toBeCloseTo(-9.65, 1);
+  });
+
+  it('meets a wall first when you stand behind it, without a ray cast and with one', () => {
+    expect(fly(shot(), world({ you: you(-25) }))).toMatchObject({ kind: 'wall' }); // the house at z = -20
+    // a ray cast that finds a wall across the way at z = -5, and you at -10 behind it
+    const cast: NonNullable<ShotWorld['cast']> = (x0, y0, z0, x1, y1, z1, out) => {
+      if (z1 > -5) return null;
+      const t = (-5 - z0) / (z1 - z0);
+      Object.assign(out, { kind: HitKind.WALL, target: -1, x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, z: -5 });
+      Object.assign(out, { nx: 0, ny: 0, nz: 1, dx: 0, dz: -1 });
+      return out;
+    };
+    expect(fly(shot(), world({ you: you(-10), cast }))).toMatchObject({ kind: 'wall' });
+    expect(fly(shot(), world({ you: you(-3), cast }))).toMatchObject({ target: YOU_TARGET }); // you before the wall
+  });
+
+  it('meets you at once when its step starts inside you, and not when it flies away or stops short', () => {
+    const inside = shot();
+    inside.z = -10;
+    expect(fly(inside, world({ you: you(-10.1) }))).toMatchObject({ target: YOU_TARGET });
+    const away = shot();
+    away.vz = -away.vz; // south, away from you
+    expect(fly(away, world({ you: you(-3), collide: () => false }))).not.toMatchObject({ target: YOU_TARGET });
+    const s = shot(),
+      out = newHit();
+    expect(stepShot(s, 1 / 60, world({ you: you(-30) }), out)).toBe(ShotStep.FLYING); // you far beyond this step
+  });
+
+  it('passes over your head', () => {
+    const s = shot();
+    s.y = 2.5;
+    s.vy = 0;
+    const hit = fly(s, world({ you: you(-10) }));
+    expect(typeof hit === 'object' && hit.target).not.toBe(YOU_TARGET);
   });
 });
 
