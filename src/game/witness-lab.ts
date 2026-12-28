@@ -49,11 +49,11 @@ const WITNESS_SEED = 34;
 const PEDESTRIAN = SENSES[SenseKind.PEDESTRIAN],
   POLICE = SENSES[SenseKind.POLICE];
 
-// what someone who saw it shouts, in the local Swedish
+// what someone who saw it shouts, in the local Swedish: a knock-down's lines fit a car's and a melee hit's alike
 const SAW_LINES: Readonly<Record<DeedKind, readonly string[]>> = {
   [DeedKind.CAR_TAKEN]: ['”Hallå! Va gör du mä den bilen?!”', '”Dä där ä inte din bil, dä!”'],
   [DeedKind.KNOCK_DOWN]: [
-    "”Herregud! Han körde på'n!”",
+    '”Herregud! Va har du gjort mä’n?!”',
     '”Ja såg dä! Nu ringer ja snuten!”',
     '”Nämen! Ligger han där nu? Ring nån!”',
   ],
@@ -66,7 +66,7 @@ const SAW_LINES: Readonly<Record<DeedKind, readonly string[]>> = {
 // what the toast says as a call gets through
 const CALLED: Readonly<Record<DeedKind, string>> = {
   [DeedKind.CAR_TAKEN]: 'Someone saw you take the car and called the police.',
-  [DeedKind.KNOCK_DOWN]: 'Someone saw you run a person down and called the police.',
+  [DeedKind.KNOCK_DOWN]: 'Someone saw you knock a person down and called the police.',
   [DeedKind.SHOT]: 'Someone saw you shoot and called the police.',
 };
 const POLICE_SAW = 'A police car saw you.';
