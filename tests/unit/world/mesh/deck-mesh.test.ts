@@ -99,6 +99,17 @@ describe('deckMeshes', () => {
     expect(dark).toBe(true);
   });
 
+  it("paints a plank given a wood of its own in it, the rest in the jetty's, still in one mesh of planks", () => {
+    const planks = deckMeshes([{ ...look, plankColours: { 2: 0xffffff } }], decks, () => BED).filter(
+      m => m.name === 'deck planks',
+    );
+    expect(planks).toHaveLength(1);
+    const c = planks[0].geometry.getAttribute('color'),
+      reds = new Set(Array.from({ length: c.count }, (_, i) => c.getX(i).toFixed(3)));
+    expect(reds.has('1.000')).toBe(true);
+    expect(reds.size).toBe(2);
+  });
+
   it("lays a low uneven rock on the ground at the jetty's foot, its top where rockTopAt stands you", () => {
     const ground = 2.5,
       rock = { ...ROCK, x: 30, z: 40 },

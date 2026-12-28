@@ -26,6 +26,8 @@ export interface JettyLook {
   lifebuoy?: { u: number; v: number };
   /** a flat rock on the shore at its foot: its middle, its edge each way and its rise out to it, as slattsjon.ts's ROCK */
   rock?: Pick<typeof ROCK, 'x' | 'z' | 'edge' | 'rise'>;
+  /** woods other than `colour` for some of its planks, by their index in `deck.planks` */
+  plankColours?: Readonly<Record<number, number>>;
 }
 
 /** a board's thickness, width and the gap between boards (m) */
@@ -41,15 +43,20 @@ const FLOAT_M = 1.2,
 const POLE_GAP_M = 3,
   POLE_R_M = 0.09,
   POLE_ABOVE_M = 0.9;
-/** the issue's woods: the bathing jetty's pale new planks, the diving jetty's weathered grey */
+/**
+ * the issue's woods: the bathing jetty's pale new planks, the diving jetty's weathered grey, and its head's lighter
+ * grey-beige, newer than the stem's in a photo from the owner
+ */
 const BATHING_JETTY_WOOD = 0xd9c29b,
-  DIVING_JETTY_WOOD = 0x9c9a94;
+  DIVING_JETTY_WOOD = 0x9c9a94,
+  DIVING_HEAD_WOOD = 0xb7b2a6;
 /** Slättsjön's two jetties as the game and the map draw them */
 export const SLATTSJON_JETTIES: readonly JettyLook[] = [
   { deck: BATHING_JETTY, colour: BATHING_JETTY_WOOD, poles: BATHING_JETTY_POLES },
   {
     deck: DIVING_JETTY,
     colour: DIVING_JETTY_WOOD,
+    plankColours: { 3: DIVING_HEAD_WOOD }, // the head
     ladders: DIVING_JETTY_LADDERS,
     lifebuoy: DIVING_JETTY_LIFEBUOY,
     rock: ROCK,
@@ -70,12 +77,19 @@ const ROCK_RINGS = [0, 0.35, 0.65, 0.85, 1],
 const FLOAT_COLOUR = 0x2e3133,
   POLE_COLOUR = 0x2f2822;
 
-/** A deck's planks as pieces that don't overlap: the stem (the second plank, after the gangway) left out of the ones that cross it. */
-export function deckPieces(deck: Deck): Plank[] {
+/**
+ * A deck's planks as pieces that don't overlap: the stem (the second plank, after the gangway) left out of the ones that
+ * cross it. Each piece keeps the index of the plank it was cut from.
+ */
+export function deckPieces(deck: Deck): (Plank & { plank: number })[] {
   const stem = deck.planks[1] ?? deck.planks[0];
-  return deck.planks.flatMap(p => {
-    if (p === stem || p.v1 <= stem.v0 || p.v0 >= stem.v1 || p.u1 <= stem.u0 || p.u0 >= stem.u1) return [p];
-    return [...(p.u0 < stem.u0 ? [{ ...p, u1: stem.u0 }] : []), ...(p.u1 > stem.u1 ? [{ ...p, u0: stem.u1 }] : [])];
+  return deck.planks.flatMap((p, plank) => {
+    if (p === stem || p.v1 <= stem.v0 || p.v0 >= stem.v1 || p.u1 <= stem.u0 || p.u0 >= stem.u1)
+      return [{ ...p, plank }];
+    return [
+      ...(p.u0 < stem.u0 ? [{ ...p, u1: stem.u0, plank }] : []),
+      ...(p.u1 > stem.u1 ? [{ ...p, u0: stem.u1, plank }] : []),
+    ];
   });
 }
 
@@ -94,7 +108,7 @@ export function deckMeshes(
     poles: THREE.BufferGeometry[] = [],
     fittings: THREE.BufferGeometry[] = [],
     meshes: THREE.Mesh[] = [];
-  for (const { deck, colour, poles: lines, ladders, lifebuoy, rock } of looks) {
+  for (const { deck, colour, poles: lines, ladders, lifebuoy, rock, plankColours } of looks) {
     const top =
       decks.deckAt(deck.x, deck.z) ?? decks.deckAt(...xz(landmarkPoint(deck, 0, deck.planks[0].v1 - 0.01))) ?? 0;
     // three turns +x towards -z; the frame turns u towards +z
@@ -110,11 +124,10 @@ export function deckMeshes(
       for (let i = 0; i < n; i++) {
         const t = (alongV ? p.v0 : p.u0) + (i + 0.5) * step,
           bw = step - BOARD_GAP_M;
-        boards.push(
-          alongV
-            ? box(frame, w, BOARD_M, bw, (p.u0 + p.u1) / 2, top - BOARD_M / 2, t)
-            : box(frame, bw, BOARD_M, d, t, top - BOARD_M / 2, (p.v0 + p.v1) / 2),
-        );
+        const board = alongV
+          ? box(frame, w, BOARD_M, bw, (p.u0 + p.u1) / 2, top - BOARD_M / 2, t)
+          : box(frame, bw, BOARD_M, d, t, top - BOARD_M / 2, (p.v0 + p.v1) / 2);
+        boards.push(plankColours ? painted(board, plankColours[p.plank] ?? colour) : board); // several woods: painted, still one mesh
       }
       const m = Math.max(1, Math.round(long / FLOAT_GAP_M)),
         fy = top - FLOAT_UNDER_M - FLOAT_H_M / 2;
@@ -128,7 +141,9 @@ export function deckMeshes(
         );
       }
     }
-    meshes.push(named(mergeGeometries(boards), colour, 'deck planks'));
+    const planks = named(mergeGeometries(boards), plankColours ? 0xffffff : colour, 'deck planks');
+    if (plankColours) (planks.material as THREE.MeshLambertMaterial).vertexColors = true;
+    meshes.push(planks);
     for (const l of ladders ?? []) fittings.push(...ladder(deck, l, top));
     if (lifebuoy) fittings.push(...buoy(landmarkPoint(deck, lifebuoy.u, lifebuoy.v), top));
     if (rock) fittings.push(painted(rockGeometry(rock, groundAt), ROCK_COLOUR));
