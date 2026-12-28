@@ -123,7 +123,8 @@ makes a closure. Mode names for the debug view come from the keys of the mode ma
 **Status: sight, the noise buffer and memory are built, standalone, in `src/game/sim/senses.ts` (#1120), as plain
 functions any NPC can call; the brain (#1118) uses them once it lands. The grid, staggered thinking and the physics ray
 come later; the ray is passed in, and sight shrinks with the light (#1723) down to the near range (`nearSenseM` in the
-code). The numbers below are first guesses for `systems-designer` to own.**
+code). The numbers below are first guesses for `systems-designer` to own. The plan for 3D sight, hearing through
+walls, witnesses and their debug view is [senses.md](senses.md).**
 
 | Constant (per kind) | Meaning | Pedestrian | Cat | Yard dog (#687) | Police (only if ticket 7) |
 |---|---|---|---|---|---|

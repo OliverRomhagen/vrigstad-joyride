@@ -40,12 +40,12 @@ const SEEN_FAR_M = 60;
  * crown shows above it, and the tree would vanish in full view. It is still one line, to the trunk: a house corner can
  * block it while the edge of the crown shows beside the corner.
  */
-export const TALLEST_TREE_M = 22;
+const TALLEST_TREE_M = 22;
 // how far the widest crown drawn reaches out from its trunk (m): a spruce's lowest cone, 3.2 m (world-meshes.ts's
 // `addTrees`), at the largest scale, 1.5; the view widens by it, so a crown at the edge of the screen counts as seen
 const WIDEST_CROWN_M = 3.2 * 1.5;
 const _stand = { x: 0, z: 0 },
-  _seenAt = { x: 0, z: 0 };
+  _seenAt = { x: 0, y: 0, z: 0 };
 
 /** What the lab reads from the rest of the game. */
 export interface KnallenLabDeps {
@@ -63,9 +63,11 @@ export interface KnallenLabDeps {
   trees: readonly number[];
   /** each player's camera, in a buffer made once (empty when nobody is out to see), for whether anyone sees Draugr */
   views(): readonly Readonly<PlayerView>[];
-  /** the line of sight from a camera to `TALLEST_TREE_M` above Draugr's spot, past the houses, fences, cars and the
-   *  ground; not the trees, which aren't in the physics world (police-sight.ts's physicsClearLine) */
+  /** the line of sight from a camera to `TALLEST_TREE_M` above Draugr's spot, past the houses, roofs, hedges, board
+   *  fences, cars and the ground; not the trees, which aren't in the physics world (police-sight.ts's physicsClearLine) */
   clearLine: ClearLine;
+  /** the road or terrain under a spot (m), no roof or deck: what the line to the top of Draugr's tree rises from */
+  groundAt(x: number, z: number): number;
   /** whether tree `i` of `trees` still stands, not snapped by a car */
   treeStanding(i: number): boolean;
   /** whether Draugr may copy tree `i` of `trees`: one with his scarf in sight under its crown
@@ -160,6 +162,7 @@ export class KnallenLab {
   // whether anyone's camera sees (x, z) now: in their view, near enough in the dark, and with a clear line to it
   private seenAt(x: number, z: number) {
     _seenAt.x = x;
+    _seenAt.y = this.g.groundAt(x, z) + TALLEST_TREE_M;
     _seenAt.z = z;
     return seenByAny(this.g.views(), _seenAt, SEEN_FAR_M, this.g.clearLine, WIDEST_CROWN_M);
   }

@@ -4,12 +4,14 @@ import { LANDMARKS } from '#world/landmarks';
 import { NAMES_BY_WORD, signNames, TradeWord } from '#world/sign-names';
 import data from '../../../data/vrigstad.json';
 
-// one of each name a landmark hangs up more than once: the same name at two places is still a repeat
-const landmarks = LANDMARKS.flatMap(l => [
-    ...new Map((l.signs ?? []).map(n => [`${n.text}|${n.small ?? ''}`, n])).values(),
-  ]),
-  all = [...Object.values(NAMES_BY_WORD).flat(), ...landmarks];
-const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, '');
+type Named = { text: string; small?: string };
+const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, ''),
+  key = (n: Named) => plain(n.text + (n.small ?? ''));
+// one of each name a landmark hangs up more than once, however it is spelled: the same name at two places is still a repeat
+const landmarkNames = (ls: readonly { signs?: readonly Named[] }[]) =>
+    ls.flatMap(l => [...new Map((l.signs ?? []).map(n => [key(n), n])).values()]),
+  allDifferent = (ns: readonly Named[]) => new Set(ns.map(key)).size === ns.length,
+  all = [...Object.values(NAMES_BY_WORD).flat(), ...landmarkNames(LANDMARKS)];
 
 describe('signNames', () => {
   const barbers = Array.from({ length: 30 }, (_, i) => ({ id: 612268700 + i, word: TradeWord.HAIRDRESSER }));
@@ -34,7 +36,14 @@ describe('the names', () => {
       expect(text.length, text).toBeLessThanOrEqual(14);
       expect(small?.length ?? 0, small).toBeLessThanOrEqual(14);
     }
-    expect(new Set(all.map(n => plain(n.text + (n.small ?? '')))).size).toBe(all.length);
+    expect(allDifferent(all)).toBe(true);
+  });
+
+  it("count a landmark's own repeated sign once, however it is spelled, but a name at two landmarks twice", () => {
+    const press = { text: 'Under Press', small: 'Gjuteri' },
+      shouted = { text: 'UNDER-PRESS', small: 'gjuteri.' };
+    expect(allDifferent(landmarkNames([{ signs: [press, shouted, press] }, { signs: [{ text: 'Såg' }] }]))).toBe(true);
+    expect(allDifferent(landmarkNames([{ signs: [press] }, { signs: [shouted] }]))).toBe(false);
   });
 
   it('are none of the real ones on the map', () => {

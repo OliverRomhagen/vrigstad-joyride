@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MOON_LIGHT } from '#game/light-at';
 import { newSegmentHit, SurfaceKind } from '#game/sim/physics-world';
 import {
+  fillPoliceEye,
   HEARD_SUSPICION_MAX,
   inHeadlights,
   NOISE_SUSPICION,
@@ -10,16 +11,17 @@ import {
   type PoliceMarker,
   PoliceMode,
   physicsClearLine,
+  policeLightAt,
   SEARCH_S,
   SUSPICION_DRAIN_PER_S,
   SUSPICION_HOLD_S,
   SUSPICIOUS_AT,
   stepPoliceEyes,
 } from '#game/sim/police-sight';
-import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises } from '#game/sim/senses';
+import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises, newEye, SightPose } from '#game/sim/senses';
 
 const DT = 1 / 60; // the game's fixed step (s)
-const car = { x: 0, z: 0, h: 0 }; // looks north, towards −z
+const car = fillPoliceEye(newEye(), { x: 0, z: 0, h: 0 }, 0); // looks north, towards −z, on flat ground at 0
 const DAY = 0,
   NIGHT = 1; // lightLevel's darkness
 
@@ -39,7 +41,7 @@ function watch(eyes: PoliceEyes, scene: Scene, secs: number, until = (_e: Police
     stepPoliceEyes(
       eyes,
       car,
-      scene.player,
+      { ...scene.player, baseY: 0, pose: SightPose.STANDING },
       scene.speed ?? 0,
       scene.light,
       scene.dark,
@@ -122,6 +124,13 @@ describe('stepPoliceEyes', () => {
     const tLamp = watch(lamp, { player: { x: 0, z: -20 }, light: 1, dark: NIGHT }, 8, alerted),
       tBeam = watch(beam, { player: { x: 0, z: -20 }, light: MOON_LIGHT, dark: NIGHT }, 8, alerted);
     expect(tLamp).toBeLessThan(tBeam);
+  });
+
+  it('says how lit you are to it as its eyes take it: its beam at night, the light you stand in otherwise', () => {
+    expect(policeLightAt(car, 0, -20, MOON_LIGHT, NIGHT)).toBeGreaterThan(MOON_LIGHT); // in its beam
+    expect(policeLightAt(car, 20, 0, MOON_LIGHT, NIGHT)).toBe(MOON_LIGHT); // beside it, out of the beam
+    expect(policeLightAt(car, 0, -20, 0, DAY)).toBe(0);
+    expect(policeLightAt(car, 0, -20, 1, NIGHT)).toBe(1); // a lamp lights you more than the beam
   });
 
   it('only lights with its headlights after dark', () => {
@@ -207,12 +216,80 @@ describe('stepPoliceEyes', () => {
 });
 
 describe('physicsClearLine', () => {
-  /** A physics world whose every cast meets `meets` at (hx, hz), or nothing; it records each cast's ends. */
-  function world(meets: SurfaceKind | null, hx = 0, hz = 0) {
-    const casts: number[][] = [];
+  /**
+   * A physics world whose every cast meets `meets` (a surface, or nothing), and whose sight-only things (roofs, hedges)
+   * block the line when `sightOnly`; it records each cast's ends and what it was told to pass through.
+   */
+  function world(meets: SurfaceKind | null, sightOnly = false) {
+    const casts: number[][] = [],
+      skipped: unknown[] = [];
     return {
       casts,
+      skipped,
       physics: {
+        castSegment(
+          x0: number,
+          y0: number,
+          z0: number,
+          x1: number,
+          y1: number,
+          z1: number,
+          skip: unknown,
+          out = newSegmentHit(),
+        ) {
+          casts.push([x0, y0, z0, x1, y1, z1]);
+          skipped.push(skip);
+          if (meets === null) return false;
+          out.kind = meets;
+          return true;
+        },
+        sightBlocked: () => sightOnly,
+      },
+    };
+  }
+  const yours = { x: 0, z: -30 } as never; // the car the player drives
+
+  it('counts the line as clear until the physics world has loaded', () => {
+    expect(
+      physicsClearLine(
+        () => null,
+        () => null,
+      )(0, 1, 0, 0, 1, -30),
+    ).toBe(true);
+  });
+
+  it('casts the line as given, and is blocked by a wall', () => {
+    const { physics, casts } = world(SurfaceKind.WALL);
+    expect(
+      physicsClearLine(
+        () => physics,
+        () => null,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(false);
+    expect(casts[0]).toEqual([0, 1.3, -3, 0, 1.1, -30]);
+    expect(
+      physicsClearLine(
+        () => world(null).physics,
+        () => null,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(true);
+  });
+
+  it('is blocked by what only sight meets, a roof or a hedge', () => {
+    expect(
+      physicsClearLine(
+        () => world(null, true).physics,
+        () => null,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(false);
+  });
+
+  it('looks past a see-through fence panel to what is behind it, and is blocked by one that is not', () => {
+    // a picket panel (prop 3) at z −10, then a wall at z −20 when `wall`; every cast from past the panel meets the wall or nothing
+    const fence = (wall: boolean) => {
+      const casts: number[][] = [];
+      return {
+        casts,
         castSegment(
           x0: number,
           y0: number,
@@ -224,52 +301,86 @@ describe('physicsClearLine', () => {
           out = newSegmentHit(),
         ) {
           casts.push([x0, y0, z0, x1, y1, z1]);
-          if (meets === null) return false;
-          out.kind = meets;
-          out.x = hx;
-          out.z = hz;
+          if (z0 > -10) Object.assign(out, { x: 0, y: 1.2, z: -10, prop: 3, kind: SurfaceKind.WALL });
+          else if (wall) Object.assign(out, { x: 0, y: 1.2, z: -20, prop: -1, kind: SurfaceKind.WALL });
+          else return false;
           return true;
         },
-      },
+        sightBlocked: () => false,
+      };
     };
-  }
-  const flat = () => 10; // the ground everywhere stands 10 m up
-
-  it('counts the line as clear until the physics world has loaded', () => {
-    expect(physicsClearLine(() => null, flat)(0, 0, 0, -30)).toBe(true);
-  });
-
-  it('casts from past its own car at eye height to the player, and is blocked by a wall', () => {
-    const { physics, casts } = world(SurfaceKind.WALL, 0, -15);
-    expect(physicsClearLine(() => physics, flat)(0, 0, 0, -30)).toBe(false);
-    expect(casts[0][0]).toBeCloseTo(0);
-    expect(casts[0][2]).toBeCloseTo(-3); // out past the police car's own body
-    expect(casts[0][1]).toBeCloseTo(11.3);
-    expect(casts[0].slice(3)).toEqual([0, 11, -30]);
-    expect(physicsClearLine(() => world(null).physics, flat)(0, 0, 0, -30)).toBe(true);
-  });
-
-  it('ends the line as high above the ground as it is asked to', () => {
-    const { physics, casts } = world(null);
-    expect(physicsClearLine(() => physics, flat, 22)(0, 0, 0, -30)).toBe(true);
-    expect(casts[0].slice(3)).toEqual([0, 32, -30]); // the ground's 10 m and the 22 asked for
-  });
-
-  it('starts the line at an eye given its own height, such as a camera up on a roof', () => {
-    const { physics, casts } = world(null);
+    const picket = (prop: number) => prop === 3,
+      open = fence(false);
     expect(
       physicsClearLine(
-        () => physics,
-        flat,
-        22,
-        () => 16,
-      )(0, 0, 0, -30),
+        () => open,
+        () => null,
+        () => null,
+        picket,
+      )(0, 1.3, -3, 0, 1.1, -30),
     ).toBe(true);
-    expect(casts[0][1]).toBe(16); // the camera's own height, not the ground's 10 m and the eye's 1.3
+    expect(open.casts).toHaveLength(2);
+    expect(open.casts[1]![2]).toBeLessThan(-10); // the second cast starts past the panel
+    expect(
+      physicsClearLine(
+        () => fence(true),
+        () => null,
+        () => null,
+        picket,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(false);
+    expect(
+      physicsClearLine(
+        () => fence(false),
+        () => null,
+      )(0, 1.3, -3, 0, 1.1, -30),
+    ).toBe(false); // a board panel hides you
   });
 
-  it('sees the car the player sits in, but not past a parked one', () => {
-    expect(physicsClearLine(() => world(SurfaceKind.CAR, 0, -28).physics, flat)(0, 0, 0, -30)).toBe(true);
-    expect(physicsClearLine(() => world(SurfaceKind.CAR, 0, -15).physics, flat)(0, 0, 0, -30)).toBe(false);
+  it('looks past a panel the line crosses at a slant, inside it for several casts, as one panel', () => {
+    // a panel 0.1 m thick across x = 0.0 … 0.1, which the line from x −3 to x 30 crosses nearly along z: about 0.5 m inside it
+    const slab = {
+      castSegment(
+        x0: number,
+        _y0: number,
+        z0: number,
+        x1: number,
+        _y1: number,
+        z1: number,
+        _skip: unknown,
+        out = newSegmentHit(),
+      ) {
+        if (x0 >= 0.1 || x1 < 0) return false;
+        const t = x0 >= 0 ? 0 : -x0 / (x1 - x0); // a cast that starts inside meets it at once
+        Object.assign(out, { x: x0 + (x1 - x0) * t, y: 1.2, z: z0 + (z1 - z0) * t, prop: 3, kind: SurfaceKind.WALL });
+        return true;
+      },
+      sightBlocked: () => false,
+    };
+    expect(
+      physicsClearLine(
+        () => slab,
+        () => null,
+        () => null,
+        prop => prop === 3,
+      )(-3, 1.3, 0, 30, 1.1, -150),
+    ).toBe(true);
+  });
+
+  it('passes through the car it looks at, the one you drive', () => {
+    const { physics, skipped } = world(null);
+    physicsClearLine(
+      () => physics,
+      () => yours,
+    )(0, 1.3, -3, 0, 1.2, -30);
+    expect(skipped[0]).toBe(yours);
+  });
+});
+
+describe('fillPoliceEye', () => {
+  it('puts the driver 1.3 m over the wheels, a jump included, and the ray past the bonnet', () => {
+    const eye = fillPoliceEye(newEye(), { x: 4, z: 5, h: 1, air: 0.5 }, 10);
+    expect(eye).toMatchObject({ x: 4, z: 5, h: 1, clearM: 3 });
+    expect(eye.y).toBeCloseTo(11.8);
   });
 });
