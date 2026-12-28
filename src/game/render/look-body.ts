@@ -51,7 +51,7 @@ const CAP: readonly BodyBox[] = [
 /** The cap on `head` with no hair under it: both boxes lowered until the crown's bottom rests on the head's top. */
 function capOnBald(head: BodyBox): BodyBox[] {
   const drop = CAP[0][4] - CAP[0][1] / 2 - (head[4] + head[1] / 2);
-  return CAP.map(([w, h, d, x, y, z, paint]): BodyBox => [w, h, d, x, y - drop, z, paint]);
+  return CAP.map(([w, h, d, x, y, z, paint, taper]): BodyBox => withTaper([w, h, d, x, y - drop, z, paint], taper));
 }
 // shorts: the leg in its pants to above the knee, bare below; from the hip, as the leg's own box is
 const SHORTS_LEG: readonly BodyBox[] = [

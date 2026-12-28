@@ -316,12 +316,14 @@ const HUNCH_FORWARD_M = 0.05,
 
 /** Dragen's hair as Draugr wears it: hunched with his head, the grey gone frost, the strands by his face longer and the
  * fringe a longer one of his own. */
-const DRAUGR_HAIR: BoxPart[] = DRAGEN_HAIR.flatMap(([w, h, d, x, y, z, c]): BoxPart[] => {
+const DRAUGR_HAIR: BoxPart[] = DRAGEN_HAIR.flatMap(([w, h, d, x, y, z, c, taper]): BoxPart[] => {
   if (z === 0.2) return []; // the day fringe: Draugr's hangs between his eyes, below
   const side = Math.abs(Math.abs(x) - 0.17) < 1e-6,
     hh = side ? h + SIDE_STRAND_LONGER_M : h,
     yy = side ? y - SIDE_STRAND_LONGER_M / 2 : y;
-  return [[w, hh, d, x, yy - HUNCH_DOWN_M, z + HUNCH_FORWARD_M, c === DRAGEN_GREY ? DRAUGR_FROST : c]];
+  return [
+    withTaper([w, hh, d, x, yy - HUNCH_DOWN_M, z + HUNCH_FORWARD_M, c === DRAGEN_GREY ? DRAUGR_FROST : c], taper),
+  ];
 });
 
 const DRAUGR_HEAD: BoxPart = [0.3, 0.3, 0.28, 0, 1.17, 0.1, DRAUGR_PALE]; // hunched forward and down
