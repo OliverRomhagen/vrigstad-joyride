@@ -314,6 +314,28 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('throws you off the motocross as a ragdoll when you ride it into a wall, and stands you up beside it (#1447)', async ({
+    page,
+  }) => {
+    test.setTimeout(150_000); // a ride, a tumble and a lie down, at software WebGL's slow game time in CI
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // at Torget, facing east at Håll & Stick's front 31 m off, with a motocross parked beside you and you on it
+    await page.goto('/play/?dev&at=0,0,1.833,0.3&clouds=off&sunrays=off&veg=low&cmd=car husqvarna-250cr;enter');
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('crosser');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 60000, intervals: [50] }).toBe(true);
+    await page.keyboard.up('KeyW');
+    const s = await state(page);
+    expect(s.inCar).toBe(false); // off the bike the moment you're thrown
+    expect(s.rider.mode).toBe('off'); // no hop down from the seat: the ragdoll has your body
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 60000 }).toBe(false);
+    expect((await state(page)).near).not.toBeNull(); // up again by the bike, which waits for you
+    expect(errors).toEqual([]);
+  });
+
   test('has the hedges, fences and walls in place when Start is clicked before the first frame (#1362)', async ({
     page,
   }) => {
