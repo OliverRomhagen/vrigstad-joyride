@@ -124,10 +124,13 @@ export class KioskCatMenus {
 
   // a cat's menu stays open while canTend holds (src/game/cats.ts)
   private nearMenuCat = (k: Cat) => () => canTend(k, this.g.player, this.g.game.inCar);
-  // a good pet that makes a cat ready to be adopted asks whether it comes home with you
+  // petting plays out first (cat-petting.ts): `petted` comes when your hand gets there
   petCat = (k: Cat) => {
+    this.g.colony.pet(k);
+  };
+  // the pet landed: the heart, and on the good pet that makes a cat ready to be adopted, whether it comes home with you
+  petted = (k: Cat, ready: boolean) => {
     const { colony, openMenu, showHeart, drawPets } = this.g;
-    const ready = colony.pet(k);
     showHeart(k);
     if (ready)
       openMenu(

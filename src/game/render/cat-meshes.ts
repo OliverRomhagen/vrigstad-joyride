@@ -5,9 +5,12 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { CAT_BONES, type CatCoat, catRig } from '#game/cat-coats';
+import { PetMove, type Petting, petMoveS } from '#game/cat-petting';
 import { CAT_HOP_S, CAT_SIZE_MIN, CAT_SIZE_SPREAD, type Cat, type CatCar, CatState, type Hop } from '#game/cats';
+import { wrap } from '#world/math';
 import { CatPose, type CatPoseInput } from './cat-pose';
 import { bakeInkEdges } from './ink-edges';
+import { HUG_AHEAD_M, HUG_PITCH_RAD, HUG_RIGHT_M, HUG_UP_M, hugLift } from './petting';
 import type { Pose } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
 
@@ -106,11 +109,15 @@ const AT_LAST_STEP: CatsBetween = {
 export interface CatMeshDeps extends CatMeshMaker {
   scene: THREE.Scene;
   groundAt(x: number, z: number): number;
-  colony: { readonly cats: readonly Cat[]; readonly wand: { readonly cat: Cat; readonly toy: Point } | null };
+  colony: {
+    readonly cats: readonly Cat[];
+    readonly wand: { readonly cat: Cat; readonly toy: Point } | null;
+    readonly petting: Petting | null;
+  };
   /** the mesh a car is drawn with, which a riding cat sits on */
   carMesh(c: CatCar): THREE.Object3D;
-  /** where you are: a cat close by turns its head to you */
-  readonly player: { readonly x: number; readonly z: number };
+  /** where you are: a cat close by turns its head to you; and which way you face, to hold a hugged one over your shoulder */
+  readonly player: { readonly x: number; readonly z: number; readonly h: number };
 }
 
 /** One cat's mesh, and what drawing it remembers between frames. */
@@ -125,7 +132,8 @@ interface Drawn {
 
 const _to = new THREE.Vector3(),
   _at: Pose = { x: 0, z: 0, h: 0 },
-  _input: CatPoseInput = { player: { x: 0, z: 0 }, hopP: null, toy: null };
+  _pet: NonNullable<CatPoseInput['pet']> = { move: PetMove.STROKE, s: 0, lift: 0 },
+  _input: CatPoseInput = { player: { x: 0, z: 0 }, hopP: null, toy: null, pet: null };
 
 /** Keeps a mesh for each cat in the colony, and puts it where its cat is. */
 export class CatMeshes {
@@ -138,10 +146,17 @@ export class CatMeshes {
 
   // what the pose reads this frame, in one object kept for every cat
   private poseInput(k: Cat, hopP: number | null) {
-    const { wand } = this.g.colony;
+    const { wand, petting } = this.g.colony;
     _input.player = this.g.player;
     _input.hopP = hopP;
     _input.toy = wand?.cat === k ? wand.toy : null;
+    _input.pet = null;
+    if (petting?.cat === k) {
+      _pet.move = petting.move;
+      _pet.s = petMoveS(petting);
+      _pet.lift = hugLift(petting);
+      _input.pet = _pet;
+    }
     return _input;
   }
 
@@ -188,6 +203,7 @@ export class CatMeshes {
   private draw(k: Cat, d: Drawn, dt: number, between: CatsBetween) {
     const { scene, groundAt, carMesh } = this.g,
       { mesh, shadow } = d;
+    shadow.visible = true; // but held in your arms (hold)
     if (k.ride && k.seat) {
       const S = k.seat,
         car = carMesh(k.ride);
@@ -236,7 +252,30 @@ export class CatMeshes {
       (k.state === CatState.COWER || k.state === CatState.UNDER || k.state === CatState.FREEZE) && !k.speed; // behind you, under a car, or startled
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(0, -_at.h, 0);
-    d.pose.update(k, dt, this.poseInput(k, null));
+    const input = this.poseInput(k, null);
+    if (input.pet && input.pet.lift > 0) this.hold(d, input.pet.lift, _at.h);
+    d.pose.update(k, dt, input);
+  }
+
+  // a hugged cat (#2670), `lift` of the way from the ground to your shoulder, tipped up as it goes, facing back past you as
+  // it faced you on the ground; its blob hidden. Placed from where you stand: you stand still for the hug
+  private hold(d: Drawn, lift: number, h: number) {
+    const { player, groundAt } = this.g,
+      { mesh, shadow } = d,
+      sh = Math.sin(player.h),
+      ch = Math.cos(player.h),
+      x = player.x + sh * HUG_AHEAD_M + ch * HUG_RIGHT_M,
+      z = player.z - ch * HUG_AHEAD_M + sh * HUG_RIGHT_M,
+      y = groundAt(player.x, player.z) + HUG_UP_M,
+      back = player.h + Math.PI,
+      turn = h + wrap(back - h) * lift;
+    mesh.position.set(
+      mesh.position.x + (x - mesh.position.x) * lift,
+      mesh.position.y + (y - mesh.position.y) * lift,
+      mesh.position.z + (z - mesh.position.z) * lift,
+    );
+    mesh.rotation.set(HUG_PITCH_RAD * lift, -turn, 0); // 'YXZ': tipped up about its own side, whichever way it faces
+    shadow.visible = false; // a child of the tipped mesh, it would lie tilted beside you; yours is under you both
   }
 
   // squashes the cat down by `crouch` of its height; 0 stands it at its own size

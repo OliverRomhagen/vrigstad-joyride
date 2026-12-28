@@ -5,16 +5,20 @@
 // turned +x lifts its front, and the head turned +y looks to the cat's left.
 import * as THREE from 'three';
 import { CAT_BONES, CatBone } from '#game/cat-coats';
+import { PetMove } from '#game/cat-petting';
 import { WAND_STALK_MS } from '#game/cat-wand';
 import { type Cat, CatState } from '#game/cats';
 import { clamp, wrap } from '#world/math';
 import { type Gait, type GaitMix, gaitAngle, gaitBob, gaitMix, ramp, TAU } from './four-legged-gait';
+import { HUG_PITCH_RAD } from './petting';
 
 const X_AXIS = new THREE.Vector3(1, 0, 0),
   Y_AXIS = new THREE.Vector3(0, 1, 0),
   _level = new THREE.Quaternion(),
   _turn = new THREE.Quaternion(),
-  _tilt = new THREE.Quaternion();
+  _tilt = new THREE.Quaternion(),
+  _roll = new THREE.Quaternion();
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 /** `from` moved toward `to` at `rate` per second. */
 const ease = (from: number, to: number, rate: number, dt: number) => from + (to - from) * Math.min(1, dt * rate);
 
@@ -97,6 +101,34 @@ const LEAP_CROUCH_TO = 0.15,
   LEAP_LAND_FROM = 0.8,
   LEAP_LAND_FRONT = 0.4;
 
+// ---------- petted (#2670) ----------
+// stroked, it stands and pushes its back up into your hand: the hips tipped front up and the chest bent down against
+// them, a hump at the middle of the back (rad)
+const STROKED_PITCH = 0.12,
+  STROKED_CHEST = -0.24;
+// its head scratched, it sits and leans its head into your fingers: rolled to its side, dipped (rad)
+const SCRATCHED_ROLL = 0.35,
+  SCRATCHED_DIP = -0.2;
+// swiping at your hand: it sits up on its haunches as your hand comes, its right paw cocked high, and bats at it three
+// times, after your hand as it jerks back too (s). The paws' angles are in the world, from straight down towards you (rad),
+// so they read the same however far it has reared
+const SWIPE_FROM_S = -0.35,
+  SWIPES = 3,
+  SWIPE_EACH_S = 0.26,
+  SWIPE_SLASH_SHARE = 0.35, // of a swat, the share it takes to slash down at your hand; the rest it cocks the paw again
+  SWIPE_DOWN_S = 0.2, // the paw put down after the last swat (s)
+  SWIPE_CHEST = 0.25, // its chest reared past sitting (rad)
+  SWIPE_COCKED_RAD = 2.5, // the paw raised high above your hand
+  SWIPE_SLASH_RAD = 1.3, // slashed down to it
+  SWIPE_OUT_RAD = 1, // cocked out to its side
+  SWIPE_ACROSS_RAD = -0.6, // and slashed in across your hand
+  SWIPE_GUARD_RAD = 1.4, // its other paw held up in front of it
+  SWIPE_HEAD_UP = 0.3; // its head pulled back (rad)
+const SWIPE_END_S = SWIPES * SWIPE_EACH_S + SWIPE_DOWN_S; // its paws down again; it stalks you after, its tail lashing
+// held over your shoulder (render/petting.ts): its front legs reaching over it, its hind legs tucked against you (rad)
+const HELD_FRONT = 1.1,
+  HELD_HIND = -0.1;
+
 // ---------- head ----------
 const HEAD_LOOK_M = 5, // it looks at you from this close (m)
   HEAD_LOOK_MAX_MS = 1.5, // while slower than this (m/s)
@@ -138,7 +170,8 @@ const TAIL_FRIENDLY: TailPose = { back: [0.1, 0, 0, 0], left: NO_BEND, sway: 0.1
   // out behind the rump along the ground, then curled round its left side toward its front paws
   TAIL_SITTING: TailPose = { back: [-0.4, 1.5, 1.2, STRAIGHT], left: [0.3, 1.5, 0.9, 0], sway: 0.1, hz: 0.5 },
   TAIL_LOAF: TailPose = { back: [0.9, 1.5, 0.3, STRAIGHT], left: [0.3, 1.2, 1, 1], sway: 0.05, hz: 0.3 }, // along its side
-  TAIL_LEAPING: TailPose = { back: [0.3, 1.2, 0.1, STRAIGHT], left: NO_BEND, sway: 0, hz: 1 }; // streaming out behind
+  TAIL_LEAPING: TailPose = { back: [0.3, 1.2, 0.1, STRAIGHT], left: NO_BEND, sway: 0, hz: 1 }, // streaming out behind
+  TAIL_HELD: TailPose = { back: [0.3, 1.4, 0.1, STRAIGHT], left: NO_BEND, sway: 0.1, hz: 0.6 }; // hanging down from its tipped-up rump, held
 // how a bone bends to the cat's left: the riser's bones stand along y, so they turn +z; the hook lies forward along −z,
 // so it turns +y; the root tips to the side after it bends back, so it can point down and out (−z, after x)
 const TAIL_SIDE_ON_Z = [true, true, true, false],
@@ -165,6 +198,8 @@ export function catMood(k: Pick<Cat, 'state' | 'speed' | 'owned' | 'ride' | 'dog
       return CatMood.FRIENDLY;
     case CatState.PLAY:
       return k.speed > WAND_STALK_MS ? CatMood.FRIENDLY : CatMood.STALKING; // after the feather on your wand: creeping up on it, or running after it dragged behind you (#1906)
+    case CatState.PET:
+      return CatMood.FRIENDLY; // coming to you to be petted, and petted
     default:
       return k.owned || k.ride ? CatMood.FRIENDLY : CatMood.NEUTRAL;
   }
@@ -176,6 +211,9 @@ export interface CatPoseInput {
   hopP: number | null;
   /** the feather on your cat wand, while you play with this cat (cat-wand.ts) */
   toy: { readonly x: number; readonly z: number } | null;
+  /** you petting this cat (cat-petting.ts): how, how far into it (s; below 0 before your hand gets there), and how far a
+   * hugged one is up in your arms (0 to 1, render/petting.ts) */
+  pet: { move: PetMove; s: number; lift: number } | null;
 }
 
 const LEGS = [CatBone.LEG_FRONT_LEFT, CatBone.LEG_FRONT_RIGHT, CatBone.LEG_HIND_LEFT, CatBone.LEG_HIND_RIGHT],
@@ -194,6 +232,7 @@ export class CatPose {
   private readonly legs = [0, 0, 0, 0]; // the legs' pose, as they settle when it stops (rad)
   private headYaw = 0;
   private headTilt = 0;
+  private headRoll = 0;
   private readonly tailBack = [0, 0, 0, 0];
   private readonly tailLeft = [0, 0, 0, 0];
   private sway = 0; // the tail's sway: how far (rad), how often (Hz), and where in it (rad)
@@ -215,7 +254,11 @@ export class CatPose {
     const { bones } = this,
       riding = !!(k.ride && k.seat),
       hop = riding ? null : input.hopP,
-      mood = catMood(k);
+      { pet } = input,
+      held = !!pet && pet.lift > 0,
+      angry = pet?.move === PetMove.SWIPED && pet.s > SWIPE_FROM_S,
+      swiping = angry && pet.s < SWIPE_END_S,
+      mood = angry ? CatMood.STALKING : catMood(k); // swiping at your hand, and after: its tail lashing
     if (hop === null) this.speed = ease(this.speed, k.speed, SPEED_EASE, dt); // held through a leap: it lands running
     const sp = this.speed,
       { walk, trot: trotOnly, gallop } = gaitMix(GAIT_SPEEDS, sp, _mix),
@@ -224,7 +267,8 @@ export class CatPose {
     this.stride = (this.stride + (dt * TAU * sp) / strideM) % TAU;
 
     // what it's doing, when it's not moving: the pose its legs and body settle into
-    const sitting = riding || (k.state === CatState.SIT && !k.speed && !k.pounce);
+    const sitting =
+      riding || (k.state === CatState.SIT && !k.speed && !k.pounce) || (pet?.move === PetMove.HEAD_SCRATCH && !k.speed);
     this.sitS = sitting && !riding && hop === null ? this.sitS + dt : 0;
     const loafing = this.sitS > LOAF_AFTER_S,
       cowering = (k.state === CatState.COWER || k.state === CatState.UNDER || k.state === CatState.FREEZE) && !k.speed, // startled: it freezes low
@@ -237,7 +281,18 @@ export class CatPose {
       drop = 0,
       front = 0,
       hind = 0;
-    if (hop !== null) {
+    if (held) {
+      front = HELD_FRONT;
+      hind = HELD_HIND;
+    } else if (swiping) {
+      pitch = SIT_PITCH;
+      chest = SWIPE_CHEST;
+      drop = SIT_DROP_M;
+      hind = SIT_HIND;
+    } else if (pet?.move === PetMove.STROKE && !k.speed) {
+      pitch = STROKED_PITCH;
+      chest = STROKED_CHEST;
+    } else if (hop !== null) {
       // the leap: a crouch, a stretch, and the front legs out to land
       const crouched = hop < LEAP_CROUCH_TO,
         landing = hop >= LEAP_LAND_FROM;
@@ -265,7 +320,7 @@ export class CatPose {
       drop = STALK_DROP_M;
       front = STALK_FRONT;
     }
-    const poseRate = hop !== null ? POSE_EASE * 3 : loafing ? LOAF_EASE : POSE_EASE; // a leap is quick, a loaf slow
+    const poseRate = hop !== null || swiping ? POSE_EASE * 3 : loafing ? LOAF_EASE : POSE_EASE; // a leap and a swipe are quick, a loaf slow
     this.pitch = ease(this.pitch, pitch, poseRate, dt);
     this.chest = ease(this.chest, chest, poseRate, dt);
     this.drop = ease(this.drop, drop, poseRate, dt);
@@ -282,7 +337,7 @@ export class CatPose {
     const hindHipsY = this.bodyY - this.drop,
       frontHipsY =
         hindHipsY + turnedY(CHEST_FROM_HIPS, this.pitch) + turnedY(FRONT_HIPS_FROM_CHEST, this.pitch + this.chest),
-      posed = hop === null ? 1 - moving : 0; // a leaping cat's legs keep their length: it's in the air
+      posed = hop === null && !held ? 1 - moving : 0; // a leaping or held cat's legs keep their length: it's off the ground
     for (let i = 0; i < 4; i++) {
       const g =
           gaitAngle(WALK, this.stride, i) * walk +
@@ -300,6 +355,23 @@ export class CatPose {
       bone.rotation.x = legs[i] * (1 - moving) + g * moving + (i === 2 ? stamp : i === 3 ? -stamp : 0);
       bone.scale.y = 1 + (reach - 1) * posed;
     }
+    if (swiping) {
+      // both front paws off the ground, at their length: the right one cocked, slashed and cocked again, then put down
+      const reared = this.pitch + this.chest,
+        u = pet.s, // since the first swat (s); before it, the wind-up
+        n = Math.min(SWIPES, Math.max(0, u / SWIPE_EACH_S)),
+        f = n % 1,
+        slashed =
+          n >= SWIPES ? 0 : f < SWIPE_SLASH_SHARE ? ramp(f, 0, SWIPE_SLASH_SHARE) : 1 - ramp(f, SWIPE_SLASH_SHARE, 1),
+        cocked = ramp(pet.s, SWIPE_FROM_S, 0) * (1 - ramp(u, SWIPE_END_S - SWIPE_DOWN_S, SWIPE_END_S)),
+        paw = bones[CatBone.LEG_FRONT_RIGHT],
+        guard = bones[CatBone.LEG_FRONT_LEFT];
+      paw.rotation.x =
+        legs[1] + (SWIPE_COCKED_RAD + (SWIPE_SLASH_RAD - SWIPE_COCKED_RAD) * slashed - reared - legs[1]) * cocked;
+      paw.rotation.z = (SWIPE_OUT_RAD + (SWIPE_ACROSS_RAD - SWIPE_OUT_RAD) * slashed) * cocked;
+      guard.rotation.x = legs[0] + (SWIPE_GUARD_RAD - reared - legs[0]) * cocked;
+      paw.scale.y = guard.scale.y = 1;
+    } else bones[CatBone.LEG_FRONT_RIGHT].rotation.z = 0;
 
     // the body: its pose, the gallop's bunching and stretching, a lean into turns, the wiggle's roll, and a bob with each
     // step. At a gallop the paws gather under it as sin(stride) rises to 1 (GALLOP's legs), and its back bunches with them
@@ -317,8 +389,9 @@ export class CatPose {
     body.position.y = this.bodyY - this.drop + bob + gaitBob(GALLOP, this.stride) * gallop * moving;
     bones[CatBone.CHEST].rotation.set(chestBend, (WIGGLE_SHIFT_M / HEAD_FROM_CHEST_M) * shimmy, 0);
 
-    this.poseHead(k, input, sp, turn, hips + chestBend, dt);
-    this.poseTail(k, mood, sitting, loafing, hop, dt);
+    // held over your shoulder, its whole mesh is tipped up (cat-meshes.ts): the head is held level against that too
+    this.poseHead(k, input, sp, turn, hips + chestBend + (held ? HUG_PITCH_RAD * pet.lift : 0), dt);
+    this.poseTail(k, mood, sitting, loafing, hop, dt, held);
   }
 
   // the head: to you when you're close and it's calm, to Bulten when it's scared of him or stalking him, else into its turns
@@ -330,7 +403,11 @@ export class CatPose {
       { toy } = input,
       watchesDog = k.state === CatState.COWER || k.state === CatState.UNDER || k.state === CatState.ROMP,
       watches = watchesDog || toy !== null || k.pounce !== null,
-      calm = k.state === CatState.SIT || k.state === CatState.WALK || k.state === CatState.FOLLOW,
+      calm =
+        k.state === CatState.SIT ||
+        k.state === CatState.WALK ||
+        k.state === CatState.FOLLOW ||
+        k.state === CatState.PET,
       tx = k.pounce ? k.pounce.x : toy ? toy.x : watchesDog ? k.dog.x : player.x,
       tz = k.pounce ? k.pounce.z : toy ? toy.z : watchesDog ? k.dog.z : player.z,
       d = Math.hypot(tx - k.x, tz - k.z);
@@ -346,21 +423,37 @@ export class CatPose {
       yaw = -clamp(toward, -HEAD_YAW_MAX, HEAD_YAW_MAX);
       if (!watches) tilt = HEAD_TILT_UP * (1 - d / HEAD_LOOK_M);
     }
+    const scratched = input.pet?.move === PetMove.HEAD_SCRATCH && input.pet.s > 0;
+    if (scratched) tilt = SCRATCHED_DIP;
+    if (input.pet?.move === PetMove.SWIPED && input.pet.s > SWIPE_FROM_S && input.pet.s < SWIPE_END_S)
+      tilt = SWIPE_HEAD_UP;
+    if (input.pet && input.pet.lift > 0) yaw = tilt = 0; // held over your shoulder: it looks back past you
     this.headYaw = ease(this.headYaw, yaw, HEAD_EASE, dt);
     this.headTilt = ease(this.headTilt, tilt, HEAD_EASE, dt);
+    this.headRoll = ease(this.headRoll, scratched ? SCRATCHED_ROLL : 0, HEAD_EASE, dt);
     // held level against the chest's pitch, so a sitting or galloping cat still looks ahead, then turned about the upright
     // that leaves it, not about the tipped chest's, and only then tilted up about its own sideways axis: tilted first, the
     // turn would roll it
     _level.setFromAxisAngle(X_AXIS, -chestPitch);
     _turn.setFromAxisAngle(Y_AXIS, this.headYaw);
     _tilt.setFromAxisAngle(X_AXIS, this.headTilt);
-    this.bones[CatBone.HEAD].quaternion.copy(_level).multiply(_turn).multiply(_tilt);
+    _roll.setFromAxisAngle(Z_AXIS, this.headRoll);
+    this.bones[CatBone.HEAD].quaternion.copy(_level).multiply(_turn).multiply(_tilt).multiply(_roll);
   }
 
   // the tail: its mood's shape, a wave down it, and its puff
-  private poseTail(k: Cat, mood: CatMood, sitting: boolean, loafing: boolean, hop: number | null, dt: number) {
-    const tail =
-      hop !== null
+  private poseTail(
+    k: Cat,
+    mood: CatMood,
+    sitting: boolean,
+    loafing: boolean,
+    hop: number | null,
+    dt: number,
+    held: boolean,
+  ) {
+    const tail = held
+      ? TAIL_HELD
+      : hop !== null
         ? TAIL_LEAPING
         : loafing && mood !== CatMood.SCARED
           ? TAIL_LOAF

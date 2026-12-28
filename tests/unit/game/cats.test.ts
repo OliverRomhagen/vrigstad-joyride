@@ -14,13 +14,13 @@ import {
 } from '#game/cats';
 import { Commands } from '#game/commands';
 import { RUN_MS } from '#game/player';
-import { type CollideStub, colony, run } from './cat-colony';
+import { type CollideStub, colony, petNow, run } from './cat-colony';
 
 // pets until the cat asks to be adopted; returns how many tries it took
 function petUntilReady(c: CatColony, cat: Cat) {
   for (let i = 1; i <= 200; i++) {
     cat.nope = 0;
-    if (c.pet(cat)) return i;
+    if (petNow(c, cat)) return i;
   }
   throw new Error('never ready');
 }
@@ -41,7 +41,7 @@ describe('owning a cat', () => {
     for (let i = 0; i < 200; i++) {
       cat.nope = 0;
       const before = cat.pets,
-        ready = c.pet(cat);
+        ready = petNow(c, cat);
       if (cat.pets === before + 1) run++;
       else {
         expect(cat.pets).toBe(0);
@@ -70,7 +70,7 @@ describe('owning a cat', () => {
     toasts.length = 0;
     for (let i = 0; i < 20; i++) {
       cat.nope = 0;
-      expect(c.pet(cat)).toBe(false);
+      expect(petNow(c, cat)).toBe(false);
     }
     expect(toasts.every(t => !t.includes('AJAJAJ'))).toBe(true);
   });
@@ -81,7 +81,7 @@ describe('owning a cat', () => {
     c.adopt(cat);
     pockets.treats = 1;
     cat.nope = 0;
-    c.pet(cat);
+    petNow(c, cat);
     expect(pockets.treats).toBe(1);
     expect(toasts.at(-1)).not.toContain('godisbit');
     expect(c.treat(cat)).toBe(true);
@@ -94,7 +94,7 @@ describe('owning a cat', () => {
     pockets.treats = 2;
     expect(c.treat(cat)).toBe(false);
     expect(pockets.treats).toBe(2);
-    c.pet(cat);
+    petNow(c, cat);
     expect(pockets.treats).toBe(1);
   });
 
@@ -461,7 +461,7 @@ describe('owning a cat', () => {
     c.cats.push(other);
     for (let i = 0; i < 50; i++) {
       other.nope = 0;
-      expect(c.pet(other)).toBe(false);
+      expect(petNow(c, other)).toBe(false);
     }
   });
 
@@ -1151,7 +1151,7 @@ describe('your cat and Bulten, as the review found', () => {
       const t = yours();
       for (let i = 0; i < n; i++) {
         t.cat.nope = 0;
-        t.c.pet(t.cat); // each pet rolls on the cats' stream: a different place in it each time
+        petNow(t.c, t.cat); // each pet rolls on the cats' stream: a different place in it each time
       }
       t.cat.state = CatState.FLEE; // busy at his first bark: bolting from a car, or mid-hop out of yours
       t.cat.t = 1;
@@ -1224,7 +1224,7 @@ describe('a startled cat', () => {
     for (let n = 0; n < 12; n++) {
       const { c, cat, car, player } = carScene(10);
       car.v = 0; // standing still: no scare while the stream moves on by n rolls
-      for (let i = 0; i < n; i++) c.pet(cat);
+      for (let i = 0; i < n; i++) petNow(c, cat);
       cat.state = CatState.SIT;
       cat.t = 5;
       cat.x = 1;

@@ -10,6 +10,18 @@ import { makeRnd } from '#world/random';
 import { CarMode } from './cars';
 import { CAT_COATS, type CatCoat } from './cat-coats';
 import {
+  GOOD_PETS,
+  PET_COME_MOST_S,
+  PET_COME_MS,
+  PET_COME_SLACK_M,
+  PET_LEAVE_M,
+  PET_SPOT_M,
+  PetMove,
+  type Petting,
+  petBeatS,
+  petOver,
+} from './cat-petting';
+import {
   chaseMs,
   crouchAt,
   landed,
@@ -218,6 +230,7 @@ export const CatState = {
   ROMP: 'romp', // playing tag with Bulten
   UNDER: 'under', // scared by Bulten: hiding under a parked car
   PLAY: 'play', // your own cat, after the feather on your cat wand (cat-wand.ts)
+  PET: 'pet', // being petted: comes the last bit to you, then stands still facing you (cat-petting.ts)
 } as const;
 export type CatState = (typeof CatState)[keyof typeof CatState];
 export interface Cat extends Point {
@@ -310,6 +323,10 @@ export interface CatDeps {
   readonly inside: unknown;
   /** takes a treat from the player's pockets if there is one */
   useTreat(): boolean;
+  /** whether there is one to take */
+  readonly hasTreat: boolean;
+  /** a pet landed on `k` (cat-petting.ts's beat): the heart over it, and, `ready`, the question whether it comes home with you */
+  petted(k: Cat, ready: boolean): void;
   /** Bulten, Skroten's yard dog (yard-dog.ts), where he is: your cat hiding from him watches him, and stays hidden until he's gone */
   readonly dog: Point | null;
   /** how dark it is, 0 by day … 1 in full dark (the street lamps' dark): strays roam more at dawn and dusk */
@@ -325,6 +342,9 @@ export interface CatDeps {
 }
 
 /** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
+// how long a cat won't be petted after pet `p` (s): longer after it swiped at you
+const petCooldownS = (p: Pick<Petting, 'move'>) => (p.move === PetMove.SWIPED ? CAT_SCRATCH_S : CAT_PET_S);
+
 export class CatColony {
   /** the live cats, in spawn order */
   readonly cats: Cat[] = [];
@@ -334,6 +354,8 @@ export class CatColony {
   home = false;
   /** you playing with your cat with the wand, while you do */
   wand: WandPlay | null = null;
+  /** you petting a cat, while you do (cat-petting.ts) */
+  petting: Petting | null = null;
   private wandTiredS = 0; // until your cat will play again after tiring of it (s)
   private readonly g: CatDeps;
   private readonly max: number; // count around the player
@@ -368,6 +390,7 @@ export class CatColony {
     }
     this.twilight = twilightOf(this.g.dark);
     this.stepWand(dt);
+    this.stepPet(dt);
     for (const k of cats) this.updateCat(k, dt);
   }
 
@@ -398,6 +421,7 @@ export class CatColony {
         k.state !== CatState.UNDER &&
         k.state !== CatState.HOP &&
         k.state !== CatState.PLAY &&
+        k.state !== CatState.PET &&
         !k.ride &&
         k.nope <= 0
       ) {
@@ -408,38 +432,140 @@ export class CatColony {
     return best;
   }
 
-  /** Pets a cat: it purrs, scratches or bolts; your own cat always purrs. A stray gets a treat, if you have one, whatever happens next;
-   *  your own cat gets treats from its menu instead (treat).
-   *  True when that was the good pet that makes the cat ready to be adopted. */
+  /**
+   * Pets a cat (cat-petting.ts): it purrs, scratches or bolts, rolled now; your own cat always purrs. You crouch, it comes
+   * the last bit to you, and it all happens as your hand gets there: the toast, the treat a stray gets if you have one,
+   * whatever happens next (your own cat gets treats from its menu instead), and, on the good pet that makes the cat
+   * ready to be adopted, `petted`'s question. On the move, it all happens at once, as it did before it was played out.
+   */
   pet(k: Cat) {
-    const { player, toast } = this.g,
-      treat = !k.owned && this.g.useTreat(),
-      r = this.rnd(),
-      pre = treat ? '”Här, en godisbit.”\n' : '';
-    k.want = Math.atan2(player.x - k.x, -(player.z - k.z));
+    this.endPet();
+    const g = this.g,
+      { player } = g,
+      treat = !k.owned && g.hasTreat,
+      r = this.rnd();
+    let move: PetMove, line: string, lineS: number, afterS: number;
     if (k.owned || r < (treat ? CAT_PET_TREAT_OK : CAT_PET_OK)) {
-      k.state = CatState.SIT;
-      k.t = 6 + this.rnd() * 6;
-      k.nope = CAT_PET_S;
-      toast(pre + this.pick(k.owned ? CAT_PET_OWN : CAT_PET).replace('{n}', () => k.name), 3);
-      if (k.owned) return false;
-      k.pets++;
-      return !this.owned && k.pets >= CAT_ADOPT_PETS;
-    }
-    k.pets = 0; // it has to be good in a row
-    if (this.rnd() < 0.5) {
-      k.state = CatState.SIT;
-      k.t = 3 + this.rnd() * 4;
-      k.nope = CAT_SCRATCH_S;
-      toast(pre + this.pick(CAT_SCRATCH), 3.5);
-      this.g.scratched();
+      afterS = 6 + this.rnd() * 6;
+      line = this.pick(k.owned ? CAT_PET_OWN : CAT_PET).replace('{n}', () => k.name);
+      lineS = 3;
+      move = GOOD_PETS[Math.floor(this.rnd() * (k.owned ? GOOD_PETS.length : GOOD_PETS.length - 1))];
+    } else if (this.rnd() < 0.5) {
+      afterS = 3 + this.rnd() * 4;
+      line = this.pick(CAT_SCRATCH);
+      lineS = 3.5;
+      move = PetMove.SWIPED;
     } else {
-      k.state = CatState.FLEE;
-      k.t = 2 + this.rnd();
-      k.want = Math.atan2(k.x - player.x, -(k.z - player.z));
-      toast(pre + this.pick(CAT_BOLT), 3);
+      afterS = 2 + this.rnd();
+      line = this.pick(CAT_BOLT);
+      lineS = 3;
+      move = PetMove.BOLTED;
     }
-    return false;
+    const p: Petting = {
+      cat: k,
+      move,
+      treat,
+      came: false,
+      x: k.x,
+      z: k.z,
+      h: k.h,
+      waitS: 0,
+      t: 0,
+      landed: false,
+      line,
+      lineS,
+      afterS,
+      nopeBefore: k.nope,
+    };
+    k.want = Math.atan2(player.x - k.x, -(player.z - k.z));
+    // not again while this one plays out, nor for a while after it (endPet): so E can't be spammed for better odds
+    k.nope = petCooldownS(p);
+    if (player.speed > 0) {
+      this.landPet(p);
+      if (k.state !== CatState.FLEE) this.sitAfter(p);
+      return;
+    }
+    k.state = CatState.PET;
+    k.speed = 0;
+    k.pounce = null;
+    k.epa = null;
+    this.petting = p;
+  }
+
+  /** Calls the pet off, or ends it once played out: before the beat, nothing has happened, and the cat sits a moment. */
+  endPet() {
+    const p = this.petting;
+    if (!p) return;
+    this.petting = null;
+    const k = p.cat;
+    if (p.landed)
+      k.nope = Math.max(k.nope, petCooldownS(p)); // counted from the end of the pet, not from E
+    else if (p.move === PetMove.SWIPED || p.move === PetMove.BOLTED) {
+      // called off before a bad one landed: it still counts, or a step and E again would roll it away
+      k.nope = Math.max(k.nope, petCooldownS(p));
+      k.pets = 0;
+    } else k.nope = p.nopeBefore;
+    if (k.state !== CatState.PET) return; // scared off, or adopted: it is already about something else
+    if (p.landed) this.sitAfter(p);
+    else {
+      k.state = CatState.SIT;
+      k.speed = 0;
+      k.t = 2;
+    }
+  }
+
+  // the pet, before the cats move: the cat coming to you, the beat, and the end
+  private stepPet(dt: number) {
+    const p = this.petting;
+    if (!p) return;
+    const g = this.g,
+      k = p.cat,
+      d = Math.hypot(k.x - g.player.x, k.z - g.player.z);
+    if (g.inCar || g.inside || !this.cats.includes(k) || d > PET_LEAVE_M) return this.endPet();
+    // something scared it off, before your hand got there or while it was under it (a bolt runs off on its own)
+    if (k.state !== CatState.PET && !(p.landed && p.move === PetMove.BOLTED)) return this.endPet();
+    if (!p.came) {
+      p.waitS += dt;
+      p.came = d <= PET_SPOT_M + PET_COME_SLACK_M || p.waitS >= PET_COME_MOST_S;
+      p.x = k.x;
+      p.z = k.z;
+      p.h = k.want; // facing you, as it turns to by the time your hand gets there
+      return;
+    }
+    p.t += dt;
+    if (!p.landed && p.t >= petBeatS(p)) this.landPet(p);
+    if (petOver(p)) this.endPet();
+  }
+
+  // the beat: the toast, the treat, and what the pet does to the cat
+  private landPet(p: Petting) {
+    p.landed = true;
+    const k = p.cat,
+      g = this.g,
+      pre = p.treat && g.useTreat() ? '”Här, en godisbit.”\n' : '';
+    g.toast(pre + p.line, p.lineS);
+    let ready = false;
+    if (p.move === PetMove.SWIPED) {
+      k.pets = 0; // it has to be good in a row
+      g.scratched();
+    } else if (p.move === PetMove.BOLTED) {
+      k.pets = 0;
+      k.state = CatState.FLEE;
+      k.t = p.afterS;
+      k.want = Math.atan2(k.x - g.player.x, -(k.z - g.player.z));
+    } else if (!k.owned) {
+      k.pets++;
+      ready = !this.owned && k.pets >= CAT_ADOPT_PETS;
+    }
+    g.petted(k, ready);
+  }
+
+  // after a good pet or a swipe, the cat sits a while
+  private sitAfter(p: Petting) {
+    const k = p.cat;
+    k.state = CatState.SIT;
+    k.speed = 0;
+    k.t = p.afterS;
   }
 
   /** Gives your cat a treat, if you have one. True when it got one. */
@@ -1087,6 +1213,7 @@ export class CatColony {
       k.state !== CatState.ROMP &&
       k.state !== CatState.UNDER &&
       k.state !== CatState.PLAY &&
+      k.state !== CatState.PET &&
       !g.inCar &&
       !g.inside
     ) {
@@ -1260,6 +1387,14 @@ export class CatColony {
         k.pounce.z = w.toy.z;
       }
     }
+    let petSpeed = 0; // how fast it comes the last bit to you to be petted (m/s)
+    if (k.state === CatState.PET) {
+      k.t = 1; // the pet ends it, not its timer
+      const dx = player.x - k.x,
+        dz = player.z - k.z;
+      k.want = Math.atan2(dx, -dz); // facing you
+      if (this.petting?.cat === k && !this.petting.came && Math.hypot(dx, dz) > PET_SPOT_M) petSpeed = PET_COME_MS;
+    }
     if (k.t <= 0) {
       k.epa = null;
       if (k.state === CatState.SIT && !k.owned) {
@@ -1287,7 +1422,9 @@ export class CatColony {
                 ? dogSpeed
                 : k.state === CatState.PLAY
                   ? playSpeed
-                  : 0;
+                  : k.state === CatState.PET
+                    ? petSpeed
+                    : 0;
     k.h = wrap(k.h + wrap(k.want - k.h) * Math.min(1, dt * (sp > 1 ? 10 : 3)));
     if (sp) {
       const nx = k.x + Math.sin(k.h) * sp * dt,

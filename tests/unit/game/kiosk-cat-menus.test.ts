@@ -33,7 +33,7 @@ function menus(
   give(items, game.inventory, CAT_TREAT.id, o.treats ?? 0);
   const treats = () => treatsOf(game.inventory);
   const colony = {
-    pet: () => true,
+    pet: () => void calls.push('pet'),
     adopt: () => void calls.push('adopt'),
     decline: () => void calls.push('decline'),
     treat: () => true,
@@ -181,9 +181,23 @@ describe('the kiosk', () => {
 describe('the cat menus', () => {
   const cat = (o: Partial<Cat> = {}) => ({ x: 1, z: 0, name: 'Misse', state: CatState.SIT, owned: false, ...o }) as Cat;
 
-  it('asks whether a stray ready to adopt comes home with you', () => {
+  it('pets a cat, and asks nothing until the pet lands', () => {
     const t = menus();
     t.m.petCat(cat());
+    expect(t.calls).toEqual(['pet']);
+    expect(t.menu()).toBe(null);
+  });
+
+  it('a pet that lands shows the heart, and asks nothing unless the cat is ready', () => {
+    const t = menus();
+    t.m.petted(cat(), false);
+    expect(t.calls).toEqual(['heart']);
+    expect(t.menu()).toBe(null);
+  });
+
+  it('asks whether a stray ready to adopt comes home with you', () => {
+    const t = menus();
+    t.m.petted(cat(), true);
     expect(t.menu()!.kind).toBe('adopt');
     t.choose('adopt');
     expect(t.calls).toEqual(['heart', 'adopt', 'heart']);
@@ -192,7 +206,7 @@ describe('the cat menus', () => {
   it('closes a cat menu once you walk away, or it bolts', () => {
     const t = menus(),
       k = cat();
-    t.m.petCat(k);
+    t.m.petted(k, true);
     const stay = t.menu()!.stay!;
     expect(stay()).toBe(true);
     t.player.x = 9;
