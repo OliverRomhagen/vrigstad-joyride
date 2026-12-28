@@ -8,7 +8,7 @@ import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
 import { RadioEvent, withRadio } from './sim/police-radio';
-import { advanceOnRoute, offRouteDistM, steerPoint } from './sim/police-route';
+import { advanceOnRoute, offRouteDistM, routeLength, steerPoint } from './sim/police-route';
 import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
 import type { ClearLine, Noises } from './sim/senses';
 
@@ -51,6 +51,7 @@ const REPLAN_S = 1.5, // at most one re-plan per car per this many seconds
   OFF_ROUTE_M = 18, // or if the car is at least this far off its planned line (m)
   ROAD_NEAR_M = 30, // off-road and no road this near: no route to take (m)
   LOOK_AHEAD_M = 12, // how far along the planned line the car steers (m)
+  DETOUR_RATIO = 1.6, // road way this much longer than the straight line, with nothing solid between, is cut across
   // a car that has left the road for the straight line stays straight until this far out, and one on the route holds it
   // until this far in; the band stops it flipping between the two each step
   ROAD_FOLLOW_BAND_M = 10;
@@ -114,6 +115,8 @@ export interface WantedDeps {
   readonly raggar?: number; // the Raggarpoäng of the car you drive, 0 on foot: the police recognise a loud car quicker
   readonly sight?: WantedSight; // the police see you instead of knowing where you are; without it they always know
   radio?(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts); without it the police say nothing
+  /** true when the straight line from (ax, az) to (bx, bz) crosses no solid wall or building; without it the open-shortcut rule is never taken */
+  openLine?(ax: number, az: number, bx: number, bz: number): boolean;
 }
 
 /** The radio's moment for a star that brought the stars to `stars`: at three, every further star is the third's. */
@@ -419,7 +422,7 @@ export class Wanted {
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()
     // far from where it believes you are it steers along the roads to that spot; close, reversed or with no road route
     // it steers straight at it, as before
-    const steerAt = c.rev <= 0 ? (this.routeTarget(c, dt, aim, d, seen) ?? aim) : aim,
+    const steerAt = c.rev <= 0 ? (this.routeTarget(c, dt, aim, d, seen, ad) ?? aim) : aim,
       dx = steerAt.x - c.x,
       dz = steerAt.z - c.z;
     // the stuck test is counted only away from you: on foot out of bust range, in a car outside the stop distance
@@ -450,7 +453,14 @@ export class Wanted {
    * Re-plans at most once per REPLAN_S, and only when the aim has moved REPLAN_MOVE_M or the car has strayed
    * OFF_ROUTE_M from its planned line.
    */
-  private routeTarget(c: PoliceCar, dt: number, aim: Point, d: number, seen: boolean): { x: number; z: number } | null {
+  private routeTarget(
+    c: PoliceCar,
+    dt: number,
+    aim: Point,
+    d: number,
+    seen: boolean,
+    ad: number,
+  ): { x: number; z: number } | null {
     let plan = this.plans.get(c);
     if (!plan) {
       // a random starting phase spreads the first Dijkstra of several cars over a step or two
@@ -471,6 +481,16 @@ export class Wanted {
     )
       this.replan(c, plan, aim);
     if (plan.line.length < 2) {
+      plan.onRoute = false;
+      return null;
+    }
+    // the road way much longer than the straight line, with nothing solid between: cut across instead
+    if (
+      this.g.openLine &&
+      ad > ROAD_FOLLOW_M &&
+      routeLength(plan.line) >= DETOUR_RATIO * ad &&
+      this.g.openLine(c.x, c.z, aim.x, aim.z)
+    ) {
       plan.onRoute = false;
       return null;
     }

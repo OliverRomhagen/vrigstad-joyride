@@ -278,3 +278,25 @@ describe('BuildingIndex barriers', () => {
     expect(index.collide({ x: 0, z: 5 }, 1)).toBe(false);
   });
 });
+
+describe('BuildingIndex.clearOf', () => {
+  it('is false across a footprint and true beside it', () => {
+    const index = indexWithHouse(); // a 10 m square at the origin
+    expect(index.clearOf(5, -5, 5, 15)).toBe(false);
+    expect(index.clearOf(-5, 0, -5, 10)).toBe(true);
+    expect(index.clearOf(10, 5, 20, 5)).toBe(true); // starts at the wall, runs away from it
+  });
+
+  it('is false across a solid, and true when the wall is far off the segment', () => {
+    const index = indexWithHouse();
+    index.addSolid(square(40, 0, 10));
+    expect(index.clearOf(35, 5, 55, 5)).toBe(false);
+    expect(index.clearOf(35, -5, 55, -5)).toBe(true); // just north of it
+  });
+
+  it('ignores a footprint in another part of the world', () => {
+    const index = new BuildingIndex(makeWorld());
+    index.addFootprint(square(500, 500, 10));
+    expect(index.clearOf(0, 0, 100, 100)).toBe(true);
+  });
+});

@@ -34,7 +34,7 @@ const street = (p: [number, number][]): RoadLine => ({ p, c: RoadClass.STREET, n
 
 // A road that is a single point 300 m east of the target at the origin, inside the 200–480 m spawn ring, so every police car spawns there.
 // The police don't move unless a test moves them: `drive` only records what it was asked.
-function wanted(moving = false, top = 14, sight?: WantedSight, lines?: RoadLine[]) {
+function wanted(moving = false, top = 14, sight?: WantedSight, lines?: RoadLine[], openLine?: WantedDeps['openLine']) {
   const rnd = makeRnd(1);
   const roads = {
     lines: lines ?? [
@@ -84,6 +84,7 @@ function wanted(moving = false, top = 14, sight?: WantedSight, lines?: RoadLine[
       return world.god;
     },
     sight,
+    openLine,
   };
   return { w: new Wanted(deps), deps, toasts, driven, world };
 }
@@ -801,6 +802,38 @@ describe('following the roads (#2453)', () => {
     place(car, 500, -480, T.x, T.z); // nudged 20 m off the planned line (still within ROAD_NEAR_M of the road)
     step(w, T, 1.6);
     expect(planCalls.n).toBe(3); // re-planned once the throttle allows
+  });
+
+  it('cuts across open ground when the road way is much longer and the straight line is open', () => {
+    // a long dog-leg: 200 m north, 150 west, 200 south; the target is 150 m west of the car
+    const lines = [
+      street([
+        [0, 0],
+        [0, -200],
+      ]),
+      street([
+        [0, -200],
+        [150, -200],
+      ]),
+      street([
+        [150, -200],
+        [150, 0],
+      ]),
+    ];
+    const T = { x: 0, z: 0 };
+    const retry = (openLine: (ax: number, az: number, bx: number, bz: number) => boolean) => {
+      planCalls.n = 0;
+      const r = wanted(false, 14, undefined, lines, openLine);
+      r.w.addStar();
+      r.w.update(DT, T, 0);
+      place(r.w.police[0], 150, 0, T.x, T.z);
+      step(r.w, T, 2);
+      return r;
+    };
+    // with the way across open: straight west at you (not the 550 m way round)
+    expect(Math.abs(retry(() => true).driven.at(-1)!.steer)).toBeLessThan(0.05);
+    // with something solid across: north up the road, round the dog-leg
+    expect(retry(() => false).driven.at(-1)!.steer).toBeGreaterThan(0.5);
   });
 
   it('holds its route through a small hysteresis band at ROAD_FOLLOW_M instead of flipping each step', () => {
