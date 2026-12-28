@@ -18,7 +18,7 @@ import {
 } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
 import { type LandmarkModel, type MassLook, type Paint, type PaneLook, Side } from './landmark-kit';
-import { gateIn, groundBy, RUST, roofLights, SHEET_BLACK, spread, stacks } from './landmark-parts';
+import { gateIn, groundBy, outBy, RUST, roofLights, SHEET_BLACK, spread, stacks } from './landmark-parts';
 import type { Corner } from './shell-face';
 
 const { NORTH, SOUTH, WEST, EAST } = Side;
@@ -49,7 +49,7 @@ function balcony(m: LandmarkModel, mass: LandmarkMass, side: Side, s0: number, s
   m.board(HOUSE_WHITE, w, s0, s1, y - 0.2, y, 1.5);
   m.board('#e4ddcb', w, s0, s1, y + 0.1, y + 1, 1.5, 1.42);
   for (const s of [s0 + 0.1, (s0 + s1) / 2, s1 - 0.1])
-    m.board(HOUSE_WHITE, w, s - 0.08, s + 0.08, g, m.base(mass) + mass.eaveM, 1.5, 1.34);
+    m.board(HOUSE_WHITE, w, s - 0.08, s + 0.08, g, m.base(mass) + mass.eaveM, 1.52, 1.34); // past the railing's face, not in it
 }
 
 export function careHome(m: LandmarkModel) {
@@ -242,7 +242,7 @@ export function oldWorks(m: LandmarkModel) {
     gable.at(52, f + 4.86, 0.04),
     gable.at(52, f + 4.86, 0.04),
   );
-  m.windowsAt(gable, [48.6], f + 1, 1.8, 1.3, small);
+  m.windowsAt(outBy(gable, 0.04), [48.6], f + 1, 1.8, 1.3, small); // on the plaster's face, not in it
   const brickWall = m.wall(front, SOUTH);
   m.windowsAt(brickWall, [21, 24.4, 27.8, 37.4, 40, 42.8], f + 1, 1.8, 1.3, small);
   m.door(brickWall, 33.4, groundBy(m, brickWall, 33.4), 1.6, '#6b7173', { glazed: true });
@@ -369,9 +369,12 @@ export function planingWorks(m: LandmarkModel) {
     [45.7, 30.4],
   ])
     m.beam(STEEL, [a, m.base(core) + massRoofAt(core, a, c) - 0.1, c], [a, top, c], 0.12);
+  // up out of the lean-to's roof and along it, resting on the lid (eave + 0.24), the pipe's 0.35 and a hair over it
+  const onLean = m.base(lean) + lean.eaveM + 0.24 + 0.36;
   pipe(m, blue, 0.35, [
-    [23, m.base(lean) + 4.3, 48.8],
-    [34, m.base(lean) + 4.3, 48.8],
+    [23, m.base(lean) + lean.eaveM, 48.8],
+    [23, onLean, 48.8],
+    [34, onLean, 48.8],
     [cu, g + 7, cv],
   ]);
   for (const { u: a, v: c, rows, cols, high } of PLANING_STACKS) stacks(m, a, c, rows, cols, high);
