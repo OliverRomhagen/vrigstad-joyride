@@ -4,7 +4,7 @@
 // camera, the weapon held, how far you aim and its kick.
 import * as THREE from 'three';
 import { steadyKickOf } from '#game/sim/gun-feel';
-import { WEAPONS, WeaponId } from '#game/sim/shots';
+import { WEAPONS, type Weapon, WeaponId } from '#game/sim/shots';
 import { INK_FLAG } from './ink-flag';
 
 /** A gun as first person draws it: its model, the hand's front at its origin and the barrel down -y, and its muzzle. */
@@ -85,6 +85,15 @@ export const VIEW_ORDER = 20;
 const KICK_BACK_M_PER_RAD = 1.2;
 /** and how much more than the kick it tips up, so a shot reads at the edge of the view */
 const KICK_TIP_K = 2;
+/**
+ * a fit found still can fail kicked, or half kicked, and the other way round: shrinking a long gun brings its stock onto
+ * the screen, nearer the near plane, so the near plane then wins over the walls. Checked at this many even steps of the
+ * kick from still to its steadiest, and shrunk this much at a time (a share of its scale), up to this many times, until
+ * it fits at each: the Hagelbössa, fully aimed and kicked, reached 0.54 m, and the Älgstudsare half kicked 0.48 m
+ */
+const FIT_KICK_STEPS = 4,
+  FIT_SHRINK_K = 0.97,
+  FIT_SHRINK_TRIES = 20;
 /** from the hand's frame (barrel down −y, top towards −z) to the view's: barrel ahead (−z), top up */
 const TO_VIEW = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const _v = new THREE.Vector3();
@@ -188,7 +197,8 @@ export class GunView {
   private hipScale = VIEW_SCALE;
   private aimScale = VIEW_SCALE;
   // the kick the shown gun is also fitted at: the most it builds to with the trigger held (steadyKickOf), so firing
-  // doesn't push it past the walls. Read as the gun is shown: a kick tuned in the console fits it at the next gun
+  // doesn't push it past the walls. Read as the gun is shown (or refreshed), from the row it fires from (rowOf): a kick
+  // tuned in the console fits it at the next gun
   private fitKickRad = 0;
   private fitAspect = Number.NaN;
   private fitFov = Number.NaN;
@@ -197,6 +207,9 @@ export class GunView {
   constructor(
     scene: THREE.Scene,
     private readonly lookOf: (weapon: WeaponId) => ViewLook | null,
+    // the row `weapon` fires from: your own build of it once the gun bench has fitted one, whose kick it is fitted at;
+    // undefined for its row in WEAPONS
+    private readonly rowOf: (weapon: WeaponId) => Weapon | undefined = () => undefined,
   ) {
     this.holder.visible = false;
     this.holder.scale.setScalar(VIEW_SCALE);
@@ -220,8 +233,8 @@ export class GunView {
     if (!this.holder.visible) return;
     if (camera.aspect !== this.fitAspect || camera.fov !== this.fitFov || camera.near !== this.fitNear) {
       // still and at its steadiest kick, each as the gun then stands: a fit for one doesn't hold for the other
-      this.hipScale = Math.min(this.fitScale(camera, 0, 0), this.fitScale(camera, 0, this.fitKickRad));
-      this.aimScale = Math.min(this.fitScale(camera, 1, 0), this.fitScale(camera, 1, this.fitKickRad));
+      this.hipScale = this.fitStillAndKicked(camera, 0);
+      this.aimScale = this.fitStillAndKicked(camera, 1);
       this.fitAspect = camera.aspect;
       this.fitFov = camera.fov;
       this.fitNear = camera.near;
@@ -238,6 +251,28 @@ export class GunView {
     this.holder.quaternion.copy(camera.quaternion);
     this.holder.rotateY(this.yawRad);
     this.holder.rotateX(this.tipRad);
+  }
+
+  // The gun's scale before the fit at `aimK`, still, at its steadiest kick and at steps between, each as the gun then
+  // stands: the smaller of the fits still and kicked, shrunk on until it holds at every step
+  private fitStillAndKicked(camera: THREE.PerspectiveCamera, aimK: number): number {
+    let s = Math.min(this.fitScale(camera, aimK, 0), this.fitScale(camera, aimK, this.fitKickRad));
+    for (let i = 0; i < FIT_SHRINK_TRIES && !this.fitsEveryKick(camera, s, aimK); i++) s *= FIT_SHRINK_K;
+    return s;
+  }
+
+  private fitsEveryKick(camera: THREE.PerspectiveCamera, s: number, aimK: number): boolean {
+    for (let step = 0; step <= FIT_KICK_STEPS; step++)
+      if (!this.fits(camera, s, aimK, (this.fitKickRad * step) / FIT_KICK_STEPS)) return false;
+    return true;
+  }
+
+  // whether the gun at scale `s`, `aimK` of the way to the aim and kicked by `kickRad`, is fitted by viewFitK both out
+  // of the walls and past the near plane: its back far enough for its far end, and at least the near plane's margin away
+  private fits(camera: THREE.PerspectiveCamera, s: number, aimK: number, kickRad: number): boolean {
+    this.pose(camera, s, aimK, kickRad);
+    const { nearM, farM } = this;
+    return nearM === Infinity || nearM >= camera.near * VIEW_NEAR_K * Math.max(1, farM / VIEW_FAR_MAX_M);
   }
 
   // The gun's scale before the fit at `aimK`, kicked by `kickRad`: smaller on a narrow screen (narrowK), and for a gun too long
@@ -367,7 +402,7 @@ export class GunView {
     this.weapon = weapon;
     this.sight = null;
     this.fitAspect = Number.NaN; // the new gun is fitted on its first frame
-    const held = weapon ? WEAPONS.find(w => w.id === weapon) : undefined;
+    const held = weapon ? (this.rowOf(weapon) ?? WEAPONS.find(w => w.id === weapon)) : undefined; // the fitted row: a build can kick harder than its gun
     this.fitKickRad = held ? steadyKickOf(held) : 0;
     const shown = this.shown;
     if (!shown || !weapon) return;
@@ -377,7 +412,7 @@ export class GunView {
     shown.removeFromParent();
     shown.updateMatrixWorld(true);
     const whole = this.measure(shown);
-    if (!VIEW_BY_WEAPON[weapon] && !WEAPONS.find(w => w.id === weapon)?.thrown) {
+    if (!VIEW_BY_WEAPON[weapon] && !held?.thrown) {
       const muzzle = this.muzzleM,
         x = muzzle ? shown.localToWorld(_v.set(muzzle[0], muzzle[1], muzzle[2])).x : (whole.min.x + whole.max.x) / 2;
       this.sight = { x, y: whole.max.y };

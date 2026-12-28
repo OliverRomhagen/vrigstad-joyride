@@ -86,6 +86,7 @@ import {
   type Shooter,
   stepRecoil,
 } from './sim/recoil';
+import { countsForBest } from './sim/shooting-gallery';
 import { fellsTarget, TARGET_FALL_NS } from './sim/shooting-range';
 import { physicsCast } from './sim/shot-physics';
 import {
@@ -423,8 +424,11 @@ export interface PickadollDeps {
   targetMesh(i: number): Object3D | null;
   /** the model of the box placed while you play with this handle (an arena's bale or wall), which a splat sticks to, so it goes with it */
   blockMesh?(handle: number): Object3D | null;
-  /** a shot from `weapon` met range target i at (x, y, z): true when it scored in a round, which knocks the board down */
-  hitTarget(i: number, x: number, y: number, z: number, weapon: WeaponId): boolean;
+  /**
+   * a shot met range target i at (x, y, z), `isForBest` when its gun can set the range's best (countsForBest): true when
+   * it scored in a round, which knocks the board down
+   */
+  hitTarget(i: number, x: number, y: number, z: number, isForBest: boolean): boolean;
   readonly god: boolean; // god mode: the car you drive takes no damage, as in a crash
   // you look from your own eyes: the crosshair is in the middle, aiming stays at your eyes, and the aim's pitch is
   // handed back as you stop, so the view doesn't jump
@@ -2641,8 +2645,9 @@ export class Pickadoll {
       const isTarget = !!this.g.physics?.isTarget(hit.target),
         board = isTarget ? this.g.targetMesh(hit.target) : null;
       if (splat && board) fx.splatOn(board, hit, splatM, colour, s.seed);
-      // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show. Only yours score
-      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, weapon.id),
+      // a board that scores in a round goes down whatever hit it, gegga too: the hit has to show. Only yours score, and
+      // only the pickadoll as it comes sets a best: a bench build of it fires from a row of its own (countsForBest)
+      const scored = isTarget && s.isMine && this.g.hitTarget(hit.target, hit.x, hit.y, hit.z, countsForBest(s.weapon)),
         pushNs = scored ? Math.max(knockbackNs, TARGET_FALL_NS) : knockbackNs;
       movedProp = !isTarget || scored || fellsTarget(knockbackNs) || !!this.g.physics?.isLoose(hit.target);
       if (movedProp)

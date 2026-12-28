@@ -248,4 +248,43 @@ describe('the first-person gun', () => {
           }
     }
   });
+
+  it('keeps every gun within reach of the eye at the hip and fully aimed, still, kicked and between', () => {
+    // a fit found still could fail kicked, or half kicked: the Hagelbössa, fully aimed and kicked, reached 0.54 m, and
+    // the Älgstudsare at the hip half kicked 0.48 m. Part-way through the aim is #2403
+    for (const gun of WEAPONS.filter(w => !w.thrown)) {
+      const held = steadyKickOf(gun);
+      for (const aspect of [16 / 9, 390 / 844])
+        for (const aimK of [0, 1])
+          for (let step = 0; step <= 8; step++) {
+            const kickRad = (held * step) / 8,
+              { scene, camera } = drawn(gun.id, kickRad, aimK, aspect),
+              farM = Math.max(...vertices(scene).map(v => v.distanceTo(camera.position))),
+              cut = nearCut(scene, camera),
+              at = `${gun.id} at ${aimK}, kicked ${kickRad.toFixed(3)}, ${aspect.toFixed(2)}`;
+            expect(farM, at).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
+            expect(cut.shallowest, at).toBeGreaterThan(NEAR_M);
+            expect(cut.isCutSeen, at).toBe(false);
+          }
+    }
+  });
+
+  it('fits a gun at the kick of the row it fires from, a bench build’s, not its stock gun’s', () => {
+    // a build that kicks harder than its stock gun: the Hagelbössa's look, firing every 0.05 s, so its kicks pile
+    // up. Fitted at the stock gun's kick, it reached past the walls
+    const stock = WEAPONS.find(w => w.id === WeaponId.HAGELBOSSA)!,
+      build = { ...stock, coolS: 0.05 },
+      held = steadyKickOf(build);
+    expect(held).toBeGreaterThan(steadyKickOf(stock) * 1.5);
+    for (const aimK of [0, 1]) {
+      const scene = new THREE.Scene(),
+        camera = cameraAt(),
+        view = new GunView(scene, lookOf, () => build);
+      view.update(camera, true, WeaponId.HAGELBOSSA, held, aimK);
+      const farM = Math.max(...vertices(scene).map(v => v.distanceTo(camera.position))),
+        cut = nearCut(scene, camera);
+      expect(farM, `aimed ${aimK}`).toBeLessThanOrEqual(FAR_MAX_M + 1e-6);
+      expect(cut.shallowest, `aimed ${aimK}`).toBeGreaterThan(NEAR_M);
+    }
+  });
 });

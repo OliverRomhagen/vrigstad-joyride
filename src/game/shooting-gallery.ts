@@ -341,10 +341,10 @@ export class ShootingGallery {
   /**
    * A shot met the range target that is prop `prop`, at (x, y, z): a standing board scores by the ring it met and how far
    * from you, twice if lit, rings, and its points pop off it. Whether it scored, so the shot knocks the board down
-   * whatever the weapon (it stands again by itself, and scores nothing until it has). `weapon` fired the shot: one other
-   * than the pickadoll scores, but the round then sets no best.
+   * whatever the weapon (it stands again by itself, and scores nothing until it has). `isForBest` when the gun that fired
+   * it can set a best (countsForBest): another gun scores, but the round then sets no best.
    */
-  hit(prop: number, x: number, y: number, z: number, weapon: WeaponId): boolean {
+  hit(prop: number, x: number, y: number, z: number, isForBest: boolean): boolean {
     const r = this.round,
       range = r ? this.g.range() : null,
       world = range?.world,
@@ -358,7 +358,7 @@ export class ShootingGallery {
     const { player } = this.g,
       ring = ringPoints(_v.x - rings.xM, _v.y - rings.yM, rings.sizeM),
       wasLit = isLit(r, board),
-      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), weapon); // from where you stand as it lands
+      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), isForBest); // from where you stand as it lands
     if (!points) return false;
     this.float(wasLit ? `+${points} ${LIT_LABEL}` : `+${points}`, x, y, z);
     this.g.chime();
