@@ -11,8 +11,9 @@ import {
   SKROTEN,
   streetDoor,
 } from '#game/places';
-import { HOME } from '#game/player';
+import { HOME, OUT_OF_REACH_M } from '#game/player';
 import { RoadClass } from '#world/data';
+import { GRILL_KIOSK } from '#world/landmarks';
 import { square } from '../world/fixture';
 
 // A road from a to b, a primary road unless `c` says otherwise.
@@ -64,6 +65,14 @@ describe('streetDoor', () => {
 });
 
 describe('Places', () => {
+  // E reaches nothing below from a roof this high over the ground (game.onRoof, actions.ts), so nobody buys at the hatch
+  // or knocks at the back from Torggrillen's roof, though both reach checks measure on the ground only (#2515). This pins
+  // the eaves over the house's base, which stands at its highest corner: the ground under the roof rises over that base
+  // by no more than Torget's gentle slope allows, well inside the 0.85 m the eaves have to spare
+  it("keeps Torggrillen's roof out of reach of the kiosk below", () => {
+    expect(GRILL_KIOSK.masses.hall.eaveM).toBeGreaterThanOrEqual(OUT_OF_REACH_M);
+  });
+
   it('has a ring outside each safehouse door that is found, then the kiosk counter and Skroten', () => {
     const { places: p } = places();
     expect(p.list).toEqual([

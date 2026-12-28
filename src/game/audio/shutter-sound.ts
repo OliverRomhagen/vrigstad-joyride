@@ -6,7 +6,7 @@ import { SOUND } from '#game/sim/sounds/library';
 import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
-const SHUTTER_UP_M = 2; // it is heard this far up (m)
+const SHUTTER_UP_M = 2; // it is heard this far up from the house's base (m)
 // A roll first read part-way through is still heard while no more than this share of it is done (the game's first
 // reading finds the shutter at rest, so this guards a reader that starts late): a sound starts at its beginning, so it runs on past the shutter by as much as was missed
 const CATCH_UP_SHARE = 0.5;
@@ -20,11 +20,11 @@ export class ShutterSound {
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
-    /** the ground's height at (x, z), in metres */
-    groundAt: (x: number, z: number) => number,
+    /** the height of Torggrillen's base, which the hatch is built on (kioskBaseY, m) */
+    baseY: number,
   ) {
     const { x, z } = kioskPoint(SHUTTER_OUT_M);
-    this.at = { x, y: groundAt(x, z) + SHUTTER_UP_M, z };
+    this.at = { x, y: baseY + SHUTTER_UP_M, z };
   }
 
   /**

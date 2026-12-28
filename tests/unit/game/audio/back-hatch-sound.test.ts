@@ -11,7 +11,7 @@ function backOf() {
       return null;
     },
   };
-  return { played, back: new BackHatchSound(player, () => 3) };
+  return { played, back: new BackHatchSound(player, 3) };
 }
 
 /** Feeds the readings in order and returns the ids played. */

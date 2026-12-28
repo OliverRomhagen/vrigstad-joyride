@@ -211,7 +211,7 @@ import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
 import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
-import { GO_REFUSAL, KIOSK, kioskPoint, type Place, Places, SAFEHOUSES } from './places';
+import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
 import { RendererKind } from './sim/renderer-kind';
@@ -1686,8 +1686,9 @@ loop.addStepUpdate(() => kioskVisits.see(kioskSide(), nearPlace()?.kind === 'kio
 loop.addStepUpdate(dt => kioskBack.update(dt));   // the back hatch's rules, stepped apart from what draws and hears it
 kioskShutter.update(hourOf(dayClock), 0); loop.addStepUpdate(dt => kioskShutter.update(hourOf(dayClock), dt));   // so is the front shutter (src/game/kiosk-shutter.ts), before what draws and hears it
 // the kiosk keeper behind the open hatch, who rolls its shutter down at closing and up on her night side (#1521)
-const shutterSound = new ShutterSound(sounds, groundAt);   // heard at the hatch as it starts to roll (src/game/audio/shutter-sound.ts)
-const backSound = new BackHatchSound(sounds, groundAt);   // the knock on its back wall, and the hatch there sliding up (src/game/audio/back-hatch-sound.ts)
+const kioskBase = kioskBaseY(heightfield);   // Torggrillen's base, which its hatches are built on
+const shutterSound = new ShutterSound(sounds, kioskBase);   // heard at the hatch as it starts to roll, up from the house's base, not the slope by its wall (src/game/audio/shutter-sound.ts)
+const backSound = new BackHatchSound(sounds, kioskBase);   // the knock on its back wall, and the hatch there sliding up (src/game/audio/back-hatch-sound.ts)
 const kioskKeeper = new KioskKeeperMeshes(scene, hAt);
 const tendKiosk = () => { shutterSound.update(kioskShutter.downShare); backSound.update(kioskBack); kioskKeeper.update(kioskShutter, kioskBack.openShare); };
 tendKiosk();
