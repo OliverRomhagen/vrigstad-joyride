@@ -1,7 +1,7 @@
-// What several landmarks share (landmarks.ts, landmarks-works.ts, landmarks-civic.ts): roof lights, flags, café tables, stacked timber and gates.
+// What several landmarks share (landmarks.ts, landmarks-works.ts, landmarks-civic.ts, landmarks-blocks.ts): roof lights, flags, café tables, stacked timber and gates.
 import * as THREE from 'three';
 import { type LandmarkMass, massRoofAt, PACKAGE } from '#world/landmarks';
-import type { LandmarkModel, Paint, Side, Wall } from './landmark-kit';
+import { type LandmarkModel, type Paint, Side, type Wall } from './landmark-kit';
 import type { Corner } from './shell-face';
 
 export const SHEET_RED = '#8e2f2a',
@@ -126,3 +126,23 @@ export const groundBy = (m: LandmarkModel, w: Wall, s: number) => {
   const [u, , v] = w.at(s, 0, 1);
   return m.ground(u, v) + 0.06;
 };
+
+/** A sheet-metal gate down to the ground in front of its wall. */
+export const gateIn = (m: LandmarkModel, w: Wall, s: number, wide: number, h: number, k: Paint) =>
+  gate(m, w, s, groundBy(m, w, s), wide, h, k);
+
+/** Roof lights in rows along a hall's two slopes. */
+export function roofLights(
+  m: LandmarkModel,
+  mass: LandmarkMass,
+  sides: readonly Side[],
+  n: number,
+  in0: number,
+  in1: number,
+) {
+  const { u0, u1, v0, v1 } = mass;
+  for (const side of sides) {
+    const [a, b] = side === Side.WEST || side === Side.EAST ? [v0, v1] : [u0, u1];
+    for (const s of spread(a + 2, b - 2, n)) roofPatch(m, mass, side, '#c9d2d4', s - 0.6, s + 0.6, in0, in1);
+  }
+}

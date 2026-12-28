@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LampFault, newLamp } from '#game/street-lamps';
+import { BuildingIndex } from '#world/buildings';
 import { churchyardSolids, layoutGraves } from '#world/churchyard';
 import { LandUse, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { houseFronts } from '#world/furniture/houses';
@@ -13,6 +14,7 @@ import {
   landmarkSolids,
   landmarkSteps,
   landmarksByBuilding,
+  landmarkWaysIn,
   lanternLamps,
   massRoofAt,
   RoofKind,
@@ -20,6 +22,7 @@ import {
   withoutBareLandmarks,
 } from '#world/landmarks';
 import { withShopsCut } from '#world/petrol-stations';
+import { industrialFences } from '#world/plot-boundaries';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import raw from '../../../data/vrigstad.json';
@@ -124,24 +127,47 @@ describe('what stands beside the landmarks', () => {
     solids = [...landmarkSolids(), ...churchyardSolids(graves)];
 
   it('keeps off the roads', () => {
+    const onRoads: string[] = []; // one expect() at the end: one for each corner and piece of road takes half a minute
     for (const p of solids)
       for (let k = 0; k < p.length; k += 2)
         for (const r of world.r) {
           if (r.c === RoadClass.TRACK) continue;
-          for (let i = 2; i < r.p.length; i += 2) {
-            const d = segmentDistance(p[k], p[k + 1], r.p[i - 2], r.p[i - 1], r.p[i], r.p[i + 1]);
-            expect(d, `${p[k].toFixed(1)}, ${p[k + 1].toFixed(1)} on ${r.n || r.c}`).toBeGreaterThan(
-              ROAD_WIDTH_M[r.c] / 2,
-            );
-          }
+          for (let i = 2; i < r.p.length; i += 2)
+            if (segmentDistance(p[k], p[k + 1], r.p[i - 2], r.p[i - 1], r.p[i], r.p[i + 1]) <= ROAD_WIDTH_M[r.c] / 2)
+              onRoads.push(`${p[k].toFixed(1)}, ${p[k + 1].toFixed(1)} on ${r.n || r.c}`);
         }
+    expect(onRoads).toEqual([]);
+  });
+
+  it('has no industrial fence up against a wall', () => {
+    const fences = industrialFences({
+      data: world,
+      roads: new RoadNetwork(world, flat),
+      buildings: new BuildingIndex(world),
+      driveways: landmarkWaysIn(),
+    });
+    const close: string[] = [];
+    expect(fences.length).toBeGreaterThan(0);
+    for (const { p, key } of fences)
+      for (let k = 2; k < p.length; k += 2)
+        for (const l of LANDMARKS)
+          for (const m of Object.values(l.masses))
+            for (const [u, v] of [
+              [m.u0, m.v0],
+              [m.u1, m.v0],
+              [m.u1, m.v1],
+              [m.u0, m.v1],
+            ]) {
+              const { x, z } = landmarkPoint(l, u, v);
+              if (segmentDistance(x, z, p[k - 2], p[k - 1], p[k], p[k + 1]) <= 2) close.push(`${key} at ${x}, ${z}`);
+            }
+    expect(close).toEqual([]);
   });
 
   it("lays the foundry's lawn, with its trees on it", () => {
-    const lawns = world.l.slice(raw.l.length).filter(a => a.k === LandUse.PITCH),
+    const [lawn] = world.l.slice(raw.l.length).filter(a => a.k === LandUse.PITCH), // the first of the landmarks' lawns
       trees = world.t ?? [];
-    const on = trees.filter((x, i) => i % 2 === 0 && lawns.some(a => pointInPolygon(a.p, x, trees[i + 1])));
-    expect(lawns).toHaveLength(1);
+    const on = trees.filter((x, i) => i % 2 === 0 && pointInPolygon(lawn.p, x, trees[i + 1]));
     expect(on).toHaveLength(FOUNDRY.trees?.length ? FOUNDRY.trees.length / 2 : 0);
     expect(on.length).toBeGreaterThan(0);
   });

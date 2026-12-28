@@ -30,10 +30,10 @@ import { HOUSE_WHITE } from './house-meshes';
 import { type LandmarkModel, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
 import {
   flagpole,
-  gate,
+  gateIn,
   groundBy,
   outBy,
-  roofPatch,
+  roofLights,
   SHEET_BLACK,
   SHEET_RED,
   spread,
@@ -239,18 +239,6 @@ function playTower(m: LandmarkModel, u: number, v: number) {
 }
 
 // ---------- the industrial estate ----------
-const gateIn = (m: LandmarkModel, w: Wall, s: number, wide: number, h: number, k: Paint) =>
-  gate(m, w, s, groundBy(m, w, s), wide, h, k);
-
-/** Roof lights in rows along a hall's two slopes. */
-function roofLights(m: LandmarkModel, mass: LandmarkMass, sides: readonly Side[], n: number, in0: number, in1: number) {
-  const { u0, u1, v0, v1 } = mass;
-  for (const side of sides) {
-    const [a, b] = side === WEST || side === EAST ? [v0, v1] : [u0, u1];
-    for (const s of spread(a + 2, b - 2, n)) roofPatch(m, mass, side, '#c9d2d4', s - 0.6, s + 0.6, in0, in1);
-  }
-}
-
 /** A round-backed roof light across a flat roof, from `u0` to `u1` and `r` to each side of `v`. */
 function barrel(m: LandmarkModel, k: Paint, u0: number, u1: number, v: number, y: number, r: number, rise: number) {
   const g = new THREE.ExtrudeGeometry(new THREE.Shape().absellipse(0, 0, r, rise, 0, Math.PI, false, 0), {

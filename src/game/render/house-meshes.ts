@@ -1004,7 +1004,7 @@ export class HouseMeshes {
       return;
     }
     const { objects, frames } = this.draw(buildings, indices, lights);
-    this.scene.add(...objects);
+    if (objects.length) this.scene.add(...objects); // none where every house in the chunk is left out (skip)
     this.meshesByChunk.set(key, objects);
     this.framesByChunk.set(key, frames);
   }
