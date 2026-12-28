@@ -145,6 +145,35 @@ describe('owning a cat', () => {
     expect(t.cat.state).toBe('play');
   });
 
+  it('doesn’t pounce at the feather under a bridge, from its deck, as you wade beside it', () => {
+    const t = playing();
+    t.ground.deck = (_x, z) => (z < -0.5 ? 3 : null); // a deck 3 m up, north of you over the feather and the cat's way
+    let pounced = false;
+    t.wave(() => {
+      pounced ||= !!t.cat.pounce;
+      return false;
+    });
+    expect(pounced).toBe(false);
+    expect(t.c.wand!.catches).toBe(0);
+    expect(t.hearts).toEqual([]);
+  });
+
+  it('catches the feather on a bridge with you on it', () => {
+    const t = playing();
+    t.ground.deck = () => 3;
+    t.wave(() => !!t.cat.pounce);
+    t.hold(() => t.c.wand!.restS > 0);
+    expect(t.c.wand!.catches).toBe(1);
+  });
+
+  it('catches the feather on a slope: only a bridge is another level', () => {
+    const t = playing();
+    t.ground.at = (_x, z) => -z; // rising 1 m a metre to the north
+    t.wave(() => !!t.cat.pounce);
+    t.hold(() => t.c.wand!.restS > 0);
+    expect(t.c.wand!.catches).toBe(1);
+  });
+
   it('misses the feather you yank away as it jumps', () => {
     const t = playing();
     t.wave(() => !!t.cat.pounce);
