@@ -32,6 +32,8 @@ import {
   WeaponId,
 } from '#game/sim/shots';
 
+// a push this much under a line is under it, and far less than any retune of the line would move it (N·s)
+const PUSH_EPSILON_NS = 0.01;
 const PICKADOLL = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
 const T = { lengthM: 4.6, widthM: 1.8 };
 
@@ -671,6 +673,13 @@ describe('a knock', () => {
     expect(knocksDown(push(WeaponId.PICKADOLL) * 1.5)).toBe(false); // a headshot pushes half as hard again
     expect(knocksDown(push(WeaponId.MINIGUN))).toBe(false);
     expect(knocksDown(push(WeaponId.ALGSTUDSARE))).toBe(true);
+  });
+
+  // a made-up shot's push, not a real gun's, so taking a gun out can't leave the line untested (#2468); the line is
+  // written out, not read from the module, so moving it fails this
+  it('sits people down from 100 N·s, and not from just under it', () => {
+    expect(knocksDown(100 - PUSH_EPSILON_NS)).toBe(false);
+    expect(knocksDown(100)).toBe(true);
   });
 });
 
