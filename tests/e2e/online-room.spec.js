@@ -28,3 +28,28 @@ test('the Friends tab starts an online room from the tabs one', async ({ page })
   await expect(page.locator('#mp-join-notice')).toHaveText(/^Start joins the multiplayer room\./);
   expect(errors).toEqual([]);
 });
+
+// Leave the online room, from a relay link whose room id the page refuses, so no relay is reached: the page loads again
+// in this browser's tabs room, where the player stood. That is also the way out of a broken link
+test('the Friends tab leaves an online room for the tabs one', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.requestPointerLock = undefined;
+  });
+  const errors = watchErrors(page);
+  await page.setViewportSize({ width: 640, height: 360 });
+  await page.goto('/play/?lab=multiplayer&net=relay&room=x&menu=friends&clouds=off&at=-5.2,40.5,-1.57');
+  await hookReady(page);
+  await expect(page.locator('#mp-join-notice')).toHaveText(/invite link is broken/);
+  await page.locator('#go').click();
+  const state = () => page.evaluate(() => window.__joyride.state());
+  await expect.poll(async () => (await state()).menuTab).toBe('friends');
+  await expect.poll(async () => (await state()).multiplayer).toBe('stopped');
+
+  await page.locator('#mp-leave').click();
+  await page.waitForURL(url => !new URL(url).searchParams.has('net'));
+  const url = new URL(page.url());
+  expect(url.searchParams.has('room')).toBe(false);
+  expect(url.searchParams.get('at')).toMatch(/^-5\.\d,40\.\d,/);
+  await hookReady(page);
+  expect(errors).toEqual([]);
+});

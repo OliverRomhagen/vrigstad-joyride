@@ -36,10 +36,16 @@ export class Friends {
   switchRoom: (net: Connector) => void = () => {};
 
   /**
-   * connector: the one the address picked, as ?net= names it (tabs when none): the tab offers the online room from the
-   * tabs one, and a way back from any other, a broken one's included
+   * the connector the address picked, as ?net= names it: one of `Connector`, or what a broken link says instead, which
+   * start.ts reports. The tab offers the online room from the tabs one, and a way back from any other, a broken one's
+   * included
    */
-  constructor(readonly connector: string = Connector.TABS) {}
+  readonly connector: Connector | (string & {}); // `& {}` keeps the names in the type, which plain string would swallow
+
+  /** net: the ?net= value, if any; tabs when none */
+  constructor(net: string | null = null) {
+    this.connector = net || Connector.TABS;
+  }
 
   /** multiplayer has stopped: the tab says so, and hands out no codes or link for a connection that is closed */
   stop(problem = '') {

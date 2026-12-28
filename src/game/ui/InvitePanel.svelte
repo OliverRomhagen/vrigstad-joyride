@@ -104,7 +104,10 @@ function copyLink() {
         <LogOut size="1em" aria-hidden="true" />Leave the online room
       </button>
     </div>
-    <p class="notice">The game reloads where you stand, back in this browser's own room, with its other tabs.</p>
+    <p class="notice">
+      The game reloads where you stand, and your car, money and stars start over. You're back in this browser's own
+      room, with its other tabs.
+    </p>
   {/if}
 </section>
 
@@ -178,8 +181,8 @@ function copyLink() {
           </button>
         </div>
         <p class="notice">
-          The game reloads where you stand{peers ? ', and leaves the other tabs' : ''}. Before Start, it says what
-          joining shares with the server.
+          The game reloads where you stand{peers ? ', and leaves the other tabs' : ''}, and your car, money and stars
+          start over. Before Start, it says what joining shares with the server.
         </p>
       {/if}
     </section>
