@@ -32,7 +32,7 @@ const _v: PointXZ = { x: 0, z: 0 },
  * The buildings' roofs as something to stand on (#1526): how high the roof over a point is, the edge to pull yourself up by,
  * and which walls are under your feet, so you walk over them. Heights are the terrain's, as the building meshes are drawn
  * (forEachBuilding), so you stand on the roof you see. Only the buildings in `data` have roofs: the footprints added after
- * them (the kiosk) and those that stopped colliding (Skroten's workshop) have none, until `setRoof` gives one its roof, as
+ * them and those that stopped colliding (Skroten's workshop) have none, until `setRoof` gives one its roof, as
  * the builder's preview does for a house it moves, reshapes or adds.
  */
 export class Roofs {
@@ -43,7 +43,7 @@ export class Roofs {
   constructor(
     data: WorldData,
     private readonly heightfield: Pick<Heightfield, 'heightAt'>,
-    private readonly index: Pick<BuildingIndex, 'footprints' | 'grid'>,
+    private readonly index: Pick<BuildingIndex, 'footprints' | 'cellAt' | 'footprintsAt'>,
   ) {
     forEachBuilding(data, heightfield, ({ yAt }) => {
       this.heightAt.push(yAt);
@@ -57,9 +57,14 @@ export class Roofs {
     });
   }
 
+  /** Gives the footprint at `index` a roof of its own shape: a landmark's (landmarks.ts), built of several masses. */
+  setHeight(index: number, heightAt: (v: PointXZ) => number) {
+    this.heightAt[index] = heightAt;
+  }
+
   /** The highest roof over (x, z), in the terrain's heights (m); -Infinity where no roof is. */
   topAt(x: number, z: number) {
-    const cell = this.index.grid.get(Math.floor(x / BUILDING_CELL_M) + ',' + Math.floor(z / BUILDING_CELL_M));
+    const cell = this.index.footprintsAt(x, z);
     let top = -Infinity;
     if (cell)
       for (const i of cell) {
@@ -82,7 +87,7 @@ export class Roofs {
     out.d = reach;
     for (let gx = Math.floor((x - reach) / BUILDING_CELL_M); gx <= Math.floor((x + reach) / BUILDING_CELL_M); gx++)
       for (let gz = Math.floor((z - reach) / BUILDING_CELL_M); gz <= Math.floor((z + reach) / BUILDING_CELL_M); gz++) {
-        const cell = this.index.grid.get(gx + ',' + gz);
+        const cell = this.index.cellAt(gx, gz);
         if (!cell) continue;
         for (const i of cell) {
           const roof = this.heightAt[i],

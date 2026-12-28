@@ -87,6 +87,10 @@ export const DRIVING = {
   FLAT_TOP: 0.6,
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
+/** The most sideways pull a car's tyres hold gripping on dry asphalt (m/s²): its type's own, else DRIVING.LAT_MAX_MS2. */
+export function latMaxMs2(c: Car): number {
+  return c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2;
+}
 /** the fastest a car goes in water (m/s): it wades */
 export const WATER_TOP_MS = 2.5;
 export const WET_SINK_M = 0.55; // how deep a car in water sits: its wheels on the bed, where the drawn car and the Rapier car stand
@@ -554,7 +558,7 @@ export class Fleet {
       canPark,
     } = this.g;
     const r = pick(R);
-    if (r.c !== 2 && r.c !== 3) return null;
+    if ((r.c !== 2 && r.c !== 3) || r.laid) return null; // not on the square: along its edge is the quay
     const i = 1 + Math.floor(rnd() * (r.p.length - 1)),
       a = r.p[i - 1],
       b = r.p[i],
@@ -842,7 +846,7 @@ export class Fleet {
     const s = c.drift ? c.drift * (0.6 + 0.4 * c.st * c.drift) : c.st; // in a drift the nose always swings the drift's way; steering tightens or widens it
     c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? (c.T.drift?.yaw ?? DRIVING.DRIFT_YAW) : 1); // rad/s
     // the player's car only (canDrift): a police chase never brakes for a turn, so capped it would circle wide. A drift keeps its own slide
-    if (canDrift && !c.drift) c.yr = limitYawRate(c.yr, c.v, DRIVING.LAT_MAX_MS2);
+    if (canDrift && !c.drift) c.yr = limitYawRate(c.yr, c.v, latMaxMs2(c));
     const h0 = c.h;
     if (c.loose > 0) {
       c.loose -= dt;

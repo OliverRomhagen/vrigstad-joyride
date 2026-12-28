@@ -18,8 +18,11 @@ import {
   ROAD_KEEP_M,
   SHORE_BAND_M,
   WALK_MS,
+  YARD_KEEP_M,
+  YARD_SPAWN_KEEP_M,
 } from '#game/moose';
 import { bodyRadius, type CarBody, nearestBetweenSpines, nearestOnSpine } from '#game/sim/car-body';
+import { nearYard, YARD, yardToWorld } from '#game/skroten-yard';
 
 const STEP_S = 1 / 30;
 const LAKE_Z = 30; // water north of this line (m)
@@ -54,6 +57,7 @@ function habitatWorld(over: World = {}) {
     },
     collide: (o, _r) => solid(o.x, o.z),
     nearHouse: (x, z) => (over.houses ?? []).some(h => Math.hypot(h.x - x, h.z - z) < HOUSE_NEAR_M),
+    nearYard,
     bounds: [-1100, -1100, 1100, 1100],
     coarse: over.coarse ?? false,
     cars: drive.cars,
@@ -156,6 +160,36 @@ describe('moose herd', () => {
     expect(w.herd.moose.length).toBeGreaterThan(0);
     for (const m of w.herd.moose)
       for (const h of houses) expect(Math.hypot(h.x - m.x, h.z - m.z)).toBeGreaterThanOrEqual(HOUSE_NEAR_M);
+  });
+
+  it('spawns no moose in Skroten or close around it', () => {
+    const w = habitatWorld({ water: () => false, road: () => ({ d: ROAD_BAND_M, ri: 0 }) }); // roadside everywhere
+    // the player just outside the fence, so the spawn ring covers the yard and the ground around it
+    const T = yardToWorld(YARD.uMin - 30, YARD.depth / 2);
+    let spawned = 0;
+    for (let n = 0; n < 100; n++) {
+      w.herd.moose.length = 0;
+      w.run(T, 0.6);
+      for (const m of w.herd.moose) expect(nearYard(m.x, m.z, YARD_SPAWN_KEEP_M)).toBe(false);
+      spawned += w.herd.moose.length;
+    }
+    expect(spawned).toBeGreaterThan(50);
+  });
+
+  it.each([MooseState.WALK, MooseState.FLEE])('turns away before it gets into Skroten by the gate (%s)', state => {
+    const w = openWorld(); // nothing solid: only the yard itself stops it
+    const start = yardToWorld(0, -YARD_KEEP_M - 3),
+      into = yardToWorld(0, 10),
+      h = Math.atan2(into.x - start.x, -(into.z - start.z));
+    const m = mooseAt(start.x, start.z, { state, h, want: h });
+    w.herd.moose.push(m);
+    let cameUp = false;
+    for (let n = 0; n < 10 / STEP_S; n++) {
+      w.herd.update(start, STEP_S);
+      expect(nearYard(m.x, m.z, YARD_KEEP_M)).toBe(false);
+      cameUp ||= nearYard(m.x, m.z, YARD_KEEP_M + 0.5);
+    }
+    expect(cameUp).toBe(true); // or the test shows nothing
   });
 
   it('keeps moose out of water, solids and off the carriageway while they move', () => {

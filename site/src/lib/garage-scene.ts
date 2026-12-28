@@ -5,11 +5,12 @@
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Stage } from '#game/render/preview-stage';
 import { SkrotenMeshes } from '#game/render/skroten';
 import { BODY_NODE, VEHICLES } from '#game/render/vehicle-registry';
 import { RING_UV, yardLayout, yardToWorld } from '#game/skroten-yard';
 import { col } from '#world/three-legacy';
-import { addGameLights, GRASS, Stage } from './game-look';
+import { addGameLights, GRASS } from './game-look';
 import { GAME_URL } from './site';
 
 const SWAP_S = 0.9; // how long a car takes to drive off the ring, and the next one to drive on

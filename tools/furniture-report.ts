@@ -2,7 +2,7 @@
 // generates from data/vrigstad.json, and after it the town trees and riverside greenery (#250 §4.1). Run with
 // `pnpm run data:report`, after `pnpm run data`.
 import data from '../data/vrigstad.json';
-import { KIOSK, Places } from '../src/game/places';
+import { Places } from '../src/game/places';
 import { BuildingIndex } from '../src/world/buildings';
 import type { WorldData } from '../src/world/data';
 import { FURNITURE, type FurnitureKind } from '../src/world/furniture/definitions';
@@ -46,7 +46,7 @@ export function report() {
   });
   const trees = forest.slice();
   for (const t of layout.trees) trees.push(t.x, t.z, 0.75);
-  // the game's places, and the kiosk as a footprint, as the game has them by the time it places furniture
+  // the game's places, as the game has them by the time it places furniture
   const places = new Places({
     footprints: buildings.footprints,
     roads: roads.lines,
@@ -55,8 +55,6 @@ export function report() {
     lieLow() {},
     toast() {},
   });
-  const { x, z, w, d } = KIOSK;
-  buildings.addFootprint([x - w / 2, z - d / 2, x + w / 2, z - d / 2, x + w / 2, z + d / 2, x - w / 2, z + d / 2]);
   const t0 = performance.now();
   const f = placeFurniture({
     data: D,

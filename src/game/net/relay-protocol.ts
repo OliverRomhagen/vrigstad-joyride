@@ -84,8 +84,12 @@ export function newRoomId(bytes: ArrayLike<number>): string {
   return id;
 }
 
-/** Whether a message is over MAX_MESSAGE_BYTES. A character is 1 to 3 bytes in UTF-8, so only a long one is counted. */
-export const tooBig = (text: string) => text.length > MAX_MESSAGE_BYTES / 3 && utf8Bytes(text) > MAX_MESSAGE_BYTES;
+/**
+ * Whether a message is over MAX_MESSAGE_BYTES. A character is 1 to 3 bytes in UTF-8, so only one whose length doesn't
+ * settle it is counted: a peer's message can be far longer than any the game sends.
+ */
+export const tooBig = (text: string) =>
+  text.length > MAX_MESSAGE_BYTES || (text.length > MAX_MESSAGE_BYTES / 3 && utf8Bytes(text) > MAX_MESSAGE_BYTES);
 
 /**
  * How many bytes a string takes in UTF-8, as a WebSocket or a data channel sends it. Counted by hand: the rules have no

@@ -27,7 +27,7 @@ The first full-screen pass in TSL, so this is the shape later ones (#502's ink, 
 - **One pipeline per page, owned by the toon style.** `ToonStyle` already wraps each frame's render; it calls the pipeline instead. The pipeline and the pass's targets are freed only when the camera changes, which the game never does; turning Outlines off keeps the pass, since three keeps each mesh's state per pass until the mesh itself is freed. The toon style has no `dispose()` of its own, as it lives as long as the page. A later pass chains onto the same pipeline rather than adding its own.
 - **Not three's ready-made nodes:** `SobelOperatorNode` reads colour, so it would ink every light band; `OutlineNode` outlines picked objects with a blur; `ToonOutlinePassNode` draws every mesh twice, which saves nothing.
 - **Which objects get ink** comes from the existing walk in `ToonStyle`, which stamps each mesh's ink flag into the mask target instead of adding lines.
-- **First a lab,** `?lab=ink-pass` (it first needed the `webgpu` lab too), until WebGPU became everyone's renderer ([#876](https://github.com/OliverRomhagen/vrigstad-joyride/issues/876)). It then graduated: the game draws its ink this way whenever the WebGPU renderer runs, and the per-mesh lines are left only for the plain `WebGLRenderer` below.
+- **First a lab,** `?lab=ink-pass` (it first needed the `webgpu` lab too), until WebGPU became everyone's renderer ([#876](https://github.com/OliverRomhagen/vrigstad-joyride/issues/876)). It then graduated: the game draws its ink this way on both of the WebGPU renderer's backends, WebGPU and WebGL 2. A start that fails is tried again on the WebGL 2 backend, not on a plain `WebGLRenderer`, which nothing makes since [#2365](https://github.com/OliverRomhagen/vrigstad-joyride/pull/2365); the per-mesh lines are left only for a `ToonStyle` made without the pass, as the unit tests make it.
 - **Sizing is free:** the pass follows the drawing buffer's size and pixel ratio by itself.
 
 ## Risks, to prove first
@@ -45,7 +45,7 @@ The first full-screen pass in TSL, so this is the shape later ones (#502's ink, 
 ## Not covered
 
 - Instancing the crowd ([#859](https://github.com/OliverRomhagen/vrigstad-joyride/issues/859)): this makes it possible, it doesn't do it.
-- The plain `WebGLRenderer`, which draws the game when the WebGPU renderer can't start: it keeps today's lines.
+- A page with no WebGPU renderer: where it can't start on WebGPU or, tried again, on its WebGL 2 backend, the page can't draw at all, so no fallback keeps today's lines.
 - Lines on terrain and trees, and the bold style: later, with #502.
 - Fading creases on thin many-sided parts (hoses, legs, aerials): left for when the drafted weapons go into the game, which have them; the game today draws the same lines on its few cylinders as the per-mesh lines do.
 - The sun's streaks as a step of the pipeline: they're drawn today in a small pass of their own and blended over the inked frame, which works; a later full-screen effect is a step on the same pipeline.

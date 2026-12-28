@@ -1,7 +1,7 @@
 // Benches (#144): round Torget, at bus stops, in the parks near Torget and round the church, with how many each place
 // takes. Pure: no three.js.
 import { FurnitureCode, LandUse, ROAD_WIDTH_M, RoadClass, torgetDistance } from '#world/data';
-import { vertexCentre } from '#world/polygon';
+import { pointInPolygon, vertexCentre } from '#world/polygon';
 import { fnv1a, hash01 } from '#world/random';
 import { FURNITURE } from './definitions';
 import {
@@ -38,6 +38,13 @@ const PARK_FACE_REACH_M = 40;
 const CHURCH_RINGS_M = [16, 22];
 const CHURCH_SPOTS_PER_RING = 12;
 const CHURCH_BENCHES = 2;
+/** and each beside a path within this of its spot (m) that runs along the church, this far back from the path's edge (m) */
+const CHURCH_PATH_REACH_M = 6;
+const CHURCH_BENCH_BACK_M = 0.35;
+/** and this far apart (m): not two side by side */
+const CHURCH_BENCH_GAP_M = 12;
+/** a path runs along the church where the way across it is at most this far off the way to the church (cosine) */
+const CHURCH_ALONG_MIN = 0.7;
 /** how many benches each place takes at most; a park's cap is per park */
 const BENCH_CAP: Partial<Record<CandidateOrigin, number>> = {
   torget: TORGET_BENCHES.max,
@@ -72,10 +79,12 @@ function benchCandidate(
   };
 }
 
-/** Torget: benches along the inside of the outline, facing its middle, in a hash order so they spread round it. */
+/** Torget, unless its benches are mapped: benches along the inside of the outline, facing its middle, in a hash order so they spread round it. */
 function torgetBenchCandidates(placer: Placer): Candidate[] {
   const { torget } = placer;
   if (!torget) return [];
+  const mapped = (placer.data.fu ?? []).some(f => f.k === FurnitureCode.BENCH && pointInPolygon(torget.ring, f.x, f.z));
+  if (mapped) return [];
   const out: Candidate[] = [];
   for (const spot of insideOutlineSpots(torget.ring, TORGET_STEP_M, TORGET_STEP_M / 2, TORGET_SETBACK_M)) {
     if (placer.input.buildings.collide({ x: spot.ex, z: spot.ez }, TORGET_WALL_M)) continue; // a building's front: no bench before its door
@@ -177,7 +186,10 @@ function parkBenchCandidates(placer: Placer): Candidate[] {
   return out;
 }
 
-/** The church: benches on rings round its label, facing it. */
+/**
+ * The church: from rings round its label to beside the paths that run along it, on the far side of the path and square to
+ * it, facing the church. Not on the paths, and not out on the lawn among the graves.
+ */
 function churchBenchCandidates(placer: Placer): Candidate[] {
   const church = placer.data.labels.find(l => l.t === 'Vrigstad Kyrka');
   if (!church) return [];
@@ -185,16 +197,24 @@ function churchBenchCandidates(placer: Placer): Candidate[] {
   CHURCH_RINGS_M.forEach((radius, ring) => {
     for (let k = 0; k < CHURCH_SPOTS_PER_RING; k++) {
       const a = (k / CHURCH_SPOTS_PER_RING) * Math.PI * 2;
+      const path = placer.nearestRoadPoint(
+        church.x + Math.cos(a) * radius,
+        church.z + Math.sin(a) * radius,
+        RoadClass.PATH,
+        CHURCH_PATH_REACH_M,
+      );
+      if (!path || placer.input.roads.lines[path.ri].c !== RoadClass.PATH) continue;
+      const fromX = path.px - church.x;
+      const fromZ = path.pz - church.z;
+      const across = fromZ * path.tx - fromX * path.tz; // along the path's normal, away from the church on one side
+      if (Math.abs(across) < CHURCH_ALONG_MIN * Math.hypot(fromX, fromZ)) continue;
+      const nx = -path.tz * Math.sign(across);
+      const nz = path.tx * Math.sign(across);
+      const back = ROAD_WIDTH_M[RoadClass.PATH] / 2 + CHURCH_BENCH_BACK_M + FURNITURE.bench.depthM / 2;
       const id = `gen:bench:church:${ring}.${k}`;
+      const rank = 1 + hash01(id, 'order');
       out.push(
-        benchCandidate(
-          id,
-          church.x + Math.cos(a) * radius,
-          church.z + Math.sin(a) * radius,
-          heading(-Math.cos(a), -Math.sin(a)) + jitterRad(id, BENCH_JITTER_RAD),
-          'church',
-          1 + hash01(id, 'order'),
-        ),
+        benchCandidate(id, path.px + nx * back, path.pz + nz * back, heading(-nx, -nz), 'church', rank, path.ri),
       );
     }
   });
@@ -215,6 +235,7 @@ export function placeBenches(placer: Placer) {
   ].sort(byOrder);
   const placedByGroup = new Map<string, number>();
   const torgetBenches: Candidate[] = [];
+  const churchBenches: Candidate[] = [];
   const busBins: Candidate[] = [];
   for (const c of candidates) {
     const group = c.group ?? c.origin;
@@ -223,9 +244,12 @@ export function placeBenches(placer: Placer) {
       placer.rejected.furniture++;
       continue;
     }
+    if (c.origin === 'church' && churchBenches.some(b => Math.hypot(b.x - c.x, b.z - c.z) < CHURCH_BENCH_GAP_M))
+      continue;
     if (!placer.tryPlace(c)) continue;
     placedByGroup.set(group, (placedByGroup.get(group) ?? 0) + 1);
     if (c.origin === 'torget') torgetBenches.push(c);
+    if (c.origin === 'church') churchBenches.push(c);
     const bin = bus.binByBench.get(c.id);
     if (bin) busBins.push(bin);
   }

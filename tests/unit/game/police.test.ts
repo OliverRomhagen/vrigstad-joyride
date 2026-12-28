@@ -512,7 +512,13 @@ describe('police that see you (lab heist)', () => {
   /** Broad day everywhere; the line is clear while `view.clear`. */
   function seeing() {
     const view = { clear: true };
-    const sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear };
+    const sight: WantedSight = {
+      lightAt: () => 1,
+      dark: 0,
+      clearLine: () => view.clear,
+      groundAt: () => 0,
+      targetLift: 0,
+    };
     return { ...wanted(false, 14, sight), view };
   }
   // the police car spawns at (300, 0) facing you at the origin, due west; this spot is 0.67 rad to its right, 64 m off
@@ -714,7 +720,7 @@ describe('following the roads (#2453)', () => {
       ]),
     ];
     const view = { clear: true },
-      sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear };
+      sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear, groundAt: () => 0, targetLift: 0 };
     const T = { x: 0, z: 0 },
       r = wanted(false, 14, sight, lines, () => true);
     r.w.addStar();
@@ -737,7 +743,7 @@ describe('following the roads (#2453)', () => {
       ]),
     ];
     const view = { clear: true },
-      sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear };
+      sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear, groundAt: () => 0, targetLift: 0 };
     const T = { x: 0, z: -50 },
       { w, driven, car } = spawn(lines, T, sight);
     view.clear = false; // behind a hedge: it remembers (0, -50) from the first look

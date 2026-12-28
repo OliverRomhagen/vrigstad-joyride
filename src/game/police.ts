@@ -7,22 +7,20 @@ import { DRIVING, NO_FLAT } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
+import { EVADE_DIST_M, EVADE_S } from './sim/evade';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { advanceOnRoute, offRouteDistM, routeLength, steerPoint } from './sim/police-route';
-import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
-import type { ClearLine, Noises } from './sim/senses';
+import { alertPoliceEyes, fillPoliceEye, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
+import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from './sim/senses';
 
 /** The most stars you can have: each star sends one police car. */
 export const MAX_STARS = 3;
 const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
   SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on any road
-// stay further than this from every police car for this long (s) to lose them; the stars show it after EVADE_SHOW_S. The
-// marketing page's getaway (site/src/lib/landing/chase.ts) loses them by the same rule.
-/** How far from every police car you must stay to lose them (m). */
-export const EVADE_DIST_M = 170;
-/** How long you must stay that far from them to lose them (s). */
-export const EVADE_S = 18;
+
+// stay EVADE_DIST_M from every police car for EVADE_S to lose them (sim/evade.ts); the stars show it after EVADE_SHOW_S
+export { EVADE_DIST_M, EVADE_S };
 export const EVADE_SHOW_S = 2;
 const BUST_DIST_M = 7.5,
   BUST_SPEED_MS = 2.5,
@@ -97,8 +95,16 @@ export interface WantedSight {
   /** the line-of-sight ray: required, so sight can't go through walls by leaving it out */
   clearLine: ClearLine;
   /** the step's noises, once something raises them */
-  noises?: Pick<Noises, 'clearestHeard'>;
+  noises?: Pick<Noises, 'clearestHeard' | 'newestSerial'>;
+  /** the road or terrain at (x, z) (m): what a police car's eye and you stand on */
+  groundAt(x: number, z: number): number;
+  /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  readonly targetLift: number;
 }
+
+// what a police car looks from and at, filled for each car each step
+const _eye = newEye(),
+  _target = newSightTarget();
 
 /** What the wanted level reads from the rest of the game. The getter is read when used, so main.ts can declare it later. */
 export interface WantedDeps {
@@ -313,7 +319,7 @@ export class Wanted {
     for (const p of this.police) {
       // where it believes you are; fooled by a decoy, it steers for that instead, but brakes for you as ever, its eyes
       // keep working, and you're as far from it as you really are
-      const seen = this.aim(p, dt, target, speed, light),
+      const seen = this.aim(p, dt, target, speed, light, onFoot),
         d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen, !fooled && seen === target);
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
@@ -345,6 +351,13 @@ export class Wanted {
     return true;
   }
 
+  /** What police car `c` perceives of you, once it has eyes (with `sight`): for the debug view. */
+  // called through SenseDebugDeps' Pick<Wanted, 'eyesFor'> (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  eyesFor(c: PoliceCar): Readonly<PoliceEyes> | undefined {
+    return this.eyesByCar.get(c);
+  }
+
   /** Every police car learns where you are now (a star was set). */
   private tellWhere(T: Point) {
     this.callIn = false;
@@ -367,11 +380,27 @@ export class Wanted {
    * Where police car `c` believes you are: with `sight`, you while it sees you, else where it last saw (or heard) you;
    * without it, always you. You move at `speed` (m/s), lit `light` (sight's lightAt where you stand).
    */
-  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number): Point {
+  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number, onFoot: boolean): Point {
     const sight = this.g.sight;
     if (!sight || outOfChase(c)) return T;
     const eyes = this.eyesOf(c, T);
-    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine, this.g.raggar ?? 0);
+    fillPoliceEye(_eye, c, sight.groundAt(c.x, c.z));
+    _target.x = T.x;
+    _target.z = T.z;
+    _target.baseY = sight.groundAt(T.x, T.z) + sight.targetLift;
+    _target.pose = onFoot ? SightPose.STANDING : SightPose.IN_CAR;
+    stepPoliceEyes(
+      eyes,
+      _eye,
+      _target,
+      speed,
+      light,
+      sight.dark,
+      dt,
+      sight.noises ?? null,
+      sight.clearLine,
+      this.g.raggar ?? 0,
+    );
     return eyes.noticed ? T : eyes.mem;
   }
 

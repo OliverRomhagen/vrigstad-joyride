@@ -1,6 +1,14 @@
 import type { Building, WorldData } from './data';
 import type { Heightfield } from './heightfield';
-import { type Bounds, crossesOutline, pointInPolygon, polygonBounds, segmentParam, signedPolygonArea } from './polygon';
+import {
+  type Bounds,
+  crossesOutline,
+  pointInPolygon,
+  polygonBounds,
+  segmentMeetsPolygon,
+  segmentParam,
+  signedPolygonArea,
+} from './polygon';
 
 export interface PointXZ {
   x: number;
@@ -202,12 +210,17 @@ export const HOUSE_MIN_M2 = 40,
 /** Building footprints, a grid over them, and collision against them. */
 export class BuildingIndex {
   readonly footprints: Footprint[] = [];
-  /** each cell lists the indices of the footprints whose bounding box touches it */
-  readonly grid = new Map<string, number[]>();
+  /** each cell lists the indices of the footprints whose bounding box touches it, by cellKey */
+  private readonly grid = new Map<string, number[]>();
   private readonly barriers: { collide(o: { x: number; z: number }, r: number): boolean }[] = [];
   /** outlines you collide with that are no buildings (addSolid), and their grid */
   readonly solids: Footprint[] = [];
   private readonly solidGrid = new Map<string, number[]>();
+  /** `grid` keyed by number (`cellNumber`), for `crossings`, which runs every step; rebuilt once `grid` changes */
+  private numberGrid: Map<number, number[]> | null = null;
+  /** per footprint, the `crossings` call that last counted it, so one met in two cells counts once */
+  private countedAt = new Uint32Array(0);
+  private crossingsCall = 0;
 
   constructor(data: Pick<WorldData, 'b'>) {
     for (const b of data.b) this.addFootprint(b.p);
@@ -224,6 +237,7 @@ export class BuildingIndex {
 
   /** Adds an outline that things collide with; returns its index in `footprints`. */
   addFootprint(p: number[]) {
+    this.numberGrid = null;
     return addTo(this.footprints, this.grid, p);
   }
 
@@ -246,9 +260,30 @@ export class BuildingIndex {
     return hit;
   }
 
+  /**
+   * The footprints filed in lookup cell (gx, gz), the cell from gx·BUILDING_CELL_M east and gz·BUILDING_CELL_M south, as
+   * indices in `footprints`: each whose bounding box touches the cell. Undefined where none does.
+   */
+  cellAt(gx: number, gz: number): readonly number[] | undefined {
+    return this.grid.get(cellKey(gx, gz));
+  }
+
+  /** The footprints filed in the lookup cell that (x, z) is in, as cellAt gives them. */
+  footprintsAt(x: number, z: number) {
+    return this.cellAt(Math.floor(x / BUILDING_CELL_M), Math.floor(z / BUILDING_CELL_M));
+  }
+
+  /** Calls `visit` with each lookup cell that lists a footprint. */
+  forEachCell(visit: (gx: number, gz: number) => void) {
+    for (const k of this.grid.keys()) {
+      const comma = k.indexOf(',');
+      visit(Number(k.slice(0, comma)), Number(k.slice(comma + 1)));
+    }
+  }
+
   /** Whether (x, z) is inside a building's footprint, as `footprints` has them. */
   contains(x: number, z: number) {
-    const cell = this.grid.get(Math.floor(x / BUILDING_CELL_M) + ',' + Math.floor(z / BUILDING_CELL_M));
+    const cell = this.footprintsAt(x, z);
     return !!cell?.some(i => {
       const f = this.footprints[i]!;
       return x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1 && pointInPolygon(f.p, x, z);
@@ -286,6 +321,7 @@ export class BuildingIndex {
    */
   replaceFootprint(index: number, p: number[]) {
     this.stopColliding(index);
+    this.numberGrid = null;
     const { x0, x1, z0, z1 } = polygonBounds(p);
     this.footprints[index] = { p, x0, x1, z0, z1 };
     fileInGrid(this.grid, index, { x0, x1, z0, z1 });
@@ -293,6 +329,7 @@ export class BuildingIndex {
 
   /** Stops the footprint at `index` from colliding; it stays in `footprints`. For a building the game rebuilds as walls you can pass between. */
   stopColliding(index: number) {
+    this.numberGrid = null;
     // a cell left empty is dropped: readers such as the cat spawn take a non-empty list as having a house in it
     for (const [key, list] of this.grid) {
       const i = list.indexOf(index);
@@ -300,7 +337,49 @@ export class BuildingIndex {
       if (!list.length) this.grid.delete(key);
     }
   }
+
+  /**
+   * How many footprints the segment from (ax, az) to (bx, bz) crosses, or starts or ends in, counting each once and
+   * stopping at `max`: how many houses stand between two spots, for what muffles a noise (senses.ts). Allocates nothing.
+   */
+  crossings(ax: number, az: number, bx: number, bz: number, max = Number.POSITIVE_INFINITY) {
+    const grid = this.numberGrid ?? this.numberedGrid();
+    if (this.countedAt.length < this.footprints.length) this.countedAt = new Uint32Array(this.footprints.length * 2);
+    const call = ++this.crossingsCall,
+      x0 = Math.min(ax, bx),
+      x1 = Math.max(ax, bx),
+      z0 = Math.min(az, bz),
+      z1 = Math.max(az, bz);
+    let n = 0;
+    for (let cx = Math.floor(x0 / BUILDING_CELL_M); cx <= Math.floor(x1 / BUILDING_CELL_M); cx++)
+      for (let cz = Math.floor(z0 / BUILDING_CELL_M); cz <= Math.floor(z1 / BUILDING_CELL_M); cz++) {
+        const cell = grid.get(cellNumber(cx, cz));
+        if (!cell) continue;
+        for (const i of cell) {
+          if (this.countedAt[i] === call) continue;
+          this.countedAt[i] = call;
+          const f = this.footprints[i]!;
+          if (f.x1 < x0 || f.x0 > x1 || f.z1 < z0 || f.z0 > z1) continue;
+          if (segmentMeetsPolygon(f.p, ax, az, bx, bz) && ++n >= max) return n;
+        }
+      }
+    return n;
+  }
+
+  private numberedGrid() {
+    const grid = new Map<number, number[]>();
+    for (const [key, list] of this.grid) {
+      const [cx, cz] = key.split(',').map(Number);
+      grid.set(cellNumber(cx!, cz!), list);
+    }
+    this.numberGrid = grid;
+    return grid;
+  }
 }
+
+/** A grid cell's number, for a cell within ±32 768 cells of the origin: far past the village's edges. */
+const cellNumber = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
+const cellKey = (gx: number, gz: number) => gx + ',' + gz;
 
 // adds outline p to list and to grid's cells under its bounds; returns its index in list
 function addTo(list: Footprint[], grid: Map<string, number[]>, p: number[]) {
@@ -315,7 +394,7 @@ function addTo(list: Footprint[], grid: Map<string, number[]>, p: number[]) {
 function fileInGrid(grid: Map<string, number[]>, index: number, { x0, x1, z0, z1 }: Bounds) {
   for (let x = Math.floor(x0 / BUILDING_CELL_M); x <= Math.floor(x1 / BUILDING_CELL_M); x++) {
     for (let z = Math.floor(z0 / BUILDING_CELL_M); z <= Math.floor(z1 / BUILDING_CELL_M); z++) {
-      const k = x + ',' + z;
+      const k = cellKey(x, z);
       let cell = grid.get(k);
       if (!cell) {
         cell = [];
@@ -377,7 +456,7 @@ function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, num
   let hit = false;
   for (let gx = Math.floor((o.x - r) / BUILDING_CELL_M); gx <= Math.floor((o.x + r) / BUILDING_CELL_M); gx++) {
     for (let gz = Math.floor((o.z - r) / BUILDING_CELL_M); gz <= Math.floor((o.z + r) / BUILDING_CELL_M); gz++) {
-      const cell = grid.get(gx + ',' + gz);
+      const cell = grid.get(cellKey(gx, gz));
       if (!cell) continue;
       for (const bi of cell) {
         const b = list[bi]!;

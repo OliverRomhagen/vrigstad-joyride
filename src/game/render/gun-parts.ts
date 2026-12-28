@@ -10,19 +10,20 @@ export type Point = readonly [x: number, y: number, z: number];
 // The makers: each family of weapons is made by someone in the village, known by one colour and one shape. Kiosken
 // (the pistols): red plastic, kiosk-yellow trim. Skroten (the sprayer): rust primer welded to a grey-blue sheet.
 // Jaktlaget (the rifles): wood, hunter green and orange baler twine. Smedjan (the shotgun): black iron and pale ash.
-// Gold leaf only on a legendary. Deeper and grittier than the drafts' paints, which washed out at the chase camera.
+// EPA-gänget (the semi-auto shotgun): matte black plastic, the gang's green on its trim and vents, and the slow-vehicle
+// triangle. Förrådet (the minigun and the carbine): worn gunmetal and army olive. Gold leaf only on a legendary. Deeper and grittier than the drafts' paints, which washed out at the chase camera.
 export const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   STEEL_LIGHT = '#59636b',
-  BARE_STEEL = '#aeb7bd', // a gas cartridge
+  BARE_STEEL = '#aeb7bd',
   BRASS = '#a9803a', // aged, so it never passes for a legendary's gold leaf
   HOSE_DARK = '#23282c',
   WOOD = '#8a5a34',
   BORE = '#0c0e10',
   FIRE_RED = '#c8261c', // a jam jar's lid
-  GASOL_BLUE = '#5d7487',
+  GASOL_BLUE = '#3e6680', // the one power in a strong colour: it is the strong one
+  GAS_STEEL = '#868e94', // a gas cartridge: darker than bare steel, which stood out as the lightest colour on a gun
   GAS_GREEN = '#355e52', // a gas bottle's, dark enough that it never reads as gegga's green
   LENS = '#7fd6ff', // a scope's lens
-  GOLD_PEA = '#f5c842', // the pea on the super scope's aerial
   KIOSK_RED = '#9e2219',
   KIOSK_YELLOW = '#d6a21e',
   KIOSK_TRIM = '#d6a21e', // Kiosken's fittings and mounts
@@ -40,7 +41,15 @@ export const STEEL = '#2f363c', // barrels, grips and the fittings' dark parts
   GOLD_LEAF = '#d4a52a',
   TAPE = '#8c8f8a', // gaffer tape, grey and dull
   ARMY = '#4b5134', // the minigun's ammo can, olive
-  GUN_GLASS = '#cfe9f2';
+  GUN_GLASS = '#cfe9f2',
+  JAR_BOTTOM = '#9cc4d0', // a jam jar's thick glass bottom, opaque so it takes ink
+  EPA_BLACK = '#1d1f22', // EPA-gänget's matte black plastic
+  // the gang's green (cast/epa-gang.ts): only on trim and vents, never by a glass, whose balls it would pass for
+  EPA_GREEN = '#3fd14a',
+  LGF_RED = '#d42a1e', // the slow-vehicle triangle's border
+  LGF_ORANGE = '#ff6a2a', // and its middle
+  // a slide or receiver: a shade lighter than the barrels, so the two read apart, as on the minigun's receiver
+  GUNMETAL = '#3d454c';
 
 export const BALL_R_M = 0.016; // a paintball in the glass
 // Thin parts flicker at the chase camera's distance: no hose, sling or string is thinner than these (m), and they get
@@ -100,7 +109,7 @@ export function hose(points: readonly Point[], radiusM: number): THREE.BufferGeo
 export const balls = (spots: readonly Point[], colour: string, radiusM = BALL_R_M): GunPart[] =>
   spots.map(([x, y, z]): GunPart => [new THREE.IcosahedronGeometry(radiusM, 0).translate(x, y, z), colour]);
 
-/** The grip every gun shares: steel, leaning back, with cheeks. The drafts' trigger is left out: it flickers in play. */
+/** The minigun's grip: steel, leaning back, with cheeks. The other guns take pistolGrip and triggerGuard below. */
 export const grip = (cheeks: string): GunPart[] => [
   [
     slab(
@@ -131,3 +140,76 @@ export const grip = (cheeks: string): GunPart[] => [
     cheeks,
   ],
 ];
+
+// The realistic guns' small parts (the minigun's kin: slim, bolted, gunmetal): the trigger and its guard, sight posts and
+// bolt heads, 4–8 mm thick, which the hand's scale (1.3–1.5) brings to 5–12 mm. Thinner than the hoses above, and the
+// old models left such parts out as they flickered at the chase camera's distance: these aren't looked at there yet
+// (#2400)
+
+/**
+ * A pistol grip at a pistol's rake (about 18°), slimmer than the minigun's, with cheek panels and a magazine's base
+ * plate under it; its top at `topY`, where the frame or the stock above it ends.
+ */
+export function pistolGrip(frame: string, cheeks: string, base: string, topY = 0.035): GunPart[] {
+  const dy = topY - 0.035;
+  return [
+    [
+      slab(
+        [
+          [0.018, 0.035],
+          [0.068, 0.035],
+          [0.104, -0.085],
+          [0.058, -0.085],
+        ],
+        0.015,
+        0.004,
+      ).translate(0, dy, 0),
+      frame,
+    ],
+    [
+      slab(
+        [
+          [0.03, 0.02],
+          [0.062, 0.02],
+          [0.092, -0.072],
+          [0.06, -0.072],
+        ],
+        0.0175,
+        0.003,
+      ).translate(0, dy, 0),
+      cheeks,
+    ],
+    [box(0.034, 0.008, 0.052, 0, -0.089 + dy, 0.081), base],
+  ];
+}
+
+/** A trigger guard hanging from `topY` in front of the pistol grip, its front at `frontZ`, and the trigger in it. */
+export function triggerGuard(frontZ: number, topY: number, colour: string): GunPart[] {
+  const bottom = topY - 0.034,
+    backZ = 0.03; // where the grip's front edge is, at the guard's bottom
+  return [
+    [box(0.008, 0.034, 0.007, 0, topY - 0.017, frontZ), colour],
+    [box(0.008, 0.007, backZ - frontZ, 0, bottom + 0.0035, (frontZ + backZ) / 2), colour],
+    [new THREE.BoxGeometry(0.006, 0.022, 0.006).rotateX(-0.3).translate(0, topY - 0.012, (frontZ + backZ) / 2), colour],
+  ];
+}
+
+/** Six-sided bolt heads on a side at these spots, facing out along x; give each spot on both sides with `bothSides`. */
+export const bolts = (spots: readonly Point[], colour: string): GunPart[] =>
+  spots.map(
+    ([x, y, z]): GunPart => [
+      new THREE.CylinderGeometry(0.0045, 0.0045, 0.004, 6).rotateZ(Math.PI / 2).translate(x, y, z),
+      colour,
+    ],
+  );
+
+/** Each spot (at +x) and its mirror on the left. */
+export const bothSides = (spots: readonly Point[]): Point[] =>
+  spots.flatMap(([x, y, z]): Point[] => [
+    [x, y, z],
+    [-x, y, z],
+  ]);
+
+/** A rod across the gun, from x0 to x1 at (y, z): a bolt handle's arm or a charging handle. */
+export const rodX = (x0: number, x1: number, r: number, y: number, z: number) =>
+  new THREE.CylinderGeometry(r, r, Math.abs(x1 - x0), 6).rotateZ(Math.PI / 2).translate((x0 + x1) / 2, y, z);

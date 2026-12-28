@@ -20,6 +20,8 @@ export interface StreetscapeColours {
 
 /** the asphalt grey of every car road, sRGB: the road ribbons, the parking lots and the sidewalks wear this one colour (#679) */
 export const ASPHALT_SRGB = 0x606365;
+/** Torget's setts, sRGB: a warmer, lighter grey than the asphalt, darker than the paving */
+export const SETTS_SRGB = 0x918a80;
 
 export const STREETSCAPE_COLOURS: StreetscapeColours = {
   concrete: 0xb9b2a6,
@@ -66,6 +68,7 @@ export function partColour(c: StreetscapeColours, part: Part, surface: Surface) 
   if (part === Part.VERGE) return c.verge;
   if (part === Part.ROAD) return c.road;
   if (part === Part.PARKING && (surface === Surface.ASPHALT || surface === Surface.UNKNOWN)) return c.road;
+  if (surface === Surface.SETTS) return SETTS_SRGB;
   if (surface === Surface.PAVING) return c.paving;
   if (surface === Surface.ASPHALT) return c.asphalt;
   if (surface === Surface.GRAVEL || surface === Surface.UNPAVED) return c.gravel;

@@ -113,7 +113,6 @@ export interface ShootingGalleryDeps {
   toast(msg: string, secs?: number, cls?: string): void;
   /** the range's boards, once Rapier has built them; null until then */
   range(): GalleryRange | null;
-  /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends */
   /** the weapons: a round lends you the pickadoll, and gives back what you held when it ends; practice lends one you pick */
   weapons: { lend(): void; giveBack(): void; borrow(weapon: string): boolean; putBack(): void };
   /** practice is over, by `practice off`, leaving the range, getting into a car or Gripen!: the skjutbanan mode ends with it */
@@ -350,10 +349,10 @@ export class ShootingGallery {
   /**
    * A shot met the range target that is prop `prop`, at (x, y, z): a standing board scores by the ring it met and how far
    * from you, twice if lit, rings, and its points pop off it. Whether it scored, so the shot knocks the board down
-   * whatever the weapon (it stands again by itself, and scores nothing until it has). `weapon` fired the shot: one other
-   * than the pickadoll scores, but the round then sets no best.
+   * whatever the weapon (it stands again by itself, and scores nothing until it has). `isForBest` when the gun that fired
+   * it can set a best (countsForBest): another gun scores, but the round then sets no best.
    */
-  hit(prop: number, x: number, y: number, z: number, weapon: WeaponId): boolean {
+  hit(prop: number, x: number, y: number, z: number, isForBest: boolean): boolean {
     const r = this.round,
       range = r ? this.g.range() : null,
       world = range?.world,
@@ -367,7 +366,7 @@ export class ShootingGallery {
     const { player } = this.g,
       ring = ringPoints(_v.x - rings.xM, _v.y - rings.yM, rings.sizeM),
       wasLit = isLit(r, board),
-      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), weapon); // from where you stand as it lands
+      points = hitBoard(r, board, ring, Math.hypot(x - player.x, z - player.z), isForBest); // from where you stand as it lands
     if (!points) return false;
     this.float(wasLit ? `+${points} ${LIT_LABEL}` : `+${points}`, x, y, z);
     this.g.chime();
@@ -464,6 +463,19 @@ export class ShootingGallery {
     mark.append(label, svg);
     underDialogs(stage, mark);
     return mark;
+  }
+
+  /** whether a weapon of the range's is lent to you (`practice`): the arena ends it before lending its own */
+  get practising() {
+    return this.isPractising;
+  }
+
+  /** Ends a round running or waiting for the range, with what it lent back: the arena does, before it lends its own. */
+  stopRound() {
+    this.isWaiting = false;
+    if (!this.round) return;
+    this.end();
+    this.g.music.stop();
   }
 
   /**

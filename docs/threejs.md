@@ -47,7 +47,7 @@ renderer.setAnimationLoop((t) => {
 
 ## WebGPURenderer
 
-The game and the map draw with it (#876, `import * as THREE from 'three/webgpu'`), on WebGPU or its WebGL 2 fallback where WebGPU is missing; `WebGLRenderer` draws only when it can't start. **[J]** Changes that bite there: **[S]**
+The game and the map draw with it (#876, `import * as THREE from 'three/webgpu'`), on WebGPU, or on its WebGL 2 backend where WebGPU is missing or throws as it starts. A start that hangs is tried again on the WebGL 2 backend, on a fresh canvas (`startOnCanvas` in `src/game/render/webgpu-renderer.ts`), and where that fails too the page can't draw: nothing makes a plain `WebGLRenderer` since #2365. **[J]** Changes that bite there: **[S]**
 
 - r181: the `*Async()` methods (`renderAsync`, `computeAsync`, …) are deprecated; the renderer initialises inside `setAnimationLoop()`, or call `await renderer.init()` first.
 - r182: `colorBufferType` → `outputBufferType`.

@@ -10,7 +10,6 @@ import type { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { FURNITURE_MODELS, type StreetFurniture } from '#world/mesh/street-furniture';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { WET_SINK_M } from './cars';
-import { KIOSK } from './places';
 import { boxGeo, paintMat } from './render/models';
 import { PhysicsProps } from './render/physics-props';
 import { RangeGroundsMeshes } from './render/range-grounds';
@@ -38,6 +37,8 @@ const PANEL_MASS_KG: Partial<Record<BoundaryKind, number>> = {
   [BoundaryKind.BOARD]: 30,
   [BoundaryKind.MESH]: 20,
 };
+/** the panels a line of sight passes through, as it does through their gaps: picket and chain-link; a board fence hides you */
+const SEE_THROUGH_PANELS: ReadonlySet<BoundaryKind> = new Set([BoundaryKind.PICKET, BoundaryKind.MESH]);
 /** a panel collides as a board this thick (m): its pickets or boards and their rails */
 const PANEL_THICK_M = 0.1;
 /**
@@ -62,6 +63,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
+  /** what only sight meets but the roofs: the hedges (PhysicsWorldOptions.sightWalls) */
+  sightWalls: PhysicsWorldOptions['sightWalls'];
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
@@ -115,6 +118,8 @@ export interface RapierLabState {
   lightBoard(k: number, on: boolean): void;
   /** takes every shot's mark off the range's boards, for a new round */
   wipeBoards(): void;
+  /** whether prop i is a fence panel sight passes through (a picket or chain-link one), for the line of sight */
+  seeThrough(i: number): boolean;
   /** raises the range's red flag while a round runs, or lowers it */
   raiseFlag(up: boolean): void;
 }
@@ -232,9 +237,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     groundAt: g.groundAt,
     waterBed: { inWater: g.inWater, sinkM: WET_SINK_M },
     railings: g.railings,
+    sightWalls: g.sightWalls,
     decks: g.decks,
     props: specs,
-    blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt), kioskBlock(g.heightfield)],
+    blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)],
     solids: g.yard.solids,
     passable: g.yard.passable,
     fineGround: RANGE_GROUND_BOXES, // the range's banks and the pavilion's and the cottage's pads, finer than the terrain's grid
@@ -350,15 +356,10 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     propOf: k => targets[k] ?? -1,
     lightBoard: (k, on) => range.light(k, on),
     wipeBoards: () => range.wipe(),
+    seeThrough: i =>
+      i >= furnitureProps &&
+      i < drawnProps &&
+      SEE_THROUGH_PANELS.has(g.fences.panels[panelByProp[i - furnitureProps]].kind),
     raiseFlag: up => grounds.raiseFlag(up),
   };
-}
-
-/**
- * The kiosk on Torget as a box, so a shot stops at it as it does without Rapier, where it is a footprint in the game's
- * collisions: its middle and half its size (m), up to the top of its walls. It stands on the terrain, as it is drawn.
- */
-function kioskBlock(terrain: RapierLabDeps['heightfield']) {
-  const { x, z, w, d, heightM } = KIOSK;
-  return { x, y: terrain.heightAt(x, z) + heightM / 2, z, hx: w / 2, hy: heightM / 2, hz: d / 2 };
 }
