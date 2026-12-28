@@ -283,6 +283,26 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?mode=slattsjon starts you on the sand at Slättsjöbadet, dry, with the place on the street sign (#2602)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=slattsjon&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go slattsjon` runs once the game has started: BEACH_SPOT in src/world/slattsjon.ts
+    await expect
+      .poll(async () => {
+        const { x, z } = await state(page);
+        return Math.hypot(x + 579.4, z + 926.5);
+      })
+      .toBeLessThan(0.5);
+    expect((await state(page)).water.wet).toBe(false);
+    await expect(page.locator('#street')).toHaveText('Slättsjöbadet');
+    expect(errors).toEqual([]);
+  });
+
   test('gets on the motocross bike parked by Torget with E, rides it in your own body, Space hops it, and E gets off (#299)', async ({
     page,
   }) => {
