@@ -7,15 +7,17 @@
 // they connect from. To be reached from outside their home network a browser asks a STUN server what its public
 // address is; that server sees the address, and nothing of the game. ?stun=off asks none (same network only), and
 // ?stun=host:port asks another one.
+
+import { PeerReader } from './peer-reader';
 import { randomId } from './random-id';
+import { tooBig } from './relay-protocol';
 import type { Invites, Transport } from './transport';
 
 // Cloudflare's public one: its docs say anyone may use it, free. Ours to pick again when the game has a server
 const DEFAULT_STUN = 'stun.cloudflare.com:3478';
 const CODE_PREFIX = 'vj1.'; // a code of another version is refused, not misread
 const MAX_CODE_CHARS = 20_000,
-  MAX_SIGNAL_BYTES = 64_000, // what a code may unpack to: a pasted code is input from outside
-  MAX_MESSAGE_CHARS = 256_000;
+  MAX_SIGNAL_BYTES = 64_000; // what a code may unpack to: a pasted code is input from outside
 const GATHER_MS = 4000; // wait this long for the browser to find its addresses, then go with what it has
 const FAST_BACKLOG_BYTES = 64_000; // with this much unsent, a snapshot is skipped: a newer one follows
 const CONNECT_MS = 20_000; // after the reply is pasted, give up on a connection not open by then
@@ -146,7 +148,11 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     every = new Set<Link>(), // every link not closed yet, connected or not, for `close`
     // links whose codes are both swapped, or whose reply was sent, that haven't opened yet: each holds its place in
     // the room, so a second friend is turned away at the code, before their link can open and be dropped
-    connecting = new Set<Link>();
+    connecting = new Set<Link>(),
+    reader = new PeerReader(
+      () => performance.now(),
+      line => console.warn(line),
+    );
   let failure = '', // why the last failure happened, when the other end said
     failures = 0, // links whose codes were swapped, and that never opened
     joined = 0; // links whose codes were swapped, and that opened
@@ -166,6 +172,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
   function shut(link: Link) {
     every.delete(link);
     connecting.delete(link);
+    reader.forget(link);
     link.pc.close();
   }
 
@@ -228,13 +235,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       transport.left(peer);
     };
     const hear = (e: MessageEvent) => {
-      if (typeof e.data !== 'string' || e.data.length > MAX_MESSAGE_CHARS) return;
-      let data: unknown;
-      try {
-        data = JSON.parse(e.data);
-      } catch {
-        return;
-      }
+      const data = reader.read(link, e.data);
+      if (data === undefined) return;
       if (isRefusal(data)) {
         if (counted) return; // only a link that never carried the game can be turned away
         failure = FULL;
@@ -383,6 +385,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     invites,
     send(data, reliable) {
       const text = JSON.stringify(data);
+      // the friend's end drops one unread
+      if (tooBig(text)) return console.warn('Lab: multiplayer message too big for a friend to take', text.length);
       for (const link of links.values()) {
         const channel = reliable ? link.reliable : link.fast;
         if (channel.readyState !== 'open' || (!reliable && channel.bufferedAmount > FAST_BACKLOG_BYTES)) continue;

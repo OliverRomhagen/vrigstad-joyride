@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Connector, NetParam } from '#game/net/connector-names';
 import { connect } from '#game/net/connectors';
-import { news, RelayNews, ROOM_ID, ROOM_ID_LENGTH } from '#game/net/relay-protocol';
+import { news, passOn, RelayNews, ROOM_ID, ROOM_ID_LENGTH } from '#game/net/relay-protocol';
 import { RelayRoom } from '#game/net/relay-transport';
 
 /** The sockets the page opened, by the address each went to. */
@@ -224,6 +224,18 @@ describe('a room left with Back', () => {
     expect(told).toEqual(['You left the room when you left the page. Reload to join again.']);
     // the friend is let go of, and with them the cars they drove
     expect(gone).toEqual(['friend']);
+  });
+
+  it('drops what a player sends past the rate unparsed, whatever the relay let through', async () => {
+    const { room } = await joined(),
+      heard = vi.fn();
+    vi.spyOn(performance, 'now').mockReturnValue(1000);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    room.receive = heard;
+    const parse = vi.spyOn(JSON, 'parse');
+    for (let i = 0; i < 300; i++) socket.onmessage?.({ data: passOn('friend', '{"a":1}') });
+    expect([parse.mock.calls.length, heard.mock.calls.length]).toEqual([200, 200]);
+    vi.restoreAllMocks();
   });
 
   it('says nothing on Back after the player left the room on purpose', async () => {
