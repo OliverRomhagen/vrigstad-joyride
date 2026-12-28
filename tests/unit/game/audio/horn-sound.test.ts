@@ -126,13 +126,18 @@ describe('HornSound', () => {
     expect(started.map(v => v.id)).toEqual([SOUND.HORN_VOLVO]);
   });
 
-  it('keeps being blown, and sounds again, when the player cuts its voice for another sound', () => {
+  it('keeps being blown, but stays silent until the next press, when the player cuts its voice for another sound', () => {
     const { started, horn } = hornOf();
     const volvo = car();
     horn.press(volvo);
     started[0]!.stopped = true; // cut
     horn.update(volvo, false);
+    horn.update(volvo, false);
     expect(horn.isBlown).toBe(true);
+    expect(horn.isHonking).toBe(false);
+    expect(started).toHaveLength(1);
+    horn.release();
+    horn.press(volvo);
     expect(started).toHaveLength(2);
   });
 

@@ -19,6 +19,8 @@ export class HornSound {
   private voice: PlayingSound | null = null;
   private car: HornCar | null = null;
   private isHeld = false;
+  /** the player cut its voice to make room for another sound: it stays silent until the next press, as it always has, but is still blown */
+  private isCut = false;
   private startedS = 0;
   private readonly at: WorldPoint = { x: 0, y: 0, z: 0 };
 
@@ -45,6 +47,7 @@ export class HornSound {
     this.isHeld = true;
     if (!car || this.isHonking) return;
     this.car = car;
+    this.isCut = false;
     this.startedS = this.now();
     this.start(car);
   }
@@ -64,11 +67,14 @@ export class HornSound {
       this.car = null;
       return;
     }
-    // cut by the player to make room for another sound: the horn is still blown, so it tries again as below
-    if (this.voice?.isEnding) this.voice = null;
+    // cut by the player to make room for another sound: silent until the next press, but still blown for NPCs to hear
+    if (this.voice?.isEnding) {
+      this.voice = null;
+      this.isCut = true;
+    }
     // refused at the press (the context still waking, every voice taken): held, it tries again each frame
-    if (!this.voice) this.start(car);
-    else this.voice.moveTo(this.noseOf(car));
+    if (!this.voice && !this.isCut) this.start(car);
+    else if (this.voice) this.voice.moveTo(this.noseOf(car));
   }
 
   private start(car: HornCar) {
