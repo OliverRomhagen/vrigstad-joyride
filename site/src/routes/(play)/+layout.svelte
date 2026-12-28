@@ -2,6 +2,7 @@
 // What the game's and the map's pages share: a tab left open across deploys reloads when a file it needs is gone (#2350).
 import { onMount } from 'svelte';
 import { on } from 'svelte/events';
+import { STALE_DEPLOY_EVENT } from '#game/stale-deploy';
 import { takeReload } from '#lib/stale-deploy';
 import { version } from '$app/env';
 import { resolve } from '$app/paths';
@@ -31,7 +32,7 @@ async function reloadIfStale() {
   })();
   if (!takeReload(version, newest, store)) return;
   // the game puts the reload off while a run is on, to say so first (src/game/main.ts)
-  if (dispatchEvent(new Event('stale-deploy', { cancelable: true }))) location.reload();
+  if (dispatchEvent(new Event(STALE_DEPLOY_EVENT, { cancelable: true }))) location.reload();
 }
 // after the page's own onMount has started its import(), but before that can fail
 onMount(() => on(window, 'vite:preloadError', reloadIfStale));
