@@ -18,6 +18,7 @@ import {
   newSenseMemory,
   remember,
   SENSES,
+  Sensed,
   SenseKind,
   type SenseMemory,
   type SightTarget,
@@ -90,8 +91,11 @@ export interface PoliceEyes {
   noticed: boolean;
   /** how much of you it sees this step, 0 … 1 (`visibleShare`): a head over a hedge fills suspicion slower */
   seenShare: number;
-  /** whether it heard a noise last step: a run of noise, such as a sprint step after step, counts once */
-  heard: boolean;
+  /**
+   * the newest noise it has heard of (`Noises.newestSerial` as it last listened): it hears only later ones as new, so
+   * a noise going on (a held horn, a run of sprint steps) counts once
+   */
+  heardUpTo: number;
 }
 
 export const newPoliceEyes = (): PoliceEyes => ({
@@ -102,7 +106,7 @@ export const newPoliceEyes = (): PoliceEyes => ({
   lostS: SUSPICION_HOLD_S,
   noticed: false,
   seenShare: 0,
-  heard: false,
+  heardUpTo: 0,
 });
 
 /** What render and the HUD may read of a car's eyes: the "?" fills with `suspicion`, and turns "!" in ALERT. */
@@ -112,7 +116,7 @@ export type PoliceMarker = Readonly<Pick<PoliceEyes, 'mode' | 'suspicion'>>;
 export function alertPoliceEyes(eyes: PoliceEyes, x: number, z: number): void {
   eyes.mode = PoliceMode.ALERT;
   eyes.suspicion = 1;
-  remember(eyes.mem, x, z);
+  remember(eyes.mem, x, z, Sensed.SIGHT);
 }
 
 /** Whether (x, z) stands in the beam of a car at (car.x, car.z) facing `car.h` (0 north, −z; π/2 east). */
@@ -142,7 +146,7 @@ export function stepPoliceEyes(
   playerLight: number,
   dark: number,
   dt: number,
-  noises: Pick<Noises, 'clearestHeard'> | null,
+  noises: Pick<Noises, 'clearestHeard' | 'newestSerial'> | null,
   clearLine: ClearLine,
   raggar = 0,
 ): void {
@@ -170,22 +174,22 @@ export function stepPoliceEyes(
   }
 
   // the police raise no noise of their own yet (no siren in the buffer), so none is left out
-  const hears = noises?.clearestHeard(car.x, car.z, POLICE.hearScale, NoiseSource.NONE, _heard) === true,
-    heardNew = hears && !eyes.heard;
-  eyes.heard = hears;
+  const heardNew =
+    noises?.clearestHeard(car.x, car.z, POLICE.hearScale, NoiseSource.NONE, _heard, eyes.heardUpTo) === true;
+  if (noises) eyes.heardUpTo = noises.newestSerial;
 
   if (eyes.mode === PoliceMode.ALERT) {
     // it stays alert; it follows you while it sees you, and a noise while it doesn't
-    if (eyes.noticed) remember(eyes.mem, player.x, player.z);
-    else if (heardNew) remember(eyes.mem, _heard.x, _heard.z);
+    if (eyes.noticed) remember(eyes.mem, player.x, player.z, Sensed.SIGHT);
+    else if (heardNew) remember(eyes.mem, _heard.x, _heard.z, Sensed.HEARING);
   } else if (eyes.suspicion >= 1) alertPoliceEyes(eyes, player.x, player.z);
   else if (eyes.noticed && eyes.suspicion >= SUSPICIOUS_AT) {
     eyes.mode = PoliceMode.SUSPICIOUS;
-    remember(eyes.mem, player.x, player.z);
+    remember(eyes.mem, player.x, player.z, Sensed.SIGHT);
   } else if (heardNew && !eyes.noticed) {
     // it goes to look where the noise was, not where you are
     eyes.suspicion = Math.max(eyes.suspicion, Math.min(HEARD_SUSPICION_MAX, eyes.suspicion + NOISE_SUSPICION));
-    remember(eyes.mem, _heard.x, _heard.z);
+    remember(eyes.mem, _heard.x, _heard.z, Sensed.HEARING);
     eyes.lostS = 0; // what it heard holds as what it saw does
     eyes.mode = PoliceMode.SEARCH;
     eyes.searchS = SEARCH_S;

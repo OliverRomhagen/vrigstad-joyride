@@ -3,6 +3,8 @@
 // them itself (the police in the night heist, #1722). Plain data, metres, radians and seconds; nothing here allocates
 // after it is built.
 
+import { EVADE_S } from './evade';
+
 /** The kinds of NPC that sense, each with its own numbers in `SENSES`. */
 export const SenseKind = {
   PEDESTRIAN: 'pedestrian',
@@ -26,12 +28,13 @@ export interface SenseSpec {
   memoryS: number;
 }
 
-// First guesses from the plan's table, for systems-designer to own. The police's memory is today's EVADE_S.
+// First guesses from the plan's table, for systems-designer to own. The police keep where they last saw you for as long
+// as it takes to lose them (EVADE_S).
 export const SENSES: Readonly<Record<SenseKind, Readonly<SenseSpec>>> = {
   [SenseKind.PEDESTRIAN]: { sightM: 35, sightHalfAngleRad: 1.2, nearSenseM: 8, hearScale: 1, memoryS: 10 },
   [SenseKind.CAT]: { sightM: 12, sightHalfAngleRad: 1.6, nearSenseM: 5, hearScale: 1.5, memoryS: 3 },
   [SenseKind.YARD_DOG]: { sightM: 40, sightHalfAngleRad: 1.6, nearSenseM: 10, hearScale: 2, memoryS: 30 },
-  [SenseKind.POLICE]: { sightM: 120, sightHalfAngleRad: 0.9, nearSenseM: 15, hearScale: 1, memoryS: 18 },
+  [SenseKind.POLICE]: { sightM: 120, sightHalfAngleRad: 0.9, nearSenseM: 15, hearScale: 1, memoryS: EVADE_S },
 };
 
 /**
@@ -165,7 +168,24 @@ export const NOISE_RADIUS_M: Readonly<Record<NoiseKind, number>> = {
   [NoiseKind.SIREN]: 80,
 };
 
-export const NOISES_MAX = 8; // raised in one step; a ninth overwrites the quietest, so a burst of footsteps can't push out a shot
+/** how many noises are kept at once; past that, a new one overwrites the quietest, so a burst of footsteps can't push out a shot */
+export const NOISES_MAX = 32;
+/**
+ * how long a noise lasts (s): the longest an NPC goes between thoughts (2 Hz, far from the player), so one that thinks
+ * less often than every step still hears what was raised between its thoughts
+ */
+export const NOISE_HOLD_S = 0.5;
+/**
+ * a noise raised by the same source, of the same kind, this near a live one is that noise going on (m): a held horn,
+ * a minigun's burst, a run of sprint steps. It moves and lasts on, and a listener that heard it doesn't hear it anew
+ */
+const NOISE_SAME_M = 6;
+/** each house between a noise and a listener cuts how far it is heard to this share … */
+const MUFFLE_PER_HOUSE = 0.5;
+/** … but never below this share of the open reach: sound bends round a corner, so two houses or ten muffle alike */
+export const MUFFLE_FLOOR = 0.3;
+// houses past this many muffle no more (MUFFLE_PER_HOUSE^2 = 0.25 is under the floor), so the count stops there
+const MUFFLE_HOUSES_MAX = 2;
 
 /**
  * Who made a noise, so a listener can leave out its own (a police car its siren, a dog its bark). The game has no entity
@@ -174,7 +194,7 @@ export const NOISES_MAX = 8; // raised in one step; a ninth overwrites the quiet
  */
 export const NoiseSource = { NONE: -1, PLAYER: 0 } as const;
 
-/** One noise raised this step. */
+/** One noise, live for `NOISE_HOLD_S` after it was last raised. */
 export interface Noise {
   x: number;
   z: number;
@@ -182,124 +202,184 @@ export interface Noise {
   kind: NoiseKind;
   /** who made it (`NoiseSource`) */
   sourceId: number;
+  /** a number no earlier noise has, from 1 up: a listener that heard up to it hears only later ones as new */
+  serial: number;
+  /** the buffer's time when it was last raised (s) */
+  raisedAtS: number;
 }
 
-/** The noise an NPC heard best: `marginM` is how far inside the noise's (scaled) radius it stands. */
+/** The noise an NPC heard best: `marginM` is how far inside the noise's (scaled, muffled) reach it stands. */
 export interface HeardNoise extends Noise {
   marginM: number;
+  /** how many houses stood between, up to two (`MUFFLE_PER_HOUSE`) */
+  houses: number;
 }
 
-export const newHeardNoise = (): HeardNoise => ({
+const newNoise = (): Noise => ({
   x: 0,
   z: 0,
   radiusM: 0,
   kind: NoiseKind.SPRINT,
   sourceId: NoiseSource.NONE,
-  marginM: 0,
+  serial: 0,
+  raisedAtS: 0,
 });
 
+export const newHeardNoise = (): HeardNoise => ({ ...newNoise(), marginM: 0, houses: 0 });
+
+/** What muffles sound: how many houses stand between two spots (BuildingIndex.crossings). */
+export type Muffle = (ax: number, az: number, bx: number, bz: number, max: number) => number;
+
 /**
- * The noises raised this step, in `NOISES_MAX` reused slots. Whoever makes a noise raises it; each NPC that
- * thinks reads the buffer, never the world; the step clears it at its end. When the event bus (#367) arrives, its
+ * The noises of the last `NOISE_HOLD_S`, in `NOISES_MAX` reused slots. Whoever makes a noise raises it, and keeps
+ * raising it while it goes on; each NPC that thinks reads the buffer, never the world; `step` lets old ones go. With
+ * `muffle`, a house between a noise and a listener cuts how far it carries. When the event bus (#367) arrives, its
  * events feed `raise`.
  */
 export class Noises {
-  private readonly slots: Noise[] = Array.from({ length: NOISES_MAX }, () => ({
-    x: 0,
-    z: 0,
-    radiusM: 0,
-    kind: NoiseKind.SPRINT,
-    sourceId: NoiseSource.NONE,
-  }));
-  // When each slot was raised, counted in raises since the last clear: the tie-break when the buffer is full.
-  private readonly raisedAtBySlot: number[] = new Array(NOISES_MAX).fill(0);
-  private raised = 0;
+  private readonly slots: Noise[] = Array.from({ length: NOISES_MAX }, newNoise);
   private filled = 0;
+  private nowS = 0;
+  private lastSerial = 0;
 
-  /** How many noises are in the buffer. */
+  constructor(private readonly muffle: Muffle | null = null) {}
+
+  /** How many noises are live. */
   get count(): number {
     return this.filled;
   }
 
+  /** The newest noise's serial, 0 before any: a listener that read the buffer has heard up to it. */
+  get newestSerial(): number {
+    return this.lastSerial;
+  }
+
   /**
    * Raise a noise made by `sourceId` (`NoiseSource`) at (x, z), heard within `radiusM` (usually `NOISE_RADIUS_M[kind]`).
-   * When the buffer is full, it
-   * overwrites the quietest noise (the smallest radius, the oldest of those), or is dropped if it is quieter still.
+   * The same source's live noise of the same kind within `NOISE_SAME_M` goes on instead: it moves here, takes the
+   * larger radius and lasts on, under its old serial. When the buffer is full, a new noise overwrites the quietest (the
+   * smallest radius, the oldest of those), or is dropped if it is quieter still.
    */
   raise(x: number, z: number, radiusM: number, kind: NoiseKind, sourceId: number): void {
+    for (let k = 0; k < this.filled; k++) {
+      const n = this.slots[k]!;
+      if (n.kind !== kind || n.sourceId !== sourceId) continue;
+      const dx = n.x - x,
+        dz = n.z - z;
+      if (dx * dx + dz * dz > NOISE_SAME_M * NOISE_SAME_M) continue;
+      n.x = x;
+      n.z = z;
+      n.radiusM = Math.max(n.radiusM, radiusM);
+      n.raisedAtS = this.nowS;
+      return;
+    }
     let i = this.filled;
     if (i < NOISES_MAX) this.filled++;
     else {
       i = 0;
       for (let k = 1; k < NOISES_MAX; k++) {
-        const r = this.slots[k].radiusM,
-          ri = this.slots[i].radiusM;
-        if (r < ri || (r === ri && this.raisedAtBySlot[k] < this.raisedAtBySlot[i])) i = k;
+        const a = this.slots[k]!,
+          b = this.slots[i]!;
+        if (a.radiusM < b.radiusM || (a.radiusM === b.radiusM && a.serial < b.serial)) i = k;
       }
-      if (radiusM < this.slots[i].radiusM) return;
+      if (radiusM < this.slots[i]!.radiusM) return;
     }
-    const slot = this.slots[i];
+    const slot = this.slots[i]!;
     slot.x = x;
     slot.z = z;
     slot.radiusM = radiusM;
     slot.kind = kind;
     slot.sourceId = sourceId;
-    this.raisedAtBySlot[i] = this.raised++;
+    slot.serial = ++this.lastSerial;
+    slot.raisedAtS = this.nowS;
   }
 
+  /** Moves the buffer's time on by `dt` (s), once a step, and lets go of noises older than `NOISE_HOLD_S`. */
+  step(dt: number): void {
+    this.nowS += dt;
+    for (let i = 0; i < this.filled; ) {
+      if (this.nowS - this.slots[i]!.raisedAtS <= NOISE_HOLD_S) {
+        i++;
+        continue;
+      }
+      // swap the last live one into its slot, keeping the objects
+      const last = --this.filled,
+        gone = this.slots[i]!;
+      this.slots[i] = this.slots[last]!;
+      this.slots[last] = gone;
+    }
+  }
+
+  /** Lets go of every noise at once, as after a jump across the village. */
   clear(): void {
-    this.raised = 0;
     this.filled = 0;
   }
 
   /**
-   * Whether a listener at (x, z) hears any noise, each heard within its radius times `hearScale`, leaving out those made
-   * by `ignoreId` (its own; `NoiseSource.NONE` to hear all). The clearest, the one it stands furthest inside the radius
-   * of, is written into `out`: not the loudest, so a sprint 2 m away (8 m inside) beats a siren 75 m away (5 m inside),
-   * as the near one is the surer lead. When none is heard, `out` is left as it was.
+   * Whether a listener at (x, z) hears a live noise newer than serial `after` (0 for all of them; `newestSerial` from
+   * the last read for only what is new since), each heard within its radius times `hearScale`, cut by each house
+   * between (`MUFFLE_PER_HOUSE`, never below `MUFFLE_FLOOR`), leaving out those made by `ignoreId` (its own;
+   * `NoiseSource.NONE` to hear all). The clearest, the one it stands furthest inside the reach of, is written into
+   * `out`: not the loudest, so a sprint 2 m away (8 m inside) beats a siren 75 m away (5 m inside), as the near one is
+   * the surer lead. When none is heard, `out` is left as it was. Houses are counted only for a noise within its open
+   * reach, so the cost stays with the noises near enough to matter.
    */
-  clearestHeard(x: number, z: number, hearScale: number, ignoreId: number, out: HeardNoise): boolean {
+  clearestHeard(x: number, z: number, hearScale: number, ignoreId: number, out: HeardNoise, after = 0): boolean {
     let heard = false;
     for (let i = 0; i < this.filled; i++) {
-      const n = this.slots[i];
-      if (n.sourceId === ignoreId) continue;
-      const reachM = n.radiusM * hearScale,
+      const n = this.slots[i]!;
+      if (n.sourceId === ignoreId || n.serial <= after) continue;
+      const openM = n.radiusM * hearScale,
         dx = n.x - x,
         dz = n.z - z,
         d2 = dx * dx + dz * dz;
-      if (d2 > reachM * reachM) continue;
-      const marginM = reachM - Math.sqrt(d2);
-      if (heard && marginM <= out.marginM) continue;
+      if (d2 > openM * openM) continue;
+      const d = Math.sqrt(d2),
+        houses = this.muffle ? this.muffle(x, z, n.x, n.z, MUFFLE_HOUSES_MAX) : 0,
+        marginM = muffledReachM(openM, houses) - d;
+      if (marginM < 0 || (heard && marginM <= out.marginM)) continue;
       heard = true;
       out.x = n.x;
       out.z = n.z;
       out.radiusM = n.radiusM;
       out.kind = n.kind;
       out.sourceId = n.sourceId;
+      out.serial = n.serial;
+      out.raisedAtS = n.raisedAtS;
       out.marginM = marginM;
+      out.houses = houses;
     }
     return heard;
   }
 }
 
-/** Where an NPC last sensed you, and how long ago (s). Plain data on the NPC. */
+/** How far a noise heard within `openM` in the open carries past `houses` houses (m). */
+export const muffledReachM = (openM: number, houses: number): number =>
+  openM * Math.max(MUFFLE_FLOOR, MUFFLE_PER_HOUSE ** houses);
+
+/** How an NPC came to know where you are. */
+export const Sensed = { SIGHT: 'sight', HEARING: 'hearing' } as const;
+export type Sensed = (typeof Sensed)[keyof typeof Sensed];
+
+/** Where an NPC last sensed you, how (seen or only heard) and how long ago (s). Plain data on the NPC. */
 export interface SenseMemory {
   known: boolean;
   x: number;
   z: number;
+  via: Sensed;
   sinceS: number;
 }
 
-export const newSenseMemory = (): SenseMemory => ({ known: false, x: 0, z: 0, sinceS: 0 });
+export const newSenseMemory = (): SenseMemory => ({ known: false, x: 0, z: 0, via: Sensed.SIGHT, sinceS: 0 });
 
-/** Sensed you at (x, z) just now. */
-export function remember(mem: SenseMemory, x: number, z: number): void {
+/** Sensed you at (x, z) just now, by `via`. */
+export function remember(mem: SenseMemory, x: number, z: number, via: Sensed): void {
   mem.known = true;
   mem.x = x;
   mem.z = z;
+  mem.via = via;
   mem.sinceS = 0;
 }
-
 /**
  * Run the memory down by `dt` (s): past the kind's `memoryS` the last known position is forgotten. Called once a step,
  * after the senses: a `remember` in the same step leaves `sinceS` at `dt`, the time since that step began.

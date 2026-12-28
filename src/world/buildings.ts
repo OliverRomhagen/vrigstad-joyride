@@ -1,6 +1,13 @@
 import type { Building, WorldData } from './data';
 import type { Heightfield } from './heightfield';
-import { type Bounds, pointInPolygon, polygonBounds, segmentParam, signedPolygonArea } from './polygon';
+import {
+  type Bounds,
+  pointInPolygon,
+  polygonBounds,
+  segmentMeetsPolygon,
+  segmentParam,
+  signedPolygonArea,
+} from './polygon';
 
 export interface PointXZ {
   x: number;
@@ -208,6 +215,11 @@ export class BuildingIndex {
   /** outlines you collide with that are no buildings (addSolid), and their grid */
   readonly solids: Footprint[] = [];
   private readonly solidGrid = new Map<string, number[]>();
+  /** `grid` keyed by number (`cellNumber`), for `crossings`, which runs every step; rebuilt once `grid` changes */
+  private numberGrid: Map<number, number[]> | null = null;
+  /** per footprint, the `crossings` call that last counted it, so one met in two cells counts once */
+  private countedAt = new Uint32Array(0);
+  private crossingsCall = 0;
 
   constructor(data: Pick<WorldData, 'b'>) {
     for (const b of data.b) this.addFootprint(b.p);
@@ -224,6 +236,7 @@ export class BuildingIndex {
 
   /** Adds an outline that things collide with; returns its index in `footprints`. */
   addFootprint(p: number[]) {
+    this.numberGrid = null;
     return addTo(this.footprints, this.grid, p);
   }
 
@@ -261,6 +274,7 @@ export class BuildingIndex {
    */
   replaceFootprint(index: number, p: number[]) {
     this.stopColliding(index);
+    this.numberGrid = null;
     const { x0, x1, z0, z1 } = polygonBounds(p);
     this.footprints[index] = { p, x0, x1, z0, z1 };
     fileInGrid(this.grid, index, { x0, x1, z0, z1 });
@@ -268,6 +282,7 @@ export class BuildingIndex {
 
   /** Stops the footprint at `index` from colliding; it stays in `footprints`. For a building the game rebuilds as walls you can pass between. */
   stopColliding(index: number) {
+    this.numberGrid = null;
     // a cell left empty is dropped: readers such as the cat spawn take a non-empty list as having a house in it
     for (const [key, list] of this.grid) {
       const i = list.indexOf(index);
@@ -275,7 +290,48 @@ export class BuildingIndex {
       if (!list.length) this.grid.delete(key);
     }
   }
+
+  /**
+   * How many footprints the segment from (ax, az) to (bx, bz) crosses, or starts or ends in, counting each once and
+   * stopping at `max`: how many houses stand between two spots, for what muffles a noise (senses.ts). Allocates nothing.
+   */
+  crossings(ax: number, az: number, bx: number, bz: number, max = Number.POSITIVE_INFINITY) {
+    const grid = this.numberGrid ?? this.numberedGrid();
+    if (this.countedAt.length < this.footprints.length) this.countedAt = new Uint32Array(this.footprints.length * 2);
+    const call = ++this.crossingsCall,
+      x0 = Math.min(ax, bx),
+      x1 = Math.max(ax, bx),
+      z0 = Math.min(az, bz),
+      z1 = Math.max(az, bz);
+    let n = 0;
+    for (let cx = Math.floor(x0 / BUILDING_CELL_M); cx <= Math.floor(x1 / BUILDING_CELL_M); cx++)
+      for (let cz = Math.floor(z0 / BUILDING_CELL_M); cz <= Math.floor(z1 / BUILDING_CELL_M); cz++) {
+        const cell = grid.get(cellNumber(cx, cz));
+        if (!cell) continue;
+        for (const i of cell) {
+          if (this.countedAt[i] === call) continue;
+          this.countedAt[i] = call;
+          const f = this.footprints[i]!;
+          if (f.x1 < x0 || f.x0 > x1 || f.z1 < z0 || f.z0 > z1) continue;
+          if (segmentMeetsPolygon(f.p, ax, az, bx, bz) && ++n >= max) return n;
+        }
+      }
+    return n;
+  }
+
+  private numberedGrid() {
+    const grid = new Map<number, number[]>();
+    for (const [key, list] of this.grid) {
+      const [cx, cz] = key.split(',').map(Number);
+      grid.set(cellNumber(cx!, cz!), list);
+    }
+    this.numberGrid = grid;
+    return grid;
+  }
 }
+
+/** A grid cell's number, for a cell within ±32 768 cells of the origin: far past the village's edges. */
+const cellNumber = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 
 // adds outline p to list and to grid's cells under its bounds; returns its index in list
 function addTo(list: Footprint[], grid: Map<string, number[]>, p: number[]) {

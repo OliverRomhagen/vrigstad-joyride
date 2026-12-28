@@ -225,6 +225,8 @@ import type { Pose } from './render/smoothing';
 import { Wanted } from './police';
 import { PoliceRadio, RadioEvent } from './sim/police-radio';
 import { physicsClearLine } from './sim/police-sight';
+import { raiseYourNoises, type YouHeard } from './sim/player-noises';
+import { NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises } from './sim/senses';
 import { raggarOf } from './sim/raggar';
 import { Ragdolls } from './ragdolls';
 import type { Melee } from './melee';
@@ -768,7 +770,7 @@ const { cats } = colony, updateCats = (T: { x: number; z: number }, dt: number) 
 const catMeshes = new CatMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, colony, carMesh: c => meshed(c as Car).mesh, get player() { return player; } });
 
 // ---------- crashes: what you say and feel when you hit something, and what you say to your cat riding along (src/game/crashes.ts) ----------
-const crashes = new Crashes({ game, colony, get viewer() { return camera.position; }, toast, hurtPlayer, get god() { return health.god; }, shake, crashed: (at, impact) => onlookers.crashed(at, impact) });
+const crashes = new Crashes({ game, colony, get viewer() { return camera.position; }, toast, hurtPlayer, get god() { return health.god; }, shake, crashed: (at, impact) => { onlookers.crashed(at, impact); noises.raise(at.x, at.z, NOISE_RADIUS_M[NoiseKind.CRASH], NoiseKind.CRASH, NoiseSource.PLAYER); } });
 const { pickLine } = crashes;
 
 // ---------- your pets: P (or the Pets button) calls them, sends them home or sets them free (src/game/pets.ts) ----------
@@ -806,6 +808,9 @@ function whyCantEmote(): EmoteRefusal | null { return game.inCar ? { code: EMOTE
 const jumpOk = () => !game.inCar && !places.inside && game.titleCardT <= 0 && !panels.screenOpen;   // queue only where a jump can start, so a press inside a safehouse, under Gripen! or behind a screen (a workshop's) can't fire as it ends
 const health = newHealth();
 const wallet = newWallet();
+// ---------- noises: what NPCs hear, muffled by the houses between (src/game/sim/senses.ts) ----------
+const noises = new Noises((ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max));
+const youHeard: YouHeard = { x: 0, z: 0, onFoot: false, speed: 0, honking: false };   // stepped once the loop is made, further down
 const policeClearLine = lab.on('heist') ? physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null)) : undefined;   // the police's line of sight, for the chase and the heist's patrols: the car you drive is what they see, not cover
 const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how high above the ground you are, for those who look at you: a roof, a jump
 // the police radio (src/game/sim/police-radio.ts): a line in local Swedish with the chase's messages, naming the street
@@ -817,8 +822,8 @@ const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, r
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),
   get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return youRaggar(); },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
-  // and hear what the heist's noises raise: a sprint, a lamp shot out (src/game/heist-lab.ts)
-  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, get noises() { return heist?.noises; }, groundAt: (x, z) => roads.groundAt(x, z), get targetLift() { return youLift(); } } : undefined });
+  // and hear what the noises raise: a sprint, your horn, a shot, a crash, a lamp shot out
+  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, noises, groundAt: (x, z) => roads.groundAt(x, z), get targetLift() { return youLift(); } } : undefined });
 
 // ---------- onlookers: people stop and stare at a chase, your crash, a drift or a fast pass (src/game/onlookers.ts) ----------
 const onlookers = new Onlookers({ get started() { return game.started; }, get stars() { return wanted.stars; }, get you() { return game.inCar && game.pcar ? game.pcar : player; }, police: wanted.police, get yourCar() { return game.inCar ? game.pcar : null; }, stare: (o, r, s) => crowd.stare(o, r, s) });
@@ -1433,6 +1438,7 @@ const LIMITED_FPS = 30;   // what Limit to 30 fps holds the game to
 loop.capFps = settings.get(SETTINGS.LIMIT_FPS) ? LIMITED_FPS : 0;
 settings.watch(SETTINGS.LIMIT_FPS, on => { loop.capFps = on ? LIMITED_FPS : 0; });
 loop.addStepStart(at => net?.stepCars(at));   // the cars the others drive move on the steps, before the rules: a roof you stand on carries you by where it moved
+loop.addStepUpdate(dt => { const you = game.inCar && game.pcar ? game.pcar : player; youHeard.x = you.x; youHeard.z = you.z; youHeard.onFoot = game.started && !game.inCar && !places.inside; youHeard.speed = player.speed; youHeard.honking = game.inCar && hornSound.isHonking; raiseYourNoises(noises, youHeard); noises.step(dt); });   // running and your horn; your shots, crashes and a lamp shot out are raised where they happen
 loop.addStepUpdate(() => { const c = game.inCar && game.pcar ? game.pcar : player; if (game.started && waypoint.arrive(c.x, c.z)) toast('You have arrived.', 2.5); });   // reaching the waypoint clears it (#1236)
 // the bike stays on drive() (twoWheel): on its 0.5 m track Rapier's four wheels roll it over far below its grip, and its hop is drive()'s
 loop.addStepUpdate(() => liveRapierDrive()?.hold());   // the Rapier car left standing keeps its wheels under it: before the Rapier world's own step, which joins the loop once Rapier has loaded
@@ -1530,7 +1536,7 @@ if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee(
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
 if (lab.on('rc')) loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the rc lab's missiles burn
 const pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, bodySizeK: lillebrorBody ? KID_SCALE : 1, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: weaponSound,
+  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, sounds: weaponSound, noises,
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, weapon): boolean => gallery.hit(i, x, y, z, weapon) });
@@ -1545,7 +1551,7 @@ loop.addFrameUpdate(() => gallery.draw());
 let heist: HeistLab | null = null;
 if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist-hud'), import('./render/heist-props')])).then(([m, h, r]) => {
   const you = () => (game.inCar && game.pcar ? game.pcar : player);
-  const run = new m.HeistLab({ spawnPolice: (x, z, hd) => addCar('polis', x, z, hd, CarMode.POLICE), removeCar, placeCar: c => loop.placeAfterSteps(c), wanted, lamps: streetLamps, cars, groundAt, toast, waypoint, clearLine: policeClearLine!,
+  const run = new m.HeistLab({ spawnPolice: (x, z, hd) => addCar('polis', x, z, hd, CarMode.POLICE), removeCar, placeCar: c => loop.placeAfterSteps(c), wanted, lamps: streetLamps, cars, groundAt, toast, waypoint, clearLine: policeClearLine!, noises,
     get started() { return game.started; }, get you() { return you(); }, get speed() { return game.inCar && game.pcar ? Math.abs(game.pcar.v) : player.speed; },
     get onFoot() { return !game.inCar; }, get youLift() { return youLift(); }, get hidden() { return !!places.inside; }, get raggar() { return youRaggar(); } });
   const heistHud: HeistHud = new h.HeistHud({ heist: run, camera, stage: $('stage'), hearts: $('hp'), groundAt }), props: HeistProps = new r.HeistProps({ scene, groundAt, boxGeo, paintMat, plan: run.plan, doc: document });

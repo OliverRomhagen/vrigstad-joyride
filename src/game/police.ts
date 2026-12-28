@@ -6,6 +6,7 @@ import { DRIVING, NO_FLAT } from './cars';
 import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
+import { EVADE_DIST_M, EVADE_S } from './sim/evade';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { alertPoliceEyes, fillPoliceEye, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
 import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from './sim/senses';
@@ -15,12 +16,9 @@ export const MAX_STARS = 3;
 const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
   SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on any road
-// stay further than this from every police car for this long (s) to lose them; the stars show it after EVADE_SHOW_S. The
-// marketing page's getaway (site/src/lib/landing/chase.ts) loses them by the same rule.
-/** How far from every police car you must stay to lose them (m). */
-export const EVADE_DIST_M = 170;
-/** How long you must stay that far from them to lose them (s). */
-export const EVADE_S = 18;
+
+// stay EVADE_DIST_M from every police car for EVADE_S to lose them (sim/evade.ts); the stars show it after EVADE_SHOW_S
+export { EVADE_DIST_M, EVADE_S };
 export const EVADE_SHOW_S = 2;
 const BUST_DIST_M = 7.5,
   BUST_SPEED_MS = 2.5,
@@ -71,7 +69,7 @@ export interface WantedSight {
   /** the line-of-sight ray: required, so sight can't go through walls by leaving it out */
   clearLine: ClearLine;
   /** the step's noises, once something raises them */
-  noises?: Pick<Noises, 'clearestHeard'>;
+  noises?: Pick<Noises, 'clearestHeard' | 'newestSerial'>;
   /** the road or terrain at (x, z) (m): what a police car's eye and you stand on */
   groundAt(x: number, z: number): number;
   /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive */

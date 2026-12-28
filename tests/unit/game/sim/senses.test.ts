@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   type ClearLine,
+  MUFFLE_FLOOR,
+  muffledReachM,
+  NOISE_HOLD_S,
   NOISE_RADIUS_M,
   NOISES_MAX,
   NoiseKind,
@@ -11,6 +14,7 @@ import {
   PLAINLY_SEEN_SHARE,
   remember,
   SENSES,
+  Sensed,
   SenseKind,
   type SenseSpec,
   SightPose,
@@ -244,10 +248,73 @@ describe('Noises', () => {
   });
 });
 
+describe('Noises over time', () => {
+  const heard = newHeardNoise();
+  const shot = (noises: Noises, x = 0) =>
+    noises.raise(x, 0, NOISE_RADIUS_M[NoiseKind.SHOT], NoiseKind.SHOT, NoiseSource.PLAYER);
+
+  it('keeps a noise for NOISE_HOLD_S, so a listener that thinks less often still hears it', () => {
+    const noises = new Noises();
+    shot(noises);
+    noises.step(NOISE_HOLD_S - 0.01);
+    expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    noises.step(0.02);
+    expect(noises.count).toBe(0);
+    expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard)).toBe(false);
+  });
+
+  it('keeps a noise that goes on as one, which a listener hears as new only once', () => {
+    const noises = new Noises();
+    shot(noises);
+    const first = noises.newestSerial;
+    for (let i = 1; i <= 30; i++) {
+      noises.step(1 / 60);
+      shot(noises, i * 0.1); // a burst, walking 3 m in half a second
+    }
+    expect(noises.count).toBe(1);
+    expect(noises.newestSerial).toBe(first);
+    expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard, 0)).toBe(true);
+    expect(heard.x).toBeCloseTo(3);
+    expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard, first)).toBe(false); // heard up to it: nothing new
+    shot(noises, 40); // a shot elsewhere is a new noise
+    expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard, first)).toBe(true);
+    expect(heard.x).toBe(40);
+  });
+
+  it('is muffled by each house between, never below MUFFLE_FLOOR', () => {
+    let houses = 0;
+    const noises = new Noises((_ax, _az, _bx, _bz, max) => Math.min(houses, max));
+    shot(noises); // 60 m in the open
+    houses = 1;
+    expect(noises.clearestHeard(31, 0, 1, NoiseSource.NONE, heard)).toBe(false); // past 30 m behind one house
+    expect(noises.clearestHeard(29, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(heard.houses).toBe(1);
+    expect(heard.marginM).toBeCloseTo(1);
+    houses = 9;
+    expect(muffledReachM(60, 2)).toBeCloseTo(60 * MUFFLE_FLOOR); // 0.25 under the 0.3 floor
+    expect(noises.clearestHeard(17, 0, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(heard.houses).toBe(2); // counted no further
+    expect(noises.clearestHeard(19, 0, 1, NoiseSource.NONE, heard)).toBe(false);
+  });
+
+  it('counts houses only for a noise within its open reach', () => {
+    let asked = 0;
+    const noises = new Noises(() => {
+      asked++;
+      return 0;
+    });
+    shot(noises);
+    noises.clearestHeard(100, 0, 1, NoiseSource.NONE, heard);
+    expect(asked).toBe(0);
+    noises.clearestHeard(50, 0, 1, NoiseSource.NONE, heard);
+    expect(asked).toBe(1);
+  });
+});
+
 describe('SenseMemory', () => {
   it('counts from the step it remembered in, when stepped after the senses', () => {
     const mem = newSenseMemory();
-    remember(mem, 3, 4);
+    remember(mem, 3, 4, Sensed.SIGHT);
     stepMemory(mem, 0.5, walker);
     expect(mem.sinceS).toBe(0.5);
     expect(mem).toMatchObject({ known: true, x: 3, z: 4 });
@@ -256,14 +323,15 @@ describe('SenseMemory', () => {
   it('keeps the last known position for memoryS, then forgets it', () => {
     const cat = SENSES[SenseKind.CAT]; // 3 s
     const mem = newSenseMemory();
-    remember(mem, 4, -2);
-    expect(mem).toEqual({ known: true, x: 4, z: -2, sinceS: 0 });
+    remember(mem, 4, -2, Sensed.HEARING);
+    expect(mem).toEqual({ known: true, x: 4, z: -2, via: 'hearing', sinceS: 0 });
     stepMemory(mem, 2, cat);
     expect(mem.known).toBe(true);
     stepMemory(mem, 1.5, cat);
     expect(mem.known).toBe(false);
-    remember(mem, 1, 1);
+    remember(mem, 1, 1, Sensed.SIGHT);
     expect(mem.known).toBe(true);
+    expect(mem.via).toBe('sight');
     expect(mem.sinceS).toBe(0);
   });
 });
