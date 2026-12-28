@@ -64,13 +64,13 @@ export const ribbonLiftM = (road: Pick<RoadLine, 'c' | 'sf'>) =>
 /** Key of a junction: road vertices within half a metre of each other share one. */
 export const nodeKey = (p: Point) => Math.round(p[0] * 2) + ',' + Math.round(p[1] * 2);
 
-const cellKey = (x: number, z: number) => Math.floor(x / ROAD_CELL_M) + ',' + Math.floor(z / ROAD_CELL_M);
+const cellKey = (gx: number, gz: number) => gx + ',' + gz;
 
 /** The road network, a lookup grid over it and the junction graph that traffic drives. */
 export class RoadNetwork {
   readonly lines: RoadLine[];
-  /** each cell lists the segments near it, five numbers a segment: ax, az, bx, bz, road index */
-  readonly grid = new Map<string, number[]>();
+  /** each cell lists the segments near it, five numbers a segment: ax, az, bx, bz, road index; by cellKey */
+  private readonly grid = new Map<string, number[]>();
   /** junctions as [road, vertex, road, vertex, ...], by nodeKey */
   readonly junctions = new Map<string, number[]>();
   /** indices of the roads traffic drives on: streets and bigger */
@@ -106,7 +106,7 @@ export class RoadNetwork {
         const z1 = Math.floor((Math.max(a[1], b[1]) + CELL_MARGIN_M) / ROAD_CELL_M);
         for (let x = x0; x <= x1; x++) {
           for (let z = z0; z <= z1; z++) {
-            const k = x + ',' + z;
+            const k = cellKey(x, z);
             let list = this.grid.get(k);
             if (!list) {
               list = [];
@@ -133,6 +133,27 @@ export class RoadNetwork {
     });
   }
 
+  /**
+   * The segments filed in lookup cell (gx, gz), the cell from gx·ROAD_CELL_M east and gz·ROAD_CELL_M south: five
+   * numbers a segment, ax, az, bx, bz and road index. Undefined where no segment is near.
+   */
+  cellAt(gx: number, gz: number): readonly number[] | undefined {
+    return this.grid.get(cellKey(gx, gz));
+  }
+
+  /** The segments filed in the lookup cell that (x, z) is in, as cellAt gives them. */
+  segmentsAt(x: number, z: number) {
+    return this.cellAt(Math.floor(x / ROAD_CELL_M), Math.floor(z / ROAD_CELL_M));
+  }
+
+  /** Calls `visit` with each lookup cell that lists a segment. */
+  forEachCell(visit: (gx: number, gz: number) => void) {
+    for (const k of this.grid.keys()) {
+      const comma = k.indexOf(',');
+      visit(Number(k.slice(0, comma)), Number(k.slice(comma + 1)));
+    }
+  }
+
   /** You're on a road within this distance of its line (m): the street sign and the police radio name it. */
   static readonly ON_ROAD_M = 9;
 
@@ -143,7 +164,7 @@ export class RoadNetwork {
   nearestRoad(x: number, z: number, near = this.near) {
     near.d = 1e9;
     near.ri = -1;
-    const list = this.grid.get(cellKey(x, z));
+    const list = this.segmentsAt(x, z);
     if (list) {
       for (let i = 0; i < list.length; i += 5) {
         const d =
@@ -170,7 +191,7 @@ export class RoadNetwork {
   ) {
     for (let gx = Math.floor((x - reachM) / ROAD_CELL_M); gx <= Math.floor((x + reachM) / ROAD_CELL_M); gx++)
       for (let gz = Math.floor((z - reachM) / ROAD_CELL_M); gz <= Math.floor((z + reachM) / ROAD_CELL_M); gz++) {
-        const list = this.grid.get(gx + ',' + gz);
+        const list = this.cellAt(gx, gz);
         if (list)
           for (let i = 0; i < list.length; i += 5) visit(list[i], list[i + 1], list[i + 2], list[i + 3], list[i + 4]);
       }
@@ -190,7 +211,7 @@ export class RoadNetwork {
     const deck = this.bridges?.deckAt(x, z) ?? null;
     if (deck !== null) return deck;
     let lift = 0;
-    const list = this.grid.get(cellKey(x, z));
+    const list = this.segmentsAt(x, z);
     if (list) {
       for (let i = 0; i < list.length; i += 5) {
         const road = this.lines[list[i + 4]];
