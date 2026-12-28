@@ -33,7 +33,6 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'court-fence': 180,
   'bench-brown': 300,
   'football-goal-green': 700,
-  'small-goal-green': 520,
   'chain-link': 180,
   'ad-board-red': 80,
   'ad-board-blue': 80,

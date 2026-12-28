@@ -501,7 +501,6 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'court-fence': () => meshFence(FENCE_GREEN),
   'chain-link': () => meshFence(FRAME_STEEL),
   'football-goal-green': () => goal(GOAL, NET_GREEN),
-  'small-goal-green': () => goal(SMALL_GOAL, NET_GREEN),
   'ad-board-red': () => adBoard(0xb5322b),
   'ad-board-blue': () => adBoard(0x2d5aa0),
   'ad-board-green': () => adBoard(0x2f7a4a),

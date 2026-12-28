@@ -54,7 +54,6 @@ export type FurnitureModelId =
   | 'court-fence'
   | 'bench-brown'
   | 'football-goal-green'
-  | 'small-goal-green'
   | 'chain-link'
   | 'ad-board-red'
   | 'ad-board-blue'

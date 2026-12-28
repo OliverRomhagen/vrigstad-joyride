@@ -17,6 +17,7 @@ import {
   doorSteps,
   type LandmarkMass,
   massRoofAt,
+  RoofKind,
   STEPS_GROUND_M,
   WallSide,
 } from '#world/landmarks';
@@ -198,7 +199,7 @@ function entrance(m: LandmarkModel) {
       v0: b.v0 - 0.45,
       v1: b.v1 + 0.45,
       eaveM: b.eaveM,
-      roof: { kind: 'gable', riseM: 0.95 },
+      roof: { kind: RoofKind.GABLE, riseM: 0.95 },
     };
   m.mass(b, { wall: RED, plinth: null });
   for (const [side, s0, s1] of [
