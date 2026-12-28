@@ -196,6 +196,7 @@ describe('HornSound', () => {
     clock.s = CUCARACHA_S;
     horn.update(impala, false);
     expect(horn.isBlown).toBe(false);
+    expect(started[0].cut).toBe(false); // it ends itself, on the audio clock
     horn.press(impala);
     expect(started).toHaveLength(2);
   });
@@ -254,5 +255,18 @@ describe('HornSound', () => {
     clock.s += 0.5;
     horn.update(volvo, false);
     expect(started[1].stopped).toBe(true);
+  });
+
+  it('ends a try-on as the garage closes, raises no noise with it, and leaves a real honk be', () => {
+    const { started, horn } = hornOf();
+    const impala = car({ parts: { [PART_SLOTS.HORN]: HORN_PARTS.CUCARACHA } });
+    horn.preview(impala);
+    expect(horn.isBlown).toBe(false);
+    horn.endPreview();
+    expect(started[0].cut).toBe(true);
+    horn.press(impala);
+    horn.endPreview();
+    expect(started[1].stopped).toBe(false);
+    expect(horn.isBlown).toBe(true);
   });
 });

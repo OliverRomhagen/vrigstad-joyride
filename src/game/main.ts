@@ -1897,9 +1897,9 @@ const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => c
 // the driver's door, opened as you get in and out and shut as the drawn door lands (src/game/audio/door-sound.ts)
 const doorSound = new DoorSound(sounds, groundAt, () => loop.drawnS);
 loop.addFrameUpdate(() => { doorSound.update(game.inCar ? game.pcar : null, game.lastCar ?? soldFrom); soldFrom = null; }, PerfSection.AUDIO);
-// the garage's try-on of a horn (#465): picking one on the lift honks it once, so you hear it before you pay; opening and closing the garage don't
+// the garage's try-on of a horn (#465): picking one on the lift honks it once, so you hear it before you pay; opening the garage doesn't, and closing it ends a try-on still sounding
 let liftHorn: string | null = null;   // the horn slot of the car on the lift when last looked ('' for its own horn), null with the garage shut
-function tryHornOnLift() { const c = garage.car, now = c ? c.parts[PART_SLOTS.HORN] ?? '' : null; if (c && liftHorn !== null && now !== liftHorn) hornSound.preview(c); liftHorn = now; }
+function tryHornOnLift() { const c = garage.car, now = c ? c.parts[PART_SLOTS.HORN] ?? '' : null; if (c && liftHorn !== null && now !== liftHorn) hornSound.preview(c); if (!c && liftHorn !== null) hornSound.endPreview(); liftHorn = now; }
 loop.addFrameUpdate(() => { tryHornOnLift(); hornSound.update(game.inCar ? game.pcar : null, game.paused); }, PerfSection.AUDIO);
 // its tyres squeal as they slide: a drift, a hard stop from speed, flooring it from a standstill (src/game/audio/tyre-sound.ts)
 // what the wheels slide on: the streetscape where it is (a sidewalk, a verge, a car park), else the road you are on, else grass

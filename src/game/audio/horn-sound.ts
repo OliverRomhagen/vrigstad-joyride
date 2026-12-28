@@ -56,7 +56,7 @@ export class HornSound {
 
   /** Whether the horn is blown, whether or not a sound plays (sound off, no voice free): what NPCs hear. */
   get isBlown(): boolean {
-    return this.car !== null && !!hornSoundFor(this.car);
+    return this.car !== null && !this.isFlat && !!hornSoundFor(this.car); // the garage's try-on raises no noise
   }
 
   /** H went down: `car` is the one you drive, or null on foot, where H puts away what you hold or takes it out again (main.ts) and the horn is silent. A tune horn already playing plays on. */
@@ -73,6 +73,11 @@ export class HornSound {
     this.begin(car, true);
   }
 
+  /** The garage closed: a try-on still sounding stops, so a horn you didn't buy doesn't follow you off the lift. A real honk plays on. */
+  endPreview() {
+    if (this.isFlat) this.end();
+  }
+
   /** H was let go: a held horn stops once it has sounded its least; a tune plays on. */
   release() {
     this.isHeld = false;
@@ -83,6 +88,8 @@ export class HornSound {
     if (!this.car) return;
     const sinceS = this.now() - this.startedS;
     const isDone = this.tuneS !== null ? sinceS >= this.tuneS : !this.isHeld && sinceS >= this.atLeastS;
+    // a tune at its end ends itself, timed on the audio clock: a cut on this clock would clip one that started late, as the context woke
+    if (isDone && this.tuneS !== null) this.voice = null;
     if (!car || car !== this.car || paused || isDone) {
       this.end();
       return;

@@ -349,8 +349,9 @@ function tuneHorn(notes: readonly TuneNote[]): Patch {
       kind: KIND.ENVELOPE,
       delayS: n.startS,
       attackS: 0.03,
-      holdS: Math.max(0, n.holdS - 0.03),
-      releaseS: 0.025,
+      // held until the valve has shut, so a note doesn't bend down as it dies; the next note on the trumpet is 0.115 s on
+      holdS: Math.max(0, n.holdS - 0.03) + VALVE_SHUT_S,
+      releaseS: 0.005,
       depth: midiHz(n.midi) * SCOOP,
     };
     wires.push(
