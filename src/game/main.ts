@@ -260,6 +260,7 @@ import { KioskShutter } from './kiosk-shutter';
 import { RagdollMeshes } from './render/ragdoll-meshes';
 import { placeBuildings } from './render/places';
 import { GroundTexture } from './render/ground-texture';
+import { PitchesMeshes } from './render/pitches';
 import { FlakeWarmer } from './render/paint-flakes';
 import { BAR_BLUE, BAR_RED, barGeo, barMat, blob, blobParts, blobTex, boxGeo, mergeGeo, carGeo, carMatFor, sharesCarGeo, dressPerson, geoCache, playerPerson, PROFILES, paintMat, personParts, lampGeo, TRACTOR_CAB } from './render/models';
 import { buildStage, pixelRatio, pixelRatioParam, SUN_DIR, setUpRenderer, wantsMsaa } from './render/stage';
@@ -544,6 +545,8 @@ let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
 const groundAt = (x: number, z: number) => { const f = floorAt(x, z); if (f !== null) return f; const g = roads.groundAt(x, z), s = streetIndex && streetIndex.surfaceAt(x, z), k = raceTrack.surfaceAt(x, z); let top = s !== null && s > g ? s : g; if (k !== null && k > top) top = k; return top; };
 const roadRibbons = addRoadRibbons(scene, roads, heightfield, maxAnisotropy, bridges);
+// the marked pitches (#2530): white lines, goals with nets, corner flags, the tennis court's net and fence and the boules border
+new PitchesMeshes({ scene, data: D, groundAt, boxGeo, paintMat });
 
 await step(LoadPartId.WATER);
 // ---------- water: wet where the cut ground is under a lake's or river's level; surfaces, reeds and stones ----------

@@ -69,13 +69,15 @@ const HEIGHT_JITTER_M: Record<PlotKind, number> = {
 const SHADE_JITTER = 0.06;
 /** a hedge's top is this much lighter, as if lit from above */
 const HEDGE_TOP_LIGHTER = 0.12;
+/** one repeat of the chain-link texture (m), shared with the pitches' nets (#2530) */
+export const CHAIN_REPEAT_M = 0.08;
 /** one repeat of the fence texture along a fence (m): a picket and its gap, four boards, or one mesh of chain-link */
 const REPEAT_M: Record<PlotKind, number> = {
   [BoundaryKind.HEDGE]: 1,
   [BoundaryKind.PICKET]: 0.15,
   [BoundaryKind.BOARD]: 0.5,
   [BoundaryKind.WALL]: 1,
-  [BoundaryKind.MESH]: 0.08,
+  [BoundaryKind.MESH]: CHAIN_REPEAT_M,
 };
 /** a fence's posts stand this far above its panel (m), and are this much darker */
 const POST_ABOVE_M = 0.06;
@@ -96,7 +98,7 @@ const BAND: Partial<Record<BoundaryKind, number>> = { [BoundaryKind.PICKET]: 0, 
  */
 const CHAIN_PX = 32;
 const CHAIN_WIRE = 0.09;
-const CHAIN_ALPHA_TEST = 0.02;
+export const CHAIN_ALPHA_TEST = 0.02;
 /** the chain-link fence's top rail: this thick and tall (m) */
 const TOP_RAIL_M = 0.05;
 /** a fence post's half-length along its line (m) */
@@ -150,7 +152,7 @@ function fenceTexture() {
 }
 
 /** The chain-link texture: white wires on a diamond, see-through between (the vertex colour paints it). */
-function chainTexture() {
+export function chainTexture() {
   const px = new Uint8Array(CHAIN_PX * CHAIN_PX * 4);
   for (let row = 0; row < CHAIN_PX; row++)
     for (let col = 0; col < CHAIN_PX; col++) {

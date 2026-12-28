@@ -16,8 +16,9 @@ import {
 } from '#game/sim/shooting-range';
 import { alongEdge } from '#world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '#world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '#world/data';
+import { PitchSurface, ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '#world/data';
 import { DEPA_GRAVEL } from '#world/hagabanan-layout';
+import { pitches } from '#world/pitches';
 import { polygonArea as polyArea } from '#world/polygon';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { hashInts } from '#world/random';
@@ -38,6 +39,11 @@ const WATER_PAINT = '#4d7774',
   LAKE_BANK_PAINT_M = 8, // earth inside a lake's mapped shore (m)
   SHORE_BAND_M = 2.6; // the sand or gravel band along a shore stretch (m)
 const DEPA_GRAVEL_PAINT = '#a39a88'; // Hagabanan's depå (#117); the map paints it in its own palette's gravel
+// the clay and sand courts (#2530): the pitches' surfaces other than grass, painted over the pitch land
+const COURT_PAINT: Partial<Record<PitchSurface, string>> = {
+  [PitchSurface.CLAY]: '#b56a4e',
+  [PitchSurface.SAND]: '#d8c68f',
+};
 const RANGE_GRAVEL_PAINT = '#a89f8c', // the shooting range's track, parking and markers' pit: worn gravel, a little lighter than the depå's
   RANGE_CLEARING_PAINT = '#93b77d', // its clearing in the forest: mown grass, as the land's grass
   RANGE_WORN_RGB = '150,132,98', // the earth its footpaths and firing line are worn down to
@@ -123,6 +129,15 @@ export class GroundTexture {
       }
       ctx.globalAlpha = 1;
       for (let k = 0; k < 7; k++) if (!GRASS.includes(k)) fillLand(k);
+      // clay and sand courts (#2530): the pitch's own surface, over the pitch's grass
+      for (const p of pitches(D)) {
+        const paint = COURT_PAINT[p.surface];
+        if (!paint) continue;
+        ctx.fillStyle = paint;
+        ctx.beginPath();
+        trace(D.l[p.index].p, true);
+        ctx.fill();
+      }
       ctx.strokeStyle = 'rgba(172,199,138,.55)';
       ctx.lineWidth = 9 * K;
       ctx.beginPath(); // mown lawns around homes (not the church, barns or halls)
