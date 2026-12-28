@@ -5,9 +5,11 @@
 // the bike's pose (bike-rider.ts) is measured on those joints.
 import * as THREE from 'three';
 import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
+import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { blob, blobParts, boxGeo, type Person, paintMat } from './models';
 import { type BodyBox, BodyPartName, type BodyPlan, LookSlot, type Paint, paintedBoxes, partOf } from './person-body';
+import { INK_CREASE_DEG } from './toon-style';
 
 // his own colours, which no look changes: "black pirate camo" in olives and stone, lifted off the ink's black as the
 // people drafts' dark cloth is, and bone white, the colour nobody else in the village wears
@@ -129,6 +131,15 @@ const PAINT: Paint = { shirt: SHIRT, pants: CAMO_DARK, hair: DEFAULT_HAIR, skin:
 const RIFLE_ON_BACK = turned(RIFLE);
 // the bottom of the stock, on his back: where the rifle in his hands starts
 const STOCK_END_Y = Math.min(...RIFLE.map(b => b[4] - b[1] / 2));
+// the top of the suppressor, on his back: where the rifle's barrel ends
+const MUZZLE_BOX = RIFLE.reduce((top, b) => (b[4] + b[1] / 2 > top[4] + top[1] / 2 ? b : top));
+
+// Tysta Tora's muzzle in its frame in the hand (tystaToraInHand): the end of the suppressor, down -y (m)
+const MUZZLE_IN_HAND_M = [
+  RIFLE_X - MUZZLE_BOX[3],
+  STOCK_END_Y - MUZZLE_BOX[4] - MUZZLE_BOX[1] / 2,
+  MUZZLE_BOX[5] - RIFLE_Z,
+] as const;
 
 /** Kaparen as the player's model, with the rifle on his back a mesh of its own, so it can leave while he holds it. */
 export type KaparenMesh = Person & { backRifle: THREE.Mesh };
@@ -148,6 +159,24 @@ export function tystaToraInHand(castsShadow: boolean): THREE.Mesh {
   );
   m.castShadow = castsShadow;
   return m;
+}
+
+// where first person holds Tysta Tora: at its wrist, where the stock meets the action, this far from the end of the stock
+const WRIST_M = 0.22;
+
+/**
+ * Tysta Tora as first person draws it (GunView), with its muzzle: held at its wrist, which is at the origin, as a gun
+ * held by its grip is, not at the end of its stock, or the 1.42 m rifle would all reach out ahead of your fist. Its ink
+ * baked before it is first drawn, or the toon style bakes it then and builds the shader again, inkless meanwhile.
+ */
+export function tystaToraInView(): { model: THREE.Group; muzzleM: readonly [number, number, number] } {
+  const rifle = tystaToraInHand(false),
+    model = new THREE.Group();
+  bakeInkEdges(rifle.geometry, INK_CREASE_DEG);
+  rifle.position.y = WRIST_M; // back towards you along the barrel (down -y)
+  model.add(rifle);
+  const [x, y, z] = MUZZLE_IN_HAND_M;
+  return { model, muzzleM: [x, y + WRIST_M, z] };
 }
 
 /** Kaparen as the player's model: a body, and arms and legs that swing from their pivots, as personParts gives the box
