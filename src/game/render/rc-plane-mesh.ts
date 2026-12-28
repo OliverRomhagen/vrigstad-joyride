@@ -12,6 +12,7 @@ import { DEFAULT_BUILDS, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, cached, paintMat } from './models';
+import { CROSS_RENDER_ORDER, TARGET_RENDER_ORDER } from './sight-render-order';
 import { INK_CREASE_DEG } from './toon-style';
 import { ToyParts } from './toy-parts-mesh';
 
@@ -252,10 +253,6 @@ const targetSides = (long: number, thick: number, colour: string): BoxPart[] => 
     [thick, long, 0.1, -off, 0, 0, colour],
   ];
 };
-/** the aim cross's place in the draw order: drawn over everything else, as it tests no depth */
-export const CROSS_RENDER_ORDER = 10;
-/** the mouse's aim square's: under the cross, so the cross reads on top as it comes into it */
-export const TARGET_RENDER_ORDER = CROSS_RENDER_ORDER - 1;
 // the cross, turned as the plane is
 const CROSS_LOOK = { parts: CROSS, opacity: 0.8, renderOrder: CROSS_RENDER_ORDER, facesCamera: false };
 const TARGET: BoxPart[] = [
