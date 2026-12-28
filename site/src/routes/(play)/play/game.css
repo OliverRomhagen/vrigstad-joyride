@@ -161,7 +161,8 @@ body { isolation: isolate; }
 #joy { width: 124px; height: 124px; border-radius: 50%; background: var(--hud); position: relative; pointer-events: auto; touch-action: none; }
 #knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: var(--ink); opacity: .85; }
 #br { grid-area: br; align-self: end; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
-#speed { padding: 4px 12px 6px; text-align: right; }
+/* --dim lifted for the unit and the damage label: 4.75:1 with white behind the plate, where the shared .55 is 3.35:1 (#2135) */
+#speed { --dim: rgba(244, 241, 230, .75); padding: 4px 12px 6px; text-align: right; }
 #speed > b { font: 700 40px/1 var(--display); font-variant-numeric: tabular-nums; }
 #speed > span { font: 500 12px var(--body); color: var(--dim); margin-left: 4px; }
 #speed em { display: block; font: 600 14px var(--display); font-style: normal; letter-spacing: .06em; text-transform: uppercase; color: var(--gold); }
