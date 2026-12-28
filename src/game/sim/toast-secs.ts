@@ -8,3 +8,12 @@ const TOAST_BASE_S = 1,
   TOAST_MAX_S = 8;
 /** How long (s) a toast stays up, by its length. */
 export const toastSecs = (msg: string) => clamp(TOAST_BASE_S + msg.length / READ_CHARS_PER_S, TOAST_MIN_S, TOAST_MAX_S);
+/**
+ * How long (s) a toast given `secs` stays up: its own time, unless it's too long to read within the 3.5 s a toast with
+ * no time gets, when it stays up long enough to read. A short one keeps its time, so a quick one (the range's count,
+ * the trisslott's scratching) stays quick. No time, or 0, times it by its length.
+ */
+export const toastSecsFor = (msg: string, secs?: number) => {
+  const read = toastSecs(msg);
+  return !secs ? read : read > TOAST_MIN_S ? Math.max(secs, read) : secs;
+};
