@@ -90,6 +90,11 @@ const MOTION_OF: Readonly<Record<ToyKind, ToyMotion>> = {
 const REACH_M = 2.2;
 /** m behind the plane's tail that `go rc` puts you: within REACH_M, and nearer the plane than the car and the helicopter either side of it */
 const BEHIND_PLANE_M = 1.5;
+/**
+ * m to the outer side of the car or the helicopter, away from the plane between them, that their setup screen stands
+ * you: their cameras are closer behind them than BEHIND_PLANE_M, so standing behind, you'd fill the picture
+ */
+const ASIDE_TOY_M = 1.1;
 /** m from its stand that the plane still counts as at it, for `go rc` */
 const AT_HOME_M = 0.1;
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
@@ -548,9 +553,9 @@ export class RcLab {
   }
 
   /**
-   * The spot behind `kind` at its stand, facing the way it faces, as `go rc` is for the plane: the remote put down and
-   * the toy brought back to its stand first if it is away, broken or on the move. The toys' setup screen (rc-play.ts)
-   * puts you there and takes its remote.
+   * The spot behind `kind` at its stand, facing the way it faces, as `go rc` is for the plane, or beside the car or the
+   * helicopter, out of its camera's picture: the remote put down and the toy brought back to its stand first if it is
+   * away, broken or on the move. The toys' setup screen (rc-play.ts) puts you there and takes its remote.
    */
   readyAt(kind: ToyKind): Point & { h: number; name: string } {
     if (this.now) this.putDown();
@@ -560,7 +565,12 @@ export class RcLab {
     if (kind === ToyKind.CAR && (this.carBrokenT > 0 || away || this.car.v !== 0)) this.carHomeAgain();
     else if (kind === ToyKind.HELI && (this.heliBrokenT > 0 || away || !this.heli.onGround)) this.heliHomeAgain();
     else if (kind === ToyKind.PLANE && (this.planeBrokenT > 0 || !this.planeResting || away)) this.planeHomeAgain();
-    const { x, z, h } = home;
+    const { x, z, h } = home,
+      outX = x - this.planeHome.x,
+      outZ = z - this.planeHome.z,
+      out = Math.hypot(outX, outZ);
+    if (kind !== ToyKind.PLANE && out > AT_HOME_M)
+      return { x: x + (outX / out) * ASIDE_TOY_M, z: z + (outZ / out) * ASIDE_TOY_M, h, name: "the RC toys' stand" };
     // a heading looks along (sin h, −cos h)
     return {
       x: x - Math.sin(h) * BEHIND_PLANE_M,
