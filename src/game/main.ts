@@ -109,7 +109,7 @@ import { treeSpots } from '#world/trees';
 import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
 import { WaterBodies } from '#world/water-shapes';
-import { type Car, CarMode, DOOR_STAND_M, Fleet, newCar, ON_ROAD_M, RAM_MS, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
+import { type Car, CarMode, DOOR_STAND_M, DRIVING, Fleet, newCar, ON_ROAD_M, RAM_MS, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
 import { type LampState, LightsMode, lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarBeams } from './render/car-beams';
 import { CarGlow } from './render/car-glow';
@@ -225,7 +225,7 @@ import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, type Place, Places, SAFEHOUSES } from './places';
-import { flipLimiter, flipNeon } from './sim/upgrades';
+import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands, wrecked } from './health';
 import { type FootMoves, HOME, HOP, standAt } from './player';
@@ -1205,8 +1205,8 @@ function ringbananSpot() { const p = rc?.plane, r0 = rings?.course.rings[0]; if 
   const dx = r0.x - p.x, dz = r0.z - p.z, h = Math.atan2(dx, -dz), side = Math.sin(p.h) * dx - Math.cos(p.h) * dz > 0 ? -1 : 1;   // the plane's nose is square to the row
   return { x: p.x + Math.sin(p.h) * side * RINGBANAN_BESIDE_M, z: p.z - Math.cos(p.h) * side * RINGBANAN_BESIDE_M, h, name: "the RC plane's stand, facing the ring course" }; }
 // the car you last got out of, else a raggarbil from the `car` command, set on the car park's start
-function bringDonutCar() { let c = game.lastCar && cars.find(o => o === game.lastCar && !wrecked(o));
-  if (!c) { commands.execute('car impala1970', 'input'); c = cars.at(-1); }
+function bringDonutCar() { let c = game.lastCar && cars.find(o => o === game.lastCar && !wrecked(o) && topSpeedOf(o) * o.T.off > DRIVING.DRIFT_MIN_V);   // a stock EPA can't drift out there
+  if (!c) { if (commands.execute('car impala1970', 'input').ok) c = cars.at(-1); if (c) c.lent = true; }
   if (!c) return;
   Object.assign(c, DONUT_START); c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); }
 // where you stand (or the car you drive does) and where the camera looks: ?at= for lab on, and for the coordinates line further down

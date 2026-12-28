@@ -227,6 +227,7 @@ export interface Car extends Point {
   wet: boolean;
   owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
   bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
+  lent?: boolean; // the donut challenge's loan: Skroten won't buy it
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
   blocked: number; // traffic: s stuck behind something; then it drives through it as a ghost for `ghost` s
   ghost: number;

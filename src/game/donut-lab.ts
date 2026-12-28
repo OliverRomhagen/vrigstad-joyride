@@ -73,13 +73,12 @@ export class DonutLab {
     const { run, g } = this,
       car = g.car(),
       onLot = !!car && onDonutLot(g.lot, car.x, car.z),
-      wasActive = run.active,
       wasScore = run.score,
       wasMult = run.mult,
       end = stepDonuts(run, car, onLot);
     this.onLot = onLot;
     if (end && run.score > 0) this.finish(end);
-    if (run.active && !wasActive) this.end.replaceChildren();
+    if (run.active && run.score > wasScore) this.end.replaceChildren(); // a crash's reason stays until the next turn
     if (run.active && run.mult > wasMult) this.say(this.pop, 'switch', `Switch! ×${run.mult}`);
     else if (run.active && run.score > wasScore) this.say(this.pop, 'turn', `+${run.score - wasScore}`);
     this.draw(onLot, car?.drift ? 1 : (car?.boost ?? 0) / TURBO_S[1]);
