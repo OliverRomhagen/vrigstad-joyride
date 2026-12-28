@@ -8,6 +8,11 @@ Metres. A point is (u, y, v) in the landmark's own frame, as in src/world/landma
 landmark's `floor`. The boxes here are the masses there: change both, tests/unit/game/render/landmark-glb.test.ts holds them
 together. What no photo shows (Pingstkyrkan's back and east, Missionskyrkan's south and west) is kept plain.
 Materials are flat colours, which the game reads as vertex colours (src/game/render/landmark-glb.ts).
+
+Built with Blender 5.3.0, which writes the committed models byte for byte. Pingstkyrkan's letters (`letters()`) are in
+Blender's built-in font, Bfont (Inter since Blender 4.0, under the SIL Open Font License 1.1), as no font file is loaded: a
+re-export on another version can change their shapes, so look at them after one. They are the glyphs' outlines made into a
+mesh, as a picture of text is, not the font itself, so LICENSE needs no line for it.
 """
 
 import math
@@ -20,7 +25,7 @@ from mathutils import Vector
 OUT = Path(__file__).resolve().parents[2] / 'src/public/media/buildings'
 FOOT = -3  # walls go this far into the ground, as landmark-kit.ts's do
 DARK, GLASS, LAMP = '#2b2726', '#304d61', '#1c1a1a'
-WHITE = '#f4f1e8'
+WHITE = '#f1efe8'  # the houses' white, HOUSE_WHITE in src/game/render/house-meshes.ts
 
 faces = {}  # colour -> [corners of a face]
 
@@ -350,7 +355,7 @@ def missionskyrkan():
     hull(WHITE, lo(-0.08), lo(0.1))
     a, b, c, d = lo(0.1)
     r0, r1 = (A0 - 0.3, AE + AR, vm), (ridge, AE + AR, vm)
-    for f in ([a, d, r1, r0][::-1], [b, c, r1, r0], [c, d, r1]):
+    for f in ([a, d, r1, r0][::-1], [b, c, r1, r0], [c, d, r1], [a, b, r0]):
         poly(metal, f)
     span = (AV1 - AV0) / 2 + o
     for i in range(1, 17):
