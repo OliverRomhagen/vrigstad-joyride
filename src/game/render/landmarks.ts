@@ -63,6 +63,7 @@ import {
   roofPatch,
   SHEET_BLACK,
   SHEET_RED,
+  solarPanels,
   spread,
   stacks,
   TIMBER,
@@ -77,6 +78,9 @@ import { INK_CREASE_DEG } from './toon-style';
 import type { WindowSpill } from './window-spill';
 
 const { NORTH, SOUTH, WEST, EAST } = Side;
+
+/** The inn's solar panels, a darker blue than the health centre's. */
+const INN_PANELS = '#2b3442';
 
 /** A small gabled front on a wall: `w` wide round `s`, standing `out` m from it, from `y0` to its own eave and ridge. */
 function gablet(
@@ -364,8 +368,9 @@ function inn(m: LandmarkModel) {
     }
   }
   m.door(m.wall(porch, NORTH), 0.3, m.base(porch) + 0.35, 1.9, white, { glazed: true });
-  solarPanels(m, link, WEST, -30, -17.5); // facing the pool
-  solarPanels(m, west, NORTH, -22, -5);
+  // three rows of panels about 1.15 m wide
+  solarPanels(m, link, WEST, [-30, -17.5, 11], [1.2, 6.6, 3], INN_PANELS, 0.12); // facing the pool
+  solarPanels(m, west, NORTH, [-22, -5, 15], [1.2, 6.6, 3], INN_PANELS, 0.12);
 
   // the glazed pavilion by the pool
   const g = m.base(pavilion);
@@ -381,16 +386,6 @@ function inn(m: LandmarkModel) {
   for (const { u, v } of INN_TABLES) table(m, u, v, '#efe6cf');
   flagpole(m, 54.6, -57, 9.5);
   flagpole(m, 54.6, -32, 9.5);
-}
-
-/** Solar panels on a roof's slope, from `s0` to `s1` along it: three rows, with the roof showing between them. */
-function solarPanels(m: LandmarkModel, mass: LandmarkMass, side: Side, s0: number, s1: number) {
-  const n = Math.round((s1 - s0) / 1.15),
-    wide = (s1 - s0) / n,
-    gapM = 0.12;
-  for (let i = 0; i < n; i++)
-    for (const inM of [1.2, 3, 4.8])
-      roofPatch(m, mass, side, '#2b3442', s0 + i * wide, s0 + (i + 1) * wide - gapM, inM, inM + 1.8 - gapM);
 }
 
 /** The pool behind the inn: a dark deck, a white edge and the water, level over the paving at its highest corner. */
