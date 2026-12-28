@@ -237,7 +237,7 @@ either.
 ## What he sells
 
 He's not a maker; he's how the makers' parts get around. The weapon plan (`../paintball-pistol/README.md`) leaves
-open how you get parts, and says "The Knallen has no place yet". This is his place: he sells loose parts, from every
+open how you get parts. This is his place: he sells loose parts, from every
 maker, that he picked up somewhere he won't name.
 
 - **Loose parts:** a barrel, a stock, a hose, sold one at a time, never a whole gun. No part is strictly better than
