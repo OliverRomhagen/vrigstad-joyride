@@ -177,4 +177,16 @@ describe('loading scenarios', () => {
     expect(parseLoadingScenarios(LoadingScenario.SLOW_MODELS).simulation.models.delayMs).toBeGreaterThan(0);
     expect(parseLoadingScenarios(LoadingScenario.NO_MODELS).simulation.models.fails).toBe(true);
   });
+
+  it('breaks the setup in its last step, and only with broken (#2196)', () => {
+    const broken = parseLoadingScenarios(LoadingScenario.BROKEN).simulation;
+    expect(broken.stepFails(LoadPartId.FINISHING)).toBe(true);
+    expect(broken.stepFails(LoadPartId.ROADS)).toBe(false);
+    expect(
+      parseLoadingScenarios(`${LoadingScenario.SLOW},${LoadingScenario.NO_PHYSICS}`).simulation.stepFails(
+        LoadPartId.FINISHING,
+      ),
+    ).toBe(false);
+    expect(parseLoadingScenarios(null).simulation.stepFails(LoadPartId.FINISHING)).toBe(false);
+  });
 });

@@ -535,6 +535,25 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // ?dev&loading=broken throws in the setup's last step (src/game/sim/loading-scenarios.ts)
+  test('a setup that throws shows the fail message with what broke, not a stuck Loading…, and the jokes stop (#2196)', async ({
+    page,
+  }, testInfo) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the DOM; keep software WebGL affordable
+    await page.goto('/play/?dev&loading=broken');
+    await expect(page.locator('#fail')).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator('#fail')).toContainText('What broke: Error: simulated by ?loading=');
+    await expect(page.locator('#intro')).toBeHidden(); // Start with it
+    await expect(page.locator('#ui')).toBeHidden();
+    expect(errors.join('\n')).toContain('simulated by ?loading='); // the error still reaches the console
+    const joke = () => page.locator('.loading .joke').textContent();
+    const before = await joke();
+    await page.waitForTimeout(3000); // past JOKE_S (2.5 s), when the next joke would show
+    expect(await joke()).toBe(before);
+    await page.screenshot({ path: testInfo.outputPath('game-setup-failed.png') });
+  });
+
   test('loads with no console errors, a WebGL canvas and the default fleet, and Start shows the HUD', async ({
     page,
   }, testInfo) => {
