@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { LandUse, PitchSport, PitchSurface } from '#world/data';
+import { LandUse, PitchSport, PitchSurface, type WorldData } from '#world/data';
 import { type Pitch, pitches } from '#world/pitches';
 import { pointInPolygon } from '#world/polygon';
+import data from '../../../data/vrigstad.json';
+
+const D = data as unknown as WorldData;
 
 /** An axis-aligned or rotated rectangle outline, flat [x, z, ...], CCW in the (x, z) plane. */
 function rect(cx: number, cz: number, length: number, width: number, angle = 0): number[] {
@@ -233,5 +236,46 @@ describe('pitches (#2530)', () => {
 
   it('is deterministic', () => {
     expect(pitches({ l })).toEqual(pitches({ l }));
+  });
+
+  it('sees the real map’s seven pitches, with three football pitches marked and two other sports unmarked', () => {
+    const real = pitches(D);
+    expect(real).toHaveLength(7);
+    expect(real.map(p => p.sport)).toEqual([
+      PitchSport.TENNIS,
+      PitchSport.SOCCER,
+      PitchSport.SOCCER,
+      PitchSport.BOULES,
+      PitchSport.SOCCER,
+      PitchSport.BASKETBALL,
+      PitchSport.VOLLEYBALL,
+    ]);
+    const football = real.filter(p => p.sport === PitchSport.SOCCER);
+    expect(
+      football.every(p => p.football !== null && p.football.lines.length === 12 && p.football.goals.length === 2),
+    ).toBe(true);
+    // the three football pitches are rotated: their oriented length is longer than the outline's z-extent
+    expect(football.filter(p => p.length > 100)).toHaveLength(2);
+    const main = football.find(p => p.length > 100 && p.centre.x < 500)!;
+    expect(main.centre.x).toBeCloseTo(481.5, 0);
+    expect(main.centre.z).toBeCloseTo(216, 0);
+    expect(main.length).toBeGreaterThan(105);
+    expect(main.width).toBeGreaterThan(65);
+    // every marking of every football pitch lies inside its mapped outline
+    for (const p of football)
+      for (const line of p.football!.lines)
+        for (let i = 0; i < line.p.length; i += 2)
+          expect(pointInPolygon(D.l[p.index].p, line.p[i], line.p[i + 1])).toBe(true);
+    const tennis = real.find(p => p.sport === PitchSport.TENNIS)!;
+    expect(tennis.surface).toBe(PitchSurface.CLAY);
+    expect(tennis.tennis?.lines).toHaveLength(6);
+    const boules = real.find(p => p.sport === PitchSport.BOULES)!;
+    expect(boules.surface).toBe(PitchSurface.SAND);
+    expect(boules.boules?.border.p.length).toBe(10);
+    for (const p of real.filter(q => q.sport === PitchSport.BASKETBALL || q.sport === PitchSport.VOLLEYBALL)) {
+      expect(p.football).toBeNull();
+      expect(p.tennis).toBeNull();
+      expect(p.boules).toBeNull();
+    }
   });
 });

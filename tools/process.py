@@ -518,6 +518,12 @@ ROAD = {'primary': 0, 'primary_link': 0, 'secondary': 1, 'tertiary': 1,
 LAND = {'residential': 0, 'farmland': 1, 'meadow': 1, 'industrial': 2, 'recreation_ground': 3, 'grass': 3,
         'cemetery': 4, 'forest': 5}
 LEIS = {'pitch': 6, 'playground': 3, 'sports_centre': 3, 'park': 3}
+# pitch codes (#2530): as src/world/data.ts PitchSport / PitchSurface; change both together
+PITCH_SPORT = {'soccer': 0, 'football': 0, 'tennis': 1, 'boules': 2, 'petanque': 2, 'basketball': 3,
+               'volleyball': 4, 'beachvolleyball': 4}
+PITCH_SPORT_OTHER = 5
+PITCH_SURF = {'grass': 0, 'clay': 1, 'sand': 2, 'asphalt': 3}
+PITCH_SURF_OTHER = 4
 SHORT = {'Best Western Hotell Vrigstad Värdshus': 'Vrigstad Värdshus', 'Torget Vrigstad': 'Torget',
          'Tallåsen, Vrigstads Idrottsplats': 'Tallåsen idrottsplats', 'Hagabanan - Vrigstad Motorklubb': 'Hagabanan'}
 CHURCH_WAY = 48762655   # Vrigstad kyrka; its tower is split out of this way's outline
@@ -793,7 +799,13 @@ for e in elements:
         if k is None: continue
         r = clip_poly(ring)
         if len(r) > 2:
-            land.append({'k': k, 'p': flat(r)})
+            a = {'k': k, 'p': flat(r)}
+            if k == LEIS['pitch']:
+                if t.get('sport') is not None:
+                    a['sp'] = PITCH_SPORT.get(t['sport'].strip().lower(), PITCH_SPORT_OTHER)
+                if t.get('surface') is not None:
+                    a['sf'] = PITCH_SURF.get(t['surface'].strip().lower(), PITCH_SURF_OTHER)
+            land.append(a)
 
 assert sum('s' in b for b in buildings) == 1, f'church way {CHURCH_WAY} missing from osm.json'
 assert shifted == set(BUILDING_SHIFT), f'BUILDING_SHIFT ways not found as building outlines in osm.json (a relation is not matched): {sorted(set(BUILDING_SHIFT) - shifted)}'

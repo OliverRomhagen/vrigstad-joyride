@@ -7,8 +7,11 @@ import {
   CrossingKind,
   FurnitureCode,
   Kerb,
+  LandUse,
   ParkingKind,
   ParkingOrientation,
+  PitchSport,
+  PitchSurface,
   PoiKind,
   PoiMatch,
   RoadUse,
@@ -436,6 +439,56 @@ describe('tools/process.py streetscape data', () => {
 
   it('keeps trees inside the world and samples tree rows every 8 m', () => {
     expect(out.t).toEqual([60, 60, 100, 100, 108, 100, 116, 100]);
+  });
+});
+
+describe('tools/process.py pitch sport and surface (#2530)', () => {
+  const world = [
+    way(48762655, church, { building: 'church' }),
+    way(201, ring(-100, -200, 100, 65), { leisure: 'pitch', sport: 'soccer', surface: 'grass' }),
+    way(202, ring(-300, -200, 34, 18), { leisure: 'pitch', sport: 'tennis', surface: 'clay' }),
+    way(203, ring(-500, -200, 16, 12), { leisure: 'pitch', sport: 'boules', surface: 'sand' }),
+    way(204, ring(-700, -200, 50, 30), { leisure: 'pitch' }),
+    way(205, ring(-900, -200, 20, 20), { leisure: 'pitch', sport: 'basketball', surface: 'pebblestone' }),
+    way(206, ring(-100, 100, 16, 10), { leisure: 'pitch', sport: 'beachvolleyball' }),
+    way(207, ring(-300, 100, 16, 10), { leisure: 'pitch', sport: 'petanque', surface: 'asphalt' }),
+    way(208, ring(-500, 100, 40, 40), { leisure: 'park', sport: 'soccer', surface: 'clay' }),
+    way(209, ring(-700, 100, 40, 40), { landuse: 'residential', sport: 'soccer', surface: 'clay' }),
+  ];
+  let w: WorldData;
+  beforeAll(() => {
+    ({ out: w } = runProcess(world, {}));
+  });
+  const landAt = (x: number, z: number) => w.l.find(a => a.p[0] === x && a.p[1] === z);
+
+  it('writes sp and sf on pitch land from the OSM tags', () => {
+    expect(landAt(-100, -200)).toMatchObject({
+      k: LandUse.PITCH,
+      sp: PitchSport.SOCCER,
+      sf: PitchSurface.GRASS,
+    });
+    expect(landAt(-300, -200)).toMatchObject({ sp: PitchSport.TENNIS, sf: PitchSurface.CLAY });
+    expect(landAt(-500, -200)).toMatchObject({ sp: PitchSport.BOULES, sf: PitchSurface.SAND });
+    expect(landAt(-100, 100)).toMatchObject({ sp: PitchSport.VOLLEYBALL });
+    expect(landAt(-100, 100)).not.toHaveProperty('sf');
+    expect(landAt(-300, 100)).toMatchObject({ sp: PitchSport.BOULES, sf: PitchSurface.ASPHALT });
+  });
+
+  it('maps an unknown sport or surface to OTHER, and writes nothing for an untagged pitch', () => {
+    expect(landAt(-900, -200)).toMatchObject({ sp: PitchSport.BASKETBALL, sf: PitchSurface.OTHER });
+    const bare = landAt(-700, -200)!;
+    expect(bare.k).toBe(LandUse.PITCH);
+    expect(bare).not.toHaveProperty('sp');
+    expect(bare).not.toHaveProperty('sf');
+    expect(bare.p).toEqual([-700, -200, -650, -200, -650, -170, -700, -170]);
+  });
+
+  it('leaves every non-pitch land area unchanged', () => {
+    for (const a of [landAt(-500, 100)!, landAt(-700, 100)!]) {
+      expect(Object.keys(a).sort()).toEqual(['k', 'p']);
+      expect(a).not.toHaveProperty('sp');
+      expect(a).not.toHaveProperty('sf');
+    }
   });
 });
 
