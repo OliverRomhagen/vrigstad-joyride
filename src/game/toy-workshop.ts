@@ -147,8 +147,11 @@ export interface ToyWorkshopDeps {
   parts?: readonly ToyPart[];
   /** Your own builds (toy-builds-store.ts), shelved after the ready-made ones; none when left out. */
   ownBuilds?(): readonly NamedBuild[];
-  /** Keeps a build Prova put on a toy that is none of the shelf's, as one of yours: the build as kept, or null. */
-  keepOwn?(build: ToyBuild): NamedBuild | null;
+  /**
+   * Keeps a build Prova put on a toy that is none of the shelf's, as one of yours: the build as kept, and whether it lasts
+   * past this visit (false while the browser refuses to save it), or null
+   */
+  keepOwn?(build: ToyBuild): { readonly build: NamedBuild; readonly kept: boolean } | null;
 }
 
 type Choice = { choice: WorkshopChoice; set(): void };
@@ -216,12 +219,15 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
       apply = this.apply;
     this.apply = null; // once: a second Prova would need the build mode opened again
     if (!toy || !apply || this.refusal || !apply({ ...this.want })) return null;
-    // parts that make none of the shelf's builds are kept as one of yours, to pick again, at Lillebror's too
-    const isOwn = !this.builds().some(b => sameParts(b.build, this.want)),
+    // parts and ammo that make none of the shelf's builds are kept as one of yours, to pick again, at Lillebror's too:
+    // compared as the store compares them (sameBuild), so a stock toy with other ammo is kept
+    const isOwn = !this.builds().some(b => sameBuild(b.build, this.want)),
       kept = isOwn ? this.g.keepOwn?.({ ...this.want }) : null,
       verb = VERB_OF[toy.motion],
       ammo = firersOf(this.want, this.parts).length ? `, ${this.pickedName(ToyShelf.AMMO).toLowerCase()}` : '',
-      name = kept ? `${kept.name}, kept` : this.pickedName(ToyShelf.BUILDS);
+      name = kept
+        ? `${kept.build.name}, ${kept.kept ? 'kept' : 'kept for this visit'}`
+        : this.pickedName(ToyShelf.BUILDS);
     return `${toy.name}: ${name}${ammo}. E to ${verb} it.`;
   }
 
