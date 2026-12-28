@@ -64,6 +64,7 @@ function fleet(
   const log = {
     crashes: [] as [Car, Car | null][],
     rammed: [] as Car[],
+    onCrash: null as ((c: Car, o: Car | null) => void) | null, // what else a test's crash does, as the game's can
     placed: new Set<Car>(),
     models: [] as (string | null | undefined)[],
     colours: [] as (string | undefined)[],
@@ -89,6 +90,7 @@ function fleet(
     },
     crash: (c, o) => {
       log.crashes.push([c, o]);
+      log.onCrash?.(c, o);
     },
     rammed: (_c, o) => {
       log.rammed.push(o);
@@ -716,6 +718,21 @@ describe('drive', () => {
     police.z = 798;
     c.v = 10;
     cars.drive(c, 0, 0, false, DT);
+    expect(log.rammed).toEqual([police]);
+  });
+
+  it('reports the ram even when the crash stops the car dead (thrown off the bike, #1447)', () => {
+    const { cars, log } = fleet();
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER),
+      police = car('polis', 0, 798, 0, CarMode.POLICE);
+    cars.add(c);
+    cars.add(police);
+    c.v = 10;
+    log.onCrash = hit => {
+      hit.v = 0; // as getting off does
+    };
+    cars.drive(c, 0, 0, false, DT);
+    expect(log.crashes.length).toBeGreaterThan(0);
     expect(log.rammed).toEqual([police]);
   });
 });
