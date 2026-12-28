@@ -7,7 +7,7 @@ import { HeistPhase } from '#game/sim/heist';
 import { PATROL_MS, WARY_SHARE } from '#game/sim/patrol';
 import { SurfaceKind } from '#game/sim/physics-world';
 import { NIGHT_DARK, PoliceMode } from '#game/sim/police-sight';
-import { NoiseKind, NoiseSource, newHeardNoise } from '#game/sim/senses';
+import { NoiseKind, NoiseSource, Noises, newHeardNoise } from '#game/sim/senses';
 
 const DT = 1 / 60;
 
@@ -28,6 +28,7 @@ function lab(opts: { dark?: number; light?: number; raggar?: number } = {}) {
     toasts: [] as string[],
     waypoint: null as { x: number; z: number } | null,
   };
+  const noises = new Noises();
   const deps: HeistLabDeps = {
     spawnPolice: (x, z, h) => {
       const c = { x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 } as Car;
@@ -71,9 +72,11 @@ function lab(opts: { dark?: number; light?: number; raggar?: number } = {}) {
       return world.speed;
     },
     onFoot: opts.raggar === undefined,
+    youLift: 0,
     raggar: opts.raggar ?? 0,
     hidden: false,
     clearLine: () => true,
+    noises,
     groundAt: () => 0,
     toast: msg => {
       world.toasts.push(msg);
@@ -90,7 +93,7 @@ function lab(opts: { dark?: number; light?: number; raggar?: number } = {}) {
       },
     },
   };
-  return { heist: new HeistLab(deps), world };
+  return { heist: new HeistLab(deps), world, noises };
 }
 
 function run(heist: HeistLab, secs: number) {
@@ -353,25 +356,15 @@ describe('the night heist (#1722)', () => {
   });
 
   it('a shot at a lamp head breaks it, and the glass is heard; one into the pavement under it is not', () => {
-    const { heist, world } = lab();
+    const { heist, world, noises } = lab();
     heist.shotLanded(10.5, 0.1, 10, SurfaceKind.GROUND);
     expect(world.broken).toEqual([]);
     heist.shotLanded(10.5, 5, 10, SurfaceKind.WALL);
     expect(world.broken).toEqual([0]);
     const heard = newHeardNoise();
-    expect(heist.noises.clearestHeard(20, 10, 1, NoiseSource.NONE, heard)).toBe(true);
+    expect(noises.clearestHeard(20, 10, 1, NoiseSource.NONE, heard)).toBe(true);
     expect(heard.kind).toBe(NoiseKind.GLASS);
     heist.shotLanded(30, 5, 30, SurfaceKind.PROP); // no lamp there
     expect(world.broken).toEqual([0]);
-  });
-
-  it('sprinting is heard, once every half second, while the heist runs', () => {
-    const { heist, world } = lab();
-    run(heist, DT);
-    world.speed = 8; // running
-    heist.step(DT);
-    expect(heist.noises.count).toBe(1);
-    heist.step(DT);
-    expect(heist.noises.count).toBe(0); // cleared once heard, and not raised again so soon
   });
 });

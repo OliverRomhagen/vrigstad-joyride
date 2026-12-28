@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GUN_BUILDS, GunSight, gunTraits } from '#game/sim/gun-builds';
 import { type HomingSpec, lockHome, steerHome } from '#game/sim/homing';
-import { newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, WeaponId } from '#game/sim/shots';
+import { HitKind, newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS, WeaponId } from '#game/sim/shots';
 
 const flat = { groundAt: () => 0 };
 const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
@@ -180,6 +180,28 @@ describe('homing', () => {
     lockHome(fast, world([near]), SPEC);
     expect(slow.home).toBe(near);
     expect(fast.home).toBeNull();
+  });
+
+  it('lands in the same place at 30 and 60 frames a second', () => {
+    // a pea at its own muzzle speed homes on a moose well off its line, turning at its full rate most of the way, flies
+    // through it (a shot meets a mover only through a physics world's cast), lets go once past and falls to the ground.
+    // It turns every sub-step by the time stepped, so a 30 Hz frame's twice as many sub-steps land it where 60 Hz's do
+    const land = (fps: number) => {
+      const s = pea(WEAPONS[GULD].speedMs),
+        w = { ...world([]), movers: [{ x: 12, z: -30, down: false }] },
+        out = newHit();
+      let step: string = ShotStep.FLYING;
+      for (let i = 0; i < 4 * fps && step === ShotStep.FLYING; i++)
+        step = stepShot(s, 1 / fps, w as unknown as ShotWorld, out);
+      expect(step).toBe(ShotStep.HIT);
+      expect(out.kind).toBe(HitKind.GROUND);
+      return out;
+    };
+    const at60 = land(60),
+      at30 = land(30);
+    expect(at60.x).toBeGreaterThan(15); // it turned: a straight pea lands on x = 0
+    // 10 cm, under half a sub-step (STEP_M): turning by the frame's time on each sub-step, or once a frame, puts it 1–5 m off
+    expect(Math.hypot(at30.x - at60.x, at30.z - at60.z)).toBeLessThan(0.1);
   });
 
   it('hits a person standing well off its line, which a straight shot misses', () => {

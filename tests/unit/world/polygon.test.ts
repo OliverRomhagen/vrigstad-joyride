@@ -4,8 +4,10 @@ import {
   polygonArea,
   polygonBounds,
   segmentDistance,
+  segmentMeetsPolygon,
   segmentParam,
   signedPolygonArea,
+  triangulate,
 } from '#world/polygon';
 import { square } from './fixture';
 
@@ -73,5 +75,50 @@ describe('signedPolygonArea', () => {
     for (let i = sq.length - 2; i >= 0; i -= 2) reversed.push(sq[i], sq[i + 1]);
     expect(signedPolygonArea(sq)).toBe(16);
     expect(signedPolygonArea(reversed)).toBe(-16);
+  });
+});
+
+describe('triangulate', () => {
+  const area = (p: number[], t: number[]) => {
+    let sum = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [t[i], t[i + 1], t[i + 2]];
+      sum += Math.abs(
+        (p[b * 2] - p[a * 2]) * (p[c * 2 + 1] - p[a * 2 + 1]) - (p[b * 2 + 1] - p[a * 2 + 1]) * (p[c * 2] - p[a * 2]),
+      );
+    }
+    return sum / 2;
+  };
+
+  it('covers a square in two triangles, either winding', () => {
+    const p = [0, 0, 4, 0, 4, 4, 0, 4];
+    expect(triangulate(p)).toHaveLength(6);
+    expect(area(p, triangulate(p))).toBeCloseTo(16);
+    const back = [0, 4, 4, 4, 4, 0, 0, 0];
+    expect(area(back, triangulate(back))).toBeCloseTo(16);
+  });
+
+  it('covers an L-shaped house without its notch', () => {
+    const l = [0, 0, 10, 0, 10, 4, 4, 4, 4, 10, 0, 10]; // 10 × 10 less a 6 × 6 notch: 64 m²
+    const t = triangulate(l);
+    expect(t).toHaveLength(12);
+    expect(area(l, t)).toBeCloseTo(64);
+  });
+
+  it('gives nothing for fewer than three corners', () => {
+    expect(triangulate([0, 0, 1, 1])).toEqual([]);
+  });
+});
+
+describe('segmentMeetsPolygon', () => {
+  const sq = [0, 0, 4, 0, 4, 4, 0, 4];
+  it('meets a polygon the segment crosses or starts in', () => {
+    expect(segmentMeetsPolygon(sq, -2, 2, 6, 2)).toBe(true);
+    expect(segmentMeetsPolygon(sq, 2, 2, 9, 9)).toBe(true);
+    expect(segmentMeetsPolygon(sq, 1, 1, 2, 2)).toBe(true); // all inside
+  });
+  it("doesn't meet one it passes by", () => {
+    expect(segmentMeetsPolygon(sq, -2, 5, 6, 5)).toBe(false);
+    expect(segmentMeetsPolygon(sq, -2, -2, -1, 6)).toBe(false);
   });
 });

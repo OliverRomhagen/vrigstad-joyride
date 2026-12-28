@@ -4,7 +4,7 @@
 // parts its scenes of the two (the shop set out, the card game) still use. Plain data: render/cast-mesh.ts draws them.
 // Metres, feet at y = 0, the face along +z, as the drafts draw them.
 import { SKIN } from '#game/appearance-colours';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, withTaper } from '#game/box-part';
 import { type CastBody, type CastPerson, INK, mirrored, SKIN_SHADE } from './body';
 
 /** The three looks, by the drafts' names for them: an id's length seeds the grime, so the workbench must use these. */
@@ -68,7 +68,7 @@ export const NEST: BoxPart[] = [
   [0.02, 0.06, 0.03, 0.18, 0.05, -0.505, '#1f1f1f'], // and tail
 ];
 export const lifted = (parts: BoxPart[], dx: number, dy: number, dz: number) =>
-  parts.map((q): BoxPart => [q[0], q[1], q[2], q[3] + dx, q[4] + dy, q[5] + dz, q[6]]);
+  parts.map((q): BoxPart => withTaper([q[0], q[1], q[2], q[3] + dx, q[4] + dy, q[5] + dz, q[6]], q[7]));
 export const PACK_BELL: BoxPart[] = [
   [0.02, 0.04, 0.02, -0.33, 2.04, -0.45, TIN], // the tin cowbell, off the rug's end
   [0.07, 0.09, 0.06, -0.33, 1.98, -0.45, TIN],
@@ -316,12 +316,14 @@ const HUNCH_FORWARD_M = 0.05,
 
 /** Dragen's hair as Draugr wears it: hunched with his head, the grey gone frost, the strands by his face longer and the
  * fringe a longer one of his own. */
-const DRAUGR_HAIR: BoxPart[] = DRAGEN_HAIR.flatMap(([w, h, d, x, y, z, c]): BoxPart[] => {
+const DRAUGR_HAIR: BoxPart[] = DRAGEN_HAIR.flatMap(([w, h, d, x, y, z, c, taper]): BoxPart[] => {
   if (z === 0.2) return []; // the day fringe: Draugr's hangs between his eyes, below
   const side = Math.abs(Math.abs(x) - 0.17) < 1e-6,
     hh = side ? h + SIDE_STRAND_LONGER_M : h,
     yy = side ? y - SIDE_STRAND_LONGER_M / 2 : y;
-  return [[w, hh, d, x, yy - HUNCH_DOWN_M, z + HUNCH_FORWARD_M, c === DRAGEN_GREY ? DRAUGR_FROST : c]];
+  return [
+    withTaper([w, hh, d, x, yy - HUNCH_DOWN_M, z + HUNCH_FORWARD_M, c === DRAGEN_GREY ? DRAUGR_FROST : c], taper),
+  ];
 });
 
 const DRAUGR_HEAD: BoxPart = [0.3, 0.3, 0.28, 0, 1.17, 0.1, DRAUGR_PALE]; // hunched forward and down

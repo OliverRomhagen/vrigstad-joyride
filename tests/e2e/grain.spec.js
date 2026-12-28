@@ -58,16 +58,18 @@ test('grain covers canvas and UI, boils through resize, preserves mouse/keyboard
   expect(await opacity(page)).toBeCloseTo(0.4);
   await expectCoverage(page);
   const texture = await layer(page).evaluate(element => element.style.backgroundImage);
-  const position = await layer(page).evaluate(element => getComputedStyle(element).backgroundPosition);
-  await expect
-    .poll(() => layer(page).evaluate(element => getComputedStyle(element).backgroundPosition))
-    .not.toBe(position);
-  expect(await layer(page).evaluate(element => element.getAnimations().length)).toBe(1);
+  // still on the title screen, where its switch can't be reached (#2174)
+  expect(await layer(page).evaluate(element => element.getAnimations().length)).toBe(0);
   await page.setViewportSize({ width: 640, height: 480 });
   await expectCoverage(page);
   expect(await layer(page).evaluate(element => element.style.backgroundImage)).toBe(texture);
   await page.locator('#go').click();
   await expect(page.locator('#intro')).toBeHidden();
+  const position = await layer(page).evaluate(element => getComputedStyle(element).backgroundPosition);
+  await expect
+    .poll(() => layer(page).evaluate(element => getComputedStyle(element).backgroundPosition))
+    .not.toBe(position);
+  expect(await layer(page).evaluate(element => element.getAnimations().length)).toBe(1);
   const before = await page.evaluate(() => window.__joyride.state());
   await page.keyboard.down('KeyW');
   await expect

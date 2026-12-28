@@ -5,7 +5,8 @@
 // person's joints (person-body.ts), so he walks, emotes and rides the motocross bike as it does: the bike's pose
 // (bike-rider.ts) is measured on those joints. His colours are his own, so no look from the character builder changes him.
 import { SKIN } from '#game/appearance-colours';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, withTaper } from '#game/box-part';
+import { mirrored } from '#game/cast/body';
 import type { Person } from './models';
 import { fromDraft, ownBodyParts } from './own-body';
 
@@ -23,7 +24,6 @@ const DENIM = '#3d5a85',
 // The draft stands on hips 0.72 m up; the box person's legs swing from 0.8 m, so his legs are drawn that long and his
 // body sits this much higher: 1.78 m with the mullet against the draft's 1.70 m.
 const UP_M = 0.08;
-const mirrored = (b: BoxPart): BoxPart[] => [b, [b[0], b[1], b[2], -b[3], b[4], b[5], b[6]]];
 
 // Drawn facing +z with his right at -x, as the drafts are, and turned to face -z as the game's people do (turned below).
 const DRAFT_BODY: BoxPart[] = [
@@ -44,7 +44,9 @@ const DRAFT_BODY: BoxPart[] = [
   [0.29, 0.04, 0.28, 0, 1.68, 0, MULLET], // and the mullet,
   [0.25, 0.22, 0.06, 0, 1.5, -0.14, MULLET], // down to the vest's collar
 ];
-const BODY = DRAFT_BODY.map(([sx, sy, sz, x, y, z, c]): BoxPart => [sx, sy, sz, x, y + UP_M, z, c]);
+const BODY = DRAFT_BODY.map(
+  ([sx, sy, sz, x, y, z, c, taper]): BoxPart => withTaper([sx, sy, sz, x, y + UP_M, z, c], taper),
+);
 // an arm from the shoulder: the tee's sleeve, a bare arm, a hand
 const ARM: BoxPart[] = [
   [0.2, 0.16, 0.17, 0, 1.31 + UP_M, 0, TEE],

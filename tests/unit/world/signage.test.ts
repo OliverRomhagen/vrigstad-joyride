@@ -142,6 +142,18 @@ describe('planSigns', () => {
     for (const sign of signs) expect(NAMES_BY_WORD.Frisör).toContainEqual({ text: sign.text, small: sign.small });
   });
 
+  it('takes no name for a sign the door leaves out, so the same trade next door gets it', () => {
+    // a low 6 m wall whose house door is where its only sign would go, with no room over it or beside it; both hotels
+    // hash to the same name first, and the lower id would take it
+    const doored = house(-40, 5, 6, 12, { h: 3.8 }),
+      nextDoor = poi(5, PoiKind.LODGING, 'hotel', { x: 25, b: 1 }),
+      alone = plan([{ ...nextDoor, b: 0 }], [house(15, 5, 20, 15)]),
+      signs = plan([poi(1, PoiKind.LODGING, 'hotel', { x: -37 }), nextDoor], [doored, house(15, 5, 20, 15)]);
+    expect(plan([poi(1, PoiKind.LODGING, 'hotel', { x: -37 })], [doored])).toEqual([]);
+    expect(signs.map(s => [s.text, s.small])).toEqual(alone.map(s => [s.text, s.small]));
+    expect(signs.map(s => s.text)).toEqual(['Monte Carlo']);
+  });
+
   it('calls a petrol station the same on its wall as on its canopy, also when another gets no sign', () => {
     // the first building has room for one sign, so its other stations are named only on their canopies, and take every name
     const many = NAMES_BY_WORD.Bensin!.length;

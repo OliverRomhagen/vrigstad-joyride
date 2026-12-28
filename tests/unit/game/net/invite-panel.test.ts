@@ -221,7 +221,7 @@ describe('showInvitePanel: the room’s rules (lab rc)', () => {
     book.rules = { toyHits: ToyHits.PAINT }; // the host's word came with their snapshots
     vi.advanceTimersByTime(POLL_MS);
     expect(friends.toyHits).toBe(ToyHits.PAINT);
-    book.hosting = true; // the host left, and this player took over
+    book.hosting = true; // the host left, and this player plays on alone
     vi.advanceTimersByTime(POLL_MS);
     expect(friends.hosting).toBe(true);
     stop();

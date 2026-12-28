@@ -5,7 +5,7 @@
 // bedroll and a jerrycan, and the crew's skull and crossbones on a speedway whip.
 // The bike's frame: -z forward, +x to its right, y up from where its wheels touch, as the model is.
 import * as THREE from 'three';
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, quarterTurnedTaper, withTaper } from '#game/box-part';
 import { col } from '#world/three-legacy';
 import {
   BLACKENED,
@@ -85,8 +85,11 @@ function flagBoxes(): BoxPart[] {
     skull = jollyRoger(0, 0, 0.008, FLAG.skullW, 1, 0.006);
   return [
     [0.01, FLAG.h, FLAG.w, 0, at, back, BLACKENED],
-    ...[1, -1].flatMap(side =>
-      skull.map(([sx, sy, sz, x, y, z, paint]): BoxPart => [sz, sy, sx, side * z, at + y, back - side * x, paint]),
+    ...([1, -1] as const).flatMap(side =>
+      skull.map(
+        ([sx, sy, sz, x, y, z, paint, taper]): BoxPart =>
+          withTaper([sz, sy, sx, side * z, at + y, back - side * x, paint], taper && quarterTurnedTaper(taper, side)),
+      ),
     ),
   ];
 }
