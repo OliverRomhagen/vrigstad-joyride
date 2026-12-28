@@ -20,7 +20,10 @@ import {
   type SenseSpec,
   SightPose,
   type SightTarget,
+  seenByAny,
   stepMemory,
+  VIEW_MARGIN_RAD,
+  VIEW_START_M,
   visibleShare,
 } from '#game/sim/senses';
 
@@ -373,5 +376,83 @@ describe('SenseMemory', () => {
     expect(mem.known).toBe(true);
     expect(mem.via).toBe('sight');
     expect(mem.sinceS).toBe(0);
+  });
+});
+
+describe('seenByAny', () => {
+  // a camera at the origin, 3 m up, looking north (−z), 0.6 rad either side across the screen
+  const north = { x: 0, y: 3, z: 0, h: 0, halfFovRad: 0.6 },
+    east = { x: 0, y: 3, z: 0, h: Math.PI / 2, halfFovRad: 0.6 },
+    TOP_Y = 22; // the line ends at the top of a tall tree
+
+  it('sees a point ahead, in range, with the line clear', () => {
+    expect(seenByAny([north], { x: 0, y: TOP_Y, z: -20 }, 60, open)).toBe(true);
+  });
+
+  it('casts the line from the camera’s own height to the target’s', () => {
+    const casts: number[][] = [];
+    const line: ClearLine = (...ends) => {
+      casts.push(ends);
+      return true;
+    };
+    // 20 m across and 19 up: the line starts VIEW_START_M out along it, past a camera inside a hedge or a wall
+    expect(seenByAny([north], { x: 0, y: 3 + 19, z: -20 }, 60, line)).toBe(true);
+    const out = VIEW_START_M / Math.hypot(20, 19);
+    expect(casts[0]![0]).toBe(0);
+    expect(casts[0]![1]).toBeCloseTo(3 + 19 * out);
+    expect(casts[0]![2]).toBeCloseTo(-20 * out);
+    expect(casts[0]!.slice(3)).toEqual([0, 22, -20]);
+  });
+
+  it('is not blocked by what the camera itself stands inside', () => {
+    // blocks only a line that starts within VIEW_START_M of the camera
+    const insideHedge: ClearLine = (ax, ay, az) => Math.hypot(ax, ay - 3, az) >= VIEW_START_M - 1e-9;
+    expect(seenByAny([north], { x: 0, y: TOP_Y, z: -20 }, 60, insideHedge)).toBe(true);
+  });
+
+  it('counts a target nearer than the line’s start as seen, with no ray', () => {
+    const { line, calls } = countingLine(false);
+    expect(seenByAny([{ ...north, y: TOP_Y }], { x: 0, y: TOP_Y, z: -2 }, 60, line)).toBe(true);
+    expect(calls()).toBe(0);
+  });
+
+  it('does not see through what blocks the line', () => {
+    expect(seenByAny([north], { x: 0, y: TOP_Y, z: -20 }, 60, () => false)).toBe(false);
+  });
+
+  it('does not see behind or beside the view, past its margin', () => {
+    expect(seenByAny([north], { x: 0, y: TOP_Y, z: 20 }, 60, open)).toBe(false);
+    const past = 0.6 + VIEW_MARGIN_RAD + 0.05; // just outside the widened view
+    expect(seenByAny([north], { x: Math.sin(past) * 20, y: TOP_Y, z: -Math.cos(past) * 20 }, 60, open)).toBe(false);
+    const inside = 0.6 + VIEW_MARGIN_RAD - 0.05; // just inside: the margin errs towards seen
+    expect(seenByAny([north], { x: Math.sin(inside) * 20, y: TOP_Y, z: -Math.cos(inside) * 20 }, 60, open)).toBe(true);
+  });
+
+  it('widens the view by a wide target’s own width, so its edge on screen counts', () => {
+    const past = 0.6 + VIEW_MARGIN_RAD + 0.01, // the middle just outside the widened view, at 14 m
+      at = { x: Math.sin(past) * 14, y: TOP_Y, z: -Math.cos(past) * 14 };
+    expect(seenByAny([north], at, 60, open)).toBe(false);
+    expect(seenByAny([north], at, 60, open, 4.8)).toBe(true); // a crown 4.8 m wide still reaches into it
+    const far = 0.6 + VIEW_MARGIN_RAD + Math.asin(4.8 / 14) + 0.01; // past even the crown's edge
+    expect(seenByAny([north], { x: Math.sin(far) * 14, y: TOP_Y, z: -Math.cos(far) * 14 }, 60, open, 4.8)).toBe(false);
+    expect(seenByAny([north], { x: 0, y: TOP_Y, z: 2 }, 60, open, 4.8)).toBe(true); // behind, but the crown reaches over the camera
+  });
+
+  it('does not see past its range', () => {
+    expect(seenByAny([north], { x: 0, y: TOP_Y, z: -61 }, 60, open)).toBe(false);
+  });
+
+  it('casts the line only for a view that passed the cheap checks', () => {
+    const { line, calls } = countingLine(true);
+    seenByAny([north], { x: 0, y: TOP_Y, z: 20 }, 60, line); // behind
+    seenByAny([north], { x: 0, y: TOP_Y, z: -80 }, 60, line); // too far
+    expect(calls()).toBe(0);
+  });
+
+  it('is seen when any one of two players looks, and not when neither does', () => {
+    const target = { x: 20, y: TOP_Y, z: 0 }; // east of both
+    expect(seenByAny([north, east], target, 60, open)).toBe(true);
+    expect(seenByAny([north, north], target, 60, open)).toBe(false);
+    expect(seenByAny([], target, 60, open)).toBe(false);
   });
 });
