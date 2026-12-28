@@ -1,7 +1,7 @@
 // What several landmarks share (landmarks.ts, landmarks-works.ts, landmarks-civic.ts, landmarks-blocks.ts): roof lights, flags, café tables, stacked timber and gates.
 import * as THREE from 'three';
-import { type LandmarkMass, massRoofAt, PACKAGE } from '#world/landmarks';
-import { type LandmarkModel, type Paint, Side, type Wall } from './landmark-kit';
+import { type LandmarkMass, massRoofAt, PACKAGE, WallSide } from '#world/landmarks';
+import type { LandmarkModel, Paint, Wall } from './landmark-kit';
 import type { Corner } from './shell-face';
 
 export const SHEET_RED = '#8e2f2a',
@@ -20,7 +20,7 @@ export const outBy = (w: Wall, by: number): Wall => ({ ...w, at: (s, y, out) => 
 export function roofPatch(
   m: LandmarkModel,
   mass: LandmarkMass,
-  side: Side,
+  side: WallSide,
   k: Paint,
   s0: number,
   s1: number,
@@ -42,7 +42,7 @@ export function roofPatch(
 export function solarPanels(
   m: LandmarkModel,
   mass: LandmarkMass,
-  side: Side,
+  side: WallSide,
   [s0, s1, cols]: readonly [number, number, number],
   [in0, in1, rows]: readonly [number, number, number],
   k: Paint,
@@ -72,7 +72,7 @@ export function parasol(m: LandmarkModel, u: number, v: number, y: number, k: Pa
   m.solid(k, new THREE.ConeGeometry(1.45, 0.5, 8), u, y + 2.4, v);
 }
 
-/** A table with a chair to each side, under a parasol. */
+/** A table with a chair to each side, under a parasol. Its solids are the tables' `r` in `src/world/landmarks.ts`, which must cover the chairs. */
 export function table(m: LandmarkModel, u: number, v: number, k: Paint) {
   const y = m.ground(u, v) + 0.05;
   m.box('#5a4a3c', u - 0.5, u + 0.5, y + 0.74, y + 0.8, v - 0.5, v + 0.5);
@@ -135,14 +135,14 @@ export const gateIn = (m: LandmarkModel, w: Wall, s: number, wide: number, h: nu
 export function roofLights(
   m: LandmarkModel,
   mass: LandmarkMass,
-  sides: readonly Side[],
+  sides: readonly WallSide[],
   n: number,
   in0: number,
   in1: number,
 ) {
   const { u0, u1, v0, v1 } = mass;
   for (const side of sides) {
-    const [a, b] = side === Side.WEST || side === Side.EAST ? [v0, v1] : [u0, u1];
+    const [a, b] = side === WallSide.WEST || side === WallSide.EAST ? [v0, v1] : [u0, u1];
     for (const s of spread(a + 2, b - 2, n)) roofPatch(m, mass, side, '#c9d2d4', s - 0.6, s + 0.6, in0, in1);
   }
 }

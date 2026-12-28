@@ -1,7 +1,8 @@
 // Places you can walk into: safehouses (lie low to lose your stars) and the trisslott kiosk on Torget; and Skroten, which you drive into to sell a car.
 // Moved from src/game/main.ts (#177); render/places.ts draws them, and main.ts passes in the police, lying low and toasts. No three.js or DOM here.
 import { RoadClass } from '#world/data';
-import { GRILL_KIOSK, HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
+import type { Heightfield } from '#world/heightfield';
+import { GRILL_KIOSK, HEALTH_CENTRE, landmarkPoint, massBase } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import type { RoadLine } from '#world/roads';
 import { choice, command, described } from './command-args';
@@ -29,6 +30,7 @@ export const SAFEHOUSES: readonly (readonly [name: string, x: number, z: number]
   ['Backgränd', 91.7, 631.3],
 ];
 const GRILL = GRILL_KIOSK.masses.hall;
+const KIOSK_HATCH_V = 5.1; // the hatch's middle along Torggrillen's front, in the house's frame (m)
 /**
  * The kiosk on Torget, in Torggrillen: its hatch is in the house's front, `hatchV` along it in the house's frame. (x, z)
  * is the middle of the house behind the hatch, `d` how deep the house is (m) and `turnRad` which way the hatch faces, as
@@ -36,14 +38,16 @@ const GRILL = GRILL_KIOSK.masses.hall;
  * (kioskPoint): the front wall at d / 2, the back wall at -d / 2, and the counter's ring at `counterOutM`.
  */
 export const KIOSK = {
-  ...landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2, 5.1),
-  hatchV: 5.1,
+  ...landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2, KIOSK_HATCH_V),
+  hatchV: KIOSK_HATCH_V,
   d: GRILL.u1,
   counterOutM: GRILL.u1 / 2 + 1.2,
   turnRad: Math.PI / 2 - GRILL_KIOSK.angle,
 } as const;
 /** The point `outM` in front of the kiosk's middle (m), out through its hatch; behind it when negative. */
 export const kioskPoint = (outM: number) => landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2 + outM, KIOSK.hatchV);
+/** The height of Torggrillen's base (m), which its hatches are built on: level over the slope, not the ground at a wall. */
+export const kioskBaseY = (heightfield: Pick<Heightfield, 'heightAt'>) => massBase(GRILL_KIOSK, GRILL, heightfield);
 /** How far from the kiosk's wall `go kiosk` puts the car you drive (m): the widest car's half-width (about 1 m) and room to open a door. */
 const KIOSK_CAR_FROM_WALL_M = 2.2;
 const PORCH = HEALTH_CENTRE.masses.porch;

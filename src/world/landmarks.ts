@@ -31,14 +31,14 @@ export interface LandmarkMass {
   roof?: { kind: RoofKind; riseM: number };
 }
 
-/** the wall a sign hangs on or a door is in, in the landmark's own frame: north is v0, west is u0 */
-export const SignWall = { NORTH: 'north', SOUTH: 'south', WEST: 'west', EAST: 'east' } as const;
-export type SignWall = (typeof SignWall)[keyof typeof SignWall];
+/** one of a mass's four walls, in the landmark's own frame: north is v0, west is u0. A door or sign is on one, and the drawing (`render/landmark-kit.ts`) builds each */
+export const WallSide = { NORTH: 'north', SOUTH: 'south', WEST: 'west', EAST: 'east' } as const;
+export type WallSide = (typeof WallSide)[keyof typeof WallSide];
 
 /** A door on a mass's wall: its middle `s` along the wall (the frame's u or v), the wall's own front `out` from the mass, and its foot `y` over the mass's base (m). */
 export interface LandmarkDoor<Name extends string = string> {
   mass: Name;
-  wall: SignWall;
+  wall: WallSide;
   s: number;
   out: number;
   y: number;
@@ -51,7 +51,7 @@ export interface LandmarkSign<Name extends string = string> {
   small?: string;
   look: SignLook;
   mass: Name;
-  wall: SignWall;
+  wall: WallSide;
   s: number;
   y: number;
   w: number;
@@ -144,9 +144,9 @@ export const CHURCH = landmark({
   outline: [0, -39.2, 21.1, -39.2, 21.1, -5, 16.5, -5, 16.5, 0.1, 4.6, 0.1, 4.6, -5, 0, -5],
   // the side doors' feet are low enough for their steps to end by the path along the wall
   doors: [
-    { mass: 'tower', wall: SignWall.NORTH, s: 10.8, out: 0.7, y: 0.35, w: 2.6 },
-    { mass: 'nave', wall: SignWall.WEST, s: -21.8, out: 0.5, y: -0.2, w: 1.7 },
-    { mass: 'nave', wall: SignWall.EAST, s: -21.8, out: 0.5, y: 0.2, w: 1.7 },
+    { mass: 'tower', wall: WallSide.NORTH, s: 10.8, out: 0.7, y: 0.35, w: 2.6 },
+    { mass: 'nave', wall: WallSide.WEST, s: -21.8, out: 0.5, y: -0.2, w: 1.7 },
+    { mass: 'nave', wall: WallSide.EAST, s: -21.8, out: 0.5, y: 0.2, w: 1.7 },
   ],
   solids: [
     // the portals, which stand out from the walls
@@ -157,19 +157,22 @@ export const CHURCH = landmark({
   ],
 });
 
-/** The tables under parasols on the ground, `r` wide with their chairs (m), in each landmark's frame. */
+/** The tables under parasols on the ground, `r` wide with their chairs (m), in each landmark's frame. The chairs of `render/landmark-parts.ts` `table` reach 1.08 m out, and an octagon of 1.2 is the smallest that holds their corners. */
 export const INN_TABLES = [
-  { u: 52.6, v: -46.5, r: 0.8 },
-  { u: 53, v: -42, r: 0.8 },
-  { u: 52.4, v: -37.6, r: 0.8 },
-  { u: -20.6, v: -29, r: 0.8 },
-  { u: -6, v: -27, r: 0.8 },
+  { u: 52.6, v: -46.5, r: 1.2 },
+  { u: 53, v: -42, r: 1.2 },
+  { u: 52.4, v: -37.6, r: 1.2 },
+  { u: -20.6, v: -29, r: 1.2 },
+  { u: -6, v: -27, r: 1.2 },
 ];
 /** by the west gable: the street runs too close to the front for them */
 export const TORGET_9_TABLES = [
-  { u: -1.8, v: 7.4, r: 0.8 },
-  { u: -1.9, v: 11, r: 0.8 },
+  { u: -1.8, v: 7.4, r: 1.2 },
+  { u: -1.9, v: 11, r: 1.2 },
 ];
+
+/** The deck round the inn's pool, from its low end 0.5 m over the courtyard: too high to step up on. */
+export const INN_POOL = { u0: -21, u1: -9.5, v0: -30, v1: -18 };
 
 /**
  * The inn: the big house with the steep roof is the block by the church's car park, its veranda to the north and its
@@ -195,6 +198,13 @@ export const INN = landmark({
     neck: box(-3.6, 0, 0, 5, 2.4),
     south: box(-10.4, 6.2, 4.5, 60.9, 2.8, GABLE, 3.4),
   },
+  outline: [
+    18.2, 0.2, 0, 0.2, 0, 4.5, 6.2, 4.5, 6.2, 60.9, -10.4, 60.9, -10.4, 4.5, -3.6, 4.5, -3.6, 0.2, -24.3, 0.2, -24.3,
+    -15.6, -2.5, -15.6, -2.5, -31.9, -10, -31.9, -10, -39.5, -18, -39.5, -18, -55.6, -5.2, -55.6, -5.2, -61.1, 5.9,
+    -61.1, 5.9, -55.6, 15, -55.6, 15, -41.9, 27.7, -41.9, 27.7, -56.5, 31.9, -56.5, 31.9, -60.4, 46.1, -60.4, 46.1,
+    -56.5, 47.3, -56.5, 47.3, -48.7, 50.2, -48.7, 50.2, -38, 47.3, -38, 47.3, -30.1, 30.4, -30.1, 30.4, -37.2, 13.6,
+    -37.2, 13.6, -15.6, 18.2, -15.6,
+  ],
   grounds: [
     // the terrace towards the church, out to the car park, and the way round to the veranda
     { sf: Surface.PAVING, p: rect(47, 55.5, -59, -30) },
@@ -202,7 +212,7 @@ export const INN = landmark({
     { sf: Surface.PAVING, p: rect(-23.5, -2.6, -31.5, -15.8) },
     { sf: Surface.PAVING, p: rect(13.8, 21, -37, -15) },
   ],
-  solids: INN_TABLES.map(round),
+  solids: [...INN_TABLES.map(round), rect(INN_POOL.u0, INN_POOL.u1, INN_POOL.v0, INN_POOL.v1)],
 });
 
 export const TORGET_3_WALL = [
@@ -238,6 +248,8 @@ export const TORGET_1 = landmark({
   grounds: [{ sf: Surface.PAVING, p: rect(-2.6, 22, 11.4, 16.6) }],
 });
 
+/** the shed for the supermarket's trolleys, by its entrance */
+export const TROLLEY_SHED = { u0: -28.2, u1: -25.4, v0: 15.9, v1: 18 };
 /** Torget 5, the supermarket: an old two-storey corner house, the entrance built on to its south, and the store behind. */
 export const TORGET_5 = landmark({
   at: [{ x: 54, z: 44.5 }],
@@ -252,6 +264,7 @@ export const TORGET_5 = landmark({
     stock: box(-0.5, 7.1, 0, 10.2, 3.4),
   },
   grounds: [{ sf: Surface.PAVING, p: [-41.6, -14.5, -38.7, -14.5, -38.7, 15, -24, 15, -24, 18.6, -42, 18.6] }],
+  solids: [rect(TROLLEY_SHED.u0, TROLLEY_SHED.u1, TROLLEY_SHED.v0, TROLLEY_SHED.v1)],
 });
 
 /** Torget 8, the brick corner house with the pizzeria. */
@@ -265,6 +278,8 @@ export const TORGET_8 = landmark({
     corner: box(-11, 7.1, -28.5, -15, 6.2, HIP, 2.2),
     wing: box(-11, 0, -26, 0.1, 6.2, HIP, 1.8),
   },
+  // its corner to the crossing is cut off, with a door in it
+  outline: [0, 0.1, 0, -15, 7.1, -15, 7.1, -28.5, -8.5, -28.5, -11, -26, -11, 0.1],
   grounds: [{ sf: Surface.PAVING, p: [-15.6, 0, -10.8, 0, -10.8, -28.3, 7, -28.3, 7, -32.6, -15.6, -32.6] }],
   // the planned signs all hang on the wall to the street: the pizzeria is round the corner, across from the supermarket
   signs: [
@@ -277,7 +292,7 @@ export const TORGET_8 = landmark({
         stripes: [0xc8501a, 0xf0a020, 0xfff0c0],
       },
       mass: 'corner',
-      wall: SignWall.NORTH,
+      wall: WallSide.NORTH,
       s: -0.7,
       y: 3.35,
       w: 3.6,
@@ -288,7 +303,7 @@ export const TORGET_8 = landmark({
       small: 'Frisering',
       look: { ...board(0x0f7f86, PALE), face: SignFace.WRITTEN },
       mass: 'wing',
-      wall: SignWall.WEST,
+      wall: WallSide.WEST,
       s: -7.1,
       y: 3.35,
       w: 4.1,
@@ -372,6 +387,7 @@ export const MILL_STORE = landmark({
   angle: 0.2834,
   main: 'shed',
   masses: { shed: box(0, 70.1, -18.2, 0, 4.8, GABLE, 2) },
+  outline: rect(0, 70.1, -18.2, 0),
 });
 export const MILL_PLANER = landmark({
   at: [{ x: 820, z: 185 }],
@@ -455,11 +471,17 @@ export const SCHOOL = landmark({
     entrance: box(9.4, 20, 23.8, 42.3, 5.2),
     hall: box(16.7, 59.1, 16.2, 48.4, 3.6),
   },
+  // the entrance's doors stand back under its canopy
+  outline: [
+    0, 0, 0, 37.8, 12.1, 37.8, 12.1, 39.5, 19.8, 39.5, 19.8, 39.9, 28.6, 48.4, 32.2, 41.3, 39.2, 44.3, 47.9, 43.3, 55.6,
+    38.5, 57.6, 34.8, 59.1, 27.3, 58.9, 16.2, 16.8, 16.7, 16.8, 23.8, 12.1, 23.8, 12.1, 5, 37.5, 5, 37.5, -6.5, 11.3,
+    -6.5, 11.3, 0,
+  ],
   grounds: [
     { sf: Surface.ASPHALT, p: [12.2, 5.1, 37.6, 5.1, 37.6, -3, 82, -3, 82, 30, 59.4, 30, 59, 16.1, 12.2, 16.6] },
     // the ball court, and the path from the street to the entrance
     { sf: Surface.GRAVEL, p: rect(63, 82, 31, 45) },
-    { sf: Surface.PAVING, p: [11.5, 42.4, 19.5, 40.4, 17.6, 45, 16.6, 52, 13.6, 52, 13.4, 45] },
+    { sf: Surface.PAVING, p: [11.5, 39.4, 19.9, 39.4, 17.6, 45, 16.6, 52, 13.6, 52, 13.4, 45] },
   ],
   solids: [...SCHOOL_TABLES.map(round), round(SCHOOL_SLIDE), ...SCHOOL_HOOPS.map(h => round({ ...h, r: 0.15 }))],
   signs: [
@@ -468,7 +490,7 @@ export const SCHOOL = landmark({
       small: 'Skola',
       look: board(0xd5552b, PALE),
       mass: 'entrance',
-      wall: SignWall.SOUTH,
+      wall: WallSide.SOUTH,
       s: 15.4,
       y: 4.5,
       w: 3.4,
@@ -539,25 +561,25 @@ export const FOUNDRY = landmark({
       small: 'Gjuteri',
       look: board(0xae4d38, 0xf0dfb4, SignLayout.STRIPES),
       mass: 'low',
-      wall: SignWall.WEST,
+      wall: WallSide.WEST,
       s: 48.8,
       y: 0.9,
       w: 6.4,
       h: 0.8,
     },
     // along the board by the road, from its left end as you read it
-    ...([SignWall.NORTH, SignWall.SOUTH] as const).map(
+    ...([WallSide.NORTH, WallSide.SOUTH] as const).map(
       (wall): LandmarkSign<'offices'> => ({
         text: 'Under Press',
         small: 'Gjuteri',
         look: board(0xeceeed, 0x2d3033, SignLayout.STRIPES),
         mass: 'offices',
         wall,
-        s: FOUNDRY_PYLON.u + (wall === SignWall.NORTH ? 0.45 : -0.45),
+        s: FOUNDRY_PYLON.u + (wall === WallSide.NORTH ? 0.45 : -0.45),
         y: FOUNDRY_PYLON.upM - 1,
         w: 5.9,
         h: 0.95,
-        out: wall === SignWall.NORTH ? -FOUNDRY_PYLON.v : FOUNDRY_PYLON.v - 22,
+        out: wall === WallSide.NORTH ? -FOUNDRY_PYLON.v : FOUNDRY_PYLON.v - 22,
       }),
     ),
   ],
@@ -589,7 +611,7 @@ export const WOOD_WORKS = landmark({
       small: 'Hyvel & list',
       look: board(0x2b2f31, PALE),
       mass: 'east',
-      wall: SignWall.EAST,
+      wall: WallSide.EAST,
       s: 31.7,
       y: 4.8,
       w: 6,
@@ -623,6 +645,10 @@ export const SIGN_WORKS = landmark({
     office: box(12.7, 35.9, -9.4, 0.4, 3.1),
     fans: box(30, 38, 25, 32, 8.2),
   },
+  outline: [
+    0, 0, 12.7, 0, 12.7, -9.4, 35.9, -9.4, 35.9, 0, 60.9, 0, 60.9, 33.4, 44.2, 33.4, 44.2, 43.7, 26.5, 43.7, 26.5, 48,
+    0, 48,
+  ],
   grounds: [{ sf: Surface.ASPHALT, p: rect(-16, -1.8, -4, 49) }],
   signs: [
     {
@@ -630,7 +656,7 @@ export const SIGN_WORKS = landmark({
       small: 'Dekor & ljus',
       look: board(0xc4202b, PALE),
       mass: 'factory',
-      wall: SignWall.WEST,
+      wall: WallSide.WEST,
       s: 17,
       y: 4.6,
       w: 4.4,
@@ -641,7 +667,7 @@ export const SIGN_WORKS = landmark({
       small: 'Bageri',
       look: board(0x1d7a3c, PALE),
       mass: 'south',
-      wall: SignWall.WEST,
+      wall: WallSide.WEST,
       s: 41,
       y: 3.5,
       w: 3,
@@ -653,10 +679,10 @@ export const SIGN_WORKS = landmark({
 // ---------- the old grill kiosk on the square ----------
 /** how far its roof and sign band reach out over the hatches (m) */
 export const GRILL_CANOPY_M = 1.1;
-/** The tables on the paving by its north end, and its bins. */
+/** The tables on the paving by its north end, `r` wide as `INN_TABLES` are, and its bins. */
 export const GRILL_TABLES = [
-  { u: 2.4, v: -3, r: 0.9 },
-  { u: 6.2, v: -3.2, r: 0.9 },
+  { u: 2.4, v: -3, r: 1.2 },
+  { u: 6.2, v: -3.2, r: 1.2 },
 ];
 export const GRILL_BINS = [
   { u: 9.4, v: -0.4, r: 0.28 },
@@ -687,7 +713,7 @@ export const GRILL_KIOSK = landmark({
         text,
         look: board(0xf6f4ec, 0x1c1a1c),
         mass: 'hall',
-        wall: SignWall.EAST,
+        wall: WallSide.EAST,
         s,
         y: 2.85,
         w,
@@ -700,7 +726,7 @@ export const GRILL_KIOSK = landmark({
       small: 'Kiosk',
       look: board(0xc8252c, PALE, SignLayout.FOOT),
       mass: 'hall',
-      wall: SignWall.EAST,
+      wall: WallSide.EAST,
       s: 1,
       y: 2.92,
       w: 2,
@@ -740,7 +766,7 @@ export const HEALTH_CENTRE = landmark({
       small: 'Vårdcentral',
       look: board(0xf3f3ee, 0x26323a),
       mass: 'porch',
-      wall: SignWall.EAST,
+      wall: WallSide.EAST,
       s: 8.7,
       y: 3.45,
       w: 3.1,
@@ -750,7 +776,7 @@ export const HEALTH_CENTRE = landmark({
       text: 'Apotek',
       look: board(0xf3f3ee, 0x1f8f5c),
       mass: 'porch',
-      wall: SignWall.EAST,
+      wall: WallSide.EAST,
       s: 6.2,
       y: 3.35,
       w: 1.3,
@@ -761,7 +787,7 @@ export const HEALTH_CENTRE = landmark({
       small: 'Apotek',
       look: board(0x8c2f2a, 0x5fe06a),
       mass: 'wing',
-      wall: SignWall.NORTH,
+      wall: WallSide.NORTH,
       s: 54.6,
       y: 3,
       w: 2.6,
@@ -772,7 +798,7 @@ export const HEALTH_CENTRE = landmark({
       small: 'Gym',
       look: board(0xf3f3ee, 0x5d8a1f),
       mass: 'front',
-      wall: SignWall.NORTH,
+      wall: WallSide.NORTH,
       s: 9,
       y: 1.7,
       w: 3,
@@ -806,7 +832,7 @@ export const SPORTS_HALL = landmark({
       small: 'Sporthall',
       look: board(0x1f4f86, PALE),
       mass: 'hall',
-      wall: SignWall.WEST,
+      wall: WallSide.WEST,
       s: 23.1,
       y: 6.1,
       w: 7,
@@ -845,7 +871,7 @@ export const PIZZERIA = landmark({
       small: 'Pizzeria',
       look: board(0x27324a, 0xf3efe6),
       mass: 'front',
-      wall: SignWall.WEST,
+      wall: WallSide.WEST,
       s: 20.4,
       y: 3.6,
       w: 4.6,
@@ -892,7 +918,7 @@ export const CARE_HOME = landmark({
       small: 'Äldreboende',
       look: board(0xf3f3ee, 0x26323a),
       mass: 'north',
-      wall: SignWall.NORTH,
+      wall: WallSide.NORTH,
       s: 28.6,
       y: 2.9,
       w: 4.4,
@@ -954,7 +980,7 @@ export const ANTIQUES = landmark({
       small: 'Antikt',
       look: board(0xf3f3ee, 0x26323a),
       mass: 'front',
-      wall: SignWall.WEST,
+      wall: WallSide.WEST,
       s: 17.35,
       y: 1.75,
       w: 2.6,
@@ -1136,35 +1162,49 @@ export function doorSteps(y: number, ground: number, w: number) {
   };
 }
 
-/** How a point of the frame lies to a wall: how far along it, and how far out from it. */
-const fromWall = ({ u0, u1, v0, v1 }: LandmarkMass, wall: SignWall, u: number, v: number) => {
+const _w = { s: 0, out: 0 };
+/** How a point of the frame lies to a wall: how far along it, and how far out from it. Written into `_w`, as it runs for every foot and wheel near a door each frame. */
+const fromWall = ({ u0, u1, v0, v1 }: LandmarkMass, wall: WallSide, u: number, v: number) => {
   switch (wall) {
-    case SignWall.NORTH:
-      return { s: u, out: v0 - v };
-    case SignWall.SOUTH:
-      return { s: u, out: v - v1 };
-    case SignWall.WEST:
-      return { s: v, out: u0 - u };
-    case SignWall.EAST:
-      return { s: v, out: u - u1 };
+    case WallSide.NORTH:
+      _w.s = u;
+      _w.out = v0 - v;
+      break;
+    case WallSide.SOUTH:
+      _w.s = u;
+      _w.out = v - v1;
+      break;
+    case WallSide.WEST:
+      _w.s = v;
+      _w.out = u0 - u;
+      break;
+    case WallSide.EAST:
+      _w.s = v;
+      _w.out = u - u1;
+      break;
   }
+  return _w;
 };
 /** The way back: the point of the frame at `s` along a wall and `out` from it. */
-const besideWall = ({ u0, u1, v0, v1 }: LandmarkMass, wall: SignWall, s: number, out: number) => {
+const besideWall = ({ u0, u1, v0, v1 }: LandmarkMass, wall: WallSide, s: number, out: number) => {
   switch (wall) {
-    case SignWall.NORTH:
+    case WallSide.NORTH:
       return [s, v0 - out];
-    case SignWall.SOUTH:
+    case WallSide.SOUTH:
       return [s, v1 + out];
-    case SignWall.WEST:
+    case WallSide.WEST:
       return [u0 - out, s];
-    case SignWall.EAST:
+    case WallSide.EAST:
       return [u1 + out, s];
   }
 };
 
-/** How high the step at (x, z) is at one of the landmarks' `doors`, in the terrain's heights (m); null where there is none. */
-export function landmarkSteps(heightfield: Pick<Heightfield, 'heightAt'>) {
+/** How high the step at (x, z) is at one of the landmarks' `doors`, in the terrain's heights (m); null where there is none, or where it would be no higher than the ground. */
+export function landmarkSteps(
+  heightfield: Pick<Heightfield, 'heightAt'>,
+  /** what a foot stands on without the steps: the terrain, or the path or road laid on it (m) */
+  groundAt = (x: number, z: number) => heightfield.heightAt(x, z),
+) {
   const stairs = LANDMARKS.flatMap((l: Landmark) =>
     (l.doors ?? []).map(({ mass, wall, s, out, y, w }) => {
       const m = l.masses[mass],
@@ -1184,7 +1224,12 @@ export function landmarkSteps(heightfield: Pick<Heightfield, 'heightAt'>) {
         at = fromWall(m, wall, dx * c + dz * n, dz * c - dx * n),
         o = at.out - out;
       if (o < 0 || Math.abs(at.s - s) > halfM) continue;
-      for (const t of treads) if (o <= t.outM) return t.y;
+      for (const t of treads)
+        if (o <= t.outM) {
+          // a door whose foot is at or under the ground in front of it has its one tread buried, as the drawing does
+          if (t.y > groundAt(x, z)) return t.y;
+          break;
+        }
     }
     return null;
   };

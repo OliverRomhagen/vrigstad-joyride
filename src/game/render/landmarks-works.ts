@@ -23,11 +23,12 @@ import {
   SCHOOL_TABLES,
   SIGN_WORKS,
   WAREHOUSE,
+  WallSide,
   WOOD_STACKS,
   WOOD_WORKS,
 } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
-import { type LandmarkModel, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
+import type { LandmarkModel, Paint, PaneLook, Wall } from './landmark-kit';
 import {
   flagpole,
   gateIn,
@@ -42,7 +43,7 @@ import {
 } from './landmark-parts';
 import { KIOSK_BACK_HATCH, KIOSK_HATCH } from './places';
 
-const { NORTH, SOUTH, WEST, EAST } = Side;
+const { NORTH, SOUTH, WEST, EAST } = WallSide;
 const GREY = '#8d9291',
   PALE_SHEET = '#c6cac8',
   DARK_SHEET = '#454b50',

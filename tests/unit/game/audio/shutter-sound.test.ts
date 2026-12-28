@@ -11,7 +11,7 @@ function shutterOf() {
       return null;
     },
   };
-  return { played, shutter: new ShutterSound(player, () => 3) };
+  return { played, shutter: new ShutterSound(player, 3) };
 }
 
 /** Feeds the readings in order and returns the ids played. */

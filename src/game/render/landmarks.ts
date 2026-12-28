@@ -16,6 +16,7 @@ import {
   GRILL_KIOSK,
   HEALTH_CENTRE,
   INN,
+  INN_POOL,
   INN_TABLES,
   type Landmark,
   type LandmarkMass,
@@ -43,7 +44,9 @@ import {
   TORGET_8,
   TORGET_9,
   TORGET_9_TABLES,
+  TROLLEY_SHED,
   WAREHOUSE,
+  WallSide,
   WOOD_WORKS,
   YARD_STACKS,
 } from '#world/landmarks';
@@ -53,7 +56,7 @@ import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { boardSeamMaterial, HOUSE_WHITE } from './house-meshes';
 import { bakeInkEdges } from './ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
-import { LandmarkModel, type MassLook, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
+import { LandmarkModel, type MassLook, type Paint, type PaneLook, type Wall } from './landmark-kit';
 import {
   flagpole,
   gate,
@@ -77,7 +80,7 @@ import type { Corner } from './shell-face';
 import { INK_CREASE_DEG } from './toon-style';
 import type { WindowSpill } from './window-spill';
 
-const { NORTH, SOUTH, WEST, EAST } = Side;
+const { NORTH, SOUTH, WEST, EAST } = WallSide;
 
 /** The inn's solar panels, a darker blue than the health centre's. */
 const INN_PANELS = '#2b3442';
@@ -122,7 +125,7 @@ function cross(m: LandmarkModel, u: number, v: number, y: number, h: number, k: 
 function shedDormer(
   m: LandmarkModel,
   mass: LandmarkMass,
-  side: Side,
+  side: WallSide,
   { s0, s1, inM, top }: { s0: number; s1: number; inM: number; top: number },
   look: { wall: Paint; roof: Paint },
 ): Wall {
@@ -212,7 +215,7 @@ function church(m: LandmarkModel) {
   around(dark, 15.4, 15.75, 0.18);
   around(white, 21.7, 21.95, 0.12);
   around(white, 22.7, 23.3, 0.22);
-  for (const side of Object.values(Side)) {
+  for (const side of Object.values(WallSide)) {
     const w = m.wall(tower, side),
       s = side === NORTH || side === SOUTH ? um : vm;
     pair(w, s, t + 16.1, 1.25, 4.3, {
@@ -354,7 +357,7 @@ function inn(m: LandmarkModel) {
   for (const mass of [corridor, north, porch, link, west, neck, south]) {
     m.mass(mass, wing);
     const b = m.base(mass);
-    for (const side of Object.values(Side)) {
+    for (const side of Object.values(WallSide)) {
       const alongU = side === NORTH || side === SOUTH,
         [s0, s1] = alongU ? [mass.u0, mass.u1] : [mass.v0, mass.v1];
       if (s1 - s0 < 6) continue;
@@ -382,14 +385,14 @@ function inn(m: LandmarkModel) {
   const pu = (pavilion.u0 + pavilion.u1) / 2,
     pv = (pavilion.v0 + pavilion.v1) / 2;
   m.solid('#dfe6e8', new THREE.ConeGeometry(0.8, 0.6, 4).rotateY(Math.PI / 4), pu, g + 5.95, pv);
-  pool(m, -21, -9.5, -30, -18);
+  pool(m, INN_POOL);
   for (const { u, v } of INN_TABLES) table(m, u, v, '#efe6cf');
   flagpole(m, 54.6, -57, 9.5);
   flagpole(m, 54.6, -32, 9.5);
 }
 
 /** The pool behind the inn: a dark deck, a white edge and the water, level over the paving at its highest corner. */
-function pool(m: LandmarkModel, u0: number, u1: number, v0: number, v1: number) {
+function pool(m: LandmarkModel, { u0, u1, v0, v1 }: typeof INN_POOL) {
   const y = Math.max(m.ground(u0, v0), m.ground(u1, v0), m.ground(u0, v1), m.ground(u1, v1)) + 0.15;
   m.box('#4b4a4a', u0, u1, y - 1.5, y, v0, v1);
   m.box('#e8e6de', u0 + 3, u1 - 3, y, y + 0.06, v0 + 1.6, v1 - 1.6);
@@ -564,9 +567,10 @@ function torget5(m: LandmarkModel) {
   m.windowsAt(m.wall(store, SOUTH), spread(-26, -4, 4), s + 0.7, 2.6, 1.6, { ...shop, panes: [2, 1] });
   m.door(m.wall(stock, EAST), 5, m.base(stock) + 0.3, 2.6, '#6d7072', { h: 2.6 });
   // the trolleys' shed, red with a black roof
-  const g = m.ground(-27, 17);
-  m.box('#8a2622', -28.2, -25.4, g - 0.5, g + 2.2, 15.9, 18);
-  m.box('#35312f', -28.5, -25.1, g + 2.2, g + 2.4, 15.7, 18.3);
+  const shed = TROLLEY_SHED,
+    g = m.ground(-27, 17);
+  m.box('#8a2622', shed.u0, shed.u1, g - 0.5, g + 2.2, shed.v0, shed.v1);
+  m.box('#35312f', shed.u0 - 0.3, shed.u1 + 0.3, g + 2.2, g + 2.4, shed.v0 - 0.2, shed.v1 + 0.3);
 }
 
 function torget8(m: LandmarkModel) {

@@ -6,7 +6,7 @@ import { SOUND } from '#game/sim/sounds/library';
 import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
-/** the knock is heard this high on the back wall, and the hatch at its middle (m above the ground) */
+/** the knock is heard this high on the back wall, and the hatch at its middle (m above the house's base) */
 const KNOCK_UP_M = 1.5;
 const HATCH_UP_M = 1.6;
 
@@ -22,13 +22,12 @@ export class BackHatchSound {
 
   constructor(
     private readonly player: Pick<SoundPlayer, 'play'>,
-    /** the ground's height at (x, z), in metres */
-    groundAt: (x: number, z: number) => number,
+    /** the height of Torggrillen's base, which the back hatch is built on (kioskBaseY, m) */
+    baseY: number,
   ) {
-    const { x, z } = kioskPoint(-KIOSK.d / 2), // the back wall
-      ground = groundAt(x, z);
-    this.knockAt = { x, y: ground + KNOCK_UP_M, z };
-    this.hatchAt = { x, y: ground + HATCH_UP_M, z };
+    const { x, z } = kioskPoint(-KIOSK.d / 2); // the back wall
+    this.knockAt = { x, y: baseY + KNOCK_UP_M, z };
+    this.hatchAt = { x, y: baseY + HATCH_UP_M, z };
   }
 
   /** Each step: a new knock sounds, and the hatch as it starts up from shut. The first reading only takes the state. */
