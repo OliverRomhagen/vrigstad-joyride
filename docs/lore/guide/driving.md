@@ -17,7 +17,7 @@ You start on [Torget](../places/torget.md) with a Volvo 240 parked beside you an
 - **Space** is the handbrake.
 - **E** gets you in and out, and so do **F** and **Enter**.
 - **V** switches between the driver's seat and the view from behind the car.
-- **H** sounds the horn for as long as you hold it. Each car has its own; the motocross has none.
+- **H** sounds the horn for as long as you hold it. Each car has its own, or one bought from Plåt-Pelle at Skroten; the motocross has none.
 - **R** takes you back to Torget. With the police after you, it counts as giving up, and that costs you a fine.
 - Click the game to look around with the mouse, and **Esc** to let the mouse go. The wheel zooms.
 
