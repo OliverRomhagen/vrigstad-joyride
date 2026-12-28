@@ -210,11 +210,14 @@ const TARGET_CAR_M = 3;
  * until then; `groundAt` is the road or terrain under a spot (m), no roof or deck: the car's eye sits on the road, and a
  * player up on a roof is looked at from the ground under them, so the house hides them, as the heist means it to.
  * `targetHeightM` is how far above the ground the line ends (m): your chest by default, or the top of something tall.
+ * `eyeY`, when given, is the height the line starts at (m, as `groundAt`'s), for an eye that isn't on the ground, such
+ * as a player's camera up on a roof; by default it is `EYE_HEIGHT_M` over the ground where the line starts.
  */
 export function physicsClearLine(
   physics: () => Pick<PhysicsWorld, 'castSegment'> | null,
   groundAt: (x: number, z: number) => number,
   targetHeightM = TARGET_HEIGHT_M,
+  eyeY?: () => number,
 ): ClearLine {
   const hit = newSegmentHit();
   return (ax, az, bx, bz) => {
@@ -226,7 +229,16 @@ export function physicsClearLine(
     const x0 = ax + (dx / d) * OWN_CAR_CLEAR_M,
       z0 = az + (dz / d) * OWN_CAR_CLEAR_M;
     if (
-      !world.castSegment(x0, groundAt(x0, z0) + EYE_HEIGHT_M, z0, bx, groundAt(bx, bz) + targetHeightM, bz, null, hit)
+      !world.castSegment(
+        x0,
+        eyeY ? eyeY() : groundAt(x0, z0) + EYE_HEIGHT_M,
+        z0,
+        bx,
+        groundAt(bx, bz) + targetHeightM,
+        bz,
+        null,
+        hit,
+      )
     )
       return true;
     return hit.kind === SurfaceKind.CAR && Math.hypot(hit.x - bx, hit.z - bz) < TARGET_CAR_M;

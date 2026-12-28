@@ -255,6 +255,19 @@ describe('physicsClearLine', () => {
     expect(casts[0].slice(3)).toEqual([0, 32, -30]); // the ground's 10 m and the 22 asked for
   });
 
+  it('starts the line at an eye given its own height, such as a camera up on a roof', () => {
+    const { physics, casts } = world(null);
+    expect(
+      physicsClearLine(
+        () => physics,
+        flat,
+        22,
+        () => 16,
+      )(0, 0, 0, -30),
+    ).toBe(true);
+    expect(casts[0][1]).toBe(16); // the camera's own height, not the ground's 10 m and the eye's 1.3
+  });
+
   it('sees the car the player sits in, but not past a parked one', () => {
     expect(physicsClearLine(() => world(SurfaceKind.CAR, 0, -28).physics, flat)(0, 0, 0, -30)).toBe(true);
     expect(physicsClearLine(() => world(SurfaceKind.CAR, 0, -15).physics, flat)(0, 0, 0, -30)).toBe(false);
