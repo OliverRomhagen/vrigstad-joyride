@@ -12,7 +12,7 @@ import { PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
-import { toastSecs } from './sim/toast-secs';
+import { toastSecsFor } from './sim/toast-secs';
 import { minimapOffset, type Waypoint } from './waypoint';
 
 const ROUTE_DASH = [6, 5]; // the route's dashes, as setLineDash takes them (px)
@@ -81,7 +81,7 @@ export class Hud {
     return this.toastT > 0;
   }
 
-  /** Shows `msg` for `secs`, or for as long as it takes to read. cls 'win' pops the toast in; the reflow in between restarts the pop when one win follows another. Raised while paused, it's held (sim/held-toasts.ts) */
+  /** Shows `msg` for `secs`, or for as long as it takes to read (toastSecsFor). cls 'win' pops the toast in; the reflow in between restarts the pop when one win follows another. Raised while paused, it's held (sim/held-toasts.ts) */
   toast(msg: string, secs?: number, cls?: string) {
     // behind those still held, so they show in the order raised
     if (!this.g.paused && this.held.length) holdToast(this.held, { msg, secs, cls });
@@ -116,7 +116,7 @@ export class Hud {
     requestAnimationFrame(() => {
       if (n === this.saidN && this.toastT > 0) said.textContent = msg;
     });
-    this.toastT = secs || toastSecs(msg);
+    this.toastT = toastSecsFor(msg, secs);
     this.shownMsg = msg;
   }
 
