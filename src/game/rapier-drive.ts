@@ -24,7 +24,17 @@ import {
 } from '#game/sim/upgrades';
 import { clampInside } from '#world/bounds';
 import { Surface, type WorldBounds } from '#world/data';
-import { type Car, DRIVING, flatPull, NO_FLAT, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS } from './cars';
+import {
+  type Car,
+  DRIVING,
+  flatPull,
+  latMaxMs2,
+  NO_FLAT,
+  REVERSE_TOP_MS,
+  TURBO_AT,
+  TURBO_S,
+  WATER_TOP_MS,
+} from './cars';
 import { topSpeedShare, wrecked } from './health';
 
 const WHEEL_RADIUS_M = 0.33;
@@ -597,7 +607,7 @@ export class RapierDrive {
 
   /**
    * Out of a held slide, drive()'s handling over the tyres': the nose's turn is pulled toward the one drive() steers (its
-   * yawRate, held to LAT_MAX_MS2 of sideways pull on dry asphalt, less on looser ground and more on grippier tyres), and a slide past RAPIER_DRIVE.LINE_ASSIST_FROM_RAD has its line turned back toward
+   * yawRate, held to its latMaxMs2 of sideways pull on dry asphalt, less on looser ground and more on grippier tyres), and a slide past RAPIER_DRIVE.LINE_ASSIST_FROM_RAD has its line turned back toward
    * the nose at drive()'s grip, never more than DRIVING.DRIFT_MAX_SLIP open. Right after a slide or a flick both come back
    * as drive()'s rear grip does, over RECOVER_S, so the slide carries on a while. After a hit both are held off and fade
    * back in over ASSIST_AFTER_CRASH_S, so the hit's spin plays out. Backing up, the tyres alone.
@@ -610,11 +620,7 @@ export class RapierDrive {
       eased = afterHit * afterHit * (3 - 2 * afterHit);
     if (eased <= 0) return;
     const back = this.loose > 0 ? (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1,
-      asked = limitYawRate(
-        yawRate(fwd, steer, c.T.handling.wheelbaseM),
-        fwd,
-        (c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2) * this.groundGrip,
-      ),
+      asked = limitYawRate(yawRate(fwd, steer, c.T.handling.wheelbaseM), fwd, latMaxMs2(c) * this.groundGrip),
       av = body.angvel(_av),
       now = -av.y, // the body's turn about y is π − h, so h grows as it falls
       // right after a slide or a flick, a turn past what the steering asks dies away at drive()'s SPIN_DECAY, so a flick
