@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DRIVING } from '#game/cars';
 import { Commands } from '#game/commands';
 import { DMG_MAX, RUN_OVER_MIN_MS } from '#game/health';
@@ -6,21 +6,38 @@ import {
   FOOT_REACH_M,
   MAX_STARS,
   type PoliceCar,
+  ROAD_FOLLOW_M,
   starEvent,
   Wanted,
   type WantedDeps,
   type WantedSight,
 } from '#game/police';
 import { RadioEvent } from '#game/sim/police-radio';
+import { RoadClass } from '#world/data';
 import { makeRnd } from '#world/random';
-import type { RoadNetwork } from '#world/roads';
+import type { RoadLine, RoadNetwork } from '#world/roads';
+
+// counts planRoute calls without changing routing, to show re-plans are throttled
+const planCalls = vi.hoisted(() => ({ n: 0 }));
+vi.mock('#world/route', async importOriginal => {
+  const actual = await importOriginal<typeof import('#world/route')>();
+  return {
+    ...actual,
+    planRoute: (...args: Parameters<typeof actual.planRoute>) => {
+      planCalls.n++;
+      return actual.planRoute(...args);
+    },
+  };
+});
+
+const street = (p: [number, number][]): RoadLine => ({ p, c: RoadClass.STREET, n: '' });
 
 // A road that is a single point 300 m east of the target at the origin, inside the 200–480 m spawn ring, so every police car spawns there.
 // The police don't move unless a test moves them: `drive` only records what it was asked.
-function wanted(moving = false, top = 14, sight?: WantedSight) {
+function wanted(moving = false, top = 14, sight?: WantedSight, lines?: RoadLine[]) {
   const rnd = makeRnd(1);
   const roads = {
-    lines: [
+    lines: lines ?? [
       {
         p: [
           [300, 0],
@@ -29,7 +46,7 @@ function wanted(moving = false, top = 14, sight?: WantedSight) {
         c: 0,
       },
     ],
-    driveable: [0],
+    driveable: lines ? lines.map((_, i) => i) : [0],
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
@@ -616,5 +633,199 @@ describe('the police radio on the chase', () => {
     const { w, toasts } = wanted();
     w.addStar('A neighbour called the police.');
     expect(toasts).toEqual(['A neighbour called the police.']);
+  });
+});
+
+describe('following the roads (#2453)', () => {
+  const DT = 0.01;
+  // faces the car straight at (tx, tz) at (x, z); moving fast enough not to count as stuck (the stub never moves it)
+  const place = (car: PoliceCar, x: number, z: number, tx: number, tz: number) => {
+    Object.assign(car, { x, z, h: Math.atan2(tx - x, -(tz - z)), v: 5, rev: 0, stuck: 0 });
+  };
+  const step = (w: Wanted, T: { x: number; z: number }, secs: number) => {
+    for (let t = 0; t < secs; t += DT) w.update(DT, T, 0);
+  };
+  // a star, with the first car already spawned; `lines` is the road network
+  const spawn = (lines: RoadLine[], T: { x: number; z: number }, sight?: WantedSight) => {
+    const r = wanted(false, 14, sight, lines);
+    r.w.addStar();
+    r.w.update(DT, T, 0);
+    return { ...r, car: r.w.police[0] };
+  };
+
+  it('takes the road round the corner when far, not the straight line through the house', () => {
+    // an L: north from the target along x = 0, then east to the car at (100, -100)
+    const lines = [
+      street([
+        [0, 0],
+        [0, -100],
+      ]),
+      street([
+        [0, -100],
+        [100, -100],
+      ]),
+    ];
+    const T = { x: 0, z: 0 },
+      { w, driven, car } = spawn(lines, T);
+    expect(Math.hypot(car.x - T.x, car.z - T.z)).toBeGreaterThan(ROAD_FOLLOW_M);
+    place(car, 100, -100, T.x, T.z);
+    planCalls.n = 0;
+    step(w, T, 2);
+    // west along the road, away from the bee-line south-west at the target
+    expect(driven.at(-1)!.steer).toBeGreaterThan(0.5);
+    expect(planCalls.n).toBeGreaterThan(0);
+  });
+
+  it('leaves the road and steers straight at you once within ROAD_FOLLOW_M and seeing you', () => {
+    // target on the north road, car on the east road 51 m away: a road route bends, the straight line doesn't
+    const lines = [
+      street([
+        [0, 0],
+        [0, -100],
+      ]),
+      street([
+        [0, 0],
+        [100, 0],
+      ]),
+    ];
+    const T = { x: 0, z: -50 },
+      { w, driven, car } = spawn(lines, T);
+    place(car, 10, 0, T.x, T.z);
+    step(w, T, 2);
+    expect(Math.hypot(car.x - T.x, car.z - T.z)).toBeLessThan(ROAD_FOLLOW_M);
+    expect(Math.abs(driven.at(-1)!.steer)).toBeLessThan(0.05); // straight at you
+  });
+
+  it('still follows the road to where it last saw you while close but unseen', () => {
+    const lines = [
+      street([
+        [0, 0],
+        [0, -100],
+      ]),
+      street([
+        [0, 0],
+        [100, 0],
+      ]),
+    ];
+    const view = { clear: true },
+      sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear };
+    const T = { x: 0, z: -50 },
+      { w, driven, car } = spawn(lines, T, sight);
+    view.clear = false; // behind a hedge: it remembers (0, -50) from the first look
+    place(car, 10, 0, T.x, T.z);
+    step(w, T, 2);
+    expect(Math.abs(driven.at(-1)!.steer)).toBeGreaterThan(0.5); // round by the road, not straight
+  });
+
+  it('follows a road to its end and takes the last stretch straight when no road reaches you', () => {
+    // an L of roads; you stand 50 m south of its east end, off the roads
+    const lines = [
+      street([
+        [0, 0],
+        [0, -100],
+      ]),
+      street([
+        [0, -100],
+        [100, -100],
+      ]),
+    ];
+    const T = { x: 100, z: -150 },
+      { w, driven, car } = spawn(lines, T);
+    place(car, 0, 0, T.x, T.z); // facing south-east at you, 180 m off
+    step(w, T, 2);
+    expect(driven.at(-1)!.steer).toBeLessThan(-0.5); // north up the road towards the L's corner
+  });
+
+  it('steers straight when off-road with no road near', () => {
+    const lines = [
+      street([
+        [0, 0],
+        [0, -100],
+      ]),
+    ];
+    const T = { x: 0, z: 0 },
+      { w, driven, car } = spawn(lines, T);
+    place(car, 400, 400, T.x, T.z);
+    step(w, T, 2);
+    expect(Math.abs(driven.at(-1)!.steer)).toBeLessThan(0.05);
+  });
+
+  it('re-plans at most once per REPLAN_S, not every frame', () => {
+    // the car on an east-west road, you on the far north-south one, jumping 30 m north every 0.5 s
+    const lines = [
+      street([
+        [0, 0],
+        [0, -500],
+        [0, -1000],
+      ]),
+      street([
+        [0, -500],
+        [500, -500],
+      ]),
+    ];
+    const T = { x: 0, z: -300 },
+      { w, car } = spawn(lines, T);
+    place(car, 500, -500, T.x, T.z);
+    planCalls.n = 0;
+    for (let t = 0; t < 6; t += DT) {
+      T.z = -300 - 30 * Math.floor(t / 0.5);
+      w.update(DT, T, 0);
+    }
+    expect(planCalls.n).toBeGreaterThanOrEqual(3);
+    expect(planCalls.n).toBeLessThanOrEqual(Math.ceil(6 / 1.5) + 1);
+  });
+
+  it('re-plans when you jump REPLAN_MOVE_M, and when the car is nudged OFF_ROUTE_M off its line', () => {
+    const lines = [
+      street([
+        [0, 0],
+        [0, -500],
+        [0, -1000],
+      ]),
+      street([
+        [0, -500],
+        [500, -500],
+      ]),
+    ];
+    const T = { x: 0, z: -400 },
+      { w, car } = spawn(lines, T);
+    place(car, 500, -500, T.x, T.z);
+    planCalls.n = 0;
+    step(w, T, 2);
+    expect(planCalls.n).toBe(1); // planned once
+    step(w, T, 1);
+    expect(planCalls.n).toBe(1); // nothing moved: not planned again every frame
+    T.z = -300; // you move 100 m
+    step(w, T, 0.05);
+    expect(planCalls.n).toBe(2); // the line updates
+    place(car, 500, -480, T.x, T.z); // nudged 20 m off the planned line (still within ROAD_NEAR_M of the road)
+    step(w, T, 1.6);
+    expect(planCalls.n).toBe(3); // re-planned once the throttle allows
+  });
+
+  it('holds its route through a small hysteresis band at ROAD_FOLLOW_M instead of flipping each step', () => {
+    // cross roads at the origin; target 20 m north of the junction
+    const lines = [
+      street([
+        [0, 0],
+        [0, -200],
+      ]),
+      street([
+        [-200, 0],
+        [0, 0],
+        [200, 0],
+      ]),
+    ];
+    const T = { x: 0, z: -20 },
+      { w, driven, car } = spawn(lines, T);
+    place(car, 100, 0, T.x, T.z);
+    step(w, T, 2);
+    expect(driven.at(-1)!.steer).toBeLessThan(-0.2); // on the route now
+    place(car, 52, 0, T.x, T.z); // 55.7 m from you: inside the band (50..60), still on the route
+    step(w, T, 0.05);
+    expect(driven.at(-1)!.steer).toBeLessThan(-0.5);
+    place(car, 44, 0, T.x, T.z); // 48.3 m: inside ROAD_FOLLOW_M less the band, so it leaves the road
+    step(w, T, 0.05);
+    expect(Math.abs(driven.at(-1)!.steer)).toBeLessThan(0.05); // straight at you
   });
 });
