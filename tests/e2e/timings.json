@@ -46,7 +46,7 @@
   "smoke.spec.js › game (index.html) › puts a rocket and sneakers on the box person with ?lab=powers, and a run bursts": 36,
   "smoke.spec.js › game (index.html) › ragdolls, the cel-shaded style, Rapier and the weapons are on for everyone, and their old lab flags are ignored": 66,
   "smoke.spec.js › game (index.html) › reaches east to Hagabanan: ?at= puts you at the motocross track's start gate, on the ground (#117)": 37,
-  "smoke.spec.js › game (index.html) › starts you on the roof of the house by Torget with ?at= (#1526)": 39,
+  "smoke.spec.js › game (index.html) › starts you on the church tower with ?at= (#1526, #225)": 39,
   "smoke.spec.js › game (index.html) › the clock keeps running through the night and past midnight, with no skip (#1677)": 33,
   "smoke.spec.js › game (index.html) › the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored": 45,
   "smoke.spec.js › game (index.html) › the garage resprays the car and paints flames on it, and its Kliv ur gets you out": 47,
