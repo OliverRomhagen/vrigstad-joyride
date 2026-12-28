@@ -21,6 +21,13 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       return 'ok';
     },
   });
+  commands.register('rc', {
+    help: 'a stand-in',
+    run: a => {
+      ran.push('rc ' + a.join(' '));
+      return 'ok';
+    },
+  });
   commands.register('macro', {
     help: 'a stand-in',
     run: a => {
@@ -174,23 +181,28 @@ describe('a lab gateway', () => {
     gateways.press();
     expect(menus[0]!.note).not.toMatch(/page loads again/);
     menus[0]!.pick(MenuKey.OK);
-    expect(ran).toEqual(['go rc']);
+    expect(ran).toEqual([]); // the notice is still open as it picks: its setup screen would be refused
+    gateways.press(); // E again before the update: no second notice over the way in
+    expect(menus).toHaveLength(1);
+    gateways.update();
+    expect(ran).toEqual(['go rc', 'rc setup']); // behind the plane, with Lillebror's screen open
     expect(store.get(SEEN_KEY)).toBe('["rc"]');
     gateways.press(); // leave: its own lines, then back beside Lillebror
     gateways.press(); // and in again, with no notice
     expect(menus).toHaveLength(1);
-    expect(ran).toEqual(['go rc', 'go rc', 'go rc']);
+    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'go rc', 'rc setup']);
   });
 
   it("tidies its mode's things away when another gateway's mode starts", () => {
     const { gateways, menus, ran, player } = setUp({}, ['rc']);
     gateways.press();
     menus[0]!.pick(MenuKey.OK);
+    gateways.update();
     expect(gateways.on).toBe('rc-stand');
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
-    expect(ran).toEqual(['go rc', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
+    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
     expect(gateways.on).toBe('hagabanan');
   });
 
@@ -203,10 +215,45 @@ describe('a lab gateway', () => {
     loaded = true;
     gateways.update();
     gateways.update();
-    expect(ran).toEqual(['go rc']);
+    expect(ran).toEqual(['go rc', 'rc setup']);
     expect(gateways.on).toBe('rc-stand');
     expect(deps.forgetPending).toHaveBeenCalledOnce();
     expect(store.get(SEEN_KEY)).toBe('["rc"]'); // its notice was said before the reload
+  });
+
+  it('waits for the lab’s code on E, when the lab is on and its notice seen', () => {
+    let loaded = false;
+    const { gateways, ran, store } = setUp({ labLoaded: () => loaded }, ['rc']);
+    store.set(SEEN_KEY, '["rc"]');
+    gateways.press();
+    expect(ran).toEqual([]); // its setup isn't there to open yet
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual(['go rc', 'rc setup']);
+  });
+
+  it('drops the way in when you walk off before the lab’s code is in', () => {
+    let loaded = false;
+    const { gateways, deps, ran, store, player } = setUp({ labLoaded: () => loaded }, ['rc']);
+    store.set(SEEN_KEY, '["rc"]');
+    gateways.press();
+    player.x += 10;
+    gateways.update();
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual([]); // not sent back to Lillebror
+    expect(gateways.on).toBeNull();
+    expect(deps.standAt).not.toHaveBeenCalled();
+  });
+
+  it('drops the way in after the reload when you walk off from where you start', () => {
+    let loaded = false;
+    const { gateways, ran, player } = setUp({ pending: 'rc-stand', labLoaded: () => loaded }, ['rc']);
+    gateways.update(); // where you start
+    player.z += 10;
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual([]);
   });
 
   it('in a room, shows only to a player who has its lab on', () => {

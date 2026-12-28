@@ -11,6 +11,15 @@ const RECORDS_VERSION = 1;
 export const RecordOrder = { HIGHER: 'higher', LOWER: 'lower' } as const;
 export type RecordOrder = (typeof RecordOrder)[keyof typeof RecordOrder];
 
+/** s past which a saved best time can't be a run's: one edited by hand, or broken. A run's total is under it by far */
+const BEST_MAX_S = 3600;
+/** Of a course's par, the share no run can beat: a saved best under it was edited, as no toy is five times as fast */
+const BEST_MIN_OF_PAR = 0.2;
+
+/** A saved best time that could be a run's on a course with par `parS`, or null: none, too fast, or over an hour. */
+export const believableTime = (s: number | null, parS: number): number | null =>
+  s !== null && Number.isFinite(s) && s >= parS * BEST_MIN_OF_PAR && s <= BEST_MAX_S ? s : null;
+
 /** What offering a result did: whether it's the new best, and whether the bests will last past this visit. */
 export interface RecordOutcome {
   isRecord: boolean;
@@ -48,11 +57,15 @@ export class RecordsStore {
     return this.bestById.get(id) ?? null;
   }
 
-  /** Offers a result for `id`, better as `order` says: kept, and saved, only when it beats the best. */
-  offer(id: string, value: number, order: RecordOrder): RecordOutcome {
+  /**
+   * Offers a result for `id`, better as `order` says: kept, and saved, only when it beats the best. A saved best that
+   * fails `couldBe` counts as none, so a value edited into the save can't hold the record for good.
+   */
+  offer(id: string, value: number, order: RecordOrder, couldBe?: (best: number) => boolean): RecordOutcome {
     this.orderById.set(id, order);
     const read = this.refresh(),
-      was = this.bestById.get(id);
+      saved = this.bestById.get(id),
+      was = saved !== undefined && couldBe && !couldBe(saved) ? undefined : saved;
     if (!Number.isFinite(value)) return { isRecord: false, best: was ?? null, kept: this.persists };
     const isRecord = was === undefined || beats(value, was, order);
     if (!isRecord) return { isRecord, best: was, kept: this.persists };

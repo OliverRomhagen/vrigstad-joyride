@@ -4,8 +4,8 @@
    The palette, fonts and sign are the site's own, in wiki.css (#440). Only the sky and the siren red are this page's: the
    village by day, where the wiki has it at nightfall, and the getaway's alarm. */
 .landing {
-  --sky-top: #34495a;
-  --sky: #8fb0c4;
+  --sky-top: #1f2c38;
+  --sky: #4f6d82; /* no lighter: the cream text on it needs 4.5:1 */
   --alarm: #e5412d;
   --dusk: #29242f; /* the sky at nightfall, where the page meets the village at its foot */
   background: var(--road);

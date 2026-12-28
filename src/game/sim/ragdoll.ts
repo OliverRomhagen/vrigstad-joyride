@@ -15,8 +15,10 @@ export const HEAD = 0,
 export const POINTS = 9;
 
 // Standing, in the person's frame (x to their right, y up, z behind them; m): the same proportions as personParts in src/game/render/models.ts.
+/** how high a standing person's head is drawn, at scale 1 (m) */
+export const STANDING_HEAD_M = 1.62;
 const POSE: readonly (readonly [number, number, number])[] = [
-  [0, 1.62, 0],
+  [0, STANDING_HEAD_M, 0],
   [-0.33, 1.42, 0],
   [0.33, 1.42, 0],
   [-0.13, 0.8, 0],

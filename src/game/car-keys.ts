@@ -21,3 +21,20 @@ export const GAME_KEY = {
   RUN: { CODES: ['ShiftLeft', 'ShiftRight'], LABEL: 'Shift' },
   VIEW: { CODES: ['KeyV'], LABEL: 'V' },
 } as const;
+/** The key the cloak vanishes with (lab powers, cloak-lab.ts): a tap, on a key of its own, so crouch keeps Z */
+export const CLOAK_KEY = { CODE: 'KeyU', LABEL: 'U' } as const;
+/**
+ * The keys you crouch with on foot, held (player.ts): Z, and Option on a Mac too. Never Ctrl, as many games have it: on
+ * Windows and Linux Ctrl+W (crouched, walking forward) closes the tab and Ctrl+Shift+W (running too) the window, which a
+ * page can't stop. Input makes Option and the keys pressed with it the game's while crouch takes it (input.ts). Not ⌘
+ * either, which would close the tab with W and leave a key let go while it is held still walking (#643 lets players choose)
+ */
+export const CROUCH_KEY = {
+  CODE: 'KeyZ',
+  /** the letter text names it by */
+  LABEL: 'Z',
+  /** a Mac's Option */
+  OPTION_CODES: ['AltLeft', 'AltRight'],
+  /** as aria-keyshortcuts names it, on a Mac too: Option on its own isn't a shortcut a button can announce */
+  ARIA: 'Z',
+} as const;
