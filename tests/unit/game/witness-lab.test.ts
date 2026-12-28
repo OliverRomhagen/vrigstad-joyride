@@ -346,6 +346,16 @@ describe('who is asked', () => {
     expect(witnessing(victim.witness)).toBe(false);
   });
 
+  it('not an arena dummy, though it faces you: it stands to be shot at', () => {
+    const dummy = person(0, -5, Math.PI),
+      w = world([dummy]);
+    dummy.fighter = {} as NonNullable<Npc['fighter']>;
+    expect(w.lab.deed(DeedKind.SHOT, true)).toBe(false);
+    expect(witnessing(dummy.witness)).toBe(false);
+    w.run(10);
+    expect(w.stars).toHaveLength(0);
+  });
+
   it('those who heard a shot in a crowd look round without casting more than 16 rays a step', () => {
     const npcs = Array.from({ length: 40 }, (_, i) =>
       person(Math.cos(i) * 30, Math.sin(i) * 30, Math.atan2(Math.cos(i), -Math.sin(i))),

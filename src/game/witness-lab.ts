@@ -283,7 +283,7 @@ export class WitnessLab {
     near.length = 0;
     nearD2.clear();
     for (const n of this.g.crowd.npcs) {
-      if (n.down || n.mad > 0) continue;
+      if (n.down || n.mad > 0 || n.fighter) continue; // an arena dummy stands to be shot at: it sees no crime
       const dx = n.x - you.x,
         dz = n.z - you.z,
         d2 = dx * dx + dz * dz;
