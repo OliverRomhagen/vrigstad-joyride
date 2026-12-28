@@ -315,7 +315,7 @@ const FLAT_LINES = ['”PANG! Dä va däcket, dä.”', '”Punka! Klart dä sku
   LIMP_SPEED = 0.35, // at this share of their speed,
   LIMP_HOP_M = 0.14, // hopping this high,
   LIMP_HOP_HZ = 2.4,
-  SPIKE_HURT_HP = 6, // what stepping on one costs you,
+  SPIKE_HURT_HP = 6, // what stepping on one costs you, or a Halmgubbe in the arena,
   SPIKE_HURT_EVERY_S = 1; // at most this often
 
 /**
@@ -2831,6 +2831,10 @@ export class Pickadoll {
       if (limping.some(l => l.npc === n)) continue;
       limping.push({ npc: n, leftS: LIMP_S, speed: n.speed });
       n.speed *= LIMP_SPEED;
+      // a fighter (the arena's Halmgubbar) also loses health to one, as you do, as the arena moves him, not his speed;
+      // the step that floors him trips him over forwards, utslagen
+      if (n.fighter && damageFighter(n.fighter, SPIKE_HURT_HP))
+        this.g.ragdolls.push(n, Math.sin(n.h), -Math.cos(n.h), FIGHTER.UTSLAGEN_THROW_MS);
     }
     if (step.walker && this.spikeHurtS <= 0) {
       this.spikeHurtS = SPIKE_HURT_EVERY_S;
