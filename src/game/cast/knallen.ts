@@ -254,7 +254,7 @@ const DRAGEN_LEGS: Pick<CastBody, 'hipY' | 'legX' | 'leg'> = {
 // from the hips to the band shirt's print: the same man by day and by night
 const DRAGEN_WAIST: BoxPart[] = [
   [0.28, 0.1, 0.18, 0, 0.57, 0, DRAGEN_JEANS],
-  [0.31, 0.05, 0.21, 0, 0.62, 0, '#2b2722'], // a studded belt, 5 mm proud of his hips all round
+  [0.31, 0.05, 0.21, 0, 0.62, 0, '#2b2722'], // a studded belt, 5 mm past the shirt's sides, not flush with them
   ...[-0.09, 0, 0.09].map((x): BoxPart => [0.025, 0.025, 0.01, x, 0.62, 0.11, '#9aa0a4']), // studs on the belt's front, not in it
   [0.3, 0.38, 0.2, 0, 0.83, 0.02, DRAGEN_SHIRT], // the band shirt,
   [0.12, 0.1, 0.01, 0, 0.85, 0.121, '#7a7c80'], // its print, washed out
