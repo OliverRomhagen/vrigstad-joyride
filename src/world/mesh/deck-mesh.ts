@@ -190,7 +190,7 @@ function rockGeometry(rock: NonNullable<JettyLook['rock']>, groundAt: (x: number
 }
 
 /** `geometry` painted all over in `colour`, for a mesh of vertex colours. */
-function painted(geometry: THREE.BufferGeometry, colour: number) {
+export function painted(geometry: THREE.BufferGeometry, colour: number) {
   const c = col(colour),
     n = geometry.getAttribute('position').count;
   geometry.setAttribute(
@@ -204,7 +204,7 @@ function painted(geometry: THREE.BufferGeometry, colour: number) {
 }
 
 /** A tube of radius r from a to b. */
-function tube(a: THREE.Vector3, b: THREE.Vector3, r: number, colour: number) {
+export function tube(a: THREE.Vector3, b: THREE.Vector3, r: number, colour: number) {
   const g = new THREE.CylinderGeometry(r, r, a.distanceTo(b), 6).translate(0, a.distanceTo(b) / 2, 0);
   g.applyQuaternion(
     new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()),
