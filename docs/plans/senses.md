@@ -54,10 +54,10 @@ visibleShare(eye, spec, target, light, clearLine): number
   someone look (alarmed, below), not a witness; your chest in view makes them one. The police's suspicion fills by the
   share, so a head over a hedge fills slowly. Whether that is the rule, or hiding means crouching, is decision 2.
 - **Roofs.** The walls stop at the eaves and nothing caps a house, so a ray from the street to someone set back on a
-  roof would pass over the near wall and through where the roof is. Each house gets a flat slab at its eave height in
-  the sight group (below); the target's base is then where it really stands, so someone at a roof's edge can be seen
-  from the street and someone set back from it can't. Until the slabs exist, today's rule stays: a target on a roof is
-  looked at from the ground under it.
+  roof would pass over the near wall and through where the roof is. Every building's roof faces are a mesh in the sight
+  world (What hides you, below): a flat roof at its walls' top, a pitched one as its two halves up to the ridge. A target
+  is looked at where it really stands, so someone at a roof's edge can be seen from the street and someone set back
+  from it can't.
 - **The viewer's own body.** A pedestrian's ray starts inside their own capsule, and a cast hits that at distance 0:
   the viewer is left out through `hittable`, as the police's own car is.
 - **In a car**, your body is parked out of the world and the target is the car, at one point: the car you sit in is
