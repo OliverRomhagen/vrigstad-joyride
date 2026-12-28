@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { KnallenCastId } from '#game/cast/knallen';
 import { CAMP, type Draugr, DraugrState, KnallenActivity, makeRoundPose } from '#game/knallen-round';
+import { showsScarf } from '#game/render/draugr-disguise';
 import { KnallenMeshes, KnallenPropName } from '#game/render/knallen-meshes';
 import '#world/three-legacy';
 
@@ -462,5 +463,34 @@ describe("Draugr's disguise at sunrise", () => {
     });
     expect(shown).toEqual([]); // no flinch, no tree left standing
     expect((scene.getObjectByName(KnallenCastId.DRAUGR) as THREE.Object3D).visible).toBe(false);
+  });
+});
+
+describe('which trees show his scarf', () => {
+  // the world's two kinds of crown (world-meshes.ts's addTrees), as one tree of `scale` and `stretch` up
+  const spruce = new THREE.ConeGeometry(3.2, 6.5, 7, 1, true).translate(0, 1.4 + 6.5 / 2, 0),
+    birch = new THREE.SphereGeometry(2.7, 7, 5).scale(1, 1.25, 1).translate(0, 6.6, 0);
+  const tree = (crownGeo: THREE.BufferGeometry, scale: number, stretch: number) => {
+    const crown = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial(), 1),
+      trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.3, 2.2), new THREE.MeshLambertMaterial(), 1),
+      m = new THREE.Matrix4().compose(
+        new THREE.Vector3(500, 3, -40),
+        new THREE.Quaternion(),
+        new THREE.Vector3(scale, scale * stretch, scale),
+      );
+    crown.setMatrixAt(0, m);
+    trunk.setMatrixAt(0, m);
+    return { crown, trunk, slot: 0, trunkR: 0.3 * scale };
+  };
+
+  it('shows it under every birch, the smallest too', () => {
+    expect(showsScarf(tree(birch, 0.7, 0.85))).toBe(true);
+    expect(showsScarf(tree(birch, 1.5, 1.15))).toBe(true);
+  });
+
+  it('hides it in a small spruce, whose wide crown starts below it, and shows it under only the tallest', () => {
+    expect(showsScarf(tree(spruce, 0.7, 1))).toBe(false); // the crown starts about 0.7 m up
+    expect(showsScarf(tree(spruce, 1.5, 1))).toBe(false); // above it, but too wide to look in under
+    expect(showsScarf(tree(spruce, 1.5, 1.15))).toBe(true);
   });
 });

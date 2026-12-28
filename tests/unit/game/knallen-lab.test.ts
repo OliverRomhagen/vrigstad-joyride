@@ -26,7 +26,7 @@ const lab = (clock: DayClock, you: { x: number; z: number } | null = null) =>
     trees: [],
     views: () => [],
     clearLine: () => true,
-    treeStanding: () => true,
+    treeCopyable: () => true,
     you: () => you,
     onFoot: () => true,
   });

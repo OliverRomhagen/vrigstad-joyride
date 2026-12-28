@@ -638,8 +638,8 @@ describe("Draugr's disguise", () => {
     expect(asked).toBeLessThan((40 / CHANGE_UNSEEN_S + 1) * 18);
   });
 
-  it('never copies a tree a car has snapped', () => {
-    const { s, looking, player } = setUp({ standing: i => i % 2 === 0 });
+  it('never copies a tree he may not: one a car has snapped, or one whose crown hides his scarf', () => {
+    const { s, looking, player } = setUp({ copyable: i => i % 2 === 0 });
     looking.now = false;
     for (let i = 0; i < 60 * 10 && s.draugr.state !== DraugrState.DISGUISED; i++) s.update(22, 8, 16, player, true, DT);
     expect(s.draugr.disguise).toBeGreaterThanOrEqual(0);

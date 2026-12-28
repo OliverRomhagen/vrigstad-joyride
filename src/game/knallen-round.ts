@@ -442,8 +442,9 @@ export interface DraugrDeps {
   seen?(x: number, z: number): boolean;
   /** whether he may stand as a tree at (x, z): off roads and paths, out of the water, clear of houses, */
   canHide?(x: number, z: number): boolean;
-  /** and whether tree `i` still stands: a tree a car snapped lies on the ground, and is no tree to copy */
-  standing?(i: number): boolean;
+  /** and whether he may copy tree `i`: one a car snapped lies on the ground, and one whose crown hides his scarf would
+   *  leave him no tell */
+  copyable?(i: number): boolean;
 }
 
 const SEE_M = 40; // he sees the player this far off, in every direction: he's the hunter (m)
@@ -790,7 +791,7 @@ export class DraugrStalker {
     const { cells, g } = this;
     if (!cells || !g.trees || Math.hypot(p.x - x, p.z - z) < HIDE_NEAREST_M) return -1;
     if (!pointInPolygon(g.woods, x, z) || inLight(x, z) || (g.canHide && !g.canHide(x, z))) return -1;
-    nearestTree(cells, g.trees, x, z, COPY_REACH_M, g.standing, _near);
+    nearestTree(cells, g.trees, x, z, COPY_REACH_M, g.copyable, _near);
     return _near.i >= 0 && _near.d >= TREE_GAP_M ? _near.i : -1;
   }
 
@@ -1017,14 +1018,14 @@ function treeCells(trees: readonly number[], woods: readonly number[]): TreeCell
   return { x0, z0, cols, rows, cells };
 }
 
-// the standing tree nearest (x, z) within `reachM`, into `out` (its index, or −1, and its distance, m); ties to the lower index
+// the copyable tree nearest (x, z) within `reachM`, into `out` (its index, or −1, and its distance, m); ties to the lower index
 function nearestTree(
   c: TreeCells,
   trees: readonly number[],
   x: number,
   z: number,
   reachM: number,
-  standing: ((i: number) => boolean) | undefined,
+  copyable: ((i: number) => boolean) | undefined,
   out: { i: number; d: number },
 ) {
   out.i = -1;
@@ -1037,7 +1038,7 @@ function nearestTree(
     for (let cx = ax; cx <= bx; cx++)
       for (const i of c.cells[cz * c.cols + cx]) {
         const d = Math.hypot(trees[i * 3] - x, trees[i * 3 + 1] - z);
-        if (d <= reachM && (d < out.d || (d === out.d && i < out.i)) && (!standing || standing(i))) {
+        if (d <= reachM && (d < out.d || (d === out.d && i < out.i)) && (!copyable || copyable(i))) {
           out.i = i;
           out.d = d;
         }
