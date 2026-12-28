@@ -5,6 +5,7 @@
 
 import { replaceSearch, withParam } from '#lab/flags';
 import { NetParam } from './connector-names';
+import { PeerReader } from './peer-reader';
 import {
   LOCAL_HOST,
   MAX_ROOM,
@@ -76,6 +77,11 @@ export class RelayRoom implements Transport {
   receive: (from: string, data: unknown) => void = () => {};
   left: (peer: string) => void = () => {};
   readonly roomLink: RoomLink;
+  // the relay holds each player to the same limits; a relay that isn't the game's may not
+  private readonly reader = new PeerReader(
+    () => performance.now(),
+    line => console.warn(line),
+  );
   // why the connection ended, once it has; and who to tell
   private lostWhy = '';
   private tellLost: ((why: string) => void) | null = null;
@@ -177,20 +183,18 @@ export class RelayRoom implements Transport {
     const m = typeof raw === 'string' ? readRelay(raw) : null;
     if (m?.news) this.news(m.news);
     else if (m && this.peers.has(m.from)) {
-      let data: unknown;
-      try {
-        data = JSON.parse(m.text);
-      } catch {
-        return;
-      }
-      this.receive(m.from, data);
+      const data = this.reader.read(m.from, m.text);
+      if (data !== undefined) this.receive(m.from, data);
     }
   }
 
   private news(n: News) {
     // a relay that isn't ours could name players without end; each costs the session a buffer and a resend
     if (n.t === RelayNews.JOIN && this.peers.size < MAX_ROOM) this.peers.add(n.id);
-    else if (n.t === RelayNews.LEAVE && this.peers.delete(n.id)) this.left(n.id);
+    else if (n.t === RelayNews.LEAVE && this.peers.delete(n.id)) {
+      this.reader.forget(n.id);
+      this.left(n.id);
+    }
   }
 
   // the others are gone with the connection: the session lets go of them, and of the cars they drove, at once
