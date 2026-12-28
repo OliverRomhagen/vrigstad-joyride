@@ -109,7 +109,7 @@ const MOVER_SAMPLE_M = 0.25;
  */
 const STAND_CLEAR_M = 0.5;
 /** a `hollow` prop's boxes that start higher than this over its foot go clear over every car: a goal's crossbar (m) */
-const FRAME_OVER_CAR_M = 2;
+const FRAME_OVER_CAR_M = 1.9;
 /** a car's middle line is looked at in this many pieces, for how near it is to a `hollow` prop's boxes */
 const FRAME_SAMPLES = 8;
 /** props are found by a grid of cells this size (m) */

@@ -1126,6 +1126,29 @@ describe('PhysicsWorld', () => {
     by.dispose();
   });
 
+  it("lets a car in under a small goal's crossbar, 2 m up", () => {
+    // as above, its crossbar's underside exactly 2 m over its foot, worked out from its boxes as rapier-lab.ts does
+    const wide = 5.2,
+      goal: PropSpec = {
+        ...mailbox(10, 0),
+        rotationY: -Math.PI / 2,
+        widthM: wide,
+        depthM: 1.5,
+        heightM: 2.1,
+        hollow: true,
+        parts: [{ x: 0, y: 2.05 - 2.1 / 2, z: 0.7, hx: wide / 2, hy: 0.05, hz: 0.05, massKg: 40 }],
+      };
+    const w = world(flat, [goal]),
+      c = car(0);
+    while (c.x < 8.2) {
+      c.x += 6 * STEP_S;
+      w.follow([c], null, c, null);
+      w.step();
+    }
+    expect(w.loosened).toEqual([]);
+    w.dispose();
+  });
+
   it("gives a prop more boxes on the same body, turned with it: a lamp's arm", () => {
     // a 6 m pole at (10, 0) facing +x (rotationY π/2), with a 1.2 m arm at the top reaching towards +x
     const lamp: PropSpec = {
