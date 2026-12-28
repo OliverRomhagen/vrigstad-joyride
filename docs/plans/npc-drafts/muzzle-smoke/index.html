@@ -552,9 +552,11 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const clock = new THREE.Clock();
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(0.05, clock.getDelta()) * (slow ? 0.2 : 1);
+const timer = new THREE.Timer(); // Clock is deprecated (docs/threejs.md)
+timer.connect(document);
+renderer.setAnimationLoop(nowMs => {
+  timer.update(nowMs);
+  const dt = Math.min(0.05, timer.getDelta()) * (slow ? 0.2 : 1);
   // walking: WASD as you look, or the sway's strafe and turn, which is where the smoke met the gun
   let fx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const fz = (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0);
