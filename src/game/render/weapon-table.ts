@@ -3,18 +3,19 @@
 // Rendering only: reads what you own.
 import * as THREE from 'three';
 import type { Pickup } from '#game/sim/pickups';
-import { PAVILION } from '#game/sim/shooting-range';
+import { PAVILION, RANGE_YAW } from '#game/sim/shooting-range';
 import type { WeaponId } from '#game/sim/shots';
 import type { GunsInHand } from './gun-models';
 import { INK_FLAG } from './ink-flag';
 
 /**
- * from the hand's frame (barrel down −y, top towards −z, its right +x) to lying on its right side, barrel north and top
- * east, or on its left, top west: a gun lies on the side that sticks out less, so it never rests on its glass
+ * from the hand's frame (barrel down −y, top towards −z, its right +x) to lying on its right side, barrel down the lanes
+ * and top across them, or on its left, top the other way (the table turns it with the range): a gun lies on the side
+ * that sticks out less, so it never rests on its glass
  */
 const ON_ITS_RIGHT = new THREE.Matrix4().set(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1),
   ON_ITS_LEFT = new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
-/** each lies aslant, barrel north-west into the pavilion and grip towards you: so a long gun fits the bench's depth (rad) */
+/** each lies aslant, barrel aslant into the pavilion and grip towards you: so a long gun fits the bench's depth (rad) */
 const LIE_YAW_RAD = Math.PI / 3;
 /** how near the table its guns are first built, one a frame (m): their models are shared with the hand's */
 const BUILD_NEAR_M = 150;
@@ -48,7 +49,7 @@ export class WeaponTable {
       own = new THREE.Box3().setFromObject(look.model, true); // in the hand's frame, before it is laid down
     look.model.quaternion.setFromRotationMatrix(own.max.x > -own.min.x ? ON_ITS_LEFT : ON_ITS_RIGHT);
     mesh.add(look.model);
-    mesh.rotation.y = LIE_YAW_RAD;
+    mesh.rotation.y = RANGE_YAW + LIE_YAW_RAD; // aslant on the bench, which runs along the firing line
     mesh.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(mesh, true);
     mesh.position.set(

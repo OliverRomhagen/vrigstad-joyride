@@ -36,13 +36,14 @@ const TILT_RAD_PER_PX = 0.006,
 const GUN_ABOVE_M = 0.26;
 /**
  * the close-up camera: the half of the bench it keeps in view across and up (m), a little more round it, how far it
- * looks down (rad), and how far east of the gun it looks (m), so the gun sits left of the screen's plates on the right
+ * looks down (rad), and how far along the bench from the gun it looks (m), so the gun sits left of the screen's plates
+ * on the right
  */
 const VIEW_HALF_W_M = 1.2,
   VIEW_HALF_H_M = 0.55,
   VIEW_MARGIN = 1.1,
   VIEW_PITCH_RAD = 0.15,
-  VIEW_EAST_M = 0.3,
+  VIEW_ALONG_M = 0.3,
   // on a screen taller than wide the screen's plates take its lower half: the gun is drawn this share of the screen's
   // height above its middle, in the band between the tabs and the parts
   VIEW_UP_SHARE_PORTRAIT = 0.17,
@@ -50,13 +51,13 @@ const VIEW_HALF_W_M = 1.2,
   VIEW_HALF_W_PORTRAIT_M = 0.6;
 
 /**
- * the bench's lamp: a point light over the gun and towards you (m from the gun's middle: up, south), its intensity at
- * night (candela: about the sun's light on the gun from this near), the share of that it keeps by day, when the sun
- * lights the gun too but the pavilion's roof and wall shade it, and how far it reaches (m): the gun and the parts off it,
- * not you where the bench stands you, about 1.9 m off
+ * the bench's lamp: a point light over the gun and towards you (m from the gun's middle: up, and out from the bench),
+ * its intensity at night (candela: about the sun's light on the gun from this near), the share of that it keeps by
+ * day, when the sun lights the gun too but the pavilion's roof and wall shade it, and how far it reaches (m): the gun
+ * and the parts off it, not you where the bench stands you, about 1.9 m off
  */
 const LAMP_UP_M = 0.5,
-  LAMP_SOUTH_M = 0.6,
+  LAMP_FORWARD_M = 0.6,
   LAMP_CD = 0.7 * LEGACY_LIGHT,
   LAMP_DAY_SHARE = 0.35,
   LAMP_REACH_M = 2;
@@ -98,6 +99,7 @@ const easeOutBack = (t: number) => 1 + (OVERSHOOT + 1) * (t - 1) ** 3 + OVERSHOO
 const easeIn = (t: number) => t * t;
 
 export class GunBenchView {
+  private readonly site = new THREE.Group(); // the bench where it stands, turned with the range: its +x along it, +z out
   private readonly pivot = new THREE.Group(); // where the gun stands over the vise: a drag tips it about the bench's line
   private readonly gun = new THREE.Group(); // the gun in the vise, in the workshop's frame turned onto the bench
   private turnRad = 0; // how far a drag has turned the gun round from facing along the bench
@@ -106,7 +108,6 @@ export class GunBenchView {
   private readonly modelsByBuild = new Map<string, Partial<Record<GunSlot, SlotModel>>>(); // by weapon and build, oldest first
   private shown: ViseBuild | null = null; // the build drawn, compared by object
   private last: GunBuild | null = null; // the last whole build in the vise: what a part off the gun is drawn as
-  private readonly centre = new THREE.Vector3();
   private readonly lamp = new THREE.PointLight(col(0xfff1d6), 0, LAMP_REACH_M); // over the bench, in the scene while you're near it
 
   constructor(
@@ -115,20 +116,22 @@ export class GunBenchView {
     private readonly calm: () => boolean, // reduced motion asked for: a part is on or off at once
     private readonly dark: () => number, // how dark it is, 0 by day … 1 at night (lightLevel's)
   ) {
+    this.site.position.set(GUN_BENCH.x, groundY, GUN_BENCH.z);
+    this.site.rotation.y = GUN_BENCH.yaw;
+    scene.add(this.site);
     const bench = new THREE.Mesh(mergeGeo(benchParts()), paintMat);
-    bench.position.set(GUN_BENCH.x, groundY, GUN_BENCH.z);
     bench.userData[INK_FLAG] = true;
-    scene.add(bench);
-    // muzzle (the workshop's -z) east along the bench, its top up, its right side (+x) south, towards you
+    this.site.add(bench);
+    // muzzle (the workshop's -z) along the bench (its +x), its top up, its right side (+x) out of it, towards you
     this.gun.rotation.y = -Math.PI / 2;
-    this.pivot.position.set(GUN_BENCH.x, groundY + GUN_BENCH.topM + GUN_ABOVE_M, GUN_BENCH.z);
+    this.pivot.position.set(0, GUN_BENCH.topM + GUN_ABOVE_M, 0);
     this.gun.userData[INK_FLAG] = true;
     this.pivot.visible = false;
     this.pivot.add(this.gun);
-    scene.add(this.pivot);
-    this.centre.copy(this.pivot.position);
+    this.site.add(this.pivot);
+    this.site.updateMatrixWorld(true);
     this.lamp.name = 'gun-bench-lamp';
-    this.lamp.position.set(this.centre.x, this.centre.y + LAMP_UP_M, this.centre.z + LAMP_SOUTH_M);
+    this.site.localToWorld(this.lamp.position.set(0, this.pivot.position.y + LAMP_UP_M, LAMP_FORWARD_M));
     for (const slot of ORDER) {
       const group = new THREE.Group();
       this.gun.add(group);
@@ -207,11 +210,14 @@ export class GunBenchView {
       // upright, the screen's plates are under the gun, not beside it: fit the gun with its parts out, not the bench
       halfW = portrait ? VIEW_HALF_W_PORTRAIT_M : VIEW_HALF_W_M,
       d = Math.max(halfW / Math.tan(halfH), VIEW_HALF_H_M / Math.tan(halfV)) * VIEW_MARGIN,
-      c = this.centre;
-    // south of it, out of the pavilion's back wall, a little above, looking a little down
+      y = this.pivot.position.y; // the gun's middle, in the bench's frame
+    // out from it, away from the pavilion's back wall, a little above, looking a little down: in the bench's frame, then
+    // turned with it into the world
     const up = portrait ? 2 * VIEW_UP_SHARE_PORTRAIT * d * Math.tan(halfV) : 0;
-    _look.set(c.x + (portrait ? 0 : VIEW_EAST_M), c.y - up, c.z);
-    camera.position.set(_look.x, _look.y + Math.sin(VIEW_PITCH_RAD) * d, c.z + Math.cos(VIEW_PITCH_RAD) * d);
+    _look.set(portrait ? 0 : VIEW_ALONG_M, y - up, 0);
+    camera.position.set(_look.x, _look.y + Math.sin(VIEW_PITCH_RAD) * d, Math.cos(VIEW_PITCH_RAD) * d);
+    this.site.localToWorld(_look);
+    this.site.localToWorld(camera.position);
     camera.lookAt(_look);
   }
 
