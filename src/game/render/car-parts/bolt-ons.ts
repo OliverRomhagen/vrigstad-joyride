@@ -108,6 +108,9 @@ export const builtCount = () => built.size;
 
 type Fitted = { id: string; key: string; group: THREE.Group; paint: THREE.Material; unlamp: (() => void)[] };
 
+const _seat = new THREE.Matrix4(),
+  _tip = new THREE.Matrix4();
+
 /** The colour of the car's paint as it is, read off its first painted panel, for a part fitted before the car is painted. */
 function bodyColour(body: THREE.Object3D, into: THREE.Color) {
   body.traverse(node => {
@@ -164,10 +167,14 @@ export function boltOnDrawer(designs: Readonly<Record<string, BoltOnDesigner>>):
         group.add(mesh);
         if (material === BoltOnMaterial.LENS && entry.lampGroup) unlamp.push(target.lamp(mesh, entry.lampGroup));
       }
-      // the seat is in the car's frame, which is the body node's at rest (every model's rests at the origin, assets.test.ts): not its
-      // pose now, which BodyMotion drops, rolls and pitches on the springs, or a part fitted on a lowered car floats once it is raised
-      group.position.set(entry.seat.x, entry.seat.y, entry.seat.z);
-      group.rotation.set(entry.seat.rotX, 0, 0);
+      // the seat is in the car's frame, the group in the body's: they differ only if the model's body node is moved
+      body.updateMatrix();
+      _seat
+        .copy(body.matrix)
+        .invert()
+        .multiply(_tip.makeTranslation(entry.seat.x, entry.seat.y, entry.seat.z))
+        .multiply(_tip.makeRotationX(entry.seat.rotX))
+        .decompose(group.position, group.quaternion, group.scale);
       group.name = `bolt_on_${id}`;
       body.add(group);
       fitted.set(target.root, { id: id!, key, group, paint, unlamp });

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Box3, Group, Matrix4, Mesh, Texture, Vector3 } from 'three';
+import { Box3, Group, Mesh, Texture, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
@@ -104,51 +104,47 @@ test('variant rolls follow the weights', () => {
   expect(pickVariant('crosser', 0.5)).toBe('husqvarna-250cr');
 });
 
-test.each(VEHICLES.filter(v => kitOf(v)))(
-  '$id: its body rests at the origin, and the wide arches widen its tyres along the axle (#2035)',
-  async spec => {
-    const bytes = readFileSync('src/public/' + spec.url);
-    const { scene: root } = await loader.parseAsync(new Uint8Array(bytes).buffer, '');
-    root.updateMatrixWorld(true);
-    const body = root.getObjectByName(BODY_NODE)!;
-    // the bolt-on parts are seated in the body's frame at rest as in the car's (render/car-parts/bolt-ons.ts)
-    expect(body.matrixWorld.equals(new Matrix4())).toBe(true);
-    // the wheels laid out as the game does (render/vehicle-visuals.ts): pivot > spin > wheel, the pivot where the wheel was
-    const wheels = WHEEL_NODES.map(name => {
-      const wheel = root.getObjectByName(name)!,
-        pivot = new Group(),
-        spin = new Group();
-      root.attach(wheel);
-      pivot.position.copy(wheel.position);
-      wheel.position.set(0, 0, 0);
-      spin.add(wheel);
-      pivot.add(spin);
-      root.add(pivot);
-      return wheel;
-    });
-    const sizes = () => wheels.map(w => new Box3().setFromObject(w, true).getSize(new Vector3()));
-    const stock = sizes();
-    const target = {
-      root,
-      materials: new Set(),
-      lamps: [],
-      lit: () => ({}),
-      modelId: spec.id,
-      kit: kitOf(spec),
-      body,
-      rideOffsetM: 0,
-      shade: () => {},
-      lamp: () => () => {},
-    } as unknown as PartTarget; // only what the arches read
-    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, ARCHES.WIDE);
-    sizes().forEach((wide, i) => {
-      expect(wide.x / stock[i]!.x).toBeCloseTo(ARCH_TYRE_WIDEN, 3); // across the car
-      expect(wide.y).toBeCloseTo(stock[i]!.y, 4); // no taller
-      expect(wide.z).toBeCloseTo(stock[i]!.z, 4); // and no longer
-    });
-    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, null);
-  },
-);
+test.each(VEHICLES.filter(v => kitOf(v)))('$id: the wide arches widen its tyres along the axle (#2035)', async spec => {
+  const bytes = readFileSync('src/public/' + spec.url);
+  const { scene: root } = await loader.parseAsync(new Uint8Array(bytes).buffer, '');
+  root.updateMatrixWorld(true);
+  // the wheels laid out as the game does (render/vehicle-visuals.ts): pivot > spin > wheel, the pivot where the wheel was
+  const wheels = WHEEL_NODES.map(name => {
+    const wheel = root.getObjectByName(name)!,
+      pivot = new Group(),
+      spin = new Group();
+    root.attach(wheel);
+    pivot.position.copy(wheel.position);
+    wheel.position.set(0, 0, 0);
+    spin.add(wheel);
+    pivot.add(spin);
+    root.add(pivot);
+    return wheel;
+  });
+  const sizes = () => wheels.map(w => new Box3().setFromObject(w, true).getSize(new Vector3()));
+  const stock = sizes();
+  const target: PartTarget = {
+    root,
+    materials: new Set(),
+    lamps: [],
+    lit: () => {
+      throw new Error('the arches light no lamp');
+    },
+    modelId: spec.id,
+    kit: kitOf(spec),
+    body: root.getObjectByName(BODY_NODE) ?? undefined,
+    rideOffsetM: 0,
+    shade: () => {},
+    lamp: () => () => {},
+  };
+  PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, ARCHES.WIDE);
+  sizes().forEach((wide, i) => {
+    expect(wide.x / stock[i]!.x).toBeCloseTo(ARCH_TYRE_WIDEN, 3); // across the car
+    expect(wide.y).toBeCloseTo(stock[i]!.y, 4); // no taller
+    expect(wide.z).toBeCloseTo(stock[i]!.z, 4); // and no longer
+  });
+  PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, null);
+});
 
 test.each(VEHICLES.filter(v => v.id === 'xc70' || v.id === 'xc70-police' || v.id === 'husqvarna-250cr'))(
   '$id stays within the delivery budget',

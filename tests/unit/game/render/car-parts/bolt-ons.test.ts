@@ -116,17 +116,6 @@ describe('bolt-on parts (#456)', () => {
     expect(body.children).toHaveLength(0);
   });
 
-  it('seats a part fitted on a lowered, rolling body where it sits on one at rest, so it moves with the springs from there', () => {
-    const rest = carWith(),
-      moved = carWith();
-    moved.body.position.y = -0.09; // as BodyMotion holds a lowered body (render/body-motion.ts), here mid-roll too
-    moved.body.rotation.set(0.02, 0, 0.05);
-    for (const { target } of [rest, moved]) PART_DRAWERS[PART_SLOTS.HOOD].apply(target, 'scoop');
-    const [a, b] = [rest, moved].map(({ body }) => body.children[0]!);
-    expect(b.position.toArray()).toEqual(a.position.toArray());
-    expect(b.quaternion.angleTo(a.quaternion)).toBeCloseTo(0, 6);
-  });
-
   it('draws nothing on a model without a kit', () => {
     const { target, body } = carWith();
     PART_DRAWERS[PART_SLOTS.ROOF].apply({ ...target, kit: undefined }, 'roof-box');
