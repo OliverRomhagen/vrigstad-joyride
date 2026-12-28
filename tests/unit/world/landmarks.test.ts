@@ -9,6 +9,7 @@ import {
   FOUNDRY,
   GRILL_KIOSK,
   LANDMARKS,
+  type LandmarkMass,
   landmarkPoint,
   landmarkRoofAt,
   landmarkSolids,
@@ -18,6 +19,8 @@ import {
   lanternLamps,
   massRoofAt,
   RoofKind,
+  SCHOOL,
+  TORGET_8,
   withLandmarks,
   withoutBareLandmarks,
 } from '#world/landmarks';
@@ -70,6 +73,32 @@ describe('the landmarks on the map', () => {
         expect(gap, `building ${i}, corner ${k / 2}`).toBeLessThan(0.75);
       }
     }
+  });
+
+  it('are stopped at: no wall drawn outside what you walk into', () => {
+    const outlines = [...world.b.map(b => b.p), ...landmarkSolids()],
+      // these are drawn to their outlines, inside the box that their roof goes by
+      cut: LandmarkMass[] = [TORGET_8.masses.corner, SCHOOL.masses.entrance, SCHOOL.masses.hall];
+    for (const [i, l] of byBuilding)
+      for (const [name, m] of Object.entries(l.masses)) {
+        if (cut.includes(m)) continue;
+        for (const [u, v] of [
+          ...[0, 0.25, 0.5, 0.75, 1].flatMap(t => [m.v0, m.v1].map(v => [m.u0 + t * (m.u1 - m.u0), v])),
+          ...[0.25, 0.5, 0.75].flatMap(t => [m.u0, m.u1].map(u => [u, m.v0 + t * (m.v1 - m.v0)])),
+        ]) {
+          const { x, z } = landmarkPoint(l, u, v),
+            outM = Math.min(
+              ...outlines.map(p => {
+                if (pointInPolygon(p, x, z)) return 0;
+                let d = Infinity;
+                for (let j = 0, k = p.length - 2; j < p.length; k = j, j += 2)
+                  d = Math.min(d, segmentDistance(x, z, p[k], p[k + 1], p[j], p[j + 1]));
+                return d;
+              }),
+            );
+          expect(outM, `building ${i}, ${name} at ${u.toFixed(1)}, ${v.toFixed(1)}`).toBeLessThan(0.45);
+        }
+      }
   });
 
   it('have a roof to stand on at every corner', () => {

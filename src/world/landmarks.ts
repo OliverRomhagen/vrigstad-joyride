@@ -171,6 +171,9 @@ export const TORGET_9_TABLES = [
   { u: -1.9, v: 11, r: 1.2 },
 ];
 
+/** The deck round the inn's pool, from its low end 0.5 m over the courtyard: too high to step up on. */
+export const INN_POOL = { u0: -21, u1: -9.5, v0: -30, v1: -18 };
+
 /**
  * The inn: the big house with the steep roof is the block by the church's car park, its veranda to the north and its
  * balcony to the east; the rest are the hotel's low wings.
@@ -195,6 +198,13 @@ export const INN = landmark({
     neck: box(-3.6, 0, 0, 5, 2.4),
     south: box(-10.4, 6.2, 4.5, 60.9, 2.8, GABLE, 3.4),
   },
+  outline: [
+    18.2, 0.2, 0, 0.2, 0, 4.5, 6.2, 4.5, 6.2, 60.9, -10.4, 60.9, -10.4, 4.5, -3.6, 4.5, -3.6, 0.2, -24.3, 0.2, -24.3,
+    -15.6, -2.5, -15.6, -2.5, -31.9, -10, -31.9, -10, -39.5, -18, -39.5, -18, -55.6, -5.2, -55.6, -5.2, -61.1, 5.9,
+    -61.1, 5.9, -55.6, 15, -55.6, 15, -41.9, 27.7, -41.9, 27.7, -56.5, 31.9, -56.5, 31.9, -60.4, 46.1, -60.4, 46.1,
+    -56.5, 47.3, -56.5, 47.3, -48.7, 50.2, -48.7, 50.2, -38, 47.3, -38, 47.3, -30.1, 30.4, -30.1, 30.4, -37.2, 13.6,
+    -37.2, 13.6, -15.6, 18.2, -15.6,
+  ],
   grounds: [
     // the terrace towards the church, out to the car park, and the way round to the veranda
     { sf: Surface.PAVING, p: rect(47, 55.5, -59, -30) },
@@ -202,7 +212,7 @@ export const INN = landmark({
     { sf: Surface.PAVING, p: rect(-23.5, -2.6, -31.5, -15.8) },
     { sf: Surface.PAVING, p: rect(13.8, 21, -37, -15) },
   ],
-  solids: INN_TABLES.map(round),
+  solids: [...INN_TABLES.map(round), rect(INN_POOL.u0, INN_POOL.u1, INN_POOL.v0, INN_POOL.v1)],
 });
 
 export const TORGET_3_WALL = [
@@ -238,6 +248,8 @@ export const TORGET_1 = landmark({
   grounds: [{ sf: Surface.PAVING, p: rect(-2.6, 22, 11.4, 16.6) }],
 });
 
+/** the shed for the supermarket's trolleys, by its entrance */
+export const TROLLEY_SHED = { u0: -28.2, u1: -25.4, v0: 15.9, v1: 18 };
 /** Torget 5, the supermarket: an old two-storey corner house, the entrance built on to its south, and the store behind. */
 export const TORGET_5 = landmark({
   at: [{ x: 54, z: 44.5 }],
@@ -252,6 +264,7 @@ export const TORGET_5 = landmark({
     stock: box(-0.5, 7.1, 0, 10.2, 3.4),
   },
   grounds: [{ sf: Surface.PAVING, p: [-41.6, -14.5, -38.7, -14.5, -38.7, 15, -24, 15, -24, 18.6, -42, 18.6] }],
+  solids: [rect(TROLLEY_SHED.u0, TROLLEY_SHED.u1, TROLLEY_SHED.v0, TROLLEY_SHED.v1)],
 });
 
 /** Torget 8, the brick corner house with the pizzeria. */
@@ -265,6 +278,8 @@ export const TORGET_8 = landmark({
     corner: box(-11, 7.1, -28.5, -15, 6.2, HIP, 2.2),
     wing: box(-11, 0, -26, 0.1, 6.2, HIP, 1.8),
   },
+  // its corner to the crossing is cut off, with a door in it
+  outline: [0, 0.1, 0, -15, 7.1, -15, 7.1, -28.5, -8.5, -28.5, -11, -26, -11, 0.1],
   grounds: [{ sf: Surface.PAVING, p: [-15.6, 0, -10.8, 0, -10.8, -28.3, 7, -28.3, 7, -32.6, -15.6, -32.6] }],
   // the planned signs all hang on the wall to the street: the pizzeria is round the corner, across from the supermarket
   signs: [
@@ -372,6 +387,7 @@ export const MILL_STORE = landmark({
   angle: 0.2834,
   main: 'shed',
   masses: { shed: box(0, 70.1, -18.2, 0, 4.8, GABLE, 2) },
+  outline: rect(0, 70.1, -18.2, 0),
 });
 export const MILL_PLANER = landmark({
   at: [{ x: 820, z: 185 }],
@@ -455,11 +471,17 @@ export const SCHOOL = landmark({
     entrance: box(9.4, 20, 23.8, 42.3, 5.2),
     hall: box(16.7, 59.1, 16.2, 48.4, 3.6),
   },
+  // the entrance's doors stand back under its canopy
+  outline: [
+    0, 0, 0, 37.8, 12.1, 37.8, 12.1, 39.5, 19.8, 39.5, 19.8, 39.9, 28.6, 48.4, 32.2, 41.3, 39.2, 44.3, 47.9, 43.3, 55.6,
+    38.5, 57.6, 34.8, 59.1, 27.3, 58.9, 16.2, 16.8, 16.7, 16.8, 23.8, 12.1, 23.8, 12.1, 5, 37.5, 5, 37.5, -6.5, 11.3,
+    -6.5, 11.3, 0,
+  ],
   grounds: [
     { sf: Surface.ASPHALT, p: [12.2, 5.1, 37.6, 5.1, 37.6, -3, 82, -3, 82, 30, 59.4, 30, 59, 16.1, 12.2, 16.6] },
     // the ball court, and the path from the street to the entrance
     { sf: Surface.GRAVEL, p: rect(63, 82, 31, 45) },
-    { sf: Surface.PAVING, p: [11.5, 42.4, 19.5, 40.4, 17.6, 45, 16.6, 52, 13.6, 52, 13.4, 45] },
+    { sf: Surface.PAVING, p: [11.5, 39.4, 19.9, 39.4, 17.6, 45, 16.6, 52, 13.6, 52, 13.4, 45] },
   ],
   solids: [...SCHOOL_TABLES.map(round), round(SCHOOL_SLIDE), ...SCHOOL_HOOPS.map(h => round({ ...h, r: 0.15 }))],
   signs: [
@@ -623,6 +645,10 @@ export const SIGN_WORKS = landmark({
     office: box(12.7, 35.9, -9.4, 0.4, 3.1),
     fans: box(30, 38, 25, 32, 8.2),
   },
+  outline: [
+    0, 0, 12.7, 0, 12.7, -9.4, 35.9, -9.4, 35.9, 0, 60.9, 0, 60.9, 33.4, 44.2, 33.4, 44.2, 43.7, 26.5, 43.7, 26.5, 48,
+    0, 48,
+  ],
   grounds: [{ sf: Surface.ASPHALT, p: rect(-16, -1.8, -4, 49) }],
   signs: [
     {

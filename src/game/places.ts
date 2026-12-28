@@ -30,13 +30,13 @@ export const SAFEHOUSES: readonly (readonly [name: string, x: number, z: number]
   ['Backgränd', 91.7, 631.3],
 ];
 const GRILL = GRILL_KIOSK.masses.hall;
+const KIOSK_HATCH_V = 5.1; // the hatch's middle along Torggrillen's front, in the house's frame (m)
 /**
  * The kiosk on Torget, in Torggrillen: its hatch is in the house's front, `hatchV` along it in the house's frame. (x, z)
  * is the middle of the house behind the hatch, `d` how deep the house is (m) and `turnRad` which way the hatch faces, as
  * a mesh's rotation.y: 0 is +z. Everything at the kiosk stands on the line through the hatch, `outM` from that middle
  * (kioskPoint): the front wall at d / 2, the back wall at -d / 2, and the counter's ring at `counterOutM`.
  */
-const KIOSK_HATCH_V = 5.1; // the hatch's middle along Torggrillen's front, in the house's frame (m)
 export const KIOSK = {
   ...landmarkPoint(GRILL_KIOSK, GRILL.u1 / 2, KIOSK_HATCH_V),
   hatchV: KIOSK_HATCH_V,
