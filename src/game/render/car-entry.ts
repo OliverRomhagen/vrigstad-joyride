@@ -21,7 +21,7 @@ import {
 import { col } from '#world/three-legacy';
 import type { RenderedCar } from './car-meshes';
 import { type Cabin, eyeIn } from './cockpit';
-import { cutDoor, type DoorCut } from './door-cut';
+import { cutDoor, type DoorCut, reachesDoor } from './door-cut';
 import type { Person } from './models';
 import { type BodyPose, bodyPose, copyPose, readPose } from './pose-blend';
 import { DoorKind, type DoorOutline, isPaintedPanel } from './vehicle-registry';
@@ -143,6 +143,8 @@ export interface CarEntryDeps {
   fitKey(c: RenderedCar, body: THREE.Object3D): string;
   /** The outline of its shown model's own door, or null for a simple car or a model without one: then the slab swings. */
   outline(c: RenderedCar): DoorOutline | null;
+  /** The car E would get you into, on foot, else null: its door is cut while you walk up, not on the frame you press E. */
+  near(): RenderedCar | null;
   /** While the camera is, or is about to be, in the driver's seat (cockpit.ts): then nothing is drawn, as before. */
   driverView(): boolean;
   /** Reduced motion: the door still swings, but the body doesn't climb; it is in, or out, at once. */
@@ -181,6 +183,7 @@ export class CarEntry {
   private readonly lining = new THREE.MeshLambertMaterial({ color: col(DOOR_CARD), side: THREE.BackSide }); // the shell from inside
   private readonly seats = new THREE.MeshLambertMaterial({ color: col(CABIN_SEAT) });
   private readonly cuts = new WeakMap<THREE.BufferGeometry, KeptCut[]>();
+  private readonly prepared = new WeakSet<THREE.Object3D>(); // bodies whose every mesh has its cut kept
   private readonly opened: OpenMesh[] = []; // the car's meshes with the door cut out, while it swings
   private readonly doorMeshes: THREE.Mesh[] = []; // the door's parts, and the shell's lining, made for this climb
   private readonly stand = bodyPose(); // where you stand on foot: before getting in, or where the game stood you getting out
@@ -200,6 +203,7 @@ export class CarEntry {
     const c = this.g.driven(),
       m = this.g.person();
     if (c !== this.driving) this.switchTo(c, m);
+    if (!this.mode && !c) this.prepare(this.g.near());
     if (!this.mode) return;
     this.t += dt;
     const car = this.car!,
@@ -251,7 +255,7 @@ export class CarEntry {
     _toBody.copy(body.matrixWorld).invert();
     const crossed: { mesh: THREE.Mesh; cut: DoorCut }[] = [];
     body.traverseVisible(o => {
-      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || o instanceof THREE.SkinnedMesh) return;
+      if (!isCuttable(o)) return;
       const cut = this.cutOf(o.geometry, _toCar.multiplyMatrices(_toBody, o.matrixWorld), outline);
       if (cut) crossed.push({ mesh: o, cut });
     });
@@ -295,20 +299,52 @@ export class CarEntry {
     this.door?.cabin?.removeFromParent();
   }
 
+  // cuts the meshes of the car you are about to get into, one the door crosses a frame, so no frame does them all; the
+  // climb then finds them kept. One whose box misses the door is settled at once, without a frame of its own
+  private prepare(c: RenderedCar | null) {
+    if (!c || this.g.driverView()) return;
+    const body = this.g.body(c),
+      outline = this.g.outline(c);
+    if (!outline || this.prepared.has(body)) return;
+    body.updateWorldMatrix(true, true);
+    _toBody.copy(body.matrixWorld).invert();
+    let cutNow = false,
+      left = false; // a mesh the door crosses, for a later frame
+    body.traverseVisible(o => {
+      if (!isCuttable(o)) return;
+      _toCar.multiplyMatrices(_toBody, o.matrixWorld);
+      if (this.knownCut(o.geometry, _toCar, outline)) return;
+      const reaches = reachesDoor(o.geometry, _toCar, outline);
+      if (cutNow && reaches) left = true;
+      else this.cutOf(o.geometry, _toCar, outline);
+      cutNow ||= reaches;
+    });
+    if (!left) this.prepared.add(body); // a part fitted later (a decal, a respray) is cut when you climb in
+  }
+
+  private knownCut(geometry: THREE.BufferGeometry, toCar: THREE.Matrix4, outline: DoorOutline) {
+    return this.cuts.get(geometry)?.find(k => k.outline === outline && samePlace(k.toCar, toCar));
+  }
+
   private cutOf(geometry: THREE.BufferGeometry, toCar: THREE.Matrix4, outline: DoorOutline) {
-    const kept = this.cuts.get(geometry) ?? [];
-    this.cuts.set(geometry, kept);
-    const known = kept.find(k => k.outline === outline && samePlace(k.toCar, toCar));
+    const known = this.knownCut(geometry, toCar, outline);
     if (known) return known.cut;
-    const cut = cutDoor(geometry, toCar, outline);
-    kept.push({ toCar: toCar.clone(), outline, cut });
-    // a decal's or a taken-off part's halves go with it
-    if (cut)
-      geometry.addEventListener('dispose', () => {
-        cut.door.dispose();
-        cut.rest.dispose();
+    const kept = this.cuts.get(geometry) ?? [],
+      cut = cutDoor(geometry, toCar, outline);
+    this.cuts.set(geometry, kept);
+    // a decal's or a taken-off part's halves go with it: one listener a geometry, added with its first cut
+    if (cut && !kept.some(k => k.cut)) {
+      const dispose = () => {
+        geometry.removeEventListener('dispose', dispose);
+        for (const k of kept) {
+          k.cut?.door.dispose();
+          k.cut?.rest.dispose();
+        }
         this.cuts.delete(geometry);
-      });
+      };
+      geometry.addEventListener('dispose', dispose);
+    }
+    kept.push({ toCar: toCar.clone(), outline, cut });
     return cut;
   }
 
@@ -434,6 +470,10 @@ export class CarEntry {
     if (out) for (const limb of [...m.legs, ...(m.arms ?? [])]) limb.scale.y = 1; // the walk sets the right arm's own
   }
 }
+
+// a mesh of the car's that the door may cut: not an instanced or a skinned one, which draw elsewhere than their geometry
+const isCuttable = (o: THREE.Object3D): o is THREE.Mesh =>
+  o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && !(o instanceof THREE.SkinnedMesh);
 
 // whether two meshes hang in the same place in the car, but for the rounding of a car turned in the world
 const samePlace = (a: THREE.Matrix4, b: THREE.Matrix4) =>

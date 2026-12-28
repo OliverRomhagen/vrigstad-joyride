@@ -96,12 +96,17 @@ describe.each(VEHICLES.filter(v => 'door' in v))('the $id’s door', spec => {
     const o: DoorOutline = spec.door,
       cut: string[] = [],
       box = new THREE.Box3();
-    scene.traverse(node => {
+    // only what hangs under the body is cut in the game (vehicle-visuals.ts puts it alone on the springs)
+    scene.getObjectByName(BODY_NODE)!.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
       const halves = cutDoor(node.geometry, node.matrixWorld, o);
       if (!halves) return;
       cut.push(node.name);
       expect(area(halves.door) + area(halves.rest)).toBeCloseTo(area(node.geometry), 2);
+      for (const [name, a] of Object.entries((node.geometry as THREE.BufferGeometry).attributes)) {
+        expect(halves.rest.attributes[name]!.array.constructor).toBe(a.array.constructor);
+        expect(halves.rest.attributes[name]!.normalized).toBe(a.normalized);
+      }
       halves.door.computeBoundingBox();
       box.union(halves.door.boundingBox!.clone().applyMatrix4(node.matrixWorld));
     });

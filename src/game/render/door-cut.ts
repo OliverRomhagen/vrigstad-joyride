@@ -53,21 +53,27 @@ function split(poly: Corner[], [x, y, z, d]: Cut): [kept: Corner[], off: Corner[
   return [kept, off];
 }
 
-/** Splits `src` along the driver's door, or null when none of it is in the door. `toCar` takes it to the car's frame. */
-export function cutDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: DoorOutline): DoorCut | null {
-  if (!src.attributes.position) return null;
+/**
+ * Whether `src`'s box, in the car's frame (`toCar`), reaches the door or its mirror: most of a car's meshes are nowhere
+ * near it, and are told so by their box, before any corner is built. One that reaches it may still miss it.
+ */
+export function reachesDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: DoorOutline) {
   const m = o.mirror;
-  // most of a car's meshes are nowhere near the door: told by their box, before any corner is built
   if (!src.boundingBox) src.computeBoundingBox();
   _box.copy(src.boundingBox!).applyMatrix4(toCar);
-  if (
+  return !(
     _box.min.x > -SIDE_X_M ||
     _box.max.z < Math.min(o.front, m?.front ?? o.front) ||
     _box.min.z > Math.max(o.rear, m?.rear ?? o.rear) ||
     _box.max.y < Math.min(o.sill, m?.low ?? o.sill) ||
     _box.min.y > Math.max(o.top, m?.high ?? o.top)
-  )
-    return null;
+  );
+}
+
+/** Splits `src` along the driver's door, or null when none of it is in the door. `toCar` takes it to the car's frame. */
+export function cutDoor(src: THREE.BufferGeometry, toCar: THREE.Matrix4, o: DoorOutline): DoorCut | null {
+  if (!src.attributes.position || !reachesDoor(src, toCar, o)) return null;
+  const m = o.mirror;
   // the ink's edges are baked again for each half: the cut has edges the whole didn't
   const attributes = Object.entries(src.attributes).filter(([name]) => name !== INK_EDGE_ATTRIBUTE),
     position = src.attributes.position,

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CarEntry, doorTurn, fitDoor } from '#game/render/car-entry';
 import type { RenderedCar } from '#game/render/car-meshes';
+import { cutDoor } from '#game/render/door-cut';
 import type { Person } from '#game/render/models';
 import { DoorKind, type DoorOutline } from '#game/render/vehicle-registry';
 import { DOOR_OPEN_RAD, DOOR_SHUT_S } from '#game/sim/car-entry';
@@ -9,6 +10,23 @@ import { DOOR_OPEN_RAD, DOOR_SHUT_S } from '#game/sim/car-entry';
 // the simple Volvo's cabin, as cockpit.ts reads it from its profile (models.ts): its glass from the windscreen's foot back
 const VOLVO_CABIN = { halfW: 0.78, belt: 0.97, roof: 1.48, front: -0.9, rear: 2.1 };
 const VOLVO_WIDTH_M = 1.74;
+// a model's own driver's door, as the registry gives it, on a car the simple Volvo's size
+const OWN_DOOR: DoorOutline = {
+  kind: DoorKind.SWING,
+  front: -0.8,
+  rear: 0.2,
+  sill: 0.3,
+  belt: 0.97,
+  top: 1.4,
+  pillarFoot: -0.8,
+  pillarTop: -0.4,
+};
+
+// counted, to tell when the door is cut
+vi.mock('#game/render/door-cut', async importOriginal => {
+  const real = await importOriginal<typeof import('#game/render/door-cut')>();
+  return { ...real, cutDoor: vi.fn(real.cutDoor) };
+});
 
 // the box person's limbs at their pivots (person-body.ts), without its look
 function person(): Person {
@@ -73,7 +91,8 @@ function world(outline: DoorOutline | null = null) {
   me.position.set(-2, 0, 0); // beside the driver's door
   let driving = false,
     out: RenderedCar | null = null,
-    seatView = false;
+    seatView = false,
+    nearby = false;
   const entry = new CarEntry({
     person: () => me,
     driven: () => (driving ? car : null),
@@ -83,6 +102,7 @@ function world(outline: DoorOutline | null = null) {
     widthM: () => VOLVO_WIDTH_M,
     fitKey: c => c.type,
     outline: () => outline,
+    near: () => (nearby ? car : null),
     driverView: () => seatView,
     calm: () => false,
   });
@@ -103,6 +123,9 @@ function world(outline: DoorOutline | null = null) {
     },
     set seatView(on: boolean) {
       seatView = on;
+    },
+    set nearby(on: boolean) {
+      nearby = on;
     },
   };
 }
@@ -215,5 +238,27 @@ describe('CarEntry', () => {
     w.getOut();
     run(w.entry, 0.1);
     expect(shell.geometry).toBe(cutOnce); // cut once, kept for the next climb
+  });
+
+  it('cuts the door of the car you walk up to, a mesh it crosses a frame, so getting in cuts nothing', () => {
+    const w = world(OWN_DOOR),
+      shells = [0.9, 1.1].map(y => new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.2, 4.5).translate(0, y, 0))),
+      wiper = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1).translate(0.6, 1, -1)); // on the right, nowhere near the door
+    w.car.body.add(...shells, wiper);
+    const wholes = shells.map(s => s.geometry),
+      cuts = vi.mocked(cutDoor);
+    cuts.mockClear();
+    w.entry.frame(0);
+    expect(cuts).not.toHaveBeenCalled(); // not near it
+    w.nearby = true;
+    // the car's body they hang on, which has no shape, and the wiper go with the first shell: they miss the door
+    for (const calls of [3, 4, 4]) {
+      w.entry.frame(1 / 60);
+      expect(cuts).toHaveBeenCalledTimes(calls);
+    }
+    w.getIn();
+    run(w.entry, 0.2);
+    expect(cuts).toHaveBeenCalledTimes(4);
+    for (const [i, shell] of shells.entries()) expect(shell.geometry).not.toBe(wholes[i]); // the door is open in each
   });
 });
