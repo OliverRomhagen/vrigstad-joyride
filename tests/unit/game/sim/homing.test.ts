@@ -204,6 +204,57 @@ describe('homing', () => {
     expect(Math.hypot(at30.x - at60.x, at30.z - at60.z)).toBeLessThan(0.1);
   });
 
+  describe('re-lock after a bounce', () => {
+    // a pea in flight (so only the bounce's lock runs), tracking `home`, diving at the ground just ahead; steps until it
+    // bounces and returns the hit of that step, with what it tracks after
+    const bounceOnce = (w: ReturnType<typeof world>, home: { x: number; z: number } | null, weapon = GULD) => {
+      const s: Shot = { ...pea(), y: 0.05, vy: -5, lifeS: 0.5, home, homeUpM: 0, weapon },
+        out = newHit();
+      for (let i = 0; i < 10 && !s.bounced; i++) stepShot(s, 1 / 60, w as unknown as ShotWorld, out);
+      expect(s.bounced).toBe(1);
+      return { out, s };
+    };
+    const far = { x: 1, z: -60, scale: 1 }; // what it tracked before, out of the world's lists: no bounce finds it again
+
+    it('flags a bounce that locks onto a new target', () => {
+      const next = { x: 0, z: -20, scale: 1 },
+        { out, s } = bounceOnce(world([next]), far);
+      expect(s.home).toBe(next);
+      expect(out.reLocked).toBe(true);
+    });
+
+    it('flags a bounce that locks on where it tracked nothing', () => {
+      const next = { x: 0, z: -20, scale: 1 };
+      expect(bounceOnce(world([next]), null).out.reLocked).toBe(true);
+    });
+
+    it('does not flag a bounce that keeps the same target, or loses it', () => {
+      const same = { x: 0, z: -20, scale: 1 },
+        kept = bounceOnce(world([same]), same);
+      expect(kept.s.home).toBe(same);
+      expect(kept.out.reLocked).toBe(false);
+      const lost = bounceOnce(world([]), far);
+      expect(lost.s.home).toBeNull();
+      expect(lost.out.reLocked).toBe(false);
+    });
+
+    it('does not flag the lock as it leaves, nor a step after a re-lock', () => {
+      const next = { x: 0, z: -20, scale: 1 },
+        s = pea(),
+        out = newHit();
+      out.reLocked = true; // left over from an earlier step
+      stepShot(s, 1 / 60, world([next]) as unknown as ShotWorld, out);
+      expect(s.home).toBe(next);
+      expect(out.reLocked).toBe(false);
+    });
+
+    it('does not flag a bounce of a shot that does not home', () => {
+      const granat = WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
+        { out } = bounceOnce(world([{ x: 0, z: -20, scale: 1 }]), null, granat);
+      expect(out.reLocked).toBe(false);
+    });
+  });
+
   it('hits a person standing well off its line, which a straight shot misses', () => {
     const person = { x: 6, z: -18, scale: 1 },
       w = world([person]),
