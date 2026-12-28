@@ -18,6 +18,8 @@ export const GRAIN_STILL_UPDATES_PER_SECOND = 4;
 const GRAIN_STILL_MOVE_M = 0.001;
 const GRAIN_STILL_TURN_RAD = 1e-4;
 const GRAIN_SEQUENCE_LENGTH = 97;
+// A system that asks for more contrast, or forces its own colours: the grain starts off for it (#2174).
+export const HIGH_CONTRAST_QUERY = '(prefers-contrast: more), (forced-colors: active)';
 
 // Uncorrelated jumps of two independently positioned repetitions produce boiling,
 // rather than a texture drifting in a direction. CSS interpolates no positions.
