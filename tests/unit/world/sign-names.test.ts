@@ -4,9 +4,14 @@ import { LANDMARKS } from '#world/landmarks';
 import { NAMES_BY_WORD, signNames, TradeWord } from '#world/sign-names';
 import data from '../../../data/vrigstad.json';
 
-const landmarks = LANDMARKS.flatMap(l => l.signs ?? []).filter((n, i, a) => a.findIndex(o => o.text === n.text) === i),
-  all = [...Object.values(NAMES_BY_WORD).flat(), ...landmarks];
-const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, '');
+type Named = { text: string; small?: string };
+const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, ''),
+  key = (n: Named) => plain(n.text + (n.small ?? ''));
+/** each landmark's names once, however many boards it hangs them on (the foundry's three), but a name on two landmarks twice */
+const landmarkNames = (ls: readonly { signs?: readonly Named[] }[]) =>
+    ls.flatMap(l => (l.signs ?? []).filter((n, i, a) => a.findIndex(o => key(o) === key(n)) === i)),
+  allDifferent = (ns: readonly Named[]) => new Set(ns.map(key)).size === ns.length,
+  all = [...Object.values(NAMES_BY_WORD).flat(), ...landmarkNames(LANDMARKS)];
 
 describe('signNames', () => {
   const barbers = Array.from({ length: 30 }, (_, i) => ({ id: 612268700 + i, word: TradeWord.HAIRDRESSER }));
@@ -31,7 +36,13 @@ describe('the names', () => {
       expect(text.length, text).toBeLessThanOrEqual(14);
       expect(small?.length ?? 0, small).toBeLessThanOrEqual(14);
     }
-    expect(new Set(all.map(n => plain(n.text + (n.small ?? '')))).size).toBe(all.length);
+    expect(new Set(all.map(key)).size).toBe(all.length);
+  });
+
+  it("count a landmark's boards once but a name on two landmarks twice", () => {
+    const press = { text: 'Under Press', small: 'Gjuteri' };
+    expect(allDifferent(landmarkNames([{ signs: [press, press, press] }, { signs: [{ text: 'Såg' }] }]))).toBe(true);
+    expect(allDifferent(landmarkNames([{ signs: [press] }, { signs: [press] }]))).toBe(false);
   });
 
   it('are none of the real ones on the map', () => {
