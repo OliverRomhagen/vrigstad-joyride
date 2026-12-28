@@ -557,12 +557,17 @@ export class SharedCars {
     this.tellDrivers();
   }
 
+  /** As a guest: tells the host again, at the next frame, which car this player drives. */
+  askHost() {
+    this.askNext = true;
+  }
+
   // asks the host for the car this player drives, as if they had just got in
   private askAgain() {
     const c = this.mine;
     this.askedAgain = true;
     this.askNext = false;
-    // on foot, it says so: a host that took over another's table may still list this player in a car they left
+    // on foot, it says so: the host may still list this player in a car they left while it didn't hear them
     if (c) this.g.send({ enter: { seq: ++this.seq, car: this.ref(c), x: c.x, z: c.z, h: c.h } });
     else this.g.send({ exit: { seq: ++this.seq, rest: null } });
   }

@@ -122,7 +122,7 @@ export function showInvitePanel(g: InvitePanelDeps, { invites, roomLink }: JoinB
       joined = now;
       failed = failures;
     }
-    showRules(); // the host may change hands, and a guest hears the host's rules with their snapshots
+    showRules(); // a player alone hosts until they come into a friend's room, and a guest hears the host's rules with their snapshots
     const peers = g.peers();
     if (peers > friends.peers) tell(peers - friends.peers === 1 ? 'A friend joined.' : 'Friends joined.', TOAST_S);
     else if (peers < friends.peers) tell(friends.peers - peers === 1 ? 'A friend left.' : 'Friends left.', TOAST_S);

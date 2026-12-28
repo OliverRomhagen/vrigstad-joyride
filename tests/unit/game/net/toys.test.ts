@@ -367,7 +367,7 @@ function takes(toys: unknown) {
     ...NO_FIGHTS,
   };
   const session = new Session({ ...quietDeps(hub, 'me', () => 1000), toys: room });
-  peer.send({ host: 'peer', snap: { ...blankSnapshot(), t: 1, toys } }, false);
+  peer.send({ snap: { ...blankSnapshot(), t: 1, toys } }, false);
   hub.advance(1);
   session.update();
   return session.peers === 1 && shown.includes('peer');
@@ -649,7 +649,7 @@ describe('rc toys in a room: the stands hold', () => {
     const session = new Session({ ...quietDeps(hub, 'm', () => now), toys: room });
     for (; now < 10_000; now += FRAME_MS) {
       // every frame, a claims the stand m has now
-      peer.send({ host: 'a', snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: lab.stand } } }, false);
+      peer.send({ snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: lab.stand } } }, false);
       hub.advance(now);
       session.update();
     }
@@ -681,8 +681,8 @@ describe('rc toys in a room: the stands hold for each peer', () => {
       bSeat = 5; // b starts far off
     const run = (ms: number) => {
       for (const end = now + ms; now < end; now += FRAME_MS) {
-        host.send({ host: 'a', snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: aSeat } } }, false);
-        guest.send({ host: 'a', snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: bSeat } } }, false);
+        host.send({ snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: aSeat } } }, false);
+        guest.send({ snap: { ...blankSnapshot(), t: now, toys: { ...goodToys(), seat: bSeat } } }, false);
         hub.advance(now);
         session.update();
       }
@@ -1144,7 +1144,7 @@ describe('rc toys in a room: the host’s rules arrive out of order', () => {
     const host = hub.join('a'), // a lower id than 'm': the host
       m = player(hub, 'm', () => now);
     const send = (msg: object) => {
-      host.send({ host: 'a', ...msg }, false);
+      host.send({ ...msg }, false);
       now += FRAME_MS;
       hub.advance(now);
       m.session.update();
@@ -1212,7 +1212,7 @@ describe("rc toys in a room: what a snapshot may say of a player's helicopter", 
     };
     const session = new Session({ ...quietDeps(hub, 'me', () => 1000), toys: room });
     const send = (t: number, heli: ToyHeliState) => {
-      peer.send({ host: 'peer', snap: sentSnapshot({ ...blankSnapshot(), t, toys: { ...goodToys(), heli } }) }, false);
+      peer.send({ snap: sentSnapshot({ ...blankSnapshot(), t, toys: { ...goodToys(), heli } }) }, false);
       hub.advance(t);
       session.update();
     };

@@ -430,8 +430,8 @@ What it is, in `src/game/net/`, in the layers described above:
   failed, a room the relay lost. Opening the menu pauses the game, so a player who opens Friends while driving stands
   still for the others until they close it; before Start the menu can't open.
 - `loopback.ts`: the `loopback` connector, a room in memory with lag, jitter and loss on a clock the test moves.
-- `session.ts`: sends this player's snapshots, checks and draws the others', keeps the shared cars, and works out
-  who hosts. It never touches the page, so the unit tests run two or three sessions over a bad loopback room.
+- `session.ts`: sends this player's snapshots, checks and draws the others', and keeps the shared
+  cars. It never touches the page, so the unit tests run two or three sessions over a bad loopback room.
 - `snapshots.ts` (drawing in the past), `shared-cars.ts`, and the other players' meshes in
   `src/game/render/remote-players.ts`.
 
@@ -442,12 +442,25 @@ WebRTC no relay stands between them, and says so once in the console. The `webrt
 32 kB before parsing it, and the session drops messages past 100 a second (200 in a burst) from one player, on every
 connector.
 
-**The host.** The prototype doesn't follow the decision yet that the one who made the room is its host, nor the
-proposal that the room ends when they leave. Every window starts as the host of a room of one. When two hosts meet,
-the one more players follow keeps the place, and between two players alone, the lower id; each works it out from what the others say (every
-message names whose word its sender follows), so the two agree. The one who gives way tells the new host where it
-left cars, which the host takes for any car it has no word of its own about. When the host leaves, each guest hosts
-again, and they meet as above: the room carries on, with every car where it last stood. There is no shared clock:
+**The host.** The one who made the room hosts it. No message says who that is: each connector knows it by itself
+(`host` in `transport.ts`), so a guest can't become the host by what it sends.
+
+| Connector | The host is |
+|---|---|
+| `relay` | the first to join the room, as the relay notes and tells everyone who joins |
+| `webrtc` | the player who sent the invite |
+| `tabs` | the tab that opened the room first, by the time each tab puts on the envelope |
+| `loopback` | the first to join |
+
+Until a player over WebRTC or in a tab meets the host, they host alone; coming in, they tell the host where they left
+cars, which it takes for any car it has no word of its own about, and ask it for the car they drive.
+
+When the host leaves, the room ends: each guest plays on alone, with every car where it last stood. The relay closes the
+others' connections, and the Friends tab says why; the room's link then makes a new room, hosted by whoever opens it
+first. A host who only goes silent (a locked phone, a page in the background) keeps the place: nobody draws them, and
+what they settled stands until they are back. A host whose connection drops, or who reloads the page, has left.
+
+There is no shared clock:
 each window times a sender's snapshots against its own `performance.now()`, by the shortest delay seen from them in
 the last 3 s.
 
@@ -455,7 +468,7 @@ the last 3 s.
 of their own, and only in a room with the toys (lab rc): with the first message of the reliable welcome to each guest,
 with the host's next three snapshots when the host changes one (three, as a lost snapshot may be), and with one
 snapshot a second besides, so a guest who lost all three still settles on them within a second or so. A guest plays by the last it heard from its host, and
-takes only the fields it knows. When the host leaves, the guest who takes over keeps the rules as they were. The first
+takes only the fields it knows. When the host leaves, each guest plays on alone by the rules as they were. The first
 is `toyHits` (`damage`, the default, or `paint`), set by the host's switch "Toy hits only paint" in the menu's
 Friends tab (with lab rc on; a guest sees it, greyed), their `room toy-hits` console line or `?toy-hits=` in their
 address; a friendly-fire rule comes later.
@@ -660,8 +673,7 @@ What it leaves out, on purpose:
   and a browser may freeze a tab left in the background for minutes, which stops the whole room. When the host's
   frames stop, guests show "the host is away" instead of dropping it after 3 s.
 - **When the host leaves**, the room ends, as proposed for now: the world is the host's (#741), and each guest goes
-  on playing alone in their own copy. Handing the host's role to a guest is an open question. The prototype does
-  hand it on: its guests pick a new host among themselves ("Trying the two-tab prototype", "The host").
+  on playing alone in their own copy. Handing the host's role to a guest is an open question.
 - No reconnect: a link that fails needs a new swap of codes (webrtc) or a reload (relay), and a player who rejoins
   gets a new id.
 - A build mismatch is refused at the hello, with a message saying who must reload.

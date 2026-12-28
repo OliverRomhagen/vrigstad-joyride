@@ -149,6 +149,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
     connecting = new Set<Link>(),
     read = peerReader(line => console.warn(line));
   let failure = '', // why the last failure happened, when the other end said
+    host = me, // whoever sent the invite made the room
     failures = 0, // links whose codes were swapped, and that never opened
     joined = 0; // links whose codes were swapped, and that opened
 
@@ -212,7 +213,8 @@ export function webrtcTransport(): Transport & { invites: Invites } {
   // before the friend has pasted it, and its browser may call that a failure first, so it waits for its friend's word.
   // What it returns gives up on the link if it hasn't opened, final or not: for a timer to call
   function connect(link: Link, peer: string, final: boolean) {
-    const { pc, reliable, fast } = link;
+    const { pc, reliable, fast } = link,
+      maker = final ? me : peer; // the invite was this player's when both codes are here, else the friend's
     let opened = false;
     // the two browsers found no way to each other; a link that opened and then broke is a player who left
     const fail = () => {
@@ -226,6 +228,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
       shut(link); // also a link that never opened: its friend never pasted the reply
       if (links.get(peer) !== link) return;
       links.delete(peer);
+      host = me;
       transport.left(peer);
     };
     const hear = (e: MessageEvent) => {
@@ -273,6 +276,7 @@ export function webrtcTransport(): Transport & { invites: Invites } {
         return;
       }
       links.set(peer, link);
+      host = maker;
       try {
         reliable.send(JSON.stringify({ hello: 1 } satisfies Hello));
       } catch {
@@ -376,6 +380,9 @@ export function webrtcTransport(): Transport & { invites: Invites } {
 
   const transport: Transport & { invites: Invites } = {
     me,
+    get host() {
+      return host;
+    },
     invites,
     send(data, reliable) {
       const text = JSON.stringify(data);

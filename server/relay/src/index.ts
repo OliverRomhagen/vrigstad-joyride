@@ -29,6 +29,8 @@ interface Env {
 /** What a room remembers of a player's connection, kept with it through hibernation. */
 interface Player {
   id: string;
+  /** whether they made the room: the first to join it. The room ends when they leave */
+  host: boolean;
 }
 
 export default {
@@ -80,13 +82,18 @@ export class Room extends DurableObject<Env> {
   /** A new player: they hear who they are and who is here, and the others hear of them. A full room refuses them. */
   private join(): Response {
     const [client, server] = Object.values(new WebSocketPair());
-    const others = this.players();
+    let others = this.players();
+    if (!others.some(o => o.host)) {
+      this.end(others); // an old room whose host is gone, though its close wasn't heard yet; or nobody
+      others = [];
+    }
     this.ctx.acceptWebSocket(server);
     if (others.length >= MAX_ROOM) server.close(RelayClose.FULL, 'The room is full');
     else {
-      const id = crypto.randomUUID();
-      server.serializeAttachment({ id } satisfies Player);
-      server.send(news({ t: RelayNews.WELCOME, me: id, peers: others.map(o => o.id) }));
+      const id = crypto.randomUUID(),
+        host = others.find(o => o.host)?.id ?? id;
+      server.serializeAttachment({ id, host: host === id } satisfies Player);
+      server.send(news({ t: RelayNews.WELCOME, me: id, host, peers: others.map(o => o.id) }));
       this.tellOthers(server, news({ t: RelayNews.JOIN, id }));
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -116,6 +123,13 @@ export class Room extends DurableObject<Env> {
     if (!me || this.leaveSentFor.has(ws)) return;
     this.leaveSentFor.add(ws);
     this.tellOthers(ws, news({ t: RelayNews.LEAVE, id: me.id }));
+    const others = this.players();
+    if (!others.some(o => o.host)) this.end(others);
+  }
+
+  // The room ends with its host. Each player's game goes on alone; the link makes a new room for whoever opens it next
+  private end(players: { ws: WebSocket }[]) {
+    for (const { ws } of players) ws.close(RelayClose.HOST_LEFT, 'The host left');
   }
 
   // the relay ends a player's connection: the others hear at once, without waiting for the player to answer the close
@@ -145,10 +159,10 @@ export class Room extends DurableObject<Env> {
 
   // the players whose connections are open; a refused one (a full room's) has no attachment
   private players() {
-    const list: { ws: WebSocket; id: string }[] = [];
+    const list: { ws: WebSocket; id: string; host: boolean }[] = [];
     for (const ws of this.ctx.getWebSockets()) {
       const p = this.player(ws);
-      if (p && ws.readyState === WebSocket.OPEN) list.push({ ws, id: p.id });
+      if (p && ws.readyState === WebSocket.OPEN) list.push({ ws, id: p.id, host: p.host });
     }
     return list;
   }

@@ -26,8 +26,10 @@ class FakeBroadcastChannel {
 /** One end of a WebRTC connection that finds its way at once, with channels the test opens and speaks on. */
 class FakePeerConnection {
   static made: FakePeerConnection[] = [];
-  channels: Record<string, { readyState: string; onopen?: () => void; onmessage?: (e: { data: unknown }) => void }> =
-    {};
+  channels: Record<
+    string,
+    { readyState: string; onopen?: () => void; onclose?: () => void; onmessage?: (e: { data: unknown }) => void }
+  > = {};
   iceGatheringState = 'complete';
   localDescription = { sdp: 'sdp' };
   constructor() {
@@ -48,7 +50,7 @@ class FakePeerConnection {
 async function tabs(): Promise<[Transport, Say, string]> {
   const transport = tabsTransport('room'),
     [mine] = FakeBroadcastChannel.open;
-  return [transport, text => new FakeBroadcastChannel(mine.name).postMessage({ from: 'peer', text }), 'peer'];
+  return [transport, text => new FakeBroadcastChannel(mine.name).postMessage({ from: 'peer', since: 1, text }), 'peer'];
 }
 
 /** A friend connected by swapped codes; `label` is the channel they speak on. */
@@ -132,4 +134,69 @@ it('a tab hears what another tab of its room sends', () => {
   b.receive = heard;
   a.send({ host: 'a', snap: undefined }, true);
   expect(heard).toHaveBeenCalledExactlyOnceWith(a.me, { host: 'a' });
+});
+
+describe('the host over tabs', () => {
+  const open = (at: number) => {
+      vi.spyOn(performance, 'now').mockReturnValue(at);
+      return tabsTransport('room');
+    },
+    hosts = (tabs: Transport[]) => tabs.map(t => t.host);
+
+  it('is the tab that opened the room first, whatever its messages or the others’ say', () => {
+    const a = open(1000),
+      b = open(2000),
+      c = open(3000);
+    expect(hosts([a, b, c])).toEqual([a.me, b.me, c.me]); // each alone until it hears another
+    c.send({ host: c.me }, true);
+    expect(hosts([a, b])).toEqual([a.me, b.me]);
+    b.send({}, true);
+    a.send({}, true);
+    expect(hosts([a, b, c])).toEqual([a.me, a.me, a.me]);
+    c.send({ host: c.me, since: 0 }, true);
+    expect(hosts([a, b, c])).toEqual([a.me, a.me, a.me]);
+  });
+
+  it('leaving ends the room, and another tab leaving doesn’t', () => {
+    const a = open(1000),
+      b = open(2000),
+      c = open(3000);
+    a.send({}, true);
+    const left = vi.fn(),
+      heard = vi.fn();
+    b.left = left;
+    b.receive = heard;
+    c.close();
+    expect(left).toHaveBeenLastCalledWith(c.me);
+    expect(b.host).toBe(a.me);
+    const d = open(4000);
+    a.send({}, true);
+    a.close();
+    expect(left).toHaveBeenLastCalledWith(a.me);
+    expect(hosts([b, d])).toEqual([b.me, d.me]);
+    heard.mockClear();
+    d.send({}, true); // b and d are in no room any more
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
+describe('the host over WebRTC', () => {
+  it('is the player who sent the invite, on both ends, until the friend leaves', async () => {
+    const maker = webrtcTransport(),
+      friend = webrtcTransport();
+    expect([maker.host, friend.host]).toEqual([maker.me, friend.me]);
+    await maker.invites.finish(await friend.invites.accept(await maker.invites.invite()));
+    expect([maker.host, friend.host]).toEqual([maker.me, friend.me]); // not connected yet
+    const [makersEnd, friendsEnd] = FakePeerConnection.made;
+    for (const end of [makersEnd, friendsEnd]) end.channels.reliable.onopen!();
+    expect([maker.host, friend.host]).toEqual([maker.me, maker.me]);
+    makersEnd.channels.reliable.onmessage!({ data: JSON.stringify({ host: friend.me }) });
+    expect(maker.host).toBe(maker.me);
+    let hostAsHeard = '';
+    friend.left = () => {
+      hostAsHeard = friend.host;
+    };
+    friendsEnd.channels.reliable.onclose!();
+    expect(hostAsHeard).toBe(friend.me);
+  });
 });

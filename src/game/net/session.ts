@@ -63,7 +63,8 @@ const MAX_POS_M = 1500,
   // rates, so a delay kept forever drifts
   DELAY_WINDOW_MS = 3000,
   DELAYS_KEPT = 64, // and at most this many of them: a peer that floods snapshots can't make each one cost more
-  // how long after a host gives way to this one it may say where it left cars (they come in pieces of MAX_CARS)
+  // how long after a player comes into this one's room they may say where they left cars while they were alone (they
+  // come in pieces of MAX_CARS)
   HANDOVER_MS = 5000,
   // how many snapshots in a row carry the room's rules after the host changes them: one may be lost, as a build's may
   RULES_REPEATS = 3,
@@ -72,13 +73,12 @@ const MAX_POS_M = 1500,
   RULES_REFRESH_MS = 1000;
 
 /**
- * What a player sends. `host` is whose word this player follows: their own when they host. A player starts as the
- * host of a room of one, and when two hosts meet, one gives way (Session.beats). Snapshots go 15 times a second, so
- * one may be lost; everything about cars goes reliably. In a room with the toys, the room's rules (the host's) ride the
+ * What a player sends. Nothing in it says who hosts: that is the connector's to know (Transport.host), so a guest can't
+ * claim it. Snapshots go 15 times a second, so one may be lost; everything about cars goes reliably. In a room with the toys, the room's rules (the host's) ride the
  * reliable welcome, the next RULES_REPEATS snapshots after they change and a snapshot every RULES_REFRESH_MS; the
  * toys' fights ride the snapshots (net/toy-fights.ts).
  */
-type Message = CarMessage & { host: string; snap?: Snapshot; rules?: RoomRules };
+type Message = CarMessage & { snap?: Snapshot; rules?: RoomRules };
 
 /** Draws the other players: render/remote-players.ts in the game. */
 export interface RemoteView {
@@ -233,7 +233,7 @@ const isDrivers = (d: Drivers) => !!d && isPairs(d.table, isStr) && isPairs(d.se
 // What a peer sends is input from outside: only whole messages with numbers in range and known car types get in.
 const valid = (m: Message) =>
   !!m &&
-  isStr(m.host) &&
+  typeof m === 'object' &&
   (m.snap === undefined || isSnap(m.snap)) &&
   (m.cars === undefined || (Array.isArray(m.cars) && m.cars.length <= MAX_CARS && m.cars.every(isResting))) &&
   (m.enter === undefined || isEnter(m.enter)) &&
@@ -265,15 +265,13 @@ export class Session {
   private readonly cars: SharedCars;
   private readonly drawn = { x: 0, z: 0, h: 0 }; // where this frame draws a rider's car
   private readonly shown = new Map<string, Shown>();
-  // when each other player last sent anything (ms, this clock), and whose word they follow
-  private readonly heard = new Map<string, number>();
-  private readonly hostByPeer = new Map<string, string>();
+  private readonly heard = new Map<string, number>(); // when each other player last sent anything (ms, this clock)
   private readonly rates = new Map<string, MessageRate>(); // how fast each other player may send: the relay's own limits
   private floodSaid = false; // the console has heard that messages over the rate are dropped
   private readonly welcomed = new Set<string>(); // as the host: the guests told the whole table and every car
-  // as the host: until when (ms, this clock) each player who gave up hosting to this one may hand over their cars
+  // as the host: until when (ms, this clock) each player who came in may hand over the cars they left while alone
   private readonly handoverUntil = new Map<string, number>();
-  private host: string; // whose word this player follows: their own while they host
+  private host: string; // the room's host as last read from the transport: this player while they host
   private sendIn = 0;
   private readonly builds = new BuildSender(); // which of this player's toys' builds go out with a snapshot
   private readonly seatMovedBy = new Map<string, number>(); // peer id to this clock when their claim last moved this player's toys
@@ -290,7 +288,7 @@ export class Session {
     this.g = g;
     const { transport } = g;
     this.lastFrame = g.clock();
-    this.host = transport.me;
+    this.host = transport.host;
     this.cars = new SharedCars({
       ...g.cars,
       me: transport.me,
@@ -310,7 +308,7 @@ export class Session {
         })
       : null;
     transport.receive = this.receive;
-    transport.left = this.drop;
+    transport.left = this.left;
   }
 
   /** how many other players are shown */
@@ -353,27 +351,13 @@ export class Session {
   }
 
   // rounded on the way out, in the copy sent: this player goes on with its own numbers as they are
-  private send({ snap, ...cars }: Omit<Message, 'host'>, reliable: boolean) {
-    const m: Message = { ...sentCarMessage(cars), host: this.host };
+  private send({ snap, ...cars }: Message, reliable: boolean) {
+    const m: Message = sentCarMessage(cars);
     if (snap) m.snap = sentSnapshot(snap);
     this.g.transport.send(m, reliable);
   }
 
-  // how many players follow `id`, this one included: a host with guests keeps the place
-  private following(id: string) {
-    let n = this.host === id ? 1 : 0;
-    for (const h of this.hostByPeer.values()) if (h === id) n++;
-    return n;
-  }
-
-  // Whether the host `a` keeps the place over the host `b` when the two meet: the one more players follow, and
-  // between two as followed, the lower id. Each player works it out from what everyone says, so they agree
-  private beats(a: string, b: string) {
-    const na = this.following(a),
-      nb = this.following(b);
-    return na > nb || (na === nb && a < b);
-  }
-
+  // The room's host is who the connector says made it (Transport.host): this player follows them, and hosts while alone
   private follow(id: string) {
     if (id === this.host) return;
     const wasHosting = this.hosting;
@@ -381,7 +365,7 @@ export class Session {
     this.rulesAt = Number.NEGATIVE_INFINITY; // another host's snapshots run on another clock
     this.welcomed.clear();
     if (this.hosting) {
-      // a guest who takes over (the host left) keeps the room's rules as they were: theirs aren't the room's
+      // a guest whose host left plays on alone by the room's rules as they were
       if (!wasHosting) this.ownRules = { ...this.hostRules };
       this.cars.becomeHost(new Set(this.heard.keys()));
     } else this.cars.becomeGuest();
@@ -394,21 +378,13 @@ export class Session {
     const clock = this.g.clock();
     // over WebRTC no relay stands between the players, so each caps what the others send, before looking at it
     if (this.overRate(from, clock) || !valid(m)) return;
+    this.follow(this.g.transport.host);
+    const last = this.heard.get(from);
     this.heard.set(from, clock);
-    // a player who hosted (every player does, alone, until they meet another) and now follows this one
-    const was = this.hostByPeer.get(from);
-    if (m.host === me && (was === undefined || was === from)) this.handoverUntil.set(from, clock + HANDOVER_MS);
-    this.hostByPeer.set(from, m.host);
-    // a host this player doesn't follow: one of the two gives way. And a guest's host who gave way to another: the
-    // guest follows them there
-    if (m.host === from && from !== this.host && this.beats(from, this.host)) this.follow(from);
-    else if (from === this.host && m.host !== from) {
-      if (this.heard.has(m.host)) this.follow(m.host);
-      // Or the two gave way to each other at once, each counting followers the other hadn't heard from yet: neither
-      // hosts, and nothing later would change that. The lower id of the two takes the place back; the other stays
-      else if (m.host === me && me < from) this.follow(me);
-    }
-    if (this.hosting && m.host === me) {
+    if (last === undefined) this.handoverUntil.set(from, clock + HANDOVER_MS);
+    // the host is back after a silence, in which a request of this player's may have been lost
+    else if (from === this.host && clock - last > SILENT_MS) this.cars.askHost();
+    if (this.hosting) {
       if (!this.welcomed.has(from)) {
         this.welcomed.add(from);
         // the room's rules ride the first of the welcome's messages, in a room with the toys: they are the toys' rules
@@ -496,14 +472,18 @@ export class Session {
     }
     peer.buffer.push(snap);
     // a guest's requests for cars that waited for where they are
-    if (newer && this.hosting && this.hostByPeer.get(from) === this.g.transport.me)
-      this.cars.seen(from, peer.at, clock <= (this.handoverUntil.get(from) ?? -Infinity));
+    if (newer && this.hosting) this.cars.seen(from, peer.at, clock <= (this.handoverUntil.get(from) ?? -Infinity));
   }
 
+  // the player left the room, which ends with its host: the others are gone with them, and this player hosts alone
+  private left = (peer: string) => {
+    for (const id of peer === this.host ? [...this.heard.keys()] : [peer]) this.drop(id);
+    this.follow(this.g.transport.host);
+  };
+
   // the player is gone from the room
-  private drop = (peer: string) => {
+  private drop(peer: string) {
     this.heard.delete(peer);
-    this.hostByPeer.delete(peer);
     this.rates.delete(peer);
     this.welcomed.delete(peer);
     this.handoverUntil.delete(peer);
@@ -511,9 +491,7 @@ export class Session {
     this.fights?.drop(peer);
     this.hide(peer);
     this.cars.remove(peer);
-    // the host left: this player hosts, and meets any other who does
-    if (peer === this.host) this.follow(this.g.transport.me);
-  };
+  }
 
   // the player is not seen any more; the car they drove stays where it stands
   private hide(peer: string) {
@@ -562,7 +540,9 @@ export class Session {
         this.send({ snap, rules: this.ownRules }, false);
       } else this.send({ snap }, false);
     }
-    for (const [id, at] of this.heard) if (clock - at > SILENT_MS) this.drop(id);
+    this.follow(g.transport.host);
+    // not the host: nobody takes their place while they are away (a locked phone), and what they settled stands
+    for (const [id, at] of this.heard) if (clock - at > SILENT_MS && id !== this.host) this.drop(id);
     for (const [id, peer] of this.shown) {
       if (clock - peer.snapAt > SILENT_MS) {
         this.hide(id);

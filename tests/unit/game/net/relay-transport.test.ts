@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Connector, NetParam } from '#game/net/connector-names';
 import { connect } from '#game/net/connectors';
-import { news, RelayNews, ROOM_ID, ROOM_ID_LENGTH } from '#game/net/relay-protocol';
+import { news, passOn, RelayClose, RelayNews, ROOM_ID, ROOM_ID_LENGTH } from '#game/net/relay-protocol';
 import { RelayRoom } from '#game/net/relay-transport';
 
 /** The sockets the page opened, by the address each went to. */
@@ -202,7 +202,7 @@ describe('a room left with Back', () => {
   async function joined() {
     search = '?room=abcdefghijkm&build=test-build';
     const joining = RelayRoom.connect('abcdefghijkm');
-    socket.onmessage?.({ data: news({ t: RelayNews.WELCOME, me: 'me', peers: ['friend'] }) });
+    socket.onmessage?.({ data: news({ t: RelayNews.WELCOME, me: 'me', host: 'friend', peers: ['friend'] }) });
     const room = await joining,
       told: string[] = [];
     room.roomLink.whenLost(why => told.push(why));
@@ -224,6 +224,25 @@ describe('a room left with Back', () => {
     expect(told).toEqual(['You left the room when you left the page. Reload to join again.']);
     // the friend is let go of, and with them the cars they drove
     expect(gone).toEqual(['friend']);
+  });
+
+  // the relay says the host left and then closes the connection, which can reach the page seconds later
+  it.each([
+    ['the news that they left', () => socket.onmessage?.({ data: news({ t: RelayNews.LEAVE, id: 'friend' }) })],
+    ['the close', () => {}],
+  ])('has the host the relay named, whatever the messages say, until %s ends the room', async (_name, hearNews) => {
+    const { room, told } = await joined(),
+      hostWhenLeft: string[] = [];
+    room.left = () => hostWhenLeft.push(room.host);
+    socket.onmessage?.({ data: news({ t: RelayNews.JOIN, id: 'cheat' }) });
+    for (const m of [{ host: 'cheat' }, { t: 'welcome', me: 'me', host: 'cheat', peers: ['cheat'] }])
+      socket.onmessage?.({ data: passOn('cheat', JSON.stringify(m)) });
+    expect(room.host).toBe('friend');
+    hearNews();
+    if (hostWhenLeft.length) socket.onmessage?.({ data: news({ t: RelayNews.JOIN, id: 'late' }) });
+    socket.onclose?.({ code: RelayClose.HOST_LEFT });
+    expect(hostWhenLeft).toEqual(['me', 'me']); // the host, and the other guest
+    expect(told).toEqual(['The host left, which ends the room. Reload to join again.']);
   });
 
   it('says nothing on Back after the player left the room on purpose', async () => {
