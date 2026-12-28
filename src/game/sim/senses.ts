@@ -34,8 +34,11 @@ export const SENSES: Readonly<Record<SenseKind, Readonly<SenseSpec>>> = {
   [SenseKind.POLICE]: { sightM: 120, sightHalfAngleRad: 0.9, nearSenseM: 15, hearScale: 1, memoryS: 18 },
 };
 
-/** Whether nothing blocks the line from (ax, az) to (bx, bz): the physics world's ray, passed in by page code. */
-export type ClearLine = (ax: number, az: number, bx: number, bz: number) => boolean;
+/**
+ * Whether nothing blocks the line from (ax, ay, az) to (bx, by, bz) (m, y up): the physics world's ray, passed in by
+ * page code (`physicsClearLine` in police-sight.ts).
+ */
+export type ClearLine = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
 
 /** How lit a spot is, clamped to 0..1: a light that isn't a number counts as dark (NaN would make every range NaN). */
 export const litShare = (light: number): number => (light > 0 ? Math.min(light, 1) : 0);
@@ -45,32 +48,98 @@ export const sightRangeM = (spec: Readonly<SenseSpec>, light: number): number =>
   spec.nearSenseM + (spec.sightM - spec.nearSenseM) * litShare(light);
 
 /**
- * Whether `viewer` sees `target`. `viewer.h` is where it looks (rad, 0 is north, −z; π/2 east), as a car's heading.
- * `light` is how lit the target's spot is, 0 (dark) to 1 (day), from the light query (#1723): sight shrinks with it down to
- * `nearSenseM`, and a light that isn't a number counts as dark. It has no default, so a caller can't get day sight at
- * night by forgetting it, and `clearLine` has none either, so
- * it can't see through walls by forgetting that. The cheap checks run first, distance and then the angle, so `clearLine`
- * (the costly ray) is only cast for what passed both.
+ * Where a viewer looks from. `y` is its eye's real height (m): the ground or floor under it plus its eye height, a roof
+ * or a window included. `h` is where it looks (rad, 0 is north, −z; π/2 east), as a car's heading. The ray starts
+ * `clearM` out towards the target, past the viewer's own body: a person's capsule, a police car's bonnet.
  */
-export function sees(
-  viewer: { x: number; z: number; h: number },
+export interface Eye {
+  x: number;
+  y: number;
+  z: number;
+  h: number;
+  clearM: number;
+}
+
+export const newEye = (): Eye => ({ x: 0, y: 0, z: 0, h: 0, clearM: 0 });
+
+/** How a target stands, which sets the points it is looked at in (`SIGHT_POINTS`). */
+export const SightPose = { STANDING: 'standing', IN_CAR: 'in-car' } as const;
+export type SightPose = (typeof SightPose)[keyof typeof SightPose];
+
+/** What is looked at: where it stands, the height of what it stands on (m: the ground, a roof, a car's top) and how. */
+export interface SightTarget {
+  x: number;
+  z: number;
+  baseY: number;
+  pose: SightPose;
+}
+
+export const newSightTarget = (): SightTarget => ({ x: 0, z: 0, baseY: 0, pose: SightPose.STANDING });
+
+/** One point a target is looked at: its height above the target's base (m), and how much of the target it stands for. */
+interface SightPoint {
+  heightM: number;
+  share: number;
+}
+
+/**
+ * The points each pose is looked at, lowest first: a clear line to one means everything above it shows too, as nothing
+ * hides a head and leaves the chest below it bare. A standing person's chest and head; someone in a car, the car's
+ * cabin. First guesses, for systems-designer.
+ */
+const SIGHT_POINTS: Readonly<Record<SightPose, readonly SightPoint[]>> = {
+  [SightPose.STANDING]: [
+    { heightM: 1.1, share: 0.6 },
+    { heightM: 1.6, share: 0.4 },
+  ],
+  [SightPose.IN_CAR]: [{ heightM: 1.2, share: 1 }],
+};
+
+/**
+ * From this much of a target in view, it is plainly seen: a standing person's chest. A head alone over a hedge draws a
+ * look, nothing more (docs/plans/senses.md, decided).
+ */
+export const PLAINLY_SEEN_SHARE = 0.6;
+
+/**
+ * How much of `target` the viewer at `eye` sees, 0 (nothing) to 1 (all of it). `light` is how lit the target's spot is,
+ * 0 (dark) to 1 (day), from the light query (#1723): sight shrinks with it down to `nearSenseM`, and a light that isn't
+ * a number counts as dark. It has no default, so a caller can't get day sight at night by forgetting it, and
+ * `clearLine` has none either, so it can't see through walls by forgetting that. The cheap checks run first, distance
+ * and then the angle, so `clearLine` (the costly ray) is only cast for what passed both, and then once for each of the
+ * pose's points, lowest first, until one is clear: one ray for a target in the open, two for one behind a hedge.
+ */
+export function visibleShare(
+  eye: Readonly<Eye>,
   spec: Readonly<SenseSpec>,
-  target: { x: number; z: number },
+  target: Readonly<SightTarget>,
   light: number,
   clearLine: ClearLine,
-): boolean {
-  const dx = target.x - viewer.x,
-    dz = target.z - viewer.z,
+): number {
+  const dx = target.x - eye.x,
+    dz = target.z - eye.z,
     d2 = dx * dx + dz * dz,
     near = spec.nearSenseM;
   if (d2 > near * near) {
     const rangeM = sightRangeM(spec, light);
-    if (d2 > rangeM * rangeM) return false;
+    if (d2 > rangeM * rangeM) return 0;
     // in the field of view: the target's direction is within the half angle of the forward vector
-    const ahead = dx * Math.sin(viewer.h) - dz * Math.cos(viewer.h);
-    if (ahead < Math.sqrt(d2) * Math.cos(spec.sightHalfAngleRad)) return false;
+    const ahead = dx * Math.sin(eye.h) - dz * Math.cos(eye.h);
+    if (ahead < Math.sqrt(d2) * Math.cos(spec.sightHalfAngleRad)) return 0;
   }
-  return clearLine(viewer.x, viewer.z, target.x, target.z);
+  const d = Math.sqrt(d2);
+  if (d <= eye.clearM) return 1; // nearer than the viewer's own body reaches: touching it
+  const out = eye.clearM / d, // how far along the line the ray starts
+    sx = eye.x + dx * out,
+    sz = eye.z + dz * out,
+    points = SIGHT_POINTS[target.pose];
+  let share = 1;
+  for (const p of points) {
+    const by = target.baseY + p.heightM;
+    if (clearLine(sx, eye.y + (by - eye.y) * out, sz, target.x, by, target.z)) return share;
+    share -= p.share;
+  }
+  return 0;
 }
 
 /** What makes a noise. Each has a first-guess radius in `NOISE_RADIUS_M`. */

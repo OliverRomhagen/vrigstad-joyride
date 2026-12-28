@@ -71,6 +71,7 @@ function lab(opts: { dark?: number; light?: number; raggar?: number } = {}) {
       return world.speed;
     },
     onFoot: opts.raggar === undefined,
+    youLift: 0,
     raggar: opts.raggar ?? 0,
     hidden: false,
     clearLine: () => true,

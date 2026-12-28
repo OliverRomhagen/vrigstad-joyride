@@ -1531,3 +1531,37 @@ describe('PhysicsWorld', () => {
     expect(both.onC).toBeCloseTo(alone.onC, 0);
   });
 });
+
+describe('what only sight meets', () => {
+  // a house 10 m square, walls 5 m high, under a pitched roof whose ridge runs north–south along x 25, 3.5 m over the
+  // walls (ROOF_PITCH 0.7 of the 5 m half width); and a hedge 1.6 m high along z 10, from x -5 to 5
+  const make = () =>
+    new PhysicsWorld(RAPIER, {
+      data: makeWorld({ b: [{ p: square(20, -5, 10), h: 5, k: BuildingKind.OTHER, g: [25, -5, 25, 5, 5] }] }),
+      heightfield: flat,
+      props: [],
+      sightWalls: [{ p: [-5, 10, 5, 10], heightM: 1.6 }],
+    });
+  const hit = newSegmentHit();
+
+  it('hides someone on the far slope of a roof from the street, but not one at its edge', () => {
+    const w = make();
+    // from a street eye at 1.6 m to a chest 1.1 m over the far slope at x 28 (6.4 m up): the line clears the wall at
+    // x 20 and meets the near slope at about x 21.7, which only the sight world holds
+    expect(w.castSegment(0, 1.6, 0, 28, 7.5, 0, null, hit)).toBe(false);
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(true);
+    expect(hit.x).toBeCloseTo(21.7, 0);
+    expect(w.sightBlocked(0, 1.6, 0, 20.5, 6.45, 0, hit)).toBe(false); // at the edge, 0.35 m up the slope
+    w.dispose();
+  });
+
+  it('hides someone behind a hedge from sight alone: shots and everything else pass through it', () => {
+    const w = make();
+    expect(w.sightBlocked(0, 1.6, 0, 0, 1.1, 20, hit)).toBe(true);
+    expect(hit.z).toBeCloseTo(9.85, 1); // its near side
+    expect(w.castSegment(0, 1.6, 0, 0, 1.1, 20, null, hit)).toBe(false);
+    expect(w.sightBlocked(0, 5, 0, 0, 1.6, 20, hit)).toBe(false); // over it, from a window
+    expect(w.sightBlocked(10, 1.6, 0, 10, 1.1, 20, hit)).toBe(false); // past its end
+    w.dispose();
+  });
+});

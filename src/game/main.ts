@@ -91,7 +91,7 @@ import { houseStyles } from '#world/house-styles';
 import { outbuildingDoors } from '#world/outbuilding-doors';
 import { PlotOutlines } from '#world/mesh/plot-outlines';
 import { PlotBoundaries, WALL_NEAR_COARSE_M, WALL_NEAR_M } from '#world/mesh/plot-boundaries';
-import { BoundaryIndex, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
+import { BoundaryIndex, BoundaryKind, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
 import { fieldBoundaries } from '#world/field-boundaries';
 import { DrivewaySurfaces } from '#world/mesh/driveways';
 import { treeSpots } from '#world/trees';
@@ -806,7 +806,8 @@ function whyCantEmote(): EmoteRefusal | null { return game.inCar ? { code: EMOTE
 const jumpOk = () => !game.inCar && !places.inside && game.titleCardT <= 0 && !panels.screenOpen;   // queue only where a jump can start, so a press inside a safehouse, under Gripen! or behind a screen (a workshop's) can't fire as it ends
 const health = newHealth();
 const wallet = newWallet();
-const policeClearLine = lab.on('heist') ? physicsClearLine(() => rapierLab?.world ?? null, (x, z) => roads.groundAt(x, z)) : undefined;   // the police's line of sight, for the chase and the heist's patrols
+const policeClearLine = lab.on('heist') ? physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null)) : undefined;   // the police's line of sight, for the chase and the heist's patrols: the car you drive is what they see, not cover
+const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how high above the ground you are, for those who look at you: a roof, a jump
 // the police radio (src/game/sim/police-radio.ts): a line in local Swedish with the chase's messages, naming the street
 // you're on as the street sign does (the road under you, RoadNetwork.ON_ROAD_M), or none off the roads
 const policeRadio = new PoliceRadio();
@@ -817,7 +818,7 @@ const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, r
   get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return youRaggar(); },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
   // and hear what the heist's noises raise: a sprint, a lamp shot out (src/game/heist-lab.ts)
-  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, get noises() { return heist?.noises; } } : undefined });
+  sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, get noises() { return heist?.noises; }, groundAt: (x, z) => roads.groundAt(x, z), get targetLift() { return youLift(); } } : undefined });
 
 // ---------- onlookers: people stop and stare at a chase, your crash, a drift or a fast pass (src/game/onlookers.ts) ----------
 const onlookers = new Onlookers({ get started() { return game.started; }, get stars() { return wanted.stars; }, get you() { return game.inCar && game.pcar ? game.pcar : player; }, police: wanted.police, get yourCar() { return game.inCar ? game.pcar : null; }, stare: (o, r, s) => crowd.stare(o, r, s) });
@@ -1485,7 +1486,7 @@ let rapierLab: RapierLabState | null = null;
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 // build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
-const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater, railings: lab.on('rapier-drive') ? bridges.railingWalls() : [], decks: bridges, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids.map(({ p, heightM }) => ({ p, topY: p.flatMap((x, i) => (i % 2 ? [] : [hAt(x, p[i + 1]) + heightM])) })))] },
+const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater, railings: lab.on('rapier-drive') ? bridges.railingWalls() : [], decks: bridges, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, sightWalls: plots.runs.filter(r => r.kind === BoundaryKind.HEDGE || r.kind === BoundaryKind.BOARD), yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids.map(({ p, heightM }) => ({ p, topY: p.flatMap((x, i) => (i % 2 ? [] : [hAt(x, p[i + 1]) + heightM])) })))] },
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
@@ -1546,7 +1547,7 @@ if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist
   const you = () => (game.inCar && game.pcar ? game.pcar : player);
   const run = new m.HeistLab({ spawnPolice: (x, z, hd) => addCar('polis', x, z, hd, CarMode.POLICE), removeCar, placeCar: c => loop.placeAfterSteps(c), wanted, lamps: streetLamps, cars, groundAt, toast, waypoint, clearLine: policeClearLine!,
     get started() { return game.started; }, get you() { return you(); }, get speed() { return game.inCar && game.pcar ? Math.abs(game.pcar.v) : player.speed; },
-    get onFoot() { return !game.inCar; }, get hidden() { return !!places.inside; }, get raggar() { return youRaggar(); } });
+    get onFoot() { return !game.inCar; }, get youLift() { return youLift(); }, get hidden() { return !!places.inside; }, get raggar() { return youRaggar(); } });
   const heistHud: HeistHud = new h.HeistHud({ heist: run, camera, stage: $('stage'), hearts: $('hp'), groundAt }), props: HeistProps = new r.HeistProps({ scene, groundAt, boxGeo, paintMat, plan: run.plan, doc: document });
   heist = run;
   loop.addStepUpdate(dt => run.step(dt), PerfSection.POLICE);

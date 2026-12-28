@@ -60,6 +60,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
+  /** what only sight meets but the roofs: the hedges and board fences (PhysicsWorldOptions.sightWalls) */
+  sightWalls: PhysicsWorldOptions['sightWalls'];
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
@@ -228,6 +230,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     groundAt: g.groundAt,
     waterBed: { inWater: g.inWater, sinkM: WET_SINK_M },
     railings: g.railings,
+    sightWalls: g.sightWalls,
     decks: g.decks,
     props: specs,
     blocks: [...rangeBlocks(g.groundAt), kioskBlock(g.heightfield)],

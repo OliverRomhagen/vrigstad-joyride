@@ -23,8 +23,24 @@ import {
 } from './sim/heist';
 import { inPatrolWay, newPatrolDrive, type PatrolDrive, type PatrolRoute, stepPatrol } from './sim/patrol';
 import { SurfaceKind } from './sim/physics-world';
-import { NIGHT_DARK, newPoliceEyes, type PoliceEyes, PoliceMode, stepPoliceEyes } from './sim/police-sight';
-import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises } from './sim/senses';
+import {
+  fillPoliceEye,
+  NIGHT_DARK,
+  newPoliceEyes,
+  type PoliceEyes,
+  PoliceMode,
+  stepPoliceEyes,
+} from './sim/police-sight';
+import {
+  type ClearLine,
+  NOISE_RADIUS_M,
+  NoiseKind,
+  NoiseSource,
+  Noises,
+  newEye,
+  newSightTarget,
+  SightPose,
+} from './sim/senses';
 import type { StreetLamps } from './street-lamps';
 import type { Waypoint } from './waypoint';
 
@@ -71,6 +87,8 @@ export interface HeistLabDeps {
   readonly speed: number;
   /** on foot, not in a car: running is heard */
   readonly onFoot: boolean;
+  /** how high above the ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  readonly youLift: number;
   /** inside a safehouse: nobody sees you */
   readonly hidden: boolean;
   /** the Raggarpoäng of the car you drive, 0 on foot: a patrol grows sure of a loud car quicker (sim/raggar.ts) */
@@ -104,6 +122,9 @@ export interface HeistMarker {
 }
 
 const NEVER_CLEAR: ClearLine = () => false; // inside a safehouse, no line reaches you
+// what a patrol looks from and at, filled for each patrol each step
+const _eye = newEye(),
+  _target = newSightTarget();
 
 /** "m:ss" for a time in seconds. */
 export const runTime = (s: number) => {
@@ -269,10 +290,15 @@ export class HeistLab {
       const wary = p.eyes.mode === PoliceMode.SUSPICIOUS || p.eyes.mode === PoliceMode.SEARCH;
       stepPatrol(car, p.drive, p.route, blocked, dt, wary);
       g.placeCar(car);
+      fillPoliceEye(_eye, car, g.groundAt(car.x, car.z));
+      _target.x = you.x;
+      _target.z = you.z;
+      _target.baseY = g.groundAt(you.x, you.z) + g.youLift;
+      _target.pose = g.onFoot ? SightPose.STANDING : SightPose.IN_CAR;
       stepPoliceEyes(
         p.eyes,
-        car,
-        you,
+        _eye,
+        _target,
         g.speed,
         this.light,
         g.lamps.dark,

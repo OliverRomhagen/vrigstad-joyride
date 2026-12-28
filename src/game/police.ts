@@ -7,8 +7,8 @@ import { command, int } from './command-args';
 import type { Commands } from './commands';
 import { RUN_OVER_MIN_MS, wrecked } from './health';
 import { RadioEvent, withRadio } from './sim/police-radio';
-import { alertPoliceEyes, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
-import type { ClearLine, Noises } from './sim/senses';
+import { alertPoliceEyes, fillPoliceEye, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
+import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from './sim/senses';
 
 /** The most stars you can have: each star sends one police car. */
 export const MAX_STARS = 3;
@@ -72,7 +72,15 @@ export interface WantedSight {
   clearLine: ClearLine;
   /** the step's noises, once something raises them */
   noises?: Pick<Noises, 'clearestHeard'>;
+  /** the road or terrain at (x, z) (m): what a police car's eye and you stand on */
+  groundAt(x: number, z: number): number;
+  /** how high above that ground you are (m): on a roof or in the air on foot, a car's jump when you drive */
+  readonly targetLift: number;
 }
+
+// what a police car looks from and at, filled for each car each step
+const _eye = newEye(),
+  _target = newSightTarget();
 
 /** What the wanted level reads from the rest of the game. The getter is read when used, so main.ts can declare it later. */
 export interface WantedDeps {
@@ -281,7 +289,7 @@ export class Wanted {
     for (const p of this.police) {
       // where it believes you are; fooled by a decoy, it steers for that instead, but brakes for you as ever, its eyes
       // keep working, and you're as far from it as you really are
-      const seen = this.aim(p, dt, target, speed, light),
+      const seen = this.aim(p, dt, target, speed, light, onFoot),
         d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen);
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
@@ -335,11 +343,27 @@ export class Wanted {
    * Where police car `c` believes you are: with `sight`, you while it sees you, else where it last saw (or heard) you;
    * without it, always you. You move at `speed` (m/s), lit `light` (sight's lightAt where you stand).
    */
-  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number): Point {
+  private aim(c: PoliceCar, dt: number, T: Point, speed: number, light: number, onFoot: boolean): Point {
     const sight = this.g.sight;
     if (!sight || outOfChase(c)) return T;
     const eyes = this.eyesOf(c, T);
-    stepPoliceEyes(eyes, c, T, speed, light, sight.dark, dt, sight.noises ?? null, sight.clearLine, this.g.raggar ?? 0);
+    fillPoliceEye(_eye, c, sight.groundAt(c.x, c.z));
+    _target.x = T.x;
+    _target.z = T.z;
+    _target.baseY = sight.groundAt(T.x, T.z) + sight.targetLift;
+    _target.pose = onFoot ? SightPose.STANDING : SightPose.IN_CAR;
+    stepPoliceEyes(
+      eyes,
+      _eye,
+      _target,
+      speed,
+      light,
+      sight.dark,
+      dt,
+      sight.noises ?? null,
+      sight.clearLine,
+      this.g.raggar ?? 0,
+    );
     return eyes.noticed ? T : eyes.mem;
   }
 

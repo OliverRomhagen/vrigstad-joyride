@@ -5,10 +5,12 @@
 //
 // Every number here is a first guess, for systems-designer to own.
 
-import { newSegmentHit, type PhysicsWorld, SurfaceKind } from './physics-world';
+import type { CarBody } from './car-body';
+import { newSegmentHit, type PhysicsWorld } from './physics-world';
 import { recognitionK } from './raggar';
 import {
   type ClearLine,
+  type Eye,
   litShare,
   NoiseSource,
   type Noises,
@@ -18,9 +20,10 @@ import {
   SENSES,
   SenseKind,
   type SenseMemory,
-  sees,
+  type SightTarget,
   sightRangeM,
   stepMemory,
+  visibleShare,
 } from './senses';
 
 /** What a police car is doing about you. */
@@ -83,8 +86,10 @@ export interface PoliceEyes {
   searchS: number;
   /** time since it last saw or heard you (s), for the hold before suspicion drains */
   lostS: number;
-  /** whether it sees you this step */
+  /** whether it sees you this step, any of you */
   noticed: boolean;
+  /** how much of you it sees this step, 0 … 1 (`visibleShare`): a head over a hedge fills suspicion slower */
+  seenShare: number;
   /** whether it heard a noise last step: a run of noise, such as a sprint step after step, counts once */
   heard: boolean;
 }
@@ -96,6 +101,7 @@ export const newPoliceEyes = (): PoliceEyes => ({
   searchS: 0,
   lostS: SUSPICION_HOLD_S,
   noticed: false,
+  seenShare: 0,
   heard: false,
 });
 
@@ -123,15 +129,15 @@ const POLICE = SENSES[SenseKind.POLICE];
 const _heard = newHeardNoise(); // stepPoliceEyes runs every step: the noise it hears is written here
 
 /**
- * One step (`dt`, s) of a police car's perception. `player` stands in light `playerLight` (lightAt's, 0 … 1) and moves
- * at `playerSpeed` (m/s); `dark` is lightLevel's, for the headlights. `noises` are the step's noises, if any are raised;
+ * One step (`dt`, s) of a police car's perception, from its driver's `eye` (`fillPoliceEye`). `player` stands in light
+ * `playerLight` (lightAt's, 0 … 1) and moves at `playerSpeed` (m/s); `dark` is lightLevel's, for the headlights. `noises` are the step's noises, if any are raised;
  * `clearLine` the line-of-sight ray, as in `sees`. `raggar` is the Raggarpoäng of the car you drive (0 on foot): a loud
  * car is recognised quicker, so suspicion fills faster (raggar.ts); sight range and the evade rules are as before.
  */
 export function stepPoliceEyes(
   eyes: PoliceEyes,
-  car: { x: number; z: number; h: number },
-  player: { x: number; z: number },
+  eye: Readonly<Eye>,
+  player: Readonly<SightTarget>,
   playerSpeed: number,
   playerLight: number,
   dark: number,
@@ -141,9 +147,11 @@ export function stepPoliceEyes(
   raggar = 0,
 ): void {
   // the beam lights you only where nothing lights you more
-  const beam = playerLight < HEADLIGHT_LIGHT && dark >= NIGHT_DARK && inHeadlights(car, player.x, player.z),
+  const car = eye,
+    beam = playerLight < HEADLIGHT_LIGHT && dark >= NIGHT_DARK && inHeadlights(car, player.x, player.z),
     light = beam ? HEADLIGHT_LIGHT : playerLight;
-  eyes.noticed = sees(car, POLICE, player, light, clearLine);
+  eyes.seenShare = visibleShare(eye, POLICE, player, light, clearLine);
+  eyes.noticed = eyes.seenShare > 0;
   if (eyes.noticed) {
     eyes.lostS = 0;
     // the less lit and the further off, the slower it fills: zero at the edge of what it sees in this light, or of
@@ -153,7 +161,8 @@ export function stepPoliceEyes(
       move = playerSpeed > MOVING_MS ? MOVING_FILL : 1;
     eyes.suspicion = Math.min(
       1,
-      eyes.suspicion + SUSPICION_FILL_PER_S * litShare(light) * near * move * recognitionK(raggar) * dt,
+      eyes.suspicion +
+        SUSPICION_FILL_PER_S * eyes.seenShare * litShare(light) * near * move * recognitionK(raggar) * dt,
     );
   } else {
     eyes.lostS += dt;
@@ -194,39 +203,38 @@ export function stepPoliceEyes(
   stepMemory(eyes.mem, dt, POLICE);
 }
 
-// The line of sight through the physics world: from the car's driver to your chest, as the shots find what they hit
-/** the driver's eyes above the ground (m) */
+// The line of sight through the physics world: from the car's driver to you, as the shots find what they hit
+/** the driver's eyes above the car's wheels (m) */
 const EYE_HEIGHT_M = 1.3;
-/** what it looks for above the ground where you stand: your chest, or the car you drive (m) */
-const TARGET_HEIGHT_M = 1;
 /** the ray starts this far out, past the police car's own body (m): half an xc70's length, rounded up */
 const OWN_CAR_CLEAR_M = 3;
-/** a car this close to you is the one you sit in, not cover (m) */
-const TARGET_CAR_M = 3;
+
+/** Writes the eye of the driver of police car `car` into `out`: `groundY` is the road or terrain under it (m). */
+export function fillPoliceEye(out: Eye, car: { x: number; z: number; h: number; air?: number }, groundY: number): Eye {
+  out.x = car.x;
+  out.y = groundY + (car.air ?? 0) + EYE_HEIGHT_M;
+  out.z = car.z;
+  out.h = car.h;
+  out.clearM = OWN_CAR_CLEAR_M;
+  return out;
+}
 
 /**
- * A line-of-sight test through the physics world, for `sees`: a house, a hedge, a fence, a parked car or a hill hides you.
- * `physics` is read on each cast, so the test works once the physics world has loaded, and counts the line as clear
- * until then; `groundAt` is the road or terrain under a spot (m), no roof or deck: the car's eye sits on the road, and a
- * player up on a roof is looked at from the ground under them, so the house hides them, as the heist means it to.
+ * A line-of-sight test through the physics world, for `visibleShare`: a house, a roof, a hedge, a board fence, a parked
+ * car, a person or a hill hides you (PhysicsWorld.sightBlocked for what only sight meets). `physics` is read on each
+ * cast, so the test works once the physics world has loaded, and counts the line as clear until then. `lookedAt` is the
+ * car the line looks at, if any (the one you drive): it is what is seen, not cover.
  */
 export function physicsClearLine(
-  physics: () => Pick<PhysicsWorld, 'castSegment'> | null,
-  groundAt: (x: number, z: number) => number,
+  physics: () => Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null,
+  lookedAt: () => CarBody | null,
 ): ClearLine {
   const hit = newSegmentHit();
-  return (ax, az, bx, bz) => {
-    const world = physics(),
-      dx = bx - ax,
-      dz = bz - az,
-      d = Math.hypot(dx, dz);
-    if (!world || d <= OWN_CAR_CLEAR_M) return true;
-    const x0 = ax + (dx / d) * OWN_CAR_CLEAR_M,
-      z0 = az + (dz / d) * OWN_CAR_CLEAR_M;
-    if (
-      !world.castSegment(x0, groundAt(x0, z0) + EYE_HEIGHT_M, z0, bx, groundAt(bx, bz) + TARGET_HEIGHT_M, bz, null, hit)
-    )
-      return true;
-    return hit.kind === SurfaceKind.CAR && Math.hypot(hit.x - bx, hit.z - bz) < TARGET_CAR_M;
+  return (ax, ay, az, bx, by, bz) => {
+    const world = physics();
+    if (!world) return true;
+    return (
+      !world.castSegment(ax, ay, az, bx, by, bz, lookedAt(), hit) && !world.sightBlocked(ax, ay, az, bx, by, bz, hit)
+    );
   };
 }

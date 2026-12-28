@@ -8,16 +8,31 @@ import {
   Noises,
   newHeardNoise,
   newSenseMemory,
+  PLAINLY_SEEN_SHARE,
   remember,
   SENSES,
   SenseKind,
-  sees,
+  type SenseSpec,
+  SightPose,
+  type SightTarget,
   stepMemory,
+  visibleShare,
 } from '#game/sim/senses';
 
 const walker = SENSES[SenseKind.PEDESTRIAN]; // sight 35 m, half angle 1.2 rad, near 8 m
-const northward = { x: 0, z: 0, h: 0 }; // looks towards −z
+const EYE_Y = 1.6; // a standing person's eyes, on flat ground at 0
+const northward = { x: 0, y: EYE_Y, z: 0, h: 0, clearM: 0 }; // looks towards −z
 const open: ClearLine = () => true; // nothing in the way
+
+/** Whether a viewer sees any of someone standing on the ground at (x, z): the old 2D question, on flat ground. */
+const sees = (
+  eye: { x: number; z: number; h: number },
+  spec: Readonly<SenseSpec>,
+  at: { x: number; z: number },
+  light: number,
+  line: ClearLine,
+) =>
+  visibleShare({ y: EYE_Y, clearM: 0, ...eye }, spec, { ...at, baseY: 0, pose: SightPose.STANDING }, light, line) > 0;
 
 /** A line test that counts how often it is cast and answers `clear`. */
 function countingLine(clear: boolean): { line: ClearLine; calls: () => number } {
@@ -68,7 +83,7 @@ describe('sees', () => {
     const blocked = countingLine(false);
     expect(sees(northward, walker, { x: 0, z: -30 }, 1, blocked.line)).toBe(false);
     expect(sees(northward, walker, { x: 0, z: 5 }, 1, blocked.line)).toBe(false);
-    expect(blocked.calls()).toBe(2);
+    expect(blocked.calls()).toBe(4); // the chest, then the head, each time
   });
 
   it('casts the line only for what passed distance and angle', () => {
@@ -79,6 +94,70 @@ describe('sees', () => {
     expect(clear.calls()).toBe(0);
     expect(sees(northward, walker, { x: 0, z: -30 }, 1, clear.line)).toBe(true);
     expect(clear.calls()).toBe(1);
+  });
+});
+
+describe('visibleShare in 3D', () => {
+  // A line test with a wall across z = −10, `topM` high on flat ground: a line passes over it only if it is above the
+  // top where it crosses.
+  const wall =
+    (topM: number): ClearLine =>
+    (_ax, ay, az, _bx, by, bz) => {
+      if ((az + 10) * (bz + 10) > 0) return true; // both ends on one side
+      const t = (az + 10) / (az - bz);
+      return ay + (by - ay) * t > topM;
+    };
+  const standing = (z: number, baseY = 0): SightTarget => ({ x: 0, z, baseY, pose: SightPose.STANDING });
+
+  it('sees all of someone in the open, with one ray', () => {
+    let calls = 0;
+    const share = visibleShare(northward, walker, standing(-20), 1, () => {
+      calls++;
+      return true;
+    });
+    expect(share).toBe(1);
+    expect(calls).toBe(1);
+  });
+
+  it('sees only the head over a hedge, which is less than plainly seen', () => {
+    const share = visibleShare(northward, walker, standing(-20), 1, wall(1.4)); // a board fence's height
+    expect(share).toBeCloseTo(0.4);
+    expect(share).toBeLessThan(PLAINLY_SEEN_SHARE);
+  });
+
+  it('sees nothing behind a wall taller than the head', () => {
+    expect(visibleShare(northward, walker, standing(-20), 1, wall(2.5))).toBe(0);
+  });
+
+  it('sees over a hedge from higher up: a window', () => {
+    const window = { ...northward, y: 5 };
+    expect(visibleShare(window, walker, standing(-20), 1, wall(1.6))).toBe(1);
+  });
+
+  it('looks at someone where they stand: on a roof, over the wall', () => {
+    expect(visibleShare(northward, walker, standing(-20, 3), 1, wall(2.5))).toBe(1);
+  });
+
+  it('looks at a car at its cabin, one point', () => {
+    const car: SightTarget = { x: 0, z: -20, baseY: 0, pose: SightPose.IN_CAR };
+    expect(visibleShare(northward, walker, car, 1, wall(1.1))).toBe(1);
+    expect(visibleShare(northward, walker, car, 1, wall(1.5))).toBe(0); // the line from 1.6 m to 1.2 m crosses it at 1.4 m
+  });
+
+  it("starts the ray past the viewer's own body, along the line", () => {
+    const starts: number[] = [];
+    visibleShare({ ...northward, clearM: 3 }, walker, standing(-20), 1, (ax, ay, az) => {
+      starts.push(ax, ay, az);
+      return true;
+    });
+    expect(starts[0]).toBeCloseTo(0);
+    expect(starts[2]).toBeCloseTo(-3);
+    // 3 m of 20 along the line down from 1.6 m to the chest at 1.1 m
+    expect(starts[1]).toBeCloseTo(1.6 - 0.5 * 0.15);
+  });
+
+  it('counts someone within its own body as seen, with no ray', () => {
+    expect(visibleShare({ ...northward, clearM: 3 }, walker, standing(-2), 1, () => false)).toBe(1);
   });
 });
 
