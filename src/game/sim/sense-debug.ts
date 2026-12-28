@@ -1,5 +1,5 @@
 // What `?debug=senses` shows of the senses (docs/plans/senses.md, "Debugging"), worked out here and drawn by
-// render/sense-debug-view.ts: the rays sight cast, what a viewer can see and a listener can hear in each direction, and
+// render/sense-debug-view.ts: the rays sight cast, what a viewer can see where and a listener can hear in each direction, and
 // why someone did or didn't see you. Plain data, no three.js or DOM. Nothing here runs unless the view is on.
 import { wrap } from '#world/math';
 import {
@@ -8,8 +8,10 @@ import {
   litShare,
   type Muffle,
   muffledReachM,
+  newSightTarget,
   PLAINLY_SEEN_SHARE,
   type SenseSpec,
+  type SightPose,
   type SightTarget,
   sightRangeM,
   visibleShare,
@@ -77,43 +79,65 @@ export class SightRays {
   }
 }
 
+/** a field of view is cut into at most this many cells along each direction … */
+const VIEW_CELLS_PER_RAY = 24;
+/** … each between these deep (m): a cat's short sight gets metre cells, the police's long sight 5 m ones */
+const VIEW_CELL_MIN_M = 1,
+  VIEW_CELL_MAX_M = 5;
 /**
- * How far along the line from (ax, ay, az) to (bx, by, bz) the first thing that blocks sight stands, 0 … 1, or 1 for
- * nothing: the physics world's casts, given by page code.
+ * how far inside the field's edges its outer directions are cast (rad): exactly on the edge, `visibleShare`'s angle
+ * test compares two equal numbers, and rounding hides some cells and not others
  */
-export type SightReach = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => number;
+const VIEW_EDGE_IN_RAD = 1e-4;
+
+/** What a viewer sees of you at a cell of its field of view (`viewCells`). */
+export const SeenCell = { HIDDEN: 0, HEAD: 1, PLAIN: 2 } as const;
+
+/** How deep each cell is that `viewCells` cuts a field of view of this kind into (m). */
+export const viewCellM = (spec: Readonly<SenseSpec>): number =>
+  Math.min(VIEW_CELL_MAX_M, Math.max(VIEW_CELL_MIN_M, spec.sightM / VIEW_CELLS_PER_RAY));
+
+/** How many cells deep `viewCells` cuts a field of view of this kind, at its full day range. */
+export const viewCellsPerRay = (spec: Readonly<SenseSpec>): number => Math.ceil(spec.sightM / viewCellM(spec));
+
+const _cell = newSightTarget(); // viewCells puts you in each cell in turn
 
 /**
- * What a viewer at `eye` can see of someone standing on the ground, in `rays` directions across its field of view:
- * for each, the point where the line to a chest at full range is first blocked, written to `out` as x, z pairs. The
- * field and the range are the kind's in `light`; `groundAt` puts the chest over the ground at the far end. The near
+ * What a viewer at `eye` would see of you standing in each cell of its field of view: `rays` directions across it,
+ * each cut into `viewCellsPerRay(spec)` cells `viewCellM(spec)` deep, written to `out` direction by direction as
+ * `SeenCell`s. Each cell is the real check, `visibleShare`, with you (`pose`) on the ground (`groundAt`) at its
+ * middle, in the light there as the viewer sees it (`lightAt`) and through `clearLine`: behind a hedge it sees a head
+ * where the line to it clears the hedge, and you again further off where the line has come down to clear it. The near
  * range, where it senses you whatever the angle, is left to the drawing, as a circle.
  */
-export function viewshed(
+export function viewCells(
   eye: Readonly<Eye>,
   spec: Readonly<SenseSpec>,
-  light: number,
+  lightAt: (x: number, z: number) => number,
   rays: number,
-  reach: SightReach,
+  pose: SightPose,
+  clearLine: ClearLine,
   groundAt: (x: number, z: number) => number,
-  chestM: number,
-  out: Float32Array,
+  out: Uint8Array,
 ): void {
-  const rangeM = sightRangeM(spec, light),
-    from = eye.h - spec.sightHalfAngleRad,
-    step = (2 * spec.sightHalfAngleRad) / Math.max(1, rays - 1);
+  const perRay = viewCellsPerRay(spec),
+    cellM = viewCellM(spec),
+    half = Math.max(0, spec.sightHalfAngleRad - VIEW_EDGE_IN_RAD),
+    from = eye.h - half,
+    step = (2 * half) / Math.max(1, rays - 1);
+  _cell.pose = pose;
   for (let i = 0; i < rays; i++) {
     const a = from + i * step,
       fx = Math.sin(a),
-      fz = -Math.cos(a),
-      sx = eye.x + fx * eye.clearM,
-      sz = eye.z + fz * eye.clearM,
-      ex = eye.x + fx * rangeM,
-      ez = eye.z + fz * rangeM,
-      t = reach(sx, eye.y, sz, ex, groundAt(ex, ez) + chestM, ez),
-      m = eye.clearM + (rangeM - eye.clearM) * t;
-    out[i * 2] = eye.x + fx * m;
-    out[i * 2 + 1] = eye.z + fz * m;
+      fz = -Math.cos(a);
+    for (let j = 0; j < perRay; j++) {
+      const m = (j + 0.5) * cellM;
+      _cell.x = eye.x + fx * m;
+      _cell.z = eye.z + fz * m;
+      _cell.baseY = groundAt(_cell.x, _cell.z);
+      const share = visibleShare(eye, spec, _cell, lightAt(_cell.x, _cell.z), clearLine);
+      out[i * perRay + j] = share >= PLAINLY_SEEN_SHARE ? SeenCell.PLAIN : share > 0 ? SeenCell.HEAD : SeenCell.HIDDEN;
+    }
   }
 }
 

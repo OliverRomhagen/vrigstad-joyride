@@ -3,6 +3,7 @@
 // once, every attribute set before the first draw, refilled each frame up to their capacity and drawn up to what was
 // filled, as car-beams.ts does. Reads what the page hands it; changes nothing.
 import * as THREE from 'three';
+import { SeenCell } from '#game/sim/sense-debug';
 import { col } from '#world/three-legacy';
 import { uploadFirst } from './upload-range';
 
@@ -241,6 +242,55 @@ export class SenseDebugView {
     if (!closed && n > 0) {
       this.groundLine(cx, cz, pts[0]!, pts[1]!, shade);
       this.groundLine(cx, cz, pts[(n - 1) * 2]!, pts[(n - 1) * 2 + 1]!, shade);
+    }
+  }
+
+  /**
+   * The cells of a field of view (`viewCells`) from (cx, cz): `rays` directions from `fromRad`, `stepRad` apart (0
+   * north), each `perRay` cells of `cellM` deep in `seen`; a cell where you are plainly seen is filled in `plain`, one
+   * where only your head is in `head`, and a hidden one is left empty.
+   */
+  // called through SenseDebugDeps' view (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  cells(
+    cx: number,
+    cz: number,
+    fromRad: number,
+    stepRad: number,
+    rays: number,
+    cellM: number,
+    perRay: number,
+    seen: Uint8Array,
+    plain: Shade,
+    head: Shade,
+  ): void {
+    const toRad = fromRad + stepRad * (rays - 1);
+    for (let i = 0; i < rays; i++) {
+      // each direction's cells reach half way to the next on either side, and no further than the field's edges
+      const a = Math.max(fromRad, fromRad + (i - 0.5) * stepRad),
+        b = Math.min(toRad, fromRad + (i + 0.5) * stepRad),
+        sa = Math.sin(a),
+        ca = -Math.cos(a),
+        sb = Math.sin(b),
+        cb = -Math.cos(b);
+      for (let j = 0; j < perRay; j++) {
+        const code = seen[i * perRay + j];
+        if (code === SeenCell.HIDDEN) continue;
+        const shade = code === SeenCell.PLAIN ? plain : head,
+          r0 = j * cellM,
+          r1 = r0 + cellM;
+        this.groundTriangle(cx + sa * r0, cz + ca * r0, cx + sa * r1, cz + ca * r1, cx + sb * r1, cz + cb * r1, shade);
+        if (j > 0)
+          this.groundTriangle(
+            cx + sa * r0,
+            cz + ca * r0,
+            cx + sb * r1,
+            cz + cb * r1,
+            cx + sb * r0,
+            cz + cb * r0,
+            shade,
+          );
+      }
     }
   }
 

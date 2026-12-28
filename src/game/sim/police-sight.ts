@@ -95,7 +95,8 @@ export interface PoliceEyes {
   seenShare: number;
   /**
    * the newest noise it has heard of (`Noises.newestSerial` as it last listened): it hears only later ones as new, so
-   * a noise going on (a held horn, a run of sprint steps) counts once
+   * a noise going on (a held horn, a run of sprint steps) counts once per `NOISE_HOLD_S`, when `Noises.raise` gives it
+   * a new serial, not once a step
    */
   heardUpTo: number;
 }
@@ -153,7 +154,7 @@ const _heard = newHeardNoise(); // stepPoliceEyes runs every step: the noise it 
 /**
  * One step (`dt`, s) of a police car's perception, from its driver's `eye` (`fillPoliceEye`). `player` stands in light
  * `playerLight` (lightAt's, 0 … 1) and moves at `playerSpeed` (m/s); `dark` is lightLevel's, for the headlights. `noises` are the step's noises, if any are raised;
- * `clearLine` the line-of-sight ray, as in `sees`. `raggar` is the Raggarpoäng of the car you drive (0 on foot): a loud
+ * `clearLine` the line-of-sight ray, as in `visibleShare`. `raggar` is the Raggarpoäng of the car you drive (0 on foot): a loud
  * car is recognised quicker, so suspicion fills faster (raggar.ts); sight range and the evade rules are as before.
  */
 export function stepPoliceEyes(
@@ -243,7 +244,7 @@ const SEE_THROUGH_STEP_M = 0.05,
  * person `hittable` says no to), written to `out`; false when nothing does. It looks past the props `seeThrough` names,
  * by index, as through a picket or chain-link fence's gaps, and up to SEE_THROUGH_MAX different ones.
  */
-export function castPastSeeThrough(
+function castPastSeeThrough(
   world: Pick<PhysicsWorld, 'castSegment'>,
   ax: number,
   ay: number,

@@ -181,7 +181,10 @@ How it's built:
   reach, noise rings) is worked out by the page module `src/game/sense-debug.ts` from the same numbers the senses use,
   and drawn by `src/game/render/sense-debug-view.ts`, which reads only what it is handed.
 - The viewshed fan is a pure sim function given a cast callback, as `ClearLine` is, so render never queries the physics
-  world. It casts the same eye and target heights as the real check, or the view would lie.
+  world. It casts the same eye and target heights as the real check, or the view would lie: each direction is cut into
+  cells (5 m deep for the police, down to 1 m for a cat's short sight), and each cell is the real check
+  (`visibleShare`, through the same line of sight, in the light there) with you standing in its middle, so behind a
+  hedge it shows your head close behind and you again further off.
 - Drawing: one `Mesh` of fan triangles and one `LineSegments`, built once with every attribute and updated in place
   with a draw range, as `src/game/render/car-beams.ts` does; laid on the ground in 4 m steps with polygon offset, as
   `ground-ring.ts`'s mark ring; colours made once with `col()`. Hidden with `visible` when toggled off, freed only with the
@@ -206,7 +209,8 @@ As planned, but for these:
   ignore no noise of their own, since they raise none yet (their siren isn't a noise). Ids come with witnesses, which
   must tell who saw what.
 - **Noises raised**: your sprint and horn, a crash, a shot from Pickadoll's guns (not a throw, the hook or the suppressed Tysta Tora) and the heist's breaking glass.
-- **The debug view** draws the police's viewsheds (the first six cars, each cast again every sixth frame), the people's
+- **The debug view** draws the police's viewsheds (the first six cars, each cast again every sixth frame and one field a frame, filled where
+  they would see you plainly and in yellow where only your head), the people's
   and cats' cones within 60 m, the rays, the noises, and the picked NPC's viewshed, hearing reach and line to you. Not
   yet: the per-step ray budget (Budget, above), labels, and the colour of a ray by what it hit. Over water, an area lies
   on the bed under the water's surface, so it is hidden there.
