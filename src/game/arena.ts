@@ -1503,9 +1503,16 @@ export class Arena {
 
   /** Gives every obstacle without one its box in the physics world, once it has loaded, so the shots it casts stop there. */
   private syncBlocks() {
+    if (!this.g.physics) return;
+    // a list at a time, not the two spread into one: step() calls it every frame
+    this.syncBlocksOf(this.obstacles.items);
+    this.syncBlocksOf(this.fixtures.items);
+  }
+
+  private syncBlocksOf(list: readonly Obstacle[]) {
     const { physics } = this.g;
     if (!physics) return;
-    for (const o of [...this.obstacles.items, ...this.fixtures.items])
+    for (const o of list)
       if (!this.blockByObstacle.has(o))
         this.blockByObstacle.set(
           o,
