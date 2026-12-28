@@ -4,7 +4,10 @@ import { LANDMARKS } from '#world/landmarks';
 import { NAMES_BY_WORD, signNames, TradeWord } from '#world/sign-names';
 import data from '../../../data/vrigstad.json';
 
-const landmarks = LANDMARKS.flatMap(l => l.signs ?? []).filter((n, i, a) => a.findIndex(o => o.text === n.text) === i),
+// one of each name a landmark hangs up more than once: the same name at two places is still a repeat
+const landmarks = LANDMARKS.flatMap(l => [
+    ...new Map((l.signs ?? []).map(n => [`${n.text}|${n.small ?? ''}`, n])).values(),
+  ]),
   all = [...Object.values(NAMES_BY_WORD).flat(), ...landmarks];
 const plain = (s: string) => s.toLowerCase().replace(/[^a-zåäöé]/g, '');
 
