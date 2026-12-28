@@ -54,6 +54,8 @@ const _dodgeRule: DodgeRule = { minMs: DODGE_MIN_MS, warnS: DODGE_WARN_S, pathHa
 export const NIGHT_PACE_UP = 0.15; // in full dark they walk this much faster (a share of their own speed)
 export const NIGHT_STOP_CUT = 0.5; // and stand this much less long at a stop (a share of the stop)
 export const NIGHT_WALK_LONGER = 0.5; // and walk this much longer between stops (a share of the walk), so they stop less often
+/** how round a villager is to the walls as they walk (m): a little slimmer than to cars (PERSON_RADIUS_M) */
+export const PEDESTRIAN_WALL_R_M = 0.35;
 export const STAND_MIN_LIGHT = 0.35; // a spot lit less than this (lightAt's, 0 … 1) is too dark to stand in: they walk on
 export const DARK_WALK_ON_S = 2; // and look for a spot again this long later (s), so they stop under the next lamp they reach
 const SHIRTS = ['#b5463a', '#3f6b8a', '#5c7a4a', '#7a5a8a', '#d8d4c8', '#2b3a55', '#c9862f', '#8c1c1c', '#4d4a48'],
@@ -489,7 +491,7 @@ export class Crowd {
         n.z += (ez / d) * (0.75 - d);
       }
     }
-    this.collide(n, 0.35);
+    this.collide(n, PEDESTRIAN_WALL_R_M);
     // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
     // else face whoever they stand with; angry: glare at the player
     const ph = Math.hypot(player.x - n.x, player.z - n.z),

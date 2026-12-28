@@ -9,7 +9,8 @@
 // from an `as const` map, how long he has been in it and a countdown of its own. When the shared brain (#1118) is built,
 // these modes become his table on it.
 import type { Rnd } from '#world/random';
-import { bodyRadius, bodyReach, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import { WALL_R_M } from './player';
+import { bodyRadius, bodyReach, type CarBody, nearestOnSpine } from './sim/car-body';
 import { HEAP_SIDE_PER_R, type Heap, HUT, OWNER_UV, yardToWorld } from './skroten-yard';
 import { faceTowards, type Gait, stepTowards, type Walker, type YardGround } from './yard-walk';
 
@@ -32,9 +33,6 @@ const WALK_MS = 1, // a heavy man's plod about his yard (m/s)
 const GAIT: Gait = { r: 0.35, turnRadS: 4 };
 /** how wide his body is to you and the cars, as a circle (m) */
 export const OWNER_R_M = GAIT.r;
-// he keeps this much further from a car's capsule than his body: its corners reach out past it by up to 0.21 of its width,
-// and a Rapier car is a box, which he would shove (m)
-const CAR_ROOM_M = 0.5;
 const IDLE_S = 3, // stands at a spot this long,
   IDLE_SPREAD_S = 5; // and up to this much more (s)
 const WORK_S = 5, // works at a heap this long,
@@ -131,6 +129,9 @@ export interface YardOwnerDeps extends YardGround {
   readonly canSpeak: boolean; // no other line is showing
   readonly crowd: readonly Point[]; // the villagers on foot
   readonly cars: readonly (CarBody & { v: number })[]; // every car, and how fast it goes (m/s)
+  // the villagers, the cats and Bulten, each list with the radius it collides with (m): he stops for them as for you, or he
+  // would shove one into a fence
+  readonly walkers: readonly { readonly list: readonly Point[]; readonly r: number }[];
   chat(): void; // he says his next line
 }
 
@@ -384,17 +385,19 @@ export class YardOwner {
     }
   }
 
-  // his step from (ox, oz) took him nearer to you on foot, or a car, than his body lets him come: a step away is never
-  // stopped, so one who walked or parked into him doesn't hold him fast
+  // his step from (ox, oz) took him into someone, as each is collided: you on foot at WALL_R_M, as loop.ts does; the
+  // villagers, the cats and Bulten at theirs; a car as drive() pushes it (its capsule, pushBodyOut) and as the Rapier car is
+  // (a box as long and wide as it, rapier-drive.ts). A step away is never stopped, so one who walked or parked into him
+  // doesn't hold him fast
   private walksInto(ox: number, oz: number) {
     const { owner: o, g } = this;
-    if (!g.inCar && into(o, g.you, OWNER_R_M + PERSON_RADIUS_M, Math.hypot(ox - g.you.x, oz - g.you.z))) return true;
+    if (!g.inCar && stepsInto(o, ox, oz, g.you, WALL_R_M)) return true;
+    for (const w of g.walkers) for (const p of w.list) if (stepsInto(o, ox, oz, p, w.r)) return true;
     for (const c of g.cars) {
-      const most = OWNER_R_M + bodyRadius(c) + CAR_ROOM_M;
-      if (Math.abs(o.x - c.x) > bodyReach(c) + most || Math.abs(o.z - c.z) > bodyReach(c) + most) continue;
-      nearestOnSpine(c, ox, oz, _on);
-      const before = Math.hypot(ox - _on.x, oz - _on.z);
-      if (into(o, nearestOnSpine(c, o.x, o.z, _on), most, before)) return true;
+      const reach = bodyReach(c) + bodyRadius(c) + OWNER_R_M; // the box's corners too
+      if (Math.abs(o.x - c.x) > reach || Math.abs(o.z - c.z) > reach) continue;
+      const gap = gapToCar(c, o.x, o.z);
+      if (gap < OWNER_R_M && gap < gapToCar(c, ox, oz)) return true;
     }
     return false;
   }
@@ -420,8 +423,20 @@ export class YardOwner {
 }
 
 const _on = { x: 0, z: 0 };
-// p is nearer to w than `most`, and nearer than it was before w's step, `before` away
-function into(w: Point, p: Point, most: number, before: number) {
-  const d = Math.hypot(w.x - p.x, w.z - p.z);
-  return d < most && d < before;
+// w's step from (ox, oz) took his body into p's, a circle of radius r, and deeper than it was
+function stepsInto(w: Point, ox: number, oz: number, p: Point, r: number) {
+  const apart = OWNER_R_M + r,
+    d = Math.hypot(w.x - p.x, w.z - p.z);
+  return d < apart && d < Math.hypot(ox - p.x, oz - p.z);
+}
+// how far (x, z) is from car c's body, the nearer of its capsule and its box (m); 0 inside the box
+function gapToCar(c: CarBody, x: number, z: number) {
+  nearestOnSpine(c, x, z, _on);
+  const fx = Math.sin(c.h),
+    fz = -Math.cos(c.h),
+    dx = x - c.x,
+    dz = z - c.z,
+    along = Math.max(0, Math.abs(dx * fx + dz * fz) - c.T.lengthM / 2),
+    across = Math.max(0, Math.abs(dz * fx - dx * fz) - c.T.widthM / 2);
+  return Math.min(Math.hypot(x - _on.x, z - _on.z) - bodyRadius(c), Math.hypot(along, across));
 }

@@ -108,7 +108,7 @@ import { CarHeadlight } from './render/car-headlight';
 import { StreetLights } from './render/street-lights';
 import { StreetLamps } from './street-lamps';
 import { lightAt } from './light-at';
-import { CAT_TREAT, CatColony, registerDogFriendsCommand, treatsOf } from './cats';
+import { CAT_R_M, CAT_TREAT, CatColony, registerDogFriendsCommand, treatsOf } from './cats';
 import { Hud } from './hud';
 import { Input } from './input';
 import { MapOverlay } from './map-overlay';
@@ -117,7 +117,7 @@ import { HandsPlate } from './hands-plate';
 import { RouteGuide } from './route-guide';
 import { Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
-import { Crowd, NPC_MAX } from './pedestrians';
+import { Crowd, NPC_MAX, PEDESTRIAN_WALL_R_M } from './pedestrians';
 import { BASS_BOX_KEYS, NEON_KEY } from './car-keys';
 import { ActionPrompt, SECOND_KEY } from './prompt';
 import { type NamedCharacter, wikiHref } from './characters';
@@ -204,7 +204,7 @@ import { GALLERY_SPOT } from './sim/shooting-gallery';
 import { ShootingGallery } from './shooting-gallery';
 import { Showroom } from './render/showroom';
 import { inYard, nearYard, SKROT_HALL, yardFloorAt, yardLayout } from './skroten-yard';
-import { YardDog } from './yard-dog';
+import { DOG_R_M, YardDog } from './yard-dog';
 import { YardDogMesh } from './render/yard-dog-mesh';
 import { OWNER_R_M, OwnerMode, YardOwner } from './yard-owner';
 import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
@@ -972,9 +972,11 @@ buildings.addBarrier(skrotenGate);
 const canSpeak = () => !hud.toasting && game.titleCardShowT <= 0 && !!kmenu.hidden;   // nothing else is being said: Skroten's lines wait their turn
 const closingTime: ClosingTime = new ClosingTime({ get isOpen() { return skrotenOpen(); }, inYard: () => inYard(yard, player.x, player.z), get canSpeak() { return canSpeak(); }, toast });
 // Bulten, Plåt-Pelle's yard dog (src/game/yard-dog.ts): barks at you, chases you out with stars or after closing, and E pets him
-const yardOwner: YardOwner = new YardOwner({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(449), heaps: yard.heaps, get you() { return game.inCar && game.pcar ? game.pcar : player; }, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, get carOnRing() { return atSkroten() && Math.abs(game.pcar!.v) < RING_STOPPED_MS; }, get canSpeak() { return canSpeak(); }, crowd: crowd.npcs, cars, chat: () => skroten.talk() });   // Plåt-Pelle working his yard (#449), and his hut
+const bulten: { x: number; z: number }[] = [];   // Bulten, once he is made below, for Plåt-Pelle to stop short of
+const yardOwner: YardOwner = new YardOwner({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(449), heaps: yard.heaps, get you() { return game.inCar && game.pcar ? game.pcar : player; }, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get isOpen() { return skrotenOpen(); }, get carOnRing() { return atSkroten() && Math.abs(game.pcar!.v) < RING_STOPPED_MS; }, get canSpeak() { return canSpeak(); }, crowd: crowd.npcs, cars, walkers: [{ list: crowd.npcs, r: PEDESTRIAN_WALL_R_M }, { list: colony.cats, r: CAT_R_M }, { list: bulten, r: DOG_R_M }], chat: () => skroten.talk() });   // Plåt-Pelle working his yard (#449), and his hut
 buildings.addBarrier(yardOwner);   // and his body, which you and the cars stop at as at a wall, and which moves with him (#2041)
 const yardDog: YardDog = new YardDog({ inYard: (x, z) => inYard(yard, x, z), collide, rnd: makeRnd(687), get you() { return game.inCar && game.pcar ? game.pcar : player; }, owner: yardOwner.owner, get inCar() { return game.inCar; }, get stars() { return wanted.stars; }, get sentAfterYou() { return closingTime.sendsDog; }, cars, get canSpeak() { return canSpeak(); }, get cat() { const k = colony.owned; return k && !colony.home && !k.ride && !game.inCar ? k : null; }, metCat: good => colony.metDog(good), scareCat: from => colony.scare(from), playCat: (from, chasing) => colony.playDog(from, chasing), toast, shove: shovePlayer });
+bulten.push(yardDog.dog);
 const yardDogMesh = new YardDogMesh({ scene, groundAt, geoCache, boxGeo, paintMat, blob, dog: yardDog.dog, now: () => loop.drawnS });
 await step(LoadPartId.FINISHING);
 // ---------- moose: stream in near the lake and along the roads, graze and bolt from a car that hits them (src/game/moose.ts, render/moose-mesh.ts) ----------

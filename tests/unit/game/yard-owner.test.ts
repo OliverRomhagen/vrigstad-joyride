@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { nearestOnSpine } from '#game/sim/car-body';
+import { CAT_R_M } from '#game/cats';
+import { PEDESTRIAN_WALL_R_M } from '#game/pedestrians';
+import { WALL_R_M } from '#game/player';
+import { nearestOnSpine, pushBodyOut } from '#game/sim/car-body';
 import { OWNER_UV, yardToWorld } from '#game/skroten-yard';
+import { DOG_R_M } from '#game/yard-dog';
 import { HUT_DOOR_UV, OwnerMode as Mode, type OwnerMode, YardOwner, type YardOwnerDeps } from '#game/yard-owner';
+import { BuildingIndex } from '#world/buildings';
 import { makeRnd } from '#world/random';
+import { makeWorld } from '../world/fixture';
 
 const POST = yardToWorld(OWNER_UV.u, OWNER_UV.v),
   // the yard's heaps, as skroten-yard.ts lays them out: the big one, the one by the hut, and the one behind the workshop
@@ -28,6 +34,7 @@ function owner(o: Partial<YardOwnerDeps> = {}) {
       canSpeak: true,
       crowd: [] as { x: number; z: number }[],
       cars: [] as YardOwnerDeps['cars'],
+      walkers: [] as YardOwnerDeps['walkers'],
       chat: () => said.push(t),
       ...o,
     };
@@ -231,6 +238,137 @@ describe('Plåt-Pelle working his yard', () => {
         nearest = Math.min(nearest, apart(y.owner, nearestOnSpine(c, y.owner.x, y.owner.z, { x: 0, z: 0 })));
       }
       expect(nearest).toBeGreaterThanOrEqual(0.9 + 0.35); // the car's half width and his
+    });
+  });
+
+  // As the game runs him (main.ts, loop.ts): he collides through the buildings, his body is one of their barriers, and each
+  // step he moves, then you on foot are pushed out at the radius loop.ts collides you with
+  describe('his body in the buildings, as the game steps it (#2041)', () => {
+    const apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+    function inGame() {
+      const buildings = new BuildingIndex(makeWorld()),
+        you = { x: 5000, z: 5000 },
+        o = owner({ you, inCar: false, collide: (p, r) => buildings.collide(p, r) });
+      buildings.addBarrier(o.y);
+      o.run(30, m => m === Mode.WALK);
+      o.run(0.5);
+      const { x, z } = o.y.owner;
+      o.run(DT);
+      const d = apart(o.y.owner, { x, z }),
+        dir = { x: (o.y.owner.x - x) / d, z: (o.y.owner.z - z) / d };
+      // you stand `aheadM` in his way
+      const stand = (aheadM: number) => {
+        you.x = o.y.owner.x + dir.x * aheadM;
+        you.z = o.y.owner.z + dir.z * aheadM;
+      };
+      // a 0.3 m fence across his way, its near face `m` behind where you stand; how far past its far face p is (m)
+      const fenceBehind = (m: number) => {
+        const cx = you.x + dir.x * (m + 0.15),
+          cz = you.z + dir.z * (m + 0.15),
+          ax = -dir.z * 6,
+          az = dir.x * 6,
+          tx = dir.x * 0.15,
+          tz = dir.z * 0.15;
+        buildings.addSolid([
+          cx - ax - tx,
+          cz - az - tz,
+          cx + ax - tx,
+          cz + az - tz,
+          cx + ax + tx,
+          cz + az + tz,
+          cx - ax + tx,
+          cz - az + tz,
+        ]);
+        return (p: { x: number; z: number }) => (p.x - cx) * dir.x + (p.z - cz) * dir.z - 0.15;
+      };
+      const step = (walkMs = 0) => {
+        o.y.update(DT);
+        you.x -= dir.x * walkMs * DT; // towards him
+        you.z -= dir.z * walkMs * DT;
+        buildings.collide(you, WALL_R_M);
+      };
+      return { ...o, buildings, you, dir, stand, fenceBehind, step };
+    }
+
+    it('never shoves you, standing in his way in the open', () => {
+      const { y, you, stand, step } = inGame();
+      stand(1);
+      const from = { ...you };
+      let nearest = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 10 / DT; i++) {
+        step();
+        nearest = Math.min(nearest, apart(y.owner, you));
+      }
+      expect(apart(you, from)).toBeLessThan(1e-9);
+      expect(nearest).toBeGreaterThanOrEqual(WALL_R_M + 0.35 - 1e-9);
+    });
+
+    it('never shoves you through a fence you stand with your back to', () => {
+      const { you, stand, fenceBehind, step } = inGame();
+      stand(1);
+      const past = fenceBehind(WALL_R_M + 0.02),
+        from = { ...you };
+      for (let i = 0; i < 10 / DT; i++) {
+        step();
+        expect(past(you)).toBeLessThan(-0.3); // on your side of it
+      }
+      expect(apart(you, from)).toBeLessThan(1e-9);
+    });
+
+    it('stops you when you walk into him as he walks towards you', () => {
+      const { y, you, stand, step } = inGame();
+      stand(3);
+      let nearest = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 4 / DT; i++) {
+        step(1.5);
+        nearest = Math.min(nearest, apart(y.owner, you));
+      }
+      expect(nearest).toBeGreaterThanOrEqual(WALL_R_M + 0.35 - 1e-9);
+      expect(apart(y.owner, you)).toBeLessThan(WALL_R_M + 0.35 + 0.05); // against him, not stopped short
+    });
+
+    it('stops you when you walk into him with a fence at your back, and keeps you on your side of it', () => {
+      const { y, you, stand, fenceBehind, step } = inGame();
+      stand(1.2);
+      const past = fenceBehind(WALL_R_M + 0.1);
+      for (let i = 0; i < 4 / DT; i++) {
+        step(1.5);
+        expect(past(you)).toBeLessThan(-0.3);
+        expect(apart(y.owner, you)).toBeGreaterThan(WALL_R_M); // never through him either
+      }
+    });
+
+    it('never shoves Bulten, a villager or a cat either, not even with a fence at their back', () => {
+      for (const r of [DOG_R_M, PEDESTRIAN_WALL_R_M, CAT_R_M]) {
+        const { g, stand, you, fenceBehind, buildings, run } = inGame();
+        stand(0.4 + r);
+        const past = fenceBehind(r + 0.02),
+          them = { ...you },
+          from = { ...you };
+        you.x = you.z = 5000; // you are off elsewhere
+        g.walkers = [{ list: [them], r }];
+        for (let i = 0; i < 10 / DT; i++) {
+          run(DT);
+          buildings.collide(them, r); // as they collide in their own step
+          expect(past(them)).toBeLessThan(-0.3);
+        }
+        expect(apart(them, from)).toBeLessThan(1e-9);
+      }
+    });
+
+    it('stops an ordinary car that drives into him, as drive() pushes a body out of the buildings', () => {
+      const buildings = new BuildingIndex(makeWorld()),
+        { y } = owner({ collide: (p, r) => buildings.collide(p, r) });
+      buildings.addBarrier(y);
+      const c = car({ x: y.owner.x + 6, z: y.owner.z }, 0, -Math.PI / 2); // east of him, nose west, at him
+      let nearest = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 2 / DT; i++) {
+        c.x -= 6 * DT;
+        pushBodyOut(c, (p, r) => buildings.collide(p, r));
+        nearest = Math.min(nearest, apart(y.owner, nearestOnSpine(c, y.owner.x, y.owner.z, { x: 0, z: 0 })));
+      }
+      expect(nearest).toBeGreaterThanOrEqual(0.9 + 0.35 - 1e-9); // its half width and his
+      expect(c.x - y.owner.x).toBeGreaterThan(2); // stopped east of him, its nose against him
     });
   });
 

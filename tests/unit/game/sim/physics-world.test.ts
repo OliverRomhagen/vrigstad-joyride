@@ -255,7 +255,7 @@ describe('speedAfterPushBack', () => {
 });
 
 describe('PhysicsWorld', () => {
-  it('stops the chassis at the person who stands in the way, and not once they have gone (#2041)', () => {
+  it('stops only the chassis at the person who stands in the way, and not once they have gone (#2041)', () => {
     const w = world(flat),
       across = () =>
         w.world.castRay(
@@ -268,6 +268,8 @@ describe('PhysicsWorld', () => {
     w.followSolidPerson({ x: 5, z: 0 }, 0.35);
     w.step();
     expect(across()?.timeOfImpact).toBeCloseTo(4.65, 2);
+    // only the chassis: a shot and the police's sight (castSegment) pass him, as they did before he had a body
+    expect(w.castSegment(0, 1, 0, 9, 1, 0, null, newSegmentHit())).toBe(false);
     w.followSolidPerson(null, 0.35);
     w.step();
     expect(across()).toBeNull();
