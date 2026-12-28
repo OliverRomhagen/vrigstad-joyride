@@ -94,8 +94,14 @@ export function gameMediaAsFiles(): Plugin {
         }
         // only what the build would write, so a ../ or a link in the folder reaches nothing else
         if (!mediaFiles().includes(name)) return next();
+        let body: Buffer;
+        try {
+          body = readFileSync(join(MEDIA_DIR, name));
+        } catch {
+          return next(); // deleted since the listing, so it ends as the usual 404
+        }
         res.setHeader('Content-Type', MEDIA_TYPES[name.slice(name.lastIndexOf('.'))] ?? 'application/octet-stream');
-        res.end(readFileSync(join(MEDIA_DIR, name)));
+        res.end(body);
       });
     },
     generateBundle() {
