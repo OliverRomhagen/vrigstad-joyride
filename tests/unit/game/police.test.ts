@@ -697,6 +697,34 @@ describe('following the roads (#2453)', () => {
     expect(Math.abs(driven.at(-1)!.steer)).toBeLessThan(0.05); // straight at you
   });
 
+  it('keeps cutting across to where it last saw you inside ROAD_FOLLOW_M, not back to the road', () => {
+    // two roads 40 m apart, joined 200 m north: 440 m by road against 40 m straight, across open ground
+    const lines = [
+      street([
+        [0, 0],
+        [0, -200],
+      ]),
+      street([
+        [0, -200],
+        [40, -200],
+      ]),
+      street([
+        [40, -200],
+        [40, 0],
+      ]),
+    ];
+    const view = { clear: true },
+      sight: WantedSight = { lightAt: () => 1, dark: 0, clearLine: () => view.clear };
+    const T = { x: 0, z: 0 },
+      r = wanted(false, 14, sight, lines, () => true);
+    r.w.addStar();
+    r.w.update(DT, T, 0);
+    view.clear = false; // it remembers (0, 0) from the first look
+    place(r.w.police[0], 40, 0, T.x, T.z);
+    step(r.w, T, 2);
+    expect(Math.abs(r.driven.at(-1)!.steer)).toBeLessThan(0.05); // straight across at the spot, not north up the road
+  });
+
   it('still follows the road to where it last saw you while close but unseen', () => {
     const lines = [
       street([

@@ -486,8 +486,9 @@ export class Wanted {
       plan.onRoute = false;
       return null;
     }
-    // the road way much longer than the straight line, with nothing solid between: cut across instead
-    if (plan.cut && ad > ROAD_FOLLOW_M) {
+    // the road way much longer than the straight line, with nothing solid between: cut across instead, all the way in,
+    // so a car going for where it last saw you doesn't turn back to the road at ROAD_FOLLOW_M and stray off it again
+    if (plan.cut) {
       plan.onRoute = false;
       return null;
     }
