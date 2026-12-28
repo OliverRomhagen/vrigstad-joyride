@@ -7,6 +7,12 @@ import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
 
+// models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, stubbed before the imports
+vi.hoisted(() => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+});
+
 // Node has no DOM, and Svelte mounts nothing there: the wheel and the HUD are stand-ins that do nothing
 vi.mock('#game/ui/weapon-wheel.svelte', () => ({
   WeaponWheel: class {
