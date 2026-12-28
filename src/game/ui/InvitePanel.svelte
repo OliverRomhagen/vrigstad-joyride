@@ -1,12 +1,17 @@
 <script lang="ts">
 // The menu's Friends tab (lab: multiplayer; docs/plans/panels.md, "The menu: one screen with tabs"): who you play with,
-// and inviting friends, by swapping codes (&net=webrtc) or by sharing the room's link (&net=relay). It shows the state
-// and calls the steps, which are in ../net/friends.svelte.ts, ../net/invite-swap.svelte.ts and ../net/room-link.svelte.ts.
+// and inviting friends, by swapping codes (&net=webrtc) or by sharing the room's link (&net=relay). From the tabs room it
+// starts an online room over the relay, and any other room leaves for the tabs one, both by loading the page again
+// (#2577). It shows the state and calls the steps, which are in ../net/friends.svelte.ts, ../net/invite-swap.svelte.ts
+// and ../net/room-link.svelte.ts.
 // The menu takes every key while it is open, so typing a code never drives the car. With the rc lab on, the room's rules
 // show here too, which its host sets (../net/room-rules.ts).
 import Copy from '@lucide/svelte/icons/copy';
+import Globe from '@lucide/svelte/icons/globe';
+import LogOut from '@lucide/svelte/icons/log-out';
 import Share2 from '@lucide/svelte/icons/share-2';
 import { tick, untrack } from 'svelte';
+import { Connector } from '#game/net/connector-names';
 import { type Friends, NetPhase } from '#game/net/friends.svelte';
 import type { InviteSwap } from '#game/net/invite-swap.svelte';
 import type { RoomLinkShare } from '#game/net/room-link.svelte';
@@ -28,6 +33,8 @@ const ready = $derived(friends.phase === NetPhase.READY);
 const peers = $derived(friends.peers);
 const toyHits = $derived(friends.toyHits);
 const hosting = $derived(friends.hosting);
+// any room but this browser's tabs, joined or not: a way back to the tabs room, out of a broken link's room too
+const canLeave = $derived(friends.connector !== Connector.TABS);
 const playing = $derived(peers ? `Playing with ${peers} ${peers === 1 ? 'friend' : 'friends'}` : 'Playing alone');
 const phaseText = $derived(
   friends.phase === NetPhase.CONNECTING
@@ -91,6 +98,14 @@ function copyLink() {
   <p id="friends-phase" role="status" class={{ error: friends.phase === NetPhase.STOPPED, playing: ready }}>
     {phaseText}
   </p>
+  {#if canLeave}
+    <div class="row">
+      <button type="button" id="mp-leave" onclick={() => friends.switchRoom(Connector.TABS)}>
+        <LogOut size="1em" aria-hidden="true" />Leave the online room
+      </button>
+    </div>
+    <p class="notice">The game reloads where you stand, back in this browser's own room, with its other tabs.</p>
+  {/if}
 </section>
 
 <div bind:this={inviting}>
@@ -155,6 +170,18 @@ function copyLink() {
     <section aria-labelledby="friends-invite">
       <h3 id="friends-invite">Invite</h3>
       <p class="notice">Open this page in another tab of this browser: each tab is another player in this room.</p>
+      {#if friends.connector === Connector.TABS}
+        <p>Or play online, with friends on other devices: you get a link to send them.</p>
+        <div class="row">
+          <button type="button" id="mp-online" onclick={() => friends.switchRoom(Connector.RELAY)}>
+            <Globe size="1em" aria-hidden="true" />Play online
+          </button>
+        </div>
+        <p class="notice">
+          The game reloads where you stand{peers ? ', and leaves the other tabs' : ''}. Before Start, it says what
+          joining shares with the server.
+        </p>
+      {/if}
     </section>
   {/if}
 </div>

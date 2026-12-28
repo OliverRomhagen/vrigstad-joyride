@@ -1,6 +1,7 @@
 // Multiplayer prototype (lab: multiplayer, the design in #1457): what the menu's Friends tab shows of the room, besides
 // the steps of an invite. main.ts makes it with the tab, before the multiplayer code has loaded, so the tab can say it is
 // connecting; ./start.ts and ./invite-panel.ts fill it in. The tab is src/game/ui/InvitePanel.svelte.
+import { Connector } from './connector-names';
 import type { InviteSwap } from './invite-swap.svelte';
 import type { RoomLinkShare } from './room-link.svelte';
 import type { ToyHits } from './room-rules';
@@ -28,6 +29,17 @@ export class Friends {
   toyHits = $state<ToyHits | null>(null);
   /** sets the room's toy-hits rule, as its host: false, and nothing set, for a guest. Filled in with the room */
   setToyHits: (rule: ToyHits) => boolean = () => false;
+  /**
+   * loads the page again in a new room over `net`, where the player stands: the relay's notice then shows above Start,
+   * and nothing connects before it. Filled in by main.ts, which owns the address
+   */
+  switchRoom: (net: Connector) => void = () => {};
+
+  /**
+   * connector: the one the address picked, as ?net= names it (tabs when none): the tab offers the online room from the
+   * tabs one, and a way back from any other, a broken one's included
+   */
+  constructor(readonly connector: string = Connector.TABS) {}
 
   /** multiplayer has stopped: the tab says so, and hands out no codes or link for a connection that is closed */
   stop(problem = '') {
