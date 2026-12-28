@@ -237,7 +237,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt), kioskBlock(g.heightfield)],
     solids: g.yard.solids,
     passable: g.yard.passable,
-    fineGround: RANGE_GROUND_BOXES, // the range's banks and the pavilion's pad, finer than the terrain's grid
+    fineGround: RANGE_GROUND_BOXES, // the range's banks and the pavilion's and the cottage's pads, finer than the terrain's grid
   });
   const buildMs = performance.now() - t1;
   const draw = new PhysicsProps({

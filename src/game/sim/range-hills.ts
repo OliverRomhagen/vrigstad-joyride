@@ -14,7 +14,7 @@ import {
   withMounds,
   withPads,
 } from '#world/mounds';
-import { BANK, DOWN, PAVILION, RANGE_X, RANGE_Z, rangeAt, SIDE_BANKS } from './shooting-range';
+import { BANK, CLUBHOUSE, DOWN, PAVILION, RANGE_X, RANGE_Z, rangeAt, SIDE_BANKS, WOODPILE } from './shooting-range';
 
 /** the range's frame as a mound's: from the firing line's middle, down the lanes, across them to the left */
 const RANGE_FRAME: MoundFrame = { x: RANGE_X, z: RANGE_Z, down: DOWN };
@@ -60,32 +60,57 @@ export const HILL_FEET = HILLS.map(moundFoot);
  */
 export const HILL_BOXES = HILLS.map(moundBox);
 
-/** room on the pavilion's pad round its floor: at the sides and back, and in front, where you stand at the bench (m) */
+/**
+ * room on a pad round what stands on it: at the sides and back, and in front of the pavilion, where you stand at the
+ * bench, and of the cottage's door, where its step is (m)
+ */
 const PAD_ROUND_M = 0.5,
   PAD_FRONT_M = 1.5,
   /** the pad eases back into the slope over this much round it (m) */
   PAD_BLEND_M = 3;
 
+/** A pad flat over the rectangle from and to across and down in the range's frame (m), eased into the slope round it. */
+function rangePad(acrossFromM: number, acrossToM: number, downFromM: number, downToM: number): Pad {
+  return {
+    frame: { ...rangeAt((acrossFromM + acrossToM) / 2, (downFromM + downToM) / 2), down: DOWN },
+    halfAcrossM: (acrossToM - acrossFromM) / 2,
+    halfDownM: (downToM - downFromM) / 2,
+    blendM: PAD_BLEND_M,
+  };
+}
+
+const p = PAVILION,
+  c = CLUBHOUSE,
+  /** the woodpile's back, against the cottage's back wall: the cottage's pad reaches past it */
+  woodpileBackM = WOODPILE.downM - WOODPILE.depthM / 2;
+
 /**
- * The ground levelled under the pavilion, so its floor lies on it instead of a slope poking through: about the floor's
- * middle, at the height the ground has there, which is where the pavilion is drawn.
+ * The ground levelled under the pavilion and the club's cottage, so their floors lie on it instead of a slope poking
+ * through or the cottage's step hanging in the air: each about its middle, at the height the ground has there, which is
+ * where it is drawn. The cottage's takes in the woodpile behind it and the step at its door, on its left-hand gable.
  */
 export const PADS: readonly Pad[] = [
-  {
-    frame: { ...rangeAt(PAVILION.acrossM, PAVILION.downM + PAD_FRONT_M / 2 - PAD_ROUND_M / 2), down: DOWN },
-    halfAcrossM: PAVILION.widthM / 2 + PAD_ROUND_M,
-    halfDownM: (PAVILION.depthM + PAD_ROUND_M + PAD_FRONT_M) / 2,
-    blendM: PAD_BLEND_M,
-  },
+  rangePad(
+    p.acrossM - p.widthM / 2 - PAD_ROUND_M,
+    p.acrossM + p.widthM / 2 + PAD_ROUND_M,
+    p.downM - p.depthM / 2 - PAD_ROUND_M,
+    p.downM + p.depthM / 2 + PAD_FRONT_M,
+  ),
+  rangePad(
+    c.acrossM - c.widthM / 2 - PAD_ROUND_M,
+    c.acrossM + c.widthM / 2 + PAD_FRONT_M,
+    Math.min(c.downM - c.depthM / 2, woodpileBackM) - PAD_ROUND_M,
+    c.downM + c.depthM / 2 + PAD_ROUND_M,
+  ),
 ];
 
 /**
- * every box in the world (x0, z0, x1, z1) where the range changes the ground, its hills and its pad: the physics world
+ * every box in the world (x0, z0, x1, z1) where the range changes the ground, its hills and its pads: the physics world
  * builds its ground there from the refined cells (`fineGround`)
  */
 export const RANGE_GROUND_BOXES = [...HILL_BOXES, ...PADS.map(padBox)];
 
-/** `cut` with the range's pad levelled and its hills heaped on what it leaves: the terrain's cut, the water's, with both added. */
+/** `cut` with the range's pads levelled and its hills heaped on what it leaves: the terrain's cut, the water's, with both added. */
 export function withRangeHills(cut: TerrainCut): TerrainCut {
   return withMounds(withPads(cut, PADS), HILLS);
 }

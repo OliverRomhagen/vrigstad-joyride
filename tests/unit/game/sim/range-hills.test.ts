@@ -8,7 +8,7 @@ import {
   rangeHillAt,
   withRangeHills,
 } from '#game/sim/range-hills';
-import { BANK, PAVILION, rangeAt, SIDE_BANKS } from '#game/sim/shooting-range';
+import { BANK, CLUBHOUSE, PAVILION, rangeAt, SIDE_BANKS, WOODPILE } from '#game/sim/shooting-range';
 import type { TerrainCut } from '#world/heightfield';
 
 /** a cut that changes nothing: the ground as it is, asking for no detail */
@@ -91,6 +91,27 @@ describe("the range's banks as hills", () => {
       }
     // the pad's box is among the boxes the physics world builds fine ground in
     expect(RANGE_GROUND_BOXES.length).toBe(HILL_BOXES.length + PADS.length);
+  });
+
+  it('level the ground under the cottage, its door’s step and the woodpile behind it', () => {
+    const slope = (x: number, z: number) => 0.15 * x - 0.1 * z + 40,
+      cut = withRangeHills(NO_CUT),
+      groundAt = (a: number, d: number) => {
+        const at = rangeAt(a, d);
+        return cut.cutAt(at.x, at.z, slope(at.x, at.z), slope);
+      },
+      c = CLUBHOUSE,
+      w = WOODPILE,
+      middle = groundAt(c.acrossM, c.downM);
+    for (const [a, d] of [
+      [c.acrossM - c.widthM / 2, c.downM - c.depthM / 2],
+      [c.acrossM - c.widthM / 2, c.downM + c.depthM / 2],
+      [c.acrossM + c.widthM / 2, c.downM + c.depthM / 2],
+      [c.acrossM + c.widthM / 2 + 0.5, c.downM], // the step's outer edge, at the door
+      [w.acrossM - w.lengthM / 2, w.downM - w.depthM / 2],
+      [w.acrossM + w.lengthM / 2, w.downM - w.depthM / 2],
+    ])
+      expect(groundAt(a!, d!)).toBeCloseTo(middle, 9);
   });
 
   it('give the physics world a box in the world round each hill’s whole foot', () => {
