@@ -218,7 +218,8 @@ As planned, but for these:
 ## What the second PR built
 
 - **Deeds** (`sim/witnesses.ts`): eight slots; the same kind within 6 m and 2 s is one deed going on (a burst of shots,
-  a car through a group), asked again at most every 0.5 s. One deed gives at most one star, from the first call to get
+  a car through a group), asked again at most every 0.5 s, but for a knock-down, which is asked each time: each is
+  another person, maybe the first in someone's view. One deed gives at most one star, from the first call to get
   through; the others' calls end with it.
 - **Who is asked**: the police in the chase first (one that plainly sees it calls at once), then the pedestrians who
   could sense it, nearest first, at most 16 rays a deed. A pedestrian's ray passes through their own body, and nobody

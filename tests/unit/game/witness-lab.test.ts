@@ -4,7 +4,7 @@ import type { Npc } from '#game/pedestrians';
 import type { PoliceCar } from '#game/police';
 import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
 import { DeedKind, newWitness, WitnessMode } from '#game/sim/witness-modes';
-import { ALARMED_S, DEED_SPECS, SAW_S } from '#game/sim/witnesses';
+import { DEED_SPECS, SAW_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
@@ -138,19 +138,15 @@ describe('the witnesses lab', () => {
     expect(n.witness?.mode).toBe(WitnessMode.SAW);
   });
 
-  it('one who only heard a knock-down and gave up looking still sees the same deed go on in front of them', () => {
-    let hidden = true;
-    const n = person(0, -20, 0), // looking north, away from you: they only hear it
-      w = world([n], [], () => !hidden);
+  it.each([0.3, 2.3])('a knock-down in view %f s after one they only heard, or missed, is seen', gapS => {
+    let inView = false;
+    const n = person(0, -20, Math.PI),
+      w = world([n], [], () => inView);
     w.lab.deed(DeedKind.KNOCK_DOWN);
-    expect(n.witness?.mode).toBe(WitnessMode.ALARMED);
-    w.run(ALARMED_S + 0.3); // gave up looking, within the knock-down's crashS: the next one is the same deed
-    expect(n.witness?.mode).toBe(WitnessMode.NONE);
-    hidden = false;
-    w.you.z = -40; // another person run down right in front of them
-    expect(w.lab.deed(DeedKind.KNOCK_DOWN)).toBe(true);
+    w.run(gapS); // 0.3 s: still looking, within REJUDGE_S; 2.3 s: gave up looking (ALARMED_S), still the same deed
+    inView = true;
+    w.lab.deed(DeedKind.KNOCK_DOWN);
     expect(w.lab.state.deeds).toBe(1);
-    expect(w.lab.state.lastSaw).toBe(1);
     expect(n.witness?.mode).toBe(WitnessMode.SAW);
   });
 
