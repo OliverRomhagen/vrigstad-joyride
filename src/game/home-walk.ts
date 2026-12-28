@@ -68,8 +68,9 @@ export type OnStuck = (typeof OnStuck)[keyof typeof OnStuck];
 
 /** close enough to a waypoint to call it reached (m) */
 export const ARRIVE_M = 0.3;
-const STUCK_MS = 0.15, // walking slower than this (m/s): something is in the way, such as a fence they slide along, you or a car,
-  STUCK_S = 2; // and for this long, they give up on that waypoint (s)
+/** walking slower than this (m/s): something is in the way, such as a fence they slide along, you or a car */
+export const STUCK_MS = 0.15;
+const STUCK_S = 2; // and for this long, they give up on that waypoint (s)
 
 /** A resident's walk home and back, their door and their step through it. */
 export class HomeWalk<R extends Resident = Resident> {
@@ -112,6 +113,11 @@ export class HomeWalk<R extends Resident = Resident> {
   /** the waypoint of the route they're walking to, by its index */
   get waypoint() {
     return this.at;
+  }
+
+  /** the waypoint they're walking to */
+  get target(): Point {
+    return this.route[this.at]!;
   }
 
   /** stepping out, from leave() until their body is back */

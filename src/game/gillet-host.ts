@@ -6,8 +6,20 @@
 //
 // His rules are written in the shape docs/plans/npc-behaviour.md proposes for every NPC, as Pelle's are: a mode from an
 // `as const` map, how long he has been in it and a countdown of its own.
-import { type Bystanders, type Doorway, HomeWalk, HUT_DOOR, Leg, OnStuck, type Resident } from './home-walk';
-import { arenaSite, hostSpot } from './sim/gateways';
+import { clamp, wrap } from '#world/math';
+import {
+  ARRIVE_M,
+  type Bystanders,
+  type Doorway,
+  HomeWalk,
+  HUT_DOOR,
+  Leg,
+  OnStuck,
+  type Resident,
+  STUCK_MS,
+} from './home-walk';
+import { WALL_R_M } from './player';
+import { arenaSite, GATEWAY_REACH_M, hostSpot } from './sim/gateways';
 import { CLUBHOUSE, PAVILION, rangeAt } from './sim/shooting-range';
 import { faceTowards, type Gait } from './yard-walk';
 
@@ -39,15 +51,21 @@ export interface GilletHostDeps extends Bystanders {
   readonly isOpen: boolean;
 }
 
-const WALK_MS = 1.1; // a man on parade, unhurried (m/s)
+/** his walk: a man on parade, unhurried (m/s). render/gunnar.ts paces his stride by it */
+export const GILLET_WALK_MS = 1.1;
 // he turns as Pelle does; slim, his body is a little narrower than Pelle's
 const GAIT: Gait = { r: 0.3, turnRadS: 4 };
 /** how wide his body is to you and the cars, as a circle (m) */
 export const GILLET_HOST_R_M = GAIT.r;
 const WATCH_M = 6, // at his spot, he turns to you, on foot, from this close (m)
-  WAIT_S = 2, // stopped by someone in his way, he faces them this long before walking on (s)
-  POST_NEAR_M = 1.2, // stopped this close to his spot (you stand on it), he takes up his post where he is (m)
-  FAR_M = 150; // further than this from you, his walk isn't run: he is where the clock says, at his spot or in (m)
+  WAIT_S = 2, // stopped by someone in his way, he waits this long before walking on (s)
+  WAIT_WATCH_M = 8, // waiting, he faces you if it's you in his way, from this close; else on along his way (m)
+  BLOCKED_S = 20, // blocked this long on one trip, or in the cottage's doorway, he is put where the trip ends (s)
+  FACED_RAD = 0.05, // turned this near the cottage's door, he steps through it (rad)
+  // he wakes, his walk run, within WAKE_M of you, and sleeps, where the clock says he is, past SLEEP_M: apart, so
+  // standing about one distance doesn't flick him between the two
+  WAKE_M = 150,
+  SLEEP_M = 160;
 // his way between the pavilion and the cottage (the range's frame, m): out of the pavilion's side doorway, a step clear
 // of its wall, round its back corner, then straight to the cottage's door on its left-hand gable
 const OUT_OF_DOOR_M = 0.8, // clear of the side wall, out of the doorway
@@ -67,10 +85,17 @@ export const GILLET_DOORWAY: Doorway = {
 const THROUGH_DOORWAY = rangeAt(PAVILION_SIDE + OUT_OF_DOOR_M, DOORWAY_DOWN),
   ROUND_CORNER = rangeAt(PAVILION_SIDE + OUT_OF_DOOR_M, PAVILION.downM - PAVILION.depthM / 2 - ROUND_CORNER_M);
 /** where he stands as the arena's host, facing the way the gateway does (world, m, rad) */
-const POST = hostSpot(arenaSite());
-// his two routes, one the other reversed, so a turn back halfway walks back the way he came
+const ARENA = arenaSite(),
+  POST = hostSpot(ARENA),
+  // with you on his spot, or anywhere in its ring, which reaches GATEWAY_REACH_M past the ring's middle, he takes up his
+  // post where you stop him, a body's width from you (m), and goes back onto the spot itself once you've left it
+  TAKE_POST_M = GATEWAY_REACH_M + Math.hypot(ARENA.x - POST.x, ARENA.z - POST.z) + GAIT.r + WALL_R_M;
+// his two routes, one the other reversed, so a turn back halfway walks back the way he came. Every waypoint holds
+// (OnStuck.HOLD): skipping the doorway or the corner, either way, would cut through the pavilion's back corner; a trip
+// blocked too long ends by BLOCKED_S instead
 const HOME_ROUTE: readonly Point[] = [THROUGH_DOORWAY, ROUND_CORNER, GILLET_DOORWAY.out],
-  POST_ROUTE: readonly Point[] = [ROUND_CORNER, THROUGH_DOORWAY, POST];
+  POST_ROUTE: readonly Point[] = [ROUND_CORNER, THROUGH_DOORWAY, POST],
+  TO_SPOT: readonly Point[] = [POST]; // from beside his spot, where he took his post, back onto it
 
 /** Galne Gunnar's rules: his post in the pavilion through the day, his cottage through the night, and the walk between. */
 export class GilletHost {
@@ -78,7 +103,10 @@ export class GilletHost {
   private readonly g: GilletHostDeps;
   private readonly home: HomeWalk<GilletHostState>;
   private homeward = false; // the walk he's on goes home, not to his post
+  private ontoSpot = false; // the walk he's on is the step from beside his spot back onto it
   private waitS = 0; // the mode's own countdown (s)
+  private blockedS = 0; // how long this trip, or his step out of the cottage, has been held up (s)
+  private asleep = false; // far from you: his walk isn't run
 
   constructor(g: GilletHostDeps) {
     this.g = g;
@@ -94,9 +122,13 @@ export class GilletHost {
     );
   }
 
-  /** At his post as the gateway's host: E on him and his ring are there only then. */
+  /** At his post as the gateway's host, or stepping onto it from beside it: E on him and his ring are there only then. */
   get atPost() {
-    return this.host.mode === GilletHostMode.POST;
+    const o = this.host;
+    return (
+      o.mode === GilletHostMode.POST ||
+      (o.mode === GilletHostMode.WALK && this.home.target === POST && this.fromPost() < TAKE_POST_M)
+    );
   }
 
   /** Where his body stands, or null while he is in the cottage or stepping through its door. */
@@ -114,43 +146,62 @@ export class GilletHost {
     o.modeS += dt;
     o.speed = 0;
     this.waitS -= dt;
-    if (Math.hypot(g.you.x - o.x, g.you.z - o.z) > FAR_M) {
+    const fromYou = Math.hypot(g.you.x - o.x, g.you.z - o.z);
+    this.asleep = fromYou > (this.asleep ? WAKE_M : SLEEP_M);
+    if (this.asleep) {
       this.settle();
       return;
     }
     // the hours turned while he was on his way: back the way he came, from where he is on it
     if ((o.mode === GilletHostMode.WALK || o.mode === GilletHostMode.WAIT) && this.homeward === g.isOpen)
-      this.setOff(!this.homeward, HOME_ROUTE.length - 1 - this.home.waypoint);
+      this.setOff(!this.homeward, this.ontoSpot ? 0 : HOME_ROUTE.length - 1 - this.home.waypoint);
     // his door, from what he was doing before this step
     this.home.swing(dt, o.mode === GilletHostMode.INSIDE, o.mode === GilletHostMode.WALK);
     switch (o.mode) {
       case GilletHostMode.POST:
         faceTowards(o, GAIT, this.watching() ? g.you : THROUGH_DOORWAY, dt);
         if (!g.isOpen) this.setOff(true, 0);
+        // he took his post beside his spot, you on it: back onto it once you're off
+        else if (
+          this.fromPost() > ARRIVE_M &&
+          (g.inCar || Math.hypot(g.you.x - POST.x, g.you.z - POST.z) > TAKE_POST_M)
+        )
+          this.setOffTo(TO_SPOT);
         break;
       case GilletHostMode.WALK: {
-        const leg = this.home.walk(dt, WALK_MS);
+        const leg = this.home.walk(dt, GILLET_WALK_MS);
+        if (o.speed < STUCK_MS) this.blockedS += dt;
         if (leg === Leg.ARRIVED) this.arrive();
         else if (leg === Leg.STUCK) {
-          // you stand on his spot: he takes it up where he is, beside you
-          if (!this.homeward && Math.hypot(POST.x - o.x, POST.z - o.z) < POST_NEAR_M) this.become(GilletHostMode.POST);
+          // you stand on his spot: he takes it up where he is, in its ring, beside you
+          if (this.home.target === POST && this.fromPost() < TAKE_POST_M) this.become(GilletHostMode.POST);
           else this.become(GilletHostMode.WAIT, WAIT_S);
         }
         break;
       }
       case GilletHostMode.WAIT:
-        faceTowards(o, GAIT, g.you, dt);
+        this.blockedS += dt;
+        faceTowards(o, GAIT, !g.inCar && fromYou < WAIT_WATCH_M ? g.you : this.home.target, dt);
         if (this.waitS <= 0) this.become(GilletHostMode.WALK); // on to the same waypoint: he never gives the trip up
         break;
       case GilletHostMode.INSIDE:
         if (this.home.leaving) {
+          if (o.door >= 1) this.blockedS += dt;
           if (this.home.stepOut(dt)) this.setOff(false, 0);
-        } else {
+        } else if (o.indoors > 0 || this.facingDoor(dt)) {
           this.home.stepIn(dt);
-          if (g.isOpen) this.home.leave(); // out again once it opens, turned about to face the grounds
-        }
+          if (g.isOpen) this.leave();
+        } else if (g.isOpen) this.setOff(false, 0); // it opened again before he was in
         break;
     }
+    // held up too long, by a car parked on his way or someone at his door: put where the trip ends. Not while you're by
+    // him on foot, most likely what holds him up, and watching: he waits for you to step aside
+    if (!g.inCar && fromYou < WAIT_WATCH_M) this.blockedS = 0;
+    else if (this.blockedS > BLOCKED_S) this.settle(true);
+  }
+
+  private fromPost() {
+    return Math.hypot(POST.x - this.host.x, POST.z - this.host.z);
   }
 
   private watching() {
@@ -158,26 +209,55 @@ export class GilletHost {
     return !g.inCar && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
   }
 
+  // turns him towards the cottage's door, a step at a time; true once he faces it, to step through
+  private facingDoor(dt: number) {
+    const o = this.host,
+      { look } = GILLET_DOORWAY,
+      want = Math.atan2(look.x - o.x, -(look.z - o.z)),
+      off = wrap(want - o.h);
+    if (Math.abs(off) <= FACED_RAD) return true;
+    const most = GAIT.turnRadS * dt;
+    o.h = wrap(o.h + clamp(off, -most, most));
+    return false;
+  }
+
+  // out again once it opens, turned about inside to face the grounds
+  private leave() {
+    this.home.leave();
+    this.blockedS = 0;
+  }
+
   private setOff(homeward: boolean, from: number) {
     this.homeward = homeward;
+    this.ontoSpot = false;
     this.home.follow(homeward ? HOME_ROUTE : POST_ROUTE, homeward, from);
+    this.blockedS = 0;
     this.become(GilletHostMode.WALK);
   }
 
-  private arrive() {
-    if (this.homeward) {
-      this.home.faceDoor(); // squarely at the door, to step through it
-      this.become(GilletHostMode.INSIDE);
-    } else this.become(GilletHostMode.POST);
+  private setOffTo(route: readonly Point[]) {
+    this.homeward = false;
+    this.ontoSpot = true;
+    this.home.follow(route, false);
+    this.blockedS = 0;
+    this.become(GilletHostMode.WALK);
   }
 
-  // far from you, where the clock says he is: at his spot, or in the cottage with its door shut. Nobody sees him get there
-  private settle() {
+  // at the trip's end: home, the door to step through, which he turns to first; else his post
+  private arrive() {
+    if (this.homeward) this.become(GilletHostMode.INSIDE);
+    else this.become(GilletHostMode.POST);
+  }
+
+  // where the clock says he is: on his spot, or in the cottage with its door shut. Far from you, nobody sees him get there;
+  // `held`, he was held up too long on his way, and is put there all the same
+  private settle(held = false) {
     const { host: o, g } = this,
       settled = g.isOpen
-        ? o.mode === GilletHostMode.POST
+        ? o.mode === GilletHostMode.POST && this.fromPost() <= ARRIVE_M
         : o.mode === GilletHostMode.INSIDE && !this.home.leaving && o.indoors >= 1 && o.door === 0;
-    if (settled) return;
+    this.blockedS = 0;
+    if (settled && !held) return;
     const p = g.isOpen ? POST : GILLET_DOORWAY.out;
     o.x = p.x;
     o.z = p.z;

@@ -81,12 +81,12 @@ describe('Galne Gunnar going home', () => {
   });
 
   it('comes out at opening and walks back to his post', () => {
-    const { host, g, run, o } = gunnar({ isOpen: false });
+    const { g, run, o } = gunnar({ isOpen: false });
     run(60, () => o.mode === Mode.INSIDE && o.indoors >= 1);
     g.isOpen = true;
     expect(run(5, () => o.indoors < 1)).toBe(true);
     expect(o.door).toBe(1); // open before he steps out
-    expect(run(60, () => host.atPost)).toBe(true);
+    expect(run(60, () => o.mode === Mode.POST)).toBe(true);
     expect(apart(o, POST)).toBeLessThan(0.3);
     run(3);
     expect(o.door).toBe(0); // shut behind him once he walked off
@@ -113,23 +113,23 @@ describe('Galne Gunnar going home', () => {
   });
 
   it('turns back for his post if it opens again before he is home', () => {
-    const { host, g, run, o } = gunnar();
+    const { g, run, o } = gunnar();
     g.isOpen = false;
     run(6); // out of the pavilion and on his way
     expect(o.mode).toBe(Mode.WALK);
     expect(apart(o, POST)).toBeGreaterThan(2);
     g.isOpen = true;
-    expect(run(30, () => host.atPost)).toBe(true);
+    expect(run(30, () => o.mode === Mode.POST)).toBe(true);
     expect(apart(o, POST)).toBeLessThan(0.3);
     expect(o.indoors).toBe(0);
   });
 
   it('takes up his post where he stands when you stand on his spot', () => {
-    const { host, g, run, o } = gunnar({ isOpen: false });
+    const { g, run, o } = gunnar({ isOpen: false });
     run(60, () => o.indoors >= 1);
     g.you = { ...POST };
     g.isOpen = true;
-    expect(run(60, () => host.atPost)).toBe(true);
+    expect(run(60, () => o.mode === Mode.POST)).toBe(true);
     expect(apart(o, POST)).toBeLessThan(1.2);
     expect(apart(o, POST)).toBeGreaterThanOrEqual(GILLET_HOST_R_M + WALL_R_M - 1e-9);
   });
@@ -166,5 +166,92 @@ describe('Galne Gunnar going home', () => {
       top = ground(CLUBHOUSE.x) + CLUBHOUSE.stepM;
     expect(cottageStepAt(DOOR.x, DOOR.z, ground)).toBeCloseTo(top, 9);
     expect(cottageStepAt(NEARBY.x, NEARBY.z, ground)).toBeNull();
+  });
+
+  // a Volvo-sized car at p, pointing along heading h (0 north), as the cars he stops for are
+  const car = (p: { x: number; z: number }, h = 0) => ({ ...p, h, T: { lengthM: 4.8, widthM: 1.8 } });
+
+  it('takes up his post where you stop him in his ring at opening, then steps onto his spot once you go', () => {
+    const { host, g, run, o } = gunnar({ isOpen: false });
+    run(60, () => o.indoors >= 1);
+    const toDoorway = rangeAt(PAVILION.acrossM + PAVILION.widthM / 2, PAVILION.downM - 1.8),
+      d = apart(toDoorway, POST);
+    g.you = { x: POST.x + ((toDoorway.x - POST.x) / d) * 1.3, z: POST.z + ((toDoorway.z - POST.z) / d) * 1.3 };
+    g.isOpen = true;
+    expect(run(60, () => o.mode === Mode.POST)).toBe(true);
+    expect(host.atPost).toBe(true); // E on him, and his ring
+    expect(apart(o, POST)).toBeGreaterThan(1.3);
+    run(10);
+    expect(o.mode).toBe(Mode.POST); // not shuffling at you
+    g.you = { ...NEARBY };
+    run(10);
+    expect(o.mode).toBe(Mode.POST);
+    expect(apart(o, POST)).toBeLessThan(0.3);
+  });
+
+  it('is put in the cottage when a parked car holds him up on his way home too long', () => {
+    const { g, run, o } = gunnar();
+    g.cars = [car(rangeAt(-21.4, -9), 0.3)];
+    g.isOpen = false;
+    expect(run(15, () => o.mode === Mode.INSIDE)).toBe(false); // held up by it,
+    expect(run(30, () => o.mode === Mode.INSIDE && o.indoors >= 1)).toBe(true); // and put in, not stuck all night
+    expect(apart(o, DOOR)).toBeLessThan(1e-9);
+    expect(o.door).toBe(0);
+  });
+
+  it('is put at his post when a car parked on the cottage step keeps him in its doorway too long', () => {
+    const { g, run, o } = gunnar({ isOpen: false });
+    run(60, () => o.indoors >= 1);
+    g.cars = [car(DOOR)];
+    g.isOpen = true;
+    expect(run(15, () => o.mode !== Mode.INSIDE)).toBe(false); // waiting in the doorway,
+    expect(run(20, () => o.mode === Mode.POST)).toBe(true); // then at his post
+    expect(apart(o, POST)).toBeLessThan(1e-9);
+    expect(o.indoors).toBe(0);
+  });
+
+  it('waits on, held up by a car, facing along his way, not at you far off', () => {
+    const { g, run, o } = gunnar();
+    g.cars = [car(rangeAt(-21.4, -9), 0.3)];
+    g.isOpen = false;
+    expect(run(15, () => o.mode === Mode.WAIT)).toBe(true);
+    run(1);
+    const along = Math.atan2(DOOR.x - o.x, -(DOOR.z - o.z)),
+      toYou = Math.atan2(NEARBY.x - o.x, -(NEARBY.z - o.z)),
+      off = (a: number) => Math.abs(Math.atan2(Math.sin(a - o.h), Math.cos(a - o.h)));
+    expect(off(along)).toBeLessThan(0.2);
+    expect(off(toYou)).toBeGreaterThan(0.5);
+  });
+
+  it('turns to the cottage door a step at a time before he steps through it', () => {
+    const { g, run, o } = gunnar();
+    g.isOpen = false;
+    run(60, () => o.mode === Mode.INSIDE);
+    let h = o.h,
+      most = 0;
+    run(3, () => {
+      most = Math.max(most, Math.abs(Math.atan2(Math.sin(o.h - h), Math.cos(o.h - h))));
+      h = o.h;
+      return o.indoors >= 1;
+    });
+    expect(most).toBeLessThanOrEqual(4 * DT + 1e-9); // his gait's turn, never a snap
+    expect(o.indoors).toBe(1);
+  });
+
+  it('keeps his walk running between 150 and 160 m from you, and is put on his spot once he sleeps', () => {
+    const { g, run, o } = gunnar();
+    const off = (m: number) => ({ x: POST.x + m, z: POST.z });
+    g.you = off(155);
+    g.isOpen = false;
+    run(3);
+    expect(o.mode).toBe(Mode.WALK); // awake: he walks
+    g.you = off(170);
+    run(DT);
+    expect(o.mode).toBe(Mode.INSIDE); // asleep: where the clock says
+    g.isOpen = true;
+    g.you = off(155);
+    run(DT);
+    expect(o.mode).toBe(Mode.POST); // still asleep at 155 m, so on his spot at once
+    expect(apart(o, POST)).toBeLessThan(1e-9);
   });
 });

@@ -3,6 +3,7 @@
 // swings. Smoothed between the game's steps, as Plåt-Pelle is (render/skroten.ts). Reads the sim; never writes it.
 import type * as THREE from 'three';
 import { gunnar } from '#game/cast/gunnar';
+import { GILLET_WALK_MS } from '#game/gillet-host';
 import type { Doorway } from '#game/home-walk';
 import { castWalker } from './cast-mesh';
 import { CastStride, type StrideStyle } from './cast-stride';
@@ -10,11 +11,11 @@ import { bakeInkEdges } from './ink-edges';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
 
-// his walk (cast-stride.ts): a tall man's longer step than Pelle's, at his pace (WALK_MS in gillet-host.ts)
+// his walk (cast-stride.ts): a tall man's longer step than Pelle's, full at his pace
 const GUNNAR_STRIDE: Readonly<StrideStyle> = {
   strideM: 0.7,
   legSwingRad: 0.35,
-  paceMs: 1.1,
+  paceMs: GILLET_WALK_MS,
   shortestStep: 0.6,
   maxStrideRadS: 7,
 };
