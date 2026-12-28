@@ -41,7 +41,7 @@ import { FirstPerson } from './render/first-person';
 import data from '../../data/vrigstad.json';
 import '../fonts/families';
 import '../fonts/signs';
-import type { RapierDrive } from './rapier-drive';
+import { makeRapierDrive, type RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
 import { characterLabsAsPicker, LabFlags, type LabId, replaceSearch, withLabFlag, withParam } from '#lab/flags';
@@ -283,7 +283,7 @@ import type { ConnyLab } from './conny-lab';
 import type { LillebrorLab } from './lillebror-lab';
 import type { CloakLab } from './cloak-lab';
 import { WornItems } from './render/worn-items';
-import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
+import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerMinigunTunables } from './sim/gun-heat';
 import { registerTunableCommands } from './sim/tunable-commands';
@@ -680,7 +680,7 @@ registerCarTunables(tunables);
 registerCharacterTunables(tunables, { conny: worn[Item.RAKETEN] >= 1, lillebror: worn[Item.DOJORNA] >= 1, cloak: hasPower(Move.INVISIBILITY) });   // character.*: the box person's hop, and the moves of the characters who have their own (#1527)
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
 registerPotatoTunables(tunables);   // potato.*: het potatis's rules, which a mode can change (src/game/hot-potato.ts)
-if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
+registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
 registerEngineTunables(tunables);    // engine.*: how hard the engine's sound works at a pull and a cruise (sim/sounds/revs.ts)
 // feel.*: the weapons' kick, puff and punch when you fire (src/game/sim/gun-feel.ts), and the minigun's spin-up: before
 // ?tune= is applied just below, once, which would refuse keys registered after it as unknown
@@ -1485,20 +1485,19 @@ let rapierLab: RapierLabState | null = null;
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 // build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
-const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater, railings: lab.on('rapier-drive') ? bridges.railingWalls() : [], decks: bridges, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids.map(({ p, heightM }) => ({ p, topY: p.flatMap((x, i) => (i % 2 ? [] : [hAt(x, p[i + 1]) + heightM])) })))] },
+const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater, railings: bridges.railingWalls(), decks: bridges, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids.map(({ p, heightM }) => ({ p, topY: p.flatMap((x, i) => (i % 2 ? [] : [hAt(x, p[i + 1]) + heightM])) })))] },
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
-  // the Rapier car drives in this same world (?lab=rapier-drive): chained off its readiness; if it failed, the car stays on drive()
-  if (lab.on('rapier-drive'))
-    Promise.all([labLoad(import('./rapier-drive')), loadRapier()])   // the Rapier the shared world loaded, not a second copy
-      .then(([m, { R }]) => {
-        const host = rapierLab?.world;
-        if (host) rapierDrive = m.makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
-        // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
-        loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
-      })
-      .catch(err => console.warn('Lab: rapier-drive failed', err));
+  // the player's car drives in this same world: chained off its readiness; if it failed, the car stays on drive()
+  loadRapier()   // the Rapier the shared world loaded, not a second copy
+    .then(({ R }) => {
+      const host = rapierLab?.world;
+      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
+      // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
+      loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
+    })
+    .catch(err => console.warn('Rapier driving failed', err));
 }).catch(err => console.warn('Rapier failed', err));
 if (document.readyState === 'complete') startRapier(); else addEventListener('load', startRapier, { once: true });
 // the weapons, and three answers to what a hit does (#17: src/game/pickadoll.ts). You own none at the start but a character's
