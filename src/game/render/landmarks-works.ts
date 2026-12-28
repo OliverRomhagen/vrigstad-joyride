@@ -28,7 +28,18 @@ import {
 } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
 import { type LandmarkModel, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
-import { flagpole, gate, outBy, roofPatch, SHEET_BLACK, SHEET_RED, spread, stacks, table } from './landmark-parts';
+import {
+  flagpole,
+  gate,
+  groundBy,
+  outBy,
+  roofPatch,
+  SHEET_BLACK,
+  SHEET_RED,
+  spread,
+  stacks,
+  table,
+} from './landmark-parts';
 import { KIOSK_BACK_HATCH, KIOSK_HATCH } from './places';
 
 const { NORTH, SOUTH, WEST, EAST } = Side;
@@ -228,11 +239,6 @@ function playTower(m: LandmarkModel, u: number, v: number) {
 }
 
 // ---------- the industrial estate ----------
-/** The ground in front of a wall: the halls are long and the ground falls along them, so each way in is at its own height. */
-const groundBy = (m: LandmarkModel, w: Wall, s: number) => {
-  const [u, , v] = w.at(s, 0, 1);
-  return m.ground(u, v) + 0.06;
-};
 const gateIn = (m: LandmarkModel, w: Wall, s: number, wide: number, h: number, k: Paint) =>
   gate(m, w, s, groundBy(m, w, s), wide, h, k);
 

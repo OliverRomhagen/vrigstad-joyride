@@ -1,4 +1,4 @@
-// What several landmarks share (landmarks.ts, landmarks-works.ts): roof lights, flags, café tables, stacked timber and gates.
+// What several landmarks share (landmarks.ts, landmarks-works.ts, landmarks-civic.ts): roof lights, flags, café tables, stacked timber and gates.
 import * as THREE from 'three';
 import { type LandmarkMass, massRoofAt, PACKAGE } from '#world/landmarks';
 import type { LandmarkModel, Paint, Side, Wall } from './landmark-kit';
@@ -33,6 +33,25 @@ export function roofPatch(
       return [u, m.base(mass) + massRoofAt(mass, u, v) + 0.26, v];
     };
   m.quad(k, [0, 1, 0], at(s0, in0), at(s1, in0), at(s1, in1), at(s0, in1));
+}
+
+/**
+ * Solar panels on a roof's slope towards `side`: `cols` by `rows` of them between `s0` and `s1` along it and `in0` and
+ * `in1` in from the eave, `gapM` apart, with the roof showing between them.
+ */
+export function solarPanels(
+  m: LandmarkModel,
+  mass: LandmarkMass,
+  side: Side,
+  [s0, s1, cols]: readonly [number, number, number],
+  [in0, in1, rows]: readonly [number, number, number],
+  k: Paint,
+  gapM: number,
+) {
+  const [w, h] = [(s1 - s0) / cols, (in1 - in0) / rows];
+  for (let c = 0; c < cols; c++)
+    for (let r = 0; r < rows; r++)
+      roofPatch(m, mass, side, k, s0 + c * w, s0 + (c + 1) * w - gapM, in0 + r * h, in0 + (r + 1) * h - gapM);
 }
 
 /** A flagpole with the Swedish flag out along the frame's u. */
@@ -101,3 +120,9 @@ export function gate(m: LandmarkModel, w: Wall, s: number, y: number, wide: numb
   for (let i = 1; i < 5; i++)
     m.board(SHEET_BLACK, w, s - wide / 2, s + wide / 2, y + (h * i) / 5, y + (h * i) / 5 + 0.05, 0.13);
 }
+
+/** The ground in front of a wall: the halls are long and the ground falls along them, so each way in is at its own height. */
+export const groundBy = (m: LandmarkModel, w: Wall, s: number) => {
+  const [u, , v] = w.at(s, 0, 1);
+  return m.ground(u, v) + 0.06;
+};
