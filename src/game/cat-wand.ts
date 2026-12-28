@@ -58,6 +58,7 @@ const WAND_BORED_S = 4, // a feather still this long bores the cat: playing ends
   WAND_SNATCH_M = 0.25, // at the top of its leap the feather is this close to the height it leapt for: snatched (m)
   WAND_FRESH_S = 1, // it pounces only at a feather that has moved this lately (s)
   WAND_CATCH_M = 0.3, // it lands this close to the feather: caught
+  WAND_LEVEL_M = 0.5, // a bridge's deck this far above or below the ground you stand on isn't what the feather lies on: you wade beside it (m)
   WAND_REST_S = 1.5, // after a pounce, caught or missed, it sits this long before it plays on (s)
   WAND_CATCHES = 3, // it is tired after this many catches
   WAND_LONGEST_S = 60, // and playing ends after this long whatever happens (s)
@@ -379,16 +380,32 @@ export function leapTop(w: WandPlay) {
     !!L && Math.abs(w.toyY - w.leapM) <= WAND_SNATCH_M && Math.hypot(w.toy.x - L.x, w.toy.z - L.z) < WAND_CATCH_M;
 }
 
+/** What the wand's string and feather lie on: the ground, a bridge's deck where there is one (m), and the decks alone. */
+export interface WandGround {
+  groundAt(x: number, z: number): number;
+  deckAt(x: number, z: number): number | null;
+}
+
 /**
- * A pounce has landed: whether it caught the feather, there and low enough to reach, or snatched it at the top of a leap.
- * Either way the cat rests a moment.
+ * Whether the wand's string at (x, z) is under a bridge's deck rather than on it, from the ground you stand on
+ * (`standY`, m): wading beside a bridge, the deck is high over you, and what you dangle under it is in the water.
  */
-export function landed(w: WandPlay) {
+export function underDeck(g: WandGround, x: number, z: number, standY: number) {
+  const deck = g.deckAt(x, z);
+  return deck !== null && Math.abs(deck - standY) > WAND_LEVEL_M;
+}
+
+/**
+ * A pounce has landed: whether it caught the feather, there and low enough to reach, or snatched it at the top of a leap,
+ * where the cat can get at it (`reachable`): not under a bridge it is on. Either way the cat rests a moment.
+ */
+export function landed(w: WandPlay, reachable = true) {
   const L = w.landing;
   const caught =
-    w.leapM > 0
+    reachable &&
+    (w.leapM > 0
       ? w.snatched === true
-      : !!L && w.toyY <= WAND_CATCH_UP_M && Math.hypot(w.toy.x - L.x, w.toy.z - L.z) < WAND_CATCH_M;
+      : !!L && w.toyY <= WAND_CATCH_UP_M && Math.hypot(w.toy.x - L.x, w.toy.z - L.z) < WAND_CATCH_M);
   pounceDropped(w);
   w.restS = WAND_REST_S;
   if (caught) w.catches++;

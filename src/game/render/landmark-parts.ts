@@ -1,4 +1,4 @@
-// What several landmarks share (landmarks.ts, landmarks-works.ts, landmarks-civic.ts, landmarks-blocks.ts): roof lights, flags, café tables, stacked timber and gates.
+// What several landmarks share (landmarks.ts, landmarks-works.ts, landmarks-civic.ts, landmarks-blocks.ts, landmarks-tallasen.ts): roof lights, flags, café tables, stacked timber and gates.
 import * as THREE from 'three';
 import { type LandmarkMass, massRoofAt, PACKAGE, WallSide } from '#world/landmarks';
 import type { LandmarkModel, Paint, Wall } from './landmark-kit';

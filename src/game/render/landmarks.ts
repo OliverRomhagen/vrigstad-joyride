@@ -14,6 +14,9 @@ import {
   CHURCH,
   CHURCH_LANTERN_M,
   CHURCH_LANTERNS,
+  CLUB_CABIN,
+  CLUB_DECK,
+  CLUB_HOUSE,
   FOUNDRY,
   FOUNDRY_LAMP_M,
   FOUNDRY_LAMPS,
@@ -80,6 +83,7 @@ import {
 } from './landmark-parts';
 import { antiques, careHome, careHomeWest, oldWorks, planingWorks } from './landmarks-blocks';
 import { healthCentre, pizzeria, sportsHall } from './landmarks-civic';
+import { clubCabin, clubDeck, clubhouse } from './landmarks-tallasen';
 import { foundry, grillKiosk, school, signWorks, warehouse, woodWorks } from './landmarks-works';
 import type { LitWindows } from './lit-windows';
 import type { Corner } from './shell-face';
@@ -963,6 +967,9 @@ const models: readonly (readonly [Landmark, (m: LandmarkModel) => void])[] = [
   [ANTIQUES, antiques],
   [OLD_WORKS, oldWorks],
   [PLANING_WORKS, planingWorks],
+  [CLUB_DECK, clubDeck],
+  [CLUB_HOUSE, clubhouse],
+  [CLUB_CABIN, clubCabin],
 ];
 
 export interface LandmarkDeps {

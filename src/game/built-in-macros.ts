@@ -17,6 +17,13 @@ export interface BuiltInMacro {
   readonly showcase?: true;
 }
 
+/**
+ * The `tallasen` mode's setup without its clock: on foot first and then again in the car, as for Hagabanan, so the
+ * Volvo stands on the A-plan's centre spot, facing a goal (#2530). Its gateway runs this alone: E is the player's own
+ * key press, so a `time` there would be saved and turn off Follow Swedish time.
+ */
+export const TALLASEN_LINES = 'go tallasen; car volvo240; enter; go tallasen';
+
 export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'dusk-torget', lines: 'go torget; time dusk; time hold', help: 'Torget at dusk, the clock held' },
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
@@ -49,6 +56,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'hagabanan',
     lines: 'go hagabanan; car husqvarna-250cr; enter; go hagabanan',
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
+    showcase: true,
+  },
+  // noon from a link only, which isn't saved (TALLASEN_LINES)
+  {
+    name: 'tallasen',
+    lines: `time noon; ${TALLASEN_LINES}`,
+    help: "in a Volvo 240 on the centre spot at Tallåsen, Vrigstads IF's ground, facing a goal",
     showcase: true,
   },
   // at night, when the canopy, the price sign and the pumps are lit (#798); the EPA at the pump is yours to take

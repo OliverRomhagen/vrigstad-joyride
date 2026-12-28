@@ -1,7 +1,17 @@
 import '#world/three-legacy';
 import * as THREE from 'three';
 import { placementFeet } from '#world/furniture/bales';
-import { type FurnitureModelId, type FurnitureSource, POLE_WIRES } from '#world/furniture/definitions';
+import {
+  FURNITURE,
+  type FurnitureModelId,
+  type FurnitureSource,
+  GOAL,
+  type GoalSize,
+  PITCH_PANEL_M,
+  POLE_WIRES,
+  SHELTER,
+  SMALL_GOAL,
+} from '#world/furniture/definitions';
 import type { FurniturePlacement } from '#world/furniture/placement';
 import { wireSpans } from '#world/furniture/poles';
 import { SOURCE_TINTS } from './sidewalk-mesh';
@@ -96,16 +106,16 @@ const BACK_TILT = 0.1; // rad
 const BACK_SLAT_Z = -0.24 + 0.025 - 0.195 * Math.tan(BACK_TILT) + 0.035 / 2;
 
 /** Slatted wooden seat and back on dark painted metal ends, 1.8 × 0.6 × 0.8 m; it faces +z. */
-function bench(): FurnitureModel {
+function bench(wood = WOOD, metal = BENCH_METAL): FurnitureModel {
   const parts: Part[] = [];
-  for (const z of [-0.13, 0, 0.13]) parts.push([box(1.8, 0.04, 0.11, 0, 0.45, z), WOOD]);
+  for (const z of [-0.13, 0, 0.13]) parts.push([box(1.8, 0.04, 0.11, 0, 0.45, z), wood]);
   // the back leans back by BACK_TILT (rotateX by a negative angle tips the top towards -z), the slats on the legs' front
   for (const y of [0.6, 0.74])
-    parts.push([box(1.8, 0.1, 0.035, 0, y, BACK_SLAT_Z - (y - 0.6) * Math.tan(BACK_TILT), -BACK_TILT), WOOD]);
+    parts.push([box(1.8, 0.1, 0.035, 0, y, BACK_SLAT_Z - (y - 0.6) * Math.tan(BACK_TILT), -BACK_TILT), wood]);
   for (const x of [-0.78, 0.78]) {
-    parts.push([box(0.05, 0.43, 0.05, x, 0.215, 0.2), BENCH_METAL]); // front leg
-    parts.push([box(0.05, 0.8, 0.05, x, 0.405, -0.24, -BACK_TILT), BENCH_METAL]); // back leg and back support in one, tilted: lifted clear of the ground
-    parts.push([box(0.05, 0.04, 0.5, x, 0.42, -0.02), BENCH_METAL]); // seat rail
+    parts.push([box(0.05, 0.43, 0.05, x, 0.215, 0.2), metal]); // front leg
+    parts.push([box(0.05, 0.8, 0.05, x, 0.405, -0.24, -BACK_TILT), metal]); // back leg and back support in one, tilted: lifted clear of the ground
+    parts.push([box(0.05, 0.04, 0.5, x, 0.42, -0.02), metal]); // seat rail
   }
   return { body: merge(parts) };
 }
@@ -245,6 +255,183 @@ function utilityPole(): FurnitureModel {
     ]),
   };
 }
+// #2530: round Tallåsen's pitches and courts
+const GOAL_WHITE = 0xf2f2ee,
+  NET = 0xe4e6e4,
+  FRAME_STEEL = 0x9aa1a3,
+  FLAG = 0xe8622c,
+  SHELTER_FRAME = 0x2b3a34,
+  SHELTER_PANEL = 0xcfdcdd,
+  FENCE_GREEN = 0x2f4f3c,
+  NET_GREEN = 0x2f8f5b,
+  BENCH_BROWN = 0x4a3227,
+  GRANITE = 0x85847d,
+  PIPE = 0x2c3034;
+type Spot = readonly [number, number, number];
+const between = (a: Spot, b: Spot) => {
+  const along = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)),
+    lengthM = along.length();
+  return {
+    lengthM,
+    turn: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), along.divideScalar(lengthM)),
+    middle: a.map((v, i) => (v + b[i]) / 2) as [number, number, number],
+  };
+};
+/** a round bar from one point to another, open at its ends */
+function bar(a: Spot, b: Spot, r: number, segments = 6) {
+  const { lengthM, turn, middle } = between(a, b);
+  return new THREE.CylinderGeometry(r, r, lengthM, segments, 1, true).applyQuaternion(turn).translate(...middle);
+}
+/** a cord of a net: three faces, so it is seen from every side for half a box's triangles */
+const cord = (a: Spot, b: Spot, r = 0.011) => bar(a, b, r, 3);
+/** `n` + 1 even steps from a to b */
+const steps = (a: number, b: number, n: number) => Array.from({ length: n + 1 }, (_, i) => a + ((b - a) * i) / n);
+
+/** A football goal with its net: white posts and crossbar with the mouth at +z, and a steel frame holding the net out at the back. */
+function goal({ mouthM, barM, baseM, roofM, postM }: GoalSize, net = NET): FurnitureModel {
+  const side = (mouthM + postM) / 2,
+    front = baseM / 2,
+    back = -baseM / 2,
+    top = barM + postM / 2,
+    roof = front - roofM,
+    r = postM / 2,
+    low = 0.03, // the ground frame's radius: it lies on the grass
+    slope = (t: number): [number, number] => [low + (top - low) * t, back + (roof - back) * t], // up the net's back: y, z
+    meshM = 0.42;
+  const parts: Part[] = [[bar([-side - r, top, front], [side + r, top, front], r, 8), GOAL_WHITE]];
+  for (const x of [-side, side]) {
+    parts.push([bar([x, 0, front], [x, top, front], r, 8), GOAL_WHITE]);
+    parts.push([bar([x, low, front], [x, low, back], low), FRAME_STEEL]);
+    parts.push([bar([x, top, front], [x, top, roof], low), FRAME_STEEL]);
+    parts.push([bar([x, low, back], [x, top, roof], low), FRAME_STEEL]);
+    // the side nets: cords up, each to the roof or the leaning back, and along
+    for (const z of steps(front, back, Math.round(baseM / meshM)).slice(1, -1)) {
+      const y = z >= roof ? top : low + ((top - low) * (z - back)) / (roof - back);
+      parts.push([cord([x, low, z], [x, y, z]), net]);
+    }
+    for (const t of steps(0, 1, Math.round(barM / meshM)).slice(1, -1)) {
+      const [y, z] = slope(t);
+      parts.push([cord([x, y, front], [x, y, z]), net]);
+    }
+  }
+  parts.push([bar([-side, low, back], [side, low, back], low), FRAME_STEEL]);
+  for (const x of steps(-side, side, Math.round(mouthM / meshM)).slice(1, -1)) {
+    parts.push([cord([x, low, back], [x, top, roof]), net]);
+    parts.push([cord([x, top, roof], [x, top, front]), net]);
+  }
+  for (const t of steps(0, 1, Math.round(barM / meshM)).slice(1)) {
+    const [y, z] = slope(t);
+    parts.push([cord([-side, y, z], [side, y, z]), net]);
+  }
+  return { body: merge(parts) };
+}
+
+/** A corner flag on its pole, blown out to +x. */
+function cornerFlag(): FurnitureModel {
+  const { heightM } = FURNITURE['corner-flag'];
+  return {
+    body: merge([
+      [cylinder(0.02, 0.02, heightM, 6, 0), GOAL_WHITE],
+      [box(0.4, 0.32, 0.015, 0.22, heightM - 0.18, 0), FLAG],
+    ]),
+  };
+}
+
+/** A team shelter (avbytarbås): a dark frame, pale panels at the back, the ends and the roof, and a bench; open to +z. */
+function teamShelter(): FurnitureModel {
+  const { widthM: w, depthM: d, heightM: h, wallM: t } = SHELTER,
+    parts: Part[] = [
+      [box(w, t, d, 0, h - t / 2, 0), SHELTER_FRAME],
+      [box(w - 2 * t, h - 0.3 - t, 0.03, 0, 0.3 + (h - 0.3 - t) / 2, -d / 2 + t / 2), SHELTER_PANEL],
+      [box(w, 0.3, t, 0, 0.15, -d / 2 + t / 2), SHELTER_FRAME],
+      [box(w - 0.4, 0.05, 0.4, 0, 0.45, -d / 2 + 0.42), WOOD],
+      [box(w - 0.4, 0.28, 0.04, 0, 0.8, -d / 2 + 0.18), WOOD],
+    ];
+  for (const x of steps(-w / 2 + t / 2, w / 2 - t / 2, 3))
+    parts.push([box(t, h - t, t, x, (h - t) / 2, -d / 2 + t / 2), SHELTER_FRAME]);
+  for (const x of steps(-w / 2 + 0.6, w / 2 - 0.6, 2))
+    parts.push([box(0.06, 0.43, 0.3, x, 0.215, -d / 2 + 0.42), SHELTER_FRAME]);
+  for (const side of [-1, 1]) {
+    const x = (side * (w - t)) / 2;
+    parts.push([box(t, h - t, t, x, (h - t) / 2, d / 2 - t / 2), SHELTER_FRAME]);
+    parts.push([box(0.03, h - 0.5, d - 2 * t, x, 0.4 + (h - 0.5) / 2, 0), SHELTER_PANEL]);
+  }
+  return { body: merge(parts) };
+}
+
+/** A block split from rock: a box whose sides aren't quite flat, the same way every time. */
+function hewn(w: number, h: number, d: number, x: number, z: number) {
+  const g = new THREE.BoxGeometry(w, h, d, 1, 3, 1).toNonIndexed(),
+    p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    // by where the corner is, so the faces that share it stay together
+    const at = Math.sin(p.getX(i) * 91 + p.getY(i) * 37 + p.getZ(i) * 53);
+    p.setX(i, p.getX(i) + 0.022 * at);
+    p.setZ(i, p.getZ(i) + 0.022 * Math.sin(at * 40));
+  }
+  g.translate(x, h / 2, z).computeVertexNormals();
+  return g;
+}
+
+/** A rough granite post of that rail. */
+const railPost = (): Part[] => [[hewn(0.24, FURNITURE['rail-post'].heightM, 0.22, 0, -0.04), GRANITE]];
+
+/** A length of the rail round the A-plan: a rough granite post, and the dark steel pipe along the posts, on the pitch side (+z). */
+function pitchRail(): FurnitureModel {
+  // a little into the next one, which stands higher or lower on the slope
+  const pipe = new THREE.CylinderGeometry(0.04, 0.04, PITCH_PANEL_M + 0.06, 6)
+    .rotateZ(Math.PI / 2)
+    .translate(0, 0.95, 0.12);
+  return {
+    body: merge([...railPost(), [pipe, PIPE]]),
+  };
+}
+
+/** An advertising board: white, with a painted end and stripe, on two short legs. No name on it: letters would cost more than the rest. */
+function adBoard(colour: number): FurnitureModel {
+  const { widthM: w, heightM: h } = FURNITURE['ad-board'],
+    parts: Part[] = [[box(w - 0.06, h - 0.12, 0.04, 0, 0.12 + (h - 0.12) / 2, 0), GOAL_WHITE]];
+  for (const x of [-1, 1]) parts.push([box(0.06, h - 0.05, 0.05, x, (h - 0.05) / 2, -0.024), FRAME_STEEL]);
+  parts.push([box(0.5, 0.44, 0.012, -w / 2 + 0.42, 0.46, 0.022), colour]);
+  parts.push([box(1.7, 0.12, 0.012, 0.35, 0.56, 0.022), colour]);
+  parts.push([box(1.2, 0.07, 0.012, 0.1, 0.34, 0.022), PIPE]);
+  return { body: merge(parts) };
+}
+
+/** A tennis net on its two posts, a white band along its top, a little lower in the middle. */
+function tennisNet(): FurnitureModel {
+  const { widthM, heightM } = FURNITURE['tennis-net'],
+    end = widthM / 2 - 0.04,
+    top = heightM - 0.03,
+    parts: Part[] = [];
+  for (const x of [-end, end]) parts.push([bar([x, 0, 0], [x, heightM, 0], 0.04), FENCE_GREEN]);
+  const dip = (x: number) => top - 0.15 * (1 - Math.abs(x) / end);
+  for (const [a, b] of [
+    [-end, 0],
+    [0, end],
+  ]) {
+    const { lengthM, turn, middle } = between([a, dip(a), 0], [b, dip(b), 0]);
+    parts.push([new THREE.BoxGeometry(0.06, lengthM, 0.02).applyQuaternion(turn).translate(...middle), GOAL_WHITE]);
+    for (const share of [0.15, 0.4, 0.65, 0.85])
+      parts.push([cord([a, dip(a) * share, 0], [b, dip(b) * share, 0]), BENCH_METAL]);
+  }
+  for (const x of steps(-end, end, 32).slice(1, -1)) parts.push([cord([x, 0.06, 0], [x, dip(x), 0]), BENCH_METAL]);
+  return { body: merge(parts) };
+}
+
+/** A panel of mesh fence, a post at each end, rails and wires: green round the tennis court, bare steel along Industrigatan. */
+function meshFence(colour: number): FurnitureModel {
+  const { heightM } = FURNITURE['court-fence'],
+    half = PITCH_PANEL_M / 2,
+    parts: Part[] = [];
+  for (const x of [-half + 0.04, half - 0.04]) parts.push([bar([x, 0, 0], [x, heightM, 0], 0.035), colour]);
+  for (const y of [0.08, heightM - 0.04]) parts.push([bar([-half, y, 0], [half, y, 0], 0.025, 4), colour]);
+  for (const x of steps(-half, half, 12).slice(1, -1))
+    parts.push([cord([x, 0.08, 0], [x, heightM - 0.04, 0], 0.008), colour]);
+  for (const y of steps(0.08, heightM - 0.04, 6).slice(1, -1))
+    parts.push([cord([-half, y, 0], [half, y, 0], 0.008), colour]);
+  return { body: merge(parts) };
+}
 const WIRE = 0x23262a;
 /** how far a wire sags in its middle, as a share of its span: it still clears a truck past a missing pole */
 const WIRE_SAG_SHARE = 0.016;
@@ -287,7 +474,8 @@ function wires(placements: readonly FurniturePlacement[], groundAt: (x: number, 
 export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => FurnitureModel>> = {
   'lamp-arm': () => lamp(6.5, 1.25, 1),
   'lamp-arm-short': () => lamp(5, 1, 0.8),
-  'bench-wood': bench,
+  'bench-wood': () => bench(),
+  'bench-brown': () => bench(BENCH_BROWN),
   'bin-green': bin,
   'wheelie-bin-green': () => wheelieBin(WHEELIE.green),
   'wheelie-bin-black': () => wheelieBin(WHEELIE.black),
@@ -303,6 +491,19 @@ export const FURNITURE_MODELS: Readonly<Record<FurnitureModelId, () => Furniture
   'silage-bale-white': () => silageBale(0xe9ebe6),
   'silage-bale-green': () => silageBale(0x3d6545),
   'utility-pole': utilityPole,
+  'football-goal': () => goal(GOAL),
+  'small-goal': () => goal(SMALL_GOAL),
+  'corner-flag': cornerFlag,
+  'team-shelter': teamShelter,
+  'pitch-rail': pitchRail,
+  'rail-post': () => ({ body: merge(railPost()) }),
+  'tennis-net': tennisNet,
+  'court-fence': () => meshFence(FENCE_GREEN),
+  'chain-link': () => meshFence(FRAME_STEEL),
+  'football-goal-green': () => goal(GOAL, NET_GREEN),
+  'ad-board-red': () => adBoard(0xb5322b),
+  'ad-board-blue': () => adBoard(0x2d5aa0),
+  'ad-board-green': () => adBoard(0x2f7a4a),
 };
 
 export interface StreetFurnitureOptions {
