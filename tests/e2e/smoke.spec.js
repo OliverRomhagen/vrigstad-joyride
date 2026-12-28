@@ -589,8 +589,6 @@ test.describe('game (index.html)', () => {
     expect(s.startGapM).toBeGreaterThanOrEqual(7); // no car was placed inside another, the Volvo at Torget included (#409)
     const fleet = { volvo: ['volvo240', 'impala1970'], saab: ['saab900', 'xc70', 'micra-k11'], epa: ['duett-epa'] };
     for (const c of s.traffic) expect(fleet[c.type] ?? [null]).toContain(c.vehicle?.id ?? null);
-    // traffic crossing Torget is heard as it passes (#1181)
-    await expect.poll(async () => (await state(page)).sound.otherCars.heard, { timeout: 20_000 }).toBeGreaterThan(0);
     const notice = await page.request.get('/play/media/vehicles/NOTICE.txt');
     expect(notice.ok()).toBe(true);
     expect(await notice.text()).toContain('Vehicle models by Axel Tidehorn');
@@ -1184,6 +1182,7 @@ test.describe('game (index.html)', () => {
     await expectWebGL(page);
     await pressStart(page);
     await expect.poll(async () => (await state(page)).near, { timeout: 60000 }).toBe('ai');
+    await expect.poll(async () => (await state(page)).sound.otherCars.heard).toBeGreaterThan(0); // traffic is heard (#1181)
     await keysNow(page, [
       ['keydown', 'KeyE'],
       ['keyup', 'KeyE'],
@@ -1459,7 +1458,8 @@ test.describe('game (index.html)', () => {
   test('with ?lights=on the cars light up and glow, as at night (#304)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
-    await page.goto('/play/?lights=on');
+    // go traffic: whether a car happens to be near Torget depends on where the seed puts the traffic
+    await page.goto('/play/?lights=on&dev&cmd=go traffic');
     await pressStart(page);
     await expect.poll(async () => (await state(page)).lights).toMatchObject({ mode: 'on', dark: 1 });
     await expect.poll(async () => (await state(page)).lights.glow).toBeGreaterThan(0); // traffic driving near Torget
@@ -1471,6 +1471,11 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).lights.beams.front).toBeGreaterThan(0); // and their beams on the road (#979)
     expect((await state(page)).lights.street.lit).toBe(0); // but not the street lamps: the rules read them, so they follow the clock, and it is morning (#1725)
     expect((await state(page)).lights.headlight).toBe(false); // on foot there is no car to light
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('go torget');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
     await getInParkedCar(page);
     await expect.poll(async () => (await state(page)).lights.headlight).toBe(true); // the player's own car lights the way with a real light (#980)
     expect(errors).toEqual([]);
