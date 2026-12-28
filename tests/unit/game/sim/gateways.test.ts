@@ -20,15 +20,13 @@ import {
 } from '#game/sim/gateways';
 import { GALLERY_REACH_M, GALLERY_SPOT, offRange } from '#game/sim/shooting-gallery';
 import { LAB_EXPERIMENTS } from '#lab/flags';
-import { BuildingIndex } from '#world/buildings';
-import { ROAD_WIDTH_M, type WorldData } from '#world/data';
+import { LandUse } from '#world/data';
 import { tallasenFurniture } from '#world/furniture/tallasen';
-import { CLUB_BOOTH, CLUB_DECK, CLUB_GATE, GRILL_KIOSK, landmarkPoint, withLandmarks } from '#world/landmarks';
+import { CLUB_BOOTH, CLUB_DECK, CLUB_GATE, CLUB_HOUSE, GRILL_KIOSK, landmarkPoint } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
-import { A_PLAN, A_RAIL } from '#world/tallasen';
+import { A_PLAN, A_RAIL, type PitchFrame, pitchPoint, STREET_FENCE } from '#world/tallasen';
 import { GroundCover, TALLASEN_GROUND } from '#world/tallasen-markings';
 import { TORGET_GROUND } from '#world/torget-ground';
-import raw from '../../../../data/vrigstad.json';
 
 /** how near an RC toy E takes it (m): REACH_M in src/game/rc-lab.ts */
 const RC_TOY_REACH_M = 2.2;
@@ -130,16 +128,15 @@ describe('where the gateways stand', () => {
     expect(Math.hypot(s.x - GALLERY_SPOT.x, s.z - GALLERY_SPOT.z)).toBeGreaterThan(GATEWAY_REACH_M + GALLERY_REACH_M);
   });
 
-  it('puts Tallåsen’s gateway in by the gates, clear of the way in, the gates, the booth, the rail, the clubhouse, the roads and the props', () => {
-    const data = withLandmarks(raw as unknown as WorldData),
-      s = tallasenSite(),
+  it('puts Tallåsen’s gateway in by the gates, clear of the way in, the gates, the booth, the rail, the clubhouse, the street and the props', () => {
+    const s = tallasenSite(),
       back = spotBeside(s),
-      buildings = new BuildingIndex(data),
       clearOf = (x: number, z: number, m: number) => Math.hypot(s.x - x, s.z - z) > GATEWAY_REACH_M + m,
-      inA = (x: number, z: number) => ({
-        u: (x - A_PLAN.x) * Math.cos(A_PLAN.angle) + (z - A_PLAN.z) * Math.sin(A_PLAN.angle),
-        v: (z - A_PLAN.z) * Math.cos(A_PLAN.angle) - (x - A_PLAN.x) * Math.sin(A_PLAN.angle),
-      });
+      inFrame = (f: PitchFrame, { x, z }: { x: number; z: number }) => ({
+        u: (x - f.x) * Math.cos(f.angle) + (z - f.z) * Math.sin(f.angle),
+        v: (z - f.z) * Math.cos(f.angle) - (x - f.x) * Math.sin(f.angle),
+      }),
+      inA = (x: number, z: number) => inFrame(A_PLAN, { x, z });
     // the gates' posts and the booth's corners
     const { u0, u1, v0, v1 } = CLUB_BOOTH;
     for (const [u, v] of [
@@ -175,13 +172,26 @@ describe('where the gateways stand', () => {
     // the way back faces the ring and stands on clear grass too
     expect(Math.hypot(back.x - s.x, back.z - s.z)).toBeCloseTo(GATEWAY_BACK_M);
     expect(inA(back.x, back.z).u).toBeLessThan(at.u);
-    for (const p of [s, back]) expect(buildings.collide({ x: p.x, z: p.z }, GATEWAY_REACH_M + 2)).toBe(false);
-    for (const p of tallasenFurniture(data)) expect(clearOf(p.x, p.z, 3), p.id).toBe(true);
-    for (const r of data.r)
-      for (let k = 2; k < r.p.length; k += 2)
-        expect(segmentDistance(s.x, s.z, r.p[k - 2], r.p[k - 1], r.p[k], r.p[k + 1])).toBeGreaterThan(
-          ROAD_WIDTH_M[r.c] / 2 + GATEWAY_REACH_M + 2,
-        );
+    // the clubhouse, in its own frame, and the street, which runs along the outside of its fence
+    for (const l of [CLUB_DECK, CLUB_HOUSE]) {
+      const o = l.outline!.flatMap((u, i) => (i % 2 ? [] : Object.values(landmarkPoint(l, u, l.outline![i + 1]))));
+      for (const p of [s, back]) {
+        expect(pointInPolygon(o, p.x, p.z)).toBe(false);
+        for (let i = 0; i < o.length; i += 2) {
+          const j = (i + 2) % o.length;
+          expect(segmentDistance(p.x, p.z, o[i], o[i + 1], o[j], o[j + 1])).toBeGreaterThan(GATEWAY_REACH_M + 2);
+        }
+      }
+    }
+    expect(inFrame(STREET_FENCE, s).v).toBeGreaterThan(GATEWAY_REACH_M + 2); // inside the fence, off the street
+    // what stands round the pitches, laid on a world that has only the A-plan
+    const aPlan = [-1, 1, 1, -1].flatMap((u, i) => {
+      const p = pitchPoint(A_PLAN, (u * A_PLAN.widthM) / 2, ((i < 2 ? -1 : 1) * A_PLAN.lengthM) / 2);
+      return [p.x, p.z];
+    });
+    const props = tallasenFurniture({ l: [{ k: LandUse.PITCH, p: aPlan }] });
+    expect(props.length).toBeGreaterThan(0);
+    for (const p of props) expect(clearOf(p.x, p.z, 3), p.id).toBe(true);
   });
 
   it('puts you back in front of the gateway, facing it', () => {
