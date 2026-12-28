@@ -139,9 +139,10 @@ export class RingMeshes {
 
   /**
    * Colours the rings for this frame: `next` is the ring to fly through next and those before it are behind you, while
-   * `flying`; otherwise every ring waits. `nowS` is the frame clock (s), for a miss's flash.
+   * `flying`, the course on; otherwise they are hidden. `nowS` is the frame clock (s), for a miss's flash.
    */
   draw(next: number, flying: boolean, nowS: number) {
+    for (const { mesh } of this.parts) mesh.visible = flying; // the course stands only while its challenge is picked
     let flashing = -1,
       flashOn = false;
     if (this.flashRing >= 0 && nowS < this.flashUntilS) {
