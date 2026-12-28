@@ -134,9 +134,12 @@ export interface Ladder extends At {
 
 /** how far from a ladder's line its foot's and top's landings are (m) */
 const LANDING_M = 0.45;
-/** a bathing ladder (deck-mesh.ts draws them): its foot 0.15 m out from the edge on the bed, its top over the planks 0.45 m in */
+/**
+ * a bathing ladder (deck-mesh.ts draws them): its foot 0.15 m out from the edge on the bed, its top 0.15 m in over the
+ * planks, so a climber's middle, behind its rungs, stays over the water until the top
+ */
 const BATHING_OUT_M = 0.15,
-  BATHING_IN_M = 0.45,
+  BATHING_IN_M = 0.15,
   BATHING_HALF_M = 0.25;
 
 /**

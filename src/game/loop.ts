@@ -689,7 +689,8 @@ export class GameLoop {
     player.x = at.x;
     player.z = at.z;
     player.h = Math.atan2(ladder.fx, -ladder.fz); // facing it; stepped off, facing on the way you climbed
-    player.y = Math.max(0, at.feetY - g.groundAt(at.x, at.z));
+    player.y = at.feetY - g.groundAt(at.x, at.z);
+    if (end === ClimbEnd.LANDING) player.y = Math.max(0, player.y); // stepped off, standing
     player.floor = end === ClimbEnd.LET_GO ? 0 : player.y; // let go, you fall from there
     player.vy = player.speed = 0;
     player.crouched = false;
