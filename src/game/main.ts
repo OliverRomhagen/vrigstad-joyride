@@ -553,7 +553,8 @@ scene.add(trackMesh);
 let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable height, built further down once the buildings and trees are known
 // what people, cats and cars stand on: the road, or the curb, pavement or parking area above it
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
-const groundAt = (x: number, z: number) => { const f = floorAt(x, z); if (f !== null) return f; const g = roads.groundAt(x, z), s = streetIndex && streetIndex.surfaceAt(x, z), k = raceTrack.surfaceAt(x, z); let top = s !== null && s > g ? s : g; if (k !== null && k > top) top = k; return top; };
+const bareGroundAt = (x: number, z: number) => { const g = roads.groundAt(x, z), s = streetIndex && streetIndex.surfaceAt(x, z), k = raceTrack.surfaceAt(x, z); let top = s !== null && s > g ? s : g; if (k !== null && k > top) top = k; return top; };   // without the floors below
+const groundAt = (x: number, z: number) => { const f = floorAt(x, z); return f !== null ? f : bareGroundAt(x, z); };
 const roadRibbons = addRoadRibbons(scene, roads, heightfield, maxAnisotropy, bridges);
 
 await step(LoadPartId.WATER);
@@ -570,7 +571,7 @@ buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and 
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 for (const s of petrolStations) for (const { p } of s.solids) buildings.addSolid(p);   // the pumps' islands and the price signs
-const landmarkStepAt = landmarkSteps(heightfield);
+const landmarkStepAt = landmarkSteps(heightfield, bareGroundAt);   // a step only where it stands above the path or road beside the door
 floorAt = (x, z) => yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z);   // everyone stands on the even floor of Skroten's workshop, and on the steps at the church's doors
 // the roofs you can stand on (#1526), drawn as the building meshes are; heights above the ground where you stand, as the player's are
 const roofs = new Roofs(D, heightfield, buildings), roofsOnFoot = { aboveGround: (x: number, z: number) => { const t = roofs.topAt(x, z); return t === -Infinity ? t : t - groundAt(x, z); },   // no roof: no ground lookup

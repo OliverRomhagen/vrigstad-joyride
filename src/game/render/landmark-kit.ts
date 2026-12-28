@@ -11,6 +11,7 @@ import {
   massRoofAt,
   RoofKind,
   STEPS_GROUND_M,
+  WallSide,
 } from '#world/landmarks';
 import { col } from '#world/three-legacy';
 import { BOARD_M, HOUSE_PLINTH, HOUSE_WHITE } from './house-meshes';
@@ -37,9 +38,6 @@ const SHOP_SHARE = 0.85;
 
 /** A colour as written in CSS. */
 export type Paint = string;
-
-export const Side = { NORTH: 'north', SOUTH: 'south', WEST: 'west', EAST: 'east' } as const;
-export type Side = (typeof Side)[keyof typeof Side];
 
 /** An upright plane that things are put on: `s` runs along it (the frame's u or v, for a mass's own walls), `out` from it. */
 export interface Wall {
@@ -79,9 +77,9 @@ export interface MassLook {
   /** upright panel boards on the walls */
   boards?: boolean;
   /** walls left out, for an open shed */
-  open?: readonly Side[];
+  open?: readonly WallSide[];
   /** hatches cut in the walls: from `s0` to `s1` along one, `y0` to `y1` over the base (m) */
-  hatches?: readonly { side: Side; s0: number; s1: number; y0: number; y1: number }[];
+  hatches?: readonly { side: WallSide; s0: number; s1: number; y0: number; y1: number }[];
 }
 
 const UP: Corner = [0, 1, 0];
@@ -201,15 +199,15 @@ export class LandmarkModel {
     this.solid(k, g, u, h, v);
   }
 
-  wall({ u0, u1, v0, v1 }: LandmarkMass, side: Side): Wall {
+  wall({ u0, u1, v0, v1 }: LandmarkMass, side: WallSide): Wall {
     switch (side) {
-      case Side.NORTH:
+      case WallSide.NORTH:
         return { at: (s, y, out) => [s, y, v0 - out], normal: [0, 0, -1], along: [1, 0, 0] };
-      case Side.SOUTH:
+      case WallSide.SOUTH:
         return { at: (s, y, out) => [s, y, v1 + out], normal: [0, 0, 1], along: [1, 0, 0] };
-      case Side.WEST:
+      case WallSide.WEST:
         return { at: (s, y, out) => [u0 - out, y, s], normal: [-1, 0, 0], along: [0, 0, 1] };
-      case Side.EAST:
+      case WallSide.EAST:
         return { at: (s, y, out) => [u1 + out, y, s], normal: [1, 0, 0], along: [0, 0, 1] };
     }
   }
@@ -234,10 +232,10 @@ export class LandmarkModel {
       foot = Math.min(base - FOOT_M, ...[u0, u1].flatMap(u => [v0, v1].map(v => this.ground(u, v) - 0.5))),
       eave = base + eaveM,
       open = look.open ?? [];
-    for (const side of Object.values(Side)) {
+    for (const side of Object.values(WallSide)) {
       if (open.includes(side)) continue;
       const w = this.wall(m, side),
-        alongU = side === Side.NORTH || side === Side.SOUTH,
+        alongU = side === WallSide.NORTH || side === WallSide.SOUTH,
         [s0, s1] = alongU ? [u0, u1] : [v0, v1],
         isGable = roof?.kind === RoofKind.GABLE && (alongU ? u1 - u0 < v1 - v0 : u1 - u0 >= v1 - v0),
         ridge = eave + (roof?.riseM ?? 0),
@@ -344,9 +342,9 @@ export class LandmarkModel {
   }
 
   /** The boards along a gable's two slopes, with a scalloped edge: `rise` over the half width, down to `s` at height `y`. */
-  bargeboards(m: LandmarkMass, side: Side, k: Paint, wideM: number, scallops = 0) {
+  bargeboards(m: LandmarkMass, side: WallSide, k: Paint, wideM: number, scallops = 0) {
     const w = this.wall(m, side),
-      alongU = side === Side.NORTH || side === Side.SOUTH,
+      alongU = side === WallSide.NORTH || side === WallSide.SOUTH,
       [s0, s1] = alongU ? [m.u0, m.u1] : [m.v0, m.v1],
       mid = (s0 + s1) / 2,
       rise = m.roof?.riseM ?? 0,

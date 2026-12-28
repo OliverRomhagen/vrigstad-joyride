@@ -14,14 +14,15 @@ import {
   PLANING_HEAP,
   PLANING_STACKS,
   PLANING_WORKS,
+  WallSide,
   WORKS_CHIMNEY,
 } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
-import { type LandmarkModel, type MassLook, type Paint, type PaneLook, Side } from './landmark-kit';
+import type { LandmarkModel, MassLook, Paint, PaneLook } from './landmark-kit';
 import { gateIn, groundBy, outBy, RUST, roofLights, SHEET_BLACK, spread, stacks } from './landmark-parts';
 import type { Corner } from './shell-face';
 
-const { NORTH, SOUTH, WEST, EAST } = Side;
+const { NORTH, SOUTH, WEST, EAST } = WallSide;
 const YELLOW_BRICK = '#cfae72',
   RED_BRICK = '#a85c46',
   TILES_BROWN = '#7d4b3b',
@@ -31,7 +32,7 @@ const YELLOW_BRICK = '#cfae72',
   WOOD_GREY = '#7a7063';
 
 /** A flat-topped dormer with a window, `w` wide round `s`, its front `inM` in from the wall. */
-function dormer(m: LandmarkModel, mass: LandmarkMass, side: Side, s: number, w: number, inM: number, k: Paint) {
+function dormer(m: LandmarkModel, mass: LandmarkMass, side: WallSide, s: number, w: number, inM: number, k: Paint) {
   const wall = m.wall(mass, side),
     at = (d: number): Corner => wall.at(s, 0, -d),
     y = (d: number) => m.base(mass) + massRoofAt(mass, at(d)[0], at(d)[2]),
@@ -43,7 +44,7 @@ function dormer(m: LandmarkModel, mass: LandmarkMass, side: Side, s: number, w: 
 }
 
 /** A row of balconies along a wall under an eave: white slabs and railings, a post at each end. */
-function balcony(m: LandmarkModel, mass: LandmarkMass, side: Side, s0: number, s1: number, y: number) {
+function balcony(m: LandmarkModel, mass: LandmarkMass, side: WallSide, s0: number, s1: number, y: number) {
   const w = m.wall(mass, side),
     g = groundBy(m, w, (s0 + s1) / 2) - 0.6;
   m.board(HOUSE_WHITE, w, s0, s1, y - 0.2, y, 1.5);
@@ -61,7 +62,7 @@ export function careHome(m: LandmarkModel) {
   for (const mass of [bay, east]) m.mass(mass, { ...brick, roof: TILES_RED });
   for (const mass of [link, north]) m.mass(mass, { ...brick, wall: '#8c3a30', roof: TILES_RED, boards: true });
   const y = m.base(south),
-    rows = (mass: LandmarkMass, side: Side, at: readonly number[], floors = 2) => {
+    rows = (mass: LandmarkMass, side: WallSide, at: readonly number[], floors = 2) => {
       for (let f = 0; f < floors; f++)
         m.windowsAt(m.wall(mass, side), at, m.base(mass) + 0.8 + f * 2.45, 1.5, 1.25, pane);
     };

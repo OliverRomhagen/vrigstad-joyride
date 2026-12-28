@@ -1,13 +1,13 @@
 // The health centre, the sports hall and the pizzeria, drawn on their masses (world/landmarks.ts) as landmarks.ts draws
 // the rest, which lists them. Plans and roofs are off the orthophoto and the walls off photos, but
 // for the sides no photo showed: the sports hall's changing rooms and way in, and the pizzeria's yard side.
-import { HEALTH_CENTRE, type LandmarkMass, PIZZERIA, PIZZERIA_BENCHES, SPORTS_HALL } from '#world/landmarks';
+import { HEALTH_CENTRE, type LandmarkMass, PIZZERIA, PIZZERIA_BENCHES, SPORTS_HALL, WallSide } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
-import { type LandmarkModel, type MassLook, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
+import type { LandmarkModel, MassLook, Paint, PaneLook, Wall } from './landmark-kit';
 import { flagpole, gate, groundBy, outBy, SHEET_BLACK, solarPanels, spread } from './landmark-parts';
 import type { Corner } from './shell-face';
 
-const { NORTH, SOUTH, WEST, EAST } = Side;
+const { NORTH, SOUTH, WEST, EAST } = WallSide;
 type Pt = readonly [number, number];
 const GREY = '#8d9291',
   PANEL_BLUE = '#27466f';
@@ -49,7 +49,7 @@ const OVER_M = 0.55;
 function halfHipped(
   m: LandmarkModel,
   mass: LandmarkMass,
-  ends: readonly Side[],
+  ends: readonly WallSide[],
   wall: Paint,
   tiles: Paint,
   reachM?: number,

@@ -101,7 +101,13 @@ describe('landmarkSteps', () => {
 
   it('are at both side doors too', () => {
     expect(under(21.1 + 0.5 + 0.4, -21.8)).toBeCloseTo(0.2);
-    expect(under(-0.5 - 0.4, -21.8)).toBeCloseTo(-0.2); // on flat ground this foot is under it
+    expect(under(-0.5 - 0.4, -21.8)).toBeNull(); // on flat ground the west door's foot is under it, so its tread is buried
+  });
+
+  it('give way to a path laid higher than the tread', () => {
+    const onPath = landmarkSteps(flat, () => 0.25),
+      p = landmarkPoint(CHURCH, 21.1 + 0.5 + 0.4, -21.8);
+    expect(onPath(p.x, p.z)).toBeNull(); // the east door's 0.2 m tread is under the path
   });
 });
 

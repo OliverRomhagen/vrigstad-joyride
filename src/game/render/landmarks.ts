@@ -44,6 +44,7 @@ import {
   TORGET_9,
   TORGET_9_TABLES,
   WAREHOUSE,
+  WallSide,
   WOOD_WORKS,
   YARD_STACKS,
 } from '#world/landmarks';
@@ -53,7 +54,7 @@ import { HOUSE_SHELLS_MATERIAL } from './house-materials';
 import { boardSeamMaterial, HOUSE_WHITE } from './house-meshes';
 import { bakeInkEdges } from './ink-edges';
 import { INK_ANY_DISTANCE_FLAG, INK_FLAG, INK_NO_FEET_FLAG } from './ink-flag';
-import { LandmarkModel, type MassLook, type Paint, type PaneLook, Side, type Wall } from './landmark-kit';
+import { LandmarkModel, type MassLook, type Paint, type PaneLook, type Wall } from './landmark-kit';
 import {
   flagpole,
   gate,
@@ -77,7 +78,7 @@ import type { Corner } from './shell-face';
 import { INK_CREASE_DEG } from './toon-style';
 import type { WindowSpill } from './window-spill';
 
-const { NORTH, SOUTH, WEST, EAST } = Side;
+const { NORTH, SOUTH, WEST, EAST } = WallSide;
 
 /** The inn's solar panels, a darker blue than the health centre's. */
 const INN_PANELS = '#2b3442';
@@ -122,7 +123,7 @@ function cross(m: LandmarkModel, u: number, v: number, y: number, h: number, k: 
 function shedDormer(
   m: LandmarkModel,
   mass: LandmarkMass,
-  side: Side,
+  side: WallSide,
   { s0, s1, inM, top }: { s0: number; s1: number; inM: number; top: number },
   look: { wall: Paint; roof: Paint },
 ): Wall {
@@ -212,7 +213,7 @@ function church(m: LandmarkModel) {
   around(dark, 15.4, 15.75, 0.18);
   around(white, 21.7, 21.95, 0.12);
   around(white, 22.7, 23.3, 0.22);
-  for (const side of Object.values(Side)) {
+  for (const side of Object.values(WallSide)) {
     const w = m.wall(tower, side),
       s = side === NORTH || side === SOUTH ? um : vm;
     pair(w, s, t + 16.1, 1.25, 4.3, {
@@ -354,7 +355,7 @@ function inn(m: LandmarkModel) {
   for (const mass of [corridor, north, porch, link, west, neck, south]) {
     m.mass(mass, wing);
     const b = m.base(mass);
-    for (const side of Object.values(Side)) {
+    for (const side of Object.values(WallSide)) {
       const alongU = side === NORTH || side === SOUTH,
         [s0, s1] = alongU ? [mass.u0, mass.u1] : [mass.v0, mass.v1];
       if (s1 - s0 < 6) continue;
