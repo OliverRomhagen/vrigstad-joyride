@@ -79,7 +79,7 @@ export class Ears {
     this.apply(GLIDE_S);
   }
 
-  /** Where the ears are: the camera, or your head while you steer an RC toy. */
+  /** Where the ears are: the camera. */
   get position(): Readonly<WorldPoint> {
     return this.at;
   }

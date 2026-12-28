@@ -162,13 +162,14 @@ const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz:
 // exhaust to boom and no pistons to beat, and the gears' faint high chatter under load (the clatter) and a breath of
 // rasp from the brushes (#2004). Not a beep: no pure tone, the bangs' harmonics sweep through the bands as it revs.
 // Measured, not yet heard against a real one
-// Its idle at 150 Hz and its bangs sharp, so it climbs as it revs: from 70, plain, it measured quieter flat out than at a third
+// Its idle at 125 Hz and its bangs sharp, so it climbs as it revs: from 70, plain, it measured quieter flat out than at a third.
+// The toys' whines sit about 3½ semitones under their first guesses (150–600 Hz here), which wore on the ear over a flight
 const RC: EngineVoice = {
-  idleHz: 150,
+  idleHz: 125,
   sharpness: 16,
-  topHz: 600,
+  topHz: 490,
   roughness: 0,
-  brightHz: 5000,
+  brightHz: 4200,
   boom: 0,
   pistons: 0,
   rasp: 0.05,
@@ -176,16 +177,16 @@ const RC: EngineVoice = {
 };
 // the RC plane's propeller (#2004): the same recipe as a buzz, its firings each a blade passing. An electric motor's
 // blades all alike, so no pistons: with them, and lower, it leaned towards a moped. A rasp band where the air chops.
-// Nothing below 150 Hz: no boom
+// No boom: nothing under its firing note
 const PROP_RC: EngineVoice = {
-  idleHz: 160,
-  topHz: 420,
+  idleHz: 130,
+  topHz: 340,
   roughness: 0.03,
   pistons: 0,
   boom: 0,
   raspHz: 1800,
   rasp: 0.2,
-  brightHz: 4500,
+  brightHz: 3700,
 };
 // the RC helicopter's rotor (#2004): the blades' slap, each firing a blade passing overhead, 45 a second spinning idle
 // and 110 flat out, a small rotor's quick flutter (at 22 to 75 it was a real helicopter far off). Sharp bangs, as a
@@ -204,17 +205,17 @@ const ROTOR_RC: EngineVoice = {
 };
 // and its electric motor under the rotor, geared down to it: a whine of its own, well above the slap
 const ROTOR_MOTOR: EngineVoice = {
-  idleHz: 200,
-  topHz: 900,
+  idleHz: 165,
+  topHz: 740,
   roughness: 0,
-  brightHz: 5000,
+  brightHz: 4200,
   boom: 0,
   pistons: 0,
   rasp: 0.05,
 };
 
 /**
- * An RC toy's motor: an engine patch at a toy's level, heard from a hand's distance (`referenceM`, m) and stopped past
+ * An RC toy's motor: an engine patch at a toy's level, full within `referenceM` (m), about the camera's distance behind it, and stopped past
  * `maxM`. The engine recipe's own mix is for a car heard from 12 m behind it.
  */
 const toy = <P extends Patch>(patch: P, mix: Pick<Mix, 'gainDb' | 'referenceM' | 'maxM'>): P => ({
@@ -514,7 +515,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
-  // the RC toys (lab rc), each as you hear it from the remote in your hand: quiet, and gone soon past that
+  // the RC toys (lab rc), heard from the camera that follows them, as your own car is: quiet, and gone soon past that
   [SOUND.ENGINE_RC]: toy(engine(RC), { gainDb: -24, referenceM: 2, maxM: 50 }),
   [SOUND.PROP_RC]: toy(engine(PROP_RC), { gainDb: -21, referenceM: 3, maxM: 120 }),
   [SOUND.TOY_WHOOSH]: toyWhoosh,
