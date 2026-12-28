@@ -357,7 +357,7 @@ The families proposed for the game. Only the first exists; the rest are a starti
 | Outcomes (bought, refused, can't afford) | Two clean notes, 100 to 200 ms: up is yes, a repeated note is no |
 | Money (kiosk, trisslott, fines) | Bell-like metallic partials; more coins for more money |
 | Wanted level and police | The siren's two tones as a motif: a star added is that interval as a sting, evading resolves it downward, *Gripen!* closes it |
-| Vehicles | The one engine patch; doors and horn share a metal-body ring |
+| Vehicles | The one engine patch, a step louder and rougher for each exhaust a car wears (`src/game/sim/sounds/exhaust.ts`); doors and horn share a metal-body ring |
 | Impacts (crash, paintball, props) | A noise burst and a thump; length and low end grow with mass |
 | Living things (voices, cats) | The vowel-filter source, used by nothing else |
 | Footsteps | A heel and its toe of pink noise in the 165 to 240 Hz a phone plays, a few ms of the sole's snap above 1.8 kHz, and what the ground adds (gravel's grains and the drips of wading on a random gate, grass brushing the shoe, water pushed aside, a car's hollow comb); as hard as your pace against the fastest you can go there; a landing both feet at 220 Hz. Lowest tier, at the feet, on the effects bus. Built: `step-hard`, `step-gravel`, `step-grass`, `step-metal`, `step-water`, `step-land` in `src/game/sim/sounds/steps.ts` |

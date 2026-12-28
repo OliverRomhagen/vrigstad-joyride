@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CRANK_S, EngineSound, KEY_TURNS_AFTER_S } from '#game/audio/engine-sound';
+import { CRANK_S, EngineSound, KEY_TURNS_AFTER_S, SWAP_OVERLAP_S } from '#game/audio/engine-sound';
 import { Mixer } from '#game/audio/mixer.svelte';
 import type { WorldPoint } from '#game/audio/place';
 import type { PlayingSound } from '#game/audio/player';
 import type { InputShares } from '#game/audio/voice';
 import { CarMode, TURBO_AT, TURBO_S } from '#game/cars';
+import { type CarParts, noParts } from '#game/sim/car-part-types';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
+import { EXHAUSTS } from '#game/sim/parts/exhaust';
+import { LIFT_OFF } from '#game/sim/sounds/exhaust';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
 import { SOUND } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
@@ -67,10 +70,12 @@ const car = (
     vh?: number;
     mode?: CarMode;
     model?: string | null;
+    parts?: CarParts;
   } = {},
 ) => ({
   type,
   model: null as string | null,
+  parts: noParts(),
   brk: false,
   wet: false,
   drift: 0,
@@ -522,6 +527,82 @@ describe('EngineSound', () => {
       const { player, start } = engineOf();
       start(car(type, { model }));
       expect(loops(player.started).map(v => v.id)).toEqual([id]);
+    }
+  });
+
+  it('crossfades to the exhaust’s own engine as one is tried on, and back as the try-on is cancelled', () => {
+    const { player, clock, start, engine } = engineOf();
+    const volvo = car('volvo', { model: 'volvo240' });
+    start(volvo);
+    const [stock] = loops(player.started);
+    volvo.parts = { exhaust: EXHAUSTS.TWIN };
+    engine.update(volvo, false);
+    const [, twin] = loops(player.started);
+    expect(twin.id).toBe('engine-volvo-twin');
+    expect(twin.shares[0]).toEqual(stock.shares.at(-1)); // it comes in where the engine is, not from idle
+    // both play until the new one has come up, so there is no gap
+    expect(stock.stopped).toBe(false);
+    clock.s += SWAP_OVERLAP_S;
+    engine.update(volvo, false);
+    expect(stock.stopped).toBe(true);
+    expect(twin.stopped).toBe(false);
+    // Avbryt: the car's own parts again
+    volvo.parts = {};
+    engine.update(volvo, false);
+    expect(loops(player.started).map(v => v.id)).toEqual(['engine-volvo', 'engine-volvo-twin', 'engine-volvo']);
+    expect(player.started.filter(v => v.id === SOUND.ENGINE_START)).toHaveLength(1); // no key, no starter
+  });
+
+  it('keeps its voice through a respray or any other part, as the exhaust is the same', () => {
+    const { player, start, engine } = engineOf();
+    const volvo = car('volvo', { model: 'volvo240', parts: { exhaust: EXHAUSTS.SIDE } });
+    start(volvo);
+    volvo.parts = { exhaust: EXHAUSTS.SIDE, spoiler: 'wing' };
+    engine.update(volvo, false);
+    expect(loops(player.started).map(v => v.id)).toEqual(['engine-volvo-side']);
+  });
+
+  it('starts a saved car’s engine with its exhaust from the first frame', () => {
+    const { player, start } = engineOf();
+    start(car('volvo', { model: 'impala1970', parts: { exhaust: EXHAUSTS.KANON } }));
+    expect(loops(player.started).map(v => v.id)).toEqual(['engine-impala-kanon']);
+  });
+
+  it('keeps the old engine playing when the voices are full, and swaps once one is free', () => {
+    const { player, start, engine } = engineOf();
+    const volvo = car('volvo', { model: 'volvo240' });
+    start(volvo);
+    player.refuses = true;
+    volvo.parts = { exhaust: EXHAUSTS.CHROME_TIP };
+    engine.update(volvo, false);
+    const [stock] = loops(player.started);
+    expect(stock.stopped).toBe(false);
+    player.refuses = false;
+    for (let i = 0; i < 40; i++) engine.update(volvo, false);
+    expect(loops(player.started).map(v => v.id)).toEqual(['engine-volvo', 'engine-volvo-chrome-tip']);
+  });
+
+  it('pops the straight pipe as you lift off from high revs, and no other exhaust', () => {
+    for (const [exhaust, pops] of [
+      [EXHAUSTS.KANON, 1],
+      [EXHAUSTS.SIDE, 0],
+    ] as const) {
+      const { player, clock, start, engine } = engineOf();
+      const volvo = car('volvo', { model: 'volvo240', parts: { exhaust } });
+      start(volvo);
+      volvo.thr = 1;
+      volvo.v = specFor('volvo').max / 3.3; // near the top of first gear
+      for (let i = 0; i < 60; i++) {
+        clock.s += 1 / 60;
+        engine.update(volvo, false);
+      }
+      expect(player.started.at(-1)?.shares.at(-1)?.[GAME_INPUT.REVS]).toBeGreaterThan(LIFT_OFF.FROM_REVS);
+      volvo.thr = 0;
+      for (let i = 0; i < 30; i++) {
+        clock.s += 1 / 60;
+        engine.update(volvo, false);
+      }
+      expect(player.started.filter(v => v.id === SOUND.EXHAUST_POP)).toHaveLength(pops);
     }
   });
 });
