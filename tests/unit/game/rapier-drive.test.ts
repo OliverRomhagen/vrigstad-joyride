@@ -616,6 +616,7 @@ describe('rapier drive', () => {
     };
     const hits: (object | null)[] = [],
       speeds: number[] = [],
+      rammed: object[] = [],
       w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [] }),
       drive = makeRapierDrive(R, w, {
         ...flat,
@@ -623,6 +624,7 @@ describe('rapier drive', () => {
           hits.push(hit);
           speeds.push(speed);
         },
+        rammed: (_c, other) => rammed.push(other),
       }),
       c = car(),
       other = { ...car(), z: -20 } as Car; // parked in the way
@@ -635,6 +637,38 @@ describe('rapier drive', () => {
     expect(hits[0]).toBe(other);
     // the speed it hit at, not what the hit left it: fast enough to ram, as drive()'s rule for a police car reads it
     expect(speeds[0]).toBeGreaterThan(RAM_MS);
+    expect(rammed[0]).toBe(other);
+    w.dispose();
+  });
+
+  it('a glancing touch on another car going faster than RAM_MS is a ram, though too light to be a crash', () => {
+    const heightfield: PhysicsWorldOptions['heightfield'] = {
+      nx: 41,
+      nz: 41,
+      sampleCoordX: i => -100 + i * 5,
+      sampleCoordZ: j => -100 + j * 5,
+      sampleHeight: () => 0,
+      heightAt: () => 0,
+    };
+    const crashes: number[] = [],
+      rams: { other: object; v: number }[] = [],
+      w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, props: [] }),
+      drive = makeRapierDrive(R, w, {
+        ...flat,
+        crash: (_c, _hit, impact) => crashes.push(impact),
+        rammed: (c, other) => rams.push({ other, v: Math.abs(c.v) }),
+      }),
+      c = { ...car(), v: RAM_MS + 4 } as Car,
+      // parked alongside the way, its side against the car's (both 1.7 m wide): the car's flank brushes it going by
+      other = { ...car(), x: 1.7, z: -12 } as Car;
+    for (let i = 0; i < 3 * 60 && rams.length === 0; i++) {
+      drive.step(c, 0.3, 0, false, STEP_S);
+      w.follow([c, other], null, c, c);
+      w.step();
+      drive.readBack();
+    }
+    expect(rams[0]?.other).toBe(other);
+    expect(crashes).toEqual([]);
     w.dispose();
   });
 

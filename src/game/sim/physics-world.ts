@@ -531,6 +531,10 @@ export class PhysicsWorld {
   private readonly playerBody: Body;
   /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
   private readonly groundColliders = new Set<number>();
+  /** the fixed body the ground, the walls and the solids hang on */
+  private readonly fixedBody: Body;
+  /** the buildings' walls, as one trimesh (wallTriangles), null while there are none; replaceWalls swaps it */
+  private wallCollider: InstanceType<Rapier['Collider']> | null = null;
   /** PhysicsWorldOptions.waterBed */
   private readonly waterBed: PhysicsWorldOptions['waterBed'];
   /** the railings' colliders, which a shot passes through */
@@ -668,7 +672,8 @@ export class PhysicsWorld {
     this.rapierWorld.timestep = STEP_S;
     this.events = new R.EventQueue(true);
     this.ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
-    const fixed = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed());
+    this.fixedBody = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed());
+    const fixed = this.fixedBody;
     const ground = groundTriangles(heightfield, fineGround);
     this.groundColliders.add(
       this.rapierWorld.createCollider(
@@ -676,9 +681,7 @@ export class PhysicsWorld {
         fixed,
       ).handle,
     );
-    const walls = wallTriangles(data, heightfield, new Set(passable));
-    if (walls.indices.length)
-      this.rapierWorld.createCollider(R.ColliderDesc.trimesh(walls.vertices, walls.indices), fixed);
+    this.replaceWalls(data, passable);
     this.playerBody = this.rapierWorld.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
     );
@@ -704,6 +707,21 @@ export class PhysicsWorld {
       if (p.isTarget || p.moves) this.join(i);
     });
     this.rapierWorld.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
+  }
+
+  /**
+   * Builds the buildings' walls again from `data.b`, but the `passable` ones (by their index there): for the builder's
+   * houses, added, moved or removed after the world was built (#779). Seen by the cars and ray casts from the next step.
+   */
+  replaceWalls(data: Pick<WorldData, 'b'>, passable: readonly number[]) {
+    if (this.wallCollider) this.rapierWorld.removeCollider(this.wallCollider, true); // waking what leant on the old walls
+    this.wallCollider = null;
+    const walls = wallTriangles(data, { heightAt: this.terrainAt }, new Set(passable));
+    if (walls.indices.length)
+      this.wallCollider = this.rapierWorld.createCollider(
+        this.R.ColliderDesc.trimesh(walls.vertices, walls.indices),
+        this.fixedBody,
+      );
   }
 
   /** the time the last step took (ms) */
@@ -2324,7 +2342,11 @@ function raisedTriangles(
 }
 
 /** Every building's walls as one triangle mesh, from below its lowest corner up to its roof's edge, but the `passable` ones. */
-function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>, passable: ReadonlySet<number>) {
+function wallTriangles(
+  data: Pick<WorldData, 'b'>,
+  heightfield: Pick<Heightfield, 'heightAt'>,
+  passable: ReadonlySet<number>,
+) {
   const vertices: number[] = [],
     indices: number[] = [];
   let index = -1;

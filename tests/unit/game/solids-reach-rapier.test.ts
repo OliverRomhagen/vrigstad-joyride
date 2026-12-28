@@ -5,19 +5,26 @@ import { describe, expect, it } from 'vitest';
 // stops the player on foot and drive(), but the car drives through it (the churchyard wall did, #2551). This reads
 // main.ts's source, as no unit test can build the page: each list it adds to the buildings is named here with where the
 // Rapier world gets it, and a new one fails until it's added to both.
-const main = readFileSync(new URL('../../../src/game/main.ts', import.meta.url), 'utf8');
+const source = (file: string) => readFileSync(new URL(`../../../src/game/${file}`, import.meta.url), 'utf8');
+const main = source('main.ts'),
+  lab = source('rapier-lab.ts');
 
-/** each list main.ts gives `buildings.addSolid`, and the text by which `startRapierLab` gets the same things */
+/** each list main.ts gives `buildings.addSolid`, and the text by which the Rapier world gets the same things */
 const REACHES_RAPIER: Record<string, string> = {
   'yard.outlines': 'solids: [...yard.solids', // Skroten's yard, laid out once as outlines and once as Rapier's solids
   petrolStations: 'petrolStations.flatMap(st => st.solids)',
   standingSolids: '...standingSolids]',
-  'rangeSolids()': '', // the range's own boxes, which rapier-lab.ts builds from rangeBlocks
+  // the range's pavilion, clubhouse and pit, which rapier-lab.ts builds as boxes of their own
+  'rangeSolids()': 'blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)]',
 };
 
 describe('the solids main.ts adds to the buildings', () => {
   const lists = [...main.matchAll(/for \(const [^)]*? of ([\w.()]+)\)[^;\n]*buildings\.addSolid\(/g)].map(m => m[1]),
-    rapier = main.split('\n').find(l => l.includes('startRapierLab({')) ?? '';
+    // what main.ts hands startRapierLab, and the options rapier-lab.ts builds the world with
+    rapier = [
+      main.split('\n').find(l => l.includes('startRapierLab({')) ?? '',
+      lab.slice(lab.indexOf('new PhysicsWorld(R, {')),
+    ].join('\n');
 
   it('are each one the Rapier world gets too', () => {
     expect(lists.length).toBeGreaterThan(0);

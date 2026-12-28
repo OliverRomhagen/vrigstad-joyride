@@ -356,6 +356,24 @@ describe('PhysicsWorld', () => {
     w.dispose();
   });
 
+  it("builds the walls again from the builder's houses: an added one stands, a moved one leaves its old place", () => {
+    const w = new PhysicsWorld(RAPIER, { data: makeWorld({}), heightfield: flat, props: [] });
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull();
+    // a house added at x 20, seen from the next step
+    w.replaceWalls({ b: [{ p: square(20, -5, 10), h: 5, k: BuildingKind.OTHER }] }, []);
+    w.step();
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeCloseTo(20, 2);
+    // moved to x 40: nothing is left at x 20
+    w.replaceWalls({ b: [{ p: square(40, -5, 10), h: 5, k: BuildingKind.OTHER }] }, []);
+    w.step();
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeCloseTo(40, 2);
+    // and one the solids replace stays out
+    w.replaceWalls({ b: [{ p: square(40, -5, 10), h: 5, k: BuildingKind.OTHER }] }, [0]);
+    w.step();
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull();
+    w.dispose();
+  });
+
   it('lays a knocked prop to rest on the pavement it stood on, a curb above the terrain, not on the terrain under it', () => {
     const CURB_M = 0.15,
       pavement = (x: number, z: number) => (x > 0 && x < 20 && z > -10 && z < 10 ? CURB_M : 0);

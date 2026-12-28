@@ -99,7 +99,7 @@ import { treeSpots } from '#world/trees';
 import { layoutShore } from '#world/shore';
 import { Water } from '#world/water';
 import { WaterBodies } from '#world/water-shapes';
-import { type Car, CarMode, Fleet, newCar, ON_ROAD_M, RAM_MS, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
+import { type Car, CarMode, Fleet, newCar, ON_ROAD_M, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
 import { LightsMode, lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarBeams } from './render/car-beams';
 import { CarGlow } from './render/car-glow';
@@ -1081,6 +1081,12 @@ let shownHouses = applyBuildingEdits(unedited.b, appliedEdits);   // the houses 
 // added later gets its own, kept here for when it moves or is discarded
 const footprintByKey = new Map(shownHouses.keys.map((k, i) => [k, i]));
 const samePoints = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+// Rapier's walls, which the player's car drives into, are one mesh of every house: buildingsChanged marks it stale, and
+// the next step builds it again from the houses as shown, when the world runs again after build mode, or once Rapier has
+// loaded if the edits came first. Skroten's passable halls, by key, stay passable until they move, as in `buildings`
+const passableKeys = new Set(yard.passable.map(i => shownHouses.keys[i]));
+let rapierWallsStale = false;
+const rapierPassable = () => shownHouses.keys.flatMap((k, i) => (passableKeys.has(k) ? [i] : []));
 function buildingsChanged(pending: readonly BuildingEdit[]) {
   const was = new Map(shownHouses.keys.map((k, i) => [k, shownHouses.buildings[i]]));
   shownHouses = applyBuildingEdits(unedited.b, [...appliedEdits, ...pending]);
@@ -1091,9 +1097,10 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
   if (changed.some(i => signedBuildings.has(i))) { signMeshes?.dispose(); signMeshes = addSigns(scene, signsOn({ ...D, b: shownHouses.buildings }), maxAnisotropy); }
   shownHouses.keys.forEach((k, i) => { const b = shownHouses.buildings[i], old = was.get(k), moved = !old || !samePoints(old.p, b.p); let at = footprintByKey.get(k); was.delete(k);
     if (!moved && old!.h === b.h) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
+    rapierWallsStale = true; if (moved) passableKeys.delete(k);
     if (at === undefined) footprintByKey.set(k, at = buildings.addFootprint(b.p)); else if (moved) buildings.replaceFootprint(at, b.p);
     roofs.setRoof(at, b); });   // the roof you stand on follows the house you see (#1526)
-  for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
+  for (const k of was.keys()) { buildings.stopColliding(footprintByKey.get(k)!); rapierWallsStale = true; }   // a discarded add: no house has its key now
 }
 // the build mode (#779): `build` opens it; the panel is in the game's page
 // the build mode is a screen (the world stops, the cursor is free, the console closes); its keys come through the panels to buildMode.takeKey
@@ -1498,6 +1505,7 @@ if (celShaded) {
 // It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
 // a failure only warns: the game plays on with its own collisions
 let rapierLab: RapierLabState | null = null;
+loop.addStepUpdate(() => { const w = rapierLab?.world; if (rapierWallsStale && w) { w.replaceWalls({ b: shownHouses.buildings }, rapierPassable()); rapierWallsStale = false; } });   // the builder's houses (buildingsChanged): before the world's own step, which joins the loop once Rapier has loaded
 // the fences' panels join it once they're built, after the first frame (#634)
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
@@ -1511,7 +1519,7 @@ const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, sim
   loadRapier()   // the Rapier the shared world loaded, not a second copy
     .then(({ R }) => {
       const host = rapierLab?.world;
-      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0, get trunks() { return treeTrunks; }, gate: skrotenGate, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
+      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0, get trunks() { return treeTrunks; }, gate: skrotenGate, crash: (c, hit, impact, at) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); }, rammed: (c, other) => { if (cars.find(o => o === other)?.mode === CarMode.POLICE) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
       // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
       loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
     })

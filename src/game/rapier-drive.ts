@@ -33,6 +33,7 @@ import {
   flatPull,
   latMaxMs2,
   NO_FLAT,
+  RAM_MS,
   REVERSE_TOP_MS,
   TURBO_AT,
   TURBO_S,
@@ -166,9 +167,14 @@ export interface RapierDeps {
   /**
    * the car hit something at `impactMs` (the sudden change of speed at its corners, m/s), its body at `at`: the damage and
    * what you hear and feel. `hit` is the other car's body if it was one (DriveHost.carOfCollider), else null, and
-   * `speedMs` the car's speed just before the hit (m/s), as drive()'s rule for ramming a police car reads it
+   * `speedMs` the car's speed just before the hit (m/s)
    */
   crash?(c: Car, hit: object | null, impactMs: number, at: { x: number; z: number }, speedMs: number): void;
+  /**
+   * the car touches the car `other` (DriveHost.carOfCollider) going faster than RAM_MS, each step it does, crash or not:
+   * drive()'s rule for ramming a police car, which a glancing touch that changes the speed little still breaks
+   */
+  rammed?(c: Car, other: object): void;
   /**
    * the hedges, fences and walls round the plots and along the fields a circle at (x, z) of radius r touches, as bits
    * (1 << BoundaryKind), as drive() asks them: the car keeps boundaryKeep's share of its speed each second through them
@@ -357,6 +363,12 @@ export class RapierDrive {
           this.deps.crash?.(c, this.carTouching(body), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
         }
       }
+      // a police car rammed, by the speed just before this step's contacts took any of it, as drive() reads c.v before its
+      // push-out slows it; once a world step, as step()'s own call of this one comes after none
+      if (this.hasSpeedAfter && this.deps.rammed && Math.hypot(this.speedAfter.x, this.speedAfter.z) > RAM_MS) {
+        const rammed = this.deps.rammed;
+        this.carTouching(body, false, other => rammed(c, other)); // every car it touches, as drive() checks each
+      }
       this.hasSpeedAfter = false;
       c.drift = this.drift;
       c.charge = this.charge;
@@ -390,21 +402,23 @@ export class RapierDrive {
   }
 
   // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground;
-  // what it touches goes into `touched` meanwhile
-  private carTouching(body: RAPIER.RigidBody): object | null {
+  // at a crash (`record`), what it touches goes into `touched` meanwhile, and `each` is told of every car it touches
+  private carTouching(body: RAPIER.RigidBody, record = true, each?: (car: object) => void): object | null {
     const world = this.host.world,
       own = body.collider(0);
     let hit: object | null = null;
-    this.touchedKinds.length = 0;
+    if (record) this.touchedKinds.length = 0;
     world.contactPairsWith(own, other => {
       let touching = false;
       world.contactPair(own, other, manifold => {
         if (manifold.numContacts() > 0) touching = true;
       });
       if (!touching) return;
-      const kind = this.host.surfaceOfCollider?.(other.handle);
+      const kind = record ? this.host.surfaceOfCollider?.(other.handle) : undefined;
       if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
-      hit ??= this.host.carOfCollider?.(other.handle) ?? null;
+      const car = this.host.carOfCollider?.(other.handle) ?? null;
+      if (car) each?.(car);
+      hit ??= car;
     });
     return hit;
   }
