@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DONUT, DonutEnd, newDonutRun, stepDonuts } from '#game/sim/donuts';
+import { DONUT, DONUT_LOT_MARGIN_M, DonutEnd, newDonutRun, onDonutLot, stepDonuts } from '#game/sim/donuts';
 
 const car = { h: 0, drift: 1, boost: 0, dmg: 0 };
 const STEPS_PER_TURN = 16;
@@ -73,5 +73,15 @@ describe('stepDonuts', () => {
 
   it('ends when you leave the car', () => {
     expect(stepDonuts(started(), null, false)).toBe(DonutEnd.LEFT_CAR);
+  });
+});
+
+describe('onDonutLot', () => {
+  const lot = [0, 0, 10, 0, 10, 10, 0, 10];
+
+  it('forgives a car a little over the edge, not one well outside', () => {
+    expect(onDonutLot(lot, 5, 5)).toBe(true);
+    expect(onDonutLot(lot, -DONUT_LOT_MARGIN_M + 0.1, 5)).toBe(true);
+    expect(onDonutLot(lot, -DONUT_LOT_MARGIN_M - 0.1, 5)).toBe(false);
   });
 });

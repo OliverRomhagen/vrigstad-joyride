@@ -2,11 +2,24 @@
 // the car's fire does: the sparks of a drift, or the turbo's flame after it, which is the time you have to throw it the
 // other way. Pure: plain data, stepped with the sim.
 import { wrap } from '#world/math';
+import { pointInPolygon, segmentDistance } from '#world/polygon';
 
-/** the car park by OSM way id (`pa` in the data), where you start on it, and where the raggare stands (world m, rad) */
-export const DONUT_LOT_ID = 75285231;
-export const DONUT_START = { x: 329.6, z: -49, h: 0.11 };
-export const DONUT_RAGGARE = { x: 341, z: -49, h: -Math.PI / 2 };
+/** the car park by the pharmacy (OSM way id, `pa` in the data), where you start and where the raggare stands (m, rad) */
+export const DONUT_LOT_ID = 66872631;
+export const DONUT_START = { x: -549, z: -45, h: 0.44 };
+export const DONUT_RAGGARE = { x: -529, z: -56.6, h: -1.15 };
+/** how far outside the car park the middle of the car may be before the combo breaks (m) */
+export const DONUT_LOT_MARGIN_M = 3;
+
+/** Whether a car at (x, z) still counts as on the car park `lot` (flat x, z pairs). */
+export function onDonutLot(lot: readonly number[], x: number, z: number) {
+  if (pointInPolygon(lot, x, z)) return true;
+  for (let i = 0; i < lot.length; i += 2) {
+    const j = (i + 2) % lot.length;
+    if (segmentDistance(x, z, lot[i]!, lot[i + 1]!, lot[j]!, lot[j + 1]!) <= DONUT_LOT_MARGIN_M) return true;
+  }
+  return false;
+}
 
 export const DONUT = {
   TURN_POINTS: 100,

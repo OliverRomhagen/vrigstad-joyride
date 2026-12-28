@@ -810,6 +810,7 @@ const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, in
 const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get pcar() { return game.inCar ? game.pcar : null; },
   // with witnesses (lab), only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
   knockedDown: () => {
+    if (donuts?.onLot) return false;   // lab donuts: nobody calls the police over a donut that went wide
     if (witnessLab) { witnessLab.deed(DeedKind.KNOCK_DOWN); return false; }
     wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
     return true;

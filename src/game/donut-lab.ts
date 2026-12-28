@@ -1,9 +1,8 @@
 // The donut challenge's page side (lab donuts): steps the rules (sim/donuts.ts) with the car you drive, shows the score
 // big over the road while the combo lives, with a pop for each turn and switch, and keeps your best. Page code: it uses the DOM.
-import { pointInPolygon } from '#world/polygon';
 import { TURBO_S } from './cars';
 import { RecordOrder, type RecordsStore } from './records-store';
-import { DONUT, type DonutCar, DonutEnd, newDonutRun, stepDonuts } from './sim/donuts';
+import { DONUT, type DonutCar, DonutEnd, newDonutRun, onDonutLot, stepDonuts } from './sim/donuts';
 
 const BEST_ID = 'donuts.score';
 const ENDED: Record<DonutEnd, string> = {
@@ -28,6 +27,8 @@ const HOT_MULT = 3,
 
 export class DonutLab {
   private readonly run = newDonutRun();
+  /** whether you are in a car on the car park, where knocking someone down costs no star */
+  onLot = false;
   private readonly root: HTMLElement;
   private readonly hint: HTMLElement;
   private readonly live: HTMLElement;
@@ -71,11 +72,12 @@ export class DonutLab {
   step() {
     const { run, g } = this,
       car = g.car(),
-      onLot = !!car && pointInPolygon(g.lot, car.x, car.z),
+      onLot = !!car && onDonutLot(g.lot, car.x, car.z),
       wasActive = run.active,
       wasScore = run.score,
       wasMult = run.mult,
       end = stepDonuts(run, car, onLot);
+    this.onLot = onLot;
     if (end && run.score > 0) this.finish(end);
     if (run.active && !wasActive) this.end.replaceChildren();
     if (run.active && run.mult > wasMult) this.say(this.pop, 'switch', `Switch! ×${run.mult}`);
