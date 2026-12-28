@@ -175,7 +175,7 @@ export function skjutbananSite(): GatewaySite {
  * Tallåsen's gateway, in the A-plan's frame (m): just in through the portal from Industrigatan, on the open grass east
  * of the gravel way in, near enough to it for its ring to show as you walk in, and well north of the rail's gap.
  */
-export const TALLASEN_GATEWAY_AT = { u: -31, v: -70 } as const;
+const TALLASEN_GATEWAY_AT = { u: -31, v: -70 } as const;
 
 /** Tallåsen's gateway, facing west across the gravel way in, so leaving puts you between it and the way you came. */
 export function tallasenSite(): GatewaySite {
