@@ -2333,4 +2333,5 @@ test('a page whose code a newer deploy took away reloads once for that deploy', 
   await expect.poll(() => failed).toBe(4); // a deploy later: once more
   await page.evaluate(() => fetch('/_app/version.json').then(r => r.json()));
   expect(loads).toBe(4);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a chunk may still be on its way, and its route fails once the page closes
 });
