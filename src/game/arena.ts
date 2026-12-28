@@ -873,6 +873,8 @@ export class Arena {
   private youVZ = 0;
   /** the traffic the arena took out, to drive back in when it ends */
   private trafficTaken = 0;
+  // your health as you came in (HP): the arena heals you for its fights, but a free heal mustn't follow you out
+  private hpIn = HP_MAX;
 
   constructor(g: ArenaDeps) {
     this.g = g;
@@ -1391,6 +1393,7 @@ export class Arena {
     g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing south, at the grounds
     if (this.isOn) return; // on already: only put back in front of them
     this.isOn = true;
+    this.hpIn = g.health.hp;
     this.holdFireS = HOLD_FIRE_S;
     g.wanted.clear();
     for (let i = g.cars.length - 1; i >= 0; i--) {
@@ -1546,6 +1549,8 @@ export class Arena {
     this.round = null;
     this.course = null;
     if (this.youDownS > 0) this.getUp();
+    g.health.hp = this.hpIn; // back as you came in, neither healed nor hurt by the fights
+    g.drawHealth();
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
     this.kit = [];
     g.weapons.returnKit();

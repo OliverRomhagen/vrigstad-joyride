@@ -122,6 +122,18 @@ describe('arena', () => {
     expect(commands.execute('arena off')).toMatchObject({ ok: false });
   });
 
+  it('gives you back the health you came in with: no free heal, and no fight’s hurt, follows you out', () => {
+    const { arena, commands, health } = setup();
+    health.hp = 10;
+    commands.execute('arena');
+    commands.execute('arena play open squad free pickadoll');
+    expect(health.hp).toBe(100); // a stage lays you whole for its fights
+    health.hp = 40; // and they hurt you
+    commands.execute('arena off');
+    expect(arena.on).toBe(false);
+    expect(health.hp).toBe(10);
+  });
+
   it('a second arena only puts you in front of him again: one Halmgubben, one loan', () => {
     const { commands, people, log } = setup();
     commands.execute('arena');
