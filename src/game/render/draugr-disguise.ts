@@ -71,7 +71,7 @@ export function showsScarf(tree: DrawnTree): boolean {
   for (let k = 0; k < pos.count && shows; k++) {
     const y = pos.getY(k) * _s.y,
       r = Math.hypot(pos.getX(k), pos.getZ(k)) * out;
-    // the point as high as it gets on the side leaning down, less the scarf's top, against the camera's line
+    // the point as low as the lean brings it, on the side leaning down, less the scarf's top, against the camera's line
     shows = y * cos - r * sin - TREE_SUNK_M - scarfTop >= SCARF_LOOK_SLOPE * r;
   }
   scarfShownBy.set(tree, shows);
