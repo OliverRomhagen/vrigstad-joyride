@@ -2,7 +2,7 @@
 // there. It never shuts anyone in: it waits while you or the police are in the yard (traffic never comes in), and until the gateway is clear.
 // Plain data: render/skroten.ts draws it, and main.ts adds it to the buildings as a barrier. No three.js or DOM here.
 import { type Car, CarMode } from './cars';
-import { bodyReach } from './sim/car-body';
+import { spineAhead } from './sim/car-body';
 import type { FlatBox } from './sim/driven-obstacles';
 import { LEAF_V_M, worldToYard, YARD, YARD_GATE, YARD_TURN, yardToWorld } from './skroten-yard';
 
@@ -120,13 +120,16 @@ function inGateway(p: Point, sideM: number, deepM: number) {
 }
 
 // a car the shut leaf would catch: its middle near the line, or its body in the box leafBox gives once shut, which the
-// player's parked car's body in the physics world would be pushed off (bodyReach: as far as the body reaches any way)
+// player's parked car's body in the physics world would be pushed off. That body is a box (rapier-drive.ts), so its
+// reach any way is out to a corner, further than bodyReach, which measures the capsule collide uses
 function carInGateway(c: Pick<Car, 'x' | 'z' | 'h' | 'T'>) {
   if (!near(c)) return false;
   const { u, v } = worldToYard(c.x, c.z, _uv),
-    reach = bodyReach(c);
-  if (Math.abs(u) >= HALF_M + CAR_SIDE_M) return false;
-  return Math.abs(v) < CAR_CLEAR_M || (v + reach > LEAF_V_M - LEAF_HALF_THICK_M && v - reach < CAR_THROUGH_M);
+    reach = Math.hypot(c.T.lengthM / 2, c.T.widthM / 2) + Math.abs(spineAhead(c)),
+    past = Math.abs(u) - HALF_M; // how far past the gateway's nearer end, along the fence
+  if (past < CAR_SIDE_M && Math.abs(v) < CAR_CLEAR_M) return true;
+  // the body measured with its reach both ways: a car along the fence can have its nose in the box from the side
+  return past < reach && v + reach > LEAF_V_M - LEAF_HALF_THICK_M && v - reach < CAR_THROUGH_M;
 }
 
 function place(o: Point, u: number, v: number) {
