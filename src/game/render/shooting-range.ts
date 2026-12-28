@@ -6,18 +6,21 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { PhysicsWorld, PropPose } from '#game/sim/physics-world';
 import {
-  BANK,
   type BoardRings,
   boardRings,
   FIRING_LINE_HALF_M,
+  groundOnRange,
   MOOSE,
   MOOSE_RINGS,
   MOVING_TARGETS,
   MoverKind,
   PAVILION,
+  PAVILION_DOOR_WALLS,
   RANGE_X,
+  RANGE_YAW,
   RANGE_Z,
   RING_SHARES,
+  rangeTargets,
   roofBox,
   SLIDER_BOARD_M,
   SLIDER_HEIGHT_M,
@@ -29,8 +32,6 @@ const FALU = '#8b2a1e', // the red of a Swedish timbered house
   TRIM = '#ece5d3',
   ROOF = '#2e2b29',
   BOARDS = '#a07a4e', // the floor and the shooting bench, untreated pine
-  BANNER = '#1f3a6b', // the club's banner from 1904, kept in Gröndal now: its blue, on the back wall
-  EARTH = '#74804a', // grassed over
   WHITE = '#f4f1e8',
   BLACK = '#1d1d1d',
   RED = '#c4372b',
@@ -39,16 +40,19 @@ const FALU = '#8b2a1e', // the red of a Swedish timbered house
   LIT_GOLD = '#f2c230'; // a lit board's face in a round: the HUD's gold
 /** the colours of the rings, outermost first, as RING_SHARES */
 const RING_COLOURS = [BLACK, WHITE, BLACK, RED] as const;
+/** each ring lies this far proud of the one under it, the first of the board's face, on a board up to 100 m off (m) */
+const RING_LAYER_M = 0.002;
 /**
- * each ring lies this share of its board's side proud of the one under it, the first of the board's face: 2 mm on a 1 m
- * board, so a bigger board's rings stay apart as far off as its face is seen
+ * The ring layer of a board `distanceM` down the lanes (m): further than 100 m it grows with the square of the distance,
+ * as the depth buffer's step does, so a far board's gold face keeps the margin a board at 100 m has and doesn't flicker
+ * through the white
  */
-const RING_LAYER_SHARE = 0.002;
+const ringLayerM = (distanceM: number) => RING_LAYER_M * Math.max(1, distanceM / 100) ** 2;
 /**
  * A lit board's gold face stands half a ring's layer proud of the board's own: under the first ring, so the rings show
  * on the gold. It reaches past the board's edges by as much, so no white shows round it
  */
-const litProudM = (boardM: number) => (boardM * RING_LAYER_SHARE) / 2;
+const litProudM = (layerM: number) => layerM / 2;
 /** the moose's lit face: a square on its shoulder behind the rings, a little shorter than its body is deep (m) */
 const MOOSE_LIT_M = 0.78;
 /** how far each rail reaches past the end of its mover's track, and its size across and up (m) */
@@ -85,36 +89,38 @@ export class ShootingRangeMeshes {
 
   constructor(g: ShootingRangeMeshDeps) {
     this.g = g;
-    const { scene, groundAt, boxGeo, paintMat } = g;
-    const place = (parts: BoxPart[], x: number, z: number, shadow: boolean) => {
+    const { scene, groundAt, boxGeo, paintMat } = g,
+      onRange = groundOnRange(groundAt);
+    // the range's fixed parts are laid out in its frame (x across the lanes, z down them) and turned with it as one
+    const site = new THREE.Group();
+    site.position.set(RANGE_X, 0, RANGE_Z);
+    site.rotation.y = RANGE_YAW;
+    scene.add(site);
+    const place = (parts: BoxPart[], acrossM: number, downM: number, shadow: boolean) => {
       const m = new THREE.Mesh(boxGeo(parts), paintMat);
-      m.position.set(x, groundAt(x, z), z);
+      m.position.set(acrossM, onRange(acrossM, downM), downM);
       m.castShadow = shadow;
       m.receiveShadow = true;
-      scene.add(m);
+      site.add(m);
     };
-    place(pavilion(), PAVILION.x, PAVILION.z, true);
-    const b = BANK;
-    place([[b.widthM, b.heightM + b.sinkM, b.depthM, 0, (b.heightM - b.sinkM) / 2, 0, EARTH]], b.x, b.z, true);
+    place(pavilion(), PAVILION.acrossM, PAVILION.downM, true);
     // the firing line, as one mesh in 2 m pieces that follow the ground: one strip across the lanes would sink into a
     // slope at one end
-    const lineY = groundAt(RANGE_X, RANGE_Z),
+    const lineY = onRange(0, 0),
       lineHalf = FIRING_LINE_HALF_M,
       line: BoxPart[] = [];
     for (let dx = -lineHalf + 1; dx < lineHalf; dx += 2)
-      line.push([2, 0.04, 0.12, dx, groundAt(RANGE_X + dx, RANGE_Z) - lineY + 0.02, 0, WHITE]);
-    place(line, RANGE_X, RANGE_Z, false);
-    const geo = boxGeo(target()),
-      litMat = new THREE.MeshBasicMaterial({ color: col(LIT_GOLD), fog: false, toneMapped: false }),
+      line.push([2, 0.04, 0.12, dx, onRange(dx, 0) - lineY + 0.02, 0, WHITE]);
+    place(line, 0, 0, false);
+    const litMat = new THREE.MeshBasicMaterial({ color: col(LIT_GOLD), fog: false, toneMapped: false }),
       t = TARGET,
-      // a board's gold face, `boardM` square and as much proud of it all round
-      boardFace = (boardM: number) => {
-        const proud = 2 * litProudM(boardM);
+      // a board's gold face, `boardM` square and as much proud of it all round, under rings `layerM` apart
+      boardFace = (boardM: number, layerM = RING_LAYER_M) => {
+        const proud = 2 * litProudM(layerM);
         return new THREE.BoxGeometry(boardM + proud, boardM + proud, t.boardThickM + proud);
       },
-      targetFace = boardFace(t.boardM),
       sliderFace = boardFace(SLIDER_BOARD_M),
-      mooseFace = new THREE.BoxGeometry(MOOSE_LIT_M, MOOSE_LIT_M, t.boardThickM + 2 * litProudM(MOOSE_RINGS.sizeM));
+      mooseFace = new THREE.BoxGeometry(MOOSE_LIT_M, MOOSE_LIT_M, t.boardThickM + 2 * litProudM(RING_LAYER_M));
     // a gold face on board `m`, about its middle as its model is: behind its rings, on its board or the moose's shoulder
     const litFace = (m: THREE.Mesh, faceGeo: THREE.BufferGeometry, rings: BoardRings) => {
       const face = new THREE.Mesh(faceGeo, litMat);
@@ -123,14 +129,24 @@ export class ShootingRangeMeshes {
       m.add(face);
       this.litFaces.push(face);
     };
-    for (const _ of g.targets) {
+    // one model and one gold face for each size of board: the far boards are bigger (boardSizeM)
+    const targetGeoByBoard = new Map<number, THREE.BufferGeometry>(),
+      targetFaceByBoard = new Map<number, THREE.BufferGeometry>(),
+      boards = rangeTargets();
+    for (const [k] of g.targets.entries()) {
+      const { boardM, heightM, distanceM } = boards[k]!,
+        layerM = ringLayerM(distanceM);
+      const geo = targetGeoByBoard.get(boardM) ?? boxGeo(target(heightM, boardM, layerM)),
+        face = targetFaceByBoard.get(boardM) ?? boardFace(boardM, layerM);
+      targetGeoByBoard.set(boardM, geo);
+      targetFaceByBoard.set(boardM, face);
       const m = new THREE.Mesh(geo, paintMat);
       m.castShadow = m.receiveShadow = true;
       scene.add(m);
       this.targetMeshes.push(m);
       this.targetLooseWhenDrawn.push(null);
       this.targetAwakeWhenDrawn.push(false);
-      litFace(m, targetFace, boardRings(t.heightM, t.boardM));
+      litFace(m, face, boardRings(heightM, boardM));
     }
     // the moving targets, and the rails they run on, low at their feet, each in 2 m pieces that follow the ground
     const sliderGeo = boxGeo(target(SLIDER_HEIGHT_M, SLIDER_BOARD_M)),
@@ -142,18 +158,18 @@ export class ShootingRangeMeshes {
       this.moverMeshes.push(mesh);
       if (m.kind === MoverKind.MOOSE) litFace(mesh, mooseFace, MOOSE_RINGS);
       else litFace(mesh, sliderFace, boardRings(SLIDER_HEIGHT_M, SLIDER_BOARD_M));
-      const z = RANGE_Z + m.distanceM,
-        x0 = RANGE_X + m.fromM - RAIL_PAST_M,
-        x1 = RANGE_X + m.toM + RAIL_PAST_M,
+      const down = m.distanceM,
+        x0 = m.fromM - RAIL_PAST_M,
+        x1 = m.toM + RAIL_PAST_M,
         count = Math.ceil((x1 - x0) / 2),
         piece = (x1 - x0) / count,
-        y0 = groundAt(x0, z),
+        y0 = onRange(x0, down),
         rail: BoxPart[] = [];
       for (let n = 0; n < count; n++) {
         const dx = (n + 0.5) * piece;
-        rail.push([piece, RAIL_M, RAIL_M, dx, groundAt(x0 + dx, z) - y0 + RAIL_M / 2 - 0.04, 0, RAIL]);
+        rail.push([piece, RAIL_M, RAIL_M, dx, onRange(x0 + dx, down) - y0 + RAIL_M / 2 - 0.04, 0, RAIL]);
       }
-      place(rail, x0, z, false);
+      place(rail, x0, down, false);
     }
   }
 
@@ -225,7 +241,7 @@ export class ShootingRangeMeshes {
  * A target about its middle, as its body is: a post with a board `boardM` square at the top, `heightM` to the board's
  * top, square rings on both faces.
  */
-function target(heightM = TARGET.heightM, boardM = TARGET.boardM): BoxPart[] {
+function target(heightM = TARGET.heightM, boardM = TARGET.boardM, layerM = RING_LAYER_M): BoxPart[] {
   const t = TARGET,
     half = heightM / 2,
     postH = heightM - boardM,
@@ -234,13 +250,14 @@ function target(heightM = TARGET.heightM, boardM = TARGET.boardM): BoxPart[] {
     [t.postM, postH, t.postM, 0, -half + postH / 2, 0, BOARDS],
     [boardM, boardM, t.boardThickM, 0, at.yM, 0, WHITE],
   ];
-  rings(parts, at, t.boardThickM / 2);
+  rings(parts, at, t.boardThickM / 2, layerM);
   return parts;
 }
 
-/** The rings at `at`, each a square laid a little proud of the one under it, on both faces, `face` out from the middle. */
-function rings(parts: BoxPart[], at: BoardRings, face: number) {
-  const layer = at.sizeM * RING_LAYER_SHARE;
+/**
+ * The rings at `at`, each a square laid `layer` proud of the one under it, on both faces, `face` out from the middle.
+ */
+function rings(parts: BoxPart[], at: BoardRings, face: number, layer = RING_LAYER_M) {
   RING_SHARES.forEach((share, n) => {
     const z = face + layer * (n + 1),
       s = share * at.sizeM;
@@ -265,7 +282,7 @@ function moose(): BoxPart[] {
   return parts;
 }
 
-/** The pavilion about its middle at ground level: a floor, three walls and a roof, open to the south, with a bench. */
+/** The pavilion about its middle at ground level: a floor, three walls and a roof, open down the lanes, to the north-east, with a bench. Its banner is drawn with the grounds (range-grounds.ts). */
 function pavilion(): BoxPart[] {
   const p = PAVILION,
     w = p.widthM,
@@ -277,7 +294,17 @@ function pavilion(): BoxPart[] {
     [w, 0.15, d, 0, 0.075, 0, BOARDS],
     [w, h, wall, 0, h / 2, -d / 2, FALU],
     [wall, h, d, -w / 2, h / 2, 0, FALU],
-    [wall, h, d, w / 2, h / 2, 0, FALU],
+    // the side nearest the firing line, either side of its doorway, and over it
+    ...PAVILION_DOOR_WALLS.map((s): BoxPart => [wall, h, s.toM - s.fromM, w / 2, h / 2, (s.fromM + s.toM) / 2, FALU]),
+    [
+      wall,
+      h - p.doorHeightM,
+      p.doorToM - p.doorFromM,
+      w / 2,
+      (h + p.doorHeightM) / 2,
+      (p.doorFromM + p.doorToM) / 2,
+      FALU,
+    ],
     // white corner boards, as on any falu-red house
     [0.2, h, 0.2, -w / 2, h / 2, d / 2, TRIM],
     [0.2, h, 0.2, w / 2, h / 2, d / 2, TRIM],
@@ -288,6 +315,5 @@ function pavilion(): BoxPart[] {
     [w - 1, 0.08, p.benchDepthM, 0, p.benchTopM - 0.04, d / 2 - p.benchInM, BOARDS],
     [0.1, p.benchTopM - 0.09, 0.5, -w / 2 + 1, (p.benchTopM - 0.09) / 2, d / 2 - p.benchInM, BOARDS],
     [0.1, p.benchTopM - 0.09, 0.5, w / 2 - 1, (p.benchTopM - 0.09) / 2, d / 2 - p.benchInM, BOARDS],
-    [0.9, 1.1, 0.04, 0, 1.6, -d / 2 + wall / 2 + 0.02, BANNER],
   ];
 }

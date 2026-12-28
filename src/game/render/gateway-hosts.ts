@@ -2,8 +2,9 @@
 // a mark (render/mark-meshes.ts); the gateways themselves are sim/gateways.ts.
 import type * as THREE from 'three';
 import { GatewayHost, type GatewaySite } from '#game/sim/gateways';
+import { KID_SCALE } from '#game/sim/lillebror';
 import { bakeInkEdges } from './ink-edges';
-import { KID_SCALE, lillebrorParts } from './lillebror-body';
+import { lillebrorParts } from './lillebror-body';
 import { INK_CREASE_DEG } from './toon-style';
 
 /** how far behind the mark's centre its host stands (m): a step back, inside the ring, so you walk up to them */

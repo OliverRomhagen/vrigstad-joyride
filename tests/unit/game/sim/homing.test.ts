@@ -82,14 +82,16 @@ describe('homing', () => {
   });
 
   it('keeps to the far board down its lane, past a near one just beside it', async () => {
-    const { rangeTargets } = await import('#game/sim/shooting-range');
+    const { DOWN, rangeAt, rangeTargets } = await import('#game/sim/shooting-range');
     const boards = rangeTargets(),
-      far = boards.find(b => b.distanceM === 100)!,
+      far = boards.find(b => b.distanceM === 95)!, // within SPEC's reach, with the 70 m board in the lane beside it
+      from = rangeAt(far.acrossM, 0),
       s = pea();
-    // standing in the 100 m lane, on the firing line, aiming down it (south: +z)
-    s.x = far.x;
-    s.z = far.z - far.distanceM;
-    s.vz = 30;
+    // standing in the 95 m lane, on the firing line, aiming down it
+    s.x = from.x;
+    s.z = from.z;
+    s.vx = DOWN.x * 30;
+    s.vz = DOWN.z * 30;
     lockHome(s, { ...world([]), boards: boards.map(({ x, z }) => ({ x, z, down: false })) }, SPEC);
     expect(s.home).toMatchObject({ x: far.x, z: far.z });
   });
