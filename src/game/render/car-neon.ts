@@ -11,6 +11,7 @@ import { col } from '#world/three-legacy';
 import { SHOWROOM_LAYER } from './camera-rig';
 import { StripBatch } from './car-beams';
 import type { RenderedCar } from './car-meshes';
+import { SHOWROOM_DARK } from './showroom';
 import { drawnHeading } from './smoothing';
 
 /** at most this many cars glow at once, preallocated (the lamps' glow has a budget of 64 cars; few will fit neon) */
@@ -25,8 +26,6 @@ const GONE_AT_M = 2,
 /** strength = BASE + dark * NIGHT_GAIN: faint enough by day that the asphalt stays asphalt, and short of full in the dark, where a playtest found it too strong */
 const BASE_STRENGTH = 0.15,
   NIGHT_GAIN = 0.55;
-/** the garage's room is lit by lamps, not by the day, so its floor shows the glow as at night (0 to 1, as lightLevel's dark) */
-const SHOWROOM_DARK = 0.85;
 /** a subtle breathing of the glow when the player allows motion: the share it swings either way, and its period (s) */
 const PULSE_SHARE = 0.08,
   PULSE_PERIOD_S = 3.2;
@@ -111,7 +110,7 @@ export class CarNeon {
 
   /**
    * Once a frame: a pool under each car near `focus` that wears neon, scaled by `dark` (lightLevel's) and the distance. While the garage is
-   * open, `showroomCar` is the car on the lift and the only one drawn (the camera sees nothing else), lit as in the dark.
+   * open, `showroomCar` is the car on the lift and the only one drawn (the camera sees nothing else), lit as the room has it at any hour.
    */
   update(
     cars: readonly RenderedCar[],
@@ -120,8 +119,7 @@ export class CarNeon {
     timeS: number,
     showroomCar: RenderedCar | null = null,
   ) {
-    const strength =
-      neonStrength(showroomCar ? Math.max(dark, SHOWROOM_DARK) : dark) * neonPulse(timeS, this.deps.calm());
+    const strength = neonStrength(showroomCar ? SHOWROOM_DARK : dark) * neonPulse(timeS, this.deps.calm());
     let n = 0;
     for (const c of cars) {
       if (n >= NEON_MAX) break;
