@@ -1272,7 +1272,7 @@ placeGatewayHosts({ scene, sites: gatewaySites.filter(gateways.shows), groundAt 
 
 // ?lab=donuts: the raggare's donut challenge on the car park (src/game/donut-lab.ts, the rules in sim/donuts.ts)
 let donuts: DonutLab | null = null;
-if (lab.on('donuts')) labLoad(import('./donut-lab')).then(m => { const made = new m.DonutLab({ tr: $('tr'), lot: D.pa?.find(p => p.i === DONUT_LOT_ID)?.p ?? [], car: () => (game.inCar && game.pcar ? game.pcar : null), records, toast }); donuts = made; loop.addStepUpdate(() => donuts?.step()); }).catch(err => console.warn('Lab: donuts failed', err));
+if (lab.on('donuts')) labLoad(import('./donut-lab')).then(m => { const made = new m.DonutLab({ stage: $('stage'), lot: D.pa?.find(p => p.i === DONUT_LOT_ID)?.p ?? [], car: () => (game.inCar && game.pcar ? game.pcar : null), records }); donuts = made; loop.addStepUpdate(() => donuts?.step()); }).catch(err => console.warn('Lab: donuts failed', err));
 
 // ---------- pickups: items lying in the village, which E takes into your hands (src/game/sim/pickups.ts, #339) ----------
 // each waits at its spot while you don't own its item: the shovel, against the house in the middle of Torget
