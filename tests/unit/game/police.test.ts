@@ -836,6 +836,53 @@ describe('following the roads (#2453)', () => {
     expect(retry(() => false).driven.at(-1)!.steer).toBeGreaterThan(0.5);
   });
 
+  it('judges the shortcut once per plan, so a car partway along its route stays on the road', () => {
+    // you 100 m south of a corner, the car 400 m east of it: 500 m by road against 412 m straight (1.21)
+    const lines = [
+      street([
+        [0, 0],
+        [0, -100],
+      ]),
+      street([
+        [0, -100],
+        [400, -100],
+      ]),
+    ];
+    const T = { x: 0, z: 0 },
+      { w, driven } = wanted(false, 14, undefined, lines, () => true);
+    w.addStar();
+    w.update(DT, T, 0);
+    const car = w.police[0];
+    place(car, 400, -100, T.x, T.z);
+    step(w, T, 2);
+    planCalls.n = 0;
+    // 250 m along the same plan: the whole 500 m is 2.8 times the 180 m straight line, what's left of it only 1.39
+    place(car, 150, -100, T.x, T.z);
+    step(w, T, 0.05);
+    expect(planCalls.n).toBe(0);
+    expect(Math.abs(driven.at(-1)!.steer)).toBeGreaterThan(0.5); // west along the road, not straight at you
+  });
+
+  it('follows the road to a far decoy even with you close and in sight', () => {
+    // the decoy round the corner of an L, you 40 m behind the car
+    const lines = [
+      street([
+        [0, 0],
+        [0, -100],
+      ]),
+      street([
+        [0, -100],
+        [140, -100],
+      ]),
+    ];
+    const T = { x: 140, z: -100 },
+      { w, driven, car } = spawn(lines, T);
+    w.fool({ x: 0, z: 0 }, 10);
+    place(car, 100, -100, 0, 0);
+    step(w, T, 2);
+    expect(driven.at(-1)!.steer).toBeGreaterThan(0.5); // west along the road, not the bee-line at the decoy
+  });
+
   it('holds its route through a small hysteresis band at ROAD_FOLLOW_M instead of flipping each step', () => {
     // cross roads at the origin; target 20 m north of the junction
     const lines = [

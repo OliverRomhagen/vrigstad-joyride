@@ -3,6 +3,9 @@
 import type { Point } from '#world/roads';
 
 const _p = { x: 0, z: 0 }; // the projection's nearest point, reused so a frame allocates nothing
+// how many segments ahead progress may move in one call: a route that comes back past itself (a U round a block) must
+// not jump to its far side
+const ADVANCE_SEGS = 3;
 
 // (x, z) projected onto segment i (line[i-1] to line[i]): the nearest point into `_p`, squared distance returned
 function project(line: readonly Point[], i: number, x: number, z: number): number {
@@ -28,7 +31,7 @@ export function routeLength(line: readonly Point[]): number {
 
 /**
  * Index of the first vertex the car at (x, z) has not yet reached: the end of the line segment nearest it, searched
- * from `fromSeg` forward so progress only moves forward.
+ * over the ADVANCE_SEGS segments from `fromSeg` forward, so progress only moves forward and never leaps ahead.
  */
 export function advanceOnRoute(line: readonly Point[], fromSeg: number, x: number, z: number): number {
   const first = Math.max(1, fromSeg);
@@ -36,7 +39,7 @@ export function advanceOnRoute(line: readonly Point[], fromSeg: number, x: numbe
   if (first >= line.length) return line.length - 1;
   let best = first,
     bd = Infinity;
-  for (let i = first; i < line.length; i++) {
+  for (let i = first; i < Math.min(line.length, first + ADVANCE_SEGS); i++) {
     const d2 = project(line, i, x, z);
     if (d2 < bd) {
       bd = d2;

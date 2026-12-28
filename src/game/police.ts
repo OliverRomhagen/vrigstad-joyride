@@ -52,6 +52,7 @@ const REPLAN_S = 1.5, // at most one re-plan per car per this many seconds
   ROAD_NEAR_M = 30, // off-road and no road this near: no route to take (m)
   LOOK_AHEAD_M = 12, // how far along the planned line the car steers (m)
   DETOUR_RATIO = 1.6, // road way this much longer than the straight line, with nothing solid between, is cut across
+  DETOUR_DROP_RATIO = 1.4, // a car already cutting across keeps to it down to this ratio, so it doesn't flip at 1.6
   // a car that has left the road for the straight line stays straight until this far out, and one on the route holds it
   // until this far in; the band stops it flipping between the two each step
   ROAD_FOLLOW_BAND_M = 10;
@@ -64,6 +65,7 @@ interface ChasePlan {
   cooldown: number; // seconds until the next re-plan is allowed
   seg: number; // index of the next unreached vertex on line
   onRoute: boolean; // last step steered along line (for the ROAD_FOLLOW_M hysteresis)
+  cut: boolean; // the open-shortcut verdict, judged once per re-plan: the walk over the building grid is too dear per step
 }
 
 type Point = { x: number; z: number };
@@ -199,6 +201,7 @@ export class Wanted {
       if (outOfChase(car)) i++;
       else {
         this.police.push(car);
+        this.plans.delete(car); // its route is from before it drove off
         this.leaving.splice(i, 1);
         live++;
       }
@@ -311,7 +314,7 @@ export class Wanted {
       // where it believes you are; fooled by a decoy, it steers for that instead, but brakes for you as ever, its eyes
       // keep working, and you're as far from it as you really are
       const seen = this.aim(p, dt, target, speed, light),
-        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen, seen === target);
+        d = this.chase(p, dt, target, speed, onFoot, fooled ? this.decoy : seen, !fooled && seen === target);
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
       if (seen === target) bustMd = Math.min(bustMd, d);
@@ -422,7 +425,7 @@ export class Wanted {
     } // a wreck only rolls to a stop: no chasing, and no stuck rolls from rnd()
     // far from where it believes you are it steers along the roads to that spot; close, reversed or with no road route
     // it steers straight at it, as before
-    const steerAt = c.rev <= 0 ? (this.routeTarget(c, dt, aim, d, seen, ad) ?? aim) : aim,
+    const steerAt = c.rev <= 0 ? (this.routeTarget(c, dt, aim, seen, ad) ?? aim) : aim,
       dx = steerAt.x - c.x,
       dz = steerAt.z - c.z;
     // the stuck test is counted only away from you: on foot out of bust range, in a car outside the stop distance
@@ -457,19 +460,18 @@ export class Wanted {
     c: PoliceCar,
     dt: number,
     aim: Point,
-    d: number,
     seen: boolean,
     ad: number,
   ): { x: number; z: number } | null {
     let plan = this.plans.get(c);
     if (!plan) {
       // a random starting phase spreads the first Dijkstra of several cars over a step or two
-      plan = { line: [], toX: 0, toZ: 0, cooldown: this.g.rnd() * REPLAN_S, seg: 1, onRoute: false };
+      plan = { line: [], toX: 0, toZ: 0, cooldown: this.g.rnd() * REPLAN_S, seg: 1, onRoute: false, cut: false };
       this.plans.set(c, plan);
     }
     if (plan.cooldown > 0) plan.cooldown -= dt;
     // close and seeing you: leave the road for the last stretch; a car already on the route holds it through a band
-    if (seen && d <= (plan.onRoute ? ROAD_FOLLOW_M - ROAD_FOLLOW_BAND_M : ROAD_FOLLOW_M)) {
+    if (seen && ad <= (plan.onRoute ? ROAD_FOLLOW_M - ROAD_FOLLOW_BAND_M : ROAD_FOLLOW_M)) {
       plan.onRoute = false;
       return null;
     }
@@ -485,12 +487,7 @@ export class Wanted {
       return null;
     }
     // the road way much longer than the straight line, with nothing solid between: cut across instead
-    if (
-      this.g.openLine &&
-      ad > ROAD_FOLLOW_M &&
-      routeLength(plan.line) >= DETOUR_RATIO * ad &&
-      this.g.openLine(c.x, c.z, aim.x, aim.z)
-    ) {
+    if (plan.cut && ad > ROAD_FOLLOW_M) {
       plan.onRoute = false;
       return null;
     }
@@ -507,6 +504,8 @@ export class Wanted {
     plan.toZ = aim.z;
     plan.seg = 1;
     plan.line.length = 0;
+    const wasCut = plan.cut;
+    plan.cut = false;
     this.graph ??= buildRoadGraph(this.g.roads.lines, RouteMode.DRIVE);
     const from: RoadPoint = [c.x, c.z],
       near = nearestOnGraph(this.graph, from);
@@ -514,9 +513,14 @@ export class Wanted {
     const to: RoadPoint = [aim.x, aim.z],
       roads = planRoute(this.graph, from, to);
     if (!roads?.length) return;
-    plan.line.push(from);
+    plan.line.push(from, [near.x, near.z]); // onto the road beside it first, not across to the road piece's far vertex
     for (const p of roads) plan.line.push(p);
     plan.line.push(to);
+    // judged here, where the car is at the line's start, so the whole line is what's left of it
+    plan.cut =
+      !!this.g.openLine &&
+      routeLength(plan.line) >= (wasCut ? DETOUR_DROP_RATIO : DETOUR_RATIO) * Math.hypot(aim.x - c.x, aim.z - c.z) &&
+      this.g.openLine(c.x, c.z, aim.x, aim.z);
   }
 
   /** Whether a police car `d` m from someone moving at `tv` must brake (true) or coast (false) to meet them safely; null to drive on. */

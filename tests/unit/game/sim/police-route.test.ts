@@ -35,6 +35,24 @@ describe('advanceOnRoute', () => {
     // even pointed back down the first leg, a car already on the second stays there
     expect(advanceOnRoute(L, 2, 10, 0)).toBe(2);
   });
+
+  it('does not jump to the far side of a route that loops back past itself', () => {
+    // east along z = 0 in 25 m pieces, then back west along z = 10
+    const U: Point[] = [
+      [0, 0],
+      [25, 0],
+      [50, 0],
+      [75, 0],
+      [100, 0],
+      [100, 10],
+      [75, 10],
+      [50, 10],
+      [25, 10],
+      [0, 10],
+    ];
+    // 6 m off the first piece and 4 m off the last: still on the first
+    expect(advanceOnRoute(U, 1, 20, 6)).toBe(1);
+  });
 });
 
 describe('steerPoint', () => {
