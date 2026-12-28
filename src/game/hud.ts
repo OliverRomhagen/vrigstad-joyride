@@ -11,7 +11,7 @@ import { MARK_COLOUR, MarkPurpose } from './interactions';
 import { PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
-import { dropHeldToast, type HeldToast, holdToast, nextHeldToast } from './sim/held-toasts';
+import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
 import { toastSecs } from './sim/toast-secs';
 import { minimapOffset, type Waypoint } from './waypoint';
 
@@ -20,6 +20,7 @@ const NO_DASH: number[] = [];
 const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route guide
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MR = 210; // the minimap shows this far around the player (m)
+const TOAST_FADE_S = 0.3; // a toast fades out over its last this many seconds
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
 
 type Point = { x: number; z: number };
@@ -56,6 +57,7 @@ export class Hud {
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
   private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
+  private shownMsg: string | null = null; // the timed toast on screen, kept again if one raised while paused covers it
   private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
   private spokenN = 0; // the same for `say`, which has a region of its own, so a toast and a line in one frame are both read
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
@@ -98,6 +100,10 @@ export class Hud {
     t.style.opacity = '1';
     // paused: seen at once, as feedback on the screen (the Lab tab's refusals), but timed and read out once it closes
     if (this.g.paused) {
+      // without its pop: it was seen already, and only comes back for the time it had left
+      if (this.toastT > TOAST_FADE_S && this.shownMsg)
+        holdRunningToast(this.held, { msg: this.shownMsg, secs: this.toastT });
+      this.shownMsg = null;
       holdToast(this.held, { msg, secs, cls });
       this.toastT = 0;
       return;
@@ -111,6 +117,7 @@ export class Hud {
       if (n === this.saidN && this.toastT > 0) said.textContent = msg;
     });
     this.toastT = secs || toastSecs(msg);
+    this.shownMsg = msg;
   }
 
   /**
@@ -164,7 +171,7 @@ export class Hud {
     if ($('p-view').hidden !== viewHidden) $('p-view').hidden = viewHidden;
     if (this.toastT > 0) {
       this.toastT -= dt;
-      if (this.toastT <= 0.3) $('toast').style.opacity = '0';
+      if (this.toastT <= TOAST_FADE_S) $('toast').style.opacity = '0';
       if (this.toastT <= 0) {
         $('toast').hidden = true;
         $('toast-said').textContent = '';
