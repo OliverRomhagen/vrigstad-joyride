@@ -1834,22 +1834,17 @@ const engineSound = new EngineSound(sounds, mixer, groundAt, () => performance.n
 // them flat, to hear what a place adds, and ?place=hrtf as a head hears them (src/game/audio/place.ts).
 { const place = new URLSearchParams(location.search).get('place'); sounds.placing = place === PlaceSetting.OFF || place === PlaceSetting.HRTF ? place : null; }
 const _look = new THREE.Vector3();
-// While you steer an RC toy (lab rc) the camera rides a metre or few behind it, but you hear it from where you stand: the ears
-// at your head, facing the toy, so it is heard small and coming and going, as a toy is from the hand holding its remote
-const TOY_EARS_UP_M = 1.6, toyHeard = { x: 0, z: 0, h: 0, y: 0 };
-const steeredToyAt = (alpha: number) => { if (!rc?.steering) return false; const c = rc.steeredCar; if (c) { toyHeard.x = c.x; toyHeard.z = c.z; toyHeard.y = 0; return true; } return rc.drawnAt(alpha, toyHeard); };
 // in the driver's seat the world is heard through the car's body
-loop.addFrameUpdate(alpha => { mixer.inside = game.inCar && cockpit.inside; camera.getWorldDirection(_look);
-  if (steeredToyAt(alpha)) { const ey = loop.playerGroundY + TOY_EARS_UP_M, dx = toyHeard.x - player.x, dy = groundAt(toyHeard.x, toyHeard.z) + toyHeard.y - ey, dz = toyHeard.z - player.z, isOver = Math.hypot(dx, dz) <= 0.1; sounds.ears.set(player.x, ey, player.z, isOver ? _look.x : dx, isOver ? _look.y : dy, isOver ? _look.z : dz); return; }   // still at your head with the toy right over or under you: only facing where the camera looks
+loop.addFrameUpdate(() => { mixer.inside = game.inCar && cockpit.inside; camera.getWorldDirection(_look);
   sounds.ears.set(camera.position.x, camera.position.y, camera.position.z, _look.x, _look.y, _look.z); }, PerfSection.AUDIO);
 // The space the world's sounds are heard in: the nearest house on either side of you, left and right as the camera looks
-// (its view along the ground, so the driver's seat, off the car's middle, hears the same sides), a few times a second. ?space=off plays the mix dry, to hear what the houses add.
+// (its view along the ground, so the driver's seat, off the car's middle, hears the same sides), or beside the camera behind the RC toy you steer, a few times a second. ?space=off plays the mix dry, to hear what the houses add.
 mixer.space.enabled = new URLSearchParams(location.search).get('space') !== SpaceSetting.OFF;
 const wallsNow = { leftM: Infinity, rightM: Infinity }; let wallsIn = 0;
 const WALLS_EVERY_FRAMES = 10;
 loop.addFrameUpdate(() => {
   if (--wallsIn > 0) return; wallsIn = WALLS_EVERY_FRAMES;
-  const at = game.inCar && game.pcar ? game.pcar : player, fx = _look.x, fz = _look.z, len = Math.hypot(fx, fz) || 1;
+  const at = rc?.steering ? camera.position : game.inCar && game.pcar ? game.pcar : player, fx = _look.x, fz = _look.z, len = Math.hypot(fx, fz) || 1;
   mixer.space.set(wallsBeside(buildings, at.x, at.z, fx / len, fz / len, SPACE_RANGE_M, wallsNow));
 }, PerfSection.AUDIO);
 loop.addFrameUpdate(() => engineSound.update(game.inCar ? game.pcar : null, game.paused, game.lastCar ?? soldFrom), PerfSection.AUDIO);
