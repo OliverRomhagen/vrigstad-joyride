@@ -142,19 +142,19 @@ export class RcPlay {
       command: `rc ${RC_PLAY}`,
       start: 'Start',
       leave: 'Not now',
-      compactLabel: 'Toy and what to do',
+      compactLabel: 'Build and what to do',
       fields: [
         {
           id: RcField.TOY,
           kind: SetupFieldKind.CHOICE,
           label: 'Toy',
+          emphasis: SetupEmphasis.HERO, // first and large: the builds and the challenge shown follow it
           options: TOYS.map(t => ({ id: t.kind, label: t.label })),
         },
         {
           id: RcField.BUILD,
           kind: SetupFieldKind.CHOICE,
           label: 'Build',
-          emphasis: SetupEmphasis.HERO,
           options: this.buildOptions(own),
         },
         {

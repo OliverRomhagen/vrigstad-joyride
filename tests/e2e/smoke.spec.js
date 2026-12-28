@@ -657,7 +657,7 @@ test.describe('game (index.html)', () => {
 
   // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
   // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
-  test("Lillebror's gateway loads the page again with the RC toys on, lends them, and the menu's Leave hands them back", async ({
+  test("Lillebror's gateway loads the page again with the RC toys on, opens his screen, starts the car's time trial, and the menu's Leave hands them back", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
@@ -678,6 +678,20 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).rc).not.toBeNull();
     expect(new URL(page.url()).searchParams.get('gateway')).toBeNull(); // a reload doesn't run it again
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
+    // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings
+    const setup = page.locator('#mode-setup'),
+      setupHidden = () => setup.evaluate(el => el.hidden); // a wrapper of no size of its own, so not toBeVisible
+    await expect.poll(setupHidden).toBe(false);
+    // a label, as a player taps it: the radio inside is drawn by its label
+    const option = name => setup.locator('label.option', { hasText: name });
+    await option('RC-bil').click();
+    await option('Runt Torget').click(); // the car's challenge, shown once the car is picked
+    await expect(option('Runt Torget').locator('input')).toBeChecked();
+    await setup.locator('button.start').click();
+    await expect.poll(setupHidden).toBe(true);
+    await expect.poll(async () => (await state(page)).rc.steering).toBe('car');
+    await expect.poll(async () => (await state(page)).trial?.flying).toBe(true);
+    await expect(page.locator('#rings')).toContainText('Drive through gate 1 to start');
     await page.locator('#menu').click();
     await page.getByRole('tab', { name: 'Play' }).click(); // a first visit opens on Help
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
