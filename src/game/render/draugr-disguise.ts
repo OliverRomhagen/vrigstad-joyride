@@ -21,7 +21,8 @@ const SCARF_Y_M = 1.2,
 // about 3 m up from 15 m off. A birch's crown starts high and narrow; a spruce's starts low and wide, over the scarf
 const SCARF_LOOK_SLOPE = 0.15;
 // turning back: the tree flinches (squashed down, leaning harder, shuddering), shrinks to nothing on its height as he
-// pops up out of it stretched, and he settles into his hunch, all in TURN_BACK_S; with reduced motion, a plain cut
+// pops up out of it stretched, and he settles into his hunch, all in TURN_BACK_S; with reduced motion, a plain cut,
+// with no needles either: they fly and fall by themselves, which is motion too (AGENTS.md, UI and motion)
 const TURN_BACK_S = 0.4;
 const FLINCH_S = 0.12, // the flinch (s),
   POP_S = 0.15, // when he pops up (s),

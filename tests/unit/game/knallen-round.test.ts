@@ -14,6 +14,7 @@ import {
   FIRE_AT_CAMP,
   FLEE_SAFE_M,
   HIDE_NEAREST_M,
+  HIDE_STEP_M,
   HOME_BEFORE_RISE_H,
   KNALLEN_AT_CAMP,
   KnallenActivity,
@@ -548,6 +549,42 @@ describe("Draugr's disguise", () => {
     expect(crept).toBeGreaterThan(0);
   });
 
+  it('creeps at most HIDE_STEP_M at a time, also to a spot on a ring round the step', () => {
+    // `strict` takes only where he stands or a spot past a full step from him, so a creep could only end on a ring
+    // round a full step's end, further than a step: he must stay put rather than take it
+    for (const strict of [false, true]) {
+      const stalker: { s?: DraugrStalker } = {},
+        { s, looking, player } = setUp({
+          canHide: (x, z) => {
+            const d = stalker.s?.draugr;
+            if (!strict || !d) return true;
+            const m = Math.hypot(x - d.x, z - d.z);
+            return m < 0.5 || m > HIDE_STEP_M + 0.5;
+          },
+        });
+      stalker.s = s;
+      const far = { x: s.draugr.x + (player.x - s.draugr.x) * 2, z: s.draugr.z + (player.z - s.draugr.z) * 2 };
+      let creeps = 0,
+        wasSneak = false,
+        wasTree = false;
+      for (let i = 0; i < 60 * 120; i++) {
+        looking.now = Math.floor(i / (60 * 4)) % 2 === 1;
+        s.update(22, 8, 16, far, true, DT);
+        const d = s.draugr,
+          isSneak = d.state === DraugrState.SNEAK;
+        if (isSneak && !wasSneak) {
+          expect(Math.hypot(d.goal.x - d.x, d.goal.z - d.z)).toBeLessThanOrEqual(HIDE_STEP_M + 1e-9);
+          creeps++;
+        }
+        wasSneak = isSneak;
+        wasTree ||= d.state === DraugrState.DISGUISED;
+      }
+      expect(wasTree).toBe(true); // he hid, so staying put means staying a tree
+      if (strict) expect(creeps).toBe(0);
+      else expect(creeps).toBeGreaterThan(2);
+    }
+  });
+
   it('freezes and stares when you catch him mid-creep', () => {
     const { s, looking, player } = setUp();
     looking.now = false;
@@ -599,6 +636,30 @@ describe("Draugr's disguise", () => {
     for (let i = 0; i < 30; i++) s.update(homeH, 8, 16, player, true, DT);
     expect(s.draugr.state).toBe(DraugrState.HOME);
     expect(s.draugr.disguise).toBe(-1);
+  });
+
+  it('stays a tree past sunrise while you look at it, and is gone once nobody does', () => {
+    const { s, looking, player } = setUp();
+    looking.now = false;
+    for (let i = 0; i < 60 * 10 && s.draugr.state !== DraugrState.DISGUISED; i++) s.update(22, 8, 16, player, true, DT);
+    looking.now = true;
+    for (let i = 0; i < 15; i++) s.update(22, 8, 16, player, true, DT); // a check sees you looking
+    const d = s.draugr,
+      at = { x: d.x, z: d.z },
+      tree = d.disguise,
+      ux = (at.x - player.x) / gapTo(at, player),
+      uz = (at.z - player.z) / gapTo(at, player),
+      you = { x: at.x - ux * 5, z: at.z - uz * 5 }; // walked up to it: by day it never bolts, he'd be out beside Dragen
+    for (let i = 0; i < 60 * 5; i++) {
+      s.update(8.01, 8, 16, you, true, DT);
+      expect(d.state).toBe(DraugrState.DISGUISED);
+      expect(d.disguise).toBe(tree);
+      expect([d.x, d.z]).toEqual([at.x, at.z]);
+    }
+    looking.now = false;
+    for (let i = 0; i < 30; i++) s.update(8.01, 8, 16, you, true, DT);
+    expect(d.state).toBe(DraugrState.AWAY);
+    expect(d.disguise).toBe(-1);
   });
 
   it('never changes while you look, even when your look comes between two of his checks', () => {

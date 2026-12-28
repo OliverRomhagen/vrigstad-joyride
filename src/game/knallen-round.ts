@@ -502,8 +502,9 @@ const TURN_RAD_S = 3,
 const VIEW_CHECK_S = 0.2; // how often he asks whether anyone sees him (s): a ray or two per player
 export const CHANGE_UNSEEN_S = 0.8; // he turns into a tree once nobody has looked at him for this long (s): a glance away will do,
 const CREEP_UNSEEN_S = 1.5; // and creeps on to the next one after this long unlooked at as a tree (s)
-const HIDE_STEP_M = 6; // each creep brings him at most this much nearer (m),
+export const HIDE_STEP_M = 6; // each creep is at most this long, towards the player (m),
 export const HIDE_NEAREST_M = TOO_NEAR_M + 1; // but he hides no nearer than this, so the creep there doesn't startle him (m)
+const STEP_SLACK_M = 1e-6; // a creep's length is checked give or take this: a full step's end can come out a hair over (m)
 export const DISGUISED_NEAR_M = 8; // a player nearer than this to the tree startles him out of it: he bolts (m)
 const COPY_REACH_M = 15; // he copies the nearest tree within this (m),
 const TREE_GAP_M = 1.5; // and stands as one no nearer than this to another trunk (m): one tree too many, in a gap
@@ -572,6 +573,12 @@ export class DraugrStalker {
     this.onFootS = onFoot ? this.onFootS + dt : 0;
     this.cooldownS = Math.max(0, this.cooldownS - dt);
     if (!out) {
+      // daybreak: a tree someone still watches stays one till nobody looks, and never bolts, as he'd be out beside
+      // Dragen at the camp; then it is gone, as he is
+      if (d.state === DraugrState.DISGUISED) {
+        this.look(dt);
+        if (this.isSeen || !this.nobodyLooks()) return;
+      }
       this.reset(DraugrState.AWAY);
       return;
     }
@@ -754,13 +761,19 @@ export class DraugrStalker {
   }
 
   // a spot to hide at near (cx, cz), into his goal: the spot itself first, then rings round it. A creep (`fromM`, the
-  // player's distance from him now, finite) takes him at least a metre and only nearer them, never sideways or back
+  // player's distance from him now, finite) takes him at least a metre and at most HIDE_STEP_M, and only nearer them,
+  // never sideways or back: a ring spot off a full step's end would otherwise be a longer one
   private hideSpotNear(cx: number, cz: number, p: Spot, fromM: number) {
     const d = this.draugr,
       creep = fromM < Infinity,
+      walk = (x: number, z: number) => Math.hypot(x - d.x, z - d.z),
       fits = (x: number, z: number) =>
-        !(creep && (Math.hypot(x - d.x, z - d.z) < ARRIVED_M || Math.hypot(x - p.x, z - p.z) > fromM - CREEP_GAIN_M)) &&
-        this.canHideAt(x, z, p) >= 0;
+        !(
+          creep &&
+          (walk(x, z) < ARRIVED_M ||
+            walk(x, z) > HIDE_STEP_M + STEP_SLACK_M ||
+            Math.hypot(x - p.x, z - p.z) > fromM - CREEP_GAIN_M)
+        ) && this.canHideAt(x, z, p) >= 0;
     if (fits(cx, cz)) {
       d.goal.x = cx;
       d.goal.z = cz;
