@@ -147,9 +147,11 @@ export function stepDelivery(
   }
   const drop = round.drops[s.next]!,
     bottom = parcelBottomY(c),
-    onMark = Math.hypot(c.x - drop.x, c.z - drop.z) <= drop.radiusM,
+    surface = dropSurfaceY(drop, w),
+    // over the mark, and not come in from beside its table or counter, under the top: there the parcel isn't on it
+    onMark = Math.hypot(c.x - drop.x, c.z - drop.z) <= drop.radiusM && bottom >= surface - PARCEL_M,
     // what is under the parcel: the drop's table, counter or roof over its mark, else the ground or a roof
-    under = onMark ? dropSurfaceY(drop, w) : w.groundAt(c.x, c.z) + Math.max(0, w.roofAbove(c.x, c.z));
+    under = onMark ? surface : w.groundAt(c.x, c.z) + Math.max(0, w.roofAbove(c.x, c.z));
   if (bottom > under + TOUCH_M) return DeliveryEvent.NONE;
   if (-c.vy >= BREAK_MS) {
     s.carrying = false;

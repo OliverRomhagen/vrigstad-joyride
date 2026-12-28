@@ -91,6 +91,19 @@ describe('a delivery round', () => {
     expect(s.carrying).toBe(true);
   });
 
+  it('delivers nothing flown in from beside the table, under its top', () => {
+    const s = newDeliveryState();
+    hold(s, heli(0, 0, 0.5), 1);
+    // over the mark, its bottom a hand under the table's 0.8 m top: on it, just set down
+    expect(hold(s, heli(20, 0, 0.75, 0.2), DT)).toEqual([DeliveryEvent.DELIVERED]);
+    const low = newDeliveryState();
+    hold(low, heli(0, 0, 0.5), 1);
+    // its bottom 0.4 m up, well under the top: not on the table, and resting nowhere
+    expect(hold(low, heli(20, 0, 0.4, 0.2), 0.5)).toEqual([]);
+    expect(low.carrying).toBe(true);
+    expect(low.next).toBe(0);
+  });
+
   it("sets a table's parcel on the table even under a roof", () => {
     const covered = { x: 120, z: 0, radiusM: 1, upM: 1.1, parcel: 'Lott', to: 'the counter' };
     expect(dropSurfaceY(covered, world)).toBe(1.1);
