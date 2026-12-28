@@ -162,7 +162,7 @@ export const INN_TABLES = [
   { u: 52.6, v: -46.5, r: 1.2 },
   { u: 53, v: -42, r: 1.2 },
   { u: 52.4, v: -37.6, r: 1.2 },
-  { u: -20.6, v: -29, r: 1.2 },
+  { u: -22.5, v: -29, r: 1.2 },
   { u: -6, v: -27, r: 1.2 },
 ];
 /** by the west gable: the street runs too close to the front for them */
