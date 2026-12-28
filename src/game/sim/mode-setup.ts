@@ -29,6 +29,28 @@ export interface SetupOption {
   readonly stats?: readonly SetupStat[];
   /** what it is, in a word or two each, such as 'Auto' or 'Two hands': tags over its stats */
   readonly traits?: readonly string[];
+  /**
+   * Shown, and pickable, only while another field holds one of these values: a toy's builds while that toy is picked
+   * (rc-play.ts). Left out, always. A choice whose option is hidden by a change holds its first one shown (choiceOf).
+   */
+  readonly shownWhen?: { readonly field: string; readonly is: readonly string[] };
+}
+
+/** A choice's options shown for the picks now: those whose shownWhen the other field's value meets. */
+export function shownOptions(f: ChoiceField, values: SetupValues): readonly SetupOption[] {
+  if (!f.options.some(o => o.shownWhen)) return f.options;
+  return f.options.filter(o => {
+    if (!o.shownWhen) return true;
+    const v = values[o.shownWhen.field];
+    return typeof v === 'string' && o.shownWhen.is.includes(v);
+  });
+}
+
+/** What a choice holds for the picks now: its value while that option is shown, else its first option shown. */
+export function choiceOf(f: ChoiceField, values: SetupValues): string | undefined {
+  const shown = shownOptions(f, values),
+    v = values[f.id];
+  return typeof v === 'string' && shown.some(o => o.id === v) ? v : shown[0]?.id;
 }
 
 /** One number an option has: its bar is full at `top`, and `text` says it with its unit. */
@@ -256,9 +278,11 @@ export function splitFields(setup: ModeSetup): { hero: SetupField | undefined; c
  * What a field holds, in words, for a summary of the picks: a choice's option, a pick's options, a level's name or
  * 'Custom', a loadout's items; '' when nothing is picked.
  */
-export function pickedLabel(field: SetupField, value: SetupValue | undefined): string {
-  if (field.kind === SetupFieldKind.CHOICE)
-    return (field.options.find(o => o.id === value) ?? field.options[0])?.label ?? '';
+export function pickedLabel(field: SetupField, value: SetupValue | undefined, values: SetupValues = {}): string {
+  if (field.kind === SetupFieldKind.CHOICE) {
+    const id = choiceOf(field, { ...values, [field.id]: value as SetupValue });
+    return (field.options.find(o => o.id === id) ?? field.options[0])?.label ?? '';
+  }
   if (field.kind === SetupFieldKind.PICK) {
     const ids = Array.isArray(value) ? value : [];
     return field.options
@@ -300,7 +324,7 @@ export function setupLine(setup: ModeSetup, values: SetupValues): string {
   const words = [setup.command];
   for (const f of setup.fields) {
     const v = values[f.id];
-    if (f.kind === SetupFieldKind.CHOICE) words.push(typeof v === 'string' ? v : (f.options[0]?.id ?? NONE_PICKED));
+    if (f.kind === SetupFieldKind.CHOICE) words.push(choiceOf(f, values) ?? NONE_PICKED);
     else if (f.kind === SetupFieldKind.PICK) {
       const ids = Array.isArray(v) ? v : [];
       words.push(ids.length ? ids.join(',') : NONE_PICKED);

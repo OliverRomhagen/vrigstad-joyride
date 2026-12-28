@@ -1,0 +1,255 @@
+// What you play with the RC toys (lab rc): the setup screen Lillebror opens (sim/mode-setup.ts, drawn by
+// ui/ModeSetupScreen.svelte as the arena's is), where you pick a toy, its build (the toy's own, a ready-made one, or one
+// of yours from the workshop, toy-builds-store.ts) and what to do with it: drive or fly it anywhere in its signal's
+// reach, or its challenge. Each toy has its own: the plane's rings round Torget, the car's time trial through gates on
+// the ground (both ring-run.ts), and the helicopter's delivery round (delivery-run.ts). Start runs `rc play <toy>
+// <build> <activity>`, which puts the build on the toy, stands you behind it at its stand and gives you its remote; the
+// challenge picked runs while you steer that toy, until its remote is put down. A toy taken at its stand by hand is for
+// roaming, as it always was. No three.js, no DOM.
+import { type Commands, refuse, UsageError } from './commands';
+import type { RcLab } from './rc-lab';
+import type { RecordsStore } from './records-store';
+import { recordIdOf } from './ring-run';
+import { deliveryRecordId } from './delivery-run';
+import { KIOSK_ROUND } from './sim/delivery';
+import { type ModeSetup, SetupEmphasis, SetupFieldKind, type SetupOption, type SetupValues } from './sim/mode-setup';
+import { TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
+import { ToyKind } from './sim/toy-kinds';
+import { buildToy, DEFAULT_BUILDS, type NamedBuild, type ToyBuild, ToyMotion, VARIANT_BUILDS } from './sim/toy-parts';
+import type { OwnBuild, ToyBuildsStore } from './toy-builds-store';
+
+/** What to do with the toy: anywhere in its signal's reach, or its challenge. `rc play`'s third word, beside a challenge's id. */
+export const RcActivity = { FREE: 'free' } as const;
+
+/** Each toy's challenge: its id (a course's or a round's, `rc play`'s third word), name and the record its best is kept under. */
+const CHALLENGE_OF: Readonly<Record<ToyKind, { id: string; name: string; parS: number; recordId: string }>> = {
+  [ToyKind.PLANE]: {
+    id: TORGET_RINGS.id,
+    name: TORGET_RINGS.name,
+    parS: TORGET_RINGS.parTimeS,
+    recordId: recordIdOf(TORGET_RINGS),
+  },
+  [ToyKind.CAR]: {
+    id: TORGET_TRIAL.id,
+    name: TORGET_TRIAL.name,
+    parS: TORGET_TRIAL.parTimeS,
+    recordId: recordIdOf(TORGET_TRIAL),
+  },
+  [ToyKind.HELI]: {
+    id: KIOSK_ROUND.id,
+    name: KIOSK_ROUND.name,
+    parS: KIOSK_ROUND.parTimeS,
+    recordId: deliveryRecordId(KIOSK_ROUND),
+  },
+};
+
+/** What each toy is called on the screen, and what it moves as. */
+const TOYS: readonly { kind: ToyKind; label: string; motion: ToyMotion; stock: ToyBuild }[] = [
+  { kind: ToyKind.CAR, label: 'RC-bil', motion: ToyMotion.ROLLS, stock: DEFAULT_BUILDS.RC_CAR },
+  { kind: ToyKind.PLANE, label: 'RC-plan', motion: ToyMotion.FLIES, stock: DEFAULT_BUILDS.RC_PLANE },
+  { kind: ToyKind.HELI, label: 'RC-helikopter', motion: ToyMotion.HOVERS, stock: DEFAULT_BUILDS.RC_HELI },
+];
+/** the toy's own build, `rc play`'s second word for it */
+const STOCK_ID = 'standard';
+/** The setup's fields, by id: the order is `rc play`'s words. */
+const RcField = { TOY: 'toy', BUILD: 'build', ACTIVITY: 'activity' } as const;
+/** `rc setup` opens the screen, `rc play` starts what it picks, `rc off` leaves a challenge, the remote put down */
+const RC_SETUP = 'setup';
+const RC_PLAY = 'play';
+const RC_OFF = 'off';
+const RC_REFUSAL = {
+  NOT_STARTED: 'not-started',
+  IN_CAR: 'in-car',
+  SCREEN_BUSY: 'screen-busy',
+  NO_SUCH_TOY: 'no-such-toy',
+  NO_SUCH_BUILD: 'no-such-build',
+  NO_SUCH_ACTIVITY: 'no-such-activity',
+  NOT_ON: 'not-on',
+} as const;
+
+/** A ready-made build's id, as `rc play` names it: its key in VARIANT_BUILDS in kebab-case, `fan-buggy`. */
+const variantId = (key: string) => key.toLowerCase().replaceAll('_', '-');
+
+/** How a time reads in a hint: 41.2 s. */
+const secs = (s: number) => `${s.toFixed(1)} s`;
+
+export interface RcPlayDeps {
+  commands: Commands;
+  rc: Pick<RcLab, 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown'>;
+  builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
+  records: Pick<RecordsStore, 'best'>;
+  game: { readonly started: boolean; readonly inCar: boolean };
+  /** stands you at (x, z) facing h, the camera behind you, off any roof */
+  standAt(x: number, z: number, h: number): void;
+  /** opens the setup screen on `setup` with `values`: false when another screen is open */
+  openSetup(setup: ModeSetup, values: SetupValues): boolean;
+}
+
+export class RcPlay {
+  private picked: { toy: ToyKind; challenge: boolean } | null = null;
+  private values: SetupValues = {
+    [RcField.TOY]: ToyKind.PLANE,
+    [RcField.BUILD]: STOCK_ID,
+    [RcField.ACTIVITY]: CHALLENGE_OF[ToyKind.PLANE].id,
+  };
+
+  constructor(private readonly g: RcPlayDeps) {
+    g.commands.register('rc', {
+      usage: `${RC_SETUP} | ${RC_PLAY} <toy> <build> <activity> | ${RC_OFF}`,
+      help: "the RC toys' setup screen, or a toy with a build to roam or race with",
+      details:
+        `rc setup opens the screen Lillebror shows: a toy, its build and what to do with it. Its Start runs rc play ` +
+        `<toy> <build> <activity>: the toy (${TOYS.map(t => t.kind).join(', ')}), the build (${STOCK_ID}, a ` +
+        `ready-made one, or one of yours, own-1 and on) and ${RcActivity.FREE} or the toy's challenge ` +
+        `(${TOYS.map(t => CHALLENGE_OF[t.kind].id).join(', ')}). It stands you behind the toy with its remote. ` +
+        'rc off puts the remote down and leaves the challenge.',
+      examples: ['rc setup', `rc play car ${STOCK_ID} ${TORGET_TRIAL.id}`, 'rc play plane glider free', 'rc off'],
+      access: 'player',
+      complete: (i, before) => this.complete(i, before),
+      run: words => {
+        const word = words[0]?.toLowerCase();
+        if (word === RC_OFF) {
+          if (!this.g.rc.steering) return refuse(RC_REFUSAL.NOT_ON, 'You hold no remote.');
+          this.g.rc.putDown();
+          this.picked = null;
+          return 'Remote put down.';
+        }
+        if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
+        if (g.game.inCar) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
+        if (word === RC_SETUP) {
+          if (!g.openSetup(this.setup(), this.values))
+            return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
+          return 'Pick a toy.';
+        }
+        if (word === RC_PLAY) return this.play(words[1], words[2], words[3]);
+        throw new UsageError();
+      },
+    });
+  }
+
+  /** Whether `kind`'s challenge is on: you steer it, and picked its challenge at the setup screen. */
+  challengeOn(kind: ToyKind): boolean {
+    const p = this.picked;
+    if (p && this.g.rc.steering !== p.toy) this.picked = null; // its remote put down, or another toy's taken by hand
+    return !!this.picked?.challenge && this.picked.toy === kind;
+  }
+
+  /** The setup for the screen as it is now: your builds as they are kept, and your best times. */
+  setup(): ModeSetup {
+    const own = this.g.builds.list();
+    return {
+      title: 'Lillebrors radiobilar',
+      command: `rc ${RC_PLAY}`,
+      start: 'Start',
+      leave: 'Not now',
+      compactLabel: 'Toy and what to do',
+      fields: [
+        {
+          id: RcField.TOY,
+          kind: SetupFieldKind.CHOICE,
+          label: 'Toy',
+          options: TOYS.map(t => ({ id: t.kind, label: t.label })),
+        },
+        {
+          id: RcField.BUILD,
+          kind: SetupFieldKind.CHOICE,
+          label: 'Build',
+          emphasis: SetupEmphasis.HERO,
+          options: this.buildOptions(own),
+        },
+        {
+          id: RcField.ACTIVITY,
+          kind: SetupFieldKind.CHOICE,
+          label: 'Play',
+          options: [
+            { id: RcActivity.FREE, label: 'Free roam', hint: 'Anywhere its signal reaches.' },
+            ...TOYS.map(t => this.challengeOption(t.kind)),
+          ],
+        },
+      ],
+    };
+  }
+
+  private buildOptions(own: readonly OwnBuild[]): SetupOption[] {
+    const forToy = (b: ToyBuild) => {
+        const m = buildToy(b).numbers?.motion;
+        return TOYS.filter(t => t.motion === m).map(t => t.kind);
+      },
+      option = (id: string, b: NamedBuild, hint: string): SetupOption => ({
+        id,
+        label: b.name,
+        hint,
+        shownWhen: { field: RcField.TOY, is: forToy(b.build) },
+      });
+    return [
+      { id: STOCK_ID, label: 'Standard', hint: 'As it stands at the stand.' },
+      ...Object.entries(VARIANT_BUILDS).map(([key, b]) => option(variantId(key), b, 'Ready-made.')),
+      ...own.map(b => option(b.id, b, 'Yours, from the workshop.')),
+    ];
+  }
+
+  private challengeOption(kind: ToyKind): SetupOption {
+    const c = CHALLENGE_OF[kind],
+      best = this.g.records.best(c.recordId);
+    return {
+      id: c.id,
+      label: c.name,
+      hint: `${best !== null && best > 0 ? `Best ${secs(best)} · ` : ''}par ${secs(c.parS)}.`,
+      shownWhen: { field: RcField.TOY, is: [kind] },
+    };
+  }
+
+  // the build `id` names for `kind`: its own, a ready-made one or one of yours, that moves as the toy does
+  private buildFor(kind: ToyKind, id: string): ToyBuild | null {
+    const toy = TOYS.find(t => t.kind === kind)!,
+      b =
+        id === STOCK_ID
+          ? toy.stock
+          : (Object.entries(VARIANT_BUILDS).find(([key]) => variantId(key) === id)?.[1].build ??
+            this.g.builds.byId(id)?.build);
+    return b && buildToy(b).numbers?.motion === toy.motion ? b : null;
+  }
+
+  private play(toyWord?: string, buildWord?: string, activityWord?: string) {
+    const toy = TOYS.find(t => t.kind === toyWord?.toLowerCase());
+    if (!toy) return refuse(RC_REFUSAL.NO_SUCH_TOY, `Which toy? ${TOYS.map(t => t.kind).join(', ')}.`);
+    const build = this.buildFor(toy.kind, (buildWord ?? STOCK_ID).toLowerCase());
+    if (!build) return refuse(RC_REFUSAL.NO_SUCH_BUILD, `No such build for the ${toy.label}.`);
+    const activity = (activityWord ?? RcActivity.FREE).toLowerCase(),
+      challenge = CHALLENGE_OF[toy.kind];
+    if (activity !== RcActivity.FREE && activity !== challenge.id)
+      return refuse(RC_REFUSAL.NO_SUCH_ACTIVITY, `The ${toy.label} has ${RcActivity.FREE} or ${challenge.id}.`);
+    const at = this.g.rc.readyAt(toy.kind); // puts any remote down, and brings this toy to its stand
+    this.g.rc.applyBuild(toy.kind, build);
+    this.g.standAt(at.x, at.z, at.h);
+    this.g.rc.take(toy.kind);
+    this.picked = { toy: toy.kind, challenge: activity === challenge.id };
+    this.values = {
+      [RcField.TOY]: toy.kind,
+      [RcField.BUILD]: (buildWord ?? STOCK_ID).toLowerCase(),
+      [RcField.ACTIVITY]: activity,
+    };
+    return this.picked.challenge ? `${toy.label}: ${challenge.name}.` : `${toy.label}: free roam.`;
+  }
+
+  private complete(i: number, before: readonly string[]): readonly string[] {
+    if (i === 0) return [RC_SETUP, RC_PLAY, RC_OFF];
+    if (before[0] !== RC_PLAY) return [];
+    if (i === 1) return TOYS.map(t => t.kind);
+    const toy = TOYS.find(t => t.kind === before[1]);
+    if (!toy) return [];
+    if (i === 2)
+      return [
+        STOCK_ID,
+        ...Object.keys(VARIANT_BUILDS)
+          .map(variantId)
+          .filter(id => this.buildFor(toy.kind, id)),
+        ...this.g.builds
+          .list()
+          .map(b => b.id)
+          .filter(id => this.buildFor(toy.kind, id)),
+      ];
+    if (i === 3) return [RcActivity.FREE, CHALLENGE_OF[toy.kind].id];
+    return [];
+  }
+}

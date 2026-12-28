@@ -65,7 +65,7 @@ export const GATEWAYS: readonly Gateway[] = [
     name: 'RC toys',
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
-    lines: 'go rc', // behind the plane at the stand, the remote put down; E there throws it
+    lines: 'go rc; rc setup', // behind the plane at the stand, the remote put down, and Lillebror's screen: a toy, its build, and free roam or its challenge
     leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
     lab: 'rc', // a gate of lab rc too, beside its lab.on('rc') checks: the gateway shows its notice and reloads with it on
     host: GatewayHost.LILLEBROR,

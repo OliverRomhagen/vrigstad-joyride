@@ -237,3 +237,31 @@ export const TORGET_RINGS: RingCourse = {
     { x: -25, y: 8, z: 25, h: 2.03, radiusM: 3 },
   ],
 };
+
+/**
+ * The RC car's time trial: ten gates on the ground round Torggrillen and the car park beside it, three laps, starting
+ * on the short straight behind Torggrillen past the toys' stand, where the car rolls off its stand through the first
+ * gate. All within 56 m of where you stand to drive it, inside the car's full signal (RANGE_M): fast over the setts in
+ * front of Torget 9 and down the car park's east side, across its way in from the street, a hairpin by the benches, the
+ * narrow chute beside the west stalls, and between Torggrillen's north wall and its café tables back to the start.
+ * Laid out by the level designer for the hand-built Torget; a gate's radius is half its width.
+ */
+export const TORGET_TRIAL: RingCourse = {
+  id: 'torget-trial',
+  name: 'Runt Torget',
+  parTimeS: 60,
+  look: GateLook.CONES,
+  laps: 3,
+  rings: [
+    { x: -29, y: 0, z: 55, h: -2.95, radiusM: 2.2 },
+    { x: -21.5, y: 0, z: 61, h: 1.6, radiusM: 2.5 },
+    { x: -9, y: 0, z: 63.5, h: 1.45, radiusM: 3 },
+    { x: 8.5, y: 0, z: 61, h: 0.45, radiusM: 2.5 },
+    { x: 11.2, y: 0, z: 45, h: 0.08, radiusM: 1.75 },
+    { x: 10.8, y: 0, z: 27, h: -0.25, radiusM: 2 },
+    { x: 2, y: 0, z: 10, h: -0.95, radiusM: 3 },
+    { x: -5.5, y: 0, z: 14, h: 3.14, radiusM: 1.75 },
+    { x: -10.1, y: 0, z: 38, h: -2.95, radiusM: 1.1 },
+    { x: -19.3, y: 0, z: 46.2, h: -1.38, radiusM: 0.8 },
+  ],
+};
