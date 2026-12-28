@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CarEntry, doorTurn, fitDoor } from '#game/render/car-entry';
 import type { RenderedCar } from '#game/render/car-meshes';
 import type { Person } from '#game/render/models';
+import { DoorKind, type DoorOutline } from '#game/render/vehicle-registry';
 import { DOOR_OPEN_RAD, DOOR_SHUT_S } from '#game/sim/car-entry';
 
 // the simple Volvo's cabin, as cockpit.ts reads it from its profile (models.ts): its glass from the windscreen's foot back
@@ -63,7 +64,7 @@ describe('fitDoor', () => {
   });
 });
 
-function world() {
+function world(outline: DoorOutline | null = null) {
   const body = new THREE.Mesh(),
     mesh = new THREE.Group();
   mesh.add(body);
@@ -81,6 +82,7 @@ function world() {
     cabin: () => VOLVO_CABIN,
     widthM: () => VOLVO_WIDTH_M,
     fitKey: c => c.type,
+    outline: () => outline,
     driverView: () => seatView,
     calm: () => false,
   });
@@ -169,5 +171,41 @@ describe('CarEntry', () => {
     run(w.entry, 0.1);
     expect(w.entry.state).toBeNull();
     expect(w.me.visible).toBe(false);
+  });
+
+  it('swings the model’s own door, and gives the car its whole body back once it shuts', () => {
+    const w = world({
+        ...{
+          kind: DoorKind.SWING,
+          front: -0.8,
+          rear: 0.2,
+          sill: 0.3,
+          belt: 0.97,
+          top: 1.4,
+          pillarFoot: -0.8,
+          pillarTop: -0.4,
+        },
+      }),
+      whole = new THREE.BoxGeometry(1.7, 1.2, 4.5).translate(0, 0.9, 0),
+      shell = new THREE.Mesh(whole);
+    shell.name = 'body';
+    w.car.body.add(shell);
+    w.getIn();
+    run(w.entry, 0.2);
+    expect(shell.geometry).not.toBe(whole); // a hole where the door was
+    const part = w.door()!.getObjectByName('body') as THREE.Mesh;
+    // its rear edge is out to the left of the car, its front edge still in the side
+    w.car.mesh.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(part, true);
+    expect(box.min.x).toBeLessThan(-1.5);
+    expect(box.max.x).toBeCloseTo(-0.85, 1);
+    const cutOnce = shell.geometry;
+    run(w.entry, DOOR_SHUT_S);
+    expect(shell.geometry).toBe(whole);
+    expect(w.door()).toBeUndefined();
+    expect(shell.children).toEqual([]);
+    w.getOut();
+    run(w.entry, 0.1);
+    expect(shell.geometry).toBe(cutOnce); // cut once, kept for the next climb
   });
 });
