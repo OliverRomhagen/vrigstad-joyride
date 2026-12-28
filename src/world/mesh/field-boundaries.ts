@@ -76,6 +76,10 @@ const POST_SINK_M = 0.2;
 const RAIL_STEP_M = 0.38;
 const RAIL_ALONG_M = 2.6;
 const RAIL_R_M = 0.042;
+/** the two-rail fence's posts: their gap, how far they stand over the top rail, and their radius (m) */
+const TWO_RAIL_POST_M = 2.4,
+  TWO_RAIL_POST_OVER_M = 0.08,
+  TWO_RAIL_POST_R_M = 0.06;
 
 /** scratch: a quad's corners, its colour */
 const _q = new Array<number>(12);
@@ -317,6 +321,7 @@ function stoneBlock(
 export function addRoundpoleFence(postsAt: FacetsAt, railsAt: FacetsAt, run: BoundaryRun, groundAt: GroundAt) {
   const { totalM, at } = alongRun(run);
   const roll = rollsOf(run);
+  if (run.twoRail) return addTwoRailFence(postsAt, railsAt, run, groundAt);
   // the rails' line, inside the run's by a post and the gap
   const inM = PAIR_GAP_M / 2 + POST_R_M;
   const railAt = (alongM: number, heightM: number): P3 => {
@@ -351,4 +356,30 @@ export function addRoundpoleFence(postsAt: FacetsAt, railsAt: FacetsAt, run: Bou
     else _c.copy(RAIL).multiplyScalar(1 + (roll(i, 7) * 2 - 1) * RAIL_SHADE);
     pole(railsAt(low[0], low[2]), low, railAt(b, heightAt(b)), RAIL_R_M, _c);
   }
+}
+
+/** A grey fence of single posts and two level rails along the run, as along Slättsjön's bathing place (#2602). */
+function addTwoRailFence(postsAt: FacetsAt, railsAt: FacetsAt, run: BoundaryRun, groundAt: GroundAt) {
+  const { totalM, at } = alongRun(run),
+    posts = Math.max(1, Math.round(totalM / TWO_RAIL_POST_M)),
+    point = (alongM: number, heightM: number): P3 => {
+      const { x, z } = at(alongM);
+      return [x, groundAt(x, z) + heightM, z];
+    };
+  for (let i = 0; i <= posts; i++) {
+    const [x, y, z] = point((totalM * i) / posts, 0);
+    pole(
+      postsAt(x, z),
+      [x, y - POST_SINK_M, z],
+      [x, y + run.heightM + TWO_RAIL_POST_OVER_M, z],
+      TWO_RAIL_POST_R_M,
+      RAIL,
+    );
+  }
+  for (let i = 0; i < posts; i++)
+    for (const h of [0.45, 1]) {
+      const [a, b] = [(totalM * i) / posts, (totalM * (i + 1)) / posts],
+        low = point(a, h * run.heightM);
+      pole(railsAt(low[0], low[2]), low, point(b, h * run.heightM), RAIL_R_M * 1.3, RAIL);
+    }
 }
