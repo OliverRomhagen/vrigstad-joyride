@@ -6,6 +6,7 @@
 
 import { CROUCH_KEY } from '#game/car-keys';
 import { ARENA } from './arena-stages';
+import { DONUT_RAGGARE } from './donuts';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -15,11 +16,12 @@ export const GatewayId = {
   SKJUTBANAN: 'skjutbanan',
   ARENA: 'arena',
   BOSSMAKARN: 'bossmakarn',
+  DONUTS: 'donuts',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
-export const GatewayHost = { LILLEBROR: 'lillebror' } as const;
+export const GatewayHost = { LILLEBROR: 'lillebror', RAGGARE: 'raggare' } as const;
 export type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
 /** One gateway: what it offers and what it runs. Where it stands is its site's. */
@@ -127,6 +129,21 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ['Bössmakarn: take the gun apart and build it again. E at the vise opens the bench.'],
     saysOut: ['You’ve left the gun bench. Your build stays on the gun.'],
     saysEnded: 'You’re away from the gun bench.',
+  },
+  {
+    id: GatewayId.DONUTS,
+    name: 'Donut challenge',
+    enter: 'Take on the donut challenge',
+    leave: 'Leave the donut challenge',
+    lines: 'go donuts; enter', // `go donuts` brings the car you last drove, upgrades and all, or lends a raggarbil
+    lab: 'donuts',
+    host: GatewayHost.RAGGARE,
+    saysIn: [
+      'Raggaren: ”Lägg en munk, då. Å släpp inte elden!”',
+      'Raggaren: ”Runt, runt, å sen tebaks åt andra hållet!”',
+    ],
+    saysOut: ['Raggaren: ”Redan klar? Dä va inte mycke te munk.”'],
+    saysEnded: 'Raggaren: ”Haha, där rök dä!”',
   },
 ];
 
@@ -242,3 +259,6 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
     h: s.h + Math.PI,
   };
 }
+
+/** The raggare on the big car park, who offers the donut challenge. */
+export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });
