@@ -491,7 +491,8 @@ export class Wanted {
     if (!reversing) {
       // for you, and, fooled (aiming where it believes you are, or at a decoy), for that spot as for someone standing
       // still on foot
-      const stop = this.stopping(c, d, tv, onFoot, thr === 1) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
+      const stop =
+        this.stopping(c, d, tv, onFoot, !fooled && thr === 1) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
       if (stop !== null) {
         brake = stop;
         throttle = 0;

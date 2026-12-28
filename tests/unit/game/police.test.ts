@@ -149,6 +149,16 @@ describe('Wanted', () => {
     expect(driven[driven.length - 1]).toMatchObject({ brake: true, thr: 0 });
   });
 
+  it('doesn’t creep on past you while fooled, facing the decoy (#2645)', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    Object.assign(w.police[0]!, { x: 8, z: 0, h: 0 }); // 8 m east of you, facing north
+    w.fool({ x: 8, z: -30 }, 2); // the decoy is dead ahead of it
+    w.update(0.01, target, 0);
+    expect(driven.at(-1)).toMatchObject({ thr: 0, brake: false });
+  });
+
   it('still catches you while fooled, if a police car happens to be on you', () => {
     const { w, world } = wanted();
     w.addStar();
