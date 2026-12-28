@@ -75,7 +75,7 @@ const secs = (s: number) => `${s.toFixed(1)} s`;
 
 export interface RcPlayDeps {
   commands: Commands;
-  rc: Pick<RcLab, 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown'>;
+  rc: Pick<RcLab, 'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown'>;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
   game: { readonly started: boolean; readonly inCar: boolean };
@@ -87,6 +87,7 @@ export interface RcPlayDeps {
 
 export class RcPlay {
   private picked: { toy: ToyKind; challenge: boolean } | null = null;
+  private pickCount = 0;
   private values: SetupValues = {
     [RcField.TOY]: ToyKind.PLANE,
     [RcField.BUILD]: STOCK_ID,
@@ -132,6 +133,11 @@ export class RcPlay {
     const p = this.picked;
     if (p && this.g.rc.steering !== p.toy) this.picked = null; // its remote put down, or another toy's taken by hand
     return !!this.picked?.challenge && this.picked.toy === kind;
+  }
+
+  /** How many times a toy has been picked: a challenge's run starts fresh when it changes, as the toy was sent home. */
+  get picks(): number {
+    return this.pickCount;
   }
 
   /** The setup for the screen as it is now: your builds as they are kept, and your best times. */
@@ -219,11 +225,13 @@ export class RcPlay {
       challenge = CHALLENGE_OF[toy.kind];
     if (activity !== RcActivity.FREE && activity !== challenge.id)
       return refuse(RC_REFUSAL.NO_SUCH_ACTIVITY, `The ${toy.label} has ${RcActivity.FREE} or ${challenge.id}.`);
+    if (this.g.rc.building !== null) return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close the workshop first.');
     const at = this.g.rc.readyAt(toy.kind); // puts any remote down, and brings this toy to its stand
     this.g.rc.applyBuild(toy.kind, build);
     this.g.standAt(at.x, at.z, at.h);
     this.g.rc.take(toy.kind);
     this.picked = { toy: toy.kind, challenge: activity === challenge.id };
+    this.pickCount++;
     this.values = {
       [RcField.TOY]: toy.kind,
       [RcField.BUILD]: (buildWord ?? STOCK_ID).toLowerCase(),

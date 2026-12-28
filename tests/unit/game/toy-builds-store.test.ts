@@ -34,6 +34,18 @@ describe('your saved toy builds', () => {
     expect(store.list()).toHaveLength(1);
   });
 
+  it('gives a new build a number past the newest kept, not one that dropped off the shelf', () => {
+    const storage = memory(),
+      builds = Array.from({ length: MAX_OWN_BUILDS }, (_, i) => ({
+        id: `own-${i + 2}`,
+        name: `Mitt bygge ${i + 2}`,
+        build: VARIANT_BUILDS.GLIDER.build,
+      }));
+    storage.data.set(TOY_BUILDS_KEY, JSON.stringify({ v: 1, builds }));
+    const kept = new ToyBuildsStore(() => storage).keep(DEFAULT_BUILDS.RC_CAR);
+    expect(kept?.build.id).toBe(`own-${MAX_OWN_BUILDS + 2}`);
+  });
+
   it("refuses a build that can't be made", () => {
     const store = new ToyBuildsStore(() => memory());
     expect(store.keep({ [ToySlot.CHASSIS]: 'no-such-part' })).toBeNull();

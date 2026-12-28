@@ -1,7 +1,7 @@
 // A course run with an RC toy (#2068, lab rc): the plane's rings, or the car's gates on the ground. While the course is
 // on (its toy steered, whole, with its challenge picked) it is there to run, and the first ring is its start gate.
 // Passing it starts the clock; the last ring stops it, and the run's total is kept as a record (records-store.ts) beside
-// the course's par. A crash or the remote put down ends a run, and taking the remote again starts the next fresh. The
+// the course's par. A crash or the remote put down ends a run, and picking the course again starts the next fresh. The
 // rules of a run are in sim/ring-course.ts; this joins them to a toy and the records. Each player runs on their own:
 // nothing of a run is sent to a room. No three.js, no DOM.
 import { believableTime, RecordOrder, type RecordsStore } from './records-store';
@@ -44,9 +44,10 @@ export interface RunResult {
 export interface RingRunDeps {
   /**
    * Who runs it: whether the course is on (its toy steered and whole, its challenge picked), and where the toy is, its
-   * height above sea level; read after the toys' step
+   * height above sea level, and a count of the picks made at the setup screen, so picking the course again starts it
+   * fresh; read after the toys' step
    */
-  runner: { readonly on: boolean; readonly at: RingPoint };
+  runner: { readonly on: boolean; readonly at: RingPoint; readonly pick?: number };
   groundAt(x: number, z: number): number;
   records: Pick<RecordsStore, 'offer' | 'best'>;
   /** each event of a run as it happens, `ring` the ring it was at (the one passed or missed), or -1 */
@@ -61,6 +62,7 @@ export class RingRun {
   readonly course: RingCourse;
   readonly state: CourseState = newCourseState();
   private isFlying = false;
+  private pickSeen: number | undefined; // the runner's pick this run is for
   private readonly last: RingPoint = { x: 0, y: 0, z: 0 }; // where the toy was after the step before
   private resultNow: RunResult | null = null;
   private runs = 0; // finished runs this visit, for the test hook
@@ -89,7 +91,9 @@ export class RingRun {
       return;
     }
     const p = runner.at;
+    if (this.isFlying && runner.pick !== this.pickSeen) this.end(); // picked again: the toy was sent home, mid-run
     if (!this.isFlying) {
+      this.pickSeen = runner.pick;
       // the remote just taken: a fresh run, from where the toy is
       this.isFlying = true;
       restartCourse(this.state);

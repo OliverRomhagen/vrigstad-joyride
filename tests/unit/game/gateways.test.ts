@@ -216,6 +216,17 @@ describe('a lab gateway', () => {
     expect(store.get(SEEN_KEY)).toBe('["rc"]'); // its notice was said before the reload
   });
 
+  it('waits for the lab’s code on E, when the lab is on and its notice seen', () => {
+    let loaded = false;
+    const { gateways, ran, store } = setUp({ labLoaded: () => loaded }, ['rc']);
+    store.set(SEEN_KEY, '["rc"]');
+    gateways.press();
+    expect(ran).toEqual([]); // its setup isn't there to open yet
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual(['go rc', 'rc setup']);
+  });
+
   it('in a room, shows only to a player who has its lab on', () => {
     expect(setUp({ inRoom: true }).gateways.near()).toBeNull();
     expect(setUp({ inRoom: true }, ['rc']).gateways.near()).toBe(rc);

@@ -30,8 +30,8 @@ export interface RoundResult {
 }
 
 export interface DeliveryRunDeps {
-  /** whether the round is on, and the helicopter, read after the toys' step */
-  carrier: { readonly on: boolean; readonly at: ParcelCarrier };
+  /** whether the round is on, the helicopter, and a count of the picks, as a course's runner has; after the toys' step */
+  carrier: { readonly on: boolean; readonly at: ParcelCarrier; readonly pick?: number };
   world: DeliveryWorld;
   records: Pick<RecordsStore, 'offer' | 'best'>;
   /** each event of a round as it happens, `drop` the drop it was at (0-based) */
@@ -44,6 +44,7 @@ export const deliveryRecordId = (round: DeliveryRound) => `delivery.${round.id}`
 export class DeliveryRun {
   readonly state: DeliveryState = newDeliveryState();
   private isOn = false;
+  private pickSeen: number | undefined; // the carrier's pick this round is for
   private resultNow: RoundResult | null = null;
   private rounds = 0;
 
@@ -71,8 +72,10 @@ export class DeliveryRun {
       if (this.isOn) this.end();
       return;
     }
+    if (this.isOn && carrier.pick !== this.pickSeen) this.end(); // picked again: sent home, the parcel left at the start
     if (!this.isOn) {
       this.isOn = true;
+      this.pickSeen = carrier.pick;
       restartDelivery(this.state);
       return;
     }

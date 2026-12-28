@@ -63,7 +63,8 @@ function setup(storage = memory()) {
     stand,
     stand.h,
   );
-  const heard: RunEvent[] = [],
+  const picks = { count: 0 },
+    heard: RunEvent[] = [],
     run = new RingRun(
       {
         // the plane, whole and in hand, as main.ts gives it while its challenge is picked
@@ -73,6 +74,9 @@ function setup(storage = memory()) {
           },
           get at() {
             return lab.plane;
+          },
+          get pick() {
+            return picks.count;
           },
         },
         groundAt: () => 0,
@@ -88,7 +92,7 @@ function setup(storage = memory()) {
     if (at) Object.assign(lab.plane, at, { pitch: 0, roll: 0 });
     run.step(DT);
   };
-  return { lab, run, heard, step, world, storage };
+  return { lab, run, heard, step, world, storage, picks };
 }
 
 // the flight the script flies: lined up behind each ring, through its middle and out the other side, in order
@@ -206,6 +210,19 @@ describe('ring course run with the RC plane', () => {
     for (let i = 0; i < 60 && !t.lab.near(); i++) t.step();
     takeOff(t);
     expect(t.run.flying).toBe(true);
+    expect(t.run.state.next).toBe(0);
+    expect(t.run.state.penaltyS).toBe(0);
+  });
+
+  it('starts afresh when the course is picked again mid-run, with no miss for the trip home', () => {
+    const t = setup(),
+      from = takeOff(t);
+    flyAlong(t.step, from, courseWaypoints().slice(0, 4));
+    expect(t.run.state.next).toBe(2);
+    t.picks.count++; // picked again at the setup screen: the plane sent home in the same moment
+    t.step();
+    expect(t.run.flying).toBe(true);
+    expect(t.run.state.started).toBe(false);
     expect(t.run.state.next).toBe(0);
     expect(t.run.state.penaltyS).toBe(0);
   });

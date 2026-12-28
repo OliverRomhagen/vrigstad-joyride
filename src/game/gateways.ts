@@ -155,7 +155,13 @@ export class Gateways {
     if (this.reloading) return this.sayReloading();
     const { gateway } = s,
       { lab } = gateway;
-    if (!lab || (this.g.labOn(lab) && this.seen().includes(lab))) return this.enter(s);
+    if (!lab) return this.enter(s);
+    if (this.g.labOn(lab) && this.seen().includes(lab)) {
+      // its code may still be on its way: entered by the next update once it is in, as after a reload
+      if (!this.g.labLoaded(lab)) this.pending = s;
+      else this.enter(s);
+      return;
+    }
     const reloads = !this.g.labOn(lab);
     this.g.openMenu(
       NOTICE,

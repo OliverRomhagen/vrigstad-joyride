@@ -22,6 +22,7 @@ function setUp(started = true) {
     own: OwnBuild[] = [{ id: 'own-1', name: 'Mitt bygge 1', build: VARIANT_BUILDS.GLIDER.build }];
   const rc = {
     steering: null as ToyKind | null,
+    building: null as ToyKind | null,
     readyAt: (kind: ToyKind) => {
       did.push('ready ' + kind);
       return { x: 1, z: 2, h: 3 };

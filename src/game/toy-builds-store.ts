@@ -16,6 +16,8 @@ export const MAX_OWN_BUILDS = 12;
 const OWN_NAME = 'Mitt bygge';
 /** the start of an own build's id, as the setup screen's command line names it: `own-3` */
 const OWN_ID_PREFIX = 'own-';
+/** the highest number an own build's id has, as the saved ids' shape allows (four digits) */
+const MAX_OWN_ID = 9999;
 
 /** A build of your own: its id in a command line, its name, and its parts. */
 export interface OwnBuild extends NamedBuild {
@@ -64,7 +66,10 @@ export class ToyBuildsStore {
     const writable = this.refresh(),
       had = this.builds.find(b => sameBuild(b.build, build));
     if (had) return { build: had, isNew: false, kept: this.persists };
-    let n = 1;
+    // past the newest number kept, so an id dropped off the shelf isn't given to another build the screen may remember;
+    // back to 1 once the numbers run out
+    const newest = Math.max(0, ...this.builds.map(b => Number(b.id.slice(OWN_ID_PREFIX.length))));
+    let n = newest < MAX_OWN_ID ? newest + 1 : 1;
     while (this.builds.some(b => b.id === OWN_ID_PREFIX + n)) n++;
     const own: OwnBuild = { id: OWN_ID_PREFIX + n, name: `${OWN_NAME} ${n}`, build: { ...build } };
     this.builds = [...this.builds, own].slice(-MAX_OWN_BUILDS);
