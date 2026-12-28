@@ -30,6 +30,7 @@ import { tooFastToGetOut, tooFastToTake } from './player';
 import type { RcLab } from './rc-lab';
 import { PART_SLOTS } from './sim/car-part-types';
 import { BassBoxMode } from './sim/parts/bass-box';
+import { Keeper } from './sim/riding';
 import type { GameState } from './state';
 import { LAB_KEYS } from './weapon-keys';
 import { DOG_NAME } from './yard-dog';
@@ -324,7 +325,10 @@ export function actionOffers(
         if (c.saleKr)
           return { label: 'Buy the ' + g.carName(c) + ' · ' + fmtKr(c.saleKr), quiet: !g.skrotenDeals(), run: 'price' };
         return {
-          label: (c.owned ? 'Get in the ' : 'Steal the ') + g.carName(c) + (wrecked(c) ? ' (wrecked)' : ''),
+          label:
+            (c.keeper === Keeper.PLAYER ? 'Get in the ' : 'Steal the ') +
+            g.carName(c) +
+            (wrecked(c) ? ' (wrecked)' : ''),
           quiet: tooFastToTake(c), // like enter, which refuses a car someone drives this fast
           run: 'enter',
         };

@@ -31,6 +31,7 @@ import {
   takesPaint,
   WORKSHOP_PAINTS,
 } from './sim/paint-jobs';
+import { Keeper } from './sim/riding';
 import { UPGRADES, type Upgrade, upgradesFor } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
 import { LIFT_RING_M, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
@@ -428,7 +429,7 @@ export class Skroten {
     if (!pay(wallet, kr)) toast(SHORT(kr), 3.5);
     else {
       c.saleKr = 0;
-      c.owned = true;
+      c.keeper = Keeper.PLAYER;
       c.bought = true;
       toast(OWNER_SAYS + '”Affärer ä affärer! Den ä din nu. Kör försiktigt.” −' + fmtKr(kr) + '.', 4);
     }

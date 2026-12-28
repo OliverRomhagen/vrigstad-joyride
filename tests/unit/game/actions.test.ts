@@ -11,6 +11,7 @@ import { HP_MAX } from '#game/health';
 import type { Place } from '#game/places';
 import { HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
+import { Keeper } from '#game/sim/riding';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
 import { newGameState, newViewState } from '#game/state';
@@ -27,7 +28,7 @@ const parked = (o: Partial<Car> = {}) =>
     vh: 0,
     v: 0,
     mode: CarMode.PARKED,
-    owned: false,
+    keeper: Keeper.VILLAGE,
     type: 'volvo',
     T: { name: 'Volvo' },
     parts: {},
@@ -296,6 +297,16 @@ describe('Actions.action', () => {
     expect(t5.calls).toEqual(['enter Gästgivaregatan']);
   });
 
+  it('keeps what you ride in step with the car you drive, in and out (#55)', () => {
+    const c = parked(),
+      t = actions({ cars: [c] });
+    t.a.action();
+    expect(t.game.mount).toBe(c);
+    expect(t.commands.execute('exit')).toMatchObject({ ok: true });
+    expect(t.game.mount).toBeNull();
+    expect(t.game.pcar).toBeNull();
+  });
+
   it('gets you into a parked car, and counts it as stolen once', () => {
     const c = parked({ h: 1.2 }),
       t = actions({ cars: [c] });
@@ -391,12 +402,12 @@ describe('Actions.action', () => {
     t.a.action();
     expect(t.calls).toEqual(['offer 2000']);
     expect(t.game.inCar).toBe(false);
-    expect(c.owned).toBe(false);
+    expect(c.keeper).toBe('village');
   });
 
   it("gets you back into the car you got out of before a nearer car on Skroten's lot", () => {
     const forSale = parked({ x: 0.9, saleKr: 2000 }),
-      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER }),
       t = actions({ cars: [forSale, yours] });
     t.a.action();
     expect(t.calls).not.toContain('offer 2000');
@@ -405,7 +416,7 @@ describe('Actions.action', () => {
 
   it('takes the nearer car over the one you got out of, away from the lot', () => {
     const other = parked({ x: 0.9 }),
-      yours = parked({ x: -2, mode: CarMode.IDLE, owned: true }),
+      yours = parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER }),
       t = actions({ cars: [other, yours] });
     expect(t.a.nearestCar()).toBe(other);
     t.a.action();
@@ -414,8 +425,8 @@ describe('Actions.action', () => {
 
   it("offers the nearer car on Skroten's lot over a wreck, or a car you bought and haven't driven", () => {
     for (const other of [
-      parked({ x: -2, mode: CarMode.IDLE, owned: true, dmg: 999 }),
-      parked({ x: -2, owned: true }),
+      parked({ x: -2, mode: CarMode.IDLE, keeper: Keeper.PLAYER, dmg: 999 }),
+      parked({ x: -2, keeper: Keeper.PLAYER }),
     ]) {
       const t = actions({ cars: [parked({ x: 0.9, saleKr: 2000 }), other] });
       t.a.action();
@@ -637,7 +648,7 @@ describe('enter and exit as commands', () => {
   });
 
   it('E shows the reason when exit refuses, and nothing when a command is done', () => {
-    const c = parked({ owned: true }),
+    const c = parked({ keeper: Keeper.PLAYER }),
       t = actions({ cars: [c] });
     t.a.action(); // in: done, so no toast for the line
     expect(t.calls).toEqual([]);
@@ -648,7 +659,7 @@ describe('enter and exit as commands', () => {
   });
 
   it('a run is done or refused: execute says which, and a typed line shows no toast', () => {
-    const c = parked({ owned: true }),
+    const c = parked({ keeper: Keeper.PLAYER }),
       t = actions({ cars: [c] });
     expect(t.commands.execute('exit')).toEqual({
       ok: false,
@@ -673,7 +684,7 @@ describe('enter and exit as commands', () => {
       t = actions({ cars: [c] });
     expect(t.commands.run('enter', 'test')).toBe('You are in the Volvo.');
     expect(t.game.pcar).toBe(c);
-    expect(c.owned).toBe(true);
+    expect(c.keeper).toBe('player');
     expect(t.calls).toEqual(['toast You took the Volvo. Nobody noticed.', 'stolen 1']);
     expect(t.commands.run('enter', 'test')).toBe('You are already in the Volvo.');
     expect(t.ran).toEqual(['enter from test', 'enter from test']);

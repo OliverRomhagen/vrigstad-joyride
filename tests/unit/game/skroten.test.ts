@@ -8,6 +8,7 @@ import { partsFor, shelfFor } from '#game/sim/car-parts';
 import { takesPaint, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
+import { Keeper } from '#game/sim/riding';
 import { noMods } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import {
@@ -502,7 +503,16 @@ describe('Skroten sells the cars on its lot', () => {
   // you stand on foot `away` m from a Volvo on the lot that costs 2 000, with `kr` in your pocket
   function lot(o: { kr?: number; stars?: number; away?: number } = {}) {
     const t = skroten({ kr: o.kr ?? 5000, stars: o.stars }),
-      car = { type: 'volvo', x: 0, z: 0, saleKr: 2000, owned: false, bought: false, dmg: 0, flat: NO_FLAT } as Car;
+      car = {
+        type: 'volvo',
+        x: 0,
+        z: 0,
+        saleKr: 2000,
+        keeper: Keeper.VILLAGE,
+        bought: false,
+        dmg: 0,
+        flat: NO_FLAT,
+      } as Car;
     t.game.inCar = false;
     t.game.pcar = null;
     Object.assign(t.g.player, { x: o.away ?? 2, z: 0 });
@@ -515,7 +525,7 @@ describe('Skroten sells the cars on its lot', () => {
     Object.assign(away.g.player, { x: 50 }); // walked off before choosing
     away.choose('buy');
     expect(away.wallet.kr).toBe(5000);
-    expect(away.car.owned).toBe(false);
+    expect(away.car.keeper).toBe('village');
     const chased = lot();
     chased.s.offerCar(chased.car);
     expect(chased.menu()!.stay!()).toBe(true);
@@ -529,7 +539,7 @@ describe('Skroten sells the cars on its lot', () => {
     expect(t.menu()!.title).toBe('Plåt-Pelle: ”Den där Volvo 240? ' + fmtKr(2000) + ', å den ä din.”');
     t.choose('buy');
     expect(t.wallet.kr).toBe(3000);
-    expect(t.car.owned).toBe(true);
+    expect(t.car.keeper).toBe('player');
     expect(t.car.bought).toBe(true); // pruneAbandoned keeps it
     expect(t.car.saleKr).toBe(0);
     expect(t.calls[0]).toContain('Den ä din nu');
@@ -540,13 +550,13 @@ describe('Skroten sells the cars on its lot', () => {
     no.s.offerCar(no.car);
     no.choose('no');
     expect(no.wallet.kr).toBe(5000);
-    expect(no.car.owned).toBe(false);
+    expect(no.car.keeper).toBe('village');
     expect(no.car.bought).toBe(false);
     const broke = lot({ kr: 1999 });
     broke.s.offerCar(broke.car);
     broke.choose('buy');
     expect(broke.wallet.kr).toBe(1999);
-    expect(broke.car.owned).toBe(false);
+    expect(broke.car.keeper).toBe('village');
     expect(broke.car.bought).toBe(false);
     expect(broke.calls[0]).toContain('Kom tebaks när du har pengarna');
   });
@@ -561,7 +571,7 @@ describe('Skroten sells the cars on its lot', () => {
     (late.g as { stars: number }).stars = 1;
     late.choose('buy');
     expect(late.wallet.kr).toBe(5000);
-    expect(late.car.owned).toBe(false);
+    expect(late.car.keeper).toBe('village');
     expect(late.car.bought).toBe(false);
   });
 

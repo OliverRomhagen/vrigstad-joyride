@@ -9,6 +9,7 @@ describe('newGameState', () => {
       inCar: false,
       onRoof: false,
       pcar: null,
+      mount: null,
       lastCar: null,
       jumpQ: false,
       stolen: 0,

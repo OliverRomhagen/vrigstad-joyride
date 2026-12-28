@@ -3,6 +3,7 @@
 // GameState is two types, WorldState and PlayerGameState, so a second player is a second PlayerGameState (#723).
 import type { Car } from './cars';
 import { type Inventory, newInventory } from './sim/inventory';
+import type { Mount } from './sim/riding';
 
 /** The world's own state: one per game, however many players are in it (#723). */
 export interface WorldState {
@@ -16,6 +17,7 @@ export interface PlayerGameState {
   inCar: boolean;
   onRoof: boolean; // on foot up on a roof at least OUT_OF_REACH_M high, or in the air off one until you land (#1526): E reaches nothing below, and the police wait under you
   pcar: Car | null; // the car you drive, while inCar
+  mount: Mount | null; // what you ride (sim/riding.ts), for code every kind shares: getting on and off, theft. In a car it is pcar; car-only code reads pcar
   lastCar: Car | null; // the car you last got out of: kept where it stands, however far you go (#70)
   jumpQ: boolean; // set by a fresh Space / Jump press on foot, used up by the next frame: a held key (braking, then getting out) never jumps, a tap between frames isn't lost
   stolen: number; // cars stolen, each counted the first time you take it
@@ -35,6 +37,7 @@ export const newPlayerGameState = (): PlayerGameState => ({
   inCar: false,
   onRoof: false,
   pcar: null,
+  mount: null,
   lastCar: null,
   jumpQ: false,
   stolen: 0,

@@ -27,6 +27,7 @@ import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { BASS_BOX_START_STEP } from './sim/parts/bass-box';
+import { Keeper } from './sim/riding';
 import {
   accelOf,
   brakeShare,
@@ -225,7 +226,7 @@ export interface Car extends Point {
   boost: number; // s of turbo left
   mode: CarMode;
   wet: boolean;
-  owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
+  keeper: Keeper; // whose it is (sim/riding.ts): yours once you've taken it, bought it or parked it with the `car` command
   bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
   blocked: number; // traffic: s stuck behind something; then it drives through it as a ghost for `ghost` s
@@ -286,7 +287,7 @@ export function newCar(
     boost: 0,
     mode,
     wet: false,
-    owned: false,
+    keeper: Keeper.VILLAGE,
     bought: false,
     saleKr: 0,
     blocked: 0,
@@ -438,7 +439,7 @@ export class Fleet {
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
-          c.owned = true;
+          c.keeper = Keeper.PLAYER;
           this.noReplacement.add(c);
           return 'Parked a ' + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.';
         },
