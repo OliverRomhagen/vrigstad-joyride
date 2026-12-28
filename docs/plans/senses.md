@@ -121,7 +121,7 @@ the deed.
 |---|---|---|
 | Taking a parked car | seen | 6 s |
 | Knocking someone down | seen, or heard as a crash (40 m) | 3 s |
-| A shot | heard far (60 m today), muffled by houses; seen too. Tysta Tora's, suppressed, is never heard | 3 s |
+| A shot | heard far (60 m today), muffled by houses; seen too. Tysta Tora's, suppressed, is only seen | 3 s |
 | Taking a car from its driver, a crew's car, ramming the police | as today: always a star, the victim or the police are the witness | – |
 
 Each call gives one star; a second deed gives the next. A police car that sees a deed calls at once. That is a change:
@@ -135,10 +135,11 @@ today any theft is a star while any police car is out anywhere (`src/game/action
 
 | Witness mode | Does | Moves to |
 |---|---|---|
-| unaware | its day | sees a deed: saw; hears one: alarmed |
-| alarmed | turns to the noise and looks for 2 s | sees the doer: saw; else back to unaware |
+| unaware | its day | sees a deed: saw, or noticing when far off or in poor light; hears one: alarmed |
+| alarmed | turns to the noise and looks for 2 s | sees the doer: saw, or noticing; else back to unaware |
+| noticing | faces you and keeps watching, for up to 3 s | watched you plainly for its dwell: saw; lost you: unaware |
 | saw | freezes facing you for 0.6 s and shouts: the sign the player reads | calling, or scared if its nerve fails |
-| calling | phone to the ear, a ring over its head fills | ring full: a star, the police told the deed's spot, not yours; reached within 3 m: drops the call |
+| calling | phone to the ear, a ring over its head fills | ring full: a star, the police told the deed's spot, not yours; reached within 3 m, walking up from farther off: drops the call |
 | scared | flees for 10 s and doesn't call | unaware |
 
 - A witness who is calling doesn't despawn until the call ends, and leaving their sight doesn't stop it: otherwise
@@ -215,6 +216,55 @@ As planned, but for these:
   yet: the per-step ray budget (Budget, above), labels, and the colour of a ray by what it hit. Over water, an area lies
   on the bed under the water's surface, so it is hidden there.
 
+## What the second PR built
+
+- **Deeds** (`sim/witnesses.ts`): eight slots; the same kind within 6 m and 2 s is one deed going on (a burst of shots,
+  a car through a group), asked again at most every 0.5 s, but for a knock-down, which is asked each time: each is
+  another person, maybe the first in someone's view. One deed gives at most one star, from the first call to get
+  through; the others' calls end with it.
+- **Who is asked**: the police in the chase first (one that plainly sees it calls at once), then the pedestrians who
+  could sense it, nearest first, at most 16 rays a deed. A pedestrian's ray passes through their own body, and nobody
+  sees anything before the physics world has loaded.
+- **Attentiveness and noticing** (decided 2026-12-28): no dice roll on whether someone sees you, so sight stays
+  readable and learnable, with no luck in being detected. Instead:
+  - Each person has a fixed attentiveness, 0.7 to 1 (`ATTENTIVENESS_MIN_SHARE`), from their crowd id, so the same
+    person always sees as far. It scales only their daylight sight (24.5 to 35 m): within `nearSenseM` (8 m) everyone
+    sees, and the field of view stays a pedestrian's, as the cone is what a player reads.
+  - Noticing takes time at the edge. Seen within 8 m, or in good light within half the way from there to their
+    range, a deed is seen at once. Past that, they need you plainly seen for a dwell first, rising smoothly to
+    `NOTICE_MAX_S` (1 s) at the range's edge; in light under 0.6 (`NOTICE_GOOD_LIGHT`), the dwell is at least the
+    dark's share of 1 s past 8 m. While noticing they face you and look every 0.15 s: a look that sees you adds
+    0.15 s, one that doesn't takes as much off, and the sighting that started it counts as a look: so a lamppost
+    passed doesn't wipe it, and once they have missed you more often than seen you, or after 3 s, they let it go. A look past the step's rays is skipped, neither adding nor draining. The dwell comes before the
+    0.6 s freeze, so the freeze still means "seen". The police see at once, as before, and so does someone busy who
+    sees a second deed (they already face you).
+  - `?debug=senses` draws someone noticing in pale yellow, with a ring that fills as they watch; `senses why` on a
+    person says their attentiveness, how far they see by day, the dwell where you stand, and how much of it they
+    have watched.
+- **Witness modes** live on the pedestrian (`Npc.witness`); the crowd stands them still facing what they look at, or
+  runs them from you, and keeps a caller from being removed. Nerve and the call's spread come from the witnesses' own
+  stream (seed 34). Nerve fails for 10% of a theft's witnesses, 30% of a knock-down's, 50% of a shot's: first guesses.
+- **The theft** asks once you sit in the car, as the car's own body would hide you from anyone across it before.
+- **A shot** is a deed for every gun fired (`firesShot`), not for a throw or the hook. It is raised once a shot, apart
+  from its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
+  so only someone who sees it is a witness. A shot both seen and heard is still one deed. A shot on the shooting
+  range's firing line (within 12 m of it, `offRange` false) is no deed: shooting is what the range is for. A shot from
+  there at someone walking past is no deed either, and one from beside the targets is.
+- **A knock-down** is a deed every time: the ragdolls' 3 s one-star-a-crash cooldown holds only without the lab, so an
+  unseen knock-down doesn't hide one in front of a crowd just after. Knock-downs within 3 s of a deed's first, wherever
+  they are (a car through a group), are that one deed, as the cooldown counts a crash; the next after that is a new one.
+- **Someone busy** with another deed (frozen or calling) who sees a new one calls about it once their first call ends
+  (decided 2026-12-28), so a deed that nobody free saw (someone who only heard it, or is still noticing, doesn't count) still costs its star, and the player can still reach them
+  before that second call gets through: reaching them stops both calls. One running from a deed calls about neither.
+  Each keeps at most one second deed (`Witness.nextDeedId`); a third they see is only noticed, so the theft's toast
+  doesn't say nobody did.
+- **The police see** under `witnesses` as under `heist`, so a call can send them to the deed's spot: a playtest of
+  witnesses is also one of police sight in the chase. Compare it with `?lab=heist`, which changes the chase alone.
+- **Not yet** (each in #34's description, under "Left after the witnesses PR"): the heist's patrols as witnesses,
+  traffic's drivers, a knock-down's victim as a witness; the phone to the ear while calling (only the ring shows it);
+  the debug view's labels over each witness with their mode, timer and nerve (`senses why` on a person says the mode
+  and time left); and a toast for every deed nobody noticed, not the theft's alone.
+
 ## PRs
 
 Three, each with its commits by concern (fewer, larger PRs):
@@ -226,8 +276,10 @@ Three, each with its commits by concern (fewer, larger PRs):
    seen; a sprint behind a house unheard, the same sprint in the open heard. Changes play only in `?lab=heist`.
 2. **`feat(npc): a crime costs a star only when someone sees or hears it`**: deeds, witnesses, the theft roll gone,
    knock-downs and shots through witnesses, viewsheds and witness labels in the debug view, `deed`, the test hook
-   fields, and a `witness` mode (a car behind a hedge and one in plain view at Torget, at midday) with its gateway. Lab
-   `witnesses` until a playtest says it's better.
+   fields. Lab `witnesses` until a playtest says it's better. No mode or gateway while it is a lab: a mode's name is
+   for good and a lab can be dropped (AGENTS.md), and witnesses are everywhere, not at one place. The PR's preview link
+   sets it up instead; the `witness` mode (a car behind a hedge and one in plain view at Torget, at midday) comes with
+   the graduation.
 3. **`feat(npc): a neighbour at her window phones the police`** (#1606), on PR 2's shape.
 
 ## Decided (2026-12-28)

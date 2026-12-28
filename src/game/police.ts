@@ -142,6 +142,10 @@ export class Wanted {
   private graph: RoadGraph | null = null; // the streets-only DRIVE graph, built the first time a car needs a route
   private readonly steerOut = { x: 0, z: 0 }; // steerPoint's result, reused so a frame allocates nothing
   private callIn = false; // a star was set: the next update tells every police car where you are, as the radio would
+  // where the last call said the crime was, while `toldAt` is set (a witness's call, lab witnesses): what the radio tells
+  // the police, in place of where you are
+  private readonly told = { x: 0, z: 0 };
+  private toldAt = false;
   hideLeft = 0; // time left lying low in a safehouse before the police give up (s)
   private readonly leaving: { car: PoliceCar; left: number }[] = []; // police that gave up and are driving away; `left` is the time before they're removed anyway (s)
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
@@ -153,11 +157,19 @@ export class Wanted {
     this.g = g;
   }
 
-  /** A star, with `msg` saying why; the radio answers it with the line for the stars reached, or for `radio` when given. */
-  addStar(msg?: string, radio?: RadioEvent) {
+  /**
+   * A star, with `msg` saying why; the radio answers it with the line for the stars reached, or for `radio` when given.
+   * `at` is where a witness's call said it happened: with `sight`, the police are sent there rather than to you.
+   */
+  addStar(msg?: string, radio?: RadioEvent, at?: Point) {
     if (this.stars < MAX_STARS) this.stars++;
     this.evade = 0;
     this.callIn = true;
+    this.toldAt = at !== undefined;
+    if (at) {
+      this.told.x = at.x;
+      this.told.z = at.z;
+    }
     this.recall();
     this.g.drawStars();
     if (msg) this.say(msg, radio ?? starEvent(this.stars));
@@ -232,6 +244,7 @@ export class Wanted {
 
   private resetStars() {
     this.decoyS = 0;
+    this.toldAt = false;
     this.stars = 0;
     this.evade = 0;
     this.bust = 0;
@@ -266,6 +279,7 @@ export class Wanted {
     this.stars = n;
     this.evade = this.bust = 0;
     this.callIn = true;
+    this.toldAt = false;
     let live = this.police.filter(p => !outOfChase(p)).length;
     for (let i = this.police.length - 1; i >= 0 && live > n; i--) {
       if (outOfChase(this.police[i])) continue;
@@ -325,6 +339,7 @@ export class Wanted {
       md = Math.min(md, d);
       if (seen === target) bustMd = Math.min(bustMd, d);
     }
+    this.toldAt = false; // the call's spot was for the cars told now, and those sent this step: later ones start from you
     if (md > EVADE_DIST_M) {
       this.evade += dt;
       if (this.evade > EVADE_S) {
@@ -358,19 +373,25 @@ export class Wanted {
     return this.eyesByCar.get(c);
   }
 
-  /** Every police car learns where you are now (a star was set). */
+  /** Every police car learns where you are now, or where the call said the crime was (a star was set). */
   private tellWhere(T: Point) {
     this.callIn = false;
     if (!this.g.sight) return;
-    for (const p of this.police) alertPoliceEyes(this.eyesOf(p, T), T.x, T.z);
+    const at = this.toldAt ? this.told : T;
+    for (const p of this.police) {
+      const eyes = this.eyesOf(p, T);
+      if (this.toldAt && eyes.noticed) continue; // a car that sees you keeps to you, not to where a call says it happened
+      alertPoliceEyes(eyes, at.x, at.z);
+    }
   }
 
-  /** Car `c`'s eyes; a car without them yet was sent after you, so it starts out knowing where you are. */
+  /** Car `c`'s eyes; a car without them yet was sent after you, so it starts out knowing where you are, or the call's spot. */
   private eyesOf(c: PoliceCar, T: Point) {
     let eyes = this.eyesByCar.get(c);
     if (!eyes) {
       eyes = newPoliceEyes();
-      alertPoliceEyes(eyes, T.x, T.z);
+      const at = this.toldAt ? this.told : T;
+      alertPoliceEyes(eyes, at.x, at.z);
       this.eyesByCar.set(c, eyes);
     }
     return eyes;

@@ -63,7 +63,10 @@ export function throwWorld(o: { collide?: ThrowDeps['collide']; seed?: number; c
     crowd,
     coarse: !!o.coarse,
     pcar: null,
-    knockedDown: () => stars++,
+    knockedDown: () => {
+      stars++;
+      return true;
+    },
   });
   const deps: ThrowDeps = { crowd, ragdolls, collide: o.collide ?? (() => {}), inWater: () => false };
   // steps the crowd and the ragdolls as the game does, until n is up again or `s` seconds have gone
