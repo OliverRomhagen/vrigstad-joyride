@@ -97,6 +97,20 @@ describe('the RC toys: rc play', () => {
     expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
   });
 
+  it('leaves a challenge a mode set up with rc off, or go rc, before its remote is taken', () => {
+    const t = setUp();
+    t.play.ready(ToyKind.PLANE); // go ringbanan
+    expect(t.run('rc off')).toMatchObject({ ok: true });
+    t.rc.take(ToyKind.PLANE);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+    t.rc.putDown();
+    expect(t.run('rc off')).toMatchObject({ ok: false, code: 'not-on' }); // nothing left to leave
+    t.play.ready(ToyKind.PLANE);
+    t.play.forget(); // go rc
+    t.rc.take(ToyKind.PLANE);
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
   it("refuses a build for another toy, an unknown toy, another toy's challenge, and before Start", () => {
     const t = setUp();
     expect(t.run('rc play car glider free')).toMatchObject({ ok: false, code: 'no-such-build' });

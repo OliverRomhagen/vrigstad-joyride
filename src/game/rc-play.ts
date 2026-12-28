@@ -111,9 +111,14 @@ export class RcPlay {
       run: words => {
         const word = words[0]?.toLowerCase();
         if (word === RC_OFF) {
-          if (!this.g.rc.steering) return refuse(RC_REFUSAL.NOT_ON, 'You hold no remote.');
+          // a challenge set up for a remote not taken yet (go ringbanan) is left too
+          if (!this.g.rc.steering) {
+            if (!this.picked) return refuse(RC_REFUSAL.NOT_ON, 'You hold no remote.');
+            this.forget();
+            return 'Challenge left.';
+          }
           this.g.rc.putDown();
-          this.picked = null;
+          this.forget();
           return 'Remote put down.';
         }
         if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
@@ -146,6 +151,11 @@ export class RcPlay {
   ready(kind: ToyKind) {
     this.picked = { toy: kind, challenge: true, waiting: true };
     this.pickCount++;
+  }
+
+  /** Forgets the challenge picked, as `go rc` does: the plane's remote taken after it is free roam. */
+  forget() {
+    this.picked = null;
   }
 
   /** How many times a toy has been picked: a challenge's run starts fresh when it changes, as the toy was sent home. */
