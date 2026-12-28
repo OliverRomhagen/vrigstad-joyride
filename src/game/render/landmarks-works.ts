@@ -8,6 +8,7 @@ import {
   FOUNDRY_CANOPY,
   FOUNDRY_CONIFERS,
   FOUNDRY_FILTERS,
+  FOUNDRY_LAMPS,
   FOUNDRY_PYLON,
   FOUNDRY_SKIPS,
   GRILL_BINS,
@@ -17,6 +18,7 @@ import {
   type LandmarkMass,
   massRoofAt,
   SCHOOL,
+  SCHOOL_BOLLARDS,
   SCHOOL_HALL,
   SCHOOL_HOOPS,
   SCHOOL_SLIDE,
@@ -33,7 +35,9 @@ import {
   flagpole,
   gateIn,
   groundBy,
+  Heading,
   outBy,
+  picnicTable,
   roofLights,
   SHEET_BLACK,
   SHEET_RED,
@@ -74,7 +78,6 @@ function vent(m: LandmarkModel, mass: LandmarkMass, u: number, v: number, r: num
 function bollardLamp(m: LandmarkModel, u: number, v: number) {
   const y = m.ground(u, v);
   m.cylinder('#5d6163', u, v, y - 0.3, y + 0.85, 0.11, 0.11, 10);
-  m.cylinder('#e9e4cf', u, v, y + 0.85, y + 1.02, 0.1, 0.1, 10);
   m.cylinder('#5d6163', u, v, y + 1.02, y + 1.16, 0.13, 0.05, 10);
 }
 
@@ -179,14 +182,8 @@ export function school(m: LandmarkModel) {
   }
 
   // the path, the yard and the ball court
-  for (const [u, v] of [
-    [12.6, 46],
-    [18, 46.6],
-    [12.9, 51],
-    [17.5, 51],
-  ])
-    bollardLamp(m, u, v);
-  for (const { u, v } of SCHOOL_TABLES) picnicTable(m, u, v);
+  for (const { u, v } of SCHOOL_BOLLARDS) bollardLamp(m, u, v);
+  for (const { u, v } of SCHOOL_TABLES) picnicTable(m, u, v, Heading.U, '#8a6a48', '#3f4547');
   for (const { u, v } of SCHOOL_HOOPS) {
     const g = m.ground(u, v);
     m.cylinder('#7d8285', u, v, g - 0.3, g + 3, 0.07, 0.07, 8);
@@ -194,17 +191,6 @@ export function school(m: LandmarkModel) {
     m.box('#d8432e', u - 0.24, u + 0.24, g + 2.82, g + 2.87, v - 0.95, v - 0.47);
   }
   playTower(m, SCHOOL_SLIDE.u, SCHOOL_SLIDE.v);
-}
-
-function picnicTable(m: LandmarkModel, u: number, v: number) {
-  const y = m.ground(u, v),
-    k = '#8a6a48';
-  m.box(k, u - 0.9, u + 0.9, y + 0.7, y + 0.76, v - 0.38, v + 0.38);
-  for (const e of [-1, 1]) {
-    m.box(k, u - 0.9, u + 0.9, y + 0.42, y + 0.47, v + e * 0.7 - 0.13, v + e * 0.7 + 0.13);
-    m.beam('#3f4547', [u + e * 0.65, y, v - 0.68], [u + e * 0.65, y + 0.7, v + 0.1], 0.07);
-    m.beam('#3f4547', [u + e * 0.65, y, v + 0.68], [u + e * 0.65, y + 0.7, v - 0.1], 0.07);
-  }
 }
 
 /** The climbing tower with its red slide and blue sides. */
@@ -472,10 +458,9 @@ export function foundry(m: LandmarkModel) {
   for (const [i, { u, v, r, h }] of FOUNDRY_CONIFERS.entries()) conifer(m, u, v, r, h, i ? '#3f6b35' : '#5b3a3e');
   for (const { u, v, r } of FOUNDRY_BUSHES)
     m.solid('#567a38', new THREE.IcosahedronGeometry(r * 1.1, 1), u, m.ground(u, v) + r * 0.75, v);
-  for (const v of [18, 36, 64]) {
-    const at = m.ground(-7, v);
-    m.cylinder('#a9b1b0', -7, v, at - 0.3, at + 3, 0.07, 0.05, 8);
-    m.cylinder('#eceade', -7, v, at + 3, at + 3.35, 0.14, 0.2, 10);
+  for (const { u, v } of FOUNDRY_LAMPS) {
+    const at = m.ground(u, v);
+    m.cylinder('#a9b1b0', u, v, at - 0.3, at + 3, 0.07, 0.05, 8);
   }
 }
 
