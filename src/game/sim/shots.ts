@@ -423,6 +423,8 @@ export interface ShotHit {
   fliesOn: boolean;
   /** its fuse ran out here: it goes off, in the air or on the ground */
   wentOff: boolean;
+  /** it bounced and locked onto a new target, so it curves away on a new line: never its lock as it leaves (homing.ts) */
+  reLocked: boolean;
 }
 
 /**
@@ -564,7 +566,7 @@ export function stepShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit): S
 // ownCar: the car the shot was fired from, which a homing shot never turns to, though world.passCar is cleared after a bounce
 function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: CarBody | null | undefined): ShotStep {
   const fuseS = gunAt(s.weapon).fuseS;
-  out.wentOff = false;
+  out.wentOff = out.reLocked = false;
   if (s.lying) {
     s.lifeS += dt;
     if (s.lifeS < fuseS) return ShotStep.FLYING;
@@ -605,7 +607,11 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     if (hit) {
       hit.fliesOn = bounce(s, hit);
       // and again off each bounce, onto what it now flies towards
-      if (homing && hit.fliesOn) lockHome(s, world, homing, ownCar);
+      if (homing && hit.fliesOn) {
+        const was = s.home;
+        lockHome(s, world, homing, ownCar);
+        out.reLocked = s.home != null && s.home !== was;
+      }
       // a shot with a fuse that is out of bounces or speed lies where it stopped until the fuse runs out
       if (!hit.fliesOn && fuseS && hit.kind !== HitKind.PERSON) {
         s.x = hit.x + hit.nx * BOUNCE_CLEAR_M;
@@ -892,6 +898,7 @@ export const newHit = (): ShotHit => ({
   target: -1,
   fliesOn: false,
   wentOff: false,
+  reLocked: false,
 });
 
 /**
