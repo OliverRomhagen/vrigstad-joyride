@@ -134,6 +134,14 @@ describe('the RC toys: rc play', () => {
     expect(shownOptions(activity!, car)[1]!.hint).toMatch(/Best 48\.5 s/);
     expect(setupLine(setup, car)).toBe('rc play car standard free'); // the plane's rings, hidden now, fall back to free roam
     expect(t.run(setupLine(setup, car)).ok).toBe(true);
+    // the Swedish names marked so for a screen reader: the toys, the challenges and your builds, not the English ones
+    const [toy] = setup.fields as ChoiceField[],
+      langOf = (f: ChoiceField, id: string) => f.options.find(o => o.id === id)?.lang;
+    expect(toy!.options.every(o => o.lang === 'sv')).toBe(true);
+    expect(langOf(activity!, 'torget-trial')).toBe('sv');
+    expect(langOf(activity!, 'free')).toBeUndefined();
+    expect(langOf(build!, 'own-1')).toBe('sv');
+    expect(langOf(build!, 'standard')).toBeUndefined();
   });
 
   it('lists your builds with the ready-made ones of the toy they fit', () => {

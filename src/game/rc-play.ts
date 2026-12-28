@@ -49,6 +49,8 @@ const TOYS: readonly { kind: ToyKind; label: string; motion: ToyMotion; stock: T
   { kind: ToyKind.PLANE, label: 'RC-plan', motion: ToyMotion.FLIES, stock: DEFAULT_BUILDS.RC_PLANE },
   { kind: ToyKind.HELI, label: 'RC-helikopter', motion: ToyMotion.HOVERS, stock: DEFAULT_BUILDS.RC_HELI },
 ];
+/** the language of the toys', the challenges' and your builds' names on the screen, for a screen reader: Swedish */
+const SV = 'sv';
 /** the toy's own build, `rc play`'s second word for it */
 const STOCK_ID = 'standard';
 /** The setup's fields, by id: the order is `rc play`'s words. */
@@ -178,7 +180,7 @@ export class RcPlay {
           kind: SetupFieldKind.CHOICE,
           label: 'Toy',
           emphasis: SetupEmphasis.HERO, // first and large: the builds and the challenge shown follow it
-          options: TOYS.map(t => ({ id: t.kind, label: t.label })),
+          options: TOYS.map(t => ({ id: t.kind, label: t.label, lang: SV })),
         },
         {
           id: RcField.BUILD,
@@ -204,16 +206,17 @@ export class RcPlay {
         const m = buildToy(b).numbers?.motion;
         return TOYS.filter(t => t.motion === m).map(t => t.kind);
       },
-      option = (id: string, b: NamedBuild, hint: string): SetupOption => ({
+      option = (id: string, b: NamedBuild, hint: string, lang?: string): SetupOption => ({
         id,
         label: b.name,
         hint,
+        lang,
         shownWhen: { field: RcField.TOY, is: forToy(b.build) },
       });
     return [
       { id: STOCK_ID, label: 'Standard', hint: 'As it stands at the stand.' },
       ...Object.entries(VARIANT_BUILDS).map(([key, b]) => option(variantId(key), b, 'Ready-made.')),
-      ...own.map(b => option(b.id, b, 'Yours, from the workshop.')),
+      ...own.map(b => option(b.id, b, 'Yours, from the workshop.', SV)), // Mitt bygge 1, and on
     ];
   }
 
@@ -223,6 +226,7 @@ export class RcPlay {
     return {
       id: c.id,
       label: c.name,
+      lang: SV, // Runt Torget, Lillebrors budfirma
       hint: `${best !== null ? `Best ${secs(best)} · ` : ''}par ${secs(c.parS)}.`,
       shownWhen: { field: RcField.TOY, is: [kind] },
     };
