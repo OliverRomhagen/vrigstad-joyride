@@ -1563,7 +1563,8 @@ export class Arena {
     this.round = null;
     this.course = null;
     if (this.youDownS > 0) this.getUp();
-    g.health.hp = this.hpIn; // back as you came in, neither healed nor hurt by the fights
+    // Back as you came in, neither healed nor hurt by the fights; unless Gripen! or Däckad! took you away, whose wake-up is the village's
+    if (g.game.titleCardT <= 0) g.health.hp = this.hpIn;
     g.drawHealth();
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
     this.kit = [];
