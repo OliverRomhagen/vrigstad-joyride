@@ -42,8 +42,8 @@ export function lampCandidates(placer: Placer): Candidate[] {
   placer.input.roads.lines.forEach((_, ri) => {
     const road = data.r[ri];
     const context = contexts[ri];
-    // lit=no; or a sidewalk or crossing mapped beside its street, whose own lamps light it
-    if (road.lt === 2 || road.s === RoadUse.SIDEWALK || road.s === RoadUse.CROSSING) return;
+    // no street of its own, but a line across laid ground; lit=no; or a sidewalk or crossing mapped beside its street, whose own lamps light it
+    if (road.laid || road.lt === 2 || road.s === RoadUse.SIDEWALK || road.s === RoadUse.CROSSING) return;
     const isLit = road.lt === 1;
     const rule = LAMP_RULES[context === 'path' ? 'path' : isLit ? 'main' : context];
     if (!rule || (context === 'torget' && !isLit)) return;

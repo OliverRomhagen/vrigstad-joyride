@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { KioskKeeperId } from '#game/cast/kiosk-keeper';
 import { KioskShutter } from '#game/kiosk-shutter';
-import { KIOSK } from '#game/places';
+import { KIOSK, kioskPoint } from '#game/places';
 import { inkEdges } from '#game/render/ink-edges';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
 import '#world/three-legacy';
@@ -32,13 +32,15 @@ const step = (b: Built, hour: number, dt: number, backOpenShare = 0) => {
   b.roll.update(hour, dt);
   b.keeper.update(b.roll, backOpenShare);
 };
-const named = (scene: THREE.Scene, id: string) => scene.children.find(m => m.name === id) as THREE.Mesh;
+// everything at the kiosk is in one group, turned as the house is: out through the hatch is +z in it
+const kiosk = (scene: THREE.Scene) => scene.children[0];
+const named = (scene: THREE.Scene, id: string) => kiosk(scene).children.find(m => m.name === id) as THREE.Mesh;
 const day = (scene: THREE.Scene) => named(scene, KioskKeeperId.DAY);
 const night = (scene: THREE.Scene) => named(scene, KioskKeeperId.NIGHT);
 // the shutter is the mesh in front of the kiosk, the back hatch's panel the one just inside its back wall
-const shutter = (scene: THREE.Scene) => scene.children.find(m => m.position.z > KIOSK.z + KIOSK.d / 2) as THREE.Mesh;
+const shutter = (scene: THREE.Scene) => kiosk(scene).children.find(m => m.position.z > KIOSK.d / 2) as THREE.Mesh;
 const backPanel = (scene: THREE.Scene) =>
-  scene.children.find(m => !m.name && m.position.z < KIOSK.z - KIOSK.d / 2 + 0.1) as THREE.Mesh;
+  kiosk(scene).children.find(m => !m.name && m.position.z < -KIOSK.d / 2 + 0.1) as THREE.Mesh;
 // runs the keeper `s` seconds of game time at `hour`, in the game's steps, with the back hatch `backOpenShare` up
 const run = (b: Built, hour: number, s: number, backOpenShare = 0) => {
   for (let t = 0; t < s; t += STEP_S) step(b, hour, STEP_S, backOpenShare);
@@ -79,7 +81,7 @@ describe('the kiosk keeper at the kiosk', () => {
     expect(s.geometry.drawRange.count).toBeGreaterThan(0);
     expect(s.geometry.drawRange.count).toBeLessThan(all);
     expect(s.scale.y).toBe(1);
-    expect(s.position.y).toBeGreaterThan(GROUND_M + hatch.topM);
+    expect(s.position.y).toBeGreaterThan(hatch.topM);
     run(b, 5, 3);
     expect(s.visible).toBe(false);
     expect(day(scene).visible).toBe(true);
@@ -103,7 +105,7 @@ describe('the kiosk keeper at the kiosk', () => {
     const { scene } = build(),
       n = night(scene);
     expect(n.rotation.y).toBeCloseTo(Math.PI, 6);
-    const backWall = KIOSK.z - KIOSK.d / 2;
+    const backWall = -KIOSK.d / 2;
     expect(n.position.z - 0.3).toBeGreaterThan(backWall); // her front, the coat's flap and what hangs in it, inside
     expect(n.position.z + 0.16).toBeLessThan(backWall + backHatch.depthM); // her back clear of the niche's
   });
@@ -138,13 +140,31 @@ describe('the kiosk keeper at the kiosk', () => {
 
   it('has her looks, the shutter and the back hatch inked before they show, so none bakes as it comes in', () => {
     const { scene } = build();
-    for (const m of scene.children as THREE.Mesh[]) expect(m.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
+    for (const m of kiosk(scene).children as THREE.Mesh[])
+      expect(m.geometry.hasAttribute(INK_EDGE_ATTRIBUTE)).toBe(true);
   });
 
   it('stands her day side in the booth, her forearms on the counter', () => {
     const d = day(build().scene);
-    expect(d.position.x).toBe(KIOSK.x);
-    expect(d.position.y).toBeCloseTo(GROUND_M + hatch.counterTopM - 1.05, 6);
-    expect(d.position.z - 0.15).toBeGreaterThan(KIOSK.z + KIOSK.d / 2 - hatch.depthM);
+    expect(d.position.y).toBeCloseTo(hatch.counterTopM - 1.05, 6);
+    expect(d.position.z - 0.15).toBeGreaterThan(KIOSK.d / 2 - hatch.depthM);
+  });
+
+  it('stands in Torggrillen, facing the counter, and turns towards you as you pass it', () => {
+    const { scene, keeper, roll } = build(),
+      d = day(scene),
+      faces = () => d.getWorldDirection(new THREE.Vector3()),
+      out = kioskPoint(KIOSK.d / 2 + 5);
+    expect(kiosk(scene).position).toMatchObject({ x: KIOSK.x, y: GROUND_M, z: KIOSK.z });
+    roll.update(12, 0);
+    keeper.update(roll, 0);
+    for (const aside of [0, 3]) {
+      const you = { x: out.x + aside * Math.cos(KIOSK.turnRad), z: out.z - aside * Math.sin(KIOSK.turnRad) };
+      for (let t = 0; t < 5; t += STEP_S) keeper.watch(you, STEP_S);
+      const at = d.getWorldPosition(new THREE.Vector3()),
+        away = Math.hypot(you.x - at.x, you.z - at.z);
+      expect(faces().x).toBeCloseTo((you.x - at.x) / away, 3);
+      expect(faces().z).toBeCloseTo((you.z - at.z) / away, 3);
+    }
   });
 });

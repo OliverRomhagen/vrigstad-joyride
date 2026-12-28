@@ -34,6 +34,13 @@ const PLAYED: Partial<Record<WeaponId, GunStats>> = {
     splat: { ...blotGun, radiusM: 0.6, fanRad: 0.006, speedMs: 160, beatS: 0.1 },
     ...oneHanded,
   },
+  // new with its parts (#511): Förrådet's carbine, the curved magazine's automatic
+  [WeaponId.REPAN]: {
+    splat: { ...blotGun, radiusM: 0.4, fanRad: 0.0045, speedMs: 200, beatS: 0.1 },
+    ...oneHanded,
+    auto: true,
+    twoHanded: true,
+  },
   [WeaponId.KPISTEN]: {
     splat: { ...blotGun, radiusM: 0.51, fanRad: 0.015, speedMs: 160, beatS: 0.4, burst: 3 },
     ...oneHanded,
@@ -132,7 +139,13 @@ describe('gunStats', () => {
 
   it('slows the beat of a gun that would throw too much paint a second', () => {
     // six barrels on gasol: an automatic moose rifle without the cap
-    const s = statsOf({ ...pistol, body: GunBody.FORRADET, barrel: GunBarrel.ROTARY, power: GunPower.GASOL });
+    const s = statsOf({
+      ...pistol,
+      body: GunBody.FORRADET,
+      barrel: GunBarrel.ROTARY,
+      feed: GunFeed.AMMO_CAN,
+      power: GunPower.GASOL,
+    });
     expect(s.auto).toBe(true);
     expect(pushPerPull(s) / s.splat.beatS).toBeLessThanOrEqual(600);
     expect(s.splat.beatS).toBeGreaterThan(0.3);

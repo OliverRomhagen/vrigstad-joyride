@@ -8,6 +8,7 @@ import { GardenShrub } from '#world/gardens';
 import { hash01 } from '#world/random';
 import { TreeArchetype } from '#world/vegetation';
 import { GARDEN_ACCENTS, VegetationColour } from '#world/vegetation-palette';
+import { type ColouredSoup, colouredGeometry } from './coloured-geometry';
 
 export const DetailLevel = { NEAR: 0, MEDIUM: 1, FAR: 2 } as const;
 export type DetailLevel = (typeof DetailLevel)[keyof typeof DetailLevel];
@@ -196,12 +197,7 @@ const BLOOM_OFF_M = 0.012;
  * Scatters blossoms, each a small triangle, over the facets between two places in a crown's arrays. Loose triangles
  * rather than facets painted in the accent: those are as big as a football's patches, and read as one.
  */
-function addBlooms(
-  { pos, nor, rgb }: { pos: number[]; nor: number[]; rgb: number[] },
-  from: number,
-  to: number,
-  accent: THREE.Color,
-) {
+function addBlooms({ pos, nor, rgb }: ColouredSoup, from: number, to: number, accent: THREE.Color) {
   const [a, b, d, normal, along, across, at] = Array.from({ length: 7 }, () => new THREE.Vector3());
   for (let f = from; f < to; f += 9) {
     a.fromArray(pos, f);
@@ -372,10 +368,5 @@ export function vegetationModel(
         limb(0, s.trunkM, 0, l.x * 0.75, l.y - l.r * 0.3, l.z * 0.75, s.trunkR * 0.45, s.trunkR * 0.2, 3);
   }
 
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
-  geo.computeBoundingSphere();
-  return geo;
+  return colouredGeometry({ pos, nor, rgb });
 }

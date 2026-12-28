@@ -15,6 +15,7 @@ import {
   SHOVE_HP,
   STAND_MIN_LIGHT,
 } from '#game/pedestrians';
+import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import type { BuildingIndex } from '#world/buildings';
 import type { RoadLine } from '#world/roads';
@@ -43,7 +44,7 @@ function crowd(sideM = 0) {
     lake = { isWet: (_x: number, _z: number) => false }; // no water unless a test puts some in
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
-    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0 },
+    drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
     cars: CrowdCar[] = [];
@@ -56,7 +57,7 @@ function crowd(sideM = 0) {
     n: '',
   } as unknown as RoadLine;
   const deps: CrowdDeps = {
-    roads: { lines: [path], grid: new Map() },
+    roads: { lines: [path], forEachCell: () => {} },
     // only what the pedestrians touch; a real index needs the map data
     buildings: {
       collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
@@ -91,6 +92,9 @@ function crowd(sideM = 0) {
     },
     get raggar() {
       return drive.raggar;
+    },
+    get emptied() {
+      return drive.emptied;
     },
     toast: msg => {
       toasts.push(msg);
@@ -731,5 +735,27 @@ describe('pedestrians after dark', () => {
     w.run(2.5);
     expect(w.n.idle).toBeGreaterThan(0); // still standing, not hurried on by the night
     expect(w.n.idle).toBeCloseTo(3 - 2.5, 1);
+  });
+});
+
+describe('a fighter in the crowd', () => {
+  it('stands where it is put, and steps its own fighter: up whole after its time utslagen', () => {
+    const { c, run } = crowd(),
+      f = c.addFighter(10, 5, 1, { shirt: '', pants: '', hair: '' }, newFighter(Team.TARGETS, 100));
+    damageFighter(f.fighter!, 100);
+    run(FIGHTER.UTSLAGEN_S + 0.5);
+    expect(f).toMatchObject({ x: 10, z: 5, h: 1 });
+    expect(f.fighter).toMatchObject({ hp: 100, outS: 0 });
+    c.removeFighter(f);
+    expect(c.npcs).not.toContain(f);
+  });
+
+  it('is all that is left of an emptied crowd, however far off it is', () => {
+    const { c, n, drive, run } = crowd(),
+      f = c.addFighter(400, 0, 0, { shirt: '', pants: '', hair: '' }, newFighter(Team.TARGETS, 100));
+    drive.emptied = true;
+    run(1);
+    expect(c.npcs).toEqual([f]);
+    expect(c.npcs).not.toContain(n);
   });
 });

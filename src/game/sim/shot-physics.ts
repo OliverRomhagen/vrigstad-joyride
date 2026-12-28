@@ -23,6 +23,7 @@ export function physicsCast(
     if (seg.car) target = world.cars.indexOf(seg.car);
     else if (seg.person) target = world.people.indexOf(seg.person);
     else if (seg.prop >= 0) target = seg.prop;
+    else if (seg.block >= 0) target = seg.block;
     if ((seg.car || seg.person) && target < 0) return null;
     const dx = x1 - x0,
       dz = z1 - z0,
