@@ -75,7 +75,8 @@ export const SENSES: Readonly<Record<SenseKind, Readonly<SenseSpec>>> = {
 
 /**
  * Whether nothing blocks the line from (ax, ay, az) to (bx, by, bz) (m, y up): the physics world's ray, passed in by
- * page code (`physicsClearLine` in police-sight.ts).
+ * page code (`physicsClearLine` in police-sight.ts). A line of no length asks only whether the target can be seen at all
+ * (no ray: clear), which a stand-in such as the heist's inside-a-safehouse can still refuse.
  */
 export type ClearLine = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
 
@@ -177,7 +178,11 @@ export function visibleShare(
     if (ahead < Math.sqrt(d2) * Math.cos(spec.sightHalfAngleRad)) return 0;
   }
   const d = Math.sqrt(d2);
-  if (d <= eye.clearM) return 1; // nearer than the viewer's own body reaches: touching it
+  if (d <= eye.clearM) {
+    // nearer than the viewer's own body reaches, touching it: no ray to cast, but a hidden target stays hidden
+    const by = target.baseY + SIGHT_POINTS[target.pose][0]!.heightM;
+    return clearLine(target.x, by, target.z, target.x, by, target.z) ? 1 : 0;
+  }
   const out = eye.clearM / d, // how far along the line the ray starts
     sx = eye.x + dx * out,
     sz = eye.z + dz * out,
@@ -252,6 +257,8 @@ export interface Noise {
   serial: number;
   /** the buffer's time when it was last raised (s) */
   raisedAtS: number;
+  /** the buffer's time when it got its serial (s): one that goes on gets a new one every `NOISE_HOLD_S` */
+  serialAtS: number;
 }
 
 /** The noise an NPC heard best: `marginM` is how far inside the noise's (scaled, muffled) reach it stands. */
@@ -269,6 +276,7 @@ const newNoise = (): Noise => ({
   sourceId: NoiseSource.NONE,
   serial: 0,
   raisedAtS: 0,
+  serialAtS: 0,
 });
 
 export const newHeardNoise = (): HeardNoise => ({ ...newNoise(), marginM: 0, houses: 0 });
@@ -331,6 +339,12 @@ export class Noises {
       n.z = z;
       n.radiusM = Math.max(n.radiusM, radiusM);
       n.raisedAtS = this.nowS;
+      // a run or a horn held down is news again every hold: a listener that came into earshot since hears it, as one
+      // that marked everything up to the newest serial as heard would not
+      if (this.nowS - n.serialAtS >= NOISE_HOLD_S) {
+        n.serial = ++this.lastSerial;
+        n.serialAtS = this.nowS;
+      }
       return;
     }
     let i = this.filled;
@@ -351,7 +365,7 @@ export class Noises {
     slot.kind = kind;
     slot.sourceId = sourceId;
     slot.serial = ++this.lastSerial;
-    slot.raisedAtS = this.nowS;
+    slot.raisedAtS = slot.serialAtS = this.nowS;
   }
 
   /** Moves the buffer's time on by `dt` (s), once a step, and lets go of noises older than `NOISE_HOLD_S`. */
@@ -406,6 +420,7 @@ export class Noises {
       out.sourceId = n.sourceId;
       out.serial = n.serial;
       out.raisedAtS = n.raisedAtS;
+      out.serialAtS = n.serialAtS;
       out.marginM = marginM;
       out.houses = houses;
     }

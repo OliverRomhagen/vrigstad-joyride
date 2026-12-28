@@ -60,7 +60,7 @@ export interface RapierLabDeps extends RapierRunDeps {
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
   fences: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'>;
-  /** what only sight meets but the roofs: the hedges and board fences (PhysicsWorldOptions.sightWalls) */
+  /** what only sight meets but the roofs: the hedges (PhysicsWorldOptions.sightWalls) */
   sightWalls: PhysicsWorldOptions['sightWalls'];
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;

@@ -97,6 +97,7 @@ export class SenseDebugView {
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -6,
         side: THREE.DoubleSide, // a fan's winding follows the rays' order, either way round
+        forceSinglePass: true, // see-through and double-sided would otherwise draw twice, back faces then front
         fog: false,
       }),
     );
@@ -120,10 +121,9 @@ export class SenseDebugView {
     this.group.visible = false;
   }
 
-  get visible(): boolean {
-    return this.group.visible;
-  }
-
+  /** Shows or hides everything it draws. */
+  // called through SenseDebugDeps' view (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
   set visible(on: boolean) {
     this.group.visible = on;
   }
@@ -200,6 +200,8 @@ export class SenseDebugView {
    * An area over the ground from (cx, cz) out to the `n` points in `pts` (x, z pairs), in their order, between each
    * point and the next, and the last and the first when `closed`; with its edge drawn as a line.
    */
+  // called through SenseDebugDeps' view (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
   fan(cx: number, cz: number, pts: Float32Array, n: number, closed: boolean, shade: Shade, filled = true): void {
     let longest = 0;
     for (let i = 0; i < n; i++) longest = Math.max(longest, Math.hypot(pts[i * 2]! - cx, pts[i * 2 + 1]! - cz));

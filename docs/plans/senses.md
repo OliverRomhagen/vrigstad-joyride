@@ -37,7 +37,7 @@ says whether anyone noticed (the "Nobody noticed." toast the theft already has),
 ## Sight in 3D
 
 `ClearLine` takes both ends in 3D. A viewer has an eye (x, y, z, heading), with y its real height: ground plus eye
-height, a roof or a window row included. A target is looked at in up to two points, head first, then chest:
+height, a roof or a window row included. A target is looked at in up to two points, chest first (one ray for a target in the open), then head:
 
 | Pose | Head (m) | Chest (m) | Weights |
 |---|---|---|---|
@@ -45,7 +45,7 @@ height, a roof or a window row included. A target is looked at in up to two poin
 | in a car | 1.2 | – | 1 |
 
 ```ts
-/** 0..1: how much of the target shows. Distance and angle first; then at most two rays, head first. */
+/** 0..1: how much of the target shows. Distance and angle first; then at most two rays, chest first. */
 visibleShare(eye, spec, target, light, clearLine): number
 ```
 
@@ -71,14 +71,15 @@ visibleShare(eye, spec, target, light, clearLine): number
 
 ### What hides you
 
-Hedges and board fences (`BoundaryKind` in `src/world/plot-boundaries.ts`, which already holds each run's height)
-become **sight-only colliders** in the physics world: thin boxes along each run, at its height, plus the roof slabs
-above. One ray then sees houses, cars and hedges alike. Low walls (0.6 m), and picket, mesh and roundpole fences, which
+Hedges (`BoundaryKind` in `src/world/plot-boundaries.ts`, which already holds each run's height) become **sight-only
+colliders**: thin boxes along each run, at its height, plus the roofs. A board fence needs none: its panels are already
+knockable props in the physics world, which a line of sight meets until a car knocks them down. One ray then sees houses, cars and hedges alike. Low walls (0.6 m), and picket, mesh and roundpole fences, which
 you see through, get none. Tree trunks join later, if a playtest misses them; a crown is not solid enough to hide
 someone, and a fan of crowns would cost the most colliders.
 
 They live in a **sight world** of their own: a second, static Rapier world beside the physics world, holding only the
-hedge and fence boxes and the roofs, which only `PhysicsWorld.sightBlocked` casts into. Nothing that drives, walks or
+hedge boxes and the roofs, which only `PhysicsWorld.sightBlocked` casts into, built on its first cast so a game where
+nothing looks never pays for it. Nothing that drives, walks or
 shoots ever meets them, so no collision groups were needed, and the Rapier-driven car's wheel rays stay as they were.
 A line of sight is clear when neither world stops it.
 

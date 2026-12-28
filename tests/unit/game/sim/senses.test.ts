@@ -160,8 +160,11 @@ describe('visibleShare in 3D', () => {
     expect(starts[1]).toBeCloseTo(1.6 - 0.5 * 0.15);
   });
 
-  it('counts someone within its own body as seen, with no ray', () => {
-    expect(visibleShare({ ...northward, clearM: 3 }, walker, standing(-2), 1, () => false)).toBe(1);
+  it('counts someone within its own body as seen, with no ray, unless they are hidden outright', () => {
+    const noRay = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) =>
+      ax === bx && ay === by && az === bz; // the physics world: a line of no length is clear, any other is blocked here
+    expect(visibleShare({ ...northward, clearM: 3 }, walker, standing(-2), 1, noRay)).toBe(1);
+    expect(visibleShare({ ...northward, clearM: 3 }, walker, standing(-2), 1, () => false)).toBe(0); // in a safehouse
   });
 });
 
@@ -263,13 +266,13 @@ describe('Noises over time', () => {
     expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard)).toBe(false);
   });
 
-  it('keeps a noise that goes on as one, which a listener hears as new only once', () => {
+  it('keeps a noise that goes on as one, which a listener hears as new only once within a hold', () => {
     const noises = new Noises();
     shot(noises);
     const first = noises.newestSerial;
-    for (let i = 1; i <= 30; i++) {
+    for (let i = 1; i <= 24; i++) {
       noises.step(1 / 60);
-      shot(noises, i * 0.1); // a burst, walking 3 m in half a second
+      shot(noises, i * 0.125); // a burst, walking 3 m in 0.4 s
     }
     expect(noises.count).toBe(1);
     expect(noises.newestSerial).toBe(first);
@@ -279,6 +282,23 @@ describe('Noises over time', () => {
     shot(noises, 40); // a shot elsewhere is a new noise
     expect(noises.clearestHeard(10, 0, 1, NoiseSource.NONE, heard, first)).toBe(true);
     expect(heard.x).toBe(40);
+  });
+
+  it('makes a noise that goes on news again every hold, so a listener that comes into earshot hears it', () => {
+    const noises = new Noises(),
+      sprint = NOISE_RADIUS_M[NoiseKind.SPRINT];
+    let heardUpTo = 0,
+      heardAt = -1;
+    // you sprint at 6 m/s from 3 m past its reach towards a listener at x 0, which marks everything up to the newest
+    // serial as heard each step, heard or not, as stepPoliceEyes does
+    for (let i = 0; i < 60; i++) {
+      noises.raise(sprint + 3 - (i * 6) / 60, 0, sprint, NoiseKind.SPRINT, NoiseSource.PLAYER);
+      if (heardAt < 0 && noises.clearestHeard(0, 0, 1, NoiseSource.NONE, heard, heardUpTo)) heardAt = i;
+      heardUpTo = noises.newestSerial;
+      noises.step(1 / 60);
+    }
+    expect(heardAt).toBeGreaterThan(0); // not while out of earshot …
+    expect(heardAt).toBeLessThanOrEqual(31); // … but as it comes into it, at step 30, a hold after the run began
   });
 
   it('is muffled by each house between, never below MUFFLE_FLOOR', () => {

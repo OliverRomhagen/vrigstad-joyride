@@ -20,8 +20,10 @@ type Ground = Pick<Heightfield, 'nx' | 'nz' | 'sampleCoordX' | 'sampleCoordZ' | 
 
 /** the walls reach this far below the lowest corner, so nothing slips under one on a slope (m) */
 const WALL_FOOT_M = 1;
-/** how thick a hedge or a board fence stands in the sight world (m): enough that a ray along its line meets it */
+/** how thick a hedge stands in the sight world (m): enough that a ray along its line meets it */
 const SIGHT_WALL_THICK_M = 0.3;
+/** a hedge longer than this is boxed in pieces, each on the ground under its own middle, so it follows a slope (m) */
+const SIGHT_WALL_PIECE_M = 4;
 /** half the height of the player's capsule's straight part: with PERSON_RADIUS_M, a person 1.8 m tall (m) */
 const PLAYER_HALF_HEIGHT_M = 0.5;
 /** a car or the player that moves further than this in one step was put there, not driven: it jumps, unswept (m) */
@@ -317,9 +319,11 @@ export interface PhysicsWorldOptions {
   /** the buildings, by their index in `data.b`, whose walls `solids` builds instead, such as Skroten's workshop with its door */
   passable?: readonly number[];
   /**
-   * what only sight meets, beside the houses' roofs, which are always in it: the hedges and board fences, each a line
-   * (flat [x, z, ...]) standing `heightM` over the ground. Nothing else in the game meets them: cars stop at them by
-   * their own check (BoundaryIndex), and shots pass through a hedge
+   * what only sight meets, beside the houses' roofs, which are always in it: the hedges, each a line (flat [x, z, ...])
+   * standing `heightM` over the ground. Nothing else in the game meets them: cars stop at them by their own check
+   * (BoundaryIndex), and shots pass through a hedge. A board fence isn't one: its panels are knockable props in this
+   * world already, which sight meets as it meets a parked car, and stops meeting once they are knocked down. A box
+   * stands on the run's line, the hedge's outer face, which every line through the hedge crosses
    */
   sightWalls?: readonly { p: readonly number[]; heightM: number }[];
 }
@@ -505,9 +509,11 @@ export class PhysicsWorld {
   private castHit: CastHit | undefined;
   /**
    * What only sight meets, in a world of its own: the roofs, which the walls in the main world stop under, and the
-   * hedges and board fences. Kept apart so no shot, wheel or body ever meets them; only `sightBlocked` casts into it.
+   * hedges. Kept apart so no shot, wheel or body ever meets them; only `sightBlocked` casts into it, and it is built on
+   * its first cast, so a game where nothing looks (no heist, no `?debug=senses`) never pays for it.
    */
-  private readonly sightWorld: RAPIER.World;
+  private sightWorld: RAPIER.World | null = null;
+  private readonly buildSight: () => RAPIER.World;
   private sightHit: CastHit | undefined;
   private readonly carByCollider = new Map<number, CarBody>();
   /** the car the player drives, as `follow` was last told; null on foot */
@@ -693,7 +699,7 @@ export class PhysicsWorld {
       if (p.isTarget || p.moves) this.join(i);
     });
     this.rapierWorld.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
-    this.sightWorld = buildSightWorld(R, data, heightfield, this.standAt, sightWalls);
+    this.buildSight = () => buildSightWorld(R, data, heightfield, this.standAt, sightWalls);
   }
 
   /** the time the last step took (ms) */
@@ -1433,6 +1439,7 @@ export class PhysicsWorld {
       dz = z1 - z0,
       len = Math.hypot(dx, dy, dz);
     if (len < 1e-6) return false;
+    if (!this.sightWorld) this.sightWorld = this.buildSight();
     const { ray } = this,
       w = this.sightWorld;
     ray.origin.x = x0;
@@ -1497,7 +1504,7 @@ export class PhysicsWorld {
   dispose() {
     this.events.free(); // the queue is Rapier's memory too, and the world doesn't own it
     this.rapierWorld.free();
-    this.sightWorld.free();
+    this.sightWorld?.free();
   }
 
   /**
@@ -2379,18 +2386,22 @@ function buildSightWorld(
         dz = wall.p[i + 3] - az,
         len = Math.hypot(dx, dz);
       if (len < 1e-3) continue;
-      const mx = ax + dx / 2,
-        mz = az + dz / 2,
-        foot = groundAt(mx, mz) - WALL_FOOT_M,
-        top = groundAt(mx, mz) + wall.heightM,
-        // a turn about y that lays the box's x along the piece: (1, 0, 0) turned by a goes to (cos a, 0, −sin a)
-        half = Math.atan2(-dz, dx) / 2;
-      world.createCollider(
-        R.ColliderDesc.cuboid(len / 2, (top - foot) / 2, SIGHT_WALL_THICK_M / 2)
-          .setTranslation(mx, (top + foot) / 2, mz)
-          .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
-        fixed,
-      );
+      // a turn about y that lays the box's x along the piece: (1, 0, 0) turned by a goes to (cos a, 0, −sin a)
+      const half = Math.atan2(-dz, dx) / 2,
+        n = Math.ceil(len / SIGHT_WALL_PIECE_M);
+      for (let k = 0; k < n; k++) {
+        const mx = ax + (dx * (k + 0.5)) / n,
+          mz = az + (dz * (k + 0.5)) / n,
+          ground = groundAt(mx, mz),
+          foot = ground - WALL_FOOT_M,
+          top = ground + wall.heightM;
+        world.createCollider(
+          R.ColliderDesc.cuboid(len / n / 2, (top - foot) / 2, SIGHT_WALL_THICK_M / 2)
+            .setTranslation(mx, (top + foot) / 2, mz)
+            .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
+          fixed,
+        );
+      }
     }
   world.step(); // its casts read the broad phase, which a step builds
   return world;

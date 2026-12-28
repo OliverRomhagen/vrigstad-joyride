@@ -42,8 +42,10 @@ const POLICE_RAYS = 32,
 const POLICE_FANS = 6;
 /** a field of view clipped by rays is cast again every this many frames, a car at a time across them */
 const FAN_EVERY_FRAMES = 6;
-/** the chest a field of view looks for, over the ground (m): a standing person's, as SIGHT_POINTS has it */
-const CHEST_M = 1.1;
+/** the chest and the head a field of view looks for, over the ground (m): a standing person's, as SIGHT_POINTS has
+ * them. Filled where it sees a chest (plainly seen), outlined where it sees only a head (a look) */
+const CHEST_M = 1.1,
+  HEAD_M = 1.6;
 /** `senses pick` takes the NPC least off where you look, within this far (m) … */
 const PICK_M = 40;
 
@@ -61,7 +63,8 @@ interface Watcher extends Looker {
 
 /** What the senses' debug view reads. Getters are read when used, so main.ts can hand over what it makes later. */
 export interface SenseDebugDeps {
-  view: SenseDebugView;
+  /** the drawing, made on the first call: its buffers are only worth having once someone turns the view on */
+  view(): SenseDebugView;
   groundAt(x: number, z: number): number;
   physics(): Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null;
   /** the line of sight, as the police cast it: the car you drive is seen, not cover */
@@ -100,14 +103,17 @@ export class SenseDebug {
   /** the sight rays cast while the view is on, which `physicsClearLine` writes to */
   readonly rays = new SightRays();
   private on = false;
+  private built = false;
   private picked: { kind: PickKind; it: Looker } | null = null;
   private frame = 0;
   private readonly eye = newEye();
   private readonly target = newSightTarget();
   private readonly hit = newSegmentHit();
   private readonly fans = Array.from({ length: POLICE_FANS }, () => new Float32Array(POLICE_RAYS * 2));
+  private readonly headFans = Array.from({ length: POLICE_FANS }, () => new Float32Array(POLICE_RAYS * 2));
   private readonly fanCars: (Watcher | null)[] = new Array(POLICE_FANS).fill(null);
   private readonly pickedFan = new Float32Array(PICKED_RAYS * 2);
+  private readonly pickedHeadFan = new Float32Array(PICKED_RAYS * 2);
   private readonly hearing = new Float32Array(HEARING_RAYS * 2);
   private readonly cone = new Float32Array(16 * 2);
   private readonly reach = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => {
@@ -131,7 +137,10 @@ export class SenseDebug {
 
   set shown(on: boolean) {
     this.on = on;
-    this.g.view.visible = on;
+    if (on || this.built) {
+      this.g.view().visible = on;
+      this.built = true;
+    }
   }
 
   /** The ray log while the view is on, for `physicsClearLine`; null otherwise, so nothing is logged. */
@@ -142,32 +151,26 @@ export class SenseDebug {
   /** One frame, at the clock's `nowS` (s): draws what the senses see and hear, while the view is on. */
   update(nowS: number): void {
     if (!this.on) return;
-    const { g, eye, target } = this,
-      v = g.view;
+    const { g, target } = this,
+      v = g.view();
     this.rays.nowS = nowS;
     this.frame++;
     g.you(target);
     const light = g.lightAt(target.x, target.z);
     v.begin();
-    // the police: each car's field of view, clipped by what hides you, cast again a car at a time
-    const police: Watcher[] = [...g.wanted.police, ...g.patrols.map(p => p.car)];
-    for (let i = 0; i < police.length; i++) {
-      const car = police[i]!,
-        eyes = g.wanted.eyesFor(car as PoliceCar), // a patrol has none there: its mode is its marker's
-        mode = eyes?.mode ?? g.patrols.find(p => p.car === car)?.mode ?? PoliceMode.ALERT,
-        spec = SENSES[SenseKind.POLICE];
-      fillPoliceEye(eye, car, g.groundAt(car.x, car.z));
-      if (i < POLICE_FANS) {
-        if (this.fanCars[i] !== car || (this.frame + i) % FAN_EVERY_FRAMES === 0) {
-          viewshed(eye, spec, light, POLICE_RAYS, this.reach, g.groundAt, CHEST_M, this.fans[i]!);
-          this.fanCars[i] = car;
-        }
-        v.fan(car.x, car.z, this.fans[i]!, POLICE_RAYS, false, MODE_SHADE[mode]);
-      } else this.drawCone(eye.x, eye.z, eye.h, SENSES[SenseKind.POLICE], light, MODE_SHADE[mode]);
-      v.ring(car.x, car.z, spec.nearSenseM, MODE_SHADE[mode]);
+    // the police: each car's field of view, clipped by what hides you, cast again a car at a time; the chase's cars
+    // first, then the heist's patrols, whose mode is their marker's
+    const chase = g.wanted.police;
+    for (let i = 0; i < chase.length; i++) {
+      const car = chase[i]!,
+        eyes = g.wanted.eyesFor(car);
+      this.drawPolice(i, car, eyes?.mode ?? PoliceMode.ALERT, light);
       if (eyes?.mem.known)
-        v.cross(eyes.mem.x, g.groundAt(eyes.mem.x, eyes.mem.z) + 1, eyes.mem.z, 1.5, MODE_SHADE[mode]);
+        v.cross(eyes.mem.x, g.groundAt(eyes.mem.x, eyes.mem.z) + 1, eyes.mem.z, 1.5, MODE_SHADE[eyes.mode]);
     }
+    const patrols = g.patrols;
+    for (let i = 0; i < patrols.length; i++)
+      this.drawPolice(chase.length + i, patrols[i]!.car, patrols[i]!.mode, light);
     // the people and cats near you: their kind's field of view, unclipped
     for (const p of g.people)
       if (near(p, target)) this.drawCone(p.x, p.z, p.h, SENSES[SenseKind.PEDESTRIAN], light, Shade.CONE);
@@ -197,6 +200,24 @@ export class SenseDebug {
     v.end();
   }
 
+  /** Police car number `i` in this frame's order: its field of view, a fan clipped by rays for the first few. */
+  private drawPolice(i: number, car: Watcher, mode: PoliceMode, light: number) {
+    const { g, eye } = this,
+      v = g.view(),
+      spec = SENSES[SenseKind.POLICE];
+    fillPoliceEye(eye, car, g.groundAt(car.x, car.z));
+    if (i < POLICE_FANS) {
+      if (this.fanCars[i] !== car || (this.frame + i) % FAN_EVERY_FRAMES === 0) {
+        viewshed(eye, spec, light, POLICE_RAYS, this.reach, g.groundAt, CHEST_M, this.fans[i]!);
+        viewshed(eye, spec, light, POLICE_RAYS, this.reach, g.groundAt, HEAD_M, this.headFans[i]!);
+        this.fanCars[i] = car;
+      }
+      v.fan(car.x, car.z, this.headFans[i]!, POLICE_RAYS, false, Shade.HEAD, false);
+      v.fan(car.x, car.z, this.fans[i]!, POLICE_RAYS, false, MODE_SHADE[mode]);
+    } else this.drawCone(eye.x, eye.z, eye.h, spec, light, MODE_SHADE[mode]);
+    v.ring(car.x, car.z, spec.nearSenseM, MODE_SHADE[mode]);
+  }
+
   /** The picked NPC: what it sees, how far it hears a shot, and its line to you, coloured by how much of you it sees. */
   private drawPicked(light: number) {
     const p = this.picked;
@@ -206,10 +227,14 @@ export class SenseDebug {
       return;
     }
     const { g, eye, target } = this,
-      v = g.view,
+      v = g.view(),
       spec = SENSES[SENSE_OF[p.kind]];
     this.eyeOf(p, eye);
-    if (this.frame % 3 === 0) viewshed(eye, spec, light, PICKED_RAYS, this.reach, g.groundAt, CHEST_M, this.pickedFan);
+    if (this.frame % 3 === 0) {
+      viewshed(eye, spec, light, PICKED_RAYS, this.reach, g.groundAt, CHEST_M, this.pickedFan);
+      viewshed(eye, spec, light, PICKED_RAYS, this.reach, g.groundAt, HEAD_M, this.pickedHeadFan);
+    }
+    v.fan(p.it.x, p.it.z, this.pickedHeadFan, PICKED_RAYS, false, Shade.HEAD, false);
     v.fan(p.it.x, p.it.z, this.pickedFan, PICKED_RAYS, false, Shade.SIGHT);
     v.ring(p.it.x, p.it.z, spec.nearSenseM, Shade.SIGHT);
     if (this.frame % 10 === 0)
@@ -237,7 +262,7 @@ export class SenseDebug {
       this.cone[i * 2] = x + Math.sin(a) * rangeM;
       this.cone[i * 2 + 1] = z - Math.cos(a) * rangeM;
     }
-    this.g.view.fan(x, z, this.cone, n, false, shade, false);
+    this.g.view().fan(x, z, this.cone, n, false, shade, false);
   }
 
   private eyeOf(p: { kind: PickKind; it: Looker }, out = this.eye) {
