@@ -4,12 +4,12 @@
 // the challenge left ends a round. Each player flies it alone: nothing of it goes to a room. No three.js, no DOM.
 import { RecordOrder, type RecordsStore } from './records-store';
 import {
-  type Carrier,
+  DeliveryEvent,
   type DeliveryRound,
   type DeliveryState,
-  DeliveryEvent,
   type DeliveryWorld,
   newDeliveryState,
+  type ParcelCarrier,
   restartDelivery,
   stepDelivery,
 } from './sim/delivery';
@@ -31,7 +31,7 @@ export interface RoundResult {
 
 export interface DeliveryRunDeps {
   /** whether the round is on, and the helicopter, read after the toys' step */
-  carrier: { readonly on: boolean; readonly at: Carrier };
+  carrier: { readonly on: boolean; readonly at: ParcelCarrier };
   world: DeliveryWorld;
   records: Pick<RecordsStore, 'offer' | 'best'>;
   /** each event of a round as it happens, `drop` the drop it was at (0-based) */

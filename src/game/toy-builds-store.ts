@@ -5,7 +5,7 @@
 // as a getter, which throws where site data is blocked, so the rules run in a unit test with a stub.
 import type { MacroStorage } from './macros';
 import { AMMOS, type AmmoId } from './sim/ammo';
-import { buildToy, type NamedBuild, sameBuild, type ToyBuild, type ToyPart, TOY_PARTS, ToySlot } from './sim/toy-parts';
+import { buildToy, type NamedBuild, sameBuild, TOY_PARTS, type ToyBuild, type ToyPart, ToySlot } from './sim/toy-parts';
 
 export const TOY_BUILDS_KEY = 'vrigstad-joyride.toy-builds';
 /** The save's shape: bump it when the shape changes, and read the old one or start over. */
@@ -118,7 +118,8 @@ export class ToyBuildsStore {
   private checked(b: unknown): OwnBuild | null {
     if (typeof b !== 'object' || b === null) return null;
     const { id, name, build } = b as { id?: unknown; name?: unknown; build?: unknown };
-    if (typeof id !== 'string' || !/^own-\d{1,4}$/.test(id) || typeof name !== 'string' || name.length > 40) return null;
+    if (typeof id !== 'string' || !/^own-\d{1,4}$/.test(id) || typeof name !== 'string' || name.length > 40)
+      return null;
     if (typeof build !== 'object' || build === null || Array.isArray(build)) return null;
     // only the slots and the ammo there are, each read by its own name, never the saved object's own keys
     const from = build as Record<string, unknown>,

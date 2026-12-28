@@ -259,6 +259,7 @@ import type { ToyBuild } from './sim/toy-parts';
 import type { RingCourseHud } from './ring-course-hud';
 import type { RingRun } from './ring-run';
 import type { DeliveryRun } from './delivery-run';
+import type { DeliveryMeshes } from './render/delivery-meshes';
 import type { RcPlay } from './rc-play';
 import type { ToyBuildsStore } from './toy-builds-store';
 import type { RingMeshes } from './render/ring-meshes';
@@ -1695,19 +1696,19 @@ function startRcChallenges(toys: RcLab, ownBuilds: ToyBuildsStore) {
     const play: RcPlay = new p.RcPlay({ commands, rc: toys, builds: ownBuilds, records, game, standAt: (x, z, h) => gatewayStandAt(x, z, h), openSetup: (setup, values) => modeSetup.open(setup, values) });
     const world = { groundAt, roofAbove: (x: number, z: number) => roofsOnFoot.aboveGround(x, z) }, carAt = { x: 0, y: 0, z: 0 };
     const ringRun: RingRun = new m.RingRun({ runner: { get on() { return play.challengeOn(ToyKind.PLANE) && !toys.planeBroken; }, get at() { return toys.plane; } }, groundAt, records,
-      heard: (e, k) => { h.ringHeard(hud, ringRun, e, k, loop.drawnS); if (e === m.RunEvent.MISSED) ringMeshes.flash(k % c.TORGET_RINGS.rings.length, loop.drawnS); else if (e !== m.RunEvent.ENDED) sounds.play(SOUND.RANGE_HIT); } }, c.TORGET_RINGS);   // the range's bell for a ring flown through, as for a board hit
+      heard: (e, k) => { h.ringHeard(courseHud, ringRun, e, k, loop.drawnS); if (e === m.RunEvent.MISSED) ringMeshes.flash(k % c.TORGET_RINGS.rings.length, loop.drawnS); else if (e !== m.RunEvent.ENDED) sounds.play(SOUND.RANGE_HIT); } }, c.TORGET_RINGS);   // the range's bell for a ring flown through, as for a board hit
     const trialRun: RingRun = new m.RingRun({ runner: { get on() { return play.challengeOn(ToyKind.CAR); }, get at() { const k = toys.car; carAt.x = k.x; carAt.z = k.z; carAt.y = groundAt(k.x, k.z); return carAt; } }, groundAt, records,
-      heard: (e, k) => { h.ringHeard(hud, trialRun, e, k, loop.drawnS); if (e === m.RunEvent.MISSED) trialMeshes.flash(k % c.TORGET_TRIAL.rings.length, loop.drawnS); else if (e !== m.RunEvent.ENDED) sounds.play(SOUND.RANGE_HIT); } }, c.TORGET_TRIAL);   // the car's point on the ground under it, so only how far to the side it passes a gate counts
+      heard: (e, k) => { h.ringHeard(courseHud, trialRun, e, k, loop.drawnS); if (e === m.RunEvent.MISSED) trialMeshes.flash(k % c.TORGET_TRIAL.rings.length, loop.drawnS); else if (e !== m.RunEvent.ENDED) sounds.play(SOUND.RANGE_HIT); } }, c.TORGET_TRIAL);   // the car's point on the ground under it, so only how far to the side it passes a gate counts
     const roundRun: DeliveryRun = new d.DeliveryRun({ carrier: { get on() { return play.challengeOn(ToyKind.HELI) && !toys.heliBroken; }, get at() { return toys.heli; } }, world, records,
-      heard: (e, k) => { h.deliveryHeard(hud, roundRun, e, k, loop.drawnS); if (e !== d.RoundEvent.ENDED && e !== d.RoundEvent.BROKE) sounds.play(SOUND.RANGE_HIT); } }, sd.KIOSK_ROUND);
+      heard: (e, k) => { h.deliveryHeard(courseHud, roundRun, e, k, loop.drawnS); if (e !== d.RoundEvent.ENDED && e !== d.RoundEvent.BROKE) sounds.play(SOUND.RANGE_HIT); } }, sd.KIOSK_ROUND);
     const ringMeshes: RingMeshes = new r.RingMeshes(scene, c.TORGET_RINGS.rings, groundAt, () => calmMotion.matches), trialMeshes: RingMeshes = new r.RingMeshes(scene, c.TORGET_TRIAL.rings, groundAt, () => calmMotion.matches, c.GateLook.CONES);
-    const parcel = new dm.DeliveryMeshes(scene, sd.KIOSK_ROUND, world), heliAt = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+    const parcel: DeliveryMeshes = new dm.DeliveryMeshes(scene, sd.KIOSK_ROUND, world), heliAt = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
     const views = [h.ringHud(ringRun, groundAt), h.ringHud(trialRun, groundAt), h.deliveryHud(roundRun, world)];
-    const hud: RingCourseHud = new h.RingCourseHud({ stage: $('stage'), tr: $('tr'), run: () => views.find(v => v.flying) ?? null, camera });
+    const courseHud: RingCourseHud = new h.RingCourseHud({ stage: $('stage'), tr: $('tr'), run: () => views.find(v => v.flying) ?? null, camera });
     loop.addStepUpdate(dt => { ringRun.step(dt); trialRun.step(dt); roundRun.step(dt); });   // after the toys' step, which moved them
     loop.addFrameUpdate(alpha => { const n = c.TORGET_TRIAL.rings.length;
       ringMeshes.draw(ringRun.state.next, ringRun.flying, loop.drawnS); trialMeshes.draw(trialRun.state.next % n, trialRun.flying, loop.drawnS);   // a lapped course's gates lit for the lap you're on
-      parcel.draw(roundRun.state, roundRun.flying, toys.heliPose(alpha, heliAt)); hud.update(loop.drawnS); });
+      parcel.draw(roundRun.state, roundRun.flying, toys.heliPose(alpha, heliAt)); courseHud.update(loop.drawnS); });
     rings = ringRun; trial = trialRun; delivery = roundRun;
   }).catch(err => console.warn('Lab: rc challenges failed', err));
 }

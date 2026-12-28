@@ -90,7 +90,7 @@ export function restartDelivery(s: DeliveryState) {
 }
 
 /** The helicopter as a delivery reads it: where it is (heights above sea level) and how fast it goes (m/s). */
-export interface Carrier {
+export interface ParcelCarrier {
   x: number;
   y: number;
   z: number;
@@ -105,13 +105,16 @@ export interface DeliveryWorld {
   roofAbove(x: number, z: number): number;
 }
 
-/** The height of a drop's surface above sea level: its table or counter, or the roof it is on, over the ground. */
+/**
+ * The height of a drop's surface above sea level: its table or counter over the ground, or, for a drop without one, the
+ * roof it is on. A table's own height wins over a roof, so a counter under a canopy is the counter, not the canopy.
+ */
 export function dropSurfaceY(d: Drop, w: DeliveryWorld) {
-  return w.groundAt(d.x, d.z) + Math.max(d.upM ?? 0, w.roofAbove(d.x, d.z));
+  return w.groundAt(d.x, d.z) + (d.upM ?? Math.max(0, w.roofAbove(d.x, d.z)));
 }
 
 /** Where the parcel is while it is carried: under the helicopter. */
-export const parcelBottomY = (c: Carrier) => c.y - HANG_M;
+export const parcelBottomY = (c: ParcelCarrier) => c.y - HANG_M;
 
 /**
  * One step of `dt` s of a round, the helicopter `c` after the toys' step. Waiting by the pickup, the parcel is taken by
@@ -121,7 +124,7 @@ export const parcelBottomY = (c: Carrier) => c.y - HANG_M;
 export function stepDelivery(
   s: DeliveryState,
   round: DeliveryRound,
-  c: Carrier,
+  c: ParcelCarrier,
   w: DeliveryWorld,
   dt: number,
 ): DeliveryEvent {

@@ -65,7 +65,20 @@ function setup(storage = memory()) {
   );
   const heard: RunEvent[] = [],
     run = new RingRun(
-      { flyer: lab, groundAt: () => 0, records: new RecordsStore(() => storage), heard: e => heard.push(e) },
+      {
+        // the plane, whole and in hand, as main.ts gives it while its challenge is picked
+        runner: {
+          get on() {
+            return lab.steering === ToyKind.PLANE && !lab.planeBroken;
+          },
+          get at() {
+            return lab.plane;
+          },
+        },
+        groundAt: () => 0,
+        records: new RecordsStore(() => storage),
+        heard: e => heard.push(e),
+      },
       TORGET_RINGS,
     );
   // one step of the game: the toys' step, then the run's, as the loop runs them
@@ -292,7 +305,7 @@ describe('ring course HUD text', () => {
   });
 
   it('says a finish against the best and the par', () => {
-    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true };
+    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true, lapsS: [] };
     expect(finishLines({ ...base, totalS: 40, bestS: 40, bestBeforeS: null, isRecord: true })).toMatchObject({
       total: '0:40.0',
       missed: 'No ring missed',

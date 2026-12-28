@@ -7,10 +7,10 @@
 // challenge picked runs while you steer that toy, until its remote is put down. A toy taken at its stand by hand is for
 // roaming, as it always was. No three.js, no DOM.
 import { type Commands, refuse, UsageError } from './commands';
+import { deliveryRecordId } from './delivery-run';
 import type { RcLab } from './rc-lab';
 import type { RecordsStore } from './records-store';
 import { recordIdOf } from './ring-run';
-import { deliveryRecordId } from './delivery-run';
 import { KIOSK_ROUND } from './sim/delivery';
 import { type ModeSetup, SetupEmphasis, SetupFieldKind, type SetupOption, type SetupValues } from './sim/mode-setup';
 import { TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';

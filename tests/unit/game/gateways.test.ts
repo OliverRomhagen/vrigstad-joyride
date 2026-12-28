@@ -21,6 +21,13 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       return 'ok';
     },
   });
+  commands.register('rc', {
+    help: 'a stand-in',
+    run: a => {
+      ran.push('rc ' + a.join(' '));
+      return 'ok';
+    },
+  });
   commands.register('macro', {
     help: 'a stand-in',
     run: a => {
@@ -174,12 +181,12 @@ describe('a lab gateway', () => {
     gateways.press();
     expect(menus[0]!.note).not.toMatch(/page loads again/);
     menus[0]!.pick(MenuKey.OK);
-    expect(ran).toEqual(['go rc']);
+    expect(ran).toEqual(['go rc', 'rc setup']); // behind the plane, with Lillebror's screen open
     expect(store.get(SEEN_KEY)).toBe('["rc"]');
     gateways.press(); // leave: its own lines, then back beside Lillebror
     gateways.press(); // and in again, with no notice
     expect(menus).toHaveLength(1);
-    expect(ran).toEqual(['go rc', 'go rc', 'go rc']);
+    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'go rc', 'rc setup']);
   });
 
   it("tidies its mode's things away when another gateway's mode starts", () => {
@@ -190,7 +197,7 @@ describe('a lab gateway', () => {
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
-    expect(ran).toEqual(['go rc', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
+    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
     expect(gateways.on).toBe('hagabanan');
   });
 
@@ -203,7 +210,7 @@ describe('a lab gateway', () => {
     loaded = true;
     gateways.update();
     gateways.update();
-    expect(ran).toEqual(['go rc']);
+    expect(ran).toEqual(['go rc', 'rc setup']);
     expect(gateways.on).toBe('rc-stand');
     expect(deps.forgetPending).toHaveBeenCalledOnce();
     expect(store.get(SEEN_KEY)).toBe('["rc"]'); // its notice was said before the reload

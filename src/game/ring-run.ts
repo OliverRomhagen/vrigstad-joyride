@@ -8,10 +8,10 @@ import { RecordOrder, type RecordsStore } from './records-store';
 import {
   CourseEvent,
   type CourseState,
-  newCourseState,
-  type RingCourse,
   gateAt,
   gateCount,
+  newCourseState,
+  type RingCourse,
   type RingPoint,
   restartCourse,
   stepCourse,

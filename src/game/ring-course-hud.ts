@@ -317,7 +317,6 @@ export class RingCourseHud {
   }
 }
 
-
 /**
  * A course's run as the HUD draws it: the ring or gate you're at, and the lap on a course with laps. `groundAt` gives
  * a ring's height. Its events are said with ringHeard.
@@ -427,7 +426,8 @@ function roundLines(r: Readonly<RoundResult>, w: TimeWords) {
 export function deliveryHeard(hud: RingCourseHud, run: DeliveryRun, event: RoundEvent, drop: number, nowS: number) {
   const { round } = run,
     d = round.drops[drop];
-  if (event === RoundEvent.STARTED) hud.started(`${round.name} started: ${round.drops.length} parcels against the clock`);
+  if (event === RoundEvent.STARTED)
+    hud.started(`${round.name} started: ${round.drops.length} parcels against the clock`);
   else if (event === RoundEvent.DELIVERED && d) hud.say(`Delivered to ${d.to}`);
   else if (event === RoundEvent.BROKE) hud.say('The parcel broke: a new one waits by Lillebror');
   else if (event === RoundEvent.ENDED) hud.say(`${round.name}: round over`);
