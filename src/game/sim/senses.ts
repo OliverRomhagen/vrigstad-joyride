@@ -26,15 +26,51 @@ export interface SenseSpec {
   hearScale: number;
   /** how long it keeps the last known position after losing you (s) */
   memoryS: number;
+  /** its eyes over what it stands on (m): a person's, a cat's, a police car's driver's over its wheels */
+  eyeHeightM: number;
+  /** its line of sight starts this far out, past its own body (m): a person's capsule, a police car's bonnet */
+  clearM: number;
 }
 
 // First guesses from the plan's table, for systems-designer to own. The police keep where they last saw you for as long
 // as it takes to lose them (EVADE_S).
 export const SENSES: Readonly<Record<SenseKind, Readonly<SenseSpec>>> = {
-  [SenseKind.PEDESTRIAN]: { sightM: 35, sightHalfAngleRad: 1.2, nearSenseM: 8, hearScale: 1, memoryS: 10 },
-  [SenseKind.CAT]: { sightM: 12, sightHalfAngleRad: 1.6, nearSenseM: 5, hearScale: 1.5, memoryS: 3 },
-  [SenseKind.YARD_DOG]: { sightM: 40, sightHalfAngleRad: 1.6, nearSenseM: 10, hearScale: 2, memoryS: 30 },
-  [SenseKind.POLICE]: { sightM: 120, sightHalfAngleRad: 0.9, nearSenseM: 15, hearScale: 1, memoryS: EVADE_S },
+  [SenseKind.PEDESTRIAN]: {
+    sightM: 35,
+    sightHalfAngleRad: 1.2,
+    nearSenseM: 8,
+    hearScale: 1,
+    memoryS: 10,
+    eyeHeightM: 1.6,
+    clearM: 0.4, // past PERSON_RADIUS_M's capsule (car-body.ts)
+  },
+  [SenseKind.CAT]: {
+    sightM: 12,
+    sightHalfAngleRad: 1.6,
+    nearSenseM: 5,
+    hearScale: 1.5,
+    memoryS: 3,
+    eyeHeightM: 0.25,
+    clearM: 0.2,
+  },
+  [SenseKind.YARD_DOG]: {
+    sightM: 40,
+    sightHalfAngleRad: 1.6,
+    nearSenseM: 10,
+    hearScale: 2,
+    memoryS: 30,
+    eyeHeightM: 0.5,
+    clearM: 0.4,
+  },
+  [SenseKind.POLICE]: {
+    sightM: 120,
+    sightHalfAngleRad: 0.9,
+    nearSenseM: 15,
+    hearScale: 1,
+    memoryS: EVADE_S,
+    eyeHeightM: 1.3,
+    clearM: 3, // half an xc70's length, rounded up
+  },
 };
 
 /**
@@ -64,6 +100,16 @@ export interface Eye {
 }
 
 export const newEye = (): Eye => ({ x: 0, y: 0, z: 0, h: 0, clearM: 0 });
+
+/** Writes into `out` the eye of a `spec` kind at (x, z), facing `h`, standing on what is `baseY` high (m). */
+export function fillEye(out: Eye, spec: Readonly<SenseSpec>, x: number, z: number, h: number, baseY: number): Eye {
+  out.x = x;
+  out.y = baseY + spec.eyeHeightM;
+  out.z = z;
+  out.h = h;
+  out.clearM = spec.clearM;
+  return out;
+}
 
 /** How a target stands, which sets the points it is looked at in (`SIGHT_POINTS`). */
 export const SightPose = { STANDING: 'standing', IN_CAR: 'in-car' } as const;
@@ -252,6 +298,20 @@ export class Noises {
   /** The newest noise's serial, 0 before any: a listener that read the buffer has heard up to it. */
   get newestSerial(): number {
     return this.lastSerial;
+  }
+
+  /** The live noise at `i`, 0 … count − 1, in no set order: for drawing them (the debug view). */
+  // called through SenseDebugDeps' Pick<Noises, …> (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  at(i: number): Readonly<Noise> {
+    return this.slots[i]!;
+  }
+
+  /** The buffer's time (s), for how old a noise is. */
+  // called through SenseDebugDeps' Pick<Noises, …> (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  get timeS(): number {
+    return this.nowS;
   }
 
   /**

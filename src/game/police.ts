@@ -319,6 +319,13 @@ export class Wanted {
     return true;
   }
 
+  /** What police car `c` perceives of you, once it has eyes (with `sight`): for the debug view. */
+  // called through SenseDebugDeps' Pick<Wanted, 'eyesFor'> (sense-debug.ts), which fallow doesn't follow
+  // fallow-ignore-next-line unused-class-member
+  eyesFor(c: PoliceCar): Readonly<PoliceEyes> | undefined {
+    return this.eyesByCar.get(c);
+  }
+
   /** Every police car learns where you are now (a star was set). */
   private tellWhere(T: Point) {
     this.callIn = false;

@@ -8,9 +8,11 @@
 import type { CarBody } from './car-body';
 import { newSegmentHit, type PhysicsWorld } from './physics-world';
 import { recognitionK } from './raggar';
+import type { SightRays } from './sense-debug';
 import {
   type ClearLine,
   type Eye,
+  fillEye,
   litShare,
   NoiseSource,
   type Noises,
@@ -207,38 +209,33 @@ export function stepPoliceEyes(
   stepMemory(eyes.mem, dt, POLICE);
 }
 
-// The line of sight through the physics world: from the car's driver to you, as the shots find what they hit
-/** the driver's eyes above the car's wheels (m) */
-const EYE_HEIGHT_M = 1.3;
-/** the ray starts this far out, past the police car's own body (m): half an xc70's length, rounded up */
-const OWN_CAR_CLEAR_M = 3;
-
 /** Writes the eye of the driver of police car `car` into `out`: `groundY` is the road or terrain under it (m). */
-export function fillPoliceEye(out: Eye, car: { x: number; z: number; h: number; air?: number }, groundY: number): Eye {
-  out.x = car.x;
-  out.y = groundY + (car.air ?? 0) + EYE_HEIGHT_M;
-  out.z = car.z;
-  out.h = car.h;
-  out.clearM = OWN_CAR_CLEAR_M;
-  return out;
-}
+export const fillPoliceEye = (out: Eye, car: { x: number; z: number; h: number; air?: number }, groundY: number): Eye =>
+  fillEye(out, POLICE, car.x, car.z, car.h, groundY + (car.air ?? 0));
 
 /**
  * A line-of-sight test through the physics world, for `visibleShare`: a house, a roof, a hedge, a board fence, a parked
  * car, a person or a hill hides you (PhysicsWorld.sightBlocked for what only sight meets). `physics` is read on each
  * cast, so the test works once the physics world has loaded, and counts the line as clear until then. `lookedAt` is the
- * car the line looks at, if any (the one you drive): it is what is seen, not cover.
+ * car the line looks at, if any (the one you drive): it is what is seen, not cover. While `rays` gives a log
+ * (`?debug=senses`), each cast is written to it with where it was stopped.
  */
 export function physicsClearLine(
   physics: () => Pick<PhysicsWorld, 'castSegment' | 'sightBlocked'> | null,
   lookedAt: () => CarBody | null,
+  rays: () => Pick<SightRays, 'record'> | null = () => null,
 ): ClearLine {
   const hit = newSegmentHit();
   return (ax, ay, az, bx, by, bz) => {
     const world = physics();
     if (!world) return true;
-    return (
-      !world.castSegment(ax, ay, az, bx, by, bz, lookedAt(), hit) && !world.sightBlocked(ax, ay, az, bx, by, bz, hit)
-    );
+    const clear =
+      !world.castSegment(ax, ay, az, bx, by, bz, lookedAt(), hit) && !world.sightBlocked(ax, ay, az, bx, by, bz, hit);
+    const log = rays();
+    if (log) {
+      if (clear) log.record(ax, ay, az, bx, by, bz, true, bx, by, bz);
+      else log.record(ax, ay, az, bx, by, bz, false, hit.x, hit.y, hit.z);
+    }
+    return clear;
   };
 }

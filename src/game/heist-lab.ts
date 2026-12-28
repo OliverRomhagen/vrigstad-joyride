@@ -114,7 +114,7 @@ interface Patrol {
 
 /** What the HUD shows over a police car of the heist: its suspicion, "?" filling, "!" once it is sure. */
 export interface HeistMarker {
-  readonly car: Pick<Car, 'x' | 'z'>;
+  readonly car: Pick<Car, 'x' | 'z' | 'h' | 'air'>;
   readonly mode: PoliceMode;
   readonly suspicion: number;
 }
