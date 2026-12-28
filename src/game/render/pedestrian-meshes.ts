@@ -34,7 +34,7 @@ const _crowdPose: CrowdPose = {
 type Ground = { x: number; z: number; now: number; before: number };
 
 /** A person's model, as personParts in render/models.ts builds it: legs apart, so they swing, and a fighter's arms too. */
-export type PersonMesh = THREE.Object3D & { legs: THREE.Object3D[]; arms?: THREE.Object3D[] };
+export type PersonMesh = THREE.Object3D & { legs: THREE.Object3D[]; arms?: THREE.Object3D[]; hands?: THREE.Object3D[] };
 
 /** Writes where to draw person `n` into `out`: between where they were before the last step and where they are. */
 export type NpcPose = (n: Npc, out: Pose) => void;

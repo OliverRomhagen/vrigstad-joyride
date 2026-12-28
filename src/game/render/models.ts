@@ -12,7 +12,16 @@ import { extrude } from './extrude';
 import { INK_FLAG } from './ink-flag';
 import { lookBody } from './look-body';
 import { METALLIC_FINISH, setFlakes } from './paint-flakes';
-import { BOX_PERSON, BodyPartName, type BodyPlan, type Paint, paintedBoxes, partOf } from './person-body';
+import {
+  atElbow,
+  BOX_PERSON,
+  BodyPartName,
+  type BodyPlan,
+  ELBOW_M,
+  type Paint,
+  paintedBoxes,
+  partOf,
+} from './person-body';
 
 /** One part of a model: a geometry and its sRGB colour; the colour attribute is left out when the parts have none. */
 type Part = [geometry: THREE.BufferGeometry, colour?: string];
@@ -26,8 +35,52 @@ type Profile = {
   len: number;
   extra?: (c: string) => BoxPart[];
 };
-/** A person's mesh: the legs (and the player's arms) swing as they walk. */
-export type Person = THREE.Group & { body: THREE.Mesh; legs: THREE.Mesh[]; blob: THREE.Mesh; arms?: THREE.Mesh[] };
+/**
+ * A person's mesh: the legs (and the player's arms) swing as they walk. Each arm's forearm (person-body.ts's atElbow) bends
+ * at its elbow, and carries a hand: a frame that is the arm's own while the elbow is straight, so what is held in it is
+ * placed down the arm from the shoulder, in the arm's units, and goes with the hand when the elbow bends.
+ */
+export type Person = THREE.Group & {
+  body: THREE.Mesh;
+  legs: THREE.Mesh[];
+  blob: THREE.Mesh;
+  arms?: THREE.Mesh[];
+  forearms?: THREE.Mesh[];
+  hands?: THREE.Object3D[];
+};
+
+/** An arm's two geometries, its upper arm's and its forearm's, from its boxes at its shoulder (person-body.ts's atElbow). */
+export function armGeometry(arm: readonly BoxPart[]): [upper: THREE.BufferGeometry, forearm: THREE.BufferGeometry] {
+  const { upper, forearm } = atElbow(arm);
+  return [boxGeo(upper), boxGeo(forearm)];
+}
+
+/** Gives `g` its two arms of `geometry`, left then right, swinging from `pivots` (m), with their forearms and hands. */
+export function addArms(
+  g: Person,
+  [upper, lower]: readonly [THREE.BufferGeometry, THREE.BufferGeometry],
+  pivots: readonly (readonly [x: number, y: number, z: number])[],
+  castsShadow: boolean,
+) {
+  g.arms = [];
+  g.forearms = [];
+  g.hands = [];
+  for (const pivot of pivots) {
+    const arm = new THREE.Mesh(upper, paintMat),
+      forearm = new THREE.Mesh(lower, paintMat),
+      hand = new THREE.Object3D();
+    arm.position.set(...pivot);
+    forearm.position.y = -ELBOW_M;
+    hand.position.y = ELBOW_M; // back up to the shoulder: the arm's own frame, while the elbow is straight
+    arm.castShadow = forearm.castShadow = castsShadow;
+    forearm.add(hand);
+    arm.add(forearm);
+    g.add(arm);
+    g.arms.push(arm);
+    g.forearms.push(forearm);
+    g.hands.push(hand);
+  }
+}
 
 // soft round shadow under cars, people and trees, so nothing looks pasted onto the ground; drawn on first use, not as
 // this file loads (#2575), so a module reaching it in Node needs no DOM
@@ -373,6 +426,13 @@ export const cached = (key: string, make: () => THREE.BufferGeometry) => {
   geoCache[key] ||= make();
   return geoCache[key];
 };
+// an arm's two geometries, kept under `key` as cached keeps one
+const cachedArm = (key: string, make: () => [THREE.BufferGeometry, THREE.BufferGeometry]) => {
+  const upper = key + ':upper',
+    forearm = key + ':forearm';
+  if (!geoCache[upper] || !geoCache[forearm]) [geoCache[upper], geoCache[forearm]] = make();
+  return [geoCache[upper], geoCache[forearm]] as const;
+};
 // the paints cars come in and the ones on his list: their stand-in bodies are shared through geoCache. A colour mixed to order
 // (#1044) gets a body of its own, which its car disposes when it changes colour or goes (CarMeshes): a drag across the colour
 // wheel tries on a new colour every frame, and caching each one would keep them all
@@ -447,16 +507,13 @@ export function personParts(shirt: string, pants: string, hair?: string | null, 
   g.legs = [l, r];
   g.blob = blob(g, PERSON_BLOB_M, PERSON_BLOB_M);
   g.userData[INK_FLAG] = true; // inked in the toon style, like the cars and houses
-  if (arms) {
-    const ag = cached('arm' + shirt, () => boxGeo(paintedBoxes([armParts[0]], paint)));
-    g.arms = armParts.map(part => {
-      const a = new THREE.Mesh(ag, paintMat);
-      a.position.set(...part.pivot);
-      a.castShadow = castsShadow;
-      g.add(a);
-      return a;
-    });
-  }
+  if (arms)
+    addArms(
+      g,
+      cachedArm('arm' + shirt, () => armGeometry(paintedBoxes([armParts[0]], paint))),
+      armParts.map(part => part.pivot),
+      castsShadow,
+    );
   return g;
 }
 
@@ -473,8 +530,11 @@ export function dressPerson(p: Person, look: Appearance, face: boolean) {
   const leg = cached(key + ':leg', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_LEG)], paint)));
   for (const l of p.legs) l.geometry = leg;
   if (p.arms) {
-    const arm = cached(key + ':arm', () => boxGeo(paintedBoxes([partOf(plan, BodyPartName.LEFT_ARM)], paint)));
-    for (const a of p.arms) a.geometry = arm;
+    const [upper, forearm] = cachedArm(key + ':arm', () =>
+      armGeometry(paintedBoxes([partOf(plan, BodyPartName.LEFT_ARM)], paint)),
+    );
+    for (const a of p.arms) a.geometry = upper;
+    for (const f of p.forearms ?? []) f.geometry = forearm;
   }
   // the build's width: the body and legs are drawn wider or narrower, and the arms move out with them but keep their own
   // size, so a gun in a hand is never stretched or sheared
