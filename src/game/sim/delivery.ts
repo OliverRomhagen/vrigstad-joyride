@@ -21,7 +21,10 @@ export const BREAK_MS = 2.2;
 /** m over a surface that the parcel counts as touching it */
 const TOUCH_M = 0.05;
 
-/** One drop: where it is, how big its mark, a counter's or a table's height, and what is delivered there to whom. */
+/**
+ * One drop: where it is, how big its mark, a counter's or a table's height, and where it goes. What each parcel is, and
+ * what people say as it arrives, waits for the writer's lines (#2528)
+ */
 export interface Drop {
   x: number;
   z: number;
@@ -31,8 +34,6 @@ export interface Drop {
   upM?: number;
   /** m across its drawn mark from its middle, where the surface is smaller than what counts: a table's top; else radiusM */
   markM?: number;
-  /** what the parcel is, as the plate says it: "Korv med bröd" */
-  parcel: string;
   /** where it goes, as the plate says it: "the café tables" */
   to: string;
 }
@@ -180,8 +181,8 @@ export const KIOSK_ROUND: DeliveryRound = {
   parTimeS: 90,
   drops: [
     // a café table's top is 0.85 m up, 1 m square (table() in render/landmark-parts.ts)
-    { x: -44.5, z: 75.2, radiusM: 1.2, upM: 0.85, markM: 0.45, parcel: 'Korv med bröd', to: 'the café tables' },
-    { x: -16.6, z: 53.3, radiusM: 0.8, upM: 1.1, markM: 0.4, parcel: 'En trisslott', to: 'the kiosk counter' },
-    { x: 49.4, z: 52.3, radiusM: 1.5, parcel: 'Paket till brorsan', to: 'the supermarket roof' },
+    { x: -44.5, z: 75.2, radiusM: 1.2, upM: 0.85, markM: 0.45, to: 'the café tables' },
+    { x: -16.6, z: 53.3, radiusM: 0.8, upM: 1.1, markM: 0.4, to: 'the kiosk counter' },
+    { x: 49.4, z: 52.3, radiusM: 1.5, to: 'the supermarket roof' },
   ],
 };

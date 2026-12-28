@@ -23,8 +23,8 @@ const round: DeliveryRound = {
   pickup: { x: 0, z: 0 },
   parTimeS: 60,
   drops: [
-    { x: 20, z: 0, radiusM: 1, upM: 0.8, parcel: 'Korv', to: 'the table' },
-    { x: 110, z: 0, radiusM: 1.5, parcel: 'Paket', to: 'the roof' },
+    { x: 20, z: 0, radiusM: 1, upM: 0.8, to: 'the table' },
+    { x: 110, z: 0, radiusM: 1.5, to: 'the roof' },
   ],
 };
 // a helicopter hovering with its parcel's bottom `over` m over the ground at (x, z), sinking at `sink` m/s
@@ -105,7 +105,7 @@ describe('a delivery round', () => {
   });
 
   it("sets a table's parcel on the table even under a roof", () => {
-    const covered = { x: 120, z: 0, radiusM: 1, upM: 1.1, parcel: 'Lott', to: 'the counter' };
+    const covered = { x: 120, z: 0, radiusM: 1, upM: 1.1, to: 'the counter' };
     expect(dropSurfaceY(covered, world)).toBe(1.1);
     expect(dropSurfaceY(round.drops[1]!, world)).toBe(3);
   });
