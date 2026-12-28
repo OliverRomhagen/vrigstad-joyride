@@ -4,7 +4,7 @@ import { BuildingIndex } from '#world/buildings';
 import { ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { FURNITURE } from '#world/furniture/definitions';
 import { type FurniturePlacement, lampEmitters } from '#world/furniture/placement';
-import { COURT_FENCE, RAIL_GAPS, tallasenFurniture } from '#world/furniture/tallasen';
+import { COURT_FENCE, COURT_GATE, RAIL_GAPS, tallasenFurniture } from '#world/furniture/tallasen';
 import { CLUB_BOOTH, CLUB_DECK, CLUB_GATE, landmarkPoint, withLandmarks } from '#world/landmarks';
 import { segmentDistance } from '#world/polygon';
 import {
@@ -107,6 +107,30 @@ describe('tallasenFurniture', () => {
     // the way in: one panel fewer in the south side than in the north
     const panelsIn = (side: string) => fence.filter(p => p.id.includes(`court-${side}-`)).length;
     expect(panelsIn('south')).toBe(panelsIn('north') - 1);
+  });
+
+  it('closes the tennis court all round but for its gate', () => {
+    const { u, v } = COURT_FENCE;
+    const fence = items
+      .filter(p => p.kind === 'court-fence' && p.modelId === FURNITURE['court-fence'].modelId)
+      .map(p => inFrame(TENNIS_COURT, p));
+    const covered = (pu: number, pv: number) =>
+      fence.some(f =>
+        Math.abs(Math.abs(f.u) - u) < 0.01
+          ? Math.abs(pu - f.u) < 0.01 && Math.abs(pv - f.v) <= 1.501
+          : Math.abs(pv - f.v) < 0.01 && Math.abs(pu - f.u) <= 1.501,
+      );
+    const isOpen = (s: number) => COURT_GATE.some(([a, b]) => s > a && s < b);
+    expect(COURT_GATE.length).toBeGreaterThan(0);
+    // every point of a gate is open and every point outside one closed, so a gate whose edges miss the joins fails
+    for (let s = -u + 0.25; s < u; s += 0.5) {
+      expect(covered(s, v), `south at ${s}`).toBe(!isOpen(s));
+      expect(covered(s, -v), `north at ${s}`).toBe(true);
+    }
+    for (let s = -v + 0.25; s < v; s += 0.5) {
+      expect(covered(-u, s), `west at ${s}`).toBe(true);
+      expect(covered(u, s), `east at ${s}`).toBe(true);
+    }
   });
 
   it('leaves the entrance on Industrigatan open in the chain-link, and lines the path with lit lamps and benches', () => {

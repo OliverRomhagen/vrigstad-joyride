@@ -67,8 +67,8 @@ const BOARDS = {
 const STREET_FENCE_U = [-40.5, 58.5] as const;
 /** the tennis court's fence: a whole number of panels each way, inside the court's frame (m) */
 export const COURT_FENCE = { u: 18, v: 18 } as const;
-/** the way in to the tennis court, in its south side, east of the middle: its ends on the panels' joins */
-const COURT_GATE = [[3, 6]] as const;
+/** the way in to the tennis court, in its south side, east of the middle: its ends on the panels' joins (m) */
+export const COURT_GATE = [[3, 6]] as const;
 
 /** Everything that stands there, or nothing in a world without the A-plan. */
 export function tallasenFurniture(data: Pick<WorldData, 'l'>): FurniturePlacement[] {
