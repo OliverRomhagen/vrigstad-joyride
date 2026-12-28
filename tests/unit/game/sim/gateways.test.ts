@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { BACK_KNOCK_AT } from '#game/kiosk-back-hatch';
 import { HOME } from '#game/player';
+import { standFor } from '#game/rc-lab';
 import {
   GATEWAY_BACK_M,
   GATEWAY_REACH_M,
@@ -16,6 +18,9 @@ import {
 } from '#game/sim/gateways';
 import { GALLERY_REACH_M, GALLERY_SPOT, offRange } from '#game/sim/shooting-gallery';
 import { LAB_EXPERIMENTS } from '#lab/flags';
+import { GRILL_KIOSK, landmarkPoint } from '#world/landmarks';
+import { pointInPolygon } from '#world/polygon';
+import { TORGET_GROUND } from '#world/torget-ground';
 
 /** how near an RC toy E takes it (m): REACH_M in src/game/rc-lab.ts */
 const RC_TOY_REACH_M = 2.2;
@@ -48,12 +53,41 @@ describe('the gateways', () => {
 });
 
 describe('where the gateways stand', () => {
-  it('puts Lillebror by the car park, out of the way of Start and of the RC toys’ reach, so E at him is his', () => {
+  it('puts Lillebror behind Torggrillen, out of the way of Start, the back hatch and the RC toys’ reach, so E at him is his', () => {
     const toys = RC_STAND_SPOT,
       s = rcStandSite();
     expect(s).toMatchObject(RC_HOST_AT);
-    expect(Math.hypot(s.x - toys.x, s.z - toys.z)).toBeGreaterThan(RC_TOY_REACH_M);
+    expect(Math.hypot(s.x - toys.x, s.z - toys.z)).toBeGreaterThan(RC_TOY_REACH_M + GATEWAY_REACH_M);
+    expect(Math.hypot(s.x - BACK_KNOCK_AT.x, s.z - BACK_KNOCK_AT.z)).toBeGreaterThan(GATEWAY_REACH_M + 1.5); // KNOCK_M
     expect(Math.hypot(s.x - HOME.x, s.z - HOME.z)).toBeGreaterThan(15); // not beside where every player starts
+  });
+
+  it('stands the RC toys and their player on Torget’s ground in from the quay, a room’s first four sets too, clear of Torggrillen', () => {
+    const { setts, yard } = TORGET_GROUND,
+      { u0, u1, v0, v1 } = GRILL_KIOSK.masses.hall,
+      grill = [
+        [u0, v0],
+        [u1, v0],
+        [u1, v1],
+        [u0, v1],
+      ].flatMap(([u, v]) => {
+        const c = landmarkPoint(GRILL_KIOSK, u, v);
+        return [c.x, c.z];
+      });
+    for (let seat = 0; seat < 4; seat++)
+      for (const [right, ahead] of [
+        [0, 0],
+        [1.6, 0],
+        [3.2, 0],
+        [1.6, -1.5],
+      ]) {
+        // the car, the plane, the helicopter and you, behind the plane
+        const { x, z } = standFor(RC_STAND_SPOT, RC_STAND_SPOT.h, seat),
+          [sin, cos] = [Math.sin(RC_STAND_SPOT.h), Math.cos(RC_STAND_SPOT.h)],
+          at = [x + cos * right + sin * ahead, z + sin * right - cos * ahead] as const;
+        expect(pointInPolygon([...setts], ...at) || pointInPolygon([...yard], ...at)).toBe(true);
+        expect(pointInPolygon(grill, ...at)).toBe(false);
+      }
   });
 
   it('puts Hagabanan’s gateway to the right of the straight and a little behind its start', () => {

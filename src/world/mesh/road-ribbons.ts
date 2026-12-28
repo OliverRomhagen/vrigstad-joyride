@@ -122,7 +122,7 @@ export class RoadRibbons {
     const surfaceByRoad = lines.map(r => surfaceOf(r));
     const roadsByNode = new Map<string, number[]>();
     lines.forEach((r, ri) => {
-      if (skip?.(ri)) return;
+      if (r.laid || skip?.(ri)) return;
       for (const p of r.p) {
         const k = nodeKey(p);
         const list = roadsByNode.get(k);
@@ -168,7 +168,7 @@ export class RoadRibbons {
     };
     const mixed = new THREE.Color();
     lines.forEach((r, ri) => {
-      if (skip?.(ri)) return;
+      if (r.laid || skip?.(ri)) return;
       const out = positions[r.c],
         surface = surfaceByRoad[ri],
         own = this.linear(surface),

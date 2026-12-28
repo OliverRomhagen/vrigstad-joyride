@@ -299,8 +299,9 @@ export function classifyStreetscape(
     const use = r.s ?? RoadUse.NONE;
     const carriageway = road.c <= RoadClass.SERVICE && use !== RoadUse.SIDEWALK && use !== RoadUse.CROSSING;
     const out: StreetSides = { profile: Profile.OUTSKIRTS, left: blank(), right: blank(), streetTrees: false };
-    // a bridge carries its own walkways and edge beams (#238): no pavement, parking or trees on a deck
-    if (!carriageway || r.br) return out;
+    // a bridge carries its own walkways and edge beams (#238): no pavement, parking or trees on a deck, nor on a square's
+    // laid ground
+    if (!carriageway || r.br || r.laid) return out;
 
     const f = frontage(road, centres);
     const override = r.i !== undefined ? overrides[r.i] : undefined;

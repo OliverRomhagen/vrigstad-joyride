@@ -12,6 +12,8 @@ export interface RoadLine {
   sf?: Surface;
   /** one-way for vehicles, walkers go both ways; absent when vehicles do too */
   ow?: OneWay;
+  /** drawn as laid ground, not as a ribbon (Road.laid) */
+  laid?: true;
 }
 
 export interface NearestRoad {
@@ -43,6 +45,7 @@ export const SOFTNESS: Readonly<Record<Surface, number>> = {
   [Surface.ASPHALT]: 0,
   [Surface.CONCRETE]: 0,
   [Surface.PAVING]: 1,
+  [Surface.SETTS]: 1,
   [Surface.GRAVEL]: 2,
   [Surface.UNPAVED]: 3,
   [Surface.GRASS]: 3,
@@ -93,6 +96,7 @@ export class RoadNetwork {
       const line: RoadLine = { p, c: r.c, n: r.n };
       if (r.sf) line.sf = r.sf;
       if (r.ow) line.ow = r.ow;
+      if (r.laid) line.laid = true;
       return line;
     });
 
@@ -215,6 +219,7 @@ export class RoadNetwork {
     if (list) {
       for (let i = 0; i < list.length; i += 5) {
         const road = this.lines[list[i + 4]];
+        if (road.laid) continue; // no ribbon: the ground laid there has its own height (StreetscapeIndex)
         const d = segmentDistance(x, z, list[i], list[i + 1], list[i + 2], list[i + 3]) - ROAD_WIDTH_M[road.c] / 2;
         if (d < 1) lift = Math.max(lift, ribbonLiftM(road) * Math.min(1, 1 - d));
       }
