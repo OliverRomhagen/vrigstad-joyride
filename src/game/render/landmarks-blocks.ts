@@ -19,7 +19,18 @@ import {
 } from '#world/landmarks';
 import { HOUSE_WHITE } from './house-meshes';
 import type { LandmarkModel, MassLook, Paint, PaneLook } from './landmark-kit';
-import { gateIn, groundBy, outBy, RUST, roofLights, SHEET_BLACK, spread, stacks } from './landmark-parts';
+import {
+  gateIn,
+  groundBy,
+  Heading,
+  outBy,
+  picnicTable,
+  RUST,
+  roofLights,
+  SHEET_BLACK,
+  spread,
+  stacks,
+} from './landmark-parts';
 import type { Corner } from './shell-face';
 
 const { NORTH, SOUTH, WEST, EAST } = WallSide;
@@ -139,17 +150,6 @@ export function careHomeWest(m: LandmarkModel) {
   m.chimney(wing, 8.75, 12, 0.9, 0.7, '#6f5a50');
 }
 
-/** A picnic table along v with its two benches. */
-function picnicTable(m: LandmarkModel, u: number, v: number) {
-  const y = m.ground(u, v) + 0.03;
-  m.box(WOOD_GREY, u - 0.38, u + 0.38, y + 0.7, y + 0.76, v - 0.9, v + 0.9);
-  for (const e of [-1, 1]) {
-    m.box(WOOD_GREY, u + e * 0.68 - 0.13, u + e * 0.68 + 0.13, y + 0.42, y + 0.47, v - 0.9, v + 0.9);
-    m.beam(WOOD_GREY, [u - 0.7, y - 0.1, v + e * 0.6], [u + 0.25, y + 0.72, v + e * 0.6], 0.09);
-    m.beam(WOOD_GREY, [u + 0.7, y - 0.1, v + e * 0.6], [u - 0.25, y + 0.72, v + e * 0.6], 0.09);
-  }
-}
-
 export function antiques(m: LandmarkModel) {
   const { front, hall, south, kitchen, lantern, store, shed } = ANTIQUES.masses,
     brick: MassLook = { wall: RED_BRICK, roof: SHEET_BLACK, trim: SHEET_BLACK, plinth: '#a3a29c', overhangM: 0.25 },
@@ -163,13 +163,13 @@ export function antiques(m: LandmarkModel) {
   m.window(w, 7, y + 0.85, 1.9, 1.5, { panes: [1, 1], frame: '#f4f3ee', frameM: 0.13, shop: true });
   m.window(w, 19.6, door, 0.45, 2.1, { panes: [1, 4], frame: '#5c4630', shop: true });
   m.door(w, 20.5, door, 1.1, '#8a6238', { frame: '#5c4630' });
-  const porch = (out: number, up: number): Corner[] => [
-    w.at(18.95, door + 2.35 + up, out),
-    w.at(20.2, door + 3.05 + up, out),
-    w.at(20.2, door + 3.05 + up, out),
-    w.at(21.45, door + 2.35 + up, out),
+  const porch: [Corner, Corner, Corner, Corner] = [
+    w.at(18.95, door + 2.42, 1.45),
+    w.at(20.2, door + 3.12, 1.45),
+    w.at(20.2, door + 3.12, 1.45),
+    w.at(21.45, door + 2.42, 1.45),
   ];
-  m.quad(HOUSE_WHITE, w.normal, ...(porch(1.45, 0) as [Corner, Corner, Corner, Corner]));
+  m.quad(HOUSE_WHITE, w.normal, ...porch);
   for (const [s, e] of [
     [18.85, -1],
     [21.55, 1],
@@ -183,7 +183,7 @@ export function antiques(m: LandmarkModel) {
     ];
     m.hull(HOUSE_WHITE, slope(0), slope(0.1), SHEET_BLACK);
   }
-  for (const { u, v } of ANTIQUES_TABLES) picnicTable(m, u, v);
+  for (const { u, v } of ANTIQUES_TABLES) picnicTable(m, u, v, Heading.V, WOOD_GREY);
   // the old factory: its windows high up, and gates towards the street
   const street = m.wall(hall, NORTH),
     h = m.base(hall);
@@ -351,7 +351,7 @@ export function planingWorks(m: LandmarkModel) {
     [0.9, 0.9],
     [-0.9, 0.9],
   ])
-    m.beam(STEEL, [cu + a, g - 0.2, cv + c], [cu + a, g + 7, cv + c], 0.14);
+    m.beam(STEEL, [cu + a, m.ground(cu + a, cv + c) - 0.2, cv + c], [cu + a, g + 7, cv + c], 0.14);
   pipe(m, STEEL, 0.34, [
     [60, m.base(north) + massRoofAt(north, 60, 9) - 0.2, 9],
     [60, top, 9.4],

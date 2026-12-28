@@ -10,13 +10,13 @@ import {
   GRILL_KIOSK,
   LANDMARKS,
   type LandmarkMass,
+  landmarkLamps,
   landmarkPoint,
   landmarkRoofAt,
   landmarkSolids,
   landmarkSteps,
   landmarksByBuilding,
   landmarkWaysIn,
-  lanternLamps,
   massRoofAt,
   RoofKind,
   SCHOOL,
@@ -149,10 +149,10 @@ describe('withoutBareLandmarks', () => {
   });
 });
 
-describe('lanternLamps', () => {
-  it("burn at each side of the church's portal, neither of them dead or flickering", () => {
-    const lamps = lanternLamps();
-    expect(new Set(lamps.map(l => l.id)).size).toBe(2);
+describe('landmarkLamps', () => {
+  it('burn at the church, the school and the foundry, none of them dead or flickering', () => {
+    const lamps = landmarkLamps();
+    expect(new Set(lamps.map(l => l.id)).size).toBe(2 + 4 + 3);
     for (const { x, z } of lamps) expect(newLamp(x, z).fault).toBe(LampFault.NONE);
   });
 });
@@ -186,21 +186,30 @@ describe('what stands beside the landmarks', () => {
     for (const { p, key } of fences)
       for (let k = 2; k < p.length; k += 2)
         for (const l of LANDMARKS)
-          for (const m of Object.values(l.masses))
-            for (const [u, v] of [
+          for (const m of Object.values(l.masses)) {
+            const corners = [
               [m.u0, m.v0],
               [m.u1, m.v0],
               [m.u1, m.v1],
               [m.u0, m.v1],
-            ]) {
-              const { x, z } = landmarkPoint(l, u, v);
-              if (segmentDistance(x, z, p[k - 2], p[k - 1], p[k], p[k + 1]) <= 2) close.push(`${key} at ${x}, ${z}`);
+            ].map(([u, v]) => landmarkPoint(l, u, v));
+            // points every half metre or less along each wall, not its corners alone
+            for (const [j, a] of corners.entries()) {
+              const b = corners[(j + 1) % 4],
+                steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2);
+              for (let i = 0; i < steps; i++) {
+                const x = a.x + ((b.x - a.x) * i) / steps,
+                  z = a.z + ((b.z - a.z) * i) / steps;
+                if (segmentDistance(x, z, p[k - 2], p[k - 1], p[k], p[k + 1]) <= 2) close.push(`${key} at ${x}, ${z}`);
+              }
             }
+          }
     expect(close).toEqual([]);
   });
 
   it("lays the foundry's lawn, with its trees on it", () => {
-    const [lawn] = world.l.slice(raw.l.length).filter(a => a.k === LandUse.PITCH), // the first of the landmarks' lawns
+    const grass = landmarkPoint(FOUNDRY, -6, 44),
+      lawn = world.l.slice(raw.l.length).find(a => a.k === LandUse.PITCH && pointInPolygon(a.p, grass.x, grass.z))!,
       trees = world.t ?? [];
     const on = trees.filter((x, i) => i % 2 === 0 && pointInPolygon(lawn.p, x, trees[i + 1]));
     expect(on).toHaveLength(FOUNDRY.trees?.length ? FOUNDRY.trees.length / 2 : 0);

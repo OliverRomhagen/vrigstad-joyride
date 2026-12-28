@@ -439,6 +439,18 @@ describe('drive', () => {
     expect(Math.abs(police.yr)).toBeGreaterThan(DRIVING.LAT_MAX_MS2 / police.v);
   });
 
+  it('lets the RC car turn far sharper than a road car, held to its own cap', () => {
+    const { cars } = fleet();
+    const toy = car('rc', 0, 800, 0, CarMode.PLAYER),
+      cap = toy.T.handling.latMaxMs2 ?? 0;
+    for (let t = 0; t < 1; t += DT) {
+      toy.v = 10; // hold the speed, so only the turn counts
+      cars.drive(toy, 0, 1, false, DT, true);
+    }
+    expect(Math.abs(toy.yr)).toBeGreaterThan((2 * DRIVING.LAT_MAX_MS2) / toy.v);
+    expect(Math.abs(toy.yr)).toBeLessThanOrEqual(cap / toy.v + 1e-9);
+  });
+
   it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
     const { cars } = fleet();
     const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
