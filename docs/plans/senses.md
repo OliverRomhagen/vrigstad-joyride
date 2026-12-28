@@ -211,6 +211,23 @@ As planned, but for these:
   yet: the per-step ray budget (Budget, above), labels, and the colour of a ray by what it hit. Over water, an area lies
   on the bed under the water's surface, so it is hidden there.
 
+## What the second PR built
+
+- **Deeds** (`sim/witnesses.ts`): eight slots; the same kind within 6 m and 2 s is one deed going on (a burst of shots,
+  a car through a group), asked again at most every 0.5 s. One deed gives at most one star, from the first call to get
+  through; the others' calls end with it.
+- **Who is asked**: the police in the chase first (one that plainly sees it calls at once), then the pedestrians who
+  could sense it, nearest first, at most 16 rays a deed. A pedestrian's ray passes through their own body, and nobody
+  sees anything before the physics world has loaded.
+- **Witness modes** live on the pedestrian (`Npc.witness`); the crowd stands them still facing what they look at, or
+  runs them from you, and keeps a caller from being removed. Nerve and the call's spread come from the witnesses' own
+  stream (seed 34). Nerve fails for 10% of a theft's witnesses, 30% of a knock-down's, 50% of a shot's: first guesses.
+- **The theft** asks once you sit in the car, as the car's own body would hide you from anyone across it before.
+- **The police see** under `witnesses` as under `heist`, so a call can send them to the deed's spot: a playtest of
+  witnesses is also one of police sight in the chase. Compare it with `?lab=heist`, which changes the chase alone.
+- **Not yet**: the heist's patrols as witnesses, traffic's drivers, a knock-down's victim as a witness, the shouts
+  checked by `writer`.
+
 ## PRs
 
 Three, each with its commits by concern (fewer, larger PRs):
@@ -222,8 +239,10 @@ Three, each with its commits by concern (fewer, larger PRs):
    seen; a sprint behind a house unheard, the same sprint in the open heard. Changes play only in `?lab=heist`.
 2. **`feat(npc): a crime costs a star only when someone sees or hears it`**: deeds, witnesses, the theft roll gone,
    knock-downs and shots through witnesses, viewsheds and witness labels in the debug view, `deed`, the test hook
-   fields, and a `witness` mode (a car behind a hedge and one in plain view at Torget, at midday) with its gateway. Lab
-   `witnesses` until a playtest says it's better.
+   fields. Lab `witnesses` until a playtest says it's better. No mode or gateway while it is a lab: a mode's name is
+   for good and a lab can be dropped (AGENTS.md), and witnesses are everywhere, not at one place. The PR's preview link
+   sets it up instead; the `witness` mode (a car behind a hedge and one in plain view at Torget, at midday) comes with
+   the graduation.
 3. **`feat(npc): a neighbour at her window phones the police`** (#1606), on PR 2's shape.
 
 ## Decided (2026-12-28)
