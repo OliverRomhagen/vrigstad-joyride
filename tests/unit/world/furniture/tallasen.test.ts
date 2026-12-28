@@ -104,6 +104,9 @@ describe('tallasenFurniture', () => {
       expect(court(p)).toBe(true);
     }
     expect(items.filter(p => p.kind === 'small-goal' || p.kind === 'football-goal').filter(court)).toEqual([]);
+    // the way in: one panel fewer in the south side than in the north
+    const panelsIn = (side: string) => fence.filter(p => p.id.includes(`court-${side}-`)).length;
+    expect(panelsIn('south')).toBe(panelsIn('north') - 1);
   });
 
   it('leaves the entrance on Industrigatan open in the chain-link, and lines the path with lit lamps and benches', () => {
