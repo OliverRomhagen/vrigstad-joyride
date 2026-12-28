@@ -61,12 +61,12 @@ describe('no two faces of a model lie flush in different colours', () => {
     const block: BoxPart = [0.1, 0.11, 0.1, 0, 0.445, 0, '#c9a24a'];
 
     it('ignores a slanted side that leaves the other face too soon to show', () => {
-      // 2 cm deep, its sides slanting in 2.5 cm over its 20 cm: under 1 mm apart for only 6.4 mm, 1.28 cm²
+      // 2 cm deep, its sides slanting in 2.5 cm over its 20 cm: under 0.8 mm apart for only 6.4 mm, 1.28 cm²
       const post: BoxPart = [0.1, 0.2, 0.02, 0, 0.5, 0, '#222222', { to: TaperTo.UP, tip: [0.5, 1] }];
       expect(flushFaces([block, post])).toEqual([]);
     });
 
-    it('finds the band of a slanted side under 1 mm off a flat face', () => {
+    it('finds the band of a slanted side under 0.8 mm off a flat face', () => {
       // a post leaning out 1 cm over its 20 cm, its side reaching the cap's for its top 1.6 cm: 9.6 cm², which the
       // plain box, 1 cm inside the cap's side, never comes near
       const post: BoxPart = [

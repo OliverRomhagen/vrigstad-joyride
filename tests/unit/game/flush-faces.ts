@@ -1,4 +1,4 @@
-import { type BoxPart, TaperTo } from '#game/box-part';
+import { type BoxPart, TAPER_AXIS } from '#game/box-part';
 
 // Two boxes whose faces lie in one plane, facing the same way, in different colours, flicker against each other where
 // they overlap (z-fighting): the depth buffer can't tell which is in front, so it picks one pixel by pixel, and the pick
@@ -8,7 +8,7 @@ import { type BoxPart, TaperTo } from '#game/box-part';
 // A tapered part (src/game/box-part.ts) is checked as render/models.ts's boxShape draws it: its tip face narrowed and
 // leaned, its sides slanting from the base to the tip. Each face is still flat, so seen along its axis it is a convex
 // four-sided shape, and its distance along that axis from another face changes evenly across it: the band where two
-// faces lie under 1 mm apart is that shape cut by two straight lines.
+// faces lie under 0.8 mm apart is that shape cut by two straight lines.
 
 /**
  * faces closer than this count as flush (m): half a millimetre already flickers past about 40 m. Between 0.5 mm and
@@ -27,15 +27,6 @@ const SHOWN_GRID = 15;
 type Vec = [number, number, number];
 /** a point seen along a face's axis: its two other coordinates, in x, y, z order */
 type Flat = [number, number];
-
-const TAPER_AXIS: Record<TaperTo, [axis: number, sign: number]> = {
-  [TaperTo.X_PLUS]: [0, 1],
-  [TaperTo.X_MINUS]: [0, -1],
-  [TaperTo.UP]: [1, 1],
-  [TaperTo.DOWN]: [1, -1],
-  [TaperTo.Z_PLUS]: [2, 1],
-  [TaperTo.Z_MINUS]: [2, -1],
-};
 
 /** A part's corner on the given sides (each −1 or 1, x y z), where boxShape puts it: on the tip, narrowed and leaned. */
 function corner(p: Readonly<BoxPart>, signs: readonly number[]): Vec {
