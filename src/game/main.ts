@@ -1623,7 +1623,7 @@ const gunLook = (weapon: WeaponId | null, build?: GunBuild) => { gunInHand = wea
 // with nothing in your hands Fire shoves and Aim kicks (#616), with the shovel Fire swings it (#341); the weapons hand
 // the presses over, and the swing runs on the crowd's steps (updateNpcs)
 let melee: Melee | null = null;
-if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee({ player, groundAt, collide: (o, r) => collide(o, r, roofs.under(groundAt(player.x, player.z) + player.y)), inventory: game.inventory, crowd, ragdolls, stagger: (n, dx, dz) => pickadoll.stagger(n, dx, dz), knockedDown: () => ragdolls.costStar(), get isDown() { return isDown(knockdown); }, holdPicture: s => loop.holdPicture(s), thud: (x, z, v) => impactSound.knockDown(x, z, v) }); pickadoll.ownedChanged(); }).catch(err => console.warn('Lab: melee failed', err));
+if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee({ player, groundAt, collide: (o, r) => collide(o, r, roofs.under(groundAt(player.x, player.z) + player.y)), inventory: game.inventory, crowd, ragdolls, stagger: (n, dx, dz) => pickadoll.stagger(n, dx, dz), knockedDown: () => ragdolls.costStar(), get isDown() { return isDown(knockdown) || rider.down; }, holdPicture: s => loop.holdPicture(s), thud: (x, z, v) => impactSound.knockDown(x, z, v) }); pickadoll.ownedChanged(); }).catch(err => console.warn('Lab: melee failed', err));
 
 // toyShotHits: your RC plane's shot through another player's plane (lab rc and multiplayer): counted, and their total rides your snapshots (net/toy-fights.ts); not once your own is shot down
 // the weapons' sounds (src/game/audio/weapon-sound.ts); an RC helicopter's missiles' motors are let go under the pause menu, where nothing steps them
