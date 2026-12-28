@@ -520,6 +520,7 @@ addEventListener('pointercancel', () => {
 });
 addEventListener('blur', () => {
   trigger = false;
+  keys.clear(); // a key let go in another window never sends its keyup here
 });
 addEventListener('mousemove', e => {
   if (document.pointerLockElement !== canvas) return;
