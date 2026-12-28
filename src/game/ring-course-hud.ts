@@ -424,6 +424,9 @@ function roundLines(r: Readonly<RoundResult>, w: TimeWords) {
   return finishLines({ ...r, clockS: r.totalS, penaltyS: 0, missed: 0, lapsS: [] }, w, 'parcel');
 }
 
+/** What a toast says when the parcel broke, for sighted players as for screen readers: the round's one penalty. */
+export const PARCEL_BROKE_LINE = 'The parcel broke: a new one waits by Lillebror';
+
 /** Says a delivery round's event on `hud`, at frame time `nowS` (s): `drop` the drop it was at (0-based). */
 export function deliveryHeard(hud: RingCourseHud, run: DeliveryRun, event: RoundEvent, drop: number, nowS: number) {
   const { round } = run,
@@ -431,7 +434,7 @@ export function deliveryHeard(hud: RingCourseHud, run: DeliveryRun, event: Round
   if (event === RoundEvent.STARTED)
     hud.started(`${round.name} started: ${round.drops.length} parcels against the clock`);
   else if (event === RoundEvent.DELIVERED && d) hud.say(`Delivered to ${d.to}`);
-  else if (event === RoundEvent.BROKE) hud.say('The parcel broke: a new one waits by Lillebror');
+  // a broken parcel is the toast's (PARCEL_BROKE_LINE), which is shown and read out both: said here too, it would be read twice
   else if (event === RoundEvent.ENDED) hud.say(`${round.name}: round over`);
   else if (event === RoundEvent.FINISHED && run.result) {
     const shown = roundLines(run.result, SHOWN),
