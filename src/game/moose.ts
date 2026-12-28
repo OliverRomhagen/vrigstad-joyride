@@ -1,5 +1,5 @@
 // Moose (älg) around Vrigstad (#33): a handful stream in near the lake and along the roads as the player moves, graze,
-// amble a little, and keep out of water, buildings and the carriageway. Plain data and rules, no three.js or DOM:
+// amble a little, and keep out of water, buildings, Skroten's yard and the carriageway. Plain data and rules, no three.js or DOM:
 // render/moose-mesh.ts draws them. All rolls come from the herd's own seeded stream, as the cats' and the yard dog's do.
 
 import { SLIDE_TURNS, slideProbe } from '#game/sim/slide-step';
@@ -61,6 +61,7 @@ export interface MooseDeps {
   nearestRoad(x: number, z: number, out?: NearestRoad): NearestRoad;
   collide(o: Point, r: number): boolean; // pushes o out of solids, the buildings included; true when it hit one
   nearHouse(x: number, z: number): boolean; // in the village (buildings only, not trees or fences): no moose spawn there
+  nearYard(x: number, z: number, withinM: number): boolean; // in Skroten's yard, or this close to its fence: no moose go there
   bounds: WorldBounds;
   coarse: boolean; // touch screen: fewer moose
   cars: readonly CarBody[];
@@ -91,6 +92,8 @@ const SHORE_PROBES = 8,
   SHORE_STEP_M = 3; // directions probed for water, and the step along each (m)
 export const ROAD_BAND_M = 12, // how near a road counts as roadside (m)
   ROAD_KEEP_M = 2.5; // how far off the carriageway edge to stay (m)
+export const YARD_KEEP_M = 2, // how far off Skroten's fence to stay, so its nose stays out of the open gate too (m)
+  YARD_SPAWN_KEEP_M = 20; // and how far off it to spawn (m)
 const BOUNDS_MARGIN_M = 10; // spawns stay at least this far inside the world's bounds (m)
 const TURN_RAD_S = 4; // how fast a moose turns (rad/s)
 const PHASE_RAD_PER_M = 1.6; // leg cycle per metre walked (rad)
@@ -291,10 +294,10 @@ export class MooseHerd {
     return -1;
   }
 
-  // dry, inside the bounds, clear of solids and off the carriageway: where a moose may stand
+  // dry, inside the bounds, out of Skroten, clear of solids and off the carriageway: where a moose may stand
   private canStand(x: number, z: number) {
     const g = this.g;
-    if (!insideBounds(g.bounds, x, z, 2) || g.inWater(x, z)) return false;
+    if (!insideBounds(g.bounds, x, z, 2) || g.inWater(x, z) || g.nearYard(x, z, YARD_KEEP_M)) return false;
     const near = g.nearestRoad(x, z, _near);
     if (near.ri >= 0 && near.d <= ROAD_KEEP_M) return false;
     _probe.x = x;
@@ -306,6 +309,7 @@ export class MooseHerd {
   private habitat(x: number, z: number) {
     const g = this.g;
     if (!insideBounds(g.bounds, x, z, BOUNDS_MARGIN_M) || g.inWater(x, z)) return false;
+    if (g.nearYard(x, z, YARD_SPAWN_KEEP_M)) return false;
     if (g.nearHouse(x, z)) return false; // in the village: moose turn up outside it, not on Torget
     const near = g.nearestRoad(x, z, _near);
     if (near.ri >= 0 && near.d <= ROAD_KEEP_M) return false;
