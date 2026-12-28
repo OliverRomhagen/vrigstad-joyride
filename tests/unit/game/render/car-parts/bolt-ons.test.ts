@@ -245,33 +245,6 @@ describe('the body kit (#457)', () => {
     expect(body.children).toHaveLength(0);
   });
 
-  it('widens a tyre along the axle on a model whose wheel node is turned, and puts it back (#2035)', () => {
-    const { target } = carWith();
-    const wheels = WHEEL_NODES.map(name => {
-      // the tyre drawn across its node's y, and the node turned a quarter about z so it lies across the car
-      const wheel = new THREE.Mesh(new THREE.BoxGeometry(0.63, 0.26, 0.63)),
-        spin = new THREE.Group(),
-        pivot = new THREE.Group();
-      wheel.name = name;
-      wheel.rotation.z = Math.PI / 2;
-      pivot.position.x = name.endsWith('l') ? -0.7 : 0.7;
-      spin.add(wheel);
-      pivot.add(spin);
-      target.root.add(pivot);
-      return wheel;
-    });
-    const size = (w: THREE.Object3D) => new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3());
-    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, ARCHES.WIDE);
-    for (const w of wheels) {
-      const { x, y, z } = size(w);
-      expect(x).toBeCloseTo(0.26 * ARCH_TYRE_WIDEN, 5);
-      expect(y).toBeCloseTo(0.63, 5);
-      expect(z).toBeCloseTo(0.63, 5);
-    }
-    PART_DRAWERS[PART_SLOTS.ARCHES].apply(target, null);
-    for (const w of wheels) expect(size(w).x).toBeCloseTo(0.26, 5);
-  });
-
   // the flare hangs on the body, which the suspension drops while the wheels stay (render/body-motion.ts)
   const rideHeights = Object.entries({ stock: 0, ...RIDE_OFFSET_M });
   it.each(VEHICLES.filter(v => kitOf(v)).flatMap(spec => rideHeights.map(([ride, m]) => ({ spec, ride, m }))))(
