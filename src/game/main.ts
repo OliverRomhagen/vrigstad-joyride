@@ -457,7 +457,7 @@ setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = gpu.maxAnisotropy;
 
-// the Rapier car's drive, in the shared world, once its code and the world have loaded (?lab=rapier-drive)
+// the Rapier car's drive, in the shared world, once that world has loaded
 let rapierDrive: RapierDrive | null = null;
 // the Rapier car's drive while the shared world runs: once that world has stopped after an error, the drive goes and
 // the car is back on drive(), rather than reading a body that never moves again
@@ -624,10 +624,10 @@ vehicleVisuals.countModels(loader.counter(LoadPartId.CAR_MODELS, CAR_MODELS_PART
 const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
 const carMeshes: CarMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
-// the Rapier car (?lab=rapier-drive): its chassis is a dynamic body in the shared world (rapier-drive.ts), and its model
+// the Rapier car: its chassis is a dynamic body in the shared world (rapier-drive.ts), and its model
 // is placed with the body's own pose, live, while the logical Car lags a step. The model's forward is the body's backward
-// (the body's +z is the car's forward, the model's −z): turned half a turn about y. Until its code has loaded and the
-// shared world is ready, the car runs on drive() as before
+// (the body's +z is the car's forward, the model's −z): turned half a turn about y. Until the shared world is ready, the
+// car runs on drive() as before
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const _q = new THREE.Quaternion();
 const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
@@ -1418,8 +1418,8 @@ if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')
     setReplaceable: (c, replaceable) => fleet.replaceWhenGone(c, replaceable), removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, rebuilt: (old, made) => { if (game.lastCar === old) game.lastCar = made; }, placeCar: c => placeCar(meshed(c)), placeAfterSteps: c => loop.placeAfterSteps(c), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast, menuTab: () => pause.tab }))   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
     .then(started => { net = started; }).catch(err => { friends?.stop(); console.warn('Lab: multiplayer failed', err); }); }
 
-// ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) in the shared world once both
-// have loaded; until then, and for traffic and police always, the car runs on drive() as before
+// the player's car drives with Rapier's vehicle (src/game/rapier-drive.ts) in the shared world once that world has
+// loaded; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 // pruneCars spares the village's cars in a room: they are shared, and taking one away here would park a new one only this window has (#1404)
 const loop: GameLoop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) standIn.drawWithoutOwn(draw, spot); else draw(); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, knockdown, get wandArmRad() { return colony.wand?.armRad ?? null; }, get swing() { return melee?.swing ?? null; }, get carried() { const h = game.inventory.held; return h !== null && !game.inCar && heldModel(h) ? h : null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
