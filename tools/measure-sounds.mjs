@@ -12,8 +12,12 @@
 // Needs Playwright's Chromium (pnpm exec playwright install chromium).
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { createServer } from 'vite';
-import { LOOP_SETTLE_S, parseArgs } from './measure-sounds-args.ts';
+import { createServer, runnerImport } from 'vite';
+
+// through Vite, as Node before 22.18 can't import a .ts file
+const {
+  module: { LOOP_SETTLE_S, parseArgs },
+} = await runnerImport(fileURLToPath(new URL('./measure-sounds-args.ts', import.meta.url)));
 
 const BANDS_HZ = [0, 150, 500, 2000, 6000];
 const LOOP_S = 1.2;
@@ -62,6 +66,7 @@ try {
       const { NoiseBank } = await import('/src/game/audio/noise.ts');
       const { SOUNDS } = await import('/src/game/sim/sounds/library.ts');
       const { rollTake, oneShotLengthS } = await import('/src/game/sim/sounds/play.ts');
+      const { BUS } = await import('/src/game/sim/sounds/patch.ts');
       const RATE = 48000;
       const dB = power => Math.round(100 * Math.log10(power)) / 10;
       // an in-place radix-2 FFT: the whole render at once, so the bands are the sound's, not a frame's
@@ -103,7 +108,7 @@ try {
         }
         // the variation held at its middle, so two runs measure the same take
         const take = rollTake(patch, () => 0.5);
-        const loopS = seconds ?? (patch.mix.bus === 'ambience' ? BED_S : LOOP_S);
+        const loopS = seconds ?? (patch.mix.bus === BUS.AMBIENCE ? BED_S : LOOP_S);
         const lengthS = patch.isLoop ? loopS : oneShotLengthS(take) + 0.1;
         const skipS = patch.isLoop ? LOOP_SETTLE_S : 0;
         const ctx = new OfflineAudioContext(1, Math.ceil(lengthS * RATE), RATE);
