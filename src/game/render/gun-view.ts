@@ -207,8 +207,9 @@ export class GunView {
   constructor(
     scene: THREE.Scene,
     private readonly lookOf: (weapon: WeaponId) => ViewLook | null,
-    // the row `weapon` fires from: your own build of it once the gun bench has fitted one, whose kick it is fitted at
-    private readonly rowOf: (weapon: WeaponId) => Weapon | undefined = weapon => WEAPONS.find(w => w.id === weapon),
+    // the row `weapon` fires from: your own build of it once the gun bench has fitted one, whose kick it is fitted at;
+    // undefined for its row in WEAPONS
+    private readonly rowOf: (weapon: WeaponId) => Weapon | undefined = () => undefined,
   ) {
     this.holder.visible = false;
     this.holder.scale.setScalar(VIEW_SCALE);
@@ -403,7 +404,7 @@ export class GunView {
     this.weapon = weapon;
     this.sight = null;
     this.fitAspect = Number.NaN; // the new gun is fitted on its first frame
-    const held = weapon ? this.rowOf(weapon) : undefined; // the fitted row: a build can kick harder than its gun
+    const held = weapon ? (this.rowOf(weapon) ?? WEAPONS.find(w => w.id === weapon)) : undefined; // the fitted row: a build can kick harder than its gun
     this.fitKickRad = held ? steadyKickOf(held) : 0;
     const shown = this.shown;
     if (!shown || !weapon) return;

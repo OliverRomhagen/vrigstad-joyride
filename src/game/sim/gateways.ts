@@ -4,6 +4,8 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
+import { CROUCH_KEY } from '#game/car-keys';
+import { ARENA } from './arena-stages';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -11,6 +13,7 @@ export const GatewayId = {
   RC_STAND: 'rc-stand',
   HAGABANAN: 'hagabanan',
   SKJUTBANAN: 'skjutbanan',
+  ARENA: 'arena',
   BOSSMAKARN: 'bossmakarn',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
@@ -63,7 +66,7 @@ export const GATEWAYS: readonly Gateway[] = [
     name: 'RC toys',
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
-    lines: 'go rc', // behind the plane at the stand, the remote put down; E there throws it
+    lines: 'go rc; rc setup', // behind the plane at the stand, the remote put down, and Lillebror's screen: a toy, its build, and free roam or its challenge
     leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
     lab: 'rc', // a gate of lab rc too, beside its lab.on('rc') checks: the gateway shows its notice and reloads with it on
     host: GatewayHost.LILLEBROR,
@@ -99,6 +102,20 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Skjutbanan: the pickadoll is yours while you're on the range. E at a gun on the table swaps it."],
     saysOut: ['The weapon is back with the range.'],
     saysEnded: 'The range took its weapon back.',
+  },
+  {
+    id: GatewayId.ARENA,
+    name: 'The arena',
+    enter: 'Into the arena',
+    leave: 'Leave the arena',
+    lines: 'macro arena; arena setup', // the `arena` mode (in front of Halmgubben with the pickadoll lent, the village switched off), then its setup screen
+    leaveLines: 'arena off', // the village back, and the pickadoll with the range
+    // the arena's one word on crouching, which no other text says: bales hide you only crouched
+    saysIn: [
+      `The arena: no traffic, people or police while you are in it. Shoot Halmgubben. Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`,
+    ],
+    saysOut: ["You've left the arena: the village is back."],
+    saysEnded: "You're out of the arena.",
   },
   {
     id: GatewayId.BOSSMAKARN,
@@ -169,6 +186,14 @@ export function skjutbananSite(): GatewaySite {
     ...rangeAt(PAVILION.acrossM, PAVILION.downM + PAVILION.depthM / 2 + PAVILION_FRONT_M),
     h: ACROSS_HEADING,
   };
+}
+
+/** how far north of Halmgubben the arena's gateway stands (m): towards the road you come from, behind where it puts you */
+const ARENA_GATE_M = 20;
+
+/** The arena's gateway: north of Halmgubben, facing north, so leaving puts you a step towards the road. */
+export function arenaSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.ARENA)!, x: ARENA.x, z: ARENA.z - ARENA_GATE_M, h: 0 };
 }
 
 /** how far out from the pavilion's right-hand wall the gun bench's gateway stands (m): outside, where the bench is through the wall */

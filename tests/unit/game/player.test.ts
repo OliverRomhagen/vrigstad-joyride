@@ -34,7 +34,15 @@ const car = (x: number, z: number, mode: CarMode = CarMode.PARKED, h = 0, v = 0)
 const onFoot = { run: false, wet: false, still: false };
 // walks `secs` in 10 ms frames
 const WORLD: WorldBounds = [-1100, -1100, 1500, 1100];
-function walkFor(p: PlayerState, secs: number, mx: number, my: number, yaw: number, o = onFoot, bounds = WORLD) {
+function walkFor(
+  p: PlayerState,
+  secs: number,
+  mx: number,
+  my: number,
+  yaw: number,
+  o: Parameters<typeof walk>[5] = onFoot,
+  bounds = WORLD,
+) {
   for (let t = 0; t < secs - 1e-9; t += 0.01) walk(p, 0.01, mx, my, yaw, o, bounds);
 }
 
@@ -168,6 +176,12 @@ describe('player', () => {
     const w = you();
     walkFor(w, 1, 0, 1, 0, { ...onFoot, wet: true, run: true }); // water slows a run too
     expect(w.z).toBeCloseTo(-1.6);
+  });
+
+  it('creeps at under half a walk crouched, running or not', () => {
+    const c = you();
+    walkFor(c, 1, 0, 1, 0, { ...onFoot, crouched: true, run: true });
+    expect(c.z).toBeCloseTo(-4.6 * 0.45);
   });
 
   it('stands still below the dead zone, while held still, and at the map’s edge', () => {
