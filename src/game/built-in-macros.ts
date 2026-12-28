@@ -101,6 +101,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
     showcase: true,
   },
+  // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
+  {
+    name: 'slattsjon',
+    lines: 'time noon; time hold; go slattsjon',
+    help: 'on the sand at Slättsjöbadet at midday, the bathing jetty and the diving jetty out in the lake',
+    showcase: true,
+  },
   {
     name: 'hot-potato',
     lines: 'potato',

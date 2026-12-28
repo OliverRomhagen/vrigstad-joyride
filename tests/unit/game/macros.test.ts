@@ -268,6 +268,7 @@ describe('built-in macros', () => {
         'hot-potato',
         'range',
         'police-chase',
+        'slattsjon',
         'tallasen',
       ]),
     );
@@ -298,6 +299,7 @@ describe('built-in macros', () => {
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
+        slattsjon: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
       },
     );
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests

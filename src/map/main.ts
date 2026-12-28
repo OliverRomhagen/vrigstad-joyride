@@ -9,6 +9,7 @@ import { withBuildingEdits } from '#world/edits';
 import { DEPA_GRAVEL } from '#world/hagabanan-layout';
 import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
 import { BridgeIndex } from '#world/bridges';
+import { Decks } from '#world/decks';
 import { Heightfield } from '#world/heightfield';
 import { BuildingShellsByMaterial } from '#world/mesh/building-shells';
 import { TerrainMesh } from '#world/mesh/terrain';
@@ -19,6 +20,7 @@ import { WaterSurface } from '#world/mesh/water-surface';
 import { makeRnd } from '#world/random';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
+import { deckMeshes, SLATTSJON_JETTIES } from '#world/mesh/deck-mesh';
 import { withForecourts, withShopsCut } from '#world/petrol-stations';
 import { RoadNetwork } from '#world/roads';
 import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
@@ -30,13 +32,14 @@ import { treeSpots } from '#world/trees';
 import { placeVegetation } from '#world/vegetation';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 import { layoutShore } from '#world/shore';
+import { BATHING_JETTY, DIVING_JETTY, keptClear, PLANTED, shallows, withSlattsjon } from '#world/slattsjon';
 import { Water } from '#world/water';
 import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '#world/water-palette';
 import { WaterBodies } from '#world/water-shapes';
 import { reloadAfterLoss, searchAfterLoss } from '#game/render/device-loss';
 import { portMeshes, startOnCanvas } from '#game/render/webgpu-renderer';
 
-const { data: editedWorld, unmatched: unmatchedEdits } = withBuildingEdits(withShopsCut(raw));
+const { data: editedWorld, unmatched: unmatchedEdits } = withBuildingEdits(withShopsCut(withSlattsjon(raw)));
 const { data: D } = withForecourts(editedWorld);   // the petrol stations' forecourts, as in the game
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 
@@ -44,7 +47,7 @@ if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} build
 'use strict';
 const [X0, Z0, X1, Z1] = D.bounds, NX = D.nx, NZ = D.nz, EX = 2;
 // the game's river channels and lake shores, cut into the same doubled relief (src/world/water-shapes.ts)
-const baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround), shore = layoutShore(waterBodies, baseGround);
+const baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround, { levelsFrom: raw, shallows }), shore = layoutShore(waterBodies, baseGround, keptClear);
 const heightfield = new Heightfield(D, { exaggeration: EX, cut: waterBodies }), hAt = heightfield.heightAt.bind(heightfield);
 // the cut ground in metres, as the game's water reads it: what is wet, and so where the streetscape builds, matches the game's
 const unexaggerated = { heightAt: (x: number, z: number) => hAt(x, z) / EX };
@@ -288,6 +291,8 @@ scene.add(...waterSurface.meshes);
 const bridgeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const bridges = new BridgeMesh(bridgeIndex, { materials: { body: bridgeMat, railing: bridgeMat }, top: true, groundAt: hAt });
 scene.add(...bridges.meshes);
+// Slättsjön's jetties (#2602), the game's meshes, on the lake as the map draws it: its level doubled with the relief
+scene.add(...deckMeshes(SLATTSJON_JETTIES, new Decks([BATHING_JETTY, DIVING_JETTY], (x, z) => waterBodies.levelAt(x, z) * EX), hAt));
 
 // ---- buildings ----
 // one mesh per material, so a theme change only recolours them
@@ -323,7 +328,7 @@ const vegetationMat = (function () {
   const roads = new RoadNetwork(D, heightfield), buildings = new BuildingIndex(D);
   const water = new Water(D, roads, { bodies: waterBodies, ground: unexaggerated }), trees = forestSpots.slice();
   for (const t of street.trees) trees.push(t.x, t.z, 0.75);
-  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield) });
+  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield), planted: PLANTED, clear: keptClear });
   const draw = new VegetationRenderer(placements, { groundAt: hAt, colour: t => new THREE.Color(VEGETATION_PALETTE[t]), forceLevel: DetailLevel.FAR, castShadows: false });
   scene.add(...draw.meshes);
   return draw.material;

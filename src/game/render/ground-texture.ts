@@ -16,13 +16,16 @@ import {
 } from '#game/sim/shooting-range';
 import { alongEdge } from '#world/bounds';
 import { HOUSE_MAX_M2, HOUSE_MIN_M2 } from '#world/buildings';
-import { ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '#world/data';
+import { LandUse, ROAD_WIDTH_M as ROAD_W, type Road, Surface, surfaceOf, type WorldData } from '#world/data';
+import type { Deck } from '#world/decks';
 import { DEPA_GRAVEL } from '#world/hagabanan-layout';
-import { polygonArea as polyArea } from '#world/polygon';
+import { landmarkPoint } from '#world/landmarks';
+import { pointInPolygon, polygonArea as polyArea } from '#world/polygon';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { hashInts } from '#world/random';
 import { SOFTNESS } from '#world/roads';
 import { type ShoreLayout, STRETCH_M } from '#world/shore';
+import { COURT, SAND } from '#world/slattsjon';
 import { COVER_COLOUR, TALLASEN_GROUND, TALLASEN_MARKINGS } from '#world/tallasen-markings';
 import { TORGET_GROUND } from '#world/torget-ground';
 import { RIVER_HALF_WIDTH_M, STREAM_HALF_WIDTH_M } from '#world/water-shapes';
@@ -40,6 +43,8 @@ const WATER_PAINT = '#4d7774',
   LAKE_BANK_PAINT_M = 8, // earth inside a lake's mapped shore (m)
   SHORE_BAND_M = 2.6; // the sand or gravel band along a shore stretch (m)
 const TORGET_WALK_PAINT = '#c2b39f'; // the streetscape's paving
+const BEACH_SAND_PAINT = '#c3a07a'; // Slättsjön's beach and court: the issue's reddish-brown sand
+const JETTY_PAINT = '#d2c3a1'; // the jetties' planks on the maps
 const DEPA_GRAVEL_PAINT = '#a39a88'; // Hagabanan's depå (#117); the map paints it in its own palette's gravel
 const RANGE_GRAVEL_PAINT = '#a89f8c', // the shooting range's track, parking and markers' pit: worn gravel, a little lighter than the depå's
   RANGE_CLEARING_PAINT = '#93b77d', // its clearing in the forest: mown grass, as the land's grass
@@ -263,6 +268,12 @@ export class GroundTexture {
         trace(rangeRectCorners(r), true);
         ctx.fill();
       }
+      // Slättsjön's bathing place (#2602): the beach's reddish sand along the water, and the volleyball court's
+      ctx.fillStyle = BEACH_SAND_PAINT;
+      ctx.beginPath();
+      trace(SAND, true);
+      for (const l of D.l) if (l.k === LandUse.PITCH && pointInPolygon(l.p, COURT.x, COURT.z)) trace(l.p, true);
+      ctx.fill();
       // Hagabanan's track (#117): the apron's earth either side of the dirt, in the mesh's colours, under the roads (they
       // don't reach it). In the game the mesh covers it; it shows on the minimap
       for (const t of D.rc ?? [])
@@ -367,6 +378,27 @@ export class GroundTexture {
       for (let i = 2; i < r.p.length; i += 2) ctx.lineTo(r.p[i], r.p[i + 1]);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  /** Paints the jetties' planks over the maps, as paintBridgeRoads paints the roads over the water, in world metres. */
+  paintJetties(ctx: CanvasRenderingContext2D, decks: readonly Deck[]) {
+    ctx.save();
+    ctx.fillStyle = JETTY_PAINT;
+    for (const deck of decks)
+      for (const p of deck.planks) {
+        ctx.beginPath();
+        for (const [u, v] of [
+          [p.u0, p.v0],
+          [p.u1, p.v0],
+          [p.u1, p.v1],
+          [p.u0, p.v1],
+        ]) {
+          const { x, z } = landmarkPoint(deck, u, v);
+          ctx.lineTo(x, z);
+        }
+        ctx.fill();
+      }
     ctx.restore();
   }
 

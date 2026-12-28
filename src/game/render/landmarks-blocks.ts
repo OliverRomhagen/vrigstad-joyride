@@ -14,6 +14,9 @@ import {
   PLANING_HEAP,
   PLANING_STACKS,
   PLANING_WORKS,
+  SLATTSJON_BIN,
+  SLATTSJON_SHED,
+  SLATTSJON_TABLES,
   WallSide,
   WORKS_CHIMNEY,
 } from '#world/landmarks';
@@ -379,4 +382,27 @@ export function planingWorks(m: LandmarkModel) {
     [cu, g + 7, cv],
   ]);
   for (const { u: a, v: c, rows, cols, high } of PLANING_STACKS) stacks(m, a, c, rows, cols, high);
+}
+
+/** Slättsjön's shed: falu-red boards, black corners, grey roofs, a plain door each towards the grass. */
+export function slattsjonShed(m: LandmarkModel) {
+  for (const shed of Object.values(SLATTSJON_SHED.masses)) {
+    m.mass(shed, {
+      wall: '#8a2622',
+      roof: '#77797a',
+      trim: '#2a2726',
+      corners: '#1e1c1b',
+      plinth: '#8b8c86',
+      boards: true,
+    });
+    const grass = m.wall(shed, NORTH),
+      s = (shed.u0 + shed.u1) / 2;
+    m.door(grass, s, groundBy(m, grass, s), 1, '#7d2420', { frame: '#1e1c1b' });
+  }
+  // the picnic tables, orange-brown wood on dark steel, along the shed's frame; and the bin
+  for (const { u, v } of SLATTSJON_TABLES) picnicTable(m, u, v, Heading.U, '#a8643a', '#45494b');
+  const { u, v } = SLATTSJON_BIN,
+    at = m.ground(u, v);
+  m.cylinder('#3f6b45', u, v, at - 0.1, at + 0.85, 0.26, 0.3, 12);
+  m.cylinder('#2f4f35', u, v, at + 0.85, at + 0.95, 0.32, 0.32, 12);
 }
