@@ -62,7 +62,7 @@ const BOARDS = {
   ],
 } as const;
 /** the street fence's ends, along its line from the entrance (m): west by the car park, east where the street ends */
-const STREET_FENCE_U = [-34.5, 64.5] as const;
+const STREET_FENCE_U = [-37.5, 61.5] as const;
 /** the tennis court's fence: a whole number of panels each way, inside the court's frame (m) */
 export const COURT_FENCE = { u: 15, v: 16.5 } as const;
 /** the way in to the tennis court, in its south side, east of the middle */

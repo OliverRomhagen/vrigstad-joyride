@@ -35,7 +35,10 @@ export function pitchPoint({ x, z, angle }: PitchFrame, u: number, v: number) {
 
 /** The rail round the A-plan: how far it stands from the pitch's middle, across and along (m). */
 export const A_RAIL = { u: 36, v: 57 } as const;
-/** The line of the chain-link fence along Industrigatan, its middle where the way in crosses it; its width is what the entrance takes (m). */
-export const STREET_FENCE: PitchFrame = { x: 450, z: 133.1, angle: 0.111, widthM: 15, lengthM: 0 };
+/**
+ * The line of the chain-link fence along Industrigatan, its middle in the middle of the way in; its width is what the
+ * entrance takes, the gate and the booth beside it and no more, so a car can't drive round the gate (m).
+ */
+export const STREET_FENCE: PitchFrame = { x: 452.98, z: 133.43, angle: 0.111, widthM: 9, lengthM: 0 };
 /** Where the A-plan's team shelters stand, on the side across from the clubhouse. */
 export const SHELTERS_V = [-12.3, 3.3] as const;

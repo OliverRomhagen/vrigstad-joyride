@@ -5,7 +5,7 @@ import { ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { FURNITURE } from '#world/furniture/definitions';
 import { type FurniturePlacement, lampEmitters } from '#world/furniture/placement';
 import { COURT_FENCE, RAIL_GAPS, tallasenFurniture } from '#world/furniture/tallasen';
-import { withLandmarks } from '#world/landmarks';
+import { CLUB_BOOTH, CLUB_DECK, CLUB_GATE, landmarkPoint, withLandmarks } from '#world/landmarks';
 import { segmentDistance } from '#world/polygon';
 import {
   A_PLAN,
@@ -110,6 +110,13 @@ describe('tallasenFurniture', () => {
     const fence = items.filter(p => p.modelId === 'chain-link').map(p => inFrame(STREET_FENCE, p));
     expect(Math.max(...fence.filter(p => p.u < 0).map(p => p.u))).toBeCloseTo(-STREET_FENCE.widthM / 2 - 1.5);
     expect(Math.min(...fence.filter(p => p.u > 0).map(p => p.u))).toBeCloseTo(STREET_FENCE.widthM / 2 + 1.5);
+    // the opening holds the gate and the booth and no more: no gap a car fits through beside them
+    const westPost = inFrame(STREET_FENCE, landmarkPoint(CLUB_DECK, CLUB_GATE.u0, CLUB_BOOTH.v0)),
+      boothEast = inFrame(STREET_FENCE, landmarkPoint(CLUB_DECK, CLUB_BOOTH.u1, CLUB_BOOTH.v0));
+    expect(westPost.u - -STREET_FENCE.widthM / 2).toBeLessThan(1);
+    expect(westPost.u).toBeGreaterThan(-STREET_FENCE.widthM / 2);
+    expect(STREET_FENCE.widthM / 2 - boothEast.u).toBeLessThan(1);
+    expect(boothEast.u).toBeLessThan(STREET_FENCE.widthM / 2);
     expect(lampEmitters(items)).toHaveLength(2);
     for (const p of items.filter(p => p.kind === 'bench')) {
       const at = inFrame(A_PLAN, p),
