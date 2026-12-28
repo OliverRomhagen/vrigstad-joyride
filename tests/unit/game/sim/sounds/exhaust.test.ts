@@ -117,6 +117,15 @@ describe('a lift-off’s pops', () => {
     expect(lifted.pops).toBe(1);
   });
 
+  it('forgets the pull after easing off for a while, but not on the way to a lift', () => {
+    const quick = drive(undefined, 1, 0.85, 1);
+    const through = drive(quick.lift, 0.3, 0.8, LIFT_OFF.EASE_S / 2, quick.t);
+    expect(drive(through.lift, 0, 0.7, 0.5, through.t).pops).toBe(1);
+    const held = drive(undefined, 1, 0.85, 1);
+    const cruise = drive(held.lift, 0.3, 0.4, 60, held.t);
+    expect(drive(cruise.lift, 0, 0.3, 0.5, cruise.t).pops).toBe(0);
+  });
+
   it('never pops at idle, from low revs, or from a quick tap', () => {
     const idle = drive(undefined, 0, 0, 3);
     expect(idle.pops).toBe(0);

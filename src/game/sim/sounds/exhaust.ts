@@ -66,6 +66,8 @@ export const LIFT_OFF = {
   HELD_S: 0.4,
   /** the foot is off below this */
   LIFTED: 0.1,
+  /** eased off, between the two, for longer than this (s), the pull is forgotten */
+  EASE_S: 0.4,
   /** after a pop, none for this long (s), however the throttle is pumped */
   REST_S: 1.5,
 } as const;
@@ -76,10 +78,12 @@ export interface LiftOff {
   heldS: number;
   /** the revs' share the last frame it was down */
   heldRevs: number;
+  /** how long the throttle has been eased off since (s) */
+  easedS: number;
   /** no pop before this, on the caller's clock (s) */
   quietUntilS: number;
 }
-export const newLiftOff = (): LiftOff => ({ heldS: 0, heldRevs: 0, quietUntilS: Number.NEGATIVE_INFINITY });
+export const newLiftOff = (): LiftOff => ({ heldS: 0, heldRevs: 0, easedS: 0, quietUntilS: Number.NEGATIVE_INFINITY });
 
 /**
  * Once a frame, `dt` seconds after the last: whether the pipe pops now, as the throttle (0 to 1, the driver's foot)
@@ -90,9 +94,18 @@ export function liftOffPops(s: LiftOff, throttle: number, revs: number, nowS: nu
   if (throttle >= LIFT_OFF.PRESSED) {
     s.heldS += dt;
     s.heldRevs = revs;
+    s.easedS = 0;
     return false;
   }
-  if (throttle >= LIFT_OFF.LIFTED) return false; // easing off: the lift is still to come
+  if (throttle >= LIFT_OFF.LIFTED) {
+    // easing off: the lift is still to come, unless this goes on into cruising
+    s.easedS += dt;
+    if (s.easedS > LIFT_OFF.EASE_S) {
+      s.heldS = 0;
+      s.heldRevs = 0;
+    }
+    return false;
+  }
   const pops = s.heldS >= LIFT_OFF.HELD_S && s.heldRevs >= LIFT_OFF.FROM_REVS && nowS >= s.quietUntilS;
   s.heldS = 0;
   s.heldRevs = 0;
