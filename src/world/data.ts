@@ -119,6 +119,10 @@ export interface Waterway {
 export interface LandArea {
   k: LandUse;
   p: number[];
+  /** a pitch's sport, when it is one and mapped (LandUse.PITCH only); codes as tools/process.py assigns them */
+  sp?: PitchSport;
+  /** a pitch's surface, when it is one and mapped (LandUse.PITCH only); codes as tools/process.py assigns them */
+  sf?: PitchSurface;
 }
 
 export interface Label {
@@ -258,6 +262,21 @@ export const LandUse = {
   PITCH: 6,
 } as const;
 export type LandUse = (typeof LandUse)[keyof typeof LandUse];
+
+/** a pitch's sport (#2530), as tools/process.py assigns it; OTHER is every other mapped sport */
+export const PitchSport = {
+  SOCCER: 0,
+  TENNIS: 1,
+  BOULES: 2,
+  BASKETBALL: 3,
+  VOLLEYBALL: 4,
+  OTHER: 5,
+} as const;
+export type PitchSport = (typeof PitchSport)[keyof typeof PitchSport];
+
+/** a pitch's surface (#2530), as tools/process.py assigns it; OTHER is every other mapped surface */
+export const PitchSurface = { GRASS: 0, CLAY: 1, SAND: 2, ASPHALT: 3, OTHER: 4 } as const;
+export type PitchSurface = (typeof PitchSurface)[keyof typeof PitchSurface];
 
 /** OTHER is every building that is not the church or the hotel: homes, shops, barns, sheds */
 export const BuildingKind = { OTHER: 0, CHURCH: 1, HOTEL: 2 } as const;
