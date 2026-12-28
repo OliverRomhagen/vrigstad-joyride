@@ -8,11 +8,13 @@ import { HAND_FONT } from '#game/sim/notes';
 
 const { screen }: { screen: NoteScreen } = $props();
 
-const HEADING_ID = 'note-heading';
+const HEADING_ID = 'note-heading',
+  TEXT_ID = 'note-text';
 
-// the keyboard on the first button as it opens, so Enter and Tab work at once
-const focusFirst = (el: HTMLElement) => {
-  el.querySelector('button')?.focus();
+// the keyboard on the note itself as it opens, not on a button: Enter, one of the game's E keys, may have opened it,
+// and the same key's press would click a button focused under it. Enter on the note takes its action; Tab reaches the buttons
+const focusNote = (el: HTMLElement) => {
+  el.focus();
 };
 </script>
 
@@ -23,10 +25,13 @@ const focusFirst = (el: HTMLElement) => {
     role="dialog"
     aria-modal="true"
     aria-labelledby={HEADING_ID}
-    style:--hand="{HAND_FONT.WEIGHT} 1em '{HAND_FONT.FAMILY}'"
-    {@attach focusFirst}
+    aria-describedby={TEXT_ID}
+    tabindex="-1"
+    style:--hand="{HAND_FONT.WEIGHT} 1em '{HAND_FONT.FAMILY}', cursive"
+    {@attach focusNote}
   >
     <article
+      id={TEXT_ID}
       class="paper"
       class:print={!screen.handwritten}
       lang="sv"
@@ -41,11 +46,13 @@ const focusFirst = (el: HTMLElement) => {
     </article>
     <div class="buttons">
       {#if screen.action}
-        <button type="button" class="act" onclick={screen.act}>
-          <kbd>{NOTE_ACTION_KEY.LABEL}</kbd>{screen.action.label}
+        <button type="button" class="act" aria-keyshortcuts="Enter" onclick={screen.act}>
+          <kbd aria-hidden="true">{NOTE_ACTION_KEY.LABEL}</kbd>{screen.action.label}
         </button>
       {/if}
-      <button type="button" onclick={screen.close}><kbd>{NOTE_CLOSE_KEY.LABEL}</kbd>Put it back</button>
+      <button type="button" aria-keyshortcuts="Escape" onclick={screen.close}>
+        <kbd aria-hidden="true">{NOTE_CLOSE_KEY.LABEL}</kbd>Put it back
+      </button>
     </div>
   </div>
 {/if}
@@ -57,11 +64,12 @@ const focusFirst = (el: HTMLElement) => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center; /* taller than the window, it scrolls from its top rather than cutting it off */
   gap: 18px;
   padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
   background: rgba(12, 18, 16, 0.45);
   overflow-y: auto;
+  outline: none; /* focused itself as it opens, for the keys: the buttons show the ring */
 }
 .paper {
   box-sizing: border-box;
@@ -97,11 +105,13 @@ const focusFirst = (el: HTMLElement) => {
 /* the Handwriting setting off: the same paper, in print */
 .paper.print {
   font: 500 17px / 1.45 var(--body);
+  transform: none; /* tilted letters are harder to read: print is for reading */
 }
 .paper.print h2 {
   font: 600 22px / 1.2 var(--display);
 }
-@media (min-width: 760px) {
+/* bigger on a big screen, not on a phone held sideways, which is wide but short */
+@media (min-width: 760px) and (min-height: 520px) {
   .paper:not(.print) {
     font-size: 28px;
   }
@@ -126,6 +136,10 @@ const focusFirst = (el: HTMLElement) => {
   color: var(--ink);
   font: 600 16px var(--display);
   cursor: pointer;
+}
+.buttons button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
 }
 .buttons .act {
   border-color: var(--gold);

@@ -1146,10 +1146,21 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).gateway.reading).toBe('gillet');
     await expect(reader.getByRole('dialog')).toContainText('Kom å gå mä i gillet!');
     await expect(reader.locator('article')).toHaveAttribute('lang', 'sv');
+    await expect(reader.getByRole('dialog')).toBeFocused(); // the note, not a button: Enter may have opened it
     await page.keyboard.press('Escape');
-    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'gillet-notice', on: null, reading: null });
+    const closed = { near: 'gillet-notice', on: null, reading: null };
+    await expect.poll(async () => (await state(page)).gateway).toEqual(closed);
+    // Enter on Put it back puts it back, rather than taking the note's action
     await page.keyboard.press('KeyE');
-    await expect(reader.getByRole('button', { name: "Go to the guild's arena" })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(reader.getByRole('button', { name: 'Put it back' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).gateway).toEqual(closed);
+    // opened with Enter, one of the game's E keys, it stays open to read; Enter again is its way in
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).gateway.reading).toBe('gillet');
+    expect((await state(page)).arena?.on).toBe(false);
     await page.keyboard.press('Enter');
     await expect.poll(async () => (await state(page)).arena?.on, { timeout: 60_000 }).toBe(true);
     expect((await state(page)).gateway).toMatchObject({ on: 'gillet-notice', reading: null });

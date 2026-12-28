@@ -90,7 +90,8 @@ export function placeNoteBoards({ scene, sites, groundAt, doc }: NoteBoardsDeps)
         new THREE.PlaneGeometry(PAPER_W_M, PAPER_H_M),
         new THREE.MeshLambertMaterial({ map: tex }),
       );
-    board.castShadow = true;
+    board.castShadow = board.receiveShadow = true; // as the range's sign does
+    paper.receiveShadow = true;
     board.userData[INK_FLAG] = true;
     paper.position.set(0, PAPER_Y_M, 0.03);
     paper.rotation.z = PAPER_TILT;

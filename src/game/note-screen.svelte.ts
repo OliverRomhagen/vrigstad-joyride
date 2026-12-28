@@ -94,14 +94,17 @@ export class NoteScreen {
     a?.run();
   };
 
-  /** Sees each key first while open: Esc or E puts it back, Enter takes its action; the game's keys wait. */
+  /**
+   * Sees each key first while open: Esc or E puts it back, Enter takes its action, but on a button Enter stays the
+   * button's, so Tab to Put it back and Enter puts it back; the game's keys wait.
+   */
   private takeKey = (e: KeyboardEvent): boolean => {
     if (!this.isOpen) return false;
     if (e.repeat) return true;
     if (CLOSE_CODES.includes(e.code)) {
       e.preventDefault();
       this.close();
-    } else if (this.action && ACTION_CODES.includes(e.code)) {
+    } else if (this.action && ACTION_CODES.includes(e.code) && (e.target as Element | null)?.tagName !== 'BUTTON') {
       e.preventDefault();
       this.act();
     }
