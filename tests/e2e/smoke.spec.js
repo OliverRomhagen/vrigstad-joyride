@@ -2384,3 +2384,28 @@ test.describe('map (play/map.html)', () => {
     expect(errors).toEqual([]);
   });
 });
+
+// the page stops at its first import, so nothing is drawn
+test('a page whose code a newer deploy took away reloads once for that deploy', async ({ page }) => {
+  let newest = 'newer',
+    loads = 0,
+    failed = 0;
+  page.on('load', () => loads++);
+  page.on('console', m => m.text().includes('dynamically imported module') && failed++);
+  await page.route('**/_app/version.json', route => route.fulfill({ json: { version: newest } }));
+  await page.route('**/_app/immutable/chunks/*.js', async route => {
+    const response = await route.fetch();
+    if ((await response.text()).includes('__joyride')) await route.fulfill({ status: 404 });
+    else await route.fulfill({ response });
+  });
+  await page.goto('/play/');
+  await expect.poll(() => failed).toBe(2); // the reload finds the file missing too, as when the old page is still cached
+  await page.evaluate(() => fetch('/_app/version.json').then(r => r.json())); // the page has had its answer by now
+  expect(loads).toBe(2);
+  newest = 'newest';
+  await page.reload();
+  await expect.poll(() => failed).toBe(4); // a deploy later: once more
+  await page.evaluate(() => fetch('/_app/version.json').then(r => r.json()));
+  expect(loads).toBe(4);
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); // a chunk may still be on its way, and its route fails once the page closes
+});
