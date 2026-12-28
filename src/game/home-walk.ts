@@ -36,7 +36,7 @@ export interface DoorTiming {
   readonly clearM: number;
 }
 
-/** Plåt-Pelle's hut door, as his rules had it: a heavy man's step through, a door that opens out, towards the yard. */
+/** A plain door a person steps through, as Plåt-Pelle's hut door was first timed: the club's cottage's is the same. */
 export const HUT_DOOR: DoorTiming = { throughS: 1.2, swingS: 0.5, openM: 2.5, clearM: 1.2 };
 
 /** Who a resident stops for: you, unless you're in a car, whatever walks, each list at the radius it collides with (m), and the cars. */
@@ -57,6 +57,15 @@ export const Leg = {
 } as const;
 export type Leg = (typeof Leg)[keyof typeof Leg];
 
+/** What a walk does when something stands in the way of a waypoint long enough. */
+export const OnStuck = {
+  /** gives a waypoint before the last up and goes on to the next, and the route up at its last (Plåt-Pelle) */
+  SKIP: 'skip',
+  /** stops on whichever it is, STUCK, and goes on to the same one at the next walk (Galne Gunnar, who never cuts a corner) */
+  HOLD: 'hold',
+} as const;
+export type OnStuck = (typeof OnStuck)[keyof typeof OnStuck];
+
 /** close enough to a waypoint to call it reached (m) */
 export const ARRIVE_M = 0.3;
 const STUCK_MS = 0.15, // walking slower than this (m/s): something is in the way, such as a fence they slide along, you or a car,
@@ -70,24 +79,39 @@ export class HomeWalk<R extends Resident = Resident> {
   private readonly timing: DoorTiming;
   private readonly ground: YardGround;
   private readonly around: Bystanders;
+  private readonly onStuck: OnStuck;
   private route: readonly Point[] = [];
   private at = 0; // the waypoint they're walking to
   private toDoor = false; // the route ends at the door
   private stuckS = 0;
   private stepping = false; // stepping out of the door
 
-  constructor(who: R, gait: Gait, doorway: Doorway, timing: DoorTiming, ground: YardGround, around: Bystanders) {
+  constructor(
+    who: R,
+    gait: Gait,
+    doorway: Doorway,
+    timing: DoorTiming,
+    ground: YardGround,
+    around: Bystanders,
+    onStuck: OnStuck = OnStuck.SKIP,
+  ) {
     this.who = who;
     this.gait = gait;
     this.doorway = doorway;
     this.timing = timing;
     this.ground = ground;
     this.around = around;
+    this.onStuck = onStuck;
   }
 
   /** Where their body stands, or null while they're in, or stepping through the door, out of the way. */
   get body(): R | null {
     return this.who.indoors > 0 ? null : this.who;
+  }
+
+  /** the waypoint of the route they're walking to, by its index */
+  get waypoint() {
+    return this.at;
   }
 
   /** stepping out, from leave() until their body is back */
@@ -114,17 +138,19 @@ export class HomeWalk<R extends Resident = Resident> {
     return true;
   }
 
-  /** Sets off along `route`, its last waypoint the goal; `toDoor` when that is the door. The array is kept, not copied. */
-  follow(route: readonly Point[], toDoor: boolean) {
+  /** Sets off along `route` from its waypoint `from`, its last the goal; `toDoor` when that is the door. The array is
+   * kept, not copied. */
+  follow(route: readonly Point[], toDoor: boolean, from = 0) {
     this.route = route;
-    this.at = 0;
+    this.at = from;
     this.toDoor = toDoor;
     this.stuckS = 0;
   }
 
   /**
-   * One step along the route at `speedMs`. A waypoint before the last, once reached, is used up without a step; one
-   * they're stuck on long enough is skipped. Stuck on the last, they give the route up.
+   * One step along the route at `speedMs`. A waypoint before the last, once reached, is used up without a step. Stuck on
+   * one long enough: with OnStuck.SKIP, one before the last is skipped and the last gives the route up; with HOLD, any
+   * is STUCK, and the next walk goes on to it.
    */
   walk(dt: number, speedMs: number): Leg {
     const { who: o } = this,
@@ -149,7 +175,7 @@ export class HomeWalk<R extends Resident = Resident> {
     // something stands in the way: on to the next waypoint from here, or the route given up at its last
     if (this.stuckS > STUCK_S) {
       this.stuckS = 0;
-      if (last) return Leg.STUCK;
+      if (last || this.onStuck === OnStuck.HOLD) return Leg.STUCK;
       this.at++;
     }
     return Leg.WALKING;
@@ -209,6 +235,13 @@ export class HomeWalk<R extends Resident = Resident> {
     if (o.indoors > 0) return false;
     this.stepping = false;
     return true;
+  }
+
+  /** Puts them in, the door shut behind them, or out where they stand, the door shut: for one far from anyone, whose walk isn't run. */
+  settle(indoors: boolean) {
+    this.who.indoors = indoors ? 1 : 0;
+    this.who.door = 0;
+    this.stepping = false;
   }
 
   // their step from (ox, oz) took them into someone, as each is collided: you on foot at WALL_R_M, as loop.ts does; the

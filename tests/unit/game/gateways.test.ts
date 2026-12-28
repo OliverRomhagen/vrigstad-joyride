@@ -4,7 +4,16 @@ import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
 import { HOME } from '#game/player';
-import { gilletNoticeSite, hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+import {
+  arenaSite,
+  GatewayId,
+  type GatewaySite,
+  gatewayMark,
+  gilletNoticeSite,
+  hagabananSite,
+  rcStandSite,
+  spotBeside,
+} from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
@@ -314,5 +323,37 @@ describe('a gateway with a note pinned up', () => {
     action.run();
     expect(ran).toEqual(['macro arena', 'arena setup']);
     expect(gateways.on).toBe('gillet-notice');
+  });
+});
+
+describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
+  const arena = arenaSite(),
+    notice = gilletNoticeSite(null),
+    hostIn = (s: GatewaySite) => s.gateway.id !== GatewayId.ARENA;
+
+  it('offers nothing at his spot, and its ring goes, while his notice still leads to the arena', () => {
+    const { gateways, player } = setUp({ sites: [arena, notice], hostIn });
+    player.x = arena.x;
+    player.z = arena.z;
+    expect(gateways.near()).toBeNull();
+    expect(gateways.offer).toBeNull();
+    expect(gateways.press()).toBe(false); // E does what else is there
+    expect(gateways.markShown(gatewayMark(arena))).toBe(false);
+    player.x = notice.x;
+    player.z = notice.z;
+    expect(gateways.near()).toBe(notice);
+    expect(gateways.markShown(gatewayMark(notice))).toBe(true);
+    expect(gateways.markShown('kiosk')).toBe(true); // not a gateway's
+  });
+
+  it('offers his way in again once he is back', () => {
+    let back = false;
+    const { gateways, player } = setUp({ sites: [arena, notice], hostIn: s => back || hostIn(s) });
+    player.x = arena.x;
+    player.z = arena.z;
+    expect(gateways.near()).toBeNull();
+    back = true;
+    expect(gateways.near()).toBe(arena);
+    expect(gateways.markShown(gatewayMark(arena))).toBe(true);
   });
 });

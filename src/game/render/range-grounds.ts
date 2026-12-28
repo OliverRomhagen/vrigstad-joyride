@@ -27,6 +27,7 @@ import { extrude } from './extrude';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { mergeGeo } from './models';
+import { smooth } from './pose-blend';
 import { INK_CREASE_DEG } from './toon-style';
 
 const FALU = '#8b2a1e', // as the pavilion's
@@ -50,7 +51,8 @@ const FALU = '#8b2a1e', // as the pavilion's
   WOODS_GREEN = '#4b6b3f', // the moose's screens: the woods it runs out of, not the club's red
   LOG_SIDES = ['#8e6a44', '#7d5c3a', '#9a7650'], // split birch and spruce, the bark and the split faces mixed
   LOG_END = '#c4a274', // the sawn ends, lighter, which make a stack read as wood
-  WEATHERED = '#8d8273'; // the bench's planks, grey with years outdoors
+  WEATHERED = '#8d8273', // the bench's planks, grey with years outdoors
+  INSIDE_DARK = '#1c1e1d'; // the cottage's dark inside, seen through its open door
 
 /** the parts of the grounds whose still pieces are baked into one mesh each, so each part is culled on its own */
 const AREA_NEAR = 'near', // by the firing line: the cottage, the privy, the woodpile, the bench
@@ -58,6 +60,8 @@ const AREA_NEAR = 'near', // by the firing line: the cottage, the privy, the woo
   AREA_PIT = 'pit'; // the pit's wall, under the backstop
 /** how far the cottage's footing runs below its middle's ground, for its downhill side on the slope (m) */
 const FOOTING_SUNK_M = 0.6;
+/** how far the cottage's door swings open, out towards the grounds (rad) */
+const DOOR_OPEN_RAD = 1.6;
 /** the furled flag's middle on the pole while no round runs, and the hoisted flag's top below the pole's (m) */
 const FURLED_Y_M = 1.5,
   FLAG_TOP_BELOW_M = 0.15;
@@ -70,6 +74,8 @@ export interface RangeGroundsDeps {
   doc: Pick<Document, 'createElement'>;
   /** a clock in seconds, for the flag's hoist */
   nowS(): number;
+  /** how far the cottage's door is open, 0 shut to 1: Galne Gunnar's, who lives there (gillet-host.ts) */
+  cottageDoor(): number;
 }
 
 export class RangeGroundsMeshes {
@@ -79,6 +85,7 @@ export class RangeGroundsMeshes {
   private readonly furled: THREE.Mesh;
   private readonly flagLowY: number;
   private readonly flagHighY: number;
+  private readonly door = new THREE.Group(); // the cottage's, at its hinge
   private isFlagUp = false;
   private hoist = 0; // 0 down, 1 up
   private lastS: number | null = null;
@@ -153,6 +160,7 @@ export class RangeGroundsMeshes {
     this.flag.position.y = this.flagLowY;
     this.furled = new THREE.Mesh(boxGeo([[0.15, 0.6, 0.15, 0.1, FURLED_Y_M, 0, RED]]), paintMat);
     pole.add(this.flag, this.furled);
+    this.addDoor();
     this.addSign();
     this.addBanner();
   }
@@ -162,8 +170,9 @@ export class RangeGroundsMeshes {
     this.isFlagUp = up;
   }
 
-  /** Every frame: the flag's hoist. */
+  /** Every frame: the cottage's door, and the flag's hoist. */
   update() {
+    this.door.rotation.y = DOOR_OPEN_RAD * smooth(this.g.cottageDoor()); // out, towards the grounds
     const now = this.g.nowS(),
       dt = this.lastS === null ? 0 : Math.min(now - this.lastS, 0.25);
     this.lastS = now;
@@ -174,6 +183,25 @@ export class RangeGroundsMeshes {
     this.flag.visible = this.hoist > 0;
     this.furled.visible = this.hoist === 0;
     this.flag.position.y = this.flagLowY + (this.flagHighY - this.flagLowY) * this.hoist;
+  }
+
+  // the cottage's door in the club's blue, with a brass knob: hinged on its side away from the pavilion, so it opens
+  // clear of Gunnar, who comes from there
+  private addDoor() {
+    const { boxGeo, paintMat, groundAt } = this.g,
+      c = CLUBHOUSE,
+      doorY = c.plinthM + c.doorHM / 2,
+      geo = boxGeo([
+        [0.04, c.doorHM, c.doorWM, 0, doorY, c.doorWM / 2, CLUB_BLUE],
+        [0.06, 0.06, 0.06, 0.04, doorY - 0.05, c.doorWM / 2 + 0.32, BRASS],
+      ]);
+    bakeInkEdges(geo, INK_CREASE_DEG); // now, as the flag's are
+    const leaf = new THREE.Mesh(geo, paintMat);
+    leaf.castShadow = leaf.receiveShadow = true;
+    leaf.userData[INK_FLAG] = true;
+    this.door.position.set(c.acrossM + c.widthM / 2 + 0.02, groundAt(c.x, c.z), c.downM - c.doorWM / 2);
+    this.door.add(leaf);
+    this.site.add(this.door);
   }
 
   // the club's sign at the track's mouth: a painted board under a little roof, on two posts, its face to the road
@@ -278,17 +306,17 @@ function clubhouse(boxGeo: RangeGroundsDeps['boxGeo']) {
         [winW, 0.06, 0.06, x, winY + 0.1, zf, TRIM],
       );
     }
-  // the door on the left-hand gable (+x), in the club's blue, framed white, with a brass knob
+  // the door's frame on the left-hand gable (+x), white, the dark inside behind the door, which swings on its own
+  // (cottageDoor), and the step
   const doorX = w / 2,
-    doorH = 2,
+    doorH = c.doorHM,
     doorY = c.plinthM + doorH / 2;
   parts.push(
-    [0.04, doorH, 0.9, doorX + 0.02, doorY, 0, CLUB_BLUE],
-    [0.06, 0.1, 1.1, doorX + 0.04, doorY + doorH / 2 + 0.05, 0, TRIM],
-    [0.06, doorH, 0.1, doorX + 0.04, doorY, -0.5, TRIM],
-    [0.06, doorH, 0.1, doorX + 0.04, doorY, 0.5, TRIM],
-    [0.06, 0.06, 0.06, doorX + 0.06, doorY - 0.05, 0.32, BRASS],
-    [0.5, 0.15, 1.1, doorX + 0.25, 0.075, 0, STONE], // the step
+    [0.012, doorH, c.doorWM, doorX + 0.006, doorY, 0, INSIDE_DARK],
+    [0.06, 0.1, c.doorWM + 0.2, doorX + 0.04, doorY + doorH / 2 + 0.05, 0, TRIM],
+    [0.06, doorH, 0.1, doorX + 0.04, doorY, -c.doorWM / 2 - 0.05, TRIM],
+    [0.06, doorH, 0.1, doorX + 0.04, doorY, c.doorWM / 2 + 0.05, TRIM],
+    [c.stepOutM, c.stepM, c.stepWM, doorX + c.stepOutM / 2, c.stepM / 2, 0, STONE],
   );
   // a moose's antlers on the gable over the door: from the road they say "shooting club" before the sign does
   const ax = doorX + 0.05,

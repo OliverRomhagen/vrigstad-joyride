@@ -56,6 +56,8 @@ export interface MarkMeshesDeps {
   viewer(): { readonly x: number; readonly z: number };
   /** true when the player asked for less motion: then nothing turns, bobs or pulses */
   calm(): boolean;
+  /** whether a mark shows now, by its id: a gateway's goes while its host is away (Galne Gunnar at night). Every one does, without it */
+  shown?(id: string): boolean;
 }
 
 interface Drawn {
@@ -125,7 +127,7 @@ export class MarkMeshes {
       d.pulseT = Math.max(0, d.pulseT - dt);
       // the ring: faint far off, gone past RING_SHOW_M, brighter as it lights
       const far = Math.hypot(d.mark.x - you.x, d.mark.z - you.z),
-        near = Math.min(1, Math.max(0, (RING_SHOW_M - far) / RING_FADE_M));
+        near = g.shown?.(d.mark.id) === false ? 0 : Math.min(1, Math.max(0, (RING_SHOW_M - far) / RING_FADE_M));
       d.ring.visible = near > 0;
       d.ringMat.opacity = near * (d.restOpacity + (LIT_RING_OPACITY - d.restOpacity) * d.litT);
       const s = 1 + PULSE_GROW * Math.sin((Math.PI * d.pulseT) / PULSE_S); // 0 when no pulse runs

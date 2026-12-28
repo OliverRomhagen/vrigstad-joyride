@@ -69,11 +69,18 @@ parking (`arenaSite` in `src/game/sim/gateways.ts`). E on him puts you at the ar
 Lillebror's E puts you at the RC toys. His notice for the guild, nailed to the big tree on the lawn by where you start
 at Torget (`src/game/sim/notes.ts`), is a second way in: E there opens it to read, and its button takes you to the arena.
 
-He would live in the club's cottage, with its privy, behind the pavilion, and go in for the night as Plåt-Pelle goes into
-his hut (`src/game/yard-owner.ts`). Not built yet: he stands in the pavilion day and night.
+He lives in the club's falu-red cottage behind the pavilion, and keeps the guild's hours, 08:00 to 18:00 (`GILLET_HOURS`
+in `src/game/opening-hours.ts`): early enough that on a summer evening you see him walk home in daylight. At closing he
+walks out through the pavilion's doorway, round its back corner and over to the cottage, whose door swings open for him
+and shuts behind him; at 08:00 he comes out and walks back to his spot (`src/game/gillet-host.ts`). Standing in his way
+stops him until you step aside, and standing on his spot, he takes up his post beside you. While he is away from it, his
+E and his ring at the range are gone; his notice at Torget still leads to the arena. His walk, his door and his step
+through it are the same rules as Plåt-Pelle's into his hut (`src/game/home-walk.ts`), which later NPCs who live behind a
+door can share. Far from you, in the arena included, he isn't walked: he is where the clock says.
 
-What is built: him standing there, and his lines on the way in, out and when the police end it. The rest below is
-still to do.
+What is built: him at his post and going home, and his lines on the way in, out and when the police end it. Leaving the
+arena by the Play tab after closing still puts you in the empty pavilion with his goodbye line. The rest below is still
+to do.
 
 1. You walk up, and he greets you.
 2. E on him makes you a member, then starts the arena and its setup screen, as the gateway's E does now. The English

@@ -49,6 +49,8 @@ export interface GatewaysDeps {
   /** takes ?gateway= out of the address, so a reload doesn't run it again */
   forgetPending(): void;
   storage(): Pick<Storage, 'getItem' | 'setItem'>;
+  /** whether a gateway's host is at it (Galne Gunnar goes home at night, gillet-host.ts): away, its E and its ring are gone. Every host is, without it */
+  hostIn?(s: GatewaySite): boolean;
   /** the mode's plate on the HUD */
   plate: HTMLElement;
   /** what the Play tab's Leave row shows */
@@ -66,9 +68,12 @@ export class Gateways {
   private readonly said = new Map<string, number>();
   /** a lab gateway's reload is on its way: the plate says so until the page goes */
   private reloading = false;
+  /** each site by its mark's id, for the marks asked about each frame */
+  private readonly siteByMark: ReadonlyMap<string, GatewaySite>;
 
   constructor(g: GatewaysDeps) {
     this.g = g;
+    this.siteByMark = new Map(g.sites.map(s => [gatewayMark(s), s]));
     this.pending = g.pending ? (g.sites.find(s => s.gateway.id === g.pending) ?? null) : null;
   }
 
@@ -79,6 +84,16 @@ export class Gateways {
 
   /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
   shows = (s: GatewaySite) => !(this.g.inRoom && s.gateway.lab && !this.g.labOn(s.gateway.lab));
+
+  /** Whether a gateway's mark shows now, by its id: not while its host is away. A mark that isn't a gateway's always does. */
+  markShown = (id: string) => {
+    const s = this.siteByMark.get(id);
+    return !s || this.hostHere(s);
+  };
+
+  private hostHere(s: GatewaySite) {
+    return this.g.hostIn?.(s) ?? true;
+  }
 
   /** Each gateway's mark that shows to you: a dashed violet ring where E is pressed. */
   get marks(): Mark[] {
@@ -91,12 +106,14 @@ export class Gateways {
     }));
   }
 
-  /** The gateway E would use now: on foot, within reach, and shown to you. */
+  /** The gateway E would use now: on foot, within reach, shown to you, and with its host at it. */
   near(): GatewaySite | null {
     const { game, player } = this.g;
     if (!game.started || game.inCar) return null;
-    return siteInReach(this.g.sites, player.x, player.z, this.shows);
+    return siteInReach(this.g.sites, player.x, player.z, this.reachable);
   }
+
+  private readonly reachable = (s: GatewaySite) => this.shows(s) && this.hostHere(s);
 
   /** What E offers at a gateway (interactions.ts), or null away from one: in, or out of the mode it switched you into. */
   get offer(): Offer | null {

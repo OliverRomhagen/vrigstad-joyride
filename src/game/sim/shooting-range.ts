@@ -577,7 +577,20 @@ export const CLUBHOUSE = {
   wallM: 2.4, // from the footing to the eaves
   ridgeM: 4.4, // from the ground to the ridge
   overhangM: 0.3, // the roof past the walls, all round
+  doorWM: 0.9, // its door, on the left-hand gable, centred on it
+  doorHM: 2,
+  stepOutM: 0.5, // the stone step before the door: how far out from the gable,
+  stepWM: 1.1, // how wide,
+  stepM: 0.15, // and how high, above the ground at the cottage's middle, as it is built
 };
+/** The top of the cottage's door step at (x, z) in the world (m), or null off it: built level, as render/range-grounds.ts lays it. */
+export function cottageStepAt(x: number, z: number, groundAt: (x: number, z: number) => number): number | null {
+  const c = CLUBHOUSE,
+    { acrossM, downM } = rangeLocal(x, z),
+    out = acrossM - (c.acrossM + c.widthM / 2);
+  if (out < 0 || out > c.stepOutM || Math.abs(downM - c.downM) > c.stepWM / 2) return null;
+  return groundAt(c.x, c.z) + c.stepM;
+}
 /** The privy behind the cottage, turned a little off square, as if it had settled over the years (m, rad). */
 const OUTHOUSE_AT = { acrossM: -36, downM: -24 };
 export const OUTHOUSE = {
