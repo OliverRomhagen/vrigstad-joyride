@@ -41,7 +41,7 @@ import type { RenderedCar } from './render/car-meshes';
 import { GUN_BOX_M } from './render/gun-models';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
-import type { GunLook, ShotFx } from './render/shot-fx';
+import type { GunLook, ShotFx, SplatBox } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
@@ -342,8 +342,7 @@ const FP_TRACER_S = 0.08; // five frames: long enough to read on a single shot, 
  */
 const TRACER_GAP_M = 0.9;
 // and a tracer is drawn this share of its shot's size, as the gun and its puff are drawn smaller than life before your
-// eyes (GunView's scale, about this). STREAK_MIN_R_M in shot-fx.ts holds every streak to 3 cm at least, so today this
-// takes the Pickadoll's 4.8 cm and the rifles' and minigun's 3.5 cm down to that
+// eyes (GunView's scale, about this); shot-fx.ts keeps it SHOT_MIN_PX thick on screen, however small
 const TRACER_SIZE_K = 0.6;
 
 type Point = { x: number; z: number };
@@ -418,7 +417,7 @@ export interface PickadollDeps {
   cars: readonly RenderedCar[];
   ragdolls: Pick<Ragdolls, 'push'> & { readonly bodies?: Ragdolls['bodies'] };
   /** the box of someone lying down nearest a point, for a shot's paint to stick to (RagdollMeshes.partNear) */
-  lyingPartNear?(n: Npc, x: number, y: number, z: number): Object3D | null;
+  lyingPartNear?(n: Npc, x: number, y: number, z: number, out: SplatBox): boolean;
   placeCar(c: RenderedCar): void;
   fx: ShotFx;
   rnd: Rnd; // its own stream: the spread and the colours
@@ -548,6 +547,7 @@ export class Pickadoll {
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
   private readonly lying: LyingBody[] = []; // those on the ground, as the shots meet them (syncLying)
+  private readonly lyingPart: SplatBox = { box: null, halfX: 0, halfY: 0, halfZ: 0, isHead: false }; // what a shot paints on one
   private readonly from3: Point3 = { x: 0, y: 0, z: 0 }; // a toy's shot's way this frame, reused
   private readonly to3: Point3 = { x: 0, y: 0, z: 0 };
   private readonly sized: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 }; // what a hit's shot is at its size
@@ -2690,15 +2690,14 @@ export class Pickadoll {
       fx.drawSpikes(this.spikes);
       return;
     }
-    const lyingHit = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null;
-    if (lyingHit?.down) {
+    const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null;
+    if (person?.down) {
       // someone lying on the ground, out of the fight: the shot's paint on the body where it met it, and nothing else
-      const part = this.g.lyingPartNear?.(lyingHit, hit.x, hit.y, hit.z);
-      if (part && splat?.onPeople) fx.splatOn(part, hit, sized.splatM * splat.sizeK, colour, s.seed);
+      if (splat?.onPeople && this.g.lyingPartNear?.(person, hit.x, hit.y, hit.z, this.lyingPart))
+        fx.splatOnBox(this.lyingPart, hit, sized.splatM * splat.sizeK, colour, s.seed);
       return;
     }
-    const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null,
-      car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
+    const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
       share = shareOf(s),
       knockbackNs = sized.pushNs * share;
     // how far the person's middle is to the side of the shot's way (hit.dx, hit.dz is a unit vector along the ground)
@@ -2839,15 +2838,16 @@ export class Pickadoll {
       for (const b of bodies) {
         const person = npcs.indexOf(b.npc);
         if (person < 0) continue;
-        const p = b.r.pos,
-          l = lying[k] ?? { person: 0, headX: 0, headZ: 0, feetX: 0, feetZ: 0, y: 0, radiusM: 0 };
+        const p = b.shown, // as drawn this frame, so a shot meets them where they are seen
+          l = lying[k] ?? { person: 0, headX: 0, headY: 0, headZ: 0, feetX: 0, feetY: 0, feetZ: 0, radiusM: 0 };
         lying[k] = l;
         l.person = person;
         l.headX = p[HEAD * 3];
         l.headZ = p[HEAD * 3 + 2];
         l.feetX = (p[L_FOOT * 3] + p[R_FOOT * 3]) / 2;
         l.feetZ = (p[L_FOOT * 3 + 2] + p[R_FOOT * 3 + 2]) / 2;
-        l.y = (p[HEAD * 3 + 1] + (p[L_FOOT * 3 + 1] + p[R_FOOT * 3 + 1]) / 2) / 2;
+        l.headY = p[HEAD * 3 + 1];
+        l.feetY = (p[L_FOOT * 3 + 1] + p[R_FOOT * 3 + 1]) / 2;
         l.radiusM = LYING_RADIUS_M * b.r.scale;
         k++;
       }

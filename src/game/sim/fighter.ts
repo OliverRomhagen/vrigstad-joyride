@@ -79,18 +79,22 @@ export const isUtslagen = (f: Readonly<Fighter>) => f.outS > 0;
 /**
  * The health one body hit from each gun takes (HP), by weapon id: a shooter's numbers, so a Halmgubbe of 100 goes down
  * as he would in one, whatever the gun's push. Push follows the blot's size cubed (sim/splat.ts), which left the light
- * guns at a scratch: the Kpisten took 11 headshots. At 100 HP, body / head hits to down: the Ärtpuffra's pea 50 / 25
- * (seven a pull), the Pickadoll 5 / 3, the Kpisten 4 / 2 (a burst downs on the head), the Hagelbössa's pellet 7 / 4
- * (a pull up close), the Luftgevär 3 / 2, the Älgstudsare 2 / 1 (still 1 on Hard's 150), the Minigun 17 / 9. A gun not
- * here (the thrown ones, the hooks) takes health by its push, as hpLossOf. Tunable as arena.gun-hp.<id>
+ * guns at a scratch: the Kpisten took 11 headshots. At 100 HP, body / head hits to down: the Ärtpuffra's pull 8 / 4
+ * (its seven peas each take a seventh, as their push does), the Pickadoll 5 / 3, the Kpisten 4 / 2 (a burst downs on
+ * the head), Repan 4 / 2, the Hagelbössa's pellet 7 / 4 (a pull up close), the Luftgevär 3 / 2, the Älgstudsare and
+ * Tysta Tora, its silenced kin, 2 / 1 (still 1 on Hard's 150), the Minigun 17 / 9. A gun not here (the thrown ones,
+ * the hooks, Guldärtpuffran's homing pea, the weakest on purpose) takes health by its push, as hpLossOf. Tunable as
+ * arena.gun-hp.<id>
  */
 export const FIGHTER_HP_BY_WEAPON: Partial<Record<WeaponId, number>> = {
-  [WeaponId.ARTPUFFRA]: 2,
+  [WeaponId.ARTPUFFRA]: 14,
   [WeaponId.PICKADOLL]: 20,
   [WeaponId.KPISTEN]: 25,
+  [WeaponId.REPAN]: 28,
   [WeaponId.HAGELBOSSA]: 15,
   [WeaponId.LUFTGEVAR]: 34,
   [WeaponId.ALGSTUDSARE]: 75,
+  [WeaponId.TYSTA_TORA]: 75,
   [WeaponId.MINIGUN]: 6,
 };
 

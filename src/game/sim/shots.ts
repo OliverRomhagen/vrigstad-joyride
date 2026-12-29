@@ -402,16 +402,17 @@ export interface Shot {
 
 /**
  * Someone lying on the ground (knocked over, utslagen), as a shot meets them: a round body `radiusM` thick from their
- * head at (headX, headZ) to their feet at (feetX, feetZ), its middle `y` up (world m). `person` is their index in
- * ShotWorld.people.
+ * head at (headX, headY, headZ) to between their feet at (feetX, feetY, feetZ) (world m), so one in the air or getting
+ * up slopes as they do. `person` is their index in ShotWorld.people.
  */
 export interface LyingBody {
   person: number;
   headX: number;
+  headY: number;
   headZ: number;
   feetX: number;
+  feetY: number;
   feetZ: number;
-  y: number;
   radiusM: number;
 }
 
@@ -437,31 +438,73 @@ function lyingHit(
     bestT = maxT;
   for (let i = 0; i < lying.length; i++) {
     const b = lying[i],
-      d = closestOnSegments(x0, y0, z0, x1, y1, z1, b.headX, b.y, b.headZ, b.feetX, b.y, b.feetZ, _toLying);
-    if (d <= b.radiusM && _toLying.t <= bestT) {
-      best = i;
-      bestT = _toLying.t;
+      d = closestOnSegments(x0, y0, z0, x1, y1, z1, b.headX, b.headY, b.headZ, b.feetX, b.feetY, b.feetZ, _toLying);
+    if (d <= b.radiusM) {
+      const t = entryT(x0, y0, z0, x1, y1, z1, b, d, _toLying.t);
+      if (t <= bestT) {
+        best = i;
+        bestT = t;
+      }
     }
   }
   if (best < 0) return null;
-  const b = lying[best];
-  closestOnSegments(x0, y0, z0, x1, y1, z1, b.headX, b.y, b.headZ, b.feetX, b.y, b.feetZ, _toLying);
-  const { t, u } = _toLying,
+  const b = lying[best],
+    t = bestT,
     px = x0 + (x1 - x0) * t,
     py = y0 + (y1 - y0) * t,
     pz = z0 + (z1 - z0) * t,
-    nx = px - (b.headX + (b.feetX - b.headX) * u),
-    ny = py - b.y,
-    nz = pz - (b.headZ + (b.feetZ - b.headZ) * u),
-    len = Math.hypot(nx, ny, nz) || 1,
+    // out from the body's middle line where the shot goes in: back towards the shooter, mostly
+    ax = b.feetX - b.headX,
+    ay = b.feetY - b.headY,
+    az = b.feetZ - b.headZ,
+    a2 = ax * ax + ay * ay + az * az,
+    u = a2 > 1e-9 ? clamp01(((px - b.headX) * ax + (py - b.headY) * ay + (pz - b.headZ) * az) / a2) : 0,
+    nx = px - (b.headX + ax * u),
+    ny = py - (b.headY + ay * u),
+    nz = pz - (b.headZ + az * u),
+    len = Math.hypot(nx, ny, nz),
+    sx = x1 - x0,
+    sy = y1 - y0,
+    sz = z1 - z0,
+    sLen = Math.hypot(sx, sy, sz) || 1,
     flat = Math.hypot(x1 - x0, z1 - z0);
   out.x = px;
   out.y = py;
   out.z = pz;
   out.dx = flat > 1e-6 ? (x1 - x0) / flat : 0;
   out.dz = flat > 1e-6 ? (z1 - z0) / flat : -1;
-  surface(out, HitKind.PERSON, b.person, nx / len, ny / len, nz / len);
+  // dead on the middle line (a shot from right above, say): straight back along the shot
+  if (len > 1e-6) surface(out, HitKind.PERSON, b.person, nx / len, ny / len, nz / len);
+  else surface(out, HitKind.PERSON, b.person, -sx / sLen, -sy / sLen, -sz / sLen);
   return t;
+}
+
+// the share of the way along P0–P1 where it goes into body b, having come within `d` of its middle line at share `t`:
+// back from there by how far it travels inside the round body to that point, along the part of its way across the body
+function entryT(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  b: LyingBody,
+  d: number,
+  t: number,
+): number {
+  const sx = x1 - x0,
+    sy = y1 - y0,
+    sz = z1 - z0,
+    sLen = Math.hypot(sx, sy, sz);
+  if (sLen < 1e-9) return t;
+  const ax = b.feetX - b.headX,
+    ay = b.feetY - b.headY,
+    az = b.feetZ - b.headZ,
+    aLen = Math.hypot(ax, ay, az) || 1,
+    along = (sx * ax + sy * ay + sz * az) / (sLen * aLen), // the cosine between the shot and the body
+    across = Math.sqrt(Math.max(1e-6, 1 - along * along)), // the share of the shot's way that crosses the body
+    inM = Math.sqrt(Math.max(0, b.radiusM * b.radiusM - d * d)) / across;
+  return Math.max(0, t - inM / sLen);
 }
 
 /**
@@ -768,7 +811,8 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
       return ShotStep.HIT;
     }
     // someone lying on the ground, nearer along the step than what it met
-    if (world.lying?.length) {
+    // a shot with a fuse goes on to the ground past them and lies there, as it does past anyone lying down
+    if (world.lying?.length && !gunAt(s.weapon).fuseS) {
       const len = Math.hypot(s.x - x0, s.y - y0, s.z - z0),
         hitT = !hit ? 1 : len > 1e-6 ? Math.hypot(hit.x - x0, hit.y - y0, hit.z - z0) / len : 0;
       // out may hold the cast's hit, but its share is read: written over only when the body is nearer

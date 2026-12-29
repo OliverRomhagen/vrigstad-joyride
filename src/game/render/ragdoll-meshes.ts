@@ -7,6 +7,12 @@ import type { Npc } from '#game/pedestrians';
 import type { KnockedDown } from '#game/ragdolls';
 import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
 import type { PersonMesh } from './pedestrian-meshes';
+import type { SplatBox } from './shot-fx';
+
+// half the sizes of the boxes a body lying down is drawn with, before its scale (m): x across, y along, z through
+const TORSO_HALF_M = [0.25, 0.325, 0.14] as const,
+  HEAD_HALF_M = [0.135, 0.135, 0.135] as const,
+  LEG_HALF_M = [0.095, 0.4, 0.105] as const;
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
@@ -73,16 +79,34 @@ export class RagdollMeshes {
   }
 
   /**
-   * The box of someone lying down that is nearest (x, y, z): their head's or their body's, for a shot's paint to stick
-   * to; null while they aren't drawn lying (their standing mesh is hidden then, so paint on it wouldn't show)
+   * The box of someone lying down that is nearest (x, y, z), their head's, body's or a leg's, for a shot's paint to
+   * stick to, written into `out`; false while they aren't drawn lying (their standing mesh is hidden then, so paint on
+   * it wouldn't show)
    */
-  partNear(n: Npc, x: number, y: number, z: number): THREE.Object3D | null {
-    for (const d of this.drawn)
-      if (d.body.npc === n)
-        return d.head.position.distanceToSquared(_a.set(x, y, z)) < d.torso.position.distanceToSquared(_a)
-          ? d.head
-          : d.torso;
-    return null;
+  partNear(n: Npc, x: number, y: number, z: number, out: SplatBox): boolean {
+    for (const d of this.drawn) {
+      if (d.body.npc !== n) continue;
+      _a.set(x, y, z);
+      let best: THREE.Mesh = d.torso,
+        half: readonly number[] = TORSO_HALF_M,
+        nearest = d.torso.position.distanceToSquared(_a);
+      const near = (m: THREE.Mesh, h: readonly number[]) => {
+        const d2 = m.position.distanceToSquared(_a);
+        if (d2 < nearest) {
+          nearest = d2;
+          best = m;
+          half = h;
+        }
+      };
+      near(d.head, HEAD_HALF_M);
+      for (const leg of d.legs) near(leg, LEG_HALF_M);
+      out.box = best;
+      [out.halfX, out.halfY, out.halfZ] = half;
+      out.isHead = best === d.head;
+      return true;
+    }
+    out.box = null;
+    return false;
   }
 
   private isDrawn(body: KnockedDown): boolean {
@@ -98,13 +122,17 @@ export class RagdollMeshes {
         m.scale.setScalar(body.r.scale);
         return m;
       };
-    const torso = part('rag-torso' + shirt, [[0.5, 0.65, 0.28, 0, 0, 0, shirt]]);
+    const torso = part('rag-torso' + shirt, [
+      [TORSO_HALF_M[0] * 2, TORSO_HALF_M[1] * 2, TORSO_HALF_M[2] * 2, 0, 0, 0, shirt],
+    ]);
     const head = part('rag-head' + hair, [
-      [0.27, 0.27, 0.27, 0, 0, 0, SKIN],
+      [HEAD_HALF_M[0] * 2, HEAD_HALF_M[1] * 2, HEAD_HALF_M[2] * 2, 0, 0, 0, SKIN],
       [0.29, 0.1, 0.29, 0, 0.16, 0, hair],
     ]);
     const arms = [0, 1].map(() => part('rag-arm' + shirt, [[0.14, 0.6, 0.16, 0, 0, 0, shirt]]));
-    const legs = [0, 1].map(() => part('rag-leg' + pants, [[0.19, 0.8, 0.21, 0, 0, 0, pants]]));
+    const legs = [0, 1].map(() =>
+      part('rag-leg' + pants, [[LEG_HALF_M[0] * 2, LEG_HALF_M[1] * 2, LEG_HALF_M[2] * 2, 0, 0, 0, pants]]),
+    );
     const group = new THREE.Group();
     group.add(torso, head, ...arms, ...legs);
     const shadow = this.g.blob(group, 1.1, 1.1);
