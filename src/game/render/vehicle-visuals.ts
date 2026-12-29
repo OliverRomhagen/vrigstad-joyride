@@ -5,6 +5,7 @@ import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
+import { frontAxleAngle } from '#game/sim/handling';
 import type { LoadCounter } from '#game/sim/loader';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
@@ -495,7 +496,10 @@ export class VehicleVisuals {
     // Body yaw is -heading for a -Z-forward model; signed travel also handles reversing.
     const steering =
       Math.abs(advance) > 0.001 && distance < 20
-        ? -Math.max(-0.6, Math.min(0.6, Math.atan((view.definition.wheelbase * dh) / advance)))
+        ? -Math.max(
+            -0.6,
+            Math.min(0.6, frontAxleAngle(dx, dz, at.h, dh, view.definition.wheelbase, view.definition.rearAxle)),
+          )
         : 0;
     view.steer = steering;
     const steer = view.steering;

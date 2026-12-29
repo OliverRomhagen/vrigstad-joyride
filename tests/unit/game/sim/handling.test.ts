@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approach, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
+import { approach, frontAxleAngle, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
 
 describe('yawRate', () => {
   it('is the bicycle model: v / L · tan(lock)', () => {
@@ -60,5 +60,33 @@ describe('limitYawRate', () => {
   });
   it('does not cap a crawl: the cap is at least the cap value at 1 m/s', () => {
     expect(limitYawRate(1.3, 0, 12)).toBe(1.3);
+  });
+});
+
+describe('frontAxleAngle', () => {
+  const L = 2.8,
+    r = 1.35;
+  it("gripping, the rear axle rolls straight and it is the bicycle model's lock", () => {
+    const h0 = 0.4,
+      dh = 0.02, // a step's turn to the right
+      h1 = h0 + dh,
+      along = 0.25, // a step's travel of the rear axle, along the chord of its arc
+      m = h0 + dh / 2,
+      shift = rearPivotShift(h0, h1, r, { dx: 0, dz: 0 }),
+      dx = shift.dx + Math.sin(m) * along,
+      dz = shift.dz - Math.cos(m) * along;
+    expect(frontAxleAngle(dx, dz, h1, dh, L, r)).toBeCloseTo(Math.atan((L * dh) / along), 3);
+    expect(frontAxleAngle(dx, dz, h1, dh, L, r)).toBeGreaterThan(0); // turned the way it turns
+  });
+  it('in a slide to the right, the front points left of the nose, along the line it slides on', () => {
+    const slip = 0.5, // the nose half a radian right of the way it goes
+      vh = 1,
+      h = vh + slip,
+      dx = Math.sin(vh) * 0.25,
+      dz = -Math.cos(vh) * 0.25;
+    expect(frontAxleAngle(dx, dz, h, 0, L, r)).toBeCloseTo(-slip, 6);
+  });
+  it('backing up straight, it points straight', () => {
+    expect(frontAxleAngle(0, 0.2, 0, 0, L, r)).toBeCloseTo(0, 10);
   });
 });
