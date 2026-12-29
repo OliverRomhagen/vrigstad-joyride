@@ -2125,6 +2125,16 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ emote: 'twerk' });
     await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
     expect(await state(page)).toMatchObject({ emote: null, inCar: false }); // not by getting into a car (#729)
+    // the drops (#30): the pickups macro lays one of each kind in a row ahead of you, the ostkaka straight ahead, and
+    // walking forward takes it (the macro leaves you hurt, so it isn't refused at full health)
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('macro pickups');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).drops.lying).toEqual(['health', 'money', 'weapon', 'weapon']);
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).drops.lying).not.toContain('health');
+    await page.keyboard.up('KeyW');
     expect(errors).toEqual([]);
   });
 
