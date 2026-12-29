@@ -76,6 +76,10 @@ export interface DropsDeps {
   yourBuild(weapon: string): GunBuild | undefined;
   /** puts `build` on your `weapon` (Pickadoll.fit), keeping its ammo; false, and nothing changes, when it can't */
   fitGun(weapon: string, build: GunBuild): boolean;
+  /** whether `weapon` is only lent you (the range, the arena's rack), not your own (Pickadoll.isOnLoan) */
+  isOnLoan(weapon: string): boolean;
+  /** the lent `weapon` is yours to keep from now: its loan ends without taking it back (Pickadoll.keepLoaned) */
+  keepLoaned(weapon: string): void;
   /** whether another ostkaka fits in your bag */
   roomForOstkaka(): boolean;
   /** puts an ostkaka in your bag, which has room */
@@ -115,6 +119,7 @@ export class Drops {
       y: g.groundAt(s.x, s.z),
       z: s.z,
       ageS: 0,
+      isKept: false,
     }));
   }
 
@@ -173,9 +178,12 @@ export class Drops {
     this.refusedPlaced = p && this.placed.includes(p) ? p : null;
   }
 
-  /** Takes away every drop lying on the ground, not the ostkaka set out: the arena's grounds laid anew or left. */
+  /**
+   * Takes away every drop lying on the ground, the arena's grounds laid anew or left: not the ostkaka set out, nor a gun
+   * of yours you swapped away (isKept), which stays where you left it.
+   */
   clear() {
-    this.list.length = 0;
+    for (let i = this.list.length - 1; i >= 0; i--) if (!this.list[i].isKept) this.list.splice(i, 1);
     this.refused = null;
   }
 
@@ -211,14 +219,15 @@ export class Drops {
     const g = this.g;
     if (d.kind === DropKind.HEALTH && g.health.hp >= HP_MAX) return REFUSED.FULL_HEALTH; // as the kiosk won't feed you full
     if (d.kind !== DropKind.WEAPON) return null;
-    if (g.yourGunKey(d.item) === d.gunKey) return REFUSED.SAME_GUN(g.nameOf(d.item));
+    // one you're only lent: the one lying there is yours to keep, whatever its build
+    if (g.yourGunKey(d.item) === d.gunKey && !g.isOnLoan(d.item)) return REFUSED.SAME_GUN(g.nameOf(d.item));
     return null;
   }
 
   // another build of a gun you own: you carry one build of each (Pickadoll's fitted, by weapon), so walking over it
   // doesn't take it, which would wipe the bench's work on yours; E swaps the two instead
   private swappable(d: GroundDrop): boolean {
-    if (d.kind !== DropKind.WEAPON || !d.build) return false;
+    if (d.kind !== DropKind.WEAPON || !d.build || this.g.isOnLoan(d.item)) return false;
     const yours = this.g.yourGunKey(d.item);
     return yours !== null && yours !== d.gunKey;
   }
@@ -242,8 +251,8 @@ export class Drops {
     if (!g.fitGun(d.item, d.build)) return refuse(DROP_REFUSAL.NO_FIT, `That ${g.nameOf(d.item)} won’t take.`);
     const i = this.list.indexOf(d),
       left = weaponDrop(d.item as WeaponId, old);
-    // yours lies where it lay, fresh, in the same place in the list, so the cap takes neither before its time
-    this.list[i] = { ...left, x: d.x, y: d.y, z: d.z, ageS: 0 };
+    // yours lies where it lay, kept: it doesn't age away, nor go with the arena's grounds, so no build is lost
+    this.list[i] = { ...left, x: d.x, y: d.y, z: d.z, ageS: 0, isKept: true };
     this.refused = null;
     const line = `Swapped: this ${g.nameOf(d.item)}’s build is yours. Yours lies here.`;
     g.toast(line, LINE_S); // E shows only a refusal itself
@@ -252,7 +261,7 @@ export class Drops {
 
   /** E's offer while you stand on another build of a gun you own: swap it for yours. */
   readonly swapInteraction: Interaction = {
-    rank: INTERACTION_RANK.PICKUP,
+    rank: INTERACTION_RANK.GUN_SWAP,
     reaches: true,
     offer: () => (this.swapInReach() ? SWAP_OFFER : null),
   };
@@ -270,7 +279,10 @@ export class Drops {
         earn(g.wallet, d.kr);
         return '+' + fmtKr(d.kr);
       case DropKind.WEAPON:
-        g.giveWeapon(d.item);
+        if (g.isOnLoan(d.item)) g.keepLoaned(d.item);
+        else g.giveWeapon(d.item);
+        // as it was dropped: a gilded or bench-made build, not your default or the one you last fitted
+        if (d.build && g.yourGunKey(d.item) !== d.gunKey) g.fitGun(d.item, d.build);
         return `${g.nameOf(d.item)}: yours.`;
     }
   }

@@ -1109,6 +1109,22 @@ export class Pickadoll {
     return this.kitLent.has(item) && countOf(this.g.inventory, item) > 0;
   }
 
+  /** Whether `weapon` is out to you on any loan (the range's round, its table, the arena's rack), not your own. */
+  isOnLoan(weapon: string): boolean {
+    if (countOf(this.g.inventory, weapon) === 0) return false;
+    return this.kitLent.has(weapon) || this.borrowed === weapon || (this.isLoaned && weapon === WeaponId.PICKADOLL);
+  }
+
+  /**
+   * `weapon`, out to you on a loan, is yours to keep from now (one like it picked up where it lay, drops.ts): its loan
+   * ends without taking it back, and the rest of the loan goes on as it was.
+   */
+  keepLoaned(weapon: string) {
+    this.kitLent.delete(weapon);
+    if (this.borrowed === weapon) this.borrowed = null;
+    if (weapon === WeaponId.PICKADOLL) this.isLoaned = false;
+  }
+
   /** The arena is over: what it lent goes back, from your hands too, and what you held as it began is back in them. */
   returnKit() {
     if (!this.isKitLent) return;

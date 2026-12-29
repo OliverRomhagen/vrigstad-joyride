@@ -38,6 +38,9 @@ export interface GroundDrop {
   z: number;
   /** how long it has lain (s) */
   ageS: number;
+  /** a gun of yours you swapped away (Drops.swapGun): it neither ages away, nor goes with the arena's grounds, nor
+   * makes room for a new drop, so no build of yours is ever lost */
+  isKept: boolean;
 }
 
 /** how long a drop lies before it goes (s) */
@@ -131,17 +134,34 @@ export function rollDrop(table: DropTable, rnd: Rnd): Dropped | null {
   return null;
 }
 
-/** Lays `d` at (x, y, z): the oldest goes when DROPS_MAX lie already. Returns the new drop. */
-export function addDrop(drops: GroundDrop[], d: Dropped, x: number, y: number, z: number): GroundDrop {
-  if (drops.length >= DROPS_MAX) drops.shift(); // the oldest is first: drops are only ever added at the end
-  const drop: GroundDrop = { kind: d.kind, item: d.item, kr: d.kr, gunKey: d.gunKey, build: d.build, x, y, z, ageS: 0 };
+/**
+ * Lays `d` at (x, y, z), kept (isKept) or not: the oldest that isn't kept goes when DROPS_MAX lie already. Returns the
+ * new drop.
+ */
+export function addDrop(drops: GroundDrop[], d: Dropped, x: number, y: number, z: number, isKept = false): GroundDrop {
+  // the oldest is first: drops are only ever added at the end
+  const oldest = drops.length >= DROPS_MAX ? drops.findIndex(o => !o.isKept) : -1;
+  if (oldest >= 0) drops.splice(oldest, 1);
+  const drop: GroundDrop = {
+    kind: d.kind,
+    item: d.item,
+    kr: d.kr,
+    gunKey: d.gunKey,
+    build: d.build,
+    x,
+    y,
+    z,
+    ageS: 0,
+    isKept,
+  };
   drops.push(drop);
   return drop;
 }
 
-/** Ages every drop by dt (s); those past DROP_LIFE_S go. */
+/** Ages every drop but the kept by dt (s); those past DROP_LIFE_S go. */
 export function ageDrops(drops: GroundDrop[], dt: number) {
   for (let i = drops.length - 1; i >= 0; i--) {
+    if (drops[i].isKept) continue;
     drops[i].ageS += dt;
     if (drops[i].ageS >= DROP_LIFE_S) drops.splice(i, 1);
   }

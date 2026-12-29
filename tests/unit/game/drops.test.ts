@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { Drops, type DropsDeps } from '#game/drops';
 import { newWallet } from '#game/economy';
 import { HP_MAX, newHealth, OSTKAKA_HP } from '#game/health';
+import { INTERACTION_RANK, Interactions } from '#game/interactions';
 import type { Npc } from '#game/pedestrians';
-import { DropKind, gunKeyOf, isLegendary, OSTKAKA_SPOTS } from '#game/sim/drops';
+import { DROPS_MAX, DropKind, gunKeyOf, isLegendary, OSTKAKA_SPOTS, weaponDrop } from '#game/sim/drops';
 import { damageFighter, FIGHTER, newFighter, stepFighter, Team } from '#game/sim/fighter';
 import { GUN_BUILDS, type GunBuild } from '#game/sim/gun-builds';
 import { WeaponId } from '#game/sim/weapon-id';
@@ -15,7 +16,8 @@ const never = () => 0.999;
 
 function setUp(rnd = always) {
   const said: string[] = [],
-    owned = new Map<string, GunBuild | undefined>(), // the builds of the guns you own, by weapon
+    owned = new Map<string, GunBuild | undefined>(), // the builds of the guns you have, lent or your own, by weapon
+    lent = new Set<string>(), // those of them only lent you
     armed: { n: Npc | null; gun: WeaponId } = { n: null, gun: WeaponId.HAGELBOSSA },
     bag = { ostkaka: 0, max: 2 },
     round = { running: false, hearts: 0 };
@@ -40,6 +42,10 @@ function setUp(rnd = always) {
       owned.set(w, build);
       return true;
     },
+    isOnLoan: (w: string) => lent.has(w) && owned.has(w),
+    keepLoaned: (w: string) => {
+      lent.delete(w);
+    },
     gunOf: (n: Npc) => (n === armed.n ? armed.gun : null),
     giveWeapon: (item: string) => {
       owned.set(item, GUN_BUILDS[item as WeaponId]);
@@ -55,7 +61,7 @@ function setUp(rnd = always) {
     g.player.z = z;
     drops.step(1 / 60);
   };
-  return { g, drops, said, owned, bag, round, armed, walkTo };
+  return { g, drops, said, owned, lent, bag, round, armed, walkTo };
 }
 
 describe('Drops: who drops what', () => {
@@ -230,6 +236,19 @@ describe('Drops: walking over them', () => {
       expect(drops.list).toHaveLength(1);
     });
 
+    it('keeps the gun you swapped away: it doesn’t age, go with the arena’s grounds, or make room for new drops', () => {
+      const { drops, walkTo } = standOnOther();
+      drops.swapGun();
+      const [yoursLying] = drops.list;
+      expect(yoursLying.isKept).toBe(true);
+      walkTo(500, 500); // off it, and well past its life
+      for (let i = 0; i < 40 * 60; i++) drops.step(1 / 60);
+      drops.clear(); // the arena's grounds laid anew
+      for (let i = 0; i < DROPS_MAX; i++) drops.dropAhead('money');
+      expect(drops.list).toContain(yoursLying);
+      expect(drops.list.filter(d => !d.isKept)).toHaveLength(DROPS_MAX - 1);
+    });
+
     it('leaves both as they were when the build won’t fit', () => {
       const { g, drops, owned } = standOnOther();
       g.fitGun = () => false;
@@ -237,6 +256,56 @@ describe('Drops: walking over them', () => {
       expect(owned.get(WeaponId.PICKADOLL)).toBe(yours);
       expect(drops.list[0].build).toBe(GUN_BUILDS[WeaponId.PICKADOLL]);
     });
+  });
+
+  it('gives you a gun as the build it was dropped as, not your default', () => {
+    const { drops, owned, walkTo } = setUp();
+    const gilded = { ...(GUN_BUILDS[WeaponId.PICKADOLL] as GunBuild), gold: true };
+    drops.list.push({ ...weaponDrop(WeaponId.PICKADOLL, gilded), x: 0, y: 0, z: 0, ageS: 0, isKept: false });
+    walkTo(0, 0);
+    expect(drops.list).toHaveLength(0);
+    expect(owned.get(WeaponId.PICKADOLL)).toBe(gilded);
+  });
+
+  describe('a gun you’re only lent', () => {
+    it('lets you keep the lent one, walking over the same gun: no second one, no swap', () => {
+      const { drops, owned, lent, walkTo } = setUp();
+      owned.set(WeaponId.PICKADOLL, GUN_BUILDS[WeaponId.PICKADOLL]);
+      lent.add(WeaponId.PICKADOLL);
+      drops.dropAhead(WeaponId.PICKADOLL);
+      walkTo(drops.list[0].x, drops.list[0].z);
+      expect(drops.list).toHaveLength(0);
+      expect(lent.has(WeaponId.PICKADOLL)).toBe(false); // yours now: the loan won't take it back
+      expect(owned.get(WeaponId.PICKADOLL)).toBe(GUN_BUILDS[WeaponId.PICKADOLL]);
+    });
+
+    it('keeps it as the other build, offering no swap and laying nothing for the loan’s build', () => {
+      const { drops, owned, lent, walkTo } = setUp();
+      const gilded = { ...(GUN_BUILDS[WeaponId.PICKADOLL] as GunBuild), gold: true };
+      owned.set(WeaponId.PICKADOLL, GUN_BUILDS[WeaponId.PICKADOLL]);
+      lent.add(WeaponId.PICKADOLL);
+      drops.list.push({ ...weaponDrop(WeaponId.PICKADOLL, gilded), x: 0, y: 0, z: 0, ageS: 0, isKept: false });
+      expect(drops.swapInteraction.offer()).toBeNull();
+      walkTo(0, 0);
+      expect(drops.list).toHaveLength(0);
+      expect(owned.get(WeaponId.PICKADOLL)).toBe(gilded);
+      expect(lent.size).toBe(0);
+    });
+  });
+
+  it('offers the swap before the arena’s Play again, which a round’s end offers where its guns lie', () => {
+    const { drops, owned, walkTo } = setUp();
+    owned.set(WeaponId.PICKADOLL, { ...(GUN_BUILDS[WeaponId.PICKADOLL] as GunBuild), gold: true });
+    drops.dropAhead(WeaponId.PICKADOLL);
+    walkTo(drops.list[0].x, drops.list[0].z);
+    const list = new Interactions({ canReach: () => true });
+    list.add({
+      rank: INTERACTION_RANK.ARENA_AGAIN,
+      reaches: true,
+      offer: () => ({ label: 'Play again', run: 'arena setup' }),
+    });
+    list.add(drops.swapInteraction);
+    expect(list.top?.run).toBe('swap-gun');
   });
 
   it('takes a refused ostkaka once you can, without saying no again', () => {
@@ -265,6 +334,7 @@ describe('Drops: walking over them', () => {
       y: 0,
       z: spot.z,
       ageS: 0,
+      isKept: false,
     });
     walkTo(spot.x, spot.z); // full health: the dropped one stays
     expect(drops.list).toHaveLength(1);
