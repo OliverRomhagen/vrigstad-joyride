@@ -918,6 +918,14 @@ describe('rc lab: the toys at home with Lillebror', () => {
     expect(lab.near()).toBeNull();
   });
 
+  it('gives the toys back to the first stand, which he laps from, whichever a room seated them at', () => {
+    const { lab } = setup();
+    lab.stand = 2;
+    lab.giveBack();
+    expect(lab.stand).toBe(0);
+    expect(lab.lent).toBe(false);
+  });
+
   it('brings his car home from its laps as he lends it, and puts the remote down and every toy home as it comes back', () => {
     const { lab } = setup(false, false, FLAT, false);
     lab.car.x += 5;

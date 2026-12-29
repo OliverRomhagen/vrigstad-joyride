@@ -631,10 +631,17 @@ export class RcLab {
     if (this.now) this.putDown();
     this.workshop.close();
     this.isLent = false;
+    this.stand = 0; // in a room, back to the first stand, the one he laps from (a room seats only lent toys)
     this.carHomeAgain();
     this.planeHomeAgain();
     this.heliHomeAgain();
+    this.rotor = 0; // stilled at once: its wind-down isn't heard from a stand nothing is drawn at
     Object.assign(this.lap, newLapState());
+  }
+
+  /** Whether Lillebror is out on his laps with the car now, which is heard as when you drive it. */
+  get lapping(): boolean {
+    return !this.isLent && this.car.mode === CarMode.PLAYER;
   }
 
   /** The toy you steer, or null. */
@@ -1007,6 +1014,7 @@ export class RcLab {
       if (this.carBrokenT <= 0) this.carHomeAgain();
     } else if (this.car.wet || wrecked(this.car)) {
       if (this.car.wet) this.splashCar();
+      if (this.car.mode !== CarMode.PARKED) this.parkCar(); // broken on a lap: it lies still, not driven
       this.carBrokenT = BROKEN_S; // shoved into the lake while parked, or shot to bits
     } else if (!this.isLent && this.standNow === 0) this.stepLap(dt);
 

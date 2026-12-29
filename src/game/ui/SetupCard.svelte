@@ -4,6 +4,7 @@
 // build, against its own (rc-play.ts).
 import type { SetupCard } from '#game/sim/mode-setup';
 import StatRows from './StatRows.svelte';
+import Traits from './Traits.svelte';
 
 const { card }: { card: SetupCard } = $props();
 </script>
@@ -11,14 +12,10 @@ const { card }: { card: SetupCard } = $props();
 <div class="card">
   <div class="head">
     {#key card.label}
-      <span class="name" lang={card.lang}>{card.label}</span>
+      <h4 class="name" lang={card.lang}>{card.label}</h4>
     {/key}
     {#if card.traits?.length}
-      <ul class="traits" aria-label="What it is">
-        {#each card.traits as t (t)}
-          <li>{t}</li>
-        {/each}
-      </ul>
+      <Traits traits={card.traits} />
     {/if}
   </div>
   {#if card.rows.length}
@@ -46,24 +43,8 @@ const { card }: { card: SetupCard } = $props();
   gap: 8px 12px;
 }
 .name {
-  font: 700 24px / 1.1 var(--display);
-}
-.traits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.traits li {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: rgba(244, 241, 230, 0.1);
-  font: 700 11px / 1.4 var(--display);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--dim);
+  font: 700 24px / 1.1 var(--display);
 }
 .against {
   margin: 0;

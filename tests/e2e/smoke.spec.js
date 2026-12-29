@@ -794,7 +794,7 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).labs).toEqual([]); // the old flag is no experiment now
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toys"); // no Lab tag
-    expect((await state(page)).rc?.lent ?? false).toBe(false); // the toys wait with him, the car out on its laps
+    await expect.poll(async () => (await state(page)).rc?.lent, { timeout: 60_000 }).toBe(false); // once the toys' code is in: they wait with him, the car out on its laps
     await page.keyboard.press('KeyE'); // the toys' code may still be on its way: the gateway waits for it
     await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
     expect(page.url()).toContain('lab=rc'); // the page stayed: no reload

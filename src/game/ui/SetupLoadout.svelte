@@ -17,6 +17,7 @@ import {
   type SlotsField,
 } from '#game/sim/mode-setup';
 import StatRows from './StatRows.svelte';
+import Traits from './Traits.svelte';
 
 const { screen, field }: { screen: ModeSetupScreen; field: SlotsField } = $props();
 
@@ -173,11 +174,7 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
         {/key}
         <span class="place">{shownAt + 1} of {stops.length}</span>
         {#if shown.traits?.length}
-          <ul class="traits" aria-label="What it is">
-            {#each shown.traits as t (t)}
-              <li>{t}</li>
-            {/each}
-          </ul>
+          <Traits traits={shown.traits} />
         {/if}
       </div>
       <!-- the footer: what it does, in the garage's rows side by side -->
@@ -409,23 +406,6 @@ fieldset {
   border-radius: 3px;
   background: rgba(16, 22, 20, 0.6);
   pointer-events: none;
-}
-.traits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.traits li {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: rgba(244, 241, 230, 0.1);
-  font: 700 11px / 1.4 var(--display);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--dim);
 }
 /* no 3D box: the stage closes up round the name, the arrows at its sides */
 .stage.no-box {
