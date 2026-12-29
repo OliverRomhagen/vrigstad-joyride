@@ -115,6 +115,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the sand at Slättsjöbadet at midday, the bathing jetty and the diving jetty out in the lake',
     showcase: true,
   },
+  // midday held, at the foot of the diving tower's ladder on the diving jetty's head (#2603)
+  {
+    name: 'hopptornet',
+    lines: 'time noon; time hold; go hopptornet',
+    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and jump in",
+    showcase: true,
+  },
   // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
   {
     name: 'waypoint',

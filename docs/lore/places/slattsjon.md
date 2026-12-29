@@ -15,8 +15,10 @@ They don't make it. A car in the water slows to a crawl, so you can drive it bac
 
 The bathing place is on the point where Slättsjövägen meets the lake. By the road there's a red shed, and a fence with a gap to walk in through. Behind them is a mown meadow with picnic tables and a beach volleyball court, and a strip of sand along the water.
 
-Two jetties float out into the lake. The bathing jetty is an L of pale planks off the sand. The diving jetty is older and grey. It starts at a flat rock under a big oak on the point's tip and runs straight out to a wide end. It has ladders down into the water and a lifebuoy on a pole.
+Two jetties float out into the lake. The bathing jetty is an L of pale planks off the sand. The diving jetty is older and grey. It starts at a flat rock under a big oak on the point's tip and runs straight out to a wide end. It has ladders down into the water and a lifebuoy on a pole, and on its wide end stands a steel diving tower, with a low platform and a high one.
 
-You can walk out on both and stay dry, or drive out on them, carefully. Drive off the end and you're in the lake. You can't climb onto a jetty from the water, so wade back to the shore. To start on the sand at midday, [go to the bathing place](https://vrigstad-joyride.se/play/?mode=slattsjon).
+You can walk out on both and stay dry, or drive out on them, carefully. Drive off the end and you're in the lake. From the water, you can climb back onto the diving jetty by one of its ladders: walk into it. To start on the sand at midday, [go to the bathing place](https://vrigstad-joyride.se/play/?mode=slattsjon).
+
+You can climb the diving tower's ladder too, to its low platform or all the way to the top, and look out over the lake. From there it's a long way down, and the only quick way is the water. To start at the foot of its ladder, [go to the diving tower](https://vrigstad-joyride.se/play/?mode=hopptornet).
 
 Back to [Torget](torget.md).

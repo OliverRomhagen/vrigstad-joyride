@@ -105,13 +105,14 @@ export const DIVING_JETTY = {
 } satisfies Deck;
 
 /**
- * The diving jetty's steel bathing ladders and its lifebuoy on a white pole, on its right edge seen from land (-u): the
- * issue's. Where along it is a guess: a ladder off the head's far end and one off the stem's right side, the lifebuoy
- * halfway out. Ladders as (u, v) on an edge and (du, dv) the way out over the water.
+ * The diving jetty's steel bathing ladders and its lifebuoy on a white pole on its right edge seen from land (-u): the
+ * issue's. A ladder off the head's far end (a guess), and one off the stem's left edge shortly before the head, as a
+ * photo from the owner shows it (how far out is a guess); the lifebuoy halfway out (a guess). Ladders as (u, v) on an
+ * edge and (du, dv) the way out over the water.
  */
 export const DIVING_JETTY_LADDERS = [
   { u: 3.5, v: 42.1, du: 0, dv: 1 },
-  { u: -1.05, v: 30, du: -1, dv: 0 },
+  { u: 1.05, v: 34.5, du: 1, dv: 0 },
 ];
 export const DIVING_JETTY_LIFEBUOY = { u: -0.9, v: 22 };
 

@@ -271,6 +271,7 @@ describe('built-in macros', () => {
         'police-chase',
         'slattsjon',
         'tallasen',
+        'hopptornet',
         'waypoint',
       ]),
     );
@@ -302,6 +303,7 @@ describe('built-in macros', () => {
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
         slattsjon: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
+        hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower
       },
     );
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests

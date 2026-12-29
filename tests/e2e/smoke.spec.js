@@ -303,6 +303,58 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=hopptornet&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go hopptornet` stands you dry on the jetty's head at the ladder's foot, facing it (src/world/diving-tower.ts)
+    await expect
+      .poll(async () => {
+        const { x, z } = await state(page);
+        return Math.hypot(x + 517.37, z + 948.39);
+      })
+      .toBeLessThan(0.5);
+    expect((await state(page)).climb).toBeNull();
+    expect((await state(page)).water.wet).toBe(false);
+    // forward climbs it, puts you on the top, out of reach, and on along the top and off its open end into the water
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return s.climb === null && s.floor >= 2.5;
+        },
+        { timeout: 60000, intervals: [50] },
+      )
+      .toBe(true);
+    // standing on the top past the head's planks, over the water: the bed 1.2 m under the level, so 4.2 m up from it
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return s.climb === null && s.y === s.floor && s.floor > 4;
+        },
+        { timeout: 60000, intervals: [50] },
+      )
+      .toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return s.water.wet && s.y === 0;
+        },
+        { timeout: 60000 },
+      )
+      .toBe(true);
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
   test('gets on the motocross bike parked by Torget with E, rides it in your own body, Space hops it, and E gets off (#299)', async ({
     page,
   }) => {

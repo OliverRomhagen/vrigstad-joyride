@@ -10,6 +10,7 @@ import { DEPA_GRAVEL } from '#world/hagabanan-layout';
 import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
 import { BridgeIndex } from '#world/bridges';
 import { Decks } from '#world/decks';
+import { DivingTower } from '#world/diving-tower';
 import { Heightfield } from '#world/heightfield';
 import { BuildingShellsByMaterial } from '#world/mesh/building-shells';
 import { TerrainMesh } from '#world/mesh/terrain';
@@ -21,6 +22,7 @@ import { makeRnd } from '#world/random';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
 import { deckMeshes, SLATTSJON_JETTIES } from '#world/mesh/deck-mesh';
+import { divingTowerMesh } from '#world/mesh/diving-tower-mesh';
 import { withForecourts, withShopsCut } from '#world/petrol-stations';
 import { RoadNetwork } from '#world/roads';
 import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
@@ -293,6 +295,7 @@ const bridges = new BridgeMesh(bridgeIndex, { materials: { body: bridgeMat, rail
 scene.add(...bridges.meshes);
 // Slättsjön's jetties (#2602), the game's meshes, on the lake as the map draws it: its level doubled with the relief
 scene.add(...deckMeshes(SLATTSJON_JETTIES, new Decks([BATHING_JETTY, DIVING_JETTY], (x, z) => waterBodies.levelAt(x, z) * EX), hAt));
+scene.add(divingTowerMesh(new DivingTower((x, z) => waterBodies.levelAt(x, z) * EX, hAt).level));   // the diving tower on its jetty (#2603)
 
 // ---- buildings ----
 // one mesh per material, so a theme change only recolours them

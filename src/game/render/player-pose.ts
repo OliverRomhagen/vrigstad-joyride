@@ -126,6 +126,14 @@ export class PlayerPose {
     return this.body(air ? 0 : Math.abs(Math.sin(phase)) * 0.05, 0, 0);
   }
 
+  /** Climbing a ladder (#2603), facing it: the arms reach up hand over hand, and the legs step up against them, by `phase`. */
+  climb(phase: number) {
+    this.transmitter.visible = this.held.visible = this.finger.visible = false;
+    const s = Math.sin(phase);
+    this.limbs(0.45 + 0.35 * s, 0.45 - 0.35 * s, 2.7 - 0.3 * s, -0.1, 2.7 + 0.3 * s, 0.1);
+    return this.body(0, -0.12, 0); // a little into the ladder's lean
+  }
+
   /** `t` s into the emote. Loops repeat on their own beat; the others ease in and out over their length in EMOTES. */
   emote(id: EmoteId, t: number) {
     this.finger.visible = id === EmoteId.FINGER;
