@@ -32,6 +32,8 @@ export const DECK_STEP_M = 0.5;
 /** how deep the planks and the floats under them reach below the deck's top, as one solid (m) */
 const DECK_DEPTH_M = 0.6;
 
+const _at = { u: 0, v: 0 };
+
 interface Placed {
   deck: Deck;
   top: number;
@@ -71,7 +73,7 @@ export class Decks {
   deckAt(x: number, z: number) {
     for (const p of this.placed) {
       if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
-      const { u, v } = inFrame(p.deck, x, z);
+      const { u, v } = inFrame(p.deck, x, z, _at);
       for (const k of p.deck.planks) if (u >= k.u0 && u <= k.u1 && v >= k.v0 && v <= k.v1) return p.top;
     }
     return null;

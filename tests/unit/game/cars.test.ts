@@ -1457,11 +1457,12 @@ describe('a car at a jetty (#2602)', () => {
     c.v = 2.5;
     for (let t = 0; t < 3; t += DT) {
       cars.drive(c, 1, 0, false, DT, true);
-      expect(decks.onDeck(c.x, c.z)).toBe(false);
+      expect(decks.onDeck(c.x - c.T.lengthM / 2, c.z)).toBe(false); // its nose, west of it
     }
-    expect(c.x).toBeGreaterThan(1.5);
-    expect(c.x).toBeLessThan(1.6);
-    expect(Math.abs(c.v)).toBeLessThan(0.5); // held there, as by a wall
+    const side = 1.5 + c.T.lengthM / 2; // where the nose meets the side
+    expect(c.x).toBeGreaterThan(side);
+    expect(c.x).toBeLessThan(side + 0.1);
+    expect(Math.abs(c.v)).toBeLessThan(2); // held there, as by a wall: what full throttle adds back each step
     expect(log.crashes).toHaveLength(0);
   });
 
@@ -1488,6 +1489,18 @@ describe('a car at a jetty (#2602)', () => {
     const path = run(true);
     expect(path.at(-2)!).toBeLessThan(-25); // well out past the end
     expect(path).toEqual(run(false));
+  });
+
+  it('never holds a car on the deck whose nose swings out over the side', () => {
+    const run = (withDecks: boolean) => {
+      const c = car('volvo', 0, -10, 0.6, CarMode.PLAYER); // on the deck, nose north-east, turning further
+      c.v = 1;
+      driveFor(atJetty(withDecks).cars, c, 0.5, 1, 1, false, true);
+      expect(decks.onDeck(c.x, c.z)).toBe(true);
+      expect(decks.onDeck(c.x + (Math.sin(c.h) * c.T.lengthM) / 2, c.z)).toBe(false); // its nose, out over the water
+      return [c.x, c.z, c.v];
+    };
+    expect(run(true)).toEqual(run(false));
   });
 
   it('lets a car in the air come down on the deck from over the water', () => {

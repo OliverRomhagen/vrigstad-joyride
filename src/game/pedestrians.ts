@@ -8,10 +8,20 @@ import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#wo
 import type { Look } from './appearance-colours';
 import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
+import { type Line, pickLine, quoted } from './dialogue/lines';
+import {
+  CHAT_LINES,
+  MAD_LINES,
+  NIGHT_CHAT_LINES,
+  PASSING_LINES,
+  SHOVE_LINES,
+  TIRED_LINES,
+} from './dialogue/pedestrians';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
 import { type Fighter, stepFighter } from './sim/fighter';
 import { glanceRangeM } from './sim/raggar';
+import { SpeakerKind, type Speech } from './sim/speech';
 import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } from './sim/witness-modes';
 
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
@@ -74,13 +84,34 @@ const SHOVE_REACH_M = 1.1,
   SHOVE_COOL_S = 1.5; // on foot within reach: pushes you this far, then waits this long before the next shove
 export const SHOVE_HP = 5; // health a shove takes
 export const MAD_SHOUT_GAP_S = 6; // the crowd shouts after a knock-down at most this often (s): a car through a group gets one shout, not a queue of them
-const MAD_LINES = [
-    '”Aj! Va fan gör du?!”',
-    '”Hörru! Kör du på folk, din dåre?!”',
-    '”Kom hit, så ska du få se!”',
-    '”Ja ska ta dej, din fähund!”',
-  ],
-  SHOVE_LINES = ['”Ta dä, din bilbuse!”', '”Där fick du!”', '”Lär dej köra, för fan!”'];
+
+// Talking (#718): on foot, E beside someone calm gets a line of small talk back. They stop, turn to you and stand a
+// while, then walk on. Ask the same person again and again and they tire of you, until they have had time to forget.
+// Now and then someone you walk past says something unasked. The lines are rolled in the crowd's own line stream.
+/** how close (m) someone must be for E to talk to them: about arm's length and a step */
+export const TALK_REACH_M = 2.2;
+/** after each line they stand and face you this long (s), then walk on */
+export const TALK_STAND_S = 5;
+/** after this many lines in a row, the same person only says tired ones */
+export const TIRED_AFTER = 3;
+/** and forgets how much you have asked once you have left them alone this long (s) */
+export const TALK_FORGET_S = 45;
+/** from this dark on (lightLevel's 0 … 1), small talk is the night's: they're on their way home */
+const NIGHT_TALK_DARK = 0.5;
+/** someone this close (m) as you walk past on foot may say something unasked; each person rolls for it once */
+export const PASS_M = 4;
+/** the share of people passed who say something */
+const PASS_CHANCE = 0.3;
+/** after one remark, nobody makes another for this long (s), so a walk through Torget isn't a chorus */
+export const PASS_GAP_S = 15;
+/** whoever makes a remark stops and looks at you this long (s): a walker only faces you while standing */
+const PASS_LOOK_S = 1.5;
+/** someone tired of you looks at you this long (s) as they say so, then walks on: asking again doesn't hold them there */
+export const TIRED_LOOK_S = 1;
+/** `go person` prefers someone who will stand at least this much longer (s), time to press E before they walk on */
+const VISIT_STANDING_S = 3;
+/** and puts you this far from them (m): well inside TALK_REACH_M, clear of the push that keeps people off you (0.75 m) */
+export const VISIT_STAND_M = 1.4;
 
 // A driver you throw out of their car (#1763) joins the crowd, angry, and rolls their look from a stream of their own
 const THROWN_SEED = 1763;
@@ -118,6 +149,16 @@ export interface Npc extends Point {
   // takes hits as health (sim/fighter.ts): the arena's dummy. The crowd steps their fighter, but where they stand and go is
   // left to whoever added them (addFighter): they don't walk the paths, and are never despawned or thinned out
   fighter?: Fighter;
+  // what you have asked them (#718): made the first time you talk to them and reused after
+  talk?: Talk;
+  remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
+}
+
+/** How much someone has been asked to talk, lately. */
+export interface Talk {
+  n: number; // lines they have said in a row, without your leaving them alone for TALK_FORGET_S
+  forgetS: number; // s until they forget them
+  lastId: string; // the line they said last, so the next one asked isn't the same
 }
 
 /** Someone jumping out of a car's way: frozen for the first part, then dashing sideways at (vx, vz) for the last dashS. */
@@ -162,13 +203,15 @@ export interface CrowdDeps {
   readonly player: Point; // angry pedestrians run at it
   readonly inCar: boolean;
   readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
-  /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
+  /** the player is out of reach (before Start, in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
   /** nobody walks the streets (the arena has the village to itself): everyone but the fighters goes, and nobody new comes */
   readonly emptied?: boolean;
   toast(msg: string): void;
   /** shows a line once the toast on screen has cleared: the shout after a knock-down waits for the police line it would cover */
   sayLater(line: string): void;
+  /** what people say over their heads (#213): small talk and remarks. Unset, nobody says anything unasked, and E still talks */
+  readonly speech?: Pick<Speech, 'say' | 'hush'> | null;
   /** an angry pedestrian pushes the player (dx, dz) metres and takes hp health; the game keeps the player out of walls,
    * and false is a player it can't reach: up on a car's roof or in the air */
   shove(dx: number, dz: number, hp: number): boolean;
@@ -192,6 +235,7 @@ export class Crowd {
   private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
   private readonly thrownRnd = makeRnd(THROWN_SEED); // own stream: a thrown-out driver's look doesn't shift the game's rolls
   private shoutT = 0; // s until someone knocked down can shout again
+  private passT = 0; // s until someone you pass can make a remark again
   private nextId = 1; // the id the next person to join the crowd gets
 
   constructor(g: CrowdDeps) {
@@ -391,8 +435,110 @@ export class Crowd {
     return best;
   }
 
-  private line(lines: readonly string[]): string {
-    return lines[Math.floor(this.lineRnd() * lines.length)];
+  private line(lines: readonly Line[]): Line {
+    return pickLine(this.lineRnd, lines);
+  }
+
+  /** Whether n can be talked to: calm and on their feet, not chasing you, jumping from a car or busy with a crime they saw. */
+  canTalk(n: Npc): boolean {
+    return !n.down && !n.fighter && n.mad <= 0 && !n.lost && !(n.dodge && n.dodge.s > 0) && !witnessing(n.witness);
+  }
+
+  /** The nearest person within TALK_REACH_M of (x, z) who can be talked to, or null. */
+  nearestToTalk(x: number, z: number): Npc | null {
+    let best: Npc | null = null,
+      bestD = TALK_REACH_M;
+    for (const n of this.npcs) {
+      const d = Math.hypot(n.x - x, n.z - z);
+      if (d < bestD && this.canTalk(n)) {
+        best = n;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * You talk to n: they stop, turn to you and say a line of small talk (the night's after dark), or, asked too often,
+   * a tired one. The line is said over their head when the crowd has speech; null when n can't talk now.
+   */
+  talkTo(n: Npc): Line | null {
+    if (!this.canTalk(n)) return null;
+    n.talk ??= { n: 0, forgetS: 0, lastId: '' }; // made the first time, reused after
+    const talk = n.talk;
+    let line: Line;
+    if (talk.n >= TIRED_AFTER) line = TIRED_LINES[Math.min(talk.n - TIRED_AFTER, TIRED_LINES.length - 1)]!;
+    else {
+      const pool = this.g.dark >= NIGHT_TALK_DARK ? NIGHT_CHAT_LINES : CHAT_LINES;
+      line = this.line(pool);
+      if (line.id === talk.lastId) line = this.line(pool); // once more, so asking twice seldom gets the same line
+    }
+    const tired = talk.n >= TIRED_AFTER;
+    talk.n++;
+    talk.forgetS = TALK_FORGET_S;
+    talk.lastId = line.id;
+    if (tired) {
+      // a look as they say it, then on their way: a stand under way is cut short, never made longer, so pressing E
+      // again can't keep them standing there
+      n.idle = n.idle > 0 ? Math.min(n.idle, TIRED_LOOK_S) : TIRED_LOOK_S;
+      n.gawk = n.idle;
+    } else {
+      // standing, they face you while they gawk; after dark less long, as their line says they're on their way home
+      const standS = TALK_STAND_S * (1 - NIGHT_STOP_CUT * this.g.dark);
+      n.idle = Math.max(n.idle, standS);
+      n.gawk = Math.max(n.gawk, standS);
+    }
+    n.remarked = true; // spoken to, they don't also greet you as you leave
+    this.g.speech?.say({ kind: SpeakerKind.PEDESTRIAN, id: n.id }, line, { asked: true });
+    return line;
+  }
+
+  /**
+   * The nearest person anywhere who can be talked to, someone standing still before anyone walking, as they stay put:
+   * whom `go person` takes you to. Null when nobody can be.
+   */
+  nearestToVisit(x: number, z: number): Npc | null {
+    let best: Npc | null = null,
+      bestD = Infinity;
+    for (const n of this.npcs) {
+      if (!this.canTalk(n)) continue;
+      const d = Math.hypot(n.x - x, n.z - z) + (n.idle > VISIT_STANDING_S ? 0 : 1e6); // anyone standing beats anyone walking
+      if (d < bestD) {
+        best = n;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** The person whose id this is, or null when they have left the crowd. */
+  byId(id: number): Npc | null {
+    for (const n of this.npcs) if (n.id === id) return n;
+    return null;
+  }
+
+  // the nearest calm person you pass on foot, who hasn't yet, rolls for a remark: once a spawn check, after the last
+  // remark's gap
+  private remark() {
+    const { player, inCar, outOfReach, speech } = this.g;
+    if (!speech || inCar || outOfReach || this.passT > 0) return;
+    let best: Npc | null = null,
+      bestD = PASS_M;
+    for (const n of this.npcs) {
+      if (n.remarked) continue;
+      const d = Math.hypot(n.x - player.x, n.z - player.z);
+      if (d < bestD && this.canTalk(n)) {
+        best = n;
+        bestD = d;
+      }
+    }
+    if (!best) return;
+    best.remarked = true;
+    if (this.lineRnd() >= PASS_CHANCE) return;
+    best.gawk = Math.max(best.gawk, PASS_LOOK_S);
+    best.idle = Math.max(best.idle, PASS_LOOK_S); // facing you counts only while they stand
+    speech.say({ kind: SpeakerKind.PEDESTRIAN, id: best.id }, this.line(PASSING_LINES));
+    this.passT = PASS_GAP_S;
   }
 
   private updateNpc(n: Npc, dt: number) {
@@ -401,7 +547,12 @@ export class Crowd {
       // knocked over mid-jump, by a car or a shot: the jump is over, so it mustn't resume along the old car's line once they're up
       if (n.dodge) n.dodge.s = 0;
       if (n.witness) dropWitness(n.witness); // and a call they were making is dropped
+      this.g.speech?.hush(SpeakerKind.PEDESTRIAN, n.id); // and a line they were saying is cut off
       return;
+    }
+    if (n.talk && n.talk.n > 0) {
+      n.talk.forgetS -= dt;
+      if (n.talk.forgetS <= 0) n.talk.n = 0; // left alone long enough, they'll chat again
     }
     const { rnd, advance, player, inCar, outOfReach, toast, shove } = this.g,
       { R } = this,
@@ -474,7 +625,7 @@ export class Crowd {
         n.phase *= 0.8; // standing in reach, or waiting you out in your car: the legs settle, as when idle
         if (!inCar && n.cool <= 0 && d > 0.01) {
           n.cool = SHOVE_COOL_S;
-          if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
+          if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(quoted(this.line(SHOVE_LINES)));
         }
       }
       // a chase can take them far from their place on the path: time enough to run all the way back, as after getting up
@@ -576,7 +727,7 @@ export class Crowd {
         if (knocks && hit?.(n, c)) {
           // knocked over by your car: angry once they're up (another hit starts the time again)
           if (n.mad <= 0 && this.shoutT <= 0) {
-            sayLater(this.line(MAD_LINES));
+            sayLater(quoted(this.line(MAD_LINES)));
             this.shoutT = MAD_SHOUT_GAP_S;
           }
           n.mad = MAD_S;
@@ -667,6 +818,7 @@ export class Crowd {
   /** Takes npcs[i] out of the crowd, ending any pair they were in. */
   private remove(i: number) {
     this.unpair(this.npcs[i]);
+    this.g.speech?.hush(SpeakerKind.PEDESTRIAN, this.npcs[i].id);
     this.npcs.splice(i, 1);
   }
 
@@ -737,8 +889,10 @@ export class Crowd {
     const { npcs } = this;
     this.npcT -= dt;
     this.shoutT -= dt;
+    this.passT -= dt;
     if (this.npcT <= 0) {
       this.npcT = 0.4;
+      this.remark();
       const jump = Math.hypot(T.x - this.npcX, T.z - this.npcZ) > 120;
       this.npcX = T.x;
       this.npcZ = T.z;
