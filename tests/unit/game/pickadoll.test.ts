@@ -160,11 +160,15 @@ describe('swimming puts the weapon away (#92)', () => {
     const frames = () => {
       for (let i = 0; i < 3; i++) p.update(1 / 60);
     };
+    const showFor = vi.fn();
+    (p as unknown as { hud: { showFor: typeof showFor } }).hud.showFor = showFor;
     p.borrow(WeaponId.PICKADOLL);
+    p.ownedChanged(); // the game's itemsChanged does this, and the stand-in doesn't
     frames();
 
     afloat.swimming = true;
     frames();
+    expect(showFor).toHaveBeenLastCalledWith(false, false); // no Fire, Aim or weapon button in the water
     expect(holsterGun).toHaveBeenLastCalledWith(true);
     expect(gunLook.mock.lastCall?.[0]).toBeNull();
     pullTrigger();
@@ -173,6 +177,7 @@ describe('swimming puts the weapon away (#92)', () => {
 
     afloat.swimming = false;
     frames();
+    expect(showFor).toHaveBeenLastCalledWith(true, false);
     expect(holsterGun).toHaveBeenLastCalledWith(false);
     expect(gunLook.mock.lastCall?.[0]).toBe(WeaponId.PICKADOLL);
     pullTrigger();
