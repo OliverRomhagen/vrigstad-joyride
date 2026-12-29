@@ -144,6 +144,7 @@ import {
   TOY_GUN_FIRES,
 } from './sim/toy-guns';
 import type { GameState, ViewState } from './state';
+import { PadLabel } from './ui/pad-labels';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
 import { LAB_KEYS } from './weapon-keys';
@@ -290,6 +291,9 @@ const STAGGER_S = 0.35,
 const DANCE_SPIN_RADS = 7, // a dance: they spin this fast and hop
   DANCE_HOP_M = 0.22,
   DANCE_HOP_HZ = 3.2;
+/** What Fire says on Hands, the weapons put away: Swing with the shovel in your hands, Shove with them empty, and Fire with anything else in them. */
+export const handsLabel = (held: string | null): PadLabel =>
+  held === SHOVEL.id ? PadLabel.SWING : held === null ? PadLabel.SHOVE : PadLabel.FIRE;
 // throwing: hold to see the arc, let go to throw
 const ARC_STEP_S = 1 / 20, // the arc has a dot this often along the flight
   ARC_POINTS = 64,
@@ -1179,8 +1183,7 @@ export class Pickadoll {
     if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
     this.hud.showFor(isShown, hasMelee);
     const held = this.g.inventory.held;
-    this.hud.swingWord =
-      hasMelee && this.holstered ? (held === SHOVEL.id ? 'Swing' : held === null ? 'Shove' : 'Fire') : null;
+    this.hud.handsLabel = hasMelee && this.holstered ? handsLabel(held) : null;
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = gunAt(this.weapon),

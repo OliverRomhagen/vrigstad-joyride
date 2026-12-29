@@ -5,6 +5,7 @@ import type { LucideIcon } from '@lucide/svelte';
 import { mount } from 'svelte';
 import AmmoButton from './AmmoButton.svelte';
 import FireAimButtons from './FireAimButtons.svelte';
+import type { PadLabel } from './pad-labels';
 import WeaponButton from './WeaponButton.svelte';
 
 /** The letters on the buttons, which they also announce as their shortcuts. */
@@ -45,7 +46,7 @@ export class WeaponHud {
   isShown = $state(false); // with no weapon to take out, none of the buttons show
   isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer (lab rc), with or without a weapon
   isMeleeShown = $state(false); // Fire and Aim, which shove and kick on Hands, with or without a weapon
-  swingWord = $state<string | null>(null); // what Fire does with no weapon out (Shove, or Swing with the shovel), and Aim kicks; null with a weapon out
+  handsLabel = $state<PadLabel | null>(null); // what Fire says on Hands, the weapons put away, where Aim kicks; null with a weapon out
   private readonly pad: HTMLElement;
 
   constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {
