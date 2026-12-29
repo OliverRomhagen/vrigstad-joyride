@@ -77,7 +77,7 @@ function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunS
 /**
  * How big each gun's shot in flight is drawn, as the real gun's calibre (mm across): the paint gun's .68 paintball, a
  * pea for the pea shooters, and the bore of the gun each is modelled on (the Kpisten's m/45 9 mm, the Ak 5's 5.56 for
- * Repan, a 9.3×62 moose rifle, a minigun's 7.62, 00 buckshot, an air rifle's 4.5). Only its look: what it hits and how
+ * Repan, the Älgstudsare's 9.3×62, a minigun's 7.62, 00 buckshot, an air rifle's 4.5). Only its look: what it hits and how
  * hard is its blot's (splatM, its push) and, on a Halmgubbe, its gun's (sim/fighter.ts FIGHTER_HP_BY_WEAPON). A gun
  * not here, the thrown ones and the toys' shots, keeps the size its blot gives it (shotM)
  */
@@ -812,7 +812,7 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     }
     // someone lying on the ground, nearer along the step than what it met
     // a shot with a fuse goes on to the ground past them and lies there, as it does past anyone lying down
-    if (world.lying?.length && !gunAt(s.weapon).fuseS) {
+    if (world.lying?.length && !fuseS) {
       const len = Math.hypot(s.x - x0, s.y - y0, s.z - z0),
         hitT = !hit ? 1 : len > 1e-6 ? Math.hypot(hit.x - x0, hit.y - y0, hit.z - z0) / len : 0;
       // out may hold the cast's hit, but its share is read: written over only when the body is nearer

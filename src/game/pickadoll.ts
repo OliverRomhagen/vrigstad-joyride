@@ -1837,10 +1837,11 @@ export class Pickadoll {
     return test(this.from3, this.to3, AMMOS[s.ammo].id);
   }
 
-  // a gun's shot is drawn at its real calibre (CALIBRE_MM_BY_WEAPON), sized with its shooter; a toy's smaller shot no
-  // smaller than SHOT_MIN_M, so its stream can be followed. Either hits at its own size
+  // a gun's shot is drawn at its real calibre (CALIBRE_MM_BY_WEAPON), sized with its shooter, an arena bot's paintball
+  // at you too (hurtsYouHp, which fireFrom marks a toy's); an RC toy's smaller shot no smaller than SHOT_MIN_M, so its
+  // stream can be followed. Either hits at its own size
   private readonly radiusOf = (s: FlyingShot) => {
-    const calibreMm = s.fromToy ? undefined : CALIBRE_MM_BY_WEAPON[gunAt(s.weapon).id as WeaponId],
+    const calibreMm = s.fromToy && !s.hurtsYouHp ? undefined : CALIBRE_MM_BY_WEAPON[gunAt(s.weapon).id as WeaponId],
       radiusM =
         calibreMm !== undefined ? (calibreMm / 2000) * s.sizeK : Math.max(SHOT_MIN_M, gunAt(s.weapon).shotM * s.sizeK);
     return radiusM * (s.scattered ? SCATTERED_SIZE_K : 1);

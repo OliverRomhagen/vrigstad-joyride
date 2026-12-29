@@ -24,11 +24,13 @@ export const FIGHTER = {
    * push grows with the blot's size cubed, barely scratch one, as they only stagger a person
    */
   HP_PER_NS: 0.25,
+  /** a hit on the head takes this much more, by its push: as much as it throws a person further (pickadoll.ts' HEAD_THROW_K) */
+  HEAD_HP_K: 1.5,
   /**
-   * a hit on the head takes this much more: as a shooter's headshot does, two body hits' worth. Its throw and its hold
-   * of the picture keep their own 1.5 (pickadoll.ts' HEAD_THROW_K), so only the health counts double
+   * a gun's headshot (FIGHTER_HP_BY_WEAPON) takes this much more: as a shooter's does, two body hits' worth. A hit by
+   * its push keeps HEAD_HP_K, as do its throw and its hold of the picture, so only the guns' health counts double
    */
-  HEAD_HP_K: 2,
+  GUN_HEAD_HP_K: 2,
   /**
    * lying utslagen, from the hit that floors them to standing whole again (s): about as long as a ragdoll takes to fly,
    * lie and get up (sim/ragdoll.ts), and short enough for a training dummy to be ready again. A round's longer wait
@@ -103,10 +105,10 @@ export const FIGHTER_HP_BY_WEAPON: Partial<Record<WeaponId, number>> = {
  * it: a scattered shard's part, a shot sized up or down by its shooter, as its push is), on the head or not; a gun not
  * in the table by its push `pushNs` (N·s), as hpLossOf.
  */
-export function fighterHpLossOf(weapon: string, pushNs: number, shotK: number, isHead = false): number {
+export function fighterHpLossOf(weapon: WeaponId, pushNs: number, shotK: number, isHead = false): number {
   const hp = FIGHTER_HP_BY_WEAPON[weapon as WeaponId];
   if (hp === undefined) return hpLossOf(pushNs, isHead);
-  return Math.max(0, hp * shotK) * (isHead ? FIGHTER.HEAD_HP_K : 1);
+  return Math.max(0, hp * shotK) * (isHead ? FIGHTER.GUN_HEAD_HP_K : 1);
 }
 
 /** The health a hit takes that carries `pushNs` (N·s) of push, on the head or not (HP). */
