@@ -5,7 +5,7 @@ import { CarBeams } from '#game/render/car-beams';
 import { CarGlow } from '#game/render/car-glow';
 import { CarHeadlight } from '#game/render/car-headlight';
 import type { RenderedCar } from '#game/render/car-meshes';
-import { lampLayout } from '#game/render/lamp-layout';
+import { lampLayout, newLampLayout } from '#game/render/lamp-layout';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 
 const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => null }) } as never;
@@ -13,7 +13,7 @@ const doc = { createElement: () => ({ width: 0, height: 0, getContext: () => nul
 const carOf = (type: CarType) =>
   ({ x: 0, z: 0, h: 0, type, parts: {}, mesh: new THREE.Group(), T: specFor(type) }) as unknown as RenderedCar;
 const headOn = (): LampState => ({ ...lampsOff(), head: 1 });
-const layout = (type: CarType) => lampLayout(specFor(type), { y: 0, side: 0, front: 0, back: 0 });
+const layout = (type: CarType) => lampLayout(specFor(type), newLampLayout());
 
 describe('lampLayout', () => {
   it('gives a car a pair of lamps at each end, and the cargo moped one in the middle at its body’s own ends', () => {

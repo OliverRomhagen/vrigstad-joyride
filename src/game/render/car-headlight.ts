@@ -11,7 +11,7 @@ import { LEGACY_LIGHT } from '#world/three-legacy';
 import { HEAD } from './car-glow';
 import type { RenderedCar } from './car-meshes';
 import { headColourOf } from './car-parts/lamps';
-import { type LampLayout, lampLayout } from './lamp-layout';
+import { lampLayout, newLampLayout } from './lamp-layout';
 import { drawnHeading } from './smoothing';
 
 /** the light's reach (m) and the half-angle of its cone (rad), with a soft edge (three's penumbra, 0 to 1) */
@@ -26,7 +26,7 @@ const AIM_AHEAD_M = 20,
 /** the light is in the scene from this much dark: a little over none, so a dusk that hovers at the edge doesn't add and remove it each frame */
 const DARK_ON = 0.02,
   DARK_OFF = 0.005;
-const _lamps: LampLayout = { y: 0, side: 0, front: 0, back: 0 }; // lampLayout writes each car's lamps here, so no frame allocates
+const _lamps = newLampLayout(); // lampLayout writes each car's lamps here, so no frame allocates
 
 export class CarHeadlight {
   /** whether the light is on, lighting the player's car: the test hook's `lights.headlight` */

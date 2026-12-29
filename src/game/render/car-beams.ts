@@ -10,7 +10,7 @@ import { BRAKE, HAZARD, HEAD, REVERSE, TAIL } from './car-glow';
 import type { RenderedCar } from './car-meshes';
 import { headColourOf, tailShareOf } from './car-parts/lamps';
 import { coneTexture } from './cone-texture';
-import { type LampLayout, lampLayout } from './lamp-layout';
+import { lampLayout, newLampLayout } from './lamp-layout';
 import { drawnHeading } from './smoothing';
 import { uploadFirst } from './upload-range';
 
@@ -28,7 +28,7 @@ const HAZARD_LENGTH_M = 3,
   HAZARD_OUT_RAD = 0.7; // 40°
 /** cars further than this from the camera's focus (m) light no road; a beam fades out towards this, as the fog would fade it */
 const BEAM_RANGE_M = 150;
-const _lamps: LampLayout = { y: 0, side: 0, front: 0, back: 0 }; // lampLayout writes each car's lamps here, so no frame allocates
+const _lamps = newLampLayout(); // lampLayout writes each car's lamps here, so no frame allocates
 /** how much a full beam and a full pool add to the road: low, so the asphalt stays asphalt */
 const BEAM_STRENGTH = 0.6,
   POOL_STRENGTH = 0.45;
