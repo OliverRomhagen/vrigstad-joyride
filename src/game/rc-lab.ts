@@ -354,7 +354,8 @@ export class RcLab {
   private readonly stick: PlaneStick = { bank: 0, climb: 0, throttle: 0 };
   private planeSpec: PlaneSpec = planeSpecOf(built(DEFAULT_BUILDS.RC_PLANE)); // what the plane's build flies on
   private aimClimbMax = aimClimbMaxRad(this.planeSpec);
-  private readonly carBase: VehicleSpec; // the car's own spec, which its build's numbers are put on
+  /** the car's own spec, which its build's numbers are put on (the build mode's rows and Lillebror's card, rc-play.ts) */
+  readonly carBase: VehicleSpec;
   private readonly builds: Record<ToyKind, ToyBuild> = {
     [ToyKind.CAR]: DEFAULT_BUILDS.RC_CAR,
     [ToyKind.PLANE]: DEFAULT_BUILDS.RC_PLANE,
