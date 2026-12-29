@@ -3,16 +3,21 @@
 // (panels.svelte.ts), as a mode's setup screen is: it pauses the game, frees the cursor and sees each key first while
 // open. The first is Gunnar's notice at Torget, whose action is the arena's way in (gateways.ts). ui/NoteScreen.svelte
 // draws it. Page code: it takes keys.
+import { GAME_KEY } from './car-keys';
 import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import type { Note } from './sim/notes';
 
 /** The key that puts it back, as its button names it. E and F, the keys that picked it up, put it back too. */
-export const NOTE_CLOSE_KEY = { LABEL: 'Esc' } as const;
-const CLOSE_CODES: readonly string[] = ['Escape', 'KeyE', 'KeyF'];
+export const NOTE_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
 /** The key that takes the note's action, as its button names it: Enter, which is one of the game's E keys outside it. */
-export const NOTE_ACTION_KEY = { LABEL: 'Enter' } as const;
-const ACTION_CODES: readonly string[] = ['Enter', 'NumpadEnter'];
+export const NOTE_ACTION_KEY = { CODES: ['Enter', 'NumpadEnter'], LABEL: 'Enter' } as const;
+const ACTION_CODES: readonly string[] = NOTE_ACTION_KEY.CODES;
+// Esc, and the game's E keys but Enter, which takes the note's action here
+const CLOSE_CODES: readonly string[] = [
+  NOTE_CLOSE_KEY.CODE,
+  ...GAME_KEY.ACTION.CODES.filter(code => !ACTION_CODES.includes(code)),
+];
 
 /** What a note leads to: its button's label, and what pressing it does once the note is put back. */
 export interface NoteAction {

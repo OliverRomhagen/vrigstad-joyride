@@ -116,7 +116,7 @@ const focusNote = (el: HTMLElement) => {
   padding: 22px 26px 18px;
   background: var(--paper);
   color: var(--note-ink);
-  /* the writer's hand: Caveat's x-height is small, so it reads at 22 px about as Barlow does at 16 */
+  /* the writer's hand: Caveat's x-height is small, so it reads at 24 px about as Barlow does at 16 */
   font: var(--hand);
   font-size: 24px;
   line-height: 1.3;
