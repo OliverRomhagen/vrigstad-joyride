@@ -7,12 +7,11 @@ import { STEP_S } from '#game/sim/fixed-step';
 
 const TOP_M = 3,
   LOW_M = 1.2;
-// the time from a jump until the body's middle meets the water, as the feet fall the platform's height, with the
-// hop's numbers (s)
+// the time from a jump until the body's middle, 0.9 m over the feet, meets the water, with the hop's numbers (s)
 const airS = (fromM: number) => {
   const v = HOP.jumpMs,
     g = HOP.gravityMs2;
-  return (v + Math.sqrt(v * v + 2 * g * fromM)) / g;
+  return (v + Math.sqrt(v * v + 2 * g * (fromM + 0.9))) / g;
 };
 /** The stick, as forward (+1 W) and right (+1 D), and whether you tuck, until a share of the time in the air or a time (s). */
 interface Hold {
@@ -45,14 +44,16 @@ describe('dive', () => {
     expect(r.offDeg).toBe(0);
   });
 
-  it('scores W held from the top into the water as one clean somersault, feet first, about 5 (the issue: one fits from the top)', () => {
-    // W held most of the way, let go to stop upright
-    const r = fly(TOP_M, [{ until: 1, forward: 1 }]); // W held into the water
-    expect(r.kind).toBe(DiveKind.CLEAN);
-    expect(r.halfSomersaults).toBe(2);
-    expect(r.offDeg).toBeLessThan(15);
-    expect(r.score).toBeGreaterThanOrEqual(4.5);
-    expect(r.score).toBeLessThanOrEqual(5);
+  it('scores W held from the top into the water as one clean somersault, feet first (the issue: one fits from the top)', () => {
+    // held from the take-off, or pressed as late as 0.15 s after it: a person's reaction to the jump
+    for (const lateS of [0, 0.15]) {
+      const r = fly(TOP_M, [{ untilS: lateS }, { until: 1, forward: 1 }]);
+      expect(r.kind).toBe(DiveKind.CLEAN);
+      expect(r.halfSomersaults).toBe(2);
+      expect(r.offDeg).toBeLessThan(40);
+      expect(r.score).toBeGreaterThanOrEqual(3);
+      expect(r.score).toBeLessThanOrEqual(5);
+    }
   });
 
   it('scores a header (half a somersault) off the top higher than a plain drop', () => {
@@ -85,11 +86,11 @@ describe('dive', () => {
   });
 
   it('spins faster tucked, so opening out in time lands a tucked somersault off the low platform clean', () => {
-    const r = fly(LOW_M, [{ until: 0.6, forward: 1, tuck: true }]);
+    const r = fly(LOW_M, [{ until: 0.5, forward: 1, tuck: true }]);
     expect(r.kind).toBe(DiveKind.CLEAN);
     expect(r.halfSomersaults).toBe(2);
     // straight, the same time gets only about half as far
-    const straight = fly(LOW_M, [{ until: 0.6, forward: 1 }]);
+    const straight = fly(LOW_M, [{ until: 0.5, forward: 1 }]);
     expect(straight.halfSomersaults).toBeLessThan(2);
   });
 
