@@ -96,6 +96,7 @@ export const PAVILION = {
   depthM: 3.5,
   heightM: 2.6,
   wallM: 0.15,
+  floorM: 0.15, // its board floor, under the walls too, above the ground at its middle
   roofOverhangM: 0.4, // past the walls at the sides and the back,
   roofFrontM: 1, // and further out over the open front, the shooters' shade
   benchTopM: 0.89, // the shooting bench along the open side: its top above the ground, where the weapon table's guns lie,
@@ -103,8 +104,16 @@ export const PAVILION = {
   benchDepthM: 0.6, // and its depth
   doorFromM: -1.5, // the doorway in the side wall nearest the firing line, behind the bench: from and to down the lanes
   doorToM: -0.1, // from the pavilion's middle, wide enough to walk in by (m)
-  doorHeightM: 2,
+  doorHeightM: 2.5, // above the ground: 2.35 m over the floor, which Galne Gunnar's banner, held high, clears
 };
+/** How far the pavilion's board floor stands above the ground at (x, z): its thickness inside it, 0 outside (m). */
+export function pavilionFloorAt(x: number, z: number) {
+  const dx = x - PAVILION.x,
+    dz = z - PAVILION.z,
+    across = dx * ACROSS.x + dz * ACROSS.z,
+    down = dx * DOWN.x + dz * DOWN.z;
+  return Math.abs(across) <= PAVILION.widthM / 2 && Math.abs(down) <= PAVILION.depthM / 2 ? PAVILION.floorM : 0;
+}
 /** The pavilion's left-hand side wall, nearest the firing line, in its two pieces either side of the doorway: from and to down the lanes, from the pavilion's middle (m). */
 export const PAVILION_DOOR_WALLS = [
   { fromM: -PAVILION.depthM / 2, toM: PAVILION.doorFromM },
@@ -568,7 +577,23 @@ export const CLUBHOUSE = {
   wallM: 2.4, // from the footing to the eaves
   ridgeM: 4.4, // from the ground to the ridge
   overhangM: 0.3, // the roof past the walls, all round
+  doorWM: 0.9, // its door, on the left-hand gable, centred on it
+  doorHM: 2.35, // from its sill on the footing: Galne Gunnar's banner, held high, clears it as he steps through
+  stepOutM: 0.5, // the stone step before the door: how far out from the gable,
+  stepWM: 1.1, // how wide,
+  stepM: 0.15, // and how high, above the ground at the cottage's middle, as it is built
 };
+/** The cottage's door sill, on top of its footing, in the world (m): the floor he steps onto through the door. */
+export const cottageSillAt = (groundAt: (x: number, z: number) => number) =>
+  groundAt(CLUBHOUSE.x, CLUBHOUSE.z) + CLUBHOUSE.plinthM;
+/** The top of the cottage's door step at (x, z) in the world (m), or null off it: built level, as render/range-grounds.ts lays it. */
+export function cottageStepAt(x: number, z: number, groundAt: (x: number, z: number) => number): number | null {
+  const c = CLUBHOUSE,
+    { acrossM, downM } = rangeLocal(x, z),
+    out = acrossM - (c.acrossM + c.widthM / 2);
+  if (out < 0 || out > c.stepOutM || Math.abs(downM - c.downM) > c.stepWM / 2) return null;
+  return groundAt(c.x, c.z) + c.stepM;
+}
 /** The privy behind the cottage, turned a little off square, as if it had settled over the years (m, rad). */
 const OUTHOUSE_AT = { acrossM: -36, downM: -24 };
 export const OUTHOUSE = {
