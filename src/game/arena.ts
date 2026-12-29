@@ -368,6 +368,8 @@ export interface ArenaDeps {
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
   /** where you stand, and which way you face: an obstacle spawned with no place goes ahead of you */
   player: { readonly x: number; readonly z: number; h: number; readonly y: number; readonly crouched?: boolean };
+  /** your body's size beside a grown-up's (1); smaller as lillebror: where the Halmgubbar aim */
+  readonly bodySizeK: number;
   groundAt(x: number, z: number): number;
   /** the physics world once it has loaded, which the shots cast in: each obstacle gets a box in it */
   readonly physics: {
@@ -1698,7 +1700,7 @@ export class Arena {
       lead = lerp(BOT_LEAD, accuracy),
       tx = g.player.x + this.youVX * flyS * lead,
       tz = g.player.z + this.youVZ * flyS * lead,
-      ty = g.groundAt(g.player.x, g.player.z) + g.player.y + YOU_CHEST_M - (g.player.crouched ? CROUCH_DROP_M : 0);
+      ty = this.yourChestY();
     aimAt(shotMs, mx, my, mz, tx, ty, tz, _aim);
     const spread = lerp(BOT_SPREAD_RAD, accuracy) * (b.aimsRushed ? BOT_STRAFE_SPREAD_K : 1),
       // a pellet somewhere in the gun's cone, its middle where he aims; one ball rolls nothing for it
@@ -1714,6 +1716,14 @@ export class Arena {
     _shot.vy = Math.sin(pitch) * shotMs;
     _shot.vz = -Math.cos(yaw) * across;
     g.fireAtYou(_shot, this.rnd(), b.gun.hitHp);
+  }
+
+  // the height he aims and looks at: your chest, lower on a smaller body, as the shots' own of you is (youBody)
+  private yourChestY() {
+    const { player, bodySizeK } = this.g;
+    return (
+      this.g.groundAt(player.x, player.z) + player.y + (YOU_CHEST_M - (player.crouched ? CROUCH_DROP_M : 0)) * bodySizeK
+    );
   }
 
   /** One roll of a standard bell curve, from the arena's own rolls (Box–Muller). */
@@ -1749,7 +1759,7 @@ export class Arena {
     const px = g.player.x,
       pz = g.player.z,
       eyeY = g.groundAt(n.x, n.z) + BOT_EYE_M,
-      chestY = g.groundAt(px, pz) + g.player.y + YOU_CHEST_M - (g.player.crouched ? CROUCH_DROP_M : 0), // crouched behind a bale, out of sight
+      chestY = this.yourChestY(), // crouched behind a bale, out of sight
       sees =
         Math.hypot(px - n.x, pz - n.z) < BOT_SIGHT_M &&
         !this.obstacles.blocksLine(n.x, eyeY, n.z, px, chestY, pz) &&

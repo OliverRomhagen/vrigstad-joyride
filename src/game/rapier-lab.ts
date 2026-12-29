@@ -68,6 +68,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   railings: PhysicsWorldOptions['railings'];
   /** the bridge decks, which the driven car's ground carries out to the railings */
   decks: PhysicsWorldOptions['decks'];
+  /** Slättsjön's jetties (#2602): their planks are boxes, and `inWater` counts the lake under them as water */
+  jetties?: PhysicsWorldOptions['jetties'];
   placements: readonly FurniturePlacement[];
   furniture: Pick<StreetFurniture, 'detach' | 'reattach'>;
   /** the picket, board and chain-link fences, whose panels a car knocks off (#401) */
@@ -260,6 +262,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     railings: g.railings,
     sightWalls: g.sightWalls,
     decks: g.decks,
+    jetties: g.jetties,
     props: specs,
     blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)],
     solids: g.yard.solids,

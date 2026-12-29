@@ -13,6 +13,8 @@ import {
   speedAfterPushBack,
 } from '#game/sim/physics-world';
 import { BuildingKind } from '#world/data';
+import { Decks } from '#world/decks';
+import { landmarkPoint } from '#world/landmarks';
 import { makeWorld, square } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());
@@ -150,6 +152,84 @@ describe("the driven car's patch of the ground as drawn (#2166)", () => {
     expect(w.drivenGroundAt(0, 2)).toBeCloseTo(2, 3); // the river beside it doesn't sink the deck as it does a shore
     expect(w.drivenGroundAt(0, 3.6)).toBeCloseTo(2, 3); // just off the deck, where the railing stands: still level
     expect(w.drivenGroundAt(0, 5)).toBeLessThan(0); // further out, the river's bed
+    w.dispose();
+  });
+
+  it("stands a jetty's planks as boxes over the lake bed, with no ground past their edges (#2602)", () => {
+    // a jetty shaped as Slättsjön's diving jetty, at the origin, its top 0.4 m over a lake whose bed is 1.2 m under the level
+    const deck = {
+        x: 0,
+        z: 0,
+        angle: -2.2704,
+        planks: [
+          { u0: -0.6, u1: 0.6, v0: 0, v1: 8.75 },
+          { u0: -1.05, u1: 1.05, v0: 8.75, v1: 42.1 },
+          { u0: 1.05, u1: 5.2, v0: 12.75, v1: 15 },
+          { u0: -1.05, u1: 5.7, v0: 37, v1: 42.1 },
+        ],
+      },
+      jetty = new Decks([deck], () => 0),
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: field(() => -1.2),
+        groundAt: (x, z) => jetty.deckAt(x, z) ?? -1.2, // the ground as drawn, the planks in it, as the game's
+        waterBed: { inWater: () => true, sinkM: 0.55 },
+        jetties: jetty,
+        props: [],
+      }),
+      at = (u: number, v: number) => landmarkPoint(deck, u, v);
+    const end = at(0, 40);
+    w.followDrivenGround(end.x, end.z);
+    w.step();
+    const ray = (p: { x: number; z: number }) => wheelRay(w, p.x, p.z) ?? Number.NaN;
+    expect(ray(at(0, 39.5))).toBeCloseTo(0.4, 3); // the planks
+    expect(ray(at(-0.8, 30))).toBeCloseTo(0.4, 3); // across the whole stem, out to its edge
+    // 0.3 m past the end and off the side: the bed, unsunk as off a shore, so a car rolled off meets it with its wheels
+    expect(ray(at(0, 42.4))).toBeCloseTo(-1.2, 1);
+    expect(ray(at(-1.35, 30))).toBeCloseTo(-1.2, 1);
+    expect(ray(at(0, 52))).toBeCloseTo(-1.75, 2); // a car's length and two samples more out: sunk as anywhere in the lake
+    expect(w.drivenGroundAt(end.x, end.z)).toBeCloseTo(0.4, 3); // a car put on it is set down on its planks
+    // a car in the water beside it meets the planks' side where they are drawn
+    const side = at(-3, 30),
+      across = landmarkPoint({ ...deck, x: 0, z: 0 }, 1, 0),
+      hit = w.world.castRay(
+        new RAPIER.Ray({ x: side.x, y: 0.2, z: side.z }, { x: across.x, y: 0, z: across.z }),
+        5,
+        true,
+        undefined,
+        CHASSIS_GROUPS,
+      );
+    expect(hit?.timeOfImpact).toBeCloseTo(3 - 1.05, 2);
+    // to a loose thing (a ragdoll, a thrown box, a car in traffic) the planks are as any box: one slid along them stops
+    const body = w.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(at(0, 30).x, 0.65, at(0, 30).z)
+        .setLinvel(across.z * 3, 0, -across.x * 3), // along the stem, at 3 m/s
+    );
+    w.world.createCollider(RAPIER.ColliderDesc.cuboid(0.25, 0.25, 0.25), body);
+    for (let i = 0; i < 90; i++) w.step();
+    expect(Math.hypot(body.linvel().x, body.linvel().z)).toBeLessThan(0.1);
+    w.dispose();
+  });
+
+  it("raises the car's ground to a jetty's top where it starts on dry land, so it drives up without a step (#2602)", () => {
+    // a jetty along +z from the origin, its first 5 m over dry ground 0.3 m under its top, then the lake
+    const deck = { x: 0, z: 0, angle: 0, planks: [{ u0: -1, u1: 1, v0: 0, v1: 20 }] },
+      jetty = new Decks([deck], () => 0),
+      dry = (z: number) => z < 5,
+      bed = (z: number) => (dry(z) ? 0.1 : -1.2),
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: field((_x, z) => bed(z)),
+        groundAt: (x, z) => jetty.deckAt(x, z) ?? bed(z),
+        waterBed: { inWater: (_x, z) => !dry(z), sinkM: 0.55 },
+        jetties: jetty,
+        props: [],
+      });
+    w.followDrivenGround(0, 0);
+    expect(w.drivenGroundAt(0, -1)).toBeCloseTo(0.4, 3); // a sample out from its shore end: up to its top already
+    expect(w.drivenGroundAt(0, -2)).toBeCloseTo(0.1, 3); // and then the shore
+    expect(w.drivenGroundAt(0, 10)).toBeCloseTo(0.4, 3); // set down on it over the water
     w.dispose();
   });
 
