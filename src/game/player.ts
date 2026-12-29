@@ -5,7 +5,7 @@ import type { WorldBounds } from '#world/data';
 import { wrap } from '#world/math';
 import { ROOF_STEP_M, type RoofEdge } from '#world/roofs';
 import { CarMode, drivenByGame } from './cars';
-import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import { bodyRadius, bodyReach, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import type { CarParts } from './sim/car-part-types';
 import { roofRiseOf } from './sim/car-parts';
 import { roofBoxHalfWidthM, roofBoxLengthM } from './sim/parts/roof';
@@ -96,38 +96,79 @@ export const tooFastToGetOut = (c: Pick<CarNearby, 'v'>) => Math.abs(c.v) > GET_
 /** A car the game drives, such as traffic or a crew's, moving faster than you could get out of one: too fast to pull its door open. */
 export const tooFastToTake = (c: Pick<CarNearby, 'mode' | 'v'>) => drivenByGame(c.mode) && tooFastToGetOut(c);
 
+/** Decks over water, as getting out of a car asks about them (Decks, #2602). */
+export interface StepDecks {
+  onDeck(x: number, z: number): boolean;
+  /** as walking's: keeps `o`, just moved from (x0, z0), off a deck it can't step up onto from there */
+  offDeck(o: Point, x0: number, z0: number, above: number): unknown;
+}
+
 /**
  * Puts you on the ground beside the car, facing the way it faces: on its left, or on its right when something stands in the way on the
  * left (a fence, a wall, a shut gate) and there is more room on the right, or when only the right is dry. `collide` pushes a circle out
- * of what it overlaps, as the buildings' does.
+ * of what it overlaps, as the buildings' does. With `decks`, you never step up onto one from the lake, and from a car on
+ * one with water on both sides you get out behind it, or in front, clear of its body.
  */
 export function stepOut(
+  p: PlayerState,
+  c: CarNearby & Partial<CarBody>,
+  collide: (o: Point, r: number) => unknown,
+  inWater: (x: number, z: number) => boolean,
+  decks?: StepDecks,
+) {
+  p.h = c.h;
+  stepAside(p, c, collide, inWater, decks);
+  // a jetty is too narrow to stand beside a car on it
+  if (!c.T || !decks?.onDeck(c.x, c.z) || !inWater(p.x, p.z)) return;
+  const { x, z } = p,
+    clearM = bodyReach(c as CarBody) + PERSON_RADIUS_M;
+  for (const end of [-1, 1]) {
+    walkOut(p, c, end * Math.sin(c.h), -end * Math.cos(c.h), clearM, collide);
+    if (!inWater(p.x, p.z)) return;
+  }
+  p.x = x;
+  p.z = z;
+}
+
+function stepAside(
   p: PlayerState,
   c: CarNearby,
   collide: (o: Point, r: number) => unknown,
   inWater: (x: number, z: number) => boolean,
+  decks?: StepDecks,
 ) {
-  p.h = c.h;
-  const left = walkOut(p, c, -1, collide),
+  const side = (s: 1 | -1) => walkOut(p, c, s * Math.cos(c.h), s * Math.sin(c.h), GET_OUT_M, collide, decks);
+  const left = side(-1),
     { x, z } = p,
     leftWet = inWater(x, z);
   if (!leftWet && left > GET_OUT_M - RIGHT_ROOM_M) return;
-  const right = walkOut(p, c, 1, collide),
+  const right = side(1),
     rightWet = inWater(p.x, p.z);
   if (leftWet && !rightWet ? right >= DRY_ROOM_M : leftWet === rightWet && right > left + RIGHT_ROOM_M) return;
   p.x = x;
   p.z = z;
 }
 
-// from the car's middle out to one side of it (1 right, -1 left); returns how far from it you came
-function walkOut(p: PlayerState, c: CarNearby, side: 1 | -1, collide: (o: Point, r: number) => unknown) {
-  const step = (side * GET_OUT_M) / GET_OUT_STEPS;
+// from the car's middle `far` m the way (dx, dz); returns how far from it you came
+function walkOut(
+  p: PlayerState,
+  c: CarNearby,
+  dx: number,
+  dz: number,
+  far: number,
+  collide: (o: Point, r: number) => unknown,
+  decks?: StepDecks,
+) {
+  const steps = Math.ceil((far / GET_OUT_M) * GET_OUT_STEPS),
+    step = far / steps;
   p.x = c.x;
   p.z = c.z;
-  for (let i = 0; i < GET_OUT_STEPS; i++) {
-    p.x += Math.cos(c.h) * step;
-    p.z += Math.sin(c.h) * step;
+  for (let i = 0; i < steps; i++) {
+    const { x, z } = p;
+    p.x += dx * step;
+    p.z += dz * step;
     collide(p, GET_OUT_R_M);
+    decks?.offDeck(p, x, z, 0);
   }
   return Math.hypot(p.x - c.x, p.z - c.z);
 }
