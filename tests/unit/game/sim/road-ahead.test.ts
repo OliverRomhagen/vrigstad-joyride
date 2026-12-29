@@ -58,6 +58,8 @@ describe('roadAhead', () => {
     expect(s.find(p => p.alongM === 75)!.junctionM).toBe(15);
     expect(s.find(p => p.alongM === 100)!.junctionM).toBe(10);
     expect(s.find(p => p.alongM === 250)!.junctionM).toBe(160);
+    // the junction you stand on counts too
+    expect(walk(CROSS, 100, 0, 0, -1, 80, 25).map(p => p.junctionM)).toEqual([25, 50, 75]);
   });
 
   it('walks the other way when you drive the other way', () => {
