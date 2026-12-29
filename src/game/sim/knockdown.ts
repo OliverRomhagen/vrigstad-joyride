@@ -19,6 +19,8 @@ export interface Knockdown {
   slideZ: number;
   /** how long this blow lies you flat (s), KNOCKDOWN.DOWN_S when left out */
   downS?: number;
+  /** you floored yourself, with your own gun's push: no blow, so the arena's bots keep shooting */
+  isOwn?: boolean;
 }
 
 export const newKnockdown = (): Knockdown => ({ t: Infinity, slideX: 0, slideZ: 0 });
@@ -34,9 +36,10 @@ const easeOut = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 2;
  * Knocks you over, thrown (dx, dz) (m) along the ground: you turn to face where it came from and slide that far as you
  * fall. Knocked again while down, you go over again from the start.
  */
-export function knockDown(k: Knockdown, p: { h: number }, dx: number, dz: number, downS?: number) {
+export function knockDown(k: Knockdown, p: { h: number }, dx: number, dz: number, downS?: number, isOwn = false) {
   k.t = 0;
   k.downS = downS;
+  k.isOwn = isOwn;
   k.slideX = dx;
   k.slideZ = dz;
   if (dx || dz) p.h = Math.atan2(-dx, dz); // facing back along the push, heading 0 north

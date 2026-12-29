@@ -1508,8 +1508,8 @@ function knockPlayer(dx: number, dz: number, hp: number) { if (player.floor > 0 
 // a heavy gun's push on you (sim/body-recoil.ts, #2296): none with less motion, nor up on a car, in the air or indoors, as for a knock
 function recoilBody(kick: BodyKick, yaw: number) { if (calmMotion.matches || player.floor > 0 || player.y > player.floor || places.inside) return;
   const dx = -Math.sin(yaw) * kick.shoveM, dz = Math.cos(yaw) * kick.shoveM;   // back from where you fire
-  if (kick.tumble) { knockDown(knockdown, player, dx, dz, BODY_RECOIL.TUMBLE_DOWN_S); return; }   // facing where you fired, you go over backwards
-  rockBody(rock, kick.leanRad); player.x += dx; player.z += dz; collide(player, 0.5); }
+  if (kick.tumble) { knockDown(knockdown, player, dx, dz, BODY_RECOIL.TUMBLE_DOWN_S, true); return; }   // facing where you fired, you go over backwards
+  rockBody(rock, kick.leanRad); shovePlayer(dx, dz, 0); }
 function hurtPlayer(n: number) { if (!canHurt(health, n)) return false; const was = health.hp;
   hud.flashHurt(n); hurt(health, n); drawHealth();
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); return true; }   // a hint at the kiosk; true when it took any

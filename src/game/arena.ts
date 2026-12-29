@@ -1647,7 +1647,7 @@ export class Arena {
     return (
       this.youDownS <= 0 &&
       this.holdFireS <= 0 &&
-      !isDown(this.g.knockdown) &&
+      (!isDown(this.g.knockdown) || this.g.knockdown.isOwn === true) &&
       !this.g.game.inCar &&
       (this.round === null || this.round === ChallengeState.RUNNING)
     );
