@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
 import { SMOKE_COLOURS } from '#game/sim/parts/smoke';
-import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { VEHICLE_SPECS, type VehicleSpec } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import { DriftFlame, type Exhaust } from './drift-flame';
@@ -36,8 +36,6 @@ const SMOKE_LOOKS = new Map(Object.entries(SMOKE_COLOURS).map(([id, hex]) => [id
 const EXHAUST_IN_M = 0.12, // the fire's root this far inside the rear bumper, so it comes out of the car
   EXHAUST_Y_M = 0.3,
   EXHAUST_SIDE = 0.25, // the pipe this share of the car's width right of its middle
-  TRACK_M = 1.6, // a car's width at its rear tyres' outer edges, for a car whose profile gives none
-  OVERHANG_M = 0.85, // the rear bumper behind the rear axle, for a car whose profile gives no length
   SPIT_PER_TIER = 3; // fireballs the exhaust spits as the turbo steps up, and one more each step
 const _sp = new THREE.Vector3(),
   _sq = new THREE.Quaternion(),
@@ -51,6 +49,7 @@ export interface DriftCar {
   z: number;
   h: number;
   type: string;
+  T: Pick<VehicleSpec, 'widthM' | 'lengthM' | 'bodyAheadM'>; // its size: where its rear tyres and bumper are
   wet?: boolean;
   vh?: number; // its line of travel (rad), which in a slide differs from where its nose points (cars.ts)
   drift: number;
@@ -64,7 +63,7 @@ export interface DriftCar {
 export interface DriftFxDeps {
   scene: THREE.Scene;
   groundAt(x: number, z: number): number;
-  profiles: Record<string, { wz: readonly number[]; w?: number; len?: number }>; // by car type; wz[1] is the rear axle (m behind the middle), w its width and len its length (m)
+  profiles: Record<string, { wz: readonly number[] }>; // by car type; wz[1] is the rear axle (m behind the middle)
   turboAt: readonly number[]; // s of sliding for a blue / an orange spark
   puffs: Pick<PuffPool, 'emit'>; // shared with the bonnet smoke (render/puffs.ts), which main.ts ages once a frame
   doc: Pick<Document, 'createElement'>; // for the sparks' flash and the glow, drawn once on canvases
@@ -172,7 +171,7 @@ export class DriftFx {
         bz = Math.cos(vh),
         // the motocross has no profile: both its sprays come off its one rear wheel
         bike = c.type === 'crosser',
-        half = bike ? 0 : (profile?.w ?? TRACK_M) / 2,
+        half = bike ? 0 : c.T.widthM / 2,
         axle = bike ? VEHICLE_SPECS.crosser.handling.rearAxleM : back;
       for (let w = 0; w < 2; w++) {
         const t = this.tyres[w],
@@ -185,9 +184,9 @@ export class DriftFx {
         t.outX = -fz * out;
         t.outZ = fx * out;
       }
-      const rear = profile?.len ? profile.len / 2 : back + OVERHANG_M,
+      const rear = c.T.lengthM / 2 - (c.T.bodyAheadM ?? 0),
         e = this.exhaust,
-        pipe = (profile?.w ?? 0) * EXHAUST_SIDE;
+        pipe = bike ? 0 : c.T.widthM * EXHAUST_SIDE;
       e.x = p.x - fx * (rear - EXHAUST_IN_M) - fz * pipe;
       e.z = p.z - fz * (rear - EXHAUST_IN_M) + fx * pipe;
       e.ground = groundAt(e.x, e.z);
