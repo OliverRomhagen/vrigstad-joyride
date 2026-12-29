@@ -2,6 +2,7 @@
 // black when nearly wrecked. Moved from src/game/main.ts (#177); main.ts passes in what the effects read from the rest of the game.
 import * as THREE from 'three';
 import { crackLevel, smokeLevel } from '#game/health';
+import { isRidden } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import type { RenderedCar } from './car-meshes';
@@ -264,7 +265,7 @@ export class CarDamageFx {
   }
   private crackGlass(c: RenderedCar, v: DamageView, lv: number) {
     const { vehicleVisuals } = this.g;
-    if (!lv || c.T.twoWheel || c.T.toy) return; // a bike has no glass (#299), nor has a toy (lab rc)
+    if (!lv || isRidden(c.T) || c.T.toy) return; // a bike or a moped has no glass (#299), nor has a toy (lab rc)
     if (v.crack !== lv) {
       if (!v.crackMesh) {
         v.crackMesh = new THREE.Mesh(this.crackGeo(c.type), this.crackMats[lv]!);
@@ -317,7 +318,7 @@ export class CarDamageFx {
       const v = this.view(c);
       v.smokeT += dt * SMOKE_RATE[lv];
       for (; v.smokeT >= 1; v.smokeT--) {
-        const fwd = c.type === 'traktor' ? 1.4 : c.T.twoWheel ? 0.5 : 1.7, // a bike's engine sits near its middle
+        const fwd = c.type === 'traktor' ? 1.4 : isRidden(c.T) ? 0.5 : 1.7, // a bike's engine sits near its middle
           h = drawnHeading(c.mesh), // from the hood as drawn, between two of the game's steps (render/smoothing.ts)
           x = c.mesh.position.x + Math.sin(h) * fwd + (dmgRnd() - 0.5) * 0.5,
           z = c.mesh.position.z - Math.cos(h) * fwd + (dmgRnd() - 0.5) * 0.5;

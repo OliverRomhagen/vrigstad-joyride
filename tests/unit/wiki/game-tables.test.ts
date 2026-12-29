@@ -19,7 +19,9 @@ describe('GAME_TABLES', () => {
 
   it("names the vehicles Pelle paints no decal on by the game's rule, and leaves out the police car", () => {
     const decal = GAME_TABLES['skroten-work']().rows.find(r => r[2].startsWith('Flames'));
-    expect(decal?.[2]).toBe('Flames, rally stripes or a start number; not on the Motocross or the Traktor');
+    expect(decal?.[2]).toBe(
+      'Flames, rally stripes or a start number; not on the Motocross or the Flakmoped MCB 1189 or the Traktor',
+    );
   });
 });
 

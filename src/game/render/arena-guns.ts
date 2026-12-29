@@ -65,7 +65,7 @@ export class ArenaGuns {
         h.arm = right;
         h.look = h.holder.look(b.weapon);
         if (h.look) {
-          right.add(h.look.model);
+          (m.hands?.[1] ?? right).add(h.look.model);
           h.look.model.position.set(0, -ARM_M, 0); // held by its grip, as your hand holds it (shot-fx.ts kickGun)
         }
       }
