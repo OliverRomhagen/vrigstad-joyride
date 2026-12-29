@@ -91,9 +91,11 @@ export const RAPIER_DRIVE = {
   // the least angle a held slide is countersteered to (rad): still a slide, and still charging the turbo, until Space is let
   // go. Never near 0, or the nose could swing past straight into a slide the other way
   DRIFT_MIN_SLIP_RAD: 0.2,
-  // how hard a held slide's nose chases the angle the steering asks for (1/s): 12 swings out about as fast as the
-  // DRIFT_ASSIST_MS2 cap lets it and overshoots the angle under 5%; 4 is sluggish
-  DRIFT_SWING: 12,
+  // how hard a held slide's nose chases the angle the steering asks for (1/s): 20, a playtester's pick for a balanced
+  // slide in the roundabouts, settles on the angle within 0.3 s and overshoots it by at most 3% (12: 1%), and a full
+  // countersteer dips to 0.16 rad on its way to DRIFT_MIN_SLIP_RAD. How fast it swings out is DRIFT_ASSIST_MS2's cap
+  // either way; 4 is sluggish
+  DRIFT_SWING: 20,
   // how fast a held slide's turn eases to the one its angle asks for (1/s): 0.05 s still gives the swing-out some weight;
   // 10 was 0.05 s slower to swing out
   DRIFT_YAW_RESPONSE: 20,
@@ -290,7 +292,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: '1/s',
     min: 1,
     max: 30,
-    help: 'how hard a held slide’s nose chases the angle the steering asks for; higher swings out sooner and overshoots more',
+    help: 'how hard a held slide’s nose chases the angle the steering asks for; higher settles on it sooner and overshoots more, while how fast it swings out is drift-assist’s',
   });
   add('drift-yaw-response', 'DRIFT_YAW_RESPONSE', {
     unit: '1/s',
