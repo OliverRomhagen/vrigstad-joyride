@@ -46,9 +46,10 @@ export const RAPIER_DRIVE = {
   // the anti-roll bar, in the springs' units (per kg, per m): it pushes each axle's more compressed side up and the other
   // down by this times the difference, so the body leans less and sooner in a turn without stiffening the ride over a bump.
   // Rapier's ray-cast vehicle has none of its own. 5 kept about 1.3° of lean in a turn at full lock, which a player found too
-  // stiff; 2, with ROLL_INFLUENCE below at 0.6, leans 2.4–2.9° from 45 to 100 km/h, nearer a road car's 3–5°. Even
-  // with no bar the lean comes mostly from ROLL_INFLUENCE: at 0.35 the car leaned about 2° with none
-  ANTI_ROLL: 2,
+  // stiff; 3, with ROLL_INFLUENCE below at 0.6, leans 2.2–2.6° from 45 to 100 km/h, nearer a road car's 3–5°. 2 leaned
+  // 0.2° more and, at LAT_MAX_MS2 26, kept more of it half a second after the turn. Even with no bar the lean comes mostly
+  // from ROLL_INFLUENCE: at 0.35 the car leaned about 2° with none
+  ANTI_ROLL: 3,
   // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
   // asks more than they hold, so they set the stop, with BRAKE_GRIP_ALONG at about drive()'s BRAKE_MS2 (21)
   BRAKE_PER_1200_KG: 220,
@@ -106,8 +107,10 @@ export const RAPIER_DRIVE = {
   LOCK_FADE_MS: 17,
   // the most sideways pull the steering assist turns the car by (m/s²), for a car type without its own, as
   // DRIVING.LAT_MAX_MS2 (14) is drive()'s: there the car ran wide of a corner it was steered round. The tyres give about 15.5
-  // of it; a full lock held at 50 km/h scrubs speed and keeps tightening the turn
-  LAT_MAX_MS2: 17,
+  // of it; a full lock held at 50 km/h scrubs speed and keeps tightening the turn. Grip-first (#2861): at 17 the
+  // tightest turn at 72 km/h was 31 m across its radius and a tight village bend couldn't be taken fast; at 26 it is 21 m,
+  // and 12.5 m at 54 km/h, where the wheels' lock (LOCK_FADE_MS) holds it first, so sport tyres help only above that
+  LAT_MAX_MS2: 26,
   // after a slide or a flick, how long the rear takes to grip again (s), as DRIVING.RECOVER_S (0.9) is drive()'s: there a
   // slide let go slid on for most of a second
   RECOVER_S: 0.55,
