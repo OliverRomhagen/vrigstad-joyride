@@ -1843,28 +1843,9 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=cats: Klappa starts a pet, and a step calls it off (#2670)', async ({ page }) => {
-    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    const errors = watchErrors(page);
-    await page.goto('/play/?mode=cats');
-    await pressStart(page);
-    await expect
-      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
-      .toMatch(/^EHang out with /);
-    // the pet starts, drawn a few frames, and a step calls it off; when the hand lands is the unit tests' (cat-petting),
-    // as CI's software WebGL can run the game at a few steps a second, too slow to wait for it here
-    await page.keyboard.press('KeyE');
-    await expect(page.locator('#kmenu')).toBeVisible();
-    await page.locator('#kmenu button[data-k="pet"]').click();
-    expect((await state(page)).catPet).toMatchObject({ landed: false });
-    await frames(page, 5);
-    await page.keyboard.down('KeyW');
-    await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
-    await page.keyboard.up('KeyW');
-    expect(errors).toEqual([]);
-  });
-
-  test('?mode=cats: Leka gets the wand out for your cat, and E puts it away (#1892)', async ({ page }) => {
+  test('?mode=cats: Klappa starts a pet, a hop calls it off, and Leka gets the wand out (#2670, #1892)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
     const errors = watchErrors(page);
     await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
@@ -1874,6 +1855,20 @@ test.describe('game (index.html)', () => {
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
       .toMatch(/^EHang out with /);
+    // a pet starts, drawn a few frames, and a hop calls it off (#2670), which leaves you by the cat, as a step may not;
+    // when the hand lands is the unit tests' (cat-petting), as CI's software WebGL can run the game at a few steps a
+    // second, too slow to wait for it here
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="pet"]').click();
+    expect((await state(page)).catPet).toMatchObject({ landed: false });
+    await frames(page, 5);
+    await page.keyboard.press('Space');
+    await expect.poll(async () => (await state(page)).catPet, { timeout: 30_000 }).toBeNull();
+    // called off before the hand got there, the cat sits a moment and is offered again: the prompt keeps its old text
+    // while hidden, so wait for it to show
+    await expect(page.locator('#prompt')).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#prompt')).toHaveText(/^EHang out with /);
     expect((await state(page)).catWand).toBeNull();
     await page.keyboard.press('KeyE');
     await expect(page.locator('#kmenu')).toBeVisible();
