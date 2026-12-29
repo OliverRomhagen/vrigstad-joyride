@@ -20,7 +20,7 @@ import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import type { BuildingIndex } from '#world/buildings';
 import { makeRnd } from '#world/random';
-import type { RoadLine } from '#world/roads';
+import { ROAD_CELL_M, type RoadLine } from '#world/roads';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
 const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
@@ -763,27 +763,29 @@ describe('a fighter in the crowd', () => {
   });
 });
 
-// Footpaths every 50 m in a square round (atM, atM), one 50 m stretch in each of the crowd's cells, far from Torget's
+// A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atM), far from Torget's
 // extra crowd. A built-up town has 16 houses in every cell, which makes it as busy as houses alone can; else none.
 function townAt(atM: number, builtUp: boolean) {
   const lines: RoadLine[] = [],
     cells: [number, number][] = [],
     footprints: { x0: number; x1: number; z0: number; z1: number }[] = [],
-    mid = atM / 50;
+    mid = Math.round(atM / ROAD_CELL_M);
   for (let i = mid - 8; i <= mid + 8; i++)
     for (let j = mid - 8; j <= mid + 8; j++) {
-      const x = i * 50,
-        z = j * 50 + 25;
+      const x = i * ROAD_CELL_M,
+        z = (j + 0.5) * ROAD_CELL_M;
       lines.push({
         p: [
           [x, z],
-          [x + 50, z],
+          [x + ROAD_CELL_M, z],
         ],
         c: 9,
         n: '',
       } as unknown as RoadLine);
       cells.push([i, j]);
-      if (builtUp) for (let k = 0; k < 16; k++) footprints.push({ x0: x + 25, x1: x + 25, z0: z, z1: z });
+      if (builtUp)
+        for (let k = 0; k < 16; k++)
+          footprints.push({ x0: x + ROAD_CELL_M / 2, x1: x + ROAD_CELL_M / 2, z0: z, z1: z });
     }
   const roads = {
     lines,
@@ -824,9 +826,9 @@ describe('the crowd filling and emptying round the player', () => {
     w.c.update(w.player, 0.15);
     expect(w.c.npcs).toHaveLength(3);
     // over many refills: a spot at least 90 m off is picked, then they're put anywhere along its cell's path, which runs
-    // through the middle of the 50 m cell, so at most 50 m along and 25 m across from it
+    // through the middle of the cell, so at most a cell along and half a cell across from it
     for (let k = 0; k < 20; k++) {
-      for (const p of w.c.npcs) expect(distM(w, p)).toBeGreaterThan(90 - Math.hypot(50, 25));
+      for (const p of w.c.npcs) expect(distM(w, p)).toBeGreaterThan(90 - Math.hypot(ROAD_CELL_M, ROAD_CELL_M / 2));
       w.c.npcs.length = 0;
       w.c.update(w.player, 0.45);
     }
@@ -834,7 +836,7 @@ describe('the crowd filling and emptying round the player', () => {
 
   it('despawns whoever is further than 250 m from the player, and keeps whoever is nearer', () => {
     const w = inTown(true),
-      // t: within the town's 50 m paths
+      // t: within the town's paths, one cell long
       near: Npc = { ...w.n, t: 10, x: AT_M + FAR_M - 1, z: AT_M },
       far: Npc = { ...w.n, t: 10, x: AT_M + FAR_M + 1, z: AT_M };
     w.c.npcs.push(near, far);
