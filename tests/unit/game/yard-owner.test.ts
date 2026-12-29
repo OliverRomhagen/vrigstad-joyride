@@ -7,7 +7,7 @@ import { OWNER_UV, yardToWorld } from '#game/skroten-yard';
 import { DOG_R_M } from '#game/yard-dog';
 import { HUT_DOOR_UV, OwnerMode as Mode, type OwnerMode, YardOwner, type YardOwnerDeps } from '#game/yard-owner';
 import { BuildingIndex } from '#world/buildings';
-import { makeRnd } from '#world/random';
+import { fnv1a, makeRnd } from '#world/random';
 import { makeWorld } from '../world/fixture';
 
 const POST = yardToWorld(OWNER_UV.u, OWNER_UV.v),
@@ -510,4 +510,90 @@ describe('Plåt-Pelle working his yard', () => {
       expect(y.owner.cup).toBe(false);
     });
   });
+});
+
+// Pins his whole walk, step for step, so moving his door, his walk and his stopping for others into a shared piece (#2677)
+// can't change what he does: each scenario's trace, sampled every half a second and rounded to a micrometre, hashes to the
+// value it had before. A changed hash means he does something else now: find out what, never update the hash to pass.
+describe('the same Pelle as before (golden trace)', () => {
+  const away = { x: 5000, z: 5000 },
+    MIDDLE = yardToWorld(-4, 15), // the middle of the yard he walks through (MIDDLE_UV)
+    DOOR = yardToWorld(HUT_DOOR_UV.u, HUT_DOOR_UV.v),
+    r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+  // runs him for `s` seconds, `act` changing the world before each step, and his state every half a second as text
+  function trace(
+    o: Partial<YardOwnerDeps>,
+    s: number,
+    act: (t: number, y: YardOwner, g: ReturnType<typeof owner>['g']) => void = () => {},
+  ) {
+    const { y, g, said } = owner({
+        you: { ...away },
+        inCar: false,
+        inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100,
+        ...o,
+      }),
+      rows: string[] = [],
+      every = Math.round(0.5 / DT);
+    for (let i = 0; i < s / DT; i++) {
+      act(i * DT, y, g);
+      y.update(DT);
+      if (i % every === 0) {
+        const p = y.owner;
+        rows.push(
+          [r6(p.x), r6(p.z), r6(p.h), r6(p.speed), p.mode, r6(p.indoors), r6(p.door), p.cup, y.body === null].join(','),
+        );
+      }
+    }
+    rows.push('said ' + said.length);
+    return fnv1a(rows.join('\n'));
+  }
+  const scenarios: Record<string, () => number> = {
+    // coffee, the cup back, work
+    'a quiet day': () => trace({}, 600),
+    'closing, the night, opening': () =>
+      trace({}, 600, (t, _y, g) => {
+        g.isOpen = t < 120 || t >= 400;
+      }),
+    'you on his door spot as he would step out': () => {
+      let placedS = -1;
+      return trace({}, 400, (t, y, g) => {
+        if (placedS < 0 && y.owner.mode === Mode.INSIDE && y.owner.indoors >= 1) {
+          placedS = t;
+          g.you = { x: y.owner.x, z: y.owner.z };
+        }
+        if (placedS >= 0 && t > placedS + 80) g.you = away;
+      });
+    },
+    'your car on the ring as he is halfway through his door': () => {
+      let calledS = -1;
+      return trace({}, 400, (t, y, g) => {
+        if (calledS < 0 && y.owner.mode === Mode.INSIDE && y.owner.indoors > 0.3) calledS = t;
+        g.carOnRing = calledS >= 0 && t < calledS + 30;
+      });
+    },
+    'someone standing on the middle of the yard': () =>
+      trace({ walkers: [{ list: [MIDDLE], r: PEDESTRIAN_WALL_R_M }] }, 400),
+    'you by his door, on foot, now and then': () =>
+      trace({}, 400, (t, _y, g) => {
+        g.you = Math.floor(t / 50) % 2 ? { x: DOOR.x + 2, z: DOOR.z + 1 } : { x: POST.x + 3, z: POST.z };
+        g.inYard = () => true;
+      }),
+    'stars, then a parked car on his way, then blocked': () =>
+      trace({}, 400, (t, _y, g) => {
+        g.stars = t > 60 && t < 90 ? 1 : 0;
+        g.cars = t > 100 && t < 250 ? [car(MIDDLE, 0, 0.7)] : [];
+        g.inYard = () => !(t > 300 && t < 320); // blocked, as the give-up test blocks him
+      }),
+  };
+  // each scenario's hash, as the code before the refactor gave it
+  const GOLDEN: Record<string, number> = {
+    'a quiet day': 2152159180,
+    'closing, the night, opening': 3910038221,
+    'you on his door spot as he would step out': 3354587716,
+    'your car on the ring as he is halfway through his door': 1545157514,
+    'someone standing on the middle of the yard': 908550073,
+    'you by his door, on foot, now and then': 331429039,
+    'stars, then a parked car on his way, then blocked': 1920391490,
+  };
+  for (const [name, run] of Object.entries(scenarios)) it(name, () => expect(run()).toBe(GOLDEN[name]));
 });

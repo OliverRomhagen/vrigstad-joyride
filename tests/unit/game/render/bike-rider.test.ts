@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import type { Car } from '#game/cars';
-import { BikeRider, RideMode } from '#game/render/bike-rider';
+import { type Car, CarMode } from '#game/cars';
+import { BikeRider, type BikeRiderDeps, RideMode } from '#game/render/bike-rider';
+import { BodyMotion } from '#game/render/body-motion';
 import type { Person } from '#game/render/models';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { Surface } from '#world/data';
 
 // the box person's limbs at their pivots (person-body.ts), without its look
 function person(): Person {
@@ -21,7 +24,12 @@ function person(): Person {
 }
 
 type Bike = Car & { mesh: THREE.Group };
-function world(ground: (x: number) => number = () => 0, h = 0) {
+// `T` and `springs` stand in for another vehicle's spec and its sprung body (body-motion.ts); by default the motocross bike, with no springs
+function world(
+  ground: (x: number) => number = () => 0,
+  h = 0,
+  { T, springs }: { T?: object; springs?: BikeRiderDeps['springs'] } = {},
+) {
   const bike = {
       x: 0,
       z: 0,
@@ -30,7 +38,7 @@ function world(ground: (x: number) => number = () => 0, h = 0) {
       thr: 0,
       drift: 0,
       slip: 0,
-      T: { twoWheel: true, handling: { wheelbaseM: 1.48, rearAxleM: 0.74 } },
+      T: T ?? { twoWheel: true, handling: { wheelbaseM: 1.48, rearAxleM: 0.74 } },
       mesh: new THREE.Group(),
     } as unknown as Bike,
     me = person(),
@@ -55,7 +63,7 @@ function world(ground: (x: number) => number = () => 0, h = 0) {
         m.quaternion.multiply(tilt);
       }
     },
-    springs: () => null,
+    springs: springs ?? (() => null),
     bars: () => bars,
     hidden: () => false,
     spaceHeld: () => space,
@@ -303,5 +311,46 @@ describe('you on the motocross bike (#299)', () => {
     expect(rider.state.mode).toBe(RideMode.OFF);
     expect(me.blob.visible).toBe(true);
     for (const limb of [...me.legs, ...me.arms!]) expect(limb.scale.y).toBe(1);
+  });
+});
+
+describe('you on the cargo moped', () => {
+  // the moped stands still under you, its body buzzing as if driven at 8 m/s over gravel: your hips' height each frame
+  const hipsOver = (buzzM: number) => {
+    const motion = new BodyMotion(
+        () => 0,
+        () => false,
+        () => false,
+        () => Surface.GRAVEL,
+      ),
+      w = world(() => 0, 0, { T: VEHICLE_SPECS.flakmoped, springs: c => motion.state(c as Bike) });
+    const bike = Object.assign(w.bike, { mode: CarMode.PLAYER, vh: 0 });
+    motion.add(bike, VEHICLE_SPECS.flakmoped.suspension, new THREE.Group());
+    motion.setBuzz(bike, buzzM);
+    w.getOn();
+    w.run(1); // on the saddle
+    expect(w.rider.state.mode).toBe(RideMode.RIDE);
+    bike.v = 8;
+    const hips: number[] = [],
+      heave: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      motion.update(bike, 1 / 60);
+      w.rider.frame(1 / 60, { x: 0, z: 0, h: 0 });
+      hips.push(w.me.position.y);
+      heave.push(motion.state(bike)!.heave);
+    }
+    return { hips, heave };
+  };
+  const spread = (ys: number[]) => Math.max(...ys) - Math.min(...ys);
+
+  it('shakes your hips with the moped’s buzz on rough ground, as far as its body moves', () => {
+    const { hips, heave } = hipsOver(VEHICLE_SPECS.flakmoped.buzzM!);
+    expect(spread(hips)).toBeGreaterThan(0.005);
+    // the hips ride the body: they move exactly as far as it does, frame by frame
+    for (let i = 1; i < hips.length; i++) expect(hips[i]! - hips[0]!).toBeCloseTo(heave[i]! - heave[0]!, 4);
+  });
+
+  it('keeps your hips still on a moped that doesn’t buzz', () => {
+    expect(spread(hipsOver(0).hips)).toBeLessThan(1e-4);
   });
 });
