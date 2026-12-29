@@ -1092,11 +1092,13 @@ describe('traffic and people walking', () => {
     }
   });
 
-  it('drives on past someone on the pavement beyond a bend, straight ahead of it but in no road', () => {
-    const { cars, walkers } = fleet({ r: [{ ...STREET, p: [-600, 0, 0, 0, 0, -600] }] });
+  it.each(['someone', 'you'])('drives on past %s on the pavement beyond a bend, straight ahead but in no road', who => {
+    const { cars, walkers, player } = fleet({ r: [{ ...STREET, p: [-600, 0, 0, 0, 0, -600] }] });
     const c = trafficCar('volvo', -30, 0, 570);
     cars.add(c);
-    walkers.push({ x: 3.8, z: 1 }); // 3.8 m off the second leg
+    const at = { x: 3.8, z: 1 }; // 3.8 m off the second leg
+    if (who === 'you') Object.assign(player, at);
+    else walkers.push(at);
     let stoodS = 0;
     for (let t = 0; t < 8; t += DT) {
       cars.updateTraffic(c, DT);

@@ -725,7 +725,7 @@ export class Fleet {
         const { player } = this.g, // getters: read only when this car can see the player
           dx = player.x - c.x,
           dz = player.z - c.z;
-        if (walkerAhead(dx, dz, fx, fz, c)) blocked = true;
+        if (walkerAhead(dx, dz, fx, fz, c) && this.onCarriageway(player.x, player.z)) blocked = true;
         // at its driver's door, on its left: (fz, -fx)
         else if (c.v < DOOR_STOP_MS && Math.hypot(dx - fz * DOOR_SIDE_M, dz + fx * DOOR_SIDE_M) < DOOR_PLAYER_M)
           blocked = true;
