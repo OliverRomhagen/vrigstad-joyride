@@ -30,6 +30,7 @@ function setup({
     health = { hp: 100 },
     knockdown = newKnockdown(),
     shots: { shot: GunShot; hurtHp: number }[] = [],
+    aims: { x: number; y: number; z: number }[] = [],
     blocks = new Map<number, object>(),
     wanted = { stars, clear: () => (wanted.stars = 0) },
     log: string[] = [],
@@ -54,6 +55,7 @@ function setup({
     drawHealth: () => {},
     knockdown,
     fireAtYou: (shot, _seed, hurtHp) => shots.push({ shot: { ...shot }, hurtHp }),
+    aimed: at => aims.push({ ...at }),
     physics: {
       addBlock: b => {
         const handle = nextBlock++;
@@ -92,7 +94,23 @@ function setup({
     ended: () => log.push('ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
   });
-  return { arena, commands, cars, people, player, wanted, log, blocks, health, knockdown, shots, lent, opened, game };
+  return {
+    arena,
+    commands,
+    cars,
+    people,
+    player,
+    wanted,
+    log,
+    blocks,
+    health,
+    knockdown,
+    shots,
+    aims,
+    lent,
+    opened,
+    game,
+  };
 }
 
 const traffic = (cars: Car[]) => cars.filter(c => c.mode === CarMode.AI).length;
@@ -508,6 +526,20 @@ describe('arena', () => {
     damageFighter(f, 1); // hit while aiming
     for (let i = 0; i < 60 * 0.5; i++) arena.step(1 / 60);
     expect(shots).toHaveLength(1); // no second shot from that aim
+  });
+
+  it('lets a bot be heard from where he stands as each aim starts, before the shot', () => {
+    const { arena, commands, shots, aims, people } = setup();
+    commands.execute('arena');
+    commands.execute('spawn halmgubbe 1 100 1');
+    const bot = people[0];
+    let steps = 0;
+    while (bot.fighter!.aimS === 0 && steps++ < 60 * 6) arena.step(1 / 60);
+    expect(aims).toEqual([{ x: bot.x, y: expect.any(Number), z: bot.z }]);
+    expect(aims[0].y).toBeGreaterThan(1); // at his gun, not his feet
+    expect(shots).toHaveLength(0);
+    for (let i = 0; i < 60 * 0.3; i++) arena.step(1 / 60);
+    expect(aims).toHaveLength(1); // once an aim, not every step of it
   });
 
   it('plays a finished round again on the same course with the same squad, and offers E for it only once it is over', () => {
