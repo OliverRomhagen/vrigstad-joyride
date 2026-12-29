@@ -1401,6 +1401,21 @@ export function aimAtMoving(
 }
 
 /**
+ * Whether what the crosshair is on counts as a target: a car, or a person who isn't lying on the ground (`lying`, as
+ * ShotWorld.lying has them). Someone lying takes paint and nothing more, so the crosshair isn't on a target there, and
+ * on a touch screen the assist (assistTarget) still looks past them for one standing.
+ */
+export function isAimTarget(
+  hit: Pick<ShotHit, 'kind' | 'target'>,
+  lying: readonly Pick<LyingBody, 'person'>[] | undefined,
+): boolean {
+  if (hit.kind === HitKind.CAR) return true;
+  if (hit.kind !== HitKind.PERSON) return false;
+  if (lying) for (const l of lying) if (l.person === hit.target) return false;
+  return true;
+}
+
+/**
  * The soft lock: the person or car nearest to where you look, by the angle from the heading `yaw`, within `coneRad`
  * of it and `rangeM` of (x, z), or null when there is none.
  */

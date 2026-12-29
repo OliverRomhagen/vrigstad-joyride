@@ -106,6 +106,7 @@ import {
   HitKind,
   heardAsShot,
   homingOf,
+  isAimTarget,
   knocksDown,
   type LyingBody,
   muzzleAboveFeetM,
@@ -1601,12 +1602,7 @@ export class Pickadoll {
     let tx = this.aimHit.x,
       ty = this.aimHit.y,
       tz = this.aimHit.z,
-      // someone lying on the ground takes paint and nothing more, so the crosshair isn't on a target there, and on a
-      // touch screen the assist still looks past them for one standing
-      onTarget =
-        seen &&
-        ((this.aimHit.kind === HitKind.PERSON && !this.liesDown(this.aimHit.target)) ||
-          this.aimHit.kind === HitKind.CAR);
+      onTarget = seen && isAimTarget(this.aimHit, this.world.lying); // not on someone lying: the assist looks past them
     // not through a scope: its view is far narrower than the cone, and the shot would go to someone you can't see
     // not on a bass box either (lab crews): its paint goes along its turret, never to the assist's target
     if (coarse && !onTarget && !this.isScoped && !this.g.onHandlebar) {
@@ -2852,12 +2848,6 @@ export class Pickadoll {
     if (c === this.g.game.pcar)
       this.g.toast(FLAT_LINES[Math.floor(this.g.rnd() * FLAT_LINES.length)] + ' A tyre is flat.', 3);
     return true;
-  }
-
-  /** Whether person `person` (an index in the crowd) lies on the ground this frame, as syncLying found them. */
-  private liesDown(person: number) {
-    for (const l of this.lying) if (l.person === person) return true;
-    return false;
   }
 
   /**

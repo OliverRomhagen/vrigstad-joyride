@@ -170,9 +170,9 @@ export const GATEWAYS: readonly Gateway[] = [
     enter: 'Into the training room',
     leave: 'Leave the training room',
     lines: 'macro arena-mixed; arena setup', // the `arena-mixed` mode (the mixed track, laid in the training room out past the village), then its setup screen
-    leaveLines: 'arena off', // out of the room, the village back, and the lent guns with the gun club
+    leaveLines: ARENA_LEAVE_LINES, // out of the room, the village back, and the lent guns with the gun club
     saysIn: [
-      `The training room: run the track start to finish. Each stripe across the floor wakes the Halmgubbar past it. Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`,
+      `The training room: run the track start to finish. Each stripe across the floor wakes the Halmgubbar past it. ${ARENA_RULES}`,
     ],
     saysOut: ["You've left the training room: the village is back."],
     saysEnded: "You're out of the training room.",

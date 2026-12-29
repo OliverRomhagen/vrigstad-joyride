@@ -11,6 +11,7 @@ import {
   GRAVITY_MS2,
   HitKind,
   heardAsShot,
+  isAimTarget,
   knockbackOf,
   knocksDown,
   MUZZLE_M,
@@ -576,6 +577,30 @@ describe('assistTarget', () => {
   it('is nobody when nobody is inside the cone or the range', () => {
     expect(assistTarget(0, 0, Math.PI, { people, cars: [] }, 0.3, 45)).toBeNull();
     expect(assistTarget(0, 0, 0, { people, cars: [] }, 0.3, 10)).toBeNull();
+  });
+});
+
+describe('isAimTarget', () => {
+  const lying = [{ person: 0 }]; // the crowd's first person lies on the ground
+
+  it('is a car, or a person standing', () => {
+    expect(isAimTarget({ kind: HitKind.CAR, target: 0 }, lying)).toBe(true);
+    expect(isAimTarget({ kind: HitKind.PERSON, target: 1 }, lying)).toBe(true);
+    expect(isAimTarget({ kind: HitKind.PERSON, target: 0 }, undefined)).toBe(true);
+  });
+
+  it('is not someone lying on the ground, nor a wall', () => {
+    expect(isAimTarget({ kind: HitKind.PERSON, target: 0 }, lying)).toBe(false);
+    expect(isAimTarget({ kind: HitKind.WALL, target: -1 }, lying)).toBe(false);
+  });
+
+  it('lets the assist look past a fighter lying under the crosshair for one standing in the cone', () => {
+    const down = { x: 0, z: -10, scale: 1, down: true }, // dead ahead, utslagen
+      standing = { x: 2, z: -25, scale: 1 }, // a little right of north, inside the cone
+      people = [down, standing];
+    const onTarget = isAimTarget({ kind: HitKind.PERSON, target: 0 }, lying);
+    expect(onTarget).toBe(false);
+    expect(assistTarget(0, 0, 0, { people, cars: [] }, 0.3, 45)).toBe(standing);
   });
 });
 
