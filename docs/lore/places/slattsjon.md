@@ -15,7 +15,7 @@ On foot you can wade in, and where it gets deep you swim, slowly, and only so fa
 
 ## Slättsjöbadet
 
-The bathing place is on the point where Slättsjövägen meets the lake. By the road there's a red shed, and a fence with a gap to walk in through. Behind them is a mown meadow with picnic tables and a beach volleyball court, and a strip of sand along the water. Bathers come down from the road through the gap in the fence late in the morning, and by midday there are a dozen. Most stand in the shallows inside the bathing jetty, a couple sunbathe on towels, one stands out on the jetty and two play volleyball. They go home towards evening. Drive at them and they grab their towels and run.
+The bathing place is on the point where Slättsjövägen meets the lake. By the road there's a red shed, and a fence with a gap to walk in through. Behind them is a mown meadow with picnic tables and a beach volleyball court, and a strip of sand along the water. Bathers come down from the road through the gap in the fence late in the morning, and by one o'clock there are a dozen. Most stand in the shallows inside the bathing jetty, a couple sunbathe on towels, one stands out on the jetty and two play volleyball. They go home towards evening. Drive at them and they grab their towels and run.
 
 Two jetties float out into the lake. The bathing jetty is an L of pale planks off the sand. The diving jetty is older and grey. It starts at a flat rock under a big oak on the point's tip and runs straight out to a wide end. It has ladders down into the water and a lifebuoy on a pole, and on its wide end stands a steel diving tower, with a low platform and a high one.
 
