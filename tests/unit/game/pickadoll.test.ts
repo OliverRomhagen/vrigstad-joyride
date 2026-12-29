@@ -5,6 +5,7 @@ import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
+import { LAB_KEYS } from '#game/weapon-keys';
 import { makeRnd } from '#world/random';
 
 // Node has no DOM, and Svelte mounts nothing there: the wheel and the HUD are stand-ins that do nothing
@@ -29,7 +30,7 @@ const element = () => ({
   hidden: true,
   id: '',
   className: '',
-  style: {},
+  style: { setProperty() {} },
   classList: { toggle() {} },
   append() {},
   after() {},
@@ -83,7 +84,9 @@ function weapons(deps: Partial<PickadollDeps> = {}) {
   const letGo = () => {
     trigger.held = false;
   };
-  return { p, g, inventory, pull, letGo };
+  // C: aiming on until it is pressed again
+  const pressAim = () => controls.find(c => c.codes?.includes(LAB_KEYS.AIM.code))?.press?.();
+  return { p, g, inventory, pull, letGo, pressAim };
 }
 
 describe('the range lends and gives back what you held', () => {
@@ -175,20 +178,26 @@ describe('your body and your shots on foot', () => {
 
   it('drops the aim and holds fire while you are knocked down, and fires again once you are up', () => {
     let knockedDown = false;
-    const { p, g, pull, letGo, steps } = shooting();
+    const { p, g, pull, letGo, pressAim, steps } = shooting();
     Object.defineProperty(g, 'knockedDown', { get: () => knockedDown });
     p.borrow(WeaponId.ALGSTUDSARE);
     steps(2); // the weapons wait a frame after Start
+    pressAim();
+    steps(60); // long enough for the camera to get over the shoulder, or back
+    expect(p.aimShare).toBe(1);
     knockedDown = true;
     pull();
     steps(1);
     letGo();
     steps(60);
     expect(p.state.fired).toBe(0);
+    expect(p.aimShare).toBe(0);
     knockedDown = false;
     pull();
     steps(1);
     expect(p.state.fired).toBe(1);
+    steps(60);
+    expect(p.aimShare).toBe(1);
   });
 
   it('knocks your body back with a heavy shot, the way you fired', () => {
