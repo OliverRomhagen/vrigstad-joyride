@@ -11,4 +11,6 @@ Slättsjön is the lake next to Vrigstad. In summer people swim from the jetty; 
 
 They don't make it. A car in the water slows to a crawl, so you can drive it back to the shore, with any boost put out. See [Driving](../guide/driving.md).
 
+On foot you can wade in, and where it gets deep you swim, slowly.
+
 Back to [Torget](torget.md).
