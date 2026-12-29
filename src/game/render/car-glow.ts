@@ -5,6 +5,7 @@ import { hasLamps, type LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import type { RenderedCar } from './car-meshes';
 import { headColourOf, tailShareOf } from './car-parts/lamps';
+import { type LampLayout, lampLayout } from './lamp-layout';
 import { drawnHeading } from './smoothing';
 
 /** at most this many glowing lamps at once: four a car, so 64 cars */
@@ -13,9 +14,7 @@ const GLOW_MAX = 256;
 const GLOW_RANGE_M = 250;
 /** a glow's size (m), shrinking with distance */
 const GLOW_SIZE_M = 1.4;
-/** lamps sit this high over the car's ground (m), and this far in from its sides */
-const LAMP_Y_M = 0.72;
-export const LAMP_IN_M = 0.3;
+const _lamps: LampLayout = { y: 0, side: 0, front: 0, back: 0 }; // lampLayout writes each car's lamps here, so no frame allocates
 // linear colours, scaled by how dark it is: headlights warm halogen, a little warmer than white and not as orange as the street lamps' sodium, tails half a brake light; car-beams.ts lights the road in them
 export const HEAD = new THREE.Color(0xffd29a).convertSRGBToLinear();
 export const BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear();
@@ -91,11 +90,9 @@ export class CarGlow {
         this.fz = -Math.cos(h);
         this.x = c.mesh.position.x;
         this.z = c.mesh.position.z;
-        this.y = c.mesh.position.y + (c.T.oneLampY ?? LAMP_Y_M);
-        this.side = c.T.oneLampY ? 0 : Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
-        const shift = c.T.oneLampY ? (c.T.bodyAheadM ?? 0) : 0, // a single lamp sits on the body's own end
-          front = c.T.lengthM / 2 + shift,
-          back = shift - c.T.lengthM / 2;
+        const { y, side, front, back } = lampLayout(c.T, _lamps);
+        this.y = c.mesh.position.y + y;
+        this.side = side;
         if (s.hazard) {
           n = this.pair(n, front, HAZARD, dark);
           n = this.pair(n, back, HAZARD, dark);

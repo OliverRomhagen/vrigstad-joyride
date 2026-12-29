@@ -11,6 +11,7 @@ import { LEGACY_LIGHT } from '#world/three-legacy';
 import { HEAD } from './car-glow';
 import type { RenderedCar } from './car-meshes';
 import { headColourOf } from './car-parts/lamps';
+import { type LampLayout, lampLayout } from './lamp-layout';
 import { drawnHeading } from './smoothing';
 
 /** the light's reach (m) and the half-angle of its cone (rad), with a soft edge (three's penumbra, 0 to 1) */
@@ -19,13 +20,13 @@ const REACH_M = 45,
   PENUMBRA = 0.6;
 /** a full light's intensity in candela: about the road's light from a sun on it at 10 m, falling with the square of the distance */
 const INTENSITY = 130 * LEGACY_LIGHT;
-/** the lamps' height over the car's ground (m), and how far ahead and down the light aims (m) */
-const LAMP_Y_M = 0.72,
-  AIM_AHEAD_M = 20,
+/** how far ahead and down the light aims (m) */
+const AIM_AHEAD_M = 20,
   AIM_DOWN_M = 1.2;
 /** the light is in the scene from this much dark: a little over none, so a dusk that hovers at the edge doesn't add and remove it each frame */
 const DARK_ON = 0.02,
   DARK_OFF = 0.005;
+const _lamps: LampLayout = { y: 0, side: 0, front: 0, back: 0 }; // lampLayout writes each car's lamps here, so no frame allocates
 
 export class CarHeadlight {
   /** whether the light is on, lighting the player's car: the test hook's `lights.headlight` */
@@ -53,9 +54,8 @@ export class CarHeadlight {
     const fx = Math.sin(h),
       fz = -Math.cos(h);
     const { x, y, z } = car.mesh.position;
-    // a single lamp sits on the body's own end, and lower (as its glow does, car-glow.ts)
-    const front = car.T.lengthM / 2 + (car.T.oneLampY ? (car.T.bodyAheadM ?? 0) : 0);
-    this.light.position.set(x + fx * front, y + (car.T.oneLampY ?? LAMP_Y_M), z + fz * front);
+    const lamp = lampLayout(car.T, _lamps); // where the glow and the beams put the headlamps too
+    this.light.position.set(x + fx * lamp.front, y + lamp.y, z + fz * lamp.front);
     this.light.target.position.set(x + fx * AIM_AHEAD_M, y - AIM_DOWN_M, z + fz * AIM_AHEAD_M);
   }
 }
