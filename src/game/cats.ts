@@ -73,8 +73,8 @@ const CAT_EPA_M = 8,
   CAT_EPA_OFF = 0.08,
   CAT_EPA_RIDE_S = 20; // range (m); chance per second to go for it / to hop off a standing EPA; shortest ride (s)
 export const CAT_HOP_S = 0.5; // seconds per hop
-const CAT_TROT = 1.4,
-  FLAK_Y = 0.77, // m/s; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
+const CAT_TROT = 1.4, // a trot to a flak (m/s)
+  FLAK_Y = 0.77, // flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
   MOPED_BED_Y = 0.47, // the flakmoped's load bed: its floor's height and middle in the same frame (m), from mcb-1189.glb, where the bed runs
   MOPED_BED_Z = -0.62; // 0.92 m square ahead of the handlebars
 /**
