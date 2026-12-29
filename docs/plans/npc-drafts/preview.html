@@ -623,6 +623,7 @@ function glimmering(can) {
   glimmers.place([0, 0.09, 0], [0], 1, 0);
   tick.userData[TICK_EFFECTS] = t => glimmers.draw(t, camera.quaternion);
   g.add(can, tick);
+  g.userData.owned = [glimmers]; // its own, made for this showing: freed with it, though the can's parts are shared
   return g;
 }
 // the pant feature's models (src/game/render/can-meshes.ts): the Smålands Pilsner can three ways, and Hemköp's pantmaskin
@@ -644,10 +645,12 @@ const PROP_IDS = [...Object.keys(FURNITURE_MODELS), ...Object.keys(PANT_PROPS)];
 const propName = id => PANT_PROPS[id]?.name ?? id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 function prop(id) {
   if (PANT_PROPS[id]) {
-    const g = new THREE.Group();
-    g.add(PANT_PROPS[id].make());
-    // the cans share one geometry and label for the page's life (can-meshes.ts): release() leaves them be
-    if (id.startsWith('tomburk')) g.userData.shared = true;
+    const g = new THREE.Group(),
+      made = PANT_PROPS[id].make();
+    g.add(made);
+    // the cans share one geometry and label for the page's life (can-meshes.ts): release() leaves them be, and frees
+    // only what was made for this showing, the lying can's glimmer
+    if (id.startsWith('tomburk')) Object.assign(g.userData, { shared: true, owned: made.userData.owned ?? [] });
     return g;
   }
   // as the game draws street furniture: a vertex-coloured Lambert body, and the lamp glass apart
