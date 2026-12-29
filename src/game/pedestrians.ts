@@ -31,6 +31,8 @@ import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } fro
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
 const _spot = { x: 0, z: 0, dx: 0, dz: 0 }; // pathSpot writes here
+const _to = { x: 0, z: 0 }, // where someone running back to their place is going, and where they head next (wayOver)
+  _via = { x: 0, z: 0 };
 const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
 /** the most pedestrians around the player at once, in the busiest places */
@@ -126,6 +128,7 @@ const THROWN_SEED = 1763;
 const BATHE_NEAR_M = 200;
 const BATHE_UNSEEN_M = 90;
 const BATHE_GATE_CLEAR_M = 30; // nobody arrives through the gap while you stand this near it: they wait until you've moved
+const BATHE_ASTRAY_M = 0.6; // a bather shoved this far off their spot walks back to it
 const BATHER_SEED = 2602; // their looks have a stream of their own
 
 type Point = { x: number; z: number };
@@ -211,6 +214,8 @@ export interface CrowdDeps {
   waterDepthAt(x: number, z: number): number;
   /** keeps someone just moved from (x0, z0) off a jetty they can't step up onto from there, wading beside it (Decks.keepOff) */
   offDeck?(o: Point, x0: number, z0: number): boolean;
+  /** where to head next from `from` towards `to`, over a jetty's planks by its shore end where one is in the way (Decks.wayOver) */
+  wayOver?(from: Point, to: Point, out: Point): Point;
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
@@ -780,12 +785,22 @@ export class Crowd {
     } else if (watch) {
       // standing where they saw it: frozen, or on the phone
     } else if (n.lost) {
-      const ex = px - n.x,
-        ez = pz - n.z,
+      // over a jetty's planks by its shore end, where one is between them and their place
+      _to.x = px;
+      _to.z = pz;
+      const via = this.g.wayOver ? this.g.wayOver(n, _to, _via) : _to,
+        there = via.x === px && via.z === pz,
+        ex = via.x - n.x,
+        ez = via.z - n.z,
         d = Math.hypot(ex, ez),
         s = n.speed * LOST_RUN * dt;
       n.lost -= dt;
-      if (d <= s || n.lost <= 0) {
+      // on the way round, time enough for the rest of it: they aren't put on their place from halfway along a jetty
+      if (!there) n.lost = Math.max(n.lost, (d + Math.hypot(px - via.x, pz - via.z)) / (n.speed * LOST_RUN) + 1);
+      if (d <= s && !there) {
+        n.x = via.x;
+        n.z = via.z;
+      } else if (d <= s || n.lost <= 0) {
         n.lost = 0;
         n.x = px;
         n.z = pz;
@@ -796,6 +811,9 @@ export class Crowd {
         n.z += rz * s;
         n.phase += s * 2.1;
       }
+    } else if (n.bathe && Math.hypot(px - n.x, pz - n.z) > BATHE_ASTRAY_M) {
+      // shoved off their spot (off the jetty into the pool, say): they walk back to it rather than glide
+      n.lost = Math.max(LOST_MAX_S, Math.hypot(px - n.x, pz - n.z) / (n.speed * LOST_RUN) + 2);
     } else {
       n.x += (px - n.x) * k;
       n.z += (pz - n.z) * k;

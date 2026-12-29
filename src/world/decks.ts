@@ -33,6 +33,12 @@ export const DECK_STEP_M = 0.5;
 const DECK_DEPTH_M = 0.6;
 
 const _at = { u: 0, v: 0 };
+/** how far before a deck's first plank someone steps on and off, on the shore (m) */
+const SHORE_END_M = 0.6;
+/** at a meeting of planks once this near it (m) */
+const AT_MEETING_M = 0.3;
+/** on a plank this far past its edge, for walking: the next meeting is often right at it (m) */
+const ON_PLANK_M = 0.05;
 
 interface Placed {
   deck: Deck;
@@ -119,6 +125,66 @@ export class Decks {
       o.z = z0;
     }
     return true;
+  }
+
+  /**
+   * Where someone at `from` heads next for `to` (into `out`), as people walk a jetty: on at its shore end and along its
+   * planks, one into the next in their order, and off the same way; straight to `to` when no deck is between them. The
+   * planks of each deck are a chain, each overlapping the next (the bathing jetty's: shore end, stem, arm).
+   */
+  wayOver(from: { x: number; z: number }, to: { x: number; z: number }, out: { x: number; z: number }) {
+    out.x = to.x;
+    out.z = to.z;
+    for (const p of this.placed) {
+      const b = this.plankOf(p, to.x, to.z, -1);
+      let a = this.plankOf(p, from.x, from.z, b);
+      while (a !== b) {
+        const next = a + (b > a ? 1 : -1);
+        this.meeting(p.deck, Math.min(a, next), out);
+        // there already: on to the next meeting, or to `to` itself
+        if (Math.hypot(out.x - from.x, out.z - from.z) > AT_MEETING_M) return out;
+        a = next;
+        out.x = to.x;
+        out.z = to.z;
+      }
+    }
+    return out;
+  }
+
+  // the plank of p's deck at (x, z), the one nearest `towards` in the chain where planks overlap; -1 off the deck
+  private plankOf(p: Placed, x: number, z: number, towards: number) {
+    const m = SHORE_END_M + AT_MEETING_M;
+    if (x < p.x0 - m || x > p.x1 + m || z < p.z0 - m || z > p.z1 + m) return -1;
+    const { u, v } = inFrame(p.deck, x, z, _at),
+      { planks } = p.deck;
+    let best = -1;
+    for (let i = 0; i < planks.length; i++) {
+      const k = planks[i],
+        // the shore before the first plank, up to a step past where they step on, walks as part of it
+        back = i === 0 ? SHORE_END_M + AT_MEETING_M : ON_PLANK_M;
+      if (u < k.u0 - ON_PLANK_M || u > k.u1 + ON_PLANK_M || v < k.v0 - back || v > k.v1 + ON_PLANK_M) continue;
+      if (best < 0 || Math.abs(i - towards) < Math.abs(best - towards)) best = i;
+    }
+    return best;
+  }
+
+  // where plank i meets plank i + 1, into `out`: the middle of their overlap; for i = -1, the shore before the first
+  private meeting(deck: Deck, i: number, out: { x: number; z: number }) {
+    const b = deck.planks[i + 1];
+    if (i < 0) {
+      const at = landmarkPoint(deck, (b.u0 + b.u1) / 2, b.v0 - SHORE_END_M);
+      out.x = at.x;
+      out.z = at.z;
+      return;
+    }
+    const a = deck.planks[i],
+      at = landmarkPoint(
+        deck,
+        (Math.max(a.u0, b.u0) + Math.min(a.u1, b.u1)) / 2,
+        (Math.max(a.v0, b.v0) + Math.min(a.v1, b.v1)) / 2,
+      );
+    out.x = at.x;
+    out.z = at.z;
   }
 
   private blocks(x: number, z: number, feetY: number) {

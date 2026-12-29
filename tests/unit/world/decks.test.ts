@@ -59,4 +59,22 @@ describe('Decks', () => {
     expect(decks.keepOff(off, 0, -9.9, TOP)).toBe(false);
     expect(off).toEqual({ x: 0, z: -12 });
   });
+
+  it('leads the way onto the arm by the shore end and along the stem, and off it the same way back', () => {
+    const via = (fx: number, fz: number, tx: number, tz: number) => {
+      const out = { x: 0, z: 0 };
+      decks.wayOver({ x: fx, z: fz }, { x: tx, z: tz }, out);
+      return [+out.x.toFixed(2), +out.z.toFixed(2)];
+    };
+    const sand = [3, 3] as const,
+      arm = [5, -9] as const;
+    expect(via(...sand, ...arm)).toEqual([0, 0.6]); // on at the shore end, a step before the planks
+    expect(via(0, 0.6, ...arm)).toEqual([1, -9]); // up the stem to where the arm leaves it
+    expect(via(0, -5, ...arm)).toEqual([1, -9]);
+    expect(via(1, -9, ...arm)).toEqual([...arm]); // and along the arm
+    expect(via(...arm, ...sand)).toEqual([1, -9]); // back the same way
+    expect(via(0, -5, ...sand)).toEqual([0, 0.6]);
+    expect(via(0, 0.6, ...sand)).toEqual([...sand]);
+    expect(via(...sand, 8, 3)).toEqual([8, 3]); // no deck between: straight there
+  });
 });

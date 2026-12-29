@@ -854,7 +854,7 @@ const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   /
 const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.asked ? 'They say: ' : 'Someone says: ', lang: 'sv' }) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said, who says it and in a Swedish voice
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ speech, roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
-  get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater, offDeck, waterDepthAt: (x, z) => Math.max(0, waterLevelAt(x, z) - groundAt(x, z)),   // people hurry home after dark, and don't stand about in it
+  get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater, offDeck, wayOver: (from, to, out) => jetties.wayOver(from, to, out), waterDepthAt: (x, z) => Math.max(0, waterLevelAt(x, z) - groundAt(x, z)),   // people hurry home after dark, and don't stand about in it
   get player() { return player; }, get inCar() { return game.inCar; }, get raggar() { return youRaggar(); }, get hit() { return knockOver; },
   get outOfReach() { return !game.started || !!places.inside || game.titleCardT > 0; }, get emptied(): boolean { return arena.on; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });

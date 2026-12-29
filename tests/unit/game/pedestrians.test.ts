@@ -32,11 +32,24 @@ import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
 import { newWitness, type Witness, WitnessMode } from '#game/sim/witness-modes';
 import type { BuildingIndex } from '#world/buildings';
-import { type Label, LabelKind } from '#world/data';
+import { type Label, LabelKind, type WorldData } from '#world/data';
 import { Decks } from '#world/decks';
+import { Heightfield } from '#world/heightfield';
+import { landmarkPoint } from '#world/landmarks';
+import { inFrame } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
-import { BEACH_LABEL, BEACH_SPOT, WAY_IN } from '#world/slattsjon';
+import {
+  BATHING_JETTY,
+  BEACH_LABEL,
+  BEACH_SPOT,
+  DIVING_JETTY,
+  shallows,
+  WAY_IN,
+  withSlattsjon,
+} from '#world/slattsjon';
+import { WaterBodies } from '#world/water-shapes';
+import data from '../../../data/vrigstad.json';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
 const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
@@ -66,7 +79,15 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
       depthAt: (x: number, z: number): number => (lake.isWet(x, z) ? 1 : 0),
     },
     // a jetty that keeps waders off (Decks.keepOff, from feet at the ground they came from): none unless a test sets one
-    jetty = { keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false };
+    jetty = {
+      keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false,
+      // the way over the planks (Decks.wayOver): straight there unless a test sets a jetty
+      wayOver: (_from: { x: number; z: number }, to: { x: number; z: number }, out: { x: number; z: number }) => {
+        out.x = to.x;
+        out.z = to.z;
+        return out;
+      },
+    };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
@@ -103,6 +124,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     inWater: (x, z) => lake.isWet(x, z),
     waterDepthAt: (x, z) => lake.depthAt(x, z),
     offDeck: (o, x0, z0) => jetty.keepOff(o, x0, z0),
+    wayOver: (from, to, out) => jetty.wayOver(from, to, out),
     rnd: () => {
       rolls.n++;
       return town?.rnd() ?? 0.5;
@@ -1285,5 +1307,90 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     const w = atBeach(13),
       n = bathers(w)[0];
     expect(BATHER_CHAT_LINES).toContain(w.c.talkTo(n));
+  });
+});
+
+// Slättsjöbadet as the game has it: the lake's real bed and level, and the jetties' real planks, which nobody wading
+// beside them can step up onto (Decks.keepOff, from the ground they came from, as main.ts's offJetties)
+describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () => {
+  const mapped = data as unknown as WorldData,
+    D = withSlattsjon(mapped),
+    bodies = new WaterBodies(D, new Heightfield(D), { levelsFrom: mapped, shallows }),
+    ground = new Heightfield(D, { cut: bodies }),
+    decks = new Decks([BATHING_JETTY, DIVING_JETTY], (x, z) => bodies.levelAt(x, z)),
+    groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? ground.heightAt(x, z),
+    // how deep someone at (x, z) stands: 0 up on the planks
+    depthAt = (x: number, z: number) => Math.max(0, bodies.levelAt(x, z) - groundAt(x, z)) || 0, // 0 off the water too
+    STEP_S = 0.05;
+  const atBeach = (hour: number) => {
+    const w = crowd();
+    w.c.npcs.length = 0;
+    w.lake.isWet = (x, z) => depthAt(x, z) > 0;
+    w.lake.depthAt = depthAt;
+    w.jetty.keepOff = (o, x0, z0) => decks.onDeck(o.x, o.z) && decks.keepOff(o, x0, z0, groundAt(x0, z0));
+    w.jetty.wayOver = (from, to, out) => decks.wayOver(from, to, out);
+    w.clock.hour = hour;
+    w.player.x = BEACH_SPOT.x;
+    w.player.z = BEACH_SPOT.z;
+    w.c.update(w.player, STEP_S);
+    return w;
+  };
+  const jettyBather = (w: ReturnType<typeof crowd>) =>
+    w.c.npcs.find(n => n.bathe && BATHER_SPOTS[n.bathe.spot].kind === BatherKind.JETTY)!;
+  // runs w for `secs`, and returns the longest step anyone took in one update (m), and how deep the deepest stood
+  const watch = (w: ReturnType<typeof crowd>, secs: number, who?: () => Npc | undefined) => {
+    let step = 0,
+      deep = 0;
+    const was = new Map<Npc, { x: number; z: number }>();
+    for (let t = 0; t < secs; t += STEP_S) {
+      w.c.update(w.player, STEP_S);
+      for (const n of w.c.npcs) {
+        const p = was.get(n);
+        if (p) step = Math.max(step, Math.hypot(n.x - p.x, n.z - p.z));
+        was.set(n, { x: n.x, z: n.z });
+      }
+      const n = who?.();
+      if (n) deep = Math.max(deep, depthAt(n.x, n.z));
+    }
+    return { step, deep };
+  };
+  // twice the most anyone runs in one update, for a nudge from a neighbour: nobody is put anywhere while you watch
+  const RUN_STEP_M = 0.3;
+
+  it('come in from the road and reach every spot on foot, the jetty one by its planks, with no jump', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    const { step } = watch(w, 90);
+    expect(step).toBeLessThan(RUN_STEP_M);
+    const all = w.c.npcs.filter(n => n.bathe);
+    expect(all).toHaveLength(BATHERS_MAX);
+    for (const n of all) {
+      const s = BATHER_SPOTS[n.bathe!.spot];
+      expect(Math.hypot(n.x - s.x, n.z - s.z), `spot ${n.bathe!.spot}`).toBeLessThan(0.1);
+    }
+    expect(decks.onDeck(jettyBather(w).x, jettyBather(w).z)).toBe(true);
+  });
+
+  it('climb back up by the shore end when knocked off the planks into the pool', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      s = BATHER_SPOTS[n.bathe!.spot],
+      { u, v } = inFrame(BATHING_JETTY, s.x, s.z),
+      off = landmarkPoint(BATHING_JETTY, u, v - 2); // off the arm's pool side, waist-deep
+    n.x = off.x;
+    n.z = off.z;
+    expect(decks.onDeck(n.x, n.z)).toBe(false);
+    const { step } = watch(w, 60);
+    expect(step).toBeLessThan(RUN_STEP_M);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+  });
+
+  it('walk home off the jetty by its planks, not through the water', () => {
+    const w = atBeach(13),
+      n = jettyBather(w);
+    w.clock.hour = 23;
+    const { step, deep } = watch(w, 30, () => w.c.npcs.find(m => m === n));
+    expect(step).toBeLessThan(RUN_STEP_M);
+    expect(deep).toBeLessThan(0.2); // ankle-deep at most, by the shore end
   });
 });
