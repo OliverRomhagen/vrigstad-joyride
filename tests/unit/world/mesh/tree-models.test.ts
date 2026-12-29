@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { GardenShrub, shrubRadiusM } from '#world/gardens';
-import { DetailLevel, detailLevelNamed, lobesOf, vegetationModel } from '#world/mesh/tree-models';
+import { DetailLevel, detailLevelNamed, lobesOf, trunkAt, vegetationModel } from '#world/mesh/tree-models';
 import { TEMPLATES, TreeArchetype } from '#world/vegetation';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 
@@ -109,5 +109,41 @@ describe('detailLevelNamed', () => {
     expect(detailLevelNamed('closest')).toBeUndefined();
     expect(detailLevelNamed('')).toBeUndefined();
     expect(detailLevelNamed(null)).toBeUndefined();
+  });
+});
+
+describe('trunkAt', () => {
+  // a dense tree 1.2 times its template's size, at (10, -4), turned 0.4 rad. Its trunk's foot is 0.3 m from its middle to a corner at scale 1
+  // and narrows to 0.55 of that at its crown's least height, 5.2 m, from 0.3 m under the ground; so 1.2 m up (1 m at
+  // scale 1) it is (1 + 0.3) / (5.2 + 0.3) of the way there, and out to a corner it is 0.36 × (1 − 0.45 × 1.3 / 5.5) m
+  const tree = { x: 10, z: -4, scale: 1.2, lean: 0, rotationY: 0.4, archetype: TreeArchetype.DENSE };
+  const Y_M = 1.2,
+    CORNER_M = 0.36 * (1 - (0.45 * 1.3) / 5.5);
+  /** a point 20 m from (x, z) at `angle`, measured as a heading: 0 along +z, π/2 along +x */
+  const away = (x: number, z: number, angle: number) => ({ x: x + 20 * Math.sin(angle), z: z + 20 * Math.cos(angle) });
+  // the near trunk's five corners are at headings 2πk/5, turned with the tree
+  const corner = (k: number) => tree.rotationY + (2 * Math.PI * k) / 5;
+
+  it('reaches out to a corner, towards a corner', () => {
+    const at = trunkAt(tree, Y_M, away(tree.x, tree.z, corner(2)));
+    expect(at.x).toBe(tree.x);
+    expect(at.z).toBe(tree.z);
+    expect(at.rM).toBeCloseTo(CORNER_M, 9);
+  });
+
+  it('reaches only to a flat side, towards the middle of one', () => {
+    const at = trunkAt(tree, Y_M, away(tree.x, tree.z, (corner(3) + corner(4)) / 2));
+    expect(at.rM).toBeCloseTo(CORNER_M * Math.cos(Math.PI / 5), 9);
+  });
+
+  it('moves its middle along its turn as it leans', () => {
+    const leaned = { ...tree, lean: 0.08 },
+      off = Y_M * Math.tan(0.08),
+      x = tree.x + off * Math.sin(tree.rotationY),
+      z = tree.z + off * Math.cos(tree.rotationY);
+    const at = trunkAt(leaned, Y_M, away(x, z, corner(1)));
+    expect(at.x).toBeCloseTo(x, 9);
+    expect(at.z).toBeCloseTo(z, 9);
+    expect(at.rM).toBeCloseTo(CORNER_M, 9);
   });
 });

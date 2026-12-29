@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { type GatewaySite, NOTE_BOARD_Y_M } from '#game/sim/gateways';
-import { HAND_FONT, NOTES, type Note, type ShotTarget, TARGET_LOOK } from '#game/sim/notes';
+import { HAND_FONT, NOTES, type Note, PAPER_HEIGHT_PER_WIDTH, type ShotTarget, TARGET_LOOK } from '#game/sim/notes';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
@@ -33,11 +33,11 @@ const BRASS = '#b8913a',
   CASE_IN_M = 0.03; // in from the paper's corner
 /** the paper: A5 upright, pinned a centimetre proud of the board, a little crooked (m, rad) */
 const PAPER_W_M = 0.36,
-  PAPER_H_M = 0.5,
+  PAPER_H_M = PAPER_W_M * PAPER_HEIGHT_PER_WIDTH,
   PAPER_TILT = 0.035;
 /** the paper's canvas (px): 1 px about 0.7 mm, enough for the heading to stay sharp from the chase camera */
 const PX_W = 512,
-  PX_H = Math.round((PX_W * PAPER_H_M) / PAPER_W_M);
+  PX_H = Math.round(PX_W * PAPER_HEIGHT_PER_WIDTH);
 const font = (px: number) => `${HAND_FONT.WEIGHT} ${px}px "${HAND_FONT.FAMILY}", cursive`;
 
 /** Paints `note` on a canvas as it is written: the heading big, the lines under it, the signature at the bottom right. */

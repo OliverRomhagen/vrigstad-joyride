@@ -4,7 +4,7 @@
 // anything, and putting it back. The note's words are Swedish, as people in the village write them; the buttons are the
 // game's, in its interface type. The first is Gunnar's notice at Torget (sim/notes.ts).
 import { NOTE_ACTION_KEY, NOTE_CLOSE_KEY, type NoteScreen } from '#game/note-screen.svelte';
-import { HAND_FONT, type OnPaper, PAPER_TALL, TARGET_LOOK } from '#game/sim/notes';
+import { HAND_FONT, type OnPaper, PAPER_HEIGHT_PER_WIDTH, TARGET_LOOK } from '#game/sim/notes';
 
 const { screen }: { screen: NoteScreen } = $props();
 
@@ -17,10 +17,10 @@ const L = TARGET_LOOK,
   SHOTS_ROOM_CQI = 4;
 const across = (p: OnPaper) => `${p.x * 100}%`;
 const middleOf = (holes: readonly OnPaper[]) => holes.reduce((sum, h) => sum + h.y, 0) / holes.length;
-const fromMiddle = (p: OnPaper, middle: number) => `calc(50% + ${(p.y - middle) * PAPER_TALL * 100}cqi)`;
+const fromMiddle = (p: OnPaper, middle: number) => `calc(50% + ${(p.y - middle) * PAPER_HEIGHT_PER_WIDTH * 100}cqi)`;
 const shotsHeight = (holes: readonly OnPaper[]) => {
   const ys = holes.map(h => h.y);
-  return `${((Math.max(...ys) - Math.min(...ys)) * PAPER_TALL + 2 * L.WIPE_R) * 100 + SHOTS_ROOM_CQI}cqi`;
+  return `${((Math.max(...ys) - Math.min(...ys)) * PAPER_HEIGHT_PER_WIDTH + 2 * L.WIPE_R) * 100 + SHOTS_ROOM_CQI}cqi`;
 };
 
 // the keyboard on the note itself as it opens, not on a button: Enter, one of the game's E keys, may have opened it,
@@ -48,6 +48,7 @@ const focusNote = (el: HTMLElement) => {
       lang="sv"
       style:--paper={note.paper}
       style:--note-ink={note.ink}
+      style:--height-per-width={PAPER_HEIGHT_PER_WIDTH}
       style:--ring-step="{L.RING_STEP * 100}cqi"
       style:--rings={L.RINGS}
       style:--bull-rings={L.BULL_RINGS}
@@ -111,7 +112,7 @@ const focusNote = (el: HTMLElement) => {
   width: min(440px, 100%);
   /* at least A5 at its width, as on the board: taller with more to read. Not aspect-ratio, which a clipped box keeps to,
      cutting off what doesn't fit. Its width less the backdrop's padding, as below */
-  min-height: calc(min(440px, 100vw - 32px) * 50 / 36);
+  min-height: calc(min(440px, 100vw - 32px) * var(--height-per-width));
   padding: 22px 26px 18px;
   background: var(--paper);
   color: var(--note-ink);

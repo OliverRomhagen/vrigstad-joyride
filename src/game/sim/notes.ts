@@ -40,8 +40,8 @@ export const TARGET_LOOK = {
   HOLE_R: 0.012,
   WIPE_R: 0.018,
 } as const;
-/** a note's paper, A5 upright: its height as a share of its width */
-export const PAPER_TALL = 50 / 36;
+/** a note's paper, A5 upright: its height per unit of its width, the one place the board's paper and the screen's take it from */
+export const PAPER_HEIGHT_PER_WIDTH = 50 / 36;
 
 /** One handwritten note. */
 export interface Note {
