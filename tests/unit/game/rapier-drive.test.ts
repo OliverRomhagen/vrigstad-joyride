@@ -1035,6 +1035,22 @@ describe('rapier drive', () => {
     expect(c.drift).toBe(-1); // let go and pressed again, it does
   });
 
+  it('a slide that runs out of speed with Space held starts again once the car is back up to speed, as in drive()', () => {
+    const { rig, c } = slide(10, 1, () => 1);
+    expect(c.drift).toBe(1);
+    for (let i = 0; i < 600 && c.drift !== 0; i++) tick(rig, c, 0, 1, true); // off the throttle, Space and the steer held
+    rig.drive.readBack();
+    expect(c.drift).toBe(0);
+    expect(c.v).toBeLessThan(DRIVING.DRIFT_KEEP_V + 0.5); // it bogged down, not caught
+    let again = false;
+    for (let i = 0; i < 600 && !again; i++) {
+      tick(rig, c, 1, 1, true); // throttle back past DRIFT_MIN_V, Space never let go
+      rig.drive.readBack();
+      again = c.drift !== 0;
+    }
+    expect(again).toBe(true);
+  });
+
   it('a slide swung into the other way as it starts is not caught, as it has not opened yet', () => {
     // Space and right for a sixth of a second, then left: the slip is still under the catch angle
     const { c } = slide(15, 1, i => (i < 10 ? 1 : -1));

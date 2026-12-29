@@ -269,6 +269,7 @@ export class RapierDrive {
   private loose = 0;
   private sinceHit = Number.POSITIVE_INFINITY; // since the last crash (s): the assist fades back in after one
   private brakeSpent = false; // a slide ran out of speed with Space still held: no braking until it is let go
+  private caughtHeld = false; // a slide was caught with Space still held: no new one until it is let go
   private readonly speedAfter = { x: 0, z: 0, yaw: 0 }; // the body's speed along the ground and its turn (rad/s) as step() left it, before the world stepped
   private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
   private wroteV = Number.NaN; // the speed the read-back last wrote into the car's c.v (m/s): a rule that lowered it since slowed the car
@@ -355,8 +356,8 @@ export class RapierDrive {
       if (c.slip === 0) c.vh = c.h;
       c.wet = this.deps.inWater?.(c.x, c.z) ?? false;
       // a police car rammed, by the speed just before this step's contacts took any of it, as drive() reads c.v before its
-      // push-out slows it; once a world step, as step()'s own call of this one comes after none. Before the crash: a hard one can throw you
-      // off the motocross (thrown-rider.ts), and the star is for the ram you made while still on it
+      // push-out slows it; once a world step, as step()'s own call of this one comes after none. Before the crash, so the star is counted
+      // before anything the crash does
       if (this.hasSpeedAfter && this.deps.rammed && Math.hypot(this.speedAfter.x, this.speedAfter.z) > RAM_MS) {
         this.ramming = c;
         this.tellCarsTouching(this.ramEach); // every car it touches, as drive() checks each
@@ -539,9 +540,11 @@ export class RapierDrive {
         this.drift = 0;
         this.loose = RAPIER_DRIVE.RECOVER_S;
         if (brake) this.brakeSpent = true; // or the car sits still and ignores the throttle
+        if (brake && caught) this.caughtHeld = true;
       }
-    } else if (brake && !this.brakeSpent && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > STEER_FROM && !c.wet) {
-      // not while Space is still held from a slide just ended: a caught slide, countersteered, would start one the other way
+    } else if (brake && !this.caughtHeld && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > STEER_FROM && !c.wet) {
+      // not while Space is still held from a caught slide, which, countersteered, would start one the other way; a slide that
+      // ran out of speed or hit water starts again with Space held, as drive()'s does
       this.drift = Math.sign(steerIn);
       this.slideOpened = false;
       this.charge = 0;
@@ -577,7 +580,7 @@ export class RapierDrive {
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
     this.loose = Math.max(0, this.loose - STEP_S);
     this.sinceHit += STEP_S;
-    if (!brake) this.brakeSpent = false;
+    if (!brake) this.brakeSpent = this.caughtHeld = false;
     const braking = brake && !this.drift && !this.brakeSpent; // the brake isn't used while sliding, as in drive()
     // the rear's sideways grip: a share while it slides (the slide's own turn and line are drive()'s, below), coming back
     // over RECOVER_S after, and as the slide left opens past RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
@@ -846,7 +849,7 @@ export class RapierDrive {
     // does a shove the drive didn't take land later
     this.drift = this.charge = this.boost = this.loose = 0;
     this.sinceHit = Number.POSITIVE_INFINITY;
-    this.brakeSpent = false;
+    this.brakeSpent = this.caughtHeld = false;
     this.shove.x = this.shove.z = 0;
     const ctl = this.controller,
       body = this.body;
@@ -1247,7 +1250,7 @@ export class RapierDrive {
       this.liftByWheel.fill(0);
       this.lastLiftByWheel.fill(0);
       this.sinceHit = Number.POSITIVE_INFINITY; // nor with an old hit's assist held off
-      this.brakeSpent = false;
+      this.brakeSpent = this.caughtHeld = false;
     }
     this.host.followDrivenGround?.(c.x, c.z);
     // set down on the very ground its wheels will stand on, or it starts inside it and is thrown out
