@@ -43,6 +43,7 @@ import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
+import { type BodyKick, bodyRecoil } from './sim/body-recoil';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, hpLossOf } from './sim/fighter';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
@@ -105,6 +106,7 @@ import {
   HitKind,
   heardAsShot,
   homingOf,
+  knockbackOf,
   knocksDown,
   muzzleAboveFeetM,
   newHit,
@@ -403,6 +405,8 @@ export interface PickadollDeps {
   toyShotHits?(a: Readonly<Point3>, b: Readonly<Point3>, ammo: AmmoId): boolean;
   view: Pick<ViewState, 'camYaw' | 'camPitch'>;
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: the camera changes place at once
+  readonly knockedDown?: boolean; // you are flat on your back (sim/knockdown.ts): no shot until you are up
+  recoilBody?(kick: BodyKick, yaw: number): void; // a heavy shot on foot moves you (sim/body-recoil.ts)
   player: PlayerState & Emoting & { mesh: Person }; // emote: aiming or firing ends one (#296)
   readonly bodyY: number; // how high your body is drawn this frame (m), lifted as the game's camera is (first-person.ts): the aim's cameras sit on it
   readonly feet: Readonly<{ x: number; z: number }>; // where your feet are drawn, between the game's steps (loop.ts): not the model, which a crouch moves back
@@ -1478,7 +1482,8 @@ export class Pickadoll {
       !this.g.inside &&
       game.titleCardT <= 0 &&
       !this.g.steeringToy &&
-      !this.g.onHandlebar;
+      !this.g.onHandlebar &&
+      !this.g.knockedDown;
     this.ready = ready;
     if (
       this.wheelDownMs >= 0 &&
@@ -2447,6 +2452,11 @@ export class Pickadoll {
       );
     // feel() ran before this shot, so the gun jerks back now, in the frame the arm tips up and the puff shows
     this.g.fx.kickGun(this.kickUp * GUN_FEEL.GUN_BACK_M_PER_RAD);
+    // last, so the shot has left before your body moves
+    if (!car && !weapon.thrown) {
+      const kick = bodyRecoil(knockbackOf(weapon) * weapon.pellets, this.g.bodySizeK);
+      if (kick) this.g.recoilBody?.(kick, yaw);
+    }
   }
 
   // the look the recoil turns now: none in a car, nor with less motion, where nothing moves the camera by itself

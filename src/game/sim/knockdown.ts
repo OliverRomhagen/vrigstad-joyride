@@ -11,19 +11,22 @@ export const KNOCKDOWN = {
   /** getting up again (s) */
   RISE_S: 0.45,
 } as const;
-const TOTAL_S = KNOCKDOWN.FALL_S + KNOCKDOWN.DOWN_S + KNOCKDOWN.RISE_S;
 
 /** How long since you were knocked over (`t`, s; Infinity when you aren't), and the slide the fall takes you (m). */
 export interface Knockdown {
   t: number;
   slideX: number;
   slideZ: number;
+  /** how long this blow lies you flat (s), KNOCKDOWN.DOWN_S when left out */
+  downS?: number;
 }
 
 export const newKnockdown = (): Knockdown => ({ t: Infinity, slideX: 0, slideZ: 0 });
 
 /** Whether you are down, or getting up: you can't move yet. */
-export const isDown = (k: Readonly<Knockdown>) => k.t < TOTAL_S;
+const totalOf = (k: Readonly<Knockdown>) => KNOCKDOWN.FALL_S + (k.downS ?? KNOCKDOWN.DOWN_S) + KNOCKDOWN.RISE_S;
+
+export const isDown = (k: Readonly<Knockdown>) => k.t < totalOf(k);
 
 const easeOut = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 2;
 
@@ -31,8 +34,9 @@ const easeOut = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 2;
  * Knocks you over, thrown (dx, dz) (m) along the ground: you turn to face where it came from and slide that far as you
  * fall. Knocked again while down, you go over again from the start.
  */
-export function knockDown(k: Knockdown, p: { h: number }, dx: number, dz: number) {
+export function knockDown(k: Knockdown, p: { h: number }, dx: number, dz: number, downS?: number) {
   k.t = 0;
+  k.downS = downS;
   k.slideX = dx;
   k.slideZ = dz;
   if (dx || dz) p.h = Math.atan2(-dx, dz); // facing back along the push, heading 0 north
@@ -57,8 +61,9 @@ export function stepKnockdown(k: Knockdown, p: { x: number; z: number }, dt: num
  * default now; a frame drawn between two steps asks for a moment before the last step's.
  */
 export function downShare(k: Readonly<Knockdown>, t = k.t): number {
-  const { FALL_S, DOWN_S, RISE_S } = KNOCKDOWN;
-  if (!(t < TOTAL_S)) return 0;
+  const { FALL_S, RISE_S } = KNOCKDOWN,
+    DOWN_S = k.downS ?? KNOCKDOWN.DOWN_S;
+  if (!(t < totalOf(k))) return 0;
   if (t < FALL_S) return easeOut(t / FALL_S);
   if (t < FALL_S + DOWN_S) return 1;
   const u = (t - FALL_S - DOWN_S) / RISE_S;

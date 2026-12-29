@@ -51,3 +51,16 @@ describe('knockdown', () => {
     expect(isDown(k)).toBe(false);
   });
 });
+
+describe('a shorter lie', () => {
+  it('gets you up sooner, and the next blow lies the usual time again', () => {
+    const k = newKnockdown(),
+      p = { h: 0 };
+    knockDown(k, p, 0, 0, 0.3);
+    k.t = KNOCKDOWN.FALL_S + 0.3 + KNOCKDOWN.RISE_S;
+    expect(isDown(k)).toBe(false);
+    knockDown(k, p, 0, 0);
+    k.t = KNOCKDOWN.FALL_S + 0.3 + KNOCKDOWN.RISE_S;
+    expect(downShare(k)).toBe(1);
+  });
+});
