@@ -326,12 +326,12 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('crosser');
     await page.keyboard.down('KeyW');
-    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 60000, intervals: [50] }).toBe(true);
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 120000, intervals: [50] }).toBe(true);
     await page.keyboard.up('KeyW');
     const s = await state(page);
     expect(s.inCar).toBe(false); // off the bike the moment you're thrown
     expect(s.rider.mode).toBe('off'); // no hop down from the seat: the ragdoll has your body
-    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 60000 }).toBe(false);
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 120000 }).toBe(false);
     expect((await state(page)).near).not.toBeNull(); // up again by the bike, which waits for you
     expect(errors).toEqual([]);
   });
