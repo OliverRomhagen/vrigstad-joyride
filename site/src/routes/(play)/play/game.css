@@ -28,7 +28,8 @@ body { background: var(--sky); color: var(--ink); font-family: var(--body); font
 body { isolation: isolate; }
 #stage { position: relative; height: 100%; overflow: hidden; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-#ui { position: absolute; inset: 0; pointer-events: none; display: grid; gap: 10px;
+#ui { position: absolute; inset: 0; pointer-events: none; isolation: isolate;   /* a stacking context of its own: what rises inside the HUD (the minimap's layers list) stays under the screens over it */
+  display: grid; gap: 10px;
   grid-template: "tl tr" auto ". ." 1fr "bl br" auto / minmax(0, 1fr) auto;
   padding-block: 14px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -37,7 +38,7 @@ body { isolation: isolate; }
 
 #tl { grid-area: tl; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
 /* the minimap, and the round buttons on its ring (src/game/ui/MinimapRimButton.svelte), placed over the ring's box */
-#mini-frame { position: relative; z-index: 3; }   /* above the plates on the right (the Menu plate's dimmed build line paints over what comes before it), so the layers list covers them */
+#mini-frame { position: relative; z-index: 3; }   /* above the plates on the right (the Menu plate's dimmed build line paints over what comes before it), so the layers list covers them; only inside the HUD (#ui's isolation), never over a screen */
 #minimap-rim { position: absolute; inset: 0; pointer-events: none; }
 #mini { width: 148px; height: 148px; border-radius: 50%; border: 3px solid var(--hud); background: #6f9a5e; display: block; }
 #sign { background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 10px 4px; max-width: 100%;
