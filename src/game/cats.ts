@@ -172,6 +172,7 @@ const CAT_PET_OK = 0.5,
   CAT_PET_TREAT_OK = 0.75; // chance a pet goes well, without / with a treat
 const CAT_SCRATCH_S = 5,
   CAT_PET_S = 3; // after a scratch / a good pet the cat can't be petted for this long (s), so E can't be spammed for better odds
+const CAT_PET_CALLED_OFF_S = 2; // a good pet called off before your hand got there: the cat sits this long (s)
 // \n puts each speaker on their own line in the toast: the cat first, then the player
 const CAT_PET = [
   '”Mjau.”\n”Ja du ä la en go kisse, du.”',
@@ -376,9 +377,10 @@ export interface CatDeps {
   freeHands(): boolean;
 }
 
-/** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
 // how long a cat won't be petted after pet `p` (s): longer after it swiped at you
 const petCooldownS = (p: Pick<Petting, 'move'>) => (p.move === PetMove.SWIPED ? CAT_SCRATCH_S : CAT_PET_S);
+
+/** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
 
 export class CatColony {
   /** the live cats, in spawn order */
@@ -545,7 +547,7 @@ export class CatColony {
     else {
       k.state = CatState.SIT;
       k.speed = 0;
-      k.t = 2;
+      k.t = CAT_PET_CALLED_OFF_S;
     }
   }
 

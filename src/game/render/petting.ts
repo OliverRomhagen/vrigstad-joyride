@@ -4,12 +4,7 @@
 import * as THREE from 'three';
 import { CAT_BONES, CatBone } from '#game/cat-coats';
 import { PET_MOVE_S, PET_REACH_S, PetMove, type Petting, petMoveS } from '#game/cat-petting';
-
-/** 0 before `a` s, 1 after `b` s, eased in and out between them (smoothstep). */
-const ramp = (t: number, a: number, b: number) => {
-  const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
-  return u * u * (3 - 2 * u);
-};
+import { ramp } from './four-legged-gait';
 
 const CROUCH_IN_S = 0.3; // you crouch this quickly after E (s)
 // down on your haunches, past a sneak's crouch (player-pose.ts's crouch at 1): the shoulder low enough over the cat that
