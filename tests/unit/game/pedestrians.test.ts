@@ -1190,6 +1190,22 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     expect(n.lost).toBeFalsy();
   });
 
+  it('wade after you when angry, but never deeper than where they stand (#2799)', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.WADING)!,
+      s = spotOf(n);
+    w.lake.isWet = () => true;
+    w.lake.depthAt = x => 0.6 + (s.x - x) * 0.1; // deeper to the west, out in the lake
+    n.mad = MAD_S;
+    w.player.x = s.x - 5; // out where it's deeper: they wait
+    w.player.z = s.z;
+    w.run(1);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.01);
+    w.player.x = s.x + 5; // in towards the sand: they come after you
+    w.run(1);
+    expect(n.x).toBeGreaterThan(s.x + 1);
+  });
+
   it('jump into the shallows if they must: they are dressed for it', () => {
     const w = atBeach(13),
       n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
