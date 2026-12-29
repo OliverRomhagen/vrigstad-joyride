@@ -317,7 +317,7 @@ test.describe('game (index.html)', () => {
   test('throws you off the motocross as a ragdoll when you ride it into a wall (#1447)', async ({ page }) => {
     // the ride and the throw only: at software WebGL's game time in CI, about 1/15 of real time, the getting up would
     // take minutes more, so tests/unit/game/thrown-rider.test.ts checks that you get up beside the bike
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at Torget, facing east at Håll & Stick's front 31 m off, with a motocross parked beside you and you on it
