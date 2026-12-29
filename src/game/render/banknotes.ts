@@ -1,7 +1,11 @@
 // Banknotes that flutter down around you: låt det regna (L), and the big trisslott win.
-// main.ts passes in the scene, the ground, a random stream and the reduced-motion query.
+// main.ts passes in the scene, the camera, the ground, a random stream and the reduced-motion query.
+// The notes are after the current Swedish series: each value its own colour and width, with a foil patch that glints
+// as the note tumbles. Stylised: a generic silhouette, no real person, no bank's name.
 import * as THREE from 'three';
 import type { PointXZ } from '#world/buildings';
+import { col } from '#world/three-legacy';
+import { SUN_DIR } from './stage';
 
 const N = 48,
   CALM_N = 12,
@@ -13,6 +17,52 @@ const FALL_MS = 0.9,
 const LIE_S = 3,
   FADE_S = 0.8; // s a note lies on the ground, then fades out
 
+const NOTE_H_M = 0.2; // every note is 66 mm tall, so 0.2 m here; widths scale from it (the 100 is about 0.4 m)
+const REAL_H_MM = 66;
+const TEX_H_PX = 128; // the canvas's height; its width follows the note's
+const FOIL_W = 0.15,
+  FOIL_H = 0.28; // the foil patch, as shares of the note's width and height
+const FOIL_X = 0.36,
+  FOIL_Y = 0.08; // its centre from the note's middle, as shares of its width and height (right of the portrait)
+const FOIL_LIFT_M = 0.002; // in front of the note on each side, so it draws over it
+const GLINT_POW = 24; // how tight the sun's glint is: higher is a shorter flash
+const FACING_GLOW = 0.35; // how much the foil brightens just from facing the camera
+
+/**
+ * The notes of the current series, smallest first: the value, its colour, the tint of its ground, its width in mm,
+ * its value in words, and how often it falls in a shower (the shares add up to 1).
+ */
+const DENOMINATIONS = [
+  { kr: 20, ink: '#7a5a9e', ground: '#c9b6dc', widthMm: 120, words: 'TJUGO KRONOR', share: 0.3 },
+  { kr: 50, ink: '#e08a3c', ground: '#f3d39c', widthMm: 126, words: 'FEMTIO KRONOR', share: 0.25 },
+  { kr: 100, ink: '#3f73c4', ground: '#a9c2e8', widthMm: 133, words: 'ETT HUNDRA KRONOR', share: 0.22 },
+  { kr: 200, ink: '#6aa33a', ground: '#bcd9a0', widthMm: 140, words: 'TVÅ HUNDRA KRONOR', share: 0.13 },
+  { kr: 500, ink: '#c8323a', ground: '#e8a6a8', widthMm: 147, words: 'FEM HUNDRA KRONOR', share: 0.07 },
+  { kr: 1000, ink: '#b8642a', ground: '#e3b48c', widthMm: 154, words: 'ETT TUSEN KRONOR', share: 0.03 },
+] as const;
+
+type Denomination = (typeof DENOMINATIONS)[number];
+
+/** Which note (an index into the series) a roll in [0, 1) gives: small notes fall far more often than big ones. */
+export function pickDenomination(roll: number) {
+  let sum = 0;
+  for (let i = 0; i < DENOMINATIONS.length; i++) {
+    sum += DENOMINATIONS[i]!.share;
+    if (roll < sum) return i;
+  }
+  return DENOMINATIONS.length - 1; // a roll of 1, or the shares' rounding
+}
+
+const FOIL_DIM = col('#8a5a2c'),
+  FOIL_BRIGHT = col('#fff2c8'); // the foil from dull copper to the sun's glint
+
+const _n = new THREE.Vector3(),
+  _v = new THREE.Vector3(),
+  _r = new THREE.Vector3(),
+  _p = new THREE.Vector3();
+
+type Foil = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+
 type Note = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> & {
   lieT: number; // s on the ground; below 0 while it falls
   vy: number; // m/s down
@@ -21,35 +71,50 @@ type Note = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> & {
   sx: number; // tumble, radians/s about each axis
   sy: number;
   sz: number;
+  foils: [Foil, Foil]; // the foil patch on the front and on the back; they share one material
 };
 
 /** What the notes read from the rest of the game. */
 export interface BanknotesDeps {
   scene: THREE.Scene;
+  camera: THREE.Camera; // the foil glints toward it
   doc: Pick<Document, 'createElement'>;
   groundAt(x: number, z: number): number;
   rnd(): number; // their own stream, so they don't shift the world's rolls
   calmMotion: Pick<MediaQueryList, 'matches'>; // fewer notes with reduced motion
 }
 
-/** A ring of notes: `drop` throws a shower of them, `update` lets them fall, lie and fade. */
+/** A ring of notes: `drop` throws a shower of them, `update` lets them fall, lie, glint and fade. */
 export class Banknotes {
   private readonly g: BanknotesDeps;
   private readonly notes: Note[];
+  private readonly geos: THREE.PlaneGeometry[];
+  private readonly maps: THREE.CanvasTexture[];
   private next = 0;
 
   constructor(g: BanknotesDeps) {
     this.g = g;
-    const geo = new THREE.PlaneGeometry(0.4, 0.2),
-      map = this.texture();
+    this.geos = DENOMINATIONS.map(d => new THREE.PlaneGeometry(widthM(d), NOTE_H_M));
+    this.maps = DENOMINATIONS.map(d => this.texture(d));
+    const foilGeo = new THREE.PlaneGeometry(1, 1); // scaled to each note's patch at drop
     this.notes = Array.from({ length: N }, () => {
+      const foilMat = new THREE.MeshBasicMaterial({ color: FOIL_DIM, transparent: true, depthWrite: false }),
+        front = new THREE.Mesh(foilGeo, foilMat),
+        back = new THREE.Mesh(foilGeo, foilMat);
+      back.rotation.y = Math.PI; // faces the other way, so each side's patch is front-facing from its side
       const note = Object.assign(
         new THREE.Mesh(
-          geo,
-          new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
+          this.geos[0]!,
+          new THREE.MeshBasicMaterial({
+            map: this.maps[0]!,
+            transparent: true,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
         ),
-        { lieT: 0, vy: 0, sway: 0, phase: 0, sx: 0, sy: 0, sz: 0 },
+        { lieT: 0, vy: 0, sway: 0, phase: 0, sx: 0, sy: 0, sz: 0, foils: [front, back] as [Foil, Foil] },
       );
+      note.add(front, back);
       note.visible = false;
       g.scene.add(note);
       return note;
@@ -61,26 +126,77 @@ export class Banknotes {
     return this.notes.filter(note => note.visible).length;
   }
 
-  // a blue 100-krona note
-  private texture() {
-    const cv = this.g.doc.createElement('canvas');
-    cv.width = 128;
-    cv.height = 64;
+  // one note of the series, drawn once: tinted ground, numeral, silhouette, words, value box with crowns, foil patch
+  private texture(d: Denomination) {
+    const cv = this.g.doc.createElement('canvas'),
+      H = TEX_H_PX,
+      W = Math.round((H * d.widthMm) / REAL_H_MM);
+    cv.width = W;
+    cv.height = H;
     const c = cv.getContext('2d')!;
-    c.fillStyle = '#6f82c2';
-    c.fillRect(0, 0, 128, 64);
-    c.strokeStyle = '#dfe4f4';
-    c.lineWidth = 4;
-    c.strokeRect(6, 6, 116, 52);
-    c.fillStyle = '#4c5d9e';
+    c.fillStyle = d.ground;
+    c.fillRect(0, 0, W, H);
+    // faint fine diagonal lines over the ground
+    c.save();
+    c.globalAlpha = 0.25;
+    c.strokeStyle = d.ink;
+    c.lineWidth = 1;
     c.beginPath();
-    c.arc(38, 32, 16, 0, Math.PI * 2);
+    for (let x = -H; x < W; x += 5) {
+      c.moveTo(x, H);
+      c.lineTo(x + H, 0);
+    }
+    c.stroke();
+    c.restore();
+    // a soft head and shoulders in a darker tint, in the middle: nobody in particular
+    c.save();
+    c.globalAlpha = 0.45;
+    c.fillStyle = d.ink;
+    const px = W * 0.42;
+    c.beginPath();
+    c.ellipse(px, H * 0.42, H * 0.15, H * 0.19, 0, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = '#eef1fa';
-    c.font = 'bold 22px sans-serif';
+    c.beginPath();
+    c.ellipse(px, H * 1.02, H * 0.34, H * 0.36, 0, Math.PI, 0);
+    c.fill();
+    c.restore();
+    // a thin frame in the note's colour
+    c.strokeStyle = d.ink;
+    c.globalAlpha = 0.5;
+    c.lineWidth = 2;
+    c.strokeRect(4, 4, W - 8, H - 8);
+    c.globalAlpha = 1;
+    // the big numeral, top left
+    c.fillStyle = d.ink;
+    c.textBaseline = 'top';
+    c.textAlign = 'left';
+    c.font = 'bold 40px sans-serif';
+    c.fillText(String(d.kr), 12, 10);
+    // the value in words, top right
+    c.textAlign = 'right';
+    c.font = 'bold 11px sans-serif';
+    c.fillText(d.words, W - 12, 12);
+    // the foil patch, upper right (the glinting plane goes over it; this is what shows at its edges)
+    const fw = W * FOIL_W,
+      fh = H * FOIL_H,
+      fx = W * (0.5 + FOIL_X) - fw / 2,
+      fy = H * (0.5 - FOIL_Y) - fh / 2;
+    c.fillStyle = '#b07a3a';
+    c.fillRect(fx, fy, fw, fh);
+    // the value box, bottom right, with three small crowns above it
+    const bw = 62,
+      bh = 30,
+      bx = W - bw - 10,
+      by = H - bh - 10;
+    c.fillStyle = d.ink;
+    c.fillRect(bx, by, bw, bh);
+    c.fillStyle = '#ffffff';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText('100', 88, 33);
+    c.font = 'bold 22px sans-serif';
+    c.fillText(String(d.kr), bx + bw / 2, by + bh / 2 + 1);
+    c.fillStyle = d.ink;
+    for (let i = 0; i < 3; i++) crown(c, bx + bw / 2 + (i - 1) * 13, by - 4);
     const t = new THREE.CanvasTexture(cv);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
@@ -93,6 +209,14 @@ export class Banknotes {
     for (let i = 0; i < n; i++) {
       const note = this.notes[this.next]!;
       this.next = (this.next + 1) % N; // a ring: the oldest note goes first
+      const k = pickDenomination(rnd()),
+        w = widthM(DENOMINATIONS[k]!);
+      note.geometry = this.geos[k]!;
+      note.material.map = this.maps[k]!;
+      for (const [s, foil] of note.foils.entries()) {
+        foil.position.set(w * FOIL_X, NOTE_H_M * FOIL_Y, s === 0 ? FOIL_LIFT_M : -FOIL_LIFT_M);
+        foil.scale.set(w * FOIL_W, NOTE_H_M * FOIL_H, 1);
+      }
       const a = rnd() * Math.PI * 2,
         d = Math.sqrt(rnd()) * R_M, // sqrt: evenly over the disc
         x = around.x + Math.sin(a) * d,
@@ -107,6 +231,7 @@ export class Banknotes {
       note.sz = (rnd() - 0.5) * 6;
       note.lieT = -1;
       note.material.opacity = 1;
+      note.foils[0].material.opacity = 1;
       note.visible = true;
     }
   }
@@ -133,8 +258,48 @@ export class Banknotes {
         note.lieT += dt;
         const f = note.lieT - LIE_S;
         if (f >= FADE_S) note.visible = false;
-        else note.material.opacity = f > 0 ? 1 - f / FADE_S : 1;
+        else {
+          note.material.opacity = f > 0 ? 1 - f / FADE_S : 1;
+          note.foils[0].material.opacity = note.material.opacity;
+        }
       }
+      if (note.visible) this.glint(note);
     }
   }
+
+  // brightens the foil by how nearly it mirrors the sun into the camera, and a little by how squarely it faces it
+  private glint(note: Note) {
+    _n.set(0, 0, 1).applyQuaternion(note.quaternion);
+    _v.copy(this.g.camera.getWorldPosition(_p)).sub(note.position).normalize();
+    let facing = _n.dot(_v);
+    if (facing < 0) {
+      _n.negate(); // the back is foiled too
+      facing = -facing;
+    }
+    _r.copy(_n)
+      .multiplyScalar(2 * facing)
+      .sub(_v); // the view ray mirrored off the note
+    const spec = Math.max(0, _r.dot(SUN_DIR)) ** GLINT_POW,
+      k = Math.min(1, spec + FACING_GLOW * facing);
+    note.foils[0].material.color.lerpColors(FOIL_DIM, FOIL_BRIGHT, k);
+  }
+}
+
+/** A note's width in the world (m), from its real width: the series is one height and grows wider with its value. */
+function widthM(d: Denomination) {
+  return (NOTE_H_M * d.widthMm) / REAL_H_MM;
+}
+
+// a small crown, centred on (x, y) at its base
+function crown(c: CanvasRenderingContext2D, x: number, y: number) {
+  c.beginPath();
+  c.moveTo(x - 5, y);
+  c.lineTo(x - 5, y - 6);
+  c.lineTo(x - 2.5, y - 3);
+  c.lineTo(x, y - 8);
+  c.lineTo(x + 2.5, y - 3);
+  c.lineTo(x + 5, y - 6);
+  c.lineTo(x + 5, y);
+  c.closePath();
+  c.fill();
 }
