@@ -31,6 +31,7 @@ import {
   roofFloor,
   standOn,
   WALL_R_M,
+  wadingFeetY,
   walk,
   wayOf,
 } from './player';
@@ -92,6 +93,7 @@ export interface GameLoopDeps {
   cameraRig: Pick<CameraRig, 'update'>;
   readonly toasting: boolean;
   inWater(x: number, z: number): boolean;
+  waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
   offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
@@ -329,7 +331,7 @@ export class GameLoop {
   }
 
   /**
-   * How high the ground under the player is drawn this frame (m): sunk when wading, and lowered by an emote such as
+   * How high the ground under the player is drawn this frame (m): the bed when wading, and lowered by an emote such as
    * sitting, but without what you stand on, a hop, the walk's bob or an emote's lift. An eye placed on it, lifted as
    * the camera is (CameraRig.lift), moves with the body you see without jumping onto a car's roof; in a car, the ground
    * under the car.
@@ -797,7 +799,12 @@ export class GameLoop {
       m.blob.position.y = down * c + along * s;
       m.blob.position.z = -down * s + along * c;
       m.blob.rotation.x = -pose.lean;
-      const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
+      // where your feet are drawn, before the pose: wading, on the bed, or nearer the surface for a smaller body (#1226)
+      const standY = wadingFeetY(
+        g.groundAt(at.x, at.z) + y,
+        this.wetNow ? g.waterLevelAt(at.x, at.z) : -Infinity,
+        size,
+      );
       // a sit takes the eye down with you, and a crouch; a bob or a dance doesn't
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0) - CROUCH_DROP_M * this.crouchK * size;
       const ahead = pose.ahead * size;

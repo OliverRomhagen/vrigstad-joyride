@@ -15,6 +15,7 @@ import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { registerUrlCommand } from '#game/url-commands';
+import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
 
 /** A storage that keeps what is written, as localStorage does. */
@@ -271,6 +272,7 @@ describe('built-in macros', () => {
         'slattsjon',
         'tallasen',
         'hopptornet',
+        'waypoint',
       ]),
     );
   });
@@ -407,6 +409,7 @@ describe('built-in macros', () => {
       },
       vehicleIds: [],
     });
+    registerWaypointCommand(commands, new Waypoint([-1100, -1100, 1500, 1250]));
     for (const m of BUILT_IN_MACROS) {
       loaded = undefined;
       const out = commands.execute(`macro ${m.name}`);

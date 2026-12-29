@@ -17,6 +17,7 @@ import {
   tooFastToGetOut,
   tooFastToTake,
   WALL_R_M,
+  wadingFeetY,
   walk,
 } from '#game/player';
 import { vehicleDefinition } from '#game/render/vehicle-registry';
@@ -648,5 +649,27 @@ describe('on a gabled roof (#1526)', () => {
     for (let i = 0; i < 60; i++) step(p, -1, true);
     expect(p.y).toBeCloseTo(roofs.topAt(p.x, p.z), 5);
     expect(p.x).toBe(5); // not pushed out of the house
+  });
+});
+
+// Where a wading body's feet are drawn (#1226): on the lake's or river's cut bed, never so deep that a smaller body's head
+// goes under. Slättsjön's shelf is 1.2 m under its level; the box person's shoulders are 1.42 m up, Lillebror's 0.66 of that.
+describe('wadingFeetY', () => {
+  it('stands you on the ground where it is dry', () => {
+    expect(wadingFeetY(3, -Infinity, 1)).toBe(3);
+  });
+  it('stands you on the bed, so the water meets you at the edge with no step', () => {
+    expect(wadingFeetY(0.3, 0.3, 1)).toBe(0.3); // at the waterline
+    expect(wadingFeetY(0.32, 0.64, 1)).toBe(0.32); // a third of a metre in
+    expect(wadingFeetY(-0.56, 0.64, 1)).toBeCloseTo(-0.56); // Slättsjön's deepest: the box person's shoulders 0.22 m above it
+  });
+  it("keeps a smaller body's head and shoulders above the deepest water", () => {
+    expect(wadingFeetY(-0.56, 0.64, 0.66)).toBeCloseTo(-0.152); // 0.79 m under the surface, not 1.2
+    expect(wadingFeetY(0.2, 0.64, 0.66)).toBe(0.2); // shallower than that: on the bed
+  });
+  it('leaves you where you are in the air over the water, and holds a smaller body up only as it comes down into it', () => {
+    expect(wadingFeetY(-0.56 + 4, 0.64, 1)).toBeCloseTo(3.44); // stepped off the diving tower, 4 m over the bed
+    expect(wadingFeetY(-0.56 + 4, 0.64, 0.66)).toBeCloseTo(3.44);
+    expect(wadingFeetY(-0.56 + 0.2, 0.64, 0.66)).toBeCloseTo(-0.152); // falling past 0.79 m under the surface: held there
   });
 });
