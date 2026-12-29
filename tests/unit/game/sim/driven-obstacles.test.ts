@@ -48,7 +48,7 @@ describe('the obstacles round the driven car', () => {
 
   it('keeps a trunk a car rests against a wall', () => {
     const world = new R.World({ x: 0, y: -9.81, z: 0 }),
-      trunks = new TreeTrunks([{ x: 0, z: -2.62, r: 0.2, canSnap: true }]), // 2 cm into the nose, as Rapier leaves a car it stopped
+      trunks = new TreeTrunks([{ x: 0, z: -2.58, r: 0.2, canSnap: true }]), // 2 cm into the nose, as Rapier leaves a car it stopped
       o = new DrivenObstacles(R, world, { heightAt: flat, trunks });
     o.follow(0, 0, { h: 0, halfW: 0.9, halfL: 2.4 });
     expect(count(world).all).toBe(1);
