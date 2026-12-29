@@ -90,7 +90,8 @@ export const RAPIER_DRIVE = {
   // how fast a held slide opens by itself, left alone (rad/s): the oversteer the player has to catch (#2861)
   DRIFT_OVERSTEER: 1.2,
   // how much faster a full lock opens a held slide, or a full countersteer closes it (rad/s): a steady countersteer of
-  // about a quarter holds half a radian at 10 m/s
+  // about a quarter holds half a radian at 10 m/s. holdSlide holds it at least 0.5 over DRIFT_OVERSTEER, so a full
+  // countersteer closes a slide whatever the two are tuned to
   DRIFT_STEER_RATE: 2.5,
   // the little a held slide countersteers by itself (1/s, times its angle), so an angle the player holds stays put;
   // never so much that a slide left alone falls short of its wall
@@ -293,13 +294,13 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'rad/s',
     min: 0,
     max: 3,
-    help: 'how fast a held slide opens by itself, left alone: the oversteer to catch',
+    help: 'how fast a held slide opens by itself, left alone: the oversteer to catch; drift-steer-rate is held at least 0.5 over it, so a full countersteer still closes a slide',
   });
   add('drift-steer-rate', 'DRIFT_STEER_RATE', {
     unit: 'rad/s',
     min: 0.5,
     max: 5,
-    help: 'how much faster a full lock opens a held slide, or a full countersteer closes it',
+    help: 'how much faster a full lock opens a held slide, or a full countersteer closes it; held at least 0.5 over drift-oversteer, so a full countersteer still closes a slide',
   });
   add('drift-self-catch', 'DRIFT_SELF_CATCH', {
     unit: '1/s',

@@ -76,12 +76,21 @@ const _edge = { x: 0, z: 0 };
 const SLIP_FROM_MS = 1;
 /** the least steer (of 1) that counts as steering one way: to start a slide, and to countersteer one */
 const STEER_FROM = 0.3;
-/** what a held slide's sliding tyres pull the car round by on their own (m/s²), measured: its cap on the pull takes the rest */
-const SLIDING_TYRES_MS2 = 5;
+/**
+ * what a held slide's sliding tyres pull the car round by on their own (m/s²), measured: its cap on the pull takes the rest.
+ * 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26
+ */
+const SLIDING_TYRES_MS2 = 6.5;
 // the least a slide's wall comes in to, on ground too loose to pull with it (rad), so a slide still opens a little
 const SLIDE_LEAST_WALL_RAD = 0.1;
 // how close to its wall a slide counts as at it (rad): there it charges no turbo and, but for the loan car, washes out
 const SLIDE_AT_WALL_RAD = 0.05;
+// how much faster a full countersteer closes a held slide than it opens by itself, at the least (rad/s), whatever
+// physics.drive.drift-steer-rate and drift-oversteer are set to: under it a full countersteer couldn't close a slide
+const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
+/** What a full lock adds to or takes off a held slide's opening (rad/s): DRIFT_STEER_RATE, held so a full countersteer closes it. */
+const steerRateOf = () =>
+  Math.max(RAPIER_DRIVE.DRIFT_STEER_RATE, RAPIER_DRIVE.DRIFT_OVERSTEER + COUNTER_OVER_OVERSTEER_RAD_S);
 // a car read back slower than this isn't slowed by a lower c.v: the share it keeps of next to nothing is noise (m/s)
 const SLOWED_FROM_MS = 0.01;
 
@@ -690,14 +699,17 @@ export class RapierDrive {
         atWall = !c.lent && this.slideAim >= this.slideWidest(c, now) - SLIDE_AT_WALL_RAD,
         // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
         // slide doesn't speed it up past it
-        want = Math.min(
+        held = Math.min(
           speedBefore +
             (atWall
               ? -RAPIER_DRIVE.DRIFT_WALL_DRAG
               : (thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) *
               STEP_S,
           cap,
-        );
+        ),
+        // a car over the speed it is held to (a limping one, or one slid onto grass) is braked down to it no harder than
+        // OVERSPEED_BRAKE_MS2, as outside a slide, not in one step
+        want = atWall ? Math.max(now - RAPIER_DRIVE.OVERSPEED_BRAKE_MS2 * STEP_S, held) : held;
       if (now > 0.1 && (atWall || want > now)) {
         const k = (RAPIER_DRIVE.MASS_KG * (want - now)) / now;
         body.applyImpulse(setVec(_v, lv.x * k, 0, lv.z * k), true);
@@ -860,7 +872,7 @@ export class RapierDrive {
       aim = this.slideAim,
       // the car's own countersteer, held weak enough that a slide left alone still meets its wall
       selfCatch = Math.min(RAPIER_DRIVE.DRIFT_SELF_CATCH, (0.9 * RAPIER_DRIVE.DRIFT_OVERSTEER) / wall),
-      free = RAPIER_DRIVE.DRIFT_OVERSTEER + RAPIER_DRIVE.DRIFT_STEER_RATE * into - selfCatch * aim,
+      free = RAPIER_DRIVE.DRIFT_OVERSTEER + steerRateOf() * into - selfCatch * aim,
       // held off the wall, and never closing past straight
       rate = Math.max(-RAPIER_DRIVE.DRIFT_SWING * aim, Math.min(free, RAPIER_DRIVE.DRIFT_SWING * (wall - aim))),
       // the nose turns as fast as the line follows it, plus the rate, plus what the tyres' own pull took off the angle

@@ -1025,7 +1025,7 @@ describe('rapier drive', () => {
 
   // The wall a held slide may open to at `speed` (m/s) on asphalt: as wide as pulls as hard as gripping may
   const wallAt = (speed: number) =>
-    Math.min(RAPIER_DRIVE.DRIFT_SLIP_RAD, (RAPIER_DRIVE.LAT_MAX_MS2 - 5) / (speed * RAPIER_DRIVE.DRIFT_LINE_GRIP));
+    Math.min(RAPIER_DRIVE.DRIFT_SLIP_RAD, (RAPIER_DRIVE.LAT_MAX_MS2 - 6.5) / (speed * RAPIER_DRIVE.DRIFT_LINE_GRIP));
   // A tap of full lock to start a slide, then the wheel left alone
   const tapThenLetGo = (i: number) => (i < 6 ? 1 : 0);
 
@@ -1064,17 +1064,19 @@ describe('rapier drive', () => {
     for (const speed of [8, 10, 14, 20])
       for (const lock of [tapThenLetGo, () => 1]) {
         const { steps } = slide(speed, 3, lock);
-        let most = 0;
+        const pulls: number[] = [];
         for (let i = 2; i < steps.length; i++) {
           const s = steps[i],
             p = steps[i - 1];
           if (!s.drift) continue;
           // the sideways pull: how fast the way it goes turns, times the speed
           const turn = Math.atan2(Math.sin(s.way - p.way), Math.cos(s.way - p.way)) / STEP_S;
-          most = Math.max(most, Math.abs(turn) * s.speed);
+          pulls.push(Math.abs(turn) * s.speed);
         }
-        // measured at most 28.2 m/s², at 20 m/s left alone: the pull cap counts the sliding tyres as 5 m/s²
-        expect(most).toBeLessThan(RAPIER_DRIVE.LAT_MAX_MS2 + 2.5);
+        // held, no harder than gripping may on asphalt (groundGrip 1): measured at most 25.7 m/s², at 20 m/s left alone
+        expect(mean(pulls.slice(30))).toBeLessThan(RAPIER_DRIVE.LAT_MAX_MS2);
+        // and at its peak, as the slide meets its wall, a little more: measured at most 26.9 (26.0 at drift-swing 12)
+        expect(Math.max(...pulls)).toBeLessThan(RAPIER_DRIVE.LAT_MAX_MS2 * 1.1);
       }
   });
 
@@ -1144,6 +1146,43 @@ describe('rapier drive', () => {
     for (let i = 0; i < 5; i++) tick(rig, c, 1, -1, true); // pressed again with the steer held the other way
     rig.drive.readBack();
     expect(c.drift).toBe(-1);
+  });
+
+  it('a limping car slid at its wall over the speed it is held to is braked down to it, not stopped short in a step', () => {
+    const rig = makeRig(wide),
+      c = car();
+    for (let i = 0; i < 3000 && c.v < 20; i++) tick(rig, c, 1, 0, false);
+    rig.drive.readBack();
+    c.dmg = DMG_MAX - 1; // held to just under half its top of 38 m/s, about 18
+    let last = Number.NaN,
+      most = 0;
+    for (let i = 0; i < 90; i++) {
+      const { x, z } = c;
+      tick(rig, c, 1, 1, true);
+      rig.drive.readBack();
+      const speed = Math.hypot(c.x - x, c.z - z) / STEP_S;
+      if (!Number.isNaN(last)) most = Math.max(most, (last - speed) / STEP_S);
+      last = speed;
+    }
+    // the overspeed brake, and what the sliding tyres scrub: measured 19 m/s², where it lost 1.7 m/s in one step, 103
+    // m/s², as it met its wall
+    expect(most).toBeLessThan(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2 + 12);
+  });
+
+  it('a full countersteer still closes a slide with drift-oversteer at its most and drift-steer-rate at its least', () => {
+    const oversteer = RAPIER_DRIVE.DRIFT_OVERSTEER,
+      steerRate = RAPIER_DRIVE.DRIFT_STEER_RATE;
+    RAPIER_DRIVE.DRIFT_OVERSTEER = 3;
+    RAPIER_DRIVE.DRIFT_STEER_RATE = 0.5; // held at drift-oversteer + 0.5
+    try {
+      const { steps } = slide(10, 2.5, i => (i < 20 ? 1 : -1)),
+        closed = steps.slice(20).findIndex(s => Math.abs(s.slip) < 0.05);
+      expect(closed).toBeGreaterThan(0); // it opened the slide wider before
+      expect(closed * STEP_S).toBeLessThan(1.5);
+    } finally {
+      RAPIER_DRIVE.DRIFT_OVERSTEER = oversteer;
+      RAPIER_DRIVE.DRIFT_STEER_RATE = steerRate;
+    }
   });
 
   it('with physics.drive.drift-self-catch at its most, a slide left alone still meets its wall', () => {
