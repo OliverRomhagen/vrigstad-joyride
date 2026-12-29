@@ -663,6 +663,7 @@ export class GameLoop {
       this.smoothing.between(player, alpha, at);
       poseThrown(player.mesh, g.thrown.shown(alpha)!);
       this.wasThrown = true;
+      this.drawnYaw = player.mesh.rotation.y; // posed by poseThrown: faceAsTurned would move the mesh off the ragdoll's hips
       this.groundY = g.groundAt(at.x, at.z);
       const feet = this.feet;
       feet.x = at.x;
