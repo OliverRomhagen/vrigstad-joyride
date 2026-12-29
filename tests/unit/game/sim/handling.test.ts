@@ -86,6 +86,21 @@ describe('frontAxleAngle', () => {
       dz = -Math.cos(vh) * 0.25;
     expect(frontAxleAngle(dx, dz, h, 0, L, r)).toBeCloseTo(-slip, 6);
   });
+  it("backing up through a turn while gripping, it is the bicycle model's lock, its sign turned with the travel", () => {
+    const h0 = 0.4,
+      dh = -0.02,
+      h1 = h0 + dh,
+      along = -0.2, // backing up along the chord
+      m = h0 + dh / 2,
+      shift = rearPivotShift(h0, h1, r, { dx: 0, dz: 0 }),
+      dx = shift.dx + Math.sin(m) * along,
+      dz = shift.dz - Math.cos(m) * along;
+    expect(frontAxleAngle(dx, dz, h1, dh, L, r)).toBeCloseTo(Math.atan((L * dh) / along), 3);
+  });
+  it("with no share of the slide, a sideways shove leaves it at the bicycle model's lock: straight, not full lock", () => {
+    expect(frontAxleAngle(0.15, 0.002, 0, 0, L, r, 0)).toBeCloseTo(0, 10); // shoved east, its nose north
+    expect(Math.abs(frontAxleAngle(0.15, 0.002, 0, 0, L, r))).toBeGreaterThan(1); // all of it: past any lock
+  });
   it('backing up straight, it points straight', () => {
     expect(frontAxleAngle(0, 0.2, 0, 0, L, r)).toBeCloseTo(0, 10);
   });

@@ -58,12 +58,21 @@ export function rearPivotShift(hOld: number, hNew: number, rearAxleM: number, ou
  * its centre by (dx, dz) and a turn by dh that ends at heading h. Gripping, the rear axle rolls straight and this is the bicycle
  * model's lock; sliding, the rear axle moves sideways too, and the front points along the slide's line, against the
  * turn, as a drifting car's countersteered wheels do. Its sign follows `advance` backing up. Heading 0 faces −z; x east,
- * z south. Unclamped: the caller caps it to the wheels' lock.
+ * z south. Unclamped: the caller caps it to the wheels' lock. `slideShare` (0–1) is how much of the rear's sideways move
+ * counts: 0 gives the bicycle model's lock however the car moved, so a car shoved sideways doesn't draw its wheels at lock.
  */
-export function frontAxleAngle(dx: number, dz: number, h: number, dh: number, wheelbaseM: number, rearAxleM: number) {
+export function frontAxleAngle(
+  dx: number,
+  dz: number,
+  h: number,
+  dh: number,
+  wheelbaseM: number,
+  rearAxleM: number,
+  slideShare = 1,
+) {
   const m = h - dh / 2, // the heading halfway through the turn, which a step's chord runs along
     advance = dx * Math.sin(m) - dz * Math.cos(m),
-    rearSideways = dx * Math.cos(m) + dz * Math.sin(m) - dh * rearAxleM;
+    rearSideways = (dx * Math.cos(m) + dz * Math.sin(m) - dh * rearAxleM) * slideShare;
   return Math.atan((rearSideways + wheelbaseM * dh) / advance);
 }
 

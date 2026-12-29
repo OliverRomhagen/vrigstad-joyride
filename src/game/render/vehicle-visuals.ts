@@ -29,6 +29,10 @@ import {
   WHEEL_NODES,
 } from './vehicle-registry';
 
+// below SLIDE_FROM_MS a car's drawn front wheels show only its turn, from SLIDE_FULL_MS also its slide (m/s)
+const SLIDE_FROM_MS = 1,
+  SLIDE_FULL_MS = 3;
+
 type Car = {
   mesh: THREE.Object3D;
   x: number;
@@ -494,11 +498,20 @@ export class VehicleVisuals {
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     const advance = dx * Math.sin(at.h) - dz * Math.cos(at.h);
     // Body yaw is -heading for a -Z-forward model; signed travel also handles reversing.
+    // the rear's sideways move counts from walking pace up, so a car shoved sideways standing (whose v is 0) keeps its
+    // wheels as they were, rather than flicking them to full lock while it slides
+    const slideShare = Math.min(
+      1,
+      Math.max(0, (Math.abs(car.v ?? 0) - SLIDE_FROM_MS) / (SLIDE_FULL_MS - SLIDE_FROM_MS)),
+    );
     const steering =
       Math.abs(advance) > 0.001 && distance < 20
         ? -Math.max(
             -0.6,
-            Math.min(0.6, frontAxleAngle(dx, dz, at.h, dh, view.definition.wheelbase, view.definition.rearAxle)),
+            Math.min(
+              0.6,
+              frontAxleAngle(dx, dz, at.h, dh, view.definition.wheelbase, view.definition.rearAxle, slideShare),
+            ),
           )
         : 0;
     view.steer = steering;
