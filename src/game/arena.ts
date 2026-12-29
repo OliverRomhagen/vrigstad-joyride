@@ -402,7 +402,7 @@ export interface ArenaDeps {
   weapons: {
     lendKit(kit: readonly string[], out: string | null, isFresh?: boolean): void;
     returnKit(): void;
-    /** whether the rack can lend `item` to you: not another character's own weapon in its place, nor the shovel without lab melee */
+    /** whether the rack can lend `item` to you: not another character's own weapon in its place */
     canLend(item: string): boolean;
     /** whether you have `item`, lent or your own */
     has(item: string): boolean;
@@ -563,8 +563,8 @@ function kitField({ canLend, rowOf }: KitWeapons): SlotsField {
         stats: itemStats(id, rowOf(id)),
         traits: itemTraits(rowOf(id)),
       })),
-      // bare hands shove, where the melee lab swings at all: the rack lends the shovel only then (main.ts arenaCanLend)
-      ...(slot === LoadoutSlot.MELEE && canLend(SHOVEL.id) && { emptyStats: swingStats(MELEE_MOVES[MeleeMove.SHOVE]) }),
+      // bare hands shove
+      ...(slot === LoadoutSlot.MELEE && { emptyStats: swingStats(MELEE_MOVES[MeleeMove.SHOVE]) }),
     })),
     firstHint: 'in your hands',
     emptyHint: 'Nothing: bare hands.',
