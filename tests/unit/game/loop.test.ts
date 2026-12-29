@@ -663,6 +663,46 @@ describe('GameLoop', () => {
       expect(swim.mock.lastCall?.[2]).toBeGreaterThan(0.95); // into the stroke
     });
 
+    it('draws the climb from its first frame as you swim to a bathing ladder and push into it', () => {
+      const pose = { lift: 0, lean: 0, twist: 0, ahead: 0 },
+        swim = vi.fn(() => pose),
+        climbPose = vi.fn(() => pose),
+        mesh = {
+          scale: { y: 1 },
+          blob: { position: { y: 0, z: 0 }, rotation: { x: 0 } },
+          position: { set: noop },
+          rotation: { set: noop },
+        },
+        // a ladder facing north, on the bed 1.2 m down
+        ladder = { x: 0, y: -1.2, z: -12.3, rise: 2, run: 0, fx: 0, fz: -1, halfW: 0.3 },
+        landings = [{ x: 0, z: -12, t: 0, wx: 0, wz: 1 }],
+        { player, deps } = onShore(),
+        loop = new GameLoop(
+          new Proxy(deps, { get: (t, k: string) => (k in t ? t[k] : noop) }) as unknown as GameLoopDeps,
+        ),
+        frame = (loop as unknown as { frame(now: number): void }).frame;
+      Object.assign(player, { mesh, z: -11 }); // 1.1 m deep
+      Object.assign(deps, {
+        pose: { walk: () => pose, swim, climb: climbPose, crouch: (p: typeof pose) => p },
+        tower: { near: () => true, keepOff: () => false, ladders: [{ ...ladder, landings }] },
+        swing: null,
+        carried: null,
+        wandArmRad: null,
+      });
+      let i = 1;
+      for (; i <= 60; i++) frame((i * 1000) / 60);
+      expect(player.swimming).toBe(true);
+      (deps.input as { keys: { up?: boolean } }).keys.up = true;
+      (deps.game as { started: boolean }).started = true;
+      for (; i <= 180 && !loop.climbing; i++) {
+        swim.mockClear();
+        frame((i * 1000) / 60);
+      }
+      expect(loop.climbing).not.toBeNull();
+      expect(climbPose).toHaveBeenCalledTimes(1);
+      expect(swim).not.toHaveBeenCalled();
+    });
+
     describe('stamina (#92)', () => {
       function swimming(extra: Record<string, unknown> = {}) {
         const drowned = vi.fn(),
