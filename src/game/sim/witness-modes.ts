@@ -12,6 +12,9 @@ export const DeedKind = {
 } as const;
 export type DeedKind = (typeof DeedKind)[keyof typeof DeedKind];
 
+/** what the toast says after a crime nobody saw or heard: the sign that hiding worked */
+export const NOBODY_NOTICED = 'Nobody noticed.';
+
 /** how many deeds are kept: a deed is looked up by its witnesses until they are done with it, up to about 16 s (3 s
  * noticing, 0.6 s frozen, a call of up to 7.8 s, then a second deed's call); one still needed is overwritten last */
 export const DEEDS_MAX = 8;
