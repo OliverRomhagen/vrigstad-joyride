@@ -16,6 +16,16 @@ export const HOME = { x: -8.9, z: 30.1 }; // Torget: you start here, and the pol
 const WALK_MS = 4.6; // on foot
 export const RUN_MS = 8, // running (Shift, or the touch joystick)
   WADE_MS = 1.6; // in water
+/** the deepest the box person wades (m): Slättsjön's shelf, its shoulders (1.42 m) still 0.22 m above the surface */
+const WADE_DEEPEST_M = 1.2;
+
+/**
+ * Where a wading body's feet are drawn (m): on the cut bed (`groundY`), which meets the water's level at its edge, but
+ * never deeper under `levelY` (-Infinity where dry) than WADE_DEEPEST_M scaled to the body (`sizeK`, Lillebror's 0.66).
+ */
+export function wadingFeetY(groundY: number, levelY: number, sizeK: number) {
+  return Math.max(groundY, levelY - WADE_DEEPEST_M * sizeK);
+}
 /** crouched (Z or Option held, on your feet), you creep at this share of a walk, never a run */
 const CROUCH_PACE = 0.45;
 /**
