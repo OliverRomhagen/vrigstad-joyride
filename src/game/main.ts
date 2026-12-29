@@ -1700,6 +1700,7 @@ const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, sim
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, solidPeople: [{ at: () => yardOwner.body, r: OWNER_R_M }, { at: () => gillet.body, r: GILLET_HOST_R_M }], addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z), cottageDoor: () => gillet.host.door,
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
+  if (policeClearLine) whenIdle(() => { try { s.world?.prepareSight(); } catch (err) { console.warn('Sight world failed', err); } });   // the police see you (heist, witnesses): what only sight meets is built now, not in the step of the first crime or chase
   for (const p of rangeSolids()) buildings.addSolid(p);   // the shooting range's pavilion walls, bench, cottage and the rest, once they are drawn (src/game/sim/shooting-range.ts)
   // the player's car drives in this same world: chained off its readiness; if it failed, the car stays on drive()
   loadRapier()   // the Rapier the shared world loaded, not a second copy
