@@ -77,7 +77,7 @@ const { place, key, children, popup, ...rest }: Props = $props();
     background: #121816;
   }
 }
-/* the key cap on its lower right edge, as small as the other plates' keys */
+/* the key cap on its lower right edge, as small as the other plates' keys (12 px, the least ACCESSIBILITY.md allows) */
 kbd {
   position: absolute;
   right: -7px;
@@ -88,7 +88,7 @@ kbd {
   background: var(--ink);
   color: #161c1a;
   box-shadow: 0 0 0 1.5px #1a1a14;
-  font: 700 11px / 14px var(--display);
+  font: 700 12px / 14px var(--display);
   text-align: center;
 }
 @media (pointer: coarse) {
