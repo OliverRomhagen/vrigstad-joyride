@@ -42,7 +42,7 @@ export const PANT_MACHINE_AT = {
 /** Where you stand to use it, facing it (h as a heading). */
 export const PANT_STAND_AT = {
   ...landmarkPoint(TORGET_5, middleU, PANTMASKIN.v1 + STAND_OUT_M),
-  h: Math.PI + TORGET_5.angle, // a heading h faces (sin h, −cos h): towards −v, the machine
+  h: TORGET_5.angle, // a heading h faces (sin h, −cos h), and −v in the frame is (sin angle, −cos angle): the machine
 };
 
 /** The names the pant commands run under: `pant` feeds the machine, and its two buttons at the end. */

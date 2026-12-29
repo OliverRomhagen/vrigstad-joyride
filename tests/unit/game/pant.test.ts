@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { newWallet } from '#game/economy';
 import { Weekday } from '#game/opening-hours';
-import { PANT_COMMAND, PANT_LINES, PANT_STAND_AT, Pantmaskin, PantRefusal } from '#game/pant';
+import { PANT_COMMAND, PANT_LINES, PANT_MACHINE_AT, PANT_STAND_AT, Pantmaskin, PantRefusal } from '#game/pant';
 import { TOMBURK } from '#game/sim/cans';
 import { countOf, give, Items, newInventory } from '#game/sim/inventory';
 import { FEED_S, SPIT_ODDS } from '#game/sim/pant';
@@ -37,6 +37,14 @@ function setUp(hour = 12, weekday: Weekday = Weekday.MONDAY, rnd: () => number =
 }
 
 describe("Hemköp's pantmaskin", () => {
+  it('stands you facing the machine at its spot, as go hemkop and the pant mode leave you', () => {
+    const dx = PANT_MACHINE_AT.x - PANT_STAND_AT.x,
+      dz = PANT_MACHINE_AT.z - PANT_STAND_AT.z,
+      d = Math.hypot(dx, dz);
+    // a heading h faces (sin h, −cos h)
+    expect((Math.sin(PANT_STAND_AT.h) * dx - Math.cos(PANT_STAND_AT.h) * dz) / d).toBeCloseTo(1, 5);
+  });
+
   it('feeds your cans one at a time, then offers the receipt, which pays a krona a can', () => {
     const t = setUp();
     give(items, t.game.inventory, TOMBURK.id, 4);
