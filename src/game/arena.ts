@@ -40,6 +40,7 @@ import {
   type ArenaStage,
   type ArenaStageId,
   type ArenaTrack,
+  BOT_SIGHT_M,
   BOT_WEAPONS,
   BotRole,
   onTrainingFloor,
@@ -191,8 +192,7 @@ const BOT_SQUAD_AFTER_S = 0.2;
 const BOT_ARMED_ACCURACY = 0.5;
 /** he fires only once he faces you this nearly (rad): no shots from the chest while he turns, and a turn to read */
 const BOT_FACING_RAD = (25 * Math.PI) / 180;
-/** he sees you this far at most (m), from his eyes to your chest (m above the ground) */
-const BOT_SIGHT_M = 60;
+/** his eyes and your chest, as his sight (BOT_SIGHT_M) runs between them (m above the ground) */
 const BOT_EYE_M = 1.55;
 const YOU_CHEST_M = 1.2;
 /** his paintball leaves this far ahead of him (m): out of his own body, which a shot would meet first */
@@ -218,6 +218,8 @@ const MAX_SIGHT_M = 200;
 /** on a track, the most Halmgubbar and obstacles: its sections hold more than one fight's grounds do */
 const MAX_TRACK_BOTS = 16;
 const MAX_TRACK_OBSTACLES = 96;
+/** the most sections a Halmgubbe on a track can be woken by: a section index a spawn line can give is under it */
+const MAX_TRACK_SECTIONS = 16;
 /** a track's fence runs this far north of your start spot, behind the rack, and this far past its finish line (m) */
 const TRACK_NORTH_M = 13;
 const TRACK_PAST_FINISH_M = 6;
@@ -1107,12 +1109,8 @@ export class Arena {
         if (word === ARENA_TRACK) return words.length > 1 ? this.playTrack(words.slice(1)) : this.openTrackSetup();
         if (word === ARENA_SETUP && this.inTrainingRoom) return this.openTrackSetup();
         if (word === ARENA_SETUP) {
-          const kit = this.setupValues[SetupField.KIT],
-            values = {
-              ...this.setupValues,
-              [SetupField.KIT]: fillSlots(kitField(g.weapons), Array.isArray(kit) ? kit : []),
-            };
-          if (!g.openSetup(this.setup(), values)) return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
+          if (!g.openSetup(this.setup(), this.shownValues(this.setupValues)))
+            return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           this.start(); // the free arena under the screen, once it is open: Cancel leaves you in it, with the rack
           if (this.round !== null) this.freeArena(); // after a round too (Play again), and in place of one still running
           return 'Set up your round.';
@@ -1187,7 +1185,7 @@ export class Arena {
               optional(num('east', { min: -ROOM_FLOOR.halfWidthM, max: ROOM_FLOOR.halfWidthM })),
               optional(num('south', { min: -ROOM_FLOOR.northM, max: ROOM_FLOOR.southM })),
               optional(choice('role', Object.values(BotRole))),
-              optional(int('section', { min: 0, max: MAX_TRACK_BOTS - 1 })),
+              optional(int('section', { min: 0, max: MAX_TRACK_SECTIONS - 1 })),
               optional(num('sight', { min: 1, max: MAX_SIGHT_M })),
             ],
             run: ({ mobility, health, accuracy, aggression, weapon, east, south, role, section, sight }) => {
@@ -1384,10 +1382,8 @@ export class Arena {
     return Array.isArray(kit) ? kit : [];
   }
 
-  private trackFactors(): [number, number, number] {
-    const level = this.trackValues[SetupField.LEVEL],
-      f = typeof level === 'object' && !Array.isArray(level) ? (level as Readonly<Record<string, number>>) : {};
-    return [f[LevelSlider.AIM] ?? 1, f[LevelSlider.RATE] ?? 1, f[LevelSlider.HEALTH] ?? 1];
+  private trackFactors() {
+    return levelFactors(this.trackValues);
   }
 
   /** `arena track <track> <kit> <aim> <rate> <health>`: the tracks' setup screen's Start, or a macro's. */
@@ -1439,18 +1435,12 @@ export class Arena {
   private preview(values: SetupValues): SetupPreview {
     const course = values[SetupField.COURSE],
       squad = values[SetupField.SQUAD],
-      level = values[SetupField.LEVEL],
-      factors = typeof level === 'object' && !Array.isArray(level) ? (level as Readonly<Record<string, number>>) : {},
+      [aim, rate, health] = levelFactors(values),
       courseId = typeof course === 'string' && Object.hasOwn(ARENA_COURSES, course) ? course : ARENA_SETUP_FIRST.course,
       squadId = typeof squad === 'string' && Object.hasOwn(ARENA_SQUADS, squad) ? squad : ARENA_SETUP_FIRST.squad;
     return {
       map: arenaMap(courseId as ArenaCourseId, squadId as ArenaSquadId),
-      roster: arenaRoster(
-        squadId as ArenaSquadId,
-        factors[LevelSlider.AIM] ?? 1,
-        factors[LevelSlider.RATE] ?? 1,
-        factors[LevelSlider.HEALTH] ?? 1,
-      ),
+      roster: arenaRoster(squadId as ArenaSquadId, aim, rate, health),
     };
   }
 
@@ -2433,4 +2423,11 @@ export class Arena {
     }
     return facing;
   }
+}
+
+/** A setup's level sliders as the squad's aim, rate and health factors: 1 for a slider it doesn't hold. */
+function levelFactors(values: SetupValues): [aim: number, rate: number, health: number] {
+  const level = values[SetupField.LEVEL],
+    f = typeof level === 'object' && !Array.isArray(level) ? (level as Readonly<Record<string, number>>) : {};
+  return [f[LevelSlider.AIM] ?? 1, f[LevelSlider.RATE] ?? 1, f[LevelSlider.HEALTH] ?? 1];
 }

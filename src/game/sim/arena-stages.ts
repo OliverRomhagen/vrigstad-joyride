@@ -96,9 +96,12 @@ export interface StageBot {
   readonly role?: BotRole;
   /** on a track, the section (an index in its sections) whose wake line wakes him: asleep till then, he neither sees nor shoots */
   readonly section?: number;
-  /** how far he sees you (m); left out, the arena's own sight (60 m). A sniper down a long lane sees further */
+  /** how far he sees you (m); left out, the arena's own sight, BOT_SIGHT_M. A sniper down a long lane sees further */
   readonly sight?: number;
 }
+
+/** a Halmgubbe sees you this far at most (m), from his eyes to your chest, unless his StageBot gives his own sight */
+export const BOT_SIGHT_M = 60;
 
 /** A part of a track, woken as you cross its line: its Halmgubbar stand asleep till then, there to be seen. */
 export interface TrackSection {
