@@ -127,6 +127,8 @@ export interface SplatBox {
   halfX: number;
   halfY: number;
   halfZ: number;
+  /** how high its top face is, in the same axes: above halfY where something sits on it (a head's hair) */
+  topY: number;
   isHead: boolean;
 }
 
@@ -430,10 +432,11 @@ export class ShotFx {
       if (e.leftS <= 0) continue;
       if (balls < SHOTS_MAX) {
         const t = 1 - e.leftS / IMPACT_S,
-          flat = calm ? 1 : 1 - (1 - IMPACT_FLAT) * (1 - (1 - t) * (1 - t));
+          flat = calm ? 1 : 1 - (1 - IMPACT_FLAT) * (1 - (1 - t) * (1 - t)),
+          scale = this.atLeastPx(e.scale * SHOT_R_M, e.at.x, e.at.y, e.at.z) / SHOT_R_M; // seen landing, far off too
         _q.setFromUnitVectors(Z, e.normal);
-        _p.copy(e.at).addScaledVector(e.normal, SHOT_R_M * e.scale * flat); // resting on the surface, not in it
-        this.shots.setMatrixAt(balls, _m.compose(_p, _q, _s.set(e.scale, e.scale, e.scale * flat)));
+        _p.copy(e.at).addScaledVector(e.normal, SHOT_R_M * scale * flat); // resting on the surface, not in it
+        this.shots.setMatrixAt(balls, _m.compose(_p, _q, _s.set(scale, scale, scale * flat)));
         this.shots.setColorAt(balls++, e.colour);
       }
       e.leftS -= dt;
@@ -940,7 +943,7 @@ export class ShotFx {
     else _n.set(0, 0, Math.sign(p.z) || 1);
     // on the face: its own coordinate at the face, the others where the shot met it
     if (_n.x) p.x = _n.x * part.halfX;
-    else if (_n.y) p.y = _n.y * part.halfY;
+    else if (_n.y) p.y = _n.y > 0 ? part.topY : -part.halfY;
     else p.z = _n.z * part.halfZ;
     mesh.position.copy(p).addScaledVector(_n, lift);
     mesh.quaternion.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));

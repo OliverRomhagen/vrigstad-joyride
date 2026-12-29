@@ -547,7 +547,7 @@ export class Pickadoll {
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
   private readonly lying: LyingBody[] = []; // those on the ground, as the shots meet them (syncLying)
-  private readonly lyingPart: SplatBox = { box: null, halfX: 0, halfY: 0, halfZ: 0, isHead: false }; // what a shot paints on one
+  private readonly lyingPart: SplatBox = { box: null, halfX: 0, halfY: 0, halfZ: 0, topY: 0, isHead: false }; // what a shot paints on one
   private readonly from3: Point3 = { x: 0, y: 0, z: 0 }; // a toy's shot's way this frame, reused
   private readonly to3: Point3 = { x: 0, y: 0, z: 0 };
   private readonly sized: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 }; // what a hit's shot is at its size

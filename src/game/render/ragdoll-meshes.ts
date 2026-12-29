@@ -12,7 +12,11 @@ import type { SplatBox } from './shot-fx';
 // half the sizes of the boxes a body lying down is drawn with, before its scale (m): x across, y along, z through
 const TORSO_HALF_M = [0.25, 0.325, 0.14] as const,
   HEAD_HALF_M = [0.135, 0.135, 0.135] as const,
-  LEG_HALF_M = [0.095, 0.4, 0.105] as const;
+  LEG_HALF_M = [0.095, 0.4, 0.105] as const,
+  // the hair on the head's box, as personParts lays it: its top is the head's top face, for paint to sit on
+  HAIR_SIZE_M = [0.29, 0.1, 0.29] as const,
+  HAIR_UP_M = 0.16,
+  HEAD_TOP_M = HAIR_UP_M + HAIR_SIZE_M[1] / 2;
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
@@ -116,6 +120,7 @@ export class RagdollMeshes {
       out.box = best;
       [out.halfX, out.halfY, out.halfZ] = half;
       out.isHead = best === d.head;
+      out.topY = out.isHead ? HEAD_TOP_M : out.halfY;
       return true;
     }
     out.box = null;
@@ -140,7 +145,7 @@ export class RagdollMeshes {
     ]);
     const head = part('rag-head' + hair, [
       [HEAD_HALF_M[0] * 2, HEAD_HALF_M[1] * 2, HEAD_HALF_M[2] * 2, 0, 0, 0, SKIN],
-      [0.29, 0.1, 0.29, 0, 0.16, 0, hair],
+      [HAIR_SIZE_M[0], HAIR_SIZE_M[1], HAIR_SIZE_M[2], 0, HAIR_UP_M, 0, hair],
     ]);
     const arms = [0, 1].map(() => part('rag-arm' + shirt, [[0.14, 0.6, 0.16, 0, 0, 0, shirt]]));
     const legs = [0, 1].map(() =>
