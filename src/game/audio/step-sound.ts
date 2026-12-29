@@ -129,7 +129,7 @@ export class StepSound {
     at.x = walker.x;
     at.z = walker.z;
     at.y = this.groundAt(walker.x, walker.z) + walker.floor;
-    const splash = isLanding && this.swimsAt(walker.x, walker.z); // into water deep enough to swim; shallow sloshes
+    const splash = isLanding && walker.floor === 0 && this.swimsAt(walker.x, walker.z); // into water deep enough to swim; shallow sloshes
     shares[GAME_INPUT.IMPACT] = splash ? weight * SPLASH_SHARE : weight;
     // a landing on the ground is its own thump, where you swim a splash; on a car's roof or in shallow water the step's
     // own sound, at its hardest

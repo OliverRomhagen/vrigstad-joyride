@@ -243,4 +243,12 @@ describe('StepSound', () => {
     steps.update(you({ y: 0, landedMs: -6 }), false);
     expect(player.played.map(p => p.id)).toEqual([STEP_SOUND[StepGround.WATER]]);
   });
+
+  it('lands on a car’s roof in deep water with its metal step, not a splash', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = ground.deep = true;
+    steps.update(you({ y: 3, floor: 1.4 }), false);
+    steps.update(you({ y: 1.4, floor: 1.4, landedMs: -6 }), false);
+    expect(player.played.map(p => p.id)).toEqual([STEP_SOUND[StepGround.METAL]]);
+  });
 });
