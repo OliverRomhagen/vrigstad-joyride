@@ -84,6 +84,16 @@ describe('picking up a can', () => {
     expect(pickUpCan(field, items, inv, x, z).result).toBe(CanPickup.NONE);
   });
 
+  it('takes none from a roof or a bridge over it, as with the drops', () => {
+    const field = rollCans(DAY),
+      inv = newInventory(),
+      spot = field.lyingBySpot.indexOf(true),
+      { x, z } = CAN_SPOTS[spot]!;
+    expect(pickUpCan(field, items, inv, x, z, 3).result).toBe(CanPickup.NONE);
+    expect(field.lyingBySpot[spot]).toBe(true);
+    expect(pickUpCan(field, items, inv, x, z, 1).result).toBe(CanPickup.TAKEN); // a jump's height still reaches it
+  });
+
   it('leaves it lying when your bag is full of cans', () => {
     const field = rollCans(DAY),
       inv = newInventory(),

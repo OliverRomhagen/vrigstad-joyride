@@ -1,11 +1,12 @@
 // Empty cans (tomburkar): where people leave them about the village, which of those spots have one today, and walking
 // over one to put it in your bag, for the pantmaskin at Hemköp (pant.ts). Plain data and functions: no three.js, no DOM.
 //
-// When the general walk-over pickups land (the drops-and-pickups work), a can becomes one of their kinds: CAN_SPOTS and
-// the day's roll stay here, and pickUpCan's reach and full-bag rule move into that system.
+// Its reach rule still lives here, in pickUpCan, beside the drops' own (sim/drops.ts) until a can becomes one of their
+// walk-over kinds (#2829): CAN_SPOTS and the day's roll stay here then, and the reach and full-bag rule move there.
 import { command, described, group, num, optional } from '#game/command-args';
 import type { Commands } from '#game/commands';
 import type { RealDate } from '#game/day-cycle';
+import { DROP_REACH_UP_M } from '#game/sim/drops';
 import { give, type Inventory, type ItemDef, ItemKind, type Items, roomFor } from '#game/sim/inventory';
 import { makeRnd } from '#world/random';
 
@@ -148,7 +149,8 @@ export type CanPickup = (typeof CanPickup)[keyof typeof CanPickup];
 const _pickup: { result: CanPickup; spot: number } = { result: CanPickup.NONE, spot: -1 };
 
 /**
- * Walking at (x, z): a can in reach goes into your bag, unless the bag is full of them, and then it stays lying. Returns
+ * Walking at (x, z), your feet `aboveM` over the ground there (m): a can in reach goes into your bag, unless the bag is
+ * full of them, and then it stays lying; none is in reach from a roof or a bridge over it, as with the drops. Returns
  * what happened and the spot it was at (-1 with none), in an object it reuses: read it before the next call.
  */
 export function pickUpCan(
@@ -157,8 +159,9 @@ export function pickUpCan(
   inv: Inventory,
   x: number,
   z: number,
+  aboveM = 0,
 ): { result: CanPickup; spot: number } {
-  const spot = canNear(field, x, z);
+  const spot = Math.abs(aboveM) < DROP_REACH_UP_M ? canNear(field, x, z) : -1;
   _pickup.spot = spot;
   if (spot < 0) _pickup.result = CanPickup.NONE;
   else if (roomFor(items, inv, TOMBURK.id) < 1) _pickup.result = CanPickup.FULL;
