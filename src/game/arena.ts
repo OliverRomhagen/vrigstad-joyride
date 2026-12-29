@@ -1720,7 +1720,9 @@ export class Arena {
   // the height he aims and looks at: your chest, lower on a smaller body, as the shots' own of you is (youBody)
   private yourChestY() {
     const { player, bodySizeK } = this.g;
-    return this.g.groundAt(player.x, player.z) + player.y + (YOU_CHEST_M - (player.crouched ? CROUCH_DROP_M : 0)) * bodySizeK;
+    return (
+      this.g.groundAt(player.x, player.z) + player.y + (YOU_CHEST_M - (player.crouched ? CROUCH_DROP_M : 0)) * bodySizeK
+    );
   }
 
   /** One roll of a standard bell curve, from the arena's own rolls (Box–Muller). */
