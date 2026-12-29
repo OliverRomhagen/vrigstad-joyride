@@ -190,6 +190,25 @@ export class DivingTower {
     return l ? this.level + l.aboveWaterM : -Infinity;
   }
 
+  /**
+   * What stops people at deck level as boxes, from the water up, in Decks.boxes' shape: fixed in Rapier's world, so
+   * its cars meet the tower's legs instead of driving through them.
+   */
+  boxes() {
+    return SOLIDS.map(k => {
+      const { x, z } = landmarkPoint(DIVING_JETTY, (k.u0 + k.u1) / 2, (k.v0 + k.v1) / 2);
+      return {
+        x,
+        y: this.level + k.belowM / 2,
+        z,
+        hx: (k.u1 - k.u0) / 2,
+        hy: k.belowM / 2,
+        hz: (k.v1 - k.v0) / 2,
+        rotationY: -DIVING_JETTY.angle,
+      };
+    });
+  }
+
   /** The id of the level you can stand on over (x, z), or null. */
   levelAt(x: number, z: number) {
     return this.standableAt(x, z)?.id ?? null;

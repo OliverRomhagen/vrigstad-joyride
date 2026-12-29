@@ -139,6 +139,35 @@ describe('DivingTower', () => {
   });
 });
 
+describe("DivingTower's boxes", () => {
+  it("stands the frame, the ladder and the space under the low platform as boxes on the planks, for Rapier's cars", () => {
+    const boxes = tower.boxes();
+    expect(boxes).toHaveLength(3);
+    for (const [u, v] of [
+      [5, 38.6], // the frame
+      [3.9, 38.3], // the ladder
+      [3.6, 37.4], // under the low platform
+    ]) {
+      const p = at(u, v),
+        // in a box: (x, z) turned back into its own axes, rotationY being -angle as Decks.boxes'
+        holds = boxes.some(b => {
+          const dx = p.x - b.x,
+            dz = p.z - b.z,
+            c = Math.cos(b.rotationY),
+            s = Math.sin(b.rotationY);
+          return (
+            Math.abs(dx * c - dz * s) < b.hx &&
+            Math.abs(dx * s + dz * c) < b.hz &&
+            b.y - b.hy < DECK &&
+            b.y + b.hy > DECK + 0.4
+          );
+        });
+      expect(holds, `${u}, ${v}`).toBe(true);
+    }
+    for (const b of boxes) expect(b.rotationY).toBe(-DIVING_JETTY.angle);
+  });
+});
+
 describe("DivingTower's ladders", () => {
   const [ladder, ...bathing] = tower.ladders;
   const spot = (i: number, l = ladder) => l.landings[i];
