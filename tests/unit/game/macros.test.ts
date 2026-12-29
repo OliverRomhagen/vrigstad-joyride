@@ -15,6 +15,7 @@ import { Pets, type PetsDeps } from '#game/pets';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { registerCanCommands, rollCans } from '#game/sim/cans';
 import { WeaponId } from '#game/sim/weapon-id';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
@@ -271,6 +272,7 @@ describe('built-in macros', () => {
         'hot-potato',
         'range',
         'police-chase',
+        'simma',
         'tallasen',
         'waypoint',
       ]),
@@ -295,6 +297,7 @@ describe('built-in macros', () => {
       {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
         tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
+        slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
         rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand, with lab rc on
@@ -304,6 +307,8 @@ describe('built-in macros', () => {
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
       },
     );
+    // the day's cans on an empty village, for the pant mode's `cans here`
+    registerCanCommands(commands, rollCans(0), { x: 0, z: 0 });
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests
     // (cars.test.ts, actions.test.ts), and the model a built-in parks has to be one of the game's vehicles
     commands.register(

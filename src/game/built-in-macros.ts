@@ -50,11 +50,11 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
     showcase: true,
   },
-  // a drop of each kind lying in front of you at Torget, as someone you knock out leaves them, and your health down so
-  // the ostkaka heals: walk over each (#30)
+  // a drop of each kind lying in front of you at Torget, as someone you knock out leaves them, and your health two
+  // hearts down (a heart is 20), which the ostkaka's 40 gives back in full: walk over each (#30)
   {
     name: 'pickups',
-    lines: 'go torget; health 50; drop ostkaka; drop money 60; drop pickadoll; drop guldartpuffra',
+    lines: 'go torget; health 60; drop ostkaka; drop money 60; drop pickadoll; drop guldartpuffra',
     help: 'an ostkaka, money, a gun and a legendary gun dropped in front of you at Torget: walk over them to take them',
     showcase: true,
   },
@@ -64,6 +64,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'hagabanan',
     lines: 'go hagabanan; car husqvarna-250cr; enter; go hagabanan',
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
+    showcase: true,
+  },
+  // on the grass by Slättsjön's south shore at midday, facing the lake: a few metres out it is deep enough to swim (#92)
+  {
+    name: 'simma',
+    lines: 'time noon; time hold; go slattsjon',
+    help: 'by Slättsjön at midday: walk into the lake until it gets deep, swim, and turn back before you tire',
     showcase: true,
   },
   // the cargo moped by Torget: go there first, so it is the car in reach that enter takes
@@ -114,6 +121,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'skroten',
     lines: 'time noon; time hold; go skroten',
     help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
+    showcase: true,
+  },
+  // noon, when Hemköp is open every day of the week; a handful of cans round Torget, and the waypoint on the pantmaskin
+  // by Hemköp's door, across the street
+  {
+    name: 'pant',
+    lines: 'time noon; go torget; cans here; waypoint 24.6 66.4',
+    help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },
   // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance

@@ -18,6 +18,7 @@ function setUp(rnd = always) {
   const said: string[] = [],
     owned = new Map<string, GunBuild | undefined>(), // the builds of the guns you have, lent or your own, by weapon
     lent = new Set<string>(), // those of them only lent you
+    benched = new Map<string, GunBuild>(), // a bench build kept for a gun you don't hold, as Pickadoll's fitted keeps it
     armed: { n: Npc | null; gun: WeaponId } = { n: null, gun: WeaponId.HAGELBOSSA },
     bag = { ostkaka: 0, max: 2 },
     round = { running: false, hearts: 0 };
@@ -36,7 +37,7 @@ function setUp(rnd = always) {
       return true;
     },
     yourGunKey: (w: string) => (owned.has(w) ? gunKeyOf(w, owned.get(w)) : null),
-    yourBuild: (w: string) => owned.get(w),
+    yourBuild: (w: string) => owned.get(w) ?? benched.get(w),
     fitGun: (w: string, build: GunBuild) => {
       if (!owned.has(w)) return false;
       owned.set(w, build);
@@ -48,7 +49,7 @@ function setUp(rnd = always) {
     },
     gunOf: (n: Npc) => (n === armed.n ? armed.gun : null),
     giveWeapon: (item: string) => {
-      owned.set(item, GUN_BUILDS[item as WeaponId]);
+      owned.set(item, benched.get(item) ?? GUN_BUILDS[item as WeaponId]);
     },
     roomForOstkaka: () => bag.ostkaka < bag.max,
     bagOstkaka: () => bag.ostkaka++,
@@ -61,7 +62,7 @@ function setUp(rnd = always) {
     g.player.z = z;
     drops.step(1 / 60);
   };
-  return { g, drops, said, owned, lent, bag, round, armed, walkTo };
+  return { g, drops, said, owned, lent, benched, bag, round, armed, walkTo };
 }
 
 describe('Drops: who drops what', () => {
@@ -265,6 +266,46 @@ describe('Drops: walking over them', () => {
     walkTo(0, 0);
     expect(drops.list).toHaveLength(0);
     expect(owned.get(WeaponId.PICKADOLL)).toBe(gilded);
+  });
+
+  describe('a bench build of yours that the drop would replace', () => {
+    // made at the gun bench on a gun you were lent: the default Hagelbössa with gold leaf
+    const bench = { ...(GUN_BUILDS[WeaponId.HAGELBOSSA] as GunBuild), gold: true };
+    const benchKey = gunKeyOf(WeaponId.HAGELBOSSA, bench);
+
+    it('lays it where the drop lay, kept, when you walk over the default of a gun you don’t hold', () => {
+      const { drops, owned, benched, said, walkTo } = setUp();
+      benched.set(WeaponId.HAGELBOSSA, bench); // the loan went back, the build stayed
+      drops.list.push({ ...weaponDrop(WeaponId.HAGELBOSSA), x: 0, y: 0, z: 0, ageS: 0, isKept: false });
+      walkTo(0, 0);
+      expect(owned.get(WeaponId.HAGELBOSSA)).toBe(GUN_BUILDS[WeaponId.HAGELBOSSA]); // as it was dropped
+      expect(drops.list).toHaveLength(1);
+      expect(drops.list[0]).toMatchObject({ gunKey: benchKey, build: bench, isKept: true, x: 0, z: 0 });
+      expect(said).toHaveLength(1);
+      expect(drops.swapInteraction.offer()).toMatchObject({ run: 'swap-gun' }); // and E swaps back to it
+      drops.swapGun();
+      expect(owned.get(WeaponId.HAGELBOSSA)).toBe(bench);
+    });
+
+    it('lays it too while the gun is still on loan', () => {
+      const { drops, owned, lent, walkTo } = setUp();
+      owned.set(WeaponId.HAGELBOSSA, bench);
+      lent.add(WeaponId.HAGELBOSSA);
+      drops.list.push({ ...weaponDrop(WeaponId.HAGELBOSSA), x: 0, y: 0, z: 0, ageS: 0, isKept: false });
+      walkTo(0, 0);
+      expect(lent.size).toBe(0);
+      expect(owned.get(WeaponId.HAGELBOSSA)).toBe(GUN_BUILDS[WeaponId.HAGELBOSSA]);
+      expect(drops.list).toEqual([expect.objectContaining({ gunKey: benchKey, isKept: true })]);
+    });
+
+    it('lays nothing when the build you had was the default', () => {
+      const { drops, owned, walkTo } = setUp();
+      const gilded = { ...(GUN_BUILDS[WeaponId.HAGELBOSSA] as GunBuild), gold: true };
+      drops.list.push({ ...weaponDrop(WeaponId.HAGELBOSSA, gilded), x: 0, y: 0, z: 0, ageS: 0, isKept: false });
+      walkTo(0, 0);
+      expect(owned.get(WeaponId.HAGELBOSSA)).toBe(gilded);
+      expect(drops.list).toHaveLength(0);
+    });
   });
 
   describe('a gun you’re only lent', () => {

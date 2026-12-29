@@ -499,7 +499,16 @@ kbd {
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  CAN_GLIMMER,
+  CAN_SHOWN_SCALE,
+  CanPose,
+  canMesh,
+  PantFace,
+  pantMachineMesh,
+} from '/src/game/render/can-meshes.ts';
 import { bassBoxGunnerSpot, bassBoxTurret } from '/src/game/render/car-parts/bass-box.ts';
+import { Glimmers } from '/src/game/render/glimmer.ts';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
 import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
@@ -597,9 +606,53 @@ const CONTEXT_CARS = [
   ...VEHICLES.map(v => ({ id: v.id, name: v.name })),
   { id: TRACTOR, name: VEHICLE_SPECS.traktor.name },
 ];
-const PROP_IDS = Object.keys(FURNITURE_MODELS);
-const propName = id => id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
+// a lying can and its glimmer (src/game/render/glimmer.ts) on the page's clock; the glimmer hangs on the tick's empty
+// child, so the camera is fitted to the can alone
+function glimmering(can) {
+  const g = new THREE.Group(),
+    tick = new THREE.Object3D();
+  const glimmers = new Glimmers({
+    parent: tick,
+    doc: document,
+    style: { ...CAN_GLIMMER, meanGapS: 1.6, sizeM: CAN_GLIMMER.sizeM / CAN_SHOWN_SCALE, dayOnly: false },
+    capacity: 1,
+    seed: 1,
+    calm: () => calm,
+    sunUp: () => true,
+  });
+  glimmers.place([0, 0.09, 0], [0], 1, 0);
+  tick.userData[TICK_EFFECTS] = t => glimmers.draw(t, camera.quaternion);
+  g.add(can, tick);
+  g.userData.owned = [glimmers]; // its own, made for this showing: freed with it, though the can's parts are shared
+  return g;
+}
+// the pant feature's models (src/game/render/can-meshes.ts): the Smålands Pilsner can three ways, and Hemköp's pantmaskin
+const PANT_PROPS = {
+  'tomburk-standing': { name: 'Tomburk, standing', make: () => canMesh(CanPose.STANDING) },
+  // with its glimmer, shrunk with the can to life-size and flashing every second or two, to look at
+  'tomburk-lying': { name: 'Tomburk, lying', make: () => glimmering(canMesh(CanPose.LYING, 0.4)) },
+  'tomburk-crushed': { name: 'Tomburk, crushed', make: () => canMesh(CanPose.CRUSHED, -0.3) },
+  pantmaskin: {
+    name: 'Pantmaskin',
+    make: () => {
+      const face = new PantFace(document);
+      face.show('12');
+      return pantMachineMesh(face);
+    },
+  },
+};
+const PROP_IDS = [...Object.keys(FURNITURE_MODELS), ...Object.keys(PANT_PROPS)];
+const propName = id => PANT_PROPS[id]?.name ?? id[0].toUpperCase() + id.slice(1).replaceAll('-', ' ');
 function prop(id) {
+  if (PANT_PROPS[id]) {
+    const g = new THREE.Group(),
+      made = PANT_PROPS[id].make();
+    g.add(made);
+    // the cans share one geometry and label for the page's life (can-meshes.ts): release() leaves them be, and frees
+    // only what was made for this showing, the lying can's glimmer
+    if (id.startsWith('tomburk')) Object.assign(g.userData, { shared: true, owned: made.userData.owned ?? [] });
+    return g;
+  }
   // as the game draws street furniture: a vertex-coloured Lambert body, and the lamp glass apart
   const model = FURNITURE_MODELS[id](),
     g = new THREE.Group();
@@ -832,8 +885,9 @@ const LIBRARY = [
     id: `prop:${id}`,
     name: propName(id),
     category: Category.PROPS,
-    family: propName(id.split('-')[0]),
-    status: Status.IN_GAME,
+    family: PANT_PROPS[id] ? 'Pant' : propName(id.split('-')[0]),
+    status: PANT_PROPS[id] ? Status.DRAFT : Status.IN_GAME,
+    ...(PANT_PROPS[id] ? { source: 'src/game/render/can-meshes.ts' } : {}),
   })),
   // what someone you knock out drops, floating in its glow as the game draws it (src/game/render/drop-props.ts)
   ...Object.entries(DROP_DRAFTS).map(([id, d]) => ({

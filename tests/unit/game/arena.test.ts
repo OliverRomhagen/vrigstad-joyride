@@ -14,11 +14,12 @@ import { Tunables } from '#game/sim/tunables';
 
 // an arena on a village of stand-ins: two cars in traffic and one parked, a crowd that holds what it is given, and a log of
 // what the arena asked of the rest of the game
-// `built`: weapons the player rebuilt at the gun bench, which the loan hands out as built
+// `built`: weapons the player rebuilt at the gun bench, which the loan hands out as built; `lendsShovel`: false for a rack
+// without the shovel
 function setup({
   stars = 0,
   inRoom = false,
-  melee = true,
+  lendsShovel = true,
   screenBusy = false,
   built = {} as Record<string, Weapon>,
   bodySizeK = 1,
@@ -36,10 +37,11 @@ function setup({
     log: string[] = [],
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
-    game = { started: true, titleCardT: 0, inCar: false };
+    game = { started: true, titleCardT: 0, inCar: false },
+    drops = { cleared: 0 }; // how often the arena took away what lies on the ground (Drops.clear)
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
-    clearDrops: () => {},
+    clearDrops: () => drops.cleared++,
     commands,
     crowd: {
       addFighter: (x, z, h, look, fighter) => {
@@ -85,7 +87,7 @@ function setup({
         log.push('put back');
         lent.clear();
       },
-      canLend: item => item !== 'shovel' || melee,
+      canLend: item => item !== 'shovel' || lendsShovel,
       rowOf: item => built[item] ?? WEAPONS.find(w => w.id === item),
       has: item => lent.has(item),
       lent: item => lent.has(item),
@@ -111,6 +113,7 @@ function setup({
     lent,
     opened,
     game,
+    drops,
   };
 }
 
@@ -639,7 +642,7 @@ describe('arena', () => {
   });
 
   it("leaves the shovel out of a stage's arsenal while it can't be lent", () => {
-    const { commands, log } = setup({ melee: false });
+    const { commands, log } = setup({ lendsShovel: false });
     commands.execute('arena stage squad');
     expect(log.at(-1)).toBe('lend pickadoll granat');
   });
@@ -783,7 +786,7 @@ describe('arena', () => {
   });
 
   it('opens the setup screen in the free arena, holding the last picks, and its Start lays out what was picked', () => {
-    const { arena, commands, opened, people, log } = setup({ melee: false });
+    const { arena, commands, opened, people, log } = setup({ lendsShovel: false });
     expect(commands.execute('arena setup')).toMatchObject({ ok: true });
     expect(arena.on).toBe(true); // the free arena under the screen
     const first = opened[0]!;
@@ -791,13 +794,13 @@ describe('arena', () => {
     // the loadout is what the screen is most about: drawn first, big, and the rest under 'The fight'
     expect(splitFields(first.setup).hero?.id).toBe('kit');
     expect(first.setup.compactLabel).toBe('The fight');
-    // one of each, in slots: no shovel without lab melee, so fists
+    // one of each, in slots: a rack with no shovel here, so fists
     expect(first.values.kit).toEqual({ main: '-', sidearm: 'pickadoll', melee: '-', thrown: 'granat' });
     const kit = first.setup.fields.find(f => f.id === 'kit')!;
     expect('slots' in kit && kit.slots.map(s => s.options.map(o => o.id))).toEqual([
       ['hagelbossa', 'luftgevar', 'algstudsare', 'minigun'], // two-handed: the main gun
       ['artpuffra', 'pickadoll', 'kpisten'],
-      [], // the shovel, only with lab melee
+      [], // no shovel on this rack
       ['granat', 'fotanglar'],
     ]);
     const line = setupLine(first.setup, { ...first.values, squad: 'armed', level: { aim: 1, rate: 1, health: 2 } });
@@ -820,15 +823,11 @@ describe('arena', () => {
         expect(o.id).toMatch(/^[^\s,]+$/);
   });
 
-  it("gives the loadout's items their numbers and traits, and bare hands the shove's where the melee lab swings", () => {
-    const kitOf = (melee: boolean) => {
-      const { commands, opened } = setup({ melee });
-      commands.execute('arena setup');
-      const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
-      if (!('slots' in kit)) throw new Error('the kit is slots');
-      return kit;
-    };
-    const kit = kitOf(true);
+  it("gives the loadout's items their numbers and traits, and bare hands the shove's", () => {
+    const { commands, opened } = setup();
+    commands.execute('arena setup');
+    const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
+    if (!('slots' in kit)) throw new Error('the kit is slots');
     const option = (id: string) => kit.slots.flatMap(s => s.options).find(o => o.id === id)!;
     const minigun = option('minigun');
     expect(minigun.traits).toEqual(expect.arrayContaining(['Auto', 'Two hands']));
@@ -841,8 +840,6 @@ describe('arena', () => {
     const melee = kit.slots.find(s => s.id === 'melee')!;
     expect(option('shovel').stats!.map(s => s.label)).toEqual(['Reach', 'Swing', 'Arc']);
     expect(melee.emptyStats!.map(s => s.text)).toEqual(['1.3 m', '0.30 s', '110°']); // the shove's
-    // without the melee lab, bare hands do nothing in the arena
-    expect(kitOf(false).slots.find(s => s.id === 'melee')!.emptyStats).toBeUndefined();
     // a pea gun's pellets are the drops its one shot rains into, as the gun bench counts them
     const peas = WEAPONS.find(w => w.id === 'artpuffra')!;
     expect(peas.scatterInto).toBeGreaterThan(1);
@@ -865,7 +862,7 @@ describe('arena', () => {
   });
 
   it("previews the picks: the course and squad on a map from your end, and each at the level's numbers", () => {
-    const { commands, opened } = setup({ melee: false });
+    const { commands, opened } = setup();
     commands.execute('arena setup');
     const { setup: arenaSetup } = opened[0]!;
     const armed = arenaSetup.preview!({ course: 'cover', squad: 'armed', level: { aim: 1, rate: 1, health: 1 } });
@@ -947,5 +944,52 @@ describe('arena', () => {
     arena.downYou();
     commands.execute('arena again');
     expect(log.at(-1)).toBe(`lend ${[...ARENA_STAGES.challenge.arsenal, 'minigun'].join(' ')}`);
+  });
+
+  describe('what the Halmgubbar drop', () => {
+    it('gives back a lost heart for an ostkaka only while a round runs, never past five', () => {
+      const { arena, commands, health, player } = setup();
+      expect(arena.heartBack()).toBe(false); // no arena: it only heals
+      commands.execute('arena challenge');
+      commands.execute('spawn halmgubbe');
+      expect(arena.heartBack()).toBe(false); // waiting at the rack, not running
+      player.z += 2; // a step forward sets it off
+      arena.step(1 / 60);
+      expect(arena.challenge).toBe('running');
+      expect(arena.heartBack()).toBe(false); // no heart lost yet
+      health.hp = 45; // down to the third heart
+      arena.step(1 / 60);
+      expect(arena.heartBack()).toBe(true);
+      expect(health.hp).toBe(65);
+      health.hp = 90; // healing on its own stops at the top of the fourth heart, the one given back
+      arena.step(1 / 60);
+      expect(health.hp).toBe(80);
+      expect(arena.heartBack()).toBe(true);
+      expect(health.hp).toBe(100);
+      expect(arena.heartBack()).toBe(false); // all five: no more
+      expect(health.hp).toBe(100);
+    });
+
+    it('names the gun a Halmgubbe holds, and none for one who holds none or anyone else', () => {
+      const { arena, commands, people } = setup();
+      commands.execute('arena');
+      commands.execute('spawn halmgubbe');
+      commands.execute('spawn halmgubbe 0 100 0.5'); // an accuracy: he shoots, with the gun left out
+      expect(arena.gunOf(people[0]!)).toBeNull(); // no accuracy: he doesn't shoot, so he holds no gun
+      expect(arena.gunOf(people[1]!)).toBe('pickadoll');
+      expect(arena.gunOf({ x: 0, z: 0, h: 0 } as Npc)).toBeNull();
+    });
+
+    it('takes away what lies on the ground when it lays the grounds anew, begins a round, or ends', () => {
+      const { arena, commands, drops, health } = setup();
+      commands.execute('arena challenge');
+      expect(drops.cleared).toBe(2); // the grounds cleared, then the round begun
+      health.hp = 0;
+      arena.downYou();
+      commands.execute('arena again');
+      expect(drops.cleared).toBe(4); // the same again, for the round's course laid anew
+      commands.execute('arena off');
+      expect(drops.cleared).toBe(5); // and what they dropped goes with them
+    });
   });
 });
