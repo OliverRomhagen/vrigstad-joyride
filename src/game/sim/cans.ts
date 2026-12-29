@@ -70,6 +70,8 @@ export interface CanField {
   lyingBySpot: boolean[];
   /** by spot: the can there is crushed flat, which only changes how it looks */
   crushedBySpot: boolean[];
+  /** raised whenever a can is taken or laid or the day turns, so what draws the cans knows to lay them again */
+  version: number;
 }
 
 /** The day a clock is on, as one number for the roll: the real date's, or 0 for the game's own day, which has no date. */
@@ -88,13 +90,15 @@ export function rollCans(day: number): CanField {
     crushedBySpot = CAN_SPOTS.map(() => false);
   for (const i of order.slice(0, CANS_A_DAY)) lyingBySpot[i] = true;
   for (let i = 0; i < CAN_SPOTS.length; i++) crushedBySpot[i] = rnd() < CRUSHED_SHARE;
-  return { day, lyingBySpot, crushedBySpot };
+  return { day, lyingBySpot, crushedBySpot, version: 0 };
 }
 
 /** Rolls the field again on a new day, the taken cans back with the rest; returns whether it did. */
 export function keepDay(field: CanField, day: number): boolean {
   if (field.day === day) return false;
+  const { version } = field;
   Object.assign(field, rollCans(day));
+  field.version = version + 1;
   return true;
 }
 
@@ -118,6 +122,7 @@ export function canNear(field: CanField, x: number, z: number, reachM = CAN_REAC
 export function takeCan(field: CanField, spot: number): boolean {
   if (!field.lyingBySpot[spot]) return false;
   field.lyingBySpot[spot] = false;
+  field.version++;
   return true;
 }
 
@@ -139,9 +144,12 @@ export const CanPickup = {
 } as const;
 export type CanPickup = (typeof CanPickup)[keyof typeof CanPickup];
 
+// what pickUpCan returns, one for the page: it's asked every step
+const _pickup: { result: CanPickup; spot: number } = { result: CanPickup.NONE, spot: -1 };
+
 /**
  * Walking at (x, z): a can in reach goes into your bag, unless the bag is full of them, and then it stays lying. Returns
- * what happened and the spot it was at (-1 with none).
+ * what happened and the spot it was at (-1 with none), in an object it reuses: read it before the next call.
  */
 export function pickUpCan(
   field: CanField,
@@ -151,11 +159,15 @@ export function pickUpCan(
   z: number,
 ): { result: CanPickup; spot: number } {
   const spot = canNear(field, x, z);
-  if (spot < 0) return { result: CanPickup.NONE, spot };
-  if (roomFor(items, inv, TOMBURK.id) < 1) return { result: CanPickup.FULL, spot };
-  takeCan(field, spot);
-  give(items, inv, TOMBURK.id);
-  return { result: CanPickup.TAKEN, spot };
+  _pickup.spot = spot;
+  if (spot < 0) _pickup.result = CanPickup.NONE;
+  else if (roomFor(items, inv, TOMBURK.id) < 1) _pickup.result = CanPickup.FULL;
+  else {
+    takeCan(field, spot);
+    give(items, inv, TOMBURK.id);
+    _pickup.result = CanPickup.TAKEN;
+  }
+  return _pickup;
 }
 
 /** Lays a can at every spot within `radiusM` of (x, z) that has none, for a mode or a test; returns how many it laid. */
@@ -167,6 +179,7 @@ export function layCansNear(field: CanField, x: number, z: number, radiusM: numb
     field.lyingBySpot[i] = true;
     laid++;
   }
+  if (laid) field.version++;
   return laid;
 }
 

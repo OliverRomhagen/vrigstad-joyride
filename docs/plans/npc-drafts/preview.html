@@ -617,6 +617,8 @@ function prop(id) {
   if (PANT_PROPS[id]) {
     const g = new THREE.Group();
     g.add(PANT_PROPS[id].make());
+    // the cans share one geometry and label for the page's life (can-meshes.ts): release() leaves them be
+    if (id.startsWith('tomburk')) g.userData.shared = true;
     return g;
   }
   // as the game draws street furniture: a vertex-coloured Lambert body, and the lamp glass apart

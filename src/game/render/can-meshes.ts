@@ -4,7 +4,7 @@
 // that shows how many cans it has counted. Rendering only.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { type CanField, type CanSpot, cansLying } from '#game/sim/cans';
+import type { CanField, CanSpot } from '#game/sim/cans';
 import { PANTMASKIN } from '#world/landmarks';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
@@ -31,11 +31,14 @@ const CAN_PROFILE: readonly (readonly [number, number])[] = [
 // where the label's print starts and ends up the can's side, as shares of its height: below and above it the can is bare metal
 const PRINT_FROM = 0.009 / CAN_H_M,
   PRINT_TO = 0.104 / CAN_H_M;
-// the folds are softer than a box's: only the rim, the shoulder and the foot get a line, not each of the 14 sides
+// the folds are softer than a box's: at 40° only the foot's edge and the rim's top get a line, not each of the 14 sides
+// nor the shoulder, which reads by its shading
 const CAN_CREASE_DEG = 40;
 
-const LABEL_W = 512,
-  LABEL_H = 256;
+const LABEL_W = 256,
+  LABEL_H = 128;
+// the label's pixel sizes were drawn at 512 wide: scaled with it
+const PX = LABEL_W / 512;
 // the label's colours (sRGB, as the canvas paints them)
 const LABEL = {
   NIGHT: '#0b2350', // the deep blue at the top
@@ -141,9 +144,9 @@ function forest(g: CanvasRenderingContext2D, horizon: number, bottom: number) {
     g.fillRect(cx - w / 2, y - h, w, h);
     g.fillStyle = LABEL.SPRUCE;
     g.beginPath();
-    g.moveTo(cx - w / 2 - 2, y - h);
+    g.moveTo(cx - w / 2 - 2 * PX, y - h);
     g.lineTo(cx, y - h - deep * 0.16);
-    g.lineTo(cx + w / 2 + 2, y - h);
+    g.lineTo(cx + w / 2 + 2 * PX, y - h);
     g.closePath();
     g.fill();
     g.fillStyle = LABEL.WHITE;
@@ -152,24 +155,27 @@ function forest(g: CanvasRenderingContext2D, horizon: number, bottom: number) {
   }
   // the gärdsgård along the bottom: slanted rails between upright pairs of posts, pale against the dark
   g.strokeStyle = '#b9a98a';
-  g.lineWidth = 2;
+  g.lineWidth = 2 * PX;
   const fenceY = bottom - deep * 0.06,
-    rail = deep * 0.13;
-  for (let x = -8; x < LABEL_W + 8; x += 9) {
+    rail = deep * 0.13,
+    step = 9 * PX;
+  for (let x = -step; x < LABEL_W + step; x += step) {
     g.beginPath();
     g.moveTo(x, fenceY);
-    g.lineTo(x + 9, fenceY - rail);
+    g.lineTo(x + step, fenceY - rail);
     g.stroke();
   }
-  g.lineWidth = 1.5;
-  for (let x = 0; x < LABEL_W; x += 27) {
+  g.lineWidth = 1.5 * PX;
+  for (let x = 0; x < LABEL_W; x += step * 3) {
     g.beginPath();
-    g.moveTo(x, fenceY + 2);
-    g.lineTo(x, fenceY - rail - 3);
+    g.moveTo(x, fenceY + 2 * PX);
+    g.lineTo(x, fenceY - rail - 3 * PX);
     g.stroke();
   }
 }
 
+// made once for the page's life and shared by every can, the workbench's too: whatever frees a can's mesh one day must
+// leave these be
 let canMade: { geo: THREE.BufferGeometry; mat: THREE.MeshLambertMaterial } | null = null;
 
 /** The can's geometry, standing on its foot, and its label material: one of each for every can there is. */
@@ -209,6 +215,7 @@ export function canMesh(pose: CanPose, h = 0, doc: Document = document): THREE.O
   if (pose === CanPose.STANDING) return mesh;
   canMatrix(pose, 0, 0, 0, h, mesh.matrix);
   mesh.matrixAutoUpdate = false;
+  mesh.matrixWorldNeedsUpdate = true;
   return mesh;
 }
 
@@ -264,7 +271,8 @@ const FACE_W = 256,
   FACE_H = 190;
 
 const MACHINE_PARTS: BoxPart[] = [
-  [PANT_MACHINE.w, PANT_MACHINE.h - 0.08, PANT_MACHINE.d, 0, 0.08 + (PANT_MACHINE.h - 0.08) / 2, 0, MACHINE.SHELL],
+  // the shell stops under the hood, whose top is the machine's: two tops at one height would fight over the pixels
+  [PANT_MACHINE.w, PANT_MACHINE.h - 0.12, PANT_MACHINE.d, 0, 0.08 + (PANT_MACHINE.h - 0.12) / 2, 0, MACHINE.SHELL],
   [PANT_MACHINE.w - 0.04, 0.08, PANT_MACHINE.d - 0.06, 0, 0.04, 0, MACHINE.PLINTH],
   // the front panel, a little proud of the shell, and the hood over it
   [PANT_MACHINE.w - 0.12, 1.32, 0.03, 0, 1.12, PANT_MACHINE.d / 2 + 0.015, MACHINE.FRONT],
@@ -325,9 +333,10 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
   const rim = new THREE.CylinderGeometry(HOLE_R_M + 0.03, HOLE_R_M + 0.03, 0.04, 16)
       .rotateX(Math.PI / 2)
       .translate(0, HOLE_Y_M, PANT_MACHINE.d / 2 + 0.03),
-    hole = new THREE.CylinderGeometry(HOLE_R_M, HOLE_R_M, 0.04, 16)
+    // a thin dark disc on the rim's face, its front 2 mm proud of it
+    hole = new THREE.CylinderGeometry(HOLE_R_M, HOLE_R_M, 0.004, 16)
       .rotateX(Math.PI / 2)
-      .translate(0, HOLE_Y_M, PANT_MACHINE.d / 2 + 0.042);
+      .translate(0, HOLE_Y_M, PANT_MACHINE.d / 2 + 0.05);
   const geo = mergeGeo([...MACHINE_PARTS.map(boxPart), [rim, MACHINE.HOLE_RIM], [hole, MACHINE.HOLE]]);
   bakeInkEdges(geo, INK_CREASE_DEG);
   const body = new THREE.Mesh(geo, paintMat);
@@ -338,8 +347,10 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
     new THREE.MeshLambertMaterial({ map: face.texture }),
   );
   facePlane.position.set(0, FACE.y, PANT_MACHINE.d / 2 + 0.032);
+  facePlane.receiveShadow = true; // or the sign would glow in the house's shade
+  // the boxes inked as the props are; the face is printed on the panel, with no line round it
+  body.userData[INK_FLAG] = true;
   group.add(body, facePlane);
-  group.userData[INK_FLAG] = true;
   return group;
 }
 
@@ -348,19 +359,23 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
  * how much bigger than life a can lies in the village: at 12 cm it was a few pixels from a step away, and a player has to
  * spot one from 10 to 15 m. The workbench shows it life-size
  */
-const CAN_SHOWN_SCALE = 1.6;
+const CAN_SHOWN_SCALE = 2.8;
 // the glint: a small four-pointed sparkle over each can, as sun off its metal, flashing now and then; a hint, not the
 // pickups' glow, which is for drops worth chasing
 const GLINT = {
-  SIZE_M: 0.32, // across, at the can
+  SIZE_M: 0.5, // across, at the can
   LIFT_M: 0.06, // above the can's top, so it isn't buried in it
-  REST: 0.22, // its brightness between flashes, and all the time for someone who asked for less motion
+  REST: 0.35, // its brightness between flashes, and all the time for someone who asked for less motion
   CALM: 0.4, // held steady with less motion asked for: a little brighter, as it never flashes
   FLASH_HZ: 0.33, // about one flash every 3 s
   SHARPNESS: 10, // how short a flash is: a power of the sine's crest
 } as const;
 const GLINT_TEXELS = 64;
-const _m = new THREE.Matrix4();
+const _m = new THREE.Matrix4(),
+  _glintPos = new THREE.Vector3(),
+  _glintScale = new THREE.Vector3(),
+  _glintColour = new THREE.Color(),
+  _white = new THREE.Color(); // white, as an empty colour starts
 
 // the sparkle: a soft dot with four thin rays, white on black, added onto what's behind it
 function glintTexture(doc: Document): THREE.CanvasTexture {
@@ -396,13 +411,13 @@ function glintTexture(doc: Document): THREE.CanvasTexture {
  */
 export class CanProps {
   private readonly mesh: THREE.InstancedMesh;
-  private readonly glints: THREE.Points;
-  private readonly glintColours: THREE.BufferAttribute;
+  private readonly glints: THREE.InstancedMesh;
   private readonly spots: readonly CanSpot[];
   private readonly groundBySpot: number[];
-  // by drawn glint, the spot it is over, so each flashes at its own moment
+  // by drawn can, the spot it lies at and where its glint hangs, so each flashes at its own moment
   private readonly spotByGlint: Int16Array;
-  private drawnKey = -1;
+  private readonly glintAt: Float32Array;
+  private drawnVersion = -1;
 
   constructor(
     scene: THREE.Scene,
@@ -414,54 +429,58 @@ export class CanProps {
     this.spots = spots;
     this.groundBySpot = spots.map(s => groundAt(s.x, s.z));
     this.spotByGlint = new Int16Array(spots.length);
+    this.glintAt = new Float32Array(spots.length * 3);
     this.mesh = new THREE.InstancedMesh(geo, mat, spots.length);
     this.mesh.count = 0;
-    this.mesh.castShadow = true;
-    this.mesh.frustumCulled = false; // spread over the whole village: its bounds would be the first can's
+    this.mesh.receiveShadow = true; // no shadow of its own: a few centimetres, under a shadow map's texel
+    // spread over the whole village: three works out an instanced mesh's bounds once, at its first cull, so cans laid
+    // after that would be culled by bounds that don't hold them
+    this.mesh.frustumCulled = false;
     this.mesh.userData[INK_FLAG] = true;
-    const glintGeo = new THREE.BufferGeometry();
-    glintGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(spots.length * 3), 3));
-    this.glintColours = new THREE.BufferAttribute(new Float32Array(spots.length * 3), 3);
-    glintGeo.setAttribute('color', this.glintColours);
-    glintGeo.setDrawRange(0, 0);
-    this.glints = new THREE.Points(
-      glintGeo,
-      new THREE.PointsMaterial({
-        size: GLINT.SIZE_M,
-        sizeAttenuation: true,
+    // the glints: a small square each, turned to the camera every frame, on both renderers (a point has no size on WebGPU)
+    this.glints = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(GLINT.SIZE_M, GLINT.SIZE_M),
+      new THREE.MeshBasicMaterial({
         map: glintTexture(doc),
-        vertexColors: true, // each glint's brightness, as added light
         transparent: true,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: THREE.AdditiveBlending, // light added onto what's behind it, so its black corners show nothing
         toneMapped: false,
         fog: true,
       }),
+      spots.length,
     );
+    this.glints.count = 0;
     this.glints.frustumCulled = false;
+    for (let i = 0; i < spots.length; i++) this.glints.setColorAt(i, _white);
     scene.add(this.mesh, this.glints);
   }
 
-  /** Each frame: the cans lying now, and their glints at `timeS` on the drawn clock, held steady when `calm`. */
-  draw(field: Readonly<CanField>, timeS: number, calm: boolean) {
-    const key = field.day * 64 + cansLying(field);
-    if (key !== this.drawnKey) this.lay(field, key);
-    const n = this.mesh.count,
-      colours = this.glintColours.array as Float32Array;
+  /**
+   * Each frame: the cans lying now, and their glints facing the camera (its world rotation), at `timeS` on the drawn
+   * clock, held steady when `calm`.
+   */
+  draw(field: Readonly<CanField>, timeS: number, calm: boolean, facing: THREE.Quaternion) {
+    if (field.version !== this.drawnVersion) this.lay(field);
+    const n = this.mesh.count;
     for (let k = 0; k < n; k++) {
       const spot = this.spotByGlint[k]!;
       // each can's flash comes at its own moment: its phase from its spot, without a random number
       const crest = Math.max(0, Math.sin((timeS * GLINT.FLASH_HZ + spot * 0.37) * Math.PI * 2));
       const v = calm ? GLINT.CALM : GLINT.REST + (1 - GLINT.REST) * crest ** GLINT.SHARPNESS;
-      colours[k * 3] = colours[k * 3 + 1] = colours[k * 3 + 2] = v;
+      _glintPos.fromArray(this.glintAt, k * 3);
+      _glintScale.setScalar(1);
+      _m.compose(_glintPos, facing, _glintScale);
+      this.glints.setMatrixAt(k, _m);
+      this.glints.setColorAt(k, _glintColour.setScalar(v));
     }
-    this.glintColours.needsUpdate = true;
+    this.glints.count = n;
+    this.glints.instanceMatrix.needsUpdate = true;
+    if (this.glints.instanceColor) this.glints.instanceColor.needsUpdate = true;
   }
 
-  private lay(field: Readonly<CanField>, key: number) {
-    this.drawnKey = key;
-    const position = this.glints.geometry.getAttribute('position') as THREE.BufferAttribute,
-      at = position.array as Float32Array;
+  private lay(field: Readonly<CanField>) {
+    this.drawnVersion = field.version;
     let n = 0;
     for (let i = 0; i < this.spots.length; i++) {
       if (!field.lyingBySpot[i]) continue;
@@ -470,15 +489,13 @@ export class CanProps {
         crushed = field.crushedBySpot[i];
       canMatrix(crushed ? CanPose.CRUSHED : CanPose.LYING, s.x, y, s.z, s.h, _m, CAN_SHOWN_SCALE);
       this.mesh.setMatrixAt(n, _m);
-      at[n * 3] = s.x;
-      at[n * 3 + 1] = y + 2 * CAN_R_M * CAN_SHOWN_SCALE * (crushed ? CRUSH_SQUASH : 1) + GLINT.LIFT_M;
-      at[n * 3 + 2] = s.z;
+      this.glintAt[n * 3] = s.x;
+      this.glintAt[n * 3 + 1] = y + 2 * CAN_R_M * CAN_SHOWN_SCALE * (crushed ? CRUSH_SQUASH : 1) + GLINT.LIFT_M;
+      this.glintAt[n * 3 + 2] = s.z;
       this.spotByGlint[n++] = i;
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
-    this.glints.geometry.setDrawRange(0, n);
-    position.needsUpdate = true;
   }
 }
 
