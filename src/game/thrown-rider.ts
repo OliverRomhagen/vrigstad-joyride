@@ -17,7 +17,7 @@ import {
 } from './sim/ragdoll';
 
 /** A crash this hard (closing speed, m/s) throws you off a two-wheeler: about 40 km/h into a wall, or a landing well past a jolt. */
-export const THROW_OFF_MS = 11;
+export const THROWN = { OFF_MS: 11 };
 const SEAT_M = 0.55; // the points start this far above the ground (m): on the saddle, not stood beside the bike
 // knockOver throws as a bumper takes a pedestrian's legs, so they tip back over the bonnet. Off a bike the feet catch on
 // the pegs and the head goes on: on top of its throw, the head gets this share of the speed more and the feet as much
@@ -38,7 +38,7 @@ export interface ThrownBike {
 }
 
 /** Whether a crash at `impact` m/s throws its rider off: only a two-wheeler, and only a hard one. */
-export const throwsRider = (c: { T: { twoWheel?: true } }, impact: number) => !!c.T.twoWheel && impact >= THROW_OFF_MS;
+export const throwsRider = (c: { T: { twoWheel?: true } }, impact: number) => !!c.T.twoWheel && impact >= THROWN.OFF_MS;
 
 /** You, thrown: the ragdoll while you fly and lie, and the points before its last step, which the drawing blends from. */
 export class ThrownRider {

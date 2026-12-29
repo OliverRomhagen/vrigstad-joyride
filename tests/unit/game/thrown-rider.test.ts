@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HEAD, L_FOOT, type RagdollWorld } from '#game/sim/ragdoll';
-import { THROW_OFF_MS, type ThrownBike, ThrownRider, throwsRider } from '#game/thrown-rider';
+import { THROWN, type ThrownBike, ThrownRider, throwsRider } from '#game/thrown-rider';
 import { makeRnd } from '#world/random';
 
 // Flat ground at y = 0 and no houses.
@@ -21,8 +21,8 @@ function untilUp(t: ThrownRider, p: { x: number; z: number; h: number }): number
 
 describe('throwsRider', () => {
   it('throws you off a two-wheeler in a hard crash only', () => {
-    expect(throwsRider({ T: BIKE }, THROW_OFF_MS)).toBe(true);
-    expect(throwsRider({ T: BIKE }, THROW_OFF_MS - 0.1)).toBe(false);
+    expect(throwsRider({ T: BIKE }, THROWN.OFF_MS)).toBe(true);
+    expect(throwsRider({ T: BIKE }, THROWN.OFF_MS - 0.1)).toBe(false);
   });
 
   it('never throws you out of a car', () => {
