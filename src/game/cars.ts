@@ -338,7 +338,7 @@ export interface TrafficCar extends Car, OnRoad {
  * The callbacks are function properties, not methods: the Fleet calls them detached, without `this`.
  */
 export interface FleetDeps {
-  roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear'>;
+  roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear' | 'segmentsAt'>;
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
   groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
   canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
@@ -669,12 +669,17 @@ export class Fleet {
   /** Whether (x, z) is on a road traffic drives, within half its width of its centre line. */
   private onCarriageway(x: number, z: number) {
     const { roads } = this.g;
-    let on = false;
-    roads.forEachSegmentNear(x, z, 0, (ax, az, bx, bz, ri) => {
-      const r = roads.lines[ri]!;
-      if (r.c <= RoadClass.STREET && segmentDistance(x, z, ax, az, bx, bz) < ROAD_W[r.c] / 2) on = true;
-    });
-    return on;
+    const list = roads.segmentsAt(x, z); // a plain loop: a visitor would be a new closure every frame
+    if (list)
+      for (let i = 0; i < list.length; i += 5) {
+        const r = roads.lines[list[i + 4]!]!;
+        if (
+          r.c <= RoadClass.STREET &&
+          segmentDistance(x, z, list[i]!, list[i + 1]!, list[i + 2]!, list[i + 3]!) < ROAD_W[r.c] / 2
+        )
+          return true;
+      }
+    return false;
   }
 
   updateTraffic(c: TrafficCar, dt: number) {
