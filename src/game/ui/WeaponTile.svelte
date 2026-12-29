@@ -8,13 +8,21 @@ import type { WeaponLook } from './weapon-hud.svelte';
 const { look }: { look: WeaponLook } = $props();
 </script>
 
+<!-- drawn at WEAPON_TILE_PX; a plate can show it smaller with --weapon-tile-size -->
 {#if look.picture}
-  <img class="tile" src={look.picture} alt="" width={WEAPON_TILE_PX} height={WEAPON_TILE_PX}>
+  <img
+    class="tile"
+    style:--tile-px="{WEAPON_TILE_PX}px"
+    src={look.picture}
+    alt=""
+    width={WEAPON_TILE_PX}
+    height={WEAPON_TILE_PX}
+    draggable="false"
+  >
 {:else}
   <span
     class="tile"
-    style:width="{WEAPON_TILE_PX}px"
-    style:height="{WEAPON_TILE_PX}px"
+    style:--tile-px="{WEAPON_TILE_PX}px"
     style:background={tileBackground(look.tile)}
     style:color={look.tile.mark}
     aria-hidden="true"
@@ -27,6 +35,8 @@ const { look }: { look: WeaponLook } = $props();
 /* the HUD plates' corners; the button under it takes every touch and click, so a press on the picture can't start
    dragging the image or open its menu, which would cancel the wheel's hold */
 .tile {
+  width: var(--weapon-tile-size, var(--tile-px));
+  height: var(--weapon-tile-size, var(--tile-px));
   pointer-events: none;
   -webkit-user-drag: none;
   display: inline-flex;

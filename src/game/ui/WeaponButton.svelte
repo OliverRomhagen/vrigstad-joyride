@@ -58,9 +58,17 @@ function stepWeapon(e: MouseEvent) {
 {/if}
 
 <style>
-/* the picture between the key and the name, a little into the plate's padding, so the plate grows less round it */
+/* the picture between the key and the name, into the plate's padding: with a mouse, smaller, so the plate is about as
+   tall as its neighbours; on a touch screen, whose plates are a finger tall, whole */
 .picture {
   display: inline-flex;
-  margin: -2px 6px -2px -4px;
+  margin: -4px 6px -4px 0;
+  --weapon-tile-size: 28px;
+}
+@media (pointer: coarse) {
+  .picture {
+    margin: -2px 6px -2px 0;
+    --weapon-tile-size: initial;
+  }
 }
 </style>
