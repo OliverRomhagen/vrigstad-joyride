@@ -33,6 +33,7 @@ const ROLL_RAD = THREE.MathUtils.degToRad(20); // and the muzzle tilts up, as a 
 // a pixel, so the camera then stands back as far as makes the pull a pixel, at least this far
 const CAMERA_M = 3;
 const INK_PULL_PX = 1; // the pull, in the picture's pixels
+const MAX_BACK_M = 40; // and no further back than this, well inside the ink's reach (INK_NEAR_M, 60 m)
 const DEPTH_ROOM_M = 0.1; // room before and behind the gun's nearest and farthest point
 const OUTLINE_STEPS = 16; // the gun's cut-out, drawn this many times round a circle, makes the sticker edge
 const FREE_AFTER_MS = 4000; // the renderer is given up this long after the last picture
@@ -218,6 +219,9 @@ export class WeaponIcons {
     const { renderer, toon, scene, camera, holder } = kit;
     holder.add(gun.model);
     holder.updateMatrixWorld(true);
+    // measured from CAMERA_M, wherever the last gun's picture left the camera standing
+    camera.position.copy(kit.eye).multiplyScalar(CAMERA_M);
+    camera.updateMatrixWorld();
     // the gun's outline as the camera sees it, from every point of its paint and glass, so the tile fits the gun itself
     // rather than its bounding sphere, which leaves a long gun small
     const box = new THREE.Box3();
@@ -234,7 +238,7 @@ export class WeaponIcons {
       cy = (box.min.y + box.max.y) / 2,
       // stood back along its view so the ink's pull is a pixel: what it sees across stays the same, and every point is
       // that much further off
-      backM = Math.max(0, (INK_PULL_PX * 2 * half) / px / INK_PULL - CAMERA_M);
+      backM = THREE.MathUtils.clamp((INK_PULL_PX * 2 * half) / px / INK_PULL - CAMERA_M, 0, MAX_BACK_M);
     camera.position.copy(kit.eye).multiplyScalar(CAMERA_M + backM);
     camera.updateMatrixWorld();
     Object.assign(camera, {
