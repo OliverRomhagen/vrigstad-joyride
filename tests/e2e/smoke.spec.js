@@ -1893,15 +1893,39 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Torget is thin at dawn: the crowd follows the hour (#1779)', async ({ page }) => {
+  test('Torget is thin at dawn: the crowd follows the hour (#1779), and E beside someone gets a line back in a bubble (#718)', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at 06:00 Torget's hours want about 13 people (crowd-hours.ts); a crowd that ignored the hour would fill to its cap of 42.
     // Start fills the crowd in one go, so the first count is the whole crowd, not one partway there
-    await page.goto('/play/?time=6&cycle=off&at=-8.9,30.1,0,0.3&outlines=off');
+    await page.goto('/play/?dev&time=6&cycle=off&at=-8.9,30.1,0,0.3&outlines=off');
     await pressStart(page);
     await expect.poll(async () => (await state(page)).pedestrians, { timeout: 60_000 }).toBeGreaterThanOrEqual(8);
     expect((await state(page)).pedestrians).toBeLessThanOrEqual(20);
+    // go person puts you a step from someone standing, facing them: E there talks to them, and their line shows over them.
+    // The prompt is checked and E pressed in one browser task, so nobody walks out of reach in between
+    await page.keyboard.press('Backquote');
+    await page.locator('#devcon input').fill('go person');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const prompt = document.getElementById('prompt').textContent;
+          if (prompt === 'ETalk')
+            for (const type of ['keydown', 'keyup'])
+              document.body.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', bubbles: true }));
+          return prompt;
+        }),
+      )
+      .toBe('ETalk');
+    await expect
+      .poll(async () => (await state(page)).sayings.some(s => /^pedestrian\.(chat|night)\./.test(s.line)))
+      .toBe(true);
+    await expect(page.locator('.speech-bubble.on').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 

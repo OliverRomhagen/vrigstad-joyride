@@ -9,6 +9,7 @@ import {
   MoverKind,
   RANGE_X,
   RANGE_Z,
+  rangeTargets,
   SLIDER_BOARD_M,
   SLIDER_HEIGHT_M,
   TARGET,
@@ -22,6 +23,11 @@ export interface HomingSpec {
   readonly coneRad: number;
   /** how far away it locks on (m) */
   readonly reachM: number;
+  /**
+   * how far away it locks on the range's boards and moving targets, where that is farther than reachM (m): with none,
+   * reachM holds for them too
+   */
+  readonly rangeReachM?: number;
   /** it flies this far straight before it turns, so it leaves the barrel where you aimed (m) */
   readonly armedM: number;
 }
@@ -31,13 +37,20 @@ const PERSON_UP_M = 1;
 /** and above a car's wheels (m) */
 const CAR_UP_M = 0.8;
 
-/** a range board's middle above the ground (m) */
+/** a 1 m range board's middle above the ground (m): what a board aims at that rangeTargets() doesn't list */
 const BOARD_UP_M = TARGET.heightM - TARGET.boardM / 2;
+/**
+ * how high a shot aims on each standing board, in rangeTargets()' order, as HomeWorld's boards are (m): its own middle.
+ * The boards past BOARD_GROWS_FROM_M are bigger and keep a 1 m board's bottom edge, so theirs is higher up
+ */
+const BOARD_UP_M_BY_BOARD = rangeTargets().map(t => t.heightM - t.boardM / 2);
 /** how high a shot aims on each moving target, in MOVING_TARGETS' order (m): the middle of the moose's body, a slider's board */
 const MOVER_UP_M = MOVING_TARGETS.map(m =>
   m.kind === MoverKind.MOOSE ? MOOSE.parts[0].y : SLIDER_HEIGHT_M - SLIDER_BOARD_M / 2,
 );
-/** how far from the range's middle a pea looks for its boards at all (m): past it, none is ever in reach */
+/** the boards a pea looks at away from the range: none, one list for every shot */
+const NO_BOARDS: readonly Home[] = [];
+/** how far from the range's middle a pea looks for its boards at all (m): enough for any shot fired in a round */
 const BOARDS_NEAR_M = 200;
 
 /** What a shot homes on: a person's, car's or board's own object, followed as it moves (how high up it aims is the shot's homeUpM). */
@@ -83,12 +96,12 @@ export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec, ownC
   if (flat < 1e-6) return;
   const turnM = Math.hypot(s.vx, s.vy, s.vz) / spec.turnRadS; // the turning circle's radius
   let bestOff = spec.coneRad;
-  const consider = (t: Home, upM: number) => {
+  const consider = (t: Home, upM: number, reachM = spec.reachM) => {
     if (t.down || t === ownCar) return;
     const dx = t.x - s.x,
       dz = t.z - s.z,
       d = Math.hypot(dx, dz);
-    if (d > spec.reachM || d < 1e-3) return;
+    if (d > reachM || d < 1e-3) return;
     // the angle between the way it flies and the way to the target, seen from above
     const off = Math.acos(Math.min(1, Math.max(-1, (dx * s.vx + dz * s.vz) / (d * flat))));
     // a chord of the turning circle at `off` from the start is 2·r·sin(off) long, after the stretch flown straight
@@ -101,10 +114,11 @@ export function lockHome(s: HomingShot, world: HomeWorld, spec: HomingSpec, ownC
   };
   for (const p of world.people) consider(p, PERSON_UP_M * p.scale);
   for (const c of world.cars) consider(c, CAR_UP_M);
-  if (Math.hypot(s.x - RANGE_X, s.z - RANGE_Z) < BOARDS_NEAR_M)
-    for (const b of world.boards ?? []) consider(b, BOARD_UP_M);
+  const boards = Math.hypot(s.x - RANGE_X, s.z - RANGE_Z) < BOARDS_NEAR_M ? (world.boards ?? NO_BOARDS) : NO_BOARDS;
+  const rangeReachM = Math.max(spec.reachM, spec.rangeReachM ?? 0);
+  for (let k = 0; k < boards.length; k++) consider(boards[k], BOARD_UP_M_BY_BOARD[k] ?? BOARD_UP_M, rangeReachM);
   const movers = world.movers ?? [];
-  for (let k = 0; k < movers.length; k++) consider(movers[k], MOVER_UP_M[k] ?? BOARD_UP_M);
+  for (let k = 0; k < movers.length; k++) consider(movers[k], MOVER_UP_M[k] ?? BOARD_UP_M, rangeReachM);
 }
 
 /**

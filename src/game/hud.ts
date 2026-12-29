@@ -123,13 +123,23 @@ export class Hud {
   /**
    * For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). Its
    * own region, so it never cancels a toast written in the same frame, as when a range round ends and gives the shovel back.
+   * A line someone says (#213) comes as `quote`: who says it, in the page's English, then the line in its own language,
+   * so a screen reader reads Swedish with a Swedish voice.
    */
-  say(msg: string) {
+  say(msg: string, quote?: { readonly who: string; readonly lang: string }) {
     const said = this.g.$('hud-said');
     said.textContent = '';
     const n = ++this.spokenN;
     requestAnimationFrame(() => {
-      if (n === this.spokenN) said.textContent = msg;
+      if (n !== this.spokenN) return;
+      if (!quote) {
+        said.textContent = msg;
+        return;
+      }
+      const line = said.ownerDocument.createElement('span');
+      line.lang = quote.lang;
+      line.textContent = msg; // text, never HTML
+      said.append(quote.who, line);
     });
   }
 
