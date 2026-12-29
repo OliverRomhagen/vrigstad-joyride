@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { SKIN } from '#game/appearance-colours';
+import { BATHER_SPOTS, BATHERS_MAX, BatherKind } from '#game/bathers';
 import { CarMode } from '#game/cars';
-import { CHAT_LINES, NIGHT_CHAT_LINES, TIRED_LINES } from '#game/dialogue/pedestrians';
+import { BATHER_CHAT_LINES, CHAT_LINES, NIGHT_CHAT_LINES, TIRED_LINES } from '#game/dialogue/pedestrians';
 import {
   Crowd,
   type CrowdCar,
@@ -34,7 +36,7 @@ import { type Label, LabelKind } from '#world/data';
 import { Decks } from '#world/decks';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
-import { BEACH_LABEL } from '#world/slattsjon';
+import { BEACH_LABEL, BEACH_SPOT, WAY_IN } from '#world/slattsjon';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
 const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
@@ -66,6 +68,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
+    clock = { hour: 10 },
     cars: CrowdCar[] = [],
     speech = new Speech();
   const path: RoadLine = {
@@ -86,7 +89,9 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     labels: town?.labels ?? [],
     walkOffset: () => sideM,
     coarse: false,
-    hour: 10,
+    get hour() {
+      return clock.hour;
+    },
     get dark() {
       return sky.dark;
     },
@@ -160,7 +165,25 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, jetty, speech, run };
+  return {
+    c,
+    n,
+    player,
+    drive,
+    sky,
+    clock,
+    cars,
+    toasts,
+    later,
+    hurts,
+    shoves,
+    rolls,
+    walls,
+    lake,
+    jetty,
+    speech,
+    run,
+  };
 }
 
 describe('pedestrians glancing at your car', () => {
@@ -796,15 +819,16 @@ describe('a fighter in the crowd', () => {
   });
 });
 
-// A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atM), far from Torget's
+// A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atZ), far from Torget's
 // extra crowd. A built-up town has 16 houses in every cell, which makes it as busy as houses alone can; else none.
-function townAt(atM: number, builtUp: boolean, labels: Label[] = []) {
+function townAt(atM: number, builtUp: boolean, labels: Label[] = [], atZ = atM) {
   const lines: RoadLine[] = [],
     cells: [number, number][] = [],
     footprints: { x0: number; x1: number; z0: number; z1: number }[] = [],
-    mid = Math.round(atM / ROAD_CELL_M);
+    mid = Math.round(atM / ROAD_CELL_M),
+    midZ = Math.round(atZ / ROAD_CELL_M);
   for (let i = mid - 8; i <= mid + 8; i++)
-    for (let j = mid - 8; j <= mid + 8; j++) {
+    for (let j = midZ - 8; j <= midZ + 8; j++) {
       const x = i * ROAD_CELL_M,
         z = (j + 0.5) * ROAD_CELL_M;
       lines.push({
@@ -1028,5 +1052,174 @@ describe('pedestrians you walk past', () => {
     w.run(5);
     expect(w.speech.now).toHaveLength(0);
     expect(w.c.npcs.some(n => n.remarked)).toBe(false);
+  });
+});
+
+describe('bathers at Slättsjöbadet (#2602)', () => {
+  // you on the sand at `hour`, just arrived from far off: the first check fills the beach at once, as after a jump
+  const atBeach = (hour: number, town?: ReturnType<typeof townAt>) => {
+    const w = crowd(0, town);
+    w.c.npcs.length = 0;
+    w.clock.hour = hour;
+    w.player.x = BEACH_SPOT.x;
+    w.player.z = BEACH_SPOT.z;
+    w.c.update(w.player, 0.05);
+    return w;
+  };
+  const bathers = (w: ReturnType<typeof crowd>) => w.c.npcs.filter(n => n.bathe);
+  const spotOf = (n: Npc) => BATHER_SPOTS[n.bathe!.spot];
+  const kinds = (w: ReturnType<typeof crowd>) => bathers(w).map(n => spotOf(n).kind);
+  const EAST = Math.PI / 2;
+  const driveOn = (w: ReturnType<typeof crowd>, c: CrowdCar, secs: number) => {
+    for (let t = 0; t < secs; t += 0.05) {
+      c.x += Math.sin(c.vh) * c.v * 0.05;
+      c.z -= Math.cos(c.vh) * c.v * 0.05;
+      w.c.update(w.player, 0.05);
+    }
+  };
+
+  it('come twelve strong around midday and in the afternoon, most of them into the pool, and none at night', () => {
+    for (const hour of [13, 15]) {
+      const w = atBeach(hour);
+      expect(bathers(w)).toHaveLength(BATHERS_MAX);
+      expect(BATHERS_MAX).toBe(12);
+      const k = kinds(w);
+      expect(k.filter(s => s === BatherKind.WADING).length).toBeGreaterThan(BATHERS_MAX / 2);
+      for (const kind of Object.values(BatherKind)) expect(k).toContain(kind);
+    }
+    expect(bathers(atBeach(3))).toHaveLength(0);
+    expect(bathers(atBeach(23.5))).toHaveLength(0);
+    for (const hour of [21, 22, 6, 7]) expect(bathers(atBeach(hour)).length).toBeLessThanOrEqual(1);
+  });
+
+  it('each stand at a spot of their own, in trunks or a swimsuit', () => {
+    const w = atBeach(13);
+    expect(new Set(bathers(w).map(n => n.bathe!.spot)).size).toBe(BATHERS_MAX);
+    for (const n of bathers(w)) {
+      expect(n.x).toBeCloseTo(spotOf(n).x);
+      expect(n.z).toBeCloseTo(spotOf(n).z);
+      expect(n.swimwear).toBe(true);
+      expect(n.look.shirt === SKIN || n.look.shirt === n.look.pants).toBe(true); // bare-chested, or all one colour
+      expect(n.scale).toBeLessThan(spotOf(n).child ? 0.7 : 1.1);
+    }
+    expect(bathers(w).filter(n => n.bathe!.towel)).toHaveLength(kinds(w).filter(k => k === BatherKind.TOWEL).length);
+  });
+
+  it("roll their looks in a stream of their own, so the game's rolls stay where they were", () => {
+    const w = atBeach(13);
+    expect(w.rolls.n).toBe(0); // the fixture has no walk paths near the beach: nobody else spawns
+    const again = atBeach(13);
+    expect(bathers(again).map(n => n.look)).toEqual(bathers(w).map(n => n.look));
+  });
+
+  it("keep the village's crowd within the cap, and bring no walkers of their own", () => {
+    const busy = atBeach(13, townAt(BEACH_SPOT.x, true, [], BEACH_SPOT.z));
+    expect(busy.c.npcs).toHaveLength(NPC_MAX);
+    expect(bathers(busy)).toHaveLength(BATHERS_MAX);
+    const bare = atBeach(10, townAt(BEACH_SPOT.x, false, [], BEACH_SPOT.z));
+    expect(bare.c.npcs.filter(n => !n.bathe)).toHaveLength(4); // as many as anywhere this bare: 42 * 0.04 * 2.2, rounded
+  });
+
+  it('stay away from an emptied village and from a player far off', () => {
+    const w = atBeach(13);
+    w.drive.emptied = true;
+    w.c.update(w.player, 0.4);
+    expect(bathers(w)).toHaveLength(0);
+    const far = crowd();
+    far.clock.hour = 13;
+    far.player.x = BEACH_SPOT.x + 260;
+    far.player.z = BEACH_SPOT.z;
+    far.c.update(far.player, 0.05);
+    expect(bathers(far)).toHaveLength(0);
+  });
+
+  it('jump clear of a car coming at them, towel and all, then go back to their spot', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n);
+    w.player.x = s.x - 40; // out of the way, in the car
+    const c = car(s.x - 20, s.z, 8, EAST, CarMode.PLAYER);
+    w.cars.push(c);
+    w.drive.inCar = true;
+    w.drive.knocks = true;
+    driveOn(w, c, 2.5);
+    expect(n.dodge).toBeDefined();
+    expect(n.down).toBeFalsy();
+    expect(n.bathe?.towel).toBeDefined(); // they take it with them
+    c.v = 0;
+    c.x = 1e4; // gone
+    w.run(15);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+    expect(n.lost).toBeFalsy();
+  });
+
+  it('jump into the shallows if they must: they are dressed for it', () => {
+    const w = atBeach(13),
+      n = bathers(w).find(b => spotOf(b).kind === BatherKind.TOWEL)!,
+      s = spotOf(n);
+    w.lake.isWet = () => true; // water on every side, as round a bather wading
+    const c = car(s.x - 20, s.z, 8, EAST, CarMode.PLAYER);
+    w.cars.push(c);
+    w.drive.inCar = true;
+    driveOn(w, c, 1.4);
+    expect(n.dodge?.s).toBeGreaterThan(0);
+  });
+
+  it('get knocked over and angry like anyone, and come back to their spot once calm', () => {
+    const w = atBeach(13),
+      n = bathers(w)[0],
+      s = spotOf(n);
+    w.cars.push(car(n.x, n.z + 1));
+    w.drive.inCar = true;
+    w.drive.knocks = true;
+    w.c.update(w.player, 0.05);
+    expect(n.down).toBe(true);
+    expect(n.mad).toBe(MAD_S);
+    expect(w.later).toHaveLength(1);
+    n.down = false; // the ragdolls have them up again, a few metres off
+    n.x += 6;
+    w.cars.length = 0;
+    w.drive.inCar = false;
+    w.player.x = s.x + MAD_GIVE_UP_M + 20; // gone far off: they give up
+    w.run(0.1);
+    expect(n.mad).toBe(0);
+    expect(n.lost).toBeGreaterThan(0);
+    w.player.x = s.x + 5; // back, out of their way
+    w.run(15);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+    expect(n.bathe).toBeDefined();
+  });
+
+  it('leave one at a time as the evening comes, up the road in their swimwear', () => {
+    const w = atBeach(13);
+    w.clock.hour = 21;
+    w.c.update(w.player, 0.4);
+    expect(bathers(w)).toHaveLength(BATHERS_MAX - 1);
+    const left = w.c.npcs.find(n => !n.bathe)!;
+    expect(left.swimwear).toBe(true);
+    expect(left.lost).toBeGreaterThan(0); // on their way to the road
+    w.run(10);
+    expect(bathers(w)).toHaveLength(1);
+  });
+
+  it('come in from the road one at a time as the day warms up, while you are there', () => {
+    const w = atBeach(7);
+    expect(bathers(w)).toHaveLength(0);
+    w.clock.hour = 13;
+    w.c.update(w.player, 0.4);
+    expect(bathers(w)).toHaveLength(1);
+    const n = bathers(w)[0],
+      s = spotOf(n);
+    expect(Math.hypot(n.x - WAY_IN.x, n.z - WAY_IN.z)).toBeLessThan(2); // through the gap in the fence, a step in
+    expect(n.lost).toBeGreaterThan(0);
+    w.run(40);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
+    expect(bathers(w)).toHaveLength(BATHERS_MAX);
+  });
+
+  it('say a line of their own when you talk to them', () => {
+    const w = atBeach(13),
+      n = bathers(w)[0];
+    expect(BATHER_CHAT_LINES).toContain(w.c.talkTo(n));
   });
 });

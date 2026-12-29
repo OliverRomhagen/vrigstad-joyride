@@ -5,11 +5,14 @@ import { type Label, LabelKind } from '#world/data';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
+import { BEACH_LABEL, WAY_IN } from '#world/slattsjon';
 import type { Look } from './appearance-colours';
+import { BATHER_SPOTS, type Bathe, BatherKind, batherLook, bathersAt, towelColour } from './bathers';
 import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { type Line, pickLine, quoted } from './dialogue/lines';
 import {
+  BATHER_CHAT_LINES,
   CHAT_LINES,
   MAD_LINES,
   NIGHT_CHAT_LINES,
@@ -116,6 +119,16 @@ export const VISIT_STAND_M = 1.4;
 // A driver you throw out of their car (#1763) joins the crowd, angry, and rolls their look from a stream of their own
 const THROWN_SEED = 1763;
 
+// Slättsjöbadet's bathers (#2602, bathers.ts) come when you are this near the beach (m), as many as the hour wants, out of
+// the crowd's cap: the walkers want no fewer for them, but the two together never pass the cap. Seen from closer than
+// the crowd spawns (90 m), a bather arrives through the gap in the fence by the road and runs down to their spot, and
+// one leaving runs back up to the road and walks off along it, as anyone; from farther off, they're there, or gone
+const BATHE_NEAR_M = 200;
+const BATHE_UNSEEN_M = 90;
+const BATHE_GATE_CLEAR_M = 30; // nobody arrives through the gap while you stand this near it: they wait until you've moved
+const BATHER_SEED = 2602; // their looks have a stream of their own
+const CHILD_SCALE = 0.6;
+
 type Point = { x: number; z: number };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
 export interface Npc extends Point {
@@ -152,6 +165,9 @@ export interface Npc extends Point {
   // what you have asked them (#718): made the first time you talk to them and reused after
   talk?: Talk;
   remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
+  // bathing at Slättsjöbadet (#2602): their spot is their place, instead of one on the path, and they don't walk
+  bathe?: Bathe;
+  swimwear?: boolean; // dressed for the beach: drawn in trunks or a swimsuit (render/person-body.ts's SWIMMER), still on their way home
 }
 
 /** How much someone has been asked to talk, lately. */
@@ -234,6 +250,7 @@ export class Crowd {
   private npcZ = 1e9;
   private readonly lineRnd = makeRnd(2910); // own stream: who shouts what doesn't shift the game's rolls
   private readonly thrownRnd = makeRnd(THROWN_SEED); // own stream: a thrown-out driver's look doesn't shift the game's rolls
+  private readonly batherRnd = makeRnd(BATHER_SEED); // own stream: the bathers' looks don't shift the game's rolls
   private shoutT = 0; // s until someone knocked down can shout again
   private passT = 0; // s until someone you pass can make a remark again
   private nextId = 1; // the id the next person to join the crowd gets
@@ -403,6 +420,90 @@ export class Crowd {
     return n;
   }
 
+  /**
+   * Brings Slättsjöbadet's bathers up or down to as many as the hour wants while T is near the beach, none otherwise:
+   * all at once after a jump, else one a check. Returns how many there are now.
+   */
+  private bathers(T: Point, jump: boolean): number {
+    const { npcs } = this,
+      near = Math.hypot(T.x - BEACH_LABEL.x, T.z - BEACH_LABEL.z) < BATHE_NEAR_M,
+      want = this.g.emptied || !near ? 0 : bathersAt(this.g.hour);
+    let have = 0;
+    for (const n of npcs) if (n.bathe) have++;
+    // the spots fill in their order, so the first free one below `want` is the next to take
+    for (let spot = 0; spot < want && have < want; spot++) {
+      if (this.batherAt(spot)) continue;
+      const s = BATHER_SPOTS[spot],
+        seen = !jump && Math.hypot(s.x - T.x, s.z - T.z) < BATHE_UNSEEN_M;
+      if (seen && Math.hypot(WAY_IN.x - T.x, WAY_IN.z - T.z) < BATHE_GATE_CLEAR_M) break;
+      this.addBather(spot, seen ? WAY_IN : s);
+      have++;
+      if (!jump) break;
+    }
+    if (have > want) {
+      // the last spot to fill is the first to leave: someone calm, unseen from far off, else up the road
+      for (let spot = BATHER_SPOTS.length - 1; spot >= 0; spot--) {
+        const n = this.batherAt(spot);
+        if (!n || n.down || n.mad > 0 || n.lost || (n.dodge && n.dodge.s > 0) || witnessing(n.witness)) continue;
+        if (Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) this.remove(npcs.indexOf(n));
+        else this.sendHome(n);
+        have--;
+        break;
+      }
+    }
+    return have;
+  }
+
+  private batherAt(spot: number): Npc | null {
+    for (const n of this.npcs) if (n.bathe?.spot === spot) return n;
+    return null;
+  }
+
+  // a bather for `spot` turns up at `from`: at the spot itself, or at the gap in the fence, and runs down to it (lost)
+  private addBather(spot: number, from: Point) {
+    const roll = this.batherRnd,
+      s = BATHER_SPOTS[spot],
+      n: Npc = {
+        id: this.nextId++,
+        ri: 0, // not on a path: their spot is their place (placeOf)
+        a: 0,
+        dir: 1,
+        t: 0,
+        side: 1,
+        speed: 1.05 + roll() * 0.45,
+        idle: 0,
+        walk: 10 + roll() * 30,
+        x: from.x,
+        z: from.z,
+        h: s.h,
+        phase: 0,
+        first: true,
+        gawk: 0,
+        mad: 0,
+        cool: 0,
+        scale: (s.child ? CHILD_SCALE : 0.92) + roll() * 0.12,
+        look: batherLook(roll, HAIR),
+        bathe: { spot, towel: s.kind === BatherKind.TOWEL ? towelColour(roll) : undefined },
+        swimwear: true,
+      };
+    if (from !== s) n.lost = Math.max(LOST_MAX_S, Math.hypot(s.x - from.x, s.z - from.z) / (n.speed * LOST_RUN) + 2);
+    this.npcs.push(n);
+  }
+
+  // a bather done for the day goes back to the road through the gap in the fence and walks off along it, still in swimwear
+  private sendHome(n: Npc) {
+    const at = this.nearestSegment(WAY_IN.x, WAY_IN.z);
+    n.bathe = undefined;
+    n.ri = at.ri;
+    n.a = at.a;
+    n.t = at.t;
+    n.side = at.side;
+    n.dir = 1;
+    n.idle = 0;
+    const { x, z } = this.pathSpot(n);
+    n.lost = Math.max(LOST_MAX_S, Math.hypot(x - n.x, z - n.z) / (n.speed * LOST_RUN) + 2);
+  }
+
   // the walk segment closest to (x, z), from the cells around it, or from every road when none is near: once per thrown driver, not per frame
   private nearestSegment(x: number, z: number) {
     const { R } = this,
@@ -470,7 +571,7 @@ export class Crowd {
     let line: Line;
     if (talk.n >= TIRED_AFTER) line = TIRED_LINES[Math.min(talk.n - TIRED_AFTER, TIRED_LINES.length - 1)]!;
     else {
-      const pool = this.g.dark >= NIGHT_TALK_DARK ? NIGHT_CHAT_LINES : CHAT_LINES;
+      const pool = n.bathe ? BATHER_CHAT_LINES : this.g.dark >= NIGHT_TALK_DARK ? NIGHT_CHAT_LINES : CHAT_LINES;
       line = this.line(pool);
       if (line.id === talk.lastId) line = this.line(pool); // once more, so asking twice seldom gets the same line
     }
@@ -579,6 +680,10 @@ export class Crowd {
     } else if (watch) {
       // witnessing: their place on the path waits for them too
       if (watch.mode !== WitnessMode.SCARED) n.phase *= 0.8;
+    } else if (n.bathe) {
+      // at their spot, or on their way back to it: they don't walk a path, but stand still for a talk all the same
+      if (n.idle > 0) n.idle -= dt;
+      if (!n.lost) n.phase *= 0.8;
     } else if (n.idle > 0) {
       n.idle -= dt;
       n.phase *= 0.8;
@@ -606,7 +711,7 @@ export class Crowd {
       r = R[n.ri];
       L = this.segLen(r, n.a, n.a + n.dir);
     }
-    const { x: px, z: pz, dx, dz } = this.pathSpot(n); // their place on the path, and the way along it
+    const { x: px, z: pz, dx, dz } = this.placeOf(n); // their place on the path or their spot, and the way along it
     const k = n.first ? 1 : Math.min(1, dt * 4);
     let rx = 0,
       rz = 0;
@@ -772,7 +877,7 @@ export class Crowd {
       )
         continue;
       // where m stands once settled: one who stopped a moment ago still trails it
-      const at = this.pathSpot(m),
+      const at = this.placeOf(m),
         d = Math.hypot(at.x - x, at.z - z);
       if (d < bestD) {
         best = m;
@@ -805,6 +910,17 @@ export class Crowd {
     return _spot;
   }
 
+  /** n's place, as pathSpot's: a bather's spot, facing its way (dx, dz along it), or their place on the path. */
+  private placeOf(n: Npc) {
+    if (!n.bathe) return this.pathSpot(n);
+    const s = BATHER_SPOTS[n.bathe.spot];
+    _spot.x = s.x;
+    _spot.z = s.z;
+    _spot.dx = Math.sin(s.h);
+    _spot.dz = -Math.cos(s.h);
+    return _spot;
+  }
+
   /** Ends n's pair, for both of them: a scan of the crowd, only when a pair ends. */
   private unpair(n: Npc) {
     for (const m of this.npcs)
@@ -834,12 +950,14 @@ export class Crowd {
       if (!carComing(n, c.x, c.z, c.vh, c.v, _dodgeRule, _incoming)) continue;
       // to the side of its path they're on, or the other side when that would land them in a house or in water (checked
       // once, as Bulten checks his fence): the dash still stops at a wall it meets, as walking does. With water on the
-      // other side too they don't jump
-      const away = awaySide(_incoming);
+      // other side too they don't jump. A bather is dressed for it, and the lake by the beach is shallow: water is no
+      // reason for them not to jump (#2015's exception)
+      const away = awaySide(_incoming),
+        dry = !n.bathe;
       let by = dodgeBy(_incoming, away, pathHalfM, DODGE_CLEAR_M); // across its path, right of it positive
-      if (this.landsWet(n, by) || this.collide(_landing, PERSON_RADIUS_M)) {
+      if ((this.landsWet(n, by) && dry) || this.collide(_landing, PERSON_RADIUS_M)) {
         by = dodgeBy(_incoming, -away, pathHalfM, DODGE_CLEAR_M);
-        if (this.landsWet(n, by)) continue;
+        if (this.landsWet(n, by) && dry) continue;
       }
       const dashS = Math.min(DODGE_MAX_S, Math.abs(by) / DODGE_MS),
         s = Math.sign(by) * DODGE_MS;
@@ -878,7 +996,14 @@ export class Crowd {
     const { npcs } = this;
     for (let i = npcs.length - 1; i >= 0; i--) {
       const n = npcs[i];
-      if (!n.down && !n.fighter && n.mad <= 0 && !calling(n) && Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) {
+      if (
+        !n.down &&
+        !n.fighter &&
+        !n.bathe &&
+        n.mad <= 0 &&
+        !calling(n) &&
+        Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M
+      ) {
         this.remove(i);
         return;
       }
@@ -907,13 +1032,17 @@ export class Crowd {
           this.remove(i);
       let s = 0;
       for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) s += this.densAt(T.x + i * RC, T.z + j * RC);
-      const want = this.g.emptied
-        ? 0
-        : Math.round(this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour)));
-      let fighters = 0; // a fighter isn't one of the walkers the area wants
-      for (const n of npcs) if (n.fighter) fighters++;
-      for (let i = 0; i < (jump ? 60 : 3) && npcs.length - fighters < want; i++) this.spawn(T, jump ? 0 : 90);
-      if (npcs.length - fighters > want) this.thinOut(T);
+      const bathers = this.bathers(T, jump),
+        want = this.g.emptied
+          ? 0
+          : Math.min(
+              this.max - bathers, // the bathers come out of the cap
+              Math.round(this.max * Math.min(1, (s / 81) * 2.2 * crowdMultiplierAt(NPC_ZONES, T.x, T.z, this.g.hour))),
+            );
+      let others = bathers; // a fighter or a bather isn't one of the walkers the area wants
+      for (const n of npcs) if (n.fighter) others++;
+      for (let i = 0; i < (jump ? 60 : 3) && npcs.length - others < want; i++) this.spawn(T, jump ? 0 : 90);
+      if (npcs.length - others > want) this.thinOut(T);
     }
     for (const n of npcs)
       if (!n.fighter) this.updateNpc(n, dt);

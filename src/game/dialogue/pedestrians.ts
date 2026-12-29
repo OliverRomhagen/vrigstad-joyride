@@ -34,6 +34,14 @@ export const NIGHT_CHAT_LINES: readonly Line[] = [
   { id: 'pedestrian.night.tomorrow', sv: 'Dä ä ju natt, människa. Prata i morrn.' },
 ];
 
+/** Small talk at Slättsjöbadet (#2602), from someone in swimwear. */
+export const BATHER_CHAT_LINES: readonly Line[] = [
+  { id: 'pedestrian.bather.once-in', sv: 'Dä ä skönt när man väl ä i.' },
+  { id: 'pedestrian.bather.used-to-it', sv: 'Kallt? Nä då. Man vänjer sej. Efter en halvtimme.' },
+  { id: 'pedestrian.bather.new-towel', sv: 'Kör inte över handduken, den ä ny.' },
+  { id: 'pedestrian.bather.crayfish', sv: 'Äntligen sol. Ja ligger här tills ja ä röd som en kräfta.' },
+];
+
 /** The same person, asked again and again: polite first, curt last; the last is said from then on. */
 export const TIRED_LINES: readonly Line[] = [
   { id: 'pedestrian.tired.must-go', sv: 'Ja, ja. Dä va trevligt. Nu måste ja vidare.' },
