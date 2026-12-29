@@ -235,7 +235,8 @@ import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
-import { newStamina, registerStaminaCommands } from './stamina';
+import { MoveMeter } from './move-meter';
+import { newStamina, registerStaminaCommands, SPENT_SHARE, staminaShare } from './stamina';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands, wrecked } from './health';
 import { type FootMoves, HOME, HOP, standAt, swimmingNow } from './player';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
@@ -1578,6 +1579,9 @@ loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the
 loop.addStepUpdate(dt => { skrotenMeshes.rememberOwner(); if (game.started) yardOwner.update(dt); });   // remembered first, as Bulten is below
 loop.addFrameUpdate(skrotenMeshes.drawOwner);
 loop.addFrameUpdate(() => handsPlate.update());
+const STAMINA_BLUE = '#7cc6e8';   // lake water, well over 3:1 on the HUD's dark plate
+const staminaMeter = new MoveMeter(document, $('hp'), 'Stamina', STAMINA_BLUE);   // under the hearts while it isn't full (#92): swimming, and as it fills back up
+loop.addFrameUpdate(() => { const share = staminaShare(stamina); staminaMeter.show(share, false, share <= SPENT_SHARE); });
 loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
 loop.addFrameUpdate(() => weaponTable.draw(offTable, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
