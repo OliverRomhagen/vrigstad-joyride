@@ -361,7 +361,7 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
  * how much bigger than life a can lies in the village: at 12 cm it was a few pixels from a step away, and a player has to
  * spot one from 10 to 15 m. The workbench shows it life-size
  */
-const CAN_SHOWN_SCALE = 2.8;
+export const CAN_SHOWN_SCALE = 2.8;
 /**
  * The glow round a can, the drops' toon halo (drop-props.ts) in a colour of its own, smaller and fainter, as a can is
  * worth less than a drop: pale aqua, beside the drops' heal green, note blue, gun cream and legendary gold.
@@ -379,6 +379,30 @@ const CAN_HALO = {
 } as const;
 const _m = new THREE.Matrix4(),
   _toEye = new THREE.Vector3();
+
+let canHaloMat: THREE.SpriteMaterial | null = null;
+
+/**
+ * A can's glow, as the village shows it: 0.8 m across round a can 2.8× life-size. `scale` shrinks it with the can, for
+ * the workbench's life-size one, and stands its middle where the village's would be. One material for every can.
+ */
+export function canHalo(doc: Pick<Document, 'createElement'>, scale = 1): THREE.Sprite {
+  if (!canHaloMat) {
+    canHaloMat = new THREE.SpriteMaterial({
+      map: haloOf(doc),
+      color: col(CAN_HALO.COLOUR),
+      opacity: CAN_HALO.OPACITY,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+    canHaloMat.toneMapped = false; // the colour as written, as the drops' are
+  }
+  const halo = new THREE.Sprite(canHaloMat);
+  halo.scale.setScalar(CAN_HALO.SIZE_M * scale);
+  halo.position.y = CAN_HALO.MIDDLE_M * scale;
+  return halo;
+}
 
 /**
  * The day's cans where they lie (sim/cans.ts): one instanced draw for them all, rewritten only when one is taken or laid
@@ -410,18 +434,8 @@ export class CanProps {
     // after that would be culled by bounds that don't hold them
     this.mesh.frustumCulled = false;
     this.mesh.userData[INK_FLAG] = true; // its outline helps it read as a can from afar
-    const haloMat = new THREE.SpriteMaterial({
-      map: haloOf(doc),
-      color: col(CAN_HALO.COLOUR),
-      opacity: CAN_HALO.OPACITY,
-      transparent: true,
-      depthWrite: false,
-      fog: false,
-    });
-    haloMat.toneMapped = false; // the colour as written, as the drops' are
     this.halos = spots.map(() => {
-      const halo = new THREE.Sprite(haloMat);
-      halo.scale.setScalar(CAN_HALO.SIZE_M);
+      const halo = canHalo(doc);
       halo.visible = false;
       scene.add(halo);
       return halo;

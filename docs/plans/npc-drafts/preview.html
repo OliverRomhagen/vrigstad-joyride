@@ -499,7 +499,7 @@ kbd {
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CanPose, canMesh, PantFace, pantMachineMesh } from '/src/game/render/can-meshes.ts';
+import { CAN_SHOWN_SCALE, CanPose, canHalo, canMesh, PantFace, pantMachineMesh } from '/src/game/render/can-meshes.ts';
 import { bassBoxGunnerSpot, bassBoxTurret } from '/src/game/render/car-parts/bass-box.ts';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
 import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
@@ -598,11 +598,17 @@ const CONTEXT_CARS = [
   ...VEHICLES.map(v => ({ id: v.id, name: v.name })),
   { id: TRACTOR, name: VEHICLE_SPECS.traktor.name },
 ];
+function glowing(can) {
+  const g = new THREE.Group();
+  g.add(can, canHalo(document, 1 / CAN_SHOWN_SCALE));
+  return g;
+}
 // the pant feature's models (src/game/render/can-meshes.ts): the Smålands Pilsner can three ways, and Hemköp's pantmaskin
 const PANT_PROPS = {
   'tomburk-standing': { name: 'Tomburk, standing', make: () => canMesh(CanPose.STANDING) },
-  'tomburk-lying': { name: 'Tomburk, lying', make: () => canMesh(CanPose.LYING, 0.4) },
-  'tomburk-crushed': { name: 'Tomburk, crushed', make: () => canMesh(CanPose.CRUSHED, -0.3) },
+  // lying as in the village, in its glow, shrunk with the can to life-size
+  'tomburk-lying': { name: 'Tomburk, lying', make: () => glowing(canMesh(CanPose.LYING, 0.4)) },
+  'tomburk-crushed': { name: 'Tomburk, crushed', make: () => glowing(canMesh(CanPose.CRUSHED, -0.3)) },
   pantmaskin: {
     name: 'Pantmaskin',
     make: () => {
