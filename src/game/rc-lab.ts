@@ -1,7 +1,5 @@
-// Lillebror's radio-controlled toys (#703): an RC car, an RC plane and an RC helicopter. Until he lends them (his screen,
-// rc-play.ts, or go rc), he laps Torget with the car (sim/rc-laps.ts) and the other two wait out of sight; lent, the
-// three stand at their stand behind Torggrillen, and given back, he takes the car out again. E beside a lent toy takes
-// its remote, and you steer it from where you stand, holding the remote, while the camera follows the toy. E
+// Lab experiment rc (#703): radio-controlled toys. An RC car, an RC plane and an RC helicopter stand by Torget; E beside
+// one takes its remote, and you steer it from where you stand, holding the remote, while the camera follows the toy. E
 // again puts the remote down, and so does walking out of its range: the toy carries on without you (the car stops, the
 // plane glides down, the helicopter sinks to land) and waits where it ended up. A toy that breaks (the plane or the
 // helicopter into a wall, the car wrecked or in the lake) is back at its stand a moment later.
@@ -17,10 +15,6 @@ import type { Toys } from './net/toys';
 import type { PlayerState } from './player';
 import type { Ammo, AmmoId } from './sim/ammo';
 import type { HomingSpec } from './sim/homing';
-import { type LapIntent, lapStep, newLapState } from './sim/rc-laps';
-
-export { inLapWay } from './sim/rc-laps'; // for main.ts's lapBlocked, which reaches the toys' code only once it loads
-
 import {
   HeliEvent,
   type HeliSpec,
@@ -108,10 +102,6 @@ const ASIDE_TOY_M = 1.1;
 const AT_HOME_M = 0.1;
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
 const SIGNAL_FADE_FROM = 0.8;
-/** m from you past which Lillebror's car stops its laps and waits: nobody there to see it */
-const LAP_AWAY_M = 150;
-/** s between the laps' looks for someone in the car's way */
-const LAP_LOOK_S = 0.1;
 /** s a broken or drowned toy lies where it is before it is back at its stand */
 const BROKEN_S = 2.5;
 /** m you may be moved from where you stood (a push, a respawn) before the remote drops from your hands */
@@ -205,11 +195,6 @@ export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'
   addCar: (type: 'rc', x: number, z: number, h: number, mode: CarMode, model: null, colour: string) => Car;
   placeCar(c: Car): void;
   collide(o: Point, r: number): unknown; // pushes o out of the buildings
-  /**
-   * Someone is in the way of Lillebror's car at (x, z) heading h, while he laps Torget with it: you, a pedestrian or a
-   * cat just ahead of its nose or right beside it. Asked a few times a second.
-   */
-  lapBlocked?(x: number, z: number, h: number): boolean;
   world: PlaneWorld;
   toast(msg: string, secs?: number): void;
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
@@ -412,12 +397,6 @@ export class RcLab {
   private ammo: AmmoId = built(DEFAULT_BUILDS.RC_PLANE).ammo; // what the plane's guns fire
   private readonly worn: PlaneSpec = { ...this.planeSpec }; // what a worn plane flies on, reused
   private readonly downedAt: PlaneStick = { bank: 0, climb: 0, throttle: 0 }; // the stick a plane shot down flies on
-  // whether the toys are lent to you: until then Lillebror laps Torget with the car and the others wait out of sight
-  private isLent = false;
-  private readonly lap = newLapState();
-  private readonly lapOut: LapIntent = { throttle: 0, steer: 0, brake: false };
-  private lapLookT = 0; // s until the laps next look for someone in the way
-  private lapIsBlocked = false;
 
   /** Puts the toys at their stand, `at`, facing h: the car first, the plane beside it to its right, the helicopter beyond. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -502,7 +481,7 @@ export class RcLab {
         heli.onGround &&
         Math.hypot(heli.x - heliHome.x, heli.z - heliHome.z) < AT_STAND_M;
     this.placeHomes();
-    if (carWaits || !this.isLent) this.carHomeAgain(); // Lillebror laps only with the first stand's car
+    if (carWaits) this.carHomeAgain();
     if (planeWaits) this.planeHomeAgain();
     if (heliWaits) this.heliHomeAgain();
   }
@@ -589,7 +568,6 @@ export class RcLab {
    */
   readyAt(kind: ToyKind): Point & { h: number; name: string } {
     if (this.now) this.putDown();
-    this.lend();
     const home = kind === ToyKind.CAR ? this.carHome : kind === ToyKind.HELI ? this.heliHome : this.planeHome,
       toy = kind === ToyKind.CAR ? this.car : kind === ToyKind.HELI ? this.heli : this.plane,
       away = Math.hypot(toy.x - home.x, toy.z - home.z) > AT_HOME_M;
@@ -609,39 +587,6 @@ export class RcLab {
       h,
       name: "the RC toys' stand",
     };
-  }
-
-  /**
-   * Whether the toys are lent to you: the three at their stand, to take. Until then, and once given back, Lillebror
-   * laps Torget with the car, and the plane and the helicopter wait out of sight, not drawn and not to be taken.
-   */
-  get lent(): boolean {
-    return this.isLent;
-  }
-
-  /** Lillebror hands the toys over, as every way to them does (readyAt): his car comes home from its laps. */
-  lend() {
-    if (this.isLent) return;
-    this.isLent = true;
-    this.carHomeAgain();
-  }
-
-  /** The toys given back to Lillebror: the remote put down, each toy home, and his car out on its laps again. */
-  giveBack() {
-    if (this.now) this.putDown();
-    this.workshop.close();
-    this.isLent = false;
-    this.stand = 0; // in a room, back to the first stand, the one he laps from (a room seats only lent toys)
-    this.carHomeAgain();
-    this.planeHomeAgain();
-    this.heliHomeAgain();
-    this.rotor = 0; // stilled at once: its wind-down isn't heard from a stand nothing is drawn at
-    Object.assign(this.lap, newLapState());
-  }
-
-  /** Whether Lillebror is out on his laps with the car now, which is heard as when you drive it. */
-  get lapping(): boolean {
-    return !this.isLent && this.car.mode === CarMode.PLAYER;
   }
 
   /** The toy you steer, or null. */
@@ -747,7 +692,7 @@ export class RcLab {
 
   /** The toy within reach of your hands, if you could take its remote now. Asked before the cars, as a car's door is. */
   near(): ToyKind | null {
-    if (!this.free || !this.isLent) return null; // not lent: E goes to Lillebror
+    if (!this.free) return null;
     const { player } = this.g,
       dCar = this.carBrokenT > 0 ? Infinity : Math.hypot(this.car.x - player.x, this.car.z - player.z),
       dPlane =
@@ -764,7 +709,7 @@ export class RcLab {
    * your hands' reach but within its signal. Asked only after the cars, so E beside a car still takes the car.
    */
   get heliFromRange(): boolean {
-    if (!this.free || !this.isLent || !this.heliWhole || !(this.heliOnRoof || !this.heli.onGround)) return false;
+    if (!this.free || !this.heliWhole || !(this.heliOnRoof || !this.heli.onGround)) return false;
     const { player } = this.g,
       d = Math.hypot(this.heli.x - player.x, this.heli.z - player.z);
     // its signal must be clear (not breaking up), so the remote isn't dropped again a moment later
@@ -1014,9 +959,8 @@ export class RcLab {
       if (this.carBrokenT <= 0) this.carHomeAgain();
     } else if (this.car.wet || wrecked(this.car)) {
       if (this.car.wet) this.splashCar();
-      if (this.car.mode !== CarMode.PARKED) this.parkCar(); // broken on a lap: it lies still, not driven
       this.carBrokenT = BROKEN_S; // shoved into the lake while parked, or shot to bits
-    } else if (!this.isLent && this.standNow === 0) this.stepLap(dt);
+    }
 
     this.stepHeliToy(dt, throttle, steer, brake);
 
@@ -1361,11 +1305,10 @@ export class RcLab {
     return this.planeBrokenT > 0;
   }
 
-  /** For the test hook: whether they are lent, what you steer or rebuild, the toys' builds, the signal, and where the toys are and how fast they go. */
+  /** For the test hook: what you steer or rebuild, the toys' builds, the signal, and where the toys are and how fast they go. */
   get report() {
     const { car, plane } = this;
     return {
-      lent: this.isLent, // false while Lillebror laps Torget with the car and the others wait out of sight
       steering: this.now,
       building: this.building,
       builds: {
@@ -1464,29 +1407,6 @@ export class RcLab {
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
     c.air = c.vy = c.airT = 0;
     this.g.placeCar(c);
-  }
-
-  // Lillebror's laps round Torget with the car (sim/rc-laps.ts), while the toys aren't lent; parked when you are far off
-  private stepLap(dt: number) {
-    const c = this.car,
-      { player } = this.g;
-    if (Math.hypot(c.x - player.x, c.z - player.z) > LAP_AWAY_M) {
-      if (c.mode !== CarMode.PARKED) this.parkCar();
-      return;
-    }
-    c.mode = CarMode.PLAYER; // driven, as by your remote: people step aside for it as for any car coming at them
-    this.lapLookT -= dt;
-    if (this.lapLookT <= 0) {
-      this.lapLookT = LAP_LOOK_S;
-      this.lapIsBlocked = this.g.lapBlocked?.(c.x, c.z, c.h) ?? false;
-    }
-    const o = this.lapOut;
-    if (!lapStep(c, this.lap, this.lapIsBlocked, dt, o)) {
-      this.carHomeAgain(); // pushed far off its loop, or stuck: back at its stand, to set off again from there
-      Object.assign(this.lap, newLapState());
-      return;
-    }
-    this.g.drive(c, o.throttle, o.steer, o.brake, dt, false);
   }
 
   private carHomeAgain() {

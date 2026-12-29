@@ -16,8 +16,6 @@ import {
   type SetupValue,
   type SlotsField,
 } from '#game/sim/mode-setup';
-import StatRows from './StatRows.svelte';
-import Traits from './Traits.svelte';
 
 const { screen, field }: { screen: ModeSetupScreen; field: SlotsField } = $props();
 
@@ -174,13 +172,38 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
         {/key}
         <span class="place">{shownAt + 1} of {stops.length}</span>
         {#if shown.traits?.length}
-          <Traits traits={shown.traits} />
+          <ul class="traits" aria-label="What it is">
+            {#each shown.traits as t (t)}
+              <li>{t}</li>
+            {/each}
+          </ul>
         {/if}
       </div>
       <!-- the footer: what it does, in the garage's rows side by side -->
       {#if rows.length}
         <div class="plate">
-          <StatRows {rows} />
+          <div class="stats">
+            {#each rows as r (r.label)}
+              {@const changed = r.from !== r.to}
+              <div class="g-stat">
+                <span>{r.label}</span>
+                <div class="g-bar">
+                  <i class={r.better ? 'up' : 'down'} style:width="{Math.max(r.fromShare, r.toShare) * 100}%"></i>
+                  <i style:width="{Math.min(r.fromShare, r.toShare) * 100}%"></i>
+                </div>
+                <span class="g-val">
+                  {r.from}
+                  {#if changed}
+                    <em class={r.better ? 'up' : 'down'}>
+                      <span aria-hidden="true">→</span> {r.to}<span class="visually-hidden">
+                        ({r.better ? 'better' : 'worse'})</span
+                      >
+                    </em>
+                  {/if}
+                </span>
+              </div>
+            {/each}
+          </div>
         </div>
       {/if}
     </div>
@@ -407,6 +430,46 @@ fieldset {
   background: rgba(16, 22, 20, 0.6);
   pointer-events: none;
 }
+.traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.traits li {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(244, 241, 230, 0.1);
+  font: 700 11px / 1.4 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 16px;
+}
+/* the garage's rows, side by side: the label and value on a line, the bar under them */
+.stats :global(.g-stat) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+}
+.stats :global(.g-bar) {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 6px;
+}
+.stats :global(.g-stat > span:first-child) {
+  font-size: 13px;
+}
+.stats :global(.g-val) {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 /* no 3D box: the stage closes up round the name, the arrows at its sides */
 .stage.no-box {
   grid-template-rows: auto auto auto;

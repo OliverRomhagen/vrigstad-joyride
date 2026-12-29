@@ -17,7 +17,7 @@ import type { InputShares } from './voice';
 /** What it reads of the toys: where each is, how fast it goes, how its motor runs, and whether it is broken. */
 export type HeardToys = Pick<
   RcLab,
-  'steering' | 'lapping' | 'car' | 'plane' | 'planeBroken' | 'heli' | 'heliBroken' | 'heliRotor' | 'heliLift'
+  'steering' | 'car' | 'plane' | 'planeBroken' | 'heli' | 'heliBroken' | 'heliRotor' | 'heliLift'
 >;
 
 /** the car's motor sounds this far above the ground (m): the toy is a hand high */
@@ -144,7 +144,7 @@ export class ToySound {
     const { car } = toys,
       speed = Math.abs(car.v),
       throttle = Math.abs(car.thr),
-      on = (toys.steering === ToyKind.CAR || toys.lapping) && (speed > CAR_MOVING_MS || throttle > CAR_THROTTLE), // Lillebror's laps too
+      on = toys.steering === ToyKind.CAR && (speed > CAR_MOVING_MS || throttle > CAR_THROTTLE),
       loop = this.car;
     if (on) {
       const share = Math.min(1, speed / car.T.max);

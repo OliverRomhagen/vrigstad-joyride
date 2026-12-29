@@ -130,11 +130,6 @@ export class RcPlaneMesh implements ToyPlaneMesh {
   private flapT = 0;
 
   /** In `scene`, built as `build` until build() puts another on: the stand's plane by default. */
-  /** Whether it is drawn: not while it waits at home with Lillebror, before you borrow the toys. */
-  set shown(isShown: boolean) {
-    this.root.visible = isShown;
-  }
-
   constructor(scene: THREE.Scene, build: ToyBuild = DEFAULT_BUILDS.RC_PLANE) {
     this.scene = scene;
     this.parts = new ToyParts(this.root);

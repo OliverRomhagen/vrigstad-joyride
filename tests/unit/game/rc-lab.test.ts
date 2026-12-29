@@ -15,7 +15,7 @@ const DT = 1 / 60;
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it and the helicopter 3.2 m, on flat
 // ground with no houses, unless `world` has some
 const FLAT: PlaneWorld = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false };
-function setup(mouseFlies = false, invertClimb = false, world = FLAT, isLent = true) {
+function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
   const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
@@ -68,7 +68,6 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT, isLent = t
     { x: 0, z: 0 },
     Math.PI / 2,
   );
-  if (isLent) lab.lend(); // lent, as Lillebror's screen or go rc does: the toys at their stand, to take
   return { game, view, player, lab, toasts, trigger, shots, held, broke, hitsHeard };
 }
 
@@ -897,47 +896,6 @@ describe('rc lab: the helicopter', () => {
     for (let i = 0; i < 90; i++) lab.step(DT, 0, 1, false); // D: to the right, east, with the nose still north
     expect(lab.heli.x).toBeGreaterThan(x + 1);
     expect(Math.abs(lab.heli.h)).toBeLessThan(0.1);
-  });
-});
-
-describe('rc lab: the toys at home with Lillebror', () => {
-  it('offers none of them to take until he lends them, and takes them back as they are given back', () => {
-    const { lab, player } = setup(false, false, FLAT, false);
-    Object.assign(player, { x: 0.2, z: 0.3 }); // right by the car and the plane
-    expect(lab.lent).toBe(false);
-    expect(lab.near()).toBeNull(); // E goes to Lillebror
-    expect(lab.prompt).toBeNull();
-    expect(lab.press()).toBe(false);
-    lab.readyAtStand(); // his screen, go rc and go ringbanan all come this way
-    expect(lab.lent).toBe(true);
-    Object.assign(player, { x: 0.2, z: 0.3 });
-    expect(lab.near()).not.toBeNull();
-    lab.giveBack();
-    expect(lab.lent).toBe(false);
-    expect(lab.steering).toBeNull();
-    expect(lab.near()).toBeNull();
-  });
-
-  it('gives the toys back to the first stand, which he laps from, whichever a room seated them at', () => {
-    const { lab } = setup();
-    lab.stand = 2;
-    lab.giveBack();
-    expect(lab.stand).toBe(0);
-    expect(lab.lent).toBe(false);
-  });
-
-  it('brings his car home from its laps as he lends it, and puts the remote down and every toy home as it comes back', () => {
-    const { lab } = setup(false, false, FLAT, false);
-    lab.car.x += 5;
-    lab.car.v = 3; // out on a lap
-    lab.lend();
-    expect(lab.car.x).toBeCloseTo(0);
-    expect(lab.car.v).toBe(0);
-    lab.take(ToyKind.CAR);
-    lab.car.x += 4;
-    lab.giveBack();
-    expect(lab.steering).toBeNull();
-    expect(lab.car.x).toBeCloseTo(0);
   });
 });
 

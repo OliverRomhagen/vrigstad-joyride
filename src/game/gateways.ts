@@ -155,7 +155,8 @@ export class Gateways {
       this.g.toast('Lose the police first.', 2.5);
       return;
     }
-    // out of any car first, where the tidy-up lines can run, then beside the gateway again, as they may move you
+    // out of any car first, where the tidy-up lines can run (go rc refuses in one), then beside the gateway again, as
+    // they may move you (go rc stands you behind the plane)
     const at = spotBeside(s);
     this.g.standAt(at.x, at.z, at.h);
     if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);

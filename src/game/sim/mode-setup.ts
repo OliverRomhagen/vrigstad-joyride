@@ -252,28 +252,10 @@ export interface RosterRow {
   readonly stats: readonly RosterStat[];
 }
 
-/**
- * A card for what the hero field has picked, under it: its name, what it is in a tag or two, and what it does as the
- * workshop's rows, against what it is compared with (Lillebror's toy with its build, against its own).
- */
-export interface SetupCard {
-  readonly label: string;
-  /** the label's language when it isn't English, for a screen reader */
-  readonly lang?: string;
-  readonly traits?: readonly string[];
-  readonly rows: readonly WorkshopStat[];
-  /** what the rows are measured against, said over them, such as 'Against the standard build' */
-  readonly against?: string;
-}
-
-/**
- * What a setup shows beside its fields for the picks now: a map of the grounds and who is on them, or a card for the
- * hero's pick.
- */
+/** What a setup shows beside its fields for the picks now: a map of the grounds and who is on them. */
 export interface SetupPreview {
   readonly map?: SetupMap;
   readonly roster?: readonly RosterRow[];
-  readonly card?: SetupCard;
 }
 
 /** A mode's setup: its title, its fields in order, the command Start runs and what its button says. */

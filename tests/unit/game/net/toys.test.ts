@@ -83,7 +83,6 @@ function rcLab(cars: Car[] = []) {
     STAND,
     EAST,
   );
-  lab.lend(); // lent, as Lillebror's screen or go rc does: the toys at their stand, to take
   return { lab, player, trigger, seeds, fired };
 }
 
