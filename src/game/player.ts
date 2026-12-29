@@ -20,11 +20,12 @@ export const RUN_MS = 8, // running (Shift, or the touch joystick)
 const WADE_DEEPEST_M = 1.2;
 
 /**
- * Where a wading body's feet are drawn (m): on the cut bed (`groundY`), which meets the water's level at its edge, but
- * never deeper under `levelY` (-Infinity where dry) than WADE_DEEPEST_M scaled to the body (`sizeK`, Lillebror's 0.66).
+ * Where a wading body's feet are drawn (m): where they are (`feetY`, the cut bed plus any height in the air), the bed
+ * meeting the water's level at its edge, but never deeper under `levelY` (-Infinity where dry) than WADE_DEEPEST_M
+ * scaled to the body (`sizeK`, Lillebror's 0.66). In the air above that, nothing changes; coming down, it holds you there.
  */
-export function wadingFeetY(groundY: number, levelY: number, sizeK: number) {
-  return Math.max(groundY, levelY - WADE_DEEPEST_M * sizeK);
+export function wadingFeetY(feetY: number, levelY: number, sizeK: number) {
+  return Math.max(feetY, levelY - WADE_DEEPEST_M * sizeK);
 }
 // Swimming (#92): in water this deep at your feet you float at the surface, slower than wading, turning as a body in water
 const SWIM_MS = 1.5, // a little under wading's, with no run and no pace

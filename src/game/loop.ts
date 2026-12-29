@@ -218,6 +218,7 @@ export class GameLoop {
   private readonly stepStarts: ((atMs: number) => void)[] = [];
   private readonly stepUpdates: { update: (dt: number) => void; section: PerfSection }[] = [];
   private readonly frameUpdates: { update: (alpha: number) => void; section: PerfSection }[] = [];
+  private readonly overlayUpdates: { update: () => void; section: PerfSection }[] = [];
   private lapAt = 0; // when the last section's time was booked (ms): see lap
   /** Frames a second the game is held to (the player's Limit to 30 fps), 0 for the screen's own rate. */
   capFps = 0;
@@ -285,6 +286,15 @@ export class GameLoop {
    */
   addFrameUpdate(update: (alpha: number) => void, section: PerfSection = PerfSection.OTHER) {
     this.frameUpdates.push({ update, section });
+  }
+
+  /**
+   * Runs `update` once every frame after the camera has moved, with the HUD: what is laid over a point in the world
+   * (speech bubbles, #213) is placed by this frame's view, not the last one's, so it doesn't trail what it marks as the
+   * camera turns. Its time is booked to `section`.
+   */
+  addOverlayUpdate(update: () => void, section: PerfSection = PerfSection.HUD) {
+    this.overlayUpdates.push({ update, section });
   }
 
   /**
@@ -711,8 +721,11 @@ export class GameLoop {
       m.blob.position.z = -down * s + along * c;
       m.blob.rotation.x = -pose.lean;
       // where your feet are drawn, before the pose: wading, on the bed, or nearer the surface for a smaller body (#1226)
-      const standY =
-        wadingFeetY(g.groundAt(at.x, at.z), this.wetNow ? g.waterLevelAt(at.x, at.z) : -Infinity, size) + y;
+      const standY = wadingFeetY(
+        g.groundAt(at.x, at.z) + y,
+        this.wetNow ? g.waterLevelAt(at.x, at.z) : -Infinity,
+        size,
+      );
       // a sit takes the eye down with you, and a crouch; a bob or a dance doesn't
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0) - CROUCH_DROP_M * this.crouchK * size;
       const ahead = pose.ahead * size;
@@ -787,6 +800,10 @@ export class GameLoop {
     g.updateDaylight(dt);
     g.cameraRig.update(focus, now, dt);
     this.lap(PerfSection.CAMERA);
+    for (const { update, section } of this.overlayUpdates) {
+      update();
+      this.lap(section);
+    }
 
     // HUD
     g.drawHearts(dt);

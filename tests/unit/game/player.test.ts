@@ -713,4 +713,9 @@ describe('wadingFeetY', () => {
     expect(wadingFeetY(-0.56, 0.64, 0.66)).toBeCloseTo(-0.152); // 0.79 m under the surface, not 1.2
     expect(wadingFeetY(0.2, 0.64, 0.66)).toBe(0.2); // shallower than that: on the bed
   });
+  it('leaves you where you are in the air over the water, and holds a smaller body up only as it comes down into it', () => {
+    expect(wadingFeetY(-0.56 + 4, 0.64, 1)).toBeCloseTo(3.44); // stepped off the diving tower, 4 m over the bed
+    expect(wadingFeetY(-0.56 + 4, 0.64, 0.66)).toBeCloseTo(3.44);
+    expect(wadingFeetY(-0.56 + 0.2, 0.64, 0.66)).toBeCloseTo(-0.152); // falling past 0.79 m under the surface: held there
+  });
 });
