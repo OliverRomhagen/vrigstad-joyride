@@ -1296,8 +1296,8 @@ export const LANDMARKS: readonly Landmark[] = [
   MISSIONSKYRKAN,
 ];
 
-/** The world point at (u, v) in a landmark's frame. */
-export function landmarkPoint({ x, z, angle }: Landmark, u: number, v: number) {
+/** The world point at (u, v) in a landmark's frame, or any other frame with an origin and an angle. */
+export function landmarkPoint({ x, z, angle }: Pick<Landmark, 'x' | 'z' | 'angle'>, u: number, v: number) {
   const c = Math.cos(angle),
     s = Math.sin(angle);
   return { x: x + u * c - v * s, z: z + u * s + v * c };
