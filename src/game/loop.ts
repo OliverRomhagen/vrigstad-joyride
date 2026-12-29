@@ -739,7 +739,7 @@ export class GameLoop {
       { game, player } = g,
       c = this.climbState,
       at = this.climbAt,
-      live = !g.places.inside && game.titleCardT <= 0 && !g.posing && !isDown(g.knockdown);
+      live = !g.places.inside && game.titleCardT <= 0 && !g.posing && !isDown(g.knockdown) && !g.thrown.down;
     if (c.ladder >= 0 && (!live || player.x !== at.x || player.z !== at.z)) c.ladder = -1;
     const way = wayOf(mx, my, g.view.camYaw),
       push = Math.min(1, Math.hypot(mx, my)),
