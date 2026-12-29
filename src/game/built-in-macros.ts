@@ -50,6 +50,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
     showcase: true,
   },
+  // the Volvo at Torget, to drift: the sparks out of the rear tyres, fireballs as the turbo charges and the boost's fire (#2788)
+  {
+    name: 'drift',
+    lines: 'car volvo240; enter',
+    help: 'in a Volvo 240 at Torget: at speed, hold Space and steer to drift; hold the slide until the sparks turn blue or orange, then let go for the boost',
+    showcase: true,
+  },
   // there on foot first, so the bike is the car in reach that enter takes; then go again on it, which carries the vehicle
   // you ride and turns it down the straight, where car parks it facing the camera
   {

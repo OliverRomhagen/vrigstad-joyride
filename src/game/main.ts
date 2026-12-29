@@ -806,7 +806,7 @@ function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if 
 
 // ---------- drift effects: sparks at the rear wheels, a flame while boosting, skid marks, tyre smoke (src/game/render/drift-fx.ts) ----------
 const puffs = new PuffPool(scene); // one ring of smoke puffs for the tyres and the damaged bonnets (src/game/render/puffs.ts)
-const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURBO_AT, puffs }), updateDriftFx = driftFx.update.bind(driftFx);
+const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURBO_AT, puffs, doc: document, dark: () => dark }), updateDriftFx = driftFx.update.bind(driftFx);
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   // the Raggarpoäng of the car you drive, 0 on foot: people and police notice a loud car (sim/raggar.ts)

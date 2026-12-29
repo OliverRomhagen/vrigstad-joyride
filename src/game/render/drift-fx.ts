@@ -1,11 +1,15 @@
-// Drift effects: sparks at the rear wheels (white, then blue and orange as the turbo charges), a flame while boosting, skid marks,
-// tyre smoke.
+// Drift effects: sparks out of the rear tyres (white, then blue and orange as the turbo charges), fire out of the exhaust
+// while boosting and fireballs as the turbo steps up, skid marks, tyre smoke. The sparks and the fire are cel-shaded, in
+// drift-sparks.ts and drift-flame.ts (#2788).
 // Moved from src/game/main.ts (#177); main.ts passes in what the effects read from the rest of the game.
 import * as THREE from 'three';
 import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
 import { SMOKE_COLOURS } from '#game/sim/parts/smoke';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
+import { DriftFlame, type Exhaust } from './drift-flame';
+import { GlowLook } from './drift-look';
+import { DriftSparks, type SparkTyre } from './drift-sparks';
 import type { PuffLook, PuffPool } from './puffs';
 import { puffsOwed } from './puffs';
 import type { Pose } from './smoothing';
@@ -28,7 +32,12 @@ const tyreLook: PuffLook = {
 }; // life, vx, vz set per puff
 const STOCK_SMOKE = tyreLook.color.clone();
 const SMOKE_LOOKS = new Map(Object.entries(SMOKE_COLOURS).map(([id, hex]) => [id, col(hex)])); // by option id; read in the loop, so made once
-const SPARK_COLS = [col(0xfff2c0), col(0x4aa8ff), col(0xff8a1f)];
+const EXHAUST_IN_M = 0.12, // the fire's root this far inside the rear bumper, so it comes out of the car
+  EXHAUST_Y_M = 0.3,
+  EXHAUST_SIDE = 0.25, // the pipe this share of the car's width right of its middle
+  TRACK_M = 1.6, // a car's width at its rear tyres' outer edges, for a car whose profile gives none
+  OVERHANG_M = 0.85, // the rear bumper behind the rear axle, for a car whose profile gives no length
+  SPIT_PER_TIER = 3; // fireballs the exhaust spits as the turbo steps up, and one more each step
 const _sp = new THREE.Vector3(),
   _sq = new THREE.Quaternion(),
   _ss = new THREE.Vector3(),
@@ -42,6 +51,7 @@ export interface DriftCar {
   h: number;
   type: string;
   wet?: boolean;
+  vh?: number; // its line of travel (rad), which in a slide differs from where its nose points (cars.ts)
   drift: number;
   slip: number;
   charge: number;
@@ -53,18 +63,25 @@ export interface DriftCar {
 export interface DriftFxDeps {
   scene: THREE.Scene;
   groundAt(x: number, z: number): number;
-  profiles: Record<string, { wz: readonly number[] }>; // by car type; wz[1] is the rear axle (m behind the middle)
+  profiles: Record<string, { wz: readonly number[]; w?: number; len?: number }>; // by car type; wz[1] is the rear axle (m behind the middle), w its width and len its length (m)
   turboAt: readonly number[]; // s of sliding for a blue / an orange spark
   puffs: Pick<PuffPool, 'emit'>; // shared with the bonnet smoke (render/puffs.ts), which main.ts ages once a frame
+  doc: Pick<Document, 'createElement'>; // for the sparks' flash, drawn once on a canvas
+  dark(): number; // how dark it is, 0 by day to 1 at night: the glow shows most in the dark
 }
 
-/** The sparks, boost flame, skid marks and tyre smoke of the car the player drives. */
+/** The sparks, boost fire, skid marks and tyre smoke of the car the player drives. */
 export class DriftFx {
   private readonly g: DriftFxDeps;
-  private readonly rnd = makeRnd(4242); // own stream: the flicker rolls every frame
-  private readonly sparkMat = new THREE.MeshBasicMaterial({ color: SPARK_COLS[0].clone() });
-  private readonly sparks: THREE.Mesh[];
-  private readonly flame: THREE.Mesh;
+  private readonly rnd = makeRnd(4242); // own stream: the smoke rolls every frame
+  private readonly sparks: DriftSparks;
+  private readonly flame: DriftFlame;
+  private readonly tyres: SparkTyre[] = [0, 1].map(() => ({ x: 0, z: 0, y: 0, backX: 0, backZ: 0, outX: 0, outZ: 0 }));
+  private readonly exhaust: Exhaust = { x: 0, y: 0, z: 0, h: 0 };
+  private timeS = 0; // the effects' own clock (s), which the fire's and the sparks' steps count
+  private tierWas = 0; // the turbo's step last frame: the exhaust spits as it steps up
+  private boostWas = false;
+  private burstS = 0; // how long the boost has burned (s)
   private readonly skids: THREE.InstancedMesh;
   private readonly skidLast: ({ x: number; z: number } | null)[] = [null, null];
   private skidI = 0;
@@ -73,19 +90,9 @@ export class DriftFx {
   constructor(g: DriftFxDeps) {
     this.g = g;
     const { scene } = g,
-      sparkGeo = new THREE.OctahedronGeometry(0.22);
-    this.sparks = [0, 1].map(() => {
-      const m = new THREE.Mesh(sparkGeo, this.sparkMat);
-      m.visible = false;
-      scene.add(m);
-      return m;
-    });
-    this.flame = new THREE.Mesh(
-      new THREE.ConeGeometry(0.22, 1, 8).rotateX(Math.PI / 2).translate(0, 0, 0.5),
-      new THREE.MeshBasicMaterial({ color: col(0xffb347) }),
-    );
-    this.flame.visible = false;
-    scene.add(this.flame);
+      glow = new GlowLook();
+    this.sparks = new DriftSparks(scene, g.doc, glow);
+    this.flame = new DriftFlame(scene, glow);
     this.skids = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(0.24, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5),
       new THREE.MeshBasicMaterial({
@@ -131,16 +138,16 @@ export class DriftFx {
    * (render/smoothing.ts), so the sparks and the flame stay on the car rather than up to a step ahead of it. dt: s since the last frame.
    */
   update(dt: number, c: DriftCar | null, at: Readonly<Pose> | null = c) {
-    const { groundAt, profiles, turboAt } = this.g,
-      { sparks, flame, rnd } = this;
+    const { groundAt, profiles, turboAt } = this.g;
+    this.timeS += dt;
     const on = !!c && !c.wet && (c.drift !== 0 || Math.abs(c.slip) > 0.3),
-      back = c ? (c.type === 'traktor' ? 1.5 : (profiles[c.type]?.wz[1] ?? 0)) : 0, // shortcut: a two-wheeler has no profile, so its smoke starts from its middle (#299)
+      profile = c ? profiles[c.type] : undefined,
+      back = c ? (c.type === 'traktor' ? 1.5 : (profile?.wz[1] ?? 0)) : 0, // shortcut: a two-wheeler has no profile, so its smoke starts from its middle (#299)
       p = at ?? c;
     const fx = p ? Math.sin(p.h) : 0,
       fz = p ? -Math.cos(p.h) : 0;
     for (let w = 0; w < 2; w++) {
       if (!on || !c) {
-        sparks[w].visible = false;
         this.skidLast[w] = null;
         continue;
       }
@@ -148,30 +155,54 @@ export class DriftFx {
         x = p!.x - fx * back - fz * side,
         z = p!.z - fz * back + fx * side;
       this.laySkid(w, x, z);
-      const sx = x - fx * 0.45,
-        sz = z - fz * 0.45; // just behind the tyre, which would hide it
-      const tier = c.charge > turboAt[1] ? 2 : c.charge > turboAt[0] ? 1 : 0,
-        sp = sparks[w];
-      sp.visible = c.drift !== 0;
-      sp.position.set(sx, groundAt(sx, sz) + 0.18, sz);
-      sp.scale.setScalar((0.6 + tier * 0.35) * (0.6 + rnd() * 0.8));
-      sp.rotation.set(rnd() * 3, rnd() * 3, 0);
-      if (!w) this.sparkMat.color.copy(SPARK_COLS[tier]);
     }
-    flame.visible = !!c && c.boost > 0;
-    if (c && flame.visible) {
-      const x = p!.x - fx * (back + 0.95),
-        z = p!.z - fz * (back + 0.95);
-      flame.position.set(x, groundAt(x, z) + 0.45, z);
-      flame.rotation.set(0, -p!.h, 0);
-      flame.scale.set(1, 1, 0.7 + rnd() * 0.8);
-    } // the cone's tip is local +Z, which -h turns to the car's rear
+    const tier = c && c.drift !== 0 ? (c.charge > turboAt[1] ? 2 : c.charge > turboAt[0] ? 1 : 0) : 0,
+      sliding = on && !!c && c.drift !== 0;
+    if (c && p) {
+      // the line of travel as drawn: the drawn heading turned by the slide's angle, which the step's pose doesn't carry
+      const vh = p.h + ((c.vh ?? c.h) - c.h),
+        bx = -Math.sin(vh),
+        bz = Math.cos(vh),
+        half = (profile?.w ?? TRACK_M) / 2;
+      for (let w = 0; w < 2; w++) {
+        const t = this.tyres[w],
+          out = w ? 1 : -1; // the right tyre's side is the car's right: (-fz, fx)
+        t.x = p.x - fx * back - fz * out * half;
+        t.z = p.z - fz * back + fx * out * half;
+        t.y = groundAt(t.x, t.z);
+        t.backX = bx;
+        t.backZ = bz;
+        t.outX = -fz * out;
+        t.outZ = fx * out;
+      }
+      const rear = profile?.len ? profile.len / 2 : back + OVERHANG_M,
+        e = this.exhaust,
+        pipe = (profile?.w ?? TRACK_M) * EXHAUST_SIDE;
+      e.x = p.x - fx * (rear - EXHAUST_IN_M) - fz * pipe;
+      e.z = p.z - fz * (rear - EXHAUST_IN_M) + fx * pipe;
+      e.y = groundAt(e.x, e.z) + EXHAUST_Y_M;
+      e.h = p.h;
+    }
+    // the exhaust spits fireballs as the turbo steps up, and its biggest when the boost fires
+    if (c && sliding && tier > this.tierWas) this.flame.spit(SPIT_PER_TIER + tier, tier, this.exhaust);
+    this.tierWas = sliding ? tier : 0;
+    const boosting = !!c && c.boost > 0;
+    if (boosting && !this.boostWas) {
+      this.burstS = 0;
+      this.flame.fire(this.exhaust);
+    }
+    this.boostWas = boosting;
+    this.burstS += dt;
+    const dark = this.g.dark();
+    this.sparks.update(dt, this.timeS, sliding, tier, this.tyres, dark);
+    this.flame.update(dt, this.timeS, boosting ? this.exhaust : null, this.burstS, dark, this.exhaust);
     // tyre smoke: while the rear wheels slide, puffs off each one, which spread out, rise and fade
     if (!c || c.drift === 0 || c.wet) {
       this.smokeOwed = 0;
       return;
     }
-    const n = puffsOwed(this.smokeOwed, dt, TYRE_SMOKE_PER_S);
+    const { rnd } = this,
+      n = puffsOwed(this.smokeOwed, dt, TYRE_SMOKE_PER_S);
     this.smokeOwed += dt * TYRE_SMOKE_PER_S - n;
     tyreLook.color = SMOKE_LOOKS.get(c.parts?.[PART_SLOTS.SMOKE] ?? '') ?? STOCK_SMOKE;
     for (let i = 0; i < n; i++)
