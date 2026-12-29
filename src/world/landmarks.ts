@@ -2,6 +2,7 @@
 // sawmill, the school, the industrial estate, the health centre, the sports hall, the pizzeria, the care home, the
 // antique shop, the works on Stockarydsvägen and the clubhouse at Tallåsen. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
+import type { StandingSolid } from './buildings';
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
 import { HALO_DROP_M } from './furniture/definitions';
@@ -1490,8 +1491,16 @@ export function withoutBareLandmarks<F extends { outline: readonly number[] }>(
 const inWorld = (l: Landmark, p: readonly number[]) =>
   p.flatMap((u, k) => (k % 2 ? [] : Object.values(landmarkPoint(l, u, p[k + 1]))));
 
-/** The outlines of the things beside the landmarks that stop you, for BuildingIndex.addSolid. */
-export const landmarkSolids = () => LANDMARKS.flatMap(l => (l.solids ?? []).map(p => inWorld(l, p)));
+/**
+ * How tall the things beside the landmarks stand in the physics world (m): the café chairs' backs reach 1.08 m, the
+ * lowest that fills its outline, and the car's body, from about 0.43 m up, can't ride over it as it could a lower box.
+ * The taller ones (the tank, the silo, the stacks) stop a car as well at this height.
+ */
+const LANDMARK_SOLID_M = 1.1;
+
+/** The things beside the landmarks that stop you. */
+export const landmarkSolids = (): StandingSolid[] =>
+  LANDMARKS.flatMap(l => (l.solids ?? []).map(p => ({ p: inWorld(l, p), heightM: LANDMARK_SOLID_M })));
 
 /** The landmarks' ways in, for industrialFences. */
 export const landmarkWaysIn = () =>
