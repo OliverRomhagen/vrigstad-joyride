@@ -115,6 +115,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the sand at Slättsjöbadet at midday, the bathing jetty and the diving jetty out in the lake',
     showcase: true,
   },
+  // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
+  {
+    name: 'waypoint',
+    lines: 'go torget; waypoint 25 -43',
+    help: 'on Torget with a waypoint on Gästgivaregatan: follow the blue line on the minimap',
+    showcase: true,
+  },
   {
     name: 'hot-potato',
     lines: 'potato',
