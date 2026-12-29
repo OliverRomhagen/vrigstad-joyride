@@ -270,6 +270,7 @@ describe('built-in macros', () => {
         'range',
         'police-chase',
         'slattsjon',
+        'simma',
         'tallasen',
         'hopptornet',
         'waypoint',
@@ -295,6 +296,7 @@ describe('built-in macros', () => {
       {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
         tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
+        slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
         rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand, with lab rc on
@@ -302,7 +304,7 @@ describe('built-in macros', () => {
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
-        slattsjon: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
+        slattsjobadet: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
         hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower
       },
     );

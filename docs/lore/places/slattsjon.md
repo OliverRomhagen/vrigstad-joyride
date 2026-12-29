@@ -11,6 +11,8 @@ Slättsjön is the lake next to Vrigstad. In summer people swim from the jetties
 
 They don't make it. A car in the water slows to a crawl, so you can drive it back to the shore, with any boost put out. See [Driving](../guide/driving.md).
 
+On foot you can wade in, and where it gets deep you swim, slowly, and only so far: a bar under the hearts shows how long you can keep going. Turn back when your arms get heavy. If it runs out, it's *Drunknad!*: someone fishes you out and drops you off on [Torget](torget.md).
+
 ## Slättsjöbadet
 
 The bathing place is on the point where Slättsjövägen meets the lake. By the road there's a red shed, and a fence with a gap to walk in through. Behind them is a mown meadow with picnic tables and a beach volleyball court, and a strip of sand along the water.

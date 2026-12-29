@@ -256,6 +256,9 @@ export class Hud {
     card.classList.remove('reading');
     card.hidden = false;
     this.hideToast();
+    // read out, as a toast is: the card itself is no live region. Emptied and written the next frame, so the same card
+    // twice in a row is read twice. Its Swedish title isn't marked: say() puts a quote's language after its speaker
+    this.say(title + ' ' + msg);
   }
 
   /** You can move again: the tint and the big title go, and the text stays until the card is hidden. */

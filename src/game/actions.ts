@@ -28,6 +28,7 @@ import {
 import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
+import type { Stamina } from './stamina';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -49,6 +50,7 @@ export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   places: Pick<Places, 'inside' | 'list'>;
   wanted: Pick<Wanted, 'addStar' | 'police' | 'stars' | 'clear'>;
   health: Health;
+  stamina: Stamina; // how long you can still swim (stamina.ts): filled up when you're fished out
   wallet: Wallet;
   commands: Pick<Commands, 'execute'>; // what E runs its offers' commands through
   menuOpen(): boolean; // a screen is open (the menu plate, the garage, the pause menu): enter and exit wait, and E closes only the plate
@@ -377,6 +379,18 @@ export class Actions {
       said,
     );
     titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
+  };
+  // out of stamina in deep water (#92): Torget and the stars cleared, as Gripen!, but no fine, as the police didn't catch
+  // you; and a night heist ends as on R or a knock-out
+  drowned = () => {
+    const { wanted, health, stamina, drawHealth, titleCard, abandonHeist } = this.g;
+    wanted.clear();
+    abandonHeist();
+    this.respawn();
+    health.hp = HP_MAX;
+    stamina.leftS = stamina.maxS;
+    drawHealth();
+    titleCard('Drunknad!', 'You ran out of strength. Someone fished you out and dropped you off at Torget.');
   };
   // health at zero: with the police after you it's Gripen!, otherwise you come to at the health centre
   knockedOut = () => {
