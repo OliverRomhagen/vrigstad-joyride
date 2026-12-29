@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DRIVING } from '#game/cars';
+import { type Car, CarMode, DRIVING, Fleet, newCar } from '#game/cars';
 import { Commands } from '#game/commands';
 import { DMG_MAX, RUN_OVER_MIN_MS } from '#game/health';
 import {
@@ -13,9 +13,13 @@ import {
   type WantedSight,
 } from '#game/police';
 import { RadioEvent } from '#game/sim/police-radio';
+import { specFor } from '#game/sim/vehicle-spec';
+import { BuildingIndex } from '#world/buildings';
 import { RoadClass } from '#world/data';
 import { makeRnd } from '#world/random';
-import type { RoadLine, RoadNetwork } from '#world/roads';
+import { type RoadLine, RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
+import { centred, makeWorld } from '../world/fixture';
 
 // counts planRoute calls without changing routing, to show re-plans are throttled
 const planCalls = vi.hoisted(() => ({ n: 0 }));
@@ -143,6 +147,16 @@ describe('Wanted', () => {
     w.fool({ x: -30, z: 0 }, 2); // the afterimage beyond you
     w.update(0.01, target, 0, true);
     expect(driven[driven.length - 1]).toMatchObject({ brake: true, thr: 0 });
+  });
+
+  it('doesn’t creep on past you while fooled, facing the decoy (#2645)', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    Object.assign(w.police[0]!, { x: 8, z: 0, h: 0 }); // 8 m east of you, facing north
+    w.fool({ x: 8, z: -30 }, 2); // the decoy is dead ahead of it
+    w.update(0.01, target, 0);
+    expect(driven.at(-1)).toMatchObject({ thr: 0, brake: false });
   });
 
   it('still catches you while fooled, if a police car happens to be on you', () => {
@@ -988,5 +1002,61 @@ describe('following the roads (#2453)', () => {
     place(car, 44, 0, T.x, T.z); // 48.3 m: inside ROAD_FOLLOW_M less the band, so it leaves the road
     step(w, T, 0.05);
     expect(Math.abs(driven.at(-1)!.steer)).toBeLessThan(0.05); // straight at you
+  });
+});
+
+describe('a police car that arrives slowly, on the real driving model (#2645)', () => {
+  const DT = 1 / 60;
+
+  // whether a police car put `x` m east of your stopped car, heading `h` at `v` m/s, gets you within 15 s
+  function arrests(x: number, v: number, h: number) {
+    const data = makeWorld({ bounds: centred(2000), r: [{ c: RoadClass.STREET, n: '', p: [-600, 0, 600, 0] }] });
+    const roads = new RoadNetwork(data, { heightAt: () => 0 }),
+      buildings = new BuildingIndex(data),
+      T = specFor('polis');
+    const cars = new Fleet({
+      roads,
+      buildings,
+      water: new Water(data, roads),
+      bounds: data.bounds,
+      rnd: makeRnd(1),
+      pick: a => a[0]!,
+      addCar: () => {
+        throw new Error('no car is added');
+      },
+      placeCar: () => {},
+      crash: () => {},
+      rammed: () => {},
+      canPark: () => true,
+      boundariesTouching: () => 0,
+      player: target,
+      inCar: true,
+    });
+    const police = Object.assign(newCar('polis', x, 0, h, CarMode.POLICE, T, T.cols[0]!), { stuck: 0 });
+    const { deps, world } = wanted();
+    const w = new Wanted({
+      ...deps,
+      spawnCar: () => police,
+      drive: (c, thr, steer, brake, dt) => cars.drive(c as Car, thr, steer, brake, dt),
+    });
+    w.addStar();
+    w.update(DT, target, 0); // the car is sent; then it is put where the case starts
+    Object.assign(police, { x, z: 0, h, vh: h, v, thr: 0, st: 0 });
+    for (let t = 0; t < 15 && !world.caught; t += DT) w.update(DT, target, 0);
+    return world.caught === 1;
+  }
+
+  const WEST = -Math.PI / 2; // facing you
+
+  it.each([
+    [8, 0],
+    [8.5, 3],
+    [10, 0],
+  ])('closes in from %d m at %d m/s, facing you', (x, v) => {
+    expect(arrests(x, v, WEST)).toBe(true);
+  });
+
+  it('comes back when it stopped just out of reach facing away', () => {
+    expect(arrests(8, 0, -WEST)).toBe(true);
   });
 });
