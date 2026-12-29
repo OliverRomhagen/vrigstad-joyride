@@ -16,6 +16,7 @@ import { type Health, HP_MAX, wrecked } from './health';
 import { INTERACTION_REFUSAL, Interactions } from './interactions';
 import { type Places, WAKE_SPOT } from './places';
 import {
+  ashoreSpot,
   carInReach,
   HOME,
   type PlayerState,
@@ -28,6 +29,7 @@ import {
 import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
+import { Locomotion } from './sim/vehicle-spec';
 import type { Stamina } from './stamina';
 import type { GameState, ViewState } from './state';
 
@@ -111,10 +113,14 @@ export const ACTION_REFUSAL = {
   CAR_MOVING: 'car-moving',
   /** you are knocked flat (sim/knockdown.ts) */
   KNOCKED_DOWN: 'knocked-down',
+  /** the jetski you ride is out on the lake, with no dry ground in a stride to step off onto (#2786) */
+  NO_SHORE: 'no-shore',
 } as const;
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
 // press then, but a typed line, a script or a test gets to a rule without E
+const _shore = { x: 0, z: 0 }; // where exitCar finds you could step ashore: asked, not used
+
 const notPlaying = (game: GameState): Outcome | undefined =>
   !game.started
     ? refuse(ACTION_REFUSAL.NOT_STARTED, 'Press Start first.')
@@ -209,7 +215,10 @@ export class Actions {
   // out of the car you drive and onto your feet beside it, looking where you looked
   getOut = () => {
     const { game, view, player, collide, inWater, decks } = this.g;
-    stepOut(player, game.pcar!, collide, inWater, decks);
+    const c = game.pcar!;
+    // off a jetski onto the shore beside it; with none in a stride (a sale or a gateway taking you off it), into the lake
+    if (c.T.locomotion === Locomotion.WATER && ashoreSpot(c, collide, inWater, player)) player.h = c.h;
+    else stepOut(player, c, collide, inWater, decks);
     // only here, where you step out yourself: a car you were busted or knocked out in stays behind, and goes with the rest
     game.lastCar = game.pcar;
     this.leaveCar();
@@ -334,6 +343,10 @@ export class Actions {
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
     if (!game.inCar) return refuse(ACTION_REFUSAL.NOT_DRIVING, 'You are not in a car.');
     if (tooFastToGetOut(game.pcar!)) return refuse(ACTION_REFUSAL.TOO_FAST, 'Slow down before you get out.');
+    const c = game.pcar!,
+      { collide, inWater } = this.g;
+    if (c.T.locomotion === Locomotion.WATER && !ashoreSpot(c, collide, inWater, _shore))
+      return refuse(ACTION_REFUSAL.NO_SHORE, 'Steer in to the shore to get off.');
     const name = carName(game.pcar!);
     this.getOut();
     return 'You got out of the ' + name + '.';
