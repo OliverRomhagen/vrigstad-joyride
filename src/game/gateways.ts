@@ -1,7 +1,8 @@
 // Gateways (#2211): E at a gateway switches you into its mode, and E there again, or the Play tab's Leave, takes you out,
 // back beside it, unless the police are after you. A lab gateway says first that its mode is an experiment: once per experiment while the lab is on, and
 // every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
-// a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
+// a knock-out or going back to Torget ends the mode where you are. A gateway with a note pinned up at it (Gunnar's
+// notice at Torget, #2677) opens the note to read first, and the note's button is its way in. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
@@ -9,7 +10,9 @@ import type { MenuPlate } from './menu';
 import { MenuKey } from './menu-key';
 import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
+import type { NoteAction } from './note-screen.svelte';
 import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';
+import { NOTES, type Note } from './sim/notes';
 import type { GameState } from './state';
 
 /** what a gateway's lines run as: E, the player's own key press, as `enter` at a car does */
@@ -36,6 +39,8 @@ export interface GatewaysDeps {
   commands: Pick<Commands, 'executeLines'>;
   openMenu: MenuPlate['openMenu'];
   toast(msg: string, secs?: number): void;
+  /** opens a note to read, with the way in as its button (note-screen.svelte.ts); false when it can't open now */
+  readNote(note: Note, action: NoteAction): boolean;
   /** puts you at (x, z) on foot, facing h: out of any car first */
   standAt(x: number, z: number, h: number): void;
   /** loads the page again with the lab on, the gateway to run once it's back, and where you stand */
@@ -45,6 +50,8 @@ export interface GatewaysDeps {
   /** takes ?gateway= out of the address, so a reload doesn't run it again */
   forgetPending(): void;
   storage(): Pick<Storage, 'getItem' | 'setItem'>;
+  /** whether a gateway's host is at it (Galne Gunnar goes home at night, gillet-host.ts): away, its E and its ring are gone. Every host is, without it */
+  hostIn?(s: GatewaySite): boolean;
   /** the mode's plate on the HUD */
   plate: HTMLElement;
   /** what the Play tab's Leave row shows */
@@ -62,9 +69,12 @@ export class Gateways {
   private readonly said = new Map<string, number>();
   /** a lab gateway's reload is on its way: the plate says so until the page goes */
   private reloading = false;
+  /** each site by its mark's id, for the marks asked about each frame */
+  private readonly siteByMark: ReadonlyMap<string, GatewaySite>;
 
   constructor(g: GatewaysDeps) {
     this.g = g;
+    this.siteByMark = new Map(g.sites.map(s => [gatewayMark(s), s]));
     this.pending = g.pending ? (g.sites.find(s => s.gateway.id === g.pending) ?? null) : null;
   }
 
@@ -75,6 +85,16 @@ export class Gateways {
 
   /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
   shows = (s: GatewaySite) => !(this.g.inRoom && s.gateway.lab && !this.g.labOn(s.gateway.lab));
+
+  /** Whether a gateway's mark shows now, by its id: not while its host is away. A mark that isn't a gateway's always does. */
+  markShown = (id: string) => {
+    const s = this.siteByMark.get(id);
+    return !s || this.hostHere(s);
+  };
+
+  private hostHere(s: GatewaySite) {
+    return this.g.hostIn?.(s) ?? true;
+  }
 
   /** Each gateway's mark that shows to you: a dashed violet ring where E is pressed. */
   get marks(): Mark[] {
@@ -87,12 +107,14 @@ export class Gateways {
     }));
   }
 
-  /** The gateway E would use now: on foot, within reach, and shown to you. */
+  /** The gateway E would use now: on foot, within reach, shown to you, and with its host at it. */
   near(): GatewaySite | null {
     const { game, player } = this.g;
     if (!game.started || game.inCar) return null;
-    return siteInReach(this.g.sites, player.x, player.z, this.shows);
+    return siteInReach(this.g.sites, player.x, player.z, this.reachable);
   }
+
+  private readonly reachable = (s: GatewaySite) => this.shows(s) && this.hostHere(s);
 
   /** What E offers at a gateway (interactions.ts), or null away from one: in, or out of the mode it switched you into. */
   get offer(): Offer | null {
@@ -102,7 +124,7 @@ export class Gateways {
       isIn = s === this.active;
     const { player } = this.g;
     return {
-      label: isIn ? gateway.leave : gateway.enter,
+      label: isIn ? gateway.leave : gateway.note ? NOTES[gateway.note].readLabel : gateway.enter, // a note's: a reading verb
       run: 'gateway',
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),
@@ -115,6 +137,8 @@ export class Gateways {
     const s = this.near();
     if (!s) return false;
     if (s === this.active) this.leave();
+    else if (s.gateway.note)
+      this.g.readNote(NOTES[s.gateway.note], { label: s.gateway.enter, run: () => this.open(s) });
     else this.open(s);
     return true;
   }
@@ -134,15 +158,20 @@ export class Gateways {
     if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);
     this.g.standAt(at.x, at.z, at.h);
     this.setActive(null);
-    this.g.toast(this.line(s, s.gateway.saysOut));
+    this.g.toast(this.line(s, this.away(s)?.out ?? s.gateway.saysOut));
   };
 
-  /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught. */
+  /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless they're away. */
   end(caught = false) {
     const s = this.active;
     if (!s) return;
     this.setActive(null);
-    if (caught) this.g.toast(s.gateway.saysEnded, 3);
+    if (caught) this.g.toast(this.away(s)?.ended ?? s.gateway.saysEnded, 3);
+  }
+
+  /** what a gateway says instead while its host is away, so nobody absent sees you off; null while they're in */
+  private away(s: GatewaySite) {
+    return this.hostHere(s) ? null : (s.gateway.saysAway ?? null);
   }
 
   /**
