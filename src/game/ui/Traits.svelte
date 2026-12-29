@@ -1,6 +1,6 @@
 <script lang="ts">
 // What a pick is, in a word or two each ('Auto', 'Flies', '2 guns'): tags in a row, as a loadout's item (SetupLoadout)
-// shows them.
+// and a setup's card (SetupCard) show them.
 const { traits }: { traits: readonly string[] } = $props();
 </script>
 
