@@ -51,6 +51,8 @@ export interface BatherMeshDeps {
   crowd: { readonly npcs: readonly Npc[] };
   /** the drawn clock (s): the ball's flight follows it */
   now(): number;
+  /** prefers-reduced-motion: the ball is held still overhead rather than knocked back and forth */
+  calmMotion: { readonly matches: boolean };
 }
 
 /** Draws the bathers' towels and their volleyball, and says how they lie and reach for it. */
@@ -152,6 +154,11 @@ export class BatherMeshes implements BathingPoses {
     this.armsUp[0] = this.armsUp[1] = null;
     this.ball.visible = !!a && !!b;
     if (!a || !b) return;
+    if (this.g.calmMotion.matches) {
+      this.handsOf(a, this.ball.position);
+      this.armsUp[0] = a;
+      return;
+    }
     const flights = this.g.now() / FLIGHT_S,
       k = Math.floor(flights),
       u = flights - k,

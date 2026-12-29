@@ -27,11 +27,12 @@ const bather = (spot: number, extra: Partial<Npc> = {}): Npc =>
 function setUp(...npcs: Npc[]) {
   const scene = new THREE.Scene(),
     clock = { s: 0 },
-    meshes = new BatherMeshes({ scene, groundAt, crowd: { npcs }, now: () => clock.s });
+    calmMotion = { matches: false },
+    meshes = new BatherMeshes({ scene, groundAt, crowd: { npcs }, now: () => clock.s, calmMotion });
   const draw = () => meshes.update((n, out) => Object.assign(out, { x: n.x, z: n.z, h: n.h }));
   const towels = () => scene.getObjectByName('bather towels') as THREE.InstancedMesh;
   const ball = () => scene.getObjectByName('volleyball') as THREE.Mesh;
-  return { meshes, draw, towels, ball, clock, scene };
+  return { meshes, draw, towels, ball, clock, scene, calmMotion };
 }
 const lie = (): LyingPose => ({ x: 0, y: 0, z: 0, h: 0, tilt: 0, roll: 0 });
 /** where a point of a person (m, from their feet, facing -z) is drawn, lying as `p` says */
@@ -141,5 +142,20 @@ describe("drawing Slättsjöbadet's bathers (#2602)", () => {
     draw();
     expect(ball().visible).toBe(false);
     expect(meshes.arms(a)).toBe(0);
+  });
+
+  it("holds the ball still in one player's hands for someone who asks for less motion", () => {
+    const [a, b] = spotsOf(BatherKind.COURT).map(i => bather(i)),
+      { draw, ball, clock, meshes, calmMotion } = setUp(a, b);
+    calmMotion.matches = true;
+    const at = (s: number) => {
+      clock.s = s;
+      draw();
+      return { p: ball().position.clone(), a: meshes.arms(a), b: meshes.arms(b) };
+    };
+    const first = at(0);
+    expect(ball().visible).toBe(true);
+    expect(Math.hypot(first.p.x - a.x, first.p.z - a.z)).toBeLessThan(0.01);
+    for (const s of [0.4, 0.8, 1.55, 3.3]) expect(at(s)).toEqual(first);
   });
 });

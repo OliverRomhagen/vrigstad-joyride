@@ -861,7 +861,7 @@ const crowd = new Crowd({ speech, roads, buildings, labels: D.labels, walkOffset
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll.stepStumbles(dt); if (game.inCar) melee.stop(); else melee.step(dt); };   // the weapons' stumbles move on the crowd's steps (declared at the end)
 const crowdInstances = new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts });   // the crowd as instances (#859), which the ink pass outlines
 const swimmerInstances = new InstancedCrowd({ scene, plan: SWIMMER, max: BATHERS_MAX + 4, material: paintMat, boxGeo, blob: blobParts });   // Slättsjöbadet's bathers in swimwear (#2602), and a few on their way home: no draw calls while nobody wears it
-const batherMeshes = new BatherMeshes({ scene, groundAt, crowd, now: () => loop.drawnS });   // their towels and their volleyball
+const batherMeshes = new BatherMeshes({ scene, groundAt, crowd, now: () => loop.drawnS, calmMotion });   // their towels and their volleyball
 const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, instanced: crowdInstances, swimmers: swimmerInstances, swimmerParts, bathing: batherMeshes }); // drawn once a frame, between the crowd's steps
 
 // ---------- ragdolls: people your car knocks over fly and tumble, get up again, and cost you a star (src/game/ragdolls.ts) ----------
