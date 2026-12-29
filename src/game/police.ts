@@ -17,7 +17,7 @@ import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from '
 export const MAX_STARS = 3;
 const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
-  SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on any road
+  SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on the farthest road point tried
 
 // stay EVADE_DIST_M from every police car for EVADE_S to lose them (sim/evade.ts); the stars show it after EVADE_SHOW_S
 export { EVADE_DIST_M, EVADE_S };
@@ -111,6 +111,7 @@ export interface WantedDeps {
   roads: Pick<RoadNetwork, 'lines' | 'driveable'>;
   rnd(): number; // the seeded stream: police rolls are part of gameplay
   pick<T>(a: readonly T[]): T; // a random element, from the same stream
+  isClear(x: number, z: number): boolean; // no car stands where a new one at (x, z) would (Fleet.isClear)
   spawnCar(x: number, z: number, h: number): PoliceCar; // adds a police car to the world
   removeCar(c: PoliceCar): void;
   drive(c: PoliceCar, throttle: number, steer: number, brake: boolean, dt: number): void; // the shared driving model
@@ -428,14 +429,19 @@ export class Wanted {
   private spawn(T: Point) {
     const { lines: R, driveable } = this.g.roads,
       g = this.g;
-    let spot: [number, number] | null = null;
-    for (let t = 0; t < SPAWN_TRIES && !spot; t++) {
+    let spot: [number, number] | null = null,
+      far = -1; // how far from you `spot` is (m), while no point has been in the ring
+    for (let t = 0; t < SPAWN_TRIES; t++) {
       const r = R[g.pick(driveable)],
         p = g.pick(r.p),
-        d = Math.hypot(p[0] - T.x, p[1] - T.z);
-      if (d > SPAWN_MIN_M && d < SPAWN_MAX_M) spot = p;
+        d = Math.hypot(p[0] - T.x, p[1] - T.z),
+        inRing = d > SPAWN_MIN_M && d < SPAWN_MAX_M;
+      if ((!inRing && d <= far) || !g.isClear(p[0], p[1])) continue;
+      spot = p;
+      far = d;
+      if (inRing) break;
     }
-    if (!spot) spot = g.pick(R[g.pick(driveable)].p);
+    if (!spot) return; // a car on every point tried: the next update tries again
     this.police.push(this.g.spawnCar(spot[0], spot[1], Math.atan2(T.x - spot[0], -(T.z - spot[1]))));
   }
 

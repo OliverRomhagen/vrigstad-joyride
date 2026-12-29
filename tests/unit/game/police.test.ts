@@ -57,11 +57,12 @@ function wanted(
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
-  const world = { lyingLow: false, god: false, caught: 0, removed: 0, evading: false };
+  const world = { lyingLow: false, god: false, caught: 0, removed: 0, evading: false, taken: [] as [number, number][] };
   const deps: WantedDeps = {
     roads,
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
+    isClear: (x, z) => !world.taken.some(([tx, tz]) => tx === x && tz === z),
     spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
     removeCar: () => {
       world.removed++;
@@ -102,6 +103,35 @@ function run(w: Wanted, secs: number, speed = 0, stop = () => false) {
 }
 
 describe('Wanted', () => {
+  // one road per spot, each a single point
+  const spots = (...at: [number, number][]) => at.map(p => street([p, p]));
+
+  it('sends a car from the farthest road it tried when none is in the spawn ring (#2646)', () => {
+    const { w } = wanted(false, 14, undefined, spots([20, 0], [150, 0], [60, 0]));
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.x)).toEqual([150, 150, 150]);
+  });
+
+  it('spawns no car inside another one (#2646)', () => {
+    const { w, world } = wanted(false, 14, undefined, spots([300, 0], [310, 0], [320, 0], [0, 300]));
+    world.taken.push([300, 0], [310, 0], [320, 0]);
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.z)).toEqual([300, 300, 300]);
+  });
+
+  it('waits for a spot to come free rather than spawn inside a car', () => {
+    const { w, world } = wanted();
+    world.taken.push([300, 0]);
+    w.addStar();
+    run(w, 0.05);
+    expect(w.police).toHaveLength(0);
+    world.taken.length = 0;
+    run(w, 0.01);
+    expect(w.police).toHaveLength(1);
+  });
+
   it('chases a decoy instead of you while fooled, then you again (#1542)', () => {
     // the stand-in driving never turns a car, so this reads the steering the police ask for
     const { w, driven } = wanted();
