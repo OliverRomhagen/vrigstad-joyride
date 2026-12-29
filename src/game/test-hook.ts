@@ -34,6 +34,7 @@ import type { SunStreaks } from './render/sun-streaks';
 import type { GatewayId } from './sim/gateways';
 import type { Loader } from './sim/loader';
 import type { Perf } from './sim/perf';
+import type { Speech } from './sim/speech';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
 import type { Owner } from './yard-owner';
@@ -61,6 +62,7 @@ export interface TestHookDeps {
   readonly ragdolls: number; // people knocked over right now
   readonly thrownOff: boolean; // you thrown off the bike as a ragdoll, until you are up (thrown-rider.ts)
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
+  readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
@@ -385,6 +387,8 @@ export function installTestHook(g: TestHookDeps) {
         ragdolls: g.ragdolls,
         thrownOff: g.thrownOff,
         pedestrians: g.pedestrians,
+        // who says which line now, oldest first: a speaker's kind and id, and the line's id
+        sayings: g.speech.now.map(s => ({ kind: s.speaker.kind, id: s.speaker.id, line: s.line.id })),
         loading: {
           ready: g.loader.isStartReady,
           progress: g.loader.startProgress,
