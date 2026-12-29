@@ -5,7 +5,7 @@
 import { onMount, untrack } from 'svelte';
 import { MAP_KEY } from '#game/input';
 import { MARK_COLOUR, MarkPurpose } from '#game/interactions';
-import { type MapPlace, NAME_ONLY } from '#game/places';
+import { type MapPlace, MapPlaceKind } from '#game/places';
 import type { Waypoint, WaypointSpot } from '#game/waypoint';
 
 interface Spot {
@@ -97,13 +97,13 @@ function draw() {
     const x = sx(p.x),
       y = sy(p.z);
     ctx.beginPath();
-    if (p.kind === 'safe') {
+    if (p.kind === MapPlaceKind.SAFE) {
       ctx.rect(x - 7, y - 7, 14, 14);
       ctx.fillStyle = '#4fd27a';
-    } else if (p.kind === 'skrot') {
+    } else if (p.kind === MapPlaceKind.SKROT) {
       ctx.rect(x - 7, y - 7, 14, 14);
       ctx.fillStyle = '#d2692f';
-    } else if (p.kind === NAME_ONLY) {
+    } else if (p.kind === MapPlaceKind.NAME_ONLY) {
       ctx.arc(x, y, 4, 0, Math.PI * 2); // a name alone: a small white dot, as nothing is used there
       ctx.fillStyle = '#ffffff';
     } else {
