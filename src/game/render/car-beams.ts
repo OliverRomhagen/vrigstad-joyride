@@ -207,18 +207,19 @@ export class CarBeams {
         const h = drawnHeading(c.mesh); // where and which way the car is drawn, between two of the game's steps (render/smoothing.ts)
         const fx = Math.sin(h);
         const fz = -Math.cos(h);
-        const x = c.mesh.position.x;
-        const z = c.mesh.position.z;
+        const shift = c.T.oneLampY ? (c.T.bodyAheadM ?? 0) : 0; // a single lamp sits on the body's own end
+        const x = c.mesh.position.x + fx * shift;
+        const z = c.mesh.position.z + fz * shift;
         const half = c.T.lengthM / 2;
         const k = dark * fade;
-        const lampSide = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
+        const lampSide = c.T.oneLampY ? 0 : Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
         if (s.hazard) {
           if (r > POOL_MAX - 4) continue; // no room for all four: the cars after it may still have room for their one
           // a wreck lights nothing else: a small amber cone at each corner, in step with the glow of its indicators
           for (let dir = -1; dir <= 1; dir += 2)
-            for (let sgn = -1; sgn <= 1; sgn += 2) {
+            for (let sgn = -1; sgn <= (lampSide ? 1 : -1); sgn += 2) {
               // along the car's way at that end, turned out from its middle
-              const turned = h + sgn * dir * HAZARD_OUT_RAD;
+              const turned = h + (lampSide ? sgn * dir * HAZARD_OUT_RAD : 0); // a lamp in the middle points straight
               this.pools.place(
                 r++,
                 this.groundAt,
@@ -239,7 +240,11 @@ export class CarBeams {
           continue;
         }
         if (s.head > 0) {
-          for (let sgn = -1; sgn <= 1; sgn += 2)
+          for (
+            let sgn = -1;
+            sgn <= (lampSide ? 1 : -1);
+            sgn += 2 // one beam from a lamp in the middle
+          )
             this.beams.place(
               f++,
               this.groundAt,

@@ -10,13 +10,16 @@ import { makeRnd } from '#world/random';
 import { CarMode } from './cars';
 import { CAT_COATS, type CatCoat } from './cat-coats';
 import {
+  chaseM,
   chaseMs,
+  chaseTo,
   crouchAt,
   landed,
   leapTop,
   moveToy,
   pounceDropped,
   reaim,
+  recordTrail,
   startWand,
   underDeck,
   WAND_CROUCH_MIN_S,
@@ -32,6 +35,7 @@ import {
 } from './cat-wand';
 import { command, optional, toggle } from './command-args';
 import type { Commands } from './commands';
+import { gridPath } from './sim/grid-path';
 import { countOf, type Inventory, type ItemDef, ItemKind } from './sim/inventory';
 
 const TREAT_POCKET_MAX = 9; // how many cat treats fit in your pockets
@@ -165,7 +169,8 @@ const CAT_WAND_END: Partial<Record<WandEnd, readonly string[]>> = {
   [WandEnd.LEFT]: ['”Såja {n}, vi får leka sen.”'],
 };
 const CAT_WAND_TIRED_S = 20, // a tired cat won't play again for this long after (s); it can still be petted
-  CAT_WAND_GONE_M = 16; // you this far from your cat ends the game: you were moved, it was (m); a cat that missed a pounce as you run on is about 12 m behind, and one held up by a wall or the water gets left here
+  CAT_WAND_GONE_M = 16, // you this far from your cat ends the game: you were moved, it was (m); a cat that missed a pounce as you run on is about 12 m behind, and one held up by a wall or the water gets left here
+  CAT_WAND_ROUND_M = 80; // unless it is on its way round to you, its next corner in sight, a bridge over the water, say, no longer than this (m)
 const CAT_WAND_LATER = ['”Mjau.”\n”Nä, {n} orkar inte leka mer just nu.”'];
 const CAT_WAND_ARMED = ['”Inte me vapnet framme, {n} blir ju rädd.”']; // Leka with a weapon drawn: the wand takes that hand
 const CAT_WAND_BUSY = ['”{n} har annat för sej just nu.”']; // Leka while it cowers, romps with Bulten or rides
@@ -187,7 +192,7 @@ export interface CatCar extends Point {
   cat?: Cat | null;
   trimmad?: boolean;
   /** the car's spec, of which only this is read: a two-wheeler takes no cat, nor hides one, and nor does a toy (lab rc) */
-  T?: { twoWheel?: true; toy?: true };
+  T?: { twoWheel?: true; saddle?: unknown; toy?: true };
   /** who drives it: a scared cat hides only in a car nobody drives */
   mode?: CarMode;
 }
@@ -524,8 +529,13 @@ export class CatColony {
       k.state === CatState.PLAY || k.state === CatState.HOP || (k.state === CatState.SIT && w.landing !== null);
     if (g.inCar || g.inside || !g.handsFree || this.home || !k.owned || !playing || !this.cats.includes(k))
       return this.endWand(WandEnd.CALLED_OFF);
-    if (Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M) return this.endWand(WandEnd.LOST);
+    if (
+      Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M &&
+      (w.seesToy || chaseM(w) > CAT_WAND_ROUND_M || w.heldUp)
+    )
+      return this.endWand(WandEnd.LOST);
     moveToy(w, g.player, dt, g.player.speed > 0); // walking or running, you drag the feather behind you
+    recordTrail(w, g.player, this.clearWayTo, this.dry); // and your cat runs your way after it, round the walls you went round
     if (k.state === CatState.PLAY && !k.pounce && w.landing) pounceDropped(w); // it gave the pounce up while it crouched
     if (k.state === CatState.SIT) {
       // the pounce has landed (the hop sat it down)
@@ -660,6 +670,7 @@ export class CatColony {
         ((c.x - k.x) * fx + (c.z - k.z) * fz) / ((d || 1) * fd) < CAT_HIDE_AWAY_COS &&
         Math.abs(c.v) < STILL_MS &&
         !c.T?.twoWheel &&
+        !c.T?.saddle &&
         !c.T?.toy &&
         (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) &&
         this.clearWay(k, c)
@@ -682,6 +693,12 @@ export class CatColony {
     }
     return true;
   }
+
+  private readonly clearWayTo = (a: Point, b: Point) => this.clearWay(a, b); // handed to the wand's trail
+  private readonly dry = (p: Point) => !this.g.inWater(p.x, p.z); // where you stand, for the trail: you wade, it doesn't
+
+  // your cat's own way round, where yours went over a fence or through the water
+  private readonly findWay = (a: Point, b: Point) => gridPath(a, b, this.clearWayTo);
 
   // whether your cat can get at the wand's feather: not under a bridge, as you wade beside it, with the cat on the deck
   private reachesToy(w: WandPlay) {
@@ -1003,7 +1020,7 @@ export class CatColony {
     const g = this.g,
       { player, inWater, bounds } = g,
       rnd = this.rnd;
-    const car = k.owned && g.inCar && !g.pcar?.T?.twoWheel ? g.pcar : null; // the car your own cat goes with; a bike has no seat for it (#299)
+    const car = k.owned && g.inCar && !g.pcar?.T?.twoWheel && !g.pcar?.T?.saddle ? g.pcar : null; // the car your own cat goes with; a bike has no seat for it (#299)
     if (k.dog.s > 0) k.dog.s -= dt;
     if (k.dog.pounceS > 0) k.dog.pounceS -= dt;
     if (k.ride) {
@@ -1236,8 +1253,11 @@ export class CatColony {
         k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z)); // eyes on the feather
         const move = wandMove(w);
         if (move === WandMove.STALK) playSpeed = WAND_STALK_MS;
-        else if (move === WandMove.CHASE) playSpeed = chaseMs(w);
-        else if (
+        else if (move === WandMove.CHASE) {
+          const to = chaseTo(w, this.clearWayTo, this.findWay, dt); // the feather, or round a wall the way you went
+          k.want = Math.atan2(to.x - k.x, -(to.z - k.z));
+          playSpeed = chaseMs(w);
+        } else if (
           (move === WandMove.POUNCE || move === WandMove.LEAP) &&
           this.reachesToy(w) &&
           this.clearPounce(k, w.toy)

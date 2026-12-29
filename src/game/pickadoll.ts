@@ -765,7 +765,7 @@ export class Pickadoll {
     this.scope.id = 'lab-scope';
     g.canvas.after(this.scope); // over the view and under the HUD, which stays readable
     this.scope.after(this.crosshair); // over the view too, and under the HUD and the menus, which cover it when open
-    if (g.player.mesh.arms) g.fx.giveGun(g.player.mesh.arms[1]);
+    if (g.player.mesh.hands) g.fx.giveGun(g.player.mesh.hands[1]);
     g.fx.holsterGun(true);
     this.wheel = new WeaponWheel(g.$('stage'));
     // The weapon button's hold is also a control of the game's input, so that the pause and the console, which let go
