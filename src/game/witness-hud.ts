@@ -29,9 +29,6 @@ const BAND_BOTTOM_MAX_SHARE = 0.45;
 const BAND_SHORT_PX = 160;
 /** a ring stays this far right of the minimap's edge, where it has to (px) */
 const MINIMAP_GAP_PX = 12;
-/** a caller behind you is pinned this much (of half the view) lower than straight across: behind reads as low, and
- * one straight behind comes down to the bottom smoothly rather than jumping there */
-const BEHIND_DOWN_SHARE = 0.3;
 /** a call that begins this soon (s) after one was said is said with it, once the time is up: a crowd that saw one
  * theft starts calling in one step, and every line would cut off the one before */
 const SAY_GAP_S = 3;
@@ -96,30 +93,48 @@ export interface RingSpot {
 }
 
 /**
- * Where the ring of a caller projected to (`nx`, `ny`, `nz`) in normalised device coordinates goes, on a `w` × `h`
- * stage: over their head while that is inside `band`; else pinned where the line from the band's middle towards them
- * meets its edge, so it slides out to the edge as they leave the view rather than jumping. Behind the camera (`nz` over
- * 1) the projection comes out mirrored, so it is turned back across, and always lowered: behind reads as low, whether
- * the eye is above their ring (a third-person camera) or below it (first person, the cockpit), and a caller straight
- * behind is pinned at the bottom.
+ * Where the ring of a caller at (`vx`, `vy`, `vz`) in the camera's view space (m: x right, y up, the view looking along
+ * −z) goes on a `w` × `h` stage, for a projection that scales x by `px` and y by `py` (its matrix's elements 0 and 5):
+ * over their head while that is inside `band`; else pinned where the line from the band's middle towards them meets
+ * its edge, so it slides out to the edge as they leave the view rather than jumping.
+ *
+ * Behind the camera (`vz` over 0) a projection comes out mirrored, so the direction is taken from the view-space point
+ * instead, and lowered by how far behind they are: not at all beside you, where it meets the direction from in front,
+ * so the ring doesn't jump as they pass, and to the bottom straight behind, whether the eye is above their ring (a
+ * third-person camera) or below it (first person, the cockpit). On the level, a caller at some angle behind the side
+ * is pinned at that angle below straight across.
  */
-export function placeRing(nx: number, ny: number, nz: number, w: number, h: number, band: RingBand, out: RingSpot) {
-  const behind = nz > 1,
-    sx = ((nx + 1) / 2) * w,
-    sy = ((1 - ny) / 2) * h;
-  if (!behind && sx >= band.left && sx <= band.right && sy >= band.top && sy <= band.bottom) {
-    out.x = sx;
-    out.y = sy;
-    out.pinned = false;
-    return out;
-  }
+export function placeRing(
+  vx: number,
+  vy: number,
+  vz: number,
+  px: number,
+  py: number,
+  w: number,
+  h: number,
+  band: RingBand,
+  out: RingSpot,
+) {
   const ox = (band.left + band.right) / 2,
     oy = (band.top + band.bottom) / 2;
-  let dx = sx - ox,
+  let dx: number, dy: number;
+  if (vz < 0) {
+    const sx = ((px * vx) / -vz + 1) * (w / 2),
+      sy = (1 - (py * vy) / -vz) * (h / 2);
+    if (sx >= band.left && sx <= band.right && sy >= band.top && sy <= band.bottom) {
+      out.x = sx;
+      out.y = sy;
+      out.pinned = false;
+      return out;
+    }
+    dx = sx - ox;
     dy = sy - oy;
-  if (behind) {
-    dx = (-nx * w) / 2;
-    dy = ((Math.abs(ny) + BEHIND_DOWN_SHARE) * h) / 2; // ny's sign there is only whether the eye is above the ring
+  } else {
+    const r = Math.hypot(vx, vz),
+      back = r === 0 ? 1 : vz / r; // 0 beside you, 1 straight behind
+    // what the point from in front comes to as it reaches your side (vz → 0), the screen's y pointing down, then lowered
+    dx = (px * vx * w) / 2;
+    dy = (((1 - back) * -py * vy + back * py * r) * h) / 2;
   }
   const halfW = (band.right - band.left) / 2,
     halfH = (band.bottom - band.top) / 2,
@@ -275,8 +290,9 @@ export class WitnessHud {
         ring.el.classList.toggle('on', show);
       }
       if (!n?.witness) continue;
-      _at.set(n.x, groundAt(n.x, n.z) + RING_ABOVE_M * n.scale, n.z).project(camera);
-      const spot = placeRing(_at.x, _at.y, _at.z, this.w, this.h, band, _spot);
+      _at.set(n.x, groundAt(n.x, n.z) + RING_ABOVE_M * n.scale, n.z).applyMatrix4(camera.matrixWorldInverse);
+      const p = camera.projectionMatrix.elements,
+        spot = placeRing(_at.x, _at.y, _at.z, p[0]!, p[5]!, this.w, this.h, band, _spot);
       const x = Math.round(spot.x),
         y = Math.round(spot.y);
       if (x !== ring.x || y !== ring.y) {

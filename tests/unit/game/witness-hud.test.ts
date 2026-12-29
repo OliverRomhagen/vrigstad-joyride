@@ -30,28 +30,34 @@ describe('which way a caller is from you', () => {
   });
 });
 
+// a 60° view on that phone: the projection's y scale, and its x scale, larger by the view's height over its width
+const PY = 1 / Math.tan(Math.PI / 6),
+  PX = (PY * 844) / 390;
+const place = (vx: number, vy: number, vz: number, band = phone()) =>
+  placeRing(vx, vy, vz, PX, PY, 390, 844, band, spot());
+const apart = (a: RingSpot, b: RingSpot) => Math.hypot(a.x - b.x, a.y - b.y);
+
 describe('where a caller’s ring goes', () => {
   it('over their head while they stand inside the band', () => {
-    const s = placeRing(0, 0, 0.5, 390, 844, phone(), spot());
-    expect(s).toMatchObject({ x: 195, y: 422, pinned: false });
+    expect(place(0, 0, -10)).toMatchObject({ x: 195, y: 422, pinned: false });
   });
 
   it('pinned at the band’s right edge for someone off to the right, pointing right', () => {
-    const s = placeRing(3, 0, 0.5, 390, 844, phone(), spot());
+    const s = place(30 / PX, 0, -10); // three half-views right of the middle
     expect(s.pinned).toBe(true);
     expect(s.x).toBeCloseTo(366);
     expect(Math.abs(s.angleDeg)).toBeLessThanOrEqual(3); // the band's middle is a little above the view's
   });
 
   it('kept below the minimap and the stars for someone on screen high up', () => {
-    const s = placeRing(0, 0.95, 0.5, 390, 844, phone(), spot()); // their head near the top of the view
+    const s = place(0, 9.5 / PY, -10); // their head near the top of the view
     expect(s.pinned).toBe(true);
     expect(s.y).toBeCloseTo(844 * 0.26);
   });
 
   it('low on the view for someone straight behind you, clear of the E prompt and the touch controls', () => {
     const band = phone(),
-      s = placeRing(0, 0, 1.2, 390, 844, band, spot());
+      s = place(0, 0, 5, band);
     expect(s.pinned).toBe(true);
     expect(s.x).toBeCloseTo(195);
     expect(s.y).toBeCloseTo(band.bottom);
@@ -59,22 +65,28 @@ describe('where a caller’s ring goes', () => {
     expect(s.angleDeg).toBe(90);
   });
 
-  it('low for someone close behind you when the eye is below their ring, as in first person or the cockpit', () => {
-    // the eye about 1.6 m up, their ring 2.3 m: behind the camera the mirrored projection puts it below the middle
-    const band = phone(),
-      below = placeRing(0, -0.4, 1.2, 390, 844, band, spot()),
-      above = placeRing(0, 0.4, 1.2, 390, 844, band, spot());
-    expect(below.pinned).toBe(true);
-    expect(below.y).toBeCloseTo(band.bottom);
-    expect(below.angleDeg).toBe(90);
-    expect(below).toEqual(above);
+  it('low for someone straight behind you whether the eye is below their ring (first person) or above it', () => {
+    const band = phone();
+    for (const vy of [0.7, -1.5]) {
+      const s = place(0, vy, 3, band);
+      expect(s.y).toBeCloseTo(band.bottom);
+      expect(s.angleDeg).toBe(90);
+    }
   });
 
-  it('moves smoothly round to the bottom as someone behind you passes the middle, without a jump', () => {
-    const band = phone(),
-      a = placeRing(0.14, 0, 1.2, 390, 844, band, spot()),
-      b = placeRing(0.16, 0, 1.2, 390, 844, band, spot());
-    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(10);
+  it('moves smoothly round the bottom as someone behind you passes the middle, without a jump', () => {
+    expect(apart(place(0.1, 0, 5), place(-0.1, 0, 5))).toBeLessThan(10);
+  });
+
+  it('slides from in front to behind as someone passes beside you, without a jump, the eye below their ring or not', () => {
+    for (const vy of [0.7, -1.5]) expect(apart(place(5, vy, -0.01), place(5, vy, 0.01))).toBeLessThan(10);
+  });
+
+  it('on the left for someone behind and to your left, though a projection would come out mirrored', () => {
+    const s = place(-3, 0, 2);
+    expect(s.pinned).toBe(true);
+    expect(s.x).toBeCloseTo(24);
+    expect(s.angleDeg).toBeGreaterThan(90); // below straight across
   });
 
   it('on a phone on its side, starts right of the minimap and keeps a band to pin in', () => {
@@ -88,12 +100,6 @@ describe('where a caller’s ring goes', () => {
     expect(band.left).toBe(207);
     expect(band.right).toBe(844 - 47 - 8);
     expect(band.bottom - band.top).toBeGreaterThan(100);
-  });
-
-  it('on the left for someone behind and to your left, though the projection comes out mirrored', () => {
-    const s = placeRing(0.8, 0, 1.2, 390, 844, phone(), spot()); // behind the camera, a point to the left projects right
-    expect(s.pinned).toBe(true);
-    expect(s.x).toBeCloseTo(24);
   });
 });
 
