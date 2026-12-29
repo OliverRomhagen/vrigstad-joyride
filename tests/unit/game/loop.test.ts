@@ -555,6 +555,12 @@ describe('GameLoop', () => {
           },
         ],
         [
+          'the character builder',
+          t => {
+            t.deps.posing = true;
+          },
+        ],
+        [
           'before Start',
           t => {
             t.game.started = false;
