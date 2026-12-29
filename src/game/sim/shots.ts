@@ -327,7 +327,8 @@ const RANGE_FLIGHT_SPARE = 1.2;
 function flightS(s: Shot, world: ShotWorld, homing: HomingSpec | undefined): number {
   const t = s.home;
   if (!t || !homing?.rangeReachM) return RANGE_S;
-  const onRange = world.boards?.some(b => b === t) || world.movers?.some(m => m === t);
+  // `includes` compares by identity and makes no closure: this runs on every sub-step of a locked pea
+  const onRange = !!world.boards?.includes(t as StandingTarget) || !!world.movers?.includes(t as StandingTarget);
   return onRange ? Math.max(RANGE_S, (RANGE_FLIGHT_SPARE * homing.rangeReachM) / gunAt(s.weapon).speedMs) : RANGE_S;
 }
 const BOUNCE_KEEP = 0.78, // the share of its speed a shot keeps in a bounce

@@ -219,13 +219,13 @@ describe('homing', () => {
       s.vx = DOWN.x * WEAPONS[GULD].speedMs;
       // the boards meet a shot only through a physics world's cast, so without one it flies through: step it until it
       // is level with the board, and see where it is then
-      let step: string = ShotStep.FLYING;
+      let step: ShotStep = ShotStep.FLYING;
       for (let i = 0; i < 8 * 60 && step === ShotStep.FLYING && rangeLocal(s.x, s.z).downM < far.distanceM; i++)
         step = stepShot(s, 1 / 60, w as unknown as ShotWorld, out);
       expect(step).toBe(ShotStep.FLYING);
       expect(s.home).toMatchObject({ x: far.x, z: far.z });
       expect(rangeLocal(s.x, s.z).acrossM).toBeCloseTo(far.acrossM, 0);
-      expect(Math.abs(s.y - upM)).toBeLessThan(0.25);
+      expect(Math.abs(s.y - upM)).toBeLessThan(0.08);
     }
   });
 
@@ -234,7 +234,7 @@ describe('homing', () => {
       out = newHit();
     s.y = 200; // high over flat ground with nothing in reach, so it meets nothing before it is gone
     s.vy = 0;
-    let step: string = ShotStep.FLYING,
+    let step: ShotStep = ShotStep.FLYING,
       t = 0;
     for (let i = 0; i < 8 * 60 && step === ShotStep.FLYING; i++, t += 1 / 60)
       step = stepShot(s, 1 / 60, world([]) as unknown as ShotWorld, out);
