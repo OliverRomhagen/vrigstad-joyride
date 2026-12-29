@@ -1701,7 +1701,7 @@ const arenaRack = new ArenaRack({ scene, rack: ARENA_RACK, groundAt, guns: new G
 const roomRack = new ArenaRack({ scene, rack: ROOM_RACK, groundAt, guns: new GunsInHand(true), off: item => ownsItem(item) || !arenaCanLend(item) });   // the same rack behind a track's start in the training room
 loop.addFrameUpdate(() => { arenaRack.draw(arena.on && !arena.inTrainingRoom, player.x, player.z); roomRack.draw(arena.inTrainingRoom, player.x, player.z); }, PerfSection.EFFECTS);
 // the training room out past the village, while a track is laid in it: its floor and the track's marks; the minimap and the street sign, which show the village, hidden there
-const trainingRoom = new TrainingRoom({ scene }), miniMap = $('mini'), streetSign = $('sign');
+const trainingRoom = new TrainingRoom({ scene, maxAnisotropy }), miniMap = $('mini'), streetSign = $('sign');
 loop.addFrameUpdate(() => { trainingRoom.update(arena.roomView); const shown = arena.inTrainingRoom ? 'hidden' : ''; if (miniMap.style.visibility !== shown) miniMap.style.visibility = streetSign.style.visibility = shown; }, PerfSection.EFFECTS);
 const arenaGuns = new ArenaGuns({ bots: () => arena.holdings, meshOf: n => npcMeshes.meshOf(n) });   // each Halmgubbe who shoots holds his gun, and brings it up to fire
 loop.addFrameUpdate(() => arenaGuns.update(), PerfSection.PEOPLE);
@@ -1711,7 +1711,7 @@ const rackOffers = new Map(ARENA_RACK.map(p => [p.item, { take: { label: 'Take t
 actions.interactions.add({ rank: INTERACTION_RANK.ARENA_RACK, reaches: true, offer: () => { if (game.inCar) return null; const at = arena.rackPlaceNear(player.x, player.z), o = at && rackOffers.get(at.item); return o ? (at.isLent ? o.put : o.take) : null; } });
 const arenaPlate = new ArenaPlate({ plate: $('arena'), arena });   // the challenge round's clock and who is still up, in the top-right column
 // a round over, won or lost: E plays it again, on the same course
-actions.interactions.add({ rank: INTERACTION_RANK.ARENA_AGAIN, reaches: true, offer: () => (arena.canPlayAgain && !game.inCar ? { label: 'Play again', run: arena.playAgainLine } : null) });   // the setup screen first, holding the last round's picks; a track straight again from its start
+actions.interactions.add({ rank: INTERACTION_RANK.ARENA_AGAIN, reaches: true, offer: () => (arena.canPlayAgain && !game.inCar ? { label: 'Play again', run: 'arena setup' } : null) });   // the setup screen first, holding the last round's picks: the track's in the training room
 loop.addFrameUpdate(() => { arenaObstacleMeshes.update(); arenaPlate.update(); const isCrouchShown = arena.on && !game.inCar; if (crouchButton.hidden === isCrouchShown) crouchButton.hidden = !isCrouchShown; if (!isCrouchShown && isCrouchKept) keepCrouch(false); }, PerfSection.EFFECTS);   // the crouch button only where there is cover to crouch behind, let go as it goes
 // ?lab=heist: at night, steal Ängeln from the vault behind Gamla Bankgården, past two patrol cars that see you only where
 // you're lit (#1722: src/game/heist-lab.ts, the HUD in heist-hud.ts, the props in render/heist-props.ts). Stepped after the chase

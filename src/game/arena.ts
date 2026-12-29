@@ -42,13 +42,13 @@ import {
   type ArenaTrack,
   BOT_WEAPONS,
   BotRole,
+  onTrainingFloor,
   RACK_ITEMS,
   ROOM_FLOOR,
   ROOM_FLOOR_Y,
   type StageBot,
   type StageObstacle,
   TRAINING_ROOM,
-  trainingFloorAt,
 } from './sim/arena-stages';
 import { FIGHTER, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
 import { GUN_STAT_ROWS } from './sim/gun-stats';
@@ -56,6 +56,7 @@ import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/kno
 import { MELEE_MOVES, MeleeMove, type MeleeMoveSpec } from './sim/melee';
 import {
   fillSlots,
+  type LevelField,
   type MapMark,
   MapMarkKind,
   type ModeSetup,
@@ -220,8 +221,6 @@ const MAX_TRACK_OBSTACLES = 96;
 /** a track's fence runs this far north of your start spot, behind the rack, and this far past its finish line (m) */
 const TRACK_NORTH_M = 13;
 const TRACK_PAST_FINISH_M = 6;
-/** the paths' grid reaches this far past a track's fence (m) */
-const NAV_PAST_FENCE_M = 2;
 /** on a track, a body keeps this far off the fence (m): a fighter's radius, as the crowd keeps one off a wall */
 const FENCE_BODY_M = 0.35;
 /** the floor's box in the physics world, under the training room, for the shots to stop at: half its thickness (m) */
@@ -257,11 +256,24 @@ const ARENA_PUT = 'put';
 /** `arena setup` opens the setup screen; its Start runs `arena play <course> <squad> <round> <kit> <aim> <rate> <health>` */
 const ARENA_SETUP = 'setup';
 const ARENA_PLAY = 'play';
+/** `arena track` opens the tracks' setup screen; its Start runs `arena track <track> <kit> <aim> <rate> <health>` */
+const ARENA_TRACK = 'track';
+/** a round over, won or lost, its screen opens this long after (s): time to see the last one fall, or yourself */
+const ROUND_OVER_MENU_S = 2;
+/** a screen already open, the round's screen tries again this often (s) */
+const ROUND_OVER_RETRY_S = 0.5;
 
 /** The kinds of round the setup screen offers: `arena play`'s third word. */
 const RoundKind = { CHALLENGE: 'challenge', FREE: 'free' } as const;
 /** the setup screen's fields, by their ids, and its level's sliders: the order is `arena play`'s words */
-const SetupField = { COURSE: 'course', SQUAD: 'squad', ROUND: 'round', KIT: 'kit', LEVEL: 'level' } as const;
+const SetupField = {
+  COURSE: 'course',
+  SQUAD: 'squad',
+  ROUND: 'round',
+  KIT: 'kit',
+  LEVEL: 'level',
+  TRACK: 'track',
+} as const;
 const LevelSlider = { AIM: 'aim', RATE: 'rate', HEALTH: 'health' } as const;
 /**
  * A round's loadout holds one of each (`arena play`, the setup screen's slots), in this order, the first filled in your
@@ -617,6 +629,31 @@ function optionsOf(table: Readonly<Record<string, { label: string; hint: string 
   return Object.entries(table).map(([id, o]) => ({ id, label: o.label, hint: o.hint }));
 }
 
+/** The stages laid in the training room, by their ids: those with a track, which the tracks' setup offers. */
+const TRACK_STAGE_IDS = (Object.keys(ARENA_STAGES) as ArenaStageId[]).filter(
+  id => (ARENA_STAGES[id] as ArenaStage).track,
+);
+
+/** The setup screen's difficulty: a level, with Advanced sliders on the squad's aim, rate of fire and health. */
+function levelField(): LevelField {
+  return {
+    kind: SetupFieldKind.LEVEL,
+    id: SetupField.LEVEL,
+    label: 'Difficulty',
+    levels: Object.entries(ARENA_LEVELS).map(([id, l]) => ({
+      id,
+      label: l.label,
+      hint: l.hint,
+      values: levelValues(id as keyof typeof ARENA_LEVELS),
+    })),
+    sliders: [
+      { id: LevelSlider.AIM, label: 'Their aim', ...SLIDER_RANGE },
+      { id: LevelSlider.RATE, label: 'How quick they fire', ...SLIDER_RANGE },
+      { id: LevelSlider.HEALTH, label: 'Their health', ...SLIDER_RANGE },
+    ],
+  };
+}
+
 /** What the loadout asks of the weapons: what the rack lends, and each weapon as built (ArenaDeps' weapons). */
 type KitWeapons = Pick<ArenaDeps['weapons'], 'canLend' | 'rowOf'>;
 
@@ -945,6 +982,14 @@ export class Arena {
     [SetupField.KIT]: ARENA_SETUP_FIRST.arsenal,
     [SetupField.LEVEL]: levelValues(ARENA_SETUP_FIRST.level),
   };
+  /** what the tracks' setup screen holds: the first track, with its own arsenal, at Normal; then the last picks */
+  private trackValues: SetupValues = {
+    [SetupField.TRACK]: TRACK_STAGE_IDS[0],
+    [SetupField.KIT]: [...ARENA_STAGES[TRACK_STAGE_IDS[0]].arsenal],
+    [SetupField.LEVEL]: levelValues('normal'),
+  };
+  /** a round over, how long until its screen opens (s); -1 with none to open */
+  private roundOverS = -1;
   /** the challenge round, or null for the free arena */
   private round: ChallengeState | null = null;
   /** how long the round has run (s) */
@@ -976,6 +1021,17 @@ export class Arena {
   private floorBlock: number | null = null;
   /** on a track, all down and the finish line still to cross: said once */
   private isRunningIn = false;
+  /** what roomView hands the drawing, kept and written over */
+  private readonly view: Writable<RoomView> & { sections: SectionState[] } = {
+    track: { label: '', hint: '', halfWidth: 0, finish: 0, sections: [] },
+    sections: [],
+    x: 0,
+    z: 0,
+    startSouth: -START_BACK_M + START_LINE_M,
+    fenceNorth: -START_BACK_M - TRACK_NORTH_M,
+    fenceSouth: 0,
+    isFinishOpen: false,
+  };
 
   constructor(g: ArenaDeps) {
     this.g = g;
@@ -1021,6 +1077,8 @@ export class Arena {
         if (!g.game.started) return refuse(ARENA_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.inRoom) return refuse(ARENA_REFUSAL.IN_ROOM, 'The arena is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
+        if (word === ARENA_TRACK) return words.length > 1 ? this.playTrack(words.slice(1)) : this.openTrackSetup();
+        if (word === ARENA_SETUP && this.inTrainingRoom) return this.openTrackSetup();
         if (word === ARENA_SETUP) {
           const kit = this.setupValues[SetupField.KIT],
             values = {
@@ -1245,24 +1303,109 @@ export class Arena {
           ],
         },
         kitField(this.g.weapons),
-        {
-          kind: SetupFieldKind.LEVEL,
-          id: SetupField.LEVEL,
-          label: 'Difficulty',
-          levels: Object.entries(ARENA_LEVELS).map(([id, l]) => ({
-            id,
-            label: l.label,
-            hint: l.hint,
-            values: levelValues(id as keyof typeof ARENA_LEVELS),
-          })),
-          sliders: [
-            { id: LevelSlider.AIM, label: 'Their aim', ...SLIDER_RANGE },
-            { id: LevelSlider.RATE, label: 'How quick they fire', ...SLIDER_RANGE },
-            { id: LevelSlider.HEALTH, label: 'Their health', ...SLIDER_RANGE },
-          ],
-        },
+        levelField(),
       ],
     };
+  }
+
+  /** The tracks' setup screen: which track, your loadout and the difficulty, in `arena track`'s order. */
+  private trackSetup(): ModeSetup {
+    return {
+      title: 'The training room',
+      command: `arena ${ARENA_TRACK}`,
+      start: 'Onto the track',
+      leave: 'Look round first', // the track is laid under the screen: closing it leaves you at its start, by the rack
+      compactLabel: 'The challenge',
+      fields: [
+        {
+          kind: SetupFieldKind.CHOICE,
+          id: SetupField.TRACK,
+          label: 'Track',
+          options: TRACK_STAGE_IDS.map(id => {
+            const t = (ARENA_STAGES[id] as ArenaStage).track!;
+            return { id, label: t.label, hint: t.hint };
+          }),
+        },
+        kitField(this.g.weapons),
+        levelField(),
+      ],
+    };
+  }
+
+  /** `values` with its loadout filled into the loadout's slots, as the screen holds it. */
+  private shownValues(values: SetupValues): SetupValues {
+    const kit = values[SetupField.KIT];
+    return { ...values, [SetupField.KIT]: fillSlots(kitField(this.g.weapons), Array.isArray(kit) ? kit : []) };
+  }
+
+  /**
+   * `arena track`, or `arena setup` in the training room: the tracks' setup screen, over the track it holds laid ready
+   * (unless it is laid ready already), so closing it leaves you on it
+   */
+  private openTrackSetup() {
+    const { g } = this;
+    if (!g.openSetup(this.trackSetup(), this.shownValues(this.trackValues)))
+      return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
+    const id = this.trackValues[SetupField.TRACK] as ArenaStageId,
+      track = (ARENA_STAGES[id] as ArenaStage | undefined)?.track ?? null;
+    if (!(this.isOn && track && this.track === track && this.round === ChallengeState.READY))
+      this.layTrack(id, this.trackKit(), this.trackFactors());
+    return 'Set up your track.';
+  }
+
+  private trackKit(): readonly string[] {
+    const kit = this.trackValues[SetupField.KIT];
+    return Array.isArray(kit) ? kit : [];
+  }
+
+  private trackFactors(): [number, number, number] {
+    const level = this.trackValues[SetupField.LEVEL],
+      f = typeof level === 'object' && !Array.isArray(level) ? (level as Readonly<Record<string, number>>) : {};
+    return [f[LevelSlider.AIM] ?? 1, f[LevelSlider.RATE] ?? 1, f[LevelSlider.HEALTH] ?? 1];
+  }
+
+  /** `arena track <track> <kit> <aim> <rate> <health>`: the tracks' setup screen's Start, or a macro's. */
+  private playTrack(words: readonly string[]) {
+    const [id, kitWord, ...factorWords] = words.map(w => w.toLowerCase());
+    if (id === undefined || !(TRACK_STAGE_IDS as readonly string[]).includes(id))
+      return refuse(ARENA_REFUSAL.BAD_SETUP, `No such track. There are: ${TRACK_STAGE_IDS.join(', ')}.`);
+    const picks = this.loadoutOf(kitWord, factorWords);
+    if (!('kit' in picks)) return picks;
+    const { kit, aim, rate, health } = picks;
+    this.trackValues = {
+      [SetupField.TRACK]: id,
+      [SetupField.KIT]: kit,
+      [SetupField.LEVEL]: { [LevelSlider.AIM]: aim, [LevelSlider.RATE]: rate, [LevelSlider.HEALTH]: health },
+    };
+    this.layTrack(id as ArenaStageId, kit, [aim, rate, health]);
+    return 'Your track: pick at the rack, then step forward.';
+  }
+
+  /** The track stage `id` laid ready in the training room, with this loadout and its Halmgubbar at these factors. */
+  private layTrack(id: ArenaStageId, kit: readonly string[], [aim, rate, health]: readonly [number, number, number]) {
+    const stage: ArenaStage = ARENA_STAGES[id];
+    this.start(stage.track ?? null);
+    this.lay({ ...stage, arsenal: kit, bots: stage.bots.map(b => scaledBot(b, aim, rate, health)) });
+  }
+
+  /**
+   * The screen a round over opens with: the setup it was played from, or could have been (the track's in the training
+   * room, else the arena's), headed with how it went, its Start the round again with what it holds, and a way out
+   */
+  private openRoundOver(): boolean {
+    const isTrack = this.inTrainingRoom,
+      base = isTrack ? this.trackSetup() : this.setup(),
+      how = this.round === ChallengeState.WON ? 'Round won' : 'Round lost';
+    return this.g.openSetup(
+      {
+        ...base,
+        title: `${how}: ${clockOf(this.roundS)}`,
+        start: 'Try again',
+        leave: 'Leave the arena',
+        leaveLine: `arena ${ARENA_OFF}`,
+      },
+      this.shownValues(isTrack ? this.trackValues : this.setupValues),
+    );
   }
 
   /** The setup screen's map and roster for the picks now; a pick it doesn't know is the first setup's. */
@@ -1284,16 +1427,12 @@ export class Arena {
     };
   }
 
-  /** `arena play <course> <squad> <round> <kit> <aim> <rate> <health>`: the setup screen's Start, or a macro's. */
-  private play(words: readonly string[]) {
+  /**
+   * A typed loadout and factors, as `arena play` and `arena track` take them: the kit comma-separated (NONE_PICKED for
+   * none), put in the slots' order, then the squad's aim, rate and health; or why not
+   */
+  private loadoutOf(kitWord: string | undefined, factorWords: readonly string[]) {
     const { g } = this;
-    const [course, squad, round, kitWord, ...factorWords] = words.map(w => w.toLowerCase());
-    if (course === undefined || !Object.hasOwn(ARENA_COURSES, course))
-      return refuse(ARENA_REFUSAL.BAD_SETUP, `No such course. There are: ${Object.keys(ARENA_COURSES).join(', ')}.`);
-    if (squad === undefined || !Object.hasOwn(ARENA_SQUADS, squad))
-      return refuse(ARENA_REFUSAL.BAD_SETUP, `No such squad. There are: ${Object.keys(ARENA_SQUADS).join(', ')}.`);
-    if (round !== RoundKind.CHALLENGE && round !== RoundKind.FREE)
-      return refuse(ARENA_REFUSAL.BAD_SETUP, `A round is ${RoundKind.CHALLENGE} or ${RoundKind.FREE}.`);
     const typed = kitWord === undefined || kitWord === NONE_PICKED ? [] : kitWord.split(',').filter(Boolean);
     for (const item of typed)
       if (!RACK_ITEMS.includes(item) || !g.weapons.canLend(item))
@@ -1319,6 +1458,21 @@ export class Arena {
       factors[i] = k;
     }
     const [aim, rate, health] = factors as [number, number, number];
+    return { kit, aim, rate, health };
+  }
+
+  /** `arena play <course> <squad> <round> <kit> <aim> <rate> <health>`: the setup screen's Start, or a macro's. */
+  private play(words: readonly string[]) {
+    const [course, squad, round, kitWord, ...factorWords] = words.map(w => w.toLowerCase());
+    if (course === undefined || !Object.hasOwn(ARENA_COURSES, course))
+      return refuse(ARENA_REFUSAL.BAD_SETUP, `No such course. There are: ${Object.keys(ARENA_COURSES).join(', ')}.`);
+    if (squad === undefined || !Object.hasOwn(ARENA_SQUADS, squad))
+      return refuse(ARENA_REFUSAL.BAD_SETUP, `No such squad. There are: ${Object.keys(ARENA_SQUADS).join(', ')}.`);
+    if (round !== RoundKind.CHALLENGE && round !== RoundKind.FREE)
+      return refuse(ARENA_REFUSAL.BAD_SETUP, `A round is ${RoundKind.CHALLENGE} or ${RoundKind.FREE}.`);
+    const picks = this.loadoutOf(kitWord, factorWords);
+    if (!('kit' in picks)) return picks;
+    const { kit, aim, rate, health } = picks;
     this.setupValues = {
       [SetupField.COURSE]: course,
       [SetupField.SQUAD]: squad,
@@ -1354,6 +1508,7 @@ export class Arena {
     const { g } = this;
     this.course = { obstacles: [], bots: [] };
     this.round = ChallengeState.READY;
+    this.roundOverS = -1;
     this.roundS = 0;
     this.isRunningIn = false;
     this.holdFireS = HOLD_FIRE_S;
@@ -1451,6 +1606,7 @@ export class Arena {
 
   private endRound(state: ChallengeState) {
     this.round = state;
+    this.roundOverS = ROUND_OVER_MENU_S;
     this.g.toast(`${state === ChallengeState.WON ? WON_LINE : LOST_LINE} ${clockOf(this.roundS)}`, LINE_S * 2);
   }
 
@@ -1465,10 +1621,11 @@ export class Arena {
     this.navGrid ??= new NavGrid(
       track
         ? {
-            x0: mid.x - track.halfWidth - NAV_PAST_FENCE_M,
-            z0: mid.z - START_BACK_M - TRACK_NORTH_M - NAV_PAST_FENCE_M,
-            x1: mid.x + track.halfWidth + NAV_PAST_FENCE_M,
-            z1: mid.z + track.finish + TRACK_PAST_FINISH_M + NAV_PAST_FENCE_M,
+            // a body's width inside the fence, past which nothing on it is free: no path runs round outside the rails
+            x0: mid.x - track.halfWidth + FENCE_BODY_M,
+            z0: mid.z - START_BACK_M - TRACK_NORTH_M + FENCE_BODY_M,
+            x1: mid.x + track.halfWidth - FENCE_BODY_M,
+            z1: mid.z + track.finish + TRACK_PAST_FINISH_M - FENCE_BODY_M,
           }
         : { x0: mid.x - NAV_HALF_M, z0: mid.z - NAV_HALF_M, x1: mid.x + NAV_HALF_M, z1: mid.z + NAV_HALF_M },
       NAV_CELL_M,
@@ -1508,29 +1665,24 @@ export class Arena {
 
   /** The track as it stands, for the room's drawing; null off a track. */
   get roomView(): RoomView | null {
-    const { track } = this;
+    const { track } = this,
+      v = this.view;
     if (!this.isOn || !track) return null;
-    return {
-      track,
-      sections: track.sections.map((_, i) => this.sectionState(i)),
-      x: this.mid.x,
-      z: this.mid.z,
-      startSouth: -START_BACK_M + START_LINE_M,
-      fenceNorth: -START_BACK_M - TRACK_NORTH_M,
-      fenceSouth: track.finish + TRACK_PAST_FINISH_M,
-      isFinishOpen: this.botsUp === 0 && this.bots.length > 0,
-    };
+    // one view and one list, written over each frame the room is drawn: no garbage per frame
+    v.track = track;
+    v.sections.length = track.sections.length;
+    for (let i = 0; i < track.sections.length; i++) v.sections[i] = this.sectionState(i);
+    v.x = this.mid.x;
+    v.z = this.mid.z;
+    v.fenceSouth = track.finish + TRACK_PAST_FINISH_M;
+    v.isFinishOpen = this.botsUp === 0 && this.bots.length > 0;
+    return v;
   }
 
   private sectionState(i: number): SectionState {
     if (!this.awakeBySection[i]) return SectionState.ASLEEP;
     for (const b of this.bots) if (b.section === i && !isUtslagen(b.n.fighter!)) return SectionState.LIVE;
     return SectionState.CLEARED;
-  }
-
-  /** E's line after a round: a track again as it was, or the setup screen for a round on the arena's own grounds. */
-  get playAgainLine() {
-    return this.course?.track ? 'arena again' : 'arena setup';
   }
 
   /**
@@ -1542,7 +1694,9 @@ export class Arena {
       mid = track ? TRAINING_ROOM : ARENA;
     this.awakeBySection = track ? track.sections.map(() => false) : [];
     if (mid === this.mid && track === this.track) return;
-    if (track !== this.track) this.navGrid = null; // the grid's shape is the track's
+    // what stood on the grounds left behind is the other grounds': gone with them, not left standing out of reach
+    this.clearGrounds();
+    this.navGrid = null; // the grid's shape is the track's
     this.navVersion = this.navFixturesVersion = -1;
     this.track = track;
     const moved = mid !== this.mid;
@@ -1652,7 +1806,8 @@ export class Arena {
       hp = spec.health ?? ARENA_TUNE.BOT_HP,
       given = BOT_WEAPONS.find(w => w === spec.weapon),
       weapon = given ?? WeaponId.PICKADOLL,
-      accuracy = spec.accuracy ?? (given === undefined ? null : BOT_ARMED_ACCURACY);
+      // a rusher always shoots: one who couldn't would run at you and stand there, seeing nothing (aimBot sees for him)
+      accuracy = spec.accuracy ?? (given === undefined && spec.role !== BotRole.RUSHER ? null : BOT_ARMED_ACCURACY);
     this.bots.push({
       n: this.g.crowd.addFighter(home.x, home.z, DUMMY_H, DUMMY_LOOK, newFighter(Team.TARGETS, hp, staysDown)),
       spec,
@@ -1810,10 +1965,11 @@ export class Arena {
     this.clearObstacles(); // or they would stand in the village, unseen, still in the way
     this.removeBlocks(this.fixtures.items); // the rack too
     this.fixtures.clear();
-    if (this.mid === TRAINING_ROOM && trainingFloorAt(g.player.x, g.player.z) !== null)
+    if (this.mid === TRAINING_ROOM && onTrainingFloor(g.player.x, g.player.z))
       g.standAt(ARENA.x, ARENA.z - START_BACK_M, 0); // out of the room, at the arena's start, as nothing else put you elsewhere
     this.goTo(null);
     this.round = null;
+    this.roundOverS = -1;
     this.course = null;
     if (this.youDownS > 0) this.getUp();
     // Back as you came in, neither healed nor hurt by the fights; unless Gripen! or Däckad! took you away, whose wake-up is the village's
@@ -1831,7 +1987,7 @@ export class Arena {
     if (!this.isOn) return;
     // off the grounds: walked off the arena's, or put somewhere else from the room's (whose fence you can't walk past)
     const isOff = this.track
-      ? trainingFloorAt(g.player.x, g.player.z) === null
+      ? !onTrainingFloor(g.player.x, g.player.z)
       : Math.hypot(g.player.x - ARENA.x, g.player.z - ARENA.z) > ARENA_GROUNDS_M;
     if (isOff) {
       this.end();
@@ -1839,6 +1995,11 @@ export class Arena {
       return;
     }
     if (g.wanted.stars > 0) g.wanted.clear(); // nothing here is a crime: the police leave the arena be
+    if (this.roundOverS >= 0) {
+      // the round's screen, once you have seen it end; another screen open, it waits for that one to close
+      this.roundOverS -= dt;
+      if (this.roundOverS <= 0) this.roundOverS = this.canPlayAgain && !this.openRoundOver() ? ROUND_OVER_RETRY_S : -1;
+    }
     if (this.navVersion !== this.obstacles.version || this.navFixturesVersion !== this.fixtures.version) {
       this.nav.rebuild([...this.obstacles.items, ...this.fixtures.items]);
       this.navVersion = this.obstacles.version;
@@ -1878,11 +2039,11 @@ export class Arena {
     const { track } = this;
     if (!track) return;
     const { player } = this.g;
-    track.sections.forEach((section, i) => {
-      if (this.awakeBySection[i]) return;
-      let isWoken = player.z > this.mid.z + section.wake;
+    for (let i = 0; i < track.sections.length; i++) {
+      if (this.awakeBySection[i]) continue;
+      let isWoken = player.z > this.mid.z + track.sections[i].wake;
       for (const b of this.bots) if (b.section === i && b.n.fighter!.hp < b.n.fighter!.hpMax) isWoken = true;
-      if (!isWoken) return;
+      if (!isWoken) continue;
       this.awakeBySection[i] = true;
       for (const b of this.bots) {
         if (b.section !== i) continue;
@@ -1891,7 +2052,7 @@ export class Arena {
         b.seenX = player.x; // he knows where the noise came from
         b.seenZ = player.z;
       }
-    });
+    }
   }
 
   /** You, while the arena is on: kept down a while once downed, and in a challenge, lost hearts kept lost. */
@@ -2152,6 +2313,11 @@ export class Arena {
       }
       const way = this.walkBack(b, gx, gz, dt, { tolM: RUSH_REPLAN_M, speedMs: RUSH_RUN_MS, isChase: true });
       if (way !== null) want = way;
+      // at the end of his way with you in sight and near, as when you stepped back while he came: he stands and shoots
+      else if (b.sees && d <= RUSH_RECHASE_M) {
+        b.isCharging = false;
+        b.path.length = 0;
+      }
     }
     this.face(b, want, dt);
   }

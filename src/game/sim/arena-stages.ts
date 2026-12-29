@@ -25,13 +25,30 @@ export const ROOM_FLOOR_Y = 0;
 /** how far the room's floor runs east and west of its middle, and north and south of it (m): room for any track on it */
 export const ROOM_FLOOR = { halfWidthM: 40, northM: 40, southM: 260 } as const;
 
-/** The training room's floor height at (x, z), or null off it: where the room is, nobody stands on the village's ground. */
+/**
+ * how far round the room's middle the ground out here is level with its floor (m): far past its drawn floor, so a line
+ * of sight that leaves the floor (the crosshair's, a shot's, the camera's) meets no ground until it falls to the floor's
+ * height. The village's heightfield, held at its edge's height out here, stands well above the floor and would take
+ * every shot aimed past the floor's edge (they flew up into it)
+ */
+const ROOM_GROUND_M = 2000;
+
+/**
+ * The ground's height at (x, z) out by the training room, or null in the village: level with the room's floor for
+ * ROOM_GROUND_M round it, where nobody stands on the village's ground. Whether you are on the drawn floor itself is
+ * onTrainingFloor.
+ */
 export function trainingFloorAt(x: number, z: number): number | null {
-  const dx = x - TRAINING_ROOM.x,
-    dz = z - TRAINING_ROOM.z;
-  return Math.abs(dx) <= ROOM_FLOOR.halfWidthM && dz >= -ROOM_FLOOR.northM && dz <= ROOM_FLOOR.southM
+  return Math.abs(x - TRAINING_ROOM.x) <= ROOM_GROUND_M && Math.abs(z - TRAINING_ROOM.z) <= ROOM_GROUND_M
     ? ROOM_FLOOR_Y
     : null;
+}
+
+/** Whether (x, z) is on the training room's drawn floor: off it, you have left the room. */
+export function onTrainingFloor(x: number, z: number): boolean {
+  const dx = x - TRAINING_ROOM.x,
+    dz = z - TRAINING_ROOM.z;
+  return Math.abs(dx) <= ROOM_FLOOR.halfWidthM && dz >= -ROOM_FLOOR.northM && dz <= ROOM_FLOOR.southM;
 }
 
 /** How a Halmgubbe fights: from his spot, or coming at you. */
@@ -96,6 +113,9 @@ export interface TrackSection {
  * is won by downing them all and then crossing the finish line; the clock runs from the start line to there
  */
 export interface ArenaTrack {
+  /** what the setup screen calls it, and a line on what is on it */
+  readonly label: string;
+  readonly hint: string;
   /** how far the track runs east and west of its middle line (m): the fence you can't walk past */
   readonly halfWidth: number;
   /** the finish line, in metres south of the middle */
@@ -243,7 +263,13 @@ const MIXED_BOTS: readonly StageBot[] = [
 ];
 
 /** the mixed track's run: its width, its finish gate's line and its sections */
-const MIXED_TRACK: ArenaTrack = { halfWidth: 7.5, finish: 168, sections: MIXED_SECTIONS };
+const MIXED_TRACK: ArenaTrack = {
+  label: 'The mixed track',
+  hint: 'Five sections: rushers with shotguns in the alleys, snipers down the long lane, a barn and a ditch.',
+  halfWidth: 7.5,
+  finish: 168,
+  sections: MIXED_SECTIONS,
+};
 
 /** something for every section: a quick gun for the rushers, the rifle for the long lanes, a grenade for the barn */
 const TRACK_ARSENAL: readonly string[] = [WeaponId.KPISTEN, WeaponId.ALGSTUDSARE, WeaponId.GRANAT];

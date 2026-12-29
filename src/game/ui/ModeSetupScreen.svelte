@@ -304,7 +304,7 @@ function focusFirst(el: HTMLElement) {
     {#snippet foot()}
       <p class="note" aria-live="polite">{screen.note}</p>
       <!-- closing leaves you in the free arena by the rack, as Esc and the close button do -->
-      <button type="button" class="practice" onclick={() => screen.close()}>{setup.leave ?? 'Cancel'}</button>
+      <button type="button" class="practice" onclick={() => screen.leave()}>{setup.leave ?? 'Cancel'}</button>
       <button type="button" class="start" onclick={() => screen.start()}>{setup.start}</button>
     {/snippet}
   </ScreenCard>

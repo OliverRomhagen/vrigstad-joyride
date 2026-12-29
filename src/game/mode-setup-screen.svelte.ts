@@ -104,6 +104,13 @@ export class ModeSetupScreen {
     panels.close(PanelId.MODE_SETUP); // locks the mouse again if it was locked before
   };
 
+  /** The leave button: closed, and its leaveLine run when the setup has one (closed first, so the game runs it unpaused). */
+  leave = () => {
+    const line = this.setup?.leaveLine;
+    this.close();
+    if (line) this.g.run(line);
+  };
+
   /** Sets a field's value: a choice's option, a pick's options, a level's slider values. */
   set(fieldId: string, value: SetupValue) {
     const next = { ...this.values, [fieldId]: value };

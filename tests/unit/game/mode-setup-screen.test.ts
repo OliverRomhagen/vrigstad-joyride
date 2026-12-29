@@ -70,6 +70,19 @@ describe('ModeSetupScreen', () => {
     expect([screen.isOpen, game.paused, root.hidden, hud.inert]).toEqual([false, false, true, false]);
   });
 
+  it('closes on its leave button, running its leaveLine once closed and nothing without one', () => {
+    const { screen, game, ran } = setup();
+    screen.open({ ...SETUP, leaveLine: 'mode off' }, { course: 'open' });
+    screen.leave();
+    expect([screen.isOpen, game.paused, ran]).toEqual([false, false, ['off']]);
+    screen.open(SETUP, { course: 'open' });
+    screen.leave();
+    expect([screen.isOpen, ran]).toEqual([false, ['off']]);
+    screen.open({ ...SETUP, leaveLine: 'mode off' }, { course: 'open' });
+    screen.close(); // Esc's close runs nothing
+    expect(ran).toEqual(['off']);
+  });
+
   it("doesn't open before Start, nor over another screen", () => {
     expect(setup({ started: false }).screen.open(SETUP, {})).toBe(false);
     const { screen } = setup();

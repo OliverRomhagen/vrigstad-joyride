@@ -8,8 +8,10 @@ import { type RoomView, SectionState } from '#game/arena';
 import type { BoxPart } from '#game/box-part';
 import { ROOM_FLOOR, ROOM_FLOOR_Y, TRAINING_ROOM } from '#game/sim/arena-stages';
 import { col } from '#world/three-legacy';
+import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, paintMat } from './models';
+import { INK_CREASE_DEG } from './toon-style';
 
 /** the floor's colour and its grid's: a metre's line faint, every fifth stronger (sRGB, painted into the texture) */
 const FLOOR = '#b4bcc4',
@@ -39,7 +41,7 @@ const BEACON_EAST_M = 7,
   BEACON_SHUT = '#d8402f',
   BEACON_OPEN = '#3fae5a';
 
-function gridTexture(): THREE.CanvasTexture {
+function gridTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const size = TILE_M * PX_PER_M,
     c = document.createElement('canvas');
   c.width = c.height = size;
@@ -55,28 +57,30 @@ function gridTexture(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; // painted in sRGB colours: read as linear, it would show paler (#976)
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8; // seen along 200 m of floor, the lines shimmer without it
+  t.anisotropy = maxAnisotropy; // seen along 200 m of floor, the lines shimmer without it
   return t;
 }
 
 export interface TrainingRoomDeps {
   scene: THREE.Scene;
+  /** the renderer's most, for the floor's grid seen at a slant */
+  maxAnisotropy: number;
 }
 
 /** The training room's floor and its track's marks. */
 export class TrainingRoom {
-  private readonly scene: THREE.Scene;
+  private readonly maxAnisotropy: number;
   private readonly group = new THREE.Group();
   private floor: THREE.Mesh | null = null;
   /** the track the rails and stripes were made for, so a new one makes them anew */
   private madeFor: RoomView['track'] | null = null;
   private readonly marks = new THREE.Group();
-  private stripes: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; state: SectionState | null }[] = [];
+  private stripes: { mesh: THREE.Mesh; mat: THREE.MeshLambertMaterial; state: SectionState | null }[] = [];
   private beaconMat: THREE.MeshBasicMaterial | null = null;
   private isBeaconOpen: boolean | null = null;
 
   constructor(g: TrainingRoomDeps) {
-    this.scene = g.scene;
+    this.maxAnisotropy = g.maxAnisotropy;
     this.group.visible = false;
     this.group.add(this.marks);
     g.scene.add(this.group);
@@ -88,12 +92,13 @@ export class TrainingRoom {
     if (!view) return;
     this.floor ??= this.makeFloor();
     if (view.track !== this.madeFor) this.makeMarks(view);
-    view.sections.forEach((state, i) => {
-      const s = this.stripes[i];
-      if (!s || s.state === state) return;
+    for (let i = 0; i < view.sections.length; i++) {
+      const s = this.stripes[i],
+        state = view.sections[i];
+      if (!s || s.state === state) continue;
       s.state = state;
       s.mat.color.copy(col(STRIPE_BY_STATE[state]));
-    });
+    }
     if (this.beaconMat && this.isBeaconOpen !== view.isFinishOpen) {
       this.isBeaconOpen = view.isFinishOpen;
       this.beaconMat.color.copy(col(view.isFinishOpen ? BEACON_OPEN : BEACON_SHUT));
@@ -103,7 +108,7 @@ export class TrainingRoom {
   private makeFloor() {
     const w = ROOM_FLOOR.halfWidthM * 2,
       d = ROOM_FLOOR.northM + ROOM_FLOOR.southM,
-      map = gridTexture();
+      map = gridTexture(this.maxAnisotropy);
     map.repeat.set(w / TILE_M, d / TILE_M);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshLambertMaterial({ map }));
     floor.rotation.x = -Math.PI / 2;
@@ -136,14 +141,18 @@ export class TrainingRoom {
         parts.push([0.1, RAIL_H_M, 0.1, e, RAIL_H_M / 2, s, POST]);
     }
     for (const s of [north, south]) parts.push([w * 2, 0.08, 0.08, 0, RAIL_H_M, s, RAIL]);
-    const rails = new THREE.Mesh(boxGeo(parts), paintMat);
+    const railGeo = boxGeo(parts);
+    bakeInkEdges(railGeo, INK_CREASE_DEG); // now, or the ink pass bakes them at their first draw and the shared paintMat with them
+    const rails = new THREE.Mesh(railGeo, paintMat);
     rails.position.set(x, ROOM_FLOOR_Y, z);
     rails.castShadow = rails.receiveShadow = true;
     rails.userData[INK_FLAG] = true;
     this.marks.add(rails);
     const stripe = (south: number, colour: string) => {
-      const mat = new THREE.MeshBasicMaterial({ color: col(colour) }),
+      // lit, so a wall's shadow and yours cross a stripe as they cross the floor, and it darkens with the floor at dusk
+      const mat = new THREE.MeshLambertMaterial({ color: col(colour) }),
         mesh = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, STRIPE_M), mat);
+      mesh.receiveShadow = true;
       mesh.rotation.x = -Math.PI / 2;
       mesh.position.set(x, ROOM_FLOOR_Y + STRIPE_UP_M, z + south);
       this.marks.add(mesh);
