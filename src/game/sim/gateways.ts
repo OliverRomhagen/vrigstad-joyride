@@ -183,6 +183,7 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: "You're off Tallåsen's pitch.",
   },
   {
+    kind: GatewayKind.TRY,
     id: GatewayId.PADDOCK,
     name: 'The horse paddock',
     enter: 'Visit the horses',
