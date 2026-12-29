@@ -29,6 +29,7 @@ import {
   ride,
   roofFloor,
   standOn,
+  swimmingNow,
   WALL_R_M,
   wadingFeetY,
   walk,
@@ -40,7 +41,7 @@ import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { NpcPose } from './render/pedestrian-meshes';
-import type { PlayerPose } from './render/player-pose';
+import { type PlayerPose, SWIM_EASE_PER_S, TREAD_FEET_M } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
 import { poseThrown, releaseThrown } from './render/thrown-pose';
@@ -72,7 +73,7 @@ export interface GameLoopDeps {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
-  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch'>; // the player's arms and legs
+  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch' | 'swim'>; // the player's arms and legs
   /** whether you hold crouch down (Z, Option on a Mac, or the touch button): you crouch on your feet, out of water */
   crouching(): boolean;
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
@@ -96,6 +97,7 @@ export interface GameLoopDeps {
   readonly toasting: boolean;
   inWater(x: number, z: number): boolean;
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
+  readonly bodySizeK: number; // the body you play as a share of the box person's (Lillebror's 0.66 on foot): a smaller one swims in shallower water
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
   offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
@@ -162,6 +164,7 @@ export interface GameLoopDeps {
 const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz screen's 33.3 ms isn't missed by a hair
 /** how fast the drawn crouch follows the rules' (1/s): down or up in about a fifth of a second */
 const CROUCH_EASE_PER_S = 14;
+const FLOAT_FEET_M = 0.17; // knocked flat while swimming, you float on your back with your feet drawn this far under the surface
 const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 
@@ -206,6 +209,8 @@ export class GameLoop {
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched
+  private swimK = 0; // how far into swimming you're drawn, 0 to 1, easing after player.swimming (#92)
+  private strokeK = 0; // and from treading water (0) into the stroke (1), easing after whether you move
   private drawnAhead = 0; // how far the model stands ahead of your feet this frame, along the way it faces (m): back, crouched
   private drawnYaw = 0; // the model's turn as placed this frame (rad, three's rotation.y): the way you face and the pose's own
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
@@ -523,9 +528,12 @@ export class GameLoop {
         jump = false;
       }
     }
+    const swam = !!player.swimming;
+    player.swimming = false; // in a car, on a ladder or inside; on foot, worked out below
     if (game.inCar && game.pcar) {
       player.crouched = false; // in a seat, not ducked: crouch held as you got in counts again once you are out
       this.crouchK = 0; // and drawn up, so you get out standing
+      this.swimK = 0; // and out of the water
       const c = game.pcar; // a hard crash in drive() can throw you off the bike (thrown-rider.ts): game.pcar is null after it
       g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
       ride(player, c);
@@ -551,6 +559,11 @@ export class GameLoop {
       input.push = Math.min(1, Math.hypot(mx, my));
       input.standing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       input.wading = input.standing && wet;
+      // afloat where it's deep, on the bed as the step starts: in the air you aren't, and land on the bed first (#92)
+      player.swimming =
+        input.standing &&
+        wet &&
+        swimmingNow(swam, g.waterLevelAt(player.x, player.z) - g.groundAt(player.x, player.z), g.bodySizeK);
       const still = game.titleCardT > 0 || !!places.inside || g.posing || down;
       player.crouched = g.crouching() && input.standing && !wet && !down && !places.inside && !player.emote;
       if (down) stepKnockdown(g.knockdown, player, dt); // the fall's slide: the wall check below keeps it out of walls
@@ -568,6 +581,7 @@ export class GameLoop {
           wet,
           still,
           crouched: player.crouched,
+          swimming: player.swimming,
         },
         g.bounds,
       );
@@ -702,9 +716,16 @@ export class GameLoop {
         air = player.y > player.floor,
         fallen = downShare(g.knockdown, Math.max(0, g.knockdown.t - behindS)),
         swing = g.swing,
+        level = g.waterLevelAt(at.x, at.z),
+        ease = Math.min(1, dt * SWIM_EASE_PER_S);
+      // into swimming and out of it, eased (#92); at once where there's no water to swim in, as after a respawn
+      this.swimK = level === -Infinity ? 0 : this.swimK + ((player.swimming ? 1 : 0) - this.swimK) * ease;
+      if (this.swimK < 1e-3) this.swimK = 0;
+      this.strokeK += ((player.speed > 0 ? 1 : 0) - this.strokeK) * ease;
+      const swimK = this.swimK,
         // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
         carry =
-          !fallen && !swing && !e && g.wandArmRad === null && !g.remote?.steering && g.carried
+          !fallen && !swing && !e && !swimK && g.wandArmRad === null && !g.remote?.steering && g.carried
             ? g.pose.carry(g.carried, phase, air)
             : null,
         posed = fallen
@@ -717,11 +738,13 @@ export class GameLoop {
               )
             : e
               ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
-              : g.wandArmRad !== null
-                ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
-                : g.remote?.steering
-                  ? g.pose.remote(now / 1000)
-                  : carry || g.pose.walk(phase, air);
+              : swimK
+                ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
+                : g.wandArmRad !== null
+                  ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
+                  : g.remote?.steering
+                    ? g.pose.remote(now / 1000)
+                    : carry || g.pose.walk(phase, air);
       this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
       if (this.crouchK < 1e-3 || fallen || e || carry) this.crouchK = 0; // knocked flat, in an emote or carrying: up at once
       const pose = g.pose.crouch(posed, this.crouchK),
@@ -738,12 +761,11 @@ export class GameLoop {
       m.blob.position.y = down * c + along * s;
       m.blob.position.z = -down * s + along * c;
       m.blob.rotation.x = -pose.lean;
-      // where your feet are drawn, before the pose: wading, on the bed, or nearer the surface for a smaller body (#1226)
-      const standY = wadingFeetY(
-        g.groundAt(at.x, at.z) + y,
-        this.wetNow ? g.waterLevelAt(at.x, at.z) : -Infinity,
-        size,
-      );
+      // where your feet are drawn, before the pose: wading, on the bed, or nearer the surface for a smaller body (#1226);
+      // swimming, eased towards treading water at the surface, or floating on your back there as you're knocked flat
+      const wadeY = wadingFeetY(g.groundAt(at.x, at.z) + y, this.wetNow ? level : -Infinity, size),
+        swimY = level - (TREAD_FEET_M - (TREAD_FEET_M - FLOAT_FEET_M) * fallen) * size,
+        standY = swimK ? wadeY + (swimY - wadeY) * swimK : wadeY;
       // a sit takes the eye down with you, and a crouch; a bob or a dance doesn't
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0) - CROUCH_DROP_M * this.crouchK * size;
       const ahead = pose.ahead * size;

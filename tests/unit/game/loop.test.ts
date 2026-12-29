@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CarMode, newCar } from '#game/cars';
 import { EmoteId } from '#game/emotes';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
-import { OUT_OF_REACH_M } from '#game/player';
+import { OUT_OF_REACH_M, type PlayerState } from '#game/player';
+import { TREAD_FEET_M } from '#game/render/player-pose';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { downShare, knockDown, newKnockdown } from '#game/sim/knockdown';
@@ -386,6 +387,115 @@ describe('GameLoop', () => {
     expect(toy.hurt).toBe(0);
     expect(hitBy('volvo').hurt).toBe(1);
   });
+  describe('swimming (#92)', () => {
+    // a lake whose surface is at 0 north of z = 0, its bed falling 0.1 m a metre: 0.95 m deep at z = -9.5
+    const depthAt = (z: number) => -z * 0.1;
+    function onShore(extra: Record<string, unknown> = {}) {
+      const player: PlayerState & { emote: null } = {
+          ...{ x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0 },
+          h: 0,
+          speed: 0,
+          phase: 0,
+          emote: null,
+        },
+        { loop, game, deps } = makeLoop({
+          places: { inside: null },
+          cars: [],
+          player,
+          view: { camYaw: 0 }, // facing north, into the lake
+          bounds: [-100, -100, 100, 100],
+          knockdown: newKnockdown(),
+          posing: false,
+          bodySizeK: 1,
+          groundAt: (_x: number, z: number) => -Math.max(0, depthAt(z)),
+          inWater: (_x: number, z: number) => depthAt(z) > 0,
+          waterLevelAt: (_x: number, z: number) => (depthAt(z) > 0 ? 0 : -Infinity),
+          ...extra,
+        } as unknown as Partial<GameLoopDeps>),
+        step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
+      game.inCar = false;
+      game.pcar = null;
+      return { player, game, deps, step };
+    }
+
+    it('swims from 0.95 m deep, slower than wading, and stands again under 0.8 m on the way back', () => {
+      const { player, step } = onShore();
+      for (let i = 0; i < 1200 && !player.swimming; i++) step(STEP_S, 0, 1);
+      expect(depthAt(player.z)).toBeGreaterThanOrEqual(0.95);
+      expect(depthAt(player.z)).toBeLessThan(0.96);
+      step(STEP_S, 0, 1);
+      expect(player.speed).toBeCloseTo(1.5);
+      for (let i = 0; i < 1200 && player.swimming; i++) step(STEP_S, 0, -1);
+      expect(depthAt(player.z)).toBeLessThan(0.8);
+      expect(depthAt(player.z)).toBeGreaterThan(0.79);
+    });
+
+    it('swims in shallower water as a smaller body', () => {
+      const { player, step } = onShore({ bodySizeK: 0.66 });
+      for (let i = 0; i < 1200 && !player.swimming; i++) step(STEP_S, 0, 1);
+      expect(depthAt(player.z)).toBeCloseTo(0.63, 1);
+    });
+
+    it("doesn't swim in the air over deep water, and does on the step you come down", () => {
+      const { player, step } = onShore();
+      player.z = -12; // 1.2 m deep
+      player.y = 2;
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(false);
+      for (let i = 0; i < 120 && player.y > 0; i++) step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(false); // on the bed as the step began: the next one floats you
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(true);
+    });
+
+    it('eases the body down to tread water at the surface, never in one jump, and into the stroke as you move', () => {
+      const pose = { lift: 0, lean: 0, twist: 0, ahead: 0 },
+        swim = vi.fn((_phase: number, _t: number, _moveK: number, _k: number) => pose),
+        walkPose = vi.fn(() => pose),
+        drawnY: number[] = [],
+        mesh = {
+          scale: { y: 1 },
+          blob: { position: { y: 0, z: 0 }, rotation: { x: 0 } },
+          position: { set: (_x: number, y: number) => drawnY.push(y) },
+          rotation: { set: noop },
+        },
+        { player, deps } = onShore(),
+        loop = new GameLoop(
+          new Proxy(deps, { get: (t, k: string) => (k in t ? t[k] : noop) }) as unknown as GameLoopDeps,
+        ),
+        frame = (loop as unknown as { frame(now: number): void }).frame;
+      Object.assign(player, { mesh, z: -12 }); // 1.2 m deep: its bed at -1.2
+      Object.assign(deps, {
+        pose: { walk: walkPose, swim, crouch: (p: typeof pose) => p },
+        swing: null,
+        carried: null,
+        wandArmRad: null,
+      });
+      for (let i = 1; i <= 60; i++) frame((i * 1000) / 60);
+      expect(player.swimming).toBe(true);
+      expect(drawnY.at(-1)).toBeCloseTo(-TREAD_FEET_M, 2); // feet under the surface, at 0, and the shoulders at it
+      let jump = 0;
+      for (let i = 1; i < drawnY.length; i++) jump = Math.max(jump, Math.abs(drawnY[i] - drawnY[i - 1]));
+      expect(jump).toBeLessThan(0.1); // from the bed (-1.2) down to -1.35 over several frames
+      expect(swim.mock.lastCall?.[2]).toBeCloseTo(0); // still: treading
+      (deps.input as { keys: { up?: boolean } }).keys.up = true;
+      (deps.game as { started: boolean }).started = true;
+      for (let i = 61; i <= 90; i++) frame((i * 1000) / 60);
+      expect(swim.mock.lastCall?.[2]).toBeGreaterThan(0.95); // into the stroke
+    });
+
+    it('stops swimming as you get into a car', () => {
+      const { player, game, step } = onShore();
+      player.z = -12;
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(true);
+      game.inCar = true;
+      game.pcar = newCar('volvo', 0, -12, 0, CarMode.PLAYER, specFor('volvo'), '#ffffff');
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(false);
+    });
+  });
+
   it('draws the walk cycle and an emote between the last two steps, as it draws where you stand', () => {
     const pose = { lift: 0, lean: 0, twist: 0 },
       walk = vi.fn((_phase: number, _air: boolean) => pose),
