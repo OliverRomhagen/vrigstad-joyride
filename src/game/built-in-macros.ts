@@ -3,6 +3,7 @@
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
 import { splitLines } from './commands';
+import { GO_COMMAND } from './places';
 
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
@@ -236,8 +237,11 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
 /** The names `?mode=` takes: the showcase macros. */
 export const MODES: readonly string[] = BUILT_IN_MACROS.filter(m => m.showcase).map(m => m.name);
 
-/** a console line that needs the RC toys' code, which every player downloads after the page (#703): `rc …`, `go rc` and `go ringbanan` */
-const TOYS_LINE = /^(?:rc|go\s+(?:rc|ringbanan))(?:\s|$)/i;
+/** a console line that needs the RC toys' code, which every player downloads after the page (#703): `rc …`, and `go rc` or `go ringbanan` by any of go's names */
+const TOYS_LINE = new RegExp(
+  `^(?:rc|(?:${[GO_COMMAND.NAME, ...GO_COMMAND.ALIASES].join('|')})\\s+(?:rc|ringbanan))(?:\\s|$)`,
+  'i',
+);
 const MACRO_LINE = /^macro\s+(\S+)/i;
 
 /**

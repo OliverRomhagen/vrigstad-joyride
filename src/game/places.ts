@@ -77,6 +77,9 @@ export interface CarSpot {
 /** A spot `go` works out as it runs, such as by a car that moves: the spot, or `refuse(…)` when there is none. */
 export type GoTarget = GoSpot | (() => GoSpot | Outcome);
 /** Why `go` didn't take you to a spot it works out as it runs, by name (`outcome.code`). */
+/** the `go` command's name and the other names it answers to, for code that reads a line of it (built-in-macros.ts) */
+export const GO_COMMAND = { NAME: 'go', ALIASES: ['tp'] } as const;
+
 export const GO_REFUSAL = {
   /** `go traffic` is for you on foot: you take the car */
   IN_CAR: 'in-car',
@@ -245,11 +248,11 @@ export class Places {
     for (const [key, spot] of Object.entries(more)) spots.set(key, spot);
     const names = [...spots.keys()];
     commands.register(
-      'go',
+      GO_COMMAND.NAME,
       command({
         help: 'go to a place, in the car if you are in one',
         examples: ['go skroten', 'go torget'],
-        aliases: ['tp'],
+        aliases: [...GO_COMMAND.ALIASES],
         args: [
           described(
             choice('place', names),

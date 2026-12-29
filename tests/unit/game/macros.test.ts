@@ -282,6 +282,8 @@ describe('built-in macros', () => {
     expect(linesNeedToys('macro rc-stand')).toBe(true); // ?mode=rc-stand: its own lines go to the stand
     expect(linesNeedToys('time noon; go rc')).toBe(true);
     expect(linesNeedToys('go ringbanan')).toBe(true);
+    expect(linesNeedToys('tp rc')).toBe(true); // go's other name
+    expect(linesNeedToys('tp ringbanan')).toBe(true);
     expect(linesNeedToys('RC setup')).toBe(true);
     expect(linesNeedToys('macro my-own')).toBe(true); // a macro of the player's own may need them
     expect(linesNeedToys('macro hagabanan')).toBe(false);
