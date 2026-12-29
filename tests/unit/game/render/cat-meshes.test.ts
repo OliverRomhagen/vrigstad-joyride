@@ -2,14 +2,16 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BoxPart } from '#game/box-part';
 import { CAT_COATS, CatBone, catParts } from '#game/cat-coats';
+import { PetMove } from '#game/cat-petting';
 import { type CatCar, CatState } from '#game/cats';
 import { CatMeshes, catMesh } from '#game/render/cat-meshes';
 import { INK_EDGE_ATTRIBUTE } from '#game/render/ink-flag';
+import { HUG_UP_M, hugLift } from '#game/render/petting';
 import { Smoothing } from '#game/render/smoothing';
-import { colony, run } from '../cat-colony';
+import { colony, petNow, run } from '../cat-colony';
 
 // the colony's cats drawn on flat ground at y = 0, each car's mesh standing where the car is
-function drawn(water?: (x: number, z: number) => boolean) {
+function drawn(water?: (x: number, z: number) => boolean, size = 1) {
   const t = colony(water),
     scene = new THREE.Scene(),
     carMeshes = new Map<CatCar, THREE.Object3D>();
@@ -40,6 +42,7 @@ function drawn(water?: (x: number, z: number) => boolean) {
     colony: t.c,
     carMesh,
     player: t.player,
+    playerSize: () => size,
   });
   // steps the colony and draws a frame after each step, for `s` seconds
   const play = (s: number, until?: () => boolean) => {
@@ -305,5 +308,40 @@ describe('catMesh', () => {
     expect(geo.getAttribute(INK_EDGE_ATTRIBUTE).count).toBe(geo.getAttribute('position').count);
     expect(b.geometry).toBe(geo); // baked once, shared by the coat
     expect(builds).toBe(1);
+  });
+});
+
+describe('drawing a hugged cat', () => {
+  // your own cat, petted until the roll gives a hug, and drawn until it is all the way up in your arms
+  function hugged(size = 1) {
+    const d = drawn(undefined, size);
+    while (!petNow(d.c, d.cat)) d.cat.nope = 0;
+    d.c.adopt(d.cat);
+    for (let i = 0; i < 400 && d.c.petting?.move !== PetMove.HUG; i++) {
+      d.c.endPet();
+      d.cat.state = CatState.SIT;
+      d.cat.x = 1;
+      d.cat.z = 0;
+      d.cat.nope = 0;
+      d.c.pet(d.cat);
+    }
+    const p = d.c.petting!;
+    expect(p.move).toBe(PetMove.HUG);
+    d.play(5, () => hugLift(p) > 0.999);
+    return { ...d, mesh: d.meshes.meshOf(d.cat)! };
+  }
+
+  it('holds it over your shoulder, lower for a smaller character', () => {
+    expect(hugged().mesh.position.y).toBeCloseTo(HUG_UP_M, 2);
+    expect(hugged(0.66).mesh.position.y).toBeCloseTo(HUG_UP_M * 0.66, 2);
+  });
+
+  it('called off by a step, puts it down over a moment, not in one frame', () => {
+    const { c, meshes, mesh } = hugged();
+    c.endPet(); // as a step does
+    meshes.update(1 / 30);
+    expect(mesh.position.y).toBeGreaterThan(HUG_UP_M * 0.8);
+    for (let i = 0; i < 9; i++) meshes.update(1 / 30);
+    expect(mesh.position.y).toBeLessThan(0.05);
   });
 });

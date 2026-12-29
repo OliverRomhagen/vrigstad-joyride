@@ -26,6 +26,7 @@ const VERTS_PER_BOX = 36; // boxGeo's boxes aren't indexed: 6 faces of 2 triangl
 // how far past its standing self a cat can reach as it poses (a leap, a puffed tail): its bounds, for culling, are this
 // much larger than the standing cat's, as they're worked out once rather than from its pose every frame
 const POSE_REACH = 1.4;
+const HUG_DROP_S = 0.25; // a hugged cat a step calls off is put down this quickly, not dropped in a frame (s)
 
 /** What building a cat's mesh needs: the shared box geometry, the paint and a blob shadow. */
 export type CatMeshMaker = {
@@ -118,6 +119,8 @@ export interface CatMeshDeps extends CatMeshMaker {
   carMesh(c: CatCar): THREE.Object3D;
   /** where you are: a cat close by turns its head to you; and which way you face, to hold a hugged one over your shoulder */
   readonly player: { readonly x: number; readonly z: number; readonly h: number };
+  /** how big you are drawn, 1 for the box person: a smaller character (?character=lillebror) holds a hugged cat lower */
+  playerSize(): number;
 }
 
 /** One cat's mesh, and what drawing it remembers between frames. */
@@ -128,6 +131,9 @@ interface Drawn {
   crouch: number; // how far down it is crouched, as a share of its height, easing as it cowers and gets up
   hop: Hop | null; // the hop `from` is the start of
   from: THREE.Vector3; // where that hop starts, as drawn (m)
+  held: number; // how far up in your arms it is drawn, 0 to 1: the hug's lift, eased down once a step calls it off
+  heldAt: THREE.Vector3; // where it was last held, over your shoulder (m), and the way it faced there (rad)
+  heldH: number;
 }
 
 const _to = new THREE.Vector3(),
@@ -192,6 +198,9 @@ export class CatMeshes {
           crouch: 0,
           hop: null,
           from: new THREE.Vector3(),
+          held: 0,
+          heldAt: new THREE.Vector3(),
+          heldH: 0,
         };
         drawn.set(k, d);
         at = AT_LAST_STEP; // drawn first where it is: a called cat isn't swept from where it was sent home
@@ -253,27 +262,34 @@ export class CatMeshes {
     this.crouch(k, d, d.crouch + ((cowering ? COWER_SQUASH : 0) - d.crouch) * Math.min(1, dt * COWER_EASE));
     mesh.rotation.set(0, -_at.h, 0);
     const input = this.poseInput(k, null);
-    if (input.pet && input.pet.lift > 0) this.hold(d, input.pet.lift, _at.h);
+    if (input.pet) {
+      d.held = input.pet.lift;
+      if (d.held > 0) this.holdSpot(d);
+    } else d.held = Math.max(0, d.held - dt / HUG_DROP_S); // a step called the hug off: put down where it was held
+    if (d.held > 0) this.hold(d, d.held, _at.h);
     d.pose.update(k, dt, input);
   }
 
-  // a hugged cat (#2670), `lift` of the way from the ground to your shoulder, tipped up as it goes, facing back past you as
-  // it faced you on the ground; its blob hidden. Placed from where you stand: you stand still for the hug
-  private hold(d: Drawn, lift: number, h: number) {
+  // where a hugged cat is held: over your shoulder, from where you stand (you stand still for the hug), at your drawn size
+  private holdSpot(d: Drawn) {
     const { player, groundAt } = this.g,
-      { mesh, shadow } = d,
+      size = this.g.playerSize(),
       sh = Math.sin(player.h),
-      ch = Math.cos(player.h),
-      x = player.x + sh * HUG_AHEAD_M + ch * HUG_RIGHT_M,
-      z = player.z - ch * HUG_AHEAD_M + sh * HUG_RIGHT_M,
-      y = groundAt(player.x, player.z) + HUG_UP_M,
-      back = player.h + Math.PI,
-      turn = h + wrap(back - h) * lift;
-    mesh.position.set(
-      mesh.position.x + (x - mesh.position.x) * lift,
-      mesh.position.y + (y - mesh.position.y) * lift,
-      mesh.position.z + (z - mesh.position.z) * lift,
+      ch = Math.cos(player.h);
+    d.heldAt.set(
+      player.x + (sh * HUG_AHEAD_M + ch * HUG_RIGHT_M) * size,
+      groundAt(player.x, player.z) + HUG_UP_M * size,
+      player.z + (-ch * HUG_AHEAD_M + sh * HUG_RIGHT_M) * size,
     );
+    d.heldH = player.h + Math.PI; // facing back past you
+  }
+
+  // a hugged cat (#2670), `lift` of the way from the ground to where it is held, tipped up as it goes, facing back past you
+  // as it faced you on the ground; its blob hidden
+  private hold(d: Drawn, lift: number, h: number) {
+    const { mesh, shadow, heldAt } = d,
+      turn = h + wrap(d.heldH - h) * lift;
+    mesh.position.lerp(heldAt, lift);
     mesh.rotation.set(HUG_PITCH_RAD * lift, -turn, 0); // 'YXZ': tipped up about its own side, whichever way it faces
     shadow.visible = false; // a child of the tipped mesh, it would lie tilted beside you; yours is under you both
   }
