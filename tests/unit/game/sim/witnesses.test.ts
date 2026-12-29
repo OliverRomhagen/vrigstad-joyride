@@ -154,7 +154,7 @@ describe('the deeds buffer', () => {
 
   it('keeps a deed someone still needs, and forgets the oldest nobody does', () => {
     let neededId = 0;
-    const deeds = new Deeds(id => id === neededId),
+    const deeds = new Deeds(out => out.add(neededId)),
       first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id,
       second = deeds.raise(DeedKind.SHOT, doerAt(100, 0)).deed.id;
     neededId = first; // a witness is on the phone about the first

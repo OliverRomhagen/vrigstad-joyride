@@ -142,14 +142,14 @@ const sensesOf = (n: Npc) => witnessSenses(_senses, n.witness?.attentiveness ?? 
 
 export class WitnessLab {
   private readonly g: WitnessLabDeps;
-  /** whether someone in the crowd still needs deed `id`: one running scared from it needs it no more */
-  private readonly needed = (id: number): boolean => {
+  /** the ids of the deeds someone in the crowd still needs, into `out`: one running scared from a deed needs it no more */
+  private readonly needed = (out: Set<number>): void => {
     for (const n of this.g.crowd.npcs) {
       const w = n.witness;
       if (!w) continue;
-      if (w.nextDeedId === id || (w.deedId === id && witnessing(w) && w.mode !== WitnessMode.SCARED)) return true;
+      if (w.nextDeedId !== 0) out.add(w.nextDeedId);
+      if (witnessing(w) && w.mode !== WitnessMode.SCARED) out.add(w.deedId);
     }
-    return false;
   };
   readonly deeds = new Deeds(this.needed);
   private readonly rnd = makeRnd(WITNESS_SEED);

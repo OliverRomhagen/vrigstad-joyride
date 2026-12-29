@@ -125,10 +125,12 @@ export class Deeds {
   private readonly slots: Deed[] = Array.from({ length: DEEDS_MAX }, newDeed);
   private lastId = 0;
   private nowS = 0;
-  /** whether someone still needs deed `id` (a witness looking, frozen, calling, or with it as their next call) */
-  private readonly needed: (id: number) => boolean;
+  /** adds to `out` the ids of the deeds someone still needs (a witness looking, frozen, calling, or with it as their
+   * next call): asked once a new deed, in one pass over them */
+  private readonly needed: (out: Set<number>) => void;
+  private readonly neededIds = new Set<number>();
 
-  constructor(needed: (id: number) => boolean = () => false) {
+  constructor(needed: (out: Set<number>) => void = () => {}) {
     this.needed = needed;
   }
 
@@ -179,11 +181,14 @@ export class Deeds {
    * crimes seen by eight people within a call's time) the oldest of all.
    */
   private freeSlot(): Deed {
+    for (const d of this.slots) if (d.id === 0) return d;
+    const needed = this.neededIds;
+    needed.clear();
+    this.needed(needed);
     let oldest: Deed | null = null,
       oldestNeeded: Deed | null = null;
     for (const d of this.slots) {
-      if (d.id === 0) return d;
-      if (this.needed(d.id)) {
+      if (needed.has(d.id)) {
         if (!oldestNeeded || d.id < oldestNeeded.id) oldestNeeded = d;
       } else if (!oldest || d.id < oldest.id) oldest = d;
     }
