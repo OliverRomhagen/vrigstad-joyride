@@ -24,7 +24,7 @@ const rolls =
   (...r: number[]) =>
   () =>
     r.shift() ?? 0;
-const ostkaka = { kind: DropKind.HEALTH, item: 'ostkaka', kr: 0 };
+const ostkaka = { kind: DropKind.HEALTH, item: 'ostkaka', kr: 0, gunKey: '' };
 
 describe('rollDrop', () => {
   const table: DropTable = [

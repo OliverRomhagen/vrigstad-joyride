@@ -23,7 +23,7 @@ import { BOX_PERSON } from './render/person-body';
 // imported, not import()ed behind its gate: the player's model is built as the page starts, before anything is drawn
 import { connyParts } from './render/conny-body';
 import { lillebrorParts } from './render/lillebror-body';
-import { buildGunsAhead, GunBoxes, GunsInHand } from './render/gun-models';
+import { buildGunsAhead, GunBoxes, GunsInHand, MODELLED_WEAPONS } from './render/gun-models';
 import { startGunPreview } from './render/gun-preview';
 import { GunView } from './render/gun-view';
 import { WeaponTable } from './render/weapon-table';
@@ -334,7 +334,7 @@ import { registerPerfCommands } from './sim/perf-commands';
 import { countOf, give, handsLine, hold, Items, registerInventoryCommands, roomFor, stowForCar, take } from './sim/inventory';
 import { stowUnlessWeapon } from './sim/loadout';
 import { inFrontOf, type Pickup, pickupInReach } from './sim/pickups';
-import { OSTKAKA } from './sim/drops';
+import { gunKeyOf, OSTKAKA } from './sim/drops';
 import { Drops } from './drops';
 import { DropProps } from './render/drop-props';
 import { withRangeHills } from './sim/range-hills';
@@ -1584,11 +1584,11 @@ loop.addFrameUpdate(skrotenMeshes.drawOwner);
 loop.addFrameUpdate(() => handsPlate.update());
 loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
 // ---------- drops: what someone you knock out leaves, floating in its glow until you walk over it, and the ostkaka set out in the village (src/game/drops.ts, sim/drops.ts, render/drop-props.ts) ----------
-const drops = new Drops({ health, drawHealth, wallet, toast, groundAt, player, get inCar() { return game.inCar; }, heartBack: () => arena.heartBack(), owns: ownsItem, giveWeapon: id => { give(items, game.inventory, id); inventoryChanged(id); }, roomForOstkaka: () => roomFor(items, game.inventory, OSTKAKA.id) > 0, bagOstkaka: () => { give(items, game.inventory, OSTKAKA.id); inventoryChanged(OSTKAKA.id); }, nameOf: itemName, weaponIds: WEAPONS.map(w => w.id) });
+const drops = new Drops({ health, drawHealth, wallet, toast, groundAt, player, get inCar() { return game.inCar; }, heartBack: () => arena.heartBack(), yourGunKey: w => ownsItem(w) ? gunKeyOf(w, pickadoll.buildOf(w as WeaponId)) : null, gunOf: n => { const w = arena.gunOf(n); return w && MODELLED_WEAPONS.includes(w) ? w : null; }, giveWeapon: id => { give(items, game.inventory, id); inventoryChanged(id); }, roomForOstkaka: () => roomFor(items, game.inventory, OSTKAKA.id) > 0, bagOstkaka: () => { give(items, game.inventory, OSTKAKA.id); inventoryChanged(OSTKAKA.id); }, nameOf: itemName, weaponIds: MODELLED_WEAPONS });   // only guns with a model drop: one without would be an empty glow
 drops.registerCommands(commands);   // drop ostkaka|money [kr]|<weapon>, in dev mode
 const dropProps = new DropProps({ scene, doc: document, eye: camera.position, calm: () => calmMotion.matches }), dropLists = [drops.list, drops.placed];
 loop.addStepUpdate(dt => drops.step(dt));
-loop.addFrameUpdate(() => dropProps.draw(dropLists, loop.drawnS));
+loop.addOverlayUpdate(() => dropProps.draw(dropLists, loop.drawnS), PerfSection.OTHER);   // after the camera has moved: each halo stands behind its drop from this frame's view
 loop.addFrameUpdate(() => weaponTable.draw(offTable, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);

@@ -1,5 +1,5 @@
 // What drops look like (sim/drops.ts), as in GTA Vice City: the thing itself, waist-high, turning slowly inside a soft
-// round glow that faces the camera, its colour saying what it is: lingon red an ostkaka, note blue money, warm cream a
+// round glow that faces the camera, its colour saying what it is: red an ostkaka, note blue money, warm cream a
 // gun and gold a legendary one. The motion says it too, for whoever can't tell the colours apart: money spins fast, an
 // ostkaka's glow breathes. A toon halo, not a light: one camera-facing quad, blended normally, one material per colour.
 // The models are built here once for the page's life, so the workbench (docs/plans/npc-drafts/preview.html) shows the
@@ -16,7 +16,7 @@ import { INK_CREASE_DEG } from './toon-style';
 
 /** the glows' colours (sRGB): what each drop is, at a glance */
 const GlowColour = {
-  HEALTH: '#ff4a5a', // lingon red
+  HEALTH: '#ff4a5a', // health red
   MONEY: '#7a96ff', // a lighter note blue than the notes, to read round them
   WEAPON: '#fff0cc', // warm cream: any gun
   LEGENDARY: '#ffc83d', // gold: a gun with gold leaf
@@ -36,23 +36,32 @@ const BREATHE_K = 0.08,
 /** the glow across an ostkaka or money (m), and round a gun: its bounding sphere's radius times GUN_HALO_K, no smaller */
 const HALO_M = 0.8,
   GUN_HALO_K = 1.6;
-/** the halo's texture's size (px): small, as it is drawn half a metre across */
-const HALO_PX = 128;
+/** a halo's foot stays this far over the ground at least (m): a big gun floats higher for it */
+const HALO_CLEAR_M = 0.05;
+/** the halo's texture's size (px): a power of two for its mipmaps, big enough that its ring stays smooth filling a third of a screen */
+const HALO_PX = 256;
 
-// the ostkaka: a round cake of ten sides with one slice gone (mormor got there first), in a white enamel dish with a
-// blue rim, a blob of lingon jam and a little cream on top. About 140 triangles
-const CAKE_R_M = 0.17,
-  CAKE_H_M = 0.07,
-  CAKE_SIDES = 10,
-  DISH_R_M = 0.19,
-  DISH_H_M = 0.04,
-  RIM_H_M = 0.008;
-const CAKE_SIDE = '#d9a441',
-  CAKE_TOP = '#b97a2e',
-  DISH = '#eef0ea',
-  DISH_RIM = '#2f5fa8',
-  JAM = '#c8203a',
-  CREAM = '#fbf6ea';
+// the ostkaka: a thick wedge of småländsk ostkaka, the curd cake, about 1.4 times life: pale cream inside, baked golden
+// on top with a few darker patches, strawberry jam spilling down one cut side and a dollop of whipped cream, on a white plate with
+// a few blue dabs by its rim. About 260 triangles
+const WEDGE_R_M = 0.2,
+  WEDGE_RAD = (55 * Math.PI) / 180,
+  WEDGE_ARC_STEPS = 4, // under 14° between the curved side's faces, well under the ink's crease (INK_CREASE_DEG 34)
+  BODY_H_M = 0.058, // the cream inside
+  BAKED_H_M = 0.012, // the golden top, which shows as a band down the sides too
+  PLATE_R_M = 0.15,
+  PLATE_H_M = 0.01,
+  PLATE_SIDES = 12; // 30° between faces, under the ink's crease: no ink line down every seam
+const CURD = '#f3e8c8',
+  CURD_GRAIN = '#e8d9b0',
+  BAKED = '#d9a441',
+  BAKED_DARK = '#b97a2e',
+  JAM = '#c8243a', // strawberry jam: glossy, by a lighter blob, and a few darker bits of berry
+  JAM_SHINE = '#e8495a',
+  JAM_BERRY = '#8a1424',
+  CREAM = '#fbf6ea',
+  PLATE = '#f4f4f0',
+  PLATE_BLUE = '#2f5fa8';
 // the money: a bundle of hundreds held with a wooden clothes peg. About 60 triangles
 const NOTE_BLUE = '#6f82c2',
   PAPER_EDGE = '#eef1fa',
@@ -75,27 +84,35 @@ function haloOf(doc: Pick<Document, 'createElement'>): THREE.CanvasTexture {
   const x = cv.getContext('2d'),
     r = HALO_PX / 2;
   if (x) {
+    // the soft parts as a gradient: a flat inner disc, a faint gap, and a fade out to the edge
     const g = x.createRadialGradient(r, r, 0, r, r, r);
-    // a flat inner disc, a crisp ring, a thin dark line just outside it, and a soft fade to the edge: stops by share of
-    // the radius, two at one place where it steps
     const stops: [number, string][] = [
       [0, 'rgba(255,255,255,.3)'],
       [0.55, 'rgba(255,255,255,.3)'],
-      [0.6, 'rgba(255,255,255,.18)'],
-      [0.67, 'rgba(255,255,255,.18)'],
-      [0.68, 'rgba(255,255,255,.8)'],
-      [0.78, 'rgba(255,255,255,.8)'],
-      [0.785, 'rgba(26,26,26,.5)'],
-      [0.81, 'rgba(26,26,26,.5)'],
-      [0.815, 'rgba(255,255,255,.2)'],
+      [0.62, 'rgba(255,255,255,.18)'],
+      [0.82, 'rgba(255,255,255,.2)'],
       [1, 'rgba(255,255,255,0)'],
     ];
     for (const [at, c] of stops) g.addColorStop(at, c);
     x.fillStyle = g;
     x.fillRect(0, 0, HALO_PX, HALO_PX);
+    // the crisp parts as stroked arcs, which the canvas antialiases: the ring from 68 to 78% of the radius, and the
+    // thin dark line just outside it
+    const ring = (from: number, to: number, colour: string) => {
+      x.beginPath();
+      x.arc(r, r, (r * (from + to)) / 2, 0, Math.PI * 2);
+      x.lineWidth = r * (to - from);
+      x.strokeStyle = colour;
+      x.stroke();
+    };
+    ring(0.68, 0.78, 'rgba(255,255,255,.8)');
+    ring(0.785, 0.81, 'rgba(26,26,26,.5)');
   }
   haloTexture = new THREE.CanvasTexture(cv);
   haloTexture.colorSpace = THREE.SRGBColorSpace; // painted in sRGB: read as linear it would show paler
+  haloTexture.generateMipmaps = true; // filtered smooth when drawn small, from afar
+  haloTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  haloTexture.magFilter = THREE.LinearFilter;
   return haloTexture;
 }
 
@@ -117,61 +134,75 @@ function haloMat(colour: GlowColour, doc: Pick<Document, 'createElement'>): THRE
   return m;
 }
 
-// an extruded shape's caps and sides as two geometries, to paint apart
-function capsAndSides(g: THREE.BufferGeometry): [THREE.BufferGeometry, THREE.BufferGeometry] {
-  const flat = g.index ? g.toNonIndexed() : g,
-    pos = flat.getAttribute('position'),
-    nor = flat.getAttribute('normal'),
-    part = (start: number, count: number) => {
-      const out = new THREE.BufferGeometry();
-      out.setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(pos.array.slice(start * 3, (start + count) * 3), 3),
-      );
-      out.setAttribute('normal', new THREE.Float32BufferAttribute(nor.array.slice(start * 3, (start + count) * 3), 3));
-      return out;
-    };
-  const [caps, sides] = flat.groups; // ExtrudeGeometry's: the caps first, then the sides
-  return [part(caps.start, caps.count), part(sides.start, sides.count)];
-}
-
-/** The ostkaka's geometry, its middle at the origin, inked. */
+/** The ostkaka's geometry, its middle at the origin, inked: the wedge's tip to −x, its arc to +x, one cut side facing +z. */
 function ostkakaGeo(): THREE.BufferGeometry {
   return cached('drop:ostkaka', () => {
-    // nine of ten slices, round from the gap, which faces +x
-    const shape = new THREE.Shape(),
-      slice = (Math.PI * 2) / CAKE_SIDES;
-    shape.moveTo(0, 0);
-    for (let i = 0; i < CAKE_SIDES; i++) {
-      const a = slice * (i + 0.5);
-      shape.lineTo(Math.cos(a) * CAKE_R_M, Math.sin(a) * CAKE_R_M);
-    }
-    shape.closePath(); // back to the middle: the gap's two cut faces
-    const cake = new THREE.ExtrudeGeometry(shape, { depth: CAKE_H_M, bevelEnabled: false, curveSegments: 1 });
-    cake.rotateX(-Math.PI / 2); // the shape flat, extruded up
-    const baseY = -(DISH_H_M + CAKE_H_M) / 2;
-    cake.translate(0, baseY + DISH_H_M * 0.6, 0); // sat down into the dish
-    const [top, sides] = capsAndSides(cake),
-      dish = new THREE.CylinderGeometry(DISH_R_M, DISH_R_M * 0.85, DISH_H_M, CAKE_SIDES).translate(
-        0,
-        baseY + DISH_H_M / 2,
-        0,
-      ),
-      rim = new THREE.CylinderGeometry(DISH_R_M * 1.02, DISH_R_M * 1.02, RIM_H_M, CAKE_SIDES, 1, true).translate(
-        0,
-        baseY + DISH_H_M - RIM_H_M / 2,
-        0,
-      ),
-      topY = baseY + DISH_H_M * 0.6 + CAKE_H_M,
-      jam = new THREE.CylinderGeometry(0.05, 0.06, 0.02, 6).scale(1, 1, 0.8).translate(-0.03, topY + 0.01, 0.02),
-      g = mergeGeo([
-        [top, CAKE_TOP],
-        [sides, CAKE_SIDE],
-        [dish, DISH],
-        [rim, DISH_RIM],
-        [jam, JAM],
-        boxPart([0.04, 0.025, 0.04, -0.04, topY + 0.03, 0.02, CREAM]),
-      ]);
+    const half = WEDGE_RAD / 2,
+      // a sector's middle lies this far out along its bisector: the wedge is moved back by it, onto the plate's middle
+      mid = (2 * WEDGE_R_M * Math.sin(half)) / (3 * half),
+      plateY = -(PLATE_H_M + BODY_H_M + BAKED_H_M) / 2,
+      bodyY = plateY + PLATE_H_M,
+      topY = bodyY + BODY_H_M + BAKED_H_M;
+    // the wedge as a shape laid flat, extruded up: the shape's y is the world's −z once turned
+    const wedge = (y: number, h: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      for (let i = 0; i <= WEDGE_ARC_STEPS; i++) {
+        const a = -half + (WEDGE_RAD * i) / WEDGE_ARC_STEPS;
+        shape.lineTo(Math.cos(a) * WEDGE_R_M, Math.sin(a) * WEDGE_R_M);
+      }
+      shape.closePath();
+      return new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 1 })
+        .rotateX(-Math.PI / 2)
+        .translate(-mid, y, 0);
+    };
+    // the cut side that faces +z, from the tip to the arc: along (cos half, sin half) on the ground, out along its normal
+    const cx = Math.cos(half),
+      cz = Math.sin(half),
+      nx = -cz,
+      nz = cx,
+      onCut = (along: number, y: number, w: number, h: number, colour: string): [THREE.BufferGeometry, string] => [
+        new THREE.BoxGeometry(w, h, 0.004)
+          .rotateY(-half) // its width along the cut
+          .translate(-mid + cx * along + nx * 0.002, y, cz * along + nz * 0.002),
+        colour,
+      ],
+      onTop = (x: number, z: number, w: number, d: number, colour: string): [THREE.BufferGeometry, string] => [
+        new THREE.BoxGeometry(w, 0.003, d).translate(x, topY + 0.0015, z),
+        colour,
+      ],
+      dab = (a: number): [THREE.BufferGeometry, string] => [
+        new THREE.BoxGeometry(0.022, 0.003, 0.012)
+          .rotateY(-a)
+          .translate(Math.cos(a) * PLATE_R_M * 0.86, plateY + PLATE_H_M + 0.0015, Math.sin(a) * PLATE_R_M * 0.86),
+        PLATE_BLUE,
+      ];
+    const g = mergeGeo([
+      [wedge(bodyY, BODY_H_M), CURD],
+      [wedge(bodyY + BODY_H_M, BAKED_H_M), BAKED],
+      [
+        new THREE.CylinderGeometry(PLATE_R_M, PLATE_R_M, PLATE_H_M, PLATE_SIDES).translate(
+          0,
+          plateY + PLATE_H_M / 2,
+          0,
+        ),
+        PLATE,
+      ],
+      dab(2.2),
+      dab(3.3),
+      dab(4.4),
+      onTop(-0.05, -0.012, 0.03, 0.022, BAKED_DARK),
+      onTop(0.07, 0.035, 0.026, 0.02, BAKED_DARK),
+      // the jam: a squashed blob on top by the +z cut, a run of it down that side, a lighter blob for its shine and bits of berry
+      [new THREE.CylinderGeometry(0.045, 0.05, 0.018, 6).scale(1, 1, 0.75).translate(0, topY + 0.009, 0.02), JAM],
+      onCut(0.13, topY - 0.022, 0.05, 0.04, JAM),
+      [new THREE.BoxGeometry(0.018, 0.003, 0.012).translate(-0.01, topY + 0.0195, 0.014), JAM_SHINE],
+      [new THREE.BoxGeometry(0.012, 0.008, 0.01).translate(0.018, topY + 0.019, 0.03), JAM_BERRY],
+      [new THREE.BoxGeometry(0.01, 0.008, 0.012).translate(-0.025, topY + 0.019, 0.032), JAM_BERRY],
+      onCut(0.05, bodyY + 0.02, 0.03, 0.018, CURD_GRAIN),
+      // the whipped cream beside it: a dollop, wide at its foot and peaked
+      [new THREE.CylinderGeometry(0.012, 0.036, 0.035, 6).translate(0.04, topY + 0.0175, -0.035), CREAM],
+    ]);
     bakeInkEdges(g, INK_CREASE_DEG);
     g.computeBoundingSphere();
     return g;
@@ -202,6 +233,10 @@ export interface DropLook {
   readonly haloM: number;
   /** where its bob and breath start (s), so two side by side don't move as one */
   readonly phaseS: number;
+  /** its middle over the ground (m): UP_M, higher for a big gun whose halo would dip into the ground */
+  readonly upM: number;
+  /** with less motion asked for, the way it faces, turned once to the camera the first time it is posed (rad); NaN until then */
+  calmYaw: number;
 }
 
 /** A new look for a drop of `d`'s kind and item. Its geometry and materials are shared, so it is never disposed. */
@@ -230,7 +265,17 @@ export function dropLook(
   halo.scale.setScalar(haloM);
   halo.raycast = () => {};
   root.add(spin, halo);
-  return { root, spin, halo, kind: d.kind, radiusM, haloM, phaseS: Math.abs(d.x * 0.37 + d.z * 0.73) % BOB_S };
+  return {
+    root,
+    spin,
+    halo,
+    kind: d.kind,
+    radiusM,
+    haloM,
+    phaseS: Math.abs(d.x * 0.37 + d.z * 0.73) % BOB_S,
+    upM: UP_M + Math.max(0, haloM / 2 - UP_M + HALO_CLEAR_M),
+    calmYaw: Number.NaN,
+  };
 }
 
 const _toEye = new THREE.Vector3();
@@ -243,8 +288,10 @@ const TAU = Math.PI * 2;
 export function poseDropLook(look: DropLook, t: number, calm: boolean, eye: THREE.Vector3) {
   const { spin, halo, root } = look,
     s = t + look.phaseS;
-  spin.position.y = UP_M + (calm ? 0 : Math.sin((s / BOB_S) * TAU) * BOB_M);
-  spin.rotation.y = calm ? 0 : (t / (look.kind === DropKind.MONEY ? MONEY_TURN_S : TURN_S)) * TAU;
+  spin.position.y = look.upM + (calm ? 0 : Math.sin((s / BOB_S) * TAU) * BOB_M);
+  // still, it faces the camera as it first sees it, so a gun isn't seen end-on and the ostkaka shows its cut side
+  if (calm && Number.isNaN(look.calmYaw)) look.calmYaw = Math.atan2(eye.x - root.position.x, eye.z - root.position.z);
+  spin.rotation.y = calm ? look.calmYaw : (t / (look.kind === DropKind.MONEY ? MONEY_TURN_S : TURN_S)) * TAU;
   const breath = !calm && look.kind === DropKind.HEALTH ? (0.5 - 0.5 * Math.cos((s / BREATHE_S) * TAU)) * BREATHE_K : 0;
   halo.scale.setScalar(look.haloM * (1 + breath));
   // from the item's middle away from the camera; the root has no turn, so the world's way is its own

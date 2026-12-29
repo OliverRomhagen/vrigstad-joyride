@@ -3,8 +3,9 @@ import { Drops, type DropsDeps } from '#game/drops';
 import { newWallet } from '#game/economy';
 import { HP_MAX, newHealth, OSTKAKA_HP } from '#game/health';
 import type { Npc } from '#game/pedestrians';
-import { DropKind, OSTKAKA_SPOTS } from '#game/sim/drops';
+import { DropKind, gunKeyOf, OSTKAKA_SPOTS } from '#game/sim/drops';
 import { damageFighter, FIGHTER, newFighter, stepFighter, Team } from '#game/sim/fighter';
+import { GUN_BUILDS } from '#game/sim/gun-builds';
 import { WeaponId } from '#game/sim/weapon-id';
 
 const person = (x = 5, z = 5): Npc => ({ x, z, h: 0 }) as Npc;
@@ -14,7 +15,8 @@ const never = () => 0.999;
 
 function setUp(rnd = always) {
   const said: string[] = [],
-    owned = new Set<string>(),
+    owned = new Map<string, string>(), // gun keys of the guns you own, by weapon
+    armed: { n: Npc | null; gun: WeaponId } = { n: null, gun: WeaponId.HAGELBOSSA },
     bag = { ostkaka: 0, max: 2 },
     round = { running: false, hearts: 0 };
   const g = {
@@ -30,8 +32,11 @@ function setUp(rnd = always) {
       round.hearts++;
       return true;
     },
-    owns: (item: string) => owned.has(item),
-    giveWeapon: (item: string) => owned.add(item),
+    yourGunKey: (w: string) => owned.get(w) ?? null,
+    gunOf: (n: Npc) => (n === armed.n ? armed.gun : null),
+    giveWeapon: (item: string) => {
+      owned.set(item, gunKeyOf(item, GUN_BUILDS[item as WeaponId]));
+    },
     roomForOstkaka: () => bag.ostkaka < bag.max,
     bagOstkaka: () => bag.ostkaka++,
     nameOf: (item: string) => item,
@@ -43,7 +48,7 @@ function setUp(rnd = always) {
     g.player.z = z;
     drops.step(1 / 60);
   };
-  return { g, drops, said, owned, bag, round, walkTo };
+  return { g, drops, said, owned, bag, round, armed, walkTo };
 }
 
 describe('Drops: who drops what', () => {
@@ -80,6 +85,23 @@ describe('Drops: who drops what', () => {
     damageFighter(n.fighter, FIGHTER.DUMMY_HP);
     drops.downedByYou(n);
     expect(drops.list).toHaveLength(2);
+  });
+
+  it('lets a Halmgubbe who holds a gun always drop it, once each floor-down, with the roll on top', () => {
+    const { drops, armed } = setUp(never);
+    const n = person();
+    armed.n = n;
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    damageFighter(n.fighter, FIGHTER.DUMMY_HP);
+    drops.downedByYou(n);
+    stepFighter(n.fighter, 1);
+    drops.downedByYou(n); // pushed over again while still utslagen: the same floor-down, no second gun
+    expect(drops.list.map(d => [d.kind, d.item])).toEqual([[DropKind.WEAPON, WeaponId.HAGELBOSSA]]);
+    expect(drops.list[0].gunKey).toBe(gunKeyOf(WeaponId.HAGELBOSSA, GUN_BUILDS[WeaponId.HAGELBOSSA]));
+    stepFighter(n.fighter, FIGHTER.UTSLAGEN_S);
+    damageFighter(n.fighter, FIGHTER.DUMMY_HP);
+    drops.downedByYou(n); // he kept his gun, and drops it again
+    expect(drops.list.filter(d => d.kind === DropKind.WEAPON)).toHaveLength(2);
   });
 });
 
@@ -118,14 +140,28 @@ describe('Drops: walking over them', () => {
     expect(drops.list).toHaveLength(0);
   });
 
-  it('gives you a gun, and leaves one you own lying', () => {
-    const { drops, owned, walkTo } = setUp();
+  it('gives you a gun, and leaves the exact same gun lying once you own it, saying so once', () => {
+    const { drops, owned, said, walkTo } = setUp();
     drops.dropAhead(WeaponId.PICKADOLL);
     walkTo(drops.list[0].x, drops.list[0].z);
     expect(owned.has(WeaponId.PICKADOLL)).toBe(true);
     drops.dropAhead(WeaponId.PICKADOLL);
+    const { x, z } = drops.list[0];
+    walkTo(x, z);
+    walkTo(x, z);
+    expect(drops.list).toHaveLength(1);
+    expect(said.at(-1)).toContain('this');
+    expect(said).toHaveLength(2);
+  });
+
+  it('leaves another build of a gun you own lying: you carry one of each', () => {
+    const { drops, owned, said, walkTo } = setUp();
+    owned.set(WeaponId.PICKADOLL, `${WeaponId.PICKADOLL}:your-own-build`);
+    drops.dropAhead(WeaponId.PICKADOLL);
     walkTo(drops.list[0].x, drops.list[0].z);
     expect(drops.list).toHaveLength(1);
+    expect(owned.get(WeaponId.PICKADOLL)).toBe(`${WeaponId.PICKADOLL}:your-own-build`);
+    expect(said.at(-1)).toContain('own');
   });
 
   it('takes nothing while you drive', () => {

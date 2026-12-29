@@ -18,14 +18,18 @@ import {
   OSTKAKA_SPOTS,
   rollDrop,
   VILLAGER_DROPS,
+  weaponDrop,
 } from './sim/drops';
 import { justFloored } from './sim/fighter';
+import type { WeaponId } from './sim/weapon-id';
 
 /** the drops' own stream of rolls, so a drop doesn't shift any other roll in the game */
 const DROPS_SEED = 3030;
 /** how far in front of you `drop` lays one (m), and how far to the right of one already lying there the next goes */
 const DROP_AHEAD_M = 2.5,
   DROP_BESIDE_M = 1;
+/** a Halmgubbe's ostkaka lies this far east of the gun he drops (m), so the two don't cover each other */
+const BESIDE_GUN_M = 0.6;
 /** how long a pickup's line shows (s) */
 const LINE_S = 2.5;
 /** the words `drop` takes besides a weapon's id */
@@ -33,7 +37,8 @@ const DropWord = { OSTKAKA: 'ostkaka', MONEY: 'money' } as const;
 /** what walking over a drop says when it is left lying */
 const REFUSED = {
   FULL_HEALTH: 'You’re full. The ostkaka can wait.',
-  OWN_ONE: (name: string) => `You have a ${name} already.`,
+  SAME_GUN: (name: string) => `You have this ${name} already.`,
+  OWN_BUILD: (name: string) => `You have your own ${name}. One of each gun.`,
   BAG_FULL: 'No room for more ostkaka in your bag.',
 } as const;
 /** a money drop from `drop money` without an amount (kr) */
@@ -52,8 +57,10 @@ export interface DropsDeps {
   readonly inCar: boolean;
   /** an ostkaka eaten mid-round in the arena: a lost heart back (Arena.heartBack); false with no round running */
   heartBack(): boolean;
-  /** whether you own an item already: a gun you own is left lying */
-  owns(item: string): boolean;
+  /** the gun key (gunKeyOf) of the `weapon` you own, its build as you carry it; null when you don't own one */
+  yourGunKey(weapon: string): string | null;
+  /** the weapon a Halmgubbe holds, for him to drop (Arena.gunOf); null for anyone with none */
+  gunOf(n: Npc): WeaponId | null;
   /** gives you a weapon you don't own yet */
   giveWeapon(item: string): void;
   /** whether another ostkaka fits in your bag */
@@ -83,6 +90,7 @@ export class Drops {
       kind: DropKind.HEALTH,
       item: OSTKAKA.id,
       kr: 0,
+      gunKey: '',
       x: s.x,
       y: g.groundAt(s.x, s.z),
       z: s.z,
@@ -91,12 +99,16 @@ export class Drops {
   }
 
   /**
-   * You knocked n out (Ragdolls' downedByYou): a Halmgubbe rolls on the arena's table each time you floor him, someone in
-   * the village on theirs only the first time, whatever it gave. An arrow, so it can be passed on.
+   * You knocked n out (Ragdolls' downedByYou). A Halmgubbe drops the gun he holds every time you floor him, no roll, and
+   * keeps fighting with it (what drops is a copy), and rolls on the arena's table for an ostkaka beside it. Someone in
+   * the village rolls on theirs only the first time, whatever it gave. An arrow, so it can be passed on.
    */
   readonly downedByYou = (n: Npc): void => {
     if (n.fighter) {
-      if (justFloored(n.fighter)) this.lay(rollDrop(HALMGUBBE_DROPS, this.rnd), n.x, n.z);
+      if (!justFloored(n.fighter)) return;
+      const gun = this.g.gunOf(n);
+      if (gun) this.lay(weaponDrop(gun), n.x, n.z);
+      this.lay(rollDrop(HALMGUBBE_DROPS, this.rnd), n.x + (gun ? BESIDE_GUN_M : 0), n.z);
       return;
     }
     if (n.dropped) return;
@@ -129,10 +141,10 @@ export class Drops {
   dropAhead(what: string, kr?: number): string {
     const d: Dropped =
       what === DropWord.OSTKAKA
-        ? { kind: DropKind.HEALTH, item: OSTKAKA.id, kr: 0 }
+        ? { kind: DropKind.HEALTH, item: OSTKAKA.id, kr: 0, gunKey: '' }
         : what === DropWord.MONEY
-          ? { kind: DropKind.MONEY, item: '', kr: kr ?? DROP_KR }
-          : { kind: DropKind.WEAPON, item: what, kr: 0 };
+          ? { kind: DropKind.MONEY, item: '', kr: kr ?? DROP_KR, gunKey: '' }
+          : weaponDrop(what as WeaponId);
     const { x, z, h } = this.g.player,
       fx = Math.sin(h),
       fz = -Math.cos(h); // a heading h faces (sin h, −cos h); its right is (cos h, sin h)
@@ -154,7 +166,12 @@ export class Drops {
   private refusal(d: GroundDrop): string | null {
     const g = this.g;
     if (d.kind === DropKind.HEALTH && g.health.hp >= HP_MAX) return REFUSED.FULL_HEALTH; // as the kiosk won't feed you full
-    if (d.kind === DropKind.WEAPON && g.owns(d.item)) return REFUSED.OWN_ONE(g.nameOf(d.item));
+    if (d.kind !== DropKind.WEAPON) return null;
+    const yours = g.yourGunKey(d.item);
+    if (yours === d.gunKey) return REFUSED.SAME_GUN(g.nameOf(d.item));
+    // you carry one build of each gun (Pickadoll's fitted, by weapon), so another build of one you own would take
+    // the place of yours, the bench's work with it: it stays lying
+    if (yours !== null) return REFUSED.OWN_BUILD(g.nameOf(d.item));
     return null;
   }
 

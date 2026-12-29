@@ -1039,6 +1039,12 @@ export class Arena {
     return this.bots[0]?.n.fighter ?? null;
   }
 
+  /** The gun Halmgubbe `n` holds, which he drops when floored (drops.ts): null for one who holds none, or anyone else. */
+  gunOf(n: Npc): WeaponId | null {
+    for (const b of this.bots) if (b.n === n) return b.accuracy === null ? null : b.weapon;
+    return null;
+  }
+
   /** the Halmgubbar on the grounds, for the drawing to put their guns in their hands: those with an accuracy hold one */
   get holdings(): readonly BotHolding[] {
     return this.bots;

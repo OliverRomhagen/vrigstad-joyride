@@ -8,7 +8,7 @@ import { TICK_EFFECTS } from './effects-model';
 
 /** The drops the workbench shows, by the id after `drop:` in its address, with what each is called there. */
 export const DROP_DRAFTS = {
-  ostkaka: { name: 'Vrigstads ostkaka', kind: DropKind.HEALTH, item: 'ostkaka' },
+  ostkaka: { name: 'Vrigstads ostkaka, a slice', kind: DropKind.HEALTH, item: 'ostkaka' },
   money: { name: 'A bundle of hundreds', kind: DropKind.MONEY, item: '' },
   gun: { name: 'A gun: the Pickadoll', kind: DropKind.WEAPON, item: WeaponId.PICKADOLL },
   legendary: { name: 'A legendary: the Guldärtpuffra', kind: DropKind.WEAPON, item: WeaponId.GULDARTPUFFRA },
@@ -22,6 +22,10 @@ export type DropDraftId = keyof typeof DROP_DRAFTS;
 export function dropDraft(id: DropDraftId, camera: THREE.Camera, calm: boolean): THREE.Object3D {
   const d = DROP_DRAFTS[id],
     look = dropLook({ kind: d.kind, item: d.item, x: 0, z: 0 }, document);
+  // the game's own geometry and materials, cached for the page's life: the workbench neither disposes them (owned: none
+  // of its own) nor gives them shadows the game doesn't
+  look.root.userData.shared = true;
+  look.root.userData.owned = [];
   look.root.userData[TICK_EFFECTS] = (t: number) => poseDropLook(look, t, calm, camera.position);
   poseDropLook(look, 0, calm, camera.position);
   return look.root;

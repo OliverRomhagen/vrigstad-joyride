@@ -2,7 +2,7 @@
 // of riksdaler, or a gun, floating waist-high and turning in a glow until you walk over it or it goes (#30). The fixed
 // pickups that wait for E are another thing (pickups.ts). Plain data and functions: no three.js, no DOM.
 import type { Rnd } from '#world/random';
-import { GUN_BUILDS } from './gun-builds';
+import { buildKey, GUN_BUILDS, type GunBuild } from './gun-builds';
 import { type ItemDef, ItemKind } from './inventory';
 import type { WeaponId } from './weapon-id';
 
@@ -23,10 +23,12 @@ export type DropKind = (typeof DropKind)[keyof typeof DropKind];
 /** One drop lying in the world. */
 export interface GroundDrop {
   kind: DropKind;
-  /** a weapon drop's weapon (its item id); '' for the others */
+  /** a weapon drop's weapon (its item id), an ostkaka's OSTKAKA id; '' for money */
   item: string;
   /** a money drop's riksdaler; 0 for the others */
   kr: number;
+  /** a weapon drop's gun and its build as one string (gunKeyOf): a gun you own with the same key is yours already; '' for the others */
+  gunKey: string;
   /** where it lies: on the ground at (x, z), y the ground's height there (m); it floats above that */
   x: number;
   y: number;
@@ -53,8 +55,6 @@ export interface DropChance {
   kind: DropKind;
   /** the chance of this line, 0 … 1; a table's chances add up to at most 1, and what is left drops nothing */
   chance: number;
-  /** a weapon drop's weapon */
-  item?: WeaponId;
   /** money: the least and the most riksdaler, and the step between (kr) */
   minKr?: number;
   maxKr?: number;
@@ -63,8 +63,8 @@ export interface DropChance {
 export type DropTable = readonly DropChance[];
 
 /**
- * What a Halmgubbe drops when you floor him in the arena: now and then an ostkaka, which in a round gives back a heart.
- * His gun stays the rack's: the arena lends its guns, so one dropped there would be a gun to own for nothing.
+ * What a Halmgubbe drops when you floor him in the arena, by chance: now and then an ostkaka, which in a round gives
+ * back a heart. His gun isn't rolled for: one who holds one always drops it (weaponDrop), on top of this.
  */
 export const HALMGUBBE_DROPS: DropTable = [{ kind: DropKind.HEALTH, chance: 0.35 }];
 
@@ -78,8 +78,23 @@ export const VILLAGER_DROPS: DropTable = [
   { kind: DropKind.HEALTH, chance: 0.1 },
 ];
 
-/** What a roll gave: a drop's kind, item and riksdaler, before it lies anywhere. */
-export type Dropped = Pick<GroundDrop, 'kind' | 'item' | 'kr'>;
+/** What a roll gave: a drop's kind, item, riksdaler and gun, before it lies anywhere. */
+export type Dropped = Pick<GroundDrop, 'kind' | 'item' | 'kr' | 'gunKey'>;
+
+/**
+ * A gun and its build as one string, the one its model is kept under (render/gun-models.ts): two guns with the same key
+ * are the same gun, by a string's equality and nothing deeper. A weapon not built from parts is its id alone.
+ */
+export const gunKeyOf = (weapon: string, build: GunBuild | undefined): string =>
+  build ? `${weapon}:${buildKey(build)}` : weapon;
+
+/** A gun to drop: `weapon` as `build`, its default when left out (what a Halmgubbe holds). */
+export const weaponDrop = (weapon: WeaponId, build: GunBuild | undefined = GUN_BUILDS[weapon]): Dropped => ({
+  kind: DropKind.WEAPON,
+  item: weapon,
+  kr: 0,
+  gunKey: gunKeyOf(weapon, build),
+});
 
 /** Rolls `table` once with `rnd`, and a second time for a money drop's amount: what drops, or null for nothing. */
 export function rollDrop(table: DropTable, rnd: Rnd): Dropped | null {
@@ -88,11 +103,12 @@ export function rollDrop(table: DropTable, rnd: Rnd): Dropped | null {
   for (const line of table) {
     below += line.chance;
     if (r >= below) continue;
-    if (line.kind !== DropKind.MONEY) return { kind: line.kind, item: line.item ?? '', kr: 0 };
+    if (line.kind !== DropKind.MONEY)
+      return { kind: line.kind, item: line.kind === DropKind.HEALTH ? OSTKAKA.id : '', kr: 0, gunKey: '' };
     const min = line.minKr ?? 0,
       step = line.stepKr ?? 1,
       steps = Math.floor(((line.maxKr ?? min) - min) / step);
-    return { kind: DropKind.MONEY, item: '', kr: min + Math.floor(rnd() * (steps + 1)) * step };
+    return { kind: DropKind.MONEY, item: '', kr: min + Math.floor(rnd() * (steps + 1)) * step, gunKey: '' };
   }
   return null;
 }
@@ -100,7 +116,7 @@ export function rollDrop(table: DropTable, rnd: Rnd): Dropped | null {
 /** Lays `d` at (x, y, z): the oldest goes when DROPS_MAX lie already. Returns the new drop. */
 export function addDrop(drops: GroundDrop[], d: Dropped, x: number, y: number, z: number): GroundDrop {
   if (drops.length >= DROPS_MAX) drops.shift(); // the oldest is first: drops are only ever added at the end
-  const drop: GroundDrop = { kind: d.kind, item: d.item, kr: d.kr, x, y, z, ageS: 0 };
+  const drop: GroundDrop = { kind: d.kind, item: d.item, kr: d.kr, gunKey: d.gunKey, x, y, z, ageS: 0 };
   drops.push(drop);
   return drop;
 }
