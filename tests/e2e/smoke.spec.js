@@ -317,7 +317,7 @@ test.describe('game (index.html)', () => {
   test('throws you off the motocross as a ragdoll when you ride it into a wall, and stands you up beside it (#1447)', async ({
     page,
   }) => {
-    test.setTimeout(150_000); // a ride, a tumble and a lie down, at software WebGL's slow game time in CI
+    test.setTimeout(300_000); // covers the polls below (60 + 120 + 120 s): software WebGL's game time is slow in CI
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at Torget, facing east at Håll & Stick's front 31 m off, with a motocross parked beside you and you on it
