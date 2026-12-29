@@ -102,7 +102,7 @@ export interface StageBot {
 
 /** A part of a track, woken as you cross its line: its Halmgubbar stand asleep till then, there to be seen. */
 export interface TrackSection {
-  /** what the plate calls it */
+  /** its name in the data, for whoever writes or reads a track: nothing shows it to a player yet */
   readonly name: string;
   /** its wake line, across the track, in metres south of the middle: crossing it, or hitting one of its own, wakes them */
   readonly wake: number;
