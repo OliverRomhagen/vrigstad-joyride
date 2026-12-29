@@ -29,6 +29,7 @@ import {
   ride,
   roofFloor,
   standOn,
+  swimmingNow,
   WALL_R_M,
   wadingFeetY,
   walk,
@@ -92,6 +93,7 @@ export interface GameLoopDeps {
   readonly toasting: boolean;
   inWater(x: number, z: number): boolean;
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
+  readonly bodySizeK: number; // the body you play as a share of the box person's (Lillebror's 0.66 on foot): a smaller one swims in shallower water
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
   roofs: RoofsToStandOn;
@@ -507,6 +509,8 @@ export class GameLoop {
         jump = false;
       }
     }
+    const swam = !!player.swimming;
+    player.swimming = false; // in a car, on a ladder or inside; on foot, worked out below
     if (game.inCar && game.pcar) {
       player.crouched = false; // in a seat, not ducked: crouch held as you got in counts again once you are out
       this.crouchK = 0; // and drawn up, so you get out standing
@@ -530,6 +534,11 @@ export class GameLoop {
       input.push = Math.min(1, Math.hypot(mx, my));
       input.standing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       input.wading = input.standing && wet;
+      // afloat where it's deep, on the bed as the step starts: in the air you aren't, and land on the bed first (#92)
+      player.swimming =
+        input.standing &&
+        wet &&
+        swimmingNow(swam, g.waterLevelAt(player.x, player.z) - g.groundAt(player.x, player.z), g.bodySizeK);
       const still = game.titleCardT > 0 || !!places.inside || g.posing || down;
       player.crouched = g.crouching() && input.standing && !wet && !down && !places.inside && !player.emote;
       if (down) stepKnockdown(g.knockdown, player, dt); // the fall's slide: the wall check below keeps it out of walls
@@ -546,6 +555,7 @@ export class GameLoop {
           wet,
           still,
           crouched: player.crouched,
+          swimming: player.swimming,
         },
         g.bounds,
       );

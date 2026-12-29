@@ -26,6 +26,20 @@ const WADE_DEEPEST_M = 1.2;
 export function wadingFeetY(groundY: number, levelY: number, sizeK: number) {
   return Math.max(groundY, levelY - WADE_DEEPEST_M * sizeK);
 }
+// Swimming (#92): in water this deep at your feet you float at the surface, slower than wading, turning as a body in water
+const SWIM_MS = 1.5, // a little under wading's, with no run and no pace
+  SWIM_TURN_K = 4, // a third of TURN_K: about half a second to turn round
+  SWIM_STROKE_K = Math.PI, // the stroke's phase per metre: a breaststroke every 2 m
+  SWIM_START_DEPTH_M = 0.95, // belly deep on the box person, where a wader's feet are still on the bed
+  SWIM_STOP_DEPTH_M = 0.8; // and back on your feet under this, so a slope between the two doesn't flicker
+
+/**
+ * Whether you swim, given whether you did (`was`), the water's depth at your feet (m; -Infinity or NaN where dry) and
+ * your body's size as a share of the box person's (`sizeK`, Lillebror's 0.66), which scales both depths.
+ */
+export function swimmingNow(was: boolean, depthM: number, sizeK: number) {
+  return depthM >= (was ? SWIM_STOP_DEPTH_M : SWIM_START_DEPTH_M) * sizeK;
+}
 /** crouched (Z or Option held, on your feet), you creep at this share of a walk, never a run */
 const CROUCH_PACE = 0.45;
 /**
@@ -68,6 +82,8 @@ export interface PlayerState extends Point {
   phase: number;
   /** ducked down (Z or Option held, on your feet, out of water): slower, and lower to see and to hit (CROUCH_DROP_M). Unset, standing */
   crouched?: boolean;
+  /** afloat in deep water (swimmingNow): the body is drawn at the surface while `y` stays on the bed. Unset, not swimming */
+  swimming?: boolean;
 }
 /** A car, as getting in and out sees it: `h` its heading, `v` its speed (m/s). */
 export interface CarNearby extends Point {
@@ -163,20 +179,26 @@ export function walk(
   mx: number,
   my: number,
   yaw: number,
-  o: { run: boolean; wet: boolean; still: boolean; pace?: number; crouched?: boolean },
+  o: { run: boolean; wet: boolean; still: boolean; pace?: number; crouched?: boolean; swimming?: boolean },
   bounds: WorldBounds,
 ) {
   const mag = Math.min(1, Math.hypot(mx, my)),
     way = o.still ? null : wayOf(mx, my, yaw);
   if (way !== null) {
     const sp =
-      (o.wet ? WADE_MS : o.crouched ? WALK_MS * CROUCH_PACE : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // wading or crouched, no pace hurries you
+      (o.swimming
+        ? SWIM_MS
+        : o.wet
+          ? WADE_MS
+          : o.crouched
+            ? WALK_MS * CROUCH_PACE
+            : (o.run ? RUN_MS : WALK_MS) * (o.pace ?? 1)) * mag; // in water or crouched, no pace hurries you
     p.x += Math.sin(way) * sp * dt;
     p.z -= Math.cos(way) * sp * dt;
     clampInside(bounds, p, EDGE_M);
-    p.h += wrap(way - p.h) * Math.min(1, dt * TURN_K);
+    p.h += wrap(way - p.h) * Math.min(1, dt * (o.swimming ? SWIM_TURN_K : TURN_K));
     p.speed = sp;
-    p.phase += sp * dt * STRIDE_K;
+    p.phase += sp * dt * (o.swimming ? SWIM_STROKE_K : STRIDE_K);
   } else {
     p.speed = 0;
     p.phase *= IDLE_PHASE_K;
