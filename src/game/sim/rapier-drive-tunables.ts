@@ -72,14 +72,27 @@ export const RAPIER_DRIVE = {
   // the rear's sideways grip while a slide runs (1 is normal), as drive()'s DRIFT_GRIP is its: 0.25 slid without spinning
   // out at full steer on the old tyres
   DRIFT_REAR_GRIP: 0.25,
-  // the most pull a held slide may add past the tyres (m/s²), to turn its line as drive()'s slide turns: the sliding tyres
-  // give about 5, a donut at 10 m/s needs about 34 at DRIFT_YAW, all but the whole of it; above about 10 m/s a slide asks for more and runs wider than drive()'s
-  DRIFT_ASSIST_MS2: 35,
-  // how much faster the nose turns in a held slide than when gripping, as drive()'s DRIVING.DRIFT_YAW is its: drive()'s 1.7
-  // played wide on this car in the playtest of 2165, so a held donut at 10 m/s turns about 195°/s, about 6 m across
-  DRIFT_YAW: 2.4,
-  // how fast a held slide's turn eases to DRIFT_YAW (1/s): 0.1 s gives the swing-out its weight
-  DRIFT_YAW_RESPONSE: 10,
+  // the most pull a held slide may add past the tyres (m/s²), to turn its line: the sliding tyres give about 5. It caps
+  // the slide's turn at this / v, which sets how fast it swings out: with DRIFT_SWING and DRIFT_YAW_RESPONSE below, 0.17 s
+  // to half a radian at 8 m/s, 0.25 s at 12, 0.48 s at 20, where 35 took 0.33, 0.43 and 1.05 s. Players found the old
+  // slide's swing too slow (#2861); it was held at 35 so the slide couldn't spin out, which its held angle now prevents
+  DRIFT_ASSIST_MS2: 45,
+  // the angle a held slide holds at full lock into it (rad), as grip-first wants it (#2861): a short swing round a tight
+  // corner, about 90°/s of turn, a circle 13 m across at 10 m/s. It used to sit at the slip cap (1) at town speeds and
+  // spin a donut 6 m across at 195°/s. A car type's drift.maxSlipRad takes its place
+  DRIFT_SLIP_RAD: 0.6,
+  // the angle the donut challenge's loan car holds at full lock (rad), in place of DRIFT_SLIP_RAD: a donut's, as wide as
+  // the slip cap, so the challenge (lab donuts) still spins round on its car park
+  DRIFT_DONUT_SLIP_RAD: 1,
+  // the least angle a held slide is countersteered to (rad): still a slide, and still charging the turbo, until Space is let
+  // go. Never near 0, or the nose could swing past straight into a slide the other way
+  DRIFT_MIN_SLIP_RAD: 0.2,
+  // how hard a held slide's nose chases the angle the steering asks for (1/s): 12 swings out about as fast as the
+  // DRIFT_ASSIST_MS2 cap lets it and overshoots the angle under 5%; 4 is sluggish
+  DRIFT_SWING: 12,
+  // how fast a held slide's turn eases to the one its angle asks for (1/s): 0.05 s still gives the swing-out some weight;
+  // 10 was 0.05 s slower to swing out
+  DRIFT_YAW_RESPONSE: 20,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
   // out of a held slide, how fast the nose's turn is pulled to the one drive() steers (1/s): the tyres alone turned in
@@ -117,15 +130,6 @@ export const RAPIER_DRIVE = {
   // in a held slide, how fast the line follows the nose (1/s), as DRIVING.DRIFT_GRIP (1.6) is drive()'s: there the line
   // turned 63° in a second of slide at 15 m/s while the nose turned 114°, and the playtest called it slippery; at 2.6, 78°
   DRIFT_LINE_GRIP: 2.6,
-  // in a held slide, how far steering against it turns the nose back: at 1 a full countersteer stops the nose's swing, past
-  // 1 it turns back toward the line, so the slide closes and is caught. Into the slide, steering tightens it at 0.4. In
-  // drive() a countersteer only slows the swing, and the playtest of #2551 found the slide couldn't be caught
-  DRIFT_COUNTER_STEER: 1.6,
-  // a held slide countersteered this near straight (rad) is caught: it ends as if Space were let go, turbo and all
-  DRIFT_CATCH_SLIP_RAD: 0.2,
-  // a held slide can be caught only once it has opened this wide (rad): a slide starts under the catch angle, so a swing
-  // into it the other way (Space and right, then left) was caught within a few frames
-  DRIFT_CATCH_FROM_RAD: 0.4,
   // how much looser each flick leaves the rear (s of RECOVER_S), as DRIVING.FLICK_LOOSE (0.5 of 0.9) is drive()'s: the same
   // share of the shorter recovery, so each flick of a run still swings the car more than the last
   FLICK_LOOSE_S: 0.3,
@@ -256,19 +260,37 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'm/s²',
     min: 0,
     max: 60,
-    help: 'the most pull a held slide adds past the tyres to turn its line: a donut at 10 m/s needs about 34 at its drift yaw',
+    help: 'the most pull a held slide adds past the tyres to turn its line; its turn is held under this over the speed, which sets how fast it swings out',
   });
-  add('drift-yaw', 'DRIFT_YAW', {
-    unit: '×',
-    min: 0.5,
-    max: 4,
-    help: 'how much faster the nose turns in a held slide; drive() has its own, driving.drift-yaw',
+  add('drift-slip', 'DRIFT_SLIP_RAD', {
+    unit: 'rad',
+    min: 0.1,
+    max: 1.2,
+    help: 'the angle a held slide holds at full lock into it; with the wheel centred it holds 0.6 of the way down to drift-min-slip',
+  });
+  add('drift-donut-slip', 'DRIFT_DONUT_SLIP_RAD', {
+    unit: 'rad',
+    min: 0.1,
+    max: 1.2,
+    help: 'the angle the donut challenge’s loan car holds at full lock, in place of drift-slip',
+  });
+  add('drift-min-slip', 'DRIFT_MIN_SLIP_RAD', {
+    unit: 'rad',
+    min: 0.05,
+    max: 0.6,
+    help: 'the angle a held slide is countersteered to: it stays a slide until Space is let go',
+  });
+  add('drift-swing', 'DRIFT_SWING', {
+    unit: '1/s',
+    min: 1,
+    max: 30,
+    help: 'how hard a held slide’s nose chases the angle the steering asks for; higher swings out sooner and overshoots more',
   });
   add('drift-yaw-response', 'DRIFT_YAW_RESPONSE', {
     unit: '1/s',
     min: 1,
     max: 40,
-    help: 'how fast a held slide’s turn eases to its drift yaw',
+    help: 'how fast a held slide’s turn eases to the one its angle asks for',
   });
   add('lock-fade-speed', 'LOCK_FADE_MS', {
     unit: 'm/s',
@@ -293,24 +315,6 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0.1,
     max: 20,
     help: 'in a held slide, how fast the line follows the nose; lower slides on',
-  });
-  add('drift-counter-steer', 'DRIFT_COUNTER_STEER', {
-    unit: 'share',
-    min: 0,
-    max: 3,
-    help: 'in a held slide, how far steering against it turns the nose back; past 1 the slide closes',
-  });
-  add('drift-catch-slip', 'DRIFT_CATCH_SLIP_RAD', {
-    unit: 'rad',
-    min: 0,
-    max: 1,
-    help: 'a held slide countersteered this near straight is caught and ends, as if Space were let go',
-  });
-  add('drift-catch-from', 'DRIFT_CATCH_FROM_RAD', {
-    unit: 'rad',
-    min: 0,
-    max: 1.5,
-    help: 'how wide a held slide must have opened before a countersteer can catch it',
   });
   add('flick-loose', 'FLICK_LOOSE_S', {
     unit: 's',

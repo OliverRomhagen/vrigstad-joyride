@@ -1009,62 +1009,91 @@ describe('rapier drive', () => {
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-  it('holds a donut at its own drift yaw: about 195°/s round a circle of about 6 m, the nose a radian in', () => {
+  it('held at full lock at 10 m/s, a slide holds its angle round a wide circle, not a donut', () => {
     const { steps } = slide(10, 6, () => 1),
       last = steps.slice(-180);
     const yaw = mean(last.map(s => s.yaw));
-    expect(yaw).toBeGreaterThan((175 * Math.PI) / 180); // RAPIER_DRIVE.DRIFT_YAW 2.4: about 195°/s at 10 m/s
-    expect(yaw).toBeLessThan((215 * Math.PI) / 180);
+    // about 110°/s round a circle about 10 m across, where the old DRIFT_YAW spun a donut 6 m across at 195°/s (#2861)
+    expect(yaw).toBeGreaterThan((90 * Math.PI) / 180);
+    expect(yaw).toBeLessThan((130 * Math.PI) / 180);
     expect(last.every(s => s.yaw > 0)).toBe(true); // one way round, never back
-    expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true); // never past the cap: no spin-out
-    expect(mean(last.map(s => Math.abs(s.slip)))).toBeGreaterThan(0.85);
+    const slip = mean(last.map(s => Math.abs(s.slip)));
+    expect(slip).toBeGreaterThan(RAPIER_DRIVE.DRIFT_SLIP_RAD - 0.1); // the angle it is asked for, RAPIER_DRIVE.DRIFT_SLIP_RAD
+    expect(slip).toBeLessThan(RAPIER_DRIVE.DRIFT_SLIP_RAD + 0.05);
+    expect(steps.every(s => Math.abs(s.slip) < RAPIER_DRIVE.DRIFT_SLIP_RAD + 0.1)).toBe(true); // swung out, not past it
     expect(mean(last.map(s => s.speed))).toBeGreaterThan(9); // the throttle holds its speed, as drive()'s slide does
     expect(mean(last.map(s => s.speed))).toBeLessThan(10.5);
     const xs = last.map(s => s.x),
       zs = last.map(s => s.z);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(9);
-    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(9);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(13);
+    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(13);
     expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9); // on its wheels
   });
 
-  it('steering in a donut tightens or widens it, as in drive()', () => {
-    const yawOf = (lock: number) =>
-      mean(
-        slide(10, 5, i => (i < 60 ? 1 : lock))
-          .steps.slice(-120)
-          .map(s => s.yaw),
-      );
-    const full = yawOf(1),
-      centred = yawOf(0),
-      counter = yawOf(-1);
-    expect(centred / full).toBeGreaterThan(0.5); // drive(): 0.6 of full lock
-    expect(centred / full).toBeLessThan(0.75);
-    expect(counter).toBeLessThan(0); // countersteered, the nose turns back toward the line (drive()'s keeps 0.2 of full)
+  it("the donut challenge's loan car still spins a donut: its slide opens to about a radian", () => {
+    const rig = makeRig(wide),
+      c = { ...car(), lent: true } as Car;
+    for (let i = 0; i < 3000 && c.v < 10; i++) tick(rig, c, 1, 0, false);
+    let h = c.h,
+      turned = 0;
+    for (let i = 0; i < 4 * 60; i++) {
+      tick(rig, c, 1, 1, true);
+      rig.drive.readBack();
+      if (i >= 120) turned += Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h));
+      h = c.h;
+    }
+    expect(Math.abs(c.slip)).toBeGreaterThan(0.85); // a donut's angle, against an ordinary car's 0.6
+    expect(turned / 2).toBeGreaterThan((140 * Math.PI) / 180); // well past an ordinary car's 110°/s
   });
 
-  it('countersteered with Space held, a slide closes and is caught, turbo and all, and no slide starts the other way', () => {
-    // a second and a half at full lock opens the slide and charges a turbo, then a full countersteer, Space still held
+  it('swings out quickly at town speeds: half a radian of slide within a third of a second at 8 to 12 m/s', () => {
+    for (const speed of [8, 12]) {
+      const at = slide(speed, 1, () => 1).steps.findIndex(s => Math.abs(s.slip) > 0.5);
+      expect(at).toBeGreaterThan(0);
+      expect(at * STEP_S).toBeLessThan(0.33); // about 0.17 and 0.25 s; 0.33 and 0.43 s at the old DRIFT_ASSIST_MS2 35
+    }
+  });
+
+  it('steering in a held slide opens or narrows it, and a countersteer never swings it past straight', () => {
+    const slipOf = (lock: number) => {
+      const { steps } = slide(10, 5, i => (i < 60 ? 1 : lock));
+      return { held: mean(steps.slice(-120).map(s => s.slip)), least: Math.min(...steps.slice(60).map(s => s.slip)) };
+    };
+    const full = slipOf(1),
+      centred = slipOf(0),
+      counter = slipOf(-1);
+    expect(centred.held).toBeLessThan(full.held - 0.05);
+    expect(counter.held).toBeLessThan(centred.held - 0.05);
+    expect(counter.held).toBeGreaterThan(RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD - 0.07); // held at the least angle it narrows to
+    expect(counter.held).toBeLessThan(RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD + 0.07);
+    expect(counter.least).toBeGreaterThan(0.1); // still open its own way at every step: never over into the other way
+  });
+
+  it('countersteered with Space held, a slide stays a slide, with no turbo, until Space is let go', () => {
+    // a second and a half at full lock opens the slide and charges a turbo, then a full countersteer, Space still held: it
+    // used to catch the slide and fire the turbo there, which players took for a boost they hadn't asked for (#2861)
     const { rig, c } = slide(15, 1.5, () => 1);
     expect(c.drift).toBe(1);
     expect(Math.abs(c.slip)).toBeGreaterThan(0.4); // it was sliding
-    let endedAt = -1;
-    for (let i = 0; i < 60 && endedAt < 0; i++) {
+    let least = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < 60; i++) {
       tick(rig, c, 1, -1, true);
       rig.drive.readBack();
-      if (c.drift === 0) endedAt = i * STEP_S;
+      expect(c.drift).toBe(1); // still sliding
+      expect(c.boost).toBe(0); // and no turbo yet
+      least = Math.min(least, c.slip * c.drift);
     }
-    expect(endedAt).toBeGreaterThan(0);
-    expect(endedAt).toBeLessThan(0.7); // measured about 0.5 s; before, the nose kept swinging the slide's way
-    expect(c.v).toBeGreaterThan(DRIVING.DRIFT_KEEP_V); // caught, not run out of speed
-    expect(Math.abs(c.slip)).toBeLessThan(RAPIER_DRIVE.DRIFT_CATCH_SLIP_RAD + 0.05);
-    expect(c.boost).toBeGreaterThan(0); // the charge fires, as letting go of Space fires it
-    for (let i = 0; i < 30; i++) tick(rig, c, 1, -1, true);
+    expect(least).toBeGreaterThan(0.1); // never past straight
+    expect(Math.abs(c.slip - RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD)).toBeLessThan(0.07); // narrowed to its least angle
+    expect(c.v).toBeGreaterThan(DRIVING.DRIFT_KEEP_V);
+    tick(rig, c, 1, -1, false); // Space let go: the slide ends and the charge fires
+    tick(rig, c, 1, -1, false);
     rig.drive.readBack();
-    expect(c.drift).toBe(0); // Space held on doesn't start a slide the way it is now steered
-    for (let i = 0; i < 5; i++) tick(rig, c, 1, 0, false);
-    for (let i = 0; i < 5; i++) tick(rig, c, 1, -1, true);
+    expect(c.drift).toBe(0);
+    expect(c.boost).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) tick(rig, c, 1, -1, true); // pressed again with the steer held the other way
     rig.drive.readBack();
-    expect(c.drift).toBe(-1); // let go and pressed again, it does
+    expect(c.drift).toBe(-1);
   });
 
   it('a slide that runs out of speed with Space held starts again once the car is back up to speed, as in drive()', () => {
@@ -1083,8 +1112,8 @@ describe('rapier drive', () => {
     expect(again).toBe(true);
   });
 
-  it('a slide swung into the other way as it starts is not caught, as it has not opened yet', () => {
-    // Space and right for a sixth of a second, then left: the slip is still under the catch angle
+  it('a slide swung into the other way as it starts stays the slide it started as', () => {
+    // Space and right for a sixth of a second, then left: it narrows, and stays a slide to the right
     const { c } = slide(15, 1, i => (i < 10 ? 1 : -1));
     expect(c.drift).toBe(1);
   });

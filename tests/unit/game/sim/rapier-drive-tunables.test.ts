@@ -30,7 +30,7 @@ describe('rapier drive tunables', () => {
       'assist-after-crash',
     ])
       expect(keys).toContain(`physics.drive.${k}`);
-    expect(keys).toContain('physics.drive.drift-yaw');
+    expect(keys).toContain('physics.drive.drift-slip');
     expect(keys).toContain('physics.drive.drift-assist');
     expect(keys).toContain('physics.drive.drift-yaw-response');
     expect(keys).not.toContain('physics.drive.wheel-friction');
@@ -38,15 +38,15 @@ describe('rapier drive tunables', () => {
     expect(t.get('physics.drive.tyre.mu')).toBe(CAR_TYRE.mu);
   });
 
-  it("keeps the player's car's drift yaw apart from drive()'s, which traffic, the police and the bikes drive on", () => {
+  it("keeps the player's car's slide apart from drive()'s, which traffic, the police and the bikes drive on", () => {
     const t = new Tunables();
     registerRapierDriveTunables(t);
     expect(DRIVING.DRIFT_YAW).toBe(1.7);
-    t.set('physics.drive.drift-yaw', 3);
-    expect(RAPIER_DRIVE.DRIFT_YAW).toBe(3);
+    t.set('physics.drive.drift-slip', 0.8);
+    expect(RAPIER_DRIVE.DRIFT_SLIP_RAD).toBe(0.8);
     expect(DRIVING.DRIFT_YAW).toBe(1.7);
     t.reset();
-    expect(RAPIER_DRIVE.DRIFT_YAW).toBe(2.4);
+    expect(RAPIER_DRIVE.DRIFT_SLIP_RAD).toBe(0.6);
   });
 
   it('a set value reaches the car at once; mass and chassis also ask for the car to be made again', () => {
