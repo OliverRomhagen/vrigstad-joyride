@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { CanField, CanSpot } from '#game/sim/cans';
 import { PANTMASKIN } from '#world/landmarks';
+import { col } from '#world/three-legacy';
+import { haloOf } from './drop-props';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxPart, mergeGeo, paintMat } from './models';
@@ -360,63 +362,35 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
  * spot one from 10 to 15 m. The workbench shows it life-size
  */
 const CAN_SHOWN_SCALE = 2.8;
-// the glint: a small four-pointed sparkle over each can, as sun off its metal, flashing now and then; a hint, not the
-// pickups' glow, which is for drops worth chasing
-const GLINT = {
-  SIZE_M: 0.5, // across, at the can
-  LIFT_M: 0.06, // above the can's top, so it isn't buried in it
-  REST: 0.35, // its brightness between flashes, and all the time for someone who asked for less motion
-  CALM: 0.4, // held steady with less motion asked for: a little brighter, as it never flashes
-  FLASH_HZ: 0.33, // about one flash every 3 s
-  SHARPNESS: 10, // how short a flash is: a power of the sine's crest
+/**
+ * The glow round a can, the drops' toon halo (drop-props.ts) in a colour of its own, smaller and fainter, as a can is
+ * worth less than a drop: pale aqua, beside the drops' heal green, note blue, gun cream and legendary gold.
+ */
+const CAN_HALO = {
+  COLOUR: '#7fd6e0',
+  OPACITY: 0.75,
+  SIZE_M: 0.8, // across
+  // its middle this high over the ground (m): seen from the chase camera, which looks down on it, the can then lies
+  // inside the ring's lower half, and the ring's foot stays clear of the ground
+  MIDDLE_M: 0.27,
+  BACK_M: 0.12, // stood this far behind the can from the camera, as a drop's halo is behind its item: it never covers it
+  BREATHE_K: 0.06, // a little wider at its widest
+  BREATHE_S: 2.4, // once every this many s; still for someone who asked for less motion
 } as const;
-const GLINT_TEXELS = 64;
 const _m = new THREE.Matrix4(),
-  _glintPos = new THREE.Vector3(),
-  _glintScale = new THREE.Vector3(),
-  _glintColour = new THREE.Color(),
-  _white = new THREE.Color(); // white, as an empty colour starts
-
-// the sparkle: a soft dot with four thin rays, white on black, added onto what's behind it
-function glintTexture(doc: Document): THREE.CanvasTexture {
-  const canvas = doc.createElement('canvas');
-  canvas.width = canvas.height = GLINT_TEXELS;
-  const g = canvas.getContext('2d')!,
-    c = GLINT_TEXELS / 2;
-  const dot = g.createRadialGradient(c, c, 0, c, c, c * 0.35);
-  dot.addColorStop(0, '#ffffff');
-  dot.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = dot;
-  g.fillRect(0, 0, GLINT_TEXELS, GLINT_TEXELS);
-  for (const [dx, dy] of [
-    [1, 0],
-    [0, 1],
-  ]) {
-    const ray = g.createLinearGradient(c - dx * c, c - dy * c, c + dx * c, c + dy * c);
-    ray.addColorStop(0, 'rgba(255,255,255,0)');
-    ray.addColorStop(0.5, '#ffffff');
-    ray.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = ray;
-    if (dx) g.fillRect(0, c - 1, GLINT_TEXELS, 2);
-    else g.fillRect(c - 1, 0, 2, GLINT_TEXELS);
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return map;
-}
+  _toEye = new THREE.Vector3();
 
 /**
- * The day's cans where they lie (sim/cans.ts): one instanced draw for them all, rewritten only when one is taken or a day
- * turns, and a glint over each, one draw of points.
+ * The day's cans where they lie (sim/cans.ts): one instanced draw for them all, rewritten only when one is taken or laid
+ * or a day turns, and a halo round each.
  */
 export class CanProps {
   private readonly mesh: THREE.InstancedMesh;
-  private readonly glints: THREE.InstancedMesh;
   private readonly spots: readonly CanSpot[];
   private readonly groundBySpot: number[];
-  // by drawn can, the spot it lies at and where its glint hangs, so each flashes at its own moment
-  private readonly spotByGlint: Int16Array;
-  private readonly glintAt: Float32Array;
+  // a halo for every spot, shown while a can lies there, and where its middle is before it is stood back from the camera
+  private readonly halos: THREE.Sprite[];
+  private readonly middleBySpot: Float32Array;
   private drawnVersion = -1;
 
   constructor(
@@ -428,71 +402,72 @@ export class CanProps {
     const { geo, mat } = canModel(doc);
     this.spots = spots;
     this.groundBySpot = spots.map(s => groundAt(s.x, s.z));
-    this.spotByGlint = new Int16Array(spots.length);
-    this.glintAt = new Float32Array(spots.length * 3);
+    this.middleBySpot = new Float32Array(spots.length * 3);
     this.mesh = new THREE.InstancedMesh(geo, mat, spots.length);
     this.mesh.count = 0;
-    this.mesh.receiveShadow = true; // no shadow of its own: a few centimetres, under a shadow map's texel
+    this.mesh.receiveShadow = true; // no shadow of its own: a can's is under a shadow map's texel
     // spread over the whole village: three works out an instanced mesh's bounds once, at its first cull, so cans laid
     // after that would be culled by bounds that don't hold them
     this.mesh.frustumCulled = false;
-    this.mesh.userData[INK_FLAG] = true;
-    // the glints: a small square each, turned to the camera every frame, on both renderers (a point has no size on WebGPU)
-    this.glints = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(GLINT.SIZE_M, GLINT.SIZE_M),
-      new THREE.MeshBasicMaterial({
-        map: glintTexture(doc),
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending, // light added onto what's behind it, so its black corners show nothing
-        toneMapped: false,
-        fog: true,
-      }),
-      spots.length,
-    );
-    this.glints.count = 0;
-    this.glints.frustumCulled = false;
-    for (let i = 0; i < spots.length; i++) this.glints.setColorAt(i, _white);
-    scene.add(this.mesh, this.glints);
+    this.mesh.userData[INK_FLAG] = true; // its outline helps it read as a can from afar
+    const haloMat = new THREE.SpriteMaterial({
+      map: haloOf(doc),
+      color: col(CAN_HALO.COLOUR),
+      opacity: CAN_HALO.OPACITY,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    });
+    haloMat.toneMapped = false; // the colour as written, as the drops' are
+    this.halos = spots.map(() => {
+      const halo = new THREE.Sprite(haloMat);
+      halo.scale.setScalar(CAN_HALO.SIZE_M);
+      halo.visible = false;
+      scene.add(halo);
+      return halo;
+    });
+    scene.add(this.mesh);
   }
 
-  /**
-   * Each frame: the cans lying now, and their glints facing the camera (its world rotation), at `timeS` on the drawn
-   * clock, held steady when `calm`.
-   */
-  draw(field: Readonly<CanField>, timeS: number, calm: boolean, facing: THREE.Quaternion) {
+  /** Each frame: the cans lying now, and their halos behind them from `eye` (the camera), breathing unless `calm`. */
+  draw(field: Readonly<CanField>, timeS: number, calm: boolean, eye: THREE.Vector3) {
     if (field.version !== this.drawnVersion) this.lay(field);
-    const n = this.mesh.count;
-    for (let k = 0; k < n; k++) {
-      const spot = this.spotByGlint[k]!;
-      // each can's flash comes at its own moment: its phase from its spot, without a random number
-      const crest = Math.max(0, Math.sin((timeS * GLINT.FLASH_HZ + spot * 0.37) * Math.PI * 2));
-      const v = calm ? GLINT.CALM : GLINT.REST + (1 - GLINT.REST) * crest ** GLINT.SHARPNESS;
-      _glintPos.fromArray(this.glintAt, k * 3);
-      _glintScale.setScalar(1);
-      _m.compose(_glintPos, facing, _glintScale);
-      this.glints.setMatrixAt(k, _m);
-      this.glints.setColorAt(k, _glintColour.setScalar(v));
+    for (let i = 0; i < this.spots.length; i++) {
+      const halo = this.halos[i]!;
+      if (!halo.visible) continue;
+      const x = this.middleBySpot[i * 3]!,
+        y = this.middleBySpot[i * 3 + 1]!,
+        z = this.middleBySpot[i * 3 + 2]!;
+      _toEye.set(x - eye.x, y - eye.y, z - eye.z);
+      const len = _toEye.length() || 1,
+        // each breathes at its own moment: its phase from its spot, without a random number
+        breath = calm
+          ? 0
+          : (0.5 - 0.5 * Math.cos((timeS / CAN_HALO.BREATHE_S + i * 0.37) * Math.PI * 2)) * CAN_HALO.BREATHE_K;
+      halo.position.set(
+        x + (_toEye.x / len) * CAN_HALO.BACK_M,
+        y + (_toEye.y / len) * CAN_HALO.BACK_M,
+        z + (_toEye.z / len) * CAN_HALO.BACK_M,
+      );
+      halo.scale.setScalar(CAN_HALO.SIZE_M * (1 + breath));
     }
-    this.glints.count = n;
-    this.glints.instanceMatrix.needsUpdate = true;
-    if (this.glints.instanceColor) this.glints.instanceColor.needsUpdate = true;
   }
 
   private lay(field: Readonly<CanField>) {
     this.drawnVersion = field.version;
     let n = 0;
     for (let i = 0; i < this.spots.length; i++) {
-      if (!field.lyingBySpot[i]) continue;
+      const lying = !!field.lyingBySpot[i];
+      this.halos[i]!.visible = lying;
+      if (!lying) continue;
       const s = this.spots[i]!,
         y = this.groundBySpot[i]!,
         crushed = field.crushedBySpot[i];
       canMatrix(crushed ? CanPose.CRUSHED : CanPose.LYING, s.x, y, s.z, s.h, _m, CAN_SHOWN_SCALE);
-      this.mesh.setMatrixAt(n, _m);
-      this.glintAt[n * 3] = s.x;
-      this.glintAt[n * 3 + 1] = y + 2 * CAN_R_M * CAN_SHOWN_SCALE * (crushed ? CRUSH_SQUASH : 1) + GLINT.LIFT_M;
-      this.glintAt[n * 3 + 2] = s.z;
-      this.spotByGlint[n++] = i;
+      this.mesh.setMatrixAt(n++, _m);
+      this.middleBySpot[i * 3] = s.x;
+      this.middleBySpot[i * 3 + 1] = y + CAN_HALO.MIDDLE_M;
+      this.middleBySpot[i * 3 + 2] = s.z;
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
