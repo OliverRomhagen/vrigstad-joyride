@@ -344,4 +344,21 @@ describe('drawing a hugged cat', () => {
     for (let i = 0; i < 9; i++) meshes.update(1 / 30);
     expect(mesh.position.y).toBeLessThan(0.05);
   });
+
+  it('forgets the hug once it boards with you: it hops down off the car, not back to where you held it', () => {
+    const t = hugged(),
+      car: CatCar = { type: 'epa', x: 2, z: 0, h: 0, v: 0 };
+    t.drive.cars.push(car);
+    t.c.endPet(); // getting in calls it off
+    t.drive.inCar = true;
+    t.drive.pcar = car;
+    t.play(5, () => t.cat.ride === car);
+    expect(t.cat.ride).toBe(car);
+    car.x = 60; // driven off
+    t.play(1);
+    t.drive.inCar = false;
+    t.drive.pcar = null;
+    t.play(5, () => !t.cat.ride && !t.cat.hop); // its first frame on the ground
+    expect(Math.hypot(t.mesh.position.x - t.cat.x, t.mesh.position.z - t.cat.z)).toBeLessThan(0.1);
+  });
 });

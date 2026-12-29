@@ -222,6 +222,7 @@ export class CatMeshes {
       mesh.visible = !S.inside; // on the back seat it is hidden: the car glass isn't see-through
       shadow.position.y = BLOB_Y_M;
       d.hop = null;
+      d.held = 0; // a hug called off as it boarded is over: it's placed on the seat, not eased down from your arms
       this.crouch(k, d, 0);
       d.pose.update(k, dt, this.poseInput(k, null));
       return;
@@ -237,6 +238,7 @@ export class CatMeshes {
     mesh.visible = true;
     between.pose(k, _at);
     if (H) {
+      d.held = 0; // the hop places it, so it lands where it hops to, not back where you held it
       if (H.onto)
         carMesh(H.onto).localToWorld(_to.set(H.seat.x, H.seat.y, H.seat.z)); // follows the flak if the EPA rolls
       else _to.set(H.tx, groundAt(H.tx, H.tz), H.tz);
