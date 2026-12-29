@@ -8,7 +8,7 @@
 // show, from the issue's description; the owner left these to our best guess. OSM's lake outline lies 1–3 m inside the
 // real shore along the beach, where things meet the game's water, and about 6 m inside it at the diving jetty, where
 // withSlattsjon moves it out.
-import type { WorldData } from './data';
+import { LabelKind, type WorldData } from './data';
 import type { Deck } from './decks';
 import { BoundaryKind, type BoundaryRun } from './plot-boundaries';
 import { inFrame, pointInPolygon, segmentDistance } from './polygon';
@@ -21,8 +21,11 @@ const SHORE_TIP = [
   -545.3, -913.8, -543.7, -916.7, -542, -919.2, -541.2, -920.9, -542.5, -923, -545.4, -923.4, -549.5, -925,
 ];
 
-/** The bathing place's name, invented from the lake's (OSM has none for it), as a place label on the meadow: the street sign reads it from the sand and both jetties' starts. */
-export const BEACH_LABEL = { t: 'Slättsjöbadet', x: -585, z: -922, k: 'p' };
+/**
+ * The bathing place's name, invented from the lake's (OSM has none for it), as a label on the meadow: the street sign
+ * reads it from the sand and both jetties' starts. Quiet, so the crowd doesn't fill the dead end before bathers come.
+ */
+export const BEACH_LABEL = { t: 'Slättsjöbadet', x: -585, z: -922, k: LabelKind.QUIET };
 
 /** Where `go slattsjon` puts you: on the sand by the water, facing the lake (h as the player's heading: 0 north, clockwise). */
 export const BEACH_SPOT = { x: -579.4, z: -926.5, h: 0.553 };

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { BridgeIndex } from '#world/bridges';
 import { BuildingIndex } from '#world/buildings';
-import { LandUse, type WorldData } from '#world/data';
+import { LabelKind, LandUse, type WorldData } from '#world/data';
 import { DECK_STEP_M, Decks } from '#world/decks';
 import { FURNITURE_OVERRIDES } from '#world/furniture/overrides';
 import { placeFurniture } from '#world/furniture/placement';
@@ -328,7 +328,7 @@ describe("Slättsjön's trees and reeds", () => {
 describe("Slättsjön's name and the way there", () => {
   it('names the bathing place on the meadow, as a place, beside the lake as mapped', () => {
     expect(D.labels).toEqual([...mapped.labels, BEACH_LABEL]);
-    expect(BEACH_LABEL).toMatchObject({ t: 'Slättsjöbadet', k: 'p' });
+    expect(BEACH_LABEL).toMatchObject({ t: 'Slättsjöbadet', k: LabelKind.QUIET }); // the sign reads any kind; the crowd only gathers at PLACE
     expect(Math.hypot(BEACH_LABEL.x - BATHING_JETTY.x, BEACH_LABEL.z - BATHING_JETTY.z)).toBeLessThan(45); // the sign reads it on the sand
   });
 
