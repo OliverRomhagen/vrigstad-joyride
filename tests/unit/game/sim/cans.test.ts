@@ -17,7 +17,9 @@ import {
 } from '#game/sim/cans';
 import { countOf, give, Items, newInventory } from '#game/sim/inventory';
 import { BuildingIndex } from '#world/buildings';
-import { FurnitureCode, type WorldData } from '#world/data';
+import type { WorldData } from '#world/data';
+import { FURNITURE } from '#world/furniture/definitions';
+import { placeFurniture } from '#world/furniture/placement';
 import { Heightfield } from '#world/heightfield';
 import { landmarkSolids, withLandmarks } from '#world/landmarks';
 import { withShopsCut } from '#world/petrol-stations';
@@ -25,6 +27,7 @@ import { RaceTrackIndex } from '#world/race-track';
 import { RoadNetwork } from '#world/roads';
 import { Water } from '#world/water';
 import raw from '../../../../data/vrigstad.json';
+import { villageFurnitureInput } from '../../../../tools/furniture-report';
 
 const items = new Items();
 items.register(TOMBURK);
@@ -107,8 +110,8 @@ describe('picking up a can', () => {
   });
 });
 
-/** how far (m) a can lies from a bench's middle: past its seat, which is 0.6 m deep */
-const BENCH_CLEAR_M = 0.7;
+/** how far (m) a can lies clear of a bench's or a bin's outline, so the camera sees it and not the seat over it */
+const FURNITURE_CLEAR_M = 0.15;
 
 describe('the spots', () => {
   it('have names of their own, kebab-case', () => {
@@ -116,17 +119,17 @@ describe('the spots', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const id of ids) expect(id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     expect(CAN_SPOTS.length).toBeGreaterThanOrEqual(15);
-    expect(CAN_SPOTS.length).toBeLessThanOrEqual(28);
+    expect(CAN_SPOTS.length).toBeGreaterThanOrEqual(CANS_A_DAY);
+    expect(CAN_SPOTS.length).toBeLessThanOrEqual(32);
   });
 
-  it('lie on open ground in the village: out of the houses, the solids and the water, off the road and the track, clear of the benches; the machine stands solid', () => {
+  it('lie on open ground in the village: out of the houses, the solids and the water, and off the road and the track; the machine stands solid', () => {
     const D = withLandmarks(withShopsCut(raw as unknown as WorldData)),
       heightfield = new Heightfield(D),
       roads = new RoadNetwork(D, heightfield),
       buildings = new BuildingIndex(D),
       water = new Water(D, roads, { ground: heightfield }),
       track = new RaceTrackIndex(D.rc ?? [], heightfield),
-      benches = (D.fu ?? []).filter(f => f.k === FurnitureCode.BENCH),
       near = { d: 0, ri: -1 };
     for (const p of landmarkSolids()) buildings.addSolid(p);
     // and the spot in front of the pantmaskin, where E reaches it, is clear of it and of the house
@@ -138,9 +141,23 @@ describe('the spots', () => {
       expect(water.inWater(s.x, s.z), s.id).toBe(false);
       expect(roads.nearestRoad(s.x, s.z, near).d, s.id).toBeGreaterThan(1);
       expect(track.onTrack(s.x, s.z, 1), s.id).toBe(false);
-      // out in front of a bench, not under its 0.6 m deep seat, where the camera can't see the can
-      for (const b of benches) expect(Math.hypot(b.x - s.x, b.z - s.z), s.id).toBeGreaterThanOrEqual(BENCH_CLEAR_M);
     }
+  });
+
+  it('lie clear of the street furniture, mapped and generated: in front of a bench, never under its seat', () => {
+    const { placements } = placeFurniture(villageFurnitureInput());
+    for (const s of CAN_SPOTS)
+      for (const p of placements) {
+        const { widthM, depthM } = FURNITURE[p.kind],
+          dx = s.x - p.x,
+          dz = s.z - p.z;
+        // in the piece's own frame: its front (+z) turned to (sin r, cos r), its width along (cos r, -sin r)
+        const along = dx * Math.cos(p.rotationY) - dz * Math.sin(p.rotationY),
+          out = dx * Math.sin(p.rotationY) + dz * Math.cos(p.rotationY);
+        const under =
+          Math.abs(along) < widthM / 2 + FURNITURE_CLEAR_M && Math.abs(out) < depthM / 2 + FURNITURE_CLEAR_M;
+        expect(under, `${s.id} under ${p.id}`).toBe(false);
+      }
   });
 
   it('lays a can at every spot near you that has none, for the pant mode', () => {

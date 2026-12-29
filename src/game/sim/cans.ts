@@ -58,7 +58,10 @@ export const CAN_SPOTS: readonly CanSpot[] = [
   { id: 'qstar', x: -96.6, z: 741.3, h: -0.4 },
 ];
 
-/** how many of the spots have a can on a day: enough that a sweep of the village fills the bag (TOMBURK.max) */
+/**
+ * how many of the spots have a can on a day: enough to fill the bag (TOMBURK.max), on a run out to the edges, Hagabanan
+ * and the lake, not round Torget alone
+ */
 export const CANS_A_DAY = 20;
 /** how near (m) you walk to a can to pick it up: a step onto it */
 export const CAN_REACH_M = 0.9;
