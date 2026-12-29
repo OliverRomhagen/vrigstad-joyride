@@ -52,7 +52,7 @@ const CARRY_ARM_RAD = 0.22, // the right arm a little forward, the hand by your 
   CARRY_ARM_OUT_RAD = 0.1, // and a little out, so the shaft clears your leg
   CARRY_SWAY_RAD = 0.08; // its swing as you walk: small, so the item doesn't rock
 const _along = new THREE.Vector3();
-/** Swinging the shovel (lab melee, #341): the shaft runs on from the arms, both hands on it, raised high in front of your head and brought down before you */
+/** Swinging the shovel (#341): the shaft runs on from the arms, both hands on it, raised high in front of your head and brought down before you */
 const SWING_HELD_Q = new THREE.Quaternion().setFromUnitVectors(
   new THREE.Vector3(0, 0, -1),
   new THREE.Vector3(0, -1, 0),
@@ -247,7 +247,7 @@ export class PlayerPose {
   }
 
   /**
-   * A melee move `k` (0..1) of the way through (lab melee, #2185): a shove of both hands, a kick, or the shovel swung in
+   * A melee move `k` (0..1) of the way through (#2185): a shove of both hands, a kick, or the shovel swung in
    * both hands, raised high and brought down in front; `item` is what you hold, which a kick keeps at your side.
    */
   swing(move: MeleeMove, k: number, item: string | null): BodyPlacement {

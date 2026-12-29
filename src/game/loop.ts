@@ -87,7 +87,7 @@ export interface GameLoopDeps {
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
   readonly carried?: string | null; // the item you carry on foot (#339), or null
-  readonly swing?: Readonly<Swing> | null; // a melee move under way (lab melee, #2185), drawn over an emote and the walk
+  readonly swing?: Readonly<Swing> | null; // a melee move under way (#2185), drawn over an emote and the walk
   health: Health;
   stamina: Stamina; // how long you can still swim (stamina.ts)
   drowned(): void; // it ran out (Actions.drowned): Drunknad! and Torget

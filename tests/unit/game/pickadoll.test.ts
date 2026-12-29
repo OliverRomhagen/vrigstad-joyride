@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
 import { MouseButton } from '#game/input';
-import { Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
@@ -121,6 +121,14 @@ describe('the range lends and gives back what you held', () => {
     expect(inventory.held).toBe(SHOVEL.id);
     expect(countOf(inventory, WeaponId.PICKADOLL)).toBe(0);
     expect(countOf(inventory, WeaponId.MINIGUN)).toBe(0);
+  });
+});
+
+describe('what Fire says on Hands, the weapons put away', () => {
+  it('swings the shovel, shoves with empty hands and fires anything else', () => {
+    expect(handsLabel(SHOVEL.id)).toBe('Swing');
+    expect(handsLabel(null)).toBe('Shove');
+    expect(handsLabel(WeaponId.PICKADOLL)).toBe('Fire');
   });
 });
 

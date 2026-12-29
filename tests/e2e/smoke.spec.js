@@ -971,9 +971,9 @@ test.describe('game (index.html)', () => {
       .toBe(true);
     expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
-    // on Hands the trigger does nothing; H takes out the weapon held last, the pickadoll
+    // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
-    await frames(page, 2);
+    await expect.poll(async () => (await state(page)).swing).toBe('shove');
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
     await page.keyboard.press('KeyH');
     await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('pickadoll');
