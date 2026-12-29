@@ -31,7 +31,7 @@ try {
     const quality =
       file === 'xc70-civilian.glb' || file === 'xc70-police.glb'
         ? ['-si', '0.5', '-se', '0.0005', '-slb', ...quantize]
-        : file === 'husqvarna-250cr.glb'
+        : file === 'husqvarna-250cr.glb' || file === 'mcb-1189.glb'
           ? quantize
           : ['-noq'];
     execFileSync(process.execPath, [cli, '-i', merged, '-o', destination, '-c', '-kn', '-km', ...quality], {

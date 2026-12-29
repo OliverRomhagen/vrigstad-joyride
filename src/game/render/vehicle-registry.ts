@@ -469,6 +469,27 @@ export const VEHICLES = [
     rakeDeg: 29, // its steering axis leans back this far from the vertical
     police: false,
   },
+  {
+    // The cargo moped from Somewhere (tools/vehicles/mcb_1189.py). Its front wheels steer on kingpins of their own, so
+    // they sit outside the `steering` node, which holds the handlebar; `wheel_rr` is an empty node on the rear hub
+    id: 'mcb-1189',
+    spokenName: 'flakmoppen',
+    name: 'MCB 1189',
+    archetype: 'flakmoped',
+    url: 'media/vehicles/mcb-1189.glb',
+    radius: 0.254,
+    frontRadius: 0.203,
+    wheelbase: 1.26,
+    rearAxle: 0.68,
+    length: 2.093,
+    bodyAhead: 0.0735,
+    width: 0.976,
+    bakedPaint: true,
+    lamps: { head: [], rear: [] },
+    rakeDeg: 0,
+    ackermann: true,
+    police: false,
+  },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
@@ -494,6 +515,7 @@ export const VEHICLE_VARIANTS: Readonly<Partial<Record<CarType, readonly (readon
   polis: [['xc70-police', 1]],
   traktor: [['jd6820', 1]],
   crosser: [['husqvarna-250cr', 1]],
+  flakmoped: [['mcb-1189', 1]],
 };
 // roll is in [0, 1); a type without a model would get none and keep the procedural mesh.
 export function pickVariant(type: CarType, roll: number): VehicleId | undefined {

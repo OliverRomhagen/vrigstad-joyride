@@ -224,7 +224,9 @@ export class CarMeshes {
       ? blob(mesh, BIKE_BLOB_W_M, BIKE_BLOB_L_M)
       : T.toy
         ? blob(mesh, RC_BLOB_W_M, RC_BLOB_L_M)
-        : blob(mesh, 2.8, 5.8);
+        : T.rider
+          ? blob(mesh, 1.3, 2.4)
+          : blob(mesh, 2.8, 5.8);
     if (T.twoWheel) this.bikeBlobs.set(car, { blob: shadow, y: shadow.position.y });
     if (type === 'polis') {
       const bar = new THREE.Mesh(barGeo, barMat);
@@ -236,6 +238,7 @@ export class CarMeshes {
     scene.add(mesh);
     this.looks.set(c, { paint: color, decal: null, parts: c.parts, meshes: [] });
     bodyMotion.add(c, T.suspension, fallback);
+    if (T.buzzM) bodyMotion.setBuzz(c, T.buzzM);
     bodyMotion.setRide(c, rideOffsetM(c.parts));
     if (assetId) vehicleVisuals.attach(c, assetId, fallback, color); // before placeCar, so a car that comes with a decal hands it to its model too
     this.placeCar(c);

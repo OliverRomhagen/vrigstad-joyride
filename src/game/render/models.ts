@@ -295,6 +295,7 @@ function softTractor(c: string) {
 function softCar(t: CarType, c: string) {
   if (t === 'traktor') return softTractor(c);
   if (specFor(t).twoWheel) return bikeGeo(c);
+  if (specFor(t).rider) return mopedGeo(c);
   if (specFor(t).toy) return rcCarGeo(c);
   const P = PROFILES[t];
   const parts: Part[] = [
@@ -325,6 +326,26 @@ function bikeGeo(c: string) {
     boxPart([0.5, 0.03, 0.05, 0, 0.4, 0.08, '#8a8f93']), // footpegs
   ];
   return mergeGeo(parts);
+}
+// The cargo moped, 2.1 m (nose at -z, as the cars), with `c` on its frame: the stand-in until its model loads, or out of
+// its range. Its saddle, bars and pedals are where the model's are, as your body rides on it (render/bike-rider.ts).
+function mopedGeo(c: string) {
+  const wheel = (x: number, z: number, r: number): Part => [
+    new THREE.CylinderGeometry(r, r, 0.08, 14).rotateZ(Math.PI / 2).translate(x, r, z),
+    TYRE,
+  ];
+  return mergeGeo([
+    wheel(-0.374, -0.58, 0.203),
+    wheel(0.374, -0.58, 0.203),
+    wheel(0, 0.68, 0.254),
+    boxPart([0.97, 0.12, 0.97, 0, 0.53, -0.62, c]), // load bed
+    boxPart([0.06, 0.06, 1.3, 0, 0.33, 0.05, c]), // frame
+    boxPart([0.2, 0.2, 0.3, 0, 0.23, 0.26, '#8a8f93']), // engine
+    boxPart([0.2, 0.18, 0.35, 0, 0.61, 0.09, c]), // tank
+    boxPart([0.2, 0.06, 0.3, 0, 0.82, 0.5, '#1c1a19']), // saddle
+    boxPart([0.04, 0.6, 0.04, 0, 0.7, -0.04, '#8a8f93']), // steering shaft
+    boxPart([0.66, 0.03, 0.04, 0, 1.06, 0, '#2b2b2b']), // handlebar
+  ]);
 }
 // A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703, lab rc): chunky
 // tyres sticking out past a low chassis, a cab-forward shell, a wing on struts over the rear axle and the aerial.

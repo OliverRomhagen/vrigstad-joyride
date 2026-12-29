@@ -15,8 +15,9 @@ export type Upgrade = keyof CarMods;
 
 export const UPGRADE_ORDER: readonly Upgrade[] = ['engine', 'springs', 'body']; // as the garage's shelves list them
 
-/** The upgrades the lift offers a car type: the motocross gets its own parts instead (sim/parts/), so none of these (#1785). */
-export const upgradesFor = (type: string): readonly Upgrade[] => (type === 'crosser' ? [] : UPGRADE_ORDER);
+/** The upgrades the lift offers a car type: the motocross gets its own parts instead (sim/parts/), so none of these (#1785), nor the cargo moped. */
+export const upgradesFor = (type: string): readonly Upgrade[] =>
+  type === 'crosser' || type === 'flakmoped' ? [] : UPGRADE_ORDER;
 
 export const noMods = (): CarMods => ({ engine: false, springs: false, body: false });
 

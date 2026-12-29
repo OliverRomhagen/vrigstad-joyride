@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { CarMode } from '#game/cars';
 import { HOP_PEAK_M, HOP_PITCH_RAD, HOP_S, hopShape } from '#game/sim/parts/suspension';
 import type { Suspension } from '#game/sim/vehicle-spec';
+import { Surface } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { type BodyForces, type BodyState, restingBody, stepBody } from './suspension';
 
@@ -25,7 +26,20 @@ type Entry = {
   rideOffsetM: number; // the body's drop from the stock ride height, from the car's suspension part (m, below zero lowers)
   hopS: number; // seconds since a hydraulic hop began, or -1 for none
   hopNose: boolean; // this hop lifts the front (the next lifts the back)
+  buzzM: number; // how much the body buzzes on rough ground (VehicleSpec's), 0 for none
+  rolledM: number; // m driven, which the buzz's ripples are laid out along
 };
+/** How much each surface shakes a body that buzzes: a share of `buzzM`; anything not named (grass, dirt) shakes it fully. */
+const ROUGHNESS: Partial<Record<Surface, number>> = {
+  [Surface.ASPHALT]: 0.15,
+  [Surface.CONCRETE]: 0.15,
+  [Surface.UNKNOWN]: 0.3,
+  [Surface.PAVING]: 0.45,
+  [Surface.SETTS]: 0.8,
+  [Surface.GRAVEL]: 0.75,
+};
+/** the speed the buzz is full at (m/s); below it, it fades out towards standing still */
+const BUZZ_FULL_MS = 5;
 const ACTIVE_RANGE_M = 150, // further away, bodies rest level: nobody sees them rock
   TELEPORT_M = 20, // a jump this far in one frame is a respawn or a reset, not a drive
   DROP_M = 0.5, // nor is a step this big in ride height: placeCar sinks a car 0.55 m into water at once
@@ -45,6 +59,7 @@ export class BodyMotion {
     private readonly rideY: (car: Car) => number,
     private readonly hopHidden: (car: Car) => boolean = () => false,
     private readonly swaysItself: (car: Car) => boolean = () => false,
+    private readonly surfaceUnder: (x: number, z: number) => Surface = () => Surface.UNKNOWN,
   ) {}
   add(car: Car, suspension: Suspension, ...nodes: THREE.Object3D[]) {
     this.entries.set(car, {
@@ -62,7 +77,14 @@ export class BodyMotion {
       rideOffsetM: 0,
       hopS: -1,
       hopNose: false,
+      buzzM: 0,
+      rolledM: 0,
     });
+  }
+  /** Makes the car's body buzz over rough ground, by up to `buzzM` (m). */
+  setBuzz(car: Car, buzzM: number) {
+    const e = this.entries.get(car);
+    if (e) e.buzzM = buzzM;
   }
   /** Adds a part that loads later, such as the detailed model's body. */
   addNode(car: Car, node: THREE.Object3D) {
@@ -123,6 +145,7 @@ export class BodyMotion {
         e.vy = vy;
       }
       e.fresh = false;
+      e.rolledM += Math.abs(car.v) * dt;
       e.x = car.x;
       e.z = car.z;
       e.h = travel(car);
@@ -135,12 +158,19 @@ export class BodyMotion {
     // The car's frame is −Z forward, +X right: +x rotation lifts the nose, +z rotation leans the roof left.
     // the camera follows the car, not this body, so a hop shakes the view only from the driver's seat, which rides the body
     const hop = e.hopS >= 0 && !this.hopHidden(e.car) ? hopShape(e.hopS) : 0,
-      y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M,
+      y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M + this.buzz(e),
       pitch = e.state.pitch + hop * HOP_PITCH_RAD * (e.hopNose ? 1 : -1);
     for (const node of e.nodes) {
       node.rotation.set(pitch, 0, e.state.roll);
       node.position.y = y;
     }
+  }
+  // two ripples along the way driven, rather than a roll each frame: the same at any frame rate
+  private buzz(e: Entry) {
+    if (!e.buzzM || !e.car.v) return 0;
+    const rough = ROUGHNESS[this.surfaceUnder(e.car.x, e.car.z)] ?? 1,
+      share = Math.min(1, Math.abs(e.car.v) / BUZZ_FULL_MS);
+    return (e.buzzM * rough * share * (Math.sin(e.rolledM * 19) + Math.sin(e.rolledM * 31.7))) / 2;
   }
   state(car: Car) {
     const e = this.entries.get(car);

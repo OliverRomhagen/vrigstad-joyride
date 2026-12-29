@@ -5,6 +5,7 @@
 import type { Car } from '#game/cars';
 import { DOOR_SHUT_S } from '#game/sim/car-entry';
 import { SOUND } from '#game/sim/sounds/library';
+import { isRidden } from '#game/sim/vehicle-spec';
 import type { WorldPoint } from './place';
 import type { SoundPlayer } from './player';
 
@@ -13,7 +14,7 @@ const DOOR_LEFT_M = 0.9;
 const DOOR_UP_M = 1;
 
 /** What it reads of a car: where it is and which way it faces, and whether it is a two-wheeler, with no door. */
-type DoorCar = Pick<Car, 'x' | 'z' | 'h'> & { T?: Pick<Car['T'], 'twoWheel'> };
+type DoorCar = Pick<Car, 'x' | 'z' | 'h'> & { T?: Pick<Car['T'], 'twoWheel' | 'rider'> };
 
 export class DoorSound {
   private car: DoorCar | null = null;
@@ -39,7 +40,7 @@ export class DoorSound {
       // in, or out: the door of the car you got into, or of the one you stepped out of
       const door = car ?? (this.car === lastLeft ? this.car : null);
       this.car = car;
-      if (door && !door.T?.twoWheel) {
+      if (door && !(door.T && isRidden(door.T))) {
         this.shut(); // in and out again before it landed: it lands now
         this.play(SOUND.CAR_DOOR_OPEN, door);
         this.shutting = door;

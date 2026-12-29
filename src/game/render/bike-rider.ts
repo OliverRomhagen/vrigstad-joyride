@@ -130,7 +130,7 @@ type Springs = { roll: number; pitch: number; heave: number };
 export interface BikeRiderDeps {
   /** The player's body; a getter, as main.ts makes it after the cars. */
   person(): Person;
-  /** The two-wheeler you ride, else null. */
+  /** The two-wheeler or moped you ride, else null. */
   ridden(): Bike | null;
   /** How high the bike's wheels touch at `at` (m): the ground, or sunk in water; without the air. */
   groundY(c: Car, at: Readonly<Pose>): number;
@@ -276,8 +276,11 @@ export class BikeRider {
     this.t += dt;
     if (this.mode === RideMode.DISMOUNT) return this.dismount(m);
     const bike = this.bike!;
-    this.fly(bike, at, dt);
-    this.g.place(bike, at);
+    // a moped sits flat on its three wheels, where the car's drawing already put it: only a two-wheeler leans, hops and flies
+    if (bike.T.twoWheel) {
+      this.fly(bike, at, dt);
+      this.g.place(bike, at);
+    }
     this.pose(bike);
     copyPose(
       this.rode,
@@ -445,21 +448,25 @@ export class BikeRider {
     const s = this.g.springs(c),
       k = this.trickK,
       tr = this.trick,
+      seat = c.T.rider,
       tuck = Math.max(0, c.thr) * TUCK_RAD;
     c.mesh.updateMatrixWorld();
     _frame.copy(c.mesh.matrixWorld);
     if (s)
       _frame.multiply(_m.compose(_v.set(0, s.heave, 0), _q.setFromEuler(_e.set(s.pitch, 0, s.roll)), _s.set(1, 1, 1)));
     const preload = this.holdS > 0 && !this.slid ? Math.min(1, this.holdS / HOP_PRELOAD_S) * PRELOAD_SQUAT_M : 0;
-    let hipY = SEAT_Y_M + this.stand * STAND_UP_M - this.squat - preload,
-      hipZ = SEAT_Z_M + this.stand * STAND_BACK_M,
+    let hipY = seat ? seat.hips.y : SEAT_Y_M + this.stand * STAND_UP_M - this.squat - preload,
+      hipZ = seat ? seat.hips.z : SEAT_Z_M + this.stand * STAND_BACK_M,
       // a landing folds the chest down; in a wheelie the body leans into it, against the bike, and back in a stoppie
-      lean =
-        -(SEATED_LEAN_RAD + tuck + this.stand * STAND_LEAN_RAD) - (this.squat + preload) * 1.5 - 0.4 * this.wheelie;
+      lean = seat
+        ? -seat.leanRad
+        : -(SEATED_LEAN_RAD + tuck + this.stand * STAND_LEAN_RAD) - (this.squat + preload) * 1.5 - 0.4 * this.wheelie;
     const bars = this.g.bars(c);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
-      _feet[i]!.set(side * PEG.x, PEG.y, PEG.z);
+      const peg = seat?.peg ?? PEG,
+        grip = seat?.grip ?? GRIP;
+      _feet[i]!.set(side * peg.x, peg.y, peg.z);
       if (tr && k > 0) _feet[i]!.lerp(tr.feet[i]!, k);
       _feet[i]!.applyMatrix4(_frame);
       if (side === this.slideSide && this.slide > 0.001) {
@@ -473,10 +480,12 @@ export class BikeRider {
         );
         _feet[i]!.lerp(_w, this.slide);
       }
-      _hands[i]!.set(side * GRIP.x, GRIP.y, GRIP.z);
-      if (bars)
-        _hands[i]!.sub(BARS_ORIGIN).applyMatrix4(bars.matrixWorld); // on the grips, wherever the bars are turned
-      else _hands[i]!.applyMatrix4(_frame);
+      _hands[i]!.set(side * grip.x, grip.y, grip.z);
+      if (bars) {
+        if (seat) _hands[i]!.sub(_w.set(0, seat.bars.y, seat.bars.z));
+        else _hands[i]!.sub(BARS_ORIGIN);
+        _hands[i]!.applyMatrix4(bars.matrixWorld); // on the grips, wherever the bars are turned
+      } else _hands[i]!.applyMatrix4(_frame);
       if (tr && k > 0) _hands[i]!.lerp(_w.copy(tr.hands[i]!).applyMatrix4(_frame), k);
     }
     if (tr && k > 0) {
