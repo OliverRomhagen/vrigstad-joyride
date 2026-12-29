@@ -30,9 +30,11 @@ import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
 import { newWitness, type Witness, WitnessMode } from '#game/sim/witness-modes';
 import type { BuildingIndex } from '#world/buildings';
+import { type Label, LabelKind } from '#world/data';
 import { Decks } from '#world/decks';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
+import { BEACH_LABEL } from '#world/slattsjon';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
 const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
@@ -81,7 +83,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
       collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
       footprints: town?.footprints ?? [],
     } as unknown as BuildingIndex,
-    labels: [],
+    labels: town?.labels ?? [],
     walkOffset: () => sideM,
     coarse: false,
     hour: 10,
@@ -796,7 +798,7 @@ describe('a fighter in the crowd', () => {
 
 // A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atM), far from Torget's
 // extra crowd. A built-up town has 16 houses in every cell, which makes it as busy as houses alone can; else none.
-function townAt(atM: number, builtUp: boolean) {
+function townAt(atM: number, builtUp: boolean, labels: Label[] = []) {
   const lines: RoadLine[] = [],
     cells: [number, number][] = [],
     footprints: { x0: number; x1: number; z0: number; z1: number }[] = [],
@@ -824,7 +826,7 @@ function townAt(atM: number, builtUp: boolean) {
       for (const [i, j] of cells) f(i, j);
     },
   };
-  return { roads, footprints, rnd: makeRnd(1) };
+  return { roads, footprints, labels, rnd: makeRnd(1) };
 }
 
 describe('the crowd filling and emptying round the player', () => {
@@ -846,6 +848,19 @@ describe('the crowd filling and emptying round the player', () => {
     country.c.update(country.player, 0.05);
     expect(town.c.npcs).toHaveLength(NPC_MAX);
     expect(country.c.npcs).toHaveLength(4); // density 0.04: 42 * 0.04 * 2.2, rounded
+  });
+
+  it("gathers more people round a place's name, but not round one the crowd keeps away from, as Slättsjöbadet's", () => {
+    const filled = (labels: Label[]) => {
+      const w = crowd(0, townAt(AT_M, false, labels));
+      w.c.npcs.length = 0;
+      w.player.x = w.player.z = AT_M;
+      w.c.update(w.player, 0.05);
+      return w.c.npcs.length;
+    };
+    const bare = filled([]);
+    expect(filled([{ t: 'Torget', x: AT_M, z: AT_M, k: LabelKind.PLACE }])).toBeGreaterThan(bare);
+    expect(filled([{ ...BEACH_LABEL, x: AT_M, z: AT_M }])).toBe(bare);
   });
 
   it('refills a few at a time and away from the player, once the first fill after a jump is done', () => {

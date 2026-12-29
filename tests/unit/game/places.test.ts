@@ -6,6 +6,8 @@ import {
   GO_REFUSAL,
   KIOSK,
   kioskPoint,
+  NAME_ONLY,
+  onMaps,
   Places,
   type PlacesDeps,
   SKROTEN,
@@ -188,5 +190,18 @@ describe('Places', () => {
     expect(lyingLow).toEqual([]);
     police[0].dmg = DMG_MAX; // a wrecked one can't see you
     expect(p.enter(p.list[0], you)).toBe(true);
+  });
+});
+
+describe('onMaps', () => {
+  it('adds names to what the maps draw, as names alone: no place of its own to use or go to', () => {
+    const { places: p } = places(),
+      before = [...p.list],
+      beach = { t: 'Slättsjöbadet', x: -585, z: -922, k: 's' },
+      drawn = onMaps(p.list, [beach]);
+    expect(drawn).toEqual([...before, { kind: NAME_ONLY, name: 'Slättsjöbadet', x: -585, z: -922 }]);
+    expect(p.list).toEqual(before); // no ring, offer or `go` for it
+    expect(p.nearest(beach.x, beach.z)).toBeNull();
+    expect(p.marks.map(m => m.id)).not.toContain('place:Slättsjöbadet');
   });
 });

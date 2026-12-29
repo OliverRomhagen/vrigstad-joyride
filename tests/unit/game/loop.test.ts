@@ -207,7 +207,8 @@ describe('GameLoop', () => {
   it("stops you wading at a jetty's side, and lets you step up from the shore end and jump back onto it (#2602)", () => {
     // as in cars.test.ts: the lake north of z = 0, the shore south of it, a deck 3 m wide out north from the shore
     const decks = new Decks([{ x: 0, z: 0, angle: Math.PI, planks: [{ u0: -1.5, u1: 1.5, v0: -1, v1: 20 }] }], () => 0),
-      groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? (z < 0 ? -1.2 : 0.2),
+      // beside its end the shore is low, more than a step under the planks
+      groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? (z < 0 ? -1.2 : x > 1.5 ? -0.3 : 0.2),
       player = { x: 4, z: -10, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
       { loop, game } = makeLoop({
         player,
@@ -234,7 +235,11 @@ describe('GameLoop', () => {
     walkFor(2, 0, 1); // north
     expect(decks.onDeck(player.x, player.z)).toBe(true);
 
-    Object.assign(player, { x: 2.5, z: 0.5 }); // on the shore beside its end
+    Object.assign(player, { x: 2.5, z: 0.5 }); // on the low shore beside its end
+    walkFor(0.65, -1, 0);
+    expect(decks.onDeck(player.x, player.z)).toBe(false); // too high to walk up
+
+    Object.assign(player, { x: 2.5, z: 0.5 });
     game.jumpQ = true;
     walkFor(0.65, -1, 0);
     expect(decks.onDeck(player.x, player.z)).toBe(true);

@@ -1,6 +1,5 @@
 // The jetties' planks, floats and mooring poles (#2602), merged: a mesh of planks a jetty (its own wood), one of floats
 // and one of poles for them all. The planks are boards laid across the way you walk, their top where you stand.
-import '#world/three-legacy';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Deck, Decks, Plank } from '#world/decks';

@@ -1,7 +1,7 @@
 // Pedestrians: walk the streets and footpaths, now and then stop for a while.
 // Moved from src/game/main.ts (#177); main.ts passes in what the pedestrians read from the rest of the game.
 import type { BuildingIndex } from '#world/buildings';
-import type { Label } from '#world/data';
+import { type Label, LabelKind } from '#world/data';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
@@ -256,7 +256,8 @@ export class Crowd {
       let n = 0;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += cnt.get(x + i + ',' + (z + j)) || 0;
       let d = 0.04 + Math.min(1, n / 16) * 0.66;
-      for (const l of g.labels) if (l.k === 'p') d += 0.45 * Math.max(0, 1 - Math.hypot(l.x - cx, l.z - cz) / 110);
+      for (const l of g.labels)
+        if (l.k === LabelKind.PLACE) d += 0.45 * Math.max(0, 1 - Math.hypot(l.x - cx, l.z - cz) / 110);
       for (const o of NPC_ZONES) if (Math.hypot(o.x - cx, o.z - cz) < o.r) d *= o.m;
       dens.set(k, Math.min(1, d));
     });
