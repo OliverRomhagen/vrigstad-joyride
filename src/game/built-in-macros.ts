@@ -205,13 +205,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
-  // nor for the RC toys (lab rc, #703), for the same reason: ?lab=rc&dev&cmd=macro rc-stand until they graduate, when
-  // this becomes the `rc-stand` mode, which Lillebror's gateway (src/game/sim/gateways.ts) can then run. Nor for the crews (lab crews, #704): ?lab=crews&dev&cmd=time hold;time noon;go crews
-  // until they graduate
+  // nor for the crews (lab crews, #704), for the same reason: ?lab=crews&dev&cmd=time hold;time noon;go crews until they graduate
+  // the RC toys (#703): at their stand, with Lillebror's screen open to pick a toy, its build, and free roam or its challenge
   {
     name: 'rc-stand',
-    lines: 'time noon; time hold; go rc',
-    help: "behind the RC plane at the toys' stand on Torget at noon, ready for E to throw it (lab rc)",
+    lines: 'time noon; time hold; go rc; rc setup',
+    help: "behind the RC plane at the toys' stand on Torget at noon, with Lillebror's screen open to pick a toy and what to do with it",
+    showcase: true,
   },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {

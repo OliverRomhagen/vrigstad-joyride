@@ -409,20 +409,15 @@ export function actionOffers(
       },
       { reaches: true },
     ),
-    act(
-      'remote',
-      "take an RC toy's remote, or put it down",
-      'What E does at a toy, or while you steer one (lab rc).',
-      () => {
-        const r = g.remote;
-        // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
-        const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
-        if (fromRoof) return fromRoof;
-        if (!r?.steering && game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
-        if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
-        return r.steering ? 'You have the remote.' : 'You put the remote down.';
-      },
-    ),
+    act('remote', "take an RC toy's remote, or put it down", 'What E does at a toy, or while you steer one.', () => {
+      const r = g.remote;
+      // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
+      const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
+      if (fromRoof) return fromRoof;
+      if (!r?.steering && game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+      if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
+      return r.steering ? 'You have the remote.' : 'You put the remote down.';
+    }),
     act(
       'talk',
       'talk to the person in reach',

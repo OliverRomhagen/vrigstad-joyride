@@ -671,7 +671,7 @@ describe('drive', () => {
     expect(c.z).toBeGreaterThan(798); // yours is pushed back off it instead
   });
 
-  it('shoves a toy aside whole, and neither crashes nor slows the car that hits it (lab rc)', () => {
+  it('shoves a toy aside whole, and neither crashes nor slows the car that hits it', () => {
     const drivenAt10 = (withToy: boolean) => {
       const { cars, log } = fleet();
       const c = car('volvo', 0, 800, 0, CarMode.PLAYER),
@@ -689,7 +689,7 @@ describe('drive', () => {
     expect(c.v).toBe(drivenAt10(false).c.v); // as fast as with nothing in its way
   });
 
-  it('stops a toy that drives into a car, without moving or harming either (lab rc)', () => {
+  it('stops a toy that drives into a car, without moving or harming either', () => {
     const { cars, log } = fleet();
     const parked = car('volvo', 0, 790, 0, CarMode.PARKED),
       toy = car('rc', 0, 0, 0, CarMode.PLAYER);

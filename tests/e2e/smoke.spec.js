@@ -780,28 +780,24 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
-  // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
-  test("Lillebror's gateway loads the page again with the RC toys on, opens his screen, starts the car's time trial, and the menu's Leave hands them back", async ({
+  // a gateway (#2211): Lillebror by the RC stand opens his screen; the toys left the lab, so the old ?lab=rc is ignored
+  // and E goes straight in, with no notice and no reload; the Play tab's Leave puts you back by him
+  test("Lillebror's gateway opens his screen, starts the car's time trial, and the menu's Leave hands the RC toys back", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-27.5,54.7,1.76,0.3'); // in Lillebror's ring behind Torggrillen, in front of him, facing him; no ?dev: gateways are for every player
+    await page.goto('/play/?lab=rc&at=-27.5,54.7,1.76,0.3'); // in Lillebror's ring behind Torggrillen, in front of him, facing him; no ?dev: gateways are for every player
     await pressStart(page);
+    expect((await state(page)).labs).toEqual([]); // the old flag is no experiment now
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
-    await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");
+    await expect
+      .poll(async () => (await state(page)).rc !== null && (await state(page)).delivery !== null, { timeout: 60_000 })
+      .toBe(true); // the toys' code is in
+    await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toys"); // no Lab tag
     await page.keyboard.press('KeyE');
-    await expect(page.locator('#kmenu')).toContainText('RC toys is an experiment');
-    await expect(page.locator('#kmenu')).toContainText('The page loads again');
-    await page.locator('#kmenu button[data-k="ok"]').click();
-    await page.waitForURL(
-      url => url.searchParams.get('lab') === 'rc' && url.searchParams.get('gateway') === 'rc-stand',
-    );
-    await pressStart(page);
-    await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
-    expect((await state(page)).rc).not.toBeNull();
-    expect(new URL(page.url()).searchParams.get('gateway')).toBeNull(); // a reload doesn't run it again
+    await expect.poll(async () => (await state(page)).gateway.on).toBe('rc-stand');
+    expect(page.url()).toContain('lab=rc'); // the page stayed: no reload
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
     // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings
     const setup = page.locator('#mode-setup'),

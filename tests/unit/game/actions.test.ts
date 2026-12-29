@@ -60,7 +60,7 @@ function actions(
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
     person?: { x: number; z: number }; // someone in the street in reach, standing there (#718)
     kr?: number;
-    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
+    remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes, recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
     pickup?: boolean; // an item lying in reach, which E takes (the shovel)
   } = {},
@@ -375,7 +375,7 @@ describe('Actions.action', () => {
     expect(t.calls).toEqual(['toast Not with the police after you.']);
   });
 
-  it('takes the RC helicopter back from range only when no car is in reach (lab rc)', () => {
+  it('takes the RC helicopter back from range only when no car is in reach', () => {
     // nothing in your hands' reach; the helicopter on a roof or in the air within its range
     const remote = (calls: string[]) => ({
       steering: null,
@@ -896,7 +896,7 @@ describe('what E does, as commands typed or run by a script', () => {
     expect(garage.calls).toEqual([]);
   });
 
-  it('remote takes no toy from up on a roof, but puts the remote down there (lab rc)', () => {
+  it('remote takes no toy from up on a roof, but puts the remote down there', () => {
     let steering: ToyKind | null = null;
     const remote = (calls: string[]) => ({
       get steering() {

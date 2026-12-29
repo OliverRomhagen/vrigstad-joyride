@@ -44,7 +44,7 @@ export class WeaponHud {
   ammo: AmmoLabel;
   isAimKept = $state(false);
   isShown = $state(false); // with no weapon to take out, none of the buttons show
-  isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer (lab rc), with or without a weapon
+  isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer, with or without a weapon
   isMeleeShown = $state(false); // Fire and Aim, which shove and kick on Hands, with or without a weapon
   handsLabel = $state<PadLabel | null>(null); // what Fire says on Hands, the weapons put away, where Aim kicks; null with a weapon out
   private readonly pad: HTMLElement;

@@ -20,7 +20,7 @@ const limiterNote = (c: Car, coarse: boolean) =>
 const neonNote = (c: Car, coarse: boolean) =>
   c.parts[PART_SLOTS.NEON] && !coarse ? (c.neonOff ? ' · neon off' : ' · neon on') + ` (${NEON_KEY.LABEL})` : '';
 /**
- * The prompt's quieter second key: who a named character is (#1476), or an RC toy's build mode at its stand (lab rc),
+ * The prompt's quieter second key: who a named character is (#1476), or an RC toy's build mode at its stand,
  * which are never in reach together. One constant for the key and the letter the prompt shows.
  */
 export const SECOND_KEY = { CODE: 'KeyB', LABEL: 'B' } as const;
@@ -44,7 +44,7 @@ const whoNote = (name: string, coarse: boolean) =>
     ? `<button type="button" class="who" data-who aria-label="Who’s ${name}? Opens the wiki in a new tab" title="Who’s this?">${WHO_ICON}</button>`
     : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd>Who’s this? ${EXTERNAL_LINK_ICON}</span>`;
 
-// beside an RC toy's prompt (lab rc): the key that opens its build mode; on touch, a chip to tap, as the pad is full
+// beside an RC toy's prompt: the key that opens its build mode; on touch, a chip to tap, as the pad is full
 const buildNote = (label: string, coarse: boolean) =>
   coarse
     ? `<button type="button" class="build" data-build lang="sv">${label}</button>`
@@ -59,7 +59,7 @@ export interface ActionPromptDeps {
   interactions: { readonly top: Offer | null }; // what E would do here: the prompt draws it
   readonly bassBoxSeat?: { readonly on: boolean; switchMode(): void } | null; // a bass box you man (lab crews, #2140): its chip switches what it fires
   coarse: boolean; // a touch screen: notes with keys stay off, chips to tap show instead
-  readonly remote?: Pick<RcLab, 'plate' | 'openWorkshop'> | null; // the toys you steer by remote (lab rc); null without the lab
+  readonly remote?: Pick<RcLab, 'plate' | 'openWorkshop'> | null; // the toys you steer by remote; null without the lab
   carName(c: Car): string;
   esc(t: string): string; // escapes a name for HTML
   showWho(who: NamedCharacter): void; // opens a named character's wiki page: the prompt's chip, tapped
@@ -70,7 +70,7 @@ export class ActionPrompt {
   private readonly g: ActionPromptDeps;
   // the named character the prompt is beside, whose page B opens; null when it is beside none
   private whoNear: NamedCharacter | null = null;
-  // the prompt offers an RC toy's build mode (lab rc), which B opens: only then, not whenever a toy is in reach, as the
+  // the prompt offers an RC toy's build mode, which B opens: only then, not whenever a toy is in reach, as the
   // prompt can be offering something else (a cat, the kiosk) with a toy beside it
   private buildOffered = false;
   /** the offer the prompt drew last, shown or quiet: the marks light its ring, without asking the list again */
@@ -105,7 +105,7 @@ export class ActionPrompt {
     return this.whoNear;
   }
 
-  /** the prompt offers an RC toy's build mode, which B opens (lab rc) */
+  /** the prompt offers an RC toy's build mode, which B opens */
   get offersBuild() {
     return this.buildOffered;
   }

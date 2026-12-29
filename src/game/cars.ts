@@ -968,7 +968,7 @@ export class Fleet {
         const push = apart - d,
           oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
         if (o.T.toy && !c.T.toy) {
-          // a toy (lab rc) is shoved aside whole, and neither takes damage: it weighs two kilos
+          // a toy is shoved aside whole, and neither takes damage: it weighs two kilos
           o.x -= nx * push;
           o.z -= nz * push;
           pushBodyOut(o, this.collideBuildings);

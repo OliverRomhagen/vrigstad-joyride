@@ -299,7 +299,7 @@ describe('built-in macros', () => {
         slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
-        rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand, with lab rc on
+        rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand
         shovel: { x: 0, z: 0, h: 0, name: 'the shovel by Torget' }, // and in front of the shovel, from SHOVEL_PICKUP
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
@@ -319,6 +319,11 @@ describe('built-in macros', () => {
       }),
     );
     commands.register('enter', command({ help: 'get in', args: [], run: () => 'You are in.' }));
+    // and rc for Lillebror's screen, which RcPlay registers once the toys' code is in; its own tests pin it (rc-play.test.ts)
+    commands.register(
+      'rc',
+      command({ help: 'the RC toys', args: [choice('what', ['setup'])], run: () => "Lillebror's screen is open." }),
+    );
     // and practice for the range's, which refuses off the range this test's places don't stand you on; its own tests pin it
     // (shooting-gallery.test.ts)
     commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));

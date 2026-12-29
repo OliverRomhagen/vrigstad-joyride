@@ -112,10 +112,10 @@ describe('url command', () => {
   it('refuses a lab id no experiment has, and takes the known ones in any case', () => {
     const { commands, page } = setup('');
     expect(commands.run('url lab=grian')).toContain('No lab experiment called grian.');
-    expect(commands.execute('url lab=rc,nope')).toMatchObject({ ok: false, code: 'usage' });
+    expect(commands.execute('url lab=powers,nope')).toMatchObject({ ok: false, code: 'usage' });
     expect(page.loaded).toBeUndefined();
-    commands.run('url lab=Rc,hello at=0,0');
-    expect(page.loaded).toBe('?lab=Rc,hello&at=0,0');
+    commands.run('url lab=Powers,hello at=0,0');
+    expect(page.loaded).toBe('?lab=Powers,hello&at=0,0');
   });
 
   it('writes a clock time as a short hour, and says key= removes a parameter it refuses a value for', () => {

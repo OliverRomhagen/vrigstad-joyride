@@ -478,15 +478,15 @@ each window times a sender's snapshots against its own `performance.now()`, by t
 the last 3 s.
 
 **Room rules.** The host's rules for the room travel as `rules` (`src/game/net/room-rules.ts`), never in a message
-of their own, and only in a room with the toys (lab rc): with the first message of the reliable welcome to each guest,
+of their own, and only in a room with the toys: with the first message of the reliable welcome to each guest,
 with the host's next three snapshots when the host changes one (three, as a lost snapshot may be), and with one
 snapshot a second besides, so a guest who lost all three still settles on them within a second or so. A guest plays by the last it heard from its host, and
 takes only the fields it knows. When the host leaves, each guest plays on alone by the rules as they were. The first
 is `toyHits` (`damage`, the default, or `paint`), set by the host's switch "Toy hits only paint" in the menu's
-Friends tab (with lab rc on; a guest sees it, greyed), their `room toy-hits` console line or `?toy-hits=` in their
+Friends tab (a guest sees it, greyed), their `room toy-hits` console line or `?toy-hits=` in their
 address; a friendly-fire rule comes later.
 
-**RC planes shooting each other** (with lab rc, #703; `src/game/net/toy-fights.ts`). The shooter tests its own
+**RC planes shooting each other** (#703; `src/game/net/toy-fights.ts`). The shooter tests its own
 shots against the other planes as it draws them and counts what landed: a running total per victim, which rides its
 own plane in every snapshot as `hitsOn: { [victim]: { n, ammo } }` (only victims hit in the last 2 s), so a fight adds
 no message of its own. Only the plane's owner changes it, by the difference from the last total it saw: a lost
@@ -504,7 +504,7 @@ without ever missing; then only the cap of 14 hits a second bounds it, which dow
 3.3 s. The shooter hears it downed a plane only if it hit that plane in the last 4 s, so a forged `downedBy` shows
 nothing. Toy shots hurt nobody else: a toy's pang wears only planes.
 
-**RC helicopters** (with lab rc, #2089; `src/game/net/toys.ts`, `remote-toys.ts`). A player's helicopter rides their
+**RC helicopters** (#2089; `src/game/net/toys.ts`, `remote-toys.ts`). A player's helicopter rides their
 toys' snapshots as `heli`, as the plane does: where it is, its tilt, its guns' tilt (`aim`), its rotor, whether it lies
 broken, running counts of its guns' `shots` and its `missiles`, and which kind of missile is picked (`home`). The
 others fire as many shots and missiles from where they draw it, from the same pods in turn and each the colour it is

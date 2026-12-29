@@ -400,7 +400,7 @@ function mopedGeo(c: string) {
     boxPart([0.66, 0.03, 0.04, 0, 1.06, 0, '#2b2b2b']), // handlebar
   ]);
 }
-// A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703, lab rc): chunky
+// A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703): chunky
 // tyres sticking out past a low chassis, a cab-forward shell, a wing on struts over the rear axle and the aerial.
 function rcCarGeo(c: string) {
   const wheel = (x: number, z: number, r: number): Part[] => [

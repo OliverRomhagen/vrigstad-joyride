@@ -70,7 +70,7 @@ export type VehicleSpec = {
   /** How much the body buzzes on rough ground, in m at speed on gravel or grass; none for a car. Only rendering reads it. */
   buzzM?: number;
   /**
-   * A radio-controlled toy (#703, lab rc): nobody gets in, E takes its remote instead, and you steer it from where you
+   * A radio-controlled toy (#703): nobody gets in, E takes its remote instead, and you steer it from where you
    * stand. The fleet never spawns one.
    */
   toy?: true;
@@ -240,7 +240,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     buzzM: 0.014,
     oneLampY: 0.39,
   },
-  // A 1:10 radio-controlled buggy (#703, lab rc): a toy, so nobody sits in it (`toy`). Quick and twitchy: a short
+  // A 1:10 radio-controlled buggy (#703): a toy, so nobody sits in it (`toy`). Quick and twitchy: a short
   // wheelbase, steering that answers at once, and real RC speed, which looks far faster at knee height than it is
   rc: {
     name: 'RC-bil',
@@ -321,7 +321,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
 };
 
 /**
- * Every vehicle type but the toys: a toy (lab rc) stays out of the wiki, the tunables and what another player may name
+ * Every vehicle type but the toys: a toy stays out of the wiki, the tunables and what another player may name
  * until its lab graduates, so with the flag off the game has none.
  */
 export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(

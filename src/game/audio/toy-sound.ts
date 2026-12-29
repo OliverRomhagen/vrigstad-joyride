@@ -1,4 +1,4 @@
-// The RC toys' motors (#2004, lab rc): the car's electric whine, the plane's propeller and the air it rushes through,
+// The RC toys' motors (#2004): the car's electric whine, the plane's propeller and the air it rushes through,
 // the helicopter's rotor slapping over its motor's whine, each from where its toy is. Not the engine of a car you sit in
 // (engine-sound.ts), which has a key, a starter and gears: a toy's motor answers its speed at once, and falls silent
 // when it stops. One loop a sound, fed once a frame. It reads the toys and never writes them. Loaded with the lab.

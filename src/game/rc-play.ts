@@ -1,4 +1,4 @@
-// What you play with the RC toys (lab rc): the setup screen Lillebror opens (sim/mode-setup.ts, drawn by
+// What you play with the RC toys: the setup screen Lillebror opens (sim/mode-setup.ts, drawn by
 // ui/ModeSetupScreen.svelte as the arena's is), where you pick a toy, its build (the toy's own, a ready-made one, or one
 // of yours from the workshop, toy-builds-store.ts) and what to do with it: drive or fly it anywhere in its signal's
 // reach, or its challenge. Each toy has its own: the plane's rings round Torget, the car's time trial through gates on

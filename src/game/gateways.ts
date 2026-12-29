@@ -31,7 +31,7 @@ export interface GatewaysDeps {
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
   labOn(id: string): boolean;
-  /** the lab's code has loaded and its mode can be set up (lab rc: the toys are out) */
+  /** the lab's code has loaded and its mode can be set up (lab donuts: its round is set up) */
   labLoaded(id: string): boolean;
   /** ?lab=multiplayer: in a room, a lab gateway shows only to a player who has its lab on, until a room's labs are the host's (#2212) */
   readonly inRoom: boolean;

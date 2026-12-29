@@ -45,7 +45,7 @@ export interface Snapshot {
   hidden: boolean; // inside a safehouse
   car: CarRef | null;
   on: OnCar | null; // the car that carries them, on foot; x, z and h are still where they are, for a client without it
-  toys?: Toys | null; // their RC toys (lab rc, toys.ts); absent without the lab, as from an older build
+  toys?: Toys | null; // their RC toys (toys.ts); absent without the lab, as from an older build
 }
 
 export const SEND_HZ = 15;

@@ -39,11 +39,6 @@ export const LAB_EXPERIMENTS = [
     cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD. Picking one loads the page again",
   },
   {
-    id: 'rc',
-    name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
-    cost: "A small extra download. Always drawn: the three toys, about 800 triangles in about 10 draw calls. Only while its challenge is picked: the plane's ten rings, one draw call of about 5,800 triangles; the car's 20 cones and ten lines, two draw calls; the helicopter's parcel and its drop's mark, a few small draw calls. The aiming cross while you fly. In a room (with multiplayer), the toys again for each other player",
-  },
-  {
     id: 'powers',
     name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
     cost: "A small extra download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",

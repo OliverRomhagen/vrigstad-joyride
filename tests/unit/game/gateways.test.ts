@@ -90,6 +90,16 @@ describe('a gateway without a lab', () => {
     expect(deps.plate.hidden).toBe(false);
   });
 
+  it("opens Lillebror's screen on E, with no notice and no reload, now that the RC toys are out for everyone", () => {
+    const { gateways, deps, menus, ran } = setUp();
+    expect(gateways.offer).toMatchObject({ label: "Borrow Lillebror's RC toys", notes: undefined }); // no Lab tag
+    expect(gateways.press()).toBe(true);
+    expect(menus).toEqual([]);
+    expect(deps.reloadWith).not.toHaveBeenCalled();
+    expect(ran).toEqual(['go rc', 'rc setup']); // behind the plane, with his screen open
+    expect(gateways.on).toBe('rc-stand');
+  });
+
   it('offers to leave at the gateway, and E there puts you back beside it', () => {
     const { gateways, deps, player } = setUp();
     player.x = haga.x;
@@ -157,9 +167,17 @@ describe('a gateway without a lab', () => {
   });
 });
 
+/**
+ * A lab gateway: Lillebror's, standing in for one, with the donut challenge's lab, so these tests outlive any one
+ * experiment (the RC toys have left the lab).
+ */
+const labbed: GatewaySite = { ...rc, gateway: { ...rc.gateway, lab: 'donuts' } };
+const setUpLab = (over: Partial<GatewaysDeps> = {}, labs: string[] = []) =>
+  setUp({ sites: [labbed, haga], ...over }, labs);
+
 describe('a lab gateway', () => {
   it('tags its offer as a lab', () => {
-    expect(setUp().gateways.offer).toMatchObject({
+    expect(setUpLab().gateways.offer).toMatchObject({
       label: "Borrow Lillebror's RC toys",
       run: 'gateway',
       notes: [{ kind: 'tag', text: 'Lab' }],
@@ -167,12 +185,12 @@ describe('a lab gateway', () => {
   });
 
   it('with its lab off, says the page loads again, and loads it with the lab and the gateway', () => {
-    const { gateways, deps, menus, ran } = setUp();
+    const { gateways, deps, menus, ran } = setUpLab();
     gateways.press();
     expect(menus[0]!.title).toBe('RC toys is an experiment');
     expect(menus[0]!.note).toMatch(/page loads again/);
     menus[0]!.pick(MenuKey.OK);
-    expect(deps.reloadWith).toHaveBeenCalledWith('rc', 'rc-stand');
+    expect(deps.reloadWith).toHaveBeenCalledWith('donuts', 'rc-stand');
     expect(menus[1]!.items).toEqual([]); // nothing to press while it loads
     gateways.press(); // E again, after Esc closed it: the plate again, not a second reload
     expect(menus[2]!.title).toBe('Loading the page again…');
@@ -181,7 +199,7 @@ describe('a lab gateway', () => {
   });
 
   it('does nothing on Not now', () => {
-    const { gateways, deps, menus, ran } = setUp();
+    const { gateways, deps, menus, ran } = setUpLab();
     gateways.press();
     menus[0]!.pick(MenuKey.NO);
     expect(deps.reloadWith).not.toHaveBeenCalled();
@@ -189,7 +207,7 @@ describe('a lab gateway', () => {
   });
 
   it('with its lab on, says it once in this browser, then goes straight in', () => {
-    const { gateways, menus, ran, store } = setUp({}, ['rc']);
+    const { gateways, menus, ran, store } = setUpLab({}, ['donuts']);
     gateways.press();
     expect(menus[0]!.note).not.toMatch(/page loads again/);
     menus[0]!.pick(MenuKey.OK);
@@ -198,7 +216,7 @@ describe('a lab gateway', () => {
     expect(menus).toHaveLength(1);
     gateways.update();
     expect(ran).toEqual(['go rc', 'rc setup']); // behind the plane, with Lillebror's screen open
-    expect(store.get(SEEN_KEY)).toBe('["rc"]');
+    expect(store.get(SEEN_KEY)).toBe('["donuts"]');
     gateways.press(); // leave: its own lines, then back beside Lillebror
     gateways.press(); // and in again, with no notice
     expect(menus).toHaveLength(1);
@@ -206,7 +224,7 @@ describe('a lab gateway', () => {
   });
 
   it("tidies its mode's things away when another gateway's mode starts", () => {
-    const { gateways, menus, ran, player } = setUp({}, ['rc']);
+    const { gateways, menus, ran, player } = setUpLab({}, ['donuts']);
     gateways.press();
     menus[0]!.pick(MenuKey.OK);
     gateways.update();
@@ -220,7 +238,9 @@ describe('a lab gateway', () => {
 
   it('runs its way in after the reload, once the lab’s code is in', () => {
     let loaded = false;
-    const { gateways, deps, ran, store, player } = setUp({ pending: 'rc-stand', labLoaded: () => loaded }, ['rc']);
+    const { gateways, deps, ran, store, player } = setUpLab({ pending: 'rc-stand', labLoaded: () => loaded }, [
+      'donuts',
+    ]);
     player.x = 30; // the way in runs wherever you start
     gateways.update();
     expect(ran).toEqual([]);
@@ -230,13 +250,13 @@ describe('a lab gateway', () => {
     expect(ran).toEqual(['go rc', 'rc setup']);
     expect(gateways.on).toBe('rc-stand');
     expect(deps.forgetPending).toHaveBeenCalledOnce();
-    expect(store.get(SEEN_KEY)).toBe('["rc"]'); // its notice was said before the reload
+    expect(store.get(SEEN_KEY)).toBe('["donuts"]'); // its notice was said before the reload
   });
 
   it('waits for the lab’s code on E, when the lab is on and its notice seen', () => {
     let loaded = false;
-    const { gateways, ran, store } = setUp({ labLoaded: () => loaded }, ['rc']);
-    store.set(SEEN_KEY, '["rc"]');
+    const { gateways, ran, store } = setUpLab({ labLoaded: () => loaded }, ['donuts']);
+    store.set(SEEN_KEY, '["donuts"]');
     gateways.press();
     expect(ran).toEqual([]); // its setup isn't there to open yet
     loaded = true;
@@ -246,8 +266,8 @@ describe('a lab gateway', () => {
 
   it('drops the way in when you walk off before the lab’s code is in', () => {
     let loaded = false;
-    const { gateways, deps, ran, store, player } = setUp({ labLoaded: () => loaded }, ['rc']);
-    store.set(SEEN_KEY, '["rc"]');
+    const { gateways, deps, ran, store, player } = setUpLab({ labLoaded: () => loaded }, ['donuts']);
+    store.set(SEEN_KEY, '["donuts"]');
     gateways.press();
     player.x += 10;
     gateways.update();
@@ -260,7 +280,7 @@ describe('a lab gateway', () => {
 
   it('drops the way in after the reload when you walk off from where you start', () => {
     let loaded = false;
-    const { gateways, ran, player } = setUp({ pending: 'rc-stand', labLoaded: () => loaded }, ['rc']);
+    const { gateways, ran, player } = setUpLab({ pending: 'rc-stand', labLoaded: () => loaded }, ['donuts']);
     gateways.update(); // where you start
     player.z += 10;
     loaded = true;
@@ -269,16 +289,16 @@ describe('a lab gateway', () => {
   });
 
   it('in a room, shows only to a player who has its lab on', () => {
-    expect(setUp({ inRoom: true }).gateways.near()).toBeNull();
-    expect(setUp({ inRoom: true }, ['rc']).gateways.near()).toBe(rc);
+    expect(setUpLab({ inRoom: true }).gateways.near()).toBeNull();
+    expect(setUpLab({ inRoom: true }, ['donuts']).gateways.near()).toBe(labbed);
     // and its mark with it: shows is what the marks are drawn by
-    expect(setUp({ inRoom: true }).gateways.shows(rc)).toBe(false);
-    expect(setUp({ inRoom: true }, ['rc']).gateways.shows(rc)).toBe(true);
-    expect(setUp({}).gateways.shows(rc)).toBe(true);
+    expect(setUpLab({ inRoom: true }).gateways.shows(labbed)).toBe(false);
+    expect(setUpLab({ inRoom: true }, ['donuts']).gateways.shows(labbed)).toBe(true);
+    expect(setUpLab({}).gateways.shows(labbed)).toBe(true);
   });
 
   it('reads a broken saved list as none', () => {
-    const { gateways, menus, store } = setUp({}, ['rc']);
+    const { gateways, menus, store } = setUpLab({}, ['donuts']);
     store.set(SEEN_KEY, '{oops');
     gateways.press();
     expect(menus).toHaveLength(1);
