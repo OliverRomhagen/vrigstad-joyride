@@ -621,6 +621,18 @@ describe('enter and exit as commands', () => {
     expect(t.ran).toEqual(['talk from input']);
   });
 
+  it('a safehouse door or the kiosk keeps E before someone standing nearer than it', () => {
+    const house = { kind: 'safe', name: 'Göransgatan', x: 1.5, z: 0 } as Place,
+      kiosk = { kind: 'kiosk', name: 'Kiosken', x: 1.5, z: 0 } as Place;
+    const door = actions({ place: house, stars: 1, person: { x: 1, z: 0 } });
+    door.a.action();
+    expect(door.calls).toEqual(['enter Göransgatan']);
+    const shop = actions({ place: kiosk, person: { x: 1, z: 0 } });
+    expect(shop.a.interactions.top?.run).not.toBe('talk');
+    shop.a.action();
+    expect(shop.calls).toEqual(['kiosk']);
+  });
+
   it('a car in reach keeps E before someone beside it, and talk refuses with nobody in reach and in a car', () => {
     expect(actions({ cars: [parked()], person: { x: 1.4, z: 0 } }).a.interactions.top?.run).toBe('enter');
     expect(actions().commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });

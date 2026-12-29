@@ -105,7 +105,7 @@ body { isolation: isolate; }
   box-shadow: 0 2px 0 rgba(16, 22, 20, .28); opacity: 0; visibility: hidden; }
 .speech-bubble::after { content: ""; position: absolute; left: calc(50% - 6px + var(--tail-dx, 0px)); top: calc(100% - 5.5px); width: 10px; height: 10px; background: #ebe4d3;
   border-right: 1.5px solid #161c1a; border-bottom: 1.5px solid #161c1a; border-bottom-right-radius: 2px; rotate: 45deg; }
-.speech-bubble.on { opacity: .92; visibility: visible; }   /* a hint of the world through it: the ink keeps over 11:1 on dark ground and on sky */
+.speech-bubble.on { opacity: .92; visibility: inherit; }   /* a hint of the world through it: the ink keeps over 11:1 on dark ground and on sky */
 .speech-bubble.going { opacity: 0; }
 /* in with a little spring from its tail; out quicker and plainer than it came, a fade and a slight blur */
 @media (prefers-reduced-motion: no-preference) {

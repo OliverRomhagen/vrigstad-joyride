@@ -337,7 +337,8 @@ export function actionOffers(
       reaches: true,
       offer: () => {
         const n = onFoot() ? (g.person?.near() ?? null) : null;
-        return n ? { label: 'Talk', run: 'talk', distM: Math.hypot(n.x - g.player.x, n.z - g.player.z) } : null;
+        // no distM: Talk keeps its rank, after the places and the car, rather than take E from a door it stands nearer
+        return n ? { label: 'Talk', run: 'talk' } : null;
       },
     },
     {
