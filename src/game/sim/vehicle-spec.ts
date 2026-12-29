@@ -61,10 +61,10 @@ export type VehicleSpec = {
   /** A two-wheeler (#299): it has no glass to crack, its rider is drawn on it, and Space slides it rather than braking. */
   twoWheel?: true;
   /**
-   * A moped you sit on in the open, such as the cargo moped: no cab, glass, doors or lamps, and your body is drawn on its
+   * A moped you sit on in the open, such as the cargo moped: no cab, glass or doors, and your body is drawn on its
    * saddle. A two-wheeler is ridden so too, but leans and hops; this one doesn't.
    */
-  rider?: RiderSeat;
+  saddle?: RiderSeat;
   /** One head and tail lamp, in the middle, this high above the ground (m), where a car has a pair at each end. */
   oneLampY?: number;
   /** How much the body buzzes on rough ground, in m at speed on gravel or grass; none for a car. Only rendering reads it. */
@@ -92,7 +92,7 @@ export type RiderSeat = {
 };
 
 /** Whether you sit on it in the open: a two-wheeler, or a moped with a saddle. */
-export const isRidden = (t: Pick<VehicleSpec, 'twoWheel' | 'rider'>) => !!(t.twoWheel || t.rider);
+export const isRidden = (t: Pick<VehicleSpec, 'twoWheel' | 'saddle'>) => !!(t.twoWheel || t.saddle);
 
 // Wheelbase and rear axle are where the procedural model draws its wheels, and length and width its body (render/models.ts;
 // the tractor's from its rear wheels to its bonnet); a GLB model brings its own measured ones.
@@ -229,7 +229,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       heavePerAcc: 0.004,
       maxHeaveM: 0.04,
     },
-    rider: {
+    saddle: {
       hips: { y: 0.9, z: 0.52 },
       leanRad: 0.12,
       peg: { x: 0.16, y: 0.24, z: 0.29 },

@@ -224,7 +224,7 @@ export class CarMeshes {
       ? blob(mesh, BIKE_BLOB_W_M, BIKE_BLOB_L_M)
       : T.toy
         ? blob(mesh, RC_BLOB_W_M, RC_BLOB_L_M)
-        : T.rider
+        : T.saddle
           ? blob(mesh, 1.3, 2.4)
           : blob(mesh, 2.8, 5.8);
     if (T.twoWheel) this.bikeBlobs.set(car, { blob: shadow, y: shadow.position.y });

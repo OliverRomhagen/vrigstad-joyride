@@ -295,7 +295,7 @@ function softTractor(c: string) {
 function softCar(t: CarType, c: string) {
   if (t === 'traktor') return softTractor(c);
   if (specFor(t).twoWheel) return bikeGeo(c);
-  if (specFor(t).rider) return mopedGeo(c);
+  if (specFor(t).saddle) return mopedGeo(c);
   if (specFor(t).toy) return rcCarGeo(c);
   const P = PROFILES[t];
   const parts: Part[] = [

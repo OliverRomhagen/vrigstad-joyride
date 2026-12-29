@@ -103,7 +103,7 @@ export const RAM_MS = 6;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
 // not on the cargo moped: its top speed is just over the drift's start, and a flakmoped doesn't drift
 const startsDrift = (c: Car, steer: number) =>
-  !c.T.rider && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
+  !c.T.saddle && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -790,7 +790,7 @@ export class Fleet {
           c.flickT < DRIVING.FLICK_S &&
           c.flickHeld >= DRIVING.FLICK_LOAD_S &&
           c.v > DRIVING.DRIFT_MIN_V &&
-          !c.T.rider &&
+          !c.T.saddle &&
           !c.drift &&
           !c.wet
         ) {

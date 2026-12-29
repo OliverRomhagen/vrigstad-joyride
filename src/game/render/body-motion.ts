@@ -52,7 +52,7 @@ const _forces: BodyForces = { lateral: 0, longitudinal: 0, vertical: 0 };
 export class BodyMotion {
   private readonly entries = new Map<Car, Entry>();
   /** `rideY` gives how high the car's mesh sits where the car is (m): on the ground, or sunk in water.
-   *  `hopHidden`: this car's hop isn't drawn now, as you look from its seat and asked for less motion.
+   *  `hopHidden`: this car's hop and buzz aren't drawn now, as you look from its seat and asked for less motion.
    *  `swaysItself`: this car's mesh already rolls and pitches with a physics body (the Rapier car), so it gets no drawn
    *  sway on top, only its hop and its ride height. */
   constructor(
@@ -157,8 +157,9 @@ export class BodyMotion {
   private apply(e: Entry) {
     // The car's frame is −Z forward, +X right: +x rotation lifts the nose, +z rotation leans the roof left.
     // the camera follows the car, not this body, so a hop shakes the view only from the driver's seat, which rides the body
-    const hop = e.hopS >= 0 && !this.hopHidden(e.car) ? hopShape(e.hopS) : 0,
-      y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M + this.buzz(e),
+    const still = this.hopHidden(e.car), // asked for less motion and looking from the seat: no hop and no buzz
+      hop = e.hopS >= 0 && !still ? hopShape(e.hopS) : 0,
+      y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M + (still ? 0 : this.buzz(e)),
       pitch = e.state.pitch + hop * HOP_PITCH_RAD * (e.hopNose ? 1 : -1);
     for (const node of e.nodes) {
       node.rotation.set(pitch, 0, e.state.roll);

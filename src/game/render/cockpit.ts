@@ -406,7 +406,7 @@ export class Cockpit {
 
   private enter(car: RenderedCar, body: THREE.Object3D) {
     // a moped has no cab to cut open: just put the eyes where the rider's are
-    const rider = car.T.rider;
+    const rider = car.T.saddle;
     if (rider) {
       this.noCabin = null;
       this.eye.set(0, rider.eye.y, rider.eye.z);
@@ -583,7 +583,7 @@ export class Cockpit {
     camera.position.copy(this.eye).applyMatrix4(body.matrixWorld);
     const pitch = Math.min(
       PITCH_MAX_RAD,
-      Math.max(PITCH_MIN_RAD, PITCH_REST_RAD - view.camPitch - (car.T.rider ? SADDLE_LOOK_DOWN_RAD : LOOK_DOWN_RAD)),
+      Math.max(PITCH_MIN_RAD, PITCH_REST_RAD - view.camPitch - (car.T.saddle ? SADDLE_LOOK_DOWN_RAD : LOOK_DOWN_RAD)),
     );
     _e.set(pitch, -view.lookOff, 0);
     body.getWorldQuaternion(camera.quaternion).multiply(_q.setFromEuler(_e));

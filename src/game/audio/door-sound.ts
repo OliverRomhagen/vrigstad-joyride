@@ -14,7 +14,7 @@ const DOOR_LEFT_M = 0.9;
 const DOOR_UP_M = 1;
 
 /** What it reads of a car: where it is and which way it faces, and whether it is a two-wheeler, with no door. */
-type DoorCar = Pick<Car, 'x' | 'z' | 'h'> & { T?: Pick<Car['T'], 'twoWheel' | 'rider'> };
+type DoorCar = Pick<Car, 'x' | 'z' | 'h'> & { T?: Pick<Car['T'], 'twoWheel' | 'saddle'> };
 
 export class DoorSound {
   private car: DoorCar | null = null;

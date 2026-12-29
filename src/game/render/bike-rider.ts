@@ -448,7 +448,7 @@ export class BikeRider {
     const s = this.g.springs(c),
       k = this.trickK,
       tr = this.trick,
-      seat = c.T.rider,
+      seat = c.T.saddle,
       tuck = Math.max(0, c.thr) * TUCK_RAD;
     c.mesh.updateMatrixWorld();
     _frame.copy(c.mesh.matrixWorld);

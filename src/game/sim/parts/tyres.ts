@@ -42,6 +42,6 @@ export const TYRES: PartShelf = {
     },
   ],
   // The motocross has its own tyres (bike-tyres.ts); a toy (lab rc) never comes to his workshop.
-  fits: type => type !== 'polis' && type !== 'crosser' && !specFor(type).toy && !specFor(type).rider,
+  fits: type => type !== 'polis' && type !== 'crosser' && !specFor(type).toy && !specFor(type).saddle,
   done: '”Nya gummin! Kör dom varma först.”',
 };
