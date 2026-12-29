@@ -86,6 +86,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   knockedOver(what: ImpactMember, x: number, z: number): void;
   /** tells what cars drive into that fence panel k (in `fences.panels`) is off its line, or back on it (BoundaryIndex) */
   fenceDown(k: number, down: boolean): void;
+  /** how far the range cottage's door is open, 0 shut to 1 (RangeGroundsDeps) */
+  cottageDoor(): number;
 }
 
 /** What the trial measured, for the test hook and the PR's numbers. */
@@ -325,6 +327,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     paintMat,
     doc: document,
     nowS: () => performance.now() / 1000,
+    cottageDoor: g.cottageDoor,
   });
   const run = runRapierWorld(
     g,

@@ -390,14 +390,31 @@ describe('PhysicsWorld', () => {
           undefined,
           CHASSIS_GROUPS,
         );
-    w.followSolidPerson({ x: 5, z: 0 }, 0.35);
+    w.followSolidPerson(0, { x: 5, z: 0 }, 0.35);
     w.step();
     expect(across()?.timeOfImpact).toBeCloseTo(4.65, 2);
     // only the chassis: a shot and the police's sight (castSegment) pass him, as they did before he had a body
     expect(w.castSegment(0, 1, 0, 9, 1, 0, null, newSegmentHit())).toBe(false);
-    w.followSolidPerson(null, 0.35);
+    w.followSolidPerson(0, null, 0.35);
     w.step();
     expect(across()).toBeNull();
+    w.dispose();
+  });
+
+  it('stops the chassis at each solid person, Plåt-Pelle and Galne Gunnar, apart, and not at one who has gone in', () => {
+    const w = world(flat),
+      along = (z: number) =>
+        w.world.castRay(new RAPIER.Ray({ x: 0, y: 1, z }, { x: 1, y: 0, z: 0 }), 20, true, undefined, CHASSIS_GROUPS);
+    w.followSolidPerson(0, { x: 5, z: 0 }, 0.35);
+    w.followSolidPerson(1, { x: 8, z: 10 }, 0.4);
+    w.step();
+    expect(along(0)?.timeOfImpact).toBeCloseTo(4.65, 2);
+    expect(along(10)?.timeOfImpact).toBeCloseTo(7.6, 2);
+    // the second goes indoors: only his body leaves, the first still stands
+    w.followSolidPerson(1, null, 0.4);
+    w.step();
+    expect(along(10)).toBeNull();
+    expect(along(0)?.timeOfImpact).toBeCloseTo(4.65, 2);
     w.dispose();
   });
 
@@ -1520,8 +1537,8 @@ describe('PhysicsWorld', () => {
       parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
     };
     const w = world(flat, [board]);
-    w.followSolidPerson({ x: 30, z: 30 }, 0.35);
-    w.followSolidPerson(null, 0.35);
+    w.followSolidPerson(0, { x: 30, z: 30 }, 0.35);
+    w.followSolidPerson(0, null, 0.35);
     let x = -6;
     for (let k = 0; k < 180; k++) {
       x += 4 * STEP_S;

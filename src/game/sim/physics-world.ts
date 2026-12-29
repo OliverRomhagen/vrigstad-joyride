@@ -64,8 +64,10 @@ const JETTY_GROUPS = (JETTY_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
  */
 export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & ~TERRAIN_GROUP);
 /**
- * what only the externally driven car's chassis meets: the trunks near it and Skroten's gate (driven-obstacles.ts), the
- * landmarks' and the churchyard's solids (`drivenSolids`), and Plåt-Pelle (followSolidPerson), which the game's own collide stops everything else at already
+ * what only the externally driven car's chassis meets, as the game's own collide stops everything else at it already:
+ * the trunks near it and Skroten's gate (driven-obstacles.ts), the landmarks' and the churchyard's solids
+ * (`drivenSolids`), and the people cars stop at, Plåt-Pelle and Galne Gunnar (followSolidPerson). Shots and sight skip
+ * it by their CAST_GROUPS and `shotsPass`, and props by PROP_GROUPS
  */
 export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;
 /**
@@ -618,9 +620,10 @@ export class PhysicsWorld {
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
-  /** followSolidPerson's body, made on its first call */
-  private solidPerson: Body | null = null;
-  private solidPersonAway = false; // parked far under the ground while he's in his hut, as the player's body is
+  /** followSolidPerson's bodies, by the person's index, each made on its first call */
+  private readonly solidPeople: Body[] = [];
+  /** those of them parked far under the ground while they're indoors, as the player's body is */
+  private readonly solidPeopleAway = new Set<Body>();
   /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
   private readonly groundColliders = new Set<number>();
   /** the fixed body the ground, the walls and the solids hang on */
@@ -1303,30 +1306,36 @@ export class PhysicsWorld {
   }
 
   /**
-   * Moves the one person cars stop at as at a wall, Plåt-Pelle (#2041), to where the game put them: a capsule of radius
-   * `r` (m) that only the driven car's chassis meets (DRIVEN_OBSTACLE_GROUPS); shots and sight pass it. Null puts it far
-   * under the ground, out of the way.
+   * Moves one of the people cars stop at as at a wall, Plåt-Pelle (#2041) or Galne Gunnar, by their index `k`, to where
+   * the game put them: a capsule of radius `r` (m) that only the driven car's chassis meets (DRIVEN_OBSTACLE_GROUPS);
+   * shots and sight pass it. Null puts it far under the ground, out of the way. Each index keeps its first call's `r`.
    */
-  followSolidPerson(at: { x: number; z: number } | null, r: number) {
-    if (!this.solidPerson) {
-      this.solidPerson = this.rapierWorld.createRigidBody(
+  followSolidPerson(k: number, at: { x: number; z: number } | null, r: number) {
+    let body = this.solidPeople[k];
+    if (!body) {
+      body = this.rapierWorld.createRigidBody(
         this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0),
       );
       const collider = this.rapierWorld.createCollider(
         this.R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, r).setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
-        this.solidPerson,
+        body,
       );
       this.shotsPass.add(collider.handle);
+      this.solidPeople[k] = body;
     }
-    this.solidPersonAway = !at;
-    if (at) this.aim(this.solidPerson, at.x, this.groundUnder(at) + r + PLAYER_HALF_HEIGHT_M, at.z, Number.NaN, true);
-    else this.aim(this.solidPerson, 0, -1000, 0, Number.NaN, true);
+    if (at) {
+      this.solidPeopleAway.delete(body);
+      this.aim(body, at.x, this.groundUnder(at) + r + PLAYER_HALF_HEIGHT_M, at.z, Number.NaN, true);
+    } else {
+      this.solidPeopleAway.add(body);
+      this.aim(body, 0, -1000, 0, Number.NaN, true);
+    }
   }
 
-  // a body parked far under the ground, the player's or Plåt-Pelle's, which the loops that compare positions across the
-  // ground alone would see standing at (0, 0)
+  // a body parked far under the ground, the player's or a solid person's, which the loops that compare positions across
+  // the ground alone would see standing at (0, 0)
   private isParked(body: Body) {
-    return (body === this.playerBody && this.playerAway) || (body === this.solidPerson && this.solidPersonAway);
+    return (body === this.playerBody && this.playerAway) || this.solidPeopleAway.has(body);
   }
 
   /** how many people the world holds */
