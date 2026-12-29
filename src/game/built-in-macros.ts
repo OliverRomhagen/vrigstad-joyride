@@ -62,7 +62,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   {
     name: 'simma',
     lines: 'time noon; time hold; go slattsjon',
-    help: 'by Slättsjön at midday: walk into the lake until it gets deep, and swim',
+    help: 'by Slättsjön at midday: walk into the lake until it gets deep, swim, and turn back before you tire',
     showcase: true,
   },
   // the cargo moped by Torget: go there first, so it is the car in reach that enter takes
