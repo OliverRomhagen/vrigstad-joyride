@@ -110,6 +110,17 @@ describe('IconCache', () => {
     expect(revoked).toEqual([]);
   });
 
+  it('tells a picture that came out as none from one still being drawn', () => {
+    const { cache, put } = cacheWith([]);
+    const drawing = put(WeaponId.HAGELBOSSA, hagel, 40, false),
+      none = put(WeaponId.GRANAT, undefined, 40, false);
+    cache.settle(none, null);
+    expect(cache.isNone(drawing)).toBe(false);
+    expect(cache.isNone(none)).toBe(true);
+    cache.settle(drawing, 'blob:hagel');
+    expect(cache.isNone(drawing)).toBe(false);
+  });
+
   it('forgets a picture whose context was lost, so it is asked for anew', () => {
     const { cache, put } = cacheWith([]);
     const key = put(WeaponId.HAGELBOSSA, hagel, 40, false);

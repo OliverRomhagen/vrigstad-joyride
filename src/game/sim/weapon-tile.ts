@@ -57,6 +57,29 @@ export function tileOf(item: string | null, build: GunBuild | undefined): Weapon
   return PAPER_TILE;
 }
 
+/** A weapon as its tile shows it: its picture, the tile and the icon on it while there is no picture. */
+export interface TileLook<Icon> {
+  readonly picture: string | null;
+  readonly tile: WeaponTile;
+  readonly icon: Icon;
+}
+
+/**
+ * What a weapon's tile shows: its picture once drawn; `icon` on its maker's tile while it is drawn; and once there is
+ * none to come (no model, the drawing failed, no WebGL), `unknown` on paper, so a missing picture reads as missing
+ * rather than as an empty tile.
+ */
+export function tileLook<Icon>(
+  picture: string | null,
+  isMissing: boolean,
+  tile: WeaponTile,
+  icon: Icon,
+  unknown: Icon,
+): TileLook<Icon> {
+  if (picture !== null) return { picture, tile, icon };
+  return isMissing ? { picture: null, tile: PAPER_TILE, icon: unknown } : { picture: null, tile, icon };
+}
+
 /**
  * The CSS background that draws `t`: its gradient, with its stripe along the bottom edge. The picture paints the same
  * (render/weapon-icons.ts), so the tile doesn't change as the picture comes in.

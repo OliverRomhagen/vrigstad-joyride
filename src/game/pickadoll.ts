@@ -9,6 +9,7 @@
 // the world. A page module: it uses the DOM.
 
 import type { LucideIcon } from '@lucide/svelte';
+import CircleHelp from '@lucide/svelte/icons/circle-help';
 import Egg from '@lucide/svelte/icons/egg';
 import Hand from '@lucide/svelte/icons/hand';
 import Music from '@lucide/svelte/icons/music';
@@ -143,7 +144,7 @@ import {
   TOY_AMMOS,
   TOY_GUN_FIRES,
 } from './sim/toy-guns';
-import { PAPER_TILE, tileOf } from './sim/weapon-tile';
+import { PAPER_TILE, tileLook, tileOf } from './sim/weapon-tile';
 import type { GameState, ViewState } from './state';
 import { type AmmoLabel, WeaponHud, type WeaponLook } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
@@ -487,7 +488,7 @@ export interface PickadollDeps {
    */
   readonly melee?: Pick<Melee, 'press'> | null;
   /** each weapon's picture for the weapon plate and the wheel (render/weapon-icons.ts); left out, they show icons */
-  pictures?: Pick<WeaponIcons, 'now' | 'want'>;
+  pictures?: Pick<WeaponIcons, 'now' | 'want' | 'missing'>;
 }
 
 // a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
@@ -945,7 +946,7 @@ export class Pickadoll {
   }
 
   // a weapon as its picture shows it: drawn already, or asked for, and the plate and the wheel shown it once it is.
-  // Until then, and for a weapon with no model, the tile shows `icon`
+  // Until then the tile shows `icon`, and a question mark on paper once none is to come (tileLook)
   private lookOf(weapon: WeaponId, icon: LucideIcon): WeaponLook {
     const build = this.buildOf(weapon),
       pictures = this.g.pictures,
@@ -954,12 +955,10 @@ export class Pickadoll {
       const coming = pictures.want(weapon, build);
       if (!this.picturesAwaited.has(coming)) {
         this.picturesAwaited.add(coming);
-        coming.then(url => {
-          if (url) this.showPictures();
-        });
+        coming.then(() => this.showPictures()); // a picture, or the placeholder for none
       }
     }
-    return { picture, tile: tileOf(weapon, build), icon };
+    return tileLook(picture, !!pictures?.missing(weapon, build), tileOf(weapon, build), icon, CircleHelp);
   }
 
   private slotLook(l: Loadout): WeaponLook {

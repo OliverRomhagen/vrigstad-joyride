@@ -1655,7 +1655,7 @@ const GUN_BUILD_WAIT_MS = 1000;   // the longest a gun's build waits for an idle
 // their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
 const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: GUN_BUILD_WAIT_MS }); else setTimeout(next, GUN_BUILD_WAIT_MS); };   // Safari has no idle callback: a gun every second, while the Start menu is up
 if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
-const weaponIcons = new WeaponIcons(whenIdle);   // each weapon's picture on the weapon plate and in the wheel, a gun per idle moment as the weapons ask for them
+const weaponIcons = new WeaponIcons(whenIdle, DEV);   // each weapon's picture on the weapon plate and in the wheel, a gun per idle moment as the weapons ask for them
 // in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts):
 // its model, the box for a weapon with none, and Kaparen's own Tysta Tora. None casts a shadow: your body's gun does
 const fpGuns = new GunsInHand(false), fpBoxes = new GunBoxes(), fpRifle = ownRifle && tystaToraInView();

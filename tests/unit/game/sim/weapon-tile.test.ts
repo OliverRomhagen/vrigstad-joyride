@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GUN_BUILDS, NAMED_BUILDS } from '#game/sim/gun-builds';
 import { SHOVEL } from '#game/sim/shovel';
 import { WeaponId } from '#game/sim/weapon-id';
-import { LEGENDARY_TILE, PAPER_TILE, tileBackground, tileOf } from '#game/sim/weapon-tile';
+import { LEGENDARY_TILE, PAPER_TILE, tileBackground, tileLook, tileOf } from '#game/sim/weapon-tile';
 
 describe('tileOf', () => {
   it("gives a gun its maker's tile, by the body it is built on", () => {
@@ -45,5 +45,29 @@ describe('tileBackground', () => {
     expect(tileBackground({ top: '#111', bottom: '#000', stripe: '#0f0', mark: '#fff' })).toBe(
       'linear-gradient(to top, #0f0 2px, transparent 2px), linear-gradient(#111, #000)',
     );
+  });
+});
+
+describe('tileLook', () => {
+  const kiosken = tileOf(WeaponId.PICKADOLL, GUN_BUILDS[WeaponId.PICKADOLL]);
+
+  it("shows the picture on its maker's tile once it is drawn", () => {
+    expect(tileLook('blob:gun', false, kiosken, 'egg', 'unknown')).toEqual({
+      picture: 'blob:gun',
+      tile: kiosken,
+      icon: 'egg',
+    });
+  });
+
+  it("shows the ammo's icon on the maker's tile while the picture is drawn", () => {
+    expect(tileLook(null, false, kiosken, 'egg', 'unknown')).toEqual({ picture: null, tile: kiosken, icon: 'egg' });
+  });
+
+  it('shows the placeholder on paper once no picture is to come', () => {
+    expect(tileLook(null, true, kiosken, 'egg', 'unknown')).toEqual({
+      picture: null,
+      tile: PAPER_TILE,
+      icon: 'unknown',
+    });
   });
 });

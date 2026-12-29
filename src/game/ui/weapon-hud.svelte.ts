@@ -3,7 +3,7 @@
 // ./FireAimButtons.svelte, ./WeaponButton.svelte and ./AmmoButton.svelte draw them.
 import type { LucideIcon } from '@lucide/svelte';
 import { mount } from 'svelte';
-import type { WeaponTile } from '#game/sim/weapon-tile';
+import type { TileLook } from '#game/sim/weapon-tile';
 import AmmoButton from './AmmoButton.svelte';
 import FireAimButtons from './FireAimButtons.svelte';
 import WeaponButton from './WeaponButton.svelte';
@@ -40,13 +40,10 @@ export interface AmmoLabel {
 
 /**
  * A weapon as its picture shows it, on the weapon plate and in the wheel (./WeaponTile.svelte): the picture's URL once
- * it is drawn (render/weapon-icons.ts), null until then and for Hands, when the tile shows `icon` instead.
+ * it is drawn (render/weapon-icons.ts), null until then and for Hands, when the tile shows `icon` instead
+ * (sim/weapon-tile.ts tileLook).
  */
-export interface WeaponLook {
-  picture: string | null;
-  tile: WeaponTile;
-  icon: LucideIcon;
-}
+export type WeaponLook = TileLook<LucideIcon>;
 
 /** What the buttons show, which the weapons set. */
 export class WeaponHud {

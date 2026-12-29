@@ -69,6 +69,7 @@ interface CachedIcon {
   readonly isOwnBuild: boolean;
   readonly picture: Promise<string | null>;
   url: string | null; // once drawn
+  isSettled: boolean;
 }
 
 /**
@@ -84,6 +85,12 @@ export class IconCache {
     return this.byKey.get(key)?.picture;
   }
 
+  /** Whether the picture under `key` was drawn and came out as none: an item with no model, or a drawing that failed. */
+  isNone(key: string): boolean {
+    const icon = this.byKey.get(key);
+    return !!icon && icon.isSettled && icon.url === null;
+  }
+
   /** The URL of the picture under `key` once it is drawn, else null. */
   now(key: string): string | null {
     return this.byKey.get(key)?.url ?? null;
@@ -93,7 +100,7 @@ export class IconCache {
     if (isOwnBuild)
       for (const [k, icon] of this.byKey)
         if (icon.item === item && icon.isOwnBuild && icon.modelKey !== modelKey) this.drop(k);
-    this.byKey.set(key, { item, modelKey, isOwnBuild, picture, url: null });
+    this.byKey.set(key, { item, modelKey, isOwnBuild, picture, url: null, isSettled: false });
   }
 
   /** The picture under `key` is drawn: false when it was dropped meanwhile, and its URL is for the caller to revoke. */
@@ -101,6 +108,7 @@ export class IconCache {
     const icon = this.byKey.get(key);
     if (!icon) return false;
     icon.url = url;
+    icon.isSettled = true;
     return true;
   }
 
@@ -146,8 +154,21 @@ export class WeaponIcons {
   private isWaiting = false; // an idle callback is asked for
   private freeTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** `later` calls back in an idle moment (requestIdleCallback, or a timer where there is none). */
-  constructor(private readonly later: (next: () => void) => void) {}
+  private readonly warned = new Set<string>(); // the items a missing picture was warned of, once each
+
+  /**
+   * `later` calls back in an idle moment (requestIdleCallback, or a timer where there is none); with `warns` (dev mode),
+   * each item that gets no picture is warned of in the browser's console, once.
+   */
+  constructor(
+    private readonly later: (next: () => void) => void,
+    private readonly warns = false,
+  ) {}
+
+  /** Whether `item` as `build` has no picture to come: none to draw, the drawing failed, or there is no WebGL. */
+  missing(item: string, build: GunBuild | undefined): boolean {
+    return this.isBroken || this.cache.isNone(iconKey(item, build, iconPx(devicePixelRatio)));
+  }
 
   /** The picture of `item` as `build` at this screen's size, once drawn; null until then, and for one there is none of. */
   now(item: string, build: GunBuild | undefined): string | null {
@@ -160,12 +181,21 @@ export class WeaponIcons {
       key = iconKey(item, build, px),
       cached = this.cache.get(key);
     if (cached) return cached;
-    if (this.isBroken) return Promise.resolve(null);
+    if (this.isBroken) {
+      this.warn(item, 'no WebGL');
+      return Promise.resolve(null);
+    }
     const picture = new Promise<string | null>(resolve => this.queue.push({ key, item, build, px, resolve }));
     // a build of its own: one that isn't a weapon's default (fit), whose pictures go with its next refit
     this.cache.put(key, item, iconModelKey(item, build), !!build && !isDefault(item as WeaponId, build), picture);
     this.schedule();
     return picture;
+  }
+
+  private warn(item: string, why: string) {
+    if (!this.warns || this.warned.has(item)) return;
+    this.warned.add(item);
+    console.warn(`Weapon pictures: none for ${item} (${why}); its tile shows a placeholder`);
   }
 
   private schedule() {
@@ -192,6 +222,7 @@ export class WeaponIcons {
   }
 
   private finish(job: IconJob, url: string | null) {
+    if (url === null) this.warn(job.item, 'no model, or drawing it failed');
     if (this.cache.settle(job.key, url)) job.resolve(url);
     else {
       if (url) URL.revokeObjectURL(url); // a refit dropped it while it was drawn
