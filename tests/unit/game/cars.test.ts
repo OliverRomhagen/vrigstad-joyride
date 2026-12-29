@@ -69,6 +69,7 @@ function fleet(
     colours: [] as (string | undefined)[],
   };
   const player = { x: 0, z: -800 };
+  const walkers: { x: number; z: number; down?: boolean }[] = []; // the crowd: nobody until a test puts someone in
   const cars: Fleet = new Fleet({
     roads,
     onTrack,
@@ -97,8 +98,9 @@ function fleet(
     boundariesTouching,
     player,
     inCar: false,
+    walkers,
   });
-  return { cars, log, player, rolls: () => rolls };
+  return { cars, log, player, walkers, rolls: () => rolls };
 }
 
 /** A traffic car of `type` on road 0, `t` m along it from vertex 0, keeping `pace`: every field a TrafficCar needs. */
@@ -1043,6 +1045,39 @@ describe('traffic pace', () => {
     cars.add(spun);
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT);
     expect(c.v).toBe(0);
+  });
+});
+
+describe('traffic and people walking', () => {
+  // a traffic car up to speed, and someone `ahead` m in front of it and `side` m to its right (its left is (-cos h, -sin h))
+  const withWalker = (ahead: number, side: number, down = false) => {
+    const { cars, walkers } = fleet();
+    const c = trafficCar('volvo', 0, 500, 400);
+    cars.add(c);
+    for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
+    const fx = Math.sin(c.h),
+      fz = -Math.cos(c.h);
+    walkers.push({ x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side, down });
+    return { cars, c, walker: walkers[0]! };
+  };
+
+  it('stops for someone in its lane rather than push them along, and drives on once they have crossed', () => {
+    const { cars, c, walker } = withWalker(8, 0.5);
+    for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+    expect(c.v).toBe(0);
+    // they step on across, to 2 m on its left: clear of its path
+    walker.x -= Math.cos(c.h) * 2.5;
+    walker.z -= Math.sin(c.h) * 2.5;
+    for (let t = 0; t < 1; t += DT) cars.updateTraffic(c, DT);
+    expect(c.v).toBeGreaterThan(1);
+  });
+
+  it('drives on past someone on the pavement, and past someone lying knocked over', () => {
+    for (const w of [withWalker(8, 2.2), withWalker(8, 0, true)]) {
+      const v = w.c.v;
+      w.cars.updateTraffic(w.c, DT);
+      expect(w.c.v).toBeGreaterThanOrEqual(v);
+    }
   });
 });
 

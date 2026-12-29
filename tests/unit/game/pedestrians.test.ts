@@ -526,6 +526,18 @@ describe('pedestrians and a car coming at them', () => {
     expect(parked.n.dodge).toBeUndefined();
   });
 
+  it('run back to their path after a car pushes them aside, rather than glide there', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x - 1, 0)); // 1 m off: inside the 1.3 m of body and person
+    w.run(0.05);
+    expect(w.n.lost).toBeGreaterThan(0);
+    expect(w.n.phase).toBeGreaterThan(0); // legs going as they're shoved
+    w.cars.length = 0;
+    w.run(3);
+    expect(w.n.lost).toBe(0);
+    expect(w.n.x).toBeCloseTo(30, 5); // back on their place on the path
+  });
+
   it("don't jump from traffic, which keeps to its lane", () => {
     const w = crowd(),
       c = aimed(w, 8, 0, CarMode.AI);
