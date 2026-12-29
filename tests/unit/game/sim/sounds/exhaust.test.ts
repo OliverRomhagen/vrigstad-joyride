@@ -194,6 +194,11 @@ describe('a lift-off’s pops', () => {
     expect(pops).toBeLessThanOrEqual(Math.ceil(t / LIFT_OFF.REST_S));
   });
 
+  // a cooldown is kept per sound, and every passing car shares one: any would drop a second car's pop
+  it('is spaced by each car’s REST_S alone, with no cooldown on the pop sounds', () => {
+    for (const id of [SOUND.EXHAUST_POP, SOUND.OTHER_EXHAUST_POP]) expect(SOUNDS[id].mix.cooldownS).toBe(0);
+  });
+
   it('pops the same for the same driving: no dice', () => {
     const run = () => {
       const a = drive(undefined, 1, 0.8, 1);

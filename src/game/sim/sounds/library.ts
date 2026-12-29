@@ -617,11 +617,13 @@ export const SOUNDS = {
   [SOUND.TURBO_KICK_ORANGE]: turboKickOrange,
   [SOUND.TURBO_LEVEL_UP_BLUE]: turboLevelUpBlue,
   [SOUND.TURBO_LEVEL_UP_ORANGE]: turboLevelUpOrange,
-  // the straight pipe's pop: under the engine's own sounds, a garnish on a lift-off, not a reward
-  [SOUND.EXHAUST_POP]: { ...exhaustPop, mix: { ...exhaustPop.mix, priority: PRIORITY.OWN_ACTION, cooldownS: 1 } },
+  // the straight pipe's pop: under the engine's own sounds, a garnish on a lift-off, not a reward. Each car's
+  // LIFT_OFF.REST_S (exhaust.ts) is the one rule that spaces its pops, so no cooldown here: a cooldown is kept per
+  // sound, and every passing car shares one, so the backfire's own would drop a second car's pop
+  [SOUND.EXHAUST_POP]: { ...exhaustPop, mix: { ...exhaustPop.mix, priority: PRIORITY.OWN_ACTION, cooldownS: 0 } },
   [SOUND.OTHER_EXHAUST_POP]: {
     ...fromAnotherCar(exhaustPop),
-    mix: { ...fromAnotherCar(exhaustPop).mix, gainDb: exhaustPop.mix.gainDb - 3 },
+    mix: { ...fromAnotherCar(exhaustPop).mix, gainDb: exhaustPop.mix.gainDb - 3, cooldownS: 0 },
   },
   [SOUND.FLAT_TYRE]: flatTyre,
   [SOUND.WADE]: wade,
