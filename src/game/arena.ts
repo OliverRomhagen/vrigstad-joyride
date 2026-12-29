@@ -1149,7 +1149,7 @@ export class Arena {
               "east and south are metres from the arena's middle " +
               `where he stands; left out, he takes his place in rows of four across from you. role is how he fights (${Object.values(BotRole).join(' or ')}; ` +
               'a holder when left out), section the track section whose stripe wakes him (awake from the start when left out ' +
-              'or off a track), and sight how far he sees you, in metres (60 when left out). ' +
+              `or off a track), and sight how far he sees you, in metres (${BOT_SIGHT_M} when left out). ` +
               `Up to ${MAX_BOTS} at once, ${MAX_TRACK_BOTS} on a track.`,
             examples: [
               'spawn halmgubbe',
