@@ -76,6 +76,8 @@ const _edge = { x: 0, z: 0 };
 const SLIP_FROM_MS = 1;
 /** the least steer (of 1) that counts as steering one way: to start a slide, and to countersteer one */
 const STEER_FROM = 0.3;
+/** what a held slide's sliding tyres pull the car round by on their own (m/s²), measured: its cap on the pull takes the rest */
+const SLIDING_TYRES_MS2 = 5;
 // a car read back slower than this isn't slowed by a lower c.v: the share it keeps of next to nothing is noise (m/s)
 const SLOWED_FROM_MS = 0.01;
 
@@ -782,10 +784,10 @@ export class RapierDrive {
   }
 
   /**
-   * A held slide holds the angle the steering asks for (#2861): RAPIER_DRIVE.DRIFT_SLIP_RAD at full lock into it, its
-   * DRIFT_MIN_SLIP_RAD at a full countersteer, 0.6 of the way between with the wheel centred. The nose turns as fast as
-   * the line follows it (DRIFT_LINE_GRIP times the angle), so the angle holds, plus DRIFT_SWING times what is still
-   * missing, so it swings out quickly and settles; the line follows the nose as drive()'s DRIFT_GRIP turns it. The turn
+   * A held slide holds the angle the steering asks for (#2861): RAPIER_DRIVE.DRIFT_SLIP_RAD left alone or steered into,
+   * narrowing to DRIFT_MIN_SLIP_RAD at a full countersteer, and never wider than pulls as hard as gripping may. The nose
+   * turns as fast as the line follows it (DRIFT_LINE_GRIP times the angle), so the angle holds, plus DRIFT_SWING times
+   * what is still missing, so it swings out quickly and settles; the line follows the nose at DRIFT_LINE_GRIP. The turn
    * stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own 5 m/s². It used to set the nose's
    * turn instead (drive()'s yaw times a DRIFT_YAW), which at town speeds sat on the slip cap and spun the car into a donut,
    * and a countersteer past straight swung it into a slide the other way.
@@ -796,17 +798,23 @@ export class RapierDrive {
     if (v < 0.1) return;
     const d = this.drift,
       most = RAPIER_DRIVE.DRIFT_ASSIST_MS2,
-      // steering into the slide opens it to its widest, against it narrows it to its least, never past straight: the
-      // angle is held above the least, so the nose can't swing over into a slide the other way
+      // left alone or steered into, the rear comes round to the slide's widest: only a countersteer narrows it, to its least
+      // at full lock, so the player catches the slide themselves (#2861). It is held above the least, so the nose can't
+      // swing over into a slide the other way
       into = steer * d,
-      share = into >= 0 ? 0.6 + 0.4 * into : 0.6 * (1 + into),
+      share = into >= 0 ? 1 : 1 + into,
       least = RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD,
       // the donut challenge's loan car (lab donuts) keeps a donut's wide angle, which the challenge's turns are counted on
       widest = Math.max(
         least,
         c.T.drift?.maxSlipRad ?? (c.lent ? RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD : RAPIER_DRIVE.DRIFT_SLIP_RAD),
       ),
-      asked = least + (widest - least) * share,
+      // and no wider than pulls the car round as hard as gripping may (the steering assist's cap, on this ground): the
+      // line follows the nose at DRIFT_LINE_GRIP times the angle, so at speed a wide slide would out-corner grip and keep
+      // its speed, and Space would take every fast bend. Not the loan car, whose donut is the point
+      pullRoom = (c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) * this.groundGrip - SLIDING_TYRES_MS2,
+      widestHere = c.lent ? widest : Math.max(least, Math.min(widest, pullRoom / (v * RAPIER_DRIVE.DRIFT_LINE_GRIP))),
+      asked = least + (widestHere - least) * share,
       // the slide's own angle, open its own way when positive
       open = d * wrapAngle(headingOf(body.rotation(_q)) - Math.atan2(lv.x, -lv.z)),
       want = d * (RAPIER_DRIVE.DRIFT_LINE_GRIP * open + RAPIER_DRIVE.DRIFT_SWING * (asked - open)),

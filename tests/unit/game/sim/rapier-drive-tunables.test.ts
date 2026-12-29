@@ -46,7 +46,7 @@ describe('rapier drive tunables', () => {
     expect(RAPIER_DRIVE.DRIFT_SLIP_RAD).toBe(0.8);
     expect(DRIVING.DRIFT_YAW).toBe(1.7);
     t.reset();
-    expect(RAPIER_DRIVE.DRIFT_SLIP_RAD).toBe(0.6);
+    expect(RAPIER_DRIVE.DRIFT_SLIP_RAD).toBe(0.9);
   });
 
   it('a set value reaches the car at once; mass and chassis also ask for the car to be made again', () => {

@@ -935,8 +935,8 @@ describe('rapier drive', () => {
       expect(withBar.lean).toBeGreaterThan(0.015); // a lean to see
       // as set, a lean a player sees in a bend: at 5, with the old roll influence of 0.35, it leaned 1.3° and felt stiff
       expect(asSet.lean).toBeGreaterThan(0.04);
-      // and settling soon after, under a third of it half a second after the turn, not floating behind it: at the old
-      // damping of 10, half was
+      // and settling soon after, under 45% of it half a second after the turn, not floating behind it: at the old damping
+      // of 10, half was; at the grip cap's 26 some of what is left is the car still turning as the steering centres
       expect(asSet.after).toBeLessThan(0.45 * asSet.lean);
     } finally {
       RAPIER_DRIVE.ANTI_ROLL = bar;
@@ -1009,25 +1009,30 @@ describe('rapier drive', () => {
   }
   const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
-  it('held at full lock at 10 m/s, a slide holds its angle round a wide circle, not a donut', () => {
-    const { steps } = slide(10, 6, () => 1),
-      last = steps.slice(-180);
-    const yaw = mean(last.map(s => s.yaw));
-    // about 110°/s round a circle about 10 m across, where the old DRIFT_YAW spun a donut 6 m across at 195°/s (#2861)
-    expect(yaw).toBeGreaterThan((90 * Math.PI) / 180);
-    expect(yaw).toBeLessThan((130 * Math.PI) / 180);
-    expect(last.every(s => s.yaw > 0)).toBe(true); // one way round, never back
-    const slip = mean(last.map(s => Math.abs(s.slip)));
-    expect(slip).toBeGreaterThan(RAPIER_DRIVE.DRIFT_SLIP_RAD - 0.1); // the angle it is asked for, RAPIER_DRIVE.DRIFT_SLIP_RAD
-    expect(slip).toBeLessThan(RAPIER_DRIVE.DRIFT_SLIP_RAD + 0.05);
-    expect(steps.every(s => Math.abs(s.slip) < RAPIER_DRIVE.DRIFT_SLIP_RAD + 0.1)).toBe(true); // swung out, not past it
-    expect(mean(last.map(s => s.speed))).toBeGreaterThan(9); // the throttle holds its speed, as drive()'s slide does
-    expect(mean(last.map(s => s.speed))).toBeLessThan(10.5);
-    const xs = last.map(s => s.x),
-      zs = last.map(s => s.z);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(13);
-    expect(Math.max(...zs) - Math.min(...zs)).toBeLessThan(13);
-    expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9); // on its wheels
+  it('left alone, a held slide comes round as wide as gripping may pull: wide at 10 m/s, narrower at 20', () => {
+    // at 10 m/s about 0.8 rad, short of RAPIER_DRIVE.DRIFT_SLIP_RAD 0.9 by the pull cap; at 20 m/s about 0.4, so a slide
+    // corners no tighter than the steering's grip cap would (about 15 m), where a slide held at any angle and speed took a
+    // fast bend at half the gripping radius (#2861)
+    const at = (speed: number) => {
+      const { steps } = slide(speed, 4, i => (i < 40 ? 1 : 0)),
+        last = steps.slice(-60);
+      return {
+        slip: mean(last.map(s => Math.abs(s.slip))),
+        radius: mean(last.map(s => s.speed)) / Math.abs(mean(last.map(s => s.yaw))),
+        speed: mean(last.map(s => s.speed)),
+        up: Math.min(...steps.map(s => s.up)),
+        widest: Math.max(...steps.map(s => Math.abs(s.slip))),
+      };
+    };
+    const slow = at(10),
+      fast = at(20);
+    expect(slow.slip).toBeGreaterThan(0.65);
+    expect(slow.widest).toBeLessThan(RAPIER_DRIVE.DRIFT_SLIP_RAD + 0.1); // swung out, not past it: no spin-out
+    expect(slow.speed).toBeGreaterThan(9); // the throttle holds its speed, as drive()'s slide does
+    expect(slow.speed).toBeLessThan(10.5);
+    expect(fast.slip).toBeLessThan(0.45);
+    expect(fast.radius).toBeGreaterThan(400 / RAPIER_DRIVE.LAT_MAX_MS2 - 2); // the grip cap's radius at 20 m/s, about 15 m
+    expect(Math.min(slow.up, fast.up)).toBeGreaterThan(0.9); // on its wheels
   });
 
   it("the donut challenge's loan car still spins a donut: its slide opens to about a radian", () => {
@@ -1054,16 +1059,18 @@ describe('rapier drive', () => {
     }
   });
 
-  it('steering in a held slide opens or narrows it, and a countersteer never swings it past straight', () => {
+  it('a held slide stays wide until countersteered, which narrows it, and never swings it past straight', () => {
     const slipOf = (lock: number) => {
-      const { steps } = slide(10, 5, i => (i < 60 ? 1 : lock));
-      return { held: mean(steps.slice(-120).map(s => s.slip)), least: Math.min(...steps.slice(60).map(s => s.slip)) };
+      const { steps } = slide(10, 4, i => (i < 40 ? 1 : lock));
+      return { held: mean(steps.slice(-60).map(s => s.slip)), least: Math.min(...steps.slice(40).map(s => s.slip)) };
     };
     const full = slipOf(1),
       centred = slipOf(0),
+      half = slipOf(-0.5),
       counter = slipOf(-1);
-    expect(centred.held).toBeLessThan(full.held - 0.05);
-    expect(counter.held).toBeLessThan(centred.held - 0.05);
+    expect(Math.abs(centred.held - full.held)).toBeLessThan(0.05); // left alone, the rear stays round: catch it yourself
+    expect(half.held).toBeLessThan(centred.held - 0.15);
+    expect(counter.held).toBeLessThan(half.held - 0.15);
     expect(counter.held).toBeGreaterThan(RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD - 0.07); // held at the least angle it narrows to
     expect(counter.held).toBeLessThan(RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD + 0.07);
     expect(counter.least).toBeGreaterThan(0.1); // still open its own way at every step: never over into the other way
@@ -1139,7 +1146,7 @@ describe('rapier drive', () => {
     expect(countered).toBeLessThan(0.8 * centred); // measured 0.40 s; before, the countersteer was the slower of the two
   });
 
-  it('a donut let go straightens out over a second and a half, not at once, still going forward', () => {
+  it('a wide slide let go straightens out over a second and a half, not at once, still going forward', () => {
     const { rig, c } = slide(10, 4, () => 1);
     let slip = 1,
       turned = 0,
@@ -1268,7 +1275,7 @@ describe('rapier drive', () => {
     const { steps } = slide(20, 3, () => 1);
     expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true);
     expect(steps.slice(30).every(s => s.yaw > 0)).toBe(true);
-    // wider: its turn held to what the assist can pull, 35 / v, about 1.75 rad/s at 20 m/s against 3.4 in a donut
+    // wider: its angle held to what gripping may pull at 20 m/s, about 0.4 rad, which turns it about 1.1 rad/s
     expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.9);
   });
 

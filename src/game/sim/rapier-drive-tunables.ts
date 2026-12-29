@@ -72,15 +72,17 @@ export const RAPIER_DRIVE = {
   // the rear's sideways grip while a slide runs (1 is normal), as drive()'s DRIFT_GRIP is its: 0.25 slid without spinning
   // out at full steer on the old tyres
   DRIFT_REAR_GRIP: 0.25,
-  // the most pull a held slide may add past the tyres (m/s²), to turn its line: the sliding tyres give about 5. It caps
-  // the slide's turn at this / v, which sets how fast it swings out: with DRIFT_SWING and DRIFT_YAW_RESPONSE below, 0.17 s
+  // the most pull a held slide may add past the tyres (m/s²), to turn its line, and the most the line assist adds out of
+  // a slide: the sliding tyres give about 5. It caps the slide's turn at this / v, which sets how fast it swings out: with DRIFT_SWING and DRIFT_YAW_RESPONSE below, 0.17 s
   // to half a radian at 8 m/s, 0.25 s at 12, 0.48 s at 20, where 35 took 0.33, 0.43 and 1.05 s. Players found the old
   // slide's swing too slow (#2861); it was held at 35 so the slide couldn't spin out, which its held angle now prevents
   DRIFT_ASSIST_MS2: 45,
-  // the angle a held slide holds at full lock into it (rad), as grip-first wants it (#2861): a short swing round a tight
-  // corner, about 90°/s of turn, a circle 13 m across at 10 m/s. It used to sit at the slip cap (1) at town speeds and
-  // spin a donut 6 m across at 195°/s. A car type's drift.maxSlipRad takes its place
-  DRIFT_SLIP_RAD: 0.6,
+  // the angle a held slide comes round to unless countersteered (rad), as grip-first wants it (#2861): the rear swings
+  // out and keeps its angle until the player catches it. Never wider than pulls the car round as hard as gripping may
+  // (LAT_MAX_MS2): about 0.8 at 10 m/s on asphalt, 0.4 at 20, less on looser ground. It used to sit at the slip cap (1)
+  // at town speeds and spin a donut 6 m across at 195°/s. A car type's drift.maxSlipRad takes its place. At most 1, the
+  // line's own cap (DRIVING.DRIFT_MAX_SLIP), or the nose chases an angle the line never reaches and spins
+  DRIFT_SLIP_RAD: 0.9,
   // the angle the donut challenge's loan car holds at full lock (rad), in place of DRIFT_SLIP_RAD: a donut's, as wide as
   // the slip cap, so the challenge (lab donuts) still spins round on its car park
   DRIFT_DONUT_SLIP_RAD: 1,
@@ -121,8 +123,10 @@ export const RAPIER_DRIVE = {
   // the most sideways pull the steering assist turns the car by (m/s²), for a car type without its own, as
   // DRIVING.LAT_MAX_MS2 (14) is drive()'s: there the car ran wide of a corner it was steered round. The tyres give about 15.5
   // of it; a full lock held at 50 km/h scrubs speed and keeps tightening the turn. Grip-first (#2861): at 17 the
-  // tightest turn at 72 km/h was 31 m across its radius and a tight village bend couldn't be taken fast; at 26 it is 21 m,
-  // and 12.5 m at 54 km/h, where the wheels' lock (LOCK_FADE_MS) holds it first, so sport tyres help only above that
+  // tightest turn at 72 km/h was 31 m in radius and a tight village bend couldn't be taken fast; at 26 it is 21 m, and
+  // 12.5 m at 54 km/h. There the wheels' lock (LOCK_FADE_MS) allows about 28, so sport tyres' higher cap meets the lock
+  // and helps only above that speed. The tyres hold about 15.5: past it the assist turns the car, which shows no lean
+  // and no squeal, the same share on every ground
   LAT_MAX_MS2: 26,
   // after a slide or a flick, how long the rear takes to grip again (s), as DRIVING.RECOVER_S (0.9) is drive()'s: there a
   // slide let go slid on for most of a second
@@ -265,13 +269,13 @@ export function registerRapierDriveTunables(t: Tunables): void {
   add('drift-slip', 'DRIFT_SLIP_RAD', {
     unit: 'rad',
     min: 0.1,
-    max: 1.2,
-    help: 'the angle a held slide holds at full lock into it; with the wheel centred it holds 0.6 of the way down to drift-min-slip',
+    max: 1,
+    help: 'the angle a held slide comes round to unless countersteered, never wider than pulls as hard as gripping may; a countersteer narrows it to drift-min-slip',
   });
   add('drift-donut-slip', 'DRIFT_DONUT_SLIP_RAD', {
     unit: 'rad',
     min: 0.1,
-    max: 1.2,
+    max: 1,
     help: 'the angle the donut challenge’s loan car holds at full lock, in place of drift-slip',
   });
   add('drift-min-slip', 'DRIFT_MIN_SLIP_RAD', {
