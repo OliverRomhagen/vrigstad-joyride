@@ -332,6 +332,16 @@ test.describe('game (index.html)', () => {
         { timeout: 60000, intervals: [50] },
       )
       .toBe(true);
+    // standing on the top past the head's planks, over the water: the bed 1.2 m under the level, so 4.2 m up from it
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return s.climb === null && s.y === s.floor && s.floor > 4;
+        },
+        { timeout: 60000, intervals: [50] },
+      )
+      .toBe(true);
     await expect
       .poll(
         async () => {
