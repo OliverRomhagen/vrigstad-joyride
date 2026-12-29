@@ -15,7 +15,16 @@ import type { Emoting } from './emotes';
 import { type Health, HP_MAX, wrecked } from './health';
 import { INTERACTION_REFUSAL, Interactions } from './interactions';
 import { type Places, WAKE_SPOT } from './places';
-import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
+import {
+  carInReach,
+  HOME,
+  type PlayerState,
+  type StepDecks,
+  standAt,
+  stepOut,
+  tooFastToGetOut,
+  tooFastToTake,
+} from './player';
 import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
@@ -49,6 +58,7 @@ export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   showPlayer(shown: boolean): void; // the player's mesh: hidden while you drive
   collide(o: Point, r: number): unknown;
   inWater(x: number, z: number): boolean;
+  decks?: StepDecks; // the jetties, which getting out of a car minds
   placeCar(c: Car): void;
   rnd(): number;
   pick<T>(a: readonly T[]): T;
@@ -196,8 +206,8 @@ export class Actions {
   };
   // out of the car you drive and onto your feet beside it, looking where you looked
   getOut = () => {
-    const { game, view, player, collide, inWater } = this.g;
-    stepOut(player, game.pcar!, collide, inWater);
+    const { game, view, player, collide, inWater, decks } = this.g;
+    stepOut(player, game.pcar!, collide, inWater, decks);
     // only here, where you step out yourself: a car you were busted or knocked out in stays behind, and goes with the rest
     game.lastCar = game.pcar;
     this.leaveCar();
