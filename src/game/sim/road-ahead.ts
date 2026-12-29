@@ -96,8 +96,7 @@ export function roadAhead(
   if (to < 0) return 0;
   const roads = roadsAt(g);
   junctionsAlong.length = 0;
-  if (roads[from] >= JUNCTION_ROADS && Math.hypot(px - g.pos[from][0], pz - g.pos[from][1]) < ON_NODE_M)
-    junctionsAlong.push(0);
+  if (roads[from] >= JUNCTION_ROADS) junctionsAlong.push(-Math.hypot(px - g.pos[from][0], pz - g.pos[from][1]));
   let along = 0,
     next = stepM, // alongM of the next spot to write
     n = 0;
