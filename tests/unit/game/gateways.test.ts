@@ -3,7 +3,18 @@ import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
-import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+import { HOME } from '#game/player';
+import {
+  arenaSite,
+  GatewayId,
+  type GatewaySite,
+  gatewayMark,
+  gilletNoticeSite,
+  hagabananSite,
+  rcStandSite,
+  spotBeside,
+} from '#game/sim/gateways';
+import { NoteId } from '#game/sim/notes';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 });
@@ -50,6 +61,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
         menus.push({ title, items, pick, note: note ?? null });
       },
       toast: vi.fn(),
+      readNote: vi.fn(() => true),
       standAt: vi.fn((x: number, z: number) => {
         player.x = x;
         player.z = z;
@@ -270,5 +282,105 @@ describe('a lab gateway', () => {
     store.set(SEEN_KEY, '{oops');
     gateways.press();
     expect(menus).toHaveLength(1);
+  });
+});
+
+describe("Gunnar's notice", () => {
+  it('is nailed to the side of its tree towards where you start, facing there', () => {
+    const trunk = { x: -15, z: 25, rM: 0.4 };
+    const s = gilletNoticeSite(trunk);
+    expect(s.onTree).toBe(true);
+    expect(Math.hypot(s.x - trunk.x, s.z - trunk.z)).toBeCloseTo(0.4);
+    const toHome = Math.atan2(HOME.x - trunk.x, -(HOME.z - trunk.z));
+    expect(s.h).toBeCloseTo(toHome);
+    expect(Math.hypot(HOME.x - s.x, HOME.z - s.z)).toBeLessThan(Math.hypot(HOME.x - trunk.x, HOME.z - trunk.z));
+  });
+
+  it('stands on its own post with no tree', () => {
+    expect(gilletNoticeSite(null).onTree).toBeUndefined();
+  });
+});
+
+describe('a gateway with a note pinned up', () => {
+  it('offers to read the note, and E opens it with the way in as its button', () => {
+    const notice = gilletNoticeSite(null);
+    const { gateways, deps, player, commands, ran } = setUp({ sites: [notice] });
+    commands.register('arena', {
+      help: 'a stand-in',
+      run: a => {
+        ran.push('arena ' + a.join(' '));
+        return 'ok';
+      },
+    });
+    player.x = notice.x;
+    player.z = notice.z;
+    expect(gateways.offer).toMatchObject({ label: "Read the guild's notice", mark: 'gateway:gillet-notice' });
+    expect(gateways.press()).toBe(true);
+    expect(gateways.on).toBeNull(); // only read, so far
+    const [note, action] = vi.mocked(deps.readNote).mock.calls[0]!;
+    expect(note.id).toBe(NoteId.GILLET);
+    expect(action.label).toBe("Go to the guild's arena");
+    action.run();
+    expect(ran).toEqual(['macro arena', 'arena setup']);
+    expect(gateways.on).toBe('gillet-notice');
+  });
+});
+
+describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
+  const arena = arenaSite(),
+    notice = gilletNoticeSite(null),
+    hostIn = (s: GatewaySite) => s.gateway.id !== GatewayId.ARENA;
+
+  it('offers nothing at his spot, and its ring goes, while his notice still leads to the arena', () => {
+    const { gateways, player } = setUp({ sites: [arena, notice], hostIn });
+    player.x = arena.x;
+    player.z = arena.z;
+    expect(gateways.near()).toBeNull();
+    expect(gateways.offer).toBeNull();
+    expect(gateways.press()).toBe(false); // E does what else is there
+    expect(gateways.markShown(gatewayMark(arena))).toBe(false);
+    player.x = notice.x;
+    player.z = notice.z;
+    expect(gateways.near()).toBe(notice);
+    expect(gateways.markShown(gatewayMark(notice))).toBe(true);
+    expect(gateways.markShown('kiosk')).toBe(true); // not a gateway's
+  });
+
+  it('offers his way in again once he is back', () => {
+    let back = false;
+    const { gateways, player } = setUp({ sites: [arena, notice], hostIn: s => back || hostIn(s) });
+    player.x = arena.x;
+    player.z = arena.z;
+    expect(gateways.near()).toBeNull();
+    back = true;
+    expect(gateways.near()).toBe(arena);
+    expect(gateways.markShown(gatewayMark(arena))).toBe(true);
+  });
+
+  it('has nobody see you off, or laugh when you are caught, once he has gone home while you were in the arena', () => {
+    let back = true;
+    const { gateways, deps, player, commands } = setUp({ sites: [arena, notice], hostIn: s => back || hostIn(s) });
+    commands.register('arena', { help: 'a stand-in', run: () => 'ok' });
+    player.x = arena.x;
+    player.z = arena.z;
+    gateways.press();
+    back = false; // closing time while you play
+    gateways.leave();
+    expect(vi.mocked(deps.toast).mock.lastCall![0]).toBe("You've left the arena. Gunnar is off duty.");
+    back = true;
+    gateways.press();
+    back = false;
+    gateways.end(true);
+    expect(vi.mocked(deps.toast).mock.lastCall![0]).toBe("You're out of the arena.");
+  });
+
+  it('has him see you off while he is at his post', () => {
+    const { gateways, deps, player, commands } = setUp({ sites: [arena, notice], hostIn: () => true });
+    commands.register('arena', { help: 'a stand-in', run: () => 'ok' });
+    player.x = arena.x;
+    player.z = arena.z;
+    gateways.press();
+    gateways.leave();
+    expect(vi.mocked(deps.toast).mock.lastCall![0]).toMatch(/^Gunnar: /);
   });
 });

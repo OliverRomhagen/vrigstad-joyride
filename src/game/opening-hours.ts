@@ -15,6 +15,13 @@ export interface OpeningHours {
 /** When Skroten is open. */
 export const SKROTEN_HOURS: OpeningHours = { opensH: 8, closesH: 17 };
 
+/**
+ * When Galne Gunnar keeps the range's pavilion, as the arena's gateway (gillet-host.ts): the guild's day. He shuts it at
+ * 18:00, an hour before the kiosk's night side opens, so on a summer evening you see him walk home to the club's cottage
+ * in daylight.
+ */
+export const GILLET_HOURS: OpeningHours = { opensH: 8, closesH: 18 };
+
 /** When the kiosk is open on its day side: from dawn until the keeper rolls the shutter down at 17:00. */
 export const KIOSK_HOURS: OpeningHours = { opensH: DAWN_H, closesH: 17 };
 
