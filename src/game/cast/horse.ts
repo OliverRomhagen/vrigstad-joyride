@@ -4,7 +4,7 @@
 // (yard-dog.ts): its body, its neck and head on a pivot at the shoulder so it can graze and nod, its tail on a pivot
 // that swishes, and four legs on their hips. Plain data: render/horse-meshes.ts draws it. Metres, hooves at y = 0, the
 // nose along −z as the dog's.
-import type { BoxPart } from '#game/box-part';
+import { type BoxPart, TaperTo } from '#game/box-part';
 import { HorseCoat } from '#game/sim/horses';
 import { mirrored } from './body';
 
@@ -13,15 +13,17 @@ interface CoatColours {
   coat: string;
   mane: string;
   legs: string;
+  /** the muzzle, darker than the coat, as the moose's nose */
+  muzzle: string;
 }
 
 const COATS: Record<HorseCoat, CoatColours> = {
   // a chestnut with a flaxen mane and tail, as so many Nordsvenskar are
-  [HorseCoat.FUX]: { coat: '#a4582e', mane: '#e2cf9c', legs: '#a4582e' },
+  [HorseCoat.FUX]: { coat: '#a4582e', mane: '#e2cf9c', legs: '#a4582e', muzzle: '#6b3a22' },
   // a bay: brown, with black mane, tail and lower legs
-  [HorseCoat.BRUN]: { coat: '#71472b', mane: '#2e2723', legs: '#2e2723' },
+  [HorseCoat.BRUN]: { coat: '#71472b', mane: '#2e2723', legs: '#2e2723', muzzle: '#2e2723' },
   // a black, kept off the ink's black so its shape still reads (as the cast's refined() keeps a colour)
-  [HorseCoat.SVART]: { coat: '#3b3531', mane: '#2a2522', legs: '#3b3531' },
+  [HorseCoat.SVART]: { coat: '#3b3531', mane: '#2a2522', legs: '#3b3531', muzzle: '#2a2522' },
 };
 const TWINE = '#e8762b', // the halter: orange baler twine, as on every Småland farm
   HOOF = '#4a4038',
@@ -47,25 +49,47 @@ export function horseBodyParts(c: HorseCoat): BoxPart[] {
   ];
 }
 
-/** The neck and head, measured from HORSE_NECK_AT: they turn together, down to graze and up to look at you. */
+/**
+ * The neck and head, measured from HORSE_NECK_AT: they turn together, down to graze and up to look at you. The neck rises
+ * forward about 40° and the head hangs from the poll about 23° below level, so one pivot gives a head near vertical at the
+ * grass and near level when it watches you. The slants are boxes sheared by their taper, still 12 triangles each.
+ */
 export function horseNeckParts(c: HorseCoat): BoxPart[] {
-  const { coat, mane } = COATS[c];
+  const { coat, mane, muzzle } = COATS[c];
+  const up = (tip: readonly [number, number], lean: readonly [number, number, number]) => ({
+    to: TaperTo.UP,
+    tip,
+    lean,
+  });
   const parts: BoxPart[] = [
-    [0.34, 0.46, 0.44, 0, 0.18, -0.1, coat], // the neck's heavy base
-    [0.28, 0.42, 0.36, 0, 0.5, -0.3, coat], // and its top, forward
-    [0.08, 0.6, 0.09, 0, 0.42, -0.06, mane], // the mane along the crest
-    [0.25, 0.27, 0.5, 0, 0.66, -0.62, coat], // the head
-    [0.21, 0.22, 0.22, 0, 0.6, -0.95, coat], // the muzzle
-    [0.19, 0.06, 0.06, 0, 0.53, -1.04, MUZZLE_DARK], // the nostrils' dark
-    ...mirrored([0.06, 0.15, 0.06, 0.08, 0.87, -0.46, coat]), // ears, up
-    [0.12, 0.04, 0.16, 0, 0.815, -0.52, mane], // the forelock, lying on the forehead
-    ...mirrored([0.02, 0.05, 0.06, 0.13, 0.7, -0.66, EYE]),
-    // the halter: a noseband round the muzzle, a strap up each cheek and one behind the ears
-    [0.23, 0.05, 0.24, 0, 0.63, -0.93, TWINE],
-    ...mirrored([0.02, 0.27, 0.03, 0.13, 0.66, -0.62, TWINE]),
-    [0.27, 0.03, 0.04, 0, 0.79, -0.4, TWINE],
+    // the neck: deep where it leaves the chest, rising forward to a thin throatlatch
+    [0.38, 0.65, 0.56, 0, 0.275, 0.06, coat, up([0.684, 0.5], [0, 0, -0.65])],
+    // the thick mane, from the withers up the crest to the poll, filling the dip in front of the withers
+    [0.1, 0.32, 0.23, 0, 0.52, -0.055, mane, up([0.9, 0.61], [0, 0, -0.435])],
+    // the head, long and heavy: deep at the cheek, narrowing and dropping towards the nose
+    [0.3, 0.34, 0.6, 0, 0.59, -0.76, coat, { to: TaperTo.Z_MINUS, tip: [0.72, 0.6], lean: [0, -0.25, 0] }],
+    [0.24, 0.24, 0.14, 0, 0.35, -1.04, muzzle], // the square, soft muzzle, darker
+    [0.18, 0.05, 0.02, 0, 0.4, -1.115, MUZZLE_DARK], // the nostrils
+    ...mirrored([0.08, 0.2, 0.08, 0.085, 0.8, -0.55, coat, up([0.6, 0.5], [0.02, 0, -0.03])]), // ears, on the poll
+    [0.13, 0.12, 0.12, 0, 0.66, -0.65, mane, up([0.7, 0.6], [0, 0, -0.06])], // the forelock, a tuft between the ears
+    ...mirrored([0.02, 0.06, 0.07, 0.136, 0.58, -0.74, EYE]),
+    // the halter: a noseband round the head, a strap up each cheek behind the eye, one over the poll behind the ears
+    [0.255, 0.28, 0.05, 0, 0.42, -0.88, TWINE],
+    ...mirrored([0.02, 0.49, 0.035, 0.128, 0.545, -0.86, TWINE, up([1, 1], [0.024, 0, 0.34])]),
+    [0.31, 0.06, 0.045, 0, 0.76, -0.49, TWINE],
   ];
-  if (c === HorseCoat.FUX) parts.push([0.07, 0.01, 0.4, 0, 0.7955, -0.7, BLAZE]); // the blaze, on the face's front
+  // the blaze, down the face from the forelock to the noseband
+  if (c === HorseCoat.FUX)
+    parts.push([
+      0.07,
+      0.02,
+      0.155,
+      0,
+      0.64,
+      -0.7775,
+      BLAZE,
+      { to: TaperTo.Z_MINUS, tip: [1, 1], lean: [0, -0.082, 0] },
+    ]);
   return parts;
 }
 

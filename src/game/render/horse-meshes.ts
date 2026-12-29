@@ -32,11 +32,11 @@ const SPEED_EASE = 4, // its legs catch up with its speed at this rate (per s): 
 // the neck's pitch at the shoulder for each state (rad, + lifts the head): grazing it reaches the grass, dozing it hangs
 // half way, walking it is carried low and forward, and at the fence it is up, looking at you
 const NECK_RAD: Record<HorseState, number> = {
-  [HorseState.GRAZE]: -1.3,
-  [HorseState.DOZE]: -0.5,
+  [HorseState.GRAZE]: -1.35,
+  [HorseState.DOZE]: -0.4,
   [HorseState.WALK]: -0.15,
   [HorseState.COME]: -0.05,
-  [HorseState.WATCH]: 0.12,
+  [HorseState.WATCH]: 0.2,
 };
 const NECK_EASE = 1.8, // the neck moves to its pitch at this rate (per s)
   GRAZE_SWAY_RAD = 0.12, // grazing, it moves its head from tuft to tuft, this far either side
