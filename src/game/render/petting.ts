@@ -49,7 +49,7 @@ export interface PetDrawn {
   hand: THREE.Vector3;
   /** both arms round the hugged cat, 0 to 1 */
   cradle: number;
-  /** a treat in your hand, held out before the beat */
+  /** a treat in your hand, held out under its nose until you reach for it */
   treat: boolean;
   /** your hand snatched back from a swipe, 0 to 1 */
   snatched: number;
@@ -93,7 +93,7 @@ export function petDrawn(p: Petting, size: number, groundY: number, out: PetDraw
   out.crouch = PET_CROUCH * ramp(since, 0, CROUCH_IN_S);
   out.cradle = 0;
   out.snatched = 0;
-  out.treat = p.treat && s < 0 && p.came;
+  out.treat = p.treat && p.came && s < -PET_REACH_S; // held out under its nose, then put away as you reach for it
   switch (move) {
     case PetMove.STROKE: {
       if (s > 0) {
@@ -151,9 +151,15 @@ export function petDrawn(p: Petting, size: number, groundY: number, out: PetDraw
       break;
     }
   }
-  if (out.treat) {
-    point = OVER_HEAD; // held out under its nose: over its head, a little in front
-    lift = -0.06;
+  if (p.treat && p.came && s < 0) {
+    // held out under its nose (over its head, a little in front), then moved over the reach to where the pet lands
+    const k = reachIn;
+    point = at(
+      OVER_HEAD[0] + (point[0] - OVER_HEAD[0]) * k,
+      OVER_HEAD[1] + (point[1] - OVER_HEAD[1]) * k,
+      OVER_HEAD[2] + (point[2] - OVER_HEAD[2]) * k,
+    );
+    lift = -0.06 * (1 - k);
     reach = ramp(p.t, 0, 0.3);
   }
   // the point on the cat where it stood once it came, turned as it faces (its +z points back, as its mesh's)
