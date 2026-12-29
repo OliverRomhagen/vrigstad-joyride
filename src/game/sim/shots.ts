@@ -75,6 +75,26 @@ function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunS
 }
 
 /**
+ * How big each gun's shot in flight is drawn, as the real gun's calibre (mm across): the paint gun's .68 paintball, a
+ * pea for the pea shooters, and the bore of the gun each is modelled on (the Kpisten's m/45 9 mm, the Ak 5's 5.56 for
+ * Repan, a 9.3×62 moose rifle, a minigun's 7.62, 00 buckshot, an air rifle's 4.5). Only its look: what it hits and how
+ * hard is its blot's (splatM, its push) and, on a Halmgubbe, its gun's (sim/fighter.ts FIGHTER_HP_BY_WEAPON). A gun
+ * not here, the thrown ones and the toys' shots, keeps the size its blot gives it (shotM)
+ */
+export const CALIBRE_MM_BY_WEAPON: Partial<Record<WeaponId, number>> = {
+  [WeaponId.ARTPUFFRA]: 8,
+  [WeaponId.GULDARTPUFFRA]: 8,
+  [WeaponId.PICKADOLL]: 17.3,
+  [WeaponId.KPISTEN]: 9,
+  [WeaponId.REPAN]: 5.56,
+  [WeaponId.HAGELBOSSA]: 8.4,
+  [WeaponId.LUFTGEVAR]: 4.5,
+  [WeaponId.ALGSTUDSARE]: 9.3,
+  [WeaponId.TYSTA_TORA]: 9.3,
+  [WeaponId.MINIGUN]: 7.62,
+};
+
+/**
  * The pistol ladder from #17, a scatter gun, the village-built bazooka, a minigun, a legendary, a pistol that fires as
  * fast as a real one, two rifles with a scope and two throwables. The guns with a build (GUN_BUILDS) take their numbers
  * from its parts.
@@ -380,13 +400,140 @@ export interface Shot {
   burnS?: number; // s it flies on its motor without falling, from when it left: an RC toy's missile
 }
 
+/**
+ * Someone lying on the ground (knocked over, utslagen), as a shot meets them: a round body `radiusM` thick from their
+ * head at (headX, headZ) to their feet at (feetX, feetZ), its middle `y` up (world m). `person` is their index in
+ * ShotWorld.people.
+ */
+export interface LyingBody {
+  person: number;
+  headX: number;
+  headZ: number;
+  feetX: number;
+  feetZ: number;
+  y: number;
+  radiusM: number;
+}
+
+const _toLying = { t: 0, u: 0 };
+
+/**
+ * Where along the line from (x0, y0, z0) to (x1, y1, z1), as a share of it and no further than `maxT`, it first comes
+ * within a lying body: written to `out` as a hit on that person, its normal from the body's middle line out to the
+ * point, and the share returned; null when it meets none of them first.
+ */
+function lyingHit(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+  lying: readonly LyingBody[],
+  maxT: number,
+  out: ShotHit,
+): number | null {
+  let best = -1,
+    bestT = maxT;
+  for (let i = 0; i < lying.length; i++) {
+    const b = lying[i],
+      d = closestOnSegments(x0, y0, z0, x1, y1, z1, b.headX, b.y, b.headZ, b.feetX, b.y, b.feetZ, _toLying);
+    if (d <= b.radiusM && _toLying.t <= bestT) {
+      best = i;
+      bestT = _toLying.t;
+    }
+  }
+  if (best < 0) return null;
+  const b = lying[best];
+  closestOnSegments(x0, y0, z0, x1, y1, z1, b.headX, b.y, b.headZ, b.feetX, b.y, b.feetZ, _toLying);
+  const { t, u } = _toLying,
+    px = x0 + (x1 - x0) * t,
+    py = y0 + (y1 - y0) * t,
+    pz = z0 + (z1 - z0) * t,
+    nx = px - (b.headX + (b.feetX - b.headX) * u),
+    ny = py - b.y,
+    nz = pz - (b.headZ + (b.feetZ - b.headZ) * u),
+    len = Math.hypot(nx, ny, nz) || 1,
+    flat = Math.hypot(x1 - x0, z1 - z0);
+  out.x = px;
+  out.y = py;
+  out.z = pz;
+  out.dx = flat > 1e-6 ? (x1 - x0) / flat : 0;
+  out.dz = flat > 1e-6 ? (z1 - z0) / flat : -1;
+  surface(out, HitKind.PERSON, b.person, nx / len, ny / len, nz / len);
+  return t;
+}
+
+/**
+ * How near the segments P0–P1 and Q0–Q1 come (m), with where along each, as shares, in `out` (t on P, u on Q): the
+ * usual closest points of two segments, clamped to their ends.
+ */
+function closestOnSegments(
+  px0: number,
+  py0: number,
+  pz0: number,
+  px1: number,
+  py1: number,
+  pz1: number,
+  qx0: number,
+  qy0: number,
+  qz0: number,
+  qx1: number,
+  qy1: number,
+  qz1: number,
+  out: { t: number; u: number },
+): number {
+  const dx = px1 - px0,
+    dy = py1 - py0,
+    dz = pz1 - pz0,
+    ex = qx1 - qx0,
+    ey = qy1 - qy0,
+    ez = qz1 - qz0,
+    rx = px0 - qx0,
+    ry = py0 - qy0,
+    rz = pz0 - qz0,
+    a = dx * dx + dy * dy + dz * dz,
+    e = ex * ex + ey * ey + ez * ez,
+    f = ex * rx + ey * ry + ez * rz;
+  let t = 0,
+    u = 0;
+  if (a <= 1e-12) u = e > 1e-12 ? clamp01(f / e) : 0;
+  else {
+    const c = dx * rx + dy * ry + dz * rz;
+    if (e <= 1e-12) t = clamp01(-c / a);
+    else {
+      const b = dx * ex + dy * ey + dz * ez,
+        den = a * e - b * b;
+      t = den > 1e-12 ? clamp01((b * f - c * e) / den) : 0;
+      u = (b * t + f) / e;
+      if (u < 0) {
+        u = 0;
+        t = clamp01(-c / a);
+      } else if (u > 1) {
+        u = 1;
+        t = clamp01((b - c) / a);
+      }
+    }
+  }
+  out.t = t;
+  out.u = u;
+  return Math.hypot(rx + dx * t - ex * u, ry + dy * t - ey * u, rz + dz * t - ez * u);
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 /** What a shot can hit. */
 export interface ShotWorld {
   groundAt(x: number, z: number): number;
   /** pushes the circle `o` (radius r, m) out of any house it overlaps, true on contact: BuildingIndex.collide */
   collide(o: { x: number; z: number }, r: number): boolean;
-  /** who stands in the way: `scale` is their size, 1 for the standard person; `down` ones lie on the ground and aren't hit */
+  /**
+   * who stands in the way: `scale` is their size, 1 for the standard person; `down` ones lie on the ground, and are hit
+   * only as `lying` has them
+   */
   people: readonly { x: number; z: number; scale: number; down?: boolean }[];
+  /** those of `people` lying on the ground, as their bodies lie: a shot or the line of sight meets them there */
+  lying?: readonly LyingBody[];
   cars: readonly CarBody[];
   /** the car in `cars` whose body is passed through: the one a shot left, which stepShot keeps only until it first bounces; null for none */
   passCar?: CarBody | null;
@@ -619,6 +766,19 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
       surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
       out.fliesOn = false;
       return ShotStep.HIT;
+    }
+    // someone lying on the ground, nearer along the step than what it met
+    if (world.lying?.length) {
+      const len = Math.hypot(s.x - x0, s.y - y0, s.z - z0),
+        hitT = !hit ? 1 : len > 1e-6 ? Math.hypot(hit.x - x0, hit.y - y0, hit.z - z0) / len : 0;
+      // out may hold the cast's hit, but its share is read: written over only when the body is nearer
+      if (lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null) {
+        s.x = out.x;
+        s.y = out.y;
+        s.z = out.z;
+        out.fliesOn = false; // a paintball bursts on a body
+        return ShotStep.HIT;
+      }
     }
     if (hit) {
       hit.fliesOn = bounce(s, hit);
@@ -1054,6 +1214,7 @@ export function sight(
       SIGHT_DRAWN_GROUND_STEP_M,
       0, // a line hundreds of metres long can pass over a rise between its ends
     );
+    if (sightLying(x, y, z, dx, dy, dz, fromM, toM, world, met !== null, out)) return true;
     if (met) return true;
     return miss(x, y, z, dx, dy, dz, toM, out);
   }
@@ -1075,9 +1236,45 @@ export function sight(
     s.x = x + dx * d;
     s.y = y + dy * d;
     s.z = z + dz * d;
-    if (hitAt(s, world, out, _nearPeople, _nearCars)) return true;
+    if (hitAt(s, world, out, _nearPeople, _nearCars)) {
+      sightLying(x, y, z, dx, dy, dz, fromM, toM, world, true, out);
+      return true;
+    }
   }
+  if (sightLying(x, y, z, dx, dy, dz, fromM, toM, world, false, out)) return true;
   return miss(x, y, z, dx, dy, dz, toM, out);
+}
+
+// the line of sight from `fromM` to `toM` along (dx, dy, dz) meets someone lying on the ground before what `out` holds
+// (`met`: it holds something, else nothing): written over it, and true
+function sightLying(
+  x: number,
+  y: number,
+  z: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  fromM: number,
+  toM: number,
+  world: ShotWorld,
+  met: boolean,
+  out: ShotHit,
+): boolean {
+  if (!world.lying?.length || toM <= fromM) return false;
+  const maxT = met ? (Math.hypot(out.x - x, out.y - y, out.z - z) - fromM) / (toM - fromM) : 1;
+  return (
+    lyingHit(
+      x + dx * fromM,
+      y + dy * fromM,
+      z + dz * fromM,
+      x + dx * toM,
+      y + dy * toM,
+      z + dz * toM,
+      world.lying,
+      maxT,
+      out,
+    ) !== null
+  );
 }
 
 // the line of sight met nothing: `out` is its far end

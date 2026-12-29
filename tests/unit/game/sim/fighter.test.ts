@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   damageFighter,
   FIGHTER,
+  fighterHpLossOf,
   hpLossOf,
   isUtslagen,
   letGetUp,
@@ -35,8 +36,18 @@ describe('fighter', () => {
   it('takes health by the push a hit carries, more on the head', () => {
     expect(hpLossOf(40)).toBe(10); // the Pickadoll's gegga
     expect(hpLossOf(200)).toBe(50); // the Älgstudsare
-    expect(hpLossOf(40, true)).toBe(15);
+    expect(hpLossOf(40, true)).toBe(20); // a headshot twice a body hit
     expect(hpLossOf(-5)).toBe(0);
+  });
+
+  it('takes a gun’s own health per hit, whatever its push, so a shooter’s counts down a Halmgubbe', () => {
+    const downIn = (weapon: string, isHead: boolean) => Math.ceil(100 / fighterHpLossOf(weapon, 1, 1, isHead));
+    expect([downIn('kpisten', false), downIn('kpisten', true)]).toEqual([4, 2]); // was 17 and 11, by its push
+    expect([downIn('pickadoll', false), downIn('pickadoll', true)]).toEqual([5, 3]);
+    expect([downIn('algstudsare', false), downIn('algstudsare', true)]).toEqual([2, 1]);
+    expect(Math.ceil(150 / fighterHpLossOf('algstudsare', 1, 1, true))).toBe(1); // still one on Hard
+    expect(fighterHpLossOf('kpisten', 24.5, 0.5)).toBe(12.5); // a shard's share, or a shot sized down, takes its part
+    expect(fighterHpLossOf('granat', 40, 1)).toBe(hpLossOf(40)); // a gun not in the table: by its push
   });
 
   it('flinches at a hit that leaves health, and is floored by the one that takes the last of it', () => {

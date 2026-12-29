@@ -72,6 +72,19 @@ export class RagdollMeshes {
     for (const d of drawn) this.sync(d);
   }
 
+  /**
+   * The box of someone lying down that is nearest (x, y, z): their head's or their body's, for a shot's paint to stick
+   * to; null while they aren't drawn lying (their standing mesh is hidden then, so paint on it wouldn't show)
+   */
+  partNear(n: Npc, x: number, y: number, z: number): THREE.Object3D | null {
+    for (const d of this.drawn)
+      if (d.body.npc === n)
+        return d.head.position.distanceToSquared(_a.set(x, y, z)) < d.torso.position.distanceToSquared(_a)
+          ? d.head
+          : d.torso;
+    return null;
+  }
+
   private isDrawn(body: KnockedDown): boolean {
     for (const d of this.drawn) if (d.body === body) return true;
     return false;

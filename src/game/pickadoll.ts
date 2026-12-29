@@ -44,7 +44,7 @@ import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx } from './render/shot-fx';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
-import { damageFighter, FIGHTER, hpLossOf } from './sim/fighter';
+import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
 import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
 import {
   blastShake,
@@ -77,7 +77,7 @@ import {
 } from './sim/loadout';
 import { LockKind, type LockTarget } from './sim/lock-mark';
 import type { PhysicsWorld, StandingTarget } from './sim/physics-world';
-import { HIT_MIN_MS } from './sim/ragdoll';
+import { HEAD, HIT_MIN_MS, L_FOOT, R_FOOT } from './sim/ragdoll';
 import {
   type AimTurn,
   clearRecoil,
@@ -98,6 +98,7 @@ import {
   assistTarget,
   BURST_GAP_S,
   blastPush,
+  CALIBRE_MM_BY_WEAPON,
   firesShot,
   fitWeapon,
   flightPath,
@@ -106,6 +107,7 @@ import {
   heardAsShot,
   homingOf,
   knocksDown,
+  type LyingBody,
   muzzleAboveFeetM,
   newHit,
   onHead,
@@ -307,6 +309,8 @@ const SUPPORT_LOW_RAD = 0.1,
  * the barrel and the shot's first stretch is drawn over the gun
  */
 const MUZZLE_AHEAD_M = 0.03;
+/** how thick a body lying on the ground is to a shot, about its middle line from head to feet (m): a person's chest */
+const LYING_RADIUS_M = 0.22;
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
 const FLARE_MARK_S = 0.4; // a bass box's stream ticks a hit at most this often: once a beat of its music's 150 bpm
 const HIT_MARK_S = 0.15; // the crosshair's ticks stay this long after a hit on a person or a car, then fade (the game's page): 0.1 s was missed on one hit far off
@@ -412,7 +416,9 @@ export interface PickadollDeps {
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the weapons pose it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
   cars: readonly RenderedCar[];
-  ragdolls: Pick<Ragdolls, 'push'>;
+  ragdolls: Pick<Ragdolls, 'push'> & { readonly bodies?: Ragdolls['bodies'] };
+  /** the box of someone lying down nearest a point, for a shot's paint to stick to (RagdollMeshes.partNear) */
+  lyingPartNear?(n: Npc, x: number, y: number, z: number): Object3D | null;
   placeCar(c: RenderedCar): void;
   fx: ShotFx;
   rnd: Rnd; // its own stream: the spread and the colours
@@ -541,6 +547,7 @@ export class Pickadoll {
   private headshots = 0; // for the test hook
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
+  private readonly lying: LyingBody[] = []; // those on the ground, as the shots meet them (syncLying)
   private readonly from3: Point3 = { x: 0, y: 0, z: 0 }; // a toy's shot's way this frame, reused
   private readonly to3: Point3 = { x: 0, y: 0, z: 0 };
   private readonly sized: SizedShot = { shotM: 0, splatM: 0, pushNs: 0, damage: 0 }; // what a hit's shot is at its size
@@ -1549,6 +1556,7 @@ export class Pickadoll {
     // crouched, the gun comes down with you, as far as your size takes your body down (loop.ts)
     muzzle.y =
       body.y + (car ? muzzleAboveFeetM(1) : muzzleAboveFeetM(sizeK) - (player.crouched ? CROUCH_DROP_M * sizeK : 0));
+    this.syncLying(); // who lies on the ground, where, for the line of sight and the shots this frame
     // the line of sight through the crosshair as last drawn, with the camera it was drawn with: what you clicked on
     const line = fx.sightLine(this.shownCrossY, this.line),
       pastM = Math.hypot(muzzle.x - line.x, muzzle.y - line.y, muzzle.z - line.z),
@@ -1829,9 +1837,14 @@ export class Pickadoll {
     return test(this.from3, this.to3, AMMOS[s.ammo].id);
   }
 
-  // a toy's smaller shot is drawn no smaller than SHOT_MIN_M, so its stream can be followed; it hits at its own size
-  private readonly radiusOf = (s: FlyingShot) =>
-    Math.max(SHOT_MIN_M, gunAt(s.weapon).shotM * s.sizeK) * (s.scattered ? SCATTERED_SIZE_K : 1);
+  // a gun's shot is drawn at its real calibre (CALIBRE_MM_BY_WEAPON), sized with its shooter; a toy's smaller shot no
+  // smaller than SHOT_MIN_M, so its stream can be followed. Either hits at its own size
+  private readonly radiusOf = (s: FlyingShot) => {
+    const calibreMm = s.fromToy ? undefined : CALIBRE_MM_BY_WEAPON[gunAt(s.weapon).id as WeaponId],
+      radiusM =
+        calibreMm !== undefined ? (calibreMm / 2000) * s.sizeK : Math.max(SHOT_MIN_M, gunAt(s.weapon).shotM * s.sizeK);
+    return radiusM * (s.scattered ? SCATTERED_SIZE_K : 1);
+  };
   // as it is drawn in the air: a tracer's streak thinner (TRACER_SIZE_K), easing back to its full size over the second
   // FP_TRACER_S, as its length eases back to its usual streak, so its thickness doesn't pop. Its impact keeps the size
   // it hits with
@@ -2677,6 +2690,13 @@ export class Pickadoll {
       fx.drawSpikes(this.spikes);
       return;
     }
+    const lyingHit = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null;
+    if (lyingHit?.down) {
+      // someone lying on the ground, out of the fight: the shot's paint on the body where it met it, and nothing else
+      const part = this.g.lyingPartNear?.(lyingHit, hit.x, hit.y, hit.z);
+      if (part && splat?.onPeople) fx.splatOn(part, hit, sized.splatM * splat.sizeK, colour, s.seed);
+      return;
+    }
     const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null,
       car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
       share = shareOf(s),
@@ -2703,6 +2723,7 @@ export class Pickadoll {
         s.seed,
         isHead,
         sized.pushNs, // weighed whole for a stumble, a rain's drops too
+        fighterHpLossOf(weapon.id, knockbackNs, share * s.sizeK ** 3, isHead), // the gun's own, sized as its push is
       );
     else if (car) {
       // the tyre first: a heavy shot's shove moves the car away from where the shot met it
@@ -2805,6 +2826,35 @@ export class Pickadoll {
     return true;
   }
 
+  /**
+   * Those lying on the ground, as the shots meet them (ShotWorld.lying): each knocked-over body from its head to between
+   * its feet, as the physics has it now. Written over in place each frame: no garbage
+   */
+  private syncLying() {
+    const bodies = this.g.ragdolls.bodies,
+      { npcs } = this.g.crowd,
+      { lying } = this;
+    let k = 0;
+    if (bodies)
+      for (const b of bodies) {
+        const person = npcs.indexOf(b.npc);
+        if (person < 0) continue;
+        const p = b.r.pos,
+          l = lying[k] ?? { person: 0, headX: 0, headZ: 0, feetX: 0, feetZ: 0, y: 0, radiusM: 0 };
+        lying[k] = l;
+        l.person = person;
+        l.headX = p[HEAD * 3];
+        l.headZ = p[HEAD * 3 + 2];
+        l.feetX = (p[L_FOOT * 3] + p[R_FOOT * 3]) / 2;
+        l.feetZ = (p[L_FOOT * 3 + 2] + p[R_FOOT * 3 + 2]) / 2;
+        l.y = (p[HEAD * 3 + 1] + (p[L_FOOT * 3 + 1] + p[R_FOOT * 3 + 1]) / 2) / 2;
+        l.radiusM = LYING_RADIUS_M * b.r.scale;
+        k++;
+      }
+    lying.length = k;
+    this.world.lying = k ? lying : undefined;
+  }
+
   // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground
   private hitPerson(
     n: Npc,
@@ -2818,6 +2868,7 @@ export class Pickadoll {
     turn: number,
     isHead = false, // a headshot: more of each effect (HEAD_*_K)
     shotNs = knockbackNs, // the whole shot's push (N·s), before a rain's share: whether a knock stumbles them
+    hpLoss = hpLossOf(knockbackNs, isHead), // what a fighter loses (HP): a blast's by its push
   ) {
     const { fx, crowd, ragdolls } = this.g;
     // a fighter (the arena's Halmgubben) takes the hit as health, by its push, from an ammo that knocks or throws; the hit
@@ -2825,7 +2876,7 @@ export class Pickadoll {
     const isFloored =
       !!n.fighter &&
       !!(effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW)) &&
-      damageFighter(n.fighter, hpLossOf(knockbackNs, isHead));
+      damageFighter(n.fighter, hpLoss);
     if (isFloored) ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
     for (const e of ammo.effects) {
       if (isFloored && e.kind !== EffectKind.SPLAT) continue;
