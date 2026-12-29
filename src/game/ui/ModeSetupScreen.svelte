@@ -6,7 +6,8 @@
 // field (SetupEmphasis) draws it first and big, under its own label, and the rest small together under the setup's
 // compactLabel: side by side on a wide screen, one under the other on a narrow one, where a line of the compact picks
 // goes first and takes you to them. The map and roster go among the compact fields, after the fields they name
-// (mapAfter, rosterAfter), and a card for the hero's pick under it (Lillebror's toy). What is drawn first comes first in the page too, so Tab follows the screen.
+// (mapAfter, rosterAfter), and a card for the hero's pick under it (Lillebror's toy). What is drawn first comes first
+// in the page too, so Tab follows the screen.
 import Check from '@lucide/svelte/icons/check';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { MediaQuery } from 'svelte/reactivity';
