@@ -21,6 +21,9 @@ export function onDonutLot(lot: readonly number[], x: number, z: number) {
   return false;
 }
 
+/** walk this far from the car the raggare lent you and he takes it back (m): far enough to get out and look at it */
+export const DONUT_LOAN_M = 40;
+
 export const DONUT = {
   TURN_POINTS: 100,
   /** turns one way at full points; each after it is worth FADE less, down to FLOOR, so switching pays */
