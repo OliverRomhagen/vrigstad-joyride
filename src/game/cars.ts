@@ -88,7 +88,7 @@ export const DRIVING = {
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
 /** The most sideways pull a car's tyres hold gripping on dry asphalt (m/s²): its type's own, else DRIVING.LAT_MAX_MS2. */
-export function latMaxMs2(c: Car): number {
+function latMaxMs2(c: Car): number {
   return c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2;
 }
 /** the fastest a car goes in water (m/s): it wades */

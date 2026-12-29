@@ -11,7 +11,7 @@
 import type * as RAPIER from '@dimforge/rapier3d-compat';
 import { type ChassisFootprint, type DrivenObstacleDeps, DrivenObstacles } from '#game/sim/driven-obstacles';
 import { STEP_S } from '#game/sim/fixed-step';
-import { approach, limitYawRate, STEERING, yawRate } from '#game/sim/handling';
+import { approach, limitYawRate, lockAngle, yawRate } from '#game/sim/handling';
 import { CHASSIS_GROUPS, type Rapier, type SurfaceKind } from '#game/sim/physics-world';
 import { CAR_TYRE, MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { SURFACE_MU, tyreForce } from '#game/sim/tyre';
@@ -31,7 +31,6 @@ import {
   type Car,
   DRIVING,
   flatPull,
-  latMaxMs2,
   NO_FLAT,
   RAM_MS,
   REVERSE_TOP_MS,
@@ -75,6 +74,8 @@ const PARKED_RAD_S = 0.05;
 const _edge = { x: 0, z: 0 };
 // below this forward speed, or backing up, the car isn't sliding, as far as the camera is concerned (m/s)
 const SLIP_FROM_MS = 1;
+/** the least steer (of 1) that counts as steering one way: to start a slide, and to countersteer one */
+const STEER_FROM = 0.3;
 // a car read back slower than this isn't slowed by a lower c.v: the share it keeps of next to nothing is noise (m/s)
 const SLOWED_FROM_MS = 0.01;
 
@@ -262,6 +263,7 @@ export class RapierDrive {
   private fresh = true; // placed since remember() last ran: the next remember() starts both poses there
   // drive()'s slide, as it keeps it on the Car: its side (0 when not sliding), its charge, the turbo's time left, the rear's recovery (s)
   private drift = 0;
+  private slideOpened = false; // whether the held slide has opened past DRIFT_CATCH_FROM_RAD: only then can it be caught
   private charge = 0;
   private boost = 0;
   private loose = 0;
@@ -524,16 +526,24 @@ export class RapierDrive {
     if (this.drift) {
       // its speed along the way it goes, as drive()'s: a donut's nose points a radian off it, where the speed along the
       // nose is half
-      const lv = body.linvel(_lv);
-      if (!brake || Math.hypot(lv.x, lv.z) < DRIVING.DRIFT_KEEP_V || c.wet) {
+      const lv = body.linvel(_lv),
+        slideSlip = Math.abs(wrapAngle(c.h - Math.atan2(lv.x, -lv.z)));
+      if (slideSlip > RAPIER_DRIVE.DRIFT_CATCH_FROM_RAD) this.slideOpened = true;
+      // countersteered back to nearly straight, the slide is caught: it ends as letting go of Space ends it. Only once it
+      // has opened, or a slide swung into the other way (Space and right, then left) is caught as it starts
+      const caught =
+        this.slideOpened && steerIn * this.drift < -STEER_FROM && slideSlip < RAPIER_DRIVE.DRIFT_CATCH_SLIP_RAD;
+      if (!brake || caught || Math.hypot(lv.x, lv.z) < DRIVING.DRIFT_KEEP_V || c.wet) {
         const boostS = this.charge > TURBO_AT[1] ? TURBO_S[1] : this.charge > TURBO_AT[0] ? TURBO_S[0] : 0;
-        if (!brake && boostS > 0) this.boost = boostS;
+        if ((!brake || caught) && boostS > 0) this.boost = boostS;
         this.drift = 0;
-        this.loose = DRIVING.RECOVER_S;
+        this.loose = RAPIER_DRIVE.RECOVER_S;
         if (brake) this.brakeSpent = true; // or the car sits still and ignores the throttle
       }
-    } else if (brake && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > 0.3 && !c.wet) {
+    } else if (brake && !this.brakeSpent && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > STEER_FROM && !c.wet) {
+      // not while Space is still held from a slide just ended: a caught slide, countersteered, would start one the other way
       this.drift = Math.sign(steerIn);
+      this.slideOpened = false;
       this.charge = 0;
       // from the turn it has (the body's turn about y is π − h), within what the slide may hold, so a flick's spin
       // carried in doesn't open it past its cap
@@ -553,9 +563,9 @@ export class RapierDrive {
         !this.drift &&
         !c.wet
       ) {
-        this.loose = Math.min(DRIVING.RECOVER_S, this.loose + DRIVING.FLICK_LOOSE);
+        this.loose = Math.min(RAPIER_DRIVE.RECOVER_S, this.loose + RAPIER_DRIVE.FLICK_LOOSE_S);
         const av = body.angvel(_av),
-          spin = RAPIER_DRIVE.FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / DRIVING.RECOVER_S);
+          spin = RAPIER_DRIVE.FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / RAPIER_DRIVE.RECOVER_S);
         _av.y = av.y - d * spin; // the body's turn about y is π − h, so h grows as it falls
         body.setAngvel(_av, true);
       }
@@ -586,7 +596,7 @@ export class RapierDrive {
       rearGrip = this.drift
         ? low
         : this.loose > 0
-          ? Math.max(held, low + (1 - low) * (1 - this.loose / DRIVING.RECOVER_S) ** 2)
+          ? Math.max(held, low + (1 - low) * (1 - this.loose / RAPIER_DRIVE.RECOVER_S) ** 2)
           : 1;
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
@@ -595,7 +605,7 @@ export class RapierDrive {
       ctl.setWheelSuspensionRelaxation(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
       ctl.setWheelMaxSuspensionForce(i, springCap());
     }
-    const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (v / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
+    const s = -lockAngle(v, steer, RAPIER_DRIVE.LOCK_FADE_MS); // the same lock fade as the assist's yawRate(): at speed the front wheels turn less
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
@@ -719,7 +729,7 @@ export class RapierDrive {
 
   /**
    * Out of a held slide, drive()'s handling over the tyres': the nose's turn is pulled toward the one drive() steers (its
-   * yawRate, held to its latMaxMs2 of sideways pull on dry asphalt, less on looser ground and more on grippier tyres), and a slide past RAPIER_DRIVE.LINE_ASSIST_FROM_RAD has its line turned back toward
+   * yawRate, held to RAPIER_DRIVE.LAT_MAX_MS2 (or its type's latMaxMs2) of sideways pull on dry asphalt, less on looser ground and more on grippier tyres), and a slide past RAPIER_DRIVE.LINE_ASSIST_FROM_RAD has its line turned back toward
    * the nose at drive()'s grip, never more than DRIVING.DRIFT_MAX_SLIP open. Right after a slide or a flick both come back
    * as drive()'s rear grip does, over RECOVER_S, so the slide carries on a while. After a hit both are held off and fade
    * back in over ASSIST_AFTER_CRASH_S, so the hit's spin plays out. Backing up, the tyres alone.
@@ -731,15 +741,24 @@ export class RapierDrive {
     const afterHit = Math.min(1, this.sinceHit / Math.max(STEP_S, RAPIER_DRIVE.ASSIST_AFTER_CRASH_S)),
       eased = afterHit * afterHit * (3 - 2 * afterHit);
     if (eased <= 0) return;
-    const back = this.loose > 0 ? (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1,
-      asked = limitYawRate(yawRate(fwd, steer, c.T.handling.wheelbaseM), fwd, latMaxMs2(c) * this.groundGrip),
+    const back = this.loose > 0 ? (1 - this.loose / RAPIER_DRIVE.RECOVER_S) ** 2 : 1,
+      asked = limitYawRate(
+        yawRate(fwd, steer, c.T.handling.wheelbaseM, RAPIER_DRIVE.LOCK_FADE_MS),
+        fwd,
+        (c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) * this.groundGrip,
+      ),
       av = body.angvel(_av),
       now = -av.y, // the body's turn about y is π − h, so h grows as it falls
       // right after a slide or a flick, a turn past what the steering asks dies away at drive()'s SPIN_DECAY, so a flick
       // keeps its swing; one the steering asks for comes back with the rear's grip
       spinning = now * asked < 0 || Math.abs(now) > Math.abs(asked),
+      // but a turn the player steers against is being caught: it is pulled to the steering's at the full rate, or a
+      // countersteer straightened the car slower than letting go of the wheel did
+      countering = now * steer < 0 && Math.abs(steer) > STEER_FROM,
       gain = Math.min(1, RAPIER_DRIVE.STEER_ASSIST * STEP_S),
-      k = eased * (this.loose > 0 ? (spinning ? Math.min(gain, DRIVING.SPIN_DECAY * STEP_S) : gain * back) : gain);
+      k =
+        eased *
+        (this.loose > 0 && !countering ? (spinning ? Math.min(gain, DRIVING.SPIN_DECAY * STEP_S) : gain * back) : gain);
     av.y = -(now + (asked - now) * k);
     body.setAngvel(av, true);
     const sp = Math.hypot(lv.x, lv.z),
@@ -750,7 +769,8 @@ export class RapierDrive {
     if (over <= 0) return;
     const grip =
         // drive()'s grip, its gripping part held to the ground's (which has Hagabanan's dirt and the parts in it)
-        DRIVING.DRIFT_GRIP + Math.max(0, DRIVING.GRIP * this.groundGrip - DRIVING.DRIFT_GRIP) * back,
+        RAPIER_DRIVE.DRIFT_LINE_GRIP +
+        Math.max(0, DRIVING.GRIP * this.groundGrip - RAPIER_DRIVE.DRIFT_LINE_GRIP) * back,
       slip1 = Math.sign(slip0) * Math.min(DRIVING.DRIFT_MAX_SLIP, from + over * (1 - Math.min(1, grip * STEP_S))),
       vh1 = vh + (slip0 - slip1);
     let dx = Math.sin(vh1) * sp - lv.x,
@@ -778,8 +798,11 @@ export class RapierDrive {
     if (v < 0.1) return;
     const d = this.drift,
       most = RAPIER_DRIVE.DRIFT_ASSIST_MS2,
-      // drive()'s drift steer: the nose always swings the slide's way; steering tightens or widens it
-      sd = d * (0.6 + 0.4 * steer * d),
+      // drive()'s drift steer, steering into the slide tightens it; steering against it widens it, and past
+      // DRIFT_COUNTER_STEER 1 turns the nose back toward the line, so the slide closes and can be caught
+      into = steer * d,
+      sd = d * (0.6 + (into >= 0 ? 0.4 : RAPIER_DRIVE.DRIFT_COUNTER_STEER * 0.6) * into),
+      // drive()'s lock fade, not RAPIER_DRIVE.LOCK_FADE_MS: DRIFT_YAW and the donut were tuned on it
       want = yawRate(v, sd, c.T.handling.wheelbaseM) * (c.T.drift?.yaw ?? RAPIER_DRIVE.DRIFT_YAW),
       target = Math.sign(want) * Math.min(Math.abs(want), most / v);
     this.yawCmd += (target - this.yawCmd) * Math.min(1, RAPIER_DRIVE.DRIFT_YAW_RESPONSE * STEP_S);
@@ -792,7 +815,7 @@ export class RapierDrive {
       vh = Math.atan2(lv.x, -lv.z),
       slip0 = wrapAngle(h1 - vh),
       cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
-      slip1 = Math.max(-cap, Math.min(cap, slip0 * (1 - Math.min(1, DRIVING.DRIFT_GRIP * STEP_S))));
+      slip1 = Math.max(-cap, Math.min(cap, slip0 * (1 - Math.min(1, RAPIER_DRIVE.DRIFT_LINE_GRIP * STEP_S))));
     if (Math.abs(slip1) >= Math.abs(slip0)) return;
     const vh1 = h1 - slip1;
     let dx = Math.sin(vh1) * v - lv.x,

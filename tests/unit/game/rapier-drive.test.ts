@@ -179,7 +179,7 @@ describe('rapier drive', () => {
     }
     expect(maxSlip).toBeLessThan(0.2); // grip, not a wild slide
     expect(c.v).toBeGreaterThan(v0); // power changes the line
-    expect(c.h - h0).toBeGreaterThan(0.2); // and it is still turning
+    expect(Math.atan2(Math.sin(c.h - h0), Math.cos(c.h - h0))).toBeGreaterThan(0.2); // and it is still turning
     expect(upright(rig, c)).toBeGreaterThan(0.9);
   });
 
@@ -1007,8 +1007,59 @@ describe('rapier drive', () => {
       counter = yawOf(-1);
     expect(centred / full).toBeGreaterThan(0.5); // drive(): 0.6 of full lock
     expect(centred / full).toBeLessThan(0.75);
-    expect(counter).toBeLessThan(centred);
-    expect(counter).toBeGreaterThan(0); // still the slide's way round, as drive()'s 0.2
+    expect(counter).toBeLessThan(0); // countersteered, the nose turns back toward the line (drive()'s keeps 0.2 of full)
+  });
+
+  it('countersteered with Space held, a slide closes and is caught, turbo and all, and no slide starts the other way', () => {
+    // a second and a half at full lock opens the slide and charges a turbo, then a full countersteer, Space still held
+    const { rig, c } = slide(15, 1.5, () => 1);
+    expect(c.drift).toBe(1);
+    expect(Math.abs(c.slip)).toBeGreaterThan(0.4); // it was sliding
+    let endedAt = -1;
+    for (let i = 0; i < 60 && endedAt < 0; i++) {
+      tick(rig, c, 1, -1, true);
+      rig.drive.readBack();
+      if (c.drift === 0) endedAt = i * STEP_S;
+    }
+    expect(endedAt).toBeGreaterThan(0);
+    expect(endedAt).toBeLessThan(0.7); // measured about 0.5 s; before, the nose kept swinging the slide's way
+    expect(c.v).toBeGreaterThan(DRIVING.DRIFT_KEEP_V); // caught, not run out of speed
+    expect(Math.abs(c.slip)).toBeLessThan(RAPIER_DRIVE.DRIFT_CATCH_SLIP_RAD + 0.05);
+    expect(c.boost).toBeGreaterThan(0); // the charge fires, as letting go of Space fires it
+    for (let i = 0; i < 30; i++) tick(rig, c, 1, -1, true);
+    rig.drive.readBack();
+    expect(c.drift).toBe(0); // Space held on doesn't start a slide the way it is now steered
+    for (let i = 0; i < 5; i++) tick(rig, c, 1, 0, false);
+    for (let i = 0; i < 5; i++) tick(rig, c, 1, -1, true);
+    rig.drive.readBack();
+    expect(c.drift).toBe(-1); // let go and pressed again, it does
+  });
+
+  it('a slide swung into the other way as it starts is not caught, as it has not opened yet', () => {
+    // Space and right for a sixth of a second, then left: the slip is still under the catch angle
+    const { c } = slide(15, 1, i => (i < 10 ? 1 : -1));
+    expect(c.drift).toBe(1);
+  });
+
+  it('let go, a slide straightens sooner countersteered than with the wheel centred', () => {
+    const settle = (lock: number) => {
+      const { rig, c } = slide(15, 1, () => 1);
+      for (let i = 0; i < 120; i++) {
+        const { x, z } = c;
+        tick(rig, c, 0.5, lock, false);
+        rig.drive.readBack();
+        const slip = Math.atan2(
+          Math.sin(c.h - Math.atan2(c.x - x, -(c.z - z))),
+          Math.cos(c.h - Math.atan2(c.x - x, -(c.z - z))),
+        );
+        if (Math.abs(slip) < 0.15) return i * STEP_S;
+      }
+      return Infinity;
+    };
+    const centred = settle(0),
+      countered = settle(-1);
+    expect(centred).toBeLessThan(1); // measured 0.63 s, RAPIER_DRIVE.RECOVER_S 0.55
+    expect(countered).toBeLessThan(0.8 * centred); // measured 0.40 s; before, the countersteer was the slower of the two
   });
 
   it('a donut let go straightens out over a second and a half, not at once, still going forward', () => {
@@ -1044,7 +1095,7 @@ describe('rapier drive', () => {
       rig.drive.readBack();
       yaws.push(Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)) / STEP_S);
     }
-    const asked = yawRate(c.v, 1, c.T.handling.wheelbaseM), // drive()'s turn at full lock
+    const asked = yawRate(c.v, 1, c.T.handling.wheelbaseM, RAPIER_DRIVE.LOCK_FADE_MS), // the turn the steering asks at full lock
       steady = yaws.slice(90).reduce((a, b) => a + b, 0) / 30,
       t90 = yaws.findIndex(y => y > 0.9 * asked) * STEP_S;
     expect(t90).toBeGreaterThan(0); // it gets there
@@ -1358,8 +1409,13 @@ describe('rapier drive', () => {
           rig.drive.readBack();
           yaws.push((c.h - h) / STEP_S);
         }
-        const asked = limitYawRate(yawRate(c.v, 1, c.T.handling.wheelbaseM), c.v, DRIVING.LAT_MAX_MS2);
-        return yaws.findIndex(y => y > 0.9 * asked) * STEP_S;
+        const asked = limitYawRate(
+          yawRate(c.v, 1, c.T.handling.wheelbaseM, RAPIER_DRIVE.LOCK_FADE_MS),
+          c.v,
+          RAPIER_DRIVE.LAT_MAX_MS2,
+        );
+        const at = yaws.findIndex(y => y > 0.9 * asked);
+        return at < 0 ? Infinity : at * STEP_S; // the tyres alone may never reach the turn the steering asks
       };
       const back = turnIn(holdS),
         stillHeld = turnIn(100);
