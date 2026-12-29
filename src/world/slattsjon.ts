@@ -127,6 +127,7 @@ export const ROCK = {
 
 /** The rock's top at (x, z) with the ground as `groundAt` has it, where it stands above that ground; else null. */
 export function rockTopAt(x: number, z: number, groundAt: (x: number, z: number) => number) {
+  if (Math.abs(x - ROCK.x) > 2 || Math.abs(z - ROCK.z) > 2) return null; // the edge never reaches past 1.95 m
   const dx = x - ROCK.x,
     dz = z - ROCK.z,
     a = Math.atan2(dz, dx),

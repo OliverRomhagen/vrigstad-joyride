@@ -1422,7 +1422,7 @@ const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, ite
 // M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
 // the waypoint is set on that map (a tap) and the minimap points to it (src/game/waypoint.ts)
 const waypoint = new Waypoint(BOUNDS);
-const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => { ground.paintBridgeRoads(ctx); ground.paintJetties(ctx, [BATHING_JETTY, DIVING_JETTY]); }, lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
+const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => { ground.paintBridgeRoads(ctx); ground.paintJetties(ctx); }, lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
   places: () => places.list, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);   // an iPad with a keyboard says Macintosh too: Option crouches as well as Z (car-keys.ts)
 const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, altIsOption: isMac, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
@@ -1451,7 +1451,7 @@ const { keys, joy } = input;
 // the getters are read when the HUD uses them, so they can name things that change during play
 // the way along the roads to the waypoint, planned again when it moves off course (src/game/route-guide.ts)
 const routeGuide = new RouteGuide(roads.lines);
-const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintBridgeRoads: ctx => { ground.paintBridgeRoads(ctx); ground.paintJetties(ctx, [BATHING_JETTY, DIVING_JETTY]); }, roads, labels: D.labels, cars, places: places.list,
+const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintBridgeRoads: ctx => { ground.paintBridgeRoads(ctx); ground.paintJetties(ctx); }, roads, labels: D.labels, cars, places: places.list,
   get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint, get inCar() { return game.inCar; }, guide: routeGuide, get paused() { return game.paused; }, get titleCardUp() { return game.titleCardShowT > 0; } });
 // a declaration, not a bound const, so the sections above can pass toast on before the HUD exists
 function toast(msg: string, secs?: number, cls?: string) { hud.toast(msg, secs, cls); }

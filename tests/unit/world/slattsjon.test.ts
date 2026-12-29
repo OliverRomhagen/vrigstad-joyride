@@ -37,6 +37,7 @@ import {
 } from '#world/slattsjon';
 import { STREETSCAPE_OVERRIDES } from '#world/streetscape-overrides';
 import { classifyStreetscape } from '#world/streetscape-rules';
+import { TreeArchetype } from '#world/vegetation';
 import { Water } from '#world/water';
 import { WaterBodies } from '#world/water-shapes';
 import data from '../../../data/vrigstad.json';
@@ -310,13 +311,13 @@ describe("Slättsjön's trees and reeds", () => {
   });
 
   it('sets the oak by the rock and the birches by the bathing jetty and the shed, on dry land, off the decks and the sand', () => {
-    expect(PLANTED.find(t => t.archetype === 'broad')).toMatchObject({ x: OAK.x, z: OAK.z });
+    expect(PLANTED.find(t => t.archetype === TreeArchetype.BROAD)).toMatchObject({ x: OAK.x, z: OAK.z });
     for (const t of PLANTED) {
       expect(water.inWater(t.x, t.z)).toBe(false);
       expect(decks.onDeck(t.x, t.z)).toBe(false);
       expect(pointInPolygon(SAND, t.x, t.z)).toBe(false);
     }
-    const birches = PLANTED.filter(t => t.archetype === 'light');
+    const birches = PLANTED.filter(t => t.archetype === TreeArchetype.LIGHT);
     expect(
       birches.filter(t => Math.hypot(t.x - BATHING_JETTY.x, t.z - BATHING_JETTY.z) < 20).length,
     ).toBeGreaterThanOrEqual(2);
