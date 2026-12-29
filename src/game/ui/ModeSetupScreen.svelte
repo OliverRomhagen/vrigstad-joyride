@@ -134,7 +134,9 @@ function focusFirst(el: HTMLElement) {
   (
     el.querySelector<HTMLElement>('.hero input:checked') ??
     el.querySelector<HTMLElement>('input:checked') ??
-    el.querySelector<HTMLElement>('input')
+    el.querySelector<HTMLElement>('input') ??
+    // a screen with nothing to pick (a round's end): its close, so a stray Space or Enter only closes it
+    el.querySelector<HTMLElement>('.close')
   )?.focus({ preventScroll: true });
 }
 </script>

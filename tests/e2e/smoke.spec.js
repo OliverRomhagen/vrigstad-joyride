@@ -314,6 +314,26 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('throws you off the motocross as a ragdoll when you ride it into a wall (#1447)', async ({ page }) => {
+    // the ride and the throw only: at software WebGL's game time in CI, about 1/15 of real time, the getting up would
+    // take minutes more, so tests/unit/game/thrown-rider.test.ts checks that you get up beside the bike
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // at Torget, facing east at Håll & Stick's front 31 m off, with a motocross parked beside you and you on it
+    await page.goto('/play/?dev&at=0,0,1.833,0.3&clouds=off&sunrays=off&veg=low&cmd=car husqvarna-250cr;enter');
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('crosser');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 90000, intervals: [50] }).toBe(true);
+    await page.keyboard.up('KeyW');
+    const s = await state(page);
+    expect(s.inCar).toBe(false); // off the bike the moment you're thrown
+    expect(s.rider.mode).toBe('off'); // no hop down from the seat: the ragdoll has your body
+    expect(errors).toEqual([]);
+  });
+
   test('has the hedges, fences and walls in place when Start is clicked before the first frame (#1362)', async ({
     page,
   }) => {
@@ -1144,6 +1164,34 @@ test.describe('game (index.html)', () => {
     await setup.locator('button.start').click(); // `.start` alone is the map's start mark too
     await expect.poll(async () => (await state(page)).arena.challenge).not.toBeNull();
     await expect.poll(setupHidden).toBe(true);
+    // the mixed track, in the training room past the village's edge: its Halmgubbar laid, and R with W held takes you
+    // back to Torget and ends it, not to the room's fence
+    for (const line of ['arena off', 'arena stage mixed']) {
+      await page.keyboard.press('Backquote');
+      await page.locator('#devcon input').fill(line);
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    }
+    await expect
+      .poll(
+        async () => (s => ({ on: s.arena.on, isInRoom: s.x > 5000, hasBots: s.arena.bots > 0 }))(await state(page)),
+        {
+          timeout: 30_000,
+        },
+      )
+      .toEqual({ on: true, isInRoom: true, hasBots: true });
+    await keysNow(page, [['keydown', 'KeyW']]);
+    await frames(page, 3);
+    await keysNow(page, [
+      ['keydown', 'KeyR'],
+      ['keyup', 'KeyR'],
+    ]);
+    await frames(page, 5);
+    await keysNow(page, [['keyup', 'KeyW']]);
+    await expect
+      .poll(async () => (s => ({ on: s.arena.on, isHome: s.x < 2000 }))(await state(page)), { timeout: 30_000 })
+      .toEqual({ on: false, isHome: true });
     expect(errors).toEqual([]);
   });
 

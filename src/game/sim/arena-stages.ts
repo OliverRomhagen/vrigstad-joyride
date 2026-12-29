@@ -265,7 +265,7 @@ const MIXED_BOTS: readonly StageBot[] = [
 /** the mixed track's run: its width, its finish gate's line and its sections */
 const MIXED_TRACK: ArenaTrack = {
   label: 'The mixed track',
-  hint: 'Five sections: rushers with shotguns in the alleys, snipers down the long lane, a barn and a ditch.',
+  hint: 'Five sections: rushers with the Kpisten in the alleys, a sniper down the long lane, shotguns in the barn, then a ditch.',
   halfWidth: 7.5,
   finish: 168,
   sections: MIXED_SECTIONS,
