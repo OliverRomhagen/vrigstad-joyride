@@ -94,7 +94,7 @@ export const GATEWAYS: readonly Gateway[] = [
     enter: "Borrow Lillebror's RC toys",
     leave: 'Give the RC toys back',
     lines: 'go rc; rc setup', // behind the plane at the stand, the remote put down, and Lillebror's screen: a toy, its build, and free roam or its challenge
-    leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
+    leaveLines: 'rc back', // the remote put down, every toy home, and Lillebror out on his laps with the car again
     host: GatewayHost.LILLEBROR,
     saysIn: [
       'Lillebror: ”Du får låna dom. Men krascha inte planet, va!”',

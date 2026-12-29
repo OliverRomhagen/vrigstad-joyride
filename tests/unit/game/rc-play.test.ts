@@ -40,6 +40,10 @@ function setUp(started = true) {
     putDown: () => {
       rc.steering = null;
     },
+    giveBack: () => {
+      rc.steering = null;
+      did.push('give back');
+    },
   };
   const commands = new Commands(),
     play = new RcPlay({
@@ -173,6 +177,14 @@ describe('the RC toys: rc play', () => {
     expect(car.label).toBe('RC-bil');
     expect(car.rows.map(r => r.label)).toEqual(['Top speed', 'Pull', 'Weight']);
     expect(car.against).toBeUndefined();
+  });
+
+  it('gives the toys back to Lillebror with rc back, the challenge left too', () => {
+    const t = setUp();
+    t.run('rc play plane standard ' + TORGET_RINGS.id);
+    expect(t.run('rc back')).toMatchObject({ ok: true });
+    expect(t.did.at(-1)).toBe('give back');
+    expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
   });
 
   it('lists your builds with the ready-made ones of the toy they fit', () => {
