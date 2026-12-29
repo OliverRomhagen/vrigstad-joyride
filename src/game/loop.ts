@@ -50,6 +50,7 @@ import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
+import { type Stamina, StaminaEvent, StaminaUse, stepStamina } from './stamina';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -58,6 +59,9 @@ const SIGN_S = 0.25; // the street sign, the prompt and the speed plate redraw t
 const PRUNE_S = 0.5; // the cars left far behind are looked for this often (s): 400 m takes far longer to cover
 const BLINK_S = 0.22; // the police lights change colour this often (s)
 const START_LINE = 'Find a car and press E to take it. Occupied cars always get you a wanted star.';
+// stamina's warnings while you swim (#92): at half, when turning back still takes you to the shore you came from
+const TIRED_LINE = 'Your arms are getting heavy. Turn back now and you’ll make it to the shore.';
+const SPENT_LINE = 'You can hardly keep your head up. Get out of the water!';
 
 /** What the loop steps and reads. The getters are read every frame. */
 export interface GameLoopDeps {
@@ -81,6 +85,8 @@ export interface GameLoopDeps {
   readonly carried?: string | null; // the item you carry on foot (#339), or null
   readonly swing?: Readonly<Swing> | null; // a melee move under way (lab melee, #2185), drawn over an emote and the walk
   health: Health;
+  stamina: Stamina; // how long you can still swim (stamina.ts)
+  drowned(): void; // it ran out (Actions.drowned): Drunknad! and Torget
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
   readonly posing: boolean; // the character builder is open (#18): you stand still to be looked at
@@ -639,6 +645,24 @@ export class GameLoop {
       const air = player.y > player.floor;
       stepEmote(player, dt, player.speed > 0 || air || wetNow || down || game.titleCardT > 0 || !!places.inside);
     }
+    // stamina (#92): it runs down while you swim and fills up out of deep water; at its end you drown. It holds while
+    // something else has the game, and once a title card is up: whatever put it up this step is the one outcome
+    const held = !game.started || game.titleCardT > 0 || health.god || g.posing || !!g.remote?.steering,
+      tiring = stepStamina(
+        g.stamina,
+        dt,
+        held
+          ? StaminaUse.HELD
+          : player.swimming
+            ? player.speed > 0
+              ? StaminaUse.STROKING
+              : StaminaUse.TREADING
+            : this.wetNow
+              ? StaminaUse.WADING
+              : StaminaUse.DRY,
+      );
+    if (tiring === StaminaEvent.OUT) g.drowned();
+    else if (tiring !== StaminaEvent.NONE) g.toast(tiring === StaminaEvent.TIRED ? TIRED_LINE : SPENT_LINE);
     this.lap(PerfSection.PLAYER);
     const T = game.inCar && game.pcar ? game.pcar : player;
     for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road

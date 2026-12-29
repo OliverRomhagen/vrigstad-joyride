@@ -10,6 +10,16 @@ import { downShare, knockDown, newKnockdown } from '#game/sim/knockdown';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { Perf } from '#game/sim/perf';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import {
+  newStamina,
+  REFILL_DRY_S,
+  REFILL_WADING_S,
+  SPENT_SHARE,
+  STAMINA_S,
+  type Stamina,
+  TIRED_SHARE,
+  TREAD_SHARE,
+} from '#game/stamina';
 import { Decks } from '#world/decks';
 
 // GameLoop is page code, but what it promises Rapier (#49) is plain counting: one step update per fixed step, with the
@@ -38,6 +48,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     },
     player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
     health: { hp: 3 },
+    stamina: newStamina(),
     places: { inside: null },
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },
     wanted: { update: () => false },
@@ -481,6 +492,88 @@ describe('GameLoop', () => {
       (deps.game as { started: boolean }).started = true;
       for (let i = 61; i <= 90; i++) frame((i * 1000) / 60);
       expect(swim.mock.lastCall?.[2]).toBeGreaterThan(0.95); // into the stroke
+    });
+
+    describe('stamina (#92)', () => {
+      function swimming(extra: Record<string, unknown> = {}) {
+        const drowned = vi.fn(),
+          toast = vi.fn(),
+          t = onShore({ drowned, toast, ...extra });
+        t.game.started = true;
+        t.player.z = -12; // 1.2 m deep
+        const stamina = t.deps.stamina as Stamina;
+        return { ...t, drowned, toast, stamina };
+      }
+
+      it('runs down while you tread, faster as you stroke, and fills up again wading and in a car', () => {
+        const { player, game, step, stamina } = swimming();
+        for (let i = 0; i < 60; i++) step(STEP_S, 0, 0);
+        expect(stamina.leftS).toBeCloseTo(STAMINA_S - TREAD_SHARE, 1); // a second treading, the first step on the bed
+        const trod = stamina.leftS;
+        for (let i = 0; i < 60; i++) step(STEP_S, 0, 1);
+        expect(trod - stamina.leftS).toBeGreaterThan(0.95); // a second stroking
+        player.z = -5; // 0.5 m deep: wading
+        stamina.leftS = 10;
+        step(STEP_S, 0, 0);
+        step(STEP_S, 0, 0);
+        expect(stamina.leftS).toBeCloseTo(10 + 2 * REFILL_WADING_S * STEP_S);
+        game.inCar = true;
+        game.pcar = newCar('volvo', 0, -12, 0, CarMode.PLAYER, specFor('volvo'), '#ffffff');
+        const before = stamina.leftS;
+        step(STEP_S, 0, 0);
+        expect(stamina.leftS).toBeCloseTo(before + REFILL_DRY_S * STEP_S); // in a car in the lake, as on dry ground
+      });
+
+      it('warns at half and near the end, then drowns you once', () => {
+        const { step, stamina, toast, drowned } = swimming();
+        stamina.leftS = STAMINA_S * TIRED_SHARE + 0.01;
+        for (let i = 0; i < 10; i++) step(STEP_S, 0, 0);
+        expect(toast).toHaveBeenCalledTimes(1);
+        stamina.leftS = STAMINA_S * SPENT_SHARE + 0.01;
+        for (let i = 0; i < 10; i++) step(STEP_S, 0, 0);
+        expect(toast).toHaveBeenCalledTimes(2);
+        expect(toast.mock.calls[0][0]).not.toBe(toast.mock.calls[1][0]);
+        stamina.leftS = 0.01;
+        drowned.mockImplementation(() => {
+          stamina.leftS = stamina.maxS; // as Actions.drowned fills it, at Torget
+        });
+        for (let i = 0; i < 10; i++) step(STEP_S, 0, 0);
+        expect(drowned).toHaveBeenCalledTimes(1);
+      });
+
+      it.each<[string, (t: ReturnType<typeof swimming>) => void]>([
+        [
+          'god mode',
+          t => {
+            (t.deps.health as { god: boolean }).god = true;
+          },
+        ],
+        [
+          'a title card (Gripen!, Däckad!, Drunknad!)',
+          t => {
+            t.game.titleCardT = 3;
+          },
+        ],
+        [
+          'before Start',
+          t => {
+            t.game.started = false;
+          },
+        ],
+        [
+          'steering a toy by remote',
+          t => {
+            t.deps.remote = { steering: true, step: noop, remember: noop };
+          },
+        ],
+      ])("doesn't run down or drown you under %s", (_name, hold) => {
+        const t = swimming();
+        hold(t);
+        t.stamina.leftS = 0.01;
+        for (let i = 0; i < 60; i++) t.step(STEP_S, 0, 0);
+        expect(t.drowned).not.toHaveBeenCalled();
+        expect(t.stamina.leftS).toBe(0.01);
+      });
     });
 
     it('stops swimming as you get into a car', () => {
