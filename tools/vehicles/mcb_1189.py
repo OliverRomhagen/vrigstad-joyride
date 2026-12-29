@@ -95,6 +95,9 @@ def turn(source: bytes) -> bytes:
         if 'translation' in node:
             x, y, z = node['translation']
             node['translation'] = [-x, y, -z]
+        if 'rotation' in node:  # the same half turn, as a quaternion's [x, y, z, w]
+            x, y, z, w = node['rotation']
+            node['rotation'] = [-x, y, -z, w]
     rear = next(n for n in gltf['nodes'] if n['name'] == 'wheel_rl')
     gltf['nodes'][0]['children'].append(len(gltf['nodes']))
     gltf['nodes'].append({'name': 'wheel_rr', 'translation': rear['translation']})

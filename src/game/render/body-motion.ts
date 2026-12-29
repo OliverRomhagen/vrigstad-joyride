@@ -28,6 +28,7 @@ type Entry = {
   hopNose: boolean; // this hop lifts the front (the next lifts the back)
   buzzM: number; // how much the body buzzes on rough ground (VehicleSpec's), 0 for none
   rolledM: number; // m driven, which the buzz's ripples are laid out along
+  shakeM: number; // the buzz drawn this frame, which the rider's hips shake with too
 };
 /** How much each surface shakes a body that buzzes: a share of `buzzM`; anything not named (grass, dirt) shakes it fully. */
 const ROUGHNESS: Partial<Record<Surface, number>> = {
@@ -79,6 +80,7 @@ export class BodyMotion {
       hopNose: false,
       buzzM: 0,
       rolledM: 0,
+      shakeM: 0,
     });
   }
   /** Makes the car's body buzz over rough ground, by up to `buzzM` (m). */
@@ -157,9 +159,10 @@ export class BodyMotion {
   private apply(e: Entry) {
     // The car's frame is −Z forward, +X right: +x rotation lifts the nose, +z rotation leans the roof left.
     // the camera follows the car, not this body, so a hop shakes the view only from the driver's seat, which rides the body
-    const still = this.hopHidden(e.car), // asked for less motion and looking from the seat: no hop and no buzz
-      hop = e.hopS >= 0 && !still ? hopShape(e.hopS) : 0,
-      y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M + (still ? 0 : this.buzz(e)),
+    const still = this.hopHidden(e.car); // asked for less motion and looking from the seat: no hop and no buzz
+    e.shakeM = still ? 0 : this.buzz(e);
+    const hop = e.hopS >= 0 && !still ? hopShape(e.hopS) : 0,
+      y = e.state.heave + e.rideOffsetM + hop * HOP_PEAK_M + e.shakeM,
       pitch = e.state.pitch + hop * HOP_PITCH_RAD * (e.hopNose ? 1 : -1);
     for (const node of e.nodes) {
       node.rotation.set(pitch, 0, e.state.roll);
@@ -175,6 +178,6 @@ export class BodyMotion {
   }
   state(car: Car) {
     const e = this.entries.get(car);
-    return e ? { roll: e.state.roll, pitch: e.state.pitch, heave: e.state.heave } : null;
+    return e ? { roll: e.state.roll, pitch: e.state.pitch, heave: e.state.heave + e.shakeM } : null;
   }
 }

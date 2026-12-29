@@ -46,6 +46,8 @@ const _f = new THREE.Vector3(),
   _shift = new THREE.Vector3();
 const BIKE_BLOB_W_M = 1.2, // a two-wheeler's blob shadow: about its own width and length, not a car's (#299)
   BIKE_BLOB_L_M = 2.5;
+const SADDLE_BLOB_W_M = 1.3, // the cargo moped's, for its load bed and its length
+  SADDLE_BLOB_L_M = 2.4;
 const RC_BLOB_W_M = 0.4, // a radio-controlled toy's (lab rc): a little over its 0.3 × 0.46 m
   RC_BLOB_L_M = 0.6;
 const IDENTITY = new THREE.Matrix4(); // the procedural shell is already in the body's frame
@@ -225,7 +227,7 @@ export class CarMeshes {
       : T.toy
         ? blob(mesh, RC_BLOB_W_M, RC_BLOB_L_M)
         : T.saddle
-          ? blob(mesh, 1.3, 2.4)
+          ? blob(mesh, SADDLE_BLOB_W_M, SADDLE_BLOB_L_M)
           : blob(mesh, 2.8, 5.8);
     if (T.twoWheel) this.bikeBlobs.set(car, { blob: shadow, y: shadow.position.y });
     if (type === 'polis') {

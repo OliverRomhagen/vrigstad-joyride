@@ -3,7 +3,7 @@
 // changes the car's `color`, so it isn't one of these.
 import { type CarParts, PART_EFFECTS, PART_SLOTS } from './car-part-types';
 import { effectOf } from './car-parts';
-import { VEHICLE_SPECS } from './vehicle-spec';
+import { type CarType, VEHICLE_SPECS } from './vehicle-spec';
 
 /** The upgrades a car has. Each is bought once, for that car only. */
 export interface CarMods {
@@ -17,7 +17,7 @@ export const UPGRADE_ORDER: readonly Upgrade[] = ['engine', 'springs', 'body']; 
 
 /** The upgrades the lift offers a car type: the motocross gets its own parts instead (sim/parts/), so none of these (#1785), nor the cargo moped. */
 export const upgradesFor = (type: string): readonly Upgrade[] =>
-  type === 'crosser' || type === 'flakmoped' ? [] : UPGRADE_ORDER;
+  type === 'crosser' || VEHICLE_SPECS[type as CarType]?.saddle ? [] : UPGRADE_ORDER;
 
 export const noMods = (): CarMods => ({ engine: false, springs: false, body: false });
 

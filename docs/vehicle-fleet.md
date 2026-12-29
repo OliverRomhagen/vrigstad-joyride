@@ -142,6 +142,7 @@ and `wheel_fr` under the load bed, `wheel_rl` in the middle behind the saddle, `
 The front wheels turn on their own kingpins (`ackermann` in the registry), each along its own circle, and the handlebar
 is the `steering` node. The script splits the head and tail lamps' triangles into `lamp_headlamp` and
 `lamp_tail_red`, which light as a car's do; with one lamp at each end (`oneLampY`), it casts one beam.
+`compress:vehicles` leaves this model alone: rebuild it with the script.
 
 ## The driver's door
 
