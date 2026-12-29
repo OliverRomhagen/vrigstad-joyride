@@ -2,7 +2,7 @@
 // full screen. It reuses the page's canvas, so there is no second WebGL context, and the game pauses while it is open.
 // shortcut: no touch button yet; upgrade with the #707 touch button.
 import { mount, unmount } from 'svelte';
-import type { Place } from './places';
+import type { MapPlace } from './places';
 import MapOverlayView from './ui/MapOverlay.svelte';
 import type { Waypoint } from './waypoint';
 
@@ -13,10 +13,10 @@ export interface MapOverlayDeps {
   Pz(z: number): number;
   K: number; // pixels of `ground` per metre
   bounds: readonly [number, number, number, number]; // the world's [x0, z0, x1, z1] (m)
-  paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
+  paintOverWater(ctx: CanvasRenderingContext2D): void; // what `ground` leaves out over water: the roads under the bridges and the jetties, in world metres
   lockMouse(): void; // locks the mouse again when the map closes, if it was locked when it opened
   target(): { x: number; z: number; h: number }; // the player, or the car they drive
-  places(): readonly Place[];
+  places(): readonly MapPlace[];
   waypoint: Waypoint; // set on the map, read by the minimap
   onChange(open: boolean): void; // the game pauses while the map is open
 }
@@ -43,7 +43,7 @@ export class MapOverlay {
     // a locked pointer sends every mouse event to the game's canvas, so the map could never be clicked: let it go
     this.relock = !!this.g.doc.pointerLockElement;
     if (this.relock) this.g.doc.exitPointerLock();
-    const { ground, Px, Pz, K, bounds, paintBridgeRoads } = this.g;
+    const { ground, Px, Pz, K, bounds, paintOverWater } = this.g;
     this.view = mount(MapOverlayView, {
       target: this.g.doc.body,
       props: {
@@ -52,7 +52,7 @@ export class MapOverlay {
         Pz,
         K,
         bounds,
-        paintBridgeRoads,
+        paintOverWater,
         player: this.g.target(),
         places: this.g.places(),
         waypoint: this.g.waypoint,

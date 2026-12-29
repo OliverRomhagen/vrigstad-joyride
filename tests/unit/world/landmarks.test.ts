@@ -27,6 +27,7 @@ import {
   massRoofAt,
   RoofKind,
   SCHOOL,
+  SLATTSJON_SHED,
   TORGET_8,
   withLandmarks,
   withoutBareLandmarks,
@@ -36,6 +37,7 @@ import { industrialFences } from '#world/plot-boundaries';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { Roofs } from '#world/roofs';
+import { BIN, PICNIC_TABLES } from '#world/slattsjon';
 import raw from '../../../data/vrigstad.json';
 
 const flat = { heightAt: () => 0 };
@@ -204,11 +206,16 @@ describe('landmarkSteps', () => {
 });
 
 describe('withoutBareLandmarks', () => {
-  it('takes the garden from Torggrillen, and from no other house', () => {
+  it("takes the garden from Torggrillen and Slättsjön's shed, and from no other house", () => {
     const fronts = houseFronts(world, new RoadNetwork(world, flat), () => true),
-      grill = fronts.filter(f => pointInPolygon(f.outline as number[], GRILL_KIOSK.at[0].x, GRILL_KIOSK.at[0].z));
-    expect(grill).toHaveLength(1); // it stands by a street, so it would get one
-    expect(fronts.filter(f => !withoutBareLandmarks(fronts, world.b).includes(f))).toEqual(grill);
+      bare = [GRILL_KIOSK, SLATTSJON_SHED].flatMap(l =>
+        fronts.filter(f => pointInPolygon(f.outline as number[], l.at[0].x, l.at[0].z)),
+      );
+    expect(bare).toHaveLength(2); // they stand by a street, so they would get one
+    expect(fronts.filter(f => !withoutBareLandmarks(fronts, world.b).includes(f))).toEqual(
+      expect.arrayContaining(bare),
+    );
+    expect(fronts.length - withoutBareLandmarks(fronts, world.b).length).toBe(2);
   });
 });
 
@@ -287,5 +294,25 @@ describe('what stands beside the landmarks', () => {
   it('puts the same few hundred gravestones in the churchyard every time', () => {
     expect(graves.length).toBeGreaterThan(200);
     expect(layoutGraves()).toEqual(graves);
+  });
+});
+
+describe("Slättsjön's shed (#2602)", () => {
+  it('reads as a shed, not a house: two low sheds end to end under one grey gable line, no plot round it', () => {
+    const masses = Object.values(SLATTSJON_SHED.masses);
+    expect(masses).toHaveLength(2);
+    for (const m of masses) {
+      expect(m.eaveM).toBeGreaterThan(2);
+      expect(m.eaveM).toBeLessThan(3);
+      expect(m.roof?.kind).toBe(RoofKind.GABLE);
+      expect(m.roof!.riseM).toBeLessThan(1.2);
+    }
+    expect(SLATTSJON_SHED.noPlot).toBe(true);
+    expect(world.b.find(b => pointInPolygon(b.p, SLATTSJON_SHED.at[0].x, SLATTSJON_SHED.at[0].z))?.h).toBeLessThan(3);
+  });
+
+  it('stops you at the picnic tables and the bin on the meadow, which it draws', () => {
+    const solids = landmarkSolids();
+    for (const { x, z } of [...PICNIC_TABLES, BIN]) expect(solids.some(({ p }) => pointInPolygon(p, x, z))).toBe(true);
   });
 });
