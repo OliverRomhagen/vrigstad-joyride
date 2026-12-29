@@ -1,5 +1,5 @@
 // The RC toys' build mode on screen (#703): a workshop screen (workshop-screen.ts) drawn from ToyWorkshop
-// (toy-workshop.ts), with no till and no paint. Its plates go in an element of their own, made only with the lab on.
+// (toy-workshop.ts), with no till and no paint. Its plates go in an element of their own, made once the toys' code is in.
 import { PanelId, type Panels } from './panels.svelte';
 import type { ToyShelf, ToyTab, ToyWorkshop } from './toy-workshop';
 import { WorkshopScreen } from './workshop-screen';
