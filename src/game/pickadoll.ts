@@ -2693,6 +2693,7 @@ export class Pickadoll {
     if (person)
       this.hitPerson(
         person,
+        s.isMine,
         ammo,
         hit.dx,
         hit.dz,
@@ -2760,7 +2761,18 @@ export class Pickadoll {
     const { push } = this;
     for (const n of crowd.npcs) {
       if (n === person || n.down || !blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
-      this.hitPerson(n, ammo, push.dx, push.dz, hit.y + 1, knockbackNs * BLAST_SHARE, weapon.splatM, colour, rnd());
+      this.hitPerson(
+        n,
+        s.isMine,
+        ammo,
+        push.dx,
+        push.dz,
+        hit.y + 1,
+        knockbackNs * BLAST_SHARE,
+        weapon.splatM,
+        colour,
+        rnd(),
+      );
       this.mark();
     }
     for (const c of this.world.cars)
@@ -2805,9 +2817,11 @@ export class Pickadoll {
     return true;
   }
 
-  // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground
+  // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground. `byYou`: your
+  // own shot, not another player's, so what a knock-down drops is yours (Ragdolls.push)
   private hitPerson(
     n: Npc,
+    byYou: boolean,
     ammo: Ammo,
     dx: number,
     dz: number,
@@ -2826,7 +2840,7 @@ export class Pickadoll {
       !!n.fighter &&
       !!(effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW)) &&
       damageFighter(n.fighter, hpLossOf(knockbackNs, isHead));
-    if (isFloored) ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
+    if (isFloored) ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS, byYou);
     for (const e of ammo.effects) {
       if (isFloored && e.kind !== EffectKind.SPLAT) continue;
       switch (e.kind) {
@@ -2850,6 +2864,7 @@ export class Pickadoll {
               dx,
               dz,
               (PANG_THROW_MS + knockbackNs * PANG_THROW_MS_PER_NS) * (isHead ? HEAD_THROW_K : 1),
+              byYou,
             )
           ) {
             // too many down already: they are only knocked a step back
@@ -2861,7 +2876,8 @@ export class Pickadoll {
           break;
         case EffectKind.KNOCK:
           // a heavy hit tips them over even mid-stumble
-          if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS)) break;
+          if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS, byYou))
+            break;
           // too light a hit (an RC toy's pellet) only splats and stares: no stumble
           if (!stumbles(shotNs * (isHead ? HEAD_THROW_K : 1))) break;
           // a stream of light hits (the Minigun's) keeps one stumble going rather than starting it over, which would push

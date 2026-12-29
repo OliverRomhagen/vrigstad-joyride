@@ -50,6 +50,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
     showcase: true,
   },
+  // a drop of each kind lying in front of you at Torget, as someone you knock out leaves them, and your health down so
+  // the ostkaka heals: walk over each (#30)
+  {
+    name: 'pickups',
+    lines: 'go torget; health 50; drop ostkaka; drop money 60; drop pickadoll; drop guldartpuffra',
+    help: 'an ostkaka, money, a gun and a legendary gun dropped in front of you at Torget: walk over them to take them',
+    showcase: true,
+  },
   // there on foot first, so the bike is the car in reach that enter takes; then go again on it, which carries the vehicle
   // you ride and turns it down the straight, where car parks it facing the camera
   {

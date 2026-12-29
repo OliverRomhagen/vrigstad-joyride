@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import { Drops, type DropsDeps } from '#game/drops';
+import { newWallet } from '#game/economy';
+import { HP_MAX, newHealth, OSTKAKA_HP } from '#game/health';
+import type { Npc } from '#game/pedestrians';
+import { DropKind, OSTKAKA_SPOTS } from '#game/sim/drops';
+import { damageFighter, FIGHTER, newFighter, stepFighter, Team } from '#game/sim/fighter';
+import { WeaponId } from '#game/sim/weapon-id';
+
+const person = (x = 5, z = 5): Npc => ({ x, z, h: 0 }) as Npc;
+// a roll that always drops: the first line of each table (money for a village person, an ostkaka for a Halmgubbe)
+const always = () => 0;
+const never = () => 0.999;
+
+function setUp(rnd = always) {
+  const said: string[] = [],
+    owned = new Set<string>(),
+    bag = { ostkaka: 0, max: 2 },
+    round = { running: false, hearts: 0 };
+  const g = {
+    health: newHealth(),
+    drawHealth: () => {},
+    wallet: newWallet(),
+    toast: (line: string) => said.push(line),
+    groundAt: () => 0,
+    player: { x: 100, z: 100, h: 0 },
+    inCar: false as boolean,
+    heartBack: () => {
+      if (!round.running) return false;
+      round.hearts++;
+      return true;
+    },
+    owns: (item: string) => owned.has(item),
+    giveWeapon: (item: string) => owned.add(item),
+    roomForOstkaka: () => bag.ostkaka < bag.max,
+    bagOstkaka: () => bag.ostkaka++,
+    nameOf: (item: string) => item,
+    weaponIds: [WeaponId.PICKADOLL],
+  } satisfies DropsDeps;
+  const drops = new Drops(g, rnd);
+  const walkTo = (x: number, z: number) => {
+    g.player.x = x;
+    g.player.z = z;
+    drops.step(1 / 60);
+  };
+  return { g, drops, said, owned, bag, round, walkTo };
+}
+
+describe('Drops: who drops what', () => {
+  it('lets a village person drop only the first time you knock them out', () => {
+    const { drops } = setUp();
+    const n = person();
+    drops.downedByYou(n);
+    drops.downedByYou(n);
+    expect(drops.list).toHaveLength(1);
+    expect(drops.list[0].kind).toBe(DropKind.MONEY);
+    expect(drops.list[0]).toMatchObject({ x: 5, z: 5 });
+    expect(n.dropped).toBe(true);
+  });
+
+  it('marks one who rolled nothing as done too', () => {
+    const { drops } = setUp(never);
+    const n = person();
+    drops.downedByYou(n);
+    expect(drops.list).toHaveLength(0);
+    expect(n.dropped).toBe(true);
+  });
+
+  it('lets a Halmgubbe drop each time you floor him, not when he is pushed over again while still utslagen', () => {
+    const { drops } = setUp();
+    const n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    damageFighter(n.fighter, FIGHTER.DUMMY_HP);
+    drops.downedByYou(n);
+    expect(drops.list.map(d => d.kind)).toEqual([DropKind.HEALTH]);
+    stepFighter(n.fighter, 1);
+    drops.downedByYou(n); // up from the ragdoll, still utslagen, and knocked over again
+    expect(drops.list).toHaveLength(1);
+    stepFighter(n.fighter, FIGHTER.UTSLAGEN_S); // whole again
+    damageFighter(n.fighter, FIGHTER.DUMMY_HP);
+    drops.downedByYou(n);
+    expect(drops.list).toHaveLength(2);
+  });
+});
+
+describe('Drops: walking over them', () => {
+  it('heals with an ostkaka, and leaves it lying at full health, saying so once', () => {
+    const { g, drops, said, walkTo } = setUp();
+    drops.dropAhead('ostkaka');
+    const { x, z } = drops.list[0];
+    walkTo(x, z);
+    walkTo(x, z);
+    expect(drops.list).toHaveLength(1);
+    expect(said).toHaveLength(1); // once, though you stood on it two steps
+    g.health.hp = 30;
+    walkTo(x + 5, z); // stepped off
+    walkTo(x, z);
+    expect(drops.list).toHaveLength(0);
+    expect(g.health.hp).toBe(30 + OSTKAKA_HP);
+  });
+
+  it('gives back a heart in an arena round instead', () => {
+    const { g, drops, round, walkTo } = setUp();
+    round.running = true;
+    g.health.hp = 40;
+    drops.dropAhead('ostkaka');
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(round.hearts).toBe(1);
+    expect(g.health.hp).toBe(40); // the arena's heartBack heals, not the drop
+  });
+
+  it('puts money in your wallet', () => {
+    const { g, drops, walkTo } = setUp();
+    const before = g.wallet.kr;
+    drops.dropAhead('money', 70);
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(g.wallet.kr).toBe(before + 70);
+    expect(drops.list).toHaveLength(0);
+  });
+
+  it('gives you a gun, and leaves one you own lying', () => {
+    const { drops, owned, walkTo } = setUp();
+    drops.dropAhead(WeaponId.PICKADOLL);
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(owned.has(WeaponId.PICKADOLL)).toBe(true);
+    drops.dropAhead(WeaponId.PICKADOLL);
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(drops.list).toHaveLength(1);
+  });
+
+  it('takes nothing while you drive', () => {
+    const { g, drops, walkTo } = setUp();
+    drops.dropAhead('money');
+    g.inCar = true;
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(drops.list).toHaveLength(1);
+  });
+
+  it('lays drops from `drop` side by side, not on top of each other', () => {
+    const { drops } = setUp();
+    drops.dropAhead('ostkaka');
+    drops.dropAhead('money');
+    const [a, b] = drops.list;
+    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.9);
+  });
+});
+
+describe('Drops: the ostkaka set out in the village', () => {
+  it('puts one in your bag once, and doesn’t heal', () => {
+    const { g, drops, bag, walkTo } = setUp();
+    g.health.hp = 30;
+    const [spot] = OSTKAKA_SPOTS;
+    walkTo(spot.x, spot.z);
+    expect(bag.ostkaka).toBe(1);
+    expect(g.health.hp).toBe(30);
+    expect(drops.placed).toHaveLength(OSTKAKA_SPOTS.length - 1);
+    walkTo(spot.x + 5, spot.z);
+    walkTo(spot.x, spot.z);
+    expect(bag.ostkaka).toBe(1);
+  });
+
+  it('leaves it lying when your bag is full', () => {
+    const { drops, bag, said, walkTo } = setUp();
+    bag.ostkaka = bag.max;
+    const [spot] = OSTKAKA_SPOTS;
+    walkTo(spot.x, spot.z);
+    expect(drops.placed).toHaveLength(OSTKAKA_SPOTS.length);
+    expect(said).toHaveLength(1);
+  });
+
+  it('never ages them away', () => {
+    const { drops } = setUp();
+    for (let i = 0; i < 100; i++) drops.step(1);
+    expect(drops.placed).toHaveLength(OSTKAKA_SPOTS.length);
+    expect(HP_MAX).toBeGreaterThan(OSTKAKA_HP);
+  });
+});

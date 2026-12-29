@@ -116,7 +116,7 @@ export class Melee {
     // only knocks them over again
     if (n.fighter && damageFighter(n.fighter, spec.hp)) {
       this.shovedAtS.delete(n);
-      this.g.ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
+      this.g.ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS, true);
       this.g.holdPicture(GUN_FEEL.HITSTOP_LONG_S);
       this.g.thud(n.x, n.z, FIGHTER.UTSLAGEN_THROW_MS);
       return;
@@ -135,7 +135,7 @@ export class Melee {
       pushMs = SHOVE_OVER_MS; // the second shove in a row
     }
     this.shovedAtS.delete(n);
-    if (!this.g.ragdolls.push(n, dx, dz, pushMs)) {
+    if (!this.g.ragdolls.push(n, dx, dz, pushMs, true)) {
       this.g.stagger(n, dx, dz); // too many down already: a flinch instead
       return;
     }

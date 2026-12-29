@@ -1632,6 +1632,19 @@ export class Arena {
     }
   }
 
+  /**
+   * An ostkaka eaten mid-round (drops.ts): one lost heart back, and its health with it. False with no round running,
+   * where an ostkaka heals as it does anywhere.
+   */
+  heartBack(): boolean {
+    const { g } = this;
+    if (this.round !== ChallengeState.RUNNING) return false;
+    this.youTopHp = Math.min(HP_MAX, this.youTopHp + HEART_HP);
+    g.health.hp = Math.min(this.youTopHp, g.health.hp + HEART_HP);
+    g.drawHealth();
+    return true;
+  }
+
   /** Whether what is spawned now is part of the round's course: before it is over, not after */
   private get isLayingOut() {
     return this.round === ChallengeState.READY || this.round === ChallengeState.RUNNING;

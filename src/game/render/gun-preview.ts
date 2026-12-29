@@ -36,7 +36,7 @@ export interface GunPreview {
 }
 
 /** A gun's meshes (or the shovel's), centred on its bounding sphere, and the sphere's radius (m). */
-interface LyingGun {
+export interface LyingGun {
   readonly model: THREE.Object3D;
   readonly radiusM: number;
 }
@@ -48,9 +48,13 @@ export function fitDistance(radiusM: number, fovDeg: number, aspect: number): nu
   return radiusM / Math.sin(Math.min(halfV, halfH));
 }
 
-// new meshes over the gun's shared geometry and materials, as GunsInHand.look makes them: the holders' own models are
-// moved onto their arms, so none is borrowed. Nothing here is disposed, as the geometry is cached for the page's life
-function lyingGun(item: string): LyingGun | null {
+/**
+ * A gun's meshes, side-on and centred on its bounding sphere, or null for an item that isn't a modelled gun: new meshes
+ * over the gun's shared geometry and materials, as GunsInHand.look makes them, as the holders' own models are moved onto
+ * their arms, so none is borrowed. Nothing here is disposed, as the geometry is cached for the page's life. A gun lying
+ * as a drop (drop-props.ts) is one too.
+ */
+export function lyingGun(item: string): LyingGun | null {
   if (!MODELLED_WEAPONS.includes(item as WeaponId)) return null;
   const made = gunModel(item as WeaponId);
   if (!made) return null;

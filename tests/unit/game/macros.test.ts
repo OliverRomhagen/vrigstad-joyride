@@ -6,6 +6,7 @@ import type { Cat } from '#game/cats';
 import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
+import { Drops } from '#game/drops';
 import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
 import { HotPotato } from '#game/hot-potato';
@@ -14,6 +15,7 @@ import { Pets, type PetsDeps } from '#game/pets';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { WeaponId } from '#game/sim/weapon-id';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -354,6 +356,22 @@ describe('built-in macros', () => {
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
+    new Drops({
+      health,
+      drawHealth: () => {},
+      wallet: { kr: 0 },
+      toast: () => {},
+      groundAt: () => 0,
+      player: { x: 0, z: 0, h: 0 },
+      inCar: false,
+      heartBack: () => false,
+      owns: () => false,
+      giveWeapon: () => {},
+      roomForOstkaka: () => true,
+      bagOstkaka: () => {},
+      nameOf: id => id,
+      weaponIds: Object.values(WeaponId),
+    }).registerCommands(commands);
     new HotPotato({
       random: () => 0,
       toast: () => {},

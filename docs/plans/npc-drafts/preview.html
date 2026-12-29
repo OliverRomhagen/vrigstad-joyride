@@ -456,7 +456,7 @@ kbd {
      model in the library on the left, or a family's or a category's lineup; the right side says what it is and holds the
      switches. Serve it with `pnpm exec vite --config docs/plans/npc-drafts/vite.config.mjs` and open this file's path.
      ?model= picks what's shown (p:<kind> a person, g:<kinds> a lineup, v:<a|b|c|now> an earlier sketch, w:<draft id> a
-     weapon, a:<ids> animals, prop:<ids> props, ctx:<car> a street scene, pelle) and &page=2 a lineup's page; ?find=,
+     weapon, a:<ids> animals, prop:<ids> props, drop:<id> a drop in its glow, ctx:<car> a street scene, pelle) and &page=2 a lineup's page; ?find=,
      ?cat= and ?status= the library's filters; ?armed, ?test=silhouette|gray, ?side, ?names=off, ?fx-off=music,bass,gas,shots,
      ?fx-layers-off=rays,words, ?ko, ?fx=soft|inked and ?edges=bevel|cut set the switches; ?yaw=20&pitch=8 holds one view.
      Keys: / search, [ and ] the previous and next model, S side-on, T the tests, N names, R reset, Esc closes a sheet.
@@ -517,6 +517,7 @@ import { col, srgb } from '/src/world/three-legacy.ts';
 import { EffectLayer, shotEffectFor } from '../paintball-pistol/comic-fx.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
 import { ANIMAL_IDS, AnimalId, animalName, draftAnimal } from './animals-model.ts';
+import { DROP_DRAFTS, dropDraft } from './drops-model.ts';
 import {
   EFFECT_GROUP_NAMES,
   EFFECT_STYLE_NAMES,
@@ -833,6 +834,16 @@ const LIBRARY = [
     category: Category.PROPS,
     family: propName(id.split('-')[0]),
     status: Status.IN_GAME,
+  })),
+  // what someone you knock out drops, floating in its glow as the game draws it (src/game/render/drop-props.ts)
+  ...Object.entries(DROP_DRAFTS).map(([id, d]) => ({
+    id: `drop:${id}`,
+    name: d.name,
+    category: Category.PROPS,
+    family: 'Drops',
+    status: Status.IN_GAME,
+    source: 'src/game/render/drop-props.ts',
+    note: 'Turns and bobs in a glow that says what it is: red health, blue money, cream a gun, gold a legendary',
   })),
   ...CONTEXT_CARS.map(c => ({
     id: `ctx:${c.id}`,
@@ -1489,6 +1500,8 @@ function build(id) {
       fitK: 2.6,
     };
   }
+  if (kind === 'drop' && Object.hasOwn(DROP_DRAFTS, rest))
+    return { model: dropDraft(rest, camera, calm), caption: DROP_DRAFTS[rest].name, props: true };
   if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
     const page = paged(kinds),
       props = page.map(k => named(prop(k), propName(k)));

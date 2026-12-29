@@ -91,7 +91,7 @@ export class BassCannonBlasts {
         k = burstShare(d);
       if (k <= 0) continue;
       outFrom(n.x, n.z, d);
-      g.ragdolls.push(n, _push.dx, _push.dz, BASS_CANNON.KNOCK_MS * k);
+      g.ragdolls.push(n, _push.dx, _push.dz, BASS_CANNON.KNOCK_MS * k, b.yours);
     }
     if (b.yours) return;
     const car = g.pcar;
@@ -121,7 +121,7 @@ export class BassCannonBlasts {
     for (const n of g.crowd.npcs) {
       const k = conePush(x, z, heading, REACH_M, HALF_RAD, n.x, n.z, _push);
       if (k > 0 && Math.hypot(n.x - x, n.z - z) <= REACH_M * b.knockShare)
-        g.ragdolls.push(n, _push.dx, _push.dz, KNOCK_MS * k);
+        g.ragdolls.push(n, _push.dx, _push.dz, KNOCK_MS * k, sparesYou);
     }
     if (sparesYou) return false;
     const car = g.pcar,
