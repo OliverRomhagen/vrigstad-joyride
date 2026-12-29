@@ -24,10 +24,9 @@ export interface BatherSpot {
   front?: boolean;
 }
 
-/** A bather's spot (an index in BATHER_SPOTS), and their towel's colour on a towel. */
+/** A bather's spot: an index in BATHER_SPOTS. */
 export interface Bathe {
   spot: number;
-  towel?: string;
 }
 
 const facing = (from: { x: number; z: number }, to: { x: number; z: number }) =>

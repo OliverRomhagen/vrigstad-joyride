@@ -1102,7 +1102,7 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
       expect(n.look.shirt === SKIN || n.look.shirt === n.look.pants).toBe(true); // bare-chested, or all one colour
       expect(n.scale).toBeLessThan(spotOf(n).child ? 0.7 : 1.1);
     }
-    expect(bathers(w).filter(n => n.bathe!.towel)).toHaveLength(kinds(w).filter(k => k === BatherKind.TOWEL).length);
+    expect(bathers(w).filter(n => n.towel)).toHaveLength(kinds(w).filter(k => k === BatherKind.TOWEL).length);
   });
 
   it("roll their looks in a stream of their own, so the game's rolls stay where they were", () => {
@@ -1145,7 +1145,7 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     driveOn(w, c, 2.5);
     expect(n.dodge).toBeDefined();
     expect(n.down).toBeFalsy();
-    expect(n.bathe?.towel).toBeDefined(); // they take it with them
+    expect(n.towel).toBeDefined(); // they take it with them
     c.v = 0;
     c.x = 1e4; // gone
     w.run(15);
@@ -1215,6 +1215,17 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     w.run(40);
     expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
     expect(bathers(w)).toHaveLength(BATHERS_MAX);
+  });
+
+  it('turn back for home at nightfall even while still on their way down to the water', () => {
+    const w = atBeach(7);
+    w.clock.hour = 13;
+    w.run(6); // all twelve on their way in from the road, one a check
+    expect(bathers(w)).toHaveLength(BATHERS_MAX);
+    expect(bathers(w).every(n => n.lost)).toBe(true);
+    w.clock.hour = 23;
+    w.run(6); // one a check
+    expect(bathers(w)).toHaveLength(0);
   });
 
   it('say a line of their own when you talk to them', () => {

@@ -168,6 +168,7 @@ export interface Npc extends Point {
   // bathing at Slättsjöbadet (#2602): their spot is their place, instead of one on the path, and they don't walk
   bathe?: Bathe;
   swimwear?: boolean; // dressed for the beach: drawn in trunks or a swimsuit (render/person-body.ts's SWIMMER), still on their way home
+  towel?: string; // the colour of the towel they lie on at their spot, which they carry when they're off it
 }
 
 /** How much someone has been asked to talk, lately. */
@@ -441,10 +442,11 @@ export class Crowd {
       if (!jump) break;
     }
     if (have > want) {
-      // the last spot to fill is the first to leave: someone calm, unseen from far off, else up the road
+      // the last spot to fill is the first to leave: someone calm, unseen from far off, else up the road, if need be
+      // turning back on the way down to the water
       for (let spot = BATHER_SPOTS.length - 1; spot >= 0; spot--) {
         const n = this.batherAt(spot);
-        if (!n || n.down || n.mad > 0 || n.lost || (n.dodge && n.dodge.s > 0) || witnessing(n.witness)) continue;
+        if (!n || n.down || n.mad > 0 || (n.dodge && n.dodge.s > 0) || witnessing(n.witness)) continue;
         if (Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) this.remove(npcs.indexOf(n));
         else this.sendHome(n);
         have--;
@@ -483,8 +485,9 @@ export class Crowd {
         cool: 0,
         scale: (s.child ? CHILD_SCALE : 0.92) + roll() * 0.12,
         look: batherLook(roll, HAIR),
-        bathe: { spot, towel: s.kind === BatherKind.TOWEL ? towelColour(roll) : undefined },
+        bathe: { spot },
         swimwear: true,
+        towel: s.kind === BatherKind.TOWEL ? towelColour(roll) : undefined,
       };
     if (from !== s) n.lost = Math.max(LOST_MAX_S, Math.hypot(s.x - from.x, s.z - from.z) / (n.speed * LOST_RUN) + 2);
     this.npcs.push(n);
