@@ -80,6 +80,6 @@ export class DiveRun {
   fellIn(touch: boolean) {
     if (this.fellHinted) return;
     this.fellHinted = true;
-    this.g.toast(`A step off is no dive: jump with ${touch ? 'Jump' : 'Space'} to score`, HINT_S);
+    this.g.toast(`A step off is no dive: ${touch ? 'tap Jump' : 'press Space'} to score`, HINT_S);
   }
 }

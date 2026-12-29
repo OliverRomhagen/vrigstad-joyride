@@ -81,7 +81,9 @@ describe('DiveRun', () => {
     expect(touch.said).toEqual(['Jump: dive · joystick: somersault and twist · hold Jump: tuck']);
     keys.dives.fellIn(false);
     keys.dives.fellIn(false);
-    expect(keys.said.slice(1)).toEqual(['A step off is no dive: jump with Space to score']);
+    expect(keys.said.slice(1)).toEqual(['A step off is no dive: press Space to score']);
+    touch.dives.fellIn(true);
+    expect(touch.said[1]).toBe('A step off is no dive: tap Jump to score');
   });
 
   it('says nothing scored after landing on the boards', () => {
