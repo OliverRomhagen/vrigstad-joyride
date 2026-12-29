@@ -66,6 +66,7 @@ const REPLAN_S = 1.5, // at most one re-plan per car per this many seconds
 const BLOCK_AHEAD_MIN_M = 150, // along the road from you: 3.6 s of warning at the Saab's 42 m/s
   BLOCK_AHEAD_MAX_M = 300, // and no further, so it is on the road you drive, not a guess at your route
   BLOCK_STEP_M = 10, // spots this far apart along the road are tried
+  BLOCK_ROAD_OFF_M = 15, // only while you're this near a road (m): across a field the nearest road isn't the one you drive
   BLOCK_MIN_M = 120, // and as the crow flies, so a road that loops back doesn't set one right beside you
   BLOCK_SEEN_M = 250, // a spot further than this counts as out of sight; a nearer one only behind a house
   BLOCK_JUNCTION_M = 30, // keeps this far from a junction, so it never shuts a side street: that is the way out
@@ -523,6 +524,7 @@ export class Wanted {
       BLOCK_AHEAD_MAX_M,
       BLOCK_STEP_M,
       this.spots,
+      BLOCK_ROAD_OFF_M,
     );
     let fit = 0;
     for (let i = 0; i < n; i++) if (this.blockFits(this.spots[i], T)) fit++;
