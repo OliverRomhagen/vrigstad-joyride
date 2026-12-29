@@ -1185,6 +1185,36 @@ describe('rapier drive', () => {
     }
   });
 
+  it('on grass and gravel at speed, a slide held off its narrower wall still charges a turbo', () => {
+    for (const [sf, mu] of [
+      [Surface.GRASS, 0.57],
+      [Surface.GRAVEL, 0.67],
+    ] as const) {
+      const rig = makeRig(onSurface(sf)),
+        c = car();
+      for (let i = 0; i < 3000 && c.v < 12; i++) tick(rig, c, 1, 0, false);
+      rig.drive.readBack();
+      // its wall at this speed, on this ground (sim/tyre.ts's SURFACE_MU): about 0.27 rad on grass at 12 m/s, 0.35 on
+      // gravel, where a band measured in radians, 0.15 to 0.05 short of the wall, left almost no room to charge
+      const wall = () =>
+        Math.min(
+          RAPIER_DRIVE.DRIFT_SLIP_RAD,
+          (RAPIER_DRIVE.LAT_MAX_MS2 * mu - 6.5) / (c.v * RAPIER_DRIVE.DRIFT_LINE_GRIP),
+        );
+      // held between three fifths and four fifths of it by a countersteer pressed and let go, as a key would be
+      let countering = false;
+      for (let i = 0; i < 2 * 60; i++) {
+        const open = c.slip * c.drift;
+        if (open > 0.8 * wall()) countering = true;
+        else if (open < 0.6 * wall()) countering = false;
+        tick(rig, c, 1, i < 6 ? 1 : countering ? -1 : 0, true);
+        rig.drive.readBack();
+      }
+      expect(c.drift).toBe(1);
+      expect(c.charge).toBeGreaterThan(TURBO_AT[0]); // past the first spark: measured 1.3 s on grass, 1.85 on gravel; 0.95 before
+    }
+  });
+
   it('with physics.drive.drift-self-catch at its most, a slide left alone still meets its wall', () => {
     const selfCatch = RAPIER_DRIVE.DRIFT_SELF_CATCH;
     RAPIER_DRIVE.DRIFT_SELF_CATCH = 3;

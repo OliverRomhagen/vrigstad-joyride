@@ -83,8 +83,12 @@ const STEER_FROM = 0.3;
 const SLIDING_TYRES_MS2 = 6.5;
 // the least a slide's wall comes in to, on ground too loose to pull with it (rad), so a slide still opens a little
 const SLIDE_LEAST_WALL_RAD = 0.1;
-// how close to its wall a slide counts as at it (rad): there it charges no turbo and, but for the loan car, washes out
-const SLIDE_AT_WALL_RAD = 0.05;
+// how near its wall a slide counts as at it, as a share of the wall: there it charges no turbo and, but for the loan car,
+// washes out. A share, not an angle, so the narrow wall on grass or at speed still leaves room to hold a slide off it
+const SLIDE_AT_WALL_SHARE = 0.9;
+// a held slide charges from the least of DRIFT_CHARGE_SLIP_RAD and this share of its wall, so a narrow wall still has a
+// band to charge in, between this and SLIDE_AT_WALL_SHARE
+const SLIDE_CHARGE_SHARE = 0.5;
 // how much faster a full countersteer closes a held slide than it opens by itself, at the least (rad/s), whatever
 // physics.drive.drift-steer-rate and drift-oversteer are set to: under it a full countersteer couldn't close a slide
 const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
@@ -588,9 +592,13 @@ export class RapierDrive {
     // a slide charges only while the player holds it off its wall: one left alone at the wall earns no turbo. The loan
     // car's donut sits at its wall, and its challenge counts on the turbo that carries a run past letting go
     if (this.drift) {
-      const open = this.slideOpen(body),
-        wall = this.slideWidest(c, Math.hypot(body.linvel(_lv).x, _lv.z));
-      if (open > RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD && (c.lent || this.slideAim < wall - SLIDE_AT_WALL_RAD))
+      const lv = body.linvel(_lv),
+        wall = this.slideWidest(c, Math.hypot(lv.x, lv.z)),
+        open = this.slideOpen(body);
+      if (
+        open > Math.min(RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD, SLIDE_CHARGE_SHARE * wall) &&
+        (c.lent || this.slideAim < SLIDE_AT_WALL_SHARE * wall)
+      )
         this.charge += STEP_S;
     }
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
@@ -696,7 +704,7 @@ export class RapierDrive {
       // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. Not the loan car's donut
       const lv = body.linvel(_lv),
         now = Math.hypot(lv.x, lv.z),
-        atWall = !c.lent && this.slideAim >= this.slideWidest(c, now) - SLIDE_AT_WALL_RAD,
+        atWall = !c.lent && this.slideAim >= SLIDE_AT_WALL_SHARE * this.slideWidest(c, now),
         // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
         // slide doesn't speed it up past it
         held = Math.min(
