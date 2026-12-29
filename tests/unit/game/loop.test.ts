@@ -394,6 +394,10 @@ describe('GameLoop', () => {
       knockDown(down.knockdown, down.player, 0, 0);
       down.step(STEP_S, 0, 1);
       expect(down.loop.climbing).toBeNull();
+      const thrown = climbing();
+      thrown.deps.thrown = { down: true, step: noop, shown: () => null, cancel: noop };
+      thrown.step(STEP_S, 0, 1);
+      expect(thrown.loop.climbing).toBeNull();
     });
 
     // the top 3.6 m up in the world from x 0.8 to 3, over planks 1 m up west of x 1.5 and the water at 0 east of it
