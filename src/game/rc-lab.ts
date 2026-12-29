@@ -17,9 +17,9 @@ import type { Toys } from './net/toys';
 import type { PlayerState } from './player';
 import type { Ammo, AmmoId } from './sim/ammo';
 import type { HomingSpec } from './sim/homing';
-import { type LapIntent, lapStep, newLapState } from './sim/rc-laps';
+import { LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from './sim/rc-laps';
 
-export { inLapWay } from './sim/rc-laps'; // for main.ts's lapBlocked, which reaches the toys' code only once it loads
+export { inLapWay, LapBlock } from './sim/rc-laps'; // for main.ts's lapBlocked, which reaches the toys' code only once it loads
 
 import {
   HeliEvent,
@@ -197,7 +197,7 @@ export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'
   readonly invertClimb: boolean;
   readonly descending: boolean; // Shift or the touch Down button: the helicopter's collective down (Space, the brake, is up)
   readonly turn: number; // Q and E (TOY_KEYS) while you fly: -1 left, 1 right, 0 neither or both
-  game: Pick<GameState, 'started' | 'inCar' | 'onRoof' | 'titleCardT'>;
+  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'onRoof' | 'titleCardT'>;
   view: Pick<ViewState, 'camYaw' | 'camPitch' | 'lookOff'>; // the camera looks down at a toy as you take its remote, and back at you after; a plane is thrown where it looks
   player: PlayerState;
   readonly inside: boolean; // in a safehouse
@@ -206,10 +206,11 @@ export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'
   placeCar(c: Car): void;
   collide(o: Point, r: number): unknown; // pushes o out of the buildings
   /**
-   * Someone is in the way of Lillebror's car at (x, z) heading h, while he laps Torget with it: you, a pedestrian or a
-   * cat just ahead of its nose or right beside it. Asked a few times a second.
+   * What is in the way of Lillebror's car at (x, z) heading h, while he laps Torget with it: you, a pedestrian or a cat
+   * (someone), or a car, just ahead of its nose or right beside it. Asked a few times a second; h is turned round while
+   * it backs out, so it asks about what is behind it.
    */
-  lapBlocked?(x: number, z: number, h: number): boolean;
+  lapBlocked?(x: number, z: number, h: number): LapBlock;
   world: PlaneWorld;
   toast(msg: string, secs?: number): void;
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
@@ -418,7 +419,8 @@ export class RcLab {
   private readonly lap = newLapState();
   private readonly lapOut: LapIntent = { throttle: 0, steer: 0, brake: false };
   private lapLookT = 0; // s until the laps next look for someone in the way
-  private lapIsBlocked = false;
+  private lapBlock: LapBlock = LapBlock.CLEAR;
+  private lapLookedBack = false; // whether the last look was behind the car, as it backed out
 
   /** Puts the toys at their stand, `at`, facing h: the car first, the plane beside it to its right, the helicopter beyond. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -1470,19 +1472,23 @@ export class RcLab {
   // Lillebror's laps round Torget with the car (sim/rc-laps.ts), while the toys aren't lent; parked when you are far off
   private stepLap(dt: number) {
     const c = this.car,
-      { player } = this.g;
-    if (Math.hypot(c.x - player.x, c.z - player.z) > LAP_AWAY_M) {
+      { game, player } = this.g,
+      you = game.inCar && game.pcar ? game.pcar : player; // in a car, you are where it is: player stays where you got in
+    if (Math.hypot(c.x - you.x, c.z - you.z) > LAP_AWAY_M) {
       if (c.mode !== CarMode.PARKED) this.parkCar();
       return;
     }
-    c.mode = CarMode.PLAYER; // driven, as by your remote: people step aside for it as for any car coming at them
+    c.mode = CarMode.PLAYER; // driven, as by your remote: drive() moves it, and it is heard (lapping)
     this.lapLookT -= dt;
-    if (this.lapLookT <= 0) {
+    const back = lapBacking(this.lap);
+    if (this.lapLookT <= 0 || back !== this.lapLookedBack) {
+      // looked again at once when it turns to back out, or stops: the way it now drives
       this.lapLookT = LAP_LOOK_S;
-      this.lapIsBlocked = this.g.lapBlocked?.(c.x, c.z, c.h) ?? false;
+      this.lapLookedBack = back;
+      this.lapBlock = this.g.lapBlocked?.(c.x, c.z, back ? c.h + Math.PI : c.h) ?? LapBlock.CLEAR;
     }
     const o = this.lapOut;
-    if (!lapStep(c, this.lap, this.lapIsBlocked, dt, o)) {
+    if (!lapStep(c, this.lap, this.lapBlock, dt, o)) {
       this.carHomeAgain(); // pushed far off its loop, or stuck: back at its stand, to set off again from there
       Object.assign(this.lap, newLapState());
       return;

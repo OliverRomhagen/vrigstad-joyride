@@ -4,6 +4,7 @@ import { RcLab, signalAt, TOY_PITCH_RAD } from '#game/rc-lab';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HeliEvent } from '#game/sim/rc-heli';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
+import { TORGET_TRIAL } from '#game/sim/ring-course';
 import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
@@ -15,8 +16,8 @@ const DT = 1 / 60;
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it and the helicopter 3.2 m, on flat
 // ground with no houses, unless `world` has some
 const FLAT: PlaneWorld = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false };
-function setup(mouseFlies = false, invertClimb = false, world = FLAT, isLent = true) {
-  const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+function setup(mouseFlies = false, invertClimb = false, world = FLAT, isLent = true, stand = { x: 0, z: 0 }) {
+  const game = { started: true, inCar: false, pcar: null as Car | null, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [],
@@ -65,7 +66,7 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT, isLent = t
       fireShot: (shot, sizeK, _seed, _ammo, _flare, flight) =>
         void shots.push({ shot: { ...shot }, sizeK, flight: flight ? { ...flight } : null }),
     },
-    { x: 0, z: 0 },
+    stand,
     Math.PI / 2,
   );
   if (isLent) lab.lend(); // lent, as Lillebror's screen or go rc does: the toys at their stand, to take
@@ -916,6 +917,18 @@ describe('rc lab: the toys at home with Lillebror', () => {
     expect(lab.lent).toBe(false);
     expect(lab.steering).toBeNull();
     expect(lab.near()).toBeNull();
+  });
+
+  it('laps while you drive by in a car, measuring from the car and not from where you got in', () => {
+    const g0 = TORGET_TRIAL.rings[0]!,
+      { lab, game, player } = setup(false, false, FLAT, false, { x: g0.x, z: g0.z }); // his stand on the loop
+    Object.assign(player, { x: g0.x + 500, z: g0.z }); // where you got in, far off
+    lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(false); // nobody there to see it: parked
+    game.inCar = true;
+    game.pcar = newCar('volvo', g0.x + 10, g0.z + 10, 0, CarMode.PLAYER, specFor('volvo'), '#fff'); // driving by
+    lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(true);
   });
 
   it('gives the toys back to the first stand, which he laps from, whichever a room seated them at', () => {

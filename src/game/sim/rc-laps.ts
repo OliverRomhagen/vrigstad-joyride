@@ -1,8 +1,8 @@
 // Lillebror's laps (#703): while nobody has borrowed his toys, he drives the RC car round Torget by remote, so something
 // small and red buzzes about the square and draws you over to him. The loop is the car's time trial's gates
 // (TORGET_TRIAL), which the level designer laid out round Torggrillen for this car. Steered at a point ahead on the
-// loop, slowed into its turns; it waits while someone is in its way, backs out when it is stuck, and asks to be sent
-// home when it is pushed far off the loop. Plain maths on plain data, no three.js or DOM, metres and seconds; nothing
+// loop, slowed into its turns; it waits while someone is in its way, backs out when it is stuck or a car has held it
+// up a while, and asks to be sent home when it is pushed far off the loop or can't get past. Plain maths on plain data, no three.js or DOM, metres and seconds; nothing
 // allocated per step.
 import { clamp, wrap } from '#world/math';
 import type { Point } from '#world/roads';
@@ -35,6 +35,15 @@ const REJOIN_M = 2,
   HOME_M = 8;
 /** backing out this many times in a row sends it home */
 const MOST_BACKS = 3;
+/** s a car in its way holds it up before it backs out to go round, as when it is stuck: a parked one never moves */
+const CAR_WAIT_S = 5;
+
+/**
+ * What is in the way of Lillebror's car, by how it deals with it: nothing; someone (you, a pedestrian, a cat), whom it
+ * waits for as long as they stand there; or a car, which it waits for a while and then backs out to go round.
+ */
+export const LapBlock = { CLEAR: 'clear', SOMEONE: 'someone', CAR: 'car' } as const;
+export type LapBlock = (typeof LapBlock)[keyof typeof LapBlock];
 
 /**
  * The loop, closed: the gates in order, then the first two again, so the point ahead is found past the last gate. Its
@@ -58,9 +67,36 @@ export interface LapState {
   backs: number;
   /** s since its way cleared; it waits WAIT_AFTER_S before it sets off */
   clearS: number;
+  /** s a car has held it up for */
+  carWaitS: number;
+  /**
+   * the loop's vertex it was heading for when it last backed out from a car, or −1: getting going again on that same
+   * segment doesn't count as past it, so a car it can't get round sends it home after MOST_BACKS
+   */
+  carSeg: number;
 }
 
-export const newLapState = (): LapState => ({ seg: 1, stuckS: 0, backS: 0, backSteer: 0, backs: 0, clearS: 0 });
+export const newLapState = (): LapState => ({
+  seg: 1,
+  stuckS: 0,
+  backS: 0,
+  backSteer: 0,
+  backs: 0,
+  clearS: 0,
+  carWaitS: 0,
+  carSeg: -1,
+});
+
+/** Whether the car is backing out: it drives backwards, so what is in its way is behind it (lapStep's `blocked`). */
+export const lapBacking = (s: LapState): boolean => s.backS > 0;
+
+// starts backing out, the wheel turned against `steer`; false when it has backed out too often and should go home
+function backOut(s: LapState, steer: number): boolean {
+  if (++s.backs > MOST_BACKS) return false;
+  s.backS = BACK_S;
+  s.backSteer = steer >= 0 ? -1 : 1; // backing out turns the nose the other way round
+  return true;
+}
 
 /** The car as the laps read it: where it is, its heading (0 north, clockwise) and its speed along it (m/s). */
 export interface LapCar {
@@ -107,10 +143,11 @@ export function nearestLapSeg(x: number, z: number): { seg: number; offM: number
 }
 
 /**
- * One step of Lillebror's driving: what the car is asked, into `out`. `blocked` says someone is in its way, and it
- * brakes and waits. Returns false when the car should be sent home: pushed far off its loop, or stuck past backing out.
+ * One step of Lillebror's driving: what the car is asked, into `out`. `blocked` says what is in the way it drives: ahead,
+ * or behind while it backs out (lapBacking); it brakes for it. Returns false when the car should be sent home: pushed
+ * far off its loop, or stuck or held up by a car past backing out.
  */
-export function lapStep(car: LapCar, s: LapState, blocked: boolean, dt: number, out: LapIntent): boolean {
+export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number, out: LapIntent): boolean {
   out.throttle = 0;
   out.steer = 0;
   out.brake = false;
@@ -124,16 +161,29 @@ export function lapStep(car: LapCar, s: LapState, blocked: boolean, dt: number, 
   if (s.seg > GATES) s.seg -= GATES; // past the last gate: round again from the first segment's end
   if (s.backS > 0) {
     s.backS -= dt;
+    if (blocked !== LapBlock.CLEAR) {
+      out.brake = Math.abs(car.v) > 0.05; // something behind: it stops backing into it
+      return true;
+    }
     out.throttle = -1;
     out.steer = s.backSteer;
     return true;
   }
-  if (blocked) {
+  if (blocked !== LapBlock.CLEAR) {
     s.clearS = 0;
     s.stuckS = 0;
     out.brake = Math.abs(car.v) > 0.05;
-    return true;
+    if (blocked === LapBlock.SOMEONE) {
+      s.carWaitS = 0; // waits for someone as long as they stand there
+      return true;
+    }
+    s.carWaitS += dt;
+    if (s.carWaitS <= CAR_WAIT_S) return true;
+    s.carWaitS = 0;
+    s.carSeg = s.seg;
+    return backOut(s, 0);
   }
+  s.carWaitS = 0;
   s.clearS += dt;
   if (s.clearS < WAIT_AFTER_S) {
     out.brake = Math.abs(car.v) > 0.05;
@@ -154,13 +204,13 @@ export function lapStep(car: LapCar, s: LapState, blocked: boolean, dt: number, 
     s.stuckS += dt;
     if (s.stuckS > STUCK_S) {
       s.stuckS = 0;
-      if (++s.backs > MOST_BACKS) return false;
-      s.backS = BACK_S;
-      s.backSteer = out.steer >= 0 ? -1 : 1; // backing out turns the nose the other way round
+      return backOut(s, out.steer);
     }
-  } else if (car.v > 1) {
+  } else if (car.v > 1 && s.seg !== s.carSeg) {
+    // going again, and past the car it last backed out from, if any
     s.stuckS = 0;
     s.backs = 0;
+    s.carSeg = -1;
   }
   return true;
 }
