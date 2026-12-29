@@ -1,13 +1,15 @@
 // The night heist's props (?lab=heist, #1722): the vault set into the back wall of Gamla Bankgården, its door swung open
-// on a small lit case with Ängeln in it, and the crosser waiting on Ägostigen, a faint ring round it once you have Ängeln. Reads the heist, never writes
+// on a small lit case with Ängeln in it, and the crosser waiting on Ägostigen, marked as your objective once you have Ängeln. Reads the heist, never writes
 // it. Where they stand is in ../sim/bank-heist.ts.
 import * as THREE from 'three';
 import { col } from '#world/three-legacy';
 import type { BoxPart } from '../box-part';
+import { type Mark, MarkPurpose } from '../interactions';
 import { BIKE, VAULT } from '../sim/bank-heist';
 import { HeistPhase, type HeistPlan, type HeistState, heistRunning, lootInPlace } from '../sim/heist';
 import { glowDot } from './car-glow';
 import { INK_FLAG } from './ink-flag';
+import type { MarkMeshes } from './mark-meshes';
 
 const STEEL = '#5a5f63',
   STEEL_LIGHT = '#7a8085',
@@ -18,16 +20,12 @@ const STEEL = '#5a5f63',
   /** Ängeln, an old gilt bookmark, and the little lamp in the case's lid: drawn unlit, so they read as lit in the dark */
   GILT = '#ffd27a',
   CASE_LAMP = '#ffe9bd',
-  /** the exit's ring: the same gold, faint */
-  RING = '#ffd27a',
   TYRE = '#1c1c1c',
   PLASTIC = '#e3e3e0', // the crosser's white plastics and its blue frame
   FRAME = '#2a4d9b',
   CHROME = '#9a9a9a';
-/** the exit ring's inner and outer radius (m), and how see-through it is (0 … 1 opaque) */
-const RING_IN_M = 3.2,
-  RING_OUT_M = 3.5,
-  RING_OPACITY = 0.3;
+/** the exit's mark among the village's (render/mark-meshes.ts) */
+const EXIT_MARK_ID = 'objective:heist-exit';
 /** the case lamp's glow: a faint additive sprite this wide (m), this strong (0 … 1), at the case (local m) */
 const GLOW_M = 1.2,
   GLOW_OPACITY = 0.35,
@@ -71,16 +69,23 @@ export interface HeistPropsDeps {
   plan: HeistPlan;
   /** makes the glow's canvas */
   doc: Pick<Document, 'createElement'>;
+  /** the village's marks, which the exit joins while you carry the loot */
+  marks: Pick<MarkMeshes, 'add' | 'remove'>;
 }
 
 export class HeistProps {
   private readonly loot: THREE.Mesh;
   private readonly glow: THREE.Sprite;
-  private readonly ring: THREE.Mesh;
+  private readonly marks: HeistPropsDeps['marks'];
+  private readonly exit: Mark;
+  private isExitMarked = false;
   private readonly bike: THREE.Mesh;
 
   constructor(g: HeistPropsDeps) {
     const { scene, groundAt, boxGeo, paintMat, plan, doc } = g;
+    const { x, z, reachM } = plan.exit;
+    this.marks = g.marks;
+    this.exit = { id: EXIT_MARK_ID, purpose: MarkPurpose.OBJECTIVE, x, z, radiusM: reachM };
     const safe = new THREE.Mesh(boxGeo(vault()), paintMat),
       // not tone mapped, so the gilt and the lamp keep their colour at night
       unlit = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -122,23 +127,6 @@ export class HeistProps {
     this.glow.position.set(...GLOW_AT);
     this.glow.scale.setScalar(GLOW_M);
     safe.add(this.glow);
-    this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(RING_IN_M, RING_OUT_M, 48),
-      new THREE.MeshBasicMaterial({
-        color: col(RING),
-        transparent: true,
-        opacity: RING_OPACITY,
-        depthWrite: false,
-        // drawn over the road it lies on, as the blob shadows are (models.ts)
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -6,
-      }),
-    );
-    this.ring.rotation.x = -Math.PI / 2;
-    this.ring.position.set(plan.exit.x, groundAt(plan.exit.x, plan.exit.z) + 0.06, plan.exit.z);
-    this.ring.visible = false;
-    scene.add(this.ring);
     this.bike = new THREE.Mesh(boxGeo(bike()), paintMat);
     this.bike.position.set(BIKE.x, groundAt(BIKE.x, BIKE.z), BIKE.z);
     this.bike.rotation.y = -BIKE.h;
@@ -148,10 +136,15 @@ export class HeistProps {
     scene.add(this.bike);
   }
 
-  /** Once a frame: Ängeln shows in its case while it lies there, the bike waits while the heist runs, and its ring shows once you carry Ängeln. */
+  /** Once a frame: Ängeln shows in its case while it lies there, the bike waits while the heist runs, and its exit is marked while you carry Ängeln. */
   update(s: Readonly<HeistState>) {
     this.loot.visible = this.glow.visible = lootInPlace(s);
-    this.ring.visible = s.phase === HeistPhase.CARRYING;
+    const isCarrying = s.phase === HeistPhase.CARRYING;
+    if (isCarrying !== this.isExitMarked) {
+      this.isExitMarked = isCarrying;
+      if (isCarrying) this.marks.add(this.exit);
+      else this.marks.remove(this.exit.id);
+    }
     this.bike.visible = heistRunning(s);
   }
 }
