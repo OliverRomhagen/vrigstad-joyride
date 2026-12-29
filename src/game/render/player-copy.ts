@@ -10,6 +10,8 @@ type Posed = THREE.Object3D & {
   body?: THREE.Object3D;
   legs?: THREE.Object3D[];
   arms?: THREE.Object3D[];
+  forearms?: THREE.Object3D[];
+  hands?: THREE.Object3D[];
   blob?: THREE.Object3D;
 };
 const posedParts = (p: Posed): THREE.Object3D[] => [
@@ -17,6 +19,8 @@ const posedParts = (p: Posed): THREE.Object3D[] => [
   ...(p.body ? [p.body] : []),
   ...(p.legs ?? []),
   ...(p.arms ?? []),
+  ...(p.forearms ?? []),
+  ...(p.hands ?? []),
 ];
 
 /** One copy of the player's model, added to the scene hidden. */
@@ -29,9 +33,13 @@ export class PlayerCopy {
     const model = source as Posed,
       ghost = model.clone(true) as Posed,
       from = posedParts(model),
-      // clone() keeps the order of children, so the copy's parts are where the source's are in it
-      partOf = (o: THREE.Object3D | undefined) => (o ? ghost.children[model.children.indexOf(o)] : undefined);
-    const to = [ghost, partOf(model.body), ...(model.legs ?? []).map(partOf), ...(model.arms ?? []).map(partOf)];
+      // clone() keeps the order of children, so the copy's part is where the source's is in it: a forearm in its arm
+      partOf = (o: THREE.Object3D): THREE.Object3D | undefined => {
+        if (o === model) return ghost;
+        const parent = o.parent && partOf(o.parent);
+        return parent?.children[o.parent!.children.indexOf(o)];
+      };
+    const to = from.map(partOf);
     from.forEach((f, i) => {
       const t = to[i];
       if (!t) return;
@@ -52,7 +60,7 @@ export class PlayerCopy {
         for (const child of [...part.children])
           if (child.userData[WORN_FLAG])
             child.clear(); // its ink lines (the WebGL fallback's) go, the item stays
-          else part.remove(child);
+          else if (!keep.has(child)) part.remove(child); // a forearm in its arm stays
     ghost.traverse(o => {
       delete o.userData[INK_FLAG];
       o.layers.set(0); // the main camera's, also when it was copied in first person, which hides the player's own

@@ -129,6 +129,7 @@ const SHARP_TOP_LIFT = 1.35;
 // real engine settles at high revs) and the loudness by a few percent, and faster noise varies each firing's loudness
 // and each chuff, and each firing lands a touch early or late. There is no grit: a waveshaper's bite under load was
 // heard as a digital crackle (#1416). There are no pops on a lift-off: random bursts of noise down the pipe were heard as digital distortion (#1416).
+// A straight pipe's pop is one clean bang instead, a one-shot beside the loop (exhaust.ts, #1819).
 // The pistons are heard because no two cylinders fire alike: a ramp a quarter as fast as the firing gives each of
 // the four its own loudness, the same four again every two turns of the crank, which is the half-order rumble of a
 // real engine. (A copy of the tone a little sharp, beating against it, did that job at first and sounded big, but as
@@ -141,22 +142,25 @@ const SHARP_TOP_LIFT = 1.35;
 // fire L R R L R L L R, and with one bank's pipe louder than the other's that is its burble (its 1.5 order strongest).
 // A diesel's knock is a part only the engines that have it carry. (A turbo's whistle as a sine was tried and heard as
 // a beep over the engine: a turbo is told by its smoother, brighter top instead.)
+/** The exhaust's numbers an engine left without them has: the Volvo's (exhaust.ts steps from these too). */
+export const ENGINE_DEFAULTS = { boom: 1.4, boomHz: 130, pipeS: 0.009, rasp: 0.15 } as const;
+
 export const engine = ({
   idleHz,
   topHz,
   roughness,
   brightHz,
-  boom = 1.4,
+  boom = ENGINE_DEFAULTS.boom,
   pistons = 0.12,
   cylinders = 4,
   firing,
-  boomHz = 130,
-  pipeS = 0.009,
+  boomHz = ENGINE_DEFAULTS.boomHz,
+  pipeS = ENGINE_DEFAULTS.pipeS,
   blockHz = 300,
   raspHz = 620,
   clatter,
   sharpness = 8,
-  rasp = 0.15,
+  rasp = ENGINE_DEFAULTS.rasp,
   bankTiming,
   passing = false,
 }: EngineVoice): Patch => {

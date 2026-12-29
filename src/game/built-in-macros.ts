@@ -58,6 +58,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // the cargo moped by Torget: go there first, so it is the car in reach that enter takes
+  {
+    name: 'flakmoped',
+    lines: 'go torget; car mcb-1189; enter',
+    help: 'on the MCB 1189 cargo moped at Torget',
+    showcase: true,
+  },
   // noon from a link only, which isn't saved (TALLASEN_LINES)
   {
     name: 'tallasen',

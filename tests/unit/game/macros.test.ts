@@ -327,6 +327,7 @@ describe('built-in macros', () => {
       drawHealth: () => {},
       knockdown: { t: Infinity, slideX: 0, slideZ: 0 },
       fireAtYou: () => {},
+      aimed: () => {},
       game: { started: true, titleCardT: 0, inCar: false },
       cars: [],
       removeCar: () => {},

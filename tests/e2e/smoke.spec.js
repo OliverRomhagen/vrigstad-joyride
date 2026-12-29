@@ -693,6 +693,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the raggare puts you in a car on his car park for the donut challenge', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?lab=donuts&at=-521,-51.6,1.99,0.3'); // in his ring, facing him
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('donuts');
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).inCar).toBe(true);
+    await expect.poll(async () => (await state(page)).donuts).toMatchObject({ active: false, score: 0 });
+    expect(errors).toEqual([]);
+  });
+
   // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
   // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
   test("Lillebror's gateway loads the page again with the RC toys on, opens his screen, starts the car's time trial, and the menu's Leave hands them back", async ({
@@ -1743,6 +1757,17 @@ test.describe('game (index.html)', () => {
     await expect(bag).toBeHidden();
     expect(await state(page)).toMatchObject({ inventoryOpen: false, paused: false });
     expect(errors).toEqual([]);
+  });
+
+  test('?mode=flakmoped puts you on the cargo moped at Torget, and it drives off', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.goto('/play/?mode=flakmoped&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('flakmoped');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).speed, { timeout: 60000 }).toBeGreaterThan(2);
+    await page.keyboard.up('KeyW');
   });
 
   test("?mode=tallasen puts you in a Volvo on the A-plan's centre spot at noon, with the ground built (#2530)", async ({

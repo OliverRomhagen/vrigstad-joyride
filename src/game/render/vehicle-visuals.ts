@@ -50,6 +50,7 @@ type Wheel = {
   y: number;
   lift: number;
   steered: boolean;
+  travel: number;
 };
 /** A model's steering node (STEERING_NODE), how it sits straight ahead, and the axis it turns about, in its own frame. */
 type Steering = { node: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3 };
@@ -71,7 +72,6 @@ type View = {
   x: number;
   z: number;
   heading: number;
-  travel: number;
   squashed: number; // the wheel drawn flat, as Car.flat names it: NO_FLAT for none
   distance: number;
   color?: string;
@@ -231,6 +231,7 @@ export class VehicleVisuals {
             y: pivot.position.y,
             lift: 0,
             steered: holder !== root,
+            travel: 0,
           });
         }
         if (steer) {
@@ -453,7 +454,6 @@ export class VehicleVisuals {
       x: car.x,
       z: car.z,
       heading: car.h,
-      travel: 0,
       squashed: NO_FLAT,
       distance: 0,
       color,
@@ -497,13 +497,19 @@ export class VehicleVisuals {
       Math.abs(advance) > 0.001 && distance < 20
         ? -Math.max(-0.6, Math.min(0.6, Math.atan((view.definition.wheelbase * dh) / advance)))
         : 0;
-    if (distance < 20) view.travel += advance;
     view.steer = steering;
     const steer = view.steering;
     if (steer) steer.node.quaternion.copy(steer.rest).multiply(_turn.setFromAxisAngle(steer.axis, steering));
+    // on a model whose front wheels turn on kingpins of their own (`ackermann`), each points along its own circle and
+    // rolls as far as its own path: `curve` is the path's curvature (1/m, + to the right), 0 elsewhere
+    const def = view.definition,
+      curve = 'ackermann' in def ? -Math.tan(steering) / def.wheelbase : 0;
     for (const w of view.wheels) {
-      w.pivot.rotation.y = w.front && !w.steered ? steering : 0;
-      w.spin.rotation.x = -view.travel / w.radius;
+      const along = 1 - curve * w.pivot.position.x,
+        across = w.front ? curve * def.wheelbase : 0;
+      w.pivot.rotation.y = w.front && !w.steered ? (curve ? -Math.atan2(across, along) : steering) : 0;
+      if (distance < 20) w.travel += advance * (curve ? Math.hypot(along, across) : 1);
+      w.spin.rotation.x = -w.travel / w.radius;
     }
     view.x = at.x;
     view.z = at.z;
