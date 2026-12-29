@@ -228,6 +228,13 @@ export function registerCarTunables(t: Tunables): void {
       max: 1,
       help: 'share of the turn a jet keeps off the throttle',
     },
+    IDLE_STEER_FULL_MS: {
+      name: 'steer-idle-speed',
+      unit: 'm/s',
+      min: 0.1,
+      max: 10,
+      help: 'the speed from which a jet keeps its whole idle share of the turn',
+    },
     YAW_MAX_RADS: { name: 'yaw-max', unit: 'rad/s', min: 0.2, max: 6, help: 'the fastest a hull turns, at low speed' },
     LAT_MAX_MS2: {
       name: 'lat-max',

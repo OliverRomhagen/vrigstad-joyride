@@ -68,6 +68,12 @@ describe('stepOnWater', () => {
     expect(Math.abs(pushing.slip)).toBeLessThanOrEqual(BOATING.MAX_SLIP_RAD);
   });
 
+  it('keeps its heading at rest off the throttle, whatever the steering (no thrust, no way on)', () => {
+    const c = hull();
+    ride(c, 1, 0, 1);
+    expect(c.h).toBe(0);
+  });
+
   it('turns tighter at walking pace than at top speed', () => {
     const slow = hull(0, 3),
       fast = hull(0, TOP_MS);
