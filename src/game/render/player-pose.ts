@@ -41,12 +41,12 @@ const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far fo
   SWIM_ELBOW_RAD = 1, // by this much, bringing the hands together under the chin, under the surface
   TREAD_SCULL_PER_S = 7; // treading water, the hands scull and the legs pedal at about 1.1 a second
 // Diving (#2603): straight, the arms reach over the head and the legs keep together; tucked, the knees come up to the
-// chest, the legs folded to this share of their length, and the arms wrap round them, the elbows bent
+// chest, the legs folded to this share of their length, and the arms reach round them, in towards each other
 const DIVE_ARM_RAD = 2.95,
   TUCK_LEG_RAD = 1.9,
   TUCK_LEG_K = 0.55,
-  TUCK_ARM_RAD = 1.15,
-  TUCK_ELBOW_RAD = 1.1;
+  TUCK_ARM_RAD = 1.5,
+  TUCK_ARM_IN_RAD = 0.45;
 const X_AXIS = new THREE.Vector3(1, 0, 0),
   Y_AXIS = new THREE.Vector3(0, 1, 0),
   _yaw = new THREE.Quaternion(),
@@ -163,11 +163,9 @@ export class PlayerPose {
   /** Diving (#2603): straight, or `tucked` into a ball. The body is turned by diveTurn. */
   dive(tucked: boolean) {
     this.transmitter.visible = this.held.visible = this.finger.visible = false;
-    const { legs, forearms } = this.m;
-    if (tucked) {
-      this.limbs(TUCK_LEG_RAD, TUCK_LEG_RAD, TUCK_ARM_RAD, -0.25, TUCK_ARM_RAD, 0.25);
-      for (const f of forearms ?? []) f.rotation.x = TUCK_ELBOW_RAD;
-    } else this.limbs(0, 0, DIVE_ARM_RAD, -0.1, DIVE_ARM_RAD, 0.1);
+    const { legs } = this.m;
+    if (tucked) this.limbs(TUCK_LEG_RAD, TUCK_LEG_RAD, TUCK_ARM_RAD, TUCK_ARM_IN_RAD, TUCK_ARM_RAD, -TUCK_ARM_IN_RAD);
+    else this.limbs(0, 0, DIVE_ARM_RAD, -0.1, DIVE_ARM_RAD, 0.1);
     legs[0].scale.y = legs[1].scale.y = tucked ? TUCK_LEG_K : 1;
     return this.body(0, 0, 0);
   }

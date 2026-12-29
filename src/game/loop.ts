@@ -1052,7 +1052,11 @@ export class GameLoop {
             : level - (last?.kind === DiveKind.MAGPLASK ? 0 : last?.kind === DiveKind.BOMB ? 0.1 : 1.2) * size,
           at.z,
           -at.h,
-          d.active ? this.divePitchBefore + (d.pitch - this.divePitchBefore) * alpha : d.pitch,
+          d.active
+            ? this.divePitchBefore + (d.pitch - this.divePitchBefore) * alpha
+            : last?.kind === DiveKind.MAGPLASK
+              ? (Math.round(d.pitch / Math.PI - 0.5) + 0.5) * Math.PI // flat on the water, as its line says
+              : d.pitch,
           d.active ? this.diveTwistBefore + (d.twist - this.diveTwistBefore) * alpha : d.twist,
           middle,
         );
