@@ -11,6 +11,7 @@ import Store from '@lucide/svelte/icons/store';
 import Wrench from '@lucide/svelte/icons/wrench';
 import type { Component } from 'svelte';
 import { MinimapLayer, type MinimapLayerId } from '#game/minimap-layers';
+import MinimapRimButton, { RimSlot } from './MinimapRimButton.svelte';
 import { LAYERS_KEY, type MinimapLayersMenu } from './minimap-layers.svelte';
 import Switch from './Switch.svelte';
 
@@ -31,7 +32,7 @@ const LIST_ID = 'minimap-layers-list';
 
 // tells the store where the list and its button are, for presses outside and focus back
 function attachView(root: HTMLElement) {
-  const button = root.querySelector<HTMLElement>('.open');
+  const button = root.querySelector<HTMLElement>('button');
   if (button) menu.attach({ root, button });
 }
 
@@ -45,99 +46,49 @@ function focusFirst(el: HTMLElement) {
 <svelte:document onpointerdowncapture={e => menu.pressed(e.target)} />
 
 <div class="layers" {@attach attachView} onfocusout={e => menu.focusMoved(e.relatedTarget)}>
-  <button
-    type="button"
-    class="open"
+  <MinimapRimButton
+    place={RimSlot.LAYERS}
+    key={LAYERS_KEY.LABEL}
     aria-label="Map layers"
     title="Map layers ({LAYERS_KEY.LABEL})"
-    aria-keyshortcuts={LAYERS_KEY.LABEL}
     aria-expanded={menu.isOpen}
     aria-controls={menu.isOpen ? LIST_ID : undefined}
     onclick={e => menu.toggle(e.detail === 0)}
   >
-    <kbd aria-hidden="true">{LAYERS_KEY.LABEL}</kbd><Layers size="1em" aria-hidden="true" />
-  </button>
-  {#if menu.isOpen}
-    <fieldset class="list" id={LIST_ID} {@attach focusFirst}>
-      <legend>Show on the minimap</legend>
-      <ul>
-        {#each layers as layer (layer.id)}
-          {@const Icon = LAYER_ICONS[layer.id]}
-          <li>
-            <label for="minimap-layer-{layer.id}">
-              <Icon size="1em" aria-hidden="true" />
-              {layer.label}
-            </label>
-            <Switch id="minimap-layer-{layer.id}" checked={menu.shows(layer)} change={on => menu.show(layer, on)} />
-          </li>
-        {/each}
-      </ul>
-    </fieldset>
-  {/if}
+    <Layers size="1em" aria-hidden="true" />
+    {#snippet popup()}
+      {#if menu.isOpen}
+        <fieldset class="list" id={LIST_ID} {@attach focusFirst}>
+          <legend>Show on the minimap</legend>
+          <ul>
+            {#each layers as layer (layer.id)}
+              {@const Icon = LAYER_ICONS[layer.id]}
+              <li>
+                <label for="minimap-layer-{layer.id}">
+                  <Icon size="1em" aria-hidden="true" />
+                  {layer.label}
+                </label>
+                <Switch id="minimap-layer-{layer.id}" checked={menu.shows(layer)} change={on => menu.show(layer, on)} />
+              </li>
+            {/each}
+          </ul>
+        </fieldset>
+      {/if}
+    {/snippet}
+  </MinimapRimButton>
 </div>
 
 <style>
+/* no box of its own: the rim button places itself on the ring */
 .layers {
-  position: relative;
-  pointer-events: auto; /* the HUD lets clicks through to the game; these are for us */
-}
-.open {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 9px 0 6px;
-  border: 0;
-  border-radius: 15px;
-  background: var(--hud);
-  color: var(--ink); /* full cream: the plate is see-through, and the icon sits over a bright sky too */
-  font-size: 16px;
-  cursor: pointer;
-}
-.open[aria-expanded="true"] {
-  background: rgba(16, 22, 20, 0.92);
-}
-.open:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px #1a1a14; /* a dark halo, so the cream ring shows over a bright sky too */
-}
-/* the key, as the other plates show theirs */
-kbd {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: var(--ink);
-  color: #161c1a;
-  font: 700 12px var(--display);
-  text-align: center;
-}
-@media (hover: hover) {
-  .open:hover {
-    background: rgba(16, 22, 20, 0.92);
-  }
-}
-/* a finger-sized target */
-@media (pointer: coarse) {
-  .open {
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border-radius: 50%;
-    font-size: 20px;
-  }
-  kbd {
-    display: none;
-  }
+  display: contents;
 }
 .list {
   position: absolute;
-  top: 0;
-  left: calc(100% + 6px);
-  z-index: 1;
+  top: 0; /* its top edge level with the button's, beside it, off the ring */
+  left: calc(100% + 8px);
   min-width: 180px;
-  /* below the button's top (at most about 132 px down) and the screen's edge: scrolls on a phone held sideways */
+  /* below the button's top (at most about 130 px down) and the screen's edge: scrolls on a phone held sideways */
   max-height: calc(100dvh - 146px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -145,12 +96,7 @@ kbd {
   padding: 8px 10px 6px;
   border: 0;
   border-radius: 4px;
-  background: rgba(
-    16,
-    22,
-    20,
-    0.94
-  ); /* nearly solid: the plates under it (money, Menu) mustn't show through its text */
+  background: #121816; /* opaque, as the pause menu is on a phone: the plates under it (money, Menu) never show through */
   color: var(--ink);
   font: 500 13px var(--body);
 }

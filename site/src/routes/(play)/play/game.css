@@ -36,8 +36,9 @@ body { isolation: isolate; }
 .plate { background: var(--hud); border-radius: 4px; color: var(--ink); }
 
 #tl { grid-area: tl; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
-/* the minimap, and the Map layers button at its foot (src/game/ui/MinimapLayersButton.svelte) */
-#mini-row { display: flex; align-items: flex-end; gap: 6px; }
+/* the minimap, and the round buttons on its ring (src/game/ui/MinimapRimButton.svelte), placed over the ring's box */
+#mini-frame { position: relative; z-index: 3; }   /* above the plates on the right (the Menu plate's dimmed build line paints over what comes before it), so the layers list covers them */
+#minimap-rim { position: absolute; inset: 0; pointer-events: none; }
 #mini { width: 148px; height: 148px; border-radius: 50%; border: 3px solid var(--hud); background: #6f9a5e; display: block; }
 #sign { background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 10px 4px; max-width: 100%;
   font-family: var(--display); font-weight: 600; font-size: 18px; font-stretch: 75%; line-height: 1.15; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
