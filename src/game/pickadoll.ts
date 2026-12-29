@@ -1163,10 +1163,10 @@ export class Pickadoll {
 
   private drawHud() {
     // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so those two show,
-    // on foot only: a swing never runs from a car
+    // on foot only: a swing never runs from a car. None of them show while you swim (#92)
     this.inCarSeen = this.g.game.inCar;
-    const isShown = this.ownsWeapon,
-      hasMelee = !!this.g.melee && !this.inCarSeen;
+    const isShown = this.ownsWeapon && !this.swam,
+      hasMelee = !!this.g.melee && !this.inCarSeen && !this.swam;
     // a finger still on Fire or the weapon button as it goes never lets go there, so it is let go here
     if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
     if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
