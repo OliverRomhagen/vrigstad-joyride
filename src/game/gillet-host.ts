@@ -6,7 +6,7 @@
 //
 // His rules are written in the shape docs/plans/npc-behaviour.md proposes for every NPC, as Pelle's are: a mode from an
 // `as const` map, how long he has been in it and a countdown of its own.
-import { clamp, wrap } from '#world/math';
+import { wrap } from '#world/math';
 import {
   ARRIVE_M,
   type Bystanders,
@@ -21,7 +21,7 @@ import {
 import { WALL_R_M } from './player';
 import { arenaSite, GATEWAY_REACH_M, hostSpot } from './sim/gateways';
 import { CLUBHOUSE, PAVILION, rangeAt } from './sim/shooting-range';
-import { faceTowards, type Gait } from './yard-walk';
+import { faceTowards, type Gait, turnTowards } from './yard-walk';
 
 type Point = { x: number; z: number };
 
@@ -108,6 +108,7 @@ export class GilletHost {
   private waitS = 0; // the mode's own countdown (s)
   private blockedS = 0; // how long this trip, or his step out of the cottage, has been held up (s)
   private asleep = false; // far from you: his walk isn't run
+  private placed = false; // put where the clock says, on his first step: built before the hour is known for certain
 
   constructor(g: GilletHostDeps) {
     this.g = g;
@@ -121,6 +122,8 @@ export class GilletHost {
       g,
       OnStuck.HOLD,
     );
+    // where the clock says already for the scene behind the start menu, which is drawn before his first step
+    this.settle();
   }
 
   /** At his post as the gateway's host, or stepping onto it from beside it: E on him and his ring are there only then. */
@@ -147,6 +150,13 @@ export class GilletHost {
     o.modeS += dt;
     o.speed = 0;
     this.waitS -= dt;
+    // where the clock says from the first step, near you too: a page that starts by the range at night finds him in
+    // the cottage, rather than built at his post and walking out of the pavilion in front of you. A `time` line run at
+    // Start (?cmd=, ?mode=) has set the hour by then
+    if (!this.placed) {
+      this.placed = true;
+      this.settle();
+    }
     const fromYou = Math.hypot(g.you.x - o.x, g.you.z - o.z);
     this.asleep = fromYou > (this.asleep ? WAKE_M : SLEEP_M);
     if (this.asleep) {
@@ -216,11 +226,9 @@ export class GilletHost {
   private facingDoor(dt: number) {
     const o = this.host,
       { look } = GILLET_DOORWAY,
-      want = Math.atan2(look.x - o.x, -(look.z - o.z)),
-      off = wrap(want - o.h);
-    if (Math.abs(off) <= FACED_RAD) return true;
-    const most = GAIT.turnRadS * dt;
-    o.h = wrap(o.h + clamp(off, -most, most));
+      want = Math.atan2(look.x - o.x, -(look.z - o.z));
+    if (Math.abs(wrap(want - o.h)) <= FACED_RAD) return true;
+    turnTowards(o, GAIT, want, dt);
     return false;
   }
 

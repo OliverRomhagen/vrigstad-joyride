@@ -36,6 +36,7 @@ function gunnar(o: Partial<GilletHostDeps> = {}) {
   };
   const host = new GilletHost(g);
   buildings.addBarrier(host);
+  host.update(DT); // his first step puts him where the clock says, before a test turns the hours
   const run = (s: number, until?: () => boolean) => {
     for (let i = 0; i < s / DT; i++) {
       host.update(DT);
@@ -150,6 +151,17 @@ describe('Galne Gunnar going home', () => {
     expect(host.atPost).toBe(true);
     expect(apart(o, POST)).toBeLessThan(1e-9);
     expect(o.h).toBe(POST.h);
+  });
+
+  it('is in the cottage from the first step on a page that starts near him at night, not walking out', () => {
+    const { host, run, o } = gunnar({ isOpen: false });
+    expect(o.mode).toBe(Mode.INSIDE);
+    expect(o.indoors).toBe(1);
+    expect(o.door).toBe(0);
+    expect(host.body).toBeNull();
+    run(5);
+    expect(o.mode).toBe(Mode.INSIDE);
+    expect(apart(o, DOOR)).toBeLessThan(1e-9);
   });
 
   it('pushes you out of him as a wall does, and only while he is out', () => {
