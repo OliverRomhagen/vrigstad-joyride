@@ -38,7 +38,7 @@ describe('stamina (#92)', () => {
     expect(run(undefined, 10, StaminaUse.TREADING).s.leftS).toBeCloseTo(STAMINA_S - 10 * TREAD_SHARE);
   });
 
-  it('warns once at half, once again near the end, and runs out at the end, once', () => {
+  it('warns once at 60%, once again near the end, and runs out at the end, once', () => {
     const { s, events } = run(undefined, STAMINA_S + 5, StaminaUse.STROKING);
     expect(events.slice(0, 3)).toEqual([StaminaEvent.TIRED, StaminaEvent.SPENT, StaminaEvent.OUT]);
     expect(events.slice(3).every(e => e === StaminaEvent.OUT)).toBe(true); // until whoever drowns you fills it up

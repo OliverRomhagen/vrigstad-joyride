@@ -525,7 +525,7 @@ describe('GameLoop', () => {
         expect(stamina.leftS).toBeCloseTo(before + REFILL_DRY_S * STEP_S); // in a car in the lake, as on dry ground
       });
 
-      it('warns at half and near the end, then drowns you once', () => {
+      it('warns at 60% and near the end, then drowns you once', () => {
         const { step, stamina, toast, drowned } = swimming();
         stamina.leftS = STAMINA_S * TIRED_SHARE + 0.01;
         for (let i = 0; i < 10; i++) step(STEP_S, 0, 0);
