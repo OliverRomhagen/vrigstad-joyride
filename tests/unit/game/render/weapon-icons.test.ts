@@ -66,31 +66,36 @@ describe('IconCache', () => {
 
   function cacheWith(revoked: string[]) {
     const cache = new icons.IconCache(url => revoked.push(url));
+    const pictures = new Map<string, Promise<string | null>>(); // the latest ask under each key
     const put = (item: string, build: typeof hagel, px: number, isOwnBuild: boolean) => {
-      const key = icons.iconKey(item, build, px);
-      cache.put(key, item, icons.iconModelKey(item, build), isOwnBuild, Promise.resolve(null));
+      const key = icons.iconKey(item, build, px),
+        picture = Promise.resolve(null);
+      pictures.set(key, picture);
+      cache.put(key, item, icons.iconModelKey(item, build), isOwnBuild, picture);
       return key;
     };
-    return { cache, put };
+    const settle = (key: string, url: string | null) =>
+      cache.settle(key, pictures.get(key) ?? Promise.resolve(null), url);
+    return { cache, put, settle };
   }
 
   it('holds a picture once it is drawn', () => {
-    const { cache, put } = cacheWith([]);
+    const { cache, put, settle } = cacheWith([]);
     const key = put(WeaponId.HAGELBOSSA, hagel, 40, false);
     expect(cache.get(key)).toBeDefined();
     expect(cache.now(key)).toBeNull();
-    expect(cache.settle(key, 'blob:a')).toBe(true);
+    expect(settle(key, 'blob:a')).toBe(true);
     expect(cache.now(key)).toBe('blob:a');
   });
 
   it("drops a refitted build's pictures for the next build's, and revokes them", () => {
     const revoked: string[] = [];
-    const { cache, put } = cacheWith(revoked);
+    const { cache, put, settle } = cacheWith(revoked);
     if (!hagel) throw new Error('no build');
     const first = put(WeaponId.HAGELBOSSA, trimmaren, 40, true),
       firstBig = put(WeaponId.HAGELBOSSA, trimmaren, 80, true); // another size of the same build stays
-    cache.settle(first, 'blob:first');
-    cache.settle(firstBig, 'blob:first-big');
+    settle(first, 'blob:first');
+    settle(firstBig, 'blob:first-big');
     expect(revoked).toEqual([]);
     const next = put(WeaponId.HAGELBOSSA, { ...trimmaren, ammo: AmmoId.PANG }, 40, true);
     expect(cache.get(first)).toBeUndefined();
@@ -111,13 +116,13 @@ describe('IconCache', () => {
   });
 
   it('tells a picture that came out as none from one still being drawn', () => {
-    const { cache, put } = cacheWith([]);
+    const { cache, put, settle } = cacheWith([]);
     const drawing = put(WeaponId.HAGELBOSSA, hagel, 40, false),
       none = put(WeaponId.GRANAT, undefined, 40, false);
-    cache.settle(none, null);
+    settle(none, null);
     expect(cache.isNone(drawing)).toBe(false);
     expect(cache.isNone(none)).toBe(true);
-    cache.settle(drawing, 'blob:hagel');
+    settle(drawing, 'blob:hagel');
     expect(cache.isNone(drawing)).toBe(false);
   });
 
@@ -129,10 +134,22 @@ describe('IconCache', () => {
   });
 
   it('says a picture dropped while it was drawn is for the caller to revoke', () => {
-    const { cache, put } = cacheWith([]);
+    const { put, settle } = cacheWith([]);
     const first = put(WeaponId.HAGELBOSSA, trimmaren, 40, true);
     put(WeaponId.HAGELBOSSA, { ...trimmaren, ammo: AmmoId.PANG }, 40, true);
-    expect(cache.settle(first, 'blob:late')).toBe(false);
+    expect(settle(first, 'blob:late')).toBe(false);
+  });
+
+  it("leaves a newer ask under the same key alone when an older one's drawing settles", () => {
+    const { cache, put } = cacheWith([]);
+    const key = icons.iconKey(WeaponId.HAGELBOSSA, trimmaren, 40),
+      older = Promise.resolve(null);
+    cache.put(key, WeaponId.HAGELBOSSA, icons.iconModelKey(WeaponId.HAGELBOSSA, trimmaren), true, older);
+    put(WeaponId.HAGELBOSSA, { ...trimmaren, ammo: AmmoId.PANG }, 40, true); // a refit drops it ...
+    put(WeaponId.HAGELBOSSA, trimmaren, 40, true); // ... and one back asks for it anew
+    expect(cache.settle(key, older, 'blob:old')).toBe(false);
+    expect(cache.isNone(key)).toBe(false);
+    expect(cache.now(key)).toBeNull();
   });
 });
 
@@ -150,7 +167,8 @@ describe('WeaponIcons', () => {
     const runIdle = () => {
       while (idle.length) idle.shift()?.();
     };
-    return { pictures, draw, runIdle };
+    const runOneIdle = () => idle.shift()?.();
+    return { pictures, draw, runIdle, runOneIdle };
   }
 
   it('answers with the same promise every time once there are no pictures', () => {
@@ -178,5 +196,16 @@ describe('WeaponIcons', () => {
     runIdle();
     // the refit back drops the one between too: only the build in hand is drawn, and once
     expect(draw.mock.calls.map(([job]) => (job as { build: unknown }).build)).toEqual([trimmaren]);
+  });
+
+  it('keeps a refit back still waiting while the ask it replaced is skipped', () => {
+    const { pictures, draw, runOneIdle } = iconsWithIdle();
+    pictures.want(WeaponId.HAGELBOSSA, trimmaren);
+    pictures.want(WeaponId.HAGELBOSSA, pang);
+    pictures.want(WeaponId.HAGELBOSSA, trimmaren);
+    runOneIdle(); // the first ask, skipped
+    expect(draw).not.toHaveBeenCalled();
+    // the ask in hand is still to be drawn, not taken for a picture that came out as none
+    expect(pictures.missing(WeaponId.HAGELBOSSA, trimmaren)).toBe(false);
   });
 });

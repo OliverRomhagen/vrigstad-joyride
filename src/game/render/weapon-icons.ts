@@ -107,10 +107,13 @@ export class IconCache {
     this.byKey.set(key, { item, modelKey, isOwnBuild, picture, url: null, isSettled: false });
   }
 
-  /** The picture under `key` is drawn: false when it was dropped meanwhile, and its URL is for the caller to revoke. */
-  settle(key: string, url: string | null): boolean {
+  /**
+   * The `picture` under `key` is drawn: false when it was dropped meanwhile, or a newer ask under the same key holds it
+   * now, and its URL is for the caller to revoke.
+   */
+  settle(key: string, picture: Promise<string | null>, url: string | null): boolean {
     const icon = this.byKey.get(key);
-    if (!icon) return false;
+    if (icon?.picture !== picture) return false;
     icon.url = url;
     icon.isSettled = true;
     return true;
@@ -146,7 +149,7 @@ interface IconKit {
   readonly camera: THREE.OrthographicCamera;
   readonly holder: THREE.Group;
   readonly eye: THREE.Vector3; // the camera's way from the gun, a unit long
-  readonly lost: () => void;
+  readonly lose: () => void;
 }
 
 /** The HUD's weapon pictures: ask for one, and it is drawn in an idle moment. */
@@ -223,8 +226,13 @@ export class WeaponIcons {
     const job = this.queue.shift();
     if (!job) return;
     // a refit dropped it while it waited: drawing it would fit the old build again (gunModel), under the held gun. A
-    // refit back puts a new ask under the same key, which draws it, so this one is skipped too
-    const canvas = this.isBroken || this.cache.get(job.key) !== job.picture ? null : this.draw(job);
+    // refit back puts a new ask under the same key, which draws it, so this one is skipped too, and leaves the cache
+    // alone: the entry under its key, if any, is that newer ask's, still waiting
+    if (this.cache.get(job.key) !== job.picture) {
+      job.resolve(null);
+      return;
+    }
+    const canvas = this.isBroken ? null : this.draw(job);
     if (!canvas) {
       this.finish(job, null);
       return;
@@ -233,9 +241,10 @@ export class WeaponIcons {
   }
 
   private finish(job: IconJob, url: string | null) {
-    if (url === null) this.warn(job.item, 'no model, or drawing it failed');
-    if (this.cache.settle(job.key, url)) job.resolve(url);
-    else {
+    if (this.cache.settle(job.key, job.picture, url)) {
+      if (url === null) this.warn(job.item, 'no model, or drawing it failed');
+      job.resolve(url);
+    } else {
       if (url) URL.revokeObjectURL(url); // a refit dropped it while it was drawn
       job.resolve(null);
     }
@@ -358,9 +367,9 @@ export class WeaponIcons {
     camera.lookAt(0, 0, 0);
     camera.rotateZ(-ROLL_RAD);
     camera.updateMatrixWorld();
-    const lost = () => this.lose();
-    renderer.domElement.addEventListener('webglcontextlost', lost);
-    this.kit = { renderer, toon, scene, camera, holder, eye, lost };
+    const lose = () => this.lose();
+    renderer.domElement.addEventListener('webglcontextlost', lose);
+    this.kit = { renderer, toon, scene, camera, holder, eye, lose };
     return this.kit;
   }
 
@@ -380,7 +389,7 @@ export class WeaponIcons {
     const kit = this.kit;
     if (!kit) return;
     this.kit = null;
-    kit.renderer.domElement.removeEventListener('webglcontextlost', kit.lost);
+    kit.renderer.domElement.removeEventListener('webglcontextlost', kit.lose);
     kit.toon.dispose(); // first: its listeners on the shared gun materials and geometry would keep it alive
     kit.renderer.dispose();
     if (!kit.renderer.getContext().isContextLost()) kit.renderer.forceContextLoss(); // a lost one can't be lost again
