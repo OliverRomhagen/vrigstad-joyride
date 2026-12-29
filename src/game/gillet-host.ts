@@ -198,7 +198,7 @@ export class GilletHost {
     // held up too long, by a car parked on his way or someone at his door: put where the trip ends. Not while you're
     // near, on foot or in the car that may be what holds him up, nor near where the trip ends: he would vanish or appear
     // in plain view, so he waits on instead
-    const end = g.isOpen ? POST : GILLET_DOORWAY.out;
+    const end = this.tripEnd();
     if (Math.min(fromYou, Math.hypot(g.you.x - end.x, g.you.z - end.z)) < UNSEEN_M) this.blockedS = 0;
     else if (this.blockedS > BLOCKED_S) this.settle(true);
   }
@@ -261,7 +261,7 @@ export class GilletHost {
         : o.mode === GilletHostMode.INSIDE && !this.home.leaving && o.indoors >= 1 && o.door === 0;
     this.blockedS = 0;
     if (settled && !held) return;
-    const p = g.isOpen ? POST : GILLET_DOORWAY.out;
+    const p = this.tripEnd();
     o.x = p.x;
     o.z = p.z;
     this.home.settle(!g.isOpen);
@@ -272,6 +272,11 @@ export class GilletHost {
       this.home.faceDoor();
       this.become(GilletHostMode.INSIDE);
     }
+  }
+
+  // where the clock sends him: his post while the club is open, the cottage step while it's shut
+  private tripEnd(): Point {
+    return this.g.isOpen ? POST : GILLET_DOORWAY.out;
   }
 
   private become(mode: GilletHostMode, waitS = 0) {
