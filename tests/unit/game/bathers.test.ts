@@ -35,17 +35,16 @@ const depthAt = (x: number, z: number) => bodies.levelAt(x, z) - ground.heightAt
 const [, stem, arm] = BATHING_JETTY.planks;
 
 describe("Slättsjöbadet's bathers' spots", () => {
-  it('put the waders in the pool inside the L, adults to the knees or the waist, children no deeper', () => {
+  it('put the waders in the pool inside the L, to the knees or the waist', () => {
     for (const s of of(BatherKind.WADING)) {
       const { u, v } = inFrame(BATHING_JETTY, s.x, s.z);
       expect(u).toBeGreaterThan(arm.u0 + 1); // between the arm's far end and the stem
       expect(u).toBeLessThan(stem.u0 - 1);
       expect(v).toBeLessThan(arm.v0 - 0.8); // off the arm's pool side
       expect(water.inWater(s.x, s.z)).toBe(true);
-      const d = depthAt(s.x, s.z),
-        [shallowest, deepest] = s.child ? [0.15, 0.5] : [0.4, 1];
-      expect(d).toBeGreaterThan(shallowest);
-      expect(d).toBeLessThan(deepest);
+      const d = depthAt(s.x, s.z);
+      expect(d).toBeGreaterThan(0.4);
+      expect(d).toBeLessThan(1);
     }
   });
 

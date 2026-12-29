@@ -11,8 +11,8 @@ export const BatherKind = { WADING: 'wading', TOWEL: 'towel', JETTY: 'jetty', CO
 export type BatherKind = (typeof BatherKind)[keyof typeof BatherKind];
 
 /**
- * Where one bather goes: the place (m) and the way they face (rad, 0 north, clockwise), what they do there, whether it
- * is a child's, and, on a towel, whether they lie on their front, their head the way they face, or on their back, their
+ * Where one bather goes: the place (m) and the way they face (rad, 0 north, clockwise), what they do there, and, on a
+ * towel, whether they lie on their front, their head the way they face, or on their back, their
  * head behind them. A towel's spot is where their feet are.
  */
 export interface BatherSpot {
@@ -20,7 +20,6 @@ export interface BatherSpot {
   z: number;
   h: number;
   kind: BatherKind;
-  child?: boolean;
   front?: boolean;
 }
 
@@ -32,9 +31,9 @@ export interface Bathe {
 const facing = (from: { x: number; z: number }, to: { x: number; z: number }) =>
   Math.atan2(to.x - from.x, -(to.z - from.z));
 /** at (u, v) in the bathing jetty's frame, facing (fu, fv) */
-const inPool = (u: number, v: number, fu: number, fv: number, child?: boolean): BatherSpot => {
+const inPool = (u: number, v: number, fu: number, fv: number): BatherSpot => {
   const at = landmarkPoint(BATHING_JETTY, u, v);
-  return { ...at, h: facing(at, landmarkPoint(BATHING_JETTY, fu, fv)), kind: BatherKind.WADING, child };
+  return { ...at, h: facing(at, landmarkPoint(BATHING_JETTY, fu, fv)), kind: BatherKind.WADING };
 };
 const onCourt = (u: number): BatherSpot => {
   const at = landmarkPoint(COURT, u, 0);
@@ -51,23 +50,23 @@ const onTowel = (x: number, z: number, toX: number, toZ: number, front: boolean)
 
 /**
  * The spots, in the order they fill: the first n are taken when n bathers are wanted, so most are always in the pool
- * the bathing jetty closes off, where the water is knee to waist deep (shallows in world/slattsjon.ts), and the
- * children nearest the sand. Two face each other in the pool, a child and an adult, as if talking; one stands on the
+ * the bathing jetty closes off, where the water is knee to waist deep (shallows in world/slattsjon.ts). Two face each
+ * other in the pool, as if talking; one stands on the
  * jetty's arm looking over the pool; two play volleyball across the court's net. Nobody goes onto the diving jetty,
  * whose head and ladders are the divers' (#2603).
  */
 export const BATHER_SPOTS: readonly BatherSpot[] = [
   inPool(-7, 8.5, -9, 8),
   onTowel(-584.8, -931.4, -584.3, -932.8, false), // on their back, facing the sky, feet to the water
-  inPool(-12, 5.5, -13.5, 6, true),
+  inPool(-12, 7.3, -13.2, 7.8),
   onCourt(-4.5),
   onCourt(4.5),
   inPool(-9, 8, -7, 8.5),
-  inPool(-13.5, 6, -12, 5.5, true),
+  inPool(-13.2, 7.8, -12, 7.3),
   { ...inPool(-10, 11, -10, 6), kind: BatherKind.JETTY }, // on the arm's planks
   onTowel(-577.9, -927.5, -578.6, -925.8, true), // on their front, head up the beach
   inPool(-4, 8.8, -4, 12),
-  inPool(-5, 6, -4, 8.8, true),
+  inPool(-5.5, 7.2, -4, 8.8),
   inPool(-15, 8.5, -15, 3),
 ];
 

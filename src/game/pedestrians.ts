@@ -127,7 +127,6 @@ const BATHE_NEAR_M = 200;
 const BATHE_UNSEEN_M = 90;
 const BATHE_GATE_CLEAR_M = 30; // nobody arrives through the gap while you stand this near it: they wait until you've moved
 const BATHER_SEED = 2602; // their looks have a stream of their own
-const CHILD_SCALE = 0.6;
 
 type Point = { x: number; z: number };
 /** Where a pedestrian is on the walk graph: road ri, from vertex a towards a + dir, t metres along; the same shape as a car's. */
@@ -483,7 +482,7 @@ export class Crowd {
         gawk: 0,
         mad: 0,
         cool: 0,
-        scale: (s.child ? CHILD_SCALE : 0.92) + roll() * 0.12,
+        scale: 0.92 + roll() * 0.14, // as anyone's
         look: batherLook(roll, HAIR),
         bathe: { spot },
         swimwear: true,

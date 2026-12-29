@@ -1100,7 +1100,8 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
       expect(n.z).toBeCloseTo(spotOf(n).z);
       expect(n.swimwear).toBe(true);
       expect(n.look.shirt === SKIN || n.look.shirt === n.look.pants).toBe(true); // bare-chested, or all one colour
-      expect(n.scale).toBeLessThan(spotOf(n).child ? 0.7 : 1.1);
+      expect(n.scale).toBeGreaterThan(0.9); // grown-ups, as anyone in the crowd
+      expect(n.scale).toBeLessThan(1.1);
     }
     expect(bathers(w).filter(n => n.towel)).toHaveLength(kinds(w).filter(k => k === BatherKind.TOWEL).length);
   });
