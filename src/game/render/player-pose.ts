@@ -31,11 +31,12 @@ const CROUCH_LEG_K = 0.5,
 const TAU = Math.PI * 2;
 /** treading water, your feet are drawn this far under the surface (m, scaled to the body): the shoulders (1.42 m) just out */
 export const TREAD_FEET_M = 1.35;
-const SWIM_LEAN_RAD = 1, // into the breaststroke, the body leans this far forward: about 57°, the head up out of the water
+const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far forward, 32°: further tips the box head face down
   SWIM_DIP_M = 0.1, // and rides this much lower in it than the shoulders' line, so the back is under and the head out
   SWIM_MIDDLE_M = 0.9, // the body's middle along it from the feet, kept over where you are as it leans
-  SWIM_REACH_RAD = 1.45, // the arms reach forward to just under level, from hanging, in the water's frame
+  SWIM_REACH_RAD = 1.5, // the arms reach forward along the surface, from hanging, in the water's frame
   SWIM_PULL_RAD = 0.9, // and pull back down to this, under the chest, as the elbows bend
+  SWIM_ELBOW_RAD = 1, // by this much, bringing the hands together under the chin, under the surface
   TREAD_SCULL_PER_S = 7; // treading water, the hands scull and the legs pedal at about 1.1 a second
 const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
 /**
@@ -350,7 +351,7 @@ export class PlayerPose {
       // arm angles measured from hanging in the water's frame, so they stay right whatever the lean: lean + world angle
       armX = lerp(0.5 + 0.15 * scull, lean + lerp(SWIM_REACH_RAD, SWIM_PULL_RAD, pull), moveK),
       armZ = lerp(1.05 + 0.12 * scull, 0.1 + 0.75 * out, moveK),
-      elbow = lerp(0.6, 1.6 * pull, moveK),
+      elbow = lerp(0.6, SWIM_ELBOW_RAD * pull, moveK),
       tread = 0.3 * scull, // pedalling, one leg against the other
       legL = lerp(tread, 0.25 * kick, moveK),
       legR = lerp(-tread, 0.25 * kick, moveK);
