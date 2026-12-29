@@ -923,7 +923,7 @@ function lineupOf(entries) {
   const kinds = entries.filter(e => e.kind).map(e => e.kind);
   if (kinds.length > 1)
     return `g:${[...CAST.filter(k => kinds.includes(k)), ...kinds.filter(k => !CAST.includes(k))].join(',')}`;
-  for (const prefix of ['a:', 'prop:'])
+  for (const prefix of ['a:', 'prop:', 'drop:'])
     if (entries.length > 1 && entries.every(e => e.id.startsWith(prefix)))
       return `${prefix}${entries.map(e => e.id.slice(prefix.length)).join(',')}`;
   return null;
@@ -1500,8 +1500,18 @@ function build(id) {
       fitK: 2.6,
     };
   }
-  if (kind === 'drop' && Object.hasOwn(DROP_DRAFTS, rest))
-    return { model: dropDraft(rest, camera, calm), caption: DROP_DRAFTS[rest].name, props: true };
+  if (kind === 'drop' && kinds.every(k => Object.hasOwn(DROP_DRAFTS, k))) {
+    if (kinds.length === 1)
+      return { model: dropDraft(rest, camera, calm), caption: DROP_DRAFTS[rest].name, props: true };
+    const page = paged(kinds);
+    return {
+      model: rowBySize(page.map(k => named(dropDraft(k, camera, calm), DROP_DRAFTS[k].name))),
+      caption: page.map(k => DROP_DRAFTS[k].name).join(' · '),
+      group: true,
+      total: kinds.length,
+      props: true,
+    };
+  }
   if (kind === 'prop' && kinds.every(k => PROP_IDS.includes(k))) {
     const page = paged(kinds),
       props = page.map(k => named(prop(k), propName(k)));
