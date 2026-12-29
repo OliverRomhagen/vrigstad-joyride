@@ -517,8 +517,12 @@ export interface ArenaDeps {
   toast(msg: string, secs?: number): void;
   /** ?lab=multiplayer: emptying the village for one player would leave the others' out of step */
   readonly inRoom: boolean;
-  /** the arena is over, however it ended: its gateway's mode ends with it */
-  ended(): void;
+  /**
+   * the arena is over, however it ended: its gateway's mode ends with it. `wasAsked`: you left it (`arena off`, from its
+   * Leave or a round's screen), so the gateway sees you out beside it; else you walked off, or Gripen! or a knock-out
+   * took you away, and you stay where that put you
+   */
+  ended(wasAsked: boolean): void;
   /** opens the setup screen with `setup`'s fields, holding `values` (ModeSetupScreen.open): false when another screen is open */
   openSetup(setup: ModeSetup, values: SetupValues): boolean;
   /** whether a window or screen is open (the console, the tune panel): a screen the arena opens unasked waits for it */
@@ -1096,7 +1100,7 @@ export class Arena {
           what = words[1]?.toLowerCase();
         if (word === ARENA_OFF) {
           if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'The arena is not on.');
-          this.end();
+          this.end(true);
           return END_LINE;
         }
         if (word === ARENA_COPY) {
@@ -1978,7 +1982,7 @@ export class Arena {
     this.g.drawHealth();
   }
 
-  private end() {
+  private end(wasAsked = false) {
     const { g } = this;
     if (!this.isOn) return;
     this.isOn = false;
@@ -1999,7 +2003,7 @@ export class Arena {
     for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
     this.kit = [];
     g.weapons.returnKit();
-    g.ended();
+    g.ended(wasAsked);
   }
 
   /** One step of the rules: the police kept off, the arena ended off its grounds, and each Halmgubbe on his feet moved. */

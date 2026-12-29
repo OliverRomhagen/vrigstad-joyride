@@ -8,10 +8,9 @@ import { TALLASEN_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
-import { ARENA } from './arena-stages';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
-import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
+import { ACROSS_HEADING, GUN_BENCH, PAVILION, RANGE_HEADING, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
 export const GatewayId = {
@@ -331,15 +330,27 @@ export function gilletNoticeSite(trunk: NoteTrunk | null): GatewaySite {
   };
 }
 
-/** how far north of Halmgubben the training room's gateway stands (m): on the arena's field, towards the road you come from */
-const TRAINING_GATE_M = 20;
+/**
+ * how far out from the pavilion's doorway wall, and back from its back wall, the training room's gateway stands (m): on
+ * the grass by the fork in the worn path from the parking, where the way to the firing line splits off. From the
+ * level-designer agent
+ */
+const TRAINING_OFF_DOOR_M = 10,
+  TRAINING_BEHIND_M = 3;
 
 /**
- * The training room's gateway: on the arena's field north of Halmgubben, where the arena's own stood before Galne Gunnar
- * took you there from the range, facing north, so leaving the room puts you a step towards the road.
+ * The training room's gateway: at the range, beside the path you walk in on, behind the firing line and clear of
+ * Gunnar's walk home. Facing down the lanes, so leaving the room puts you a step towards them, looking back up the range at the ring.
  */
 export function trainingSite(): GatewaySite {
-  return { gateway: gatewayById(GatewayId.TRAINING)!, x: ARENA.x, z: ARENA.z - TRAINING_GATE_M, h: 0 };
+  return {
+    gateway: gatewayById(GatewayId.TRAINING)!,
+    ...rangeAt(
+      PAVILION.acrossM + PAVILION.widthM / 2 + TRAINING_OFF_DOOR_M,
+      PAVILION.downM - PAVILION.depthM / 2 - TRAINING_BEHIND_M,
+    ),
+    h: RANGE_HEADING,
+  };
 }
 
 /** how far out from the pavilion's right-hand wall the gun bench's gateway stands (m): outside, where the bench is through the wall */

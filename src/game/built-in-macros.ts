@@ -167,7 +167,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     showcase: true,
   },
   // the mixed track in the training room, out past the village (sim/arena-stages.ts): five sections start to finish,
-  // each woken as you cross its stripe, with rushers who come at you and snipers down long lanes. Its gateway is beside the arena's
+  // each woken as you cross its stripe, with rushers who come at you and snipers down long lanes. Its gateway is at the range, behind the pavilion
   {
     name: 'arena-mixed',
     lines: 'arena stage mixed',

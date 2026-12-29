@@ -106,7 +106,7 @@ function setup({
     },
     toast: () => {},
     inRoom,
-    ended: () => log.push('ended'),
+    ended: wasAsked => log.push(wasAsked ? 'ended, asked' : 'ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
     anyPanelOpen: () => panel.isOpen,
   });
@@ -157,7 +157,7 @@ describe('arena', () => {
     expect(arena.on).toBe(false);
     expect(traffic(cars)).toBe(2);
     expect(people).toHaveLength(0);
-    expect(log).toEqual(['lend pickadoll', 'put back', 'ended']);
+    expect(log).toEqual(['lend pickadoll', 'put back', 'ended, asked']); // so the gateway sees you out beside it
     expect(commands.execute('arena off')).toMatchObject({ ok: false });
   });
 
