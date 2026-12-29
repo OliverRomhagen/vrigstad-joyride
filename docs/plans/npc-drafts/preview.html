@@ -866,7 +866,7 @@ const LIBRARY = [
     family: 'Drops',
     status: Status.IN_GAME,
     source: 'src/game/render/drop-props.ts',
-    note: 'Turns and bobs in a glow that says what it is: green an ostkaka (a slice of småländsk curd cake with strawberry jam), blue money, cream a gun, gold a legendary',
+    note: 'Turns and bobs in a glow that says what it is: green an ostkaka (a slice of småländsk curd cake with strawberry jam), blue money, cream a gun, gold a legendary; an item with no model yet floats as a carton with a ?',
   })),
   ...CONTEXT_CARS.map(c => ({
     id: `ctx:${c.id}`,
@@ -1528,9 +1528,13 @@ function build(id) {
       return { model: dropDraft(rest, camera, calm), caption: DROP_DRAFTS[rest].name, props: true };
     const page = paged(kinds);
     return {
-      model: rowBySize(page.map(k => named(dropDraft(k, camera, calm), DROP_DRAFTS[k].name))),
+      model: rowBySize(
+        page.map(k => named(dropDraft(k, camera, calm), DROP_DRAFTS[k].name)),
+        0.5,
+      ),
       caption: page.map(k => DROP_DRAFTS[k].name).join(' · '),
       group: true,
+      fitK: 2.1, // a row of glows waist-high: nearer than a row of people, so they read past the side panels
       total: kinds.length,
       props: true,
     };

@@ -29,12 +29,18 @@ export interface GroundDrop {
   kr: number;
   /** a weapon drop's gun and its build as one string (gunKeyOf): a gun you own with the same key is yours already; '' for the others */
   gunKey: string;
+  /** a weapon drop's build, the parts it is made of (gun-builds.ts): what you carry instead if you swap yours for it;
+   * undefined for a weapon not built from parts, and for the others */
+  build: GunBuild | undefined;
   /** where it lies: on the ground at (x, z), y the ground's height there (m); it floats above that */
   x: number;
   y: number;
   z: number;
   /** how long it has lain (s) */
   ageS: number;
+  /** a gun of yours you swapped away (Drops.swapGun): it neither ages away, nor goes with the arena's grounds, nor
+   * makes room for a new drop, so no build of yours is ever lost */
+  isKept: boolean;
 }
 
 /** how long a drop lies before it goes (s) */
@@ -81,7 +87,7 @@ export const VILLAGER_DROPS: DropTable = [
 ];
 
 /** What a roll gave: a drop's kind, item, riksdaler and gun, before it lies anywhere. */
-export type Dropped = Pick<GroundDrop, 'kind' | 'item' | 'kr' | 'gunKey'>;
+export type Dropped = Pick<GroundDrop, 'kind' | 'item' | 'kr' | 'gunKey' | 'build'>;
 
 /**
  * A gun and its build as one string, the one its model is kept under (render/gun-models.ts): two guns with the same key
@@ -96,6 +102,7 @@ export const weaponDrop = (weapon: WeaponId, build: GunBuild | undefined = GUN_B
   item: weapon,
   kr: 0,
   gunKey: gunKeyOf(weapon, build),
+  build,
 });
 
 /** Rolls `table` once with `rnd`, and a second time for a money drop's amount: what drops, or null for nothing. */
@@ -106,26 +113,55 @@ export function rollDrop(table: DropTable, rnd: Rnd): Dropped | null {
     below += line.chance;
     if (r >= below) continue;
     if (line.kind !== DropKind.MONEY)
-      return { kind: line.kind, item: line.kind === DropKind.HEALTH ? OSTKAKA.id : '', kr: 0, gunKey: '' };
+      return {
+        kind: line.kind,
+        item: line.kind === DropKind.HEALTH ? OSTKAKA.id : '',
+        kr: 0,
+        gunKey: '',
+        build: undefined,
+      };
     const min = line.minKr ?? 0,
       step = line.stepKr ?? 1,
       steps = Math.floor(((line.maxKr ?? min) - min) / step);
-    return { kind: DropKind.MONEY, item: '', kr: min + Math.floor(rnd() * (steps + 1)) * step, gunKey: '' };
+    return {
+      kind: DropKind.MONEY,
+      item: '',
+      kr: min + Math.floor(rnd() * (steps + 1)) * step,
+      gunKey: '',
+      build: undefined,
+    };
   }
   return null;
 }
 
-/** Lays `d` at (x, y, z): the oldest goes when DROPS_MAX lie already. Returns the new drop. */
-export function addDrop(drops: GroundDrop[], d: Dropped, x: number, y: number, z: number): GroundDrop {
-  if (drops.length >= DROPS_MAX) drops.shift(); // the oldest is first: drops are only ever added at the end
-  const drop: GroundDrop = { kind: d.kind, item: d.item, kr: d.kr, gunKey: d.gunKey, x, y, z, ageS: 0 };
+/**
+ * Lays `d` at (x, y, z), kept (isKept) or not: the oldest that isn't kept goes when DROPS_MAX lie already. Returns the
+ * new drop.
+ */
+export function addDrop(drops: GroundDrop[], d: Dropped, x: number, y: number, z: number, isKept = false): GroundDrop {
+  // the oldest is first: drops are only ever added at the end
+  const oldest = drops.length >= DROPS_MAX ? drops.findIndex(o => !o.isKept) : -1;
+  if (oldest >= 0) drops.splice(oldest, 1);
+  const drop: GroundDrop = {
+    kind: d.kind,
+    item: d.item,
+    kr: d.kr,
+    gunKey: d.gunKey,
+    build: d.build,
+    x,
+    y,
+    z,
+    ageS: 0,
+    isKept,
+  };
   drops.push(drop);
   return drop;
 }
 
-/** Ages every drop by dt (s); those past DROP_LIFE_S go. */
+/** Ages every drop but the kept by dt (s); those past DROP_LIFE_S go. */
 export function ageDrops(drops: GroundDrop[], dt: number) {
   for (let i = drops.length - 1; i >= 0; i--) {
+    if (drops[i].isKept) continue;
     drops[i].ageS += dt;
     if (drops[i].ageS >= DROP_LIFE_S) drops.splice(i, 1);
   }
@@ -153,8 +189,8 @@ export function dropShows(d: Readonly<GroundDrop>, calm: boolean): boolean {
 }
 
 /** Whether a weapon drop's gun is a legendary, which its glow says (gold leaf on its build: GunBuild.gold). */
-export const isLegendary = (d: Pick<GroundDrop, 'kind' | 'item'>): boolean =>
-  d.kind === DropKind.WEAPON && !!GUN_BUILDS[d.item as WeaponId]?.gold;
+export const isLegendary = (d: Pick<GroundDrop, 'kind' | 'build'>): boolean =>
+  d.kind === DropKind.WEAPON && !!d.build?.gold;
 
 /** An ostkaka set out at a spot in the village, which walking over puts in your bag. */
 export interface OstkakaSpot {

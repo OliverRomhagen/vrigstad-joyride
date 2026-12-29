@@ -5,6 +5,7 @@ import { choice, command, int, optional } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { earn, fmtKr, type Wallet } from './economy';
 import { type Health, HP_MAX, heal, OSTKAKA_HP } from './health';
+import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction, type Offer } from './interactions';
 import type { Npc } from './pedestrians';
 import {
   addDrop,
@@ -21,6 +22,7 @@ import {
   weaponDrop,
 } from './sim/drops';
 import { type Fighter, justFloored } from './sim/fighter';
+import type { GunBuild } from './sim/gun-builds';
 import type { WeaponId } from './sim/weapon-id';
 
 /** the drops' own stream of rolls, so a drop doesn't shift any other roll in the game */
@@ -38,11 +40,14 @@ const DropWord = { OSTKAKA: 'ostkaka', MONEY: 'money' } as const;
 const REFUSED = {
   FULL_HEALTH: 'You’re full. The ostkaka can wait.',
   SAME_GUN: (name: string) => `You have this ${name} already.`,
-  OWN_BUILD: (name: string) => `You have your own ${name}. One of each gun.`,
   BAG_FULL: 'No room for more ostkaka in your bag.',
 } as const;
-/** why `drop` refuses */
-const DROP_REFUSAL = { AMOUNT: 'drop-amount' } as const;
+/** why `drop` and `swap-gun` refuse */
+const DROP_REFUSAL = { AMOUNT: 'drop-amount', NO_FIT: 'build-does-not-fit' } as const;
+/** the player command E runs on another build of a gun you own: yours for the one lying there */
+const SWAP_COMMAND = 'swap-gun';
+/** E's offer at another build of a gun you own; one object, as the prompt asks every frame */
+const SWAP_OFFER: Offer = { label: 'Swap for this build', run: SWAP_COMMAND };
 /** a money drop from `drop money` without an amount (kr) */
 const DROP_KR = 50;
 
@@ -67,13 +72,22 @@ export interface DropsDeps {
   gunOf(n: Npc): WeaponId | null;
   /** gives you a weapon you don't own yet */
   giveWeapon(item: string): void;
+  /** the build your `weapon` is drawn and fires as now (Pickadoll.buildOf) */
+  yourBuild(weapon: string): GunBuild | undefined;
+  /** puts `build` on your `weapon` (Pickadoll.fit), keeping its ammo; false, and nothing changes, when it can't */
+  fitGun(weapon: string, build: GunBuild): boolean;
+  /** whether `weapon` is only lent you (the range, the arena's rack), not your own (Pickadoll.isOnLoan) */
+  isOnLoan(weapon: string): boolean;
+  /** the lent `weapon` is yours to keep from now: its loan ends without taking it back (Pickadoll.keepLoaned) */
+  keepLoaned(weapon: string): void;
   /** whether another ostkaka fits in your bag */
   roomForOstkaka(): boolean;
   /** puts an ostkaka in your bag, which has room */
   bagOstkaka(): void;
   /** an item's name, as players read it */
   nameOf(item: string): string;
-  /** the guns that can drop: those with a model that you can have (another character's own gun takes its place) */
+  /** the weapons that can drop: those you can have (another character's own takes one's place); one with no model
+   * floats as a placeholder crate */
   readonly weaponIds: readonly string[];
 }
 
@@ -100,10 +114,12 @@ export class Drops {
       item: OSTKAKA.id,
       kr: 0,
       gunKey: '',
+      build: undefined,
       x: s.x,
       y: g.groundAt(s.x, s.z),
       z: s.z,
       ageS: 0,
+      isKept: false,
     }));
   }
 
@@ -142,7 +158,10 @@ export class Drops {
     const d = dropInReach(this.list, x, y, z);
     if (d) {
       const why = this.refusal(d);
-      if (why === null) {
+      // another build of a gun you own stays lying for E to swap it for yours (swapOffer), without a line of its own
+      if (this.swappable(d)) {
+        // nothing: the prompt offers the swap
+      } else if (why === null) {
         this.list.splice(this.list.indexOf(d), 1);
         this.g.toast(this.take(d), LINE_S);
       } else if (d !== this.refused) this.g.toast(why, LINE_S);
@@ -159,9 +178,12 @@ export class Drops {
     this.refusedPlaced = p && this.placed.includes(p) ? p : null;
   }
 
-  /** Takes away every drop lying on the ground, not the ostkaka set out: the arena's grounds laid anew or left. */
+  /**
+   * Takes away every drop lying on the ground, the arena's grounds laid anew or left: not the ostkaka set out, nor a gun
+   * of yours you swapped away (isKept), which stays where you left it.
+   */
   clear() {
-    this.list.length = 0;
+    for (let i = this.list.length - 1; i >= 0; i--) if (!this.list[i].isKept) this.list.splice(i, 1);
     this.refused = null;
   }
 
@@ -171,9 +193,9 @@ export class Drops {
       return refuse(DROP_REFUSAL.AMOUNT, 'Only money takes an amount: drop money 80.');
     const d: Dropped =
       what === DropWord.OSTKAKA
-        ? { kind: DropKind.HEALTH, item: OSTKAKA.id, kr: 0, gunKey: '' }
+        ? { kind: DropKind.HEALTH, item: OSTKAKA.id, kr: 0, gunKey: '', build: undefined }
         : what === DropWord.MONEY
-          ? { kind: DropKind.MONEY, item: '', kr: kr ?? DROP_KR, gunKey: '' }
+          ? { kind: DropKind.MONEY, item: '', kr: kr ?? DROP_KR, gunKey: '', build: undefined }
           : weaponDrop(what as WeaponId);
     const { x, z, h } = this.g.player,
       fx = Math.sin(h),
@@ -197,13 +219,52 @@ export class Drops {
     const g = this.g;
     if (d.kind === DropKind.HEALTH && g.health.hp >= HP_MAX) return REFUSED.FULL_HEALTH; // as the kiosk won't feed you full
     if (d.kind !== DropKind.WEAPON) return null;
-    const yours = g.yourGunKey(d.item);
-    if (yours === d.gunKey) return REFUSED.SAME_GUN(g.nameOf(d.item));
-    // you carry one build of each gun (Pickadoll's fitted, by weapon), so another build of one you own would take
-    // the place of yours, the bench's work with it: it stays lying
-    if (yours !== null) return REFUSED.OWN_BUILD(g.nameOf(d.item));
+    // one you're only lent: the one lying there is yours to keep, whatever its build
+    if (g.yourGunKey(d.item) === d.gunKey && !g.isOnLoan(d.item)) return REFUSED.SAME_GUN(g.nameOf(d.item));
     return null;
   }
+
+  // another build of a gun you own: you carry one build of each (Pickadoll's fitted, by weapon), so walking over it
+  // doesn't take it, which would wipe the bench's work on yours; E swaps the two instead
+  private swappable(d: GroundDrop): boolean {
+    if (d.kind !== DropKind.WEAPON || !d.build || this.g.isOnLoan(d.item)) return false;
+    const yours = this.g.yourGunKey(d.item);
+    return yours !== null && yours !== d.gunKey;
+  }
+
+  // the dropped gun you stand on that E would swap for yours, or null
+  private swapInReach(): GroundDrop | null {
+    if (!this.g.canTake) return null;
+    const d = dropInReach(this.list, this.g.player.x, this.g.feetY, this.g.player.z);
+    return d && this.swappable(d) ? d : null;
+  }
+
+  /**
+   * Swaps your build of a gun for the one lying where you stand, and lays yours in its place, in its own glow, so you
+   * can swap back: the player's `swap-gun`, which E runs. Your ammo stays as it was.
+   */
+  swapGun(): string | Outcome {
+    const d = this.swapInReach();
+    if (!d?.build) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'No other build of a gun you carry lies here.');
+    const g = this.g,
+      old = g.yourBuild(d.item);
+    if (!g.fitGun(d.item, d.build)) return refuse(DROP_REFUSAL.NO_FIT, `That ${g.nameOf(d.item)} won’t take.`);
+    const i = this.list.indexOf(d),
+      left = weaponDrop(d.item as WeaponId, old);
+    // yours lies where it lay, kept: it doesn't age away, nor go with the arena's grounds, so no build is lost
+    this.list[i] = { ...left, x: d.x, y: d.y, z: d.z, ageS: 0, isKept: true };
+    this.refused = null;
+    const line = `Swapped: this ${g.nameOf(d.item)}’s build is yours. Yours lies here.`;
+    g.toast(line, LINE_S); // E shows only a refusal itself
+    return line;
+  }
+
+  /** E's offer while you stand on another build of a gun you own: swap it for yours. */
+  readonly swapInteraction: Interaction = {
+    rank: INTERACTION_RANK.GUN_SWAP,
+    reaches: true,
+    offer: () => (this.swapInReach() ? SWAP_OFFER : null),
+  };
 
   // what walking over a drop does, and the line it says
   private take(d: GroundDrop): string {
@@ -218,7 +279,10 @@ export class Drops {
         earn(g.wallet, d.kr);
         return '+' + fmtKr(d.kr);
       case DropKind.WEAPON:
-        g.giveWeapon(d.item);
+        if (g.isOnLoan(d.item)) g.keepLoaned(d.item);
+        else g.giveWeapon(d.item);
+        // as it was dropped: a gilded or bench-made build, not your default or the one you last fitted
+        if (d.build && g.yourGunKey(d.item) !== d.gunKey) g.fitGun(d.item, d.build);
         return `${g.nameOf(d.item)}: yours.`;
     }
   }
@@ -232,8 +296,19 @@ export class Drops {
     return `${OSTKAKA.name}: in your bag.`;
   }
 
-  /** The dev console's `drop ostkaka|money [kr]|<weapon>`: lays one in front of you. */
+  /** The dev console's `drop ostkaka|money [kr]|<weapon>`: lays one in front of you; and the player's `swap-gun`. */
   registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register(
+      SWAP_COMMAND,
+      command({
+        help: 'swap your build of a gun for the other build of it you stand on',
+        details: 'Yours lies where it lay, so you can swap back. Your ammo stays as it was. E runs it.',
+        examples: [SWAP_COMMAND],
+        access: 'player',
+        args: [],
+        run: () => this.swapGun(),
+      }),
+    );
     commands.register(
       'drop',
       command({

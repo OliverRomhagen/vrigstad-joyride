@@ -28,6 +28,9 @@ export const INTERACTION_RANK = {
   ARENA_RACK: 560,
   /** on foot at a gateway (#2211): before the cats, places and cars around it */
   GATEWAY: 600,
+  /** on foot at a dropped gun of another build than yours (drops.ts): E swaps the two. Before Play again, as a round's
+   * Halmgubbar drop their guns where it ends */
+  GUN_SWAP: 610,
   /** a challenge round over in the arena: E plays it again, after the arena's own gateway, so E there still leaves */
   ARENA_AGAIN: 620,
   /** on foot at an item lying in the village (#339): E takes it into your hands */

@@ -3,6 +3,7 @@
 // the paused game draws its canvas once (loop.ts), and drawing the gun there would draw the whole world again every
 // frame. Cel-shaded and inked as the game draws it, with the game's daytime lights. Browser only.
 import * as THREE from 'three';
+import type { GunBuild } from '#game/sim/gun-builds';
 import type { WeaponId } from '#game/sim/weapon-id';
 import { glassMat, gunModel, MODELLED_WEAPONS } from './gun-models';
 import { INK_FLAG } from './ink-flag';
@@ -49,14 +50,14 @@ export function fitDistance(radiusM: number, fovDeg: number, aspect: number): nu
 }
 
 /**
- * A gun's meshes, side-on and centred on its bounding sphere, or null for an item that isn't a modelled gun: new meshes
- * over the gun's shared geometry and materials, as GunsInHand.look makes them, as the holders' own models are moved onto
- * their arms, so none is borrowed. Nothing here is disposed, as the geometry is cached for the page's life. A gun lying
+ * A gun's meshes as `build` (its default when left out), side-on and centred on its bounding sphere, or null for an item
+ * that isn't a modelled gun: new meshes over the gun's shared geometry and materials, as GunsInHand.look makes them, as
+ * the holders' own models are moved onto their arms, so none is borrowed. Nothing here is disposed, as the geometry is cached for the page's life. A gun lying
  * as a drop (drop-props.ts) is one too.
  */
-export function lyingGun(item: string): LyingGun | null {
+export function lyingGun(item: string, build?: GunBuild): LyingGun | null {
   if (!MODELLED_WEAPONS.includes(item as WeaponId)) return null;
-  const made = gunModel(item as WeaponId);
+  const made = gunModel(item as WeaponId, build);
   if (!made) return null;
   const model = new THREE.Group();
   model.quaternion.setFromRotationMatrix(SIDE_ON);
