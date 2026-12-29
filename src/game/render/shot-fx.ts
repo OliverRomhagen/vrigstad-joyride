@@ -758,7 +758,8 @@ export class ShotFx {
     line.lookAt(to.x, to.y, to.z);
   }
 
-  /** Puts a placeholder gun in a hand: `arm` hangs from its shoulder, so the gun points the way the arm does. */
+  /** Puts a placeholder gun in a hand: `arm` is the hand's frame (models.ts's Person), measured down the arm from its
+   * shoulder, so the gun points the way the forearm does. */
   giveGun(arm: THREE.Object3D) {
     arm.add(this.gun);
   }

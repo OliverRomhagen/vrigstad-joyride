@@ -23,12 +23,12 @@ const vertices = (o: unknown) =>
   (o as { geometry: { attributes: { position: { count: number } } } }).geometry.attributes.position.count;
 
 describe('WornItems', () => {
-  it('puts the rocket on the body, a sneaker on each leg and the bracelet on the left arm', () => {
+  it('puts the rocket on the body, a sneaker on each leg and the bracelet on the left hand', () => {
     const p = personParts('#fff', '#000', null, true);
     new WornItems(p, wearing({ raketen: 1, dojorna: 1, armbandet: 2 }), false);
     expect(wornOn(p.body)).toHaveLength(1);
     expect(p.legs.map(l => wornOn(l).length)).toEqual([1, 1]);
-    expect(p.arms?.map(a => wornOn(a).length)).toEqual([1, 0]);
+    expect(p.hands?.map(a => wornOn(a).length)).toEqual([1, 0]);
   });
 
   it('sits the rocket on the back of whatever body wears it', () => {
@@ -62,12 +62,15 @@ describe('WornItems', () => {
       { PlayerCopy } = await import('#game/render/player-copy'),
       p = personParts('#fff', '#000', null, true);
     new WornItems(p, wearing({ raketen: 1, dojorna: 1, armbandet: 2 }), false);
-    p.arms?.[1].add(new THREE.Object3D()); // a gun in the hand
+    p.hands?.[1].add(new THREE.Object3D()); // a gun in the hand
     const copy = new PlayerCopy(new THREE.Scene(), p, new THREE.MeshBasicMaterial()),
-      ghost = copy.ghost as Person;
-    const parts = (g: Object3D) => g.children.filter(c => !c.userData[WORN_FLAG]);
-    expect(parts(ghost).flatMap(part => wornOn(part)).length).toBe(4); // the rocket, two sneakers, the cuff
-    expect(parts(ghost).flatMap(part => part.children.filter(c => !c.userData[WORN_FLAG]))).toEqual([]);
+      parts: Object3D[] = [];
+    copy.ghost.traverse(o => {
+      if (o !== copy.ghost && !o.userData[WORN_FLAG]) parts.push(o);
+    });
+    expect(parts.flatMap(part => wornOn(part)).length).toBe(4); // the rocket, two sneakers, the cuff
+    // the body, the legs, the arms, the forearms and the hands, and no gun
+    expect(parts.length).toBe(9);
   });
 
   it('wears nothing that isn’t worn', () => {
