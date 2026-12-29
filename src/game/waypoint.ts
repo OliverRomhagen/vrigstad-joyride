@@ -72,7 +72,7 @@ export function registerWaypointCommand(commands: Pick<Commands, 'register'>, wa
       args: [num('x'), num('z')],
       run: ({ x, z }) => {
         waypoint.set(x, z);
-        const s = waypoint.current!;
+        const s = waypoint.current!; // set() always leaves a spot, clamped to the world
         return `Waypoint set at ${Math.round(s.x)}, ${Math.round(s.z)}.`;
       },
     }),
