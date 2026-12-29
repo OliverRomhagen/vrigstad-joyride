@@ -85,6 +85,42 @@ describe('CameraRig', () => {
     expect(c.y * k - 0.4).toBeGreaterThan(0.05); // the line from the camera to the surface at you clears the edge
   });
 
+  it("holds still with the jetty's near edge at the camera's reach, still sees you over it, and stays out of it", () => {
+    // swimming in 1.6 m, the camera looking almost level: its reach, 6.2 m out, crosses the edge as you swim
+    for (let pitch = 0.06; pitch <= 0.141; pitch += 0.02)
+      for (let z = -5.4; z <= -4.9; z += 0.002) {
+        const { r, camera, view } = rig(true, false, undefined, jetty, -1.6),
+          you = { x: 0, z, floor: 0 };
+        view.camPitch = pitch;
+        r.update(you, 0, DT);
+        const first = camera.position.clone();
+        for (let i = 0; i < 4; i++) {
+          r.update(you, 0, DT);
+          expect(camera.position.distanceTo(first)).toBeLessThan(0.001);
+        }
+        const c = camera.position;
+        if (c.z > 1) expect(c.y * ((1 - z) / (c.z - z))).toBeGreaterThan(0.4); // beyond the edge: the line to the surface at you clears it
+        if (c.z >= 1) expect(c.y).toBeGreaterThan(0.4); // over the planks, never in them
+      }
+  });
+
+  it('settles, eased, at every distance from the jetty, seeing you over it and staying out of it', () => {
+    // from 0.15 m out: closer, seeing over the edge takes more than the camera's steepest, 1.25 rad
+    for (let pitch = 0.06; pitch <= 0.5; pitch += 0.11)
+      for (let z = -6; z <= 0.85; z += 0.023) {
+        const { r, camera, view } = rig(false, false, undefined, jetty, -1.6),
+          you = { x: 0, z, floor: 0 };
+        view.camPitch = pitch;
+        for (let t = 0; t < 2; t += DT) r.update(you, 0, DT);
+        const settled = camera.position.clone();
+        r.update(you, 0, DT);
+        expect(camera.position.distanceTo(settled)).toBeLessThan(0.001);
+        const c = camera.position;
+        if (c.z > 1) expect(c.y * ((1 - z) / (c.z - z))).toBeGreaterThan(0.4);
+        if (c.z >= 1) expect(c.y).toBeGreaterThan(0.4);
+      }
+  });
+
   it('is there at once over a jetty for players who prefer less motion', () => {
     const { r, camera } = rig(true, false, undefined, jetty, BED),
       you = { x: 0, z: 0.7, floor: 0 };

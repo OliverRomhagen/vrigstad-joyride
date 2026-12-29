@@ -304,13 +304,15 @@ export class CameraRig {
     if (this.g.slopeOver && game.started && !game.inCar && !toy && !this.g.posing) {
       const surface = this.g.waterLevelAt?.(T.x, T.z) ?? -Infinity,
         shoulders = surface - ty >= SWIM_DEPTH_M ? surface : ty + SHOULDERS_M,
-        p0 = view.camPitch + this.deckTilt,
+        // asked from where the camera stands untilted, its furthest reach: from the tilted spot the answer fed back on
+        // itself, and with the near edge in between, the camera cut back and forth every frame
+        reach = dist * Math.cos(view.camPitch),
         s = this.g.slopeOver(
           T.x,
           shoulders,
           T.z,
-          T.x - Math.sin(view.camYaw) * dist * Math.cos(p0),
-          T.z + Math.cos(view.camYaw) * dist * Math.cos(p0),
+          T.x - Math.sin(view.camYaw) * reach,
+          T.z + Math.cos(view.camYaw) * reach,
           DECK_CLEAR_M,
         );
       if (s > 0) {
