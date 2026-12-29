@@ -145,6 +145,8 @@ export interface BikeRiderDeps {
   spaceHeld(): boolean;
   /** Whether the wheelie key (Shift) is down. */
   wheelieHeld(): boolean;
+  /** thrown off in a crash (thrown-rider.ts): the ragdoll takes your body from the seat, with no hop down */
+  thrown?(): boolean;
 }
 
 const DOWN = new THREE.Vector3(0, -1, 0);
@@ -303,7 +305,7 @@ export class BikeRider {
       this.parkLean = this.lean;
       this.settling = true;
       this.mode =
-        this.mode !== RideMode.OFF && m.position.distanceTo(this.rode.pos) < TOO_FAR_M
+        this.mode !== RideMode.OFF && !this.g.thrown?.() && m.position.distanceTo(this.rode.pos) < TOO_FAR_M
           ? RideMode.DISMOUNT
           : RideMode.OFF;
       this.side = sideOf(this.bike, m.position);

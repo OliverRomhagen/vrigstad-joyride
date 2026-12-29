@@ -44,6 +44,7 @@ import type { NpcPose } from './render/pedestrian-meshes';
 import { type PlayerPose, SWIM_EASE_PER_S, TREAD_FEET_M } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
+import { poseThrown, releaseThrown } from './render/thrown-pose';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
@@ -51,6 +52,7 @@ import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
 import type { GameState, ViewState } from './state';
+import type { ThrownRider } from './thrown-rider';
 
 type Point = { x: number; z: number };
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per car per frame
@@ -76,6 +78,8 @@ export interface GameLoopDeps {
   crouching(): boolean;
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
+  /** you thrown off the bike as a ragdoll (thrown-rider.ts): down as well, stepped here and drawn from its points */
+  thrown: Pick<ThrownRider, 'down' | 'step' | 'shown' | 'cancel'>;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
   readonly carried?: string | null; // the item you carry on foot (#339), or null
@@ -198,6 +202,7 @@ export class GameLoop {
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
   private playerPhaseBefore = 0; // the walk cycle's phase before the last step: the legs are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
+  private wasThrown = false; // drawn thrown last frame: the limbs and the blob go back once you're up
   private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
   private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame (lab rc)
@@ -529,8 +534,9 @@ export class GameLoop {
       player.crouched = false; // in a seat, not ducked: crouch held as you got in counts again once you are out
       this.crouchK = 0; // and drawn up, so you get out standing
       this.swimK = 0; // and out of the water
-      g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
-      ride(player, game.pcar);
+      const c = game.pcar; // a hard crash in drive() can throw you off the bike (thrown-rider.ts): game.pcar is null after it
+      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
+      ride(player, c);
       player.emote = null;
       standUp(g.knockdown);
       this.hold.car = this.stood = this.left = null;
@@ -541,9 +547,10 @@ export class GameLoop {
         z0 = player.z,
         y0 = player.y; // where you stood, for the jetties below
       if (game.titleCardT > 0 || places.inside) standUp(g.knockdown); // Gripen!, Däckad! or a safehouse: on your feet
+      if (places.inside) g.thrown.cancel(); // thrown, you fly on under Däckad!: the respawn after it stands you up
       const moves = g.footMoves,
         input = this.footInput,
-        down = isDown(g.knockdown),
+        down = isDown(g.knockdown) || g.thrown.down,
         live = !places.inside && game.titleCardT <= 0 && !g.posing && !down,
         wet = player.floor === 0 && g.inWater(player.x, player.z); // on a car's roof in the lake, you're dry
       input.jump = jump && live;
@@ -560,6 +567,7 @@ export class GameLoop {
       const still = game.titleCardT > 0 || !!places.inside || g.posing || down;
       player.crouched = g.crouching() && input.standing && !wet && !down && !places.inside && !player.emote;
       if (down) stepKnockdown(g.knockdown, player, dt); // the fall's slide: the wall check below keeps it out of walls
+      g.thrown.step(player); // one ragdoll step a game step: both are 1/60 s
       input.way = still ? null : wayOf(mx, my, view.camYaw);
       walk(
         player,
@@ -681,7 +689,22 @@ export class GameLoop {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
       this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
+    } else if (g.thrown.down) {
+      // thrown off the bike: the ragdoll poses you, and player.x and z, which follow its hips, lead the camera
+      this.smoothing.between(player, alpha, at);
+      poseThrown(player.mesh, g.thrown.shown(alpha)!);
+      this.wasThrown = true;
+      this.drawnYaw = player.mesh.rotation.y; // posed by poseThrown: faceAsTurned would move the mesh off the ragdoll's hips
+      this.groundY = g.groundAt(at.x, at.z);
+      const feet = this.feet;
+      feet.x = at.x;
+      feet.y = this.groundY;
+      feet.z = at.z;
+      feet.yaw = -at.h;
+      focus.floor = focus.y = 0;
     } else {
+      if (this.wasThrown) releaseThrown(player.mesh);
+      this.wasThrown = false;
       this.smoothing.between(player, alpha, at);
       const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
         // the phase only grows while you walk and shrinks towards 0 while you stand, never wrapping, so a plain blend is safe
