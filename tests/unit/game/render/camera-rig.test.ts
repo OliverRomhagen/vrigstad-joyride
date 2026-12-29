@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CameraRig } from '#game/render/camera-rig';
+import { CAM_PITCH_MAX_RAD, CameraRig } from '#game/render/camera-rig';
 import type { Sky } from '#game/render/sky';
 import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
@@ -67,6 +67,17 @@ describe('CameraRig', () => {
     expect(overEdge(camera, you)).toBeGreaterThan(0.05);
     expect(first / (camera.position.y - plain.camY())).toBeLessThan(0.15); // eased: not a cut
     expect(camera.position.distanceTo(new THREE.Vector3(0, BED + 1.5, 0.7))).toBeCloseTo(6.2, 1); // up its arc, as far off
+  });
+
+  it('stays on your side as you look steeply down with a flick while it is tilted over a jetty (#2806)', () => {
+    const { r, camera, view } = rig(false, false, undefined, jetty, BED),
+      you = { x: 0, z: 0.7, floor: 0 };
+    for (let t = 0; t < 1.5; t += DT) r.update(you, 0, DT);
+    view.camPitch = CAM_PITCH_MAX_RAD; // in one frame, with the tilt still on
+    for (let t = 0; t < 1; t += DT) {
+      r.update(you, 0, DT);
+      expect(camera.position.z).toBeGreaterThan(you.z + 1); // past straight up, it would swing to your far side
+    }
   });
 
   it('swings up over a jetty no faster than you fall, at 30 or 60 frames a second', () => {
