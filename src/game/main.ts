@@ -132,7 +132,7 @@ import { INVENTORY_KEY, InventoryScreen } from './inventory-screen.svelte';
 import { ModeSetupScreen } from './mode-setup-screen.svelte';
 import { HandsPlate } from './hands-plate';
 import { RouteGuide } from './route-guide';
-import { Waypoint } from './waypoint';
+import { registerWaypointCommand, Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
 import { Crowd, NPC_MAX, type Npc, PEDESTRIAN_WALL_R_M, VISIT_STAND_M } from './pedestrians';
 import { Speech } from './sim/speech';
@@ -1411,6 +1411,7 @@ const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, ite
 // M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
 // the waypoint is set on that map (a tap) and the minimap points to it (src/game/waypoint.ts)
 const waypoint = new Waypoint(BOUNDS);
+registerWaypointCommand(commands, waypoint);
 const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), lockMouse: () => input.lockMouse(), target: () => (game.inCar && game.pcar ? game.pcar : player),
   places: () => places.list, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);   // an iPad with a keyboard says Macintosh too: Option crouches as well as Z (car-keys.ts)
