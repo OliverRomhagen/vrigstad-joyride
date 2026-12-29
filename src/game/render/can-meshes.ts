@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import type { CanField, CanSpot } from '#game/sim/cans';
 import { PANTMASKIN } from '#world/landmarks';
-import { makeRnd } from '#world/random';
+import { type GlimmerStyle, Glimmers, type GlimmersDeps } from './glimmer';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxPart, mergeGeo, paintMat } from './models';
@@ -360,66 +360,29 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
  * how much bigger than life a can lies in the village: at 12 cm it was a few pixels from a step away, and a player has to
  * spot one from 10 to 15 m. The workbench shows it life-size
  */
-const CAN_SHOWN_SCALE = 2.8;
-// the glint: the sun off a can's metal, a short sparkle now and then, the only tell where one lies. Finding them is the
-// game, so no glow: none at night, and none at all for someone who asked for less motion
-const GLINT = {
-  SIZE_M: 0.5, // across, at its brightest
-  LIFT_M: 0.06, // above the can's top, so it isn't buried in it
-  FLASH_S: 0.25, // how long a flash lasts
-  EVERY_MIN_S: 6, // each can flashes once every 6 to 10 s, its own gap and moment, seeded
-  EVERY_MAX_S: 10,
-  SEED: 0x91a7,
-} as const;
-const GLINT_TEXELS = 64;
-const _m = new THREE.Matrix4(),
-  _glintPos = new THREE.Vector3(),
-  _glintScale = new THREE.Vector3();
-
-// the sparkle: a soft dot with four thin rays, white on black, added onto what's behind it
-function glintTexture(doc: Document): THREE.CanvasTexture {
-  const canvas = doc.createElement('canvas');
-  canvas.width = canvas.height = GLINT_TEXELS;
-  const g = canvas.getContext('2d')!,
-    c = GLINT_TEXELS / 2;
-  const dot = g.createRadialGradient(c, c, 0, c, c, c * 0.35);
-  dot.addColorStop(0, '#ffffff');
-  dot.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = dot;
-  g.fillRect(0, 0, GLINT_TEXELS, GLINT_TEXELS);
-  for (const [dx, dy] of [
-    [1, 0],
-    [0, 1],
-  ]) {
-    const ray = g.createLinearGradient(c - dx * c, c - dy * c, c + dx * c, c + dy * c);
-    ray.addColorStop(0, 'rgba(255,255,255,0)');
-    ray.addColorStop(0.5, '#ffffff');
-    ray.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = ray;
-    if (dx) g.fillRect(0, c - 1, GLINT_TEXELS, 2);
-    else g.fillRect(c - 1, 0, 2, GLINT_TEXELS);
-  }
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return map;
-}
+export const CAN_SHOWN_SCALE = 2.8;
+/**
+ * The cans' glimmer (glimmer.ts): the sun off a can's metal, a quarter-second sparkle every 6 to 10 s, the only tell
+ * where one lies. Finding them is the game, so no glow, and none at night.
+ */
+export const CAN_GLIMMER: GlimmerStyle = { flashS: 0.25, meanGapS: 8, sizeM: 0.5, peak: 1, dayOnly: true };
+/** the glimmer's height above the can's top (m), so it isn't buried in it, and the seed of the cans' rhythms */
+const GLIMMER_LIFT_M = 0.06,
+  GLIMMER_SEED = 0x91a7;
+const _m = new THREE.Matrix4();
 
 /**
  * The day's cans where they lie (sim/cans.ts): one instanced draw for them all, rewritten only when one is taken or laid
- * or a day turns, and a glint over each, one more instanced draw of small squares turned to the camera (a point has no
- * size on WebGPU).
+ * or a day turns, and a glimmer over each (glimmer.ts), one more draw.
  */
 export class CanProps {
   private readonly mesh: THREE.InstancedMesh;
-  private readonly glints: THREE.InstancedMesh;
+  private readonly glimmers: Glimmers;
   private readonly spots: readonly CanSpot[];
   private readonly groundBySpot: number[];
-  // by spot: how often its can glints (s) and when in that gap, so no two flash together
-  private readonly glintEveryBySpot: Float32Array;
-  private readonly glintAtBySpot: Float32Array;
-  // by drawn can, the spot it lies at and where its glint hangs
-  private readonly spotByGlint: Int16Array;
-  private readonly glintAt: Float32Array;
+  // by drawn can, where its glimmer hangs and its spot, which keeps the can's rhythm
+  private readonly glimmerAt: Float32Array;
+  private readonly spotByDrawn: Int16Array;
   private drawnVersion = -1;
 
   constructor(
@@ -427,20 +390,13 @@ export class CanProps {
     spots: readonly CanSpot[],
     groundAt: (x: number, z: number) => number,
     doc: Document,
+    light: Pick<GlimmersDeps, 'calm' | 'sunUp'>,
   ) {
     const { geo, mat } = canModel(doc);
     this.spots = spots;
     this.groundBySpot = spots.map(s => groundAt(s.x, s.z));
-    const rnd = makeRnd(GLINT.SEED);
-    this.glintEveryBySpot = new Float32Array(spots.length);
-    this.glintAtBySpot = new Float32Array(spots.length);
-    for (let i = 0; i < spots.length; i++) {
-      const every = GLINT.EVERY_MIN_S + rnd() * (GLINT.EVERY_MAX_S - GLINT.EVERY_MIN_S);
-      this.glintEveryBySpot[i] = every;
-      this.glintAtBySpot[i] = rnd() * every;
-    }
-    this.spotByGlint = new Int16Array(spots.length);
-    this.glintAt = new Float32Array(spots.length * 3);
+    this.glimmerAt = new Float32Array(spots.length * 3);
+    this.spotByDrawn = new Int16Array(spots.length);
     this.mesh = new THREE.InstancedMesh(geo, mat, spots.length);
     this.mesh.count = 0;
     this.mesh.receiveShadow = true; // no shadow of its own: a can's is under a shadow map's texel
@@ -448,44 +404,21 @@ export class CanProps {
     // after that would be culled by bounds that don't hold them
     this.mesh.frustumCulled = false;
     this.mesh.userData[INK_FLAG] = true; // its outline helps it read as a can from afar
-    this.glints = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(GLINT.SIZE_M, GLINT.SIZE_M),
-      new THREE.MeshBasicMaterial({
-        map: glintTexture(doc),
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending, // light added onto what's behind it, so its black corners show nothing
-        toneMapped: false,
-        fog: true,
-      }),
-      spots.length,
-    );
-    this.glints.count = 0;
-    this.glints.frustumCulled = false;
-    scene.add(this.mesh, this.glints);
+    scene.add(this.mesh);
+    this.glimmers = new Glimmers({
+      parent: scene,
+      doc,
+      style: CAN_GLIMMER,
+      capacity: spots.length,
+      seed: GLIMMER_SEED,
+      ...light,
+    });
   }
 
-  /**
-   * Each frame: the cans lying now, and the glints flashing at `timeS` on the drawn clock, facing the camera (its world
-   * rotation), only while the sun is up and never when `calm`.
-   */
-  draw(field: Readonly<CanField>, timeS: number, calm: boolean, sunUp: boolean, facing: THREE.Quaternion) {
+  /** Each frame: the cans lying now, and their glimmers at `timeS` on the drawn clock, facing the camera (its rotation). */
+  draw(field: Readonly<CanField>, timeS: number, facing: THREE.Quaternion) {
     if (field.version !== this.drawnVersion) this.lay(field);
-    this.glints.visible = sunUp && !calm;
-    if (!this.glints.visible) return;
-    const n = this.mesh.count;
-    for (let k = 0; k < n; k++) {
-      const spot = this.spotByGlint[k]!,
-        every = this.glintEveryBySpot[spot]!,
-        into = (((timeS - this.glintAtBySpot[spot]!) % every) + every) % every;
-      // a flash swells and fades in FLASH_S; between flashes it has no size, so nothing is drawn
-      _glintScale.setScalar(into < GLINT.FLASH_S ? Math.sin((into / GLINT.FLASH_S) * Math.PI) : 0);
-      _glintPos.fromArray(this.glintAt, k * 3);
-      _m.compose(_glintPos, facing, _glintScale);
-      this.glints.setMatrixAt(k, _m);
-    }
-    this.glints.count = n;
-    this.glints.instanceMatrix.needsUpdate = true;
+    this.glimmers.draw(timeS, facing);
   }
 
   private lay(field: Readonly<CanField>) {
@@ -498,13 +431,14 @@ export class CanProps {
         crushed = field.crushedBySpot[i];
       canMatrix(crushed ? CanPose.CRUSHED : CanPose.LYING, s.x, y, s.z, s.h, _m, CAN_SHOWN_SCALE);
       this.mesh.setMatrixAt(n, _m);
-      this.glintAt[n * 3] = s.x;
-      this.glintAt[n * 3 + 1] = y + 2 * CAN_R_M * CAN_SHOWN_SCALE * (crushed ? CRUSH_SQUASH : 1) + GLINT.LIFT_M;
-      this.glintAt[n * 3 + 2] = s.z;
-      this.spotByGlint[n++] = i;
+      this.glimmerAt[n * 3] = s.x;
+      this.glimmerAt[n * 3 + 1] = y + 2 * CAN_R_M * CAN_SHOWN_SCALE * (crushed ? CRUSH_SQUASH : 1) + GLIMMER_LIFT_M;
+      this.glimmerAt[n * 3 + 2] = s.z;
+      this.spotByDrawn[n++] = i;
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
+    this.glimmers.place(this.glimmerAt, this.spotByDrawn, n, field.version);
   }
 }
 

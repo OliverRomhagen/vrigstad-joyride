@@ -499,8 +499,16 @@ kbd {
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CanPose, canMesh, PantFace, pantMachineMesh } from '/src/game/render/can-meshes.ts';
+import {
+  CAN_GLIMMER,
+  CAN_SHOWN_SCALE,
+  CanPose,
+  canMesh,
+  PantFace,
+  pantMachineMesh,
+} from '/src/game/render/can-meshes.ts';
 import { bassBoxGunnerSpot, bassBoxTurret } from '/src/game/render/car-parts/bass-box.ts';
+import { Glimmers } from '/src/game/render/glimmer.ts';
 import { INK_FLAG } from '/src/game/render/ink-flag.ts';
 import { boxGeo, carGeo, carMatFor, paintMat } from '/src/game/render/models.ts';
 import { platPelle } from '/src/game/render/skroten.ts';
@@ -598,10 +606,30 @@ const CONTEXT_CARS = [
   ...VEHICLES.map(v => ({ id: v.id, name: v.name })),
   { id: TRACTOR, name: VEHICLE_SPECS.traktor.name },
 ];
+// a lying can and its glimmer (src/game/render/glimmer.ts) on the page's clock; the glimmer hangs on the tick's empty
+// child, so the camera is fitted to the can alone
+function glimmering(can) {
+  const g = new THREE.Group(),
+    tick = new THREE.Object3D();
+  const glimmers = new Glimmers({
+    parent: tick,
+    doc: document,
+    style: { ...CAN_GLIMMER, meanGapS: 1.6, sizeM: CAN_GLIMMER.sizeM / CAN_SHOWN_SCALE, dayOnly: false },
+    capacity: 1,
+    seed: 1,
+    calm: () => calm,
+    sunUp: () => true,
+  });
+  glimmers.place([0, 0.09, 0], [0], 1, 0);
+  tick.userData[TICK_EFFECTS] = t => glimmers.draw(t, camera.quaternion);
+  g.add(can, tick);
+  return g;
+}
 // the pant feature's models (src/game/render/can-meshes.ts): the Smålands Pilsner can three ways, and Hemköp's pantmaskin
 const PANT_PROPS = {
   'tomburk-standing': { name: 'Tomburk, standing', make: () => canMesh(CanPose.STANDING) },
-  'tomburk-lying': { name: 'Tomburk, lying', make: () => canMesh(CanPose.LYING, 0.4) },
+  // with its glimmer, shrunk with the can to life-size and flashing every second or two, to look at
+  'tomburk-lying': { name: 'Tomburk, lying', make: () => glimmering(canMesh(CanPose.LYING, 0.4)) },
   'tomburk-crushed': { name: 'Tomburk, crushed', make: () => canMesh(CanPose.CRUSHED, -0.3) },
   pantmaskin: {
     name: 'Pantmaskin',

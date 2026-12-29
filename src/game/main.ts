@@ -1483,7 +1483,7 @@ const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // ---------- pant: empty cans lying about the village, walked over into your bag, fed into the pantmaskin at Hemköp (src/game/sim/cans.ts, sim/pant.ts, pant.ts, render/can-meshes.ts) ----------
 // once the walk-over pickups land, a can becomes one of their kinds, and the step's check below goes into theirs
-const canField = rollCans(canDayOf(dayClock.real)), canProps = new CanProps(scene, CAN_SPOTS, groundAt, document);
+const canField = rollCans(canDayOf(dayClock.real)), canProps = new CanProps(scene, CAN_SPOTS, groundAt, document, { calm: () => calmMotion.matches, sunUp: () => daylight.sunIntensity > 0 });
 let canFullAt = -1;   // the spot a full bag last left a can at: you're told once, not every step you stand on it
 const pantFace = new PantFace(document);
 placePantMachine(scene, pantFace, PANT_MACHINE_AT, groundAt);
@@ -1606,7 +1606,7 @@ loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
 loop.addStepUpdate(() => { keepDay(canField, canDayOf(dayClock.real)); if (!game.started || game.inCar) return; const { result, spot } = pickUpCan(canField, items, game.inventory, player.x, player.z); if (result === CanPickup.TAKEN) { toast(PANT_LINES.picked(countOf(game.inventory, TOMBURK.id)), 1.5); inventoryChanged(TOMBURK.id); } else if (result === CanPickup.FULL && spot !== canFullAt) toast(PANT_LINES.full[spot % PANT_LINES.full.length]!, 2.5); canFullAt = result === CanPickup.FULL ? spot : -1; });
 loop.addStepUpdate(dt => pantmaskin.step(dt));
 loop.addFrameUpdate(() => pantFace.show(pantmaskin.screen));
-loop.addOverlayUpdate(() => canProps.draw(canField, loop.drawnS, calmMotion.matches, daylight.sunIntensity > 0, camera.quaternion), PerfSection.OTHER);   // after the camera has moved: each glint faces this frame's view
+loop.addOverlayUpdate(() => canProps.draw(canField, loop.drawnS, camera.quaternion), PerfSection.OTHER);   // after the camera has moved: each glimmer faces this frame's view
 // ---------- drops: what someone you knock out leaves, floating in its glow until you walk over it, and the ostkaka set out in the village (src/game/drops.ts, sim/drops.ts, render/drop-props.ts) ----------
 const drops = new Drops({ health, drawHealth, wallet, toast, groundAt, player, get feetY() { return groundAt(player.x, player.z) + player.y; }, get canTake() { return !game.inCar && !places.inside && !isDown(knockdown) && !rider.down; }, heartBack: () => arena.heartBack(), yourGunKey: w => ownsItem(w) ? gunKeyOf(w, pickadoll.buildOf(w as WeaponId)) : null, gunOf: n => arena.gunOf(n), giveWeapon: id => { give(items, game.inventory, id); inventoryChanged(id); }, yourBuild: w => pickadoll.buildOf(w as WeaponId), fitGun: (w, build) => pickadoll.fit(w as WeaponId, build), isOnLoan: w => pickadoll.isOnLoan(w), keepLoaned: w => { pickadoll.keepLoaned(w); inventoryChanged(w); }, roomForOstkaka: () => roomFor(items, game.inventory, OSTKAKA.id) > 0, bagOstkaka: () => { give(items, game.inventory, OSTKAKA.id); inventoryChanged(OSTKAKA.id); }, nameOf: itemName, get weaponIds() { return Object.values(WeaponId).filter(w => !!items.get(w)); } });   // only weapons you can have drop: another character's own takes one's place. One with no model floats as a placeholder crate (render/drop-props.ts)
 actions.interactions.add(drops.swapInteraction);   // E at another build of a gun you own: swap it for yours (swap-gun), which lies there in its place
