@@ -158,6 +158,25 @@ describe('WaterBodies: a stretch of shore corrected by hand', () => {
   });
 });
 
+describe('WaterBodies: shallows off one stretch of shore (#2602)', () => {
+  const world = makeValley({ w: [[square(-100, -100, 120)]] });
+  const base = new Heightfield(world);
+  const bodies = new WaterBodies(world, base, { shallows: x => (x < -40 ? 1 : 0) }); // off the west shore
+  const [l] = bodies.lakes;
+  const bed = (x: number) => bodies.cutAt(x, -40, base.heightAt(x, -40)) - l.level;
+
+  it('shelves gently off that shore, and as steeply as ever off the others', () => {
+    expect(bed(-97) - bed(-95)).toBeCloseTo(2 * 0.1, 2); // SHALLOWS_SHELF_SLOPE
+    expect(bed(17) - bed(18)).toBeCloseTo(-0.35, 2); // LAKE_SHELF_SLOPE
+  });
+
+  it('moves the waterline with the bed, so the two still meet', () => {
+    expect(bodies.lakeShoreDistance(-90, -40)).toBeCloseTo(10 - 0.1 / 0.1, 5);
+    expect(bed(-99)).toBeCloseTo(0, 2); // 1 m in from the mapped shore, where the distance is 0
+    expect(bodies.lakeShoreDistance(10, -40)).toBeCloseTo(10 - 0.1 / 0.35, 5);
+  });
+});
+
 describe('WaterBodies: a lake with an island', () => {
   const lake = [square(-100, -100, 120), square(-60, -60, 40)];
   // a river flowing into it from the east
