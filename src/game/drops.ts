@@ -278,12 +278,20 @@ export class Drops {
       case DropKind.MONEY:
         earn(g.wallet, d.kr);
         return '+' + fmtKr(d.kr);
-      case DropKind.WEAPON:
+      case DropKind.WEAPON: {
+        // a build of yours made at the bench for a gun you're lent, or were: Pickadoll keeps it after the loan
+        const kept = g.yourBuild(d.item);
         if (g.isOnLoan(d.item)) g.keepLoaned(d.item);
         else g.giveWeapon(d.item);
         // as it was dropped: a gilded or bench-made build, not your default or the one you last fitted
-        if (d.build && g.yourGunKey(d.item) !== d.gunKey) g.fitGun(d.item, d.build);
-        return `${g.nameOf(d.item)}: yours.`;
+        if (!d.build || g.yourGunKey(d.item) === d.gunKey || !g.fitGun(d.item, d.build))
+          return `${g.nameOf(d.item)}: yours.`;
+        const left = weaponDrop(d.item as WeaponId, kept);
+        if (!kept || left.gunKey === weaponDrop(d.item as WeaponId).gunKey) return `${g.nameOf(d.item)}: yours.`;
+        // your own build, which fitting the drop's replaced, lies where it lay, kept, as swapGun leaves it: none is lost
+        this.list.push({ ...left, x: d.x, y: d.y, z: d.z, ageS: 0, isKept: true });
+        return `${g.nameOf(d.item)}: yours, as it was dropped. Your build lies here.`;
+      }
     }
   }
 
