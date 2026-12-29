@@ -242,6 +242,26 @@ describe('pedestrians you drive into', () => {
     expect(w.n.x).toBeLessThan(30);
   });
 
+  it('stop at the water’s edge after a player who swims out, and give up there (#1107)', () => {
+    const w = crowd();
+    w.lake.isWet = x => x < 10; // the shore 10 m east of the player, who is out in the lake
+    w.n.mad = MAD_S;
+    w.run(4);
+    expect(w.n.x).toBeGreaterThanOrEqual(10); // on the last dry ground
+    expect(w.n.x).toBeLessThan(10.5);
+    expect(w.shoves).toHaveLength(0);
+    w.run(MAD_S);
+    expect(w.n.mad).toBeLessThanOrEqual(0); // calmed down
+  });
+
+  it('walk out of the water after the player, when something put them in it', () => {
+    const w = crowd();
+    w.lake.isWet = x => x > 20; // they stand in the lake, the player ashore
+    w.n.mad = MAD_S;
+    w.run(8);
+    expect(w.shoves.length).toBeGreaterThan(0);
+  });
+
   it("don't shout at a player they can't push: on a car's roof or in the air", () => {
     const w = crowd();
     w.n.mad = MAD_S;

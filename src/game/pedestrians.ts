@@ -457,18 +457,23 @@ export class Crowd {
     if (mad) {
       const ex = player.x - n.x,
         ez = player.z - n.z,
-        d = Math.hypot(ex, ez);
+        d = Math.hypot(ex, ez),
+        run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
+        s = run / d;
       if (d > MAD_GIVE_UP_M || outOfReach) n.mad = 0;
-      // in a car you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked down again)
-      else if (d > SHOVE_REACH_M && !inCar) {
-        const run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
-          s = run / d;
+      // in a car you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked
+      // down again); nor do they run into the water after you, but wait at its edge until they give up (#1107)
+      else if (
+        d > SHOVE_REACH_M &&
+        !inCar &&
+        !(this.g.inWater(n.x + ex * s, n.z + ez * s) && !this.g.inWater(n.x, n.z))
+      ) {
         n.x += ex * s;
         n.z += ez * s;
         n.phase += run * 2.1;
       } else {
-        n.phase *= 0.8; // standing in reach, or waiting you out in your car: the legs settle, as when idle
-        if (!inCar && n.cool <= 0 && d > 0.01) {
+        n.phase *= 0.8; // standing in reach, or waiting you out in your car or the water: the legs settle, as when idle
+        if (!inCar && d <= SHOVE_REACH_M && n.cool <= 0 && d > 0.01) {
           n.cool = SHOVE_COOL_S;
           if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(this.line(SHOVE_LINES));
         }
