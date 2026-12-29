@@ -982,6 +982,8 @@ export class Fleet {
           c.v *= 0.02 ** dt;
           continue;
         }
+        // before the crash, which can stop c dead or take it from you (thrown off the bike, #1447), and the star is still yours
+        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         crash(
           c,
           o,
@@ -990,7 +992,6 @@ export class Fleet {
         );
         c.x += nx * push;
         c.z += nz * push;
-        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         // a parked car gives a little; one for sale on Skroten's lot stands like a wall, as nothing would stop it leaving the yard
         if ((o.mode === CarMode.PARKED || o.mode === CarMode.IDLE) && !o.saleKr) {
           o.x -= nx * push * 0.4;

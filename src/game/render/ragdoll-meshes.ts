@@ -39,7 +39,20 @@ const _a = new THREE.Vector3(),
   _z = new THREE.Vector3();
 const _m = new THREE.Matrix4(),
   UP = new THREE.Vector3(0, 1, 0);
-const at = (p: number[], i: number, v: THREE.Vector3) => v.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+const at = (p: readonly number[], i: number, v: THREE.Vector3) => v.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+
+/** The torso's turn from the ragdoll's points `p`: right from the left side to the right, up from the hips to the shoulders. */
+export function torsoQuaternion(p: readonly number[], out: THREE.Quaternion): THREE.Quaternion {
+  at(p, R_SHOULDER, _a).add(at(p, R_HIP, _b));
+  at(p, L_SHOULDER, _x).add(at(p, L_HIP, _y));
+  _x.subVectors(_a, _x);
+  at(p, L_SHOULDER, _a).add(at(p, R_SHOULDER, _b));
+  at(p, L_HIP, _y).add(at(p, R_HIP, _z));
+  _y.subVectors(_a, _y).normalize();
+  _x.addScaledVector(_y, -_x.dot(_y)).normalize(); // up, made square to right
+  _z.crossVectors(_x, _y); // behind: a mesh faces its −z
+  return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+}
 
 /** Keeps a set of boxes for each person who is down, and moves them to where the physics has them. */
 export class RagdollMeshes {
@@ -103,17 +116,7 @@ export class RagdollMeshes {
 
   private sync(d: Drawn) {
     const p = d.body.shown;
-    // torso: right is from the left side to the right, up from the hips to the shoulders
-    at(p, R_SHOULDER, _a).add(at(p, R_HIP, _b));
-    at(p, L_SHOULDER, _x).add(at(p, L_HIP, _y));
-    _x.subVectors(_a, _x);
-    at(p, L_SHOULDER, _a).add(at(p, R_SHOULDER, _b));
-    at(p, L_HIP, _y).add(at(p, R_HIP, _z));
-    _y.subVectors(_a, _y).normalize();
-    _x.addScaledVector(_y, -_x.dot(_y)).normalize();
-    _z.crossVectors(_x, _y);
-    _m.makeBasis(_x, _y, _z);
-    d.torso.quaternion.setFromRotationMatrix(_m);
+    torsoQuaternion(p, d.torso.quaternion);
     d.head.quaternion.copy(d.torso.quaternion);
     at(p, L_SHOULDER, _a)
       .add(at(p, R_SHOULDER, _b))
