@@ -30,6 +30,7 @@ Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run b
 | Wheelie on the motocross bike | Hold Shift with the throttle | |
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
 | Back to Torget (Gripen! if the police are after you) | R | |
+| Choose what the minimap shows | O | Map layers button beside the minimap |
 | A tuned EPA-traktor's limiter switch | T | Limiter button |
 | Neon under the car, off and on | N | not yet |
 | Hop a car with hydraulics | J | Hop button |

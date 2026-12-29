@@ -24,9 +24,11 @@ const MR = 210; // the minimap shows this far around the player (m)
 const TOAST_FADE_S = 0.3; // a toast fades out over its last this many seconds
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
 const MARK_EDGE = '#1a1a14'; // the dark edge round every mark, so it reads over the painted ground
-const OSTKAKA_RED = '#ff4a5a'; // lingon: the jam on top
-const OSTKAKA_CREAM = '#f4e3b8'; // the cake's edge
-const OSTKAKA_R = 7; // the cake mark's radius (px on the minimap)
+const OSTKAKA_GREEN = '#5fd38a'; // the slice's top: the soft heal green of an ostkaka's pickup glow, never red, which means danger
+const OSTKAKA_CREAM = '#f4e3b8'; // the cake
+const OSTKAKA_R = 9; // the slice's length, tip to crust (px on the minimap)
+const OSTKAKA_HALF_ANGLE = 0.6; // half the slice's angle (rad): about 70° in all, a wedge, not a dot as the kiosk's is
+const SLICE_TIP_DY = OSTKAKA_R / 2; // the tip sits this far below the spot, so the slice is centred on it (px)
 const NO_POINTS: readonly Point[] = [];
 
 type Point = { x: number; z: number };
@@ -416,28 +418,33 @@ export class Hud {
     mctx.restore();
   }
 
-  /** The ostkaka within the minimap's square, while their layer is on: a cream cake with lingon on top, in a dark edge. */
+  /** The ostkaka within the minimap's square, while their layer is on: a cream slice of cake, tip down, heal green along its top, in a dark edge. */
   private drawOstkaka(T: Point, q: (v: number) => number) {
     const { mctx } = this,
       list = this.g.ostkaka ?? NO_POINTS;
     if (!this.g.layers[MinimapLayer.OSTKAKA.id] || !list.length) return;
-    mctx.lineWidth = 3;
-    mctx.strokeStyle = MARK_EDGE;
     for (const o of list) {
       const dx = o.x - T.x,
         dz = o.z - T.z;
       if (Math.abs(dx) > MR || Math.abs(dz) > MR) continue;
       const x = q(dx),
         y = q(dz);
+      const tipY = y + SLICE_TIP_DY,
+        up = -Math.PI / 2;
       mctx.beginPath();
-      mctx.arc(x, y, OSTKAKA_R, 0, Math.PI * 2);
+      mctx.moveTo(x, tipY);
+      mctx.arc(x, tipY, OSTKAKA_R, up - OSTKAKA_HALF_ANGLE, up + OSTKAKA_HALF_ANGLE);
+      mctx.closePath();
       mctx.fillStyle = OSTKAKA_CREAM;
+      mctx.lineWidth = 3;
+      mctx.strokeStyle = MARK_EDGE;
       mctx.stroke();
       mctx.fill();
-      mctx.beginPath();
-      mctx.arc(x, y, OSTKAKA_R - 2.5, 0, Math.PI * 2);
-      mctx.fillStyle = OSTKAKA_RED;
-      mctx.fill();
+      mctx.beginPath(); // the green top, just inside the crust
+      mctx.arc(x, tipY, OSTKAKA_R - 1.5, up - OSTKAKA_HALF_ANGLE + 0.12, up + OSTKAKA_HALF_ANGLE - 0.12);
+      mctx.lineWidth = 3;
+      mctx.strokeStyle = OSTKAKA_GREEN;
+      mctx.stroke();
     }
   }
 

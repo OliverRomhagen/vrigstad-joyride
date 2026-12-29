@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { MinimapLayer } from '#game/minimap-layers';
 import { PanelId, Panels } from '#game/panels.svelte';
 import { minimapSetting, Settings } from '#game/settings.svelte';
-import { FocusTo, MinimapLayersMenu } from '#game/ui/minimap-layers.svelte';
+import { FocusTo, LAYERS_KEY, MinimapLayersMenu } from '#game/ui/minimap-layers.svelte';
 
 const key = (code: string, target: unknown = null) =>
-  ({ code, target, preventDefault() {} }) as unknown as KeyboardEvent;
+  ({ code, target, repeat: false, preventDefault() {} }) as unknown as KeyboardEvent;
 
 // the list over a real window store and settings, with stand-ins for the view's elements
-function setup() {
+function setup({ started = true } = {}) {
   const cursor = {
     holds: 0,
     holdCursor() {
@@ -22,7 +22,13 @@ function setup() {
   const panels = new Panels({ cursor });
   const settings = new Settings(null);
   const focused: string[] = [];
-  const menu = new MinimapLayersMenu({ panels, settings, canvas: { focus: () => void focused.push(FocusTo.GAME) } });
+  const menu = new MinimapLayersMenu({
+    panels,
+    settings,
+    canvas: { focus: () => void focused.push(FocusTo.GAME) },
+    input: { isGameKey: () => true },
+    started,
+  });
   const inside = { inList: true },
     outside = { inList: false };
   menu.attach({
@@ -35,11 +41,11 @@ function setup() {
 describe('MinimapLayersMenu', () => {
   it('opens as a window that frees the mouse, and closes again', () => {
     const { menu, panels, cursor } = setup();
-    menu.toggle();
+    menu.toggle(false);
     expect(menu.isOpen).toBe(true);
     expect(panels.isOpen(PanelId.MINIMAP_LAYERS)).toBe(true);
     expect(cursor.holds).toBe(1);
-    menu.toggle();
+    menu.toggle(false);
     expect(menu.isOpen).toBe(false);
     expect(panels.isOpen(PanelId.MINIMAP_LAYERS)).toBe(false);
     expect(cursor.holds).toBe(0);
@@ -59,11 +65,12 @@ describe('MinimapLayersMenu', () => {
     expect(focused).toEqual([FocusTo.BUTTON]);
   });
 
-  it('keeps a key pressed in the list from the game, and leaves the game the rest', () => {
+  it('keeps the keys the list uses from the game while focus is in it, and leaves the game the rest', () => {
     const { menu, panels, inside, outside } = setup();
     menu.open();
-    expect(panels.takeKey(key('Space', inside))).toBe(true);
-    expect(panels.takeKey(key('KeyW', outside))).toBe(false);
+    for (const code of ['Space', 'Tab', 'Enter', 'ArrowDown']) expect(panels.takeKey(key(code, inside))).toBe(true);
+    for (const code of ['KeyW', 'KeyE', 'ShiftLeft']) expect(panels.takeKey(key(code, inside))).toBe(false); // driving goes on
+    expect(panels.takeKey(key('Space', outside))).toBe(false);
     expect(menu.isOpen).toBe(true);
   });
 
@@ -75,6 +82,38 @@ describe('MinimapLayersMenu', () => {
     menu.pressed(outside as unknown as EventTarget);
     expect(menu.isOpen).toBe(false);
     expect(focused).toEqual([FocusTo.GAME]);
+  });
+
+  it('opens on O, from the keyboard, with focus to go into the list, and closes on O with focus on the game', () => {
+    const { menu, panels, focused } = setup();
+    expect(panels.takeKey(key(LAYERS_KEY.CODE))).toBe(true);
+    expect([menu.isOpen, menu.focusList]).toEqual([true, true]);
+    expect(panels.takeKey(key(LAYERS_KEY.CODE))).toBe(true);
+    expect(menu.isOpen).toBe(false);
+    expect(focused).toEqual([FocusTo.GAME]);
+  });
+
+  it('leaves O to the game before Start', () => {
+    const { menu, panels } = setup({ started: false });
+    expect(panels.takeKey(key(LAYERS_KEY.CODE))).toBe(false);
+    expect(menu.isOpen).toBe(false);
+  });
+
+  it('keeps focus where it is when opened by a click or a tap', () => {
+    const { menu } = setup();
+    menu.toggle(false);
+    expect(menu.focusList).toBe(false);
+  });
+
+  it('closes when focus leaves it, but not for a click on its plate', () => {
+    const { menu, inside, outside, focused } = setup();
+    menu.open();
+    menu.focusMoved(null);
+    menu.focusMoved(inside as unknown as EventTarget);
+    expect(menu.isOpen).toBe(true);
+    menu.focusMoved(outside as unknown as EventTarget);
+    expect(menu.isOpen).toBe(false);
+    expect(focused).toEqual([]);
   });
 
   it('switches a layer through its setting', () => {

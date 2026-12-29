@@ -11,7 +11,7 @@ import Store from '@lucide/svelte/icons/store';
 import Wrench from '@lucide/svelte/icons/wrench';
 import type { Component } from 'svelte';
 import { MinimapLayer, type MinimapLayerId } from '#game/minimap-layers';
-import type { MinimapLayersMenu } from './minimap-layers.svelte';
+import { LAYERS_KEY, type MinimapLayersMenu } from './minimap-layers.svelte';
 import Switch from './Switch.svelte';
 
 const { menu }: { menu: MinimapLayersMenu } = $props();
@@ -35,25 +35,27 @@ function attachView(root: HTMLElement) {
   if (button) menu.attach({ root, button });
 }
 
-// the first switch takes focus as the list opens, so the keyboard starts inside it
+// opened from the keyboard, the first switch takes focus, so the keyboard starts inside the list; opened by a click or
+// a tap, focus stays put, and the keys go on driving
 function focusFirst(el: HTMLElement) {
-  el.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+  if (menu.focusList) el.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
 }
 </script>
 
 <svelte:document onpointerdowncapture={e => menu.pressed(e.target)} />
 
-<div class="layers" {@attach attachView}>
+<div class="layers" {@attach attachView} onfocusout={e => menu.focusMoved(e.relatedTarget)}>
   <button
     type="button"
     class="open"
     aria-label="Map layers"
-    title="Map layers"
+    title="Map layers ({LAYERS_KEY.LABEL})"
+    aria-keyshortcuts={LAYERS_KEY.LABEL}
     aria-expanded={menu.isOpen}
-    aria-controls={LIST_ID}
-    onclick={menu.toggle}
+    aria-controls={menu.isOpen ? LIST_ID : undefined}
+    onclick={e => menu.toggle(e.detail === 0)}
   >
-    <Layers size="1em" aria-hidden="true" />
+    <kbd aria-hidden="true">{LAYERS_KEY.LABEL}</kbd><Layers size="1em" aria-hidden="true" />
   </button>
   {#if menu.isOpen}
     <fieldset class="list" id={LIST_ID} {@attach focusFirst}>
@@ -83,11 +85,11 @@ function focusFirst(el: HTMLElement) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
+  gap: 5px;
   height: 30px;
-  padding: 0;
+  padding: 0 9px 0 6px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 15px;
   background: var(--hud);
   color: var(--ink); /* full cream: the plate is see-through, and the icon sits over a bright sky too */
   font-size: 16px;
@@ -99,6 +101,17 @@ function focusFirst(el: HTMLElement) {
 .open:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px #1a1a14; /* a dark halo, so the cream ring shows over a bright sky too */
+}
+/* the key, as the other plates show theirs */
+kbd {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: #161c1a;
+  font: 700 12px var(--display);
+  text-align: center;
 }
 @media (hover: hover) {
   .open:hover {
@@ -110,7 +123,12 @@ function focusFirst(el: HTMLElement) {
   .open {
     width: 44px;
     height: 44px;
+    padding: 0;
+    border-radius: 50%;
     font-size: 20px;
+  }
+  kbd {
+    display: none;
   }
 }
 .list {
@@ -119,11 +137,20 @@ function focusFirst(el: HTMLElement) {
   left: calc(100% + 6px);
   z-index: 1;
   min-width: 180px;
+  /* below the button's top (at most about 132 px down) and the screen's edge: scrolls on a phone held sideways */
+  max-height: calc(100dvh - 146px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: 8px 10px 6px;
   border: 0;
   border-radius: 4px;
-  background: var(--hud);
+  background: rgba(
+    16,
+    22,
+    20,
+    0.94
+  ); /* nearly solid: the plates under it (money, Menu) mustn't show through its text */
   color: var(--ink);
   font: 500 13px var(--body);
 }
@@ -131,7 +158,8 @@ legend {
   float: left; /* keeps the legend inside the plate, as an ordinary first line */
   width: 100%;
   padding: 0 0 4px;
-  color: var(--dim);
+  color: var(--ink);
+  opacity: 0.8;
   font-size: 12px;
 }
 ul {
@@ -149,6 +177,8 @@ li {
 }
 label {
   display: flex;
+  flex: 1; /* the whole row is the tap target */
+  align-self: stretch;
   align-items: center;
   gap: 8px;
   cursor: pointer;

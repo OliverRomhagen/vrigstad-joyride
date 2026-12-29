@@ -1,5 +1,5 @@
 // What the minimap shows, a layer per kind of mark (the police, the other cars, each kind of place, the route, the
-// ostkaka), each on or off as the player chooses with the Map layers button by the minimap or in the pause menu's
+// ostkaka), each on or off as the player chooses with the Map layers button by the minimap (or O), or in the pause menu's
 // settings (settings.svelte.ts makes a switch for each). The HUD draws a kind only while its layer is on. A new layer
 // is one entry here, its icon in ui/MinimapLayersButton.svelte, and its draw call in hud.ts behind `shown[layer.id]`.
 
@@ -46,7 +46,7 @@ export const MinimapLayer = {
   OSTKAKA: {
     id: 'ostkaka',
     label: 'Ostkaka',
-    help: 'Ostkaka lying about the village, a red cake with a cream edge.',
+    help: 'Ostkaka lying about the village, a cream slice of cake with a green top.',
     shownByDefault: true,
   },
 } as const satisfies Record<string, MinimapLayerDef>;
