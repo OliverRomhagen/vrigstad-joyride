@@ -7,7 +7,14 @@ import { newGameState, newViewState } from '#game/state';
 import { Decks } from '#world/decks';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
-function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => number, decks?: Decks, ground = 0) {
+function rig(
+  calm = true,
+  posing = false,
+  ceilingAt?: (x: number, z: number) => number,
+  decks?: Decks,
+  ground = 0,
+  towerTopAt?: (x: number, z: number) => number,
+) {
   const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera(),
     view = newViewState(0, 0.3);
@@ -28,6 +35,7 @@ function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => 
     ceilingAt,
     slopeOver: decks && ((px, py, pz, cx, cz, clear) => decks.slopeOver(px, py, pz, cx, cz, clear)),
     waterLevelAt: decks && (() => 0),
+    towerTopAt,
   });
   return { r, game, camera, view, camY: () => camera.position.y };
 }
@@ -119,6 +127,21 @@ describe('CameraRig', () => {
         if (c.z > 1) expect(c.y * ((1 - z) / (c.z - z))).toBeGreaterThan(0.4);
         if (c.z >= 1) expect(c.y).toBeGreaterThan(0.4);
       }
+  });
+
+  it("doesn't tilt up into a diving tower standing over the camera", () => {
+    // its 3 m platform over the camera's spot, 6 m behind you: tilted, the camera would rise through its boards
+    const tower = (_x: number, z: number) => (z > 4 && z < 9 ? 3 : -Infinity);
+    for (const calm of [true, false]) {
+      const { r, camera } = rig(calm, false, undefined, jetty, BED, tower),
+        plain = rig(calm, false, undefined, undefined, BED),
+        you = { x: 0, z: 0.7, floor: 0 };
+      for (let t = 0; t < 1.5; t += DT) {
+        r.update(you, 0, DT);
+        plain.r.update(you, 0, DT);
+      }
+      expect(camera.position.distanceTo(plain.camera.position)).toBeLessThan(1e-9);
+    }
   });
 
   it('is there at once over a jetty for players who prefer less motion', () => {

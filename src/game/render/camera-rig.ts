@@ -91,6 +91,7 @@ export interface CameraRigDeps {
   /** how steeply a line from a point on you out towards the camera must climb over the decks in its way (Decks.slopeOver) */
   slopeOver?(px: number, py: number, pz: number, cx: number, cz: number, clear: number): number;
   waterLevelAt?(x: number, z: number): number; // the water's surface (m), -Infinity off water: a swimmer's shoulders are there
+  towerTopAt?(x: number, z: number): number; // the diving tower's top over a spot (m), -Infinity off it: the tilt lifts no camera through its boards
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -319,6 +320,19 @@ export class CameraRig {
         const r = Math.hypot(1, s),
           need = Math.atan(s) + Math.asin(clamp((shoulders - ty - up) / (dist * r), -1, 1));
         tiltTo = clamp(need, view.camPitch, CAM_PITCH_MAX_RAD) - view.camPitch;
+        // with the tower over the camera, untilted, tilted or halfway, the tilt would rise through its boards: none
+        const towerAt = this.g.towerTopAt;
+        if (towerAt)
+          for (const k of [0, 0.5, 1]) {
+            const pk = view.camPitch + tiltTo * k;
+            if (
+              towerAt(
+                T.x - Math.sin(view.camYaw) * dist * Math.cos(pk),
+                T.z + Math.cos(view.camYaw) * dist * Math.cos(pk),
+              ) > -Infinity
+            )
+              tiltTo = 0;
+          }
       }
     }
     // reduced motion: there at once, a cut rather than a swing
