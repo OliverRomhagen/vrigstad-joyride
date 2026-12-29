@@ -16,9 +16,6 @@ export const PADDOCK_TROUGH = { x: -449, z: 402, h: 0 } as const;
 /** Where the paddock's gateway stands: outside the gate, by the track, facing it (rad: 0 north, π/2 east). */
 export const PADDOCK_GATEWAY_AT = { x: -462, z: 391, h: Math.PI } as const;
 
-/** The fence's height (m): a gärdsgård's, as the fields' (plot-boundaries.ts's HEIGHT_M for ROUNDPOLE). */
-export const PADDOCK_FENCE_M = 1.25;
-
 /**
  * The fence's runs, each one side of the paddock, clockwise so the paddock lies to their right (inward 1, as
  * plot-boundaries.ts reads it): from the gate's east post round to its west post, the gate left open between them.

@@ -76,7 +76,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'horses',
     name: 'Horses: three farm horses graze in a paddock by Månsagården, and E pets one over the fence',
-    cost: 'A small extra download; three horses drawn, about 400 triangles in seven draw calls each, and their paddock’s fence, gate and trough',
+    cost: 'A small extra download; three horses drawn, about 500 triangles in eight draw calls each, and their paddock’s fence, gate and trough',
   },
 ] as const satisfies readonly LabExperiment[];
 

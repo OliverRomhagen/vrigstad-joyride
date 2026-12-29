@@ -1822,7 +1822,7 @@ if (lab.on('horses')) labLoad(Promise.all([import('./horses-lab'), import('./ren
   const run = new m.HorsesLab({ you: () => (game.ride || places.inside ? null : player), commands, interactions: actions.interactions, toast, refusal: () => actions.refusal({ reaches: true }) });
   const meshes = new r.HorseMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, horses: run.herd.horses, now: () => loop.drawnS });
   horsesLab = run;
-  loop.addStepUpdate(dt => { meshes.remember(); run.step(dt); });   // remembered first, so they are drawn between where the step starts and leaves them
+  loop.addStepUpdate(dt => { if (!game.started) return; meshes.remember(); run.step(dt); });   // only after Start, as the dog and the moose, so the herd's rolls start there; remembered first, so they are drawn between where the step starts and leaves them
   loop.addFrameUpdate(meshes.draw);
 }).catch(err => console.warn('Lab: horses failed', err));
 // ?character=conny: Conny's farts, a boost, a hover and a slam, on Jump and Use (#1527: src/game/conny-lab.ts, the rules in sim/conny.ts)

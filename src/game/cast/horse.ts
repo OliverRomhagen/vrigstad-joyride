@@ -22,7 +22,7 @@ const COATS: Record<HorseCoat, CoatColours> = {
   [HorseCoat.FUX]: { coat: '#a4582e', mane: '#e2cf9c', legs: '#87462a', muzzle: '#6b3a22' },
   // a bay: brown, with black mane, tail and lower legs
   [HorseCoat.BRUN]: { coat: '#71472b', mane: '#2e2723', legs: '#2e2723', muzzle: '#2e2723' },
-  // a black, kept off the ink's black so its shape still reads (as the cast's refined() keeps a colour)
+  // a black, a warm near-black that still parts from the ink's outline by its brown
   [HorseCoat.SVART]: { coat: '#3b3531', mane: '#2a2522', legs: '#3b3531', muzzle: '#2a2522' },
 };
 const TWINE = '#e8762b', // the halter: orange baler twine, as on every Småland farm
@@ -36,7 +36,7 @@ export const HORSE_NECK_AT = { y: 1.15, z: -0.68 } as const;
 /** Where the tail hangs from, at the top of the rump (m). */
 export const HORSE_TAIL_AT = { y: 1.34, z: 0.94 } as const;
 /** How high the legs' hips are (m): each leg's boxes are measured from it. */
-export const HORSE_HIP_Y = 0.98;
+const HORSE_HIP_Y = 0.98;
 
 /** The body: barrel, chest, rump and withers. */
 export function horseBodyParts(c: HorseCoat): BoxPart[] {

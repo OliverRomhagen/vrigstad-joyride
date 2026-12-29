@@ -5,7 +5,6 @@
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import {
-  HORSE_HIP_Y,
   HORSE_NECK_AT,
   HORSE_TAIL_AT,
   horseBodyParts,
@@ -14,12 +13,14 @@ import {
   horseTailParts,
 } from '#game/cast/horse';
 import { type Horse, HorseState } from '#game/sim/horses';
-import { PADDOCK_FENCE_M, PADDOCK_GATE, PADDOCK_TROUGH, paddockFenceLines } from '#game/sim/paddock';
+import { PADDOCK_GATE, PADDOCK_TROUGH, paddockFenceLines } from '#game/sim/paddock';
 import { PlotBoundaries } from '#world/mesh/plot-boundaries';
-import { BoundaryKind, type BoundaryRun } from '#world/plot-boundaries';
+import { BoundaryKind, type BoundaryRun, HEIGHT_M } from '#world/plot-boundaries';
 import type { CatMeshMaker } from './cat-meshes';
 import { type Gait, type GaitMix, gaitAngle, gaitBob, gaitMix, ramp, TAU } from './four-legged-gait';
+import { bakeInkEdges } from './ink-edges';
 import { type Pose, Smoothing } from './smoothing';
+import { INK_CREASE_DEG } from './toon-style';
 
 // a horse's gaits: a four-beat walk, about one stride a second at its amble (1.1 m/s), a two-beat trot with its diagonal
 // legs together and a bounding gallop; only the walk shows yet, until you can ride one
@@ -47,6 +48,7 @@ const TAIL_HANG_RAD = 0.12, // the tail hangs a little away from the rump
   SWISH_RAD = 0.25, // and swishes at the flies, this far either side
   SWISH_HZ = 0.35;
 const DOZE_HOOF_RAD = 0.25; // dozing, it rests one hind hoof, cocked forward
+const POSE_EASE = 2; // the grazing sway and the cocked hoof come and go at this rate (per s), not in one frame
 const BLOB_Y_M = 0.06, // a blob shadow's height above what it lies on (render/models.ts)
   BLOB_W_M = 0.9,
   BLOB_L_M = 2.2;
@@ -104,9 +106,18 @@ interface Drawn {
   legs: THREE.Mesh[]; // front left, front right, hind left, hind right
   shadow: THREE.Object3D;
   neckRad: number;
+  sway: number; // how much of the grazing sway it has (0 to 1)
+  cock: number; // how far its hind hoof is cocked (0 to 1), dozing
   speed: number; // how fast its legs think it goes (m/s), easing after its speed
   stride: number; // where in its stride it is (rad)
   seed: number; // so the herd's tails and grazing heads don't move in step
+}
+
+// a geometry with its ink edges baked now, as the cats' are, not when it first shows, which would rebuild the shared
+// paint's shader mid-play (toon-style.ts)
+function inked(geo: THREE.BufferGeometry) {
+  bakeInkEdges(geo, INK_CREASE_DEG);
+  return geo;
 }
 
 /** The horses and the paddock: builds the paddock once, and places each horse every frame. */
@@ -132,20 +143,24 @@ export class HorseMeshes {
       t = now(),
       dt = Math.max(0, t - this.lastS);
     this.lastS = t;
-    horses.forEach((k, i) => {
-      const d = this.drawn[i];
+    const ease = Math.min(1, dt * POSE_EASE);
+    for (let i = 0; i < horses.length; i++) {
+      const k = horses[i]!,
+        d = this.drawn[i]!;
       this.smoothing.between(k, alpha, _at);
       const bob = this.step(d, k.v, dt);
       d.mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob, _at.z);
       d.mesh.rotation.set(0, -_at.h, 0);
       d.shadow.position.y = BLOB_Y_M - bob;
       d.neckRad += (NECK_RAD[k.state] - d.neckRad) * Math.min(1, dt * NECK_EASE);
-      const sway = k.state === HorseState.GRAZE ? Math.sin((t + d.seed) * TAU * GRAZE_SWAY_HZ) * GRAZE_SWAY_RAD : 0,
+      d.sway += ((k.state === HorseState.GRAZE ? 1 : 0) - d.sway) * ease;
+      d.cock += ((k.state === HorseState.DOZE ? 1 : 0) - d.cock) * ease;
+      const sway = Math.sin((t + d.seed) * TAU * GRAZE_SWAY_HZ) * GRAZE_SWAY_RAD * d.sway,
         nod = k.petS > 0 ? Math.sin(k.petS * TAU * NOD_HZ) * NOD_RAD : 0;
       d.neck.rotation.set(d.neckRad + nod, sway, 0);
       d.tail.rotation.set(-TAIL_HANG_RAD, 0, Math.sin((t + d.seed * 2) * TAU * SWISH_HZ) * SWISH_RAD);
-      if (k.state === HorseState.DOZE) d.legs[3].rotation.x = DOZE_HOOF_RAD;
-    });
+      d.legs[3]!.rotation.x += DOZE_HOOF_RAD * d.cock;
+    }
   };
 
   // swings its legs through its gaits for moving at `ms` (m/s), `dt` s after the last frame; gives how far its steps lift it (m)
@@ -169,7 +184,7 @@ export class HorseMeshes {
 
   private geo(key: string, parts: () => BoxPart[]) {
     const { g } = this;
-    g.geoCache[key] ||= g.boxGeo(parts());
+    g.geoCache[key] ||= inked(g.boxGeo(parts()));
     return g.geoCache[key];
   }
 
@@ -201,16 +216,28 @@ export class HorseMeshes {
     mesh.add(tail);
     const legs = horseLegs(c).map(({ boxes, hip }, j) => {
       const leg = new THREE.Mesh(
-        this.geo(`horse-${c}-leg${j}`, () => boxes),
+        this.geo(`horse-${c}-${j < 2 ? 'front' : 'hind'}-leg`, () => boxes),
         g.paintMat,
       );
-      leg.position.set(hip.x, HORSE_HIP_Y, hip.z);
+      leg.position.set(hip.x, hip.y, hip.z);
       mesh.add(leg);
       return leg;
     });
     const shadow = g.blob(mesh, BLOB_W_M, BLOB_L_M); // no real shadow, as the cats and the moose: the blob grounds it
     g.scene.add(mesh);
-    return { mesh, neck, tail, legs, shadow, neckRad: NECK_RAD[k.state], speed: 0, stride: 0, seed: i * 1.7 };
+    return {
+      mesh,
+      neck,
+      tail,
+      legs,
+      shadow,
+      neckRad: NECK_RAD[k.state],
+      sway: 1,
+      cock: 0,
+      speed: 0,
+      stride: 0,
+      seed: i * 1.7,
+    };
   }
 
   // the gärdsgård, one run a side from the fields' own fence code, the gate and the trough: built once, never moved
@@ -219,7 +246,7 @@ export class HorseMeshes {
       runs: BoundaryRun[] = paddockFenceLines().map((p, i) => ({
         kind: BoundaryKind.ROUNDPOLE,
         p,
-        heightM: PADDOCK_FENCE_M,
+        heightM: HEIGHT_M[BoundaryKind.ROUNDPOLE],
         variant: 0,
         key: 'paddock-' + i,
         inward: 1,
@@ -227,11 +254,11 @@ export class HorseMeshes {
     g.scene.add(...new PlotBoundaries(runs, { groundAt: g.groundAt }).meshes);
     const { x0, x1, z } = PADDOCK_GATE,
       gx = (x0 + x1) / 2,
-      gate = new THREE.Mesh(g.boxGeo(gateParts(x1 - x0)), g.paintMat);
+      gate = new THREE.Mesh(inked(g.boxGeo(gateParts(x1 - x0))), g.paintMat);
     gate.position.set(gx, g.groundAt(gx, z), z);
     gate.castShadow = true;
     g.scene.add(gate);
-    const trough = new THREE.Mesh(g.boxGeo(troughParts()), g.paintMat),
+    const trough = new THREE.Mesh(inked(g.boxGeo(troughParts())), g.paintMat),
       { x: tx, z: tz, h } = PADDOCK_TROUGH;
     trough.position.set(tx, g.groundAt(tx, tz), tz);
     trough.rotation.y = -h;
