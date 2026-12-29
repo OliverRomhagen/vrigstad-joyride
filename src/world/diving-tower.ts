@@ -106,7 +106,7 @@ const RAIL_UNDER_M = 0.35;
 /** how far round the tower its queries look at all (m) */
 const NEAR_M = 3;
 
-/** A world point and height (m) */
+/** A world point (m) */
 interface At {
   x: number;
   z: number;
@@ -252,10 +252,10 @@ export class DivingTower {
     return (z - DIVING_JETTY.z) * this.cos - (x - DIVING_JETTY.x) * this.sin;
   }
 
+  // writes (u, v) into `o` as landmarkPoint would, without making a point: it runs each step you slide along a rail
   private place(o: { x: number; z: number }, u: number, v: number) {
-    const p = landmarkPoint(DIVING_JETTY, u, v);
-    o.x = p.x;
-    o.z = p.z;
+    o.x = DIVING_JETTY.x + u * this.cos - v * this.sin;
+    o.z = DIVING_JETTY.z + u * this.sin + v * this.cos;
   }
 
   private standableAt(x: number, z: number) {
