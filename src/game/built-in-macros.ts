@@ -116,6 +116,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
     showcase: true,
   },
+  // noon, when Hemköp is open every day of the week; a handful of cans round Torget, and the waypoint on the pantmaskin
+  // by Hemköp's door, across the street
+  {
+    name: 'pant',
+    lines: 'time noon; go torget; cans here; waypoint 24.6 66.4',
+    help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
+    showcase: true,
+  },
   // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
   {
     name: 'waypoint',
