@@ -14,8 +14,11 @@ import type { Pose } from './smoothing';
 const LEG_SWING_RAD = 0.6;
 
 const _at: Pose = { x: 0, z: 0, h: 0 };
-// a person's pose for the instanced crowd, reused for each: their legs swing by `swing`, opposite ways
-let _swing = 0;
+const _lying: LyingPose = { x: 0, y: 0, z: 0, h: 0, tilt: 0, roll: 0 };
+// a person's pose for the instanced crowd, reused for each: their legs swing by `swing`, opposite ways, and their arms
+// are raised by `arms`, both together
+let _swing = 0,
+  _arms = 0;
 const _crowdPose: CrowdPose = {
   x: 0,
   y: 0,
@@ -23,8 +26,28 @@ const _crowdPose: CrowdPose = {
   h: 0,
   scale: 1,
   look: { shirt: '', pants: '', hair: '' },
-  turn: part => (part === BodyPartName.LEFT_LEG ? _swing : part === BodyPartName.RIGHT_LEG ? -_swing : 0),
+  turn: part =>
+    part === BodyPartName.LEFT_LEG
+      ? _swing
+      : part === BodyPartName.RIGHT_LEG
+        ? -_swing
+        : part === BodyPartName.LEFT_ARM || part === BodyPartName.RIGHT_ARM
+          ? _arms
+          : 0,
+  tilt: 0,
+  roll: 0,
 };
+
+/** Where to draw someone lying down (m), the way they face (rad) and how they're tipped (CrowdPose's tilt and roll). */
+export type LyingPose = { x: number; y: number; z: number; h: number; tilt: number; roll: number };
+
+/** How Slättsjöbadet's bathers are drawn at their spots, over how anyone else is (#2602, render/bather-meshes.ts). */
+export interface BathingPoses {
+  /** writes into `out` where `n` lies on their towel and is true, or is false when they aren't lying there */
+  lying(n: Npc, out: LyingPose): boolean;
+  /** how far `n` has their arms raised (rad, forward about the shoulder): for the volleyball */
+  arms(n: Npc): number;
+}
 
 /**
  * The ground under a person (m): where they stood before the last step and where they stand, so a frame draws them
@@ -55,6 +78,10 @@ export interface PedestrianMeshDeps {
    * plain WebGLRenderer, whose per-mesh ink lines can't follow instances: everyone has a model of their own there
    */
   instanced: CrowdInstances | null;
+  /** as `instanced`, for whoever is in swimwear (#2602): a crowd in person-body.ts's SWIMMER, and their models of their own */
+  swimmers?: CrowdInstances | null;
+  swimmerParts?(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair']): PersonMesh;
+  bathing?: BathingPoses | null;
 }
 
 /** Places the pedestrians' models once a frame. */
@@ -97,7 +124,8 @@ export class PedestrianMeshes {
     // asked for before their first draw, or (with an instanced crowd) the first time: drawn apart from now on, and out
     // of this frame's instances, which were set before this was asked
     const instance = this.instanceByNpc.get(n);
-    if (instance !== undefined) this.g.instanced?.hide(instance);
+    if (instance !== undefined)
+      (n.swimwear && this.g.swimmers !== undefined ? this.g.swimmers : this.g.instanced)?.hide(instance);
     return this.modelFor(n);
   }
 
@@ -107,7 +135,12 @@ export class PedestrianMeshes {
    * every dance, fall or splat
    */
   private modelFor(n: Npc): PersonMesh {
-    const m = this.spareByNpc.get(n) ?? this.g.personParts(n.look.shirt, n.look.pants, n.look.hair, !!n.fighter);
+    const { look } = n,
+      m =
+        this.spareByNpc.get(n) ??
+        (n.swimwear && this.g.swimmerParts
+          ? this.g.swimmerParts(look.shirt, look.pants, look.hair)
+          : this.g.personParts(look.shirt, look.pants, look.hair, !!n.fighter));
     this.spareByNpc.delete(n);
     m.scale.setScalar(n.scale);
     m.position.set(n.x, this.groundUnder(n).now, n.z);
@@ -144,14 +177,15 @@ export class PedestrianMeshes {
   update(pose: NpcPose, alpha: number) {
     const { meshByNpc } = this,
       { npcs } = this.g.crowd,
-      { instanced } = this.g;
+      { swimmers, bathing } = this.g;
     // who was asked for since the last frame is read below; asks from now on count for the next
     const held = this.heldNext;
     this.heldNext = this.heldNow;
     this.heldNow = held;
     this.heldNext.clear();
     this.instanceByNpc.clear();
-    instanced?.begin();
+    this.g.instanced?.begin();
+    swimmers?.begin();
     // Keys, not entries: an entry is a new [key, value] array per pedestrian, every frame (as cat-meshes.ts walks them)
     for (const n of meshByNpc.keys())
       if (!npcs.includes(n)) {
@@ -159,6 +193,7 @@ export class PedestrianMeshes {
         meshByNpc.delete(n);
       }
     for (const n of npcs) {
+      const instanced = n.swimwear && swimmers !== undefined ? swimmers : this.g.instanced;
       // a model of their own: everyone's without an instanced crowd, and only whoever needs one with it
       let m = meshByNpc.get(n) ?? (instanced ? undefined : this.modelFor(n));
       if (n.down) {
@@ -169,16 +204,27 @@ export class PedestrianMeshes {
       const swing = Math.sin(n.phase) * LEG_SWING_RAD;
       // the ground is set, not the model's height kept: the weapons' hops lift the model after this. Someone drawn
       // where they are (they got up, were moved too far for a step, or are new since the last step) is on the ground there
-      const ground = this.groundUnder(n),
-        y = _at.x === n.x && _at.z === n.z ? ground.now : ground.before + (ground.now - ground.before) * alpha;
+      const ground = this.groundUnder(n);
+      let y = _at.x === n.x && _at.z === n.z ? ground.now : ground.before + (ground.now - ground.before) * alpha;
+      // a bather lying on their towel is drawn where it lies, tipped with the sand under it
+      const lying = !!n.bathe && !!bathing?.lying(n, _lying);
+      if (lying) {
+        _at.x = _lying.x;
+        _at.z = _lying.z;
+        _at.h = _lying.h;
+        y = _lying.y;
+      }
       if (instanced && (!m || this.isFree(n, m))) {
         _swing = swing;
+        _arms = n.bathe && bathing ? bathing.arms(n) : 0;
         _crowdPose.x = _at.x;
         _crowdPose.y = y;
         _crowdPose.z = _at.z;
         _crowdPose.h = _at.h;
         _crowdPose.scale = n.scale;
         _crowdPose.look = n.look;
+        _crowdPose.tilt = lying ? _lying.tilt : 0;
+        _crowdPose.roll = lying ? _lying.roll : 0;
         const instance = instanced.add(_crowdPose);
         if (instance >= 0) {
           this.instanceByNpc.set(n, instance);
@@ -196,9 +242,12 @@ export class PedestrianMeshes {
         m.legs[1].rotation.x = -swing;
         m.position.set(_at.x, y, _at.z);
         m.rotation.y = -_at.h;
+        // turned, then tipped across, then back, as the instances are; someone with a towel is set upright again off it
+        if (n.towel) m.rotation.set(lying ? _lying.tilt : 0, -_at.h, lying ? _lying.roll : 0, 'YZX');
       }
     }
-    instanced?.end();
+    this.g.instanced?.end();
+    swimmers?.end();
   }
 
   /** The ground under `n`, looked up again only if they've moved since it last was. */

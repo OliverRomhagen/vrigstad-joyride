@@ -2,7 +2,13 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Npc } from '#game/pedestrians';
 import type { CrowdPose } from '#game/render/instanced-crowd';
-import { type CrowdInstances, PedestrianMeshes, type PersonMesh } from '#game/render/pedestrian-meshes';
+import {
+  type BathingPoses,
+  type CrowdInstances,
+  PedestrianMeshes,
+  type PersonMesh,
+} from '#game/render/pedestrian-meshes';
+import { BodyPartName } from '#game/render/person-body';
 import { Smoothing } from '#game/render/smoothing';
 
 // a person at (x, 0) facing north; the ground rises 1 m for each 10 m east
@@ -257,6 +263,83 @@ describe('drawing the pedestrians', () => {
       draw();
       expect(drawnX[2]).toEqual([2]);
       expect(scene.children).toHaveLength(0);
+    });
+  });
+
+  describe('in swimwear (#2602)', () => {
+    // two instanced crowds, the village's and the swimmers', each recording the poses it draws
+    function swimSetUp(people: Npc[], bathing?: BathingPoses) {
+      const drawn = { village: [] as CrowdPose[], swimmers: [] as CrowdPose[] },
+        made: string[] = [],
+        scene = new THREE.Scene(),
+        recorder = (into: CrowdPose[]): CrowdInstances => ({
+          begin: () => {
+            into.length = 0;
+          },
+          add: p => into.push({ ...p, look: { ...p.look }, leftArm: p.turn(BodyPartName.LEFT_ARM) } as CrowdPose) - 1,
+          hide: () => {},
+          end: () => {},
+        }),
+        meshes = new PedestrianMeshes({
+          scene,
+          groundAt: () => 0,
+          personParts: () => {
+            made.push('clothes');
+            return model();
+          },
+          swimmerParts: () => {
+            made.push('swimwear');
+            return model();
+          },
+          crowd: { npcs: people },
+          instanced: recorder(drawn.village),
+          swimmers: recorder(drawn.swimmers),
+          bathing,
+        });
+      const draw = () => meshes.update((n, out) => Object.assign(out, { x: n.x, z: n.z, h: n.h }), 1);
+      return { meshes, draw, drawn, made, scene };
+    }
+    const swimmer = (x: number): Npc => Object.assign(person(x), { swimwear: true, bathe: { spot: 0 } });
+
+    it("draws them among the swimmers' instances, and gives them a model of their own in swimwear", () => {
+      const a = swimmer(1),
+        b = person(2),
+        { meshes, draw, drawn, made } = swimSetUp([a, b]);
+      draw();
+      expect(drawn.swimmers.map(p => p.x)).toEqual([1]);
+      expect(drawn.village.map(p => p.x)).toEqual([2]);
+      meshes.meshOf(a); // knocked over, say
+      expect(made).toEqual(['swimwear']);
+    });
+
+    it("lays a sunbather down on their towel as the bathing poses say, and raises a player's arms for the ball", () => {
+      const lying = Object.assign(swimmer(1), { towel: '#e8c547' }),
+        playing = swimmer(5),
+        bathing: BathingPoses = {
+          lying: (n, out) => {
+            if (n !== lying) return false;
+            Object.assign(out, { x: 1.5, y: 0.2, z: 0.5, h: 1, tilt: Math.PI / 2, roll: 0.1 });
+            return true;
+          },
+          arms: n => (n === playing ? 2.5 : 0),
+        },
+        { meshes, draw, drawn } = swimSetUp([lying, playing], bathing);
+      draw();
+      const [down, up] = drawn.swimmers as (CrowdPose & { leftArm: number })[];
+      expect([down.x, down.y, down.z, down.h, down.tilt, down.roll]).toEqual([1.5, 0.2, 0.5, 1, Math.PI / 2, 0.1]);
+      expect(down.leftArm).toBe(0);
+      expect(up.tilt ?? 0).toBe(0);
+      expect(up.leftArm).toBe(2.5);
+      const own = meshes.meshOf(lying) as PersonMesh; // a splat on them, say: lying still
+      draw();
+      expect([own.position.x, own.position.y, own.rotation.x, own.rotation.y, own.rotation.z]).toEqual([
+        1.5,
+        0.2,
+        Math.PI / 2,
+        -1,
+        0.1,
+      ]);
+      expect(own.rotation.order).toBe('YZX');
     });
   });
 });
