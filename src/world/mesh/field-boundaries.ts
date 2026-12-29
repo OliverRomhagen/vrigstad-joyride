@@ -80,6 +80,10 @@ const RAIL_R_M = 0.042;
 const TWO_RAIL_POST_M = 2.4,
   TWO_RAIL_POST_OVER_M = 0.08,
   TWO_RAIL_POST_R_M = 0.06;
+/** the rails' heights, as shares of the fence's height */
+const TWO_RAIL_HEIGHTS = [0.45, 1];
+/** the two rails' radius (m): thicker than a board fence's */
+const TWO_RAIL_R_M = RAIL_R_M * 1.3;
 
 /** scratch: a quad's corners, its colour */
 const _q = new Array<number>(12);
@@ -377,9 +381,9 @@ function addTwoRailFence(postsAt: FacetsAt, railsAt: FacetsAt, run: BoundaryRun,
     );
   }
   for (let i = 0; i < posts; i++)
-    for (const h of [0.45, 1]) {
+    for (const h of TWO_RAIL_HEIGHTS) {
       const [a, b] = [(totalM * i) / posts, (totalM * (i + 1)) / posts],
         low = point(a, h * run.heightM);
-      pole(railsAt(low[0], low[2]), low, point(b, h * run.heightM), RAIL_R_M * 1.3, RAIL);
+      pole(railsAt(low[0], low[2]), low, point(b, h * run.heightM), TWO_RAIL_R_M, RAIL);
     }
 }

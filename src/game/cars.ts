@@ -127,6 +127,7 @@ const FLAT_NAMES = {
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
+const _tip = { x: 0, z: 0 }; // the nose or tail that keptOffDeck tries
 const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
 /** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
 const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
@@ -756,6 +757,35 @@ export class Fleet {
     if (!c.T.twoWheel) return held;
     return held && (c.drift !== 0 || startsDrift(c, steer));
   }
+  /**
+   * Keeps a car just driven from (x0, z0), heading h0, over ground at g0, off a jetty's side: its middle, and its nose
+   * and tail, so neither end moves in under the planks; one already under them (a car that drove off and landed beside
+   * them) is let go. All step up by where the car's wheels are, so a car on the deck is never held. True when stopped.
+   */
+  private keptOffDeck(c: Car, x0: number, z0: number, h0: number, g0: number) {
+    const { offDeck, groundAt } = this.g;
+    if (!offDeck) return false;
+    let held = offDeck(c, x0, z0, c.air);
+    for (let end = -1; end <= 1; end += 2) {
+      const reach = spineAhead(c) + (end * c.T.lengthM) / 2,
+        wasX = x0 + Math.sin(h0) * reach,
+        wasZ = z0 - Math.cos(h0) * reach,
+        x = c.x + Math.sin(c.h) * reach,
+        z = c.z - Math.cos(c.h) * reach,
+        above = g0 + c.air - (groundAt?.(wasX, wasZ) ?? 0);
+      _tip.x = wasX;
+      _tip.z = wasZ;
+      if (offDeck(_tip, wasX, wasZ, above)) continue; // under them already
+      _tip.x = x;
+      _tip.z = z;
+      if (!offDeck(_tip, wasX, wasZ, above)) continue;
+      c.x += _tip.x - x;
+      c.z += _tip.z - z;
+      held = true;
+    }
+    return held;
+  }
+
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
     const { roads, water, bounds, crash, rammed, placeCar } = this.g,
       cars = this.cars,
@@ -893,7 +923,7 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
-    if (this.g.offDeck?.(c, lx, lz, c.air)) c.v *= 0.02 ** dt; // in the lake at a jetty's side: held as by a wall, with no crash, as it rolled in at wading speed
+    if (this.keptOffDeck(c, lx, lz, h0, g0)) c.v *= 0.02 ** dt; // in the lake at a jetty's side: held as by a wall, with no crash, as it rolled in at wading speed
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
       const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it

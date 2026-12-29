@@ -48,12 +48,19 @@ export function polygonBounds(
  * The point (u, v) of a frame (an origin and a turn, as a landmark's) at the world point (x, z): the inverse of
  * landmarkPoint (landmarks.ts), u along (cos angle, sin angle) and v along (-sin angle, cos angle).
  */
-export function inFrame({ x: x0, z: z0, angle }: { x: number; z: number; angle: number }, x: number, z: number) {
+export function inFrame(
+  { x: x0, z: z0, angle }: { x: number; z: number; angle: number },
+  x: number,
+  z: number,
+  out = { u: 0, v: 0 }, // pass one to reuse it where this runs every step
+) {
   const c = Math.cos(angle),
     s = Math.sin(angle),
     dx = x - x0,
     dz = z - z0;
-  return { u: dx * c + dz * s, v: dz * c - dx * s };
+  out.u = dx * c + dz * s;
+  out.v = dz * c - dx * s;
+  return out;
 }
 
 /** Where along the segment from (ax, az) to (bx, bz) the point nearest (x, z) lies, from 0 at a to 1 at b. */
