@@ -381,7 +381,6 @@ export interface CatDeps {
 const petCooldownS = (p: Pick<Petting, 'move'>) => (p.move === PetMove.SWIPED ? CAT_SCRATCH_S : CAT_PET_S);
 
 /** The cats around the player: spawns them by the house walls, moves them, and lets the player pet one. */
-
 export class CatColony {
   /** the live cats, in spawn order */
   readonly cats: Cat[] = [];
