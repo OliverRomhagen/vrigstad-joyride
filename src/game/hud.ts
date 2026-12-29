@@ -256,6 +256,7 @@ export class Hud {
     card.classList.remove('reading');
     card.hidden = false;
     this.hideToast();
+    $('toast-said').textContent = title + ' ' + msg; // read out, as a toast is: the card itself is no live region
   }
 
   /** You can move again: the tint and the big title go, and the text stays until the card is hidden. */
