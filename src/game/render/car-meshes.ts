@@ -148,19 +148,25 @@ export class CarMeshes {
   }
   /** Where the car's wheels touch at `at` (m): the ground, or under the water's surface. */
   groundY(c: RenderedCar, at: Readonly<Pose> = c) {
-    if (this.floats(c)) return this.g.waterSurfaceAt!(at.x, at.z); // its waterline on the waves
+    if (this.floats(c)) return this.hullY(at.x, at.z); // its waterline on the waves, or the bank it ran up onto
     return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
+  }
+  private hullY(x: number, z: number) {
+    return Math.max(this.g.waterSurfaceAt!(x, z), this.g.groundAt(x, z));
   }
   private floats(c: Car) {
     return c.T.locomotion === Locomotion.WATER && !!this.g.waterSurfaceAt;
   }
   // the waves' tilt under a hull: the surface sampled a hull's half-length either way, so it rides the long waves and
-  // shrugs off the short ones a point's slope would rock it on
+  // shrugs off the short ones a point's slope would rock it on; beached, it lies along the bank
   private waterNormal(at: Readonly<Pose>) {
-    const h = this.g.waterSurfaceAt!,
-      d = HULL_SPAN_M;
+    const d = HULL_SPAN_M;
     return _wn
-      .set((h(at.x - d, at.z) - h(at.x + d, at.z)) / (2 * d), 1, (h(at.x, at.z - d) - h(at.x, at.z + d)) / (2 * d))
+      .set(
+        (this.hullY(at.x - d, at.z) - this.hullY(at.x + d, at.z)) / (2 * d),
+        1,
+        (this.hullY(at.x, at.z - d) - this.hullY(at.x, at.z + d)) / (2 * d),
+      )
       .normalize();
   }
   // a respray: the procedural body's geometry carries its paint, the model its materials. A stock or workshop paint's body is

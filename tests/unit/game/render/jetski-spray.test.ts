@@ -9,9 +9,13 @@ const DT = 1 / 60;
 const riding = (v: number, thr: number, slip = 0) => ({ T: specFor('jetski'), v, thr, slip }) as Car;
 
 /** Runs the spray for `s` seconds with the hull moving north at its speed, and counts the puffs by height over the water. */
-function spray(c: Car, s: number) {
+function spray(c: Car, s: number, shoreM = Number.POSITIVE_INFINITY) {
   const ys: number[] = [],
-    sp = new JetskiSpray({ puffs: { emit: (_x, y) => void ys.push(y) }, surfaceAt: () => 0 }),
+    sp = new JetskiSpray({
+      puffs: { emit: (_x, y) => void ys.push(y) },
+      surfaceAt: () => 0,
+      shoreDistance: () => shoreM,
+    }),
     at = { x: 0, z: 0, h: 0 };
   for (let t = 0; t < s; t += DT) {
     at.z -= c.v * DT;
@@ -50,9 +54,17 @@ describe('JetskiSpray', () => {
     expect(spray(riding(1, 0), 2)).toEqual({ tail: 0, side: 0, wake: 0 });
   });
 
+  it('up on the bank, flat out, it throws nothing', () => {
+    expect(spray(riding(20, 1, 0.5), 1, -3)).toEqual({ tail: 0, side: 0, wake: 0 });
+  });
+
   it('throws nothing for a car', () => {
     const ys: number[] = [],
-      sp = new JetskiSpray({ puffs: { emit: (_x, y) => void ys.push(y) }, surfaceAt: () => 0 });
+      sp = new JetskiSpray({
+        puffs: { emit: (_x, y) => void ys.push(y) },
+        surfaceAt: () => 0,
+        shoreDistance: () => Number.POSITIVE_INFINITY,
+      });
     sp.update(1, { T: specFor('volvo'), v: 20, thr: 1, slip: 0.5 } as Car, { x: 0, z: 0, h: 0 });
     expect(ys).toEqual([]);
   });

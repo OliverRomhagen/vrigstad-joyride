@@ -3,6 +3,7 @@
 // (puffs.ts), which a drift's smoke, the only other big user, never needs out on a lake. Read-only on the sim.
 import type { Car } from '#game/cars';
 import { Locomotion } from '#game/sim/vehicle-spec';
+import { isAground, type ShoreDistance } from '#game/sim/water-drive';
 import { col } from '#world/three-legacy';
 import { type PuffLook, type PuffPool, puffsOwed } from './puffs';
 import type { Pose } from './smoothing';
@@ -48,6 +49,8 @@ export interface JetskiSprayDeps {
   puffs: Pick<PuffPool, 'emit'>;
   /** the lakes' surface with its waves (m), where the spray leaves the water */
   surfaceAt: (x: number, z: number) => number;
+  /** metres to the lakes' waterline, as the sim keeps hulls to it: a hull up on the bank throws no spray */
+  shoreDistance: ShoreDistance;
 }
 
 /** Throws the spray of the jetski you ride; update once a frame with where it is drawn. */
@@ -65,7 +68,7 @@ export class JetskiSpray {
   }
 
   update(dt: number, c: Car | null, at: Readonly<Pose>) {
-    if (!c || c.T.locomotion !== Locomotion.WATER) {
+    if (!c || c.T.locomotion !== Locomotion.WATER || isAground(c, this.g.shoreDistance)) {
       this.hasLast = false;
       this.tailOwed = this.sideOwed = this.sinceWakeM = 0;
       return;

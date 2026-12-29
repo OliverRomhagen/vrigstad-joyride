@@ -1,5 +1,6 @@
 // How a vehicle that floats moves (#2786): thrust against water drag, jet steering that works only under throttle, a
-// stern that slides out in a hard turn, a slow reverse, and a shore it slides along. Its top speed and thrust come from
+// stern that slides out in a hard turn, a slow reverse, and a shore: nudged gently it holds the hull off, and grazed it
+// lets it slide along, but run at hard it lets the hull ride up onto the bank, where it grinds to a halt, stranded. Its top speed and thrust come from
 // its type's spec (`max`, `acc`), so `vehicle.<type>.top-speed` tunes it as it does a car. Pure: no DOM, no three.js.
 import { clamp, wrap } from '#world/math';
 
@@ -18,10 +19,12 @@ export const BOATING = {
   SHORE_MARGIN_M: 1.2, // the hull's middle keeps this far out from the waterline
   SHORE_BOUNCE: 0.2, // share of the speed into the shore that comes back out
   SHORE_FRICTION: 0.15, // the speed lost along the shore, as a share of the speed into it
+  BEACH_MS: 4, // 14 km/h: run into the shore this fast or faster and the hull rides up onto the bank
+  BEACH_FRICTION_MS2: 20, // a hull grinding over the bank: 20 m/s comes to a stop 10 m up it
 };
 
-/** A hard hit on the shore, at this speed into it (m/s) or more, is a bump: a sound and a shake. */
-export const SHORE_BUMP_MS = 3;
+// a hull whose middle is this much further in than the shore's margin has run aground: only a run at the shore puts it there
+const AGROUND_SLACK_M = 0.05;
 
 /** The fields of a vehicle that the water moves: the car entity's (cars.ts Car), plain data. */
 export type Hull = {
@@ -39,10 +42,15 @@ export type ShoreDistance = (x: number, z: number) => number;
 
 const SHORE_PROBE_M = 0.5; // half the step of the central difference that finds the way out from the shore
 
+/** Whether hull `c` has run up onto the bank: its jet sucks air, so it neither pushes nor steers. */
+export function isAground(c: Pick<Hull, 'x' | 'z'>, shore: ShoreDistance) {
+  return shore(c.x, c.z) < BOATING.SHORE_MARGIN_M - AGROUND_SLACK_M; // Infinity, far out on the water, is not
+}
+
 /**
  * Moves hull `c` one step of `dt` s on the water: `thr` from -1 (reverse bucket) to 1 and `steer` from -1 to 1, as the
  * vehicle answers them already (smoothed), `brake` for the brake held. `top` (m/s) and `acc` (m/s²) are its spec's.
- * Returns the speed it hit the shore with (m/s into it), 0 when it touched none.
+ * Aground, it ignores them all, and slides on until the bank stops it.
  */
 export function stepOnWater(
   c: Hull,
@@ -53,7 +61,11 @@ export function stepOnWater(
   top: number,
   acc: number,
   shore: ShoreDistance,
-): number {
+) {
+  if (isAground(c, shore)) {
+    slideAground(c, dt, shore);
+    return;
+  }
   const B = BOATING,
     push = Math.max(thr, 0),
     drag = acc / (top * top);
@@ -76,29 +88,46 @@ export function stepOnWater(
   c.vh = wrap(c.h - c.slip);
   const x = c.x + Math.sin(c.vh) * c.v * dt,
     z = c.z - Math.cos(c.vh) * c.v * dt;
-  return keepOffShore(c, x, z, shore);
+  keepOffShore(c, x, z, shore);
 }
 
-/** Puts hull `c` at (x, z), or along the shore where that's too near it; returns the speed into the shore, 0 if none. */
-function keepOffShore(c: Hull, x: number, z: number, shore: ShoreDistance): number {
+/** A hull on the bank slides on along its line, slowing hard, and stays where it stops. */
+function slideAground(c: Hull, dt: number, shore: ShoreDistance) {
+  c.yr = 0;
+  c.v = Math.sign(c.v) * Math.max(0, Math.abs(c.v) - BOATING.BEACH_FRICTION_MS2 * dt);
+  if (c.v === 0) return;
+  const x = c.x + Math.sin(c.vh) * c.v * dt,
+    z = c.z - Math.cos(c.vh) * c.v * dt;
+  // past the reach of the shore's distance the bank is no longer known: stop on the last known ground, aground still
+  if (!Number.isFinite(shore(x, z))) {
+    c.v = 0;
+    return;
+  }
+  c.x = x;
+  c.z = z;
+}
+
+/** Puts hull `c` at (x, z), or along the shore where that's too near it, unless it runs at it hard enough to beach. */
+function keepOffShore(c: Hull, x: number, z: number, shore: ShoreDistance) {
   const B = BOATING,
     d = shore(x, z);
   c.x = x;
   c.z = z;
-  if (!(d < B.SHORE_MARGIN_M)) return 0; // Infinity and far out alike
+  if (!(d < B.SHORE_MARGIN_M)) return; // Infinity and far out alike
   const e = SHORE_PROBE_M,
     gx = shore(x + e, z) - shore(x - e, z),
     gz = shore(x, z + e) - shore(x, z - e),
     L = Math.hypot(gx, gz);
-  if (!Number.isFinite(L) || L < 1e-9) return 0;
+  if (!Number.isFinite(L) || L < 1e-9) return;
   const nx = gx / L,
-    nz = gz / L; // out over the water
-  c.x += (B.SHORE_MARGIN_M - d) * nx;
-  c.z += (B.SHORE_MARGIN_M - d) * nz;
-  const ux = Math.sin(c.vh) * c.v,
+    nz = gz / L, // out over the water
+    ux = Math.sin(c.vh) * c.v,
     uz = -Math.cos(c.vh) * c.v,
     un = ux * nx + uz * nz;
-  if (un >= 0) return 0; // already leaving
+  if (un <= -B.BEACH_MS) return; // it runs up onto the bank, and is aground from the next step
+  c.x += (B.SHORE_MARGIN_M - d) * nx;
+  c.z += (B.SHORE_MARGIN_M - d) * nz;
+  if (un >= 0) return; // already leaving
   // along the shore it keeps its speed, less friction in step with how hard it hit: rubbing along it costs little
   const tx = ux - un * nx,
     tz = uz - un * nz,
@@ -109,7 +138,7 @@ function keepOffShore(c: Hull, x: number, z: number, shore: ShoreDistance): numb
     speed = Math.hypot(wx, wz);
   if (speed < 1e-6) {
     c.v = 0;
-    return -un;
+    return;
   }
   const line = Math.atan2(wx, -wz);
   // the nose stays where it was: a hull sliding back off the shore travels in reverse
@@ -121,5 +150,4 @@ function keepOffShore(c: Hull, x: number, z: number, shore: ShoreDistance): numb
     c.v = speed;
   }
   c.slip = clamp(wrap(c.h - c.vh), -B.MAX_SLIP_RAD, B.MAX_SLIP_RAD);
-  return -un;
 }

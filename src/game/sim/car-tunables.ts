@@ -274,6 +274,20 @@ export function registerCarTunables(t: Tunables): void {
       max: 1,
       help: 'the speed lost along the shore, as a share of the speed into it',
     },
+    BEACH_MS: {
+      name: 'beach-speed',
+      unit: 'm/s',
+      min: 0,
+      max: 20,
+      help: 'speed into the shore at which a hull rides up onto the bank and is stranded',
+    },
+    BEACH_FRICTION_MS2: {
+      name: 'beach-friction',
+      unit: 'm/s²',
+      min: 1,
+      max: 60,
+      help: 'how fast a hull grinding up the bank stops',
+    },
   });
   t.addFields('steering', STEERING, {
     MAX_LOCK_RAD: {
