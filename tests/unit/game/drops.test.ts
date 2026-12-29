@@ -3,9 +3,9 @@ import { Drops, type DropsDeps } from '#game/drops';
 import { newWallet } from '#game/economy';
 import { HP_MAX, newHealth, OSTKAKA_HP } from '#game/health';
 import type { Npc } from '#game/pedestrians';
-import { DropKind, gunKeyOf, OSTKAKA_SPOTS } from '#game/sim/drops';
+import { DropKind, gunKeyOf, isLegendary, OSTKAKA_SPOTS } from '#game/sim/drops';
 import { damageFighter, FIGHTER, newFighter, stepFighter, Team } from '#game/sim/fighter';
-import { GUN_BUILDS } from '#game/sim/gun-builds';
+import { GUN_BUILDS, type GunBuild } from '#game/sim/gun-builds';
 import { WeaponId } from '#game/sim/weapon-id';
 
 const person = (x = 5, z = 5): Npc => ({ x, z, h: 0 }) as Npc;
@@ -15,7 +15,7 @@ const never = () => 0.999;
 
 function setUp(rnd = always) {
   const said: string[] = [],
-    owned = new Map<string, string>(), // gun keys of the guns you own, by weapon
+    owned = new Map<string, GunBuild | undefined>(), // the builds of the guns you own, by weapon
     armed: { n: Npc | null; gun: WeaponId } = { n: null, gun: WeaponId.HAGELBOSSA },
     bag = { ostkaka: 0, max: 2 },
     round = { running: false, hearts: 0 };
@@ -33,10 +33,16 @@ function setUp(rnd = always) {
       round.hearts++;
       return true;
     },
-    yourGunKey: (w: string) => owned.get(w) ?? null,
+    yourGunKey: (w: string) => (owned.has(w) ? gunKeyOf(w, owned.get(w)) : null),
+    yourBuild: (w: string) => owned.get(w),
+    fitGun: (w: string, build: GunBuild) => {
+      if (!owned.has(w)) return false;
+      owned.set(w, build);
+      return true;
+    },
     gunOf: (n: Npc) => (n === armed.n ? armed.gun : null),
     giveWeapon: (item: string) => {
-      owned.set(item, gunKeyOf(item, GUN_BUILDS[item as WeaponId]));
+      owned.set(item, GUN_BUILDS[item as WeaponId]);
     },
     roomForOstkaka: () => bag.ostkaka < bag.max,
     bagOstkaka: () => bag.ostkaka++,
@@ -168,14 +174,69 @@ describe('Drops: walking over them', () => {
     expect(said).toHaveLength(2);
   });
 
-  it('leaves another build of a gun you own lying: you carry one of each', () => {
-    const { drops, owned, said, walkTo } = setUp();
-    owned.set(WeaponId.PICKADOLL, `${WeaponId.PICKADOLL}:your-own-build`);
-    drops.dropAhead(WeaponId.PICKADOLL);
-    walkTo(drops.list[0].x, drops.list[0].z);
-    expect(drops.list).toHaveLength(1);
-    expect(owned.get(WeaponId.PICKADOLL)).toBe(`${WeaponId.PICKADOLL}:your-own-build`);
-    expect(said.at(-1)).toContain('own');
+  describe('another build of a gun you own', () => {
+    // your own build, off the bench: the default Pickadoll with gold leaf
+    const yours = { ...(GUN_BUILDS[WeaponId.PICKADOLL] as GunBuild), gold: true };
+    const standOnOther = () => {
+      const t = setUp();
+      t.owned.set(WeaponId.PICKADOLL, yours);
+      t.drops.dropAhead(WeaponId.PICKADOLL); // the default build
+      t.walkTo(t.drops.list[0].x, t.drops.list[0].z);
+      return t;
+    };
+
+    it('leaves it lying, silent, with E offering the swap', () => {
+      const { drops, owned, said } = standOnOther();
+      expect(drops.list).toHaveLength(1);
+      expect(owned.get(WeaponId.PICKADOLL)).toBe(yours);
+      expect(said).toHaveLength(0);
+      expect(drops.swapInteraction.offer()).toMatchObject({ run: 'swap-gun' });
+    });
+
+    it('swaps it for yours, which lies in its place in its own glow: both builds kept, none doubled', () => {
+      const { drops, owned } = standOnOther();
+      const [lying] = drops.list;
+      expect(drops.swapGun()).toEqual(expect.any(String));
+      expect(owned.get(WeaponId.PICKADOLL)).toBe(GUN_BUILDS[WeaponId.PICKADOLL]);
+      expect(drops.list).toHaveLength(1);
+      expect(drops.list[0]).toMatchObject({ x: lying.x, z: lying.z, build: yours, ageS: 0 });
+      expect(drops.list[0].gunKey).toBe(gunKeyOf(WeaponId.PICKADOLL, yours));
+      expect(isLegendary(drops.list[0])).toBe(true); // yours had gold leaf: it glows gold
+    });
+
+    it('swaps back, and takes nothing on walking while standing there', () => {
+      const { drops, owned, said, walkTo } = standOnOther();
+      drops.swapGun();
+      walkTo(drops.list[0].x, drops.list[0].z);
+      expect(drops.list).toHaveLength(1);
+      expect(said).toHaveLength(1);
+      expect(drops.swapGun()).toEqual(expect.any(String));
+      expect(said).toHaveLength(2); // a line for each swap, none for standing there
+      expect(owned.get(WeaponId.PICKADOLL)).toBe(yours);
+      expect(drops.list[0].build).toBe(GUN_BUILDS[WeaponId.PICKADOLL]);
+    });
+
+    it('offers no swap, and refuses one, off it, in a car, or at the same build', () => {
+      const { g, drops, owned } = standOnOther();
+      g.canTake = false;
+      expect(drops.swapInteraction.offer()).toBeNull();
+      expect(drops.swapGun()).toMatchObject({ ok: false });
+      g.canTake = true;
+      owned.set(WeaponId.PICKADOLL, GUN_BUILDS[WeaponId.PICKADOLL]);
+      expect(drops.swapInteraction.offer()).toBeNull();
+      g.player.x += 5;
+      owned.set(WeaponId.PICKADOLL, yours);
+      expect(drops.swapInteraction.offer()).toBeNull();
+      expect(drops.list).toHaveLength(1);
+    });
+
+    it('leaves both as they were when the build won’t fit', () => {
+      const { g, drops, owned } = standOnOther();
+      g.fitGun = () => false;
+      expect(drops.swapGun()).toMatchObject({ ok: false });
+      expect(owned.get(WeaponId.PICKADOLL)).toBe(yours);
+      expect(drops.list[0].build).toBe(GUN_BUILDS[WeaponId.PICKADOLL]);
+    });
   });
 
   it('takes a refused ostkaka once you can, without saying no again', () => {
@@ -194,7 +255,17 @@ describe('Drops: walking over them', () => {
   it('doesn’t let a refused drop hide a placed ostkaka under it', () => {
     const { drops, bag, walkTo } = setUp();
     const [spot] = OSTKAKA_SPOTS;
-    drops.list.push({ kind: DropKind.HEALTH, item: 'ostkaka', kr: 0, gunKey: '', x: spot.x, y: 0, z: spot.z, ageS: 0 });
+    drops.list.push({
+      kind: DropKind.HEALTH,
+      item: 'ostkaka',
+      kr: 0,
+      gunKey: '',
+      build: undefined,
+      x: spot.x,
+      y: 0,
+      z: spot.z,
+      ageS: 0,
+    });
     walkTo(spot.x, spot.z); // full health: the dropped one stays
     expect(drops.list).toHaveLength(1);
     expect(bag.ostkaka).toBe(1);

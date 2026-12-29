@@ -16,6 +16,7 @@ import {
   isLegendary,
   rollDrop,
   VILLAGER_DROPS,
+  weaponDrop,
 } from '#game/sim/drops';
 import { WeaponId } from '#game/sim/weapon-id';
 import { makeRnd } from '#world/random';
@@ -25,7 +26,7 @@ const rolls =
   (...r: number[]) =>
   () =>
     r.shift() ?? 0;
-const ostkaka = { kind: DropKind.HEALTH, item: 'ostkaka', kr: 0, gunKey: '' };
+const ostkaka = { kind: DropKind.HEALTH, item: 'ostkaka', kr: 0, gunKey: '', build: undefined };
 
 describe('rollDrop', () => {
   const table: DropTable = [
@@ -106,8 +107,8 @@ describe('the drops on the ground', () => {
   });
 
   it('say a gun is legendary only for a gold one', () => {
-    expect(isLegendary({ kind: DropKind.WEAPON, item: WeaponId.GULDARTPUFFRA })).toBe(true);
-    expect(isLegendary({ kind: DropKind.WEAPON, item: WeaponId.PICKADOLL })).toBe(false);
-    expect(isLegendary({ kind: DropKind.HEALTH, item: 'ostkaka' })).toBe(false);
+    expect(isLegendary(weaponDrop(WeaponId.GULDARTPUFFRA))).toBe(true);
+    expect(isLegendary(weaponDrop(WeaponId.PICKADOLL))).toBe(false);
+    expect(isLegendary({ kind: DropKind.HEALTH, build: undefined })).toBe(false);
   });
 });
