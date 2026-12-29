@@ -2149,9 +2149,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the pant mode: a can taken at its spot, fed to the pantmaskin at Hemköp and paid out (#1608)', async ({
-    page,
-  }) => {
+  test('a can picked up by Torget is fed to the pantmaskin at Hemköp for a riksdaler (#1608)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the menu; keep software WebGL affordable
     const errors = watchErrors(page);
     // started on a can's spot by Torget (CAN_SPOTS[0], src/game/sim/cans.ts) at noon, when Hemköp is open: `cans here`
