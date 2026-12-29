@@ -31,6 +31,8 @@ const CROUCH_LEG_K = 0.5,
 const TAU = Math.PI * 2;
 /** treading water, your feet are drawn this far under the surface (m, scaled to the body): the shoulders (1.42 m) just out */
 export const TREAD_FEET_M = 1.35;
+/** into and out of swimming, and from treading water into the stroke, a drawn body eases at this rate: 90% in about 0.3 s */
+export const SWIM_EASE_PER_S = 8;
 const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far forward, 32°: further tips the box head face down
   SWIM_DIP_M = 0.1, // and rides this much lower in it than the shoulders' line, so the back is under and the head out
   SWIM_MIDDLE_M = 0.9, // the body's middle along it from the feet, kept over where you are as it leans

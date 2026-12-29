@@ -41,7 +41,7 @@ import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { NpcPose } from './render/pedestrian-meshes';
-import { type PlayerPose, TREAD_FEET_M } from './render/player-pose';
+import { type PlayerPose, SWIM_EASE_PER_S, TREAD_FEET_M } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
 import type { ToonStyle } from './render/toon-style';
@@ -159,7 +159,6 @@ export interface GameLoopDeps {
 const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz screen's 33.3 ms isn't missed by a hair
 /** how fast the drawn crouch follows the rules' (1/s): down or up in about a fifth of a second */
 const CROUCH_EASE_PER_S = 14;
-const SWIM_EASE_PER_S = 8; // into and out of swimming, and from treading water into the stroke: 90% in about 0.3 s
 const FLOAT_FEET_M = 0.17; // knocked flat while swimming, you float on your back with your feet drawn this far under the surface
 const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
