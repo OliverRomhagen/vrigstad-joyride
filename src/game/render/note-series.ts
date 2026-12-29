@@ -56,7 +56,7 @@ export const DENOMINATIONS = [
   },
 ] as const;
 
-type Denomination = (typeof DENOMINATIONS)[number];
+export type Denomination = (typeof DENOMINATIONS)[number];
 
 /** Which note (an index into the series) a roll in [0, 1) gives: small notes fall far more often than big ones. */
 export function pickDenomination(roll: number) {

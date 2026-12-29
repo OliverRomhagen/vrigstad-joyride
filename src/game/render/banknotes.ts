@@ -6,6 +6,7 @@ import type { PointXZ } from '#world/buildings';
 import { col } from '#world/three-legacy';
 import {
   DENOMINATIONS,
+  type Denomination,
   FOIL_H,
   FOIL_W,
   FOIL_X,
@@ -145,6 +146,7 @@ export class Banknotes {
   update(dt: number) {
     const { groundAt } = this.g;
     this.g.camera.getWorldPosition(_p); // once a frame, for every note's glint
+    const light = this.g.glint(); // once a frame too, for every note's foil
     for (const note of this.notes) {
       if (!note.visible) continue;
       if (note.lieT < 0) {
@@ -170,12 +172,13 @@ export class Banknotes {
           note.foils[0].material.opacity = note.material.opacity;
         }
       }
-      if (note.visible) this.glint(note);
+      if (note.visible) this.glint(note, light);
     }
   }
 
-  // brightens the foil by how nearly it mirrors the sun into the camera, and a little by how squarely it faces it
-  private glint(note: Note) {
+  // brightens the foil by how nearly it mirrors the sun into the camera, and a little by how squarely it faces it;
+  // `light` is the light's own sparkle this frame (BanknotesDeps.glint)
+  private glint(note: Note, light: number) {
     _n.set(0, 0, 1).applyQuaternion(note.quaternion);
     _v.copy(_p).sub(note.position).normalize();
     let facing = _n.dot(_v);
@@ -191,14 +194,13 @@ export class Banknotes {
       .multiplyScalar(2 * facing)
       .sub(_v); // the view ray mirrored off the note
     // SUN_DIR is the moon's by night, so the light's own sparkle scales the flash, as it does the water's
-    const light = this.g.glint(),
-      spec = Math.max(0, _r.dot(SUN_DIR)) ** GLINT_POW * light,
+    const spec = Math.max(0, _r.dot(SUN_DIR)) ** GLINT_POW * light,
       k = Math.min(1, spec + FACING_GLOW * facing * Math.min(1, 0.3 + light));
     note.foils[0].material.color.lerpColors(FOIL_DIM, FOIL_BRIGHT, k);
   }
 }
 
 /** A note's width in the world (m). */
-function widthM(d: (typeof DENOMINATIONS)[number]) {
+function widthM(d: Denomination) {
   return NOTE_H_M * noteAspect(d);
 }

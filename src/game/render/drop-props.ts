@@ -1,7 +1,8 @@
 // What drops look like (sim/drops.ts), as in GTA Vice City: the thing itself, waist-high, turning slowly inside a soft
-// round glow that faces the camera, its colour saying what it is: heal green an ostkaka, note blue money, warm cream a
-// gun and gold a legendary one. The motion says it too, for whoever can't tell the colours apart: money spins fast, an
-// ostkaka's glow breathes. A toon halo, not a light: one camera-facing quad, blended normally, one material per colour.
+// round glow that faces the camera, its colour saying what it is: heal green an ostkaka, money its biggest note's own
+// (as a rupee's says its worth), warm cream a gun and gold a legendary one. The motion says it too, for whoever can't
+// tell the colours apart: money spins fast, an ostkaka's glow breathes. A toon halo, not a light: one camera-facing
+// quad, blended normally, one material per colour.
 // The models are built here once for the page's life, so the workbench (docs/plans/npc-drafts/preview.html) shows the
 // game's own. Rendering only: reads the drops, never changes them.
 import * as THREE from 'three';
@@ -15,14 +16,12 @@ import { boxPart, cached, mergeGeo, paintMat } from './models';
 import { DENOMINATIONS, noteAspect, notesFor, noteTexture } from './note-series';
 import { INK_CREASE_DEG } from './toon-style';
 
-/** the glows' colours (sRGB): what each drop is, at a glance */
+/** the glows' colours (sRGB): what each drop is, at a glance; money's is its biggest note's (DENOMINATIONS' glow) */
 const GlowColour = {
   HEALTH: '#5fd38a', // heal green: red would say danger
-  MONEY: '#7a96ff', // a light note blue; a pickup's glow is its biggest note's own (note-series.ts), the 100's this blue
   WEAPON: '#fff0cc', // warm cream: any gun
   LEGENDARY: '#ffc83d', // gold: a gun with gold leaf
 } as const;
-type GlowColour = (typeof GlowColour)[keyof typeof GlowColour];
 
 /** the item's middle over the ground (m): waist-high, and how far it bobs (m) and how long a bob takes (s) */
 const UP_M = 0.9,
@@ -143,29 +142,20 @@ function haloOf(doc: Pick<Document, 'createElement'>): THREE.CanvasTexture {
   return haloTexture;
 }
 
-/** A glow's colour (linear): its kind's, and for money its biggest note's own (an index into the series), as a rupee's colour says its worth. */
-function glowColour(colour: GlowColour, topNote: number | null) {
-  return col(topNote === null ? colour : DENOMINATIONS[topNote]!.glow);
-}
-/** One halo material per colour, and for money per biggest note, shared by every drop of it. */
+/** One halo material per colour (sRGB), shared by every drop that glows it. */
 const haloMats = new Map<string, THREE.SpriteMaterial>();
-function haloMat(
-  colour: GlowColour,
-  topNote: number | null,
-  doc: Pick<Document, 'createElement'>,
-): THREE.SpriteMaterial {
-  const key = topNote === null ? colour : `${colour}:${topNote}`;
-  let m = haloMats.get(key);
+function haloMat(colour: string, doc: Pick<Document, 'createElement'>): THREE.SpriteMaterial {
+  let m = haloMats.get(colour);
   if (!m) {
     m = new THREE.SpriteMaterial({
       map: haloOf(doc),
-      color: glowColour(colour, topNote),
+      color: col(colour),
       transparent: true,
       depthWrite: false,
       fog: false,
     });
     m.toneMapped = false; // the colour as written, not dulled
-    haloMats.set(key, m);
+    haloMats.set(colour, m);
   }
   return m;
 }
@@ -373,7 +363,8 @@ function moneyFan(kr: number, doc: Pick<Document, 'createElement'>): DropThing {
     part.position.sub(mid);
     model.add(part);
   }
-  return { model, radiusM: box.getSize(mid).length() / 2 };
+  // its glow is its biggest note's, which notesFor gave first and the reverse put in front
+  return { model, radiusM: box.getSize(mid).length() / 2, glow: DENOMINATIONS[notes[n - 1]!]!.glow };
 }
 
 /** A drop's look: the thing, turning inside `spin`, bobbing and leaning inside `lift`, and its glow. */
@@ -404,10 +395,11 @@ export interface DropLook {
   calmYaw: number;
 }
 
-/** What `dropLook` puts in its spin: the item's meshes and its radius (m). */
+/** What `dropLook` puts in its spin: the item's meshes and its radius (m), and money's own glow colour (sRGB). */
 interface DropThing {
   readonly model: THREE.Object3D;
   readonly radiusM: number;
+  readonly glow?: string;
 }
 const meshed = (geo: THREE.BufferGeometry): DropThing => ({
   model: new THREE.Mesh(geo, paintMat), // no shadow: a glow's thing floats
@@ -451,16 +443,8 @@ export function dropLook(
     isGun = d.kind === DropKind.WEAPON,
     isOstkaka = d.kind === DropKind.HEALTH && !isPlaceholder,
     haloM = isGun ? Math.max(HALO_M, radiusM * GUN_HALO_K * 2) : HALO_M,
-    colour = isGun
-      ? isLegendary(d)
-        ? GlowColour.LEGENDARY
-        : GlowColour.WEAPON
-      : d.kind === DropKind.MONEY
-        ? GlowColour.MONEY
-        : GlowColour.HEALTH;
-  // money's glow tints toward its biggest note, which notesFor gives first
-  const topNote = d.kind === DropKind.MONEY && !isPlaceholder ? notesFor(d.kr, FAN_MOST)[0]! : null,
-    halo = new THREE.Sprite(haloMat(colour, topNote, doc));
+    colour = thing.glow ?? (isGun ? (isLegendary(d) ? GlowColour.LEGENDARY : GlowColour.WEAPON) : GlowColour.HEALTH),
+    halo = new THREE.Sprite(haloMat(colour, doc));
   halo.scale.setScalar(haloM);
   halo.raycast = () => {};
   lift.add(spin);
