@@ -72,6 +72,12 @@ export const newFighter = (team: Team, hpMax: number, staysDown = false): Fighte
 /** Whether they are utslagen: down, and taking no hits until they are up again. */
 export const isUtslagen = (f: Readonly<Fighter>) => f.outS > 0;
 
+/**
+ * Whether f was floored this very step: the hit that floors them sets their time utslagen, and the push that throws them
+ * down comes with it, before stepFighter counts it down. One pushed over again while still utslagen wasn't.
+ */
+export const justFloored = (f: Readonly<Fighter>) => f.outS === Infinity || f.outS === FIGHTER.UTSLAGEN_S;
+
 /** The health a hit takes that carries `pushNs` (N·s) of push, on the head or not (HP). */
 export const hpLossOf = (pushNs: number, isHead = false) =>
   Math.max(0, pushNs) * FIGHTER.HP_PER_NS * (isHead ? FIGHTER.HEAD_HP_K : 1);

@@ -2,6 +2,7 @@
 // The inventory screen (#713): what you own, one item to a slot in a grid. A press on an item you can hold puts it in
 // your hands, a second press stows it. Draws what ../inventory-screen.svelte.ts says, and sends it what was pressed; the
 // look follows the pause menu's.
+import CakeSlice from '@lucide/svelte/icons/cake-slice';
 import Fish from '@lucide/svelte/icons/fish';
 import Package from '@lucide/svelte/icons/package';
 import Recycle from '@lucide/svelte/icons/recycle';
@@ -9,12 +10,13 @@ import type { Component } from 'svelte';
 import { CAT_TREAT } from '#game/cats';
 import { CLOSE_KEY, INVENTORY_KEY, type InventoryRow, type InventoryScreen } from '#game/inventory-screen.svelte';
 import { TOMBURK } from '#game/sim/cans';
+import { OSTKAKA } from '#game/sim/drops';
 import ScreenCard from './ScreenCard.svelte';
 
 const { screen }: { screen: InventoryScreen } = $props();
 
 /** Each item's picture, by its id, until icons are rendered from the items' models (#445); a box for the rest. */
-const ICONS: Record<string, Component> = { [CAT_TREAT.id]: Fish, [TOMBURK.id]: Recycle }; // the empty cans: what they're for
+const ICONS: Record<string, Component> = { [CAT_TREAT.id]: Fish, [OSTKAKA.id]: CakeSlice, [TOMBURK.id]: Recycle }; // the empty cans: what they're for
 /** Slots in a row, and the fewest rows: a few empty slots show it's a bag. It has no limit: past these, it grows a row at a time. */
 const COLUMNS = 5,
   MIN_ROWS = 3;

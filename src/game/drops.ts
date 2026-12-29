@@ -1,0 +1,251 @@
+// Drops in the game (sim/drops.ts has the rules): who drops what when you knock them out, walking over what lies there,
+// the ostkaka set out in the village, and the dev console's `drop`. No three.js, no DOM: render/drop-props.ts draws them.
+import { makeRnd, type Rnd } from '#world/random';
+import { choice, command, int, optional } from './command-args';
+import { type Commands, type Outcome, refuse } from './commands';
+import { earn, fmtKr, type Wallet } from './economy';
+import { type Health, HP_MAX, heal, OSTKAKA_HP } from './health';
+import type { Npc } from './pedestrians';
+import {
+  addDrop,
+  ageDrops,
+  DropKind,
+  type Dropped,
+  dropInReach,
+  type GroundDrop,
+  HALMGUBBE_DROPS,
+  OSTKAKA,
+  OSTKAKA_SPOTS,
+  rollDrop,
+  VILLAGER_DROPS,
+  weaponDrop,
+} from './sim/drops';
+import { type Fighter, justFloored } from './sim/fighter';
+import type { WeaponId } from './sim/weapon-id';
+
+/** the drops' own stream of rolls, so a drop doesn't shift any other roll in the game */
+const DROPS_SEED = 3030;
+/** how far in front of you `drop` lays one (m), and how far to the right of one already lying there the next goes */
+const DROP_AHEAD_M = 2.5,
+  DROP_BESIDE_M = 1;
+/** a Halmgubbe's ostkaka lies this far east of the gun he drops (m), so the two don't cover each other */
+const BESIDE_GUN_M = 0.6;
+/** how long a pickup's line shows (s) */
+const LINE_S = 2.5;
+/** the words `drop` takes besides a weapon's id */
+const DropWord = { OSTKAKA: 'ostkaka', MONEY: 'money' } as const;
+/** what walking over a drop says when it is left lying */
+const REFUSED = {
+  FULL_HEALTH: 'You’re full. The ostkaka can wait.',
+  SAME_GUN: (name: string) => `You have this ${name} already.`,
+  OWN_BUILD: (name: string) => `You have your own ${name}. One of each gun.`,
+  BAG_FULL: 'No room for more ostkaka in your bag.',
+} as const;
+/** why `drop` refuses */
+const DROP_REFUSAL = { AMOUNT: 'drop-amount' } as const;
+/** a money drop from `drop money` without an amount (kr) */
+const DROP_KR = 50;
+
+/** What the drops read from the rest of the game. The getters are read when used. */
+export interface DropsDeps {
+  health: Health;
+  drawHealth(): void;
+  wallet: Wallet;
+  toast(line: string, secs?: number): void;
+  groundAt(x: number, z: number): number;
+  /** you on foot: where you stand and face (h: 0 north, π/2 east) */
+  readonly player: { readonly x: number; readonly z: number; readonly h: number };
+  /** the height of your feet (m): a drop on the ground under the roof or bridge you stand on isn't in reach */
+  readonly feetY: number;
+  /** whether you can take what you walk over: on foot, up, and outdoors; not in a car, knocked down or in a house */
+  readonly canTake: boolean;
+  /** an ostkaka eaten mid-round in the arena: a lost heart back (Arena.heartBack); false with no round running */
+  heartBack(): boolean;
+  /** the gun key (gunKeyOf) of the `weapon` you own, its build as you carry it; null when you don't own one */
+  yourGunKey(weapon: string): string | null;
+  /** the weapon a Halmgubbe holds, for him to drop (Arena.gunOf); null for anyone with none */
+  gunOf(n: Npc): WeaponId | null;
+  /** gives you a weapon you don't own yet */
+  giveWeapon(item: string): void;
+  /** whether another ostkaka fits in your bag */
+  roomForOstkaka(): boolean;
+  /** puts an ostkaka in your bag, which has room */
+  bagOstkaka(): void;
+  /** an item's name, as players read it */
+  nameOf(item: string): string;
+  /** the guns that can drop: those with a model that you can have (another character's own gun takes its place) */
+  readonly weaponIds: readonly string[];
+}
+
+export class Drops {
+  /** what lies on the ground now, oldest first: render/drop-props.ts draws it, the test hook counts it */
+  readonly list: GroundDrop[] = [];
+  /** the ostkaka set out in the village, one per OSTKAKA_SPOTS, while not taken this visit: drawn as the drops are */
+  readonly placed: GroundDrop[];
+  private readonly g: DropsDeps;
+  private readonly rnd: Rnd;
+  /** the dropped one and the placed one you stand on that refused you (full health, a gun you own, a full bag): its line
+   * shows once, not every step, though it is asked again each step, so it is taken once it can be */
+  private refused: GroundDrop | null = null;
+  private refusedPlaced: GroundDrop | null = null;
+  /** the drops' clock (s), and the time each fighter last dropped: one floor-down drops once, whoever asks twice */
+  private clockS = 0;
+  private readonly droppedAtS = new WeakMap<Fighter, number>();
+
+  constructor(g: DropsDeps, rnd: Rnd = makeRnd(DROPS_SEED)) {
+    this.g = g;
+    this.rnd = rnd;
+    this.placed = OSTKAKA_SPOTS.map(s => ({
+      kind: DropKind.HEALTH,
+      item: OSTKAKA.id,
+      kr: 0,
+      gunKey: '',
+      x: s.x,
+      y: g.groundAt(s.x, s.z),
+      z: s.z,
+      ageS: 0,
+    }));
+  }
+
+  /**
+   * You knocked n out (Ragdolls' downedByYou). A Halmgubbe drops the gun he holds every time you floor him, no roll, and
+   * keeps fighting with it (what drops is a copy), and rolls on the arena's table for an ostkaka beside it. Someone in
+   * the village rolls on theirs only the first time, whatever it gave. An arrow, so it can be passed on.
+   */
+  readonly downedByYou = (n: Npc): void => {
+    const f = n.fighter;
+    if (f) {
+      if (!justFloored(f) || this.droppedAtS.get(f) === this.clockS) return;
+      this.droppedAtS.set(f, this.clockS);
+      const held = this.g.gunOf(n),
+        gun = held && this.g.weaponIds.includes(held) ? held : null; // one you can't have, or with no model, stays his
+      if (gun) this.lay(weaponDrop(gun), n.x, n.z);
+      this.lay(rollDrop(HALMGUBBE_DROPS, this.rnd), n.x + (gun ? BESIDE_GUN_M : 0), n.z);
+      return;
+    }
+    if (n.hasRolledDrop) return;
+    n.hasRolledDrop = true;
+    this.lay(rollDrop(VILLAGER_DROPS, this.rnd), n.x, n.z);
+  };
+
+  /** Each step: the drops age and go, and on foot you take what you walk over. */
+  step(dt: number) {
+    this.clockS += dt;
+    ageDrops(this.list, dt);
+    if (!this.g.canTake) {
+      this.refused = this.refusedPlaced = null;
+      return;
+    }
+    const { x, z } = this.g.player,
+      y = this.g.feetY;
+    // a dropped one and a placed one each: one that refuses you doesn't hide the other
+    const d = dropInReach(this.list, x, y, z);
+    if (d) {
+      const why = this.refusal(d);
+      if (why === null) {
+        this.list.splice(this.list.indexOf(d), 1);
+        this.g.toast(this.take(d), LINE_S);
+      } else if (d !== this.refused) this.g.toast(why, LINE_S);
+    }
+    this.refused = d && this.list.includes(d) ? d : null;
+    const p = dropInReach(this.placed, x, y, z);
+    if (p) {
+      const why = this.bagRefusal();
+      if (why === null) {
+        this.placed.splice(this.placed.indexOf(p), 1);
+        this.g.toast(this.bag(), LINE_S);
+      } else if (p !== this.refusedPlaced) this.g.toast(why, LINE_S);
+    }
+    this.refusedPlaced = p && this.placed.includes(p) ? p : null;
+  }
+
+  /** Takes away every drop lying on the ground, not the ostkaka set out: the arena's grounds laid anew or left. */
+  clear() {
+    this.list.length = 0;
+    this.refused = null;
+  }
+
+  /** Lays what `what` names in front of you, beside any drop already there: the dev console's `drop`. Its line. */
+  dropAhead(what: string, kr?: number): string | Outcome {
+    if (kr !== undefined && what !== DropWord.MONEY)
+      return refuse(DROP_REFUSAL.AMOUNT, 'Only money takes an amount: drop money 80.');
+    const d: Dropped =
+      what === DropWord.OSTKAKA
+        ? { kind: DropKind.HEALTH, item: OSTKAKA.id, kr: 0, gunKey: '' }
+        : what === DropWord.MONEY
+          ? { kind: DropKind.MONEY, item: '', kr: kr ?? DROP_KR, gunKey: '' }
+          : weaponDrop(what as WeaponId);
+    const { x, z, h } = this.g.player,
+      fx = Math.sin(h),
+      fz = -Math.cos(h); // a heading h faces (sin h, −cos h); its right is (cos h, sin h)
+    let ax = x + fx * DROP_AHEAD_M,
+      az = z + fz * DROP_AHEAD_M;
+    for (let i = 0; i < this.list.length && dropInReach(this.list, ax, this.g.groundAt(ax, az), az); i++) {
+      ax -= fz * DROP_BESIDE_M;
+      az += fx * DROP_BESIDE_M;
+    }
+    this.lay(d, ax, az);
+    return `Dropped: ${d.kind === DropKind.MONEY ? fmtKr(d.kr) : this.g.nameOf(d.item)}.`;
+  }
+
+  private lay(d: Dropped | null, x: number, z: number) {
+    if (d) addDrop(this.list, d, x, this.g.groundAt(x, z), z);
+  }
+
+  // why walking over a drop doesn't take it, which it says once; null when it can be taken
+  private refusal(d: GroundDrop): string | null {
+    const g = this.g;
+    if (d.kind === DropKind.HEALTH && g.health.hp >= HP_MAX) return REFUSED.FULL_HEALTH; // as the kiosk won't feed you full
+    if (d.kind !== DropKind.WEAPON) return null;
+    const yours = g.yourGunKey(d.item);
+    if (yours === d.gunKey) return REFUSED.SAME_GUN(g.nameOf(d.item));
+    // you carry one build of each gun (Pickadoll's fitted, by weapon), so another build of one you own would take
+    // the place of yours, the bench's work with it: it stays lying
+    if (yours !== null) return REFUSED.OWN_BUILD(g.nameOf(d.item));
+    return null;
+  }
+
+  // what walking over a drop does, and the line it says
+  private take(d: GroundDrop): string {
+    const g = this.g;
+    switch (d.kind) {
+      case DropKind.HEALTH:
+        if (g.heartBack()) return `${OSTKAKA.name}: a heart back.`; // false outside a round, or with no heart lost
+        heal(g.health, OSTKAKA_HP);
+        g.drawHealth();
+        return `${OSTKAKA.name}. +${OSTKAKA_HP} health.`;
+      case DropKind.MONEY:
+        earn(g.wallet, d.kr);
+        return '+' + fmtKr(d.kr);
+      case DropKind.WEAPON:
+        g.giveWeapon(d.item);
+        return `${g.nameOf(d.item)}: yours.`;
+    }
+  }
+
+  // an ostkaka set out in the village goes in the bag, unless it's full
+  private bagRefusal(): string | null {
+    return this.g.roomForOstkaka() ? null : REFUSED.BAG_FULL;
+  }
+  private bag(): string {
+    this.g.bagOstkaka();
+    return `${OSTKAKA.name}: in your bag.`;
+  }
+
+  /** The dev console's `drop ostkaka|money [kr]|<weapon>`: lays one in front of you. */
+  registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register(
+      'drop',
+      command({
+        help: 'drop an ostkaka, money or a gun in front of you, as someone you knock out might',
+        details: 'Walk over it to take it. `drop money 80` drops that many riksdaler; a gun by its weapon id.',
+        examples: ['drop ostkaka', 'drop money 80', 'drop guldartpuffra'],
+        args: [
+          choice('what', () => [DropWord.OSTKAKA, DropWord.MONEY, ...this.g.weaponIds]),
+          optional(int('kr', { min: 1 })),
+        ],
+        run: ({ what, kr }) => this.dropAhead(what, kr),
+      }),
+    );
+  }
+}

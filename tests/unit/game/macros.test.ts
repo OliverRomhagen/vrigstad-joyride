@@ -6,6 +6,7 @@ import type { Cat } from '#game/cats';
 import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
+import { Drops } from '#game/drops';
 import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
 import { HotPotato } from '#game/hot-potato';
@@ -15,6 +16,7 @@ import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { registerCanCommands, rollCans } from '#game/sim/cans';
+import { WeaponId } from '#game/sim/weapon-id';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -321,6 +323,7 @@ describe('built-in macros', () => {
     commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
     // the arena on an empty village: no traffic to take out, and a crowd that takes its fighter (arena.test.ts pins the rest)
     new Arena({
+      clearDrops: () => {},
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
       player: { x: 0, z: 0, h: 0, y: 0 },
@@ -357,6 +360,24 @@ describe('built-in macros', () => {
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
+    new Drops({
+      health,
+      drawHealth: () => {},
+      wallet: { kr: 0 },
+      toast: () => {},
+      groundAt: () => 0,
+      player: { x: 0, z: 0, h: 0 },
+      feetY: 0,
+      canTake: true,
+      heartBack: () => false,
+      yourGunKey: () => null,
+      gunOf: () => null,
+      giveWeapon: () => {},
+      roomForOstkaka: () => true,
+      bagOstkaka: () => {},
+      nameOf: id => id,
+      weaponIds: Object.values(WeaponId),
+    }).registerCommands(commands);
     new HotPotato({
       random: () => 0,
       toast: () => {},
