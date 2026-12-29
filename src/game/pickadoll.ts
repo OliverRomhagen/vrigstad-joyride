@@ -1176,7 +1176,7 @@ export class Pickadoll {
     const { id } = gunAt(this.weapon),
       [lengthM, thickM] = GUN_BOX_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
-    this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id, this.buildOf(id)) ?? null);
+    this.g.fx.lookGun(this.g.gunLook?.(this.holstered || this.swam ? null : id, this.buildOf(id)) ?? null); // none in first person while you swim (#92)
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
@@ -1486,6 +1486,7 @@ export class Pickadoll {
     if (!!this.g.swimming !== this.swam) {
       this.swam = !this.swam;
       this.g.fx.holsterGun(this.holstered || this.swam); // out of sight while you swim, and back in your hand ashore
+      this.drawHud(); // and the first-person gun with it
     }
     if (
       this.wheelDownMs >= 0 &&
