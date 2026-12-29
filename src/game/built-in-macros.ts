@@ -58,6 +58,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // on the grass by Slättsjön's south shore at midday, facing the lake: a few metres out it is deep enough to swim (#92)
+  {
+    name: 'simma',
+    lines: 'time noon; time hold; go slattsjon',
+    help: 'by Slättsjön at midday: walk into the lake until it gets deep, swim, and turn back before you tire',
+    showcase: true,
+  },
   // the cargo moped by Torget: go there first, so it is the car in reach that enter takes
   {
     name: 'flakmoped',

@@ -142,6 +142,7 @@ test.describe('game (index.html)', () => {
     expect(w.wet).toBe(true);
     await pressStart(page);
     await frames(page, 5);
+    expect((await state(page)).swimming).toBe(false); // a river's bed is never deep enough to swim (#92): you wade
     expect(errors).toEqual([]);
   });
 

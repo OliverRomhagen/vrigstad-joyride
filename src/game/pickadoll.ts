@@ -398,6 +398,7 @@ export interface PickadollDeps {
   readonly bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
+  readonly swimming?: boolean; // afloat in deep water (#92): both hands swim, so no aim, no shot and no swing, and the weapon out isn't drawn
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
   switchOnHandlebar?(): void; // Q, or the weapon button, up there: the box's music and firing modes in place of the wheel
   readonly toyGunsInHand?: boolean; // the toy you steer has guns (lab rc), which the trigger fires: Fire shows for them on touch
@@ -653,6 +654,7 @@ export class Pickadoll {
   private recoilYawSeen = 0;
   private wasAiming = false; // aiming last frame: a new aim starts where you look
   private ready = false;
+  private swam = false; // whether the weapon out was hidden for swimming (#92)
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
   private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
   // your shots fired and hits landed so far, for the test hook (state); another player's toy's aren't counted
@@ -949,7 +951,7 @@ export class Pickadoll {
     this.heldSeen = held;
     const index = weaponIn(this.arsenal, held);
     if (index !== undefined && index !== this.weapon) this.becomeWeapon(index);
-    this.g.fx.holsterGun(this.holstered);
+    this.g.fx.holsterGun(this.holstered || this.swam);
     this.drawHud();
     if (this.holstered) this.letGoOfWeapon();
   }
@@ -1174,10 +1176,10 @@ export class Pickadoll {
 
   private drawHud() {
     // nothing to take out, no weapon plates; Fire and Aim on Hands shove and kick, so those two show,
-    // on foot only: a swing never runs from a car
+    // on foot only: a swing never runs from a car. None of them show while you swim (#92)
     this.inCarSeen = this.g.game.inCar;
-    const isShown = this.ownsWeapon,
-      hasMelee = !!this.g.melee && !this.inCarSeen;
+    const isShown = this.ownsWeapon && !this.swam,
+      hasMelee = !!this.g.melee && !this.inCarSeen && !this.swam;
     // a finger still on Fire or the weapon button as it goes never lets go there, so it is let go here
     if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
     if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
@@ -1189,7 +1191,7 @@ export class Pickadoll {
     const { id } = gunAt(this.weapon),
       [lengthM, thickM] = GUN_BOX_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
-    this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id, this.buildOf(id)) ?? null);
+    this.g.fx.lookGun(this.g.gunLook?.(this.holstered || this.swam ? null : id, this.buildOf(id)) ?? null); // none in first person while you swim (#92)
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
@@ -1493,8 +1495,14 @@ export class Pickadoll {
       !this.g.inside &&
       game.titleCardT <= 0 &&
       !this.g.steeringToy &&
+      !this.g.swimming &&
       !this.g.onHandlebar;
     this.ready = ready;
+    if (!!this.g.swimming !== this.swam) {
+      this.swam = !this.swam;
+      this.g.fx.holsterGun(this.holstered || this.swam); // out of sight while you swim, and back in your hand ashore
+      this.drawHud(); // and the first-person gun with it
+    }
     if (
       this.wheelDownMs >= 0 &&
       !this.wheel.open &&
