@@ -121,7 +121,10 @@ export class SpeechBubbles {
 
   /** The text's size has changed, or the window's: each bubble shown is measured again, as its place depends on it. */
   remeasure() {
-    for (const b of this.bubbles) if (b.showing) this.size(b);
+    for (const b of this.bubbles) {
+      if (b.showing) this.size(b);
+      else b.last = null; // hidden, it is measured again when it shows, rather than come back at its old size
+    }
     const scale = this.g.textScale?.() ?? 1;
     // on a phone, 3 up to 125 %, 2 at 150 %, then only the nearest; a phone held sideways gets 1 from 150 %
     this.shownMax =
