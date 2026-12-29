@@ -23,7 +23,7 @@ export function placeGatewayHosts({ scene, sites, groundAt }: GatewayHostsDeps) 
   for (const s of sites) {
     if (!s.gateway.host) continue;
     const isKid = s.gateway.host === GatewayHost.LILLEBROR,
-      body = isKid ? lillebrorParts(true) : personParts('#17171a', '#2b3f63', '#1d130c', true, true),
+      body = isKid ? lillebrorParts(true) : personParts('#17171a', '#2b3f63', '#1d130c', false, true),
       x = s.x - Math.sin(s.h) * HOST_BACK_M,
       z = s.z + Math.cos(s.h) * HOST_BACK_M;
     // baked now, as the kiosk keeper's are: the toon style would otherwise bake them the first frame he shows, and
