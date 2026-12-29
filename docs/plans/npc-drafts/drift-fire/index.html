@@ -1,0 +1,809 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Drift fire draft</title>
+<style>
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #111;
+  font:
+    14px / 1.4 system-ui,
+    sans-serif;
+  color: #f3ead2;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+.panel {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: 320px;
+  max-width: calc(100vw - 52px);
+  padding: 12px 14px;
+  background: rgba(20, 24, 22, 0.86);
+  border-radius: 8px;
+}
+.panel h1 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: #2b322e;
+  border: 1px solid #47524b;
+  border-radius: 5px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+button[aria-pressed="true"] {
+  background: #e9c46a;
+  color: #161c1a;
+  border-color: #e9c46a;
+}
+.about {
+  margin: 8px 0;
+  color: #cfc7b0;
+  min-height: 5.6em;
+}
+.phase {
+  margin: 4px 0 0;
+  font:
+    600 12px ui-monospace,
+    monospace;
+  color: #e9c46a;
+}
+kbd {
+  font:
+    600 12px ui-monospace,
+    monospace;
+  background: #f3ead2;
+  color: #161c1a;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin-right: 4px;
+}
+.keys {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #a9a28f;
+  font-size: 12px;
+}
+/* a phone held upright: the buttons only, so the car isn't under the panel */
+@media (max-width: 500px) {
+  .about,
+  .keys {
+    display: none;
+  }
+}
+</style>
+
+<div class="panel">
+  <h1>Drift fire · cel-shaded</h1>
+  <div class="row" id="variants"></div>
+  <p class="about" id="about"></p>
+  <div class="row">
+    <button type="button" id="t-night"><kbd>N</kbd>Night</button>
+    <button type="button" id="t-slow"><kbd>G</kbd>Slow motion</button>
+    <button type="button" id="t-hold"><kbd>H</kbd>Hold the boost</button>
+    <button type="button" id="t-pause"><kbd>P</kbd>Pause</button>
+  </div>
+  <p class="phase" id="phase"></p>
+  <ul class="keys">
+    <li>Drag to look round the car, scroll or pinch to zoom · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> the variants</li>
+    <li>The car drifts a circle: white, blue, then orange sparks as the turbo charges, then the boost</li>
+  </ul>
+</div>
+
+<script type="module">
+// A rough draft of the drift's fire in the cel-shaded style: the game's today (its own DriftFx, run as the game runs it),
+// fire drawn in hard bands with an ink rim, and the same with a faked glow instead of a bloom pass. On the game's
+// Volvo 240, its toon style and its turbo timings. Not the game's code.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { DriftFx } from '/src/game/render/drift-fx.ts';
+import { INK_COLOR, INK_FLAG } from '/src/game/render/ink-flag.ts';
+import { PuffPool, smokeTexture } from '/src/game/render/puffs.ts';
+import { buildStage, pixelRatio, setUpRenderer, wantsMsaa } from '/src/game/render/stage.ts';
+import { ToonStyle } from '/src/game/render/toon-style.ts';
+import { isPaintedPanel, vehicleDefinition } from '/src/game/render/vehicle-registry.ts';
+import { VehicleVisuals } from '/src/game/render/vehicle-visuals.ts';
+import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
+import { col, srgb } from '/src/world/three-legacy.ts';
+
+// the game's turbo (cars.ts TURBO_AT, TURBO_S): s of sliding for a blue and an orange spark, and how long each boost lasts
+const TURBO_AT = [1, 2.2],
+  TURBO_S = [0.7, 1.3];
+
+// ---------- the variants ----------
+const Variant = { NOW: 'now', CEL: 'cel', GLOW: 'glow' };
+const VARIANTS = {
+  [Variant.NOW]: {
+    name: '1 · Now',
+    about:
+      'The game today, through its own DriftFx: one spinning octahedron per rear wheel, and one smooth orange cone for the boost. No ink and no shading, so it reads as a placeholder beside the inked car.',
+    cel: false,
+    glow: false,
+  },
+  [Variant.CEL]: {
+    name: '2 · Cel fire',
+    about:
+      'Fire in three hard bands (core, orange, red) with a dark red ink rim, flickering on twos (12 steps a second), as drawn fire does. A four-pointed star at each wheel, sparks that fly off, and a fireball out of the exhaust each time the turbo steps up. No glow.',
+    cel: true,
+    glow: false,
+  },
+  [Variant.GLOW]: {
+    name: '3 · Cel + fake glow',
+    about:
+      'Variant 2, plus a faked glow instead of a bloom pass: a soft additive halo behind the flame and each spark, a pool of light on the road under them, and a ring that kicks out when the boost fires. Stronger at night. A few sprites, no extra pass over the screen.',
+    cel: true,
+    glow: true,
+  },
+};
+let variant = Variant.GLOW;
+
+// ---------- the game's stage ----------
+const coarse = matchMedia('(pointer: coarse)').matches;
+const ratio = pixelRatio(coarse, devicePixelRatio);
+const renderer = new THREE.WebGLRenderer({ antialias: wantsMsaa(ratio) });
+setUpRenderer(renderer, ratio);
+document.body.prepend(renderer.domElement);
+const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
+camera.near = 0.1;
+camera.updateProjectionMatrix();
+const toonStyle = new ToonStyle(renderer, { coarse });
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = 1.45;
+controls.minDistance = 2.5;
+controls.maxDistance = 30;
+
+const mats = new Map();
+const mat = c => {
+  if (!mats.has(c)) mats.set(c, new THREE.MeshLambertMaterial({ color: col(c) }));
+  return mats.get(c);
+};
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), mat('#5c6164'));
+ground.receiveShadow = true;
+scene.add(ground);
+const grass = new THREE.Mesh(new THREE.RingGeometry(24, 300, 48).rotateX(-Math.PI / 2), mat('#6f8a48'));
+grass.position.y = 0.01;
+grass.receiveShadow = true;
+scene.add(grass);
+// cones round the circle, for scale and for the ink
+const props = new THREE.Group();
+props.userData[INK_FLAG] = true;
+scene.add(props);
+for (let i = 0; i < 10; i++) {
+  const a = (i / 10) * Math.PI * 2,
+    cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.5, 8), mat('#e8672a'));
+  cone.position.set(Math.cos(a) * 9, 0.25, Math.sin(a) * 9);
+  cone.castShadow = true;
+  props.add(cone);
+}
+
+// day and night: the game's sun and sky by day; at night, a dark sky and the lights turned down, where glow matters most
+const day = { hemi: hemi.intensity, sun: sun.intensity, bg: scene.background.clone(), fog: scene.fog.color.clone() };
+const NIGHT_SKY = srgb('#0d1424');
+let night = false;
+function setNight(on) {
+  night = on;
+  hemi.intensity = on ? day.hemi * 0.38 : day.hemi;
+  sun.intensity = on ? day.sun * 0.12 : day.sun;
+  scene.background = on ? NIGHT_SKY : day.bg;
+  scene.fog.color.copy(on ? NIGHT_SKY : day.fog);
+  skyDome.mesh.visible = !on;
+  nightBtn.setAttribute('aria-pressed', String(on));
+}
+
+// ---------- the car ----------
+const vehicles = new VehicleVisuals(false);
+const carRoot = new THREE.Group();
+carRoot.userData[INK_FLAG] = true;
+scene.add(carRoot);
+// what the effects need from the model: the rear axle, the track and the exhaust, in the car's own frame (-z forward)
+const rig = { rearZ: 1.25, trackX: 0.72, tail: new THREE.Vector3(0.38, 0.3, 2.35) };
+const carReady = (async () => {
+  const def = vehicleDefinition('volvo240'),
+    paint = VEHICLE_SPECS[def.archetype].cols[0];
+  const car = (await vehicles.template({ id: def.id, url: `${import.meta.env.BASE_URL}${def.url}` })).clone(true);
+  car.traverse(n => {
+    if (!n.isMesh) return;
+    n.castShadow = !n.name.startsWith('glass_');
+    n.receiveShadow = true;
+    if (isPaintedPanel(n.name)) {
+      n.material = n.material.clone();
+      n.material.color.copy(col(paint));
+    }
+  });
+  carRoot.add(car);
+  const rl = car.getObjectByName('wheel_rl'),
+    box = new THREE.Box3().setFromObject(car);
+  if (rl) {
+    rig.rearZ = rl.position.z;
+    rig.trackX = Math.abs(rl.position.x);
+  }
+  rig.tail.set(rig.trackX * 0.5, 0.3, box.max.z + 0.05);
+  profiles.volvo.wz[1] = rig.rearZ;
+})();
+
+// ---------- 1 · now: the game's own drift effects, skid marks and tyre smoke included ----------
+const puffs = new PuffPool(scene);
+const profiles = { volvo: { wz: [-1.3, 1.25] } };
+const driftFx = new DriftFx({ scene, groundAt: () => 0, profiles, turboAt: TURBO_AT, puffs });
+
+// ---------- 2 · cel fire ----------
+// colour management is off (three-legacy.ts): the meshes' and sprites' colours go through col(), converted to linear as
+// the game's materials are, and the fire's own shader, which writes its colour straight out, takes them as written
+const FIRE_HEX = { ink: '#5a1208', core: '#fff4c2', mid: '#ffa51f', outer: '#f2401c' }; // the rim: a dark red, not the ink's blue-black, so it reads as hot
+const INK = col(INK_COLOR),
+  CORE = col(FIRE_HEX.core),
+  MID = col(FIRE_HEX.mid),
+  OUTER = col(FIRE_HEX.outer);
+const SPARK_COLS = [col('#fff2c0'), col('#4aa8ff'), col('#ff8a1f')]; // drift-fx.ts's, white, blue and orange
+const STEP_S = 1 / 12; // drawn fire moves on twos: a new shape 12 times a second, not every frame
+let seed = 11;
+const rnd = () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 4294967296;
+};
+
+// a tongue of fire: a faceted lathe along +z, 0 at its root to 1 at its tip. The shader bends it on twos and colours it
+// in three hard bands, by how squarely each facet faces you and how far along the tongue it is: the core shows where
+// the flame faces you near its root, the red at its rim and its tip
+const TONGUE = new THREE.LatheGeometry(
+  [
+    [0, 0],
+    [0.6, 0.04],
+    [0.85, 0.13],
+    [0.72, 0.3],
+    [0.45, 0.54],
+    [0.2, 0.8],
+    [0, 1],
+  ].map(([r, y]) => new THREE.Vector2(r * 0.15, y)),
+  7,
+).rotateX(Math.PI / 2);
+const fireVert = `
+uniform float uTime, uSeed, uOutline;
+varying float vAlong;
+varying vec3 vView;
+void main() {
+  vec3 p = position;
+  float a = clamp(p.z, 0.0, 1.0);
+  float t = floor(uTime * 12.0) / 12.0;
+  p.x += sin(a * 5.0 - t * 23.0 + uSeed * 7.0) * 0.045 * a * a; // within the tongue's own width (0.15 m at most)
+  p.y += cos(a * 4.0 + t * 17.0 + uSeed * 3.0) * 0.035 * a * a;
+  if (uOutline > 0.5) p += normal * 0.035 + vec3(0.0, 0.0, 0.03);
+  vAlong = a;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  vView = mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}`;
+const fireFrag = `
+uniform vec3 uCore, uMid, uOuter, uInk;
+uniform float uOutline, uHeat;
+varying float vAlong;
+varying vec3 vView;
+void main() {
+  if (uOutline > 0.5) { gl_FragColor = vec4(uInk, 1.0); return; }
+  vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+  float face = abs(dot(n, normalize(-vView)));
+  float heat = face * 1.05 - vAlong * 0.9 + 0.3 + uHeat;
+  gl_FragColor = vec4(heat > 0.62 ? uCore : heat > 0.28 ? uMid : uOuter, 1.0);
+}`;
+function fireMaterial(seedN, outline) {
+  return new THREE.ShaderMaterial({
+    vertexShader: fireVert,
+    fragmentShader: fireFrag,
+    side: outline ? THREE.BackSide : THREE.FrontSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uSeed: { value: seedN },
+      uOutline: { value: outline ? 1 : 0 },
+      uHeat: { value: 0 },
+      uCore: { value: srgb(FIRE_HEX.core) },
+      uMid: { value: srgb(FIRE_HEX.mid) },
+      uOuter: { value: srgb(FIRE_HEX.outer) },
+      uInk: { value: srgb(FIRE_HEX.ink) },
+    },
+  });
+}
+// three tongues out of the exhaust: a long one straight back, two shorter ones splayed out, each with its ink rim
+const flame = new THREE.Group();
+scene.add(flame);
+const tongues = [
+  { yaw: 0, pitch: -0.04, len: 1.25, wide: 1 },
+  { yaw: 0.42, pitch: -0.2, len: 0.6, wide: 0.75 },
+  { yaw: -0.38, pitch: 0.18, len: 0.5, wide: 0.7 },
+].map((t, i) => {
+  const holder = new THREE.Group();
+  holder.rotation.set(t.pitch, t.yaw, 0);
+  const body = new THREE.Mesh(TONGUE, fireMaterial(i * 1.7, false)),
+    rim = new THREE.Mesh(TONGUE, fireMaterial(i * 1.7, true));
+  holder.add(rim, body);
+  flame.add(holder);
+  return { ...t, holder, mats: [body.material, rim.material], now: t.len };
+});
+
+// a four-pointed star, flat, turned to face you: ink behind, the spark's colour, a white core in front
+function starGeo(inner) {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + Math.PI / 2,
+      r = i % 2 ? inner : 1;
+    s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  return new THREE.ShapeGeometry(s);
+}
+const STAR = starGeo(0.28);
+const basic = (c, extra = {}) => new THREE.MeshBasicMaterial({ color: c, ...extra });
+const stars = [0, 1].map(() => {
+  const g = new THREE.Group(),
+    body = new THREE.Mesh(STAR, basic(SPARK_COLS[0].clone()));
+  const ink = new THREE.Mesh(STAR, basic(INK)),
+    core = new THREE.Mesh(STAR, basic(col('#ffffff')));
+  ink.scale.setScalar(1.3);
+  ink.position.z = -0.01;
+  core.scale.setScalar(0.45);
+  core.position.z = 0.01;
+  g.add(ink, body, core);
+  g.visible = false;
+  scene.add(g);
+  return { g, body };
+});
+
+// sparks that fly off the wheels: stretched diamonds along their flight, each with an ink hull
+const SPARKS_MAX = 140,
+  SPARKS_PER_S = 55; // off each wheel while it drifts
+const DIAMOND = new THREE.OctahedronGeometry(1, 0);
+const sparkBodies = new THREE.InstancedMesh(DIAMOND, basic(col('#ffffff')), SPARKS_MAX),
+  sparkInk = new THREE.InstancedMesh(DIAMOND, basic(INK, { side: THREE.BackSide }), SPARKS_MAX);
+for (const m of [sparkInk, sparkBodies]) {
+  m.frustumCulled = false;
+  m.count = 0;
+  scene.add(m);
+}
+sparkBodies.setColorAt(0, SPARK_COLS[0]);
+const sparks = Array.from({ length: SPARKS_MAX }, () => ({
+  on: false,
+  age: 0,
+  life: 0,
+  p: new THREE.Vector3(),
+  v: new THREE.Vector3(),
+  tier: 0,
+}));
+let nextSpark = 0,
+  sparkOwed = 0;
+
+// fireballs out of the exhaust when the turbo steps up and when the boost fires: faceted balls whose colour steps from
+// the core through orange and red to a chunk of dark smoke, as a drawn explosion does, not a fade
+const BALLS_MAX = 18;
+const BALL = new THREE.IcosahedronGeometry(1, 0);
+const ballColours = [CORE, MID, OUTER, col('#4b4542')];
+const balls = Array.from({ length: BALLS_MAX }, () => {
+  const g = new THREE.Group(),
+    body = new THREE.Mesh(BALL, basic(CORE.clone())),
+    ink = new THREE.Mesh(BALL, basic(INK, { side: THREE.BackSide }));
+  ink.scale.setScalar(1.16);
+  g.add(ink, body);
+  g.visible = false;
+  scene.add(g);
+  return { g, body, ink, age: 0, life: 0, v: new THREE.Vector3(), size: 0, spin: new THREE.Vector3() };
+});
+let nextBall = 0;
+
+// ---------- 3 · the fake glow: soft additive sprites and pools on the road, no bloom pass ----------
+const glowTex = smokeTexture();
+glowTex.colorSpace = THREE.SRGBColorSpace;
+const glowMat = c =>
+  new THREE.SpriteMaterial({
+    map: glowTex,
+    color: c,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false, // light spills over what is in front, as a bloom's does; tested, the ground cut it off in a hard line
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  });
+const flameGlow = new THREE.Sprite(glowMat(col('#ff7a1a')));
+const starGlows = [0, 1].map(() => new THREE.Sprite(glowMat(SPARK_COLS[0].clone())));
+const POOL = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const poolMat = c =>
+  new THREE.MeshBasicMaterial({
+    map: glowTex,
+    color: c,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
+const flamePool = new THREE.Mesh(POOL, poolMat(col('#ff6a14')));
+const starPools = [0, 1].map(() => new THREE.Mesh(POOL, poolMat(SPARK_COLS[0].clone())));
+const ring = new THREE.Mesh(
+  new THREE.RingGeometry(0.9, 1, 28),
+  new THREE.MeshBasicMaterial({
+    color: col('#fff0b8'),
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+  }),
+);
+for (const o of [flameGlow, ...starGlows, flamePool, ...starPools, ring]) {
+  o.visible = false;
+  scene.add(o);
+}
+let ringAge = 9;
+
+// ---------- the drive: a circle, drifting, charging the turbo, then the boost ----------
+const R_M = 13,
+  DRIFT_MS = 10,
+  BOOST_MS = 15,
+  DRIFT_RAD = 0.55, // the nose into the circle while it slides
+  DRIFT_S = 3.3, // long enough for the orange spark (TURBO_AT[1])
+  CRUISE_S = 1.1;
+const carState = { x: R_M, z: 0, h: 0, type: 'volvo', wet: false, drift: 0, slip: 0, charge: 0, boost: 0, parts: {} };
+let around = 0,
+  phaseT = 0,
+  phase = 'drift',
+  angle = 0,
+  speed = DRIFT_MS,
+  tierWas = 0,
+  boostS = 0,
+  slow = false,
+  hold = false,
+  paused = false,
+  timeS = 0;
+const Phase = { DRIFT: 'drift', BOOST: 'boost', CRUISE: 'cruise' };
+phase = Phase.DRIFT;
+
+const _f = new THREE.Vector3(),
+  _side = new THREE.Vector3(),
+  _w = new THREE.Vector3(),
+  _q = new THREE.Quaternion(),
+  _s = new THREE.Vector3(),
+  _m = new THREE.Matrix4(),
+  _z = new THREE.Vector3(0, 0, 1),
+  _last = new THREE.Vector3();
+
+function stepDrive(dt) {
+  phaseT += dt;
+  if (phase === Phase.DRIFT && phaseT > DRIFT_S) {
+    phase = Phase.BOOST;
+    phaseT = 0;
+    boostS = carState.charge > TURBO_AT[1] ? TURBO_S[1] : TURBO_S[0];
+    boostFired();
+  } else if (phase === Phase.BOOST && phaseT > boostS && !hold) {
+    phase = Phase.CRUISE;
+    phaseT = 0;
+  } else if (phase === Phase.CRUISE && phaseT > CRUISE_S) {
+    phase = Phase.DRIFT;
+    phaseT = 0;
+  }
+  const drifting = phase === Phase.DRIFT;
+  carState.drift = drifting ? 1 : 0;
+  carState.charge = drifting ? phaseT : 0;
+  carState.boost = phase === Phase.BOOST ? Math.max(0.01, boostS - phaseT) : 0;
+  carState.slip = drifting ? 0.6 : 0;
+  speed += ((phase === Phase.BOOST ? BOOST_MS : DRIFT_MS) - speed) * Math.min(1, dt * 3);
+  angle += ((drifting ? DRIFT_RAD : 0.08) - angle) * Math.min(1, dt * (drifting ? 2.5 : 4));
+  around += (speed / R_M) * dt;
+  const x = R_M * Math.cos(around),
+    z = R_M * Math.sin(around);
+  const dx = -Math.sin(around),
+    dz = Math.cos(around);
+  carState.x = x;
+  carState.z = z;
+  carState.h = Math.atan2(dx, -dz) + angle; // the game's heading: 0 north (-z), π/2 east; the nose turned into the circle
+  carRoot.position.set(x, 0, z);
+  carRoot.rotation.set(0, -carState.h, 0);
+  carRoot.updateMatrixWorld(true);
+  const tier = carState.charge > TURBO_AT[1] ? 2 : carState.charge > TURBO_AT[0] ? 1 : 0;
+  if (drifting && tier > tierWas) backfire(3 + tier, tier);
+  tierWas = drifting ? tier : 0;
+  return tier;
+}
+
+function exhaust(out) {
+  return out.copy(rig.tail).applyMatrix4(carRoot.matrixWorld);
+}
+function backfire(n, tier) {
+  if (!VARIANTS[variant].cel) return;
+  exhaust(_w);
+  _f.set(0, 0, 1).transformDirection(carRoot.matrixWorld); // out of the back
+  for (let i = 0; i < n; i++) {
+    const b = balls[nextBall];
+    nextBall = (nextBall + 1) % BALLS_MAX;
+    b.g.position.copy(_w);
+    b.v
+      .copy(_f)
+      .multiplyScalar(2.5 + rnd() * 2.5)
+      .add(_s.set(rnd() - 0.5, rnd() * 0.8, rnd() - 0.5).multiplyScalar(1.6));
+    b.age = 0;
+    b.life = 0.45 + rnd() * 0.25;
+    b.size = (0.06 + rnd() * 0.05) * (1 + tier * 0.2);
+    b.spin.set(rnd() * 6, rnd() * 6, rnd() * 6);
+    b.g.visible = true;
+  }
+}
+function boostFired() {
+  backfire(6, 2);
+  ringAge = 0;
+}
+
+// ---------- each frame ----------
+function updateCel(dt, tier) {
+  const v = VARIANTS[variant];
+  const stepped = Math.floor(timeS / STEP_S);
+  // the flame
+  flame.visible = v.cel && carState.boost > 0;
+  if (flame.visible) {
+    _w.copy(rig.tail);
+    _w.z -= 0.12; // its root inside the pipe, so it comes out of the car rather than floating behind it
+    flame.position.copy(_w.applyMatrix4(carRoot.matrixWorld));
+    flame.quaternion.copy(carRoot.quaternion);
+    const burst = Math.max(0, 1 - (phase === Phase.BOOST ? phaseT : 9) / 0.18); // a longer tongue the moment it fires
+    for (let i = 0; i < tongues.length; i++) {
+      const t = tongues[i];
+      seed = (stepped * 97 + i * 13) >>> 0; // the same shape for the whole step: on twos
+      const len = t.len * (0.75 + rnd() * 0.5) * (1 + burst * 0.5);
+      t.holder.scale.set(t.wide * (0.9 + rnd() * 0.25), t.wide * (0.9 + rnd() * 0.25), len);
+      for (const m of t.mats) {
+        m.uniforms.uTime.value = timeS;
+        m.uniforms.uHeat.value = burst * 0.25;
+      }
+    }
+  }
+  seed = (Math.floor(timeS * 1000) * 7919) >>> 0; // free-running again for the sparks
+  // the stars at the wheels, and the sparks off them
+  const drifting = carState.drift !== 0;
+  _f.set(0, 0, 1).transformDirection(carRoot.matrixWorld);
+  _side.set(1, 0, 0).transformDirection(carRoot.matrixWorld);
+  const owed = SPARKS_PER_S * dt + sparkOwed,
+    n = drifting && v.cel ? Math.floor(owed) : 0;
+  sparkOwed = drifting && v.cel ? owed - n : 0;
+  for (let w = 0; w < 2; w++) {
+    const st = stars[w];
+    st.g.visible = v.cel && drifting;
+    _w.set((w ? 1 : -1) * rig.trackX, 0.12, rig.rearZ + 0.5).applyMatrix4(carRoot.matrixWorld);
+    if (st.g.visible) {
+      st.g.position.copy(_w);
+      st.g.quaternion.copy(camera.quaternion);
+      const s = Math.floor(timeS / STEP_S) * 31 + w * 7;
+      st.g.rotateZ((s % 5) * 0.31);
+      st.g.scale.setScalar((0.24 + tier * 0.09) * (0.75 + ((s * 13) % 10) / 20));
+      st.body.material.color.copy(SPARK_COLS[tier]);
+    }
+    for (let i = 0; i < n; i++) {
+      const sp = sparks[nextSpark];
+      nextSpark = (nextSpark + 1) % SPARKS_MAX;
+      sp.on = true;
+      sp.age = 0;
+      sp.life = 0.14 + rnd() * 0.2;
+      sp.tier = tier;
+      sp.p.copy(_w);
+      sp.v
+        .copy(_f)
+        .multiplyScalar(3 + rnd() * 4)
+        .addScaledVector(_side, (w ? 1 : -1) * (0.5 + rnd() * 2.2))
+        .add(_s.set(0, 1 + rnd() * 2.5, 0));
+    }
+    // glow
+    const sg = starGlows[w],
+      pool = starPools[w];
+    sg.visible = pool.visible = v.glow && drifting;
+    if (sg.visible) {
+      sg.position.copy(_w);
+      sg.material.color.copy(SPARK_COLS[tier]);
+      sg.scale.setScalar(0.8 + tier * 0.3);
+      sg.material.opacity = night ? 0.7 : 0.3;
+      pool.position.set(_w.x, 0.03, _w.z);
+      pool.scale.setScalar(1.8 + tier * 0.6);
+      pool.material.color.copy(SPARK_COLS[tier]);
+      pool.material.opacity = night ? 0.7 : 0.12;
+    }
+  }
+  let k = 0;
+  for (const sp of sparks) {
+    if (!sp.on) continue;
+    sp.age += dt;
+    if (sp.age >= sp.life || !v.cel) {
+      sp.on = false;
+      continue;
+    }
+    sp.v.y -= 9.8 * dt;
+    _last.copy(sp.p);
+    sp.p.addScaledVector(sp.v, dt);
+    if (sp.p.y < 0.02) {
+      sp.p.y = 0.02;
+      sp.v.y *= -0.4; // skips off the road
+    }
+    const left = 1 - sp.age / sp.life,
+      thick = 0.016 * (0.5 + left * 0.5),
+      len = 0.04 + sp.v.length() * 0.011; // half its length: a streak along its flight, as a drawn spark is
+    _q.setFromUnitVectors(_z, _s.copy(sp.v).normalize());
+    sparkBodies.setMatrixAt(k, _m.compose(sp.p, _q, _s.set(thick, thick, len)));
+    sparkInk.setMatrixAt(k, _m.compose(sp.p, _q, _s.set(thick + 0.011, thick + 0.011, len + 0.014)));
+    sparkBodies.setColorAt(k, left > 0.5 ? SPARK_COLS[sp.tier] : SPARK_COLS[sp.tier === 0 ? 0 : 2]);
+    k++;
+  }
+  sparkBodies.count = sparkInk.count = k;
+  sparkBodies.instanceMatrix.needsUpdate = sparkInk.instanceMatrix.needsUpdate = true;
+  if (sparkBodies.instanceColor) sparkBodies.instanceColor.needsUpdate = true;
+  // the fireballs
+  for (const b of balls) {
+    if (!b.g.visible) continue;
+    b.age += dt;
+    const t = b.age / b.life;
+    if (t >= 1 || !v.cel) {
+      b.g.visible = false;
+      continue;
+    }
+    b.v.multiplyScalar(Math.exp(-4 * dt));
+    b.v.y += 1.2 * dt; // hot: it rises a little
+    b.g.position.addScaledVector(b.v, dt);
+    b.g.rotation.set(b.spin.x * t, b.spin.y * t, b.spin.z * t);
+    const band = t < 0.14 ? 0 : t < 0.3 ? 1 : t < 0.46 ? 2 : 3;
+    b.body.material.color.copy(ballColours[band]);
+    const grow = t < 0.3 ? 0.6 + (t / 0.3) * 0.7 : t < 0.75 ? 1.3 + (t - 0.3) * 0.4 : (1.48 * (1 - t)) / 0.25;
+    b.g.scale.setScalar(b.size * grow);
+  }
+  // the flame's glow, its pool of light and the ring
+  flameGlow.visible = flamePool.visible = v.glow && flame.visible;
+  if (flameGlow.visible) {
+    _w.set(0, 0, 0.45).applyMatrix4(flame.matrixWorld);
+    flameGlow.position.copy(_w);
+    const flick = 0.85 + ((Math.floor(timeS / STEP_S) * 37) % 10) / 33;
+    flameGlow.scale.setScalar(1.4 * flick);
+    flameGlow.material.opacity = night ? 0.75 : 0.3;
+    flamePool.position.set(_w.x, 0.03, _w.z);
+    flamePool.scale.setScalar(3.6 * flick);
+    flamePool.material.opacity = night ? 0.8 : 0.15;
+  }
+  ringAge += dt;
+  ring.visible = v.glow && ringAge < 0.28;
+  if (ring.visible) {
+    const t = ringAge / 0.28;
+    exhaust(ring.position);
+    ring.quaternion.copy(carRoot.quaternion);
+    ring.scale.setScalar(0.2 + t * 0.9);
+    ring.material.opacity = 0.6 * (1 - t);
+  }
+}
+
+// ---------- the panel and the controls ----------
+const variantsEl = document.getElementById('variants'),
+  aboutEl = document.getElementById('about'),
+  phaseEl = document.getElementById('phase');
+const variantButtons = Object.entries(VARIANTS).map(([id, v]) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = v.name;
+  b.addEventListener('click', () => pickVariant(id));
+  variantsEl.append(b);
+  return [id, b];
+});
+function pickVariant(id) {
+  variant = id;
+  for (const [vid, b] of variantButtons) b.setAttribute('aria-pressed', String(vid === id));
+  aboutEl.textContent = VARIANTS[id].about;
+}
+const nightBtn = document.getElementById('t-night'),
+  slowBtn = document.getElementById('t-slow'),
+  holdBtn = document.getElementById('t-hold');
+const toggleSlow = () => {
+  slow = !slow;
+  slowBtn.setAttribute('aria-pressed', String(slow));
+};
+const pauseBtn = document.getElementById('t-pause');
+const togglePause = () => {
+  paused = !paused;
+  pauseBtn.setAttribute('aria-pressed', String(paused));
+};
+pauseBtn.addEventListener('click', togglePause);
+pauseBtn.setAttribute('aria-pressed', 'false');
+const toggleHold = () => {
+  hold = !hold;
+  holdBtn.setAttribute('aria-pressed', String(hold));
+};
+nightBtn.addEventListener('click', () => setNight(!night));
+slowBtn.addEventListener('click', toggleSlow);
+holdBtn.addEventListener('click', toggleHold);
+slowBtn.setAttribute('aria-pressed', 'false');
+holdBtn.setAttribute('aria-pressed', 'false');
+addEventListener('keydown', e => {
+  if (e.code === 'Digit1') pickVariant(Variant.NOW);
+  if (e.code === 'Digit2') pickVariant(Variant.CEL);
+  if (e.code === 'Digit3') pickVariant(Variant.GLOW);
+  if (e.code === 'KeyN') setNight(!night);
+  if (e.code === 'KeyG') toggleSlow();
+  if (e.code === 'KeyH') toggleHold();
+  if (e.code === 'KeyP') togglePause();
+});
+// ?v=now|cel|glow, ?night, ?slow, ?hold, ?pause, and ?t=2.8 to start that many s into the drive: a link straight to a look; only a variant's id, anything else is ignored
+const params = new URLSearchParams(location.search);
+const askedVariant = params.get('v');
+pickVariant(askedVariant && Object.hasOwn(VARIANTS, askedVariant) ? askedVariant : Variant.GLOW);
+setNight(params.has('night'));
+if (params.has('slow')) toggleSlow();
+if (params.has('hold')) toggleHold();
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// the camera starts behind the car and outside the circle, low, and rides along with it: it turns with the car round the
+// circle, so it stays behind it, and a drag looks round it from there
+stepDrive(0);
+const follow = new THREE.Vector3().copy(carRoot.position);
+let aroundWas = around;
+const back = innerWidth < innerHeight ? 1.7 : 1; // further back on a screen held upright, so the car and its fire fit across it
+camera.position.set(carRoot.position.x + 3.2 * back, 1.5 * back, carRoot.position.z - 6.5 * back);
+controls.target.set(follow.x, 0.6, follow.z);
+const _up = new THREE.Vector3(0, 1, 0),
+  _off = new THREE.Vector3();
+
+function frame(dt) {
+  timeS += dt;
+  const tier = stepDrive(dt);
+  _off
+    .copy(camera.position)
+    .sub(follow)
+    .applyAxisAngle(_up, aroundWas - around);
+  follow.copy(carRoot.position);
+  camera.position.copy(follow).add(_off);
+  aroundWas = around;
+  controls.target.set(follow.x, 0.6, follow.z);
+  // the game's effects: the skid marks and tyre smoke in every variant; its sparks and flame only in 1 · Now
+  driftFx.update(dt, carState, carState);
+  if (variant !== Variant.NOW) {
+    driftFx.flame.visible = false;
+    for (const s of driftFx.sparks) s.visible = false;
+  }
+  puffs.update(dt);
+  updateCel(dt, tier);
+  phaseEl.textContent =
+    phase === Phase.DRIFT
+      ? `drifting · ${carState.charge.toFixed(1)} s · ${['white', 'blue', 'orange'][tier]} spark`
+      : phase === Phase.BOOST
+        ? `boost${hold ? ' (held)' : ''}`
+        : 'cruising';
+}
+await carReady.catch(err => console.warn('Drift fire: the car failed to load', err)); // its rear axle and exhaust place the fire
+const startS = Math.min(60, Math.max(0, Number(params.get('t')) || 0));
+for (let t = 0; t < startS; t += 1 / 60) frame(1 / 60);
+if (params.has('pause')) togglePause();
+
+const timer = new THREE.Timer();
+timer.connect(document);
+renderer.setAnimationLoop(nowMs => {
+  timer.update(nowMs);
+  const dt = paused ? 0 : Math.min(0.05, timer.getDelta()) * (slow ? 0.2 : 1);
+  if (paused) timer.getDelta();
+  frame(dt);
+  controls.update();
+  toonStyle.render(scene, camera);
+});
+</script>
