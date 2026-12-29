@@ -14,6 +14,8 @@ A colour says what a place is for, not which place it is. The minimap draws its 
 | Gateway (into a mode or an experiment) | violet `#9a5cff`, dashed | Hagabanan's start gate, Lillebror's RC stand | none: the dashed ring and whoever stands there say enough |
 | Objective (where a job wants you) | cyan `#5ad1ff` | the night heist's exit (`?lab=heist`), while you carry the loot | a diamond |
 
+The waypoint on the minimap and the full map is drawn in the objective's cyan. The only objective so far is at night, so its daytime look is still to be judged, by the first job that has one by day.
+
 Violet is used nowhere else in the village, so a gateway reads as "somewhere else". The colours go through the game's tone mapping, which greys them, so a new one is picked by eye in the game, by day and at night, not from its hex.
 
 ## States

@@ -349,7 +349,7 @@ export class Hud {
       _from[1] = T.z;
       const route = this.g.guide.update(_from, this.clockS, this.g.inCar, wp, this.g.waypoint.version);
       mctx.setLineDash(ROUTE_DASH);
-      mctx.strokeStyle = '#5ad1ff';
+      mctx.strokeStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
       mctx.lineWidth = 3;
       mctx.beginPath();
       if (route.length > 1) {
@@ -370,7 +370,7 @@ export class Hud {
       mctx.lineTo(x, y + 10);
       mctx.lineTo(x - 10, y);
       mctx.closePath();
-      mctx.fillStyle = '#5ad1ff';
+      mctx.fillStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
       mctx.strokeStyle = '#1a1a14';
       mctx.stroke();
       mctx.fill();
