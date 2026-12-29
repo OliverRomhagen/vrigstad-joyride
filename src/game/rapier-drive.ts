@@ -352,6 +352,14 @@ export class RapierDrive {
           : Math.max(-DRIVING.DRIFT_MAX_SLIP, Math.min(DRIVING.DRIFT_MAX_SLIP, wrapAngle(c.h - c.vh)));
       if (c.slip === 0) c.vh = c.h;
       c.wet = this.deps.inWater?.(c.x, c.z) ?? false;
+      // a police car rammed, by the speed just before this step's contacts took any of it, as drive() reads c.v before its
+      // push-out slows it; once a world step, as step()'s own call of this one comes after none. Before the crash: a hard one can throw you
+      // off the motocross (thrown-rider.ts), and the star is for the ram you made while still on it
+      if (this.hasSpeedAfter && this.deps.rammed && Math.hypot(this.speedAfter.x, this.speedAfter.z) > RAM_MS) {
+        this.ramming = c;
+        this.tellCarsTouching(this.ramEach); // every car it touches, as drive() checks each
+        this.ramming = null;
+      }
       // a wall, a car or a heavy prop took the body's speed in the world's step: a crash, as drive()'s push-out reads one
       if (this.hasSpeedAfter) {
         // the change at the car's ends, not only its middle: a corner hit sends most of it into a turn, as drive()'s
@@ -365,13 +373,6 @@ export class RapierDrive {
           this.sinceHit = 0;
           this.deps.crash?.(c, this.carTouching(), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
         }
-      }
-      // a police car rammed, by the speed just before this step's contacts took any of it, as drive() reads c.v before its
-      // push-out slows it; once a world step, as step()'s own call of this one comes after none
-      if (this.hasSpeedAfter && this.deps.rammed && Math.hypot(this.speedAfter.x, this.speedAfter.z) > RAM_MS) {
-        this.ramming = c;
-        this.tellCarsTouching(this.ramEach); // every car it touches, as drive() checks each
-        this.ramming = null;
       }
       this.hasSpeedAfter = false;
       c.drift = this.drift;
