@@ -33,6 +33,7 @@ import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
 import type { GatewayId } from './sim/gateways';
 import type { Loader } from './sim/loader';
+import type { MeleeMove } from './sim/melee';
 import type { Perf } from './sim/perf';
 import type { Speech } from './sim/speech';
 import type { GameState, ViewState } from './state';
@@ -55,6 +56,7 @@ export interface TestHookDeps {
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
+  readonly swing: MeleeMove | null; // the melee move under way (a shove, a kick, the shovel's swing), or null (#2185)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
@@ -452,6 +454,7 @@ export function installTestHook(g: TestHookDeps) {
         z: player.z,
         y: player.y,
         crouched: !!player.crouched, // ducked down on foot (Z, or Option on a Mac, held, player.ts)
+        swimming: !!player.swimming, // afloat in deep water (#92, player.ts)
         emote: player.emote ? player.emote.id : null,
         floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
         yaw: view.camYaw,
@@ -470,6 +473,7 @@ export function installTestHook(g: TestHookDeps) {
         cats: g.cats,
         treats: treatsOf(game.inventory),
         held: game.inventory.held, // the item in your hands, by id (sim/inventory.ts), or null
+        swing: g.swing,
         owned: { ...game.inventory.counts }, // how many of each item you own, by id
         kr: g.kr,
         banknotes: g.banknotes,

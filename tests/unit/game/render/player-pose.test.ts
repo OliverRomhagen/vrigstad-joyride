@@ -4,6 +4,9 @@ import type { Person } from '#game/render/models';
 import { MeleeMove } from '#game/sim/melee';
 import { SHOVEL, SHOVEL_HOLD_M, SHOVEL_LENGTH_M } from '#game/sim/shovel';
 
+/** no reduced-motion preference: the pose moves in full */
+const FULL_MOTION = { matches: false };
+
 // models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, as worn-items.test.ts does
 let playerPerson: () => Person;
 let kaparenParts: (castsShadow: boolean) => Person;
@@ -43,7 +46,7 @@ describe('carrying the shovel at your side', () => {
   ] as const)
     it(`holds it in the right hand, the blade low in front and clear of the ground, for ${name}`, () => {
       const m = body(),
-        pose = new PlayerPose(m);
+        pose = new PlayerPose(m, FULL_MOTION);
       for (const phase of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
         expect(pose.carry(SHOVEL.id, phase, false)).not.toBeNull();
         expect(handOf(m).distanceTo(onShaft(m, SHOVEL_HOLD_M))).toBeLessThan(0.01);
@@ -59,7 +62,7 @@ describe('carrying the shovel at your side', () => {
   ] as const)
     it(`swinging it keeps the blade above the ground all the way through, and ends facing ahead, for ${name}`, () => {
       const m = body(),
-        pose = new PlayerPose(m);
+        pose = new PlayerPose(m, FULL_MOTION);
       for (let k = 0; k <= 1.0001; k += 0.05) {
         const at = pose.swing(MeleeMove.SHOVEL, k, SHOVEL.id),
           blade = onShaft(m, SHOVEL_LENGTH_M),
@@ -71,7 +74,7 @@ describe('carrying the shovel at your side', () => {
     });
 
   it('shows nothing for an item with no model of its own', () => {
-    expect(new PlayerPose(playerPerson()).carry('cat-treat', 0, false)).toBeNull();
+    expect(new PlayerPose(playerPerson(), FULL_MOTION).carry('cat-treat', 0, false)).toBeNull();
   });
 });
 
@@ -82,7 +85,7 @@ describe('the elbow', () => {
   ] as const)
     it(`holds what is in the hand at the hand, straight or bent, and the poses straighten it, for ${name}`, () => {
       const m = body(),
-        pose = new PlayerPose(m),
+        pose = new PlayerPose(m, FULL_MOTION),
         hand = m.hands![1]!,
         atHand = () => inBody(m, hand, new THREE.Vector3(0, handOfAt(m), 0));
       pose.walk(0, false);
@@ -111,7 +114,7 @@ describe('a dressed body', () => {
     expect(m.arms![0]!.geometry).not.toBe(upperBefore);
     expect(m.forearms![0]!.geometry).not.toBe(forearmBefore);
     expect(m.forearms![1]!.geometry).toBe(m.forearms![0]!.geometry);
-    new PlayerPose(m).walk(0, false);
+    new PlayerPose(m, FULL_MOTION).walk(0, false);
     expect(handOf(m).y).toBeCloseTo(m.arms![1]!.position.y - 0.6, 2); // the box person's 0.6 m arm, hanging
   });
 });

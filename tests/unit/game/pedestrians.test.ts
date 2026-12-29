@@ -56,7 +56,11 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
     walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
-    lake = { isWet: (_x: number, _z: number) => false }, // no water unless a test puts some in
+    // no water unless a test puts some in; wet ground is 1 m deep unless a test says how deep
+    lake = {
+      isWet: (_x: number, _z: number) => false,
+      depthAt: (x: number, z: number): number => (lake.isWet(x, z) ? 1 : 0),
+    },
     // a jetty that keeps waders off (Decks.keepOff, from feet at the ground they came from): none unless a test sets one
     jetty = { keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false };
   const player = { x: 0, z: 0 },
@@ -90,6 +94,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     },
     lightAt: () => sky.light,
     inWater: (x, z) => lake.isWet(x, z),
+    waterDepthAt: (x, z) => lake.depthAt(x, z),
     offDeck: (o, x0, z0) => jetty.keepOff(o, x0, z0),
     rnd: () => {
       rolls.n++;
@@ -271,6 +276,37 @@ describe('pedestrians you drive into', () => {
     w.drive.inCar = false; // out of the car: the chase goes on
     w.run(1);
     expect(w.n.x).toBeLessThan(30);
+  });
+
+  it('stop at the water’s edge after a player who swims out, and give up there (#1107)', () => {
+    const w = crowd();
+    w.lake.isWet = x => x < 10; // the shore 10 m east of the player, who is out in the lake
+    w.n.mad = MAD_S;
+    w.run(4);
+    expect(w.n.x).toBeGreaterThanOrEqual(10); // on the last dry ground
+    expect(w.n.x).toBeLessThan(10.5);
+    expect(w.shoves).toHaveLength(0);
+    w.run(MAD_S);
+    expect(w.n.mad).toBeLessThanOrEqual(0); // calmed down
+  });
+
+  it('wade no deeper after a swimmer, when something put them in the shallows (#1107)', () => {
+    const w = crowd();
+    w.lake.isWet = x => x < 30;
+    w.lake.depthAt = x => (x < 10 ? 1.5 : x < 30 ? 0.3 : 0); // the player swims; the chaser stands knee-deep further out
+    w.n.x = 20;
+    w.n.mad = MAD_S;
+    w.run(4);
+    expect(w.n.x).toBeGreaterThanOrEqual(10); // still in the shallows, short of the deep water
+    expect(w.shoves).toHaveLength(0);
+  });
+
+  it('walk out of the water after the player, when something put them in it', () => {
+    const w = crowd();
+    w.lake.isWet = x => x > 20; // they stand in the lake, the player ashore
+    w.n.mad = MAD_S;
+    w.run(8);
+    expect(w.shoves.length).toBeGreaterThan(0);
   });
 
   it("don't shout at a player they can't push: on a car's roof or in the air", () => {

@@ -20,11 +20,16 @@ import type { SoundPlayer } from './player';
  * cycle, which ran on in the air, doesn't put a step on top of the landing's thump
  */
 const QUIET_AFTER_LANDING_RAD = 1.6;
+const TAU = Math.PI * 2;
 /** a move this far in one frame (m) is no step: starting over at Torget, say, which is no landing either */
 const JUMPED_TO_M = 5;
+/** swimming (#92), each stroke is a wading step's slosh this hard, once a stroke cycle (2π of the phase) */
+const STROKE_WEIGHT = 0.3;
+/** falling into water is a car's splash at this share of how hard you landed: a person is lighter than a car */
+const SPLASH_SHARE = 0.6;
 
 /** What it reads of you on foot. */
-type Walker = Pick<PlayerState, 'x' | 'z' | 'y' | 'floor' | 'landedMs' | 'speed' | 'phase'>;
+type Walker = Pick<PlayerState, 'x' | 'z' | 'y' | 'floor' | 'landedMs' | 'speed' | 'phase' | 'swimming'>;
 
 export class StepSound {
   private lastPhase = 0;
@@ -50,6 +55,8 @@ export class StepSound {
     private readonly surfaceAt: (x: number, z: number) => Surface,
     /** whether (x, z) is in water */
     private readonly inWater: (x: number, z: number) => boolean,
+    /** whether you'd swim at (x, z) (#92): landing there splashes. Asked, as you swim only from the step after you land */
+    private readonly swimsAt: (x: number, z: number) => boolean,
   ) {}
 
   /** the footsteps and landings that started a sound so far, for the smoke tests */
@@ -97,6 +104,11 @@ export class StepSound {
 
   /** On the ground: a step as a foot comes down, unless the feet keep quiet after a landing. */
   private footfall(walker: Readonly<Walker>) {
+    if (walker.swimming) {
+      const stroke = walker.speed > 0 && Math.floor(walker.phase / TAU) > Math.floor(this.lastPhase / TAU);
+      if (stroke) this.step(walker, STROKE_WEIGHT, false);
+      return;
+    }
     if (walker.speed <= 0 || walker.phase <= this.quietUntil || !footLanded(this.lastPhase, walker.phase)) return;
     // how hard by the gait the walk chose its speed for, which it did from where you stood before this move: the
     // footfall that crosses the shore is still wading's pace (loop.ts)
@@ -117,10 +129,15 @@ export class StepSound {
     at.x = walker.x;
     at.z = walker.z;
     at.y = this.groundAt(walker.x, walker.z) + walker.floor;
-    shares[GAME_INPUT.IMPACT] = weight;
-    // a landing on the ground is its own thump; on a car's roof or in water the step's own sound, at its hardest
-    const id =
-      isLanding && ground !== StepGround.METAL && ground !== StepGround.WATER ? SOUND.STEP_LAND : STEP_SOUND[ground];
+    const splash = isLanding && walker.floor === 0 && this.swimsAt(walker.x, walker.z); // into water deep enough to swim; shallow sloshes
+    shares[GAME_INPUT.IMPACT] = splash ? weight * SPLASH_SHARE : weight;
+    // a landing on the ground is its own thump, where you swim a splash; on a car's roof or in shallow water the step's
+    // own sound, at its hardest
+    const id = splash
+      ? SOUND.SPLASH
+      : isLanding && ground !== StepGround.METAL && ground !== StepGround.WATER
+        ? SOUND.STEP_LAND
+        : STEP_SOUND[ground];
     if (this.player.play(id, shares, at)) this.heardCount++;
   }
 }
