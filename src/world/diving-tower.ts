@@ -10,8 +10,6 @@ import { DECK_RISE_M } from './decks';
 import { landmarkPoint } from './landmarks';
 import { DIVING_JETTY, DIVING_JETTY_LADDERS } from './slattsjon';
 
-/** The tower's levels, by id: the two you dive from, and the board between them. */
-
 /** A rectangle in the jetty's frame (m) */
 interface Rect {
   u0: number;
