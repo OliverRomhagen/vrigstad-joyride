@@ -356,4 +356,31 @@ describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
     expect(gateways.near()).toBe(arena);
     expect(gateways.markShown(gatewayMark(arena))).toBe(true);
   });
+
+  it('has nobody see you off, or laugh when you are caught, once he has gone home while you were in the arena', () => {
+    let back = true;
+    const { gateways, deps, player, commands } = setUp({ sites: [arena, notice], hostIn: s => back || hostIn(s) });
+    commands.register('arena', { help: 'a stand-in', run: () => 'ok' });
+    player.x = arena.x;
+    player.z = arena.z;
+    gateways.press();
+    back = false; // closing time while you play
+    gateways.leave();
+    expect(vi.mocked(deps.toast).mock.lastCall![0]).toBe("You've left the arena. Gunnar is off duty.");
+    back = true;
+    gateways.press();
+    back = false;
+    gateways.end(true);
+    expect(vi.mocked(deps.toast).mock.lastCall![0]).toBe("You're out of the arena.");
+  });
+
+  it('has him see you off while he is at his post', () => {
+    const { gateways, deps, player, commands } = setUp({ sites: [arena, notice], hostIn: () => true });
+    commands.register('arena', { help: 'a stand-in', run: () => 'ok' });
+    player.x = arena.x;
+    player.z = arena.z;
+    gateways.press();
+    gateways.leave();
+    expect(vi.mocked(deps.toast).mock.lastCall![0]).toMatch(/^Gunnar: /);
+  });
 });

@@ -157,15 +157,20 @@ export class Gateways {
     if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);
     this.g.standAt(at.x, at.z, at.h);
     this.setActive(null);
-    this.g.toast(this.line(s, s.gateway.saysOut));
+    this.g.toast(this.line(s, this.away(s)?.out ?? s.gateway.saysOut));
   };
 
-  /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught. */
+  /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless they're away. */
   end(caught = false) {
     const s = this.active;
     if (!s) return;
     this.setActive(null);
-    if (caught) this.g.toast(s.gateway.saysEnded, 3);
+    if (caught) this.g.toast(this.away(s)?.ended ?? s.gateway.saysEnded, 3);
+  }
+
+  /** what a gateway says instead while its host is away, so nobody absent sees you off; null while they're in */
+  private away(s: GatewaySite) {
+    return this.hostHere(s) ? null : (s.gateway.saysAway ?? null);
   }
 
   /**

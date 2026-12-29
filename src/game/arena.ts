@@ -3,12 +3,13 @@
 // `spawn halmgubbe` fills it: Halmgubben, the gun club's training dummy, a straw man in an old overall who takes your
 // shots as health (sim/fighter.ts), goes utslagen at none, and gets up whole again, then walks back to his spot and
 // turns to face you. Each one spawned has his own mobility (standing still, or strafing his lane) and health, so a macro
-// of spawns is a scenario, at its own difficulty: the `arena` mode and its gateway run one. `arena off`, the gateway
-// again or walking off the grounds end it, and the village comes back. Shooting back and obstacles are here; waves and
-// the other enemy kinds come later, on the same fighter. `spawn bale` and `spawn wall` put obstacles on the grounds
-// (sim/obstacles.ts), which stop you, them and the shots, and which they walk round on paths from a grid over the
-// grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets. A Halmgubbe spawned with an accuracy shoots
-// back: paintballs at you through the weapons' own shots, each hit a heart, and at none you go down where you stand.
+// of spawns is a scenario, at its own difficulty: the `arena` mode and its gateways (Galne Gunnar at the range, his notice
+// at Torget) run one. `arena off`, the Play tab's Leave or walking off the grounds end it, and the village comes back.
+// Shooting back and obstacles are here; waves and the other enemy kinds come later, on the same fighter. `spawn bale`
+// and `spawn wall` put obstacles on the grounds (sim/obstacles.ts), which stop you, them and the shots, and which they
+// walk round on paths from a grid over the grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the
+// targets. A Halmgubbe spawned with an accuracy shoots back: paintballs at you through the weapons' own shots, each hit a
+// heart, and at none you go down where you stand.
 // `arena challenge` makes it a round: those downed stay down, you win when all are, and lose when you are.
 // A stage is all of that as plain data (sim/arena-stages.ts): `arena stage <id>` lays one out, and `arena copy` gives the
 // grounds as they stand as one, to paste into the code. The gun club's rack behind your start spot lends what you pick

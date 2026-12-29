@@ -52,6 +52,8 @@ export interface Gateway {
   readonly saysOut: readonly string[];
   /** said when getting caught (Gripen!) ends its mode; a knock-out or going back to Torget ends it without a line */
   readonly saysEnded: string;
+  /** said instead on the way out, or when getting caught ends its mode, while its host is away (Gunnar home at night) */
+  readonly saysAway?: { readonly out: readonly string[]; readonly ended: string };
 }
 
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
@@ -145,6 +147,8 @@ export const GATEWAYS: readonly Gateway[] = [
       'Gunnar: ”Bössan stannar hos gillet. Du ä alltid välkommen.”',
     ],
     saysEnded: 'Gunnar: ”Polisen i hälarna? Kom tebaks när du ä ensam.”',
+    // left by the Play tab, or caught, while he's away from his post (home at night, or walking there or back): nobody sees you off
+    saysAway: { out: ["You've left the arena. Gunnar is off duty."], ended: "You're out of the arena." },
   },
   {
     id: GatewayId.GILLET_NOTICE,

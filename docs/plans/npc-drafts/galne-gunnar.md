@@ -79,8 +79,8 @@ through it are the same rules as Plåt-Pelle's into his hut (`src/game/home-walk
 door can share. Far from you, in the arena included, he isn't walked: he is where the clock says.
 
 What is built: him at his post and going home, and his lines on the way in, out and when the police end it. Leaving the
-arena by the Play tab after closing still puts you in the empty pavilion with his goodbye line. The rest below is still
-to do.
+arena by the Play tab after closing puts you back in the pavilion you came in by, with no line from him: he's gone home
+(`saysAway` in `src/game/sim/gateways.ts`). The rest below is still to do.
 
 1. You walk up, and he greets you.
 2. E on him makes you a member, then starts the arena and its setup screen, as the gateway's E does now. The English
