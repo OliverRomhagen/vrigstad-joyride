@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
-import { Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { MouseButton } from '#game/input';
+import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
@@ -25,10 +26,18 @@ vi.mock('#game/ui/weapon-hud.svelte', () => ({
 
 // anything the weapons only draw, sound or ask about: every property is a function doing nothing
 const anything: unknown = new Proxy(() => undefined, { get: (_t, key) => (key === 'then' ? undefined : anything) });
-const element = () => ({ hidden: true, id: '', className: '', style: {}, append() {}, after() {} });
+const element = () => ({
+  hidden: true,
+  id: '',
+  className: '',
+  style: { setProperty() {} },
+  classList: { toggle() {} },
+  append() {},
+  after() {},
+});
 
 // The weapons on foot, with the shovel in your hands and nothing else owned but what the range lends
-function weapons() {
+function weapons(over: object = {}) {
   const items = new Items(),
     inventory = newInventory(),
     game = newGameState();
@@ -56,8 +65,10 @@ function weapons() {
     firstPerson: { on: false, pitch: 0 },
     firstPersonMuzzle: () => false,
     now: () => 0,
-  } as unknown as PickadollDeps; // only what building the weapons and the range's loans touch
-  const p = new Pickadoll(g);
+  } as Record<string, unknown>;
+  Object.defineProperties(g, Object.getOwnPropertyDescriptors(over)); // keeps a getter a getter
+  const deps = g as unknown as PickadollDeps; // only what building the weapons and the range's loans touch
+  const p = new Pickadoll(deps);
   give(items, inventory, SHOVEL.id);
   hold(items, inventory, SHOVEL.id);
   return { p, inventory };
@@ -110,5 +121,75 @@ describe('the range lends and gives back what you held', () => {
     expect(inventory.held).toBe(SHOVEL.id);
     expect(countOf(inventory, WeaponId.PICKADOLL)).toBe(0);
     expect(countOf(inventory, WeaponId.MINIGUN)).toBe(0);
+  });
+});
+
+describe('what Fire says on Hands, the weapons put away', () => {
+  it('swings the shovel, shoves with empty hands and fires anything else', () => {
+    expect(handsLabel(SHOVEL.id)).toBe('Swing');
+    expect(handsLabel(null)).toBe('Shove');
+    expect(handsLabel(WeaponId.PICKADOLL)).toBe('Fire');
+  });
+});
+
+describe('swimming puts the weapon away (#92)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('hides it and fires nothing in the water, and has it back in your hand ashore', () => {
+    const holsterGun = vi.fn(),
+      gunLook = vi.fn((_weapon: WeaponId | null) => null);
+    let pullTrigger = () => {};
+    const afloat = { swimming: false };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ holsterGun, sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      gunLook,
+      get swimming() {
+        return afloat.swimming;
+      },
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: false },
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+    });
+    const frames = () => {
+      for (let i = 0; i < 3; i++) p.update(1 / 60);
+    };
+    const showFor = vi.fn();
+    (p as unknown as { hud: { showFor: typeof showFor } }).hud.showFor = showFor;
+    p.borrow(WeaponId.PICKADOLL);
+    p.ownedChanged(); // the game's itemsChanged does this, and the stand-in doesn't
+    frames();
+
+    afloat.swimming = true;
+    frames();
+    expect(showFor).toHaveBeenLastCalledWith(false, false); // no Fire, Aim or weapon button in the water
+    expect(holsterGun).toHaveBeenLastCalledWith(true);
+    expect(gunLook.mock.lastCall?.[0]).toBeNull();
+    pullTrigger();
+    frames();
+    expect(p.state.fired).toBe(0);
+
+    afloat.swimming = false;
+    frames();
+    expect(showFor).toHaveBeenLastCalledWith(true, false);
+    expect(holsterGun).toHaveBeenLastCalledWith(false);
+    expect(gunLook.mock.lastCall?.[0]).toBe(WeaponId.PICKADOLL);
+    pullTrigger();
+    frames();
+    expect(p.state.fired).toBe(1);
   });
 });
