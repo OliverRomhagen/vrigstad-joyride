@@ -22,17 +22,18 @@ export interface CanSpot {
 }
 
 /**
- * Where cans are left: by benches, bus stops, the pizzerias, the sports ground and the lake. Each is on open ground you
- * can walk to, out of the houses, the solids and the water, and off the road (tests/unit/game/sim/cans.test.ts checks
- * them against the village's data).
+ * Where cans are left: by benches, bus stops, the pizzerias, the sports ground, the lake, Hagabanan's paddock, the EPA
+ * gang's bay behind Hemköp and Qstar on the way out. Each is on open ground you can walk to, out of the houses, the
+ * solids and the water, off the road and the motocross track, and out in front of a bench, where a sitter's feet are,
+ * not under its seat (tests/unit/game/sim/cans.test.ts checks them against the village's data).
  */
 export const CAN_SPOTS: readonly CanSpot[] = [
   { id: 'torget-north', x: -3.5, z: 22, h: 0.4 },
   { id: 'torget-south', x: -12, z: 38.5, h: 2.1 },
   { id: 'behind-the-kiosk', x: -25.6, z: 51.5, h: 1.2 },
   { id: 'hemkop-trolleys', x: 36.1, z: 69.4, h: -0.7 },
-  { id: 'bench-by-the-museum', x: -59.7, z: -4.5, h: 2.8 },
-  { id: 'bench-by-the-bank', x: -130, z: -10, h: 0.9 },
+  { id: 'bench-by-the-museum', x: -59.6, z: -5.3, h: 2.8 },
+  { id: 'bench-by-the-bank', x: -129.7, z: -11.2, h: 0.9 },
   { id: 'circle-k', x: -158.3, z: -38.1, h: -1.9 },
   { id: 'bus-stop-east', x: 109.2, z: -48.5, h: 1.6 },
   { id: 'bus-stop-far-east', x: 250.2, z: -113.2, h: -2.4 },
@@ -45,17 +46,20 @@ export const CAN_SPOTS: readonly CanSpot[] = [
   { id: 'vrigstads-pizzeria', x: 25.3, z: 101, h: -2.9 },
   { id: 'pingstkyrkan', x: 169.1, z: 78.1, h: 1.4 },
   { id: 'anglastugan', x: 160.6, z: -80.2, h: -0.3 },
-  { id: 'bench-north', x: -153.6, z: 273.8, h: 2.2 },
-  { id: 'bench-east', x: 207.9, z: 293.6, h: -1.6 },
+  { id: 'bench-north', x: -154.4, z: 273.8, h: 2.2 },
+  { id: 'bench-east', x: 208, z: 292.8, h: -1.6 },
   { id: 'tallasen-touchline', x: 449.3, z: 213.2, h: 0.1 },
   { id: 'tallasen-boules', x: 483.8, z: 300, h: 3 },
   { id: 'camping', x: -459.2, z: -615, h: -2.2 },
   { id: 'slattsjon-shore', x: -437, z: -800.5, h: 1 },
-  { id: 'lake-bench', x: -494.1, z: -652.4, h: 0.7 },
+  { id: 'epa-bay', x: 78, z: 48.5, h: 1.1 },
+  { id: 'hagabanan-depa', x: 1365, z: 450, h: -1.3 },
+  { id: 'hagabanan-klubbstuga', x: 1330, z: 420, h: 2.6 },
+  { id: 'qstar', x: -96.6, z: 741.3, h: -0.4 },
 ];
 
-/** how many of the spots have a can on a day */
-export const CANS_A_DAY = 14;
+/** how many of the spots have a can on a day: enough that a sweep of the village fills the bag (TOMBURK.max) */
+export const CANS_A_DAY = 20;
 /** how near (m) you walk to a can to pick it up: a step onto it */
 export const CAN_REACH_M = 0.9;
 /** the share of the day's cans that lie crushed flat */
