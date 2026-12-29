@@ -3,7 +3,7 @@
 // on the road; and their glow. Each part has an ink hull, and the spray takes a new shape on twos (drift-look.ts).
 import * as THREE from 'three';
 import { makeRnd } from '#world/random';
-import { type GlowLook, glowOpacity, inkHull, SPARK_COLS, STEP_S, stepNoise } from './drift-look';
+import { type GlowLook, glowOpacity, inkHull, neverCulled, SPARK_COLS, STEP_S, stepNoise, WARM_AT } from './drift-look';
 import { INK_COLOR } from './ink-flag';
 
 const BLADES = 6, // in each tyre's spray
@@ -118,7 +118,7 @@ export class DriftSparks {
     const starTex = starTexture(doc, true),
       coreTex = starTexture(doc, false);
     const sprite = (map: THREE.Texture) => {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false }));
+      const s = neverCulled(new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })));
       s.visible = false;
       scene.add(s);
       return s;
@@ -186,6 +186,7 @@ export class DriftSparks {
       flash.scale.setScalar(size * 2);
       flash.material.rotation = stepNoise(step, 92 + w) * 1.5;
       flash.material.color.copy(colour);
+      flash.material.opacity = core.material.opacity = 1; // the first frame's warming left them clear
       core.position.copy(flash.position);
       core.scale.copy(flash.scale);
       core.material.rotation = flash.material.rotation;
@@ -219,6 +220,30 @@ export class DriftSparks {
     this.blades.count = this.bladeHulls.count = b;
     if (b) this.blades.instanceMatrix.needsUpdate = this.bladeHulls.instanceMatrix.needsUpdate = true;
     this.flySparks(dt, tyres.length ? tyres[0].y : 0);
+  }
+
+  /** How many of the sprays' blades are drawn this frame: 0 unless the rear tyres slide. */
+  get bladesDrawn() {
+    return this.blades.count;
+  }
+
+  /** Draws every part once under the ground, unseen, so their shaders are built now: see WARM_AT. Only for one frame. */
+  warm() {
+    _m.makeTranslation(WARM_AT);
+    for (const m of [this.blades, this.bladeHulls, this.flying, this.flyingHulls]) {
+      m.setMatrixAt(0, _m);
+      m.count = 1;
+      m.instanceMatrix.needsUpdate = true;
+    }
+    for (const s of [...this.flashes, ...this.cores, ...this.halos]) {
+      s.position.copy(WARM_AT);
+      s.material.opacity = 0; // the halos aren't tested against depth: clear, so not seen through the ground
+      s.visible = true;
+    }
+    for (const pool of this.pools) {
+      pool.position.copy(WARM_AT);
+      pool.visible = true;
+    }
   }
 
   // ages the flying sparks, and draws those still alive, each a streak along its flight

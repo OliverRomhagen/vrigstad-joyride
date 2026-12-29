@@ -28,6 +28,19 @@ export function stepNoise(step: number, part: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/**
+ * Where the first frame draws every part once, out of sight under the ground (m, y), so the renderer builds their
+ * shaders as play starts rather than at the first drift or boost: each new one is a stall of a few hundred ms the first
+ * time a device builds it. Nothing of them is culled, so they are drawn wherever the camera looks.
+ */
+export const WARM_AT = new THREE.Vector3(0, -40, 0);
+
+/** Drawn whatever the camera's view, so the first frame's warming draws it (WARM_AT). */
+export function neverCulled<T extends THREE.Object3D>(o: T): T {
+  o.frustumCulled = false;
+  return o;
+}
+
 /** The glow's opacity: `day` in daylight, `night` in the dark, between them as it gets dark (dark: 0 to 1). */
 export const glowOpacity = (dark: number, day: number, night: number) => day + (night - day) * dark;
 
@@ -44,33 +57,37 @@ export class GlowLook {
   }
 
   halo(color: THREE.Color) {
-    return new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: this.texture,
-        color,
-        transparent: true,
-        depthWrite: false,
-        depthTest: false,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-      }),
+    return neverCulled(
+      new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: this.texture,
+          color,
+          transparent: true,
+          depthWrite: false,
+          depthTest: false,
+          blending: THREE.AdditiveBlending,
+          toneMapped: false,
+        }),
+      ),
     );
   }
 
   pool(color: THREE.Color) {
-    return new THREE.Mesh(
-      POOL,
-      new THREE.MeshBasicMaterial({
-        map: this.texture,
-        color,
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -4,
-      }),
+    return neverCulled(
+      new THREE.Mesh(
+        POOL,
+        new THREE.MeshBasicMaterial({
+          map: this.texture,
+          color,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          toneMapped: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -4,
+        }),
+      ),
     );
   }
 }

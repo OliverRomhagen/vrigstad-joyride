@@ -82,6 +82,7 @@ export class DriftFx {
   private tierWas = 0; // the turbo's step last frame: the exhaust spits as it steps up
   private boostWas = false;
   private burstS = 0; // how long the boost has burned (s)
+  private warmed = false; // whether the first frame has drawn the sparks and the fire once, unseen (drift-look.ts WARM_AT)
   private readonly skids: THREE.InstancedMesh;
   private readonly skidLast: ({ x: number; z: number } | null)[] = [null, null];
   private skidI = 0;
@@ -109,6 +110,11 @@ export class DriftFx {
     this.skids.count = 0;
     this.skids.frustumCulled = false;
     scene.add(this.skids);
+  }
+
+  /** What the test hook reads: the spark blades drawn and whether the fire burns, this frame. */
+  get report() {
+    return { blades: this.sparks.bladesDrawn, burning: this.flame.burning };
   }
 
   private laySkid(w: number, x: number, z: number) {
@@ -196,6 +202,11 @@ export class DriftFx {
     const dark = this.g.dark();
     this.sparks.update(dt, this.timeS, sliding, tier, this.tyres, dark);
     this.flame.update(dt, this.timeS, boosting ? this.exhaust : null, this.burstS, dark, this.exhaust);
+    if (!this.warmed) {
+      this.warmed = true;
+      this.sparks.warm();
+      this.flame.warm();
+    }
     // tyre smoke: while the rear wheels slide, puffs off each one, which spread out, rise and fade
     if (!c || c.drift === 0 || c.wet) {
       this.smokeOwed = 0;

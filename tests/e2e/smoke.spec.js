@@ -1394,7 +1394,8 @@ test.describe('game (index.html)', () => {
 
     // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls.
     let pitch = 0,
-      roll = 0;
+      roll = 0,
+      blades = 0; // the spark blades out of the rear tyres, most seen in one frame (#2788)
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1425,6 +1426,7 @@ test.describe('game (index.html)', () => {
           const q = await state(page);
           expect(q.drift).toBe(1);
           roll = Math.max(roll, q.body.roll);
+          blades = Math.max(blades, q.driftFx.blades);
           return q.charge;
         },
         { intervals: [100], timeout: 60_000 },
@@ -1445,6 +1447,8 @@ test.describe('game (index.html)', () => {
       )
       .toBe(0);
     expect(q.boost).toBeGreaterThan(0);
+    expect(blades).toBe(12); // six blades out of each rear tyre while it slid
+    expect(q.driftFx.burning).toBe(true); // the boost's fire out of the exhaust
     expect(q.loose).toBeGreaterThan(0); // the rear stays loose for a moment after letting go instead of snapping straight
     expect(errors).toEqual([]);
   });

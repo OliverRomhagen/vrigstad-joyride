@@ -26,7 +26,7 @@ import { MeshBasicNodeMaterial } from 'three/webgpu';
 import type { TslNode as N } from '#world/mesh/tsl';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
-import { type GlowLook, glowOpacity, inkHull, STEP_S, stepNoise } from './drift-look';
+import { type GlowLook, glowOpacity, inkHull, neverCulled, STEP_S, stepNoise, WARM_AT } from './drift-look';
 
 /** The fire's bands, its rim and the fireballs' smoke (sRGB): the rim a dark red, not the ink's blue-black, so it reads as hot. */
 const FIRE_HEX = { core: '#fff4c2', mid: '#ffa51f', outer: '#f2401c', rim: '#5a1208', smoke: '#4b4542' } as const;
@@ -161,7 +161,7 @@ export class DriftFlame {
       const holder = new THREE.Group();
       holder.rotation.set(pitch, yaw, 0);
       for (const material of [rim, body]) {
-        const m = new THREE.Mesh(tongue, material);
+        const m = neverCulled(new THREE.Mesh(tongue, material));
         m.userData.fireSeed = i * 1.7; // read by the material (bentTongue), so the three share it
         holder.add(m);
       }
@@ -188,16 +188,18 @@ export class DriftFlame {
       v: new THREE.Vector3(),
       spin: new THREE.Vector3(),
     }));
-    this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.5, 28),
-      new THREE.MeshBasicMaterial({
-        color: col('#fff0b8'),
-        transparent: true,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        toneMapped: false,
-      }),
+    this.ring = neverCulled(
+      new THREE.Mesh(
+        new THREE.RingGeometry(0.45, 0.5, 28),
+        new THREE.MeshBasicMaterial({
+          color: col('#fff0b8'),
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          toneMapped: false,
+        }),
+      ),
     );
     this.halo = glow.halo(col('#ff7a1a'));
     this.pool = glow.pool(col('#ff6a14'));
@@ -275,6 +277,26 @@ export class DriftFlame {
       this.ring.material.opacity = 0.6 * (1 - t);
     }
     this.flyBalls(dt);
+  }
+
+  /** Whether the boost's tongues are drawn this frame. */
+  get burning() {
+    return this.flame.visible;
+  }
+
+  /** Draws every part once under the ground, unseen, so their shaders are built now: see WARM_AT. Only for one frame. */
+  warm() {
+    _m.makeTranslation(WARM_AT);
+    for (const m of [this.balls, this.ballHulls]) {
+      m.setMatrixAt(0, _m);
+      m.count = 1;
+      m.instanceMatrix.needsUpdate = true;
+    }
+    for (const o of [this.flame, this.ring, this.halo, this.pool]) {
+      o.position.copy(WARM_AT);
+      o.visible = true;
+    }
+    this.halo.material.opacity = this.ring.material.opacity = 0; // tested against no depth, or additive: clear
   }
 
   // ages the fireballs: they slow, rise a little, swell, step from fire to smoke and shrink away

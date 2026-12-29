@@ -86,6 +86,7 @@ export interface TestHookDeps {
   readonly trial: object | null; // ?lab=rc once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
   readonly delivery: object | null; // ?lab=rc once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
   readonly donuts: object | null; // ?lab=donuts once its code runs: whether a run is on, its score, multiplier and turns
+  readonly driftFx: { blades: number; burning: boolean }; // the drift's drawn effects: the spark blades out of the rear tyres, and whether the boost's fire burns (#2788)
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly witnesses: object | null; // ?lab=witnesses once its code runs: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
@@ -423,6 +424,7 @@ export function installTestHook(g: TestHookDeps) {
         delivery: g.delivery,
         donuts: g.donuts,
         heist: g.heist,
+        driftFx: g.driftFx,
         witnesses: g.witnesses,
         knallen: g.knallen,
         crews: g.crews,
