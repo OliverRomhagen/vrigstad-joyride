@@ -1,15 +1,17 @@
-// Lab experiment rapier-drive (?lab=rapier-drive): the player's car driven by Rapier's ray-cast vehicle (wheels, suspension)
+// The player's car driven by Rapier's ray-cast vehicle (wheels, suspension)
 // and the ported drive-v5 tyre model (sim/tyre.ts, #1997). Its chassis is a dynamic body in the shared Rapier world
 // (PhysicsWorld, built by rapier-lab.ts), on that world's ground, concave house walls and props (mailboxes, bins, fence
-// panels), so it can knock them over; the shared world is the one stepper (rapier-run.ts). step() runs the vehicle
+// panels), so it can knock them over, and against the trunks and Skroten's gate round it (sim/driven-obstacles.ts), which
+// drive() meets through collide; the shared world is the one stepper (rapier-run.ts). step() runs the vehicle
 // controller once for its suspension and wheel ray-casts, then applies the tyre model's per-wheel forces itself; readBack()
 // writes the body's pose into the car after the shared world steps, and the mesh is drawn between the body's last two
 // poses (drawnPose). The world comes in as a DriveHost: production hands it the shared PhysicsWorld, tests a bare world.
 // The car reports its own crashes (deps.crash); traffic and police stay on the old model. Pure: no three.js, no DOM. Rapier comes in as an argument: the module the shared world loaded (loadRapier
 // in rapier-lab.ts).
 import type * as RAPIER from '@dimforge/rapier3d-compat';
+import { type ChassisFootprint, type DrivenObstacleDeps, DrivenObstacles } from '#game/sim/driven-obstacles';
 import { STEP_S } from '#game/sim/fixed-step';
-import { approach, limitYawRate, STEERING, yawRate } from '#game/sim/handling';
+import { approach, limitYawRate, lockAngle, yawRate } from '#game/sim/handling';
 import { CHASSIS_GROUPS, type Rapier, type SurfaceKind } from '#game/sim/physics-world';
 import { CAR_TYRE, MEASURED_AT_KG, RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { SURFACE_MU, tyreForce } from '#game/sim/tyre';
@@ -25,11 +27,12 @@ import {
 import { clampInside } from '#world/bounds';
 import { Surface, type WorldBounds } from '#world/data';
 import {
+  boundaryKeep,
   type Car,
   DRIVING,
   flatPull,
-  latMaxMs2,
   NO_FLAT,
+  RAM_MS,
   REVERSE_TOP_MS,
   TURBO_AT,
   TURBO_S,
@@ -71,6 +74,10 @@ const PARKED_RAD_S = 0.05;
 const _edge = { x: 0, z: 0 };
 // below this forward speed, or backing up, the car isn't sliding, as far as the camera is concerned (m/s)
 const SLIP_FROM_MS = 1;
+/** the least steer (of 1) that counts as steering one way: to start a slide, and to countersteer one */
+const STEER_FROM = 0.3;
+// a car read back slower than this isn't slowed by a lower c.v: the share it keeps of next to nothing is noise (m/s)
+const SLOWED_FROM_MS = 0.01;
 
 type Vec3 = { x: number; y: number; z: number };
 type Quat = { x: number; y: number; z: number; w: number };
@@ -161,9 +168,23 @@ export interface RapierDeps {
   /**
    * the car hit something at `impactMs` (the sudden change of speed at its corners, m/s), its body at `at`: the damage and
    * what you hear and feel. `hit` is the other car's body if it was one (DriveHost.carOfCollider), else null, and
-   * `speedMs` the car's speed just before the hit (m/s), as drive()'s rule for ramming a police car reads it
+   * `speedMs` the car's speed just before the hit (m/s)
    */
   crash?(c: Car, hit: object | null, impactMs: number, at: { x: number; z: number }, speedMs: number): void;
+  /**
+   * the car touches the car `other` (DriveHost.carOfCollider) going faster than RAM_MS, each step it does, crash or not:
+   * drive()'s rule for ramming a police car, which a glancing touch that changes the speed little still breaks
+   */
+  rammed?(c: Car, other: object): void;
+  /**
+   * the hedges, fences and walls round the plots and along the fields a circle at (x, z) of radius r touches, as bits
+   * (1 << BoundaryKind), as drive() asks them: the car keeps boundaryKeep's share of its speed each second through them
+   */
+  boundariesTouching?(x: number, z: number, r: number): number;
+  /** the trees' trunks, which stop the car unless it snaps them (snapTreesAhead, then trunkSnapped); null until made */
+  readonly trunks?: DrivenObstacleDeps['trunks'];
+  /** Skroten's gate, whose leaf stops the car while it is shut */
+  readonly gate?: DrivenObstacleDeps['gate'];
 }
 
 /** What RapierDrive needs of the shared world: its Rapier world, and leaving the driven car to its own body. */
@@ -230,6 +251,7 @@ export class RapierDrive {
   private readonly host: DriveHost;
   private readonly deps: RapierDeps;
   private body: RAPIER.RigidBody | null = null;
+  private chassis: RAPIER.Collider | null = null; // the body's box, kept as it is made: scanTouching asks for its contacts
   private controller: RAPIER.DynamicRayCastVehicleController | null = null;
   private bound: Car | null = null; // the car the body was made for
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
@@ -241,13 +263,16 @@ export class RapierDrive {
   private fresh = true; // placed since remember() last ran: the next remember() starts both poses there
   // drive()'s slide, as it keeps it on the Car: its side (0 when not sliding), its charge, the turbo's time left, the rear's recovery (s)
   private drift = 0;
+  private slideOpened = false; // whether the held slide has opened past DRIFT_CATCH_FROM_RAD: only then can it be caught
   private charge = 0;
   private boost = 0;
   private loose = 0;
   private sinceHit = Number.POSITIVE_INFINITY; // since the last crash (s): the assist fades back in after one
   private brakeSpent = false; // a slide ran out of speed with Space still held: no braking until it is let go
+  private caughtHeld = false; // a slide was caught with Space still held: no new one until it is let go
   private readonly speedAfter = { x: 0, z: 0, yaw: 0 }; // the body's speed along the ground and its turn (rad/s) as step() left it, before the world stepped
   private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
+  private wroteV = Number.NaN; // the speed the read-back last wrote into the car's c.v (m/s): a rule that lowered it since slowed the car
   private drove = false; // step() drove the car in this step, so hold() leaves it be
   private stepped = false; // step() ran since the last read-back: a car not driven that something else moved is let go
   private readonly pull = { ax: 0, az: 0 }; // a line pulling the player's car (m/s², along the ground): Entrahaken's tow
@@ -267,10 +292,21 @@ export class RapierDrive {
   private readonly liftByWheel = [0, 0, 0, 0];
   private readonly lastLiftByWheel = [0, 0, 0, 0]; // the same, a step before: wheelLifts blends the two, as drawnPose does the body
 
+  // the trunks and the gate's leaf round the car, which the shared world doesn't hold: drive() met them through collide
+  private readonly obstacles: DrivenObstacles;
+
+  private readonly footprint: ChassisFootprint = { h: 0, halfW: 0, halfL: 0 }; // footprintOf's, reused every step
+
   constructor(R: Rapier, host: DriveHost, deps: RapierDeps) {
     this.R = R;
     this.host = host;
     this.deps = deps;
+    this.obstacles = new DrivenObstacles(R, host.world, deps);
+  }
+
+  /** A car snapped trunk i: it stops the player's car no more, from this step's world step on. */
+  trunkSnapped(i: number) {
+    this.obstacles.snapped(i);
   }
 
   /**
@@ -304,12 +340,13 @@ export class RapierDrive {
       c.x = this.lastX = t.x;
       c.z = this.lastZ = t.z;
       c.h = h;
+      this.takeSlowdown(c, body);
       const lvNow = body.linvel(_lv);
       c.vh = Math.atan2(lvNow.x, -lvNow.z);
       // the speed along the way it goes, as drive()'s c.v, which the speedometer and the sounds read: in a donut the nose
       // points a radian off it, where the speed along the nose is about half. Negative backing up; only the sign turns
       // over as a spinning car goes past sideways, so the speedometer doesn't drop to nothing there
-      c.v = Math.sign(this.forwardSpeed(c, lvNow)) * Math.hypot(lvNow.x, lvNow.z);
+      c.v = this.wroteV = Math.sign(this.forwardSpeed(c, lvNow)) * Math.hypot(lvNow.x, lvNow.z);
       // the camera turns with the slip (camera-rig.ts): slow, the velocity's direction is noise, and backing up it is half a
       // turn, so neither counts as a slide; and capped as drive() caps it
       c.slip =
@@ -318,6 +355,14 @@ export class RapierDrive {
           : Math.max(-DRIVING.DRIFT_MAX_SLIP, Math.min(DRIVING.DRIFT_MAX_SLIP, wrapAngle(c.h - c.vh)));
       if (c.slip === 0) c.vh = c.h;
       c.wet = this.deps.inWater?.(c.x, c.z) ?? false;
+      // a police car rammed, by the speed just before this step's contacts took any of it, as drive() reads c.v before its
+      // push-out slows it; once a world step, as step()'s own call of this one comes after none. Before the crash, so the star is counted
+      // before anything the crash does
+      if (this.hasSpeedAfter && this.deps.rammed && Math.hypot(this.speedAfter.x, this.speedAfter.z) > RAM_MS) {
+        this.ramming = c;
+        this.tellCarsTouching(this.ramEach); // every car it touches, as drive() checks each
+        this.ramming = null;
+      }
       // a wall, a car or a heavy prop took the body's speed in the world's step: a crash, as drive()'s push-out reads one
       if (this.hasSpeedAfter) {
         // the change at the car's ends, not only its middle: a corner hit sends most of it into a turn, as drive()'s
@@ -329,7 +374,7 @@ export class RapierDrive {
         if (hit > RAPIER_DRIVE.CRASH_DV_MS) {
           this.drift = this.loose = this.boost = 0; // a hit ends the slide, and the turbo with it, as a wall does in drive()
           this.sinceHit = 0;
-          this.deps.crash?.(c, this.carTouching(body), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
+          this.deps.crash?.(c, this.carTouching(), hit, t, Math.hypot(this.speedAfter.x, this.speedAfter.z));
         }
       }
       this.hasSpeedAfter = false;
@@ -340,25 +385,79 @@ export class RapierDrive {
     }
   }
 
-  // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground;
-  // what it touches goes into `touched` meanwhile
-  private carTouching(body: RAPIER.RigidBody): object | null {
-    const world = this.host.world,
-      own = body.collider(0);
-    let hit: object | null = null;
-    this.touchedKinds.length = 0;
-    world.contactPairsWith(own, other => {
-      let touching = false;
-      world.contactPair(own, other, manifold => {
-        if (manifold.numContacts() > 0) touching = true;
-      });
-      if (!touching) return;
-      const kind = this.host.surfaceOfCollider?.(other.handle);
-      if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
-      hit ??= this.host.carOfCollider?.(other.handle) ?? null;
-    });
-    return hit;
+  /**
+   * The game's rules slow a car by writing its c.v, as drive() reads it: a moose hit keeps MOOSE_HIT_KEEP of it, a snapped
+   * tree takes what snapping costs, getting out stops it. Here the body's velocity is the car's speed, and the read-back
+   * would write over the lower c.v, so a speed lowered since the last read-back slows the body by as much, along the
+   * ground and in its turn. The speed the crash check compares with is lowered with it, or the loss would count as a
+   * second crash. A speed raised, or turned round, is left to the body.
+   */
+  private takeSlowdown(c: Car, body: RAPIER.RigidBody) {
+    const was = this.wroteV;
+    if (!(Math.abs(was) > SLOWED_FROM_MS) || c.v === was) return;
+    const keep = c.v / was;
+    if (!(keep >= 0 && keep < 1)) return;
+    const lv = body.linvel(_lv);
+    lv.x *= keep;
+    lv.z *= keep;
+    body.setLinvel(lv, true);
+    const av = body.angvel(_av);
+    av.y *= keep;
+    body.setAngvel(av, true);
+    this.speedAfter.x *= keep;
+    this.speedAfter.z *= keep;
+    this.speedAfter.yaw *= keep;
   }
+
+  // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground,
+  // at a crash: what it touches goes into `touched` meanwhile
+  private carTouching(): object | null {
+    if (!this.chassis) return null;
+    this.shouldRecordTouch = true;
+    this.touchedKinds.length = 0;
+    return this.scanTouching(null);
+  }
+
+  // tells `each` of every car the chassis touches, logging nothing. It runs every world step while the car rams, so its
+  // callbacks are made once, and what they share is in fields
+  private tellCarsTouching(each: (car: object) => void) {
+    this.shouldRecordTouch = false;
+    this.scanTouching(each);
+  }
+
+  private scanTouching(each: ((car: object) => void) | null): object | null {
+    const own = this.chassis;
+    if (!own) return null;
+    this.touchEach = each;
+    this.touchHit = null;
+    this.host.world.contactPairsWith(own, this.touchPair);
+    this.touchEach = null;
+    return this.touchHit;
+  }
+
+  private shouldRecordTouch = false; // scanTouching's own: whether it logs into `touched`
+  private touchEach: ((car: object) => void) | null = null; // and whom it tells of each car
+  private touchHit: object | null = null; // the first car it found
+  private touchingNow = false; // the pair touchPair looks at has a contact
+  private ramming: Car | null = null; // the car ramEach tells `rammed` of, while it runs
+  private readonly ramEach = (other: object) => {
+    if (this.ramming) this.deps.rammed?.(this.ramming, other);
+  };
+  private readonly countContact = (manifold: RAPIER.TempContactManifold) => {
+    if (manifold.numContacts() > 0) this.touchingNow = true;
+  };
+  private readonly touchPair = (other: RAPIER.Collider) => {
+    const own = this.chassis;
+    if (!own) return;
+    this.touchingNow = false;
+    this.host.world.contactPair(own, other, this.countContact);
+    if (!this.touchingNow) return;
+    const kind = this.shouldRecordTouch ? this.host.surfaceOfCollider?.(other.handle) : undefined;
+    if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
+    const car = this.host.carOfCollider?.(other.handle) ?? null;
+    if (car) this.touchEach?.(car);
+    this.touchHit ??= car;
+  };
 
   /** What the chassis touched at its last crash (a car, a prop, the ground, a wall), for the dev log of what it hit. */
   get touched(): readonly SurfaceKind[] {
@@ -391,7 +490,7 @@ export class RapierDrive {
       if (this.controller) this.host.world.removeVehicleController(this.controller);
       this.controller = null;
       this.host.world.removeRigidBody(old);
-      this.body = null;
+      this.body = this.chassis = null;
       this.bound = null;
     }
     if (c !== this.bound || Math.hypot(c.x - this.lastX, c.z - this.lastZ) > MOVED_BY_GAME_M) this.place(c);
@@ -428,16 +527,26 @@ export class RapierDrive {
     if (this.drift) {
       // its speed along the way it goes, as drive()'s: a donut's nose points a radian off it, where the speed along the
       // nose is half
-      const lv = body.linvel(_lv);
-      if (!brake || Math.hypot(lv.x, lv.z) < DRIVING.DRIFT_KEEP_V || c.wet) {
+      const lv = body.linvel(_lv),
+        slideSlip = Math.abs(wrapAngle(c.h - Math.atan2(lv.x, -lv.z)));
+      if (slideSlip > RAPIER_DRIVE.DRIFT_CATCH_FROM_RAD) this.slideOpened = true;
+      // countersteered back to nearly straight, the slide is caught: it ends as letting go of Space ends it. Only once it
+      // has opened, or a slide swung into the other way (Space and right, then left) is caught as it starts
+      const caught =
+        this.slideOpened && steerIn * this.drift < -STEER_FROM && slideSlip < RAPIER_DRIVE.DRIFT_CATCH_SLIP_RAD;
+      if (!brake || caught || Math.hypot(lv.x, lv.z) < DRIVING.DRIFT_KEEP_V || c.wet) {
         const boostS = this.charge > TURBO_AT[1] ? TURBO_S[1] : this.charge > TURBO_AT[0] ? TURBO_S[0] : 0;
-        if (!brake && boostS > 0) this.boost = boostS;
+        if ((!brake || caught) && boostS > 0) this.boost = boostS;
         this.drift = 0;
-        this.loose = DRIVING.RECOVER_S;
+        this.loose = RAPIER_DRIVE.RECOVER_S;
         if (brake) this.brakeSpent = true; // or the car sits still and ignores the throttle
+        if (brake && caught) this.caughtHeld = true;
       }
-    } else if (brake && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > 0.3 && !c.wet) {
+    } else if (brake && !this.caughtHeld && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > STEER_FROM && !c.wet) {
+      // not while Space is still held from a caught slide, which, countersteered, would start one the other way; a slide that
+      // ran out of speed or hit water starts again with Space held, as drive()'s does
       this.drift = Math.sign(steerIn);
+      this.slideOpened = false;
       this.charge = 0;
       // from the turn it has (the body's turn about y is π − h), within what the slide may hold, so a flick's spin
       // carried in doesn't open it past its cap
@@ -457,9 +566,9 @@ export class RapierDrive {
         !this.drift &&
         !c.wet
       ) {
-        this.loose = Math.min(DRIVING.RECOVER_S, this.loose + DRIVING.FLICK_LOOSE);
+        this.loose = Math.min(RAPIER_DRIVE.RECOVER_S, this.loose + RAPIER_DRIVE.FLICK_LOOSE_S);
         const av = body.angvel(_av),
-          spin = RAPIER_DRIVE.FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / DRIVING.RECOVER_S);
+          spin = RAPIER_DRIVE.FLICK_YAW_SHARE * DRIVING.FLICK_SPIN * (this.loose / RAPIER_DRIVE.RECOVER_S);
         _av.y = av.y - d * spin; // the body's turn about y is π − h, so h grows as it falls
         body.setAngvel(_av, true);
       }
@@ -471,7 +580,7 @@ export class RapierDrive {
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
     this.loose = Math.max(0, this.loose - STEP_S);
     this.sinceHit += STEP_S;
-    if (!brake) this.brakeSpent = false;
+    if (!brake) this.brakeSpent = this.caughtHeld = false;
     const braking = brake && !this.drift && !this.brakeSpent; // the brake isn't used while sliding, as in drive()
     // the rear's sideways grip: a share while it slides (the slide's own turn and line are drive()'s, below), coming back
     // over RECOVER_S after, and as the slide left opens past RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
@@ -490,7 +599,7 @@ export class RapierDrive {
       rearGrip = this.drift
         ? low
         : this.loose > 0
-          ? Math.max(held, low + (1 - low) * (1 - this.loose / DRIVING.RECOVER_S) ** 2)
+          ? Math.max(held, low + (1 - low) * (1 - this.loose / RAPIER_DRIVE.RECOVER_S) ** 2)
           : 1;
     // the numbers the registry tunes (sim/rapier-drive-tunables.ts) are set every step, so a change applies at once
     for (let i = 0; i < 4; i++) {
@@ -499,11 +608,12 @@ export class RapierDrive {
       ctl.setWheelSuspensionRelaxation(i, RAPIER_DRIVE.SUSPENSION_DAMPING);
       ctl.setWheelMaxSuspensionForce(i, springCap());
     }
-    const s = -(steer * STEERING.MAX_LOCK_RAD) / (1 + (v / STEERING.LOCK_FADE_MS) ** 2); // the same lock fade as yawRate(): at speed the front wheels turn less
+    const s = -lockAngle(v, steer, RAPIER_DRIVE.LOCK_FADE_MS); // the same lock fade as the assist's yawRate(): at speed the front wheels turn less
     for (const i of FRONT) ctl.setWheelSteering(i, s);
     // the controller is for suspension and wheel ray-casts only (its own friction is off, wheels()); running it first
     // populates wheelSuspensionForce, contact points and normals for this step
     this.host.followDrivenGround?.(c.x, c.z);
+    this.obstacles.follow(c.x, c.z, this.footprintOf(c));
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     this.antiRoll(ctl, body);
     this.followSprings(ctl);
@@ -581,12 +691,27 @@ export class RapierDrive {
       // on the ground only: in the air there is nothing to turn the line on, and a body bent in flight reads as wrong
       if (grounded) this.holdSlide(c, body, steer);
     }
+    this.throughBoundaries(c, body);
     const after = body.linvel(_lv);
     this.speedAfter.x = after.x;
     this.speedAfter.z = after.z;
     this.speedAfter.yaw = body.angvel(_av).y;
     this.hasSpeedAfter = true;
     this.drove = true;
+  }
+
+  // Through a hedge, a fence or a stone wall the car is slowed, never stopped, as drive() slows it: boundaryKeep's share
+  // of its speed along the ground each second, the hardest of what its body touches
+  private throughBoundaries(c: Car, body: RAPIER.RigidBody) {
+    const touching = this.deps.boundariesTouching;
+    if (!touching) return;
+    const keep = boundaryKeep(c, touching);
+    if (keep >= 1) return;
+    const lv = body.linvel(_lv),
+      k = keep ** STEP_S;
+    lv.x *= k;
+    lv.z *= k;
+    body.setLinvel(lv, true);
   }
 
   // The turbo's push this step, along the way the car goes, up to `held`, the speed the car is held to with the turbo:
@@ -607,7 +732,7 @@ export class RapierDrive {
 
   /**
    * Out of a held slide, drive()'s handling over the tyres': the nose's turn is pulled toward the one drive() steers (its
-   * yawRate, held to its latMaxMs2 of sideways pull on dry asphalt, less on looser ground and more on grippier tyres), and a slide past RAPIER_DRIVE.LINE_ASSIST_FROM_RAD has its line turned back toward
+   * yawRate, held to RAPIER_DRIVE.LAT_MAX_MS2 (or its type's latMaxMs2) of sideways pull on dry asphalt, less on looser ground and more on grippier tyres), and a slide past RAPIER_DRIVE.LINE_ASSIST_FROM_RAD has its line turned back toward
    * the nose at drive()'s grip, never more than DRIVING.DRIFT_MAX_SLIP open. Right after a slide or a flick both come back
    * as drive()'s rear grip does, over RECOVER_S, so the slide carries on a while. After a hit both are held off and fade
    * back in over ASSIST_AFTER_CRASH_S, so the hit's spin plays out. Backing up, the tyres alone.
@@ -619,15 +744,24 @@ export class RapierDrive {
     const afterHit = Math.min(1, this.sinceHit / Math.max(STEP_S, RAPIER_DRIVE.ASSIST_AFTER_CRASH_S)),
       eased = afterHit * afterHit * (3 - 2 * afterHit);
     if (eased <= 0) return;
-    const back = this.loose > 0 ? (1 - this.loose / DRIVING.RECOVER_S) ** 2 : 1,
-      asked = limitYawRate(yawRate(fwd, steer, c.T.handling.wheelbaseM), fwd, latMaxMs2(c) * this.groundGrip),
+    const back = this.loose > 0 ? (1 - this.loose / RAPIER_DRIVE.RECOVER_S) ** 2 : 1,
+      asked = limitYawRate(
+        yawRate(fwd, steer, c.T.handling.wheelbaseM, RAPIER_DRIVE.LOCK_FADE_MS),
+        fwd,
+        (c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) * this.groundGrip,
+      ),
       av = body.angvel(_av),
       now = -av.y, // the body's turn about y is π − h, so h grows as it falls
       // right after a slide or a flick, a turn past what the steering asks dies away at drive()'s SPIN_DECAY, so a flick
       // keeps its swing; one the steering asks for comes back with the rear's grip
       spinning = now * asked < 0 || Math.abs(now) > Math.abs(asked),
+      // but a turn the player steers against is being caught: it is pulled to the steering's at the full rate, or a
+      // countersteer straightened the car slower than letting go of the wheel did
+      countering = now * steer < 0 && Math.abs(steer) > STEER_FROM,
       gain = Math.min(1, RAPIER_DRIVE.STEER_ASSIST * STEP_S),
-      k = eased * (this.loose > 0 ? (spinning ? Math.min(gain, DRIVING.SPIN_DECAY * STEP_S) : gain * back) : gain);
+      k =
+        eased *
+        (this.loose > 0 && !countering ? (spinning ? Math.min(gain, DRIVING.SPIN_DECAY * STEP_S) : gain * back) : gain);
     av.y = -(now + (asked - now) * k);
     body.setAngvel(av, true);
     const sp = Math.hypot(lv.x, lv.z),
@@ -638,7 +772,8 @@ export class RapierDrive {
     if (over <= 0) return;
     const grip =
         // drive()'s grip, its gripping part held to the ground's (which has Hagabanan's dirt and the parts in it)
-        DRIVING.DRIFT_GRIP + Math.max(0, DRIVING.GRIP * this.groundGrip - DRIVING.DRIFT_GRIP) * back,
+        RAPIER_DRIVE.DRIFT_LINE_GRIP +
+        Math.max(0, DRIVING.GRIP * this.groundGrip - RAPIER_DRIVE.DRIFT_LINE_GRIP) * back,
       slip1 = Math.sign(slip0) * Math.min(DRIVING.DRIFT_MAX_SLIP, from + over * (1 - Math.min(1, grip * STEP_S))),
       vh1 = vh + (slip0 - slip1);
     let dx = Math.sin(vh1) * sp - lv.x,
@@ -666,8 +801,11 @@ export class RapierDrive {
     if (v < 0.1) return;
     const d = this.drift,
       most = RAPIER_DRIVE.DRIFT_ASSIST_MS2,
-      // drive()'s drift steer: the nose always swings the slide's way; steering tightens or widens it
-      sd = d * (0.6 + 0.4 * steer * d),
+      // drive()'s drift steer, steering into the slide tightens it; steering against it widens it, and past
+      // DRIFT_COUNTER_STEER 1 turns the nose back toward the line, so the slide closes and can be caught
+      into = steer * d,
+      sd = d * (0.6 + (into >= 0 ? 0.4 : RAPIER_DRIVE.DRIFT_COUNTER_STEER * 0.6) * into),
+      // drive()'s lock fade, not RAPIER_DRIVE.LOCK_FADE_MS: DRIFT_YAW and the donut were tuned on it
       want = yawRate(v, sd, c.T.handling.wheelbaseM) * (c.T.drift?.yaw ?? RAPIER_DRIVE.DRIFT_YAW),
       target = Math.sign(want) * Math.min(Math.abs(want), most / v);
     this.yawCmd += (target - this.yawCmd) * Math.min(1, RAPIER_DRIVE.DRIFT_YAW_RESPONSE * STEP_S);
@@ -680,7 +818,7 @@ export class RapierDrive {
       vh = Math.atan2(lv.x, -lv.z),
       slip0 = wrapAngle(h1 - vh),
       cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
-      slip1 = Math.max(-cap, Math.min(cap, slip0 * (1 - Math.min(1, DRIVING.DRIFT_GRIP * STEP_S))));
+      slip1 = Math.max(-cap, Math.min(cap, slip0 * (1 - Math.min(1, RAPIER_DRIVE.DRIFT_LINE_GRIP * STEP_S))));
     if (Math.abs(slip1) >= Math.abs(slip0)) return;
     const vh1 = h1 - slip1;
     let dx = Math.sin(vh1) * v - lv.x,
@@ -711,13 +849,14 @@ export class RapierDrive {
     // does a shove the drive didn't take land later
     this.drift = this.charge = this.boost = this.loose = 0;
     this.sinceHit = Number.POSITIVE_INFINITY;
-    this.brakeSpent = false;
+    this.brakeSpent = this.caughtHeld = false;
     this.shove.x = this.shove.z = 0;
     const ctl = this.controller,
       body = this.body;
     if (!ctl || !body || body.isSleeping()) return;
     for (const i of FRONT) ctl.setWheelSteering(i, 0);
     this.host.followDrivenGround?.(this.lastX, this.lastZ);
+    this.obstacles.follow(this.lastX, this.lastZ, this.bound ? this.footprintOf(this.bound) : undefined);
     ctl.updateVehicle(STEP_S, undefined, CHASSIS_GROUPS);
     this.followSprings(ctl);
     if (this.bound) this.gripsOf(this.bound, 1); // its parts as they are now, a part changed on the lift included
@@ -811,8 +950,6 @@ export class RapierDrive {
   }
 
   /** Whether c's model is drawn from this drive's body: its sway and its wheels are the body's, not drawn ones. */
-  // called from main.ts through liveRapierDrive(), which fallow doesn't follow
-  // fallow-ignore-next-line unused-class-member
   drives(c: Car): boolean {
     return !!this.body && c === this.bound && Math.hypot(c.x - this.lastX, c.z - this.lastZ) <= MOVED_BY_GAME_M;
   }
@@ -958,6 +1095,14 @@ export class RapierDrive {
     if (c === this.bound) this.stepped = true;
   }
 
+  /**
+   * The drive has failed and is dropped: its body and obstacles leave the world, so the car, back on drive(), isn't
+   * met where the body stood. Rapier may throw again here, after the error that dropped it.
+   */
+  drop() {
+    this.release();
+  }
+
   /** The game removed this car: its body leaves the world, so it isn't an invisible obstacle. */
   remove(c: Car) {
     if (c === this.bound) this.release();
@@ -969,8 +1114,10 @@ export class RapierDrive {
     if (this.controller) this.host.world.removeVehicleController(this.controller);
     this.host.world.removeRigidBody(this.body);
     this.controller = null;
-    this.body = null;
+    this.body = this.chassis = null;
     this.bound = null;
+    this.wroteV = Number.NaN;
+    this.obstacles.clear(); // nothing drives into them now; the next car's step brings back what is round it
     this.host.setDynamicDriven(null);
   }
 
@@ -1012,6 +1159,25 @@ export class RapierDrive {
     return this.originAt(t, q, _drawn);
   }
 
+  /**
+   * How the body leans, for the car it was made for, as BodyMotion reports the sway it draws on other cars: `pitch` (rad)
+   * with the nose up, `roll` (rad) with the roof to the car's left, `heave` 0, as the ride height is the springs'. Null when
+   * the body isn't this car's. For the test hook: the Rapier car's mesh leans with its body, so BodyMotion draws none.
+   */
+  tiltOf(c: Car) {
+    if (!this.body || !this.drives(c)) return null;
+    const q = this.body.rotation(),
+      // how high the body's forward (+z), up and left (+x: the model is turned half a turn from the body) point, turned by q
+      forwardY = 2 * (q.y * q.z - q.w * q.x),
+      upY = 1 - 2 * (q.x * q.x + q.z * q.z),
+      leftY = 2 * (q.x * q.y + q.w * q.z);
+    return {
+      pitch: Math.asin(Math.max(-1, Math.min(1, forwardY))),
+      roll: Math.atan2(-leftY, upY), // the roof to the left dips the left axis
+      heave: 0,
+    };
+  }
+
   // the model's origin is where the wheels meet the ground with the springs at their resting length, below the body's
   // centre along the body's own up axis; GROUND_TO_CENTRE_M, the springs at full length, until the car has stood
   private originOf(body: RAPIER.RigidBody) {
@@ -1035,6 +1201,15 @@ export class RapierDrive {
     return out;
   }
 
+  // The chassis's box seen from above (place's cuboid, centred on the body), for the trunks that would join inside it.
+  private footprintOf(c: Car) {
+    const f = this.footprint;
+    f.h = c.h;
+    f.halfW = c.T.widthM / 2;
+    f.halfL = c.T.lengthM / 2;
+    return f;
+  }
+
   // Speed along the car's heading: forward is (sin h, −cos h) in the game's xz.
   private forwardSpeed(c: Car, lv: RAPIER.Vector = (this.body as RAPIER.RigidBody).linvel(_lv)) {
     return lv.x * Math.sin(c.h) - lv.z * Math.cos(c.h);
@@ -1051,7 +1226,8 @@ export class RapierDrive {
       if (this.body) world.removeRigidBody(this.body);
       this.body = world.createRigidBody(this.R.RigidBodyDesc.dynamic().setCanSleep(false));
       this.builtGen = RAPIER_DRIVE.generation;
-      world.createCollider(
+      this.obstacles.clear(); // the trunks the last car had joined come back round this one, none inside its chassis
+      this.chassis = world.createCollider(
         this.R.ColliderDesc.cuboid(c.T.widthM / 2, CHASSIS_HALF_H_M, c.T.lengthM / 2)
           .setTranslation(0, RAPIER_DRIVE.CHASSIS_OFFSET_Y_M, 0)
           .setMassProperties(
@@ -1074,7 +1250,7 @@ export class RapierDrive {
       this.liftByWheel.fill(0);
       this.lastLiftByWheel.fill(0);
       this.sinceHit = Number.POSITIVE_INFINITY; // nor with an old hit's assist held off
-      this.brakeSpent = false;
+      this.brakeSpent = this.caughtHeld = false;
     }
     this.host.followDrivenGround?.(c.x, c.z);
     // set down on the very ground its wheels will stand on, or it starts inside it and is thrown out
@@ -1089,6 +1265,7 @@ export class RapierDrive {
     this.sincePlacedS = 0; // set down with its springs at full length: the ride height follows them while it settles
     this.fresh = true;
     this.hasSpeedAfter = false; // a jump to a new place is no hit
+    this.wroteV = c.v; // its body goes at c.v: nothing has slowed it yet
     this.lastZ = c.z;
   }
 

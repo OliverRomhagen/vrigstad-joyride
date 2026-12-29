@@ -157,7 +157,7 @@ describe('swimming puts the weapon away (#92)', () => {
         get: (t, key) => t[key] ?? anything,
       }),
       gunLook,
-      get swimming() {
+      get handsBusy() {
         return afloat.swimming;
       },
       view: { camYaw: 0, camPitch: 0 },
@@ -191,5 +191,51 @@ describe('swimming puts the weapon away (#92)', () => {
     pullTrigger();
     frames();
     expect(p.state.fired).toBe(1);
+  });
+});
+
+describe('both hands on a ladder (#2603)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('starts no swing on a press, and swings again once off it', () => {
+    const press = vi.fn(() => false);
+    let pullTrigger = () => {};
+    const ladder = { on: true };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      melee: { press },
+      get handsBusy() {
+        return ladder.on;
+      },
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: false },
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+    });
+    const frames = () => {
+      for (let i = 0; i < 3; i++) p.update(1 / 60);
+    };
+    frames();
+    pullTrigger();
+    expect(press).not.toHaveBeenCalled();
+
+    ladder.on = false;
+    frames();
+    pullTrigger();
+    expect(press).toHaveBeenCalledTimes(1);
   });
 });

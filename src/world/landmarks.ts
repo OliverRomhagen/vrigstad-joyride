@@ -2,13 +2,15 @@
 // sawmill, the school, the industrial estate, the health centre, the sports hall, the pizzeria, the care home, the
 // antique shop, the works on Stockarydsvägen and the clubhouse at Tallåsen. OSM gives each one outline and a guessed height; here each is split into the masses it is built of, with their
 // own eaves and roofs. Pure: no three.js. src/game/render/landmarks.ts draws them, on these masses.
+import type { StandingSolid } from './buildings';
 import { withChurchyard } from './churchyard';
 import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './data';
 import { HALO_DROP_M } from './furniture/definitions';
 import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
-import { pointInPolygon } from './polygon';
+import { inFrame, pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
+import { BIN, PICNIC_TABLES } from './slattsjon';
 import { withTorgetGround } from './torget-ground';
 
 export const RoofKind = {
@@ -1259,6 +1261,28 @@ export const MISSIONSKYRKAN = landmark({
   signs: [],
 });
 
+// ---------- by Slättsjön (#2602): OSM's outline, the walls and roofs off Lantmäteriet's orthophoto ----------
+/**
+ * The red shed between Slättsjövägen and the bathing place's grass, OSM way 57935194: two low falu-red wooden sheds end
+ * to end under grey roofs, as the photo has them, on OSM's outline. A door each towards the grass (a guess: the photo
+ * shows only the roofs). Nothing inside yet; #2605's ice-cream kiosk may open a hatch in it.
+ */
+const SLATTSJON_FRAME = { x: -624.2, z: -906.7, angle: 1.0249 };
+/** The bathing place's picnic tables and its bin, in the shed's frame, which draws them (src/world/slattsjon.ts has where they stand). */
+export const SLATTSJON_TABLES = PICNIC_TABLES.map(t => inFrame(SLATTSJON_FRAME, t.x, t.z));
+export const SLATTSJON_BIN = inFrame(SLATTSJON_FRAME, BIN.x, BIN.z);
+export const SLATTSJON_SHED = landmark({
+  at: [{ x: -617.55, z: -900.28 }],
+  ...SLATTSJON_FRAME,
+  main: 'south',
+  noPlot: true,
+  masses: {
+    north: box(0, 8.9, -4.67, 0, 2.4, GABLE, 0.9),
+    south: box(8.9, 17.9, -4.67, 0, 2.4, GABLE, 0.9),
+  },
+  solids: [...SLATTSJON_TABLES.map(t => ({ ...t, r: 1.2 })), { ...SLATTSJON_BIN, r: 0.3 }].map(round),
+});
+
 export const LANDMARKS: readonly Landmark[] = [
   CHURCH,
   INN,
@@ -1294,6 +1318,7 @@ export const LANDMARKS: readonly Landmark[] = [
   CLUB_CABIN,
   PINGSTKYRKAN,
   MISSIONSKYRKAN,
+  SLATTSJON_SHED,
 ];
 
 /** The world point at (u, v) in a landmark's frame, or any other frame with an origin and an angle. */
@@ -1490,8 +1515,16 @@ export function withoutBareLandmarks<F extends { outline: readonly number[] }>(
 const inWorld = (l: Landmark, p: readonly number[]) =>
   p.flatMap((u, k) => (k % 2 ? [] : Object.values(landmarkPoint(l, u, p[k + 1]))));
 
-/** The outlines of the things beside the landmarks that stop you, for BuildingIndex.addSolid. */
-export const landmarkSolids = () => LANDMARKS.flatMap(l => (l.solids ?? []).map(p => inWorld(l, p)));
+/**
+ * How tall the things beside the landmarks stand in the physics world (m): the café chairs' backs reach 1.08 m, the
+ * lowest that fills its outline, and the car's body, from about 0.43 m up, can't ride over it as it could a lower box.
+ * The taller ones (the tank, the silo, the stacks) stop a car as well at this height.
+ */
+const LANDMARK_SOLID_M = 1.1;
+
+/** The things beside the landmarks that stop you. */
+export const landmarkSolids = (): StandingSolid[] =>
+  LANDMARKS.flatMap(l => (l.solids ?? []).map(p => ({ p: inWorld(l, p), heightM: LANDMARK_SOLID_M })));
 
 /** The landmarks' ways in, for industrialFences. */
 export const landmarkWaysIn = () =>
