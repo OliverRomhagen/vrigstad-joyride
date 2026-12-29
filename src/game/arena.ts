@@ -241,6 +241,10 @@ const RUSH_LOST_S = 0.6;
 const RUSH_BEARING_RAD = (25 * Math.PI) / 180;
 /** his way to you is planned again only once you have moved this far from where it was planned to (m): the planner is shared */
 const RUSH_REPLAN_M = 1.5;
+/** the share of RUSH_STOP_M short of you he runs to, so he arrives inside the distance he stops at, not at its edge */
+const RUSH_STOP_SHARE = 0.8;
+/** how a rusher walks his way: at a run, planned again past RUSH_REPLAN_M, and making for you even where you stand */
+const RUSH_WALK = { tolM: RUSH_REPLAN_M, speedMs: RUSH_RUN_MS, isChase: true } as const;
 /** a stage's parts as the arena builds them up from spawns, to change */
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 /** the word that ends the arena, `arena off`, and the one that starts a challenge round, `arena challenge` */
@@ -1146,7 +1150,7 @@ export class Arena {
               "back, truer the higher it is (left out, he doesn't shoot); aggression, from 0 to 1, how quick and how often " +
               '(his accuracy when left out: the two as one battle level). weapon is the gun he holds, which sets how fast, ' +
               `how often and how many he fires (the pickadoll when left out; given, he shoots, at ${BOT_ARMED_ACCURACY} with no accuracy). ` +
-              "east and south are metres from the arena's middle " +
+              "east and south are metres from the middle of the grounds in use (the arena's, or the training room's on a track) " +
               `where he stands; left out, he takes his place in rows of four across from you. role is how he fights (${Object.values(BotRole).join(' or ')}; ` +
               'a holder when left out), section the track section whose stripe wakes him (awake from the start when left out ' +
               `or off a track), and sight how far he sees you, in metres (${BOT_SIGHT_M} when left out). ` +
@@ -1749,7 +1753,8 @@ export class Arena {
     return command({
       help,
       details:
-        "east and south are metres from the arena's middle, where the first Halmgubbe stands, and turn is degrees: 0 " +
+        "east and south are metres from the middle of the grounds in use (the arena's, where the first Halmgubbe stands, or " +
+        "the training room's on a track), and turn is degrees: 0 " +
         `runs east to west, across your line of fire from the start. Left out, it stands ${OBSTACLE_AHEAD_M} m ahead of you, ` +
         `across your view. Up to ${MAX_OBSTACLES} at once, ${MAX_TRACK_OBSTACLES} on a track.`,
       examples: [`spawn ${kind}`, `spawn ${kind} 0 -4`, `spawn ${kind} -6 4 90`],
@@ -2316,7 +2321,7 @@ export class Arena {
       if (b.sees) {
         // a spot short of you on his side, turned off the straight line by his own side, so two don't make for one
         const away = Math.atan2(n.x - gx, n.z - gz) + b.side * RUSH_BEARING_RAD,
-          stopM = RUSH_STOP_M * 0.8;
+          stopM = RUSH_STOP_M * RUSH_STOP_SHARE;
         gx += Math.sin(away) * stopM;
         gz += Math.cos(away) * stopM;
         if (this.nav.snapFree(gx, gz, _snap)) {
@@ -2324,7 +2329,7 @@ export class Arena {
           gz = _snap.z;
         }
       }
-      const way = this.walkBack(b, gx, gz, dt, { tolM: RUSH_REPLAN_M, speedMs: RUSH_RUN_MS, isChase: true });
+      const way = this.walkBack(b, gx, gz, dt, RUSH_WALK);
       if (way !== null) want = way;
       // at the end of his way with you in sight and near, as when you stepped back while he came: he stands and shoots
       else if (b.sees && d <= RUSH_RECHASE_M) {
@@ -2364,7 +2369,7 @@ export class Arena {
     gx: number,
     gz: number,
     dt: number,
-    o: { tolM: number; speedMs: number; isChase: boolean } | null = null,
+    o: Readonly<{ tolM: number; speedMs: number; isChase: boolean }> | null = null,
   ): number | null {
     const { n } = b,
       { player } = this.g;
