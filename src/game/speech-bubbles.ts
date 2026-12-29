@@ -8,6 +8,9 @@ import type { Saying, Speaker, Speech } from './sim/speech';
 
 /** at most this many bubbles show at once, the nearest to the camera, so a busy Torget doesn't fill the screen */
 const BUBBLES_MAX = 3;
+/** a window this narrow or this low (px) is a phone's: larger text there shows fewer bubbles, so they don't cover it */
+const SMALL_W_PX = 480;
+const SMALL_H_PX = 420;
 /** a speaker farther than this from the camera shows no bubble (m): too small to read, and seldom the one you talk to */
 const BUBBLE_FAR_M = 35;
 /** the bubble's tail points at this height over the speaker's ground (m): over a person's head, scaled with them */
@@ -42,6 +45,8 @@ export interface SpeechBubblesDeps {
   groundAt(x: number, z: number): number;
   /** where a speaker is now, or null when they are gone */
   find(speaker: Speaker): SpeakerSpot | null;
+  /** the Text size setting (× the bubble's own size, 1 to 2): fewer bubbles fit on a phone as it grows */
+  textScale?(): number;
 }
 
 interface Bubble {
@@ -72,6 +77,8 @@ export class SpeechBubbles {
   /** the stage's size (px), read when it resizes rather than every frame, which would force a layout */
   private w: number;
   private h: number;
+  /** how many bubbles may show now: fewer on a phone with larger text */
+  private shownMax = BUBBLES_MAX;
 
   constructor(g: SpeechBubblesDeps) {
     this.g = g;
@@ -109,13 +116,29 @@ export class SpeechBubbles {
   private measure = () => {
     this.w = this.g.stage.clientWidth;
     this.h = this.g.stage.clientHeight;
-    for (const b of this.bubbles) if (b.showing) this.size(b); // its max-width follows the window
+    this.remeasure();
   };
+
+  /** The text's size has changed, or the window's: each bubble shown is measured again, as its place depends on it. */
+  remeasure() {
+    for (const b of this.bubbles) if (b.showing) this.size(b);
+    const scale = this.g.textScale?.() ?? 1;
+    // on a phone, 3 up to 125 %, 2 at 150 %, then only the nearest; a phone held sideways gets 1 from 150 %
+    this.shownMax =
+      this.h <= SMALL_H_PX && scale >= 1.5
+        ? 1
+        : this.w > SMALL_W_PX || scale <= 1.25
+          ? BUBBLES_MAX
+          : scale <= 1.5
+            ? 2
+            : 1;
+  }
 
   /** Once a frame, after the camera has moved (the loop's overlay updates). */
   update() {
     const { camera, speech, groundAt, find } = this.g,
-      picked = this.picked;
+      picked = this.picked,
+      max = this.shownMax;
     if (!speech.now.length && !this.anyShown()) return;
     camera.getWorldPosition(_cam);
     let n = 0;
@@ -130,9 +153,9 @@ export class SpeechBubbles {
       if (d > BUBBLE_FAR_M) continue;
       _at.project(camera);
       if (_at.z >= 1 || Math.abs(_at.x) > edge || Math.abs(_at.y) > edge) continue; // behind the camera or off the screen
-      // keep the nearest BUBBLES_MAX, in order: an insertion into a list this short
-      let i = Math.min(n, BUBBLES_MAX - 1);
-      if (n === BUBBLES_MAX && d >= picked[i]!.d) continue;
+      // keep the nearest `max`, in order: an insertion into a list this short
+      let i = Math.min(n, max - 1);
+      if (n === max && d >= picked[i]!.d) continue;
       while (i > 0 && picked[i - 1]!.d > d) {
         const from = picked[i - 1]!,
           to = picked[i]!;
@@ -147,7 +170,7 @@ export class SpeechBubbles {
       p.x = ((_at.x + 1) / 2) * this.w;
       p.y = ((1 - _at.y) / 2) * this.h;
       p.d = d;
-      if (n < BUBBLES_MAX) n++;
+      if (n < max) n++;
     }
     // a bubble keeps the saying it shows while it is picked, so a line doesn't jump from one bubble to another as speakers
     // swap places: the ones no longer picked go first, then each picked saying finds its bubble, or a free one
@@ -241,10 +264,22 @@ export class SpeechBubbles {
     for (const a of b.el.getAnimations?.() ?? []) a.currentTime = 0;
   }
 
-  // one layout per new line, not per frame; scale doesn't change offsetWidth, so the spring doesn't skew it
+  // one layout per new line or resize, not per frame; scale doesn't change offsetWidth, so the spring doesn't skew it.
+  // A box whose text wraps keeps its widest allowed width, however short the lines it wraps to: the bubble is set to
+  // its widest line instead, so it fits round the text
   private size(b: Bubble) {
-    b.w = b.el.offsetWidth;
-    b.h = b.el.offsetHeight;
+    const el = b.el;
+    el.style.width = '';
+    const range = el.ownerDocument.createRange();
+    range.selectNodeContents(el);
+    // the lines are measured as drawn, so mid-spring they are scaled: undo it by how much the box is
+    const drawn = el.getBoundingClientRect().width,
+      scale = el.offsetWidth > 0 && drawn > 0 ? drawn / el.offsetWidth : 1;
+    let line = 0;
+    for (const r of range.getClientRects()) line = Math.max(line, r.width / scale);
+    if (line > 0) el.style.width = `${Math.ceil(line) + 1}px`; // a pixel over, so rounding can't wrap a word anew
+    b.w = el.offsetWidth;
+    b.h = el.offsetHeight;
   }
 
   private hide(b: Bubble) {

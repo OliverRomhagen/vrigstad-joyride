@@ -93,15 +93,19 @@ body { isolation: isolate; }
 .witness-ring svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .witness-ring.on { opacity: .9; }
 @media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }
-/* what people say (src/game/speech-bubbles.ts, #213): cream paper over the speaker's head, its tail pointing down at them, as
-   Plåt-Pelle's in the wiki's garage. The script places it over the speaker, inside the window, by `translate`, and moves its tail (--tail-dx) to still point at them */
+/* what people say (src/game/speech-bubbles.ts, #213): oat paper over the speaker's head, its tail pointing down at them, as
+   Plåt-Pelle's in the wiki's garage. The HUD's plates turned inside out: their cream for paper, a step darker than white so
+   it sits in the picture, and their near-black for ink. The script places it over the speaker, inside the window, by
+   `translate`, sets its width to its widest line, and moves its tail (--tail-dx) to still point at them. Its size follows
+   the Accessibility settings' Text size (--text-scale, 1 to 2); padding in em, so the paper grows with the text */
 #speech-bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.speech-bubble { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: min(240px, 62vw); padding: 7px 11px 6px;
-  transform-origin: calc(50% + var(--tail-dx, 0px)) calc(100% + 10px); background: #fffaf0; color: #1c1f1d; border: 1.5px solid #1c1f1d;
-  border-radius: 12px; font-size: 13px; line-height: 1.3; text-wrap: balance; box-shadow: 0 2px 0 #0003; opacity: 0; visibility: hidden; }
-.speech-bubble::after { content: ""; position: absolute; left: calc(50% - 6px + var(--tail-dx, 0px)); top: calc(100% - 5.5px); width: 10px; height: 10px; background: #fffaf0;
-  border-right: 1.5px solid #1c1f1d; border-bottom: 1.5px solid #1c1f1d; border-bottom-right-radius: 2px; rotate: 45deg; }
-.speech-bubble.on { opacity: .96; visibility: visible; }
+.speech-bubble { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: min(20em, 86vw); padding: .47em .8em;
+  transform-origin: calc(50% + var(--tail-dx, 0px)) calc(100% + 10px); background: #ebe4d3; color: #161c1a; border: 1.5px solid #161c1a;
+  border-radius: 10px; font: 500 calc(15px * var(--text-scale, 1)) / 1.3 var(--body); text-wrap: balance;
+  box-shadow: 0 2px 0 rgba(16, 22, 20, .28); opacity: 0; visibility: hidden; }
+.speech-bubble::after { content: ""; position: absolute; left: calc(50% - 6px + var(--tail-dx, 0px)); top: calc(100% - 5.5px); width: 10px; height: 10px; background: #ebe4d3;
+  border-right: 1.5px solid #161c1a; border-bottom: 1.5px solid #161c1a; border-bottom-right-radius: 2px; rotate: 45deg; }
+.speech-bubble.on { opacity: .92; visibility: visible; }   /* a hint of the world through it: the ink keeps over 11:1 on dark ground and on sky */
 .speech-bubble.going { opacity: 0; }
 /* in with a little spring from its tail; out quicker and plainer than it came, a fade and a slight blur */
 @media (prefers-reduced-motion: no-preference) {

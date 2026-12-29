@@ -1555,7 +1555,10 @@ loop.addStepStart(at => net?.stepCars(at));   // the cars the others drive move 
 loop.addStepUpdate(dt => { const you = game.inCar && game.pcar ? game.pcar : player; youHeard.x = you.x; youHeard.z = you.z; youHeard.onFoot = game.started && !game.inCar && !places.inside; youHeard.speed = player.speed; youHeard.honking = game.inCar && hornSound.isBlown; raiseYourNoises(noises, youHeard); noises.step(dt); });   // running and your horn; your shots, crashes and a lamp shot out are raised where they happen
 loop.addStepUpdate(() => { const c = game.inCar && game.pcar ? game.pcar : player; if (game.started && waypoint.arrive(c.x, c.z)) toast('You have arrived.', 2.5); });   // reaching the waypoint clears it (#1236)
 loop.addStepUpdate(dt => speech.step(dt), PerfSection.PEOPLE);   // a line said for its time is over
-const speechBubbles = new SpeechBubbles({ speech, camera, stage: $('stage'), groundAt, find: sp => crowd.byId(sp.id) });   // what people say, over their heads (#213); every speaker is someone in the crowd so far
+const textScale = () => settings.get(SETTINGS.TEXT_SIZE);
+const speechBubbles = new SpeechBubbles({ speech, camera, stage: $('stage'), groundAt, find: sp => crowd.byId(sp.id), textScale });   // what people say, over their heads (#213); every speaker is someone in the crowd so far
+const scaleText = () => { document.documentElement.style.setProperty('--text-scale', String(textScale())); speechBubbles.remeasure(); };   // the Accessibility settings' Text size: on the page's root, so the rest of the HUD can follow it (#343)
+scaleText(); settings.watch(SETTINGS.TEXT_SIZE, scaleText);
 loop.addOverlayUpdate(() => speechBubbles.update());
 // a newer deploy took away a file the page asked for, and the page is about to reload (site/src/routes/(play)/+layout.svelte): with a run on, a toast says so first (#2350)
 const RELOAD_NOTICE_S = 5;
