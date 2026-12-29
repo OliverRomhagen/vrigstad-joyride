@@ -471,8 +471,8 @@ export interface PickadollDeps {
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
   shotCar?(car: RenderedCar): void;
   /**
-   * fighting up close (lab melee, #2185), handed the trigger and the aim while no weapon is out: on Hands they shove and
-   * kick, with the shovel in your hands the trigger swings it. Null with the lab off, when they do nothing there
+   * fighting up close (#2185), handed the trigger and the aim while no weapon is out: on Hands they shove and kick,
+   * with the shovel in your hands the trigger swings it. Left out, they do nothing there
    */
   readonly melee?: Pick<Melee, 'press'> | null;
 }
@@ -712,7 +712,7 @@ export class Pickadoll {
     // The controls, through the game's input: the left mouse button or X fires, the right one aims while held, C keeps
     // aiming on, Q changes the weapon (Hands among them), G its ammo, and H on foot puts away what you hold or takes out
     // what you put away last, a weapon or not (main.ts). A press of the trigger is kept a moment (pulledS); on Hands it
-    // does nothing, but with lab melee it shoves and the aim kicks, and with the shovel in your hands the trigger swings it
+    // shoves and the aim kicks, and with the shovel in your hands the trigger swings it
     this.trigger = g.input.addControl({
       codes: [LAB_KEYS.FIRE.code],
       mouseButton: MouseButton.LEFT,
@@ -1140,7 +1140,7 @@ export class Pickadoll {
     this.pickWeapon(weapon);
   }
 
-  // a press of the trigger or the aim while no weapon is out, handed to melee (lab melee) when you can move
+  // a press of the trigger or the aim while no weapon is out, handed to melee when you can move
   private swing(button: MeleeButton) {
     if (!this.canSwing || !this.g.melee?.press(button)) return false;
     this.g.player.emote = null; // as a shot ends one
@@ -1152,7 +1152,7 @@ export class Pickadoll {
     return !!this.g.melee && this.holstered && this.ready && !this.g.game.inCar && !this.wheel.open;
   }
 
-  // C and the Aim button: aiming with a weapon out, a kick on Hands with lab melee; in a car the aim command still says
+  // C and the Aim button: aiming with a weapon out, a kick on Hands; in a car the aim command still says
   // why there's nothing to aim with
   private aimOrKick() {
     if (this.canSwing) this.swing(MeleeButton.KICK);
@@ -1160,7 +1160,7 @@ export class Pickadoll {
   }
 
   private drawHud() {
-    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so those two show,
+    // nothing to take out, no weapon plates; Fire and Aim on Hands shove and kick, so those two show,
     // on foot only: a swing never runs from a car
     this.inCarSeen = this.g.game.inCar;
     const isShown = this.ownsWeapon,
