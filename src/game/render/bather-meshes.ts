@@ -4,8 +4,7 @@
 // which pedestrian-meshes.ts draws them with. Reads the crowd; never writes it.
 import * as THREE from 'three';
 import { BATHER_SPOTS, BATHERS_MAX, BatherKind } from '#game/bathers';
-import type { Npc } from '#game/pedestrians';
-import { witnessing } from '#game/sim/witness-modes';
+import { calm, type Npc } from '#game/pedestrians';
 import { ColourCache, col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
 import type { BathingPoses, LyingPose, NpcPose } from './pedestrian-meshes';
@@ -184,7 +183,7 @@ export class BatherMeshes implements BathingPoses {
 
   /** Whether n is calm at a spot of this kind: not knocked over, angry, on their way back to it or busy with a crime. */
   private atRest(n: Npc, kind: BatherKind) {
-    if (!n.bathe || n.down || n.mad > 0 || n.lost || (n.dodge && n.dodge.s > 0) || witnessing(n.witness)) return false;
+    if (!n.bathe || !calm(n) || n.lost) return false;
     const s = BATHER_SPOTS[n.bathe.spot];
     return s.kind === kind && Math.hypot(n.x - s.x, n.z - s.z) < AT_SPOT_M;
   }

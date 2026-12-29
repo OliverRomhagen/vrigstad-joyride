@@ -249,6 +249,11 @@ export interface CrowdDeps {
   shove(dx: number, dz: number, hp: number): boolean;
 }
 
+/** Whether n is calm: on their feet, not angry, not jumping from a car and not busy with a crime they saw. */
+export function calm(n: Npc): boolean {
+  return !n.down && n.mad <= 0 && !(n.dodge && n.dodge.s > 0) && !witnessing(n.witness);
+}
+
 /** The pedestrians around the player: a crowd as busy as the area, walking the streets and paths. */
 export class Crowd {
   /** the live pedestrians, in spawn order */
@@ -461,7 +466,7 @@ export class Crowd {
       // turning back on the way down to the water
       for (let spot = BATHER_SPOTS.length - 1; spot >= 0; spot--) {
         const n = this.batherAt(spot);
-        if (!n || n.down || n.mad > 0 || (n.dodge && n.dodge.s > 0) || witnessing(n.witness)) continue;
+        if (!n || !calm(n)) continue;
         if (Math.hypot(n.x - T.x, n.z - T.z) > THIN_MIN_M) this.remove(npcs.indexOf(n));
         else this.sendHome(n);
         have--;
@@ -561,7 +566,7 @@ export class Crowd {
 
   /** Whether n can be talked to: calm and on their feet, not chasing you, jumping from a car or busy with a crime they saw. */
   canTalk(n: Npc): boolean {
-    return !n.down && !n.fighter && n.mad <= 0 && !n.lost && !(n.dodge && n.dodge.s > 0) && !witnessing(n.witness);
+    return !n.fighter && calm(n) && !n.lost;
   }
 
   /** The nearest person within TALK_REACH_M of (x, z) who can be talked to, or null. */
@@ -905,17 +910,7 @@ export class Crowd {
       bx = 0,
       bz = 0;
     for (const m of this.npcs) {
-      if (
-        m === n ||
-        m.chatId !== undefined ||
-        m.down ||
-        m.mad > 0 ||
-        m.lost ||
-        (m.dodge && m.dodge.s > 0) ||
-        witnessing(m.witness) ||
-        m.idle < CHAT_MIN_S
-      )
-        continue;
+      if (m === n || m.chatId !== undefined || !calm(m) || m.lost || m.idle < CHAT_MIN_S) continue;
       // where m stands once settled: one who stopped a moment ago still trails it
       const at = this.placeOf(m),
         d = Math.hypot(at.x - x, at.z - z);
