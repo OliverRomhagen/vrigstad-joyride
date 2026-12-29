@@ -1466,6 +1466,29 @@ describe('a car at a jetty (#2602)', () => {
     expect(log.crashes).toHaveLength(0);
   });
 
+  it.each([
+    ['along it', 3, -0.15],
+    ['at 45°', 5, -Math.PI / 4],
+  ])("keeps its corners out from under the deck's side when driven into it %s", (_, x0, h) => {
+    const { cars } = atJetty(true);
+    const c = car('volvo', x0, -8, h, CarMode.PLAYER); // in the lake east of the deck, nose north-west at it
+    c.v = 2.5;
+    let nearest = Infinity; // the westmost any corner got
+    for (let t = 0; t < 4; t += DT) {
+      cars.drive(c, 1, 0, false, DT, true);
+      for (const end of [-1, 1])
+        for (const side of [-1, 1]) {
+          const along = (end * c.T.lengthM) / 2,
+            out = (side * c.T.widthM) / 2,
+            x = c.x + Math.sin(c.h) * along + Math.cos(c.h) * out,
+            z = c.z - Math.cos(c.h) * along + Math.sin(c.h) * out;
+          expect(decks.onDeck(x, z)).toBe(false);
+          nearest = Math.min(nearest, x);
+        }
+    }
+    expect(nearest).toBeLessThan(1.6); // it did reach the side
+  });
+
   it('drives onto the deck from the shore', () => {
     const { cars } = atJetty(true);
     const c = car('volvo', 0, 6, 0, CarMode.PLAYER); // on the shore south of the deck, nose north along it
