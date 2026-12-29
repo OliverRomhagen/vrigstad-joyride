@@ -251,7 +251,7 @@ import { registerSenseCommands, SenseDebug } from './sense-debug';
 import { SenseDebugView } from './render/sense-debug-view';
 import { raggarOf } from './sim/raggar';
 import type { DonutLab } from './donut-lab';
-import { DONUT_LOAN_M, DONUT_LOT_ID, DONUT_START } from './sim/donuts';
+import { DONUT_LOT_ID, DONUT_START, loanOver } from './sim/donuts';
 import { Ragdolls } from './ragdolls';
 import type { Melee } from './melee';
 import { throwDriver } from './thrown-driver';
@@ -1211,7 +1211,7 @@ function ringbananSpot() { const p = rc?.plane, r0 = rings?.course.rings[0]; if 
   return { x: p.x + Math.sin(p.h) * side * RINGBANAN_BESIDE_M, z: p.z - Math.cos(p.h) * side * RINGBANAN_BESIDE_M, h, name: "the RC plane's stand, facing the ring course" }; }
 // the car you last got out of, else a raggarbil from the `car` command, set on the car park's start
 // lab donuts: the loan ends once you walk away from the car, so it isn't a free car
-function returnDonutLoan() { if (game.inCar) return; const c = cars.find(o => o.lent); if (!c || Math.hypot(player.x - c.x, player.z - c.z) < DONUT_LOAN_M) return; if (game.lastCar === c) game.lastCar = null; colony.hopOffCar(meshed(c)); removeCar(c); toast('”Tack för lånet. Den tar ja tebax.”', 3); }
+function returnDonutLoan() { let i = 0; while (i < cars.length && !cars[i].lent) i++; const c = cars[i]; if (!c || !loanOver(game.inCar, player.x - c.x, player.z - c.z)) return; if (game.lastCar === c) game.lastCar = null; colony.hopOffCar(meshed(c)); removeCar(c); toast('”Tack för lånet. Den tar ja tebax.”', 3); }
 function bringDonutCar() { let c = game.lastCar && cars.find(o => o === game.lastCar && !wrecked(o) && topSpeedOf(o) * o.T.off > DRIVING.DRIFT_MIN_V);   // a stock EPA can't drift out there
   if (!c) { if (commands.execute('car impala1970', 'input').ok) c = cars.at(-1); if (c) c.lent = true; }
   if (!c) return;

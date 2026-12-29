@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { PARK_HALF_LENGTH_M } from '#game/cars';
 import {
   DONUT,
+  DONUT_LOAN_M,
   DONUT_LOT_ID,
   DONUT_LOT_MARGIN_M,
   DONUT_RAGGARE,
   DonutEnd,
+  loanOver,
   newDonutRun,
   onDonutLot,
   stepDonuts,
@@ -107,4 +109,10 @@ it('stands the raggare clear of where you drift', () => {
     const j = (i + 2) % lot.length;
     expect(segmentDistance(x, z, lot[i]!, lot[i + 1]!, lot[j]!, lot[j + 1]!)).toBeGreaterThan(carReach);
   }
+});
+
+it('takes the lent car back once you are out of it and far enough away', () => {
+  expect(loanOver(false, DONUT_LOAN_M, 0)).toBe(true);
+  expect(loanOver(false, 0, DONUT_LOAN_M - 0.1)).toBe(false);
+  expect(loanOver(true, DONUT_LOAN_M * 2, 0)).toBe(false);
 });
