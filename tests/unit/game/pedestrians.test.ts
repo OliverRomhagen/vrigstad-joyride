@@ -6,6 +6,7 @@ import {
   type CrowdCar,
   type CrowdDeps,
   DARK_WALK_ON_S,
+  type Dodge,
   MAD_GIVE_UP_M,
   MAD_S,
   MAD_SHOUT_GAP_S,
@@ -27,6 +28,7 @@ import {
 import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
+import { newWitness, type Witness, WitnessMode } from '#game/sim/witness-modes';
 import type { BuildingIndex } from '#world/buildings';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
@@ -913,8 +915,10 @@ describe('talking to pedestrians (#718)', () => {
     expect(CHAT_LINES).toContain(w.c.talkTo(w.n));
   });
 
-  it('is not for someone knocked over, angry or running back to their path', () => {
-    for (const busy of [{ down: true }, { mad: MAD_S }, { lost: 2 }]) {
+  it('is not for someone knocked over, angry, running back to their path, dodging a car or witnessing', () => {
+    const dodging: Dodge = { s: 0.5, dashS: 0.3, vx: 4, vz: 0 },
+      onThePhone: Witness = { ...newWitness(), mode: WitnessMode.CALLING };
+    for (const busy of [{ down: true }, { mad: MAD_S }, { lost: 2 }, { dodge: dodging }, { witness: onThePhone }]) {
       const w = beside();
       Object.assign(w.n, busy);
       expect(w.c.nearestToTalk(w.player.x, w.player.z)).toBeNull();

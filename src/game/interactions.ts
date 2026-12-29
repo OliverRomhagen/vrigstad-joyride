@@ -55,7 +55,8 @@ export const INTERACTION_RANK = {
   /** a car in reach on foot: getting in, taking it, or asking its price on Skroten's lot */
   CAR: 1700,
   /** someone in the street in reach on foot (#718): E talks to them. After the car, so a person walking past a car you
-   * stand at doesn't take E from it */
+   * stand at doesn't take E from it; before the RC helicopter from range, which is offered anywhere within its signal's
+   * reach, so while it hovers in range Talk would otherwise never be offered */
   PERSON: 1750,
   /** no car near: the RC helicopter taken back from range (lab rc) */
   REMOTE_RANGE: 1800,
