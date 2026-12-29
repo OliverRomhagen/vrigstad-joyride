@@ -5,7 +5,8 @@ import { StepSound } from '#game/audio/step-sound';
 import type { InputShares } from '#game/audio/voice';
 import { hop, type PlayerState, standAt } from '#game/player';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { SOUND } from '#game/sim/sounds/library';
+import { SOUND, STEP_SOUND } from '#game/sim/sounds/library';
+import { StepGround } from '#game/sim/sounds/steps';
 import { Surface } from '#world/data';
 
 const DT = 1 / 60;
@@ -24,13 +25,15 @@ function stubPlayer() {
 
 function stepsOf() {
   const player = stubPlayer();
-  const ground = { surface: Surface.ASPHALT as Surface, wet: false };
+  // deep: water you would swim in, there
+  const ground = { surface: Surface.ASPHALT as Surface, wet: false, deep: false };
   // ground that rises to the east, so a height says where it was asked for
   const steps = new StepSound(
     player,
     x => x / 10,
     () => ground.surface,
     () => ground.wet,
+    () => ground.deep,
   );
   return { player, ground, steps };
 }
@@ -44,6 +47,7 @@ const you = (
     landedMs: number;
     speed: number;
     phase: number;
+    swimming: boolean;
   }> = {},
 ) => ({
   x: 20,
@@ -186,6 +190,7 @@ describe('StepSound', () => {
       () => 0,
       () => Surface.ASPHALT,
       x => x > 25,
+      () => false,
     );
     // wading out at full wading pace: the footfall that lands on the shore is still a full wade
     steps.update(you({ x: 25.5, speed: 1.6, phase: 1.5 }), false);
@@ -211,5 +216,39 @@ describe('StepSound', () => {
     standAt(p, p.x, p.z); // R: back to where you are, a few cm off at most
     steps.update(p, false);
     expect(player.played).toHaveLength(1);
+  });
+
+  it('swims with a soft slosh once a stroke, and no footsteps (#92)', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = true;
+    walkOn(steps, 0, 8, { speed: 1.5, swimming: true }); // four strokes, of 2π each
+    expect(player.played.map(p => p.id)).toEqual(Array(4).fill(STEP_SOUND[StepGround.WATER]));
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.3);
+  });
+
+  it('splashes as you fall into water deep enough to swim, softer than a car does', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = ground.deep = true;
+    steps.update(you({ y: 3 }), false);
+    // swimming starts the step after you land, as the loop works it out on the bed as each step starts
+    steps.update(you({ y: 0, landedMs: -6, swimming: false }), false);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.SPLASH]);
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.6);
+  });
+
+  it('lands in shallow water with a wading slosh, not a splash', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = true;
+    steps.update(you({ y: 3 }), false);
+    steps.update(you({ y: 0, landedMs: -6 }), false);
+    expect(player.played.map(p => p.id)).toEqual([STEP_SOUND[StepGround.WATER]]);
+  });
+
+  it('lands on a car’s roof in deep water with its metal step, not a splash', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = ground.deep = true;
+    steps.update(you({ y: 3, floor: 1.4 }), false);
+    steps.update(you({ y: 1.4, floor: 1.4, landedMs: -6 }), false);
+    expect(player.played.map(p => p.id)).toEqual([STEP_SOUND[StepGround.METAL]]);
   });
 });

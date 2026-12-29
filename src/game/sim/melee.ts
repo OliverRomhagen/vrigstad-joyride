@@ -1,4 +1,4 @@
-// Melee (lab melee, #2185): a swing is a short reach in front of you that pushes whoever it finds there, the same push
+// Melee (#2185): a swing is a short reach in front of you that pushes whoever it finds there, the same push
 // a car's knock or a pang shot gives (#342). Its first users are the bare-handed shove and kick (#616) and the shovel
 // (#341). The numbers come from the melee sandbox (docs/plans/npc-drafts/melee/melee-sim.ts), where they were tried.
 

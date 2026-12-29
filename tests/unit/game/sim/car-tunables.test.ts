@@ -5,6 +5,7 @@ import { registerCarTunables } from '#game/sim/car-tunables';
 import { STEERING, yawRate } from '#game/sim/handling';
 import { Tunables } from '#game/sim/tunables';
 import { specFor, specsOfType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { throwsRider } from '#game/thrown-rider';
 
 // the numbers live in module-level objects the game shares, so every test puts them back
 const t = new Tunables();
@@ -33,6 +34,13 @@ describe('registerCarTunables', () => {
     expect(yawRate(10, 1, 2.8)).toBeGreaterThan(before);
     t.reset('steering.max-lock');
     expect(yawRate(10, 1, 2.8)).toBe(before);
+  });
+
+  it('tunes how hard a crash throws you off a two-wheeler', () => {
+    const bike = { T: { twoWheel: true as const } };
+    expect(throwsRider(bike, 9)).toBe(false);
+    t.set('thrown.off-speed', 9);
+    expect(throwsRider(bike, 9)).toBe(true);
   });
 
   it('changes every car of a type, whichever model it wears and whenever it was made', () => {

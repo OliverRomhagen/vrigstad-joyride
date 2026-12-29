@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { landmarkPoint } from '#world/landmarks';
 import {
+  inFrame,
   pointInPolygon,
   polygonArea,
   polygonBounds,
@@ -120,5 +122,21 @@ describe('segmentMeetsPolygon', () => {
   it("doesn't meet one it passes by", () => {
     expect(segmentMeetsPolygon(sq, -2, 5, 6, 5)).toBe(false);
     expect(segmentMeetsPolygon(sq, -2, -2, -1, 6)).toBe(false);
+  });
+});
+
+describe('inFrame', () => {
+  it("is landmarkPoint's inverse: u along the frame's turn, v across it", () => {
+    const frame = { x: 10, z: -4, angle: 0.7 };
+    for (const [u, v] of [
+      [0, 0],
+      [3, -2],
+      [-1.5, 8],
+    ]) {
+      const p = landmarkPoint(frame, u, v),
+        back = inFrame(frame, p.x, p.z);
+      expect(back.u).toBeCloseTo(u, 9);
+      expect(back.v).toBeCloseTo(v, 9);
+    }
   });
 });

@@ -142,6 +142,7 @@ test.describe('game (index.html)', () => {
     expect(w.wet).toBe(true);
     await pressStart(page);
     await frames(page, 5);
+    expect((await state(page)).swimming).toBe(false); // a river's bed is never deep enough to swim (#92): you wade
     expect(errors).toEqual([]);
   });
 
@@ -313,6 +314,26 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
     await expect.poll(async () => (await state(page)).rider.mode).not.toBe('ride');
+    expect(errors).toEqual([]);
+  });
+
+  test('throws you off the motocross as a ragdoll when you ride it into a wall (#1447)', async ({ page }) => {
+    // the ride and the throw only: at software WebGL's game time in CI, about 1/15 of real time, the getting up would
+    // take minutes more, so tests/unit/game/thrown-rider.test.ts checks that you get up beside the bike
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // at Torget, facing east at Håll & Stick's front 31 m off, with a motocross parked beside you and you on it
+    await page.goto('/play/?dev&at=0,0,1.833,0.3&clouds=off&sunrays=off&veg=low&cmd=car husqvarna-250cr;enter');
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('crosser');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 90000, intervals: [50] }).toBe(true);
+    await page.keyboard.up('KeyW');
+    const s = await state(page);
+    expect(s.inCar).toBe(false); // off the bike the moment you're thrown
+    expect(s.rider.mode).toBe('off'); // no hop down from the seat: the ragdoll has your body
     expect(errors).toEqual([]);
   });
 
@@ -952,9 +973,9 @@ test.describe('game (index.html)', () => {
       .toBe(true);
     expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
-    // on Hands the trigger does nothing; H takes out the weapon held last, the pickadoll
+    // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
-    await frames(page, 2);
+    await expect.poll(async () => (await state(page)).swing).toBe('shove');
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
     await page.keyboard.press('KeyH');
     await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('pickadoll');

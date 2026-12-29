@@ -9,6 +9,7 @@ import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } fr
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
+import { Decks } from '#world/decks';
 import { makeWorld } from '../world/fixture';
 
 // the engine as main.ts gets it: loaded once, initialised, then handed to the drive
@@ -370,6 +371,120 @@ describe('rapier drive', () => {
     }
     expect(c.z).toBeLessThan(-20); // driven past the patch it started on, which moves with it
     expect(lowest).toBeGreaterThan(1.8); // on the deck, its wheels at most a sag below it, not down on the terrain
+    w.dispose();
+  });
+
+  it.each([1.5, 3, 5])(
+    'a car rolled off the end of a jetty at %d m/s gets going again, rather than hanging on it (#2602)',
+    speed => {
+      // a jetty out along -z from the shore at z 0, its top 0.4 m over a lake whose bed is 1.2 m under the level
+      const jetty = new Decks(
+          [{ x: 0, z: 0, angle: Math.PI, planks: [{ u0: -1.05, u1: 1.05, v0: 0, v1: 30 }] }],
+          () => 0,
+        ),
+        bed = -1.2,
+        heightfield: PhysicsWorldOptions['heightfield'] = {
+          nx: 41,
+          nz: 41,
+          sampleCoordX: i => -100 + i * 5,
+          sampleCoordZ: j => -100 + j * 5,
+          sampleHeight: () => bed,
+          heightAt: () => bed,
+        },
+        groundAt = (x: number, z: number) => jetty.deckAt(x, z) ?? bed, // the ground as drawn, the planks in it
+        w = new PhysicsWorld(R, {
+          data: makeWorld({}),
+          heightfield,
+          groundAt,
+          waterBed: { inWater: () => true, sinkM: 0.55 },
+          jetties: jetty,
+          props: [],
+        }),
+        drive = makeRapierDrive(R, w, { ...wide, heightAt: groundAt, inWater: () => true }),
+        c = { ...car(), z: -20 };
+      const tick = (thr: number, brake = false) => {
+        drive.step(c, thr, 0, brake, STEP_S);
+        w.follow([c], null, c, c);
+        w.step();
+        drive.readBack();
+      };
+      // held at about `speed` down the last 10 m and off the end (z -30), then let roll for 3 s
+      for (let i = 0; i < 20 * 60 && c.z > -31; i++) tick(c.v < speed ? 1 : 0, c.v > speed + 0.5);
+      expect(c.z).toBeLessThan(-30);
+      for (let i = 0; i < 3 * 60; i++) tick(0);
+      // stuck for good is neither going on nor backing up: 3 s of one of them must move it, unless it lies on its side
+      const moves = (thr: number) => {
+        const z0 = c.z;
+        for (let i = 0; i < 3 * 60; i++) tick(thr);
+        return Math.abs(c.z - z0);
+      };
+      const on = moves(1),
+        back = moves(-1),
+        lying = Math.abs(upright({ drive, host: w }, c)) < 0.5;
+      expect(lying || on > 1 || back > 1).toBe(true);
+      w.dispose();
+    },
+  );
+
+  it.each([
+    ['from the shore out along a jetty', 0, 8],
+    ['along a side of a jetty, half over it', 0.95, -12],
+  ])('a car driven slowly %s drives on or drops off, rather than hanging on its belly (#2602)', (_, u, z) => {
+    // a shore at z > 0, 0.4 m over the lake as the jetty's top is, falling into it at 1 in 3 to a bed 1.2 m under the
+    // level; off it along -z, a jetty 2.1 m wide
+    const jetty = new Decks(
+        [
+          {
+            x: 0,
+            z: 0,
+            angle: Math.PI,
+            planks: [{ u0: -1.05, u1: 1.05, v0: 0, v1: 40 }],
+          },
+        ],
+        () => 0,
+      ),
+      terrain = (z: number) => Math.max(-1.2, Math.min(0.4, 0.4 + z / 3)),
+      heightfield: PhysicsWorldOptions['heightfield'] = {
+        nx: 201,
+        nz: 201,
+        sampleCoordX: i => -100 + i,
+        sampleCoordZ: j => -100 + j,
+        sampleHeight: (_, j) => terrain(-100 + j),
+        heightAt: (_, z) => terrain(z),
+      },
+      inWater = (_: number, z: number) => terrain(z) < 0,
+      groundAt = (x: number, z: number) => jetty.deckAt(x, z) ?? terrain(z),
+      w = new PhysicsWorld(R, {
+        data: makeWorld({}),
+        heightfield,
+        groundAt,
+        waterBed: { inWater, sinkM: 0.55 },
+        jetties: jetty,
+        props: [],
+      }),
+      drive = makeRapierDrive(R, w, { ...wide, heightAt: groundAt, inWater }),
+      // on the shore facing the gangway, or on the stem with its centre 0.95 m to the side (x is -u here)
+      c = { ...car(), x: -u, z };
+    const tick = (thr: number) => {
+      drive.step(c, thr, 0, false, STEP_S);
+      w.follow([c], null, c, c);
+      w.step();
+      drive.readBack();
+    };
+    for (let i = 0; i < 10 * 60; i++) tick(c.v < 3 ? 1 : 0);
+    if (!u) expect(c.z).toBeLessThan(-15); // from the shore: up onto it and well out along it
+    for (let i = 0; i < 3 * 60; i++) tick(0);
+    // stuck for good is neither going on nor backing up: 3 s of one of them must move it, unless it lies on its side
+    const moves = (thr: number) => {
+      const x0 = c.x,
+        z0 = c.z;
+      for (let i = 0; i < 3 * 60; i++) tick(thr);
+      return Math.hypot(c.x - x0, c.z - z0);
+    };
+    const on = moves(1),
+      back = moves(-1),
+      lying = Math.abs(upright({ drive, host: w }, c)) < 0.5;
+    expect(lying || on > 1 || back > 1).toBe(true);
     w.dispose();
   });
 

@@ -1,4 +1,4 @@
-// Fighting up close (lab melee, #2185): the trigger on Hands shoves and the aim kicks (#616), and the trigger with the
+// Fighting up close (#2185): the trigger on Hands shoves and the aim kicks (#616), and the trigger with the
 // shovel in your hands swings it (#341). The weapons (pickadoll.ts) hand the presses over while no weapon is out; this
 // runs the swing on the game's steps: the hit lands partway through, on whoever sim/melee.ts finds in front of you.
 
