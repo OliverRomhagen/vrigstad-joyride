@@ -12,11 +12,22 @@ import type { RcLab } from './rc-lab';
 import { believableTime, type RecordsStore } from './records-store';
 import { recordIdOf } from './ring-run';
 import { KIOSK_ROUND } from './sim/delivery';
-import { type ModeSetup, SetupEmphasis, SetupFieldKind, type SetupOption, type SetupValues } from './sim/mode-setup';
+import {
+  type ChoiceField,
+  choiceOf,
+  type ModeSetup,
+  type SetupCard,
+  SetupEmphasis,
+  SetupFieldKind,
+  type SetupOption,
+  type SetupValues,
+} from './sim/mode-setup';
 import { TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
 import { ToyKind } from './sim/toy-kinds';
 import { buildToy, DEFAULT_BUILDS, type NamedBuild, type ToyBuild, ToyMotion, VARIANT_BUILDS } from './sim/toy-parts';
+import { specFor } from './sim/vehicle-spec';
 import type { OwnBuild, ToyBuildsStore } from './toy-builds-store';
+import { toyStatRows } from './toy-workshop';
 
 /** What to do with the toy: anywhere in its signal's reach, or its challenge. `rc play`'s third word, beside a challenge's id. */
 export const RcActivity = { FREE: 'free' } as const;
@@ -43,12 +54,20 @@ const CHALLENGE_OF: Readonly<Record<ToyKind, { id: string; name: string; parS: n
   },
 };
 
-/** What each toy is called on the screen, and what it moves as. */
-const TOYS: readonly { kind: ToyKind; label: string; motion: ToyMotion; stock: ToyBuild }[] = [
-  { kind: ToyKind.CAR, label: 'RC-bil', motion: ToyMotion.ROLLS, stock: DEFAULT_BUILDS.RC_CAR },
-  { kind: ToyKind.PLANE, label: 'RC-plan', motion: ToyMotion.FLIES, stock: DEFAULT_BUILDS.RC_PLANE },
-  { kind: ToyKind.HELI, label: 'RC-helikopter', motion: ToyMotion.HOVERS, stock: DEFAULT_BUILDS.RC_HELI },
+/** What each toy is called on the screen, what it moves as, and what its card says it does in a word. */
+const TOYS: readonly { kind: ToyKind; label: string; motion: ToyMotion; stock: ToyBuild; does: string }[] = [
+  { kind: ToyKind.CAR, label: 'RC-bil', motion: ToyMotion.ROLLS, stock: DEFAULT_BUILDS.RC_CAR, does: 'Drives' },
+  { kind: ToyKind.PLANE, label: 'RC-plan', motion: ToyMotion.FLIES, stock: DEFAULT_BUILDS.RC_PLANE, does: 'Flies' },
+  {
+    kind: ToyKind.HELI,
+    label: 'RC-helikopter',
+    motion: ToyMotion.HOVERS,
+    stock: DEFAULT_BUILDS.RC_HELI,
+    does: 'Hovers',
+  },
 ];
+/** what the card's rows are measured against, for a build other than the toy's own */
+const AGAINST_STOCK = 'Against the standard build';
 /** the language of the toys', the challenges' and your builds' names on the screen, for a screen reader: Swedish */
 const SV = 'sv';
 /** the toy's own build, `rc play`'s second word for it */
@@ -168,12 +187,13 @@ export class RcPlay {
   /** The setup for the screen as it is now: your builds as they are kept, and your best times. */
   setup(): ModeSetup {
     const own = this.g.builds.list();
-    return {
+    const setup: ModeSetup = {
       title: 'Lillebrors radiobilar',
       command: `rc ${RC_PLAY}`,
       start: 'Start',
       leave: 'Not now',
       compactLabel: 'Build and what to do',
+      preview: values => ({ card: this.card(setup, values) }),
       fields: [
         {
           id: RcField.TOY,
@@ -198,6 +218,31 @@ export class RcPlay {
           ],
         },
       ],
+    };
+    return setup;
+  }
+
+  // the card under the toys for the picks now: the toy with its build, its rows against the toy's own build
+  private card(setup: ModeSetup, values: SetupValues): SetupCard {
+    const field = (id: string) => setup.fields.find(f => f.id === id) as ChoiceField,
+      toy = TOYS.find(t => t.kind === choiceOf(field(RcField.TOY), values)) ?? TOYS[0]!,
+      buildId = choiceOf(field(RcField.BUILD), values) ?? STOCK_ID,
+      build = this.buildFor(toy.kind, buildId) ?? toy.stock,
+      own = build === toy.stock || buildId === STOCK_ID,
+      numbers = buildToy(build).numbers,
+      guns = numbers?.guns.length ?? 0,
+      traits = [
+        toy.does,
+        ...(guns ? [`${guns} ${guns === 1 ? 'gun' : 'guns'}`] : []),
+        ...(numbers?.launchers.length ? ['Missiles'] : []),
+      ],
+      base = toy.motion === ToyMotion.ROLLS ? specFor('rc') : null;
+    return {
+      label: toy.label,
+      lang: SV,
+      traits,
+      rows: toyStatRows(toy.motion, base, toy.stock, build),
+      against: own ? undefined : AGAINST_STOCK,
     };
   }
 

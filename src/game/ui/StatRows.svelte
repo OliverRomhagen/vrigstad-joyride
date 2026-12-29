@@ -1,6 +1,6 @@
 <script lang="ts">
 // What a pick does, as the garage's rows side by side: each a label, its value (with what it changes to, better or
-// worse) and a bar under them. Drawn by a loadout's plate (SetupLoadout).
+// worse) and a bar under them. Drawn by a loadout's plate (SetupLoadout) and a setup's card (SetupCard).
 import type { WorkshopStat } from '#game/workshop';
 
 const { rows }: { rows: readonly WorkshopStat[] } = $props();
