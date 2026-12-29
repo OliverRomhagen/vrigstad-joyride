@@ -3,12 +3,13 @@
 // `spawn halmgubbe` fills it: Halmgubben, the gun club's training dummy, a straw man in an old overall who takes your
 // shots as health (sim/fighter.ts), goes utslagen at none, and gets up whole again, then walks back to his spot and
 // turns to face you. Each one spawned has his own mobility (standing still, or strafing his lane) and health, so a macro
-// of spawns is a scenario, at its own difficulty: the `arena` mode and its gateway run one. `arena off`, the gateway
-// again or walking off the grounds end it, and the village comes back. Shooting back and obstacles are here; waves and
-// the other enemy kinds come later, on the same fighter. `spawn bale` and `spawn wall` put obstacles on the grounds
-// (sim/obstacles.ts), which stop you, them and the shots, and which they walk round on paths from a grid over the
-// grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the targets. A Halmgubbe spawned with an accuracy shoots
-// back: paintballs at you through the weapons' own shots, each hit a heart, and at none you go down where you stand.
+// of spawns is a scenario, at its own difficulty: the `arena` mode and its gateways (Galne Gunnar at the range, his notice
+// at Torget) run one. `arena off`, the Play tab's Leave or walking off the grounds end it, and the village comes back.
+// Shooting back and obstacles are here; waves and the other enemy kinds come later, on the same fighter. `spawn bale`
+// and `spawn wall` put obstacles on the grounds (sim/obstacles.ts), which stop you, them and the shots, and which they
+// walk round on paths from a grid over the grounds (sim/nav-grid.ts): a macro lays out a course as it spawns the
+// targets. A Halmgubbe spawned with an accuracy shoots back: paintballs at you through the weapons' own shots, each hit a
+// heart, and at none you go down where you stand.
 // `arena challenge` makes it a round: those downed stay down, you win when all are, and lose when you are.
 // A stage is all of that as plain data (sim/arena-stages.ts): `arena stage <id>` lays one out, and `arena copy` gives the
 // grounds as they stand as one, to paste into the code. The gun club's rack behind your start spot lends what you pick
@@ -401,7 +402,7 @@ export interface ArenaDeps {
   weapons: {
     lendKit(kit: readonly string[], out: string | null, isFresh?: boolean): void;
     returnKit(): void;
-    /** whether the rack can lend `item` to you: not another character's own weapon in its place, nor the shovel without lab melee */
+    /** whether the rack can lend `item` to you: not another character's own weapon in its place */
     canLend(item: string): boolean;
     /** whether you have `item`, lent or your own */
     has(item: string): boolean;
@@ -562,8 +563,8 @@ function kitField({ canLend, rowOf }: KitWeapons): SlotsField {
         stats: itemStats(id, rowOf(id)),
         traits: itemTraits(rowOf(id)),
       })),
-      // bare hands shove, where the melee lab swings at all: the rack lends the shovel only then (main.ts arenaCanLend)
-      ...(slot === LoadoutSlot.MELEE && canLend(SHOVEL.id) && { emptyStats: swingStats(MELEE_MOVES[MeleeMove.SHOVE]) }),
+      // bare hands shove
+      ...(slot === LoadoutSlot.MELEE && { emptyStats: swingStats(MELEE_MOVES[MeleeMove.SHOVE]) }),
     })),
     firstHint: 'in your hands',
     emptyHint: 'Nothing: bare hands.',

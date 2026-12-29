@@ -142,6 +142,7 @@ test.describe('game (index.html)', () => {
     expect(w.wet).toBe(true);
     await pressStart(page);
     await frames(page, 5);
+    expect((await state(page)).swimming).toBe(false); // a river's bed is never deep enough to swim (#92): you wade
     expect(errors).toEqual([]);
   });
 
@@ -747,7 +748,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#menu').click();
     await page.getByRole('tab', { name: 'Play' }).click(); // a first visit opens on Help
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
-    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null });
+    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null, reading: null });
     await expect(page.locator('#mode-on')).toBeHidden();
     expect(errors).toEqual([]);
   });
@@ -970,9 +971,9 @@ test.describe('game (index.html)', () => {
       .toBe(true);
     expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
-    // on Hands the trigger does nothing; H takes out the weapon held last, the pickadoll
+    // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
-    await frames(page, 2);
+    await expect.poll(async () => (await state(page)).swing).toBe('shove');
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
     await page.keyboard.press('KeyH');
     await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('pickadoll');
@@ -1164,6 +1165,41 @@ test.describe('game (index.html)', () => {
     await setup.locator('button.start').click(); // `.start` alone is the map's start mark too
     await expect.poll(async () => (await state(page)).arena.challenge).not.toBeNull();
     await expect.poll(setupHidden).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  // the first handwritten note (#2677): Gunnar's notice for his guild, on its board by where you start at Torget. E opens it
+  // to read, Esc puts it back, and Enter on it is the arena's way in, as E at Gunnar by the range is
+  test("Gunnar's notice at Torget opens to read, and its button takes you into the arena", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-14.33,25.84,-0.91,0.3&time=12&cycle=off'); // a step in front of the board on its tree, facing it; no ?dev: notes are for every player
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('gillet-notice');
+    await expect(page.locator('#prompt')).toHaveText("ERead the guild's notice");
+    const reader = page.locator('#note-screen');
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).gateway.reading).toBe('gillet');
+    await expect(reader.getByRole('dialog')).toContainText('Kom å gå mä i gillet!');
+    await expect(reader.locator('article')).toHaveAttribute('lang', 'sv');
+    await expect(reader.getByRole('dialog')).toBeFocused(); // the note, not a button: Enter may have opened it
+    await page.keyboard.press('Escape');
+    const closed = { near: 'gillet-notice', on: null, reading: null };
+    await expect.poll(async () => (await state(page)).gateway).toEqual(closed);
+    // Enter on Put it back puts it back, rather than taking the note's action
+    await page.keyboard.press('KeyE');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(reader.getByRole('button', { name: 'Put it back' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).gateway).toEqual(closed);
+    // opened with Enter, one of the game's E keys, it stays open to read; Enter again is its way in
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).gateway.reading).toBe('gillet');
+    expect((await state(page)).arena?.on).toBe(false);
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).arena?.on, { timeout: 60_000 }).toBe(true);
+    expect((await state(page)).gateway).toMatchObject({ on: 'gillet-notice', reading: null });
     expect(errors).toEqual([]);
   });
 

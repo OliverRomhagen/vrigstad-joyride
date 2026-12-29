@@ -83,6 +83,8 @@ The striped masthead script has no free match. It is the strongest idea for the 
 
 Caveat Brush and Caveat are one family, so a painted sign and a note read as the same person with a brush and a pen. Kalam is the readable fallback; Permanent Marker with Patrick Hand is louder but two hands.
 
+Caveat is in the game for the notes people pin up (`src/fonts/handwriting.ts`, #2677), at one weight, 600: Gunnar's notice at Torget is the first, painted on its paper and shown on screen to read. The Handwriting setting shows a note in print instead, the first step of the readable-font setting below.
+
 ### Tratex
 
 Tratex is the typeface on Swedish road and street signs, so Gästgivaregatan would look like Vrigstad rather than like a game. Transportstyrelsen gives it away "for illustrations and printed matter"; whether that covers a web font in a public repo isn't clear, so we ask them before it goes in.

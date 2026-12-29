@@ -83,6 +83,8 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
   <div id="inventory" hidden></div>
   <!-- a mode's setup screen (the arena's first): it pauses the game itself, as the bag does -->
   <div id="mode-setup" hidden></div>
+  <!-- a handwritten note open to read (Gunnar's notice at Torget): it pauses the game itself, as the bag does -->
+  <div id="note-screen" hidden></div>
   <!-- after the title card, so it paints over a Gripen! card that is up when the game pauses -->
   <div id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-t" hidden><div class="menu">
     <div class="menu-rail">
@@ -104,6 +106,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         <dt>Steal / get out</dt><dd>E (or the Use button)</dd>
         <dt>Sprint / jump</dt><dd>Shift and Space on foot. In a car, Space brakes.</dd>
         <dt>Drift</dt><dd>Space and steer at speed. Hold the slide until the sparks turn blue or orange, then let go for a boost</dd>
+        <dt>Shove / kick</dt><dd>Click or X, right button or C, with nothing in your hands. On a phone, the Shove and Kick buttons.</dd>
         <dt>Look around</dt><dd>Move the mouse. On a phone, drag the view.</dd>
         <dt>Pause / settings</dt><dd>Esc, or the Menu button</dd>
         <dt>Lie low</dt><dd>Go inside a safehouse (green house on the minimap) for a minute</dd>

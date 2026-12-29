@@ -152,6 +152,37 @@ const SHAPES: Record<TreeArchetype | GardenShrub | 'shrubs', Shape> = {
 /** A tree's trunk radius at its foot at scale 1, as its models draw it (m): what the tree trunks collide with (tree-trunks.ts). */
 export const trunkFootRadiusM = (archetype: TreeArchetype) => SHAPES[archetype].trunkR;
 
+/** a trunk sinks this far into the ground (m, at scale 1), and narrows to this share of its foot's radius where the crown starts */
+const TRUNK_SINK_M = 0.3,
+  TRUNK_TOP_SHARE = 0.55;
+/** a near tree's trunk is a prism of this many sides; further off, fewer */
+const TRUNK_SIDES_NEAR = 5;
+
+/**
+ * Where a town tree's trunk is `yM` above its foot, as its near model draws it: its middle, leaning as the tree does, and
+ * how far its bark is from that middle towards `towards` (world, m). The trunk is a prism, so that is out to a corner or
+ * less, to a flat side; it narrows towards the crown, taken to start at its least height, so the bark is the nearest it
+ * can be, by a few millimetres.
+ */
+export function trunkAt(
+  p: { x: number; z: number; scale: number; lean: number; rotationY: number; archetype: TreeArchetype },
+  yM: number,
+  towards: { x: number; z: number },
+) {
+  const s = SHAPES[p.archetype],
+    up = Math.min(1, (yM / p.scale + TRUNK_SINK_M) / (s.y[0] + TRUNK_SINK_M)),
+    off = yM * Math.tan(p.lean), // towards rotationY, as the tree's turn leans it (vegetation-renderer.ts)
+    x = p.x + off * Math.sin(p.rotationY),
+    z = p.z + off * Math.cos(p.rotationY),
+    cornerM = s.trunkR * p.scale * (1 - (1 - TRUNK_TOP_SHARE) * up),
+    // the prism's corner k is at (sin, cos) of 2πk/sides, turned with the tree
+    to = Math.atan2(towards.x - x, towards.z - z);
+  let reach = 0;
+  for (let k = 0; k < TRUNK_SIDES_NEAR; k++)
+    reach = Math.max(reach, Math.cos(to - (2 * Math.PI * k) / TRUNK_SIDES_NEAR - p.rotationY));
+  return { x, z, rM: cornerM * reach };
+}
+
 /** how far a near lobe's surface is pushed in or out, as a share of its radius */
 const BUMP = 0.22;
 /** how much a crown's normals lean towards pointing out of the whole crown rather than their own lobe */
@@ -326,7 +357,7 @@ export function vegetationModel(
   // the trunk, and on a near tree a branch up to each side lobe; from afar a three-sided trunk, so no crown floats
   if (s.trunkM) {
     const bark = colour(s.bark);
-    const sides = level === DetailLevel.NEAR ? 5 : level === DetailLevel.MEDIUM ? 4 : 3;
+    const sides = level === DetailLevel.NEAR ? TRUNK_SIDES_NEAR : level === DetailLevel.MEDIUM ? 4 : 3;
     const limb = (
       ax: number,
       ay: number,
@@ -361,7 +392,7 @@ export function vegetationModel(
     };
     // the trunk runs into the crown's lowest lobe heights, so no gap shows under it; it sinks a little into the ground
     const topY = Math.min(...lobes.map(l => l.y));
-    limb(0, -0.3, 0, 0, topY, 0, s.trunkR, s.trunkR * 0.55, sides);
+    limb(0, -TRUNK_SINK_M, 0, 0, topY, 0, s.trunkR, s.trunkR * TRUNK_TOP_SHARE, sides);
     // a light tree's lobes stand apart, so they need their branches from further off too
     if (level === DetailLevel.NEAR || (level === DetailLevel.MEDIUM && archetype === TreeArchetype.LIGHT))
       for (const l of lobes.slice(0, s.around))
