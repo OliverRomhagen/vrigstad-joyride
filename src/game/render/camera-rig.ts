@@ -55,10 +55,9 @@ const HOP_HIGH_M = 1.2;
 const CEILING_K = 12,
   CEILING_CLEAR_M = 0.5;
 // on foot, the camera tilts up its arc while a deck (a jetty) stands between it and you in the water (#2806): far enough
-// for the line to your shoulders, SHOULDERS_M over your feet, to pass DECK_CLEAR_M over the deck's near edge; 1/s it eases.
-// In water SWIM_DEPTH_M deep or more you swim (#92), your shoulders at the surface
+// for the line to your shoulders, SHOULDERS_M over a grown-up's feet, to pass DECK_CLEAR_M over the deck's near edge; 1/s it
+// eases. Swimming (#92), your shoulders are at the surface
 const SHOULDERS_M = 1.3,
-  SWIM_DEPTH_M = 0.95, // player.ts's SWIM_START_DEPTH_M on the swimming branch
   DECK_CLEAR_M = 0.1,
   DECK_TILT_K = 5, // 90% in about 0.45 s, as RISE_K
   DECK_TILT_MAX_RAD_S = 1.2; // and no faster than this: 7.4 m/s at the camera's 6.2 m, about as fast as a dive falls
@@ -91,6 +90,8 @@ export interface CameraRigDeps {
   /** how steeply a line from a point on you out towards the camera must climb over the decks in its way (Decks.slopeOver) */
   slopeOver?(px: number, py: number, pz: number, cx: number, cz: number, clear: number): number;
   waterLevelAt?(x: number, z: number): number; // the water's surface (m), -Infinity off water: a swimmer's shoulders are there
+  readonly swimming?: boolean; // afloat in deep water (player.swimming, #92): your shoulders are at the surface
+  readonly bodySizeK?: number; // your body's size beside a grown-up's (lillebror's is smaller): where your shoulders are
   towerTopAt?(x: number, z: number): number; // the diving tower's top over a spot (m), -Infinity off it: the tilt lifts no camera through its boards
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
@@ -304,7 +305,7 @@ export class CameraRig {
     let tiltTo = 0;
     if (this.g.slopeOver && game.started && !game.inCar && !toy && !this.g.posing) {
       const surface = this.g.waterLevelAt?.(T.x, T.z) ?? -Infinity,
-        shoulders = surface - ty >= SWIM_DEPTH_M ? surface : ty + SHOULDERS_M,
+        shoulders = this.g.swimming && surface > -Infinity ? surface : ty + SHOULDERS_M * (this.g.bodySizeK ?? 1),
         // asked from where the camera stands untilted, its furthest reach: from the tilted spot the answer fed back on
         // itself, and with the near edge in between, the camera cut back and forth every frame
         reach = dist * Math.cos(view.camPitch),

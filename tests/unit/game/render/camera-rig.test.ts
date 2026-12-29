@@ -14,6 +14,7 @@ function rig(
   decks?: Decks,
   ground = 0,
   towerTopAt?: (x: number, z: number) => number,
+  bodySizeK?: number,
 ) {
   const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera(),
@@ -35,6 +36,8 @@ function rig(
     ceilingAt,
     slopeOver: decks && ((px, py, pz, cx, cz, clear) => decks.slopeOver(px, py, pz, cx, cz, clear)),
     waterLevelAt: decks && (() => 0),
+    swimming: ground <= -1.2, // the lake 1.2 m deep or more, as at the diving tower: you swim
+    bodySizeK,
     towerTopAt,
   });
   return { r, game, camera, view, camY: () => camera.position.y };
@@ -81,6 +84,17 @@ describe('CameraRig', () => {
       expect(worst).toBeLessThan(8); // m/s: a dive off the top reaches about 7
       expect(overEdge(camera, you)).toBeGreaterThan(0.05); // and gets there within 2 s
     }
+  });
+
+  it('aims over the jetty at your shoulders when you wade: lower on a smaller body', () => {
+    // 0.9 m deep, not swimming: shoulders 1.3 m over a grown-up's feet, 0.4 m over the surface; lillebror's (0.6) under it
+    const aim = (size?: number) => {
+      const { r, camera } = rig(true, false, undefined, jetty, -0.9, undefined, size),
+        you = { x: 0, z: 0.7, floor: 0 };
+      r.update(you, 0, DT);
+      return camera.position.y;
+    };
+    expect(aim(0.6)).toBeGreaterThan(aim() + 0.05); // shoulders lower: the camera looks over the edge from higher
   });
 
   it("aims over the jetty at a swimmer's shoulders, at the surface, in water deep enough to swim in (#92)", () => {
