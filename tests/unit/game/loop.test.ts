@@ -28,6 +28,7 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
       started: false,
       inCar: true,
       pcar: car,
+      ride: car,
       clockS: 0,
       titleCardT: 0,
       titleCardShowT: 0,
@@ -166,6 +167,7 @@ describe('GameLoop', () => {
       { loop, game } = makeLoop({ wanted: { update }, places, cars: [] } as unknown as Partial<GameLoopDeps>),
       step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop); // a step, without drawing you on foot
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     step(STEP_S, 0, 0);
     expect(update.mock.lastCall?.[3]).toBe(false);
@@ -188,6 +190,7 @@ describe('GameLoop', () => {
       } as unknown as Partial<GameLoopDeps>),
       step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     step(STEP_S, 0, 0);
     expect(game.onRoof).toBe(true);
@@ -214,6 +217,7 @@ describe('GameLoop', () => {
       } as unknown as Partial<GameLoopDeps>),
       step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     step(STEP_S, 0, 0);
     expect(player.floor).toBe(low);
@@ -332,6 +336,7 @@ describe('GameLoop', () => {
         step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
       car.v = 20;
       game.inCar = false;
+      game.ride = null;
       game.pcar = null;
       game.clockS = 100; // long past the last knock
       step(STEP_S, 0, 0);
@@ -364,6 +369,7 @@ describe('GameLoop', () => {
         groundAt: () => 0,
       } as unknown as Partial<GameLoopDeps>);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     let steps = 0;
     loop.addStepUpdate(() => {
@@ -409,6 +415,7 @@ describe('GameLoop', () => {
       groundAt: () => 0,
     } as unknown as Partial<GameLoopDeps>);
     game.inCar = false;
+    game.ride = null;
     game.pcar = null;
     let steps = 0;
     loop.addStepUpdate(() => {

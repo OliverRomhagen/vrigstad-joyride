@@ -4,11 +4,13 @@ import { RcLab, signalAt, TOY_PITCH_RAD } from '#game/rc-lab';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HeliEvent } from '#game/sim/rc-heli';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
+import type { Rideable } from '#game/sim/riding';
 import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 import { wrap } from '#world/math';
+import { ridden } from './ridden';
 
 const DT = 1 / 60;
 
@@ -16,7 +18,7 @@ const DT = 1 / 60;
 // ground with no houses, unless `world` has some
 const FLAT: PlaneWorld = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false };
 function setup(mouseFlies = false, invertClimb = false, world = FLAT) {
-  const game = { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+  const game = { started: true, ride: null as Rideable | null, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [],
@@ -135,9 +137,9 @@ describe('rc lab: taking and putting down the remote', () => {
 
   it('offers nothing while you drive a car, or out of reach of both toys', () => {
     const { lab, game, player } = setup();
-    game.inCar = true;
+    game.ride = ridden();
     expect(lab.near()).toBeNull();
-    game.inCar = false;
+    game.ride = null;
     player.x = 10;
     expect(lab.near()).toBeNull();
     expect(lab.nearM).toBeNull();

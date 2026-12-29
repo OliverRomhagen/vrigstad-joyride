@@ -51,7 +51,7 @@ function rcLab(cars: Car[] = []) {
         return trigger.missile;
       },
       descending: false,
-      game: { started: true, inCar: false, onRoof: false, titleCardT: 0 },
+      game: { started: true, ride: null, onRoof: false, titleCardT: 0 },
       view: { camYaw: EAST, camPitch: 0.3, lookOff: 0 },
       player,
       inside: false,

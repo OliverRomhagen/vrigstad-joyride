@@ -64,7 +64,7 @@ export interface CameraRigDeps {
   camera: THREE.PerspectiveCamera;
   sun: THREE.DirectionalLight;
   skyDome: Sky;
-  game: Pick<GameState, 'started' | 'inCar' | 'pcar'>;
+  game: Pick<GameState, 'started' | 'inCar' | 'pcar' | 'ride'>;
   view: ViewState;
   readonly dragging: boolean; // looking around by touch: the view doesn't swing back ahead meanwhile
   readonly inside: boolean; // in a safehouse: the camera pulls back
@@ -175,7 +175,7 @@ export class CameraRig {
       // reduced motion: hops don't move the view; high up, it follows still, eased, so you stay in the picture
       hop =
         (this.g.calmMotion.matches ? 0 : HOP_FOLLOW * Math.min(above, HOP_HIGH_M)) + Math.max(0, above - HOP_HIGH_M);
-    const toy = game.started && !game.inCar ? this.g.toy : null;
+    const toy = game.started && !game.ride ? this.g.toy : null;
     if (this.followedToy && !toy) {
       this.rise = floor; // back on you from a toy's height, at once: the view cuts to you anyway
       camera.near = this.nearBefore;
@@ -259,7 +259,7 @@ export class CameraRig {
       dist = this.g.posing ? POSE_DIST_M : this.g.inside ? 15 : 6.2;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
-    if (this.g.posing && game.started && !game.inCar) {
+    if (this.g.posing && game.started && !game.ride) {
       const k = clamp((dist - POSE_FACE_DIST_M) / (POSE_BODY_DIST_M - POSE_FACE_DIST_M), 0, 1);
       lookY = POSE_FACE_Y_M + (POSE_BODY_Y_M - POSE_FACE_Y_M) * k;
     }

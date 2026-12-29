@@ -24,7 +24,7 @@ const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
 export interface GatewaysDeps {
   sites: readonly GatewaySite[];
   player: { readonly x: number; readonly z: number };
-  game: Pick<GameState, 'started' | 'inCar'>;
+  game: Pick<GameState, 'started' | 'ride'>;
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
   labOn(id: string): boolean;
@@ -89,7 +89,7 @@ export class Gateways {
   /** The gateway E would use now: on foot, within reach, and shown to you. */
   near(): GatewaySite | null {
     const { game, player } = this.g;
-    if (!game.started || game.inCar) return null;
+    if (!game.started || game.ride) return null;
     return siteInReach(this.g.sites, player.x, player.z, this.shows);
   }
 

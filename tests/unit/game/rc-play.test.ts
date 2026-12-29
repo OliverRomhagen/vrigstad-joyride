@@ -47,7 +47,7 @@ function setUp(started = true) {
       rc: rc as never, // the stand-in has only what rc play uses
       builds: { list: () => own, byId: id => own.find(b => b.id === id) },
       records: { best: id => (id === 'rings.torget-trial' ? 48.5 : null) },
-      game: { started, inCar: false },
+      game: { started, ride: null },
       standAt: (x, z, h) => {
         stood.push([x, z, h]);
       },

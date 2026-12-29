@@ -34,7 +34,7 @@ function setup({
     log: string[] = [],
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
-    game = { started: true, titleCardT: 0, inCar: false };
+    game = { started: true, titleCardT: 0, ride: null };
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
     commands,

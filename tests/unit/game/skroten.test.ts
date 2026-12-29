@@ -8,6 +8,7 @@ import { partsFor, shelfFor } from '#game/sim/car-parts';
 import { takesPaint, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
 import { NEON_IDS } from '#game/sim/parts/neon';
 import { RIM_FINISHES } from '#game/sim/parts/rims';
+import type { Rideable } from '#game/sim/riding';
 import { Keeper } from '#game/sim/riding';
 import { noMods } from '#game/sim/upgrades';
 import { specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
@@ -50,7 +51,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
     v: 0,
     ...o.car,
   } as Car;
-  const game = { ...newGameState(), inCar: true, pcar: car as Car | null },
+  const game = { ...newGameState(), inCar: true, pcar: car as Car | null, ride: car as Rideable | null },
     wallet = { kr: o.kr ?? 0 };
   let onRing = true;
   const g: SkrotenDeps = {
@@ -72,6 +73,7 @@ function skroten(o: { car?: Partial<Car>; model?: string; stars?: number; kr?: n
     sellCar: c => {
       calls.push('sold ' + c.type);
       game.inCar = false;
+      game.ride = null;
       game.pcar = null;
     },
   };
@@ -156,6 +158,7 @@ describe('Skroten', () => {
     Object.assign(t.g.player, { x: at.x + 2.9, z: at.z });
     expect(t.s.nearOwner()).toBe(false); // still in the car
     t.game.inCar = false;
+    t.game.ride = null;
     expect(t.s.nearOwner()).toBe(true);
     expect(t.s.nearOwner({ x: at.x + 4, z: at.z })).toBe(false); // a car nearer than him: E gets you in
     expect(t.s.nearOwner({ x: at.x + 7, z: at.z })).toBe(true);
@@ -514,6 +517,7 @@ describe('Skroten sells the cars on its lot', () => {
         flat: NO_FLAT,
       } as Car;
     t.game.inCar = false;
+    t.game.ride = null;
     t.game.pcar = null;
     Object.assign(t.g.player, { x: o.away ?? 2, z: 0 });
     return { ...t, car };
@@ -670,6 +674,7 @@ describe('closed', () => {
     const t = skroten({ kr: 5000, car: { saleKr: 2000 } }),
       c = t.game.pcar!;
     t.game.inCar = false;
+    t.game.ride = null;
     t.s.offerCar(c);
     expect(t.menu()!.stay!()).toBe(true);
     close(t);

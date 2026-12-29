@@ -4,6 +4,8 @@ import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
 import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+import type { Rideable } from '#game/sim/riding';
+import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 });
@@ -36,7 +38,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
     },
   });
   const player = { x: rc.x, z: rc.z },
-    game = { started: true, inCar: false },
+    game = { started: true, ride: null as Rideable | null },
     deps: GatewaysDeps = {
       sites: [rc, haga],
       player,
@@ -109,7 +111,7 @@ describe('a gateway without a lab', () => {
     expect(gateways.press()).toBe(false);
     player.x = haga.x;
     player.z = haga.z;
-    game.inCar = true;
+    game.ride = ridden();
     expect(gateways.offer).toBeNull();
     expect(gateways.press()).toBe(false);
   });

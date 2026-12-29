@@ -121,8 +121,8 @@ export interface Owner extends Walker {
 export interface YardOwnerDeps extends YardGround {
   rnd: Rnd; // his own stream (AGENTS.md, rule 5)
   heaps: readonly Heap[]; // the yard's scrap heaps, in its frame
-  readonly you: Point; // where you are: on foot, or the car you drive
-  readonly inCar: boolean;
+  readonly you: Point; // where you are: on foot, or what you ride
+  readonly riding: boolean;
   readonly stars: number;
   readonly isOpen: boolean; // inside Skroten's hours
   readonly carOnRing: boolean; // the car you drive stands on the ring
@@ -279,7 +279,7 @@ export class YardOwner {
         if (this.freeS > LINGER_S) this.become(OwnerMode.IDLE, IDLE_S);
         break;
       default: {
-        const near = !g.inCar && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
+        const near = !g.riding && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
         if (this.waitS <= 0) this.listening = false;
         faceTowards(o, GAIT, near || this.listening ? g.you : spot.look, dt);
         // needed, he serves only at his post: stopped on his way there (you spoke to him, or he was stuck), he sets off
@@ -393,7 +393,7 @@ export class YardOwner {
   // doesn't hold him fast
   private walksInto(ox: number, oz: number) {
     const { owner: o, g } = this;
-    if (!g.inCar && stepsInto(o, ox, oz, g.you, WALL_R_M)) return true;
+    if (!g.riding && stepsInto(o, ox, oz, g.you, WALL_R_M)) return true;
     for (const w of g.walkers) for (const p of w.list) if (stepsInto(o, ox, oz, p, w.r)) return true;
     for (const c of g.cars) {
       const reach = bodyReach(c) + bodyRadius(c) + OWNER_R_M; // the box's corners too
@@ -408,7 +408,7 @@ export class YardOwner {
   // collides them at
   private doorTaken() {
     const { owner: o, g } = this;
-    if (!g.inCar && Math.hypot(o.x - g.you.x, o.z - g.you.z) < OWNER_R_M + WALL_R_M) return true;
+    if (!g.riding && Math.hypot(o.x - g.you.x, o.z - g.you.z) < OWNER_R_M + WALL_R_M) return true;
     for (const w of g.walkers)
       for (const p of w.list) if (Math.hypot(o.x - p.x, o.z - p.z) < OWNER_R_M + w.r) return true;
     for (const c of g.cars) {

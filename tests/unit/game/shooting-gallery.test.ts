@@ -17,6 +17,7 @@ import {
 import { MOOSE_RINGS, ringsOf, TARGET_DISTANCES_M } from '#game/sim/shooting-range';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
+import { ridden } from './ridden';
 
 const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
 const IS_FOR_BEST = true, // a shot from the pickadoll as it comes (countsForBest)
@@ -452,7 +453,7 @@ describe('the shooting gallery', () => {
     it('ends as you get into a car on the grounds: practice is on foot', () => {
       const { commands, lent, game, runTo } = gallery();
       commands.run('practice minigun');
-      game.inCar = true;
+      game.ride = ridden();
       runTo(STEP_S);
       expect(lent).toEqual(['borrow minigun', 'put back', 'practice ended']);
     });
@@ -461,7 +462,7 @@ describe('the shooting gallery', () => {
       const { commands, lent, game, runTo, toasts } = gallery();
       commands.run('practice minigun');
       commands.run('gallery');
-      game.inCar = true;
+      game.ride = ridden();
       runTo(STEP_S);
       expect(lent).toEqual(['borrow minigun', 'put back', 'practice ended']);
       expect(toasts.at(-1)).toBe(VOID_LINE); // the round's line, not covered by practice's

@@ -25,7 +25,7 @@ const BODY_LAYER = 2;
 
 export interface FirstPersonDeps {
   camera: THREE.PerspectiveCamera;
-  game: Pick<GameState, 'started' | 'inCar'>;
+  game: Pick<GameState, 'started' | 'ride'>;
   view: Pick<ViewState, 'camYaw' | 'zoom'>;
   player: { mesh: THREE.Object3D & { blob: THREE.Object3D } }; // your body, hidden from the eye's own view
   readonly feet: Readonly<{ x: number; z: number }>; // where your feet are drawn, between the game's steps (loop.ts), which a crouch moves the body back from
@@ -107,7 +107,7 @@ export class FirstPerson {
 
   private get onFoot() {
     const { game } = this.g;
-    return game.started && !game.inCar && !this.g.inside && !this.g.showroom && !this.g.posing && !this.g.steeringToy;
+    return game.started && !game.ride && !this.g.inside && !this.g.showroom && !this.g.posing && !this.g.steeringToy;
   }
 
   private enter() {
