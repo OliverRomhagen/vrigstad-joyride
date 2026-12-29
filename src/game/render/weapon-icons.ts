@@ -40,6 +40,10 @@ const FREE_AFTER_MS = 4000; // the renderer is given up this long after the last
 const IMAGE_TYPE = 'image/png';
 const LOSSES_ALLOWED = 1; // contexts lost before the pictures are given up for the visit: a phone takes one back now and then
 
+// the one answer while there are no pictures: the same promise each time, so a caller that waits on each new one
+// (pickadoll.ts, lookOf) sees it has waited already and doesn't ask again without end
+const NO_PICTURE: Promise<string | null> = Promise.resolve(null);
+
 const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 
@@ -131,6 +135,7 @@ interface IconJob {
   readonly build: GunBuild | undefined;
   readonly px: number;
   readonly resolve: (url: string | null) => void;
+  readonly picture: Promise<string | null>; // what the cache holds for it while it is still wanted
 }
 
 /** What the pictures are drawn with, made for a batch and given up after it. */
@@ -183,9 +188,13 @@ export class WeaponIcons {
     if (cached) return cached;
     if (this.isBroken) {
       this.warn(item, 'no WebGL');
-      return Promise.resolve(null);
+      return NO_PICTURE;
     }
-    const picture = new Promise<string | null>(resolve => this.queue.push({ key, item, build, px, resolve }));
+    let resolve: (url: string | null) => void = () => {};
+    const picture = new Promise<string | null>(r => {
+      resolve = r;
+    });
+    this.queue.push({ key, item, build, px, resolve, picture });
     // a build of its own: one that isn't a weapon's default (fit), whose pictures go with its next refit
     this.cache.put(key, item, iconModelKey(item, build), !!build && !isDefault(item as WeaponId, build), picture);
     this.schedule();
@@ -213,7 +222,9 @@ export class WeaponIcons {
   private drawNext() {
     const job = this.queue.shift();
     if (!job) return;
-    const canvas = this.isBroken ? null : this.draw(job);
+    // a refit dropped it while it waited: drawing it would fit the old build again (gunModel), under the held gun. A
+    // refit back puts a new ask under the same key, which draws it, so this one is skipped too
+    const canvas = this.isBroken || this.cache.get(job.key) !== job.picture ? null : this.draw(job);
     if (!canvas) {
       this.finish(job, null);
       return;
@@ -240,6 +251,9 @@ export class WeaponIcons {
       return this.drawWith(kit, gun, job);
     } catch (err) {
       console.warn('Weapon pictures: drawing failed', err);
+      // lost while it drew: not kept as none, so the next context draws it. Any other failure stays none, or it would
+      // be tried again in every idle moment
+      if (kit.renderer.getContext().isContextLost()) this.cache.forget(job.key);
       return null;
     } finally {
       kit.holder.remove(gun.model);

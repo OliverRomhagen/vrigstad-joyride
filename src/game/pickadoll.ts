@@ -693,6 +693,7 @@ export class Pickadoll {
   private wheelPointedMs = -1; // performance.now() when the pointer came onto that slot: held there, its ammo fans out
   private fanPointed = -1; // the ammo pointed at in the open fan, -1 for none
   private wheelAmmos: Ammo[][] = []; // the ammos each slot can hold, worked out as the wheel opens
+  private wheelShown: readonly Loadout[] = []; // the slots the open wheel shows, as they were when it opened
   private isTriggerSpent = false; // the trigger was down while the wheel was open: it fires again only after a fresh pull
   private readonly picturesAwaited = new WeakSet<Promise<string | null>>(); // the weapons' pictures asked for, each shown once it comes
 
@@ -844,6 +845,7 @@ export class Pickadoll {
   private openWheel() {
     this.wheelPointer.x = this.wheelPointer.y = 0;
     this.wheelPointed = this.fanPointed = -1;
+    this.wheelShown = this.slots;
     this.wheelAmmos = this.slots.map(slotAmmos);
     const held = this.loadout;
     this.wheel.show(
@@ -976,7 +978,8 @@ export class Pickadoll {
   // a picture came in: the plate and the open wheel show it
   private showPictures() {
     this.hud.look = this.weaponLook;
-    if (this.wheel.open) this.wheel.redraw(this.slots.map(s => this.slotLook(s)));
+    // the slots it opened with: `slots` changes with what you own, and the pictures would land on their neighbours
+    if (this.wheel.open) this.wheel.redraw(this.wheelShown.map(s => this.slotLook(s)));
   }
 
   /** How far the last shots have kicked the arm up (rad), easing back: the first-person gun kicks with it. */

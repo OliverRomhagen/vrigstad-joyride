@@ -135,3 +135,48 @@ describe('IconCache', () => {
     expect(cache.settle(first, 'blob:late')).toBe(false);
   });
 });
+
+describe('WeaponIcons', () => {
+  const trimmaren = NAMED_BUILDS[0].build,
+    pang = { ...trimmaren, ammo: AmmoId.PANG };
+
+  // idle moments run when the test says, and the drawing is a spy that draws nothing
+  function iconsWithIdle() {
+    vi.stubGlobal('devicePixelRatio', 1);
+    const idle: (() => void)[] = [];
+    const pictures = new icons.WeaponIcons(next => idle.push(next));
+    // biome-ignore lint/suspicious/noExplicitAny: draw is private, and spied on to see which jobs reach it
+    const draw = vi.spyOn(pictures as any, 'draw').mockReturnValue(null);
+    const runIdle = () => {
+      while (idle.length) idle.shift()?.();
+    };
+    return { pictures, draw, runIdle };
+  }
+
+  it('answers with the same promise every time once there are no pictures', () => {
+    const { pictures } = iconsWithIdle();
+    // biome-ignore lint/suspicious/noExplicitAny: isBroken is private; set as no WebGL would set it
+    (pictures as any).isBroken = true;
+    expect(pictures.want(WeaponId.HAGELBOSSA, trimmaren)).toBe(pictures.want(WeaponId.HAGELBOSSA, pang));
+  });
+
+  it("doesn't draw a build a refit dropped while it waited", async () => {
+    const { pictures, draw, runIdle } = iconsWithIdle();
+    const first = pictures.want(WeaponId.HAGELBOSSA, trimmaren);
+    pictures.want(WeaponId.HAGELBOSSA, pang);
+    runIdle();
+    expect(await first).toBeNull();
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(draw.mock.calls[0][0]).toMatchObject({ build: pang });
+  });
+
+  it('draws a build once when a refit goes back to it before it was drawn', () => {
+    const { pictures, draw, runIdle } = iconsWithIdle();
+    pictures.want(WeaponId.HAGELBOSSA, trimmaren);
+    pictures.want(WeaponId.HAGELBOSSA, pang);
+    pictures.want(WeaponId.HAGELBOSSA, trimmaren);
+    runIdle();
+    // the refit back drops the one between too: only the build in hand is drawn, and once
+    expect(draw.mock.calls.map(([job]) => (job as { build: unknown }).build)).toEqual([trimmaren]);
+  });
+});
