@@ -115,7 +115,7 @@ export interface GameLoopDeps {
   roofs: RoofsToStandOn;
   /** Slättsjön's diving tower (#2603): its railings and frame stop you, and its ladders and the jetty's bathing ladders are climbed */
   tower: Pick<DivingTower, 'near' | 'keepOff' | 'ladders'>;
-  /** the toys you steer by remote (#703): null without the lab, and until it has loaded */
+  /** the toys you steer by remote (#703): null until their code has loaded */
   readonly remote?: Pick<RcLab, 'steering' | 'steeredCar' | 'remember' | 'step' | 'drawnAt'> | null;
   readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
   groundAt(x: number, z: number): number;

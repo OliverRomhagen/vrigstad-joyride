@@ -53,7 +53,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       player,
       game,
       labOn: id => labs.includes(id),
-      labLoaded: () => true,
+      modeLoaded: () => true,
       inRoom: false,
       wanted: () => false,
       commands,
@@ -97,6 +97,18 @@ describe('a gateway without a lab', () => {
     expect(menus).toEqual([]);
     expect(deps.reloadWith).not.toHaveBeenCalled();
     expect(ran).toEqual(['go rc', 'rc setup']); // behind the plane, with his screen open
+    expect(gateways.on).toBe('rc-stand');
+  });
+
+  it("waits for the RC toys' code on E, then goes in by itself", () => {
+    let loaded = false;
+    const { gateways, ran } = setUp({ modeLoaded: () => loaded });
+    expect(gateways.press()).toBe(true);
+    gateways.update();
+    expect(ran).toEqual([]); // not refused: waiting
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual(['go rc', 'rc setup']);
     expect(gateways.on).toBe('rc-stand');
   });
 
@@ -238,7 +250,7 @@ describe('a lab gateway', () => {
 
   it('runs its way in after the reload, once the lab’s code is in', () => {
     let loaded = false;
-    const { gateways, deps, ran, store, player } = setUpLab({ pending: 'rc-stand', labLoaded: () => loaded }, [
+    const { gateways, deps, ran, store, player } = setUpLab({ pending: 'rc-stand', modeLoaded: () => loaded }, [
       'donuts',
     ]);
     player.x = 30; // the way in runs wherever you start
@@ -255,7 +267,7 @@ describe('a lab gateway', () => {
 
   it('waits for the lab’s code on E, when the lab is on and its notice seen', () => {
     let loaded = false;
-    const { gateways, ran, store } = setUpLab({ labLoaded: () => loaded }, ['donuts']);
+    const { gateways, ran, store } = setUpLab({ modeLoaded: () => loaded }, ['donuts']);
     store.set(SEEN_KEY, '["donuts"]');
     gateways.press();
     expect(ran).toEqual([]); // its setup isn't there to open yet
@@ -266,7 +278,7 @@ describe('a lab gateway', () => {
 
   it('drops the way in when you walk off before the lab’s code is in', () => {
     let loaded = false;
-    const { gateways, deps, ran, store, player } = setUpLab({ labLoaded: () => loaded }, ['donuts']);
+    const { gateways, deps, ran, store, player } = setUpLab({ modeLoaded: () => loaded }, ['donuts']);
     store.set(SEEN_KEY, '["donuts"]');
     gateways.press();
     player.x += 10;
@@ -280,7 +292,7 @@ describe('a lab gateway', () => {
 
   it('drops the way in after the reload when you walk off from where you start', () => {
     let loaded = false;
-    const { gateways, ran, player } = setUpLab({ pending: 'rc-stand', labLoaded: () => loaded }, ['donuts']);
+    const { gateways, ran, player } = setUpLab({ pending: 'rc-stand', modeLoaded: () => loaded }, ['donuts']);
     gateways.update(); // where you start
     player.z += 10;
     loaded = true;

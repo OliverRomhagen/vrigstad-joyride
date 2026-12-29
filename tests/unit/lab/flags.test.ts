@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { characterLabsAsPicker, LAB_EXPERIMENTS, LabFlags, parseLabFlags, withLabFlag, withParam } from '#lab/flags';
+import {
+  characterLabsAsPicker,
+  LAB_EXPERIMENTS,
+  LabFlags,
+  parseLabFlags,
+  powersLabAsWear,
+  withLabFlag,
+  withParam,
+} from '#lab/flags';
 
 describe('parseLabFlags', () => {
   it('is empty without a lab parameter', () => {
@@ -35,40 +43,40 @@ describe('the film grain, out of the lab', () => {
 
 describe('withLabFlag', () => {
   it('adds the parameter to a query string without one', () => {
-    expect(withLabFlag('', 'powers', true)).toBe('?lab=powers');
-    expect(withLabFlag('?dev', 'powers', true)).toBe('?dev&lab=powers');
-    expect(withLabFlag('?lab=', 'powers', true)).toBe('?lab=powers');
+    expect(withLabFlag('', 'donuts', true)).toBe('?lab=donuts');
+    expect(withLabFlag('?dev', 'donuts', true)).toBe('?dev&lab=donuts');
+    expect(withLabFlag('?lab=', 'donuts', true)).toBe('?lab=donuts');
   });
 
   it('adds a second id, in the order of LAB_EXPERIMENTS', () => {
-    expect(withLabFlag('?lab=powers', 'hello', true)).toBe('?lab=hello,powers');
+    expect(withLabFlag('?lab=donuts', 'hello', true)).toBe('?lab=hello,donuts');
     expect(withLabFlag('?lab=hello', 'hello', true)).toBe('?lab=hello');
   });
 
   it('removes one id and keeps the rest', () => {
-    expect(withLabFlag('?lab=hello,powers', 'hello', false)).toBe('?lab=powers');
-    expect(withLabFlag('?lab=powers', 'hello', false)).toBe('?lab=powers');
+    expect(withLabFlag('?lab=hello,donuts', 'hello', false)).toBe('?lab=donuts');
+    expect(withLabFlag('?lab=donuts', 'hello', false)).toBe('?lab=donuts');
   });
 
   it('drops the parameter with the last id', () => {
-    expect(withLabFlag('?lab=powers', 'powers', false)).toBe('');
-    expect(withLabFlag('?dev&lab=powers&time=16', 'powers', false)).toBe('?dev&time=16');
+    expect(withLabFlag('?lab=donuts', 'donuts', false)).toBe('');
+    expect(withLabFlag('?dev&lab=donuts&time=16', 'donuts', false)).toBe('?dev&time=16');
   });
 
   it('leaves the other parameters exactly as written, where they were', () => {
     const search = '?dev&at=12.5,-3,1.2&lab=hello&tune=driving.grip:8,vehicle.volvo.top-speed:45&wind=250%2C7';
-    expect(withLabFlag(search, 'powers', true)).toBe(search.replace('lab=hello', 'lab=hello,powers'));
+    expect(withLabFlag(search, 'donuts', true)).toBe(search.replace('lab=hello', 'lab=hello,donuts'));
     expect(withLabFlag(search, 'hello', false)).toBe(search.replace('&lab=hello', ''));
-    expect(withLabFlag('?label=x&lab=powers', 'powers', false)).toBe('?label=x');
+    expect(withLabFlag('?label=x&lab=donuts', 'donuts', false)).toBe('?label=x');
   });
 
   it('gathers repeated lab parameters into the first, without the ids that are not experiments', () => {
-    expect(withLabFlag('?lab=nope,powers&dev&lab=hello', 'powers', true)).toBe('?lab=hello,powers&dev');
+    expect(withLabFlag('?lab=nope,donuts&dev&lab=hello', 'donuts', true)).toBe('?lab=hello,donuts&dev');
     expect(withLabFlag('?lab=nope&dev', 'hello', false)).toBe('?dev');
   });
 
   it('reads back as the flags it wrote', () => {
-    expect(parseLabFlags(withLabFlag('?dev', 'powers', true))).toEqual(['powers']);
+    expect(parseLabFlags(withLabFlag('?dev', 'donuts', true))).toEqual(['donuts']);
   });
 });
 
@@ -139,5 +147,27 @@ describe('characterLabsAsPicker', () => {
 
   it('gives the character when the one given is empty', () => {
     expect(characterLabsAsPicker('?lab=conny&character=')).toBe('?lab=characters&character=conny');
+  });
+});
+
+describe('powersLabAsWear', () => {
+  it('leaves a query string without the older powers lab as it was', () => {
+    for (const search of ['', '?dev', '?lab=characters', '?lab=characters&wear=raketen', '?wear=dojorna'])
+      expect(powersLabAsWear(search)).toBe(search);
+  });
+
+  it('rewrites it as the picker, with the build it wore when no wear= is given', () => {
+    expect(powersLabAsWear('?lab=powers')).toBe('?lab=characters&wear=raketen:3,dojorna:1');
+    expect(powersLabAsWear('?lab=POWERS&wear=')).toBe('?lab=characters&wear=raketen:3,dojorna:1');
+    expect(powersLabAsWear('?dev&lab=hello,powers&at=1,2')).toBe(
+      '?dev&lab=hello,characters&at=1,2&wear=raketen:3,dojorna:1',
+    );
+  });
+
+  it('keeps a wear= given, the other labs and the picker once', () => {
+    expect(powersLabAsWear('?lab=powers&wear=armbandet:2')).toBe('?lab=characters&wear=armbandet:2');
+    expect(powersLabAsWear('?lab=characters,powers&character=conny&wear=dojorna')).toBe(
+      '?lab=characters&character=conny&wear=dojorna',
+    );
   });
 });

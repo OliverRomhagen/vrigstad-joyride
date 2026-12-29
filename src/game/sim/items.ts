@@ -1,6 +1,6 @@
 // Items (docs/plans/powers.md): what you wear decides how you move. A power comes from an item in a slot of the body,
 // any body; each item has three tiers, and each tier adds a move. Conny's kit is the rocket and EPA-lillebror's the
-// sneakers: their labs wear those at the top tier, and ?lab=powers&wear= puts any items on the box person.
+// sneakers: their labs wear those at the top tier, and ?lab=characters&wear= puts any items on the box person.
 // Plain data and functions: no DOM, no three.js.
 import { type FootInput, type FootMoves, HOP, type HopStep, type PlayerState } from '#game/player';
 
@@ -72,6 +72,12 @@ const ITEMS: Readonly<Record<Item, { slot: Slot; moves: readonly { move: Move; t
 export type Worn = Record<Item, number>;
 
 export const nothingWorn = (): Worn => ({ [Item.RAKETEN]: 0, [Item.DOJORNA]: 0, [Item.ARMBANDET]: 0 });
+
+/** The URL parameter whose items the box person wears, with ?lab=characters; parseWear reads its value. */
+export const WEAR_PARAM = 'wear';
+
+/** What an empty `wear=`, and the older ?lab=powers without one, put on: the rocket at the top tier, the sneakers' first */
+export const DEFAULT_WEAR = `${Item.RAKETEN}:${MAX_TIER},${Item.DOJORNA}:1`;
 
 /** What a `wear=` value gave: the tiers, and what in it couldn't be used, to warn about. */
 export interface ParsedWear {

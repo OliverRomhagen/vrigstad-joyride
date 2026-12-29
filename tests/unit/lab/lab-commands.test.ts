@@ -22,36 +22,36 @@ describe('lab commands', () => {
     const lines = c.run('lab').split('\n');
     expect(lines).toHaveLength(LAB_EXPERIMENTS.length);
     expect(lines[0]).toBe('hello [on]: Hello lab. Cost: Nothing: logs one line, as the smallest example of a gate');
-    expect(lines.find(l => l.startsWith('powers '))).toMatch(/^powers \[off\]: Powers as items: .*\. Cost: /);
+    expect(lines.find(l => l.startsWith('donuts '))).toMatch(/^donuts \[off\]: Donut challenge\. Cost: /);
     expect(reloads).toEqual([]);
   });
 
   it('switches one on or off by loading the page again where you stand, with the other parameters kept', () => {
     const { c, reloads } = console_('?dev&lab=hello&at=1,2');
-    expect(c.run('lab on powers')).toBe('powers is on. Loading the page again…');
+    expect(c.run('lab on donuts')).toBe('donuts is on. Loading the page again…');
     expect(c.run('lab OFF Hello')).toBe('hello is off. Loading the page again…');
-    expect(reloads).toEqual(['?dev&lab=hello,powers&at=12.5,-3.0,0.60,0.34', '?dev&at=12.5,-3.0,0.60,0.34']);
+    expect(reloads).toEqual(['?dev&lab=hello,donuts&at=12.5,-3.0,0.60,0.34', '?dev&at=12.5,-3.0,0.60,0.34']);
   });
 
   it('adds where you stand to an address without it', () => {
     const { c, reloads } = console_('?dev');
-    c.run('lab on powers');
-    expect(reloads).toEqual(['?dev&lab=powers&at=12.5,-3.0,0.60,0.34']);
+    c.run('lab on donuts');
+    expect(reloads).toEqual(['?dev&lab=donuts&at=12.5,-3.0,0.60,0.34']);
   });
 
   it('tells the console the page is going away when it switches one, and not when it was already there', () => {
     const { c } = console_('?lab=hello');
-    expect(c.execute('lab on powers')).toMatchObject({ ok: true, reloads: true });
+    expect(c.execute('lab on donuts')).toMatchObject({ ok: true, reloads: true });
     expect(c.execute('lab off hello')).toMatchObject({ ok: true, reloads: true });
-    // the flags are the page's own, read at load, so the switches above leave hello on and powers off
+    // the flags are the page's own, read at load, so the switches above leave hello on and donuts off
     expect(c.execute('lab on hello')).not.toHaveProperty('reloads');
-    expect(c.execute('lab off powers')).not.toHaveProperty('reloads');
+    expect(c.execute('lab off donuts')).not.toHaveProperty('reloads');
   });
 
   it('leaves the page alone when the experiment is already there', () => {
     const { c, reloads } = console_('?lab=hello');
     expect(c.run('lab on hello')).toBe('hello is already on.');
-    expect(c.run('lab off powers')).toBe('powers is already off.');
+    expect(c.run('lab off donuts')).toBe('donuts is already off.');
     expect(reloads).toEqual([]);
   });
 
@@ -69,7 +69,7 @@ describe('lab commands', () => {
   it('completes on, off and the ids with Tab', () => {
     const { c } = console_();
     expect(c.complete('lab ')).toEqual(['off', 'on']);
-    expect(c.complete('lab on po')).toEqual(['powers']);
+    expect(c.complete('lab on do')).toEqual(['donuts']);
     expect(c.complete('lab off ')).toEqual(LAB_EXPERIMENTS.map(e => e.id).sort());
   });
 

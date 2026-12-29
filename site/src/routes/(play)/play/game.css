@@ -343,7 +343,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 /* with Fire and Aim (a weapon's, or a shove and a kick on foot) the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
-   With a weapon's Fire and Aim in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down and the cloak (lab powers) are each a third on foot the same way,
+   With a weapon's Fire and Aim in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down and the cloak (?wear=armbandet) are each a third on foot the same way,
    beside Brake and Use, and the two together a fourth: with Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the `lab`
    class, is a third the same way, and the cloak with it a fourth. The arena's Crouch is a third on foot too, with Fire a fourth, and with Fire and Aim five, and the cloak six.
    Rules of their own, so a browser without :has() drops only these and keeps the four-button rule above */

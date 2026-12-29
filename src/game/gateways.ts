@@ -31,8 +31,8 @@ export interface GatewaysDeps {
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
   labOn(id: string): boolean;
-  /** the lab's code has loaded and its mode can be set up (lab donuts: its round is set up) */
-  labLoaded(id: string): boolean;
+  /** the code a gateway's mode needs has loaded and it can be set up (the RC toys and their challenges, the donut round) */
+  modeLoaded(gateway: string): boolean;
   /** ?lab=multiplayer: in a room, a lab gateway shows only to a player who has its lab on, until a room's labs are the host's (#2212) */
   readonly inRoom: boolean;
   commands: Pick<Commands, 'executeLines'>;
@@ -174,8 +174,8 @@ export class Gateways {
   }
 
   /**
-   * A few times a second: a lab gateway's way in, once the page is back from its reload and the lab's code is in, or
-   * once its notice has closed. Dropped if you walked off from where it was asked for meanwhile.
+   * A few times a second: a gateway's way in, once its mode's code is in (a lab's after the page is back from its
+   * reload), or once its notice has closed. Dropped if you walked off from where it was asked for meanwhile.
    */
   update() {
     const s = this.pending,
@@ -185,7 +185,7 @@ export class Gateways {
     // where it was asked for, or after a reload, where you start: the way in runs wherever that is
     this.pendingAt ??= { x: player.x, z: player.z };
     const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
-    if (!left && lab && !this.g.labLoaded(lab)) return;
+    if (!left && !this.g.modeLoaded(s.gateway.id)) return;
     this.pending = this.pendingAt = null;
     this.g.forgetPending();
     if (left) return; // walked off while the lab's code was on its way: not sent back to the gateway
@@ -198,10 +198,15 @@ export class Gateways {
     if (this.pending === s) return; // already on its way in, at the next update: no second notice over it
     const { gateway } = s,
       { lab } = gateway;
-    if (!lab) return this.enter(s);
+    if (!lab) {
+      // its code may still be on its way: entered by the next update once it is in
+      if (!this.g.modeLoaded(gateway.id)) this.wait(s);
+      else this.enter(s);
+      return;
+    }
     if (this.g.labOn(lab) && this.seen().includes(lab)) {
       // its code may still be on its way: entered by the next update once it is in, as after a reload
-      if (!this.g.labLoaded(lab)) this.wait(s);
+      if (!this.g.modeLoaded(gateway.id)) this.wait(s);
       else this.enter(s);
       return;
     }

@@ -24,6 +24,7 @@ import { GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { SETTINGS, SettingKind, wordOf } from './settings.svelte';
 import { FilmLook } from './sim/film-grade';
 import { GATEWAY_PARAM, GATEWAYS } from './sim/gateways';
+import { WEAR_PARAM } from './sim/items';
 import { LOADING_PARAM, LoadingScenario } from './sim/loading-scenarios';
 import { CHARACTER_PARAM, PLAYABLE_ORDER } from './sim/playable';
 
@@ -109,7 +110,10 @@ export function urlParams(vehicleIds: readonly string[]): readonly UrlParam[] {
     },
     { key: 'tune', help: 'tunables, key:value,…: tune list has the keys' },
     { key: CHARACTER_PARAM, values: PLAYABLE_ORDER, help: 'who you play as, with ?lab=characters' },
-    { key: 'wear', help: 'items and their tiers, with ?lab=powers: raketen:3,dojorna:1,armbandet:2 (1–3; alone, 3)' },
+    {
+      key: WEAR_PARAM,
+      help: 'items and their tiers, with ?lab=characters: raketen:3,dojorna:1,armbandet:2 (1–3; alone, 3)',
+    },
     { key: 'seed', help: 'the trisslott seed: a whole number' },
     { key: 'capture', help: 'the camera hook the trailer rig uses, with any value' },
     // the multiplayer lab's (src/game/net/start.ts, the design in #1457)

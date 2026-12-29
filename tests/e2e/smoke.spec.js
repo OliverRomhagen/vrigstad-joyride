@@ -195,10 +195,12 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('puts a rocket and sneakers on the box person with ?lab=powers, and a run bursts', async ({ page }) => {
+  test('puts a rocket and sneakers on the box person with ?wear=, and a run bursts', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=powers&wear=raketen:3,dojorna:1');
+    // the older ?lab=powers, rewritten as ?lab=characters with the build it wore
+    await page.goto('/play/?lab=powers');
+    await expect.poll(() => new URL(page.url()).search).toBe('?lab=characters&wear=raketen:3,dojorna:1');
     await expectWebGL(page);
     await pressStart(page);
     // both labs load (a failed import only warns): Conny's rocket and lillebror's sneakers, on one body
@@ -791,12 +793,9 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     expect((await state(page)).labs).toEqual([]); // the old flag is no experiment now
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
-    await expect
-      .poll(async () => (await state(page)).rc !== null && (await state(page)).delivery !== null, { timeout: 60_000 })
-      .toBe(true); // the toys' code is in
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toys"); // no Lab tag
-    await page.keyboard.press('KeyE');
-    await expect.poll(async () => (await state(page)).gateway.on).toBe('rc-stand');
+    await page.keyboard.press('KeyE'); // the toys' code may still be on its way: the gateway waits for it
+    await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
     expect(page.url()).toContain('lab=rc'); // the page stayed: no reload
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
     // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings

@@ -59,7 +59,7 @@ export interface ActionPromptDeps {
   interactions: { readonly top: Offer | null }; // what E would do here: the prompt draws it
   readonly bassBoxSeat?: { readonly on: boolean; switchMode(): void } | null; // a bass box you man (lab crews, #2140): its chip switches what it fires
   coarse: boolean; // a touch screen: notes with keys stay off, chips to tap show instead
-  readonly remote?: Pick<RcLab, 'plate' | 'openWorkshop'> | null; // the toys you steer by remote; null without the lab
+  readonly remote?: Pick<RcLab, 'plate' | 'openWorkshop'> | null; // the toys you steer by remote; null until their code has loaded
   carName(c: Car): string;
   esc(t: string): string; // escapes a name for HTML
   showWho(who: NamedCharacter): void; // opens a named character's wiki page: the prompt's chip, tapped
