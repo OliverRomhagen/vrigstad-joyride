@@ -45,6 +45,7 @@ export class WeaponHud {
   isShown = $state(false); // with no weapon to take out, none of the buttons show
   isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer (lab rc), with or without a weapon
   isMeleeShown = $state(false); // Fire and Aim, which shove and kick on Hands, with or without a weapon
+  swingWord = $state<string | null>(null); // what Fire does with no weapon out (Shove, or Swing with the shovel), and Aim kicks; null with a weapon out
   private readonly pad: HTMLElement;
 
   constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {

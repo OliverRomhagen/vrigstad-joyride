@@ -130,6 +130,7 @@ import {
   weaponIn,
   YOU_TARGET,
 } from './sim/shots';
+import { SHOVEL } from './sim/shovel';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import { SHOT_MIN_M } from './sim/splat';
 import {
@@ -616,6 +617,7 @@ export class Pickadoll {
   private burstLeft = 0; // shots still to come in the burst a pull started
   private introS = INTRO_AFTER_S;
   private isIntroShown = false;
+  private isSwingToldOf = false; // whether the first swing has said what a knock-down costs
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
   // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
@@ -1144,6 +1146,13 @@ export class Pickadoll {
   private swing(button: MeleeButton) {
     if (!this.canSwing || !this.g.melee?.press(button)) return false;
     this.g.player.emote = null; // as a shot ends one
+    if (!this.isSwingToldOf) {
+      this.isSwingToldOf = true;
+      this.g.toast(
+        'Two shoves in a row knock someone over, and so does a kick or the shovel: a knock-down costs a star.',
+        5,
+      );
+    }
     return true;
   }
 
@@ -1169,6 +1178,9 @@ export class Pickadoll {
     if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
     if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
     this.hud.showFor(isShown, hasMelee);
+    const held = this.g.inventory.held;
+    this.hud.swingWord =
+      hasMelee && this.holstered ? (held === SHOVEL.id ? 'Swing' : held === null ? 'Shove' : 'Fire') : null;
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = gunAt(this.weapon),
