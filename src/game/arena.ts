@@ -16,6 +16,7 @@
 // you step forward past the start, or hit one of them.
 // Plain data and rules, no three.js or DOM: render/fighter-marks.ts draws the health bar and the birds, render/arena-rack.ts the rack.
 
+import type { Vec3Like } from '#world/heightfield';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import type { Look } from './appearance-colours';
@@ -380,6 +381,8 @@ export interface ArenaDeps {
   knockdown: Knockdown;
   /** a paintball at you from a bot's gun, which a hit on you takes `hurtHp` of your health with (Pickadoll.fireAtYou) */
   fireAtYou(shot: Readonly<GunShot>, seed: number, hurtHp: number): void;
+  /** a bot's aim starting, at his gun (world, m): his warning, heard (WEAPON_SOUND.BOT_AIM) */
+  aimed(at: Readonly<Vec3Like>): void;
   /** every car in the village, to take the traffic out of */
   cars: readonly Car[];
   removeCar(c: Car): void;
@@ -1660,6 +1663,8 @@ export class Arena {
     const f = next.n.fighter!;
     f.aimS = f.aimForS = lerp(BOT_AIM_S, next.aggression) * next.gun.aimK; // he fires once it runs out (aimBot)
     next.aimsRushed = next.isStrafing;
+    const { n } = next;
+    this.g.aimed({ x: n.x, y: this.g.groundAt(n.x, n.z) + MUZZLE_M, z: n.z });
     this.squadGapS = Math.max(BOT_SQUAD_GAP_S, f.aimS + (next.gun.burst - 1) * BOT_BURST_GAP_S + BOT_SQUAD_AFTER_S);
   }
 
