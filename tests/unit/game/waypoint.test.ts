@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ARRIVE_M, minimapOffset, Waypoint } from '#game/waypoint';
+import { Commands, REFUSAL } from '#game/commands';
+import { ARRIVE_M, minimapOffset, registerWaypointCommand, Waypoint } from '#game/waypoint';
 import type { WorldBounds } from '#world/data';
 
 const BOUNDS: WorldBounds = [-1100, -1100, 1500, 1100];
@@ -38,11 +39,51 @@ describe('Waypoint arrival', () => {
   it('clears once, within ARRIVE_M, and counts it as a change', () => {
     const w = new Waypoint(BOUNDS);
     w.set(100, 100);
+    w.arrive(100 + ARRIVE_M + 1, 100);
     const v = w.version;
     expect(w.arrive(100 + ARRIVE_M, 100)).toBe(true);
     expect(w.current).toBeNull();
     expect(w.version).toBe(v + 1);
     expect(w.arrive(100, 100)).toBe(false);
+  });
+
+  it('keeps a spot set right beside you until you have been away from it', () => {
+    const w = new Waypoint(BOUNDS);
+    w.set(100, 100);
+    expect(w.arrive(103, 100)).toBe(false);
+    expect(w.current).toEqual({ x: 100, z: 100 });
+    expect(w.arrive(100 + ARRIVE_M + 1, 100)).toBe(false);
+    expect(w.arrive(103, 100)).toBe(true);
+  });
+
+  it('waits again for each new spot', () => {
+    const w = new Waypoint(BOUNDS);
+    w.set(100, 100);
+    w.arrive(200, 100);
+    w.set(200, 100);
+    expect(w.arrive(200, 100)).toBe(false);
+  });
+});
+
+describe('the waypoint command', () => {
+  const setup = () => {
+    const commands = new Commands(),
+      w = new Waypoint(BOUNDS);
+    registerWaypointCommand(commands, w);
+    return { commands, w };
+  };
+
+  it('sets the waypoint and says where, inside the world', () => {
+    const { commands, w } = setup();
+    expect(commands.execute('waypoint 25 -43')).toEqual({ ok: true, text: 'Waypoint set at 25, -43.' });
+    expect(w.current).toEqual({ x: 25, z: -43 });
+    expect(commands.run('waypoint 5000 0')).toBe('Waypoint set at 1500, 0.');
+  });
+
+  it('needs both numbers', () => {
+    const { commands, w } = setup();
+    expect(commands.execute('waypoint 25')).toMatchObject({ ok: false, code: REFUSAL.USAGE });
+    expect(w.current).toBeNull();
   });
 });
 

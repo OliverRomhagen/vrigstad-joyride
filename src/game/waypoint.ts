@@ -2,6 +2,8 @@
 // Plain data and rules, no DOM: the map sets it, the HUD reads it.
 
 import type { WorldBounds } from '#world/data';
+import { command, num } from './command-args';
+import type { Commands } from './commands';
 
 export interface WaypointSpot {
   x: number; // world metres, as the rest of the game
@@ -15,6 +17,7 @@ export const ARRIVE_M = 12;
 export class Waypoint {
   private spot: WaypointSpot | null = null;
   private changes = 0;
+  private hasBeenAway = false; // further than ARRIVE_M since it was set: only then can you arrive
 
   /** `bounds` is the world's `[x0, z0, x1, z1]` (m): the world isn't centred on the origin. */
   constructor(private readonly bounds: WorldBounds) {}
@@ -33,6 +36,7 @@ export class Waypoint {
   set(x: number, z: number): void {
     const [x0, z0, x1, z1] = this.bounds;
     this.spot = { x: Math.max(x0, Math.min(x1, x)), z: Math.max(z0, Math.min(z1, z)) };
+    this.hasBeenAway = false;
     this.changes++;
   }
 
@@ -41,13 +45,38 @@ export class Waypoint {
     this.changes++;
   }
 
-  /** Clears the spot when (x, z) is within `ARRIVE_M` of it, and says so. Respawning or being caught leaves it set, so the way back is still shown. */
+  /**
+   * Clears the spot when (x, z) is within `ARRIVE_M` of it, and says so. One set that near you stays until you've been
+   * further off, or it would vanish as the map closes and the tap would seem not to have worked (#1700). Respawning or being caught leaves it set, so the way back is still shown. */
   arrive(x: number, z: number): boolean {
     const s = this.spot;
-    if (!s || Math.hypot(x - s.x, z - s.z) > ARRIVE_M) return false;
+    if (!s) return false;
+    if (Math.hypot(x - s.x, z - s.z) > ARRIVE_M) {
+      this.hasBeenAway = true;
+      return false;
+    }
+    if (!this.hasBeenAway) return false;
     this.clear();
     return true;
   }
+}
+
+/** `waypoint <x> <z>`: what a tap on the map does, for the console and a mode. */
+export function registerWaypointCommand(commands: Pick<Commands, 'register'>, waypoint: Waypoint): void {
+  commands.register(
+    'waypoint',
+    command({
+      help: 'set the waypoint the minimap leads to, as a tap on the map does',
+      examples: ['waypoint 25 -43'],
+      access: 'player',
+      args: [num('x'), num('z')],
+      run: ({ x, z }) => {
+        waypoint.set(x, z);
+        const s = waypoint.current!;
+        return `Waypoint set at ${Math.round(s.x)}, ${Math.round(s.z)}.`;
+      },
+    }),
+  );
 }
 
 /**
