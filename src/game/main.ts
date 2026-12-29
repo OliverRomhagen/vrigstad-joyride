@@ -1599,9 +1599,9 @@ loop.addFrameUpdate(skrotenMeshes.drawOwner);
 loop.addFrameUpdate(() => handsPlate.update());
 loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
 // pant (above): walking over a can bags it, the machine takes your cans one at a time, and both are drawn as they are
-loop.addStepUpdate(() => { keepDay(canField, canDayOf(dayClock.real)); if (!game.started || game.inCar) return; const { result, spot } = pickUpCan(canField, items, game.inventory, player.x, player.z); if (result === CanPickup.TAKEN) { toast(PANT_LINES.picked(countOf(game.inventory, TOMBURK.id)), 1.5); inventoryChanged(TOMBURK.id); } else if (result === CanPickup.FULL && spot !== canFullAt) toast(PANT_LINES.full, 2.5); canFullAt = result === CanPickup.FULL ? spot : -1; });
+loop.addStepUpdate(() => { keepDay(canField, canDayOf(dayClock.real)); if (!game.started || game.inCar) return; const { result, spot } = pickUpCan(canField, items, game.inventory, player.x, player.z); if (result === CanPickup.TAKEN) { toast(PANT_LINES.picked(countOf(game.inventory, TOMBURK.id)), 1.5); inventoryChanged(TOMBURK.id); } else if (result === CanPickup.FULL && spot !== canFullAt) toast(PANT_LINES.full[spot % PANT_LINES.full.length]!, 2.5); canFullAt = result === CanPickup.FULL ? spot : -1; });
 loop.addStepUpdate(dt => pantmaskin.step(dt));
-loop.addFrameUpdate(() => { canProps.draw(canField); pantFace.show(pantmaskin.screen); });
+loop.addFrameUpdate(() => { canProps.draw(canField, loop.drawnS, calmMotion.matches); pantFace.show(pantmaskin.screen); });
 loop.addFrameUpdate(() => weaponTable.draw(offTable, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);

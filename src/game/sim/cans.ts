@@ -9,8 +9,8 @@ import type { RealDate } from '#game/day-cycle';
 import { give, type Inventory, type ItemDef, ItemKind, type Items, roomFor } from '#game/sim/inventory';
 import { makeRnd } from '#world/random';
 
-/** The empty can as an item: counted, a bagful at most. */
-export const TOMBURK: ItemDef = { id: 'tomburk', name: 'Tomburk', kind: ItemKind.COUNTED, max: 20 };
+/** The empty can (tomburk) as an item: counted, a bagful at most. */
+export const TOMBURK: ItemDef = { id: 'tomburk', name: 'Empty can', kind: ItemKind.COUNTED, max: 20 };
 
 /** A spot where people leave a can. `h` is the way a can lying there points (rad; 0 north, π/2 east). */
 export interface CanSpot {

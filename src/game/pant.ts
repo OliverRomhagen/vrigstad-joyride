@@ -48,18 +48,40 @@ export const PANT_STAND_AT = {
 /** The names the pant commands run under: `pant` feeds the machine, and its two buttons at the end. */
 export const PANT_COMMAND = { NAME: 'pant', RECEIPT: 'receipt', DONATE: 'donate' } as const;
 
-/** What the machine says, and the people by it. Swedish, informal, local. */
+/**
+ * What is said at the machine: the machine in plain standard Swedish, as a machine is, and you in your own Småland
+ * (each in ”quotes”); what is only told, such as money coming in, in English, as the rest of the game's toasts are.
+ */
 export const PANT_LINES = {
-  spat: '”Burken gick inte att läsa.”',
-  receipt: (kr: number) => 'Pantkvitto: ' + fmtKr(kr) + '. In i plånboken.',
-  thanks: '”Va snällt! Vrigstads IF tackar, dä blir nya bollar te knattarna.”',
-  noCans: 'Du har inga tomburkar å panta.',
-  closed: (opens: string) => '”Stängt. Öppnar ' + opens + '.”',
-  full: '”Påsen ä full me burkar. Dags å panta.”',
+  /** the machine, as it spits a can back: one picked each time */
+  spat: [
+    '”Förpackningen kan inte identifieras.”',
+    '”Förpackningen godkänns ej.”',
+    '”Ta tillbaka förpackningen.”',
+    '”Burken kunde inte läsas. Försök igen.”',
+  ],
+  /** you, now and then, at a can spat back */
+  spatReply: "”Va ä dä för fel på'n, då?”",
+  receipt: (kr: number) => '”Pantkvitto: ' + fmtKr(kr) + '.”',
+  /** you, now and then, with the receipt in your hand */
+  receiptReply: '”Dä ä la pengar, dä.”',
+  paid: (kr: number) => '+' + fmtKr(kr),
+  thanks: '”Tack för ditt bidrag till ' + PANT_CLUB + '.”',
+  thanksReply: '”Dä blir la nya bollar te IF.”',
+  given: (kr: number) => fmtKr(kr) + ' to ' + PANT_CLUB,
+  noCans: '”Ja har ju inga burkar å panta.”',
+  closed: (opens: string) => '”Stängt. Välkommen åter ' + opens + '.”',
+  /** you, at a can your bag has no room for: the two by turns, by the spot */
+  full: ['”Påsen ä full mä burkar. Dags å panta.”', '”Nu får dä inte plats en burk te. Dags å panta.”'],
+  /** the machine's screen at the end, as the menu's title */
+  screen: (cans: number, kr: number) =>
+    '”' + cans + (cans === 1 ? ' burk' : ' burkar') + '. Att få: ' + fmtKr(kr) + '.”',
   /** the toast as a can goes in your bag: how many you carry now */
   picked: (n: number) => TOMBURK.name + ' (' + n + ')',
 } as const;
-const TOMORROW = { SAID: 'i mårn', SHOWN: 'tomorrow' } as const; // in what people say, and in the prompt
+/** how often you say something yourself at a can spat back, and at the receipt */
+const REPLY_ODDS = 0.25;
+const TOMORROW = { SAID: 'i morgon', SHOWN: 'tomorrow' } as const; // in what people say, and in the prompt
 
 /** What the machine reads from the rest of the game. */
 export interface PantmaskinDeps {
@@ -161,7 +183,11 @@ export class Pantmaskin {
     if (!isFeeding(this.run)) return;
     const done = stepFeeding(this.run, this.g.game.inventory, dt, this.g.rnd, r => {
       if (r === FeedResult.FED) this.g.clunk();
-      else this.g.toast(PANT_LINES.spat, 2);
+      else {
+        const { spat, spatReply } = PANT_LINES,
+          line = spat[Math.floor(this.g.rnd() * spat.length)]!;
+        this.g.toast(this.g.rnd() < REPLY_ODDS ? line + '\n' + spatReply : line, 2.5);
+      }
       this.g.cansChanged();
     });
     if (done && this.near() !== null) this.choose();
@@ -172,11 +198,11 @@ export class Pantmaskin {
     if (this.run.fed < 1) return;
     this.g.openMenu(
       'pant',
-      'Pant · ' + this.run.fed + ' burkar · ' + fmtKr(owedKr(this.run)),
+      PANT_LINES.screen(this.run.fed, owedKr(this.run)), // the game's own text: no markup to escape
       [
         ['ok', 'Pantkvitto'],
-        ['donate', 'Skänk te ' + PANT_CLUB],
-        ['no', 'Inte nu'],
+        ['donate', 'Skänk till ' + PANT_CLUB],
+        ['no', 'Nä, inte nu'],
       ],
       k => {
         if (k === 'ok') this.receipt();
@@ -188,14 +214,18 @@ export class Pantmaskin {
 
   private receipt(): string {
     const kr = payOut(this.run, this.g.wallet);
-    const said = PANT_LINES.receipt(kr);
+    const said =
+      PANT_LINES.receipt(kr) +
+      (this.g.rnd() < REPLY_ODDS ? '\n' + PANT_LINES.receiptReply : '') +
+      '\n' +
+      PANT_LINES.paid(kr);
     this.g.toast(said, 3);
     return said;
   }
 
   private donate(): string {
     const kr = donate(this.run);
-    const said = PANT_LINES.thanks + '\n' + fmtKr(kr) + ' te ' + PANT_CLUB + '.';
+    const said = PANT_LINES.thanks + '\n' + PANT_LINES.thanksReply + '\n' + PANT_LINES.given(kr);
     this.g.toast(said, 4);
     return said;
   }

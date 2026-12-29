@@ -222,17 +222,18 @@ const _q = new THREE.Quaternion(),
 
 /**
  * Where a can lying at (x, y, z) on the ground goes, its axis along heading `h` (rad): turned onto its side and its middle
- * lifted to its radius, or for a crushed one squashed down across its round. Writes into `out`.
+ * lifted to its radius, or for a crushed one squashed down across its round; `scale` makes it bigger than life. Writes
+ * into `out`.
  */
-function canMatrix(pose: CanPose, x: number, y: number, z: number, h: number, out: THREE.Matrix4) {
+function canMatrix(pose: CanPose, x: number, y: number, z: number, h: number, out: THREE.Matrix4, scale = 1) {
   if (pose === CanPose.STANDING) return out.makeTranslation(x, y, z);
   const crushed = pose === CanPose.CRUSHED,
     // lying, the model's x is up after the turn, so the squash goes on its x; a crushed can spreads a little sideways
     squash = crushed ? CRUSH_SQUASH : 1;
   _turn.setFromAxisAngle(_up, -h + Math.PI / 2);
   _q.multiplyQuaternions(_turn, _lie);
-  _p.set(x, y + CAN_R_M * squash, z);
-  _s.set(squash, crushed ? 0.9 : 1, crushed ? 1.18 : 1);
+  _p.set(x, y + CAN_R_M * squash * scale, z);
+  _s.set(squash * scale, (crushed ? 0.9 : 1) * scale, (crushed ? 1.18 : 1) * scale);
   out.compose(_p, _q, _s);
   // the model stands on its foot: move it so it turns about its middle
   return out.multiply(_centre.makeTranslation(0, -CAN_H_M / 2, 0));
@@ -343,13 +344,64 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
 }
 
 // ---------- in the village ----------
+/**
+ * how much bigger than life a can lies in the village: at 12 cm it was a few pixels from a step away, and a player has to
+ * spot one from 10 to 15 m. The workbench shows it life-size
+ */
+const CAN_SHOWN_SCALE = 1.6;
+// the glint: a small four-pointed sparkle over each can, as sun off its metal, flashing now and then; a hint, not the
+// pickups' glow, which is for drops worth chasing
+const GLINT = {
+  SIZE_M: 0.32, // across, at the can
+  LIFT_M: 0.06, // above the can's top, so it isn't buried in it
+  REST: 0.22, // its brightness between flashes, and all the time for someone who asked for less motion
+  CALM: 0.4, // held steady with less motion asked for: a little brighter, as it never flashes
+  FLASH_HZ: 0.33, // about one flash every 3 s
+  SHARPNESS: 10, // how short a flash is: a power of the sine's crest
+} as const;
+const GLINT_TEXELS = 64;
 const _m = new THREE.Matrix4();
 
-/** The day's cans where they lie (sim/cans.ts): one instanced draw for them all, rewritten only when one is taken or a day turns. */
+// the sparkle: a soft dot with four thin rays, white on black, added onto what's behind it
+function glintTexture(doc: Document): THREE.CanvasTexture {
+  const canvas = doc.createElement('canvas');
+  canvas.width = canvas.height = GLINT_TEXELS;
+  const g = canvas.getContext('2d')!,
+    c = GLINT_TEXELS / 2;
+  const dot = g.createRadialGradient(c, c, 0, c, c, c * 0.35);
+  dot.addColorStop(0, '#ffffff');
+  dot.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = dot;
+  g.fillRect(0, 0, GLINT_TEXELS, GLINT_TEXELS);
+  for (const [dx, dy] of [
+    [1, 0],
+    [0, 1],
+  ]) {
+    const ray = g.createLinearGradient(c - dx * c, c - dy * c, c + dx * c, c + dy * c);
+    ray.addColorStop(0, 'rgba(255,255,255,0)');
+    ray.addColorStop(0.5, '#ffffff');
+    ray.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = ray;
+    if (dx) g.fillRect(0, c - 1, GLINT_TEXELS, 2);
+    else g.fillRect(c - 1, 0, 2, GLINT_TEXELS);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+/**
+ * The day's cans where they lie (sim/cans.ts): one instanced draw for them all, rewritten only when one is taken or a day
+ * turns, and a glint over each, one draw of points.
+ */
 export class CanProps {
   private readonly mesh: THREE.InstancedMesh;
+  private readonly glints: THREE.Points;
+  private readonly glintColours: THREE.BufferAttribute;
   private readonly spots: readonly CanSpot[];
   private readonly groundBySpot: number[];
+  // by drawn glint, the spot it is over, so each flashes at its own moment
+  private readonly spotByGlint: Int16Array;
   private drawnKey = -1;
 
   constructor(
@@ -361,28 +413,72 @@ export class CanProps {
     const { geo, mat } = canModel(doc);
     this.spots = spots;
     this.groundBySpot = spots.map(s => groundAt(s.x, s.z));
+    this.spotByGlint = new Int16Array(spots.length);
     this.mesh = new THREE.InstancedMesh(geo, mat, spots.length);
     this.mesh.count = 0;
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false; // spread over the whole village: its bounds would be the first can's
     this.mesh.userData[INK_FLAG] = true;
-    scene.add(this.mesh);
+    const glintGeo = new THREE.BufferGeometry();
+    glintGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(spots.length * 3), 3));
+    this.glintColours = new THREE.BufferAttribute(new Float32Array(spots.length * 3), 3);
+    glintGeo.setAttribute('color', this.glintColours);
+    glintGeo.setDrawRange(0, 0);
+    this.glints = new THREE.Points(
+      glintGeo,
+      new THREE.PointsMaterial({
+        size: GLINT.SIZE_M,
+        sizeAttenuation: true,
+        map: glintTexture(doc),
+        vertexColors: true, // each glint's brightness, as added light
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        toneMapped: false,
+        fog: true,
+      }),
+    );
+    this.glints.frustumCulled = false;
+    scene.add(this.mesh, this.glints);
   }
 
-  /** Each frame: the cans lying now. */
-  draw(field: Readonly<CanField>) {
+  /** Each frame: the cans lying now, and their glints at `timeS` on the drawn clock, held steady when `calm`. */
+  draw(field: Readonly<CanField>, timeS: number, calm: boolean) {
     const key = field.day * 64 + cansLying(field);
-    if (key === this.drawnKey) return;
+    if (key !== this.drawnKey) this.lay(field, key);
+    const n = this.mesh.count,
+      colours = this.glintColours.array as Float32Array;
+    for (let k = 0; k < n; k++) {
+      const spot = this.spotByGlint[k]!;
+      // each can's flash comes at its own moment: its phase from its spot, without a random number
+      const crest = Math.max(0, Math.sin((timeS * GLINT.FLASH_HZ + spot * 0.37) * Math.PI * 2));
+      const v = calm ? GLINT.CALM : GLINT.REST + (1 - GLINT.REST) * crest ** GLINT.SHARPNESS;
+      colours[k * 3] = colours[k * 3 + 1] = colours[k * 3 + 2] = v;
+    }
+    this.glintColours.needsUpdate = true;
+  }
+
+  private lay(field: Readonly<CanField>, key: number) {
     this.drawnKey = key;
+    const position = this.glints.geometry.getAttribute('position') as THREE.BufferAttribute,
+      at = position.array as Float32Array;
     let n = 0;
     for (let i = 0; i < this.spots.length; i++) {
       if (!field.lyingBySpot[i]) continue;
-      const s = this.spots[i]!;
-      canMatrix(field.crushedBySpot[i] ? CanPose.CRUSHED : CanPose.LYING, s.x, this.groundBySpot[i]!, s.z, s.h, _m);
-      this.mesh.setMatrixAt(n++, _m);
+      const s = this.spots[i]!,
+        y = this.groundBySpot[i]!,
+        crushed = field.crushedBySpot[i];
+      canMatrix(crushed ? CanPose.CRUSHED : CanPose.LYING, s.x, y, s.z, s.h, _m, CAN_SHOWN_SCALE);
+      this.mesh.setMatrixAt(n, _m);
+      at[n * 3] = s.x;
+      at[n * 3 + 1] = y + 2 * CAN_R_M * CAN_SHOWN_SCALE * (crushed ? CRUSH_SQUASH : 1) + GLINT.LIFT_M;
+      at[n * 3 + 2] = s.z;
+      this.spotByGlint[n++] = i;
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
+    this.glints.geometry.setDrawRange(0, n);
+    position.needsUpdate = true;
   }
 }
 
