@@ -15,6 +15,7 @@ import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
 import { registerUrlCommand } from '#game/url-commands';
+import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
 
 /** A storage that keeps what is written, as localStorage does. */
@@ -269,6 +270,7 @@ describe('built-in macros', () => {
         'range',
         'police-chase',
         'tallasen',
+        'waypoint',
       ]),
     );
   });
@@ -319,6 +321,7 @@ describe('built-in macros', () => {
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
       player: { x: 0, z: 0, h: 0, y: 0 },
+      bodySizeK: 1,
       groundAt: () => 0,
       physics: null,
       health: { hp: 100 },
@@ -365,6 +368,7 @@ describe('built-in macros', () => {
       roads: { lines: [], driveable: [] },
       rnd: () => 0,
       pick: a => a[0],
+      isClear: () => true,
       spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
       removeCar: () => {},
       drive: () => {},
@@ -401,6 +405,7 @@ describe('built-in macros', () => {
       },
       vehicleIds: [],
     });
+    registerWaypointCommand(commands, new Waypoint([-1100, -1100, 1500, 1250]));
     for (const m of BUILT_IN_MACROS) {
       loaded = undefined;
       const out = commands.execute(`macro ${m.name}`);

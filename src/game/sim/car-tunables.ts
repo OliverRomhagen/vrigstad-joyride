@@ -1,7 +1,8 @@
 // The cars' numbers in the tunables registry (#217): the driving model (DRIVING in cars.ts), the jumps (AIRTIME in
-// airtime.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
+// airtime.ts), the crash that throws you off a two-wheeler (THROWN in thrown-rider.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
 // Pure: no DOM, no three.js.
 import { DRIVING } from '#game/cars';
+import { THROWN } from '#game/thrown-rider';
 import { AIRTIME } from './airtime';
 import { STEERING } from './handling';
 import { PERFORMANCE } from './parts/performance';
@@ -169,6 +170,15 @@ export function registerCarTunables(t: Tunables): void {
       min: 0,
       max: 40,
       help: 'landing up to this fast jolts the car; faster crashes it',
+    },
+  });
+  t.addFields('thrown', THROWN, {
+    OFF_MS: {
+      name: 'off-speed',
+      unit: 'm/s',
+      min: 1,
+      max: 40,
+      help: 'a crash at this closing speed or more throws you off a two-wheeler',
     },
   });
   t.addFields('steering', STEERING, {
