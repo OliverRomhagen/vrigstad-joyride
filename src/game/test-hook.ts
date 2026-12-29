@@ -35,6 +35,7 @@ import type { GatewayId } from './sim/gateways';
 import type { Loader } from './sim/loader';
 import type { NoteId } from './sim/notes';
 import type { Perf } from './sim/perf';
+import type { Speech } from './sim/speech';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
 import type { Owner } from './yard-owner';
@@ -61,6 +62,7 @@ export interface TestHookDeps {
   readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
+  readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
@@ -384,6 +386,8 @@ export function installTestHook(g: TestHookDeps) {
         sound: g.sound,
         ragdolls: g.ragdolls,
         pedestrians: g.pedestrians,
+        // who says which line now, oldest first: a speaker's kind and id, and the line's id
+        sayings: g.speech.now.map(s => ({ kind: s.speaker.kind, id: s.speaker.id, line: s.line.id })),
         loading: {
           ready: g.loader.isStartReady,
           progress: g.loader.startProgress,

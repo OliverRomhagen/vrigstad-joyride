@@ -17,6 +17,7 @@ export const SETTING_GROUPS = {
   GRAPHICS: { id: 'graphics', label: 'Graphics' },
   SOUND: { id: 'sound', label: 'Sound' },
   TIME: { id: 'time', label: 'Time' },
+  ACCESSIBILITY: { id: 'accessibility', label: 'Accessibility' },
 } as const;
 
 type SettingGroup = (typeof SETTING_GROUPS)[keyof typeof SETTING_GROUPS];
@@ -248,6 +249,19 @@ export const SETTINGS = {
     default: true,
     needsReload: false,
     unless: SWEDISH_TIME,
+  },
+  TEXT_SIZE: {
+    id: 'text-size',
+    kind: SettingKind.RANGE,
+    label: 'Text size',
+    help: 'Makes what people say over their heads larger.', // the whole HUD's text follows later (#343), under this id
+    group: SETTING_GROUPS.ACCESSIBILITY,
+    default: 1, // × the text's own size: never smaller, so nothing falls under 12 px
+    min: 1,
+    max: 2, // twice, as WCAG asks of text that can be resized (1.4.4)
+    step: 0.25,
+    format: scale => `${Math.round(scale * 100)}%`,
+    needsReload: false,
   },
 } as const satisfies Record<string, SettingDef>;
 

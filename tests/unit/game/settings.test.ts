@@ -135,6 +135,7 @@ describe('Settings', () => {
         'swedish-time': true,
         hour: 12,
         'clock-runs': true,
+        'text-size': 1,
       },
     });
     const next = new Settings(saved);
