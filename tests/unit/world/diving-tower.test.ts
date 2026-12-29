@@ -147,6 +147,47 @@ describe('DivingTower', () => {
   });
 });
 
+describe('DivingTower.hides (#2775)', () => {
+  // a camera at (u, v, y) and a point on you at (u, v, y), y in metres over the water
+  const hides = (cu: number, cv: number, cy: number, pu: number, pv: number, py: number) => {
+    const c = at(cu, cv),
+      p = at(pu, pv);
+    return tower.hides(c.x, LEVEL + cy, c.z, p.x, LEVEL + py, p.z);
+  };
+
+  it("hides you falling past the top's diving end behind its boards, from a camera behind you and above them", () => {
+    expect(hides(1, 38.6, 5.5, 7.2, 38.6, 2.5)).toBe(true);
+  });
+
+  it('hides you in the water past the diving end behind the frame, from a camera behind it on the planks', () => {
+    expect(hides(1.3, 38.6, 1.6, 7.5, 38.6, -0.3)).toBe(true);
+  });
+
+  it('hides you in the water off the low platform behind it, from a camera behind it', () => {
+    expect(hides(3.6, 42, 1.6, 3.6, 36, -0.3)).toBe(true);
+  });
+
+  it('hides you from a camera inside the frame, and you wading under the tower from one beside it', () => {
+    expect(hides(5, 38.6, 1.5, 9, 38.6, -0.3)).toBe(true);
+    expect(hides(5.5, 33, 1.5, 5.5, 38.6, -0.3)).toBe(true);
+  });
+
+  it('never hides you standing on the top or the low platform, or climbing the ladder, from a camera behind you', () => {
+    expect(hides(-0.5, 38.6, 5.7, 5.5, 38.6, 3.9)).toBe(false); // on the top, facing its diving end
+    expect(hides(11.5, 38.6, 5.7, 5.5, 38.6, 3.9)).toBe(false); // on the top, facing the shore
+    expect(hides(3.6, 43, 3.9, 3.6, 37.15, 2.1)).toBe(false); // on the low platform, facing its front
+    expect(hides(-2.6, 37.3, 3.9, 3.6, 37.3, 2.1)).toBe(false); // on the low platform, facing the tower
+    expect(hides(-2, 38.3, 3.2, 3.9, 38.3, 1.5)).toBe(false); // on the ladder
+  });
+
+  it('never hides you with the tower off to the side, nor away from it', () => {
+    expect(hides(7.5, 32, 1.6, 7.5, 38.6, -0.3)).toBe(false); // in the water past the end, the camera off its side
+    const beach = at(0, 5),
+      far = at(0, 11);
+    expect(tower.hides(beach.x, LEVEL + 2, beach.z, far.x, LEVEL + 1, far.z)).toBe(false);
+  });
+});
+
 describe("DivingTower's boxes", () => {
   it("stands the frame, the ladder and the space under the low platform as boxes on the planks, for Rapier's cars", () => {
     const boxes = tower.boxes();

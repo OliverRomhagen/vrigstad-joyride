@@ -231,6 +231,24 @@ export class DivingTower {
     return true;
   }
 
+  /**
+   * Whether the tower stands between a camera at (ax, ay, az) and a point on you at (bx, by, bz) (world m), so the
+   * picture should see through it (#2775): the top or the low platform, or what stands under either, from the bed up to
+   * its boards. The railings over them are thin enough to see you through. Returns at once away from the tower.
+   */
+  hides(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+    if (Math.max(ax, bx) < this.x0 || Math.min(ax, bx) > this.x1) return false;
+    if (Math.max(az, bz) < this.z0 || Math.min(az, bz) > this.z1) return false;
+    const u = this.u(ax, az),
+      v = this.v(ax, az),
+      y = ay - this.level;
+    const du = this.u(bx, bz) - u,
+      dv = this.v(bx, bz) - v,
+      dy = by - this.level - y;
+    for (const l of DIVING_TOWER.levels) if (l.standable && meets(u, v, y, du, dv, dy, l, l.aboveWaterM)) return true;
+    return false;
+  }
+
   private u(x: number, z: number) {
     return (x - DIVING_JETTY.x) * this.cos + (z - DIVING_JETTY.z) * this.sin;
   }
@@ -337,3 +355,26 @@ export class DivingTower {
 }
 
 const inside = (r: Rect, u: number, v: number) => u >= r.u0 && u <= r.u1 && v >= r.v0 && v <= r.v1;
+
+// whether the segment from (u, v, y) to (u + du, v + dv, y + dy) meets the column over `r` from below up to `top`: it is
+// cut down to each axis's span in turn, and misses once nothing of it is left
+function meets(u: number, v: number, y: number, du: number, dv: number, dy: number, r: Rect, top: number) {
+  let t0 = 0,
+    t1 = 1;
+  for (let axis = 0; axis < 3; axis++) {
+    const p = axis === 0 ? u : axis === 1 ? v : y,
+      d = axis === 0 ? du : axis === 1 ? dv : dy,
+      lo = axis === 0 ? r.u0 : axis === 1 ? r.v0 : -Infinity,
+      hi = axis === 0 ? r.u1 : axis === 1 ? r.v1 : top;
+    if (d === 0) {
+      if (p < lo || p > hi) return false;
+      continue;
+    }
+    const a = (lo - p) / d,
+      b = (hi - p) / d;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+    if (t0 > t1) return false;
+  }
+  return true;
+}
