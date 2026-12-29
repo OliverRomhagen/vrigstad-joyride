@@ -191,7 +191,7 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-n
 import { relayNotice } from './net/relay-transport';
 import { ModeNow, PlayCounts } from './menu-tabs.svelte';
 import { Gateways } from './gateways';
-import { arenaSite, GATEWAY_PARAM, GatewayId, type GatewaySite, hagabananSite, bossmakarnSite, RC_STAND_SPOT, rcStandSite, skjutbananSite, tallasenSite } from './sim/gateways';
+import { arenaSite, GATEWAY_PARAM, GatewayId, type GatewaySite, hagabananSite, bossmakarnSite, paddockSite, RC_STAND_SPOT, rcStandSite, skjutbananSite, tallasenSite } from './sim/gateways';
 import { placeGatewayHosts } from './render/gateway-hosts';
 import { MarkMeshes } from './render/mark-meshes';
 import { KioskCatMenus } from './kiosk-cat-menus';
@@ -274,6 +274,7 @@ import type { RcPlay } from './rc-play';
 import type { ToyBuildsStore } from './toy-builds-store';
 import type { RingMeshes } from './render/ring-meshes';
 import type { KnallenLab } from './knallen-lab';
+import type { HorsesLab } from './horses-lab';
 import type { HeistHud } from './heist-hud';
 import type { HeistProps } from './render/heist-props';
 import { BANK_HEIST, START_HEADING } from './sim/bank-heist';
@@ -1259,10 +1260,11 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // ---------- gateways: E at one switches you into a mode, a lab's after a notice (src/game/gateways.ts, #2211) ----------
 // Lillebror lends you the RC toys behind Torggrillen (lab rc: the page loads again with the lab on, then the way in runs), and
 // Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its gates, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
-const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), bossmakarnSite(), tallasenSite()];
+let horsesLab: HorsesLab | null = null;   // ?lab=horses, once its code is in (below)
+const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), bossmakarnSite(), tallasenSite(), paddockSite()];
 function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); if (game.ride && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it
 const modeNow = new ModeNow();
-const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc && !!delivery } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast,
+const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc && !!delivery, horses: !!horsesLab } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast,
   standAt: gatewayStandAt,
   reloadWith: (id, gateway) => { location.search = withParam(withParam(withParam(withLabFlag(location.search, id as LabId, true), 'at', atParam(spotNow())), GATEWAY_PARAM, gateway), 'mode', null); },   // as `lab on` does, with the gateway to run once the page is back, and no ?mode= to set you up somewhere else first
   pending: new URLSearchParams(location.search).get(GATEWAY_PARAM), forgetPending: () => replaceSearch(withParam(location.search, GATEWAY_PARAM, null)),
@@ -1813,6 +1815,16 @@ if (lab.on('knallen')) labLoad(Promise.all([import('./knallen-lab'), import('./r
   loop.addStepUpdate(dt => { meshes.remember(); run.step(dt); });   // remembered first, so they are drawn between where the step starts and leaves them
   loop.addFrameUpdate(meshes.draw);
 }).catch(err => console.warn('Lab: knallen failed', err));
+// ?lab=horses (#97): three farm horses graze in a paddock by Månsagården, and the most curious comes to the fence when you
+// stand by it on foot, for E to pet it over the fence (src/game/horses-lab.ts, the rules in sim/horses.ts, the paddock in
+// sim/paddock.ts, the meshes in render/horse-meshes.ts)
+if (lab.on('horses')) labLoad(Promise.all([import('./horses-lab'), import('./render/horse-meshes')])).then(([m, r]) => {
+  const run = new m.HorsesLab({ you: () => (game.ride || places.inside ? null : player), commands, interactions: actions.interactions, toast });
+  const meshes = new r.HorseMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, horses: run.herd.horses, now: () => loop.drawnS });
+  horsesLab = run;
+  loop.addStepUpdate(dt => { meshes.remember(); run.step(dt); });   // remembered first, so they are drawn between where the step starts and leaves them
+  loop.addFrameUpdate(meshes.draw);
+}).catch(err => console.warn('Lab: horses failed', err));
 // ?character=conny: Conny's farts, a boost, a hover and a slam, on Jump and Use (#1527: src/game/conny-lab.ts, the rules in sim/conny.ts)
 let conny: ConnyLab | null = null;
 if (worn[Item.RAKETEN] >= 1) labLoad(Promise.all([import('./conny-lab'), import('./render/conny-fx')])).then(([m, fx]) => {

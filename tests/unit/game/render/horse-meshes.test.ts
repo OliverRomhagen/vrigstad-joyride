@@ -1,0 +1,83 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { HorseMeshes } from '#game/render/horse-meshes';
+import { HorseHerd, HorseState } from '#game/sim/horses';
+import '#world/three-legacy';
+
+// models.ts draws its blob shadow on a canvas as it loads: one whose 2D context draws nothing, stubbed before the imports
+vi.hoisted(() => {
+  const ctx = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }) });
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+});
+const { blob, boxGeo, paintMat } = await import('#game/render/models');
+
+const GROUND_M = 2;
+
+function setUp() {
+  const scene = new THREE.Scene(),
+    herd = new HorseHerd({ you: () => null });
+  let now = 0;
+  const meshes = new HorseMeshes({
+    scene,
+    groundAt: () => GROUND_M,
+    geoCache: {},
+    boxGeo,
+    paintMat,
+    blob,
+    horses: herd.horses,
+    now: () => now,
+  });
+  const frames = (s: number) => {
+    for (let i = 0; i < s * 60; i++) {
+      now += 1 / 60;
+      meshes.draw(1);
+    }
+  };
+  // the lowest point of a horse's neck and head, in the world (m): its nose while it grazes, the neck's base when it is up
+  const headLowY = (i: number) => {
+    scene.updateMatrixWorld(true); // nothing renders here to do it
+    return new THREE.Box3().setFromObject(scene.children[i].children[0]).min.y; // the first child is the neck's pivot
+  };
+  return { scene, herd, meshes, frames, headLowY };
+}
+
+describe('the horse meshes', () => {
+  it('stand each horse on the ground where it is, facing its way, beside the paddock’s fence, gate and trough', () => {
+    const { scene, herd, frames } = setUp();
+    frames(0.1);
+    // three horses, then the fence's meshes, the gate and the trough
+    expect(scene.children.length).toBeGreaterThan(3 + 2);
+    herd.horses.forEach((k, i) => {
+      const m = scene.children[i];
+      expect(m.position.x).toBeCloseTo(k.x, 5);
+      expect(m.position.z).toBeCloseTo(k.z, 5);
+      expect(m.position.y).toBeCloseTo(GROUND_M, 5);
+      expect(m.rotation.y).toBeCloseTo(-k.h, 5);
+    });
+  });
+
+  it('lower a grazing horse’s head to the grass, and lift it to look at you', () => {
+    const { herd, frames, headLowY } = setUp();
+    const k = herd.horses[0];
+    k.state = HorseState.GRAZE;
+    frames(4);
+    expect(headLowY(0)).toBeLessThan(GROUND_M + 0.3);
+    k.state = HorseState.WATCH;
+    frames(4);
+    expect(headLowY(0)).toBeGreaterThan(GROUND_M + 1);
+  });
+
+  it('swing a walking horse’s legs, and hold a standing one’s still', () => {
+    const { scene, herd, frames, meshes } = setUp();
+    const k = herd.horses[0],
+      legs = () => scene.children[0].children.filter(c => c instanceof THREE.Mesh).map(l => l.rotation.x);
+    k.state = HorseState.GRAZE;
+    frames(2);
+    expect(legs().every(a => a === 0)).toBe(true);
+    k.state = HorseState.WALK;
+    k.v = 1.1;
+    meshes.remember();
+    frames(2);
+    expect(legs().some(a => Math.abs(a) > 0.05)).toBe(true);
+  });
+});

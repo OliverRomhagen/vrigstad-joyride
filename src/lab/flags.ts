@@ -73,6 +73,11 @@ export const LAB_EXPERIMENTS = [
     name: 'Melee: with nothing in your hands Fire shoves and Aim kicks; with the shovel, Fire swings it',
     cost: 'Nothing: a check of who stands in front of you on each swing',
   },
+  {
+    id: 'horses',
+    name: 'Horses: three farm horses graze in a paddock by Månsagården, and E pets one over the fence',
+    cost: 'A small extra download; three horses drawn, about 400 triangles in seven draw calls each, and their paddock’s fence, gate and trough',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

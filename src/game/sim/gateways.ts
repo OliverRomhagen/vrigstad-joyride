@@ -9,6 +9,7 @@ import { TALLASEN_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { ARENA } from './arena-stages';
+import { PADDOCK_GATEWAY_AT } from './paddock';
 import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
@@ -19,6 +20,7 @@ export const GatewayId = {
   ARENA: 'arena',
   BOSSMAKARN: 'bossmakarn',
   TALLASEN: 'tallasen',
+  PADDOCK: 'paddock',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -180,6 +182,13 @@ export const GATEWAYS: readonly Gateway[] = [
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
   },
+  {
+    id: GatewayId.PADDOCK,
+    name: 'The horse paddock',
+    enter: 'Visit the horses',
+    lab: 'horses', // a gate of lab horses, beside its lab.on('horses') checks: the gateway shows its notice and reloads with it on
+    says: 'Walk up to the fence and a horse comes over. Press E to pet it.',
+  },
 ];
 
 /** The gateway with this id. */
@@ -308,4 +317,9 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
     z: s.z - Math.cos(s.h) * GATEWAY_BACK_M,
     h: s.h + Math.PI,
   };
+}
+
+/** The horse paddock's gateway (lab horses): outside its gate, by the track, facing it (sim/paddock.ts). */
+export function paddockSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.PADDOCK)!, ...PADDOCK_GATEWAY_AT };
 }

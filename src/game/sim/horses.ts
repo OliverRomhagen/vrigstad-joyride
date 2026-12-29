@@ -1,0 +1,316 @@
+// The paddock's horses (#97, lab horses): three Nordsvensk farm horses graze, amble and doze inside its fence
+// (sim/paddock.ts), and when you stand by the fence on foot the most curious of them comes over to it, so E can pet it
+// across. Each is a Rideable already, the farm's (Keeper.VILLAGE), for the riding that comes next. Plain data and rules,
+// no three.js or DOM: render/horse-meshes.ts draws them. All rolls come from the herd's own seeded stream, as the moose's do.
+
+import { nearestOnOutline } from '#world/buildings';
+import { wrap } from '#world/math';
+import { pointInPolygon } from '#world/polygon';
+import { makeRnd } from '#world/random';
+import { PADDOCK_CORNERS } from './paddock';
+import { Keeper, type Rideable } from './riding';
+
+type Point = { x: number; z: number };
+
+/** What a horse is doing. */
+export const HorseState = {
+  /** standing, head down in the grass, between walks */
+  GRAZE: 'graze',
+  /** ambling to another patch */
+  WALK: 'walk',
+  /** standing asleep, head low, a hind hoof cocked */
+  DOZE: 'doze',
+  /** walking over to the fence where you stand */
+  COME: 'come',
+  /** at the fence, head up and turned to you, where E pets it */
+  WATCH: 'watch',
+} as const;
+export type HorseState = (typeof HorseState)[keyof typeof HorseState];
+
+/** A horse's colour: a chestnut with a flaxen mane, a bay with black points, a black. */
+export const HorseCoat = {
+  FUX: 'fux',
+  BRUN: 'brun',
+  SVART: 'svart',
+} as const;
+export type HorseCoat = (typeof HorseCoat)[keyof typeof HorseCoat];
+
+/** A horse as plain data: a Rideable (where it is, its heading as a car's h, its speed v), and what it is doing. */
+export interface Horse extends Rideable {
+  readonly name: string;
+  readonly coat: HorseCoat;
+  state: HorseState;
+  /** s left in this state */
+  t: number;
+  /** where it walks to, in WALK and COME */
+  tx: number;
+  tz: number;
+  /** s left of the nod a pet gives, for the renderer; 0 when nobody pets it */
+  petS: number;
+}
+
+/** What the herd reads from the rest of the game. */
+export interface HorseHerdDeps {
+  /** where you stand on foot, outside a house: null while you ride or drive, which the horses don't come to */
+  you(): Point | null;
+}
+
+/** each horse, in the order they stand in the paddock: its name and coat (names from the writer agent) */
+export const HORSES: readonly { readonly name: string; readonly coat: HorseCoat; readonly at: Point }[] = [
+  { name: 'Fröja', coat: HorseCoat.FUX, at: { x: -458, z: 408 } },
+  { name: 'Brunte', coat: HorseCoat.BRUN, at: { x: -478, z: 422 } },
+  { name: 'Svarten', coat: HorseCoat.SVART, at: { x: -466, z: 440 } },
+];
+
+export const WALK_MS = 1.1; // ambling to another patch (m/s): a farm horse's slow walk
+const COME_MS = 1.5; // walking over to you: a brisker walk, not a trot (m/s)
+const TURN_RAD_S = 2; // how fast a horse turns (rad/s)
+const GRAZE_S = 6,
+  GRAZE_SPREAD_S = 10; // grazing lasts this long and up to this much more (s)
+const DOZE_S = 12,
+  DOZE_SPREAD_S = 12, // dozing lasts this long and up to this much more (s)
+  DOZE_SHARE = 0.25; // the share of grazes that end in a doze rather than a walk
+const WANDER_M = 14; // a walk goes at most this far (m)
+const PICK_TRIES = 8; // spots tried for a walk before it grazes on where it is
+export const FENCE_KEEP_M = 1.4; // how far inside the fence a horse keeps (m): about half its length
+export const AT_FENCE_M = 1.1; // one that comes to you stands this far in, its chest at the fence and its head over it (m)
+export const SPACE_M = 2.5; // how far apart the horses keep, middle to middle (m)
+const CURIOUS_M = 12; // you within this of the fence (or inside it), on foot: a horse comes over (m)
+export const LEAVE_M = 16; // you this far from a horse at the fence: it goes back to grazing (m)
+const WATCH_MAX_S = 45; // and it goes back after this long anyway (s), unless you pet it
+export const COME_AGAIN_S = 20; // once one has gone back, this long before another comes (s)
+const ARRIVE_M = 0.15; // within this of where it walks to, it is there (m)
+const FRONT_M = 1.6; // inside the paddock with you, it stops this far from you (m)
+export const PET_M = 3; // reach to pet a horse, middle to you (m): its head reaches 1.5 m in front of its middle, over the fence
+const PET_S = 2; // a pet's nod lasts this long (s)
+
+const _near: Point = { x: 0, z: 0 }, // nearestOnOutline's answer, for the checks
+  _to: Point = { x: 0, z: 0 }; // where a horse sent to you walks to, apart from _near, which those checks overwrite
+
+/** Whether (x, z) is inside the paddock and at least `keepM` from its fence. */
+export function inPaddock(x: number, z: number, keepM = FENCE_KEEP_M) {
+  return pointInPolygon(PADDOCK_CORNERS, x, z) && nearestOnOutline(PADDOCK_CORNERS as number[], x, z, _near) >= keepM;
+}
+
+/** The paddock's horses: grazes, walks and dozes them, and sends one to the fence when you stand by it. */
+export class HorseHerd {
+  readonly horses: Horse[];
+  private readonly g: HorseHerdDeps;
+  private readonly rnd = makeRnd(97); // its own stream (AGENTS.md, rule 5): never the shared rnd()
+  private comeAgainS = 0; // s until another horse may come to you
+
+  constructor(g: HorseHerdDeps) {
+    this.g = g;
+    this.horses = HORSES.map(({ name, coat, at }) => ({
+      name,
+      coat,
+      x: at.x,
+      z: at.z,
+      h: this.rnd() * Math.PI * 2,
+      v: 0,
+      keeper: Keeper.VILLAGE, // the farm's: riding one off is theft (riding.ts)
+      dmg: 0,
+      state: HorseState.GRAZE,
+      t: GRAZE_S * this.rnd(), // staggered, so they don't all look up at once
+      tx: at.x,
+      tz: at.z,
+      petS: 0,
+    }));
+  }
+
+  /** The horse that comes or stands at the fence for you, if one does. */
+  get curious(): Horse | null {
+    return this.horses.find(k => k.state === HorseState.COME || k.state === HorseState.WATCH) ?? null;
+  }
+
+  /** Moves every horse `dt` s on. */
+  update(dt: number) {
+    const you = this.g.you();
+    this.comeAgainS = Math.max(0, this.comeAgainS - dt);
+    if (you && !this.curious && this.comeAgainS <= 0 && this.nearFence(you)) this.sendOne(you);
+    for (const k of this.horses) this.updateHorse(k, you, dt);
+  }
+
+  /** The horse E would pet where you stand: the nearest within reach, or null. */
+  petTarget(you: Point): Horse | null {
+    let best: Horse | null = null,
+      bestD = PET_M;
+    for (const k of this.horses) {
+      const d = Math.hypot(k.x - you.x, k.z - you.z);
+      if (d < bestD) {
+        best = k;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** E by a horse: it stands for you, turns its head to you and nods; it stays at the fence a while longer. */
+  pet(k: Horse) {
+    k.petS = PET_S;
+    k.v = 0;
+    k.state = HorseState.WATCH;
+    k.t = WATCH_MAX_S;
+    this.comeAgainS = 0;
+  }
+
+  private updateHorse(k: Horse, you: Point | null, dt: number) {
+    k.t -= dt;
+    k.petS = Math.max(0, k.petS - dt);
+    switch (k.state) {
+      case HorseState.GRAZE:
+        k.v = 0;
+        if (k.t <= 0) this.afterGraze(k);
+        break;
+      case HorseState.DOZE:
+        k.v = 0;
+        if (k.t <= 0) this.graze(k);
+        break;
+      case HorseState.WALK:
+        if (this.walk(k, WALK_MS, dt)) this.graze(k);
+        break;
+      case HorseState.COME:
+        if (!you || Math.hypot(you.x - k.x, you.z - k.z) > LEAVE_M) this.goBack(k);
+        else if (this.walk(k, COME_MS, dt, AT_FENCE_M)) {
+          k.state = HorseState.WATCH;
+          k.t = WATCH_MAX_S;
+        }
+        break;
+      case HorseState.WATCH:
+        k.v = 0;
+        if (!you || k.t <= 0 || Math.hypot(you.x - k.x, you.z - k.z) > LEAVE_M) this.goBack(k);
+        else this.turnTo(k, Math.atan2(you.x - k.x, -(you.z - k.z)), dt);
+        break;
+    }
+  }
+
+  // you within CURIOUS_M of the fence, outside or in
+  private nearFence(you: Point) {
+    return (
+      pointInPolygon(PADDOCK_CORNERS, you.x, you.z) ||
+      nearestOnOutline(PADDOCK_CORNERS as number[], you.x, you.z, _near) < CURIOUS_M
+    );
+  }
+
+  // the nearest horse awake or asleep walks over: to the fence in front of you, or, with you inside, to a step from you
+  private sendOne(you: Point) {
+    let k: Horse | null = null,
+      bestD = Infinity;
+    for (const h of this.horses) {
+      const d = Math.hypot(h.x - you.x, h.z - you.z);
+      if (d < bestD) {
+        k = h;
+        bestD = d;
+      }
+    }
+    if (!k) return;
+    let tx: number, tz: number;
+    if (pointInPolygon(PADDOCK_CORNERS, you.x, you.z)) {
+      const d = Math.max(bestD, 0.01);
+      tx = you.x + ((k.x - you.x) / d) * FRONT_M;
+      tz = you.z + ((k.z - you.z) / d) * FRONT_M;
+    } else {
+      nearestOnOutline(PADDOCK_CORNERS as number[], you.x, you.z, _near);
+      tx = _near.x;
+      tz = _near.z;
+    }
+    this.keepInside(tx, tz, _to, AT_FENCE_M);
+    k.state = HorseState.COME;
+    k.tx = _to.x;
+    k.tz = _to.z;
+    k.t = WATCH_MAX_S;
+  }
+
+  private goBack(k: Horse) {
+    this.graze(k);
+    this.comeAgainS = COME_AGAIN_S;
+  }
+
+  private graze(k: Horse) {
+    k.state = HorseState.GRAZE;
+    k.t = GRAZE_S + this.rnd() * GRAZE_SPREAD_S;
+    k.v = 0;
+  }
+
+  private afterGraze(k: Horse) {
+    const { rnd } = this;
+    if (rnd() < DOZE_SHARE) {
+      k.state = HorseState.DOZE;
+      k.t = DOZE_S + rnd() * DOZE_SPREAD_S;
+      return;
+    }
+    for (let i = 0; i < PICK_TRIES; i++) {
+      const a = rnd() * Math.PI * 2,
+        d = WANDER_M * (0.3 + 0.7 * rnd()),
+        x = k.x + Math.sin(a) * d,
+        z = k.z - Math.cos(a) * d;
+      if (!inPaddock(x, z) || this.crowded(k, x, z)) continue;
+      k.state = HorseState.WALK;
+      k.tx = x;
+      k.tz = z;
+      return;
+    }
+    this.graze(k);
+  }
+
+  // another horse stands, or is going, within SPACE_M of (x, z)
+  private crowded(k: Horse, x: number, z: number) {
+    return this.horses.some(
+      o => o !== k && (Math.hypot(o.x - x, o.z - z) < SPACE_M || Math.hypot(o.tx - x, o.tz - z) < SPACE_M),
+    );
+  }
+
+  // (x, z) moved inside the paddock by `keepM`, towards its middle, into `out`: the paddock is convex, so the way to its
+  // middle is the way in from any side
+  private keepInside(x: number, z: number, out: Point, keepM: number) {
+    const c = PADDOCK_CORNERS,
+      mx = (c[0] + c[2] + c[4] + c[6]) / 4,
+      mz = (c[1] + c[3] + c[5] + c[7]) / 4;
+    out.x = x;
+    out.z = z;
+    for (let i = 0; i < 40 && !inPaddock(out.x, out.z, keepM); i++) {
+      const d = Math.hypot(mx - out.x, mz - out.z) || 1,
+        s = Math.min(d, 0.1);
+      out.x += ((mx - out.x) / d) * s;
+      out.z += ((mz - out.z) / d) * s;
+    }
+  }
+
+  // a step at `ms` towards (tx, tz), turning as it goes; true once it is there, or a step would take it nearer the fence
+  // than `keepM` or into another horse
+  private walk(k: Horse, ms: number, dt: number, keepM = FENCE_KEEP_M) {
+    const dx = k.tx - k.x,
+      dz = k.tz - k.z,
+      d = Math.hypot(dx, dz);
+    if (d < ARRIVE_M) {
+      k.v = 0;
+      return true;
+    }
+    this.turnTo(k, Math.atan2(dx, -dz), dt);
+    // it walks the way it faces, so it turns round in a short arc rather than sliding sideways
+    const step = Math.min(ms * dt, d),
+      x = k.x + Math.sin(k.h) * step,
+      z = k.z - Math.cos(k.h) * step;
+    const bumps = this.horses.some(o => o !== k && Math.hypot(o.x - x, o.z - z) < SPACE_M * 0.6);
+    if (bumps || !inPaddock(x, z, Math.min(keepM, this.edgeOf(k.x, k.z)))) {
+      k.v = 0;
+      return true;
+    }
+    k.x = x;
+    k.z = z;
+    k.v = step / dt;
+    return false;
+  }
+
+  // how far inside the fence (x, z) is (m): a horse that came to stand nearer than it keeps (at the fence for you) may
+  // still walk away from it
+  private edgeOf(x: number, z: number) {
+    return pointInPolygon(PADDOCK_CORNERS, x, z)
+      ? nearestOnOutline(PADDOCK_CORNERS as number[], x, z, _near) - 0.05
+      : 0;
+  }
+
+  private turnTo(k: Horse, want: number, dt: number) {
+    k.h = wrap(k.h + Math.max(-TURN_RAD_S * dt, Math.min(TURN_RAD_S * dt, wrap(want - k.h))));
+  }
+}

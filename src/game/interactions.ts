@@ -42,6 +42,8 @@ export const INTERACTION_RANK = {
   KIOSK_BACK: 1000,
   /** Bulten, Skroten's yard dog */
   DOG: 1100,
+  /** a horse in reach over the paddock's fence (lab horses) */
+  HORSE: 1150,
   /** Plåt-Pelle */
   OWNER: 1200,
   /** an RC toy in reach on foot (lab rc) */
