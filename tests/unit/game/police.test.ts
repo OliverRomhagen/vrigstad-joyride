@@ -126,6 +126,14 @@ describe('Wanted', () => {
     expect(w.police.map(p => p.x)).toEqual([150, 60, 20]);
   });
 
+  it('prefers free roads just past the spawn ring to ones far past it or inside it (#2646)', () => {
+    const { w, world } = wanted(false, 14, undefined, spots([150, 0], [900, 0], [600, 0]));
+    world.solid = true;
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.x)).toEqual([600, 900, 150]);
+  });
+
   it('spawns no car inside another one (#2646)', () => {
     const { w, world } = wanted(
       false,
@@ -140,7 +148,7 @@ describe('Wanted', () => {
     expect(w.police.map(p => p.z).sort()).toEqual([300, 310, 320]);
   });
 
-  it('waits for a spot to come free rather than spawn inside a car', () => {
+  it('waits for a spot to come free rather than spawn inside a car (#2646)', () => {
     const { w, world } = wanted();
     world.taken.push([300, 0]);
     w.addStar();

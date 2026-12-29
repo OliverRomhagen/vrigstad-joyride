@@ -17,7 +17,11 @@ import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from '
 export const MAX_STARS = 3;
 const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
-  SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on the farthest road point tried
+  SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on the nearest road point tried past the ring, else the farthest inside it (ringMiss)
+// past any distance in the 2.6 km world (m), so a point beyond the spawn ring always beats one inside it, which is closer to you
+const INSIDE_RING_MISS_M = 1e5;
+/** How badly a road point `d` m from you misses the spawn ring, smaller being better: one beyond it by how far past it is, so its car arrives sooner than one from across the map, and one inside it only after every point beyond, the farthest from you first. */
+const ringMiss = (d: number) => (d >= SPAWN_MAX_M ? d - SPAWN_MAX_M : INSIDE_RING_MISS_M + SPAWN_MIN_M - d);
 
 // stay EVADE_DIST_M from every police car for EVADE_S to lose them (sim/evade.ts); the stars show it after EVADE_SHOW_S
 export { EVADE_DIST_M, EVADE_S };
@@ -430,15 +434,16 @@ export class Wanted {
     const { lines: R, driveable } = this.g.roads,
       g = this.g;
     let spot: [number, number] | null = null,
-      far = -1; // how far from you `spot` is (m), while no point has been in the ring
+      miss = Infinity; // how badly `spot` misses the ring (ringMiss), while no point has been in it
     for (let t = 0; t < SPAWN_TRIES; t++) {
       const r = R[g.pick(driveable)],
         p = g.pick(r.p),
         d = Math.hypot(p[0] - T.x, p[1] - T.z),
-        inRing = d > SPAWN_MIN_M && d < SPAWN_MAX_M;
-      if ((!inRing && d <= far) || !g.isClear(p[0], p[1])) continue;
+        inRing = d > SPAWN_MIN_M && d < SPAWN_MAX_M,
+        m = inRing ? 0 : ringMiss(d);
+      if ((!inRing && m >= miss) || !g.isClear(p[0], p[1])) continue;
       spot = p;
-      far = d;
+      miss = m;
       if (inRing) break;
     }
     if (!spot) return; // a car on every point tried: the next update tries again
