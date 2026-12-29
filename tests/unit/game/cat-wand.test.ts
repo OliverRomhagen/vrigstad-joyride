@@ -469,6 +469,34 @@ describe('running round a wall after the feather (#2393)', () => {
     expect(chaseM(w)).toBeCloseTo(Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z));
   });
 
+  it("doesn't run past the feather to a corner you turned since it last looked, and runs to it once it can't see the feather", () => {
+    const clear: ClearStep = () => true,
+      p = { x: 0, z: 0, h: 0 },
+      w = begin(p, { x: 0, z: 1 });
+    walk(w, p, [{ x: 0, z: -2 }], 0, clear); // under way, its eyes on the feather
+    let corners = 0,
+      first = -1; // the first corner added since its last look
+    for (let i = 0; i < 600; i++) {
+      // north on open ground at a run: a corner every 4 m, each where you stood a step ago, ahead of the feather
+      p.z -= 4.6 / 60;
+      moveToy(w, p, 1 / 60, true);
+      const n = w.trail.length;
+      recordTrail(w, p, clear, () => true);
+      if (w.trail.length === n) continue;
+      corners++;
+      if (first < 0) first = w.trailAt;
+      const to = chaseTo(w, clear, () => null, 0), // no new look
+        straight = Math.hypot(w.toy.x - w.cat.x, w.toy.z - w.cat.z);
+      expect(to).toEqual(w.toy);
+      expect(chaseM(w)).toBeCloseTo(straight); // nor counts a detour through it, which would speed it up
+    }
+    expect(corners).toBeGreaterThan(5);
+    const hidden: ClearStep = a => a !== w.cat, // something now hides the feather, and every corner, from it
+      to = chaseTo(w, hidden, () => null, 1); // and it looks
+    expect(w.seesToy).toBe(false);
+    expect(to).toBe(w.trail[first]); // the first corner you turned since it last saw the feather
+  });
+
   it("is held up where you went a way it can't, through the water, and loses you", () => {
     const clear = wallOf({ x: -30, z: 0 }, { x: 30, z: 0 }), // the shore, all along z = 0
       p = { x: 0, z: 3, h: 0 },
@@ -596,6 +624,7 @@ describe('running round a wall after the feather (#2393)', () => {
       { x: 0.5, z: 4 },
     ]; // round the end of the wall between them, 4 m off
     w.trailAt = 0;
+    w.seesToy = false; // it looked, and couldn't see it
     expect(chaseM(w)).toBeCloseTo(9);
     expect(chaseMs(w)).toBe(10);
   });

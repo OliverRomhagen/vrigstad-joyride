@@ -120,14 +120,17 @@ export interface WandPlay {
   /** whether it gave up the chase still far from the feather, held up by a wall or the water: it ends the game */
   lost: boolean;
   /** the corners of the way you walked, oldest first (recordTrail), and where you stood a step before (m); the first
-   * corner your cat hasn't rounded yet (an index into `trail`: its length when it runs straight at the feather), and
-   * until it looks again which way to run (s); and whether your last step wasn't clear, into the water or over a fence,
-   * so the trail starts where you come out */
+   * corner your cat hasn't rounded yet (an index into `trail`: its length when it last saw the feather, so the first
+   * corner you turned since that look is where it starts once it loses sight of it), and until it looks again which way to run
+   * (s); and whether your last step wasn't clear, into the water or over a fence, so the trail starts where you come out */
   trail: Point[];
   trailWas: Point;
   trailAt: number;
   trailLookS: number;
   trailCut: boolean;
+  /** whether, when it last looked, your cat could see a clear way to the feather: it runs straight at it until it
+   * looks again, past any corner you turned since */
+  seesToy: boolean;
   /** your cat's own way round, where yours went where it can't (FindWay), the next point of it it hasn't reached (an
    * index into `way`: its length when it isn't on it), whether it goes all the way to the feather or only as near as
    * it can get, and until it may look for one again (s) */
@@ -197,6 +200,7 @@ export function startWand(cat: Cat, player: Point, camYaw: number): WandPlay {
     trailAt: 1,
     trailLookS: 0,
     trailCut: false,
+    seesToy: true,
     way: [],
     wayAt: 0,
     wayReaches: false,
@@ -363,18 +367,17 @@ export function chaseMs(w: WandPlay) {
   return clamp(w.toyMs + (chaseM(w) - WAND_CHASE_KEEP_M) * WAND_CHASE_K, 0, WAND_CHASE_TOP_MS);
 }
 
-/** Whether a cat at `a` can run straight to `b`: no wall, fence or water on the way (cats.ts's clearWay). */
-type ClearWay = ClearStep;
 /** A cat's own way from `a` towards `b`, round what is in the way, as the points to run through; null with none. */
 export type FindWay = (a: Point, b: Point) => Point[] | null;
 
 /**
- * How far the cat has to run to the feather (m): along its own way, while it is on one, or round the corners of your
- * trail it hasn't rounded yet, then to it.
+ * How far the cat has to run to the feather (m): straight, when it last saw it; along its own way, while it is on one;
+ * or round the corners of your trail it hasn't rounded yet, then to it.
  */
 export function chaseM(w: WandPlay) {
-  const { cat, toy } = w,
-    onWay = w.wayAt < w.way.length,
+  const { cat, toy } = w;
+  if (w.seesToy) return Math.hypot(toy.x - cat.x, toy.z - cat.z);
+  const onWay = w.wayAt < w.way.length,
     pts = onWay ? w.way : w.trail;
   let d = 0,
     x = cat.x,
@@ -394,7 +397,7 @@ export function chaseM(w: WandPlay) {
  * a jump (you were moved) starts the trail again where you are: your cat can't follow it there. Wading on (where you
  * stand isn't `dry`), it starts where you are each step, until the first step you come out on.
  */
-export function recordTrail(w: WandPlay, player: Point, clear: ClearWay, dry: (p: Point) => boolean) {
+export function recordTrail(w: WandPlay, player: Point, clear: ClearStep, dry: (p: Point) => boolean) {
   const { trail, trailWas: was } = w,
     step = Math.hypot(player.x - was.x, player.z - was.z);
   if (step < 1e-3) return;
@@ -428,7 +431,7 @@ export function recordTrail(w: WandPlay, player: Point, clear: ClearWay, dry: (p
  * (`findWay`), at most once a second, and follows that. Each corner it rounds on a way to the feather counts as coming
  * after it, so a long way round isn't given up as lost; one that only gets it as near as it can doesn't.
  */
-export function chaseTo(w: WandPlay, clear: ClearWay, findWay: FindWay, dt: number): Point {
+export function chaseTo(w: WandPlay, clear: ClearStep, findWay: FindWay, dt: number): Point {
   const { cat, way } = w;
   w.trailLookS -= dt;
   w.wayS -= dt;
@@ -437,7 +440,8 @@ export function chaseTo(w: WandPlay, clear: ClearWay, findWay: FindWay, dt: numb
     const was = w.trailAt,
       wasOnWay = w.wayAt;
     w.heldUp = false;
-    if (clear(cat, w.toy)) {
+    w.seesToy = clear(cat, w.toy);
+    if (w.seesToy) {
       w.trailAt = w.trail.length;
       w.way.length = w.wayAt = 0;
       w.wayS = 0;
@@ -468,6 +472,7 @@ export function chaseTo(w: WandPlay, clear: ClearWay, findWay: FindWay, dt: numb
     }
     if (w.trailAt > was || (w.wayReaches && w.wayAt > wasOnWay)) w.stoppedS = 0;
   }
+  if (w.seesToy) return w.toy; // a corner you turned since it looked is behind the feather: it runs on at the feather
   const onWay = w.wayAt < w.way.length,
     next = onWay ? w.way[w.wayAt] : w.trail[w.trailAt];
   if (next && Math.hypot(next.x - cat.x, next.z - cat.z) < WAND_TRAIL_AT_M) {

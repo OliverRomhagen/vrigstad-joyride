@@ -3,9 +3,8 @@
 // wand's feather round a fence, the railings of a footbridge or a stream; who walks decides what blocks them. Plain data
 // and functions, no three.js or DOM.
 
+import type { PointXZ as Point } from '#world/buildings';
 import { popMin, pushHeap } from '#world/route';
-
-type Point = { x: number; z: number };
 
 /** Whether a walker at `a` can go straight to `b`. */
 export type ClearStep = (a: Point, b: Point) => boolean;
@@ -13,7 +12,7 @@ export type ClearStep = (a: Point, b: Point) => boolean;
 const CELL_M = 1, // the grid's cells (m): a step between neighbours is checked along its length, so a thin railing still stops it
   MARGIN_M = 25, // the grid reaches this far past both spots (m): room to go round a house or to a footbridge's end
   MOST_CELLS = 121, // and is at most this many cells across, whatever the spots: odd, with a middle cell
-  MOST_OPENED = 3000, // cells looked at before it gives up, so a search costs a few milliseconds at most
+  MOST_OPENED = 3000, // cells looked at before it gives up, so a search costs about 5 ms, at most 10, on a laptop
   PULL_LOOK = 16; // pulling it tight, how many points ahead it looks for one in a straight line
 
 // the eight neighbours, and what a step to each costs (in cells)

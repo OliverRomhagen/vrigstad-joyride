@@ -531,7 +531,7 @@ export class CatColony {
       return this.endWand(WandEnd.CALLED_OFF);
     if (
       Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M &&
-      ((w.trailAt >= w.trail.length && w.wayAt >= w.way.length) || chaseM(w) > CAT_WAND_ROUND_M || w.heldUp)
+      (w.seesToy || chaseM(w) > CAT_WAND_ROUND_M || w.heldUp)
     )
       return this.endWand(WandEnd.LOST);
     moveToy(w, g.player, dt, g.player.speed > 0); // walking or running, you drag the feather behind you
