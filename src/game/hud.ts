@@ -420,9 +420,10 @@ export class Hud {
 
   /** The ostkaka within the minimap's square, while their layer is on: a cream slice of cake, tip down, heal green along its top, in a dark edge. */
   private drawOstkaka(T: Point, q: (v: number) => number) {
+    if (!this.g.layers[MinimapLayer.OSTKAKA.id]) return; // first: the list is gathered as it is read
     const { mctx } = this,
       list = this.g.ostkaka ?? NO_POINTS;
-    if (!this.g.layers[MinimapLayer.OSTKAKA.id] || !list.length) return;
+    if (!list.length) return;
     for (const o of list) {
       const dx = o.x - T.x,
         dz = o.z - T.z;

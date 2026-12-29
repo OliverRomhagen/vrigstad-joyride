@@ -57,21 +57,41 @@ describe('MinimapLayersMenu', () => {
     expect(panels.takeKey(key('Space', inside))).toBe(false);
   });
 
-  it('closes on Esc while open, with focus back on its button', () => {
+  it('closes on Esc, with focus back where it was opened from: the button from the keyboard, else the game', () => {
     const { menu, panels, focused } = setup();
-    menu.open();
+    menu.toggle(true); // Enter on the button
     expect(panels.takeKey(key('Escape'))).toBe(true);
     expect(menu.isOpen).toBe(false);
-    expect(focused).toEqual([FocusTo.BUTTON]);
+    menu.toggle(false); // a click
+    panels.takeKey(key('Escape'));
+    panels.takeKey(key(LAYERS_KEY.CODE));
+    panels.takeKey(key('Escape'));
+    expect(focused).toEqual([FocusTo.BUTTON, FocusTo.GAME, FocusTo.GAME]);
   });
 
   it('keeps the keys the list uses from the game while focus is in it, and leaves the game the rest', () => {
     const { menu, panels, inside, outside } = setup();
     menu.open();
-    for (const code of ['Space', 'Tab', 'Enter', 'ArrowDown']) expect(panels.takeKey(key(code, inside))).toBe(true);
-    for (const code of ['KeyW', 'KeyE', 'ShiftLeft']) expect(panels.takeKey(key(code, inside))).toBe(false); // driving goes on
+    for (const code of ['Space', 'Tab']) expect(panels.takeKey(key(code, inside))).toBe(true);
+    for (const code of ['KeyW', 'KeyE', 'ShiftLeft', 'Enter', 'ArrowDown'])
+      expect(panels.takeKey(key(code, inside))).toBe(false); // driving goes on
     expect(panels.takeKey(key('Space', outside))).toBe(false);
     expect(menu.isOpen).toBe(true);
+  });
+
+  it('leaves a held brake to the game, so its repeats never flip a switch', () => {
+    const { menu, panels, inside } = setup();
+    menu.open();
+    let prevented = false;
+    const held = {
+      ...key('Space', inside),
+      repeat: true,
+      preventDefault: () => {
+        prevented = true;
+      },
+    };
+    expect(panels.takeKey(held as KeyboardEvent)).toBe(false);
+    expect(prevented).toBe(true);
   });
 
   it('closes on a press outside it, with focus on the game, and stays open for one inside', () => {

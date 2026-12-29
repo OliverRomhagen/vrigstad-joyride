@@ -1,8 +1,9 @@
 // The Map layers list by the minimap: a round button, or O, opens a list of switches, one per layer of the minimap
 // (minimap-layers.ts), saved as the settings `minimap-<layer>`. A window in the window store (panels.svelte.ts): the game
 // runs on while it is open, it frees a locked mouse, and it sees each key first. Esc closes it before the pause menu takes
-// Esc, and the keys the list itself uses (Tab, Space, Enter, the arrows) are its own while focus is in it; every other
-// key still drives and plays. ./MinimapLayersButton.svelte draws it.
+// Esc, and the keys a switch and Tab use (Tab, Space) are its own while focus is in it. The movement keys, E, R and V
+// still reach the game; the modules' own controls (firing, holster, crouch) and M wait while it holds the cursor, as
+// under any window that does. ./MinimapLayersButton.svelte draws it.
 import type { Input } from '#game/input';
 import type { MinimapLayer } from '#game/minimap-layers';
 import { PanelId, PanelKind, type Panels } from '#game/panels.svelte';
@@ -12,17 +13,10 @@ import { minimapSetting, type Settings } from '#game/settings.svelte';
 export const LAYERS_KEY = { CODE: 'KeyO', LABEL: 'O' } as const;
 /** The other key that closes it, as its code. */
 const CLOSE_CODE = 'Escape';
-/** The keys a focused switch or Tab uses, which the game doesn't get while focus is in the list. */
-const LIST_KEYS: ReadonlySet<string> = new Set([
-  'Tab',
-  'Space',
-  'Enter',
-  'NumpadEnter',
-  'ArrowUp',
-  'ArrowDown',
-  'ArrowLeft',
-  'ArrowRight',
-]);
+/** The keys a focused switch and Tab use, which the game doesn't get while focus is in the list. */
+const LIST_KEYS: ReadonlySet<string> = new Set(['Tab', 'Space']);
+/** The brake: held into the list, its repeats would arm the switch under focus. */
+const SPACE_CODE = 'Space';
 
 /** Where focus goes when the list closes. */
 export const FocusTo = {
@@ -51,6 +45,9 @@ export class MinimapLayersMenu {
   /** it was opened from the keyboard: the first switch takes focus, so the keyboard starts inside the list */
   focusList = $state(false);
   private readonly g: MinimapLayersMenuDeps;
+  // where focus goes when Esc closes it: where it was opened from, the button only for the keyboard there, so Enter (an
+  // action key) pressed after it never lands on the button and opens it again
+  private escTo: FocusTo = FocusTo.GAME;
   private view: MinimapLayersView | null = null;
 
   constructor(g: MinimapLayersMenuDeps) {
@@ -81,13 +78,15 @@ export class MinimapLayersMenu {
   /** The button was pressed; `byKeyboard` when Enter or Space pressed it, which moves focus into the list. */
   toggle(byKeyboard: boolean) {
     if (this.isOpen) this.close(FocusTo.BUTTON);
-    else this.open(byKeyboard);
+    else this.open(byKeyboard, byKeyboard ? FocusTo.BUTTON : FocusTo.GAME);
   }
 
-  open(focusList = false) {
+  /** Opens it; `focusList` moves focus into it, and `escTo` is where Esc sends focus back. */
+  open(focusList = false, escTo: FocusTo = FocusTo.GAME) {
     if (this.isOpen || this.g.panels.screenOpen) return;
     this.g.panels.open(PanelId.MINIMAP_LAYERS); // lets go of a locked mouse
     this.focusList = focusList;
+    this.escTo = escTo;
     this.isOpen = true;
   }
 
@@ -123,10 +122,15 @@ export class MinimapLayersMenu {
     if (!this.isOpen) return false;
     if (e.code === CLOSE_CODE) {
       e.preventDefault();
-      this.close(FocusTo.BUTTON);
+      this.close(this.escTo);
       return true;
     }
-    return LIST_KEYS.has(e.code) && this.inside(e.target);
+    if (!this.inside(e.target)) return false;
+    if (e.code === SPACE_CODE && e.repeat) {
+      e.preventDefault(); // the brake held on: it goes on braking, and never flips the switch
+      return false;
+    }
+    return LIST_KEYS.has(e.code);
   };
 
   private inside(target: EventTarget | null) {

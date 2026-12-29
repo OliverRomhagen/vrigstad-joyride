@@ -1457,7 +1457,7 @@ const { keys, joy } = input;
 // the getters are read when the HUD uses them, so they can name things that change during play
 // the way along the roads to the waypoint, planned again when it moves off course (src/game/route-guide.ts)
 const routeGuide = new RouteGuide(roads.lines);
-const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), roads, labels: D.labels, cars, places: places.list, layers: minimapLayers,
+const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), roads, labels: D.labels, cars, places: places.list, layers: minimapLayers, get ostkaka() { return lyingOstkaka(); },
   get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint, get inCar() { return game.inCar; }, guide: routeGuide, get paused() { return game.paused; }, get titleCardUp() { return game.titleCardShowT > 0; } });
 // a declaration, not a bound const, so the sections above can pass toast on before the HUD exists
 function toast(msg: string, secs?: number, cls?: string) { hud.toast(msg, secs, cls); }
@@ -1597,6 +1597,8 @@ actions.interactions.add(drops.swapInteraction);   // E at another build of a gu
 drops.registerCommands(commands);   // drop ostkaka|money [kr]|<weapon>, in dev mode
 const dropProps = new DropProps({ scene, doc: document, eye: camera.position, calm: () => calmMotion.matches, missingModel: DEV ? item => console.warn(`Drops: no model for ${item}, drawn as the placeholder crate`) : null }), dropLists = [drops.list, drops.placed];
 loop.addStepUpdate(dt => drops.step(dt));
+const ostkakaOnMap: { x: number; z: number }[] = [];   // the minimap's ostkaka marks: refilled each frame, never made again
+function lyingOstkaka() { ostkakaOnMap.length = 0; for (const list of dropLists) for (const d of list) if (d.item === OSTKAKA.id) ostkakaOnMap.push(d); return ostkakaOnMap; }   // set out in the village or dropped, still lying; the HUD reads it as it draws, after this has run
 loop.addOverlayUpdate(() => dropProps.draw(dropLists, loop.drawnS), PerfSection.OTHER);   // after the camera has moved: each halo stands behind its drop from this frame's view
 loop.addFrameUpdate(() => weaponTable.draw(offTable, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
