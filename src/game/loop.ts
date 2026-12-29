@@ -6,6 +6,7 @@ import type * as THREE from 'three';
 import type { WorldBounds } from '#world/data';
 import type { DivingTower } from '#world/diving-tower';
 import { clamp } from '#world/math';
+import { makeRnd } from '#world/random';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
@@ -48,6 +49,7 @@ import type { StandSpot } from './render/stand-in';
 import { poseThrown, releaseThrown } from './render/thrown-pose';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
+import { DiveKind, type DiveResult, newDive, score, spin, takeOff } from './sim/dive';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladder';
@@ -81,7 +83,18 @@ export interface GameLoopDeps {
   player: PlayerState & Emoting & { mesh: Person };
   pose: Pick<
     PlayerPose,
-    'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch' | 'climb' | 'swim'
+    | 'walk'
+    | 'emote'
+    | 'wand'
+    | 'remote'
+    | 'down'
+    | 'carry'
+    | 'swing'
+    | 'crouch'
+    | 'climb'
+    | 'swim'
+    | 'dive'
+    | 'diveTurn'
   >; // the player's arms and legs
   /** whether you hold crouch down (Z, Option on a Mac, or the touch button): you crouch on your feet, out of water */
   crouching(): boolean;
@@ -114,7 +127,18 @@ export interface GameLoopDeps {
   offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
   roofs: RoofsToStandOn;
   /** Slättsjön's diving tower (#2603): its railings and frame stop you, and its ladders and the jetty's bathing ladders are climbed */
-  tower: Pick<DivingTower, 'near' | 'keepOff' | 'ladders'>;
+  tower: Pick<DivingTower, 'near' | 'keepOff' | 'ladders' | 'topAt' | 'level'>;
+  /**
+   * a dive off the tower (#2603): `finished` as it hits the water `fromM` m below where it took off, at (x, z), to be
+   * said, heard and seen (dive-run.ts); `landedDry` when it came down on the boards; the hints as you first stand on a
+   * platform and after stepping off one without a jump
+   */
+  dives: {
+    finished(r: DiveResult, fromM: number, x: number, z: number): void;
+    landedDry(): void;
+    onBoard(): void;
+    fellIn(): void;
+  };
   /** the toys you steer by remote (#703, lab rc): null without the lab, and until it has loaded */
   readonly remote?: Pick<RcLab, 'steering' | 'steeredCar' | 'remember' | 'step' | 'drawnAt'> | null;
   readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
@@ -180,6 +204,16 @@ const CROUCH_EASE_PER_S = 14;
 const FLOAT_FEET_M = 0.17; // knocked flat while swimming, you float on your back with your feet drawn this far under the surface
 const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
+// a dive (#2603): after a scored one you're back on the tower's ladder this long after the water (s), unless you swim
+// off, pushing the stick again once you've let go of it; the body is drawn as it went in for a moment after, flat on
+// the water for a magplask; a dive moved further than this in a step was moved by something else (a respawn, `go`)
+const DIVE_MIDDLE_M = 0.9, // the box person's middle over its feet (m): the body turns about it
+  DIVE_BACK_S = 1.6,
+  DIVE_HOLD_S = 0.35,
+  SWIM_OFF_PUSH = 0.3,
+  DIVE_JUMPED_M = 2,
+  DIVE_ROLL_SEED = 2603,
+  BOARD_EPS_M = 0.02; // feet this near a platform's boards stand on it
 
 export class GameLoop {
   private readonly g: GameLoopDeps;
@@ -204,6 +238,18 @@ export class GameLoop {
   // its boards: your height in the world before the last step, and whether to draw and follow you by it (#2603)
   private worldYBefore = Number.NaN;
   private steady = false;
+  private readonly dive = newDive(); // a dive off the tower under way (#2603)
+  private readonly diveRoll = makeRnd(DIVE_ROLL_SEED); // the judges' own stream, so the game's other rolls don't shift
+  private readonly diveAt = { x: 0, z: 0 }; // where the dive was after the last step
+  private lastDive: DiveResult | null = null; // how the last dive went in: drawn so a moment after, and read by the test hook
+  private diveSinceS = Infinity; // s since the last dive hit the water
+  private diveBackS = 0; // s until a scored dive puts you back on the tower's ladder, 0 for none
+  private stickFree = false; // the stick let go since the water: pushing it again swims off instead
+  private boardBeforeM = 0; // the platform you stood on last step, m over the water; 0 off them
+  private fellOffBoard = false; // stepped off a platform without a jump, in the air until you land
+  private divePitchBefore = 0; // the dive's somersault and twist before the last step (rad), drawn between steps
+  private diveTwistBefore = 0;
+  private isBlobHidden = false; // the blob shadow hidden while diving
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
   /** where the cats are drawn: between their last two steps, as the cars are */
@@ -495,6 +541,8 @@ export class GameLoop {
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
       this.playerPhaseBefore = player.phase;
+      this.divePitchBefore = this.dive.pitch;
+      this.diveTwistBefore = this.dive.twist;
       this.worldYBefore =
         this.climbState.ladder >= 0 || g.tower.near(player.x, player.z)
           ? g.groundAt(player.x, player.z) + player.y
@@ -522,6 +570,7 @@ export class GameLoop {
         input: { keys, joy },
       } = g;
     game.clockS += dt;
+    this.diveSinceS += dt;
     g.stepDay(dt);
     if (game.started) regen(health, dt);
     if (health.hp <= 0) g.knockedOut(); // here, not where the hit lands: that can be halfway through moving the car
@@ -566,6 +615,8 @@ export class GameLoop {
       this.wetNow = false;
       this.climbState.ladder = -1;
       this.steady = false;
+      this.dive.active = false;
+      this.diveBackS = 0;
     } else if (!this.climbs(dt, mx, my, jump)) {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
       const x0 = player.x,
@@ -595,22 +646,47 @@ export class GameLoop {
       if (down) stepKnockdown(g.knockdown, player, dt); // the fall's slide: the wall check below keeps it out of walls
       g.thrown.step(player); // one ragdoll step a game step: both are 1/60 s
       input.way = still ? null : wayOf(mx, my, view.camYaw);
-      walk(
-        player,
-        dt,
-        mx,
-        my,
-        view.camYaw,
-        {
-          run: input.run,
-          pace: moves?.pace ? moves.pace(player, dt, input) : 1, // a character's burst of speed takes its Jump press
-          wet,
-          still,
-          crouched: player.crouched,
-          swimming: player.swimming,
-        },
-        g.bounds,
-      );
+      // a dive off the tower (#2603): a jump from one of its platforms takes off, and in the air the stick spins you
+      // instead of walking you, holding Jump or crouch tucks, and you keep the take-off's speed
+      const dive = this.dive,
+        boardM = this.boardUnder(input.standing),
+        takesOff = !dive.active && boardM > 0 && input.jump && live;
+      if (dive.active && (!live || Math.hypot(player.x - this.diveAt.x, player.z - this.diveAt.z) > DIVE_JUMPED_M))
+        dive.active = false; // knocked down, caught or moved: no score
+      if (takesOff) takeOff(dive, boardM, player.h, player.speed);
+      else if (dive.active) {
+        spin(dive, my, mx, input.jumpHeld || g.crouching(), dt);
+        input.jump = input.jumpHeld = false; // the dive has Jump: no boost or hover in the air (sim/conny.ts)
+      }
+      if (boardM > 0 && this.boardBeforeM === 0) g.dives.onBoard();
+      this.boardBeforeM = boardM;
+      // after a scored dive, the stick let go and pushed again, or Jump, swims off instead of going back to the ladder
+      if (this.diveBackS > 0) {
+        if (input.push < SWIM_OFF_PUSH) this.stickFree = true;
+        else if (this.stickFree) this.diveBackS = 0;
+        if (jump || !live || !wet) this.diveBackS = 0;
+      }
+      if (dive.active && !takesOff) {
+        player.x += dive.vx * dt;
+        player.z += dive.vz * dt;
+        player.speed = 0;
+      } else
+        walk(
+          player,
+          dt,
+          mx,
+          my,
+          view.camYaw,
+          {
+            run: input.run,
+            pace: moves?.pace ? moves.pace(player, dt, input) : 1, // a character's burst of speed takes its Jump press
+            wet,
+            still,
+            crouched: player.crouched,
+            swimming: player.swimming,
+          },
+          g.bounds,
+        );
       g.collideOnFoot(player, WALL_R_M);
       // the diving tower's frame and railings, before what you stand on is found, so you never stand a step off its boards
       const nearTower = g.tower.near(player.x, player.z);
@@ -675,6 +751,16 @@ export class GameLoop {
       this.wetNow = wetNow;
       hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Brake button jump, unless a move took the press
       const standing = player.y === player.floor;
+      if (dive.active) this.diveStep(standing, takesOff, wetNow);
+      else if (boardM > 0 && !standing) this.fellOffBoard = true; // stepped off without a jump: a plain fall
+      if (standing && this.fellOffBoard) {
+        this.fellOffBoard = false;
+        if (wetNow) g.dives.fellIn();
+      }
+      if (this.diveBackS > 0) {
+        this.diveBackS -= dt;
+        if (this.diveBackS <= 0) this.backOnLadder();
+      }
       if (standing) {
         this.fromRoof = isOnRoof;
         game.onRoof = isOnRoof && player.floor >= OUT_OF_REACH_M;
@@ -690,7 +776,9 @@ export class GameLoop {
     }
     // stamina (#92): it runs down while you swim and fills up out of deep water; at its end you drown. It holds while
     // something else has the game, and once a title card is up: whatever put it up this step is the one outcome
-    const held = !game.started || game.titleCardT > 0 || health.god || g.posing || !!g.remote?.steering,
+    // and while a scored dive waits to put you back on the ladder (#2603): diving doesn't tire you
+    const held =
+        !game.started || game.titleCardT > 0 || health.god || g.posing || !!g.remote?.steering || this.diveBackS > 0,
       tiring = stepStamina(
         g.stamina,
         dt,
@@ -767,6 +855,65 @@ export class GameLoop {
     return true;
   }
 
+  // the platform of the tower you stand on (#2603): how high it is over the water (m), 0 off them
+  private boardUnder(standing: boolean) {
+    const { player, tower } = this.g;
+    if (!standing || player.floor <= 0) return 0;
+    const top = tower.topAt(player.x, player.z);
+    return Math.abs(this.g.groundAt(player.x, player.z) + player.y - top) < BOARD_EPS_M ? top - tower.level : 0;
+  }
+
+  // a dive's step after the hop (#2603): it ends where you land, scored in the water and not on the boards; a take-off
+  // that didn't leave them (a character's move took the jump) ends with nothing said
+  private diveStep(standing: boolean, tookOff: boolean, wetNow: boolean) {
+    const g = this.g,
+      { player } = g,
+      dive = this.dive;
+    this.diveAt.x = player.x;
+    this.diveAt.z = player.z;
+    if (!standing) return;
+    if (tookOff) dive.active = false;
+    else if (!wetNow) {
+      dive.active = false;
+      g.dives.landedDry();
+    } else {
+      const r = score(dive, this.diveRoll);
+      player.landedMs = 0; // the dive's own splash is heard (g.dives), not the footsteps' landing in water
+      this.lastDive = r;
+      this.diveSinceS = 0;
+      this.diveBackS = DIVE_BACK_S;
+      this.stickFree = false;
+      g.dives.finished(r, dive.fromM, player.x, player.z);
+    }
+  }
+
+  /** After a scored dive (#2603): at the foot of the tower's ladder, holding it, to climb again. A cut, not a sweep. */
+  private backOnLadder() {
+    const g = this.g,
+      { player } = g,
+      c = this.climbState,
+      at = this.climbAt,
+      ladder = g.tower.ladders[0];
+    this.diveBackS = 0;
+    c.ladder = 0;
+    c.t = 0;
+    climb(c, ladder, null, 0, false, 0, at);
+    player.x = at.x;
+    player.z = at.z;
+    player.h = Math.atan2(ladder.fx, -ladder.fz);
+    player.y = player.floor = at.feetY - g.groundAt(at.x, at.z);
+    player.vy = player.speed = 0;
+    player.swimming = false;
+    this.smoothing.forget(player);
+    this.playerYBefore = player.y;
+    this.steady = false;
+  }
+
+  /** A dive under way (#2603), or the last one's outcome: for the test hook. */
+  get diving() {
+    return { active: this.dive.active, fromM: this.dive.fromM, last: this.lastDive, backS: this.diveBackS };
+  }
+
   /** The ladder you're on and how far up it (#2603), or null. */
   get climbing(): Readonly<ClimbState> | null {
     return this.climbState.ladder >= 0 ? this.climbState : null;
@@ -831,6 +978,9 @@ export class GameLoop {
       this.swimK = level === -Infinity || climbing ? 0 : this.swimK + ((player.swimming ? 1 : 0) - this.swimK) * ease;
       if (this.swimK < 1e-3) this.swimK = 0;
       this.strokeK += ((player.speed > 0 ? 1 : 0) - this.strokeK) * ease;
+      // a dive (#2603), and for a moment after it hits the water, drawn as it went in
+      const last = this.lastDive,
+        diving = !fallen && !climbing && (this.dive.active || (!!last && this.diveSinceS < DIVE_HOLD_S));
       const swimK = this.swimK,
         // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
         carry =
@@ -839,26 +989,28 @@ export class GameLoop {
             : null,
         posed = fallen
           ? g.pose.down(fallen)
-          : swing
-            ? g.pose.swing(
-                swing.move,
-                Math.max(0, swing.k - behindS / MELEE_MOVES[swing.move].swingS),
-                g.carried ?? null,
-              )
-            : e
-              ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
-              : swimK
-                ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
-                : g.wandArmRad !== null
-                  ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
-                  : g.remote?.steering
-                    ? g.pose.remote(now / 1000)
-                    : climbing
-                      ? g.pose.climb(this.climbState.phase)
-                      : carry || g.pose.walk(phase, air);
+          : diving
+            ? g.pose.dive(this.dive.active ? this.dive.tucked : last?.kind === DiveKind.BOMB)
+            : swing
+              ? g.pose.swing(
+                  swing.move,
+                  Math.max(0, swing.k - behindS / MELEE_MOVES[swing.move].swingS),
+                  g.carried ?? null,
+                )
+              : e
+                ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
+                : swimK
+                  ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
+                  : g.wandArmRad !== null
+                    ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
+                    : g.remote?.steering
+                      ? g.pose.remote(now / 1000)
+                      : climbing
+                        ? g.pose.climb(this.climbState.phase)
+                        : carry || g.pose.walk(phase, air);
       this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
-      if (this.crouchK < 1e-3 || fallen || e || carry) this.crouchK = 0; // knocked flat, in an emote or carrying: up at once
-      const pose = g.pose.crouch(posed, this.crouchK),
+      if (this.crouchK < 1e-3 || fallen || e || carry || diving) this.crouchK = 0; // knocked flat, in an emote, carrying or diving: up at once
+      const pose = diving ? posed : g.pose.crouch(posed, this.crouchK), // the dive's tuck shortens the legs itself
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
@@ -883,7 +1035,28 @@ export class GameLoop {
       this.drawnAhead = ahead;
       m.position.set(at.x + Math.sin(at.h) * ahead, standY + poseLift, at.z - Math.cos(at.h) * ahead);
       m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
-      this.drawnYaw = m.rotation.y;
+      if (diving) {
+        // turned about the body's middle, which falls with you; for a moment after the water it stays as it went in:
+        // flat on the surface for a magplask, a ball in it for a bomben, and under it for a clean entry
+        const d = this.dive,
+          middle = DIVE_MIDDLE_M * size;
+        g.pose.diveTurn(
+          at.x,
+          d.active
+            ? standY + middle
+            : level - (last?.kind === DiveKind.MAGPLASK ? 0 : last?.kind === DiveKind.BOMB ? 0.1 : 1.2) * size,
+          at.z,
+          -at.h,
+          d.active ? this.divePitchBefore + (d.pitch - this.divePitchBefore) * alpha : d.pitch,
+          d.active ? this.diveTwistBefore + (d.twist - this.diveTwistBefore) * alpha : d.twist,
+          middle,
+        );
+      }
+      if (this.isBlobHidden !== diving) {
+        this.isBlobHidden = diving;
+        m.blob.visible = !diving; // a shadow lying flat on the ground doesn't turn with you
+      }
+      this.drawnYaw = -at.h + pose.twist;
       const feet = this.feet;
       feet.x = at.x;
       feet.y = standY;
