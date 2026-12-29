@@ -121,7 +121,6 @@ const _shore = { x: 0, z: 0 }; // where exitCar finds you could step ashore: ask
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
 // press then, but a typed line, a script or a test gets to a rule without E
-
 const notPlaying = (game: GameState): Outcome | undefined =>
   !game.started
     ? refuse(ACTION_REFUSAL.NOT_STARTED, 'Press Start first.')
