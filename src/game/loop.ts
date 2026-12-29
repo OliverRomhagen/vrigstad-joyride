@@ -631,8 +631,12 @@ export class GameLoop {
           }
         }
       g.offDeck?.(player, x0, z0, y0); // wading beside a jetty, its side stops you; walked or pushed
-      if (nearTower && aloft && (player.x !== xa || player.z !== za))
-        player.y += g.groundAt(xa, za) - g.groundAt(player.x, player.z);
+      if (nearTower && aloft && (player.x !== xa || player.z !== za)) {
+        // moved after the floor was found: it and you stay where they are in the world, over the new ground
+        const shift = g.groundAt(xa, za) - g.groundAt(player.x, player.z);
+        player.y += shift;
+        if (player.floor > 0) player.floor = Math.max(0, player.floor + shift);
+      }
       this.steady = nearTower && aloft && !Number.isNaN(this.worldYBefore);
       const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
       this.wetNow = wetNow;

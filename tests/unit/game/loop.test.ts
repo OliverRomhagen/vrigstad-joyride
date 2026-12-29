@@ -364,6 +364,53 @@ describe('GameLoop', () => {
       down.step(STEP_S, 0, 1);
       expect(down.loop.climbing).toBeNull();
     });
+
+    // the top 3.6 m up in the world from x 0.8 to 3, over planks 1 m up west of x 1.5 and the water at 0 east of it
+    const overTwoGrounds = (offDeck?: (o: { x: number; z: number }) => void) => {
+      const groundAt = (x: number) => (x < 1.5 ? 1 : 0),
+        player = { x: 2.6, z: 0, y: 3.6, vy: 0, floor: 3.6, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+        made = makeLoop({
+          places: { inside: null },
+          cars: [],
+          player,
+          posing: false,
+          bounds: [-1000, -1000, 1000, 1000],
+          view: { camYaw: Math.PI / 2 }, // looking east: back walks you west
+          groundAt,
+          inWater: () => false,
+          roofs: {
+            aboveGround: (x: number) => (x >= 0.8 && x <= 3 ? 3.6 - groundAt(x) : -Infinity),
+            edgeNear: () => null,
+          },
+          tower: { near: () => true, keepOff: () => false, ladders: [] },
+          offDeck,
+        } as unknown as Partial<GameLoopDeps>),
+        step = (made.loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(made.loop);
+      made.game.inCar = false;
+      made.game.pcar = null;
+      return { player, groundAt, step };
+    };
+
+    it('keeps you at the same height in the world as the ground under the top changes from water to planks', () => {
+      const { player, groundAt, step } = overTwoGrounds();
+      while (player.x > 1.2) {
+        step(STEP_S, 0, -1); // west across x 1.5, staying on the top
+        expect(player.y + groundAt(player.x)).toBeCloseTo(3.6);
+        expect(player.y).toBe(player.floor); // standing all the way: not a step in the air
+      }
+      expect(player.x).toBeLessThan(1.5);
+    });
+
+    it("keeps it so when a jetty's side moves you across the change after your step", () => {
+      const { player, groundAt, step } = overTwoGrounds(o => {
+        o.x = 1.4; // over the planks
+      });
+      for (let i = 0; i < 3; i++) {
+        step(STEP_S, 0, 0);
+        expect(player.y + groundAt(player.x)).toBeCloseTo(3.6);
+      }
+      expect(player.y).toBe(player.floor);
+    });
   });
 
   it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {
