@@ -104,14 +104,15 @@ const PLACE_PURPOSE: Record<PlaceKind, MarkPurpose> = {
   [PlaceKind.KIOSK]: MarkPurpose.SHOP,
   [PlaceKind.SKROT]: MarkPurpose.CARS,
 };
-/** What the minimap and the M map draw for a name alone, with nothing to use there, as Slättsjöbadet (#2602) */
-export const NAME_ONLY = 'name' as const;
+/** What the minimap and the M map draw: the places' kinds, and NAME_ONLY for a name alone, with nothing to use there, as Slättsjöbadet (#2602) */
+export const MapPlaceKind = { ...PlaceKind, NAME_ONLY: 'name' } as const;
+export type MapPlaceKind = (typeof MapPlaceKind)[keyof typeof MapPlaceKind];
 /** What the minimap and the M map draw: the places, and names alone */
-export type MapPlace = Pick<Place, 'name' | 'x' | 'z'> & { kind: PlaceKind | typeof NAME_ONLY };
+export type MapPlace = Pick<Place, 'name' | 'x' | 'z'> & { kind: MapPlaceKind };
 
 /** The places and `names` as the maps draw them: the names only there, so they get no ring, offer or `go` of their own. */
 export function onMaps(list: readonly Place[], names: readonly Pick<Label, 't' | 'x' | 'z'>[]): MapPlace[] {
-  return [...list, ...names.map(l => ({ kind: NAME_ONLY, name: l.t, x: l.x, z: l.z }))];
+  return [...list, ...names.map(l => ({ kind: MapPlaceKind.NAME_ONLY, name: l.t, x: l.x, z: l.z }))];
 }
 
 /** The id of a place's mark (its ring on the ground), which the offers made there name. */

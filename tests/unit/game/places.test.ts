@@ -6,7 +6,7 @@ import {
   GO_REFUSAL,
   KIOSK,
   kioskPoint,
-  NAME_ONLY,
+  MapPlaceKind,
   onMaps,
   Places,
   type PlacesDeps,
@@ -16,6 +16,7 @@ import {
 import { HOME, OUT_OF_REACH_M } from '#game/player';
 import { RoadClass } from '#world/data';
 import { GRILL_KIOSK } from '#world/landmarks';
+import { BEACH_LABEL } from '#world/slattsjon';
 import { square } from '../world/fixture';
 
 // A road from a to b, a primary road unless `c` says otherwise.
@@ -197,9 +198,9 @@ describe('onMaps', () => {
   it('adds names to what the maps draw, as names alone: no place of its own to use or go to', () => {
     const { places: p } = places(),
       before = [...p.list],
-      beach = { t: 'Slättsjöbadet', x: -585, z: -922, k: 's' },
+      beach = BEACH_LABEL,
       drawn = onMaps(p.list, [beach]);
-    expect(drawn).toEqual([...before, { kind: NAME_ONLY, name: 'Slättsjöbadet', x: -585, z: -922 }]);
+    expect(drawn).toEqual([...before, { kind: MapPlaceKind.NAME_ONLY, name: 'Slättsjöbadet', x: -585, z: -922 }]);
     expect(p.list).toEqual(before); // no ring, offer or `go` for it
     expect(p.nearest(beach.x, beach.z)).toBeNull();
     expect(p.marks.map(m => m.id)).not.toContain('place:Slättsjöbadet');
