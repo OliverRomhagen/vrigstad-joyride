@@ -156,7 +156,7 @@ const LOOK_PLAYER_M = 9,
 const DOOR_PLAYER_M = 2.5,
   DOOR_STOP_MS = 6,
   DOOR_SIDE_M = 1; // the driver's door: this far to the car's left of its middle (m)
-const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
+export const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
@@ -227,6 +227,7 @@ export interface Car extends Point {
   wet: boolean;
   owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
   bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
+  lent?: boolean; // the donut challenge's loan: Skroten won't buy it
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
   blocked: number; // traffic: s stuck behind something; then it drives through it as a ghost for `ghost` s
   ghost: number;
