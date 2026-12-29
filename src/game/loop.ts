@@ -81,7 +81,7 @@ export interface GameLoopDeps {
   player: PlayerState & Emoting & { mesh: Person };
   pose: Pick<
     PlayerPose,
-    'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch' | 'swim' | 'pet' | 'reach'
+    'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch' | 'swim' | 'pet' | 'reach' | 'rest'
   >; // the player's arms and legs
   /** whether you hold crouch down (Z, Option on a Mac, or the touch button): you crouch on your feet, out of water */
   crouching(): boolean;
@@ -216,6 +216,7 @@ export class GameLoop {
   private playerPhaseBefore = 0; // the walk cycle's phase before the last step: the legs are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
   private wasThrown = false; // drawn thrown last frame: the limbs and the blob go back once you're up
+  private wasInCar = false; // in a car (or on the motocross) last frame
   private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
   private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame (lab rc)
@@ -717,6 +718,9 @@ export class GameLoop {
     for (const c of cars) if (this.smoothing.between(c, alpha, at) || this.carsToPlace.has(c)) g.drawCarAt(c, at); // between writes at either way
     this.carsToPlace.clear();
     this.lap(PerfSection.CAR_MESHES);
+    const inCar = game.inCar && !!game.pcar;
+    if (inCar && !this.wasInCar) g.pose.rest(); // the motocross's rider turns only the limbs: a pet's bent elbow and treat go
+    this.wasInCar = inCar;
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
       focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it

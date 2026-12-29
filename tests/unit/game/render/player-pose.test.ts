@@ -148,6 +148,24 @@ describe('reaching for a point', () => {
     });
 });
 
+describe('getting on the motocross mid-pet', () => {
+  it('straightens the elbow and puts the treat away', async () => {
+    const { newPetDrawn } = await import('#game/render/petting'),
+      m = playerPerson(),
+      pose = new PlayerPose(m, FULL_MOTION),
+      d = newPetDrawn(),
+      shown = () => m.hands![1]!.children.filter(c => c.visible).length;
+    d.treat = true;
+    pose.pet(d, 0);
+    pose.reach(new THREE.Vector3(0.2, 1.3, -0.25), 1);
+    expect(m.forearms![1]!.rotation.x).toBeGreaterThan(0.5);
+    expect(shown()).toBe(1);
+    pose.rest();
+    expect(m.forearms![1]!.rotation.x).toBe(0);
+    expect(shown()).toBe(0);
+  });
+});
+
 describe('hugging your cat', () => {
   it('bends the left arm round the front of the chest, never through it', async () => {
     const { newPetDrawn } = await import('#game/render/petting'),

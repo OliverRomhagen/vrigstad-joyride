@@ -370,6 +370,13 @@ export class PlayerPose {
     return this.body(0, 0, 0);
   }
 
+  /** Straightens the elbows and puts the treat away, for a pose drawn by something else that turns only the limbs: the
+   *  motocross's rider, got on mid-pet (#2670). */
+  rest() {
+    this.treat.visible = false;
+    for (const f of this.m.forearms ?? []) f.rotation.set(0, 0, 0);
+  }
+
   /**
    * The right hand on `target` (world, m), `w` of the way from the pose's own aim (0) to it (1), the elbow bent to get
    * there. Out of reach, the hand stops short: the arm never stretches. Call once the body is placed for the frame.
