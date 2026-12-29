@@ -3,6 +3,7 @@
 // ./FireAimButtons.svelte, ./WeaponButton.svelte and ./AmmoButton.svelte draw them.
 import type { LucideIcon } from '@lucide/svelte';
 import { mount } from 'svelte';
+import type { WeaponTile } from '#game/sim/weapon-tile';
 import AmmoButton from './AmmoButton.svelte';
 import FireAimButtons from './FireAimButtons.svelte';
 import WeaponButton from './WeaponButton.svelte';
@@ -37,9 +38,20 @@ export interface AmmoLabel {
   icon: LucideIcon;
 }
 
+/**
+ * A weapon as its picture shows it, on the weapon plate and in the wheel (./WeaponTile.svelte): the picture's URL once
+ * it is drawn (render/weapon-icons.ts), null until then and for Hands, when the tile shows `icon` instead.
+ */
+export interface WeaponLook {
+  picture: string | null;
+  tile: WeaponTile;
+  icon: LucideIcon;
+}
+
 /** What the buttons show, which the weapons set. */
 export class WeaponHud {
   weapon: string;
+  look: WeaponLook; // the weapon's picture, beside its name
   ammo: AmmoLabel;
   isAimKept = $state(false);
   isShown = $state(false); // with no weapon to take out, none of the buttons show
@@ -47,8 +59,9 @@ export class WeaponHud {
   isMeleeShown = $state(false); // Fire and Aim, which shove and kick on Hands (lab melee), with or without a weapon
   private readonly pad: HTMLElement;
 
-  constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {
+  constructor(deps: WeaponHudDeps, weapon: string, look: WeaponLook, ammo: AmmoLabel) {
     this.weapon = $state(weapon);
+    this.look = $state.raw(look); // replaced whole, never changed in place
     this.ammo = $state.raw(ammo); // replaced whole, never changed in place
     this.pad = deps.pad;
     mount(FireAimButtons, { target: deps.pad, anchor: deps.pad.firstChild ?? undefined, props: { hud: this, deps } });
