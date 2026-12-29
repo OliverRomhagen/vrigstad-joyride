@@ -5,7 +5,7 @@ import { HitKind, newHit, type Shot, ShotStep, type ShotWorld, stepShot, WEAPONS
 
 const flat = { groundAt: () => 0 };
 const GULD = WEAPONS.findIndex(w => w.id === WeaponId.GULDARTPUFFRA);
-const SPEC: HomingSpec = { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 };
+const SPEC: HomingSpec = { turnRadS: 3, coneRad: 0.5, reachM: 110, rangeReachM: 165, armedM: 2 };
 
 // a pea at the origin, 1 m up, flying north (−z) at `speedMs`
 const pea = (speedMs = 30): Shot => ({
@@ -96,6 +96,37 @@ describe('homing', () => {
     expect(s.home).toMatchObject({ x: far.x, z: far.z });
   });
 
+  it("locks the board down your lane from the firing line, the far ones too, and aims at each one's own middle (#2690)", async () => {
+    const { DOWN, rangeAt, rangeTargets } = await import('#game/sim/shooting-range');
+    const boards = rangeTargets(),
+      home = boards.map(({ x, z }) => ({ x, z, down: false }));
+    for (const b of boards) {
+      // on the firing line in its lane, aiming down it
+      const from = rangeAt(b.acrossM, 0),
+        s = pea();
+      s.x = from.x;
+      s.z = from.z;
+      s.vx = DOWN.x * 30;
+      s.vz = DOWN.z * 30;
+      lockHome(s, { ...world([]), boards: home }, SPEC);
+      expect(s.home).toMatchObject({ x: b.x, z: b.z });
+      expect(s.homeUpM).toBeCloseTo(b.heightM - b.boardM / 2, 6);
+    }
+    const last = boards.find(b => b.distanceM === 150)!;
+    expect(last.heightM - last.boardM / 2).toBeCloseTo(1.71, 2); // a 1 m board's middle is 1.6 m
+    // a homing spec with no reach of its own for the range keeps to its reach there too: with the 150 m board past it,
+    // it takes the 45 m one beside its line
+    const from = rangeAt(last.acrossM, 0),
+      s = pea();
+    s.x = from.x;
+    s.z = from.z;
+    s.vx = DOWN.x * 30;
+    s.vz = DOWN.z * 30;
+    lockHome(s, { ...world([]), boards: home }, { ...SPEC, rangeReachM: undefined });
+    const near = boards.find(b => b.distanceM === 45)!;
+    expect(s.home).toMatchObject({ x: near.x, z: near.z });
+  });
+
   it('skips a board knocked over, and lets go of one that falls while a pea flies at it', async () => {
     const { RANGE_X, RANGE_Z } = await import('#game/sim/shooting-range');
     // two boards down the range from a pea on its middle, flying south (+z): one on its line, one a little beside it
@@ -169,6 +200,47 @@ describe('homing', () => {
       w = { ...world([{ x: 2, z: -20, scale: 1 }]), movers: [moose] };
     lockHome(s, w, SPEC);
     expect(s.home).toBe(moose);
+  });
+
+  it('flies a pea locked on a far board all the way to it, from the firing line and from 12 m behind it (#2690)', async () => {
+    const { DOWN, rangeAt, rangeLocal, rangeTargets } = await import('#game/sim/shooting-range');
+    const boards = rangeTargets(),
+      far = boards.find(b => b.distanceM === 150)!,
+      upM = far.heightM - far.boardM / 2;
+    for (const backM of [0, 12]) {
+      const from = rangeAt(far.acrossM, -backM),
+        s = pea(WEAPONS[GULD].speedMs),
+        w = { ...world([]), boards: boards.map(({ x, z }) => ({ x, z, down: false })) },
+        out = newHit();
+      s.x = from.x;
+      s.z = from.z;
+      s.y = 1.35; // a grown-up's muzzle
+      s.vz = DOWN.z * WEAPONS[GULD].speedMs;
+      s.vx = DOWN.x * WEAPONS[GULD].speedMs;
+      // the boards meet a shot only through a physics world's cast, so without one it flies through: step it until it
+      // is level with the board, and see where it is then
+      let step: ShotStep = ShotStep.FLYING;
+      for (let i = 0; i < 8 * 60 && step === ShotStep.FLYING && rangeLocal(s.x, s.z).downM < far.distanceM; i++)
+        step = stepShot(s, 1 / 60, w as unknown as ShotWorld, out);
+      expect(step).toBe(ShotStep.FLYING);
+      expect(s.home).toMatchObject({ x: far.x, z: far.z });
+      expect(rangeLocal(s.x, s.z).acrossM).toBeCloseTo(far.acrossM, 0);
+      expect(Math.abs(s.y - upM)).toBeLessThan(0.08);
+    }
+  });
+
+  it('lets a pea with no lock on the range go after its usual flight, as one in the village does', () => {
+    const s = pea(WEAPONS[GULD].speedMs),
+      out = newHit();
+    s.y = 200; // high over flat ground with nothing in reach, so it meets nothing before it is gone
+    s.vy = 0;
+    let step: ShotStep = ShotStep.FLYING,
+      t = 0;
+    for (let i = 0; i < 8 * 60 && step === ShotStep.FLYING; i++, t += 1 / 60)
+      step = stepShot(s, 1 / 60, world([]) as unknown as ShotWorld, out);
+    expect(step).toBe(ShotStep.GONE);
+    expect(t).toBeGreaterThan(3.9);
+    expect(t).toBeLessThan(4.1);
   });
 
   it('sizes the turning circle from its own speed, a moving car’s included', () => {
