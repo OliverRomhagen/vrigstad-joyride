@@ -898,7 +898,7 @@ const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how 
 const policeRadio = new PoliceRadio();
 function radioSays(e: RadioEvent) { const T = game.pcar ?? player, n = roads.nearestRoad(T.x, T.z), said = policeRadio.line(e, n.ri >= 0 && n.d < RoadNetwork.ON_ROAD_M ? R[n.ri].n || null : null); if (said) sounds.play(SOUND.RADIO_SQUELCH); return said; }   // the radio keys as its line shows (#1924)
 const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, radio: radioSays,
-  spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
+  isClear: (x, z) => fleet.isClear(x, z), spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),
   get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return youRaggar(); },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)

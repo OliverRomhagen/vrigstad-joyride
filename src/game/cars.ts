@@ -540,7 +540,7 @@ export class Fleet {
     return null;
   }
   // no car within SPAWN_CLEAR_M of (x, z), so a new one there doesn't stand inside it
-  private isClear(x: number, z: number) {
+  isClear(x: number, z: number) {
     return !this.cars.some(c => Math.hypot(c.x - x, c.z - z) < SPAWN_CLEAR_M);
   }
   // a car at (x, z) reaches onto the asphalt of a road other than `own`: the kerb offset only clears the road a car was placed along, not one crossing it, which a car parked along its street meets end-on
