@@ -1,8 +1,6 @@
 import * as THREE from 'three';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DriftFx } from '#game/render/drift-fx';
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe('DriftFx on the motocross', () => {
   it('puts the pipe in the middle and both sprays at the rear wheel', () => {
@@ -14,7 +12,6 @@ describe('DriftFx on the motocross', () => {
       fill() {},
     };
     const doc = { createElement: () => ({ getContext: () => context }) } as unknown as Document;
-    vi.stubGlobal('document', doc);
     const fx = new DriftFx({
       scene: new THREE.Scene(),
       groundAt: () => 0,

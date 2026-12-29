@@ -50,9 +50,10 @@ export const glowOpacity = (dark: number, day: number, night: number) => day + (
  * lamps' glow is (car-glow.ts).
  */
 export class GlowLook {
-  private readonly texture = smokeTexture();
+  private readonly texture: THREE.CanvasTexture;
 
-  constructor() {
+  constructor(doc: Pick<Document, 'createElement'>) {
+    this.texture = smokeTexture(doc);
     this.texture.colorSpace = THREE.SRGBColorSpace;
   }
 

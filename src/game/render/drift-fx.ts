@@ -67,7 +67,7 @@ export interface DriftFxDeps {
   profiles: Record<string, { wz: readonly number[]; w?: number; len?: number }>; // by car type; wz[1] is the rear axle (m behind the middle), w its width and len its length (m)
   turboAt: readonly number[]; // s of sliding for a blue / an orange spark
   puffs: Pick<PuffPool, 'emit'>; // shared with the bonnet smoke (render/puffs.ts), which main.ts ages once a frame
-  doc: Pick<Document, 'createElement'>; // for the sparks' flash, drawn once on a canvas
+  doc: Pick<Document, 'createElement'>; // for the sparks' flash and the glow, drawn once on canvases
   dark(): number; // how dark it is, 0 by day to 1 at night: the glow shows most in the dark
 }
 
@@ -92,7 +92,7 @@ export class DriftFx {
   constructor(g: DriftFxDeps) {
     this.g = g;
     const { scene } = g,
-      glow = new GlowLook();
+      glow = new GlowLook(g.doc);
     this.sparks = new DriftSparks(scene, g.doc, glow);
     this.flame = new DriftFlame(scene, glow);
     this.skids = new THREE.InstancedMesh(
