@@ -60,7 +60,8 @@ const CEILING_K = 12,
 const SHOULDERS_M = 1.3,
   SWIM_DEPTH_M = 0.95, // player.ts's SWIM_START_DEPTH_M on the swimming branch
   DECK_CLEAR_M = 0.1,
-  DECK_TILT_K = 5; // 90% in about 0.45 s, as RISE_K
+  DECK_TILT_K = 5, // 90% in about 0.45 s, as RISE_K
+  DECK_TILT_MAX_RAD_S = 1.2; // and no faster than this: 7.4 m/s at the camera's 6.2 m, about as fast as a dive falls
 /** how far a toy's camera turns from the toy towards its guns' cross, by angle: halfway, both as far from the middle */
 const TOY_AIM_SHARE = 0.5;
 /** m: the near plane while the camera follows a toy you steer by remote (lab rc), as close as first person's */
@@ -321,7 +322,12 @@ export class CameraRig {
     // reduced motion: there at once, a cut rather than a swing
     this.deckTilt = this.g.calmMotion.matches
       ? tiltTo
-      : this.deckTilt + (tiltTo - this.deckTilt) * (1 - Math.exp(-DECK_TILT_K * dt));
+      : this.deckTilt +
+        clamp(
+          (tiltTo - this.deckTilt) * (1 - Math.exp(-DECK_TILT_K * dt)),
+          -DECK_TILT_MAX_RAD_S * dt,
+          DECK_TILT_MAX_RAD_S * dt,
+        );
     if (this.deckTilt < 1e-4 && tiltTo === 0) this.deckTilt = 0;
     const pitch = view.camPitch + this.deckTilt,
       cp = Math.cos(pitch),

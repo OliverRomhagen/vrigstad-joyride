@@ -58,6 +58,23 @@ describe('CameraRig', () => {
     expect(camera.position.distanceTo(new THREE.Vector3(0, BED + 1.5, 0.7))).toBeCloseTo(6.2, 1); // up its arc, as far off
   });
 
+  it('swings up over a jetty no faster than you fall, at 30 or 60 frames a second', () => {
+    for (const dt of [1 / 30, 1 / 60]) {
+      const { r, camera } = rig(false, false, undefined, jetty, BED),
+        you = { x: 0, z: 0.7, floor: 0 },
+        was = new THREE.Vector3();
+      r.update(you, 0, dt);
+      let worst = 0;
+      for (let t = 0; t < 2; t += dt) {
+        was.copy(camera.position);
+        r.update(you, 0, dt);
+        worst = Math.max(worst, camera.position.distanceTo(was) / dt);
+      }
+      expect(worst).toBeLessThan(8); // m/s: a dive off the top reaches about 7
+      expect(overEdge(camera, you)).toBeGreaterThan(0.05); // and gets there within 2 s
+    }
+  });
+
   it("aims over the jetty at a swimmer's shoulders, at the surface, in water deep enough to swim in (#92)", () => {
     // 1.2 m deep, as at the diving tower: a swimmer's shoulders are at the surface, under 1.3 m over the bed
     const { r, camera } = rig(true, false, undefined, jetty, BED),
