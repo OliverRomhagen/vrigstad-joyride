@@ -17,6 +17,7 @@ export const RadioEvent = {
   CAUGHT: 'caught', // Gripen!
   SAFEHOUSE_GAVE_UP: 'safehouse-gave-up', // they waited outside the safehouse long enough
   RAMMED: 'rammed', // you rammed a police car: said in place of the star's line
+  ROADBLOCK: 'roadblock', // at three stars, two cars parked across the road ahead (police.ts, #2764)
 } as const;
 export type RadioEvent = (typeof RadioEvent)[keyof typeof RadioEvent];
 
@@ -126,6 +127,23 @@ const LINES: Record<RadioEvent, { street: readonly string[]; noStreet: readonly 
       '”Min fina bil! Dä där skriver ja upp.”',
       '”Hörru! Den ä nylackad!”',
       '”Dä där blir en blankett te.”',
+    ],
+  },
+  // at three stars, two cars parked across the road ahead; Värnamo's help is in it
+  [RadioEvent.ROADBLOCK]: {
+    street: [
+      '”Vi har spärrat {street}. Nu ä dä stopp.”',
+      '”Värnamo står på tvärs över {street}.”',
+      '”Kör på {street} du. Vi står å väntar.”',
+      '”Vi parkerar tvärs över {street}. Dä får vi.”',
+      '”Spärren på {street} står. Ja tog mä kaffe.”',
+    ],
+    noStreet: [
+      '”Vi har spärrat vägen. Nu ä dä stopp.”',
+      '”Värnamo står på tvärs över vägen.”',
+      '”Kör på du. Vi står å väntar.”',
+      '”Vi parkerar på tvärs. Dä får vi.”',
+      '”Spärren står. Ja tog mä kaffe.”',
     ],
   },
 };
