@@ -17,6 +17,7 @@ export const GatewayId = {
   HAGABANAN: 'hagabanan',
   SKJUTBANAN: 'skjutbanan',
   ARENA: 'arena',
+  TRAINING: 'training',
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
@@ -123,6 +124,19 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: "You're out of the arena.",
   },
   {
+    id: GatewayId.TRAINING,
+    name: 'The training room',
+    enter: 'Into the training room',
+    leave: 'Leave the training room',
+    lines: 'macro arena-mixed', // the `arena-mixed` mode: the mixed track, laid in the training room out past the village
+    leaveLines: 'arena off', // out of the room, the village back, and the lent guns with the gun club
+    saysIn: [
+      `The training room: run the track start to finish. Each stripe across the floor wakes the Halmgubbar past it. Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`,
+    ],
+    saysOut: ["You've left the training room: the village is back."],
+    saysEnded: "You're out of the training room.",
+  },
+  {
     id: GatewayId.BOSSMAKARN,
     name: 'Bössmakarn',
     enter: 'Build a gun at the bench',
@@ -224,6 +238,15 @@ const ARENA_GATE_M = 20;
 /** The arena's gateway: north of Halmgubben, facing north, so leaving puts you a step towards the road. */
 export function arenaSite(): GatewaySite {
   return { gateway: gatewayById(GatewayId.ARENA)!, x: ARENA.x, z: ARENA.z - ARENA_GATE_M, h: 0 };
+}
+
+/** how far east of the arena's gateway the training room's stands (m): beside it, its own ring */
+const TRAINING_GATE_EAST_M = 6;
+
+/** The training room's gateway, beside the arena's, facing north as it does: leaving the room puts you back here. */
+export function trainingSite(): GatewaySite {
+  const arena = arenaSite();
+  return { gateway: gatewayById(GatewayId.TRAINING)!, x: arena.x + TRAINING_GATE_EAST_M, z: arena.z, h: arena.h };
 }
 
 /** how far out from the pavilion's right-hand wall the gun bench's gateway stands (m): outside, where the bench is through the wall */

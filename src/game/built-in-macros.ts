@@ -159,6 +159,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'a challenge round in the arena: pick your weapons at the rack, then down four Halmgubbar who shoot back and stay down, before they down you',
     showcase: true,
   },
+  // the mixed track in the training room, out past the village (sim/arena-stages.ts): five sections start to finish,
+  // each woken as you cross its stripe, with rushers who come at you and snipers down long lanes. Its gateway is beside the arena's
+  {
+    name: 'arena-mixed',
+    lines: 'arena stage mixed',
+    help: 'the mixed track in the training room: pick at the rack, then run it start to finish, past rushers with the Kpisten and the Hagelbössa and snipers down long lanes, against the clock',
+    showcase: true,
+  },
   // the gun bench in the range's pavilion (#511): the gun in your hand in its vise (the range lends the hagelbössa when
   // that gun isn't one it works on), to take apart and build again, Trimmaren and Repan among its ready-made builds.
   // Its gateway is outside the pavilion's west wall

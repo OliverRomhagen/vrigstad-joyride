@@ -16,6 +16,7 @@
 // you step forward past the start, or hit one of them.
 // Plain data and rules, no three.js or DOM: render/fighter-marks.ts draws the health bar and the birds, render/arena-rack.ts the rack.
 
+import type { WorldBounds } from '#world/data';
 import type { Vec3Like } from '#world/heightfield';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
@@ -25,7 +26,7 @@ import { choice, command, group, int, num, optional } from './command-args';
 import { type Command, type Commands, refuse } from './commands';
 import { HP_MAX } from './health';
 import type { Crowd, Npc } from './pedestrians';
-import { CROUCH_DROP_M } from './player';
+import { CROUCH_DROP_M, EDGE_M } from './player';
 import {
   ARENA,
   ARENA_COURSES,
@@ -38,10 +39,16 @@ import {
   type ArenaSquadId,
   type ArenaStage,
   type ArenaStageId,
+  type ArenaTrack,
   BOT_WEAPONS,
+  BotRole,
   RACK_ITEMS,
+  ROOM_FLOOR,
+  ROOM_FLOOR_Y,
   type StageBot,
   type StageObstacle,
+  TRAINING_ROOM,
+  trainingFloorAt,
 } from './sim/arena-stages';
 import { FIGHTER, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
 import { GUN_STAT_ROWS } from './sim/gun-stats';
@@ -205,8 +212,36 @@ const LANE_STEP_M = 0.25;
 const MAX_BOTS = 8;
 /** the most health one can be spawned with */
 const MAX_HP = 1000;
-/** a Halmgubbe given a place stands no nearer the grounds' edge than this (m), as an obstacle does */
-const BOT_EDGE_M = ARENA_GROUNDS_M - OBSTACLE_EDGE_M;
+/** the furthest a Halmgubbe can be given to see (m): a sniper's, down the longest lane the room has room for */
+const MAX_SIGHT_M = 200;
+/** on a track, the most Halmgubbar and obstacles: its sections hold more than one fight's grounds do */
+const MAX_TRACK_BOTS = 16;
+const MAX_TRACK_OBSTACLES = 96;
+/** a track's fence runs this far north of your start spot, behind the rack, and this far past its finish line (m) */
+const TRACK_NORTH_M = 13;
+const TRACK_PAST_FINISH_M = 6;
+/** the paths' grid reaches this far past a track's fence (m) */
+const NAV_PAST_FENCE_M = 2;
+/** on a track, a body keeps this far off the fence (m): a fighter's radius, as the crowd keeps one off a wall */
+const FENCE_BODY_M = 0.35;
+/** the floor's box in the physics world, under the training room, for the shots to stop at: half its thickness (m) */
+const FLOOR_SLAB_HALF_M = 0.25;
+/** woken, a Halmgubbe takes between these to face you and bring his gun up before he moves or aims (s) */
+const WAKE_ALERT_S = [0.8, 1.2] as const;
+/**
+ * A rusher (BotRole.RUSHER) runs at RUSH_RUN_MS: faster than you walk (4.6 m/s) and slower than you run (8), so a run
+ * breaks off from him and a walk lets him close. He stops to shoot inside RUSH_STOP_M and runs at you again past
+ * RUSH_RECHASE_M, the gap between the two so he doesn't flicker between running and standing; out of sight longer than
+ * RUSH_LOST_S, he runs to where he saw you last, round the obstacles, and stands there once he has nothing newer
+ */
+const RUSH_RUN_MS = 5;
+const RUSH_STOP_M = 5;
+const RUSH_RECHASE_M = 8;
+const RUSH_LOST_S = 0.6;
+/** where he stops short of you is this far off the straight line from you, either way by his place in the list (rad): two don't make for one spot */
+const RUSH_BEARING_RAD = (25 * Math.PI) / 180;
+/** his way to you is planned again only once you have moved this far from where it was planned to (m): the planner is shared */
+const RUSH_REPLAN_M = 1.5;
 /** a stage's parts as the arena builds them up from spawns, to change */
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 /** the word that ends the arena, `arena off`, and the one that starts a challenge round, `arena challenge` */
@@ -300,18 +335,24 @@ export function registerArenaTunables(t: Tunables): void {
 const RACK_BACK_M = 1.8;
 const RACK_END_M = 0.7;
 const RACK_SPACING_M = ((OBSTACLE_SIZE[ObstacleKind.RACK].hx - RACK_END_M) * 2) / (RACK_ITEMS.length - 1);
-/** the rack's middle (world, m) */
-const RACK_AT = { x: ARENA.x, z: ARENA.z - START_BACK_M - RACK_BACK_M };
+/** the rack's middle, metres south of the arena's middle (north of it, so less than 0), as any place on its grounds */
+const RACK_SOUTH_M = -START_BACK_M - RACK_BACK_M;
+/** The rack of the grounds whose middle is `mid`: its places along it, east to west. */
+function rackAt(mid: { x: number; z: number }): readonly Pickup[] {
+  return RACK_ITEMS.map((item, i) => ({
+    item,
+    x: mid.x + (i - (RACK_ITEMS.length - 1) / 2) * RACK_SPACING_M,
+    z: mid.z + RACK_SOUTH_M,
+    h: Math.PI,
+  }));
+}
 /**
  * The gun club's rack, behind where the arena puts you: each item lies on it, facing south towards the grounds, while
  * you don't have it. E at one takes it into your arsenal, and at an empty place puts back what lay there
  */
-export const ARENA_RACK: readonly Pickup[] = RACK_ITEMS.map((item, i) => ({
-  item,
-  x: RACK_AT.x + (i - (RACK_ITEMS.length - 1) / 2) * RACK_SPACING_M,
-  z: RACK_AT.z,
-  h: Math.PI,
-}));
+export const ARENA_RACK = rackAt(ARENA);
+/** the training room's rack, behind a track's start, as the arena's is */
+export const ROOM_RACK = rackAt(TRAINING_ROOM);
 /** how near an item's place on the rack you stand for E to take it or put it back (m): within the spacing, so one at a time */
 const RACK_REACH_M = 1.2;
 /** in a challenge, the round starts as you step this far south of your start spot, towards them (m): short of where a
@@ -329,6 +370,31 @@ export const ChallengeState = {
   LOST: 'lost',
 } as const;
 type ChallengeState = (typeof ChallengeState)[keyof typeof ChallengeState];
+
+/** How a track's section stands, as its wake line on the floor shows it. */
+export const SectionState = {
+  /** its Halmgubbar stand asleep: you haven't crossed its line */
+  ASLEEP: 'asleep',
+  /** woken, and one of them still up */
+  LIVE: 'live',
+  /** woken, and all of them down */
+  CLEARED: 'cleared',
+} as const;
+export type SectionState = (typeof SectionState)[keyof typeof SectionState];
+
+/** A track in the training room as it stands, for the room's drawing: the track, each section's state, and the room's middle. */
+export interface RoomView {
+  readonly track: ArenaTrack;
+  readonly sections: readonly SectionState[];
+  readonly x: number;
+  readonly z: number;
+  /** where you start, and the fence's north and south ends, in metres south of the middle */
+  readonly startSouth: number;
+  readonly fenceNorth: number;
+  readonly fenceSouth: number;
+  /** every Halmgubbe down: the finish gate is open */
+  readonly isFinishOpen: boolean;
+}
 
 /** Why `arena` didn't switch it on. */
 const ARENA_REFUSAL = {
@@ -355,6 +421,8 @@ const UTSLAGEN_LINE = 'Halmgubben ä utslagen!';
 const CHALLENGE_LINE = 'Fäll alla halmgubbar innan di fäller dej!';
 const READY_LINE = 'Ta va du vill ha från stället, å gå fram när du ä klar.';
 const WON_LINE = 'Alla halmgubbar ä nere!';
+/** on a track, every Halmgubbe down: the clock runs on to the finish line */
+const RUN_IN_LINE = 'Alla ä nere! Spring i mål!';
 const LOST_LINE = 'Halmgubbarna fällde dej.';
 const YOU_DOWN_LINE = 'Du ä utslagen!';
 const END_LINE = 'The village is back: traffic, people and the police.';
@@ -393,6 +461,8 @@ export interface ArenaDeps {
   wanted: { readonly stars: number; clear(): void };
   /** puts you at (x, z) on foot, facing h: out of any car first */
   standAt(x: number, z: number, h: number): void;
+  /** where you can walk: a track's fence in the training room, or null for the world's own edge again */
+  setWalkBounds(bounds: WorldBounds | null): void;
   /**
    * the gun club's loan: the items of `kit` you don't own lent you, the rest of what it lent before back, and `out` in
    * your hands (Pickadoll.lendKit); all of it back as the arena ends. One used up (a grenade thrown) is lent again as
@@ -480,6 +550,24 @@ interface Bot {
   /** where he stood a step ago, so his legs swing as far as he really went (m) */
   lastX: number;
   lastZ: number;
+  /** how he fights: from his spot, or coming at you */
+  role: BotRole;
+  /** on a track, the section whose line wakes him, or -1 for one awake from the start */
+  section: number;
+  /** asleep until his section wakes: standing there, neither seeing nor shooting */
+  isAsleep: boolean;
+  /** woken, until he moves or aims (s): he faces you and brings his gun up */
+  alertS: number;
+  /** how far he sees you (m) */
+  sightM: number;
+  /** whether he saw you this step, and where he last did (world, m) */
+  sees: boolean;
+  seenX: number;
+  seenZ: number;
+  /** a rusher, running at you rather than standing to shoot */
+  isCharging: boolean;
+  /** a rusher's side of you to stop at: -1 or 1, by his place in the list */
+  side: number;
 }
 
 /** Where the i-th of `count` Halmgubbar stands: rows of four, across from you, each row further back. */
@@ -489,19 +577,17 @@ export function clockOf(s: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-/** Where a Halmgubbe given a place stands (world, m), or null for one who takes his place in the rows. */
-function spotOf(spec: StageBot): { x: number; z: number } | null {
-  return spec.east === undefined || spec.south === undefined
-    ? null
-    : { x: ARENA.x + spec.east, z: ARENA.z + spec.south };
+/** Where a Halmgubbe given a place stands (world, m) on the grounds whose middle is `mid`, or null for one who takes his place in the rows. */
+function spotOf(spec: StageBot, mid: { x: number; z: number }): { x: number; z: number } | null {
+  return spec.east === undefined || spec.south === undefined ? null : { x: mid.x + spec.east, z: mid.z + spec.south };
 }
 
-function homeOf(i: number, count: number): { x: number; z: number } {
+function homeOf(i: number, count: number, mid: { x: number; z: number }): { x: number; z: number } {
   const row = Math.floor(i / BOTS_PER_ROW),
     inRow = Math.min(BOTS_PER_ROW, count - row * BOTS_PER_ROW);
   return {
-    x: ARENA.x + ((i % BOTS_PER_ROW) - (inRow - 1) / 2) * BOT_SPACING_M,
-    z: ARENA.z + row * ROW_BACK_M,
+    x: mid.x + ((i % BOTS_PER_ROW) - (inRow - 1) / 2) * BOT_SPACING_M,
+    z: mid.z + row * ROW_BACK_M,
   };
 }
 
@@ -690,7 +776,7 @@ function arenaMap(course: ArenaCourseId, squad: ArenaSquadId): SetupMap {
     bots: readonly StageBot[] = ARENA_SQUADS[squad].bots;
   marks.push({
     kind: MapMarkKind.FIXTURE,
-    ...view(RACK_AT.x - ARENA.x, RACK_AT.z - ARENA.z),
+    ...view(0, RACK_SOUTH_M),
     width: rack.hx * 2,
     depth: rack.hz * 2,
     label: 'Rack',
@@ -705,10 +791,10 @@ function arenaMap(course: ArenaCourseId, squad: ArenaSquadId): SetupMap {
       turn: o.turn, // a turn's long side runs along (cos, sin) of east and south, which the map's flip keeps
     });
   }
-  const unplaced = bots.filter(b => !spotOf(b)).length;
+  const unplaced = bots.filter(b => !spotOf(b, ARENA)).length;
   let row = 0;
   bots.forEach((b, i) => {
-    const at = spotOf(b) ?? homeOf(row++, unplaced);
+    const at = spotOf(b, ARENA) ?? homeOf(row++, unplaced, ARENA);
     marks.push({
       kind: MapMarkKind.FOE,
       ...view(at.x - ARENA.x, at.z - ARENA.z),
@@ -848,7 +934,7 @@ export class Arena {
   /** the paths planned this step (SEARCHES_PER_STEP) */
   private searches = 0;
   /** the course and squad laid out for the challenge round, by its stage or its spawns, which `arena again` lays out again */
-  private course: { obstacles: StageObstacle[]; bots: StageBot[] } | null = null;
+  private course: { obstacles: StageObstacle[]; bots: StageBot[]; track?: ArenaTrack } | null = null;
   /** what the rack lends you, by item id: the stage's arsenal, as you have changed it at the rack */
   private kit: string[] = [];
   /** what the setup screen last started (or starts with, the first time): it opens holding it again */
@@ -880,6 +966,16 @@ export class Arena {
   private trafficTaken = 0;
   // your health as you came in (HP): the arena heals you for its fights, but a free heal mustn't follow you out
   private hpIn = HP_MAX;
+  /** the middle of the grounds in use: the arena's own, or the training room's while a track is laid there */
+  private mid: { readonly x: number; readonly z: number } = ARENA;
+  /** the track laid in the training room, or null on the arena's own grounds */
+  private track: ArenaTrack | null = null;
+  /** whether each of the track's sections has woken */
+  private awakeBySection: boolean[] = [];
+  /** the training room's floor in the physics world, while you are in it */
+  private floorBlock: number | null = null;
+  /** on a track, all down and the finish line still to cross: said once */
+  private isRunningIn = false;
 
   constructor(g: ArenaDeps) {
     this.g = g;
@@ -938,11 +1034,11 @@ export class Arena {
         }
         if (word === ARENA_PLAY) return this.play(words.slice(1));
         if (word === ARENA_STAGE) {
-          const stage =
+          const stage: ArenaStage | null =
             what !== undefined && Object.hasOwn(ARENA_STAGES, what) ? ARENA_STAGES[what as ArenaStageId] : null;
           if (!stage)
             return refuse(ARENA_REFUSAL.NO_STAGE, `No such stage. There are: ${Object.keys(ARENA_STAGES).join(', ')}.`);
-          this.start();
+          this.start(stage.track ?? null);
           this.lay(stage);
           return stage.challenge ? `Stage ${what}: pick at the rack, then step forward.` : `Stage ${what}.`;
         }
@@ -950,7 +1046,7 @@ export class Arena {
           // the last round's course, though the free arena came back after it (Play again, then Cancel)
           if (!this.isOn || !this.course)
             return refuse(ARENA_REFUSAL.NO_ROUND, 'No challenge round to play again: arena challenge.');
-          this.start();
+          this.start(this.course.track ?? null);
           this.lay({ challenge: true, arsenal: this.kit, ...this.course });
           return 'The round again, on the same course.';
         }
@@ -981,7 +1077,10 @@ export class Arena {
               '(his accuracy when left out: the two as one battle level). weapon is the gun he holds, which sets how fast, ' +
               `how often and how many he fires (the pickadoll when left out; given, he shoots, at ${BOT_ARMED_ACCURACY} with no accuracy). ` +
               "east and south are metres from the arena's middle " +
-              `where he stands; left out, he takes his place in rows of four across from you. Up to ${MAX_BOTS} at once.`,
+              `where he stands; left out, he takes his place in rows of four across from you. role is how he fights (${Object.values(BotRole).join(' or ')}; ` +
+              'a holder when left out), section the track section whose stripe wakes him (awake from the start when left out ' +
+              'or off a track), and sight how far he sees you, in metres (60 when left out). ' +
+              `Up to ${MAX_BOTS} at once, ${MAX_TRACK_BOTS} on a track.`,
             examples: [
               'spawn halmgubbe',
               'spawn halmgubbe 0.5',
@@ -990,6 +1089,8 @@ export class Arena {
               'spawn halmgubbe 0 100 0.9 0.2',
               'spawn halmgubbe 0.5 100 0.5 0.5 kpisten',
               'spawn halmgubbe 0 100 0.8 0.3 algstudsare 0 14',
+              'spawn halmgubbe 0 100 0.5 0.5 hagelbossa 3 20 rusher 0',
+              'spawn halmgubbe 0 100 0.8 0.3 algstudsare 6 72 holder 1 80',
             ],
             args: [
               optional(num('mobility', { min: 0, max: 1 })),
@@ -997,13 +1098,16 @@ export class Arena {
               optional(num('accuracy', { min: 0, max: 1 })),
               optional(num('aggression', { min: 0, max: 1 })),
               optional(choice('weapon', BOT_WEAPONS)),
-              optional(num('east', { min: -BOT_EDGE_M, max: BOT_EDGE_M })),
-              optional(num('south', { min: -BOT_EDGE_M, max: BOT_EDGE_M })),
+              optional(num('east', { min: -ROOM_FLOOR.halfWidthM, max: ROOM_FLOOR.halfWidthM })),
+              optional(num('south', { min: -ROOM_FLOOR.northM, max: ROOM_FLOOR.southM })),
+              optional(choice('role', Object.values(BotRole))),
+              optional(int('section', { min: 0, max: MAX_TRACK_BOTS - 1 })),
+              optional(num('sight', { min: 1, max: MAX_SIGHT_M })),
             ],
-            run: ({ mobility, health, accuracy, aggression, weapon, east, south }) => {
+            run: ({ mobility, health, accuracy, aggression, weapon, east, south, role, section, sight }) => {
               if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
-              if (this.bots.length >= MAX_BOTS)
-                return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_BOTS} at most.`);
+              if (this.bots.length >= this.maxBots)
+                return refuse(ARENA_REFUSAL.FULL, `The arena holds ${this.maxBots} at most.`);
               if ((east === undefined) !== (south === undefined))
                 return refuse(ARENA_REFUSAL.HALF_A_PLACE, 'Give both east and south, or neither.');
               const spec: Writable<StageBot> = {}; // only what was given, so `arena copy` writes no defaults
@@ -1012,8 +1116,11 @@ export class Arena {
               if (accuracy !== undefined) spec.accuracy = accuracy;
               if (aggression !== undefined) spec.aggression = aggression;
               if (weapon !== undefined) spec.weapon = weapon;
+              if (role !== undefined) spec.role = role;
+              if (section !== undefined) spec.section = section;
+              if (sight !== undefined) spec.sight = sight;
               if (east !== undefined && south !== undefined) {
-                if (Math.hypot(east, south) > BOT_EDGE_M)
+                if (!this.isOnGrounds(east, south, OBSTACLE_EDGE_M))
                   return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
                 spec.east = east;
                 spec.south = south;
@@ -1091,6 +1198,7 @@ export class Arena {
    */
   private lay(stage: ArenaStage) {
     const { g } = this;
+    this.goTo(stage.track ?? null);
     this.clearGrounds();
     if (stage.challenge) this.beginRound();
     else {
@@ -1102,10 +1210,11 @@ export class Arena {
     }
     this.kit = stage.arsenal.filter(item => RACK_ITEMS.includes(item) && g.weapons.canLend(item));
     g.weapons.lendKit(this.kit, this.kit[0] ?? null, true); // a stage anew: a grenade thrown in the last one is back
-    for (const o of stage.obstacles)
-      this.addObstacle(o.kind, ARENA.x + o.east, ARENA.z + o.south, (o.turn * Math.PI) / 180);
-    for (const b of stage.bots.slice(0, MAX_BOTS)) this.spawnBot(b);
-    g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing them: the rack is behind you, out of the camera's way
+    if (this.course && stage.track) this.course.track = stage.track;
+    for (const o of stage.obstacles.slice(0, this.maxObstacles))
+      this.addObstacle(o.kind, this.mid.x + o.east, this.mid.z + o.south, (o.turn * Math.PI) / 180);
+    for (const b of stage.bots.slice(0, this.maxBots)) this.spawnBot(b);
+    g.standAt(this.mid.x, this.mid.z - START_BACK_M, Math.PI); // facing them: the rack is behind you, out of the camera's way
   }
 
   /** The setup screen's fields, as the arena offers them now: the loadout only what the rack can lend you. */
@@ -1246,6 +1355,7 @@ export class Arena {
     this.course = { obstacles: [], bots: [] };
     this.round = ChallengeState.READY;
     this.roundS = 0;
+    this.isRunningIn = false;
     this.holdFireS = HOLD_FIRE_S;
     this.youTopHp = HP_MAX;
     g.health.hp = HP_MAX;
@@ -1279,11 +1389,12 @@ export class Arena {
       arsenal: [...this.kit],
       obstacles: this.obstacles.items.map(o => ({
         kind: o.kind,
-        east: r(o.x - ARENA.x),
-        south: r(o.z - ARENA.z),
+        east: r(o.x - this.mid.x),
+        south: r(o.z - this.mid.z),
         turn: r((wrap(o.yaw) * 180) / Math.PI),
       })),
       bots: this.bots.map(b => b.spec),
+      ...(this.track ? { track: this.track } : {}),
     };
   }
 
@@ -1322,7 +1433,7 @@ export class Arena {
     if (!this.isOn || this.round === ChallengeState.RUNNING) return null;
     let best: Pickup | null = null,
       bestD = RACK_REACH_M;
-    for (const p of ARENA_RACK) {
+    for (const p of this.mid === TRAINING_ROOM ? ROOM_RACK : ARENA_RACK) {
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < bestD && this.g.weapons.canLend(p.item)) {
         best = p;
@@ -1350,40 +1461,148 @@ export class Arena {
   }
 
   private get nav() {
+    const { mid, track } = this;
     this.navGrid ??= new NavGrid(
-      { x0: ARENA.x - NAV_HALF_M, z0: ARENA.z - NAV_HALF_M, x1: ARENA.x + NAV_HALF_M, z1: ARENA.z + NAV_HALF_M },
+      track
+        ? {
+            x0: mid.x - track.halfWidth - NAV_PAST_FENCE_M,
+            z0: mid.z - START_BACK_M - TRACK_NORTH_M - NAV_PAST_FENCE_M,
+            x1: mid.x + track.halfWidth + NAV_PAST_FENCE_M,
+            z1: mid.z + track.finish + TRACK_PAST_FINISH_M + NAV_PAST_FENCE_M,
+          }
+        : { x0: mid.x - NAV_HALF_M, z0: mid.z - NAV_HALF_M, x1: mid.x + NAV_HALF_M, z1: mid.z + NAV_HALF_M },
       NAV_CELL_M,
       NAV_CLEAR_M,
     );
     return this.navGrid;
   }
 
+  /** the most Halmgubbar and obstacles on these grounds: more on a track */
+  private get maxBots() {
+    return this.track ? MAX_TRACK_BOTS : MAX_BOTS;
+  }
+
+  private get maxObstacles() {
+    return this.track ? MAX_TRACK_OBSTACLES : MAX_OBSTACLES;
+  }
+
+  /**
+   * Whether a place (metres east and south of the middle) is on the grounds, `edgeM` in from their edge: the arena's
+   * round grounds, or inside a track's fence (where nothing is near enough its edge to end the arena, so only a body's
+   * width in)
+   */
+  private isOnGrounds(east: number, south: number, edgeM: number) {
+    const t = this.track;
+    if (!t) return Math.hypot(east, south) <= ARENA_GROUNDS_M - edgeM;
+    return (
+      Math.abs(east) <= t.halfWidth - FENCE_BODY_M &&
+      south >= -START_BACK_M - TRACK_NORTH_M + FENCE_BODY_M &&
+      south <= t.finish + TRACK_PAST_FINISH_M - FENCE_BODY_M
+    );
+  }
+
+  /** Whether the arena's grounds are the training room's now: a track is laid there. */
+  get inTrainingRoom() {
+    return this.isOn && this.mid === TRAINING_ROOM;
+  }
+
+  /** The track as it stands, for the room's drawing; null off a track. */
+  get roomView(): RoomView | null {
+    const { track } = this;
+    if (!this.isOn || !track) return null;
+    return {
+      track,
+      sections: track.sections.map((_, i) => this.sectionState(i)),
+      x: this.mid.x,
+      z: this.mid.z,
+      startSouth: -START_BACK_M + START_LINE_M,
+      fenceNorth: -START_BACK_M - TRACK_NORTH_M,
+      fenceSouth: track.finish + TRACK_PAST_FINISH_M,
+      isFinishOpen: this.botsUp === 0 && this.bots.length > 0,
+    };
+  }
+
+  private sectionState(i: number): SectionState {
+    if (!this.awakeBySection[i]) return SectionState.ASLEEP;
+    for (const b of this.bots) if (b.section === i && !isUtslagen(b.n.fighter!)) return SectionState.LIVE;
+    return SectionState.CLEARED;
+  }
+
+  /** E's line after a round: a track again as it was, or the setup screen for a round on the arena's own grounds. */
+  get playAgainLine() {
+    return this.course?.track ? 'arena again' : 'arena setup';
+  }
+
+  /**
+   * The grounds for `track`: the training room's for one, fenced to it, with its floor in the physics world; the arena's
+   * own for none. Moving between them takes the rack along and plans the paths anew; laid again, its sections sleep
+   */
+  private goTo(track: ArenaTrack | null) {
+    const { g } = this,
+      mid = track ? TRAINING_ROOM : ARENA;
+    this.awakeBySection = track ? track.sections.map(() => false) : [];
+    if (mid === this.mid && track === this.track) return;
+    if (track !== this.track) this.navGrid = null; // the grid's shape is the track's
+    this.navVersion = this.navFixturesVersion = -1;
+    this.track = track;
+    const moved = mid !== this.mid;
+    this.mid = mid;
+    g.setWalkBounds(
+      track
+        ? [
+            mid.x - track.halfWidth - EDGE_M + FENCE_BODY_M,
+            mid.z - START_BACK_M - TRACK_NORTH_M - EDGE_M + FENCE_BODY_M,
+            mid.x + track.halfWidth + EDGE_M - FENCE_BODY_M,
+            mid.z + track.finish + TRACK_PAST_FINISH_M + EDGE_M - FENCE_BODY_M,
+          ]
+        : null,
+    );
+    if (!track) this.removeFloor();
+    if (moved && this.isOn) this.placeRack();
+  }
+
+  /** The rack behind the start of the grounds in use, in place of any other. */
+  private placeRack() {
+    const { g } = this;
+    this.removeBlocks(this.fixtures.items);
+    this.fixtures.clear();
+    const x = this.mid.x,
+      z = this.mid.z + RACK_SOUTH_M;
+    this.fixtures.add(ObstacleKind.RACK, x, z, 0, g.groundAt(x, z));
+    this.syncBlocks();
+  }
+
+  private removeFloor() {
+    if (this.floorBlock === null) return;
+    this.g.physics?.removeBlock(this.floorBlock);
+    this.floorBlock = null;
+  }
+
   private obstacleCommand(kind: ObstacleKind, help: string): Command {
-    const edge = ARENA_GROUNDS_M - OBSTACLE_EDGE_M;
     return command({
       help,
       details:
         "east and south are metres from the arena's middle, where the first Halmgubbe stands, and turn is degrees: 0 " +
         `runs east to west, across your line of fire from the start. Left out, it stands ${OBSTACLE_AHEAD_M} m ahead of you, ` +
-        `across your view. Up to ${MAX_OBSTACLES} at once.`,
+        `across your view. Up to ${MAX_OBSTACLES} at once, ${MAX_TRACK_OBSTACLES} on a track.`,
       examples: [`spawn ${kind}`, `spawn ${kind} 0 -4`, `spawn ${kind} -6 4 90`],
       args: [
-        optional(num('east', { min: -edge, max: edge })),
-        optional(num('south', { min: -edge, max: edge })),
+        optional(num('east', { min: -ROOM_FLOOR.halfWidthM, max: ROOM_FLOOR.halfWidthM })),
+        optional(num('south', { min: -ROOM_FLOOR.northM, max: ROOM_FLOOR.southM })),
         optional(num('turn', { min: -360, max: 360 })),
       ],
       run: ({ east, south, turn }) => {
         const { g } = this;
         if (!this.isOn) return refuse(ARENA_REFUSAL.NOT_ON, 'Go into the arena first: arena.');
-        if (this.obstacles.items.length >= MAX_OBSTACLES)
-          return refuse(ARENA_REFUSAL.FULL, `The arena holds ${MAX_OBSTACLES} obstacles at most.`);
+        if (this.obstacles.items.length >= this.maxObstacles)
+          return refuse(ARENA_REFUSAL.FULL, `The arena holds ${this.maxObstacles} obstacles at most.`);
         if ((east === undefined) !== (south === undefined))
           return refuse(ARENA_REFUSAL.HALF_A_PLACE, 'Give both east and south, or neither.');
         const ahead = east === undefined || south === undefined,
-          x = ahead ? g.player.x + Math.sin(g.player.h) * OBSTACLE_AHEAD_M : ARENA.x + east,
-          z = ahead ? g.player.z - Math.cos(g.player.h) * OBSTACLE_AHEAD_M : ARENA.z + south,
+          x = ahead ? g.player.x + Math.sin(g.player.h) * OBSTACLE_AHEAD_M : this.mid.x + east,
+          z = ahead ? g.player.z - Math.cos(g.player.h) * OBSTACLE_AHEAD_M : this.mid.z + south,
           yaw = ahead ? g.player.h : ((turn ?? 0) * Math.PI) / 180; // facing h, the long side runs along (cos h, sin h)
-        if (Math.hypot(x - ARENA.x, z - ARENA.z) > edge)
+        if (!this.isOnGrounds(x - this.mid.x, z - this.mid.z, OBSTACLE_EDGE_M))
           return refuse(ARENA_REFUSAL.OFF_GROUNDS, 'Too near the edge of the grounds.');
         this.addObstacle(kind, x, z, yaw);
         return `A ${kind} on the grounds.`;
@@ -1396,13 +1615,15 @@ export class Arena {
     const { g } = this;
     this.obstacles.add(kind, x, z, yaw, g.groundAt(x, z));
     if (this.isLayingOut)
-      this.course?.obstacles.push({ kind, east: x - ARENA.x, south: z - ARENA.z, turn: (yaw * 180) / Math.PI });
+      this.course?.obstacles.push({ kind, east: x - this.mid.x, south: z - this.mid.z, turn: (yaw * 180) / Math.PI });
     this.syncBlocks();
   }
 
-  private start() {
+  /** The arena on, at the grounds for `track` (the arena's own for none), and you at their start. */
+  private start(track: ArenaTrack | null = null) {
     const { g } = this;
-    g.standAt(ARENA.x, ARENA.z - START_BACK_M, Math.PI); // facing south, at the grounds
+    this.goTo(track);
+    g.standAt(this.mid.x, this.mid.z - START_BACK_M, Math.PI); // facing south, at the grounds
     if (this.isOn) return; // on already: only put back in front of them
     this.isOn = true;
     this.hpIn = g.health.hp;
@@ -1414,8 +1635,7 @@ export class Arena {
       g.removeCar(c);
       this.trafficTaken++;
     }
-    this.fixtures.add(ObstacleKind.RACK, RACK_AT.x, RACK_AT.z, 0, g.groundAt(RACK_AT.x, RACK_AT.z));
-    this.syncBlocks();
+    this.placeRack();
     this.kit = g.weapons.canLend(WeaponId.PICKADOLL) ? [WeaponId.PICKADOLL] : [];
     g.weapons.lendKit(this.kit, this.kit[0] ?? null);
     g.toast(START_LINE, LINE_S);
@@ -1425,7 +1645,9 @@ export class Arena {
   private spawnBot(spec: StageBot) {
     if (this.isLayingOut) this.course?.bots.push(spec);
     const count = this.bots.length + 1,
-      home = spotOf(spec) ?? homeOf(this.unplacedBots(), this.unplacedBots() + 1),
+      home = spotOf(spec, this.mid) ?? homeOf(this.unplacedBots(), this.unplacedBots() + 1, this.mid),
+      section =
+        this.track && spec.section !== undefined && spec.section < this.track.sections.length ? spec.section : -1,
       staysDown = this.round !== null,
       hp = spec.health ?? ARENA_TUNE.BOT_HP,
       given = BOT_WEAPONS.find(w => w === spec.weapon),
@@ -1468,6 +1690,16 @@ export class Arena {
       holdS: 0,
       lastX: home.x,
       lastZ: home.z,
+      role: spec.role ?? BotRole.HOLDER,
+      section,
+      isAsleep: section >= 0 && !this.awakeBySection[section],
+      alertS: 0,
+      sightM: spec.sight ?? BOT_SIGHT_M,
+      sees: false,
+      seenX: home.x,
+      seenZ: home.z,
+      isCharging: false,
+      side: count % 2 ? 1 : -1,
     });
     this.placeBots();
   }
@@ -1475,7 +1707,7 @@ export class Arena {
   /** how many Halmgubbar on the grounds have no place of their own, and stand in the rows */
   private unplacedBots() {
     let n = 0;
-    for (const b of this.bots) if (!spotOf(b.spec)) n++;
+    for (const b of this.bots) if (!spotOf(b.spec, this.mid)) n++;
     return n;
   }
 
@@ -1484,7 +1716,7 @@ export class Arena {
     const count = this.unplacedBots();
     let row = 0;
     this.bots.forEach(b => {
-      const at = spotOf(b.spec) ?? homeOf(row++, count),
+      const at = spotOf(b.spec, this.mid) ?? homeOf(row++, count, this.mid),
         isFree = this.nav.snapFree(at.x, at.z, _snap); // walled in all round, his place in the rows is as good as any
       b.homeX = isFree ? _snap.x : at.x;
       b.homeZ = isFree ? _snap.z : at.z;
@@ -1512,6 +1744,19 @@ export class Arena {
     // a list at a time, not the two spread into one: step() calls it every frame
     this.syncBlocksOf(this.obstacles.items);
     this.syncBlocksOf(this.fixtures.items);
+    if (this.track && this.floorBlock === null) {
+      // under the whole floor, its top at the floor: the village's ground mesh doesn't reach out here
+      const f = ROOM_FLOOR;
+      this.floorBlock = this.g.physics.addBlock({
+        x: TRAINING_ROOM.x,
+        y: ROOM_FLOOR_Y - FLOOR_SLAB_HALF_M * 2,
+        z: TRAINING_ROOM.z + (f.southM - f.northM) / 2,
+        hx: f.halfWidthM,
+        hy: FLOOR_SLAB_HALF_M,
+        hz: (f.southM + f.northM) / 2,
+        yaw: 0,
+      });
+    }
   }
 
   private syncBlocksOf(list: readonly Obstacle[]) {
@@ -1565,6 +1810,9 @@ export class Arena {
     this.clearObstacles(); // or they would stand in the village, unseen, still in the way
     this.removeBlocks(this.fixtures.items); // the rack too
     this.fixtures.clear();
+    if (this.mid === TRAINING_ROOM && trainingFloorAt(g.player.x, g.player.z) !== null)
+      g.standAt(ARENA.x, ARENA.z - START_BACK_M, 0); // out of the room, at the arena's start, as nothing else put you elsewhere
+    this.goTo(null);
     this.round = null;
     this.course = null;
     if (this.youDownS > 0) this.getUp();
@@ -1581,7 +1829,11 @@ export class Arena {
   step(dt: number) {
     const { g } = this;
     if (!this.isOn) return;
-    if (Math.hypot(g.player.x - ARENA.x, g.player.z - ARENA.z) > ARENA_GROUNDS_M) {
+    // off the grounds: walked off the arena's, or put somewhere else from the room's (whose fence you can't walk past)
+    const isOff = this.track
+      ? trainingFloorAt(g.player.x, g.player.z) === null
+      : Math.hypot(g.player.x - ARENA.x, g.player.z - ARENA.z) > ARENA_GROUNDS_M;
+    if (isOff) {
       this.end();
       if (g.game.titleCardT <= 0) g.toast(END_LINE, LINE_S); // not over Gripen! or Däckad!, which took you away
       return;
@@ -1603,6 +1855,7 @@ export class Arena {
     this.youX = g.player.x;
     this.youZ = g.player.z;
     this.stepYou(dt);
+    this.wakeSections();
     for (const b of this.bots) this.stepBot(b, dt);
     this.fireSquad();
     if (this.round === ChallengeState.READY && this.isRoundSetOff) this.goRound();
@@ -1610,8 +1863,35 @@ export class Arena {
       this.roundS += dt;
       let isAllDown = this.bots.length > 0;
       for (const b of this.bots) if (!isUtslagen(b.n.fighter!)) isAllDown = false;
-      if (isAllDown) this.endRound(ChallengeState.WON);
+      if (!isAllDown) return;
+      // on a track, the clock runs on to the finish line
+      if (!this.track || g.player.z > this.mid.z + this.track.finish) this.endRound(ChallengeState.WON);
+      else if (!this.isRunningIn) {
+        this.isRunningIn = true;
+        g.toast(RUN_IN_LINE, LINE_S);
+      }
     }
+  }
+
+  /** Each of the track's sections you have crossed the line of, or hit one of, wakes: its Halmgubbar come to. */
+  private wakeSections() {
+    const { track } = this;
+    if (!track) return;
+    const { player } = this.g;
+    track.sections.forEach((section, i) => {
+      if (this.awakeBySection[i]) return;
+      let isWoken = player.z > this.mid.z + section.wake;
+      for (const b of this.bots) if (b.section === i && b.n.fighter!.hp < b.n.fighter!.hpMax) isWoken = true;
+      if (!isWoken) return;
+      this.awakeBySection[i] = true;
+      for (const b of this.bots) {
+        if (b.section !== i) continue;
+        b.isAsleep = false;
+        b.alertS = WAKE_ALERT_S[0] + this.rnd() * (WAKE_ALERT_S[1] - WAKE_ALERT_S[0]);
+        b.seenX = player.x; // he knows where the noise came from
+        b.seenZ = player.z;
+      }
+    });
   }
 
   /** You, while the arena is on: kept down a while once downed, and in a challenge, lost hearts kept lost. */
@@ -1639,7 +1919,7 @@ export class Arena {
 
   /** Whether a round waiting at the rack sets off: you stepped forward past the start, or hit one of them. */
   private get isRoundSetOff() {
-    if (this.g.player.z > ARENA.z - START_BACK_M + START_LINE_M) return true;
+    if (this.g.player.z > this.mid.z - START_BACK_M + START_LINE_M) return true;
     for (const b of this.bots) if (b.n.fighter!.hp < b.n.fighter!.hpMax) return true;
     return false;
   }
@@ -1760,13 +2040,16 @@ export class Arena {
       eyeY = g.groundAt(n.x, n.z) + BOT_EYE_M,
       chestY = this.yourChestY(), // crouched behind a bale, out of sight
       sees =
-        Math.hypot(px - n.x, pz - n.z) < BOT_SIGHT_M &&
+        Math.hypot(px - n.x, pz - n.z) < b.sightM &&
         !this.obstacles.blocksLine(n.x, eyeY, n.z, px, chestY, pz) &&
         !this.fixtures.blocksLine(n.x, eyeY, n.z, px, chestY, pz);
+    b.sees = sees;
     if (sees) {
       if (b.seeS === 0) b.reactS = lerp(BOT_REACT_S, b.aggression) + this.rnd() * BOT_REACT_JITTER_S;
       b.seeS += dt;
       b.lostS = 0;
+      b.seenX = px;
+      b.seenZ = pz;
     } else {
       b.lostS += dt;
       if (b.lostS > lerp(BOT_FORGET_S, b.aggression)) b.seeS = 0;
@@ -1798,6 +2081,15 @@ export class Arena {
     if (moved > 1e-3 && moved < 1)
       n.phase += moved * 2.1; // the legs swing as a walker's (pedestrians.ts), as far as he went
     else n.phase *= 0.8;
+    if (b.isAsleep) return; // standing there till his section wakes: nothing seen, nothing aimed
+    if (b.alertS > 0) {
+      // just woken: he turns to you and brings his gun up, and goes no further yet
+      b.alertS -= dt;
+      b.readyS = 0;
+      this.face(b, Math.atan2(this.g.player.x - n.x, -(this.g.player.z - n.z)), dt);
+      return;
+    }
+    if (b.role === BotRole.RUSHER) return this.rush(b, dt);
     const spotX = b.homeX + b.off,
       back = Math.hypot(spotX - n.x, b.homeZ - n.z);
     const wasReturning = b.isReturning;
@@ -1816,7 +2108,52 @@ export class Arena {
         b.path.length = 0;
       } else b.dir = -b.dir;
     } else if (f.aimS <= 0 && b.burstLeft === 0) this.strafe(b, dt); // aiming or firing, he stands
-    n.h = wrap(n.h + wrap(want - n.h) * Math.min(1, dt * DUMMY_TURN_K));
+    this.face(b, want, dt);
+  }
+
+  /** Turns him towards `want` (rad), as fast as DUMMY_TURN_K lets him. */
+  private face(b: Bot, want: number, dt: number) {
+    b.n.h = wrap(b.n.h + wrap(want - b.n.h) * Math.min(1, dt * DUMMY_TURN_K));
+  }
+
+  /**
+   * A rusher's step: he stands to shoot while he sees you inside RUSH_STOP_M, and runs at you again once you are past
+   * RUSH_RECHASE_M or have been out of his sight a while, never in the middle of his aim or his burst. Running, he makes
+   * for a spot RUSH_STOP_M short of you on his own side of you while he sees you, and for where he saw you last when he
+   * doesn't, round the obstacles; he stands where he got to when there is nowhere newer to go.
+   */
+  private rush(b: Bot, dt: number) {
+    const { n } = b,
+      f = n.fighter!,
+      { player } = this.g;
+    const d = Math.hypot(player.x - n.x, player.z - n.z),
+      isShooting = f.aimS > 0 || b.burstLeft > 0;
+    if (b.isCharging) {
+      if (b.sees && d < RUSH_STOP_M) {
+        b.isCharging = false;
+        b.path.length = 0;
+      }
+    } else if (!isShooting && (d > RUSH_RECHASE_M || b.lostS > RUSH_LOST_S)) b.isCharging = true;
+    let want = Math.atan2(player.x - n.x, -(player.z - n.z)); // facing you
+    this.aimBot(b, dt, !b.isCharging); // he shoots standing, not running
+    if (b.isCharging) {
+      let gx = b.seenX,
+        gz = b.seenZ;
+      if (b.sees) {
+        // a spot short of you on his side, turned off the straight line by his own side, so two don't make for one
+        const away = Math.atan2(n.x - gx, n.z - gz) + b.side * RUSH_BEARING_RAD,
+          stopM = RUSH_STOP_M * 0.8;
+        gx += Math.sin(away) * stopM;
+        gz += Math.cos(away) * stopM;
+        if (this.nav.snapFree(gx, gz, _snap)) {
+          gx = _snap.x;
+          gz = _snap.z;
+        }
+      }
+      const way = this.walkBack(b, gx, gz, dt, { tolM: RUSH_REPLAN_M, speedMs: RUSH_RUN_MS, isChase: true });
+      if (way !== null) want = way;
+    }
+    this.face(b, want, dt);
   }
 
   /** Strafes him along his lane, turning back at its ends and at random. */
@@ -1843,16 +2180,25 @@ export class Arena {
    * Walks him a step along his path back to (gx, gz), planning it first when there is none, the obstacles or his spot
    * have changed since, or he is stuck. Returns the way he faces, or null while he waits for a path.
    */
-  private walkBack(b: Bot, gx: number, gz: number, dt: number): number | null {
+  private walkBack(
+    b: Bot,
+    gx: number,
+    gz: number,
+    dt: number,
+    o: { tolM: number; speedMs: number; isChase: boolean } | null = null,
+  ): number | null {
     const { n } = b,
       { player } = this.g;
-    if (Math.hypot(player.x - gx, player.z - gz) < SPOT_TAKEN_M) return null; // you stand on it: no way there to plan
+    // you stand on it: no way there to plan. A rusher makes for you, to come round what hides you
+    if (!o?.isChase && Math.hypot(player.x - gx, player.z - gz) < SPOT_TAKEN_M) return null;
     if (b.holdS > 0) {
       b.holdS -= dt;
       return null;
     }
     const isStale =
-      !b.path.length || b.pathVersion !== this.navVersion || Math.hypot(gx - b.goalX, gz - b.goalZ) > DUMMY_HOME_M;
+      !b.path.length ||
+      b.pathVersion !== this.navVersion ||
+      Math.hypot(gx - b.goalX, gz - b.goalZ) > (o?.tolM ?? DUMMY_HOME_M);
     if (isStale || b.stuckS > STUCK_S) {
       if (this.searches >= SEARCHES_PER_STEP) return null; // a step later
       this.searches++;
@@ -1879,10 +2225,11 @@ export class Arena {
     }
     if (d < 1e-6) return null;
     const facing = Math.atan2(tx - n.x, -(tz - n.z)),
-      step = Math.min(d, Math.max(DUMMY_WALK_MS, STRAFE_MS * b.mobility) * dt);
+      step = Math.min(d, (o?.speedMs ?? Math.max(DUMMY_WALK_MS, STRAFE_MS * b.mobility)) * dt);
     n.x += ((tx - n.x) / d) * step;
     n.z += ((tz - n.z) / d) * step;
-    b.stuckS += dt;
+    // near you, the crowd's push off you holds him where he is: not stuck, and no way planned anew for it
+    if (!o?.isChase || Math.hypot(player.x - n.x, player.z - n.z) > RUSH_RECHASE_M) b.stuckS += dt;
     if (Math.hypot(n.x - b.checkX, n.z - b.checkZ) > STUCK_PROGRESS_M) {
       b.stuckS = 0;
       b.checkX = n.x;

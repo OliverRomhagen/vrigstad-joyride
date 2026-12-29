@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_RACK, ARENA_TUNE, Arena, registerArenaTunables } from '#game/arena';
+import { ARENA_RACK, ARENA_TUNE, Arena, ROOM_RACK, registerArenaTunables, SectionState } from '#game/arena';
 import { type Car, CarMode } from '#game/cars';
 import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
-import { ARENA, ARENA_STAGES, type ArenaStage } from '#game/sim/arena-stages';
+import { ARENA, ARENA_STAGES, type ArenaStage, BotRole, TRAINING_ROOM } from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
@@ -36,7 +36,8 @@ function setup({
     log: string[] = [],
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
-    game = { started: true, titleCardT: 0, inCar: false };
+    game = { started: true, titleCardT: 0, inCar: false },
+    walkBounds: number[] = []; // empty: the world's own edge
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
     commands,
@@ -74,6 +75,10 @@ function setup({
       player.z = z;
       player.h = h;
     },
+    setWalkBounds: b => {
+      walkBounds.length = 0;
+      if (b) walkBounds.push(...b);
+    },
     weapons: {
       lendKit: kit => {
         log.push(`lend ${kit.join(' ')}`);
@@ -110,6 +115,7 @@ function setup({
     lent,
     opened,
     game,
+    walkBounds,
   };
 }
 
@@ -946,5 +952,113 @@ describe('arena', () => {
     arena.downYou();
     commands.execute('arena again');
     expect(log.at(-1)).toBe(`lend ${[...ARENA_STAGES.challenge.arsenal, 'minigun'].join(' ')}`);
+  });
+});
+
+describe('arena tracks in the training room', () => {
+  const mixed = ARENA_STAGES.mixed;
+  const step = (arena: Arena, s: number) => {
+    for (let i = 0; i < Math.round(s * 60); i++) arena.step(1 / 60);
+  };
+
+  it('lays the mixed track out past the village: fenced, floored, the rack behind you, every section asleep', () => {
+    const { arena, commands, player, walkBounds, blocks, people } = setup();
+    expect(commands.execute('arena stage mixed')).toMatchObject({ ok: true });
+    expect(arena.inTrainingRoom).toBe(true);
+    expect(player.x).toBe(TRAINING_ROOM.x);
+    expect(player.z).toBe(TRAINING_ROOM.z - 8);
+    // the fence: as wide as the track, from behind the rack to past the finish (the walk keeps 2 m inside what it's given)
+    const [x0, z0, x1, z1] = walkBounds;
+    expect(x1 - x0 - 4).toBeCloseTo(mixed.track.halfWidth * 2 - 0.7);
+    expect(z0).toBeLessThan(ROOM_RACK[0].z);
+    expect(z1).toBeGreaterThan(TRAINING_ROOM.z + mixed.track.finish);
+    // a floor for the shots, the rack, and a box for each obstacle
+    expect([...blocks.values()].some(b => (b as { hx: number }).hx === 40)).toBe(true);
+    expect(blocks.size).toBe(mixed.obstacles.length + 2);
+    expect(arena.rackPlaceNear(ROOM_RACK[0].x, ROOM_RACK[0].z)).not.toBeNull();
+    expect(people).toHaveLength(mixed.bots.length);
+    expect(arena.roomView?.sections).toEqual(mixed.track.sections.map(() => SectionState.ASLEEP));
+  });
+
+  it('wakes a section as you cross its line, and leaves the next asleep: none of the asleep sees or shoots you', () => {
+    const { arena, commands, player, shots } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z + mixed.track.sections[0].wake - 1; // past the start line, short of the first stripe
+    step(arena, 8);
+    expect(shots).toHaveLength(0);
+    player.z += 2;
+    arena.step(1 / 60);
+    expect(arena.roomView?.sections.slice(0, 2)).toEqual([SectionState.LIVE, SectionState.ASLEEP]);
+  });
+
+  it('sends its rushers at you round the walls, to stop a few metres off and shoot', () => {
+    const { arena, commands, player, people, shots } = setup();
+    commands.execute('arena stage mixed');
+    player.x = TRAINING_ROOM.x + 6; // in the first row's gap
+    player.z = TRAINING_ROOM.z + 3; // over the first stripe
+    const rushers = people.filter((_, i) => mixed.bots[i].role === BotRole.RUSHER && mixed.bots[i].section === 0);
+    const near = () => Math.min(...rushers.map(n => Math.hypot(n.x - player.x, n.z - player.z)));
+    const was = near();
+    step(arena, 12);
+    expect(was).toBeGreaterThan(14);
+    expect(near()).toBeLessThan(8);
+    expect(shots.length).toBeGreaterThan(0);
+  });
+
+  it('is won only once all are down and you cross the finish line', () => {
+    const { arena, commands, player, people } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60); // the round sets off past the start line
+    for (const n of people) damageFighter(n.fighter!, 10_000);
+    step(arena, 1);
+    expect(arena.challenge).toBe('running');
+    expect(arena.roomView?.isFinishOpen).toBe(true);
+    player.z = TRAINING_ROOM.z + mixed.track.finish + 1;
+    arena.step(1 / 60);
+    expect(arena.challenge).toBe('won');
+    expect(arena.playAgainLine).toBe('arena again');
+    expect(commands.execute('arena again')).toMatchObject({ ok: true });
+    expect(arena.roomView?.sections[0]).toBe(SectionState.ASLEEP); // laid again, asleep again
+  });
+
+  it('puts you back at the arena with the world’s edge and no floor once it is off', () => {
+    const { arena, commands, player, walkBounds, blocks } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena off');
+    expect(arena.on).toBe(false);
+    expect(Math.hypot(player.x - ARENA.x, player.z - ARENA.z)).toBeLessThan(10);
+    expect(walkBounds).toHaveLength(0);
+    expect(blocks.size).toBe(0);
+  });
+
+  it('ends when something puts you off the room’s floor', () => {
+    const { arena, commands, player } = setup();
+    commands.execute('arena stage mixed');
+    player.x = 0; // R, or the console's go
+    arena.step(1 / 60);
+    expect(arena.on).toBe(false);
+  });
+
+  it('goes back to the arena’s own grounds for a stage there', () => {
+    const { arena, commands, player, walkBounds } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena stage squad');
+    expect(arena.inTrainingRoom).toBe(false);
+    expect(walkBounds).toHaveLength(0);
+    expect(Math.hypot(player.x - ARENA.x, player.z - ARENA.z)).toBeLessThan(10);
+    expect(arena.rackPlaceNear(ARENA_RACK[0].x, ARENA_RACK[0].z)).not.toBeNull();
+  });
+});
+
+describe('arena tracks as data', () => {
+  it('builds a track’s bots in the console and copies them out as the stage they make, role, section and sight kept', () => {
+    const { commands } = setup();
+    commands.execute('arena stage mixed');
+    expect(commands.execute('spawn halmgubbe 0 100 0.5 0.5 hagelbossa 3 20 rusher 0 30')).toMatchObject({ ok: true });
+    const copied = JSON.parse(commands.execute('arena copy').text) as ArenaStage;
+    expect(copied.track).toEqual(ARENA_STAGES.mixed.track);
+    expect(copied.bots.at(-1)).toMatchObject({ role: BotRole.RUSHER, section: 0, sight: 30, east: 3, south: 20 });
+    expect(copied.obstacles).toHaveLength(ARENA_STAGES.mixed.obstacles.length);
   });
 });
