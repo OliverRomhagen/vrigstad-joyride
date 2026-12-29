@@ -1,8 +1,9 @@
 // Gateways (#2211): places and people in the village where E switches you into a mode, as open-world games have, such
 // as Lillebror lending you his RC toys by the car park south of Torget. Each gateway is plain data: what the prompt says, the
-// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it. Where it stands is
-// fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
-// src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
+// console lines it runs on the way in, the lab experiment it needs, if any, and who stands at it; a lab gateway with no
+// mode only switches its experiment on. Where it stands is fixed (Lillebror's spot) or worked out from the world (a
+// raceway's start) by the site functions below. The page module that runs them is src/game/gateways.ts. A feat PR that
+// adds a mode places its gateway here too, where a place for one makes sense.
 
 import { TALLASEN_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
@@ -25,13 +26,18 @@ export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 export const GatewayHost = { LILLEBROR: 'lillebror' } as const;
 export type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
-/** One gateway: what it offers and what it runs. Where it stands is its site's. */
-export interface Gateway {
+/** What every gateway has: its name, what E offers, and who stands at it. */
+export interface GatewayBase {
   readonly id: GatewayId;
-  /** the mode's name, as the HUD, the menu and the lab notice show it */
+  /** the mode's name, or the experiment's, as the HUD, the menu and the lab notice show it */
   readonly name: string;
   /** what the E prompt offers on the way in, after the key */
   readonly enter: string;
+  readonly host?: GatewayHost;
+}
+
+/** A gateway that switches you into a mode: E there again, or the Play tab's Leave, takes you out. */
+export interface ModeGateway extends GatewayBase {
   /** what the E prompt offers while you are in its mode, after the key */
   readonly leave: string;
   /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
@@ -40,13 +46,30 @@ export interface Gateway {
   readonly leaveLines?: string;
   /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
   readonly lab?: string;
-  readonly host?: GatewayHost;
   /** what the host says, or the toast says, on the way in and on the way out, in turn, a line each time */
   readonly saysIn: readonly string[];
   readonly saysOut: readonly string[];
   /** said when getting caught (Gripen!) ends its mode; a knock-out or going back to Torget ends it without a line */
   readonly saysEnded: string;
 }
+
+/**
+ * A lab gateway with no mode, for an experiment that adds something to try at a place rather than a mode to be in (the
+ * horses in their paddock, #97): its notice, then a reload with the lab on, and its line once the lab's code is in. It
+ * shows only while its lab is off, as there is nothing to go into once it's on.
+ */
+export interface LabGateway extends GatewayBase {
+  /** the lab experiment it switches on (an id in LAB_EXPERIMENTS) */
+  readonly lab: string;
+  /** what the toast says once the lab is on: what there is to try, and where */
+  readonly says: string;
+}
+
+/** One gateway: what it offers and what it runs. Where it stands is its site's. */
+export type Gateway = ModeGateway | LabGateway;
+
+/** Whether a gateway switches you into a mode, rather than only switching its lab on. */
+export const hasMode = (g: Gateway): g is ModeGateway => 'lines' in g;
 
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
 export interface GatewaySite {

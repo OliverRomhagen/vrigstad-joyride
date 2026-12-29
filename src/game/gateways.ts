@@ -1,14 +1,23 @@
 // Gateways (#2211): E at a gateway switches you into its mode, and E there again, or the Play tab's Leave, takes you out,
 // back beside it, unless the police are after you. A lab gateway says first that its mode is an experiment: once per experiment while the lab is on, and
 // every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
-// a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
+// a knock-out or going back to Torget ends the mode where you are. A lab gateway with no mode shows only while its lab
+// is off: its notice and reload, then its line once the lab's code is in. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
 import { MenuKey, type MenuPlate } from './menu';
 import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
-import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';
+import {
+  GATEWAY_REACH_M,
+  type GatewaySite,
+  gatewayMark,
+  hasMode,
+  type ModeGateway,
+  siteInReach,
+  spotBeside,
+} from './sim/gateways';
 import type { GameState } from './state';
 
 /** what a gateway's lines run as: E, the player's own key press, as `enter` at a car does */
@@ -19,6 +28,9 @@ export const SEEN_KEY = 'gateway-labs-seen';
 const NOTICE = 'gateway';
 /** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
+
+/** A gateway with a mode, where it stands: the one you can be in. */
+type ModeSite = GatewaySite & { readonly gateway: ModeGateway };
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
@@ -53,7 +65,7 @@ export interface GatewaysDeps {
 /** The gateways in the village, and the mode you're in. */
 export class Gateways {
   private readonly g: GatewaysDeps;
-  private active: GatewaySite | null = null;
+  private active: ModeSite | null = null;
   private pending: GatewaySite | null;
   /** where you stood when the pending way in was asked for (null after a reload until the game starts) */
   private pendingAt: { x: number; z: number } | null = null;
@@ -72,8 +84,16 @@ export class Gateways {
     return this.active?.gateway.id ?? null;
   }
 
-  /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
-  shows = (s: GatewaySite) => !(this.g.inRoom && s.gateway.lab && !this.g.labOn(s.gateway.lab));
+  /**
+   * Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212), and
+   * one with no mode only with its lab off, so never in a room.
+   */
+  shows = (s: GatewaySite) => {
+    const { lab } = s.gateway;
+    if (!lab) return true;
+    if (!hasMode(s.gateway)) return !this.g.inRoom && !this.g.labOn(lab);
+    return !this.g.inRoom || this.g.labOn(lab);
+  };
 
   /** Each gateway's mark that shows to you: a dashed violet ring where E is pressed. */
   get marks(): Mark[] {
@@ -98,10 +118,11 @@ export class Gateways {
     const s = this.near();
     if (!s) return null;
     const { gateway } = s,
-      isIn = s === this.active;
+      { active } = this,
+      isIn = s === active;
     const { player } = this.g;
     return {
-      label: isIn ? gateway.leave : gateway.enter,
+      label: isIn ? active.gateway.leave : gateway.enter,
       run: 'gateway',
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),
@@ -215,7 +236,13 @@ export class Gateways {
     this.g.openMenu(NOTICE, 'Loading the page again…', [], () => {});
   }
 
-  private enter(s: GatewaySite) {
+  private enter(site: GatewaySite) {
+    const { gateway } = site;
+    if (!hasMode(gateway)) {
+      this.g.toast(gateway.says, 3.5); // its lab is on now: nothing to go into, only what there is to try
+      return;
+    }
+    const s = site as ModeSite; // its gateway has a mode, as hasMode just said: the same object, which `active` is compared by
     // one mode at a time: the last one's own things tidied first (the RC toys handed back), then the new one's lines set
     // you up
     const was = this.active;
@@ -238,7 +265,7 @@ export class Gateways {
     return null;
   }
 
-  private setActive(s: GatewaySite | null) {
+  private setActive(s: ModeSite | null) {
     this.active = s;
     const name = s?.gateway.name ?? null;
     this.g.modeNow.name = name;
