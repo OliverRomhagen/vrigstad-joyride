@@ -223,12 +223,20 @@ describe('StepSound', () => {
     expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.3);
   });
 
-  it('splashes as you fall into water, softer than a car does', () => {
+  it('splashes as you fall into water deep enough to swim, softer than a car does', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = true;
+    steps.update(you({ y: 3 }), false);
+    steps.update(you({ y: 0, landedMs: -6, swimming: true }), false);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.SPLASH]);
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.6);
+  });
+
+  it('lands in shallow water with a wading slosh, not a splash', () => {
     const { player, ground, steps } = stepsOf();
     ground.wet = true;
     steps.update(you({ y: 3 }), false);
     steps.update(you({ y: 0, landedMs: -6 }), false);
-    expect(player.played.map(p => p.id)).toEqual([SOUND.SPLASH]);
-    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.6);
+    expect(player.played.map(p => p.id)).toEqual([STEP_SOUND[StepGround.WATER]]);
   });
 });

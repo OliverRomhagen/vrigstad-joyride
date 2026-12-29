@@ -127,10 +127,15 @@ export class StepSound {
     at.x = walker.x;
     at.z = walker.z;
     at.y = this.groundAt(walker.x, walker.z) + walker.floor;
-    const splash = isLanding && ground === StepGround.WATER;
+    const splash = isLanding && walker.swimming; // into water deep enough to swim; a shallow one sloshes, as a step
     shares[GAME_INPUT.IMPACT] = splash ? weight * SPLASH_SHARE : weight;
-    // a landing on the ground is its own thump, in water a splash; on a car's roof the step's own sound, at its hardest
-    const id = splash ? SOUND.SPLASH : isLanding && ground !== StepGround.METAL ? SOUND.STEP_LAND : STEP_SOUND[ground];
+    // a landing on the ground is its own thump, where you swim a splash; on a car's roof or in shallow water the step's
+    // own sound, at its hardest
+    const id = splash
+      ? SOUND.SPLASH
+      : isLanding && ground !== StepGround.METAL && ground !== StepGround.WATER
+        ? SOUND.STEP_LAND
+        : STEP_SOUND[ground];
     if (this.player.play(id, shares, at)) this.heardCount++;
   }
 }
