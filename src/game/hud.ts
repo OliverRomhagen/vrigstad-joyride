@@ -8,6 +8,7 @@ import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MARK_COLOUR, MarkPurpose } from './interactions';
+import { carShown, type LayersShown, MinimapLayer, placeShown } from './minimap-layers';
 import { PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
@@ -22,6 +23,11 @@ const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint
 const MR = 210; // the minimap shows this far around the player (m)
 const TOAST_FADE_S = 0.3; // a toast fades out over its last this many seconds
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
+const MARK_EDGE = '#1a1a14'; // the dark edge round every mark, so it reads over the painted ground
+const OSTKAKA_RED = '#ff4a5a'; // lingon: the jam on top
+const OSTKAKA_CREAM = '#f4e3b8'; // the cake's edge
+const OSTKAKA_R = 7; // the cake mark's radius (px on the minimap)
+const NO_POINTS: readonly Point[] = [];
 
 type Point = { x: number; z: number };
 
@@ -36,7 +42,11 @@ export interface HudDeps {
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
   cars: readonly (Point & { mode: CarMode })[];
-  places: readonly (Point & { kind: string })[];
+  places: readonly (Point & { kind: PlaceKind })[];
+  /** which of the minimap's layers are on (minimap-layers.ts): it draws a kind only while its layer is on */
+  readonly layers: Readonly<LayersShown>;
+  /** the ostkaka lying in the village, if any; read every frame, so a getter can pass a list that shrinks as they're picked up */
+  readonly ostkaka?: readonly Point[];
   readonly stars: number;
   readonly pcar: unknown; // the player's car, which the minimap leaves out
   readonly canChangeView: boolean; // the player is in a car with a seat to look from, where V and the View button switch to it
@@ -296,7 +306,7 @@ export class Hud {
   /** T is where the player (or their car) is, and its heading `h`. */
   drawMini(T: Point & { h: number }) {
     const { mctx, MW } = this,
-      { ground, Px, Pz, K, cars, pcar, blink, places } = this.g;
+      { ground, Px, Pz, K, cars, pcar, blink, places, layers } = this.g;
     mctx.fillStyle = '#6f9a5e';
     mctx.fillRect(0, 0, MW, MW);
     mctx.drawImage(ground, Px(T.x - MR), Pz(T.z - MR), MR * 2 * K, MR * 2 * K, 0, 0, MW, MW);
@@ -309,14 +319,16 @@ export class Hud {
     for (const c of cars) {
       const dx = c.x - T.x,
         dz = c.z - T.z;
-      if (c === pcar || Math.abs(dx) > MR || Math.abs(dz) > MR) continue;
+      if (c === pcar || Math.abs(dx) > MR || Math.abs(dz) > MR || !carShown(layers, c.mode)) continue;
       mctx.fillStyle = c.mode === CarMode.POLICE ? (blink ? '#2f6bff' : '#ff3b30') : '#ffffff';
       const s = c.mode === CarMode.POLICE ? 12 : 6;
       mctx.fillRect(q(dx) - s / 2, q(dz) - s / 2, s, s);
     }
+    this.drawOstkaka(T, q);
     mctx.lineWidth = 3;
-    mctx.strokeStyle = '#1a1a14';
+    mctx.strokeStyle = MARK_EDGE;
     for (const p of places) {
+      if (!placeShown(layers, p.kind)) continue;
       let dx = p.x - T.x,
         dz = p.z - T.z;
       const L = Math.hypot(dx, dz),
@@ -358,22 +370,24 @@ export class Hud {
       _from[0] = T.x;
       _from[1] = T.z;
       const route = this.g.guide.update(_from, this.clockS, this.g.inCar, wp, this.g.waypoint.version);
-      mctx.setLineDash(ROUTE_DASH);
-      mctx.strokeStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
-      mctx.lineWidth = 3;
-      mctx.beginPath();
-      if (route.length > 1) {
-        for (let i = 0; i < route.length; i++) {
-          const p = route[i];
-          if (i) mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z));
-          else mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z));
+      if (layers[MinimapLayer.ROUTE.id]) {
+        mctx.setLineDash(ROUTE_DASH);
+        mctx.strokeStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
+        mctx.lineWidth = 3;
+        mctx.beginPath();
+        if (route.length > 1) {
+          for (let i = 0; i < route.length; i++) {
+            const p = route[i];
+            if (i) mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z));
+            else mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z));
+          }
+        } else {
+          mctx.moveTo(MW / 2, MW / 2);
+          mctx.lineTo(x, y);
         }
-      } else {
-        mctx.moveTo(MW / 2, MW / 2);
-        mctx.lineTo(x, y);
+        mctx.stroke();
+        mctx.setLineDash(NO_DASH);
       }
-      mctx.stroke();
-      mctx.setLineDash(NO_DASH);
       mctx.beginPath();
       mctx.moveTo(x, y - 10);
       mctx.lineTo(x + 10, y);
@@ -381,7 +395,7 @@ export class Hud {
       mctx.lineTo(x - 10, y);
       mctx.closePath();
       mctx.fillStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
-      mctx.strokeStyle = '#1a1a14';
+      mctx.strokeStyle = MARK_EDGE;
       mctx.stroke();
       mctx.fill();
     }
@@ -389,7 +403,7 @@ export class Hud {
     mctx.translate(MW / 2, MW / 2);
     mctx.rotate(T.h);
     mctx.fillStyle = '#f2c230';
-    mctx.strokeStyle = '#1a1a14';
+    mctx.strokeStyle = MARK_EDGE;
     mctx.lineWidth = 3;
     mctx.beginPath();
     mctx.moveTo(0, -15);
@@ -400,6 +414,31 @@ export class Hud {
     mctx.stroke();
     mctx.fill();
     mctx.restore();
+  }
+
+  /** The ostkaka within the minimap's square, while their layer is on: a cream cake with lingon on top, in a dark edge. */
+  private drawOstkaka(T: Point, q: (v: number) => number) {
+    const { mctx } = this,
+      list = this.g.ostkaka ?? NO_POINTS;
+    if (!this.g.layers[MinimapLayer.OSTKAKA.id] || !list.length) return;
+    mctx.lineWidth = 3;
+    mctx.strokeStyle = MARK_EDGE;
+    for (const o of list) {
+      const dx = o.x - T.x,
+        dz = o.z - T.z;
+      if (Math.abs(dx) > MR || Math.abs(dz) > MR) continue;
+      const x = q(dx),
+        y = q(dz);
+      mctx.beginPath();
+      mctx.arc(x, y, OSTKAKA_R, 0, Math.PI * 2);
+      mctx.fillStyle = OSTKAKA_CREAM;
+      mctx.stroke();
+      mctx.fill();
+      mctx.beginPath();
+      mctx.arc(x, y, OSTKAKA_R - 2.5, 0, Math.PI * 2);
+      mctx.fillStyle = OSTKAKA_RED;
+      mctx.fill();
+    }
   }
 
   /** The street sign: the road under T, else the nearest place name, else Vrigstad. */

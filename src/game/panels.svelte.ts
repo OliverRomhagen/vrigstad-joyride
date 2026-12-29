@@ -18,6 +18,7 @@ export const PanelId = {
   INVENTORY: 'inventory',
   MODE_SETUP: 'mode-setup',
   TUNE: 'tune',
+  MINIMAP_LAYERS: 'minimap-layers',
 } as const;
 export type PanelId = (typeof PanelId)[keyof typeof PanelId];
 
