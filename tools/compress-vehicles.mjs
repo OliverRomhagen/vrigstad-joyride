@@ -18,7 +18,8 @@ const { mergeStaticParts } = (await runnerImport(fileURLToPath(new URL('./vehicl
 const scratch = mkdtempSync(join(tmpdir(), 'vehicles-'));
 try {
   for (const file of readdirSync(output)
-    .filter(name => name.endsWith('.glb'))
+    // the cargo moped is converted from its own export instead, which this would undo: tools/vehicles/mcb_1189.py
+    .filter(name => name.endsWith('.glb') && name !== 'mcb-1189.glb')
     .sort()) {
     const input = join(source, file);
     const { glb, report } = mergeStaticParts(readFileSync(input));

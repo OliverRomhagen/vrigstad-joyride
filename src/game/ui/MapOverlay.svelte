@@ -4,6 +4,7 @@
 // The game is paused while it is open (src/game/map-overlay.ts mounts it). M, Esc or the close button closes it.
 import { onMount, untrack } from 'svelte';
 import { MAP_KEY } from '#game/input';
+import { MARK_COLOUR, MarkPurpose } from '#game/interactions';
 import type { Place } from '#game/places';
 import type { Waypoint, WaypointSpot } from '#game/waypoint';
 
@@ -125,7 +126,7 @@ function draw() {
     ctx.lineTo(wx, wy + 10);
     ctx.lineTo(wx - 10, wy);
     ctx.closePath();
-    ctx.fillStyle = '#5ad1ff';
+    ctx.fillStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
     ctx.strokeStyle = '#1a1a14';
     ctx.lineWidth = 2;
     ctx.fill();
