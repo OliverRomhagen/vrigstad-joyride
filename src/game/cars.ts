@@ -101,7 +101,9 @@ export const ON_ROAD_M = 0.6;
 /** the speed (m/s) past which a car that hits a police car rams it, and the driver gets a star for it */
 export const RAM_MS = 6;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
-const startsDrift = (c: Car, steer: number) => c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
+// not on the cargo moped: its top speed is just over the drift's start, and a flakmoped doesn't drift
+const startsDrift = (c: Car, steer: number) =>
+  !c.T.saddle && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -156,7 +158,7 @@ const LOOK_PLAYER_M = 9,
 const DOOR_PLAYER_M = 2.5,
   DOOR_STOP_MS = 6,
   DOOR_SIDE_M = 1; // the driver's door: this far to the car's left of its middle (m)
-const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
+export const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
@@ -227,6 +229,7 @@ export interface Car extends Point {
   wet: boolean;
   owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
   bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
+  lent?: boolean; // the donut challenge's loan: Skroten won't buy it
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
   blocked: number; // traffic: s stuck behind something; then it drives through it as a ghost for `ghost` s
   ghost: number;
@@ -790,6 +793,7 @@ export class Fleet {
           c.flickT < DRIVING.FLICK_S &&
           c.flickHeld >= DRIVING.FLICK_LOAD_S &&
           c.v > DRIVING.DRIFT_MIN_V &&
+          !c.T.saddle &&
           !c.drift &&
           !c.wet
         ) {

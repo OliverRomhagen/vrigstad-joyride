@@ -6,6 +6,7 @@ import { SKIN } from '#game/appearance-colours';
 import { EmoteId, emoteSecs } from '#game/emotes';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { boxGeo, type Person, paintMat } from './models';
+import { ELBOW_M } from './person-body';
 import { heldModel } from './pickup-props';
 import { WORN_FLAG } from './worn-items';
 
@@ -57,11 +58,11 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 // a move's push out and back: 0 at the start, 1 at the hit, 0 again at the end, eased
 const strikeOf = (k: number, hitAt: number) => (k < hitAt ? smooth(k / hitAt) : 1 - smooth((k - hitAt) / (1 - hitAt)));
-/** where an arm's hand is, along its own −y from the shoulder: the bottom of its box */
-const handY = (arm: THREE.Mesh) => {
-  const g = arm.geometry;
+/** where an arm's hand is, along its own −y from the shoulder, as its hand frame (models.ts) measures: the bottom of its forearm's box */
+const handY = (forearm: THREE.Mesh) => {
+  const g = forearm.geometry;
   if (!g.boundingBox) g.computeBoundingBox();
-  return g.boundingBox!.min.y;
+  return g.boundingBox!.min.y - ELBOW_M;
 };
 /** 0 before `a` s, 1 after `b` s, eased in and out between them (smoothstep). */
 const ramp = (t: number, a: number, b: number) => {
@@ -94,7 +95,7 @@ export class PlayerPose {
       paintMat,
     );
     this.finger.visible = false;
-    m.arms![1].add(this.finger);
+    m.hands![1].add(this.finger);
     // a two-stick transmitter, held level in front of you: its case, two sticks and the aerial. In the right arm's own
     // frame, which points down to the hand; the pose swings the arm forward, so the case is tilted back to lie level
     this.transmitter = new THREE.Mesh(
@@ -107,12 +108,12 @@ export class PlayerPose {
       paintMat,
     );
     this.transmitter.visible = false;
-    m.arms![1].add(this.transmitter);
+    m.hands![1].add(this.transmitter);
     this.held = new THREE.Mesh(new THREE.BufferGeometry(), paintMat);
     this.held.visible = false;
     this.held.castShadow = false; // the blob shadow covers it
     this.held.userData[WORN_FLAG] = true; // copies of the player keep it, and follow its visible (player-copy.ts)
-    m.arms![1].add(this.held);
+    m.hands![1].add(this.held);
   }
 
   /** Walking: arms swing against the legs and the body bobs. In the air: legs apart and both arms up. */
@@ -230,11 +231,11 @@ export class PlayerPose {
       sway = air ? 0 : Math.sin(phase) * CARRY_SWAY_RAD,
       right = arms[1];
     this.limbs(sw, -sw, freeArmOf(sw, air), 0, CARRY_ARM_RAD + sway, CARRY_ARM_OUT_RAD);
-    // the item's turn in the arm's frame that keeps it at CARRY_Q in the body's, moved so the point holdM down its
+    // the item's turn in the hand's frame (the arm's own, with the elbow straight) that keeps it at CARRY_Q in the body's, moved so the point holdM down its
     // shaft is in the hand
     held.quaternion.copy(right.quaternion).invert().multiply(CARRY_Q);
     _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
-    held.position.set(0, handY(right), 0).sub(_along);
+    held.position.set(0, handY(this.m.forearms![1]!), 0).sub(_along);
     return this.body(carryBobOf(phase, air), 0, 0);
   }
 
@@ -282,12 +283,11 @@ export class PlayerPose {
             : SWING_TWIST_RAD * 0.6 * (1 - smooth((k - hitAt) / (1 - hitAt))),
       turnIn = SWING_IN_RAD * smooth(Math.min(1, Math.max(0, (a - CARRY_ARM_RAD) / SWING_IN_FULL_RAD)));
     this.limbs(0.25 * p, -0.25 * p, a, turnIn, a, -turnIn);
-    const right = arms[1];
     const held = this.heldMesh(item, model.geo);
     held.visible = true;
     held.quaternion.copy(SWING_HELD_Q);
     _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
-    held.position.set(0, handY(right), 0).sub(_along);
+    held.position.set(0, handY(this.m.forearms![1]!), 0).sub(_along);
     return this.body(0, -0.2 * p, twist);
   }
 
@@ -329,8 +329,9 @@ export class PlayerPose {
   }
 
   private limbs(legL: number, legR: number, armLX: number, armLZ: number, armRX: number, armRZ: number, reachR = 1) {
-    const { legs, arms } = this.m;
+    const { legs, arms, forearms } = this.m;
     arms![1].scale.y = reachR; // the right arm's length, as a share of its own
+    for (const f of forearms ?? []) f.rotation.set(0, 0, 0); // the elbows straight
     legs[0].rotation.set(legL, 0, 0);
     legs[1].rotation.set(legR, 0, 0);
     arms![0].rotation.set(armLX, 0, armLZ);

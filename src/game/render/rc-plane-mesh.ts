@@ -12,6 +12,7 @@ import { DEFAULT_BUILDS, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, cached, paintMat } from './models';
+import { CROSS_RENDER_ORDER, TARGET_RENDER_ORDER } from './sight-render-order';
 import { INK_CREASE_DEG } from './toon-style';
 import { ToyParts } from './toy-parts-mesh';
 
@@ -234,6 +235,30 @@ const CROSS: BoxPart[] = [
   [CROSS_PX, CROSS_THICK_PX, 0.1, 0, 0, 0, '#f4f4ec'],
   [CROSS_THICK_PX, CROSS_PX, 0.1, 0, 0, 0, '#f4f4ec'],
 ];
+/**
+ * Where the mouse aims (RcLab.aimTarget), in screen pixels as the cross is: a square open at its corners, its sides'
+ * middles, so the cross reads inside it when it has caught up, and paler than it, as it is where the plane is going,
+ * not where its guns point
+ */
+const TARGET_PX = 30,
+  TARGET_SIDE_PX = 12,
+  TARGET_THICK_PX = 2,
+  TARGET_OPACITY = 0.7;
+const targetSides = (long: number, thick: number, colour: string): BoxPart[] => {
+  const off = TARGET_PX / 2;
+  return [
+    [long, thick, 0.1, 0, off, 0, colour],
+    [long, thick, 0.1, 0, -off, 0, colour],
+    [thick, long, 0.1, off, 0, 0, colour],
+    [thick, long, 0.1, -off, 0, 0, colour],
+  ];
+};
+// the cross, turned as the plane is
+const CROSS_LOOK = { parts: CROSS, opacity: 0.8, renderOrder: CROSS_RENDER_ORDER, facesCamera: false };
+const TARGET: BoxPart[] = [
+  ...targetSides(TARGET_SIDE_PX + CROSS_RIM_PX * 2, TARGET_THICK_PX + CROSS_RIM_PX * 2, DARK),
+  ...targetSides(TARGET_SIDE_PX, TARGET_THICK_PX, '#f4f4ec'),
+];
 
 /**
  * The cross ahead of the plane you fly where its guns' shots meet (RcLab.aimMark): flat across the plane's line, as
@@ -256,9 +281,21 @@ export class RcAimCross {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly heightPx: () => number;
+  private readonly facesCamera: boolean;
 
-  /** In `scene`, as seen by `camera` on a view `heightPx` CSS pixels tall, which the cross keeps its size on. */
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, heightPx: () => number) {
+  /**
+   * In `scene`, as seen by `camera` on a view `heightPx` CSS pixels tall, which the cross keeps its size on. `look`
+   * gives another mark its shape in pixels, its opacity, its place in the draw order (the higher drawn over the lower:
+   * two marks over everything would otherwise swap as their depths do) and whether it faces the camera rather than
+   * turning with the pose it is given.
+   */
+  constructor(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    heightPx: () => number,
+    look: { parts: BoxPart[]; opacity: number; renderOrder: number; facesCamera: boolean } = CROSS_LOOK,
+  ) {
+    this.facesCamera = look.facesCamera;
     this.scene = scene;
     this.camera = camera;
     this.heightPx = heightPx;
@@ -269,13 +306,13 @@ export class RcAimCross {
       depthTest: false,
       depthWrite: false,
       transparent: true,
-      opacity: 0.8,
+      opacity: look.opacity,
       fog: false,
       toneMapped: false,
     });
     this.material = material;
-    this.mesh = new THREE.Mesh(boxGeo(CROSS), material);
-    this.mesh.renderOrder = 10;
+    this.mesh = new THREE.Mesh(boxGeo(look.parts), material);
+    this.mesh.renderOrder = look.renderOrder;
     this.mesh.visible = false;
     scene.add(this.mesh);
   }
@@ -293,7 +330,8 @@ export class RcAimCross {
     m.visible = !!at;
     if (!at) return;
     m.position.set(at.x, at.y, at.z);
-    m.rotation.set(turn.pitch, -turn.h, -turn.roll, 'YXZ');
+    if (this.facesCamera) m.quaternion.copy(this.camera.quaternion);
+    else m.rotation.set(turn.pitch, -turn.h, -turn.roll, 'YXZ');
     // what one pixel of the view's height is, in m, at the cross's depth along the view: its straight-line distance
     // would draw it 1/cos too big off the view's middle
     const { camera } = this,
@@ -319,5 +357,20 @@ export class RcAimCross {
     this.scene.remove(this.mesh);
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+  }
+}
+
+/**
+ * Where the mouse aims the plane or the helicopter you fly with it (RcLab.aimTarget): the cross's open square, which the
+ * cross comes into as the toy turns after the mouse, so you see at once where you pointed it.
+ */
+export class RcAimTarget extends RcAimCross {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, heightPx: () => number) {
+    super(scene, camera, heightPx, {
+      parts: TARGET,
+      opacity: TARGET_OPACITY,
+      renderOrder: TARGET_RENDER_ORDER,
+      facesCamera: true,
+    });
   }
 }

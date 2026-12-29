@@ -199,8 +199,8 @@ export function planRoute(g: RoadGraph, from: Point, to: Point): Point[] | null 
   return path;
 }
 
-// a binary min-heap on the distance; the entries are [distance, node]
-function pushHeap(h: [number, number][], x: [number, number]): void {
+/** A binary min-heap on the distance; the entries are [distance, node]. Adds `x`. */
+export function pushHeap(h: [number, number][], x: [number, number]): void {
   h.push(x);
   let i = h.length - 1;
   while (i > 0) {
@@ -211,7 +211,8 @@ function pushHeap(h: [number, number][], x: [number, number]): void {
   }
 }
 
-function popMin(h: [number, number][]): [number, number] {
+/** Takes the entry with the least distance off heap `h` (pushHeap's). */
+export function popMin(h: [number, number][]): [number, number] {
   const top = h[0],
     last = h.pop() as [number, number];
   if (h.length) {

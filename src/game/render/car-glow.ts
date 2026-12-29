@@ -91,19 +91,21 @@ export class CarGlow {
         this.fz = -Math.cos(h);
         this.x = c.mesh.position.x;
         this.z = c.mesh.position.z;
-        this.y = c.mesh.position.y + LAMP_Y_M;
-        this.side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
-        const ahead = c.T.lengthM / 2;
+        this.y = c.mesh.position.y + (c.T.oneLampY ?? LAMP_Y_M);
+        this.side = c.T.oneLampY ? 0 : Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
+        const shift = c.T.oneLampY ? (c.T.bodyAheadM ?? 0) : 0, // a single lamp sits on the body's own end
+          front = c.T.lengthM / 2 + shift,
+          back = shift - c.T.lengthM / 2;
         if (s.hazard) {
-          n = this.pair(n, ahead, HAZARD, dark);
-          n = this.pair(n, -ahead, HAZARD, dark);
+          n = this.pair(n, front, HAZARD, dark);
+          n = this.pair(n, back, HAZARD, dark);
           continue;
         }
-        if (s.head > 0) n = this.pair(n, ahead, headColourOf(c.parts, HEAD), dark * s.head);
+        if (s.head > 0) n = this.pair(n, front, headColourOf(c.parts, HEAD), dark * s.head);
         const tail = dark * tailShareOf(c.parts); // smoked tail lights glow less (#460)
-        if (s.brake) n = this.pair(n, -ahead, BRAKE, dark);
-        else if (s.reverse) n = this.pair(n, -ahead, REVERSE, dark);
-        else if (s.rear > 0) n = this.pair(n, -ahead, TAIL, tail);
+        if (s.brake) n = this.pair(n, back, BRAKE, dark);
+        else if (s.reverse) n = this.pair(n, back, REVERSE, dark);
+        else if (s.rear > 0) n = this.pair(n, back, TAIL, tail);
       }
     this.count = n;
     const g = this.points.geometry;
@@ -125,6 +127,7 @@ export class CarGlow {
   /** Writes the left and right lamp at `along` m ahead of the car's middle, from point n on; returns the next free point. */
   private pair(n: number, along: number, col: THREE.Color, k: number) {
     for (let sgn = -1; sgn <= 1; sgn += 2) {
+      if (!this.side && sgn > 0) break; // one lamp in the middle
       const i = n * 3;
       this.position[i] = this.x + this.fx * along - this.fz * this.side * sgn;
       this.position[i + 1] = this.y;
