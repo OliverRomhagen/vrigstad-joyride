@@ -146,7 +146,7 @@ export interface GameLoopDeps {
   updatePrompt(): void;
   drawHealth(): void;
   perf: Pick<Perf, 'startFrame' | 'lap' | 'endFrame'>; // where each frame's time goes (#359): the loop laps it after each section
-  timeFrame(workStart: number): void; // after drawing: the frame's work began at workStart (ms, performance.now)
+  timeFrame(workStart: number, frameMs: number): void; // after drawing: the frame's work began at workStart (ms, performance.now), frameMs after the one before
   showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
   drawWithoutOwn(draw: () => void, spot: Readonly<StandSpot>): void; // runs the draw with your own body left out while the character builder stands someone in your place, at spot (#1875)
 }
@@ -460,7 +460,7 @@ export class GameLoop {
     }
     this.drawFrame(now, dt, steps * STEP_S);
     g.perf.endFrame(steps);
-    g.timeFrame(workStart);
+    g.timeFrame(workStart, frameS * 1000);
   };
 
   /** One fixed step of the game's rules: the clock, health, you, the traffic, the people, the cats and the police. */

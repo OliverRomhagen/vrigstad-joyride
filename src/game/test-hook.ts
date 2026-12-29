@@ -63,6 +63,7 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
+  readonly pixelRatio: number; // what the canvas is drawn at (sim/pixel-ratio.ts)
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
@@ -429,6 +430,7 @@ export function installTestHook(g: TestHookDeps) {
         standIn: g.standIn,
         kaparen: g.kaparen,
         webgpu: g.webgpu,
+        pixelRatio: g.pixelRatio,
         x: player.x,
         z: player.z,
         y: player.y,

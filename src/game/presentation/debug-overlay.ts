@@ -329,7 +329,7 @@ export class DebugOverlay {
   private drawnLines({ render: r, memory: m }: RenderInfo): string {
     return (
       `${r.calls} calls · ${(r.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
-      `build ${this.build}`
+      `dpr ${+this.view.pixelRatio().toFixed(2)} · build ${this.build}`
     );
   }
 

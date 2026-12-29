@@ -153,6 +153,8 @@ function pickSettings(renderer: PassState): HeldSettings {
 export interface PassGpu {
   softwareGpu?: boolean;
   backend?: GpuBackend;
+  /** the pixel ratio the game started at: MSAA stays as chosen then, whatever the ratio drops to (sim/pixel-ratio.ts) */
+  startRatio?: number;
 }
 
 /**
@@ -166,8 +168,8 @@ export interface PassGpu {
  */
 export const passSamples = (
   renderer: Pick<WebGPURenderer, 'getPixelRatio'>,
-  { softwareGpu = false, backend = GpuBackend.WEBGPU }: PassGpu,
-) => (!softwareGpu && backend !== GpuBackend.WEBGL2 && wantsMsaa(renderer.getPixelRatio()) ? 4 : 0);
+  { softwareGpu = false, backend = GpuBackend.WEBGPU, startRatio }: PassGpu,
+) => (!softwareGpu && backend !== GpuBackend.WEBGL2 && wantsMsaa(startRatio ?? renderer.getPixelRatio()) ? 4 : 0);
 
 /**
  * A pass over the screen that shows `output` as it is: the materials already tone-map and encode their colours
@@ -212,8 +214,8 @@ export function screenInk(
   // reads as a house's and not as a small thing's
   const inkedFlag: N = kind.greaterThan(0.25).select(float(1), float(0));
   const smallFlag: N = kind.greaterThan(0.25).and(kind.lessThan(0.75)).select(float(1), float(0));
-  const edgeHalfPx = uniform(EDGE_HALF_PX).onRenderUpdate(() =>
-    renderer.getPixelRatio() <= 1 ? EDGE_HALF_LOW_DPR_PX : EDGE_HALF_PX,
+  const edgeHalfPx = uniform(EDGE_HALF_PX).onRenderUpdate(
+    () => ((gpu.startRatio ?? renderer.getPixelRatio()) <= 1 ? EDGE_HALF_LOW_DPR_PX : EDGE_HALF_PX), // the screen's, so lines don't thicken as the ratio drops
   );
   // from the baked edges (bakeInkEdges): each coordinate over its change across a pixel is the distance in device
   // pixels from the edge it measures, and the line covers what's within half its width of the nearest, with a pixel's
