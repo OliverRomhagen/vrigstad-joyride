@@ -810,12 +810,12 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   // the Raggarpoäng of the car you drive, 0 on foot: people and police notice a loud car (sim/raggar.ts)
-const speech = new Speech({ said: s => hud.say(s.line.sv) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said
+const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.asked ? 'They say: ' : 'Someone says: ', lang: 'sv' }) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said, who says it and in a Swedish voice
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ speech, roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
   get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater,   // people hurry home after dark, and don't stand about in it
   get player() { return player; }, get inCar() { return game.inCar; }, get raggar() { return youRaggar(); }, get hit() { return knockOver; },
-  get outOfReach() { return !!places.inside || game.titleCardT > 0; }, get emptied(): boolean { return arena.on; }, toast, sayLater: line => loop.sayLater(line),
+  get outOfReach() { return !game.started || !!places.inside || game.titleCardT > 0; }, get emptied(): boolean { return arena.on; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll.stepStumbles(dt); if (game.inCar) melee?.stop(); else melee?.step(dt); };   // the weapons' stumbles move on the crowd's steps (declared at the end)
 const crowdInstances = new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts });   // the crowd as instances (#859), which the ink pass outlines
@@ -1556,7 +1556,7 @@ loop.addStepUpdate(dt => { const you = game.inCar && game.pcar ? game.pcar : pla
 loop.addStepUpdate(() => { const c = game.inCar && game.pcar ? game.pcar : player; if (game.started && waypoint.arrive(c.x, c.z)) toast('You have arrived.', 2.5); });   // reaching the waypoint clears it (#1236)
 loop.addStepUpdate(dt => speech.step(dt), PerfSection.PEOPLE);   // a line said for its time is over
 const speechBubbles = new SpeechBubbles({ speech, camera, stage: $('stage'), groundAt, find: sp => crowd.byId(sp.id) });   // what people say, over their heads (#213); every speaker is someone in the crowd so far
-loop.addFrameUpdate(() => speechBubbles.update(), PerfSection.PEOPLE);
+loop.addOverlayUpdate(() => speechBubbles.update());
 // a newer deploy took away a file the page asked for, and the page is about to reload (site/src/routes/(play)/+layout.svelte): with a run on, a toast says so first (#2350)
 const RELOAD_NOTICE_S = 5;
 let reloadInS = 0;   // counted on the game's steps: an open menu covers the toast, so it holds both

@@ -26,6 +26,16 @@ export interface Saying {
   t: number;
   /** seconds it stays: long enough to read */
   readonly forS: number;
+  /** said to you, as an answer when you talked to them, rather than unasked as you passed */
+  readonly asked: boolean;
+}
+
+/** How a line is said: both optional. */
+export interface SayHow {
+  /** seconds it stays, rather than as long as it takes to read */
+  readonly secs?: number;
+  /** an answer to you (Saying's `asked`) */
+  readonly asked?: boolean;
 }
 
 /** the most lines said at once: a new one past it takes the place of the one said longest ago */
@@ -47,11 +57,11 @@ export class Speech {
     this.g = g;
   }
 
-  /** `speaker` says `line`, for `secs` or as long as it takes to read; a speaker says one line at a time, so it replaces theirs. */
-  say(speaker: Speaker, line: Line, secs?: number): Saying {
+  /** `speaker` says `line`, as long as it takes to read unless `how` says; a speaker says one line at a time, so it replaces theirs. */
+  say(speaker: Speaker, line: Line, how: SayHow = {}): Saying {
     this.hush(speaker.kind, speaker.id);
     if (this.now.length >= SAYINGS_MAX) this.now.shift();
-    const s: Saying = { speaker, line, t: 0, forS: secs ?? toastSecs(line.sv) };
+    const s: Saying = { speaker, line, t: 0, forS: how.secs ?? toastSecs(line.sv), asked: how.asked ?? false };
     this.now.push(s);
     this.g.said?.(s);
     return s;

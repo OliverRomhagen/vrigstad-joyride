@@ -14,6 +14,17 @@ const BUBBLE_FAR_M = 35;
 const BUBBLE_ABOVE_M = 2.1;
 /** the bubble starts to fade this long before its line is over (s) */
 const FADE_S = 0.25;
+/** a bubble on screen keeps its place unless a newcomer is this much nearer (m), so two speakers at about the same
+ * distance don't swap in and out as you walk */
+const KEEP_M = 2;
+/** a bubble on screen stays while its speaker is this far past the screen's edge (in the camera's -1 to 1 units) */
+const KEEP_EDGE = 1.1;
+/** room kept between a bubble and the window's edge (px) */
+const EDGE_PX = 8;
+/** the tail's tip is this far under the bubble (px), as `.speech-bubble::after` draws it */
+const TAIL_PX = 10;
+/** the tail stays this far in from the bubble's sides (px), clear of its rounded corners */
+const TAIL_IN_PX = 14;
 
 /** Where a speaker stands, if they are still there to be drawn. */
 export interface SpeakerSpot {
@@ -37,7 +48,17 @@ interface Bubble {
   el: HTMLElement;
   /** the saying it shows, or null while hidden */
   showing: Saying | null;
+  /** the last saying it showed: one that comes back to it doesn't spring in again */
+  last: Saying | null;
   fading: boolean;
+  /** its size (px), measured when it is given a line or the stage resizes, never per frame */
+  w: number;
+  h: number;
+  /** what was last written (whole px, and its stacking), so a still frame writes nothing */
+  x: number;
+  y: number;
+  tail: number;
+  z: number;
 }
 
 const _at = new THREE.Vector3();
@@ -64,7 +85,18 @@ export class SpeechBubbles {
       el.className = 'speech-bubble';
       el.lang = 'sv';
       layer.append(el);
-      this.bubbles.push({ el, showing: null, fading: false });
+      this.bubbles.push({
+        el,
+        showing: null,
+        last: null,
+        fading: false,
+        w: 0,
+        h: 0,
+        x: Number.NaN,
+        y: Number.NaN,
+        tail: Number.NaN,
+        z: -1,
+      });
       this.picked.push({ s: null as unknown as Saying, x: 0, y: 0, d: 0 }); // filled before it is read
     }
     this.w = g.stage.clientWidth;
@@ -77,22 +109,27 @@ export class SpeechBubbles {
   private measure = () => {
     this.w = this.g.stage.clientWidth;
     this.h = this.g.stage.clientHeight;
+    for (const b of this.bubbles) if (b.showing) this.size(b); // its max-width follows the window
   };
 
-  /** Once a frame, after the camera has moved. */
+  /** Once a frame, after the camera has moved (the loop's overlay updates). */
   update() {
     const { camera, speech, groundAt, find } = this.g,
       picked = this.picked;
+    if (!speech.now.length && !this.anyShown()) return;
     camera.getWorldPosition(_cam);
     let n = 0;
     for (const s of speech.now) {
       const at = find(s.speaker);
       if (!at) continue;
       _at.set(at.x, groundAt(at.x, at.z) + BUBBLE_ABOVE_M * at.scale, at.z);
-      const d = _at.distanceTo(_cam);
+      const shown = this.bubbleOf(s) !== null;
+      // one already on screen is ranked a little nearer and kept a little past the edge, so it doesn't flicker
+      const d = _at.distanceTo(_cam) - (shown ? KEEP_M : 0),
+        edge = shown ? KEEP_EDGE : 1;
       if (d > BUBBLE_FAR_M) continue;
       _at.project(camera);
-      if (_at.z >= 1 || Math.abs(_at.x) > 1 || Math.abs(_at.y) > 1) continue; // behind the camera or off the screen
+      if (_at.z >= 1 || Math.abs(_at.x) > edge || Math.abs(_at.y) > edge) continue; // behind the camera or off the screen
       // keep the nearest BUBBLES_MAX, in order: an insertion into a list this short
       let i = Math.min(n, BUBBLES_MAX - 1);
       if (n === BUBBLES_MAX && d >= picked[i]!.d) continue;
@@ -119,11 +156,11 @@ export class SpeechBubbles {
       const p = picked[i]!;
       let b = this.bubbleOf(p.s);
       if (!b) {
-        b = this.bubbleOf(null);
+        b = this.freeBubble(p.s);
         if (!b) continue;
         this.show(b, p.s);
       }
-      b.el.style.transform = `translate(${p.x}px, ${p.y}px)`;
+      this.place(b, p.x, p.y, BUBBLES_MAX - i);
       const fading = p.s.t > p.s.forS - FADE_S;
       if (fading !== b.fading) {
         b.fading = fading;
@@ -132,10 +169,53 @@ export class SpeechBubbles {
     }
   }
 
-  // the bubble showing s, or with null a free one
-  private bubbleOf(s: Saying | null): Bubble | null {
+  // puts b's tail at (x, y) on the stage, the bubble kept inside the window and its tail moved to still point there;
+  // nearer bubbles stack over farther ones
+  private place(b: Bubble, x: number, y: number, z: number) {
+    const half = b.w / 2,
+      lo = half + EDGE_PX,
+      hi = this.w - half - EDGE_PX,
+      cx = hi < lo ? this.w / 2 : Math.min(Math.max(x, lo), hi),
+      top = Math.max(y - b.h - TAIL_PX, EDGE_PX),
+      reach = Math.max(0, half - TAIL_IN_PX),
+      tail = Math.round(Math.min(Math.max(x - cx, -reach), reach)),
+      left = Math.round(cx - half),
+      ty = Math.round(top);
+    if (left !== b.x || ty !== b.y) {
+      b.x = left;
+      b.y = ty;
+      b.el.style.translate = `${left}px ${ty}px`;
+    }
+    if (tail !== b.tail) {
+      b.tail = tail;
+      b.el.style.setProperty('--tail-dx', `${tail}px`);
+    }
+    if (z !== b.z) {
+      b.z = z;
+      b.el.style.zIndex = String(z);
+    }
+  }
+
+  // the bubble showing s
+  private bubbleOf(s: Saying): Bubble | null {
     for (const b of this.bubbles) if (b.showing === s) return b;
     return null;
+  }
+
+  // a free bubble, the one that last showed s if it is free, so a line coming back doesn't spring in again
+  private freeBubble(s: Saying): Bubble | null {
+    let free: Bubble | null = null;
+    for (const b of this.bubbles) {
+      if (b.showing) continue;
+      if (b.last === s) return b;
+      free ??= b;
+    }
+    return free;
+  }
+
+  private anyShown(): boolean {
+    for (const b of this.bubbles) if (b.showing) return true;
+    return false;
   }
 
   private isPicked(s: Saying, n: number) {
@@ -144,13 +224,27 @@ export class SpeechBubbles {
   }
 
   private show(b: Bubble, s: Saying) {
+    const back = b.last === s;
     b.showing = s;
+    b.last = s;
     b.fading = false;
-    b.el.textContent = quoted(s.line); // text, never HTML: a line can come from another player one day
     b.el.classList.remove('going');
+    if (back) {
+      b.el.classList.add('on'); // the same line again: no spring, the text and size are as they were
+      for (const a of b.el.getAnimations?.() ?? []) a.finish();
+      return;
+    }
+    b.el.textContent = quoted(s.line); // text, never HTML: a line can come from another player one day
     b.el.classList.add('on');
+    this.size(b);
     // a bubble freed and given a new line in the same frame never lost `on`: its spring starts again by hand
     for (const a of b.el.getAnimations?.() ?? []) a.currentTime = 0;
+  }
+
+  // one layout per new line, not per frame; scale doesn't change offsetWidth, so the spring doesn't skew it
+  private size(b: Bubble) {
+    b.w = b.el.offsetWidth;
+    b.h = b.el.offsetHeight;
   }
 
   private hide(b: Bubble) {

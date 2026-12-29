@@ -11,7 +11,7 @@ describe('what is being said', () => {
     const speech = new Speech(),
       long = line('a', 'Dä händer inte mycke på Torget. Men dä som händer, händer där.');
     speech.say(person(1), long);
-    speech.say(person(2), line('b'), 2);
+    speech.say(person(2), line('b'), { secs: 2 });
     expect(speech.now.map(s => s.forS)).toEqual([toastSecs(long.sv), 2]);
     speech.step(2);
     expect(speech.now.map(s => s.line.id)).toEqual(['a']);

@@ -104,8 +104,10 @@ export const PASS_M = 4;
 const PASS_CHANCE = 0.3;
 /** after one remark, nobody makes another for this long (s), so a walk through Torget isn't a chorus */
 export const PASS_GAP_S = 15;
-/** whoever makes a remark looks at you this long (s) */
+/** whoever makes a remark stops and looks at you this long (s): a walker only faces you while standing */
 const PASS_LOOK_S = 1.5;
+/** someone tired of you looks at you this long (s) as they say so, then walks on: asking again doesn't hold them there */
+export const TIRED_LOOK_S = 1;
 /** `go person` prefers someone who will stand at least this much longer (s), time to press E before they walk on */
 const VISIT_STANDING_S = 3;
 /** and puts you this far from them (m): well inside TALK_REACH_M, clear of the push that keeps people off you (0.75 m) */
@@ -199,7 +201,7 @@ export interface CrowdDeps {
   readonly player: Point; // angry pedestrians run at it
   readonly inCar: boolean;
   readonly raggar?: number; // the Raggarpoäng of the car you drive (0 on foot): a loud car draws glances from further off
-  /** the player is out of reach (in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
+  /** the player is out of reach (before Start, in a safehouse, or on the Gripen! or Däckad! card, put somewhere else after it): angry pedestrians give up */
   readonly outOfReach: boolean;
   /** nobody walks the streets (the arena has the village to itself): everyone but the fighters goes, and nobody new comes */
   readonly emptied?: boolean;
@@ -469,13 +471,23 @@ export class Crowd {
       line = this.line(pool);
       if (line.id === talk.lastId) line = this.line(pool); // once more, so asking twice seldom gets the same line
     }
+    const tired = talk.n >= TIRED_AFTER;
     talk.n++;
     talk.forgetS = TALK_FORGET_S;
     talk.lastId = line.id;
-    n.idle = Math.max(n.idle, TALK_STAND_S);
-    n.gawk = Math.max(n.gawk, TALK_STAND_S); // standing, they face you while they gawk
+    if (tired) {
+      // a look as they say it, then on their way: a stand under way is cut short, never made longer, so pressing E
+      // again can't keep them standing there
+      n.idle = n.idle > 0 ? Math.min(n.idle, TIRED_LOOK_S) : TIRED_LOOK_S;
+      n.gawk = n.idle;
+    } else {
+      // standing, they face you while they gawk; after dark less long, as their line says they're on their way home
+      const standS = TALK_STAND_S * (1 - NIGHT_STOP_CUT * this.g.dark);
+      n.idle = Math.max(n.idle, standS);
+      n.gawk = Math.max(n.gawk, standS);
+    }
     n.remarked = true; // spoken to, they don't also greet you as you leave
-    this.g.speech?.say({ kind: SpeakerKind.PEDESTRIAN, id: n.id }, line);
+    this.g.speech?.say({ kind: SpeakerKind.PEDESTRIAN, id: n.id }, line, { asked: true });
     return line;
   }
 
@@ -522,6 +534,7 @@ export class Crowd {
     best.remarked = true;
     if (this.lineRnd() >= PASS_CHANCE) return;
     best.gawk = Math.max(best.gawk, PASS_LOOK_S);
+    best.idle = Math.max(best.idle, PASS_LOOK_S); // facing you counts only while they stand
     speech.say({ kind: SpeakerKind.PEDESTRIAN, id: best.id }, this.line(PASSING_LINES));
     this.passT = PASS_GAP_S;
   }

@@ -94,12 +94,12 @@ body { isolation: isolate; }
 .witness-ring.on { opacity: .9; }
 @media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }
 /* what people say (src/game/speech-bubbles.ts, #213): cream paper over the speaker's head, its tail pointing down at them, as
-   Plåt-Pelle's in the wiki's garage. Placed by its tail's tip: the script moves the bubble to the speaker, and `translate` lifts it over them */
+   Plåt-Pelle's in the wiki's garage. The script places it over the speaker, inside the window, by `translate`, and moves its tail (--tail-dx) to still point at them */
 #speech-bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .speech-bubble { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: min(240px, 62vw); padding: 7px 11px 6px;
-  translate: -50% calc(-100% - 10px); transform-origin: 50% calc(100% + 10px); background: #fffaf0; color: #1c1f1d; border: 1.5px solid #1c1f1d;
+  transform-origin: calc(50% + var(--tail-dx, 0px)) calc(100% + 10px); background: #fffaf0; color: #1c1f1d; border: 1.5px solid #1c1f1d;
   border-radius: 12px; font-size: 13px; line-height: 1.3; text-wrap: balance; box-shadow: 0 2px 0 #0003; opacity: 0; visibility: hidden; }
-.speech-bubble::after { content: ""; position: absolute; left: calc(50% - 6px); top: calc(100% - 5.5px); width: 10px; height: 10px; background: #fffaf0;
+.speech-bubble::after { content: ""; position: absolute; left: calc(50% - 6px + var(--tail-dx, 0px)); top: calc(100% - 5.5px); width: 10px; height: 10px; background: #fffaf0;
   border-right: 1.5px solid #1c1f1d; border-bottom: 1.5px solid #1c1f1d; border-bottom-right-radius: 2px; rotate: 45deg; }
 .speech-bubble.on { opacity: .96; visibility: visible; }
 .speech-bubble.going { opacity: 0; }
@@ -108,6 +108,7 @@ body { isolation: isolate; }
   .speech-bubble.on { animation: speech-in 280ms cubic-bezier(.34, 1.4, .64, 1) both; }
   .speech-bubble.going { filter: blur(3px); transition: opacity .16s ease-in, filter .16s ease-in; } }
 @keyframes speech-in { from { opacity: 0; scale: .85; } }
+@media (prefers-contrast: more) { .speech-bubble.on { opacity: 1; border-width: 2px; } }
 
 /* het potatis: the round's players in a row; the potato's holder lit, those out struck through (src/game/hud.ts) */
 #potato { padding: 4px 10px 5px; font: 500 13px var(--body); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }

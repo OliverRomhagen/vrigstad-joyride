@@ -22,6 +22,7 @@ import {
   TALK_REACH_M,
   TALK_STAND_S,
   TIRED_AFTER,
+  TIRED_LOOK_S,
 } from '#game/pedestrians';
 import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
@@ -876,9 +877,19 @@ describe('talking to pedestrians (#718)', () => {
     const line = w.c.talkTo(w.n);
     expect(CHAT_LINES).toContain(line);
     expect(w.speech.saying(SpeakerKind.PEDESTRIAN, w.n.id)?.line).toBe(line);
+    expect(w.speech.saying(SpeakerKind.PEDESTRIAN, w.n.id)?.asked).toBe(true); // an answer, read out as one
+    w.player.x = w.n.x - 10; // past the glance range: only being talked to turns them
     w.run(1);
     expect(w.n.idle).toBeGreaterThan(TALK_STAND_S - 1.5); // still standing
     expect(w.n.h).toBeCloseTo(-Math.PI / 2, 1); // facing west, at you
+  });
+
+  it('stands less long after dark, on the way home', () => {
+    const w = beside();
+    w.sky.dark = 1;
+    w.n.idle = 0;
+    w.c.talkTo(w.n);
+    expect(w.n.idle).toBeCloseTo(TALK_STAND_S * (1 - NIGHT_STOP_CUT));
   });
 
   it('gets the night small talk after dark', () => {
@@ -894,7 +905,11 @@ describe('talking to pedestrians (#718)', () => {
     expect(said[TIRED_AFTER]).toBe(TIRED_LINES[0]); // polite first
     for (let i = 0; i < TIRED_LINES.length; i++) w.c.talkTo(w.n);
     expect(w.c.talkTo(w.n)).toBe(TIRED_LINES.at(-1)); // and the curtest from then on
+    w.run(TIRED_LOOK_S + 0.5);
+    expect(w.n.idle).toBeLessThanOrEqual(0); // tired of you, they walk on however often you ask
     w.run(TALK_FORGET_S + 1);
+    w.player.x = w.n.x - 1.5;
+    w.player.z = w.n.z;
     expect(CHAT_LINES).toContain(w.c.talkTo(w.n));
   });
 
@@ -944,9 +959,9 @@ describe('pedestrians you walk past', () => {
     const w = among(),
       speakers: number[] = [],
       say = w.speech.say.bind(w.speech);
-    w.speech.say = (sp, line, secs) => {
+    w.speech.say = (sp, line, how) => {
       speakers.push(sp.id);
-      return say(sp, line, secs);
+      return say(sp, line, how);
     };
     w.run(PASS_GAP_S - 1);
     expect(speakers).toHaveLength(1); // one, and the rest wait out the gap
@@ -954,6 +969,20 @@ describe('pedestrians you walk past', () => {
     expect(speakers.length).toBeGreaterThan(1);
     expect(speakers.length).toBeLessThanOrEqual(5); // at most one a gap
     expect(new Set(speakers).size).toBe(speakers.length);
+  });
+
+  it('stop to look at you as they say it, walkers too', () => {
+    const w = among();
+    for (const n of w.c.npcs) n.idle = 0;
+    const standing: number[] = [],
+      say = w.speech.say.bind(w.speech);
+    w.speech.say = (sp, line, how) => {
+      standing.push(w.c.byId(sp.id)?.idle ?? 0);
+      return say(sp, line, how);
+    };
+    w.run(PASS_GAP_S * 3);
+    expect(standing.length).toBeGreaterThan(0);
+    for (const idle of standing) expect(idle).toBeGreaterThan(0);
   });
 
   it('say nothing to you in a car', () => {
