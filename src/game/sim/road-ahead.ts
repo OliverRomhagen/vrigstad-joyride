@@ -2,7 +2,7 @@
 // for the police to set something there (a roadblock, later a spike strip, #2765). From the road piece nearest you it
 // walks on in your direction, straight on at each junction, and notes a spot every so many metres. Plain data, metres;
 // the spots are written into a list the caller keeps, so the spots themselves are made only once.
-import { nearestOnGraph, type RoadGraph } from '#world/route';
+import { nearPieces, type RoadGraph } from '#world/route';
 
 /** One spot on the road ahead. `h` is the way the road runs there (rad, 0 north, as a car's heading). */
 export interface RoadSpot {
@@ -16,6 +16,10 @@ export interface RoadSpot {
 }
 
 export const newRoadSpot = (): RoadSpot => ({ x: 0, z: 0, h: 0, alongM: 0, junctionM: Infinity });
+
+// a way out of the piece you're on with less than this left of it is no way out: you're on its end node, where the
+// pieces out of that node, tied as near, are the ways on
+const ON_NODE_M = 0.01;
 
 // a node where at least this many roads meet is a junction; two is just a bend in one road
 const JUNCTION_ROADS = 3;
@@ -43,8 +47,9 @@ const junctionsAlong: number[] = [];
  * spot every `stepM` into `out` (from `stepM` on), growing it if it is short. At a junction it goes straight on: the way
  * out closest to the way it came, never back. It keeps to one-way roads, so against one it finds nothing, and it stops at
  * a dead end or where it would come back to a node it passed. Returns how many spots it wrote; 0 when no road runs your
- * way (you cross it, or the graph is empty). `nearestOnGraph` looks at every road piece, so call it now and then, not
- * every frame.
+ * way (you cross it, or the graph is empty), or when the nearest road is more than `maxOffM` from you (across a field).
+ * At a node, at a junction or a bend, it picks the first piece out by your heading among every piece that meets there.
+ * It looks at every road piece, so call it now and then, not every frame.
  */
 export function roadAhead(
   g: RoadGraph,
@@ -55,33 +60,43 @@ export function roadAhead(
   maxM: number,
   stepM: number,
   out: RoadSpot[],
+  maxOffM = Infinity,
 ): number {
-  const near = nearestOnGraph(g, [x, z]);
-  if (!near || stepM <= 0) return 0;
-  // the end of the nearest piece your way, if the road runs that way
+  if (stepM <= 0) return 0;
+  // of the nearest pieces (several when you're on a node), the end of the one most your way, if the road runs that way
   let from = -1,
     to = -1,
-    best = 0;
-  for (const [a, b] of [
-    [near.a, near.b],
-    [near.b, near.a],
-  ] as const) {
-    if (!g.adj[a].some(e => e.to === b)) continue;
-    const dx = g.pos[b][0] - g.pos[a][0],
-      dz = g.pos[b][1] - g.pos[a][1],
-      dot = (dx * dirX + dz * dirZ) / (Math.hypot(dx, dz) || 1);
-    if (dot > best) {
-      best = dot;
-      from = a;
-      to = b;
+    best = 0,
+    px = 0,
+    pz = 0;
+  for (const { a: pa, b: pb, t } of nearPieces(g, [x, z])) {
+    const [ax, az] = g.pos[pa],
+      [bx, bz] = g.pos[pb],
+      nx = ax + (bx - ax) * t,
+      nz = az + (bz - az) * t;
+    if (Math.hypot(nx - x, nz - z) > maxOffM) return 0;
+    for (const [a, b] of [
+      [pa, pb],
+      [pb, pa],
+    ] as const) {
+      if (!g.adj[a].some(e => e.to === b)) continue;
+      if (Math.hypot(g.pos[b][0] - nx, g.pos[b][1] - nz) < ON_NODE_M) continue;
+      const dx = g.pos[b][0] - g.pos[a][0],
+        dz = g.pos[b][1] - g.pos[a][1],
+        dot = (dx * dirX + dz * dirZ) / (Math.hypot(dx, dz) || 1);
+      if (dot > best) {
+        best = dot;
+        from = a;
+        to = b;
+        px = nx;
+        pz = nz;
+      }
     }
   }
   if (to < 0) return 0;
   const roads = roadsAt(g);
   junctionsAlong.length = 0;
-  let px = near.x,
-    pz = near.z,
-    along = 0,
+  let along = 0,
     next = stepM, // alongM of the next spot to write
     n = 0;
   const seen = new Set<number>([from]);

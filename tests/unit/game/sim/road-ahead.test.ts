@@ -100,6 +100,27 @@ describe('roadAhead', () => {
     expect(s.at(-1)!.alongM).toBeLessThan(400);
   });
 
+  it('at a junction, takes the road out of it that runs your way', () => {
+    // standing on the cross at (100, 0): north is up the north–south road, not along the east–west one
+    const north = walk(CROSS, 100, 0, 0, -1, 80, 25);
+    expect(north.map(p => [p.x, p.z])).toEqual([
+      [100, -25],
+      [100, -50],
+      [100, -75],
+    ]);
+    // north-north-east still goes north, not east to the bend
+    const nne = walk(CROSS, 100, 0, Math.sin(0.4), -Math.cos(0.4), 80, 25);
+    expect(nne.every(p => p.x === 100 && p.z < 0)).toBe(true);
+    expect(nne).toHaveLength(3);
+  });
+
+  it('finds nothing when the nearest road is further off than it may be', () => {
+    expect(walk(CROSS, -50, 0, 1, 0)).not.toHaveLength(0);
+    const out: RoadSpot[] = [];
+    expect(roadAhead(CROSS, -50, 0, 1, 0, 300, 25, out, 15)).toBe(0);
+    expect(roadAhead(CROSS, -10, 0, 1, 0, 300, 25, out, 15)).not.toBe(0);
+  });
+
   it('reuses the spots it is given and grows the list only when it must', () => {
     const out = [newRoadSpot(), newRoadSpot()],
       first = out[0];
