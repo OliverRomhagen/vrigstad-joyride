@@ -13,6 +13,7 @@ import { believableTime, type RecordsStore } from './records-store';
 import { recordIdOf } from './ring-run';
 import { KIOSK_ROUND } from './sim/delivery';
 import { type ModeSetup, SetupEmphasis, SetupFieldKind, type SetupOption, type SetupValues } from './sim/mode-setup';
+import type { Rideable } from './sim/riding';
 import { TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
 import { ToyKind } from './sim/toy-kinds';
 import { buildToy, DEFAULT_BUILDS, type NamedBuild, type ToyBuild, ToyMotion, VARIANT_BUILDS } from './sim/toy-parts';
@@ -80,7 +81,7 @@ export interface RcPlayDeps {
   rc: Pick<RcLab, 'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown'>;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
-  game: { readonly started: boolean; readonly inCar: boolean };
+  game: { readonly started: boolean; readonly ride: Rideable | null };
   /** stands you at (x, z) facing h, the camera behind you, off any roof */
   standAt(x: number, z: number, h: number): void;
   /** opens the setup screen on `setup` with `values`: false when another screen is open */
@@ -124,7 +125,7 @@ export class RcPlay {
           return 'Remote put down.';
         }
         if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
-        if (g.game.inCar) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
+        if (g.game.ride) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
         if (word === RC_SETUP) {
           if (!g.openSetup(this.setup(), this.values))
             return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');

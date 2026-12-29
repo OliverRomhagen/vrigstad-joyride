@@ -14,10 +14,10 @@ export interface WorldState {
 
 /** One player's own state: a second player is a second one of these (#723). Their wanted level is their `Wanted` (police.ts). */
 export interface PlayerGameState {
-  inCar: boolean;
+  inCar: boolean; // in a car, for car-only code; whether you are on foot is `!ride`, which a horse (#97) sets too
   onRoof: boolean; // on foot up on a roof at least OUT_OF_REACH_M high, or in the air off one until you land (#1526): E reaches nothing below, and the police wait under you
   pcar: Car | null; // the car you drive, while inCar
-  ride: Rideable | null; // what you ride (sim/riding.ts), null on foot. In a car it is pcar, set and cleared with it; car-only code reads pcar
+  ride: Rideable | null; // what you ride (sim/riding.ts), null on foot: code every kind shares reads it (on foot or not, where you are). In a car it is pcar, set and cleared with it; car-only code reads pcar
   lastCar: Car | null; // the car you last got out of: kept where it stands, however far you go (#70)
   jumpQ: boolean; // set by a fresh Space / Jump press on foot, used up by the next frame: a held key (braking, then getting out) never jumps, a tap between frames isn't lost
   stolen: number; // cars stolen, each counted the first time you take it
@@ -27,7 +27,7 @@ export interface PlayerGameState {
   inventory: Inventory; // what you own and hold: cat treats and weapons (src/game/sim/inventory.ts); never replaced, as the weapons keep it
 }
 
-/** The single-player game: the world and its one player in one flat object, so modules keep reading `game.inCar`. Take a `Pick` of it, as they do. */
+/** The single-player game: the world and its one player in one flat object, so modules keep reading `game.ride`. Take a `Pick` of it, as they do. */
 export type GameState = WorldState & PlayerGameState;
 
 /** s a title card holds you still; a card with more to read stays on screen after, without the tint and its title. */

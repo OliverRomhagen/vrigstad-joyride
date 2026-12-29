@@ -53,7 +53,7 @@ const buildNote = (label: string, coarse: boolean) =>
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
-  game: Pick<GameState, 'inCar' | 'pcar'>;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'ride'>;
   places: { readonly inside: Place | null };
   wanted: { readonly stars: number; readonly hideLeft: number };
   interactions: { readonly top: Offer | null }; // what E would do here: the prompt draws it
@@ -161,7 +161,7 @@ export class ActionPrompt {
     }
     pr.hidden = !o || !!o.quiet;
     if (o && !o.quiet) this.show(pr, this.html(o));
-    const toy = game.inCar ? null : (this.g.remote?.plate ?? null);
+    const toy = game.ride ? null : (this.g.remote?.plate ?? null);
     const bl = game.inCar ? 'Brake' : toy ? toy.brake : 'Jump';
     if ($('p-brake').textContent !== bl) $('p-brake').textContent = bl;
     $('speed').hidden = !game.inCar && !toy;

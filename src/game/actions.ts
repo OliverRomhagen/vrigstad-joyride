@@ -128,7 +128,7 @@ export class Actions {
     const { game } = g;
     // up on a roof, nothing below is in reach (#1526); knocked flat, nothing is
     this.interactions = new Interactions({
-      canReach: () => game.started && !(game.onRoof && !game.inCar) && !g.knockedDown,
+      canReach: () => game.started && !(game.onRoof && !game.ride) && !g.knockedDown,
     });
     const offers = actionOffers(g, {
       // the same checks, with the same names, as enter's
@@ -138,7 +138,7 @@ export class Actions {
           : (notPlaying(game) ??
             (g.knockedDown
               ? refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.')
-              : where.reaches && game.onRoof && !game.inCar
+              : where.reaches && game.onRoof && !game.ride
                 ? refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.')
                 : !where.inMenu && g.menuOpen()
                   ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
@@ -244,7 +244,7 @@ export class Actions {
     if (places.inside) return refuse(ACTION_REFUSAL.INDOORS, 'You are inside a house.');
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
     if (this.g.knockedDown) return refuse(ACTION_REFUSAL.KNOCKED_DOWN, 'Get up first.');
-    if (game.onRoof && !game.inCar) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
+    if (game.onRoof && !game.ride) return refuse(ACTION_REFUSAL.ON_ROOF, 'Get down from the roof first.');
     if (game.inCar)
       return refuse(ACTION_REFUSAL.ALREADY_DRIVING, 'You are already in the ' + carName(game.pcar!) + '.');
     const c = this.nearestCar();

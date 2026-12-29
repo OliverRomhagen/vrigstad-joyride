@@ -325,7 +325,7 @@ describe('built-in macros', () => {
       drawHealth: () => {},
       knockdown: { t: Infinity, slideX: 0, slideZ: 0 },
       fireAtYou: () => {},
-      game: { started: true, titleCardT: 0, inCar: false },
+      game: { started: true, titleCardT: 0, ride: null },
       cars: [],
       removeCar: () => {},
       spawnTraffic: () => {},
@@ -382,7 +382,7 @@ describe('built-in macros', () => {
       openRename: () => {},
       esc: t => t,
       caller: { x: 0, z: 0 },
-      inCar: false,
+      riding: false,
       showHeart: () => {},
     }).registerCommands(commands);
     registerBuilderCommands(commands, {

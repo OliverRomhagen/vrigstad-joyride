@@ -372,7 +372,7 @@ export interface ArenaDeps {
     addBlock(b: { x: number; y: number; z: number; hx: number; hy: number; hz: number; yaw: number }): number;
     removeBlock(handle: number): void;
   } | null;
-  game: Pick<GameState, 'started' | 'titleCardT' | 'inCar'>;
+  game: Pick<GameState, 'started' | 'titleCardT' | 'ride'>;
   /** your health, which the Halmgubbars' hits take, and its hearts drawn again after the arena changes it */
   health: { hp: number };
   drawHealth(): void;
@@ -1071,7 +1071,7 @@ export class Arena {
    * that loses it. True when the arena has taken it, so the village's Däckad! (actions.ts) doesn't move you away.
    */
   downYou(): boolean {
-    if (!this.isOn || (this.g.game.inCar && this.youDownS <= 0)) return false; // in a car, the village's Däckad! as ever
+    if (!this.isOn || (this.g.game.ride && this.youDownS <= 0)) return false; // riding, the village's Däckad! as ever
     if (this.youDownS > 0) return true;
     this.youDownS = YOU_DOWN_S;
     knockDown(this.g.knockdown, this.g.player, 0, 0);
@@ -1645,7 +1645,7 @@ export class Arena {
       this.youDownS <= 0 &&
       this.holdFireS <= 0 &&
       !isDown(this.g.knockdown) &&
-      !this.g.game.inCar &&
+      !this.g.game.ride &&
       (this.round === null || this.round === ChallengeState.RUNNING)
     );
   }

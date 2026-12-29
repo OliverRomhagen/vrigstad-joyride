@@ -16,6 +16,7 @@ import {
   stowForCar,
   take,
 } from '#game/sim/inventory';
+import { ridden } from '../ridden';
 
 // a small world of items: a tool for the hands, a tool for the pocket, a counted item with a limit and one without
 function world() {
@@ -206,9 +207,9 @@ describe('holding and stowing', () => {
 
 describe('the hold, stow and give commands', () => {
   // you, on foot with empty pockets; `drawn` lists the item the HUD was told changed, each time it was
-  function rig(inCar = false) {
+  function rig(riding = false) {
     const { items, inv } = world();
-    const who = { inCar, inventory: inv },
+    const who = { ride: riding ? ridden() : null, inventory: inv },
       commands = new Commands();
     const drawn: string[] = [];
     registerInventoryCommands(commands, items, who, id => void drawn.push(id));
@@ -256,7 +257,7 @@ describe('the hold, stow and give commands', () => {
     c.run('give key');
     expect(c.run('hold key')).toMatchObject({ ok: false, code: 'not-holdable' });
     c.run('give shovel');
-    c.who.inCar = true;
+    c.who.ride = ridden();
     expect(c.run('hold shovel')).toMatchObject({ ok: false, code: 'in-car' });
     expect(c.run('hold shovel')).toMatchObject({ code: INVENTORY_REFUSAL.IN_CAR });
     expect(c.inv.held).toBeNull();
@@ -266,7 +267,7 @@ describe('the hold, stow and give commands', () => {
     const c = rig();
     c.items.register({ id: 'pistol', name: 'Pistol', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
     c.run('give pistol');
-    c.who.inCar = true;
+    c.who.ride = ridden();
     expect(c.run('hold pistol')).toMatchObject({ ok: true });
     expect(c.inv.held).toBe('pistol');
   });
@@ -280,7 +281,7 @@ describe('the hold, stow and give commands', () => {
   it('hold and stow are for players, give only for dev mode', () => {
     const { items, inv } = world();
     const commands = new Commands({ allowed: access => access === 'player' });
-    registerInventoryCommands(commands, items, { inCar: false, inventory: inv }, () => {});
+    registerInventoryCommands(commands, items, { ride: null, inventory: inv }, () => {});
     expect(commands.execute('give shovel', 'test')).toMatchObject({ ok: false, code: 'not-allowed' });
     expect(commands.execute('stow', 'test')).toMatchObject({ ok: false, code: 'nothing-held' });
   });

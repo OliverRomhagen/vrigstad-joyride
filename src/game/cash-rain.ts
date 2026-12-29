@@ -11,7 +11,7 @@ export const GAWK_LINES = ['”Va i hela friden!”', '”Ä du inte klok, männ
 
 /** What the rain reads from the rest of the game. The getters are read when used, so they follow the game. */
 export interface CashRainDeps {
-  game: Pick<GameState, 'started' | 'titleCardT' | 'inCar' | 'pcar'>;
+  game: Pick<GameState, 'started' | 'titleCardT' | 'ride'>;
   player: PointXZ;
   wallet: Wallet;
   readonly lyingLow: boolean; // inside a safehouse
@@ -41,7 +41,7 @@ export class CashRain {
       g.toast('”Låta dä regna? Mä ' + fmtKr(g.wallet.kr) + '? Nä.”', 2.5);
       return;
     }
-    const you = game.inCar && game.pcar ? game.pcar : g.player;
+    const you = game.ride ?? g.player;
     g.dropNotes(you);
     const seen = g.stare(you, SEEN_M, GAWK_S);
     g.toast(g.pickLine(RAIN_LINES), 2.5);

@@ -17,6 +17,7 @@ import { ToyKind } from '#game/sim/toy-kinds';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
+import { ridden } from './ridden';
 import { throwWorld } from './throw-world';
 
 // A parked car 2 m east of (0, 0), facing north; only the fields E reads and writes.
@@ -172,9 +173,9 @@ function actions(
     caught: () => void calls.push('caught'),
     pickup: o.pickup
       ? {
-          // as the real one, which offers nothing in a car (main.ts nearPickup)
+          // as the real one, which offers nothing while you ride (main.ts nearPickup)
           get offer() {
-            return game.inCar ? null : { label: 'Take the shovel', run: 'pick-up' };
+            return game.ride ? null : { label: 'Take the shovel', run: 'pick-up' };
           },
           press: () => {
             calls.push('pickup');
@@ -534,11 +535,11 @@ describe('which car lastCar keeps', () => {
       other = parked(),
       t = actions({ cars: [left, other] });
     t.game.lastCar = left;
-    t.game.pcar = other;
+    t.game.pcar = t.game.ride = other;
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBe(left);
-    t.game.pcar = left;
+    t.game.pcar = t.game.ride = left;
     t.game.inCar = true;
     t.a.respawn();
     expect(t.game.lastCar).toBeNull();
@@ -888,6 +889,7 @@ describe('what E does, as commands typed or run by a script', () => {
     expect(t.calls).toEqual(['put down']);
     t.game.onRoof = false;
     t.game.inCar = true;
+    t.game.ride = ridden();
     expect(t.commands.execute('remote', 'test')).toMatchObject({ ok: false, code: ACTION_REFUSAL.ALREADY_DRIVING });
     expect(t.calls).toEqual(['put down']);
   });
