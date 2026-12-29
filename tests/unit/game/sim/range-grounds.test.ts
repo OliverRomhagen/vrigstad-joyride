@@ -232,6 +232,20 @@ describe("the range's grounds", () => {
     expect(shot(p.doorHeightM - 0.3)).toBe(false);
   });
 
+  it('stand the shooting bench in the physics world where the game has it, up to its top', () => {
+    const p = PAVILION,
+      blocks = rangeBlocks(flat),
+      benchDownM = p.downM + p.depthM / 2 - p.benchInM,
+      // from out in front of the open side, in under the roof, across the bench's middle
+      across = (y: number) => {
+        const a = rangeAt(p.acrossM, p.downM + p.depthM / 2 + 1),
+          b = rangeAt(p.acrossM, benchDownM - p.benchDepthM);
+        return blocks.some(box => segmentHitsBox([a.x, y, a.z], [b.x, y, b.z], box));
+      };
+    expect(across(p.benchTopM / 2)).toBe(true); // a car's bumper meets it, as drive() meets its outline
+    expect(across(p.benchTopM + 0.2)).toBe(false); // a shot over the guns on it passes
+  });
+
   it('keep the moose screens clear of the moose, wherever it runs or turns', () => {
     const m = MOVERS.RUNNING_MOOSE,
       reach = Math.max(MOOSE.frontM, MOOSE.backM); // as it turns, its muzzle sweeps this far round its middle

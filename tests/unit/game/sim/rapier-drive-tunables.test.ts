@@ -18,7 +18,7 @@ describe('rapier drive tunables', () => {
     expect(keys).toContain('physics.drive.tyre.assist');
     expect(keys).toContain('physics.drive.overspeed-brake');
     expect(keys).toContain('physics.drive.drift-rear-grip');
-    expect(keys.length).toBe(31);
+    expect(keys.length).toBe(39);
     for (const k of [
       'crash-dv',
       'flick-yaw',
@@ -38,7 +38,7 @@ describe('rapier drive tunables', () => {
     expect(t.get('physics.drive.tyre.mu')).toBe(CAR_TYRE.mu);
   });
 
-  it("keeps the lab car's drift yaw apart from drive()'s, which every player drives on", () => {
+  it("keeps the player's car's drift yaw apart from drive()'s, which traffic, the police and the bikes drive on", () => {
     const t = new Tunables();
     registerRapierDriveTunables(t);
     expect(DRIVING.DRIFT_YAW).toBe(1.7);
