@@ -17,6 +17,7 @@ export const PanelId = {
   LOOK: 'look',
   INVENTORY: 'inventory',
   MODE_SETUP: 'mode-setup',
+  NOTE: 'note',
   TUNE: 'tune',
   MINIMAP_LAYERS: 'minimap-layers',
 } as const;
