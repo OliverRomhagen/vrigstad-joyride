@@ -187,10 +187,10 @@ export const FENCE_RUNS: BoundaryRun[] = FENCE.map((p, i) => ({
   twoRail: true,
 }));
 
-/** The picnic tables (seen, two in the photo): their middles and their long sides' turn. */
+/** The picnic tables (seen, two in the photo): their middles. Their long sides follow the shed's frame, which draws them. */
 export const PICNIC_TABLES = [
-  { x: -581.8, z: -910.15, angle: 1.11 },
-  { x: -590.75, z: -892, angle: 0.79 },
+  { x: -581.8, z: -910.15 },
+  { x: -590.75, z: -892 },
 ];
 
 /** The litter bin (a guess: the photo can't show one): at the end of the table nearer the water, on the way to the sand. */
