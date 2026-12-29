@@ -2,6 +2,7 @@
 // The settings in the menu's Settings tab (#78, #1471): a sub-tab per group, each with its icon, so many more settings
 // fit without one long list. The page mounts it with the settings store, which it puts in context for the controls
 // below (./context.ts); a setting the game reads only at load offers a reload once it's changed.
+import Accessibility from '@lucide/svelte/icons/accessibility';
 import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
 import Monitor from '@lucide/svelte/icons/monitor';
 import RotateCw from '@lucide/svelte/icons/rotate-cw';
@@ -23,6 +24,7 @@ const GROUP_ICONS = {
   [SETTING_GROUPS.GRAPHICS.id]: Monitor,
   [SETTING_GROUPS.SOUND.id]: Volume2,
   [SETTING_GROUPS.TIME.id]: SunMoon,
+  [SETTING_GROUPS.ACCESSIBILITY.id]: Accessibility,
 } satisfies Record<SettingGroupId, Component>;
 
 // the settings never change while the page runs, so this is plain data, not state; a group with none yet isn't shown
