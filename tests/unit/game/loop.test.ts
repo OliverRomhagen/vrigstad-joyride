@@ -329,6 +329,19 @@ describe('GameLoop', () => {
       expect(loop.climbing).toBeNull();
     });
 
+    it('keeps you out of reach after letting go high up, until you land', () => {
+      const { loop, game, player, step } = climbing();
+      for (let i = 0; i < 120 && loop.climbing?.t !== 2.6 && player.y < 2.55; i++) step(STEP_S, 0, 1);
+      expect(player.y).toBeGreaterThan(2.5); // OUT_OF_REACH_M
+      game.jumpQ = true;
+      step(STEP_S, 0, 0);
+      expect(loop.climbing).toBeNull();
+      expect(player.y).toBeGreaterThan(player.floor); // in the air
+      expect(game.onRoof).toBe(true);
+      for (let i = 0; i < 120 && player.y > 0; i++) step(STEP_S, 0, 0);
+      expect(game.onRoof).toBe(false);
+    });
+
     it('lets go when you are knocked down, moved off it, or get into a car', () => {
       const knocked = climbing();
       for (let i = 0; i < 30; i++) knocked.step(STEP_S, 0, 1);

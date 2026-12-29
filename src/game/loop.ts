@@ -712,7 +712,7 @@ export class GameLoop {
     this.hold.car = this.stood = this.left = null;
     this.wetNow = false;
     this.steady = !Number.isNaN(this.worldYBefore);
-    game.onRoof = player.floor >= OUT_OF_REACH_M; // high on it, out of reach as on a roof
+    game.onRoof = player.y >= OUT_OF_REACH_M; // high on it, out of reach as on a roof; let go there, until you land
     return true;
   }
 
