@@ -53,8 +53,9 @@ export class CarHeadlight {
     const fx = Math.sin(h),
       fz = -Math.cos(h);
     const { x, y, z } = car.mesh.position;
-    const front = car.T.lengthM / 2;
-    this.light.position.set(x + fx * front, y + LAMP_Y_M, z + fz * front);
+    // a single lamp sits on the body's own end, and lower (as its glow does, car-glow.ts)
+    const front = car.T.lengthM / 2 + (car.T.oneLampY ? (car.T.bodyAheadM ?? 0) : 0);
+    this.light.position.set(x + fx * front, y + (car.T.oneLampY ?? LAMP_Y_M), z + fz * front);
     this.light.target.position.set(x + fx * AIM_AHEAD_M, y - AIM_DOWN_M, z + fz * AIM_AHEAD_M);
   }
 }

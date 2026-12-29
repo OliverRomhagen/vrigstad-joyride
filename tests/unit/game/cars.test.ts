@@ -1451,3 +1451,19 @@ describe('the flat command', () => {
     expect(onFoot.run('flat front-left')).toBe('Get in a car first.');
   });
 });
+
+describe('the cargo moped', () => {
+  it('reaches 30 km/h, never drifts, turns tight at walking pace and brakes to a stop', () => {
+    const { cars } = fleet({ r: [MAIN_ROAD] });
+    const c = car('flakmoped', 0, 300, 0, CarMode.PLAYER);
+    driveFor(cars, c, 20, 1, 0, false, true);
+    expect(c.v * 3.6).toBeGreaterThan(28);
+    expect(c.v * 3.6).toBeLessThanOrEqual(30.1);
+    driveFor(cars, c, 0.5, 1, 1, true, true); // brake and full lock at speed: a car would start a drift
+    expect(c.drift).toBe(0);
+    driveFor(cars, c, 10, 0, 0, true, true);
+    expect(c.v).toBeCloseTo(0, 1);
+    driveFor(cars, c, 1, 1, 1, false, true);
+    expect(c.yr).toBeGreaterThan(0.6); // rad/s: a few metres of turning circle at walking pace
+  });
+});

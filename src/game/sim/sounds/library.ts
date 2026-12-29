@@ -159,6 +159,21 @@ const TRAKTOR: EngineVoice = {
 // the motocross bike, a 250 cc two-stroke: buzzy, revving high (#299). Its first guess, as it came in, not yet heard
 // against its real engine as the cars above were
 const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 };
+// the cargo moped's 50 cc Sachs, a two-stroke single: a slow putt at idle, uneven, and a thin rasp through its short
+// pipe. One cylinder, so no cylinder differs from another. A first guess, not yet heard against a real one
+const FLAKMOPED: EngineVoice = {
+  pipeS: 0.0045,
+  blockHz: 420,
+  raspHz: 1300,
+  idleHz: 24,
+  topHz: 100,
+  roughness: 0.3,
+  brightHz: 1700,
+  boom: 0.6,
+  pistons: 0,
+  sharpness: 16,
+  rasp: 0.5,
+};
 // a radio-controlled toy's electric motor (#703, lab rc): a smooth whine an octave and more above any engine, with no
 // exhaust to boom and no pistons to beat, and the gears' faint high chatter under load (the clatter) and a breath of
 // rasp from the brushes (#2004). Not a beep: no pure tone, the bangs' harmonics sweep through the bands as it revs.
@@ -381,6 +396,7 @@ export const SOUND = {
   ENGINE_IMPALA: 'engine-impala',
   ENGINE_MICRA: 'engine-micra',
   ENGINE_CROSSER: 'engine-crosser',
+  ENGINE_FLAKMOPED: 'engine-flakmoped',
   /** the RC car's electric motor (lab rc) */
   ENGINE_RC: 'engine-rc',
   /** the RC plane's propeller, and the air it rushes through (toys.ts) */
@@ -398,6 +414,7 @@ export const SOUND = {
   OTHER_ENGINE_XC70: 'other-engine-xc70',
   OTHER_ENGINE_IMPALA: 'other-engine-impala',
   OTHER_ENGINE_MICRA: 'other-engine-micra',
+  OTHER_ENGINE_FLAKMOPED: 'other-engine-flakmoped',
   /** the squeal of the tyres of the car you drive */
   TYRES: 'tyres',
   /** the squeal of another car's tyres */
@@ -519,6 +536,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
+  [SOUND.ENGINE_FLAKMOPED]: engine(FLAKMOPED),
   // the RC toys (lab rc), heard from the camera that follows them, as your own car is: quiet, and gone soon past that
   [SOUND.ENGINE_RC]: toy(engine(RC), { gainDb: -24, referenceM: 2, maxM: 50 }),
   [SOUND.PROP_RC]: toy(engine(PROP_RC), { gainDb: -21, referenceM: 3, maxM: 120 }),
@@ -533,6 +551,7 @@ export const SOUNDS = {
   [SOUND.OTHER_ENGINE_IMPALA]: fromAnotherCar(engine({ ...IMPALA, passing: true })),
   [SOUND.OTHER_ENGINE_MICRA]: fromAnotherCar(engine({ ...MICRA, passing: true })),
   [SOUND.OTHER_ENGINE_EPA]: fromAnotherCar(engine({ ...EPA, passing: true })),
+  [SOUND.OTHER_ENGINE_FLAKMOPED]: fromAnotherCar(engine({ ...FLAKMOPED, passing: true })),
   [SOUND.OTHER_ENGINE_TRAKTOR]: fromAnotherCar(engine({ ...TRAKTOR, passing: true })),
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   [SOUND.TYRES]: tyres,
@@ -637,6 +656,7 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
   crosser: SOUND.ENGINE_CROSSER,
+  flakmoped: SOUND.ENGINE_FLAKMOPED,
   rc: SOUND.ENGINE_RC,
 };
 
@@ -651,6 +671,7 @@ export const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
   'duett-epa': SOUND.ENGINE_EPA,
   jd6820: SOUND.ENGINE_TRAKTOR,
   'husqvarna-250cr': SOUND.ENGINE_CROSSER,
+  'mcb-1189': SOUND.ENGINE_FLAKMOPED,
 };
 
 /** The engine a car plays: its model's, or its type's when it has no model. */
@@ -666,6 +687,7 @@ const HORN_BY_CAR: Readonly<Record<CarType, SoundId | null>> = {
   traktor: SOUND.HORN_TRAKTOR,
   polis: SOUND.HORN_XC70,
   crosser: null,
+  flakmoped: null,
   rc: null,
 };
 
@@ -716,6 +738,7 @@ const OTHER_ENGINE: Readonly<Partial<Record<SoundId, SoundId>>> = {
   [SOUND.ENGINE_IMPALA]: SOUND.OTHER_ENGINE_IMPALA,
   [SOUND.ENGINE_MICRA]: SOUND.OTHER_ENGINE_MICRA,
   [SOUND.ENGINE_EPA]: SOUND.OTHER_ENGINE_EPA,
+  [SOUND.ENGINE_FLAKMOPED]: SOUND.OTHER_ENGINE_FLAKMOPED,
   [SOUND.ENGINE_TRAKTOR]: SOUND.OTHER_ENGINE_TRAKTOR,
 };
 
