@@ -1,6 +1,7 @@
 // The churchyard round the church: its stone wall with the gates, its graves and the big trees along the wall. OSM has
 // only the paths, which the wall and the graves' quarters are drawn from. Pure: no three.js.
 // src/game/render/churchyard.ts draws it.
+import type { StandingSolid } from './buildings';
 import { LandUse, type WorldData } from './data';
 import { pointInPolygon, segmentDistance } from './polygon';
 import { hashInts } from './random';
@@ -76,22 +77,41 @@ export function layoutGraves(): Grave[] {
   return graves;
 }
 
-/** What stops you in the churchyard, as outlines for BuildingIndex.addSolid: the wall and the gravestones. */
-export function churchyardSolids(graves: readonly Grave[]): number[][] {
-  const solids: number[][] = [];
+/** Whether a grave's stone is a low, wide one, from its `roll`: its height here and its shape in render/churchyard.ts agree on it. */
+export function isLowStone(roll: number): boolean {
+  return roll < 0.28;
+}
+
+/** Whether a grave's stone is a tall, narrow one, from its `roll`, as isLowStone is. */
+export function isTallStone(roll: number): boolean {
+  return roll > 0.94;
+}
+
+/** How tall a gravestone stands over the ground (m), from its grave's `roll`: mostly 0.8 to 1.15, a low one 0.5 to 0.65, a tall one 1.5 to 2. */
+export function gravestoneHeightM(roll: number): number {
+  const part = (roll * 1000) % 1; // the third of the roll's digits, which render/churchyard.ts takes nothing else from
+  return isLowStone(roll) ? 0.5 + part * 0.15 : isTallStone(roll) ? 1.5 + part * 0.5 : 0.8 + part * 0.35;
+}
+
+/** What stops you in the churchyard: the wall and the gravestones. */
+export function churchyardSolids(graves: readonly Grave[]): StandingSolid[] {
+  const solids: StandingSolid[] = [];
   for (const p of YARD_WALLS)
     for (let i = 2; i < p.length; i += 2) {
       const [ax, az, bx, bz] = p.slice(i - 2, i + 2),
         k = YARD_WALL.thickM / 2 / Math.hypot(bx - ax, bz - az),
         nx = -(bz - az) * k,
         nz = (bx - ax) * k;
-      solids.push([ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz]);
+      solids.push({
+        p: [ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz],
+        heightM: YARD_WALL.heightM,
+      });
     }
   const c = Math.cos(ROW_ANGLE),
     s = Math.sin(ROW_ANGLE);
-  for (const { x, z } of graves)
-    solids.push(
-      [
+  for (const { x, z, roll } of graves)
+    solids.push({
+      p: [
         [-1, -1],
         [1, -1],
         [1, 1],
@@ -101,7 +121,8 @@ export function churchyardSolids(graves: readonly Grave[]): number[][] {
           v = b * STONE_HALF.v;
         return [x + u * c - v * s, z + u * s + v * c];
       }),
-    );
+      heightM: gravestoneHeightM(roll),
+    });
   return solids;
 }
 

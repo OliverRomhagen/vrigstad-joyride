@@ -86,7 +86,7 @@ describe('the landmarks on the map', () => {
   });
 
   it('are stopped at: no wall drawn outside what you walk into', () => {
-    const outlines = [...world.b.map(b => b.p), ...landmarkSolids()],
+    const outlines = [...world.b.map(b => b.p), ...landmarkSolids().map(s => s.p)],
       // these are drawn to their outlines, inside the box that their roof goes by
       cut: LandmarkMass[] = [TORGET_8.masses.corner, SCHOOL.masses.entrance, SCHOOL.masses.hall];
     for (const [i, l] of byBuilding)
@@ -132,7 +132,7 @@ describe("Tallåsen's entrance", () => {
         const at = landmarkPoint(CLUB_DECK, u, v);
         expect(beam - heightfield.heightAt(at.x, at.z)).toBeGreaterThan(3);
       }
-    const inGate = landmarkSolids().filter(p => {
+    const inGate = landmarkSolids().filter(({ p }) => {
       const { x, z } = landmarkPoint(CLUB_DECK, (u0 + u1) / 2, (CLUB_BOOTH.v0 + CLUB_BOOTH.v1) / 2);
       return p.some((_, i) => i % 2 === 0 && Math.hypot(p[i] - x, p[i + 1] - z) < 1.75);
     });
@@ -146,7 +146,7 @@ describe("the clubhouse's deck", () => {
     roofs = new Roofs(world, heightfield, buildings),
     stepAt = landmarkSteps(heightfield);
   for (const [i, l] of landmarksByBuilding(world.b)) roofs.setHeight(i, landmarkRoofAt(l, heightfield));
-  for (const p of landmarkSolids()) buildings.addSolid(p);
+  for (const { p } of landmarkSolids()) buildings.addSolid(p);
 
   it('is reached by its stairs, and its railing and the house keep you on it', () => {
     const o = landmarkPoint(CLUB_DECK, -CLUB_STAIRS.runM - 0.8, CLUB_STAIRS.s),
@@ -229,7 +229,7 @@ describe('landmarkLamps', () => {
 
 describe('what stands beside the landmarks', () => {
   const graves = layoutGraves(),
-    solids = [...landmarkSolids(), ...churchyardSolids(graves)];
+    solids = [...landmarkSolids(), ...churchyardSolids(graves)].map(s => s.p);
 
   it('keeps off the roads', () => {
     const onRoads: string[] = []; // one expect() at the end: one for each corner and piece of road takes half a minute
@@ -313,6 +313,6 @@ describe("Slättsjön's shed (#2602)", () => {
 
   it('stops you at the picnic tables and the bin on the meadow, which it draws', () => {
     const solids = landmarkSolids();
-    for (const { x, z } of [...PICNIC_TABLES, BIN]) expect(solids.some(p => pointInPolygon(p, x, z))).toBe(true);
+    for (const { x, z } of [...PICNIC_TABLES, BIN]) expect(solids.some(({ p }) => pointInPolygon(p, x, z))).toBe(true);
   });
 });

@@ -27,7 +27,7 @@ const SHORE_TIP = [
  */
 export const BEACH_LABEL = { t: 'Slättsjöbadet', x: -585, z: -922, k: LabelKind.QUIET };
 
-/** Where `go slattsjon` puts you: on the sand by the water, facing the lake (h as the player's heading: 0 north, clockwise). */
+/** Where `go slattsjobadet` puts you: on the sand by the water, facing the lake (h as the player's heading: 0 north, clockwise). */
 export const BEACH_SPOT = { x: -579.4, z: -926.5, h: 0.553 };
 
 /**
@@ -105,13 +105,14 @@ export const DIVING_JETTY = {
 } satisfies Deck;
 
 /**
- * The diving jetty's steel bathing ladders and its lifebuoy on a white pole, on its right edge seen from land (-u): the
- * issue's. Where along it is a guess: a ladder off the head's far end and one off the stem's right side, the lifebuoy
- * halfway out. Ladders as (u, v) on an edge and (du, dv) the way out over the water.
+ * The diving jetty's steel bathing ladders and its lifebuoy on a white pole on its right edge seen from land (-u): the
+ * issue's. A ladder off the head's far end (a guess), and one off the stem's left edge shortly before the head, as a
+ * photo from the owner shows it (how far out is a guess); the lifebuoy halfway out (a guess). Ladders as (u, v) on an
+ * edge and (du, dv) the way out over the water.
  */
 export const DIVING_JETTY_LADDERS = [
   { u: 3.5, v: 42.1, du: 0, dv: 1 },
-  { u: -1.05, v: 30, du: -1, dv: 0 },
+  { u: 1.05, v: 34.5, du: 1, dv: 0 },
 ];
 export const DIVING_JETTY_LIFEBUOY = { u: -0.9, v: 22 };
 

@@ -46,6 +46,8 @@ export interface MarkMeshesDeps {
   /** the marks there from the start; `add` and `remove` bring others and take them away */
   marks: readonly Mark[];
   groundAt(x: number, z: number): number; // what is walked on, roads included, which the rings lie on
+  /** how far a floor stands above the ground at (x, z), such as the range pavilion's boards (m): a ring whose middle is on one lies on it where it reaches */
+  floorAt?(x: number, z: number): number;
   paintMat: THREE.Material; // vertex colours, toon-shaded and inked like every prop
   /** one geometry from [geometry, sRGB colour] parts, painted for paintMat (render/models.ts) */
   mergeGeo(parts: [THREE.BufferGeometry, string][]): THREE.BufferGeometry;
@@ -55,6 +57,8 @@ export interface MarkMeshesDeps {
   viewer(): { readonly x: number; readonly z: number };
   /** true when the player asked for less motion: then nothing turns, bobs or pulses */
   calm(): boolean;
+  /** whether a mark shows now, by its id: a gateway's goes while its host is away (Galne Gunnar at night). Every one does, without it */
+  shown?(id: string): boolean;
 }
 
 interface Drawn {
@@ -96,8 +100,11 @@ export class MarkMeshes {
       lift = mark.purpose === MarkPurpose.CARS ? MARK_RING_HIGH_LIFT_M : undefined,
       ringMat = markRingMaterial(colour, restOpacity, gateway ? this.dashes : null),
       fillMat = markRingMaterial(colour, 0),
-      ring = groundRing(mark.x, mark.z, mark.radiusM, ringMat, g.groundAt, lift),
-      fill = groundDisc(mark.x, mark.z, mark.radiusM, fillMat, g.groundAt, lift),
+      { floorAt } = g,
+      // on a floor, the ring lies on it and down to the ground past it; off one, it stays on the ground, under one it reaches
+      lieAt = floorAt?.(mark.x, mark.z) ? (x: number, z: number) => g.groundAt(x, z) + floorAt(x, z) : g.groundAt,
+      ring = groundRing(mark.x, mark.z, mark.radiusM, ringMat, lieAt, lift),
+      fill = groundDisc(mark.x, mark.z, mark.radiusM, fillMat, lieAt, lift),
       geo = this.icons[mark.purpose],
       icon = geo ? new THREE.Mesh(geo, g.paintMat) : null,
       iconY = ring.position.y + ICON_UP_M;
@@ -140,7 +147,7 @@ export class MarkMeshes {
       d.pulseT = Math.max(0, d.pulseT - dt);
       // the ring: faint far off, gone past RING_SHOW_M, brighter as it lights
       const far = Math.hypot(d.mark.x - you.x, d.mark.z - you.z),
-        near = Math.min(1, Math.max(0, (RING_SHOW_M - far) / RING_FADE_M));
+        near = g.shown?.(d.mark.id) === false ? 0 : Math.min(1, Math.max(0, (RING_SHOW_M - far) / RING_FADE_M));
       d.ring.visible = near > 0;
       d.ringMat.opacity = near * (d.restOpacity + (LIT_RING_OPACITY - d.restOpacity) * d.litT);
       const s = 1 + PULSE_GROW * Math.sin((Math.PI * d.pulseT) / PULSE_S); // 0 when no pulse runs

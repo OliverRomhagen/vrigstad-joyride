@@ -48,6 +48,7 @@
     "@fontsource/arimo": "5.3.1",
     "@fontsource/barlow": "5.3.0",
     "@fontsource/caprasimo": "5.3.1",
+    "@fontsource/caveat": "6.0.0",
     "@fontsource/lobster": "5.3.1",
     "@lucide/svelte": "1.79.0",
     "svelte": "5.59.1",

@@ -7,9 +7,10 @@ import '../fonts/families';
 import { BuildingIndex } from '#world/buildings';
 import { withBuildingEdits } from '#world/edits';
 import { DEPA_GRAVEL } from '#world/hagabanan-layout';
-import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
+import { LabelKind, ROAD_WIDTH_M as ROAD_W } from '#world/data';
 import { BridgeIndex } from '#world/bridges';
 import { Decks } from '#world/decks';
+import { DivingTower } from '#world/diving-tower';
 import { Heightfield } from '#world/heightfield';
 import { BuildingShellsByMaterial } from '#world/mesh/building-shells';
 import { TerrainMesh } from '#world/mesh/terrain';
@@ -21,6 +22,7 @@ import { makeRnd } from '#world/random';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
 import { deckMeshes, SLATTSJON_JETTIES } from '#world/mesh/deck-mesh';
+import { divingTowerMesh } from '#world/mesh/diving-tower-mesh';
 import { withForecourts, withShopsCut } from '#world/petrol-stations';
 import { RoadNetwork } from '#world/roads';
 import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
@@ -293,6 +295,7 @@ const bridges = new BridgeMesh(bridgeIndex, { materials: { body: bridgeMat, rail
 scene.add(...bridges.meshes);
 // Slättsjön's jetties (#2602), the game's meshes, on the lake as the map draws it: its level doubled with the relief
 scene.add(...deckMeshes(SLATTSJON_JETTIES, new Decks([BATHING_JETTY, DIVING_JETTY], (x, z) => waterBodies.levelAt(x, z) * EX), hAt));
+scene.add(divingTowerMesh(new DivingTower((x, z) => waterBodies.levelAt(x, z) * EX, hAt).level));   // the diving tower on its jetty (#2603)
 
 // ---- buildings ----
 // one mesh per material, so a theme change only recolours them
@@ -349,9 +352,9 @@ if (hasFocus) {   // a gold post with a ball on top, sunk a little into it
 // ---- place-name labels ----
 const labelBox = document.getElementById('labels');
 const labels = D.labels.map(l => { const el = document.createElement('div');
-  el.className = 'lbl ' + l.k; el.textContent = l.t; if (l.k !== 'w') el.appendChild(document.createElement('i'));
+  el.className = 'lbl ' + l.k; el.textContent = l.t; if (l.k !== LabelKind.WATER) el.appendChild(document.createElement('i'));
   labelBox.appendChild(el);
-  return { el, k: l.k, v: new THREE.Vector3(l.x, hAt(l.x, l.z) + (l.k === 'w' ? 1 : 26), l.z) }; });
+  return { el, k: l.k, v: new THREE.Vector3(l.x, hAt(l.x, l.z) + (l.k === LabelKind.WATER ? 1 : 26), l.z) }; });
 const tmp = new THREE.Vector3();
 function placeLabels() {
   const w = canvas.clientWidth, h = canvas.clientHeight, taken = [];
@@ -361,10 +364,10 @@ function placeLabels() {
     l.el.hidden = !ok;
     if (ok) { const x = (tmp.x + 1) / 2 * w, y = (1 - tmp.y) / 2 * h;
       if (!l.w) l.w = l.el.offsetWidth || 90;
-      const bx = [x - l.w / 2 - 4, y - (l.k === 'w' ? 12 : 36), x + l.w / 2 + 4, y + (l.k === 'w' ? 12 : 0)];
+      const bx = [x - l.w / 2 - 4, y - (l.k === LabelKind.WATER ? 12 : 36), x + l.w / 2 + 4, y + (l.k === LabelKind.WATER ? 12 : 0)];
       if (taken.some(t => bx[0] < t[2] && bx[2] > t[0] && bx[1] < t[3] && bx[3] > t[1])) { l.el.hidden = true; continue; }
       taken.push(bx);
-      l.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,' + (l.k === 'w' ? '-50%' : '-100%') + ')'; }
+      l.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,' + (l.k === LabelKind.WATER ? '-50%' : '-100%') + ')'; }
   }
 }
 
