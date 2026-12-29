@@ -196,8 +196,10 @@ export class GilletHost {
         break;
     }
     // held up too long, by a car parked on his way or someone at his door: put where the trip ends. Not while you're
-    // near, on foot or in the car that may be what holds him up: he would jump in plain view, so he waits on instead
-    if (fromYou < UNSEEN_M) this.blockedS = 0;
+    // near, on foot or in the car that may be what holds him up, nor near where the trip ends: he would vanish or appear
+    // in plain view, so he waits on instead
+    const end = g.isOpen ? POST : GILLET_DOORWAY.out;
+    if (Math.min(fromYou, Math.hypot(g.you.x - end.x, g.you.z - end.z)) < UNSEEN_M) this.blockedS = 0;
     else if (this.blockedS > BLOCKED_S) this.settle(true);
   }
 

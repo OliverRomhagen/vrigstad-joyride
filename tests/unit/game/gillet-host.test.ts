@@ -212,6 +212,20 @@ describe('Galne Gunnar going home', () => {
     expect(o.indoors).toBe(0);
   });
 
+  it('is not put at his post, held in the cottage doorway, while you are in sight of the post', () => {
+    const { g, run, o } = gunnar({ isOpen: false, you: { ...FAR_OFF } });
+    run(60, () => o.indoors >= 1);
+    g.cars = [car(DOOR)];
+    // 26 m past his post, seen from the cottage door: further than 40 m from him, nearer than 40 m to the post
+    const d = apart(POST, DOOR);
+    g.you = { x: POST.x + ((POST.x - DOOR.x) / d) * 26, z: POST.z + ((POST.z - DOOR.z) / d) * 26 };
+    expect(apart(g.you, o)).toBeGreaterThan(40);
+    expect(apart(g.you, POST)).toBeLessThan(40);
+    g.isOpen = true;
+    expect(run(40, () => o.mode === Mode.POST)).toBe(false);
+    expect(o.mode).toBe(Mode.INSIDE);
+  });
+
   it('waits on, never jumping, while you sit nearby in the car that holds him up', () => {
     const { g, run, o } = gunnar();
     const blocker = car(rangeAt(-21.4, -9), 0.3);
