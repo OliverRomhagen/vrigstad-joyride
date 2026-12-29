@@ -27,8 +27,11 @@ import { SUSPENSION_OPTIONS } from '#game/sim/parts/suspension';
 import { specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, type WorldBounds } from '#world/data';
+import { type Deck, Decks } from '#world/decks';
 import { Heightfield } from '#world/heightfield';
+import { landmarkPoint } from '#world/landmarks';
 import { Roofs } from '#world/roofs';
+import { BATHING_JETTY, DIVING_JETTY } from '#world/slattsjon';
 import { makeWorld, square } from '../world/fixture';
 
 const you = (x = 0, z = 0): PlayerState => ({ x, z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 });
@@ -163,6 +166,45 @@ describe('player', () => {
     const p = you();
     stepOut(p, car(10, 10, CarMode.PLAYER, 0), wall(10.6), x => x < 9);
     expect(p.x).toBeCloseTo(8);
+  });
+
+  describe('by Slättsjön’s jetties', () => {
+    const decks = new Decks([BATHING_JETTY, DIVING_JETTY], () => 0);
+    const inWater = (x: number, z: number) => !decks.onDeck(x, z);
+    const jetties = {
+      onDeck: (x: number, z: number) => decks.onDeck(x, z),
+      offDeck: (o: { x: number; z: number }, x0: number, z0: number, above: number) =>
+        decks.keepOff(o, x0, z0, (decks.deckAt(x0, z0) ?? -1.2) + above),
+    };
+    // a car at (u, v) in the jetty's frame, facing out along it or back towards the shore
+    const carAt = (jetty: Deck, u: number, v: number, out: boolean) => {
+      const at = landmarkPoint(jetty, u, v),
+        on = landmarkPoint(jetty, u, v + (out ? 1 : -1));
+      const h = Math.atan2(on.x - at.x, at.z - on.z);
+      return { ...car(at.x, at.z, CarMode.PLAYER, h), T: { lengthM: 4.8, widthM: 1.7 } };
+    };
+
+    it('steps out along the deck from a car on either stem, clear of its body', () => {
+      for (const [jetty, u, v] of [
+        [BATHING_JETTY, 0.175, 6],
+        [DIVING_JETTY, 0, 25],
+      ] as const)
+        for (const out of [true, false]) {
+          const p = you(),
+            c = carAt(jetty, u, v, out);
+          stepOut(p, c, open, inWater, jetties);
+          expect(decks.onDeck(p.x, p.z)).toBe(true);
+          expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeCloseTo(2.8);
+        }
+    });
+
+    it('never steps up onto the planks from a car in the lake beside them', () => {
+      for (const out of [true, false]) {
+        const p = you();
+        stepOut(p, carAt(DIVING_JETTY, -2.1, 25, out), open, inWater, jetties);
+        expect(decks.onDeck(p.x, p.z)).toBe(false);
+      }
+    });
   });
 
   it('walks at 4.6 m/s the way the camera faces, runs at 8 and wades at 1.6', () => {
