@@ -216,7 +216,7 @@ const carRoot = new THREE.Group();
 carRoot.userData[INK_FLAG] = true;
 scene.add(carRoot);
 // what the effects need from the model: the rear axle, the track and the exhaust, in the car's own frame (-z forward)
-const rig = { rearZ: 1.25, trackX: 0.72, tail: new THREE.Vector3(0.38, 0.3, 2.35) };
+const rig = { rearZ: 1.25, trackX: 0.72, backZ: 2.3, tail: new THREE.Vector3(0.38, 0.3, 2.35) };
 const carReady = (async () => {
   const def = vehicleDefinition('volvo240'),
     paint = VEHICLE_SPECS[def.archetype].cols[0];
@@ -237,6 +237,7 @@ const carReady = (async () => {
     rig.rearZ = rl.position.z;
     rig.trackX = Math.abs(rl.position.x);
   }
+  rig.backZ = box.max.z;
   rig.tail.set(rig.trackX * 0.5, 0.3, box.max.z + 0.05);
   profiles.volvo.wz[1] = rig.rearZ;
 })();
@@ -585,11 +586,17 @@ function updateCel(dt, tier) {
     st.g.visible = v.cel && drifting;
     _w.set((w ? 1 : -1) * rig.trackX, 0.12, rig.rearZ + 0.5).applyMatrix4(carRoot.matrixWorld);
     if (st.g.visible) {
-      st.g.position.copy(_w);
+      // behind the bumper, in line with the wheel: by the tyre it stood inside the rear overhang, and only its tips
+      // poked out through the bodywork
+      st.g.position.set((w ? 1 : -1) * rig.trackX, 0, rig.backZ + 0.15).applyMatrix4(carRoot.matrixWorld);
       st.g.quaternion.copy(camera.quaternion);
       const s = Math.floor(timeS / STEP_S) * 31 + w * 7;
       st.g.rotateZ((s % 5) * 0.31);
-      st.g.scale.setScalar((0.24 + tier * 0.09) * (0.75 + ((s * 13) % 10) / 20));
+      const size = (0.12 + tier * 0.04) * (0.75 + ((s * 13) % 10) / 20);
+      st.g.scale.setScalar(size);
+      // lifted by its own size, ink and all (1.3 of it), so its lowest point sits on the road at any turn of the star:
+      // at the wheel's height it was half under the asphalt
+      st.g.position.y = 0.02 + size * 1.3;
       st.body.material.color.copy(SPARK_COLS[tier]);
     }
     for (let i = 0; i < n; i++) {
