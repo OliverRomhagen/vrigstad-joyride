@@ -44,10 +44,29 @@ export function neverCulled<T extends THREE.Object3D>(o: T): T {
 /** The glow's opacity: `day` in daylight, `night` in the dark, between them as it gets dark (dark: 0 to 1). */
 export const glowOpacity = (dark: number, day: number, night: number) => day + (night - day) * dark;
 
+const _eye = new THREE.Vector3();
+
 /**
- * The faked glow's two materials: a soft halo, added onto everything in front of it as a bloom's light would be (tested
- * against depth, the ground cut it off in a hard line), and a pool of light laid on the road. Both untone-mapped, as the
- * lamps' glow is (car-glow.ts).
+ * Draws a halo a radius nearer the camera than where it is placed, so the car body or the road it glows from doesn't cut
+ * it off in a hard line, while a wall or a car truly in front still hides it. Set from its position each time, not moved
+ * from where it was drawn, so a second draw in a frame (the toon style's, with no world update between) lands the same.
+ * The halo is a child of the scene, so its position is where it is in the world.
+ */
+export function nearerEye(halo: THREE.Sprite, camera: THREE.Camera) {
+  const { position: p } = halo,
+    e = halo.matrixWorld.elements;
+  _eye
+    .setFromMatrixPosition(camera.matrixWorld)
+    .sub(p)
+    .setLength(halo.scale.x / 2); // the halo's 1 m quad, scaled
+  e[12] = p.x + _eye.x;
+  e[13] = p.y + _eye.y;
+  e[14] = p.z + _eye.z;
+}
+
+/**
+ * The faked glow's two materials: a soft halo, tested against depth but drawn a radius nearer the camera (nearerEye),
+ * and a pool of light laid on the road. Both untone-mapped, as the lamps' glow is (car-glow.ts).
  */
 export class GlowLook {
   private readonly texture: THREE.CanvasTexture;
@@ -58,19 +77,20 @@ export class GlowLook {
   }
 
   halo(color: THREE.Color) {
-    return neverCulled(
+    const halo = neverCulled(
       new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: this.texture,
           color,
           transparent: true,
           depthWrite: false,
-          depthTest: false,
           blending: THREE.AdditiveBlending,
           toneMapped: false,
         }),
       ),
     );
+    halo.onBeforeRender = (_renderer, _scene, camera) => nearerEye(halo, camera);
+    return halo;
   }
 
   pool(color: THREE.Color) {

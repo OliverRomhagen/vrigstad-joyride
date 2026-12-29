@@ -91,7 +91,11 @@ export class DriftSparks {
   private readonly rnd = makeRnd(9191); // own stream: the sparks roll every frame
   private readonly blades: THREE.InstancedMesh;
   private readonly bladeHulls: THREE.InstancedMesh;
-  private readonly bladeMat = new THREE.MeshBasicMaterial({ color: SPARK_COLS[0].clone() });
+  private readonly bladeMat = new THREE.MeshBasicMaterial({
+    color: SPARK_COLS[0].clone(),
+    toneMapped: false,
+    fog: false,
+  });
   private readonly flashes: THREE.Sprite[];
   private readonly cores: THREE.Sprite[];
   private readonly flying: THREE.InstancedMesh;
@@ -108,7 +112,11 @@ export class DriftSparks {
     this.blades = new THREE.InstancedMesh(blade, this.bladeMat, BLADES * 2);
     this.bladeHulls = new THREE.InstancedMesh(blade, inkHull(), BLADES * 2);
     const diamond = new THREE.OctahedronGeometry(1, 0);
-    this.flying = new THREE.InstancedMesh(diamond, new THREE.MeshBasicMaterial(), SPARKS_MAX);
+    this.flying = new THREE.InstancedMesh(
+      diamond,
+      new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }),
+      SPARKS_MAX,
+    );
     this.flyingHulls = new THREE.InstancedMesh(diamond, inkHull(), SPARKS_MAX);
     this.flying.setColorAt(0, SPARK_COLS[0]); // made now: made later, it changes the shader the renderer built
     for (const m of [this.bladeHulls, this.blades, this.flyingHulls, this.flying]) {
@@ -240,7 +248,7 @@ export class DriftSparks {
     }
     for (const s of [...this.flashes, ...this.cores, ...this.halos]) {
       s.position.copy(WARM_AT);
-      s.material.opacity = 0; // the halos aren't tested against depth: clear, so not seen through the ground
+      s.material.opacity = 0; // clear: drawn nearer the camera (nearerEye), a halo could reach out of the ground
       s.visible = true;
     }
     for (const pool of this.pools) {

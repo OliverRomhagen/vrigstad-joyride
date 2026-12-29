@@ -66,11 +66,14 @@ const HALO_M = 1.4,
   POOL_M = 3.6,
   POOL_OPACITY = [0.15, 0.8];
 
+/** The userData key of a tongue's own seed, which each mesh sets and the material reads (bentTongue). */
+const FIRE_SEED = 'fireSeed';
+
 /** A tongue, bent on twos: more towards its tip (z, 0 at the root to 1), each the way its own seed sends it. */
 function bentTongue(time: N): N {
   const along = clamp(positionLocal.z, 0, 1),
     t = floor(time.div(STEP_S)).mul(STEP_S),
-    seed: N = userData('fireSeed', 'float'), // each tongue's own, from its mesh
+    seed: N = userData(FIRE_SEED, 'float'), // each tongue's own, from its mesh
     sway = along.mul(along);
   return positionLocal.add(
     vec3(
@@ -163,7 +166,7 @@ export class DriftFlame {
       holder.rotation.set(pitch, yaw, 0);
       for (const material of [rim, body]) {
         const m = neverCulled(new THREE.Mesh(tongue, material));
-        m.userData.fireSeed = i * 1.7; // read by the material (bentTongue), so the three share it
+        m.userData[FIRE_SEED] = i * 1.7; // read by the material (bentTongue), so the three share it
         holder.add(m);
       }
       this.flame.add(holder);
@@ -172,7 +175,11 @@ export class DriftFlame {
     this.flame.visible = false;
     scene.add(this.flame);
     const ball = new THREE.IcosahedronGeometry(1, 0);
-    this.balls = new THREE.InstancedMesh(ball, new THREE.MeshBasicMaterial(), BALLS_MAX);
+    this.balls = new THREE.InstancedMesh(
+      ball,
+      new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }),
+      BALLS_MAX,
+    );
     this.ballHulls = new THREE.InstancedMesh(ball, inkHull(), BALLS_MAX);
     this.balls.setColorAt(0, CORE); // made now: made later, it changes the shader the renderer built
     for (const m of [this.ballHulls, this.balls]) {
@@ -297,7 +304,7 @@ export class DriftFlame {
       o.position.copy(WARM_AT);
       o.visible = true;
     }
-    this.halo.material.opacity = this.ring.material.opacity = 0; // tested against no depth, or additive: clear
+    this.halo.material.opacity = this.ring.material.opacity = 0; // clear: drawn nearer the camera (nearerEye), the halo could reach out of the ground, and the ring is additive
   }
 
   // ages the fireballs: they slow, rise a little, swell, step from fire to smoke and shrink away

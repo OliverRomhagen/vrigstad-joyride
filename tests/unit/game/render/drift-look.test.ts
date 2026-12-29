@@ -1,6 +1,7 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ballColour } from '#game/render/drift-flame';
-import { glowOpacity, STEP_S, stepNoise } from '#game/render/drift-look';
+import { glowOpacity, nearerEye, STEP_S, stepNoise } from '#game/render/drift-look';
 
 describe('stepNoise', () => {
   it('gives the same number for the same step and part, so a shape holds for its whole step', () => {
@@ -47,5 +48,23 @@ describe('ballColour', () => {
     expect(hex(0.4)).not.toBe(hex(0.2)); // red
     expect(hex(0.9)).not.toBe(hex(0.4)); // smoke
     expect(hex(0.5)).toBe(hex(0.99)); // smoke to the end
+  });
+});
+
+describe('nearerEye', () => {
+  it('draws a halo its radius nearer the camera, the same however often it is drawn', () => {
+    const halo = new THREE.Sprite(),
+      camera = new THREE.PerspectiveCamera();
+    halo.position.set(1, 0.5, 2);
+    halo.scale.setScalar(1.4);
+    halo.updateMatrixWorld();
+    camera.position.set(1, 0.5, 12);
+    camera.updateMatrixWorld();
+    nearerEye(halo, camera);
+    nearerEye(halo, camera); // the toon style's second draw, with no world update between
+    const drawn = new THREE.Vector3().setFromMatrixPosition(halo.matrixWorld);
+    expect(drawn.x).toBeCloseTo(1);
+    expect(drawn.y).toBeCloseTo(0.5);
+    expect(drawn.z).toBeCloseTo(2.7); // 0.7 m, its radius, towards the camera
   });
 });
