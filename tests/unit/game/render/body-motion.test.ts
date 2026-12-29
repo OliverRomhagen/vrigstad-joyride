@@ -115,7 +115,8 @@ describe('BodyMotion', () => {
     const buzzing = node.position.y;
     hidden = true;
     motion.update(car, dt);
-    expect(buzzing).not.toBeCloseTo(node.position.y, 4);
+    expect(buzzing).not.toBeCloseTo(0, 4);
+    expect(node.position.y).toBeCloseTo(0, 6);
   });
   it('draws no sway on a car that sways with a physics body, as the Rapier car does, but still its hop', () => {
     const { car, node } = setup(),
