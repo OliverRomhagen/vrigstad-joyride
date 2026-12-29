@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { CallerSide, callerSide, placeRing, type RingBand, type RingSpot, ringBand } from '#game/witness-hud';
 
 const spot = (): RingSpot => ({ x: 0, y: 0, pinned: false, angleDeg: 0 });
-// a phone held upright, 390 × 844: the band is x 24 … 366, y about 219 … 624
-const phone = (): RingBand => ringBand(390, 844, true, { left: 0, right: 0, top: 0, bottom: 0 });
+// a phone held upright, 390 × 844, whose HUD pads 16 px a side, its minimap 108 px wide: the band is x 24 … 366,
+// y about 219 … 594
+const edges = { padLeft: 16, padRight: 16, minimapRight: 124 };
+const phone = (): RingBand => ringBand(390, 844, true, edges, { left: 0, right: 0, top: 0, bottom: 0 });
 
 describe('which way a caller is from you', () => {
   // the view faces north, −z
@@ -29,7 +31,7 @@ describe('where a caller’s ring goes', () => {
     const s = placeRing(3, 0, 0.5, 390, 844, phone(), spot());
     expect(s.pinned).toBe(true);
     expect(s.x).toBeCloseTo(366);
-    expect(s.angleDeg).toBeCloseTo(0, -1);
+    expect(Math.abs(s.angleDeg)).toBeLessThanOrEqual(3); // the band's middle is a little above the view's
   });
 
   it('kept below the minimap and the stars for someone on screen high up', () => {
@@ -38,14 +40,34 @@ describe('where a caller’s ring goes', () => {
     expect(s.y).toBeCloseTo(844 * 0.26);
   });
 
-  it('low on the view for someone straight behind you, over the touch controls', () => {
+  it('low on the view for someone straight behind you, clear of the E prompt and the touch controls', () => {
     const band = phone(),
-      s = placeRing(0.05, -0.02, 1.2, 390, 844, band, spot());
+      s = placeRing(0, 0, 1.2, 390, 844, band, spot());
     expect(s.pinned).toBe(true);
     expect(s.x).toBeCloseTo(195);
     expect(s.y).toBeCloseTo(band.bottom);
-    expect(s.y).toBeLessThanOrEqual(844 - 220);
+    expect(s.y).toBeLessThanOrEqual(844 - 250);
     expect(s.angleDeg).toBe(90);
+  });
+
+  it('moves smoothly round to the bottom as someone behind you passes the middle, without a jump', () => {
+    const band = phone(),
+      a = placeRing(0.14, 0, 1.2, 390, 844, band, spot()),
+      b = placeRing(0.16, 0, 1.2, 390, 844, band, spot());
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(10);
+  });
+
+  it('on a phone on its side, starts right of the minimap and keeps a band to pin in', () => {
+    const band = ringBand(
+      844,
+      390,
+      true,
+      { padLeft: 47, padRight: 47, minimapRight: 195 },
+      { left: 0, right: 0, top: 0, bottom: 0 },
+    );
+    expect(band.left).toBe(207);
+    expect(band.right).toBe(844 - 47 - 8);
+    expect(band.bottom - band.top).toBeGreaterThan(100);
   });
 
   it('on the left for someone behind and to your left, though the projection comes out mirrored', () => {

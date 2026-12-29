@@ -14,16 +14,26 @@ const RINGS_MAX = 2;
 const RING_ABOVE_M = 2.3;
 /** the fill moves in steps of this share, so the DOM is written only when a step is crossed */
 const FILL_STEP = 0.04;
-/** a pinned ring stays this far in from the view's sides (px) … */
-const BAND_SIDE_PX = 24;
-/** … below this share of its height, under the minimap and the stars … */
+/** a pinned ring stays this far inside the HUD's own padding, which takes a notch in (px) … */
+const BAND_SIDE_PX = 8;
+/** … below this share of the view's height, under the minimap and the stars … */
 const BAND_TOP_SHARE = 0.26;
-/** … and this far up from its bottom (px): over the joystick, the pad and the E prompt on a touch screen, over the
- * prompt and the speed on a desktop */
-const BAND_BOTTOM_TOUCH_PX = 220;
+/** … and this far up from its bottom (px): over the E prompt, the joystick and the pad on a touch screen (the prompt
+ * reaches about 238 px up), over the prompt and the speed on a desktop … */
+const BAND_BOTTOM_TOUCH_PX = 250;
 const BAND_BOTTOM_PX = 90;
-/** a caller behind you this near the middle of the view, mirrored, is pinned straight down: behind reads as low */
-const BEHIND_MIDDLE_NDC = 0.15;
+/** … but never more than this share of the height, so a phone on its side keeps a band */
+const BAND_BOTTOM_MAX_SHARE = 0.45;
+/** a band shorter than this (px), a phone on its side, would pass the minimap: it starts right of it instead */
+const BAND_SHORT_PX = 160;
+/** a ring stays this far right of the minimap's edge, where it has to (px) */
+const MINIMAP_GAP_PX = 12;
+/** a caller behind you is pinned this much (of half the view) lower than straight across: behind reads as low, and
+ * one straight behind comes down to the bottom smoothly rather than jumping there */
+const BEHIND_DOWN_SHARE = 0.3;
+/** a call that begins this soon (s) after one was said is said with it, once the time is up: a crowd that saw one
+ * theft starts calling in one step, and every line would cut off the one before */
+const SAY_GAP_S = 3;
 
 // Lucide's phone (ISC), inline
 const PHONE =
@@ -54,12 +64,24 @@ export interface RingBand {
   bottom: number;
 }
 
-/** The view's band for a stage `w` × `h` (px), on a touch screen or not. */
-export function ringBand(w: number, h: number, touch: boolean, out: RingBand): RingBand {
-  out.left = BAND_SIDE_PX;
-  out.right = Math.max(out.left, w - BAND_SIDE_PX);
+/** What the HUD takes at the view's sides (px): its padding, a notch included, and how far right the minimap reaches. */
+export interface HudEdges {
+  padLeft: number;
+  padRight: number;
+  minimapRight: number;
+}
+
+/** The view's band for a stage `w` × `h` (px), on a touch screen or not, clear of the HUD's `edges`. */
+export function ringBand(w: number, h: number, touch: boolean, edges: Readonly<HudEdges>, out: RingBand): RingBand {
+  out.left = edges.padLeft + BAND_SIDE_PX;
+  out.right = Math.max(out.left, w - edges.padRight - BAND_SIDE_PX);
   out.top = h * BAND_TOP_SHARE;
-  out.bottom = Math.max(out.top, h - (touch ? BAND_BOTTOM_TOUCH_PX : BAND_BOTTOM_PX));
+  out.bottom = Math.max(
+    out.top,
+    h - Math.min(touch ? BAND_BOTTOM_TOUCH_PX : BAND_BOTTOM_PX, h * BAND_BOTTOM_MAX_SHARE),
+  );
+  if (out.bottom - out.top < BAND_SHORT_PX)
+    out.left = Math.min(out.right, Math.max(out.left, edges.minimapRight + MINIMAP_GAP_PX));
   return out;
 }
 
@@ -76,7 +98,7 @@ export interface RingSpot {
  * Where the ring of a caller projected to (`nx`, `ny`, `nz`) in normalised device coordinates goes, on a `w` × `h`
  * stage: over their head while that is inside `band`; else pinned where the line from the band's middle towards them
  * meets its edge, so it slides out to the edge as they leave the view rather than jumping. Behind the camera (`nz` over
- * 1) the projection comes out mirrored, so it is turned back, and a caller straight behind is pinned at the bottom.
+ * 1) the projection comes out mirrored, so it is turned back, and lowered: a caller straight behind is pinned at the bottom.
  */
 export function placeRing(nx: number, ny: number, nz: number, w: number, h: number, band: RingBand, out: RingSpot) {
   const behind = nz > 1,
@@ -93,9 +115,8 @@ export function placeRing(nx: number, ny: number, nz: number, w: number, h: numb
   let dx = sx - ox,
     dy = sy - oy;
   if (behind) {
-    const middle = Math.abs(nx) < BEHIND_MIDDLE_NDC && Math.abs(ny) < BEHIND_MIDDLE_NDC;
-    dx = middle ? 0 : (-nx * w) / 2;
-    dy = middle ? 1 : (ny * h) / 2;
+    dx = (-nx * w) / 2;
+    dy = ((ny + BEHIND_DOWN_SHARE) * h) / 2;
   }
   const halfW = (band.right - band.left) / 2,
     halfH = (band.bottom - band.top) / 2,
@@ -110,6 +131,7 @@ export function placeRing(nx: number, ny: number, nz: number, w: number, h: numb
 const _at = new THREE.Vector3(),
   _facing = new THREE.Vector3(),
   _band: RingBand = { left: 0, right: 0, top: 0, bottom: 0 },
+  _edges: HudEdges = { padLeft: 0, padRight: 0, minimapRight: 0 },
   _spot: RingSpot = { x: 0, y: 0, pinned: false, angleDeg: 0 };
 
 export interface WitnessHudDeps {
@@ -129,6 +151,9 @@ export interface WitnessHudDeps {
 interface Ring {
   el: HTMLElement;
   shown: boolean;
+  /** where it was last put (px, whole): its transform is written only when that moves */
+  x: number;
+  y: number;
   pinned: boolean;
   angleDeg: number;
   fill: number;
@@ -140,8 +165,11 @@ export class WitnessHud {
   private readonly rings: Ring[] = [];
   private readonly callers: Npc[] = [];
   /** the stage's size (px), read when it resizes rather than every frame, which would force a layout */
-  private w: number;
-  private h: number;
+  private w = 0;
+  private h = 0;
+  /** when a call was last said (ms, the page's clock), and the calls begun since that wait to be said */
+  private saidAtMs = Number.NEGATIVE_INFINITY;
+  private unsaid = 0;
 
   constructor(g: WitnessHudDeps) {
     this.g = g;
@@ -155,26 +183,61 @@ export class WitnessHud {
       el.className = 'witness-ring';
       el.innerHTML = PHONE + '<span class="witness-pointer"></span>';
       this.layer.append(el);
-      this.rings.push({ el, shown: false, pinned: false, angleDeg: Number.NaN, fill: -1 });
+      this.rings.push({
+        el,
+        shown: false,
+        x: Number.NaN,
+        y: Number.NaN,
+        pinned: false,
+        angleDeg: Number.NaN,
+        fill: -1,
+      });
     }
-    this.w = g.stage.clientWidth;
-    this.h = g.stage.clientHeight;
+    this.measure();
     const win = doc.defaultView;
     if (win?.ResizeObserver) new win.ResizeObserver(this.measure).observe(g.stage);
     else win?.addEventListener('resize', this.measure);
   }
 
   private measure = () => {
-    this.w = this.g.stage.clientWidth;
-    this.h = this.g.stage.clientHeight;
+    const stage = this.g.stage;
+    this.w = stage.clientWidth;
+    this.h = stage.clientHeight;
+    // the HUD's padding takes the notch in (env(safe-area-inset-*)), which only CSS knows; the minimap shrinks on a
+    // narrow view. Read here, as the stage resizes, never in a frame
+    const ui = stage.querySelector<HTMLElement>('#ui'),
+      mini = stage.querySelector<HTMLElement>('#mini'),
+      style = ui && stage.ownerDocument.defaultView?.getComputedStyle(ui);
+    _edges.padLeft = style ? Number.parseFloat(style.paddingLeft) || 0 : 0;
+    _edges.padRight = style ? Number.parseFloat(style.paddingRight) || 0 : 0;
+    _edges.minimapRight = _edges.padLeft + (mini?.offsetWidth ?? 0);
   };
 
-  /** `n` began calling the police: a screen reader hears it, and which way they are from you as the view faces. */
+  /**
+   * `n` began calling the police: a screen reader hears it, and which way they are from you as the view faces. Within
+   * `SAY_GAP_S` of the last line, it waits, and is said with any others as one line once the time is up.
+   */
   calling(n: Npc) {
+    if (performance.now() - this.saidAtMs < SAY_GAP_S * 1000) {
+      this.unsaid++;
+      return;
+    }
     const you = this.g.you();
     this.g.camera.getWorldDirection(_facing);
     const side = callerSide(n.x - you.x, n.z - you.z, _facing.x, _facing.z);
+    this.saidAtMs = performance.now();
     this.g.say(`A witness is calling the police, ${side}. Reach them to stop the call.`);
+  }
+
+  /** The calls begun while the last line was said, said as one line once its time is up. */
+  private sayUnsaid() {
+    if (this.unsaid === 0 || performance.now() - this.saidAtMs < SAY_GAP_S * 1000) return;
+    const more = this.unsaid;
+    this.unsaid = 0;
+    this.saidAtMs = performance.now();
+    this.g.say(
+      more === 1 ? 'Another witness is calling the police.' : `${more} more witnesses are calling the police.`,
+    );
   }
 
   /** Once a frame, after the camera has moved. */
@@ -182,7 +245,8 @@ export class WitnessHud {
     const { camera, groundAt, witnesses } = this.g,
       you = this.g.you(),
       callers = witnesses.nearestCallers(you.x, you.z, RINGS_MAX, this.callers),
-      band = ringBand(this.w, this.h, this.g.touch, _band);
+      band = ringBand(this.w, this.h, this.g.touch, _edges, _band);
+    this.sayUnsaid();
     for (let i = 0; i < RINGS_MAX; i++) {
       const ring = this.rings[i]!,
         n = callers[i],
@@ -194,7 +258,13 @@ export class WitnessHud {
       if (!n?.witness) continue;
       _at.set(n.x, groundAt(n.x, n.z) + RING_ABOVE_M * n.scale, n.z).project(camera);
       const spot = placeRing(_at.x, _at.y, _at.z, this.w, this.h, band, _spot);
-      ring.el.style.transform = `translate(${spot.x}px, ${spot.y}px)`;
+      const x = Math.round(spot.x),
+        y = Math.round(spot.y);
+      if (x !== ring.x || y !== ring.y) {
+        ring.x = x;
+        ring.y = y;
+        ring.el.style.transform = `translate(${x}px, ${y}px)`;
+      }
       if (spot.pinned !== ring.pinned) {
         ring.pinned = spot.pinned;
         ring.el.classList.toggle('edge', spot.pinned);
