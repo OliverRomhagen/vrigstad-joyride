@@ -33,7 +33,8 @@ function lillebror(): THREE.Object3D {
   const body = lillebrorParts(true);
   // baked now, as the kiosk keeper's are: the toon style would otherwise bake them the first frame he shows, and
   // rebuild the shared paint's shaders then, mid-game when outlines are switched on later
-  for (const m of [body.body, body.legs[0], body.arms?.[0]]) if (m) bakeInkEdges(m.geometry, INK_CREASE_DEG);
+  for (const m of [body.body, body.legs[0], body.arms?.[0], body.forearms?.[0]])
+    if (m) bakeInkEdges(m.geometry, INK_CREASE_DEG);
   body.scale.setScalar(KID_SCALE);
   return body;
 }
