@@ -2,6 +2,8 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
+import { splitLines } from './commands';
+
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
   /** kebab-case, and not `add`, `list` or `remove` */
@@ -233,3 +235,22 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
 
 /** The names `?mode=` takes: the showcase macros. */
 export const MODES: readonly string[] = BUILT_IN_MACROS.filter(m => m.showcase).map(m => m.name);
+
+/** a console line that needs the RC toys' code, which every player downloads after the page (#703): `rc …`, `go rc` and `go ringbanan` */
+const TOYS_LINE = /^(?:rc|go\s+(?:rc|ringbanan))(?:\s|$)/i;
+const MACRO_LINE = /^macro\s+(\S+)/i;
+
+/**
+ * Whether a link's console lines (`macro <mode>` for `?mode=`, or `?cmd=`) need the RC toys' code, so they wait for its
+ * download and the rest run at once (main.ts, runLinkLines). A built-in macro's lines are looked into; a macro of the
+ * player's own, or a name that is none, might need them, so it counts as needing them.
+ */
+export function linesNeedToys(lines: string): boolean {
+  return splitLines(lines).some(line => {
+    if (TOYS_LINE.test(line)) return true;
+    const name = MACRO_LINE.exec(line)?.[1]?.toLowerCase();
+    if (!name) return false;
+    const macro = BUILT_IN_MACROS.find(m => m.name === name);
+    return !macro || linesNeedToys(macro.lines);
+  });
+}

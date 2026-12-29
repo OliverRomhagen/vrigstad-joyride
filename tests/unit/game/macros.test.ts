@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Arena } from '#game/arena';
 import { registerBuilderCommands } from '#game/builder';
-import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
+import { BUILT_IN_MACROS, linesNeedToys, MODES } from '#game/built-in-macros';
 import type { Cat } from '#game/cats';
 import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
@@ -276,6 +276,18 @@ describe('built-in macros', () => {
         'waypoint',
       ]),
     );
+  });
+
+  it("wait for the RC toys' download only when a link's lines need the toys", () => {
+    expect(linesNeedToys('macro rc-stand')).toBe(true); // ?mode=rc-stand: its own lines go to the stand
+    expect(linesNeedToys('time noon; go rc')).toBe(true);
+    expect(linesNeedToys('go ringbanan')).toBe(true);
+    expect(linesNeedToys('RC setup')).toBe(true);
+    expect(linesNeedToys('macro my-own')).toBe(true); // a macro of the player's own may need them
+    expect(linesNeedToys('macro hagabanan')).toBe(false);
+    expect(linesNeedToys('go torget; time night')).toBe(false);
+    expect(linesNeedToys('go rcx; car volvo240')).toBe(false);
+    expect(linesNeedToys('')).toBe(false);
   });
 
   it('leave a mode on the page it starts, and the browser as it was: no line of one reloads or saves', () => {

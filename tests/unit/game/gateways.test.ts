@@ -100,16 +100,36 @@ describe('a gateway without a lab', () => {
     expect(gateways.on).toBe('rc-stand');
   });
 
-  it("waits for the RC toys' code on E, then goes in by itself", () => {
+  it("waits for the RC toys' code on E, saying so, then goes in by itself", () => {
     let loaded = false;
-    const { gateways, ran } = setUp({ modeLoaded: () => loaded });
+    const { gateways, deps, ran } = setUp({ modeLoaded: () => loaded });
     expect(gateways.press()).toBe(true);
+    expect(deps.toast).toHaveBeenLastCalledWith('Lillebror is fetching his toys…', 2.5);
     gateways.update();
     expect(ran).toEqual([]); // not refused: waiting
+    gateways.press(); // a second E while it waits says so again, and goes in only once
+    expect(deps.toast).toHaveBeenCalledTimes(2);
     loaded = true;
     gateways.update();
     expect(ran).toEqual(['go rc', 'rc setup']);
     expect(gateways.on).toBe('rc-stand');
+  });
+
+  it("says the RC toys didn't load once their download failed, on E and while it waited", () => {
+    let failed = false;
+    const { gateways, deps, ran } = setUp({ modeLoaded: () => false, modeFailed: () => failed });
+    gateways.press();
+    failed = true;
+    gateways.update(); // failed while it waited: said once, and no longer waited for
+    expect(deps.toast).toHaveBeenLastCalledWith("Lillebror's toys didn't load. Reload the page to try again.", 4);
+    gateways.update();
+    expect(deps.toast).toHaveBeenCalledTimes(2);
+    gateways.press(); // E again: said at once, nothing waits
+    expect(deps.toast).toHaveBeenCalledTimes(3);
+    expect(deps.toast).toHaveBeenLastCalledWith("Lillebror's toys didn't load. Reload the page to try again.", 4);
+    gateways.update();
+    expect(ran).toEqual([]);
+    expect(gateways.on).toBeNull();
   });
 
   it('offers to leave at the gateway, and E there puts you back beside it', () => {

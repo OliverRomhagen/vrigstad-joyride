@@ -22,6 +22,9 @@ export const SEEN_KEY = 'gateway-labs-seen';
 const NOTICE = 'gateway';
 /** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
+/** how long the toast says a mode's code is still on its way, or failed (s) */
+const LOADING_TOAST_S = 2.5;
+const FAILED_TOAST_S = 4;
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
@@ -33,6 +36,8 @@ export interface GatewaysDeps {
   labOn(id: string): boolean;
   /** the code a gateway's mode needs has loaded and it can be set up (the RC toys and their challenges, the donut round) */
   modeLoaded(gateway: string): boolean;
+  /** the download of that code failed, so it never loads before a reload: E says so instead of waiting. None does, without it */
+  modeFailed?(gateway: string): boolean;
   /** ?lab=multiplayer: in a room, a lab gateway shows only to a player who has its lab on, until a room's labs are the host's (#2212) */
   readonly inRoom: boolean;
   commands: Pick<Commands, 'executeLines'>;
@@ -184,9 +189,12 @@ export class Gateways {
     // where it was asked for, or after a reload, where you start: the way in runs wherever that is
     this.pendingAt ??= { x: player.x, z: player.z };
     const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
-    if (!left && !this.g.modeLoaded(s.gateway.id)) return;
+    const loaded = !left && this.g.modeLoaded(s.gateway.id),
+      failed = !left && !loaded && this.failed(s);
+    if (!left && !loaded && !failed) return;
     this.pending = this.pendingAt = null;
     this.g.forgetPending();
+    if (failed) return this.sayFailed(s); // its download failed meanwhile: said once, and no longer waited for
     if (left) return; // walked off while the lab's code was on its way: not sent back to the gateway
     this.markSeen(lab);
     this.enter(s);
@@ -194,19 +202,21 @@ export class Gateways {
 
   private open(s: GatewaySite) {
     if (this.reloading) return this.sayReloading();
-    if (this.pending === s) return; // already on its way in, at the next update: no second notice over it
-    const { gateway } = s,
-      { lab } = gateway;
-    if (!lab) {
-      // its code may still be on its way: entered by the next update once it is in
-      if (!this.g.modeLoaded(gateway.id)) this.wait(s);
-      else this.enter(s);
+    if (this.pending === s) {
+      // already on its way in, at the next update: no second notice over it, only a word that it still loads
+      if (!this.g.modeLoaded(s.gateway.id)) this.sayLoading(s);
       return;
     }
-    if (this.g.labOn(lab) && this.seen().includes(lab)) {
-      // its code may still be on its way: entered by the next update once it is in, as after a reload
-      if (!this.g.modeLoaded(gateway.id)) this.wait(s);
-      else this.enter(s);
+    const { gateway } = s,
+      { lab } = gateway;
+    if (!lab || (this.g.labOn(lab) && this.seen().includes(lab))) {
+      // its code may still be on its way (as after a lab's reload): entered by the next update once it is in
+      if (this.g.modeLoaded(gateway.id)) this.enter(s);
+      else if (this.failed(s)) this.sayFailed(s);
+      else {
+        this.wait(s);
+        this.sayLoading(s);
+      }
       return;
     }
     const reloads = !this.g.labOn(lab);
@@ -241,6 +251,21 @@ export class Gateways {
   private wait(s: GatewaySite) {
     this.pending = s;
     this.pendingAt = { x: this.g.player.x, z: this.g.player.z };
+  }
+
+  private failed(s: GatewaySite) {
+    return this.g.modeFailed?.(s.gateway.id) ?? false;
+  }
+
+  private sayLoading(s: GatewaySite) {
+    this.g.toast(s.gateway.saysLoading ?? `Loading ${s.gateway.name}…`, LOADING_TOAST_S);
+  }
+
+  private sayFailed(s: GatewaySite) {
+    this.g.toast(
+      s.gateway.saysFailed ?? `${s.gateway.name} didn't load. Reload the page to try again.`,
+      FAILED_TOAST_S,
+    );
   }
 
   // nothing to press: Esc or E closes it, and E at the gateway brings it back rather than a second reload

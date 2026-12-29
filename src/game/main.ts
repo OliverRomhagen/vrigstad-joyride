@@ -365,7 +365,7 @@ import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
 import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setHour, setToUtc, skyAt, stepClock } from './day-cycle';
 import { DebugView, showsDebugView } from './debug-view';
-import { MODES } from './built-in-macros';
+import { linesNeedToys, MODES } from './built-in-macros';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
@@ -417,10 +417,12 @@ if (loadingSimulation.scenarios.length) console.warn(`Loading: simulating ${load
 const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); await simulated({ delayMs: loadingSimulation.stepDelayMs(id), fails: loadingSimulation.stepFails(id) }); };
 // A lab experiment's code is a file of its own (#1267), fetched once its flag is on: counted while it downloads, as the car models are
 const labDownloads = loader.counter(LoadPartId.LAB, LAB_PART, LAB_FAILED);
-const labWork: Promise<unknown>[] = [];   // every lab download asked for, and the RC toys', so a link's lines can wait for them (runLinkLines)
+const labWork: Promise<unknown>[] = [];   // every lab download asked for, so a link's lines can wait for them (runLinkLines)
 const labLoad = <T>(work: Promise<T>): Promise<T> => { labDownloads.ask(); labWork.push(work); work.then(() => labDownloads.settle(), () => labDownloads.settle(true)); return work; };
 const toysDownloads = loader.counter(LoadPartId.TOYS, TOYS_PART, TOYS_FAILED);
-const toysLoad = <T>(work: Promise<T>): Promise<T> => { toysDownloads.ask(); labWork.push(work); work.then(() => toysDownloads.settle(), () => toysDownloads.settle(true)); return work; };   // the RC toys' files, counted on a line of their own, and waited for by a link's lines as a lab's are
+const toysWork: Promise<unknown>[] = [];   // the RC toys' downloads, waited for only by a link's lines that need the toys (linesNeedToys), so every other ?mode= and ?cmd= runs at once
+let toysFailed = false;   // a toys' download or its setup failed: E at Lillebror says so, as they don't load before a reload
+const toysLoad = <T>(work: Promise<T>): Promise<T> => { toysDownloads.ask(); toysWork.push(work); work.then(() => toysDownloads.settle(), () => toysDownloads.settle(true)); return work; };   // the RC toys' files, counted on a line of their own
 let freeChurchModels: Promise<FreeChurchModels> | null = loadFreeChurches(loader.counter(LoadPartId.BUILDING_MODELS, BUILDING_MODELS_PART, BUILDING_MODELS_FAILED), loadingSimulation.models.fails ? () => simulated(loadingSimulation.models) : undefined);   // fetched while the ground is set up, waited for at the landmarks, and let go once drawn
 setup.begin(LoadPartId.HEIGHTS);
 
@@ -1318,11 +1320,13 @@ if (modeAsked && !mode) console.warn(`?mode=${modeAsked} is no mode; the modes a
 // by the lines' source, since a mode's macro runs its own lines as `script`
 let runningLinkLines = false;
 // A lab's code now arrives after Start (#1267), and a line such as `go knallen` refuses until it has: wait for every lab download
-// first, those asked for while waiting too, then one more task, so what each download's own .then() sets up (rc, knallenLab) is in
+// first, those asked for while waiting too, then one more task, so what each download's own .then() sets up (rc, knallenLab) is in.
+// The RC toys' downloads too, but only for lines that need them (`go rc`, `rc setup`, the rc-stand mode): every player fetches them
 let linkLinesWaiting = false;
 function runLinkLines() {
   if (linkLinesWaiting) return; linkLinesWaiting = true;
-  void (async () => { for (let n = -1; n !== labWork.length;) { n = labWork.length; await Promise.allSettled(labWork); await new Promise(r => setTimeout(r)); } runLinkLinesNow(); })();
+  const needsToys = linesNeedToys([mode ? 'macro ' + mode : '', linkLines ?? ''].join(';')), work = () => needsToys ? [...labWork, ...toysWork] : labWork;
+  void (async () => { for (let n = -1; n !== work().length;) { const all = work(); n = all.length; await Promise.allSettled(all); await new Promise(r => setTimeout(r)); } runLinkLinesNow(); })();
 }
 function runLinkLinesNow() {
   runningLinkLines = true;
@@ -1349,7 +1353,7 @@ const noteScreen = new NoteScreen({ root: $('note-screen'), behind: [$('ui'), $(
 mount(NoteScreenView, { target: $('note-screen'), props: { screen: noteScreen } });
 function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); rider.cancel(); if (game.inCar && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it. Thrown off the bike, you stand up there, or the ragdoll's next step would take you back to the crash, as `go` does
 const modeNow = new ModeNow();
-const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), modeLoaded: id => ({ [GatewayId.RC_STAND]: !!rc && !!delivery, [GatewayId.DONUTS]: !!donuts } as Partial<Record<GatewayId, boolean>>)[id as GatewayId] ?? true, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
+const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), modeLoaded: id => ({ [GatewayId.RC_STAND]: !!rc && !!delivery, [GatewayId.DONUTS]: !!donuts } as Partial<Record<GatewayId, boolean>>)[id as GatewayId] ?? true, modeFailed: id => id === GatewayId.RC_STAND && toysFailed, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
   standAt: gatewayStandAt,
   reloadWith: (id, gateway) => { location.search = withParam(withParam(withParam(withLabFlag(location.search, id as LabId, true), 'at', atParam(spotNow())), GATEWAY_PARAM, gateway), 'mode', null); },   // as `lab on` does, with the gateway to run once the page is back, and no ?mode= to set you up somewhere else first
   pending: new URLSearchParams(location.search).get(GATEWAY_PARAM), forgetPending: () => replaceSearch(withParam(location.search, GATEWAY_PARAM, null)),
@@ -1890,7 +1894,7 @@ toysLoad(Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), impo
   toyLock = out => { const spec = run.homingMissileNow(missileNow); return !!spec && pickadoll.lockFor(missileNow, spec, out); };
   startRcChallenges(run, ownBuilds);
   if (lab.on('multiplayer')) labLoad(import('./net/remote-toys')).then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), fitCar, makePlane: () => new r.RcPlaneMesh(scene), makeHeli: () => new rh.RcHeliMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed, ammo, flare, flight) => pickadoll.fireFrom(shot, sizeK, seed, ammo, false, null, flare, flight), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: the RC toys in multiplayer failed', err));
-}).catch(err => console.warn('The RC toys failed', err));
+}).catch(err => { toysFailed = true; console.warn('The RC toys failed', err); });
 // What you play with the RC toys, which Lillebror's screen picks (src/game/rc-play.ts): a toy and its build,
 // and free roam or its challenge. The plane's rings round Torget (#2068) and the car's time trial through gates on the
 // ground (src/game/ring-run.ts, the rules in sim/ring-course.ts, the rings and the cones in render/ring-meshes.ts), and
@@ -1917,7 +1921,7 @@ function startRcChallenges(toys: RcLab, ownBuilds: ToyBuildsStore) {
       ringMeshes.draw(ringRun.state.next, ringRun.flying, loop.drawnS); trialMeshes.draw(trialRun.state.next % n, trialRun.flying, loop.drawnS);   // a lapped course's gates lit for the lap you're on
       parcel.draw(roundRun.state, roundRun.flying, toys.heliPose(alpha, heliAt)); courseHud.update(loop.drawnS); });
     rings = ringRun; trial = trialRun; delivery = roundRun; rcPlay = play;
-  }).catch(err => console.warn('The RC toys\' challenges failed', err));
+  }).catch(err => { toysFailed = true; console.warn('The RC toys\' challenges failed', err); });
 }
 // ?lab=knallen: Knallen and Dragen walk a round of the village by day, the same for everyone on the same date, and at night
 // Dragen walks the woods by their camp as Draugr, watching and following you at a distance (src/game/knallen-lab.ts, the
