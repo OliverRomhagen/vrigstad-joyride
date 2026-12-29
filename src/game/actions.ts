@@ -18,7 +18,7 @@ import { type Places, WAKE_SPOT } from './places';
 import { carInReach, HOME, type PlayerState, standAt, stepOut, tooFastToGetOut, tooFastToTake } from './player';
 import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
-import { Keeper, takeMount } from './sim/riding';
+import { Keeper, takeRide } from './sim/riding';
 import { toastSecs } from './sim/toast-secs';
 import type { GameState, ViewState } from './state';
 
@@ -191,7 +191,7 @@ export class Actions {
     c.v = c.slip = c.drift = c.boost = c.thr = c.st = 0;
     c.air = c.vy = c.airT = 0; // out of a jump too: nothing lands an idle car
     placeCar(c);
-    game.pcar = game.mount = null;
+    game.pcar = game.ride = null;
     game.inCar = false;
     showPlayer(true);
   };
@@ -292,14 +292,14 @@ export class Actions {
         );
     }
     // true when it was someone's in the village: then it counts as stolen, the first time only
-    if (takeMount(c)) {
+    if (takeRide(c)) {
       game.stolen++;
       drawStolen();
     }
     c.mode = CarMode.PLAYER;
     c.vh = c.h;
     c.slip = c.drift = c.boost = c.loose = c.thr = c.st = 0;
-    game.pcar = game.mount = c;
+    game.pcar = game.ride = c;
     game.inCar = true;
     this.g.stowForCar(); // your hands are on the wheel: what you held is in your pocket, but for a gun (#713)
     player.y = player.vy = player.floor = 0;

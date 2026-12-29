@@ -301,9 +301,9 @@ describe('Actions.action', () => {
     const c = parked(),
       t = actions({ cars: [c] });
     t.a.action();
-    expect(t.game.mount).toBe(c);
+    expect(t.game.ride).toBe(c);
     expect(t.commands.execute('exit')).toMatchObject({ ok: true });
-    expect(t.game.mount).toBeNull();
+    expect(t.game.ride).toBeNull();
     expect(t.game.pcar).toBeNull();
   });
 
