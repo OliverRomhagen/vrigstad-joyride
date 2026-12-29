@@ -125,6 +125,15 @@ describe('MinimapLayersMenu', () => {
     expect(menu.focusList).toBe(false);
   });
 
+  it('sends focus to the game when a click on the button closes it, and to the button only for a keyboard press', () => {
+    const { menu, focused } = setup();
+    menu.toggle(false); // a click opens it
+    menu.toggle(false); // a click closes it: Enter afterwards must not land on the button
+    menu.toggle(true); // Enter opens it
+    menu.toggle(true); // Enter closes it
+    expect(focused).toEqual([FocusTo.GAME, FocusTo.BUTTON]);
+  });
+
   it('closes when focus leaves it, but not for a click on its plate', () => {
     const { menu, inside, outside, focused } = setup();
     menu.open();

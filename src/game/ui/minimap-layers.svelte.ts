@@ -20,8 +20,8 @@ const SPACE_CODE = 'Space';
 
 /** Where focus goes when the list closes. */
 export const FocusTo = {
-  BUTTON: 'button', // back to the button: Esc, or a press of the button
-  GAME: 'game', // to the game: O, or a click or tap outside the list
+  BUTTON: 'button', // back to the button: Esc, or a keyboard press of the button
+  GAME: 'game', // to the game: O, a click or tap outside the list, or one on the button
   NONE: 'none', // left where it went: Tab out of the list, or a screen that opened over it
 } as const;
 export type FocusTo = (typeof FocusTo)[keyof typeof FocusTo];
@@ -75,9 +75,10 @@ export class MinimapLayersMenu {
     this.g.settings.set(minimapSetting(layer), on);
   }
 
-  /** The button was pressed; `byKeyboard` when Enter or Space pressed it, which moves focus into the list. */
+  /** The button was pressed; `byKeyboard` when Enter or Space pressed it, which moves focus into the list. Only a keyboard
+   *  press hands focus back to the button on closing: after a click, Enter (an action key) would land on it and open it again. */
   toggle(byKeyboard: boolean) {
-    if (this.isOpen) this.close(FocusTo.BUTTON);
+    if (this.isOpen) this.close(byKeyboard ? FocusTo.BUTTON : FocusTo.GAME);
     else this.open(byKeyboard, byKeyboard ? FocusTo.BUTTON : FocusTo.GAME);
   }
 
