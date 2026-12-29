@@ -5,7 +5,7 @@
 import { onMount, untrack } from 'svelte';
 import { MAP_KEY } from '#game/input';
 import { MARK_COLOUR, MarkPurpose } from '#game/interactions';
-import type { Place } from '#game/places';
+import { type MapPlace, MapPlaceKind } from '#game/places';
 import type { Waypoint, WaypointSpot } from '#game/waypoint';
 
 interface Spot {
@@ -21,7 +21,7 @@ const {
   player,
   places,
   bounds,
-  paintBridgeRoads,
+  paintOverWater,
   waypoint,
   onClose,
 }: {
@@ -30,9 +30,9 @@ const {
   Pz: (z: number) => number;
   K: number; // pixels of `ground` per metre
   player: Spot; // where the player (or their car) is when the map opens
-  places: readonly Place[];
+  places: readonly MapPlace[];
   bounds: readonly [number, number, number, number]; // the world's [x0, z0, x1, z1] (m)
-  paintBridgeRoads: (ctx: CanvasRenderingContext2D) => void; // the roads `ground` leaves out under the bridges, in world metres
+  paintOverWater: (ctx: CanvasRenderingContext2D) => void; // what `ground` leaves out over water: the roads under the bridges and the jetties, in world metres
   waypoint: Waypoint; // the spot the game keeps; this map sets and clears it
   onClose: () => void;
 } = $props();
@@ -85,7 +85,7 @@ function draw() {
     );
   // the bridge roads over it, in world metres, as the minimap does
   ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (width / 2 - cx * s), dpr * (height / 2 - cz * s));
-  paintBridgeRoads(ctx);
+  paintOverWater(ctx);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const sx = (x: number) => (x - cx) * s + width / 2,
@@ -97,12 +97,15 @@ function draw() {
     const x = sx(p.x),
       y = sy(p.z);
     ctx.beginPath();
-    if (p.kind === 'safe') {
+    if (p.kind === MapPlaceKind.SAFE) {
       ctx.rect(x - 7, y - 7, 14, 14);
       ctx.fillStyle = '#4fd27a';
-    } else if (p.kind === 'skrot') {
+    } else if (p.kind === MapPlaceKind.SKROT) {
       ctx.rect(x - 7, y - 7, 14, 14);
       ctx.fillStyle = '#d2692f';
+    } else if (p.kind === MapPlaceKind.NAME_ONLY) {
+      ctx.arc(x, y, 4, 0, Math.PI * 2); // a name alone: a small white dot, as nothing is used there
+      ctx.fillStyle = '#ffffff';
     } else {
       ctx.arc(x, y, 7, 0, Math.PI * 2);
       ctx.fillStyle = '#f2c230';

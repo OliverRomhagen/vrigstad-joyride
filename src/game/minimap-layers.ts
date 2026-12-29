@@ -4,7 +4,7 @@
 // is one entry here, its icon in ui/MinimapLayersButton.svelte, and its draw call in hud.ts behind `shown[layer.id]`.
 
 import { CarMode } from './cars';
-import { PlaceKind } from './places';
+import { MapPlaceKind, PlaceKind } from './places';
 
 interface MinimapLayerDef {
   /** As people type and read it: kebab-case. Its setting is `minimap-<id>`. */
@@ -74,5 +74,7 @@ const PLACE_LAYER: Record<PlaceKind, MinimapLayerId> = {
 /** Whether the minimap draws a car in this mode, with these layers on. */
 export const carShown = (shown: Readonly<LayersShown>, mode: CarMode) => shown[carLayer(mode)];
 
-/** Whether the minimap draws a place of this kind, with these layers on. */
-export const placeShown = (shown: Readonly<LayersShown>, kind: PlaceKind) => shown[PLACE_LAYER[kind]];
+/** Whether the minimap draws a place of this kind, with these layers on. A name alone (Slättsjöbadet's, places.ts
+ * `onMaps`) has no layer of its own: it always shows. */
+export const placeShown = (shown: Readonly<LayersShown>, kind: MapPlaceKind) =>
+  kind === MapPlaceKind.NAME_ONLY || shown[PLACE_LAYER[kind]];

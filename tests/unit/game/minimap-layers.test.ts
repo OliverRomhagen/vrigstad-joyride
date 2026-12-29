@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
 import { carLayer, carShown, layersShown, MinimapLayer, placeShown } from '#game/minimap-layers';
-import { PlaceKind } from '#game/places';
+import { MapPlaceKind, PlaceKind } from '#game/places';
 import { minimapSetting, SETTINGS_KEY, Settings, type SettingsStorage } from '#game/settings.svelte';
 
 function storage(): SettingsStorage & { saved: Map<string, string> } {
@@ -69,5 +69,11 @@ describe('minimap layers', () => {
     expect(placeShown(shown, PlaceKind.SAFE)).toBe(false);
     expect(placeShown(shown, PlaceKind.KIOSK)).toBe(true);
     expect(placeShown(shown, PlaceKind.SKROT)).toBe(true);
+  });
+
+  it('always draws a name alone, which has no layer', () => {
+    const shown = layersShown(() => false);
+    expect(placeShown(shown, MapPlaceKind.NAME_ONLY)).toBe(true);
+    expect(placeShown(shown, PlaceKind.KIOSK)).toBe(false);
   });
 });

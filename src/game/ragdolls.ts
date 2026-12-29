@@ -113,8 +113,7 @@ export class Ragdolls {
 
   /**
    * Knocks n over with a push that is no car: a shot (pickadoll.ts). The push goes (dx, dz), a unit vector along the
-   * ground, at `speedMs`. No star: the caller decides what a hit costs. Slower than a car must be to knock anyone over, it
-   * knocks no one but a fighter already floored. `byYou`: you gave the push (your shot, your swing, your bass box): it
+   * ground, at `speedMs`. Slower than a car must be to knock anyone over, it knocks no one but a fighter already floored. `byYou`: you gave the push (your shot, your swing, your bass box): it
    * costs a star for anyone but a fighter, and what they drop is yours to take (downedByYou). Another player's shot or a
    * driver thrown out costs you nothing and drops nothing.
    */

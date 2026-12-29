@@ -277,7 +277,7 @@ export class Pantmaskin {
           }
           if (!this.open) return refuse(PantRefusal.CLOSED, PANT_LINES.closed(this.opensAt(TOMORROW.SAID)));
           if (!startFeeding(this.run, this.g.game.inventory)) return refuse(PantRefusal.NO_CANS, PANT_LINES.noCans);
-          return `Feeding ${this.run.left} cans.`;
+          return `Feeding ${this.run.left} ${this.run.left === 1 ? 'can' : 'cans'}.`;
         },
         args: [],
       }),
