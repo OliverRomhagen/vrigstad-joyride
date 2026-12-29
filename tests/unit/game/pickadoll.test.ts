@@ -99,6 +99,27 @@ describe('the range lends and gives back what you held', () => {
     expect(countOf(inventory, WeaponId.MINIGUN)).toBe(0);
   });
 
+  it('lets you keep a borrowed or lent gun one like it was picked up for: the loan ends without taking it back', () => {
+    const { p, inventory } = weapons();
+    p.borrow(WeaponId.MINIGUN);
+    expect(p.isOnLoan(WeaponId.MINIGUN)).toBe(true);
+    p.keepLoaned(WeaponId.MINIGUN);
+    expect(p.isOnLoan(WeaponId.MINIGUN)).toBe(false);
+    p.putBack();
+    expect(countOf(inventory, WeaponId.MINIGUN)).toBe(1);
+    p.lend();
+    expect(p.isOnLoan(WeaponId.PICKADOLL)).toBe(true);
+    p.keepLoaned(WeaponId.PICKADOLL);
+    p.giveBack();
+    expect(countOf(inventory, WeaponId.PICKADOLL)).toBe(1);
+    expect(p.isOnLoan(WeaponId.PICKADOLL)).toBe(false);
+    p.lendKit([WeaponId.HAGELBOSSA, WeaponId.KPISTEN], null); // the arena's rack
+    p.keepLoaned(WeaponId.HAGELBOSSA);
+    p.returnKit();
+    expect(countOf(inventory, WeaponId.HAGELBOSSA)).toBe(1);
+    expect(countOf(inventory, WeaponId.KPISTEN)).toBe(0);
+  });
+
   it('gives back the shovel when practice takes over from a round, as the range does', () => {
     const { p, inventory } = weapons();
     p.lend();
