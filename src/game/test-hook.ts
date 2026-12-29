@@ -57,6 +57,7 @@ export interface TestHookDeps {
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
   readonly rider: BikeRider['state']; // you on the motocross bike: getting on, riding, off, and how high it flies (#299)
   readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
+  readonly climb: { readonly ladder: number; readonly t: number } | null; // the ladder you're on (0 the diving tower's, then the jetty's bathing ladders) and how high up it your feet are (m); null off every ladder (#2603)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
   readonly swing: MeleeMove | null; // the melee move under way (a shove, a kick, the shovel's swing), or null (#2185)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
@@ -99,8 +100,8 @@ export interface TestHookDeps {
   readonly character: string | null; // who you play as with ?lab=characters (#1872): you, conny, lillebror or kaparen; null without the lab
   readonly conny: object | null; // ?character=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?character=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
-  readonly cloak: object | null; // ?lab=powers with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
-  readonly worn: object; // each item's tier, 0 when not worn: ?character=conny wears the rocket, ?character=lillebror the sneakers, ?lab=powers any
+  readonly cloak: object | null; // ?lab=characters&wear= with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
+  readonly worn: object; // each item's tier, 0 when not worn: ?character=conny wears the rocket, ?character=lillebror the sneakers, ?wear= any
   readonly standIn: string | null; // who stands in your place while the character builder shows them (#1875): you, conny, lillebror or kaparen; null for your own body
   readonly kaparen: boolean | null; // ?character=kaparen once his body is built: whether it is the player's model (#1717); null when you play someone else
   readonly sound: {
@@ -384,6 +385,7 @@ export function installTestHook(g: TestHookDeps) {
         cockpit: g.cockpit,
         rider: g.rider,
         carEntry: g.carEntry,
+        climb: g.climb && { ladder: g.climb.ladder, t: g.climb.t },
         firstPerson: g.firstPerson,
         styled: g.styled,
         remotePlayers: g.remotePlayers,

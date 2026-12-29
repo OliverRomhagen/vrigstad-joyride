@@ -23,7 +23,7 @@ export interface StandInDeps {
   scene: Pick<THREE.Object3D, 'add' | 'remove'>;
   /** your own body: left out of the picture while another stands in */
   own: THREE.Object3D;
-  /** ?lab=powers: Conny and lillebror are the box person then, as when you play them (main.ts); a stand-in wears no items */
+  /** ?wear= (with ?lab=characters): Conny and lillebror are the box person then, as when you play them (main.ts); a stand-in wears no items */
   boxBodies: boolean;
 }
 

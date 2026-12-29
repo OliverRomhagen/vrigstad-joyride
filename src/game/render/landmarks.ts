@@ -44,6 +44,7 @@ import {
   SCHOOL,
   SCHOOL_BOLLARDS,
   SIGN_WORKS,
+  SLATTSJON_SHED,
   SPORTS_HALL,
   TORGET_1,
   TORGET_3,
@@ -81,7 +82,7 @@ import {
   TIMBER,
   table,
 } from './landmark-parts';
-import { antiques, careHome, careHomeWest, oldWorks, planingWorks } from './landmarks-blocks';
+import { antiques, careHome, careHomeWest, oldWorks, planingWorks, slattsjonShed } from './landmarks-blocks';
 import { healthCentre, pizzeria, sportsHall } from './landmarks-civic';
 import { clubCabin, clubDeck, clubhouse } from './landmarks-tallasen';
 import { foundry, grillKiosk, school, signWorks, warehouse, woodWorks } from './landmarks-works';
@@ -970,6 +971,7 @@ const models: readonly (readonly [Landmark, (m: LandmarkModel) => void])[] = [
   [CLUB_DECK, clubDeck],
   [CLUB_HOUSE, clubhouse],
   [CLUB_CABIN, clubCabin],
+  [SLATTSJON_SHED, slattsjonShed],
 ];
 
 export interface LandmarkDeps {
