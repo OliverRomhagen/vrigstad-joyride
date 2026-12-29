@@ -461,8 +461,17 @@ export function rangeBox(
 }
 
 /**
- * The range's solid parts as boxes for the physics world, so a shot stops at them: the pavilion's back wall, its sides,
- * the wall over its doorway and its roof. The banks are hills in the ground (range-hills.ts), which the physics world
+ * The shooting bench along the pavilion's open side, in the range's frame: its middle line down the lanes, and its width
+ * across, a metre short of the pavilion's (m). Its depth and top are PAVILION's benchDepthM and benchTopM.
+ */
+const pavilionBench = () => ({
+  downM: PAVILION.downM + PAVILION.depthM / 2 - PAVILION.benchInM,
+  widthM: PAVILION.widthM - 1,
+});
+
+/**
+ * The range's solid parts as boxes for the physics world, so a shot stops at them and the player's car with them: the
+ * pavilion's back wall, its sides, the wall over its doorway, its roof and the shooting bench along its open side. The banks are hills in the ground (range-hills.ts), which the physics world
  * gets as triangles.
  */
 export function rangeBlocks(groundAt: (x: number, z: number) => number): RangeBlock[] {
@@ -471,7 +480,8 @@ export function rangeBlocks(groundAt: (x: number, z: number) => number): RangeBl
     wall = p.wallM / 2,
     roof = roofBox(),
     h = p.heightM / 2,
-    overDoorHalf = (p.heightM - p.doorHeightM) / 2;
+    overDoorHalf = (p.heightM - p.doorHeightM) / 2,
+    bench = pavilionBench();
   return [
     rangeBox(p.acrossM, p.downM - p.depthM / 2, py + h, p.widthM / 2, h, wall),
     rangeBox(p.acrossM - p.widthM / 2, p.downM, py + h, wall, h, p.depthM / 2),
@@ -487,6 +497,7 @@ export function rangeBlocks(groundAt: (x: number, z: number) => number): RangeBl
       (p.doorToM - p.doorFromM) / 2,
     ),
     rangeBox(p.acrossM, p.downM + roof.z, py + roof.y, roof.widthM / 2, roof.thickM / 2, roof.depthM / 2),
+    rangeBox(p.acrossM, bench.downM, py + p.benchTopM / 2, bench.widthM / 2, p.benchTopM / 2, p.benchDepthM / 2),
   ];
 }
 
@@ -969,8 +980,7 @@ const outline = (acrossM: number, downM: number, w: number, d: number, turnRad =
 export function rangeSolids(): number[][] {
   const p = PAVILION,
     wallM = Math.max(p.wallM, SOLID_WALL_MIN_M),
-    benchW = p.widthM - 1,
-    benchDown = p.downM + p.depthM / 2 - p.benchInM,
+    bench = pavilionBench(),
     pitMid = (PIT.acrossFromM + PIT.acrossToM) / 2;
   return [
     outline(p.acrossM, p.downM - p.depthM / 2, p.widthM, wallM),
@@ -978,7 +988,7 @@ export function rangeSolids(): number[][] {
     ...PAVILION_DOOR_WALLS.map(s =>
       outline(p.acrossM + p.widthM / 2, p.downM + (s.fromM + s.toM) / 2, wallM, s.toM - s.fromM),
     ),
-    outline(p.acrossM, benchDown, benchW, p.benchDepthM),
+    outline(p.acrossM, bench.downM, bench.widthM, p.benchDepthM),
     outline(CLUBHOUSE.acrossM, CLUBHOUSE.downM, CLUBHOUSE.widthM, CLUBHOUSE.depthM),
     outline(OUTHOUSE.acrossM, OUTHOUSE.downM, OUTHOUSE.sizeM, OUTHOUSE.sizeM, OUTHOUSE.turnRad),
     outline(WOODPILE.acrossM, WOODPILE.downM, WOODPILE.lengthM, WOODPILE.depthM),

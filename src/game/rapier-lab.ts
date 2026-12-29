@@ -78,6 +78,8 @@ export interface RapierLabDeps extends RapierRunDeps {
   sightWalls: PhysicsWorldOptions['sightWalls'];
   /** Skroten's yard: its fence, walls, wrecks and heaps, and the buildings whose walls they take the place of */
   yard: Pick<YardLayout, 'solids' | 'passable'>;
+  /** what stops the driven car but not shots, sight or props: the landmarks' and the churchyard's solids (PhysicsWorldOptions.drivenSolids) */
+  drivenSolids: PhysicsWorldOptions['drivenSolids'];
   /** puts a street lamp's light out while a car has it off its foot (StreetLamps.knockDown) */
   knockDown(id: string, down: boolean): void;
   /** something was knocked off its foot at (x, z): what it is made of, for the sound of it */
@@ -266,6 +268,7 @@ export async function startRapierLab(g: RapierLabDeps): Promise<RapierLabState> 
     props: specs,
     blocks: [...rangeBlocks(g.groundAt), ...groundsBlocks(g.groundAt)],
     solids: g.yard.solids,
+    drivenSolids: g.drivenSolids,
     passable: g.yard.passable,
     fineGround: RANGE_GROUND_BOXES, // the range's banks and the pavilion's and the cottage's pads, finer than the terrain's grid
   });
