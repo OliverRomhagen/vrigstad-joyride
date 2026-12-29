@@ -63,7 +63,7 @@ The hero battle ([#1114 "Pick a gang hero and fight in teams, each gang a role"]
 
 The lab already holds most of this: each power's moves are plain data, gated by level, on any body, and the first two can't step on each other. Moving it to items keeps the moves and changes how you get them:
 
-- **A power became an item**, and its three gates became tiers: `?lab=powers&wear=raketen:3,dojorna:1`: step 1, in #1599. The moves and their effects stayed as they were.
+- **A power became an item**, and its three gates became tiers: `?lab=powers&wear=raketen:3,dojorna:1`: step 1, in #1599. The moves and their effects stayed as they were. The lab was later folded into the character picker: `?lab=characters&wear=raketen:3,dojorna:1`, and an old `?lab=powers` link is rewritten to it.
 - **The tunables follow**: `item.raketen.*`, `item.dojorna.*` and `item.armbandet.*` in place of `character.conny.*` and `character.lillebror.*`.
 - **The look is new**: an item is drawn on the body that wears it, built from the same data, as a weapon is from its parts. Lillebror's body draws his sneakers already, as part of the body; they'd move to the item. Conny's gas is an effect, and his body has no rocket yet.
 

@@ -3,6 +3,7 @@
 // The game reads them once, at page load, so until experiments can start and stop while it runs, a change takes a reload:
 // the console's `lab on <id>` (lab-commands.ts, #501) and the menu's Lab tab (LabPanel.svelte, #1678) write the URL with
 // withLabFlag and reload.
+import { DEFAULT_WEAR, WEAR_PARAM } from '#game/sim/items';
 import { CHARACTER_PARAM, Playable } from '#game/sim/playable';
 
 /** One experiment: its id in `?lab=`, an English name, and one line on what it costs. */
@@ -41,17 +42,12 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'characters',
     name: 'Play as Conny, EPA-lillebror or Kaparen, picked in the character builder',
-    cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD. Picking one loads the page again",
+    cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD, and with ?wear=raketen:3,dojorna:1,armbandet:2 their powers as items on the box person, with a Cloak button on a touch screen. Picking one loads the page again",
   },
   {
     id: 'rc',
     name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
     cost: "A small extra download. Always drawn: the three toys, about 800 triangles in about 10 draw calls. Only while its challenge is picked: the plane's ten rings, one draw call of about 5,800 triangles; the car's 20 cones and ten lines, two draw calls; the helicopter's parcel and its drop's mark, a few small draw calls. The aiming cross while you fly. In a room (with multiplayer), the toys again for each other player",
-  },
-  {
-    id: 'powers',
-    name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
-    cost: "A small extra download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",
   },
   {
     id: 'knallen',
@@ -159,6 +155,21 @@ export function characterLabsAsPicker(search: string): string {
   if (!kept.some(id => id.trim().toLowerCase() === 'characters')) kept.push('characters');
   const withLab = withParam(search, 'lab', kept.map(encodeURIComponent).join(','));
   return new URLSearchParams(search).get(CHARACTER_PARAM)?.trim() ? withLab : withParam(withLab, CHARACTER_PARAM, old);
+}
+
+/**
+ * The older `?lab=powers`, which put items on the box person, rewritten as `?lab=characters`, which it was folded into,
+ * with `wear=` as it gave it, or the build it wore without one. The other ids in `lab` stay, in their place;
+ * any other query string comes back as it was.
+ */
+export function powersLabAsWear(search: string): string {
+  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
+  const isPowers = (id: string) => id.trim().toLowerCase() === 'powers';
+  if (!ids.some(isPowers)) return search;
+  const kept = ids.filter(id => !isPowers(id));
+  if (!kept.some(id => id.trim().toLowerCase() === 'characters')) kept.push('characters');
+  const withLab = withParam(search, 'lab', kept.map(encodeURIComponent).join(','));
+  return new URLSearchParams(search).get(WEAR_PARAM)?.trim() ? withLab : withParam(withLab, WEAR_PARAM, DEFAULT_WEAR);
 }
 
 /** The experiments switched on for this page load. Everything is off by default. */
