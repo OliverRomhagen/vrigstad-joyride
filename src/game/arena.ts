@@ -1379,17 +1379,13 @@ export class Arena {
     const { g } = this;
     if (!g.openSetup(this.trackSetup(), this.shownValues(this.trackValues)))
       return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
-    this.layTrack(this.trackValues[SetupField.TRACK] as ArenaStageId, this.trackKit(), this.trackFactors());
+    this.layTrack(this.trackValues[SetupField.TRACK] as ArenaStageId, this.trackKit(), levelFactors(this.trackValues));
     return 'Set up your track.';
   }
 
   private trackKit(): readonly string[] {
     const kit = this.trackValues[SetupField.KIT];
     return Array.isArray(kit) ? kit : [];
-  }
-
-  private trackFactors() {
-    return levelFactors(this.trackValues);
   }
 
   /** `arena track <track> <kit> <aim> <rate> <health>`: the tracks' setup screen's Start, or a macro's. */
