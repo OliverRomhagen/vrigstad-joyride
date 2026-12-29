@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AT_FENCE_M,
+  BUMP_M,
   COME_AGAIN_S,
   FENCE_KEEP_M,
   HORSES,
@@ -10,11 +11,11 @@ import {
   inPaddock,
   LEAVE_M,
   PET_M,
-  SPACE_M,
   WALK_MS,
 } from '#game/sim/horses';
-import { PADDOCK_CORNERS } from '#game/sim/paddock';
+import { PADDOCK_CORNERS, PADDOCK_GATEWAY_AT } from '#game/sim/paddock';
 import { Keeper } from '#game/sim/riding';
+import { nearestOnOutline } from '#world/buildings';
 
 const DT = 1 / 60;
 type Point = { x: number; z: number };
@@ -54,7 +55,7 @@ describe('the paddock’s horses', () => {
         seen.add(k.state);
         fastest = Math.max(fastest, k.v);
         expect(inPaddock(k.x, k.z, FENCE_KEEP_M - 0.05)).toBe(true);
-        for (const o of horses) if (o !== k) expect(Math.hypot(o.x - k.x, o.z - k.z)).toBeGreaterThan(SPACE_M * 0.5);
+        for (const o of horses) if (o !== k) expect(Math.hypot(o.x - k.x, o.z - k.z)).toBeGreaterThan(BUMP_M - 0.05);
       }
     });
     expect([...seen].sort()).toEqual([HorseState.DOZE, HorseState.GRAZE, HorseState.WALK].sort());
@@ -108,6 +109,69 @@ describe('the paddock’s horses', () => {
     run(herd, 30);
     expect(k.state).toBe(HorseState.WATCH);
     expect(k.petS).toBe(0);
+  });
+
+  it('send one over from the far side too: at the gateway, and by the south-west corner', () => {
+    // each spot, and a step nearer the fence from it, where E reaches the horse: the gateway's ring stands 2 m out
+    const spots: [Point, Point][] = [
+      [
+        { x: PADDOCK_GATEWAY_AT.x, z: PADDOCK_GATEWAY_AT.z },
+        { x: PADDOCK_GATEWAY_AT.x, z: PADDOCK_GATEWAY_AT.z + 1.2 },
+      ],
+      [
+        { x: PADDOCK_CORNERS[4] - 1, z: PADDOCK_CORNERS[5] + 1 },
+        { x: PADDOCK_CORNERS[4] - 0.5, z: PADDOCK_CORNERS[5] + 0.5 },
+      ],
+    ];
+    for (const [spot, nearer] of spots) {
+      let you = spot;
+      const herd = herdWith(() => you);
+      run(herd, 45);
+      const k = herd.curious!;
+      expect(k.state).toBe(HorseState.WATCH);
+      you = nearer;
+      expect(herd.petTarget(you)).toBe(k);
+    }
+  });
+
+  it('send one to a step from you when you stand inside the paddock, though it starts right beside you', () => {
+    const start = HORSES[0]!.at,
+      you = { x: start.x + 1.2, z: start.z + 1.2 }, // nearer its side than it can turn round to in a walk
+      herd = herdWith(() => you);
+    run(herd, 20);
+    const k = herd.curious!;
+    expect(k.state).toBe(HorseState.WATCH);
+    expect(herd.petTarget(you)).toBe(k);
+  });
+
+  it('keep a horse that leaves the fence on its side of it, and keep apart, while you come and go', () => {
+    let you: Point | null = BY_FENCE;
+    const herd = herdWith(() => you),
+      at = { x: 0, z: 0 };
+    for (let round = 0; round < 6; round++) {
+      you = round % 2 ? { x: BY_FENCE.x + 40, z: BY_FENCE.z } : BY_FENCE;
+      run(herd, 30, horses => {
+        for (const k of horses) {
+          // the chest, 1.1 m ahead of the middle, never through the fence
+          expect(inPaddock(k.x + Math.sin(k.h) * 1.1, k.z - Math.cos(k.h) * 1.1, 0)).toBe(true);
+          expect(nearestOnOutline(PADDOCK_CORNERS as number[], k.x, k.z, at)).toBeGreaterThan(AT_FENCE_M - 0.05);
+          for (const o of horses) if (o !== k) expect(Math.hypot(o.x - k.x, o.z - k.z)).toBeGreaterThan(BUMP_M - 0.05);
+        }
+      });
+    }
+  });
+
+  it('let you pet one that grazes by the fence, which stands for you in place of the one that came', () => {
+    const herd = herdWith(() => BY_FENCE);
+    run(herd, 25);
+    const came = herd.curious!,
+      other = herd.horses.find(k => k !== came)!;
+    other.x = came.x;
+    other.z = came.z + BUMP_M + 0.5;
+    herd.pet(other);
+    expect(other.state).toBe(HorseState.WATCH);
+    expect(came.state).toBe(HorseState.GRAZE);
+    expect(herd.curious).toBe(other);
   });
 
   it('pet none from out of reach', () => {
