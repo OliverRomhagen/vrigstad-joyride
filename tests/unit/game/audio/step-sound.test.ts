@@ -25,13 +25,15 @@ function stubPlayer() {
 
 function stepsOf() {
   const player = stubPlayer();
-  const ground = { surface: Surface.ASPHALT as Surface, wet: false };
+  // deep: water you would swim in, there
+  const ground = { surface: Surface.ASPHALT as Surface, wet: false, deep: false };
   // ground that rises to the east, so a height says where it was asked for
   const steps = new StepSound(
     player,
     x => x / 10,
     () => ground.surface,
     () => ground.wet,
+    () => ground.deep,
   );
   return { player, ground, steps };
 }
@@ -188,6 +190,7 @@ describe('StepSound', () => {
       () => 0,
       () => Surface.ASPHALT,
       x => x > 25,
+      () => false,
     );
     // wading out at full wading pace: the footfall that lands on the shore is still a full wade
     steps.update(you({ x: 25.5, speed: 1.6, phase: 1.5 }), false);
@@ -225,9 +228,10 @@ describe('StepSound', () => {
 
   it('splashes as you fall into water deep enough to swim, softer than a car does', () => {
     const { player, ground, steps } = stepsOf();
-    ground.wet = true;
+    ground.wet = ground.deep = true;
     steps.update(you({ y: 3 }), false);
-    steps.update(you({ y: 0, landedMs: -6, swimming: true }), false);
+    // swimming starts the step after you land, as the loop works it out on the bed as each step starts
+    steps.update(you({ y: 0, landedMs: -6, swimming: false }), false);
     expect(player.played.map(p => p.id)).toEqual([SOUND.SPLASH]);
     expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.6);
   });

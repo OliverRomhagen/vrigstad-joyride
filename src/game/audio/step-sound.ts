@@ -55,6 +55,8 @@ export class StepSound {
     private readonly surfaceAt: (x: number, z: number) => Surface,
     /** whether (x, z) is in water */
     private readonly inWater: (x: number, z: number) => boolean,
+    /** whether you'd swim at (x, z) (#92): landing there splashes. Asked, as you swim only from the step after you land */
+    private readonly swimsAt: (x: number, z: number) => boolean,
   ) {}
 
   /** the footsteps and landings that started a sound so far, for the smoke tests */
@@ -127,7 +129,7 @@ export class StepSound {
     at.x = walker.x;
     at.z = walker.z;
     at.y = this.groundAt(walker.x, walker.z) + walker.floor;
-    const splash = isLanding && walker.swimming; // into water deep enough to swim; a shallow one sloshes, as a step
+    const splash = isLanding && this.swimsAt(walker.x, walker.z); // into water deep enough to swim; shallow sloshes
     shares[GAME_INPUT.IMPACT] = splash ? weight * SPLASH_SHARE : weight;
     // a landing on the ground is its own thump, where you swim a splash; on a car's roof or in shallow water the step's
     // own sound, at its hardest

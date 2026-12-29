@@ -236,7 +236,7 @@ import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, type Place, Places, SAFEHOUS
 import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands, wrecked } from './health';
-import { type FootMoves, HOME, HOP, standAt } from './player';
+import { type FootMoves, HOME, HOP, standAt, swimmingNow } from './player';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
 import { STEP_S } from './sim/fixed-step';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
@@ -1986,7 +1986,7 @@ const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusi
 let boxesDrawnS = 0;
 loop.addStepUpdate(bassBoxes.remember);   // before the crews' steps turn a turret (lab crews), registered after this
 loop.addFrameUpdate(alpha => { const now = loop.drawnS, dt = clamp(now - boxesDrawnS, 0, 0.1); boxesDrawnS = now; if (game.started) bassBoxes.update(dt, alpha); }, PerfSection.CAR_MESHES);
-const stepSound = new StepSound(sounds, groundAt, surfaceUnder, inWater);
+const stepSound = new StepSound(sounds, groundAt, surfaceUnder, inWater, (x, z) => swimmingNow(false, waterLevelAt(x, z) - groundAt(x, z), bodySizeK()));   // landing where you'd swim splashes (#92)
 loop.addFrameUpdate(() => stepSound.update(game.inCar ? null : player, game.paused), PerfSection.AUDIO);
 
 loop.start();
