@@ -15,6 +15,12 @@ export interface BuiltInMacro {
    * the release, so a mode's name never changes or goes away; what it sets up can. It never loads the page again.
    */
   readonly showcase?: true;
+  /** a mode's name on the HUD's plate and the Play tab's Leave, when it has no gateway to name it */
+  readonly title?: string;
+  /** the gateway a mode belongs to (sim/gateways.ts), when its id isn't the mode's name */
+  readonly gateway?: string;
+  /** console lines that tidy up a mode with no gateway, on leaving it */
+  readonly leaveLines?: string;
 }
 
 /**
@@ -33,12 +39,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // go, wailing far off and yelping on your tail (#1426)
   {
     name: 'police-chase',
+    title: 'Police chase',
+    leaveLines: 'stars 0; god off',
     lines: 'god on; car volvo240; enter; stars 3',
     help: 'in the Volvo with three police cars on their way, sirens going, and god mode so they never catch you',
     showcase: true,
   },
   {
     name: 'build',
+    title: 'Build mode',
     lines: 'build on',
     help: 'build mode: move, turn and paint the houses, and add houses, benches, lamps and bins',
     showcase: true,
@@ -46,6 +55,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // the Volvo at Torget, with its engine running, so the first thing to try is H; every model has its own horn (#130)
   {
     name: 'horn',
+    title: 'Horn',
     lines: 'car volvo240; enter',
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
     showcase: true,
@@ -68,6 +78,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // at night, when the canopy, the price sign and the pumps are lit (#798); the EPA at the pump is yours to take
   {
     name: 'macken',
+    title: 'The petrol station',
     lines: 'time night; go macken',
     help: 'at the petrol station on Jönköpingsvägen at night, with an EPA at the pump to take',
     showcase: true,
@@ -75,6 +86,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // a step in front of the shovel leaning on the fence by Torget, facing it, at noon, so E takes it (#339)
   {
     name: 'shovel',
+    title: 'The shovel',
     lines: 'time noon; go shovel',
     help: 'in front of the shovel by Torget, for E to take it',
     showcase: true,
@@ -83,6 +95,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // `go verkstan` carries it onto the lift, where E opens the garage
   {
     name: 'garage',
+    title: "Plåt-Pelle's garage",
     lines: 'time noon; time hold; kr 5000; car volvo240; enter; go verkstan',
     help: "in a Volvo on Plåt-Pelle's lift at noon with 5 000 riksdaler, ready for E to open the garage",
     showcase: true,
@@ -90,6 +103,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // the same lift with the motocross on it, for its own shelves: springs, sprockets, tyres and the pipe (#1785)
   {
     name: 'bike-garage',
+    title: "Plåt-Pelle's garage",
     lines: 'time noon; time hold; kr 5000; car husqvarna-250cr; enter; go verkstan',
     help: "on the motocross on Plåt-Pelle's lift at noon with 5 000 riksdaler, ready for E to open the garage",
     showcase: true,
@@ -97,12 +111,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // noon held, since he only works the yard while Skroten is open
   {
     name: 'skroten',
+    title: 'Skroten',
     lines: 'time noon; time hold; go skroten',
     help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
     showcase: true,
   },
   {
     name: 'hot-potato',
+    title: 'Het potatis',
     lines: 'potato',
     help: 'a round of het potatis at the kiosk, on foot, its fee paid',
     showcase: true,
@@ -110,6 +126,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // the weapons are given only in dev mode, but a round at the range lends anyone the pickadoll
   {
     name: 'range',
+    title: 'Shooting range',
     lines: 'go range',
     help: "on the shooting range's firing line: E starts a round, with the pickadoll lent",
     showcase: true,
@@ -141,6 +158,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // forward, and down them all to win; let them down you and you lose
   {
     name: 'arena-challenge',
+    gateway: 'arena',
     lines: 'arena stage challenge',
     help: 'a challenge round in the arena: pick your weapons at the rack, then down four Halmgubbar who shoot back and stay down, before they down you',
     showcase: true,
@@ -157,6 +175,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // the strays come out by Torget's walls; a cat of your own follows you, tail up, and sits when you stop (#1151)
   {
     name: 'cats',
+    title: 'Cats',
     lines: 'go torget; time noon; time hold; adopt cat',
     help: 'on Torget at noon with a cat of your own, among the strays: walk, run and stop to see them move, and pick Leka in your cat’s menu to play with the wand',
     showcase: true,
@@ -164,6 +183,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // tonight's dark, whatever the hour you open it: the clock keeps Swedish time (#1677), so by day there's no night to see
   {
     name: 'night',
+    title: 'Night at Torget',
     lines: 'go torget; time night',
     help: 'Torget at 23:00 tonight, under the moon and the stars, the clock running on',
     showcase: true,

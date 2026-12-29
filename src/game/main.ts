@@ -1443,7 +1443,7 @@ const actions: Actions = new Actions({ get tookParked() { return witnessLab ? to
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
-const macros = new Macros(() => localStorage);
+const macros = new Macros(() => localStorage, gateways);   // a mode's macro shows its plate, as its gateway does (#2220)
 macros.registerCommands(commands);
 if (DEV) { const told = macros.tellRenamed(); if (told) devcon.print(told); }   // only where the console can be opened to read it
 // ---------- character builder (#18): `look` opens it, you stand still and the camera comes round to your front (src/game/look-builder.ts, look-builder-hud.ts, render/look-body.ts) ----------

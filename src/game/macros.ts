@@ -31,6 +31,12 @@ const STORE_KEY = 'joyride.macros';
 export const SUBCOMMAND = { ADD: 'add', LIST: 'list', REMOVE: 'remove' } as const;
 const SUBCOMMANDS: readonly string[] = Object.values(SUBCOMMAND);
 
+/** Told when a mode, a showcase macro, is set up: before its lines run, and after they all did. */
+export interface ModeListener {
+  entering(name: string): void;
+  entered(name: string): void;
+}
+
 /** The macros you saved and the built-in ones, and the `macro` command that adds, lists, removes and runs them. */
 export class Macros {
   private readonly saved = new Map<string, readonly string[]>(); // your own, by name: each one's lines
@@ -39,7 +45,10 @@ export class Macros {
   private readonly renamed: string[] = []; // `old → new` for each saved macro whose name a built-in has taken
   private readonly running: string[] = []; // the macros running now, outermost first, to refuse one that runs itself
 
-  constructor(private readonly storage: () => MacroStorage) {
+  constructor(
+    private readonly storage: () => MacroStorage,
+    private readonly modes?: ModeListener,
+  ) {
     if (this.builtIn.size < BUILT_IN_MACROS.length) throw new Error('built-in macro names repeat');
     for (const m of BUILT_IN_MACROS)
       if (!this.nameIsFree(m.name) || splitLines(m.lines).length === 0)
@@ -118,6 +127,8 @@ export class Macros {
         MACRO_REFUSAL.LOOP,
         `${name} would run itself: ${[...this.running.slice(from), name].join(' → ')}.`,
       );
+    const isMode = this.builtIn.get(name)?.showcase;
+    if (isMode) this.modes?.entering(name);
     this.running.push(name);
     let runs: ReturnType<Commands['executeLines']>;
     try {
@@ -132,6 +143,7 @@ export class Macros {
       const code = last.outcome.code === MACRO_REFUSAL.LOOP ? MACRO_REFUSAL.LOOP : MACRO_REFUSAL.STOPPED;
       return refuse(code, `${shown}\nStopped ${name} at line ${runs.length}: ${last.line}`);
     }
+    if (isMode) this.modes?.entered(name);
     // one that ends by loading the page again hands that up, so a macro that ran it stops there too
     return last?.outcome.ok && last.outcome.reloads ? reloading(shown) : shown;
   }

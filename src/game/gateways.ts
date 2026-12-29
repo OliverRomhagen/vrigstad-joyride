@@ -3,6 +3,8 @@
 // every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
 // a knock-out or going back to Torget ends the mode where you are. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
+// A gateway is one way into a mode: its macro, from ?mode= or the console, is another (#2220), and shows the same plate.
+import { BUILT_IN_MACROS } from './built-in-macros';
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
 import { MenuKey, type MenuPlate } from './menu';
@@ -50,10 +52,22 @@ export interface GatewaysDeps {
   modeNow: ModeNow;
 }
 
+/** The mode you're in. */
+interface Mode {
+  name: string;
+  /** its gateway, which Leave puts you back beside; a mode with none leaves you where you are */
+  site: GatewaySite | null;
+  leaveLines?: string;
+  saysOut: readonly string[];
+  saysEnded: string;
+}
+
+const siteMode = (site: GatewaySite): Mode => ({ ...site.gateway, site });
+
 /** The gateways in the village, and the mode you're in. */
 export class Gateways {
   private readonly g: GatewaysDeps;
-  private active: GatewaySite | null = null;
+  private active: Mode | null = null;
   private pending: GatewaySite | null;
   /** where you stood when the pending way in was asked for (null after a reload until the game starts) */
   private pendingAt: { x: number; z: number } | null = null;
@@ -69,7 +83,7 @@ export class Gateways {
 
   /** the id of the gateway whose mode you're in, or null */
   get on() {
-    return this.active?.gateway.id ?? null;
+    return this.active?.site?.gateway.id ?? null;
   }
 
   /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
@@ -98,7 +112,7 @@ export class Gateways {
     const s = this.near();
     if (!s) return null;
     const { gateway } = s,
-      isIn = s === this.active;
+      isIn = s === this.active?.site;
     const { player } = this.g;
     return {
       label: isIn ? gateway.leave : gateway.enter,
@@ -113,35 +127,72 @@ export class Gateways {
   press(): boolean {
     const s = this.near();
     if (!s) return false;
-    if (s === this.active) this.leave();
+    if (s === this.active?.site) this.leave();
     else this.open(s);
     return true;
   }
 
-  /** The Play tab's Leave, or E at the gateway: its mode's own things tidied, and you back beside it. */
+  /** The Play tab's Leave, or E at the gateway: its mode's own things tidied, and you back beside its gateway, if any. */
   leave = () => {
-    const s = this.active;
-    if (!s) return;
-    if (this.near() !== s && this.g.wanted()) {
+    const mode = this.active;
+    if (!mode) return;
+    const { site } = mode;
+    if (site && this.near() !== site && this.g.wanted()) {
       this.g.toast('Lose the police first.', 2.5);
       return;
     }
     // out of any car first, where the tidy-up lines can run (go rc refuses in one), then beside the gateway again, as
     // they may move you (go rc stands you behind the plane)
-    const at = spotBeside(s);
-    this.g.standAt(at.x, at.z, at.h);
-    if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);
-    this.g.standAt(at.x, at.z, at.h);
+    const at = site && spotBeside(site);
+    if (at) this.g.standAt(at.x, at.z, at.h);
+    if (mode.leaveLines) this.run(mode.leaveLines);
+    if (at) this.g.standAt(at.x, at.z, at.h);
     this.setActive(null);
-    this.g.toast(this.line(s, s.gateway.saysOut));
+    this.g.toast(this.line(mode.saysOut));
   };
 
   /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught. */
   end(caught = false) {
-    const s = this.active;
-    if (!s) return;
+    const mode = this.active;
+    if (!mode) return;
     this.setActive(null);
-    if (caught) this.g.toast(s.gateway.saysEnded, 3);
+    if (caught) this.g.toast(mode.saysEnded, 3);
+  }
+
+  /** A mode's macro is about to set it up: the one you were in is tidied first, unless it's at the same gateway. */
+  entering(name: string) {
+    const next = this.modeOf(name);
+    if (next) this.tidyFor(next);
+  }
+
+  /** A mode's macro set it up. */
+  entered(name: string) {
+    const mode = this.modeOf(name);
+    if (mode) this.setActive(mode);
+  }
+
+  // the mode a showcase macro sets up, or null for any other macro
+  private modeOf(name: string): Mode | null {
+    const macro = BUILT_IN_MACROS.find(m => m.name === name && m.showcase);
+    if (!macro) return null;
+    const site = this.g.sites.find(s => s.gateway.id === (macro.gateway ?? name));
+    if (site) return siteMode(site);
+    const title = macro.title ?? name;
+    return {
+      name: title,
+      site: null,
+      leaveLines: macro.leaveLines,
+      saysOut: [`You've left ${title}.`],
+      saysEnded: `You're out of ${title}.`,
+    };
+  }
+
+  // one mode at a time: the last one's own things tidied before the next sets you up
+  private tidyFor(next: Mode) {
+    const was = this.active;
+    if (!was || (was.site ? was.site === next.site : was.name === next.name)) return;
+    if (was.leaveLines) this.run(was.leaveLines);
+    this.setActive(null);
   }
 
   /**
@@ -216,20 +267,15 @@ export class Gateways {
   }
 
   private enter(s: GatewaySite) {
-    // one mode at a time: the last one's own things tidied first (the RC toys handed back), then the new one's lines set
-    // you up
-    const was = this.active;
-    if (was && was !== s) {
-      if (was.gateway.leaveLines) this.run(was.gateway.leaveLines);
-      this.setActive(null);
-    }
+    const mode = siteMode(s);
+    this.tidyFor(mode); // the RC toys handed back, say, before the new one's lines set you up
     const stopped = this.run(s.gateway.lines);
     if (stopped) {
       this.g.toast(stopped.split('\n').at(-1)!, 2.5); // a macro's refusal carries its log: the last line says why
       return;
     }
-    this.setActive(s);
-    this.g.toast(this.line(s, s.gateway.saysIn), 3.5);
+    this.setActive(mode);
+    this.g.toast(this.line(s.gateway.saysIn), 3.5);
   }
 
   /** Runs console lines as a key press; the refusal's text if one stopped them, else null. */
@@ -238,17 +284,17 @@ export class Gateways {
     return null;
   }
 
-  private setActive(s: GatewaySite | null) {
-    this.active = s;
-    const name = s?.gateway.name ?? null;
+  private setActive(mode: Mode | null) {
+    this.active = mode;
+    const name = mode?.name ?? null;
     this.g.modeNow.name = name;
     this.g.plate.hidden = !name;
     this.g.plate.textContent = name ?? '';
   }
 
-  private line(s: GatewaySite, lines: readonly string[]) {
-    const n = this.said.get(s.gateway.id + lines[0]) ?? 0;
-    this.said.set(s.gateway.id + lines[0], n + 1);
+  private line(lines: readonly string[]) {
+    const n = this.said.get(lines[0]!) ?? 0;
+    this.said.set(lines[0]!, n + 1);
     return lines[n % lines.length]!;
   }
 

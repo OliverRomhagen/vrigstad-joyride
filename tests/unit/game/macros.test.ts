@@ -4,7 +4,7 @@ import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
 import type { Cat } from '#game/cats';
 import { choice, command } from '#game/command-args';
-import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
+import { type Call, Commands, REFUSAL, refuse, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
 import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
@@ -244,6 +244,34 @@ describe('a line that loads the page again', () => {
     commands.use((_call, next) => ({ ...next(), text: 'reworded' }));
     expect(commands.execute('reload')).toEqual({ ok: true, text: 'reworded', reloads: true });
     expect(commands.executeLines('echo a; reload', 'script').map(r => r.outcome.ok)).toEqual([true, true]);
+  });
+});
+
+describe('modes', () => {
+  function modes(enter = 'ok') {
+    const commands = new Commands(),
+      seen: string[] = [];
+    commands.register('car', { help: 'a stand-in', run: () => String(seen.push('car')) });
+    commands.register('enter', { help: 'a stand-in', run: () => (enter === 'ok' ? 'ok' : refuse('no', enter)) });
+    commands.register('time', { help: 'a stand-in', run: () => 'ok' });
+    new Macros(() => memory(), {
+      entering: name => void seen.push('entering ' + name),
+      entered: name => void seen.push('entered ' + name),
+    }).registerCommands(commands);
+    return { commands, seen };
+  }
+
+  it('says a showcase macro is being set up, before its lines, and set up, after them', () => {
+    const { commands, seen } = modes();
+    commands.execute('macro horn');
+    expect(seen).toEqual(['entering horn', 'car', 'entered horn']);
+  });
+
+  it('is not set up when a line is refused, and a macro that is no mode says nothing', () => {
+    const { commands, seen } = modes('No car here.');
+    commands.execute('macro horn');
+    commands.execute('macro noon');
+    expect(seen).toEqual(['entering horn', 'car']);
   });
 });
 

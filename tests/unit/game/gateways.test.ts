@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { BUILT_IN_MACROS } from '#game/built-in-macros';
 import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
-import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+import { arenaSite, GatewayId, hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 });
@@ -270,5 +271,71 @@ describe('a lab gateway', () => {
     store.set(SEEN_KEY, '{oops');
     gateways.press();
     expect(menus).toHaveLength(1);
+  });
+});
+
+describe('a mode you came into by its macro (?mode= or the console, #2220)', () => {
+  const run = (gateways: Gateways, name: string) => {
+    gateways.entering(name);
+    gateways.entered(name);
+  };
+
+  it("shows its gateway's plate, and Leave puts you beside the gateway as after E", () => {
+    const { gateways, deps } = setUp();
+    run(gateways, 'hagabanan');
+    expect(gateways.on).toBe('hagabanan');
+    expect(deps.modeNow.name).toBe("Hagabanan's motocross");
+    expect(deps.plate.hidden).toBe(false);
+    gateways.leave();
+    const at = spotBeside(haga);
+    expect(deps.standAt).toHaveBeenCalledWith(at.x, at.z, at.h);
+    expect(deps.modeNow.name).toBeNull();
+  });
+
+  it('with no gateway, is named by its macro, and Leave tidies it up and leaves you where you are', () => {
+    const { gateways, deps, commands, ran } = setUp({ wanted: () => true });
+    for (const name of ['stars', 'god'])
+      commands.register(name, { help: 'a stand-in', run: a => `${ran.push(`${name} ${a.join(' ')}`)}` });
+    run(gateways, 'police-chase');
+    expect(deps.modeNow.name).toBe('Police chase');
+    expect(gateways.on).toBeNull();
+    gateways.leave();
+    expect(ran).toEqual(['stars 0', 'god off']);
+    expect(deps.standAt).not.toHaveBeenCalled();
+    expect(deps.modeNow.name).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+    expect(deps.toast).toHaveBeenLastCalledWith("You've left Police chase.");
+  });
+
+  it('tidies the mode you were in before the next one sets up, but not another round at the same gateway', () => {
+    const { gateways, ran, player } = setUp();
+    player.x = rc.x;
+    run(gateways, 'horn');
+    run(gateways, 'hagabanan');
+    expect(ran).toEqual([]); // neither has anything to tidy
+    gateways.end();
+    expect(gateways.on).toBeNull();
+    const two = setUp({ sites: [arenaSite()] });
+    two.commands.register('arena', { help: 'a stand-in', run: a => `${two.ran.push('arena ' + a.join(' '))}` });
+    run(two.gateways, 'arena');
+    run(two.gateways, 'arena-challenge');
+    expect(two.ran).toEqual([]);
+    expect(two.gateways.on).toBe('arena');
+    run(two.gateways, 'horn');
+    expect(two.ran).toEqual(['arena off']);
+    expect(two.deps.modeNow.name).toBe('Horn');
+  });
+
+  it('is left alone by a macro that is no mode', () => {
+    const { gateways, deps } = setUp();
+    run(gateways, 'horn');
+    run(gateways, 'calm');
+    expect(deps.modeNow.name).toBe('Horn');
+  });
+
+  it('has a plate name for every mode there is', () => {
+    const ids: readonly string[] = Object.values(GatewayId);
+    for (const m of BUILT_IN_MACROS.filter(m => m.showcase))
+      expect(m.title ?? ids.find(id => id === (m.gateway ?? m.name)), m.name).toBeTruthy();
   });
 });
