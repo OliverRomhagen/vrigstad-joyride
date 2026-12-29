@@ -4,7 +4,7 @@
 
 import { makeRnd } from '#world/random';
 import { command } from './command-args';
-import { type Commands, refuse } from './commands';
+import { type Commands, type Outcome, refuse } from './commands';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
 import { type Horse, HorseHerd } from './sim/horses';
 
@@ -17,7 +17,12 @@ export interface HorsesLabDeps {
   commands: Pick<Commands, 'register'>;
   interactions: { add(...items: Interaction[]): void };
   toast(msg: string, secs?: number): void;
+  /** why nobody can pet now, if so: before Start, knocked flat, up on a roof, a menu open (Actions.refusal) */
+  refusal(): Outcome | undefined;
 }
+
+/** The command E runs by a horse, which the console runs too. */
+const PET_HORSE = 'pet-horse';
 
 // what a pet sounds like and what you say to the horse, {name} its name (from the writer agent, as Bulten's PET_LINES)
 const PET_LINES = [
@@ -38,14 +43,16 @@ export class HorsesLab {
     this.g = g;
     this.herd = new HorseHerd({ you: g.you });
     g.commands.register(
-      'pet-horse',
+      PET_HORSE,
       command({
         help: 'pet the horse in reach, over the paddock’s fence',
         details: 'What E does beside a horse (lab horses).',
-        examples: ['pet-horse'],
+        examples: [PET_HORSE],
         access: 'player',
         args: [],
         run: () => {
+          const no = g.refusal();
+          if (no) return no;
           const k = this.near();
           if (!k) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'No horse is in reach.');
           this.pet(k);
@@ -58,7 +65,7 @@ export class HorsesLab {
       reaches: true,
       offer: () => {
         const k = this.near();
-        return k ? { label: 'Pet ' + k.name, run: 'pet-horse' } : null;
+        return k ? { label: 'Pet ' + k.name, run: PET_HORSE } : null;
       },
     });
   }

@@ -1819,7 +1819,7 @@ if (lab.on('knallen')) labLoad(Promise.all([import('./knallen-lab'), import('./r
 // stand by it on foot, for E to pet it over the fence (src/game/horses-lab.ts, the rules in sim/horses.ts, the paddock in
 // sim/paddock.ts, the meshes in render/horse-meshes.ts)
 if (lab.on('horses')) labLoad(Promise.all([import('./horses-lab'), import('./render/horse-meshes')])).then(([m, r]) => {
-  const run = new m.HorsesLab({ you: () => (game.ride || places.inside ? null : player), commands, interactions: actions.interactions, toast });
+  const run = new m.HorsesLab({ you: () => (game.ride || places.inside ? null : player), commands, interactions: actions.interactions, toast, refusal: () => actions.refusal({ reaches: true }) });
   const meshes = new r.HorseMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, horses: run.herd.horses, now: () => loop.drawnS });
   horsesLab = run;
   loop.addStepUpdate(dt => { meshes.remember(); run.step(dt); });   // remembered first, so they are drawn between where the step starts and leaves them

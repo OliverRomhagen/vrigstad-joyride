@@ -17,7 +17,7 @@ import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 }),
-  // a try gateway, as the horses' will be (#97): no such gateway is in GATEWAYS yet, so its id is a stand-in
+  // a try gateway, as the paddock's (#97), made up here so the test holds whatever the paddock's says
   paddockGateway: TryGateway = {
     kind: GatewayKind.TRY,
     id: 'paddock' as GatewayId,
