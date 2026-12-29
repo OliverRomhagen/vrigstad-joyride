@@ -136,14 +136,19 @@ describe('trunkAt', () => {
     expect(at.rM).toBeCloseTo(CORNER_M * Math.cos(Math.PI / 5), 9);
   });
 
-  it('moves its middle along its turn as it leans', () => {
-    const leaned = { ...tree, lean: 0.08 },
-      off = Y_M * Math.tan(0.08),
-      x = tree.x + off * Math.sin(tree.rotationY),
-      z = tree.z + off * Math.cos(tree.rotationY);
+  it('moves its middle along its turn as it leans, as the renderer places it', () => {
+    const leaned = { ...tree, lean: 0.08 };
+    // the trunk's axis Y_M above the foot, placed as vegetation-renderer.ts places a tree: lean, then turn, then scale
+    const placed = new THREE.Matrix4().compose(
+      new THREE.Vector3(tree.x, 0, tree.z),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(leaned.lean, leaned.rotationY, 0, 'YXZ')),
+      new THREE.Vector3().setScalar(tree.scale),
+    );
+    const { x, z } = new THREE.Vector3(0, Y_M / (tree.scale * Math.cos(leaned.lean)), 0).applyMatrix4(placed);
     const at = trunkAt(leaned, Y_M, away(x, z, corner(1)));
     expect(at.x).toBeCloseTo(x, 9);
     expect(at.z).toBeCloseTo(z, 9);
-    expect(at.rM).toBeCloseTo(CORNER_M, 9);
+    // trunkAt takes the height up the trunk as Y_M, not along its lean, a tenth of a millimetre out at this lean
+    expect(at.rM).toBeCloseTo(CORNER_M, 4);
   });
 });
