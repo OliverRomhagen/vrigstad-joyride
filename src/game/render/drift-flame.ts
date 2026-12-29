@@ -60,7 +60,7 @@ const BALLS_MAX = 18,
     [1, SMOKE],
   ] as const;
 const RING_S = 0.28, // the ring the boost kicks out lasts this long,
-  RING_M = [0.2, 1.1]; // growing between these (m across)
+  RING_M = [0.2, 1.1]; // growing between these (m, radius)
 const HALO_M = 1.4,
   HALO_OPACITY = [0.3, 0.75], // by day, in the dark
   POOL_M = 3.6,
@@ -110,6 +110,7 @@ export interface Exhaust {
   y: number;
   z: number;
   h: number;
+  ground: number; // the road's height under it, where its light lies
 }
 
 const _q = new THREE.Quaternion(),
@@ -263,7 +264,7 @@ export class DriftFlame {
       this.halo.position.set(at.x + bx, at.y, at.z + bz);
       this.halo.scale.setScalar(HALO_M * flick);
       this.halo.material.opacity = glowOpacity(dark, HALO_OPACITY[0], HALO_OPACITY[1]);
-      this.pool.position.set(at.x + bx, at.y - 0.27, at.z + bz);
+      this.pool.position.set(at.x + bx, at.ground + 0.03, at.z + bz);
       this.pool.scale.setScalar(POOL_M * flick);
       (this.pool.material as THREE.MeshBasicMaterial).opacity = glowOpacity(dark, POOL_OPACITY[0], POOL_OPACITY[1]);
     }

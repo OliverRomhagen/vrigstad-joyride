@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
 import { SMOKE_COLOURS } from '#game/sim/parts/smoke';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import { DriftFlame, type Exhaust } from './drift-flame';
@@ -77,7 +78,7 @@ export class DriftFx {
   private readonly sparks: DriftSparks;
   private readonly flame: DriftFlame;
   private readonly tyres: SparkTyre[] = [0, 1].map(() => ({ x: 0, z: 0, y: 0, backX: 0, backZ: 0, outX: 0, outZ: 0 }));
-  private readonly exhaust: Exhaust = { x: 0, y: 0, z: 0, h: 0 };
+  private readonly exhaust: Exhaust = { x: 0, y: 0, z: 0, h: 0, ground: 0 };
   private timeS = 0; // the effects' own clock (s), which the fire's and the sparks' steps count
   private tierWas = 0; // the turbo's step last frame: the exhaust spits as it steps up
   private boostWas = false;
@@ -169,12 +170,15 @@ export class DriftFx {
       const vh = p.h + ((c.vh ?? c.h) - c.h),
         bx = -Math.sin(vh),
         bz = Math.cos(vh),
-        half = (profile?.w ?? TRACK_M) / 2;
+        // the motocross has no profile: both its sprays come off its one rear wheel
+        bike = c.type === 'crosser',
+        half = bike ? 0 : (profile?.w ?? TRACK_M) / 2,
+        axle = bike ? VEHICLE_SPECS.crosser.handling.rearAxleM : back;
       for (let w = 0; w < 2; w++) {
         const t = this.tyres[w],
           out = w ? 1 : -1; // the right tyre's side is the car's right: (-fz, fx)
-        t.x = p.x - fx * back - fz * out * half;
-        t.z = p.z - fz * back + fx * out * half;
+        t.x = p.x - fx * axle - fz * out * half;
+        t.z = p.z - fz * axle + fx * out * half;
         t.y = groundAt(t.x, t.z);
         t.backX = bx;
         t.backZ = bz;
@@ -183,10 +187,11 @@ export class DriftFx {
       }
       const rear = profile?.len ? profile.len / 2 : back + OVERHANG_M,
         e = this.exhaust,
-        pipe = (profile?.w ?? TRACK_M) * EXHAUST_SIDE;
+        pipe = (profile?.w ?? 0) * EXHAUST_SIDE;
       e.x = p.x - fx * (rear - EXHAUST_IN_M) - fz * pipe;
       e.z = p.z - fz * (rear - EXHAUST_IN_M) + fx * pipe;
-      e.y = groundAt(e.x, e.z) + EXHAUST_Y_M;
+      e.ground = groundAt(e.x, e.z);
+      e.y = e.ground + EXHAUST_Y_M;
       e.h = p.h;
     }
     // the exhaust spits fireballs as the turbo steps up, and its biggest when the boost fires

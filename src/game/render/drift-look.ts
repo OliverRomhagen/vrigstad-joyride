@@ -1,6 +1,6 @@
 // What the drift's fire and sparks share (#2788): their colours, the ink their hulls are drawn in, the beat drawn fire
 // moves on, and the faked glow that stands in for a bloom pass. Worked out in the drift fire draft
-// (docs/plans/npc-drafts/drift-fire/, #2769).
+// (#2769).
 import * as THREE from 'three';
 import { col } from '#world/three-legacy';
 import { INK_COLOR } from './ink-flag';

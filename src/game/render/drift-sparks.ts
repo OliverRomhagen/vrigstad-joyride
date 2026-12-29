@@ -53,6 +53,7 @@ interface Spark {
   age: number;
   life: number;
   tier: number;
+  roadY: number; // the road's height where it left the tyre
   p: THREE.Vector3;
   v: THREE.Vector3;
 }
@@ -130,6 +131,7 @@ export class DriftSparks {
       age: 0,
       life: 0,
       tier: 0,
+      roadY: 0,
       p: new THREE.Vector3(),
       v: new THREE.Vector3(),
     }));
@@ -198,6 +200,7 @@ export class DriftSparks {
         sp.age = 0;
         sp.life = SPARK_LIFE_S[0] + this.rnd() * (SPARK_LIFE_S[1] - SPARK_LIFE_S[0]);
         sp.tier = tier;
+        sp.roadY = t.y;
         const speed = SPARK_MS[0] + this.rnd() * (SPARK_MS[1] - SPARK_MS[0]),
           out = this.rnd() * 1.2;
         sp.p.set(t.x, t.y + 0.03, t.z);
@@ -219,7 +222,7 @@ export class DriftSparks {
     }
     this.blades.count = this.bladeHulls.count = b;
     if (b) this.blades.instanceMatrix.needsUpdate = this.bladeHulls.instanceMatrix.needsUpdate = true;
-    this.flySparks(dt, tyres.length ? tyres[0].y : 0);
+    this.flySparks(dt);
   }
 
   /** How many of the sprays' blades are drawn this frame: 0 unless the rear tyres slide. */
@@ -247,7 +250,7 @@ export class DriftSparks {
   }
 
   // ages the flying sparks, and draws those still alive, each a streak along its flight
-  private flySparks(dt: number, roadY: number) {
+  private flySparks(dt: number) {
     let k = 0;
     for (let i = 0; i < SPARKS_MAX; i++) {
       const sp = this.sparks[i];
@@ -259,8 +262,8 @@ export class DriftSparks {
       }
       sp.v.y -= GRAVITY_MS2 * dt;
       sp.p.addScaledVector(sp.v, dt);
-      if (sp.p.y < roadY + 0.02) {
-        sp.p.y = roadY + 0.02;
+      if (sp.p.y < sp.roadY + 0.02) {
+        sp.p.y = sp.roadY + 0.02;
         sp.v.y *= -SKIP;
       }
       const left = 1 - sp.age / sp.life,
