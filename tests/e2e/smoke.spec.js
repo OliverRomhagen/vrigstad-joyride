@@ -673,6 +673,20 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the raggare puts you in a car on his car park for the donut challenge', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?lab=donuts&at=-521,-51.6,1.99,0.3'); // in his ring, facing him
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('donuts');
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).inCar).toBe(true);
+    await expect.poll(async () => (await state(page)).donuts).toMatchObject({ active: false, score: 0 });
+    expect(errors).toEqual([]);
+  });
+
   // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
   // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
   test("Lillebror's gateway loads the page again with the RC toys on, opens his screen, starts the car's time trial, and the menu's Leave hands them back", async ({
