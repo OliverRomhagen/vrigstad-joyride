@@ -117,9 +117,10 @@ export const ACTION_REFUSAL = {
   NO_SHORE: 'no-shore',
 } as const;
 
+const _shore = { x: 0, z: 0 }; // where exitCar finds you could step ashore: asked, not used
+
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
 // press then, but a typed line, a script or a test gets to a rule without E
-const _shore = { x: 0, z: 0 }; // where exitCar finds you could step ashore: asked, not used
 
 const notPlaying = (game: GameState): Outcome | undefined =>
   !game.started

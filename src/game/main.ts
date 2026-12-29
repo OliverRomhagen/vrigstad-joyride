@@ -730,6 +730,8 @@ const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game
 // the lakes' chop under the clouds' wind (?wind=from°,m/s), which the hire jetski rides (#2786): drawn only, on the frame's clock
 const lakeWaves = new LakeWaves(parseCloudConfig(new URLSearchParams(location.search), coarse));
 function waterSurfaceAt(x: number, z: number) { const level = waterBodies.levelAt(x, z); return Number.isNaN(level) ? groundAt(x, z) : level + lakeWaves.heightAt(x, z, performance.now() / 1000, waterBodies.lakeShoreDistance(x, z)); }
+// far from every shore is open water only inside a lake; inland it is dry ground, so a hull there is aground
+const hullShoreM = (x: number, z: number) => { const d = waterBodies.lakeShoreDistance(x, z); return d === Infinity && waterBodies.lakeAt(x, z) < 0 ? -100 : d; };
 const carMeshes: CarMeshes = new CarMeshes({ scene, groundAt, normalAt, waterSurfaceAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
 // the Rapier car: its chassis is a dynamic body in the shared world (rapier-drive.ts), and its model
@@ -767,7 +769,7 @@ function removeCar(c: Car) { if (c === liftedCar) liftedCar = null; liveRapierDr
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 // c hit o, or a wall, at `impact` m/s, touching at `at`: the damage, and what you hear and feel; the glass is heard breaking when the hit cracks it
 function crashCar(c: Car, o: Car | null, impact: number, at: { x: number; z: number }) { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); const mine = !game.inCar ? null : c === game.pcar ? c : o === game.pcar ? o : null; if (mine && !health.god && throwsRider(mine, impact)) throwOffBike(mine, impact); }   // a hard crash on the motocross throws you over the bars (thrown-rider.ts), whether you hit or a car hit you (the police's drive crashes them into you); in god mode you stay on, as on foot
-const fleet: Fleet = new Fleet({ roads, buildings, water, shoreDistance: (x, z) => waterBodies.lakeShoreDistance(x, z), bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), offDeck, rnd, paceRnd: makeRnd(4117), pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: crashCar,
+const fleet: Fleet = new Fleet({ roads, buildings, water, shoreDistance: hullShoreM, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), offDeck, rnd, paceRnd: makeRnd(4117), pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: crashCar,
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => rammedPolice(c),
@@ -812,7 +814,7 @@ function clearSpot(x: number, z: number) { const clear = (o: { x: number; z: num
 // the camping's hire jetski, moored off its bathing shore on Slättsjön (#2786): yours to take, no star, and never taken away
 // as an abandoned car is: `go vattenskoter` brings it back to its mooring from wherever you left it
 const hireJetski = addCar('jetski', JETSKI_MOORING.x, JETSKI_MOORING.z, JETSKI_MOORING.h, CarMode.PARKED, 'jetski', specFor('jetski').cols[0]); hireJetski.owned = true;
-function mooredJetski() { const c = hireJetski; if (c === game.pcar) return; Object.assign(c, JETSKI_MOORING); c.vh = c.h; c.v = c.slip = c.thr = c.st = c.yr = 0; c.mode = CarMode.PARKED; placeCar(meshed(c)); }
+function mooredJetski() { const c = hireJetski; if (c === game.pcar || c.mode === CarMode.REMOTE) return; Object.assign(c, JETSKI_MOORING); c.vh = c.h; c.v = c.slip = c.thr = c.st = c.yr = c.dmg = 0; c.mode = CarMode.PARKED; placeCar(meshed(c)); }
 // Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them; only the tractor rolls, once, for its model
 for (const s of petrolStations.slice(0, 1)) { const { x, z, h } = pumpSpot(s); addCar('epa', x, z, h, CarMode.PARKED, 'duett-epa', '#8a1f1f'); }   // an EPA at a pump of the main station, by Jönköpingsvägen (#798), for you to take: its model and colour given, so it rolls nothing
 fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
@@ -854,7 +856,7 @@ function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if 
 
 // ---------- drift effects: sparks at the rear wheels, a flame while boosting, skid marks, tyre smoke (src/game/render/drift-fx.ts) ----------
 const puffs = new PuffPool(scene); // one ring of smoke puffs for the tyres and the damaged bonnets (src/game/render/puffs.ts)
-const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURBO_AT, puffs }), jetskiSpray = new JetskiSpray({ puffs, surfaceAt: waterSurfaceAt, shoreDistance: (x, z) => waterBodies.lakeShoreDistance(x, z) });
+const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURBO_AT, puffs }), jetskiSpray = new JetskiSpray({ puffs, surfaceAt: waterSurfaceAt, shoreDistance: hullShoreM });
 const updateDriftFx = (dt: number, c: Car | null, at: Readonly<Pose>) => { driftFx.update(dt, c, at); jetskiSpray.update(dt, c, at); };   // the jetski's spray rides the same per-frame call (#2786)
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
