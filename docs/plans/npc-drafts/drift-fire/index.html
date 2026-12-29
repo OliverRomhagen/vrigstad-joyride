@@ -155,6 +155,7 @@ const VARIANTS = {
   },
 };
 let variant = Variant.GLOW;
+let redrawNow = false; // DriftFx re-rolls its flicker on every update, so a pause skips it, except once after a switch
 
 // ---------- the game's stage ----------
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -720,6 +721,7 @@ function updateCel(dt, tier) {
   // the flame's glow, its pool of light and the ring
   flameGlow.visible = flamePool.visible = v.glow && flame.visible;
   if (flameGlow.visible) {
+    flame.updateMatrixWorld();
     _w.set(0, 0, 0.45).applyMatrix4(flame.matrixWorld);
     flameGlow.position.copy(_w);
     const flick = 0.85 + ((Math.floor(timeS / STEP_S) * 37) % 10) / 33;
@@ -754,6 +756,7 @@ const variantButtons = Object.entries(VARIANTS).map(([id, v]) => {
 });
 function pickVariant(id) {
   variant = id;
+  redrawNow = true;
   for (const [vid, b] of variantButtons) b.setAttribute('aria-pressed', String(vid === id));
   aboutEl.textContent = VARIANTS[id].about;
 }
@@ -828,7 +831,8 @@ function frame(dt) {
   aroundWas = around;
   controls.target.set(follow.x, 0.6, follow.z);
   // the game's effects: the skid marks and tyre smoke in every variant; its sparks and flame only in 1 · Now
-  driftFx.update(dt, carState, carState);
+  if (dt > 0 || redrawNow) driftFx.update(dt, carState, carState);
+  redrawNow = false;
   if (variant !== Variant.NOW) {
     driftFx.flame.visible = false;
     for (const s of driftFx.sparks) s.visible = false;
@@ -845,7 +849,7 @@ function frame(dt) {
 await carReady.catch(err => console.warn('Drift fire: the car failed to load', err)); // its rear axle and exhaust place the fire
 const startS = Math.min(60, Math.max(0, Number(params.get('t')) || 0));
 for (let t = 0; t < startS; t += 1 / 60) frame(1 / 60);
-if (params.has('pause')) togglePause();
+if (params.has('pause') || matchMedia('(prefers-reduced-motion: reduce)').matches) togglePause();
 
 const timer = new THREE.Timer();
 timer.connect(document);
