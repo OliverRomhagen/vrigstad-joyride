@@ -426,6 +426,44 @@ describe('flightPath', () => {
   });
 });
 
+describe('someone lying on the ground', () => {
+  // knocked over across the way north, 8 m off: head to the west, feet to the east, their middle 0.12 m up
+  const people = [{ x: 0, z: -8, scale: 1, down: true }],
+    lying = [{ person: 0, headX: -0.9, headY: 0.12, headZ: -8, feetX: 0.9, feetY: 0.12, feetZ: -8, radiusM: 0.22 }];
+
+  it('is met by a line of sight looking down at them, and passed over by one looking level', () => {
+    const out = newHit(),
+      len = Math.hypot(8, 1.5 - 0.12);
+    expect(sight(0, 1.5, 0, 0, -(1.5 - 0.12) / len, -8 / len, 0, 100, world({ people, lying }), out)).toBe(true);
+    expect(out).toMatchObject({ kind: 'person', target: 0 });
+    expect(out.z).toBeCloseTo(-8, 0);
+    sight(0, 1.5, 0, 0, 0, -1, 0, 100, world({ people, lying }), out);
+    expect(out.kind).toBe('wall');
+  });
+
+  it('is not met where nothing says how they lie, as before', () => {
+    const out = newHit(),
+      len = Math.hypot(8, 1.5 - 0.12);
+    sight(0, 1.5, 0, 0, -(1.5 - 0.12) / len, -8 / len, 0, 100, world({ people }), out);
+    expect(out.kind).not.toBe('person');
+  });
+
+  it('stops a shot that crosses them, before the wall beyond', () => {
+    const s = shot(),
+      low = [{ ...lying[0], headY: s.y, feetY: s.y }]; // on a table at the muzzle's height: in a level shot's way
+    const hit = fly(s, world({ people, lying: low }));
+    // where it goes into them, on the near side, facing back at the shooter
+    expect(hit).toMatchObject({ kind: 'person', target: 0, z: expect.closeTo(-8 + 0.22, 1) });
+    expect(typeof hit === 'object' && hit.nz).toBeGreaterThan(0.9);
+  });
+
+  it('lets a grenade by, to lie on the ground past them', () => {
+    const s = shot(WEAPONS.findIndex(w => w.id === WeaponId.GRANAT)),
+      low = [{ ...lying[0], headY: s.y, feetY: s.y }];
+    expect(fly(s, world({ people, lying: low }))).not.toMatchObject({ kind: 'person' });
+  });
+});
+
 describe('sight', () => {
   it('finds the wall a level line of sight meets, on its face', () => {
     const out = newHit();

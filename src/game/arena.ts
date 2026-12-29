@@ -50,7 +50,7 @@ import {
   type StageObstacle,
   TRAINING_ROOM,
 } from './sim/arena-stages';
-import { FIGHTER, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
+import { FIGHTER, FIGHTER_HP_BY_WEAPON, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
 import { GUN_STAT_ROWS } from './sim/gun-stats';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import { MELEE_MOVES, MeleeMove, type MeleeMoveSpec } from './sim/melee';
@@ -342,6 +342,18 @@ export function registerArenaTunables(t: Tunables): void {
       help: 'how much a Halmgubbe takes before he goes utslagen, unless his stage or spawn says; from the next spawn or round',
     },
   });
+  // what each gun's body hit takes from him (a headshot twice as much): arena.gun-hp.kpisten and the rest
+  const gunHp = FIGHTER_HP_BY_WEAPON as Record<string, number>;
+  t.addFields(
+    'arena.gun-hp',
+    gunHp,
+    Object.fromEntries(
+      Object.keys(gunHp).map(id => [
+        id,
+        { name: id, unit: 'HP', min: 0, max: MAX_HP, help: `what a body hit from the ${id} takes from a Halmgubbe` },
+      ]),
+    ),
+  );
 }
 
 /**

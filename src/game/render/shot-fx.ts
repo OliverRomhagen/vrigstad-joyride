@@ -22,7 +22,10 @@ const LIFT_M = 0.03; // a splat sits this far off its surface, so the two don't 
 const SHOT_R_M = 0.07;
 // a fast shot is its paintball stretched along its flight: motion blur, so it reads as one shot, not dots far apart
 const HOOK_LINE_M = 0.025; // how thick Entrahaken's line is drawn: twine, thicker than life so it shows a street away
-const STREAK_MIN_R_M = 0.03, // no thinner than this, or it is thinner than a pixel a street away
+// a shot is drawn at its calibre (a .68 paintball, 9 mm, 4.5 mm), but never thinner on screen than this, or it twinkles
+// and drops out between pixels a few metres off: a thin line far away, its real size near
+const SHOT_MIN_PX = 1.5;
+const STREAK_MIN_R_M = 0.004, // and in the world no thinner than this either, close up
   STREAK_S = 0.07, // the last stretch of a fast shot's streak stays this long where it ended
   STREAKS_MAX = 24; // of those at once; the oldest goes first
 // an impact: a shot is drawn where it was when the frame began, so the last place it is seen is up to a frame's flight
@@ -114,6 +117,19 @@ export interface ShotFxDeps {
   calmMotion: { readonly matches: boolean }; // prefers-reduced-motion: an impact doesn't squash, and a splat doesn't grow
   readonly jolt: Readonly<{ x: number; y: number; z: number }>; // m the game's camera shakes this frame (camera-rig.ts)
   viewScale(): number; // the scale first person's gun is drawn at (GunView.scale): your puff there is drawn at it
+  viewHeightPx(): number; // how tall the picture is drawn, in device pixels: a shot keeps SHOT_MIN_PX of it
+}
+
+/** A box someone lying down is drawn with, for a splat to sit on one of its faces (RagdollMeshes.partNear). */
+export interface SplatBox {
+  box: THREE.Object3D | null;
+  /** its half sizes, in its own axes before its scale (m) */
+  halfX: number;
+  halfY: number;
+  halfZ: number;
+  /** how high its top face is, in the same axes: above halfY where something sits on it (a head's hair) */
+  topY: number;
+  isHead: boolean;
 }
 
 /** A shot that landed, drawn on the surface it hit for a moment. */
@@ -228,6 +244,7 @@ export class ShotFx {
   private readonly brightened = new Map<string, THREE.Color>(); // a re-locked pea's trail colours, likewise
   private readonly stuck: THREE.Mesh[] = [];
   private readonly stuckMax: number;
+  private minPerM = 0; // the radius per metre away a shot keeps on screen this frame (minRadiusPerM)
   private readonly fov: number; // the camera's usual field of view
   private next = 0; // the splat painted over next
   /** splats left so far, the painted-over ones included */
@@ -379,6 +396,7 @@ export class ShotFx {
     this.flyDrops(dt);
     this.swellPuffs(dt);
     this.fadeTrail(dt);
+    this.minPerM = this.minRadiusPerM();
     const n = Math.min(shots.length, SHOTS_MAX);
     if (!n && !this.shots.count) return; // nothing in the air, and nothing was: no buffers to send
     let balls = 0;
@@ -392,8 +410,9 @@ export class ShotFx {
         _n.set(s.vx, s.vy, s.vz).divideScalar(speed);
         this.stretch(s.x, s.y, s.z, long, radiusM(s));
       } else {
-        const r = radiusM(s) / SHOT_R_M;
-        _m.makeScale(r, r, r).setPosition(s.x, s.y + (s.lying ? radiusM(s) : 0), s.z);
+        const real = radiusM(s),
+          r = this.atLeastPx(real, s.x, s.y, s.z) / SHOT_R_M;
+        _m.makeScale(r, r, r).setPosition(s.x, s.y + (s.lying ? real : 0), s.z);
       }
       this.shots.setMatrixAt(balls, _m);
       this.shots.setColorAt(balls++, this.colours.get(colour(s)));
@@ -413,10 +432,11 @@ export class ShotFx {
       if (e.leftS <= 0) continue;
       if (balls < SHOTS_MAX) {
         const t = 1 - e.leftS / IMPACT_S,
-          flat = calm ? 1 : 1 - (1 - IMPACT_FLAT) * (1 - (1 - t) * (1 - t));
+          flat = calm ? 1 : 1 - (1 - IMPACT_FLAT) * (1 - (1 - t) * (1 - t)),
+          scale = this.atLeastPx(e.scale * SHOT_R_M, e.at.x, e.at.y, e.at.z) / SHOT_R_M; // seen landing, far off too
         _q.setFromUnitVectors(Z, e.normal);
-        _p.copy(e.at).addScaledVector(e.normal, SHOT_R_M * e.scale * flat); // resting on the surface, not in it
-        this.shots.setMatrixAt(balls, _m.compose(_p, _q, _s.set(e.scale, e.scale, e.scale * flat)));
+        _p.copy(e.at).addScaledVector(e.normal, SHOT_R_M * scale * flat); // resting on the surface, not in it
+        this.shots.setMatrixAt(balls, _m.compose(_p, _q, _s.set(scale, scale, scale * flat)));
         this.shots.setColorAt(balls++, e.colour);
       }
       e.leftS -= dt;
@@ -428,11 +448,23 @@ export class ShotFx {
 
   // _m: the ball of radius radiusM stretched to `long` metres along _n (unit), its front at (x, y, z)
   private stretch(x: number, y: number, z: number, long: number, radiusM: number) {
-    const r = Math.max(radiusM, STREAK_MIN_R_M),
+    const r = this.atLeastPx(Math.max(radiusM, STREAK_MIN_R_M), x, y, z),
       half = Math.max(long / 2, r);
     _q.setFromUnitVectors(Z, _n);
     _p.set(x, y, z).addScaledVector(_n, -half);
     _m.compose(_p, _q, _s.set(r / SHOT_R_M, r / SHOT_R_M, half / SHOT_R_M));
+  }
+
+  // the radius per metre away that is SHOT_MIN_PX across on screen now: the field of view a scope or speed gives included
+  private minRadiusPerM() {
+    const px = this.g.viewHeightPx();
+    return px > 0 ? (SHOT_MIN_PX / 2) * ((2 * Math.tan(THREE.MathUtils.degToRad(this.g.camera.fov) / 2)) / px) : 0;
+  }
+
+  // radiusM, or more where that would be thinner than SHOT_MIN_PX on screen at (x, y, z)
+  private atLeastPx(radiusM: number, x: number, y: number, z: number) {
+    const c = this.g.camera.position;
+    return Math.max(radiusM, this.minPerM * Math.hypot(x - c.x, y - c.y, z - c.z));
   }
 
   /**
@@ -618,8 +650,8 @@ export class ShotFx {
     for (const e of this.trailPool) {
       if (e.leftS <= 0) continue;
       e.leftS -= dt;
-      const r = (e.radiusM * Math.max(0, e.leftS)) / TRAIL_S;
-      if (r <= 0.001) continue;
+      const r = (this.atLeastPx(e.radiusM, e.at.x, e.at.y, e.at.z) * Math.max(0, e.leftS)) / TRAIL_S;
+      if (r <= 0.0005) continue;
       mesh.setMatrixAt(n, _m.makeScale(r, r, r).setPosition(e.at));
       mesh.setColorAt(n++, e.colour);
     }
@@ -883,6 +915,40 @@ export class ShotFx {
     mesh.updateMatrixWorld();
     target.updateWorldMatrix(true, false);
     target.attach(mesh); // keeps it where it is in the world, as the target's child
+    this.pop(-1, mesh, mesh.position, mesh.quaternion, mesh.scale);
+  }
+
+  /**
+   * Leaves a splat on one of the boxes someone lying down is drawn with, on the face nearest where the shot met them,
+   * as on a standing person's: no bigger than fits that face
+   */
+  splatOnBox(part: SplatBox, hit: Pick<ShotHit, 'x' | 'y' | 'z'>, r: number, colour: string, turn: number) {
+    const { box } = part;
+    if (!box) return;
+    box.updateWorldMatrix(true, false);
+    const p = box.worldToLocal(_p.set(hit.x, hit.y, hit.z)),
+      kx = Math.abs(p.x) / part.halfX,
+      ky = Math.abs(p.y) / part.halfY,
+      kz = Math.abs(p.z) / part.halfZ,
+      scale = box.scale.x || 1;
+    const mesh = this.stick(colour),
+      lift = LIFT_M / scale;
+    p.set(
+      THREE.MathUtils.clamp(p.x, -part.halfX, part.halfX),
+      THREE.MathUtils.clamp(p.y, -part.halfY, part.halfY),
+      THREE.MathUtils.clamp(p.z, -part.halfZ, part.halfZ),
+    );
+    if (kx >= ky && kx >= kz) _n.set(Math.sign(p.x) || 1, 0, 0);
+    else if (ky >= kz) _n.set(0, Math.sign(p.y) || 1, 0);
+    else _n.set(0, 0, Math.sign(p.z) || 1);
+    // on the face: its own coordinate at the face, the others where the shot met it
+    if (_n.x) p.x = _n.x * part.halfX;
+    else if (_n.y) p.y = _n.y > 0 ? part.topY : -part.halfY;
+    else p.z = _n.z * part.halfZ;
+    mesh.position.copy(p).addScaledVector(_n, lift);
+    mesh.quaternion.setFromUnitVectors(Z, _n).multiply(_spin.setFromAxisAngle(Z, turn * Math.PI * 2));
+    mesh.scale.setScalar((Math.min(r, part.isHead ? HEAD_SPLAT_MAX_M : BODY_SPLAT_MAX_M) * 2) / scale);
+    box.add(mesh);
     this.pop(-1, mesh, mesh.position, mesh.quaternion, mesh.scale);
   }
 

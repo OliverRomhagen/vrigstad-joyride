@@ -4,6 +4,7 @@
 // outside, so the moves, cooldowns and statuses they bring are theirs, not this file's. A fighter is an ECS component:
 // plain data on whoever carries it (a person in the crowd: Npc.fighter), copied as it is to a worker or over the network.
 // Pure: no three.js, no DOM.
+import { WeaponId } from './weapon-id';
 
 /** Which side a fighter is on. More come with the hero battle's teams. */
 export const Team = {
@@ -23,8 +24,13 @@ export const FIGHTER = {
    * push grows with the blot's size cubed, barely scratch one, as they only stagger a person
    */
   HP_PER_NS: 0.25,
-  /** a hit on the head takes this much more: as much as it throws a person further (pickadoll.ts' HEAD_THROW_K) */
+  /** a hit on the head takes this much more, by its push: as much as it throws a person further (pickadoll.ts' HEAD_THROW_K) */
   HEAD_HP_K: 1.5,
+  /**
+   * a gun's headshot (FIGHTER_HP_BY_WEAPON) takes this much more: as a shooter's does, two body hits' worth. A hit by
+   * its push keeps HEAD_HP_K, as do its throw and its hold of the picture, so only the guns' health counts double
+   */
+  GUN_HEAD_HP_K: 2,
   /**
    * lying utslagen, from the hit that floors them to standing whole again (s): about as long as a ragdoll takes to fly,
    * lie and get up (sim/ragdoll.ts), and short enough for a training dummy to be ready again. A round's longer wait
@@ -71,6 +77,39 @@ export const newFighter = (team: Team, hpMax: number, staysDown = false): Fighte
 
 /** Whether they are utslagen: down, and taking no hits until they are up again. */
 export const isUtslagen = (f: Readonly<Fighter>) => f.outS > 0;
+
+/**
+ * The health one body hit from each gun takes (HP), by weapon id: a shooter's numbers, so a Halmgubbe of 100 goes down
+ * as he would in one, whatever the gun's push. Push follows the blot's size cubed (sim/splat.ts), which left the light
+ * guns at a scratch: the Kpisten took 11 headshots. At 100 HP, body / head hits to down: the Ärtpuffra's pull 8 / 4
+ * (its seven peas each take a seventh, as their push does), the Pickadoll 5 / 3, the Kpisten 4 / 2 (a burst downs on
+ * the head), Repan 4 / 2, the Hagelbössa's pellet 7 / 4 (a pull up close), the Luftgevär 3 / 2, the Älgstudsare and
+ * Tysta Tora, its silenced kin, 2 / 1 (still 1 on Hard's 150), the Minigun 17 / 9. A gun not here (the thrown ones,
+ * the hooks, Guldärtpuffran's homing pea, the weakest on purpose) takes health by its push, as hpLossOf. Tunable as
+ * arena.gun-hp.<id>
+ */
+export const FIGHTER_HP_BY_WEAPON: Partial<Record<WeaponId, number>> = {
+  [WeaponId.ARTPUFFRA]: 14,
+  [WeaponId.PICKADOLL]: 20,
+  [WeaponId.KPISTEN]: 25,
+  [WeaponId.REPAN]: 28,
+  [WeaponId.HAGELBOSSA]: 15,
+  [WeaponId.LUFTGEVAR]: 34,
+  [WeaponId.ALGSTUDSARE]: 75,
+  [WeaponId.TYSTA_TORA]: 75,
+  [WeaponId.MINIGUN]: 6,
+};
+
+/**
+ * The health a hit from `weapon` takes (HP): its body hit from FIGHTER_HP_BY_WEAPON times `shotK` (the shot's share of
+ * it: a scattered shard's part, a shot sized up or down by its shooter, as its push is), on the head or not; a gun not
+ * in the table by its push `pushNs` (N·s), as hpLossOf.
+ */
+export function fighterHpLossOf(weapon: WeaponId, pushNs: number, shotK: number, isHead = false): number {
+  const hp = FIGHTER_HP_BY_WEAPON[weapon as WeaponId];
+  if (hp === undefined) return hpLossOf(pushNs, isHead);
+  return Math.max(0, hp * shotK) * (isHead ? FIGHTER.GUN_HEAD_HP_K : 1);
+}
 
 /** The health a hit takes that carries `pushNs` (N·s) of push, on the head or not (HP). */
 export const hpLossOf = (pushNs: number, isHead = false) =>
