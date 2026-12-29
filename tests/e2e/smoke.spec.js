@@ -300,6 +300,10 @@ test.describe('game (index.html)', () => {
       .toBeLessThan(0.5);
     expect((await state(page)).water.wet).toBe(false);
     await expect(page.locator('#street')).toHaveText('Slättsjöbadet');
+    // the bathers come down to the water at midday, one a crowd check, out of the crowd's cap (#2602): 10 of 12 at
+    // 12:00, SLATTSJON_CROWD in crowd-hours.ts
+    await expect.poll(async () => (await state(page)).bathers, { timeout: 30_000 }).toBeGreaterThanOrEqual(8);
+    expect((await state(page)).pedestrians).toBeLessThanOrEqual(42); // NPC_MAX
     expect(errors).toEqual([]);
   });
 
