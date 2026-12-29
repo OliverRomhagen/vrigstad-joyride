@@ -21,6 +21,7 @@ function setup({
   melee = true,
   screenBusy = false,
   built = {} as Record<string, Weapon>,
+  bodySizeK = 1,
 } = {}) {
   const commands = new Commands(),
     cars: Car[] = [CarMode.AI, CarMode.PARKED, CarMode.AI].map(mode => ({ mode }) as Car),
@@ -47,6 +48,7 @@ function setup({
       removeFighter: n => people.splice(people.indexOf(n), 1),
     },
     player,
+    bodySizeK,
     groundAt: () => 0,
     health,
     drawHealth: () => {},
@@ -552,6 +554,32 @@ describe('arena', () => {
     crouched.crouched = false;
     for (let i = 0; i < 60 * 2; i++) arena.step(1 / 60);
     expect(shots.length).toBeGreaterThan(0);
+  });
+
+  it('aims lower at a smaller body, at its own chest', () => {
+    // the same seed, so the same spread: only where he aims differs
+    const firstShot = (bodySizeK: number) => {
+      const { arena, commands, shots, player } = setup({ bodySizeK });
+      commands.execute('arena');
+      commands.execute('spawn halmgubbe 0 100 1');
+      for (let i = 0; i < 60 * 6 && !shots.length; i++) arena.step(1 / 60);
+      const { shot } = shots[0];
+      return { shot, flatM: Math.hypot(player.x - shot.x, player.z - shot.z) };
+    };
+    const grownUp = firstShot(1),
+      small = firstShot(0.6),
+      slope = ({ vx, vy, vz }: { vx: number; vy: number; vz: number }) => vy / Math.hypot(vx, vz);
+    // 1.2 m of chest against 0.72 m, over the distance to you
+    expect((slope(grownUp.shot) - slope(small.shot)) * small.flatM).toBeCloseTo(1.2 * 0.4, 1);
+  });
+
+  it('loses sight of a small body standing behind a bale, which a grown-up is seen over', () => {
+    const { arena, commands, shots } = setup({ bodySizeK: 0.6 });
+    commands.execute('arena');
+    commands.execute('spawn bale 0 -6.8 0'); // 1.2 m before you, across the line
+    commands.execute('spawn halmgubbe 0 100 1');
+    for (let i = 0; i < 60 * 6; i++) arena.step(1 / 60);
+    expect(shots).toHaveLength(0);
   });
 
   it('lays out a stage: its obstacles, its Halmgubbar at their places or in the rows, its arsenal, a challenge waiting at the rack', () => {
