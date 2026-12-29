@@ -99,9 +99,9 @@ const MONEY_PARTS: BoxPart[] = [
   [0.02, 0.072, 0.01, 0.05, 0, 0.08, PEG_STEEL], // its spring, joining them past the edge
 ];
 
-/** The shared halo texture: greyscale, tinted by each colour's material. Drawn once. The cans (can-meshes.ts) wear it too. */
+/** The shared halo texture: greyscale, tinted by each colour's material. Drawn once. */
 let haloTexture: THREE.CanvasTexture | null = null;
-export function haloOf(doc: Pick<Document, 'createElement'>): THREE.CanvasTexture {
+function haloOf(doc: Pick<Document, 'createElement'>): THREE.CanvasTexture {
   if (haloTexture) return haloTexture;
   const cv = doc.createElement('canvas');
   cv.width = cv.height = HALO_PX;
