@@ -14,6 +14,7 @@ import { Pets, type PetsDeps } from '#game/pets';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { registerCanCommands, rollCans } from '#game/sim/cans';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -302,6 +303,8 @@ describe('built-in macros', () => {
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
       },
     );
+    // the day's cans on an empty village, for the pant mode's `cans here`
+    registerCanCommands(commands, rollCans(0), { x: 0, z: 0 });
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests
     // (cars.test.ts, actions.test.ts), and the model a built-in parks has to be one of the game's vehicles
     commands.register(

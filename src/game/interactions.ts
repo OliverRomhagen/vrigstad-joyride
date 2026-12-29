@@ -36,6 +36,8 @@ export const INTERACTION_RANK = {
   CAT: 700,
   /** a safehouse's door or the kiosk's hatch */
   PLACE: 800,
+  /** the pantmaskin at Hemköp: E feeds it your empty cans (pant.ts) */
+  PANTMASKIN: 850,
   /** the range's firing line (#545) */
   RANGE: 900,
   /** the kiosk's secret back hatch on her night side */

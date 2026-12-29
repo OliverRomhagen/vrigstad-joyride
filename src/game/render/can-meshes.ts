@@ -4,13 +4,15 @@
 // that shows how many cans it has counted. Rendering only.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
+import { type CanField, type CanSpot, cansLying } from '#game/sim/cans';
+import { PANTMASKIN } from '#world/landmarks';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxPart, mergeGeo, paintMat } from './models';
 import { INK_CREASE_DEG } from './toon-style';
 
 /** a can's height and radius (m): a 33 cl can, 12 cm by 6.6 cm */
-export const CAN_H_M = 0.12,
+const CAN_H_M = 0.12,
   CAN_R_M = 0.033;
 const CAN_SIDES = 14;
 // the rings the can is turned from, bottom up, as (radius, height) in m: the domed foot, the body, the shoulder in to
@@ -46,7 +48,7 @@ const LABEL = {
   METAL_DARK: '#8f949a',
 } as const;
 /** the year on the can: the church's (Scholander, 1865), the oldest year the village's own landmarks give */
-export const CAN_YEAR = 1865;
+const CAN_YEAR = 1865;
 
 // a canvas y for a share of the can's height, measured from its foot
 const rowAt = (share: number) => (1 - share) * LABEL_H;
@@ -171,7 +173,7 @@ function forest(g: CanvasRenderingContext2D, horizon: number, bottom: number) {
 let canMade: { geo: THREE.BufferGeometry; mat: THREE.MeshLambertMaterial } | null = null;
 
 /** The can's geometry, standing on its foot, and its label material: one of each for every can there is. */
-export function canModel(doc: Document = document): { geo: THREE.BufferGeometry; mat: THREE.MeshLambertMaterial } {
+function canModel(doc: Document = document): { geo: THREE.BufferGeometry; mat: THREE.MeshLambertMaterial } {
   if (canMade) return canMade;
   const geo = new THREE.LatheGeometry(
     CAN_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)),
@@ -222,7 +224,7 @@ const _q = new THREE.Quaternion(),
  * Where a can lying at (x, y, z) on the ground goes, its axis along heading `h` (rad): turned onto its side and its middle
  * lifted to its radius, or for a crushed one squashed down across its round. Writes into `out`.
  */
-export function canMatrix(pose: CanPose, x: number, y: number, z: number, h: number, out: THREE.Matrix4) {
+function canMatrix(pose: CanPose, x: number, y: number, z: number, h: number, out: THREE.Matrix4) {
   if (pose === CanPose.STANDING) return out.makeTranslation(x, y, z);
   const crushed = pose === CanPose.CRUSHED,
     // lying, the model's x is up after the turn, so the squash goes on its x; a crushed can spreads a little sideways
@@ -237,8 +239,12 @@ export function canMatrix(pose: CanPose, x: number, y: number, z: number, h: num
 }
 
 // ---------- the pantmaskin ----------
-/** the machine's size (m): as wide as a person's reach, a head taller than one, its front to +z */
-export const PANT_MACHINE = { w: 0.9, h: 1.9, d: 0.62 } as const;
+/** the machine's size (m): its footprint the world's (PANTMASKIN), a head taller than a person, its front to +z */
+const PANT_MACHINE = {
+  w: PANTMASKIN.u1 - PANTMASKIN.u0,
+  h: 1.9,
+  d: PANTMASKIN.v1 - PANTMASKIN.v0,
+} as const;
 const MACHINE = {
   SHELL: '#e3e6e4',
   FRONT: '#cdd2d1',
@@ -334,4 +340,62 @@ export function pantMachineMesh(face: PantFace): THREE.Group {
   group.add(body, facePlane);
   group.userData[INK_FLAG] = true;
   return group;
+}
+
+// ---------- in the village ----------
+const _m = new THREE.Matrix4();
+
+/** The day's cans where they lie (sim/cans.ts): one instanced draw for them all, rewritten only when one is taken or a day turns. */
+export class CanProps {
+  private readonly mesh: THREE.InstancedMesh;
+  private readonly spots: readonly CanSpot[];
+  private readonly groundBySpot: number[];
+  private drawnKey = -1;
+
+  constructor(
+    scene: THREE.Scene,
+    spots: readonly CanSpot[],
+    groundAt: (x: number, z: number) => number,
+    doc: Document,
+  ) {
+    const { geo, mat } = canModel(doc);
+    this.spots = spots;
+    this.groundBySpot = spots.map(s => groundAt(s.x, s.z));
+    this.mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+    this.mesh.count = 0;
+    this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false; // spread over the whole village: its bounds would be the first can's
+    this.mesh.userData[INK_FLAG] = true;
+    scene.add(this.mesh);
+  }
+
+  /** Each frame: the cans lying now. */
+  draw(field: Readonly<CanField>) {
+    const key = field.day * 64 + cansLying(field);
+    if (key === this.drawnKey) return;
+    this.drawnKey = key;
+    let n = 0;
+    for (let i = 0; i < this.spots.length; i++) {
+      if (!field.lyingBySpot[i]) continue;
+      const s = this.spots[i]!;
+      canMatrix(field.crushedBySpot[i] ? CanPose.CRUSHED : CanPose.LYING, s.x, this.groundBySpot[i]!, s.z, s.h, _m);
+      this.mesh.setMatrixAt(n++, _m);
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** Puts the pantmaskin by Hemköp's door, on the ground at `at`, its face turned by `turnRad` (the house's frame). */
+export function placePantMachine(
+  scene: THREE.Scene,
+  face: PantFace,
+  at: { readonly x: number; readonly z: number; readonly turnRad: number },
+  groundAt: (x: number, z: number) => number,
+) {
+  const machine = pantMachineMesh(face);
+  machine.position.set(at.x, groundAt(at.x, at.z), at.z);
+  machine.rotation.y = -at.turnRad; // the frame's (u, v) turned by its angle into the world's (x, z)
+  scene.add(machine);
+  return machine;
 }
