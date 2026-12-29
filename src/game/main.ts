@@ -811,7 +811,7 @@ const carEntry = new CarEntry({ person: () => player.mesh, driven: () => (game.i
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
-function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); return; } // the editor camera is the builder's (build-mode.ts), not the player's
+function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); fadeTower(camera.position, null, Infinity); return; } // the editor camera is the builder's (build-mode.ts), not the player's; the diving tower solid at once, as build mode pauses the game (dt 0)
   cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped && !gunBench.bench.isOpen, gunInHand, pickadoll.gunKickRad, pickadoll.aimShare);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
   gunBench.update(camera);   // the range's gun bench: while it's open, the camera close on the gun in its vise, after the rest
   fadeTower(camera.position, game.inCar ? null : player.mesh.position, dt);   // once the camera is where it ends up

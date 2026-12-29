@@ -38,6 +38,14 @@ describe('towerFade', () => {
     expect(solid.transparent).toBe(false);
   });
 
+  it('turns solid at once given an endless step, as build mode asks while the game is paused', () => {
+    const hidden = { now: true },
+      { mesh, solid, fade } = make(hidden);
+    run(fade, feet, 1);
+    fade(camera, null, Infinity);
+    expect(mesh.material).toBe(solid);
+  });
+
   it('never fades the tower while you are in a car', () => {
     const { mesh, solid, fade } = make({ now: true });
     run(fade, null, 1);
