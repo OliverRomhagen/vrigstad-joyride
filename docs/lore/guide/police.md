@@ -40,6 +40,8 @@ Pressing R to go back to Torget with the police after you counts as giving up, a
 
 Run out of health with nobody after you and it costs nothing: you come to outside the health centre, west of the church.
 
+Swimming away works for a while, but drown and it's *Drunknad!*: you're back on Torget with the stars gone, and no fine, since they never caught you.
+
 ## Driving away
 
 For the keys, drifting and what a crash does to the car, see [Driving](driving.md).

@@ -22,11 +22,12 @@ import { Tunables } from '#game/sim/tunables';
 
 // an arena on a village of stand-ins: two cars in traffic and one parked, a crowd that holds what it is given, and a log of
 // what the arena asked of the rest of the game
-// `built`: weapons the player rebuilt at the gun bench, which the loan hands out as built
+// `built`: weapons the player rebuilt at the gun bench, which the loan hands out as built; `lendsShovel`: false for a rack
+// without the shovel
 function setup({
   stars = 0,
   inRoom = false,
-  melee = true,
+  lendsShovel = true,
   screenBusy = false,
   built = {} as Record<string, Weapon>,
   bodySizeK = 1,
@@ -98,7 +99,7 @@ function setup({
         log.push('put back');
         lent.clear();
       },
-      canLend: item => item !== 'shovel' || melee,
+      canLend: item => item !== 'shovel' || lendsShovel,
       rowOf: item => built[item] ?? WEAPONS.find(w => w.id === item),
       has: item => lent.has(item),
       lent: item => lent.has(item),
@@ -655,7 +656,7 @@ describe('arena', () => {
   });
 
   it("leaves the shovel out of a stage's arsenal while it can't be lent", () => {
-    const { commands, log } = setup({ melee: false });
+    const { commands, log } = setup({ lendsShovel: false });
     commands.execute('arena stage squad');
     expect(log.at(-1)).toBe('lend pickadoll granat');
   });
@@ -799,7 +800,7 @@ describe('arena', () => {
   });
 
   it('opens the setup screen in the free arena, holding the last picks, and its Start lays out what was picked', () => {
-    const { arena, commands, opened, people, log } = setup({ melee: false });
+    const { arena, commands, opened, people, log } = setup({ lendsShovel: false });
     expect(commands.execute('arena setup')).toMatchObject({ ok: true });
     expect(arena.on).toBe(true); // the free arena under the screen
     const first = opened[0]!;
@@ -807,13 +808,13 @@ describe('arena', () => {
     // the loadout is what the screen is most about: drawn first, big, and the rest under 'The fight'
     expect(splitFields(first.setup).hero?.id).toBe('kit');
     expect(first.setup.compactLabel).toBe('The fight');
-    // one of each, in slots: no shovel without lab melee, so fists
+    // one of each, in slots: a rack with no shovel here, so fists
     expect(first.values.kit).toEqual({ main: '-', sidearm: 'pickadoll', melee: '-', thrown: 'granat' });
     const kit = first.setup.fields.find(f => f.id === 'kit')!;
     expect('slots' in kit && kit.slots.map(s => s.options.map(o => o.id))).toEqual([
       ['hagelbossa', 'luftgevar', 'algstudsare', 'minigun'], // two-handed: the main gun
       ['artpuffra', 'pickadoll', 'kpisten'],
-      [], // the shovel, only with lab melee
+      [], // no shovel on this rack
       ['granat', 'fotanglar'],
     ]);
     const line = setupLine(first.setup, { ...first.values, squad: 'armed', level: { aim: 1, rate: 1, health: 2 } });
@@ -836,15 +837,11 @@ describe('arena', () => {
         expect(o.id).toMatch(/^[^\s,]+$/);
   });
 
-  it("gives the loadout's items their numbers and traits, and bare hands the shove's where the melee lab swings", () => {
-    const kitOf = (melee: boolean) => {
-      const { commands, opened } = setup({ melee });
-      commands.execute('arena setup');
-      const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
-      if (!('slots' in kit)) throw new Error('the kit is slots');
-      return kit;
-    };
-    const kit = kitOf(true);
+  it("gives the loadout's items their numbers and traits, and bare hands the shove's", () => {
+    const { commands, opened } = setup();
+    commands.execute('arena setup');
+    const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
+    if (!('slots' in kit)) throw new Error('the kit is slots');
     const option = (id: string) => kit.slots.flatMap(s => s.options).find(o => o.id === id)!;
     const minigun = option('minigun');
     expect(minigun.traits).toEqual(expect.arrayContaining(['Auto', 'Two hands']));
@@ -857,8 +854,6 @@ describe('arena', () => {
     const melee = kit.slots.find(s => s.id === 'melee')!;
     expect(option('shovel').stats!.map(s => s.label)).toEqual(['Reach', 'Swing', 'Arc']);
     expect(melee.emptyStats!.map(s => s.text)).toEqual(['1.3 m', '0.30 s', '110°']); // the shove's
-    // without the melee lab, bare hands do nothing in the arena
-    expect(kitOf(false).slots.find(s => s.id === 'melee')!.emptyStats).toBeUndefined();
     // a pea gun's pellets are the drops its one shot rains into, as the gun bench counts them
     const peas = WEAPONS.find(w => w.id === 'artpuffra')!;
     expect(peas.scatterInto).toBeGreaterThan(1);
@@ -881,7 +876,7 @@ describe('arena', () => {
   });
 
   it("previews the picks: the course and squad on a map from your end, and each at the level's numbers", () => {
-    const { commands, opened } = setup({ melee: false });
+    const { commands, opened } = setup();
     commands.execute('arena setup');
     const { setup: arenaSetup } = opened[0]!;
     const armed = arenaSetup.preview!({ course: 'cover', squad: 'armed', level: { aim: 1, rate: 1, health: 1 } });

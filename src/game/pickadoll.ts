@@ -132,6 +132,7 @@ import {
   weaponIn,
   YOU_TARGET,
 } from './sim/shots';
+import { SHOVEL } from './sim/shovel';
 import { dropSpike, newSpikeStep, type Spike, type SpikeWorld, stepSpikes, tyreHit } from './sim/spikes';
 import { SHOT_MIN_M } from './sim/splat';
 import {
@@ -145,6 +146,7 @@ import {
   TOY_GUN_FIRES,
 } from './sim/toy-guns';
 import type { GameState, ViewState } from './state';
+import { PadLabel } from './ui/pad-labels';
 import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
 import { LAB_KEYS } from './weapon-keys';
@@ -291,6 +293,9 @@ const STAGGER_S = 0.35,
 const DANCE_SPIN_RADS = 7, // a dance: they spin this fast and hop
   DANCE_HOP_M = 0.22,
   DANCE_HOP_HZ = 3.2;
+/** What Fire says on Hands, the weapons put away: Swing with the shovel in your hands, Shove with them empty, and Fire with anything else in them. */
+export const handsLabel = (held: string | null): PadLabel =>
+  held === SHOVEL.id ? PadLabel.SWING : held === null ? PadLabel.SHOVE : PadLabel.FIRE;
 // throwing: hold to see the arc, let go to throw
 const ARC_STEP_S = 1 / 20, // the arc has a dot this often along the flight
   ARC_POINTS = 64,
@@ -396,6 +401,7 @@ export interface PickadollDeps {
   readonly bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
+  readonly swimming?: boolean; // afloat in deep water (#92): both hands swim, so no aim, no shot and no swing, and the weapon out isn't drawn
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
   switchOnHandlebar?(): void; // Q, or the weapon button, up there: the box's music and firing modes in place of the wheel
   readonly toyGunsInHand?: boolean; // the toy you steer has guns (lab rc), which the trigger fires: Fire shows for them on touch
@@ -476,8 +482,8 @@ export interface PickadollDeps {
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
   shotCar?(car: RenderedCar): void;
   /**
-   * fighting up close (lab melee, #2185), handed the trigger and the aim while no weapon is out: on Hands they shove and
-   * kick, with the shovel in your hands the trigger swings it. Null with the lab off, when they do nothing there
+   * fighting up close (#2185), handed the trigger and the aim while no weapon is out: on Hands they shove and kick,
+   * with the shovel in your hands the trigger swings it. Left out, they do nothing there
    */
   readonly melee?: Pick<Melee, 'press'> | null;
 }
@@ -623,6 +629,7 @@ export class Pickadoll {
   private burstLeft = 0; // shots still to come in the burst a pull started
   private introS = INTRO_AFTER_S;
   private isIntroShown = false;
+  private isSwingToldOf = false; // whether the first swing has said what a knock-down costs
   private aimKept = false; // aiming was switched on with C or the Aim button
   // you start on Hands, the first slot: nothing in your hand, no crosshair, and the trigger and the aim do nothing yet
   // (a shove: #616). Q or the weapon button steps on from Hands through the weapons and back to it, and Shift+Q back the
@@ -654,6 +661,7 @@ export class Pickadoll {
   private recoilYawSeen = 0;
   private wasAiming = false; // aiming last frame: a new aim starts where you look
   private ready = false;
+  private swam = false; // whether the weapon out was hidden for swimming (#92)
   private castThrough: PickadollDeps['physics'] = null; // the world this.world.cast asks
   private sittingIn: RenderedCar | null = null; // the car you sit in this frame, which the aim and your blasts pass by
   // your shots fired and hits landed so far, for the test hook (state); another player's toy's aren't counted
@@ -719,7 +727,7 @@ export class Pickadoll {
     // The controls, through the game's input: the left mouse button or X fires, the right one aims while held, C keeps
     // aiming on, Q changes the weapon (Hands among them), G its ammo, and H on foot puts away what you hold or takes out
     // what you put away last, a weapon or not (main.ts). A press of the trigger is kept a moment (pulledS); on Hands it
-    // does nothing, but with lab melee it shoves and the aim kicks, and with the shovel in your hands the trigger swings it
+    // shoves and the aim kicks, and with the shovel in your hands the trigger swings it
     this.trigger = g.input.addControl({
       codes: [LAB_KEYS.FIRE.code],
       mouseButton: MouseButton.LEFT,
@@ -950,7 +958,7 @@ export class Pickadoll {
     this.heldSeen = held;
     const index = weaponIn(this.arsenal, held);
     if (index !== undefined && index !== this.weapon) this.becomeWeapon(index);
-    this.g.fx.holsterGun(this.holstered);
+    this.g.fx.holsterGun(this.holstered || this.swam);
     this.drawHud();
     if (this.holstered) this.letGoOfWeapon();
   }
@@ -1147,10 +1155,17 @@ export class Pickadoll {
     this.pickWeapon(weapon);
   }
 
-  // a press of the trigger or the aim while no weapon is out, handed to melee (lab melee) when you can move
+  // a press of the trigger or the aim while no weapon is out, handed to melee when you can move
   private swing(button: MeleeButton) {
     if (!this.canSwing || !this.g.melee?.press(button)) return false;
     this.g.player.emote = null; // as a shot ends one
+    if (!this.isSwingToldOf) {
+      this.isSwingToldOf = true;
+      this.g.toast(
+        'Two shoves in a row knock someone over, and so does a kick or the shovel: a knock-down costs a star.',
+        5,
+      );
+    }
     return true;
   }
 
@@ -1159,7 +1174,7 @@ export class Pickadoll {
     return !!this.g.melee && this.holstered && this.ready && !this.g.game.inCar && !this.wheel.open;
   }
 
-  // C and the Aim button: aiming with a weapon out, a kick on Hands with lab melee; in a car the aim command still says
+  // C and the Aim button: aiming with a weapon out, a kick on Hands; in a car the aim command still says
   // why there's nothing to aim with
   private aimOrKick() {
     if (this.canSwing) this.swing(MeleeButton.KICK);
@@ -1167,21 +1182,23 @@ export class Pickadoll {
   }
 
   private drawHud() {
-    // nothing to take out, nothing to show; with lab melee, Fire and Aim on Hands shove and kick, so those two show,
-    // on foot only: a swing never runs from a car
+    // nothing to take out, no weapon plates; Fire and Aim on Hands shove and kick, so those two show,
+    // on foot only: a swing never runs from a car. None of them show while you swim (#92)
     this.inCarSeen = this.g.game.inCar;
-    const isShown = this.ownsWeapon,
-      hasMelee = !!this.g.melee && !this.inCarSeen;
+    const isShown = this.ownsWeapon && !this.swam,
+      hasMelee = !!this.g.melee && !this.inCarSeen && !this.swam;
     // a finger still on Fire or the weapon button as it goes never lets go there, so it is let go here
     if (!isShown && !hasMelee && (this.hud.isShown || this.hud.isMeleeShown)) this.trigger.dropAll();
     if (!isShown && this.hud.isShown) this.wheelHold.dropAll();
     this.hud.showFor(isShown, hasMelee);
+    const held = this.g.inventory.held;
+    this.hud.handsLabel = hasMelee && this.holstered ? handsLabel(held) : null;
     this.hud.weapon = this.weaponName;
     this.hud.ammo = this.ammoLabel;
     const { id } = gunAt(this.weapon),
       [lengthM, thickM] = GUN_BOX_M[id];
     this.g.fx.sizeGun(lengthM, thickM);
-    this.g.fx.lookGun(this.g.gunLook?.(this.holstered ? null : id, this.buildOf(id)) ?? null);
+    this.g.fx.lookGun(this.g.gunLook?.(this.holstered || this.swam ? null : id, this.buildOf(id)) ?? null); // none in first person while you swim (#92)
     changeTo(this.history, this.loadout); // every change of weapon or ammo passes here
   }
 
@@ -1485,8 +1502,14 @@ export class Pickadoll {
       !this.g.inside &&
       game.titleCardT <= 0 &&
       !this.g.steeringToy &&
+      !this.g.swimming &&
       !this.g.onHandlebar;
     this.ready = ready;
+    if (!!this.g.swimming !== this.swam) {
+      this.swam = !this.swam;
+      this.g.fx.holsterGun(this.holstered || this.swam); // out of sight while you swim, and back in your hand ashore
+      this.drawHud(); // and the first-person gun with it
+    }
     if (
       this.wheelDownMs >= 0 &&
       !this.wheel.open &&
