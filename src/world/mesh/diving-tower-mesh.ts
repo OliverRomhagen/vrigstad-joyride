@@ -82,7 +82,7 @@ export function divingTowerMesh(level: number) {
 
   // the top's railings: a top rail and a middle rail along both long sides, round the back corners to the ladder's gap,
   // with uprights, ending a little short of the diving end
-  const railEnd = top.u1 - 0.5,
+  const railEnd = (top.railsU ?? [top.u0, top.u1])[1],
     gap0 = ladder.v - ladder.halfW,
     gap1 = ladder.v + ladder.halfW;
   for (const k of [1, 0.5]) {
@@ -112,13 +112,14 @@ export function divingTowerMesh(level: number) {
     [middle.u1 - 0.6, middle.v1, midY + 0.6],
     [middle.u1 - 0.6, middle.v1, midY],
   );
+  const [lowRailFrom, lowRailTo] = low.railsV ?? [low.v0, low.v1];
   for (const u of [low.u0, low.u1])
     bent(
       RAIL_R_M,
-      [u, low.v0 + 0.15, lowY],
-      [u, low.v0 + 0.15, lowY + RAIL_M],
-      [u, low.v1 - 0.1, lowY + RAIL_M],
-      [u, low.v1 - 0.1, lowY],
+      [u, lowRailFrom, lowY],
+      [u, lowRailFrom, lowY + RAIL_M],
+      [u, lowRailTo, lowY + RAIL_M],
+      [u, lowRailTo, lowY],
     );
 
   // the ladder: two rails from the planks to the top, going on up as handrails, and its rungs

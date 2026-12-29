@@ -112,11 +112,25 @@ describe('DivingTower', () => {
     expect(stops(5, top.v1 - 0.1, 5, top.v1 + 0.2, feet + 1.1).stopped).toBe(false); // jumped over the rail
   });
 
-  it("lets you step off the low platform's front, but not its sides", () => {
+  it("stops you at the top's side railings only as far out as they are drawn, short of the diving end", () => {
+    const feet = LEVEL + top.aboveWaterM,
+      [, railEnd] = top.railsU!;
+    expect(railEnd).toBeLessThan(top.u1);
+    expect(stops(railEnd - 0.2, top.v1 - 0.1, railEnd - 0.2, top.v1 + 0.2, feet).stopped).toBe(true);
+    expect(stops(railEnd + 0.2, top.v1 - 0.1, railEnd + 0.2, top.v1 + 0.2, feet).stopped).toBe(false);
+    expect(stops(railEnd + 0.2, top.v0 + 0.1, railEnd + 0.2, top.v0 - 0.2, feet).stopped).toBe(false);
+  });
+
+  it("lets you step off the low platform's front and back, but not its sides", () => {
     const feet = LEVEL + low.aboveWaterM;
     expect(stops(3.6, 37, 3.6, 36.5, feet).stopped).toBe(false);
     expect(stops(low.u0 + 0.1, 37.3, low.u0 - 0.2, 37.3, feet).stopped).toBe(true);
     expect(stops(low.u1 - 0.1, 37.3, low.u1 + 0.2, 37.3, feet).stopped).toBe(true);
+    // its side rails are drawn short of its corners, and it has none at its back: you step off there
+    const [railFrom, railTo] = low.railsV!;
+    expect(stops(low.u0 + 0.1, railFrom - 0.05, low.u0 - 0.2, railFrom - 0.05, feet).stopped).toBe(false);
+    expect(stops(low.u0 + 0.1, railTo + 0.05, low.u0 - 0.2, railTo + 0.05, feet).stopped).toBe(false);
+    expect(stops(3.2, low.v1 - 0.1, 3.2, low.v1 + 0.2, feet).stopped).toBe(false);
   });
 
   it('never holds you inside what you are already in, so nothing can trap you', () => {

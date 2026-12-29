@@ -35,6 +35,9 @@ interface TowerLevel extends Rect {
   /** whether you can stand on it: the middle board is drawn only, a metre under the top (a 1.83 m player's head would be through it) */
   standable: boolean;
   rails: Rails;
+  /** how far its v0 and v1 railings run along u, and its u0 and u1 railings along v, where they're drawn short of its corners */
+  railsU?: readonly [number, number];
+  railsV?: readonly [number, number];
 }
 
 /** how high a railing stands over its level (m) */
@@ -58,6 +61,7 @@ export const DIVING_TOWER = {
       v1: 39.5,
       standable: true,
       rails: { u0: true, u1: false, v0: true, v1: true }, // open at the diving end; the ladder comes up through its back
+      railsU: [4.2, 6.2], // the sides' rails end half a metre short of the diving end, as in a photo from the owner
     },
     {
       id: DiveLevelId.MIDDLE,
@@ -77,7 +81,8 @@ export const DIVING_TOWER = {
       v0: 36.7,
       v1: 37.9,
       standable: true,
-      rails: { u0: true, u1: true, v0: false, v1: true }, // open at its front, over the water; the ladder at its back
+      rails: { u0: true, u1: true, v0: false, v1: false }, // a bent rail on each side; open at its front, over the water, and at its back by the ladder
+      railsV: [36.85, 37.8],
     },
   ] satisfies TowerLevel[],
   /** its foot's and its top's u, its middle's v and half its width (m); it faces +u, towards the tower */
@@ -267,8 +272,15 @@ export class DivingTower {
     for (const l of DIVING_TOWER.levels) {
       if (!l.standable || y < l.aboveWaterM - RAIL_UNDER_M || y >= l.aboveWaterM + RAIL_M) continue;
       const r = l.rails,
-        alongV = v >= l.v0 - RAIL_REACH_M && v <= l.v1 + RAIL_REACH_M,
-        alongU = u >= l.u0 - RAIL_REACH_M && u <= l.u1 + RAIL_REACH_M;
+        [uFrom, uTo] = l.railsU ?? [l.u0, l.u1],
+        [vFrom, vTo] = l.railsV ?? [l.v0, l.v1],
+        // a rail reaches round a corner where it meets another, and ends where it's drawn to elsewhere
+        alongV =
+          v >= vFrom - (vFrom === l.v0 && r.v0 ? RAIL_REACH_M : 0) &&
+          v <= vTo + (vTo === l.v1 && r.v1 ? RAIL_REACH_M : 0),
+        alongU =
+          u >= uFrom - (uFrom === l.u0 && r.u0 ? RAIL_REACH_M : 0) &&
+          u <= uTo + (uTo === l.u1 && r.u1 ? RAIL_REACH_M : 0);
       if (alongV && ((r.u0 && u < l.u0 && u >= l.u0 - RAIL_REACH_M) || (r.u1 && u > l.u1 && u <= l.u1 + RAIL_REACH_M)))
         return true;
       if (alongU && ((r.v0 && v < l.v0 && v >= l.v0 - RAIL_REACH_M) || (r.v1 && v > l.v1 && v <= l.v1 + RAIL_REACH_M)))
