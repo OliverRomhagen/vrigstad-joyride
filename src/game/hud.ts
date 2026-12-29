@@ -123,13 +123,23 @@ export class Hud {
   /**
    * For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). Its
    * own region, so it never cancels a toast written in the same frame, as when a range round ends and gives the shovel back.
+   * A line someone says (#213) comes as `quote`: who says it, in the page's English, then the line in its own language,
+   * so a screen reader reads Swedish with a Swedish voice.
    */
-  say(msg: string) {
+  say(msg: string, quote?: { readonly who: string; readonly lang: string }) {
     const said = this.g.$('hud-said');
     said.textContent = '';
     const n = ++this.spokenN;
     requestAnimationFrame(() => {
-      if (n === this.spokenN) said.textContent = msg;
+      if (n !== this.spokenN) return;
+      if (!quote) {
+        said.textContent = msg;
+        return;
+      }
+      const line = said.ownerDocument.createElement('span');
+      line.lang = quote.lang;
+      line.textContent = msg; // text, never HTML
+      said.append(quote.who, line);
     });
   }
 
@@ -349,7 +359,7 @@ export class Hud {
       _from[1] = T.z;
       const route = this.g.guide.update(_from, this.clockS, this.g.inCar, wp, this.g.waypoint.version);
       mctx.setLineDash(ROUTE_DASH);
-      mctx.strokeStyle = '#5ad1ff';
+      mctx.strokeStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
       mctx.lineWidth = 3;
       mctx.beginPath();
       if (route.length > 1) {
@@ -370,7 +380,7 @@ export class Hud {
       mctx.lineTo(x, y + 10);
       mctx.lineTo(x - 10, y);
       mctx.closePath();
-      mctx.fillStyle = '#5ad1ff';
+      mctx.fillStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
       mctx.strokeStyle = '#1a1a14';
       mctx.stroke();
       mctx.fill();
