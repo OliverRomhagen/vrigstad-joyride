@@ -1051,6 +1051,42 @@ describe('rapier drive', () => {
     expect(turned / 2).toBeGreaterThan((140 * Math.PI) / 180); // well past an ordinary car's 110°/s
   });
 
+  it('a held slide stays within driving.drift-max-slip set low, the loan car too, rather than chasing a wider angle and spinning', () => {
+    const most = DRIVING.DRIFT_MAX_SLIP;
+    DRIVING.DRIFT_MAX_SLIP = 0.6; // under physics.drive.drift-slip 0.9 and drift-donut-slip 1
+    try {
+      for (const lent of [false, true]) {
+        const rig = makeRig(wide),
+          c = { ...car(), lent } as Car;
+        for (let i = 0; i < 3000 && c.v < 10; i++) tick(rig, c, 1, 0, false);
+        let widest = 0,
+          held = 0,
+          turned = 0;
+        for (let i = 0; i < 3 * 60; i++) {
+          const { x, z, h } = c;
+          tick(rig, c, 1, 1, true);
+          rig.drive.readBack();
+          const way = Math.atan2(c.x - x, -(c.z - z)),
+            slip = Math.abs(Math.atan2(Math.sin(c.h - way), Math.cos(c.h - way)));
+          widest = Math.max(widest, slip);
+          if (i >= 120) {
+            held += slip / 60;
+            turned += Math.abs(Math.atan2(Math.sin(c.h - h), Math.cos(c.h - h)));
+          }
+        }
+        expect(c.drift).toBe(1); // still the slide it started as
+        expect(widest).toBeLessThan(0.6 + 0.02); // never past the cap
+        expect(held).toBeGreaterThan(0.5); // and held near it
+        // the last second's turn: measured 109°/s; aiming past the cap, the nose dragged the line round at 235°/s, and
+        // the loan car at 258°/s, a spin on the spot
+        expect(turned).toBeLessThan((150 * Math.PI) / 180);
+        expect(upright(rig, c)).toBeGreaterThan(0.9);
+      }
+    } finally {
+      DRIVING.DRIFT_MAX_SLIP = most;
+    }
+  });
+
   it('swings out quickly at town speeds: half a radian of slide within a third of a second at 8 to 12 m/s', () => {
     for (const speed of [8, 12]) {
       const at = slide(speed, 1, () => 1).steps.findIndex(s => Math.abs(s.slip) > 0.5);

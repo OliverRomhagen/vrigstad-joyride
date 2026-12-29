@@ -81,8 +81,9 @@ export const RAPIER_DRIVE = {
   // the angle a held slide comes round to unless countersteered (rad), as grip-first wants it (#2861): the rear swings
   // out and keeps its angle until the player catches it. Never wider than pulls the car round as hard as gripping may
   // (LAT_MAX_MS2): about 0.8 at 10 m/s on asphalt, 0.4 at 20, less on looser ground. It used to sit at the slip cap (1)
-  // at town speeds and spin a donut 6 m across at 195°/s. A car type's drift.maxSlipRad takes its place. At most 1, the
-  // line's own cap (DRIVING.DRIFT_MAX_SLIP), or the nose chases an angle the line never reaches and spins
+  // at town speeds and spin a donut 6 m across at 195°/s. A car type's drift.maxSlipRad takes its place. holdSlide holds
+  // it, and DRIFT_DONUT_SLIP_RAD and DRIFT_MIN_SLIP_RAD, at or under the line's own cap (DRIVING.DRIFT_MAX_SLIP), whatever
+  // they are set to: past it the nose would chase an angle the line never reaches, and spin
   DRIFT_SLIP_RAD: 0.9,
   // the angle the donut challenge's loan car holds at full lock (rad), in place of DRIFT_SLIP_RAD: a donut's, as wide as
   // the slip cap, so the challenge (lab donuts) still spins round on its car park
@@ -271,19 +272,19 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'rad',
     min: 0.1,
     max: 1,
-    help: 'the angle a held slide comes round to unless countersteered, never wider than pulls as hard as gripping may; a countersteer narrows it to drift-min-slip',
+    help: 'the angle a held slide comes round to unless countersteered, never wider than pulls as hard as gripping may, nor than driving.drift-max-slip; a countersteer narrows it to drift-min-slip',
   });
   add('drift-donut-slip', 'DRIFT_DONUT_SLIP_RAD', {
     unit: 'rad',
     min: 0.1,
     max: 1,
-    help: 'the angle the donut challenge’s loan car holds at full lock, in place of drift-slip',
+    help: 'the angle the donut challenge’s loan car holds at full lock, in place of drift-slip; never wider than driving.drift-max-slip',
   });
   add('drift-min-slip', 'DRIFT_MIN_SLIP_RAD', {
     unit: 'rad',
     min: 0.05,
     max: 0.6,
-    help: 'the angle a held slide is countersteered to: it stays a slide until Space is let go',
+    help: 'the angle a held slide is countersteered to, never wider than driving.drift-max-slip: it stays a slide until Space is let go',
   });
   add('drift-swing', 'DRIFT_SWING', {
     unit: '1/s',

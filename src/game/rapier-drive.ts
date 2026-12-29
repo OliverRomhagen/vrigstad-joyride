@@ -785,7 +785,8 @@ export class RapierDrive {
 
   /**
    * A held slide holds the angle the steering asks for (#2861): RAPIER_DRIVE.DRIFT_SLIP_RAD left alone or steered into,
-   * narrowing to DRIFT_MIN_SLIP_RAD at a full countersteer, and never wider than pulls as hard as gripping may. The nose
+   * narrowing to DRIFT_MIN_SLIP_RAD at a full countersteer, and never wider than pulls as hard as gripping may, nor than
+   * the line's cap (DRIVING.DRIFT_MAX_SLIP, or the car type's drift.maxSlipRad), whatever the tunables say. The nose
    * turns as fast as the line follows it (DRIFT_LINE_GRIP times the angle), so the angle holds, plus DRIFT_SWING times
    * what is still missing, so it swings out quickly and settles; the line follows the nose at DRIFT_LINE_GRIP. The turn
    * stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own 5 m/s². It used to set the nose's
@@ -803,11 +804,17 @@ export class RapierDrive {
       // swing over into a slide the other way
       into = steer * d,
       share = into >= 0 ? 1 : 1 + into,
-      least = RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD,
+      // every angle it aims for is held at or under the line's own cap (below), whatever the tunables say: past it the
+      // nose would chase an angle the line never reaches, and spin
+      cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
+      least = Math.min(cap, RAPIER_DRIVE.DRIFT_MIN_SLIP_RAD),
       // the donut challenge's loan car (lab donuts) keeps a donut's wide angle, which the challenge's turns are counted on
-      widest = Math.max(
-        least,
-        c.T.drift?.maxSlipRad ?? (c.lent ? RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD : RAPIER_DRIVE.DRIFT_SLIP_RAD),
+      widest = Math.min(
+        cap,
+        Math.max(
+          least,
+          c.T.drift?.maxSlipRad ?? (c.lent ? RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD : RAPIER_DRIVE.DRIFT_SLIP_RAD),
+        ),
       ),
       // and no wider than pulls the car round as hard as gripping may (the steering assist's cap, on this ground): the
       // line follows the nose at DRIFT_LINE_GRIP times the angle, so at speed a wide slide would out-corner grip and keep
@@ -828,7 +835,6 @@ export class RapierDrive {
     const h1 = headingOf(body.rotation(_q)) + this.yawCmd * STEP_S,
       vh = Math.atan2(lv.x, -lv.z),
       slip0 = wrapAngle(h1 - vh),
-      cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
       slip1 = Math.max(-cap, Math.min(cap, slip0 * (1 - Math.min(1, RAPIER_DRIVE.DRIFT_LINE_GRIP * STEP_S))));
     if (Math.abs(slip1) >= Math.abs(slip0)) return;
     const vh1 = h1 - slip1;
