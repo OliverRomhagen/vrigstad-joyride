@@ -45,9 +45,9 @@ function focusFirst(el: HTMLElement) {
   if (menu.focusList) el.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
 }
 
-// a click or a tap on the button, a switch or a label takes no focus (Chrome and Firefox give it one, Safari doesn't), so
-// Space and Enter after it go on braking and acting rather than pressing what was clicked; the click itself still flips
-// the switch, and Tab still moves focus in
+// a click or a tap on the button, a switch or a label takes no focus (most browsers but Safari and Firefox on a Mac give
+// it one), so Space and Enter after it go on braking and acting rather than pressing what was clicked; the click itself
+// still flips the switch, and Tab still moves focus in
 function keepFocus(e: MouseEvent) {
   e.preventDefault();
 }
