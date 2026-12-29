@@ -7,6 +7,10 @@ import type { Npc } from '#game/pedestrians';
 import type { KnockedDown } from '#game/ragdolls';
 import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
 import type { PersonMesh } from './pedestrian-meshes';
+import { BodyPartName, LookSlot, SWIMMER } from './person-body';
+
+const LEG_M = 0.8; // the box person's leg, from the hip to the foot
+const SWIM_LEG = SWIMMER.find(p => p.name === BodyPartName.LEFT_LEG)!.boxes;
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
@@ -103,8 +107,26 @@ export class RagdollMeshes {
       [0.27, 0.27, 0.27, 0, 0, 0, SKIN],
       [0.29, 0.1, 0.29, 0, 0.16, 0, hair],
     ]);
-    const arms = [0, 1].map(() => part('rag-arm' + shirt, [[0.14, 0.6, 0.16, 0, 0, 0, shirt]]));
-    const legs = [0, 1].map(() => part('rag-leg' + pants, [[0.19, 0.8, 0.21, 0, 0, 0, pants]]));
+    const swim = !!body.npc.swimwear,
+      armIn = swim ? SKIN : shirt,
+      arms = [0, 1].map(() => part('rag-arm' + armIn, [[0.14, 0.6, 0.16, 0, 0, 0, armIn]])),
+      // in swimwear (#2602), SWIMMER's leg: trunks at the hip, bare below; moved up from the hip to the leg's middle
+      legs = [0, 1].map(() =>
+        part(
+          (swim ? 'rag-swim-leg' : 'rag-leg') + pants,
+          swim
+            ? SWIM_LEG.map(([sx, sy, sz, , y, , slot]) => [
+                sx,
+                sy,
+                sz,
+                0,
+                y + LEG_M / 2,
+                0,
+                slot === LookSlot.PANTS ? pants : SKIN,
+              ])
+            : [[0.19, LEG_M, 0.21, 0, 0, 0, pants]],
+        ),
+      );
     const group = new THREE.Group();
     group.add(torso, head, ...arms, ...legs);
     const shadow = this.g.blob(group, 1.1, 1.1);
