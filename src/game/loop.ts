@@ -96,6 +96,7 @@ export interface GameLoopDeps {
   readonly bodySizeK: number; // the body you play as a share of the box person's (Lillebror's 0.66 on foot): a smaller one swims in shallower water
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
+  offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
   roofs: RoofsToStandOn;
   /** the toys you steer by remote (#703, lab rc): null without the lab, and until it has loaded */
   readonly remote?: Pick<RcLab, 'steering' | 'steeredCar' | 'remember' | 'step' | 'drawnAt'> | null;
@@ -536,6 +537,9 @@ export class GameLoop {
       this.wetNow = false;
     } else {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
+      const x0 = player.x,
+        z0 = player.z,
+        y0 = player.y; // where you stood, for the jetties below
       if (game.titleCardT > 0 || places.inside) standUp(g.knockdown); // Gripen!, Däckad! or a safehouse: on your feet
       const moves = g.footMoves,
         input = this.footInput,
@@ -617,6 +621,7 @@ export class GameLoop {
             }
           }
         }
+      g.offDeck?.(player, x0, z0, y0); // wading beside a jetty, its side stops you; walked or pushed
       const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
       this.wetNow = wetNow;
       hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Brake button jump, unless a move took the press

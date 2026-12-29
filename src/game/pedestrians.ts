@@ -191,6 +191,8 @@ export interface CrowdDeps {
   lightAt(x: number, z: number): number;
   /** whether (x, z) is in water: nobody jumps into it */
   inWater(x: number, z: number): boolean;
+  /** keeps someone just moved from (x0, z0) off a jetty they can't step up onto from there, wading beside it (Decks.keepOff) */
+  offDeck?(o: Point, x0: number, z0: number): boolean;
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
@@ -553,7 +555,9 @@ export class Crowd {
       if (n.talk.forgetS <= 0) n.talk.n = 0; // left alone long enough, they'll chat again
     }
     const { rnd, advance, player, inCar, outOfReach, toast, shove } = this.g,
-      { R } = this;
+      { R } = this,
+      x0 = n.x,
+      z0 = n.z;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
     let stopped = false; // stopped walking this step: they pair up once they're where they'll stand
@@ -689,6 +693,7 @@ export class Crowd {
     // from (px, pz), not n.x/n.z: they still trail their place on the path and ease the rest of the way after stopping
     if (stopped) this.pairUp(n, px, pz);
     if (this.standClear(n, true)) return;
+    this.g.offDeck?.(n, x0, z0);
     // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
     // else face whoever they stand with; angry: glare at the player
     const ph = Math.hypot(player.x - n.x, player.z - n.z),

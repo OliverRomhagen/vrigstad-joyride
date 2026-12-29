@@ -190,6 +190,8 @@ export interface BoundaryRun {
   inward: -1 | 1;
   /** half as thick, cut back from the line to make room for a mailbox; its far side stays where it was */
   slim?: true;
+  /** a roundpole run drawn as single posts and two level rails, as along Slättsjön's bathing place (#2602) */
+  twoRail?: true;
 }
 
 /** where two boundaries of different kinds overlap, the one that yields is tested this often along its middle (m) */
