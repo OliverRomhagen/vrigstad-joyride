@@ -123,11 +123,17 @@ export interface LandArea {
   p: number[];
 }
 
+/**
+ * What a label names: a place and water as OSM's labels are, and a place named by hand that the crowd doesn't gather
+ * at (Slättsjöbadet, #2602: a dead end with no bathers yet). The street sign and the map page read every kind.
+ */
+export const LabelKind = { PLACE: 'p', WATER: 'w', QUIET: 'q' } as const;
+
 export interface Label {
   t: string;
   x: number;
   z: number;
-  /** 'p' a place, 'w' water */
+  /** a LabelKind */
   k: string;
 }
 

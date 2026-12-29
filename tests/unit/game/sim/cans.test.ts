@@ -131,7 +131,7 @@ describe('the spots', () => {
       water = new Water(D, roads, { ground: heightfield }),
       track = new RaceTrackIndex(D.rc ?? [], heightfield),
       near = { d: 0, ri: -1 };
-    for (const p of landmarkSolids()) buildings.addSolid(p);
+    for (const { p } of landmarkSolids()) buildings.addSolid(p);
     // and the spot in front of the pantmaskin, where E reaches it, is clear of it and of the house
     expect(buildings.collide({ x: PANT_STAND_AT.x, z: PANT_STAND_AT.z }, 0.3)).toBe(false);
     expect(buildings.collide({ x: PANT_MACHINE_AT.x, z: PANT_MACHINE_AT.z }, 0.1)).toBe(true);

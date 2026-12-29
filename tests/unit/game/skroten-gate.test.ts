@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { SkrotenGate } from '#game/skroten-gate';
-import { inYard, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '#game/skroten-yard';
+import { inYard, LEAF_V_M, worldToYard, YARD, YARD_GATE, yardLayout, yardToWorld } from '#game/skroten-yard';
 import { BuildingIndex } from '#world/buildings';
 import type { WorldData } from '#world/data';
 
@@ -11,9 +12,11 @@ const DT = 0.05,
 const layout = yardLayout([]);
 
 // you stand at (u, v) of the yard's frame, the cars where they are said to
-function gate(o: { isOpen?: boolean; u?: number; v?: number; cars?: { u: number; v: number; mode: CarMode }[] } = {}) {
+function gate(
+  o: { isOpen?: boolean; u?: number; v?: number; cars?: { u: number; v: number; h?: number; mode: CarMode }[] } = {},
+) {
   const at = { isOpen: o.isOpen ?? false, you: yardToWorld(o.u ?? 0, o.v ?? -30) },
-    cars = (o.cars ?? []).map(c => ({ ...yardToWorld(c.u, c.v), mode: c.mode }));
+    cars = (o.cars ?? []).map(c => ({ ...yardToWorld(c.u, c.v), h: c.h ?? 0, T: VEHICLE_SPECS.volvo, mode: c.mode }));
   const g = new SkrotenGate({
     get isOpen() {
       return at.isOpen;
@@ -143,7 +146,42 @@ describe("Skroten's gate", () => {
         return t.g.closedShare;
       };
     for (const o of [{ v: -1.9 }, car(0, -4.4), car(0, 4.4), car(7.9, -3), car(-7.9, 3)]) expect(shutWith(o)).toBe(0);
-    for (const o of [{ v: -2.1 }, car(0, -4.6), car(0, 4.6), car(8.1, -3), car(-8.1, 3)]) expect(shutWith(o)).toBe(1);
+    for (const o of [{ v: -2.1 }, car(0, -4.6), car(0, 5.2), car(8.1, -3), car(-8.7, 3)]) expect(shutWith(o)).toBe(1);
+  });
+
+  it('waits for a car parked in the yard whose body the shut leaf would reach, not only its middle', () => {
+    // the Volvo's middle 4.6 m in, past CAR_CLEAR_M, and its tail inside the box the shut leaf reaches into the yard (leafBox)
+    const t = gate({ cars: [{ u: 0, v: 4.6, mode: CarMode.PARKED }] });
+    t.run(10);
+    expect(t.g.closedShare).toBe(0);
+    const clear = gate({
+      cars: [
+        {
+          u: 0,
+          v: 2.5 + Math.hypot(VEHICLE_SPECS.volvo.lengthM / 2, VEHICLE_SPECS.volvo.widthM / 2) + 0.1,
+          mode: CarMode.PARKED,
+        },
+      ],
+    });
+    clear.run(10);
+    expect(clear.g.closedShare).toBe(1);
+  });
+
+  it('waits for a car parked along the fence inside whose nose reaches into the shut leaf from the side', () => {
+    // pointing along the fence, the Volvo's nose reaches half its length: 2.2 m past the gateway's end, it is in the
+    // leaf's box. Clear only past the corner of its body's box, which reaches furthest when the car stands at a slant
+    const { lengthM, widthM } = VEHICLE_SPECS.volvo,
+      a = yardToWorld(0, 0),
+      b = yardToWorld(1, 0),
+      alongFence = Math.atan2(b.x - a.x, -(b.z - a.z)), // a car's heading: forward is (sin h, -cos h)
+      shutWith = (u: number) => {
+        const t = gate({ cars: [{ u, v: 1.5, h: alongFence, mode: CarMode.PARKED }] });
+        t.run(10);
+        return t.g.closedShare;
+      };
+    expect(shutWith(YARD.gateHalf + lengthM / 2 - 0.2)).toBe(0);
+    expect(shutWith(-(YARD.gateHalf + lengthM / 2 - 0.2))).toBe(0);
+    expect(shutWith(YARD.gateHalf + Math.hypot(lengthM / 2, widthM / 2) + 0.1)).toBe(1);
   });
 
   it('waits for a car someone drives in the yard, not for the parked ones', () => {
@@ -173,5 +211,40 @@ describe("Skroten's gate", () => {
         }
         expect(worldToYard(p.x, p.z).v).toBeLessThan(0.3);
       }
+  });
+  it('gives the physics world its leaf as a box where collide has it, covering only what has slid across', () => {
+    const box = { x: 0, z: 0, hx: 0, hz: 0, rotationY: 0 },
+      // (u, v) in the box's own frame: x along it, z across, as Rapier turns a box by rotationY about y
+      inBox = (u: number, v: number) => {
+        const p = yardToWorld(u, v),
+          dx = p.x - box.x,
+          dz = p.z - box.z,
+          c = Math.cos(box.rotationY),
+          s = Math.sin(box.rotationY),
+          lx = dx * c - dz * s,
+          lz = dx * s + dz * c;
+        return Math.abs(lx) <= box.hx && Math.abs(lz) <= box.hz;
+      };
+    const day = gate({ isOpen: true });
+    day.run(10);
+    expect(day.g.leafBox(box)).toBe(false);
+    const night = gate();
+    night.run(DT);
+    expect(night.g.leafBox(box)).toBe(true);
+    for (const u of [-5.5, 0, 5.5]) {
+      expect(inBox(u, LEAF_V_M), `on the leaf at u = ${u}`).toBe(true);
+      expect(inBox(u, 2), `inside it, shut, where collide sends a car back out at u = ${u}`).toBe(true);
+      expect(inBox(u, -0.5), `on the road at u = ${u}`).toBe(false);
+    }
+    // half across: only the part from its post's end
+    const closing = gate({ isOpen: true });
+    closing.run(1);
+    closing.at.isOpen = false;
+    for (let i = 0; i < 100 && closing.g.closedShare < 0.5; i++) closing.run(DT);
+    expect(closing.g.leafBox(box)).toBe(true);
+    const edge = -YARD.gateHalf + 2 * YARD.gateHalf * closing.g.closedShare;
+    expect(inBox(edge - 0.5, LEAF_V_M)).toBe(true);
+    expect(inBox(edge + 0.5, LEAF_V_M)).toBe(false);
+    expect(inBox(edge - 0.5, 2)).toBe(false); // still sliding: no deeper than the leaf
   });
 });

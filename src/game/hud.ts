@@ -8,7 +8,7 @@ import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MARK_COLOUR, MarkPurpose } from './interactions';
-import { PlaceKind } from './places';
+import { MapPlaceKind, PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
@@ -32,7 +32,7 @@ export interface HudDeps {
   Px(x: number): number; // world x (m) to a pixel column on `ground`
   Pz(z: number): number; // world z (m) to a pixel row on `ground`
   K: number; // pixels of `ground` per metre
-  paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
+  paintOverWater(ctx: CanvasRenderingContext2D): void; // what `ground` leaves out over water: the roads under the bridges and the jetties, in world metres
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
   cars: readonly (Point & { mode: CarMode })[];
@@ -306,7 +306,7 @@ export class Hud {
     // the bridge roads over it, in world metres: the same square as the copy above, scaled to the minimap
     const s = MW / (2 * MR);
     mctx.setTransform(s, 0, 0, s, (MR - T.x) * s, (MR - T.z) * s);
-    this.g.paintBridgeRoads(mctx);
+    this.g.paintOverWater(mctx);
     mctx.setTransform(1, 0, 0, 1, 0, 0);
     const q = (v: number) => ((v / MR) * 0.5 + 0.5) * MW;
     for (const c of cars) {
@@ -325,7 +325,7 @@ export class Hud {
       const L = Math.hypot(dx, dz),
         edge = MR * 0.88;
       if (L > edge) {
-        if (p.kind === PlaceKind.KIOSK) continue;
+        if (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY) continue;
         dx *= edge / L;
         dz *= edge / L;
       } // safehouses and Skroten stay pinned to the rim so they can be found
@@ -345,6 +345,9 @@ export class Hud {
       } else if (p.kind === PlaceKind.SKROT) {
         mctx.rect(x - 8, y - 8, 16, 16);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.CARS];
+      } else if (p.kind === MapPlaceKind.NAME_ONLY) {
+        mctx.arc(x, y, 5, 0, Math.PI * 2); // a name alone (the M map writes it): a small white dot
+        mctx.fillStyle = '#ffffff';
       } else {
         mctx.arc(x, y, 8, 0, Math.PI * 2);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.SHOP];

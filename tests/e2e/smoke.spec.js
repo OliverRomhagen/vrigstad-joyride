@@ -284,6 +284,78 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?mode=slattsjon starts you on the sand at Slättsjöbadet, dry, with the place on the street sign (#2602)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=slattsjon&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go slattsjobadet` runs once the game has started: BEACH_SPOT in src/world/slattsjon.ts
+    await expect
+      .poll(async () => {
+        const { x, z } = await state(page);
+        return Math.hypot(x + 579.4, z + 926.5);
+      })
+      .toBeLessThan(0.5);
+    expect((await state(page)).water.wet).toBe(false);
+    await expect(page.locator('#street')).toHaveText('Slättsjöbadet');
+    expect(errors).toEqual([]);
+  });
+
+  test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=hopptornet&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go hopptornet` stands you dry on the jetty's head at the ladder's foot, facing it (src/world/diving-tower.ts)
+    await expect
+      .poll(async () => {
+        const { x, z } = await state(page);
+        return Math.hypot(x + 517.37, z + 948.39);
+      })
+      .toBeLessThan(0.5);
+    expect((await state(page)).climb).toBeNull();
+    expect((await state(page)).water.wet).toBe(false);
+    // forward climbs it, puts you on the top, out of reach, and on along the top and off its open end into the water
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).climb, { timeout: 60000 }).toMatchObject({ ladder: 0 });
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return s.climb === null && s.floor >= 2.5;
+        },
+        { timeout: 60000, intervals: [50] },
+      )
+      .toBe(true);
+    // standing on the top past the head's planks, over the water: the bed 1.2 m under the level, so 4.2 m up from it
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return s.climb === null && s.y === s.floor && s.floor > 4;
+        },
+        { timeout: 60000, intervals: [50] },
+      )
+      .toBe(true);
+    await expect
+      .poll(
+        async () => {
+          const s = await state(page);
+          return s.water.wet && s.y === 0;
+        },
+        { timeout: 60000 },
+      )
+      .toBe(true);
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
   test('gets on the motocross bike parked by Torget with E, rides it in your own body, Space hops it, and E gets off (#299)', async ({
     page,
   }) => {
@@ -506,8 +578,8 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the four retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll');
+    // One page load for the five retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive');
     await pressStart(page);
     // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
     expect(await state(page)).toMatchObject({
@@ -1313,9 +1385,18 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
+    // watched every frame in the page, from before E: the climb lasts DOOR_SHUT_S (0.55 s), a window polls from here can miss
+    await page.evaluate(() => {
+      window.__climbSeen = null;
+      const watch = () => {
+        window.__climbSeen ??= window.__joyride.state().carEntry;
+        if (!window.__climbSeen) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
     await getInParkedCar(page);
     // you are in at once, and the climb through the driver's door is drawn after: the door opens, and shuts again (#548)
-    await expect.poll(async () => (await state(page)).carEntry, { intervals: [20] }).toMatchObject({ mode: 'enter' });
+    await expect.poll(() => page.evaluate(() => window.__climbSeen)).toMatchObject({ mode: 'enter' });
     await expect.poll(async () => (await state(page)).carEntry).toBeNull();
     await expect(page.locator('#speed')).toBeVisible();
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
@@ -1448,9 +1529,12 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Backquote');
     await expect.poll(async () => (await state(page)).devcon).toBe(false);
 
-    // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls.
-    let pitch = 0,
-      roll = 0;
+    // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls, and
+    // measured from how it stands before W: the Rapier car's lean is its body's against the world, so the ground's slope
+    // is in it (up to 0.018 round Torget), and only the rise over that is the squat and the lean
+    const standing = (await state(page)).body;
+    let pitch = standing.pitch,
+      roll = standing.roll;
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1462,7 +1546,7 @@ test.describe('game (index.html)', () => {
         { intervals: [50], timeout: 60_000 },
       )
       .toBeGreaterThan(9);
-    expect(pitch).toBeGreaterThan(0.003); // nose up
+    expect(pitch - standing.pitch).toBeGreaterThan(0.003); // nose up
     // A flick: left long enough to load the car up (FLICK_LOAD_S), then right
     expect((await state(page)).loose).toBe(0);
     await page.keyboard.down('KeyA');
@@ -1489,7 +1573,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
-    expect(roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
+    expect(roll - standing.roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
     let q; // as the drift ended: the boost lasts well under a second
     await expect
       .poll(

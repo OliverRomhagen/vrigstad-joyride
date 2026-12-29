@@ -272,8 +272,10 @@ describe('built-in macros', () => {
         'hot-potato',
         'range',
         'police-chase',
+        'slattsjon',
         'simma',
         'tallasen',
+        'hopptornet',
         'waypoint',
       ]),
     );
@@ -305,6 +307,8 @@ describe('built-in macros', () => {
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
+        slattsjobadet: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
+        hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower
       },
     );
     // the day's cans on an empty village, for the pant mode's `cans here`
