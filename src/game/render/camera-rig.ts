@@ -61,6 +61,7 @@ const SHOULDERS_M = 1.3,
   DECK_CLEAR_M = 0.1,
   DECK_TILT_K = 5, // 90% in about 0.45 s, as RISE_K
   DECK_TILT_MAX_RAD_S = 1.2; // and no faster than this: 7.4 m/s at the camera's 6.2 m, about as fast as a dive falls
+const TOWER_CHECK_SHARES = [0, 0.5, 1] as const; // untilted, halfway, fully tilted
 /** how far a toy's camera turns from the toy towards its guns' cross, by angle: halfway, both as far from the middle */
 const TOY_AIM_SHARE = 0.5;
 /** m: the near plane while the camera follows a toy you steer by remote (lab rc), as close as first person's */
@@ -324,15 +325,17 @@ export class CameraRig {
         // with the tower over the camera, untilted, tilted or halfway, the tilt would rise through its boards: none
         const towerAt = this.g.towerTopAt;
         if (towerAt)
-          for (const k of [0, 0.5, 1]) {
+          for (const k of TOWER_CHECK_SHARES) {
             const pk = view.camPitch + tiltTo * k;
             if (
               towerAt(
                 T.x - Math.sin(view.camYaw) * dist * Math.cos(pk),
                 T.z + Math.cos(view.camYaw) * dist * Math.cos(pk),
               ) > -Infinity
-            )
+            ) {
               tiltTo = 0;
+              break;
+            }
           }
       }
     }
