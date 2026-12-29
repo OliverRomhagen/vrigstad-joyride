@@ -1559,21 +1559,36 @@ test.describe('game (index.html)', () => {
     // still steering right, Space slides it
     await page.keyboard.down('Space');
     await expect.poll(async () => (await state(page)).drift, { intervals: [50] }).toBe(1);
-    // past the first spark colour (1 s of sliding, in game time: headless frames are slow), then let go at once: held longer,
-    // the slide reaches what stands round Torget, which bleeds the speed and ends the drift unboosted
+    // Left alone, the rear comes round to its widest, where a slide charges nothing and washes out (holdSlide in
+    // rapier-drive.ts), so the player holds it: the wheel let go, A countersteers while the slide is open past 0.5 rad and
+    // is let go under 0.3. Pressed and let go by the slide's angle as polled, not on a timer, so it holds at any frame rate:
+    // headless frames are slow, and a slower frame only means less game time between polls (in Node, polled every quarter
+    // of a second of game time, it still held the slide and charged past 1.05 s within 1.5 s)
+    await page.keyboard.up('KeyD');
+    let countering = false;
+    // past the first spark colour (1 s of sliding, in game time), then let go at once: held longer, the slide reaches what
+    // stands round Torget, which bleeds the speed and ends the drift unboosted
     await expect
       .poll(
         async () => {
           const q = await state(page);
           expect(q.drift).toBe(1);
           roll = Math.max(roll, q.body.roll);
+          const open = q.slip * q.drift;
+          if (!countering && open > 0.5) {
+            countering = true;
+            await page.keyboard.down('KeyA');
+          } else if (countering && open < 0.3) {
+            countering = false;
+            await page.keyboard.up('KeyA');
+          }
           return q.charge;
         },
-        { intervals: [100], timeout: 60_000 },
+        { intervals: [50], timeout: 60_000 },
       )
       .toBeGreaterThan(1.05);
     await page.keyboard.up('Space');
-    await page.keyboard.up('KeyD');
+    if (countering) await page.keyboard.up('KeyA');
     await page.keyboard.up('KeyW');
     expect(roll - standing.roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
     let q; // as the drift ended: the boost lasts well under a second

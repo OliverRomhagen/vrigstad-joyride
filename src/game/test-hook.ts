@@ -459,6 +459,7 @@ export function installTestHook(g: TestHookDeps) {
         boost: game.pcar ? game.pcar.boost : 0,
         charge: game.pcar ? game.pcar.charge : 0,
         loose: game.pcar ? game.pcar.loose : 0,
+        slip: game.pcar ? game.pcar.slip : 0, // how far the nose points off the way it goes (rad); times drift, a slide's angle
         flickDir: game.pcar ? game.pcar.flickDir : 0,
         flickHeld: game.pcar ? game.pcar.flickHeld : 0,
         stars: g.stars,
