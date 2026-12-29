@@ -77,10 +77,20 @@ export function layoutGraves(): Grave[] {
   return graves;
 }
 
+/** Whether a grave's stone is a low, wide one, from its `roll`: its height here and its shape in render/churchyard.ts agree on it. */
+export function isLowStone(roll: number): boolean {
+  return roll < 0.28;
+}
+
+/** Whether a grave's stone is a tall, narrow one, from its `roll`, as isLowStone is. */
+export function isTallStone(roll: number): boolean {
+  return roll > 0.94;
+}
+
 /** How tall a gravestone stands over the ground (m), from its grave's `roll`: mostly 0.8 to 1.15, a low one 0.5 to 0.65, a tall one 1.5 to 2. */
 export function gravestoneHeightM(roll: number): number {
   const part = (roll * 1000) % 1; // the third of the roll's digits, which render/churchyard.ts takes nothing else from
-  return roll < 0.28 ? 0.5 + part * 0.15 : roll > 0.94 ? 1.5 + part * 0.5 : 0.8 + part * 0.35;
+  return isLowStone(roll) ? 0.5 + part * 0.15 : isTallStone(roll) ? 1.5 + part * 0.5 : 0.8 + part * 0.35;
 }
 
 /** What stops you in the churchyard: the wall and the gravestones. */

@@ -250,7 +250,7 @@ export class RapierDrive {
   private readonly host: DriveHost;
   private readonly deps: RapierDeps;
   private body: RAPIER.RigidBody | null = null;
-  private chassis: RAPIER.Collider | null = null; // the body's box, kept as it is made: carTouching asks for its contacts
+  private chassis: RAPIER.Collider | null = null; // the body's box, kept as it is made: scanTouching asks for its contacts
   private controller: RAPIER.DynamicRayCastVehicleController | null = null;
   private bound: Car | null = null; // the car the body was made for
   private lastX = 0; // where the body left the car last step: a car moved by anything else gets its body put back
@@ -370,7 +370,7 @@ export class RapierDrive {
       // push-out slows it; once a world step, as step()'s own call of this one comes after none
       if (this.hasSpeedAfter && this.deps.rammed && Math.hypot(this.speedAfter.x, this.speedAfter.z) > RAM_MS) {
         this.ramming = c;
-        this.carTouching(false, this.ramEach); // every car it touches, as drive() checks each
+        this.tellCarsTouching(this.ramEach); // every car it touches, as drive() checks each
         this.ramming = null;
       }
       this.hasSpeedAfter = false;
@@ -405,22 +405,33 @@ export class RapierDrive {
     this.speedAfter.yaw *= keep;
   }
 
-  // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground;
-  // at a crash (`record`), what it touches goes into `touched` meanwhile, and `each` is told of every car it touches. It
-  // runs every world step while the car rams, so its callbacks are made once, and what they share is in fields
-  private carTouching(record = true, each: ((car: object) => void) | null = null): object | null {
+  // the other car the chassis is touching, by the shared world's own contacts, or null for a wall, a prop or the ground,
+  // at a crash: what it touches goes into `touched` meanwhile
+  private carTouching(): object | null {
+    if (!this.chassis) return null;
+    this.shouldRecordTouch = true;
+    this.touchedKinds.length = 0;
+    return this.scanTouching(null);
+  }
+
+  // tells `each` of every car the chassis touches, logging nothing. It runs every world step while the car rams, so its
+  // callbacks are made once, and what they share is in fields
+  private tellCarsTouching(each: (car: object) => void) {
+    this.shouldRecordTouch = false;
+    this.scanTouching(each);
+  }
+
+  private scanTouching(each: ((car: object) => void) | null): object | null {
     const own = this.chassis;
     if (!own) return null;
-    this.touchRecord = record;
     this.touchEach = each;
     this.touchHit = null;
-    if (record) this.touchedKinds.length = 0;
     this.host.world.contactPairsWith(own, this.touchPair);
     this.touchEach = null;
     return this.touchHit;
   }
 
-  private touchRecord = false; // carTouching's own: whether it logs into `touched`
+  private shouldRecordTouch = false; // scanTouching's own: whether it logs into `touched`
   private touchEach: ((car: object) => void) | null = null; // and whom it tells of each car
   private touchHit: object | null = null; // the first car it found
   private touchingNow = false; // the pair touchPair looks at has a contact
@@ -437,7 +448,7 @@ export class RapierDrive {
     this.touchingNow = false;
     this.host.world.contactPair(own, other, this.countContact);
     if (!this.touchingNow) return;
-    const kind = this.touchRecord ? this.host.surfaceOfCollider?.(other.handle) : undefined;
+    const kind = this.shouldRecordTouch ? this.host.surfaceOfCollider?.(other.handle) : undefined;
     if (kind) this.touchedKinds.push(kind); // a host that can't tell (a test's bare world) logs nothing
     const car = this.host.carOfCollider?.(other.handle) ?? null;
     if (car) this.touchEach?.(car);

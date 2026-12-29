@@ -515,9 +515,9 @@ const liveRapierDrive = () => (rapierDrive && !rapierLab?.world ? (rapierDrive =
 // every frame, so the first one drops the drive, its body leaves the world, and the car is back on drive() and the game's
 // own walls; false, for the guard's caller. The calls made every step catch inline with it rather than go through
 // rapierSafely, which would make a closure each step
-const dropRapierDrive = (err: unknown) => { const d = rapierDrive; rapierDrive = null; console.warn('Rapier driving failed, and has stopped', err); try { d?.drop(); } catch (e) { console.warn('Rapier driving could not take its body out', e); } return false; };
-const rapierSafely = (f: () => void) => { try { f(); return true; } catch (err) { return dropRapierDrive(err); } };   // a one-off call; true when it ran
-const stepRapierDrive = (d: RapierDrive, c: Car, thr: number, steer: number, brake: boolean, dt: number) => { try { d.step(c, thr, steer, brake, dt); return true; } catch (err) { return dropRapierDrive(err); } };
+const dropRapierDrive = (err: unknown) => { const d = rapierDrive; rapierDrive = null; console.warn('Rapier driving failed, and has stopped', err); try { d?.drop(); } catch (e) { console.warn('Rapier driving could not take its body out', e); } };
+const rapierSafely = (f: () => void) => { try { f(); return true; } catch (err) { dropRapierDrive(err); return false; } };   // a one-off call; true when it ran
+const stepRapierDrive = (d: RapierDrive, c: Car, thr: number, steer: number, brake: boolean, dt: number) => { try { d.step(c, thr, steer, brake, dt); return true; } catch (err) { dropRapierDrive(err); return false; } };
 const holdRapierInPlace = (d: RapierDrive, c: Car) => { try { d.holdInPlace(c); } catch (err) { dropRapierDrive(err); } };
 const towPull = { ax: 0, az: 0 }; // Entrahaken's tow pulling the car you drive (m/s²; ?character=kaparen, #1494), set by the weapons, applied in each step
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags

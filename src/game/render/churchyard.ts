@@ -1,5 +1,13 @@
 // Draws the churchyard (world/churchyard.ts): the wall of rough granite, laid stone by stone, and the gravestones.
-import { type Grave, gravestoneHeightM, ROW_ANGLE, YARD_WALL, YARD_WALLS } from '#world/churchyard';
+import {
+  type Grave,
+  gravestoneHeightM,
+  isLowStone,
+  isTallStone,
+  ROW_ANGLE,
+  YARD_WALL,
+  YARD_WALLS,
+} from '#world/churchyard';
 import { hashInts } from '#world/random';
 import type { LandmarkModel, Paint, Wall } from './landmark-kit';
 import type { Corner } from './shell-face';
@@ -81,8 +89,8 @@ function gravestone(m: LandmarkModel, { x, z, roll }: Grave) {
         [u, v],
         [-u, v],
       ].map(([a, b]) => [x + (a + off) * c - b * s, y + h, z + (a + off) * s + b * c]),
-    low = roll < 0.28,
-    tall = roll > 0.94,
+    low = isLowStone(roll),
+    tall = isTallStone(roll),
     w = low ? 0.42 + part(2) * 0.14 : tall ? 0.2 : 0.28 + part(2) * 0.12,
     h = gravestoneHeightM(roll);
   m.hull('#77776f', ring(-0.2, 0.2, w + 0.08), ring(0.1, 0.2, w + 0.08));

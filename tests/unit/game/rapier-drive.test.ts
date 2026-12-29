@@ -129,10 +129,10 @@ describe('rapier drive', () => {
   it('reports its lean as the drawn sway does: nose up as it pulls away, roof out to the left in a right-hand turn', () => {
     const rig = makeRig(wide),
       c = car();
-    expect(rig.drive.tiltOf(car())).toBeNull(); // not the car its body was made for
     let pitch = 0;
     for (let i = 0; i < 60; i++) {
       tick(rig, c, 1, 0, false);
+      if (i === 0) expect(rig.drive.tiltOf(car())).toBeNull(); // not the car its body was made for, once the body exists
       pitch = Math.max(pitch, rig.drive.tiltOf(c)?.pitch ?? 0);
     }
     expect(pitch).toBeGreaterThan(0.003);
