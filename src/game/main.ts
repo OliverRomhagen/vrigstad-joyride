@@ -811,7 +811,7 @@ function clearSpot(x: number, z: number) { const clear = (o: { x: number; z: num
 (function () { const o = clearSpot(HOME.x + 6, HOME.z + 5); addCar('flakmoped', o.x, o.z, 2.3, CarMode.PARKED, 'mcb-1189', specFor('flakmoped').cols[0]); })(); // the cargo moped to take, by Torget, after the bike for the same reasons
 // the camping's hire jetski, moored off its bathing shore on Slättsjön (#2786): yours to take, no star, and never taken away
 // as an abandoned car is: `go vattenskoter` brings it back to its mooring from wherever you left it
-const hireJetski = addCar('jetski', JETSKI_MOORING.x, JETSKI_MOORING.z, JETSKI_MOORING.h, CarMode.PARKED, null, specFor('jetski').cols[0]); hireJetski.owned = true;
+const hireJetski = addCar('jetski', JETSKI_MOORING.x, JETSKI_MOORING.z, JETSKI_MOORING.h, CarMode.PARKED, 'jetski', specFor('jetski').cols[0]); hireJetski.owned = true;
 function mooredJetski() { const c = hireJetski; if (c === game.pcar) return; Object.assign(c, JETSKI_MOORING); c.vh = c.h; c.v = c.slip = c.thr = c.st = c.yr = 0; c.mode = CarMode.PARKED; placeCar(meshed(c)); }
 // Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them; only the tractor rolls, once, for its model
 for (const s of petrolStations.slice(0, 1)) { const { x, z, h } = pumpSpot(s); addCar('epa', x, z, h, CarMode.PARKED, 'duett-epa', '#8a1f1f'); }   // an EPA at a pump of the main station, by Jönköpingsvägen (#798), for you to take: its model and colour given, so it rolls nothing

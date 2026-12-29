@@ -237,11 +237,11 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       maxHeaveM: 0.08,
     },
     saddle: {
-      hips: { y: 0.92, z: 0.25 },
+      hips: { y: 0.95, z: 0.25 }, // on the saddle's top, 0.91 m over the water there
       leanRad: 0.2,
-      peg: { x: 0.3, y: 0.42, z: 0.15 }, // the footwells either side of the seat
-      grip: { x: 0.36, y: 1.04, z: -0.55 },
-      bars: { y: 0.98, z: -0.6 },
+      peg: { x: 0.4, y: 0.54, z: 0.15 }, // on the footwells either side of the seat
+      grip: { x: 0.37, y: 1.02, z: -0.47 }, // on the model's grips (tools/vehicles/jetski.py)
+      bars: { y: 0.8, z: -0.62 }, // the foot of its column, where the model's steering node turns
       eye: { y: 1.6, z: 0.15 },
     },
   },
