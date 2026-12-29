@@ -5,7 +5,8 @@
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
-import { MenuKey, type MenuPlate } from './menu';
+import type { MenuPlate } from './menu';
+import { MenuKey } from './menu-key';
 import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
 import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';

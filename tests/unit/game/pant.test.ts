@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { newWallet } from '#game/economy';
+import { MenuKey } from '#game/menu-key';
 import { Weekday } from '#game/opening-hours';
 import { PANT_COMMAND, PANT_LINES, PANT_MACHINE_AT, PANT_STAND_AT, Pantmaskin, PantRefusal } from '#game/pant';
 import { TOMBURK } from '#game/sim/cans';
@@ -56,7 +57,7 @@ describe("Hemköp's pantmaskin", () => {
     expect(t.menus).toHaveLength(1);
     const before = t.wallet.kr;
     expect(t.menus[0]!.title).toBe('”4 burkar. Att få: 4 riksdaler.”');
-    t.menus[0]!.pick('ok');
+    t.menus[0]!.pick(MenuKey.OK);
     expect(t.wallet.kr).toBe(before + 4);
     expect(t.toasts.at(-1)).toBe('”Pantkvitto: 4 riksdaler.”\n+4 riksdaler');
   });

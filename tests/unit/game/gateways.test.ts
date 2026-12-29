@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
-import { MenuKey } from '#game/menu';
+import { MenuKey } from '#game/menu-key';
 import { ModeNow } from '#game/menu-tabs.svelte';
 import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
 

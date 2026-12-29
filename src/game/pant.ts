@@ -9,6 +9,7 @@ import { type Command, type Commands, refuse } from './commands';
 import { clockText } from './day-cycle';
 import { fmtKr, type Wallet } from './economy';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction, type Mark, MarkPurpose } from './interactions';
+import { MenuKey } from './menu-key';
 import { HEMKOP_HOURS, isOpenOn, nextOpening, type Weekday } from './opening-hours';
 import type { MenuItem } from './pets';
 import { TOMBURK } from './sim/cans';
@@ -44,6 +45,10 @@ export const PANT_STAND_AT = {
   ...landmarkPoint(TORGET_5, middleU, PANTMASKIN.v1 + STAND_OUT_M),
   h: TORGET_5.angle, // a heading h faces (sin h, −cos h), and −v in the frame is (sin angle, −cos angle): the machine
 };
+
+/** The machine's menu on the menu plate: its kind, and the key of its middle button, the gift; the receipt is OK and the
+ * last button NO, the plate's own (MenuKey) */
+const PantMenu = { KIND: 'pant', DONATE: 'donate' } as const;
 
 /** The names the pant commands run under: `pant` feeds the machine, and its two buttons at the end. */
 export const PANT_COMMAND = { NAME: 'pant', RECEIPT: 'receipt', DONATE: 'donate' } as const;
@@ -197,16 +202,16 @@ export class Pantmaskin {
   private choose() {
     if (this.run.fed < 1) return;
     this.g.openMenu(
-      'pant',
+      PantMenu.KIND,
       PANT_LINES.screen(this.run.fed, owedKr(this.run)), // the game's own text: no markup to escape
       [
-        ['ok', 'Pantkvitto'],
-        ['donate', 'Skänk till ' + PANT_CLUB],
-        ['no', 'Nä, inte nu'],
+        [MenuKey.OK, 'Pantkvitto'],
+        [PantMenu.DONATE, 'Skänk till ' + PANT_CLUB],
+        [MenuKey.NO, 'Nä, inte nu'],
       ],
       k => {
-        if (k === 'ok') this.receipt();
-        else if (k === 'donate') this.donate();
+        if (k === MenuKey.OK) this.receipt();
+        else if (k === PantMenu.DONATE) this.donate();
       },
       () => this.near() !== null,
     );
