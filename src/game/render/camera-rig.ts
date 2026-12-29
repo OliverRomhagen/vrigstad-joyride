@@ -349,7 +349,8 @@ export class CameraRig {
           DECK_TILT_MAX_RAD_S * dt,
         );
     if (this.deckTilt < 1e-4 && tiltTo === 0) this.deckTilt = 0;
-    const pitch = view.camPitch + this.deckTilt,
+    // capped as they add up: a flick of the mouse while tilted would take the camera past straight up, over to your far side
+    const pitch = Math.min(view.camPitch + this.deckTilt, CAM_PITCH_MAX_RAD),
       cp = Math.cos(pitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;
