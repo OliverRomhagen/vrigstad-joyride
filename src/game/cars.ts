@@ -127,7 +127,7 @@ const FLAT_NAMES = {
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
-const _tip = { x: 0, z: 0 }; // the nose or tail that keptOffDeck tries
+const _tip = { x: 0, z: 0 }; // the point of a car's outline that keptOffDeck tries
 const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
 /** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
 const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
@@ -758,31 +758,35 @@ export class Fleet {
     return held && (c.drift !== 0 || startsDrift(c, steer));
   }
   /**
-   * Keeps a car just driven from (x0, z0), heading h0, over ground at g0, off a jetty's side: its middle, and its nose
-   * and tail, so neither end moves in under the planks; one already under them (a car that drove off and landed beside
-   * them) is let go. All step up by where the car's wheels are, so a car on the deck is never held. True when stopped.
+   * Keeps a car just driven from (x0, z0), heading h0, over ground at g0, off a jetty's side: its middle, and the
+   * corners and midpoints of both flanks, so they don't move in under the planks; a point already under them (a car that
+   * drove off and landed beside them) is let go. All step up by where the car's wheels are, so a car on the deck is never
+   * held. True when stopped.
    */
   private keptOffDeck(c: Car, x0: number, z0: number, h0: number, g0: number) {
     const { offDeck, groundAt } = this.g;
     if (!offDeck) return false;
     let held = offDeck(c, x0, z0, c.air);
-    for (let end = -1; end <= 1; end += 2) {
-      const reach = spineAhead(c) + (end * c.T.lengthM) / 2,
-        wasX = x0 + Math.sin(h0) * reach,
-        wasZ = z0 - Math.cos(h0) * reach,
-        x = c.x + Math.sin(c.h) * reach,
-        z = c.z - Math.cos(c.h) * reach,
-        above = g0 + c.air - (groundAt?.(wasX, wasZ) ?? 0);
-      _tip.x = wasX;
-      _tip.z = wasZ;
-      if (offDeck(_tip, wasX, wasZ, above)) continue; // under them already
-      _tip.x = x;
-      _tip.z = z;
-      if (!offDeck(_tip, wasX, wasZ, above)) continue;
-      c.x += _tip.x - x;
-      c.z += _tip.z - z;
-      held = true;
-    }
+    const halfW = bodyRadius(c);
+    for (let end = -1; end <= 1; end++)
+      for (let side = -1; side <= 1; side += 2) {
+        const reach = spineAhead(c) + (end * c.T.lengthM) / 2,
+          out = side * halfW,
+          wasX = x0 + Math.sin(h0) * reach + Math.cos(h0) * out,
+          wasZ = z0 - Math.cos(h0) * reach + Math.sin(h0) * out,
+          x = c.x + Math.sin(c.h) * reach + Math.cos(c.h) * out,
+          z = c.z - Math.cos(c.h) * reach + Math.sin(c.h) * out,
+          above = g0 + c.air - (groundAt?.(wasX, wasZ) ?? 0);
+        _tip.x = wasX;
+        _tip.z = wasZ;
+        if (offDeck(_tip, wasX, wasZ, above)) continue; // under them already
+        _tip.x = x;
+        _tip.z = z;
+        if (!offDeck(_tip, wasX, wasZ, above)) continue;
+        c.x += _tip.x - x;
+        c.z += _tip.z - z;
+        held = true;
+      }
     return held;
   }
 
