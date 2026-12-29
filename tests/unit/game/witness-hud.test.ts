@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CallerSide, callerSide, placeRing, type RingBand, type RingSpot, ringBand } from '#game/witness-hud';
+import { WitnessMode } from '#game/sim/witness-modes';
+import {
+  CallerSide,
+  callerSide,
+  placeRing,
+  type RingBand,
+  type RingSpot,
+  ringBand,
+  stillCalling,
+} from '#game/witness-hud';
 
 const spot = (): RingSpot => ({ x: 0, y: 0, pinned: false, angleDeg: 0 });
 // a phone held upright, 390 × 844, whose HUD pads 16 px a side, its minimap 108 px wide: the band is x 24 … 366,
@@ -50,6 +59,17 @@ describe('where a caller’s ring goes', () => {
     expect(s.angleDeg).toBe(90);
   });
 
+  it('low for someone close behind you when the eye is below their ring, as in first person or the cockpit', () => {
+    // the eye about 1.6 m up, their ring 2.3 m: behind the camera the mirrored projection puts it below the middle
+    const band = phone(),
+      below = placeRing(0, -0.4, 1.2, 390, 844, band, spot()),
+      above = placeRing(0, 0.4, 1.2, 390, 844, band, spot());
+    expect(below.pinned).toBe(true);
+    expect(below.y).toBeCloseTo(band.bottom);
+    expect(below.angleDeg).toBe(90);
+    expect(below).toEqual(above);
+  });
+
   it('moves smoothly round to the bottom as someone behind you passes the middle, without a jump', () => {
     const band = phone(),
       a = placeRing(0.14, 0, 1.2, 390, 844, band, spot()),
@@ -74,5 +94,17 @@ describe('where a caller’s ring goes', () => {
     const s = placeRing(0.8, 0, 1.2, 390, 844, phone(), spot()); // behind the camera, a point to the left projects right
     expect(s.pinned).toBe(true);
     expect(s.x).toBeCloseTo(24);
+  });
+});
+
+describe('the calls said together', () => {
+  const caller = (mode: WitnessMode) => ({ witness: { mode } }) as Parameters<typeof stillCalling>[0][number];
+
+  it('counts only those still on the phone when it is said', () => {
+    expect(stillCalling([caller(WitnessMode.CALLING), caller(WitnessMode.NONE), caller(WitnessMode.CALLING)])).toBe(2);
+  });
+
+  it('counts nobody once every call was dropped, as on a respawn', () => {
+    expect(stillCalling([caller(WitnessMode.NONE), { witness: undefined }])).toBe(0);
   });
 });

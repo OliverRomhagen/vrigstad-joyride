@@ -5,6 +5,7 @@
 // (#witness-rings, .witness-ring).
 import * as THREE from 'three';
 import type { Npc } from './pedestrians';
+import { WitnessMode } from './sim/witness-modes';
 import { ringFill } from './sim/witnesses';
 import type { WitnessLab } from './witness-lab';
 
@@ -98,7 +99,9 @@ export interface RingSpot {
  * Where the ring of a caller projected to (`nx`, `ny`, `nz`) in normalised device coordinates goes, on a `w` × `h`
  * stage: over their head while that is inside `band`; else pinned where the line from the band's middle towards them
  * meets its edge, so it slides out to the edge as they leave the view rather than jumping. Behind the camera (`nz` over
- * 1) the projection comes out mirrored, so it is turned back, and lowered: a caller straight behind is pinned at the bottom.
+ * 1) the projection comes out mirrored, so it is turned back across, and always lowered: behind reads as low, whether
+ * the eye is above their ring (a third-person camera) or below it (first person, the cockpit), and a caller straight
+ * behind is pinned at the bottom.
  */
 export function placeRing(nx: number, ny: number, nz: number, w: number, h: number, band: RingBand, out: RingSpot) {
   const behind = nz > 1,
@@ -116,7 +119,7 @@ export function placeRing(nx: number, ny: number, nz: number, w: number, h: numb
     dy = sy - oy;
   if (behind) {
     dx = (-nx * w) / 2;
-    dy = ((ny + BEHIND_DOWN_SHARE) * h) / 2;
+    dy = ((Math.abs(ny) + BEHIND_DOWN_SHARE) * h) / 2; // ny's sign there is only whether the eye is above the ring
   }
   const halfW = (band.right - band.left) / 2,
     halfH = (band.bottom - band.top) / 2,
@@ -126,6 +129,13 @@ export function placeRing(nx: number, ny: number, nz: number, w: number, h: numb
   out.pinned = true;
   out.angleDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
   return out;
+}
+
+/** How many of `callers` are still on the phone to the police: a call may have been stopped or got through since. */
+export function stillCalling(callers: readonly Pick<Npc, 'witness'>[]): number {
+  let n = 0;
+  for (const c of callers) if (c.witness?.mode === WitnessMode.CALLING) n++;
+  return n;
 }
 
 const _at = new THREE.Vector3(),
@@ -167,9 +177,9 @@ export class WitnessHud {
   /** the stage's size (px), read when it resizes rather than every frame, which would force a layout */
   private w = 0;
   private h = 0;
-  /** when a call was last said (ms, the page's clock), and the calls begun since that wait to be said */
+  /** when a call was last said (ms, the page's clock), and who began calling since, to be said once still calling */
   private saidAtMs = Number.NEGATIVE_INFINITY;
-  private unsaid = 0;
+  private readonly unsaid: Npc[] = [];
 
   constructor(g: WitnessHudDeps) {
     this.g = g;
@@ -219,7 +229,7 @@ export class WitnessHud {
    */
   calling(n: Npc) {
     if (performance.now() - this.saidAtMs < SAY_GAP_S * 1000) {
-      this.unsaid++;
+      if (!this.unsaid.includes(n)) this.unsaid.push(n);
       return;
     }
     const you = this.g.you();
@@ -229,11 +239,20 @@ export class WitnessHud {
     this.g.say(`A witness is calling the police, ${side}. Reach them to stop the call.`);
   }
 
-  /** The calls begun while the last line was said, said as one line once its time is up. */
+  /** You were put back somewhere safe: the calls waiting to be said were dropped with every witness's. */
+  forget() {
+    this.unsaid.length = 0;
+  }
+
+  /**
+   * The calls begun while the last line was said, said as one line once its time is up: only those still calling then,
+   * and nothing when none is.
+   */
   private sayUnsaid() {
-    if (this.unsaid === 0 || performance.now() - this.saidAtMs < SAY_GAP_S * 1000) return;
-    const more = this.unsaid;
-    this.unsaid = 0;
+    if (this.unsaid.length === 0 || performance.now() - this.saidAtMs < SAY_GAP_S * 1000) return;
+    const more = stillCalling(this.unsaid);
+    this.unsaid.length = 0;
+    if (more === 0) return;
     this.saidAtMs = performance.now();
     this.g.say(
       more === 1 ? 'Another witness is calling the police.' : `${more} more witnesses are calling the police.`,
