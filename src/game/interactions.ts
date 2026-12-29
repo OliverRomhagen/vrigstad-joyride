@@ -54,6 +54,10 @@ export const INTERACTION_RANK = {
   BOX_CLIMB: 1600,
   /** a car in reach on foot: getting in, taking it, or asking its price on Skroten's lot */
   CAR: 1700,
+  /** someone in the street in reach on foot (#718): E talks to them. After the car, so a person walking past a car you
+   * stand at doesn't take E from it; before the RC helicopter from range, which is offered anywhere within its signal's
+   * reach, so while it hovers in range Talk would otherwise never be offered */
+  PERSON: 1750,
   /** no car near: the RC helicopter taken back from range (lab rc) */
   REMOTE_RANGE: 1800,
 } as const;
@@ -71,18 +75,21 @@ export const MarkPurpose = {
   CARS: 'cars',
   /** a gateway: into a mode or an experiment, somewhere else */
   GATEWAY: 'gateway',
+  /** an objective: where a job wants you, there while the job does */
+  OBJECTIVE: 'objective',
 } as const;
 export type MarkPurpose = (typeof MarkPurpose)[keyof typeof MarkPurpose];
 
 /**
  * Each purpose's colour (sRGB, as CSS writes it): one meaning each, the same on the ring and its icon (render/mark-meshes.ts),
- * Skroten's lift and the minimap (hud.ts).
+ * Skroten's lift, the minimap (hud.ts) and the full map (ui/MapOverlay.svelte).
  */
 export const MARK_COLOUR: Record<MarkPurpose, string> = {
   [MarkPurpose.HIDE]: '#4fd27a',
   [MarkPurpose.SHOP]: '#f2c230',
   [MarkPurpose.CARS]: '#d2692f',
   [MarkPurpose.GATEWAY]: '#9a5cff', // violet, which no place in the village uses: somewhere else. Saturated, as tone mapping greys it
+  [MarkPurpose.OBJECTIVE]: '#5ad1ff', // the waypoint's cyan too: the minimap and the map draw it in this (hud.ts, MapOverlay.svelte)
 };
 
 /** A spot in the world where something can be done, drawn as a ring and maybe an icon: lit while E would act there. */

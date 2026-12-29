@@ -35,6 +35,7 @@ import type { SunStreaks } from './render/sun-streaks';
 import type { GatewayId } from './sim/gateways';
 import type { Loader } from './sim/loader';
 import type { Perf } from './sim/perf';
+import type { Speech } from './sim/speech';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
 import type { Owner } from './yard-owner';
@@ -61,6 +62,7 @@ export interface TestHookDeps {
   readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
+  readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
@@ -84,6 +86,7 @@ export interface TestHookDeps {
   readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly trial: object | null; // ?lab=rc once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
   readonly delivery: object | null; // ?lab=rc once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
+  readonly donuts: object | null; // ?lab=donuts once its code runs: whether a run is on, its score, multiplier and turns
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly witnesses: object | null; // ?lab=witnesses once its code runs: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
   readonly bassBoxSeat: { near: boolean; on: boolean; fired: number; mode: string; shots: number } | null; // ?lab=crews once its code runs: a box you could climb onto, whether you man one, what it fires (music or fire) and its blasts and paint shots (#2140)
@@ -385,6 +388,8 @@ export function installTestHook(g: TestHookDeps) {
         sound: g.sound,
         ragdolls: g.ragdolls,
         pedestrians: g.pedestrians,
+        // who says which line now, oldest first: a speaker's kind and id, and the line's id
+        sayings: g.speech.now.map(s => ({ kind: s.speaker.kind, id: s.speaker.id, line: s.line.id })),
         loading: {
           ready: g.loader.isStartReady,
           progress: g.loader.startProgress,
@@ -419,6 +424,7 @@ export function installTestHook(g: TestHookDeps) {
         rings: g.rings,
         trial: g.trial,
         delivery: g.delivery,
+        donuts: g.donuts,
         heist: g.heist,
         witnesses: g.witnesses,
         knallen: g.knallen,

@@ -1,6 +1,7 @@
-// Exhausts (#458): what comes out of the back, or the side, of the car. Looks only: how each would sound is the engine family's
-// to say (docs/plans/audio.md), which doesn't know a car's parts yet. The same types as the spoilers: the Volvo, the Saab and the
-// EPA-traktor, whose models have a place for them (each has its anchors in the registry's `kit`).
+// Exhausts (#458): what comes out of the back, or the side, of the car. Each is heard too, the car's own engine a step louder
+// and rougher than the one before it, and the straight pipe pops (#1819, sim/sounds/exhaust.ts). The same types as the
+// spoilers: the Volvo, the Saab and the EPA-traktor, whose models have a place for them (each has its anchors in the
+// registry's `kit`).
 import { PART_FITTING_TYPES, PART_SLOTS, PART_TABS, type PartShelf } from '#game/sim/car-part-types';
 import { SHOWROOM_VIEWS } from '#game/sim/showroom-views';
 

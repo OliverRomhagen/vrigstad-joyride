@@ -10,6 +10,8 @@
 // - slaps: paint landing. A small wet fall in a wide band, no tone; dans adds a rising fwip
 // - hard on hard (pang, a grenade's clink, the golden pea's ting, fotanglar): members of the impacts' family
 //   (impacts.ts), built with its recipe
+// - the aim: an arena bot drawing his band at you, a creak that climbs as the rubber stretches: his warning, heard
+//   from where he stands (#2420)
 // - hit marks: a shot that counts. Two pure tones a fifth apart, no noise, no bend, so never a menu press
 // Shaped from the audio director's notes on #512, and picked by ear from six drafts. Plain data.
 
@@ -36,6 +38,7 @@ import { BUS, type Mix, type Module, OUT, type Patch, PRIORITY, type Variation, 
 export const WEAPON_SOUND = {
   SLANG_ARTPUFFRA: 'slang-artpuffra',
   SLANG_PICKADOLL: 'slang-pickadoll',
+  BOT_AIM: 'bot-aim',
   SLANG_KPISTEN: 'slang-kpisten',
   SLANG_HAGELBOSSA: 'slang-hagelbossa',
   SLANG_GULDARTPUFFRA: 'slang-guldartpuffra',
@@ -644,6 +647,41 @@ function slangs(): Record<string, Patch> {
   };
 }
 
+// ---------- the aim: a band drawn at you ----------
+
+// The rubber creaking as it is stretched: grains of noise through a band that climbs. No tone, so never a hit mark, and
+// noise is what an ear places best. Over within the shortest aim a pickadoll gives (arena.ts, BOT_AIM_S), so it is
+// heard before the shot. Over the world's sounds in a full voice budget; the warning tier is the siren's
+function botAim(): Patch {
+  const b = new Builder();
+  b.noiseLayer(
+    'creak',
+    {
+      colour: NOISE.PINK,
+      filter: FILTER.BANDPASS,
+      hz: 700,
+      q: 3,
+      sweep: { hz: 1300, attackS: 0.22, releaseS: 0.05 },
+      gates: [31],
+      env: { attackS: 0.03, holdS: 0.16, releaseS: 0.06 },
+      depth: 1,
+    },
+    OUT,
+  );
+  b.vary('creak-band', KNOB.CUTOFF_HZ, 0.08);
+  return b.patch(false, {
+    bus: BUS.EFFECTS,
+    gainDb: -10,
+    positional: true,
+    // full level as far as a bot usually stands, so one across the grounds is still heard over your own shots
+    referenceM: 14,
+    maxM: 80,
+    maxVoices: 1,
+    cooldownS: 0.2,
+    priority: PRIORITY.OWN_ACTION,
+  });
+}
+
 // ---------- missiles: an RC helicopter's (lab rc) ----------
 // A model rocket's motor: a hiss, no tone and no grit, that flutters as it burns unevenly. One loop a missile, carried
 // with it while its motor burns, and let go quickly as it burns out; a one-shot as it leaves the pod, the motor
@@ -975,6 +1013,7 @@ export function weaponSounds() {
     ...Object.fromEntries(Object.entries(HARD).map(([id, member]) => [id, impact(member)])),
     [WEAPON_SOUND.HIT_MARK]: hitMark(false),
     [WEAPON_SOUND.HIT_MARK_HEAD]: hitMark(true),
+    [WEAPON_SOUND.BOT_AIM]: botAim(),
   } as Record<WeaponSoundId, Patch>);
 }
 

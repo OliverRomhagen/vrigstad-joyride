@@ -305,6 +305,107 @@ describe('owning a cat', () => {
     expect(t.toasts.at(-1)).toContain('Vart tog du vägen');
   });
 
+  // a wall from far west to x = 6, between 4 and 5 m north of where you start: it pushes a cat out to its nearer side
+  const wallToEast = (o: { x: number; z: number }) => {
+    if (o.x > 6 || o.z > -4 || o.z < -5) return false;
+    o.z = o.z > -4.5 ? -3.9 : -5.1;
+    return true;
+  };
+  // you walk through `to` in turn at `ms`, the colony stepped as you go, until the game ends
+  const walkThrough = (t: ReturnType<typeof playing>, ms: number, to: { x: number; z: number }[], each = () => {}) => {
+    t.player.speed = ms;
+    for (const q of to)
+      for (;;) {
+        const dx = q.x - t.player.x,
+          dz = q.z - t.player.z,
+          d = Math.hypot(dx, dz);
+        if (d < 1e-6 || !t.c.wand) break;
+        const s = Math.min(d, ms / 30);
+        t.player.h = Math.atan2(dx, -dz);
+        t.player.x += (dx / d) * s;
+        t.player.z += (dz / d) * s;
+        t.step();
+        each();
+      }
+    t.player.speed = 0;
+  };
+
+  it('runs round the end of a wall you walked round with the wand, and comes up on your side of it (#2393)', () => {
+    const t = playing(undefined, wallToEast);
+    let searched = false;
+    walkThrough(
+      t,
+      WALK_MS,
+      [
+        { x: 9, z: 0 },
+        { x: 9, z: -10 },
+        { x: 0, z: -10 },
+      ],
+      () => {
+        searched ||= (t.c.wand?.way.length ?? 0) > 0;
+      },
+    ); // east past the wall's end, north up its far side, and west along it
+    expect(t.c.wand).not.toBeNull(); // it didn't lose you
+    expect(t.c.wand!.trail.some(c => c.x > 6 && c.z < 0)).toBe(true); // your corner round the wall's end
+    expect(searched).toBe(false); // it ran your way, and needed no way of its own
+    t.hold(() => !t.c.wand?.dragged, 30 * 5); // you stopped: it comes on to the feather
+    expect(t.c.wand).not.toBeNull();
+    expect(t.cat.z).toBeLessThan(-5); // on your side of the wall
+    expect(toyFromCat(t)).toBeLessThan(2);
+  });
+
+  // your cat north of the wall, more than 16 m from you, and the trail of corners you walked round its end, its first
+  // in the cat's sight
+  const behindTheWall = (trail: { x: number; z: number }[]) => {
+    const t = playing(undefined, wallToEast),
+      w = t.c.wand!;
+    w.dragged = true; // you walked, and stopped
+    Object.assign(t.cat, { x: 0, z: -20 });
+    w.trail = trail.map(c => ({ ...c }));
+    w.trailAt = 0;
+    w.seesToy = false; // it looked: the wall hides the feather
+    w.heldUp = false;
+    return { ...t, w };
+  };
+  const roundTheEnd = [
+    { x: 8, z: -10 },
+    { x: 8, z: 0 },
+  ];
+
+  it('keeps the game going with your cat far behind you, on its way round the wall to you (#2393)', () => {
+    const t = behindTheWall(roundTheEnd);
+    expect(Math.hypot(t.cat.x - t.player.x, t.cat.z - t.player.z)).toBeGreaterThan(16);
+    t.step();
+    expect(t.c.wand).not.toBeNull();
+    t.hold(() => !t.c.wand || t.cat.x > 4, 30); // it runs for the wall's end
+    expect(t.c.wand).not.toBeNull();
+    expect(t.cat.x).toBeGreaterThan(4);
+  });
+
+  it('ends the game as lost with your cat far behind you and held up, or too far round (#2393)', () => {
+    const held = behindTheWall(roundTheEnd);
+    held.w.heldUp = true; // it couldn't see the next corner, nor a way of its own
+    held.step();
+    expect(held.c.wand).toBeNull();
+    expect(held.toasts.at(-1)).toContain('Vart tog du vägen');
+    const far = behindTheWall([
+      { x: 60, z: -20 },
+      { x: 60, z: 0 },
+    ]); // round a corner 60 m off: over 80 m to run
+    far.step();
+    expect(far.c.wand).toBeNull();
+    expect(far.toasts.at(-1)).toContain('Vart tog du vägen');
+  });
+
+  it('ends the game as lost with your cat far behind you in plain sight of the feather, a corner you turned or not (#2393)', () => {
+    const t = behindTheWall(roundTheEnd);
+    t.w.trailAt = 1; // a corner you turned since it last looked, still ahead of it
+    t.w.seesToy = true; // but it saw the feather: it isn't on its way round
+    t.step();
+    expect(t.c.wand).toBeNull();
+    expect(t.toasts.at(-1)).toContain('Vart tog du vägen');
+  });
+
   it('puts the wand away when the feather lies still until your cat is bored', () => {
     const b = playing();
     b.hold(() => !b.c.wand);

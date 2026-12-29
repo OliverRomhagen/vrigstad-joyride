@@ -132,6 +132,18 @@ inside it with it, rather than turning each front wheel about the vertical. The 
 is `bakedPaint`, and it has no lamps (`hasLamps`). Compressed without simplification (`-vp 16 -vn 10 -vpf`): 12,440
 triangles in 127 kB.
 
+## The cargo moped
+
+`mcb-1189.glb`, the `flakmoped`'s model, is the MCB 1189 from the game Somewhere
+(`github.com/AxelTidehorn/open-walking-sim`, branch `feat/moheda-moped`, commit `cffd711`, `game/world/flakmoped.gd`),
+exported there as a GLB and converted by `python3 tools/vehicles/mcb_1189.py <export.glb>`: turned to -Z forward and its
+nodes renamed, its geometry and vertex colours otherwise unchanged, 10,232 triangles in 171 kB. Three wheels: `wheel_fl`
+and `wheel_fr` under the load bed, `wheel_rl` in the middle behind the saddle, `wheel_rr` an empty node on the same hub.
+The front wheels turn on their own kingpins (`ackermann` in the registry), each along its own circle, and the handlebar
+is the `steering` node. The script splits the head and tail lamps' triangles into `lamp_headlamp` and
+`lamp_tail_red`, which light as a car's do; with one lamp at each end (`oneLampY`), it casts one beam.
+`compress:vehicles` leaves this model alone: rebuild it with the script.
+
 ## The driver's door
 
 No model has door parts: as you get in or out, `src/game/render/door-cut.ts` cuts the driver's door out of the model's
