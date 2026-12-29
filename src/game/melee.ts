@@ -26,8 +26,6 @@ export interface MeleeDeps {
   readonly ragdolls: Pick<Ragdolls, 'push'>;
   /** a hit too light to knock `n` over makes them flinch and step back along (dx, dz), as a light shot does */
   stagger(n: Npc, dx: number, dz: number): void;
-  /** someone went over: what it costs (a star, #341, kept to one for a run of knocks with the car's: Ragdolls.costStar) */
-  knockedDown(): void;
   /** you are down yourself: no swing starts, and one under way stops */
   readonly isDown: boolean;
   /** the guns' hit pause: the picture holds this long (s) */
@@ -141,6 +139,5 @@ export class Melee {
     }
     this.g.holdPicture(move === MeleeMove.SHOVEL ? GUN_FEEL.HITSTOP_LONG_S : GUN_FEEL.HITSTOP_S);
     this.g.thud(n.x, n.z, pushMs);
-    if (!n.fighter) this.g.knockedDown(); // a fighter is there to be hit: knocking one over is no crime
   }
 }

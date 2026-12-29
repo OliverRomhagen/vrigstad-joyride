@@ -39,6 +39,7 @@ function setup({
     game = { started: true, titleCardT: 0, inCar: false };
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
+    clearDrops: () => {},
     commands,
     crowd: {
       addFighter: (x, z, h, look, fighter) => {

@@ -320,6 +320,7 @@ describe('built-in macros', () => {
     commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
     // the arena on an empty village: no traffic to take out, and a crowd that takes its fighter (arena.test.ts pins the rest)
     new Arena({
+      clearDrops: () => {},
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
       player: { x: 0, z: 0, h: 0, y: 0 },
@@ -363,7 +364,8 @@ describe('built-in macros', () => {
       toast: () => {},
       groundAt: () => 0,
       player: { x: 0, z: 0, h: 0 },
-      inCar: false,
+      feetY: 0,
+      canTake: true,
       heartBack: () => false,
       yourGunKey: () => null,
       gunOf: () => null,

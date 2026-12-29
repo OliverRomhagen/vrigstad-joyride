@@ -114,8 +114,9 @@ export class Ragdolls {
   /**
    * Knocks n over with a push that is no car: a shot (pickadoll.ts). The push goes (dx, dz), a unit vector along the
    * ground, at `speedMs`. No star: the caller decides what a hit costs. Slower than a car must be to knock anyone over, it
-   * knocks no one but a fighter already floored. `byYou`: you gave the push (your shot, your swing, your bass box), so
-   * what they drop is yours to take (downedByYou); another player's shot or a driver thrown out drops nothing.
+   * knocks no one but a fighter already floored. `byYou`: you gave the push (your shot, your swing, your bass box): it
+   * costs a star for anyone but a fighter, and what they drop is yours to take (downedByYou). Another player's shot or a
+   * driver thrown out costs you nothing and drops nothing.
    */
   readonly push = (n: Npc, dx: number, dz: number, speedMs: number, byYou = false): boolean => {
     // a fighter in a fight always goes over, the cap or not: the arena's at most eight, who can lie there for good. One
@@ -129,7 +130,12 @@ export class Ragdolls {
     const r = knockOver(n, { fx, fz, speed: speedMs, left: 0 }, this.g.world, this.rnd, n.scale);
     n.down = true;
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
-    if (byYou) this.g.downedByYou?.(n);
+    if (byYou) {
+      // knocking someone in the village over with your own shot or blast is a crime too, as the car's and the
+      // shovel's are: one star a run of them (costStar). A fighter is there to be hit
+      if (!n.fighter) this.costStar();
+      this.g.downedByYou?.(n);
+    }
     return true;
   };
 

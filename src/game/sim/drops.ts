@@ -45,6 +45,8 @@ export const DROP_BLINK_S = 3;
 export const DROPS_MAX = 24;
 /** how near you walk to a drop to take it (m, along the ground): over it, not past it */
 export const DROP_REACH_M = 0.9;
+/** and how far your feet may be above or below the ground it lies on (m): not from a roof or a bridge over it */
+export const DROP_REACH_UP_M = 1.5;
 /** blinking, it shows for this share of each blink */
 const BLINK_ON_SHARE = 0.6;
 /** blinks a second as it is about to go */
@@ -129,13 +131,13 @@ export function ageDrops(drops: GroundDrop[], dt: number) {
   }
 }
 
-/** The nearest drop within DROP_REACH_M of (x, z), or null. */
-export function dropInReach(drops: readonly GroundDrop[], x: number, z: number): GroundDrop | null {
+/** The nearest drop within DROP_REACH_M of (x, z) and DROP_REACH_UP_M of the height y (m), or null. */
+export function dropInReach(drops: readonly GroundDrop[], x: number, y: number, z: number): GroundDrop | null {
   let best: GroundDrop | null = null,
     bestD = DROP_REACH_M;
   for (const d of drops) {
     const dist = Math.hypot(d.x - x, d.z - z);
-    if (dist < bestD) {
+    if (dist < bestD && Math.abs(d.y - y) < DROP_REACH_UP_M) {
       best = d;
       bestD = dist;
     }
@@ -171,6 +173,6 @@ export const OSTKAKA_SPOTS: readonly OstkakaSpot[] = [
   // 2.4 m behind its back wall, past where you knock at night (BACK_KNOCK_AT, 0.7 m out), so knocking doesn't take it
   { x: -26.9, z: 51.3, name: 'behind the kiosk' },
   { x: -338, z: 14, name: 'the church hill, by Vrigstad kyrka’s east wall' },
-  { x: 144, z: -82, name: 'outside Änglastugan kafé' },
+  { x: 147.5, z: -83, name: 'outside Änglastugan kafé, by its wall' }, // off Njudungsvägen's carriageway
   { x: -476, z: -657, name: 'a picnic spot on Slättsjön’s shore, by the caravan site' },
 ];

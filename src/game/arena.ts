@@ -364,6 +364,8 @@ const LINE_S = 3;
 /** What the arena reads from the rest of the game. The getters are read when used. */
 export interface ArenaDeps {
   commands: Pick<Commands, 'register'>;
+  /** takes away what the Halmgubbar dropped (drops.ts): the grounds laid anew, a round begun or the arena left */
+  clearDrops(): void;
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
   /** where you stand, and which way you face: an obstacle spawned with no place goes ahead of you */
   player: { readonly x: number; readonly z: number; h: number; readonly y: number; readonly crouched?: boolean };
@@ -1236,6 +1238,7 @@ export class Arena {
   /** Empty grounds, and you up: every Halmgubbe and obstacle gone. */
   private clearGrounds() {
     const { g } = this;
+    g.clearDrops();
     if (this.youDownS > 0) this.getUp();
     if (isDown(g.knockdown)) standUp(g.knockdown);
     while (this.bots.length) g.crowd.removeFighter(this.bots.pop()!.n);
@@ -1249,6 +1252,7 @@ export class Arena {
    */
   private beginRound() {
     const { g } = this;
+    g.clearDrops();
     this.course = { obstacles: [], bots: [] };
     this.round = ChallengeState.READY;
     this.roundS = 0;
@@ -1567,6 +1571,7 @@ export class Arena {
     const { g } = this;
     if (!this.isOn) return;
     this.isOn = false;
+    g.clearDrops(); // what the Halmgubbar dropped goes with them
     while (this.bots.length) this.g.crowd.removeFighter(this.bots.pop()!.n);
     this.clearObstacles(); // or they would stand in the village, unseen, still in the way
     this.removeBlocks(this.fixtures.items); // the rack too
@@ -1644,7 +1649,7 @@ export class Arena {
    */
   heartBack(): boolean {
     const { g } = this;
-    if (this.round !== ChallengeState.RUNNING) return false;
+    if (this.round !== ChallengeState.RUNNING || this.youTopHp >= HP_MAX) return false; // no heart lost: it only heals
     this.youTopHp = Math.min(HP_MAX, this.youTopHp + HEART_HP);
     g.health.hp = Math.min(this.youTopHp, g.health.hp + HEART_HP);
     g.drawHealth();

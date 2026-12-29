@@ -26,7 +26,8 @@ function setUp(rnd = always) {
     toast: (line: string) => said.push(line),
     groundAt: () => 0,
     player: { x: 100, z: 100, h: 0 },
-    inCar: false as boolean,
+    feetY: 0 as number,
+    canTake: true as boolean,
     heartBack: () => {
       if (!round.running) return false;
       round.hearts++;
@@ -40,7 +41,7 @@ function setUp(rnd = always) {
     roomForOstkaka: () => bag.ostkaka < bag.max,
     bagOstkaka: () => bag.ostkaka++,
     nameOf: (item: string) => item,
-    weaponIds: [WeaponId.PICKADOLL],
+    weaponIds: [WeaponId.PICKADOLL, WeaponId.HAGELBOSSA],
   } satisfies DropsDeps;
   const drops = new Drops(g, rnd);
   const walkTo = (x: number, z: number) => {
@@ -60,7 +61,7 @@ describe('Drops: who drops what', () => {
     expect(drops.list).toHaveLength(1);
     expect(drops.list[0].kind).toBe(DropKind.MONEY);
     expect(drops.list[0]).toMatchObject({ x: 5, z: 5 });
-    expect(n.dropped).toBe(true);
+    expect(n.hasRolledDrop).toBe(true);
   });
 
   it('marks one who rolled nothing as done too', () => {
@@ -68,7 +69,7 @@ describe('Drops: who drops what', () => {
     const n = person();
     drops.downedByYou(n);
     expect(drops.list).toHaveLength(0);
-    expect(n.dropped).toBe(true);
+    expect(n.hasRolledDrop).toBe(true);
   });
 
   it('lets a Halmgubbe drop each time you floor him, not when he is pushed over again while still utslagen', () => {
@@ -81,10 +82,22 @@ describe('Drops: who drops what', () => {
     stepFighter(n.fighter, 1);
     drops.downedByYou(n); // up from the ragdoll, still utslagen, and knocked over again
     expect(drops.list).toHaveLength(1);
-    stepFighter(n.fighter, FIGHTER.UTSLAGEN_S); // whole again
+    stepFighter(n.fighter, FIGHTER.UTSLAGEN_S);
+    drops.step(FIGHTER.UTSLAGEN_S); // whole again
     damageFighter(n.fighter, FIGHTER.DUMMY_HP);
     drops.downedByYou(n);
     expect(drops.list).toHaveLength(2);
+  });
+
+  it('drops once for one floor-down, however often it is told in that step', () => {
+    const { drops, armed } = setUp(never);
+    const n = person();
+    armed.n = n;
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    damageFighter(n.fighter, FIGHTER.DUMMY_HP);
+    drops.downedByYou(n);
+    drops.downedByYou(n);
+    expect(drops.list).toHaveLength(1);
   });
 
   it('lets a Halmgubbe who holds a gun always drop it, once each floor-down, with the roll on top', () => {
@@ -99,6 +112,7 @@ describe('Drops: who drops what', () => {
     expect(drops.list.map(d => [d.kind, d.item])).toEqual([[DropKind.WEAPON, WeaponId.HAGELBOSSA]]);
     expect(drops.list[0].gunKey).toBe(gunKeyOf(WeaponId.HAGELBOSSA, GUN_BUILDS[WeaponId.HAGELBOSSA]));
     stepFighter(n.fighter, FIGHTER.UTSLAGEN_S);
+    drops.step(FIGHTER.UTSLAGEN_S);
     damageFighter(n.fighter, FIGHTER.DUMMY_HP);
     drops.downedByYou(n); // he kept his gun, and drops it again
     expect(drops.list.filter(d => d.kind === DropKind.WEAPON)).toHaveLength(2);
@@ -164,10 +178,57 @@ describe('Drops: walking over them', () => {
     expect(said.at(-1)).toContain('own');
   });
 
+  it('takes a refused ostkaka once you can, without saying no again', () => {
+    const { g, drops, said, walkTo } = setUp();
+    drops.dropAhead('ostkaka');
+    const { x, z } = drops.list[0];
+    walkTo(x, z);
+    walkTo(x, z);
+    expect(said).toHaveLength(1);
+    g.health.hp = 50; // hurt while standing on it
+    walkTo(x, z);
+    expect(drops.list).toHaveLength(0);
+    expect(g.health.hp).toBe(50 + OSTKAKA_HP);
+  });
+
+  it('doesn’t let a refused drop hide a placed ostkaka under it', () => {
+    const { drops, bag, walkTo } = setUp();
+    const [spot] = OSTKAKA_SPOTS;
+    drops.list.push({ kind: DropKind.HEALTH, item: 'ostkaka', kr: 0, gunKey: '', x: spot.x, y: 0, z: spot.z, ageS: 0 });
+    walkTo(spot.x, spot.z); // full health: the dropped one stays
+    expect(drops.list).toHaveLength(1);
+    expect(bag.ostkaka).toBe(1);
+  });
+
+  it('takes nothing from a roof over it', () => {
+    const { g, drops, walkTo } = setUp();
+    drops.dropAhead('money');
+    g.feetY = 4;
+    walkTo(drops.list[0].x, drops.list[0].z);
+    expect(drops.list).toHaveLength(1);
+  });
+
+  it('drops no gun you can’t have', () => {
+    const { drops, armed } = setUp(never);
+    const n = person();
+    armed.n = n;
+    armed.gun = WeaponId.TYSTA_TORA; // not among weaponIds: another character's own
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    damageFighter(n.fighter, FIGHTER.DUMMY_HP);
+    drops.downedByYou(n);
+    expect(drops.list).toHaveLength(0);
+  });
+
+  it('refuses an amount for anything but money in `drop`', () => {
+    const { drops } = setUp();
+    expect(drops.dropAhead('ostkaka', 80)).toMatchObject({ ok: false });
+    expect(drops.list).toHaveLength(0);
+  });
+
   it('takes nothing while you drive', () => {
     const { g, drops, walkTo } = setUp();
     drops.dropAhead('money');
-    g.inCar = true;
+    g.canTake = false;
     walkTo(drops.list[0].x, drops.list[0].z);
     expect(drops.list).toHaveLength(1);
   });

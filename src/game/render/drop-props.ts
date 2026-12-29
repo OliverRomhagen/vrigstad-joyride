@@ -1,5 +1,5 @@
 // What drops look like (sim/drops.ts), as in GTA Vice City: the thing itself, waist-high, turning slowly inside a soft
-// round glow that faces the camera, its colour saying what it is: red an ostkaka, note blue money, warm cream a
+// round glow that faces the camera, its colour saying what it is: heal green an ostkaka, note blue money, warm cream a
 // gun and gold a legendary one. The motion says it too, for whoever can't tell the colours apart: money spins fast, an
 // ostkaka's glow breathes. A toon halo, not a light: one camera-facing quad, blended normally, one material per colour.
 // The models are built here once for the page's life, so the workbench (docs/plans/npc-drafts/preview.html) shows the
@@ -16,7 +16,7 @@ import { INK_CREASE_DEG } from './toon-style';
 
 /** the glows' colours (sRGB): what each drop is, at a glance */
 const GlowColour = {
-  HEALTH: '#ff4a5a', // health red
+  HEALTH: '#5fd38a', // heal green: red would say danger
   MONEY: '#7a96ff', // a lighter note blue than the notes, to read round them
   WEAPON: '#fff0cc', // warm cream: any gun
   LEGENDARY: '#ffc83d', // gold: a gun with gold leaf
@@ -319,6 +319,12 @@ export interface DropPropsDeps {
 export class DropProps {
   private readonly looks = new Map<GroundDrop, DropLook & { seen: number }>();
   private frame = 0;
+  /** a look whose drop is gone this frame leaves the scene; an arrow, handed to forEach without a closure per frame */
+  private readonly dropGone = (look: DropLook & { seen: number }, d: GroundDrop) => {
+    if (look.seen === this.frame) return;
+    this.g.scene.remove(look.root);
+    this.looks.delete(d);
+  };
 
   constructor(private readonly g: DropPropsDeps) {}
 
@@ -340,10 +346,6 @@ export class DropProps {
         look.root.visible = dropShows(d, calm);
         if (look.root.visible) poseDropLook(look, t, calm, g.eye);
       }
-    for (const [d, look] of this.looks) {
-      if (look.seen === frame) continue;
-      g.scene.remove(look.root);
-      this.looks.delete(d);
-    }
+    this.looks.forEach(this.dropGone);
   }
 }

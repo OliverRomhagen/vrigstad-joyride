@@ -5,6 +5,7 @@ import {
   DROP_BLINK_S,
   DROP_LIFE_S,
   DROP_REACH_M,
+  DROP_REACH_UP_M,
   DROPS_MAX,
   DropKind,
   type DropTable,
@@ -99,8 +100,9 @@ describe('the drops on the ground', () => {
   it('are in reach only when you walk over them', () => {
     const drops: GroundDrop[] = [];
     addDrop(drops, ostkaka, 0, 0, 0);
-    expect(dropInReach(drops, DROP_REACH_M - 0.05, 0)).toBe(drops[0]);
-    expect(dropInReach(drops, DROP_REACH_M + 0.05, 0)).toBeNull();
+    expect(dropInReach(drops, DROP_REACH_M - 0.05, 0, 0)).toBe(drops[0]);
+    expect(dropInReach(drops, DROP_REACH_M + 0.05, 0, 0)).toBeNull();
+    expect(dropInReach(drops, 0, DROP_REACH_UP_M + 0.1, 0)).toBeNull(); // on a roof over it
   });
 
   it('say a gun is legendary only for a gold one', () => {
