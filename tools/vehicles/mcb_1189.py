@@ -4,7 +4,7 @@
 The source is the Godot export of the procedural model in github.com/AxelTidehorn/open-walking-sim (game/world/flakmoped.gd,
 commit cffd711), which faces +Z. This turns it to the game's -Z forward, names its nodes as the vehicle registry does
 (`body`, `steering`, `wheel_fl`, `wheel_fr`, `wheel_rl`; `wheel_rr` is an empty node on the rear hub, as on the bike),
-drops the unused tangents and compresses it with gltfpack into src/public/media/vehicles/mcb-1189.glb. The geometry and
+gives the head and tail lamps' triangles meshes of their own for the game to light, drops the unused tangents and compresses it with gltfpack into src/public/media/vehicles/mcb-1189.glb. The geometry and
 vertex colours are otherwise the source's.
 """
 
@@ -19,6 +19,50 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'src/public/media/vehicles/mcb-1189.glb'
 NAMES = {'Frame_and_bed': 'body', 'Handlebars': 'steering', 'Wheel_rear': 'wheel_rl',
          'Wheel_front_right': 'wheel_fr', 'Wheel_front_left': 'wheel_fl'}
+LAMPS = {'lamp_headlamp': '#f3e8c5', 'lamp_tail_red': '#b4321e'}  # the colour flakmoped.gd paints each, and nothing else
+
+
+def linear(colour: str):
+    srgb = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb]
+
+
+def split_lamps(gltf: dict, data: bytearray) -> None:
+    """Moves the body's triangles of each lamp colour into a mesh of their own, a child of the body."""
+    body = next(n for n in gltf['nodes'] if n['name'] == 'body')
+    primitive = gltf['meshes'][body['mesh']]['primitives'][0]
+
+    def read(index, form, size):
+        accessor = gltf['accessors'][index]
+        view = gltf['bufferViews'][accessor['bufferView']]
+        start = view.get('byteOffset', 0) + accessor.get('byteOffset', 0)
+        stride = view.get('byteStride', size)
+        return [struct.unpack_from(form, data, start + i * stride) for i in range(accessor['count'])]
+
+    colours = read(primitive['attributes']['COLOR_0'], '<4f', 16)
+    indices = [i for (i,) in read(primitive['indices'], '<H', 2)]
+    triangles = [indices[i:i + 3] for i in range(0, len(indices), 3)]
+
+    def add(found):
+        flat = [i for triangle in found for i in triangle]
+        data.extend(b'\0' * (-len(data) % 4))
+        gltf['bufferViews'].append({'buffer': 0, 'byteOffset': len(data), 'byteLength': 2 * len(flat), 'target': 34963})
+        data.extend(struct.pack(f'<{len(flat)}H', *flat))
+        gltf['accessors'].append({'bufferView': len(gltf['bufferViews']) - 1, 'componentType': 5123,
+                                  'count': len(flat), 'type': 'SCALAR'})
+        return len(gltf['accessors']) - 1
+
+    for name, colour in LAMPS.items():
+        want = linear(colour)
+        found = [t for t in triangles if all(max(abs(a - b) for a, b in zip(colours[i], want)) < 0.01 for i in t)]
+        if not found:
+            sys.exit(f'no triangles of {colour} for {name}')
+        triangles = [t for t in triangles if t not in found]
+        gltf['meshes'].append({'primitives': [{**primitive, 'indices': add(found)}]})
+        body.setdefault('children', []).append(len(gltf['nodes']))
+        gltf['nodes'].append({'name': name, 'mesh': len(gltf['meshes']) - 1})
+    primitive['indices'] = add(triangles)
+    gltf['buffers'][0]['byteLength'] = len(data)
 
 
 def turn(source: bytes) -> bytes:
@@ -54,6 +98,9 @@ def turn(source: bytes) -> bytes:
     rear = next(n for n in gltf['nodes'] if n['name'] == 'wheel_rl')
     gltf['nodes'][0]['children'].append(len(gltf['nodes']))
     gltf['nodes'].append({'name': 'wheel_rr', 'translation': rear['translation']})
+    split_lamps(gltf, data)
+    data.extend(b'\0' * (-len(data) % 4))
+    gltf['buffers'][0]['byteLength'] = len(data)
     text = json.dumps(gltf, separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     total = 28 + len(text) + len(data)

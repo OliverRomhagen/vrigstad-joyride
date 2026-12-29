@@ -485,7 +485,7 @@ export const VEHICLES = [
     bodyAhead: 0.0735,
     width: 0.976,
     bakedPaint: true,
-    lamps: { head: [], rear: [] },
+    lamps: { head: ['lamp_headlamp'], rear: ['lamp_tail_red'] },
     rakeDeg: 0,
     ackermann: true,
     police: false,

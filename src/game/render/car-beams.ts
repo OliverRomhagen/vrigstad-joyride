@@ -211,7 +211,7 @@ export class CarBeams {
         const z = c.mesh.position.z;
         const half = c.T.lengthM / 2;
         const k = dark * fade;
-        const lampSide = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
+        const lampSide = c.T.oneLampY ? 0 : Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
         if (s.hazard) {
           if (r > POOL_MAX - 4) continue; // no room for all four: the cars after it may still have room for their one
           // a wreck lights nothing else: a small amber cone at each corner, in step with the glow of its indicators
@@ -239,7 +239,11 @@ export class CarBeams {
           continue;
         }
         if (s.head > 0) {
-          for (let sgn = -1; sgn <= 1; sgn += 2)
+          for (
+            let sgn = -1;
+            sgn <= (lampSide ? 1 : -1);
+            sgn += 2 // one beam from a lamp in the middle
+          )
             this.beams.place(
               f++,
               this.groundAt,

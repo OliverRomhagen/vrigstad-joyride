@@ -140,7 +140,8 @@ exported there as a GLB and converted by `python3 tools/vehicles/mcb_1189.py <ex
 nodes renamed, its geometry and vertex colours otherwise unchanged, 10,232 triangles in 171 kB. Three wheels: `wheel_fl`
 and `wheel_fr` under the load bed, `wheel_rl` in the middle behind the saddle, `wheel_rr` an empty node on the same hub.
 The front wheels turn on their own kingpins (`ackermann` in the registry), each along its own circle, and the handlebar
-is the `steering` node. It has no lamps.
+is the `steering` node. The script splits the head and tail lamps' triangles into `lamp_headlamp` and
+`lamp_tail_red`, which light as a car's do; with one lamp at each end (`oneLampY`), it casts one beam.
 
 ## The driver's door
 

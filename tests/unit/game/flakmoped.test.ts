@@ -10,7 +10,7 @@ test('the cargo moped is a slow ridden vehicle that keeps its own paint and engi
   expect(spec.max * 3.6).toBeCloseTo(30, 0);
   expect(isRidden(spec)).toBe(true);
   expect(spec.twoWheel).toBeUndefined(); // it stands on three wheels: no lean, hop or slide
-  expect(hasLamps('flakmoped')).toBe(false);
+  expect(hasLamps('flakmoped')).toBe(true);
   expect(takesPaint('flakmoped') || takesDecal('flakmoped')).toBe(false);
   expect(upgradesFor('flakmoped')).toEqual([]);
   expect(engineSoundFor({ type: 'flakmoped', model: 'mcb-1189' })).toBe(SOUND.ENGINE_FLAKMOPED);

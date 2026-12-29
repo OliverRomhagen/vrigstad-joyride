@@ -65,6 +65,8 @@ export type VehicleSpec = {
    * saddle. A two-wheeler is ridden so too, but leans and hops; this one doesn't.
    */
   rider?: RiderSeat;
+  /** One head and tail lamp, in the middle, this high above the ground (m), where a car has a pair at each end. */
+  oneLampY?: number;
   /** How much the body buzzes on rough ground, in m at speed on gravel or grass; none for a car. Only rendering reads it. */
   buzzM?: number;
   /**
@@ -236,6 +238,7 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       eye: { y: 1.55, z: 0.45 },
     },
     buzzM: 0.014,
+    oneLampY: 0.39,
   },
   // A 1:10 radio-controlled buggy (#703, lab rc): a toy, so nobody sits in it (`toy`). Quick and twitchy: a short
   // wheelbase, steering that answers at once, and real RC speed, which looks far faster at knee height than it is
