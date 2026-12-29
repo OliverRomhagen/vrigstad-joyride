@@ -45,8 +45,10 @@ export const RAPIER_DRIVE = {
   SPRING_CAP_PER_1200_KG: 12000,
   // the anti-roll bar, in the springs' units (per kg, per m): it pushes each axle's more compressed side up and the other
   // down by this times the difference, so the body leans less and sooner in a turn without stiffening the ride over a bump.
-  // Rapier's ray-cast vehicle has none of its own. 5 keeps about 1.5° of lean in a 1 g turn, gone half a second after it
-  ANTI_ROLL: 5,
+  // Rapier's ray-cast vehicle has none of its own. 5 kept about 1.3° of lean in a turn at full lock, which a player found too
+  // stiff; 2, with ROLL_INFLUENCE below at 0.6, leans 2.4–2.9° from 45 to 100 km/h, nearer a road car's 3–5°. Even
+  // with no bar the lean comes mostly from ROLL_INFLUENCE: at 0.35 the car leaned about 2° with none
+  ANTI_ROLL: 2,
   // the foot brake's input, per 1200 kg so the car brakes the same at any mass (step() scales it): through the tyres it
   // asks more than they hold, so they set the stop, with BRAKE_GRIP_ALONG at about drive()'s BRAKE_MS2 (21)
   BRAKE_PER_1200_KG: 220,
@@ -93,8 +95,11 @@ export const RAPIER_DRIVE = {
   // brake input below, the car stops from 100 km/h in about drive()'s distance (BRAKE_MS2 21) instead of 27 m
   BRAKE_GRIP_ALONG: 1.5,
   // where the tyres' push meets the body, as a share of the way from the centre of mass down to the ground (Bullet's
-  // roll influence): at 1 a sideways slide into a curb levers the car over it, lower keeps it on its wheels
-  ROLL_INFLUENCE: 0.35,
+  // roll influence): at 1 a sideways slide into a curb levers the car over it, lower keeps it on its wheels. 0.35 left
+  // hardly any lean in a turn; at 0.6 a slide into a 15 cm curb at 80 km/h tips it 11° (4° at 0.35), the most at any speed:
+  // faster, it hops the curb. It scales the brake's dive and the throttle's squat too, by 1.7×: a hard stop from 100 km/h
+  // dips the nose 1.2°, from 0.6°
+  ROLL_INFLUENCE: 0.6,
   // the speed at which the front wheels' lock has halved (m/s), as STEERING.LOCK_FADE_MS is drive()'s: its 13 left 7° of
   // lock at 90 km/h, and the playtest of #2551 found the car heavy to steer at speed. At 17 a small correction at 90 km/h
   // turns it half as far again (9.6° in half a second at a third of the stick, from 6.4°)

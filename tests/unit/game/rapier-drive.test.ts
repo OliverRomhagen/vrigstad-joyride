@@ -247,6 +247,34 @@ describe('rapier drive', () => {
     }
   });
 
+  it('a hard swerve at 35 m/s leans it a few degrees, nowhere near tipping it', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.max = 50; // past the test car's 38, as the fastest car types and the turbo go
+    c.v = 35;
+    run(rig, c, 0.5, 0, 0.5);
+    let minUp = 1;
+    for (let i = 0; i < 120; i++) {
+      tick(rig, c, 0.3, i < 24 ? 1 : i < 72 ? -1 : 1, false);
+      minUp = Math.min(minUp, upright(rig, c));
+    }
+    expect(minUp).toBeGreaterThan(Math.cos((8 * Math.PI) / 180)); // about 3° at roll influence 0.6
+  });
+
+  it('braking hard from 28 m/s dips its nose a little, not as if it would go over it', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.v = 28;
+    run(rig, c, 0.5, 0, 0.5);
+    let most = 0;
+    for (let i = 0; i < 120; i++) {
+      tick(rig, c, 0, 0, true);
+      most = Math.max(most, Math.abs(rig.drive.tiltOf(c)?.pitch ?? 0));
+    }
+    expect(most).toBeGreaterThan(0.01); // a dip to see: about 1.2° at roll influence 0.6, 0.6° at 0.35
+    expect(most).toBeLessThan(0.035); // and under 2°
+  });
+
   it('braking straight from 15 m/s stops the car without rolling it back', () => {
     const rig = makeRig(),
       c = car();
@@ -882,7 +910,7 @@ describe('rapier drive', () => {
     expect(rig.drive.wheelLifts(car())).toBeNull(); // not this body's car
   });
 
-  it('its anti-roll bar leans it less in a turn, and its lean is gone soon after, rather than floating behind it', () => {
+  it('its anti-roll bar leans it less in a turn, it leans as set enough to see, and its lean is gone soon after', () => {
     const bar = RAPIER_DRIVE.ANTI_ROLL,
       leans = (k: number) => {
         RAPIER_DRIVE.ANTI_ROLL = k;
@@ -901,11 +929,15 @@ describe('rapier drive', () => {
       };
     try {
       const without = leans(0),
-        withBar = leans(5);
+        withBar = leans(5),
+        asSet = leans(bar);
       expect(withBar.lean).toBeLessThan(0.85 * without.lean);
-      // a lean to see (about 1.4°), and under a third of it half a second after the turn: at the old damping of 10, half was
+      // a lean to see, and under a third of it half a second after the turn: at the old damping of 10, half was
       expect(withBar.lean).toBeGreaterThan(0.015);
       expect(withBar.after).toBeLessThan(0.3 * withBar.lean);
+      // as set, a lean a player sees in a bend: at 5, with the old roll influence of 0.35, it leaned 1.3° and felt stiff
+      expect(asSet.lean).toBeGreaterThan(0.04);
+      expect(asSet.after).toBeLessThan(0.35 * asSet.lean); // and settling soon after, not floating behind the turn
     } finally {
       RAPIER_DRIVE.ANTI_ROLL = bar;
     }
@@ -1146,34 +1178,38 @@ describe('rapier drive', () => {
     expect(c.v).toBeGreaterThan(from + 8); // it fell to a crawl before
   });
 
-  it('slid sideways into a curb, it stays on its wheels, its push at the tyres raised toward its centre of mass', () => {
-    const heightfield: PhysicsWorldOptions['heightfield'] = {
-      nx: 41,
-      nz: 41,
-      sampleCoordX: i => -100 + i * 5,
-      sampleCoordZ: j => -100 + j * 5,
-      sampleHeight: () => 0,
-      heightAt: () => 0,
-    };
-    const curb = (x: number) => (x > 3 ? 0.15 : 0), // a 15 cm curb along x = 3, as the ground as drawn has one
-      w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: curb, props: [] }),
-      drive = makeRapierDrive(R, w, { ...wide, heightAt: curb }),
-      c = car();
-    c.x = 1.6;
-    c.vh = Math.PI / 2; // nose north, going east at 16 m/s
-    c.v = 16;
-    let least = 1;
-    for (let i = 0; i < 180; i++) {
-      drive.step(c, 0, 0, false, STEP_S);
-      w.follow([c], null, c, c);
-      w.step();
-      drive.readBack();
-      const q = drive.poseOf(c)?.rotation;
-      if (q) least = Math.min(least, 1 - 2 * (q.x * q.x + q.z * q.z));
-    }
-    expect(least).toBeGreaterThan(Math.cos((15 * Math.PI) / 180)); // it tipped 27° with the push at the ground
-    w.dispose();
-  });
+  // 22 m/s tips it most, 11° at roll influence 0.6; faster, it hops the curb
+  it.each([16, 22, 42])(
+    'slid sideways into a curb at %d m/s, it stays on its wheels, its push at the tyres raised toward its centre of mass',
+    speed => {
+      const heightfield: PhysicsWorldOptions['heightfield'] = {
+        nx: 41,
+        nz: 41,
+        sampleCoordX: i => -100 + i * 5,
+        sampleCoordZ: j => -100 + j * 5,
+        sampleHeight: () => 0,
+        heightAt: () => 0,
+      };
+      const curb = (x: number) => (x > 3 ? 0.15 : 0), // a 15 cm curb along x = 3, as the ground as drawn has one
+        w = new PhysicsWorld(R, { data: makeWorld({}), heightfield, groundAt: curb, props: [] }),
+        drive = makeRapierDrive(R, w, { ...wide, heightAt: curb }),
+        c = car();
+      c.x = 1.6;
+      c.vh = Math.PI / 2; // nose north, going east at 16 m/s
+      c.v = speed;
+      let least = 1;
+      for (let i = 0; i < 180; i++) {
+        drive.step(c, 0, 0, false, STEP_S);
+        w.follow([c], null, c, c);
+        w.step();
+        drive.readBack();
+        const q = drive.poseOf(c)?.rotation;
+        if (q) least = Math.min(least, 1 - 2 * (q.x * q.x + q.z * q.z));
+      }
+      expect(least).toBeGreaterThan(Math.cos((15 * Math.PI) / 180)); // it tipped 27° with the push at the ground
+      w.dispose();
+    },
+  );
 
   it('full throttle on a road settles at its top speed, as the throttle adds nothing past it', () => {
     const rig = makeRig(wide),
