@@ -513,6 +513,9 @@ export const IMPACT = {
   TOY: 'toy',
   /** an RC toy into the water */
   TOY_SPLASH: 'toy-splash',
+  /** a dive off the tower going in clean, and flat on the water (#2603); a bomben is the car's splash */
+  DIVE: 'dive',
+  MAGPLASK: 'magplask',
 } as const;
 export type ImpactMember = (typeof IMPACT)[keyof typeof IMPACT];
 
@@ -713,6 +716,21 @@ export const IMPACTS = {
     thud: { ...SPLASH.thud, hz: 220, releaseS: SPLASH.thud.releaseS / 2 },
     rattle: { ...SPLASH.rattle, releaseS: SPLASH.rattle.releaseS / 2 },
     mix: { ...TOY_MIX, gainDb: -16, maxVoices: 1 },
+  }),
+  // a clean dive: a plopp, the slap high and over at once, little water thrown up and few drops falling back
+  [IMPACT.DIVE]: impact({
+    ...SPLASH,
+    thud: { ...SPLASH.thud, hz: 260, releaseS: 0.07 },
+    crunch: { ...SPLASH.crunch, depth: { from: 0.05, to: 0.2 } },
+    rattle: { ...SPLASH.rattle, releaseS: 0.3, depth: { from: 0.02, to: 0.15, curve: CURVE.EXPONENTIAL } },
+    mix: { ...SPLASH.mix, gainDb: -12 },
+  }),
+  // a magplask: a body flat on the water, a sharp slap of skin, bright and short, and the water thrown up
+  [IMPACT.MAGPLASK]: impact({
+    ...SPLASH,
+    thud: { ...SPLASH.thud, hz: 160, colour: NOISE.PINK, releaseS: 0.05 },
+    crunch: { loHz: 1200, hiHz: 2400, q: 1, drive: 0, depth: { from: 0.3, to: 0.7 } },
+    mix: { ...SPLASH.mix, gainDb: -10 },
   }),
 } as const satisfies Record<ImpactMember, Patch>;
 

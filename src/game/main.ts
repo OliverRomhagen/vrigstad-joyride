@@ -41,6 +41,7 @@ import { forceWebGL2, GPU_PARAM, GpuBackend } from './render/gpu-backend';
 import { reloadAfterLoss, searchAfterLoss } from './render/device-loss';
 import { Banknotes } from './render/banknotes';
 import { DriftFx } from './render/drift-fx';
+import { diveSplash } from './render/dive-splash';
 import { PuffPool } from './render/puffs';
 import { CIVILIAN_CAR_TYPES, pickVariant, VEHICLES, type VehicleId, vehicleDefinition } from './render/vehicle-registry';
 import { VehicleVisuals } from './render/vehicle-visuals';
@@ -1543,7 +1544,7 @@ const appearance = new AppearanceStore(() => localStorage);   // a getter: readi
 const records = new RecordsStore(() => localStorage);   // the best scores and times (#1747), the same way
 const diveRun = new DiveRun({ records, toast });   // a dive off Slättsjön's diving tower said and kept (#2603, src/game/dive-run.ts)
 const diveAt = { x: 0, y: 0, z: 0 };   // where the last dive went in, for its splash's sound
-function diveFinished(r: DiveResult, fromM: number, x: number, z: number) { const reach = DiveRun.reachM(fromM); let soaked = 0; if (r.kind === DiveKind.BOMB) for (const n of crowd.npcs) if (Math.hypot(n.x - x, n.z - z) <= reach) soaked++; diveRun.finish(r, fromM, soaked); diveAt.x = x; diveAt.y = tower.level; diveAt.z = z; sounds.play(SOUND.SPLASH, { [GAME_INPUT.IMPACT]: r.kind === DiveKind.CLEAN ? 0.3 : 1 }, diveAt); }   // a dive into the water (#2603): said, kept and heard; a bomben soaks the people within its reach
+function diveFinished(r: DiveResult, fromM: number, x: number, z: number) { const reach = DiveRun.reachM(fromM); let soaked = 0; if (r.kind === DiveKind.BOMB) for (const n of crowd.npcs) if (Math.hypot(n.x - x, n.z - z) <= reach) soaked++; diveRun.finish(r, fromM, soaked); diveAt.x = x; diveAt.y = tower.level; diveAt.z = z; diveSplash(puffs, x, tower.level, z, r.kind, calmMotion.matches, dmgRnd); sounds.play(r.kind === DiveKind.CLEAN ? SOUND.DIVE : r.kind === DiveKind.MAGPLASK ? SOUND.MAGPLASK : SOUND.SPLASH, { [GAME_INPUT.IMPACT]: r.kind === DiveKind.CLEAN ? 0.5 + r.score / 20 : 1 }, diveAt); }   // a dive into the water (#2603): said, kept and heard; a bomben soaks the people within its reach
 const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look), playingAs: character });   // with ?lab=characters, a Characters tab first (#1872)
 let standIn: StandIn | null = null;   // with ?lab=characters, the character you look at in the builder stands in your place (#1875)
 let lastPreview: Parameters<StandIn['show']> | null = null;   // replayed once the stand-in's code has loaded: the builder only previews on a pick or a tab change

@@ -460,6 +460,9 @@ export const SOUND = {
   /** an RC toy breaking, and into the water (lab rc) */
   CRASH_TOY: 'crash-toy',
   SPLASH_TOY: 'splash-toy',
+  /** a dive off the tower: in clean, and a magplask (#2603) */
+  DIVE: 'dive',
+  MAGPLASK: 'magplask',
   /** the drift's mini-turbo firing from the blue spark: a deep whoff */
   TURBO_KICK_BLUE: 'turbo-kick-blue',
   /** from the orange spark: a deeper, longer one */
@@ -628,6 +631,8 @@ export const SOUNDS = {
   [SOUND.SPLASH]: IMPACTS[IMPACT.SPLASH],
   [SOUND.CRASH_TOY]: IMPACTS[IMPACT.TOY],
   [SOUND.SPLASH_TOY]: IMPACTS[IMPACT.TOY_SPLASH],
+  [SOUND.DIVE]: IMPACTS[IMPACT.DIVE],
+  [SOUND.MAGPLASK]: IMPACTS[IMPACT.MAGPLASK],
   // the police in the chase, from each car (siren.ts)
   [SOUND.SIREN]: siren,
   [SOUND.RADIO_SQUELCH]: radioSquelch,
@@ -689,6 +694,8 @@ export const IMPACT_SOUND: Readonly<Record<ImpactMember, SoundId>> = {
   [IMPACT.SPLASH]: SOUND.SPLASH,
   [IMPACT.TOY]: SOUND.CRASH_TOY,
   [IMPACT.TOY_SPLASH]: SOUND.SPLASH_TOY,
+  [IMPACT.DIVE]: SOUND.DIVE,
+  [IMPACT.MAGPLASK]: SOUND.MAGPLASK,
 };
 
 /** Each ground's step. */
