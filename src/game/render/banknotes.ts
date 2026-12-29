@@ -78,6 +78,7 @@ type Note = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> & {
 export interface BanknotesDeps {
   scene: THREE.Scene;
   camera: THREE.Camera; // the foil glints toward it
+  glint(): number; // how much sparkle the light gives, 0–1: the sun's by day, the moon's faint one by night (Daylight.glint)
   doc: Pick<Document, 'createElement'>;
   groundAt(x: number, z: number): number;
   rnd(): number; // their own stream, so they don't shift the world's rolls
@@ -102,6 +103,9 @@ export class Banknotes {
         front = new THREE.Mesh(foilGeo, foilMat),
         back = new THREE.Mesh(foilGeo, foilMat);
       back.rotation.y = Math.PI; // faces the other way, so each side's patch is front-facing from its side
+      // after the notes, which write depth: see-through meshes sort by their centres, and the foil's is off the note's,
+      // so sorted with it the foil would draw first in half the poses and the note cover it
+      front.renderOrder = back.renderOrder = 1;
       const note = Object.assign(
         new THREE.Mesh(
           this.geos[0]!,
@@ -109,7 +113,7 @@ export class Banknotes {
             map: this.maps[0]!,
             transparent: true,
             side: THREE.DoubleSide,
-            depthWrite: false,
+            depthWrite: true, // so its own foil, drawn after it, shows only in front of it, and a far note's doesn't
           }),
         ),
         { lieT: 0, vy: 0, sway: 0, phase: 0, sx: 0, sy: 0, sz: 0, foils: [front, back] as [Foil, Foil] },
@@ -238,6 +242,7 @@ export class Banknotes {
 
   update(dt: number) {
     const { groundAt } = this.g;
+    this.g.camera.getWorldPosition(_p); // once a frame, for every note's glint
     for (const note of this.notes) {
       if (!note.visible) continue;
       if (note.lieT < 0) {
@@ -270,17 +275,23 @@ export class Banknotes {
   // brightens the foil by how nearly it mirrors the sun into the camera, and a little by how squarely it faces it
   private glint(note: Note) {
     _n.set(0, 0, 1).applyQuaternion(note.quaternion);
-    _v.copy(this.g.camera.getWorldPosition(_p)).sub(note.position).normalize();
+    _v.copy(_p).sub(note.position).normalize();
     let facing = _n.dot(_v);
-    if (facing < 0) {
+    const back = facing < 0;
+    if (back) {
       _n.negate(); // the back is foiled too
       facing = -facing;
     }
+    // only the side you see: the other is culled anyway, and would still cost a draw call
+    note.foils[0].visible = !back;
+    note.foils[1].visible = back;
     _r.copy(_n)
       .multiplyScalar(2 * facing)
       .sub(_v); // the view ray mirrored off the note
-    const spec = Math.max(0, _r.dot(SUN_DIR)) ** GLINT_POW,
-      k = Math.min(1, spec + FACING_GLOW * facing);
+    // SUN_DIR is the moon's by night, so the light's own sparkle scales the flash, as it does the water's
+    const light = this.g.glint(),
+      spec = Math.max(0, _r.dot(SUN_DIR)) ** GLINT_POW * light,
+      k = Math.min(1, spec + FACING_GLOW * facing * Math.min(1, 0.3 + light));
     note.foils[0].material.color.lerpColors(FOIL_DIM, FOIL_BRIGHT, k);
   }
 }

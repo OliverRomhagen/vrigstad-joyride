@@ -1133,7 +1133,7 @@ const carDamage = new CarDamageFx({ scene, groundAt, profiles: PROFILES, tractor
 
 // ---------- låt det regna: L throws money in the air (src/game/cash-rain.ts) as banknotes that flutter down (src/game/render/banknotes.ts) ----------
 const cashRnd = makeRnd(1000);                               // own stream for the banknotes and the confetti, so they don't shift the world's rolls
-const banknotes = new Banknotes({ scene, camera, doc: document, groundAt, rnd: cashRnd, calmMotion });
+const banknotes = new Banknotes({ scene, camera, glint: () => daylight.glint, doc: document, groundAt, rnd: cashRnd, calmMotion });
 const cashRain = new CashRain({ game, player, wallet, toast, pickLine, dropNotes: around => banknotes.drop(around), stare: (around, m, secs) => crowd.stare(around, m, secs),
   sayLater: line => loop.sayLater(line), get lyingLow() { return !!places.inside; }, get menuOpen() { return !kmenu.hidden; }, get calmMotion() { return calmMotion.matches; } });
 
