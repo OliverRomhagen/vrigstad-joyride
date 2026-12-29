@@ -14,6 +14,7 @@ import {
   type Dropped,
   dropInReach,
   type GroundDrop,
+  gunKeyOf,
   HALMGUBBE_DROPS,
   OSTKAKA,
   OSTKAKA_SPOTS,
@@ -22,7 +23,7 @@ import {
   weaponDrop,
 } from './sim/drops';
 import { type Fighter, justFloored } from './sim/fighter';
-import type { GunBuild } from './sim/gun-builds';
+import { GUN_BUILDS, type GunBuild } from './sim/gun-builds';
 import type { WeaponId } from './sim/weapon-id';
 
 /** the drops' own stream of rolls, so a drop doesn't shift any other roll in the game */
@@ -287,7 +288,7 @@ export class Drops {
         if (!d.build || g.yourGunKey(d.item) === d.gunKey || !g.fitGun(d.item, d.build))
           return `${g.nameOf(d.item)}: yours.`;
         const left = weaponDrop(d.item as WeaponId, kept);
-        if (!kept || left.gunKey === weaponDrop(d.item as WeaponId).gunKey) return `${g.nameOf(d.item)}: yours.`;
+        if (left.gunKey === gunKeyOf(d.item, GUN_BUILDS[d.item as WeaponId])) return `${g.nameOf(d.item)}: yours.`; // yours was the default
         // your own build, which fitting the drop's replaced, lies where it lay, kept, as swapGun leaves it: none is lost
         this.list.push({ ...left, x: d.x, y: d.y, z: d.z, ageS: 0, isKept: true });
         return `${g.nameOf(d.item)}: yours, as it was dropped. Your build lies here.`;
