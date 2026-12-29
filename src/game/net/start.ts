@@ -100,7 +100,7 @@ export interface MultiplayerDeps {
   /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
   canSell: (x: number, z: number) => boolean;
   remotes: RemotePlayersDeps;
-  /** the RC toys, this player's and the others' (with this lab); absent without it */
+  /** the RC toys, this player's and the others'; absent in a test's room without them */
   toys?: ToyRoom;
   /** the console's commands: the room's rules add `room` */
   commands: Pick<Commands, 'register'>;

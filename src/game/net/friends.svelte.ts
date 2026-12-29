@@ -25,7 +25,7 @@ export class Friends {
   link = $state.raw<RoomLinkShare | null>(null);
   /** whether this player hosts the room, and so sets its rules */
   hosting = $state(false);
-  /** the room's toy-hits rule (./room-rules.ts), as the host set it; null without the rc lab, which has no toys */
+  /** the room's toy-hits rule (./room-rules.ts), as the host set it; null in a room without toys */
   toyHits = $state<ToyHits | null>(null);
   /** sets the room's toy-hits rule, as its host: false, and nothing set, for a guest. Filled in with the room */
   setToyHits: (rule: ToyHits) => boolean = () => false;

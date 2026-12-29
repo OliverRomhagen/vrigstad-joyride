@@ -321,8 +321,8 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
 };
 
 /**
- * Every vehicle type but the toys: a toy stays out of the wiki, the tunables and what another player may name
- * until its lab graduates, so with the flag off the game has none.
+ * Every vehicle type but the toys: a toy stays out of the wiki, the tunables and what another player may name, as
+ * it is Lillebror's, parked at his stand, and never one of the village's cars.
  */
 export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(
   type => !VEHICLE_SPECS[type].toy,
