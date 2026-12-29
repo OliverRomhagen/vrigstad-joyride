@@ -14,6 +14,7 @@ import {
   standAt,
   standOn,
   stepOut,
+  swimmingNow,
   tooFastToGetOut,
   tooFastToTake,
   WALL_R_M,
@@ -26,8 +27,11 @@ import { SUSPENSION_OPTIONS } from '#game/sim/parts/suspension';
 import { specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, type WorldBounds } from '#world/data';
+import { type Deck, Decks } from '#world/decks';
 import { Heightfield } from '#world/heightfield';
+import { landmarkPoint } from '#world/landmarks';
 import { Roofs } from '#world/roofs';
+import { BATHING_JETTY, DIVING_JETTY } from '#world/slattsjon';
 import { makeWorld, square } from '../world/fixture';
 
 const you = (x = 0, z = 0): PlayerState => ({ x, z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0 });
@@ -164,6 +168,45 @@ describe('player', () => {
     expect(p.x).toBeCloseTo(8);
   });
 
+  describe('by Slättsjön’s jetties', () => {
+    const decks = new Decks([BATHING_JETTY, DIVING_JETTY], () => 0);
+    const inWater = (x: number, z: number) => !decks.onDeck(x, z);
+    const jetties = {
+      onDeck: (x: number, z: number) => decks.onDeck(x, z),
+      offDeck: (o: { x: number; z: number }, x0: number, z0: number, above: number) =>
+        decks.keepOff(o, x0, z0, (decks.deckAt(x0, z0) ?? -1.2) + above),
+    };
+    // a car at (u, v) in the jetty's frame, facing out along it or back towards the shore
+    const carAt = (jetty: Deck, u: number, v: number, out: boolean) => {
+      const at = landmarkPoint(jetty, u, v),
+        on = landmarkPoint(jetty, u, v + (out ? 1 : -1));
+      const h = Math.atan2(on.x - at.x, at.z - on.z);
+      return { ...car(at.x, at.z, CarMode.PLAYER, h), T: { lengthM: 4.8, widthM: 1.7 } };
+    };
+
+    it('steps out along the deck from a car on either stem, clear of its body', () => {
+      for (const [jetty, u, v] of [
+        [BATHING_JETTY, 0.175, 6],
+        [DIVING_JETTY, 0, 25],
+      ] as const)
+        for (const out of [true, false]) {
+          const p = you(),
+            c = carAt(jetty, u, v, out);
+          stepOut(p, c, open, inWater, jetties);
+          expect(decks.onDeck(p.x, p.z)).toBe(true);
+          expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeCloseTo(2.8);
+        }
+    });
+
+    it('never steps up onto the planks from a car in the lake beside them', () => {
+      for (const out of [true, false]) {
+        const p = you();
+        stepOut(p, carAt(DIVING_JETTY, -2.1, 25, out), open, inWater, jetties);
+        expect(decks.onDeck(p.x, p.z)).toBe(false);
+      }
+    });
+  });
+
   it('walks at 4.6 m/s the way the camera faces, runs at 8 and wades at 1.6', () => {
     const p = you();
     walkFor(p, 1, 0, 1, 0); // forward with the camera facing north: z goes down
@@ -177,6 +220,26 @@ describe('player', () => {
     const w = you();
     walkFor(w, 1, 0, 1, 0, { ...onFoot, wet: true, run: true }); // water slows a run too
     expect(w.z).toBeCloseTo(-1.6);
+  });
+
+  it('swims at 1.5 m/s in deep water, running or hurried on by a character’s pace (#92)', () => {
+    const s = you();
+    walkFor(s, 1, 0, 1, 0, { ...onFoot, wet: true, swimming: true, run: true, pace: 3 });
+    expect(s.z).toBeCloseTo(-1.5);
+    expect(s.speed).toBeCloseTo(1.5);
+  });
+
+  it('turns a third as fast swimming as walking, and strokes once every 2 m', () => {
+    const w = you(),
+      s = you();
+    walk(w, 1 / 60, 1, 0, 0, onFoot, WORLD); // east, a quarter turn from facing north
+    walk(s, 1 / 60, 1, 0, 0, { ...onFoot, wet: true, swimming: true }, WORLD);
+    expect(s.h / w.h).toBeCloseTo(4 / 12);
+    const p = you();
+    walkFor(p, 4 / 3, 0, 1, 0, { ...onFoot, wet: true, swimming: true }); // 2 m
+    expect(p.phase).toBeCloseTo(2 * Math.PI, 1);
+    walkFor(p, 0.3, 0, 0, 0, { ...onFoot, wet: true, swimming: true });
+    expect(p.phase).toBeLessThan(0.1); // still, it settles as standing does
   });
 
   it('creeps at under half a walk crouched, running or not', () => {
@@ -649,6 +712,31 @@ describe('on a gabled roof (#1526)', () => {
     for (let i = 0; i < 60; i++) step(p, -1, true);
     expect(p.y).toBeCloseTo(roofs.topAt(p.x, p.z), 5);
     expect(p.x).toBe(5); // not pushed out of the house
+  });
+});
+
+// Where you swim (#92): by the water's depth at your feet, starting at 0.95 m and standing up again under 0.8 m, so a
+// slope between the two doesn't flicker you in and out of it. A smaller body (Lillebror's 0.66) swims in shallower water.
+describe('swimmingNow', () => {
+  it('starts swimming at 0.95 m deep, and wades shallower than that', () => {
+    expect(swimmingNow(false, 0.94, 1)).toBe(false);
+    expect(swimmingNow(false, 0.95, 1)).toBe(true);
+    expect(swimmingNow(false, 1.2, 1)).toBe(true);
+  });
+  it('keeps swimming up a slope down to 0.8 m, and stands up under it', () => {
+    expect(swimmingNow(true, 0.9, 1)).toBe(true);
+    expect(swimmingNow(true, 0.8, 1)).toBe(true);
+    expect(swimmingNow(true, 0.79, 1)).toBe(false);
+  });
+  it('scales both depths to a smaller body', () => {
+    expect(swimmingNow(false, 0.62, 0.66)).toBe(false);
+    expect(swimmingNow(false, 0.63, 0.66)).toBe(true); // 0.95 × 0.66 = 0.627
+    expect(swimmingNow(true, 0.53, 0.66)).toBe(true); // 0.8 × 0.66 = 0.528
+    expect(swimmingNow(true, 0.52, 0.66)).toBe(false);
+  });
+  it('never swims on dry ground', () => {
+    expect(swimmingNow(true, -Infinity, 1)).toBe(false);
+    expect(swimmingNow(true, Number.NaN, 1)).toBe(false);
   });
 });
 

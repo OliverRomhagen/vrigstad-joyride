@@ -58,11 +58,18 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // on the grass by Slättsjön's south shore at midday, facing the lake: a few metres out it is deep enough to swim (#92)
+  {
+    name: 'simma',
+    lines: 'time noon; time hold; go slattsjon',
+    help: 'by Slättsjön at midday: walk into the lake until it gets deep, swim, and turn back before you tire',
+    showcase: true,
+  },
   // the cargo moped by Torget: go there first, so it is the car in reach that enter takes
   {
     name: 'flakmoped',
-    lines: 'go torget; car mcb-1189; enter',
-    help: 'on the MCB 1189 cargo moped at Torget',
+    lines: 'go torget; adopt cat; car mcb-1189; enter', // adopt before enter: it refuses in a vehicle
+    help: 'on the MCB 1189 cargo moped at Torget, with a cat of your own for its load bed',
     showcase: true,
   },
   // noon from a link only, which isn't saved (TALLASEN_LINES)
@@ -111,7 +118,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',
-    lines: 'time noon; time hold; go slattsjon',
+    lines: 'time noon; time hold; go slattsjobadet',
     help: 'on the sand at Slättsjöbadet at midday, the bathing jetty and the diving jetty out in the lake',
     showcase: true,
   },

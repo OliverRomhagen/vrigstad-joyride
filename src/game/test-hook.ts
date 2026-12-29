@@ -33,6 +33,8 @@ import type { Sky } from './render/sky';
 import type { SunStreaks } from './render/sun-streaks';
 import type { GatewayId } from './sim/gateways';
 import type { Loader } from './sim/loader';
+import type { MeleeMove } from './sim/melee';
+import type { NoteId } from './sim/notes';
 import type { Perf } from './sim/perf';
 import type { Speech } from './sim/speech';
 import type { GameState, ViewState } from './state';
@@ -56,6 +58,7 @@ export interface TestHookDeps {
   readonly carEntry: CarEntry['state']; // climbing into a car or out of it, and how far its door is open; null while nothing climbs (#548)
   readonly climb: { readonly ladder: number; readonly t: number } | null; // the ladder you're on (0 the diving tower's, then the jetty's bathing ladders) and how high up it your feet are (m); null off every ladder (#2603)
   readonly firstPerson: boolean; // the camera is at your eyes on foot
+  readonly swing: MeleeMove | null; // the melee move under way (a shove, a kick, the shovel's swing), or null (#2185)
   readonly styled: boolean; // frames are drawn through the cel-shaded style (#206): on unless the player turned it off in Graphics
   readonly remotePlayers: number | null; // other players shown (lab: multiplayer); null until its code has loaded
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
@@ -83,7 +86,7 @@ export interface TestHookDeps {
   };
   readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
   readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
-  readonly gateway: { near: GatewayId | null; on: GatewayId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211)
+  readonly gateway: { near: GatewayId | null; on: GatewayId | null; reading: NoteId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211), and the note open to read (#2677)
   readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly trial: object | null; // ?lab=rc once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
   readonly delivery: object | null; // ?lab=rc once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
@@ -96,8 +99,8 @@ export interface TestHookDeps {
   readonly character: string | null; // who you play as with ?lab=characters (#1872): you, conny, lillebror or kaparen; null without the lab
   readonly conny: object | null; // ?character=conny once its code runs: the gas meter, hovering, slamming, and the boosts and slams so far
   readonly lillebror: object | null; // ?character=lillebror once its code runs: his charges, whether he's bursting, and the bursts so far
-  readonly cloak: object | null; // ?lab=powers with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
-  readonly worn: object; // each item's tier, 0 when not worn: ?character=conny wears the rocket, ?character=lillebror the sneakers, ?lab=powers any
+  readonly cloak: object | null; // ?lab=characters&wear= with the bracelet at tier 2 or more, once its code runs: whether you're unseen, the next vanish's charge, and the vanishes so far
+  readonly worn: object; // each item's tier, 0 when not worn: ?character=conny wears the rocket, ?character=lillebror the sneakers, ?wear= any
   readonly standIn: string | null; // who stands in your place while the character builder shows them (#1875): you, conny, lillebror or kaparen; null for your own body
   readonly kaparen: boolean | null; // ?character=kaparen once his body is built: whether it is the player's model (#1717); null when you play someone else
   readonly sound: {
@@ -443,6 +446,7 @@ export function installTestHook(g: TestHookDeps) {
         z: player.z,
         y: player.y,
         crouched: !!player.crouched, // ducked down on foot (Z, or Option on a Mac, held, player.ts)
+        swimming: !!player.swimming, // afloat in deep water (#92, player.ts)
         emote: player.emote ? player.emote.id : null,
         floor: player.floor, // how high what you stand on is: a car's top on a car (#451)
         yaw: view.camYaw,
@@ -461,6 +465,7 @@ export function installTestHook(g: TestHookDeps) {
         cats: g.cats,
         treats: treatsOf(game.inventory),
         held: game.inventory.held, // the item in your hands, by id (sim/inventory.ts), or null
+        swing: g.swing,
         owned: { ...game.inventory.counts }, // how many of each item you own, by id
         kr: g.kr,
         banknotes: g.banknotes,

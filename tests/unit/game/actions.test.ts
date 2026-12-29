@@ -13,6 +13,7 @@ import { HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
+import { newStamina, STAMINA_S } from '#game/stamina';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
@@ -102,6 +103,7 @@ function actions(
     return next();
   });
   const health = { hp: 7, calm: 0, god: false },
+    stamina = newStamina(),
     wallet = { kr: o.kr ?? 0 };
   const g: ActionsDeps = {
     game,
@@ -111,6 +113,7 @@ function actions(
     places: { inside: o.inside ?? null, list: o.places ?? [] },
     wanted,
     health,
+    stamina,
     wallet,
     commands,
     menuOpen: () => !!o.menuOpen,
@@ -239,6 +242,7 @@ function actions(
     mesh,
     wanted,
     health,
+    stamina,
     wallet,
   };
 }
@@ -561,6 +565,7 @@ describe('an emote playing', () => {
     ['R', a => a.backToTorget()],
     ['Gripen!', a => a.busted()],
     ['Däckad!', a => a.knockedOut()],
+    ['Drunknad!', a => a.drowned()],
   ])('stops on %s (#726, #729)', (_name, run) => {
     const t = actions();
     startEmote(t.player, EmoteId.DANCE);
@@ -574,6 +579,7 @@ describe('the cat wand out', () => {
     ['R', a => a.backToTorget()],
     ['Gripen!', a => a.busted()],
     ['Däckad!', a => a.knockedOut()],
+    ['Drunknad!', a => a.drowned()],
   ])('%s puts it away as you leaving your cat, with a word', (_name, run) => {
     const t = actions();
     (t.deps as { wandOut: boolean }).wandOut = true;
@@ -1016,6 +1022,21 @@ describe('Actions after a chase or a crash', () => {
     expect(t.calls).toEqual(['abandon', 'title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
     expect(t.health.hp).toBe(HP_MAX);
     expect(t.screens.at(-1)).toBe('Knocked out. You come to at the health centre.');
+  });
+
+  it('drowning takes you to Torget with the stars cleared, as Gripen! does, but with no fine (#92)', () => {
+    const t = actions({ stars: 3, kr: 500 });
+    t.stamina.leftS = 0;
+    t.player.x = 300;
+    t.a.drowned();
+    expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
+    expect(t.wanted.stars).toBe(0);
+    expect(t.wallet.kr).toBe(500); // the police didn't catch you
+    expect(t.health.hp).toBe(HP_MAX);
+    expect(t.stamina.leftS).toBe(STAMINA_S); // fished out and rested
+    // a night heist ends as on R or a knock-out, not as caught: nobody caught you
+    expect(t.calls).toEqual(['clear', 'abandon', 'title card Drunknad!']);
+    expect(t.screens.at(-1)).toBe('You ran out of strength. Someone fished you out and dropped you off at Torget.');
   });
 
   it('a knock-out wakes you outside the health centre, facing its doors, wherever you were', () => {

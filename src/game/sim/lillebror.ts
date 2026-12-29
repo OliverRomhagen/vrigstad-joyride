@@ -151,7 +151,7 @@ export function paceLillebror(s: LillebrorState, dt: number, input: FootInput, h
     s.burstS = Math.max(0, s.burstS - dt);
     s.sinceBurstS = 0;
     // no hop in a burst: at its pace a jump would carry him through a car's body. With a rocket on his back
-    // (`hopsInBurst`, ?lab=powers) a second press hops and ends the burst, so the rocket takes off from a run at a
+    // (`hopsInBurst`, ?wear=) a second press hops and ends the burst, so the rocket takes off from a run at a
     // run's pace; in the air the press is left for the rocket's boost, as a hop can't start there anyway
     hops = input.standing && input.jump && hopsInBurst;
     if (hops) s.burstS = 0;

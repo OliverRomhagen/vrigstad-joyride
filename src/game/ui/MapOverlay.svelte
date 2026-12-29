@@ -21,7 +21,7 @@ const {
   player,
   places,
   bounds,
-  paintBridgeRoads,
+  paintOverWater,
   waypoint,
   onClose,
 }: {
@@ -32,7 +32,7 @@ const {
   player: Spot; // where the player (or their car) is when the map opens
   places: readonly MapPlace[];
   bounds: readonly [number, number, number, number]; // the world's [x0, z0, x1, z1] (m)
-  paintBridgeRoads: (ctx: CanvasRenderingContext2D) => void; // the roads `ground` leaves out under the bridges, in world metres
+  paintOverWater: (ctx: CanvasRenderingContext2D) => void; // what `ground` leaves out over water: the roads under the bridges and the jetties, in world metres
   waypoint: Waypoint; // the spot the game keeps; this map sets and clears it
   onClose: () => void;
 } = $props();
@@ -85,7 +85,7 @@ function draw() {
     );
   // the bridge roads over it, in world metres, as the minimap does
   ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (width / 2 - cx * s), dpr * (height / 2 - cz * s));
-  paintBridgeRoads(ctx);
+  paintOverWater(ctx);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   const sx = (x: number) => (x - cx) * s + width / 2,

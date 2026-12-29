@@ -27,7 +27,7 @@ const SHORE_TIP = [
  */
 export const BEACH_LABEL = { t: 'Slättsjöbadet', x: -585, z: -922, k: LabelKind.QUIET };
 
-/** Where `go slattsjon` puts you: on the sand by the water, facing the lake (h as the player's heading: 0 north, clockwise). */
+/** Where `go slattsjobadet` puts you: on the sand by the water, facing the lake (h as the player's heading: 0 north, clockwise). */
 export const BEACH_SPOT = { x: -579.4, z: -926.5, h: 0.553 };
 
 /**

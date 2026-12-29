@@ -277,8 +277,11 @@ export class DivingTower {
     for (const l of DIVING_TOWER.levels) {
       if (!l.standable || y < l.aboveWaterM - RAIL_UNDER_M || y >= l.aboveWaterM + RAIL_M) continue;
       const r = l.rails,
-        [uFrom, uTo] = l.railsU ?? [l.u0, l.u1],
-        [vFrom, vTo] = l.railsV ?? [l.v0, l.v1],
+        // read one by one: a fallback pair would be a new array each step
+        uFrom = l.railsU ? l.railsU[0] : l.u0,
+        uTo = l.railsU ? l.railsU[1] : l.u1,
+        vFrom = l.railsV ? l.railsV[0] : l.v0,
+        vTo = l.railsV ? l.railsV[1] : l.v1,
         // a rail reaches round a corner where it meets another, and ends where it's drawn to elsewhere
         alongV =
           v >= vFrom - (vFrom === l.v0 && r.v0 ? RAIL_REACH_M : 0) &&

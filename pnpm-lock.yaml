@@ -203,6 +203,9 @@ importers:
       '@fontsource/caprasimo':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/caveat':
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/lobster':
         specifier: 5.3.1
         version: 5.3.1
@@ -640,6 +643,9 @@ packages:
 
   '@fontsource/caprasimo@5.3.1':
     resolution: {integrity: sha512-uU7QliipHNEmJAn6zT33yrjbPq6A0gqoBIyD90R+VJHknErCMbD47iDVFC3udDeU+tzfj7IOLRaHfJEKQO/alA==}
+
+  '@fontsource/caveat@6.0.0':
+    resolution: {integrity: sha512-F2+7r93mjaowUUAqIDzuvBhBnp58Tfu1HXWZVerpLK+f5qehEAUOVgeZuIqDxPvfQw2gVgDRUFsu016P8G/0zQ==}
 
   '@fontsource/lobster@5.3.1':
     resolution: {integrity: sha512-y4FQ0t0JMO/F8ay9NzqGhHDS506x66YAV8LdDaMR39xwPIcDlZ24ZOx2ql/XsIViYNKUv8XaAxewlPGC8Yk7PQ==}
@@ -2147,6 +2153,8 @@ snapshots:
   '@fontsource/barlow@5.3.0': {}
 
   '@fontsource/caprasimo@5.3.1': {}
+
+  '@fontsource/caveat@6.0.0': {}
 
   '@fontsource/lobster@5.3.1': {}
 
