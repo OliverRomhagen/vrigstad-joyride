@@ -367,7 +367,7 @@ export interface ArenaDeps {
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
   /** where you stand, and which way you face: an obstacle spawned with no place goes ahead of you */
   player: { readonly x: number; readonly z: number; h: number; readonly y: number; readonly crouched?: boolean };
-  /** your body's size beside a grown-up's (1), under lillebror's: where the Halmgubbar aim */
+  /** your body's size beside a grown-up's (1); smaller as lillebror: where the Halmgubbar aim */
   readonly bodySizeK: number;
   groundAt(x: number, z: number): number;
   /** the physics world once it has loaded, which the shots cast in: each obstacle gets a box in it */
@@ -1719,8 +1719,8 @@ export class Arena {
 
   // the height he aims and looks at: your chest, lower on a smaller body, as the shots' own of you is (youBody)
   private yourChestY() {
-    const { player, groundAt, bodySizeK } = this.g;
-    return groundAt(player.x, player.z) + player.y + (YOU_CHEST_M - (player.crouched ? CROUCH_DROP_M : 0)) * bodySizeK;
+    const { player, bodySizeK } = this.g;
+    return this.g.groundAt(player.x, player.z) + player.y + (YOU_CHEST_M - (player.crouched ? CROUCH_DROP_M : 0)) * bodySizeK;
   }
 
   /** One roll of a standard bell curve, from the arena's own rolls (Box–Muller). */
