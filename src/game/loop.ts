@@ -250,6 +250,7 @@ export class GameLoop {
   private divePitchBefore = 0; // the dive's somersault and twist before the last step (rad), drawn between steps
   private diveTwistBefore = 0;
   private isBlobHidden = false; // the blob shadow hidden while diving
+  private diveSplashed = false; // a dive went in and you've not yet stood on the bed under it
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
   /** where the cats are drawn: between their last two steps, as the cars are */
@@ -753,6 +754,10 @@ export class GameLoop {
       const standing = player.y === player.floor;
       if (dive.active) this.diveStep(standing, takesOff, wetNow);
       else if (boardM > 0 && !standing) this.fellOffBoard = true; // stepped off without a jump: a plain fall
+      if (standing && this.diveSplashed) {
+        this.diveSplashed = false;
+        player.landedMs = 0; // the dive's own splash is heard (g.dives), not the footsteps' landing on the bed under it
+      }
       if (standing && this.fellOffBoard) {
         this.fellOffBoard = false;
         if (wetNow) g.dives.fellIn();
@@ -863,27 +868,27 @@ export class GameLoop {
     return Math.abs(this.g.groundAt(player.x, player.z) + player.y - top) < BOARD_EPS_M ? top - tower.level : 0;
   }
 
-  // a dive's step after the hop (#2603): it ends where you land, scored in the water and not on the boards; a take-off
-  // that didn't leave them (a character's move took the jump) ends with nothing said
+  // a dive's step after the hop (#2603): scored as the body's middle meets the water, or where you land in water too
+  // shallow for that; landing on the boards scores nothing, and a take-off that didn't leave them (a character's move
+  // took the jump) ends with nothing said
   private diveStep(standing: boolean, tookOff: boolean, wetNow: boolean) {
     const g = this.g,
       { player } = g,
       dive = this.dive;
     this.diveAt.x = player.x;
     this.diveAt.z = player.z;
-    if (!standing) return;
-    if (tookOff) dive.active = false;
-    else if (!wetNow) {
-      dive.active = false;
-      g.dives.landedDry();
-    } else {
+    const middleY = g.groundAt(player.x, player.z) + player.y + DIVE_MIDDLE_M * g.bodySizeK;
+    if (!tookOff && (standing ? wetNow : middleY <= g.waterLevelAt(player.x, player.z))) {
       const r = score(dive, this.diveRoll);
-      player.landedMs = 0; // the dive's own splash is heard (g.dives), not the footsteps' landing in water
       this.lastDive = r;
       this.diveSinceS = 0;
       this.diveBackS = DIVE_BACK_S;
       this.stickFree = false;
+      this.diveSplashed = true;
       g.dives.finished(r, dive.fromM, player.x, player.z);
+    } else if (standing) {
+      dive.active = false;
+      if (!tookOff && this.boardUnder(true) !== dive.fromM) g.dives.landedDry(); // a hop on the board is no dive
     }
   }
 

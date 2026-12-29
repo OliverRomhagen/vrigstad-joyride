@@ -515,6 +515,7 @@ describe('GameLoop', () => {
       expect(r.halfSomersaults).toBe(2);
       expect(fromM).toBe(3);
       expect(o.loop.diving.last).toBe(r);
+      expect(o.dives.fellIn).not.toHaveBeenCalled(); // a dive is no step off
       let back = 0;
       while (!o.loop.climbing && back < 200) {
         o.step(STEP_S, 0, 0);
@@ -547,6 +548,15 @@ describe('GameLoop', () => {
       expect(o.dives.fellIn).toHaveBeenCalledTimes(1);
       expect(o.loop.climbing).toBeNull();
       expect(o.player.x).toBeGreaterThan(3);
+    });
+
+    it('says nothing for a hop on the platform', () => {
+      const o = onTop(2);
+      jumpOff(o, () => [0, 0]);
+      expect(o.player.x).toBeLessThan(3);
+      expect(o.dives.landedDry).not.toHaveBeenCalled();
+      expect(o.dives.finished).not.toHaveBeenCalled();
+      expect(o.dives.fellIn).not.toHaveBeenCalled();
     });
 
     it('scores nothing for a dive that comes down on the planks', () => {

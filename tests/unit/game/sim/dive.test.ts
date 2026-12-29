@@ -7,11 +7,12 @@ import { STEP_S } from '#game/sim/fixed-step';
 
 const TOP_M = 3,
   LOW_M = 1.2;
-// the time from a jump until the feet land on the bed, 1.2 m under the surface, with the hop's numbers (s)
+// the time from a jump until the body's middle meets the water, as the feet fall the platform's height, with the
+// hop's numbers (s)
 const airS = (fromM: number) => {
   const v = HOP.jumpMs,
     g = HOP.gravityMs2;
-  return (v + Math.sqrt(v * v + 2 * g * (fromM + 1.2))) / g;
+  return (v + Math.sqrt(v * v + 2 * g * fromM)) / g;
 };
 /** The stick, as forward (+1 W) and right (+1 D), and whether you tuck, until a share of the time in the air or a time (s). */
 interface Hold {
@@ -44,9 +45,9 @@ describe('dive', () => {
     expect(r.offDeg).toBe(0);
   });
 
-  it('scores one clean somersault off the top, feet first, about 5 (the issue: one fits from the top)', () => {
+  it('scores W held from the top into the water as one clean somersault, feet first, about 5 (the issue: one fits from the top)', () => {
     // W held most of the way, let go to stop upright
-    const r = fly(TOP_M, [{ until: 0.81, forward: 1 }]);
+    const r = fly(TOP_M, [{ until: 1, forward: 1 }]); // W held into the water
     expect(r.kind).toBe(DiveKind.CLEAN);
     expect(r.halfSomersaults).toBe(2);
     expect(r.offDeg).toBeLessThan(15);
@@ -84,11 +85,11 @@ describe('dive', () => {
   });
 
   it('spins faster tucked, so opening out in time lands a tucked somersault off the low platform clean', () => {
-    const r = fly(LOW_M, [{ until: 0.47, forward: 1, tuck: true }]);
+    const r = fly(LOW_M, [{ until: 0.6, forward: 1, tuck: true }]);
     expect(r.kind).toBe(DiveKind.CLEAN);
     expect(r.halfSomersaults).toBe(2);
     // straight, the same time gets only about half as far
-    const straight = fly(LOW_M, [{ until: 0.47, forward: 1 }]);
+    const straight = fly(LOW_M, [{ until: 0.6, forward: 1 }]);
     expect(straight.halfSomersaults).toBeLessThan(2);
   });
 
