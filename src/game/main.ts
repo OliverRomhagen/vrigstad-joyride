@@ -437,8 +437,8 @@ const playingAs = character ?? Playable.YOU;
 // rocket and lillebror the sneakers, and with ?lab=characters ?wear=raketen:3,dojorna:1 puts any items on the box person
 // instead (that build for an empty one). Their labs load by what's worn
 const worn = nothingWorn();
-const wearsAny = lab.on('characters') && new URLSearchParams(location.search).has(WEAR_PARAM);
-if (wearsAny) { const parsed = parseWear(new URLSearchParams(location.search).get(WEAR_PARAM) || DEFAULT_WEAR); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
+const hasWearParam = lab.on('characters') && new URLSearchParams(location.search).has(WEAR_PARAM);
+if (hasWearParam) { const parsed = parseWear(new URLSearchParams(location.search).get(WEAR_PARAM) || DEFAULT_WEAR); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
 else { const kit = PLAYABLES[playingAs].kit; if (kit) worn[kit] = MAX_TIER; }
 const hasPower = (move: Move) => hasMove(worn, move);
 // each worn item's foot moves once its code has loaded, and all of them as one, in their slots' order (sim/items.ts)
@@ -448,7 +448,7 @@ const joinPowers = () => { powerMoves = combineMoves(wornMoves); };
 // what an item's moves see: one that yields waits while another item holds the body, as the sneakers on a wall do
 const canPower = (move: Move) => canUse(worn, move, !!powerMoves?.holdsBody?.());
 // whose body you have: Conny's or lillebror's when you play them, the box person with ?wear=, whatever is worn
-const connyBody = playingAs === Playable.CONNY && !wearsAny, lillebrorBody = playingAs === Playable.LILLEBROR && !wearsAny;
+const connyBody = playingAs === Playable.CONNY && !hasWearParam, lillebrorBody = playingAs === Playable.LILLEBROR && !hasWearParam;
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
@@ -1477,7 +1477,7 @@ const records = new RecordsStore(() => localStorage);   // the best scores and t
 const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look), playingAs: character });   // with ?lab=characters, a Characters tab first (#1872)
 let standIn: StandIn | null = null;   // with ?lab=characters, the character you look at in the builder stands in your place (#1875)
 let lastPreview: Parameters<StandIn['show']> | null = null;   // replayed once the stand-in's code has loaded: the builder only previews on a pick or a tab change
-if (lab.on('characters')) labLoad(import('./render/stand-in')).then(m => { standIn = new m.StandIn({ scene, own: player.mesh, boxBodies: wearsAny }); if (lastPreview) standIn.show(...lastPreview); }).catch(err => console.warn('Lab: characters failed', err));
+if (lab.on('characters')) labLoad(import('./render/stand-in')).then(m => { standIn = new m.StandIn({ scene, own: player.mesh, boxBodies: hasWearParam }); if (lastPreview) standIn.show(...lastPreview); }).catch(err => console.warn('Lab: characters failed', err));
 const lookHud = new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, preview: (who, look) => { lastPreview = [who, look]; standIn?.show(who, look); }, dress: look => { if (!connyBody && !lillebrorBody && !kaparen) { dressPerson(player.mesh, look, lab.on('characters')); wornItems?.place(); } },   // Conny's and lillebror's colours are their own (#1533, #1540), and Kaparen's body has no box person's parts to repaint (#1484)
   playAs: who => { const o = commands.execute(`play-as ${who}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); },   // the console's play-as, as the Lab tab runs lab on: its refusals and hooks apply
   refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : colony.wand ? 'Put the wand away first.' : null),   // the wand's string would hang beside a stand-in; playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
@@ -1877,7 +1877,7 @@ if (worn[Item.DOJORNA] >= 1) labLoad(Promise.all([import('./lillebror-lab'), imp
 // (src/game/cloak-lab.ts, the rules in sim/cloak.ts). Its U key and #p-cloak are added here, behind the flag. Loaded on
 // the move, not the item, as this code is the cloak alone: the bracelet's tier 1 will come with Kaparen's lab
 let cloak: CloakLab | null = null;
-if (wearsAny && hasPower(Move.INVISIBILITY)) labLoad(Promise.all([import('./cloak-lab'), import('./render/shimmer')])).then(([m, fx]) => {
+if (hasWearParam && hasPower(Move.INVISIBILITY)) labLoad(Promise.all([import('./cloak-lab'), import('./render/shimmer')])).then(([m, fx]) => {
   cloak = new m.CloakLab({ shimmer: new fx.Shimmer({ scene, source: player.mesh, calmMotion }), doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; }, quick: hasPower(Move.QUICK_VANISH) });
   input.addControl({ codes: [CLOAK_KEY.CODE], press: () => cloak?.vanish() }).hold($('p-cloak'));
   $('p-cloak').setAttribute('aria-keyshortcuts', CLOAK_KEY.LABEL);
