@@ -73,9 +73,10 @@ export const RAPIER_DRIVE = {
   // out at full steer on the old tyres
   DRIFT_REAR_GRIP: 0.25,
   // the most pull a held slide may add past the tyres (m/s²), to turn its line, and the most the line assist adds out of
-  // a slide: the sliding tyres give about 5. It caps the slide's turn at this / v, which sets how fast it swings out: with DRIFT_SWING and DRIFT_YAW_RESPONSE below, 0.17 s
-  // to half a radian at 8 m/s, 0.25 s at 12, 0.48 s at 20, where 35 took 0.33, 0.43 and 1.05 s. Players found the old
-  // slide's swing too slow (#2861); it was held at 35 so the slide couldn't spin out, which its held angle now prevents
+  // a slide: the sliding tyres give about 5. It caps the slide's turn at this / v, which sets how fast it swings out:
+  // with DRIFT_SWING and DRIFT_YAW_RESPONSE below, 0.12 s to 0.4 rad at 8 m/s, 0.15 s at 10 and 0.25 s at 15, where 35
+  // took about twice as long. Players found the old slide's swing too slow (#2861); it was held at 35 so the slide
+  // couldn't spin out, which its held angle now prevents
   DRIFT_ASSIST_MS2: 45,
   // the angle a held slide comes round to unless countersteered (rad), as grip-first wants it (#2861): the rear swings
   // out and keeps its angle until the player catches it. Never wider than pulls the car round as hard as gripping may

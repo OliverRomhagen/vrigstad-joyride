@@ -1275,7 +1275,7 @@ describe('rapier drive', () => {
     const { steps } = slide(20, 3, () => 1);
     expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP + 0.1)).toBe(true);
     expect(steps.slice(30).every(s => s.yaw > 0)).toBe(true);
-    // wider: its angle held to what gripping may pull at 20 m/s, about 0.4 rad, which turns it about 1.1 rad/s
+    // wider: its angle held to what gripping may pull at 20 m/s, about 0.4 rad, which turns it about 1.3 rad/s
     expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.9);
   });
 
