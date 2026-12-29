@@ -14,6 +14,8 @@ export const FEED_S = 0.4;
 export const SPIT_ODDS = 1 / 12;
 /** the club a donation goes to: Vrigstads IF, whose ground is Tallåsen */
 export const PANT_CLUB = 'Vrigstads IF';
+/** the seed of the machine's own stream for the spit-back roll, so it shifts no other rolls */
+export const PANT_SEED = 5227;
 
 /** What the machine is doing with your cans. */
 export interface PantRun {

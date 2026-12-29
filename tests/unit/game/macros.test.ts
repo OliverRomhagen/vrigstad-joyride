@@ -11,6 +11,7 @@ import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
 import { HotPotato } from '#game/hot-potato';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
+import { PANT_MACHINE_AT } from '#game/pant';
 import { Pets, type PetsDeps } from '#game/pets';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
@@ -286,6 +287,15 @@ describe('built-in macros', () => {
     for (const m of BUILT_IN_MACROS.filter(b => b.showcase))
       for (const line of splitLines(m.lines))
         expect(line, m.name).not.toMatch(/^(url|lab|settings|macro\s+(add|remove))\b/i);
+  });
+
+  it("point the pant mode's waypoint at the pantmaskin, wherever the machine stands", () => {
+    const line = splitLines(BUILT_IN_MACROS.find(m => m.name === 'pant')?.lines ?? '').find(l =>
+      l.startsWith('waypoint'),
+    );
+    const [, x, z] = (line ?? '').split(/\s+/).map(Number);
+    expect(x).toBeCloseTo(PANT_MACHINE_AT.x, 1);
+    expect(z).toBeCloseTo(PANT_MACHINE_AT.z, 1);
   });
 
   it('run to the end against the real commands, so renaming a command or one of its words fails here', () => {
