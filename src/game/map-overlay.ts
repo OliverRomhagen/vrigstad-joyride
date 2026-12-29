@@ -2,7 +2,7 @@
 // full screen. It reuses the page's canvas, so there is no second WebGL context, and the game pauses while it is open.
 // shortcut: no touch button yet; upgrade with the #707 touch button.
 import { mount, unmount } from 'svelte';
-import type { Place } from './places';
+import type { MapPlace } from './places';
 import MapOverlayView from './ui/MapOverlay.svelte';
 import type { Waypoint } from './waypoint';
 
@@ -16,7 +16,7 @@ export interface MapOverlayDeps {
   paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
   lockMouse(): void; // locks the mouse again when the map closes, if it was locked when it opened
   target(): { x: number; z: number; h: number }; // the player, or the car they drive
-  places(): readonly Place[];
+  places(): readonly MapPlace[];
   waypoint: Waypoint; // set on the map, read by the minimap
   onChange(open: boolean): void; // the game pauses while the map is open
 }

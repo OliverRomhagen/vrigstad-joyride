@@ -1,6 +1,6 @@
 // Places you can walk into: safehouses (lie low to lose your stars) and the trisslott kiosk on Torget; and Skroten, which you drive into to sell a car.
 // Moved from src/game/main.ts (#177); render/places.ts draws them, and main.ts passes in the police, lying low and toasts. No three.js or DOM here.
-import { RoadClass } from '#world/data';
+import { type Label, RoadClass } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
 import { GRILL_KIOSK, HEALTH_CENTRE, landmarkPoint, massBase } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
@@ -104,6 +104,16 @@ const PLACE_PURPOSE: Record<PlaceKind, MarkPurpose> = {
   [PlaceKind.KIOSK]: MarkPurpose.SHOP,
   [PlaceKind.SKROT]: MarkPurpose.CARS,
 };
+/** What the minimap and the M map draw for a name alone, with nothing to use there, as Slättsjöbadet (#2602) */
+export const NAME_ONLY = 'name' as const;
+/** What the minimap and the M map draw: the places, and names alone */
+export type MapPlace = Pick<Place, 'name' | 'x' | 'z'> & { kind: PlaceKind | typeof NAME_ONLY };
+
+/** The places and `names` as the maps draw them: the names only there, so they get no ring, offer or `go` of their own. */
+export function onMaps(list: readonly Place[], names: readonly Pick<Label, 't' | 'x' | 'z'>[]): MapPlace[] {
+  return [...list, ...names.map(l => ({ kind: NAME_ONLY, name: l.t, x: l.x, z: l.z }))];
+}
+
 /** The id of a place's mark (its ring on the ground), which the offers made there name. */
 export const placeMark = (pl: Pick<Place, 'name'>) => 'place:' + pl.name;
 

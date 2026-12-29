@@ -8,7 +8,7 @@ import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MARK_COLOUR, MarkPurpose } from './interactions';
-import { PlaceKind } from './places';
+import { NAME_ONLY, PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
@@ -322,7 +322,7 @@ export class Hud {
       const L = Math.hypot(dx, dz),
         edge = MR * 0.88;
       if (L > edge) {
-        if (p.kind === PlaceKind.KIOSK) continue;
+        if (p.kind === PlaceKind.KIOSK || p.kind === NAME_ONLY) continue;
         dx *= edge / L;
         dz *= edge / L;
       } // safehouses and Skroten stay pinned to the rim so they can be found
@@ -342,6 +342,9 @@ export class Hud {
       } else if (p.kind === PlaceKind.SKROT) {
         mctx.rect(x - 8, y - 8, 16, 16);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.CARS];
+      } else if (p.kind === NAME_ONLY) {
+        mctx.arc(x, y, 5, 0, Math.PI * 2); // a name alone (the M map writes it): a small white dot
+        mctx.fillStyle = '#ffffff';
       } else {
         mctx.arc(x, y, 8, 0, Math.PI * 2);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.SHOP];
