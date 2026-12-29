@@ -92,7 +92,13 @@ body { isolation: isolate; }
   background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .85) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }
 .witness-ring svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .witness-ring.on { opacity: .9; }
-@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }
+/* pinned at the view's edge for a caller off screen or behind you: a small arrow outside the rim points at them (--angle) */
+.witness-pointer { position: absolute; inset: 0; transform: rotate(var(--angle, 0deg)); opacity: 0; }
+.witness-pointer::before { content: ''; position: absolute; left: 100%; top: 50%; margin: -4px 0 0 3px; border-style: solid; border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent rgba(244, 241, 230, .85); }
+.witness-ring.edge .witness-pointer { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; }
+  .witness-pointer { transition: opacity .12s ease-in; } .witness-ring.edge .witness-pointer { transition: opacity .25s ease-out; } }
 /* what people say (src/game/speech-bubbles.ts, #213): oat paper over the speaker's head, its tail pointing down at them, as
    Plåt-Pelle's in the wiki's garage. The HUD's plates turned inside out: their cream for paper, a step darker than white so
    it sits in the picture, and their near-black for ink. The script places it over the speaker, inside the window, by

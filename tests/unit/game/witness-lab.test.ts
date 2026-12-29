@@ -21,7 +21,8 @@ const policeCar = (x: number, z: number, h: number): PoliceCar =>
 function world(npcs: Npc[], police: PoliceCar[] = [], line: ClearLine = () => true, light = 1, dark = 0) {
   const you = { x: 0, z: 0 },
     stars: { msg: string; x: number; z: number }[] = [],
-    shouts: string[] = [];
+    shouts: string[] = [],
+    callers: Npc[] = [];
   let rays = 0;
   const deps: WitnessLabDeps = {
     crowd: { npcs },
@@ -43,12 +44,13 @@ function world(npcs: Npc[], police: PoliceCar[] = [], line: ClearLine = () => tr
     },
     star: (msg, at) => stars.push({ msg, x: at.x, z: at.z }),
     shout: line => shouts.push(line),
+    calling: n => callers.push(n),
   };
   const lab = new WitnessLab(deps);
   const run = (s: number) => {
     for (let t = 0; t < s; t += DT) lab.step(DT);
   };
-  return { lab, you, stars, shouts, run, rays: () => rays };
+  return { lab, you, stars, shouts, callers, run, rays: () => rays };
 }
 
 describe('the witnesses lab', () => {
@@ -62,6 +64,7 @@ describe('the witnesses lab', () => {
     w.run(DEED_SPECS[DeedKind.CAR_TAKEN].callS);
     expect(w.stars).toEqual([{ msg: expect.stringContaining('take the car'), x: 0, z: 0 }]);
     expect(w.lab.state.called).toBe(1);
+    expect(w.callers).toHaveLength(1); // told once, as the call began
   });
 
   it('a call about a theft gets through though you fire eight silent shots nobody sees on your way off', () => {
@@ -165,6 +168,7 @@ describe('the witnesses lab', () => {
     w.run(1.1);
     expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]); // the first call got through
     expect(n.witness?.mode).toBe(WitnessMode.CALLING); // and the second began
+    expect(w.callers).toEqual([n]); // a screen reader told of the second call (the test began them on the first)
     w.run(DEED_SPECS[DeedKind.CAR_TAKEN].callS * 1.4);
     expect(w.stars).toHaveLength(2);
     expect(w.stars[1]).toEqual({ msg: expect.stringContaining('take the car'), x: 0, z: 0 });

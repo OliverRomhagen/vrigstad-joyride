@@ -109,6 +109,8 @@ export interface WitnessLabDeps {
   star(msg: string, at: { x: number; z: number }): void;
   /** someone shouts what they saw: shown at once */
   shout(line: string): void;
+  /** `n` began calling the police: a screen reader is told, and where they are */
+  calling(n: Npc): void;
 }
 
 /** What the test hook and the debug view read of the witnesses. */
@@ -350,23 +352,30 @@ export class WitnessLab {
           startSaw(w, deed, you.x, you.z);
           this.shout(deed.kind);
         }
-      } else if (r === WitnessStep.CALLED && deed && !deed.called) {
+      } else if (r === WitnessStep.CALLING) g.calling(n);
+      else if (r === WitnessStep.CALLED && deed && !deed.called) {
         deed.called = true;
         counts.called++;
         g.star(CALLED[deed.kind], deed);
       }
       // a call ended (got through, or someone else's did): one who saw a second deed meanwhile calls about it now
-      if ((r === WitnessStep.CALLED || r === WitnessStep.DROPPED) && w.nextDeedId !== 0) this.callNext(w);
+      if ((r === WitnessStep.CALLED || r === WitnessStep.DROPPED) && w.nextDeedId !== 0 && this.callNext(w))
+        g.calling(n);
       if (witnessing(w)) counts.witnessing++;
       if (w.mode === WitnessMode.CALLING) counts.calling++;
     }
   }
 
-  /** `w`'s call ended: they call about the second deed they saw, if nobody has called it in and it isn't forgotten. */
-  private callNext(w: Witness): void {
+  /**
+   * `w`'s call ended: they call about the second deed they saw, if nobody has called it in and it isn't forgotten. True
+   * when they do.
+   */
+  private callNext(w: Witness): boolean {
     const next = this.deeds.byId(w.nextDeedId);
     w.nextDeedId = 0;
-    if (next && !next.called) startCalling(w, next, this.rnd);
+    if (!next || next.called) return false;
+    startCalling(w, next, this.rnd);
+    return true;
   }
 
   /** The callers nearest (x, z), at most `max`, into `out`, nearest first: the ones whose ring shows. */
