@@ -57,13 +57,24 @@ function wanted(
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
-  const world = { lyingLow: false, god: false, caught: 0, removed: 0, evading: false, taken: [] as [number, number][] };
+  const world = {
+    lyingLow: false,
+    god: false,
+    caught: 0,
+    removed: 0,
+    evading: false,
+    taken: [] as [number, number][],
+    solid: false,
+  };
   const deps: WantedDeps = {
     roads,
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
     isClear: (x, z) => !world.taken.some(([tx, tz]) => tx === x && tz === z),
-    spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
+    spawnCar: (x, z, h): PoliceCar => {
+      if (world.solid) world.taken.push([x, z]);
+      return { x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
+    },
     removeCar: () => {
       world.removed++;
     },
@@ -106,19 +117,27 @@ describe('Wanted', () => {
   // one road per spot, each a single point
   const spots = (...at: [number, number][]) => at.map(p => street([p, p]));
 
-  it('sends a car from the farthest road it tried when none is in the spawn ring (#2646)', () => {
-    const { w } = wanted(false, 14, undefined, spots([20, 0], [150, 0], [60, 0]));
+  // `world.solid` makes a police car take its spot, as Fleet.isClear sees it; other tests leave it off to stack cars on one road
+  it('sends cars from the farthest free roads it tried when none is in the spawn ring (#2646)', () => {
+    const { w, world } = wanted(false, 14, undefined, spots([20, 0], [150, 0], [60, 0]));
+    world.solid = true;
     w.setStars(MAX_STARS);
     run(w, 0.01);
-    expect(w.police.map(p => p.x)).toEqual([150, 150, 150]);
+    expect(w.police.map(p => p.x)).toEqual([150, 60, 20]);
   });
 
   it('spawns no car inside another one (#2646)', () => {
-    const { w, world } = wanted(false, 14, undefined, spots([300, 0], [310, 0], [320, 0], [0, 300]));
+    const { w, world } = wanted(
+      false,
+      14,
+      undefined,
+      spots([300, 0], [310, 0], [320, 0], [0, 300], [0, 310], [0, 320]),
+    );
+    world.solid = true;
     world.taken.push([300, 0], [310, 0], [320, 0]);
     w.setStars(MAX_STARS);
     run(w, 0.01);
-    expect(w.police.map(p => p.z)).toEqual([300, 300, 300]);
+    expect(w.police.map(p => p.z).sort()).toEqual([300, 310, 320]);
   });
 
   it('waits for a spot to come free rather than spawn inside a car', () => {
