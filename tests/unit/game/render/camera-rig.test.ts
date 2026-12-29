@@ -4,33 +4,77 @@ import { CameraRig } from '#game/render/camera-rig';
 import type { Sky } from '#game/render/sky';
 import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
+import { Decks } from '#world/decks';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
-function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => number) {
+function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => number, decks?: Decks, ground = 0) {
   const game = { ...newGameState(), started: true };
-  const camera = new THREE.PerspectiveCamera();
+  const camera = new THREE.PerspectiveCamera(),
+    view = newViewState(0, 0.3);
   const r = new CameraRig({
     camera,
     sun: new THREE.DirectionalLight(),
     skyDome: { update() {}, sunFactor: 1 } as unknown as Sky,
     game,
-    view: newViewState(0, 0.3),
+    view,
     dragging: false,
     inside: false,
-    groundAt: () => 0,
-    heightAt: () => 0,
+    groundAt: () => ground,
+    heightAt: () => ground,
     rnd: () => 0.5,
     calmMotion: { matches: calm },
     sunIntensity: 1,
     posing,
     ceilingAt,
+    slopeOver: decks && ((px, py, pz, cx, cz, clear) => decks.slopeOver(px, py, pz, cx, cz, clear)),
   });
-  return { r, game, camera, camY: () => camera.position.y };
+  return { r, game, camera, view, camY: () => camera.position.y };
 }
 
 const DT = 1 / 60;
+// a jetty on a lake at level 0, its planks 0.4 m up, running south from 1 m south of you; you wade on the bed, 1.2 m down
+const jetty = new Decks([{ x: 0, z: 0, angle: 0, planks: [{ u0: -1, u1: 1, v0: 1, v1: 20 }] }], () => 0);
+const BED = -1.2;
+// how far over the jetty's near edge (z 1) the line from the camera to a point 1.4 m over your feet passes
+const overEdge = (camera: THREE.Camera, you: { z: number }) => {
+  const c = camera.position,
+    k = (1 - you.z) / (c.z - you.z);
+  return BED + 1.4 + (c.y - BED - 1.4) * k - 0.4;
+};
 
 describe('CameraRig', () => {
+  it('tilts up over a jetty between it and you in the water, eased, until your shoulders show over its edge (#2806)', () => {
+    const { r, camera } = rig(false, false, undefined, jetty, BED),
+      plain = rig(false, false, undefined, undefined, BED),
+      you = { x: 0, z: 0.7, floor: 0 };
+    r.update(you, 0, DT);
+    plain.r.update(you, 0, DT);
+    expect(overEdge(camera, you)).toBeLessThan(0); // hidden at first, and not tilted all the way in one frame
+    expect(camera.position.y - plain.camY()).toBeLessThan(0.3);
+    for (let t = 0; t < 1.5; t += DT) r.update(you, 0, DT);
+    expect(overEdge(camera, you)).toBeGreaterThan(0.05);
+    expect(camera.position.distanceTo(new THREE.Vector3(0, BED + 1.5, 0.7))).toBeCloseTo(6.2, 1); // up its arc, as far off
+  });
+
+  it('is there at once over a jetty for players who prefer less motion', () => {
+    const { r, camera } = rig(true, false, undefined, jetty, BED),
+      you = { x: 0, z: 0.7, floor: 0 };
+    r.update(you, 0, DT);
+    expect(overEdge(camera, you)).toBeGreaterThan(0.05);
+  });
+
+  it('stands exactly where it would without the jetty when no deck is between it and you', () => {
+    const a = rig(false, false, undefined, jetty, BED),
+      b = rig(false, false, undefined, undefined, BED);
+    a.view.camYaw = b.view.camYaw = Math.PI; // the camera north of you, the jetty behind you
+    const you = { x: 0, z: 0.7, floor: 0 };
+    for (let t = 0; t < 1; t += DT) {
+      a.r.update(you, 0, DT);
+      b.r.update(you, 0, DT);
+    }
+    expect(a.camera.position.toArray()).toEqual(b.camera.position.toArray());
+  });
+
   it('eases up to what you stand on, rather than jumping up in one frame (#451)', () => {
     const { r, camY } = rig(),
       you = { x: 0, z: 0, floor: 0 };
