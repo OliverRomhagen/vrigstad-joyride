@@ -303,7 +303,7 @@ function focusFirst(el: HTMLElement) {
     {/if}
     {#snippet foot()}
       <p class="note" aria-live="polite">{screen.note}</p>
-      <!-- closing leaves you in the free arena by the rack, as Esc and the close button do -->
+      <!-- what the mode says leaving does: closing, as Esc and the close button do, and its leaveLine when it has one -->
       <button type="button" class="practice" onclick={() => screen.leave()}>{setup.leave ?? 'Cancel'}</button>
       <button type="button" class="start" onclick={() => screen.start()}>{setup.start}</button>
     {/snippet}

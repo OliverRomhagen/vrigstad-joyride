@@ -502,6 +502,8 @@ export interface ArenaDeps {
   ended(): void;
   /** opens the setup screen with `setup`'s fields, holding `values` (ModeSetupScreen.open): false when another screen is open */
   openSetup(setup: ModeSetup, values: SetupValues): boolean;
+  /** whether a window or screen is open (the console, the tune panel): a screen the arena opens unasked waits for it */
+  anyPanelOpen?(): boolean;
 }
 
 /** One Halmgubbe on the grounds: his body in the crowd, how much he moves, where and how he strafes, and his way back. */
@@ -986,10 +988,15 @@ export class Arena {
   private trackValues: SetupValues = {
     [SetupField.TRACK]: TRACK_STAGE_IDS[0],
     [SetupField.KIT]: [...ARENA_STAGES[TRACK_STAGE_IDS[0]].arsenal],
-    [SetupField.LEVEL]: levelValues('normal'),
+    [SetupField.LEVEL]: levelValues(ARENA_SETUP_FIRST.level),
   };
   /** a round over, how long until its screen opens (s); -1 with none to open */
   private roundOverS = -1;
+  /**
+   * the round on the grounds was laid from a setup's picks (arena play, arena track), so its screen plays it again;
+   * one laid any other way (arena challenge and spawns, arena stage) is played again as it was, by arena again
+   */
+  private isSetupRound = false;
   /** the challenge round, or null for the free arena */
   private round: ChallengeState | null = null;
   /** how long the round has run (s) */
@@ -1043,10 +1050,12 @@ export class Arena {
         'arena challenge starts a round on cleared grounds: those you down stay down, and it is won when all are, lost ' +
         'when they down you; it waits while you pick at the rack behind you, and starts as you step forward. arena again ' +
         'plays the last round again, on the same course with the same squad, or starts it over while it runs. ' +
-        'arena setup opens a screen to pick the course, the squad, the round, your loadout and the difficulty; its ' +
+        'arena setup opens a screen to pick the course, the squad, the round, your loadout and the difficulty (in the ' +
+        'training room, the track, your loadout and the difficulty: arena track); its ' +
         'Start runs arena play with them: arena play <course> <squad> <round> <kit> <aim> <rate> <health>, the kit ' +
         `comma-separated (${NONE_PICKED} for none), the last three factors on the squad's accuracy, aggression and health. ` +
-        `arena stage lays out one of the stages (${Object.keys(ARENA_STAGES).join(', ')}), and arena copy gives the ` +
+        'arena track <track> <kit> <aim> <rate> <health> lays a track out in the training room the same way. ' +
+        `A round over opens its screen again, to try again or leave. arena stage lays out one of the stages (${Object.keys(ARENA_STAGES).join(', ')}), and arena copy gives the ` +
         'grounds as they stand as a stage, to paste into src/game/sim/arena-stages.ts. arena take and arena put lend ' +
         'you an item from the rack and put it back, as E there does, but not while a round runs.',
       examples: [
@@ -1054,6 +1063,8 @@ export class Arena {
         'arena challenge',
         'arena stage challenge',
         'arena setup',
+        'arena track',
+        'arena track mixed kpisten,algstudsare,granat 1 1 1',
         'arena play cover armed challenge pickadoll,granat 1.3 1.3 1.5',
         'arena again',
         'arena copy',
@@ -1111,6 +1122,7 @@ export class Arena {
         this.start();
         if (word === ARENA_CHALLENGE) {
           this.clearGrounds();
+          this.isSetupRound = false;
           this.beginRound();
           return 'A challenge round: those you down stay down. spawn halmgubbe puts them on the grounds.';
         }
@@ -1256,6 +1268,7 @@ export class Arena {
    */
   private lay(stage: ArenaStage) {
     const { g } = this;
+    this.isSetupRound = false; // play and layTrack say otherwise once it is laid
     this.goTo(stage.track ?? null);
     this.clearGrounds();
     if (stage.challenge) this.beginRound();
@@ -1339,17 +1352,14 @@ export class Arena {
   }
 
   /**
-   * `arena track`, or `arena setup` in the training room: the tracks' setup screen, over the track it holds laid ready
-   * (unless it is laid ready already), so closing it leaves you on it
+   * `arena track`, or `arena setup` in the training room: the tracks' setup screen, over the track laid ready as it
+   * holds it, so closing it leaves you on the track the screen shows
    */
   private openTrackSetup() {
     const { g } = this;
     if (!g.openSetup(this.trackSetup(), this.shownValues(this.trackValues)))
       return refuse(ARENA_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
-    const id = this.trackValues[SetupField.TRACK] as ArenaStageId,
-      track = (ARENA_STAGES[id] as ArenaStage | undefined)?.track ?? null;
-    if (!(this.isOn && track && this.track === track && this.round === ChallengeState.READY))
-      this.layTrack(id, this.trackKit(), this.trackFactors());
+    this.layTrack(this.trackValues[SetupField.TRACK] as ArenaStageId, this.trackKit(), this.trackFactors());
     return 'Set up your track.';
   }
 
@@ -1386,6 +1396,7 @@ export class Arena {
     const stage: ArenaStage = ARENA_STAGES[id];
     this.start(stage.track ?? null);
     this.lay({ ...stage, arsenal: kit, bots: stage.bots.map(b => scaledBot(b, aim, rate, health)) });
+    this.isSetupRound = true;
   }
 
   /**
@@ -1393,19 +1404,19 @@ export class Arena {
    * room, else the arena's), headed with how it went, its Start the round again with what it holds, and a way out
    */
   private openRoundOver(): boolean {
+    if (this.g.anyPanelOpen?.()) return false; // not over the console, or what is typed in it would go
     const isTrack = this.inTrainingRoom,
-      base = isTrack ? this.trackSetup() : this.setup(),
-      how = this.round === ChallengeState.WON ? 'Round won' : 'Round lost';
-    return this.g.openSetup(
-      {
-        ...base,
+      how = this.round === ChallengeState.WON ? 'Round won' : 'Round lost',
+      over = {
         title: `${how}: ${clockOf(this.roundS)}`,
         start: 'Try again',
-        leave: 'Leave the arena',
+        leave: isTrack ? 'Leave the training room' : 'Leave the arena',
         leaveLine: `arena ${ARENA_OFF}`,
-      },
-      this.shownValues(isTrack ? this.trackValues : this.setupValues),
-    );
+      };
+    // a round not from a setup has no picks to show: Try again plays it again as it was
+    if (!this.isSetupRound) return this.g.openSetup({ ...over, command: `arena ${ARENA_AGAIN}`, fields: [] }, {});
+    const base = isTrack ? this.trackSetup() : this.setup();
+    return this.g.openSetup({ ...base, ...over }, this.shownValues(isTrack ? this.trackValues : this.setupValues));
   }
 
   /** The setup screen's map and roster for the picks now; a pick it doesn't know is the first setup's. */
@@ -1487,6 +1498,7 @@ export class Arena {
       obstacles: ARENA_COURSES[course as keyof typeof ARENA_COURSES].obstacles,
       bots: ARENA_SQUADS[squad as keyof typeof ARENA_SQUADS].bots.map(b => scaledBot(b, aim, rate, health)),
     });
+    this.isSetupRound = true;
     return round === RoundKind.CHALLENGE ? 'Your round: step forward when you are ready.' : 'Your round.';
   }
 
@@ -1555,7 +1567,8 @@ export class Arena {
 
   // what the rack lends now, as the setup screen next opens holding it: the picks there are the round's too
   private keepKit() {
-    this.setupValues = { ...this.setupValues, [SetupField.KIT]: [...this.kit] };
+    if (this.inTrainingRoom) this.trackValues = { ...this.trackValues, [SetupField.KIT]: [...this.kit] };
+    else this.setupValues = { ...this.setupValues, [SetupField.KIT]: [...this.kit] };
   }
 
   /** `arena take <item>` and `arena put <item>`: the rack lends you one more, or takes back one it lent. */

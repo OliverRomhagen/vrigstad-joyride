@@ -44,6 +44,7 @@ function setup({
     log: string[] = [],
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
+    panel = { isOpen: false }, // the console or another window, open over the game
     game = { started: true, titleCardT: 0, inCar: false },
     walkBounds: number[] = []; // empty: the world's own edge
   let nextBlock = 100; // a handle never given twice, as the physics world's
@@ -106,9 +107,11 @@ function setup({
     inRoom,
     ended: () => log.push('ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
+    anyPanelOpen: () => panel.isOpen,
   });
   return {
     arena,
+    panel,
     commands,
     cars,
     people,
@@ -1078,28 +1081,57 @@ describe('arena tracks: their setup and the end of a round', () => {
     expect(commands.execute('arena track nowhere')).toMatchObject({ ok: false });
   });
 
-  it('opens the tracks’ setup for arena setup in the training room, and Play again', () => {
-    const { commands, opened } = setup();
-    commands.execute('arena stage mixed');
+  it('opens the tracks’ setup for arena setup in the training room, over the track as it shows it', () => {
+    const { commands, opened, people } = setup();
+    commands.execute('arena track mixed kpisten 1 1 2');
     commands.execute('arena setup');
     expect(opened[0]!.setup.title).toBe('The training room');
+    expect(opened[0]!.values.level).toEqual({ aim: 1, rate: 1, health: 2 });
+    expect(people[0].fighter!.hpMax).toBe((mixed.bots[0].health ?? ARENA_TUNE.BOT_HP) * 2); // laid as it shows
+  });
+
+  it('keeps what you take at the room’s rack for the track’s screen, not the arena’s', () => {
+    const { commands, opened } = setup();
+    commands.execute('arena track mixed kpisten 1 1 1');
+    commands.execute('arena take granat');
+    commands.execute('arena setup');
+    expect(Object.values(opened[0]!.values.kit as object)).toContain('granat');
+    commands.execute('arena stage squad');
+    commands.execute('arena setup');
+    expect(Object.values(opened[1]!.values.kit as object)).not.toContain('kpisten');
+  });
+
+  it('plays a round laid without a setup again as it was', () => {
+    const { arena, commands, opened, player } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60);
+    arena.downYou();
+    step(arena, 2.5);
+    expect(opened[0]!.setup.fields).toHaveLength(0);
+    expect(setupLine(opened[0]!.setup, opened[0]!.values)).toBe('arena again');
   });
 
   it('opens a screen to try again or leave a while after you are downed', () => {
-    const { arena, commands, opened, player } = setup();
-    commands.execute('arena stage mixed');
+    const { arena, commands, opened, player, panel } = setup();
+    commands.execute('arena track mixed kpisten 1 1 1');
     player.z = TRAINING_ROOM.z;
     arena.step(1 / 60); // the round sets off
     arena.downYou();
     expect(arena.challenge).toBe('lost');
+    panel.isOpen = true; // typing in the console
     step(arena, 1);
     expect(opened).toHaveLength(0); // a beat to see yourself fall first
     step(arena, 1.5);
+    expect(opened).toHaveLength(0); // and it waits for the console
+    panel.isOpen = false;
+    step(arena, 0.6);
     expect(opened).toHaveLength(1);
     const { setup: over } = opened[0]!;
     expect(over.title).toMatch(/^Round lost/);
     expect(over.start).toBe('Try again');
     expect(over.leaveLine).toBe('arena off');
+    expect(over.leave).toBe('Leave the training room');
     expect(over.command).toBe('arena track');
     step(arena, 3);
     expect(opened).toHaveLength(1); // once
