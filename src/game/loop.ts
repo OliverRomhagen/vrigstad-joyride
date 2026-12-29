@@ -701,8 +701,11 @@ export class GameLoop {
       m.blob.position.z = -down * s + along * c;
       m.blob.rotation.x = -pose.lean;
       // where your feet are drawn, before the pose: wading, on the bed, or nearer the surface for a smaller body (#1226)
-      const standY =
-        wadingFeetY(g.groundAt(at.x, at.z), this.wetNow ? g.waterLevelAt(at.x, at.z) : -Infinity, size) + y;
+      const standY = wadingFeetY(
+        g.groundAt(at.x, at.z) + y,
+        this.wetNow ? g.waterLevelAt(at.x, at.z) : -Infinity,
+        size,
+      );
       // a sit takes the eye down with you, and a crouch; a bob or a dance doesn't
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0) - CROUCH_DROP_M * this.crouchK * size;
       const ahead = pose.ahead * size;
