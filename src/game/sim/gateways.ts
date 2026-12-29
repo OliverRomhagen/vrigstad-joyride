@@ -348,6 +348,14 @@ export function siteInReach(
   return best;
 }
 
+/** how far behind the mark's centre its host stands (m): a step back, inside the ring, so you walk up to them */
+const HOST_BACK_M = 0.4;
+
+/** Where a gateway's host stands (world, m), facing the way the gateway does: a step back from its ring's middle. */
+export function hostSpot(s: GatewaySite): { x: number; z: number; h: number } {
+  return { x: s.x - Math.sin(s.h) * HOST_BACK_M, z: s.z + Math.cos(s.h) * HOST_BACK_M, h: s.h };
+}
+
 /** Where leaving puts you: in front of the gateway, facing it, as `go` takes a heading. */
 export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } {
   return {

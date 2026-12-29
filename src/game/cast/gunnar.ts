@@ -1,5 +1,6 @@
 // Galne Gunnar, chairman of Svinseryds Skyttegille (a made-up guild, grundat 1949), as the game builds him (#1520, #2677):
-// he stands at the shooting range as the arena's gateway (sim/gateways.ts). Moved in from the drafts
+// he keeps the shooting range's pavilion as the arena's gateway (sim/gateways.ts) and goes home to the club's cottage at
+// night (gillet-host.ts). Moved in from the drafts
 // (docs/plans/npc-drafts/galne-gunnar.md and people-model.ts), whose workbench takes him from here. From the
 // art-director agent's design. Gillesblå, the 1949 banner's velvet, is his colour and nobody else's: an indigo between
 // the police's blue (only ever with its lime checks) and the pensioners' lilac, darker than the gegga's blue and purple
