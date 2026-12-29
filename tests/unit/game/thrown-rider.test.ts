@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEAD, L_FOOT, type RagdollWorld } from '#game/sim/ragdoll';
+import { HEAD, L_FOOT, type RagdollWorld, STEP_S } from '#game/sim/ragdoll';
 import { THROWN, type ThrownBike, ThrownRider, throwsRider } from '#game/thrown-rider';
 import { makeRnd } from '#world/random';
 
@@ -41,6 +41,30 @@ describe('ThrownRider', () => {
     expect(steps).toBeLessThan(3600);
     expect(p.z).toBeLessThan(-3); // north, ahead of where the bike crashed
     expect(Math.abs(p.x)).toBeLessThan(Math.abs(p.z));
+  });
+
+  it("gets you up beside the bike within the ragdoll's longest throw when you ride it into a wall", () => {
+    // a house wall along x = 1.5, just ahead of the motocross riding east into it, as at Håll & Stick in the smoke test
+    const wall: RagdollWorld = {
+      groundAt: () => 0,
+      collide: o => {
+        if (o.x < 1.5 - 0.1) return false;
+        o.x = 1.5 - 0.1;
+        return true;
+      },
+    };
+    // the longest a throw lasts: flying 6 s at most, lying 2.5 s and getting up in 0.9 s (sim/ragdoll.ts), and a step to spare
+    const longestSteps = Math.ceil((6 + 2.5 + 0.9) / STEP_S) + 1;
+    for (const seed of [1, 2, 3, 1447]) {
+      const t = new ThrownRider(wall, makeRnd(seed)),
+        p = { x: 0, z: 0, h: 0 };
+      t.throwOff({ x: 0, z: 0, h: Math.PI / 2, v: 14, vh: Math.PI / 2, air: 0, T: BIKE }, 14);
+      const steps = untilUp(t, p);
+      expect(t.down).toBe(false);
+      expect(steps).toBeLessThanOrEqual(longestSteps);
+      expect(p.x).toBeLessThan(1.5); // this side of the wall
+      expect(Math.hypot(p.x, p.z)).toBeLessThan(3); // beside the bike, close enough to get back on
+    }
   });
 
   it('pitches you head first over the bars, not back as a car takes a pedestrian', () => {

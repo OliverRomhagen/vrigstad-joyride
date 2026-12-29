@@ -314,10 +314,10 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('throws you off the motocross as a ragdoll when you ride it into a wall, and stands you up beside it (#1447)', async ({
-    page,
-  }) => {
-    test.setTimeout(300_000); // covers the polls below (60 + 120 + 120 s): software WebGL's game time is slow in CI
+  test('throws you off the motocross as a ragdoll when you ride it into a wall (#1447)', async ({ page }) => {
+    // the ride and the throw only: at software WebGL's game time in CI, about 1/15 of real time, the getting up would
+    // take minutes more, so tests/unit/game/thrown-rider.test.ts checks that you get up beside the bike
+    test.setTimeout(150_000);
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);
     // at Torget, facing east at Håll & Stick's front 31 m off, with a motocross parked beside you and you on it
@@ -326,13 +326,11 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('crosser');
     await page.keyboard.down('KeyW');
-    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 120000, intervals: [50] }).toBe(true);
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 90000, intervals: [50] }).toBe(true);
     await page.keyboard.up('KeyW');
     const s = await state(page);
     expect(s.inCar).toBe(false); // off the bike the moment you're thrown
     expect(s.rider.mode).toBe('off'); // no hop down from the seat: the ragdoll has your body
-    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 120000 }).toBe(false);
-    expect((await state(page)).near).not.toBeNull(); // up again by the bike, which waits for you
     expect(errors).toEqual([]);
   });
 
