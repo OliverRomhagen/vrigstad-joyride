@@ -12,7 +12,8 @@ export const DeedKind = {
 } as const;
 export type DeedKind = (typeof DeedKind)[keyof typeof DeedKind];
 
-/** how many deeds are kept: a deed is looked up by its callers until their calls end, the longest about 8 s */
+/** how many deeds are kept: a deed is looked up by its witnesses until they are done with it, up to about 16 s (3 s
+ * noticing, 0.6 s frozen, a call of up to 7.8 s, then a second deed's call); one still needed is overwritten last */
 export const DEEDS_MAX = 8;
 
 /** how fast a scared witness runs from you (m/s): a run, slower than your sprint (8) */

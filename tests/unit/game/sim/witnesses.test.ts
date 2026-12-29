@@ -152,6 +152,17 @@ describe('the deeds buffer', () => {
     expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(14, 0)).fresh).toBe(true);
   });
 
+  it('keeps a deed someone still needs, and forgets the oldest nobody does', () => {
+    let neededId = 0;
+    const deeds = new Deeds(id => id === neededId),
+      first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id,
+      second = deeds.raise(DeedKind.SHOT, doerAt(100, 0)).deed.id;
+    neededId = first; // a witness is on the phone about the first
+    for (let i = 2; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.SHOT, doerAt(i * 100, 0));
+    expect(deeds.byId(first)).not.toBeNull();
+    expect(deeds.byId(second)).toBeNull();
+  });
+
   it('forgets the oldest once full', () => {
     const deeds = new Deeds(),
       first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;

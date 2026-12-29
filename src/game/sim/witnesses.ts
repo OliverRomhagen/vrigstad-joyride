@@ -117,14 +117,20 @@ const newDeed = (): Deed => ({
 });
 
 /**
- * The deeds of the last few seconds, in `DEEDS_MAX` reused slots; a new one overwrites the oldest. Whoever does a crime
- * raises it; the witnesses who sensed it keep its id, and look it up when their call ends.
+ * The deeds of the last few seconds, in `DEEDS_MAX` reused slots; a new one takes the oldest that no witness still
+ * needs (`needed`), so a run of deeds nobody saw can't wipe a call going on. Whoever does a crime raises it; the
+ * witnesses who sensed it keep its id, and look it up when their call ends.
  */
 export class Deeds {
   private readonly slots: Deed[] = Array.from({ length: DEEDS_MAX }, newDeed);
-  private next = 0;
   private lastId = 0;
   private nowS = 0;
+  /** whether someone still needs deed `id` (a witness looking, frozen, calling, or with it as their next call) */
+  private readonly needed: (id: number) => boolean;
+
+  constructor(needed: (id: number) => boolean = () => false) {
+    this.needed = needed;
+  }
 
   /** The buffer's time (s). */
   get timeS(): number {
@@ -154,8 +160,7 @@ export class Deeds {
       _raised.fresh = false;
       return _raised;
     }
-    const d = this.slots[this.next]!;
-    this.next = (this.next + 1) % DEEDS_MAX;
+    const d = this.freeSlot();
     d.id = ++this.lastId;
     d.kind = kind;
     copySpot(d, at);
@@ -167,6 +172,22 @@ export class Deeds {
     _raised.deed = d;
     _raised.fresh = true;
     return _raised;
+  }
+
+  /**
+   * The slot a new deed takes: an empty one, else the oldest no witness needs, else (all eight needed, which takes eight
+   * crimes seen by eight people within a call's time) the oldest of all.
+   */
+  private freeSlot(): Deed {
+    let oldest: Deed | null = null,
+      oldestNeeded: Deed | null = null;
+    for (const d of this.slots) {
+      if (d.id === 0) return d;
+      if (this.needed(d.id)) {
+        if (!oldestNeeded || d.id < oldestNeeded.id) oldestNeeded = d;
+      } else if (!oldest || d.id < oldest.id) oldest = d;
+    }
+    return (oldest ?? oldestNeeded)!;
   }
 
   /** The deed with id `id`, or null once it has been overwritten. */

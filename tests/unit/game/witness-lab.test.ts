@@ -64,6 +64,19 @@ describe('the witnesses lab', () => {
     expect(w.lab.state.called).toBe(1);
   });
 
+  it('a call about a theft gets through though you fire eight silent shots nobody sees on your way off', () => {
+    const w = world([person(0, -20, Math.PI)]);
+    w.lab.deed(DeedKind.CAR_TAKEN);
+    w.run(SAW_S + 0.5);
+    w.you.z = 200; // far off, out of their sight; each shot a new deed, 10 m from the last
+    for (let i = 0; i < 8; i++) {
+      w.you.x = i * 10;
+      expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
+    }
+    w.run(DEED_SPECS[DeedKind.CAR_TAKEN].callS * 1.5);
+    expect(w.stars).toEqual([{ msg: expect.stringContaining('take the car'), x: 0, z: 0 }]);
+  });
+
   it('a theft behind their back, past what they sense all round, is noticed by nobody', () => {
     const w = world([person(0, -20, 0)]); // looking north, away from you
     expect(w.lab.deed(DeedKind.CAR_TAKEN)).toBe(false);
