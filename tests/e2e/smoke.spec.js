@@ -2149,6 +2149,33 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the pant mode: a can taken at its spot, fed to the pantmaskin at Hemköp and paid out (#1608)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the menu; keep software WebGL affordable
+    const errors = watchErrors(page);
+    // started on a can's spot by Torget (CAN_SPOTS[0], src/game/sim/cans.ts) at noon, when Hemköp is open: `cans here`
+    // lays one there, and standing on it takes it, so nothing hangs on which way the camera looks. One can only: the
+    // machine's spit-back roll has its own seeded stream, which spits none of the first four
+    await page.goto(`/play/?dev&at=-3.5,22&cmd=${encodeURIComponent('time hold;time noon;cans here')}`);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).pant.cansCarried).toBe(1);
+    const kr = (await state(page)).kr;
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('go hemkop'); // in front of the machine, facing it
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('pant'); // what E runs there; its menu closes the console as it opens
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await state(page)).pant)
+      .toMatchObject({ open: true, feeding: false, cansCarried: 0, owedKr: 1 });
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="ok"]').click(); // Pantkvitto
+    await expect.poll(async () => (await state(page)).kr).toBe(kr + 1);
+    expect((await state(page)).pant.owedKr).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
   // A test of its own: this one loads the page a second time.
   test('lab on <id> in the console loads the page again with the flag on, where you stood (#501)', async ({ page }) => {
     const errors = watchErrors(page);
