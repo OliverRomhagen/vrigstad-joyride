@@ -20,6 +20,7 @@ import { Commands } from '#game/commands';
 import { CRASH_COOL_S, DMG_MAX } from '#game/health';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { AIRTIME } from '#game/sim/airtime';
+import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { PERFORMANCE } from '#game/sim/parts/performance';
 import { UPGRADES } from '#game/sim/upgrades';
@@ -1070,6 +1071,17 @@ describe('traffic and people walking', () => {
     walker.z -= Math.sin(c.h) * 2.5;
     for (let t = 0; t < 1; t += DT) cars.updateTraffic(c, DT);
     expect(c.v).toBeGreaterThan(1);
+  });
+
+  it('stops short of someone standing in its lane on a main road, from its top speed there', () => {
+    const { cars, c, walker } = withWalker(40, 0);
+    let nearestM = Infinity;
+    for (let t = 0; t < 5; t += DT) {
+      cars.updateTraffic(c, DT);
+      nearestM = Math.min(nearestM, c.z - walker.z); // it drives north: negative once past them
+    }
+    expect(c.v).toBe(0);
+    expect(nearestM).toBeGreaterThan(c.T.lengthM / 2 + PERSON_RADIUS_M); // its bumper never touches them
   });
 
   it('drives on past someone on the pavement, and past someone lying knocked over', () => {

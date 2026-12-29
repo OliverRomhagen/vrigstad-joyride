@@ -19,6 +19,7 @@ import {
   bodyReach,
   type CarBody,
   nearestBetweenSpines,
+  PERSON_RADIUS_M,
   pushBodyOut,
   spineAhead,
   spineHalf,
@@ -153,6 +154,7 @@ const LOOK_CAR_M = 11,
   LOOK_CAR_SIDE_M = 1.7; // a car this far ahead, and this close to the line ahead, stops traffic
 const LOOK_PLAYER_M = 9,
   LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot, and for anyone else walking: a pedestrian at a crossing or back from a fall
+const WALKER_GAP_M = 3; // a fast traffic car's reach past its stopping distance: its position trails its speed by up to 2 m, so it stops about 1 m short
 // you on foot this close (m) to a traffic car's driver's door stop it too, when it is slower than DOOR_STOP_MS (m/s), so
 // you can take it (#1763); faster, it drives past
 const DOOR_PLAYER_M = 2.5,
@@ -314,9 +316,14 @@ export function newCar(
   };
 }
 /** Whether someone on foot (dx, dz) from a traffic car facing (fx, fz) stands in its path, close enough that it stops. */
-const walkerAhead = (dx: number, dz: number, fx: number, fz: number) => {
-  const fw = dx * fx + dz * fz;
-  return fw > 0 && fw < LOOK_PLAYER_M && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M;
+const walkerAhead = (dx: number, dz: number, fx: number, fz: number, c: Car) => {
+  const fw = dx * fx + dz * fz,
+    // at speed, as far as it needs to stop short of them
+    reach = Math.max(
+      LOOK_PLAYER_M,
+      c.T.lengthM / 2 + PERSON_RADIUS_M + WALKER_GAP_M + (c.v * c.v) / (2 * TRAFFIC_BRAKE_MS2),
+    );
+  return fw > 0 && fw < reach && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M;
 };
 /** Where a car or a walker is on the street network: road ri, from vertex a towards a + dir. */
 export interface OnRoad {
@@ -718,7 +725,7 @@ export class Fleet {
         const { player } = this.g, // getters: read only when this car can see the player
           dx = player.x - c.x,
           dz = player.z - c.z;
-        if (walkerAhead(dx, dz, fx, fz)) blocked = true;
+        if (walkerAhead(dx, dz, fx, fz, c)) blocked = true;
         // at its driver's door, on its left: (fz, -fx)
         else if (c.v < DOOR_STOP_MS && Math.hypot(dx - fz * DOOR_SIDE_M, dz + fx * DOOR_SIDE_M) < DOOR_PLAYER_M)
           blocked = true;
@@ -726,7 +733,7 @@ export class Fleet {
       // anyone walking in its lane (on the carriageway: at a bend the far pavement is straight ahead too): it waits for them rather than push them along in front of it
       if (!blocked && this.g.walkers)
         for (const n of this.g.walkers)
-          if (!n.down && walkerAhead(n.x - c.x, n.z - c.z, fx, fz) && this.onCarriageway(n.x, n.z)) {
+          if (!n.down && walkerAhead(n.x - c.x, n.z - c.z, fx, fz, c) && this.onCarriageway(n.x, n.z)) {
             blocked = true;
             break;
           }
