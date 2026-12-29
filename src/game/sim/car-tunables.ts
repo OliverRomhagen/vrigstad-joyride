@@ -1,5 +1,5 @@
 // The cars' numbers in the tunables registry (#217): the driving model (DRIVING in cars.ts), the jumps (AIRTIME in
-// airtime.ts), the crash that throws you off a two-wheeler (THROWN in thrown-rider.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
+// airtime.ts), the crash that throws you off a two-wheeler (THROWN in thrown-rider.ts), floating on water (BOATING in water-drive.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
 // Pure: no DOM, no three.js.
 import { DRIVING } from '#game/cars';
 import { THROWN } from '#game/thrown-rider';
@@ -10,6 +10,7 @@ import { TUNING } from './parts/tuning';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
 import { type CarType, NON_TOY_TYPES, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
+import { BOATING } from './water-drive';
 
 /** Adds every car number to the registry. */
 export function registerCarTunables(t: Tunables): void {
@@ -203,6 +204,75 @@ export function registerCarTunables(t: Tunables): void {
       min: 1,
       max: 40,
       help: 'a crash at this closing speed or more throws you off a two-wheeler',
+    },
+  });
+  t.addFields('boating', BOATING, {
+    COAST_DRAG_MS2: {
+      name: 'coast-drag',
+      unit: 'm/s²',
+      min: 0,
+      max: 10,
+      help: 'how fast a hull slows off the throttle',
+    },
+    TURN_SCRUB_PER_S: {
+      name: 'turn-scrub',
+      unit: '1/s',
+      min: 0,
+      max: 5,
+      help: 'speed lost while sliding sideways in a turn',
+    },
+    STEER_IDLE_SHARE: {
+      name: 'steer-idle',
+      unit: '×',
+      min: 0,
+      max: 1,
+      help: 'share of the turn a jet keeps off the throttle',
+    },
+    YAW_MAX_RADS: { name: 'yaw-max', unit: 'rad/s', min: 0.2, max: 6, help: 'the fastest a hull turns, at low speed' },
+    LAT_MAX_MS2: {
+      name: 'lat-max',
+      unit: 'm/s²',
+      min: 1,
+      max: 40,
+      help: 'sideways acceleration at full lock: higher turns tighter at speed',
+    },
+    GRIP: { name: 'grip', unit: '1/s', min: 0.2, max: 20, help: 'how fast the line of travel follows the nose' },
+    MAX_SLIP_RAD: {
+      name: 'max-slip',
+      unit: 'rad',
+      min: 0,
+      max: 1.2,
+      help: 'the most the stern slides out in a turn',
+    },
+    BRAKE_MS2: { name: 'brake', unit: 'm/s²', min: 0, max: 20, help: 'how hard the reverse bucket slows a hull' },
+    REVERSE_ACC_MS2: {
+      name: 'reverse-accel',
+      unit: 'm/s²',
+      min: 0,
+      max: 10,
+      help: 'acceleration in reverse',
+    },
+    REVERSE_TOP_MS: { name: 'reverse-top-speed', unit: 'm/s', min: 0, max: 10, help: 'top speed in reverse' },
+    SHORE_MARGIN_M: {
+      name: 'shore-margin',
+      unit: 'm',
+      min: 0.3,
+      max: 5,
+      help: 'how far out from the waterline a hull keeps its middle',
+    },
+    SHORE_BOUNCE: {
+      name: 'shore-bounce',
+      unit: '×',
+      min: 0,
+      max: 1,
+      help: 'share of the speed into the shore that comes back out',
+    },
+    SHORE_FRICTION: {
+      name: 'shore-friction',
+      unit: '×',
+      min: 0,
+      max: 1,
+      help: 'the speed lost along the shore, as a share of the speed into it',
     },
   });
   t.addFields('steering', STEERING, {

@@ -23,7 +23,8 @@ import { AIRTIME } from '#game/sim/airtime';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { PERFORMANCE } from '#game/sim/parts/performance';
 import { UPGRADES } from '#game/sim/upgrades';
-import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { type CarType, Locomotion, specFor } from '#game/sim/vehicle-spec';
+import { BOATING } from '#game/sim/water-drive';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { Decks } from '#world/decks';
@@ -219,6 +220,22 @@ describe('Fleet.add and remove', () => {
 });
 
 describe('drive', () => {
+  it('moves a type that floats on the water model (#2786): never wet, and it glides to a stop off the throttle', () => {
+    const { cars } = fleet({ r: [] });
+    const T = { ...specFor('crosser'), locomotion: Locomotion.WATER },
+      hull = cars.add(newCar('crosser', 0, 0, 0, CarMode.PLAYER, T, T.cols[0]!)),
+      wheels = cars.add(car('crosser', 50, 0, 0, CarMode.PLAYER));
+    driveFor(cars, hull, 1, -1, 0, false);
+    driveFor(cars, wheels, 1, -1, 0, false);
+    expect(hull.v).toBeGreaterThanOrEqual(-BOATING.REVERSE_TOP_MS); // its slow reverse bucket, not a car's reverse gear
+    expect(wheels.v).toBeLessThan(-BOATING.REVERSE_TOP_MS);
+    driveFor(cars, hull, 4, 1, 0, false);
+    expect(hull.wet).toBe(false);
+    expect(hull.v).toBeGreaterThan(10);
+    driveFor(cars, hull, 6, 0, 0, false);
+    expect(hull.v).toBe(0);
+  });
+
   it('speeds up under full throttle, and never past the top speed', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
