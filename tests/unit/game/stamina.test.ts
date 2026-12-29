@@ -10,6 +10,7 @@ import {
   StaminaUse,
   staminaShare,
   stepStamina,
+  TIRED_SHARE,
   TREAD_SHARE,
 } from '#game/stamina';
 
@@ -56,11 +57,21 @@ describe('stamina (#92)', () => {
     expect(s.leftS).toBe(STAMINA_S);
   });
 
-  it('warns again on the next swim out, once it filled back past the mark', () => {
+  it('warns first at 60%, leaving the way back and a fifth to spare after a straight swim out', () => {
+    expect(TIRED_SHARE).toBe(0.6);
     const s = newStamina();
-    expect(run(s, STAMINA_S * 0.6, StaminaUse.STROKING).events).toEqual([StaminaEvent.TIRED]);
+    expect(run(s, STAMINA_S * 0.39, StaminaUse.STROKING).events).toEqual([]);
+    expect(run(s, STAMINA_S * 0.02, StaminaUse.STROKING).events).toEqual([StaminaEvent.TIRED]);
+  });
+
+  it('warns once a swim: a moment in the shallows lifts it past the mark, but only full again warns again', () => {
+    const s = newStamina();
+    run(s, STAMINA_S * 0.85, StaminaUse.STROKING); // past both warnings
+    run(s, STAMINA_S * 0.1, StaminaUse.WADING); // back over both marks, short of full
+    expect(staminaShare(s)).toBeGreaterThan(TIRED_SHARE);
+    expect(run(s, STAMINA_S * 0.5, StaminaUse.STROKING).events).toEqual([]);
     run(s, STAMINA_S, StaminaUse.DRY);
-    expect(run(s, STAMINA_S * 0.6, StaminaUse.STROKING).events).toEqual([StaminaEvent.TIRED]);
+    expect(run(s, STAMINA_S * 0.85, StaminaUse.STROKING).events).toEqual([StaminaEvent.TIRED, StaminaEvent.SPENT]);
   });
 
   it('holds still, neither running down nor out, while something else has the game (god mode, a title card)', () => {

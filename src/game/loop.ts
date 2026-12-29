@@ -59,8 +59,8 @@ const SIGN_S = 0.25; // the street sign, the prompt and the speed plate redraw t
 const PRUNE_S = 0.5; // the cars left far behind are looked for this often (s): 400 m takes far longer to cover
 const BLINK_S = 0.22; // the police lights change colour this often (s)
 const START_LINE = 'Find a car and press E to take it. Occupied cars always get you a wanted star.';
-// stamina's warnings while you swim (#92): at half, when turning back still takes you to the shore you came from
-const TIRED_LINE = 'Your arms are getting heavy. Turn back now and you’ll make it to the shore.';
+// stamina's warnings while you swim (#92): the first while turning back still takes you to the shore you came from
+const TIRED_LINE = 'Your arms are getting heavy. Time to turn back.';
 const SPENT_LINE = 'You can hardly keep your head up. Get out of the water!';
 
 /** What the loop steps and reads. The getters are read every frame. */
