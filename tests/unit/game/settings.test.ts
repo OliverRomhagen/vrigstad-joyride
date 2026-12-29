@@ -128,6 +128,7 @@ describe('Settings', () => {
         'grain-amount': 0.25,
         'force-webgl2': false,
         'limit-fps': false,
+        handwriting: true,
         sound: true,
         volume: 0.7,
         music: 0.6,

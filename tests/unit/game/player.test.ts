@@ -14,9 +14,11 @@ import {
   standAt,
   standOn,
   stepOut,
+  swimmingNow,
   tooFastToGetOut,
   tooFastToTake,
   WALL_R_M,
+  wadingFeetY,
   walk,
 } from '#game/player';
 import { vehicleDefinition } from '#game/render/vehicle-registry';
@@ -176,6 +178,26 @@ describe('player', () => {
     const w = you();
     walkFor(w, 1, 0, 1, 0, { ...onFoot, wet: true, run: true }); // water slows a run too
     expect(w.z).toBeCloseTo(-1.6);
+  });
+
+  it('swims at 1.5 m/s in deep water, running or hurried on by a character’s pace (#92)', () => {
+    const s = you();
+    walkFor(s, 1, 0, 1, 0, { ...onFoot, wet: true, swimming: true, run: true, pace: 3 });
+    expect(s.z).toBeCloseTo(-1.5);
+    expect(s.speed).toBeCloseTo(1.5);
+  });
+
+  it('turns a third as fast swimming as walking, and strokes once every 2 m', () => {
+    const w = you(),
+      s = you();
+    walk(w, 1 / 60, 1, 0, 0, onFoot, WORLD); // east, a quarter turn from facing north
+    walk(s, 1 / 60, 1, 0, 0, { ...onFoot, wet: true, swimming: true }, WORLD);
+    expect(s.h / w.h).toBeCloseTo(4 / 12);
+    const p = you();
+    walkFor(p, 4 / 3, 0, 1, 0, { ...onFoot, wet: true, swimming: true }); // 2 m
+    expect(p.phase).toBeCloseTo(2 * Math.PI, 1);
+    walkFor(p, 0.3, 0, 0, 0, { ...onFoot, wet: true, swimming: true });
+    expect(p.phase).toBeLessThan(0.1); // still, it settles as standing does
   });
 
   it('creeps at under half a walk crouched, running or not', () => {
@@ -648,5 +670,52 @@ describe('on a gabled roof (#1526)', () => {
     for (let i = 0; i < 60; i++) step(p, -1, true);
     expect(p.y).toBeCloseTo(roofs.topAt(p.x, p.z), 5);
     expect(p.x).toBe(5); // not pushed out of the house
+  });
+});
+
+// Where you swim (#92): by the water's depth at your feet, starting at 0.95 m and standing up again under 0.8 m, so a
+// slope between the two doesn't flicker you in and out of it. A smaller body (Lillebror's 0.66) swims in shallower water.
+describe('swimmingNow', () => {
+  it('starts swimming at 0.95 m deep, and wades shallower than that', () => {
+    expect(swimmingNow(false, 0.94, 1)).toBe(false);
+    expect(swimmingNow(false, 0.95, 1)).toBe(true);
+    expect(swimmingNow(false, 1.2, 1)).toBe(true);
+  });
+  it('keeps swimming up a slope down to 0.8 m, and stands up under it', () => {
+    expect(swimmingNow(true, 0.9, 1)).toBe(true);
+    expect(swimmingNow(true, 0.8, 1)).toBe(true);
+    expect(swimmingNow(true, 0.79, 1)).toBe(false);
+  });
+  it('scales both depths to a smaller body', () => {
+    expect(swimmingNow(false, 0.62, 0.66)).toBe(false);
+    expect(swimmingNow(false, 0.63, 0.66)).toBe(true); // 0.95 × 0.66 = 0.627
+    expect(swimmingNow(true, 0.53, 0.66)).toBe(true); // 0.8 × 0.66 = 0.528
+    expect(swimmingNow(true, 0.52, 0.66)).toBe(false);
+  });
+  it('never swims on dry ground', () => {
+    expect(swimmingNow(true, -Infinity, 1)).toBe(false);
+    expect(swimmingNow(true, Number.NaN, 1)).toBe(false);
+  });
+});
+
+// Where a wading body's feet are drawn (#1226): on the lake's or river's cut bed, never so deep that a smaller body's head
+// goes under. Slättsjön's shelf is 1.2 m under its level; the box person's shoulders are 1.42 m up, Lillebror's 0.66 of that.
+describe('wadingFeetY', () => {
+  it('stands you on the ground where it is dry', () => {
+    expect(wadingFeetY(3, -Infinity, 1)).toBe(3);
+  });
+  it('stands you on the bed, so the water meets you at the edge with no step', () => {
+    expect(wadingFeetY(0.3, 0.3, 1)).toBe(0.3); // at the waterline
+    expect(wadingFeetY(0.32, 0.64, 1)).toBe(0.32); // a third of a metre in
+    expect(wadingFeetY(-0.56, 0.64, 1)).toBeCloseTo(-0.56); // Slättsjön's deepest: the box person's shoulders 0.22 m above it
+  });
+  it("keeps a smaller body's head and shoulders above the deepest water", () => {
+    expect(wadingFeetY(-0.56, 0.64, 0.66)).toBeCloseTo(-0.152); // 0.79 m under the surface, not 1.2
+    expect(wadingFeetY(0.2, 0.64, 0.66)).toBe(0.2); // shallower than that: on the bed
+  });
+  it('leaves you where you are in the air over the water, and holds a smaller body up only as it comes down into it', () => {
+    expect(wadingFeetY(-0.56 + 4, 0.64, 1)).toBeCloseTo(3.44); // stepped off the diving tower, 4 m over the bed
+    expect(wadingFeetY(-0.56 + 4, 0.64, 0.66)).toBeCloseTo(3.44);
+    expect(wadingFeetY(-0.56 + 0.2, 0.64, 0.66)).toBeCloseTo(-0.152); // falling past 0.79 m under the surface: held there
   });
 });

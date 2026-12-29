@@ -19,11 +19,6 @@ export interface LabExperiment {
 export const LAB_EXPERIMENTS = [
   { id: 'hello', name: 'Hello lab', cost: 'Nothing: logs one line, as the smallest example of a gate' },
   {
-    id: 'rapier-drive',
-    name: 'Rapier driving',
-    cost: "A small extra download (every player loads the physics engine already); the player's car is a dynamic body in the shared physics world, driven with Rapier's ray-cast vehicle",
-  },
-  {
     id: 'multiplayer',
     name: 'Multiplayer',
     cost: 'A small extra download: shows the players of other tabs of this browser (?room= names the room), with &net=webrtc a friend you swap invite codes with, or with &net=relay everyone with the link, through our relay server',
@@ -67,11 +62,6 @@ export const LAB_EXPERIMENTS = [
     id: 'witnesses',
     name: 'Witnesses: a stolen car, a knock-down or a shot costs a star only when someone sees or hears it, and calls',
     cost: 'A small extra download; at each crime, at most 16 rays through the physics world, and as many a step while those who heard it look round; the police see you as in the night heist',
-  },
-  {
-    id: 'melee',
-    name: 'Melee: with nothing in your hands Fire shoves and Aim kicks; with the shovel, Fire swings it',
-    cost: 'Nothing: a check of who stands in front of you on each swing',
   },
   { id: 'donuts', name: 'Donut challenge', cost: 'Nothing: score your donuts on the car park, by the raggare' },
 ] as const satisfies readonly LabExperiment[];

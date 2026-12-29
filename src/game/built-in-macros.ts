@@ -58,11 +58,18 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the motocross at the start gate of Hagabanan, the dirt track',
     showcase: true,
   },
+  // on the grass by Slättsjön's south shore at midday, facing the lake: a few metres out it is deep enough to swim (#92)
+  {
+    name: 'simma',
+    lines: 'time noon; time hold; go slattsjon',
+    help: 'by Slättsjön at midday: walk into the lake until it gets deep, swim, and turn back before you tire',
+    showcase: true,
+  },
   // the cargo moped by Torget: go there first, so it is the car in reach that enter takes
   {
     name: 'flakmoped',
-    lines: 'go torget; car mcb-1189; enter',
-    help: 'on the MCB 1189 cargo moped at Torget',
+    lines: 'go torget; adopt cat; car mcb-1189; enter', // adopt before enter: it refuses in a vehicle
+    help: 'on the MCB 1189 cargo moped at Torget, with a cat of your own for its load bed',
     showcase: true,
   },
   // noon from a link only, which isn't saved (TALLASEN_LINES)
@@ -106,6 +113,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'skroten',
     lines: 'time noon; time hold; go skroten',
     help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
+    showcase: true,
+  },
+  // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
+  {
+    name: 'waypoint',
+    lines: 'go torget; waypoint 25 -43',
+    help: 'on Torget with a waypoint on Gästgivaregatan: follow the blue line on the minimap',
     showcase: true,
   },
   {

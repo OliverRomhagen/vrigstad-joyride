@@ -88,7 +88,7 @@ export const DRIVING = {
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
 /** The most sideways pull a car's tyres hold gripping on dry asphalt (m/s²): its type's own, else DRIVING.LAT_MAX_MS2. */
-export function latMaxMs2(c: Car): number {
+function latMaxMs2(c: Car): number {
   return c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2;
 }
 /** the fastest a car goes in water (m/s): it wades */
@@ -127,6 +127,7 @@ const FLAT_NAMES = {
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
+const _tip = { x: 0, z: 0 }; // the point of a car's outline that keptOffDeck tries
 const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
 /** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
 const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
@@ -337,6 +338,8 @@ export interface FleetDeps {
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
   groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
   canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
+  /** keeps a car just moved from (x0, z0), `above` m over the ground there, off a jetty it can't climb (Decks.keepOff): true when it did */
+  offDeck?: (o: Point, x0: number, z0: number, above: number) => boolean;
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
@@ -537,7 +540,7 @@ export class Fleet {
     return null;
   }
   // no car within SPAWN_CLEAR_M of (x, z), so a new one there doesn't stand inside it
-  private isClear(x: number, z: number) {
+  isClear(x: number, z: number) {
     return !this.cars.some(c => Math.hypot(c.x - x, c.z - z) < SPAWN_CLEAR_M);
   }
   // a car at (x, z) reaches onto the asphalt of a road other than `own`: the kerb offset only clears the road a car was placed along, not one crossing it, which a car parked along its street meets end-on
@@ -754,6 +757,39 @@ export class Fleet {
     if (!c.T.twoWheel) return held;
     return held && (c.drift !== 0 || startsDrift(c, steer));
   }
+  /**
+   * Keeps a car just driven from (x0, z0), heading h0, over ground at g0, off a jetty's side: its middle, and the
+   * corners and midpoints of both flanks, so they don't move in under the planks; a point already under them (a car that
+   * drove off and landed beside them) is let go. All step up by where the car's wheels are, so a car on the deck is never
+   * held. True when stopped.
+   */
+  private keptOffDeck(c: Car, x0: number, z0: number, h0: number, g0: number) {
+    const { offDeck, groundAt } = this.g;
+    if (!offDeck) return false;
+    let held = offDeck(c, x0, z0, c.air);
+    const halfW = bodyRadius(c);
+    for (let end = -1; end <= 1; end++)
+      for (let side = -1; side <= 1; side += 2) {
+        const reach = spineAhead(c) + (end * c.T.lengthM) / 2,
+          out = side * halfW,
+          wasX = x0 + Math.sin(h0) * reach + Math.cos(h0) * out,
+          wasZ = z0 - Math.cos(h0) * reach + Math.sin(h0) * out,
+          x = c.x + Math.sin(c.h) * reach + Math.cos(c.h) * out,
+          z = c.z - Math.cos(c.h) * reach + Math.sin(c.h) * out,
+          above = g0 + c.air - (groundAt?.(wasX, wasZ) ?? 0);
+        _tip.x = wasX;
+        _tip.z = wasZ;
+        if (offDeck(_tip, wasX, wasZ, above)) continue; // under them already
+        _tip.x = x;
+        _tip.z = z;
+        if (!offDeck(_tip, wasX, wasZ, above)) continue;
+        c.x += _tip.x - x;
+        c.z += _tip.z - z;
+        held = true;
+      }
+    return held;
+  }
+
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
     const { roads, water, bounds, crash, rammed, placeCar } = this.g,
       cars = this.cars,
@@ -891,6 +927,7 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
+    if (this.keptOffDeck(c, lx, lz, h0, g0)) c.v *= 0.02 ** dt; // in the lake at a jetty's side: held as by a wall, with no crash, as it rolled in at wading speed
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
       const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
@@ -945,6 +982,8 @@ export class Fleet {
           c.v *= 0.02 ** dt;
           continue;
         }
+        // before the crash, which can stop c dead or take it from you (thrown off the bike, #1447), and the star is still yours
+        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         crash(
           c,
           o,
@@ -953,7 +992,6 @@ export class Fleet {
         );
         c.x += nx * push;
         c.z += nz * push;
-        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         // a parked car gives a little; one for sale on Skroten's lot stands like a wall, as nothing would stop it leaving the yard
         if ((o.mode === CarMode.PARKED || o.mode === CarMode.IDLE) && !o.saleKr) {
           o.x -= nx * push * 0.4;

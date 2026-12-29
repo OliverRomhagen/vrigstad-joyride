@@ -608,6 +608,24 @@ describe('your cat rides along', () => {
     });
   }
 
+  it("gets into the flakmoped's load bed, though you sit on its saddle", () => {
+    const { c, cat, car, player } = getIn('flakmoped');
+    car.T = { saddle: {} };
+    run(c, player, 3);
+    expect(cat.ride).toBe(car);
+    expect(cat.seat?.y).toBeCloseTo(0.47);
+    expect(cat.seat?.z).toBeLessThan(0); // ahead of the handlebars
+    expect(cat.seat?.inside).toBeFalsy();
+  });
+
+  it("doesn't get onto a saddled moped without a flak", () => {
+    const { c, cat, car, player } = getIn('scooter');
+    car.T = { saddle: {} };
+    run(c, player, 3);
+    expect(cat.ride).toBeNull();
+    expect(car.cat).toBeFalsy();
+  });
+
   it("doesn't board a two-wheeler", () => {
     const { c, cat, car, player } = getIn('crosser');
     car.T = { twoWheel: true };
@@ -850,10 +868,10 @@ describe('sending your cat home, calling it and setting it free', () => {
 });
 
 describe('strays on the EPA flak', () => {
-  // a standing EPA by a sitting stray, the player out of the way
-  function epaScene() {
+  // a standing EPA (or another car) by a sitting stray, the player out of the way
+  function epaScene(type = 'epa') {
     const t = colony(),
-      car: CatCar = { type: 'epa', x: 4, z: 0, h: 0, v: 0 };
+      car: CatCar = { type, x: 4, z: 0, h: 0, v: 0 };
     t.drive.cars.push(car);
     t.player.x = -20;
     return { ...t, car };
@@ -880,6 +898,40 @@ describe('strays on the EPA flak', () => {
       off = !cat.ride && cat.state !== CatState.HOP && !car.cat;
     }
     expect(off).toBe(true);
+  });
+
+  for (const [type, takes] of [
+    ['flakmoped', true],
+    ['volvo', false],
+  ] as const)
+    it(`${takes ? 'hops' : "doesn't hop"} onto a standing ${type}`, () => {
+      const { c, cat, car, player } = epaScene(type);
+      for (let i = 0; i < 3000 && !cat.ride; i++) {
+        if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+          cat.state = CatState.SIT;
+          cat.t = 99;
+        }
+        c.update(player, 1 / 30);
+      }
+      expect(cat.ride).toBe(takes ? car : null);
+      if (takes) expect(cat.seat?.y).toBeCloseTo(0.47);
+    });
+
+  it("waits beside the flakmoped's bed, not behind it, and sits in the bed", () => {
+    const { c, cat, car, player } = epaScene('flakmoped');
+    let from: { x: number; z: number } | null = null;
+    for (let i = 0; i < 3000 && !cat.ride; i++) {
+      if (cat.state === CatState.WALK || cat.state === CatState.FLEE) {
+        cat.state = CatState.SIT;
+        cat.t = 99;
+      }
+      c.update(player, 1 / 30);
+      if (cat.state === CatState.HOP && !from) from = { x: cat.hop!.x0, z: cat.hop!.z0 };
+    }
+    expect(cat.ride).toBe(car);
+    expect(Math.hypot(from!.x - (car.x + 1.1), from!.z - -0.62)).toBeLessThan(0.6); // the moped faces north: its right side
+    expect(Math.abs(cat.seat!.z - -0.62)).toBeLessThanOrEqual(0.2);
+    expect(Math.abs(cat.seat!.x)).toBeLessThanOrEqual(0.2);
   });
 
   it('adopted mid-hop onto the flak, it lands on the ground and leaves the EPA free', () => {

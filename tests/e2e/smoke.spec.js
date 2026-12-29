@@ -142,6 +142,7 @@ test.describe('game (index.html)', () => {
     expect(w.wet).toBe(true);
     await pressStart(page);
     await frames(page, 5);
+    expect((await state(page)).swimming).toBe(false); // a river's bed is never deep enough to swim (#92): you wade
     expect(errors).toEqual([]);
   });
 
@@ -311,6 +312,26 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('KeyE');
     await expect.poll(async () => (await state(page)).inCar).toBe(false);
     await expect.poll(async () => (await state(page)).rider.mode).not.toBe('ride');
+    expect(errors).toEqual([]);
+  });
+
+  test('throws you off the motocross as a ragdoll when you ride it into a wall (#1447)', async ({ page }) => {
+    // the ride and the throw only: at software WebGL's game time in CI, about 1/15 of real time, the getting up would
+    // take minutes more, so tests/unit/game/thrown-rider.test.ts checks that you get up beside the bike
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    // at Torget, facing east at Håll & Stick's front 31 m off, with a motocross parked beside you and you on it
+    await page.goto('/play/?dev&at=0,0,1.833,0.3&clouds=off&sunrays=off&veg=low&cmd=car husqvarna-250cr;enter');
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('crosser');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).thrownOff, { timeout: 90000, intervals: [50] }).toBe(true);
+    await page.keyboard.up('KeyW');
+    const s = await state(page);
+    expect(s.inCar).toBe(false); // off the bike the moment you're thrown
+    expect(s.rider.mode).toBe('off'); // no hop down from the seat: the ragdoll has your body
     expect(errors).toEqual([]);
   });
 
@@ -485,8 +506,8 @@ test.describe('game (index.html)', () => {
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the four retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll');
+    // One page load for the five retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive');
     await pressStart(page);
     // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
     expect(await state(page)).toMatchObject({
@@ -727,7 +748,7 @@ test.describe('game (index.html)', () => {
     await page.locator('#menu').click();
     await page.getByRole('tab', { name: 'Play' }).click(); // a first visit opens on Help
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
-    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null });
+    await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null, reading: null });
     await expect(page.locator('#mode-on')).toBeHidden();
     expect(errors).toEqual([]);
   });
@@ -950,9 +971,9 @@ test.describe('game (index.html)', () => {
       .toBe(true);
     expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
-    // on Hands the trigger does nothing; H takes out the weapon held last, the pickadoll
+    // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
-    await frames(page, 2);
+    await expect.poll(async () => (await state(page)).swing).toBe('shove');
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
     await page.keyboard.press('KeyH');
     await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('pickadoll');
@@ -1147,6 +1168,41 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // the first handwritten note (#2677): Gunnar's notice for his guild, on its board by where you start at Torget. E opens it
+  // to read, Esc puts it back, and Enter on it is the arena's way in, as E at Gunnar by the range is
+  test("Gunnar's notice at Torget opens to read, and its button takes you into the arena", async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?at=-14.33,25.84,-0.91,0.3&time=12&cycle=off'); // a step in front of the board on its tree, facing it; no ?dev: notes are for every player
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('gillet-notice');
+    await expect(page.locator('#prompt')).toHaveText("ERead the guild's notice");
+    const reader = page.locator('#note-screen');
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).gateway.reading).toBe('gillet');
+    await expect(reader.getByRole('dialog')).toContainText('Kom å gå mä i gillet!');
+    await expect(reader.locator('article')).toHaveAttribute('lang', 'sv');
+    await expect(reader.getByRole('dialog')).toBeFocused(); // the note, not a button: Enter may have opened it
+    await page.keyboard.press('Escape');
+    const closed = { near: 'gillet-notice', on: null, reading: null };
+    await expect.poll(async () => (await state(page)).gateway).toEqual(closed);
+    // Enter on Put it back puts it back, rather than taking the note's action
+    await page.keyboard.press('KeyE');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(reader.getByRole('button', { name: 'Put it back' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).gateway).toEqual(closed);
+    // opened with Enter, one of the game's E keys, it stays open to read; Enter again is its way in
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).gateway.reading).toBe('gillet');
+    expect((await state(page)).arena?.on).toBe(false);
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await state(page)).arena?.on, { timeout: 60_000 }).toBe(true);
+    expect((await state(page)).gateway).toMatchObject({ on: 'gillet-notice', reading: null });
+    expect(errors).toEqual([]);
+  });
+
   test('E takes the shovel leaning by Torget into your hand, H puts it away and takes it out, and its plate follows (#339)', async ({
     page,
   }) => {
@@ -1257,9 +1313,18 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
     await page.keyboard.press('KeyR'); // back to the spawn point at Torget
 
+    // watched every frame in the page, from before E: the climb lasts DOOR_SHUT_S (0.55 s), a window polls from here can miss
+    await page.evaluate(() => {
+      window.__climbSeen = null;
+      const watch = () => {
+        window.__climbSeen ??= window.__joyride.state().carEntry;
+        if (!window.__climbSeen) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+    });
     await getInParkedCar(page);
     // you are in at once, and the climb through the driver's door is drawn after: the door opens, and shuts again (#548)
-    await expect.poll(async () => (await state(page)).carEntry, { intervals: [20] }).toMatchObject({ mode: 'enter' });
+    await expect.poll(() => page.evaluate(() => window.__climbSeen)).toMatchObject({ mode: 'enter' });
     await expect.poll(async () => (await state(page)).carEntry).toBeNull();
     await expect(page.locator('#speed')).toBeVisible();
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
@@ -1392,9 +1457,12 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Backquote');
     await expect.poll(async () => (await state(page)).devcon).toBe(false);
 
-    // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls.
-    let pitch = 0,
-      roll = 0;
+    // The body rides along: it squats under throttle and leans out of the slide. Peaks are kept between polls, and
+    // measured from how it stands before W: the Rapier car's lean is its body's against the world, so the ground's slope
+    // is in it (up to 0.018 round Torget), and only the rise over that is the squat and the lean
+    const standing = (await state(page)).body;
+    let pitch = standing.pitch,
+      roll = standing.roll;
     await page.keyboard.down('KeyW');
     await expect
       .poll(
@@ -1406,7 +1474,7 @@ test.describe('game (index.html)', () => {
         { intervals: [50], timeout: 60_000 },
       )
       .toBeGreaterThan(9);
-    expect(pitch).toBeGreaterThan(0.003); // nose up
+    expect(pitch - standing.pitch).toBeGreaterThan(0.003); // nose up
     // A flick: left long enough to load the car up (FLICK_LOAD_S), then right
     expect((await state(page)).loose).toBe(0);
     await page.keyboard.down('KeyA');
@@ -1433,7 +1501,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('Space');
     await page.keyboard.up('KeyD');
     await page.keyboard.up('KeyW');
-    expect(roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
+    expect(roll - standing.roll).toBeGreaterThan(0.01); // roof out to the left of a right-hand slide
     let q; // as the drift ended: the boost lasts well under a second
     await expect
       .poll(
