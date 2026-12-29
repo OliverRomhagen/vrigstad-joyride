@@ -27,6 +27,7 @@ function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => 
     posing,
     ceilingAt,
     slopeOver: decks && ((px, py, pz, cx, cz, clear) => decks.slopeOver(px, py, pz, cx, cz, clear)),
+    waterLevelAt: decks && (() => 0),
   });
   return { r, game, camera, view, camY: () => camera.position.y };
 }
@@ -49,11 +50,22 @@ describe('CameraRig', () => {
       you = { x: 0, z: 0.7, floor: 0 };
     r.update(you, 0, DT);
     plain.r.update(you, 0, DT);
-    expect(overEdge(camera, you)).toBeLessThan(0); // hidden at first, and not tilted all the way in one frame
-    expect(camera.position.y - plain.camY()).toBeLessThan(0.3);
+    expect(overEdge(camera, you)).toBeLessThan(0); // hidden at first
+    const first = camera.position.y - plain.camY();
     for (let t = 0; t < 1.5; t += DT) r.update(you, 0, DT);
     expect(overEdge(camera, you)).toBeGreaterThan(0.05);
+    expect(first / (camera.position.y - plain.camY())).toBeLessThan(0.15); // eased: not a cut
     expect(camera.position.distanceTo(new THREE.Vector3(0, BED + 1.5, 0.7))).toBeCloseTo(6.2, 1); // up its arc, as far off
+  });
+
+  it("aims over the jetty at a swimmer's shoulders, at the surface, in water deep enough to swim in (#92)", () => {
+    // 1.2 m deep, as at the diving tower: a swimmer's shoulders are at the surface, under 1.3 m over the bed
+    const { r, camera } = rig(true, false, undefined, jetty, BED),
+      you = { x: 0, z: 0.7, floor: 0 };
+    r.update(you, 0, DT);
+    const c = camera.position,
+      k = (1 - you.z) / (c.z - you.z);
+    expect(c.y * k - 0.4).toBeGreaterThan(0.05); // the line from the camera to the surface at you clears the edge
   });
 
   it('is there at once over a jetty for players who prefer less motion', () => {

@@ -55,8 +55,10 @@ const HOP_HIGH_M = 1.2;
 const CEILING_K = 12,
   CEILING_CLEAR_M = 0.5;
 // on foot, the camera tilts up its arc while a deck (a jetty) stands between it and you in the water (#2806): far enough
-// for the line to your shoulders, SHOULDERS_M over your feet, to pass DECK_CLEAR_M over the deck's near edge; 1/s it eases
+// for the line to your shoulders, SHOULDERS_M over your feet, to pass DECK_CLEAR_M over the deck's near edge; 1/s it eases.
+// In water SWIM_DEPTH_M deep or more you swim (#92), your shoulders at the surface
 const SHOULDERS_M = 1.3,
+  SWIM_DEPTH_M = 0.95, // player.ts's SWIM_START_DEPTH_M on the swimming branch
   DECK_CLEAR_M = 0.1,
   DECK_TILT_K = 5; // 90% in about 0.45 s, as RISE_K
 /** how far a toy's camera turns from the toy towards its guns' cross, by angle: halfway, both as far from the middle */
@@ -87,6 +89,7 @@ export interface CameraRigDeps {
   ceilingAt?(x: number, z: number): number; // the underside of a roof you can go under (m), Infinity where there is none: the camera stays under it with you
   /** how steeply a line from a point on you out towards the camera must climb over the decks in its way (Decks.slopeOver) */
   slopeOver?(px: number, py: number, pz: number, cx: number, cz: number, clear: number): number;
+  waterLevelAt?(x: number, z: number): number; // the water's surface (m), -Infinity off water: a swimmer's shoulders are there
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -298,7 +301,8 @@ export class CameraRig {
     // the line to your shoulders clear its edge, d(sin p - s cos p) >= k, solved as p >= atan s + asin(k / d√(1+s²))
     let tiltTo = 0;
     if (this.g.slopeOver && game.started && !game.inCar && !toy && !this.g.posing) {
-      const shoulders = ty + SHOULDERS_M,
+      const surface = this.g.waterLevelAt?.(T.x, T.z) ?? -Infinity,
+        shoulders = surface - ty >= SWIM_DEPTH_M ? surface : ty + SHOULDERS_M,
         p0 = view.camPitch + this.deckTilt,
         s = this.g.slopeOver(
           T.x,
