@@ -68,6 +68,29 @@ describe("drawing Slättsjöbadet's bathers (#2602)", () => {
     }
   });
 
+  it('keeps every sunbather on their towel from head to toe, on their back or their front', () => {
+    for (const spot of spotsOf(BatherKind.TOWEL)) {
+      const n = bather(spot, { towel: '#e8c547', scale: 1.06 }), // the tallest a bather comes (pedestrians.ts addBather)
+        { draw, towels, meshes } = setUp(n),
+        p = lie();
+      draw();
+      meshes.lying(n, p);
+      const m = new THREE.Matrix4();
+      towels().getMatrixAt(0, m);
+      const toTowel = m.clone().invert(), // the towel's own unit box: inside it is within ±0.5 along and across
+        size = new THREE.Vector3().setFromMatrixScale(m),
+        HEM_M = 0.1; // towel showing past their feet and past their head
+      // the box person's corners, from the soles (y 0, the feet 0.21 deep) to the top of the hair (1.83)
+      for (const y of [0, 0.8, 1.83])
+        for (const x of [-0.25, 0.25])
+          for (const z of [-0.14, 0.14]) {
+            const at = placed(p, n.scale, x, y, z).applyMatrix4(toTowel);
+            expect(Math.abs(at.x), `spot ${spot} across`).toBeLessThanOrEqual(0.5);
+            expect(Math.abs(at.z) * size.z, `spot ${spot} along, at y ${y}`).toBeLessThanOrEqual(size.z / 2 - HEM_M);
+          }
+    }
+  });
+
   it('spreads their towel flat on the sand under them, in its own colour', () => {
     const [spot] = spotsOf(BatherKind.TOWEL),
       n = bather(spot, { towel: '#e8c547' }),

@@ -12,7 +12,7 @@ import type { Pose } from './smoothing';
 import { uploadFirst } from './upload-range';
 
 const TOWEL_W_M = 0.9,
-  TOWEL_L_M = 2,
+  TOWEL_L_M = 2.2, // longer than the tallest bather lying on it, with a hem past their feet and their head
   TOWEL_THICK_M = 0.02,
   TOWEL_FROM_FEET_M = 0.95; // its middle, from the feet towards the head (m)
 const LIE_LENGTH_M = 1.8; // a person lying, from the feet to the head, as the slope under them is read (m)

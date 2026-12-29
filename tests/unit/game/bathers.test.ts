@@ -54,7 +54,7 @@ describe("Slättsjöbadet's bathers' spots", () => {
       const k = s.front ? 1 : -1,
         hx = Math.sin(s.h) * k,
         hz = -Math.cos(s.h) * k;
-      for (const along of [0, 1, 2])
+      for (const along of [-0.15, 1, 2.05]) // the towel, 2.2 m from a hem past the feet (render/bather-meshes.ts)
         for (const across of [-0.5, 0.5]) {
           const x = s.x + hx * along - hz * across,
             z = s.z + hz * along + hx * across;
