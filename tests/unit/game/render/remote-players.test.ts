@@ -22,6 +22,7 @@ function friend() {
       groundAt: (_x, z) => -depthAt(z),
       waterLevelAt: (_x, z) => (depthAt(z) > 0 ? 0 : -Infinity),
       makePerson: () => person,
+      calm: { matches: false },
     });
   const at = (z: number, t: number): Snapshot => ({
     t,

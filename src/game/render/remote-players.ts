@@ -14,6 +14,8 @@ export interface RemotePlayersDeps {
   waterLevelAt(x: number, z: number): number;
   /** a person; one with arms is posed as the player is, holding a toy's remote while they steer one (lab rc) */
   makePerson(): Person;
+  /** the reduced-motion query: a friend treading water doesn't bob either */
+  readonly calm: { readonly matches: boolean };
 }
 
 /** Owns the mesh of every remote player. */
@@ -36,7 +38,7 @@ export class RemotePlayers implements RemoteView {
       person = g.makePerson();
       g.scene.add(person);
       this.remotes.set(id, person);
-      if (person.arms) this.poses.set(id, new PlayerPose(person));
+      if (person.arms) this.poses.set(id, new PlayerPose(person, this.g.calm));
       this.swims.set(id, { on: false, k: 0, stroke: 0, t: s.t });
     }
     person.visible = !s.car && !s.hidden;

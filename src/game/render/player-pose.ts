@@ -99,7 +99,7 @@ export class PlayerPose {
   /** `calm` (the reduced-motion query): treading water doesn't bob, and sculls slower */
   constructor(
     m: Person,
-    private readonly calm: { readonly matches: boolean } = { matches: false },
+    private readonly calm: { readonly matches: boolean },
   ) {
     this.m = m;
     this.finger = new THREE.Mesh(
