@@ -42,7 +42,7 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'characters',
     name: 'Play as Conny, EPA-lillebror or Kaparen, picked in the character builder',
-    cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD, and with ?wear=raketen:3,dojorna:1,armbandet:2 their powers as items on the box person, with a Cloak button on a touch screen. Picking one loads the page again",
+    cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD, and with ?wear= the items' effects on the box person. Picking one loads the page again",
   },
   {
     id: 'rc',
@@ -143,13 +143,10 @@ const OLD_CHARACTER_LABS: readonly Playable[] = [Playable.CONNY, Playable.LILLEB
  * stay; any other query string comes back as it was.
  */
 export function characterLabsAsPicker(search: string): string {
-  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
-  const old = OLD_CHARACTER_LABS.find(p => ids.some(id => id.trim().toLowerCase() === p));
+  const ids = labIds(search);
+  const old = OLD_CHARACTER_LABS.find(p => ids.some(id => normalId(id) === p));
   if (!old) return search;
-  const kept = ids.filter(id => !OLD_CHARACTER_LABS.some(p => p === id.trim().toLowerCase()));
-  if (!kept.some(id => id.trim().toLowerCase() === 'characters')) kept.push('characters');
-  const withLab = withParam(search, 'lab', kept.map(encodeURIComponent).join(','));
-  return new URLSearchParams(search).get(CHARACTER_PARAM)?.trim() ? withLab : withParam(withLab, CHARACTER_PARAM, old);
+  return foldLabInto(search, id => OLD_CHARACTER_LABS.some(p => p === id), CHARACTER_PARAM, old);
 }
 
 /**
@@ -158,13 +155,29 @@ export function characterLabsAsPicker(search: string): string {
  * any other query string comes back as it was.
  */
 export function powersLabAsWear(search: string): string {
-  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
-  const isPowers = (id: string) => id.trim().toLowerCase() === 'powers';
-  if (!ids.some(isPowers)) return search;
-  const kept = ids.filter(id => !isPowers(id));
-  if (!kept.some(id => id.trim().toLowerCase() === 'characters')) kept.push('characters');
+  return foldLabInto(search, id => id === 'powers', WEAR_PARAM, DEFAULT_WEAR);
+}
+
+/** The ids in a query string's `lab` parameters, as written. */
+function labIds(search: string): string[] {
+  return new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
+}
+
+/** A lab id as parseLabFlags reads it: trimmed and in lower case. */
+const normalId = (id: string) => id.trim().toLowerCase();
+
+/**
+ * An older lab folded into `?lab=characters`: the ids `isOld` picks (it gets each as normalId reads it) are dropped
+ * from `lab`, `characters` is added once, and `param` gets `fallback` when the query doesn't give it already. The other
+ * ids in `lab` stay, in their place; a query string with none of the old ids comes back as it was.
+ */
+function foldLabInto(search: string, isOld: (id: string) => boolean, param: string, fallback: string): string {
+  const ids = labIds(search);
+  if (!ids.some(id => isOld(normalId(id)))) return search;
+  const kept = ids.filter(id => !isOld(normalId(id)));
+  if (!kept.some(id => normalId(id) === 'characters')) kept.push('characters');
   const withLab = withParam(search, 'lab', kept.map(encodeURIComponent).join(','));
-  return new URLSearchParams(search).get(WEAR_PARAM)?.trim() ? withLab : withParam(withLab, WEAR_PARAM, DEFAULT_WEAR);
+  return new URLSearchParams(search).get(param)?.trim() ? withLab : withParam(withLab, param, fallback);
 }
 
 /** The experiments switched on for this page load. Everything is off by default. */
