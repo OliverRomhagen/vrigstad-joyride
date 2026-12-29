@@ -11,8 +11,6 @@ import { landmarkPoint } from './landmarks';
 import { DIVING_JETTY, DIVING_JETTY_LADDERS } from './slattsjon';
 
 /** The tower's levels, by id: the two you dive from, and the board between them. */
-export const DiveLevelId = { TOP: 'top', MIDDLE: 'middle', LOW: 'low' } as const;
-export type DiveLevelId = (typeof DiveLevelId)[keyof typeof DiveLevelId];
 
 /** A rectangle in the jetty's frame (m) */
 interface Rect {
@@ -29,7 +27,6 @@ interface Rails {
   v1: boolean;
 }
 interface TowerLevel extends Rect {
-  id: DiveLevelId;
   /** its boards' top over the water (m) */
   aboveWaterM: number;
   /** whether you can stand on it: the middle board is drawn only, a metre under the top (a 1.83 m player's head would be through it) */
@@ -53,7 +50,6 @@ export const RAIL_M = 1;
 export const DIVING_TOWER = {
   levels: [
     {
-      id: DiveLevelId.TOP,
       aboveWaterM: 3,
       u0: 4.2,
       u1: 6.7, // 1 m past the head's end (a guess: the photo shows a short overhang, and 1 m keeps an entry clear of the planks)
@@ -64,7 +60,6 @@ export const DIVING_TOWER = {
       railsU: [4.2, 6.2], // the sides' rails end half a metre short of the diving end, as in a photo from the owner
     },
     {
-      id: DiveLevelId.MIDDLE,
       aboveWaterM: 2,
       u0: 4.3,
       u1: 6.6,
@@ -74,7 +69,6 @@ export const DIVING_TOWER = {
       rails: { u0: false, u1: false, v0: false, v1: true },
     },
     {
-      id: DiveLevelId.LOW,
       aboveWaterM: 1.2,
       u0: 3,
       u1: 4.2,
@@ -212,11 +206,6 @@ export class DivingTower {
         rotationY: -DIVING_JETTY.angle,
       };
     });
-  }
-
-  /** The id of the level you can stand on over (x, z), or null. */
-  levelAt(x: number, z: number) {
-    return this.standableAt(x, z)?.id ?? null;
   }
 
   /**

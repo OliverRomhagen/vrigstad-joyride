@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { DECK_RISE_M, Decks } from '#world/decks';
-import { DIVING_TOWER, DiveLevelId, DivingTower } from '#world/diving-tower';
+import { DIVING_TOWER, DivingTower } from '#world/diving-tower';
 import { landmarkPoint } from '#world/landmarks';
 import { divingTowerMesh } from '#world/mesh/diving-tower-mesh';
 import { DIVING_JETTY } from '#world/slattsjon';
@@ -54,8 +54,8 @@ describe('divingTowerMesh', () => {
   });
 
   it('lays the boards you stand on where the tower stands you, within 1 cm', () => {
-    for (const id of [DiveLevelId.TOP, DiveLevelId.LOW]) {
-      const l = DIVING_TOWER.levels.find(k => k.id === id)!;
+    const [top, , low] = DIVING_TOWER.levels;
+    for (const l of [top, low]) {
       for (const [u, v] of [
         [l.u0 + 0.3, (l.v0 + l.v1) / 2],
         [l.u1 - 0.2, l.v0 + 0.4],

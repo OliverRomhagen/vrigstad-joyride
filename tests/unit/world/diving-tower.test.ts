@@ -2,7 +2,7 @@
 // lake whose level is 10 m and whose bed is 1.2 m under it, as the game's shelf is.
 import { describe, expect, it, vi } from 'vitest';
 import { DECK_RISE_M, Decks } from '#world/decks';
-import { DIVING_TOWER, DiveLevelId, DivingTower } from '#world/diving-tower';
+import { DIVING_TOWER, DivingTower } from '#world/diving-tower';
 import { landmarkPoint } from '#world/landmarks';
 import { DIVING_JETTY, DIVING_JETTY_LADDERS } from '#world/slattsjon';
 
@@ -13,10 +13,7 @@ const decks = new Decks([DIVING_JETTY], () => LEVEL);
 const groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? BED;
 const tower = new DivingTower(() => LEVEL, groundAt);
 const at = (u: number, v: number) => landmarkPoint(DIVING_JETTY, u, v);
-const level = (id: DiveLevelId) => DIVING_TOWER.levels.find(l => l.id === id)!;
-const top = level(DiveLevelId.TOP),
-  middle = level(DiveLevelId.MIDDLE),
-  low = level(DiveLevelId.LOW);
+const [top, middle, low] = DIVING_TOWER.levels;
 const head = DIVING_JETTY.planks[3];
 const stem = DIVING_JETTY.planks[1];
 const mid = (l: { u0: number; u1: number; v0: number; v1: number }) => at((l.u0 + l.u1) / 2, (l.v0 + l.v1) / 2);
@@ -63,8 +60,6 @@ describe('DivingTower', () => {
       l = mid(low);
     expect(tower.topAt(t.x, t.z)).toBeCloseTo(LEVEL + top.aboveWaterM, 9);
     expect(tower.topAt(l.x, l.z)).toBeCloseTo(LEVEL + low.aboveWaterM, 9);
-    expect(tower.levelAt(t.x, t.z)).toBe('top');
-    expect(tower.levelAt(l.x, l.z)).toBe('low');
   });
 
   it('has nothing to stand on beside the tower, on the middle board alone, under nothing and on the stem', () => {
@@ -75,7 +70,6 @@ describe('DivingTower', () => {
       at(0, 30), // the stem
     ]) {
       expect(tower.topAt(p.x, p.z)).toBe(-Infinity);
-      expect(tower.levelAt(p.x, p.z)).toBeNull();
     }
     expect(middle.standable).toBe(false);
   });
@@ -201,7 +195,7 @@ describe("DivingTower's ladders", () => {
       const stand = Math.max(tower.topAt(l.x, l.z), groundAt(l.x, l.z));
       expect(stand).toBeCloseTo(feet, 9);
     }
-    expect(tower.levelAt(spot(1).x, spot(1).z)).not.toBeNull();
+    expect(tower.topAt(spot(1).x, spot(1).z)).toBeCloseTo(LEVEL + low.aboveWaterM, 9); // on the low platform
   });
 
   it('gives each bathing ladder of the jetty a foot on the bed and a landing on the planks', () => {
