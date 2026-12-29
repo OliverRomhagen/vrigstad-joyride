@@ -5,7 +5,8 @@ import { StepSound } from '#game/audio/step-sound';
 import type { InputShares } from '#game/audio/voice';
 import { hop, type PlayerState, standAt } from '#game/player';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { SOUND } from '#game/sim/sounds/library';
+import { SOUND, STEP_SOUND } from '#game/sim/sounds/library';
+import { StepGround } from '#game/sim/sounds/steps';
 import { Surface } from '#world/data';
 
 const DT = 1 / 60;
@@ -44,6 +45,7 @@ const you = (
     landedMs: number;
     speed: number;
     phase: number;
+    swimming: boolean;
   }> = {},
 ) => ({
   x: 20,
@@ -211,5 +213,22 @@ describe('StepSound', () => {
     standAt(p, p.x, p.z); // R: back to where you are, a few cm off at most
     steps.update(p, false);
     expect(player.played).toHaveLength(1);
+  });
+
+  it('swims with a soft slosh once a stroke, and no footsteps (#92)', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = true;
+    walkOn(steps, 0, 8, { speed: 1.5, swimming: true }); // four strokes, of 2π each
+    expect(player.played.map(p => p.id)).toEqual(Array(4).fill(STEP_SOUND[StepGround.WATER]));
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.3);
+  });
+
+  it('splashes as you fall into water, softer than a car does', () => {
+    const { player, ground, steps } = stepsOf();
+    ground.wet = true;
+    steps.update(you({ y: 3 }), false);
+    steps.update(you({ y: 0, landedMs: -6 }), false);
+    expect(player.played.map(p => p.id)).toEqual([SOUND.SPLASH]);
+    expect(player.played[0].shares[GAME_INPUT.IMPACT]).toBeCloseTo(0.6);
   });
 });
