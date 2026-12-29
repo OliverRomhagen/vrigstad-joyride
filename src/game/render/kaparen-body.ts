@@ -8,7 +8,7 @@ import { DEFAULT_HAIR, SKIN } from '#game/appearance-colours';
 import { mirroredTaper, turnedTaper, withTaper } from '#game/box-part';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
-import { blob, blobParts, boxGeo, type Person, paintMat } from './models';
+import { addArms, armGeometry, blob, blobParts, boxGeo, type Person, paintMat } from './models';
 import { type BodyBox, BodyPartName, type BodyPlan, LookSlot, type Paint, paintedBoxes, partOf } from './person-body';
 import { INK_CREASE_DEG } from './toon-style';
 
@@ -193,7 +193,7 @@ export function kaparenParts(castsShadow: boolean): KaparenMesh {
     shared = {
       [BodyPartName.BODY]: geometry(BodyPartName.BODY),
       leg: geometry(BodyPartName.LEFT_LEG),
-      arm: geometry(BodyPartName.LEFT_ARM),
+      arm: armGeometry(paintedBoxes([partOf(KAPAREN, BodyPartName.LEFT_ARM)], PAINT)),
     },
     mesh = (name: BodyPartName, geo: THREE.BufferGeometry) => {
       const m = new THREE.Mesh(geo, paintMat);
@@ -207,15 +207,19 @@ export function kaparenParts(castsShadow: boolean): KaparenMesh {
       boxGeo(paintedBoxes([{ name: BodyPartName.BODY, pivot: [0, 0, 0], boxes: RIFLE_ON_BACK }], PAINT)),
       paintMat,
     ),
-    legs = [mesh(BodyPartName.LEFT_LEG, shared.leg), mesh(BodyPartName.RIGHT_LEG, shared.leg)],
-    arms = [mesh(BodyPartName.LEFT_ARM, shared.arm), mesh(BodyPartName.RIGHT_ARM, shared.arm)];
+    legs = [mesh(BodyPartName.LEFT_LEG, shared.leg), mesh(BodyPartName.RIGHT_LEG, shared.leg)];
   backRifle.castShadow = castsShadow;
   body.add(backRifle); // with the body, so it leans as the body does
-  g.add(body, ...legs, ...arms);
+  g.add(body, ...legs);
   g.body = body; // Person's, which the cast above doesn't check
   g.backRifle = backRifle;
   g.legs = legs;
-  g.arms = arms;
+  addArms(
+    g,
+    shared.arm,
+    [partOf(KAPAREN, BodyPartName.LEFT_ARM).pivot, partOf(KAPAREN, BodyPartName.RIGHT_ARM).pivot],
+    castsShadow,
+  );
   g.blob = blob(g, blobParts.personBlobM, blobParts.personBlobM);
   g.userData[INK_FLAG] = true; // inked in the toon style, as personParts' people are
   return g;

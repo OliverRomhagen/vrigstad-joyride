@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
 import { TaperTo } from '#game/box-part';
-import { BOX_PERSON, BodyPartName, LookSlot, type Paint, paintedBoxes, partOf } from '#game/render/person-body';
+import {
+  atElbow,
+  BOX_PERSON,
+  BodyPartName,
+  ELBOW_M,
+  LookSlot,
+  type Paint,
+  paintedBoxes,
+  partOf,
+} from '#game/render/person-body';
 
 const paint: Paint = {
   [LookSlot.SHIRT]: '#b5463a',
@@ -51,5 +60,30 @@ describe('the box person', () => {
 
   it('says so when a plan has no part of that name', () => {
     expect(() => partOf([], BodyPartName.BODY)).toThrow('a body plan with no body');
+  });
+});
+
+describe('an arm cut at the elbow', () => {
+  it('cuts a box across it in two: the upper arm to the elbow, the forearm from it', () => {
+    const { upper, forearm } = atElbow([[0.14, 0.6, 0.16, 0, -0.3, 0, '#fff']]);
+    expect(upper).toEqual([[0.14, ELBOW_M, 0.16, 0, -ELBOW_M / 2, 0, '#fff']]);
+    expect(forearm).toHaveLength(1);
+    const [, sy, , , y] = forearm[0]!;
+    expect(sy).toBeCloseTo(0.6 - ELBOW_M);
+    expect(y).toBeCloseTo(-(0.6 - ELBOW_M) / 2); // from the elbow
+  });
+
+  it('keeps a box on one side whole, and a tapered one whole on the side of its middle', () => {
+    const taper = { to: TaperTo.DOWN, tip: [0.5, 0.5] as const },
+      { upper, forearm } = atElbow([
+        [0.1, 0.1, 0.1, 0, -0.1, 0, '#fff'],
+        [0.1, 0.1, 0.1, 0, -0.55, 0, '#000'],
+        [0.1, 0.3, 0.1, 0, -0.4, 0, '#f00', taper],
+      ]);
+    expect(upper).toEqual([[0.1, 0.1, 0.1, 0, -0.1, 0, '#fff']]);
+    expect(forearm.map(b => [b[4], b[6], b[7]])).toEqual([
+      [expect.closeTo(-0.55 + ELBOW_M), '#000', undefined],
+      [expect.closeTo(-0.4 + ELBOW_M), '#f00', taper],
+    ]);
   });
 });
