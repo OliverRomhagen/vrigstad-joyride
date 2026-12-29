@@ -30,13 +30,18 @@ const LAYER_ICONS = {
 const layers = Object.values(MinimapLayer);
 const LIST_ID = 'minimap-layers-list';
 
-// tells the store where the list and its button are, for presses outside and focus back, and keeps a mouse press inside
-// from taking focus (keepFocus, below)
+// tells the store where the list and its button are, for presses outside and focus back, and keeps a press inside from
+// taking focus (keepFocus and flipByLabel, below). Listeners here rather than on the <label>, which as a click target would
+// need a role and a key handler of its own
 function attachView(root: HTMLElement) {
   const button = root.querySelector<HTMLElement>('button');
   if (button) menu.attach({ root, button });
   root.addEventListener('mousedown', keepFocus);
-  return () => root.removeEventListener('mousedown', keepFocus);
+  root.addEventListener('click', flipByLabel);
+  return () => {
+    root.removeEventListener('mousedown', keepFocus);
+    root.removeEventListener('click', flipByLabel);
+  };
 }
 
 // opened from the keyboard, the first switch takes focus, so the keyboard starts inside the list; opened by a click or
@@ -45,11 +50,20 @@ function focusFirst(el: HTMLElement) {
   if (menu.focusList) el.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
 }
 
-// a click or a tap on the button, a switch or a label takes no focus (most browsers but Safari and Firefox on a Mac give
-// it one), so Space and Enter after it go on braking and acting rather than pressing what was clicked; the click itself
-// still flips the switch, and Tab still moves focus in
+// a click or a tap on the button or a switch takes no focus (most browsers but Safari and Firefox on a Mac give it one),
+// so Space and Enter after it go on braking and acting rather than pressing what was clicked; the click itself still
+// flips the switch, and Tab still moves focus in
 function keepFocus(e: MouseEvent) {
   e.preventDefault();
+}
+
+// a label's click focuses its switch as part of its default action, whatever the pointer, which keepFocus can't stop:
+// cancel it and click the switch from code instead, which flips it without moving focus
+function flipByLabel(e: MouseEvent) {
+  const label = e.target instanceof Element ? e.target.closest('label') : null;
+  if (!label?.control) return;
+  e.preventDefault();
+  label.control.click();
 }
 </script>
 
