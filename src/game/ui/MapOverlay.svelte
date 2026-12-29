@@ -97,10 +97,10 @@ function draw() {
     const x = sx(p.x),
       y = sy(p.z);
     ctx.beginPath();
-    if (p.kind === 'safe') {
+    if (p.kind === MapPlaceKind.SAFE) {
       ctx.rect(x - 7, y - 7, 14, 14);
       ctx.fillStyle = '#4fd27a';
-    } else if (p.kind === 'skrot') {
+    } else if (p.kind === MapPlaceKind.SKROT) {
       ctx.rect(x - 7, y - 7, 14, 14);
       ctx.fillStyle = '#d2692f';
     } else if (p.kind === MapPlaceKind.NAME_ONLY) {
