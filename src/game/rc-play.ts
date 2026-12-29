@@ -74,10 +74,14 @@ const SV = 'sv';
 const STOCK_ID = 'standard';
 /** The setup's fields, by id: the order is `rc play`'s words. */
 const RcField = { TOY: 'toy', BUILD: 'build', ACTIVITY: 'activity' } as const;
-/** `rc setup` opens the screen, `rc play` starts what it picks, `rc off` leaves a challenge, the remote put down */
+/**
+ * `rc setup` opens the screen, `rc play` starts what it picks, `rc off` leaves a challenge, the remote put down, and
+ * `rc back` gives the toys back to Lillebror, who laps Torget with the car again
+ */
 const RC_SETUP = 'setup';
 const RC_PLAY = 'play';
 const RC_OFF = 'off';
+const RC_BACK = 'back';
 const RC_REFUSAL = {
   NOT_STARTED: 'not-started',
   IN_CAR: 'in-car',
@@ -96,7 +100,7 @@ const secs = (s: number) => `${s.toFixed(1)} s`;
 
 export interface RcPlayDeps {
   commands: Commands;
-  rc: Pick<RcLab, 'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown'>;
+  rc: Pick<RcLab, 'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown' | 'giveBack'>;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
   game: { readonly started: boolean; readonly inCar: boolean };
@@ -118,19 +122,24 @@ export class RcPlay {
 
   constructor(private readonly g: RcPlayDeps) {
     g.commands.register('rc', {
-      usage: `${RC_SETUP} | ${RC_PLAY} <toy> <build> <activity> | ${RC_OFF}`,
+      usage: `${RC_SETUP} | ${RC_PLAY} <toy> <build> <activity> | ${RC_OFF} | ${RC_BACK}`,
       help: "the RC toys' setup screen, or a toy with a build to roam or race with",
       details:
         `rc setup opens the screen Lillebror shows: a toy, its build and what to do with it. Its Start runs rc play ` +
         `<toy> <build> <activity>: the toy (${TOYS.map(t => t.kind).join(', ')}), the build (${STOCK_ID}, a ` +
         `ready-made one, or one of yours, own-1 and on) and ${RcActivity.FREE} or the toy's challenge ` +
         `(${TOYS.map(t => CHALLENGE_OF[t.kind].id).join(', ')}). It stands you behind the toy with its remote. ` +
-        'rc off puts the remote down and leaves the challenge.',
+        'rc off puts the remote down and leaves the challenge. rc back gives the toys back to Lillebror.',
       examples: ['rc setup', `rc play car ${STOCK_ID} ${TORGET_TRIAL.id}`, 'rc play plane glider free', 'rc off'],
       access: 'player',
       complete: (i, before) => this.complete(i, before),
       run: words => {
         const word = words[0]?.toLowerCase();
+        if (word === RC_BACK) {
+          this.forget();
+          this.g.rc.giveBack();
+          return 'The RC toys are back with Lillebror.';
+        }
         if (word === RC_OFF) {
           // a challenge set up for a remote not taken yet (go ringbanan) is left too
           if (!this.g.rc.steering) {
@@ -318,7 +327,7 @@ export class RcPlay {
   }
 
   private complete(i: number, before: readonly string[]): readonly string[] {
-    if (i === 0) return [RC_SETUP, RC_PLAY, RC_OFF];
+    if (i === 0) return [RC_SETUP, RC_PLAY, RC_OFF, RC_BACK];
     if (before[0] !== RC_PLAY) return [];
     if (i === 1) return TOYS.map(t => t.kind);
     const toy = TOYS.find(t => t.kind === before[1]);

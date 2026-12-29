@@ -63,6 +63,7 @@ function setup(storage = memory()) {
     stand,
     stand.h,
   );
+  lab.lend(); // lent, as Lillebror's screen does
   const picks = { count: 0 },
     heard: RunEvent[] = [],
     run = new RingRun(

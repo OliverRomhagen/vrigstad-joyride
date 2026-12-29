@@ -232,7 +232,7 @@ describe('a lab gateway', () => {
     gateways.press(); // leave: its own lines, then back beside Lillebror
     gateways.press(); // and in again, with no notice
     expect(menus).toHaveLength(1);
-    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'go rc', 'rc setup']);
+    expect(ran).toEqual(['go rc', 'rc setup', 'rc back', 'go rc', 'rc setup']);
   });
 
   it("tidies its mode's things away when another gateway's mode starts", () => {
@@ -244,7 +244,7 @@ describe('a lab gateway', () => {
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
-    expect(ran).toEqual(['go rc', 'rc setup', 'go rc', 'macro hagabanan']); // the toys handed back, then the motocross
+    expect(ran).toEqual(['go rc', 'rc setup', 'rc back', 'macro hagabanan']); // the toys handed back, then the motocross
     expect(gateways.on).toBe('hagabanan');
   });
 

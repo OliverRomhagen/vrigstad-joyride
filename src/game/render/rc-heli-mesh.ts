@@ -26,6 +26,11 @@ export class RcHeliMesh implements ToyHeliMesh {
   private readonly parts: ToyParts;
   private readonly scene: THREE.Scene;
 
+  /** Whether it is drawn: not while it waits at home with Lillebror, before you borrow the toys. */
+  set shown(isShown: boolean) {
+    this.root.visible = isShown;
+  }
+
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     this.parts = new ToyParts(this.root);
