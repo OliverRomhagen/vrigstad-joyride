@@ -219,7 +219,7 @@ export class CarBeams {
           for (let dir = -1; dir <= 1; dir += 2)
             for (let sgn = -1; sgn <= (lampSide ? 1 : -1); sgn += 2) {
               // along the car's way at that end, turned out from its middle
-              const turned = h + sgn * dir * HAZARD_OUT_RAD;
+              const turned = h + (lampSide ? sgn * dir * HAZARD_OUT_RAD : 0); // a lamp in the middle points straight
               this.pools.place(
                 r++,
                 this.groundAt,
