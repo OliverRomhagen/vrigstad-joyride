@@ -11,8 +11,10 @@ import {
 } from '#game/sim/mode-setup';
 import { TORGET_RINGS } from '#game/sim/ring-course';
 import { ToyKind } from '#game/sim/toy-kinds';
-import { DEFAULT_BUILDS, type ToyBuild, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import { DEFAULT_BUILDS, type ToyBuild, ToyMotion, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import { specFor } from '#game/sim/vehicle-spec';
 import type { OwnBuild } from '#game/toy-builds-store';
+import { toyStatRows } from '#game/toy-workshop';
 
 // the toys as rc play uses them, recording what it asks; one build of yours, a glider
 function setUp(started = true) {
@@ -21,7 +23,13 @@ function setUp(started = true) {
     stood: number[][] = [],
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
     own: OwnBuild[] = [{ id: 'own-1', name: 'Mitt bygge 1', build: VARIANT_BUILDS.GLIDER.build }];
+  const carBase = specFor('rc');
+  let baseReads = 0;
   const rc = {
+    get carBase() {
+      baseReads++;
+      return carBase;
+    },
     steering: null as ToyKind | null,
     building: null as ToyKind | null,
     readyAt: (kind: ToyKind) => {
@@ -61,7 +69,7 @@ function setUp(started = true) {
       },
     });
   const run = (line: string) => commands.execute(line, 'panel');
-  return { play, rc, did, applied, stood, opened, run };
+  return { play, rc, did, applied, stood, opened, run, carBase, baseReads: () => baseReads };
 }
 
 describe('the RC toys: rc play', () => {
@@ -185,6 +193,16 @@ describe('the RC toys: rc play', () => {
     expect(t.run('rc back')).toMatchObject({ ok: true });
     expect(t.did.at(-1)).toBe('give back');
     expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it("puts the car's rows on the parked car's own spec, as the build mode does", () => {
+    const t = setUp(),
+      setup = t.play.setup(),
+      car = setup.preview!({ toy: ToyKind.CAR, build: 'standard', activity: 'free' }).card!;
+    expect(t.baseReads()).toBe(1); // the lab's carBase, not a spec of its own
+    expect(car.rows).toEqual(toyStatRows(ToyMotion.ROLLS, t.carBase, DEFAULT_BUILDS.RC_CAR, DEFAULT_BUILDS.RC_CAR));
+    setup.preview!({ toy: ToyKind.PLANE, build: 'standard', activity: 'free' });
+    expect(t.baseReads()).toBe(1); // a flying toy's rows have no car spec under them
   });
 
   it('lists your builds with the ready-made ones of the toy they fit', () => {

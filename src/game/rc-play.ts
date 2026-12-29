@@ -25,7 +25,6 @@ import {
 import { TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
 import { ToyKind } from './sim/toy-kinds';
 import { buildToy, DEFAULT_BUILDS, type NamedBuild, type ToyBuild, ToyMotion, VARIANT_BUILDS } from './sim/toy-parts';
-import { specFor } from './sim/vehicle-spec';
 import type { OwnBuild, ToyBuildsStore } from './toy-builds-store';
 import { toyStatRows } from './toy-workshop';
 
@@ -100,7 +99,7 @@ const secs = (s: number) => `${s.toFixed(1)} s`;
 
 export interface RcPlayDeps {
   commands: Commands;
-  rc: Pick<RcLab, 'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown' | 'giveBack'>;
+  rc: Pick<RcLab, 'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown' | 'giveBack' | 'carBase'>;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
   game: { readonly started: boolean; readonly inCar: boolean };
@@ -196,27 +195,29 @@ export class RcPlay {
   /** The setup for the screen as it is now: your builds as they are kept, and your best times. */
   setup(): ModeSetup {
     const own = this.g.builds.list();
-    const setup: ModeSetup = {
+    const toyField: ChoiceField = {
+        id: RcField.TOY,
+        kind: SetupFieldKind.CHOICE,
+        label: 'Toy',
+        emphasis: SetupEmphasis.HERO, // first and large: the builds and the challenge shown follow it
+        options: TOYS.map(t => ({ id: t.kind, label: t.label, lang: SV })),
+      },
+      buildField: ChoiceField = {
+        id: RcField.BUILD,
+        kind: SetupFieldKind.CHOICE,
+        label: 'Build',
+        options: this.buildOptions(own),
+      };
+    return {
       title: 'Lillebrors radiobilar',
       command: `rc ${RC_PLAY}`,
       start: 'Start',
       leave: 'Not now',
       compactLabel: 'Build and what to do',
-      preview: values => ({ card: this.card(setup, values) }),
+      preview: values => ({ card: this.card(toyField, buildField, values) }),
       fields: [
-        {
-          id: RcField.TOY,
-          kind: SetupFieldKind.CHOICE,
-          label: 'Toy',
-          emphasis: SetupEmphasis.HERO, // first and large: the builds and the challenge shown follow it
-          options: TOYS.map(t => ({ id: t.kind, label: t.label, lang: SV })),
-        },
-        {
-          id: RcField.BUILD,
-          kind: SetupFieldKind.CHOICE,
-          label: 'Build',
-          options: this.buildOptions(own),
-        },
+        toyField,
+        buildField,
         {
           id: RcField.ACTIVITY,
           kind: SetupFieldKind.CHOICE,
@@ -228,14 +229,13 @@ export class RcPlay {
         },
       ],
     };
-    return setup;
   }
 
-  // the card under the toys for the picks now: the toy with its build, its rows against the toy's own build
-  private card(setup: ModeSetup, values: SetupValues): SetupCard {
-    const field = (id: string) => setup.fields.find(f => f.id === id) as ChoiceField,
-      toy = TOYS.find(t => t.kind === choiceOf(field(RcField.TOY), values)) ?? TOYS[0]!,
-      buildId = choiceOf(field(RcField.BUILD), values) ?? STOCK_ID,
+  // the card under the toys for the picks now: the toy with its build, its rows against the toy's own build, the car's
+  // put on the parked car's own spec, as the build mode's are
+  private card(toyField: ChoiceField, buildField: ChoiceField, values: SetupValues): SetupCard {
+    const toy = TOYS.find(t => t.kind === choiceOf(toyField, values)) ?? TOYS[0]!,
+      buildId = choiceOf(buildField, values) ?? STOCK_ID,
       build = this.buildFor(toy.kind, buildId) ?? toy.stock,
       own = build === toy.stock || buildId === STOCK_ID,
       numbers = buildToy(build).numbers,
@@ -245,7 +245,7 @@ export class RcPlay {
         ...(guns ? [`${guns} ${guns === 1 ? 'gun' : 'guns'}`] : []),
         ...(numbers?.launchers.length ? ['Missiles'] : []),
       ],
-      base = toy.motion === ToyMotion.ROLLS ? specFor('rc') : null;
+      base = toy.motion === ToyMotion.ROLLS ? this.g.rc.carBase : null;
     return {
       label: toy.label,
       lang: SV,
