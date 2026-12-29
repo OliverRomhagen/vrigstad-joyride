@@ -2,10 +2,12 @@
 // tuned in the sound studio's prototype (docs/plans/audio-studio/) and pasted here. Plain data.
 import { MAX_STARS } from '#game/police';
 import { type CarParts, PART_SLOTS } from '#game/sim/car-part-types';
+import { EXHAUSTS } from '#game/sim/parts/exhaust';
 import type { CarType } from '#game/sim/vehicle-spec';
 import { forest, lake, wind } from './ambience';
 import { carDoorOpen, carDoorShut, engineOff, engineStart } from './car-doors';
 import { type EngineVoice, engine } from './engine';
+import { EXHAUST_ORDER, EXHAUST_TONE, type ExhaustId, exhaustVoice } from './exhaust';
 import { CUCARACHA_S, cowHorn, cucarachaHorn, HORN_PARTS, HORNS, horn } from './horns';
 import { IMPACT, IMPACTS, type ImpactMember } from './impacts';
 import { accordion, comp, dunkBass, kick, oompah, reed } from './instruments';
@@ -16,7 +18,7 @@ import { BUS, definePatch, type Mix, OUT, type Patch, PRIORITY } from './patch';
 import { radioSquelch, siren } from './siren';
 import { STEPS, StepGround, stepLand } from './steps';
 import { toyWhoosh } from './toys';
-import { turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
+import { exhaustPop, turboKickBlue, turboKickOrange, turboLevelUpBlue, turboLevelUpOrange } from './turbo';
 import { tyres } from './tyres';
 import { WEAPON_SOUND, weaponSounds } from './weapons';
 import { flatTyre, wade } from './wheels';
@@ -159,6 +161,21 @@ const TRAKTOR: EngineVoice = {
 // the motocross bike, a 250 cc two-stroke: buzzy, revving high (#299). Its first guess, as it came in, not yet heard
 // against its real engine as the cars above were
 const CROSSER: EngineVoice = { idleHz: 34, topHz: 220, roughness: 0.3, brightHz: 1900 };
+// the cargo moped's 50 cc Sachs, a two-stroke single: a slow putt at idle, uneven, and a thin rasp through its short
+// pipe. One cylinder, so no cylinder differs from another. A first guess, not yet heard against a real one
+const FLAKMOPED: EngineVoice = {
+  pipeS: 0.0045,
+  blockHz: 420,
+  raspHz: 1300,
+  idleHz: 24,
+  topHz: 100,
+  roughness: 0.3,
+  brightHz: 1700,
+  boom: 0.6,
+  pistons: 0,
+  sharpness: 16,
+  rasp: 0.5,
+};
 // a radio-controlled toy's electric motor (#703, lab rc): a smooth whine an octave and more above any engine, with no
 // exhaust to boom and no pistons to beat, and the gears' faint high chatter under load (the clatter) and a breath of
 // rasp from the brushes (#2004). Not a beep: no pure tone, the bangs' harmonics sweep through the bands as it revs.
@@ -381,6 +398,7 @@ export const SOUND = {
   ENGINE_IMPALA: 'engine-impala',
   ENGINE_MICRA: 'engine-micra',
   ENGINE_CROSSER: 'engine-crosser',
+  ENGINE_FLAKMOPED: 'engine-flakmoped',
   /** the RC car's electric motor (lab rc) */
   ENGINE_RC: 'engine-rc',
   /** the RC plane's propeller, and the air it rushes through (toys.ts) */
@@ -398,6 +416,7 @@ export const SOUND = {
   OTHER_ENGINE_XC70: 'other-engine-xc70',
   OTHER_ENGINE_IMPALA: 'other-engine-impala',
   OTHER_ENGINE_MICRA: 'other-engine-micra',
+  OTHER_ENGINE_FLAKMOPED: 'other-engine-flakmoped',
   /** the squeal of the tyres of the car you drive */
   TYRES: 'tyres',
   /** the squeal of another car's tyres */
@@ -449,6 +468,9 @@ export const SOUND = {
   TURBO_LEVEL_UP_BLUE: 'turbo-level-up-blue',
   /** reaching the orange: twice, deeper */
   TURBO_LEVEL_UP_ORANGE: 'turbo-level-up-orange',
+  /** a straight pipe popping as the foot comes off at high revs (exhaust.ts), yours and another car's */
+  EXHAUST_POP: 'exhaust-pop',
+  OTHER_EXHAUST_POP: 'other-exhaust-pop',
   /** a burst tyre thumping once a turn */
   FLAT_TYRE: 'flat-tyre',
   /** a car driving through water */
@@ -492,8 +514,45 @@ export const SOUND = {
   KIOSK_KNOCK: 'kiosk-knock',
   KIOSK_HATCH_UP: 'kiosk-hatch-up',
 } as const;
+/**
+ * The engines that take an exhaust at Skroten (sim/parts/exhaust.ts), by their sound: each plays a step of itself for
+ * each exhaust (exhaust.ts), as `<engine>-<exhaust>` and `other-<engine>-<exhaust>`. The others have none to fit.
+ */
+const EXHAUST_ENGINES = {
+  [SOUND.ENGINE_VOLVO]: VOLVO,
+  [SOUND.ENGINE_SAAB]: SAAB,
+  [SOUND.ENGINE_XC70]: XC70,
+  [SOUND.ENGINE_IMPALA]: IMPALA,
+  [SOUND.ENGINE_MICRA]: MICRA,
+  [SOUND.ENGINE_EPA]: EPA,
+} as const;
+type ExhaustEngine = keyof typeof EXHAUST_ENGINES;
+type ExhaustSoundId = `${ExhaustEngine}-${ExhaustId}` | `other-${ExhaustEngine}-${ExhaustId}`;
+
 /** A sound's id, as people type it. */
-export type SoundId = (typeof SOUND)[keyof typeof SOUND];
+export type SoundId = (typeof SOUND)[keyof typeof SOUND] | ExhaustSoundId;
+
+/** An engine's patch lifted by its exhaust's level. */
+const lifted = (patch: Patch, id: ExhaustId): Patch => ({
+  ...patch,
+  mix: { ...patch.mix, gainDb: patch.mix.gainDb + EXHAUST_TONE[id].liftDb },
+});
+
+/** the id of an engine's step for an exhaust, yours or another car's */
+const exhaustSoundId = (engineId: ExhaustEngine, exhaust: ExhaustId, other: boolean): ExhaustSoundId =>
+  other ? `other-${engineId}-${exhaust}` : `${engineId}-${exhaust}`;
+
+// Every engine that takes an exhaust, through each: built once as the library loads, as every patch is
+function exhaustSounds(): Record<ExhaustSoundId, Patch> {
+  const out = {} as Record<ExhaustSoundId, Patch>;
+  for (const [engineId, voice] of Object.entries(EXHAUST_ENGINES) as [ExhaustEngine, EngineVoice][])
+    for (const exhaust of EXHAUST_ORDER) {
+      const v = exhaustVoice(voice, exhaust);
+      out[exhaustSoundId(engineId, exhaust, false)] = lifted(engine(v), exhaust);
+      out[exhaustSoundId(engineId, exhaust, true)] = lifted(fromAnotherCar(engine({ ...v, passing: true })), exhaust);
+    }
+  return out;
+}
 
 export const SOUNDS = {
   // a menu button
@@ -519,6 +578,7 @@ export const SOUNDS = {
   [SOUND.ENGINE_EPA]: engine(EPA),
   [SOUND.ENGINE_TRAKTOR]: engine(TRAKTOR),
   [SOUND.ENGINE_CROSSER]: engine(CROSSER),
+  [SOUND.ENGINE_FLAKMOPED]: engine(FLAKMOPED),
   // the RC toys (lab rc), heard from the camera that follows them, as your own car is: quiet, and gone soon past that
   [SOUND.ENGINE_RC]: toy(engine(RC), { gainDb: -24, referenceM: 2, maxM: 50 }),
   [SOUND.PROP_RC]: toy(engine(PROP_RC), { gainDb: -21, referenceM: 3, maxM: 120 }),
@@ -533,6 +593,7 @@ export const SOUNDS = {
   [SOUND.OTHER_ENGINE_IMPALA]: fromAnotherCar(engine({ ...IMPALA, passing: true })),
   [SOUND.OTHER_ENGINE_MICRA]: fromAnotherCar(engine({ ...MICRA, passing: true })),
   [SOUND.OTHER_ENGINE_EPA]: fromAnotherCar(engine({ ...EPA, passing: true })),
+  [SOUND.OTHER_ENGINE_FLAKMOPED]: fromAnotherCar(engine({ ...FLAKMOPED, passing: true })),
   [SOUND.OTHER_ENGINE_TRAKTOR]: fromAnotherCar(engine({ ...TRAKTOR, passing: true })),
   // rubber sliding on the road: a drift, a hard stop, a burnout (tyres.ts)
   [SOUND.TYRES]: tyres,
@@ -575,6 +636,14 @@ export const SOUNDS = {
   [SOUND.TURBO_KICK_ORANGE]: turboKickOrange,
   [SOUND.TURBO_LEVEL_UP_BLUE]: turboLevelUpBlue,
   [SOUND.TURBO_LEVEL_UP_ORANGE]: turboLevelUpOrange,
+  // the straight pipe's pop: under the engine's own sounds, a garnish on a lift-off, not a reward. Each car's
+  // LIFT_OFF.REST_S (exhaust.ts) is the one rule that spaces its pops, so no cooldown here: a cooldown is kept per
+  // sound, and every passing car shares one, so the backfire's own would drop a second car's pop
+  [SOUND.EXHAUST_POP]: { ...exhaustPop, mix: { ...exhaustPop.mix, priority: PRIORITY.OWN_ACTION, cooldownS: 0 } },
+  [SOUND.OTHER_EXHAUST_POP]: {
+    ...fromAnotherCar(exhaustPop),
+    mix: { ...fromAnotherCar(exhaustPop).mix, gainDb: exhaustPop.mix.gainDb - 3, cooldownS: 0 },
+  },
   [SOUND.FLAT_TYRE]: flatTyre,
   [SOUND.WADE]: wade,
   // the places around you, each as loud as how much of it there is (ambience.ts)
@@ -597,6 +666,8 @@ export const SOUNDS = {
   [SOUND.INSTRUMENT_DUNK_BASS]: dunkBass,
   // the weapons', a family each for pops, throws, the minigun, splats and hit marks (weapons.ts)
   ...weaponSounds(),
+  // each engine through each exhaust, yours and another car's (exhaust.ts)
+  ...exhaustSounds(),
   // the kiosk's roller shutter, at its hatch (kiosk-shutter.ts)
   [SOUND.KIOSK_SHUTTER_DOWN]: kioskShutterDown,
   [SOUND.KIOSK_SHUTTER_UP]: kioskShutterUp,
@@ -637,6 +708,7 @@ export const ENGINE_BY_CAR: Readonly<Record<CarType, SoundId>> = {
   traktor: SOUND.ENGINE_TRAKTOR,
   polis: SOUND.ENGINE_POLIS,
   crosser: SOUND.ENGINE_CROSSER,
+  flakmoped: SOUND.ENGINE_FLAKMOPED,
   rc: SOUND.ENGINE_RC,
 };
 
@@ -651,12 +723,54 @@ export const ENGINE_BY_MODEL: Readonly<Record<string, SoundId>> = {
   'duett-epa': SOUND.ENGINE_EPA,
   jd6820: SOUND.ENGINE_TRAKTOR,
   'husqvarna-250cr': SOUND.ENGINE_CROSSER,
+  'mcb-1189': SOUND.ENGINE_FLAKMOPED,
 };
 
-/** The engine a car plays: its model's, or its type's when it has no model. */
-export const engineSoundFor = (car: { type: CarType; model: string | null }): SoundId =>
+/** What the engine is read from: the car's model, its type, and the exhaust in its parts. */
+type EngineOf = { type: CarType; model: string | null; parts?: CarParts };
+
+// its model's, or its type's when it has no model
+const stockEngineFor = (car: EngineOf): SoundId =>
   (car.model !== null && Object.hasOwn(ENGINE_BY_MODEL, car.model) ? ENGINE_BY_MODEL[car.model] : undefined) ??
   ENGINE_BY_CAR[car.type];
+
+/** Each engine's steps for each exhaust: yours and another car's, looked up every frame, so made once here. */
+const EXHAUST_STEPS: Readonly<Partial<Record<SoundId, Readonly<Record<string, { own: SoundId; other: SoundId }>>>>> =
+  Object.fromEntries(
+    (Object.keys(EXHAUST_ENGINES) as ExhaustEngine[]).map(engineId => [
+      engineId,
+      Object.fromEntries(
+        EXHAUST_ORDER.map(e => [
+          e,
+          { own: exhaustSoundId(engineId, e, false), other: exhaustSoundId(engineId, e, true) },
+        ]),
+      ),
+    ]),
+  );
+
+// the step a car's exhaust plays of its engine, if its engine takes that exhaust
+const exhaustStep = (car: EngineOf, stock: SoundId) => {
+  const exhaust = car.parts?.exhaust;
+  const steps = EXHAUST_STEPS[stock];
+  return exhaust !== undefined && steps && Object.hasOwn(steps, exhaust) ? steps[exhaust] : undefined;
+};
+
+/**
+ * The engine a car plays: its model's, or its type's when it has no model, through the exhaust it wears, when its
+ * engine takes one. Makes nothing: it is asked every frame.
+ */
+export const engineSoundFor = (car: EngineOf): SoundId => {
+  const stock = stockEngineFor(car);
+  return exhaustStep(car, stock)?.own ?? stock;
+};
+
+/** The engines that pop on a lift-off, yours and another car's: those through a straight pipe. */
+export const POPS_ON_LIFT_OFF: ReadonlySet<SoundId> = new Set(
+  (Object.keys(EXHAUST_ENGINES) as ExhaustEngine[]).flatMap(engineId => [
+    exhaustSoundId(engineId, EXHAUSTS.KANON, false),
+    exhaustSoundId(engineId, EXHAUSTS.KANON, true),
+  ]),
+);
 
 /** Each car type's horn: the motocross and a radio-controlled toy have none. */
 const HORN_BY_CAR: Readonly<Record<CarType, SoundId | null>> = {
@@ -666,6 +780,7 @@ const HORN_BY_CAR: Readonly<Record<CarType, SoundId | null>> = {
   traktor: SOUND.HORN_TRAKTOR,
   polis: SOUND.HORN_XC70,
   crosser: null,
+  flakmoped: null,
   rc: null,
 };
 
@@ -716,9 +831,12 @@ const OTHER_ENGINE: Readonly<Partial<Record<SoundId, SoundId>>> = {
   [SOUND.ENGINE_IMPALA]: SOUND.OTHER_ENGINE_IMPALA,
   [SOUND.ENGINE_MICRA]: SOUND.OTHER_ENGINE_MICRA,
   [SOUND.ENGINE_EPA]: SOUND.OTHER_ENGINE_EPA,
+  [SOUND.ENGINE_FLAKMOPED]: SOUND.OTHER_ENGINE_FLAKMOPED,
   [SOUND.ENGINE_TRAKTOR]: SOUND.OTHER_ENGINE_TRAKTOR,
 };
 
-/** The engine a car that passes you plays: its model's, as another car's (#1181). */
-export const otherEngineSoundFor = (car: { type: CarType; model: string | null }): SoundId =>
-  OTHER_ENGINE[engineSoundFor(car)] ?? SOUND.OTHER_ENGINE_VOLVO;
+/** The engine a car that passes you plays: its model's, as another car's (#1181), through its exhaust. */
+export const otherEngineSoundFor = (car: EngineOf): SoundId => {
+  const stock = stockEngineFor(car);
+  return exhaustStep(car, stock)?.other ?? OTHER_ENGINE[stock] ?? SOUND.OTHER_ENGINE_VOLVO;
+};

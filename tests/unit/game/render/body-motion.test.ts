@@ -100,6 +100,24 @@ describe('BodyMotion', () => {
     motion.update(car, dt);
     expect(node.position.y).toBeGreaterThan(0.1);
   });
+  it('buzzes a buzzing body over rough ground, and not where its hop would be hidden', () => {
+    let hidden = false;
+    const { car, node } = setup(),
+      motion = new BodyMotion(
+        () => 0,
+        () => hidden,
+      );
+    motion.add(car, VEHICLE_SPECS.volvo.suspension, node);
+    motion.setBuzz(car, 0.02);
+    car.v = 8;
+    motion.update(car, dt);
+    motion.update(car, dt);
+    const buzzing = node.position.y;
+    hidden = true;
+    motion.update(car, dt);
+    expect(buzzing).not.toBeCloseTo(0, 4);
+    expect(node.position.y).toBeCloseTo(0, 6);
+  });
   it('draws no sway on a car that sways with a physics body, as the Rapier car does, but still its hop', () => {
     const { car, node } = setup(),
       motion = new BodyMotion(

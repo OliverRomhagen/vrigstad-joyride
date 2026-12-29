@@ -111,6 +111,16 @@ made round ones, its normal and metallic-roughness maps dropped and its
 colour texture reduced to 1024 px JPEG, then meshopt-compressed (gltfpack 1.3.0).
 No endorsement by Deere & Company is implied.
 
+Cargo moped model (media/vehicles/mcb-1189.glb)
+-----------------------------------------------
+MCB 1189 veteran cargo moped: Copyright (c) 2026 Axel Tidehorn, made as the
+procedural model of the game "Somewhere" (github.com/AxelTidehorn/open-walking-sim,
+commit cffd711) and licensed under CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/
+Attribution: "Vehicle models by Axel Tidehorn, CC BY 4.0". Changed for the game:
+turned to face -Z, nodes renamed, tangents dropped, meshopt-compressed
+(tools/vehicles/mcb_1189.py). No endorsement by the MCB or Sachs marks is implied.
+
 The original vehicle generator scripts by Axel Tidehorn in the source revisions
 listed in docs/vehicle-fleet.md
 (experiments/volvo240, experiments/saab900, experiments/xc70p2 and original

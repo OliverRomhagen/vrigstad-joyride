@@ -64,6 +64,7 @@ const car = (
   return {
     type,
     model: null,
+    parts: {},
     vh: 0,
     mode: MODE.AI,
     brk: false,

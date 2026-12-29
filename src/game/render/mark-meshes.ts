@@ -42,7 +42,8 @@ const DIM_LIT = 0.3;
 
 /** What the marks read from the rest of the game. */
 export interface MarkMeshesDeps {
-  scene: Pick<THREE.Object3D, 'add'>;
+  scene: Pick<THREE.Object3D, 'add' | 'remove'>;
+  /** the marks there from the start; `add` and `remove` bring others and take them away */
   marks: readonly Mark[];
   groundAt(x: number, z: number): number; // what is walked on, roads included, which the rings lie on
   /** how far a floor stands above the ground at (x, z), such as the range pavilion's boards (m): a ring whose middle is on one lies on it where it reaches */
@@ -80,34 +81,53 @@ export class MarkMeshes {
   private readonly g: MarkMeshesDeps;
   private t = 0;
 
+  private readonly icons: ReturnType<typeof iconGeometries>;
+
   constructor(g: MarkMeshesDeps) {
     this.g = g;
-    const icons = iconGeometries(g.mergeGeo);
-    for (const mark of g.marks) {
-      const colour = MARK_COLOUR[mark.purpose],
-        gateway = mark.purpose === MarkPurpose.GATEWAY,
-        restOpacity = gateway ? GATEWAY_RING_OPACITY : RING_OPACITY,
-        // Skroten's ring lies on its asphalt, which is drawn over the terrain: clear of it
-        lift = mark.purpose === MarkPurpose.CARS ? MARK_RING_HIGH_LIFT_M : undefined,
-        ringMat = markRingMaterial(colour, restOpacity, gateway ? this.dashes : null),
-        fillMat = markRingMaterial(colour, 0),
-        { floorAt } = g,
-        // on a floor, the ring lies on it and down to the ground past it; off one, it stays on the ground, under one it reaches
-        lieAt = floorAt?.(mark.x, mark.z) ? (x: number, z: number) => g.groundAt(x, z) + floorAt(x, z) : g.groundAt,
-        ring = groundRing(mark.x, mark.z, mark.radiusM, ringMat, lieAt, lift),
-        fill = groundDisc(mark.x, mark.z, mark.radiusM, fillMat, lieAt, lift),
-        geo = icons[mark.purpose],
-        icon = geo ? new THREE.Mesh(geo, g.paintMat) : null,
-        iconY = ring.position.y + ICON_UP_M;
-      fill.visible = false;
-      g.scene.add(ring, fill);
-      if (icon) {
-        icon.position.set(mark.x, iconY, mark.z);
-        icon.userData[INK_FLAG] = true;
-        g.scene.add(icon);
-      }
-      this.drawn.push({ mark, ring, ringMat, restOpacity, fill, fillMat, icon, iconY, litT: 0, pulseT: 0 });
+    this.icons = iconGeometries(g.mergeGeo);
+    for (const mark of g.marks) this.add(mark);
+  }
+
+  /** Puts `mark` in the village, in place of one with its id. */
+  add(mark: Mark) {
+    this.remove(mark.id);
+    const { g } = this,
+      colour = MARK_COLOUR[mark.purpose],
+      gateway = mark.purpose === MarkPurpose.GATEWAY,
+      restOpacity = gateway ? GATEWAY_RING_OPACITY : RING_OPACITY,
+      // Skroten's ring lies on its asphalt, which is drawn over the terrain: clear of it
+      lift = mark.purpose === MarkPurpose.CARS ? MARK_RING_HIGH_LIFT_M : undefined,
+      ringMat = markRingMaterial(colour, restOpacity, gateway ? this.dashes : null),
+      fillMat = markRingMaterial(colour, 0),
+      { floorAt } = g,
+      // on a floor, the ring lies on it and down to the ground past it; off one, it stays on the ground, under one it reaches
+      lieAt = floorAt?.(mark.x, mark.z) ? (x: number, z: number) => g.groundAt(x, z) + floorAt(x, z) : g.groundAt,
+      ring = groundRing(mark.x, mark.z, mark.radiusM, ringMat, lieAt, lift),
+      fill = groundDisc(mark.x, mark.z, mark.radiusM, fillMat, lieAt, lift),
+      geo = this.icons[mark.purpose],
+      icon = geo ? new THREE.Mesh(geo, g.paintMat) : null,
+      iconY = ring.position.y + ICON_UP_M;
+    fill.visible = false;
+    g.scene.add(ring, fill);
+    if (icon) {
+      icon.position.set(mark.x, iconY, mark.z);
+      icon.userData[INK_FLAG] = true;
+      g.scene.add(icon);
     }
+    this.drawn.push({ mark, ring, ringMat, restOpacity, fill, fillMat, icon, iconY, litT: 0, pulseT: 0 });
+  }
+
+  /** Takes the mark `id` out of the village and frees its ring and fill; its icon's shape is its purpose's, and stays. */
+  remove(id: string) {
+    const i = this.drawn.findIndex(d => d.mark.id === id);
+    if (i < 0) return;
+    const [d] = this.drawn.splice(i, 1);
+    for (const mesh of [d.ring, d.fill]) mesh.geometry.dispose();
+    d.ringMat.dispose();
+    d.fillMat.dispose();
+    this.g.scene.remove(d.ring, d.fill);
+    if (d.icon) this.g.scene.remove(d.icon);
   }
 
   update(dt: number) {
@@ -149,7 +169,7 @@ export class MarkMeshes {
 }
 
 // the icons' details, against their purpose's colour: the door, the coin's face, the plate's white field
-const DARK = { HIDE: '#2f8a4f', SHOP: '#c99a1a', CARS: '#f4f1e6' } as const;
+const DARK = { HIDE: '#2f8a4f', SHOP: '#c99a1a', CARS: '#f4f1e6', OBJECTIVE: '#2b8fb8' } as const;
 
 /** The icons, by purpose, as the minimap draws them: a house, a coin, a number plate. A gateway gets none: its dashed
  * violet ring and whoever stands at it say enough. Baked for ink now, so the toon style needn't rebuild the shared
@@ -167,6 +187,10 @@ function iconGeometries(mergeGeo: MarkMeshesDeps['mergeGeo']): Partial<Record<Ma
     [MarkPurpose.CARS]: mergeGeo([
       [extruded(roundedRect(0.9, 0.34, 0.06), 0.08), MARK_COLOUR[MarkPurpose.CARS]],
       [extruded(roundedRect(0.76, 0.22, 0.03), 0.1), DARK.CARS], // the plate's white field in its rust frame
+    ]),
+    [MarkPurpose.OBJECTIVE]: mergeGeo([
+      [extruded(diamondShape(0.3, 0.42), 0.12), MARK_COLOUR[MarkPurpose.OBJECTIVE]],
+      [extruded(diamondShape(0.17, 0.25), 0.14), DARK.OBJECTIVE], // the face, a step proud
     ]),
   };
   for (const geo of Object.values(geos)) bakeInkEdges(geo, INK_CREASE_DEG);
@@ -187,6 +211,17 @@ function houseShape() {
   s.lineTo(0, 0.4);
   s.lineTo(-0.42, 0.05);
   s.lineTo(-0.3, 0.05);
+  s.closePath();
+  return s;
+}
+
+/** a diamond `halfW` to each side and `halfH` up and down (m), centred */
+function diamondShape(halfW: number, halfH: number) {
+  const s = new THREE.Shape();
+  s.moveTo(0, -halfH);
+  s.lineTo(halfW, 0);
+  s.lineTo(0, halfH);
+  s.lineTo(-halfW, 0);
   s.closePath();
   return s;
 }
