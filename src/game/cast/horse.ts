@@ -19,7 +19,7 @@ interface CoatColours {
 
 const COATS: Record<HorseCoat, CoatColours> = {
   // a chestnut with a flaxen mane and tail, as so many Nordsvenskar are
-  [HorseCoat.FUX]: { coat: '#a4582e', mane: '#e2cf9c', legs: '#a4582e', muzzle: '#6b3a22' },
+  [HorseCoat.FUX]: { coat: '#a4582e', mane: '#e2cf9c', legs: '#87462a', muzzle: '#6b3a22' },
   // a bay: brown, with black mane, tail and lower legs
   [HorseCoat.BRUN]: { coat: '#71472b', mane: '#2e2723', legs: '#2e2723', muzzle: '#2e2723' },
   // a black, kept off the ink's black so its shape still reads (as the cast's refined() keeps a colour)
@@ -28,13 +28,13 @@ const COATS: Record<HorseCoat, CoatColours> = {
 const TWINE = '#e8762b', // the halter: orange baler twine, as on every Småland farm
   HOOF = '#4a4038',
   EYE = '#1c1a18',
-  BLAZE = '#ece6da', // the chestnut's white blaze down its face
+  BLAZE = '#ddd5c6', // the chestnut's white blaze down its face
   MUZZLE_DARK = '#3a302b';
 
 /** Where the neck turns, at the shoulder (m): the neck and head's boxes are measured from it. */
 export const HORSE_NECK_AT = { y: 1.15, z: -0.68 } as const;
 /** Where the tail hangs from, at the top of the rump (m). */
-export const HORSE_TAIL_AT = { y: 1.45, z: 0.9 } as const;
+export const HORSE_TAIL_AT = { y: 1.34, z: 0.94 } as const;
 /** How high the legs' hips are (m): each leg's boxes are measured from it. */
 export const HORSE_HIP_Y = 0.98;
 
@@ -42,10 +42,12 @@ export const HORSE_HIP_Y = 0.98;
 export function horseBodyParts(c: HorseCoat): BoxPart[] {
   const { coat } = COATS[c];
   return [
-    [0.64, 0.62, 1.45, 0, 1.2, 0.05, coat], // the barrel, deep and round: a rider will sit on its top, at 1.51 m
-    [0.56, 0.6, 0.26, 0, 1.2, -0.78, coat], // the chest, in front of the forelegs
-    [0.62, 0.42, 0.4, 0, 1.36, 0.72, coat], // the rump, the croup a little higher than the back
-    [0.26, 0.1, 0.45, 0, 1.55, -0.42, coat], // the withers
+    [0.64, 0.69, 1.1, 0, 1.165, -0.15, coat], // the barrel, deep: a rider will sit on its flat top, at 1.51 m
+    [0.6, 0.62, 0.26, 0, 1.17, -0.78, coat, { to: TaperTo.Z_MINUS, tip: [0.85, 0.8], lean: [0, 0.03, 0] }], // the broad chest, its breast rounded
+    // the rump, wider than the barrel (a Nordsvensk's best feature from behind), flush with the back on top, rounding down to the tail
+    [0.7, 0.69, 0.55, 0, 1.165, 0.675, coat, { to: TaperTo.Z_PLUS, tip: [0.85, 0.7], lean: [0, -0.036, 0] }],
+    // the withers, a low wedge from under the mane that ramps down into the back
+    [0.42, 0.12, 0.64, 0, 1.57, -0.48, coat, { to: TaperTo.Z_PLUS, tip: [0.9, 0.25], lean: [0, -0.045, 0] }],
   ];
 }
 
@@ -98,7 +100,7 @@ export function horseTailParts(c: HorseCoat): BoxPart[] {
   const { coat, mane } = COATS[c];
   return [
     [0.12, 0.2, 0.14, 0, -0.04, 0.05, coat], // the dock
-    [0.17, 0.82, 0.12, 0, -0.5, 0.11, mane], // the hair, to the hocks
+    [0.22, 0.85, 0.14, 0, -0.5, 0.1, mane, { to: TaperTo.UP, tip: [0.6, 0.7] }], // the hair, narrow at the dock and full below it
   ];
 }
 
@@ -119,13 +121,13 @@ export function horseLegs(c: HorseCoat): HorseLeg[] {
   const leg = (x: number, z: number, hind: boolean): HorseLeg => {
     const y = HORSE_HIP_Y,
       boxes: BoxPart[] = [
-        [0.17, 0.22, 0.22, 0, 0.02, 0, coat], // its top, carried up into the body, so a swung leg shows no gap
-        hind ? [0.19, 0.42, 0.3, 0, -0.21, 0.02, coat] : [0.17, 0.42, 0.22, 0, -0.21, 0, coat], // the gaskin or forearm
-        [0.13, 0.5, 0.15, 0, -0.65, 0, legs], // the cannon
-        [0.17, 0.12, 0.18, 0, -0.86, 0, feather], // the feathering round the fetlock
-        [0.16, 0.07, 0.19, 0, -y + 0.035, -0.01, HOOF],
+        [0.19, 0.22, 0.22, 0, 0.02, 0, coat], // its top, carried up into the body, so a swung leg shows no gap
+        hind ? [0.22, 0.44, 0.32, 0, -0.21, 0.02, coat] : [0.2, 0.42, 0.24, 0, -0.21, 0, coat], // the gaskin or forearm
+        [0.15, 0.5, 0.17, 0, -0.65, 0, legs], // the cannon
+        [0.21, 0.16, 0.22, 0, -0.86, 0, feather], // a chunky boot of feathering round the fetlock, readable at 20 m
+        [0.19, 0.08, 0.21, 0, -y + 0.04, -0.01, HOOF],
       ];
     return { boxes, hip: { x, y, z } };
   };
-  return [leg(-0.19, -0.6, false), leg(0.19, -0.6, false), leg(-0.19, 0.62, true), leg(0.19, 0.62, true)];
+  return [leg(-0.2, -0.6, false), leg(0.2, -0.6, false), leg(-0.2, 0.62, true), leg(0.2, 0.62, true)];
 }
