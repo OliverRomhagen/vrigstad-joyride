@@ -49,6 +49,23 @@ describe('the models along the fields (#305)', () => {
       draw.dispose();
     });
 
+  it("draws a two-rail run (Slättsjön's, #2602) as single posts and two level rails, lower than the slanted fence", () => {
+    const flat = () => 0,
+      slanted = new PlotBoundaries([run(BoundaryKind.ROUNDPOLE, [10, 5, 60, 5])], { groundAt: flat }),
+      railed = new PlotBoundaries([{ ...run(BoundaryKind.ROUNDPOLE, [10, 5, 60, 5]), twoRail: true, heightM: 1 }], {
+        groundAt: flat,
+      });
+    const { lo, hi } = boxOf(railed.meshes);
+    expect(lo[0]).toBeGreaterThan(10 - 0.3);
+    expect(hi[0]).toBeLessThan(60 + 0.3);
+    expect(hi[1]).toBeLessThan(1.25);
+    expect(hi[1]).toBeGreaterThan(0.9);
+    railed.update(30, 5);
+    slanted.update(30, 5);
+    expect(railed.triangles).toBeLessThan(slanted.triangles / 3);
+    expect(railed.panels).toEqual([]);
+  });
+
   it('is closed: seen from any side, along it or over a fallen stone, no face shows its back', () => {
     const draw = new PlotBoundaries([run(BoundaryKind.FIELD_WALL, [10, 5, 60, 5])], { groundAt: () => 0 });
     const [{ geometry }] = draw.meshes,

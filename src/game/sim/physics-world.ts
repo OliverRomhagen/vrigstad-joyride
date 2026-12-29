@@ -6,6 +6,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { type BuildingShape, forEachBuilding } from '#world/buildings';
 import type { WorldData } from '#world/data';
+import type { Decks } from '#world/decks';
 import type { Heightfield } from '#world/heightfield';
 import { triangulate } from '#world/polygon';
 import { bodyRadius, bodyReach, type CarBody, PERSON_RADIUS_M, spineAhead, spineHalf } from './car-body';
@@ -42,7 +43,8 @@ const PERSON_GROUP = 0x0002,
   TERRAIN_GROUP = 0x0008,
   DRIVEN_GROUND_GROUP = 0x0010,
   DRIVEN_OBSTACLE_GROUP = 0x0020,
-  CAST_GROUP = 0x0040;
+  JETTY_GROUP = 0x0040,
+  CAST_GROUP = 0x0080;
 /** a person's capsule: touches everything but the externally driven car's chassis */
 const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 /**
@@ -52,6 +54,8 @@ const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 const TERRAIN_GROUPS = (TERRAIN_GROUP << 16) | 0xffff;
 /** the driven car's patch of the ground as drawn: what is loose rests on it too, but people walk on their own ground */
 const DRIVEN_GROUND_GROUPS = (DRIVEN_GROUND_GROUP << 16) | (0xffff & ~PERSON_GROUP);
+/** a jetty's planks (#2602), as any box to everything but the driven car's chassis; their slick copies touch it alone */
+const JETTY_GROUPS = (JETTY_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 /**
  * the externally driven car's chassis, and its wheels' rays (src/game/rapier-drive.ts): they pass through people, as a
  * kinematic capsule would be a wall to the chassis, and the game's own run-over check knocks them down. They pass
@@ -198,7 +202,7 @@ function aimSamples(p: GroundSamples, x: number, z: number) {
 }
 
 /** What is at a patch's sample: dry ground, water, whose bed the wheels sink to, or a bridge deck, which never sinks. */
-const Wet = { DRY: 0, WATER: 1, DECK: 2 } as const;
+const Wet = { DRY: 0, WATER: 1, DECK: 2, UNDER_JETTY: 3 } as const; // UNDER_JETTY: the bed under a jetty's planks, unsunk
 
 /** A patch's samples: its middle and corner (m), the ground as drawn and what is there (Wet) at each, column by column. */
 interface GroundSamples {
@@ -338,6 +342,12 @@ export interface PhysicsWorldOptions {
   waterBed?: { inWater(x: number, z: number): boolean; sinkM: number };
   /** the bridge decks, which the driven car's patch carries out to its railings (`followDrivenGround`) */
   decks?: { deckAt(x: number, z: number): number | null };
+  /**
+   * decks over water with no railings, Slättsjön's jetties (#2602): their planks are fixed boxes with real edges, the
+   * driven car's patch is the bed under them over the water (`waterBed` must count it as water there), and on dry
+   * ground at their shore end it rises to their top a sample out, so a car drives up onto them without a step
+   */
+  jetties?: Pick<Decks, 'deckAt' | 'boxes'>;
   /** the bridges' railings, as `solids` are given, which stop cars and props but not shots: they are open bars */
   railings?: PhysicsWorldOptions['solids'];
   props: readonly PropSpec[];
@@ -389,6 +399,31 @@ function wetShare(wet: Uint8Array, side: number, c: number, r: number) {
     )
       if (wet[i * side + j] === Wet.WATER) wetNear++;
   return wetNear / near;
+}
+
+/**
+ * how far from a jetty's planks the wheels' bed in water stays unsunk, as at a shore (samples): about a car's wheelbase
+ * and front overhang, where a car whose rear wheels are still on the planks puts its nose down. With the 0.55 m sink
+ * there, a car rolled slowly off the end met the bed 2.15 m below the planks with its bumper before its wheels, and hung
+ * on the edge with no wheel on anything; from 2 samples it drives away, on or back
+ */
+const JETTY_SHORE_SAMPLES = 4;
+
+/**
+ * The patch's samples with the water within JETTY_SHORE_SAMPLES of a jetty's planks counted as shore, so the wheels'
+ * sink eases in beyond it as off any shore (wetShare); the samples themselves when there is no jetty.
+ */
+function jettyShore(wet: Uint8Array, side: number) {
+  if (!wet.includes(Wet.UNDER_JETTY)) return wet;
+  const shore = wet.slice();
+  for (let c = 0; c < side; c++)
+    for (let r = 0; r < side; r++) {
+      if (wet[c * side + r] !== Wet.UNDER_JETTY) continue;
+      for (let i = Math.max(0, c - JETTY_SHORE_SAMPLES); i <= Math.min(side - 1, c + JETTY_SHORE_SAMPLES); i++)
+        for (let j = Math.max(0, r - JETTY_SHORE_SAMPLES); j <= Math.min(side - 1, r + JETTY_SHORE_SAMPLES); j++)
+          if (shore[i * side + j] === Wet.WATER) shore[i * side + j] = Wet.UNDER_JETTY;
+    }
+  return shore;
 }
 
 /** a body's turn about the vertical, read from its own +z axis, as `follow` turns a car's capsule (π − the car's heading) */
@@ -548,6 +583,8 @@ export class PhysicsWorld {
   private readonly blockByCollider = new Map<number, number>();
   private readonly colliderByBlock = new Map<number, number>();
   private readonly events: InstanceType<Rapier['EventQueue']>;
+  /** keeps the slick copies of the jetties' planks to the driven car's chassis (#2602) */
+  private readonly hooks: RAPIER.PhysicsHooks | undefined;
   private readonly ray: InstanceType<Rapier['Ray']>;
   private readonly propCells = new Map<number, number[]>();
   private readonly carBodies = new Map<CarBody, Body>();
@@ -605,6 +642,8 @@ export class PhysicsWorld {
   private nextGround: GroundSamples | null = null;
   /** PhysicsWorldOptions.decks */
   private readonly decks: PhysicsWorldOptions['decks'];
+  /** PhysicsWorldOptions.jetties */
+  private readonly jetties: PhysicsWorldOptions['jetties'];
   /** the cells whose raised ground is built, or queued to be, by cellKey */
   private readonly raisedCells = new Set<number>();
   /** the built ones' bodies and colliders, by cellKey, so a cell no loose prop needs any more can be taken out */
@@ -659,6 +698,7 @@ export class PhysicsWorld {
       groundAt,
       waterBed,
       decks,
+      jetties,
       props,
       blocks = [],
       solids = [],
@@ -673,6 +713,7 @@ export class PhysicsWorld {
     this.standAt = groundAt ?? ((x, z) => heightfield.heightAt(x, z));
     this.waterBed = waterBed;
     this.decks = decks;
+    this.jetties = jetties;
     this.terrainAt = (x, z) => heightfield.heightAt(x, z);
     this.flatGround = !groundAt;
     this.props = props;
@@ -744,15 +785,36 @@ export class PhysicsWorld {
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
     );
     this.rapierWorld.createCollider(R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, PERSON_RADIUS_M), this.playerBody);
-    for (const b of blocks) {
+    const box = (b: NonNullable<PhysicsWorldOptions['blocks']>[number]) => {
       const half = (b.rotationY ?? 0) / 2;
-      this.rapierWorld.createCollider(
-        R.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
-          .setTranslation(b.x, b.y, b.z)
-          .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
+      return R.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
+        .setTranslation(b.x, b.y, b.z)
+        .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+    };
+    for (const b of blocks) this.rapierWorld.createCollider(box(b), fixed);
+    // each plank box twice: as any box to all but the driven car's chassis, and slick to that chassis alone
+    // (the hook drops its contacts with anything else), so a car whose wheels have run off the planks slides off them
+    // rather than hanging on its belly (#2602)
+    const slick = new Set<number>();
+    for (const b of jetties?.boxes() ?? []) {
+      this.rapierWorld.createCollider(box(b).setCollisionGroups(JETTY_GROUPS), fixed);
+      const c = this.rapierWorld.createCollider(
+        box(b)
+          .setFriction(0)
+          .setFrictionCombineRule(R.CoefficientCombineRule.Min)
+          .setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS),
         fixed,
       );
+      slick.add(c.handle);
     }
+    this.hooks = slick.size
+      ? {
+          // the chassis is the driven body's one collider (setDynamicDriven); the world can't be read mid-step
+          filterContactPair: (c1, c2) =>
+            (slick.has(c1) ? c2 : c1) === this.dynamicCollider ? R.SolverFlags.COMPUTE_IMPULSE : null,
+          filterIntersectionPair: () => true,
+        }
+      : undefined;
     for (const s of solids) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
       if (hull) this.rapierWorld.createCollider(hull, fixed);
@@ -964,10 +1026,11 @@ export class PhysicsWorld {
       n = Math.round((2 * DRIVEN_GROUND_HALF_M) / DRIVEN_GROUND_STEP_M),
       side = n + 1,
       heights = new Float32Array(side * side),
-      bed = this.waterBed;
+      bed = this.waterBed,
+      shore = jettyShore(wet, side);
     for (let c = 0, k = 0; c <= n; c++)
       for (let r = 0; r <= n; r++, k++)
-        heights[k] = ground[k] - (bed && wet[k] === Wet.WATER ? bed.sinkM * wetShare(wet, side, c, r) : 0);
+        heights[k] = ground[k] - (bed && shore[k] === Wet.WATER ? bed.sinkM * wetShare(shore, side, c, r) : 0);
     return heights;
   }
 
@@ -1017,7 +1080,8 @@ export class PhysicsWorld {
       side = Math.round((2 * DRIVEN_GROUND_HALF_M) / step) + 1,
       g = this.drivenGround,
       bed = this.waterBed,
-      decks = this.decks;
+      decks = this.decks,
+      jetties = this.jetties;
     let sampled = 0;
     for (; p.filled < side * side && sampled < most; p.filled++) {
       const k = p.filled,
@@ -1035,6 +1099,24 @@ export class PhysicsWorld {
       sampled++;
       let h = this.standAt(px, pz),
         onDeck = decks?.deckAt(px, pz) != null;
+      let wet = !!bed?.inWater(px, pz),
+        under = false;
+      if (jetties) {
+        // under a jetty's planks over the water, the bed, unsunk, as at a shore: its boxes are the planks, and its end is
+        // where a car leaves them for the water, as it leaves a shore. On dry ground a sample out from one, its top, as a
+        // bridge's end is carried, so a car drives up onto it without a step; never over the water beside it
+        if (wet && jetties.deckAt(px, pz) !== null) {
+          h = this.terrainAt(px, pz);
+          wet = false;
+          under = true;
+        } else if (!wet)
+          for (const [ox, oz] of NEIGHBOURS) {
+            const qx = px + ox * step,
+              qz = pz + oz * step,
+              top = jetties.deckAt(qx, qz);
+            if (top !== null && top > h && !bed?.inWater(qx, qz)) h = top;
+          }
+      }
       if (decks && !onDeck)
         for (const [ox, oz] of NEIGHBOURS) {
           const deck = decks.deckAt(px + ox * step, pz + oz * step);
@@ -1044,7 +1126,7 @@ export class PhysicsWorld {
           }
         }
       p.ground[k] = h;
-      p.wet[k] = onDeck ? Wet.DECK : bed?.inWater(px, pz) ? Wet.WATER : Wet.DRY;
+      p.wet[k] = onDeck ? Wet.DECK : under ? Wet.UNDER_JETTY : wet ? Wet.WATER : Wet.DRY;
     }
   }
 
@@ -1055,6 +1137,8 @@ export class PhysicsWorld {
   // called through DriveHost (rapier-drive.ts), which fallow doesn't follow
   // fallow-ignore-next-line unused-class-member
   drivenGroundAt(x: number, z: number) {
+    const top = this.jetties?.deckAt(x, z) ?? null;
+    if (top !== null) return top; // on a jetty's planks, which are boxes over the patch
     const g = this.drivenGround;
     if (!g) return Number.NaN;
     const step = DRIVEN_GROUND_STEP_M,
@@ -1317,7 +1401,7 @@ export class PhysicsWorld {
       this.keepPrev(i);
       this.keepPreVel(i);
     }
-    this.rapierWorld.step(this.events);
+    this.rapierWorld.step(this.events, this.hooks);
     this.dampRolls();
     this.events.drainCollisionEvents(this.loosenTouched);
     this.events.drainContactForceEvents(this.addPushBack);

@@ -9,6 +9,7 @@ import { downShare, knockDown, newKnockdown } from '#game/sim/knockdown';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { Perf } from '#game/sim/perf';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { Decks } from '#world/decks';
 
 // GameLoop is page code, but what it promises Rapier (#49) is plain counting: one step update per fixed step, with the
 // step's length, and one frame update per frame. That is what keeps a knocked mailbox flying as far at 20 fps as at 60.
@@ -200,6 +201,48 @@ describe('GameLoop', () => {
     expect(player.y).toBe(0);
     expect(game.onRoof).toBe(false);
     expect(update.mock.lastCall?.[4]).toBe(false);
+  });
+
+  it("stops you wading at a jetty's side, and lets you step up from the shore end and jump back onto it (#2602)", () => {
+    // as in cars.test.ts: the lake north of z = 0, the shore south of it, a deck 3 m wide out north from the shore
+    const decks = new Decks([{ x: 0, z: 0, angle: Math.PI, planks: [{ u0: -1.5, u1: 1.5, v0: -1, v1: 20 }] }], () => 0),
+      // beside its end the shore is low, more than a step under the planks
+      groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? (z < 0 ? -1.2 : x > 1.5 ? -0.3 : 0.2),
+      player = { x: 4, z: -10, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+      { loop, game } = makeLoop({
+        player,
+        places: { inside: null },
+        cars: [],
+        view: { camYaw: 0 },
+        posing: false,
+        bounds: [-100, -100, 100, 100],
+        offDeck: (o: { x: number; z: number }, x0: number, z0: number, above: number) =>
+          decks.keepOff(o, x0, z0, groundAt(x0, z0) + above),
+      } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop),
+      walkFor = (s: number, mx: number, my: number) => {
+        for (let i = 0; i < s / STEP_S; i++) step(STEP_S, mx, my);
+      };
+    game.inCar = false;
+    game.pcar = null;
+    walkFor(4, -1, 0); // west, into its side
+    expect(decks.onDeck(player.x, player.z)).toBe(false);
+    expect(player.x).toBeGreaterThan(1.5);
+    expect(player.x).toBeLessThan(1.6);
+
+    Object.assign(player, { x: 0, z: 3 }); // on the shore off its end
+    walkFor(2, 0, 1); // north
+    expect(decks.onDeck(player.x, player.z)).toBe(true);
+
+    Object.assign(player, { x: 2.5, z: 0.5 }); // on the low shore beside its end
+    walkFor(0.65, -1, 0);
+    expect(decks.onDeck(player.x, player.z)).toBe(false); // too high to walk up
+
+    Object.assign(player, { x: 2.5, z: 0.5 });
+    game.jumpQ = true;
+    walkFor(0.65, -1, 0);
+    expect(decks.onDeck(player.x, player.z)).toBe(true);
+    expect(player.y).toBeCloseTo(0); // landed
   });
 
   it("doesn't count a roof lower than OUT_OF_REACH_M: a shed is a hop and a pull up", () => {

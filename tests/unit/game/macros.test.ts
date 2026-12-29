@@ -319,6 +319,7 @@ describe('built-in macros', () => {
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
       player: { x: 0, z: 0, h: 0, y: 0 },
+      bodySizeK: 1,
       groundAt: () => 0,
       physics: null,
       health: { hp: 100 },

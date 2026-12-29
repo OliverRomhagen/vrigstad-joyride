@@ -30,6 +30,7 @@ import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
 import { newWitness, type Witness, WitnessMode } from '#game/sim/witness-modes';
 import type { BuildingIndex } from '#world/buildings';
+import { Decks } from '#world/decks';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
 
@@ -55,7 +56,9 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
     walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
-    lake = { isWet: (_x: number, _z: number) => false }; // no water unless a test puts some in
+    lake = { isWet: (_x: number, _z: number) => false }, // no water unless a test puts some in
+    // a jetty that keeps waders off (Decks.keepOff, from feet at the ground they came from): none unless a test sets one
+    jetty = { keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
@@ -87,6 +90,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     },
     lightAt: () => sky.light,
     inWater: (x, z) => lake.isWet(x, z),
+    offDeck: (o, x0, z0) => jetty.keepOff(o, x0, z0),
     rnd: () => {
       rolls.n++;
       return town?.rnd() ?? 0.5;
@@ -154,7 +158,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, speech, run };
+  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, jetty, speech, run };
 }
 
 describe('pedestrians glancing at your car', () => {
@@ -241,6 +245,20 @@ describe('pedestrians you drive into', () => {
     expect(w.shoves[0].dx).toBeLessThan(0); // pushed away from them: they came from the east
     expect(Math.hypot(w.player.x, w.player.z)).toBeGreaterThan(0.5);
     expect(w.toasts.length).toBeGreaterThan(0);
+  });
+
+  it("wading after the player, stop at a jetty's side rather than step up onto it (#2602)", () => {
+    const w = crowd();
+    // the player stands beyond a jetty 2 m wide across the way, its top 1.6 m over the lake bed they wade on
+    const decks = new Decks([{ x: 15, z: 10, angle: Math.PI, planks: [{ u0: -1, u1: 1, v0: 0, v1: 20 }] }], () => 0);
+    w.lake.isWet = (x, z) => !decks.onDeck(x, z);
+    w.jetty.keepOff = (o, x0, z0) => decks.keepOff(o, x0, z0, -1.2);
+    w.n.mad = MAD_S;
+    for (let t = 0; t < 8; t += 0.05) {
+      w.c.update(w.player, 0.05);
+      expect(decks.onDeck(w.n.x, w.n.z)).toBe(false);
+    }
+    expect(w.n.x).toBeGreaterThan(15);
   });
 
   it('wait where they are while the player is in a car, rather than run into it', () => {
