@@ -13,6 +13,7 @@ import {
   trainingFloorAt,
 } from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
+import { spotBeside, trainingSite } from '#game/sim/gateways';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
@@ -1028,12 +1029,15 @@ describe('arena tracks in the training room', () => {
     expect(arena.roomView?.sections[0]).toBe(SectionState.ASLEEP); // laid again, asleep again
   });
 
-  it('puts you back at the arena with the world’s edge and no floor once it is off', () => {
+  it('puts you beside the room’s gateway, as after a mode link, with the world’s edge and no floor once it is off', () => {
     const { arena, commands, player, walkBounds, blocks } = setup();
     commands.execute('arena stage mixed');
     commands.execute('arena off');
     expect(arena.on).toBe(false);
-    expect(Math.hypot(player.x - ARENA.x, player.z - ARENA.z)).toBeLessThan(10);
+    const at = spotBeside(trainingSite());
+    expect(player.x).toBeCloseTo(at.x);
+    expect(player.z).toBeCloseTo(at.z);
+    expect(player.h).toBeCloseTo(at.h);
     expect(walkBounds).toHaveLength(0);
     expect(blocks.size).toBe(0);
   });

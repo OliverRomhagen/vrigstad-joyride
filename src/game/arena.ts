@@ -53,6 +53,7 @@ import {
   TRAINING_ROOM,
 } from './sim/arena-stages';
 import { FIGHTER, FIGHTER_HP_BY_WEAPON, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
+import { spotBeside, trainingSite } from './sim/gateways';
 import { GUN_STAT_ROWS } from './sim/gun-stats';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
 import { MELEE_MOVES, MeleeMove, type MeleeMoveSpec } from './sim/melee';
@@ -1990,8 +1991,12 @@ export class Arena {
     this.clearObstacles(); // or they would stand in the village, unseen, still in the way
     this.removeBlocks(this.fixtures.items); // the rack too
     this.fixtures.clear();
-    if (this.mid === TRAINING_ROOM && onTrainingFloor(g.player.x, g.player.z))
-      g.standAt(ARENA.x, ARENA.z - START_BACK_M, 0); // out of the room, at the arena's start, as nothing else put you elsewhere
+    if (this.mid === TRAINING_ROOM && onTrainingFloor(g.player.x, g.player.z)) {
+      // out of the room, beside its gateway at the range, as its Leave would: a mode link came in without the gateway,
+      // so nothing else sees you out
+      const at = spotBeside(trainingSite());
+      g.standAt(at.x, at.z, at.h);
+    }
     this.goTo(null);
     this.round = null;
     this.roundOverS = -1;
