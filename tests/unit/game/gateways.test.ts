@@ -5,26 +5,29 @@ import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
 import {
   type GatewayId,
-  type GatewaySite,
+  GatewayKind,
   hagabananSite,
   type ModeGateway,
   rcStandSite,
   spotBeside,
+  type TryGateway,
 } from '#game/sim/gateways';
 import type { Rideable } from '#game/sim/riding';
 import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 }),
-  // a lab gateway with no mode, as the horses' will be (#97): no such gateway is in GATEWAYS yet, so its id is a stand-in
-  paddock: GatewaySite = {
-    gateway: {
-      id: 'paddock' as GatewayId,
-      name: 'Horses',
-      enter: 'See the horses',
-      lab: 'horses',
-      says: 'The horses graze in the paddock.',
-    },
+  // a try gateway, as the horses' will be (#97): no such gateway is in GATEWAYS yet, so its id is a stand-in
+  paddockGateway: TryGateway = {
+    kind: GatewayKind.TRY,
+    id: 'paddock' as GatewayId,
+    name: 'Horses',
+    enter: 'See the horses',
+    lab: 'horses',
+    says: 'The horses graze in the paddock.',
+  },
+  paddock = {
+    gateway: paddockGateway,
     x: 0,
     z: 100,
     h: 0,
@@ -295,7 +298,7 @@ describe('a lab gateway', () => {
   });
 });
 
-describe('a lab gateway with no mode', () => {
+describe('a try gateway', () => {
   function atPaddock(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
     const t = setUp(over, labs);
     t.player.x = paddock.x;
@@ -338,14 +341,11 @@ describe('a lab gateway with no mode', () => {
   });
 
   it('leaves the mode you are in as it is', () => {
-    const { gateways, ran, player, menus } = atPaddock({}, ['rc']);
+    const { gateways, ran, player } = atPaddock({ pending: 'paddock', labLoaded: () => true }, ['horses']);
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
-    player.x = paddock.x;
-    player.z = paddock.z;
-    gateways.press(); // its notice, over the motocross
-    expect(menus.at(-1)!.title).toBe('Horses is an experiment');
+    gateways.update();
     expect(gateways.on).toBe('hagabanan');
     expect(ran).toEqual(['macro hagabanan']);
   });

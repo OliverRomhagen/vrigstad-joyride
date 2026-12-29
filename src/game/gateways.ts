@@ -1,8 +1,8 @@
 // Gateways (#2211): E at a gateway switches you into its mode, and E there again, or the Play tab's Leave, takes you out,
 // back beside it, unless the police are after you. A lab gateway says first that its mode is an experiment: once per experiment while the lab is on, and
 // every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
-// a knock-out or going back to Torget ends the mode where you are. A lab gateway with no mode shows only while its lab
-// is off: its notice and reload, then its line once the lab's code is in. The gateways themselves are plain data in
+// a knock-out or going back to Torget ends the mode where you are. A try gateway, which has no mode, shows only while its
+// lab is off: its notice and reload, then its line once the lab's code is in. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
@@ -31,6 +31,7 @@ const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
 
 /** A gateway with a mode, where it stands: the one you can be in. */
 type ModeSite = GatewaySite & { readonly gateway: ModeGateway };
+const siteHasMode = (s: GatewaySite): s is ModeSite => hasMode(s.gateway);
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
@@ -236,13 +237,12 @@ export class Gateways {
     this.g.openMenu(NOTICE, 'Loading the page again…', [], () => {});
   }
 
-  private enter(site: GatewaySite) {
-    const { gateway } = site;
-    if (!hasMode(gateway)) {
-      this.g.toast(gateway.says, 3.5); // its lab is on now: nothing to go into, only what there is to try
-      return;
-    }
-    const s = site as ModeSite; // its gateway has a mode, as hasMode just said: the same object, which `active` is compared by
+  private enter(s: GatewaySite) {
+    if (siteHasMode(s)) this.enterMode(s);
+    else if (!hasMode(s.gateway)) this.g.toast(s.gateway.says, 3.5); // its lab is on now: nothing to go into, only what there is to try
+  }
+
+  private enterMode(s: ModeSite) {
     // one mode at a time: the last one's own things tidied first (the RC toys handed back), then the new one's lines set
     // you up
     const was = this.active;
