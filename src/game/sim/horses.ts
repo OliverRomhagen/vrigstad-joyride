@@ -50,6 +50,8 @@ export interface Horse extends Rideable {
   tz: number;
   /** s left of the nod a pet gives, for the renderer; 0 when nobody pets it */
   petS: number;
+  /** s it has stood blocked on its way to you, in COME */
+  blockedS: number;
 }
 
 /** What the herd reads from the rest of the game. */
@@ -86,13 +88,18 @@ const DOZE_S = 12,
   DOZE_SHARE = 0.25; // the share of grazes that end in a doze rather than a walk
 const WANDER_M = 14; // a walk goes at most this far (m)
 const PICK_TRIES = 8; // spots tried for a walk before it grazes on where it is
+const WALK_MIN_SHARE = 0.3; // a walk goes at least this share of WANDER_M
 export const FENCE_KEEP_M = 1.4; // how far inside the fence a horse keeps (m): about half its length
 export const AT_FENCE_M = 1.1; // one that comes to you stands this far in, its chest at the fence and its head over it (m)
 const SPACE_M = 2.5; // how far apart the horses keep, middle to middle (m)
 export const BUMP_M = 2.3; // nearer than this, middle to middle, a horse steps only away: a horse is 2.2 m long (m)
 const CURIOUS_M = 12; // you within this of the fence (or inside it), on foot: a horse comes over (m)
-export const LEAVE_M = 16; // you this far from where a horse comes to or stands at the fence: it goes back to grazing (m)
-const WATCH_MAX_S = 45; // and it goes back after this long anyway (s), unless you pet it
+// you this far from where a horse comes to or stands at the fence: it goes back to grazing (m). Keep it over CURIOUS_M
+// plus how far in a horse stands (AT_FENCE_M, a little more in a corner), or one is sent to you and gives up at once
+export const LEAVE_M = 16;
+const WATCH_MAX_S = 45; // a horse at the fence goes back after this long anyway (s), unless you pet it
+const COME_MAX_S = 45; // one on its way to you gives up after this long (s): long enough to cross the paddock
+export const COME_BLOCKED_S = 3; // one on its way to you that stands blocked this long gives up (s)
 export const COME_AGAIN_S = 10; // once one has gone back, this long before another comes (s)
 const ARRIVE_M = 0.15; // within this of where it walks to, it is there (m)
 const FRONT_M = 1.6; // inside the paddock with you, it stops this far from you (m)
@@ -111,6 +118,8 @@ const Walked = {
 type Walked = (typeof Walked)[keyof typeof Walked];
 
 const MIDDLE = vertexCentre(PADDOCK_CORNERS); // the paddock's middle, the way in from any side
+const INSIDE_STEP_M = 0.1, // keepInside moves a point in by this much at a time (m)
+  INSIDE_STEPS = 40; // and at most this many times
 
 const _near: Point = { x: 0, z: 0 }, // nearestOnOutline's answer, for the checks
   _to: Point = { x: 0, z: 0 }; // where a horse sent to you walks to, apart from _near, which those checks overwrite
@@ -144,6 +153,7 @@ export class HorseHerd {
       tx: at.x,
       tz: at.z,
       petS: 0,
+      blockedS: 0,
     }));
   }
 
@@ -205,11 +215,15 @@ export class HorseHerd {
         if (this.walk(k, WALK_MS, dt) !== Walked.ON) this.graze(k);
         break;
       case HorseState.COME:
-        // blocked, it waits for the way to clear; it gives up when its time runs out
-        if (!you || k.t <= 0 || this.leftBy(k, you)) this.goBack(k);
-        else if (this.walk(k, COME_MS, dt, AT_FENCE_M) === Walked.THERE) {
-          k.state = HorseState.WATCH;
-          k.t = WATCH_MAX_S;
+        // blocked, it waits a moment for the way to clear; it gives up when that or its time runs out
+        if (!you || k.t <= 0 || k.blockedS > COME_BLOCKED_S || this.leftBy(k, you)) this.goBack(k);
+        else {
+          const walked = this.walk(k, COME_MS, dt, AT_FENCE_M);
+          k.blockedS = walked === Walked.BLOCKED ? k.blockedS + dt : 0;
+          if (walked === Walked.THERE) {
+            k.state = HorseState.WATCH;
+            k.t = WATCH_MAX_S;
+          }
         }
         break;
       case HorseState.WATCH:
@@ -260,7 +274,8 @@ export class HorseHerd {
     k.state = HorseState.COME;
     k.tx = _to.x;
     k.tz = _to.z;
-    k.t = WATCH_MAX_S;
+    k.t = COME_MAX_S;
+    k.blockedS = 0;
   }
 
   private goBack(k: Horse) {
@@ -283,7 +298,7 @@ export class HorseHerd {
     }
     for (let i = 0; i < PICK_TRIES; i++) {
       const a = rnd() * Math.PI * 2,
-        d = WANDER_M * (0.3 + 0.7 * rnd()),
+        d = WANDER_M * (WALK_MIN_SHARE + (1 - WALK_MIN_SHARE) * rnd()),
         x = k.x + Math.sin(a) * d,
         z = k.z - Math.cos(a) * d;
       if (!inPaddock(x, z) || this.crowded(k, x, z)) continue;
@@ -308,16 +323,17 @@ export class HorseHerd {
     const { x: mx, z: mz } = MIDDLE;
     out.x = x;
     out.z = z;
-    for (let i = 0; i < 40 && !inPaddock(out.x, out.z, keepM); i++) {
+    for (let i = 0; i < INSIDE_STEPS && !inPaddock(out.x, out.z, keepM); i++) {
       const d = Math.hypot(mx - out.x, mz - out.z) || 1,
-        s = Math.min(d, 0.1);
+        s = Math.min(d, INSIDE_STEP_M);
       out.x += ((mx - out.x) / d) * s;
       out.z += ((mz - out.z) / d) * s;
     }
   }
 
   // a step at `ms` towards (tx, tz): it turns on the spot first when that way is far round, then walks the way it faces,
-  // turning as it goes. Nearer the fence than `keepM`, or nearer another horse than BUMP_M, it may still step, but only
+  // turning as it goes, slower the further round it still has to turn, so near a target off to its side it curves in
+  // rather than stopping and starting each frame. Nearer the fence than `keepM`, or nearer another horse than BUMP_M, it may still step, but only
   // away, so one that came to the fence for you can leave it and two that met can part
   private walk(k: Horse, ms: number, dt: number, keepM = FENCE_KEEP_M): Walked {
     const dx = k.tx - k.x,
@@ -329,11 +345,13 @@ export class HorseHerd {
     }
     const want = Math.atan2(dx, -dz);
     this.turnTo(k, want, dt);
-    if (Math.abs(wrap(want - k.h)) > TURN_FIRST_RAD) {
+    const off = Math.abs(wrap(want - k.h));
+    // once it walks, it keeps walking until the way is more than a right angle round
+    if (off > (k.v > 0 ? Math.PI / 2 : TURN_FIRST_RAD)) {
       k.v = 0;
       return Walked.ON;
     }
-    const step = Math.min(ms * dt, d),
+    const step = Math.min(ms * dt * Math.cos(off), d),
       x = k.x + Math.sin(k.h) * step,
       z = k.z - Math.cos(k.h) * step;
     if (this.bumps(k, x, z) || this.nearsFence(k, x, z, keepM)) {

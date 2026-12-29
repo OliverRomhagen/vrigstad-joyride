@@ -3,6 +3,7 @@ import {
   AT_FENCE_M,
   BUMP_M,
   COME_AGAIN_S,
+  COME_BLOCKED_S,
   FENCE_KEEP_M,
   HORSES,
   type Horse,
@@ -98,6 +99,45 @@ describe('the paddock’s horses', () => {
     expect(herd.curious).toBeNull();
     run(herd, 2);
     expect(herd.curious).not.toBeNull();
+  });
+
+  it('let the one on its way give up when you get in a car, or when its time runs out', () => {
+    let you: Point | null = BY_FENCE;
+    const herd = herdWith(() => you);
+    run(herd, DT);
+    const k = herd.curious!;
+    expect(k.state).toBe(HorseState.COME);
+    you = null;
+    run(herd, DT);
+    expect(k.state).toBe(HorseState.GRAZE);
+
+    you = BY_FENCE;
+    run(herd, COME_AGAIN_S + 0.5);
+    const next = herd.curious!;
+    expect(next.state).toBe(HorseState.COME);
+    next.t = DT / 2;
+    run(herd, DT);
+    expect(next.state).toBe(HorseState.GRAZE);
+  });
+
+  it('let the one on its way give up soon when another horse stands in its way, and go on grazing', () => {
+    const herd = herdWith(() => BY_FENCE);
+    run(herd, DT);
+    const k = herd.curious!;
+    // another horse grazes where it is going, for longer than the test runs
+    const o = herd.horses.find(h => h !== k)!;
+    o.x = k.tx;
+    o.z = k.tz;
+    o.state = HorseState.GRAZE;
+    o.t = 1000;
+    let gaveUpAt = -1,
+      s = 0;
+    run(herd, 30, () => {
+      s += DT;
+      if (gaveUpAt < 0 && k.state === HorseState.GRAZE) gaveUpAt = s;
+    });
+    expect(gaveUpAt).toBeGreaterThan(COME_BLOCKED_S);
+    expect(gaveUpAt).toBeLessThan(20); // well before its 45 s run out
   });
 
   it('nod for a pet, and stay at the fence', () => {
