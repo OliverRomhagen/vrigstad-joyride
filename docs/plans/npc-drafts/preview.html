@@ -1426,6 +1426,15 @@ function banknoteShower() {
       calmMotion: { matches: calm },
     });
   notes.drop({ x: 0, z: 0 }); // before the page frames them, so the camera takes in the whole shower
+  // the note faces are the series' own (note-series.ts), which the drops' money shares: free only the shower's geometry
+  // and materials, never their textures
+  const owned = new Set();
+  g.traverse(o => {
+    if (o.geometry) owned.add(o.geometry);
+    for (const m of [o.material ?? []].flat()) owned.add(m);
+  });
+  g.userData.shared = true;
+  g.userData.owned = [...owned];
   let last = null;
   g.userData[TICK_EFFECTS] = t => {
     const dt = last === null ? 0 : Math.min(0.1, t - last); // a hidden tab's gap doesn't drop them all at once
