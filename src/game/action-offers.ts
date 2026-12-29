@@ -93,6 +93,8 @@ export interface ActionOffersDeps {
   readonly rangeTable?: { readonly offer: Offer | null } | null; // a gun on the range's weapon table in reach: E borrows it
   readonly gunBench?: { readonly offer: Offer | null } | null; // the range's gun bench in reach: E puts the gun in your hand in its vise
   readonly pickup?: { readonly offer: Offer | null; press(): boolean } | null; // an item lying in reach (the shovel, #339): press is false when none is
+  // someone in the street to talk to (#718): near is where the nearest in reach stands, talk what they said, null when nobody is
+  readonly person?: { near(): { readonly x: number; readonly z: number } | null; talk(): string | null } | null;
 }
 
 /** Where a command can run from, besides what it acts on being there. */
@@ -331,6 +333,14 @@ export function actionOffers(
       },
     },
     {
+      rank: INTERACTION_RANK.PERSON,
+      reaches: true,
+      offer: () => {
+        const n = onFoot() ? (g.person?.near() ?? null) : null;
+        return n ? { label: 'Talk', run: 'talk', distM: Math.hypot(n.x - g.player.x, n.z - g.player.z) } : null;
+      },
+    },
+    {
       rank: INTERACTION_RANK.REMOTE_RANGE,
       reaches: true,
       offer: () => (!game.inCar && g.remote?.rangePrompt ? { label: g.remote.rangePrompt, run: 'remote' } : null),
@@ -411,6 +421,17 @@ export function actionOffers(
         if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
         return r.steering ? 'You have the remote.' : 'You put the remote down.';
       },
+    ),
+    act(
+      'talk',
+      'talk to the person in reach',
+      'What E does on foot beside someone in the street (#718): they stop, turn to you and say a line.',
+      () => {
+        if (game.inCar) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+        const said = onFoot() ? (g.person?.talk() ?? null) : null;
+        return said === null ? away('Nobody in reach to talk to.') : 'They say: ”' + said + '”';
+      },
+      { reaches: true },
     ),
     act(
       'gateway',

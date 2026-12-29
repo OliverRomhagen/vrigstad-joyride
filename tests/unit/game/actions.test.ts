@@ -57,6 +57,7 @@ function actions(
     dog?: boolean;
     range?: boolean;
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
+    person?: { x: number; z: number }; // someone in the street in reach, standing there (#718)
     kr?: number;
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
@@ -178,6 +179,16 @@ function actions(
           press: () => {
             calls.push('pickup');
             return true;
+          },
+        }
+      : null,
+    // as the real one, which only talks to someone in reach (main.ts and pedestrians.ts nearestToTalk)
+    person: o.person
+      ? {
+          near: () => o.person ?? null,
+          talk: () => {
+            calls.push('talk');
+            return 'Tjena.';
           },
         }
       : null,
@@ -602,6 +613,23 @@ describe('enter and exit as commands', () => {
     expect(t.ran).toEqual(['pick-up from input']);
   });
 
+  it('E beside someone in the street talks to them, and the prompt says so (#718)', () => {
+    const t = actions({ person: { x: 1.4, z: 0 } });
+    expect(t.a.interactions.top).toMatchObject({ label: 'Talk', run: 'talk' });
+    t.a.action();
+    expect(t.calls).toContain('talk');
+    expect(t.ran).toEqual(['talk from input']);
+  });
+
+  it('a car in reach keeps E before someone beside it, and talk refuses with nobody in reach and in a car', () => {
+    expect(actions({ cars: [parked()], person: { x: 1.4, z: 0 } }).a.interactions.top?.run).toBe('enter');
+    expect(actions().commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    const driving = actions({ cars: [parked()], person: { x: 1.4, z: 0 } });
+    expect(driving.commands.execute('enter', 'test').ok).toBe(true);
+    expect(driving.commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
+    expect(driving.calls).not.toContain('talk');
+  });
+
   it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {
     expect(actions().commands.execute('pick-up', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
     const roof = actions({ pickup: true });
@@ -800,6 +828,7 @@ describe('enter and exit as commands', () => {
       'remote',
       'shop',
       'skroten',
+      'talk',
       'talk-keeper',
       'talk-pelle',
     ]);

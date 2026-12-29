@@ -119,6 +119,7 @@ patterns = [
   "src/game/donut-lab.ts",
   "src/game/heist-hud.ts",
   "src/game/witness-hud.ts",
+  "src/game/speech-bubbles.ts",
   "src/game/sense-debug.ts",
   "src/game/conny-lab.ts",
   "src/game/move-meter.ts",

@@ -86,6 +86,8 @@ export const GO_REFUSAL = {
   NO_KNALLEN: 'no-knallen',
   /** `go rc` (lab rc) before the toys' code has loaded */
   NO_RC: 'no-rc',
+  /** `go person`: nobody in the crowd who could be talked to */
+  NO_PERSON: 'no-person',
 } as const;
 
 /** What a place is: a safehouse to lie low in, the kiosk on Torget, or Skroten's ring, which you drive onto. */

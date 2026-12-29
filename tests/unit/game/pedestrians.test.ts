@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
+import { CHAT_LINES, NIGHT_CHAT_LINES, TIRED_LINES } from '#game/dialogue/pedestrians';
 import {
   Crowd,
   type CrowdCar,
@@ -13,11 +14,18 @@ import {
   NIGHT_WALK_LONGER,
   NPC_MAX,
   type Npc,
+  PASS_GAP_S,
+  PASS_M,
   SHOVE_HP,
   STAND_MIN_LIGHT,
+  TALK_FORGET_S,
+  TALK_REACH_M,
+  TALK_STAND_S,
+  TIRED_AFTER,
 } from '#game/pedestrians';
 import { damageFighter, FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
+import { SpeakerKind, Speech } from '#game/sim/speech';
 import type { BuildingIndex } from '#world/buildings';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
@@ -50,7 +58,8 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
     // how dark it is, and how lit the ground is wherever anyone stands (one value for the whole path)
     sky = { dark: 0, light: 1 },
-    cars: CrowdCar[] = [];
+    cars: CrowdCar[] = [],
+    speech = new Speech();
   const path: RoadLine = {
     p: [
       [-200, 0],
@@ -105,6 +114,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     sayLater: line => {
       later.push(line);
     },
+    speech,
     shove: (dx, dz, hp) => {
       if (drive.airborne) return false;
       shoves.push({ dx, dz });
@@ -141,7 +151,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, run };
+  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, speech, run };
 }
 
 describe('pedestrians glancing at your car', () => {
@@ -843,5 +853,114 @@ describe('the crowd filling and emptying round the player', () => {
     w.c.update(w.player, 0.05);
     expect(w.c.npcs).toContain(near);
     expect(w.c.npcs).not.toContain(far);
+  });
+});
+
+describe('talking to pedestrians (#718)', () => {
+  // the fixture's person, standing on the path, with you on foot a step and a half to their west
+  const beside = () => {
+    const w = crowd();
+    w.player.x = w.n.x - 1.5;
+    return w;
+  };
+
+  it('finds the nearest calm person in reach, and nobody farther', () => {
+    const w = beside();
+    expect(w.c.nearestToTalk(w.player.x, w.player.z)).toBe(w.n);
+    expect(w.c.nearestToTalk(w.n.x - TALK_REACH_M - 0.1, 0)).toBeNull();
+  });
+
+  it('gets a line of small talk back, said over their head, and they stop and face you', () => {
+    const w = beside();
+    w.n.idle = 0; // walking on
+    const line = w.c.talkTo(w.n);
+    expect(CHAT_LINES).toContain(line);
+    expect(w.speech.saying(SpeakerKind.PEDESTRIAN, w.n.id)?.line).toBe(line);
+    w.run(1);
+    expect(w.n.idle).toBeGreaterThan(TALK_STAND_S - 1.5); // still standing
+    expect(w.n.h).toBeCloseTo(-Math.PI / 2, 1); // facing west, at you
+  });
+
+  it('gets the night small talk after dark', () => {
+    const w = beside();
+    w.sky.dark = 1;
+    expect(NIGHT_CHAT_LINES).toContain(w.c.talkTo(w.n));
+  });
+
+  it(`tires of you after ${TIRED_AFTER} lines in a row, and chats again once left alone`, () => {
+    const w = beside();
+    const said = Array.from({ length: TIRED_AFTER + 1 }, () => w.c.talkTo(w.n));
+    for (const l of said.slice(0, TIRED_AFTER)) expect(CHAT_LINES).toContain(l);
+    expect(said[TIRED_AFTER]).toBe(TIRED_LINES[0]); // polite first
+    for (let i = 0; i < TIRED_LINES.length; i++) w.c.talkTo(w.n);
+    expect(w.c.talkTo(w.n)).toBe(TIRED_LINES.at(-1)); // and the curtest from then on
+    w.run(TALK_FORGET_S + 1);
+    expect(CHAT_LINES).toContain(w.c.talkTo(w.n));
+  });
+
+  it('is not for someone knocked over, angry or running back to their path', () => {
+    for (const busy of [{ down: true }, { mad: MAD_S }, { lost: 2 }]) {
+      const w = beside();
+      Object.assign(w.n, busy);
+      expect(w.c.nearestToTalk(w.player.x, w.player.z)).toBeNull();
+      expect(w.c.talkTo(w.n)).toBeNull();
+      expect(w.speech.now).toHaveLength(0);
+    }
+  });
+
+  it('takes `go person` to someone standing before a nearer walker, and to nobody angry', () => {
+    const w = crowd(),
+      walker: Npc = { ...w.n, id: 2, x: 5, idle: 0 },
+      angry: Npc = { ...w.n, id: 3, x: 2, mad: MAD_S };
+    w.c.npcs.push(walker, angry);
+    expect(w.c.nearestToVisit(0, 0)).toBe(w.n); // standing, 30 m off
+    w.n.idle = 0;
+    expect(w.c.nearestToVisit(0, 0)).toBe(walker); // nobody stands: the nearest who'd talk
+  });
+
+  it('is cut off mid-line when they are knocked over', () => {
+    const w = beside();
+    w.c.talkTo(w.n);
+    w.n.down = true;
+    w.c.update(w.player, 0.05);
+    expect(w.speech.now).toHaveLength(0);
+  });
+});
+
+describe('pedestrians you walk past', () => {
+  // twenty people standing around you, all close enough for a remark
+  const among = () => {
+    const w = crowd();
+    w.c.npcs.length = 0;
+    for (let i = 0; i < 20; i++) {
+      const x = (PASS_M - 1) * Math.cos(i),
+        z = (PASS_M - 1) * Math.sin(i);
+      w.c.npcs.push({ ...w.n, id: i + 1, x, z, t: x + 200 });
+    }
+    return w;
+  };
+
+  it('now and then say something unasked, never twice each, and the next remark waits a while', () => {
+    const w = among(),
+      speakers: number[] = [],
+      say = w.speech.say.bind(w.speech);
+    w.speech.say = (sp, line, secs) => {
+      speakers.push(sp.id);
+      return say(sp, line, secs);
+    };
+    w.run(PASS_GAP_S - 1);
+    expect(speakers).toHaveLength(1); // one, and the rest wait out the gap
+    w.run(PASS_GAP_S * 4);
+    expect(speakers.length).toBeGreaterThan(1);
+    expect(speakers.length).toBeLessThanOrEqual(5); // at most one a gap
+    expect(new Set(speakers).size).toBe(speakers.length);
+  });
+
+  it('say nothing to you in a car', () => {
+    const w = among();
+    w.drive.inCar = true;
+    w.run(5);
+    expect(w.speech.now).toHaveLength(0);
+    expect(w.c.npcs.some(n => n.remarked)).toBe(false);
   });
 });
