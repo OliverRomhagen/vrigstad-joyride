@@ -68,8 +68,8 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // the cargo moped by Torget: go there first, so it is the car in reach that enter takes
   {
     name: 'flakmoped',
-    lines: 'go torget; car mcb-1189; enter',
-    help: 'on the MCB 1189 cargo moped at Torget',
+    lines: 'go torget; adopt cat; car mcb-1189; enter', // adopt before enter: it refuses in a vehicle
+    help: 'on the MCB 1189 cargo moped at Torget, with a cat of your own for its load bed',
     showcase: true,
   },
   // noon from a link only, which isn't saved (TALLASEN_LINES)
