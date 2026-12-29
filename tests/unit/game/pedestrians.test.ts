@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
 import { BATHER_SPOTS, BATHERS_MAX, BatherKind } from '#game/bathers';
 import { CarMode } from '#game/cars';
-import { BATHER_CHAT_LINES, CHAT_LINES, NIGHT_CHAT_LINES, TIRED_LINES } from '#game/dialogue/pedestrians';
+import {
+  BATHER_COURT_LINES,
+  BATHER_TOWEL_LINES,
+  BATHER_WATER_LINES,
+  CHAT_LINES,
+  NIGHT_CHAT_LINES,
+  TIRED_LINES,
+} from '#game/dialogue/pedestrians';
 import {
   Crowd,
   type CrowdCar,
@@ -1303,10 +1310,19 @@ describe('bathers at Slättsjöbadet (#2602)', () => {
     expect(bathers(w)).toHaveLength(0);
   });
 
-  it('say a line of their own when you talk to them', () => {
+  it('say a line that fits what they do: in the water, on a towel or at the net', () => {
     const w = atBeach(13),
-      n = bathers(w)[0];
-    expect(BATHER_CHAT_LINES).toContain(w.c.talkTo(n));
+      pools = {
+        [BatherKind.WADING]: BATHER_WATER_LINES,
+        [BatherKind.JETTY]: BATHER_WATER_LINES,
+        [BatherKind.TOWEL]: BATHER_TOWEL_LINES,
+        [BatherKind.COURT]: BATHER_COURT_LINES,
+      };
+    for (const n of bathers(w))
+      for (let i = 0; i < 4; i++) {
+        n.talk = undefined; // asked for the first time, each time: not tired of you yet
+        expect(pools[spotOf(n).kind], `spot ${n.bathe!.spot}`).toContain(w.c.talkTo(n));
+      }
   });
 });
 

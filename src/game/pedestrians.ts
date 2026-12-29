@@ -12,7 +12,9 @@ import { type Car, CarMode } from './cars';
 import { type CrowdZone, crowdMultiplierAt, TORGET_CROWD } from './crowd-hours';
 import { type Line, pickLine, quoted } from './dialogue/lines';
 import {
-  BATHER_CHAT_LINES,
+  BATHER_COURT_LINES,
+  BATHER_TOWEL_LINES,
+  BATHER_WATER_LINES,
   CHAT_LINES,
   MAD_LINES,
   NIGHT_CHAT_LINES,
@@ -128,6 +130,13 @@ const THROWN_SEED = 1763;
 const BATHE_NEAR_M = 200;
 const BATHE_UNSEEN_M = 90;
 const BATHE_GATE_CLEAR_M = 30; // nobody arrives through the gap while you stand this near it: they wait until you've moved
+// what a bather says, by what they do at their spot
+const BATHER_LINES: Readonly<Record<BatherKind, readonly Line[]>> = {
+  [BatherKind.WADING]: BATHER_WATER_LINES,
+  [BatherKind.JETTY]: BATHER_WATER_LINES,
+  [BatherKind.TOWEL]: BATHER_TOWEL_LINES,
+  [BatherKind.COURT]: BATHER_COURT_LINES,
+};
 const BATHE_ASTRAY_M = 0.6; // a bather shoved this far off their spot walks back to it
 const BATHER_SEED = 2602; // their looks have a stream of their own
 
@@ -580,7 +589,11 @@ export class Crowd {
     let line: Line;
     if (talk.n >= TIRED_AFTER) line = TIRED_LINES[Math.min(talk.n - TIRED_AFTER, TIRED_LINES.length - 1)]!;
     else {
-      const pool = n.bathe ? BATHER_CHAT_LINES : this.g.dark >= NIGHT_TALK_DARK ? NIGHT_CHAT_LINES : CHAT_LINES;
+      const pool = n.bathe
+        ? BATHER_LINES[BATHER_SPOTS[n.bathe.spot].kind]
+        : this.g.dark >= NIGHT_TALK_DARK
+          ? NIGHT_CHAT_LINES
+          : CHAT_LINES;
       line = this.line(pool);
       if (line.id === talk.lastId) line = this.line(pool); // once more, so asking twice seldom gets the same line
     }
