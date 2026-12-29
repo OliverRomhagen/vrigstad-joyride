@@ -1116,16 +1116,24 @@ describe('rapier drive', () => {
   });
 
   it('a steady countersteer holds half a radian, charging an orange spark, and letting go fires the long turbo', () => {
-    // swung out to its wall in half a second, then countersteered: the angle eases down to half a radian over about a
-    // second and a half (physics.drive.drift-self-catch's 1/s), and holds there
-    const { rig, c, steps } = slide(10, 5, i => (i < 30 ? 1 : -0.28)),
-      held = steps.slice(120).map(s => s.slip);
-    expect(Math.min(...held)).toBeGreaterThan(0.5 - 0.07);
-    expect(Math.max(...held)).toBeLessThan(0.5 + 0.07);
+    // swung out to its wall in half a second, then countersteered: the angle eases down over about a second and a half
+    // (physics.drive.drift-self-catch's 1/s) to where the car's own countersteer meets the oversteer the steering leaves,
+    // (drift-oversteer + drift-steer-rate × steer) / drift-self-catch: half a radian at −0.28 as tuned
+    const steer = -0.28,
+      { rig, c, steps } = slide(10, 5, i => (i < 30 ? 1 : steer)),
+      held = steps.slice(120).map(s => s.slip),
+      { DRIFT_OVERSTEER: oversteer, DRIFT_STEER_RATE: steerRate, DRIFT_SELF_CATCH: selfCatch } = RAPIER_DRIVE,
+      wall = wallAt(mean(steps.slice(120).map(s => s.speed))),
+      expected =
+        (oversteer + Math.max(steerRate, oversteer + 0.5) * steer) / Math.min(selfCatch, (0.9 * oversteer) / wall);
+    expect(expected).toBeGreaterThan(0.3); // a slide to hold, well off its wall and off straight
+    expect(expected).toBeLessThan(0.8 * wall);
+    expect(Math.min(...held)).toBeGreaterThan(expected - 0.07);
+    expect(Math.max(...held)).toBeLessThan(expected + 0.07);
     expect(c.drift).toBe(1);
     expect(c.charge).toBeGreaterThan(TURBO_AT[1]);
-    tick(rig, c, 1, -0.28, false); // Space let go
-    tick(rig, c, 1, -0.28, false);
+    tick(rig, c, 1, steer, false); // Space let go
+    tick(rig, c, 1, steer, false);
     expect(c.drift).toBe(0);
     expect(c.boost).toBeGreaterThan(TURBO_S[1] - 0.1);
   });

@@ -102,10 +102,12 @@ export const RAPIER_DRIVE = {
   // a second
   DRIFT_WALL_DRAG: 3,
   // how stiff a held slide's wall is (1/s): the slide is slowed to this times what is left to the wall, so it meets it
-  // without overshooting, and is held off straight the same way, so it can't swing over into a slide the other way
+  // without overshooting, and is held off straight the same way, so it can't swing over into a slide the other way. It
+  // makes a spring with DRIFT_YAW_RESPONSE, damped by half the square root of response over swing: 0.5 at 20 and 20,
+  // 0.41 at swing 30, the most it is tuned to; 0.35 at 40 overshot, and response 1 with swing 20 swung to and fro
   DRIFT_SWING: 20,
   // how fast a held slide's turn eases to the one the steering asks for (1/s): 0.05 s still gives the swing-out some weight;
-  // 10 was 0.05 s slower to swing out
+  // 10 was 0.05 s slower to swing out. Kept at least about DRIFT_SWING, or the slide swings to and fro (above)
   DRIFT_YAW_RESPONSE: 20,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
   ANGULAR_DAMPING: 0,
@@ -317,14 +319,14 @@ export function registerRapierDriveTunables(t: Tunables): void {
   add('drift-swing', 'DRIFT_SWING', {
     unit: '1/s',
     min: 5,
-    max: 40,
-    help: 'how stiff a held slide’s wall is, and its stop at straight: higher meets them harder',
+    max: 30,
+    help: 'how stiff a held slide’s wall is, and its stop at straight: higher meets them harder; past drift-yaw-response it overshoots and swings to and fro',
   });
   add('drift-yaw-response', 'DRIFT_YAW_RESPONSE', {
     unit: '1/s',
     min: 1,
     max: 40,
-    help: 'how fast a held slide’s turn eases to the one the steering asks for',
+    help: 'how fast a held slide’s turn eases to the one the steering asks for; keep it at least about drift-swing, or the slide swings to and fro',
   });
   add('lock-fade-speed', 'LOCK_FADE_MS', {
     unit: 'm/s',
