@@ -20,7 +20,7 @@ export const BURST_PACE_MAX = Math.floor((10 * ROOF_STEP_M) / (RUN_MS * ROOF_PIT
 export interface CharacterLabs {
   conny: boolean;
   lillebror: boolean;
-  /** Armbandet, the bracelet: nobody wears it yet but in ?lab=powers */
+  /** Armbandet, the bracelet: nobody wears it yet but with ?wear= */
   cloak: boolean;
 }
 

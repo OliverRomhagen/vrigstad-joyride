@@ -60,7 +60,7 @@ describe('StandIn', () => {
 
   it('keeps a change to your visibility made while someone stands in', () => {
     const { own, standIn } = setUp();
-    own.visible = false; // vanished (?lab=powers)
+    own.visible = false; // vanished (the bracelet)
     standIn.show(Playable.KAPAREN, DEFAULT_APPEARANCE);
     own.visible = true; // the cloak runs out while the builder is open
     standIn.drawWithoutOwn(() => expect(own.visible).toBe(false), SPOT);

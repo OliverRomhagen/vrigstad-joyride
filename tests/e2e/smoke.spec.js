@@ -195,10 +195,12 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('puts a rocket and sneakers on the box person with ?lab=powers, and a run bursts', async ({ page }) => {
+  test('puts a rocket and sneakers on the box person with ?wear=, and a run bursts', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=powers&wear=raketen:3,dojorna:1');
+    // the older ?lab=powers, rewritten as ?lab=characters with the build it wore
+    await page.goto('/play/?lab=powers');
+    await expect.poll(() => new URL(page.url()).search).toBe('?lab=characters&wear=raketen:3,dojorna:1');
     await expectWebGL(page);
     await pressStart(page);
     // both labs load (a failed import only warns): Conny's rocket and lillebror's sneakers, on one body

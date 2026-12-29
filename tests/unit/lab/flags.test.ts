@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { characterLabsAsPicker, LAB_EXPERIMENTS, LabFlags, parseLabFlags, withLabFlag, withParam } from '#lab/flags';
+import {
+  characterLabsAsPicker,
+  LAB_EXPERIMENTS,
+  LabFlags,
+  parseLabFlags,
+  powersLabAsWear,
+  withLabFlag,
+  withParam,
+} from '#lab/flags';
 
 describe('parseLabFlags', () => {
   it('is empty without a lab parameter', () => {
@@ -134,5 +142,27 @@ describe('characterLabsAsPicker', () => {
 
   it('gives the character when the one given is empty', () => {
     expect(characterLabsAsPicker('?lab=conny&character=')).toBe('?lab=characters&character=conny');
+  });
+});
+
+describe('powersLabAsWear', () => {
+  it('leaves a query string without the older powers lab as it was', () => {
+    for (const search of ['', '?dev', '?lab=characters', '?lab=characters&wear=raketen', '?wear=dojorna'])
+      expect(powersLabAsWear(search)).toBe(search);
+  });
+
+  it('rewrites it as the picker, with the build it wore when no wear= is given', () => {
+    expect(powersLabAsWear('?lab=powers')).toBe('?lab=characters&wear=raketen:3,dojorna:1');
+    expect(powersLabAsWear('?lab=POWERS&wear=')).toBe('?lab=characters&wear=raketen:3,dojorna:1');
+    expect(powersLabAsWear('?dev&lab=hello,powers&at=1,2')).toBe(
+      '?dev&lab=hello,characters&at=1,2&wear=raketen:3,dojorna:1',
+    );
+  });
+
+  it('keeps a wear= given, the other labs and the picker once', () => {
+    expect(powersLabAsWear('?lab=powers&wear=armbandet:2')).toBe('?lab=characters&wear=armbandet:2');
+    expect(powersLabAsWear('?lab=characters,powers&character=conny&wear=dojorna')).toBe(
+      '?lab=characters&character=conny&wear=dojorna',
+    );
   });
 });
