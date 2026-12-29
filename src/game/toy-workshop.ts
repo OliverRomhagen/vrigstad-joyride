@@ -132,6 +132,54 @@ const BAR_TOP_KMH = 80,
   BAR_ROLLING_KG = 2.5,
   BAR_FLYING_KG = 1.5;
 
+/**
+ * What a build does to a toy that moves as `motion` does, as the workshop's rows: from `from`'s numbers to `to`'s, each
+ * with its bar. A rolling toy's are put on its own spec, `base`; a build that can't be made shows only `from`'s.
+ */
+export function toyStatRows(
+  motion: ToyMotion,
+  base: VehicleSpec | null,
+  fromBuild: ToyBuild,
+  toBuild: ToyBuild,
+  parts: readonly ToyPart[] = TOY_PARTS,
+): WorkshopStat[] {
+  const from = buildToy(fromBuild, parts).numbers;
+  if (!from) return [];
+  const to = buildToy(toBuild, parts).numbers ?? from;
+  // a row: `higher` when more is better
+  const row = (label: string, a: number, b: number, top: number, fmt: (n: number) => string, higher = true) => ({
+    label,
+    from: fmt(a),
+    to: fmt(b),
+    fromShare: Math.min(1, a / top),
+    toShare: Math.min(1, b / top),
+    better: higher ? b >= a : b <= a,
+  });
+  if (motion === ToyMotion.ROLLS && base) {
+    const [f, t] = [carSpecOf(base, from), carSpecOf(base, to)];
+    return [
+      row('Top speed', f.max * 3.6, t.max * 3.6, BAR_TOP_KMH, n => `${Math.round(n)} km/h`),
+      row('Pull', f.acc, t.acc, BAR_PULL_MS2, n => `${n.toFixed(1)} m/s²`),
+      row('Weight', from.massKg, to.massKg, BAR_ROLLING_KG, kg, false),
+    ];
+  }
+  if (motion === ToyMotion.HOVERS) {
+    const [f, t] = [heliSpecOf(from), heliSpecOf(to)];
+    return [
+      row('Climb', hoverClimbMs(from), hoverClimbMs(to), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
+      row('Top speed', heliTopMs(f) * 3.6, heliTopMs(t) * 3.6, BAR_HOVER_TOP_KMH, n => `${Math.round(n)} km/h`),
+      row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
+    ];
+  }
+  const [f, t] = [planeSpecOf(from), planeSpecOf(to)];
+  return [
+    row('Climb', climbMs(f), climbMs(t), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
+    // the slowest it flies with the motor off: where it stalls, and so how slowly it can come in to land
+    row('Slowest glide', f.STALL_MS * 3.6, t.STALL_MS * 3.6, BAR_STALL_KMH, n => `${Math.round(n)} km/h`, false),
+    row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
+  ];
+}
+
 /** The toy in front of you, as the build mode works on it. */
 export interface ToyOnStand {
   readonly name: string; // what the plate beside the sign calls it
@@ -328,42 +376,7 @@ export class ToyWorkshop implements Workshop<ToyTab, ToyShelf> {
   /** What the build you try does to the toy: from its own build's numbers to the tried one's. */
   stats(): WorkshopStat[] {
     const toy = this.toy;
-    if (!toy) return [];
-    const from = buildToy(toy.build, this.parts).numbers;
-    if (!from) return [];
-    const to = buildToy(this.want, this.parts).numbers ?? from; // a build that can't be made shows only what the toy has
-    // a row: `higher` when more is better
-    const row = (label: string, a: number, b: number, top: number, fmt: (n: number) => string, higher = true) => ({
-      label,
-      from: fmt(a),
-      to: fmt(b),
-      fromShare: Math.min(1, a / top),
-      toShare: Math.min(1, b / top),
-      better: higher ? b >= a : b <= a,
-    });
-    if (toy.motion === ToyMotion.ROLLS && toy.base) {
-      const [f, t] = [carSpecOf(toy.base, from), carSpecOf(toy.base, to)];
-      return [
-        row('Top speed', f.max * 3.6, t.max * 3.6, BAR_TOP_KMH, n => `${Math.round(n)} km/h`),
-        row('Pull', f.acc, t.acc, BAR_PULL_MS2, n => `${n.toFixed(1)} m/s²`),
-        row('Weight', from.massKg, to.massKg, BAR_ROLLING_KG, kg, false),
-      ];
-    }
-    if (toy.motion === ToyMotion.HOVERS) {
-      const [f, t] = [heliSpecOf(from), heliSpecOf(to)];
-      return [
-        row('Climb', hoverClimbMs(from), hoverClimbMs(to), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
-        row('Top speed', heliTopMs(f) * 3.6, heliTopMs(t) * 3.6, BAR_HOVER_TOP_KMH, n => `${Math.round(n)} km/h`),
-        row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
-      ];
-    }
-    const [f, t] = [planeSpecOf(from), planeSpecOf(to)];
-    return [
-      row('Climb', climbMs(f), climbMs(t), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
-      // the slowest it flies with the motor off: where it stalls, and so how slowly it can come in to land
-      row('Slowest glide', f.STALL_MS * 3.6, t.STALL_MS * 3.6, BAR_STALL_KMH, n => `${Math.round(n)} km/h`, false),
-      row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
-    ];
+    return toy ? toyStatRows(toy.motion, toy.base, toy.build, this.want, this.parts) : [];
   }
 
   // the builds that move as the toy does: its own build first, then the ready-made ones, then yours

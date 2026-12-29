@@ -157,6 +157,24 @@ describe('the RC toys: rc play', () => {
     expect(langOf(build!, 'standard')).toBeUndefined();
   });
 
+  it("shows a card for the toy picked, with its build's numbers against the standard one", () => {
+    const setup = setUp().play.setup(),
+      card = (values: SetupValues) => setup.preview!(values).card!;
+    const plane = card({ toy: ToyKind.PLANE, build: 'standard', activity: 'free' });
+    expect(plane.label).toBe('RC-plan');
+    expect(plane.traits?.[0]).toBe('Flies');
+    expect(plane.rows.map(r => r.label)).toEqual(['Climb', 'Slowest glide', 'Weight']);
+    expect(plane.rows.every(r => r.from === r.to)).toBe(true); // its own build: nothing to compare
+    expect(plane.against).toBeUndefined();
+    const glider = card({ toy: ToyKind.PLANE, build: 'own-1', activity: 'free' });
+    expect(glider.against).toBe('Against the standard build');
+    expect(glider.rows.some(r => r.from !== r.to)).toBe(true);
+    const car = card({ toy: ToyKind.CAR, build: 'own-1', activity: 'free' }); // a glider doesn't fit the car: its own
+    expect(car.label).toBe('RC-bil');
+    expect(car.rows.map(r => r.label)).toEqual(['Top speed', 'Pull', 'Weight']);
+    expect(car.against).toBeUndefined();
+  });
+
   it('lists your builds with the ready-made ones of the toy they fit', () => {
     const t = setUp();
     t.run('rc setup');

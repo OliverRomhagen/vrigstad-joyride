@@ -16,6 +16,7 @@ import {
   type SetupValue,
   type SlotsField,
 } from '#game/sim/mode-setup';
+import StatRows from './StatRows.svelte';
 
 const { screen, field }: { screen: ModeSetupScreen; field: SlotsField } = $props();
 
@@ -182,28 +183,7 @@ const hintId = (slot: SetupSlot, o: SetupOption) => `setup-${field.id}-${slot.id
       <!-- the footer: what it does, in the garage's rows side by side -->
       {#if rows.length}
         <div class="plate">
-          <div class="stats">
-            {#each rows as r (r.label)}
-              {@const changed = r.from !== r.to}
-              <div class="g-stat">
-                <span>{r.label}</span>
-                <div class="g-bar">
-                  <i class={r.better ? 'up' : 'down'} style:width="{Math.max(r.fromShare, r.toShare) * 100}%"></i>
-                  <i style:width="{Math.min(r.fromShare, r.toShare) * 100}%"></i>
-                </div>
-                <span class="g-val">
-                  {r.from}
-                  {#if changed}
-                    <em class={r.better ? 'up' : 'down'}>
-                      <span aria-hidden="true">→</span> {r.to}<span class="visually-hidden">
-                        ({r.better ? 'better' : 'worse'})</span
-                      >
-                    </em>
-                  {/if}
-                </span>
-              </div>
-            {/each}
-          </div>
+          <StatRows {rows} />
         </div>
       {/if}
     </div>
@@ -447,29 +427,6 @@ fieldset {
   letter-spacing: 0.04em;
   color: var(--dim);
 }
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 8px 16px;
-}
-/* the garage's rows, side by side: the label and value on a line, the bar under them */
-.stats :global(.g-stat) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 3px 8px;
-}
-.stats :global(.g-bar) {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  height: 6px;
-}
-.stats :global(.g-stat > span:first-child) {
-  font-size: 13px;
-}
-.stats :global(.g-val) {
-  font-size: 12px;
-  white-space: nowrap;
-}
-
 /* no 3D box: the stage closes up round the name, the arrows at its sides */
 .stage.no-box {
   grid-template-rows: auto auto auto;

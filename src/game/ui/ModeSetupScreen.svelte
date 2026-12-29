@@ -6,7 +6,7 @@
 // field (SetupEmphasis) draws it first and big, under its own label, and the rest small together under the setup's
 // compactLabel: side by side on a wide screen, one under the other on a narrow one, where a line of the compact picks
 // goes first and takes you to them. The map and roster go among the compact fields, after the fields they name
-// (mapAfter, rosterAfter). What is drawn first comes first in the page too, so Tab follows the screen.
+// (mapAfter, rosterAfter), and a card for the hero's pick under it (Lillebror's toy). What is drawn first comes first in the page too, so Tab follows the screen.
 import Check from '@lucide/svelte/icons/check';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import { MediaQuery } from 'svelte/reactivity';
@@ -27,6 +27,7 @@ import {
   splitFields,
 } from '#game/sim/mode-setup';
 import ScreenCard from './ScreenCard.svelte';
+import SetupCard from './SetupCard.svelte';
 import SetupLoadout from './SetupLoadout.svelte';
 import SetupMap from './SetupMap.svelte';
 import SetupRoster from './SetupRoster.svelte';
@@ -43,6 +44,8 @@ const parts = $derived(screen.setup ? splitFields(screen.setup) : { hero: undefi
 const preview = $derived(screen.setup?.preview?.(screen.values));
 const map = $derived(preview?.map);
 const roster = $derived(preview?.roster?.length ? preview.roster : undefined);
+// the card for the hero's pick, drawn under it
+const card = $derived(preview?.card);
 // where among the compact fields the map and roster go: after the field at this index, or before them all (-1)
 const mapAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.mapAfter));
 const rosterAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.rosterAfter));
@@ -292,6 +295,9 @@ function focusFirst(el: HTMLElement) {
           <h3 id={HERO_HEADING_ID}>{hero.label}</h3>
           <!-- named by the heading, so its choices stay one group for a screen reader without saying it twice -->
           <fieldset class="field" aria-labelledby={HERO_HEADING_ID}>{@render fieldBody(hero, false)}</fieldset>
+          {#if card}
+            <SetupCard {card} />
+          {/if}
         </section>
         <section class="compact" aria-labelledby={COMPACT_HEADING_ID}>
           <h3 id={COMPACT_HEADING_ID} tabindex="-1">{setup.compactLabel ?? 'Setup'}</h3>
