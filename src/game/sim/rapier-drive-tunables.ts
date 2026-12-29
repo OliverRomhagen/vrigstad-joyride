@@ -73,30 +73,37 @@ export const RAPIER_DRIVE = {
   // out at full steer on the old tyres
   DRIFT_REAR_GRIP: 0.25,
   // the most pull a held slide may add past the tyres (m/s²), to turn its line, and the most the line assist adds out of
-  // a slide: the sliding tyres give about 5. It caps the slide's turn at this / v, which sets how fast it swings out:
-  // with DRIFT_SWING and DRIFT_YAW_RESPONSE below, 0.12 s to 0.4 rad at 8 m/s, 0.15 s at 10 and 0.25 s at 15, where 35
-  // took about twice as long. Players found the old slide's swing too slow (#2861); it was held at 35 so the slide
-  // couldn't spin out, which its held angle now prevents
+  // a slide: the sliding tyres give about 5. It caps the slide's turn at this / v, which sets how fast it can swing out:
+  // 0.12 s to 0.4 rad at 8 m/s, 0.15 s at 10 and 0.25 s at 15 steered into it, where 35 took about twice as long.
+  // Players found the old slide's swing too slow (#2861); it was held at 35 so the slide couldn't spin out, which its
+  // wall now prevents
   DRIFT_ASSIST_MS2: 45,
-  // the angle a held slide comes round to unless countersteered (rad), as grip-first wants it (#2861): the rear swings
-  // out and keeps its angle until the player catches it. Never wider than pulls the car round as hard as gripping may
-  // (LAT_MAX_MS2): about 0.8 at 10 m/s on asphalt, 0.4 at 20, less on looser ground. It used to sit at the slip cap (1)
-  // at town speeds and spin a donut 6 m across at 195°/s. A car type's drift.maxSlipRad takes its place. holdSlide holds
-  // it, and DRIFT_DONUT_SLIP_RAD and DRIFT_MIN_SLIP_RAD, at or under the line's own cap (DRIVING.DRIFT_MAX_SLIP), whatever
-  // they are set to: past it the nose would chase an angle the line never reaches, and spin
+  // the widest a held slide opens (rad), its wall: left alone the rear comes round to it, as grip-first wants it
+  // (#2861), and washes out there. Never wider than pulls the car round as hard as gripping may (LAT_MAX_MS2): about 0.8
+  // at 10 m/s on asphalt, 0.4 at 20, less on looser ground. A car type's drift.maxSlipRad takes its place. holdSlide
+  // holds it, and DRIFT_DONUT_SLIP_RAD, at or under the line's own cap (DRIVING.DRIFT_MAX_SLIP), whatever they are set
+  // to: past it the nose would chase an angle the line never reaches, and spin
   DRIFT_SLIP_RAD: 0.9,
-  // the angle the donut challenge's loan car holds at full lock (rad), in place of DRIFT_SLIP_RAD: a donut's, as wide as
-  // the slip cap, so the challenge (lab donuts) still spins round on its car park
+  // the loan car's wall (rad), in place of DRIFT_SLIP_RAD: a donut's, as wide as the slip cap, so the donut challenge (lab
+  // donuts) still spins round on its car park. Its slide doesn't wash out at the wall
   DRIFT_DONUT_SLIP_RAD: 1,
-  // the least angle a held slide is countersteered to (rad): still a slide, and still charging the turbo, until Space is let
-  // go. Never near 0, or the nose could swing past straight into a slide the other way
-  DRIFT_MIN_SLIP_RAD: 0.2,
-  // how hard a held slide's nose chases the angle the steering asks for (1/s): 20, a playtester's pick for a balanced
-  // slide in the roundabouts, settles on the angle within 0.3 s and overshoots it by at most 3% (12: 1%), and a full
-  // countersteer dips to 0.16 rad on its way to DRIFT_MIN_SLIP_RAD. How fast it swings out is DRIFT_ASSIST_MS2's cap
-  // either way; 4 is sluggish
+  // how fast a held slide opens by itself, left alone (rad/s): the oversteer the player has to catch (#2861)
+  DRIFT_OVERSTEER: 1.2,
+  // how much faster a full lock opens a held slide, or a full countersteer closes it (rad/s): a steady countersteer of
+  // about a quarter holds half a radian at 10 m/s
+  DRIFT_STEER_RATE: 2.5,
+  // the little a held slide countersteers by itself (1/s, times its angle), so an angle the player holds stays put;
+  // never so much that a slide left alone falls short of its wall
+  DRIFT_SELF_CATCH: 1,
+  // what a slide at its wall loses (m/s²), in place of what the throttle gives a slide held off it, so one left alone
+  // washes out under DRIVING.DRIFT_KEEP_V and ends without a turbo: holding a slide is the player's work. 3 ends one
+  // left alone at 36 km/h in about 2.5 s; 8 took 1.4 s, and a full lock into a corner lost a third of its speed in half
+  // a second
+  DRIFT_WALL_DRAG: 3,
+  // how stiff a held slide's wall is (1/s): the slide is slowed to this times what is left to the wall, so it meets it
+  // without overshooting, and is held off straight the same way, so it can't swing over into a slide the other way
   DRIFT_SWING: 20,
-  // how fast a held slide's turn eases to the one its angle asks for (1/s): 0.05 s still gives the swing-out some weight;
+  // how fast a held slide's turn eases to the one the steering asks for (1/s): 0.05 s still gives the swing-out some weight;
   // 10 was 0.05 s slower to swing out
   DRIFT_YAW_RESPONSE: 20,
   // how fast a roll or pitch dies down in the air and on the ground (1/s)
@@ -274,31 +281,49 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'rad',
     min: 0.1,
     max: 1,
-    help: 'the angle a held slide comes round to unless countersteered, never wider than pulls as hard as gripping may, nor than driving.drift-max-slip; a countersteer narrows it to drift-min-slip',
+    help: 'the widest a held slide opens, its wall, where one left alone washes out; never wider than pulls as hard as gripping may, nor than driving.drift-max-slip',
   });
   add('drift-donut-slip', 'DRIFT_DONUT_SLIP_RAD', {
     unit: 'rad',
     min: 0.1,
     max: 1,
-    help: 'the angle the donut challenge’s loan car holds at full lock, in place of drift-slip; never wider than driving.drift-max-slip',
+    help: 'the donut challenge’s loan car’s wall, in place of drift-slip, where it doesn’t wash out; never wider than driving.drift-max-slip',
   });
-  add('drift-min-slip', 'DRIFT_MIN_SLIP_RAD', {
-    unit: 'rad',
-    min: 0.05,
-    max: 0.6,
-    help: 'the angle a held slide is countersteered to, never wider than driving.drift-max-slip: it stays a slide until Space is let go',
+  add('drift-oversteer', 'DRIFT_OVERSTEER', {
+    unit: 'rad/s',
+    min: 0,
+    max: 3,
+    help: 'how fast a held slide opens by itself, left alone: the oversteer to catch',
+  });
+  add('drift-steer-rate', 'DRIFT_STEER_RATE', {
+    unit: 'rad/s',
+    min: 0.5,
+    max: 5,
+    help: 'how much faster a full lock opens a held slide, or a full countersteer closes it',
+  });
+  add('drift-self-catch', 'DRIFT_SELF_CATCH', {
+    unit: '1/s',
+    min: 0,
+    max: 3,
+    help: 'how much a held slide countersteers by itself, times its angle, so a held angle stays put; held under what would stop a slide left alone short of its wall',
+  });
+  add('drift-wall-drag', 'DRIFT_WALL_DRAG', {
+    unit: 'm/s²',
+    min: 0,
+    max: 20,
+    help: 'what a slide at its wall loses, in place of what the throttle gives one held off it, so one left alone washes out with no turbo',
   });
   add('drift-swing', 'DRIFT_SWING', {
     unit: '1/s',
-    min: 1,
-    max: 30,
-    help: 'how hard a held slide’s nose chases the angle the steering asks for; higher settles on it sooner and overshoots more, while how fast it swings out is drift-assist’s',
+    min: 5,
+    max: 40,
+    help: 'how stiff a held slide’s wall is, and its stop at straight: higher meets them harder',
   });
   add('drift-yaw-response', 'DRIFT_YAW_RESPONSE', {
     unit: '1/s',
     min: 1,
     max: 40,
-    help: 'how fast a held slide’s turn eases to the one its angle asks for',
+    help: 'how fast a held slide’s turn eases to the one the steering asks for',
   });
   add('lock-fade-speed', 'LOCK_FADE_MS', {
     unit: 'm/s',

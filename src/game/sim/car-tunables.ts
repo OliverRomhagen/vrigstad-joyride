@@ -49,7 +49,7 @@ export function registerCarTunables(t: Tunables): void {
       unit: '×',
       min: 0.5,
       max: 4,
-      help: 'how much faster the nose turns in a drift, on drive(); the car you drive holds a slide’s angle instead, physics.drive.drift-slip',
+      help: 'how much faster the nose turns in a drift, on drive(); the car you drive opens a slide at physics.drive.drift-oversteer instead',
     },
     DRIFT_MAX_SLIP: {
       name: 'drift-max-slip',
@@ -109,7 +109,7 @@ export function registerCarTunables(t: Tunables): void {
       unit: 'share',
       min: 0,
       max: 1,
-      help: 'of the grip that counter-steer turns the nose back, on drive(); the car you drive narrows a slide to physics.drive.drift-min-slip',
+      help: 'of the grip that counter-steer turns the nose back, on drive(); the car you drive closes a slide by physics.drive.drift-steer-rate',
     },
     TURBO_ACC: { name: 'turbo-acceleration', unit: 'm/s²', min: 0, max: 60, help: 'the mini-turbo push' },
     TURBO_TOP: { name: 'turbo-top-speed', unit: '×', min: 1, max: 3, help: 'top speed while the mini-turbo lasts' },
