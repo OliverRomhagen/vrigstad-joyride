@@ -2,11 +2,11 @@
 // on a small lit case with Ängeln in it, and the crosser waiting on Ägostigen, marked as your objective once you have Ängeln. Reads the heist, never writes
 // it. Where they stand is in ../sim/bank-heist.ts.
 import * as THREE from 'three';
+import type { BoxPart } from '#game/box-part';
+import { type Mark, MarkPurpose } from '#game/interactions';
+import { BIKE, VAULT } from '#game/sim/bank-heist';
+import { HeistPhase, type HeistPlan, type HeistState, heistRunning, lootInPlace } from '#game/sim/heist';
 import { col } from '#world/three-legacy';
-import type { BoxPart } from '../box-part';
-import { type Mark, MarkPurpose } from '../interactions';
-import { BIKE, VAULT } from '../sim/bank-heist';
-import { HeistPhase, type HeistPlan, type HeistState, heistRunning, lootInPlace } from '../sim/heist';
 import { glowDot } from './car-glow';
 import { INK_FLAG } from './ink-flag';
 import type { MarkMeshes } from './mark-meshes';
