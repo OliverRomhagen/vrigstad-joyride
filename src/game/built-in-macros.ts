@@ -2,6 +2,8 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
+import { PANT_MACHINE_AT } from './pant';
+
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
   /** kebab-case, and not `add`, `list` or `remove` */
@@ -127,7 +129,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // by Hemköp's door, across the street
   {
     name: 'pant',
-    lines: 'time noon; go torget; cans here; waypoint 24.6 66.4',
+    lines: `time noon; go torget; cans here; waypoint ${PANT_MACHINE_AT.x.toFixed(1)} ${PANT_MACHINE_AT.z.toFixed(1)}`,
     help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },

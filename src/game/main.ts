@@ -227,7 +227,7 @@ import { ClosingTime } from './closing-time';
 import { GILLET_HOURS, isOpenAt, SKROTEN_HOURS, type Weekday, weekdayOf } from './opening-hours';
 import { CAN_SPOTS, canDayOf, CanPickup, cansLying, keepDay, pickUpCan, registerCanCommands, rollCans, TOMBURK } from './sim/cans';
 import { PANT_LINES, PANT_MACHINE_AT, PANT_STAND_AT, Pantmaskin } from './pant';
-import { isFeeding, owedKr } from './sim/pant';
+import { isFeeding, owedKr, PANT_SEED } from './sim/pant';
 import { CanProps, PantFace, placePantMachine } from './render/can-meshes';
 import { carsForSale, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
@@ -1556,7 +1556,7 @@ const pantFace = new PantFace(document);
 placePantMachine(scene, pantFace, PANT_MACHINE_AT, groundAt);
 const pantSoundAt = { x: PANT_MACHINE_AT.x, y: groundAt(PANT_MACHINE_AT.x, PANT_MACHINE_AT.z) + 1, z: PANT_MACHINE_AT.z };   // the hole, where the cans go down
 const pantNow: { hour: number; weekday: Weekday } = { hour: 0, weekday: weekdayOf(dayClock.real) };   // the clock as the machine asks it each frame, without a new object each time
-const pantmaskin = new Pantmaskin({ game, player, wallet, now: () => { pantNow.hour = hourOf(dayClock); pantNow.weekday = weekdayOf(dayClock.real); return pantNow; }, rnd: makeRnd(5227), toast, openMenu, clunk: () => sounds.play(SOUND.PROP_TIN, { [GAME_INPUT.IMPACT]: 0.3 }, pantSoundAt), cansChanged: () => inventoryChanged(TOMBURK.id) });   // rnd: the spit-back roll's own stream
+const pantmaskin = new Pantmaskin({ game, player, wallet, now: () => { pantNow.hour = hourOf(dayClock); pantNow.weekday = weekdayOf(dayClock.real); return pantNow; }, rnd: makeRnd(PANT_SEED), toast, openMenu, clunk: () => sounds.play(SOUND.PROP_TIN, { [GAME_INPUT.IMPACT]: 0.3 }, pantSoundAt), cansChanged: () => inventoryChanged(TOMBURK.id) });   // rnd: the spit-back roll's own stream
 pantmaskin.registerCommands(commands);   // pant, pant receipt, pant donate: what E runs at the machine
 registerCanCommands(commands, canField, player);   // cans, cans here: the pant mode lays some round Torget
 actions.interactions.add(pantmaskin.interaction);
