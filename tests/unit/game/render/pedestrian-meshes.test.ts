@@ -268,7 +268,7 @@ describe('drawing the pedestrians', () => {
 
   describe('in swimwear (#2602)', () => {
     // two instanced crowds, the village's and the swimmers', each recording the poses it draws
-    function swimSetUp(people: Npc[], bathing?: BathingPoses) {
+    function swimSetUp(people: Npc[], bathing: BathingPoses = { lying: () => false, arms: () => 0 }) {
       const drawn = { village: [] as CrowdPose[], swimmers: [] as CrowdPose[] },
         made: string[] = [],
         scene = new THREE.Scene(),
@@ -287,14 +287,16 @@ describe('drawing the pedestrians', () => {
             made.push('clothes');
             return model();
           },
-          swimmerParts: () => {
-            made.push('swimwear');
-            return model();
-          },
           crowd: { npcs: people },
           instanced: recorder(drawn.village),
-          swimmers: recorder(drawn.swimmers),
-          bathing,
+          swimwear: {
+            instanced: recorder(drawn.swimmers),
+            parts: () => {
+              made.push('swimwear');
+              return model();
+            },
+            poses: bathing,
+          },
         });
       const draw = () => meshes.update((n, out) => Object.assign(out, { x: n.x, z: n.z, h: n.h }), 1);
       return { meshes, draw, drawn, made, scene };

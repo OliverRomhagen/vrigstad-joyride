@@ -78,10 +78,18 @@ export interface PedestrianMeshDeps {
    * plain WebGLRenderer, whose per-mesh ink lines can't follow instances: everyone has a model of their own there
    */
   instanced: CrowdInstances | null;
-  /** as `instanced`, for whoever is in swimwear (#2602): a crowd in person-body.ts's SWIMMER, and their models of their own */
-  swimmers?: CrowdInstances | null;
-  swimmerParts?(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair']): PersonMesh;
-  bathing?: BathingPoses | null;
+  /** how whoever is in swimwear is drawn (#2602); without it, they're drawn as anyone */
+  swimwear?: Swimwear;
+}
+
+/** Whoever is in swimwear, drawn in person-body.ts's SWIMMER (#2602). */
+export interface Swimwear {
+  /** as PedestrianMeshDeps.instanced, a crowd in SWIMMER */
+  instanced: CrowdInstances | null;
+  /** a model of their own in swimwear, as PedestrianMeshDeps.personParts */
+  parts(shirt: Look['shirt'], pants: Look['pants'], hair: Look['hair']): PersonMesh;
+  /** how bathers lie and reach at their spots */
+  poses: BathingPoses;
 }
 
 /** Places the pedestrians' models once a frame. */
@@ -124,8 +132,7 @@ export class PedestrianMeshes {
     // asked for before their first draw, or (with an instanced crowd) the first time: drawn apart from now on, and out
     // of this frame's instances, which were set before this was asked
     const instance = this.instanceByNpc.get(n);
-    if (instance !== undefined)
-      (n.swimwear && this.g.swimmers !== undefined ? this.g.swimmers : this.g.instanced)?.hide(instance);
+    if (instance !== undefined) this.crowdOf(n)?.hide(instance);
     return this.modelFor(n);
   }
 
@@ -138,8 +145,8 @@ export class PedestrianMeshes {
     const { look } = n,
       m =
         this.spareByNpc.get(n) ??
-        (n.swimwear && this.g.swimmerParts
-          ? this.g.swimmerParts(look.shirt, look.pants, look.hair)
+        (n.swimwear && this.g.swimwear
+          ? this.g.swimwear.parts(look.shirt, look.pants, look.hair)
           : this.g.personParts(look.shirt, look.pants, look.hair, !!n.fighter));
     this.spareByNpc.delete(n);
     m.scale.setScalar(n.scale);
@@ -177,7 +184,8 @@ export class PedestrianMeshes {
   update(pose: NpcPose, alpha: number) {
     const { meshByNpc } = this,
       { npcs } = this.g.crowd,
-      { swimmers, bathing } = this.g;
+      swimmers = this.g.swimwear?.instanced,
+      bathing = this.g.swimwear?.poses;
     // who was asked for since the last frame is read below; asks from now on count for the next
     const held = this.heldNext;
     this.heldNext = this.heldNow;
@@ -193,7 +201,7 @@ export class PedestrianMeshes {
         meshByNpc.delete(n);
       }
     for (const n of npcs) {
-      const instanced = n.swimwear && swimmers !== undefined ? swimmers : this.g.instanced;
+      const instanced = this.crowdOf(n);
       // a model of their own: everyone's without an instanced crowd, and only whoever needs one with it
       let m = meshByNpc.get(n) ?? (instanced ? undefined : this.modelFor(n));
       if (n.down) {
@@ -248,6 +256,11 @@ export class PedestrianMeshes {
     }
     this.g.instanced?.end();
     swimmers?.end();
+  }
+
+  // the instanced crowd n is drawn in: the swimmers' in swimwear, where there's a way to draw it
+  private crowdOf(n: Npc) {
+    return n.swimwear && this.g.swimwear ? this.g.swimwear.instanced : this.g.instanced;
   }
 
   /** The ground under `n`, looked up again only if they've moved since it last was. */
