@@ -142,7 +142,7 @@ const VARIANTS = {
   [Variant.CEL]: {
     name: '2 · Cel fire',
     about:
-      'Fire in three hard bands (core, orange, red) with a dark red ink rim, flickering on twos (12 steps a second), as drawn fire does. A four-pointed star at each wheel, sparks that fly off, and a fireball out of the exhaust each time the turbo steps up. No glow.',
+      'Fire in three hard bands (core, orange, red) with a dark red ink rim, flickering on twos (12 steps a second), as drawn fire does. A spray of inked spark blades out of each rear tyre where it meets the road, sparks that fly off, and a fireball out of the exhaust each time the turbo steps up. No glow.',
     cel: true,
     glow: false,
   },
@@ -367,6 +367,30 @@ const stars = [0, 1].map(() => {
   return { g, body };
 });
 
+// a spray at each wheel, rooted where the tyre meets the road, as the flame is rooted in the pipe: faceted blades that
+// fan out the way the car leaves the sparks behind (against its travel, which in a drift is back and out to the side),
+// each with an ink hull, and a new shape on twos. Thickest at the root, so it reads as coming out of the tyre
+const BLADES = 6;
+const BLADE = new THREE.ConeGeometry(1, 1, 4).rotateX(Math.PI / 2).translate(0, 0, 0.5); // base at 0, tip at +z 1
+const sprays = [0, 1].map(() => {
+  const g = new THREE.Group(),
+    bodyMat = basic(SPARK_COLS[0].clone()),
+    inkMat = basic(INK, { side: THREE.BackSide });
+  const blades = Array.from({ length: BLADES }, () => {
+    const holder = new THREE.Group(),
+      body = new THREE.Mesh(BLADE, bodyMat),
+      ink = new THREE.Mesh(BLADE, inkMat);
+    ink.position.z = -0.02;
+    holder.add(ink, body);
+    g.add(holder);
+    return { holder, body, ink };
+  });
+  g.visible = false;
+  scene.add(g);
+  return { g, blades, bodyMat };
+});
+const _back = new THREE.Vector3();
+
 // sparks that fly off the wheels: stretched diamonds along their flight, each with an ink hull
 const SPARKS_MAX = 140,
   SPARKS_PER_S = 55; // off each wheel while it drifts
@@ -581,22 +605,42 @@ function updateCel(dt, tier) {
   const owed = SPARKS_PER_S * dt + sparkOwed,
     n = drifting && v.cel ? Math.floor(owed) : 0;
   sparkOwed = drifting && v.cel ? owed - n : 0;
+  _back.set(Math.sin(around), 0, -Math.cos(around)); // against the car's travel: where its sparks are left behind
+  const step = Math.floor(timeS / STEP_S);
   for (let w = 0; w < 2; w++) {
+    // where the tyre meets the road, at its outer edge: the spray, the flash, the flying sparks and the glow start here
+    _w.set((w ? 1 : -1) * (rig.trackX + 0.08), 0.03, rig.rearZ).applyMatrix4(carRoot.matrixWorld);
+    const spray = sprays[w];
+    spray.g.visible = v.cel && drifting;
+    if (spray.g.visible) {
+      spray.g.position.copy(_w);
+      // against the travel, turned a little out to the wheel's own side: straight back, the inner wheel's spray went
+      // under the car, out of sight
+      _s.copy(_back).addScaledVector(_side, (w ? 1 : -1) * 0.6);
+      spray.g.rotation.set(0, Math.atan2(_s.x, _s.z), 0);
+      spray.bodyMat.color.copy(SPARK_COLS[tier]);
+      seed = (step * 131 + w * 17) >>> 0; // the same shape for the whole step: on twos
+      const reach = 1 + tier * 0.3;
+      for (const b of spray.blades) {
+        const len = (0.4 + rnd() * 0.6) * reach,
+          thick = 0.05 + rnd() * 0.03;
+        b.holder.rotation.set(-(0.15 + rnd() * 0.5), (rnd() - 0.5) * 1.1, 0, 'YXZ'); // fanned, and tilted up off the road
+        b.body.scale.set(thick, thick, len);
+        b.ink.scale.set(thick + 0.02, thick + 0.02, len + 0.05);
+      }
+      seed = (Math.floor(timeS * 1000) * 7919 + w) >>> 0;
+    }
     const st = stars[w];
     st.g.visible = v.cel && drifting;
-    _w.set((w ? 1 : -1) * rig.trackX, 0.12, rig.rearZ + 0.5).applyMatrix4(carRoot.matrixWorld);
     if (st.g.visible) {
-      // behind the bumper, in line with the wheel: by the tyre it stood inside the rear overhang, and only its tips
-      // poked out through the bodywork
-      st.g.position.set((w ? 1 : -1) * rig.trackX, 0, rig.backZ + 0.15).applyMatrix4(carRoot.matrixWorld);
+      // a small flash where the sparks start, on the road at the tyre's edge
+      st.g.position.copy(_w);
       st.g.quaternion.copy(camera.quaternion);
-      const s = Math.floor(timeS / STEP_S) * 31 + w * 7;
+      const s = step * 31 + w * 7;
       st.g.rotateZ((s % 5) * 0.31);
-      const size = (0.12 + tier * 0.04) * (0.75 + ((s * 13) % 10) / 20);
+      const size = (0.07 + tier * 0.02) * (0.75 + ((s * 13) % 10) / 20);
       st.g.scale.setScalar(size);
-      // lifted by its own size, ink and all (1.3 of it), so its lowest point sits on the road at any turn of the star:
-      // at the wheel's height it was half under the asphalt
-      st.g.position.y = 0.02 + size * 1.3;
+      st.g.position.y = 0.02 + size * 0.8; // most of it above the road, its foot on it
       st.body.material.color.copy(SPARK_COLS[tier]);
     }
     for (let i = 0; i < n; i++) {
@@ -608,21 +652,21 @@ function updateCel(dt, tier) {
       sp.tier = tier;
       sp.p.copy(_w);
       sp.v
-        .copy(_f)
+        .copy(_back)
         .multiplyScalar(3 + rnd() * 4)
-        .addScaledVector(_side, (w ? 1 : -1) * (0.5 + rnd() * 2.2))
-        .add(_s.set(0, 1 + rnd() * 2.5, 0));
+        .addScaledVector(_side, (w ? 1 : -1) * rnd() * 1.2)
+        .add(_s.set(0, 0.8 + rnd() * 2.2, 0));
     }
     // glow
     const sg = starGlows[w],
       pool = starPools[w];
     sg.visible = pool.visible = v.glow && drifting;
     if (sg.visible) {
-      sg.position.copy(_w);
+      sg.position.copy(_w).addScaledVector(_back, 0.3);
       sg.material.color.copy(SPARK_COLS[tier]);
       sg.scale.setScalar(0.8 + tier * 0.3);
       sg.material.opacity = night ? 0.7 : 0.3;
-      pool.position.set(_w.x, 0.03, _w.z);
+      pool.position.set(_w.x + _back.x * 0.4, 0.03, _w.z + _back.z * 0.4);
       pool.scale.setScalar(1.8 + tier * 0.6);
       pool.material.color.copy(SPARK_COLS[tier]);
       pool.material.opacity = night ? 0.7 : 0.12;
