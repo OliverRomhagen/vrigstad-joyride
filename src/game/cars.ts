@@ -3,7 +3,7 @@
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
 import { clampInside, insideBounds } from '#world/bounds';
 import type { BuildingIndex } from '#world/buildings';
-import { OneWay, ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
+import { OneWay, ROAD_WIDTH_M as ROAD_W, RoadClass, type WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { segmentDistance } from '#world/polygon';
@@ -665,6 +665,18 @@ export class Fleet {
     // its left: (-cos h, -sin h)
     return { x: best.x - Math.cos(best.h) * DOOR_STAND_M, z: best.z - Math.sin(best.h) * DOOR_STAND_M };
   }
+
+  /** Whether (x, z) is on a road traffic drives, within half its width of its centre line. */
+  private onCarriageway(x: number, z: number) {
+    const { roads } = this.g;
+    let on = false;
+    roads.forEachSegmentNear(x, z, 0, (ax, az, bx, bz, ri) => {
+      const r = roads.lines[ri]!;
+      if (r.c <= RoadClass.STREET && segmentDistance(x, z, ax, az, bx, bz) < ROAD_W[r.c] / 2) on = true;
+    });
+    return on;
+  }
+
   updateTraffic(c: TrafficCar, dt: number) {
     const {
         roads: { lines: R },
@@ -706,10 +718,10 @@ export class Fleet {
         else if (c.v < DOOR_STOP_MS && Math.hypot(dx - fz * DOOR_SIDE_M, dz + fx * DOOR_SIDE_M) < DOOR_PLAYER_M)
           blocked = true;
       }
-      // anyone walking in its lane: it waits for them rather than push them along in front of it
+      // anyone walking in its lane (on the carriageway: at a bend the far pavement is straight ahead too): it waits for them rather than push them along in front of it
       if (!blocked && this.g.walkers)
         for (const n of this.g.walkers)
-          if (!n.down && walkerAhead(n.x - c.x, n.z - c.z, fx, fz)) {
+          if (!n.down && walkerAhead(n.x - c.x, n.z - c.z, fx, fz) && this.onCarriageway(n.x, n.z)) {
             blocked = true;
             break;
           }

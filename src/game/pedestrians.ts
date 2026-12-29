@@ -42,6 +42,7 @@ const CHAT_MIN_S = 1; // and how much longer both must still stand, or the pair 
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
 const PUSHED_LOST_M = 0.05; // a car pushing someone further than this in a step (m) puts them off their path: they run back as after a fall
+const PUSH_CAR_MIN_MS = 0.1; // only a car moving this fast (m/s) does: one standing on their spot would have them run into it over and over
 
 // A car coming at someone (the yard dog's test, sim/dodge.ts) makes them jump out of its way: they freeze a moment, then dash
 // sideways out of its path, and run back to their own afterwards (lost). Nobody rolls for it: everyone tries, and a car fast
@@ -733,6 +734,7 @@ export class Crowd {
         // pushed aside: their legs go as they're shoved, and they run back to their path after, rather than glide there
         n.x += (ex / d) * (apart - d);
         n.z += (ez / d) * (apart - d);
+        if (Math.abs(c.v) < PUSH_CAR_MIN_MS) continue;
         n.phase += (apart - d) * 2.1;
         if (knocks && n.mad <= 0 && !n.lost && apart - d > PUSHED_LOST_M) n.lost = LOST_MAX_S; // a fighter has no path to go back to
       }

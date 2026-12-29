@@ -528,7 +528,7 @@ describe('pedestrians and a car coming at them', () => {
 
   it('run back to their path after a car pushes them aside, rather than glide there', () => {
     const w = crowd();
-    w.cars.push(car(w.n.x - 1, 0)); // 1 m off: inside the 1.3 m of body and person
+    w.cars.push(car(w.n.x - 1, 0, 1, Math.PI / 2)); // moving, 1 m off: inside the 1.3 m of body and person
     w.run(0.05);
     expect(w.n.lost).toBeGreaterThan(0);
     expect(w.n.phase).toBeGreaterThan(0); // legs going as they're shoved
@@ -536,6 +536,16 @@ describe('pedestrians and a car coming at them', () => {
     w.run(3);
     expect(w.n.lost).toBe(0);
     expect(w.n.x).toBeCloseTo(30, 5); // back on their place on the path
+  });
+
+  it('settle beside a car parked over their spot, rather than run into it again and again', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x, 0.2));
+    w.run(1);
+    const { phase } = w.n;
+    w.run(10); // past the 8 s after which someone lost is put on their spot
+    expect(w.n.lost ?? 0).toBe(0);
+    expect(w.n.phase).toBe(phase); // standing, not marching against it
   });
 
   it("don't jump from traffic, which keeps to its lane", () => {
