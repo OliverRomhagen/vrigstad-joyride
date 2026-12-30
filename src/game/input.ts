@@ -59,7 +59,6 @@ const ALT_HOLD = 'alt';
 const BUTTON_BITS = [1, 4, 2]; // PointerEvent.button (left, middle, right) as its bit in PointerEvent.buttons
 
 export type Key = 'up' | 'down' | 'left' | 'right' | 'brake' | 'run';
-/** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
 /**
  * The throttle the keys and the stick give, from −1 (S, reverse) to 1 (W): `joyY` is the stick's, forward positive. W and
  * S held together cancel, but where `sWins`, as in a car rolling forward, S is the brake and W is ignored (#2866).
@@ -69,6 +68,7 @@ export function pedalOf(up: boolean, down: boolean, joyY: number, sWins: boolean
   return clamp(keys + joyY, -1, 1);
 }
 
+/** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
 export const MouseButton = { LEFT: 1, RIGHT: 2 } as const;
 export type MouseButton = (typeof MouseButton)[keyof typeof MouseButton];
 /** The map's key: its code, and the letter the map's close button shows. */
