@@ -308,8 +308,8 @@ export class Sniper {
       return;
     }
     if (g.arenaOn) {
-      // the arena started over it (from the console or a link): it has the village to itself, and its loan took the
-      // rifles back already, so the exercise steps aside without handing the arena's guns back or traffic into it
+      // a guard: `arena` refuses while the exercise is on (ArenaDeps.sniperOn), but were it ever on over it, it has the
+      // village to itself and its loan took the rifles back, so the exercise steps aside without handing them back
       this.end(false, true);
       return;
     }
