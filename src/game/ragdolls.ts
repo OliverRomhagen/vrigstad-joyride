@@ -38,7 +38,7 @@ export const GRUMBLE_NEAR_M = 30;
 
 /** Who jolts someone down (Ragdolls.nudge), which says what it costs and whether they grumble at it. */
 export const JoltBy = {
-  /** your kick or swing, or a throw that isn't a blast: a knock-down to the witnesses, and they may grumble */
+  /** your kick or swing: a knock-down to the witnesses, and they may grumble */
   YOUR_KNOCK: 'your-knock',
   /** your gun's shot or your blast (a grenade): a crime of its own already, its victim's (Pickadoll's shotPerson), and they may grumble */
   YOUR_SHOT: 'your-shot',
