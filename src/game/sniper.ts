@@ -291,8 +291,8 @@ export class Sniper {
         this.trafficTaken++;
       }
       // the club's Älgstudsare, whose shot is heard at the inn; Tysta Tora, its suppressed kin, is Kaparen's own and
-      // nobody else's (OWN_WEAPONS in pickadoll.ts), so it is only in his hands, first. A suppressor for anyone is a
-      // decision still open
+      // nobody else's (OWN_WEAPONS in pickadoll.ts), so it is only in his hands, first. It is lent as you last built it
+      // at the gun bench (Pickadoll.fit): one you fitted a suppressor to is unheard here too, a way to play it
       const kit = [WeaponId.TYSTA_TORA, WeaponId.ALGSTUDSARE].filter(w => g.weapons.canLend(w));
       g.weapons.lendKit(kit, kit[0] ?? null);
     } else if (!isAnew) return;

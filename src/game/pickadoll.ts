@@ -2517,7 +2517,8 @@ export class Pickadoll {
       }
     }
     this.fired++;
-    this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
+    // a suppressor's shot makes no bang, for you as for anyone: its muffled thud waits on Tysta Tora's sound (#1769)
+    if (!('suppressed' in weapon)) this.g.sounds.fired(weapon.id, this.muzzle.x, this.muzzle.y, this.muzzle.z);
     if (firesShot(weapon)) {
       const heard = heardAsShot(weapon);
       if (heard)
