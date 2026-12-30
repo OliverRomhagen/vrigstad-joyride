@@ -1051,27 +1051,32 @@ describe('traffic pace', () => {
 
 describe('traffic and people walking', () => {
   // a traffic car up to speed, and someone `ahead` m in front of it and `side` m to its right (its left is (-cos h, -sin h))
-  const withWalker = (ahead: number, side: number, down = false) => {
-    const { cars, walkers } = fleet();
+  const withWalker = (ahead: number, side: number, down = false, who = 'someone') => {
+    const { cars, walkers, player } = fleet();
     const c = trafficCar('volvo', 0, 500, 400);
     cars.add(c);
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
     const fx = Math.sin(c.h),
       fz = -Math.cos(c.h);
-    walkers.push({ x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side, down });
-    return { cars, c, walker: walkers[0]! };
+    const at = { x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side };
+    if (who === 'you') Object.assign(player, at);
+    else walkers.push({ ...at, down });
+    return { cars, c, walker: who === 'you' ? player : walkers[0]! };
   };
 
-  it('stops for someone in its lane rather than push them along, and drives on once they have crossed', () => {
-    const { cars, c, walker } = withWalker(8, 0.5);
-    for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
-    expect(c.v).toBe(0);
-    // they step on across, to 2 m on its left: clear of its path
-    walker.x -= Math.cos(c.h) * 2.5;
-    walker.z -= Math.sin(c.h) * 2.5;
-    for (let t = 0; t < 1; t += DT) cars.updateTraffic(c, DT);
-    expect(c.v).toBeGreaterThan(1);
-  });
+  it.each(['someone', 'you'])(
+    'stops for %s in its lane rather than push them along, and drives on once they have crossed',
+    who => {
+      const { cars, c, walker } = withWalker(8, 0.5, false, who);
+      for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+      expect(c.v).toBe(0);
+      // they step on across, to 3 m on its right: clear of its path, and of its driver's door, where it waits for you
+      walker.x += Math.cos(c.h) * 2.5;
+      walker.z += Math.sin(c.h) * 2.5;
+      for (let t = 0; t < 1; t += DT) cars.updateTraffic(c, DT);
+      expect(c.v).toBeGreaterThan(1);
+    },
+  );
 
   it('stops short of someone standing in its lane on a main road, from its top speed there', () => {
     const { cars, c, walker } = withWalker(40, 0);
