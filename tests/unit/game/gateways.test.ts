@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
-import { MenuKey } from '#game/menu';
+import { MenuKey } from '#game/menu-key';
 import { ModeNow } from '#game/menu-tabs.svelte';
 import { HOME } from '#game/player';
 import {
@@ -12,6 +12,7 @@ import {
   gilletNoticeSite,
   hagabananSite,
   rcStandSite,
+  skjutbananSite,
   spotBeside,
 } from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
@@ -206,6 +207,41 @@ describe('a gateway without a lab', () => {
 const labbed: GatewaySite = { ...rc, gateway: { ...rc.gateway, lab: 'donuts' } };
 const setUpLab = (over: Partial<GatewaysDeps> = {}, labs: string[] = []) =>
   setUp({ sites: [labbed, haga], ...over }, labs);
+describe('a mode left from inside it', () => {
+  it('puts you back beside its gateway with its goodbye, as its Leave does', () => {
+    const { gateways, deps, player } = setUp();
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    player.x += 300; // out on the course, far from the gateway
+    vi.mocked(deps.toast).mockClear();
+    gateways.seeOut();
+    const at = spotBeside(haga);
+    expect(deps.standAt).toHaveBeenLastCalledWith(at.x, at.z, at.h);
+    expect(gateways.on).toBeNull();
+    expect(deps.toast).toHaveBeenCalledOnce();
+    expect(deps.toast).toHaveBeenCalledWith(haga.gateway.saysOut[0]);
+  });
+
+  it("says goodbye once when its own leave lines end the mode, as the arena's do", () => {
+    const range = skjutbananSite(),
+      { gateways, deps, player, commands } = setUp({ sites: [rc, haga, range] });
+    commands.register('practice', {
+      help: 'a stand-in that ends the mode from inside, as `arena off` does',
+      run: () => {
+        gateways.seeOut();
+        return 'ok';
+      },
+    });
+    player.x = range.x;
+    player.z = range.z;
+    gateways.press();
+    vi.mocked(deps.toast).mockClear();
+    gateways.leave();
+    expect(gateways.on).toBeNull();
+    expect(deps.toast).toHaveBeenCalledOnce();
+  });
+});
 
 describe('a lab gateway', () => {
   it('tags its offer as a lab', () => {

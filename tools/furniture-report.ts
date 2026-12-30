@@ -18,7 +18,8 @@ import { treeSpots } from '../src/world/trees';
 import { placeVegetation, TreeArchetype, VegetationContext, VegetationKind } from '../src/world/vegetation';
 import { Water } from '../src/world/water';
 
-export function report() {
+/** The game's furniture input for the whole village, built as the game builds it, but for the forest's trees (below). */
+export function villageFurnitureInput() {
   const D = data as unknown as WorldData;
   const heightfield = new Heightfield(D);
   const roads = new RoadNetwork(D, heightfield);
@@ -55,8 +56,7 @@ export function report() {
     lieLow() {},
     toast() {},
   });
-  const t0 = performance.now();
-  const f = placeFurniture({
+  return {
     data: D,
     roads,
     heightfield,
@@ -66,7 +66,14 @@ export function report() {
     street: layout,
     exclusions: furnitureExclusions(places.list),
     overrides: FURNITURE_OVERRIDES,
-  });
+  };
+}
+
+export function report() {
+  const input = villageFurnitureInput();
+  const { data: D, roads, buildings, heightfield, water, trees, street: layout } = input;
+  const t0 = performance.now();
+  const f = placeFurniture(input);
   const ms = performance.now() - t0;
   const by = (k: string, s: string) => f.placements.filter(p => p.kind === k && p.source === s).length;
   const kinds = Object.keys(FURNITURE) as FurnitureKind[];

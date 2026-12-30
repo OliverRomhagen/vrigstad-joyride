@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
-import { RcPlay } from '#game/rc-play';
+import { RcActivity, RcPlay } from '#game/rc-play';
 import {
   type ChoiceField,
   choiceOf,
@@ -172,16 +172,16 @@ describe('the RC toys: rc play', () => {
   it("shows a card for the toy picked, with its build's numbers against the standard one", () => {
     const setup = setUp().play.setup(),
       card = (values: SetupValues) => setup.preview!(values).card!;
-    const plane = card({ toy: ToyKind.PLANE, build: 'standard', activity: 'free' });
+    const plane = card({ toy: ToyKind.PLANE, build: 'standard', activity: RcActivity.FREE });
     expect(plane.label).toBe('RC-plan');
     expect(plane.traits?.[0]).toBe('Flies');
     expect(plane.rows.map(r => r.label)).toEqual(['Climb', 'Slowest glide', 'Weight']);
     expect(plane.rows.every(r => r.from === r.to)).toBe(true); // its own build: nothing to compare
     expect(plane.against).toBeUndefined();
-    const glider = card({ toy: ToyKind.PLANE, build: 'own-1', activity: 'free' });
+    const glider = card({ toy: ToyKind.PLANE, build: 'own-1', activity: RcActivity.FREE });
     expect(glider.against).toBe('Against the standard build');
     expect(glider.rows.some(r => r.from !== r.to)).toBe(true);
-    const car = card({ toy: ToyKind.CAR, build: 'own-1', activity: 'free' }); // a glider doesn't fit the car: its own
+    const car = card({ toy: ToyKind.CAR, build: 'own-1', activity: RcActivity.FREE }); // a glider doesn't fit the car: its own
     expect(car.label).toBe('RC-bil');
     expect(car.rows.map(r => r.label)).toEqual(['Top speed', 'Pull', 'Weight']);
     expect(car.against).toBeUndefined();
@@ -198,10 +198,10 @@ describe('the RC toys: rc play', () => {
   it("puts the car's rows on the parked car's own spec, as the build mode does", () => {
     const t = setUp(),
       setup = t.play.setup(),
-      car = setup.preview!({ toy: ToyKind.CAR, build: 'standard', activity: 'free' }).card!;
+      car = setup.preview!({ toy: ToyKind.CAR, build: 'standard', activity: RcActivity.FREE }).card!;
     expect(t.baseReads()).toBe(1); // the lab's carBase, not a spec of its own
     expect(car.rows).toEqual(toyStatRows(ToyMotion.ROLLS, t.carBase, DEFAULT_BUILDS.RC_CAR, DEFAULT_BUILDS.RC_CAR));
-    setup.preview!({ toy: ToyKind.PLANE, build: 'standard', activity: 'free' });
+    setup.preview!({ toy: ToyKind.PLANE, build: 'standard', activity: RcActivity.FREE });
     expect(t.baseReads()).toBe(1); // a flying toy's rows have no car spec under them
   });
 

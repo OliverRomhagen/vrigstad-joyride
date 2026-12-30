@@ -10,6 +10,8 @@ export const HP_MAX = 100;
 export const KORV_HP = 10;
 /** The health a smålandsrulle from the kiosk gives back, in health points (of HP_MAX). */
 export const RULLE_HP = 20;
+/** The health a Vrigstads ostkaka gives back, dropped by someone you knocked out (sim/drops.ts), in health points (of HP_MAX). */
+export const OSTKAKA_HP = 40;
 export const LOW_HP = 30; // below this the hearts pulse, and you say you're hungry
 export const CAT_SCRATCH_HP = 5; // a cat's scratch when petting goes wrong
 export const REGEN_DELAY_S = 10,
@@ -147,6 +149,20 @@ export function registerHealthCommands(commands: Pick<Commands, 'register'>, h: 
         if (h.god) heal(h, HP_MAX);
         drawHealth();
         return h.god ? 'God mode on.' : 'God mode off.';
+      },
+    }),
+  );
+  commands.register(
+    'health',
+    command({
+      help: `set your health, 1 to ${HP_MAX}`,
+      details: 'To try what heals you, such as the kiosk’s food or an ostkaka someone dropped.',
+      examples: ['health 50'],
+      args: [int('hp', { min: 1, max: HP_MAX })],
+      run: ({ hp }) => {
+        h.hp = hp;
+        drawHealth();
+        return `Health: ${hp}.`;
       },
     }),
   );

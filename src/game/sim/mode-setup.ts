@@ -284,6 +284,11 @@ export interface ModeSetup {
   readonly start: string;
   /** what the button that closes it, starting nothing, says: what leaving does in this mode; 'Cancel' when left out */
   readonly leave?: string;
+  /**
+   * the console line that button runs as it closes the screen, such as `arena off` after a round: left out, it only
+   * closes it, as Esc always does
+   */
+  readonly leaveLine?: string;
   readonly fields: readonly SetupField[];
   /**
    * The map and roster for the picks now, asked again as they change; left out, the screen is its fields alone. A
