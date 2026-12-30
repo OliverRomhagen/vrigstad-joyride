@@ -32,6 +32,7 @@ export interface MinimapLayersMenuDeps {
   canvas: Pick<HTMLElement, 'focus'>; // the game, which gets focus back after a click outside the list
   readonly input: Pick<Input, 'isGameKey'>; // a getter: Input is made after the window store
   readonly started: boolean; // O does nothing before Start
+  readonly mapHidden: boolean; // the minimap isn't shown (the training room has none): nothing opens its list
 }
 
 /** What the view gives the store once it's drawn: where it is, and its button. */
@@ -84,7 +85,7 @@ export class MinimapLayersMenu {
 
   /** Opens it; `focusList` moves focus into it, and `escTo` is where Esc sends focus back. */
   open(focusList = false, escTo: FocusTo = FocusTo.GAME) {
-    if (this.isOpen || this.g.panels.screenOpen) return;
+    if (this.isOpen || this.g.panels.screenOpen || this.g.mapHidden) return;
     this.g.panels.open(PanelId.MINIMAP_LAYERS); // lets go of a locked mouse
     this.focusList = focusList;
     this.escTo = escTo;
@@ -114,7 +115,7 @@ export class MinimapLayersMenu {
     if (e.code === LAYERS_KEY.CODE && !e.repeat && this.g.input.isGameKey(e)) {
       if (this.isOpen) this.close(FocusTo.GAME);
       else {
-        if (this.g.started) this.open(true); // which refuses under a screen
+        if (this.g.started) this.open(true); // which refuses under a screen, or with the minimap hidden
         if (!this.isOpen) return false;
       }
       e.preventDefault();

@@ -8,7 +8,7 @@ const key = (code: string, target: unknown = null) =>
   ({ code, target, repeat: false, preventDefault() {} }) as unknown as KeyboardEvent;
 
 // the list over a real window store and settings, with stand-ins for the view's elements
-function setup({ started = true } = {}) {
+function setup({ started = true, mapHidden = false } = {}) {
   const cursor = {
     holds: 0,
     holdCursor() {
@@ -28,6 +28,7 @@ function setup({ started = true } = {}) {
     canvas: { focus: () => void focused.push(FocusTo.GAME) },
     input: { isGameKey: () => true },
     started,
+    mapHidden,
   });
   const inside = { inList: true },
     outside = { inList: false };
@@ -49,6 +50,14 @@ describe('MinimapLayersMenu', () => {
     expect(menu.isOpen).toBe(false);
     expect(panels.isOpen(PanelId.MINIMAP_LAYERS)).toBe(false);
     expect(cursor.holds).toBe(0);
+  });
+
+  it('opens by neither O nor its button while the minimap is hidden, and leaves O to the game', () => {
+    const { menu, panels } = setup({ mapHidden: true });
+    expect(panels.takeKey(key(LAYERS_KEY.CODE))).toBe(false);
+    menu.toggle(false);
+    expect(menu.isOpen).toBe(false);
+    expect(panels.isOpen(PanelId.MINIMAP_LAYERS)).toBe(false);
   });
 
   it('takes no key while closed, so the game keeps them', () => {

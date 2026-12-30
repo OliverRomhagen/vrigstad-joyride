@@ -1489,7 +1489,7 @@ mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: in
 // ---------- the minimap's layers: what it shows, each a setting, switched by the Map layers button at its foot (src/game/minimap-layers.ts) ----------
 const minimapLayers = layersShown(layer => settings.get(minimapSetting(layer)));   // read by the HUD every frame
 for (const layer of Object.values(MinimapLayer)) settings.watch(minimapSetting(layer), on => { minimapLayers[layer.id] = on; });
-const minimapLayersMenu = new MinimapLayersMenu({ panels, settings, canvas, get input() { return input; }, get started() { return game.started; } });
+const minimapLayersMenu = new MinimapLayersMenu({ panels, settings, canvas, get input() { return input; }, get started() { return game.started; }, get mapHidden() { return arena.inTrainingRoom; } });
 mount(MinimapLayersButton, { target: $('minimap-rim'), props: { menu: minimapLayersMenu } });
 const WEAPON_IDS: ReadonlySet<string> = new Set(WEAPONS.map(w => w.id)); // read every frame by the plate: built once
 const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, items, inventory: game.inventory, shownElsewhere: id => WEAPON_IDS.has(id), inCar: () => game.inCar, run: line => { commands.execute(line, 'input'); canvas.focus(); }, say: line => hud.say(line), key: LAB_KEYS.HOLSTER });   // what you hold or last put away, which a tap takes out or puts away, as H does (#1313)
