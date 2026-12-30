@@ -50,6 +50,8 @@ export interface ModeSetupScreenDeps {
   readonly input: Pick<Input, 'releaseKeys'>;
   panels: Pick<Panels, 'register' | 'open' | 'close' | 'screenOpen'>;
   run(line: string): Outcome; // Start's command
+  /** shows what the leave button's line answered, as the console would; left out, nothing */
+  say?(text: string): void;
   /** starts a 3D box in `host` for a loadout of items; left out, a loadout shows none */
   startItemPreview?: (host: HTMLElement) => ItemPreview;
   /** told, as the screen opens, every item its loadouts can hold, so their HUD pictures are drawn before the mode lends them */
@@ -119,6 +121,22 @@ export class ModeSetupScreen {
     game.paused = this.pausedBefore;
     canvas.focus();
     panels.close(PanelId.MODE_SETUP); // locks the mouse again if it was locked before
+  };
+
+  /**
+   * The leave button: closed, after its leaveLine is run when the setup has one, as Start runs its own: refused, the
+   * screen stays open on why; done, what it answered is said, as the console would show it.
+   */
+  leave = () => {
+    const line = this.setup?.leaveLine;
+    if (!line) return this.close();
+    const outcome = this.g.run(line);
+    if (!outcome.ok) {
+      this.note = outcome.text;
+      return;
+    }
+    this.close();
+    if (outcome.text) this.g.say?.(outcome.text);
   };
 
   /** Sets a field's value: a choice's option, a pick's options, a level's slider values. */

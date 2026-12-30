@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_RACK, ARENA_TUNE, Arena, registerArenaTunables } from '#game/arena';
+import { ARENA_RACK, ARENA_TUNE, Arena, ROOM_RACK, registerArenaTunables, SectionState } from '#game/arena';
 import { type Car, CarMode } from '#game/cars';
 import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
-import { ARENA, ARENA_STAGES, type ArenaStage } from '#game/sim/arena-stages';
+import {
+  ARENA,
+  ARENA_STAGES,
+  type ArenaStage,
+  BotRole,
+  onTrainingFloor,
+  TRAINING_ROOM,
+  trainingFloorAt,
+} from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
+import { spotBeside, trainingSite } from '#game/sim/gateways';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
@@ -37,7 +46,9 @@ function setup({
     log: string[] = [],
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
-    game = { started: true, titleCardT: 0, inCar: false };
+    panel = { isOpen: false }, // the console or another window, open over the game
+    game = { started: true, titleCardT: 0, inCar: false },
+    walkBounds: number[] = []; // empty: the world's own edge
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
     commands,
@@ -75,6 +86,10 @@ function setup({
       player.z = z;
       player.h = h;
     },
+    setWalkBounds: b => {
+      walkBounds.length = 0;
+      if (b) walkBounds.push(...b);
+    },
     weapons: {
       lendKit: kit => {
         log.push(`lend ${kit.join(' ')}`);
@@ -92,11 +107,13 @@ function setup({
     },
     toast: () => {},
     inRoom,
-    ended: () => log.push('ended'),
+    ended: wasAsked => log.push(wasAsked ? 'ended, asked' : 'ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
+    anyPanelOpen: () => panel.isOpen,
   });
   return {
     arena,
+    panel,
     commands,
     cars,
     people,
@@ -111,6 +128,7 @@ function setup({
     lent,
     opened,
     game,
+    walkBounds,
   };
 }
 
@@ -140,7 +158,7 @@ describe('arena', () => {
     expect(arena.on).toBe(false);
     expect(traffic(cars)).toBe(2);
     expect(people).toHaveLength(0);
-    expect(log).toEqual(['lend pickadoll', 'put back', 'ended']);
+    expect(log).toEqual(['lend pickadoll', 'put back', 'ended, asked']); // so the gateway sees you out beside it
     expect(commands.execute('arena off')).toMatchObject({ ok: false });
   });
 
@@ -941,5 +959,220 @@ describe('arena', () => {
     arena.downYou();
     commands.execute('arena again');
     expect(log.at(-1)).toBe(`lend ${[...ARENA_STAGES.challenge.arsenal, 'minigun'].join(' ')}`);
+  });
+});
+
+const mixed = ARENA_STAGES.mixed;
+/** steps the arena `s` seconds, a 60th at a time */
+const step = (arena: Arena, s: number) => {
+  for (let i = 0; i < Math.round(s * 60); i++) arena.step(1 / 60);
+};
+
+describe('arena tracks in the training room', () => {
+  it('lays the mixed track out past the village: fenced, floored, the rack behind you, every section asleep', () => {
+    const { arena, commands, player, walkBounds, blocks, people } = setup();
+    expect(commands.execute('arena stage mixed')).toMatchObject({ ok: true });
+    expect(arena.inTrainingRoom).toBe(true);
+    expect(player.x).toBe(TRAINING_ROOM.x);
+    expect(player.z).toBe(TRAINING_ROOM.z - 8);
+    // the fence: as wide as the track, from behind the rack to past the finish (the walk keeps 2 m inside what it's given)
+    const [x0, z0, x1, z1] = walkBounds;
+    expect(x1 - x0 - 4).toBeCloseTo(mixed.track.halfWidth * 2 - 0.7);
+    expect(z0).toBeLessThan(ROOM_RACK[0].z);
+    expect(z1).toBeGreaterThan(TRAINING_ROOM.z + mixed.track.finish);
+    // a floor for the shots, the rack, and a box for each obstacle
+    expect([...blocks.values()].some(b => (b as { hx: number }).hx === 40)).toBe(true);
+    expect(blocks.size).toBe(mixed.obstacles.length + 2);
+    expect(arena.rackPlaceNear(ROOM_RACK[0].x, ROOM_RACK[0].z)).not.toBeNull();
+    expect(people).toHaveLength(mixed.bots.length);
+    expect(arena.roomView?.sections).toEqual(mixed.track.sections.map(() => SectionState.ASLEEP));
+  });
+
+  it('wakes a section as you cross its line, and leaves the next asleep: none of the asleep sees or shoots you', () => {
+    const { arena, commands, player, shots } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z + mixed.track.sections[0].wake - 1; // past the start line, short of the first stripe
+    step(arena, 8);
+    expect(shots).toHaveLength(0);
+    player.z += 2;
+    arena.step(1 / 60);
+    expect(arena.roomView?.sections.slice(0, 2)).toEqual([SectionState.LIVE, SectionState.ASLEEP]);
+  });
+
+  it('sends its rushers at you round the walls, to stop a few metres off and shoot', () => {
+    const { arena, commands, player, people, shots } = setup();
+    commands.execute('arena stage mixed');
+    player.x = TRAINING_ROOM.x + 6; // in the first row's gap
+    player.z = TRAINING_ROOM.z + 3; // over the first stripe
+    const rushers = people.filter((_, i) => mixed.bots[i].role === BotRole.RUSHER && mixed.bots[i].section === 0);
+    const near = () => Math.min(...rushers.map(n => Math.hypot(n.x - player.x, n.z - player.z)));
+    const was = near();
+    step(arena, 12);
+    expect(was).toBeGreaterThan(14);
+    expect(near()).toBeLessThan(8);
+    expect(shots.length).toBeGreaterThan(0);
+  });
+
+  it('is won only once all are down and you cross the finish line', () => {
+    const { arena, commands, player, people } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60); // the round sets off past the start line
+    for (const n of people) damageFighter(n.fighter!, 10_000);
+    step(arena, 1);
+    expect(arena.challenge).toBe('running');
+    expect(arena.roomView?.isFinishOpen).toBe(true);
+    player.z = TRAINING_ROOM.z + mixed.track.finish + 1;
+    arena.step(1 / 60);
+    expect(arena.challenge).toBe('won');
+    expect(commands.execute('arena again')).toMatchObject({ ok: true });
+    expect(arena.roomView?.sections[0]).toBe(SectionState.ASLEEP); // laid again, asleep again
+  });
+
+  it('puts you beside the room’s gateway, as after a mode link, with the world’s edge and no floor once it is off', () => {
+    const { arena, commands, player, walkBounds, blocks } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena off');
+    expect(arena.on).toBe(false);
+    const at = spotBeside(trainingSite());
+    expect(player.x).toBeCloseTo(at.x);
+    expect(player.z).toBeCloseTo(at.z);
+    expect(player.h).toBeCloseTo(at.h);
+    expect(walkBounds).toHaveLength(0);
+    expect(blocks.size).toBe(0);
+  });
+
+  it('ends when something puts you off the room’s floor', () => {
+    const { arena, commands, player } = setup();
+    commands.execute('arena stage mixed');
+    player.x = 0; // R, or the console's go
+    arena.step(1 / 60);
+    expect(arena.on).toBe(false);
+  });
+
+  it('goes back to the arena’s own grounds for a stage there', () => {
+    const { arena, commands, player, walkBounds } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena stage squad');
+    expect(arena.inTrainingRoom).toBe(false);
+    expect(walkBounds).toHaveLength(0);
+    expect(Math.hypot(player.x - ARENA.x, player.z - ARENA.z)).toBeLessThan(10);
+    expect(arena.rackPlaceNear(ARENA_RACK[0].x, ARENA_RACK[0].z)).not.toBeNull();
+  });
+});
+
+describe('arena tracks: their setup and the end of a round', () => {
+  it('opens the tracks’ setup over the track laid ready, and its Start lays it at the picked difficulty', () => {
+    const { arena, commands, opened, people } = setup();
+    expect(commands.execute('arena track')).toMatchObject({ ok: true });
+    const { setup: trackSetup, values } = opened[0]!;
+    expect(trackSetup.title).toBe('The training room');
+    expect(arena.inTrainingRoom).toBe(true); // laid under the screen: closing it leaves you on it
+    expect(arena.challenge).toBe('ready');
+    expect(values.track).toBe('mixed');
+    expect(setupLine(trackSetup, values)).toMatch(/^arena track mixed \S+ 1 1 1$/);
+    expect(commands.execute(setupLine(trackSetup, { ...values, level: { aim: 1, rate: 1, health: 2 } }))).toMatchObject(
+      {
+        ok: true,
+      },
+    );
+    expect(people[0].fighter!.hpMax).toBe((mixed.bots[0].health ?? ARENA_TUNE.BOT_HP) * 2);
+    expect(commands.execute('arena track nowhere')).toMatchObject({ ok: false });
+  });
+
+  it('opens the tracks’ setup for arena setup in the training room, over the track as it shows it', () => {
+    const { commands, opened, people } = setup();
+    commands.execute('arena track mixed kpisten 1 1 2');
+    commands.execute('arena setup');
+    expect(opened[0]!.setup.title).toBe('The training room');
+    expect(opened[0]!.values.level).toEqual({ aim: 1, rate: 1, health: 2 });
+    expect(people[0].fighter!.hpMax).toBe((mixed.bots[0].health ?? ARENA_TUNE.BOT_HP) * 2); // laid as it shows
+  });
+
+  it('keeps what you take at the room’s rack for the track’s screen, not the arena’s', () => {
+    const { commands, opened } = setup();
+    commands.execute('arena track mixed kpisten 1 1 1');
+    commands.execute('arena take granat');
+    commands.execute('arena setup');
+    expect(Object.values(opened[0]!.values.kit as object)).toContain('granat');
+    commands.execute('arena stage squad');
+    commands.execute('arena setup');
+    expect(Object.values(opened[1]!.values.kit as object)).not.toContain('kpisten');
+  });
+
+  it('plays a round laid without a setup again as it was', () => {
+    const { arena, commands, opened, player } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60);
+    arena.downYou();
+    step(arena, 2.5);
+    expect(opened[0]!.setup.fields).toHaveLength(0);
+    expect(setupLine(opened[0]!.setup, opened[0]!.values)).toBe('arena again');
+  });
+
+  it('opens a screen to try again or leave a while after you are downed', () => {
+    const { arena, commands, opened, player, panel } = setup();
+    commands.execute('arena track mixed kpisten 1 1 1');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60); // the round sets off
+    arena.downYou();
+    expect(arena.challenge).toBe('lost');
+    panel.isOpen = true; // typing in the console
+    step(arena, 1);
+    expect(opened).toHaveLength(0); // a beat to see yourself fall first
+    step(arena, 1.5);
+    expect(opened).toHaveLength(0); // and it waits for the console
+    panel.isOpen = false;
+    step(arena, 0.6);
+    expect(opened).toHaveLength(1);
+    const { setup: over } = opened[0]!;
+    expect(over.title).toMatch(/^Round lost/);
+    expect(over.start).toBe('Try again');
+    expect(over.leaveLine).toBe('arena off');
+    expect(over.leave).toBe('Leave the training room');
+    expect(over.command).toBe('arena track');
+    step(arena, 3);
+    expect(opened).toHaveLength(1); // once
+  });
+
+  it('clears the track away when the arena’s own grounds are asked for from the room', () => {
+    const { arena, commands } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena');
+    expect(arena.inTrainingRoom).toBe(false);
+    expect(arena.botCount).toBe(0);
+    expect(JSON.parse(commands.execute('arena copy').text).obstacles).toHaveLength(0);
+  });
+
+  it('keeps its rushers inside the rails', () => {
+    const { arena, commands, player, people } = setup();
+    commands.execute('arena stage mixed');
+    player.x = TRAINING_ROOM.x + 6;
+    player.z = TRAINING_ROOM.z + 3;
+    for (let t = 0; t < 10; t += 0.5) {
+      step(arena, 0.5);
+      for (const n of people) expect(Math.abs(n.x - TRAINING_ROOM.x)).toBeLessThanOrEqual(mixed.track.halfWidth);
+    }
+  });
+
+  it('has level ground far round the room, so no line of sight past its floor meets the village’s', () => {
+    const past = TRAINING_ROOM.z + 400; // well past the drawn floor's south end
+    expect(onTrainingFloor(TRAINING_ROOM.x, past)).toBe(false);
+    expect(trainingFloorAt(TRAINING_ROOM.x, past)).toBe(0);
+    expect(trainingFloorAt(TRAINING_ROOM.x + 300, TRAINING_ROOM.z)).toBe(0);
+    expect(trainingFloorAt(0, 0)).toBeNull(); // the village keeps its own
+  });
+});
+
+describe('arena tracks as data', () => {
+  it('builds a track’s bots in the console and copies them out as the stage they make, role, section and sight kept', () => {
+    const { commands } = setup();
+    commands.execute('arena stage mixed');
+    expect(commands.execute('spawn halmgubbe 0 100 0.5 0.5 hagelbossa 3 20 rusher 0 30')).toMatchObject({ ok: true });
+    const copied = JSON.parse(commands.execute('arena copy').text) as ArenaStage;
+    expect(copied.track).toEqual(ARENA_STAGES.mixed.track);
+    expect(copied.bots.at(-1)).toMatchObject({ role: BotRole.RUSHER, section: 0, sight: 30, east: 3, south: 20 });
+    expect(copied.obstacles).toHaveLength(ARENA_STAGES.mixed.obstacles.length);
   });
 });

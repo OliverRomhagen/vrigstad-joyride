@@ -344,6 +344,7 @@ describe('built-in macros', () => {
       spawnTraffic: () => {},
       wanted: { stars: 0, clear: () => {} },
       standAt: () => {},
+      setWalkBounds: () => {},
       weapons: {
         lendKit: () => {},
         returnKit: () => {},
