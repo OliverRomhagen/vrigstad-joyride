@@ -48,6 +48,8 @@ const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's w
 /** the car command parks this far to your side (m), east of you */
 export const CAR_BY_YOU_M = 3.5;
 const PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
+/** m: a car the car command parked within this of where it parks the next stands on that spot (a car's width and a little) */
+const CAR_SPOT_M = 2;
 /** what `car` takes to park a car that isn't yours: taking it is then a theft (the `witness` mode) */
 export const SOMEONES_CAR = 'someones';
 
@@ -420,6 +422,8 @@ export class Fleet {
   // cars whose sale parks no new one: the car command's and another player's, which were never the village's, and traffic you
   // took, which replaceTaken already replaced
   private readonly noReplacement = new WeakSet<Car>();
+  /** the car command's cars, which the next one on the same spot takes the place of, while nobody has moved them */
+  private readonly commandParked = new WeakSet<Car>();
   private readonly collideBuildings = (o: Point, r: number) => this.g.buildings.collide(o, r); // once, not a bind per car per frame
 
   constructor(g: FleetDeps) {
@@ -429,7 +433,9 @@ export class Fleet {
   /**
    * car [model] [paint]: parks a car next to you, already yours, so getting in gives no star: for trying out Skroten, the models and
    * the paints. They come in either order, and one left out is rolled. `models` maps each model's id to its type; `paints` each paint's name to its colours
-   * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply.
+   * (skroten.ts paintsByName); `facing` is the way the car points; `carName` names it in the reply. With `drop`, which
+   * takes a car out of the game, a car the command parked before and that still stands where the new one parks goes, so
+   * a mode run twice (witness) parks no car inside another, and `car` again swaps the car beside you.
    */
   registerCommands(
     commands: Pick<Commands, 'register'>,
@@ -438,6 +444,7 @@ export class Fleet {
     facing: () => number,
     carName: (c: Car) => string,
     roll: Rnd, // the command's own stream, made in main.ts: the shared `rnd()` repeats the same first rolls on every load (#908)
+    drop?: (c: Car) => void,
   ) {
     const pick = <T>(a: readonly T[]) => a[Math.floor(roll() * a.length)]!;
     const ids = [...models.keys()],
@@ -474,15 +481,27 @@ export class Fleet {
               : pick(newCarPaints(specFor(type))); // no paint given: rolled here, not by addCar from the shared stream
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
+          if (drop) this.dropCommandCarAt(o, drop);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
           c.owned = owner === undefined;
           this.noReplacement.add(c);
+          this.commandParked.add(c);
           return (
             'Parked ' + (c.owned ? 'a ' : "someone's ") + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.'
           );
         },
       }),
     );
+  }
+
+  /** Takes away, through `drop`, the car command's cars still parked within CAR_SPOT_M of `o`, untouched since. */
+  private dropCommandCarAt(o: Point, drop: (c: Car) => void) {
+    // backwards, so a removal doesn't shift the cars still to come
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if (this.commandParked.has(c) && c.mode === CarMode.PARKED && Math.hypot(c.x - o.x, c.z - o.z) <= CAR_SPOT_M)
+        drop(c);
+    }
   }
 
   /** Parks Skroten's cars for sale on its lot, at their asking price. Selling one back to Skroten parks no new car in the village. */

@@ -1358,7 +1358,7 @@ function runLinkLinesNow() {
     replaceSearch(withParam(location.search, 'cmd', null));
     for (const run of commands.executeLines(lines, 'url')) if (!run.outcome.ok) console.warn(`?cmd= stopped at ${run.line}: ${run.outcome.text}`);
   } finally { runningLinkLines = false; } }
-fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!));   // car [model] [paint]; own stream, seeded per visit
+fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!), c => { if (game.lastCar === c) game.lastCar = null; colony.hopOffCar(meshed(c)); removeCar(c); });   // car [model] [paint]; own stream, seeded per visit; the last one on the same spot goes
 debugOverlay?.registerCommands(commands);
 if (DEV) registerPerfCommands(commands, perf);   // perf top
 registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => { linkTime = runningLinkLines; keepTimeSettings(); });   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed, but for a link's

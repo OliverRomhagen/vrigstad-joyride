@@ -1424,6 +1424,35 @@ describe('the car command', () => {
     expect(c.run('car jd6820 guldmetallic')).toContain('Parked'); // the model asked for, by name, takes a paint too
   });
 
+  it('with drop, takes away the car it parked on the same spot before, but not one moved off it', () => {
+    const f = fleet(undefined),
+      c = new Commands(),
+      dropped: unknown[] = [];
+    f.cars.registerCommands(
+      c,
+      MODELS,
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+      car => {
+        dropped.push(car);
+        f.cars.remove(car);
+      },
+    );
+    const count = f.cars.cars.length;
+    c.run('car volvo240 someones');
+    const first = f.cars.cars.at(-1)!;
+    c.run('car volvo240 someones'); // a mode run twice, as E at Bakgården after ?mode=witness
+    expect(dropped).toEqual([first]);
+    expect(f.cars.cars.length).toBe(count + 1);
+    const second = f.cars.cars.at(-1)!;
+    second.x += 10; // driven off the spot
+    c.run('car volvo240');
+    expect(dropped).toEqual([first]);
+    expect(f.cars.cars).toContain(second);
+  });
+
   it("takes the car's own of the paints a name shares", () => {
     const { log, c } = withCommand();
     c.run('car volvo240 röd');
