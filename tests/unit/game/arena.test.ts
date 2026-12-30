@@ -509,7 +509,7 @@ describe('arena', () => {
       const { arena, commands, knockdown, shots, player } = setup();
       commands.execute('arena');
       commands.execute('spawn halmgubbe 0 100 1');
-      knockDown(knockdown, player, 0, 0, 0.3, isOwn); // never stepped, so you stay down
+      knockDown(knockdown, player, 0, 0, { downS: 0.3, isOwn }); // never stepped, so you stay down
       for (let i = 0; i < 60 * 10; i++) arena.step(1 / 60);
       expect(shots.length > 0).toBe(isOwn);
     }

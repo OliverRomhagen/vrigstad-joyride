@@ -34,9 +34,15 @@ const easeOut = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 2;
 
 /**
  * Knocks you over, thrown (dx, dz) (m) along the ground: you turn to face where it came from and slide that far as you
- * fall. Knocked again while down, you go over again from the start.
+ * fall. Knocked again while down, you go over again from the start. `downS` and `isOwn` are as on `Knockdown`.
  */
-export function knockDown(k: Knockdown, p: { h: number }, dx: number, dz: number, downS?: number, isOwn = false) {
+export function knockDown(
+  k: Knockdown,
+  p: { h: number },
+  dx: number,
+  dz: number,
+  { downS, isOwn = false }: Pick<Knockdown, 'downS' | 'isOwn'> = {},
+) {
   k.t = 0;
   k.downS = downS;
   k.isOwn = isOwn;
