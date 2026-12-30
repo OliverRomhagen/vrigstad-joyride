@@ -3,7 +3,7 @@
 // runs the swing on the game's steps: the hit lands partway through, on whoever sim/melee.ts finds in front of you.
 
 import type { Npc } from './pedestrians';
-import type { Ragdolls } from './ragdolls';
+import { JoltBy, type Ragdolls } from './ragdolls';
 import { damageFighter, FIGHTER } from './sim/fighter';
 import { GUN_FEEL } from './sim/gun-feel';
 import type { Inventory } from './sim/inventory';
@@ -134,7 +134,8 @@ export class Melee {
     // someone down (#2909): the body is jolted along the ground, a crime as a knock-down is, and a fighter loses no
     // health to it. The ragdolls thump it; a jolt too soon after the last moves nothing and holds no picture
     if (n.down) {
-      if (this.g.ragdolls.nudge(n, dx, dz, spec.pushMs * DOWN_PUSH_SHARE, true)) this.g.holdPicture(GUN_FEEL.HITSTOP_S);
+      if (this.g.ragdolls.nudge(n, dx, dz, spec.pushMs * DOWN_PUSH_SHARE, JoltBy.YOUR_KNOCK))
+        this.g.holdPicture(GUN_FEEL.HITSTOP_S);
       return;
     }
     // a fighter (the arena's Halmgubbar) takes the swing as health; the blow that floors them throws them down utslagen,

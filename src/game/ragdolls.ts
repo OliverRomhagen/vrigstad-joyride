@@ -29,10 +29,23 @@ const MAX_STEPS = 4; // physics steps per frame at most, so a slow frame doesn't
 const CAR_PUSH_M = 1.6; // your car shoves a lying body within this radius of its middle (m)
 const NO_PUSHERS: readonly Pusher[] = []; // on foot, nothing shoves the bodies; shared, so no frame allocates one
 const STAR_COOL_S = 3; // everyone knocked over within this long (s) of a star counts as the same crash: one star, not one each
-// someone down who is jolted (nudge) grumbles now and then: at most one line this often (s), and on this share of the
-// jolts once it may, so a burst of kicks gets a line or two, not one a kick
+// someone down whom you jolt (nudge) grumbles now and then: at most one line this often (s), and on this share of the
+// jolts once it may, so a burst of kicks gets a line or two, not one a kick; and only within this far of you (m), where
+// you'd hear it
 const GRUMBLE_GAP_S = 4,
   GRUMBLE_CHANCE = 0.5;
+export const GRUMBLE_NEAR_M = 30;
+
+/** Who jolts someone down (Ragdolls.nudge), which says what it costs and whether they grumble at it. */
+export const JoltBy = {
+  /** your kick, swing or throw's blast: a knock-down to the witnesses, and they may grumble */
+  YOUR_KNOCK: 'your-knock',
+  /** your gun's shot: a crime of its own already (Pickadoll's shotPerson), and they may grumble */
+  YOUR_SHOT: 'your-shot',
+  /** anyone else's, another player's shot or a bot's: nothing of yours */
+  OTHER: 'other',
+} as const;
+export type JoltBy = (typeof JoltBy)[keyof typeof JoltBy];
 
 /** What the ragdolls read from the rest of the game. The getters are read when used. */
 export interface RagdollDeps {
@@ -54,6 +67,10 @@ export interface RagdollDeps {
    * about it (null most of the time). A fighter, the arena's straw dummy, never grumbles
    */
   jolted?(n: Npc, x: number, z: number, speedMs: number, line: Line | null): void;
+  /** where you are, on foot or in your car: someone you jolt grumbles only within GRUMBLE_NEAR_M of it */
+  readonly hearer?: { readonly x: number; readonly z: number };
+  /** a toast is showing (the call to the police a kick just cost): no grumble over it */
+  readonly toasting?: boolean;
 }
 
 /** One knocked-over pedestrian and the physics that moves them. */
@@ -173,22 +190,32 @@ export class Ragdolls {
   /**
    * Jolts n, who is down already (#2909), along (dx, dz) along the ground at `speedMs` (sim/ragdoll.ts' shoveRagdoll,
    * capped there): a kick, a swing or a shot on someone lying there. It adds no body, so the cap on bodies down doesn't
-   * apply. True when the body moved; false when n isn't down, or the body is cooling from the last jolt or has been down
-   * as long as anyone stays. `byYou`, a swing of yours: a knock-down to the witnesses, so a run of kicks is one crime
-   * (costStar), a fighter's none. A shot is its own crime already (Pickadoll's shotPerson), so it passes false.
+   * apply. True when the body moved; false when n isn't down, or the body is cooling from the last jolt, still flying
+   * from its throw, or has been down as long as anyone stays. `by` says whose it is: your kick, swing or grenade is a
+   * knock-down to the witnesses, so a run of kicks is one crime (costStar), a fighter's none; your gun's shot is its own
+   * crime already. Someone
+   * you jolt, but a fighter, now and then grumbles, near you and with no toast showing.
    */
-  readonly nudge = (n: Npc, dx: number, dz: number, speedMs: number, byYou = false): boolean => {
+  readonly nudge = (n: Npc, dx: number, dz: number, speedMs: number, by: JoltBy = JoltBy.OTHER): boolean => {
     const b = this.bodyOf(n);
     if (!b) return false;
     const len = Math.hypot(dx, dz);
     if (!shoveRagdoll(b.r, len > 1e-6 ? dx / len : 0, len > 1e-6 ? dz / len : 1, speedMs)) return false;
-    if (byYou && !n.fighter) this.costStar(n);
+    if (by === JoltBy.YOUR_KNOCK && !n.fighter) this.costStar(n);
+    const { x, z } = ragdollCentre(b.r, this.hips),
+      { hearer } = this.g;
     let line: Line | null = null;
-    if (!n.fighter && this.grumbleS <= 0 && this.lineRnd() < GRUMBLE_CHANCE) {
+    if (
+      by !== JoltBy.OTHER &&
+      !n.fighter &&
+      this.grumbleS <= 0 &&
+      !this.g.toasting &&
+      (!hearer || Math.hypot(x - hearer.x, z - hearer.z) <= GRUMBLE_NEAR_M) &&
+      this.lineRnd() < GRUMBLE_CHANCE
+    ) {
       line = pickLine(this.lineRnd, DOWN_HIT_LINES);
       this.grumbleS = GRUMBLE_GAP_S;
     }
-    const { x, z } = ragdollCentre(b.r, this.hips);
     this.g.jolted?.(n, x, z, Math.min(speedMs, DOWN_SHOVE.MAX_MS), line);
     return true;
   };

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
 import { MouseButton } from '#game/input';
 import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { JoltBy } from '#game/ragdolls';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
@@ -294,11 +295,77 @@ describe('a shot that lands on someone lying on the ground', () => {
   it('jolts the body along the shot, by its push, as no crime of its own (#2909)', () => {
     const { nudges } = landOn(true);
     expect(nudges.length).toBe(1);
-    const [, dx, dz, speedMs, byYou] = nudges[0]!;
+    const [, dx, dz, speedMs, by] = nudges[0]!;
     expect([dx, dz]).toEqual([0, -1]); // the shot's way along the ground
     expect(speedMs).toBeCloseTo(downJoltMsOf(knockbackOf(WEAPONS.find(w => w.id === WeaponId.PICKADOLL)!)), 9);
-    expect(byYou).toBeUndefined();
+    expect(by).toBe(JoltBy.YOUR_SHOT); // its crime is the shot's: no knock-down of its own
     expect(landOn(false).nudges.length).toBe(0); // someone standing is knocked as before
+  });
+
+  it("jolts a body lying in your grenade's blast away from it, from where the body lies, as a knock-down", () => {
+    const villager = { x: 6, z: -10, scale: 1, down: true }, // stood out of the blast's reach, but lies 1 m east of it
+      nudge = vi.fn(() => true),
+      shotPerson = vi.fn(),
+      { p } = weapons({
+        crowd: { npcs: [villager], stare: () => false },
+        ragdolls: {
+          bodies: [],
+          push() {},
+          nudge,
+          hipsOf: (_n: unknown, out: { x: number; z: number }) => {
+            out.x = 1;
+            out.z = -10;
+            return true;
+          },
+        },
+        meshOf: () => null,
+        fx: new Proxy({}, { get: () => anything }),
+        shotPerson,
+      });
+    const granat = {
+        x: 0,
+        y: 0,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        ageS: 2.2,
+        bounced: 0,
+        lifeS: 2.2,
+        lying: true,
+        weapon: WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.PANG),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: true,
+        fromToy: false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      wentOff = {
+        kind: HitKind.GROUND,
+        x: 0,
+        y: 0,
+        z: -10,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        dx: 0,
+        dz: -1,
+        target: -1,
+        fliesOn: false,
+        wentOff: true,
+        reLocked: false,
+      };
+    (p as unknown as { land(s: typeof granat, h: typeof wentOff): void }).land(granat, wentOff);
+    expect(nudge).toHaveBeenCalledTimes(1);
+    const [n, dx, dz, speedMs, by] = nudge.mock.calls[0] as unknown[];
+    expect(n).toBe(villager);
+    expect([dx, dz]).toEqual([1, 0]); // east, away from the blast, from the hips rather than where they stood
+    expect(speedMs).toBeGreaterThan(0);
+    expect(by).toBe(JoltBy.YOUR_KNOCK); // a throw is no shot: the jolt is the crime, a knock-down
+    expect(shotPerson).not.toHaveBeenCalled();
   });
 });
 

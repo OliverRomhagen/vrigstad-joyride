@@ -28,7 +28,7 @@ import { type Control, type Input, MouseButton } from './input';
 import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
 import { CROUCH_DROP_M, type PlayerState } from './player';
-import type { Ragdolls } from './ragdolls';
+import { JoltBy, type Ragdolls } from './ragdolls';
 import {
   CAM_PITCH_MAX_RAD,
   CAM_PITCH_MIN_RAD,
@@ -307,6 +307,12 @@ const STAGGER_S = 0.35,
 const DANCE_SPIN_RADS = 7, // a dance: they spin this fast and hop
   DANCE_HOP_M = 0.22,
   DANCE_HOP_HZ = 3.2;
+/**
+ * Whose a shot's jolt of someone lying down is (Ragdolls.nudge): your gun's shot is a crime already (shotPerson), your
+ * grenade's blast a knock-down, as it is to someone standing, and another player's or a bot's nothing of yours.
+ */
+const joltBy = (isMine: boolean, isYourGun: boolean): JoltBy =>
+  !isMine ? JoltBy.OTHER : isYourGun ? JoltBy.YOUR_SHOT : JoltBy.YOUR_KNOCK;
 /** What Fire says on Hands, the weapons put away: Swing with the shovel in your hands, Shove with them empty, and Fire with anything else in them. */
 export const handsLabel = (held: string | null): PadLabel =>
   held === SHOVEL.id ? PadLabel.SWING : held === null ? PadLabel.SHOVE : PadLabel.FIRE;
@@ -2808,7 +2814,14 @@ export class Pickadoll {
       if (splat?.onPeople && this.g.lyingPartNear?.(person, hit.x, hit.y, hit.z, this.lyingPart))
         fx.splatOnBox(this.lyingPart, hit, sized.splatM * splat.sizeK, colour, s.seed);
       if (isYourGun) this.g.shotPerson?.(person);
-      this.joltLying(person, ammo, hit.dx, hit.dz, sized.pushNs * shareOf(s));
+      this.joltLying(
+        person,
+        ammo,
+        hit.dx,
+        hit.dz,
+        sized.pushNs * shareOf(s),
+        joltBy(s.isMine && !s.fromToy, isYourGun),
+      );
       return;
     }
     const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
@@ -2900,7 +2913,14 @@ export class Pickadoll {
       if (n.down) {
         if (this.g.ragdolls.hipsOf(n, hips) && blastPush(hit.x, hit.z, weapon.blastM, hips.x, hips.z, push)) {
           if (isYourGun) this.g.shotPerson?.(n);
-          this.joltLying(n, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE);
+          this.joltLying(
+            n,
+            ammo,
+            push.dx,
+            push.dz,
+            knockbackNs * BLAST_SHARE,
+            joltBy(s.isMine && !s.fromToy, isYourGun),
+          );
         }
         continue;
       }
@@ -2993,10 +3013,10 @@ export class Pickadoll {
   }
 
   // a shot or a blast that meets n lying on the ground (#2909): the body jolted along (dx, dz), by its push (N·s), from
-  // an ammo that knocks or throws someone standing
-  private joltLying(n: Npc, ammo: Ammo, dx: number, dz: number, pushNs: number) {
+  // an ammo that knocks or throws someone standing; `by`, whose it is (joltBy)
+  private joltLying(n: Npc, ammo: Ammo, dx: number, dz: number, pushNs: number, by: JoltBy) {
     if (effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW))
-      this.g.ragdolls.nudge(n, dx, dz, downJoltMsOf(pushNs));
+      this.g.ragdolls.nudge(n, dx, dz, downJoltMsOf(pushNs), by);
   }
 
   // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground. `byYou`: your

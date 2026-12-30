@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Melee, MeleeButton } from '#game/melee';
 import type { Npc } from '#game/pedestrians';
+import { JoltBy } from '#game/ragdolls';
 import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { DOWN_PUSH_SHARE, MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S } from '#game/sim/melee';
 import { HIT_MIN_MS } from '#game/sim/ragdoll';
@@ -41,10 +42,10 @@ function rig(held: string | null = null) {
           return true;
         },
         // as Ragdolls.nudge: a jolt of someone down, a knock-down to the witnesses but a fighter's
-        nudge: (p, dx, dz, speedMs, byYou) => {
+        nudge: (p, dx, dz, speedMs, by) => {
           if (!p.down) return false;
           t.nudges.push({ dx, dz, speedMs });
-          if (byYou && !p.fighter) t.stars++;
+          if (by === JoltBy.YOUR_KNOCK && !p.fighter) t.stars++;
           return true;
         },
         hipsOf: (p, out) => {
