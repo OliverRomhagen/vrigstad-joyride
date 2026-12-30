@@ -1,0 +1,5 @@
+import{b as e}from"./CrydPEGC.js";import{r as t,v as n}from"./CpEEtID4.js";import{n as r,t as i}from"./Du9j5VKc.js";import{n as a}from"./DBOmJj29.js";var o=`pet-horse`,s=[`”*frustar*”
+”Lugn, {name}. Ja har inga äpplen mä mä.”`,`”Hnnhhh-hhh!”
+”Ja, du ä en fin en, du, {name}.”`,`”*puffar mä mulen*”
+”Hörru {name}, dä ä ingen havre i fickan.”`,`”*stampar*”
+”Klia på halsen? Där ja, {name}.”`],c=3,l=class{herd;g;rnd=e(971);constructor(e){this.g=e,this.herd=new a({you:e.you}),e.commands.register(o,t({help:`pet the horse in reach, over the paddock’s fence`,details:`What E does beside a horse (lab horses).`,examples:[o],access:`player`,args:[],run:()=>{let t=e.refusal();if(t)return t;let i=this.near();return i?(this.pet(i),`You pet `+i.name+`.`):n(r.NOT_IN_REACH,`No horse is in reach.`)}})),e.interactions.add({rank:i.HORSE,reaches:!0,offer:()=>{let e=this.near();return e?{label:`Pet `+e.name,run:o}:null}})}step=e=>this.herd.update(e);near(){let e=this.g.you();return e?this.herd.petTarget(e):null}pet(e){this.herd.pet(e);let t=s[Math.floor(this.rnd()*s.length)];this.g.toast(t.replaceAll(`{name}`,e.barnName),c)}};export{l as HorsesLab};
