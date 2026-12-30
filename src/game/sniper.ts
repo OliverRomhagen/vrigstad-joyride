@@ -12,6 +12,7 @@ import { type Car, CarMode } from './cars';
 import { type Commands, refuse } from './commands';
 import type { Crowd, Npc } from './pedestrians';
 import { isUtslagen, newFighter, Team } from './sim/fighter';
+import type { ModeSetup, SetupValues } from './sim/mode-setup';
 import {
   type ClearLine,
   fillEye,
@@ -25,6 +26,7 @@ import {
   visibleShare,
 } from './sim/senses';
 import {
+  ALARM_FREEZE_S,
   ARRIVE_M,
   coverRunFrom,
   FIRING_SHOWS_S,
@@ -81,6 +83,10 @@ const IGNORE_NONE = -2;
 const START_GRACE_S = 5;
 /** until a verdict's toast goes (s) */
 const LINE_S = 4;
+/** won or lost, the end screen opens this long after (s): time to see him fall, or the verdict's toast, as the arena's */
+const OVER_MENU_S = 2;
+/** a screen already open (the console), the end screen tries again this often (s) */
+const OVER_RETRY_S = 0.5;
 
 /**
  * the party's clothes: the guests in the club's old overalls in blues, greens and greys (as the arena's), the funktionärer
@@ -95,15 +101,24 @@ const GUEST_LOOKS: readonly Look[] = [
 const GUARD_LOOK: Look = { shirt: '#e3c22a', pants: '#2f3440', hair: '#d8b45a' };
 const TARGET_LOOK: Look = { shirt: '#c41e24', pants: '#8e1418', hair: '#c41e24' };
 
-const START_LINE = `Paint Målgubben, the straw man all in red, before he gets away. The funktionärer in yellow vests watch, and hear every shot: crouch behind the rail (${CROUCH_KEY.LABEL}) right after you fire, and they can't see you. Paint them too, if nobody sees.`;
+const START_LINE = `Paint Målgubben, the straw man all in red, before he gets away. The funktionärer in yellow vests hear every shot and look up here: crouch behind the rail (${CROUCH_KEY.LABEL}) right after you fire, and they can't see you. Paint them too, if nobody sees.`;
 const ALARM_LINE = 'Larm! Målgubben springer mot farstun!';
-const LOST_LINE = 'Målgubben kom undan. Prickskytt again försöker igen.';
+const LOST_LINE = 'Målgubben kom undan.';
 const WON_LINES: Readonly<Record<MissionRating, string>> = {
   [MissionRating.TYST]: 'Målgubben ä målad, å ingen märkte nåt. Tyst å fint!',
   [MissionRating.REN]: 'Målgubben ä målad, fast larmet gick.',
   [MissionRating.SLARVIG]: 'Målgubben ä målad, men du målade gästerna å. Slarvigt.',
 };
 const END_LINE = 'The exercise is over: the village is back.';
+/** after the verdict, for one who closes the end screen with Esc: the way back is still a line away */
+const AGAIN_HINT = 'prickskytt again plays it again.';
+/** the end screen's heading, by how it went: the verdict once won, or that he got away */
+const OVER_TITLES: Readonly<Record<MissionRating, string>> = {
+  [MissionRating.TYST]: 'Målgubben painted, and nobody noticed',
+  [MissionRating.REN]: 'Målgubben painted, though the alarm went',
+  [MissionRating.SLARVIG]: 'Målgubben painted, and guests with him',
+};
+const LOST_TITLE = 'Målgubben got away';
 
 /** Why `prickskytt` didn't start it. */
 const SNIPER_REFUSAL = {
@@ -151,6 +166,10 @@ export interface SniperDeps {
   readonly arenaOn: boolean;
   /** the exercise is over, however it ended: its gateway's mode ends with it. `wasAsked`: you left it (`prickskytt off`) */
   ended(wasAsked: boolean): void;
+  /** opens the arena's mode screen (ModeSetupScreen.open), here with no fields: Try again or Leave. False when another screen is open */
+  openSetup(setup: ModeSetup, values: SetupValues): boolean;
+  /** whether a window or screen is open (the console, the tune panel): the end screen waits for it */
+  anyPanelOpen(): boolean;
 }
 
 /** Someone at the party, as it runs: their body, their round, and a watcher's mind. */
@@ -194,6 +213,10 @@ export class Sniper {
   private graceS = 0;
   /** where on the mission's coverRun Målgubben runs to, once the alarm is out; -1 before */
   private coverRunI = -1;
+  /** at the alarm, how long Målgubben stands frozen yet before he runs (s) */
+  private frozenS = 0;
+  /** won or lost, until the end screen opens (s); -1 with none to open */
+  private overMenuS = -1;
   private trafficTaken = 0;
   private readonly eye = newEye();
   private readonly target = newSightTarget();
@@ -206,10 +229,11 @@ export class Sniper {
       details:
         'Puts you on the scaffold up the church tower with the Älgstudsare lent (Kaparen has his Tysta Tora), and lays out Halmgubbens ' +
         'dag at Vrigstad Värdshus: guests, three funktionärer in yellow vests, and Målgubben all in red, walking ' +
-        'his round. Paint him. A funktionär who hears a shot looks where it came from; one who sees you, or a painted ' +
-        'gubbe lying there, sounds the alarm, and Målgubben runs for the porch. Crouched behind the rail nobody sees ' +
-        'you, but for a moment after each shot. No traffic, people or police while it is on. prickskytt again lays ' +
-        'it out anew; prickskytt off, or walking away from the church, ends it.',
+        'his round. Paint him. Nobody watches the tower until a funktionär hears a shot or a fall and looks where it ' +
+        'came from; one who sees you then, or a painted gubbe lying there, sounds the alarm, and Målgubben stands a ' +
+        'moment, then runs for the porch. Crouched behind the rail nobody sees you, but for a moment after each shot. ' +
+        'No traffic, people or police while it is on. Won or lost, a screen offers Try again or Leave. prickskytt again ' +
+        'lays it out anew; prickskytt off, or walking away from the church, ends it.',
       examples: ['prickskytt', 'prickskytt again', 'prickskytt off'],
       run: words => {
         const word = words[0]?.toLowerCase();
@@ -267,6 +291,10 @@ export class Sniper {
       return;
     }
     if (g.wanted.stars > 0) g.wanted.clear(); // straw and paint: nothing here is a crime
+    if (this.overMenuS >= 0) {
+      this.overMenuS -= dt;
+      if (this.overMenuS < 0 && !this.openOver()) this.overMenuS = OVER_RETRY_S;
+    }
     this.t += dt;
     this.showsS = Math.max(0, this.showsS - dt);
     this.graceS = Math.max(0, this.graceS - dt);
@@ -314,6 +342,8 @@ export class Sniper {
     this.showsS = 0;
     this.graceS = START_GRACE_S;
     this.coverRunI = -1;
+    this.frozenS = 0;
+    this.overMenuS = -1;
     this.steps = 0;
     let guests = 0;
     for (const spec of this.mission.party) {
@@ -352,6 +382,22 @@ export class Sniper {
     g.ended(wasAsked);
   }
 
+  /** The end screen, won or lost: Try again lays it out anew, Leave ends it. False while another screen is open. */
+  private openOver(): boolean {
+    if (this.g.anyPanelOpen()) return false; // not over the console, or what is typed in it would go
+    return this.g.openSetup(
+      {
+        title: this.rating ? OVER_TITLES[this.rating] : LOST_TITLE,
+        command: `prickskytt ${SNIPER_AGAIN}`,
+        start: 'Try again',
+        leave: 'Leave the exercise',
+        leaveLine: `prickskytt ${SNIPER_OFF}`,
+        fields: [],
+      },
+      {},
+    );
+  }
+
   // a gubbe just painted down: the verdict if it was Målgubben, else one more painted; and the thud of his fall
   private stepDown(p: Partygoer) {
     if (p.isDown || !p.n.fighter || !isUtslagen(p.n.fighter)) return;
@@ -364,7 +410,8 @@ export class Sniper {
     if (this.stateNow === MissionState.WON || this.stateNow === MissionState.FAILED) return;
     this.stateNow = MissionState.WON;
     this.rating = ratingOf(this.wasAlarmed, this.guestsPainted);
-    this.g.toast(WON_LINES[this.rating], LINE_S + 2);
+    this.g.toast(`${WON_LINES[this.rating]} ${AGAIN_HINT}`, LINE_S + 2);
+    this.overMenuS = OVER_MENU_S;
   }
 
   private stepMove(p: Partygoer, dt: number) {
@@ -373,7 +420,12 @@ export class Sniper {
     if (n.down || (f && f.flinchS > 0)) return; // knocked or stumbling from a hit that didn't paint him down
     let want: number | null;
     if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.FAILED) return; // in cover: he stays there
-    if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.ALARM) {
+    if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.ALARM && this.frozenS > 0) {
+      // the alarm just went: he stands, looking for where the shot came from, a last chance at a still target
+      this.frozenS -= dt;
+      const { perch } = this.mission;
+      want = headingTo(perch.x - n.x, perch.z - n.z);
+    } else if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.ALARM) {
       // along his way to cover, from the stop on it nearest him, and the exercise failed at its end
       const { coverRun } = this.mission,
         last = coverRun[coverRun.length - 1]!;
@@ -384,7 +436,8 @@ export class Sniper {
         d = Math.hypot(dx, dz);
       if (d <= ARRIVE_M && s === last) {
         this.stateNow = MissionState.FAILED;
-        this.g.toast(LOST_LINE, LINE_S + 2);
+        this.g.toast(`${LOST_LINE} ${AGAIN_HINT}`, LINE_S + 2);
+        this.overMenuS = OVER_MENU_S;
         return;
       }
       if (d <= ARRIVE_M) this.coverRunI++;
@@ -426,7 +479,9 @@ export class Sniper {
     // you, from your feet up; crouched on the scaffold its rail hides you, but for a moment after each shot
     const isHidden = this.graceS > 0 || (g.onPerch && !!g.player.crouched && this.showsS <= 0);
     sensed.youShare = 0;
-    if (isGuard && !isHidden) {
+    // nobody looks for a marksman up the church tower until something he heard turned him: a shot turns him up here,
+    // a fall to the gubbe lying there, past which he sees you only if the tower is in his view
+    if (isGuard && !isHidden && p.watch.state === WatchState.SUSPICIOUS) {
       target.x = g.player.x;
       target.z = g.player.z;
       target.baseY = g.groundAt(g.player.x, g.player.z) + g.player.y;
@@ -464,6 +519,7 @@ export class Sniper {
     if (stepWatch(p.watch, sensed, dt) === WatchState.ALARMED) {
       this.stateNow = MissionState.ALARM;
       this.wasAlarmed = true;
+      this.frozenS = ALARM_FREEZE_S;
       g.toast(ALARM_LINE, LINE_S);
     }
   }

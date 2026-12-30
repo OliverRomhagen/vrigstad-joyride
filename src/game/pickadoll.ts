@@ -327,6 +327,10 @@ const SUPPORT_LOW_RAD = 0.1,
  * the barrel and the shot's first stretch is drawn over the gun
  */
 const MUZZLE_AHEAD_M = 0.03;
+// through a scope the gun before your eyes is hidden, and the arm's barrel is out to your right: a scoped shot leaves
+// from where the barrel lies under the scope instead, this far out along your line of sight and this far below it (m)
+const SCOPED_AHEAD_M = 0.5,
+  SCOPED_BELOW_M = 0.05;
 /** how thick a body lying on the ground is to a shot, about its middle line from head to feet (m): a person's chest */
 const LYING_RADIUS_M = 0.22;
 const PUFF_FROM_CAR_M = 2; // a shot from a car puffs this far out from the car's middle, clear of its body
@@ -2434,7 +2438,7 @@ export class Pickadoll {
    */
   private barrelEnd(yaw: number) {
     const { muzzle, barrel, world, body, lastBody } = this;
-    this.isBarrelInView = this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
+    this.isBarrelInView = this.isScoped ? this.scopedBarrel(barrel) : this.g.firstPersonMuzzle(MUZZLE_AHEAD_M, barrel);
     if (this.isBarrelInView) {
       // placed with last frame's camera: on with you, or a shot on the run leaves from behind the barrel
       barrel.x += body.x - lastBody.x;
@@ -2464,6 +2468,19 @@ export class Pickadoll {
       ? world.cast(fromX, fromY, fromZ, barrel.x, barrel.y, barrel.z, this.barrelHit) !== null
       : world.collide(this.probe, 0);
     return blocked ? muzzle : barrel;
+  }
+
+  /**
+   * Where a scoped shot leaves: under the sight, out along the line of sight last drawn, from your eyes as last frame's
+   * camera had them, as firstPersonMuzzle places the gun before them (barrelEnd moves it on with you). Always true.
+   */
+  private scopedBarrel(out: { x: number; y: number; z: number }): boolean {
+    const { eye } = this.g,
+      l = this.line;
+    out.x = eye.x + l.dx * SCOPED_AHEAD_M;
+    out.y = eye.y + l.dy * SCOPED_AHEAD_M - SCOPED_BELOW_M;
+    out.z = eye.z + l.dz * SCOPED_AHEAD_M;
+    return true;
   }
 
   private fire(car: RenderedCar | null, yaw: number, pitch: number) {
@@ -2550,8 +2567,9 @@ export class Pickadoll {
       dz = -Math.cos(yaw) * cp,
       { muzzle } = this,
       at = car ? null : this.barrel;
-    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from
-    if (!('suppressed' in weapon && weapon.suppressed))
+    // a suppressed weapon's shot leaves no puff, so nobody sees where it came from. Through the scope none either: its
+    // shot leaves half a metre before your eye (scopedBarrel), where a puff magnified twelve times would hide the hit
+    if (!('suppressed' in weapon && weapon.suppressed) && !this.isScoped)
       this.g.fx.puff(
         at ? at.x : muzzle.x + dx * PUFF_FROM_CAR_M,
         at ? at.y : muzzle.y + dy * PUFF_FROM_CAR_M,

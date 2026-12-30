@@ -404,6 +404,8 @@ describe('built-in macros', () => {
       inRoom: false,
       arenaOn: false,
       ended: () => {},
+      openSetup: () => true,
+      anyPanelOpen: () => false,
     });
     // and bench for the gun bench's, which needs the weapons and the screen (gun-bench-stand.ts); the bench's rules are
     // pinned in gun-bench.test.ts

@@ -100,6 +100,11 @@ export interface Mission {
 export const WALK_MS = 1.2;
 /** Målgubben's run for cover once the alarm is out (m/s): a jog, so a calm shot still catches him */
 export const RUN_MS = 3.5;
+/**
+ * at the alarm, how long Målgubben stands frozen, looking for where the shot came from, before he runs (s): a last
+ * chance at a still target. Running, at 150 m he needs aiming half a metre ahead of him, about his own width
+ */
+export const ALARM_FREEZE_S = 2;
 /** how near a stop counts as there (m) */
 export const ARRIVE_M = 0.3;
 /**
