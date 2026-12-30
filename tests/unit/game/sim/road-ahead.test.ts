@@ -109,6 +109,12 @@ describe('roadAhead', () => {
     expect(walk(CROSS, 50, 2, 0.05, 1)).toHaveLength(0);
   });
 
+  it('takes a direction of any length', () => {
+    expect(walk(CROSS, 50, 2, 20, 0)).toEqual(walk(CROSS, 50, 2, 1, 0));
+    expect(walk(CROSS, 50, 2, 0.1, 0)).toEqual(walk(CROSS, 50, 2, 1, 0));
+    expect(walk(CROSS, 50, 2, 1, 20)).toHaveLength(0);
+  });
+
   it('stops where the road comes back round to where it passed, not round and round', () => {
     const loop = graph(
       street([

@@ -75,6 +75,9 @@ export function roadAhead(
     best = MIN_ALIGN,
     px = 0,
     pz = 0;
+  const dirLen = Math.hypot(dirX, dirZ) || 1,
+    ux = dirX / dirLen,
+    uz = dirZ / dirLen;
   for (const { a: pa, b: pb, t } of nearPieces(g, [x, z])) {
     const [ax, az] = g.pos[pa],
       [bx, bz] = g.pos[pb],
@@ -89,7 +92,7 @@ export function roadAhead(
       if (Math.hypot(g.pos[b][0] - nx, g.pos[b][1] - nz) < ON_NODE_M) continue;
       const dx = g.pos[b][0] - g.pos[a][0],
         dz = g.pos[b][1] - g.pos[a][1],
-        dot = (dx * dirX + dz * dirZ) / (Math.hypot(dx, dz) || 1);
+        dot = (dx * ux + dz * uz) / (Math.hypot(dx, dz) || 1);
       if (dot > best) {
         best = dot;
         from = a;
