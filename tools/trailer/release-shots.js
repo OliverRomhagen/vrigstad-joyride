@@ -282,8 +282,10 @@ const NEW = [
     __step(45); X.hideToast();
     const car = G.game.pcar; if (!car) throw new Error('m2_catbed: not on the moped');
     const pts = X.route(18.1, 32.7, 0, 400, 1); X.clearTraffic(pts);
-    X.autopilot(X.from(pts, 0), { max: 5 }); __step(20); X.hideToast();
-    X.setCam(X.rigSide(2.6, -0.6, 1.25));
+    X.autopilot(X.from(pts, 0), { max: 5 }); __step(60); X.hideToast();   // under way
+    // beside the load bed from the first frame, on the moped's own heading, so the cat in the bed is in the middle of the frame
+    X.setCam(cam => { const fx = Math.sin(car.h), fz = -Math.cos(car.h), x = car.x - fz * 4.4 - fx * 0.8, z = car.z + fx * 4.4 - fz * 0.8, y = car.mesh ? car.mesh.position.y : G.hAt(car.x, car.z);
+      X.lens(cam, 42); cam.position.set(x, y + 1.6, z); cam.lookAt(car.x - fx * 0.5, y + 1.0, car.z - fz * 0.5); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Cats ride in the flakmoped', 2, 28)} };`) },
 
   // a hug for your cat (PR 2713)
