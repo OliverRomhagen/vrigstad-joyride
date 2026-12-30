@@ -80,9 +80,23 @@ const STEER_FROM = 0.3;
 export const SLIDE_LEAST_WALL_RAD = 0.1;
 // and never from less than this (rad), so a slide all but straight charges nothing, even at the narrowest wall
 // (SLIDE_LEAST_WALL_RAD), where the band is then 0.08 to 0.09 at physics.drive.drift-at-wall's default of 0.9, and
-// 0.08 to 0.085 at its least, 0.85: kept under the least times SLIDE_LEAST_WALL_RAD, so the band never closes. A
-// sharp drift-sliding-tyres on grass at 30 m/s brings the wall down to that floor
-export const SLIDE_CHARGE_LEAST_RAD = 0.08;
+// 0.08 to 0.085 at its least, 0.85: kept under the least times SLIDE_LEAST_WALL_RAD, so the band never closes. The
+// narrowest a real ground gives untuned, grass at 30 m/s, is about 0.14; a raised drift-sliding-tyres, or a raised
+// drift-line-grip (up to 20, which reaches the floor on asphalt from about 10 m/s), brings the wall down to the floor
+const SLIDE_CHARGE_LEAST_RAD = 0.08;
+const _band = { from: 0, to: 0 };
+/**
+ * The band of openings a held slide charges a turbo in, for a wall (rad): past `from` and short of `to`, where it is at
+ * its wall. Returns one reused object, as it runs every step.
+ */
+export function slideChargeBand(wall: number): Readonly<{ from: number; to: number }> {
+  _band.from = Math.max(
+    SLIDE_CHARGE_LEAST_RAD,
+    Math.min(RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD, RAPIER_DRIVE.DRIFT_CHARGE_SHARE * wall),
+  );
+  _band.to = RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * wall;
+  return _band;
+}
 // how much faster a full countersteer closes a held slide than it opens by itself, at the least (rad/s), whatever
 // physics.drive.drift-steer-rate and drift-oversteer are set to: under it a full countersteer couldn't close a slide
 const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
@@ -588,16 +602,9 @@ export class RapierDrive {
     if (this.drift) {
       const lv = body.linvel(_lv),
         wall = this.slideWidest(c, Math.hypot(lv.x, lv.z)),
-        open = this.slideOpen(body);
-      if (
-        open >
-          Math.max(
-            SLIDE_CHARGE_LEAST_RAD,
-            Math.min(RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD, RAPIER_DRIVE.DRIFT_CHARGE_SHARE * wall),
-          ) &&
-        (c.lent || this.slideAim < RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * wall)
-      )
-        this.charge += STEP_S;
+        open = this.slideOpen(body),
+        band = slideChargeBand(wall);
+      if (open > band.from && (c.lent || this.slideAim < band.to)) this.charge += STEP_S;
     }
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
     this.loose = Math.max(0, this.loose - STEP_S);
