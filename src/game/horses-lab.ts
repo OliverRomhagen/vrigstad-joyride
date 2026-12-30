@@ -1,5 +1,5 @@
 // ?lab=horses (#97): the paddock's horses as the game meets them. Makes the herd (sim/horses.ts), and adds what E does
-// by a horse: over the fence it pets it (`pet-horse`), inside the paddock it gets you on (`ride-horse`), and on its back
+// by a horse: over the fence it pets it (`pet-horse`), on its side of the fence it gets you on (`ride-horse`), and on its back
 // it gets you off (`exit`, Actions). Each is an interaction for the prompt and a command the console runs too. While you
 // ride, the horse is your RideControl (sim/riding.ts), which the loop steps with your intent (sim/horse-ride.ts). Loaded
 // with import() behind the lab's gate in main.ts, which draws the herd (render/horse-meshes.ts) and steps it.
@@ -9,10 +9,10 @@ import { makeRnd } from '#world/random';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
-import { newRein, type RideWorld, rideHorse, STEP_OFF_MS } from './sim/horse-ride';
+import { HORSE_R_M, newRein, type RideWorld, rideHorse, STEP_OFF_MS } from './sim/horse-ride';
 import { type Horse, HorseHerd } from './sim/horses';
 import { PADDOCK_CORNERS } from './sim/paddock';
-import type { RideControl } from './sim/riding';
+import type { RideControl, RideView } from './sim/riding';
 
 type Point = { x: number; z: number };
 
@@ -23,7 +23,7 @@ export interface HorsesLabDeps {
   /** where you are, on foot, riding or driving */
   where(): Point;
   /** the walls a ridden horse stops at, and the world's edges */
-  world: RideWorld;
+  world: Omit<RideWorld, 'others'>;
   /** onto the horse, which is ready for you (Actions.getOnRide) */
   getOn(c: RideControl): void;
   commands: Pick<Commands, 'register'>;
@@ -46,6 +46,8 @@ const PET_LINES = [
   '”*stampar*”\n”Klia på halsen? Där ja, {name}.”',
 ];
 const PET_TOAST_S = 3;
+// the camera behind a horse you ride: closer and lower than behind a car, aimed at your chest in the saddle (m, m per m/s)
+const HORSE_VIEW: RideView = { distM: 7, distPerMs: 0.12, lookM: 2.3 };
 const ON_TOAST_S = 2.5;
 
 /** The paddock's herd, and E by a horse. */
@@ -79,17 +81,20 @@ export class HorsesLab {
     g.commands.register(
       RIDE_HORSE,
       command({
-        help: 'get on the horse in reach, inside the paddock',
-        details: 'What E does beside a horse inside the paddock (lab horses). E gets you off again.',
+        help: 'get on the horse in reach, on your side of the paddock’s fence',
+        details:
+          'What E does beside a horse in the paddock with you, or out of it with you (lab horses). E gets you off again.',
         examples: [RIDE_HORSE],
         access: 'player',
         args: [],
         run: () => {
           const no = g.refusal();
           if (no) return no;
+          const on = this.herd.ridden;
+          if (on) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'You are on ' + on.barnName + ' already.');
           const k = this.near();
           if (!k) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'No horse is in reach.');
-          if (!this.inside()) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'Go into the paddock first.');
+          if (!this.sameSide(k)) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'The fence is in the way.');
           this.getOn(k);
           return 'You are on ' + k.barnName + '.';
         },
@@ -103,7 +108,7 @@ export class HorsesLab {
           const k = this.near();
           return !k
             ? null
-            : this.inside()
+            : this.sameSide(k)
               ? { label: 'Ride ' + k.name, run: RIDE_HORSE }
               : { label: 'Pet ' + k.name, run: PET_HORSE };
         },
@@ -124,10 +129,10 @@ export class HorsesLab {
     return k ? this.controlOf(k) : null;
   }
 
-  // you stand inside the paddock's fence
-  private inside() {
+  // you stand on the same side of the paddock's fence as `k`: both in it, or both out of it
+  private sameSide(k: Horse) {
     const you = this.g.you();
-    return !!you && pointInPolygon(PADDOCK_CORNERS, you.x, you.z);
+    return !!you && pointInPolygon(PADDOCK_CORNERS, you.x, you.z) === pointInPolygon(PADDOCK_CORNERS, k.x, k.z);
   }
 
   private getOn(k: Horse) {
@@ -141,7 +146,8 @@ export class HorsesLab {
     let c = this.controls.get(k);
     if (!c) {
       const { herd } = this,
-        { world } = this.g,
+        { collide, bounds } = this.g.world,
+        world = { collide, bounds, others: herd.horses },
         rein = newRein();
       c = {
         ride: k,
@@ -150,6 +156,8 @@ export class HorsesLab {
         get tooFastToStepOff() {
           return Math.abs(k.v) > STEP_OFF_MS;
         },
+        radiusM: HORSE_R_M,
+        view: HORSE_VIEW,
         step: (dt, intent) => rideHorse(k, rein, intent, dt, world),
         letGo: () => {
           Object.assign(rein, newRein());

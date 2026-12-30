@@ -771,7 +771,7 @@ let rc: RcLab | null = null;
 let rcOthers: RemoteToys | null = null;
 let rcHitTick: ((ammo: AmmoId, at: { x: number; y: number; z: number }) => void) | null = null;   // flashes the plane's aim cross when one of its shots hits another player's plane at `at`, and sounds the hit there
 const rcRoom: ToyRoom = { local: () => rc?.toys ?? null, seat: n => { if (rc) rc.stand = n; }, show: (id, t, at) => rcOthers?.show(id, t, at), remove: id => rcOthers?.remove(id), struck: (ammo, gun, hits, seed, damages) => rc?.struck(ammo, gun, hits, seed, damages) ?? false, toast: line => toast(line, 4) };
-const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), ceilingAt: stationMeshes.ceilingAt, get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
+const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, rideView: () => actions.rideControl?.view ?? null, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), ceilingAt: stationMeshes.ceilingAt, get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
   groundAt, heightAt: hAt, rnd: dmgRnd, calmMotion, get sunIntensity() { return daylight.sunIntensity; },
   get showroom() { return inGarage(); }, get showroomPitch() { return garage.pitchGoal; }, get showroomCar() { return showroom.size; }, get posing() { return lookBuilder.isOpen; } });   // the camera circles the car while the garage is open, fitted to its size
 const shake = cameraRig.shake;
@@ -846,7 +846,7 @@ const panels: Panels = new Panels({ get cursor() { return input; } });
 const menuPlate: MenuPlate = new MenuPlate({ kmenu, canvas, doc: document, panels, get hasPets() { return !!colony.owned; }, openPets: () => openPets(), toast });
 const { openMenu, closeMenu, openRename } = menuPlate;
 // the getter is read when a pet is called, so it can name things declared further down
-const pets = new Pets({ colony, button: $('pets'), openMenu, openRename, esc, get caller() { return game.ride ?? player; }, get riding() { return !!game.ride; }, showHeart: cat => showHeart(cat) });
+const pets = new Pets({ colony, button: $('pets'), openMenu, openRename, esc, get caller() { return game.ride ?? player; }, get riding() { return !!game.ride; }, offFirst: () => actions.offFirst, showHeart: cat => showHeart(cat) });
 const openPets = pets.open.bind(pets), drawPets = pets.draw.bind(pets);
 // ---------- the adopt heart: hovers over a stray once it has had a good pet, a third fuller for each good pet in a row (src/game/render/adopt-heart.ts) ----------
 const adoptHearts = new AdoptHearts({ scene, colony, meshOf: k => catMeshes.meshOf(k) }), showHeart = adoptHearts.show.bind(adoptHearts), drawHearts = adoptHearts.update.bind(adoptHearts);
@@ -1079,7 +1079,7 @@ const trisslott = new Trisslott({ random: trissRnd, pick, now: () => game.clockS
 const potatoRnd = makeRnd(1972); // own stream, so the rounds don't shift the world's rolls
 // the round is played at the kiosk: walking or driving off loses it, and the kiosk's item reopens a closed pass menu
 const hotPotato = new HotPotato({ random: potatoRnd, toast, wallet, celebrate: kr => confetti.celebrate(kr), holdsIt: () => { const k = menuPlate.menuKind; if (k && k !== 'kiosk' && k !== 'potato') toast('Potatisen ä din! Välj vem i kiosken.', 2.5); else openPassMenu(); },
-  atKiosk: () => nearPlace()?.kind === 'kiosk', toKiosk: () => (!game.ride || commands.execute('exit', 'script').ok) && commands.execute('go kiosk', 'script').ok, draw: () => hud.drawPotato(POTATO_NAMES, hotPotato.holder, hotPotato.aimedAt, hotPotato.aliveByPlayer, hotPotato.playing) });
+  atKiosk: () => nearPlace()?.kind === 'kiosk', toKiosk: () => (!game.inCar || commands.execute('exit', 'script').ok) && commands.execute('go kiosk', 'script').ok, draw: () => hud.drawPotato(POTATO_NAMES, hotPotato.holder, hotPotato.aimedAt, hotPotato.aliveByPlayer, hotPotato.playing) });
 // the village players walk up and stand round the kiosk while a round runs, and the potato flies between hands (#1435)
 const potatoPlayers = new PotatoPlayers({ scene, groundAt, personParts: (shirt, pants, hair) => personParts(shirt, pants, hair), ring: { ...kioskPoint(KIOSK.counterOutM), turnRad: KIOSK.turnRad }, you: player.mesh });
 function openPassMenu() {
@@ -1211,7 +1211,7 @@ function ringbananSpot() { const p = rc?.plane, r0 = rings?.course.rings[0]; if 
 // where you stand (or the car you drive does) and where the camera looks: ?at= for lab on, and for the coordinates line further down
 function spotNow(): Viewpoint { const o = game.ride ?? player; return { x: o.x, z: o.z, yaw: view.camYaw, pitch: view.camPitch }; }
 // go <place>: you, or the car you drive, straight there, out of any safehouse first, and off a bass box you man (lab crews), whose seat would put you back on it
-places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (crews?.onBox) crews.climbDown(); const c = game.inCar ? game.pcar : null;
+places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (crews?.onBox) crews.climbDown(); actions.stepOffRide(); const c = game.inCar ? game.pcar : null;
   if (c) { if (car) ({ x, z, h } = car); c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { standAt(player, x, z); player.speed = 0; if (h !== undefined) player.h = view.camYaw = h; } return 'You are at ' + name + '.'; },   // on the ground there, not as high as the roof you left (#1526); on foot facing the spot's way, the camera behind you
   { ...(yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {}),   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
     shovel: { ...inFrontOf(SHOVEL_PICKUP), name: 'the shovel by Torget' }, table: { ...inFrontOf(WEAPON_TABLE[Math.floor(WEAPON_TABLE.length / 2)]), name: "the range's weapon table" }, bench: { ...rangeAt(GUN_BENCH.acrossM, GUN_BENCH.downM + 0.7), h: RANGE_HEADING + Math.PI, name: "the range's gun bench" }, ...Object.fromEntries(petrolStations.map((s, i) => [i ? `macken-${i + 1}` : 'macken', { ...stationSpot(s), name: s.name }])),   // go macken, macken-2: beside the pumps
@@ -1263,7 +1263,7 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 // Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its gates, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
 let horsesLab: HorsesLab | null = null;   // ?lab=horses, once its code is in (below)
 const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), bossmakarnSite(), tallasenSite(), paddockSite()];
-function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); if (game.ride && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it
+function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); if (actions.rideControl) actions.stepOffRide(); else if (game.ride && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it
 const modeNow = new ModeNow();
 const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc && !!delivery, horses: !!horsesLab } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast,
   standAt: gatewayStandAt,
@@ -1640,7 +1640,7 @@ const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.st
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, isForBest): boolean => gallery.hit(i, x, y, z, isForBest) });
 // the gun bench in the range's pavilion (#511): E at its vise puts the gun in your hand there to take apart and build again, and Prova gives it back built so (src/game/gun-bench-stand.ts, the rules in gun-bench.ts, the drawing in render/gun-bench.ts)
-const gunBench: GunBenchStand = new GunBenchStand({ stage: $('stage'), canvas, body: document.body, panels, commands, game, player, standAt: (x, z, h) => { standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }, stars: () => wanted.stars, weapons: pickadoll, view3d: new GunBenchView(scene, groundAt(GUN_BENCH.x, GUN_BENCH.z), () => calmMotion.matches, () => dark), refitted: () => gunView.refresh(), toast, now: () => performance.now() / 1000 });   // the parts' slides on the page's clock: the game's may stand still behind the screen
+const gunBench: GunBenchStand = new GunBenchStand({ stage: $('stage'), canvas, body: document.body, panels, commands, game, player, offFirst: () => actions.offFirst, standAt: (x, z, h) => { standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }, stars: () => wanted.stars, weapons: pickadoll, view3d: new GunBenchView(scene, groundAt(GUN_BENCH.x, GUN_BENCH.z), () => calmMotion.matches, () => dark), refitted: () => gunView.refresh(), toast, now: () => performance.now() / 1000 });   // the parts' slides on the page's clock: the game's may stand still behind the screen
 inventoryScreen.refresh();   // a character's own weapons are in the inventory now: the Bag plate shows them from the start
 const gallery = new ShootingGallery({ $, game, player, get stars() { return wanted.stars; }, toast, range: () => rapierLab, weapons: { lend: () => pickadoll.lend(), giveBack: () => pickadoll.giveBack(), borrow: (weapon): boolean => pickadoll.borrow(weapon), putBack: () => pickadoll.putBack() }, practiceEnded: () => { if (gateways.on === GatewayId.SKJUTBANAN) gateways.end(); }, records, rnd: makeRnd(5451), camera, chime: () => sounds.play(SOUND.RANGE_HIT),   // rnd: the end lines' own stream
   music: { play: () => music.play(PIECE.RANGE_SCHOTTIS, RANGE_MUSIC_OWNER), stop: () => music.stop(RANGE_MUSIC_OWNER), hurry: () => music.setTempo(RANGE_HURRY_BPM), sting: name => music.sting(PIECE.RANGE_SCHOTTIS, name) } });
@@ -1782,7 +1782,7 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
 let rings: RingRun | null = null, trial: RingRun | null = null, delivery: DeliveryRun | null = null, rcPlay: RcPlay | null = null;
 function startRcChallenges(toys: RcLab, ownBuilds: ToyBuildsStore) {
   labLoad(Promise.all([import('./ring-run'), import('./sim/ring-course'), import('./render/ring-meshes'), import('./ring-course-hud'), import('./delivery-run'), import('./sim/delivery'), import('./render/delivery-meshes'), import('./rc-play')])).then(([m, c, r, h, d, sd, dm, p]) => {
-    const play: RcPlay = new p.RcPlay({ commands, rc: toys, builds: ownBuilds, records, game, standAt: (x, z, h) => gatewayStandAt(x, z, h), openSetup: (setup, values) => modeSetup.open(setup, values) });
+    const play: RcPlay = new p.RcPlay({ commands, rc: toys, builds: ownBuilds, records, game, offFirst: () => actions.offFirst, standAt: (x, z, h) => gatewayStandAt(x, z, h), openSetup: (setup, values) => modeSetup.open(setup, values) });
     const world = { groundAt, roofAbove: (x: number, z: number) => roofsOnFoot.aboveGround(x, z) }, carAt = { x: 0, y: 0, z: 0 };
     const ringRun: RingRun = new m.RingRun({ runner: { get on() { return play.challengeOn(ToyKind.PLANE) && !toys.planeBroken; }, get at() { return toys.plane; }, get pick() { return play.picks; } }, groundAt, records,
       heard: (e, k) => { h.ringHeard(courseHud, ringRun, e, k, loop.drawnS); if (e === m.RunEvent.MISSED) ringMeshes.flash(k % c.TORGET_RINGS.rings.length, loop.drawnS); else if (e !== m.RunEvent.ENDED) sounds.play(SOUND.RANGE_HIT); } }, c.TORGET_RINGS);   // the range's bell for a ring flown through, as for a board hit

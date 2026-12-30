@@ -204,6 +204,7 @@ type LabCommand = (typeof LAB_COMMANDS)[keyof typeof LAB_COMMANDS];
 const REFUSED = {
   NOT_OWNED: 'weapon-not-owned', // a weapon you don't own: `give` in the dev console gives one
   NO_WEAPONS: 'no-weapons', // nothing to take out: you own no weapon yet
+  RIDING: 'riding', // on a horse (lab horses): both hands are on the reins
 } as const;
 // the soft lock on a touch screen, where there is no fine aim: the shot goes to the nearest person or car near where you look
 const ASSIST_CONE_RAD = 0.3,
@@ -1218,11 +1219,18 @@ export class Pickadoll {
   // whatever was there
   private holster(away: boolean) {
     const { items, inventory } = this.g;
+    if (!away && this.onHorse) return; // both hands on the reins: the weapon stays put away
     if (!away) hold(items, inventory, gunAt(this.weapon).id);
     else if (inventory.held !== null) stow(inventory); // Hands is empty hands, the shovel's as well as a weapon's
     this.syncHands();
     this.drawHud();
     if (away) this.letGoOfWeapon();
+  }
+
+  // on a horse (lab horses), not in a car, where a gun stays in your hands
+  private get onHorse() {
+    const { game } = this.g;
+    return !!game.ride && !game.inCar;
   }
 
   // the weapon is away: aiming stops, and so does a throw held back
@@ -1265,6 +1273,7 @@ export class Pickadoll {
         // every weapon there is, owned or not, so naming one you don't own says so rather than calling it unknown
         args: [optional(choice('weapon', [HANDS, WEAPON_BACK, ...this.arsenal.map(i => gunAt(i).id)]))],
         run: ({ weapon }) => {
+          if (weapon !== HANDS && this.onHorse) return refuse(REFUSED.RIDING, 'Not while you ride.');
           if (weapon === HANDS) this.holster(true);
           else if (weapon !== undefined && weapon !== WEAPON_BACK) {
             const index = weaponIn(this.arsenal, weapon) ?? WEAPONS.findIndex(w => w.id === weapon); // your build, once fitted
@@ -1375,6 +1384,7 @@ export class Pickadoll {
         args: [optional(toggle('away'))],
         run: ({ away }) => {
           const putAway = away ?? !this.holstered;
+          if (!putAway && this.onHorse) return refuse(REFUSED.RIDING, 'Not while you ride.');
           // the weapon held last may be one a round lent you and took back, or none yet (the pickadoll you start
           // pointed at): then the first weapon you may hold comes out instead
           if (!putAway && this.holstered) {

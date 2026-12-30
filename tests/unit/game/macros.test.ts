@@ -383,6 +383,7 @@ describe('built-in macros', () => {
       esc: t => t,
       caller: { x: 0, z: 0 },
       riding: false,
+      offFirst: () => 'Get out of the car first.',
       showHeart: () => {},
     }).registerCommands(commands);
     registerBuilderCommands(commands, {

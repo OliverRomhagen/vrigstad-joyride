@@ -107,11 +107,26 @@ describe('the horses lab', () => {
     commands.execute('ride-horse', 'input');
     const c = lab.riding!;
     expect(interactions.top).toMatchObject({ label: 'Get off', run: 'exit' });
-    c.step(DT * 120, { ahead: 1, steer: 0, rush: true, stick: false });
+    c.step(DT * 120, { ahead: 1, steer: 0, pace: 1 });
     expect(c.tooFastToStepOff).toBe(true);
     expect(interactions.top).toMatchObject({ label: 'Jump off', run: 'exit' });
     c.letGo();
     expect(lab.riding).toBeNull();
     expect(c.ride.v).toBe(0);
+  });
+
+  it('outside the paddock, gets you on a horse that is out there with you', () => {
+    const { lab, commands, interactions, on, moveTo } = setUp(IN_PADDOCK);
+    for (let t = 0; t < 25; t += DT) lab.step(DT);
+    const k = lab.herd.curious!;
+    lab.herd.takeUp(k);
+    k.x = -470;
+    k.z = 380; // out on the track, north of the gate
+    lab.herd.letGo(k);
+    moveTo({ x: -471, z: 381 });
+    expect(interactions.top).toMatchObject({ label: 'Ride ' + k.name, run: 'ride-horse' });
+    expect(commands.execute('ride-horse', 'input')).toMatchObject({ ok: true });
+    expect(on.at(-1)!.ride).toBe(k);
+    expect(commands.execute('ride-horse', 'input')).toMatchObject({ ok: false, code: 'already-driving' });
   });
 });

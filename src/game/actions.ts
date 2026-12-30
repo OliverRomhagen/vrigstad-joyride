@@ -23,8 +23,8 @@ import { toastSecs } from './sim/toast-secs';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
-const THROWN_S = 0.25, // jumping off at speed, you are thrown this many seconds of its speed on (s): 3 m at a gallop
-  THROWN_HP = 8; // and hurt this much as you land: a bruise, not a knock-out
+const THROWN_S = 0.25, // jumping off at speed, you are thrown this many seconds of its speed on (s): 4 m at a gallop
+  THROWN_HP_PER_MS = 2.5; // and hurt this much for each m/s it went as you land: 40 of 100 at a gallop, under 20 at a trot
 const WAKE_LINES = ['”Va hände? Ja minns ingenting.”', '”Aj, mitt huve…”'];
 /** What you say on a new star. */
 export const WANTED_LINES = [
@@ -221,9 +221,23 @@ export class Actions {
     stepOut(player, r, collide, inWater);
     this.leaveRide();
     c.letGo();
-    // at speed you jump, and carry on the way it went as you land
-    if (thrown) this.g.knockOff(Math.sin(r.h) * v * THROWN_S, -Math.cos(r.h) * v * THROWN_S, THROWN_HP);
+    // at speed you jump, and carry on the way it went as you land, hurt the more the faster it went
+    if (thrown)
+      this.g.knockOff(
+        Math.sin(r.h) * v * THROWN_S,
+        -Math.cos(r.h) * v * THROWN_S,
+        Math.round(Math.abs(v) * THROWN_HP_PER_MS),
+      );
     return (thrown ? 'You jumped off ' : 'You got off ') + c.name + '.';
+  };
+  /** Off what you ride on your feet beside it at any speed, as a script that moves you somewhere does (a gateway, `go`). */
+  stepOffRide = () => {
+    const c = this.riding;
+    if (!c) return;
+    const { player, collide, inWater } = this.g;
+    stepOut(player, c.ride, collide, inWater);
+    this.leaveRide();
+    c.letGo();
   };
   /** Thrown off what you ride, by a car that hit you (loop.ts): down beside it, hurt by `hp`. */
   throwOffRide = (dx: number, dz: number, hp: number) => {
@@ -238,6 +252,7 @@ export class Actions {
   // you are no longer on what you ride; the caller places you and says what becomes of it
   private leaveRide() {
     const { game, view } = this.g;
+    this.g.showPlayer(true); // a scope you looked through as you got on may have hidden you
     game.ride = null;
     this.riding = null;
     game.jumpQ = false;

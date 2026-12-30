@@ -195,10 +195,14 @@ export class HorseHerd {
     for (const o of this.horses) if (o.state === HorseState.COME || o.state === HorseState.WATCH) this.graze(o);
     k.state = HorseState.RIDDEN;
     k.v = k.petS = k.blockedS = 0;
+    k.tx = k.x; // where it was going no longer holds a spot for it (crowded)
+    k.tz = k.z;
   }
 
   /** You are off `k`: it stops and grazes where it stands, in the paddock or out of it. */
   letGo(k: Horse) {
+    k.tx = k.x;
+    k.tz = k.z;
     this.graze(k);
     this.comeAgainS = COME_AGAIN_S; // it doesn't walk straight back to you
   }
@@ -294,7 +298,8 @@ export class HorseHerd {
       bestD = Infinity;
     for (const h of this.horses) {
       const d = Math.hypot(h.x - you.x, h.z - you.z);
-      if (d < bestD) {
+      // one you left outside the fence can't walk to it from in here: it grazes where it is until it goes home
+      if (d < bestD && pointInPolygon(PADDOCK_CORNERS, h.x, h.z)) {
         k = h;
         bestD = d;
       }

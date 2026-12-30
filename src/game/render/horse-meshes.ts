@@ -27,10 +27,10 @@ import { INK_CREASE_DEG } from './toon-style';
 // a horse's gaits: a four-beat walk, about one stride a second at its amble (1.1 m/s), a two-beat trot with its diagonal
 // legs together and a bounding gallop, which it breaks into only under a rider (sim/horse-ride.ts): about two strides a
 // second at its 12 m/s, as a real gallop
-const WALK: Gait = { strideM: 1.6, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
-  TROT: Gait = { strideM: 2.6, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
-  GALLOP: Gait = { strideM: 5.5, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 };
-const GAIT_SPEEDS = { trotFromMs: 2.6, gallopFromMs: 6, blendMs: 0.4 };
+const WALK: Gait = { strideM: 2, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
+  TROT: Gait = { strideM: 3.2, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
+  GALLOP: Gait = { strideM: 7, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 };
+const GAIT_SPEEDS = { trotFromMs: 4.5, gallopFromMs: 10, blendMs: 0.8 }; // between the ridden gaits (sim/horse-ride.ts): 3, 7 and 16 m/s
 const SPEED_EASE = 4, // its legs catch up with its speed at this rate (per s): only the drawing eases, not where it is
   MOVING_FROM_MS = 0.25; // below this speed its legs ease to standing (m/s)
 // the neck's pitch at the shoulder for each state (rad, + lifts the head): grazing it reaches the grass, dozing it hangs
@@ -101,7 +101,7 @@ export interface HorseMeshesDeps extends CatMeshMaker {
   groundAt(x: number, z: number): number;
   horses: readonly Horse[];
   now(): number; // the game's time as drawn (s), for the grazing, the tail and the nod
-  /** you, when you ride one: your body, seated on it here each frame after the loop has placed you */
+  /** you, when you ride one: your body, seated on it here each frame, after the loop has drawn the rest of the frame's you */
   rider: {
     readonly person: Person;
     /** sets your arms and legs astride it, leaning forward by `gallop` (0 to 1); gives how far you lean (render/player-pose.ts) */
@@ -189,8 +189,12 @@ export class HorseMeshes {
       { lean } = pose(gallop),
       s = Math.sin(at.h),
       c = Math.cos(at.h);
-    // the seat is HORSE_SEAT.z behind the horse's middle along its −z, and your hips, HIP_M up your body, sit on it
-    m.position.set(at.x - HORSE_SEAT.z * s, y + HORSE_SEAT.y - HIP_M * m.scale.y, at.z + HORSE_SEAT.z * c);
+    // your hips, hipM up your body from its feet, sit on the seat, HORSE_SEAT.z along the horse's own z from its middle;
+    // the body leans about its feet, so they move back under the hips by as much as the lean takes the hips forward
+    const hipM = HIP_M * m.scale.y,
+      lx = HORSE_SEAT.z - hipM * Math.sin(lean), // your feet, along the horse's own z (its nose is −z) from its middle
+      ly = y + HORSE_SEAT.y - hipM * Math.cos(lean);
+    m.position.set(at.x - lx * s, ly, at.z + lx * c);
     m.rotation.set(lean, -at.h, 0, 'YXZ');
     m.blob.visible = false; // the horse's covers you
   }
@@ -198,11 +202,12 @@ export class HorseMeshes {
   // swings its legs through its gaits for moving at `ms` (m/s), `dt` s after the last frame; gives how far its steps lift it (m)
   private step(d: Drawn, ms: number, dt: number) {
     d.speed += (ms - d.speed) * Math.min(1, dt * SPEED_EASE);
-    const sp = d.speed,
+    // backing, its legs walk backwards: the gait and how much it moves go by the speed, the stride by its sign
+    const sp = Math.abs(d.speed),
       { walk, trot, gallop } = gaitMix(GAIT_SPEEDS, sp, _mix),
       moving = ramp(sp, 0, MOVING_FROM_MS),
       strideM = WALK.strideM * walk + TROT.strideM * trot + GALLOP.strideM * gallop;
-    d.stride = (d.stride + (dt * TAU * sp) / strideM) % TAU;
+    d.stride = (((d.stride + (dt * TAU * d.speed) / strideM) % TAU) + TAU) % TAU;
     for (let i = 0; i < d.legs.length; i++)
       d.legs[i].rotation.x =
         (gaitAngle(WALK, d.stride, i) * walk +

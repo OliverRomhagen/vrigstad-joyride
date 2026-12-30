@@ -82,6 +82,7 @@ export interface RcPlayDeps {
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
   game: { readonly started: boolean; readonly ride: Rideable | null };
+  offFirst(): string; // what to say while you ride: out of the car, or off the horse (Actions.offFirst)
   /** stands you at (x, z) facing h, the camera behind you, off any roof */
   standAt(x: number, z: number, h: number): void;
   /** opens the setup screen on `setup` with `values`: false when another screen is open */
@@ -125,7 +126,7 @@ export class RcPlay {
           return 'Remote put down.';
         }
         if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
-        if (g.game.ride) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
+        if (g.game.ride) return refuse(RC_REFUSAL.IN_CAR, g.offFirst());
         if (word === RC_SETUP) {
           if (!g.openSetup(this.setup(), this.values))
             return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');

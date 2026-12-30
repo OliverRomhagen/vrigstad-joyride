@@ -1016,8 +1016,10 @@ describe('riding a horse (lab horses)', () => {
         noun: 'horse',
         name: 'Fröja',
         get tooFastToStepOff() {
-          return ride.v > 2.6;
+          return ride.v > 3.2;
         },
+        radiusM: 0.9,
+        view: { distM: 7, distPerMs: 0.1, lookM: 2 },
         step: () => void done.push('step'),
         letGo: () => void done.push('let go'),
         sendHome: () => void done.push('home'),
@@ -1057,7 +1059,24 @@ describe('riding a horse (lab horses)', () => {
       gallop = horse(12);
     fast.a.getOnRide(gallop.c);
     expect(fast.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You jumped off Fröja.' });
-    expect(fast.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 0.0 -3.0 8']); // on, the way it went (north)
+    expect(fast.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 0.0 -3.0 30']); // on, the way it went (north), hurt by how fast
+  });
+
+  it('steps you off on your feet at any speed when a script moves you, and a car hit throws you off', () => {
+    const moved = actions(),
+      gallop = horse(16);
+    moved.a.getOnRide(gallop.c);
+    moved.a.stepOffRide();
+    expect(moved.game.ride).toBeNull();
+    expect(gallop.done).toEqual(['let go']);
+    expect(moved.calls.filter(l => l.startsWith('thrown'))).toEqual([]);
+    const hit = actions(),
+      walk = horse(2);
+    hit.a.getOnRide(walk.c);
+    hit.a.throwOffRide(2, 0, 12);
+    expect(hit.game.ride).toBeNull();
+    expect(walk.done).toEqual(['let go']);
+    expect(hit.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 2.0 0.0 12']);
   });
 
   it('sends it home when you are caught on it', () => {

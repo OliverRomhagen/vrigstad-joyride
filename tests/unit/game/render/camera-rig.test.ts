@@ -14,6 +14,7 @@ function rig(calm = true, posing = false, ceilingAt?: (x: number, z: number) => 
     sun: new THREE.DirectionalLight(),
     skyDome: { update() {}, sunFactor: 1 } as unknown as Sky,
     game,
+    rideView: () => null,
     view: newViewState(0, 0.3),
     dragging: false,
     inside: false,

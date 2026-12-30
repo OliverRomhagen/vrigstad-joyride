@@ -325,6 +325,7 @@ export class PlayerPose {
     this.limbs(RIDE_LEG_RAD, RIDE_LEG_RAD, RIDE_ARM_RAD, RIDE_ARM_IN_RAD, RIDE_ARM_RAD, -RIDE_ARM_IN_RAD);
     this.m.legs[0].rotation.z = -RIDE_LEG_OUT_RAD;
     this.m.legs[1].rotation.z = RIDE_LEG_OUT_RAD;
+    this.m.legs[0].scale.y = this.m.legs[1].scale.y = 1; // a crouch you got on in shortened them
     return this.body(0, RIDE_LEAN_RAD + RIDE_GALLOP_LEAN_RAD * share, 0);
   }
 

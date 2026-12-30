@@ -45,11 +45,10 @@ import type { StandSpot } from './render/stand-in';
 import type { ToonStyle } from './render/toon-style';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
-import { HORSE_R_M } from './sim/horse-ride';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
-import type { Rideable, RideControl, RideIntent } from './sim/riding';
+import type { RideControl, RideIntent } from './sim/riding';
 import type { GameState, ViewState } from './state';
 
 type Point = { x: number; z: number };
@@ -161,6 +160,7 @@ const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz scr
 /** how fast the drawn crouch follows the rules' (1/s): down or up in about a fifth of a second */
 const CROUCH_EASE_PER_S = 14;
 const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
+const KEY_WALK_PACE = 0.3; // W without Shift asks a horse you ride for a walk (sim/horse-ride.ts PACE_TROT)
 const THROWN_BY_CAR_M = 2; // a car that hits the horse you ride throws you this far from it (m)
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 
@@ -170,7 +170,7 @@ export class GameLoop {
   private runOverAt = -9; // the player's own cooldown for being run over, apart from the cars' crash cooldowns
   private stood: Car | null = null; // the car you stood on last step
   private readonly hold: CarHold<Car> = { car: null, x: 0, z: 0, h: 0 }; // the car you were on last step, standing or not, and where it was
-  private readonly rideIntent: RideIntent = { ahead: 0, steer: 0, rush: false, stick: false }; // what you ask of a horse you ride, each step
+  private readonly rideIntent: RideIntent = { ahead: 0, steer: 0, pace: 0 }; // what you ask of a horse you ride, each step
   private left: Car | null = null; // the car you last stepped off: you don't climb back onto it before you've landed
   private readonly footInput: FootInput = {
     jump: false,
@@ -472,16 +472,16 @@ export class GameLoop {
 
   // a car that hits what you ride hard enough to hurt you on foot throws you off it, away from the car; a softer one only
   // pushes the horse aside, as it pushes you
-  private hitWhileRiding(r: Rideable, cars: readonly Car[]) {
+  private hitWhileRiding({ ride: r, radiusM }: RideControl) {
     const { g } = this,
-      { game } = g;
+      { game, cars } = g;
     for (const c of cars) {
-      if (Math.abs(r.x - c.x) > c.T.lengthM + HORSE_R_M || Math.abs(r.z - c.z) > c.T.lengthM + HORSE_R_M) continue;
+      if (Math.abs(r.x - c.x) > c.T.lengthM + radiusM || Math.abs(r.z - c.z) > c.T.lengthM + radiusM) continue;
       nearestOnSpine(c, r.x, r.z, _onCar);
       const dx = r.x - _onCar.x,
         dz = r.z - _onCar.z,
         d = Math.hypot(dx, dz),
-        apart = bodyRadius(c) + HORSE_R_M;
+        apart = bodyRadius(c) + radiusM;
       if (d >= apart || d <= 0.01) continue;
       r.x += (dx / d) * (apart - d);
       r.z += (dz / d) * (apart - d);
@@ -556,15 +556,16 @@ export class GameLoop {
       this.crouchK = 0;
       intent.ahead = my;
       intent.steer = mx;
-      intent.rush = !!keys.run;
-      intent.stick = joy.on;
+      // a touch stick asks as fast as it is pushed, any way forward; keys a walk, or with Shift (run) all it has
+      intent.pace = joy.on ? Math.min(1, Math.hypot(mx, my)) : keys.run ? 1 : KEY_WALK_PACE;
       steered.step(dt, intent);
-      ride(player, steered.ride);
       player.emote = null;
       standUp(g.knockdown);
       this.hold.car = this.stood = this.left = null;
       this.wetNow = false;
-      this.hitWhileRiding(steered.ride, cars);
+      // a car pushes it aside, or throws you off it, before you are put where it ended up
+      this.hitWhileRiding(steered);
+      if (g.rideControl) ride(player, steered.ride);
     } else {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
       if (game.titleCardT > 0 || places.inside) standUp(g.knockdown); // Gripen!, Däckad! or a safehouse: on your feet

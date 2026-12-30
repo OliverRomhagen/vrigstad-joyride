@@ -36,10 +36,15 @@ export interface RideIntent {
   ahead: number;
   /** right (D, 1) or left (A, −1) */
   steer: number;
-  /** Shift held: a faster gait */
-  rush: boolean;
-  /** from the touch stick, whose push picks the gait, rather than from keys */
-  stick: boolean;
+  /** how fast you ask it to go, 0 to 1: W alone asks for a little, W with Shift for all it has, a touch stick as far as it is pushed */
+  pace: number;
+}
+
+/** How the camera follows a ride that isn't a car: this far behind, further the faster it goes, aimed this high (m, m per m/s). */
+export interface RideView {
+  readonly distM: number;
+  readonly distPerMs: number;
+  readonly lookM: number;
 }
 
 /**
@@ -54,6 +59,9 @@ export interface RideControl {
   readonly name: string;
   /** too fast to step off: getting off is a jump, and you land knocked flat */
   readonly tooFastToStepOff: boolean;
+  /** its size, as a car that hits it sees it: a circle round its middle (m) */
+  readonly radiusM: number;
+  readonly view: RideView;
   step(dt: number, intent: RideIntent): void;
   /** you are off it: it stops, and goes on without you where it stands */
   letGo(): void;
