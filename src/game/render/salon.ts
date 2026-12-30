@@ -39,13 +39,13 @@ const MIRROR_DEPTH_K = 0.58;
 const HOUSE_BEHIND_M = 5;
 /** the camera, while you sit in the barber chair (m, in the room's frame from the chair, and over the floor): behind your
  * right shoulder, looking past your head at your face in the mirror */
-const SHOT_FROM = { u: 0.85, y: 1.6, v: -1.15 },
+const SHOT_FROM = { u: 0.75, y: 1.45, v: 0.35 },
   FACE_Y_M = 1.35, // your face over the floor, sitting
   FACE_V_M = 0.08; // ahead of the chair's middle
 /** the warm glow the walls and lamps take on, by day (the shop's lights are on) and added at night (sRGB) */
 const GLOW = '#ffd9a0',
   GLOW_DAY = 0.05,
-  GLOW_NIGHT = 0.22;
+  GLOW_NIGHT = 0.1;
 // the room's paints (sRGB)
 const WALL = '#e6dccd',
   SKIRTING = '#8c7a66',
@@ -176,6 +176,7 @@ export class SalonMeshes {
       .multiply(new THREE.Matrix4().makeTranslation(0, 0, -SALON_SIZE.depthM));
     this.mirror.matrixAutoUpdate = false;
     this.mirror.matrix.copy(frame).multiply(flip).multiply(frame.clone().invert());
+    this.mirror.matrixWorldNeedsUpdate = true; // the scene updates no matrix that isn't marked (render/stage.ts)
     const daylight = new THREE.Mesh(
       place(boxGeo([span(0.4, 9.2, -0.4, SALON_SIZE.ceilingM, -0.32, -0.3, DAYLIGHT)])),
       this.daylightMat,
@@ -186,7 +187,9 @@ export class SalonMeshes {
       c.renderOrder = m.renderOrder;
       this.mirror.add(c);
     }
-    this.mirror.add(daylight, shade(SALON_SIZE.depthM + 0.2, SALON_SIZE.depthM + HOUSE_BEHIND_M - 0.05));
+    this.mirror.add(daylight);
+    // the room's shade over the copy too, in the world behind the back wall where the copy stands (not in the flipped group)
+    this.inside.add(shade(SALON_SIZE.depthM + 0.2, SALON_SIZE.depthM + HOUSE_BEHIND_M - 0.05));
     this.mirror.userData[INK_FLAG] = true;
     this.mirror.visible = false;
     scene.add(this.mirror);

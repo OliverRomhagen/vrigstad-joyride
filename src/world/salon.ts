@@ -98,7 +98,7 @@ export function salonSolids(): StandingSolid[] {
 /** Where you stand to sit down in the barber chair, and stand up again: beside it, in the aisle, facing into the shop. */
 export const CHAIR_SIDE = { u: BARBER_CHAIR.u + 0.85, v: BARBER_CHAIR.v - 0.3 } as const;
 /** Where the frisor mode stands you: in the aisle behind the barber chair, facing it and the mirror. */
-export const CHAIR_BEHIND = { u: BARBER_CHAIR.u, v: BARBER_CHAIR.v - 1.4 } as const;
+export const CHAIR_BEHIND = { u: BARBER_CHAIR.u, v: BARBER_CHAIR.v - 1.15 } as const;
 
 /** The floor under (x, z) while you sit in the barber chair (m, the terrain's heights), or null off its seat. */
 export function seatFloorAt(room: Pick<Room, 'floorY'>, x: number, z: number): number | null {
