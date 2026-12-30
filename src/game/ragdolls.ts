@@ -1,11 +1,15 @@
 // Ragdolls (#35): a pedestrian your car hits at speed flies, tumbles and lies still for a moment, then gets up and runs back
 // to where they were walking, and someone calls the police. The physics is in ./sim/ragdoll.ts and the drawing in
 // ./render/ragdoll-meshes.ts; this file decides who goes down and hands them back to the crowd.
+
 import { makeRnd } from '#world/random';
+import { type Line, pickLine } from './dialogue/lines';
+import { DOWN_HIT_LINES } from './dialogue/pedestrians';
 import { LOST_MAX_S, type Npc } from './pedestrians';
 import { isUtslagen } from './sim/fighter';
 import {
   carPush,
+  DOWN_SHOVE,
   HEAD,
   HIT_MIN_MS,
   type HitCar,
@@ -15,6 +19,7 @@ import {
   type RagdollWorld,
   ragdollCentre,
   STEP_S,
+  shoveRagdoll,
   stepRagdoll,
 } from './sim/ragdoll';
 
@@ -24,6 +29,10 @@ const MAX_STEPS = 4; // physics steps per frame at most, so a slow frame doesn't
 const CAR_PUSH_M = 1.6; // your car shoves a lying body within this radius of its middle (m)
 const NO_PUSHERS: readonly Pusher[] = []; // on foot, nothing shoves the bodies; shared, so no frame allocates one
 const STAR_COOL_S = 3; // everyone knocked over within this long (s) of a star counts as the same crash: one star, not one each
+// someone down who is jolted (nudge) grumbles now and then: at most one line this often (s), and on this share of the
+// jolts once it may, so a burst of kicks gets a line or two, not one a kick
+const GRUMBLE_GAP_S = 4,
+  GRUMBLE_CHANCE = 0.5;
 
 /** What the ragdolls read from the rest of the game. The getters are read when used. */
 export interface RagdollDeps {
@@ -39,6 +48,11 @@ export interface RagdollDeps {
   knockedDown(): boolean;
   /** You knocked n over (your car, or a push you gave: `push`'s byYou): what they drop (drops.ts) */
   downedByYou?(n: Npc): void;
+  /**
+   * n, down already, was jolted (`nudge`) at `speedMs`, their hips at (x, z): a thump, and `line` when they grumble
+   * about it (null most of the time). A fighter, the arena's straw dummy, never grumbles
+   */
+  jolted?(n: Npc, x: number, z: number, speedMs: number, line: Line | null): void;
 }
 
 /** One knocked-over pedestrian and the physics that moves them. */
@@ -62,6 +76,9 @@ export class Ragdolls {
   private readonly pushers: Pusher[] = [{ x: 0, z: 0, r: CAR_PUSH_M }];
   private acc = 0; // s of physics not stepped yet
   private starCool = 0; // s until a knock-down can give another star
+  private grumbleS = 0; // s until someone jolted may grumble again
+  private readonly lineRnd = makeRnd(2909); // own stream for the grumbles, so they don't shift the tumbles
+  private readonly hips = { x: 0, z: 0 };
 
   constructor(g: RagdollDeps) {
     this.g = g;
@@ -81,6 +98,19 @@ export class Ragdolls {
       return true;
     }
     return false;
+  }
+
+  /** Where n lies, by their hips, into `out` (m): true, or false when n isn't down. A swing finds them there. */
+  hipsOf(n: Npc, out: { x: number; z: number }): boolean {
+    const b = this.bodyOf(n);
+    if (!b) return false;
+    ragdollCentre(b.r, out);
+    return true;
+  }
+
+  private bodyOf(n: Npc): KnockedDown | null {
+    for (const b of this.bodies) if (b.npc === n) return b;
+    return null;
   }
 
   /** How many are down right now. */
@@ -139,10 +169,34 @@ export class Ragdolls {
     return true;
   };
 
+  /**
+   * Jolts n, who is down already (#2909), along (dx, dz) along the ground at `speedMs` (sim/ragdoll.ts' shoveRagdoll,
+   * capped there): a kick, a swing or a shot on someone lying there. It adds no body, so the cap on bodies down doesn't
+   * apply. True when the body moved; false when n isn't down, or the body is cooling from the last jolt or has been down
+   * as long as anyone stays. `byYou`, a swing of yours: a knock-down to the witnesses, so a run of kicks is one crime
+   * (costStar), a fighter's none. A shot is its own crime already (Pickadoll's shotPerson), so it passes false.
+   */
+  readonly nudge = (n: Npc, dx: number, dz: number, speedMs: number, byYou = false): boolean => {
+    const b = this.bodyOf(n);
+    if (!b) return false;
+    const len = Math.hypot(dx, dz);
+    if (!shoveRagdoll(b.r, len > 1e-6 ? dx / len : 0, len > 1e-6 ? dz / len : 1, speedMs)) return false;
+    if (byYou && !n.fighter) this.costStar();
+    let line: Line | null = null;
+    if (!n.fighter && this.grumbleS <= 0 && this.lineRnd() < GRUMBLE_CHANCE) {
+      line = pickLine(this.lineRnd, DOWN_HIT_LINES);
+      this.grumbleS = GRUMBLE_GAP_S;
+    }
+    const { x, z } = ragdollCentre(b.r, this.hips);
+    this.g.jolted?.(n, x, z, Math.min(speedMs, DOWN_SHOVE.MAX_MS), line);
+    return true;
+  };
+
   /** Steps the physics on a fixed timestep and hands back the ones that are up again. */
   update(dt: number): void {
     const { world, crowd, pcar } = this.g;
     if (this.starCool > 0) this.starCool -= dt;
+    if (this.grumbleS > 0) this.grumbleS -= dt;
     this.acc += dt;
     const steps = Math.min(MAX_STEPS, Math.floor(this.acc / STEP_S));
     this.acc = steps === MAX_STEPS ? 0 : this.acc - steps * STEP_S;
@@ -161,8 +215,8 @@ export class Ragdolls {
         copyInto(b.was, b.r.pos);
         stepRagdoll(b.r, world, pushers);
       }
-      // a fighter out of the fight for good (the arena's challenge) lies where they fell
-      if (b.r.state === 'lie' && b.npc.fighter?.staysDown && isUtslagen(b.npc.fighter)) b.r.t = 0;
+      // a fighter out of the fight for good (the arena's challenge) lies where they fell, however long, jolts or not
+      if (b.r.state === 'lie' && b.npc.fighter?.staysDown && isUtslagen(b.npc.fighter)) b.r.t = b.r.downS = 0;
       if (b.r.state === 'done') {
         standUp(b);
         this.bodies.splice(i, 1);

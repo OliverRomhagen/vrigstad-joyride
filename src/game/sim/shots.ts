@@ -688,6 +688,16 @@ const KNOCK_DOWN_FROM_NS = 100;
 /** Whether a knock (gegga) that pushes `pushNs` (N·s, a headshot's extra included) puts who it hits on the ground. */
 export const knocksDown = (pushNs: number) => pushNs >= KNOCK_DOWN_FROM_NS;
 
+// a shot on someone lying on the ground jolts the body (#2909) at this speed for each N·s of its push: the Minigun's
+// 16 N·s a twitch, the Pickadoll's 40 N·s 3 m/s, about a metre, and from about 67 N·s (a rifle) the cap on a jolt,
+// sim/ragdoll.ts' DOWN_SHOVE.MAX_MS
+const DOWN_JOLT_MS_PER_NS = 0.075;
+/**
+ * How fast a shot that pushes `pushNs` (N·s) jolts someone lying on the ground (m/s, before the jolt's cap): 0 for one
+ * too light to make someone standing stumble, an RC toy's pellet or a drop of a rain.
+ */
+export const downJoltMsOf = (pushNs: number) => (stumbles(pushNs) ? pushNs * DOWN_JOLT_MS_PER_NS : 0);
+
 const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a rifle's shoves it
   CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
 

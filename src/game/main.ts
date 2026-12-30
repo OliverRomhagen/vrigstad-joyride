@@ -281,6 +281,7 @@ import { SenseDebugView } from './render/sense-debug-view';
 import { raggarOf } from './sim/raggar';
 import type { DonutLab } from './donut-lab';
 import { DONUT_LOT_ID, DONUT_START, loanOver } from './sim/donuts';
+import { quoted } from './dialogue/lines';
 import { Ragdolls } from './ragdolls';
 import { Melee } from './melee';
 import { throwDriver } from './thrown-driver';
@@ -886,7 +887,8 @@ const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get
     if (seers) { if (!seers.deed(DeedKind.KNOCK_DOWN) && !seers.victimJustHit && !hud.toasting) toast(NOBODY_NOTICED); return false; }   // said once, not again for each person a car goes through; not after a shot, whose victim reports it once up
     wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
     return true;
-  }, downedByYou: n => drops.downedByYou(n) });   // what someone you knock out drops (src/game/drops.ts), declared further down
+  }, downedByYou: n => drops.downedByYou(n),   // what someone you knock out drops (src/game/drops.ts), declared further down
+  jolted: (_n, x, z, v, line) => { impactSound.knockDown(x, z, v); if (line) toast(quoted(line)); } });   // someone down kicked, hit or shot again (#2909): a thump where the body lies, and now and then a grumble
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };
 const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });

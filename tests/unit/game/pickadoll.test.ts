@@ -5,7 +5,7 @@ import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
-import { HitKind, WEAPONS, WeaponId } from '#game/sim/shots';
+import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
@@ -232,10 +232,11 @@ describe('a shot that lands on someone lying on the ground', () => {
     const fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
       halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
       paintedOnBody = vi.fn(),
+      nudge = vi.fn(() => true),
       fx = new Proxy({}, { get: (_t, key) => (key === 'splatOnBox' ? paintedOnBody : anything) }),
       { p } = weapons({
         crowd: { npcs: [halmgubbe], stare: () => false },
-        ragdolls: { bodies: [], push() {} },
+        ragdolls: { bodies: [], push() {}, nudge, hipsOf: () => false },
         meshOf: () => null,
         fx,
         lyingPartNear: () => true, // the shot met the body where it lies
@@ -278,7 +279,7 @@ describe('a shot that lands on someone lying on the ground', () => {
       };
     // land is private: what a shot does once it meets something, which only a whole frame of flying shots would reach
     (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
-    return { hp: fighter.hp, painted: paintedOnBody.mock.calls.length };
+    return { hp: fighter.hp, painted: paintedOnBody.mock.calls.length, nudges: nudge.mock.calls as unknown[][] };
   }
 
   it('takes no health from them, where it would from someone standing', () => {
@@ -288,6 +289,16 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   it('paints the body where it met it', () => {
     expect(landOn(true).painted).toBe(1);
+  });
+
+  it('jolts the body along the shot, by its push, as no crime of its own (#2909)', () => {
+    const { nudges } = landOn(true);
+    expect(nudges.length).toBe(1);
+    const [, dx, dz, speedMs, byYou] = nudges[0]!;
+    expect([dx, dz]).toEqual([0, -1]); // the shot's way along the ground
+    expect(speedMs).toBeCloseTo(downJoltMsOf(knockbackOf(WEAPONS.find(w => w.id === WeaponId.PICKADOLL)!)), 9);
+    expect(byYou).toBeUndefined();
+    expect(landOn(false).nudges.length).toBe(0); // someone standing is knocked as before
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   carPush,
+  DOWN_SHOVE,
   HEAD,
   HIT_MIN_MS,
   knockOver,
@@ -16,6 +17,7 @@ import {
   type RagdollWorld,
   ragdollCentre,
   STEP_S,
+  shoveRagdoll,
   standingPose,
   stepRagdoll,
 } from '#game/sim/ragdoll';
@@ -233,5 +235,84 @@ describe('stepRagdoll', () => {
     run(a, 2);
     run(b, 2);
     expect(a.pos).toEqual(b.pos);
+  });
+});
+
+describe('shoveRagdoll: a hit on someone already down (#2909)', () => {
+  // knocked over by a slow car and left to settle: lying still on flat ground
+  const lying = () => {
+    const r = knockByCar(person, car(6), flat, () => 0.5) as Ragdoll;
+    for (let t = 0; r.state !== 'lie' && t < 6; t += STEP_S) stepRagdoll(r, flat);
+    expect(r.state).toBe('lie');
+    return r;
+  };
+  const fastest = (r: Ragdoll) => {
+    let v = 0;
+    for (let i = 0; i < POINTS * 3; i += 3)
+      v = Math.max(v, Math.hypot(r.pos[i] - r.prev[i], r.pos[i + 1] - r.prev[i + 1], r.pos[i + 2] - r.prev[i + 2]));
+    return v / STEP_S;
+  };
+  // how far the hips go east from a jolt east at speedMs, once the body lies still again
+  const slide = (speedMs: number) => {
+    const r = lying(),
+      from = ragdollCentre(r);
+    expect(shoveRagdoll(r, 1, 0, speedMs)).toBe(true);
+    for (let t = 0; r.state === 'fly' && t < 6; t += STEP_S) stepRagdoll(r, flat);
+    return ragdollCentre(r).x - from.x;
+  };
+
+  it('sets the body flying again along the hit, and starts its lie over', () => {
+    const r = lying();
+    run(r, 1);
+    const from = ragdollCentre(r);
+    expect(shoveRagdoll(r, 1, 0, 4)).toBe(true);
+    expect(r.state).toBe('fly');
+    expect(r.t).toBe(0);
+    run(r, 1.5);
+    expect(ragdollCentre(r).x).toBeGreaterThan(from.x + 0.3);
+    expect(r.state).toBe('lie');
+    expect(r.t).toBeLessThan(1.5); // lying anew, not 2.5 s on from the first time
+  });
+
+  it('a kick moves them about a metre, the shovel about two, and no hit further than the cap', () => {
+    expect(slide(3.75)).toBeGreaterThan(0.5); // a kick: half its 7.5 m/s
+    expect(slide(3.75)).toBeLessThan(1.4);
+    expect(slide(5)).toBeGreaterThan(1.2); // the shovel: half its 10 m/s, at the cap
+    expect(slide(5)).toBeLessThan(2.3);
+    expect(slide(40)).toBeCloseTo(slide(DOWN_SHOVE.MAX_MS), 5);
+  });
+
+  it('caps the speed, sets it rather than adding to it, and moves the body once per cooldown', () => {
+    const r = lying();
+    expect(shoveRagdoll(r, 1, 0, 50)).toBe(true);
+    expect(fastest(r)).toBeLessThanOrEqual(DOWN_SHOVE.MAX_MS * Math.hypot(1, DOWN_SHOVE.LIFT) + 1e-6);
+    expect(shoveRagdoll(r, 1, 0, 50)).toBe(false); // the next hit of a stream, in the same step
+    stepRagdoll(r, flat);
+    expect(shoveRagdoll(r, 1, 0, 50)).toBe(false);
+    run(r, DOWN_SHOVE.COOL_S);
+    expect(shoveRagdoll(r, 1, 0, 50)).toBe(true);
+    expect(fastest(r)).toBeLessThanOrEqual(DOWN_SHOVE.MAX_MS * Math.hypot(1, DOWN_SHOVE.LIFT) + 1e-6);
+  });
+
+  it('knocks someone getting up back over', () => {
+    const r = lying();
+    for (let t = 0; r.state !== 'up' && t < 4; t += STEP_S) stepRagdoll(r, flat);
+    expect(r.state).toBe('up');
+    stepRagdoll(r, flat);
+    expect(shoveRagdoll(r, 0, 1, 3)).toBe(true);
+    expect(r.state).toBe('fly');
+  });
+
+  it('gets them up once down DOWN_MAX_S from when they fell, however often they are hit, and then takes no jolt', () => {
+    const r = lying();
+    let jolts = 0;
+    for (let t = 0; r.state !== 'done' && t < 20; t += STEP_S) {
+      if (shoveRagdoll(r, 1, 0, 2)) jolts++;
+      stepRagdoll(r, flat);
+    }
+    expect(r.state).toBe('done');
+    expect(jolts).toBeGreaterThan(10);
+    expect(r.downS).toBeLessThan(DOWN_SHOVE.DOWN_MAX_S + 3); // up, at most a settle and a get-up past the cap
+    expect(shoveRagdoll(r, 1, 0, 2)).toBe(false);
   });
 });
