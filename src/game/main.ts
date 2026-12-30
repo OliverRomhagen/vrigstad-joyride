@@ -968,7 +968,7 @@ const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, r
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
   // and hear what the noises raise: a sprint, your horn, a shot, a crash, a lamp shot out
   sight: policeClearLine ? { lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLine: policeClearLine, noises, groundAt, get targetLift() { return youLift(); } } : undefined,
-  openLine: (ax, az, bx, bz) => buildings.clearOf(ax, az, bx, bz) });
+  openLine: (ax, az, bx, bz) => buildings.clearOf(ax, az, bx, bz), inWater });
 
 // ---------- onlookers: people stop and stare at a chase, your crash, a drift or a fast pass (src/game/onlookers.ts) ----------
 const onlookers = new Onlookers({ get started() { return game.started; }, get stars() { return wanted.stars; }, get you() { return game.inCar && game.pcar ? game.pcar : player; }, police: wanted.onDuty, get yourCar() { return game.inCar ? game.pcar : null; }, stare: (o, r, s) => crowd.stare(o, r, s) });
