@@ -104,8 +104,10 @@ export interface Mission {
 
 /** his car's pace on the way in (m/s): 36 km/h, a village street's, slow enough to follow in the scope */
 export const ARRIVAL_MS = 10;
-/** … and once the alarm is out while he drives, his foot down (m/s): 54 km/h, to the inn and in */
+/** … and once the alarm is out while he drives, his foot down (m/s): 54 km/h, away the way he came */
 export const ARRIVAL_FLEE_MS = 15;
+/** the alarm out with less than this of his way in left (m), he stops and runs for it rather than turn and drive off */
+export const FLEE_NEAR_M = 30;
 /** the car parked, he steps out this far to its left, the driver's side (m) … */
 export const DOOR_OUT_M = 1.1;
 /** … and walks round its nose, this far ahead of the car's middle, before he turns for his first stop (m) */

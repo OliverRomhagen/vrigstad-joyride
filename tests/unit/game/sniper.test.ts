@@ -269,7 +269,7 @@ describe('Sniper', () => {
     expect(car.v).toBe(0);
   });
 
-  it('still has him run for cover from his car when the alarm went while he drove', () => {
+  it('loses him when the alarm went while he drove, whether he drove off or ran', () => {
     let shot = false;
     const { sniper, run } = setup({ seen: true, heard: () => shot, hasArrived: false });
     run(6);
@@ -281,16 +281,37 @@ describe('Sniper', () => {
     expect(sniper.report?.state).toBe(MissionState.FAILED);
   });
 
-  it('raises the alarm the moment your shot meets his car, and he runs as soon as he is out', () => {
-    const { sniper, cars, people, npcOf, run } = setup({ hasArrived: false }),
-      car = cars[0]!;
+  it('turns him round when your shot meets his car out on the road: he drives off the way he came, and got away', () => {
+    const { sniper, cars, people, run, screens } = setup({ hasArrived: false }),
+      car = cars[0]!,
+      [sx, sz] = VARDSHUSET.arrival[0]!;
     run(5);
+    const outM = Math.hypot(car.x - sx, car.z - sz);
     sniper.carShot(car);
     expect(sniper.report?.state).toBe(MissionState.ALARM);
     run(3);
-    expect(car.v).toBeGreaterThan(10); // his foot down
+    expect(Math.hypot(car.x - sx, car.z - sz)).toBeLessThan(outM); // back the way he came
     let steps = 0;
-    while (people.length < VARDSHUSET.party.length && steps++ < 60 * 60) sniper.step(1 / 60);
+    while (sniper.report?.state !== MissionState.FAILED && steps++ < 60 * 60) sniper.step(1 / 60);
+    expect(sniper.report?.state).toBe(MissionState.FAILED);
+    expect(Math.hypot(car.x - sx, car.z - sz)).toBeLessThan(4); // at his way in's start, kept right of it
+    expect(people).toHaveLength(VARDSHUSET.party.length - 1); // he never got out
+    sniper.carShot(car);
+    run(1);
+    expect(people).toHaveLength(VARDSHUSET.party.length - 1); // his car gone with him: no one left in it to get out
+    run(3);
+    expect(screens[0]).toMatchObject({ title: 'Målgubben got away', start: 'Try again' });
+  });
+
+  it('has him stop and run for it at once when your shot meets his car near the inn, round it, not through', () => {
+    const { sniper, cars, people, npcOf, run } = setup({ hasArrived: false }),
+      car = cars[0]!,
+      [ex, ez] = VARDSHUSET.arrival[VARDSHUSET.arrival.length - 1]!;
+    let steps = 0;
+    while (Math.hypot(car.x - ex, car.z - ez) > 20 && steps++ < 60 * 60) sniper.step(1 / 60);
+    sniper.carShot(car);
+    expect(people).toHaveLength(VARDSHUSET.party.length); // out at once
+    expect(car.v).toBe(0);
     const him = npcOf(PartyRole.TARGET),
       at = { x: him.x, z: him.z },
       fx = Math.sin(car.h),
@@ -301,7 +322,7 @@ describe('Sniper', () => {
       sniper.step(1 / 60);
       const dx = him.x - car.x,
         dz = him.z - car.z;
-      expect(Math.abs(dx * fx + dz * fz) < 2.4 && Math.abs(-dx * fz + dz * fx) < 0.9).toBe(false); // round it, not through
+      expect(Math.abs(dx * fx + dz * fz) < 2.4 && Math.abs(-dx * fz + dz * fx) < 0.9).toBe(false);
     }
   });
 

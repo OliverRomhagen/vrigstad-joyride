@@ -13,7 +13,7 @@ import { wrecked } from './health';
 import type { Crowd, Npc } from './pedestrians';
 import { isUtslagen, newFighter, Team } from './sim/fighter';
 import type { ModeSetup, SetupValues } from './sim/mode-setup';
-import { newPatrolDrive, PATROL_BRAKE_MS2, type PatrolDrive, stepPatrol } from './sim/patrol';
+import { newPatrolDrive, PATROL_BRAKE_MS2, type PatrolDrive, type PatrolRoute, stepPatrol } from './sim/patrol';
 import {
   type ClearLine,
   fillEye,
@@ -34,6 +34,7 @@ import {
   arrivalLeftM,
   coverRunFrom,
   DOOR_OUT_M,
+  FLEE_NEAR_M,
   GUARD_SENSES,
   GUEST_SENSES,
   headingTo,
@@ -119,8 +120,6 @@ const WON_LINES: Readonly<Record<MissionRating, string>> = {
   [MissionRating.SLARVIG]: 'Målgubben ä målad, men du målade gästerna å. Slarvigt.',
 };
 const END_LINE = 'The exercise is over: the village is back.';
-/** after the verdict, for one who closes the end screen with Esc: the way back is still a line away */
-const AGAIN_HINT = 'prickskytt again plays it again.';
 /** the end screen's heading, by how it went: the verdict once won, or that he got away */
 const OVER_TITLES: Readonly<Record<MissionRating, string>> = {
   [MissionRating.TYST]: 'Målgubben painted, and nobody noticed',
@@ -232,6 +231,9 @@ export class Sniper {
   /** Målgubben's car, from the start until the exercise ends; parked once he is out */
   private car: Car | null = null;
   private drive: PatrolDrive = newPatrolDrive();
+  /** the alarm caught him driving, far enough out to turn: back along his way in (away), and gone at its end */
+  private isFleeing = false;
+  private away: PatrolRoute = [];
   /** on his way in: 0 in the car, 1 and 2 out and round its nose (pastNose), 3 on his round */
   private arrivalStep = 0;
   /** the point ahead of the parked car's nose he walks to before his round */
@@ -367,6 +369,8 @@ export class Sniper {
       [bx, bz] = route[1]!;
     this.car = g.addCar(ax, az, headingTo(bx - ax, bz - az), TARGET_CAR_COLOUR);
     this.drive = newPatrolDrive();
+    this.isFleeing = false;
+    this.away = [...route].reverse();
     let guests = 0;
     for (const spec of this.mission.party) {
       if (spec.role === PartyRole.TARGET) continue; // he comes by car (stepArrival)
@@ -397,7 +401,27 @@ export class Sniper {
     this.stateNow = MissionState.ALARM;
     this.wasAlarmed = true;
     this.frozenS = ALARM_FREEZE_S;
-    this.g.toast(this.arrivalStep > 0 ? ALARM_LINE : ALARM_DRIVING_LINE, LINE_S);
+    const { car, drive } = this;
+    if (this.arrivalStep > 0 || !car) {
+      this.g.toast(ALARM_LINE, LINE_S);
+      return;
+    }
+    const route = this.mission.arrival;
+    if (arrivalLeftM(route, drive.leg, drive.t) < FLEE_NEAR_M) {
+      // nearly there: he stops where he is, out, and runs for it (getOut tells the farstun line)
+      car.v = 0;
+      car.engineOff = true;
+      this.getOut(car);
+      return;
+    }
+    // out on the road: he turns and drives off the way he came, from a stop, on the other side of it
+    const legM = Math.hypot(
+      route[drive.leg + 1]![0] - route[drive.leg]![0],
+      route[drive.leg + 1]![1] - route[drive.leg]![1],
+    );
+    this.drive = { ...newPatrolDrive(route.length - 2 - drive.leg), t: legM - drive.t, first: false };
+    this.isFleeing = true;
+    this.g.toast(ALARM_DRIVING_LINE, LINE_S);
   }
 
   // Målgubben's car on its way in: up the road to the inn, braking to stand at its end; there he gets out
@@ -418,7 +442,7 @@ export class Sniper {
       this.getOut(car);
       return;
     }
-    const route = this.mission.arrival,
+    const route = this.isFleeing ? this.away : this.mission.arrival,
       leftM = arrivalLeftM(route, drive.leg, drive.t),
       // brake for the end of the road, as hard as the patrol brakes for what stands in its way
       isBraking = leftM <= (drive.v * drive.v) / (2 * PATROL_BRAKE_MS2) + ARRIVE_M;
@@ -426,7 +450,14 @@ export class Sniper {
       car.v = 0;
       car.engineOff = true;
       this.g.placeCar(car);
-      this.getOut(car);
+      if (!this.isFleeing) this.getOut(car);
+      else if (this.stateNow === MissionState.ALARM) {
+        // back where he came from, and away: he never got out, and his car goes with him
+        this.dropCar();
+        this.stateNow = MissionState.FAILED;
+        this.g.toast(LOST_LINE, LINE_S + 2);
+        this.overMenuS = OVER_MENU_S;
+      }
       return;
     }
     stepPatrol(
@@ -526,7 +557,7 @@ export class Sniper {
     if (this.stateNow === MissionState.WON || this.stateNow === MissionState.FAILED) return;
     this.stateNow = MissionState.WON;
     this.rating = ratingOf(this.wasAlarmed, this.guestsPainted);
-    this.g.toast(`${WON_LINES[this.rating]} ${AGAIN_HINT}`, LINE_S + 2);
+    this.g.toast(WON_LINES[this.rating], LINE_S + 2);
     this.overMenuS = OVER_MENU_S;
   }
 
@@ -570,7 +601,7 @@ export class Sniper {
         d = Math.hypot(dx, dz);
       if (d <= ARRIVE_M && s === last) {
         this.stateNow = MissionState.FAILED;
-        this.g.toast(`${LOST_LINE} ${AGAIN_HINT}`, LINE_S + 2);
+        this.g.toast(LOST_LINE, LINE_S + 2);
         this.overMenuS = OVER_MENU_S;
         return;
       }
