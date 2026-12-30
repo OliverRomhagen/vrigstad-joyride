@@ -10,7 +10,7 @@ import { HOME } from '#game/player';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
-import { ACROSS_HEADING, GUN_BENCH, PAVILION, rangeAt } from './shooting-range';
+import { ACROSS_HEADING, GUN_BENCH, PAVILION, RANGE_HEADING, rangeAt } from './shooting-range';
 
 /** The gateways, by id: kebab-case, as people read them in a link (`?gateway=`) and the test hook. */
 export const GatewayId = {
@@ -18,6 +18,7 @@ export const GatewayId = {
   HAGABANAN: 'hagabanan',
   SKJUTBANAN: 'skjutbanan',
   ARENA: 'arena',
+  TRAINING: 'training',
   GILLET_NOTICE: 'gillet-notice',
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
@@ -84,8 +85,8 @@ const ARENA_LINES = 'macro arena; arena setup',
   // the arena's one word on crouching, which no other text says: bales hide you only crouched
   ARENA_RULES = `Crouch behind a bale to hide: ${CROUCH_KEY.LABEL}, or the Crouch button.`;
 
-/** The gateways that switch you into the arena: Gunnar, and his notice. */
-export const ARENA_GATEWAYS: readonly GatewayId[] = [GatewayId.ARENA, GatewayId.GILLET_NOTICE];
+/** The gateways that switch you into the arena or its training room: Gunnar, his notice, and the training room's. */
+export const ARENA_GATEWAYS: readonly GatewayId[] = [GatewayId.ARENA, GatewayId.GILLET_NOTICE, GatewayId.TRAINING];
 
 export const GATEWAYS: readonly Gateway[] = [
   {
@@ -165,6 +166,19 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: [`The arena: no traffic, people or police while you are in it. Shoot Halmgubben. ${ARENA_RULES}`],
     saysOut: ["You've left the arena: the village is back."],
     saysEnded: "You're out of the arena.",
+  },
+  {
+    id: GatewayId.TRAINING,
+    name: 'The training room',
+    enter: 'Into the training room',
+    leave: 'Leave the training room',
+    lines: 'macro arena-mixed; arena setup', // the `arena-mixed` mode (the mixed track, laid in the training room out past the village), then its setup screen
+    leaveLines: ARENA_LEAVE_LINES, // out of the room, the village back, and the lent guns with the gun club
+    saysIn: [
+      `The training room: run the track start to finish. Each stripe across the floor wakes the Halmgubbar past it. ${ARENA_RULES}`,
+    ],
+    saysOut: ["You've left the training room: the village is back."],
+    saysEnded: "You're out of the training room.",
   },
   {
     id: GatewayId.BOSSMAKARN,
@@ -317,6 +331,29 @@ export function gilletNoticeSite(trunk: NoteTrunk | null): GatewaySite {
     z: trunk.z + (dz / d) * trunk.rM,
     h: Math.atan2(dx, -dz),
     onTree: true,
+  };
+}
+
+/**
+ * how far out from the pavilion's doorway wall, and back from its back wall, the training room's gateway stands (m): on
+ * the grass by the fork in the worn path from the parking, where the way to the firing line splits off. From the
+ * level-designer agent
+ */
+const TRAINING_OFF_DOOR_M = 10,
+  TRAINING_BEHIND_M = 3;
+
+/**
+ * The training room's gateway: at the range, beside the path you walk in on, behind the firing line and clear of
+ * Gunnar's walk home. Facing down the lanes, so leaving the room puts you a step towards them, looking back up the range at the ring.
+ */
+export function trainingSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.TRAINING)!,
+    ...rangeAt(
+      PAVILION.acrossM + PAVILION.widthM / 2 + TRAINING_OFF_DOOR_M,
+      PAVILION.downM - PAVILION.depthM / 2 - TRAINING_BEHIND_M,
+    ),
+    h: RANGE_HEADING,
   };
 }
 

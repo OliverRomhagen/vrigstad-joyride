@@ -64,6 +64,7 @@ export interface TestHookDeps {
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
   readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
+  readonly drops: { readonly lying: readonly string[]; readonly placed: number }; // what lies dropped, by kind, oldest first, and the ostkaka still set out in the village (src/game/drops.ts)
   readonly thrownOff: boolean; // you thrown off the bike as a ragdoll, until you are up (thrown-rider.ts)
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
@@ -188,6 +189,15 @@ export interface TestHookDeps {
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   // its hours, how far its gate has slid across (0 open, 1 shut), and Plåt-Pelle as his rules move him (yard-owner.ts)
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
+  // the empty cans (src/game/sim/cans.ts): how many lie about the village now, how many are in your bag, and Hemköp's
+  // pantmaskin (pant.ts): open by the shop's hours, still taking cans in, and the receipt waiting on it (riksdaler)
+  readonly pant: {
+    readonly cansLying: number;
+    readonly cansCarried: number;
+    readonly open: boolean;
+    readonly feeding: boolean;
+    readonly owedKr: number;
+  };
   readonly kioskKeeper: {
     readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
@@ -390,6 +400,7 @@ export function installTestHook(g: TestHookDeps) {
         multiplayer: g.multiplayer,
         sound: g.sound,
         ragdolls: g.ragdolls,
+        drops: g.drops,
         thrownOff: g.thrownOff,
         pedestrians: g.pedestrians,
         // who says which line now, oldest first: a speaker's kind and id, and the line's id
@@ -505,6 +516,7 @@ export function installTestHook(g: TestHookDeps) {
           gateClosedShare: g.skroten.gateClosedShare,
           owner: { ...g.skroten.owner },
         },
+        pant: { ...g.pant },
         kioskKeeper: {
           look: g.kioskKeeper.look,
           shutterDown: g.kioskKeeper.shutterDown,

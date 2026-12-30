@@ -4,6 +4,10 @@ import type { Handling } from './handling';
 
 export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'rc';
 
+/** How a vehicle type moves (#2786): on its wheels over the ground, or floating on a lake (sim/water-drive.ts). */
+export const Locomotion = { GROUND: 'ground', WATER: 'water' } as const;
+export type Locomotion = (typeof Locomotion)[keyof typeof Locomotion];
+
 /** Where a roof is flat, in the car's frame (m, +z to the rear): its height, where it runs, and how far out from the middle. */
 export type FlatRoof = { y: number; zFront: number; zBack: number; halfWidth: number };
 
@@ -74,6 +78,8 @@ export type VehicleSpec = {
    * stand. The fleet never spawns one.
    */
   toy?: true;
+  /** How it moves: on the ground when left out, as every car does, or on water, where it floats and can't leave the lake. */
+  locomotion?: Locomotion;
   /** How it drifts, where not as a car (DRIVING): the most its nose points off its line (rad), and how much faster than gripping it swings. */
   drift?: { maxSlipRad: number; yaw: number };
 };

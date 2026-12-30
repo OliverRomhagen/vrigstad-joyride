@@ -39,7 +39,8 @@ import {
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
-import { type CarType, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { type CarType, Locomotion, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { SHORE_BUMP_MS, type ShoreDistance, stepOnWater } from './sim/water-drive';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
@@ -128,6 +129,7 @@ const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation pe
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
 const _tip = { x: 0, z: 0 }; // the point of a car's outline that keptOffDeck tries
+const noShore: ShoreDistance = () => Number.POSITIVE_INFINITY; // with no lakes to keep to, a hull goes where it's steered
 const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
 /** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
 const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
@@ -342,6 +344,7 @@ export interface FleetDeps {
   offDeck?: (o: Point, x0: number, z0: number, above: number) => boolean;
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
+  shoreDistance?: ShoreDistance; // metres to a lake's waterline, positive on the water (WaterBodies.lakeShoreDistance): what keeps a vehicle that floats on its lake; absent where none does
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   rnd: () => number; // the game's seeded stream, so the rolls stay in the order they were
   paceRnd?: () => number; // traffic drivers' own stream for their pace, so rolling it shifts none of `rnd`'s rolls; absent in tests, where every driver keeps the limit
@@ -790,9 +793,42 @@ export class Fleet {
     return held;
   }
 
+  /**
+   * One step of the shared driving model, for the player, the police and traffic: the type's own way of moving
+   * (`locomotion`: on the ground, or on water), then what every vehicle runs into, whichever way it moves.
+   */
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
-    const { roads, water, bounds, crash, rammed, placeCar } = this.g,
-      cars = this.cars,
+    if (c.T.locomotion === Locomotion.WATER) this.moveOnWater(c, thr, steer, brake, dt);
+    else this.moveOnGround(c, thr, steer, brake, dt, canDrift);
+    this.contacts(c, dt);
+  }
+
+  /**
+   * Moves a vehicle that floats (sim/water-drive.ts): it answers the controls as late as a car does, keeps to the lake,
+   * and is never wet the way a car in the lake is, wading on the bed. A hard hit on the shore is a crash, as a wall is.
+   */
+  private moveOnWater(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
+    const { shoreDistance } = this.g;
+    if (wrecked(c)) thr = c.thr = 0; // the engine is dead: it only glides to a stop
+    c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
+    c.st = approach(c.st, clamp(steer, -1, 1), steerResponseOf(c), dt);
+    c.wet = false;
+    c.air = c.vy = c.drift = c.boost = c.loose = 0;
+    c.brk = brake || (thr < 0 && c.v > 0.5);
+    const lx = c.x,
+      lz = c.z,
+      h0 = c.h,
+      // damage takes top speed off, as for a car; a wreck's share is 0, which the drag divides by, and it has no thrust
+      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1),
+      into = stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shoreDistance ?? noShore);
+    clampInside(this.g.bounds, c, 4);
+    if (this.keptOffDeck(c, lx, lz, h0, this.g.groundAt?.(lx, lz) ?? 0)) c.v *= 0.02 ** dt; // a jetty's side is a wall to a hull too
+    if (into > SHORE_BUMP_MS) this.g.crash(c, null, into, c);
+  }
+
+  /** Moves a car on wheels: the throttle and brake, the road's and the surface's limits, hills, drifts, airtime and the jetties' sides. */
+  private moveOnGround(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift: boolean) {
+    const { roads, water, bounds } = this.g,
       v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     const pull = flatPull(c); // a flat tyre drags the car towards its side
@@ -933,6 +969,12 @@ export class Fleet {
       const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
       if (felt > 0 && landingKind(felt) === LandingKind.CRASH) this.g.crash(c, null, felt, c); // it lands on its own wheels: the touch is under the car
     }
+  }
+
+  /** What a car runs into after it moved, whichever way it moves: walls, hedges and fences, and the other cars. */
+  private contacts(c: Car, dt: number) {
+    const { crash, rammed, placeCar } = this.g,
+      cars = this.cars;
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,
