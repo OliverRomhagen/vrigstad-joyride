@@ -1,6 +1,7 @@
 <script lang="ts">
 // What a pick does, as the garage's rows side by side: each a label, its value (with what it changes to, better or
 // worse) and a bar under them. Drawn by a loadout's plate (SetupLoadout) and a setup's card (SetupCard).
+import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import type { WorkshopStat } from '#game/workshop';
 
 const { rows }: { rows: readonly WorkshopStat[] } = $props();
@@ -19,7 +20,7 @@ const { rows }: { rows: readonly WorkshopStat[] } = $props();
         {r.from}
         {#if changed}
           <em class={r.better ? 'up' : 'down'}>
-            <span aria-hidden="true">→</span> {r.to}<span class="visually-hidden">
+            <ArrowRight size="1em" aria-hidden="true" /> {r.to}<span class="visually-hidden">
               ({r.better ? 'better' : 'worse'})</span
             >
           </em>
@@ -51,5 +52,12 @@ const { rows }: { rows: readonly WorkshopStat[] } = $props();
 .stats :global(.g-val) {
   font-size: 12px;
   white-space: nowrap;
+}
+/* the arrow is an icon: a flex row keeps its middle level with the numbers */
+.stats :global(.g-val),
+.stats :global(.g-val em) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
 }
 </style>
