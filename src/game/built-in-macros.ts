@@ -2,6 +2,8 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
+import { PANT_MACHINE_AT } from './pant';
+
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
   /** kebab-case, and not `add`, `list` or `remove` */
@@ -48,6 +50,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'horn',
     lines: 'car volvo240; enter',
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
+    showcase: true,
+  },
+  // a drop of each kind lying in front of you at Torget, as someone you knock out leaves them, and your health two
+  // hearts down (a heart is 20), which the ostkaka's 40 gives back in full: walk over each (#30)
+  {
+    name: 'pickups',
+    lines: 'go torget; health 60; drop ostkaka; drop money 60; drop pickadoll; drop guldartpuffra',
+    help: 'an ostkaka, money, a gun and a legendary gun dropped in front of you at Torget: walk over them to take them',
     showcase: true,
   },
   // there on foot first, so the bike is the car in reach that enter takes; then go again on it, which carries the vehicle
@@ -113,6 +123,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'skroten',
     lines: 'time noon; time hold; go skroten',
     help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
+    showcase: true,
+  },
+  // noon, when Hemköp is open every day of the week; a handful of cans round Torget, and the waypoint on the pantmaskin
+  // by Hemköp's door, across the street
+  {
+    name: 'pant',
+    lines: `time noon; go torget; cans here; waypoint ${PANT_MACHINE_AT.x.toFixed(1)} ${PANT_MACHINE_AT.z.toFixed(1)}`,
+    help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)

@@ -48,9 +48,11 @@ function setup({
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
     panel = { isOpen: false }, // the console or another window, open over the game
     game = { started: true, titleCardT: 0, inCar: false },
-    walkBounds: number[] = []; // empty: the world's own edge
+    walkBounds: number[] = [], // empty: the world's own edge
+    drops = { cleared: 0 }; // how often the arena took away what lies on the ground (Drops.clear)
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
+    clearDrops: () => drops.cleared++,
     commands,
     crowd: {
       addFighter: (x, z, h, look, fighter) => {
@@ -128,6 +130,7 @@ function setup({
     lent,
     opened,
     game,
+    drops,
     walkBounds,
   };
 }
@@ -959,6 +962,53 @@ describe('arena', () => {
     arena.downYou();
     commands.execute('arena again');
     expect(log.at(-1)).toBe(`lend ${[...ARENA_STAGES.challenge.arsenal, 'minigun'].join(' ')}`);
+  });
+
+  describe('what the Halmgubbar drop', () => {
+    it('gives back a lost heart for an ostkaka only while a round runs, never past five', () => {
+      const { arena, commands, health, player } = setup();
+      expect(arena.heartBack()).toBe(false); // no arena: it only heals
+      commands.execute('arena challenge');
+      commands.execute('spawn halmgubbe');
+      expect(arena.heartBack()).toBe(false); // waiting at the rack, not running
+      player.z += 2; // a step forward sets it off
+      arena.step(1 / 60);
+      expect(arena.challenge).toBe('running');
+      expect(arena.heartBack()).toBe(false); // no heart lost yet
+      health.hp = 45; // down to the third heart
+      arena.step(1 / 60);
+      expect(arena.heartBack()).toBe(true);
+      expect(health.hp).toBe(65);
+      health.hp = 90; // healing on its own stops at the top of the fourth heart, the one given back
+      arena.step(1 / 60);
+      expect(health.hp).toBe(80);
+      expect(arena.heartBack()).toBe(true);
+      expect(health.hp).toBe(100);
+      expect(arena.heartBack()).toBe(false); // all five: no more
+      expect(health.hp).toBe(100);
+    });
+
+    it('names the gun a Halmgubbe holds, and none for one who holds none or anyone else', () => {
+      const { arena, commands, people } = setup();
+      commands.execute('arena');
+      commands.execute('spawn halmgubbe');
+      commands.execute('spawn halmgubbe 0 100 0.5'); // an accuracy: he shoots, with the gun left out
+      expect(arena.gunOf(people[0]!)).toBeNull(); // no accuracy: he doesn't shoot, so he holds no gun
+      expect(arena.gunOf(people[1]!)).toBe('pickadoll');
+      expect(arena.gunOf({ x: 0, z: 0, h: 0 } as Npc)).toBeNull();
+    });
+
+    it('takes away what lies on the ground when it lays the grounds anew, begins a round, or ends', () => {
+      const { arena, commands, drops, health } = setup();
+      commands.execute('arena challenge');
+      expect(drops.cleared).toBe(2); // the grounds cleared, then the round begun
+      health.hp = 0;
+      arena.downYou();
+      commands.execute('arena again');
+      expect(drops.cleared).toBe(4); // the same again, for the round's course laid anew
+      commands.execute('arena off');
+      expect(drops.cleared).toBe(5); // and what they dropped goes with them
+    });
   });
 });
 
