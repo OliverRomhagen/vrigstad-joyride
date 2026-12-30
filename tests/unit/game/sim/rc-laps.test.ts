@@ -104,6 +104,21 @@ describe("Lillebror's laps round Torget", () => {
     expect(home).toBe(true);
   });
 
+  it('gives up on a kerb or a bin it keeps bumping into, even when it gets going between the tries', () => {
+    const c = start(),
+      s = newLapState(),
+      o: LapIntent = { throttle: 0, steer: 0, brake: false };
+    let home = false,
+      rollS = 0;
+    for (let t = 0; t < 60 && !home; t += DT) {
+      home = !lapStep(c, s, LapBlock.CLEAR, DT, o);
+      if (lapBacking(s)) rollS = 0.5;
+      else rollS -= DT;
+      c.v = rollS > 0 && !lapBacking(s) ? 2 : 0; // rolls off at speed after each back-out, then stalls against it again
+    }
+    expect(home).toBe(true);
+  });
+
   it('waits for someone in its way as long as they stand there, never backing out or going home', () => {
     const c = start(),
       s = newLapState(),

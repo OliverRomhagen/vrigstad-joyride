@@ -70,10 +70,11 @@ export interface LapState {
   /** s a car has held it up for */
   carWaitS: number;
   /**
-   * the loop's vertex it was heading for when it last backed out from a car, or −1: getting going again on that same
-   * segment doesn't count as past it, so a car it can't get round sends it home after MOST_BACKS
+   * the loop's vertex it was heading for when it last backed out, from a car or stuck, or −1: getting going again on
+   * that same segment doesn't count as past it, so a car, a kerb or a bin it can't get round sends it home after
+   * MOST_BACKS
    */
-  carSeg: number;
+  backSeg: number;
 }
 
 export const newLapState = (): LapState => ({
@@ -84,7 +85,7 @@ export const newLapState = (): LapState => ({
   backs: 0,
   clearS: 0,
   carWaitS: 0,
-  carSeg: -1,
+  backSeg: -1,
 });
 
 /** Whether the car is backing out: it drives backwards, so what is in its way is behind it (lapStep's `blocked`). */
@@ -180,7 +181,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     s.carWaitS += dt;
     if (s.carWaitS <= CAR_WAIT_S) return true;
     s.carWaitS = 0;
-    s.carSeg = s.seg;
+    s.backSeg = s.seg;
     return backOut(s, 0);
   }
   s.carWaitS = 0;
@@ -204,13 +205,16 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     s.stuckS += dt;
     if (s.stuckS > STUCK_S) {
       s.stuckS = 0;
+      s.backSeg = s.seg;
       return backOut(s, out.steer);
     }
-  } else if (car.v > 1 && s.seg !== s.carSeg) {
-    // going again, and past the car it last backed out from, if any
+  } else if (car.v > 1) {
     s.stuckS = 0;
-    s.backs = 0;
-    s.carSeg = -1;
+    if (s.seg !== s.backSeg) {
+      // going again, and past what it last backed out from, if anything
+      s.backs = 0;
+      s.backSeg = -1;
+    }
   }
   return true;
 }
