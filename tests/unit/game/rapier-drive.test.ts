@@ -1421,10 +1421,10 @@ describe('rapier drive', () => {
   it("the donut challenge's loan car holds a donut's radian at full lock, and doesn't wash out", () => {
     const { c, steps } = slide(10, 5, () => 1, true),
       held = steps.slice(60).map(s => Math.abs(s.slip));
-    expect(Math.min(...held)).toBeGreaterThan(RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD - 0.05); // measured 0.99
+    expect(Math.min(...held)).toBeGreaterThan(RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD - 0.05); // measured 0.98
     expect(steps.every(s => s.drift === 1)).toBe(true);
     expect(c.v).toBeGreaterThan(9); // still going round at speed
-    expect(Math.abs(mean(steps.slice(-60).map(s => s.yaw)))).toBeGreaterThan((140 * Math.PI) / 180); // measured 159°/s
+    expect(Math.abs(mean(steps.slice(-60).map(s => s.yaw)))).toBeGreaterThan((140 * Math.PI) / 180); // measured 157°/s at 16.9 m/s
   });
 
   it('swings out quickly at town speeds: half a radian of slide within a third of a second at 8 to 12 m/s', () => {
@@ -1456,6 +1456,15 @@ describe('rapier drive', () => {
     tick(rig, c, 1, steer, false);
     expect(c.drift).toBe(0);
     expect(c.boost).toBeGreaterThan(TURBO_S[1] - 0.1);
+  });
+
+  it('a slide held off its wall at full throttle powers on, where the share drive() gives only held it', () => {
+    // countersteered as above: at physics.drive.drift-throttle 0.55 it gained from 9.8 to 16.4 m/s over five seconds; at
+    // drive()'s 0.35 it only held about 8.8, too weak to power round a roundabout
+    const { steps, c } = slide(10, 6, i => (i < 30 ? 1 : -0.18)),
+      speed = (from: number, to: number) => mean(steps.slice(from, to).map(s => s.speed));
+    expect(c.drift).toBe(1); // still a slide, held off its wall
+    expect(speed(340, 360)).toBeGreaterThan(speed(50, 70) + 3);
   });
 
   it('on a keyboard, a countersteer tapped 50 ms in every 200 holds a slide, and it keeps charging', () => {
@@ -1567,9 +1576,9 @@ describe('rapier drive', () => {
     const selfCatch = RAPIER_DRIVE.DRIFT_SELF_CATCH;
     RAPIER_DRIVE.DRIFT_SELF_CATCH = 3;
     try {
-      const { steps } = slide(10, 3, tapThenLetGo),
+      const { steps } = slide(10, 4, tapThenLetGo),
         reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05);
-      expect(reach).toBeGreaterThan(0); // measured 1.3 s
+      expect(reach).toBeGreaterThan(0); // measured 3.1 s
     } finally {
       RAPIER_DRIVE.DRIFT_SELF_CATCH = selfCatch;
     }

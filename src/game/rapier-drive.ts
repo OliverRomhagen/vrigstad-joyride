@@ -785,8 +785,8 @@ export class RapierDrive {
     if (this.boost > 0 && grounded) this.turbo(body, cap);
     if (!this.drift && grounded) this.assist(c, body, steer);
     if (this.drift) {
-      // what the sliding tyres scrubbed past drive()'s slide (acc·DRIFT_THR·thr − DRIFT_DRAG) is given back along the
-      // way the car goes, so a slide at full throttle holds its speed as in drive(), and lasts as long as Space is held.
+      // what the sliding tyres scrubbed past the slide's own pull (acc·DRIFT_THROTTLE·thr − DRIFT_DRAG) is given back along the
+      // way the car goes, so a slide at full throttle powers on, more than drive()'s DRIFT_THR lets traffic, and lasts as long as Space is held.
       // At its wall the throttle gives nothing and it loses DRIFT_WALL_DRAG instead, so a slide left there washes out
       // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. Not the loan car's donut
       const lv = body.linvel(_lv),
@@ -798,7 +798,7 @@ export class RapierDrive {
           speedBefore +
             (atWall
               ? -RAPIER_DRIVE.DRIFT_WALL_DRAG
-              : (thr > 0 ? acc * DRIVING.DRIFT_THR * thr : 0) - DRIVING.DRIFT_DRAG) *
+              : (thr > 0 ? acc * RAPIER_DRIVE.DRIFT_THROTTLE * thr : 0) - DRIVING.DRIFT_DRAG) *
               STEP_S,
           cap,
         ),

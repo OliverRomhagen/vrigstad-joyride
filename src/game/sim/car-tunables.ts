@@ -59,7 +59,13 @@ export function registerCarTunables(t: Tunables): void {
       help: 'the most the nose points off the line',
     },
     DRIFT_DRAG: { name: 'drift-drag', unit: 'm/s²', min: 0, max: 20, help: 'speed lost to sideways scrub' },
-    DRIFT_THR: { name: 'drift-throttle', unit: 'share', min: 0, max: 1, help: 'of the acceleration left in a slide' },
+    DRIFT_THR: {
+      name: 'drift-throttle',
+      unit: 'share',
+      min: 0,
+      max: 1,
+      help: 'of the acceleration left in a slide on drive(); the car you drive uses physics.drive.drift-throttle',
+    },
     BRAKE_MS2: {
       name: 'brake',
       unit: 'm/s²',

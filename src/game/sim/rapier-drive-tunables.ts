@@ -104,6 +104,13 @@ export const RAPIER_DRIVE = {
   // left alone at 36 km/h in about 2.5 s; 8 took 1.4 s, and a full lock into a corner lost a third of its speed in half
   // a second
   DRIFT_WALL_DRAG: 3,
+  // the share of the engine's pull a slide held off its wall keeps (drive()'s DRIVING.DRIFT_THR, 0.35, for traffic and
+  // the police): 0.35, less DRIVING.DRIFT_DRAG, left a worked slide too weak to power round a roundabout ("orkar knappast
+  // att sladda runt i rondellen"). At its wall the throttle still gives nothing, so a slide left alone still washes out
+  // The EPA and the traktor (acc 4 and 3.5) still lose a little in one. A slide out-pulls gripping near top speed only
+  // past an acc of about 2.5 / (DRIFT_THROTTLE − 0.4), 16.7 here: the rc car with its engine upgrade (15.6) is near, so
+  // a raise much past this turns Space into a boost
+  DRIFT_THROTTLE: 0.55,
   // how stiff a held slide's wall is (1/s): the slide is slowed to this times what is left to the wall, so it meets it
   // without overshooting, and is held off straight the same way, so it can't swing over into a slide the other way. It
   // makes a spring with DRIFT_YAW_RESPONSE, damped by half the square root of response over swing: 0.5 at 20 and 20,
@@ -319,6 +326,12 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0,
     max: 3,
     help: 'how much a held slide countersteers by itself, times its angle, so a held angle stays put; held under what would stop a slide left alone short of its wall',
+  });
+  add('drift-throttle', 'DRIFT_THROTTLE', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out',
   });
   add('drift-wall-drag', 'DRIFT_WALL_DRAG', {
     unit: 'm/s²',
