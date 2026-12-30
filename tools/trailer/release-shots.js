@@ -1,7 +1,7 @@
 // fallow-ignore-file duplicate-export -- shots.js and this file are the same shape on purpose: cut.js and encode.js load one or the other and read the same names
 // Shot list for the release trailer of v0.3.0 (pnpm run release-trailer): what is new since v0.2.0, for the release notes and
 // the Discord post. It works as shots.js does: each setup runs in a freshly loaded game page and defines window.__frame(i, n),
-// called before every rendered frame, and frame counts are multiples of 15 so cuts land on the beat (120 BPM at 30 fps).
+// called before every rendered frame, and frame counts are whole bars (multiples of 60) so cuts land on the bar line (120 BPM at 30 fps).
 // A setup is sent to the page as its source, so it can't use anything from this file: each one is self-contained, and the
 // helpers several share are on __X (inpage.js). v0.2.0's shots are in its tag.
 //
@@ -228,12 +228,12 @@ const NEW = [
   { name: 'v13_roadblock', n: 180, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
     for (const line of ['time 19', 'time hold', 'god on', 'car volvo240', 'enter', 'go vaxjovagen']) G.commands.run(line, 'script');
     const car = G.game.pcar; if (!car) throw new Error('v13_roadblock: no car');
-    const pts = X.route(car.x, car.z, car.h, 1600, 1); X.clearTraffic(pts); X.autopilot(pts, {});
+    const pts = X.route(car.x, car.z, car.h, 1600, 1); X.clearTraffic(pts); X.autopilot(pts, { max: 27 });   // about 97 km/h: the run from 115 m fills the shot up to the hit
     G.commands.run('stars 3', 'script');
     X.pre.push(() => { G.wanted.blockGap = 0; G.wanted.blockCheck = 0; });   // look for a spot every step, so the block comes soon
     for (let s = 0; s < 1500 && !G.wanted.blocks.length; s++) __step(1);
     const b = G.wanted.blocks[0]; if (!b) throw new Error('v13_roadblock: no roadblock was set');
-    for (let s = 0; s < 900 && Math.hypot(car.x - b.x, car.z - b.z) > 175; s++) __step(1);
+    for (let s = 0; s < 900 && Math.hypot(car.x - b.x, car.z - b.z) > 115; s++) __step(1);   // within the game's 120 m for a car's model, measured from you: further, the block's cars are boxes
     X.hideToast();
     const ux = (b.x - car.x), uz = (b.z - car.z), d = Math.hypot(ux, uz), dx = ux / d, dz = uz / d;   // from you to the block
     // beside the road, 26 m short of the block on your side: the block ahead in the frame, the Volvo comes up from behind and past
@@ -286,7 +286,7 @@ const NEW = [
     // beside the load bed from the first frame, on the moped's own heading, so the cat in the bed is in the middle of the frame
     X.setCam(cam => { const fx = Math.sin(car.h), fz = -Math.cos(car.h), x = car.x - fz * 4.4 - fx * 0.8, z = car.z + fx * 4.4 - fz * 0.8, y = car.mesh ? car.mesh.position.y : G.hAt(car.x, car.z);
       X.lens(cam, 42); cam.position.set(x, y + 1.6, z); cam.lookAt(car.x - fx * 0.5, y + 1.0, car.z - fz * 0.5); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Cats ride in the flakmoped', 2, 28)} };`) },
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Cats ride in the flakmoped', 4, 112)} };`) },
 
   // a hug for your cat (PR 2713)
   { name: 'm3_hug', pr: 2713, n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
@@ -297,7 +297,7 @@ const NEW = [
     __step(22); X.hideToast();   // the cat on its way in: the shot opens as you take it up
     X.setCam(cam => { const fx = Math.sin(p.h), fz = -Math.cos(p.h), x = p.x + fx * 3.3 - fz * 1.2, z = p.z + fz * 3.3 + fx * 1.2; X.lens(cam, 36);
       cam.position.set(x, G.hAt(p.x, p.z) + 1.3, z); cam.lookAt(p.x, G.hAt(p.x, p.z) + 1.05, p.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pet your cat. Hug it', 2, 43)} };`) },
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pet your cat. Hug it', 4, 112)} };`) },
 
   // Lillebror's RC car lapping Torget by itself (PR 2876), from down at its height
   { name: 'm4_rc', pr: 2876, n: 120, setup: async () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
@@ -309,7 +309,7 @@ const NEW = [
     // ahead of it, low, from the car as drawn (hAt on Torget can read the square's own surface, not the cobbles it runs on)
     X.setCam(cam => { const h = rc.h, y = rc.mesh ? rc.mesh.position.y : G.hAt(rc.x, rc.z), x = rc.x + Math.sin(h) * 2.2 + Math.cos(h) * 0.9, z = rc.z - Math.cos(h) * 2.2 + Math.sin(h) * 0.9; X.lens(cam, 40);
       cam.position.set(x, y + 0.3, z); cam.lookAt(rc.x, y + 0.1, rc.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Lillebror laps Torget', X.io(i, 2, 28, 5)); }; } },
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Lillebror laps Torget', X.io(i, 4, 112, 5)); }; } },
 
   // the minimap's layers (#2823), the ostkaka mark among them: the game's own screen, with its layers menu open
   { name: 'm5_minimap', n: 30, ...src(`const G = __G, X = __X; X.start();
@@ -337,7 +337,7 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 24) X.key('KeyQ', true); X.tag('New', 'Every gun, its own picture', X.io(i, 2, n - 2, 5)); }; } },
 
   // and the fixes, when there are enough to name, over black
-  { name: 'v15_fixes', n: 45, ...src(`const X = __X; X.mode('cine'); X.fade(1);
+  { name: 'v15_fixes', n: 60, ...src(`const X = __X; X.mode('cine'); X.fade(1);
     window.__frame = (i, n) => X.card('<p>And</p><h2>${FIXES} fixes</h2>', X.io(i, 1, n - 2, 3));`) },
 
   // ---------- the title: the day goes down over Slättsjöbadet in a few seconds, the clock run by hand, and the title comes up

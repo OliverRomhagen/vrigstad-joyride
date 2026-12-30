@@ -97,7 +97,6 @@ full(tBoost, tTitle + 3 * BAR);
 // --- the title: the clock runs down over the lake under the groove, which stops on the card (on the bar at 180 frames), a hit
 // and the theme's chords ringing out; the Discord on a ding
 const tCard = tTitle + 180 / FPS, tDisc = at.v17_discord, tSting = at.v18_stinger;
-chordPad(tTitle + 3 * BAR, tCard, 0.7);
 impact(tCard, 1.2); pad(tCard, tSting - tCard, [110, 164.81, 220, 261.63, 329.63], 1.1, 0.2, 1.8);
 ding(tDisc + 0.1, 0.8);
 
