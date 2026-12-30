@@ -1,22 +1,20 @@
-// A heavy gun's push on the body that fires it (#2296), by how big the body is: a small one backflips (knockdown.ts),
-// a grown-up rocks on their heels. Plain data and functions.
+// A heavy gun's push on the body that fires it (#2296), by how big the body is: it rocks back on its heels and is shoved
+// a step back, a small body further than a grown-up, a big one less. It never floors you or holds you: you walk and fire
+// through it. Plain data and functions.
 import { steadinessOf } from './recoil';
 
 export const BODY_RECOIL = {
   /** a shot pushing less, all its pellets together (N·s), moves nobody: peas, pistols and the Minigun */
   FROM_NS: 100,
-  /** a push that feels this big to the body (N·s, more to a small one) throws it into a backflip, onto its feet */
-  TUMBLE_FROM_NS: 250,
-  TUMBLE_M_PER_NS: 0.0025, // how far a flip takes you back, for each N·s felt
-  FLIP_S: 0.8, // the whole flip, about as long as the gun takes to be ready again
   ROCK_SHOVE_M_PER_NS: 0.0005,
+  ROCK_SHOVE_MAX_M: 0.35, // a small body's stagger: a step back, not a slide
   ROCK_RAD_PER_NS: 0.0007, // the lean back onto the heels
+  ROCK_MAX_RAD: 0.35, // 20°: back on the heels, never over
   ROCK_S: 0.45,
 } as const;
 
-/** What a shot does to the body: over onto its back, or a lean back, and either way a way back along the ground. */
+/** What a shot does to the body: a lean back on the heels and a shove back along the ground. */
 export interface BodyKick {
-  tumble: boolean;
   shoveM: number;
   leanRad: number;
 }
@@ -24,12 +22,10 @@ export interface BodyKick {
 /** What a shot that pushes `pushNs` (N·s) does to a body of `sizeK` (times a grown-up's): null when nothing. */
 export function bodyRecoil(pushNs: number, sizeK: number): BodyKick | null {
   if (pushNs < BODY_RECOIL.FROM_NS) return null;
-  const felt = pushNs * steadinessOf(sizeK),
-    tumble = felt >= BODY_RECOIL.TUMBLE_FROM_NS;
+  const felt = pushNs * steadinessOf(sizeK);
   return {
-    tumble,
-    shoveM: felt * (tumble ? BODY_RECOIL.TUMBLE_M_PER_NS : BODY_RECOIL.ROCK_SHOVE_M_PER_NS),
-    leanRad: tumble ? 0 : felt * BODY_RECOIL.ROCK_RAD_PER_NS,
+    shoveM: Math.min(BODY_RECOIL.ROCK_SHOVE_MAX_M, felt * BODY_RECOIL.ROCK_SHOVE_M_PER_NS),
+    leanRad: Math.min(BODY_RECOIL.ROCK_MAX_RAD, felt * BODY_RECOIL.ROCK_RAD_PER_NS),
   };
 }
 

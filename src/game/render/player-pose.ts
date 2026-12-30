@@ -41,14 +41,6 @@ const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far fo
   SWIM_ELBOW_RAD = 1, // by this much, bringing the hands together under the chin, under the surface
   TREAD_SCULL_PER_S = 7; // treading water, the hands scull and the legs pedal at about 1.1 a second
 const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
-// A backflip off your own heavy gun: the turn runs over this share of it, then you stand; the hop lifts the hips this
-// high at its top, so upside down the head (1 m over the hips) clears the ground; tucked, the knees come up and the
-// arms hug them
-const FLIP_TURN_FROM = 0.08,
-  FLIP_TURN_TO = 0.9,
-  FLIP_HOP_M = 0.5,
-  FLIP_TUCK_LEG_RAD = 1.9,
-  FLIP_TUCK_ARM_RAD = 1;
 /**
  * Carrying a held item (#339), as you would a shovel you're about to swing: in the right hand at your side, the hand round
  * the shaft, which runs at this angle in the body's own frame whatever the arm does, down and forward, the blade low in
@@ -349,31 +341,6 @@ export class PlayerPose {
     this.m.legs[0].rotation.z = -0.2 * share;
     this.m.legs[1].rotation.z = 0.2 * share;
     return this.body(LYING_LIFT_M * share, (Math.PI / 2) * share, 0);
-  }
-
-  /**
-   * A backflip (sim/knockdown.ts' flipS), `u` of the way through (0 to 1): a hop up and back, tucked, turning once over
-   * backwards about the hips, which stay over where you are, and down on your feet.
-   */
-  flip(u: number) {
-    this.finger.visible = false;
-    this.transmitter.visible = false;
-    this.held.visible = false;
-    const v = ramp(u, FLIP_TURN_FROM, FLIP_TURN_TO),
-      lean = TAU * v * v * (3 - 2 * v), // eased again over ramp's own: slow off the ground and into the landing
-      tuck = Math.sin(Math.PI * v),
-      hop = FLIP_HOP_M * Math.sin(Math.PI * Math.min(1, u / FLIP_TURN_TO));
-    this.limbs(
-      FLIP_TUCK_LEG_RAD * tuck,
-      FLIP_TUCK_LEG_RAD * tuck,
-      FLIP_TUCK_ARM_RAD * tuck,
-      0.3 * tuck, // in towards each other, round the knees
-      FLIP_TUCK_ARM_RAD * tuck,
-      -0.3 * tuck,
-    );
-    this.body(hop + HIP_M * (1 - Math.cos(lean)), lean, 0);
-    _at.ahead = HIP_M * Math.sin(lean); // turning about the feet, the model moves so the hips stay put
-    return _at;
   }
 
   /**

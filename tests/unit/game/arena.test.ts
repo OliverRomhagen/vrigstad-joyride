@@ -14,7 +14,7 @@ import {
 } from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
 import { spotBeside, trainingSite } from '#game/sim/gateways';
-import { isDown, knockDown, newKnockdown } from '#game/sim/knockdown';
+import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
 import { WEAPONS, type Weapon } from '#game/sim/shots';
@@ -502,17 +502,6 @@ describe('arena', () => {
     commands.execute('spawn halmgubbe 0 100 1');
     for (let i = 0; i < 60 * 5; i++) arena.step(1 / 60);
     expect(shots.length).toBeGreaterThan(0);
-  });
-
-  it('holds his fire while a blow has you down, but not through the tumble of your own gun', () => {
-    for (const isOwn of [false, true]) {
-      const { arena, commands, knockdown, shots, player } = setup();
-      commands.execute('arena');
-      commands.execute('spawn halmgubbe 0 100 1');
-      knockDown(knockdown, player, 0, 0, { flipS: 0.8, isOwn }); // never stepped, so you stay down
-      for (let i = 0; i < 60 * 10; i++) arena.step(1 / 60);
-      expect(shots.length > 0).toBe(isOwn);
-    }
   });
 
   it('fires only facing you', () => {

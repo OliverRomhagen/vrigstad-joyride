@@ -14,10 +14,14 @@ describe("a shot's push on the body that fires it (#2296)", () => {
       for (const sizeK of [KID_SCALE, 1]) expect(bodyRecoil(pushOf(id), sizeK)).toBeNull();
   });
 
-  it('tumbles EPA-lillebror and rocks a grown-up with the moose rifle and the shotgun', () => {
+  it('rocks EPA-lillebror back further than a grown-up with the moose rifle and the shotgun, within the limits', () => {
     for (const id of [WeaponId.ALGSTUDSARE, WeaponId.HAGELBOSSA]) {
-      expect(bodyRecoil(pushOf(id), KID_SCALE)).toMatchObject({ tumble: true });
-      expect(bodyRecoil(pushOf(id), 1)).toMatchObject({ tumble: false });
+      const child = bodyRecoil(pushOf(id), KID_SCALE)!,
+        grown = bodyRecoil(pushOf(id), 1)!;
+      expect(child.leanRad).toBeGreaterThan(grown.leanRad);
+      expect(child.shoveM).toBeGreaterThan(grown.shoveM);
+      expect(child.leanRad).toBeLessThanOrEqual(BODY_RECOIL.ROCK_MAX_RAD);
+      expect(child.shoveM).toBeLessThanOrEqual(BODY_RECOIL.ROCK_SHOVE_MAX_M);
     }
   });
 

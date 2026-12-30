@@ -261,7 +261,7 @@ import { MoveMeter } from './move-meter';
 import { newStamina, registerStaminaCommands, SPENT_SHARE, staminaShare } from './stamina';
 import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands, wrecked } from './health';
 import { type FootMoves, HOME, HOP, standAt, swimmingNow } from './player';
-import { BODY_RECOIL, type BodyKick, newRock, rockBody } from './sim/body-recoil';
+import { type BodyKick, newRock, rockBody } from './sim/body-recoil';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
 import { STEP_S } from './sim/fixed-step';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
@@ -1620,7 +1620,6 @@ function knockPlayer(dx: number, dz: number, hp: number) { if (player.floor > 0 
 // a heavy gun's push on you (sim/body-recoil.ts, #2296): none with less motion, nor up on a car, in the air or indoors, as for a knock
 function recoilBody(kick: BodyKick, yaw: number) { if (calmMotion.matches || player.floor > 0 || player.y > player.floor || places.inside) return;
   const dx = -Math.sin(yaw) * kick.shoveM, dz = Math.cos(yaw) * kick.shoveM;   // back from where you fire
-  if (kick.tumble) { knockDown(knockdown, player, dx, dz, { flipS: BODY_RECOIL.FLIP_S, isOwn: true }); return; }   // facing where you fired, a backflip away from it, onto your feet
   rockBody(rock, kick.leanRad); shovePlayer(dx, dz, 0); }
 function hurtPlayer(n: number) { if (!canHurt(health, n)) return false; const was = health.hp;
   hud.flashHurt(n); hurt(health, n); drawHealth();

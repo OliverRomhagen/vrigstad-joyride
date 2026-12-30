@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  downShare,
-  flipShare,
-  isDown,
-  KNOCKDOWN,
-  knockDown,
-  newKnockdown,
-  standUp,
-  stepKnockdown,
-} from '#game/sim/knockdown';
+import { downShare, isDown, KNOCKDOWN, knockDown, newKnockdown, standUp, stepKnockdown } from '#game/sim/knockdown';
 
 const run = (k: ReturnType<typeof newKnockdown>, p: { x: number; z: number }, s: number, dt = 1 / 60) => {
   for (let t = 0; t < s - 1e-9; t += dt) stepKnockdown(k, p, dt);
@@ -61,50 +52,15 @@ describe('knockdown', () => {
   });
 });
 
-describe('a backflip', () => {
-  it('keeps you down through the flip, never lying, and up on your feet after', () => {
-    const k = newKnockdown(),
-      p = { x: 0, z: 0, h: 0 };
-    knockDown(k, p, 0, 0, { flipS: 0.8 });
-    k.t = 0.4;
-    expect(isDown(k)).toBe(true);
-    expect(downShare(k)).toBe(0);
-    expect(flipShare(k)).toBeCloseTo(0.5);
-    k.t = 0.8;
-    expect(isDown(k)).toBe(false);
-    expect(flipShare(k)).toBeNull();
-  });
-
-  it('slides you the whole way back over the flip, not the fall', () => {
-    const k = newKnockdown(),
-      p = { x: 0, z: 0, h: 0 };
-    knockDown(k, p, 1, 0, { flipS: 0.8 });
-    run(k, p, KNOCKDOWN.FALL_S);
-    expect(p.x).toBeLessThan(0.95);
-    run(k, p, 0.8 - KNOCKDOWN.FALL_S);
-    expect(p.x).toBeCloseTo(1, 5);
-  });
-
-  it('is a fall again on the next blow', () => {
-    const k = newKnockdown(),
-      p = { h: 0 };
-    knockDown(k, p, 0, 0, { flipS: 0.8 });
-    knockDown(k, p, 0, 0);
-    expect(flipShare(k)).toBeNull();
-    k.t = KNOCKDOWN.FALL_S + 0.1;
-    expect(downShare(k)).toBe(1);
-  });
-});
-
 describe('once you are up', () => {
-  it('reads as up when drawn a moment behind the last step, after a fall or a flip (whole steps long)', () => {
-    for (const flipS of [undefined, 0.8]) {
-      const k = newKnockdown(),
-        p = { x: 0, z: 0, h: 0 };
-      knockDown(k, p, 0, 0, { flipS });
-      while (isDown(k)) stepKnockdown(k, p, 1 / 60);
-      expect(downShare(k, k.t - 1 / 120)).toBe(0);
-      expect(flipShare(k, k.t - 1 / 120)).toBeNull();
-    }
+  it('reads as up when drawn a moment behind a last step that ended a hair past the end', () => {
+    const k = newKnockdown(),
+      p = { x: 0, z: 0, h: 0 },
+      { FALL_S, DOWN_S, RISE_S } = KNOCKDOWN;
+    knockDown(k, p, 0, 0);
+    k.t = FALL_S + DOWN_S + RISE_S - 1 / 60 + 1e-9; // as a knockdown whole steps long leaves it, give or take rounding
+    stepKnockdown(k, p, 1 / 60);
+    expect(isDown(k)).toBe(false);
+    expect(downShare(k, k.t - 1 / 120)).toBe(0);
   });
 });
