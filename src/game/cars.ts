@@ -45,8 +45,6 @@ import { SHORE_BUMP_MS, type ShoreDistance, stepOnWater } from './sim/water-driv
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
-// Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
-// travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 /** the car command parks this far to your side (m), east of you */
 export const CAR_BY_YOU_M = 3.5;
 const PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
@@ -54,6 +52,9 @@ const PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
 export const SOMEONES_CAR = 'someones';
 
 export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
+
+// Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
+// travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 /**
  * The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
  * reads them every frame as plain properties. Each one's unit, range and meaning are in sim/car-tunables.ts, and only
