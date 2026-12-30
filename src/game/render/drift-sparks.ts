@@ -127,7 +127,11 @@ export class DriftSparks {
     const starTex = starTexture(doc, true),
       coreTex = starTexture(doc, false);
     const sprite = (map: THREE.Texture) => {
-      const s = neverCulled(new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })));
+      const s = neverCulled(
+        new THREE.Sprite(
+          new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }),
+        ),
+      );
       s.visible = false;
       scene.add(s);
       return s;
