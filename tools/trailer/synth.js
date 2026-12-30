@@ -40,9 +40,10 @@ function mix(seconds) {
     [A, [440, 523.25, 659.25, 523.25]], [A, [440, 523.25, 659.25, 880]], [43.65, [440, 523.25, 698.46, 523.25]],
     [49, [392, 493.88, 587.33, 493.88]], [A, [440, 523.25, 659.25, 523.25]], [41.2, [415.3, 493.88, 659.25, 493.88]]];
   // full groove from t0 for a number of beats, skipping anything that starts inside a muted span
-  function groove(t0, beats, muted = [], g = 1) {
+  // bar0: the bar of the whole piece t0 falls on, so a groove started part way through stays in step with the chords
+  function groove(t0, beats, muted = [], g = 1, bar0 = 0) {
     const off = t => muted.some(([a, b]) => t >= a - 1e-6 && t < b - 1e-6);
-    for (let b = 0; b < beats; b++) { const t = t0 + b * BEAT, [root, arp] = CH[Math.floor(b / 4) % CH.length];
+    for (let b = 0; b < beats; b++) { const t = t0 + b * BEAT, [root, arp] = CH[(Math.floor(b / 4) + bar0) % CH.length];
       if (off(t)) continue;
       kick(t, g); if (b % 2) snare(t, g);
       for (let e = 0; e < 2; e++) { const te = t + e * BEAT / 2; hat(te, e ? 1 : 0.6, e === 1 && b % 4 === 3); bass(te, BEAT / 2 - 0.01, root * (e ? 2 : 1), g); }
@@ -61,7 +62,7 @@ function mix(seconds) {
     fs.writeFileSync(file, out);
     return peak;
   }
-  return { BEAT, kick, snare, hat, bass, pluck, pad, impact, riser, sweep, brass, stab, scratch, ding, siren, groove, write };
+  return { BEAT, CH, kick, snare, hat, bass, pluck, pad, impact, riser, sweep, brass, stab, scratch, ding, siren, groove, write };
 }
 
 module.exports = { mix };
