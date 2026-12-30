@@ -103,7 +103,7 @@ export function nearestOnGraph(
 }
 
 /** The road pieces nearest `p` (all that tie), each with `t`, how far along it from `a` to `b` the spot projects (0 to 1). */
-function nearPieces(g: RoadGraph, p: Point): { a: number; b: number; t: number }[] {
+export function nearPieces(g: RoadGraph, p: Point): { a: number; b: number; t: number }[] {
   const near: { a: number; b: number; t: number; d: number }[] = [];
   let bd = Infinity;
   for (const s of g.segs) {
