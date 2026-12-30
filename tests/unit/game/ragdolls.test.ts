@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOST_MAX_S, type Npc } from '#game/pedestrians';
 import { Ragdolls } from '#game/ragdolls';
-import { FIGHTER } from '#game/sim/fighter';
+import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 
 // Flat ground with no houses; your car drives north (towards -z) at 14 m/s, 2 m south of each person it hits.
@@ -61,7 +61,7 @@ describe('Ragdolls', () => {
     expect(stars()).toBe(2);
   });
 
-  it('keeps a car knock and a knock on foot (lab melee) close together to one star', () => {
+  it('keeps a car knock and a knock on foot (melee) close together to one star', () => {
     const { ragdolls, hit, stars } = setUp();
     hit(person(0));
     ragdolls.costStar(); // a kick a moment later
@@ -104,6 +104,22 @@ describe('Ragdolls', () => {
     expect(n.down).toBe(false);
     expect(n.x).toBeGreaterThan(1); // landed east of where they stood
     expect(Math.abs(n.z)).toBeLessThan(n.x); // and more east than north or south
+  });
+
+  it('costs a star for your own shot that knocks someone over, one for a run of them, and none for a fighter', () => {
+    const { ragdolls, npcs, stars } = setUp();
+    const a = person(),
+      b = person(3),
+      f = person(6);
+    f.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    npcs.push(a, b, f);
+    expect(ragdolls.push(a, 1, 0, 10, true)).toBe(true);
+    expect(stars()).toBe(1);
+    expect(ragdolls.push(b, 1, 0, 10, true)).toBe(true); // the same run of shots: the same crime
+    expect(stars()).toBe(1);
+    ragdolls.update(4); // past the star's cooldown
+    expect(ragdolls.push(f, 1, 0, 10, true)).toBe(true);
+    expect(stars()).toBe(1);
   });
 
   it('refuses a push slower than a car must be to knock anyone over', () => {

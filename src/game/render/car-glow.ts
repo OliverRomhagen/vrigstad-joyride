@@ -5,6 +5,7 @@ import { hasLamps, type LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import type { RenderedCar } from './car-meshes';
 import { headColourOf, tailShareOf } from './car-parts/lamps';
+import { lampLayout, newLampLayout } from './lamp-layout';
 import { drawnHeading } from './smoothing';
 
 /** at most this many glowing lamps at once: four a car, so 64 cars */
@@ -13,9 +14,7 @@ const GLOW_MAX = 256;
 const GLOW_RANGE_M = 250;
 /** a glow's size (m), shrinking with distance */
 const GLOW_SIZE_M = 1.4;
-/** lamps sit this high over the car's ground (m), and this far in from its sides */
-const LAMP_Y_M = 0.72;
-export const LAMP_IN_M = 0.3;
+const _lamps = newLampLayout(); // lampLayout writes each car's lamps here, so no frame allocates
 // linear colours, scaled by how dark it is: headlights warm halogen, a little warmer than white and not as orange as the street lamps' sodium, tails half a brake light; car-beams.ts lights the road in them
 export const HEAD = new THREE.Color(0xffd29a).convertSRGBToLinear();
 export const BRAKE = new THREE.Color(0xff2418).convertSRGBToLinear();
@@ -91,19 +90,19 @@ export class CarGlow {
         this.fz = -Math.cos(h);
         this.x = c.mesh.position.x;
         this.z = c.mesh.position.z;
-        this.y = c.mesh.position.y + LAMP_Y_M;
-        this.side = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
-        const ahead = c.T.lengthM / 2;
+        const { y, side, front, back } = lampLayout(c.T, _lamps);
+        this.y = c.mesh.position.y + y;
+        this.side = side;
         if (s.hazard) {
-          n = this.pair(n, ahead, HAZARD, dark);
-          n = this.pair(n, -ahead, HAZARD, dark);
+          n = this.pair(n, front, HAZARD, dark);
+          n = this.pair(n, back, HAZARD, dark);
           continue;
         }
-        if (s.head > 0) n = this.pair(n, ahead, headColourOf(c.parts, HEAD), dark * s.head);
+        if (s.head > 0) n = this.pair(n, front, headColourOf(c.parts, HEAD), dark * s.head);
         const tail = dark * tailShareOf(c.parts); // smoked tail lights glow less (#460)
-        if (s.brake) n = this.pair(n, -ahead, BRAKE, dark);
-        else if (s.reverse) n = this.pair(n, -ahead, REVERSE, dark);
-        else if (s.rear > 0) n = this.pair(n, -ahead, TAIL, tail);
+        if (s.brake) n = this.pair(n, back, BRAKE, dark);
+        else if (s.reverse) n = this.pair(n, back, REVERSE, dark);
+        else if (s.rear > 0) n = this.pair(n, back, TAIL, tail);
       }
     this.count = n;
     const g = this.points.geometry;
@@ -125,6 +124,7 @@ export class CarGlow {
   /** Writes the left and right lamp at `along` m ahead of the car's middle, from point n on; returns the next free point. */
   private pair(n: number, along: number, col: THREE.Color, k: number) {
     for (let sgn = -1; sgn <= 1; sgn += 2) {
+      if (!this.side && sgn > 0) break; // one lamp in the middle
       const i = n * 3;
       this.position[i] = this.x + this.fx * along - this.fz * this.side * sgn;
       this.position[i + 1] = this.y;

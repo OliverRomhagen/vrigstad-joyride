@@ -5,6 +5,8 @@ import { registerCarTunables } from '#game/sim/car-tunables';
 import { STEERING, yawRate } from '#game/sim/handling';
 import { Tunables } from '#game/sim/tunables';
 import { specFor, specsOfType, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { BOATING } from '#game/sim/water-drive';
+import { throwsRider } from '#game/thrown-rider';
 
 // the numbers live in module-level objects the game shares, so every test puts them back
 const t = new Tunables();
@@ -16,6 +18,7 @@ describe('registerCarTunables', () => {
     const keys = t.keys();
     expect(keys.filter(k => k.startsWith('driving.'))).toHaveLength(Object.keys(DRIVING).length);
     expect(keys.filter(k => k.startsWith('airtime.'))).toHaveLength(Object.keys(AIRTIME).length);
+    expect(keys.filter(k => k.startsWith('boating.'))).toHaveLength(Object.keys(BOATING).length);
     expect(keys.filter(k => k.startsWith('steering.'))).toEqual(['steering.lock-fade-speed', 'steering.max-lock']);
     // five each, and a type with its own drift (the motocross bike, #299) its two drift numbers too; a toy (lab rc) none
     for (const [type, spec] of Object.entries(VEHICLE_SPECS))
@@ -33,6 +36,13 @@ describe('registerCarTunables', () => {
     expect(yawRate(10, 1, 2.8)).toBeGreaterThan(before);
     t.reset('steering.max-lock');
     expect(yawRate(10, 1, 2.8)).toBe(before);
+  });
+
+  it('tunes how hard a crash throws you off a two-wheeler', () => {
+    const bike = { T: { twoWheel: true as const } };
+    expect(throwsRider(bike, 9)).toBe(false);
+    t.set('thrown.off-speed', 9);
+    expect(throwsRider(bike, 9)).toBe(true);
   });
 
   it('changes every car of a type, whichever model it wears and whenever it was made', () => {

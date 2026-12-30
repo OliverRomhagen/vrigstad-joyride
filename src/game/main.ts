@@ -6,9 +6,13 @@ import { DebugOverlay } from './presentation/debug-overlay';
 import { cameraMoved, FilmGrain, HIGH_CONTRAST_QUERY } from './presentation/iso800-grain';
 import { AdoptHearts } from './render/adopt-heart';
 import { FighterMarks } from './render/fighter-marks';
+import { HomingLock } from './render/homing-lock';
+import { LockKind, type LockTarget } from './sim/lock-mark';
+import type { GunShot } from './sim/toy-guns';
 import { ArenaObstacleMeshes } from './render/arena-obstacles';
 import { ArenaRack } from './render/arena-rack';
 import { ArenaGuns } from './render/arena-guns';
+import { TrainingRoom } from './render/training-room';
 import { ArenaPlate } from './arena-plate';
 import { INTERACTION_RANK } from './interactions';
 import { CatWandMeshes } from './render/cat-wand';
@@ -22,6 +26,7 @@ import { connyParts } from './render/conny-body';
 import { lillebrorParts } from './render/lillebror-body';
 import { buildGunsAhead, GunBoxes, GunsInHand } from './render/gun-models';
 import { startGunPreview } from './render/gun-preview';
+import { WeaponIcons } from './render/weapon-icons';
 import { GunView } from './render/gun-view';
 import { WeaponTable } from './render/weapon-table';
 import { GunBenchView } from './render/gun-bench';
@@ -51,24 +56,27 @@ import { FirstPerson } from './render/first-person';
 import data from '../../data/vrigstad.json';
 import '../fonts/families';
 import '../fonts/signs';
-import type { RapierDrive } from './rapier-drive';
+import '../fonts/handwriting';
+import { makeRapierDrive, type RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
-import { characterLabsAsPicker, LabFlags, type LabId, replaceSearch, withLabFlag, withParam } from '#lab/flags';
+import { characterLabsAsPicker, LabFlags, type LabId, powersLabAsWear, replaceSearch, withLabFlag, withParam } from '#lab/flags';
 import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
 import { CoordsLine } from './coords-line';
 import { atParam, registerCoordsCommands, type Viewpoint } from './sim/coords';
 import { BridgeIndex } from '#world/bridges';
-import { BUILDING_CELL_M, BuildingIndex } from '#world/buildings';
+import { Decks } from '#world/decks';
+import { DivingTower } from '#world/diving-tower';
+import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { A_PLAN } from '#world/tallasen';
 import { TALLASEN_GROUND, TALLASEN_MARKINGS } from '#world/tallasen-markings';
 import { RaceTrackIndex, startSpot } from '#world/race-track';
-import { ROAD_WIDTH_M as ROAD_W, type WorldData } from '#world/data';
+import { ROAD_WIDTH_M as ROAD_W, type WorldBounds, type WorldData } from '#world/data';
 import { applyBuildingEdits, BUILDING_EDITS, type BuildingEdit, withBuildingEdits } from '#world/edits';
 import { registerBuilderCommands } from './builder';
 import { BuildMode } from './build-mode';
@@ -86,7 +94,7 @@ import { FURNITURE_OVERRIDES, type FurnitureOverride } from '#world/furniture/ov
 import { FURNITURE } from '#world/furniture/definitions';
 import { furnitureExclusions, lampEmitters, placeFurniture, previewFurniture } from '#world/furniture/placement';
 import { StreetFurniture } from '#world/mesh/street-furniture';
-import { detailLevelNamed, trunkFootRadiusM } from '#world/mesh/tree-models';
+import { detailLevelNamed, trunkAt, trunkFootRadiusM } from '#world/mesh/tree-models';
 import { VegetationQuality, VegetationRenderer } from '#world/mesh/vegetation-renderer';
 import { crownRadiusM, placeVegetation, VegetationContext, VegetationPriority } from '#world/vegetation';
 import { START_STALL } from '#world/torget-ground';
@@ -108,11 +116,14 @@ import { PlotBoundaries, WALL_NEAR_COARSE_M, WALL_NEAR_M } from '#world/mesh/plo
 import { BoundaryIndex, BoundaryKind, type BoundaryRun, drivewaySurface, industrialFences, layoutBoundaries } from '#world/plot-boundaries';
 import { fieldBoundaries } from '#world/field-boundaries';
 import { DrivewaySurfaces } from '#world/mesh/driveways';
+import { deckMeshes, SLATTSJON_JETTIES } from '#world/mesh/deck-mesh';
+import { divingTowerMesh } from '#world/mesh/diving-tower-mesh';
 import { treeSpots } from '#world/trees';
 import { layoutShore } from '#world/shore';
+import { BATHING_JETTY, BEACH_LABEL, BEACH_SPOT, DIVING_JETTY, FENCE_RUNS, keptClear, PLANTED, rockTopAt, shallows, withSlattsjon } from '#world/slattsjon';
 import { Water } from '#world/water';
 import { WaterBodies } from '#world/water-shapes';
-import { type Car, CarMode, Fleet, newCar, ON_ROAD_M, RAM_MS, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
+import { type Car, CarMode, DOOR_STAND_M, DRIVING, Fleet, newCar, ON_ROAD_M, registerFlatTyreCommand, TURBO_AT, WET_SINK_M } from './cars';
 import { type LampState, LightsMode, lampState, lampsOff, lightLevel, lightsModeOf } from './car-lamps';
 import { CarBeams } from './render/car-beams';
 import { CarGlow } from './render/car-glow';
@@ -127,11 +138,14 @@ import { Input } from './input';
 import { MapOverlay } from './map-overlay';
 import { INVENTORY_KEY, InventoryScreen } from './inventory-screen.svelte';
 import { ModeSetupScreen } from './mode-setup-screen.svelte';
+import { NoteScreen } from './note-screen.svelte';
 import { HandsPlate } from './hands-plate';
 import { RouteGuide } from './route-guide';
-import { Waypoint } from './waypoint';
+import { registerWaypointCommand, Waypoint } from './waypoint';
 import { Actions, WANTED_LINES } from './actions';
-import { Crowd, NPC_MAX, type Npc, PEDESTRIAN_WALL_R_M } from './pedestrians';
+import { Crowd, NPC_MAX, type Npc, PEDESTRIAN_WALL_R_M, VISIT_STAND_M } from './pedestrians';
+import { Speech } from './sim/speech';
+import { SpeechBubbles } from './speech-bubbles';
 import { BASS_BOX_KEYS, CLOAK_KEY, CROUCH_KEY, NEON_KEY } from './car-keys';
 import { ActionPrompt, SECOND_KEY } from './prompt';
 import { type NamedCharacter, wikiHref } from './characters';
@@ -150,7 +164,8 @@ import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
 import Info from '@lucide/svelte/icons/info';
 import FlaskConical from '@lucide/svelte/icons/flask-conical';
 import Users from '@lucide/svelte/icons/users';
-import { SETTING_GROUPS, Settings, SETTINGS, shownSettings } from './settings.svelte';
+import { minimapSetting, SETTING_GROUPS, Settings, SETTINGS, shownSettings } from './settings.svelte';
+import { layersShown, MinimapLayer } from './minimap-layers';
 import { Mixer } from './audio/mixer.svelte';
 import { DoorSound } from './audio/door-sound';
 import { EngineSound } from './audio/engine-sound';
@@ -172,13 +187,17 @@ import { SPACE_RANGE_M, SpaceSetting } from './audio/space';
 import { registerSoundCommands } from './audio/sound-commands';
 import { SoundBank } from './sim/sounds/bank';
 import { SOUND, SOUNDS, type SoundId } from './sim/sounds/library';
+import { GAME_INPUT } from './sim/sounds/kinds';
 import { registerEngineTunables } from './sim/sounds/revs';
 import { VOICE_BUDGET } from './sim/sounds/voices';
 import { MUSIC_VOICES } from './sim/sounds/instruments';
 import { EPA_DUNK_VOICE, PIECE, PIECES, RANGE_HURRY_BPM } from './sim/sounds/music';
 import InventoryButton from './ui/InventoryButton.svelte';
+import { FocusTo, LAYERS_KEY, MinimapLayersMenu } from './ui/minimap-layers.svelte';
+import MinimapLayersButton from './ui/MinimapLayersButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import ModeSetupScreenView from './ui/ModeSetupScreen.svelte';
+import NoteScreenView from './ui/NoteScreen.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
 import LabPanel from './ui/LabPanel.svelte';
 import TunePanel from './ui/TunePanel.svelte';
@@ -191,8 +210,11 @@ import { Connector, JOIN_NOTICE_ID, joinLine, NetParam } from './net/connector-n
 import { relayNotice } from './net/relay-transport';
 import { ModeNow, PlayCounts } from './menu-tabs.svelte';
 import { Gateways } from './gateways';
-import { arenaSite, GATEWAY_PARAM, GatewayId, type GatewaySite, hagabananSite, bossmakarnSite, RC_STAND_SPOT, rcStandSite, skjutbananSite, tallasenSite } from './sim/gateways';
+import { ARENA_GATEWAYS, arenaSite, trainingSite, donutSite, GATEWAY_PARAM, GatewayId, type GatewaySite, GILLET_TREE, gilletNoticeSite, NOTE_BOARD_Y_M, hagabananSite, bossmakarnSite, RC_STAND_SPOT, rcStandSite, skjutbananSite, tallasenSite } from './sim/gateways';
 import { placeGatewayHosts } from './render/gateway-hosts';
+import { GILLET_DOORWAY, GILLET_HOST_R_M, GilletHost } from './gillet-host';
+import { GunnarMeshes } from './render/gunnar';
+import { placeNoteBoards } from './render/notes';
 import { MarkMeshes } from './render/mark-meshes';
 import { KioskCatMenus } from './kiosk-cat-menus';
 import { KioskVisits } from './kiosk-visits';
@@ -204,7 +226,11 @@ import { consoleOwnsKey, DevConsole } from './devconsole';
 import { newWallet, registerWalletCommands, TRISS_KR } from './economy';
 import { SkrotenGate } from './skroten-gate';
 import { ClosingTime } from './closing-time';
-import { isOpenAt, SKROTEN_HOURS } from './opening-hours';
+import { GILLET_HOURS, isOpenAt, SKROTEN_HOURS, type Weekday, weekdayOf } from './opening-hours';
+import { CAN_SPOTS, canDayOf, CanPickup, cansLying, keepDay, pickUpCan, registerCanCommands, rollCans, TOMBURK } from './sim/cans';
+import { PANT_LINES, PANT_MACHINE_AT, PANT_STAND_AT, Pantmaskin } from './pant';
+import { isFeeding, owedKr, PANT_SEED } from './sim/pant';
+import { CanProps, PantFace, placePantMachine } from './render/can-meshes';
 import { carsForSale, paintsByName, Skroten } from './skroten';
 import { Garage } from './garage';
 import { RecentColours } from './recent-colours';
@@ -214,7 +240,8 @@ import { LookBuilderHud } from './look-builder-hud';
 import type { StandIn } from './render/stand-in';
 import { CHARACTER_PARAM, parsePlayable, Playable, PLAYABLES } from './sim/playable';
 import { AppearanceStore } from './appearance-store';
-import { ARENA_RACK, Arena, registerArenaTunables } from './arena';
+import { ARENA_RACK, Arena, ROOM_RACK, registerArenaTunables } from './arena';
+import { trainingFloorAt } from './sim/arena-stages';
 import { RecordsStore } from './records-store';
 import { GALLERY_SPOT, offRange } from './sim/shooting-gallery';
 import { ShootingGallery } from './shooting-gallery';
@@ -227,11 +254,13 @@ import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
 import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { PriceTags } from './render/price-tags';
-import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, type Place, Places, SAFEHOUSES } from './places';
-import { flipLimiter, flipNeon } from './sim/upgrades';
+import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, onMaps, type Place, Places, SAFEHOUSES } from './places';
+import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
 import { BassBoxMode, flipBassBox, turnBassBox } from './sim/parts/bass-box';
-import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands } from './health';
-import { type FootMoves, HOME, HOP, standAt } from './player';
+import { MoveMeter } from './move-meter';
+import { newStamina, registerStaminaCommands, SPENT_SHARE, staminaShare } from './stamina';
+import { CAT_SCRATCH_HP, canHurt, CRASH_MIN_MS, crackLevel, damageCar, LOW_HP, hurt, newHealth, registerCarDamageCommand, registerHealthCommands, wrecked } from './health';
+import { type FootMoves, HOME, HOP, standAt, swimmingNow } from './player';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
 import { STEP_S } from './sim/fixed-step';
 import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
@@ -244,15 +273,18 @@ import { PoliceRadio, RadioEvent } from './sim/police-radio';
 import { physicsClearLine } from './sim/police-sight';
 import { raiseYourNoises, type YouHeard } from './sim/player-noises';
 import { type ClearLine, NOISE_RADIUS_M, NoiseKind, NoiseSource, Noises, SightPose, type SightTarget } from './sim/senses';
-import { DeedKind } from './sim/witness-modes';
+import { DeedKind, NOBODY_NOTICED } from './sim/witness-modes';
 import type { WitnessHud } from './witness-hud';
 import type { WitnessLab } from './witness-lab';
 import { registerSenseCommands, SenseDebug } from './sense-debug';
 import { SenseDebugView } from './render/sense-debug-view';
 import { raggarOf } from './sim/raggar';
+import type { DonutLab } from './donut-lab';
+import { DONUT_LOT_ID, DONUT_START, loanOver } from './sim/donuts';
 import { Ragdolls } from './ragdolls';
-import type { Melee } from './melee';
+import { Melee } from './melee';
 import { throwDriver } from './thrown-driver';
+import { ThrownRider, throwsRider } from './thrown-rider';
 import { Pickadoll } from './pickadoll';
 import { GunHold, ShotFx } from './render/shot-fx';
 import { WeaponSound } from './audio/weapon-sound';
@@ -263,7 +295,7 @@ import type { HeistLab, HeistMarker } from './heist-lab';
 import type { ToySound } from './audio/toy-sound';
 import type { RcLab } from './rc-lab';
 import type { RcHeliMesh } from './render/rc-heli-mesh';
-import type { RcAimCross, RcPlaneMesh } from './render/rc-plane-mesh';
+import type { RcAimCross, RcAimTarget, RcPlaneMesh } from './render/rc-plane-mesh';
 import type { ToyParts } from './render/toy-parts-mesh';
 import type { ToyBuild } from './sim/toy-parts';
 import type { RingCourseHud } from './ring-course-hud';
@@ -307,27 +339,30 @@ import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
-import { type CarType, newCarPaints, specFor } from './sim/vehicle-spec';
+import { type CarType, isRidden, newCarPaints, specFor } from './sim/vehicle-spec';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerCharacterTunables } from './sim/character-tunables';
-import { canUse, combineMoves, hasMove, Item, MAX_TIER, Move, nothingWorn, parseWear } from './sim/items';
+import { canUse, combineMoves, hasMove, Item, MAX_TIER, Move, nothingWorn, parseWear, DEFAULT_WEAR, WEAR_PARAM } from './sim/items';
 import type { ConnyLab } from './conny-lab';
 import type { LillebrorLab } from './lillebror-lab';
 import type { CloakLab } from './cloak-lab';
 import { WornItems } from './render/worn-items';
-import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';   // statically, though it's ?lab=rapier-drive's: it must register before ?tune= applies
+import { registerRapierDriveTunables } from './sim/rapier-drive-tunables';
 import { registerGunFeelTunables } from './sim/gun-feel';
 import { registerMinigunTunables } from './sim/gun-heat';
 import { registerTunableCommands } from './sim/tunable-commands';
 import { Perf, PerfSection } from './sim/perf';
 import { registerPerfCommands } from './sim/perf-commands';
-import { countOf, give, handsLine, hold, Items, registerInventoryCommands, stowForCar, take } from './sim/inventory';
+import { countOf, give, handsLine, hold, Items, registerInventoryCommands, roomFor, stowForCar, take } from './sim/inventory';
 import { stowUnlessWeapon } from './sim/loadout';
 import { inFrontOf, type Pickup, pickupInReach } from './sim/pickups';
+import { gunKeyOf, OSTKAKA } from './sim/drops';
+import { Drops } from './drops';
+import { DropProps } from './render/drop-props';
 import { withRangeHills } from './sim/range-hills';
-import { clearOfRange, GUN_BENCH, PAVILION, RANGE_HEADING, RANGE_YAW, rangeAt, rangeDriveways, rangeSolids, withPathRoundRange } from './sim/shooting-range';
+import { clearOfRange, cottageSillAt, cottageStepAt, GUN_BENCH, PAVILION, pavilionFloorAt, RANGE_HEADING, RANGE_YAW, rangeAt, rangeDriveways, rangeSolids, withPathRoundRange } from './sim/shooting-range';
 import { WEAPON_TABLE } from './sim/weapon-table';
 import { SHOVEL, SHOVEL_PICKUP } from './sim/shovel';
 import { heldModel, PickupProps } from './render/pickup-props';
@@ -348,6 +383,7 @@ import { MODES } from './built-in-macros';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
+import { towerFade } from './render/tower-fade';
 
 // A setup that throws, anywhere below and in any step, rejects this function: the fail message then says what broke, in place
 // of a Start that says Loading… for good, and the jokes stop (#2196); once Start is ready it covers nothing. The error
@@ -356,7 +392,7 @@ let stopJokes = () => {};
 (async function () {
 'use strict';
 // the optional fields are absent from the JSON's inferred type when the snapshot has none, so read it as WorldData
-const unedited = withLandmarks(withShopsCut(data as unknown as WorldData));   // the builder's keys and previews start from it (#779)
+const mapped = data as unknown as WorldData, unedited = withLandmarks(withShopsCut(withSlattsjon(mapped)));   // the builder's keys and previews start from it (#779)
 const { data: editedWorld, unmatched: unmatchedEdits, addedKeys } = withBuildingEdits(unedited);
 const { data: D, stations: petrolStations } = withForecourts(withPathRoundRange(editedWorld));   // the petrol stations (#798, src/world/petrol-stations.ts), their forecourts among the car parks; the footpath across the shooting range led round it (src/game/sim/shooting-range.ts)
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
@@ -372,6 +408,8 @@ const game = newGameState();
 const items = new Items();
 items.register(CAT_TREAT);
 items.register(SHOVEL);
+items.register(TOMBURK);   // the empty cans you pant at Hemköp (src/game/sim/cans.ts)
+items.register(OSTKAKA);   // Vrigstads ostkaka, set out in the village (src/game/drops.ts): into the bag for now, eaten from it later
 const START_CAM: [yaw: number, pitch: number] = [0.6, 0.34];   // camera yaw and pitch at Start
 const view = newViewState(START_CAM[0], START_CAM[1]);
 
@@ -403,33 +441,37 @@ setup.begin(LoadPartId.HEIGHTS);
 // ---------- terrain height (matches the mesh triangles exactly), with the rivers' channels and the lakes' shores cut in ----------
 // the water bodies read the uncut ground for their levels; everything else stands on the cut one (src/world/water-shapes.ts)
 // the world's queries are bound once, so the code below calls them as plain functions
-const waterT0 = performance.now(), baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround);
+const waterT0 = performance.now(), baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround, { levelsFrom: mapped, shallows });
 const heightfield = new Heightfield(D, { cut: withRangeHills(waterBodies) }), hAt = heightfield.heightAt.bind(heightfield);   // the water carved in, the shooting range's banks heaped up (src/game/sim/range-hills.ts)
 // the mapped bridges (#238): their decks follow the ground before the channels are cut, so they span them at the
 // approaches' height; they are the ground within their footprints, carry the road ribbons, and keep reeds out from under them
 const bridges = new BridgeIndex(D, baseGround, heightfield);
-const shore = layoutShore(waterBodies, baseGround, (x, z) => bridges.onDeck(x, z)), waterCutMs = performance.now() - waterT0;
+// Slättsjön's jetties (#2602): decks over the lake that are no bridge, dry and the ground within their planks
+const jetties = new Decks([BATHING_JETTY, DIVING_JETTY], (x, z) => waterBodies.levelAt(x, z)), onDecks = (x: number, z: number) => bridges.onDeck(x, z) || jetties.onDeck(x, z);
+const shore = layoutShore(waterBodies, baseGround, (x, z) => onDecks(x, z) || keptClear(x, z)), waterCutMs = performance.now() - waterT0;
 const _n = new THREE.Vector3();
-// what a car tilts with: on a bridge deck the uncut ground the deck follows, not the channel bank cut under it
-const normalAt = (x: number, z: number) => (bridges.onDeck(x, z) ? baseGround : heightfield).normalAt(x, z, _n);
+// what a car tilts with: on a bridge deck the uncut ground the deck follows, not the channel bank cut under it; a jetty is level
+const normalAt = (x: number, z: number) => (jetties.onDeck(x, z) ? _n.set(0, 1, 0) : (bridges.onDeck(x, z) ? baseGround : heightfield).normalAt(x, z, _n));
 
 // ---------- lab: opt-in experiments, switched on with ?lab=<id>,<id> (src/lab/flags.ts) ----------
 // an experiment's code lives where it belongs, and lab.on('<id>') gates it where it's wired in below (#323);
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
 // Experiments start after the renderer check below, so none starts behind the fail screen. One that fails to load or
 // start should only warn.
-// The older ?lab=conny, ?lab=lillebror and ?lab=kaparen as ?lab=characters&character=<id> (characterLabsAsPicker, #1872)
-{ const search = characterLabsAsPicker(location.search); if (search !== location.search) replaceSearch(search); }
+// The older ?lab=conny, ?lab=lillebror and ?lab=kaparen as ?lab=characters&character=<id> (characterLabsAsPicker, #1872),
+// and ?lab=powers as ?lab=characters&wear=<its items> (powersLabAsWear)
+{ const search = powersLabAsWear(characterLabsAsPicker(location.search)); if (search !== location.search) replaceSearch(search); }
 const lab = LabFlags.fromSearch(location.search);
 // who you play as (#1872): with ?lab=characters, ?character=conny, lillebror or kaparen, picked in the character builder;
 // null without the lab, when you play yourself and the builder has no Characters tab (src/game/sim/playable.ts)
 const character = lab.on('characters') ? parsePlayable(new URLSearchParams(location.search).get(CHARACTER_PARAM)) : null;
 const playingAs = character ?? Playable.YOU;
 // what you wear decides how you move (docs/plans/powers.md): a character starts in their kit at the top tier, Conny the
-// rocket and lillebror the sneakers, and ?lab=powers puts any items on the box person with ?wear=raketen:3,dojorna:1
-// (that build without it). Their labs load by what's worn
+// rocket and lillebror the sneakers, and with ?lab=characters ?wear=raketen:3,dojorna:1 puts any items on the box person
+// instead (that build for an empty one). Their labs load by what's worn
 const worn = nothingWorn();
-if (lab.on('powers')) { const parsed = parseWear(new URLSearchParams(location.search).get('wear') || `${Item.RAKETEN}:${MAX_TIER},${Item.DOJORNA}:1`); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
+const hasWearParam = lab.on('characters') && new URLSearchParams(location.search).has(WEAR_PARAM);
+if (hasWearParam) { const parsed = parseWear(new URLSearchParams(location.search).get(WEAR_PARAM) || DEFAULT_WEAR); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
 else { const kit = PLAYABLES[playingAs].kit; if (kit) worn[kit] = MAX_TIER; }
 const hasPower = (move: Move) => hasMove(worn, move);
 // each worn item's foot moves once its code has loaded, and all of them as one, in their slots' order (sim/items.ts)
@@ -438,8 +480,8 @@ let powerMoves: FootMoves | null = null;
 const joinPowers = () => { powerMoves = combineMoves(wornMoves); };
 // what an item's moves see: one that yields waits while another item holds the body, as the sneakers on a wall do
 const canPower = (move: Move) => canUse(worn, move, !!powerMoves?.holdsBody?.());
-// whose body you have: Conny's or lillebror's when you play them, the box person with ?lab=powers, whatever is worn
-const connyBody = playingAs === Playable.CONNY && !lab.on('powers'), lillebrorBody = playingAs === Playable.LILLEBROR && !lab.on('powers');
+// whose body you have: Conny's or lillebror's when you play them, the box person with ?wear=, whatever is worn
+const connyBody = playingAs === Playable.CONNY && !hasWearParam, lillebrorBody = playingAs === Playable.LILLEBROR && !hasWearParam;
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
@@ -500,11 +542,20 @@ setUpRenderer(renderer, drawPixelRatio);
 const { scene, camera, hemi, sun, skyDome } = buildStage(coarse, location.search);
 const maxAnisotropy = gpu.maxAnisotropy;
 
-// the Rapier car's drive, in the shared world, once its code and the world have loaded (?lab=rapier-drive)
+// the Rapier car's drive, in the shared world, once that world has loaded
 let rapierDrive: RapierDrive | null = null;
+let treeTrunks: TreeTrunks | null = null;   // the trees' trunks, once made below: the Rapier car's body meets them through its drive, not collide
 // the Rapier car's drive while the shared world runs: once that world has stopped after an error, the drive goes and
 // the car is back on drive(), rather than reading a body that never moves again
 const liveRapierDrive = () => (rapierDrive && !rapierLab?.world ? (rapierDrive = null) : rapierDrive);
+// runs a Rapier call the shared world's own guard doesn't cover (runRapierWorld): an error thrown in a step update would end
+// every frame, so the first one drops the drive, its body leaves the world, and the car is back on drive() and the game's
+// own walls; false, for the guard's caller. The calls made every step catch inline with it rather than go through
+// rapierSafely, which would make a closure each step
+const dropRapierDrive = (err: unknown) => { const d = rapierDrive; rapierDrive = null; console.warn('Rapier driving failed, and has stopped', err); try { d?.drop(); } catch (e) { console.warn('Rapier driving could not take its body out', e); } };
+const rapierSafely = (f: () => void) => { try { f(); return true; } catch (err) { dropRapierDrive(err); return false; } };   // a one-off call; true when it ran
+const stepRapierDrive = (d: RapierDrive, c: Car, thr: number, steer: number, brake: boolean, dt: number) => { try { d.step(c, thr, steer, brake, dt); return true; } catch (err) { dropRapierDrive(err); return false; } };
+const holdRapierInPlace = (d: RapierDrive, c: Car) => { try { d.holdInPlace(c); } catch (err) { dropRapierDrive(err); } };
 const towPull = { ax: 0, az: 0 }; // Entrahaken's tow pulling the car you drive (m/s²; ?character=kaparen, #1494), set by the weapons, applied in each step
 if (lab.on('hello')) console.info('Lab: hello is on.'); // the smallest gate, for trying the flags
 
@@ -588,13 +639,18 @@ let streetIndex: StreetscapeIndex | null = null;   // the streetscape's walkable
 let floorAt: (x: number, z: number) => number | null = () => null;   // Skroten's workshop floor, set once its yard is laid out further down
 const bareGroundAt = (x: number, z: number) => { const g = roads.groundAt(x, z), s = streetIndex && streetIndex.surfaceAt(x, z), k = raceTrack.surfaceAt(x, z); let top = s !== null && s > g ? s : g; if (k !== null && k > top) top = k; return top; };   // without the floors below
 const groundAt = (x: number, z: number) => { const f = floorAt(x, z); return f !== null ? f : bareGroundAt(x, z); };
+// someone or a car just moved from (x0, z0), `above` m over the ground there, kept off a jetty too high to step onto: wading beside it, its side stops them (src/world/decks.ts)
+const offJetties = (o: { x: number; z: number }, x0: number, z0: number, above = 0) => jetties.onDeck(o.x, o.z) && jetties.keepOff(o, x0, z0, groundAt(x0, z0) + above);
+const offDeck = (o: { x: number; z: number }, x0: number, z0: number, above = 0) => { const off = offJetties(o, x0, z0, above); return tower.near(o.x, o.z) && tower.keepOff(o, x0, z0, groundAt(x0, z0) + above) || off; };   // cars and people out of the diving tower's frame too (#2603); the loop keeps you out of it itself, before your floor
 const roadRibbons = addRoadRibbons(scene, roads, heightfield, maxAnisotropy, bridges);
 
 await step(LoadPartId.WATER);
 // ---------- water: wet where the cut ground is under a lake's or river's level; surfaces, reeds and stones ----------
-const water = new Water(D, roads, { bodies: waterBodies, ground: heightfield, decks: bridges }), inWater = water.inWater.bind(water);
+const water = new Water(D, roads, { bodies: waterBodies, ground: heightfield, decks: { onDeck: onDecks } }), inWater = water.inWater.bind(water);
+const waterUnderJetties = new Water(D, roads, { bodies: waterBodies, ground: heightfield, decks: bridges });   // the lake under the jetties' planks, for Rapier's car, which meets the planks as boxes
 const waterLevelAt = (x: number, z: number) => inWater(x, z) ? water.bodies.levelAt(x, z) : -Infinity;   // where the eyes keep above the water while you wade (first person, the weapons' aim)
 const waterT1 = performance.now(), waterLook = addWater(scene, waterBodies, shore, heightfield, { sunDir: SUN_DIR, horizon: (scene.fog as THREE.FogExp2).color, coarse }), waterMeshMs = performance.now() - waterT1;
+scene.add(...deckMeshes(SLATTSJON_JETTIES, jetties, hAt));   // the jetties' planks, floats and poles (#2602)
 
 await step(LoadPartId.BUILDINGS);
 // ---------- buildings (painted in Swedish house colours) + collision grid ----------
@@ -605,14 +661,19 @@ const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.s
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 for (const s of petrolStations) for (const { p } of s.solids) buildings.addSolid(p);   // the pumps' islands and the price signs
 const landmarkStepAt = landmarkSteps(heightfield, bareGroundAt);   // a step only where it stands above the path or road beside the door
-floorAt = (x, z) => yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z);   // everyone stands on the even floor of Skroten's workshop, and on the steps at the church's doors
+floorAt = (x, z) => trainingFloorAt(x, z) ?? yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z) ?? jetties.deckAt(x, z) ?? rockTopAt(x, z, hAt);   // everyone stands on the even floor of Skroten's workshop, on the steps at the church's doors, on the jetties, and on the training room's floor out past the village (sim/arena-stages.ts)
 // the roofs you can stand on (#1526), drawn as the building meshes are; heights above the ground where you stand, as the player's are
-const roofs = new Roofs(D, heightfield, buildings), roofsOnFoot = { aboveGround: (x: number, z: number) => { const t = roofs.topAt(x, z); return t === -Infinity ? t : t - groundAt(x, z); },   // no roof: no ground lookup
+// Slättsjön's diving tower (#2603): its two platforms are floors you stand on as on a roof; its ladder and the jetty's bathing ladders are climbed (loop.ts)
+const tower = new DivingTower((x, z) => waterBodies.levelAt(x, z), groundAt);
+const towerMesh = divingTowerMesh(tower.level), fadeTower = towerFade(towerMesh, tower.hides.bind(tower));   // see-through while it stands between the camera and you (#2775)
+scene.add(towerMesh);
+const roofs = new Roofs(D, heightfield, buildings), roofsOnFoot = { aboveGround: (x: number, z: number) => { const t = Math.max(roofs.topAt(x, z), tower.topAt(x, z)); return t === -Infinity ? t : t - groundAt(x, z); },   // no roof: no ground lookup
   edgeNear: (x: number, z: number, reach: number, out: RoofEdge) => { const e = roofs.edgeNear(x, z, reach, out); if (e) e.y -= groundAt(x, z); return e; } };
 const landmarkByBuilding = landmarksByBuilding(D.b);   // the hand-built ones (src/world/landmarks.ts): several masses each, so roofs of their own
 for (const [i, l] of landmarkByBuilding) roofs.setHeight(i, landmarkRoofAt(l, heightfield));
 const graves = layoutGraves();   // the churchyard (src/world/churchyard.ts)
-for (const p of [...landmarkSolids(), ...churchyardSolids(graves)]) buildings.addSolid(p);   // the timber stacks, the café tables, the churchyard's wall and stones
+const standingSolids = [...landmarkSolids(), ...churchyardSolids(graves)];   // the timber stacks, the café tables, the churchyard's wall and stones: the Rapier car's world gets them too, at startRapier
+for (const { p } of standingSolids) buildings.addSolid(p);
 const litWindows = new LitWindows(), windowSpill = new WindowSpill(document);
 // the glazed fronts of the buildings the POIs say are shops (#1342), from the data only; their houses get no door of their own. By
 // building index, which a builder edit keeps: buildingsChanged refills the map and redraws the fronts where the houses now stand
@@ -664,7 +725,7 @@ await step(LoadPartId.VILLAGE);
 // ---------- cars ----------
 // the rules (driving, traffic, the parked cars) are in src/game/cars.ts; the meshes in src/game/render/car-meshes.ts
 // the getters are read when they are used, so they can name things declared further down
-const bodyMotion: BodyMotion = new BodyMotion(c => carMeshes.rideY(c as RenderedCar), c => calmMotion.matches && cockpit.inside && (c as RenderedCar) === game.pcar, c => liveRapierDrive()?.drives(c as RenderedCar) ?? false); // carMeshes, calmMotion and cockpit are made below, before the first frame asks; the Rapier car sways with its body
+const bodyMotion: BodyMotion = new BodyMotion(c => carMeshes.rideY(c as RenderedCar), c => calmMotion.matches && cockpit.inside && (c as RenderedCar) === game.pcar, c => liveRapierDrive()?.drives(c as RenderedCar) ?? false, (x, z) => surfaceUnder(x, z)); // carMeshes, calmMotion and cockpit are made below, before the first frame asks; the Rapier car sways with its body
 // car lights (#304, src/game/car-lamps.ts): brake, reversing and dipped lights by day, hazards on a wreck, and full lights and a glow in the dark
 // ?lights=on|off forces the dark or the day for the cars' lamps and the lit windows, never the street lamps, which the rules read; dark is lightLevel's, set once a frame in updateLights; the procedural lamps and the glow are updated in updateBodies, once traffic has moved, so the glow doesn't trail a frame behind
 const lightsMode = lightsModeOf(dayQs.get('lights'));
@@ -679,13 +740,13 @@ const vehicleVisuals = new VehicleVisuals(coarse, (c, body) => {
 }, c => lampsOf(c as RenderedCar), () => calmMotion.matches);
 vehicleVisuals.countModels(loader.counter(LoadPartId.CAR_MODELS, CAR_MODELS_PART, CAR_MODELS_FAILED), loadingSimulation.models.delayMs || loadingSimulation.models.fails ? () => simulated(loadingSimulation.models) : undefined);   // each model the first time its kind of car comes near
 // the motocross bike's rider, flight and lean (#299, src/game/render/bike-rider.ts); its getters name things declared further down
-const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar?.T.twoWheel ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run });
+const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game.inCar && game.pcar && isRidden(game.pcar.T) ? meshed(game.pcar) : null), groundY: (c, at) => carMeshes.groundY(meshed(c), at), place: (c, at) => placeCar(meshed(c), 0, at), springs: c => bodyMotion.state(meshed(c)), bars: c => vehicleVisuals.steeringOf(meshed(c)), hidden: () => cockpit.inside, spaceHeld: () => !!input.keys.brake, wheelieHeld: () => !!input.keys.run, thrown: () => rider.down });
 const carMeshes: CarMeshes = new CarMeshes({ scene, groundAt, normalAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
-// the Rapier car (?lab=rapier-drive): its chassis is a dynamic body in the shared world (rapier-drive.ts), and its model
+// the Rapier car: its chassis is a dynamic body in the shared world (rapier-drive.ts), and its model
 // is placed with the body's own pose, live, while the logical Car lags a step. The model's forward is the body's backward
-// (the body's +z is the car's forward, the model's −z): turned half a turn about y. Until its code has loaded and the
-// shared world is ready, the car runs on drive() as before
+// (the body's +z is the car's forward, the model's −z): turned half a turn about y. Until the shared world is ready, the
+// car runs on drive() as before
 const _flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 const _q = new THREE.Quaternion();
 const _viewSize = new THREE.Vector2();   // the view's CSS size, as the loop last set it on resize: read from the renderer, not the canvas, so a frame forces no layout
@@ -716,12 +777,12 @@ function rammedPolice(c: Car) { if (c === game.pcar && game.ramCool <= 0) { game
 function removeCar(c: Car) { if (c === liftedCar) liftedCar = null; liveRapierDrive()?.remove(c); carMeshes.detach(meshed(c)); fleet.remove(c); }
 let boundaryIndex: BoundaryIndex | null = null;   // the hedges, fences and walls cars drive into, once the plots are laid out further down (#401)
 // c hit o, or a wall, at `impact` m/s, touching at `at`: the damage, and what you hear and feel; the glass is heard breaking when the hit cracks it
-function crashCar(c: Car, o: Car | null, impact: number, at: { x: number; z: number }) { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); }
-const fleet: Fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), rnd, paceRnd: makeRnd(4117), pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: crashCar,
+function crashCar(c: Car, o: Car | null, impact: number, at: { x: number; z: number }) { const cracks = crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0); crashes.crash(c, o, impact); impactSound.crash(c, o, impact, at, crackLevel(c.dmg) + (o ? crackLevel(o.dmg) : 0) > cracks); const mine = !game.inCar ? null : c === game.pcar ? c : o === game.pcar ? o : null; if (mine && !health.god && throwsRider(mine, impact)) throwOffBike(mine, impact); }   // a hard crash on the motocross throws you over the bars (thrown-rider.ts), whether you hit or a car hit you (the police's drive crashes them into you); in god mode you stay on, as on foot
+const fleet: Fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrack: (x, z) => raceTrack.onTrack(x, z), groundAt, canLaunch: (x, z) => raceTrack.launchAt(x, z), offDeck, rnd, paceRnd: makeRnd(4117), pick, addCar: (t, x, z, h, m, model, colour) => addCar(t, x, z, h, m, model as VehicleId | null | undefined, colour), placeCar: c => loop.placeAfterSteps(c), crash: crashCar,
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => rammedPolice(c),
-  get player() { return player; }, get inCar() { return game.inCar; } });
+  get player() { return player; }, get riding() { return !!game.ride; } });
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
@@ -739,7 +800,7 @@ registerCharacterTunables(tunables, { conny: worn[Item.RAKETEN] >= 1, lillebror:
 registerPhysicsTunables(tunables);   // physics.*: gravity and the street furniture's join and respawn distances (#54)
 registerArenaTunables(tunables);   // arena.*: the Halmgubbar's health
 registerPotatoTunables(tunables);   // potato.*: het potatis's rules, which a mode can change (src/game/hot-potato.ts)
-if (lab.on('rapier-drive')) registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
+registerRapierDriveTunables(tunables);   // physics.drive.*: the Rapier car's numbers (#787)
 registerEngineTunables(tunables);    // engine.*: how hard the engine's sound works at a pull and a cruise (sim/sounds/revs.ts)
 // feel.*: the weapons' kick, puff and punch when you fire (src/game/sim/gun-feel.ts), and the minigun's spin-up: before
 // ?tune= is applied just below, once, which would refuse keys registered after it as unknown
@@ -755,7 +816,10 @@ function carName(c: Car) { return vehicleVisuals.definition(meshed(c))?.name || 
 (function () { const o = { x: START_STALL.x, z: START_STALL.z }; collide(o, 2.6); displayCar = addCar(selectedVehicle?.archetype || 'volvo', o.x, o.z, START_STALL.h, CarMode.PARKED, selectedVehicle?.id ?? 'volvo240'); })();
 fleet.parkCars();   // parked cars along streets and driveways
 for (let i = 0; i < 18; i++) spawnTraffic(null);
-(function () { const clear = (o: { x: number; z: number }) => cars.every(c => Math.hypot(c.x - o.x, c.z - o.z) >= BIKE_CLEAR_M); let o = { x: HOME.x - 3, z: HOME.z + 4 }; for (let r = 0; r < 40 && !clear(o); r++) { const a = r * 2.4, d = 4 + r; o = { x: HOME.x - 3 + Math.cos(a) * d, z: HOME.z + 4 + Math.sin(a) * d }; collide(o, 1.5); } collide(o, 1.5); addCar('crosser', o.x, o.z, 0.6, CarMode.PARKED, 'husqvarna-250cr', specFor('crosser').cols[0]); })(); // a motocross bike to take, by Torget (#299), in the Husqvarna's model; parked after the others, and with no model or colour roll, so the village's cars fall as they did without it; it takes the first spot spiralling out from there that is BIKE_CLEAR_M from every car
+// the first spot spiralling out from (x, z) that is BIKE_CLEAR_M from every car
+function clearSpot(x: number, z: number) { const clear = (o: { x: number; z: number }) => cars.every(c => Math.hypot(c.x - o.x, c.z - o.z) >= BIKE_CLEAR_M); let o = { x, z }; for (let r = 0; r < 40 && !clear(o); r++) { const a = r * 2.4, d = 4 + r; o = { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d }; collide(o, 1.5); } collide(o, 1.5); return o; }
+(function () { const o = clearSpot(HOME.x - 3, HOME.z + 4); addCar('crosser', o.x, o.z, 0.6, CarMode.PARKED, 'husqvarna-250cr', specFor('crosser').cols[0]); })(); // a motocross bike to take, by Torget (#299), in the Husqvarna's model; parked after the others, and with no model or colour roll, so the village's cars fall as they did without it
+(function () { const o = clearSpot(HOME.x + 6, HOME.z + 5); addCar('flakmoped', o.x, o.z, 2.3, CarMode.PARKED, 'mcb-1189', specFor('flakmoped').cols[0]); })(); // the cargo moped to take, by Torget, after the bike for the same reasons
 // Skroten's cars for sale (src/game/skroten.ts): real cars on its lot, in the paint the yard gave them; only the tractor rolls, once, for its model
 for (const s of petrolStations.slice(0, 1)) { const { x, z, h } = pumpSpot(s); addCar('epa', x, z, h, CarMode.PARKED, 'duett-epa', '#8a1f1f'); }   // an EPA at a pump of the main station, by Jönköpingsvägen (#798), for you to take: its model and colour given, so it rolls nothing
 fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
@@ -765,13 +829,14 @@ fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 const dmgRnd = makeRnd(808);                   // own stream for the shake and the smoke puffs, which roll every frame
 // ?lab=rc: the radio-controlled toys (#703), declared here as the camera, the loop, E and the prompt read it; made near the end
 let rc: RcLab | null = null;
+let toyLock: ((out: LockTarget) => boolean) | null = null;   // what an RC helicopter's homing missile would lock onto now, written to out (lab rc)
 // with ?lab=multiplayer too, each player in a room steers their own set, and sees the others' (src/game/net/toys.ts): the
 // others' are drawn by rcOthers, made with the lab's code below; the session reaches both through rcRoom
 let rcOthers: RemoteToys | null = null;
 let rcHitTick: ((ammo: AmmoId, at: { x: number; y: number; z: number }) => void) | null = null;   // flashes the plane's aim cross when one of its shots hits another player's plane at `at`, and sounds the hit there
 const rcRoom: ToyRoom = { local: () => rc?.toys ?? null, seat: n => { if (rc) rc.stand = n; }, show: (id, t, at) => rcOthers?.show(id, t, at), remove: id => rcOthers?.remove(id), struck: (ammo, gun, hits, seed, damages) => rc?.struck(ammo, gun, hits, seed, damages) ?? false, toast: line => toast(line, 4) };
 const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), ceilingAt: stationMeshes.ceilingAt, get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
-  groundAt, heightAt: hAt, rnd: dmgRnd, calmMotion, get sunIntensity() { return daylight.sunIntensity; },
+  groundAt, heightAt: (x, z) => trainingFloorAt(x, z) ?? hAt(x, z), rnd: dmgRnd, calmMotion, get sunIntensity() { return daylight.sunIntensity; },
   get showroom() { return inGarage(); }, get showroomPitch() { return garage.pitchGoal; }, get showroomCar() { return showroom.size; }, get posing() { return lookBuilder.isOpen; } });   // the camera circles the car while the garage is open, fitted to its size
 const shake = cameraRig.shake;
 // the ISO 800 grain (src/game/presentation/) runs faster while the camera moves; it compares with the camera last frame
@@ -779,13 +844,14 @@ const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
 // the driver's view (#473): V in a car, or zooming in past the closest camera, puts the camera in the driver's seat, after the rig has placed it
 const cockpit = new Cockpit({ camera, game, view, profiles: { ...PROFILES, traktor: TRACTOR_CAB }, renderer, clipGroup: gpu.clipGroup, doc: document, get hour() { return hourOf(dayClock); }, repaint: c => vehicleVisuals.paint(c, c.color), modelCab: c => { const d = vehicleVisuals.definition(c); return d && 'cab' in d ? d.cab : undefined; } });
 // getting into a car and out of it, drawn: the driver's door swings and your body climbs through it (#548); not the bike, which has its own, nor the tractor's high cab
-const carEntry = new CarEntry({ person: () => player.mesh, driven: () => (game.inCar && game.pcar && !game.pcar.T.twoWheel && game.pcar.type !== 'traktor' ? meshed(game.pcar) : null), steppedOutOf: () => (game.lastCar ? meshed(game.lastCar) : null), body: c => cockpit.bodyOf(c), cabin: (c, body) => cockpit.cabinOf(c, body), widthM: c => (vehicleVisuals.visibleModel(c) ? vehicleVisuals.definition(c)?.width : undefined) ?? c.T.widthM, fitKey: (c, body) => (body === c.body ? 'box:' + c.type : (vehicleVisuals.definition(c)?.id ?? c.type)), outline: c => vehicleVisuals.doorOf(c), near: () => { const c = game.inCar ? null : nearestCar(); return c ? meshed(c) : null; }, driverView: () => cockpit.inside || cockpit.viewOn, calm: () => calmMotion.matches });
+const carEntry = new CarEntry({ person: () => player.mesh, driven: () => (game.inCar && game.pcar && !isRidden(game.pcar.T) && game.pcar.type !== 'traktor' ? meshed(game.pcar) : null), steppedOutOf: () => (game.lastCar ? meshed(game.lastCar) : null), body: c => cockpit.bodyOf(c), cabin: (c, body) => cockpit.cabinOf(c, body), widthM: c => (vehicleVisuals.visibleModel(c) ? vehicleVisuals.definition(c)?.width : undefined) ?? c.T.widthM, fitKey: (c, body) => (body === c.body ? 'box:' + c.type : (vehicleVisuals.definition(c)?.id ?? c.type)), outline: c => vehicleVisuals.doorOf(c), near: () => { const c = game.ride ? null : nearestCar(); return c ? meshed(c) : null; }, driverView: () => cockpit.inside || cockpit.viewOn, calm: () => calmMotion.matches });
 // sunlight streaks and the sun disc (#212, src/game/render/sun-streaks.ts): the day cycle's direct light times the clouds' shade; ?sunrays=off leaves them out
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); return; } // the editor camera is the builder's (build-mode.ts), not the player's
   cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped && !gunBench.bench.isOpen, gunInHand, pickadoll.gunKickRad, pickadoll.aimShare);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
   gunBench.update(camera);   // the range's gun bench: while it's open, the camera close on the gun in its vise, after the rest
+  fadeTower(camera.position, game.ride || firstPerson.on ? null : player.mesh.position, dt);   // once the camera is where it ends up
   houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
   gardens.draw?.update(camera.position.x, camera.position.z);   // the ones near you
   vegetation.draw.update(camera.position.x, camera.position.z);   // each chunk of town trees and bank greenery at its level of detail
@@ -799,13 +865,14 @@ const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURB
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   // the Raggarpoäng of the car you drive, 0 on foot: people and police notice a loud car (sim/raggar.ts)
+const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.asked ? 'They say: ' : 'Someone says: ', lang: 'sv' }) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said, who says it and in a Swedish voice
 // the getters are read when the pedestrians use them, so they can name things declared further down
-const crowd = new Crowd({ roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
-  get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater,   // people hurry home after dark, and don't stand about in it
+const crowd = new Crowd({ speech, roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
+  get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater, offDeck, waterDepthAt: (x, z) => Math.max(0, waterLevelAt(x, z) - groundAt(x, z)),   // people hurry home after dark, and don't stand about in it
   get player() { return player; }, get riding() { return !!game.ride; }, get raggar() { return youRaggar(); }, get hit() { return knockOver; },
-  get outOfReach() { return !!places.inside || game.titleCardT > 0; }, get emptied(): boolean { return arena.on; }, toast, sayLater: line => loop.sayLater(line),
+  get outOfReach() { return !game.started || !!places.inside || game.titleCardT > 0; }, get emptied(): boolean { return arena.on; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });
-const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll.stepStumbles(dt); if (game.ride) melee?.stop(); else melee?.step(dt); };   // the weapons' stumbles move on the crowd's steps (declared at the end)
+const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll.stepStumbles(dt); if (game.ride) melee.stop(); else melee.step(dt); };   // the weapons' stumbles move on the crowd's steps (declared at the end)
 const crowdInstances = new InstancedCrowd({ scene, plan: BOX_PERSON, max: NPC_MAX, material: paintMat, boxGeo, blob: blobParts });   // the crowd as instances (#859), which the ink pass outlines
 const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, instanced: crowdInstances }); // drawn once a frame, between the crowd's steps
 
@@ -814,10 +881,12 @@ const npcMeshes = new PedestrianMeshes({ scene, groundAt, personParts, crowd, in
 const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get pcar() { return game.inCar ? game.pcar : null; },
   // with witnesses (lab), only someone who saw or heard it calls, and every knock-down is a deed: Deeds makes a run of them one crime, so an unseen one doesn't hide the next
   knockedDown: () => {
-    if (witnessLab) { witnessLab.deed(DeedKind.KNOCK_DOWN); return false; }
+    if (donuts?.onLot) return false;   // lab donuts: nobody calls the police over a donut that went wide
+    const seers = witnessesSee();
+    if (seers) { if (!seers.deed(DeedKind.KNOCK_DOWN) && !hud.toasting) toast(NOBODY_NOTICED); return false; }   // said once, not again for each person a car goes through
     wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
     return true;
-  } });
+  }, downedByYou: n => drops.downedByYou(n) });   // what someone you knock out drops (src/game/drops.ts), declared further down
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };
 const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });
@@ -858,18 +927,22 @@ function stowTool() { const was = stowForCar(items, game.inventory); if (was) in
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); pickadoll.ownedChanged(); inventoryScreen.refresh(); }   // a weapon given: the wheel and the weapon HUD follow
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
-const kaparen = lab.on('characters') && playingAs === Playable.KAPAREN ? kaparenParts(true) : null;   // ?character=kaparen plays as Kaparen (#1484); ?lab=powers puts items on his
-const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null as Emoting['emote'], mesh: connyBody ? connyParts(true) : lillebrorBody ? lillebrorParts(true) : kaparen ?? playerPerson() };   // y: metres above the ground; floor: how high what you stand on is (#451)
+const kaparen = lab.on('characters') && playingAs === Playable.KAPAREN ? kaparenParts(true) : null;   // ?character=kaparen plays as Kaparen (#1484); ?wear= puts items on his
+const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, swimming: false, emote: null as Emoting['emote'], mesh: connyBody ? connyParts(true) : lillebrorBody ? lillebrorParts(true) : kaparen ?? playerPerson() };   // y: metres above the ground; floor: how high what you stand on is (#451)
 // what you wear, drawn on you: the rocket, the sneakers, the bracelet (docs/plans/powers.md). Made here, before the first
 // frame, as the toon style inks a mesh the first time it draws it; imported statically for the same reason
 const wornItems = Object.values(worn).some(tier => tier > 0) ? new WornItems(player.mesh, worn, true) : null;
 collide(player, 0.6); scene.add(player.mesh);
 const knockdown = newKnockdown();   // you knocked flat on foot (src/game/sim/knockdown.ts): knockPlayer floors you, the loop keeps you down
-const playerPose = new PlayerPose(player.mesh);   // walking, jumping and emotes (src/game/render/player-pose.ts)
+const rider = new ThrownRider({ groundAt, collide }, makeRnd(1447));   // you thrown off the bike as a ragdoll (src/game/thrown-rider.ts): the loop steps and draws it
+// off the bike where it crashed, on foot as far as the rest of the game knows, while the ragdoll flies; the bike stays yours to get back on
+function throwOffBike(c: Car, impact: number) { rider.throwOff(c, impact, player.mesh.scale.y); actions.leaveCar(); game.lastCar = c; standAt(player, c.x, c.z); player.emote = null; }
+const playerPose = new PlayerPose(player.mesh, calmMotion);   // walking, jumping, swimming and emotes (src/game/render/player-pose.ts)
 // why you can't start an emote now (src/game/emotes.ts), or null: the states the loop stops one in, and wading, where sit would sink your head
 function whyCantEmote(): EmoteRefusal | null { return game.ride ? { code: EMOTE_REFUSAL.IN_CAR, text: 'Get out of the car first.' } : places.inside ? { code: EMOTE_REFUSAL.INDOORS, text: 'Come out of the house first.' } : player.floor === 0 && inWater(player.x, player.z) ? { code: EMOTE_REFUSAL.IN_WATER, text: 'Not in the water.' } : game.titleCardT > 0 || player.y > player.floor ? { code: EMOTE_REFUSAL.NOT_NOW, text: 'Not now.' } : null; }   // in the air; standing on a car is fine, in the lake too (#451)
 const jumpOk = () => !game.ride && !places.inside && game.titleCardT <= 0 && !panels.screenOpen;   // queue only where a jump can start, so a press inside a safehouse, under Gripen! or behind a screen (a workshop's) can't fire as it ends
 const health = newHealth();
+const stamina = newStamina();   // how long you can still swim in deep water (#92): the loop runs it down, Actions.drowned fills it
 const wallet = newWallet();
 // ---------- noises: what NPCs hear, muffled by the houses between (src/game/sim/senses.ts) ----------
 const noises = new Noises((ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max));
@@ -877,7 +950,9 @@ const youHeard: YouHeard = { x: 0, z: 0, onFoot: false, speed: 0, honking: false
 const seeThrough = (prop: number) => !!rapierLab?.seeThrough(prop);   // a picket or chain-link fence panel, which sight passes through
 const sightLine = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough);   // the line of sight to you: the car you drive is what is seen, not cover, and a picket or chain-link fence is seen through; ?debug=senses logs each ray
 const youAsSeen = (out: SightTarget) => { const o = game.ride ?? player; out.x = o.x; out.z = o.z; out.baseY = groundAt(o.x, o.z) + youLift(); out.pose = game.inCar ? SightPose.IN_CAR : SightPose.STANDING; return out; };   // you, as those who look at you see you
+let witnessRings: WitnessHud | null = null;   // its caller rings and lines, loaded with it
 let witnessLab: WitnessLab | null = null;   // ?lab=witnesses once its code has loaded (further down): who sees and hears a crime, and calls
+const witnessesSee = () => (rapierLab?.world ? witnessLab : null);   // the witnesses, once the physics world they see through has loaded: before it, or if it failed, a crime costs what it did without them
 const policeClearLine = lab.on('heist') || lab.on('witnesses') ? sightLine : undefined;   // the police see you, for the chase and the heist's patrols; with witnesses, so a call can send them where the deed was rather than to you
 const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how high above the ground you are, for those who look at you: a roof, a jump
 // the police radio (src/game/sim/police-radio.ts): a line in local Swedish with the chase's messages, naming the street
@@ -885,7 +960,7 @@ const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how 
 const policeRadio = new PoliceRadio();
 function radioSays(e: RadioEvent) { const T = game.pcar ?? player, n = roads.nearestRoad(T.x, T.z), said = policeRadio.line(e, n.ri >= 0 && n.d < RoadNetwork.ON_ROAD_M ? R[n.ri].n || null : null); if (said) sounds.play(SOUND.RADIO_SQUELCH); return said; }   // the radio keys as its line shows (#1924)
 const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, radio: radioSays,
-  spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
+  isClear: (x, z) => fleet.isClear(x, z), spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),
   get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return youRaggar(); },
   // lab heist (#1722): the police see you only where you're lit, behind no wall, and drive to where they last saw you (#1124)
@@ -899,6 +974,7 @@ const onlookers = new Onlookers({ get started() { return game.started; }, get st
 // ---------- places: safehouses (lie low to lose your stars) and the trisslott kiosk ----------
 // the getter is read when a place uses it, so it follows the stars
 const places: Places = new Places({ footprints: bPolys, roads: R, police: wanted.police, lieLow: secs => wanted.lieLow(secs), toast, get stars() { return wanted.stars; } });
+const mapPlaces = onMaps(places.list, [BEACH_LABEL]);   // and Slättsjöbadet's name, on the minimap and the M map only (#2602)
 placeBuildings({ scene, places, heightAt: hAt, boxGeo, paintMat });
 const skrotenMeshes = new SkrotenMeshes({ scene, heightAt: hAt, owner: () => yardOwner.owner, now: () => loop.drawnS, layout: yard, coarse, carModel: d => vehicleVisuals.template(d), nightLevel: () => dark, calmMotion });
 const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicleVisuals.visibleModel(c) });   // Plåt-Pelle's price in the windscreens and rear windows on his lot
@@ -945,6 +1021,7 @@ function buildPlots() { if (plotsBuilt) return; plotsBuilt = true; try {
   const mailboxes = furniture.layout.placements.filter(p => p.kind === 'mailbox' || p.kind === 'mailbox-stand');
   const industrial = industrialFences({ data: D, roads, buildings, keepOut: yard.outlines, driveways: [...layout.flatMap(p => (p.driveway ? [p.driveway] : [])), ...petrolStations.map(wayIn), ...rangeDriveways(D.r), ...landmarkWaysIn()], inWater });   // the range's way in from Åkarevägen crosses the estate's edge
   plots.runs = [...layoutBoundaries(layout, ri => street.sides[ri].profile, { mailboxes, buildings: buildings.footprints, roads: roads.lines.map((l, ri) => ({ p: l.p, c: l.c, use: D.r[ri].s, widthM: D.r[ri].w })), fences: industrial }), ...industrial];
+  plots.runs.push(...FENCE_RUNS);   // the fence along Slättsjön's bathing place (#2602)
   plots.runs.push(...fieldBoundaries({ data: D, roads, buildings, plots: layout, runs: plots.runs, inWater, standing: [...furnitureExclusions(places.list), ...furniture.layout.placements.map(({ x, z, kind }) => ({ x, z, r: Math.max(FURNITURE[kind].widthM, FURNITURE[kind].depthM) / 2 }))] }));   // the stone walls and roundpole fences along the fields (#305)
   const fences = new PlotBoundaries(plots.runs, { groundAt, wallNearM: coarse ? WALL_NEAR_COARSE_M : WALL_NEAR_M }); scene.add(...fences.meshes); plots.draw = fences;
   plots.drives = new DrivewaySurfaces(layout, { groundAt, surfaceOf: p => drivewaySurface(p, street.sides[p.ri].profile),
@@ -983,7 +1060,7 @@ requestAnimationFrame(() => setTimeout(buildGardens));
 const VEG_DEBUG_TINT = { [VegetationContext.TOWN_GREEN]: col(0xe0a020), [VegetationContext.RIVERSIDE]: col(0x2080e0), [VegetationContext.OPEN_GRASS]: col(0xd040c0) };
 const vegetation = (function () {
   const t0 = performance.now(), params = new URLSearchParams(location.search);
-  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined, track: raceTrack });
+  const layout = placeVegetation({ data: D, roads, buildings, heightfield, water, trees: allTreeSpots, furniture: furniture.layout.placements, street: streetIndex ?? undefined, track: raceTrack, planted: PLANTED, clear: keptClear });
   const asked = params.get('veg'), quality = Object.values(VegetationQuality).find(q => q === asked) ?? (coarse ? VegetationQuality.LOW : VegetationQuality.HIGH);
   const lod = detailLevelNamed(params.get('lod'));
   const debug = showsDebugView(DEBUG_PARAM, DebugView.VEGETATION);
@@ -1062,7 +1139,7 @@ const carDamage = new CarDamageFx({ scene, groundAt, profiles: PROFILES, tractor
 
 // ---------- låt det regna: L throws money in the air (src/game/cash-rain.ts) as banknotes that flutter down (src/game/render/banknotes.ts) ----------
 const cashRnd = makeRnd(1000);                               // own stream for the banknotes and the confetti, so they don't shift the world's rolls
-const banknotes = new Banknotes({ scene, doc: document, groundAt, rnd: cashRnd, calmMotion });
+const banknotes = new Banknotes({ scene, camera, glint: () => daylight.glint, doc: document, groundAt, rnd: cashRnd, calmMotion });
 const cashRain = new CashRain({ game, player, wallet, toast, pickLine, dropNotes: around => banknotes.drop(around), stare: (around, m, secs) => crowd.stare(around, m, secs),
   sayLater: line => loop.sayLater(line), get lyingLow() { return !!places.inside; }, get menuOpen() { return !kmenu.hidden; }, get calmMotion() { return calmMotion.matches; } });
 
@@ -1098,6 +1175,7 @@ pets.registerCommands(commands);
 registerDogFriendsCommand(commands, colony);   // dog-friends [on|off]: your cat and Bulten (yard-dog.ts)
 wanted.registerCommands(commands);
 registerHealthCommands(commands, health, drawHealth);
+registerStaminaCommands(commands, stamina);
 registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
 // first person on foot (#923, src/game/render/first-person.ts): zooming in past the closest camera looks from your own eyes; first-person [on|off] in the console
 const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen || !!colony.wand; }, get steeringToy() { return !!rc?.steering || !!rc?.building; }, waterLevelAt });   // and while you play with your cat, the camera steps back to show you, the wand and the cat
@@ -1138,6 +1216,12 @@ let shownHouses = applyBuildingEdits(unedited.b, appliedEdits);   // the houses 
 // added later gets its own, kept here for when it moves or is discarded
 const footprintByKey = new Map(shownHouses.keys.map((k, i) => [k, i]));
 const samePoints = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+// Rapier's walls, which the player's car drives into, are one mesh of every house: buildingsChanged marks it stale, and
+// the next step builds it again from the houses as shown, when the world runs again after build mode, or once Rapier has
+// loaded if the edits came first. Skroten's passable halls, by key, stay passable until they move, as in `buildings`
+const passableKeys = new Set(yard.passable.map(i => shownHouses.keys[i]));
+let rapierWallsStale = false;
+const rapierPassable = () => shownHouses.keys.flatMap((k, i) => (passableKeys.has(k) ? [i] : []));
 function buildingsChanged(pending: readonly BuildingEdit[]) {
   const was = new Map(shownHouses.keys.map((k, i) => [k, shownHouses.buildings[i]]));
   shownHouses = applyBuildingEdits(unedited.b, [...appliedEdits, ...pending]);
@@ -1148,9 +1232,10 @@ function buildingsChanged(pending: readonly BuildingEdit[]) {
   if (changed.some(i => signedBuildings.has(i))) { signMeshes?.dispose(); signMeshes = addSigns(scene, signsOn({ ...D, b: shownHouses.buildings }), maxAnisotropy); }
   shownHouses.keys.forEach((k, i) => { const b = shownHouses.buildings[i], old = was.get(k), moved = !old || !samePoints(old.p, b.p); let at = footprintByKey.get(k); was.delete(k);
     if (!moved && old!.h === b.h) return;   // a house left where it was keeps its footprint, so Skroten's passable halls stay passable
+    rapierWallsStale = true; if (moved) passableKeys.delete(k);
     if (at === undefined) footprintByKey.set(k, at = buildings.addFootprint(b.p)); else if (moved) buildings.replaceFootprint(at, b.p);
     roofs.setRoof(at, b); });   // the roof you stand on follows the house you see (#1526)
-  for (const k of was.keys()) buildings.stopColliding(footprintByKey.get(k)!);   // a discarded add: no house has its key now
+  for (const k of was.keys()) { buildings.stopColliding(footprintByKey.get(k)!); rapierWallsStale = true; }   // a discarded add: no house has its key now
 }
 // the build mode (#779): `build` opens it; the panel is in the game's page
 // the build mode is a screen (the world stops, the cursor is free, the console closes); its keys come through the panels to buildMode.takeKey
@@ -1206,18 +1291,32 @@ const RINGBANAN_BESIDE_M = 1.2;   // within reach of the plane, and farther from
 function ringbananSpot() { const p = rc?.plane, r0 = rings?.course.rings[0]; if (!p || !r0) return { ...HOME, name: 'Torget' };
   const dx = r0.x - p.x, dz = r0.z - p.z, h = Math.atan2(dx, -dz), side = Math.sin(p.h) * dx - Math.cos(p.h) * dz > 0 ? -1 : 1;   // the plane's nose is square to the row
   return { x: p.x + Math.sin(p.h) * side * RINGBANAN_BESIDE_M, z: p.z - Math.cos(p.h) * side * RINGBANAN_BESIDE_M, h, name: "the RC plane's stand, facing the ring course" }; }
+// lab donuts: the loan ends once you walk away from the car, so it isn't a free car
+function returnDonutLoan() { let i = 0; while (i < cars.length && !cars[i].lent) i++; const c = cars[i]; if (!c || !loanOver(!!game.ride, player.x - c.x, player.z - c.z)) return; if (game.lastCar === c) game.lastCar = null; colony.hopOffCar(meshed(c)); removeCar(c); toast('”Tack för lånet. Den tar ja tebax.”', 3); }
+// the car you last got out of, else a raggarbil from the `car` command, set on the car park's start
+function bringDonutCar() { let c = game.lastCar && cars.find(o => o === game.lastCar && !wrecked(o) && topSpeedOf(o) * o.T.off > DRIVING.DRIFT_MIN_V);   // a stock EPA can't drift out there
+  if (!c) { if (commands.execute('car impala1970', 'input').ok) c = cars.at(-1); if (c) c.lent = true; }
+  if (!c) return;
+  Object.assign(c, DONUT_START); c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); }
 // where you stand (or the car you drive does) and where the camera looks: ?at= for lab on, and for the coordinates line further down
 function spotNow(): Viewpoint { const o = game.ride ?? player; return { x: o.x, z: o.z, yaw: view.camYaw, pitch: view.camPitch }; }
 // go <place>: you, or the car you drive, straight there, out of any safehouse first, and off a bass box you man (lab crews), whose seat would put you back on it
-places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (crews?.onBox) crews.climbDown(); const c = game.inCar ? game.pcar : null;
+places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (crews?.onBox) crews.climbDown(); rider.cancel(); const c = game.inCar ? game.pcar : null;
   if (c) { if (car) ({ x, z, h } = car); c.x = x; c.z = z; if (h !== undefined) c.h = h; c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); } else { standAt(player, x, z); player.speed = 0; if (h !== undefined) player.h = view.camYaw = h; } return 'You are at ' + name + '.'; },   // on the ground there, not as high as the roof you left (#1526); on foot facing the spot's way, the camera behind you
   { ...(yard.workshop ? { verkstan: { x: yard.workshop.bay.x, z: yard.workshop.bay.z, name: "Plåt-Pelle's lift", h: Math.atan2(yard.workshop.bay.inX, -yard.workshop.bay.inZ) } } : {}),   // go verkstan: onto the lift, nose in from the door, so the body fits between the posts
     shovel: { ...inFrontOf(SHOVEL_PICKUP), name: 'the shovel by Torget' }, table: { ...inFrontOf(WEAPON_TABLE[Math.floor(WEAPON_TABLE.length / 2)]), name: "the range's weapon table" }, bench: { ...rangeAt(GUN_BENCH.acrossM, GUN_BENCH.downM + 0.7), h: RANGE_HEADING + Math.PI, name: "the range's gun bench" }, ...Object.fromEntries(petrolStations.map((s, i) => [i ? `macken-${i + 1}` : 'macken', { ...stationSpot(s), name: s.name }])),   // go macken, macken-2: beside the pumps
     ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
+    ...(lab.on('donuts') ? { donuts: () => { if (game.inCar) return { ...DONUT_START, name: 'the car park by the raggare' }; bringDonutCar(); return { x: DONUT_START.x - Math.cos(DONUT_START.h) * DOOR_STAND_M, z: DONUT_START.z - Math.sin(DONUT_START.h) * DOOR_STAND_M, h: DONUT_START.h, name: 'your car on the car park' }; } } : {}),   // go donuts (lab donuts): your last car brought out, you at its door
+    hemkop: { ...PANT_STAND_AT, name: "the pantmaskin at Hemköp" },   // go hemkop: in front of the pantmaskin by its door
     tallasen: { x: A_PLAN.x, z: A_PLAN.z, h: A_PLAN.angle, name: 'the centre spot at Tallåsen' },   // go tallasen: on the A-plan, facing the north goal (#2530)
+    slattsjon: { x: -164.1, z: -675.6, h: 0.48, name: "Slättsjön's south shore" },   // go slattsjon: on the grass facing the lake, where its bed slopes gently down to deep enough to swim 6 m out (#92)
     traffic: () => { if (game.ride) return refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.'); const at = fleet.stopNearestTraffic(player);   // go traffic: on foot at a traffic car's driver's door, where it waits for you to take it (#1763)
       return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); },
+    person: () => { if (game.ride) return refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.'); const n = crowd.nearestToVisit(player.x, player.z); if (!n) return refuse(GO_REFUSAL.NO_PERSON, 'Nobody about to talk to.');   // go person: a step from the nearest person who'd talk, facing them, so E talks (#718)
+      const d = Math.hypot(player.x - n.x, player.z - n.z) || 1, ux = (player.x - n.x) / d, uz = (player.z - n.z) / d; return { x: n.x + ux * VISIT_STAND_M, z: n.z + uz * VISIT_STAND_M, h: Math.atan2(-ux, uz), name: 'someone in the street' }; },
     range: { ...GALLERY_SPOT, name: "the shooting range's firing line" },   // go range: where E starts a round (#545)
+    slattsjobadet: { ...BEACH_SPOT, name: BEACH_LABEL.t },   // go slattsjobadet: on the sand by the water at Slättsjön's bathing place, facing the lake (#2602)
+    hopptornet: { x: tower.ladders[0].landings[0].x, z: tower.ladders[0].landings[0].z, h: Math.atan2(tower.ladders[0].fx, -tower.ladders[0].fz), car: BEACH_SPOT, name: "the diving tower's ladder" },   // go hopptornet: on the jetty's head at the diving tower's ladder, facing it; a car to the sand, as the jetty is too narrow for one (#2603)
     ...(lab.on('rc') ? { ringbanan: () => game.ride ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rc.readyAtStand(), rcPlay?.ready(ToyKind.PLANE), ringbananSpot()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}),   // go ringbanan (lab rc): beside the RC plane at its stand, the remote put down and the plane brought back first as go rc does, facing the ring course's first ring, so E throws it that way (#2068)
     ...(lab.on('rc') ? { rc: () => game.ride ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rcPlay?.forget(), rc.readyAtStand()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}),   // go rc (lab rc): behind the plane at your stand, the plane brought back to it if it is away; a challenge go ringbanan set up is forgotten
     ...(lab.on('heist') ? { heist: { x: BANK_HEIST.start.x, z: BANK_HEIST.start.z, h: START_HEADING, name: 'the start of the night heist' } } : {}),   // go heist (lab heist): by the kiosk, facing the bank
@@ -1258,16 +1357,29 @@ registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(da
 
 // ---------- gateways: E at one switches you into a mode, a lab's after a notice (src/game/gateways.ts, #2211) ----------
 // Lillebror lends you the RC toys behind Torggrillen (lab rc: the page loads again with the lab on, then the way in runs), and
-// Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its gates, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are
-const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), bossmakarnSite(), tallasenSite()];
-function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); if (game.ride && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it
+// Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its gates, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are.
+// Galne Gunnar at the range lets you into the arena, and so does his notice at Torget, which E opens to read first (#2677)
+const gilletTree = vegetation.draw.kept.find(p => p.priority === VegetationPriority.LANDMARK && Math.hypot(p.x - GILLET_TREE.x, p.z - GILLET_TREE.z) < GILLET_TREE.findM);   // the big tree Gunnar's notice is nailed to, where it is drawn; on its own post without it
+const gillet = new GilletHost({ collide, get you() { return game.ride ?? player; }, get riding() { return !!game.ride; }, get isOpen() { return isOpenAt(GILLET_HOURS, hourOf(dayClock)); }, walkers: [{ list: crowd.npcs, r: PEDESTRIAN_WALL_R_M }, { list: colony.cats, r: CAT_R_M }], cars });   // Galne Gunnar keeps the pavilion through the guild's hours, and walks home to the club's cottage behind it at night (src/game/gillet-host.ts)
+buildings.addBarrier(gillet);   // and his body, which you and the cars stop at, as Plåt-Pelle's
+const gatewaySites: GatewaySite[] = [rcStandSite(), ...(hagaStart ? [hagabananSite(hagaStart)] : []), skjutbananSite(), arenaSite(), trainingSite(), gilletNoticeSite(gilletTree?.archetype ? trunkAt({ ...gilletTree, archetype: gilletTree.archetype }, NOTE_BOARD_Y_M, HOME) : null), bossmakarnSite(), donutSite(), tallasenSite()];
+const noteScreen = new NoteScreen({ root: $('note-screen'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, handwriting: () => settings.get(SETTINGS.HANDWRITING) });   // a note open to read: Gunnar's notice, its button the arena's way in
+mount(NoteScreenView, { target: $('note-screen'), props: { screen: noteScreen } });
+function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); rider.cancel(); if (game.ride && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it. Thrown off the bike, you stand up there, or the ragdoll's next step would take you back to the crash, as `go` does
 const modeNow = new ModeNow();
-const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc && !!delivery } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast,
+const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc && !!delivery, donuts: !!donuts } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
   standAt: gatewayStandAt,
   reloadWith: (id, gateway) => { location.search = withParam(withParam(withParam(withLabFlag(location.search, id as LabId, true), 'at', atParam(spotNow())), GATEWAY_PARAM, gateway), 'mode', null); },   // as `lab on` does, with the gateway to run once the page is back, and no ?mode= to set you up somewhere else first
   pending: new URLSearchParams(location.search).get(GATEWAY_PARAM), forgetPending: () => replaceSearch(withParam(location.search, GATEWAY_PARAM, null)),
-  storage: () => localStorage, plate: $('mode-on'), modeNow });
-placeGatewayHosts({ scene, sites: gatewaySites.filter(gateways.shows), groundAt }); // what shows to you: in a room, a lab's gateway only with its lab on
+  storage: () => localStorage, plate: $('mode-on'), modeNow, hostIn: s => s.gateway.id !== GatewayId.ARENA || gillet.atPost });   // Gunnar's E and ring only while he's at his post: his notice at Torget stays open
+const standOnAt = (x: number, z: number) => Math.max(groundAt(x, z) + pavilionFloorAt(x, z), cottageStepAt(x, z, groundAt) ?? -Infinity);   // the ground, the range pavilion's board floor or the cottage's step, which Gunnar stands on (the player still stands in them)
+const gunnarMeshes = new GunnarMeshes({ scene, host: () => gillet.host, doorway: GILLET_DOORWAY, standAt: standOnAt, sillY: cottageSillAt(groundAt), nowS: () => loop.drawnS });   // him walking, and through the cottage's door
+placeGatewayHosts({ scene, sites: gatewaySites.filter(gateways.shows), groundAt: standOnAt }); // what shows to you: in a room, a lab's gateway only with its lab on
+placeNoteBoards({ scene, sites: gatewaySites.filter(gateways.shows), groundAt, doc: document });   // the notes pinned up at their gateways: Gunnar's at Torget
+
+// ?lab=donuts: the raggare's donut challenge on the car park (src/game/donut-lab.ts, the rules in sim/donuts.ts)
+let donuts: DonutLab | null = null;
+if (lab.on('donuts')) labLoad(import('./donut-lab')).then(m => { const made = new m.DonutLab({ stage: $('stage'), lot: D.pa?.find(p => p.i === DONUT_LOT_ID)?.p ?? [], car: () => (game.inCar && game.pcar ? game.pcar : null), records }); donuts = made; loop.addStepUpdate(() => { donuts?.step(); returnDonutLoan(); }); }).catch(err => console.warn('Lab: donuts failed', err));
 
 // ---------- pickups: items lying in the village, which E takes into your hands (src/game/sim/pickups.ts, #339) ----------
 // each waits at its spot while you don't own its item: the shovel, against the house in the middle of Torget
@@ -1314,7 +1426,7 @@ pause.addTab({ id: MenuTab.ABOUT, title: 'About', icon: Info, mount: el => {
 } });
 $('build').textContent = __BUILD__;
 // The map already pauses the game; opening the pause menu under it would make closing the map lock the mouse over the menu.
-pauseWhenHidden(document, { open: (lockLost, tab) => { if (!mapOverlay.open && !inventoryScreen.isOpen && !modeSetup.isOpen && !buildMode.active) pause.open(lockLost, tab); } });   // the map, the bag, a setup screen and build mode pause the game already; a pause menu over them would resume it under them
+pauseWhenHidden(document, { open: (lockLost, tab) => { if (!mapOverlay.open && !inventoryScreen.isOpen && !modeSetup.isOpen && !noteScreen.isOpen && !buildMode.active) pause.open(lockLost, tab); } });   // the map, the bag, a setup screen and build mode pause the game already; a pause menu over them would resume it under them
 $('menu').addEventListener('click', () => { if (!buildMode.active) pause.open(); });
 
 // ---------- sound: the library's patches played as Web Audio (src/game/audio/, #580) ----------
@@ -1373,9 +1485,15 @@ document.addEventListener('click', e => { if (!game.started) return; sounds.unlo
 // ---------- inventory: I or the Bag plate pauses and shows what you own, to hold or stow (src/game/inventory-screen.svelte.ts, #713) ----------
 const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), inGarage });
 mount(InventoryScreenView, { target: $('inventory'), props: { screen: inventoryScreen } });
-const modeSetup = new ModeSetupScreen({ root: $('mode-setup'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), startItemPreview: startGunPreview });   // a mode's setup screen before it starts: the arena's first; its loadout's guns in 3D
+const modeSetup = new ModeSetupScreen({ root: $('mode-setup'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), say: msg => toast(msg), startItemPreview: startGunPreview, itemsOffered: items => pickadoll.wantPicturesOf(items) });   // a mode's setup screen before it starts: the arena's first; its loadout's guns in 3D
 mount(ModeSetupScreenView, { target: $('mode-setup'), props: { screen: modeSetup } });
 mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: inventoryScreen } });   // beside Menu, once you own something
+
+// ---------- the minimap's layers: what it shows, each a setting, switched by the Map layers button at its foot (src/game/minimap-layers.ts) ----------
+const minimapLayers = layersShown(layer => settings.get(minimapSetting(layer)));   // read by the HUD every frame
+for (const layer of Object.values(MinimapLayer)) settings.watch(minimapSetting(layer), on => { minimapLayers[layer.id] = on; });
+const minimapLayersMenu = new MinimapLayersMenu({ panels, settings, canvas, get input() { return input; }, get started() { return game.started; }, get mapHidden() { return arena.inTrainingRoom; } });
+mount(MinimapLayersButton, { target: $('minimap-rim'), props: { menu: minimapLayersMenu } });
 const WEAPON_IDS: ReadonlySet<string> = new Set(WEAPONS.map(w => w.id)); // read every frame by the plate: built once
 const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, items, inventory: game.inventory, shownElsewhere: id => WEAPON_IDS.has(id), riding: () => !!game.ride, run: line => { commands.execute(line, 'input'); canvas.focus(); }, say: line => hud.say(line), key: LAB_KEYS.HOLSTER });   // what you hold or last put away, which a tap takes out or puts away, as H does (#1313)
 
@@ -1384,10 +1502,11 @@ const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, ite
 // M: the map over the game (#707): the minimap's ground, full screen, with the game paused (src/game/map-overlay.ts)
 // the waypoint is set on that map (a tap) and the minimap points to it (src/game/waypoint.ts)
 const waypoint = new Waypoint(BOUNDS);
-const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), lockMouse: () => input.lockMouse(), target: () => (game.ride ?? player),
-  places: () => places.list, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
+registerWaypointCommand(commands, waypoint);
+const mapOverlay = new MapOverlay({ doc: document, ground: tex2d, Px, Pz, K, bounds: BOUNDS, paintOverWater: ctx => { ground.paintBridgeRoads(ctx); ground.paintJetties(ctx); }, lockMouse: () => input.lockMouse(), target: () => (game.ride ?? player),
+  places: () => mapPlaces, waypoint, onChange: open => { for (const el of [$('ui'), $('kmenu')]) el.inert = open; game.paused = open || pause.isOpen; } });   // #ui and the kiosk menu are inert under the map, as under the pause menu, so it can't open beneath it
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);   // an iPad with a keyboard says Macintosh too: Option crouches as well as Z (car-keys.ts)
-const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, altIsOption: isMac, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE, keyShared: menuSharesKey,
+const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, altIsOption: isMac, menuKey: panels.takeKey, keyTaken: code => consoleOwnsKey(code) || menuOwnsKey(code) || code === INVENTORY_KEY.CODE || code === LAYERS_KEY.CODE, keyShared: menuSharesKey,
   get started() { return game.started; }, get mapOpen() { return mapOverlay.open; }, map: () => { if (mapOverlay.open || !inGarage()) mapOverlay.toggle(); },   // the garage tells the store it's open a frame late, so M in that frame is refused here
   action: () => { if (!colony.wand && conny?.slam()) { powerMoves?.letGo?.(); return; } action(); }, respawn: () => actions.backToTorget(), rain: () => cashRain.makeItRain(), toggleView: () => { if (!inGarage()) cockpit.toggle(); },   // what E does stops an emote (Actions.action, #296), and in the air ?character=conny's slams him down instead (#1527), once the wand is put away, as it was first before the offers
   jump: () => { if (bikeRider.takeSpace()) return; if (jumpOk()) game.jumpQ = true; },   // on the motocross Space hops the bike; else queue only where a jump can start (see jumpOk)
@@ -1413,7 +1532,7 @@ const { keys, joy } = input;
 // the getters are read when the HUD uses them, so they can name things that change during play
 // the way along the roads to the waypoint, planned again when it moves off course (src/game/route-guide.ts)
 const routeGuide = new RouteGuide(roads.lines);
-const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintBridgeRoads: ctx => ground.paintBridgeRoads(ctx), roads, labels: D.labels, cars, places: places.list,
+const hud: Hud = new Hud({ get canChangeView() { return cockpit.offered; }, $, ground: tex2d, Px, Pz, K, paintOverWater: ctx => { ground.paintBridgeRoads(ctx); ground.paintJetties(ctx); }, roads, labels: D.labels, cars, places: mapPlaces, layers: minimapLayers, get ostkaka() { return lyingOstkaka(); },
   get stars() { return wanted.stars; }, get pcar() { return game.pcar; }, get blink() { return loop.blink; }, get kr() { return wallet.kr; }, clock: dayClock, waypoint, get inCar() { return game.inCar; }, guide: routeGuide, get paused() { return game.paused; }, get titleCardUp() { return game.titleCardShowT > 0; } });
 // a declaration, not a bound const, so the sections above can pass toast on before the HUD exists
 function toast(msg: string, secs?: number, cls?: string) { hud.toast(msg, secs, cls); }
@@ -1432,12 +1551,24 @@ registerCoordsCommands(commands, coordsLine);
 const driverOut = (c: Car) => { throwDriver(c, { crowd, ragdolls, collide, inWater }); };
 // what E does, and putting you back on your feet after Gripen! or a knock-out (src/game/actions.ts)
 const bassBoxSeat = { get on() { return !!crews?.onBox; }, get mode() { return crews?.yourMode ?? BassBoxMode.MUSIC; }, near: () => !!crews?.boxNear(), climb: () => { crews?.climbOn(); }, leave: () => crews?.climbDown(), switchMode: () => { const said = crews?.switchMode(); if (said) toast(said, 2); } };   // lab crews: a parked car's bass box you climb onto and fire yourself (#2140)
-const tookParkedSeen = () => witnessLab?.deed(DeedKind.CAR_TAKEN) ?? false;   // with witnesses (lab): whether anyone saw you take a parked car
-const actions: Actions = new Actions({ get tookParked() { return witnessLab ? tookParkedSeen : null; }, bassBoxSeat, game, view, player, cars, places, wanted, health, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, plateOpen: () => panels.isOpen(PanelId.MENU_PLATE), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(pelleOut(), nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
-  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: stowTool, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
-  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown); }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, gunBench: { get offer() { return gunBench.offer; } }, rangeTable: { get offer() { const p = nearTableGun(); return p ? borrowOffers.get(p.item) ?? null : null; } }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: why => colony.endWand(why), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); gateways.end(); witnessLab?.forget(); }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back (Actions.respawn puts the cat wand away)
+const tookParkedSeen = () => witnessesSee()?.deed(DeedKind.CAR_TAKEN) ?? false;   // with witnesses (lab): whether anyone saw you take a parked car
+const actions: Actions = new Actions({ get tookParked() { return witnessesSee() ? tookParkedSeen : null; }, bassBoxSeat, game, view, player, cars, places, wanted, health, stamina, wallet, kioskBack, commands, menuOpen: () => panels.screenOpen, plateOpen: () => panels.isOpen(PanelId.MENU_PLATE), closeMenu, showPlayer: v => { player.mesh.visible = v; }, nearPlace, openSkroten: skroten.open, nearOwner: () => skroten.nearOwner(nearestCar()), talkToOwner: () => { yardOwner.listen(); skroten.talk(); }, nearDog: () => yardDog.canPet(pelleOut(), nearestCar()), petDog: yardDog.pet, nearRange: () => gallery.offers(), offerCar: skroten.offerCar, enterHouse, leaveHouse, nearCat, catFirst, openOwnCat, petCat, openKiosk, collide, inWater, placeCar, rnd, pick, toast, carName,
+  spokenName: c => vehicleVisuals.definition(meshed(c))?.spokenName, driverOut, decks: { onDeck: (x, z) => jetties.onDeck(x, z), offDeck }, replaceTaken: (c, p) => fleet.replaceTaken(c, p), drawStolen: () => { playCounts.stolen = game.stolen; }, stowForCar: stowTool, drawHealth, titleCard, radio: radioSays, sayLater: line => loop.sayLater(line), pickLine,
+  get remote() { return rc; }, settleMoves: () => { standUp(knockdown); rider.cancel(); conny?.settle(); lillebror?.settle(); }, get knockedDown() { return isDown(knockdown) || rider.down; }, gateway: { get offer() { return gateways.offer; }, press: () => gateways.press() }, gunBench: { get offer() { return gunBench.offer; } }, rangeTable: { get offer() { const p = nearTableGun(); return p ? borrowOffers.get(p.item) ?? null : null; } }, pickup: { get offer() { const p = nearPickup(); return p ? (takeOffers.get(p.item) ?? null) : null; }, press: takePickup }, person: { near: () => crowd.nearestToTalk(player.x, player.z), talk: () => { const n = crowd.nearestToTalk(player.x, player.z); return (n && crowd.talkTo(n)?.sv) ?? null; } }, get kioskSide() { return kioskFront(); }, get wandOut() { return !!colony.wand; }, endWand: why => colony.endWand(why), skrotenHere: () => skroten.here(), skrotenBuys: () => skroten.buys(), skrotenLiftRepairKr: () => skroten.liftRepairKr(), skrotenDeals: () => skroten.deals(), coarse, get inDriverSeat() { return cockpit.inside; }, get hasDriverSeat() { return cockpit.offered; }, respawned: () => { crews?.calm(); gateways.end(); witnessLab?.forget(); witnessRings?.forget(); walkBounds = BOUNDS; }, caught: () => { heist?.caught(); gateways.end(true); }, abandonHeist: () => heist?.abandoned() });   // a respawn or a car puts you down: ?character=conny's slam or ?character=lillebror's burst under way ends there, not at Torget (#1527, #1538); Gripen!, R or a knock-out ends a night heist (lab heist): Ängeln goes back (Actions.respawn puts the cat wand away)
 const { nearestCar, action, busted, knockedOut } = actions;
 actions.registerCommands(commands);   // enter, exit: what E runs at a car
+// ---------- pant: empty cans lying about the village, walked over into your bag, fed into the pantmaskin at Hemköp (src/game/sim/cans.ts, sim/pant.ts, pant.ts, render/can-meshes.ts) ----------
+// a can's reach rule stays in sim/cans.ts until it becomes one of the drops' walk-over kinds (#2829); who can take one is canWalkOver, below, which the drops share
+const canField = rollCans(canDayOf(dayClock.real)), canProps = new CanProps(scene, CAN_SPOTS, groundAt, document, { calm: () => calmMotion.matches, sunUp: () => daylight.sunIntensity > 0 });
+let canFullAt = -1;   // the spot a full bag last left a can at: you're told once, not every step you stand on it
+const pantFace = new PantFace(document);
+placePantMachine(scene, pantFace, PANT_MACHINE_AT, groundAt);
+const pantSoundAt = { x: PANT_MACHINE_AT.x, y: groundAt(PANT_MACHINE_AT.x, PANT_MACHINE_AT.z) + 1, z: PANT_MACHINE_AT.z };   // the hole, where the cans go down
+const pantNow: { hour: number; weekday: Weekday } = { hour: 0, weekday: weekdayOf(dayClock.real) };   // the clock as the machine asks it each frame, without a new object each time
+const pantmaskin = new Pantmaskin({ game, player, wallet, now: () => { pantNow.hour = hourOf(dayClock); pantNow.weekday = weekdayOf(dayClock.real); return pantNow; }, rnd: makeRnd(PANT_SEED), toast, openMenu, clunk: () => sounds.play(SOUND.PROP_TIN, { [GAME_INPUT.IMPACT]: 0.3 }, pantSoundAt), cansChanged: () => inventoryChanged(TOMBURK.id) });   // rnd: the spit-back roll's own stream
+pantmaskin.registerCommands(commands);   // pant, pant receipt, pant donate: what E runs at the machine
+registerCanCommands(commands, canField, player);   // cans, cans here: the pant mode lays some round Torget
+actions.interactions.add(pantmaskin.interaction);
 // macro: lines saved under a name; storage is a getter, as for the pause menu: reading localStorage can throw
 const macros = new Macros(() => localStorage);
 macros.registerCommands(commands);
@@ -1448,7 +1579,7 @@ const records = new RecordsStore(() => localStorage);   // the best scores and t
 const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look), playingAs: character });   // with ?lab=characters, a Characters tab first (#1872)
 let standIn: StandIn | null = null;   // with ?lab=characters, the character you look at in the builder stands in your place (#1875)
 let lastPreview: Parameters<StandIn['show']> | null = null;   // replayed once the stand-in's code has loaded: the builder only previews on a pick or a tab change
-if (lab.on('characters')) labLoad(import('./render/stand-in')).then(m => { standIn = new m.StandIn({ scene, own: player.mesh, boxBodies: lab.on('powers') }); if (lastPreview) standIn.show(...lastPreview); }).catch(err => console.warn('Lab: characters failed', err));
+if (lab.on('characters')) labLoad(import('./render/stand-in')).then(m => { standIn = new m.StandIn({ scene, own: player.mesh, boxBodies: hasWearParam }); if (lastPreview) standIn.show(...lastPreview); }).catch(err => console.warn('Lab: characters failed', err));
 const lookHud = new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, preview: (who, look) => { lastPreview = [who, look]; standIn?.show(who, look); }, dress: look => { if (!connyBody && !lillebrorBody && !kaparen) { dressPerson(player.mesh, look, lab.on('characters')); wornItems?.place(); } },   // Conny's and lillebror's colours are their own (#1533, #1540), and Kaparen's body has no box person's parts to repaint (#1484)
   playAs: who => { const o = commands.execute(`play-as ${who}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); },   // the console's play-as, as the Lab tab runs lab on: its refusals and hooks apply
   refusal: () => (game.ride ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : colony.wand ? 'Put the wand away first.' : null),   // the wand's string would hang beside a stand-in; playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
@@ -1488,7 +1619,7 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return false; const wa
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
 const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, $, game, places, wanted, interactions: actions.interactions, coarse, carName, esc, showWho });   // the E prompt draws the first offer E would run (interactions.ts, #534)
-const markMeshes = new MarkMeshes({ scene, marks: [...places.marks, ...gateways.marks], groundAt, paintMat, mergeGeo, lit: () => prompt.offer, viewer: () => (game.ride ?? player), calm: () => calmMotion.matches });   // the rings where E does something, lit where it would act (render/mark-meshes.ts)
+const markMeshes = new MarkMeshes({ scene, marks: [...places.marks, ...gateways.marks, ...pantmaskin.marks], groundAt, floorAt: pavilionFloorAt, paintMat, mergeGeo, lit: () => prompt.offer, viewer: () => (game.ride ?? player), calm: () => calmMotion.matches, shown: gateways.markShown });   // the rings where E does something, lit where it would act (render/mark-meshes.ts); Gunnar's goes home with him
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
 input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode (lab rc)
@@ -1504,47 +1635,75 @@ if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')
   pause.addTab({ id: MenuTab.FRIENDS, title: 'Friends', icon: Users, mount: el => { Promise.all([made, import('./ui/InvitePanel.svelte')]).then(([room, m]) => { mount(m.default, { target: el, props: { friends: room } }); }).catch(err => console.warn('Lab: multiplayer tab failed', err)); } });
   const seeded = cars.filter(c => c.mode === CarMode.PARKED), seededAt = seeded.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));   // now, before anyone takes or pushes one: the import below comes back later
   Promise.all([made, labLoad(import('./net/start'))]).then(([room, m]) => m.startMultiplayer({ friends: room, game, player, carriedBy: () => loop.carriedBy, drawnAt: (c, out) => loop.carDrawnAt(c, out), inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z),   // the place only: each player's clock is their own until the room shares one (#1307), so the hours are the seller's to check
-    remotes: { scene, groundAt, makePerson: () => personParts('#58c4dd', '#3a3f45', null, lab.on('rc')) }, toys: lab.on('rc') ? rcRoom : undefined, commands,   // with the rc lab, the others have arms, to hold a toy's remote
+    remotes: { scene, groundAt, waterLevelAt, calm: calmMotion, makePerson: () => personParts('#58c4dd', '#3a3f45', null, lab.on('rc')) }, toys: lab.on('rc') ? rcRoom : undefined, commands,   // with the rc lab, the others have arms, to hold a toy's remote
     modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null, knownPaint: (type, color) => type + color in geoCache,
     replaces: c => fleet.replaces(c), addCar: (look, x, z, h, replaceable) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color, model ?? null), model), { replaceWhenGone: replaceable }); },   // only what stands in for a replaceable car is replaced when sold or pruned: one made for another player's id would grow the village, one from Skroten's lot add a car it never had
     setReplaceable: (c, replaceable) => fleet.replaceWhenGone(c, replaceable), removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, rebuilt: (old, made) => { if (game.lastCar === old) game.lastCar = made; }, placeCar: c => placeCar(meshed(c)), placeAfterSteps: c => loop.placeAfterSteps(c), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast, dropToast: msg => hud.dropHeld(msg), menuTab: () => pause.tab }))   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
     .then(started => { net = started; }).catch(err => { friends?.stop(); console.warn('Lab: multiplayer failed', err); }); }
 
-// ?lab=rapier-drive drives the player's car with Rapier's vehicle (src/game/rapier-drive.ts) in the shared world once both
-// have loaded; until then, and for traffic and police always, the car runs on drive() as before
+// the player's car drives with Rapier's vehicle (src/game/rapier-drive.ts) in the shared world once that world has
+// loaded; until then, and for traffic and police always, the car runs on drive() as before
 // ---------- main loop (src/game/loop.ts) ----------
 // pruneCars spares the village's cars in a room: they are shared, and taking one away here would park a new one only this window has (#1404)
+let walkBounds: WorldBounds = BOUNDS;   // where you can walk: the world, or a track's fence in the training room (Arena.setWalkBounds)
 let litDraw = () => {}; const drawLit = () => showroom.lit(litDraw);   // the frame's draw in the garage's light, made once: the stand-in (lab characters) takes it every frame
-const loop: GameLoop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) { litDraw = draw; standIn.drawWithoutOwn(drawLit, spot); } else showroom.lit(draw); }, scene, camera, canvas, coarse, bounds: BOUNDS, game, view, player, pose: playerPose, crouching: () => crouchControl.held || isCrouchKept, knockdown, get wandArmRad() { return colony.wand?.armRad ?? null; }, get swing() { return melee?.swing ?? null; }, get carried() { const h = game.inventory.held; return h !== null && !game.ride && heldModel(h) ? h : null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera },
-  get toasting() { return hud.toasting; }, get footMoves() { return powerMoves; }, inWater, collide, groundAt, roofs: roofsOnFoot, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? (liveRapierDrive()?.holdInPlace(c), drive(c, 0, 0, true, dt, canDrift)) : canDrift && !c.T.twoWheel && liveRapierDrive() ? (rapierDrive!.step(c, thr, steer, brake, dt), loop.placeAfterSteps(c)) : (drive(c, thr, steer, brake, dt, canDrift), canDrift && (towPull.ax || towPull.az) && tugCar(c, towPull.ax, towPull.az, dt)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }, c => !!net?.isVillageCar(c)), knockedOut: () => { if (!arena.downYou()) knockedOut(); }, hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(), releaseTitleCard: () => hud.releaseTitleCard(),
+const loop: GameLoop = new GameLoop({ get remote() { return rc; }, $, renderer, drawWithoutOwn: (draw, spot) => { if (standIn) { litDraw = draw; standIn.drawWithoutOwn(drawLit, spot); } else showroom.lit(draw); }, scene, camera, canvas, coarse, game, view, player, pose: playerPose, crouching: () => crouchControl.held || isCrouchKept, knockdown, thrown: rider, get wandArmRad() { return colony.wand?.armRad ?? null; }, get swing() { return melee.swing; }, get carried() { const h = game.inventory.held; return h !== null && !game.ride && heldModel(h) ? h : null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera }, get bounds() { return walkBounds; },
+  get toasting() { return hud.toasting; }, get footMoves() { return powerMoves; }, inWater, collide, groundAt, offDeck: offJetties, roofs: roofsOnFoot, tower, collideOnFoot: (p, r) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y)), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? (liveRapierDrive() && holdRapierInPlace(rapierDrive!, c), drive(c, 0, 0, true, dt, canDrift)) : canDrift && !isRidden(c.T) && liveRapierDrive() && stepRapierDrive(rapierDrive!, c, thr, steer, brake, dt) ? loop.placeAfterSteps(c) : (drive(c, thr, steer, brake, dt, canDrift), canDrift && (towPull.ax || towPull.az) && tugCar(c, towPull.ax, towPull.az, dt)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }, c => !!net?.isVillageCar(c)), knockedOut: () => { if (!arena.downYou()) knockedOut(); }, stamina, drowned: () => actions.drowned(), hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(), releaseTitleCard: () => hud.releaseTitleCard(),
   stepDay, passPausedTime, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { markMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); signMeshes?.update(dark); stationMeshes.update(dark); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),
   updateBodies: (T, dt) => { bodyMotion.update(T, dt); carMeshes.updateLamps(cars, lampsOf); carGlow.update(cars, dark, lampsOf, T); carBeams.update(cars, dark, lampsOf, T); carNeon.update(cars, dark, T, game.clockS, inGarage() ? meshed(garage.car!) : null); carHeadlight.update(game.inCar && game.pcar && !inGarage() ? meshed(game.pcar) : null, dark, game.inCar && game.pcar ? lampsOf(game.pcar) : noLamps); }, updateDaylight, drawHearts, updateHud: dt => hud.update(dt), drawMini,
   updateSign: T => { updateSign(T); coordsLine.update(); }, catRideLines: () => crashes.catRideLines(), closeMenuIfLeft: () => menuPlate.closeIfLeft(), updatePrompt: () => { gateways.update(); prompt.update(); }, drawHealth,
-  perf, timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu.info); }, showPaused: () => debugOverlay?.pause(gpu.info) });
+  waterLevelAt, get bodySizeK() { return bodySizeK(); }, perf, timeFrame: workStart => { if (!debugOverlay) return; const t = performance.now(); debugOverlay.frame(t, t - workStart, gpu.info); }, showPaused: () => debugOverlay?.pause(gpu.info) });
 const LIMITED_FPS = 30;   // what Limit to 30 fps holds the game to
 loop.capFps = settings.get(SETTINGS.LIMIT_FPS) ? LIMITED_FPS : 0;
 settings.watch(SETTINGS.LIMIT_FPS, on => { loop.capFps = on ? LIMITED_FPS : 0; });
 loop.addStepStart(at => net?.stepCars(at));   // the cars the others drive move on the steps, before the rules: a roof you stand on carries you by where it moved
 loop.addStepUpdate(dt => { const you = game.ride ?? player; youHeard.x = you.x; youHeard.z = you.z; youHeard.onFoot = game.started && !game.ride && !places.inside; youHeard.speed = player.speed; youHeard.honking = game.inCar && hornSound.isBlown; raiseYourNoises(noises, youHeard); noises.step(dt); });   // running and your horn; your shots, crashes and a lamp shot out are raised where they happen
 loop.addStepUpdate(() => { const c = game.ride ?? player; if (game.started && waypoint.arrive(c.x, c.z)) toast('You have arrived.', 2.5); });   // reaching the waypoint clears it (#1236)
+loop.addStepUpdate(dt => speech.step(dt), PerfSection.PEOPLE);   // a line said for its time is over
+const textScale = () => settings.get(SETTINGS.TEXT_SIZE);
+const speechBubbles = new SpeechBubbles({ speech, camera, stage: $('stage'), groundAt, find: sp => crowd.byId(sp.id), textScale });   // what people say, over their heads (#213); every speaker is someone in the crowd so far
+const scaleText = () => { document.documentElement.style.setProperty('--text-scale', String(textScale())); speechBubbles.remeasure(); };   // the Accessibility settings' Text size: on the page's root, so the rest of the HUD can follow it (#343)
+scaleText(); settings.watch(SETTINGS.TEXT_SIZE, scaleText);
+loop.addOverlayUpdate(() => speechBubbles.update());
 // a newer deploy took away a file the page asked for, and the page is about to reload (site/src/routes/(play)/+layout.svelte): with a run on, a toast says so first (#2350)
 const RELOAD_NOTICE_S = 5;
 let reloadInS = 0;   // counted on the game's steps: an open menu covers the toast, so it holds both
 addEventListener(STALE_DEPLOY_EVENT, e => { if (!game.started) return; e.preventDefault(); toast(`The game has been updated. It starts over in ${RELOAD_NOTICE_S} seconds.`, RELOAD_NOTICE_S); reloadInS = RELOAD_NOTICE_S; });
 loop.addStepUpdate(dt => { if (reloadInS > 0 && (reloadInS -= dt) <= 0) location.reload(); });
+// the cargo moped stays on drive() too: Rapier's four wheels don't fit its three.
 // the bike stays on drive() (twoWheel): on its 0.5 m track Rapier's four wheels roll it over far below its grip, and its hop is drive()'s
-loop.addStepUpdate(() => liveRapierDrive()?.hold());   // the Rapier car left standing keeps its wheels under it: before the Rapier world's own step, which joins the loop once Rapier has loaded
+loop.addStepUpdate(() => { const d = liveRapierDrive(); if (d) try { d.hold(); } catch (err) { dropRapierDrive(err); } });   // the Rapier car left standing keeps its wheels under it: before the Rapier world's own step, which joins the loop once Rapier has loaded
 loop.addStepUpdate(onlookers.update);   // after the crowd's own step, so a stare holds from this step on
 loop.addStepUpdate(dt => skrotenGate.update(dt));   // the gate is a barrier the steps collide with, so it slides with them, not with the frames
 loop.addStepUpdate(dt => { skrotenMeshes.rememberOwner(); if (game.started) yardOwner.update(dt); });   // remembered first, as Bulten is below
 loop.addFrameUpdate(skrotenMeshes.drawOwner);
+loop.addStepUpdate(dt => { gunnarMeshes.remember(); if (game.started) gillet.update(dt); });   // Galne Gunnar, as Pelle: remembered first
+loop.addFrameUpdate(gunnarMeshes.draw);
 loop.addFrameUpdate(() => handsPlate.update());
+const STAMINA_BLUE = '#7cc6e8';   // lake water, well over 3:1 on the HUD's dark plate
+const staminaMeter = new MoveMeter(document, $('hp'), 'Stamina', STAMINA_BLUE);   // under the hearts while it isn't full (#92): swimming, and as it fills back up
+loop.addFrameUpdate(() => { const share = staminaShare(stamina); staminaMeter.show(share, false, share <= SPENT_SHARE); });
 loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
+// pant (above): walking over a can bags it, the machine takes your cans one at a time, and both are drawn as they are
+const canWalkOver = () => !game.ride && !places.inside && !isDown(knockdown) && !rider.down;   // who takes what they walk over, a can or a drop: on your feet, outdoors, out of a car
+loop.addStepUpdate(() => { keepDay(canField, canDayOf(dayClock.real)); if (!game.started || !canWalkOver()) return; const { result, spot } = pickUpCan(canField, items, game.inventory, player.x, player.z, player.y); if (result === CanPickup.TAKEN) { toast(PANT_LINES.picked(countOf(game.inventory, TOMBURK.id)), 1.5); inventoryChanged(TOMBURK.id); } else if (result === CanPickup.FULL && spot !== canFullAt) toast(PANT_LINES.full[spot % PANT_LINES.full.length]!, 2.5); canFullAt = result === CanPickup.FULL ? spot : -1; });
+loop.addStepUpdate(dt => pantmaskin.step(dt));
+loop.addFrameUpdate(() => pantFace.show(pantmaskin.screen));
+loop.addOverlayUpdate(() => canProps.draw(canField, loop.drawnS, camera.quaternion), PerfSection.OTHER);   // after the camera has moved: each glimmer faces this frame's view
+// ---------- drops: what someone you knock out leaves, floating in its glow until you walk over it, and the ostkaka set out in the village (src/game/drops.ts, sim/drops.ts, render/drop-props.ts) ----------
+const drops = new Drops({ health, drawHealth, wallet, toast, groundAt, player, get feetY() { return groundAt(player.x, player.z) + player.y; }, get canTake() { return canWalkOver(); }, heartBack: () => arena.heartBack(), yourGunKey: w => ownsItem(w) ? gunKeyOf(w, pickadoll.buildOf(w as WeaponId)) : null, gunOf: n => arena.gunOf(n), giveWeapon: id => { give(items, game.inventory, id); inventoryChanged(id); }, yourBuild: w => pickadoll.buildOf(w as WeaponId), fitGun: (w, build) => pickadoll.fit(w as WeaponId, build), isOnLoan: w => pickadoll.isOnLoan(w), keepLoaned: w => { pickadoll.keepLoaned(w); inventoryChanged(w); }, roomForOstkaka: () => roomFor(items, game.inventory, OSTKAKA.id) > 0, bagOstkaka: () => { give(items, game.inventory, OSTKAKA.id); inventoryChanged(OSTKAKA.id); }, nameOf: itemName, get weaponIds() { return Object.values(WeaponId).filter(w => !!items.get(w)); } });   // only weapons you can have drop: another character's own takes one's place. One with no model floats as a placeholder crate (render/drop-props.ts)
+actions.interactions.add(drops.swapInteraction);   // E at another build of a gun you own: swap it for yours (swap-gun), which lies there in its place
+drops.registerCommands(commands);   // drop ostkaka|money [kr]|<weapon>, in dev mode
+const dropProps = new DropProps({ scene, doc: document, eye: camera.position, calm: () => calmMotion.matches, missingModel: DEV ? item => console.warn(`Drops: no model for ${item}, drawn as the placeholder crate`) : null }), dropLists = [drops.list, drops.placed];
+loop.addStepUpdate(dt => drops.step(dt));
+const ostkakaOnMap: { x: number; z: number }[] = [];   // the minimap's ostkaka marks: refilled each frame, never made again
+function lyingOstkaka() { ostkakaOnMap.length = 0; for (const list of dropLists) for (const d of list) if (d.item === OSTKAKA.id) ostkakaOnMap.push(d); return ostkakaOnMap; }   // set out in the village or dropped, still lying; the HUD reads it as it draws, after this has run
+loop.addOverlayUpdate(() => dropProps.draw(dropLists, loop.drawnS), PerfSection.OTHER);   // after the camera has moved: each halo stands behind its drop from this frame's view
 loop.addFrameUpdate(() => weaponTable.draw(offTable, player.x, player.z));
 loop.addStepUpdate(dt => { yardDogMesh.remember(); if (game.started) yardDog.update(dt); });   // remembered first, so he is drawn between where the step starts and leaves him
 loop.addFrameUpdate(yardDogMesh.draw);
 const wandGround = { groundAt, inWater, deckAt: (x: number, z: number) => bridges.deckAt(x, z) };   // what the wand's string lies on, a bridge's deck or the water under it
-const catWandMeshes = new CatWandMeshes(scene, player.mesh.arms?.[1] ?? player.mesh, WAND_STRING_POINTS);   // the wand in your hand while you play with your cat (#1892)
+const catWandMeshes = new CatWandMeshes(scene, player.mesh.hands?.[1] ?? player.mesh, WAND_STRING_POINTS);   // the wand in your hand while you play with your cat (#1892)
 loop.addFrameUpdate(alpha => catWandMeshes.draw(colony.wand, alpha, wandGround, groundAt(player.x, player.z), loop.playerGroundY));
 loop.addStepUpdate(dt => { mooseMesh.remember(); if (game.started) moose.update(game.ride ?? player, dt); });   // remembered first, so they are drawn between where the step starts and leaves them
 loop.addFrameUpdate(mooseMesh.draw);
@@ -1581,25 +1740,29 @@ if (celShaded) {
 // It is fetched once the page has loaded (1.65 MB compressed), so it doesn't compete with what the game needs to start, and
 // a failure only warns: the game plays on with its own collisions
 let rapierLab: RapierLabState | null = null;
+loop.addStepUpdate(() => { const w = rapierLab?.world; if (rapierWallsStale && w) rapierSafely(() => { rapierWallsStale = false; w.replaceWalls({ b: shownHouses.buildings }, rapierPassable()); }); });   // the builder's houses (buildingsChanged): before the world's own step, which joins the loop once Rapier has loaded
 // the fences' panels join it once they're built, after the first frame (#634)
 // a fence that failed to build leaves Rapier with no panels, not off for everyone
 const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { panels: [], detach: () => null, reattach: () => false };
 // build mode rebuilds the furniture draw on each edit, so Rapier asks for the current one each time
-const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater, railings: lab.on('rapier-drive') ? bridges.railingWalls() : [], decks: bridges, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, sightWalls: plots.runs.filter(r => r.kind === BoundaryKind.HEDGE), yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids.map(({ p, heightM }) => ({ p, topY: p.flatMap((x, i) => (i % 2 ? [] : [hAt(x, p[i + 1]) + heightM])) })))] },
-  cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, solidPerson: () => yardOwner.body, solidPersonR: OWNER_R_M, addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z),
+// the jetties' planks are boxes in Rapier's world, with real edges, over the lake bed its car's ground has under them (#2602)
+const rapierJetties = { deckAt: (x: number, z: number) => jetties.deckAt(x, z), boxes: () => [...jetties.boxes(), ...tower.boxes()] };   // and the diving tower's legs, boxes beside them that its cars meet (#2603)
+const solidStoodUp = ({ p, heightM }: StandingSolid) => ({ p, topY: p.flatMap((x, i) => (i % 2 ? [] : [hAt(x, p[i + 1]) + heightM])) });   // a solid's outline, stood up to its height over the ground
+const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater: waterUnderJetties.inWater.bind(waterUnderJetties), railings: bridges.railingWalls(), decks: bridges, jetties: rapierJetties, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, sightWalls: plots.runs.filter(r => r.kind === BoundaryKind.HEDGE), yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids).map(solidStoodUp)] }, drivenSolids: standingSolids.map(solidStoodUp),
+  cars, people: crowd.npcs, player, riding: () => !!game.ride, playerCar: () => game.pcar, solidPeople: [{ at: () => yardOwner.body, r: OWNER_R_M }, { at: () => gillet.body, r: GILLET_HOST_R_M }], addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z), cottageDoor: () => gillet.host.door,
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
+  if (policeClearLine) whenIdle(() => { try { s.world?.prepareSight(); } catch (err) { console.warn('Sight world failed', err); } });   // the police see you (heist, witnesses): what only sight meets is built now, not in the step of the first crime or chase
   for (const p of rangeSolids()) buildings.addSolid(p);   // the shooting range's pavilion walls, bench, cottage and the rest, once they are drawn (src/game/sim/shooting-range.ts)
-  // the Rapier car drives in this same world (?lab=rapier-drive): chained off its readiness; if it failed, the car stays on drive()
-  if (lab.on('rapier-drive'))
-    Promise.all([labLoad(import('./rapier-drive')), loadRapier()])   // the Rapier the shared world loaded, not a second copy
-      .then(([m, { R }]) => {
-        const host = rapierLab?.world;
-        if (host) rapierDrive = m.makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, crash: (c, hit, impact, at, speed) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); if (o?.mode === CarMode.POLICE && speed > RAM_MS) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
-        // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
-        loop.addStepUpdate(() => { const d = liveRapierDrive(); d?.readBack(); d?.remember(); });
-      })
-      .catch(err => console.warn('Lab: rapier-drive failed', err));
+  // the player's car drives in this same world: chained off its readiness; if it failed, the car stays on drive()
+  loadRapier()   // the Rapier the shared world loaded, not a second copy
+    .then(({ R }) => {
+      const host = rapierLab?.world;
+      if (host) rapierDrive = makeRapierDrive(R, host, { heightAt: (x, z) => groundAt(x, z) - (inWater(x, z) ? WET_SINK_M : 0), bounds: BOUNDS, surfaceAt: (x, z) => surfaceUnder(x, z), onTrack: (x, z) => raceTrack.onTrack(x, z), onRoad: (x, z) => roads.nearestRoad(x, z).d < ON_ROAD_M, inWater, boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0, get trunks() { return treeTrunks; }, gate: skrotenGate, crash: (c, hit, impact, at) => { const o = cars.find(o => o === hit) ?? null; crashCar(c, o, impact, at); if (DEV) console.info(`Rapier car hit ${rapierDrive?.touched.join(', ') || 'nothing it touches'} at ${impact.toFixed(1)} m/s: ?at=${at.x.toFixed(1)},${at.z.toFixed(1)}`); }, rammed: (c, other) => { if ('mode' in other && other.mode === CarMode.POLICE) rammedPolice(c); } });   // the tyres grip on what is laid under them, paving or a car park, as the tyre sound hears it, not grass off every carriageway
+      // after the shared world's own step update, which joined the loop before this: the car takes the body's new pose in the same step
+      loop.addStepUpdate(() => { const d = liveRapierDrive(); if (d) try { d.readBack(); d.remember(); } catch (err) { dropRapierDrive(err); } });
+    })
+    .catch(err => console.warn('Rapier driving failed', err));
 }).catch(err => console.warn('Rapier failed', err));
 if (document.readyState === 'complete') startRapier(); else addEventListener('load', startRapier, { once: true });
 // the weapons, and three answers to what a hit does (#17: src/game/pickadoll.ts). You own none at the start but a character's
@@ -1615,24 +1778,25 @@ const GUN_BUILD_WAIT_MS = 1000;   // the longest a gun's build waits for an idle
 // their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
 const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: GUN_BUILD_WAIT_MS }); else setTimeout(next, GUN_BUILD_WAIT_MS); };   // Safari has no idle callback: a gun every second, while the Start menu is up
 if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
+const weaponIcons = new WeaponIcons(whenIdle, DEV);   // each weapon's picture on the weapon plate and in the wheel, a gun per idle moment as the weapons ask for them
 // in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts):
 // its model, the box for a weapon with none, and Kaparen's own Tysta Tora. None casts a shadow: your body's gun does
 const fpGuns = new GunsInHand(false), fpBoxes = new GunBoxes(), fpRifle = ownRifle && tystaToraInView();
 const gunView: GunView = new GunView(scene, w => (ownRifle && fpRifle && w === ownRifle.weapon ? fpRifle : (fpGuns.look(w, pickadoll.buildOf(w)) ?? fpBoxes.look(w))), w => pickadoll.rowOf(w));   // the gun as you built it, fitted to the walls at its own kick (the gun bench): asked on a change of weapon, or after GunView.refresh
 let gunInHand: WeaponId | null = null;   // the weapon out in your hand, as the weapons last asked for its look
 const gunLook = (weapon: WeaponId | null, build?: GunBuild) => { gunInHand = weapon; if (ownRifle) { const held = weapon === ownRifle.weapon; ownRifle.look.model.visible = held; if (kaparen) kaparen.backRifle.visible = !held; if (held) return ownRifle.look; } return weapon ? gunsInHand.look(weapon, build) : null; };
-// ---------- melee (lab melee, #2185) ----------
+// ---------- melee (#2185) ----------
 // with nothing in your hands Fire shoves and Aim kicks (#616), with the shovel Fire swings it (#341); the weapons hand
 // the presses over, and the swing runs on the crowd's steps (updateNpcs)
-let melee: Melee | null = null;
-if (lab.on('melee')) labLoad(import('./melee')).then(m => { melee = new m.Melee({ player, groundAt, collide: (o, r) => collide(o, r, roofs.under(groundAt(player.x, player.z) + player.y)), inventory: game.inventory, crowd, ragdolls, stagger: (n, dx, dz) => pickadoll.stagger(n, dx, dz), knockedDown: () => ragdolls.costStar(), get isDown() { return isDown(knockdown); }, holdPicture: s => loop.holdPicture(s), thud: (x, z, v) => impactSound.knockDown(x, z, v) }); pickadoll.ownedChanged(); }).catch(err => console.warn('Lab: melee failed', err));
+const melee = new Melee({ player, groundAt, collide: (o, r) => collide(o, r, roofs.under(groundAt(player.x, player.z) + player.y)), inventory: game.inventory, crowd, ragdolls, stagger: (n, dx, dz) => pickadoll.stagger(n, dx, dz), get isDown() { return isDown(knockdown) || rider.down; }, holdPicture: s => loop.holdPicture(s), thud: (x, z, v) => impactSound.knockDown(x, z, v) });
 
 // toyShotHits: your RC plane's shot through another player's plane (lab rc and multiplayer): counted, and their total rides your snapshots (net/toy-fights.ts); not once your own is shot down
 // the weapons' sounds (src/game/audio/weapon-sound.ts); an RC helicopter's missiles' motors are let go under the pause menu, where nothing steps them
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
 if (lab.on('rc')) loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the rc lab's missiles burn
-const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, get bodySizeK() { return lillebrorBody ? (lillebror?.sizeK ?? 1) : 1; }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
-  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shotFired: heard => { const o = game.ride ?? player; if (offRange(o.x, o.z) && !arena.on) witnessLab?.deed(DeedKind.SHOT, heard); },   // a shot from the range's firing line isn't a crime: shooting is what it is for
+const bodySizeK = () => (lillebrorBody ? (lillebror?.sizeK ?? 1) : 1);   // your body's size beside a grown-up's, for your shots and the arena's bots
+const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get handsBusy() { return !!player.swimming || !!loop.climbing; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, pictures: weaponIcons, get bodySizeK() { return bodySizeK(); }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), lyingPartNear: (n, x, y, z, out) => ragdollMeshes.partNear(n, x, y, z, out), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+  fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale, viewHeightPx: () => canvas.height }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shotFired: heard => { const o = game.ride ?? player; if (offRange(o.x, o.z) && !arena.on) witnessesSee()?.deed(DeedKind.SHOT, heard); },   // a shot from the range's firing line isn't a crime: shooting is what it is for
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
   hitTarget: (i, x, y, z, isForBest): boolean => gallery.hit(i, x, y, z, isForBest) });
@@ -1645,17 +1809,25 @@ gallery.registerCommands(commands);
 loop.addStepUpdate(dt => gallery.update(dt));
 loop.addFrameUpdate(() => gallery.draw());
 // ---------- the arena: north-west of the range, the village switched off around it, and Halmgubben, the first fighter, to shoot until he's utslagen (src/game/arena.ts, sim/fighter.ts, render/fighter-marks.ts) ----------
-function arenaCanLend(item: string): boolean { return item === SHOVEL.id ? lab.on('melee') : pickadoll.canBorrow(item); }   // what the arena's rack lends: not another character's own gun in its place, nor the shovel without lab melee, which swings it
-const arena = new Arena({ commands, crowd, player, game, cars, removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, spawnTraffic: () => spawnTraffic(player), wanted, toast, inRoom: lab.on('multiplayer'), groundAt, get physics() { return rapierLab?.world ?? null; }, health, drawHealth, knockdown, fireAtYou: (shot, seed, hurtHp) => pickadoll.fireAtYou(shot, seed, hurtHp),
-  standAt: (x, z, h) => gatewayStandAt(x, z, h), weapons: { lendKit: (kit, out, isFresh) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out, isFresh); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: () => { if (gateways.on === GatewayId.ARENA) gateways.end(); }, openSetup: (setup, values) => modeSetup.open(setup, values) });
+function arenaCanLend(item: string): boolean { return item === SHOVEL.id || pickadoll.canBorrow(item); }   // what the arena's rack lends: the shovel, and not another character's own gun in its place
+const arena = new Arena({ commands, clearDrops: () => drops.clear(), crowd, player, game, cars, removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, spawnTraffic: () => spawnTraffic(player), wanted, toast, get bodySizeK() { return bodySizeK(); }, inRoom: lab.on('multiplayer'), groundAt, get physics() { return rapierLab?.world ?? null; }, health, drawHealth, knockdown, fireAtYou: (shot, seed, hurtHp) => pickadoll.fireAtYou(shot, seed, hurtHp), aimed: at => sounds.play(SOUND.BOT_AIM, {}, at),
+  standAt: (x, z, h) => gatewayStandAt(x, z, h), setWalkBounds: b => { walkBounds = b ?? BOUNDS; }, anyPanelOpen: () => panels.anyOpen, weapons: { lendKit: (kit, out, isFresh) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out, isFresh); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: wasAsked => { if (gateways.on && ARENA_GATEWAYS.includes(gateways.on)) { if (wasAsked) gateways.seeOut(); else gateways.end(); } }, openSetup: (setup, values) => modeSetup.open(setup, values) });
 loop.addStepUpdate(dt => arena.step(dt), PerfSection.PEOPLE);
 const fighterMarks = new FighterMarks({ scene, crowd, groundAt, headOf: (n, out) => ragdolls.headOf(n, out) });
 loop.addFrameUpdate(() => fighterMarks.update(loop.drawnS), PerfSection.EFFECTS);
+// brackets round what a homing shot fired now would lock onto: the Guldärtpuffran's peas, an RC helicopter's homing missiles (#2390)
+const homingLock = new HomingLock(scene, camera, () => renderer.getSize(_viewSize).y, () => calmMotion.matches), toyLockNow: LockTarget = { x: 0, y: 0, z: 0, upM: 0, kind: LockKind.BODY, target: null };
+let lockDrawnS = loop.drawnS;   // the game's drawn clock, which stands still while paused, as the fighter marks read it
+loop.addFrameUpdate(() => { const dt = Math.min(0.1, Math.max(0, loop.drawnS - lockDrawnS)); lockDrawnS = loop.drawnS; homingLock.update(pickadoll.homingLock ?? (toyLock?.(toyLockNow) ? toyLockNow : null), dt); }, PerfSection.EFFECTS);
 buildings.addBarrier(arena.obstacles);   // the arena's bales and walls stop you, the crowd, cars and the shots' probes, as a house does
 buildings.addBarrier(arena.fixtures);   // and its rack
 const arenaObstacleMeshes = new ArenaObstacleMeshes({ scene, obstacles: arena.obstacles, groundAt });
 const arenaRack = new ArenaRack({ scene, rack: ARENA_RACK, groundAt, guns: new GunsInHand(true), off: item => ownsItem(item) || !arenaCanLend(item) });   // the gun club's rack behind the start, to pick your arsenal from: what it can't lend you doesn't lie there
-loop.addFrameUpdate(() => arenaRack.draw(arena.on, player.x, player.z), PerfSection.EFFECTS);
+const roomRack = new ArenaRack({ scene, rack: ROOM_RACK, groundAt, guns: new GunsInHand(true), off: item => ownsItem(item) || !arenaCanLend(item) });   // the same rack behind a track's start in the training room
+loop.addFrameUpdate(() => { arenaRack.draw(arena.on && !arena.inTrainingRoom, player.x, player.z); roomRack.draw(arena.inTrainingRoom, player.x, player.z); }, PerfSection.EFFECTS);
+// the training room out past the village, while a track is laid in it: its floor and the track's marks; the minimap and the street sign, which show the village, hidden there
+const trainingRoom = new TrainingRoom({ scene, maxAnisotropy }), miniMap = $('mini-frame'), streetSign = $('sign');   // the minimap's frame: the map and the buttons on its ring
+loop.addFrameUpdate(() => { trainingRoom.update(arena.roomView); const shown = arena.inTrainingRoom ? 'hidden' : ''; if (miniMap.style.visibility !== shown) { miniMap.style.visibility = streetSign.style.visibility = shown; if (shown) minimapLayersMenu.close(FocusTo.GAME); } }, PerfSection.EFFECTS);   // the training room has no map: its layers list closes with it
 const arenaGuns = new ArenaGuns({ bots: () => arena.holdings, meshOf: n => npcMeshes.meshOf(n) });   // each Halmgubbe who shoots holds his gun, and brings it up to fire
 loop.addFrameUpdate(() => arenaGuns.update(), PerfSection.PEOPLE);
 // at the rack before a round runs: E takes the item in reach into your arsenal, or puts back the one lent from that place; built once, as the prompt asks every frame
@@ -1664,7 +1836,7 @@ const rackOffers = new Map(ARENA_RACK.map(p => [p.item, { take: { label: 'Take t
 actions.interactions.add({ rank: INTERACTION_RANK.ARENA_RACK, reaches: true, offer: () => { if (game.ride) return null; const at = arena.rackPlaceNear(player.x, player.z), o = at && rackOffers.get(at.item); return o ? (at.isLent ? o.put : o.take) : null; } });
 const arenaPlate = new ArenaPlate({ plate: $('arena'), arena });   // the challenge round's clock and who is still up, in the top-right column
 // a round over, won or lost: E plays it again, on the same course
-actions.interactions.add({ rank: INTERACTION_RANK.ARENA_AGAIN, reaches: true, offer: () => (arena.canPlayAgain && !game.ride ? { label: 'Play again', run: 'arena setup' } : null) });   // the setup screen first, holding the last round's picks
+actions.interactions.add({ rank: INTERACTION_RANK.ARENA_AGAIN, reaches: true, offer: () => (arena.canPlayAgain && !game.ride ? { label: 'Play again', run: 'arena setup' } : null) });   // the setup screen first, holding the last round's picks: the track's in the training room
 loop.addFrameUpdate(() => { arenaObstacleMeshes.update(); arenaPlate.update(); const isCrouchShown = arena.on && !game.ride; if (crouchButton.hidden === isCrouchShown) crouchButton.hidden = !isCrouchShown; if (!isCrouchShown && isCrouchKept) keepCrouch(false); }, PerfSection.EFFECTS);   // the crouch button only where there is cover to crouch behind, let go as it goes
 // ?lab=heist: at night, steal Ängeln from the vault behind Gamla Bankgården, past two patrol cars that see you only where
 // you're lit (#1722: src/game/heist-lab.ts, the HUD in heist-hud.ts, the props in render/heist-props.ts). Stepped after the chase
@@ -1687,7 +1859,7 @@ if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist
   const run = new m.HeistLab({ spawnPolice: (x, z, hd) => addCar('polis', x, z, hd, CarMode.POLICE), removeCar, placeCar: c => loop.placeAfterSteps(c), wanted, lamps: streetLamps, cars, groundAt, toast, waypoint, clearLine: policeClearLine!, noises,
     get started() { return game.started; }, get you() { return you(); }, get speed() { return game.ride ? Math.abs(game.ride.v) : player.speed; },
     get onFoot() { return !game.ride; }, get youLift() { return youLift(); }, get hidden() { return !!places.inside; }, get raggar() { return youRaggar(); } });
-  const heistHud: HeistHud = new h.HeistHud({ heist: run, camera, stage: $('stage'), hearts: $('hp'), groundAt }), props: HeistProps = new r.HeistProps({ scene, groundAt, boxGeo, paintMat, plan: run.plan, doc: document });
+  const heistHud: HeistHud = new h.HeistHud({ heist: run, camera, stage: $('stage'), hearts: $('hp'), groundAt }), props: HeistProps = new r.HeistProps({ scene, groundAt, boxGeo, paintMat, plan: run.plan, doc: document, marks: markMeshes });
   heist = run;
   loop.addStepUpdate(dt => run.step(dt), PerfSection.POLICE);
   loop.addFrameUpdate(() => { heistHud.update(); props.update(run.state); });
@@ -1701,10 +1873,11 @@ if (lab.on('witnesses')) labLoad(Promise.all([import('./witness-lab'), import('.
   const line = physicsClearLine(() => rapierLab?.world ?? null, () => (game.inCar ? game.pcar : null), () => senseDebug.rayLog, seeThrough, () => viewer);
   const fromViewer: ClearLine = (ax, ay, az, bx, by, bz) => (rapierLab?.world ? line(ax, ay, az, bx, by, bz) : false);   // nobody sees through walls before the physics world has loaded
   const run: WitnessLab = new m.WitnessLab({ crowd, police: wanted.police, groundAt, lightAt: (x, z) => lightAt(x, z, streetLamps), get dark() { return streetLamps.dark; }, clearLineFrom: n => { viewer = n; return fromViewer; },
-    houses: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max), you: youAsSeen, star: (msg, at) => wanted.addStar(msg, undefined, at), shout: line => toast(line) });
-  const callerRings: WitnessHud = new h.WitnessHud({ witnesses: run, camera, stage: $('stage'), groundAt, you: () => (game.ride ?? player) });
+    houses: (ax, az, bx, bz, max) => buildings.crossings(ax, az, bx, bz, max), you: youAsSeen, star: (msg, at) => wanted.addStar(msg, undefined, at), shout: line => toast(line), calling: n => callerRings.calling(n) });
+  const callerRings: WitnessHud = new h.WitnessHud({ witnesses: run, camera, stage: $('stage'), groundAt, you: () => (game.ride ?? player), touch: coarse, say: line => hud.say(line) });
   run.registerCommands(commands);   // deed shot
   witnessLab = run;
+  witnessRings = callerRings;
   loop.addStepUpdate(dt => run.step(dt), PerfSection.POLICE);
   loop.addFrameUpdate(() => callerRings.update());
 }).catch(err => console.warn('Lab: witnesses failed', err));
@@ -1716,7 +1889,7 @@ let crews: CrewsLab | null = null;
 if (lab.on('crews')) labLoad(Promise.all([import('./crews-lab'), import('./render/crew-members'), import('./bass-cannon-blasts'), import('./sim/bass-cannon'), import('./render/bass-waves')])).then(([m, r, b, k, bb]) => {
   const waves: BassWaves = new bb.BassWaves({ scene, calmMotion, coarse });
   const blasts = new b.BassCannonBlasts({ crowd, ragdolls, player, get pcar() { return game.inCar ? game.pcar : null; }, shovePlayer, shake, knockDown: knockPlayer, groundAt, burst: (x, y, z) => waves.burst(x, y, z),
-    shoveCar: (c, dvx, dvz) => { if (inGarage()) return; if (liveRapierDrive() && !c.T.twoWheel) rapierDrive!.shoveBy(dvx, dvz); else tugCar(c, dvx, dvz, 1); },   // over a step of 1 s, tugCar adds the whole shove at once; in the garage the car stands still; the bike is drive()'s, as the drive above
+    shoveCar: (c, dvx, dvz) => { if (inGarage()) return; if (liveRapierDrive() && !isRidden(c.T)) rapierDrive!.shoveBy(dvx, dvz); else tugCar(c, dvx, dvz, 1); },   // over a step of 1 s, tugCar adds the whole shove at once; in the garage the car stands still; the bike is drive()'s, as the drive above
     damageCar: (c, n) => { if (!health.god && !inGarage()) damageCar(c, n); } });
   const cannon = { kicks: k.kickTrack(PIECES[PIECE.EPA_DUNK], EPA_DUNK_VOICE.KICK), get driving() { return game.inCar ? game.pcar : null; }, beatOf: (c: Car) => bassBoxes.beatOf(meshed(c)), blast: blasts.blast.bind(blasts), sendWave: blasts.sendWave.bind(blasts), get hidden() { return !!places.inside; }, toast };
   const run: CrewsLab = new m.CrewsLab({ addCar: (type, x, z, h, mode, colour) => addCar(type, x, z, h, mode, pickVariant(type, 0), colour), removeCar, placeCar: c => loop.placeAfterSteps(c), cars,
@@ -1747,7 +1920,8 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
   const toySound: ToySound = new ts.ToySound(sounds, groundAt, () => sounds.ears.position);
   const run: RcLab = new m.RcLab({ coarse, ownBuilds: () => ownBuilds.list(), keepOwn: b => ownBuilds.keep(b), get mouseFlies() { return settings.get(SETTINGS.FLY_WITH_MOUSE); }, get invertClimb() { return settings.get(SETTINGS.INVERT_CLIMB); }, get descending() { return !!keys.run || heliDown.held; }, get turn() { return (turnRight.held ? 1 : 0) - (turnLeft.held ? 1 : 0); }, game, view, player, get inside() { return !!places.inside; }, drive: (c, thr, steer, brake, dt, canDrift) => fleet.drive(c, thr, steer, brake, dt, canDrift), addCar: (t, x, z, h, mode, model, colour) => addCar(t, x, z, h, mode, model, colour), placeCar: c => loop.placeAfterSteps(c), collide, toast,
     world: { groundAt, roofAbove: (x, z) => roofsOnFoot.aboveGround(x, z), inWater }, get fireHeld() { return pickadoll.triggerHeld; }, get missileHeld() { return pickadoll.aimButtonHeld || missileKey.held; }, rnd: makeRnd(7030), soundBreak: (x, y, z, ms, isSplash) => impactSound.toyBroke(x, y, z, ms, isSplash), soundHit: (ammo, x, y, z) => toySound.hit(ammo, x, y, z), fireShot: (shot, sizeK, seed, ammo, flare, flight, toy) => { pickadoll.fireFrom(shot, sizeK, seed, ammo, true, null, flare, flight, toy === ToyKind.PLANE); if (!flare) toySound.fired(shot.x, shot.y, shot.z); } }, RC_STAND_SPOT, RC_STAND_SPOT.h);   // a gun's shot sounds here; a missile's its flare's launch and its burn (pickadoll.ts); only the plane's shots hit other players' planes, as the fights are between planes
-  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }, aimCross: RcAimCross = new r.RcAimCross(scene, camera, () => renderer.getSize(_viewSize).y), aimAt = { x: 0, y: 0, z: 0 }, aimTurn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
+  const planeMesh: RcPlaneMesh = new r.RcPlaneMesh(scene), drawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 }, aimCross: RcAimCross = new r.RcAimCross(scene, camera, () => renderer.getSize(_viewSize).y), aimAt = { x: 0, y: 0, z: 0 }, aimTurn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 },
+    aimTarget: RcAimTarget = new r.RcAimTarget(scene, camera, () => renderer.getSize(_viewSize).y), targetAt = { x: 0, y: 0, z: 0 }, targetTurn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };   // and where the mouse aims, flying with it: the cross comes into it as the toy turns after the mouse
   // an RC car's parts on its sprung body (render/toy-parts-mesh.ts): yours, and other players' (lab multiplayer), made the first time each is drawn
   const toyCarParts = new WeakMap<Car, ToyParts>(), fitCar = (c: Car, build: ToyBuild, dt: number) => { let parts = toyCarParts.get(c); if (!parts) toyCarParts.set(c, parts = new tp.ToyParts(meshed(c).body, false)); parts.build(build); parts.update(Math.min(1, Math.abs(c.v) / c.T.max), dt); };   // its propeller turns with its speed, which this computer has for another player's car as for its own, so both turn alike
   let last = performance.now();
@@ -1755,7 +1929,8 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
     planeMesh.build(run.shownBuildOf(ToyKind.PLANE)); fitCar(run.car, run.shownBuildOf(ToyKind.CAR), dt);   // drawn as the build mode shows them while it is open on one, so a pick changes the toy at once; drawn again only when the build changes
     planeMesh.update(run.planePose(alpha, drawn), p.onGround || p.downed ? p.thr : Math.max(p.thr, 0.08), run.planeBroken, dt);   // gliding, the air turns the propeller a little; shot down, it stands still
     planeMesh.mark(p.wear, p.paint, p.paintAmmo);   // what other players' guns did to it (lab multiplayer)
-    aimCross.update(run.aimMark(alpha, aimAt, aimTurn) ? aimAt : null, aimTurn, dt); });   // where the guns of the plane or the helicopter you fly aim
+    aimCross.update(run.aimMark(alpha, aimAt, aimTurn) ? aimAt : null, aimTurn, dt);   // where the guns of the plane or the helicopter you fly aim
+    aimTarget.update(run.aimTarget(alpha, targetAt, targetTurn) ? targetAt : null, targetTurn); });
   rcHitTick = (ammo, at) => { aimCross.tick(ammo); toySound.hit(ammo, at.x, at.y, at.z); };
   const heliMesh: RcHeliMesh = new rh.RcHeliMesh(scene), heliDrawn = { x: 0, y: 0, z: 0, h: 0, pitch: 0, roll: 0 };
   let lastHeli = performance.now();
@@ -1767,6 +1942,8 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
   loop.addFrameUpdate(() => workshopHud.update());
   loop.addFrameUpdate(() => toySound.update(run, game.paused), PerfSection.AUDIO);
   rc = run;
+  const missileNow: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  toyLock = out => { const spec = run.homingMissileNow(missileNow); return !!spec && pickadoll.lockFor(missileNow, spec, out); };
   startRcChallenges(run, ownBuilds);
   if (lab.on('multiplayer')) labLoad(import('./net/remote-toys')).then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), fitCar, makePlane: () => new r.RcPlaneMesh(scene), makeHeli: () => new rh.RcHeliMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed, ammo, flare, flight) => pickadoll.fireFrom(shot, sizeK, seed, ammo, false, null, flare, flight), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
 }).catch(err => console.warn('Lab: rc failed', err));
@@ -1820,25 +1997,25 @@ if (worn[Item.RAKETEN] >= 1) labLoad(Promise.all([import('./conny-lab'), import(
     stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); }, shake, has: canPower });
   loop.addFrameUpdate(() => conny?.draw(loop.drawnS));
   wornMoves[Item.RAKETEN] = conny.moves; joinPowers();
-}).catch(err => console.warn('Lab: characters or powers failed (raketen)', err));
+}).catch(err => console.warn('Lab: characters failed (raketen)', err));
 // ?character=lillebror: EPA-lillebror's sneakers, a burst of super speed on Jump while running (#1538: src/game/lillebror-lab.ts,
-// the rules in sim/lillebror.ts). ?lab=powers can give him Conny's rocket too
+// the rules in sim/lillebror.ts). ?wear= can give him Conny's rocket too
 let lillebror: LillebrorLab | null = null;
 if (worn[Item.DOJORNA] >= 1) labLoad(Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))])).then(([m, fx]) => {
-  lillebror = new m.LillebrorLab({ get busy() { return !!game.ride || !!places.inside; }, doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar?.T.twoWheel; }, size: k => { if (lillebrorBody) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh, calmMotion }), fool: (at, s) => wanted.fool(at, s), has: canPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
+  lillebror = new m.LillebrorLab({ get busy() { return !!game.ride || !!places.inside; }, doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar && isRidden(game.pcar.T); }, size: k => { if (lillebrorBody) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh, calmMotion }), fool: (at, s) => wanted.fool(at, s), has: canPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
   wornMoves[Item.DOJORNA] = lillebror.moves; joinPowers();
-}).catch(err => console.warn('Lab: characters or powers failed (dojorna)', err));
-// Armbandet, Kaparen's bracelet, with ?lab=powers: U or the touch Cloak button, and nobody sees you for a few seconds
+}).catch(err => console.warn('Lab: characters failed (dojorna)', err));
+// Armbandet, Kaparen's bracelet, with ?lab=characters&wear=armbandet: U or the touch Cloak button, and nobody sees you for a few seconds
 // (src/game/cloak-lab.ts, the rules in sim/cloak.ts). Its U key and #p-cloak are added here, behind the flag. Loaded on
 // the move, not the item, as this code is the cloak alone: the bracelet's tier 1 will come with Kaparen's lab
 let cloak: CloakLab | null = null;
-if (lab.on('powers') && hasPower(Move.INVISIBILITY)) labLoad(Promise.all([import('./cloak-lab'), import('./render/shimmer')])).then(([m, fx]) => {
+if (hasWearParam && hasPower(Move.INVISIBILITY)) labLoad(Promise.all([import('./cloak-lab'), import('./render/shimmer')])).then(([m, fx]) => {
   cloak = new m.CloakLab({ shimmer: new fx.Shimmer({ scene, source: player.mesh, calmMotion }), doc: document, hearts: $('hp'), player, get busy() { return !!game.ride || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; }, quick: hasPower(Move.QUICK_VANISH) });
   input.addControl({ codes: [CLOAK_KEY.CODE], press: () => cloak?.vanish() }).hold($('p-cloak'));
   $('p-cloak').setAttribute('aria-keyshortcuts', CLOAK_KEY.LABEL);
   loop.addFrameUpdate(() => { if (!cloak) return; cloak.draw(loop.drawnS); $('p-cloak').hidden = !!game.ride || !!places.inside; });   // where it can't work, no button
-}).catch(err => console.warn('Lab: powers (armbandet) failed', err));
+}).catch(err => console.warn('Lab: characters (armbandet) failed', err));
 loop.addStepUpdate(() => kioskVisits.see(kioskSide(), nearPlace()?.kind === 'kiosk', dayClock.real ? dayClock.real.year * 1000 + dayClock.real.day : null));   // when you've left her hatch, and a night between two visits, for her greeting
 loop.addStepUpdate(dt => kioskBack.update(dt));   // the back hatch's rules, stepped apart from what draws and hears it
 kioskShutter.update(hourOf(dayClock), 0); loop.addStepUpdate(dt => kioskShutter.update(hourOf(dayClock), dt));   // so is the front shutter (src/game/kiosk-shutter.ts), before what draws and hears it
@@ -1893,15 +2070,15 @@ const impactSound = new ImpactSound(sounds, groundAt, () => game.clockS, () => c
     const k = keptByTrunk.get(i);
     return k === undefined ? null : { ...vegetation.draw.partsOf(k), sunkM: 0 };
   });
-  buildings.addBarrier(trunks);
+  buildings.addBarrier(trunks); treeTrunks = trunks;
   treeStanding = i => trunks.isStanding(i);   // Draugr's disguise copies only a standing tree (?lab=knallen)
   // a snap that costs the car enough speed is a crash too, with its damage, sound and jolt: a big spruce, or a birch taken by a light bike
   const snapped = (c: Car, i: number, dx: number, dz: number, lostMs: number) => {
-    falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);
+    const d = liveRapierDrive(); if (d) rapierSafely(() => d.trunkSnapped(i)); falls.topple(i, dx, dz); const t = trunks.trunks[i]; impactSound.propDown(IMPACT.WOOD, t.x, t.z);
     if (lostMs < CRASH_MIN_MS) return;
     const cracks = crackLevel(c.dmg); crashes.crash(c, null, lostMs); impactSound.crash(c, null, lostMs, t, crackLevel(c.dmg) > cracks); };
   // traffic, and a crew's car on its lap (lab crews), keep to their lane and aren't pushed out of walls, so they never meet a trunk; the police snap only thin trees, small birches, so the spruce forest is a way to lose them
-  loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI && c.mode !== CarMode.CREW) snapTreesAhead(c, trunks, dt, snapped, c.mode === CarMode.POLICE ? POLICE_SNAP_MAX_R_M : undefined); });
+  loop.addStepUpdate(dt => { for (const c of cars) if (c.mode !== CarMode.AI && c.mode !== CarMode.CREW) snapTreesAhead(c, trunks, dt, snapped, c.mode === CarMode.POLICE ? POLICE_SNAP_MAX_R_M : undefined, liveRapierDrive()?.drives(c) ?? false); });   // the Rapier car's chassis is a box, whose corners reach past drive()'s capsule
   let fallsDrawnS = loop.drawnS;
   loop.addFrameUpdate(() => { const now = loop.drawnS, dt = clamp(now - fallsDrawnS, 0, 0.1); fallsDrawnS = now; falls.update(dt); });
 }
@@ -1942,16 +2119,16 @@ const bassBoxes = new BassBoxes({ cars: cars as RenderedCar[], music: placedMusi
 let boxesDrawnS = 0;
 loop.addStepUpdate(bassBoxes.remember);   // before the crews' steps turn a turret (lab crews), registered after this
 loop.addFrameUpdate(alpha => { const now = loop.drawnS, dt = clamp(now - boxesDrawnS, 0, 0.1); boxesDrawnS = now; if (game.started) bassBoxes.update(dt, alpha); }, PerfSection.CAR_MESHES);
-const stepSound = new StepSound(sounds, groundAt, surfaceUnder, inWater);
+const stepSound = new StepSound(sounds, groundAt, surfaceUnder, inWater, (x, z) => swimmingNow(false, waterLevelAt(x, z) - groundAt(x, z), bodySizeK()));   // landing where you'd swim splashes (#92)
 loop.addFrameUpdate(() => stepSound.update(game.ride ? null : player, game.paused), PerfSection.AUDIO);
 
 loop.start();
 setup.finish();   // Start is ready
 
 // ---------- test hook: read-only state for the smoke tests (src/game/test-hook.ts) ----------
-installTestHook({ game, view, player, loader, health, cars, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get pedestrians() { return crowd.npcs.length; }, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gunBench() { return gunBench.state; }, get gallery() { return gallery.state; }, get arena() { return { on: arena.on, traffic: cars.filter(c => c.mode === CarMode.AI).length, people: crowd.npcs.filter(n => !n.fighter).length, bots: arena.botCount, obstacles: arena.obstacles.items.length, challenge: arena.challenge, up: arena.botsUp, aiming: crowd.npcs.filter(n => (n.fighter?.aimS ?? 0) > 0).length, fighter: arena.fighter && { ...arena.fighter } }; }, get rc() { return rc ? { ...rc.report, stand: rc.stand, others: rcOthers?.report ?? null } : null; }, get gateway() { return { near: gateways.near()?.gateway.id ?? null, on: gateways.on }; }, get rings() { return rings?.report ?? null; }, get trial() { return trial?.report ?? null; }, get delivery() { return delivery?.report ?? null; }, get heist() { return heist?.hookState ?? null; }, get witnesses() { return witnessLab?.state ?? null; }, get knallen() { return knallenLab?.report ?? null; }, get crews() { return crews?.report ?? null; }, get bassBoxSeat() { return crews ? { near: !!crews.boxNear(), on: crews.onBox, fired: crews.yourFired, mode: crews.yourMode, shots: crews.yourShots } : null; }, character, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, get standIn() { return standIn?.standingIn ?? null; }, webgpu: gpu.backend, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, sirens: sirenSound.state, honking: hornSound.isHonking, horn: hornSound.lastSounded, ownEngine: engineSound.isPlaying, music: music.state, placedMusic: placedMusic.state, bassBoxes: bassBoxes.count }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get catWand() { const w = colony.wand; return w ? { catches: w.catches, pouncing: !!w.landing, catM: Math.hypot(w.cat.x - player.x, w.cat.z - player.z) } : null; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
-  vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, gardens, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
-  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; }, owner: yardOwner.owner }, get moose() { return moose.moose; }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, get signsLit() { return !!signMeshes?.lit; }, get stationsLit() { return stationMeshes.lit; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks, filmGrade });
+installTestHook({ game, view, player, loader, health, cars, get swing() { return melee.swing?.move ?? null; }, track: raceTrack, labs: lab.list(), get mapOpen() { return mapOverlay.open; }, get waypoint() { return waypoint.current; }, get inventoryOpen() { return inventoryScreen.isOpen; }, get menuTab() { return pause.tab; }, get remotePlayers() { return net ? net.peers : null; }, get multiplayer() { return friends?.phase ?? null; }, get remoteOnFoot() { return net ? net.onFoot : null; }, get styled() { return loop.styled; }, get cockpit() { return cockpit.inside; }, get rider() { return bikeRider.state; }, get carEntry() { return carEntry.state; }, get climb() { return loop.climbing; }, get firstPerson() { return firstPerson.on; }, get ragdolls() { return ragdolls.count; }, get minimapLayers() { return Object.values(MinimapLayer).filter(l => minimapLayers[l.id]).map(l => l.id); }, get drops() { return { lying: drops.list.map(d => d.kind), placed: drops.placed.length }; }, get thrownOff() { return rider.down; }, get pedestrians() { return crowd.npcs.length; }, speech, get rapier() { return rapierLab; }, get pickadoll() { return pickadoll.state; }, get gunBench() { return gunBench.state; }, get gallery() { return gallery.state; }, get arena() { return { on: arena.on, traffic: cars.filter(c => c.mode === CarMode.AI).length, people: crowd.npcs.filter(n => !n.fighter).length, bots: arena.botCount, obstacles: arena.obstacles.items.length, challenge: arena.challenge, up: arena.botsUp, aiming: crowd.npcs.filter(n => (n.fighter?.aimS ?? 0) > 0).length, fighter: arena.fighter && { ...arena.fighter } }; }, get rc() { return rc ? { ...rc.report, stand: rc.stand, others: rcOthers?.report ?? null } : null; }, get gateway() { return { near: gateways.near()?.gateway.id ?? null, on: gateways.on, reading: noteScreen.reading }; }, get rings() { return rings?.report ?? null; }, get trial() { return trial?.report ?? null; }, get delivery() { return delivery?.report ?? null; }, get heist() { return heist?.hookState ?? null; }, get donuts() { return donuts?.report ?? null; }, get witnesses() { return witnessLab?.state ?? null; }, get knallen() { return knallenLab?.report ?? null; }, get crews() { return crews?.report ?? null; }, get bassBoxSeat() { return crews ? { near: !!crews.boxNear(), on: crews.onBox, fired: crews.yourFired, mode: crews.yourMode, shots: crews.yourShots } : null; }, character, get conny() { return conny?.report ?? null; }, get lillebror() { return lillebror?.report ?? null; }, get cloak() { return cloak?.report ?? null; }, worn: { ...worn }, get kaparen() { return kaparen ? player.mesh === kaparen : null; }, get standIn() { return standIn?.standingIn ?? null; }, webgpu: gpu.backend, get sound() { return { ...sounds.state, walls: wallsNow, ambience: ambienceSound.state, steps: stepSound.heard, otherCars: otherCarsSound.state, sirens: sirenSound.state, honking: hornSound.isHonking, horn: hornSound.lastSounded, ownEngine: engineSound.isPlaying, music: music.state, placedMusic: placedMusic.state, bassBoxes: bassBoxes.count }; }, get stars() { return wanted.stars; }, get cats() { return cats.length; }, get ownCat() { return !!colony.owned; }, get catWand() { const w = colony.wand; return w ? { catches: w.catches, pouncing: !!w.landing, catM: Math.hypot(w.cat.x - player.x, w.cat.z - player.z) } : null; }, get displayCar() { return displayCar; }, lift: yard.workshop?.bay ?? null,
+  vehicleVisuals: { state: c => vehicleVisuals.state(meshed(c)) }, crackShown: c => carDamage.crackShown(meshed(c)), bodyMotion: { state: c => liveRapierDrive()?.tiltOf(c) ?? bodyMotion.state(meshed(c)) }, skyDome, street, debugStreetscape: DEBUG_STREETSCAPE, bridges: { index: bridges, draw: bridgeMeshes, groundAt }, furniture, vegetation, gardens, water: { bodies: waterBodies, surface: waterLook.surface, props: waterLook.props, shore, terrainTriangles: terrainMesh.triangles, refinedCells: heightfield.refinedCells, buildMs: waterCutMs + waterMeshMs, inWater, hAt }, debugFurniture: DEBUG_FURNITURE, plots, debugPlots: DEBUG_PLOTS, nearestCar,
+  get kr() { return wallet.kr; }, get banknotes() { return banknotes.live; }, get confetti() { return confetti.live; }, get devcon() { return devcon.isOpen; }, build: __BUILD__, get fps() { return !!debugOverlay?.shown; }, perf: { get sections() { return perf.sections; }, get stepsPerFrame() { return perf.stepsPerFrame; } }, day: { get hour() { return hourOf(dayClock); }, get night() { return dayClock.night; }, get sunLight() { return sky.sun; } }, get kioskKeeper() { return { look: kioskShutter.frontOpen ? KioskKeeperId.DAY : null, shutterDown: kioskShutter.downShare, backHatch: kioskBack.openShare }; }, pant: { get cansLying() { return cansLying(canField); }, get cansCarried() { return countOf(game.inventory, TOMBURK.id); }, get open() { return pantmaskin.open; }, get feeding() { return isFeeding(pantmaskin.run); }, get owedKr() { return owedKr(pantmaskin.run); } }, skroten: { get open() { return skrotenOpen(); }, get gateClosedShare() { return skrotenGate.closedShare; }, owner: yardOwner.owner }, get moose() { return moose.moose; }, dog: yardDog.dog, lights: { mode: lightsMode, get dark() { return dark; }, get glow() { return carGlow.count; }, get windows() { return litWindows.count; }, get windowsShown() { return litWindows.shown; }, get windowCones() { return windowSpill.count; }, get signsLit() { return !!signMeshes?.lit; }, get stationsLit() { return stationMeshes.lit; }, beams: { get front() { return carBeams.front; }, get rear() { return carBeams.rear; } }, get headlight() { return carHeadlight.on; }, street: streetLamps }, sunStreaks, filmGrade });
 // ---------- a Start tap kept while loading starts the game, last: a link's console lines (runLinkLines) may name any part of the setup above, the lab experiments' included, which don't exist before their lines have run ----------
 if (startTap) { startGame(startTap); sounds.unlock(); runLinkLines(); }   // sound may start from the kept tap if it was recent enough for the browser; the next click starts it otherwise
 })().catch(err => { if (showSetupFailure(err)) stopJokes(); throw err; });

@@ -41,6 +41,7 @@ export function throwWorld(o: { collide?: ThrowDeps['collide']; seed?: number; c
     dark: 0,
     lightAt: () => 1,
     inWater: () => false,
+    waterDepthAt: () => 0,
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
     advance: n => {

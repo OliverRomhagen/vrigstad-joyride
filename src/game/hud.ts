@@ -8,7 +8,8 @@ import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MARK_COLOUR, MarkPurpose } from './interactions';
-import { PlaceKind } from './places';
+import { carShown, type LayersShown, MinimapLayer, placeShown } from './minimap-layers';
+import { MapPlaceKind, PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
@@ -22,6 +23,13 @@ const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint
 const MR = 210; // the minimap shows this far around the player (m)
 const TOAST_FADE_S = 0.3; // a toast fades out over its last this many seconds
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
+const MARK_EDGE = '#1a1a14'; // the dark edge round every mark, so it reads over the painted ground
+const OSTKAKA_GREEN = '#5fd38a'; // the slice's top: the soft heal green of an ostkaka's pickup glow, never red, which means danger
+const OSTKAKA_CREAM = '#f4e3b8'; // the cake
+const OSTKAKA_R = 9; // the slice's length, tip to crust (px on the minimap)
+const OSTKAKA_HALF_ANGLE = 0.6; // half the slice's angle (rad): about 70° in all, a wedge, not a dot as the kiosk's is
+const SLICE_TIP_DY = OSTKAKA_R / 2; // the tip sits this far below the spot, so the slice is centred on it (px)
+const NO_POINTS: readonly Point[] = [];
 
 type Point = { x: number; z: number };
 
@@ -32,11 +40,15 @@ export interface HudDeps {
   Px(x: number): number; // world x (m) to a pixel column on `ground`
   Pz(z: number): number; // world z (m) to a pixel row on `ground`
   K: number; // pixels of `ground` per metre
-  paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
+  paintOverWater(ctx: CanvasRenderingContext2D): void; // what `ground` leaves out over water: the roads under the bridges and the jetties, in world metres
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
   cars: readonly (Point & { mode: CarMode })[];
-  places: readonly (Point & { kind: string })[];
+  places: readonly (Point & { kind: MapPlaceKind })[];
+  /** which of the minimap's layers are on (minimap-layers.ts): it draws a kind only while its layer is on */
+  readonly layers: Readonly<LayersShown>;
+  /** the ostkaka lying in the village, if any; read every frame, so a getter can pass a list that shrinks as they're picked up */
+  readonly ostkaka?: readonly Point[];
   readonly stars: number;
   readonly pcar: unknown; // the player's car, which the minimap leaves out
   readonly canChangeView: boolean; // the player is in a car with a seat to look from, where V and the View button switch to it
@@ -123,13 +135,23 @@ export class Hud {
   /**
    * For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). Its
    * own region, so it never cancels a toast written in the same frame, as when a range round ends and gives the shovel back.
+   * A line someone says (#213) comes as `quote`: who says it, in the page's English, then the line in its own language,
+   * so a screen reader reads Swedish with a Swedish voice.
    */
-  say(msg: string) {
+  say(msg: string, quote?: { readonly who: string; readonly lang: string }) {
     const said = this.g.$('hud-said');
     said.textContent = '';
     const n = ++this.spokenN;
     requestAnimationFrame(() => {
-      if (n === this.spokenN) said.textContent = msg;
+      if (n !== this.spokenN) return;
+      if (!quote) {
+        said.textContent = msg;
+        return;
+      }
+      const line = said.ownerDocument.createElement('span');
+      line.lang = quote.lang;
+      line.textContent = msg; // text, never HTML
+      said.append(quote.who, line);
     });
   }
 
@@ -246,6 +268,9 @@ export class Hud {
     card.classList.remove('reading');
     card.hidden = false;
     this.hideToast();
+    // read out, as a toast is: the card itself is no live region. Emptied and written the next frame, so the same card
+    // twice in a row is read twice. Its Swedish title isn't marked: say() puts a quote's language after its speaker
+    this.say(title + ' ' + msg);
   }
 
   /** You can move again: the tint and the big title go, and the text stays until the card is hidden. */
@@ -286,33 +311,35 @@ export class Hud {
   /** T is where the player (or their car) is, and its heading `h`. */
   drawMini(T: Point & { h: number }) {
     const { mctx, MW } = this,
-      { ground, Px, Pz, K, cars, pcar, blink, places } = this.g;
+      { ground, Px, Pz, K, cars, pcar, blink, places, layers } = this.g;
     mctx.fillStyle = '#6f9a5e';
     mctx.fillRect(0, 0, MW, MW);
     mctx.drawImage(ground, Px(T.x - MR), Pz(T.z - MR), MR * 2 * K, MR * 2 * K, 0, 0, MW, MW);
     // the bridge roads over it, in world metres: the same square as the copy above, scaled to the minimap
     const s = MW / (2 * MR);
     mctx.setTransform(s, 0, 0, s, (MR - T.x) * s, (MR - T.z) * s);
-    this.g.paintBridgeRoads(mctx);
+    this.g.paintOverWater(mctx);
     mctx.setTransform(1, 0, 0, 1, 0, 0);
     const q = (v: number) => ((v / MR) * 0.5 + 0.5) * MW;
     for (const c of cars) {
       const dx = c.x - T.x,
         dz = c.z - T.z;
-      if (c === pcar || Math.abs(dx) > MR || Math.abs(dz) > MR) continue;
+      if (c === pcar || Math.abs(dx) > MR || Math.abs(dz) > MR || !carShown(layers, c.mode)) continue;
       mctx.fillStyle = c.mode === CarMode.POLICE ? (blink ? '#2f6bff' : '#ff3b30') : '#ffffff';
       const s = c.mode === CarMode.POLICE ? 12 : 6;
       mctx.fillRect(q(dx) - s / 2, q(dz) - s / 2, s, s);
     }
+    this.drawOstkaka(T, q);
     mctx.lineWidth = 3;
-    mctx.strokeStyle = '#1a1a14';
+    mctx.strokeStyle = MARK_EDGE;
     for (const p of places) {
+      if (!placeShown(layers, p.kind)) continue;
       let dx = p.x - T.x,
         dz = p.z - T.z;
       const L = Math.hypot(dx, dz),
         edge = MR * 0.88;
       if (L > edge) {
-        if (p.kind === PlaceKind.KIOSK) continue;
+        if (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY) continue;
         dx *= edge / L;
         dz *= edge / L;
       } // safehouses and Skroten stay pinned to the rim so they can be found
@@ -332,6 +359,9 @@ export class Hud {
       } else if (p.kind === PlaceKind.SKROT) {
         mctx.rect(x - 8, y - 8, 16, 16);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.CARS];
+      } else if (p.kind === MapPlaceKind.NAME_ONLY) {
+        mctx.arc(x, y, 5, 0, Math.PI * 2); // a name alone (the M map writes it): a small white dot
+        mctx.fillStyle = '#ffffff';
       } else {
         mctx.arc(x, y, 8, 0, Math.PI * 2);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.SHOP];
@@ -348,30 +378,32 @@ export class Hud {
       _from[0] = T.x;
       _from[1] = T.z;
       const route = this.g.guide.update(_from, this.clockS, this.g.inCar, wp, this.g.waypoint.version);
-      mctx.setLineDash(ROUTE_DASH);
-      mctx.strokeStyle = '#5ad1ff';
-      mctx.lineWidth = 3;
-      mctx.beginPath();
-      if (route.length > 1) {
-        for (let i = 0; i < route.length; i++) {
-          const p = route[i];
-          if (i) mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z));
-          else mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z));
+      if (layers[MinimapLayer.ROUTE.id]) {
+        mctx.setLineDash(ROUTE_DASH);
+        mctx.strokeStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
+        mctx.lineWidth = 3;
+        mctx.beginPath();
+        if (route.length > 1) {
+          for (let i = 0; i < route.length; i++) {
+            const p = route[i];
+            if (i) mctx.lineTo(q(p[0] - T.x), q(p[1] - T.z));
+            else mctx.moveTo(q(p[0] - T.x), q(p[1] - T.z));
+          }
+        } else {
+          mctx.moveTo(MW / 2, MW / 2);
+          mctx.lineTo(x, y);
         }
-      } else {
-        mctx.moveTo(MW / 2, MW / 2);
-        mctx.lineTo(x, y);
+        mctx.stroke();
+        mctx.setLineDash(NO_DASH);
       }
-      mctx.stroke();
-      mctx.setLineDash(NO_DASH);
       mctx.beginPath();
       mctx.moveTo(x, y - 10);
       mctx.lineTo(x + 10, y);
       mctx.lineTo(x, y + 10);
       mctx.lineTo(x - 10, y);
       mctx.closePath();
-      mctx.fillStyle = '#5ad1ff';
-      mctx.strokeStyle = '#1a1a14';
+      mctx.fillStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
+      mctx.strokeStyle = MARK_EDGE;
       mctx.stroke();
       mctx.fill();
     }
@@ -379,7 +411,7 @@ export class Hud {
     mctx.translate(MW / 2, MW / 2);
     mctx.rotate(T.h);
     mctx.fillStyle = '#f2c230';
-    mctx.strokeStyle = '#1a1a14';
+    mctx.strokeStyle = MARK_EDGE;
     mctx.lineWidth = 3;
     mctx.beginPath();
     mctx.moveTo(0, -15);
@@ -390,6 +422,37 @@ export class Hud {
     mctx.stroke();
     mctx.fill();
     mctx.restore();
+  }
+
+  /** The ostkaka within the minimap's square, while their layer is on: a cream slice of cake, tip down, heal green along its top, in a dark edge. */
+  private drawOstkaka(T: Point, q: (v: number) => number) {
+    if (!this.g.layers[MinimapLayer.OSTKAKA.id]) return; // first: the list is gathered as it is read
+    const { mctx } = this,
+      list = this.g.ostkaka ?? NO_POINTS;
+    if (!list.length) return;
+    for (const o of list) {
+      const dx = o.x - T.x,
+        dz = o.z - T.z;
+      if (Math.abs(dx) > MR || Math.abs(dz) > MR) continue;
+      const x = q(dx),
+        y = q(dz);
+      const tipY = y + SLICE_TIP_DY,
+        up = -Math.PI / 2;
+      mctx.beginPath();
+      mctx.moveTo(x, tipY);
+      mctx.arc(x, tipY, OSTKAKA_R, up - OSTKAKA_HALF_ANGLE, up + OSTKAKA_HALF_ANGLE);
+      mctx.closePath();
+      mctx.fillStyle = OSTKAKA_CREAM;
+      mctx.lineWidth = 3;
+      mctx.strokeStyle = MARK_EDGE;
+      mctx.stroke();
+      mctx.fill();
+      mctx.beginPath(); // the green top, just inside the crust
+      mctx.arc(x, tipY, OSTKAKA_R - 1.5, up - OSTKAKA_HALF_ANGLE + 0.12, up + OSTKAKA_HALF_ANGLE - 0.12);
+      mctx.lineWidth = 3;
+      mctx.strokeStyle = OSTKAKA_GREEN;
+      mctx.stroke();
+    }
   }
 
   /** The street sign: the road under T, else the nearest place name, else Vrigstad. */

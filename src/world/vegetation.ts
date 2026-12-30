@@ -73,6 +73,8 @@ export const VegetationCheck = {
   PAVED: 'paved',
   /** on Hagabanan's track, or within TRACK_CLEAR_M of it */
   TRACK: 'track',
+  /** where the input keeps clear */
+  CLEAR: 'clear',
 } as const;
 export type VegetationCheck = (typeof VegetationCheck)[keyof typeof VegetationCheck];
 
@@ -91,6 +93,10 @@ export interface VegetationInput {
   street?: { surfaceAt(x: number, z: number): number | null };
   /** the motocross track (#117): nothing grows on it, or within TRACK_CLEAR_M */
   track?: { onTrack(x: number, z: number, marginM?: number): boolean };
+  /** trees set by hand on open grass, as Slättsjön's oak and birches (#2602): they stand whatever the checks say, at any quality */
+  planted?: readonly { x: number; z: number; archetype: TreeArchetype }[];
+  /** where nothing grows by itself, as a bathing place's sand and jetties */
+  clear?: (x: number, z: number) => boolean;
 }
 
 export interface VegetationLayout {
@@ -288,6 +294,7 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
   const check = (c: Candidate): VegetationCheck | null => {
     const tree = c.kind === VegetationKind.TREE;
     if (!insideBounds(data.bounds, c.x, c.z, WORLD_MARGIN_M)) return VegetationCheck.WORLD;
+    if (input.clear?.(c.x, c.z)) return VegetationCheck.CLEAR;
     if (water.inWater(c.x, c.z) || waterDistance(c.x, c.z, 2) < (tree ? TREE_WATER_M : SHRUB_WATER_M))
       return VegetationCheck.WATER;
     if (roadTooNear(c)) return VegetationCheck.ROAD;
@@ -321,9 +328,20 @@ export function placeVegetation(input: VegetationInput): VegetationLayout {
   candidates.sort((a, b) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const placements: VegetationPlacement[] = [];
   const { bt = [] } = data;
-  for (let i = 0; i < bt.length; i += 2) {
-    const id = `set:${VegetationContext.TOWN_GREEN}:${bt[i]},${bt[i + 1]}`;
-    const c = candidate(id, VegetationContext.TOWN_GREEN, bt[i], bt[i + 1], TreeArchetype.BROAD, 0);
+  const set = [
+    ...Array.from({ length: bt.length / 2 }, (_, i) => ({
+      context: VegetationContext.TOWN_GREEN,
+      x: bt[2 * i],
+      z: bt[2 * i + 1],
+      archetype: TreeArchetype.BROAD,
+    })),
+    ...(input.planted ?? []).map(t => ({ ...t, context: VegetationContext.OPEN_GRASS })),
+  ];
+  for (const { context, x, z, archetype } of set) {
+    const c = {
+      ...candidate(`set:${context}:${x},${z}`, context, x, z, archetype, 0),
+      priority: VegetationPriority.LANDMARK,
+    };
     accepted.add(c);
     const { r: _r, buildingM: _b, ...placement } = c;
     placements.push(placement);

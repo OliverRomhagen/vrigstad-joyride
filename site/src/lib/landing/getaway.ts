@@ -9,6 +9,7 @@ import { clamp, wrap } from '#world/math';
 import { segmentDistance } from '#world/polygon';
 import { makeRnd } from '#world/random';
 import { RoadNetwork } from '#world/roads';
+import { withSlattsjon } from '#world/slattsjon';
 import { ChaseStep, type ChaseTimers, stepChase } from './chase';
 
 /** The getaway's phases: waiting to start, running, busted, or free. An as-const map, so the code reads Phase.CAUGHT. */
@@ -176,7 +177,7 @@ export function createGetaway(canvas: HTMLCanvasElement, D: WorldData, hud: Geta
       D.ww.filter(w => w.k !== 0).map(w => w.p),
       false,
     ),
-    lakes: path(D.w.flat(), true), // one even-odd fill: the lakes don't overlap, and their islands are holes
+    lakes: path(withSlattsjon(D).w.flat(), true), // one even-odd fill: the lakes don't overlap, and their islands are holes; Slättsjön's shore as the game has it
     roads: ROAD_W.map((_, cls) =>
       path(
         D.r.filter(r => r.c === cls).map(r => r.p),

@@ -100,9 +100,9 @@ export interface GunTraits {
 /** the sights that do something: the super scope homes the shots */
 const SIGHT_TRAITS: Partial<Record<GunSight, GunTraits>> = {
   // at 30 m/s (the Guldärtpuffran's) a shot turns in a circle about 20 m across, so a target that steps aside late can
-  // still dodge one. The reach takes in the range's farthest board (100 m), so the board you aim at down your lane
-  // wins over a near one beside it
-  [GunSight.SUPER]: { homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, armedM: 2 } },
+  // still dodge one. It locks on people and cars 110 m off, and on the range's targets out past the farthest board
+  // (150 m) from as far back as a round lets you stand (12 m): the board down your lane wins over one beside it
+  [GunSight.SUPER]: { homing: { turnRadS: 3, coneRad: 0.5, reachM: 110, rangeReachM: 165, armedM: 2 } },
 };
 
 /** A build's characteristics, from its parts; none for a weapon with no build. */

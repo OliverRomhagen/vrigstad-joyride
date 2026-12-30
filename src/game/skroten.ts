@@ -42,6 +42,7 @@ export const OWNER_SAYS = 'Plåt-Pelle: ';
 const TALK_M = 3; // how close you stand to talk to him
 const SALE_REACH_M = 5; // his price stays on the plate while you stand this close to the car; a little over the reach to get in
 const NO_POLICE = OWNER_SAYS + '”En polisbil? Ä du inte klok? Den rör ja inte.”';
+const LENT = OWNER_SAYS + '”Den där ä ju raggarns. Lånegrejer köper jag inte.”';
 const CHASED = OWNER_SAYS + '”Inte mä snuten i hälarna! Kom tebaks när du ä av mä dom.”';
 const CLOSED = OWNER_SAYS + closedLine(SKROTEN_HOURS);
 /** Plåt-Pelle's line when the wallet is short, without his name: the garage says it over the shelf. */
@@ -155,7 +156,12 @@ export class Skroten {
 
   // what Skroten pays for c, or the reason it won't buy it
   private offer(c: Car): number | string {
-    return this.refusesYou() ?? carPrice(c.type, this.g.modelId(c), c.dmg, c.flat !== NO_FLAT) ?? NO_POLICE;
+    return (
+      this.refusesYou() ??
+      (c.lent ? LENT : null) ??
+      carPrice(c.type, this.g.modelId(c), c.dmg, c.flat !== NO_FLAT) ??
+      NO_POLICE
+    );
   }
 
   // why Plåt-Pelle won't touch c on the lift, or null when he will

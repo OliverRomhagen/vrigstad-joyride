@@ -12,13 +12,13 @@ export interface RapierRunDeps {
   /** the pedestrians: the ones near the player join the world, for shots to hit */
   people: readonly PersonBody[];
   player: { x: number; z: number };
-  inCar(): boolean;
+  /** whether you ride something (game.ride), with no body of your own on foot */
+  riding(): boolean;
   /** the car the player drives, while in one */
   playerCar(): CarBody | null;
-  /** where the one person cars stop at stands (Plåt-Pelle, #2041), or null while he's out of the way */
-  solidPerson(): { x: number; z: number } | null;
-  /** and how wide his body is, as a circle (m) */
-  solidPersonR: number;
+  /** the people cars stop at (Plåt-Pelle, #2041, and Galne Gunnar): where each stands, or null while they're out of the
+   * way, and how wide their body is, as a circle (m) */
+  solidPeople: readonly { at(): { x: number; z: number } | null; r: number }[];
   /** the ground the furniture is drawn on: curbs, road lifts and floors included */
   groundAt(x: number, z: number): number;
   /** runs a function at the end of every fixed step, after the cars and the player have moved, with its length (s); its time is booked to `section` (#359) */
@@ -64,9 +64,12 @@ export function runRapierWorld(
     const t0 = now();
     try {
       const viewer = g.playerCar() ?? g.player;
-      world.follow(g.cars, g.inCar() ? null : g.player, viewer, g.playerCar());
+      world.follow(g.cars, g.riding() ? null : g.player, viewer, g.playerCar());
       world.followPeople(g.people, viewer);
-      world.followSolidPerson(g.solidPerson(), g.solidPersonR);
+      for (let k = 0; k < g.solidPeople.length; k++) {
+        const who = g.solidPeople[k];
+        world.followSolidPerson(k, who.at(), who.r);
+      }
       rangeS += dt;
       for (let k = 0; k < movers.length; k++) {
         const at = moverPose(MOVING_TARGETS[k], rangeS, moverAt);

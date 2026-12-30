@@ -6,10 +6,11 @@ import * as THREE from 'three';
 import { hasLamps, type LampState } from '#game/car-lamps';
 import type { Car } from '#game/cars';
 import { clamp } from '#world/math';
-import { BRAKE, HAZARD, HEAD, LAMP_IN_M, REVERSE, TAIL } from './car-glow';
+import { BRAKE, HAZARD, HEAD, REVERSE, TAIL } from './car-glow';
 import type { RenderedCar } from './car-meshes';
 import { headColourOf, tailShareOf } from './car-parts/lamps';
 import { coneTexture } from './cone-texture';
+import { lampLayout, newLampLayout } from './lamp-layout';
 import { drawnHeading } from './smoothing';
 import { uploadFirst } from './upload-range';
 
@@ -27,6 +28,7 @@ const HAZARD_LENGTH_M = 3,
   HAZARD_OUT_RAD = 0.7; // 40°
 /** cars further than this from the camera's focus (m) light no road; a beam fades out towards this, as the fog would fade it */
 const BEAM_RANGE_M = 150;
+const _lamps = newLampLayout(); // lampLayout writes each car's lamps here, so no frame allocates
 /** how much a full beam and a full pool add to the road: low, so the asphalt stays asphalt */
 const BEAM_STRENGTH = 0.6,
   POOL_STRENGTH = 0.45;
@@ -209,21 +211,20 @@ export class CarBeams {
         const fz = -Math.cos(h);
         const x = c.mesh.position.x;
         const z = c.mesh.position.z;
-        const half = c.T.lengthM / 2;
+        const { side: lampSide, front, back } = lampLayout(c.T, _lamps);
         const k = dark * fade;
-        const lampSide = Math.max(0.2, c.T.widthM / 2 - LAMP_IN_M);
         if (s.hazard) {
           if (r > POOL_MAX - 4) continue; // no room for all four: the cars after it may still have room for their one
           // a wreck lights nothing else: a small amber cone at each corner, in step with the glow of its indicators
           for (let dir = -1; dir <= 1; dir += 2)
-            for (let sgn = -1; sgn <= 1; sgn += 2) {
+            for (let sgn = -1; sgn <= (lampSide ? 1 : -1); sgn += 2) {
               // along the car's way at that end, turned out from its middle
-              const turned = h + sgn * dir * HAZARD_OUT_RAD;
+              const turned = h + (lampSide ? sgn * dir * HAZARD_OUT_RAD : 0); // a lamp in the middle points straight
               this.pools.place(
                 r++,
                 this.groundAt,
-                x + fx * half * dir - fz * lampSide * sgn,
-                z + fz * half * dir + fx * lampSide * sgn,
+                x + fx * (dir > 0 ? front : back) - fz * lampSide * sgn,
+                z + fz * (dir > 0 ? front : back) + fx * lampSide * sgn,
                 Math.sin(turned),
                 -Math.cos(turned),
                 0,
@@ -239,7 +240,11 @@ export class CarBeams {
           continue;
         }
         if (s.head > 0) {
-          for (let sgn = -1; sgn <= 1; sgn += 2)
+          for (
+            let sgn = -1;
+            sgn <= (lampSide ? 1 : -1);
+            sgn += 2 // one beam from a lamp in the middle
+          )
             this.beams.place(
               f++,
               this.groundAt,
@@ -247,7 +252,7 @@ export class CarBeams {
               z,
               fx,
               fz,
-              half,
+              front,
               lampSide * sgn,
               1,
               BEAM_LENGTH_M,
@@ -267,7 +272,7 @@ export class CarBeams {
             z,
             fx,
             fz,
-            -half,
+            back,
             0,
             -1,
             POOL_LENGTH_M,
