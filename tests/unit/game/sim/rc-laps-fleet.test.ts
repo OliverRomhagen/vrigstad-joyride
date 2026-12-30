@@ -1,0 +1,86 @@
+// Lillebror's laps (sim/rc-laps.ts) driven by the real Fleet.drive, whose contacts damp a pinned car's speed while the
+// throttle tops it up: what the laps' own stub car can't show.
+import { describe, expect, it } from 'vitest';
+import { type Car, CarMode, Fleet, newCar } from '#game/cars';
+import { RC_STAND_SPOT } from '#game/sim/gateways';
+import { carInLapWay, LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from '#game/sim/rc-laps';
+import { TORGET_TRIAL } from '#game/sim/ring-course';
+import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { BuildingIndex } from '#world/buildings';
+import { BuildingKind, type WorldData } from '#world/data';
+import { RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
+import { centred, makeWorld, square } from '../../world/fixture';
+
+const DT = 1 / 60;
+const SIZE_M = 400;
+
+function car(type: CarType, x: number, z: number, h: number, mode: CarMode): Car {
+  const T = specFor(type);
+  return newCar(type, x, z, h, mode, T, T.cols[0]!);
+}
+
+// halfway between the loop's gates 2 and 3, 1.2 m off its line, and the heading across it
+const g2 = TORGET_TRIAL.rings[2]!,
+  g3 = TORGET_TRIAL.rings[3]!,
+  len = Math.hypot(g3.x - g2.x, g3.z - g2.z),
+  ON_WAY = {
+    x: (g2.x + g3.x) / 2 - ((g3.z - g2.z) / len) * 1.2,
+    z: (g2.z + g3.z) / 2 + ((g3.x - g2.x) / len) * 1.2,
+    across: Math.atan2(g3.x - g2.x, -(g3.z - g2.z)) + Math.PI / 2,
+  };
+
+/** Laps from Lillebror's stand for up to `secs` with `parked` in the world: whether it went home, backed out, and how far it got. */
+function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
+  const data = makeWorld({ bounds: centred(SIZE_M), ...world }),
+    roads = new RoadNetwork(data, { heightAt: () => 0 });
+  const f: Fleet = new Fleet({
+    roads,
+    buildings: new BuildingIndex(data),
+    water: new Water(data, roads),
+    bounds: centred(SIZE_M),
+    rnd: () => 0.5,
+    pick: a => a[0]!,
+    addCar: (type, x, z, h, mode) => f.add(car(type, x, z, h, mode)),
+    placeCar: () => {},
+    crash: () => {},
+    rammed: () => {},
+    canPark: () => true,
+    boundariesTouching: () => 0,
+    player: { x: 0, z: -SIZE_M / 2 },
+    inCar: false,
+  });
+  const toy = f.add(car('rc', RC_STAND_SPOT.x, RC_STAND_SPOT.z, RC_STAND_SPOT.h, CarMode.PLAYER)),
+    other = parked ? f.add(car(parked, ON_WAY.x, ON_WAY.z, ON_WAY.across, CarMode.PARKED)) : null,
+    s = newLapState(),
+    o: LapIntent = { throttle: 0, steer: 0, brake: false };
+  let home = false,
+    backed = false,
+    segs = 0,
+    t = 0;
+  for (; t < secs && !home; t += DT) {
+    const seg = s.seg,
+      h = lapBacking(s) ? toy.h + Math.PI : toy.h,
+      blocked = other && carInLapWay(toy, h, other) ? LapBlock.CAR : LapBlock.CLEAR;
+    home = !lapStep(toy, s, blocked, DT, o);
+    if (lapBacking(s)) backed = true;
+    if (s.seg !== seg) segs++;
+    if (!home) f.drive(toy, o.throttle, o.steer, o.brake, DT, false);
+  }
+  return { home, backed, segs, t };
+}
+
+describe("Lillebror's laps on the real driving", () => {
+  it('backs out from a wall on its loop and gets past it', () => {
+    const r = lap({ b: [{ p: square(ON_WAY.x - 1.5, ON_WAY.z - 1.5, 3), h: 3, k: BuildingKind.OTHER }] }, null, 120);
+    expect(r.backed).toBe(true);
+    expect(r.home).toBe(false);
+    expect(r.segs).toBeGreaterThan(TORGET_TRIAL.rings.length); // round the loop, past the wall
+  });
+
+  it('waits for a car parked across its loop, then goes home when it can never get past', () => {
+    const r = lap({}, 'volvo', 180);
+    expect(r.backed).toBe(true);
+    expect(r.home).toBe(true);
+  });
+});

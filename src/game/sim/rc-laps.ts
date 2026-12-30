@@ -6,6 +6,7 @@
 // allocated per step.
 import { clamp, wrap } from '#world/math';
 import type { Point } from '#world/roads';
+import { bodyRadius, bodyReach, type CarBody, nearestBetweenSpines } from './car-body';
 import { advanceOnRoute, steerPoint } from './police-route';
 import { TORGET_TRIAL } from './ring-course';
 
@@ -26,8 +27,12 @@ const THROTTLE_K = 0.5;
 const OVER_BRAKE_MS = 1;
 /** s it waits after its way clears before it sets off again, so you see it wait for you */
 const WAIT_AFTER_S = 0.5;
-/** below this speed (m/s) for STUCK_S while its way is clear it is stuck, and backs out for BACK_S with the wheel turned */
-const STUCK_MS = 0.3,
+/**
+ * m it must get from where it was within STUCK_S of driving with its way clear, or it is stuck, and backs out for BACK_S
+ * with the wheel turned. Judged by how far it got, not by its speed: pinned against a wall or a car, drive() damps the
+ * speed on each contact while the throttle tops it up, so a car going nowhere still shows about 2.65 m/s.
+ */
+const STUCK_PROGRESS_M = 0.5,
   STUCK_S = 1.5,
   BACK_S = 0.8;
 /** m off the loop past which it looks for the nearest part of it again, and past which it is sent home */
@@ -58,8 +63,10 @@ const GATES = TORGET_TRIAL.rings.length;
 export interface LapState {
   /** the loop's vertex it is heading for (advanceOnRoute) */
   seg: number;
-  /** s it has been stuck with its way clear */
-  stuckS: number;
+  /** where it was when it last made STUCK_PROGRESS_M of way, or last set off, and s of clear driving since (m, s) */
+  checkX: number;
+  checkZ: number;
+  checkS: number;
   /** s left backing out, and which way the wheel is turned meanwhile */
   backS: number;
   backSteer: number;
@@ -79,7 +86,9 @@ export interface LapState {
 
 export const newLapState = (): LapState => ({
   seg: 1,
-  stuckS: 0,
+  checkX: 0,
+  checkZ: 0,
+  checkS: 0,
   backS: 0,
   backSteer: 0,
   backs: 0,
@@ -97,6 +106,13 @@ function backOut(s: LapState, steer: number): boolean {
   s.backS = BACK_S;
   s.backSteer = steer >= 0 ? -1 : 1; // backing out turns the nose the other way round
   return true;
+}
+
+// starts judging its progress again from where it is now: when it sets off, and each time it makes way
+function checkFrom(s: LapState, car: LapCar) {
+  s.checkX = car.x;
+  s.checkZ = car.z;
+  s.checkS = 0;
 }
 
 /** The car as the laps read it: where it is, its heading (0 north, clockwise) and its speed along it (m/s). */
@@ -162,6 +178,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
   if (s.seg > GATES) s.seg -= GATES; // past the last gate: round again from the first segment's end
   if (s.backS > 0) {
     s.backS -= dt;
+    checkFrom(s, car); // backing out isn't driving on: its progress counts from where it stops
     if (blocked !== LapBlock.CLEAR) {
       out.brake = Math.abs(car.v) > 0.05; // something behind: it stops backing into it
       return true;
@@ -172,7 +189,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
   }
   if (blocked !== LapBlock.CLEAR) {
     s.clearS = 0;
-    s.stuckS = 0;
+    checkFrom(s, car); // nor is waiting
     out.brake = Math.abs(car.v) > 0.05;
     if (blocked === LapBlock.SOMEONE) {
       s.carWaitS = 0; // waits for someone as long as they stand there
@@ -187,6 +204,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
   s.carWaitS = 0;
   s.clearS += dt;
   if (s.clearS < WAIT_AFTER_S) {
+    checkFrom(s, car);
     out.brake = Math.abs(car.v) > 0.05;
     return true;
   }
@@ -200,21 +218,19 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     out.throttle = 0;
     out.brake = true;
   }
-  // stuck: going nowhere with its way clear, against a kerb, a bin or a wall
-  if (Math.abs(car.v) < STUCK_MS) {
-    s.stuckS += dt;
-    if (s.stuckS > STUCK_S) {
-      s.stuckS = 0;
-      s.backSeg = s.seg;
-      return backOut(s, out.steer);
-    }
-  } else if (car.v > 1) {
-    s.stuckS = 0;
+  // stuck: going nowhere with its way clear, against a kerb, a bin, a wall or a car it didn't see
+  s.checkS += dt;
+  if (Math.hypot(car.x - s.checkX, car.z - s.checkZ) > STUCK_PROGRESS_M) {
+    checkFrom(s, car);
     if (s.seg !== s.backSeg) {
       // going again, and past what it last backed out from, if anything
       s.backs = 0;
       s.backSeg = -1;
     }
+  } else if (s.checkS > STUCK_S) {
+    checkFrom(s, car);
+    s.backSeg = s.seg;
+    return backOut(s, out.steer);
   }
   return true;
 }
@@ -232,4 +248,32 @@ export function inLapWay(x: number, z: number, h: number, px: number, pz: number
     d = Math.hypot(dx, dz);
   if (d < STOP_BESIDE_M) return true;
   return d < STOP_AHEAD_M && Math.abs(wrap(Math.atan2(dx, -dz) - h)) < STOP_HALF_RAD;
+}
+
+/** m ahead of its nose that a car stops Lillebror's car, as for someone, and m of room it wants either side of its body */
+const CAR_WAY_AHEAD_M = STOP_AHEAD_M,
+  CAR_WAY_SIDE_M = 0.3;
+
+// the way ahead of Lillebror's car, as a body: from its tail to CAR_WAY_AHEAD_M past its nose, CAR_WAY_SIDE_M wider each side
+const _wayT = { lengthM: 0, widthM: 0, bodyAheadM: 0 },
+  _way: CarBody = { x: 0, z: 0, h: 0, T: _wayT },
+  _onWay = { x: 0, z: 0 },
+  _onCar = { x: 0, z: 0 };
+
+/**
+ * Whether car `o` is in the way of Lillebror's car `toy` driving heading h (its own heading, or turned round while it
+ * backs out): any part of o's body, not only its middle, so a car across its way stops it however long it is.
+ */
+export function carInLapWay(toy: CarBody, h: number, o: CarBody): boolean {
+  _wayT.lengthM = toy.T.lengthM + CAR_WAY_AHEAD_M;
+  _wayT.widthM = toy.T.widthM + 2 * CAR_WAY_SIDE_M;
+  _wayT.bodyAheadM = CAR_WAY_AHEAD_M / 2;
+  _way.x = toy.x;
+  _way.z = toy.z;
+  _way.h = h;
+  const reach = bodyReach(_way) + bodyReach(o);
+  if (Math.abs(o.x - toy.x) > reach || Math.abs(o.z - toy.z) > reach) return false;
+  nearestBetweenSpines(_way, o, _onWay, _onCar);
+  const r = bodyRadius(_way) + bodyRadius(o);
+  return (_onWay.x - _onCar.x) ** 2 + (_onWay.z - _onCar.z) ** 2 < r * r;
 }

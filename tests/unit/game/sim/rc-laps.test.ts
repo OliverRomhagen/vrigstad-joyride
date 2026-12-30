@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carInLapWay,
   inLapWay,
   LAP_LOOP,
   LapBlock,
@@ -10,6 +11,7 @@ import {
   newLapState,
 } from '#game/sim/rc-laps';
 import { TORGET_TRIAL } from '#game/sim/ring-course';
+import { VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { clamp, wrap } from '#world/math';
 
 const DT = 1 / 60;
@@ -170,5 +172,94 @@ describe("Lillebror's laps round Torget", () => {
     expect(inLapWay(0, 0, 0, 0, 2)).toBe(false);
     expect(inLapWay(0, 0, 0, 2, -1)).toBe(false); // off to the side, ahead
     expect(inLapWay(0, 0, 0, 0, -4)).toBe(false); // too far ahead
+  });
+
+  // drives from the start, then on with the speed held at `v` while it covers `share` of what that speed would take it
+  // (0: pinned, as drive() leaves a car against a wall), for up to `secs`; whether it backed out and whether it went home
+  function pinned(v: number, share: number, secs: number) {
+    const c = start(),
+      s = newLapState(),
+      o: LapIntent = { throttle: 0, steer: 0, brake: false };
+    for (let t = 0; t < 1; t += DT) {
+      lapStep(c, s, LapBlock.CLEAR, DT, o);
+      drive(c, o, DT);
+    }
+    let backs = 0,
+      wasBacking = false,
+      home = false,
+      t = 0;
+    for (; t < secs && !home; t += DT) {
+      home = !lapStep(c, s, LapBlock.CLEAR, DT, o);
+      const backing = lapBacking(s);
+      if (backing && !wasBacking) backs++;
+      wasBacking = backing;
+      c.v = backing ? -v : v;
+      c.h = wrap(c.h + o.steer * 0.55 * Math.abs(v) * DT * Math.sign(c.v));
+      c.x += Math.sin(c.h) * c.v * share * DT;
+      c.z -= Math.cos(c.h) * c.v * share * DT;
+    }
+    return { backs, home, t, s };
+  }
+
+  it('counts a car that keeps its speed but goes nowhere as stuck', () => {
+    const r = pinned(2.65, 0, 2); // drive() against a wall or a car: v damped and topped up again, about 2.65 m/s
+    expect(r.backs).toBe(1);
+  });
+
+  it('goes home when backing out never gets it past', () => {
+    const r = pinned(2.65, 0, 60);
+    expect(r.home).toBe(true);
+    expect(r.backs).toBe(3); // three back-outs, and the fourth time it is stuck it goes home
+    expect(r.t).toBeLessThan(10);
+  });
+
+  it('isn’t stuck while it moves, slowly or sliding along a wall', () => {
+    expect(pinned(0.6, 1, 10).backs).toBe(0); // a slow car that keeps going
+    expect(pinned(2.65, 0.5, 10).backs).toBe(0); // a wall it slides along, at half the way its speed would take it
+  });
+
+  it('doesn’t count waiting for its way to clear as stuck', () => {
+    const c = start(),
+      s = newLapState(),
+      o: LapIntent = { throttle: 0, steer: 0, brake: false };
+    for (let t = 0; t < 10; t += DT) lapStep(c, s, LapBlock.SOMEONE, DT, o);
+    for (let t = 0; t < 1; t += DT) {
+      lapStep(c, s, LapBlock.CLEAR, DT, o);
+      drive(c, o, DT);
+      expect(lapBacking(s)).toBe(false);
+    }
+  });
+
+  // Lillebror's car at the origin heading north (−z), and a Volvo (4.8 × 1.74 m) about it
+  const toy = { x: 0, z: 0, h: 0, T: VEHICLE_SPECS.rc };
+  const volvo = (x: number, z: number, h: number) => ({ x, z, h, T: VEHICLE_SPECS.volvo });
+
+  it('waits for a car across its way whose middle is off to the side', () => {
+    const across = volvo(2.2, -1.5, -Math.PI / 2); // broadside, its nose over the toy's line
+    expect(inLapWay(0, 0, 0, across.x, across.z)).toBe(false); // its middle alone is out of the way
+    expect(carInLapWay(toy, 0, across)).toBe(true);
+  });
+
+  it('doesn’t wait for a car parked alongside its way', () => {
+    expect(carInLapWay(toy, 0, volvo(1.85, -1.5, 0))).toBe(false); // parallel, 0.5 m clear of the way
+  });
+
+  it('waits for a car at an angle whose corner reaches into its way', () => {
+    // heading 45° (north-east), its tail's end a metre east of the toy's line
+    const angled = volvo(2.08, -2.58, Math.PI / 4);
+    expect(inLapWay(0, 0, 0, angled.x, angled.z)).toBe(false);
+    expect(carInLapWay(toy, 0, angled)).toBe(true);
+  });
+
+  it('waits for your car when its nose is across its way', () => {
+    const yours = { x: 2.5, z: -1, h: -Math.PI / 2, T: VEHICLE_SPECS.saab }; // heading west, its nose over the line
+    expect(inLapWay(0, 0, 0, yours.x, yours.z)).toBe(false);
+    expect(carInLapWay(toy, 0, yours)).toBe(true);
+  });
+
+  it('ignores a car behind it, unless it is backing out towards it', () => {
+    const behind = volvo(0, 2.5, Math.PI / 2);
+    expect(carInLapWay(toy, 0, behind)).toBe(false);
+    expect(carInLapWay(toy, Math.PI, behind)).toBe(true);
   });
 });

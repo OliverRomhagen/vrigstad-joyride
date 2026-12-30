@@ -19,7 +19,7 @@ import type { Ammo, AmmoId } from './sim/ammo';
 import type { HomingSpec } from './sim/homing';
 import { LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from './sim/rc-laps';
 
-export { inLapWay, LapBlock } from './sim/rc-laps'; // for main.ts's lapBlocked, which reaches the toys' code only once it loads
+export { carInLapWay, inLapWay, LapBlock } from './sim/rc-laps'; // for main.ts's lapBlocked, which reaches the toys' code only once it loads
 
 import {
   HeliEvent,
@@ -206,11 +206,11 @@ export interface RcLabDeps extends Pick<ToyWorkshopDeps, 'ownBuilds' | 'keepOwn'
   placeCar(c: Car): void;
   collide(o: Point, r: number): unknown; // pushes o out of the buildings
   /**
-   * What is in the way of Lillebror's car at (x, z) heading h, while he laps Torget with it: you, a pedestrian or a cat
-   * (someone), or a car, just ahead of its nose or right beside it. Asked a few times a second; h is turned round while
-   * it backs out, so it asks about what is behind it.
+   * What is in the way of Lillebror's car `toy` driving heading h, while he laps Torget with it: you, a pedestrian or a
+   * cat (someone), just ahead of its nose or right beside it, or a car, any part of whose body is in its way. Asked a
+   * few times a second; h is turned round while it backs out, so it asks about what is behind it.
    */
-  lapBlocked?(x: number, z: number, h: number): LapBlock;
+  lapBlocked?(toy: Car, h: number): LapBlock;
   world: PlaneWorld;
   toast(msg: string, secs?: number): void;
   readonly fireHeld: boolean; // the fire control (the left mouse button or X) is held: the plane's guns fire
@@ -1485,7 +1485,7 @@ export class RcLab {
       // looked again at once when it turns to back out, or stops: the way it now drives
       this.lapLookT = LAP_LOOK_S;
       this.lapLookedBack = back;
-      this.lapBlock = this.g.lapBlocked?.(c.x, c.z, back ? c.h + Math.PI : c.h) ?? LapBlock.CLEAR;
+      this.lapBlock = this.g.lapBlocked?.(c, back ? c.h + Math.PI : c.h) ?? LapBlock.CLEAR;
     }
     const o = this.lapOut;
     if (!lapStep(c, this.lap, this.lapBlock, dt, o)) {
