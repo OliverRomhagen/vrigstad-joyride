@@ -460,7 +460,8 @@ export function stepWitness(
       else if (w.doerWasFar) {
         w.mode = WitnessMode.NONE;
         w.deedId = 0;
-        w.nextDeedId = 0; // stopped: the second deed they saw goes uncalled too
+        w.nextDeedId = 0; // stopped: the second deed they saw goes uncalled too,
+        w.victimDeedId = 0; // and so does a shot that hit them while they were on the phone
         return WitnessStep.DROPPED;
       }
       w.s -= dt;

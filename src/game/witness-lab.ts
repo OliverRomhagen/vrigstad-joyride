@@ -158,8 +158,8 @@ export class WitnessLab {
   readonly deeds = new Deeds(this.needed);
   private readonly rnd = makeRnd(WITNESS_SEED);
   private shoutS = 0;
-  /** someone was shot by you since the last step: the knock-down that shot gave isn't "nobody noticed" */
-  private victimHit = false;
+  /** the last person your shot hit, until the knock-down it gives them (knockedByShot) or the next step */
+  private shotNpc: Npc | null = null;
   /** who is near enough to sense the deed being asked, nearest first: reused */
   private readonly near: Npc[] = [];
   private readonly nearD2 = new Map<Npc, number>();
@@ -290,11 +290,12 @@ export class WitnessLab {
    * physics world has loaded, as every deed: before, a crime costs what it did without witnesses.
    */
   victim(n: Npc): void {
-    if (n.fighter || n.mad > 0) return; // an arena dummy stands to be shot at; one already mad at you is busy with you
+    // an arena dummy stands to be shot at; one already mad at you is busy with you: flooring them stays a knock-down
+    if (n.fighter || n.mad > 0) return;
+    this.shotHit(n);
     const { deed, fresh } = this.deeds.raise(DeedKind.SHOT, this.g.you(_you));
     if (fresh) this.counts.deeds++;
     deed.witnessed = true;
-    this.victimHit = true;
     if (deed.called) return;
     n.witness ??= newWitness(attentiveness(n.id));
     const w = n.witness;
@@ -312,15 +313,20 @@ export class WitnessLab {
       return;
     }
     if ((w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) && w.deedId === id) {
-      // they saw the burst before it hit them: now they don't lose their nerve, and their call is a victim's
+      if (w.isVictim) return; // already a victim's call: asked every step, it is cut short only once
+      // they saw the burst before it hit them (or called it next): now they don't lose their nerve, and their call is a
+      // victim's. One already on the phone has the rest cut to a victim's call, and the ring fills on from what it showed
       w.isVictim = true;
-      if (w.mode === WitnessMode.CALLING && w.s > VICTIM_CALL_S) w.s = VICTIM_CALL_S;
+      if (w.mode === WitnessMode.CALLING && w.s > VICTIM_CALL_S) {
+        w.callS -= w.s - VICTIM_CALL_S;
+        w.s = VICTIM_CALL_S;
+      }
       return;
     }
     if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) {
-      // busy with another deed: this one is their next call, unless they already have one (then it goes unreported)
+      // busy with another deed: this one is their next call. `victimDeedId` stays, so a knock-down that drops the next
+      // call doesn't lose it, and one who already has another next call reports this after that one
       if (w.nextDeedId === 0) w.nextDeedId = id;
-      w.victimDeedId = 0;
       return;
     }
     const you = this.g.you(_you);
@@ -328,9 +334,23 @@ export class WitnessLab {
     this.shout(DeedKind.SHOT);
   }
 
-  /** Whether your shot hit someone since the last step: for the toast after a knock-down, which they will report. */
-  get victimJustHit(): boolean {
-    return this.victimHit;
+  /**
+   * Your shot hit `n`, in a crime's place or a free one (the range's firing line, the arena): if it knocks them over,
+   * that knock-down is no crime of its own (knockedByShot). victim does it too, for any but one it leaves out.
+   */
+  shotHit(n: Npc): void {
+    this.shotNpc = n;
+  }
+
+  /**
+   * You knocked `n` over: true when the shot that just hit them did it, which is no crime of its own (its victim reports
+   * the shot, or it was where shooting is free), and then a later knock-down of them is asked again. False for one your
+   * car, a swing or a shove gave, which is a knock-down deed.
+   */
+  knockedByShot(n: Npc): boolean {
+    if (n !== this.shotNpc) return false;
+    this.shotNpc = null;
+    return true;
   }
 
   /** Whether a police car in the chase plainly sees you do it. */
@@ -383,7 +403,7 @@ export class WitnessLab {
       counts = this.counts;
     this.deeds.step(dt);
     this.shoutS = Math.max(0, this.shoutS - dt);
-    this.victimHit = false;
+    this.shotNpc = null; // a shot that didn't knock them over: a later knock-down of them is a deed
     counts.witnessing = counts.calling = 0;
     this.raysLeft = RAYS_PER_DEED; // the looks of those alarmed, in a step: past it, a look sees nothing, and the next is 0.25 s on
     let you: SightTarget | null = null;

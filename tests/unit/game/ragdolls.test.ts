@@ -13,6 +13,7 @@ function setUp(coarse = false, starNow = true) {
   const npcs: Npc[] = [];
   const drive = { pcar: { x: 0, z: 2, v: 14, vh: 0 } as HitCar | null };
   let stars = 0;
+  const knocked: Npc[] = []; // who each knock-down was asked about
   const ragdolls = new Ragdolls({
     world: flat,
     crowd: { npcs },
@@ -20,7 +21,8 @@ function setUp(coarse = false, starNow = true) {
     get pcar() {
       return drive.pcar;
     },
-    knockedDown: () => {
+    knockedDown: n => {
+      knocked.push(n);
       stars++;
       return starNow;
     },
@@ -32,15 +34,17 @@ function setUp(coarse = false, starNow = true) {
     if (down) n.down = true;
     return down;
   };
-  return { ragdolls, npcs, drive, hit, stars: () => stars };
+  return { ragdolls, npcs, drive, hit, stars: () => stars, knocked };
 }
 
 describe('Ragdolls', () => {
   it('knocks over a person your car hits at speed, and that costs a star', () => {
-    const { ragdolls, hit, stars } = setUp();
-    expect(hit(person())).toBe(true);
+    const { ragdolls, hit, stars, knocked } = setUp();
+    const n = person();
+    expect(hit(n)).toBe(true);
     expect(ragdolls.count).toBe(1);
     expect(stars()).toBe(1);
+    expect(knocked).toEqual([n]); // the star is asked about them: the witnesses leave out one your shot floored
   });
 
   it('gives one star for everyone hit in the same crash, and another for a later one', () => {
@@ -64,10 +68,10 @@ describe('Ragdolls', () => {
   it('keeps a car knock and a knock on foot (melee) close together to one star', () => {
     const { ragdolls, hit, stars } = setUp();
     hit(person(0));
-    ragdolls.costStar(); // a kick a moment later
+    ragdolls.costStar(person(1)); // a kick a moment later
     expect(stars()).toBe(1);
     ragdolls.update(3.1);
-    ragdolls.costStar();
+    ragdolls.costStar(person(1));
     expect(stars()).toBe(2);
   });
 
