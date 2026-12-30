@@ -1046,9 +1046,12 @@ test.describe('game (index.html)', () => {
   }) => {
     const errors = watchErrors(page);
     await startArmed(page, 'weapon pickadoll;holster'); // the pickadoll taken out and put away
-    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
-    expect((await state(page)).pickadoll.owned.toSorted()).toEqual(weapons.toSorted()); // in the inventory now; sorted, as owned lists them in Q's order, not the order given
-    expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
+    // Rapier can be ready before the link's lines have run: poll what they set
+    await expect
+      .poll(async () => (await state(page)).pickadoll)
+      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
+    await expect.poll(async () => (await state(page)).pickadoll.owned.toSorted()).toEqual(weapons.toSorted()); // in the inventory now; sorted, as owned lists them in Q's order, not the order given
+    await expect.poll(async () => (await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
     await expect.poll(async () => (await state(page)).swing).toBe('shove');
@@ -1074,16 +1077,17 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the sniper aims through a scope and its shot lands, the weapon wheel picks by key and by drag, and a held trigger waits for a fresh pull', async ({
+  test('the sniper aims through a scope and its shot lands, the weapon wheel opens on Q and picks by drag, and a held trigger waits for a fresh pull', async ({
     page,
   }) => {
     const errors = watchErrors(page);
-    // the sniper taken out from the console: Q through every weapon before it costs a slow frame each in CI
-    await startArmed(page, 'weapon algstudsare');
-    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'algstudsare', holstered: false });
-    // aiming it looks through its scope, and its fast shot still lands
-    await page.keyboard.press('KeyC');
-    await expect.poll(async () => (await state(page)).pickadoll).toMatchObject({ aiming: true, scoped: true });
+    // aiming with the kpisten, then the sniper taken out from the console: Q through every weapon before it costs a slow
+    // frame each in CI. The aim stays through the change, and aiming the sniper looks through its scope
+    await startArmed(page, 'weapon kpisten;aim;weapon algstudsare');
+    await expect
+      .poll(async () => (await state(page)).pickadoll)
+      .toMatchObject({ weapon: 'algstudsare', holstered: false, aiming: true, scoped: true });
+    // its fast shot still lands
     const { hits } = (await state(page)).pickadoll;
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
