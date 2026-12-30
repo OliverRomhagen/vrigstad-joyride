@@ -6,14 +6,21 @@ import type { Cat } from '#game/cats';
 import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
+import { Drops } from '#game/drops';
 import { registerWalletCommands } from '#game/economy';
 import { newHealth, registerHealthCommands } from '#game/health';
 import { HotPotato } from '#game/hot-potato';
 import { MACRO_REFUSAL, type MacroStorage, Macros } from '#game/macros';
+import { PANT_MACHINE_AT } from '#game/pant';
 import { Pets, type PetsDeps } from '#game/pets';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { registerCanCommands, rollCans } from '#game/sim/cans';
+import { Items, newInventory, registerInventoryCommands } from '#game/sim/inventory';
+import { weaponItem } from '#game/sim/loadout';
+import { WEAPONS } from '#game/sim/shots';
+import { WeaponId } from '#game/sim/weapon-id';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -286,6 +293,15 @@ describe('built-in macros', () => {
         expect(line, m.name).not.toMatch(/^(url|lab|settings|macro\s+(add|remove))\b/i);
   });
 
+  it("point the pant mode's waypoint at the pantmaskin, wherever the machine stands", () => {
+    const line = splitLines(BUILT_IN_MACROS.find(m => m.name === 'pant')?.lines ?? '').find(l =>
+      l.startsWith('waypoint'),
+    );
+    const [, x, z] = (line ?? '').split(/\s+/).map(Number);
+    expect(x).toBeCloseTo(PANT_MACHINE_AT.x, 1);
+    expect(z).toBeCloseTo(PANT_MACHINE_AT.z, 1);
+  });
+
   it('run to the end against the real commands, so renaming a command or one of its words fails here', () => {
     // the commands the built-ins use, each registered by its own module on an empty world: a built-in that uses
     // another command needs it registered here too
@@ -310,6 +326,8 @@ describe('built-in macros', () => {
         hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower
       },
     );
+    // the day's cans on an empty village, for the pant mode's `cans here`
+    registerCanCommands(commands, rollCans(0), { x: 0, z: 0 });
     // car and enter stand in for Fleet's and Actions', which need a whole world; their names are pinned by their own tests
     // (cars.test.ts, actions.test.ts), and the model a built-in parks has to be one of the game's vehicles
     commands.register(
@@ -326,6 +344,7 @@ describe('built-in macros', () => {
     commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
     // the arena on an empty village: no traffic to take out, and a crowd that takes its fighter (arena.test.ts pins the rest)
     new Arena({
+      clearDrops: () => {},
       commands,
       crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
       player: { x: 0, z: 0, h: 0, y: 0 },
@@ -343,6 +362,7 @@ describe('built-in macros', () => {
       spawnTraffic: () => {},
       wanted: { stars: 0, clear: () => {} },
       standAt: () => {},
+      setWalkBounds: () => {},
       weapons: {
         lendKit: () => {},
         returnKit: () => {},
@@ -359,9 +379,44 @@ describe('built-in macros', () => {
     // and bench for the gun bench's, which needs the weapons and the screen (gun-bench-stand.ts); the bench's rules are
     // pinned in gun-bench.test.ts
     commands.register('bench', command({ help: 'open the gun bench', args: [], run: () => 'In the vise.' }));
+    // the item store's own commands, with every weapon an item, as the weapons register them (pickadoll.ts); and
+    // `weapon`, which needs the weapons whole, as a stand-in that knows their ids
+    const items = new Items();
+    for (const w of WEAPONS) items.register(weaponItem(w));
+    registerInventoryCommands(commands, items, { inCar: false, inventory: newInventory() }, () => {});
+    commands.register(
+      'weapon',
+      command({
+        help: 'take out a weapon',
+        args: [choice('weapon', () => WEAPONS.map(w => w.id))],
+        run: ({ weapon }) => `Weapon: ${weapon}.`,
+      }),
+    );
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
+    new Drops({
+      health,
+      drawHealth: () => {},
+      wallet: { kr: 0 },
+      toast: () => {},
+      groundAt: () => 0,
+      player: { x: 0, z: 0, h: 0 },
+      feetY: 0,
+      canTake: true,
+      heartBack: () => false,
+      yourGunKey: () => null,
+      gunOf: () => null,
+      giveWeapon: () => {},
+      yourBuild: () => undefined,
+      fitGun: () => false,
+      isOnLoan: () => false,
+      keepLoaned: () => {},
+      roomForOstkaka: () => true,
+      bagOstkaka: () => {},
+      nameOf: id => id,
+      weaponIds: Object.values(WeaponId),
+    }).registerCommands(commands);
     new HotPotato({
       random: () => 0,
       toast: () => {},

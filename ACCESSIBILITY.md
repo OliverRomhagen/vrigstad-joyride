@@ -17,6 +17,7 @@ This page says what works today, what doesn't, and how to report a barrier. It i
 - **Look controls** in the pause menu: look speed, inverting the look, and inverting the RC plane's climb (with `?lab=rc`).
 - **Screen readers** get labels on the game view, the minimap, the health and car damage meters, the dialogs (pause, garage, map, console, a handwritten note open to read, and the RC toys' build mode in the lab) and the kiosk menu, and a change in the kiosk menu while it is open is announced. The weapon wheel's name is announced too.
 - **Hover styles** apply only to pointers that hover, so a button doesn't stay lit after a tap.
+- The minimap's marks can be hidden by kind, with the Map layers button beside it or in Settings, Minimap.
 - **Dialogs keep the focus.** The map, the garage and the RC toys' build mode take it when they open (the garage and the build mode on the picked choice), keep Tab inside, and give it back when they close. A note open to read takes it on the note, whose text is read with its heading, and keeps Tab on its buttons.
 - **Handwritten notes can be read in print.** Graphics > Handwriting off shows a note the village pinned up (Gunnar's at Torget) in the game's print, upright, instead of in the writer's hand. The note's text is marked as Swedish.
 
