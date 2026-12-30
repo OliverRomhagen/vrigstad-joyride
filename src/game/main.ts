@@ -71,6 +71,7 @@ import { Decks } from '#world/decks';
 import { DivingTower } from '#world/diving-tower';
 import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
+import { openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { A_PLAN } from '#world/tallasen';
@@ -659,10 +660,12 @@ const buildings = new BuildingIndex(D), { footprints: bPolys } = buildings;
 const collide = buildings.collide.bind(buildings);
 buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and cats as walls do (#238)
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
+const rooms: readonly Room[] = [];   // the insides you walk into (src/world/rooms.ts): cut out of their houses, walls and doors as solids; none yet (#2924)
+for (const r of rooms) openRoom(buildings, r);
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 for (const s of petrolStations) for (const { p } of s.solids) buildings.addSolid(p);   // the pumps' islands and the price signs
 const landmarkStepAt = landmarkSteps(heightfield, bareGroundAt);   // a step only where it stands above the path or road beside the door
-floorAt = (x, z) => trainingFloorAt(x, z) ?? yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z) ?? jetties.deckAt(x, z) ?? rockTopAt(x, z, hAt);   // everyone stands on the even floor of Skroten's workshop, on the steps at the church's doors, on the jetties, and on the training room's floor out past the village (sim/arena-stages.ts)
+floorAt = (x, z) => roomFloorAt(rooms, x, z) ?? trainingFloorAt(x, z) ?? yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z) ?? jetties.deckAt(x, z) ?? rockTopAt(x, z, hAt);   // everyone stands on the even floor of Skroten's workshop, on the steps at the church's doors, on the jetties, and on the training room's floor out past the village (sim/arena-stages.ts)
 // the roofs you can stand on (#1526), drawn as the building meshes are; heights above the ground where you stand, as the player's are
 // Slättsjön's diving tower (#2603): its two platforms are floors you stand on as on a roof; its ladder and the jetty's bathing ladders are climbed (loop.ts)
 const tower = new DivingTower((x, z) => waterBodies.levelAt(x, z), groundAt);
@@ -836,7 +839,7 @@ let toyLock: ((out: LockTarget) => boolean) | null = null;   // what an RC helic
 let rcOthers: RemoteToys | null = null;
 let rcHitTick: ((ammo: AmmoId, at: { x: number; y: number; z: number }) => void) | null = null;   // flashes the plane's aim cross when one of its shots hits another player's plane at `at`, and sounds the hit there
 const rcRoom: ToyRoom = { local: () => rc?.toys ?? null, seat: n => { if (rc) rc.stand = n; }, show: (id, t, at) => rcOthers?.show(id, t, at), remove: id => rcOthers?.remove(id), struck: (ammo, gun, hits, seed, damages) => rc?.struck(ammo, gun, hits, seed, damages) ?? false, toast: line => toast(line, 4) };
-const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), ceilingAt: stationMeshes.ceilingAt, slopeOver: (px, py, pz, cx, cz, clear) => jetties.slopeOver(px, py, pz, cx, cz, clear), waterLevelAt, get swimming() { return !!player.swimming; }, get bodySizeK() { return bodySizeK(); }, towerTopAt: (x, z) => tower.topAt(x, z), get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
+const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), ceilingAt: stationMeshes.ceilingAt, slopeOver: (px, py, pz, cx, cz, clear) => jetties.slopeOver(px, py, pz, cx, cz, clear), waterLevelAt, get swimming() { return !!player.swimming; }, get bodySizeK() { return bodySizeK(); }, towerTopAt: (x, z) => tower.topAt(x, z), roomAt: (x, z, y) => roomAt(rooms, x, z, y), get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
   groundAt, heightAt: (x, z) => trainingFloorAt(x, z) ?? hAt(x, z), rnd: dmgRnd, calmMotion, get sunIntensity() { return daylight.sunIntensity; },
   get showroom() { return inGarage(); }, get showroomPitch() { return garage.pitchGoal; }, get showroomCar() { return showroom.size; }, get posing() { return lookBuilder.isOpen; } });   // the camera circles the car while the garage is open, fitted to its size
 const shake = cameraRig.shake;

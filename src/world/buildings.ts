@@ -225,6 +225,8 @@ export class BuildingIndex {
   /** outlines you collide with that are no buildings (addSolid), and their grid */
   readonly solids: Footprint[] = [];
   private readonly solidGrid = new Map<string, number[]>();
+  /** by footprint index, the outlines inside it that `collide` lets a circle's centre stand in (letThrough): a room's inside and its doorways */
+  private readonly openings: (readonly (readonly number[])[] | undefined)[] = [];
   /** `grid` keyed by number (`cellNumber`), for `crossings`, which runs every step; rebuilt once `grid` changes */
   private numberGrid: Map<number, number[]> | null = null;
   /** per footprint, the `crossings` call that last counted it, so one met in two cells counts once */
@@ -263,7 +265,7 @@ export class BuildingIndex {
    * footprints it says are under it, such as a house whose roof you walk on (Roofs.under); solids and barriers stop it still.
    */
   collide(o: { x: number; z: number }, r: number, over?: PassesOver) {
-    let hit = pushOut(o, r, this.footprints, this.grid, over);
+    let hit = pushOut(o, r, this.footprints, this.grid, over, this.openings);
     if (pushOut(o, r, this.solids, this.solidGrid)) hit = true;
     for (const b of this.barriers) if (b.collide(o, r)) hit = true;
     return hit;
@@ -334,6 +336,15 @@ export class BuildingIndex {
     const { x0, x1, z0, z1 } = polygonBounds(p);
     this.footprints[index] = { p, x0, x1, z0, z1 };
     fileInGrid(this.grid, index, { x0, x1, z0, z1 });
+  }
+
+  /**
+   * Lets a circle whose centre is inside one of `outlines` (flat [x, z, …]) pass the footprint at `index`, which still stops
+   * it everywhere else: a room you walk into, cut out of a building that is otherwise solid (rooms.ts), whose own walls are
+   * solids. Unlike `stopColliding`, the rest of the building stays as it is, for a room that is only part of its house.
+   */
+  letThrough(index: number, outlines: readonly (readonly number[])[]) {
+    this.openings[index] = [...(this.openings[index] ?? []), ...outlines];
   }
 
   /** Stops the footprint at `index` from colliding; it stays in `footprints`. For a building the game rebuilds as walls you can pass between. */
@@ -460,8 +471,22 @@ function clearIn(list: Footprint[], grid: Map<string, number[]>, key: string): b
   return true;
 }
 
-// pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes; true on contact
-function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, number[]>, over?: PassesOver) {
+// whether (x, z) is inside any of the outlines; a loop, as pushOut runs every step
+function inAnyOf(outlines: readonly (readonly number[])[], x: number, z: number) {
+  for (const p of outlines) if (pointInPolygon(p, x, z)) return true;
+  return false;
+}
+
+// pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes
+// and those with an opening in `open` (by index) that o's centre is in; true on contact
+function pushOut(
+  o: PointXZ,
+  r: number,
+  list: Footprint[],
+  grid: Map<string, number[]>,
+  over?: PassesOver,
+  open?: readonly (readonly (readonly number[])[] | undefined)[],
+) {
   let hit = false;
   for (let gx = Math.floor((o.x - r) / BUILDING_CELL_M); gx <= Math.floor((o.x + r) / BUILDING_CELL_M); gx++) {
     for (let gz = Math.floor((o.z - r) / BUILDING_CELL_M); gz <= Math.floor((o.z + r) / BUILDING_CELL_M); gz++) {
@@ -470,6 +495,8 @@ function pushOut(o: PointXZ, r: number, list: Footprint[], grid: Map<string, num
       for (const bi of cell) {
         const b = list[bi]!;
         if (o.x < b.x0 - r || o.x > b.x1 + r || o.z < b.z0 - r || o.z > b.z1 + r) continue;
+        const holes = open?.[bi];
+        if (holes && inAnyOf(holes, o.x, o.z)) continue;
         const best = nearestOnOutline(b.p, o.x, o.z, _near);
         const inside = pointInPolygon(b.p, o.x, o.z);
         if (!inside && best >= r) continue;
