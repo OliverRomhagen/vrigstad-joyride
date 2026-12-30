@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
 import { MouseButton } from '#game/input';
 import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { AMMOS, AmmoId } from '#game/sim/ammo';
+import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
-import { WeaponId } from '#game/sim/shots';
+import { HitKind, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
@@ -57,6 +59,7 @@ function weapons(over: object = {}) {
     player: { mesh: {} },
     world: { groundAt: () => 0, collide: () => null },
     crowd: { npcs: [], stare: () => false },
+    ragdolls: { bodies: [] }, // update() reads who lies on the ground (syncLying)
     cars: [],
     fx: anything,
     sounds: anything,
@@ -108,6 +111,27 @@ describe('the range lends and gives back what you held', () => {
     p.putBack();
     expect(inventory.held).toBe(SHOVEL.id);
     expect(countOf(inventory, WeaponId.MINIGUN)).toBe(0);
+  });
+
+  it('lets you keep a borrowed or lent gun one like it was picked up for: the loan ends without taking it back', () => {
+    const { p, inventory } = weapons();
+    p.borrow(WeaponId.MINIGUN);
+    expect(p.isOnLoan(WeaponId.MINIGUN)).toBe(true);
+    p.keepLoaned(WeaponId.MINIGUN);
+    expect(p.isOnLoan(WeaponId.MINIGUN)).toBe(false);
+    p.putBack();
+    expect(countOf(inventory, WeaponId.MINIGUN)).toBe(1);
+    p.lend();
+    expect(p.isOnLoan(WeaponId.PICKADOLL)).toBe(true);
+    p.keepLoaned(WeaponId.PICKADOLL);
+    p.giveBack();
+    expect(countOf(inventory, WeaponId.PICKADOLL)).toBe(1);
+    expect(p.isOnLoan(WeaponId.PICKADOLL)).toBe(false);
+    p.lendKit([WeaponId.HAGELBOSSA, WeaponId.KPISTEN], null); // the arena's rack
+    p.keepLoaned(WeaponId.HAGELBOSSA);
+    p.returnKit();
+    expect(countOf(inventory, WeaponId.HAGELBOSSA)).toBe(1);
+    expect(countOf(inventory, WeaponId.KPISTEN)).toBe(0);
   });
 
   it('gives back the shovel when practice takes over from a round, as the range does', () => {
@@ -191,6 +215,79 @@ describe('swimming puts the weapon away (#92)', () => {
     pullTrigger();
     frames();
     expect(p.state.fired).toBe(1);
+  });
+});
+
+describe('a shot that lands on someone lying on the ground', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // a pickadoll's gegga, which knocks and splats, landing on the crowd's first person: Halmgubben, at full health.
+  // What it paints on a body lying down is counted; everything else it draws does nothing
+  function landOn(down: boolean) {
+    const fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
+      halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
+      paintedOnBody = vi.fn(),
+      fx = new Proxy({}, { get: (_t, key) => (key === 'splatOnBox' ? paintedOnBody : anything) }),
+      { p } = weapons({
+        crowd: { npcs: [halmgubbe], stare: () => false },
+        ragdolls: { bodies: [], push() {} },
+        meshOf: () => null,
+        fx,
+        lyingPartNear: () => true, // the shot met the body where it lies
+      });
+    const shot = {
+        x: 0,
+        y: 1,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: -60,
+        ageS: 0.2,
+        bounced: 0,
+        lifeS: 0.2,
+        lying: false,
+        weapon: WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.GEGGA),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: true,
+        fromToy: false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      hit = {
+        kind: HitKind.PERSON,
+        x: 0,
+        y: 1,
+        z: -10,
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        dx: 0,
+        dz: -1,
+        target: 0,
+        fliesOn: false,
+        wentOff: false,
+        reLocked: false,
+      };
+    // land is private: what a shot does once it meets something, which only a whole frame of flying shots would reach
+    (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
+    return { hp: fighter.hp, painted: paintedOnBody.mock.calls.length };
+  }
+
+  it('takes no health from them, where it would from someone standing', () => {
+    expect(landOn(true).hp).toBe(FIGHTER.DUMMY_HP);
+    expect(landOn(false).hp).toBeLessThan(FIGHTER.DUMMY_HP);
+  });
+
+  it('paints the body where it met it', () => {
+    expect(landOn(true).painted).toBe(1);
   });
 });
 

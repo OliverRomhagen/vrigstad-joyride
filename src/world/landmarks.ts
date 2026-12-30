@@ -271,6 +271,8 @@ export const TORGET_1 = landmark({
 
 /** the shed for the supermarket's trolleys, by its entrance */
 export const TROLLEY_SHED = { u0: -28.2, u1: -25.4, v0: 15.9, v1: 18 };
+/** the pantmaskin by the supermarket's door, against the entrance's gable west of it: its footprint, its face to +v */
+export const PANTMASKIN = { u0: -38.75, u1: -37.85, v0: 15.4, v1: 16.02 };
 /** Torget 5, the supermarket: an old two-storey corner house, the entrance built on to its south, and the store behind. */
 export const TORGET_5 = landmark({
   at: [{ x: 54, z: 44.5 }],
@@ -285,7 +287,10 @@ export const TORGET_5 = landmark({
     stock: box(-0.5, 7.1, 0, 10.2, 3.4),
   },
   grounds: [{ sf: Surface.PAVING, p: [-41.6, -14.5, -38.7, -14.5, -38.7, 15, -24, 15, -24, 18.6, -42, 18.6] }],
-  solids: [rect(TROLLEY_SHED.u0, TROLLEY_SHED.u1, TROLLEY_SHED.v0, TROLLEY_SHED.v1)],
+  solids: [
+    rect(TROLLEY_SHED.u0, TROLLEY_SHED.u1, TROLLEY_SHED.v0, TROLLEY_SHED.v1),
+    rect(PANTMASKIN.u0, PANTMASKIN.u1, PANTMASKIN.v0, PANTMASKIN.v1),
+  ],
 });
 
 /** Torget 8, the brick corner house with the pizzeria. */

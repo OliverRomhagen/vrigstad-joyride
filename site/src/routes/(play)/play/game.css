@@ -360,9 +360,12 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 #hands[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }   /* in your hands: a ring, which a touch screen shows too, and not by colour alone */
 #hands[aria-pressed="true"] kbd { background: var(--gold); }
-.lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
+.lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the weapon's picture or the ammo's icon, and the name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
 #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
+/* the buttons down the right share one width, the widest's (the hearts and the money keep their own), with their keys in one column */
+#tr > :is(#pets, #hands, #menu, .lab-weapon, .bag) { align-self: stretch; justify-content: flex-start; text-align: left; }
+#tr > :is(#pets, #hands, #menu, .lab-weapon, .bag) kbd { box-sizing: border-box; min-width: 30px; }
 @media (pointer: coarse) { #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #hands, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
 #pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
 /* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the

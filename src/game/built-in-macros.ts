@@ -2,6 +2,8 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
+import { PANT_MACHINE_AT } from './pant';
+
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
   /** kebab-case, and not `add`, `list` or `remove` */
@@ -48,6 +50,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'horn',
     lines: 'car volvo240; enter',
     help: 'in a Volvo 240 at Torget: hold H to sound its horn',
+    showcase: true,
+  },
+  // a drop of each kind lying in front of you at Torget, as someone you knock out leaves them, and your health two
+  // hearts down (a heart is 20), which the ostkaka's 40 gives back in full: walk over each (#30)
+  {
+    name: 'pickups',
+    lines: 'go torget; health 60; drop ostkaka; drop money 60; drop pickadoll; drop guldartpuffra',
+    help: 'an ostkaka, money, a gun and a legendary gun dropped in front of you at Torget: walk over them to take them',
     showcase: true,
   },
   // there on foot first, so the bike is the car in reach that enter takes; then go again on it, which carries the vehicle
@@ -115,6 +125,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "in Skroten's yard at noon, where Plåt-Pelle walks between the heaps and throws plåt onto them",
     showcase: true,
   },
+  // noon, when Hemköp is open every day of the week; a handful of cans round Torget, and the waypoint on the pantmaskin
+  // by Hemköp's door, across the street
+  {
+    name: 'pant',
+    lines: `time noon; go torget; cans here; waypoint ${PANT_MACHINE_AT.x.toFixed(1)} ${PANT_MACHINE_AT.z.toFixed(1)}`,
+    help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
+    showcase: true,
+  },
   // midday held, on the sand at Slättsjön's bathing place, facing the lake and both jetties (#2602)
   {
     name: 'slattsjon',
@@ -180,6 +198,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'a challenge round in the arena: pick your weapons at the rack, then down four Halmgubbar who shoot back and stay down, before they down you',
     showcase: true,
   },
+  // the mixed track in the training room, out past the village (sim/arena-stages.ts): five sections start to finish,
+  // each woken as you cross its stripe, with rushers who come at you and snipers down long lanes. Its gateway is at the range, behind the pavilion
+  {
+    name: 'arena-mixed',
+    lines: 'arena stage mixed',
+    help: 'the mixed track in the training room: pick at the rack, then run it start to finish, past rushers with the Kpisten and the Hagelbössa and snipers down long lanes, against the clock',
+    showcase: true,
+  },
   // the gun bench in the range's pavilion (#511): the gun in your hand in its vise (the range lends the hagelbössa when
   // that gun isn't one it works on), to take apart and build again, Trimmaren and Repan among its ready-made builds.
   // Its gateway is outside the pavilion's west wall
@@ -212,6 +238,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'rc-stand',
     lines: 'time noon; time hold; go rc',
     help: "behind the RC plane at the toys' stand on Torget at noon, ready for E to throw it (lab rc)",
+  },
+  // a gun of each maker with a default build, a legendary among them (EPA-gänget's only comes from the gun bench's
+  // Trimmaren), so their pictures show on the weapon plate and in the wheel (hold Q).
+  // No mode: `give` works only in dev mode; the arena-challenge mode's rack lends anyone several makers' guns
+  {
+    name: 'weapon-icons',
+    lines:
+      'give pickadoll; give kpisten; give repan; give hagelbossa; give algstudsare; give guldartpuffra; give minigun; weapon pickadoll',
+    help: "a gun of each maker but EPA-gänget, to see each one's picture on the weapon plate and, holding Q, in the wheel",
   },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
