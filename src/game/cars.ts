@@ -810,8 +810,9 @@ export class Fleet {
    */
   private moveOnWater(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
     const shore = this.g.shoreDistance ?? noShore;
-    if (wrecked(c)) thr = c.thr = 0; // the engine is dead: it only glides to a stop
-    else if (isAground(c, shore)) thr = 0; // its jet sucks air: it only glides to a stop
+    // the engine is dead, at once, or its jet sucks air: it only glides to a stop
+    if (wrecked(c)) thr = c.thr = 0;
+    else if (isAground(c, shore)) thr = 0;
     c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     c.st = approach(c.st, clamp(steer, -1, 1), steerResponseOf(c), dt);
     c.wet = false;
