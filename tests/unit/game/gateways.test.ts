@@ -497,7 +497,13 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     const range = skjutbananSite(),
       commands = new Commands();
     const { gateways, deps, player } = setUp({ sites: [range], commands });
-    commands.register('practice', { help: 'a stand-in that moves you', run: () => `${(player.x = 4321)}` });
+    commands.register('practice', {
+      help: 'a stand-in that moves you',
+      run: () => {
+        player.x = 4321;
+        return 'moved';
+      },
+    });
     run(gateways, 'skjutbanan');
     run(gateways, 'horn');
     expect(deps.standAt).not.toHaveBeenCalled();
