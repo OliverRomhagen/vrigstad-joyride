@@ -1078,8 +1078,6 @@ export class Pickadoll {
    * them, whether you own it now or are lent it later. False, and nothing changes, for a weapon you can't have or one
    * not built from parts, and for a build whose parts refuse to go together.
    */
-  // the gun bench calls it through its deps (gun-bench-stand.ts, `weapons`), which Fallow can't follow
-  // fallow-ignore-next-line unused-class-member
   fit(weapon: WeaponId, build: GunBuild): boolean {
     const k = this.arsenal.findIndex(i => gunAt(i).id === weapon),
       index = k < 0 ? null : fitWeapon(weapon, build);
@@ -1185,6 +1183,22 @@ export class Pickadoll {
    */
   hasOnLoan(item: string): boolean {
     return this.kitLent.has(item) && countOf(this.g.inventory, item) > 0;
+  }
+
+  /** Whether `weapon` is out to you on any loan (the range's round, its table, the arena's rack), not your own. */
+  isOnLoan(weapon: string): boolean {
+    if (countOf(this.g.inventory, weapon) === 0) return false;
+    return this.kitLent.has(weapon) || this.borrowed === weapon || (this.isLoaned && weapon === WeaponId.PICKADOLL);
+  }
+
+  /**
+   * `weapon`, out to you on a loan, is yours to keep from now (one like it picked up where it lay, drops.ts): its loan
+   * ends without taking it back, and the rest of the loan goes on as it was.
+   */
+  keepLoaned(weapon: string) {
+    this.kitLent.delete(weapon);
+    if (this.borrowed === weapon) this.borrowed = null;
+    if (weapon === WeaponId.PICKADOLL) this.isLoaned = false;
   }
 
   /** The arena is over: what it lent goes back, from your hands too, and what you held as it began is back in them. */
@@ -2803,6 +2817,7 @@ export class Pickadoll {
     if (person)
       this.hitPerson(
         person,
+        s.isMine,
         ammo,
         hit.dx,
         hit.dz,
@@ -2871,7 +2886,18 @@ export class Pickadoll {
     const { push } = this;
     for (const n of crowd.npcs) {
       if (n === person || n.down || !blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
-      this.hitPerson(n, ammo, push.dx, push.dz, hit.y + 1, knockbackNs * BLAST_SHARE, weapon.splatM, colour, rnd());
+      this.hitPerson(
+        n,
+        s.isMine,
+        ammo,
+        push.dx,
+        push.dz,
+        hit.y + 1,
+        knockbackNs * BLAST_SHARE,
+        weapon.splatM,
+        colour,
+        rnd(),
+      );
       this.mark();
     }
     for (const c of this.world.cars)
@@ -2946,9 +2972,11 @@ export class Pickadoll {
     this.world.lying = k ? lying : undefined;
   }
 
-  // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground
+  // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground. `byYou`: your
+  // own shot, not another player's, so what a knock-down drops is yours (Ragdolls.push)
   private hitPerson(
     n: Npc,
+    byYou: boolean,
     ammo: Ammo,
     dx: number,
     dz: number,
@@ -2968,7 +2996,7 @@ export class Pickadoll {
       !!n.fighter &&
       !!(effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW)) &&
       damageFighter(n.fighter, hpLoss);
-    if (isFloored) ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS);
+    if (isFloored) ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS, byYou);
     for (const e of ammo.effects) {
       if (isFloored && e.kind !== EffectKind.SPLAT) continue;
       switch (e.kind) {
@@ -2992,6 +3020,7 @@ export class Pickadoll {
               dx,
               dz,
               (PANG_THROW_MS + knockbackNs * PANG_THROW_MS_PER_NS) * (isHead ? HEAD_THROW_K : 1),
+              byYou,
             )
           ) {
             // too many down already: they are only knocked a step back
@@ -3003,7 +3032,8 @@ export class Pickadoll {
           break;
         case EffectKind.KNOCK:
           // a heavy hit tips them over even mid-stumble
-          if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS)) break;
+          if (knocksDown(knockbackNs * (isHead ? HEAD_THROW_K : 1)) && ragdolls.push(n, dx, dz, KNOCK_DOWN_MS, byYou))
+            break;
           // too light a hit (an RC toy's pellet) only splats and stares: no stumble
           if (!stumbles(shotNs * (isHead ? HEAD_THROW_K : 1))) break;
           // a stream of light hits (the Minigun's) keeps one stumble going rather than starting it over, which would push

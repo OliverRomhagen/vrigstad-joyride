@@ -79,6 +79,12 @@ export const newFighter = (team: Team, hpMax: number, staysDown = false): Fighte
 export const isUtslagen = (f: Readonly<Fighter>) => f.outS > 0;
 
 /**
+ * Whether f was floored this very step: the hit that floors them sets their time utslagen, and the push that throws them
+ * down comes with it, before stepFighter counts it down. One pushed over again while still utslagen wasn't.
+ */
+export const justFloored = (f: Readonly<Fighter>) => f.outS === Infinity || f.outS === FIGHTER.UTSLAGEN_S;
+
+/**
  * The health one body hit from each gun takes (HP), by weapon id: a shooter's numbers, so a Halmgubbe of 100 goes down
  * as he would in one, whatever the gun's push. Push follows the blot's size cubed (sim/splat.ts), which left the light
  * guns at a scratch: the Kpisten took 11 headshots. At 100 HP, body / head hits to down: the Ärtpuffra's pull 8 / 4

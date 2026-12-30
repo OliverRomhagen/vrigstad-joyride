@@ -2224,7 +2224,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Tab'); // nothing shared to fill in: the first Tab lists nothing yet
     await expect(lines).toHaveCount(before);
     await page.keyboard.press('Tab'); // the second lists what could follow
-    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}hang-out {2}help {2}.*kr {2}.*mynt {2}.*stars/);
+    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}hang-out {2}health {2}help {2}.*kr {2}.*mynt {2}.*stars/);
     await page.keyboard.press('Tab'); // and a third doesn't list it again
     await expect(lines).toHaveCount(before + 1);
     await expect(line).toHaveValue('help ');
@@ -2290,6 +2290,51 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ emote: 'twerk' });
     await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
     expect(await state(page)).toMatchObject({ emote: null, inCar: false }); // not by getting into a car (#729)
+    // the drops (#30): the pickups macro lays one of each kind in a row along the way you face, the ostkaka first, ahead,
+    // and walking takes it (the macro leaves you hurt, so it isn't refused at full health). W walks the camera's way,
+    // which can start apart from your body's: a few steps first turn you to it, and `go torget` changes neither
+    const from = await state(page);
+    await page.keyboard.down('KeyW');
+    await expect
+      .poll(async () => {
+        const s = await state(page);
+        return Math.hypot(s.x - from.x, s.z - from.z);
+      })
+      .toBeGreaterThan(1.5);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('macro pickups');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).drops.lying).toEqual(['health', 'money', 'weapon', 'weapon']);
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).drops.lying).not.toContain('health');
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
+  test('a can picked up by Torget is fed to the pantmaskin at Hemköp for a riksdaler (#1608)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the menu; keep software WebGL affordable
+    const errors = watchErrors(page);
+    // started on a can's spot by Torget (CAN_SPOTS[0], src/game/sim/cans.ts) at noon, when Hemköp is open: `cans here`
+    // lays one there, and standing on it takes it, so nothing hangs on which way the camera looks. One can only: the
+    // machine's spit-back roll has its own seeded stream, which spits none of the first four
+    await page.goto(`/play/?dev&at=-3.5,22&cmd=${encodeURIComponent('time hold;time noon;cans here')}`);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).pant.cansCarried).toBe(1);
+    const kr = (await state(page)).kr;
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('go hemkop'); // in front of the machine, facing it
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('pant'); // what E runs there; its menu closes the console as it opens
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await state(page)).pant)
+      .toMatchObject({ open: true, feeding: false, cansCarried: 0, owedKr: 1 });
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="ok"]').click(); // Pantkvitto
+    await expect.poll(async () => (await state(page)).kr).toBe(kr + 1);
+    expect((await state(page)).pant.owedKr).toBe(0);
     expect(errors).toEqual([]);
   });
 
