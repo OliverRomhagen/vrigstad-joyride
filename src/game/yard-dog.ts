@@ -9,7 +9,7 @@
 import { wrap } from '#world/math';
 import type { Rnd } from '#world/random';
 import { type BoxPart, type Taper, TaperTo } from './box-part';
-import { mirrored } from './cast/body';
+import { eyeGlint, mirrored } from './cast/body';
 import { GREY_BEARD, PELLE_RED } from './cast/plat-pelle';
 import { type Cat, CatState, dogFriends } from './cats';
 import { awaySide, carComing, type DodgeRule, dodgeBy, type Incoming } from './sim/dodge';
@@ -752,7 +752,8 @@ export function dogParts(): BoxPart[] {
       { to: TaperTo.X_PLUS, tip: [0.5, 0.5], lean: [0, -0.015, 0.01] },
     ]),
     [0.07, 0.05, 0.04, 0, 0.585, -0.635, '#141414'], // a big black nose, the clearest "dog"
-    ...mirrored([0.04, 0.04, 0.01, 0.06, 0.635, -0.515, '#141414']), // eyes, as big as the cast's, to read at 10 m
+    ...DOG_EYES, // as big as the cast's, to read at 10 m
+    ...DOG_EYES.map(e => eyeGlint(e, TaperTo.Z_MINUS)),
     [0.09, 0.045, 0.05, -0.065, 0.68, -0.52, pale, brow(-1)], // bushy brows, jutting out a little over his eyes
     [0.09, 0.045, 0.05, 0.07, 0.685, -0.52, pale, brow(1)],
     // the left ear flopped, the right half up and folded over
@@ -761,6 +762,9 @@ export function dogParts(): BoxPart[] {
     [0.07, 0.03, 0.06, 0.11, 0.775, -0.39, dark, { to: TaperTo.X_PLUS, tip: [0.4, 0.4], lean: [0, -0.02, 0] }],
   ];
 }
+
+/** His eyes. */
+const DOG_EYES = mirrored([0.04, 0.04, 0.01, 0.06, 0.635, -0.515, '#141414']);
 
 /** How high his legs turn, at the top of each, just inside his body (m). */
 const DOG_HIP_Y = 0.26;

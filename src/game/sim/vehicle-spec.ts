@@ -2,7 +2,11 @@
 // render/vehicle-registry.ts can override parts of it. Pure data and functions, no three.js.
 import type { Handling } from './handling';
 
-export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'rc';
+export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'rc';
+
+/** How a vehicle type moves (#2786): on its wheels over the ground, or floating on a lake (sim/water-drive.ts). */
+export const Locomotion = { GROUND: 'ground', WATER: 'water' } as const;
+export type Locomotion = (typeof Locomotion)[keyof typeof Locomotion];
 
 /** Where a roof is flat, in the car's frame (m, +z to the rear): its height, where it runs, and how far out from the middle. */
 export type FlatRoof = { y: number; zFront: number; zBack: number; halfWidth: number };
@@ -61,13 +65,40 @@ export type VehicleSpec = {
   /** A two-wheeler (#299): it has no glass to crack, its rider is drawn on it, and Space slides it rather than braking. */
   twoWheel?: true;
   /**
+   * A moped you sit on in the open, such as the cargo moped: no cab, glass or doors, and your body is drawn on its
+   * saddle. A two-wheeler is ridden so too, but leans and hops; this one doesn't.
+   */
+  saddle?: RiderSeat;
+  /** One head and tail lamp, in the middle, this high above the ground (m), where a car has a pair at each end. */
+  oneLampY?: number;
+  /** How much the body buzzes on rough ground, in m at speed on gravel or grass; none for a car. Only rendering reads it. */
+  buzzM?: number;
+  /**
    * A radio-controlled toy (#703, lab rc): nobody gets in, E takes its remote instead, and you steer it from where you
    * stand. The fleet never spawns one.
    */
   toy?: true;
+  /** How it moves: on the ground when left out, as every car does, or on water, where it floats and can't leave the lake. */
+  locomotion?: Locomotion;
   /** How it drifts, where not as a car (DRIVING): the most its nose points off its line (rad), and how much faster than gripping it swings. */
   drift?: { maxSlipRad: number; yaw: number };
 };
+
+/** Where a rider's body and eyes are on an open moped, in the car's frame (m; x right, y up, -z forward). */
+export type RiderSeat = {
+  hips: { y: number; z: number };
+  /** how far the chest leans forward, rad */
+  leanRad: number;
+  /** the right foot's pedal and hand's grip; the left mirror them */
+  peg: { x: number; y: number; z: number };
+  grip: { x: number; y: number; z: number };
+  /** the steering node's origin, which the grips turn with */
+  bars: { y: number; z: number };
+  eye: { y: number; z: number };
+};
+
+/** Whether you sit on it in the open: a two-wheeler, or a moped with a saddle. */
+export const isRidden = (t: Pick<VehicleSpec, 'twoWheel' | 'saddle'>) => !!(t.twoWheel || t.saddle);
 
 // Wheelbase and rear axle are where the procedural model draws its wheels, and length and width its body (render/models.ts;
 // the tractor's from its rear wheels to its bonnet); a GLB model brings its own measured ones.
@@ -176,6 +207,44 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       heavePerAcc: 0.006,
       maxHeaveM: 0.1,
     },
+  },
+  // The MCB 1189 veteran cargo moped: two small wheels under a load bed in front, one spoked wheel behind the saddle.
+  // A 50 cc Sachs two-stroke through three gears, to 30 km/h; rigid and stable, so it barely rolls, but it buzzes over
+  // rough ground on its unsprung front. Short wheelbase, so it turns tight at walking pace
+  flakmoped: {
+    name: 'Flakmoped MCB 1189',
+    max: 8.33,
+    acc: 2.2,
+    off: 0.75,
+    cols: ['#368345'],
+    lengthM: 2.09,
+    widthM: 0.98,
+    bodyAheadM: 0.07,
+    deckM: 0,
+    roofM: 0,
+    roofRearM: 0,
+    roofFrontM: 0,
+    handling: { wheelbaseM: 1.26, rearAxleM: 0.68, steerResponseS: 0.12, throttleResponseS: 0.3 },
+    suspension: {
+      freqHz: 2.2,
+      damping: 0.5,
+      rollPerAcc: 0.0015,
+      maxRollRad: 0.025,
+      pitchPerAcc: 0.002,
+      maxPitchRad: 0.03,
+      heavePerAcc: 0.004,
+      maxHeaveM: 0.04,
+    },
+    saddle: {
+      hips: { y: 0.9, z: 0.52 },
+      leanRad: 0.12,
+      peg: { x: 0.16, y: 0.24, z: 0.29 },
+      grip: { x: 0.26, y: 1.06, z: 0.01 },
+      bars: { y: 0.985, z: -0.035 },
+      eye: { y: 1.55, z: 0.45 },
+    },
+    buzzM: 0.014,
+    oneLampY: 0.39,
   },
   // A 1:10 radio-controlled buggy (#703, lab rc): a toy, so nobody sits in it (`toy`). Quick and twitchy: a short
   // wheelbase, steering that answers at once, and real RC speed, which looks far faster at knee height than it is

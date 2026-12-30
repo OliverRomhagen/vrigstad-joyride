@@ -21,7 +21,7 @@ export const GAME_KEY = {
   RUN: { CODES: ['ShiftLeft', 'ShiftRight'], LABEL: 'Shift' },
   VIEW: { CODES: ['KeyV'], LABEL: 'V' },
 } as const;
-/** The key the cloak vanishes with (lab powers, cloak-lab.ts): a tap, on a key of its own, so crouch keeps Z */
+/** The key the cloak vanishes with (?wear=armbandet, cloak-lab.ts): a tap, on a key of its own, so crouch keeps Z */
 export const CLOAK_KEY = { CODE: 'KeyU', LABEL: 'U' } as const;
 /**
  * The keys you crouch with on foot, held (player.ts): Z, and Option on a Mac too. Never Ctrl, as many games have it: on

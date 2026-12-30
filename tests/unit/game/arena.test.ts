@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA_RACK, ARENA_TUNE, Arena, registerArenaTunables } from '#game/arena';
+import { ARENA_RACK, ARENA_TUNE, Arena, ROOM_RACK, registerArenaTunables, SectionState } from '#game/arena';
 import { type Car, CarMode } from '#game/cars';
 import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
-import { ARENA, ARENA_STAGES, type ArenaStage } from '#game/sim/arena-stages';
+import {
+  ARENA,
+  ARENA_STAGES,
+  type ArenaStage,
+  BotRole,
+  onTrainingFloor,
+  TRAINING_ROOM,
+  trainingFloorAt,
+} from '#game/sim/arena-stages';
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
+import { spotBeside, trainingSite } from '#game/sim/gateways';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
@@ -14,13 +23,15 @@ import { Tunables } from '#game/sim/tunables';
 
 // an arena on a village of stand-ins: two cars in traffic and one parked, a crowd that holds what it is given, and a log of
 // what the arena asked of the rest of the game
-// `built`: weapons the player rebuilt at the gun bench, which the loan hands out as built
+// `built`: weapons the player rebuilt at the gun bench, which the loan hands out as built; `lendsShovel`: false for a rack
+// without the shovel
 function setup({
   stars = 0,
   inRoom = false,
-  melee = true,
+  lendsShovel = true,
   screenBusy = false,
   built = {} as Record<string, Weapon>,
+  bodySizeK = 1,
 } = {}) {
   const commands = new Commands(),
     cars: Car[] = [CarMode.AI, CarMode.PARKED, CarMode.AI].map(mode => ({ mode }) as Car),
@@ -29,14 +40,19 @@ function setup({
     health = { hp: 100 },
     knockdown = newKnockdown(),
     shots: { shot: GunShot; hurtHp: number }[] = [],
+    aims: { x: number; y: number; z: number }[] = [],
     blocks = new Map<number, object>(),
     wanted = { stars, clear: () => (wanted.stars = 0) },
     log: string[] = [],
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
-    game = { started: true, titleCardT: 0, ride: null };
+    panel = { isOpen: false }, // the console or another window, open over the game
+    game = { started: true, titleCardT: 0, ride: null },
+    walkBounds: number[] = [], // empty: the world's own edge
+    drops = { cleared: 0 }; // how often the arena took away what lies on the ground (Drops.clear)
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
+    clearDrops: () => drops.cleared++,
     commands,
     crowd: {
       addFighter: (x, z, h, look, fighter) => {
@@ -47,11 +63,13 @@ function setup({
       removeFighter: n => people.splice(people.indexOf(n), 1),
     },
     player,
+    bodySizeK,
     groundAt: () => 0,
     health,
     drawHealth: () => {},
     knockdown,
     fireAtYou: (shot, _seed, hurtHp) => shots.push({ shot: { ...shot }, hurtHp }),
+    aimed: at => aims.push({ ...at }),
     physics: {
       addBlock: b => {
         const handle = nextBlock++;
@@ -70,6 +88,10 @@ function setup({
       player.z = z;
       player.h = h;
     },
+    setWalkBounds: b => {
+      walkBounds.length = 0;
+      if (b) walkBounds.push(...b);
+    },
     weapons: {
       lendKit: kit => {
         log.push(`lend ${kit.join(' ')}`);
@@ -80,17 +102,37 @@ function setup({
         log.push('put back');
         lent.clear();
       },
-      canLend: item => item !== 'shovel' || melee,
+      canLend: item => item !== 'shovel' || lendsShovel,
       rowOf: item => built[item] ?? WEAPONS.find(w => w.id === item),
       has: item => lent.has(item),
       lent: item => lent.has(item),
     },
     toast: () => {},
     inRoom,
-    ended: () => log.push('ended'),
+    ended: wasAsked => log.push(wasAsked ? 'ended, asked' : 'ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
+    anyPanelOpen: () => panel.isOpen,
   });
-  return { arena, commands, cars, people, player, wanted, log, blocks, health, knockdown, shots, lent, opened, game };
+  return {
+    arena,
+    panel,
+    commands,
+    cars,
+    people,
+    player,
+    wanted,
+    log,
+    blocks,
+    health,
+    knockdown,
+    shots,
+    aims,
+    lent,
+    opened,
+    game,
+    drops,
+    walkBounds,
+  };
 }
 
 const traffic = (cars: Car[]) => cars.filter(c => c.mode === CarMode.AI).length;
@@ -119,7 +161,7 @@ describe('arena', () => {
     expect(arena.on).toBe(false);
     expect(traffic(cars)).toBe(2);
     expect(people).toHaveLength(0);
-    expect(log).toEqual(['lend pickadoll', 'put back', 'ended']);
+    expect(log).toEqual(['lend pickadoll', 'put back', 'ended, asked']); // so the gateway sees you out beside it
     expect(commands.execute('arena off')).toMatchObject({ ok: false });
   });
 
@@ -508,6 +550,20 @@ describe('arena', () => {
     expect(shots).toHaveLength(1); // no second shot from that aim
   });
 
+  it('lets a bot be heard from where he stands as each aim starts, before the shot', () => {
+    const { arena, commands, shots, aims, people } = setup();
+    commands.execute('arena');
+    commands.execute('spawn halmgubbe 1 100 1');
+    const bot = people[0];
+    let steps = 0;
+    while (bot.fighter!.aimS === 0 && steps++ < 60 * 6) arena.step(1 / 60);
+    expect(aims).toEqual([{ x: bot.x, y: expect.any(Number), z: bot.z }]);
+    expect(aims[0].y).toBeGreaterThan(1); // at his gun, not his feet
+    expect(shots).toHaveLength(0);
+    for (let i = 0; i < 60 * 0.3; i++) arena.step(1 / 60);
+    expect(aims).toHaveLength(1); // once an aim, not every step of it
+  });
+
   it('plays a finished round again on the same course with the same squad, and offers E for it only once it is over', () => {
     const { arena, commands, health, people, player } = setup();
     expect(commands.execute('arena again')).toMatchObject({ code: 'no-round' });
@@ -554,6 +610,37 @@ describe('arena', () => {
     expect(shots.length).toBeGreaterThan(0);
   });
 
+  it('aims lower at a smaller body, at its own chest', () => {
+    // the same seed, so the same spread: only where he aims differs
+    const firstShot = (bodySizeK: number, crouched = false) => {
+      const { arena, commands, shots, player } = setup({ bodySizeK });
+      (player as { crouched?: boolean }).crouched = crouched;
+      commands.execute('arena');
+      commands.execute('spawn halmgubbe 0 100 1');
+      for (let i = 0; i < 60 * 6 && !shots.length; i++) arena.step(1 / 60);
+      const { shot } = shots[0];
+      return { shot, flatM: Math.hypot(player.x - shot.x, player.z - shot.z) };
+    };
+    const slope = ({ vx, vy, vz }: { vx: number; vy: number; vz: number }) => vy / Math.hypot(vx, vz),
+      lowerByM = (crouched: boolean) => {
+        const grownUp = firstShot(1, crouched),
+          small = firstShot(0.6, crouched);
+        return (slope(grownUp.shot) - slope(small.shot)) * small.flatM;
+      };
+    // 1.2 m of chest against 0.72 m, over the distance to you; crouched, the 0.6 m drop shrinks with the body too
+    expect(lowerByM(false)).toBeCloseTo(1.2 * 0.4, 1);
+    expect(lowerByM(true)).toBeCloseTo((1.2 - 0.6) * 0.4, 1);
+  });
+
+  it('loses sight of a small body standing behind a bale, which a grown-up is seen over', () => {
+    const { arena, commands, shots } = setup({ bodySizeK: 0.6 });
+    commands.execute('arena');
+    commands.execute('spawn bale 0 -6.8 0'); // 1.2 m before you, across the line
+    commands.execute('spawn halmgubbe 0 100 1');
+    for (let i = 0; i < 60 * 6; i++) arena.step(1 / 60);
+    expect(shots).toHaveLength(0);
+  });
+
   it('lays out a stage: its obstacles, its Halmgubbar at their places or in the rows, its arsenal, a challenge waiting at the rack', () => {
     const { arena, commands, people, player, log } = setup();
     expect(commands.execute('arena stage nowhere')).toMatchObject({ code: 'no-stage' });
@@ -573,7 +660,7 @@ describe('arena', () => {
   });
 
   it("leaves the shovel out of a stage's arsenal while it can't be lent", () => {
-    const { commands, log } = setup({ melee: false });
+    const { commands, log } = setup({ lendsShovel: false });
     commands.execute('arena stage squad');
     expect(log.at(-1)).toBe('lend pickadoll granat');
   });
@@ -717,7 +804,7 @@ describe('arena', () => {
   });
 
   it('opens the setup screen in the free arena, holding the last picks, and its Start lays out what was picked', () => {
-    const { arena, commands, opened, people, log } = setup({ melee: false });
+    const { arena, commands, opened, people, log } = setup({ lendsShovel: false });
     expect(commands.execute('arena setup')).toMatchObject({ ok: true });
     expect(arena.on).toBe(true); // the free arena under the screen
     const first = opened[0]!;
@@ -725,13 +812,13 @@ describe('arena', () => {
     // the loadout is what the screen is most about: drawn first, big, and the rest under 'The fight'
     expect(splitFields(first.setup).hero?.id).toBe('kit');
     expect(first.setup.compactLabel).toBe('The fight');
-    // one of each, in slots: no shovel without lab melee, so fists
+    // one of each, in slots: a rack with no shovel here, so fists
     expect(first.values.kit).toEqual({ main: '-', sidearm: 'pickadoll', melee: '-', thrown: 'granat' });
     const kit = first.setup.fields.find(f => f.id === 'kit')!;
     expect('slots' in kit && kit.slots.map(s => s.options.map(o => o.id))).toEqual([
       ['hagelbossa', 'luftgevar', 'algstudsare', 'minigun'], // two-handed: the main gun
       ['artpuffra', 'pickadoll', 'kpisten'],
-      [], // the shovel, only with lab melee
+      [], // no shovel on this rack
       ['granat', 'fotanglar'],
     ]);
     const line = setupLine(first.setup, { ...first.values, squad: 'armed', level: { aim: 1, rate: 1, health: 2 } });
@@ -754,15 +841,11 @@ describe('arena', () => {
         expect(o.id).toMatch(/^[^\s,]+$/);
   });
 
-  it("gives the loadout's items their numbers and traits, and bare hands the shove's where the melee lab swings", () => {
-    const kitOf = (melee: boolean) => {
-      const { commands, opened } = setup({ melee });
-      commands.execute('arena setup');
-      const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
-      if (!('slots' in kit)) throw new Error('the kit is slots');
-      return kit;
-    };
-    const kit = kitOf(true);
+  it("gives the loadout's items their numbers and traits, and bare hands the shove's", () => {
+    const { commands, opened } = setup();
+    commands.execute('arena setup');
+    const kit = opened[0]!.setup.fields.find(f => f.id === 'kit')!;
+    if (!('slots' in kit)) throw new Error('the kit is slots');
     const option = (id: string) => kit.slots.flatMap(s => s.options).find(o => o.id === id)!;
     const minigun = option('minigun');
     expect(minigun.traits).toEqual(expect.arrayContaining(['Auto', 'Two hands']));
@@ -775,8 +858,6 @@ describe('arena', () => {
     const melee = kit.slots.find(s => s.id === 'melee')!;
     expect(option('shovel').stats!.map(s => s.label)).toEqual(['Reach', 'Swing', 'Arc']);
     expect(melee.emptyStats!.map(s => s.text)).toEqual(['1.3 m', '0.30 s', '110°']); // the shove's
-    // without the melee lab, bare hands do nothing in the arena
-    expect(kitOf(false).slots.find(s => s.id === 'melee')!.emptyStats).toBeUndefined();
     // a pea gun's pellets are the drops its one shot rains into, as the gun bench counts them
     const peas = WEAPONS.find(w => w.id === 'artpuffra')!;
     expect(peas.scatterInto).toBeGreaterThan(1);
@@ -799,7 +880,7 @@ describe('arena', () => {
   });
 
   it("previews the picks: the course and squad on a map from your end, and each at the level's numbers", () => {
-    const { commands, opened } = setup({ melee: false });
+    const { commands, opened } = setup();
     commands.execute('arena setup');
     const { setup: arenaSetup } = opened[0]!;
     const armed = arenaSetup.preview!({ course: 'cover', squad: 'armed', level: { aim: 1, rate: 1, health: 1 } });
@@ -881,5 +962,267 @@ describe('arena', () => {
     arena.downYou();
     commands.execute('arena again');
     expect(log.at(-1)).toBe(`lend ${[...ARENA_STAGES.challenge.arsenal, 'minigun'].join(' ')}`);
+  });
+
+  describe('what the Halmgubbar drop', () => {
+    it('gives back a lost heart for an ostkaka only while a round runs, never past five', () => {
+      const { arena, commands, health, player } = setup();
+      expect(arena.heartBack()).toBe(false); // no arena: it only heals
+      commands.execute('arena challenge');
+      commands.execute('spawn halmgubbe');
+      expect(arena.heartBack()).toBe(false); // waiting at the rack, not running
+      player.z += 2; // a step forward sets it off
+      arena.step(1 / 60);
+      expect(arena.challenge).toBe('running');
+      expect(arena.heartBack()).toBe(false); // no heart lost yet
+      health.hp = 45; // down to the third heart
+      arena.step(1 / 60);
+      expect(arena.heartBack()).toBe(true);
+      expect(health.hp).toBe(65);
+      health.hp = 90; // healing on its own stops at the top of the fourth heart, the one given back
+      arena.step(1 / 60);
+      expect(health.hp).toBe(80);
+      expect(arena.heartBack()).toBe(true);
+      expect(health.hp).toBe(100);
+      expect(arena.heartBack()).toBe(false); // all five: no more
+      expect(health.hp).toBe(100);
+    });
+
+    it('names the gun a Halmgubbe holds, and none for one who holds none or anyone else', () => {
+      const { arena, commands, people } = setup();
+      commands.execute('arena');
+      commands.execute('spawn halmgubbe');
+      commands.execute('spawn halmgubbe 0 100 0.5'); // an accuracy: he shoots, with the gun left out
+      expect(arena.gunOf(people[0]!)).toBeNull(); // no accuracy: he doesn't shoot, so he holds no gun
+      expect(arena.gunOf(people[1]!)).toBe('pickadoll');
+      expect(arena.gunOf({ x: 0, z: 0, h: 0 } as Npc)).toBeNull();
+    });
+
+    it('takes away what lies on the ground when it lays the grounds anew, begins a round, or ends', () => {
+      const { arena, commands, drops, health } = setup();
+      commands.execute('arena challenge');
+      expect(drops.cleared).toBe(2); // the grounds cleared, then the round begun
+      health.hp = 0;
+      arena.downYou();
+      commands.execute('arena again');
+      expect(drops.cleared).toBe(4); // the same again, for the round's course laid anew
+      commands.execute('arena off');
+      expect(drops.cleared).toBe(5); // and what they dropped goes with them
+    });
+  });
+});
+
+const mixed = ARENA_STAGES.mixed;
+/** steps the arena `s` seconds, a 60th at a time */
+const step = (arena: Arena, s: number) => {
+  for (let i = 0; i < Math.round(s * 60); i++) arena.step(1 / 60);
+};
+
+describe('arena tracks in the training room', () => {
+  it('lays the mixed track out past the village: fenced, floored, the rack behind you, every section asleep', () => {
+    const { arena, commands, player, walkBounds, blocks, people } = setup();
+    expect(commands.execute('arena stage mixed')).toMatchObject({ ok: true });
+    expect(arena.inTrainingRoom).toBe(true);
+    expect(player.x).toBe(TRAINING_ROOM.x);
+    expect(player.z).toBe(TRAINING_ROOM.z - 8);
+    // the fence: as wide as the track, from behind the rack to past the finish (the walk keeps 2 m inside what it's given)
+    const [x0, z0, x1, z1] = walkBounds;
+    expect(x1 - x0 - 4).toBeCloseTo(mixed.track.halfWidth * 2 - 0.7);
+    expect(z0).toBeLessThan(ROOM_RACK[0].z);
+    expect(z1).toBeGreaterThan(TRAINING_ROOM.z + mixed.track.finish);
+    // a floor for the shots, the rack, and a box for each obstacle
+    expect([...blocks.values()].some(b => (b as { hx: number }).hx === 40)).toBe(true);
+    expect(blocks.size).toBe(mixed.obstacles.length + 2);
+    expect(arena.rackPlaceNear(ROOM_RACK[0].x, ROOM_RACK[0].z)).not.toBeNull();
+    expect(people).toHaveLength(mixed.bots.length);
+    expect(arena.roomView?.sections).toEqual(mixed.track.sections.map(() => SectionState.ASLEEP));
+  });
+
+  it('wakes a section as you cross its line, and leaves the next asleep: none of the asleep sees or shoots you', () => {
+    const { arena, commands, player, shots } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z + mixed.track.sections[0].wake - 1; // past the start line, short of the first stripe
+    step(arena, 8);
+    expect(shots).toHaveLength(0);
+    player.z += 2;
+    arena.step(1 / 60);
+    expect(arena.roomView?.sections.slice(0, 2)).toEqual([SectionState.LIVE, SectionState.ASLEEP]);
+  });
+
+  it('sends its rushers at you round the walls, to stop a few metres off and shoot', () => {
+    const { arena, commands, player, people, shots } = setup();
+    commands.execute('arena stage mixed');
+    player.x = TRAINING_ROOM.x + 6; // in the first row's gap
+    player.z = TRAINING_ROOM.z + 3; // over the first stripe
+    const rushers = people.filter((_, i) => mixed.bots[i].role === BotRole.RUSHER && mixed.bots[i].section === 0);
+    const near = () => Math.min(...rushers.map(n => Math.hypot(n.x - player.x, n.z - player.z)));
+    const was = near();
+    step(arena, 12);
+    expect(was).toBeGreaterThan(14);
+    expect(near()).toBeLessThan(8);
+    expect(shots.length).toBeGreaterThan(0);
+  });
+
+  it('is won only once all are down and you cross the finish line', () => {
+    const { arena, commands, player, people } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60); // the round sets off past the start line
+    for (const n of people) damageFighter(n.fighter!, 10_000);
+    step(arena, 1);
+    expect(arena.challenge).toBe('running');
+    expect(arena.roomView?.isFinishOpen).toBe(true);
+    player.z = TRAINING_ROOM.z + mixed.track.finish + 1;
+    arena.step(1 / 60);
+    expect(arena.challenge).toBe('won');
+    expect(commands.execute('arena again')).toMatchObject({ ok: true });
+    expect(arena.roomView?.sections[0]).toBe(SectionState.ASLEEP); // laid again, asleep again
+  });
+
+  it('puts you beside the room’s gateway, as after a mode link, with the world’s edge and no floor once it is off', () => {
+    const { arena, commands, player, walkBounds, blocks } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena off');
+    expect(arena.on).toBe(false);
+    const at = spotBeside(trainingSite());
+    expect(player.x).toBeCloseTo(at.x);
+    expect(player.z).toBeCloseTo(at.z);
+    expect(player.h).toBeCloseTo(at.h);
+    expect(walkBounds).toHaveLength(0);
+    expect(blocks.size).toBe(0);
+  });
+
+  it('ends when something puts you off the room’s floor', () => {
+    const { arena, commands, player } = setup();
+    commands.execute('arena stage mixed');
+    player.x = 0; // R, or the console's go
+    arena.step(1 / 60);
+    expect(arena.on).toBe(false);
+  });
+
+  it('goes back to the arena’s own grounds for a stage there', () => {
+    const { arena, commands, player, walkBounds } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena stage squad');
+    expect(arena.inTrainingRoom).toBe(false);
+    expect(walkBounds).toHaveLength(0);
+    expect(Math.hypot(player.x - ARENA.x, player.z - ARENA.z)).toBeLessThan(10);
+    expect(arena.rackPlaceNear(ARENA_RACK[0].x, ARENA_RACK[0].z)).not.toBeNull();
+  });
+});
+
+describe('arena tracks: their setup and the end of a round', () => {
+  it('opens the tracks’ setup over the track laid ready, and its Start lays it at the picked difficulty', () => {
+    const { arena, commands, opened, people } = setup();
+    expect(commands.execute('arena track')).toMatchObject({ ok: true });
+    const { setup: trackSetup, values } = opened[0]!;
+    expect(trackSetup.title).toBe('The training room');
+    expect(arena.inTrainingRoom).toBe(true); // laid under the screen: closing it leaves you on it
+    expect(arena.challenge).toBe('ready');
+    expect(values.track).toBe('mixed');
+    expect(setupLine(trackSetup, values)).toMatch(/^arena track mixed \S+ 1 1 1$/);
+    expect(commands.execute(setupLine(trackSetup, { ...values, level: { aim: 1, rate: 1, health: 2 } }))).toMatchObject(
+      {
+        ok: true,
+      },
+    );
+    expect(people[0].fighter!.hpMax).toBe((mixed.bots[0].health ?? ARENA_TUNE.BOT_HP) * 2);
+    expect(commands.execute('arena track nowhere')).toMatchObject({ ok: false });
+  });
+
+  it('opens the tracks’ setup for arena setup in the training room, over the track as it shows it', () => {
+    const { commands, opened, people } = setup();
+    commands.execute('arena track mixed kpisten 1 1 2');
+    commands.execute('arena setup');
+    expect(opened[0]!.setup.title).toBe('The training room');
+    expect(opened[0]!.values.level).toEqual({ aim: 1, rate: 1, health: 2 });
+    expect(people[0].fighter!.hpMax).toBe((mixed.bots[0].health ?? ARENA_TUNE.BOT_HP) * 2); // laid as it shows
+  });
+
+  it('keeps what you take at the room’s rack for the track’s screen, not the arena’s', () => {
+    const { commands, opened } = setup();
+    commands.execute('arena track mixed kpisten 1 1 1');
+    commands.execute('arena take granat');
+    commands.execute('arena setup');
+    expect(Object.values(opened[0]!.values.kit as object)).toContain('granat');
+    commands.execute('arena stage squad');
+    commands.execute('arena setup');
+    expect(Object.values(opened[1]!.values.kit as object)).not.toContain('kpisten');
+  });
+
+  it('plays a round laid without a setup again as it was', () => {
+    const { arena, commands, opened, player } = setup();
+    commands.execute('arena stage mixed');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60);
+    arena.downYou();
+    step(arena, 2.5);
+    expect(opened[0]!.setup.fields).toHaveLength(0);
+    expect(setupLine(opened[0]!.setup, opened[0]!.values)).toBe('arena again');
+  });
+
+  it('opens a screen to try again or leave a while after you are downed', () => {
+    const { arena, commands, opened, player, panel } = setup();
+    commands.execute('arena track mixed kpisten 1 1 1');
+    player.z = TRAINING_ROOM.z;
+    arena.step(1 / 60); // the round sets off
+    arena.downYou();
+    expect(arena.challenge).toBe('lost');
+    panel.isOpen = true; // typing in the console
+    step(arena, 1);
+    expect(opened).toHaveLength(0); // a beat to see yourself fall first
+    step(arena, 1.5);
+    expect(opened).toHaveLength(0); // and it waits for the console
+    panel.isOpen = false;
+    step(arena, 0.6);
+    expect(opened).toHaveLength(1);
+    const { setup: over } = opened[0]!;
+    expect(over.title).toMatch(/^Round lost/);
+    expect(over.start).toBe('Try again');
+    expect(over.leaveLine).toBe('arena off');
+    expect(over.leave).toBe('Leave the training room');
+    expect(over.command).toBe('arena track');
+    step(arena, 3);
+    expect(opened).toHaveLength(1); // once
+  });
+
+  it('clears the track away when the arena’s own grounds are asked for from the room', () => {
+    const { arena, commands } = setup();
+    commands.execute('arena stage mixed');
+    commands.execute('arena');
+    expect(arena.inTrainingRoom).toBe(false);
+    expect(arena.botCount).toBe(0);
+    expect(JSON.parse(commands.execute('arena copy').text).obstacles).toHaveLength(0);
+  });
+
+  it('keeps its rushers inside the rails', () => {
+    const { arena, commands, player, people } = setup();
+    commands.execute('arena stage mixed');
+    player.x = TRAINING_ROOM.x + 6;
+    player.z = TRAINING_ROOM.z + 3;
+    for (let t = 0; t < 10; t += 0.5) {
+      step(arena, 0.5);
+      for (const n of people) expect(Math.abs(n.x - TRAINING_ROOM.x)).toBeLessThanOrEqual(mixed.track.halfWidth);
+    }
+  });
+
+  it('has level ground far round the room, so no line of sight past its floor meets the village’s', () => {
+    const past = TRAINING_ROOM.z + 400; // well past the drawn floor's south end
+    expect(onTrainingFloor(TRAINING_ROOM.x, past)).toBe(false);
+    expect(trainingFloorAt(TRAINING_ROOM.x, past)).toBe(0);
+    expect(trainingFloorAt(TRAINING_ROOM.x + 300, TRAINING_ROOM.z)).toBe(0);
+    expect(trainingFloorAt(0, 0)).toBeNull(); // the village keeps its own
+  });
+});
+
+describe('arena tracks as data', () => {
+  it('builds a track’s bots in the console and copies them out as the stage they make, role, section and sight kept', () => {
+    const { commands } = setup();
+    commands.execute('arena stage mixed');
+    expect(commands.execute('spawn halmgubbe 0 100 0.5 0.5 hagelbossa 3 20 rusher 0 30')).toMatchObject({ ok: true });
+    const copied = JSON.parse(commands.execute('arena copy').text) as ArenaStage;
+    expect(copied.track).toEqual(ARENA_STAGES.mixed.track);
+    expect(copied.bots.at(-1)).toMatchObject({ role: BotRole.RUSHER, section: 0, sight: 30, east: 3, south: 20 });
+    expect(copied.obstacles).toHaveLength(ARENA_STAGES.mixed.obstacles.length);
   });
 });

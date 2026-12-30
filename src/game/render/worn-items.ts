@@ -8,6 +8,7 @@ import type { BoxPart } from '#game/box-part';
 import { Item, type Worn } from '#game/sim/items';
 import { BONE } from './kaparen-body'; // the bone white of Kaparen's crew: their skulls, on his cape and on the bracelet
 import { boxGeo, type Person, paintMat } from './models';
+import { ELBOW_M } from './person-body';
 import { NEON } from './sneaker-tracks';
 
 /** Marks an item's mesh, so a copy of the player (player-copy.ts) keeps it where it drops a gun in a hand. */
@@ -135,7 +136,7 @@ export class WornItems {
       }
     }
     // the left arm, or the body where the arms are merged into it, at its left shoulder's height
-    if (worn[Item.ARMBANDET] > 0) this.cuff = mesh(cuff(worn[Item.ARMBANDET]), person.arms?.[0] ?? person.body);
+    if (worn[Item.ARMBANDET] > 0) this.cuff = mesh(cuff(worn[Item.ARMBANDET]), person.hands?.[0] ?? person.body);
     this.place();
   }
 
@@ -145,8 +146,9 @@ export class WornItems {
     if (this.rocket) this.rocket.position.set(0, 0, backOf(person.body));
     for (const [i, m] of this.sneakers.entries()) m.position.set(0, boundsOf(person.legs[i]).min.y, 0);
     if (this.cuff) {
-      const arm = person.arms?.[0];
-      if (arm) this.cuff.position.set(0, boundsOf(arm).min.y, 0);
+      const forearm = person.forearms?.[0];
+      if (forearm)
+        this.cuff.position.set(0, boundsOf(forearm).min.y - ELBOW_M, 0); // in the hand's frame, the arm's own
       else this.cuff.position.set(-0.33, 0.82, 0); // a body with merged arms: its left wrist, from the box person's
     }
   }

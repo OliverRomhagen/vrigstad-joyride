@@ -2,13 +2,25 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CarMode, newCar } from '#game/cars';
 import { EmoteId } from '#game/emotes';
 import { GameLoop, type GameLoopDeps } from '#game/loop';
-import { OUT_OF_REACH_M } from '#game/player';
+import { OUT_OF_REACH_M, type PlayerState } from '#game/player';
+import { TREAD_FEET_M } from '#game/render/player-pose';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from '#game/sim/car-body';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
 import { downShare, knockDown, newKnockdown } from '#game/sim/knockdown';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { Perf } from '#game/sim/perf';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import {
+  newStamina,
+  REFILL_DRY_S,
+  REFILL_WADING_S,
+  SPENT_SHARE,
+  STAMINA_S,
+  type Stamina,
+  TIRED_SHARE,
+  TREAD_SHARE,
+} from '#game/stamina';
+import { Decks } from '#world/decks';
 
 // GameLoop is page code, but what it promises Rapier (#49) is plain counting: one step update per fixed step, with the
 // step's length, and one frame update per frame. That is what keeps a knocked mailbox flying as far at 20 fps as at 60.
@@ -37,12 +49,15 @@ function makeLoop(extra: Partial<GameLoopDeps> = {}) {
     },
     player: { x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
     health: { hp: 3 },
+    stamina: newStamina(),
     places: { inside: null },
     input: { keys: {}, joy: { x: 0, y: 0, on: false } },
     wanted: { update: () => false },
     cars: [car],
     roofs: { aboveGround: () => -Infinity, edgeNear: () => null },
+    tower: { near: () => false, keepOff: () => false, ladders: [] },
     footMoves: null,
+    thrown: { down: false, step: noop, shown: () => null, cancel: noop }, // on the bike or your feet, never thrown off
     remote: null,
     cats: [],
     npcs: [],
@@ -205,6 +220,48 @@ describe('GameLoop', () => {
     expect(update.mock.lastCall?.[4]).toBe(false);
   });
 
+  it("stops you wading at a jetty's side, and lets you step up from the shore end and jump back onto it (#2602)", () => {
+    // as in cars.test.ts: the lake north of z = 0, the shore south of it, a deck 3 m wide out north from the shore
+    const decks = new Decks([{ x: 0, z: 0, angle: Math.PI, planks: [{ u0: -1.5, u1: 1.5, v0: -1, v1: 20 }] }], () => 0),
+      // beside its end the shore is low, more than a step under the planks
+      groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? (z < 0 ? -1.2 : x > 1.5 ? -0.3 : 0.2),
+      player = { x: 4, z: -10, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+      { loop, game } = makeLoop({
+        player,
+        places: { inside: null },
+        cars: [],
+        view: { camYaw: 0 },
+        posing: false,
+        bounds: [-100, -100, 100, 100],
+        offDeck: (o: { x: number; z: number }, x0: number, z0: number, above: number) =>
+          decks.keepOff(o, x0, z0, groundAt(x0, z0) + above),
+      } as unknown as Partial<GameLoopDeps>),
+      step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop),
+      walkFor = (s: number, mx: number, my: number) => {
+        for (let i = 0; i < s / STEP_S; i++) step(STEP_S, mx, my);
+      };
+    game.inCar = false;
+    game.pcar = null;
+    walkFor(4, -1, 0); // west, into its side
+    expect(decks.onDeck(player.x, player.z)).toBe(false);
+    expect(player.x).toBeGreaterThan(1.5);
+    expect(player.x).toBeLessThan(1.6);
+
+    Object.assign(player, { x: 0, z: 3 }); // on the shore off its end
+    walkFor(2, 0, 1); // north
+    expect(decks.onDeck(player.x, player.z)).toBe(true);
+
+    Object.assign(player, { x: 2.5, z: 0.5 }); // on the low shore beside its end
+    walkFor(0.65, -1, 0);
+    expect(decks.onDeck(player.x, player.z)).toBe(false); // too high to walk up
+
+    Object.assign(player, { x: 2.5, z: 0.5 });
+    game.jumpQ = true;
+    walkFor(0.65, -1, 0);
+    expect(decks.onDeck(player.x, player.z)).toBe(true);
+    expect(player.y).toBeCloseTo(0); // landed
+  });
+
   it("doesn't count a roof lower than OUT_OF_REACH_M: a shed is a hop and a pull up", () => {
     const low = OUT_OF_REACH_M - 1,
       player = { x: 0, z: 0, y: low, vy: 0, floor: low, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
@@ -222,6 +279,177 @@ describe('GameLoop', () => {
     step(STEP_S, 0, 0);
     expect(player.floor).toBe(low);
     expect(game.onRoof).toBe(false);
+  });
+
+  describe('on a ladder (#2603)', () => {
+    // a ladder facing east, its foot on the ground at x 0, its top 2.6 m up, landing you on a platform from x 0.8 to 2
+    const ladder = {
+      x: 0,
+      y: 0,
+      z: 0,
+      rise: 2.6,
+      run: 0.6,
+      fx: 1,
+      fz: 0,
+      halfW: 0.3,
+      landings: [
+        { x: -0.45, z: 0, t: 0, wx: -1, wz: 0 },
+        { x: 1.05, z: 0, t: 2.6, wx: 1, wz: 0 },
+      ],
+    };
+    const climbing = () => {
+      const player = { x: -0.45, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+        knockdown = newKnockdown(),
+        made = makeLoop({
+          places: { inside: null },
+          cars: [],
+          player,
+          knockdown,
+          posing: false,
+          bounds: [-1000, -1000, 1000, 1000],
+          view: { camYaw: Math.PI / 2 }, // looking east, into the ladder: forward climbs
+          groundAt: () => 0,
+          inWater: () => false,
+          roofs: { aboveGround: (x: number) => (x >= 0.8 && x <= 2 ? 2.6 : -Infinity), edgeNear: () => null },
+          tower: { near: () => true, keepOff: () => false, ladders: [ladder] },
+        } as unknown as Partial<GameLoopDeps>),
+        step = (made.loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(made.loop);
+      made.game.inCar = false;
+      made.game.pcar = null;
+      return { ...made, player, knockdown, step };
+    };
+
+    it('climbs as you push into it, holds you where you stop, and stands you on its top, out of reach', () => {
+      const { loop, game, player, step } = climbing();
+      step(STEP_S, 0, 1);
+      expect(loop.climbing).toMatchObject({ ladder: 0 });
+      for (let i = 0; i < 60; i++) step(STEP_S, 0, 1);
+      const y = player.y;
+      expect(y).toBeGreaterThan(1);
+      expect(player.floor).toBe(y); // on it, not falling
+      step(STEP_S, 0, 0);
+      expect(player.y).toBe(y);
+      for (let i = 0; i < 120 && loop.climbing; i++) step(STEP_S, 0, 1);
+      expect(loop.climbing).toBeNull();
+      expect(player.x).toBeCloseTo(1.05, 9);
+      for (let i = 0; i < 5; i++) step(STEP_S, 0, 0);
+      expect(player.y).toBeCloseTo(2.6, 9);
+      expect(player.floor).toBeCloseTo(2.6, 9);
+      expect(game.onRoof).toBe(true);
+    });
+
+    it('lets go with Jump, and you fall to the ground from where you were', () => {
+      const { loop, game, player, step } = climbing();
+      for (let i = 0; i < 50; i++) step(STEP_S, 0, 1);
+      game.jumpQ = true;
+      step(STEP_S, 0, 1);
+      expect(loop.climbing).toBeNull();
+      expect(player.floor).toBe(0);
+      expect(player.y).toBeGreaterThan(1);
+      for (let i = 0; i < 120 && player.y > 0; i++) step(STEP_S, 0, 0);
+      expect(player.y).toBe(0);
+      expect(loop.climbing).toBeNull();
+    });
+
+    it('keeps you out of reach after letting go high up, until you land', () => {
+      const { loop, game, player, step } = climbing();
+      for (let i = 0; i < 120 && loop.climbing?.t !== 2.6 && player.y < 2.55; i++) step(STEP_S, 0, 1);
+      expect(player.y).toBeGreaterThan(2.5); // OUT_OF_REACH_M
+      game.jumpQ = true;
+      step(STEP_S, 0, 0);
+      expect(loop.climbing).toBeNull();
+      expect(player.y).toBeGreaterThan(player.floor); // in the air
+      expect(game.onRoof).toBe(true);
+      for (let i = 0; i < 120 && player.y > 0; i++) step(STEP_S, 0, 0);
+      expect(game.onRoof).toBe(false);
+    });
+
+    it('lets go when you are knocked down, moved off it, or get into a car', () => {
+      const knocked = climbing();
+      for (let i = 0; i < 30; i++) knocked.step(STEP_S, 0, 1);
+      knockDown(knocked.knockdown, knocked.player, 0, 0);
+      knocked.step(STEP_S, 0, 1);
+      expect(knocked.loop.climbing).toBeNull();
+      expect(knocked.player.floor).toBe(0);
+
+      const moved = climbing();
+      for (let i = 0; i < 30; i++) moved.step(STEP_S, 0, 1);
+      moved.player.x = 50; // a respawn or `go`
+      moved.player.y = moved.player.floor = 0;
+      moved.step(STEP_S, 0, 0);
+      expect(moved.loop.climbing).toBeNull();
+      expect(moved.player.x).toBe(50);
+
+      const driven = climbing();
+      for (let i = 0; i < 30; i++) driven.step(STEP_S, 0, 1);
+      driven.game.inCar = true;
+      driven.game.pcar = { x: 0, z: 0, h: 0, vh: 0, v: 0, mode: CarMode.PLAYER } as never;
+      driven.step(STEP_S, 0, 0);
+      expect(driven.loop.climbing).toBeNull();
+    });
+
+    it("doesn't take the ladder in the air, or while you're knocked down", () => {
+      const air = climbing();
+      air.player.y = 0.5;
+      air.player.vy = 2;
+      air.step(STEP_S, 0, 1);
+      expect(air.loop.climbing).toBeNull();
+      const down = climbing();
+      knockDown(down.knockdown, down.player, 0, 0);
+      down.step(STEP_S, 0, 1);
+      expect(down.loop.climbing).toBeNull();
+      const thrown = climbing();
+      thrown.deps.thrown = { down: true, step: noop, shown: () => null, cancel: noop };
+      thrown.step(STEP_S, 0, 1);
+      expect(thrown.loop.climbing).toBeNull();
+    });
+
+    // the top 3.6 m up in the world from x 0.8 to 3, over planks 1 m up west of x 1.5 and the water at 0 east of it
+    const overTwoGrounds = (offDeck?: (o: { x: number; z: number }) => void) => {
+      const groundAt = (x: number) => (x < 1.5 ? 1 : 0),
+        player = { x: 2.6, z: 0, y: 3.6, vy: 0, floor: 3.6, landedMs: 0, h: 0, speed: 0, phase: 0, emote: null },
+        made = makeLoop({
+          places: { inside: null },
+          cars: [],
+          player,
+          posing: false,
+          bounds: [-1000, -1000, 1000, 1000],
+          view: { camYaw: Math.PI / 2 }, // looking east: back walks you west
+          groundAt,
+          inWater: () => false,
+          roofs: {
+            aboveGround: (x: number) => (x >= 0.8 && x <= 3 ? 3.6 - groundAt(x) : -Infinity),
+            edgeNear: () => null,
+          },
+          tower: { near: () => true, keepOff: () => false, ladders: [] },
+          offDeck,
+        } as unknown as Partial<GameLoopDeps>),
+        step = (made.loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(made.loop);
+      made.game.inCar = false;
+      made.game.pcar = null;
+      return { player, groundAt, step };
+    };
+
+    it('keeps you at the same height in the world as the ground under the top changes from water to planks', () => {
+      const { player, groundAt, step } = overTwoGrounds();
+      while (player.x > 1.2) {
+        step(STEP_S, 0, -1); // west across x 1.5, staying on the top
+        expect(player.y + groundAt(player.x)).toBeCloseTo(3.6);
+        expect(player.y).toBe(player.floor); // standing all the way: not a step in the air
+      }
+      expect(player.x).toBeLessThan(1.5);
+    });
+
+    it("keeps it so when a jetty's side moves you across the change after your step", () => {
+      const { player, groundAt, step } = overTwoGrounds(o => {
+        o.x = 1.4; // over the planks
+      });
+      for (let i = 0; i < 3; i++) {
+        step(STEP_S, 0, 0);
+        expect(player.y + groundAt(player.x)).toBeCloseTo(3.6);
+      }
+      expect(player.y).toBe(player.floor);
+    });
   });
 
   it("draws every other frame on a 60 Hz screen under a 30 fps cap, and keeps the game's time whole", () => {
@@ -347,6 +575,243 @@ describe('GameLoop', () => {
     expect(toy.hurt).toBe(0);
     expect(hitBy('volvo').hurt).toBe(1);
   });
+  describe('swimming (#92)', () => {
+    // a lake whose surface is at 0 north of z = 0, its bed falling 0.1 m a metre: 0.95 m deep at z = -9.5
+    const depthAt = (z: number) => -z * 0.1;
+    function onShore(extra: Record<string, unknown> = {}) {
+      const player: PlayerState & { emote: null } = {
+          ...{ x: 0, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0 },
+          h: 0,
+          speed: 0,
+          phase: 0,
+          emote: null,
+        },
+        { loop, game, deps } = makeLoop({
+          places: { inside: null },
+          cars: [],
+          player,
+          view: { camYaw: 0 }, // facing north, into the lake
+          bounds: [-100, -100, 100, 100],
+          knockdown: newKnockdown(),
+          posing: false,
+          bodySizeK: 1,
+          groundAt: (_x: number, z: number) => -Math.max(0, depthAt(z)),
+          inWater: (_x: number, z: number) => depthAt(z) > 0,
+          waterLevelAt: (_x: number, z: number) => (depthAt(z) > 0 ? 0 : -Infinity),
+          ...extra,
+        } as unknown as Partial<GameLoopDeps>),
+        step = (loop as unknown as { step(dt: number, mx: number, my: number): void }).step.bind(loop);
+      game.inCar = false;
+      game.pcar = null;
+      return { player, game, deps, step };
+    }
+
+    it('swims from 0.95 m deep, slower than wading, and stands again under 0.8 m on the way back', () => {
+      const { player, step } = onShore();
+      for (let i = 0; i < 1200 && !player.swimming; i++) step(STEP_S, 0, 1);
+      expect(depthAt(player.z)).toBeGreaterThanOrEqual(0.95);
+      expect(depthAt(player.z)).toBeLessThan(0.96);
+      step(STEP_S, 0, 1);
+      expect(player.speed).toBeCloseTo(1.5);
+      for (let i = 0; i < 1200 && player.swimming; i++) step(STEP_S, 0, -1);
+      expect(depthAt(player.z)).toBeLessThan(0.8);
+      expect(depthAt(player.z)).toBeGreaterThan(0.79);
+    });
+
+    it('swims in shallower water as a smaller body', () => {
+      const { player, step } = onShore({ bodySizeK: 0.66 });
+      for (let i = 0; i < 1200 && !player.swimming; i++) step(STEP_S, 0, 1);
+      expect(depthAt(player.z)).toBeCloseTo(0.63, 1);
+    });
+
+    it("doesn't swim in the air over deep water, and does on the step you come down", () => {
+      const { player, step } = onShore();
+      player.z = -12; // 1.2 m deep
+      player.y = 2;
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(false);
+      for (let i = 0; i < 120 && player.y > 0; i++) step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(false); // on the bed as the step began: the next one floats you
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(true);
+    });
+
+    it('eases the body down to tread water at the surface, never in one jump, and into the stroke as you move', () => {
+      const pose = { lift: 0, lean: 0, twist: 0, ahead: 0 },
+        swim = vi.fn((_phase: number, _t: number, _moveK: number, _k: number) => pose),
+        walkPose = vi.fn(() => pose),
+        drawnY: number[] = [],
+        mesh = {
+          scale: { y: 1 },
+          blob: { position: { y: 0, z: 0 }, rotation: { x: 0 } },
+          position: { set: (_x: number, y: number) => drawnY.push(y) },
+          rotation: { set: noop },
+        },
+        { player, deps } = onShore(),
+        loop = new GameLoop(
+          new Proxy(deps, { get: (t, k: string) => (k in t ? t[k] : noop) }) as unknown as GameLoopDeps,
+        ),
+        frame = (loop as unknown as { frame(now: number): void }).frame;
+      Object.assign(player, { mesh, z: -12 }); // 1.2 m deep: its bed at -1.2
+      Object.assign(deps, {
+        pose: { walk: walkPose, swim, crouch: (p: typeof pose) => p },
+        swing: null,
+        carried: null,
+        wandArmRad: null,
+      });
+      for (let i = 1; i <= 60; i++) frame((i * 1000) / 60);
+      expect(player.swimming).toBe(true);
+      expect(drawnY.at(-1)).toBeCloseTo(-TREAD_FEET_M, 2); // feet under the surface, at 0, and the shoulders at it
+      let jump = 0;
+      for (let i = 1; i < drawnY.length; i++) jump = Math.max(jump, Math.abs(drawnY[i] - drawnY[i - 1]));
+      expect(jump).toBeLessThan(0.1); // from the bed (-1.2) down to -1.35 over several frames
+      expect(swim.mock.lastCall?.[2]).toBeCloseTo(0); // still: treading
+      (deps.input as { keys: { up?: boolean } }).keys.up = true;
+      (deps.game as { started: boolean }).started = true;
+      for (let i = 61; i <= 90; i++) frame((i * 1000) / 60);
+      expect(swim.mock.lastCall?.[2]).toBeGreaterThan(0.95); // into the stroke
+    });
+
+    it('draws the climb from its first frame as you swim to a bathing ladder and push into it', () => {
+      const pose = { lift: 0, lean: 0, twist: 0, ahead: 0 },
+        swim = vi.fn(() => pose),
+        climbPose = vi.fn(() => pose),
+        mesh = {
+          scale: { y: 1 },
+          blob: { position: { y: 0, z: 0 }, rotation: { x: 0 } },
+          position: { set: noop },
+          rotation: { set: noop },
+        },
+        // a ladder facing north, on the bed 1.2 m down
+        ladder = { x: 0, y: -1.2, z: -12.3, rise: 2, run: 0, fx: 0, fz: -1, halfW: 0.3 },
+        landings = [{ x: 0, z: -12, t: 0, wx: 0, wz: 1 }],
+        { player, deps } = onShore(),
+        loop = new GameLoop(
+          new Proxy(deps, { get: (t, k: string) => (k in t ? t[k] : noop) }) as unknown as GameLoopDeps,
+        ),
+        frame = (loop as unknown as { frame(now: number): void }).frame;
+      Object.assign(player, { mesh, z: -11 }); // 1.1 m deep
+      Object.assign(deps, {
+        pose: { walk: () => pose, swim, climb: climbPose, crouch: (p: typeof pose) => p },
+        tower: { near: () => true, keepOff: () => false, ladders: [{ ...ladder, landings }] },
+        swing: null,
+        carried: null,
+        wandArmRad: null,
+      });
+      let i = 1;
+      for (; i <= 60; i++) frame((i * 1000) / 60);
+      expect(player.swimming).toBe(true);
+      (deps.input as { keys: { up?: boolean } }).keys.up = true;
+      (deps.game as { started: boolean }).started = true;
+      for (; i <= 180 && !loop.climbing; i++) {
+        swim.mockClear();
+        frame((i * 1000) / 60);
+      }
+      expect(loop.climbing).not.toBeNull();
+      expect(climbPose).toHaveBeenCalledTimes(1);
+      expect(swim).not.toHaveBeenCalled();
+    });
+
+    describe('stamina (#92)', () => {
+      function swimming(extra: Record<string, unknown> = {}) {
+        const drowned = vi.fn(),
+          toast = vi.fn(),
+          t = onShore({ drowned, toast, ...extra });
+        t.game.started = true;
+        t.player.z = -12; // 1.2 m deep
+        const stamina = t.deps.stamina as Stamina;
+        return { ...t, drowned, toast, stamina };
+      }
+
+      it('runs down while you tread, faster as you stroke, and fills up again wading and in a car', () => {
+        const { player, game, step, stamina } = swimming();
+        for (let i = 0; i < 60; i++) step(STEP_S, 0, 0);
+        expect(stamina.leftS).toBeCloseTo(STAMINA_S - TREAD_SHARE, 1); // a second treading, the first step on the bed
+        const trod = stamina.leftS;
+        for (let i = 0; i < 60; i++) step(STEP_S, 0, 1);
+        expect(trod - stamina.leftS).toBeGreaterThan(0.95); // a second stroking
+        player.z = -5; // 0.5 m deep: wading
+        stamina.leftS = 10;
+        step(STEP_S, 0, 0);
+        step(STEP_S, 0, 0);
+        expect(stamina.leftS).toBeCloseTo(10 + 2 * REFILL_WADING_S * STEP_S);
+        game.inCar = true;
+        game.pcar = newCar('volvo', 0, -12, 0, CarMode.PLAYER, specFor('volvo'), '#ffffff');
+        const before = stamina.leftS;
+        step(STEP_S, 0, 0);
+        expect(stamina.leftS).toBeCloseTo(before + REFILL_DRY_S * STEP_S); // in a car in the lake, as on dry ground
+      });
+
+      it('warns at 60% and near the end, then drowns you once', () => {
+        const { step, stamina, toast, drowned } = swimming();
+        stamina.leftS = STAMINA_S * TIRED_SHARE + 0.01;
+        for (let i = 0; i < 10; i++) step(STEP_S, 0, 0);
+        expect(toast).toHaveBeenCalledTimes(1);
+        stamina.leftS = STAMINA_S * SPENT_SHARE + 0.01;
+        for (let i = 0; i < 10; i++) step(STEP_S, 0, 0);
+        expect(toast).toHaveBeenCalledTimes(2);
+        expect(toast.mock.calls[0][0]).not.toBe(toast.mock.calls[1][0]);
+        stamina.leftS = 0.01;
+        drowned.mockImplementation(() => {
+          stamina.leftS = stamina.maxS; // as Actions.drowned fills it, at Torget
+        });
+        for (let i = 0; i < 10; i++) step(STEP_S, 0, 0);
+        expect(drowned).toHaveBeenCalledTimes(1);
+      });
+
+      it.each<[string, (t: ReturnType<typeof swimming>) => void]>([
+        [
+          'god mode',
+          t => {
+            (t.deps.health as { god: boolean }).god = true;
+          },
+        ],
+        [
+          'a title card (Gripen!, Däckad!, Drunknad!)',
+          t => {
+            t.game.titleCardT = 3;
+          },
+        ],
+        [
+          'the character builder',
+          t => {
+            t.deps.posing = true;
+          },
+        ],
+        [
+          'before Start',
+          t => {
+            t.game.started = false;
+          },
+        ],
+        [
+          'steering a toy by remote',
+          t => {
+            t.deps.remote = { steering: true, step: noop, remember: noop };
+          },
+        ],
+      ])("doesn't run down or drown you under %s", (_name, hold) => {
+        const t = swimming();
+        hold(t);
+        t.stamina.leftS = 0.01;
+        for (let i = 0; i < 60; i++) t.step(STEP_S, 0, 0);
+        expect(t.drowned).not.toHaveBeenCalled();
+        expect(t.stamina.leftS).toBe(0.01);
+      });
+    });
+
+    it('stops swimming as you get into a car', () => {
+      const { player, game, step } = onShore();
+      player.z = -12;
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(true);
+      game.inCar = true;
+      game.pcar = newCar('volvo', 0, -12, 0, CarMode.PLAYER, specFor('volvo'), '#ffffff');
+      step(STEP_S, 0, 0);
+      expect(player.swimming).toBe(false);
+    });
+  });
+
   it('draws the walk cycle and an emote between the last two steps, as it draws where you stand', () => {
     const pose = { lift: 0, lean: 0, twist: 0 },
       walk = vi.fn((_phase: number, _air: boolean) => pose),

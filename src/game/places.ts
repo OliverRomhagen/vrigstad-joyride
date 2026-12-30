@@ -1,6 +1,6 @@
 // Places you can walk into: safehouses (lie low to lose your stars) and the trisslott kiosk on Torget; and Skroten, which you drive into to sell a car.
 // Moved from src/game/main.ts (#177); render/places.ts draws them, and main.ts passes in the police, lying low and toasts. No three.js or DOM here.
-import { RoadClass } from '#world/data';
+import { type Label, RoadClass } from '#world/data';
 import type { Heightfield } from '#world/heightfield';
 import { GRILL_KIOSK, HEALTH_CENTRE, landmarkPoint, massBase } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
@@ -86,6 +86,8 @@ export const GO_REFUSAL = {
   NO_KNALLEN: 'no-knallen',
   /** `go rc` (lab rc) before the toys' code has loaded */
   NO_RC: 'no-rc',
+  /** `go person`: nobody in the crowd who could be talked to */
+  NO_PERSON: 'no-person',
 } as const;
 
 /** What a place is: a safehouse to lie low in, the kiosk on Torget, or Skroten's ring, which you drive onto. */
@@ -102,6 +104,17 @@ const PLACE_PURPOSE: Record<PlaceKind, MarkPurpose> = {
   [PlaceKind.KIOSK]: MarkPurpose.SHOP,
   [PlaceKind.SKROT]: MarkPurpose.CARS,
 };
+/** What the minimap and the M map draw: the places' kinds, and NAME_ONLY for a name alone, with nothing to use there, as Slättsjöbadet (#2602) */
+export const MapPlaceKind = { ...PlaceKind, NAME_ONLY: 'name' } as const;
+export type MapPlaceKind = (typeof MapPlaceKind)[keyof typeof MapPlaceKind];
+/** What the minimap and the M map draw: the places, and names alone */
+export type MapPlace = Pick<Place, 'name' | 'x' | 'z'> & { kind: MapPlaceKind };
+
+/** The places and `names` as the maps draw them: the names only there, so they get no ring, offer or `go` of their own. */
+export function onMaps(list: readonly Place[], names: readonly Pick<Label, 't' | 'x' | 'z'>[]): MapPlace[] {
+  return [...list, ...names.map(l => ({ kind: MapPlaceKind.NAME_ONLY, name: l.t, x: l.x, z: l.z }))];
+}
+
 /** The id of a place's mark (its ring on the ground), which the offers made there name. */
 export const placeMark = (pl: Pick<Place, 'name'>) => 'place:' + pl.name;
 

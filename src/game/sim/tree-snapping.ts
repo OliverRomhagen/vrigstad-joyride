@@ -18,6 +18,7 @@ export const TREE_PUSH_KG: Readonly<Record<CarType, number>> = {
   polis: 1700,
   traktor: 6000, // a John Deere 6820 with its loader
   crosser: 200, // a 250 cc motocross bike and its rider
+  flakmoped: 160, // a cargo moped, a load and its rider
   rc: 2, // a 1:10 radio-controlled buggy: it snaps nothing, a trunk stops it as a wall
 };
 
@@ -86,8 +87,9 @@ const byDistanceAhead = (a: number, b: number) => {
 /**
  * Snaps every trunk `c` would reach within AHEAD_STEPS steps of `dt` that it is going fast enough for, nearest first and
  * up to the first it isn't, slows it for each, and calls `snapped` with the car, the trunk's index, the way it falls (a unit vector along the car's travel) and the
- * speed the car lost (m/s). A trunk thicker than `maxTrunkR` (radius, m) is a wall to it at any speed. Returns how many
- * it snapped.
+ * speed the car lost (m/s). A trunk thicker than `maxTrunkR` (radius, m) is a wall to it at any speed. A `boxed` car's
+ * body is a box of its length and width round its origin, as the Rapier chassis is (rapier-drive.ts), whose corners
+ * reach past the capsule's rounded ends: what it would meet is measured to the box. Returns how many it snapped.
  */
 export function snapTreesAhead<C extends SnappingCar>(
   c: C,
@@ -95,6 +97,7 @@ export function snapTreesAhead<C extends SnappingCar>(
   dt: number,
   snapped: (c: C, i: number, dx: number, dz: number, lostMs: number) => void,
   maxTrunkR = Number.POSITIVE_INFINITY,
+  boxed = false,
 ) {
   const speed = Math.abs(c.v);
   if (speed < SNAP_MIN_MS) return 0;
@@ -104,14 +107,16 @@ export function snapTreesAhead<C extends SnappingCar>(
     dz = -Math.cos(c.vh) * sign,
     ahead = speed * dt * AHEAD_STEPS,
     s = spineHalf(c),
-    o = spineAhead(c),
+    o = boxed ? 0 : spineAhead(c),
     r = bodyRadius(c),
+    halfL = c.T.lengthM / 2,
+    reach = boxed ? Math.hypot(halfL, r) : s + r, // the furthest the body reaches from the middle it is measured round
     fx = Math.sin(c.h),
     fz = -Math.cos(c.h);
   // the spine's middle where the car will be, and the trunks within reach of where it is now or will be
   const mx = c.x + fx * o + (dx * ahead) / 2,
     mz = c.z + fz * o + (dz * ahead) / 2;
-  trunks.standingNear(mx, mz, s + r + ahead / 2 + SNAP_MARGIN_M, _near);
+  trunks.standingNear(mx, mz, reach + ahead / 2 + SNAP_MARGIN_M, _near);
   // nearest first along the way it goes, as the car meets them: the one it reaches first takes its speed first
   if (_near.length > 1) {
     _sortBy.trunks = trunks;
@@ -122,23 +127,34 @@ export function snapTreesAhead<C extends SnappingCar>(
   let n = 0;
   for (const i of _near) {
     const t = trunks.trunks[i];
-    // the trunk's distance to the spine, swept from now to `ahead` along the travel: nearest over a few samples
+    // the trunk's distance to the body (the gap between them), swept from now to `ahead` along the travel: nearest over
+    // a few samples
     let best = Infinity;
     for (let k = 0; k <= AHEAD_STEPS; k++) {
       const shift = (ahead * k) / AHEAD_STEPS,
         cx = c.x + fx * o + dx * shift,
         cz = c.z + fz * o + dz * shift,
-        along = Math.max(-s, Math.min(s, (t.x - cx) * fx + (t.z - cz) * fz)),
-        d = Math.hypot(t.x - (cx + fx * along), t.z - (cz + fz * along));
+        ux = t.x - cx,
+        uz = t.z - cz,
+        u = ux * fx + uz * fz; // along the car's length
+      let d: number;
+      if (boxed) {
+        const outL = Math.max(0, Math.abs(u) - halfL),
+          outW = Math.max(0, Math.abs(ux * -fz + uz * fx) - r);
+        d = Math.hypot(outL, outW);
+      } else {
+        const along = Math.max(-s, Math.min(s, u));
+        d = Math.hypot(ux - fx * along, uz - fz * along) - r;
+      }
       if (d < best) best = d;
     }
     // and in front of the car's middle, the way it goes: a trunk beside or behind it isn't run down
-    if (best >= r + t.r + SNAP_MARGIN_M || (t.x - c.x) * dx + (t.z - c.z) * dz <= 0) continue;
+    if (best >= t.r + SNAP_MARGIN_M || (t.x - c.x) * dx + (t.z - c.z) * dz <= 0) continue;
     const needed = speedToSnap(t.r, kg);
     // a wall, for this car at this speed (one snapped just before may have slowed it): one the car would touch stops it,
     // so no trunk behind it is reached; one it only passes within the margin doesn't
     if (!t.canSnap || t.r > maxTrunkR || Math.abs(c.v) < needed) {
-      if (best < r + t.r) break;
+      if (best < t.r) break;
       continue;
     }
     trunks.snap(i);

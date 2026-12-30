@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { type Mark, MarkPurpose, type Offer } from '#game/interactions';
 import { MarkMeshes } from '#game/render/mark-meshes';
+import { col } from '#world/three-legacy';
 
 const KIOSK: Mark = { id: 'place:Kiosken', purpose: MarkPurpose.SHOP, x: 0, z: 0, radiusM: 1.25 },
   GATE: Mark = { id: 'gateway:rc-stand', purpose: MarkPurpose.GATEWAY, x: 6, z: 0, radiusM: 1.6 };
@@ -82,5 +83,47 @@ describe('marks: the ring E would act on lights up', () => {
     expect(t.icon.rotation.y).toBeCloseTo(0);
     expect(t.icon.position.y).toBe(y);
     expect(t.ring.scale.x).toBe(1);
+  });
+});
+
+describe('marks: an objective comes and goes while the game runs', () => {
+  const EXIT: Mark = { id: 'objective:heist-exit', purpose: MarkPurpose.OBJECTIVE, x: 3, z: 0, radiusM: 3 };
+
+  it('adds a ring in the objective colour with an icon, which lights and moves as the others do', () => {
+    const t = setUp();
+    t.marks.add(EXIT);
+    expect(t.scene.children).toHaveLength(8);
+    const [ring, , icon] = t.scene.children.slice(5) as THREE.Mesh[];
+    expect((ring.material as THREE.MeshBasicMaterial).color.getHexString()).toBe(col('#5ad1ff').getHexString());
+    const turned = icon.rotation.y;
+    t.marks.update(0.1);
+    expect(icon.rotation.y).not.toBe(turned);
+  });
+
+  it('takes a removed mark out of the scene and frees what was its own, not the shared icon', () => {
+    const t = setUp();
+    t.marks.add(EXIT);
+    const [ring, fill, icon] = t.scene.children.slice(5) as THREE.Mesh[];
+    const freed: string[] = [];
+    for (const [name, part] of Object.entries({
+      ring: ring.geometry,
+      ringMat: ring.material as THREE.Material,
+      fill: fill.geometry,
+      fillMat: fill.material as THREE.Material,
+      icon: icon.geometry,
+    }))
+      part.addEventListener('dispose', () => freed.push(name));
+    t.marks.remove(EXIT.id);
+    expect(t.scene.children).toHaveLength(5);
+    expect(freed.sort()).toEqual(['fill', 'fillMat', 'ring', 'ringMat']);
+    t.marks.remove(EXIT.id); // gone already: nothing to do
+    expect(t.scene.children).toHaveLength(5);
+  });
+
+  it('adds a mark back under its id once, not twice', () => {
+    const t = setUp();
+    t.marks.add(EXIT);
+    t.marks.add(EXIT);
+    expect(t.scene.children).toHaveLength(8);
   });
 });

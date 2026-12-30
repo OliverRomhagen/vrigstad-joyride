@@ -44,6 +44,8 @@ const PITCH_MIN_RAD = -0.6;
 const PITCH_MAX_RAD = 0.5;
 /** at rest the eye looks this far down from level, so the dials show over the bottom of the screen (rad) */
 const LOOK_DOWN_RAD = 0.09;
+/** on a saddle there is no dash, and the handlebar and load bed lie below: it looks further down (rad) */
+const SADDLE_LOOK_DOWN_RAD = 0.42;
 
 /** the dials: the speedometer's top (km/h), and how far the turbo gauge reads from the throttle alone (0..1, 1 on boost) */
 const SPEEDO_MAX_KMH = 200;
@@ -403,6 +405,14 @@ export class Cockpit {
   }
 
   private enter(car: RenderedCar, body: THREE.Object3D) {
+    // a moped has no cab to cut open: just put the eyes where the rider's are
+    const rider = car.T.saddle;
+    if (rider) {
+      this.noCabin = null;
+      this.eye.set(0, rider.eye.y, rider.eye.z);
+      this.nearPlane(car, body);
+      return;
+    }
     const cabin = this.cabinOf(car, body);
     this.noCabin = cabin ? null : body;
     if (!cabin) return;
@@ -467,6 +477,10 @@ export class Cockpit {
         c.mesh.add(group);
         c.standIn = { group, paint };
       }
+    this.nearPlane(car, body);
+  }
+
+  private nearPlane(car: RenderedCar, body: THREE.Object3D) {
     const { camera } = this.g;
     this.normalNear = camera.near;
     camera.near = NEAR_INSIDE_M;
@@ -567,7 +581,10 @@ export class Cockpit {
     body.updateWorldMatrix(true, false);
     for (let i = 0; i < 3; i++) this.clips[i].copy(this.cabinPlanes[i]).applyMatrix4(body.matrixWorld);
     camera.position.copy(this.eye).applyMatrix4(body.matrixWorld);
-    const pitch = Math.min(PITCH_MAX_RAD, Math.max(PITCH_MIN_RAD, PITCH_REST_RAD - view.camPitch - LOOK_DOWN_RAD));
+    const pitch = Math.min(
+      PITCH_MAX_RAD,
+      Math.max(PITCH_MIN_RAD, PITCH_REST_RAD - view.camPitch - (car.T.saddle ? SADDLE_LOOK_DOWN_RAD : LOOK_DOWN_RAD)),
+    );
     _e.set(pitch, -view.lookOff, 0);
     body.getWorldQuaternion(camera.quaternion).multiply(_q.setFromEuler(_e));
   }

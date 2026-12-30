@@ -3,6 +3,7 @@
 // The game reads them once, at page load, so until experiments can start and stop while it runs, a change takes a reload:
 // the console's `lab on <id>` (lab-commands.ts, #501) and the menu's Lab tab (LabPanel.svelte, #1678) write the URL with
 // withLabFlag and reload.
+import { DEFAULT_WEAR, WEAR_PARAM } from '#game/sim/items';
 import { CHARACTER_PARAM, Playable } from '#game/sim/playable';
 
 /** One experiment: its id in `?lab=`, an English name, and one line on what it costs. */
@@ -18,11 +19,6 @@ export interface LabExperiment {
  */
 export const LAB_EXPERIMENTS = [
   { id: 'hello', name: 'Hello lab', cost: 'Nothing: logs one line, as the smallest example of a gate' },
-  {
-    id: 'rapier-drive',
-    name: 'Rapier driving',
-    cost: "A small extra download (every player loads the physics engine already); the player's car is a dynamic body in the shared physics world, driven with Rapier's ray-cast vehicle",
-  },
   {
     id: 'multiplayer',
     name: 'Multiplayer',
@@ -41,17 +37,12 @@ export const LAB_EXPERIMENTS = [
   {
     id: 'characters',
     name: 'Play as Conny, EPA-lillebror or Kaparen, picked in the character builder',
-    cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD. Picking one loads the page again",
+    cost: "A small extra download; the character's own body in place of the box person, their effects and a small meter in the HUD, and with ?wear= the items' effects on the box person. Picking one loads the page again",
   },
   {
     id: 'rc',
     name: 'RC toys by Torget: a car, a plane with guns and a helicopter, a build mode (B), a ring course and dogfights',
     cost: "A small extra download. Always drawn: the three toys, about 800 triangles in about 10 draw calls. Only while its challenge is picked: the plane's ten rings, one draw call of about 5,800 triangles; the car's 20 cones and ten lines, two draw calls; the helicopter's parcel and its drop's mark, a few small draw calls. The aiming cross while you fly. In a room (with multiplayer), the toys again for each other player",
-  },
-  {
-    id: 'powers',
-    name: "Powers as items: Conny's rocket, lillebror's sneakers and Kaparen's cloaking bracelet, with ?wear=raketen:3,dojorna:1",
-    cost: "A small extra download; the characters' effects and meters together, on the box person, and a Cloak button on a touch screen",
   },
   {
     id: 'knallen',
@@ -68,11 +59,7 @@ export const LAB_EXPERIMENTS = [
     name: 'Witnesses: a stolen car, a knock-down or a shot costs a star only when someone sees or hears it, and calls',
     cost: 'A small extra download; at each crime, at most 16 rays through the physics world, and as many a step while those who heard it look round; the police see you as in the night heist',
   },
-  {
-    id: 'melee',
-    name: 'Melee: with nothing in your hands Fire shoves and Aim kicks; with the shovel, Fire swings it',
-    cost: 'Nothing: a check of who stands in front of you on each swing',
-  },
+  { id: 'donuts', name: 'Donut challenge', cost: 'Nothing: score your donuts on the car park, by the raggare' },
   {
     id: 'horses',
     name: 'Horses: three farm horses graze in a paddock by Månsagården, and E pets one over the fence',
@@ -156,13 +143,41 @@ const OLD_CHARACTER_LABS: readonly Playable[] = [Playable.CONNY, Playable.LILLEB
  * stay; any other query string comes back as it was.
  */
 export function characterLabsAsPicker(search: string): string {
-  const ids = new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
-  const old = OLD_CHARACTER_LABS.find(p => ids.some(id => id.trim().toLowerCase() === p));
+  const ids = labIds(search);
+  const old = OLD_CHARACTER_LABS.find(p => ids.some(id => normalId(id) === p));
   if (!old) return search;
-  const kept = ids.filter(id => !OLD_CHARACTER_LABS.some(p => p === id.trim().toLowerCase()));
-  if (!kept.some(id => id.trim().toLowerCase() === 'characters')) kept.push('characters');
+  return foldLabInto(search, id => OLD_CHARACTER_LABS.some(p => p === id), CHARACTER_PARAM, old);
+}
+
+/**
+ * The older `?lab=powers`, which put items on the box person, rewritten as `?lab=characters`, which it was folded into,
+ * with `wear=` as it gave it, or the build it wore without one. The other ids in `lab` stay, in their place;
+ * any other query string comes back as it was.
+ */
+export function powersLabAsWear(search: string): string {
+  return foldLabInto(search, id => id === 'powers', WEAR_PARAM, DEFAULT_WEAR);
+}
+
+/** The ids in a query string's `lab` parameters, as written. */
+function labIds(search: string): string[] {
+  return new URLSearchParams(search).getAll('lab').join(',').split(',').filter(Boolean);
+}
+
+/** A lab id as parseLabFlags reads it: trimmed and in lower case. */
+const normalId = (id: string) => id.trim().toLowerCase();
+
+/**
+ * An older lab folded into `?lab=characters`: the ids `isOld` picks (it gets each as normalId reads it) are dropped
+ * from `lab`, `characters` is added once, and `param` gets `fallback` when the query doesn't give it already. The other
+ * ids in `lab` stay, in their place; a query string with none of the old ids comes back as it was.
+ */
+function foldLabInto(search: string, isOld: (id: string) => boolean, param: string, fallback: string): string {
+  const ids = labIds(search);
+  if (!ids.some(id => isOld(normalId(id)))) return search;
+  const kept = ids.filter(id => !isOld(normalId(id)));
+  if (!kept.some(id => normalId(id) === 'characters')) kept.push('characters');
   const withLab = withParam(search, 'lab', kept.map(encodeURIComponent).join(','));
-  return new URLSearchParams(search).get(CHARACTER_PARAM)?.trim() ? withLab : withParam(withLab, CHARACTER_PARAM, old);
+  return new URLSearchParams(search).get(param)?.trim() ? withLab : withParam(withLab, param, fallback);
 }
 
 /** The experiments switched on for this page load. Everything is off by default. */

@@ -14,6 +14,7 @@ import { BassBoxMode } from '#game/sim/parts/bass-box';
 import { Keeper } from '#game/sim/riding';
 import { toastSecs } from '#game/sim/toast-secs';
 import { ToyKind } from '#game/sim/toy-kinds';
+import { newStamina, STAMINA_S } from '#game/stamina';
 import { newGameState, newViewState } from '#game/state';
 import { throwDriver } from '#game/thrown-driver';
 import { HEALTH_CENTRE, landmarkPoint } from '#world/landmarks';
@@ -59,6 +60,7 @@ function actions(
     dog?: boolean;
     range?: boolean;
     back?: { canKnock: boolean; canTalk: boolean; answering?: boolean }; // standing at the kiosk's back hatch
+    person?: { x: number; z: number }; // someone in the street in reach, standing there (#718)
     kr?: number;
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
@@ -103,6 +105,7 @@ function actions(
     return next();
   });
   const health = { hp: 7, calm: 0, god: false },
+    stamina = newStamina(),
     wallet = { kr: o.kr ?? 0 };
   const g: ActionsDeps = {
     game,
@@ -112,6 +115,7 @@ function actions(
     places: { inside: o.inside ?? null, list: o.places ?? [] },
     wanted,
     health,
+    stamina,
     wallet,
     commands,
     menuOpen: () => !!o.menuOpen,
@@ -183,6 +187,16 @@ function actions(
           },
         }
       : null,
+    // as the real one, which only talks to someone in reach (main.ts and pedestrians.ts nearestToTalk)
+    person: o.person
+      ? {
+          near: () => o.person ?? null,
+          talk: () => {
+            calls.push('talk');
+            return 'Tjena.';
+          },
+        }
+      : null,
     abandonHeist: () => void calls.push('abandon'),
     settleMoves: () => void settled.n++,
     remote: o.remote?.(calls) ?? null,
@@ -230,6 +244,7 @@ function actions(
     mesh,
     wanted,
     health,
+    stamina,
     wallet,
   };
 }
@@ -562,6 +577,7 @@ describe('an emote playing', () => {
     ['R', a => a.backToTorget()],
     ['Gripen!', a => a.busted()],
     ['Däckad!', a => a.knockedOut()],
+    ['Drunknad!', a => a.drowned()],
   ])('stops on %s (#726, #729)', (_name, run) => {
     const t = actions();
     startEmote(t.player, EmoteId.DANCE);
@@ -575,6 +591,7 @@ describe('the cat wand out', () => {
     ['R', a => a.backToTorget()],
     ['Gripen!', a => a.busted()],
     ['Däckad!', a => a.knockedOut()],
+    ['Drunknad!', a => a.drowned()],
   ])('%s puts it away as you leaving your cat, with a word', (_name, run) => {
     const t = actions();
     (t.deps as { wandOut: boolean }).wandOut = true;
@@ -612,6 +629,35 @@ describe('enter and exit as commands', () => {
     expect(t.calls).toContain('pickup');
     expect(t.game.inCar).toBe(false);
     expect(t.ran).toEqual(['pick-up from input']);
+  });
+
+  it('E beside someone in the street talks to them, and the prompt says so (#718)', () => {
+    const t = actions({ person: { x: 1.4, z: 0 } });
+    expect(t.a.interactions.top).toMatchObject({ label: 'Talk', run: 'talk' });
+    t.a.action();
+    expect(t.calls).toContain('talk');
+    expect(t.ran).toEqual(['talk from input']);
+  });
+
+  it('a safehouse door or the kiosk keeps E before someone standing nearer than it', () => {
+    const house = { kind: 'safe', name: 'Göransgatan', x: 1.5, z: 0 } as Place,
+      kiosk = { kind: 'kiosk', name: 'Kiosken', x: 1.5, z: 0 } as Place;
+    const door = actions({ place: house, stars: 1, person: { x: 1, z: 0 } });
+    door.a.action();
+    expect(door.calls).toEqual(['enter Göransgatan']);
+    const shop = actions({ place: kiosk, person: { x: 1, z: 0 } });
+    expect(shop.a.interactions.top?.run).not.toBe('talk');
+    shop.a.action();
+    expect(shop.calls).toEqual(['kiosk']);
+  });
+
+  it('a car in reach keeps E before someone beside it, and talk refuses with nobody in reach and in a car', () => {
+    expect(actions({ cars: [parked()], person: { x: 1.4, z: 0 } }).a.interactions.top?.run).toBe('enter');
+    expect(actions().commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'not-in-reach' });
+    const driving = actions({ cars: [parked()], person: { x: 1.4, z: 0 } });
+    expect(driving.commands.execute('enter', 'test').ok).toBe(true);
+    expect(driving.commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
+    expect(driving.calls).not.toContain('talk');
   });
 
   it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {
@@ -812,6 +858,7 @@ describe('enter and exit as commands', () => {
       'remote',
       'shop',
       'skroten',
+      'talk',
       'talk-keeper',
       'talk-pelle',
     ]);
@@ -988,6 +1035,21 @@ describe('Actions after a chase or a crash', () => {
     expect(t.calls).toEqual(['abandon', 'title card Däckad!', 'later ”Va hände? Ja minns ingenting.”']);
     expect(t.health.hp).toBe(HP_MAX);
     expect(t.screens.at(-1)).toBe('Knocked out. You come to at the health centre.');
+  });
+
+  it('drowning takes you to Torget with the stars cleared, as Gripen! does, but with no fine (#92)', () => {
+    const t = actions({ stars: 3, kr: 500 });
+    t.stamina.leftS = 0;
+    t.player.x = 300;
+    t.a.drowned();
+    expect([t.player.x, t.player.z]).toEqual([HOME.x, HOME.z]);
+    expect(t.wanted.stars).toBe(0);
+    expect(t.wallet.kr).toBe(500); // the police didn't catch you
+    expect(t.health.hp).toBe(HP_MAX);
+    expect(t.stamina.leftS).toBe(STAMINA_S); // fished out and rested
+    // a night heist ends as on R or a knock-out, not as caught: nobody caught you
+    expect(t.calls).toEqual(['clear', 'abandon', 'title card Drunknad!']);
+    expect(t.screens.at(-1)).toBe('You ran out of strength. Someone fished you out and dropped you off at Torget.');
   });
 
   it('a knock-out wakes you outside the health centre, facing its doors, wherever you were', () => {
