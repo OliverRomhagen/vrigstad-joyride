@@ -156,10 +156,21 @@ export class Gateways {
     const at = spotBeside(s);
     this.g.standAt(at.x, at.z, at.h);
     if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);
+    if (this.active === s) this.seeOut(); // unless its lines ended the mode, which saw you out already
+  };
+
+  /**
+   * The mode was left from inside it, by its own way out (the arena's `arena off`, from a round's screen): you back
+   * beside its gateway, and its goodbye, as its Leave does, without its lines run again.
+   */
+  seeOut() {
+    const s = this.active;
+    if (!s) return;
+    const at = spotBeside(s); // after Leave's lines too, as they may move you (go rc stands you behind the plane)
     this.g.standAt(at.x, at.z, at.h);
     this.setActive(null);
     this.g.toast(this.line(s, this.away(s)?.out ?? s.gateway.saysOut));
-  };
+  }
 
   /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless they're away. */
   end(caught = false) {
@@ -250,8 +261,8 @@ export class Gateways {
     // you up
     const was = this.active;
     if (was && was !== s) {
+      this.setActive(null); // first, so lines that end the mode from inside it (arena off) don't see you out to it
       if (was.gateway.leaveLines) this.run(was.gateway.leaveLines);
-      this.setActive(null);
     }
     const stopped = this.run(s.gateway.lines);
     if (stopped) {

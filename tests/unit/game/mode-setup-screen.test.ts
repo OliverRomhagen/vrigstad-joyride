@@ -41,7 +41,8 @@ function setup({ started = true } = {}) {
     },
   });
   const root = { hidden: true },
-    hud = { inert: false };
+    hud = { inert: false },
+    said: string[] = [];
   const screen = new ModeSetupScreen({
     root,
     behind: [hud],
@@ -50,8 +51,9 @@ function setup({ started = true } = {}) {
     input: { releaseKeys() {} },
     panels,
     run: line => commands.execute(line, 'panel'),
+    say: text => said.push(text),
   });
-  return { screen, game, panels, root, hud, ran };
+  return { screen, game, panels, root, hud, ran, said };
 }
 
 describe('ModeSetupScreen', () => {
@@ -68,6 +70,20 @@ describe('ModeSetupScreen', () => {
     expect(screen.values).toEqual({ course: 'open' });
     panels.takeKey(key(SETUP_CLOSE_KEY.CODE));
     expect([screen.isOpen, game.paused, root.hidden, hud.inert]).toEqual([false, false, true, false]);
+  });
+
+  it('runs its leaveLine on the leave button and closes, saying what it answered, or stays open on a refusal', () => {
+    const { screen, game, ran, said } = setup();
+    screen.open({ ...SETUP, leaveLine: 'mode off' }, { course: 'open' });
+    screen.leave();
+    expect([screen.isOpen, game.paused, ran, said]).toEqual([false, false, ['off'], ['Started.']]);
+    screen.open({ ...SETUP, leaveLine: 'mode play shut' }, { course: 'open' });
+    screen.leave();
+    expect([screen.isOpen, screen.note]).toEqual([true, 'That course is shut.']);
+    screen.close(); // Esc's close runs nothing
+    screen.open(SETUP, { course: 'open' });
+    screen.leave(); // no leaveLine: it only closes
+    expect([screen.isOpen, ran]).toEqual([false, ['off', 'play shut']]);
   });
 
   it("doesn't open before Start, nor over another screen", () => {

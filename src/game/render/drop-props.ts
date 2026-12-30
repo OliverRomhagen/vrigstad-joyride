@@ -8,9 +8,9 @@ import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import { DropKind, dropShows, type GroundDrop, isLegendary } from '#game/sim/drops';
 import { col } from '#world/three-legacy';
-import { lyingGun } from './gun-preview';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
+import { lyingGun } from './lying-gun';
 import { boxPart, cached, mergeGeo, paintMat } from './models';
 import { INK_CREASE_DEG } from './toon-style';
 

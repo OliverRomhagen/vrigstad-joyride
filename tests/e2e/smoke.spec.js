@@ -195,10 +195,12 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('puts a rocket and sneakers on the box person with ?lab=powers, and a run bursts', async ({ page }) => {
+  test('puts a rocket and sneakers on the box person with ?wear=, and a run bursts', async ({ page }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
-    await page.goto('/play/?lab=powers&wear=raketen:3,dojorna:1');
+    // the older ?lab=powers, rewritten as ?lab=characters with the build it wore
+    await page.goto('/play/?lab=powers');
+    await expect.poll(() => new URL(page.url()).search).toBe('?lab=characters&wear=raketen:3,dojorna:1');
     await expectWebGL(page);
     await pressStart(page);
     // both labs load (a failed import only warns): Conny's rocket and lillebror's sneakers, on one body
@@ -1237,6 +1239,34 @@ test.describe('game (index.html)', () => {
     await setup.locator('button.start').click(); // `.start` alone is the map's start mark too
     await expect.poll(async () => (await state(page)).arena.challenge).not.toBeNull();
     await expect.poll(setupHidden).toBe(true);
+    // the mixed track, in the training room past the village's edge: its Halmgubbar laid, and R with W held takes you
+    // back to Torget and ends it, not to the room's fence
+    for (const line of ['arena off', 'arena stage mixed']) {
+      await page.keyboard.press('Backquote');
+      await page.locator('#devcon input').fill(line);
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    }
+    await expect
+      .poll(
+        async () => (s => ({ on: s.arena.on, isInRoom: s.x > 5000, hasBots: s.arena.bots > 0 }))(await state(page)),
+        {
+          timeout: 30_000,
+        },
+      )
+      .toEqual({ on: true, isInRoom: true, hasBots: true });
+    await keysNow(page, [['keydown', 'KeyW']]);
+    await frames(page, 3);
+    await keysNow(page, [
+      ['keydown', 'KeyR'],
+      ['keyup', 'KeyR'],
+    ]);
+    await frames(page, 5);
+    await keysNow(page, [['keyup', 'KeyW']]);
+    await expect
+      .poll(async () => (s => ({ on: s.arena.on, isHome: s.x < 2000 }))(await state(page)), { timeout: 30_000 })
+      .toEqual({ on: false, isHome: true });
     expect(errors).toEqual([]);
   });
 
