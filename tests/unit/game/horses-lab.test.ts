@@ -54,7 +54,7 @@ describe('the horses lab', () => {
     expect(k.petS).toBeGreaterThan(0);
     expect(k.state).toBe(HorseState.WATCH);
     expect(toasts).toHaveLength(1);
-    expect(toasts[0]).toContain(k.barnName);
+    expect(toasts[0]).toContain(k.name);
     expect(toasts[0]).not.toContain('{name}');
   });
 

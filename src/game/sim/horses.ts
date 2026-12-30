@@ -37,10 +37,8 @@ export type HorseCoat = (typeof HorseCoat)[keyof typeof HorseCoat];
 
 /** A horse as plain data: a Rideable (where it is, its heading as a car's h, its speed v), and what it is doing. */
 export interface Horse extends Rideable {
-  /** its name on the race card, as a trotter's: what the E prompt shows */
+  /** its name, a grand one as a trotter's on a race card: what the E prompt shows and what you say to it */
   readonly name: string;
-  /** what the farm calls it in the stable, which is what you say to it */
-  readonly barnName: string;
   readonly coat: HorseCoat;
   state: HorseState;
   /** s left in this state */
@@ -61,19 +59,17 @@ export interface HorseHerdDeps {
 }
 
 /**
- * Each horse, in the order they stand in the paddock: its names and coat (from the writer agent). A grand name for the
- * race card, as trotters have, over a plain one for the stable: the joke is the one under the other. Kept short enough
- * for "Pet " and the name to fit a phone's prompt.
+ * Each horse, in the order they stand in the paddock: its name and coat (from the writer agent). A grand name, as
+ * trotters have on a race card, for a plain farm horse. Kept short enough for "Pet " and the name to fit a phone's prompt.
  */
 export const HORSES: readonly {
   readonly name: string;
-  readonly barnName: string;
   readonly coat: HorseCoat;
   readonly at: Point;
 }[] = [
-  { name: 'Vrigstad Express', barnName: 'Fröja', coat: HorseCoat.FUX, at: { x: -458, z: 408 } },
-  { name: 'Sir Kaffekask', barnName: 'Brunte', coat: HorseCoat.BRUN, at: { x: -478, z: 422 } },
-  { name: 'Lakritsbaronen', barnName: 'Svarten', coat: HorseCoat.SVART, at: { x: -466, z: 440 } },
+  { name: 'Vrigstad Express', coat: HorseCoat.FUX, at: { x: -458, z: 408 } },
+  { name: 'Sir Kaffekask', coat: HorseCoat.BRUN, at: { x: -478, z: 422 } },
+  { name: 'Lakritsbaronen', coat: HorseCoat.SVART, at: { x: -466, z: 440 } },
 ];
 
 export const WALK_MS = 1.1; // ambling to another patch (m/s): a farm horse's slow walk
@@ -138,9 +134,8 @@ export class HorseHerd {
 
   constructor(g: HorseHerdDeps) {
     this.g = g;
-    this.horses = HORSES.map(({ name, barnName, coat, at }) => ({
+    this.horses = HORSES.map(({ name, coat, at }) => ({
       name,
-      barnName,
       coat,
       x: at.x,
       z: at.z,
