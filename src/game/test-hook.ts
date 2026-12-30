@@ -51,6 +51,7 @@ export interface TestHookDeps {
   labs: readonly string[]; // the lab experiments switched on
   readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
+  readonly minimapLayers: readonly string[]; // the ids of the minimap's layers that are on (minimap-layers.ts)
   readonly menuTab: MenuTab | null; // the menu's open tab, null while it's closed (#1471)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
@@ -127,6 +128,7 @@ export interface TestHookDeps {
     readonly bassBoxes: number;
   }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), the footsteps and landings that started a sound (src/game/audio/step-sound.ts), how many other cars are heard with the sounds they started (src/game/audio/other-cars.ts), whether the engine of the car you drive plays (src/game/audio/engine-sound.ts), and the piece in the music slot with its sting and the bar it is in, null when none plays (src/game/audio/music.ts), and the piece heard from a place in the village with how many such sources there are (src/game/audio/placed-music.ts), and how many cars play a bass box (src/game/bass-boxes.ts)
   readonly stars: number;
+  readonly roadblocks: readonly { readonly x: number; readonly z: number; readonly passed: boolean }[]; // the police's roadblocks ahead of you at three stars (#2764), where each stands and whether you're past it
   readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
   readonly ownCat: boolean;
@@ -385,6 +387,7 @@ export function installTestHook(g: TestHookDeps) {
         started: game.started,
         mapOpen: g.mapOpen,
         inventoryOpen: g.inventoryOpen,
+        minimapLayers: [...g.minimapLayers],
         menuTab: g.menuTab,
         waypoint: g.waypoint && { x: g.waypoint.x, z: g.waypoint.z },
         paused: game.paused,
@@ -473,6 +476,7 @@ export function installTestHook(g: TestHookDeps) {
         flickDir: game.pcar ? game.pcar.flickDir : 0,
         flickHeld: game.pcar ? game.pcar.flickHeld : 0,
         stars: g.stars,
+        roadblocks: g.roadblocks.map(b => ({ x: b.x, z: b.z, passed: b.passed })),
         cats: g.cats,
         treats: treatsOf(game.inventory),
         held: game.inventory.held, // the item in your hands, by id (sim/inventory.ts), or null

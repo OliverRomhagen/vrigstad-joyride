@@ -28,6 +28,7 @@ import { BOATING } from '#game/sim/water-drive';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { Decks } from '#world/decks';
+import { wrap } from '#world/math';
 import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
 import { RaceTrackIndex } from '#world/race-track';
 import { makeRnd } from '#world/random';
@@ -485,6 +486,61 @@ describe('drive', () => {
     }
     expect(Math.abs(toy.yr)).toBeGreaterThan((2 * DRIVING.LAT_MAX_MS2) / toy.v);
     expect(Math.abs(toy.yr)).toBeLessThanOrEqual(cap / toy.v + 1e-9);
+  });
+
+  it('slows the RC car when it brakes in a turn, instead of spinning it', () => {
+    const { cars } = fleet();
+    const toy = car('rc', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER),
+      maxYaw = toy.T.handling.maxYawRadS ?? 0;
+    toy.v = volvo.v = 12;
+    let turned = 0;
+    for (let t = 0; t < 0.5; t += DT) {
+      const h0 = toy.h;
+      cars.drive(toy, 0, 1, true, DT, true);
+      cars.drive(volvo, 0, 1, true, DT, true);
+      turned += Math.abs(wrap(toy.h - h0));
+    }
+    expect(toy.drift).toBe(0);
+    expect(toy.loose).toBe(0);
+    expect(toy.spin).toBe(0);
+    expect(toy.v).toBeLessThan(12 - 0.5 * DRIVING.BRAKE_MS2 * 0.8); // the plain brake, not a drift's drag
+    expect(turned).toBeLessThan(0.5 * maxYaw + 0.05);
+    expect(volvo.drift).toBe(1); // a road car still drifts on the same inputs
+  });
+
+  it("doesn't break the RC car's rear loose with a weight flick, as it does a road car's", () => {
+    const { cars } = fleet();
+    const toy = car('rc', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    let toyLoose = 0,
+      volvoLoose = 0;
+    for (const steer of [1, -1, 1, -1])
+      for (let t = 0; t < DRIVING.FLICK_LOAD_S + 0.05; t += DT) {
+        toy.v = volvo.v = 12; // hold the speed, so only the flick counts
+        cars.drive(toy, 0, steer, false, DT, true);
+        cars.drive(volvo, 0, steer, false, DT, true);
+        toyLoose = Math.max(toyLoose, toy.loose);
+        volvoLoose = Math.max(volvoLoose, volvo.loose);
+      }
+    expect(toyLoose).toBe(0);
+    expect(volvoLoose).toBeGreaterThan(0);
+  });
+
+  it("holds the RC car's nose to its yaw ceiling at every speed", () => {
+    const { cars } = fleet();
+    const T = specFor('rc'),
+      maxYaw = T.handling.maxYawRadS ?? 0,
+      cap = T.handling.latMaxMs2 ?? 0;
+    expect(maxYaw).toBeGreaterThan(0);
+    for (const v of [2, 4.5, 7, 10, 15]) {
+      const toy = car('rc', 0, 800, 0, CarMode.PLAYER);
+      for (let t = 0; t < 1; t += DT) {
+        toy.v = v; // hold the speed, so only the turn counts
+        cars.drive(toy, 0, 1, false, DT, true);
+      }
+      expect(Math.abs(toy.yr), `at ${v} m/s`).toBeLessThanOrEqual(Math.min(maxYaw, cap / toy.v) + 1e-9);
+    }
   });
 
   it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
