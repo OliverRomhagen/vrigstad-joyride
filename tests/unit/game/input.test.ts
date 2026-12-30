@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { burnsOut, Input, type InputDeps, MAP_KEY, MouseButton, pedalOf } from '#game/input';
+import { carPedalsOf, Input, type InputDeps, MAP_KEY, MouseButton, pedalOf } from '#game/input';
+import { ROLLING_MS } from '#game/rapier-drive';
 
 // Node has EventTarget and Event, so the input gets real listeners on stub elements; each stub carries only what the input touches.
 type Stub = EventTarget & {
@@ -796,11 +797,24 @@ describe('pedalOf', () => {
   });
 });
 
-describe('burnsOut', () => {
-  it('W and S held together at a stop are a burnout, and nothing else is (#1182)', () => {
-    expect(burnsOut(true, true, true)).toBe(true);
-    expect(burnsOut(true, true, false)).toBe(false); // rolling: S brakes (pedalOf)
-    expect(burnsOut(true, false, true)).toBe(false);
-    expect(burnsOut(false, true, true)).toBe(false);
+describe('carPedalsOf', () => {
+  const pedals = (up: boolean, down: boolean, speedMs: number | null, twoWheel = false, joyY = 0) => ({
+    ...carPedalsOf({ throttle: 0, burning: false }, up, down, joyY, speedMs, twoWheel),
+  });
+  it('W and S held together slower than ROLLING_MS, either way, are a burnout: W, with Space held (#1182)', () => {
+    for (const v of [0, 0.4, -0.4]) expect(pedals(true, true, v)).toEqual({ throttle: 1, burning: true });
+    expect(pedals(true, true, 0, false, -0.4)).toEqual({ throttle: 0.6, burning: true }); // the stick still adds
+  });
+  it('at or past ROLLING_MS forward S brakes, and backward the two cancel', () => {
+    expect(pedals(true, true, ROLLING_MS)).toEqual({ throttle: 0, burning: false }); // the edge: the brake lights' too
+    expect(pedals(true, true, 0.6)).toEqual({ throttle: -1, burning: false });
+    expect(pedals(true, true, -ROLLING_MS)).toEqual({ throttle: 0, burning: false });
+    expect(pedals(true, true, -0.6)).toEqual({ throttle: 0, burning: false });
+  });
+  it('not on a two-wheeler, whose Space pops a hop, nor on foot, nor with one pedal', () => {
+    expect(pedals(true, true, 0, true)).toEqual({ throttle: 0, burning: false });
+    expect(pedals(true, true, null)).toEqual({ throttle: 0, burning: false });
+    expect(pedals(true, false, 0)).toEqual({ throttle: 1, burning: false });
+    expect(pedals(false, true, 0)).toEqual({ throttle: -1, burning: false });
   });
 });

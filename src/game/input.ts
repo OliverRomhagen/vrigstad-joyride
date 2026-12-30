@@ -4,6 +4,7 @@
 // module that needs a key or a button of its own adds a control (`addControl`, below) and never listens itself (rule 3).
 import { clamp } from '#world/math';
 import { GAME_KEY } from './car-keys';
+import { ROLLING_MS } from './rapier-drive';
 
 // each of a key's codes, doing the same thing
 function keysTo<T>(codes: readonly string[], does: T): Record<string, T> {
@@ -67,12 +68,28 @@ export function pedalOf(up: boolean, down: boolean, joyY: number, sWins: boolean
   const keys = down && (sWins || !up) ? -1 : up && !down ? 1 : 0;
   return clamp(keys + joyY, -1, 1);
 }
+/** What the keys and the stick give the vehicle you drive, as carPedalsOf() works it out: reused, not made each frame. */
+export interface CarPedals {
+  throttle: number; // −1 (S, reverse) to 1 (W), as pedalOf gives it
+  burning: boolean; // W and S held together at a stop: hand Space on as held, for the brake the throttle spins against
+}
 /**
- * W and S held together in a car at a stop (`stopped`): the throttle against the foot brake, a burnout (#1182), so the
- * pedals give W and the brake is held, where they would otherwise cancel. Rolling forward S wins instead (pedalOf).
+ * The pedals for the vehicle you drive (`speedMs`, its forward speed; null on foot). Rolling forward faster than
+ * ROLLING_MS, S wins over W and brakes (#2866). Slower than that either way, W and S held together are a burnout
+ * (#1182): the throttle is W's and Space counts as held, the brake rapier-drive.ts spins the wheels against, at the same
+ * edge where it lights the brake lights for one. Not on a two-wheeler, where Space held pops a hop; a moped burns out.
  */
-export function burnsOut(up: boolean, down: boolean, stopped: boolean): boolean {
-  return up && down && stopped;
+export function carPedalsOf(
+  out: CarPedals,
+  up: boolean,
+  down: boolean,
+  joyY: number,
+  speedMs: number | null,
+  twoWheel: boolean,
+): CarPedals {
+  out.burning = speedMs !== null && !twoWheel && up && down && Math.abs(speedMs) < ROLLING_MS;
+  out.throttle = pedalOf(up, down && !out.burning, joyY, speedMs !== null && speedMs > ROLLING_MS);
+  return out;
 }
 
 /** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */

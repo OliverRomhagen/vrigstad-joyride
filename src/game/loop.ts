@@ -10,7 +10,7 @@ import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
-import { burnsOut, type Input, pedalOf } from './input';
+import { type CarPedals, carPedalsOf, type Input } from './input';
 import type { Swing } from './melee';
 import type { Npc } from './pedestrians';
 import type { Places } from './places';
@@ -37,7 +37,6 @@ import {
   wayOf,
 } from './player';
 import type { Wanted } from './police';
-import { ROLLING_MS } from './rapier-drive';
 import type { RcLab } from './rc-lab';
 import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
@@ -241,6 +240,7 @@ export class GameLoop {
   private blinkT = 0;
   private laterLines: string[] = [];
   private nextDraw = -Infinity; // when the next frame is due under a frame-rate cap (ms): a deadline that advances by the interval, so a 75 Hz screen averages 30 fps
+  private readonly pedals: CarPedals = { throttle: 0, burning: false }; // the frame's pedals, reused (carPedalsOf)
   private drawnPaused = false; // while paused: the canvas shows the scene as it is. The menu opening, a resize and redraw() clear it
   private style: Pick<ToonStyle, 'render'> | null = null;
   private unstyled: Pick<ToonStyle, 'render'> | null = null;
@@ -480,16 +480,19 @@ export class GameLoop {
       return;
     }
     this.drawnPaused = false;
-    const pv = game.inCar ? game.pcar?.v : undefined, // the speed of what you drive, none on foot
-      // W and S at a stop in a car, not on a bike, where Space held pops a hop: a burnout, W against the brake (#1182)
-      burning =
-        game.started &&
-        pv !== undefined &&
-        !game.pcar?.T.twoWheel &&
-        burnsOut(!!keys.up, !!keys.down, Math.abs(pv) <= ROLLING_MS),
+    // W and S: S brakes a car rolling forward, and at a stop the two are a burnout, Space handed on as held (#2866, #1182)
+    const pcar = game.started && game.inCar ? game.pcar : null, // what you drive, none on foot or before Start
+      pedals = carPedalsOf(
+        this.pedals,
+        game.started && !!keys.up,
+        game.started && !!keys.down,
+        game.started ? joy.y : 0,
+        pcar ? pcar.v : null,
+        !!pcar?.T.twoWheel,
+      ),
+      burning = pedals.burning,
       mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
-      // in a car rolling forward, S with W still held brakes, as S wins over Space (#2866)
-      my = game.started ? pedalOf(!!keys.up, !!keys.down && !burning, joy.y, (pv ?? 0) > ROLLING_MS) : 0;
+      my = pedals.throttle;
     // where the frame's real time becomes the game's time (game.clockS, the day, every rule): a time scale goes here, once
     const steps = this.clock.advance(frameS);
     for (let n = steps; n > 0; n--) {
