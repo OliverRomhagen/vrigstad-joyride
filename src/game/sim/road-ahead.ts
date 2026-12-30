@@ -24,6 +24,12 @@ const ON_NODE_M = 0.01;
 // a node where at least this many roads meet is a junction; two is just a bend in one road
 const JUNCTION_ROADS = 3;
 
+// how much in line with your heading a road must be to count as your way: the cosine of 60°
+const MIN_ALIGN = 0.5;
+
+// how far past `maxM` the walk still looks for junctions, so the last spots know of one just ahead
+const JUNCTION_LOOK_M = 50;
+
 // the number of roads meeting at each node, counted both ways so a one-way street counts at both its ends
 const roadsAtNode = new WeakMap<RoadGraph, Uint8Array>();
 function roadsAt(g: RoadGraph): Uint8Array {
@@ -66,9 +72,12 @@ export function roadAhead(
   // of the nearest pieces (several when you're on a node), the end of the one most your way, if the road runs that way
   let from = -1,
     to = -1,
-    best = 0,
+    best = MIN_ALIGN,
     px = 0,
     pz = 0;
+  const dirLen = Math.hypot(dirX, dirZ) || 1,
+    ux = dirX / dirLen,
+    uz = dirZ / dirLen;
   for (const { a: pa, b: pb, t } of nearPieces(g, [x, z])) {
     const [ax, az] = g.pos[pa],
       [bx, bz] = g.pos[pb],
@@ -83,7 +92,7 @@ export function roadAhead(
       if (Math.hypot(g.pos[b][0] - nx, g.pos[b][1] - nz) < ON_NODE_M) continue;
       const dx = g.pos[b][0] - g.pos[a][0],
         dz = g.pos[b][1] - g.pos[a][1],
-        dot = (dx * dirX + dz * dirZ) / (Math.hypot(dx, dz) || 1);
+        dot = (dx * ux + dz * uz) / (Math.hypot(dx, dz) || 1);
       if (dot > best) {
         best = dot;
         from = a;
@@ -96,11 +105,12 @@ export function roadAhead(
   if (to < 0) return 0;
   const roads = roadsAt(g);
   junctionsAlong.length = 0;
+  if (roads[from] >= JUNCTION_ROADS) junctionsAlong.push(-Math.hypot(px - g.pos[from][0], pz - g.pos[from][1]));
   let along = 0,
     next = stepM, // alongM of the next spot to write
     n = 0;
   const seen = new Set<number>([from]);
-  while (next <= maxM) {
+  while (along < maxM + JUNCTION_LOOK_M) {
     const [tx, tz] = g.pos[to],
       dx = tx - px,
       dz = tz - pz,
