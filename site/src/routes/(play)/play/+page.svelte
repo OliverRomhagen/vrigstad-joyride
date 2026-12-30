@@ -105,7 +105,7 @@ const markEarlyTap = (e: MouseEvent & { currentTarget: HTMLButtonElement }) => {
         <dt>Move / drive</dt><dd>W A S D or arrow keys. On a phone, the left stick.</dd>
         <dt>Steal / get out</dt><dd>E (or the Use button)</dd>
         <dt>Sprint / jump</dt><dd>Shift and Space on foot. In a car, Space brakes.</dd>
-        <dt>Drift</dt><dd>Space and steer at speed. Hold the slide until the sparks turn blue or orange, then let go for a boost</dd>
+        <dt>Drift</dt><dd>Space and steer at speed. Steer the other way a little to keep the slide going until the sparks turn blue or orange, then let go for a boost</dd>
         <dt>Shove / kick</dt><dd>Click or X, right button or C, with nothing in your hands. On a phone, the Shove and Kick buttons.</dd>
         <dt>Look around</dt><dd>Move the mouse. On a phone, drag the view.</dd>
         <dt>Pause / settings</dt><dd>Esc, or the Menu button</dd>
