@@ -336,8 +336,16 @@ export class Gateways {
   private enter(s: GatewaySite) {
     const mode = siteMode(s);
     this.tidyFor(mode); // the RC toys handed back, say, before the new one's lines set you up
+    const before = this.active;
     const stopped = this.run(s.gateway.lines);
     if (stopped) {
+      // a mode's macro among the lines may have set it up before a later line was refused (macro arena, then arena
+      // setup): taken down again, back beside this gateway, so a refused way in leaves no mode on
+      const half = this.active;
+      if (half && half.id !== before?.id) {
+        this.setActive(null);
+        this.tidy({ ...half, site: s });
+      }
       this.g.toast(stopped.split('\n').at(-1)!, 2.5); // a macro's refusal carries its log: the last line says why
       return;
     }

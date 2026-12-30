@@ -465,6 +465,50 @@ describe("Gunnar's notice", () => {
   });
 });
 
+describe('a way in whose mode macro ran before a later line was refused', () => {
+  it('takes the mode down again, beside the gateway you used, so no plate stands over the refusal', () => {
+    const arena = arenaSite(),
+      notice = gilletNoticeSite(null),
+      ran: string[] = [],
+      commands = new Commands();
+    let gateways: Gateways | null = null;
+    commands.register('macro', {
+      help: 'a stand-in that tells the gateways, as Macros does',
+      run: ([name = '']) => {
+        gateways!.entering(name);
+        ran.push('macro ' + name);
+        gateways!.entered(name);
+        return 'ok';
+      },
+    });
+    commands.register('arena', {
+      help: 'a stand-in whose setup is refused, as with a screen open',
+      run: ([word = '']) => {
+        ran.push('arena ' + word);
+        return word === 'setup' ? refuse('screen-busy', 'Close what is open first.') : 'ok';
+      },
+    });
+    const set = setUp({ sites: [arena, notice], commands });
+    gateways = set.gateways;
+    set.player.x = arena.x;
+    set.player.z = arena.z;
+    gateways.press();
+    expect(ran).toEqual(['macro arena', 'arena setup', 'arena off']); // the arena put away again
+    expect(gateways.on).toBeNull();
+    expect(set.deps.plate.hidden).toBe(true);
+    expect(set.deps.modeNow.name).toBeNull();
+    expect(set.deps.toast).toHaveBeenLastCalledWith('Close what is open first.', 2.5);
+    // from his notice, it's beside the notice you're put back, not beside Gunnar at the range
+    set.player.x = notice.x;
+    set.player.z = notice.z;
+    gateways.press();
+    vi.mocked(set.deps.readNote).mock.calls[0]![1].run();
+    const at = spotBeside(notice);
+    expect(set.deps.standAt).toHaveBeenLastCalledWith(at.x, at.z, at.h);
+    expect(gateways.on).toBeNull();
+  });
+});
+
 describe('a gateway with a note pinned up', () => {
   it('offers to read the note, and E opens it with the way in as its button', () => {
     const notice = gilletNoticeSite(null);
