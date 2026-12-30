@@ -221,6 +221,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     lines: 'time noon; time hold; go rc',
     help: "behind the RC plane at the toys' stand on Torget at noon, ready for E to throw it (lab rc)",
   },
+  // a gun of each maker with a default build, a legendary among them (EPA-gänget's only comes from the gun bench's
+  // Trimmaren), so their pictures show on the weapon plate and in the wheel (hold Q).
+  // No mode: `give` works only in dev mode; the arena-challenge mode's rack lends anyone several makers' guns
+  {
+    name: 'weapon-icons',
+    lines:
+      'give pickadoll; give kpisten; give repan; give hagelbossa; give algstudsare; give guldartpuffra; give minigun; weapon pickadoll',
+    help: "a gun of each maker but EPA-gänget, to see each one's picture on the weapon plate and, holding Q, in the wheel",
+  },
   // these load the page again, as `url` does, so `url` is their last line: lines after it would not run
   {
     name: 'low-spec',

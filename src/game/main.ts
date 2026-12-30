@@ -26,6 +26,7 @@ import { connyParts } from './render/conny-body';
 import { lillebrorParts } from './render/lillebror-body';
 import { buildGunsAhead, GunBoxes, GunsInHand } from './render/gun-models';
 import { startGunPreview } from './render/gun-preview';
+import { WeaponIcons } from './render/weapon-icons';
 import { GunView } from './render/gun-view';
 import { WeaponTable } from './render/weapon-table';
 import { GunBenchView } from './render/gun-bench';
@@ -59,7 +60,7 @@ import '../fonts/handwriting';
 import { makeRapierDrive, type RapierDrive } from './rapier-drive';
 import { tugCar } from './sim/hook';
 import { loadRapier, type RapierLabState, startRapierLab } from './rapier-lab';
-import { characterLabsAsPicker, LabFlags, type LabId, replaceSearch, withLabFlag, withParam } from '#lab/flags';
+import { characterLabsAsPicker, LabFlags, type LabId, powersLabAsWear, replaceSearch, withLabFlag, withParam } from '#lab/flags';
 import { refuseSavesFromLinks, registerUrlCommand } from './url-commands';
 import { registerLabCommands } from '#lab/lab-commands';
 import { registerSettingsCommands } from './settings-commands';
@@ -335,7 +336,7 @@ import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
 import { registerCharacterTunables } from './sim/character-tunables';
-import { canUse, combineMoves, hasMove, Item, MAX_TIER, Move, nothingWorn, parseWear } from './sim/items';
+import { canUse, combineMoves, hasMove, Item, MAX_TIER, Move, nothingWorn, parseWear, DEFAULT_WEAR, WEAR_PARAM } from './sim/items';
 import type { ConnyLab } from './conny-lab';
 import type { LillebrorLab } from './lillebror-lab';
 import type { CloakLab } from './cloak-lab';
@@ -444,18 +445,20 @@ const normalAt = (x: number, z: number) => (jetties.onDeck(x, z) ? _n.set(0, 1, 
 // code behind a gate is loaded with import(), so with everything off the game runs exactly as without the lab.
 // Experiments start after the renderer check below, so none starts behind the fail screen. One that fails to load or
 // start should only warn.
-// The older ?lab=conny, ?lab=lillebror and ?lab=kaparen as ?lab=characters&character=<id> (characterLabsAsPicker, #1872)
-{ const search = characterLabsAsPicker(location.search); if (search !== location.search) replaceSearch(search); }
+// The older ?lab=conny, ?lab=lillebror and ?lab=kaparen as ?lab=characters&character=<id> (characterLabsAsPicker, #1872),
+// and ?lab=powers as ?lab=characters&wear=<its items> (powersLabAsWear)
+{ const search = powersLabAsWear(characterLabsAsPicker(location.search)); if (search !== location.search) replaceSearch(search); }
 const lab = LabFlags.fromSearch(location.search);
 // who you play as (#1872): with ?lab=characters, ?character=conny, lillebror or kaparen, picked in the character builder;
 // null without the lab, when you play yourself and the builder has no Characters tab (src/game/sim/playable.ts)
 const character = lab.on('characters') ? parsePlayable(new URLSearchParams(location.search).get(CHARACTER_PARAM)) : null;
 const playingAs = character ?? Playable.YOU;
 // what you wear decides how you move (docs/plans/powers.md): a character starts in their kit at the top tier, Conny the
-// rocket and lillebror the sneakers, and ?lab=powers puts any items on the box person with ?wear=raketen:3,dojorna:1
-// (that build without it). Their labs load by what's worn
+// rocket and lillebror the sneakers, and with ?lab=characters ?wear=raketen:3,dojorna:1 puts any items on the box person
+// instead (that build for an empty one). Their labs load by what's worn
 const worn = nothingWorn();
-if (lab.on('powers')) { const parsed = parseWear(new URLSearchParams(location.search).get('wear') || `${Item.RAKETEN}:${MAX_TIER},${Item.DOJORNA}:1`); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
+const hasWearParam = lab.on('characters') && new URLSearchParams(location.search).has(WEAR_PARAM);
+if (hasWearParam) { const parsed = parseWear(new URLSearchParams(location.search).get(WEAR_PARAM) || DEFAULT_WEAR); Object.assign(worn, parsed.worn); for (const problem of parsed.problems) console.warn(`wear: ${problem}`); }
 else { const kit = PLAYABLES[playingAs].kit; if (kit) worn[kit] = MAX_TIER; }
 const hasPower = (move: Move) => hasMove(worn, move);
 // each worn item's foot moves once its code has loaded, and all of them as one, in their slots' order (sim/items.ts)
@@ -464,8 +467,8 @@ let powerMoves: FootMoves | null = null;
 const joinPowers = () => { powerMoves = combineMoves(wornMoves); };
 // what an item's moves see: one that yields waits while another item holds the body, as the sneakers on a wall do
 const canPower = (move: Move) => canUse(worn, move, !!powerMoves?.holdsBody?.());
-// whose body you have: Conny's or lillebror's when you play them, the box person with ?lab=powers, whatever is worn
-const connyBody = playingAs === Playable.CONNY && !lab.on('powers'), lillebrorBody = playingAs === Playable.LILLEBROR && !lab.on('powers');
+// whose body you have: Conny's or lillebror's when you play them, the box person with ?wear=, whatever is worn
+const connyBody = playingAs === Playable.CONNY && !hasWearParam, lillebrorBody = playingAs === Playable.LILLEBROR && !hasWearParam;
 
 // ---------- renderer and stage: fog, lights, sky and camera (src/game/render/stage.ts) ----------
 let canvas = $('gl') as HTMLCanvasElement;
@@ -910,7 +913,7 @@ function stowTool() { const was = stowForCar(items, game.inventory); if (was) in
 function inventoryChanged(id: string) { if (id === CAT_TREAT.id) drawTreats(); pickadoll.ownedChanged(); inventoryScreen.refresh(); }   // a weapon given: the wheel and the weapon HUD follow
 
 // ---------- player (walking, jumping, getting out: src/game/player.ts) ----------
-const kaparen = lab.on('characters') && playingAs === Playable.KAPAREN ? kaparenParts(true) : null;   // ?character=kaparen plays as Kaparen (#1484); ?lab=powers puts items on his
+const kaparen = lab.on('characters') && playingAs === Playable.KAPAREN ? kaparenParts(true) : null;   // ?character=kaparen plays as Kaparen (#1484); ?wear= puts items on his
 const player = { x: HOME.x, z: HOME.z, y: 0, vy: 0, floor: 0, landedMs: 0, h: 0, speed: 0, phase: 0, swimming: false, emote: null as Emoting['emote'], mesh: connyBody ? connyParts(true) : lillebrorBody ? lillebrorParts(true) : kaparen ?? playerPerson() };   // y: metres above the ground; floor: how high what you stand on is (#451)
 // what you wear, drawn on you: the rocket, the sneakers, the bracelet (docs/plans/powers.md). Made here, before the first
 // frame, as the toon style inks a mesh the first time it draws it; imported statically for the same reason
@@ -1465,7 +1468,7 @@ document.addEventListener('click', e => { if (!game.started) return; sounds.unlo
 // ---------- inventory: I or the Bag plate pauses and shows what you own, to hold or stow (src/game/inventory-screen.svelte.ts, #713) ----------
 const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), inGarage });
 mount(InventoryScreenView, { target: $('inventory'), props: { screen: inventoryScreen } });
-const modeSetup = new ModeSetupScreen({ root: $('mode-setup'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), say: msg => toast(msg), startItemPreview: startGunPreview });   // a mode's setup screen before it starts: the arena's first; its loadout's guns in 3D
+const modeSetup = new ModeSetupScreen({ root: $('mode-setup'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), say: msg => toast(msg), startItemPreview: startGunPreview, itemsOffered: items => pickadoll.wantPicturesOf(items) });   // a mode's setup screen before it starts: the arena's first; its loadout's guns in 3D
 mount(ModeSetupScreenView, { target: $('mode-setup'), props: { screen: modeSetup } });
 mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: inventoryScreen } });   // beside Menu, once you own something
 const WEAPON_IDS: ReadonlySet<string> = new Set(WEAPONS.map(w => w.id)); // read every frame by the plate: built once
@@ -1541,7 +1544,7 @@ const records = new RecordsStore(() => localStorage);   // the best scores and t
 const lookBuilder = new LookBuilder({ look: appearance.load(), save: look => appearance.save(look), playingAs: character });   // with ?lab=characters, a Characters tab first (#1872)
 let standIn: StandIn | null = null;   // with ?lab=characters, the character you look at in the builder stands in your place (#1875)
 let lastPreview: Parameters<StandIn['show']> | null = null;   // replayed once the stand-in's code has loaded: the builder only previews on a pick or a tab change
-if (lab.on('characters')) labLoad(import('./render/stand-in')).then(m => { standIn = new m.StandIn({ scene, own: player.mesh, boxBodies: lab.on('powers') }); if (lastPreview) standIn.show(...lastPreview); }).catch(err => console.warn('Lab: characters failed', err));
+if (lab.on('characters')) labLoad(import('./render/stand-in')).then(m => { standIn = new m.StandIn({ scene, own: player.mesh, boxBodies: hasWearParam }); if (lastPreview) standIn.show(...lastPreview); }).catch(err => console.warn('Lab: characters failed', err));
 const lookHud = new LookBuilderHud({ root: $('look'), body: document.body, builder: lookBuilder, panels, commands, preview: (who, look) => { lastPreview = [who, look]; standIn?.show(who, look); }, dress: look => { if (!connyBody && !lillebrorBody && !kaparen) { dressPerson(player.mesh, look, lab.on('characters')); wornItems?.place(); } },   // Conny's and lillebror's colours are their own (#1533, #1540), and Kaparen's body has no box person's parts to repaint (#1484)
   playAs: who => { const o = commands.execute(`play-as ${who}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); },   // the console's play-as, as the Lab tab runs lab on: its refusals and hooks apply
   refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : colony.wand ? 'Put the wand away first.' : null),   // the wand's string would hang beside a stand-in; playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
@@ -1724,6 +1727,7 @@ const GUN_BUILD_WAIT_MS = 1000;   // the longest a gun's build waits for an idle
 // their models are built ahead, one in each idle moment once the page has loaded, so taking one out doesn't stop a frame
 const whenIdle = (next: () => void) => { if (typeof requestIdleCallback === 'function') requestIdleCallback(next, { timeout: GUN_BUILD_WAIT_MS }); else setTimeout(next, GUN_BUILD_WAIT_MS); };   // Safari has no idle callback: a gun every second, while the Start menu is up
 if (document.readyState === 'complete') buildGunsAhead(whenIdle); else addEventListener('load', () => buildGunsAhead(whenIdle), { once: true });
+const weaponIcons = new WeaponIcons(whenIdle, DEV);   // each weapon's picture on the weapon plate and in the wheel, a gun per idle moment as the weapons ask for them
 // in first person your body is hidden, and the gun in your hand is drawn before your eyes instead (render/gun-view.ts):
 // its model, the box for a weapon with none, and Kaparen's own Tysta Tora. None casts a shadow: your body's gun does
 const fpGuns = new GunsInHand(false), fpBoxes = new GunBoxes(), fpRifle = ownRifle && tystaToraInView();
@@ -1740,7 +1744,7 @@ const melee = new Melee({ player, groundAt, collide: (o, r) => collide(o, r, roo
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
 if (lab.on('rc')) loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the rc lab's missiles burn
 const bodySizeK = () => (lillebrorBody ? (lillebror?.sizeK ?? 1) : 1);   // your body's size beside a grown-up's, for your shots and the arena's bots
-const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get handsBusy() { return !!player.swimming || !!loop.climbing; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, get bodySizeK() { return bodySizeK(); }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), lyingPartNear: (n, x, y, z, out) => ragdollMeshes.partNear(n, x, y, z, out), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
+const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get handsBusy() { return !!player.swimming || !!loop.climbing; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, pictures: weaponIcons, get bodySizeK() { return bodySizeK(); }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), lyingPartNear: (n, x, y, z, out) => ragdollMeshes.partNear(n, x, y, z, out), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
   fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale, viewHeightPx: () => canvas.height }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shotFired: heard => { const o = game.inCar && game.pcar ? game.pcar : player; if (offRange(o.x, o.z) && !arena.on) witnessLab?.deed(DeedKind.SHOT, heard); },   // a shot from the range's firing line isn't a crime: shooting is what it is for
   landed: (x, y, z, kind) => heist?.shotLanded(x, y, z, kind),   // with ?lab=heist too, a shot at a street lamp's head breaks it
   shotCar: c => crews?.provoke(c), get melee() { return melee; },   // with ?lab=crews, a shot at EPA-gänget's car turns them on you
@@ -1941,25 +1945,25 @@ if (worn[Item.RAKETEN] >= 1) labLoad(Promise.all([import('./conny-lab'), import(
     stare: (o, r, s) => crowd.stare(o, r, s), scareCat: o => { const k = colony.owned; if (k && Math.hypot(k.x - o.x, k.z - o.z) < m.CAT_SCARE_M) colony.scare(o); }, shake, has: canPower });
   loop.addFrameUpdate(() => conny?.draw(loop.drawnS));
   wornMoves[Item.RAKETEN] = conny.moves; joinPowers();
-}).catch(err => console.warn('Lab: characters or powers failed (raketen)', err));
+}).catch(err => console.warn('Lab: characters failed (raketen)', err));
 // ?character=lillebror: EPA-lillebror's sneakers, a burst of super speed on Jump while running (#1538: src/game/lillebror-lab.ts,
-// the rules in sim/lillebror.ts). ?lab=powers can give him Conny's rocket too
+// the rules in sim/lillebror.ts). ?wear= can give him Conny's rocket too
 let lillebror: LillebrorLab | null = null;
 if (worn[Item.DOJORNA] >= 1) labLoad(Promise.all([import('./lillebror-lab'), import('./render/sneaker-tracks').then(async t => ({ ...t, ...(await import('./render/afterimage')) }))])).then(([m, fx]) => {
   lillebror = new m.LillebrorLab({ get busy() { return game.inCar || !!places.inside; }, doc: document, hearts: $('hp'), tracks: new fx.SneakerTracks({ scene, calmMotion }), groundAt, roofs: roofsOnFoot, get riding() { return game.inCar && !!game.pcar && isRidden(game.pcar.T); }, size: k => { if (lillebrorBody) player.mesh.scale.setScalar(k); }, afterimage: new fx.Afterimage({ scene, source: player.mesh, calmMotion }), fool: (at, s) => wanted.fool(at, s), has: canPower, hopsInBurst: hasPower(Move.BOOST), gravityMs2: () => conny?.gravityMs2 ?? HOP.gravityMs2 });
   loop.addFrameUpdate(() => lillebror?.draw(loop.drawnS));
   wornMoves[Item.DOJORNA] = lillebror.moves; joinPowers();
-}).catch(err => console.warn('Lab: characters or powers failed (dojorna)', err));
-// Armbandet, Kaparen's bracelet, with ?lab=powers: U or the touch Cloak button, and nobody sees you for a few seconds
+}).catch(err => console.warn('Lab: characters failed (dojorna)', err));
+// Armbandet, Kaparen's bracelet, with ?lab=characters&wear=armbandet: U or the touch Cloak button, and nobody sees you for a few seconds
 // (src/game/cloak-lab.ts, the rules in sim/cloak.ts). Its U key and #p-cloak are added here, behind the flag. Loaded on
 // the move, not the item, as this code is the cloak alone: the bracelet's tier 1 will come with Kaparen's lab
 let cloak: CloakLab | null = null;
-if (lab.on('powers') && hasPower(Move.INVISIBILITY)) labLoad(Promise.all([import('./cloak-lab'), import('./render/shimmer')])).then(([m, fx]) => {
+if (hasWearParam && hasPower(Move.INVISIBILITY)) labLoad(Promise.all([import('./cloak-lab'), import('./render/shimmer')])).then(([m, fx]) => {
   cloak = new m.CloakLab({ shimmer: new fx.Shimmer({ scene, source: player.mesh, calmMotion }), doc: document, hearts: $('hp'), player, get busy() { return game.inCar || !!places.inside; }, show: v => { player.mesh.visible = v; }, fool: (at, s) => wanted.fool(at, s), unfool: () => wanted.unfool(), get stars() { return wanted.stars; }, quick: hasPower(Move.QUICK_VANISH) });
   input.addControl({ codes: [CLOAK_KEY.CODE], press: () => cloak?.vanish() }).hold($('p-cloak'));
   $('p-cloak').setAttribute('aria-keyshortcuts', CLOAK_KEY.LABEL);
   loop.addFrameUpdate(() => { if (!cloak) return; cloak.draw(loop.drawnS); $('p-cloak').hidden = game.inCar || !!places.inside; });   // where it can't work, no button
-}).catch(err => console.warn('Lab: powers (armbandet) failed', err));
+}).catch(err => console.warn('Lab: characters (armbandet) failed', err));
 loop.addStepUpdate(() => kioskVisits.see(kioskSide(), nearPlace()?.kind === 'kiosk', dayClock.real ? dayClock.real.year * 1000 + dayClock.real.day : null));   // when you've left her hatch, and a night between two visits, for her greeting
 loop.addStepUpdate(dt => kioskBack.update(dt));   // the back hatch's rules, stepped apart from what draws and hears it
 kioskShutter.update(hourOf(dayClock), 0); loop.addStepUpdate(dt => kioskShutter.update(hourOf(dayClock), dt));   // so is the front shutter (src/game/kiosk-shutter.ts), before what draws and hears it

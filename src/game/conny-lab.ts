@@ -38,7 +38,7 @@ export interface ConnyLabDeps {
   scareCat(o: Point): void;
   /** jolts the camera as a crash of this much car damage would; nothing with less motion asked for */
   shake(dmg: number): void;
-  /** whether the rocket's tier gives `move` (?lab=powers); without it, the top tier: every move (sim/items.ts) */
+  /** whether the rocket's tier gives `move` (?wear=); without it, the top tier: every move (sim/items.ts) */
   has?(move: Move): boolean;
 }
 

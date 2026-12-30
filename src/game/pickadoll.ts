@@ -9,6 +9,7 @@
 // the world. A page module: it uses the DOM.
 
 import type { LucideIcon } from '@lucide/svelte';
+import CircleHelp from '@lucide/svelte/icons/circle-help';
 import Egg from '@lucide/svelte/icons/egg';
 import Hand from '@lucide/svelte/icons/hand';
 import Music from '@lucide/svelte/icons/music';
@@ -42,6 +43,7 @@ import { GUN_BOX_M } from './render/gun-models';
 import type { Person } from './render/models';
 import type { PersonMesh } from './render/pedestrian-meshes';
 import type { GunLook, ShotFx, SplatBox } from './render/shot-fx';
+import type { WeaponIcons } from './render/weapon-icons';
 import { AMMOS, type Ammo, AmmoId, accepts, ammoFor, EffectKind, effectOf, nextAmmo } from './sim/ammo';
 import { PERSON_RADIUS_M, pushBodyOut } from './sim/car-body';
 import { damageFighter, FIGHTER, fighterHpLossOf, hpLossOf } from './sim/fighter';
@@ -146,9 +148,10 @@ import {
   TOY_AMMOS,
   TOY_GUN_FIRES,
 } from './sim/toy-guns';
+import { PAPER_TILE, tileLook, tileOf } from './sim/weapon-tile';
 import type { GameState, ViewState } from './state';
 import { PadLabel } from './ui/pad-labels';
-import { type AmmoLabel, WeaponHud } from './ui/weapon-hud.svelte';
+import { type AmmoLabel, WeaponHud, type WeaponLook } from './ui/weapon-hud.svelte';
 import { WeaponWheel, type WheelSlot } from './ui/weapon-wheel.svelte';
 import { LAB_KEYS } from './weapon-keys';
 
@@ -260,13 +263,22 @@ function slotAmmos(l: Loadout): Ammo[] {
   return ammos.length > 1 ? ammos : [];
 }
 
-// a loadout as the wheel shows it: the weapon's name, and its ammo's icon and name
-function wheelView(l: Loadout): WheelSlot {
+// Hands as the weapon plate and the wheel show it: the hand on paper
+const HANDS_LOOK: WeaponLook = { picture: null, tile: PAPER_TILE, icon: Hand };
+
+// a loadout's icon: its ammo's, or the hand
+function slotIcon(l: Loadout): LucideIcon {
+  return l.ammo ? AMMO_ICONS[l.ammo] : Hand;
+}
+
+// a loadout as the wheel shows it: the weapon's picture and name, and its ammo's icon and name
+function wheelView(l: Loadout, look: WeaponLook): WheelSlot {
   const ammo = l.ammo ? AMMOS.find(a => a.id === l.ammo) : undefined;
   return {
     name: l.weapon ? (WEAPONS.find(w => w.id === l.weapon)?.name ?? l.weapon) : HANDS_NAME,
     ammo: ammo?.anyWeapon ? ammo.name : null, // fotanglar fire only their own: the name says it once
-    icon: ammo ? AMMO_ICONS[ammo.id] : Hand,
+    icon: slotIcon(l),
+    look,
   };
 }
 const INTRO_AFTER_S = 5.5; // the weapons' line comes this long after Start, once the start line is gone, and once you own one
@@ -487,6 +499,8 @@ export interface PickadollDeps {
    * with the shovel in your hands the trigger swings it. Left out, they do nothing there
    */
   readonly melee?: Pick<Melee, 'press'> | null;
+  /** each weapon's picture for the weapon plate and the wheel (render/weapon-icons.ts); left out, they show icons */
+  pictures?: Pick<WeaponIcons, 'now' | 'want' | 'missing'>;
 }
 
 // a car as something moving on the ground, written into `o`: where it is, its nose (rad) and its velocity (m/s), from its
@@ -687,7 +701,9 @@ export class Pickadoll {
   private wheelPointedMs = -1; // performance.now() when the pointer came onto that slot: held there, its ammo fans out
   private fanPointed = -1; // the ammo pointed at in the open fan, -1 for none
   private wheelAmmos: Ammo[][] = []; // the ammos each slot can hold, worked out as the wheel opens
+  private wheelShown: readonly Loadout[] = []; // the slots the open wheel shows, as they were when it opened
   private isTriggerSpent = false; // the trigger was down while the wheel was open: it fires again only after a fresh pull
+  private readonly picturesAwaited = new WeakSet<Promise<string | null>>(); // the weapons' pictures asked for, each shown once it comes
 
   constructor(g: PickadollDeps) {
     this.g = g;
@@ -816,9 +832,11 @@ export class Pickadoll {
         refocus: () => g.canvas.focus(),
       },
       this.weaponName,
+      this.weaponLook,
       this.ammoLabel,
     );
     this.drawHud();
+    this.wantPictures();
     this.registerCommands(); // last: a command never reaches weapons that failed half-built
   }
 
@@ -835,12 +853,13 @@ export class Pickadoll {
   private openWheel() {
     this.wheelPointer.x = this.wheelPointer.y = 0;
     this.wheelPointed = this.fanPointed = -1;
+    this.wheelShown = this.slots;
     this.wheelAmmos = this.slots.map(slotAmmos);
     const held = this.loadout;
     this.wheel.show(
-      this.slots.map((s, i) => ({ ...wheelView(s), key: SLOT_KEYS[i]?.label })),
+      this.slots.map((s, i) => ({ ...wheelView(s, this.slotLook(s)), key: SLOT_KEYS[i]?.label })),
       heldSlot(this.slots, held),
-      wheelView(held),
+      wheelView(held, HANDS_LOOK), // the middle names it, with no picture
     );
     this.pulledS = -1; // a pull while it opens doesn't fire once it closes
     this.isTriggerSpent = true;
@@ -928,6 +947,47 @@ export class Pickadoll {
     this.ownsWeapon = this.ownedWeapons.length > 0;
     this.syncHands();
     this.drawHud();
+    this.wantPictures();
+  }
+
+  /** The pictures of the weapons among `items` (a mode's loadout), drawn ahead of a mode lending them, as your own builds. */
+  wantPicturesOf(items: readonly string[]) {
+    for (const item of items) {
+      const index = weaponIn(this.arsenal, item);
+      if (index !== undefined) this.lookOf(gunAt(index).id, Hand);
+    }
+  }
+
+  // the pictures of the weapons you own, drawn ahead of the wheel opening on them
+  private wantPictures() {
+    for (const i of this.ownedWeapons) this.lookOf(gunAt(i).id, Hand);
+  }
+
+  // a weapon as its picture shows it: drawn already, or asked for, and the plate and the wheel shown it once it is.
+  // Until then the tile shows `icon`, and a question mark on paper once none is to come (tileLook)
+  private lookOf(weapon: WeaponId, icon: LucideIcon): WeaponLook {
+    const build = this.buildOf(weapon),
+      pictures = this.g.pictures,
+      picture = pictures?.now(weapon, build) ?? null;
+    if (pictures && picture === null) {
+      const coming = pictures.want(weapon, build);
+      if (!this.picturesAwaited.has(coming)) {
+        this.picturesAwaited.add(coming);
+        coming.then(() => this.showPictures()); // a picture, or the placeholder for none
+      }
+    }
+    return tileLook(picture, !!pictures?.missing(weapon, build), tileOf(weapon, build), icon, CircleHelp);
+  }
+
+  private slotLook(l: Loadout): WeaponLook {
+    return l.weapon === null ? HANDS_LOOK : this.lookOf(l.weapon, slotIcon(l));
+  }
+
+  // a picture came in: the plate and the open wheel show it
+  private showPictures() {
+    this.hud.look = this.weaponLook;
+    // the slots it opened with: `slots` changes with what you own, and the pictures would land on their neighbours
+    if (this.wheel.open) this.wheel.redraw(this.wheelShown.map(s => this.slotLook(s)));
   }
 
   /** How far the last shots have kicked the arm up (rad), easing back: the first-person gun kicks with it. */
@@ -1195,6 +1255,7 @@ export class Pickadoll {
     const held = this.g.inventory.held;
     this.hud.handsLabel = hasMelee && this.holstered ? handsLabel(held) : null;
     this.hud.weapon = this.weaponName;
+    this.hud.look = this.weaponLook;
     this.hud.ammo = this.ammoLabel;
     const { id } = gunAt(this.weapon),
       [lengthM, thickM] = GUN_BOX_M[id];
@@ -1244,6 +1305,11 @@ export class Pickadoll {
 
   private get weaponName() {
     return this.holstered ? HANDS_NAME : gunAt(this.weapon).name;
+  }
+
+  // the picture beside the weapon plate's name
+  private get weaponLook(): WeaponLook {
+    return this.holstered ? HANDS_LOOK : this.lookOf(gunAt(this.weapon).id, AMMO_ICONS[AMMOS[this.ammo].id]);
   }
 
   // to Hands, which also stops aiming and a throw held back, or back to the weapon held last, in your hands in place of

@@ -5,12 +5,14 @@
 import type { LucideIcon } from '@lucide/svelte';
 import { mount } from 'svelte';
 import WeaponWheelView from './WeaponWheel.svelte';
+import type { WeaponLook } from './weapon-hud.svelte';
 
 /** One slot as the wheel shows it. */
 export interface WheelSlot {
   name: string; // the weapon's, or Hands
   ammo: string | null; // the ammo's name, null on Hands and on a weapon that fires only its own
   icon: LucideIcon; // the ammo's, or the hand
+  look: WeaponLook; // the weapon's picture, over its name
   key?: string; // the number key that takes it, shown near the rim
 }
 
@@ -122,6 +124,12 @@ export class WeaponWheel {
   closeFan() {
     this.fanSlotIndex = this.fanPointedIndex = -1;
     this.shownFan = [];
+  }
+
+  /** Shows each slot's picture anew: one that wasn't drawn as the wheel opened may be now. */
+  redraw(looks: readonly WeaponLook[]) {
+    if (!this.isOpen) return;
+    this.shownSlots = this.shownSlots.map((s, i) => ({ ...s, look: looks[i] ?? s.look }));
   }
 
   /** Hides the wheel. */
