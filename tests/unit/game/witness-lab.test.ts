@@ -11,7 +11,7 @@ import {
   WitnessMode,
   witnessing,
 } from '#game/sim/witness-modes';
-import { DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
+import { DEED_SAME_S, DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
@@ -512,6 +512,48 @@ describe('the one your shot hits', () => {
     other.mad = 2; // one already mad at you, shot flat as they come at you: that is a knock-down still
     w.lab.victim(other);
     expect(w.lab.knockedByShot(other)).toBe(false);
+  });
+
+  it('a grenade into a crowd gives one star, and the knock-downs of all it floors are no crimes of their own', () => {
+    const crowd = Array.from({ length: 4 }, (_, i) => person(i - 1.5, -15, 0)), // its blast, facing away
+      bystanders = Array.from({ length: 3 }, (_, i) => person(i * 4 - 4, -6, Math.PI)), // who see you throw it
+      w = world([...crowd, ...bystanders]);
+    w.lab.deed(DeedKind.SHOT); // it goes off (main.ts's shotFired)
+    for (const n of crowd) {
+      w.lab.victim(n); // as pickadoll.ts does: each one the blast reaches, then knocks over
+      n.down = true;
+      dropWitness(n.witness!);
+      expect(w.lab.knockedByShot(n)).toBe(true);
+    }
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(1);
+    for (const n of crowd) n.down = false;
+    w.run(10);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]);
+  });
+
+  it('a second grenade a moment later, while you keep throwing, is the same crime', () => {
+    const n = person(0, -10, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(0.9); // thrown as fast as you can (the grenade's coolS): each goes off that long after the last
+    w.lab.deed(DeedKind.SHOT);
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(DEED_SAME_S + 0.1); // one thrown well after, as a gun slower than DEED_SAME_S: a crime of its own
+    w.lab.deed(DeedKind.SHOT);
+    expect(w.lab.state.deeds).toBe(2);
+  });
+
+  it('a grenade on the range (main.ts gives it no deed): its knock-downs are free too', () => {
+    const crowd = [person(0, -15, 0), person(1, -15, 0)],
+      w = world(crowd);
+    for (const n of crowd) {
+      w.lab.shotHit(n); // main.ts on the firing line or in the arena, instead of victim(n)
+      expect(w.lab.knockedByShot(n)).toBe(true);
+    }
+    w.run(10);
+    expect(w.lab.state.deeds).toBe(0);
+    expect(w.stars).toHaveLength(0);
   });
 
   it('a shot that floors someone where shooting is free (the range, the arena) is no knock-down either', () => {

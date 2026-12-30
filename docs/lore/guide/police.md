@@ -15,8 +15,8 @@ You get a star when somebody calls the police on you:
 
 - when you pull a driver out of their car and take it, or take a crew's car;
 - when you ram a police car;
-- when somebody sees you take a parked car, or sees or hears you knock somebody down or fire a gun. A police car that sees it calls straight away;
-- when you shoot somebody. They know who did it, and they're quick on the phone.
+- when somebody sees you take a parked car, or sees or hears you knock somebody down, fire a gun or set off a grenade. A police car that sees it calls straight away;
+- when you shoot somebody, or catch them in a blast. They know who did it, and they're quick on the phone.
 
 Somebody who saw it stops and stares at you first, then makes the call: a ring over their head fills as it goes through. Get to them before it does and they'll think better of it. Nobody can tell on you for what nobody saw, so pick your moment and your spot.
 

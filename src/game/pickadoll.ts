@@ -488,9 +488,12 @@ export interface PickadollDeps {
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
   sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile' | 'relock'>; // what firing, landing and hitting sound like (#512)
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
-  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (#34) */
+  /**
+   * you fired a gun's shot, or something you threw went off (a grenade), a crime for whoever sees it, and for whoever
+   * hears it when `heard` (heardAsShot; a blast is always heard): the witnesses' deed (#34)
+   */
   shotFired?(heard: boolean): void;
-  /** your gun's shot, or its blast, hit `n`, before it knocks them over: they report it (WitnessLab.victim, #34) */
+  /** your gun's shot, or a blast of yours, hit `n`, before it knocks them over: they report it (WitnessLab.victim, #34) */
   shotPerson?(n: Npc): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
@@ -2782,6 +2785,11 @@ export class Pickadoll {
         !!s.flare,
       );
     if (hit.fliesOn && weapon.fuseS) return; // a grenade only bounces and lies until its fuse runs out
+    // a crime to whoever it hits, or sees or hears it go off: your gun's shot, or your blast (a grenade). Not a toy's, nor
+    // another player's, nor a throw that doesn't go off (a fotangel)
+    const isYourCrime = s.isMine && !s.fromToy && (firesShot(weapon) || weapon.blastM > 0);
+    // a gun's shot was the crime as it was fired; a throw's is its going off, heard as far as a shot is
+    if (isYourCrime && !firesShot(weapon)) this.g.shotFired?.(true);
     if (hit.kind === HitKind.PERSON && hit.target === YOU_TARGET) {
       // a bot's shot on you: your health, a jolt, and its paint on you
       if (this.g.hurtPlayer(s.hurtsYouHp ?? 0)) this.g.shake(HIT_YOU_SHAKE);
@@ -2816,8 +2824,7 @@ export class Pickadoll {
         person.scale,
       );
     let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
-    const isYourGun = s.isMine && !s.fromToy && firesShot(weapon); // a crime to whoever it hits: not a toy's, nor a throw
-    if (person && isYourGun) this.g.shotPerson?.(person);
+    if (person && isYourCrime) this.g.shotPerson?.(person);
     if (person)
       this.hitPerson(
         person,
@@ -2890,7 +2897,7 @@ export class Pickadoll {
     const { push } = this;
     for (const n of crowd.npcs) {
       if (n === person || n.down || !blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
-      if (isYourGun) this.g.shotPerson?.(n);
+      if (isYourCrime) this.g.shotPerson?.(n);
       this.hitPerson(
         n,
         s.isMine,
