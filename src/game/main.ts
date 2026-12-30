@@ -941,7 +941,7 @@ const youLift = () => (game.inCar ? (game.pcar?.air ?? 0) : player.y);   // how 
 const policeRadio = new PoliceRadio();
 function radioSays(e: RadioEvent) { const T = game.pcar ?? player, n = roads.nearestRoad(T.x, T.z), said = policeRadio.line(e, n.ri >= 0 && n.d < RoadNetwork.ON_ROAD_M ? R[n.ri].n || null : null); if (said) sounds.play(SOUND.RADIO_SQUELCH); return said; }   // the radio keys as its line shows (#1924)
 const _openAt = { x: 0, z: 0 };   // openGround's circle, which collide pushes out of what it hits
-function openGround(x: number, z: number) { if (inWater(x, z)) return false; _openAt.x = x; _openAt.z = z; return !collide(_openAt, 1.2); }   // a car could drive here: where a roadblock stands and the way round it (police.ts, #2764)
+function openGround(x: number, z: number) { if (inWater(x, z)) return false; if ((boundaryIndex?.touching(x, z, 1.2) ?? 0) & ((1 << BoundaryKind.WALL) | (1 << BoundaryKind.FIELD_WALL))) return false; _openAt.x = x; _openAt.z = z; return !collide(_openAt, 1.2); }   // a car could drive here, not over a stone wall: where a roadblock stands and the way round it (police.ts, #2764)
 const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, radio: radioSays, openGround,
   isClear: (x, z) => fleet.isClear(x, z), spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),

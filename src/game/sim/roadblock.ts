@@ -9,7 +9,7 @@ const CAR_OFF_M = 2.6;
 const V_RAD = 0.35;
 // a way round is looked for this far out from the middle of the road (m), past the widest road's half (ROAD_WIDTH_M's 9 m)
 // and the cars' ends, and this far either side along it (m)
-const BESIDE_M = [8.5, 13.5] as const,
+const BESIDE_M = [8.5, 11, 13.5] as const,
   ALONG_M = [-15, 0, 15] as const;
 
 /** Where one of a roadblock's cars stands, and the way its nose points (rad, 0 north). */
