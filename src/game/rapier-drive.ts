@@ -96,6 +96,8 @@ const BRAKE_FROM = 0.3;
 // thumb's wobble. Without it a thumb a hair below centre turned Space's soft brake off for a gentle brake of next to
 // nothing, which also dropped the drag of lifting off: Space slowed the car 1.0 m/s² instead of 4.9. S on a key is 1
 const BACK_DEAD_ZONE = 0.1;
+// what lifting off takes from a rolling car (m/s²), as drive()'s coasting: Space's soft brake keeps it on under its own
+const LIFT_OFF_MS2 = 2;
 // rolling forward faster than this (m/s), S is the foot brake; slower, the car is stopped, and S reverses after
 // RAPIER_DRIVE.REVERSE_DELAY_S. The loop reads it too: rolling forward, S wins over W
 export const ROLLING_MS = 0.5;
@@ -560,6 +562,7 @@ export class RapierDrive {
     const pulledBy = Math.max(0, Math.min(1, -thr)),
       back = pulledBy < BACK_DEAD_ZONE ? 0 : pulledBy,
       pressesBrake = back >= BRAKE_FROM;
+    if (thr < 0 && back === 0) thr = 0; // a resting thumb is no throttle either: the engine's sound reads c.thr
     thr = c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, STEP_S);
     // a flat tyre drags the car toward its side, as in drive()
     steer = c.st = approach(c.st, Math.max(-1, Math.min(1, steer + flatPull(c))), steerResponseOf(c), STEP_S);
@@ -674,11 +677,19 @@ export class RapierDrive {
       this.reverseLost = true;
       reversing = false;
     }
-    const foot = this.drift || back === 0 || reversing ? 0 : rolling ? footBrakeShare(back) : 1,
-      // Space with the wheel straight, or too slow to slide: a soft brake on the rear wheels, which S overrides. Not while
-      // sliding, nor after a slide ran out of speed with Space still held
-      handbraking = brake && back === 0 && !this.drift && !this.brakeSpent;
-    c.brk = foot > 0; // the brake lights, and the tyre and engine sounds' braking: S's, not Space's
+    // the foot brake on all four wheels, harder on Plåt-Pelle's brakes
+    const bite = brakeShare(c.parts),
+      pressed = this.drift || back === 0 || reversing ? 0 : rolling ? footBrakeShare(back) : 1,
+      // Space's soft brake, below, as a share of the foot brake: its rear pair's brake and the lift-off drag under it
+      spaceShare =
+        (RAPIER_DRIVE.HANDBRAKE_SHARE / 2 + (RAPIER_DRIVE.MASS_KG * LIFT_OFF_MS2) / (brakeInput() * BRAKE_N_PER_UNIT)) /
+        bite,
+      // Space with the wheel straight, or too slow to slide: a soft brake on the rear wheels. With S, or the stick pulled
+      // back, the harder of the two brakes, so a light pull never brakes less than Space alone; S on a key is the foot
+      // brake. Not while sliding or reversing, nor after a slide ran out of speed with Space still held
+      handbraking = brake && !this.drift && !this.brakeSpent && !reversing && pressed <= spaceShare,
+      foot = handbraking ? 0 : pressed;
+    c.brk = pressed > 0; // the brake lights, and the tyre and engine sounds' braking: S's, whichever brake is harder, not Space's
     // the rear's sideways grip: a share while it slides (the slide's own turn and line are drive()'s, below), coming back
     // over RECOVER_S after, and as the slide left opens past RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
     const low = RAPIER_DRIVE.DRIFT_REAR_GRIP,
@@ -735,11 +746,11 @@ export class RapierDrive {
     // in a slide the tyres only steer it: its speed follows drive()'s rule, below, after them
     if (this.drift || foot > 0) a = 0;
     // Space's soft brake cuts the engine, and adds to what lifting off takes, which carries on under it
-    else if (handbraking) a = Math.abs(v) > 0.05 ? -Math.sign(v) * 2 : 0;
+    else if (handbraking) a = Math.abs(v) > 0.05 ? -Math.sign(v) * LIFT_OFF_MS2 : 0;
     else if (reversing)
       a = v > -REVERSE_TOP_MS ? acc * 0.6 * Math.min(0, thr) : 0; // reverse pushes up to drive()'s top speed backing up
     else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
-    else if (Math.abs(v) > 0.05) a = -Math.sign(v) * 2;
+    else if (Math.abs(v) > 0.05) a = -Math.sign(v) * LIFT_OFF_MS2;
     // over the speed it is held to the throttle adds nothing, as in drive(): the engine formula only reaches nothing at 1.67×
     // top. On a road, where nothing but its own top speed holds it, the excess fades as drive()'s does, so a turbo's speed
     // carries on after it ends; off it, or over a lower limit, it is braked. Never more than this step's speed, so a car
@@ -755,8 +766,6 @@ export class RapierDrive {
     // backing up faster than drive() lets a car, down a hill, it is braked back to it
     if (v < -REVERSE_TOP_MS) a += Math.min(RAPIER_DRIVE.OVERSPEED_BRAKE_MS2, (-REVERSE_TOP_MS - v) / STEP_S);
     const engineN = RAPIER_DRIVE.MASS_KG * a, // all four wheels share the push: on the rear alone it tops out near half the grip, below every car's acc
-      // the foot brake on all four wheels, harder on Plåt-Pelle's brakes
-      bite = brakeShare(c.parts),
       brakeN = foot * brakeInput() * BRAKE_N_PER_UNIT * bite,
       // and Space's on the rear pair alone, with no upgrade: each rear wheel takes its share of a foot-braked wheel's
       rearBrakeN = handbraking ? (RAPIER_DRIVE.HANDBRAKE_SHARE * brakeInput() * BRAKE_N_PER_UNIT) / 4 : 0;

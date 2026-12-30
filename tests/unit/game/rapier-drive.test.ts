@@ -524,6 +524,31 @@ describe('rapier drive', () => {
       expect(v0 - c.v).toBeGreaterThan(4.5);
     });
 
+    it('Space and a light pull back brake with the harder of the two: never less than Space alone', () => {
+      // how much the car slows from 20 m/s over one second, with Space held and the stick pulled `back` of the way
+      const slowsBy = (back: number) => {
+        const { rig, c } = upTo(20),
+          v0 = c.v;
+        for (let i = 0; i < 60; i++) tick(rig, c, -back, 0, true);
+        return v0 - c.v;
+      };
+      const space = slowsBy(0);
+      // before, a pull just past the dead zone swapped Space's 4.9 m/s² for the gentle foot brake's 2.5
+      for (const back of [0.1, 0.12, 0.15, 0.2, 0.25, 0.3]) expect(slowsBy(back)).toBeGreaterThan(space - 0.05);
+      expect(slowsBy(0.4)).toBeGreaterThan(space + 2); // and past it, the foot brake takes over
+    });
+
+    it('a pull back from the dead zone’s edge on is the foot brake, and short of it is nothing', () => {
+      const lightsAt = (back: number) => {
+        const { rig, c } = upTo(15);
+        tick(rig, c, -back, 0, false);
+        return c.brk;
+      };
+      expect(lightsAt(0.09)).toBe(false);
+      expect(lightsAt(0.1)).toBe(true);
+      expect(lightsAt(0.11)).toBe(true);
+    });
+
     it('S during a slide ends it with no turbo, and brakes', () => {
       const { rig, c } = upTo(12);
       for (let i = 0; i < 60; i++) tick(rig, c, 1, i < 30 ? 1 : -0.28, true); // a slide held off its wall
