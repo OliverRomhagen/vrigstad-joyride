@@ -19,8 +19,6 @@ export interface BuiltInMacro {
   readonly showcase?: true;
   /** a mode's name on the HUD's plate and the Play tab's Leave, when it has no gateway to name it */
   readonly title?: string;
-  /** the gateway a mode belongs to (sim/gateways.ts), when its id isn't the mode's name */
-  readonly gateway?: string;
   /** console lines that tidy up a mode with no gateway, on leaving it */
   readonly leaveLines?: string;
 }
@@ -218,7 +216,6 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // forward, and down them all to win; let them down you and you lose
   {
     name: 'arena-challenge',
-    gateway: 'arena',
     lines: 'arena stage challenge',
     help: 'a challenge round in the arena: pick your weapons at the rack, then down four Halmgubbar who shoot back and stay down, before they down you',
     showcase: true,
@@ -227,7 +224,6 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // each woken as you cross its stripe, with rushers who come at you and snipers down long lanes. Its gateway is at the range, behind the pavilion
   {
     name: 'arena-mixed',
-    gateway: 'training',
     lines: 'arena stage mixed',
     help: 'the mixed track in the training room: pick at the rack, then run it start to finish, past rushers with the Kpisten and the Hagelbössa and snipers down long lanes, against the clock',
     showcase: true,

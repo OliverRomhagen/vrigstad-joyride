@@ -41,6 +41,11 @@ export interface Gateway {
   readonly leave: string;
   /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
   readonly lines: string;
+  /**
+   * the other modes (showcase macros, by name) that are its mode, beside the one named as its id: `?mode=` or the
+   * console's `macro` for one of them shows its plate, and Leave puts you back beside it
+   */
+  readonly modes?: readonly string[];
   /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
   readonly leaveLines?: string;
   /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
@@ -135,6 +140,7 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Leave the arena',
     lines: ARENA_LINES,
     leaveLines: ARENA_LEAVE_LINES,
+    modes: ['arena-challenge'], // its harder round, on the same grounds
     host: GatewayHost.GUNNAR,
     // his lines from the writer agent (docs/plans/npc-drafts/galne-gunnar.md), then the arena's one word on crouching
     saysIn: [
@@ -169,6 +175,7 @@ export const GATEWAYS: readonly Gateway[] = [
     enter: 'Into the training room',
     leave: 'Leave the training room',
     lines: 'macro arena-mixed; arena setup', // the `arena-mixed` mode (the mixed track, laid in the training room out past the village), then its setup screen
+    modes: ['arena-mixed'],
     leaveLines: ARENA_LEAVE_LINES, // out of the room, the village back, and the lent guns with the gun club
     saysIn: [
       `The training room: run the track start to finish. Each stripe across the floor wakes the Halmgubbar past it. ${ARENA_RULES}`,

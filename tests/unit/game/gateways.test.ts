@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BUILT_IN_MACROS } from '#game/built-in-macros';
+import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
 import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu-key';
@@ -7,6 +7,7 @@ import { ModeNow } from '#game/menu-tabs.svelte';
 import { HOME } from '#game/player';
 import {
   arenaSite,
+  GATEWAYS,
   GatewayId,
   type GatewaySite,
   gatewayMark,
@@ -401,9 +402,12 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
   });
 
   it('has a plate name for every mode there is', () => {
-    const ids: readonly string[] = Object.values(GatewayId);
-    for (const m of BUILT_IN_MACROS.filter(m => m.showcase))
-      expect(m.title ?? ids.find(id => id === (m.gateway ?? m.name)), m.name).toBeTruthy();
+    const ofGateway = (name: string) => GATEWAYS.find(g => g.id === name || g.modes?.includes(name));
+    for (const m of BUILT_IN_MACROS.filter(m => m.showcase)) expect(m.title ?? ofGateway(m.name), m.name).toBeTruthy();
+  });
+
+  it("lists only modes there are as a gateway's own", () => {
+    for (const g of GATEWAYS) for (const name of g.modes ?? []) expect(MODES, `${g.id}: ${name}`).toContain(name);
   });
 });
 

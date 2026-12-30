@@ -222,7 +222,7 @@ export class Gateways {
   private modeOf(name: string): Mode | null {
     const macro = BUILT_IN_MACROS.find(m => m.name === name && m.showcase);
     if (!macro) return null;
-    const site = this.g.sites.find(s => s.gateway.id === (macro.gateway ?? name));
+    const site = this.g.sites.find(s => s.gateway.id === name || s.gateway.modes?.includes(name));
     if (site) return siteMode(site);
     const title = macro.title ?? name;
     return {
