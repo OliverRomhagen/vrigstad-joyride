@@ -3,6 +3,7 @@
 // across. Each is a Rideable already, the farm's (Keeper.VILLAGE), for the riding that comes next. Plain data and rules,
 // no three.js or DOM: render/horse-meshes.ts draws them. All rolls come from the herd's own seeded stream, as the moose's do.
 
+import { type Gait, turnTowards } from '#game/yard-walk';
 import { nearestOnOutline } from '#world/buildings';
 import { wrap } from '#world/math';
 import { pointInPolygon, vertexCentre } from '#world/polygon';
@@ -79,7 +80,7 @@ export const HORSES: readonly {
 export const WALK_MS = 1.1; // ambling to another patch (m/s): a farm horse's slow walk
 const COME_MS = 2.2; // walking over to you: a brisk walk, still below the trot (render/horse-meshes.ts), so a horse from
 // the paddock's far side reaches you in about 25 s (m/s)
-const TURN_RAD_S = 2; // how fast a horse turns (rad/s)
+const TURN: Pick<Gait, 'turnRadS'> = { turnRadS: 2 }; // how fast a horse turns (rad/s)
 const TURN_FIRST_RAD = 1; // a way further round than this, it turns on the spot before it walks, as Bulten does (rad)
 const GRAZE_S = 6,
   GRAZE_SPREAD_S = 10; // grazing lasts this long and up to this much more (s)
@@ -268,7 +269,7 @@ export class HorseHerd {
       case HorseState.WATCH:
         k.v = 0;
         if (!you || k.t <= 0 || this.leftBy(k, you)) this.goBack(k);
-        else this.turnTo(k, Math.atan2(you.x - k.x, -(you.z - k.z)), dt);
+        else turnTowards(k, TURN, Math.atan2(you.x - k.x, -(you.z - k.z)), dt);
         break;
     }
   }
@@ -384,7 +385,7 @@ export class HorseHerd {
       return Walked.THERE;
     }
     const want = Math.atan2(dx, -dz);
-    this.turnTo(k, want, dt);
+    turnTowards(k, TURN, want, dt);
     const off = Math.abs(wrap(want - k.h));
     // once it walks, it keeps walking until the way is more than a right angle round
     if (off > (k.v > 0 ? Math.PI / 2 : TURN_FIRST_RAD)) {
@@ -419,9 +420,5 @@ export class HorseHerd {
     if (!pointInPolygon(PADDOCK_CORNERS, x, z)) return true;
     const after = nearestOnOutline(PADDOCK_CORNERS as number[], x, z, _near);
     return after < keepM && after < nearestOnOutline(PADDOCK_CORNERS as number[], k.x, k.z, _near);
-  }
-
-  private turnTo(k: Horse, want: number, dt: number) {
-    k.h = wrap(k.h + Math.max(-TURN_RAD_S * dt, Math.min(TURN_RAD_S * dt, wrap(want - k.h))));
   }
 }
