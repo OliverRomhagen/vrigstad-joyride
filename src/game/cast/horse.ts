@@ -71,14 +71,14 @@ export function horseNeckParts(c: HorseCoat): BoxPart[] {
     // the thick mane, from the withers up the crest to the poll, filling the dip in front of the withers
     [0.1, 0.32, 0.23, 0, 0.52, -0.055, mane, up([0.9, 0.61], [0, 0, -0.435])],
     // the head, long and heavy: deep at the cheek, narrowing and dropping towards the nose
-    [0.3, 0.34, 0.6, 0, 0.59, -0.76, coat, { to: TaperTo.Z_MINUS, tip: [0.72, 0.6], lean: [0, -0.25, 0] }],
-    [0.24, 0.24, 0.14, 0, 0.35, -1.04, muzzle], // the square, soft muzzle, darker
+    [0.3, 0.4, 0.6, 0, 0.59, -0.76, coat, { to: TaperTo.Z_MINUS, tip: [0.72, 0.65], lean: [0, -0.25, 0] }],
+    [0.24, 0.26, 0.14, 0, 0.35, -1.04, muzzle], // the square, soft muzzle, darker
     [0.18, 0.05, 0.02, 0, 0.4, -1.115, MUZZLE_DARK], // the nostrils
     ...mirrored([0.08, 0.2, 0.08, 0.085, 0.8, -0.55, coat, up([0.6, 0.5], [0.02, 0, -0.03])]), // ears, on the poll
     [0.13, 0.12, 0.12, 0, 0.66, -0.65, mane, up([0.7, 0.6], [0, 0, -0.06])], // the forelock, a tuft between the ears
     ...mirrored([0.02, 0.06, 0.07, 0.136, 0.58, -0.74, EYE]),
     // the halter: a noseband round the head, a strap up each cheek behind the eye, one over the poll behind the ears
-    [0.255, 0.28, 0.05, 0, 0.42, -0.88, TWINE],
+    [0.255, 0.32, 0.05, 0, 0.42, -0.88, TWINE],
     ...mirrored([0.02, 0.49, 0.035, 0.128, 0.545, -0.86, TWINE, up([1, 1], [0.024, 0, 0.34])]),
     [0.31, 0.06, 0.045, 0, 0.76, -0.49, TWINE],
   ];
@@ -89,7 +89,7 @@ export function horseNeckParts(c: HorseCoat): BoxPart[] {
       0.02,
       0.155,
       0,
-      0.64,
+      0.669,
       -0.7775,
       BLAZE,
       { to: TaperTo.Z_MINUS, tip: [1, 1], lean: [0, -0.082, 0] },
