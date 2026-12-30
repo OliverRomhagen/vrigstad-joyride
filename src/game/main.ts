@@ -193,7 +193,7 @@ import { VOICE_BUDGET } from './sim/sounds/voices';
 import { MUSIC_VOICES } from './sim/sounds/instruments';
 import { EPA_DUNK_VOICE, PIECE, PIECES, RANGE_HURRY_BPM } from './sim/sounds/music';
 import InventoryButton from './ui/InventoryButton.svelte';
-import { LAYERS_KEY, MinimapLayersMenu } from './ui/minimap-layers.svelte';
+import { FocusTo, LAYERS_KEY, MinimapLayersMenu } from './ui/minimap-layers.svelte';
 import MinimapLayersButton from './ui/MinimapLayersButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import ModeSetupScreenView from './ui/ModeSetupScreen.svelte';
@@ -1489,7 +1489,8 @@ mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: in
 // ---------- the minimap's layers: what it shows, each a setting, switched by the Map layers button at its foot (src/game/minimap-layers.ts) ----------
 const minimapLayers = layersShown(layer => settings.get(minimapSetting(layer)));   // read by the HUD every frame
 for (const layer of Object.values(MinimapLayer)) settings.watch(minimapSetting(layer), on => { minimapLayers[layer.id] = on; });
-mount(MinimapLayersButton, { target: $('minimap-rim'), props: { menu: new MinimapLayersMenu({ panels, settings, canvas, get input() { return input; }, get started() { return game.started; } }) } });
+const minimapLayersMenu = new MinimapLayersMenu({ panels, settings, canvas, get input() { return input; }, get started() { return game.started; } });
+mount(MinimapLayersButton, { target: $('minimap-rim'), props: { menu: minimapLayersMenu } });
 const WEAPON_IDS: ReadonlySet<string> = new Set(WEAPONS.map(w => w.id)); // read every frame by the plate: built once
 const handsPlate = new HandsPlate({ button: $('hands') as HTMLButtonElement, items, inventory: game.inventory, shownElsewhere: id => WEAPON_IDS.has(id), inCar: () => game.inCar, run: line => { commands.execute(line, 'input'); canvas.focus(); }, say: line => hud.say(line), key: LAB_KEYS.HOLSTER });   // what you hold or last put away, which a tap takes out or puts away, as H does (#1313)
 
@@ -1821,8 +1822,8 @@ const arenaRack = new ArenaRack({ scene, rack: ARENA_RACK, groundAt, guns: new G
 const roomRack = new ArenaRack({ scene, rack: ROOM_RACK, groundAt, guns: new GunsInHand(true), off: item => ownsItem(item) || !arenaCanLend(item) });   // the same rack behind a track's start in the training room
 loop.addFrameUpdate(() => { arenaRack.draw(arena.on && !arena.inTrainingRoom, player.x, player.z); roomRack.draw(arena.inTrainingRoom, player.x, player.z); }, PerfSection.EFFECTS);
 // the training room out past the village, while a track is laid in it: its floor and the track's marks; the minimap and the street sign, which show the village, hidden there
-const trainingRoom = new TrainingRoom({ scene, maxAnisotropy }), miniMap = $('mini'), streetSign = $('sign');
-loop.addFrameUpdate(() => { trainingRoom.update(arena.roomView); const shown = arena.inTrainingRoom ? 'hidden' : ''; if (miniMap.style.visibility !== shown) miniMap.style.visibility = streetSign.style.visibility = shown; }, PerfSection.EFFECTS);
+const trainingRoom = new TrainingRoom({ scene, maxAnisotropy }), miniMap = $('mini-frame'), streetSign = $('sign');   // the minimap's frame: the map and the buttons on its ring
+loop.addFrameUpdate(() => { trainingRoom.update(arena.roomView); const shown = arena.inTrainingRoom ? 'hidden' : ''; if (miniMap.style.visibility !== shown) { miniMap.style.visibility = streetSign.style.visibility = shown; if (shown) minimapLayersMenu.close(FocusTo.GAME); } }, PerfSection.EFFECTS);   // the training room has no map: its layers list closes with it
 const arenaGuns = new ArenaGuns({ bots: () => arena.holdings, meshOf: n => npcMeshes.meshOf(n) });   // each Halmgubbe who shoots holds his gun, and brings it up to fire
 loop.addFrameUpdate(() => arenaGuns.update(), PerfSection.PEOPLE);
 // at the rack before a round runs: E takes the item in reach into your arsenal, or puts back the one lent from that place; built once, as the prompt asks every frame
