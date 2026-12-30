@@ -257,9 +257,11 @@ export class LandmarkModel {
         ridge = eave + (roof?.riseM ?? 0),
         mid = (s0 + s1) / 2;
       // round its hatches the wall is a grid cut at every hatch's edges, without the cells inside one: the pieces share
-      // their corners, so the ink draws no line between them
+      // their corners, so the ink draws no line between them. A cut stays within the wall's ends: a hatch reaching below its
+      // foot (a doorway through the plinth) or past its eave adds no row out there
       const hs = look.hatches?.filter(o => o.side === side) ?? [],
-        cuts = (ends: number[], inner: number[]) => [...new Set([...ends, ...inner])].sort((a, b) => a - b),
+        cuts = ([lo, hi]: [number, number], inner: number[]) =>
+          [...new Set([lo, hi, ...inner.map(c => Math.min(hi, Math.max(lo, c)))])].sort((a, b) => a - b),
         ss = cuts(
           [s0, s1],
           hs.flatMap(h => [h.s0, h.s1]),
