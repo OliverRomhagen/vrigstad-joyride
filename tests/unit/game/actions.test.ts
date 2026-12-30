@@ -8,7 +8,6 @@ import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
 import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
-import { type PromptNote, PromptNoteKind } from '#game/interactions';
 import type { Place } from '#game/places';
 import { HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
@@ -54,7 +53,6 @@ function actions(
     cat?: Cat | null;
     menuOpen?: boolean;
     plateOpen?: boolean; // defaults to menuOpen: the open screen is the menu plate
-    lookOpen?: boolean; // the open screen is the look builder
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
@@ -65,7 +63,6 @@ function actions(
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
     pickup?: boolean; // an item lying in reach, which E takes (the shovel)
-    second?: PromptNote; // a gateway indoors in reach: the safehouse's wardrobe, B beside Go outside
   } = {},
 ) {
   const calls: string[] = [],
@@ -121,7 +118,6 @@ function actions(
     commands,
     menuOpen: () => !!o.menuOpen,
     plateOpen: () => o.plateOpen ?? !!o.menuOpen,
-    lookOpen: () => !!o.lookOpen,
     showPlayer: v => {
       mesh.visible = v;
     },
@@ -154,7 +150,6 @@ function actions(
       : null,
     petDog: () => void calls.push('dog'),
     nearRange: () => !!o.range,
-    gateway: { offer: null, second: o.second ?? null, press: () => true },
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
     inWater: () => false,
@@ -651,31 +646,6 @@ describe('enter and exit as commands', () => {
     expect(driving.commands.execute('enter', 'test').ok).toBe(true);
     expect(driving.commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
     expect(driving.calls).not.toContain('talk');
-  });
-
-  it('inside a safehouse, E is Go outside, with its wardrobe beside it on B (#2217)', () => {
-    const safe = { kind: 'safe', name: 'Göransgatan', x: 0, z: 0 } as Place,
-      wardrobe: PromptNote = { kind: PromptNoteKind.SECOND, label: 'Open the wardrobe', run: 'gateway' };
-    expect(actions({ inside: safe, second: wardrobe }).a.interactions.top).toMatchObject({
-      label: 'Go outside',
-      run: 'go-outside',
-      notes: [wardrobe],
-    });
-    expect(actions({ inside: safe }).a.interactions.top?.notes).toBeUndefined();
-    // its lab notice on the menu plate: E closes it, rather than walking you out under it
-    expect(actions({ inside: safe, second: wardrobe, menuOpen: true }).a.interactions.top).toMatchObject({
-      quiet: true,
-      run: 'close-menu',
-    });
-    // the builder it opened: E, F and Enter do nothing behind it, rather than walk you out of the house
-    const builder = actions({ inside: safe, second: wardrobe, menuOpen: true, plateOpen: false, lookOpen: true });
-    expect(builder.a.interactions.top).toMatchObject({ quiet: true, run: undefined });
-    builder.a.action();
-    expect(builder.calls).not.toContain('leaveHouse');
-    // another screen (the pause menu): Go outside as before, with no B behind it
-    expect(
-      actions({ inside: safe, second: wardrobe, menuOpen: true, plateOpen: false }).a.interactions.top,
-    ).toMatchObject({ label: 'Go outside', notes: undefined });
   });
 
   it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {

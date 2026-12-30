@@ -7,6 +7,7 @@ import { ModeNow } from '#game/menu-tabs.svelte';
 import { HOME } from '#game/player';
 import {
   arenaSite,
+  closetSite,
   GATEWAYS,
   GatewayId,
   type GatewaySite,
@@ -18,14 +19,13 @@ import {
   rcStandSite,
   skjutbananSite,
   spotBeside,
-  wardrobeSite,
 } from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
   haga = hagabananSite({ x: 100, z: 0, h: 0 }),
   hagaMode = haga.gateway as ModeGateway, // what the motocross says: a mode's
-  wardrobe = wardrobeSite({ x: 200, z: 0 });
+  closet = closetSite();
 
 /** A game with both gateways, the lines they run recorded, and the menu plate's last menu kept to press. */
 function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
@@ -54,21 +54,10 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       return 'ok';
     },
   });
-  // seen: a police car sees the door, so `hide` keeps you outside, though it isn't refused (as action-offers.ts's)
-  const where = { inside: false, seen: false };
   commands.register('look', {
     help: 'a stand-in',
     run: a => {
       ran.push('look ' + a.join(' '));
-      return 'ok';
-    },
-  });
-  commands.register('hide', {
-    help: 'a stand-in: in through the door you stand at',
-    run: () => {
-      ran.push('hide');
-      if (where.seen) return 'You stay outside.';
-      where.inside = true;
       return 'ok';
     },
   });
@@ -78,7 +67,6 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       sites: [rc, haga],
       player,
       game,
-      inside: () => where.inside,
       labOn: id => labs.includes(id),
       labLoaded: () => true,
       inRoom: false,
@@ -101,7 +89,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       modeNow: new ModeNow(),
       ...over,
     };
-  return { gateways: new Gateways(deps), deps, ran, menus, store, player, game, commands, where };
+  return { gateways: new Gateways(deps), deps, ran, menus, store, player, game, commands };
 }
 
 describe('a gateway without a lab', () => {
@@ -715,107 +703,82 @@ describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
   });
 });
 
-describe('a wardrobe in a safehouse, a panel gateway indoors', () => {
-  /** inside the house whose door ring the wardrobe is at */
-  function inside(labs: string[] = [], over: Partial<GatewaysDeps> = {}) {
-    const t = setUp({ sites: [rc, haga, wardrobe], ...over }, labs);
-    t.player.x = wardrobe.x;
-    t.player.z = wardrobe.z;
-    t.where.inside = true;
+describe('the closet at the back of the salon, a panel gateway', () => {
+  /** in front of the closet, in the salon */
+  function atCloset(labs: string[] = [], over: Partial<GatewaysDeps> = {}) {
+    const t = setUp({ sites: [rc, haga, closet], ...over }, labs);
+    t.player.x = closet.x;
+    t.player.z = closet.z;
     return t;
   }
 
-  it('is no E and no ring: E stays the house’s Go outside, and B opens it', () => {
-    const { gateways } = inside(['characters']);
-    expect(gateways.offer).toBeNull();
-    expect(gateways.second).toEqual({ kind: 'second', label: 'Open the wardrobe', run: 'gateway' });
-    expect(gateways.marks.map(m => m.id)).not.toContain(gatewayMark(wardrobe));
-  });
-
-  it('is out of reach from the street, at the door it stands behind', () => {
-    const { gateways, where } = inside(['characters']);
-    where.inside = false;
-    expect(gateways.near()).toBeNull();
-    expect(gateways.second).toBeNull();
+  it('is E at its ring, tagged as the lab’s', () => {
+    const { gateways } = atCloset(['characters']);
+    expect(gateways.offer).toMatchObject({
+      label: 'Open the closet',
+      run: 'gateway',
+      mark: gatewayMark(closet),
+      notes: [{ kind: 'tag', text: 'Lab' }],
+    });
+    expect(gateways.marks.map(m => m.id)).toContain(gatewayMark(closet));
   });
 
   it('opens the character picker and nothing more: no mode, no plate, nothing said', () => {
-    const { gateways, deps, ran, store } = inside(['characters']);
+    const { gateways, deps, ran, store } = atCloset(['characters']);
     store.set(SEEN_KEY, '["characters"]');
     expect(gateways.press()).toBe(true);
     expect(ran).toEqual(['look characters']);
     expect(gateways.on).toBeNull();
     expect(deps.plate.hidden).toBe(true);
     expect(deps.toast).not.toHaveBeenCalled();
-    expect(gateways.press()).toBe(true); // again: open again, never a Leave
+    expect(gateways.offer?.label).toBe('Open the closet'); // never a Leave
+    expect(gateways.press()).toBe(true);
     expect(ran).toEqual(['look characters', 'look characters']);
   });
 
-  it('leaves a mode you are in running behind the picker', () => {
-    const { gateways, ran, store, player, where } = inside(['characters']);
+  it('turns you where you stand to face out into the shop first, so the picker’s camera is in the room', () => {
+    const { gateways, deps, store } = atCloset(['characters']);
     store.set(SEEN_KEY, '["characters"]');
-    where.inside = false;
+    gateways.press();
+    expect(deps.standAt).toHaveBeenCalledWith(closet.x, closet.z, closet.h);
+  });
+
+  it('leaves a mode you are in running behind the picker', () => {
+    const { gateways, ran, store, player } = atCloset(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
     player.x = haga.x;
     player.z = haga.z;
     gateways.press();
-    player.x = wardrobe.x;
-    player.z = wardrobe.z;
-    where.inside = true;
+    player.x = closet.x;
+    player.z = closet.z;
     gateways.press();
     expect(ran).toEqual(['macro hagabanan', 'look characters']);
     expect(gateways.on).toBe('hagabanan');
   });
 
   it('with the lab off, says so and loads the page again with it on', () => {
-    const { gateways, deps, menus, ran } = inside();
+    const { gateways, deps, menus, ran } = atCloset();
     gateways.press();
     expect(menus[0]!.title).toBe('The character picker is an experiment');
     menus[0]!.pick(MenuKey.OK);
-    expect(deps.reloadWith).toHaveBeenCalledWith('characters', 'wardrobe');
+    expect(deps.reloadWith).toHaveBeenCalledWith('characters', 'closet');
     expect(ran).toEqual([]);
   });
 
-  it('after the reload, takes you back inside the house before it opens the picker', () => {
-    const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe' }, ['characters']);
-    t.player.x = wardrobe.x; // the reload starts you on the door ring, outside
-    t.player.z = wardrobe.z;
+  it('after the reload, opens the picker where the page starts you, in front of the closet', () => {
+    const t = atCloset(['characters'], { pending: 'closet' });
     t.gateways.update();
-    expect(t.ran).toEqual(['hide', 'look characters']);
-    expect(t.where.inside).toBe(true);
+    expect(t.ran).toEqual(['look characters']);
+    expect(t.deps.forgetPending).toHaveBeenCalled();
   });
 
-  it('after the reload, still takes you back inside when the lab’s code comes in after Start', () => {
+  it('after the reload, waits for the lab’s code when it comes in after Start', () => {
     let loaded = false;
-    const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe', labLoaded: () => loaded }, ['characters']);
-    t.player.x = wardrobe.x;
-    t.player.z = wardrobe.z;
+    const t = atCloset(['characters'], { pending: 'closet', labLoaded: () => loaded });
     t.gateways.update(); // a slow phone: the stand-in's code isn't in yet
     expect(t.ran).toEqual([]);
     loaded = true;
     t.gateways.update();
-    expect(t.ran).toEqual(['hide', 'look characters']);
-    expect(t.where.inside).toBe(true);
-  });
-
-  it('after the reload, opens nothing when the house won’t let you in', () => {
-    const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe' }, ['characters']);
-    t.where.seen = true;
-    t.player.x = wardrobe.x;
-    t.player.z = wardrobe.z;
-    t.gateways.update();
-    expect(t.ran).toEqual(['hide']);
-    expect(t.where.inside).toBe(false);
-  });
-
-  it('pulls nobody back in who went outside while the lab’s code was on its way, without a reload', () => {
-    let loaded = false;
-    const { gateways, ran, store, where } = inside(['characters'], { labLoaded: () => loaded });
-    store.set(SEEN_KEY, '["characters"]');
-    gateways.press();
-    where.inside = false; // Go outside, on the same door ring
-    loaded = true;
-    gateways.update();
-    expect(ran).toEqual([]);
-    expect(where.inside).toBe(false);
+    expect(t.ran).toEqual(['look characters']);
   });
 });

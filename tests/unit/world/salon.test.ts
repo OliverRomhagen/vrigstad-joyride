@@ -6,6 +6,7 @@ import {
   BARBER_CHAIR,
   CHAIR_BEHIND,
   CHAIR_SIDE,
+  CLOSET_FRONT,
   SALON_DOOR,
   SALON_SIZE,
   SALON_WINDOW,
@@ -50,7 +51,7 @@ describe('the salon', () => {
   it('keeps its furniture and the spots you stand at inside the room', () => {
     for (const { p } of salonSolids())
       for (let i = 0; i < p.length; i += 2) expect(inRoom(room, p[i]!, p[i + 1]!, undefined, 1e-6)).toBe(true); // against the walls, at most
-    for (const { u, v } of [BARBER_CHAIR, CHAIR_SIDE, CHAIR_BEHIND]) {
+    for (const { u, v } of [BARBER_CHAIR, CHAIR_SIDE, CHAIR_BEHIND, CLOSET_FRONT]) {
       const p = salonPoint(u, v);
       expect(inRoom(room, p.x, p.z)).toBe(true);
       // and clear of the furniture you walk round

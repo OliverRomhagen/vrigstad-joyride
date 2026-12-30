@@ -125,10 +125,7 @@ export const PromptNoteKind = {
   BUILD: 'build',
   /** the bass box's switch between its shots: a chip to tap, on touch only, where the pad has no room for its key */
   BOX_MODE: 'box-mode',
-  /**
-   * another thing to do here, which E isn't: B on a keyboard, a chip to tap on touch, and either runs its command line.
-   * The safehouse's wardrobe beside its Go outside (#2217)
-   */
+  /** another thing to do here, which E isn't: B on a keyboard, a chip to tap on touch, and either runs its command line */
   SECOND: 'second',
 } as const;
 

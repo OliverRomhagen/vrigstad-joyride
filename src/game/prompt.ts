@@ -21,7 +21,7 @@ const neonNote = (c: Car, coarse: boolean) =>
   c.parts[PART_SLOTS.NEON] && !coarse ? (c.neonOff ? ' · neon off' : ' · neon on') + ` (${NEON_KEY.LABEL})` : '';
 /**
  * The prompt's quieter second key: who a named character is (#1476), an RC toy's build mode at its stand (lab rc), or
- * an offer's second thing to do (a safehouse's wardrobe, #2217), which are never in reach together. One constant for
+ * an offer's second thing to do, which are never in reach together. One constant for
  * the key and the letter the prompt shows.
  */
 export const SECOND_KEY = { CODE: 'KeyB', LABEL: 'B' } as const;
@@ -51,7 +51,7 @@ const buildNote = (label: string, coarse: boolean) =>
     ? `<button type="button" class="build" data-build lang="sv">${label}</button>`
     : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd><span lang="sv">${label}</span></span>`;
 
-// an offer's second thing to do (the wardrobe beside Go outside): its key, or on touch a chip to tap, as the build's is
+// an offer's second thing to do: its key, or on touch a chip to tap, as the build's is
 const secondNote = (label: string, coarse: boolean) =>
   coarse
     ? `<button type="button" class="build" data-second>${label}</button>`

@@ -43,7 +43,6 @@ export interface ActionOffersDeps {
   endWand(why?: WandEnd): void; // put the wand away, saying why (cats.ts's CAT_WAND_END); by default you put it away
   menuOpen(): boolean; // a screen is open: the menu plate, the garage or the pause menu
   plateOpen(): boolean; // the menu plate is open, the one screen closeMenu closes
-  lookOpen(): boolean; // the look builder is open, which a safehouse's wardrobe opens without leaving the house
   closeMenu(): void;
   leaveHouse(): void;
   nearPlace(): Place | null;
@@ -90,8 +89,7 @@ export interface ActionOffersDeps {
     | 'pressFromRange'
     | 'nearM'
   > | null;
-  // a gateway in reach: what E offers there, and indoors, where E is Go outside, the B beside it (a safehouse's wardrobe)
-  readonly gateway?: { readonly offer: Offer | null; readonly second: PromptNote | null; press(): boolean } | null;
+  readonly gateway?: { readonly offer: Offer | null; press(): boolean } | null;
   readonly rangeTable?: { readonly offer: Offer | null } | null; // a gun on the range's weapon table in reach: E borrows it
   readonly gunBench?: { readonly offer: Offer | null } | null; // the range's gun bench in reach: E puts the gun in your hand in its vise
   readonly pickup?: { readonly offer: Offer | null; press(): boolean } | null; // an item lying in reach (the shovel, #339): press is false when none is
@@ -171,17 +169,7 @@ export function actionOffers(
       rank: INTERACTION_RANK.WAND,
       offer: () => (g.wandOut ? { label: 'Put the wand away', run: 'put-away-wand' } : null),
     },
-    {
-      rank: INTERACTION_RANK.INSIDE,
-      offer: () => {
-        // the menu plate (the wardrobe's lab notice) takes E to close it, as everywhere else, and the builder the wardrobe
-        // opened keeps F and Enter on its buttons from walking you out behind it
-        if (!places.inside || g.plateOpen() || g.lookOpen()) return null;
-        // and B waits behind any screen, the builder the wardrobe opened among them
-        const second = g.menuOpen() ? null : g.gateway?.second;
-        return { label: 'Go outside', run: 'go-outside', notes: second ? [second] : undefined };
-      },
-    },
+    { rank: INTERACTION_RANK.INSIDE, offer: () => (places.inside ? { label: 'Go outside', run: 'go-outside' } : null) },
     // the prompt waits behind a screen, and E closes the menu plate; the garage and the pause menu close from their own keys,
     // so E does nothing behind them, as it did before the offers
     {

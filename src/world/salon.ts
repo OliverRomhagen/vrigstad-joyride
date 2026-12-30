@@ -44,6 +44,8 @@ export const SALON_FURNITURE = {
   shelf: { u0: 2.2, u1: 6.8, v0: 7.65, v1: 8, hM: 0.8 },
   /** the three waiting chairs and the magazine table, in a row under the window, their backs to it */
   waiting: { u0: 1.1, u1: 4.6, v0: 0.15, v1: 0.95, hM: 0.85 },
+  /** the staff's closet in the back corner east of the basin, marked Personal: it opens the character picker (#2217) */
+  closet: { u0: 9.8, u1: 10.8, v0: 7.45, v1: 8, hM: 2.1 },
 } as const;
 /** the waiting chairs' middles along the window (m, u), and the magazine table's */
 export const WAITING_CHAIRS_U = [1.5, 2.3, 3.1] as const;
@@ -97,6 +99,10 @@ export function salonSolids(): StandingSolid[] {
 
 /** Where you stand to sit down in the barber chair, and stand up again: beside it, in the aisle, facing into the shop. */
 export const CHAIR_SIDE = { u: BARBER_CHAIR.u + 0.85, v: BARBER_CHAIR.v - 0.3 } as const;
+/** Where E opens the closet (m, in the room's frame): in front of its doors, clear of the side wall and the basin. */
+export const CLOSET_FRONT = { u: 10.3, v: 6.4 } as const;
+/** The heading that faces out of the shop, towards the front wall (−v): your back to the closet. */
+export const SALON_FACING_FRONT = TORGET_9.angle;
 /** Where the frisor mode stands you: in the aisle behind the barber chair, facing it and the mirror. */
 export const CHAIR_BEHIND = { u: BARBER_CHAIR.u, v: BARBER_CHAIR.v - 1.15 } as const;
 

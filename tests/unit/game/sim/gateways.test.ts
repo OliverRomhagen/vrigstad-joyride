@@ -4,6 +4,7 @@ import { BACK_KNOCK_AT } from '#game/kiosk-back-hatch';
 import { HOME } from '#game/player';
 import { standFor } from '#game/rc-lab';
 import {
+  closetSite,
   GATEWAY_BACK_M,
   GATEWAY_REACH_M,
   GATEWAYS,
@@ -18,7 +19,6 @@ import {
   skjutbananSite,
   spotBeside,
   tallasenSite,
-  wardrobeSite,
 } from '#game/sim/gateways';
 import { GALLERY_REACH_M, GALLERY_SPOT, offRange } from '#game/sim/shooting-gallery';
 import { LAB_EXPERIMENTS } from '#lab/flags';
@@ -26,6 +26,8 @@ import { LandUse } from '#world/data';
 import { tallasenFurniture } from '#world/furniture/tallasen';
 import { CLUB_BOOTH, CLUB_DECK, CLUB_GATE, CLUB_HOUSE, GRILL_KIOSK, landmarkPoint } from '#world/landmarks';
 import { pointInPolygon, segmentDistance } from '#world/polygon';
+import { inRoom } from '#world/rooms';
+import { BARBER_CHAIR, SALON_FACING_FRONT, SALON_FURNITURE, salonPoint, salonRoom, salonSolids } from '#world/salon';
 import { A_PLAN, A_RAIL, type PitchFrame, pitchPoint, STREET_FENCE } from '#world/tallasen';
 import { GroundCover, TALLASEN_GROUND } from '#world/tallasen-markings';
 import { TORGET_GROUND } from '#world/torget-ground';
@@ -71,9 +73,8 @@ describe('the gateways', () => {
     }
   });
 
-  it('a safehouse’s wardrobe opens the character picker, a lab panel indoors at the door ring you stand on inside', () => {
-    const s = wardrobeSite({ x: 12, z: -3 });
-    expect(s).toMatchObject({ x: 12, z: -3, indoors: true });
+  it('the salon’s closet opens the character picker, a lab panel', () => {
+    const s = closetSite();
     expect(isMode(s.gateway)).toBe(false);
     expect(s.gateway).toMatchObject({ lines: 'look characters', lab: 'characters' });
   });
@@ -85,6 +86,27 @@ describe('the gateways', () => {
 });
 
 describe('where the gateways stand', () => {
+  it('puts the closet’s ring inside the salon, in front of the closet, where you fit, and out of the barber chair’s reach', () => {
+    const s = closetSite(),
+      room = salonRoom({ heightAt: () => 0 }),
+      solids = salonSolids(),
+      body = 0.5; // the player's radius (player.ts WALL_R_M)
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * 2 * Math.PI,
+        x = s.x + Math.cos(a) * body,
+        z = s.z + Math.sin(a) * body;
+      expect(inRoom(room, x, z)).toBe(true);
+      for (const { p } of solids) expect(pointInPolygon(p, x, z)).toBe(false);
+    }
+    // the closet's doors are in reach from the ring's middle, and you face away from them, out into the shop
+    const { closet } = SALON_FURNITURE,
+      doors = salonPoint((closet.u0 + closet.u1) / 2, closet.v0);
+    expect(Math.hypot(doors.x - s.x, doors.z - s.z)).toBeLessThan(GATEWAY_REACH_M);
+    expect(s.h).toBe(SALON_FACING_FRONT);
+    const chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v);
+    expect(Math.hypot(chair.x - s.x, chair.z - s.z)).toBeGreaterThan(GATEWAY_REACH_M + 1.3); // the chair's CHAIR_REACH_M
+  });
+
   it('puts Lillebror behind Torggrillen, out of the way of Start, the back hatch and the RC toys’ reach, so E at him is his', () => {
     const toys = RC_STAND_SPOT,
       s = rcStandSite();

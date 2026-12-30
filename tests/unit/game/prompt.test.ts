@@ -87,14 +87,14 @@ describe('ActionPrompt draws the first offer', () => {
     const o: Offer = {
       label: 'Go outside',
       run: 'go-outside',
-      notes: [{ kind: PromptNoteKind.SECOND, label: 'Open the wardrobe', run: 'gateway' }],
+      notes: [{ kind: PromptNoteKind.SECOND, label: 'Look in the mirror', run: 'mirror' }],
     };
     const keys = setup(o);
-    expect(keys.html()).toBe('<kbd>E</kbd>Go outside<span class="also"><kbd>B</kbd>Open the wardrobe</span>');
+    expect(keys.html()).toBe('<kbd>E</kbd>Go outside<span class="also"><kbd>B</kbd>Look in the mirror</span>');
     expect(keys.prompt.pressSecond()).toBe(true);
-    expect(keys.ran).toEqual(['gateway']);
+    expect(keys.ran).toEqual(['mirror']);
     expect(setup(o, { coarse: true }).html()).toBe(
-      '<kbd>E</kbd>Go outside<button type="button" class="build" data-second>Open the wardrobe</button>',
+      '<kbd>E</kbd>Go outside<button type="button" class="build" data-second>Look in the mirror</button>',
     );
     // gone from the offers since the last draw (you went outside): B runs nothing, before the prompt draws again
     const left = setup(o);

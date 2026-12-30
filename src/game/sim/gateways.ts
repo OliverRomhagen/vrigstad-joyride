@@ -7,6 +7,7 @@
 import { TALLASEN_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
+import { CLOSET_FRONT, SALON_FACING_FRONT, salonPoint } from '#world/salon';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
@@ -23,7 +24,7 @@ export const GatewayId = {
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
-  WARDROBE: 'wardrobe',
+  CLOSET: 'closet',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -33,7 +34,7 @@ type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
 /**
  * What a gateway's way in does: switch you into a mode, with a Leave and its plate, or open a panel over the game (the
- * character picker at a wardrobe, #2217), which is all it does: no Leave, no plate, nothing said.
+ * character picker at the salon's closet, #2217), which is all it does: no Leave, no plate, nothing said.
  */
 const GatewayKind = { MODE: 'mode', PANEL: 'panel' } as const;
 
@@ -95,11 +96,6 @@ export interface GatewaySite {
   readonly h: number;
   /** a note's board is nailed to a tree's trunk here, so it has no post of its own */
   readonly onTree?: boolean;
-  /**
-   * it stands indoors, in the safehouse whose door ring is at (x, z): reached only while you are inside it, where you
-   * stand on that ring, and it has no ring of its own. E there is still the house's Go outside; B is the gateway's
-   */
-  readonly indoors?: boolean;
 }
 
 /** how near a gateway you press E (m): a step inside its ring, which is drawn this wide */
@@ -251,10 +247,10 @@ export const GATEWAYS: readonly Gateway[] = [
     saysEnded: "You're off Tallåsen's pitch.",
   },
   {
-    id: GatewayId.WARDROBE,
+    id: GatewayId.CLOSET,
     kind: GatewayKind.PANEL,
     name: 'The character picker',
-    enter: 'Open the wardrobe',
+    enter: 'Open the closet',
     lines: 'look characters', // the character builder, on its Characters tab: who you play
     lab: 'characters',
   },
@@ -470,15 +466,13 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
 }
 
 /**
- * A safehouse's wardrobe (#2217), indoors at the house whose door ring is at `door`: you stand on that ring while you're
- * inside. Safehouses have no room to walk in yet (#136), so it is a gateway without a spot of its own.
+ * The closet at the back of the salon on Torget (#2217): its ring in front of the closet's doors, inside the room, facing
+ * out into the shop, as the picker turns you to stand (gateways.ts).
  */
-export const wardrobeSite = (door: { readonly x: number; readonly z: number }): GatewaySite => ({
-  gateway: gatewayById(GatewayId.WARDROBE)!,
-  x: door.x,
-  z: door.z,
-  h: 0, // nothing puts you beside it: a panel has no Leave
-  indoors: true,
+export const closetSite = (): GatewaySite => ({
+  gateway: gatewayById(GatewayId.CLOSET)!,
+  ...salonPoint(CLOSET_FRONT.u, CLOSET_FRONT.v),
+  h: SALON_FACING_FRONT,
 });
 
 /** The raggare on the car park, who offers the donut challenge. */
