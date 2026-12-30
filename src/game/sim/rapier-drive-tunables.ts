@@ -302,9 +302,13 @@ export function registerRapierDriveTunables(t: Tunables): void {
     max: 1,
     help: 'the donut challenge’s loan car’s wall, in place of drift-slip, where it doesn’t wash out; never wider than driving.drift-max-slip',
   });
+  // never near 0: holdSlide's own countersteer is held under nine tenths of it, so at 0 a slide left alone would never
+  // open, meet its wall or wash out, and would charge for as long as Space is held. Too little is as bad, as the wall
+  // widens while the car slows: at 36 km/h, at 0.2 a slide left alone was still short of it after 12 s; at 0.4 it meets
+  // it at 6.3 s and washes out by 6.8, about twice the default's 2.9 and 3.7
   add('drift-oversteer', 'DRIFT_OVERSTEER', {
     unit: 'rad/s',
-    min: 0,
+    min: 0.4,
     max: 3,
     help: 'how fast a held slide opens by itself, left alone: the oversteer to catch; drift-steer-rate is held at least 0.5 over it, so a full countersteer still closes a slide',
   });
