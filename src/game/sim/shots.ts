@@ -804,25 +804,28 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     const hit = cast
       ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
-    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets you
-    if (world.you && hitsYou(s, x0, y0, z0, world.you, hit, cast ? out : null, out)) {
-      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
-      out.fliesOn = false;
-      return ShotStep.HIT;
-    }
     // someone lying on the ground, nearer along the step than what it met
     // a shot with a fuse goes on to the ground past them and lies there, as it does past anyone lying down
+    let onBody = false;
     if (world.lying?.length && !fuseS) {
       const len = Math.hypot(s.x - x0, s.y - y0, s.z - z0),
         hitT = !hit ? 1 : len > 1e-6 ? Math.hypot(hit.x - x0, hit.y - y0, hit.z - z0) / len : 0;
       // out may hold the cast's hit, but its share is read: written over only when the body is nearer
-      if (lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null) {
-        s.x = out.x;
-        s.y = out.y;
-        s.z = out.z;
-        out.fliesOn = false; // a paintball bursts on a body
-        return ShotStep.HIT;
-      }
+      onBody = lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null;
+    }
+    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets
+    // you. A body lying between is cover too (#2825): out then holds where the shot meets it
+    if (world.you && hitsYou(s, x0, y0, z0, world.you, onBody ? out : hit, onBody ? out : cast ? out : null, out)) {
+      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
+      out.fliesOn = false;
+      return ShotStep.HIT;
+    }
+    if (onBody) {
+      s.x = out.x;
+      s.y = out.y;
+      s.z = out.z;
+      out.fliesOn = false; // a paintball bursts on a body
+      return ShotStep.HIT;
     }
     if (hit) {
       hit.fliesOn = bounce(s, hit);
