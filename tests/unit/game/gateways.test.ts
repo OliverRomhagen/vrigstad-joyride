@@ -394,6 +394,17 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(plates).toEqual([garage.title, garage.title, '', bikeGarage.title]);
   });
 
+  it('with no gateway, is tidied up when R, a knock-out or Gripen! ends it', () => {
+    const { gateways, deps, commands, ran } = setUp();
+    for (const name of ['stars', 'god'])
+      commands.register(name, { help: 'a stand-in', run: a => `${ran.push(`${name} ${a.join(' ')}`)}` });
+    run(gateways, 'police-chase');
+    gateways.end();
+    expect(ran).toEqual(['stars 0', 'god off']); // god mode off, not left on after the chase
+    expect(deps.modeNow.name).toBeNull();
+    expect(deps.standAt).not.toHaveBeenCalled();
+  });
+
   it('tidies the last mode from a car too, beside its gateway, where its lines can run', () => {
     const game = { started: true, inCar: false },
       ran: string[] = [],

@@ -188,11 +188,15 @@ export class Gateways {
     this.g.toast(this.line(mode, this.away(mode)?.out ?? mode.saysOut));
   }
 
-  /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless they're away. */
+  /**
+   * Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless
+   * they're away. A mode with no gateway is tidied here (police-chase's god mode off), as nothing else of it would.
+   */
   end(caught = false) {
     const mode = this.active;
     if (!mode) return;
     this.setActive(null);
+    if (!mode.site) this.tidy(mode);
     if (caught) this.g.toast(this.away(mode)?.ended ?? mode.saysEnded, 3);
   }
 
