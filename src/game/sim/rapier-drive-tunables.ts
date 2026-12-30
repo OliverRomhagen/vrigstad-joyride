@@ -87,10 +87,13 @@ export const RAPIER_DRIVE = {
   // the loan car's wall (rad), in place of DRIFT_SLIP_RAD: a donut's, as wide as the slip cap, so the donut challenge (lab
   // donuts) still spins round on its car park. Its slide doesn't wash out at the wall
   DRIFT_DONUT_SLIP_RAD: 1,
-  // how fast a held slide opens by itself, left alone (rad/s): the oversteer the player has to catch (#2861)
-  DRIFT_OVERSTEER: 1.2,
+  // how fast a held slide opens by itself, left alone (rad/s): the oversteer the player has to catch (#2861). Left alone,
+  // it opens slowly and then dies: at 36 km/h it reaches its wall in about 2.4 s and washes out by 3.7 s, where 1.2
+  // swung the rear round in 0.6 s. 0.8 also leaves a keyboard the narrowest swing that still charges: a countersteer
+  // tapped 50 ms in every 200 holds 0.21 to 0.54 rad (0.13 to 0.52 at 0.7, and 0.54 to 0.70 at 1.2)
+  DRIFT_OVERSTEER: 0.8,
   // how much faster a full lock opens a held slide, or a full countersteer closes it (rad/s): a steady countersteer of
-  // about a quarter holds half a radian at 10 m/s. holdSlide holds it at least 0.5 over DRIFT_OVERSTEER, so a full
+  // about a fifth holds half its wall at 10 m/s, and a full one closes it in about 0.6 s. holdSlide holds it at least 0.5 over DRIFT_OVERSTEER, so a full
   // countersteer closes a slide whatever the two are tuned to
   DRIFT_STEER_RATE: 2.5,
   // the little a held slide countersteers by itself (1/s, times its angle), so an angle the player holds stays put;

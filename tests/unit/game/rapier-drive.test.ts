@@ -1030,18 +1030,19 @@ describe('rapier drive', () => {
   const tapThenLetGo = (i: number) => (i < 6 ? 1 : 0);
 
   it('left alone, a held slide comes round to its wall and washes out there, with no turbo', () => {
-    const { rig, c, steps } = slide(10, 4, tapThenLetGo);
-    // at its wall within 1.5 s: measured 0.8 s
-    const reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05);
-    expect(reach).toBeGreaterThan(0);
-    expect(reach * STEP_S).toBeLessThan(1.5);
+    const { rig, c, steps } = slide(10, 6, tapThenLetGo);
+    const reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05),
+      end = steps.findIndex(s => s.speed < DRIVING.DRIFT_KEEP_V);
+    // the rear opens slowly, to be caught rather than swung round: at its wall at 2.9 s (it was 0.8 s at drift-oversteer
+    // 1.2), and it dies there, under DRIVING.DRIFT_KEEP_V at 3.7 s
+    expect(reach * STEP_S).toBeGreaterThan(2);
+    expect(reach * STEP_S).toBeLessThan(3.5);
     expect(steps.every(s => Math.abs(s.slip) < DRIVING.DRIFT_MAX_SLIP)).toBe(true); // never past the line's cap
     // its turn never past the pull a slide may add, over the speed
     expect(steps.every(s => Math.abs(s.yaw) < RAPIER_DRIVE.DRIFT_ASSIST_MS2 / Math.max(1, s.speed) + 0.05)).toBe(true);
-    // washed out: under DRIVING.DRIFT_KEEP_V the slide ends, measured at 2.8 s, and no turbo fires
-    const end = steps.findIndex(s => s.speed < DRIVING.DRIFT_KEEP_V);
+    // washed out: under DRIVING.DRIFT_KEEP_V the slide ends, and no turbo fires
     expect(end).toBeGreaterThan(0);
-    expect(end * STEP_S).toBeLessThan(4);
+    expect(end * STEP_S).toBeLessThan(5);
     expect(c.drift).toBe(0);
     expect(c.boost).toBe(0);
     expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9);
@@ -1116,14 +1117,14 @@ describe('rapier drive', () => {
   });
 
   it('a steady countersteer holds half a radian, charging an orange spark, and letting go fires the long turbo', () => {
-    // swung out to its wall in half a second, then countersteered: the angle eases down over about a second and a half
-    // (physics.drive.drift-self-catch's 1/s) to where the car's own countersteer meets the oversteer the steering leaves,
-    // (drift-oversteer + drift-steer-rate × steer) / drift-self-catch: half a radian at −0.28 as tuned
-    const steer = -0.28,
-      { rig, c, steps } = slide(10, 5, i => (i < 30 ? 1 : steer)),
-      held = steps.slice(120).map(s => s.slip),
+    // swung out toward its wall in half a second, then countersteered: the angle eases down over two or three seconds to
+    // where the car's own countersteer meets the oversteer the steering leaves, (drift-oversteer + drift-steer-rate ×
+    // steer) / drift-self-catch, as holdSlide holds the two: about 0.42 rad at −0.18 as tuned
+    const steer = -0.18,
+      { rig, c, steps } = slide(10, 6, i => (i < 30 ? 1 : steer)),
+      held = steps.slice(180).map(s => s.slip),
       { DRIFT_OVERSTEER: oversteer, DRIFT_STEER_RATE: steerRate, DRIFT_SELF_CATCH: selfCatch } = RAPIER_DRIVE,
-      wall = wallAt(mean(steps.slice(120).map(s => s.speed))),
+      wall = wallAt(mean(steps.slice(180).map(s => s.speed))),
       expected =
         (oversteer + Math.max(steerRate, oversteer + 0.5) * steer) / Math.min(selfCatch, (0.9 * oversteer) / wall);
     expect(expected).toBeGreaterThan(0.3); // a slide to hold, well off its wall and off straight
@@ -1136,6 +1137,26 @@ describe('rapier drive', () => {
     tick(rig, c, 1, steer, false);
     expect(c.drift).toBe(0);
     expect(c.boost).toBeGreaterThan(TURBO_S[1] - 0.1);
+  });
+
+  it('on a keyboard, a countersteer tapped 50 ms in every 200 holds a slide, and it keeps charging', () => {
+    const rig = makeRig(wide),
+      c = car();
+    c.T.handling.steerResponseS = 0.13; // the Volvo's: a key is eased in, not snapped to full
+    for (let i = 0; i < 3000 && c.v < 10; i++) tick(rig, c, 1, 0, false);
+    rig.drive.readBack();
+    const opens: number[] = [];
+    for (let i = 0; i < 5 * 60; i++) {
+      // half a second of the key into the slide, then the countersteer key tapped: 3 steps down, 9 up
+      tick(rig, c, 1, i < 30 ? 1 : (i - 30) % 12 < 3 ? -1 : 0, true);
+      rig.drive.readBack();
+      expect(c.drift).toBe(1); // a slide throughout
+      if (i >= 90) opens.push(c.slip * c.drift);
+    }
+    // measured 0.21 to 0.54 rad, about 0.32 on average: held off its wall (about 0.9 here) and off straight
+    expect(Math.min(...opens)).toBeGreaterThan(0.1);
+    expect(Math.max(...opens)).toBeLessThan(0.6);
+    expect(c.charge).toBeGreaterThan(TURBO_AT[1]); // charged past an orange spark
   });
 
   it('a full countersteer closes a slide within half a second, never past straight, and keeps it a slide with no turbo', () => {
