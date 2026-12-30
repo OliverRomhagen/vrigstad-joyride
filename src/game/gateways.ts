@@ -245,13 +245,15 @@ export class Gateways {
     const was = this.active;
     if (!was || was.id === next.id) return;
     this.setActive(null); // first, so lines that end the mode from inside it (arena off) don't see you out to it
-    this.tidy(was); // from a car too: `macro horn` in a car while the RC toys are out
+    // where you are on foot, as the next mode's lines may be refused and leave you there; from a car beside its gateway,
+    // where they can run (`macro horn` in a car while the RC toys are out)
+    this.tidy(was, this.g.game.inCar);
   }
 
-  // a mode's own things tidied by its leave lines: beside its gateway and out of any car first, where they can run (go
-  // rc refuses in a car)
-  private tidy(mode: Mode) {
-    this.standBeside(mode.site);
+  // a mode's own things tidied by its leave lines; `beside`: stood in front of its gateway first, which gets you out of
+  // any car, where they can run (go rc refuses in a car)
+  private tidy(mode: Mode, beside = true) {
+    if (beside) this.standBeside(mode.site);
     if (mode.leaveLines) this.run(mode.leaveLines);
   }
 

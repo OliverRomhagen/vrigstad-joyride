@@ -408,6 +408,24 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(deps.toast).toHaveBeenLastCalledWith('Back in the village.', 3);
   });
 
+  it('on foot, tidies the last mode where you are, so a refused way in leaves you where you pressed', () => {
+    const range = skjutbananSite(),
+      ran: string[] = [],
+      commands = new Commands();
+    commands.register('practice', { help: 'a stand-in', run: a => `${ran.push('practice ' + a.join(' '))}` });
+    commands.register('macro', { help: 'a stand-in', run: () => refuse('wanted', 'Lose the police first.') });
+    const { gateways, deps, player } = setUp({ sites: [range, haga], commands });
+    run(gateways, 'skjutbanan');
+    expect(gateways.on).toBe('skjutbanan');
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    expect(ran).toEqual(['practice off']); // the lent weapon back
+    expect(deps.standAt).not.toHaveBeenCalled(); // not pulled back to the range
+    expect([player.x, player.z]).toEqual([haga.x, haga.z]);
+    expect(deps.toast).toHaveBeenLastCalledWith('Lose the police first.', 2.5);
+  });
+
   it('tidies the last mode from a car too, beside its gateway, where its lines can run', () => {
     const game = { started: true, inCar: false },
       ran: string[] = [],
