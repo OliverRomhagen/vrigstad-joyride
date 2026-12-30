@@ -766,7 +766,7 @@ describe('brake lights (#304)', () => {
 
   it('drive(), which traffic and the police drive on, still slows on S at driving.counter-brake (#2866)', () => {
     const { cars } = fleet();
-    const c = car('volvo', 0, 800, 0, 'player');
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
     driveFor(cars, c, 4, 1, 0, false);
     c.thr = -1; // S already full, past the throttle's easing
     const v0 = c.v;
