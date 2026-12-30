@@ -18,12 +18,15 @@
 const fs = require('fs');
 const path = require('path');
 const VERSION = 'v0.3.0';
+// the release before it, whose tag the fixes are counted from
+const PREVIOUS = 'v0.2.0';
 // the community's invite, from the one place it is kept (site/.env, VITE_DISCORD_URL), shown without its https://
 const DISCORD = (fs.readFileSync(path.join(__dirname, '..', '..', 'site', '.env'), 'utf8').match(/^VITE_DISCORD_URL=(.+)$/m) || [])[1]?.trim().replace(/^https?:\/\//, '');
 if (!DISCORD) throw new Error('release-shots.js: no VITE_DISCORD_URL in site/.env');
 // the fixes since the last release, counted from the commits' titles: the card only plays when there are enough to boast of
-const FIXES = (() => { try { return require('child_process').execFileSync('git', ['log', '--format=%s', 'v0.2.0..HEAD'], { cwd: __dirname, encoding: 'utf8' }).split('\n').filter(s => /^fix(\(|:)/.test(s)).length; } catch { return 0; } })();
-const DEC_NIGHT = Date.UTC(2026, 11, 20, 21), DEC_DUSK = Date.UTC(2026, 11, 20, 14, 30);
+const FIXES = (() => { try { return require('child_process').execFileSync('git', ['log', '--format=%s', `${PREVIOUS}..HEAD`], { cwd: __dirname, encoding: 'utf8' }).split('\n').filter(s => /^fix(\(|:)/.test(s)).length; }
+  catch (err) { console.warn(`release-shots.js: couldn't count the fixes since ${PREVIOUS} (is its tag fetched?), so the fixes card is left out:`, err.message); return 0; } })();
+const DEC_DUSK = Date.UTC(2026, 11, 20, 14, 30);
 
 // a line the game's people say, as a subtitle: the Swedish as written in src/game/dialogue/pedestrians.ts, and its English
 const LINE = {
