@@ -375,6 +375,24 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(two.deps.modeNow.name).toBe('Horn');
   });
 
+  it('tells two modes apart by their macro, not their plate, which they can share', () => {
+    const plates: string[] = [],
+      plate = {
+        hidden: true,
+        set textContent(t: string) {
+          plates.push(t);
+        },
+      } as unknown as HTMLElement;
+    const { gateways } = setUp({ plate });
+    const garage = BUILT_IN_MACROS.find(m => m.name === 'garage')!,
+      bikeGarage = BUILT_IN_MACROS.find(m => m.name === 'bike-garage')!;
+    expect(garage.title).toBe(bikeGarage.title);
+    run(gateways, 'garage');
+    run(gateways, 'garage'); // the same mode again: nothing to tidy
+    run(gateways, 'bike-garage'); // another one: the garage's plate taken down first
+    expect(plates).toEqual([garage.title, garage.title, '', bikeGarage.title]);
+  });
+
   it('is left alone by a macro that is no mode', () => {
     const { gateways, deps } = setUp();
     run(gateways, 'horn');

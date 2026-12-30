@@ -62,7 +62,10 @@ export interface GatewaysDeps {
 
 /** The mode you're in. */
 interface Mode {
-  name: string;
+  /** which mode it is: its gateway's id, or with none its macro's name (`police-chase`) */
+  id: string;
+  /** what the HUD's plate and the Play tab's Leave row show ('Police chase') */
+  title: string;
   /** its gateway, which Leave puts you back beside; a mode with none leaves you where you are */
   site: GatewaySite | null;
   leaveLines?: string;
@@ -70,7 +73,10 @@ interface Mode {
   saysEnded: string;
 }
 
-const siteMode = (site: GatewaySite): Mode => ({ ...site.gateway, site });
+const siteMode = (site: GatewaySite): Mode => {
+  const { id, name, leaveLines, saysOut, saysEnded } = site.gateway;
+  return { id, title: name, site, leaveLines, saysOut, saysEnded };
+};
 
 /** The gateways in the village, and the mode you're in. */
 export class Gateways {
@@ -220,7 +226,8 @@ export class Gateways {
     if (site) return siteMode(site);
     const title = macro.title ?? name;
     return {
-      name: title,
+      id: name,
+      title,
       site: null,
       leaveLines: macro.leaveLines,
       saysOut: [`You've left ${title}.`],
@@ -228,10 +235,11 @@ export class Gateways {
     };
   }
 
-  // one mode at a time: the last one's own things tidied before the next sets you up
+  // one mode at a time: the last one's own things tidied before the next sets you up; by id, as two modes can share a
+  // title (garage and bike-garage are both Plåt-Pelle's garage)
   private tidyFor(next: Mode) {
     const was = this.active;
-    if (!was || (was.site ? was.site === next.site : was.name === next.name)) return;
+    if (!was || was.id === next.id) return;
     this.setActive(null); // first, so lines that end the mode from inside it (arena off) don't see you out to it
     if (was.leaveLines) this.run(was.leaveLines);
   }
@@ -327,15 +335,15 @@ export class Gateways {
 
   private setActive(mode: Mode | null) {
     this.active = mode;
-    const name = mode?.name ?? null;
-    this.g.modeNow.name = name;
-    this.g.plate.hidden = !name;
-    this.g.plate.textContent = name ?? '';
+    const title = mode?.title ?? null;
+    this.g.modeNow.name = title;
+    this.g.plate.hidden = !title;
+    this.g.plate.textContent = title ?? '';
   }
 
   private line(mode: Mode, lines: readonly string[]) {
-    const n = this.said.get(mode.name + lines[0]) ?? 0;
-    this.said.set(mode.name + lines[0], n + 1);
+    const n = this.said.get(mode.id + lines[0]) ?? 0;
+    this.said.set(mode.id + lines[0], n + 1);
     return lines[n % lines.length]!;
   }
 
