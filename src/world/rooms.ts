@@ -4,7 +4,7 @@
 // stands everyone on its floor (main.ts `floorAt`) and keeps the camera inside it (render/camera-rig.ts). Being in a
 // room hides nobody: that is a safehouse's (src/game/places.ts), not a room's.
 import type { BuildingIndex } from './buildings';
-import { inFrame, pointInPolygon } from './polygon';
+import { fromFrame, inFrame, pointInPolygon } from './polygon';
 
 /** The four walls of a room, by where they stand in its frame. */
 export const RoomWall = {
@@ -42,51 +42,64 @@ export interface Room {
   doors: readonly RoomDoor[];
 }
 
-/** how thick a room's walls are, outside its box (m): thick enough that nothing walking or driving passes through in a step */
-export const ROOM_WALL_M = 0.2;
 /**
- * how far a doorway lets you through the house round the room (m), out from the wall's inner face: past its thickness and
- * the widest person's radius, so you reach the gap before the house's outline stops you. The room's wall should stand on
- * the house's outline, or within this of it.
+ * how thick a room's walls are, outside its box (m). A walker's step is far shorter, but a shove, a knockback or a
+ * thrown body can move further in one: BuildingIndex.collide puts those back rather than through (keepToDoorways).
  */
-const DOORWAY_REACH_M = 1.2;
+export const ROOM_WALL_M = 0.2;
+/** the widest circle that walks through a room's doors (m): the player's (player.ts WALL_R_M); villagers are 0.35, cats 0.25 */
+export const ROOM_WALKER_R_M = 0.5;
+/**
+ * how far out from a room's walls' inner face the outline of the house round it may lie (m): past the wall's thickness
+ * and up to a metre more, for a mapped outline that isn't quite where the wall is. Further out, the house stops a walker
+ * before they reach the doorway.
+ */
+export const ROOM_OUTLINE_MAX_M = 1.2;
+/**
+ * how far a doorway lets a centre through the house round the room (m), out from the wall's inner face. A walker of
+ * radius r touches an outline lying e out once their centre is e + r from the wall, so the doorway reaches that far
+ * for the widest walker on the furthest outline.
+ */
+const DOORWAY_REACH_M = ROOM_OUTLINE_MAX_M + ROOM_WALKER_R_M;
+/** m: roomFloorAt still answers this far under a room's floor, so a step up through the door onto it lands on it */
+const ROOM_STEP_M = 0.4;
 
 const _uv = { u: 0, v: 0 },
   _at = { x: 0, z: 0 };
-
-// the world point at (u, v) in the room's frame, written to `out`: the inverse of polygon.ts `inFrame`
-function roomPoint(room: Room, u: number, v: number, out = { x: 0, z: 0 }) {
-  const c = Math.cos(room.angle),
-    s = Math.sin(room.angle);
-  out.x = room.x + u * c - v * s;
-  out.z = room.z + u * s + v * c;
-  return out;
-}
 
 // `at` kept within `marginM` of 0 and of `size`, or at the middle where `size` is narrower than both margins
 function within(at: number, size: number, marginM: number) {
   return size < 2 * marginM ? size / 2 : Math.min(Math.max(at, marginM), size - marginM);
 }
 
-/** Whether (x, z) is in the room's box, and, given a height `y` (m, the terrain's), whether it is under its ceiling. */
-export function inRoom(room: Room, x: number, z: number, y?: number) {
+/**
+ * Whether (x, z) is in the room's box, grown by `marginM` (m) on every side, and, given a height `y` (m, the terrain's),
+ * whether it is under its ceiling.
+ */
+export function inRoom(room: Room, x: number, z: number, y?: number, marginM = 0) {
   // a cheap test first: groundAt asks every step, for every car and person, and nearly every point is far from any room
-  const reach = room.widthM + room.depthM;
+  const reach = room.widthM + room.depthM + marginM;
   if (Math.abs(x - room.x) > reach || Math.abs(z - room.z) > reach) return false;
   if (y !== undefined && y >= room.floorY + room.ceilingM) return false;
   const { u, v } = inFrame(room, x, z, _uv);
-  return u >= 0 && u <= room.widthM && v >= 0 && v <= room.depthM;
+  return u >= -marginM && u <= room.widthM + marginM && v >= -marginM && v <= room.depthM + marginM;
 }
 
-/** The room (x, z) is in, under its ceiling when `y` is given (m, the terrain's heights); null outside every room. */
-export function roomAt(rooms: readonly Room[], x: number, z: number, y?: number): Room | null {
-  for (const room of rooms) if (inRoom(room, x, z, y)) return room;
+/** The room (x, z) is in, its box grown by `marginM` (m), under its ceiling when `y` is given (m, the terrain's heights); null outside every room. */
+export function roomAt(rooms: readonly Room[], x: number, z: number, y?: number, marginM = 0): Room | null {
+  for (const room of rooms) if (inRoom(room, x, z, y, marginM)) return room;
   return null;
 }
 
-/** The floor under (x, z) in a room (m, the terrain's heights), or null outside every room: main.ts reads it in groundAt. */
-export function roomFloorAt(rooms: readonly Room[], x: number, z: number) {
-  return roomAt(rooms, x, z)?.floorY ?? null;
+/**
+ * The floor under (x, z) in a room (m, the terrain's heights), or null outside every room. Given a height `y` (m, the
+ * terrain's), only from just under the floor (ROOM_STEP_M) up to the ceiling: over it, on the roof, the room isn't the
+ * ground. main.ts reads it in groundAt, which has no height: there it answers at any height.
+ */
+export function roomFloorAt(rooms: readonly Room[], x: number, z: number, y?: number) {
+  const room = roomAt(rooms, x, z, y);
+  if (!room || (y !== undefined && y < room.floorY - ROOM_STEP_M)) return null;
+  return room.floorY;
 }
 
 // the world outline (flat [x, z, …]) of the frame's box from (u0, v0) to (u1, v1)
@@ -98,7 +111,7 @@ function frameRect(room: Room, u0: number, v0: number, u1: number, v1: number) {
     [u1, v1],
     [u0, v1],
   ] as const) {
-    const p = roomPoint(room, u, v, _at);
+    const p = fromFrame(room, u, v, _at);
     out.push(p.x, p.z);
   }
   return out;
@@ -134,7 +147,8 @@ export function roomWalls(room: Room): number[][] {
 
 /**
  * Where a centre may stand inside the house round the room without the house's outline stopping it (BuildingIndex.letThrough):
- * the room's box, and each doorway out to DOORWAY_REACH_M past the wall. Everywhere else the house stays solid.
+ * the room's box first, then each doorway out to DOORWAY_REACH_M from the wall's inner face. Everywhere else the house
+ * stays solid.
  */
 export function roomOpenings(room: Room): number[][] {
   const { widthM: w, depthM: d } = room,
@@ -162,10 +176,11 @@ export function openRoom(
   buildings: Pick<BuildingIndex, 'footprints' | 'footprintsAt' | 'letThrough' | 'addSolid'>,
   room: Room,
 ) {
-  const { x: mx, z: mz } = roomPoint(room, room.widthM / 2, room.depthM / 2),
-    openings = roomOpenings(room);
+  const { x: mx, z: mz } = fromFrame(room, room.widthM / 2, room.depthM / 2),
+    [inside, ...doorways] = roomOpenings(room);
+  // only outlines that contain the room's middle are opened: a house it only reaches into, or one beside it, stays solid
   for (const i of buildings.footprintsAt(mx, mz) ?? [])
-    if (pointInPolygon(buildings.footprints[i]!.p, mx, mz)) buildings.letThrough(i, openings);
+    if (pointInPolygon(buildings.footprints[i]!.p, mx, mz)) buildings.letThrough(i, inside!, doorways);
   for (const p of roomWalls(room)) buildings.addSolid(p);
 }
 
@@ -180,7 +195,7 @@ export function clampIntoRoom(room: Room, p: { x: number; y: number; z: number }
     cv = within(v, room.depthM, marginM),
     cy = room.floorY + within(p.y - room.floorY, room.ceilingM, marginM);
   if (cu === u && cv === v && cy === p.y) return false;
-  roomPoint(room, cu, cv, _at);
+  fromFrame(room, cu, cv, _at);
   p.x = _at.x;
   p.z = _at.z;
   p.y = cy;

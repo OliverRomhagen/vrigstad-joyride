@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { PEDESTRIAN_WALL_R_M } from '#game/pedestrians';
+import { WALL_R_M } from '#game/player';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind } from '#world/data';
 import {
   clampIntoRoom,
   inRoom,
   openRoom,
+  ROOM_OUTLINE_MAX_M,
+  ROOM_WALKER_R_M,
   ROOM_WALL_M,
   type Room,
   RoomWall,
@@ -31,8 +35,12 @@ const ROOM: Room = {
 const HOUSE = [-ROOM_WALL_M, -ROOM_WALL_M, 30, -ROOM_WALL_M, 30, 6 + ROOM_WALL_M, -ROOM_WALL_M, 6 + ROOM_WALL_M];
 const R = 0.5; // the player's radius against walls (player.ts WALL_R_M)
 
-function houseWithRoom(room = ROOM) {
-  const index = new BuildingIndex(makeWorld({ b: [{ p: HOUSE, h: 8, k: BuildingKind.OTHER }] }));
+// the same house, its north outline lying as far out from the room's front wall's inner face as a room allows
+const OUT = ROOM_OUTLINE_MAX_M;
+const WIDE_HOUSE = [-ROOM_WALL_M, -OUT, 30, -OUT, 30, 6 + ROOM_WALL_M, -ROOM_WALL_M, 6 + ROOM_WALL_M];
+
+function houseWithRoom(room = ROOM, house = HOUSE) {
+  const index = new BuildingIndex(makeWorld({ b: [{ p: house, h: 8, k: BuildingKind.OTHER }] }));
   openRoom(index, room);
   return index;
 }
@@ -46,6 +54,16 @@ function walk(index: BuildingIndex, from: { x: number; z: number }, to: { x: num
     o.z += (to.z - from.z) / steps;
     index.collide(o, R);
   }
+  return o;
+}
+
+/** collides a circle at `from`, then moves it to `to` in one step, as a shove does, and collides it again; where it ends up */
+function shove(index: BuildingIndex, from: { x: number; z: number }, to: { x: number; z: number }) {
+  const o = { ...from };
+  index.collide(o, R);
+  o.x = to.x;
+  o.z = to.z;
+  index.collide(o, R);
   return o;
 }
 
@@ -65,6 +83,12 @@ describe('inRoom and roomAt', () => {
     expect(inRoom(ROOM, 5, 3, 5.8)).toBe(false); // up on the roof over it
   });
 
+  it('grows the box by a margin', () => {
+    expect(inRoom(ROOM, 5, -0.4)).toBe(false);
+    expect(inRoom(ROOM, 5, -0.4, undefined, 0.5)).toBe(true);
+    expect(roomAt([ROOM], 10.4, 3, 4, 0.5)).toBe(ROOM);
+  });
+
   it('turns with its frame', () => {
     const turned = { ...ROOM, angle: Math.PI / 2 }; // u runs south, v west
     expect(inRoom(turned, -3, 5)).toBe(true);
@@ -76,6 +100,13 @@ describe('roomFloorAt', () => {
   it('gives the floor in the room and nothing outside it', () => {
     expect(roomFloorAt([ROOM], 5, 3)).toBe(3);
     expect(roomFloorAt([ROOM], 15, 3)).toBeNull();
+  });
+
+  it('given a height, only between just under the floor and the ceiling', () => {
+    expect(roomFloorAt([ROOM], 5, 3, 3)).toBe(3);
+    expect(roomFloorAt([ROOM], 5, 3, 2.8)).toBe(3); // stepping up onto it
+    expect(roomFloorAt([ROOM], 5, 3, 1)).toBeNull(); // well under it
+    expect(roomFloorAt([ROOM], 5, 3, 7)).toBeNull(); // up on the roof over it
   });
 });
 
@@ -100,6 +131,40 @@ describe('openRoom', () => {
   it('keeps you out through a wall', () => {
     const o = walk(houseWithRoom(), { x: 2, z: -3 }, { x: 2, z: 3 });
     expect(o.z).toBeLessThan(-ROOM_WALL_M);
+  });
+
+  it('keeps you in through a wall', () => {
+    const o = walk(houseWithRoom(), { x: 2, z: 3 }, { x: 2, z: -3 });
+    expect(o.z).toBeCloseTo(R);
+  });
+
+  it('lets you in through the door of a house whose outline lies out past the wall', () => {
+    const o = walk(houseWithRoom(ROOM, WIDE_HOUSE), { x: 4.6, z: -4 }, { x: 4.6, z: 3 });
+    expect(o.x).toBeCloseTo(4.6);
+    expect(o.z).toBeCloseTo(3);
+  });
+
+  it('reaches out far enough for everyone who walks', () => {
+    expect(ROOM_WALKER_R_M).toBeGreaterThanOrEqual(Math.max(WALL_R_M, PEDESTRIAN_WALL_R_M));
+  });
+
+  it('lets no shove through a wall, in or out', () => {
+    const inward = shove(houseWithRoom(), { x: 2, z: -0.8 }, { x: 2, z: 1.2 }),
+      outward = shove(houseWithRoom(), { x: 2, z: 1.2 }, { x: 2, z: -1.5 });
+    expect(inward.z).toBeLessThan(-ROOM_WALL_M);
+    expect(outward.z).toBeGreaterThan(0);
+  });
+
+  it('lets a shove through the door, and in a room', () => {
+    const throughDoor = shove(houseWithRoom(), { x: 4.6, z: -0.8 }, { x: 4.6, z: 1.2 }),
+      inside = shove(houseWithRoom(), { x: 2, z: 2 }, { x: 6, z: 3 });
+    expect(throughDoor).toEqual({ x: 4.6, z: 1.2 });
+    expect(inside).toEqual({ x: 6, z: 3 });
+  });
+
+  it('puts you where you were sent, from far off', () => {
+    const o = shove(houseWithRoom(), { x: 2, z: -8 }, { x: 5, z: 3 });
+    expect(o).toEqual({ x: 5, z: 3 });
   });
 
   it('keeps the rest of the house solid, from outside and from the room', () => {
