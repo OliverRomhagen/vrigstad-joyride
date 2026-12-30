@@ -67,7 +67,7 @@ export interface GatewaysDeps {
 
 /** The mode you're in. */
 interface Mode {
-  /** which mode it is: its gateway's id, or with none its macro's name (`police-chase`) */
+  /** which mode it is: its gateway's id (or the gateway's whose mode it shares), or with none its macro's name (`police-chase`) */
   id: string;
   /** what the HUD's plate and the Play tab's Leave row show ('Police chase') */
   title: string;
@@ -79,8 +79,8 @@ interface Mode {
 }
 
 const siteMode = (site: GatewaySite): Mode => {
-  const { id, name, leaveLines, saysOut, saysEnded } = site.gateway;
-  return { id, title: name, site, leaveLines, saysOut, saysEnded };
+  const { id, modeOf, name, leaveLines, saysOut, saysEnded } = site.gateway;
+  return { id: modeOf ?? id, title: name, site, leaveLines, saysOut, saysEnded };
 };
 
 /** The gateways in the village, and the mode you're in. */
@@ -216,10 +216,10 @@ export class Gateways {
     if (next) this.tidyFor(next);
   }
 
-  /** A mode's macro set it up. */
+  /** A mode's macro set it up: the one you're in kept when it's the same, so Leave still takes you back the way you came in. */
   entered(name: string) {
     const mode = this.modeOf(name);
-    if (mode) this.setActive(mode);
+    if (mode && mode.id !== this.active?.id) this.setActive(mode);
   }
 
   // the mode a showcase macro sets up, or null for any other macro

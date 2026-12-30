@@ -391,7 +391,7 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     run(gateways, 'garage');
     run(gateways, 'garage'); // the same mode again: nothing to tidy
     run(gateways, 'bike-garage'); // another one: the garage's plate taken down first
-    expect(plates).toEqual([garage.title, garage.title, '', bikeGarage.title]);
+    expect(plates).toEqual([garage.title, '', bikeGarage.title]);
   });
 
   it('with no gateway, is tidied up when R, a knock-out or Gripen! ends it', () => {
@@ -406,6 +406,25 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     run(gateways, 'police-chase');
     gateways.end(true);
     expect(deps.toast).toHaveBeenLastCalledWith('Back in the village.', 3);
+  });
+
+  it('counts the arena as one mode whether you came in by Gunnar or by his notice', () => {
+    const arena = arenaSite(),
+      notice = gilletNoticeSite(null),
+      { gateways, deps, player, commands, ran } = setUp({ sites: [arena, notice] });
+    commands.register('arena', { help: 'a stand-in', run: a => `${ran.push('arena ' + a.join(' '))}` });
+    player.x = notice.x;
+    player.z = notice.z;
+    gateways.press();
+    vi.mocked(deps.readNote).mock.calls[0]![1].run();
+    expect(gateways.on).toBe('gillet-notice');
+    ran.length = 0;
+    run(gateways, 'arena-challenge'); // the harder round, on the same grounds
+    expect(ran).toEqual([]); // not torn down and laid again
+    expect(gateways.on).toBe('gillet-notice'); // and Leave still takes you back to the notice
+    gateways.leave();
+    const at = spotBeside(notice);
+    expect(deps.standAt).toHaveBeenLastCalledWith(at.x, at.z, at.h);
   });
 
   it('on foot, tidies the last mode where you are, so a refused way in leaves you where you pressed', () => {

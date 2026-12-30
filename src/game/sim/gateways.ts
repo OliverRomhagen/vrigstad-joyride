@@ -46,6 +46,8 @@ export interface Gateway {
    * console's `macro` for one of them shows its plate, and Leave puts you back beside it
    */
   readonly modes?: readonly string[];
+  /** the gateway whose mode this one's is, when both set up the same (Gunnar's notice leads to his arena): one mode, whichever you came in by */
+  readonly modeOf?: GatewayId;
   /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
   readonly leaveLines?: string;
   /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
@@ -165,6 +167,7 @@ export const GATEWAYS: readonly Gateway[] = [
     lines: ARENA_LINES,
     leaveLines: ARENA_LEAVE_LINES,
     note: NoteId.GILLET,
+    modeOf: GatewayId.ARENA,
     saysIn: [`The arena: no traffic, people or police while you are in it. Shoot Halmgubben. ${ARENA_RULES}`],
     saysOut: ["You've left the arena: the village is back."],
     saysEnded: "You're out of the arena.",
