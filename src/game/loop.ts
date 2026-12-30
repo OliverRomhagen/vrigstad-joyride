@@ -37,6 +37,7 @@ import {
   wayOf,
 } from './player';
 import type { Wanted } from './police';
+import { ROLLING_MS } from './rapier-drive';
 import type { RcLab } from './rc-lab';
 import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
@@ -481,7 +482,7 @@ export class GameLoop {
     this.drawnPaused = false;
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       // in a car rolling forward, S with W still held brakes, as S wins over Space (#2866)
-      my = game.started ? pedalOf(!!keys.up, !!keys.down, joy.y, game.inCar && (game.pcar?.v ?? 0) > 0.5) : 0;
+      my = game.started ? pedalOf(!!keys.up, !!keys.down, joy.y, game.inCar && (game.pcar?.v ?? 0) > ROLLING_MS) : 0;
     // where the frame's real time becomes the game's time (game.clockS, the day, every rule): a time scale goes here, once
     const steps = this.clock.advance(frameS);
     for (let n = steps; n > 0; n--) {

@@ -93,8 +93,8 @@ function footBrakeShare(back: number) {
 // back while steering doesn't
 const BRAKE_FROM = 0.3;
 // rolling forward faster than this (m/s), S is the foot brake; slower, the car is stopped, and S reverses after
-// RAPIER_DRIVE.REVERSE_DELAY_S
-const ROLLING_MS = 0.5;
+// RAPIER_DRIVE.REVERSE_DELAY_S. The loop reads it too: rolling forward, S wins over W
+export const ROLLING_MS = 0.5;
 // once S has reversed, the car rolling forward faster than this (m/s) for REVERSE_LOST_S on end is going down a slope too
 // steep for reverse to climb: S holds it on the brake instead until it is let go, or it would creep down, braking and
 // letting go by turns. Held that long, so a jolt forward (backing into a wall, a bump) doesn't take the reverse away
@@ -650,10 +650,13 @@ export class RapierDrive {
     // already, it reverses at once. Never while sliding: S has just ended the slide above, or it was too light to. On a
     // slope too steep to back up, it holds the car on the brake until let go (REVERSE_LOST_MS)
     const rolling = v > ROLLING_MS;
-    this.stoppedS = back > 0 && !rolling ? this.stoppedS + STEP_S : 0;
-    if (back === 0) this.reverseLost = this.hasReversed = false;
+    // a slide counts none of it: a donut's nose can turn slower than ROLLING_MS with the stick a little back, and the
+    // reverse it counted would be lost, holding the car on the brake once the slide ends
+    const pulled = back > 0 && !this.drift;
+    this.stoppedS = pulled && !rolling ? this.stoppedS + STEP_S : 0;
+    if (!pulled) this.reverseLost = this.hasReversed = false;
     let reversing =
-      back > 0 && !rolling && !this.reverseLost && (v < -ROLLING_MS || this.stoppedS >= RAPIER_DRIVE.REVERSE_DELAY_S);
+      pulled && !rolling && !this.reverseLost && (v < -ROLLING_MS || this.stoppedS >= RAPIER_DRIVE.REVERSE_DELAY_S);
     if (reversing) this.hasReversed = true;
     // counted on through a roll past ROLLING_MS, where S brakes, so a steep slope can't reset it by turns
     this.forwardWhileReversingS = this.hasReversed && v > REVERSE_LOST_MS ? this.forwardWhileReversingS + STEP_S : 0;
