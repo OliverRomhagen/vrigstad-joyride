@@ -6,8 +6,9 @@ import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
 import { drawnSlideShare, frontAxleAngle, limitYawRate, yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
-import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
+import { RAPIER_DRIVE, registerRapierDriveTunables } from '#game/sim/rapier-drive-tunables';
 import { burnout } from '#game/sim/sounds/tyres';
+import { Tunables } from '#game/sim/tunables';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
 import { Decks } from '#world/decks';
@@ -1323,7 +1324,10 @@ describe('rapier drive', () => {
 
   // The wall a held slide may open to at `speed` (m/s) on asphalt: as wide as pulls as hard as gripping may
   const wallAt = (speed: number) =>
-    Math.min(RAPIER_DRIVE.DRIFT_SLIP_RAD, (RAPIER_DRIVE.LAT_MAX_MS2 - 6.5) / (speed * RAPIER_DRIVE.DRIFT_LINE_GRIP));
+    Math.min(
+      RAPIER_DRIVE.DRIFT_SLIP_RAD,
+      (RAPIER_DRIVE.LAT_MAX_MS2 - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) / (speed * RAPIER_DRIVE.DRIFT_LINE_GRIP),
+    );
   // A tap of full lock to start a slide, then the wheel left alone
   const tapThenLetGo = (i: number) => (i < 6 ? 1 : 0);
 
@@ -1558,7 +1562,8 @@ describe('rapier drive', () => {
       const wall = () =>
         Math.min(
           RAPIER_DRIVE.DRIFT_SLIP_RAD,
-          ((RAPIER_DRIVE.LAT_MAX_MS2 - 6.5) * mu) / (c.v * RAPIER_DRIVE.DRIFT_LINE_GRIP),
+          ((RAPIER_DRIVE.LAT_MAX_MS2 - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * mu) /
+            (c.v * RAPIER_DRIVE.DRIFT_LINE_GRIP),
         );
       // held between three fifths and four fifths of it by a countersteer pressed and let go, as a key would be
       let countering = false;
@@ -1583,6 +1588,26 @@ describe('rapier drive', () => {
       expect(reach).toBeGreaterThan(0); // measured 3.1 s
     } finally {
       RAPIER_DRIVE.DRIFT_SELF_CATCH = selfCatch;
+    }
+  });
+
+  it('with physics.drive.drift-oversteer at its least, a slide left alone still meets its wall and washes out', () => {
+    const t = new Tunables();
+    registerRapierDriveTunables(t);
+    const oversteer = RAPIER_DRIVE.DRIFT_OVERSTEER;
+    RAPIER_DRIVE.DRIFT_OVERSTEER = t.entry('physics.drive.drift-oversteer')?.min ?? 0;
+    try {
+      const { c, steps } = slide(10, 12, tapThenLetGo),
+        reach = steps.findIndex(s => Math.abs(Math.abs(s.slip) - wallAt(s.speed)) < 0.05),
+        end = steps.findIndex(s => s.speed < DRIVING.DRIFT_KEEP_V);
+      // measured: at its wall at 6.3 s, washed out by 6.8 (2.9 and 3.7 at the default 0.8)
+      expect(reach).toBeGreaterThan(0);
+      expect(end).toBeGreaterThan(reach);
+      expect(end * STEP_S).toBeLessThan(8);
+      expect(c.drift).toBe(0);
+      expect(c.boost).toBe(0);
+    } finally {
+      RAPIER_DRIVE.DRIFT_OVERSTEER = oversteer;
     }
   });
 
