@@ -1026,7 +1026,10 @@ describe('rapier drive', () => {
 
   // The wall a held slide may open to at `speed` (m/s) on asphalt: as wide as pulls as hard as gripping may
   const wallAt = (speed: number) =>
-    Math.min(RAPIER_DRIVE.DRIFT_SLIP_RAD, (RAPIER_DRIVE.LAT_MAX_MS2 - 6.5) / (speed * RAPIER_DRIVE.DRIFT_LINE_GRIP));
+    Math.min(
+      RAPIER_DRIVE.DRIFT_SLIP_RAD,
+      (RAPIER_DRIVE.LAT_MAX_MS2 - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) / (speed * RAPIER_DRIVE.DRIFT_LINE_GRIP),
+    );
   // A tap of full lock to start a slide, then the wheel left alone
   const tapThenLetGo = (i: number) => (i < 6 ? 1 : 0);
 
@@ -1261,7 +1264,8 @@ describe('rapier drive', () => {
       const wall = () =>
         Math.min(
           RAPIER_DRIVE.DRIFT_SLIP_RAD,
-          ((RAPIER_DRIVE.LAT_MAX_MS2 - 6.5) * mu) / (c.v * RAPIER_DRIVE.DRIFT_LINE_GRIP),
+          ((RAPIER_DRIVE.LAT_MAX_MS2 - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * mu) /
+            (c.v * RAPIER_DRIVE.DRIFT_LINE_GRIP),
         );
       // held between three fifths and four fifths of it by a countersteer pressed and let go, as a key would be
       let countering = false;

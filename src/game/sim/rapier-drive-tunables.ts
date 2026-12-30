@@ -73,11 +73,23 @@ export const RAPIER_DRIVE = {
   // out at full steer on the old tyres
   DRIFT_REAR_GRIP: 0.25,
   // the most pull a held slide may add past the tyres (m/s²), to turn its line, and the most the line assist adds out of
-  // a slide: the sliding tyres give about 6.5 on asphalt (SLIDING_TYRES_MS2 in rapier-drive.ts). It caps the slide's turn at this / v, which sets how fast it can swing out:
+  // a slide: the sliding tyres give about 6.5 on asphalt (DRIFT_SLIDING_TYRES_MS2). It caps the slide's turn at this / v, which sets how fast it can swing out:
   // 0.12 s to 0.4 rad at 8 m/s, 0.15 s at 10 and 0.25 s at 15 steered into it, where 35 took about twice as long.
   // Players found the old slide's swing too slow (#2861); it was held at 35 so the slide couldn't spin out, which its
   // wall now prevents
   DRIFT_ASSIST_MS2: 45,
+  // what a held slide's sliding tyres pull the car round by on their own on asphalt (m/s²), measured: its cap on the
+  // pull takes the rest. 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26. On looser
+  // ground it scales with the grip, as the cap does: measured about 7 on asphalt, 5 on gravel and 4 on grass
+  DRIFT_SLIDING_TYRES_MS2: 6.5,
+  // how near its wall a slide counts as at it, as a share of the wall: there it charges no turbo and, but for the loan
+  // car, washes out. A share, not an angle, so the narrow wall on grass or at speed still leaves room to hold a slide
+  // off it. Under 1: the slide is held off its wall and only nears it, so at 1 one left alone would never wash out
+  DRIFT_AT_WALL_SHARE: 0.9,
+  // a held slide charges from the least of DRIFT_CHARGE_SLIP_RAD and this share of its wall, so a narrow wall still has
+  // a band to charge in, between this and DRIFT_AT_WALL_SHARE; its range ends under the least of that one's, so the
+  // band never closes
+  DRIFT_CHARGE_SHARE: 0.5,
   // the widest a held slide opens (rad), its wall: left alone the rear comes round to it, as grip-first wants it
   // (#2861), and washes out there. Never wider than pulls the car round as hard as gripping may (LAT_MAX_MS2): about 0.75
   // at 10 m/s on asphalt and 0.375 at 20, where gravel gives 0.25 and grass 0.21. A car type's drift.maxSlipRad takes its place. holdSlide
@@ -329,6 +341,24 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 0,
     max: 1,
     help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out. The donut challenge’s loan car, with no wall, keeps driving.drift-throttle',
+  });
+  add('drift-sliding-tyres', 'DRIFT_SLIDING_TYRES_MS2', {
+    unit: 'm/s²',
+    min: 0,
+    max: 15,
+    help: 'what a held slide’s sliding tyres pull the car round by on their own, on asphalt; its wall is held to what pulls no harder than max-sideways-accel with this on top',
+  });
+  add('drift-at-wall', 'DRIFT_AT_WALL_SHARE', {
+    unit: 'share',
+    min: 0.7,
+    max: 0.95,
+    help: 'of its wall a held slide counts as at it from: there it charges nothing and, but for the loan car, washes out',
+  });
+  add('drift-charge-share', 'DRIFT_CHARGE_SHARE', {
+    unit: 'share',
+    min: 0.1,
+    max: 0.6,
+    help: 'of its wall a held slide charges a turbo from, when that is less than drift-charge-slip; up to drift-at-wall',
   });
   add('drift-wall-drag', 'DRIFT_WALL_DRAG', {
     unit: 'm/s²',

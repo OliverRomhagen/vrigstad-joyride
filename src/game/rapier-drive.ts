@@ -76,20 +76,8 @@ const _edge = { x: 0, z: 0 };
 const SLIP_FROM_MS = 1;
 /** the least steer (of 1) that counts as steering one way: to start a slide, and to countersteer one */
 const STEER_FROM = 0.3;
-/**
- * what a held slide's sliding tyres pull the car round by on their own on asphalt (m/s²), measured: its cap on the pull
- * takes the rest. 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26. On looser ground
- * it scales with the grip, as the cap does: measured about 7 on asphalt, 5 on gravel and 4 on grass
- */
-const SLIDING_TYRES_MS2 = 6.5;
 // the least a slide's wall comes in to, on ground too loose to pull with it (rad), so a slide still opens a little
 const SLIDE_LEAST_WALL_RAD = 0.1;
-// how near its wall a slide counts as at it, as a share of the wall: there it charges no turbo and, but for the loan car,
-// washes out. A share, not an angle, so the narrow wall on grass or at speed still leaves room to hold a slide off it
-const SLIDE_AT_WALL_SHARE = 0.9;
-// a held slide charges from the least of DRIFT_CHARGE_SLIP_RAD and this share of its wall, so a narrow wall still has a
-// band to charge in, between this and SLIDE_AT_WALL_SHARE
-const SLIDE_CHARGE_SHARE = 0.5;
 // and never from less than this (rad), so a slide all but straight charges nothing, even at the narrowest wall
 // (SLIDE_LEAST_WALL_RAD), where the band is then 0.08 to 0.09; the narrowest a real ground gives, grass at 30 m/s, is
 // about 0.14
@@ -602,8 +590,11 @@ export class RapierDrive {
         open = this.slideOpen(body);
       if (
         open >
-          Math.max(SLIDE_CHARGE_LEAST_RAD, Math.min(RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD, SLIDE_CHARGE_SHARE * wall)) &&
-        (c.lent || this.slideAim < SLIDE_AT_WALL_SHARE * wall)
+          Math.max(
+            SLIDE_CHARGE_LEAST_RAD,
+            Math.min(RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD, RAPIER_DRIVE.DRIFT_CHARGE_SHARE * wall),
+          ) &&
+        (c.lent || this.slideAim < RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * wall)
       )
         this.charge += STEP_S;
     }
@@ -711,7 +702,7 @@ export class RapierDrive {
       // exception: it has no wall and keeps drive()'s DRIFT_THR, as at DRIFT_THROTTLE, held at full lock, it sped up and widened off the lot
       const lv = body.linvel(_lv),
         now = Math.hypot(lv.x, lv.z),
-        atWall = !c.lent && this.slideAim >= SLIDE_AT_WALL_SHARE * this.slideWidest(c, now),
+        atWall = !c.lent && this.slideAim >= RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * this.slideWidest(c, now),
         // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
         // slide doesn't speed it up past it
         held = Math.min(
@@ -855,7 +846,8 @@ export class RapierDrive {
     // no wider than pulls the car round as hard as gripping may (the steering assist's cap, on this ground): the line
     // follows the nose at DRIFT_LINE_GRIP times the angle, so at speed a wide slide would out-corner grip and keep its
     // speed, and Space would take every fast bend. Not the loan car, whose donut is the point
-    const pullRoom = ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) - SLIDING_TYRES_MS2) * this.groundGrip;
+    const pullRoom =
+      ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * this.groundGrip;
     return Math.max(
       SLIDE_LEAST_WALL_RAD,
       Math.min(widest, pullRoom / (Math.max(0.1, v) * RAPIER_DRIVE.DRIFT_LINE_GRIP)),
@@ -871,7 +863,7 @@ export class RapierDrive {
    * DRIFT_SWING. Steered into, it opens faster; countersteered, it closes, at DRIFT_STEER_RATE at full lock, so holding
    * an angle takes a steady countersteer. It never closes past straight into a slide the other way. The nose turns as
    * fast as the line follows it (DRIFT_LINE_GRIP times the angle) plus that rate, and the line follows the nose at
-   * DRIFT_LINE_GRIP. The turn stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own (SLIDING_TYRES_MS2). It
+   * DRIFT_LINE_GRIP. The turn stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own (DRIFT_SLIDING_TYRES_MS2). It
    * used to set the angle itself, from the steering, so the car steered into the slide on its own; before that it set
    * the nose's turn (drive()'s yaw times a DRIFT_YAW), which at town speeds spun the car into a donut.
    */
