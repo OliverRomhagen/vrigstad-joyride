@@ -1,175 +1,365 @@
 // fallow-ignore-file duplicate-export -- shots.js and this file are the same shape on purpose: cut.js and encode.js load one or the other and read the same names
-// Shot list for the release trailer of v0.2.0 (pnpm run release-trailer): what is new since v0.1.0, for the release notes
-// and the Discord post. It works as shots.js does: each setup runs in a freshly loaded game page and defines window.__frame(i, n),
+// Shot list for the release trailer of v0.3.0 (pnpm run release-trailer): what is new since v0.2.0, for the release notes and
+// the Discord post. It works as shots.js does: each setup runs in a freshly loaded game page and defines window.__frame(i, n),
 // called before every rendered frame, and frame counts are multiples of 15 so cuts land on the beat (120 BPM at 30 fps).
-// A setup is sent to the page as its source, so it can't use anything from this file: each one is self-contained.
-// It reuses three of the teaser's shots (the opening card, the aerial and Gripen!) by name. v0.1.0's shots are in its tag.
-const teaser = require('./shots');
-const VERSION = 'v0.2.0';
+// A setup is sent to the page as its source, so it can't use anything from this file: each one is self-contained, and the
+// helpers several share are on __X (inpage.js). v0.2.0's shots are in its tag.
+//
+// v0.2.0's trailer was one pattern over and over: a feature, a big "New: …" caption, the next. This one is a day in Vrigstad
+// instead, from a noon on Torget to a night by the lake, and the village speaks its own captions: what people say when you
+// press E by them (#718), as subtitles with their English. The new things get a small tag in the corner, a slow motion or a
+// held frame where a moment needs it, one beat of silence, and the small things come as a montage on the beat.
+//
+// A shot with `pr` films something on that open PR's branch: render it from there (capture.js <name> on the PR's head, with
+// these files copied in), until it merges.
+const fs = require('fs');
+const path = require('path');
+const VERSION = 'v0.3.0';
 // the community's invite, from the one place it is kept (site/.env, VITE_DISCORD_URL), shown without its https://
-const DISCORD = (require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'site', '.env'), 'utf8').match(/^VITE_DISCORD_URL=(.+)$/m) || [])[1]?.trim().replace(/^https?:\/\//, '');
+const DISCORD = (fs.readFileSync(path.join(__dirname, '..', '..', 'site', '.env'), 'utf8').match(/^VITE_DISCORD_URL=(.+)$/m) || [])[1]?.trim().replace(/^https?:\/\//, '');
 if (!DISCORD) throw new Error('release-shots.js: no VITE_DISCORD_URL in site/.env');
+// the fixes since the last release, counted from the commits' titles: the card only plays when there are enough to boast of
+const FIXES = (() => { try { return require('child_process').execFileSync('git', ['log', '--format=%s', 'v0.2.0..HEAD'], { cwd: __dirname, encoding: 'utf8' }).split('\n').filter(s => /^fix(\(|:)/.test(s)).length; } catch { return 0; } })();
+const DEC_NIGHT = Date.UTC(2026, 11, 20, 21), DEC_DUSK = Date.UTC(2026, 11, 20, 14, 30);
 
-const card = html => new Function(`const X = __X; X.mode('cine'); X.fade(1); window.__frame = (i, n) => X.card(${JSON.stringify(html)}, X.io(i, 1, n - 1, 3));`);
+// a line the game's people say, as a subtitle: the Swedish as written in src/game/dialogue/pedestrians.ts, and its English
+const LINE = {
+  torget: ['Dä händer inte mycke på Torget. Men dä som händer, händer där.', 'Not much happens on Torget. But what does, happens there.'],
+  lake: ['Slättsjön ä kall än. Ja doppa tårna, dä fick räcka.', 'Slättsjön is still cold. I dipped my toes. That was enough.'],
+  everyone: ['Här känner man alla. Dej känner ja inte. Än.', 'Everyone knows everyone here. I don\u2019t know you. Yet.'],
+};
+// their place in CHAT_LINES (the roll picks pool[floor(roll * 20)]), so a shot can have someone say that one
+const LINE_AT = { torget: 9, lake: 8, everyone: 17 };
 
-// a shot's own helpers can't come from this file (a setup is sent to the page as its source), so the ones several shots share
-// are strings spliced into their source: CLEAR sends anyone within r m of (x, z) far off, every step, so the crowd keeps out of the frame
-const CLEAR = 'const clear = (o, r) => __X.pre.push(() => { for (const q of __G.crowd.npcs) if (!q.fighter && Math.hypot(q.x - o.x, q.z - o.z) < r) { q.x = 600; q.z = 600; } });';
-// KEY presses or lets go a key as a player's does: a keydown or keyup on the page, which the game's input reads
-const KEY = "const key = (code, down) => document.body.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));";
-const shot = (name, n, body, extra = {}) => ({ name, n, ...extra, setup: new Function(`${CLEAR}\n${KEY}\n${body}`) });
+// a setup made from source text, so a shot can splice in the constants above
+const src = (body, extra = {}) => ({ ...extra, setup: new Function(body) });
+const tag = (kicker, text, from, to) => `X.tag(${JSON.stringify(kicker)}, ${JSON.stringify(text)}, X.io(i, ${from}, ${to}, 5));`;
 
 const NEW = [
-  { name: 'v01_version', n: 60, setup: card(`<p>Until</p><h2>${VERSION}</h2>`) },
-
-  // the gun bench (#511, #2367): the `bossmakarn` mode's lines, the hagelbössa in the vise. The shot keeps the bench's screen and
-  // camera, as the garage's did, and picks one ready-made build after another, the gun in the vise rebuilt each time
-  shot('v02_bench', 165, `const G = __G, X = __X; X.start(); X.fov(50);
-    for (const line of ['time noon', 'time hold', 'go bench', 'bench']) G.commands.run(line, 'script');
-    __step(10); X.hideToast();
-    const root = document.getElementById('gun-bench');
-    if (!root || root.hidden) throw new Error('v02_bench: bench did not open the gun bench');
-    document.getElementById('tx').style.zIndex = 10000;   // the caption over the bench's screen, above the gun and right of the shelf's name, clear of the list
-    Object.assign(document.querySelector('#tx .cap').style, { left: '20%', right: '41%', top: '17%', bottom: 'auto' });
-    const pick = k => { const b = root.querySelector('[data-act="pick:' + k + '"]'); if (b && !b.disabled) b.click(); };
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      if (i >= 20 && i % 20 === 0 && i / 20 <= 7) { pick(i / 20); X.mark('build' + i / 20, i); }
-      X.caps(i, [[6, 74, '<small>New at the range</small>A gun bench'], [84, 160, '<small>Take it apart</small>Build it your way']]); };`),
-
-  // the arena (#2437): four Halmgubbar among cover, who shoot back. God mode keeps you up for the take, and the Guldärtpuffran
-  // (#2304) is in your hands, its peas homing on them. The camera stands behind the bots' line, low, looking back at you between them
-  shot('v03_arena', 180, `const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(46);
-    for (const line of ['time noon', 'time hold', 'arena stage squad', 'god on', 'give guldartpuffra', 'weapon guldartpuffra']) G.commands.run(line, 'script');
-    __step(10); X.hideToast();
-    const bots = G.crowd.npcs.filter(q => q.fighter);
-    if (bots.length < 3) throw new Error('v03_arena: the squad has ' + bots.length + ' bots');
-    const bx = bots.reduce((s, q) => s + q.x, 0) / bots.length, bz = bots.reduce((s, q) => s + q.z, 0) / bots.length;
-    const dx = p.x - bx, dz = p.z - bz, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;   // from the bots to you
-    // you step out from behind the table, half way to them, and face them: the view aims, as a player's mouse does
-    p.x = bx + ux * d * 0.6; p.z = bz + uz * d * 0.6; G.view.camYaw = p.h = Math.atan2(-ux, uz); G.view.camPitch = 0.18;
+  // ---------- cold open: no card, the village first. On Torget at noon, someone turns to you and says the game's own line;
+  // over your shoulder, pushing in. The game's speech bubble is hidden, as the subtitle says it with its English
+  { name: 'v01_cold', n: 150, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'go torget']) G.commands.run(line, 'script');
+    __step(30); G.commands.run('go person', 'script'); __step(2); X.hideToast();
+    document.getElementById('speech-bubbles')?.style.setProperty('display', 'none');
+    const n = G.crowd.nearestToTalk(p.x, p.z); if (!n) throw new Error('v01_cold: nobody to talk to on Torget');
+    n.talk = null; X.keepClear(p, 9, n);
+    let dx = n.x - p.x, dz = n.z - p.z, d = Math.hypot(dx, dz); const ux = dx / d, uz = dz / d;
+    p.x = n.x - ux * 1.9; p.z = n.z - uz * 1.9; G.view.camYaw = p.h = Math.atan2(ux, -uz);   // close enough to talk, facing them
+    // over your shoulder, wide of your head, so their face is clear of it; pushing in on them
+    X.setCam(cam => { const k = X.ss(X.k), back = X.lerp(1.9, 1.1, k), side = X.lerp(1.5, 1.05, k);
+      const x = p.x - ux * back + uz * side, z = p.z - uz * back - ux * side; X.lens(cam, X.lerp(38, 28, k));
+      cam.position.set(x, G.hAt(x, z) + 1.7, z); cam.lookAt(n.x, G.hAt(n.x, n.z) + 1.45, n.z); });
     __step(4);
-    // off to the side of the line between you and them, so both are in the frame, drifting a little towards them
-    const mx = (bx + p.x) / 2, mz = (bz + p.z) / 2, side = [1, -1].find(k => !X.inBuilding(mx + uz * 11 * k, mz - ux * 11 * k, 1)) || 1;
-    X.setCam(cam => { const k = X.ss(X.k), cx = mx + uz * 11 * side - ux * 2 * k, cz = mz - ux * 11 * side - uz * 2 * k;
-      X.lens(cam, 44); cam.position.set(cx, G.hAt(cx, cz) + 1.6, cz); cam.lookAt(mx, G.hAt(mx, mz) + 1.1, mz); });
-    let target = 0;
-    X.pre.push(() => { const up = bots.filter(q => !(q.fighter.outS > 0)); const q = up[target % Math.max(1, up.length)]; if (!q) return;
-      G.view.camYaw = Math.atan2(q.x - p.x, -(q.z - p.z)); });   // the view on a bot still up, so the peas fly at it
-    key('KeyC', true); key('KeyC', false);   // aim
+    window.__frame = (i, n2) => { X.k = i / (n2 - 1); X.hideToast(); X.fade(1 - X.ss(i / 18));
+      if (i === 14) { const roll = G.crowd.lineRnd; G.crowd.lineRnd = () => (${LINE_AT.torget} + 0.5) / 20; G.crowd.talkTo(n); G.crowd.lineRnd = roll; X.mark('talk', i); }
+      if (i >= 26) X.say('En Vrigstadbo', ${JSON.stringify(LINE.torget[0])}, ${JSON.stringify(LINE.torget[1])}, X.io(i, 26, n2 - 3, 6)); };`) },
+
+  // the version slams in on black, on the beat after the line
+  { name: 'v02_version', n: 45, ...src(`const X = __X; X.mode('cine'); X.fade(1);
+    window.__frame = (i, n) => X.card('<p>Summer in Vrigstad</p><h1>${VERSION}</h1>', X.io(i, 0, n - 2, 2));`) },
+
+  // ---------- act one, the lake. Slättsjöbadet (#2759, #2758): a crane down out of the sky over the beach, the jetties and the
+  // diving tower, someone on the sand saying what they think of the water
+  { name: 'v03_beach', n: 135, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.wideShadows();
+    for (const line of ['time noon', 'time hold', 'go slattsjobadet']) G.commands.run(line, 'script');
+    __step(20); X.hideToast();
+    const fx = Math.sin(p.h), fz = -Math.cos(p.h), c = { x: p.x + fx * 45, z: p.z + fz * 45 };   // what you face from the sand: the jetties
+    X.sunAt = c;
+    X.setCam(cam => { const k = X.ss(X.k), back = X.lerp(70, 8, k), up = X.lerp(60, 2.2, k), side = X.lerp(-25, -4, k);
+      const x = p.x - fx * back + fz * side, z = p.z - fz * back - fx * side; X.lens(cam, 46);
+      cam.position.set(x, G.hAt(p.x, p.z) + up, z); cam.lookAt(c.x, G.hAt(p.x, p.z) + X.lerp(0, 2, k), c.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      if (window.__joyride.state().arena.aiming > 0) X.mark('aimed', i);
-      if (i === 40 || i === 95) { key('KeyX', true); X.mark(i === 40 ? 'fire' : 'fire2', i); }
-      if (i === 70 || i === 130) { key('KeyX', false); target++; }
-      if (bots.some(q => q.fighter.outS > 0)) X.mark('down', i);
-      X.caps(i, [[8, 80, '<small>New: the arena</small>Halmgubbar shoot back'], [96, 172, '<small>The Guldärtpuffran</small>Peas that find their mark']]); };`),
+      ${tag('New', 'Slättsjöbadet', 6, 128)}
+      if (i >= 50) X.say('En badgäst', ${JSON.stringify(LINE.lake[0])}, ${JSON.stringify(LINE.lake[1])}, X.io(i, 50, n - 4, 6)); };`) },
 
-  // Tallåsen (#2609): Vrigstads IF's ground, its pitches, clubhouse and goals. The \`tallasen\` mode's lines put a Volvo on the centre
-  // spot facing the north goal; it drives at the goal, and the camera stands behind the net, low, looking out down the pitch
-  shot('v04_tallasen', 120, `const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(44);
-    for (const line of ['time noon', 'time hold', 'go tallasen', 'car volvo240', 'enter', 'go tallasen']) G.commands.run(line, 'script');
-    const car = G.game.pcar; if (!car) throw new Error('v04_tallasen: no car on the centre spot');
-    clear(car, 80); __step(10); X.hideToast();
-    const fx = Math.sin(car.h), fz = -Math.cos(car.h), pts = [[car.x, car.z], [car.x + fx * 120, car.z + fz * 120]];
-    const gx = car.x + fx * 52, gz = car.z + fz * 52;   // in front of the goal, where the car stops
-    // behind the car and a little up, so the goal it drives at is ahead in the frame, the pitch's lines running to it
-    X.setCam(cam => { const x = car.x - fx * 8 + fz * 2.5, z = car.z - fz * 8 - fx * 2.5; X.lens(cam, 44); cam.position.set(x, G.hAt(x, z) + 2.2, z); cam.lookAt(car.x + fx * 20, G.hAt(car.x, car.z) + 1.2, car.z + fz * 20); });
+  // the diving tower: up the ladder off camera, then a run off its open end. Slow motion from the moment you leave the
+  // platform, back to full speed for the splash. The camera stands on the water, beside the drop, looking up
+  { name: 'v04_dive', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'god on', 'go hopptornet']) G.commands.run(line, 'script');
+    __step(10); X.hideToast();
+    const y0 = p.y; G.keys.up = true;
+    for (let s = 0; s < 900 && p.y < y0 + 2.4; s++) __step(1);   // up the ladder and onto the platform, held forward
+    __step(12); G.keys.up = false; __step(10);
+    if (p.y < y0 + 2) throw new Error('v04_dive: never got to the top of the tower (y ' + p.y.toFixed(2) + ')');
+    const H = -0.699; G.view.camYaw = p.h = H; G.view.camPitch = 0.1;   // facing the open end
+    const top = p.y, fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H);
+    const ex = p.x + fx * 2.5, ez = p.z + fz * 2.5;   // where you go over the edge, about
+    const cx = ex + fx * 3 + rx * 9, cz = ez + fz * 3 + rz * 9;
+    X.setCam(cam => { X.lens(cam, 42); cam.position.set(cx, y0 + 0.8 + X.k * 0.6, cz); cam.lookAt(X.lerp(ex, p.x, 0.5), X.lerp(top + 0.6, p.y + 0.6, 0.6), X.lerp(ez, p.z, 0.5)); });
+    let slow = -1;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      if (i === 10) { X.autopilot(pts, { max: 16 }); X.mark('go', i); }
-      if (Math.hypot(car.x - gx, car.z - gz) < 6) { X.autopilot(null); G.keys.brake = true; }
-      X.caps(i, [[12, 110, '<small>New: Tallåsen</small>Pitches, clubhouse and goals']]); };`),
+      if (i === 18) G.keys.up = true;
+      if (i === 30) { X.key('Space', true); X.key('Space', false); }
+      if (slow < 0 && i > 18 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
+      if (slow >= 0 && (p.swimming || i - slow > 54) && window.__speed < 1) { X.slow(1); X.mark('splash', i); G.keys.up = false; }
+      ${tag('New', 'The diving tower', 8, 70)} };`) },
 
-  // the petrol station (#2299) at night, lit (#798): canopy, price sign and pumps. A December night, held, under a clear sky;
-  // \`go macken\` stands you at it, and the camera circles slowly round you, so the canopy and the pumps turn past
-  shot('v05_macken', 120, `const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(48);
-    for (const line of ['time hold', 'go macken']) G.commands.run(line, 'script');
-    clear(p, 40); __step(20); X.hideToast();
-    const h0 = p.h, c = { x: p.x + Math.sin(h0) * 6, z: p.z - Math.cos(h0) * 6 };   // the middle of what you face
-    X.setCam(cam => { const a = h0 + Math.PI + X.lerp(-0.5, 0.5, X.ss(X.k)), r = 20, x = c.x + Math.sin(a) * r, z = c.z - Math.cos(a) * r;
-      X.lens(cam, 48); cam.position.set(x, G.hAt(x, z) + 3.2, z); cam.lookAt(c.x, G.hAt(c.x, c.z) + 2.2, c.z); });
+  // swimming (#2799) until your strength runs out (#2812): the trailer's one silence, the swimmer seen low over the water, and
+  // the game's own Drunknad! card. Stamina is set nearly empty so it runs out within the shot
+  { name: 'v05_drown', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'god off', 'go slattsjon']) G.commands.run(line, 'script');
+    __step(10); X.hideToast(); G.keys.up = true;
+    for (let s = 0; s < 1200 && !p.swimming; s++) __step(1);
+    if (!p.swimming) throw new Error('v05_drown: never got deep enough to swim');
+    __step(45); G.commands.run('stamina 3', 'script'); X.hideToast();
+    let sy = G.waterLevelAt(p.x, p.z);   // the surface: a swimmer is drawn there while y stays on the bed
+    const card = document.getElementById('title-card'); card.style.zIndex = 60;   // over the fade, so it shows on black
+    X.setCam(cam => { const w = G.waterLevelAt(p.x, p.z); if (w > -1e9) sy = w; const fx = Math.sin(p.h), fz = -Math.cos(p.h), x = p.x + fx * 3.4 - fz * 1.4, z = p.z + fz * 3.4 + fx * 1.4;
+      X.lens(cam, 38); cam.position.set(x, sy + 0.45 + X.k * 0.7, z); cam.lookAt(p.x, sy + 0.25, p.z); });
+    let gone = -1;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      X.caps(i, [[10, 110, '<small>Built by hand</small>Petrol stations, lit at night']]); };`, { query: '&clouds=clear', startMs: Date.UTC(2026, 11, 20, 21) }),
+      if (!card.hidden && gone < 0) { gone = i; X.mark('drowned', i); }
+      X.fade(gone < 0 ? 0 : Math.min(1, (i - gone + 1) / 3));
+      ${tag('New', 'Swim, while your strength lasts', 6, 60)} };`) },
 
-  // the cargo moped (#2730): the \`flakmoped\` mode's lines, the MCB 1189 out of Torget at its own pace, filmed alongside
-  shot('v06_moped', 105, `const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(42);
-    for (const line of ['time noon', 'time hold', 'go torget', 'car mcb-1189', 'enter']) G.commands.run(line, 'script');
-    const car = G.game.pcar; if (!car) throw new Error('v06_moped: not on the moped');
-    // on the road out of Torget the chases take (where \`go torget\` parks it, no road goes on in a straight enough line)
-    const pts = X.route(18.1, 32.7, 0, 600, 1); X.clearTraffic(pts); clear(car, 30);
-    car.x = pts[0][0]; car.z = pts[0][1]; car.h = car.vh = Math.atan2(pts[1][0] - pts[0][0], -(pts[1][1] - pts[0][1])); G.placeCar(car);
-    X.autopilot(pts, {}); X.pts = pts; __step(60); X.hideToast();
-    X.setCam(X.rigSide(5, 1.5, 0.9));
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('moped', i);
-      X.caps(i, [[10, 98, '<small>New at Torget</small>The MCB 1189 cargo moped']]); };`),
+  // out of that silence, the jetski (PR 2801) bursts past at water level, the groove back with it: a lap of Slättsjön, the hire
+  // from the camping. Filmed alongside, low
+  { name: 'v06_jetski', pr: 2801, n: 135, query: '&wind=250,6', ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'macro vattenskoter']) G.commands.run(line, 'script');
+    const ski = G.game.pcar; if (!ski || ski.type !== 'jetski') throw new Error('v06_jetski: not on the jetski');
+    const pts = [[-469, -675], [-469, -720], [-465, -800], [-430, -870], [-390, -920], [-420, -970], [-475, -960], [-490, -870], [-480, -760]];
+    X.autopilot(pts, { look: 18 }); __step(75); X.hideToast();
+    X.setCam(X.rigSide(4.2, 1.5, 0.55));
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('ski', i);
+      ${tag('New', 'Hire a jetski at the camping', 10, 125)} };`) },
 
-  // the car's own door (#2607): a parked Volvo, you at its driver's door; E swings the door open, you climb in, and it shuts.
-  // The camera stands ahead of the car on the door's side, as the carjack's did
-  shot('v07_door', 90, `const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.fov(42);
-    for (const line of ['time noon', 'time hold', 'go torget', 'car volvo240']) G.commands.run(line, 'script');
-    const c = G.cars[G.cars.length - 1]; if (!c) throw new Error('v07_door: no car parked');
-    clear(c, 25); c.owned = true;
-    const lx = -Math.cos(c.h), lz = -Math.sin(c.h), fx = Math.sin(c.h), fz = -Math.cos(c.h);   // the car's left (its driver's door) and its front
-    p.x = c.x + lx * 2.2 - fx * 0.3; p.z = c.z + lz * 2.2 - fz * 0.3; __step(10); X.hideToast();
-    const cx = c.x + lx * 3.6 + fx * 2.2, cz = c.z + lz * 3.6 + fz * 2.2;   // close to the door, a little ahead of it, so it swings towards the lens
-    X.setCam(cam => { X.lens(cam, 38); cam.position.set(cx, G.hAt(cx, cz) + 1.2, cz); cam.lookAt(c.x + lx * 1.0 - fx * 0.4, G.hAt(c.x, c.z) + 1.0, c.z + lz * 1.0 - fz * 0.4); });
-    window.__frame = (i, n) => { X.k = i / (n - 1);
-      if (i === 12) { G.action(); X.mark('door', i); }
+  // the horses at Månsagården (PRs 2872, 2890), in the lab: up on one and away across the paddock at a gallop, filmed beside it
+  { name: 'v07_horses', pr: 2890, n: 105, query: '&lab=horses', setup: async () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold']) G.commands.run(line, 'script');
+    p.x = -451; p.z = 399; __step(5);
+    // the lab's code comes in after the page: wait for the herd, then up on the nearest horse (Vrigstad Express, by the gate)
+    for (let t = 0; t < 120 && !G.game.ride; t++) { p.x = -458; p.z = 410.5; __step(2); G.commands.run('ride-horse', 'script'); await new Promise(r => setTimeout(r, 100)); }
+    const horse = G.game.ride; if (!horse) throw new Error('v07_horses: never got up on a horse');
+    X.hideToast(); horse.x = -449; horse.z = 397; horse.h = Math.atan2(-34, 44);   // the far corner, facing across the paddock
+    G.keys.up = true; G.keys.run = true; __step(70); X.hideToast();
+    X.setCam(X.rigSide(7.5, 3, 1.3));
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('gallop', i);
+      X.tag('In the lab', 'Ride the horses at Månsagården', X.io(i, 8, n - 6, 5)); }; } },
+
+  // ---------- act two, trouble. Galne Gunnar's notice on Torget's tree (#2706), read as the game shows it, full frame
+  { name: 'v08_note', n: 90, ...src(`const G = __G, X = __X, p = G.player; X.start();
+    for (const line of ['time noon', 'time hold', 'go torget']) G.commands.run(line, 'script');
+    __step(10); p.x = -14.6; p.z = 25.8; G.view.camYaw = p.h = -0.91; __step(6); G.action(); __step(6); X.hideToast();
+    const note = document.getElementById('note-screen');
+    if (!note || note.hidden) throw new Error('v08_note: the notice did not open');
+    const ui = document.getElementById('ui'); if (ui && !ui.contains(note)) ui.style.visibility = 'hidden';
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.fade(i > n - 8 ? (i - (n - 8)) / 8 : 0); };`) },
+
+  // the note's way in: the arena's training room and its mixed track (#2805), in at a run with the Kpisten
+  { name: 'v09_arena', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'god on', 'arena stage mixed', 'arena take kpisten', 'weapon kpisten']) G.commands.run(line, 'script');
+    __step(20); X.hideToast();
+    const H = p.h, fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H);
+    X.setCam(cam => { const x = p.x - fx * 5.5 + rx * 1.6, z = p.z - fz * 5.5 + rz * 1.6; X.lens(cam, 50);
+      cam.position.set(x, G.hAt(x, z) + 2.3, z); cam.lookAt(p.x + fx * 14, G.hAt(p.x, p.z) + 1.1, p.z + fz * 14); });
+    X.pre.push(() => { let best = null, bd = 40; for (const q of G.crowd.npcs) if (q.fighter && !(q.fighter.outS > 0)) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = q; } }
+      if (best) G.view.camYaw = Math.atan2(best.x - p.x, -(best.z - p.z)); else G.view.camYaw = H; });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      if (i === 4) G.keys.up = true;
+      if (i === 34) { X.key('KeyC', true); X.key('KeyX', true); X.mark('fire', i); }
+      if (i === 104) { X.key('KeyX', false); X.key('KeyC', false); }
+      if (G.crowd.npcs.some(q => q.fighter && q.fighter.outS > 0)) X.mark('down', i);
+      ${tag('New at the arena', 'A mixed track', 8, 110)} };`) },
+
+  // melee, out of the lab for everyone (#2816): a kick on Torget, slowed down as it lands, and what they drop (#2821) as real
+  // Swedish notes (#2857). The star a kick costs is called off, so the police stay out of it
+  { name: 'v10_melee', n: 105, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'go torget']) G.commands.run(line, 'script');
+    __step(30); G.commands.run('go person', 'script'); __step(2); X.hideToast();
+    document.getElementById('speech-bubbles')?.style.setProperty('display', 'none');
+    const n = G.crowd.nearestToTalk(p.x, p.z); if (!n) throw new Error('v10_melee: nobody on Torget');
+    X.keepClear(p, 10, n);
+    const a = Math.atan2(n.x - p.x, -(n.z - p.z)); p.x = n.x - Math.sin(a) * 1.0; p.z = n.z + Math.cos(a) * 1.0; G.view.camYaw = p.h = a; __step(2);
+    const mx = (p.x + n.x) / 2, mz = (p.z + n.z) / 2, rx = Math.cos(a), rz = Math.sin(a);
+    X.setCam(cam => { const x = mx + rx * 4.2 - Math.sin(a) * 0.8, z = mz + rz * 4.2 + Math.cos(a) * 0.8; X.lens(cam, 40);
+      cam.position.set(x, G.hAt(x, z) + 1.0, z); cam.lookAt(mx + Math.sin(a) * 0.5, G.hAt(mx, mz) + 0.8, mz - Math.cos(a) * 0.5); });
+    let slow = -1;
+    window.__frame = (i, n2) => { X.k = i / (n2 - 1); X.hideToast();
+      if (i === 14) X.key('KeyC', true); if (i === 16) X.key('KeyC', false);
+      if (slow < 0 && n.down) { slow = i; X.slow(0.3); X.mark('down', i); }
+      if (slow >= 0 && i - slow === 30) X.slow(1);
+      if (i === 70) { G.commands.run('stars 0', 'script'); G.commands.run('drop money 500', 'script'); X.mark('drop', i); }
       X.hideToast();
-      X.caps(i, [[24, 86, '<small>New</small>Every car opens its own door']]); };`),
+      ${tag('New', 'Melee, for everyone', 6, 98)} };`) },
 
-  // the police (#2562, #2195): they follow the roads now, cutting across only when it's quicker, each with its own siren. The
-  // chase out of Torget, filmed from in front, low, as the three come round after you
-  { name: 'v08_police', n: 120, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 200, [7, 12, 17], 19); X.mode('cine'); X.fov(50); X.setCam(X.rigFront(11, 2.8, 1.1, 10));
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.caps(i, [[10, 110, '<small>The police</small>Follow the roads now']]); }; } },
+  // the notes up close: a fan of them on the cobbles, glowing in the colour of the biggest, the camera turning round them low
+  { name: 'v11_notes', n: 60, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'go torget', 'drop money 1000']) G.commands.run(line, 'script');
+    __step(10); X.hideToast(); X.keepClear(p, 8);
+    const fx = Math.sin(p.h), fz = -Math.cos(p.h), c = { x: p.x + fx * 2.5, z: p.z + fz * 2.5 };
+    X.setCam(cam => { const a = p.h + Math.PI * 0.6 + X.k * 0.9, x = c.x + Math.sin(a) * 1.5, z = c.z - Math.cos(a) * 1.5; X.lens(cam, 34);
+      cam.position.set(x, G.hAt(c.x, c.z) + 0.55, z); cam.lookAt(c.x, G.hAt(c.x, c.z) + 0.12, c.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('glow', i);
+      ${tag('New', 'Money in real Swedish notes', 4, 56)} };`) },
 
-  // and the rest, a card each over the chase seen from above, dimmed, as v0.1.0's did: held three beats (45 frames), the last a bar
-  // (60). The new sounds are named here, since the rig records none of the game's own sound
-  { name: 'v09_also', n: 285, setup: () => { const X = __X; X.chase('volvo', '#7a2530', 260, [12, 20, 28], 30); X.mode('cine'); X.fov(52); X.setCam(X.rigDrone(18, 14, 6, 9));
-    const lines = ['<p>Also new</p><h2>Every car its own horn</h2>', '<p>Also new</p><h2>And its own exhaust</h2>', '<p>Also new</p><h2>RC challenges at Lillebror</h2>', '<p>Also new</p><h2>Shop signs, gardens, stone walls</h2>', '<p>In the lab</p><h2>Witnesses, melee and donuts</h2>', '<p>And</p><h2>Nearly 50 fixes</h2>'];
-    const HOLD = 45;
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.fade(0.55); X.hideToast(); const j = Math.min(lines.length - 1, Math.floor(i / HOLD)), from = j * HOLD, to = j === lines.length - 1 ? n - 1 : from + HOLD - 1;
-      X.card(lines[j], X.io(i - from, 0, to - from, 5)); if (i === from) X.mark('card' + j, i); }; } },
+  // ---------- act three, the drive: on Tallåsen's pitch at dusk, the Volvo slides a circle, its sparks going white, blue, orange,
+  // and lets go into its boost fire (PR 2792). Countersteered front wheels and the body's lean (PR 2864) show here too
+  { name: 'v12_drift', pr: 2792, n: 135, query: '&clouds=clear&lights=on', startMs: DEC_DUSK, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+    for (const line of ['time hold', 'go tallasen', 'car volvo240', 'enter', 'go tallasen']) G.commands.run(line, 'script');
+    const car = G.game.pcar; if (!car) throw new Error('v12_drift: no car on the pitch');
+    X.keepClear(car, 90); __step(10); X.hideToast();
+    const fx = Math.sin(car.h), fz = -Math.cos(car.h), rx = Math.cos(car.h), rz = Math.sin(car.h);
+    const cx = car.x + fx * 14 - rx * 16, cz = car.z + fz * 14 - rz * 16;   // off the side of the pitch, ahead of where the slide begins
+    X.setCam(cam => { X.lens(cam, 40); cam.position.set(cx, G.hAt(cx, cz) + 1.1, cz); cam.lookAt(car.x, G.hAt(car.x, car.z) + 0.7, car.z); });
+    G.joy.y = 1; __step(40);   // up to speed, straight
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); G.joy.y = 1;
+      if (i === 6) { G.keys.brake = true; X.mark('slide', i); }
+      if (i >= 6 && i < 86) G.joy.x = -0.85;
+      if (i === 86) { G.keys.brake = false; G.joy.x = 0; X.mark('boost', i); }
+      ${tag('New', 'Sparks, then boost fire', 10, 128)} };`) },
 
-  { name: 'v10_title', n: 150, setup: new Function(`const X = __X; X.mode('cine'); X.fov(50); X.fade(0.74); __step(200);
-    window.__frame = (i, n) => { X.fade(i < 12 ? X.lerp(1, 0.74, i / 12) : i > n - 24 ? X.lerp(0.74, 1, (i - (n - 24)) / 20) : 0.74);
-      X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>${VERSION} · out now</p><div class="url">vrigstad-joyride.se/play/</div>', X.io(i, 10, n - 4, 10)); };`) },
+  // three stars, and the police block the road ahead (#2814): the camera waits behind the roadblock, the Volvo comes at it
+  { name: 'v13_roadblock', n: 150, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'god on', 'car volvo240', 'enter', 'go vaxjovagen']) G.commands.run(line, 'script');
+    const car = G.game.pcar; if (!car) throw new Error('v13_roadblock: no car');
+    const pts = X.route(car.x, car.z, car.h, 1600, 1); X.clearTraffic(pts); X.autopilot(pts, {});
+    G.commands.run('stars 3', 'script');
+    X.pre.push(() => { G.wanted.blockGap = 0; G.wanted.blockCheck = 0; });   // look for a spot every step, so the block comes soon
+    for (let s = 0; s < 1500 && !G.wanted.blocks.length; s++) __step(1);
+    const b = G.wanted.blocks[0]; if (!b) throw new Error('v13_roadblock: no roadblock was set');
+    for (let s = 0; s < 900 && Math.hypot(car.x - b.x, car.z - b.z) > 150; s++) __step(1);
+    X.hideToast();
+    const ux = (b.x - car.x), uz = (b.z - car.z), d = Math.hypot(ux, uz), dx = ux / d, dz = uz / d;   // from you to the block
+    const cx = b.x + dx * 11 - dz * 3.5, cz = b.z + dz * 11 + dx * 3.5;
+    X.setCam(cam => { X.lens(cam, X.lerp(34, 44, X.k)); cam.position.set(cx, G.hAt(cx, cz) + 1.5, cz); cam.lookAt(X.lerp(b.x - dx * 30, car.x, 0.7), G.hAt(b.x, b.z) + 1.2, X.lerp(b.z - dz * 30, car.z, 0.7)); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      if (Math.hypot(car.x - b.x, car.z - b.z) < 7) X.mark('hit', i);
+      ${tag('New at three stars', 'Roadblocks', 10, 140)} };`) },
 
-  // the last word: the Discord, over the same dimmed scene as the title card, in Vrigstad's own spelling
-  { name: 'v11_discord', n: 105, setup: new Function(`const X = __X; X.mode('cine'); X.fov(50); X.fade(0.8); __step(200);
-    window.__frame = (i, n) => { X.fade(i < 10 ? X.lerp(1, 0.8, i / 10) : i > n - 20 ? X.lerp(0.8, 1, (i - (n - 20)) / 16) : 0.8);   // up out of the title's fade, and back down at the end
+  // Hagabanan's motocross (#2701): a hard crash throws you over the bars. Slow motion as you go, and the picture holds still
+  // in the air: the drive act's last frame
+  { name: 'v14_crash', n: 105, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'go hagabanan', 'car husqvarna-250cr', 'enter', 'go hagabanan', 'god off']) G.commands.run(line, 'script');
+    const bike = G.game.pcar; if (!bike) throw new Error('v14_crash: not on the bike');
+    __step(10); X.hideToast();
+    const fx = Math.sin(bike.h), fz = -Math.cos(bike.h), rx = Math.cos(bike.h), rz = Math.sin(bike.h);
+    const wall = X.makeCar('volvo', '#7a2530', bike.x + fx * 30, bike.z + fz * 30, bike.h + Math.PI / 2);
+    const cx = wall.x - fx * 4 + rx * 9, cz = wall.z - fz * 4 + rz * 9, lx = wall.x - fx * 3, lz = wall.z - fz * 3;
+    X.setCam(cam => { X.lens(cam, 40); cam.position.set(cx, G.hAt(cx, cz) + 1.1, cz); cam.lookAt(lx, G.hAt(lx, lz) + 1.2, lz); });
+    let off = -1;
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); G.keys.up = true; G.joy.y = 1;
+      if (i === 2) bike.v = Math.max(bike.v, 17);
+      if (off < 0 && !G.game.inCar) { off = i; X.slow(0.25); X.mark('thrown', i); }
+      if (off >= 0 && i - off === 14) { X.slow(0); X.mark('freeze', i); }
+      ${tag('New', 'Crash hard, fly far', 6, 98)} };`) },
+
+  // ---------- the montage: the small things, a beat or two each, cut on the music
+  // eye glints (#2865), on your cat, close
+  { name: 'm1_eyes', n: 30, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['go torget', 'time noon', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
+    __step(60); X.hideToast();
+    const cat = G.colony.cats.find(k => k.owned) || G.colony.owned; if (!cat) throw new Error('m1_eyes: no cat');
+    X.setCam(cam => { const h = cat.h || 0, x = cat.x + Math.sin(h) * 0.75, z = cat.z - Math.cos(h) * 0.75; X.lens(cam, 32);
+      cam.position.set(x, G.hAt(cat.x, cat.z) + 0.3, z); cam.lookAt(cat.x, G.hAt(cat.x, cat.z) + 0.24, cat.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'A glint in every eye', 2, 28)} };`) },
+
+  // your cat in the cargo moped's load bed (#2796)
+  { name: 'm2_catbed', n: 30, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'go torget', 'adopt cat', 'car mcb-1189', 'enter']) G.commands.run(line, 'script');
+    __step(45); X.hideToast();
+    const car = G.game.pcar; if (!car) throw new Error('m2_catbed: not on the moped');
+    const pts = X.route(18.1, 32.7, 0, 400, 1); X.clearTraffic(pts);
+    X.autopilot(X.from(pts, 0), { max: 5 }); __step(20); X.hideToast();
+    X.setCam(X.rigSide(2.6, -0.6, 1.25));
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Cats ride in the flakmoped', 2, 28)} };`) },
+
+  // a hug for your cat (PR 2713)
+  { name: 'm3_hug', pr: 2713, n: 45, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['go torget', 'time noon', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
+    __step(90); X.hideToast(); X.keepClear(p, 6);
+    const cat = G.colony.owned || G.colony.cats.find(k => k.owned); if (!cat) throw new Error('m3_hug: no cat');
+    G.colony.pet(cat); if (G.colony.petting) G.colony.petting.move = 'hug';
+    __step(40); X.hideToast();
+    X.setCam(cam => { const fx = Math.sin(p.h), fz = -Math.cos(p.h), x = p.x + fx * 2.4 - fz * 0.9, z = p.z + fz * 2.4 + fx * 0.9; X.lens(cam, 36);
+      cam.position.set(x, G.hAt(p.x, p.z) + 1.0, z); cam.lookAt(p.x, G.hAt(p.x, p.z) + 0.75, p.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pet your cat. Hug it', 2, 43)} };`) },
+
+  // Lillebror's RC car lapping Torget by itself (PR 2876), from down at its height
+  { name: 'm4_rc', pr: 2876, n: 30, setup: async () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'go torget']) G.commands.run(line, 'script');
+    const find = () => G.cars.find(c => c.type === 'rc' && c.mode !== 'remote');
+    for (let t = 0; t < 150 && !find(); t++) { __step(2); await new Promise(r => setTimeout(r, 100)); }
+    const rc = find(); if (!rc) throw new Error('m4_rc: no RC car on Torget');
+    __step(120); X.hideToast();
+    X.setCam(cam => { const h = rc.h, x = rc.x + Math.sin(h) * 1.6 + Math.cos(h) * 0.7, z = rc.z - Math.cos(h) * 1.6 + Math.sin(h) * 0.7; X.lens(cam, 40);
+      cam.position.set(x, G.hAt(x, z) + 0.28, z); cam.lookAt(rc.x, G.hAt(rc.x, rc.z) + 0.12, rc.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Lillebror laps Torget', X.io(i, 2, 28, 5)); }; } },
+
+  // the minimap's layers (#2823), the ostkaka mark among them: the game's own screen, with its layers menu open
+  { name: 'm5_minimap', n: 30, ...src(`const G = __G, X = __X; X.start();
+    for (const line of ['time noon', 'time hold', 'go torget', 'drop ostkaka', 'settings minimap-ostkaka on']) G.commands.run(line, 'script');
+    __step(20); X.hideToast(); X.key('KeyO', true); X.key('KeyO', false); __step(4);
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Choose what the minimap shows', 2, 28)} };`) },
+
+  // empty cans into the pantmaskin at Hemköp (#2821), the receipt ticking up
+  { name: 'm6_pant', n: 30, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time noon', 'time hold', 'go hemkop', 'give tomburk 12']) G.commands.run(line, 'script');
+    __step(10); X.keepClear(p, 6); G.action(); __step(15); X.hideToast();
+    const fx = Math.sin(p.h), fz = -Math.cos(p.h), rx = Math.cos(p.h), rz = Math.sin(p.h);
+    X.setCam(cam => { const x = p.x + rx * 1.9 - fx * 0.6, z = p.z + rz * 1.9 - fz * 0.6; X.lens(cam, 40);
+      cam.position.set(x, G.hAt(p.x, p.z) + 1.5, z); cam.lookAt(p.x + fx * 0.9, G.hAt(p.x, p.z) + 1.1, p.z + fz * 0.9); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pant your cans at Hemköp', 2, 28)} };`) },
+
+  // every weapon its own picture (#2817): the wheel held open, the game's own screen
+  { name: 'm7_weapons', n: 45, setup: async () => { const G = __G, X = __X; X.start();
+    for (const line of ['time noon', 'time hold', 'go torget', 'macro weapon-icons']) G.commands.run(line, 'script');
+    // the pictures are drawn in idle moments, a gun at a time: give them real time
+    for (let t = 0; t < 80 && document.querySelectorAll('.lab-weapon img.tile, #lab-wheel img').length < 1; t++) { __step(2); await new Promise(r => setTimeout(r, 120)); }
+    for (let t = 0; t < 30; t++) { __step(1); await new Promise(r => setTimeout(r, 60)); }
+    X.hideToast(); X.key('KeyQ', true); __step(6);
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Every gun, its own picture', X.io(i, 2, n - 2, 5)); }; } },
+
+  // and the fixes, when there are enough to name, over black
+  { name: 'v15_fixes', n: 45, ...src(`const X = __X; X.mode('cine'); X.fade(1);
+    window.__frame = (i, n) => X.card('<p>And</p><h2>${FIXES} fixes</h2>', X.io(i, 1, n - 2, 3));`) },
+
+  // ---------- the title: the day goes down over Slättsjöbadet in a few seconds, the clock run by hand, and the title comes up
+  // over the dusk
+  { name: 'v16_title', n: 180, query: '&clouds=scattered', ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine'); X.wideShadows();
+    for (const line of ['time 16', 'time hold', 'go slattsjobadet']) G.commands.run(line, 'script');
+    __step(20); X.hideToast(); X.keepClear(p, 30);
+    const fx = Math.sin(p.h), fz = -Math.cos(p.h), c = { x: p.x + fx * 50, z: p.z + fz * 50 }; X.sunAt = c;
+    X.setCam(cam => { const k = X.ss(X.k), x = p.x - fx * X.lerp(14, 9, k) + fz * 6, z = p.z - fz * X.lerp(14, 9, k) - fx * 6; X.lens(cam, 44);
+      cam.position.set(x, G.hAt(p.x, p.z) + 3.2, z); cam.lookAt(c.x, G.hAt(p.x, p.z) + 3, c.z); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      const h = 16 + 7 * X.ss(Math.min(1, i / 120)); G.commands.run('time ' + h.toFixed(3), 'script'); X.hideToast();
+      X.fade(i < 100 ? 0 : X.lerp(0, 0.55, Math.min(1, (i - 100) / 15)));
+      X.card('<h1>Vrigstad <span>Joyride</span></h1><div class="rule"></div><p>${VERSION} \u00b7 out now</p><div class="url">vrigstad-joyride.se/play/</div>', X.io(i, 108, n - 2, 10)); };`) },
+
+  // the Discord, over the same dusk, in Vrigstad's own spelling
+  { name: 'v17_discord', n: 105, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time 23', 'time hold', 'go slattsjobadet']) G.commands.run(line, 'script');
+    __step(20); X.hideToast();
+    const fx = Math.sin(p.h), fz = -Math.cos(p.h), c = { x: p.x + fx * 50, z: p.z + fz * 50 };
+    X.setCam(cam => { const x = p.x - fx * 9 + fz * 6, z = p.z - fz * 9 - fx * 6; X.lens(cam, 44); cam.position.set(x, G.hAt(p.x, p.z) + 3.2, z); cam.lookAt(c.x, G.hAt(p.x, p.z) + 3, c.z); });
+    window.__frame = (i, n) => { X.hideToast(); X.fade(i > n - 20 ? X.lerp(0.62, 1, (i - (n - 20)) / 16) : 0.62);
       X.card('<p>Welkåm to Vrigstad!</p><h2>Join the Discord</h2><p>for more updates</p><div class="url">${DISCORD}</div>', X.io(i, 4, n - 6, 8)); };`) },
 
-  // after the credits: v0.1.0's stinger promised "Bring a friend" for this release, and the online room (#2588) keeps it, in the lab.
-  // The same December night on Torget, your Volvo parked and a friend's coming up the road to pull in beside it, moved by hand in
-  // the mode the game gives another player's car ('remote'), so the shot needs no multiplayer code
-  { name: 'v12_stinger', n: 210, query: '&clouds=clear&lights=on', startMs: Date.UTC(2026, 11, 20, 21), setup: () => { const G = __G, X = __X; X.start(); X.mode('cine'); X.fov(42);
-    G.commands.run('time hold', 'script');
-    const pts = X.route(18.1, 32.7, 0, 600, 1), S = 46, SIDE = 1.7; X.clearTraffic(pts);
-    const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-    const turn = s0 => { let m = 0; for (let s = s0; s <= s0 + S + 10; s += 2) m = Math.max(m, Math.abs(wrap(X.along(pts, s).h - X.along(pts, s0).h))); return m; };
-    let s0 = 80; for (let s = 80; s < 500; s += 4) if (turn(s) < turn(s0)) s0 = s;
-    const at = (s, side) => { const o = X.along(pts, s0 + s); return { x: o.x + Math.cos(o.h) * side, z: o.z + Math.sin(o.h) * side, h: o.h }; };
-    const me = at(S, -SIDE), mine = X.makeCar('volvo', '#7a2530', me.x, me.z, me.h); X.getIn(mine, true);
-    X.pre.push(() => { for (const p of G.crowd.npcs) if (Math.hypot(p.x - me.x, p.z - me.z) < 40) { p.x = 600; p.z = 600; } });
-    const f0 = at(0, SIDE), friend = X.makeCar('volvo', '#27406b', f0.x, f0.z, f0.h); friend.mode = 'remote';
-    __step(20); X.hideToast(); X.fade(1);
-    const fx = Math.sin(me.h), fz = -Math.cos(me.h), rx = Math.cos(me.h), rz = Math.sin(me.h), mid = at(S - 14, 0);
-    const cx = me.x + fx * 9 + rx * (2 * SIDE + 3.2), cz = me.z + fz * 9 + rz * (2 * SIDE + 3.2);
-    X.setCam(cam => { cam.position.set(cx, G.hAt(cx, cz) + 0.9, cz); cam.lookAt(mid.x, G.hAt(mid.x, mid.z) + 1.1, mid.z); });
-    const ARRIVE = [40, 132];
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      const k = Math.min(1, Math.max(0, (i - ARRIVE[0]) / (ARRIVE[1] - ARRIVE[0]))), e = 1 - (1 - k) * (1 - k);
-      const q = at(S * e, SIDE); friend.x = q.x; friend.z = q.z; friend.h = q.h; friend.v = k < 1 ? 2 * S * (1 - k) / ((ARRIVE[1] - ARRIVE[0]) / 30) : 0; friend.brk = k > 0.6 && k < 1; G.placeCar(friend);
-      if (i === ARRIVE[1]) X.mark('arrive', i);
-      X.fade(i < 30 ? 1 : i < 42 ? X.lerp(1, 0, (i - 30) / 12) : i < 150 ? 0 : i < 162 ? X.lerp(0, 1, (i - 150) / 12) : 1);
-      X.card('<p>In the lab now</p><h2>Bring a friend</h2><p>Start a room from the Friends tab</p>', X.io(i, 166, n - 4, 8)); }; } },
+  // after the credits: a summer evening on Torget, seen through your own eyes. Someone turns to you, and says the last word
+  { name: 'v18_stinger', n: 165, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time 21', 'time hold', 'go torget']) G.commands.run(line, 'script');
+    __step(30); G.commands.run('go person', 'script'); __step(2); X.hideToast();
+    document.getElementById('speech-bubbles')?.style.setProperty('display', 'none');
+    const n = G.crowd.nearestToTalk(p.x, p.z); if (!n) throw new Error('v18_stinger: nobody to talk to');
+    n.talk = null; X.keepClear(p, 9, n);
+    if (p.mesh) p.mesh.visible = false;   // your own eyes: no body in the way
+    X.setCam(cam => { const a = Math.atan2(n.x - p.x, -(n.z - p.z)), back = X.lerp(0.2, -0.25, X.ss(X.k)), x = p.x - Math.sin(a) * back, z = p.z + Math.cos(a) * back; X.lens(cam, 36);
+      if (p.mesh) p.mesh.visible = false;
+      cam.position.set(x, G.hAt(p.x, p.z) + 1.62, z); cam.lookAt(n.x, G.hAt(n.x, n.z) + 1.55, n.z); });
+    window.__frame = (i, n2) => { X.k = i / (n2 - 1); X.hideToast();
+      X.fade(i < 24 ? 1 : i < 36 ? X.lerp(1, 0, (i - 24) / 12) : i < n2 - 14 ? 0 : X.lerp(0, 1, (i - (n2 - 14)) / 10));
+      if (i === 40) { const roll = G.crowd.lineRnd; G.crowd.lineRnd = () => (${LINE_AT.everyone} + 0.5) / 20; G.crowd.talkTo(n); G.crowd.lineRnd = roll; X.mark('talk', i); }
+      if (i >= 54) X.say('En Vrigstadbo', ${JSON.stringify(LINE.everyone[0])}, ${JSON.stringify(LINE.everyone[1])}, X.io(i, 54, n2 - 18, 6)); };`) },
 ];
 
-// The cut, in the order the shots play
-const CUT = ['01_open', '02_aerial', 'v01_version', 'v02_bench', 'v03_arena', 'v04_tallasen', 'v05_macken', 'v06_moped', 'v07_door', 'v08_police', 'v09_also', '15_gripen', 'v10_title', 'v11_discord', 'v12_stinger'];
-const ALL = [...teaser.all, ...NEW];
-module.exports = CUT.map(name => { const s = ALL.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
-module.exports.spare = [];
+// The cut, in the order the shots play. The fixes card plays only when there are ten or more
+const CUT = ['v01_cold', 'v02_version', 'v03_beach', 'v04_dive', 'v05_drown', 'v06_jetski', 'v07_horses', 'v08_note', 'v09_arena', 'v10_melee', 'v11_notes',
+  'v12_drift', 'v13_roadblock', 'v14_crash', 'm1_eyes', 'm2_catbed', 'm3_hug', 'm4_rc', 'm5_minimap', 'm6_pant', 'm7_weapons',
+  ...(FIXES >= 10 ? ['v15_fixes'] : []), 'v16_title', 'v17_discord', 'v18_stinger'];
+module.exports = CUT.map(name => { const s = NEW.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
+module.exports.spare = NEW.filter(s => !CUT.includes(s.name));
 module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
-module.exports.gif = [['v02_bench', 1.2, 3.6], ['v03_arena', 1.4, 4.4], ['v04_tallasen', 0.6, 3], ['v05_macken', 0.6, 3], ['v06_moped', 0.4, 2.6], ['v07_door', 0.3, 2.3], ['v08_police', 0.6, 3], ['15_gripen', 1.1, 2.9]];
+module.exports.gif = [['v04_dive', 0.8, 4.2], ['v06_jetski', 0.3, 3], ['v10_melee', 0.4, 3], ['v12_drift', 1.5, 4.2], ['v13_roadblock', 1.5, 4.5], ['v14_crash', 0.2, 3]];

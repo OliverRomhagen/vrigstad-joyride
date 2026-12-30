@@ -1,6 +1,7 @@
-// Synthesises the release trailer's soundtrack (release-shots.js, v0.2.0's cut) to .work/audio.wav with the instruments in synth.js, as audio.js
+// Synthesises the release trailer's soundtrack (release-shots.js, v0.3.0's cut) to .work/audio.wav with the instruments in synth.js, as audio.js
 // does for the teaser. Cues are timed from the shot list and from .work/meta.json: the frames the shots mark (X.mark), a toast,
-// the bust. A mark a render didn't record falls back to the frame the shot was written for.
+// the bust. A mark a render didn't record falls back to the frame the shot was written for. Shots in slow motion keep their
+// frames, so a cue on a mark lands where the picture has it.
 const fs = require('fs');
 const path = require('path');
 const shots = require('./release-shots');
@@ -12,75 +13,101 @@ const FPS = 30;
 const at = {}; let total = 0;
 for (const s of shots) { at[s.name] = total / FPS; total += s.len; }
 const END = total / FPS;
+const has = name => at[name] != null;
 const ev = (shot, key, fallback) => at[shot] + (meta[shot] && meta[shot][key] != null ? meta[shot][key] : fallback) / FPS;
+const len = name => shots.find(s => s.name === name).len / FPS;
 
-const { BEAT, kick, snare, hat, pad, impact, riser, sweep, brass, stab, ding, siren, groove, write } = mix(END);
+const { BEAT, kick, snare, hat, pluck, pad, impact, riser, sweep, brass, stab, ding, siren, groove, write } = mix(END);
+const beatsTo = (a, b) => Math.max(0, Math.round((b - a) / BEAT));
 
+// --- A. the cold open: Torget's quiet, a pad and a far tick, the line said over it; then nothing for a breath before the version
+const tVersion = at.v02_version;
+pad(0, tVersion - 0.25, [110, 164.81, 220], 0.8, 2, 0.4);
+for (let t = 1; t < tVersion - 0.6; t += BEAT) hat(t, 0.25);
 
-// --- A. the opening card and the aerial: the teaser's quiet drone, a tick creeping in under "nothing ever happens here"
-const tVersion = at.v01_version;
-pad(0, tVersion + 0.3, [110, 164.81, 220, 261.63], 1, 2.5, 0.25);
-pad(at['02_aerial'], tVersion - at['02_aerial'] + 0.3, [329.63, 493.88], 0.5, 3, 0.25);
-for (let t = at['02_aerial'] + 2; t < tVersion - 0.05; t += BEAT / 2) hat(t, 0.2 + 0.6 * (t - at['02_aerial'] - 2) / (tVersion - at['02_aerial'] - 2));
+// --- B. the version slams in: a hit and a sweep down, a riser into the lake
+impact(tVersion, 1.2); sweep(tVersion, 0.7, 900, 60, 0.7);
+const tBeach = at.v03_beach, tDive = at.v04_dive, tDrown = at.v05_drown;
+riser(tVersion + 0.4, tBeach - tVersion - 0.4, 0.7);
 
-// --- B. "Until v0.2.0": a hit, a riser into the bench, where each build snaps into the vise on a tick
-impact(tVersion, 1.1);
-const tBench = at.v02_bench, tArena = at.v03_arena;
-riser(tVersion + 0.2, tBench - tVersion - 0.2, 1);
-pad(tBench, tArena - tBench, [110, 164.81, 220], 0.6, 0.3, 0.3);
-for (let t = tBench; t < tArena - 0.05; t += BEAT / 2) hat(t, 0.5, false);
-for (let j = 1; j <= 7; j++) { const t = ev('v02_bench', 'build' + j, j * 20); stab(t, [196, 246.94, 293.66], 0.9); snare(t, 0.35); }
+// --- C. Slättsjöbadet: summer, a light groove (plucks and hats, no kick) under the crane down
+pad(tBeach, tDive - tBeach + 0.3, [220, 277.18, 329.63, 440], 0.7, 1, 0.4);
+for (let b = 0; b < beatsTo(tBeach, tDive); b++) { const t = tBeach + b * BEAT;
+  hat(t, 0.5); hat(t + BEAT / 2, 0.8, b % 4 === 3);
+  const arp = [440, 554.37, 659.25, 554.37]; for (let s = 0; s < 2; s++) pluck(t + s * BEAT / 2, arp[(b * 2 + s) % 4], 0.8, s ? 0.4 : -0.4); }
 
-// --- C. the arena: the groove drops as the first peas fly, a hit on the first Halmgubbe down
-const tFire = ev('v03_arena', 'fire', 40);
-for (let s = 0; s < 4; s++) snare(tFire - 0.5 + s * 0.125, 0.5 + s * 0.15);
-impact(tFire, 0.9);
-const tPolice = at.v08_police;
-groove(tFire, Math.round((at.v05_macken - tFire) / BEAT));
-sweep(ev('v03_arena', 'fire2', 95), 0.4, 300, 1000, 0.5);
-if (meta.v03_arena && meta.v03_arena.down != null) impact(ev('v03_arena', 'down', 0), 0.8);
+// --- D. the dive: the groove in under the climb, a riser to the leap, everything drawn out in the slow motion, a hit on the splash
+const tLeap = ev('v04_dive', 'leap', 34), tSplash = ev('v04_dive', 'splash', 88);
+groove(tDive, beatsTo(tDive, tLeap - 0.5), [], 0.8);
+riser(tLeap - 1.2, 1.2, 0.9);
+sweep(tLeap, tSplash - tLeap, 520, 140, 0.7);
+pad(tLeap, tSplash - tLeap, [55, 82.41, 110], 0.9, 0.2, 0.2);
+impact(tSplash, 1.1);
 
-// --- D. Tallåsen: still the groove, a hit as the car sets off for the goal
-impact(ev('v04_tallasen', 'go', 10), 0.7);
+// --- E. the drowning: only a low pad, thinning, then the trailer's one silence on Drunknad!
+const tDrowned = ev('v05_drown', 'drowned', 70), tSki = at.v06_jetski;
+pad(tDrown, tDrowned - tDrown, [55, 82.41], 0.9, 0.6, 1.2);
+impact(tDrowned, 0.5);
 
-// --- E. the petrol station at night: the groove stops, a low pad and a chime under the canopy's light
-const tMack = at.v05_macken;
-sweep(tMack, 0.45, 520, 55, 0.9);
-pad(tMack, at.v06_moped - tMack + 0.3, [55, 82.41, 110, 164.81], 0.9, 0.5, 0.6);
-ding(tMack + 0.5, 0.7);
+// --- F. out of the silence, the jetski: a hit and the groove back in full, through the horses
+impact(tSki, 1.2); sweep(tSki, 0.5, 200, 1200, 0.5);
+const tNote = at.v08_note;
+groove(tSki, beatsTo(tSki, tNote));
+if (has('v07_horses')) { impact(at.v07_horses, 0.6); brass(at.v07_horses, 0.5, 110, 0.9); brass(at.v07_horses + BEAT, 0.5, 164.81, 0.9); }
 
-// --- F. the moped and the door: an oom-pah for the moped putting out of Torget, a stab as the door swings open
-const tMoped = at.v06_moped, tDoor = at.v07_door;
-for (let b = 0; b < Math.floor((tDoor - tMoped) / BEAT); b++) { const t = tMoped + b * BEAT; if (b % 2 === 0) brass(t, 0.36, b % 4 === 0 ? 110 : 82.41, 1.1); else stab(t, [220, 277.18, 329.63], 1.3); }
-const tOpen = ev('v07_door', 'door', 12);
-impact(tOpen, 0.6); stab(tOpen, [196, 246.94, 293.66], 1.2);
-pad(tDoor, tPolice - tDoor, [220, 329.63], 0.6, 0.3, 0.2);
+// --- G. Gunnar's notice: the groove stops, a paper-quiet pad and a ding as it opens
+const tArena = at.v09_arena;
+sweep(tNote, 0.4, 520, 55, 0.8);
+pad(tNote, tArena - tNote, [196, 246.94, 293.66], 0.8, 0.3, 0.3);
+ding(tNote + 0.3, 0.8);
 
-// --- G. the police and the rest: sirens under the full groove, a hit on every card
-riser(tPolice - 1, 1, 0.8);
-impact(tPolice, 1);
-const tAlso = at.v09_also;
-groove(tPolice, Math.round((at['15_gripen'] - tPolice) / BEAT));
-siren(tPolice, tAlso - tPolice, 0.6);
-for (let j = 0; j < 6; j++) impact(ev('v09_also', 'card' + j, j * 45), j === 5 ? 1 : 0.55);   // a hit as each card comes up, the fixes the loudest
+// --- H. the arena and the melee: a snare roll into the groove as the firing starts, a hit on the kick, drawn out in its slow motion
+const tFire = ev('v09_arena', 'fire', 34), tMelee = at.v10_melee, tNotes = at.v11_notes;
+for (let s = 0; s < 8; s++) snare(tArena + s * BEAT / 4, 0.3 + s * 0.08);
+groove(tArena + 2 * BEAT, beatsTo(tArena + 2 * BEAT, tMelee));
+impact(tFire, 0.8);
+const tKick = ev('v10_melee', 'down', 26);
+groove(tMelee, beatsTo(tMelee, tKick));
+impact(tKick, 1); sweep(tKick, 1, 300, 80, 0.6);
+pad(tKick, tNotes - tKick, [110, 130.81, 164.81], 0.7, 0.2, 0.3);
+stab(ev('v10_melee', 'drop', 70), [523.25, 659.25, 783.99], 1.2);
+// the notes: a ding for the glow
+ding(tNotes + 0.1, 1.1); pad(tNotes, len('v11_notes'), [261.63, 329.63, 392], 0.6, 0.3, 0.3);
 
-// --- H. Gripen: sirens close in, then the bust
-const tGrip = at['15_gripen'], tBust = ev('15_gripen', 'busted', 44);
-siren(tGrip, tBust - tGrip, 1);
-for (let t = tGrip; t < tBust - 0.05; t += BEAT / 2) { kick(t, 0.6 + 0.3 * (t - tGrip) / (tBust - tGrip)); hat(t + BEAT / 4, 0.8); }
-impact(tBust, 1.1); sweep(tBust, 0.9, 620, 70, 0.8);
+// --- I. the drive: a riser under the slide's charge, the full groove from the boost, sirens on the roadblock, a hit on it
+const tDrift = at.v12_drift, tBoost = ev('v12_drift', 'boost', 86), tBlock = at.v13_roadblock, tCrash = at.v14_crash;
+riser(tDrift, tBoost - tDrift, 1);
+for (let t = tDrift; t < tBoost - 0.05; t += BEAT / 2) hat(t, 0.6);
+impact(tBoost, 1.1); sweep(tBoost, 0.6, 180, 1400, 0.6);
+groove(tBoost, beatsTo(tBoost, tCrash));
+siren(tBlock, tCrash - tBlock, 0.8);
+impact(ev('v13_roadblock', 'hit', 130), 1);
 
-// --- I. title: the theme comes back for two bars and rings out
-const tTitle = at.v10_title;
-impact(tTitle, 1); groove(tTitle, 8); impact(tTitle + 4, 0.9);
-ding(at.v11_discord + 0.2, 0.9);   // the Discord card
-pad(tTitle, at.v12_stinger - tTitle, [110, 164.81, 220, 261.63, 329.63], 1.2, 0.4, 1.8);
+// --- J. the crash: a hit as you go, the slow motion drawn out, and silence on the held frame
+const tThrown = ev('v14_crash', 'thrown', 40), tFreeze = ev('v14_crash', 'freeze', 54), tMont = at.m1_eyes;
+groove(tCrash, beatsTo(tCrash, tThrown));
+impact(tThrown, 1); sweep(tThrown, tFreeze - tThrown, 700, 200, 0.6);
+impact(tFreeze, 1.2);
 
-// --- J. after the credits: silence under the black, a low pad as the night comes up, two toots from the friend's car as it stops, a hit on the card
-const tSting = at.v12_stinger, tArrive = ev('v12_stinger', 'arrive', 132);
-pad(tSting + 1, END - tSting - 1, [55, 82.41, 110], 0.6, 1.2, 1.2);
-brass(tArrive + BEAT / 2, 0.14, 220, 0.9); brass(tArrive + BEAT, 0.3, 220, 0.9);
-impact(tSting + 166 / FPS, 0.9); ding(tSting + 166 / FPS + 0.1, 0.6);
+// --- K. the montage: the groove on the beat, a hit and a stab on every cut
+const montage = ['m1_eyes', 'm2_catbed', 'm3_hug', 'm4_rc', 'm5_minimap', 'm6_pant', 'm7_weapons'].filter(has);
+const tMontEnd = at[montage[montage.length - 1]] + len(montage[montage.length - 1]);
+groove(tMont, beatsTo(tMont, tMontEnd));
+for (const [j, name] of montage.entries()) { impact(at[name], 0.45); stab(at[name], j % 2 ? [220, 277.18, 329.63] : [196, 246.94, 293.66], 1.1); }
+if (has('v15_fixes')) impact(at.v15_fixes, 1);
+
+// --- L. the title: the clock runs down over the lake under a pad, the theme for two bars as the title comes up, then the Discord
+const tTitle = at.v16_title, tDisc = at.v17_discord, tSting = at.v18_stinger;
+pad(tTitle, tDisc - tTitle + 0.5, [110, 164.81, 220, 261.63, 329.63], 1.1, 1.2, 1.5);
+const tCard = tTitle + 108 / FPS;
+impact(tCard, 1.1); groove(tCard - 4 * BEAT, beatsTo(tCard - 4 * BEAT, tDisc));
+ding(tDisc + 0.2, 0.9);
+pad(tDisc, tSting - tDisc, [110, 164.81, 220], 0.8, 0.3, 1.5);
+
+// --- M. after the credits: silence, a low evening pad as the picture comes up, a ding on the line, and a last low hit as it goes black
+pad(tSting + 0.8, END - tSting - 0.8, [55, 82.41, 110], 0.6, 1.5, 1.2);
+ding(ev('v18_stinger', 'talk', 40) + 0.5, 0.5);
+impact(END - 0.5, 0.7);
 
 const peak = write(path.join(WORK, 'audio.wav'));
 console.log('audio.wav', END.toFixed(1) + 's', 'peak before normalise', peak.toFixed(2));
