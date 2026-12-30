@@ -525,9 +525,9 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     const { gateways, deps, player, store } = setUp({ commands }, ['rc']);
     for (const name of ['go', 'rc'])
       commands.register(name, {
-        help: 'a stand-in: go rc puts you behind the plane, as the real one does',
+        help: 'a stand-in that moves you, as a leave line may',
         run: a => {
-          if (name === 'go') [player.x, player.z] = [rc.x + 3, rc.z];
+          [player.x, player.z] = [rc.x + 3, rc.z];
           return `${ran.push(`${name} ${a.join(' ')}`)}`;
         },
       });
@@ -539,7 +539,7 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     player.z = haga.z;
     vi.mocked(deps.standAt).mockClear();
     gateways.press();
-    expect(ran.at(-1)).toBe('go rc'); // the toys handed back
+    expect(ran.at(-1)).toBe('rc back'); // the toys handed back
     expect(deps.standAt).toHaveBeenCalledWith(haga.x, haga.z, 0);
     expect([player.x, player.z]).toEqual([haga.x, haga.z]); // not left at the RC stand
   });
@@ -561,7 +561,7 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
       commands = new Commands();
     for (const name of ['go', 'rc'])
       commands.register(name, {
-        help: 'a stand-in that refuses in a car, as go rc does',
+        help: 'a stand-in that refuses in a car, as a leave line may',
         run: a =>
           game.inCar ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`,
       });
@@ -576,7 +576,7 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     run(gateways, 'horn');
     const at = spotBeside(rc);
     expect(standAt).toHaveBeenCalledWith(at.x, at.z, at.h);
-    expect(ran).toEqual(['go rc', 'rc setup', 'go rc']); // the toys handed back, not refused
+    expect(ran).toEqual(['go rc', 'rc setup', 'rc back']); // the toys handed back, not refused
     expect(deps.modeNow.name).toBe('Horn');
   });
 
