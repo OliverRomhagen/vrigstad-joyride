@@ -95,6 +95,9 @@ const BRAKE_FROM = 0.3;
 // rolling forward faster than this (m/s), S is the foot brake; slower, the car is stopped, and S reverses after
 // RAPIER_DRIVE.REVERSE_DELAY_S
 const ROLLING_MS = 0.5;
+// reversing with S, the car rolling forward faster than this (m/s) is going down a slope too steep for reverse to climb:
+// S holds it on the brake instead until it is let go, or it would creep down, braking and letting go by turns
+const REVERSE_LOST_MS = 0.1;
 /**
  * what a held slide's sliding tyres pull the car round by on their own on asphalt (m/s²), measured: its cap on the pull
  * takes the rest. 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26. On looser ground
@@ -312,6 +315,7 @@ export class RapierDrive {
   private sinceHit = Number.POSITIVE_INFINITY; // since the last crash (s): the assist fades back in after one
   private brakeSpent = false; // a slide ran out of speed with Space still held: no rear brake until it is let go
   private stoppedS = 0; // how long S has been held with the car stopped (s): it reverses after RAPIER_DRIVE.REVERSE_DELAY_S
+  private reverseLost = false; // S's reverse couldn't hold the car on a slope nose down: braked until S is let go
   private readonly speedAfter = { x: 0, z: 0, yaw: 0 }; // the body's speed along the ground and its turn (rad/s) as step() left it, before the world stepped
   private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
   private wroteV = Number.NaN; // the speed the read-back last wrote into the car's c.v (m/s): a rule that lowered it since slowed the car
@@ -581,7 +585,10 @@ export class RapierDrive {
         if (!brake && !pressesBrake && boostS > 0) this.boost = boostS;
         this.drift = 0;
         this.loose = RAPIER_DRIVE.RECOVER_S;
-        if (brake) this.brakeSpent = true; // or the car sits still and ignores the throttle
+        // run out of speed with Space still held: no rear brake until it is let go, or the car sits still and ignores the
+        // throttle. Not when S ended it: once S is let go, Space still held brakes softly again, as Space held straight
+        // does, and a steer at speed starts a slide again, as it would
+        if (brake && !pressesBrake) this.brakeSpent = true;
       }
     } else if (brake && !pressesBrake && v > DRIVING.DRIFT_MIN_V && Math.abs(steerIn) > STEER_FROM && !c.wet) {
       // a slide that ran out of speed or hit water starts again with Space held, as drive()'s does. With S held too, S
@@ -636,11 +643,18 @@ export class RapierDrive {
     if (!brake) this.brakeSpent = false;
     // S while rolling forward is the foot brake on all four wheels, the steering's assist still on, so braking through a
     // bend never starts a slide (#2866). Stopped, it holds the car for REVERSE_DELAY_S, then reverses; rolling back
-    // already, it reverses at once. Never while sliding: S has just ended the slide above, or it was too light to
+    // already, it reverses at once. Never while sliding: S has just ended the slide above, or it was too light to. On a
+    // slope too steep to back up, it holds the car on the brake until let go (REVERSE_LOST_MS)
     const rolling = v > ROLLING_MS;
     this.stoppedS = back > 0 && !rolling ? this.stoppedS + STEP_S : 0;
-    const reversing = back > 0 && !rolling && (v < -ROLLING_MS || this.stoppedS >= RAPIER_DRIVE.REVERSE_DELAY_S),
-      foot = this.drift || back === 0 || reversing ? 0 : rolling ? footBrakeShare(back) : 1,
+    if (back === 0) this.reverseLost = false;
+    let reversing =
+      back > 0 && !rolling && !this.reverseLost && (v < -ROLLING_MS || this.stoppedS >= RAPIER_DRIVE.REVERSE_DELAY_S);
+    if (reversing && v > REVERSE_LOST_MS) {
+      this.reverseLost = true;
+      reversing = false;
+    }
+    const foot = this.drift || back === 0 || reversing ? 0 : rolling ? footBrakeShare(back) : 1,
       // Space with the wheel straight, or too slow to slide: a soft brake on the rear wheels, which S overrides. Not while
       // sliding, nor after a slide ran out of speed with Space still held
       handbraking = brake && back === 0 && !this.drift && !this.brakeSpent;
@@ -699,7 +713,9 @@ export class RapierDrive {
     // the longitudinal demand of drive()'s engine formula, in newtons
     let a = 0;
     // in a slide the tyres only steer it: its speed follows drive()'s rule, below, after them
-    if (this.drift || foot > 0 || handbraking) a = 0;
+    if (this.drift || foot > 0) a = 0;
+    // Space's soft brake cuts the engine, and adds to what lifting off takes, which carries on under it
+    else if (handbraking) a = Math.abs(v) > 0.05 ? -Math.sign(v) * 2 : 0;
     else if (reversing)
       a = v > -REVERSE_TOP_MS ? acc * 0.6 * Math.min(0, thr) : 0; // reverse pushes up to drive()'s top speed backing up
     else if (thr > 0) a = acc * (1 - (0.6 * Math.max(0, v)) / top) * thr;
@@ -970,6 +986,7 @@ export class RapierDrive {
     this.sinceHit = Number.POSITIVE_INFINITY;
     this.brakeSpent = false;
     this.stoppedS = 0;
+    this.reverseLost = false;
     this.shove.x = this.shove.z = 0;
     const ctl = this.controller,
       body = this.body;

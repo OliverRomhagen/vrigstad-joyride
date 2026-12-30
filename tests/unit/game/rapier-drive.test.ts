@@ -459,6 +459,7 @@ describe('rapier drive', () => {
           tick(rig, c, -1, steer, false);
           rig.drive.readBack();
           expect(c.drift).toBe(0);
+          expect(Math.abs(c.slip)).toBeLessThan(0.35); // gripping, not spinning: measured at most 0.21 at full lock
         }
         const decel = (v0 - c.v) / 0.5;
         if (steer < 1) {
@@ -469,6 +470,7 @@ describe('rapier drive', () => {
           // in half a second, as far as coasting through it does
           expect(decel).toBeGreaterThan(6);
           expect(c.h - h0).toBeGreaterThan(0.6);
+          expect(c.h - h0).toBeLessThan(1.1); // no spin
         }
         expect(upright(rig, c)).toBeGreaterThan(0.95);
       }
@@ -489,6 +491,10 @@ describe('rapier drive', () => {
     });
 
     it('Space with the wheel straight is a soft brake on the rear wheels: no slide, no brake lights, the car stays straight', () => {
+      const coasting = upTo(20),
+        c0 = coasting.c.v;
+      for (let i = 0; i < 60; i++) tick(coasting.rig, coasting.c, 0, 0, false);
+      const coast = c0 - coasting.c.v; // over one second: measured 2.0 m/s²
       const { rig, c } = upTo(20),
         v0 = c.v,
         h0 = c.h;
@@ -499,8 +505,10 @@ describe('rapier drive', () => {
         expect(c.brk).toBe(false);
       }
       const decel = v0 - c.v; // over one second
-      expect(decel).toBeGreaterThan(2.8); // measured 3.4 m/s² at physics.drive.handbrake-share 0.25
-      expect(decel).toBeLessThan(4);
+      // on top of what lifting off takes: measured 4.9 m/s² in all, 2.9 more than coasting, at handbrake-share 0.22
+      expect(decel).toBeGreaterThan(4.5);
+      expect(decel).toBeLessThan(5.5);
+      expect(decel - coast).toBeGreaterThan(2.5);
       expect(Math.abs(c.h - h0)).toBeLessThan(0.05);
     });
 
@@ -519,6 +527,12 @@ describe('rapier drive', () => {
       expect(c.drift).toBe(0);
       expect(c.v).toBeLessThan(v0 - 3); // braked
       expect(upright(rig, c)).toBeGreaterThan(0.95);
+      // S let go with Space still held and the wheel straight: Space brakes softly again, and starts no slide
+      const v1 = c.v;
+      for (let i = 0; i < 30; i++) tick(rig, c, 0, 0, true);
+      rig.drive.readBack();
+      expect(c.drift).toBe(0);
+      expect(v1 - c.v).toBeGreaterThan(1.5); // half a second at about 4.9 m/s²
     });
 
     it('Space and S together with a steer at speed: S brakes, and no slide starts', () => {
@@ -867,6 +881,36 @@ describe('rapier drive', () => {
       world.step();
     }
     expect(fromZ - c.z).toBeGreaterThan(1);
+  });
+
+  it('S held nose down a slope too steep to back up holds the car on the brake, rather than creeping down it by turns', () => {
+    // a 50% slope falling toward +z: the ground's body is turned about x, and the car faces +z, down it
+    const grade = 0.5,
+      angle = Math.atan(grade),
+      world = new R.World({ x: 0, y: -9.81, z: 0 });
+    world.timestep = STEP_S;
+    const ground = world.createRigidBody(
+      R.RigidBodyDesc.fixed().setRotation({ x: Math.sin(angle / 2), y: 0, z: 0, w: Math.cos(angle / 2) }),
+    );
+    world.createCollider(R.ColliderDesc.cuboid(200, 1, 200).setTranslation(0, -1, 0), ground);
+    const rig = {
+        drive: makeRapierDrive(R, { world, setDynamicDriven: () => {} }, { ...wide, heightAt: (_x, z) => -grade * z }),
+        host: { world, setDynamicDriven: () => {} },
+      } as unknown as Rig,
+      c = { ...car(), h: Math.PI } as Car;
+    for (let i = 0; i < 60; i++) tick(rig, c, -1, 0, false); // set down and stopped on S
+    const z0 = c.z;
+    let fastest = 0,
+      dark = 0;
+    for (let i = 0; i < 8 * 60; i++) {
+      tick(rig, c, -1, 0, false);
+      fastest = Math.max(fastest, c.v);
+      if (!c.brk) dark++;
+    }
+    // before, reverse couldn't climb it, the car rolled forward past 0.5 m/s, braked and let go every quarter second
+    expect(fastest).toBeLessThan(0.3);
+    expect(dark).toBe(0); // the brake lights stay on: held, not let go
+    expect(c.z - z0).toBeLessThan(0.5); // measured 0.2 m in 8 s
   });
 
   it('drives through a pedestrian in the shared world, rather than meeting them as a wall', () => {
