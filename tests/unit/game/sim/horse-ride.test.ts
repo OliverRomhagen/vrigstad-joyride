@@ -134,6 +134,16 @@ describe('riding a horse', () => {
       }
   });
 
+  it('pressed into a wall at a slant, too square to turn along it, stays put', () => {
+    const k = horse();
+    k.x = -20;
+    k.h = Math.PI / 2 - 0.9; // north-east, 0.9 rad off square into the wall
+    ride(k, ask(1), 15, WALL);
+    const z = k.z;
+    ride(k, ask(1), 10, WALL);
+    expect(Math.abs(k.z - z)).toBeLessThan(0.01);
+  });
+
   it('backing into a wall at a slant, turns its tail along it', () => {
     const k = horse(),
       rein = ride(k, ask(-1), 1); // backing south

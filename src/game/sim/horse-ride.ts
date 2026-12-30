@@ -93,7 +93,9 @@ export function rideHorse(k: Rideable, rein: Rein, i: RideIntent, dt: number, wo
   const sp = Math.abs(k.v),
     turn = sp < STANDING_MS ? TURN_STAND_RAD_S : Math.min(TURN_MAX_RAD_S, TURN_GRIP_MS2 / sp);
   k.h = wrap(k.h + Math.max(-1, Math.min(1, i.steer)) * turn * dt);
-  const tx = k.x + Math.sin(k.h) * k.v * dt,
+  const sx = k.x,
+    sz = k.z,
+    tx = k.x + Math.sin(k.h) * k.v * dt,
     tz = k.z - Math.cos(k.h) * k.v * dt;
   k.x = tx;
   k.z = tz;
@@ -111,12 +113,13 @@ export function rideHorse(k: Rideable, rein: Rein, i: RideIntent, dt: number, wo
     k.x += (dx / d) * (apart - d);
     k.z += (dz / d) * (apart - d);
   }
-  if (k.x !== tx || k.z !== tz) hitWall(k, tx, tz);
+  if (k.x !== tx || k.z !== tz) hitWall(k, sx, sz, tx, tz);
 }
 
-// pushed back from (tx, tz) by a wall, the world's edge or another horse: met squarely, or fast, it stops; at a glance it
-// loses the speed it had into what it met, once, and turns along it, so the next step slides on rather than meeting it again
-function hitWall(k: Rideable, tx: number, tz: number) {
+// pushed back from (tx, tz) by a wall, the world's edge or another horse, having started the step at (sx, sz): met squarely,
+// or fast, it stops where it started along what it met, so pressing into a wall at a slant doesn't slide it there like a
+// statue; at a glance it loses the speed it had into what it met, once, and turns along it, so the next step slides on
+function hitWall(k: Rideable, sx: number, sz: number, tx: number, tz: number) {
   const nx = k.x - tx,
     nz = k.z - tz,
     n = Math.hypot(nx, nz);
@@ -128,6 +131,13 @@ function hitWall(k: Rideable, tx: number, tz: number) {
   if (into <= 0) return; // moving away from what pushed it
   if (into >= GLANCE || Math.abs(k.v) * into > BALK_MS) {
     k.v = 0;
+    const ux = nx / n,
+      uz = nz / n,
+      dx = k.x - sx,
+      dz = k.z - sz,
+      along = dx * -uz + dz * ux; // how far the step went along what it met
+    k.x -= -uz * along;
+    k.z -= ux * along;
     return;
   }
   // along what it met: its way with the part into it taken out
