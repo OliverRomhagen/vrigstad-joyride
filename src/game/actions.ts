@@ -30,6 +30,7 @@ import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
 import { Locomotion } from './sim/vehicle-spec';
+import { NOBODY_NOTICED } from './sim/witness-modes';
 import type { Stamina } from './stamina';
 import type { GameState, ViewState } from './state';
 
@@ -308,7 +309,7 @@ export class Actions {
         toast(
           c.type === 'epa'
             ? 'EPA-traktor: legally limited to 30 km/h. Good luck outrunning anyone.'
-            : 'You took the ' + carName(c) + '. Nobody noticed.',
+            : 'You took the ' + carName(c) + '. ' + NOBODY_NOTICED,
         );
     }
     if (!c.owned) {
@@ -331,7 +332,7 @@ export class Actions {
       toast(
         c.type === 'epa'
           ? 'EPA-traktor: legally limited to 30 km/h. Good luck outrunning anyone.'
-          : 'You took the ' + carName(c) + '. Nobody noticed.',
+          : 'You took the ' + carName(c) + '. ' + NOBODY_NOTICED,
       );
     return 'You are in the ' + carName(c) + '.';
   };
