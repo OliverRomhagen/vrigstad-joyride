@@ -94,11 +94,28 @@ describe("Lillebror's laps on the real driving", () => {
     expect(r.segs).toBeGreaterThan(TORGET_TRIAL.rings.length); // round the loop, past the wall
   });
 
-  it('waits for a car parked across its loop, then goes home when it can never get past', () => {
+  it('waits for a car parked across its loop, then backs out to go round it or goes home', () => {
+    // the Volvo's end is 1.2 m off the loop's line on one side: with the wheel turned as it backs out, the RC car's
+    // handling may find the way round that end (it does with its grip and steering now), or not, and go home
     const r = lap({}, 'volvo', 180);
     expect(r.blockedT).toBeGreaterThan(0);
     expect(r.backT - r.blockedT).toBeGreaterThan(4.9); // waits its five seconds before it first backs out
     expect(r.waitGapM).toBeGreaterThan(0); // short of the car, not touching it
+    expect(r.home || r.segs > TORGET_TRIAL.rings.length).toBe(true); // never held there for good
+  });
+
+  it('goes home when a car closes its way between two walls, and it can never get past', () => {
+    // walls 3 m thick and 10 m long out from each end of the Volvo, across the way: round them is past HOME_M
+    const fx = Math.sin(ON_WAY.across),
+      fz = -Math.cos(ON_WAY.across),
+      wall = (end: number) => {
+        const x = ON_WAY.x + fx * 2.4 * end,
+          z = ON_WAY.z + fz * 2.4 * end,
+          z0 = end * fz > 0 ? z + 0.05 : z - 10.05;
+        return { p: [x - 1.5, z0, x + 1.5, z0, x + 1.5, z0 + 10, x - 1.5, z0 + 10], h: 3, k: BuildingKind.OTHER };
+      };
+    const r = lap({ b: [wall(1), wall(-1)] }, 'volvo', 180);
+    expect(r.backed).toBe(true);
     expect(r.home).toBe(true);
   });
 });
