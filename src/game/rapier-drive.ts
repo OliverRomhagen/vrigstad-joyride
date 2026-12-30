@@ -107,11 +107,12 @@ export const ROLLING_MS = 0.5;
 const REVERSE_LOST_MS = 0.1;
 const REVERSE_LOST_S = 0.2;
 // the least a slide's wall comes in to, on ground too loose to pull with it (rad), so a slide still opens a little
-const SLIDE_LEAST_WALL_RAD = 0.1;
+export const SLIDE_LEAST_WALL_RAD = 0.1;
 // and never from less than this (rad), so a slide all but straight charges nothing, even at the narrowest wall
-// (SLIDE_LEAST_WALL_RAD), where the band is then 0.08 to 0.09; the narrowest a real ground gives, grass at 30 m/s, is
-// about 0.14
-const SLIDE_CHARGE_LEAST_RAD = 0.08;
+// (SLIDE_LEAST_WALL_RAD), where the band is then 0.08 to 0.09 at physics.drive.drift-at-wall's default of 0.9, and
+// 0.08 to 0.085 at its least, 0.85: kept under the least times SLIDE_LEAST_WALL_RAD, so the band never closes. A
+// sharp drift-sliding-tyres on grass at 30 m/s brings the wall down to that floor
+export const SLIDE_CHARGE_LEAST_RAD = 0.08;
 // how much faster a full countersteer closes a held slide than it opens by itself, at the least (rad/s), whatever
 // physics.drive.drift-steer-rate and drift-oversteer are set to: under it a full countersteer couldn't close a slide
 const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
