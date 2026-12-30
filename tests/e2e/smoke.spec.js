@@ -1440,11 +1440,13 @@ test.describe('game (index.html)', () => {
     } = await state(page);
     expect(wheels.some(w => Math.abs(w.spin) > 0.1)).toBe(true);
     expect(wheels.slice(2).every(w => w.steer === 0)).toBe(true); // only the front wheels steer
-    // its lamps (#304): dipped headlights once someone drives it, and the brake lights for S, the foot brake (#2866),
-    // pressed while the car still rolls: stopped, S holds the brake only a quarter of a second, then reverses
+    // its lamps (#304): dipped headlights once someone drives it, then S (#2866): the brake lights while it brakes the
+    // car, or holds it stopped for physics.drive.reverse-delay, and the reverse lamps once it backs up. Polled often, as
+    // the brake lights may show only for that quarter of a second if the car has all but stopped
     expect(lamps).toMatchObject({ head: 'run', reverse: 'off', hazard: 'off' });
     await page.keyboard.down('KeyS');
     await expect.poll(async () => (await state(page)).activeVehicle.lamps.rear, { intervals: [20] }).toBe('full');
+    await expect.poll(async () => (await state(page)).activeVehicle.lamps.reverse).toBe('full');
     await page.keyboard.up('KeyS');
     expect(await page.evaluate(() => document.getElementById('gl').getContext('webgl2').getError())).toBe(0);
 
