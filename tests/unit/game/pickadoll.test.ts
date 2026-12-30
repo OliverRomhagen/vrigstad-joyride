@@ -218,6 +218,53 @@ describe('swimming puts the weapon away (#92)', () => {
   });
 });
 
+describe('whether your shot is a crime is judged as it leaves (#34)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps what it was where it was fired or thrown, wherever you stand when it lands', () => {
+    let pullTrigger = () => {};
+    const here = { isCrime: true };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      gunLook: () => null,
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: false },
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+      shootingIsCrime: () => here.isCrime,
+    });
+    // shots is private: the ones in the air
+    const inAir = () => (p as unknown as { shots: { isCrime: boolean }[] }).shots;
+    p.borrow(WeaponId.PICKADOLL);
+    p.ownedChanged();
+    p.update(1 / 60);
+    pullTrigger(); // in the village
+    p.update(1 / 60);
+    expect(inAir().map(s => s.isCrime)).toEqual([true]);
+    here.isCrime = false; // you step onto the firing line while it flies
+    p.update(1 / 60);
+    expect(inAir()[0]?.isCrime).toBe(true);
+    for (let i = 0; i < 120; i++) p.update(1 / 60); // the gun ready again
+    pullTrigger(); // from the firing line
+    p.update(1 / 60);
+    expect(inAir().at(-1)?.isCrime).toBe(false);
+  });
+});
+
 describe('a shot that lands on someone lying on the ground', () => {
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: element });
@@ -300,12 +347,13 @@ describe('who your shot hits, for the witnesses (#34)', () => {
   });
 
   // a shot of `weapon` landing on Halmgubben, with someone else standing 2 m off, inside a grenade's blast: who it hits
-  // and who `shotPerson` is told of, by their names, and how often `blastWentOff` is told as it lands
-  function hitBy(weapon: WeaponId, shotOver: { isMine?: boolean; fromToy?: boolean } = {}) {
+  // and who `shotPerson` is told of, by their names (with `:free` where it was fired where shooting is free), and what
+  // `blastWentOff` is told as it lands
+  function hitBy(weapon: WeaponId, shotOver: { isMine?: boolean; fromToy?: boolean; isCrime?: boolean } = {}) {
     const halmgubbe = { name: 'halmgubbe', x: 0, z: -10, scale: 1, down: false, mad: 0 },
       passerBy = { name: 'passer-by', x: 2, z: -10, scale: 1, down: false, mad: 0 },
-      shotPerson = vi.fn((n: { name: string }) => n.name),
-      blastWentOff = vi.fn(),
+      shotPerson = vi.fn((n: { name: string }, isCrime: boolean) => (isCrime ? n.name : `${n.name}:free`)),
+      blastWentOff = vi.fn((x: number, z: number, thrownAgoS: number) => ({ x, z, thrownAgoS })),
       { p } = weapons({
         crowd: { npcs: [halmgubbe, passerBy], stare: () => false },
         ragdolls: { bodies: [], push() {} },
@@ -334,6 +382,7 @@ describe('who your shot hits, for the witnesses (#34)', () => {
         from: null,
         sizeK: 1,
         isMine: shotOver.isMine ?? true,
+        isCrime: shotOver.isCrime ?? true,
         fromToy: shotOver.fromToy ?? false,
         hitsPlanes: false,
         isTracer: false,
@@ -357,33 +406,45 @@ describe('who your shot hits, for the witnesses (#34)', () => {
     return {
       hit: hitPerson.mock.calls.map(([n]) => n.name),
       told: shotPerson.mock.results.map(r => r.value),
-      blasts: blastWentOff.mock.calls.length,
+      blasts: blastWentOff.mock.results.map(r => r.value),
     };
   }
 
   it('tells of the one your gun hits, once, and of nobody beside them; the shot was told of as it was fired, not here', () => {
-    expect(hitBy(WeaponId.PICKADOLL)).toEqual({ hit: ['halmgubbe'], told: ['halmgubbe'], blasts: 0 });
+    expect(hitBy(WeaponId.PICKADOLL)).toEqual({ hit: ['halmgubbe'], told: ['halmgubbe'], blasts: [] });
   });
 
   it("tells of nobody a toy's shot or another player's shot hits", () => {
-    expect(hitBy(WeaponId.PICKADOLL, { fromToy: true })).toEqual({ hit: ['halmgubbe'], told: [], blasts: 0 });
-    expect(hitBy(WeaponId.PICKADOLL, { isMine: false })).toEqual({ hit: ['halmgubbe'], told: [], blasts: 0 });
+    expect(hitBy(WeaponId.PICKADOLL, { fromToy: true })).toEqual({ hit: ['halmgubbe'], told: [], blasts: [] });
+    expect(hitBy(WeaponId.PICKADOLL, { isMine: false })).toEqual({ hit: ['halmgubbe'], told: [], blasts: [] });
   });
 
   it('tells of your grenade going off, heard, once, and of everyone it hits or its blast pushes', () => {
     expect(hitBy(WeaponId.GRANAT)).toEqual({
       hit: ['halmgubbe', 'passer-by'],
       told: ['halmgubbe', 'passer-by'],
-      blasts: 1,
+      blasts: [{ x: 0, z: -10, thrownAgoS: 0.2 }], // where it went off, and how long since it was thrown
+    });
+  });
+
+  it('thrown from the range or in the arena, its blast is no crime wherever it goes off, and its knock-downs free', () => {
+    expect(hitBy(WeaponId.GRANAT, { isCrime: false })).toEqual({
+      hit: ['halmgubbe', 'passer-by'],
+      told: ['halmgubbe:free', 'passer-by:free'],
+      blasts: [],
     });
   });
 
   it("tells of nothing for another player's grenade", () => {
-    expect(hitBy(WeaponId.GRANAT, { isMine: false })).toEqual({ hit: ['halmgubbe', 'passer-by'], told: [], blasts: 0 });
+    expect(hitBy(WeaponId.GRANAT, { isMine: false })).toEqual({
+      hit: ['halmgubbe', 'passer-by'],
+      told: [],
+      blasts: [],
+    });
   });
 
   it('tells of nothing for a thrown fotangel, which never goes off', () => {
-    expect(hitBy(WeaponId.FOTANGLAR).blasts).toBe(0);
+    expect(hitBy(WeaponId.FOTANGLAR).blasts).toEqual([]);
   });
 
   it("tells of everyone a gun's blast pushes, the one it hit first", () => {

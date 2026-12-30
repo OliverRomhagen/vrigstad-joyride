@@ -164,16 +164,18 @@ export class Deeds {
   /**
    * Raise a deed of `kind` at `at`. The same kind within its `sameM` and `DEED_SAME_S` of a live one, up to `DEED_MAX_S`
    * from its first raising (or within its kind's `crashS` of that), is that one going on: it moves here, under its old
-   * id, and `fresh` in the result is false.
+   * id, and `fresh` in the result is false. `doneAgoS`: it was done that long ago (s), and is raised only now, a
+   * grenade going off after its fuse: the windows count from when it was thrown.
    */
-  raise(kind: DeedKind, at: Readonly<SightTarget>): { deed: Deed; fresh: boolean } {
-    const { crashS, sameM } = DEED_SPECS[kind];
+  raise(kind: DeedKind, at: Readonly<SightTarget>, doneAgoS = 0): { deed: Deed; fresh: boolean } {
+    const { crashS, sameM } = DEED_SPECS[kind],
+      doneS = this.nowS - doneAgoS;
     for (const d of this.slots) {
       if (d.id === 0 || d.kind !== kind) continue;
       if (crashS !== null) {
         if (this.nowS - d.firstAtS > crashS) continue;
       } else {
-        if (this.nowS - d.atS > DEED_SAME_S || this.nowS - d.firstAtS > DEED_MAX_S) continue;
+        if (doneS - d.atS > DEED_SAME_S || doneS - d.firstAtS > DEED_MAX_S) continue;
         const dx = d.x - at.x,
           dz = d.z - at.z;
         if (dx * dx + dz * dz > sameM * sameM) continue;

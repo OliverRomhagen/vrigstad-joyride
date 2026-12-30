@@ -248,8 +248,11 @@ As planned, but for these:
   stream (seed 34). Nerve fails for 10% of a theft's witnesses, 30% of a knock-down's, 50% of a shot's: first guesses.
 - **The theft** asks once you sit in the car, as the car's own body would hide you from anyone across it before.
 - **A shot** is a deed for every gun fired (`firesShot`), and for a throw of yours that goes off (a grenade, decided
-  2026-12-30), as it goes off: it is heard as far as a shot is. Not for the hook, a fotangel or a toy's. It is raised
-  once a shot, apart from its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
+  2026-12-30), as it goes off (`WitnessLab.blast`): it is seen and heard where it went off, as far as a shot is, and
+  its windows count from when it was thrown, so a shot and a grenade thrown at once are one crime, though the fuse
+  (2.2 s) outlasts `DEED_SAME_S`. Whether it is free (the firing line, the arena) is judged where it was thrown. Its
+  call and shouts have their own words. Not for the hook, a fotangel or a toy's. It is raised once a shot, apart from
+  its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
   so only someone who sees it is a witness. A shot both seen and heard is still one deed. A shot on the shooting
   range's firing line (within 12 m of it, `offRange` false) is no deed: shooting is what the range is for. A shot from
   there at someone walking past is no deed either, and one from beside the targets is.
