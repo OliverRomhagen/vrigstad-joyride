@@ -1,6 +1,5 @@
-// What the rest of the game reads of the witnesses (the lab `witnesses`, #34): the kinds of deed, a witness's modes and
-// the plain data on a pedestrian. Kept apart from sim/witnesses.ts so the crowd, main.ts and the debug view, which load
-// with the flag off, don't take the deeds and their stepping with them: those load behind the flag (witness-lab.ts).
+// What the rest of the game reads of the witnesses (#34): the kinds of deed, a witness's modes and the plain data on a
+// pedestrian. Kept apart from sim/witnesses.ts, the deeds and their stepping, which only witness-lab.ts needs.
 import { hashInts } from '#world/random';
 import { type Eye, litShare, SENSES, SenseKind, type SenseSpec, type SightTarget, sightRangeM } from './senses';
 

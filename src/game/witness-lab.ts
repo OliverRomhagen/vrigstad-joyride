@@ -1,4 +1,4 @@
-// Witnesses (?lab=witnesses, #34; docs/plans/senses.md, "Witnesses"): a crime costs a star only when someone sees or
+// Witnesses (#34; docs/plans/senses.md, "Witnesses"): a crime costs a star only when someone sees or
 // hears it. Taking a parked car, knocking someone down and a shot raise a deed; the pedestrians near it and the police
 // sense it right then (sim/witnesses.ts), and a pedestrian who saw it shouts, then calls the police, unless you reach
 // them first or their nerve fails. A police car that sees it calls at once. A call tells the police where the deed was,

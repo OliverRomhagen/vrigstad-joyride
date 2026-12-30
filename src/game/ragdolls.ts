@@ -34,7 +34,7 @@ export interface RagdollDeps {
   readonly pcar: HitCar | null;
   /**
    * You knocked someone over and it may cost you a star: true when it gave one now, and the next STAR_COOL_S of
-   * knock-downs are the same crash; false leaves telling crashes apart to the caller (the witnesses lab's deeds).
+   * knock-downs are the same crash; false leaves telling crashes apart to the caller (the witnesses' deeds).
    */
   knockedDown(): boolean;
   /** You knocked n over (your car, or a push you gave: `push`'s byYou): what they drop (drops.ts) */
@@ -96,7 +96,7 @@ export class Ragdolls {
     if (!bump) return false;
     const r = knockOver(n, bump, this.g.world, this.rnd, n.scale);
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
-    n.down = true; // as the crowd sets it on our true, but before the star: those who witness it (lab) don't count the one knocked down
+    n.down = true; // as the crowd sets it on our true, but before the star: those who witness it don't count the one knocked down
     this.costStar();
     this.g.downedByYou?.(n);
     return true;
@@ -104,7 +104,7 @@ export class Ragdolls {
 
   /**
    * You knocked someone over: a star, but at most one every STAR_COOL_S, whether it was your car or a hit on foot (lab
-   * melee), so a run of knocks is one crime. A knock-down that gave no star now (witnesses lab) holds no cooldown.
+   * melee), so a run of knocks is one crime. A knock-down that gave no star now (nobody saw it) holds no cooldown.
    */
   costStar() {
     if (this.starCool > 0) return;

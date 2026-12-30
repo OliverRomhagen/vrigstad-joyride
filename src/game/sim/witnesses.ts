@@ -1,4 +1,4 @@
-// Witnesses (#34, docs/plans/senses.md, "Witnesses"; the lab `witnesses`): a crime costs a star only when someone sees
+// Witnesses (#34, docs/plans/senses.md, "Witnesses"): a crime costs a star only when someone sees
 // or hears it. A deed is a crime at a moment and a place, kept in a small buffer; the NPCs near it check, right then,
 // whether they saw or heard it, and those who did go through the witness modes (witness-modes.ts), the last of which
 // calls the police. Plain data and functions on the shared senses (senses.ts): what each NPC does with its mode (stand

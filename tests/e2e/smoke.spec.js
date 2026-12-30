@@ -573,15 +573,15 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style, Rapier and the weapons are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style, Rapier, the weapons and the witnesses are on for everyone, and their old lab flags are ignored', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the five retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive');
+    // One page load for the six retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive,witnesses');
     await pressStart(page);
     // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
     expect(await state(page)).toMatchObject({
@@ -590,6 +590,7 @@ test.describe('game (index.html)', () => {
       styled: true,
       pickadoll: { weapon: 'hands', holstered: true, owned: [] },
       heist: null,
+      witnesses: { deeds: 0, witnessing: 0, called: 0 }, // there from the first frame, with no crime yet (#34)
     });
     await expect(page.locator('.lab-weapon')).toHaveCount(0); // nothing to take out, so no weapon buttons
     await frames(page, 3); // the weapons wait a frame after Start
