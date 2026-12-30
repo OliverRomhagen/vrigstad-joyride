@@ -89,6 +89,7 @@ const RC_REFUSAL = {
   NO_SUCH_BUILD: 'no-such-build',
   NO_SUCH_ACTIVITY: 'no-such-activity',
   NOT_ON: 'not-on',
+  NOT_LENT: 'not-lent',
 } as const;
 
 /** A ready-made build's id, as `rc play` names it: its key in VARIANT_BUILDS in kebab-case, `fan-buggy`. */
@@ -99,7 +100,10 @@ const secs = (s: number) => `${s.toFixed(1)} s`;
 
 export interface RcPlayDeps {
   commands: Commands;
-  rc: Pick<RcLab, 'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown' | 'giveBack' | 'carBase'>;
+  rc: Pick<
+    RcLab,
+    'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown' | 'giveBack' | 'lent' | 'carBase'
+  >;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
   game: { readonly started: boolean; readonly inCar: boolean };
@@ -141,6 +145,8 @@ export class RcPlay {
       run: words => {
         const word = words[0]?.toLowerCase();
         if (word === RC_BACK) {
+          // not lent: he is out on his laps, and a give-back would snap his car home to the stand
+          if (!this.g.rc.lent) return refuse(RC_REFUSAL.NOT_LENT, 'Lillebror has the RC toys already.');
           this.forget();
           this.g.rc.giveBack();
           return 'The RC toys are back with Lillebror.';

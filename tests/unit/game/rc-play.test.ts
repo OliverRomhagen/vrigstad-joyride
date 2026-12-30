@@ -32,6 +32,7 @@ function setUp(started = true, more: readonly OwnBuild[] = []) {
     },
     steering: null as ToyKind | null,
     building: null as ToyKind | null,
+    lent: true,
     readyAt: (kind: ToyKind) => {
       did.push('ready ' + kind);
       return { x: 1, z: 2, h: 3 };
@@ -50,6 +51,7 @@ function setUp(started = true, more: readonly OwnBuild[] = []) {
     },
     giveBack: () => {
       rc.steering = null;
+      rc.lent = false;
       did.push('give back');
     },
   };
@@ -193,6 +195,13 @@ describe('the RC toys: rc play', () => {
     expect(t.run('rc back')).toMatchObject({ ok: true });
     expect(t.did.at(-1)).toBe('give back');
     expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('refuses rc back while Lillebror has the toys, leaving his car on its laps', () => {
+    const t = setUp();
+    t.rc.lent = false;
+    expect(t.run('rc back')).toMatchObject({ ok: false, code: 'not-lent' });
+    expect(t.did).toEqual([]);
   });
 
   it('tags the card with what the toy does and what its build carries: its guns, one or more, and missiles', () => {
