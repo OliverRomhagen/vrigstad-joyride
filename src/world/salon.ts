@@ -100,7 +100,7 @@ export function salonSolids(): StandingSolid[] {
 /** Where you stand to sit down in the barber chair, and stand up again: beside it, in the aisle, facing into the shop. */
 export const CHAIR_SIDE = { u: BARBER_CHAIR.u + 0.85, v: BARBER_CHAIR.v - 0.3 } as const;
 /** Where E opens the closet (m, in the room's frame): in front of its doors, clear of the side wall and the basin. */
-export const CLOSET_FRONT = { u: 10.3, v: 6.4 } as const;
+export const CLOSET_FRONT = { u: 10.2, v: 6.6 } as const;
 /** The heading that faces out of the shop, towards the front wall (−v): your back to the closet. */
 export const SALON_FACING_FRONT = TORGET_9.angle;
 /** Where the frisor mode stands you: in the aisle behind the barber chair, facing it and the mirror. */

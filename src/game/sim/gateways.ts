@@ -96,10 +96,16 @@ export interface GatewaySite {
   readonly h: number;
   /** a note's board is nailed to a tree's trunk here, so it has no post of its own */
   readonly onTree?: boolean;
+  /** how near it E reaches, and how wide its ring is drawn (m): GATEWAY_REACH_M when not given; a room's is smaller */
+  readonly reachM?: number;
 }
 
 /** how near a gateway you press E (m): a step inside its ring, which is drawn this wide */
 export const GATEWAY_REACH_M = 1.6;
+/** a gateway's reach and ring indoors (m): a small room's, which the outdoor ring would draw through its walls */
+export const INDOOR_GATEWAY_REACH_M = 0.7;
+/** How near a site E reaches, and how wide its ring is (m). */
+export const siteReachM = (s: GatewaySite) => s.reachM ?? GATEWAY_REACH_M;
 /** where leaving puts you: this far in front of the gateway, facing it (m) */
 export const GATEWAY_BACK_M = 1.2;
 /** the URL parameter a lab gateway's reload carries, so its way in runs once the page is back and the lab's code is in */
@@ -437,10 +443,10 @@ export function siteInReach(
   shown: (s: GatewaySite) => boolean = () => true,
 ): GatewaySite | null {
   let best: GatewaySite | null = null,
-    bestD = GATEWAY_REACH_M;
+    bestD = Number.POSITIVE_INFINITY;
   for (const s of sites) {
     const d = Math.hypot(s.x - x, s.z - z);
-    if (d < bestD && shown(s)) {
+    if (d < siteReachM(s) && d < bestD && shown(s)) {
       best = s;
       bestD = d;
     }
@@ -473,6 +479,7 @@ export const closetSite = (): GatewaySite => ({
   gateway: gatewayById(GatewayId.CLOSET)!,
   ...salonPoint(CLOSET_FRONT.u, CLOSET_FRONT.v),
   h: SALON_FACING_FRONT,
+  reachM: INDOOR_GATEWAY_REACH_M, // the ring stays inside the salon, clear of its side wall
 });
 
 /** The raggare on the car park, who offers the donut challenge. */

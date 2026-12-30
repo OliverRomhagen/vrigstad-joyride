@@ -21,6 +21,7 @@ import {
   isMode,
   type ModeGateway,
   siteInReach,
+  siteReachM,
   spotBeside,
 } from './sim/gateways';
 import { NOTES, type Note } from './sim/notes';
@@ -145,7 +146,7 @@ export class Gateways {
       purpose: MarkPurpose.GATEWAY,
       x: s.x,
       z: s.z,
-      radiusM: GATEWAY_REACH_M,
+      radiusM: siteReachM(s),
     }));
   }
 

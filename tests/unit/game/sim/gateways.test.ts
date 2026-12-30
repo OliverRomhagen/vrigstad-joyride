@@ -11,11 +11,13 @@ import {
   GatewayId,
   gatewayById,
   hagabananSite,
+  INDOOR_GATEWAY_REACH_M,
   isMode,
   RC_HOST_AT,
   RC_STAND_SPOT,
   rcStandSite,
   siteInReach,
+  siteReachM,
   skjutbananSite,
   spotBeside,
   tallasenSite,
@@ -97,14 +99,18 @@ describe('where the gateways stand', () => {
         z = s.z + Math.sin(a) * body;
       expect(inRoom(room, x, z)).toBe(true);
       for (const { p } of solids) expect(pointInPolygon(p, x, z)).toBe(false);
+      // and its ring, drawn as wide as E reaches, stays inside the walls
+      const r = siteReachM(s);
+      expect(inRoom(room, s.x + Math.cos(a) * r, s.z + Math.sin(a) * r)).toBe(true);
     }
-    // the closet's doors are in reach from the ring's middle, and you face away from them, out into the shop
+    expect(siteReachM(s)).toBe(INDOOR_GATEWAY_REACH_M);
+    // standing against the closet's doors you are in the ring, and you face away from them, out into the shop
     const { closet } = SALON_FURNITURE,
       doors = salonPoint((closet.u0 + closet.u1) / 2, closet.v0);
-    expect(Math.hypot(doors.x - s.x, doors.z - s.z)).toBeLessThan(GATEWAY_REACH_M);
+    expect(Math.hypot(doors.x - s.x, doors.z - s.z) - body).toBeLessThan(siteReachM(s));
     expect(s.h).toBe(SALON_FACING_FRONT);
     const chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v);
-    expect(Math.hypot(chair.x - s.x, chair.z - s.z)).toBeGreaterThan(GATEWAY_REACH_M + 1.3); // the chair's CHAIR_REACH_M
+    expect(Math.hypot(chair.x - s.x, chair.z - s.z)).toBeGreaterThan(siteReachM(s) + 1.3); // the chair's CHAIR_REACH_M
   });
 
   it('puts Lillebror behind Torggrillen, out of the way of Start, the back hatch and the RC toys’ reach, so E at him is his', () => {
@@ -245,6 +251,15 @@ describe('siteInReach', () => {
 
   it('takes none past the reach', () => {
     expect(siteInReach([a], a.x + GATEWAY_REACH_M + 0.01, a.z)).toBeNull();
+  });
+
+  it('reaches only as far as a site’s own smaller reach, as the closet’s indoors', () => {
+    const indoors = { ...a, reachM: INDOOR_GATEWAY_REACH_M };
+    expect(siteInReach([indoors], a.x + INDOOR_GATEWAY_REACH_M - 0.01, a.z)).toBe(indoors);
+    expect(siteInReach([indoors], a.x + INDOOR_GATEWAY_REACH_M + 0.01, a.z)).toBeNull();
+    // a nearer site with a smaller reach still wins over a further one in reach
+    const far = { ...b, x: a.x + 1.2 };
+    expect(siteInReach([far, indoors], a.x + 0.3, a.z)).toBe(indoors);
   });
 
   it('leaves out a site the filter hides', () => {

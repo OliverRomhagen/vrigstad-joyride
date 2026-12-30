@@ -14,6 +14,7 @@ import {
   gatewayMark,
   gilletNoticeSite,
   hagabananSite,
+  INDOOR_GATEWAY_REACH_M,
   isMode,
   type ModeGateway,
   rcStandSite,
@@ -721,6 +722,16 @@ describe('the closet at the back of the salon, a panel gateway', () => {
       notes: [{ kind: 'tag', text: 'Lab' }],
     });
     expect(gateways.marks.map(m => m.id)).toContain(gatewayMark(closet));
+    // its ring as small as its reach indoors, which E still reaches from its edge
+    expect(gateways.marks.find(m => m.id === gatewayMark(closet))?.radiusM).toBe(INDOOR_GATEWAY_REACH_M);
+  });
+
+  it('reaches only as far as its smaller ring', () => {
+    const t = atCloset(['characters']);
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M - 0.05;
+    expect(t.gateways.offer?.mark).toBe(gatewayMark(closet));
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M + 0.05;
+    expect(t.gateways.offer).toBeNull();
   });
 
   it('opens the character picker and nothing more: no mode, no plate, nothing said', () => {
