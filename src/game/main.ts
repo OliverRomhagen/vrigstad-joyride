@@ -782,7 +782,7 @@ const fleet: Fleet = new Fleet({ roads, buildings, water, bounds: BOUNDS, onTrac
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => rammedPolice(c),
-  get player() { return player; }, get inCar() { return game.inCar; } });
+  get player() { return player; }, get inCar() { return game.inCar; }, get walkers() { return crowd.npcs; } });   // traffic stops for the pedestrians in its path (the crowd is declared further down)
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
