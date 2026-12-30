@@ -5,8 +5,8 @@ import {
   type DriveHost,
   makeRapierDrive,
   type RapierDeps,
-  SLIDE_CHARGE_LEAST_RAD,
   SLIDE_LEAST_WALL_RAD,
+  slideChargeBand,
 } from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
@@ -2179,25 +2179,31 @@ describe('rapier drive', () => {
 });
 
 describe('a held slide’s charge band', () => {
-  // a held slide charges while open past max(SLIDE_CHARGE_LEAST_RAD, min(drift-charge-slip, drift-charge-share × wall))
-  // and short of drift-at-wall × wall: at every end of those keys' ranges, and down to the narrowest wall, it stays open
+  // at every end of the ranges of the keys that set it, and from the narrowest wall up, the band stays open
   it('stays open at the ends of the tunables and at the narrowest wall', () => {
     const t = new Tunables();
     registerRapierDriveTunables(t);
+    const keys = ['drift-at-wall', 'drift-charge-share', 'drift-charge-slip'].map(k => `physics.drive.${k}`);
     const ends = (key: string) => {
-      const e = t.entry(`physics.drive.${key}`);
+      const e = t.entry(key);
       if (!e) throw new Error(`no ${key}`);
       return [e.min, e.max];
     };
-    for (const atWall of ends('drift-at-wall'))
-      for (const chargeShare of ends('drift-charge-share'))
-        for (const chargeSlip of ends('drift-charge-slip'))
-          for (const wall of [SLIDE_LEAST_WALL_RAD, 0.14, 0.3, 0.9, 1.5]) {
-            const from = Math.max(SLIDE_CHARGE_LEAST_RAD, Math.min(chargeSlip, chargeShare * wall));
-            expect(
-              atWall * wall,
-              `at-wall ${atWall}, share ${chargeShare}, slip ${chargeSlip}, wall ${wall}`,
-            ).toBeGreaterThan(from);
+    const [atWallKey, shareKey, slipKey] = keys;
+    try {
+      for (const atWall of ends(atWallKey))
+        for (const share of ends(shareKey))
+          for (const slip of ends(slipKey)) {
+            t.set(atWallKey, atWall);
+            t.set(shareKey, share);
+            t.set(slipKey, slip);
+            for (let wall = SLIDE_LEAST_WALL_RAD; wall <= 1.5; wall += 0.01) {
+              const { from, to } = slideChargeBand(wall);
+              expect(to, `at-wall ${atWall}, share ${share}, slip ${slip}, wall ${wall}`).toBeGreaterThan(from);
+            }
           }
+    } finally {
+      t.reset();
+    }
   });
 });
