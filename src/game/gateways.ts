@@ -172,11 +172,7 @@ export class Gateways {
       this.g.toast('Lose the police first.', 2.5);
       return;
     }
-    // out of any car first, where the tidy-up lines can run (go rc refuses in one), then beside the gateway again, as
-    // they may move you (go rc stands you behind the plane)
-    const at = site && spotBeside(site);
-    if (at) this.g.standAt(at.x, at.z, at.h);
-    if (mode.leaveLines) this.run(mode.leaveLines);
+    this.tidy(mode);
     if (this.active === mode) this.seeOut(); // unless its lines ended the mode, which saw you out already
   };
 
@@ -187,8 +183,7 @@ export class Gateways {
   seeOut() {
     const mode = this.active;
     if (!mode) return;
-    const at = mode.site && spotBeside(mode.site); // after Leave's lines too, as they may move you (go rc stands you behind the plane)
-    if (at) this.g.standAt(at.x, at.z, at.h);
+    this.standBeside(mode.site); // after Leave's lines too, as they may move you (go rc stands you behind the plane)
     this.setActive(null);
     this.g.toast(this.line(mode, this.away(mode)?.out ?? mode.saysOut));
   }
@@ -241,7 +236,21 @@ export class Gateways {
     const was = this.active;
     if (!was || was.id === next.id) return;
     this.setActive(null); // first, so lines that end the mode from inside it (arena off) don't see you out to it
-    if (was.leaveLines) this.run(was.leaveLines);
+    this.tidy(was); // from a car too: `macro horn` in a car while the RC toys are out
+  }
+
+  // a mode's own things tidied by its leave lines: beside its gateway and out of any car first, where they can run (go
+  // rc refuses in a car)
+  private tidy(mode: Mode) {
+    this.standBeside(mode.site);
+    if (mode.leaveLines) this.run(mode.leaveLines);
+  }
+
+  // on foot in front of the gateway, facing it, as `standAt` gets you out of any car; nowhere for a mode with none
+  private standBeside(site: GatewaySite | null) {
+    if (!site) return;
+    const at = spotBeside(site);
+    this.g.standAt(at.x, at.z, at.h);
   }
 
   /**

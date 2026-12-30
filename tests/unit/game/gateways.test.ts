@@ -394,6 +394,30 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(plates).toEqual([garage.title, garage.title, '', bikeGarage.title]);
   });
 
+  it('tidies the last mode from a car too, beside its gateway, where its lines can run', () => {
+    const game = { started: true, inCar: false },
+      ran: string[] = [],
+      commands = new Commands();
+    for (const name of ['go', 'rc'])
+      commands.register(name, {
+        help: 'a stand-in that refuses in a car, as go rc does',
+        run: a => (game.inCar ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`),
+      });
+    const standAt = vi.fn(() => {
+      game.inCar = false;
+    });
+    const { gateways, deps, store } = setUp({ game, commands, standAt }, ['rc']);
+    store.set(SEEN_KEY, '["rc"]');
+    gateways.press(); // Lillebror's toys
+    expect(gateways.on).toBe('rc-stand');
+    game.inCar = true; // got into a car since
+    run(gateways, 'horn');
+    const at = spotBeside(rc);
+    expect(standAt).toHaveBeenCalledWith(at.x, at.z, at.h);
+    expect(ran).toEqual(['go rc', 'rc setup', 'go rc']); // the toys handed back, not refused
+    expect(deps.modeNow.name).toBe('Horn');
+  });
+
   it('is left alone by a macro that is no mode', () => {
     const { gateways, deps } = setUp();
     run(gateways, 'horn');
