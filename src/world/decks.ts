@@ -32,7 +32,31 @@ export const DECK_STEP_M = 0.5;
 /** how deep the planks and the floats under them reach below the deck's top, as one solid (m) */
 const DECK_DEPTH_M = 0.6;
 
-const _at = { u: 0, v: 0 };
+const _at = { u: 0, v: 0 },
+  _at2 = { u: 0, v: 0 };
+
+// where the segment from (u, v) along (du, dv) first enters the plank, as a share of its length; -1 where it misses it, 0
+// where it starts on it: each axis cuts the share down to its own span in turn
+function enters(u: number, v: number, du: number, dv: number, k: Plank) {
+  let t0 = 0,
+    t1 = 1;
+  for (let axis = 0; axis < 2; axis++) {
+    const p = axis ? v : u,
+      d = axis ? dv : du,
+      lo = axis ? k.v0 : k.u0,
+      hi = axis ? k.v1 : k.u1;
+    if (d === 0) {
+      if (p < lo || p > hi) return -1;
+      continue;
+    }
+    const a = (lo - p) / d,
+      b = (hi - p) / d;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+    if (t0 > t1) return -1;
+  }
+  return t0;
+}
 
 interface Placed {
   deck: Deck;
@@ -99,6 +123,27 @@ export class Decks {
         };
       }),
     );
+  }
+
+  /**
+   * How steeply (m up per m out) a line from a point on you at (px, py, pz) out towards the camera at (cx, cz) must
+   * climb to pass `clear` m over every deck it crosses, the nearest edge asking most; 0 with none in the way (#2806).
+   */
+  slopeOver(px: number, py: number, pz: number, cx: number, cz: number, clear: number) {
+    let slope = 0;
+    const run = Math.hypot(cx - px, cz - pz);
+    for (const p of this.placed) {
+      if (py >= p.top + clear) continue; // over the planks already: no deck of this one can be in the way
+      if (Math.max(px, cx) < p.x0 || Math.min(px, cx) > p.x1 || Math.max(pz, cz) < p.z0 || Math.min(pz, cz) > p.z1)
+        continue;
+      const { u: pu, v: pv } = inFrame(p.deck, px, pz, _at);
+      const { u: cu, v: cv } = inFrame(p.deck, cx, cz, _at2);
+      for (const k of p.deck.planks) {
+        const enter = enters(pu, pv, cu - pu, cv - pv, k);
+        if (enter > 0) slope = Math.max(slope, (p.top + clear - py) / (enter * run));
+      }
+    }
+    return slope;
   }
 
   onDeck(x: number, z: number) {

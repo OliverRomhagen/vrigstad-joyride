@@ -11,6 +11,8 @@ import { EVADE_DIST_M, EVADE_S } from './sim/evade';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { advanceOnRoute, offRouteDistM, routeLength, steerPoint } from './sim/police-route';
 import { alertPoliceEyes, fillPoliceEye, newPoliceEyes, type PoliceEyes, stepPoliceEyes } from './sim/police-sight';
+import { type RoadSpot, roadAhead } from './sim/road-ahead';
+import { type BlockCarPose, blockCarPoses, wayRound } from './sim/roadblock';
 import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from './sim/senses';
 
 /** The most stars you can have: each star sends one police car. */
@@ -59,6 +61,38 @@ const REPLAN_S = 1.5, // at most one re-plan per car per this many seconds
   // a car that has left the road for the straight line stays straight until this far out, and one on the route holds it
   // until this far in; the band stops it flipping between the two each step
   ROAD_FOLLOW_BAND_M = 10;
+
+// roadblocks (#2764): at three stars, two police cars parked across the road ahead of you, set where you'd carry on
+const BLOCK_AHEAD_MIN_M = 150, // along the road from you: 3.6 s of warning at the Saab's 42 m/s
+  BLOCK_AHEAD_MAX_M = 300, // and no further, so it is on the road you drive, not a guess at your route
+  BLOCK_STEP_M = 10, // spots this far apart along the road are tried
+  BLOCK_ROAD_OFF_M = 15, // only while you're this near a road (m): across a field the nearest road isn't the one you drive
+  BLOCK_MIN_M = 120, // and as the crow flies, so a road that loops back doesn't set one right beside you
+  BLOCK_SEEN_M = 250, // a spot further than this counts as out of sight; a nearer one only behind a house
+  BLOCK_JUNCTION_M = 30, // keeps this far from a junction, so it never shuts a side street: that is the way out
+  BLOCK_CHECK_S = 1, // looks for a spot this often (s): the walk along the roads looks at every road piece
+  BLOCK_GAP_S = 12, // no new one until this long after the last was passed or left (s), to breathe between them
+  BLOCK_FIRST_S = 4, // nor this soon after the third star (s): its radio line is read, and its chaser sent, first
+  BLOCK_HOLD_EVADE_S = 10, // nor once you've been out of reach this long (s), so a getaway nearly made stays made; under 10 the
+  // chasers sent 200–480 m off at three stars hold off the first block until they close in
+  BLOCK_MIN_SPEED_MS = 8, // nor while you drive slower than this (m/s): no direction to be ahead in
+  BLOCK_NEAR_M = 50, // a block counts for getting away and Gripen! only this near (m), not at EVADE_DIST_M, or three stars
+  // could never be lost on a long road: at 30 m/s it holds the evade timer 3.3 s, not 11
+  BLOCK_PASSED_M = 20, // this far past it along its road (m), it stops counting, and the next can be set
+  BLOCK_GONE_M = 260, // removed once you're past it and this far from it (m), out of sight, as the police that leave (LEAVE_GONE_M)
+  BLOCK_FAR_M = 450, // or this far from it, past or not (m): you turned off, and it was set no further than BLOCK_AHEAD_MAX_M
+  BLOCK_MAX_S = 45, // or once this old (s) and out of sight: you turned away from it
+  HEADING_EASE_PER_S = 2; // how quickly the way you're going follows your movement (1/s), so a swerve doesn't swing it
+
+/** Two police cars parked across the road at (x, z), which runs `h` (rad) the way you were going when it was set. */
+interface Roadblock {
+  readonly cars: readonly [PoliceCar, PoliceCar];
+  readonly x: number;
+  readonly z: number;
+  readonly h: number;
+  ageS: number;
+  passed: boolean; // you're BLOCK_PASSED_M past it: it no longer counts
+}
 
 /** A police car's road route to where it believes you are, and the throttle on re-planning it. */
 interface ChasePlan {
@@ -129,8 +163,10 @@ export interface WantedDeps {
   readonly raggar?: number; // the Raggarpoäng of the car you drive, 0 on foot: the police recognise a loud car quicker
   readonly sight?: WantedSight; // the police see you instead of knowing where you are; without it they always know
   radio?(e: RadioEvent): string; // the police radio's line for this moment (sim/police-radio.ts); without it the police say nothing
-  /** true when the straight line from (ax, az) to (bx, bz) crosses no solid wall or building; without it the open-shortcut rule is never taken */
+  /** true when the straight line from (ax, az) to (bx, bz) crosses no solid wall or building; without it the open-shortcut rule is never taken, and a roadblock is set only out of sight by distance */
   openLine?(ax: number, az: number, bx: number, bz: number): boolean;
+  /** true when a car could drive at (x, z): no house, wall, fence or water there (a bridge's deck is over water). A roadblock stands only on such a spot, with such ground on one side to go round it; without it every spot is open */
+  openGround?(x: number, z: number): boolean;
 }
 
 /** The radio's moment for a star that brought the stars to `stars`: at three, every further star is the third's. */
@@ -157,6 +193,22 @@ export class Wanted {
   private readonly out = { thr: 0, steer: 0, reversing: false }; // steering()'s result, reused so a frame allocates nothing
   private readonly decoy = { x: 0, z: 0 }; // what the police chase while fooled (fool), in place of you
   private decoyS = 0; // time left that they chase it (s)
+  /** The roadblocks set ahead of you at three stars (#2764). Their cars aren't in `police`, which is one working car per star. */
+  readonly blocks: Roadblock[] = [];
+  /** Every police car at work, the chase's and the roadblocks': what onlookers and safehouses look at. Kept up by every update. The sirens keep to `police`: a roadblock flashes but doesn't wail. */
+  readonly onDuty: PoliceCar[] = [];
+  private blockCheck = 0; // time until the next look for a roadblock spot (s)
+  private blockGap = 0; // time until a new roadblock may be set (s)
+  // the way you're going, eased (heading as a direction, not yet of unit length), and where you were the step before
+  private dirX = 0;
+  private dirZ = 0;
+  private lastX = Number.NaN;
+  private lastZ = 0;
+  private readonly spots: RoadSpot[] = []; // roadAhead's spots, reused
+  private readonly poses: [BlockCarPose, BlockCarPose] = [
+    { x: 0, z: 0, h: 0 },
+    { x: 0, z: 0, h: 0 },
+  ];
   private readonly g: WantedDeps;
 
   constructor(g: WantedDeps) {
@@ -168,7 +220,7 @@ export class Wanted {
    * `at` is where a witness's call said it happened: with `sight`, the police are sent there rather than to you.
    */
   addStar(msg?: string, radio?: RadioEvent, at?: Point) {
-    if (this.stars < MAX_STARS) this.stars++;
+    if (this.stars < MAX_STARS && ++this.stars === MAX_STARS) this.blockGap = BLOCK_FIRST_S;
     this.evade = 0;
     this.callIn = true;
     this.toldAt = at !== undefined;
@@ -207,6 +259,24 @@ export class Wanted {
     this.resetStars();
     for (const p of this.police) this.g.removeCar(p);
     this.police.length = 0;
+    for (const b of this.blocks) for (const c of b.cars) this.g.removeCar(c);
+    this.blocks.length = 0;
+    this.blockGap = 0;
+    this.countOnDuty();
+  }
+
+  /** The roadblocks' cars drive off with those that gave up: there are fewer than three stars, or none. */
+  private liftBlocks() {
+    for (const b of this.blocks) for (const car of b.cars) this.leaving.push({ car, left: LEAVE_MAX_S });
+    this.blocks.length = 0;
+    this.blockGap = 0;
+  }
+
+  private countOnDuty() {
+    const all = this.onDuty;
+    all.length = 0;
+    for (const p of this.police) all.push(p);
+    for (const b of this.blocks) all.push(b.cars[0], b.cars[1]);
   }
 
   /** The police give up: the stars go, and their cars drive away instead of vanishing (a wreck stays where it is) until they're far from you. */
@@ -214,6 +284,8 @@ export class Wanted {
     this.resetStars();
     for (const car of this.police) this.leaving.push({ car, left: LEAVE_MAX_S });
     this.police.length = 0;
+    this.liftBlocks();
+    this.countOnDuty();
   }
 
   /** Called when stars come back: working cars that were driving off join the chase again, up to one per star, before update() spawns new ones. */
@@ -282,6 +354,7 @@ export class Wanted {
   setStars(n: number) {
     n = clamp(Math.round(n), 0, MAX_STARS);
     if (n === 0) return this.clear();
+    if (n === MAX_STARS && this.stars < MAX_STARS) this.blockGap = BLOCK_FIRST_S;
     this.stars = n;
     this.evade = this.bust = 0;
     this.callIn = true;
@@ -293,6 +366,8 @@ export class Wanted {
       this.police.splice(i, 1);
       live--;
     }
+    if (n < MAX_STARS) this.liftBlocks();
+    this.countOnDuty();
     this.g.drawStars();
     this.g.showEvading(false);
   }
@@ -323,11 +398,14 @@ export class Wanted {
    *  Returns whether you were wanted at the start of the frame. */
   update(dt: number, target: Point, speed: number, onFoot = false, onRoof = false): boolean {
     this.driveOff(dt, target);
+    this.follow(dt, target);
     if (this.callIn) this.tellWhere(target);
     let live = 0;
     for (const p of this.police) if (!outOfChase(p)) live++;
     for (; live < this.stars; live++) this.spawn(target);
+    this.countOnDuty();
     if (this.stars <= 0) return false;
+    this.tendBlocks(dt, target, speed, onFoot);
     // md: the nearest car, for evading; bustMd: the nearest that sees you, for a catch (with sight, one that lost you
     // can't catch you behind a hedge; without it, every car sees you and the two are the same)
     let md = 1e9,
@@ -344,6 +422,17 @@ export class Wanted {
       if (outOfChase(p)) continue;
       md = Math.min(md, d);
       if (seen === target) bustMd = Math.min(bustMd, d);
+    }
+    // a roadblock's cars, while you're not past it, and only near: they stand still, so far off they'd hold the evade timer
+    for (const b of this.blocks) {
+      if (b.passed) continue;
+      for (const p of b.cars) {
+        const d = Math.hypot(target.x - p.x, target.z - p.z);
+        if (outOfChase(p) || d > BLOCK_NEAR_M) continue; // and its eyes only look this near, where they can count
+        const seen = this.aim(p, dt, target, speed, light, onFoot);
+        md = Math.min(md, d);
+        if (seen === target) bustMd = Math.min(bustMd, d);
+      }
     }
     this.toldAt = false; // the call's spot was for the cars told now, and those sent this step: later ones start from you
     if (md > EVADE_DIST_M) {
@@ -369,6 +458,101 @@ export class Wanted {
         this.g.caught(n);
       }
     } else this.bust = Math.max(0, this.bust - dt);
+    return true;
+  }
+
+  /** Eases the way you're going towards how you moved since the last step. */
+  private follow(dt: number, T: Point) {
+    if (!Number.isNaN(this.lastX)) {
+      const mx = T.x - this.lastX,
+        mz = T.z - this.lastZ,
+        m = Math.hypot(mx, mz),
+        k = Math.min(1, dt * HEADING_EASE_PER_S);
+      if (m > 0) {
+        this.dirX += (mx / m - this.dirX) * k;
+        this.dirZ += (mz / m - this.dirZ) * k;
+      }
+    }
+    this.lastX = T.x;
+    this.lastZ = T.z;
+  }
+
+  /** Holds the roadblocks' cars where they stand, takes away those far behind or long left, and now and then sets a new one ahead. */
+  private tendBlocks(dt: number, T: Point, speed: number, onFoot: boolean) {
+    for (let i = this.blocks.length - 1; i >= 0; i--) {
+      const b = this.blocks[i],
+        d = Math.hypot(T.x - b.x, T.z - b.z);
+      b.ageS += dt;
+      if (!b.passed && (T.x - b.x) * Math.sin(b.h) - (T.z - b.z) * Math.cos(b.h) > BLOCK_PASSED_M) {
+        b.passed = true;
+        this.blockGap = BLOCK_GAP_S;
+      }
+      if ((b.passed && d > BLOCK_GONE_M) || d > BLOCK_FAR_M || (b.ageS > BLOCK_MAX_S && d > BLOCK_SEEN_M)) {
+        for (const c of b.cars) this.g.removeCar(c);
+        this.blocks.splice(i, 1);
+        if (!b.passed) this.blockGap = BLOCK_GAP_S;
+        this.countOnDuty();
+        continue;
+      }
+      for (const c of b.cars) this.g.drive(c, 0, 0, true, dt);
+    }
+    this.blockGap = Math.max(0, this.blockGap - dt);
+    this.blockCheck -= dt;
+    if (this.blockCheck > 0) return;
+    this.blockCheck = BLOCK_CHECK_S;
+    if (this.stars < MAX_STARS || onFoot || speed < BLOCK_MIN_SPEED_MS || this.g.lyingLow) return;
+    if (this.blockGap > 0 || this.evade > BLOCK_HOLD_EVADE_S) return;
+    for (const b of this.blocks) if (!b.passed) return; // one ahead at a time
+    this.setBlock(T);
+  }
+
+  /**
+   * Sets a roadblock on the road ahead of you, if one fits: BLOCK_AHEAD_MIN_M to BLOCK_AHEAD_MAX_M along it, out of
+   * sight, clear of junctions and other cars, on open ground with a way round. The seeded roll picks one of the spots
+   * that fit, and is made only when one does, so a chase that finds none rolls as it did before.
+   */
+  private setBlock(T: Point) {
+    const dl = Math.hypot(this.dirX, this.dirZ);
+    if (dl < 0.5) return; // no steady way you're going yet
+    this.graph ??= buildRoadGraph(this.g.roads.lines, RouteMode.DRIVE);
+    const n = roadAhead(
+      this.graph,
+      T.x,
+      T.z,
+      this.dirX / dl,
+      this.dirZ / dl,
+      BLOCK_AHEAD_MAX_M,
+      BLOCK_STEP_M,
+      this.spots,
+      BLOCK_ROAD_OFF_M,
+    );
+    let fit = 0;
+    for (let i = 0; i < n; i++) if (this.blockFits(this.spots[i], T)) fit++;
+    if (!fit) return;
+    let k = Math.floor(this.g.rnd() * fit);
+    for (let i = 0; i < n; i++) {
+      const s = this.spots[i];
+      if (!this.blockFits(s, T) || k-- > 0) continue;
+      const [a, b] = this.poses,
+        cars = [this.g.spawnCar(a.x, a.z, a.h), this.g.spawnCar(b.x, b.z, b.h)] as const;
+      this.blocks.push({ cars, x: s.x, z: s.z, h: s.h, ageS: 0, passed: false });
+      this.countOnDuty();
+      this.say('The police have blocked the road ahead.', RadioEvent.ROADBLOCK);
+      return;
+    }
+  }
+
+  /** Whether a roadblock can stand at road spot `s`, seen from you at `T`; leaves its cars' places in `poses`. */
+  private blockFits(s: RoadSpot, T: Point): boolean {
+    if (s.alongM < BLOCK_AHEAD_MIN_M || s.junctionM < BLOCK_JUNCTION_M) return false;
+    const d = Math.hypot(s.x - T.x, s.z - T.z),
+      g = this.g;
+    if (d < BLOCK_MIN_M) return false;
+    // out of sight: far off, or behind a house (with no line to ask, only far off)
+    if (d <= BLOCK_SEEN_M && !(g.openLine && !g.openLine(T.x, T.z, s.x, s.z))) return false;
+    if (g.openGround && !(g.openGround(s.x, s.z) && wayRound(s, g.openGround))) return false;
+    blockCarPoses(s, this.poses);
+    for (const p of this.poses) if (!g.isClear(p.x, p.z)) return false;
     return true;
   }
 
