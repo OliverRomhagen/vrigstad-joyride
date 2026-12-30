@@ -8,6 +8,8 @@
 // and materials, with a copy of you in it (player-copy.ts), shown only while the camera is inside. Behind the back wall
 // the house is 5 m deep, not the room's 8, so the copy is pressed to MIRROR_DEPTH_K of its depth to stay inside the house:
 // at full depth the house's own back wall would hide the reflected shop window. In a mirror 1.4 m wide it doesn't show.
+// Only the room's solid boxes (its walls, furniture, chrome and front) carry ink: the lamps, the glass, the mirror's pane and
+// daylight and the shade boxes stand in groups without INK_FLAG, so the ink pass gives them no lines and bakes no edges.
 import * as THREE from 'three';
 import type { Room } from '#world/rooms';
 import {
@@ -23,7 +25,7 @@ import {
   SECOND_CHAIR,
   WAITING_CHAIRS_U,
 } from '#world/salon';
-import { col } from '#world/three-legacy';
+import { col, LEGACY_LIGHT } from '#world/three-legacy';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, mergeGeo, paintMat } from './models';
@@ -31,8 +33,10 @@ import { PlayerCopy } from './player-copy';
 import { INK_CREASE_DEG } from './toon-style';
 import { WINDOW_GLASS } from './window-frames';
 
-/** the room shows inside this distance of its middle (m); further off, its window is a plain pane */
-const SHOW_M = 40;
+/** the room shows once the camera comes inside this distance of its middle (m), and goes past HIDE_M; further off, its
+ * window is a plain pane. Apart, so a camera standing at the edge doesn't swap them every frame */
+const SHOW_M = 40,
+  HIDE_M = 45;
 /** how much of its depth the room's copy in the mirror keeps (see the top): its front, 8.45 m out with the step, lands 4.9 m behind the mirror, inside the house's 5 m */
 const MIRROR_DEPTH_K = 0.58;
 /** the house's back wall stands this far behind the room's (m, TORGET_9's 13 m deep beige house): the shade box behind the mirror reaches to it */
@@ -45,7 +49,15 @@ const SHOT_FROM = { u: 0.75, y: 1.45, v: 0.35 },
 /** the warm glow the walls and lamps take on, by day (the shop's lights are on) and added at night (sRGB) */
 const GLOW = '#ffd9a0',
   GLOW_DAY = 0.05,
-  GLOW_NIGHT = 0.1;
+  GLOW_NIGHT = 0.06;
+/** the sky light while the camera is in the room, the shop's lamps on (r128 units, as daylight.ts's; sRGB colours): at
+ * night it lights you as the room glows, by day the day's stronger light stays */
+const ROOM_FILL_I = 0.5 * LEGACY_LIGHT,
+  ROOM_FILL_SKY = col('#ffe6c4'),
+  ROOM_FILL_FLOOR = col('#6e5f4e');
+// the day's sky light, kept over a draw in the room's
+const _sky = new THREE.Color(),
+  _ground = new THREE.Color();
 // the room's paints (sRGB)
 const WALL = '#e6dccd',
   SKIRTING = '#8c7a66',
@@ -84,6 +96,8 @@ const span = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: nu
 /** What the salon's meshes read from the rest of the game. */
 export interface SalonMeshDeps {
   scene: THREE.Scene;
+  /** the sky's fill light (render/stage.ts), raised for the draw while the camera is in the room (lit) */
+  hemi: THREE.HemisphereLight;
   room: Room;
   /** your model, for your copy in the mirror; read, never changed */
   player: THREE.Object3D;
@@ -97,6 +111,7 @@ export class SalonMeshes {
   readonly chairShot: { readonly from: THREE.Vector3; readonly to: THREE.Vector3 };
   private readonly inside = new THREE.Group(); // the room, near
   private readonly far: THREE.Mesh; // the window's and doorway's panes, from far off
+  private readonly front: THREE.Mesh; // the frames, the door and the step, seen from anywhere
   private readonly mirror = new THREE.Group(); // the room flipped behind the mirror, while the camera is inside
   private readonly mirrorPane: THREE.Mesh; // the mirror's silver, while it shows no copy
   private readonly middle: THREE.Vector3;
@@ -108,8 +123,18 @@ export class SalonMeshes {
   private readonly g: SalonMeshDeps;
   private readonly glow = col(GLOW);
   private readonly glass = col(WINDOW_GLASS);
-  private readonly lit = col(LIT_PANE);
+  private readonly litPane = col(LIT_PANE);
   private readonly day = col(DAYLIGHT);
+  /** the room shows: the camera came inside SHOW_M and hasn't gone past HIDE_M */
+  private near = false;
+  /** the camera is in the room this frame, its mirror showing */
+  private mirrored = false;
+  /** the frames left before the room and its mirror stop being drawn wherever the camera is: the first draws them once,
+   * so WebGPU builds their pipelines (the mirror's flipped ones too) and the toon style swaps their materials in while
+   * the game loads, not the first time you walk in */
+  private warmFrames = 1;
+  /** the geometries and materials the salon made, freed by dispose(); the mirror's copies share them */
+  private readonly owned: THREE.Mesh[] = [];
 
   constructor(g: SalonMeshDeps) {
     this.g = g;
@@ -121,6 +146,7 @@ export class SalonMeshes {
       if (ink) bakeInkEdges(geo, INK_CREASE_DEG); // while loading: left to the first frame it shows, it is a hitch
       const m = new THREE.Mesh(geo, mat);
       m.receiveShadow = true;
+      this.owned.push(m);
       return m;
     };
     this.glowMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: col(GLOW) });
@@ -136,8 +162,11 @@ export class SalonMeshes {
     // the front: the frames, the open door and the step, outside and in, seen from anywhere
     const front = mesh(place(boxGeo(frontBoxes())), paintMat);
     front.castShadow = true;
+    front.userData[INK_FLAG] = true;
     scene.add(front);
-    this.far = new THREE.Mesh(place(farPanes()), this.farMat);
+    this.front = front;
+    this.far = mesh(place(farPanes()), this.farMat, false);
+    this.far.receiveShadow = false;
     scene.add(this.far);
 
     // the room: its walls, floor and ceiling, and what stands in it, glowing a little; the back wall apart, as the
@@ -156,16 +185,19 @@ export class SalonMeshes {
     // casts shadow and is never seen, as Skroten's workshop's (render/skroten.ts): everything inside is in its shade, the
     // same shade everywhere, rather than the blotches of the house's own walls
     const shade = (v0: number, v1: number) => {
-      const box = new THREE.Mesh(
+      const box = mesh(
         place(boxGeo([span(-0.1, SALON_SIZE.widthM + 0.1, -0.05, SALON_SIZE.ceilingM + 0.06, v0, v1, FRAME)])),
         new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.FrontSide }),
+        false,
       );
       box.castShadow = true;
+      box.receiveShadow = false;
       return box;
     };
-    this.inside.add(rest, back, chrome, lamps, glass, this.mirrorPane, shade(0.02, SALON_SIZE.depthM + 0.1));
-    this.inside.userData[INK_FLAG] = true;
-    front.userData[INK_FLAG] = true;
+    const inked = new THREE.Group();
+    inked.userData[INK_FLAG] = true;
+    inked.add(rest, back, chrome);
+    this.inside.add(inked, lamps, glass, this.mirrorPane, shade(0.02, SALON_SIZE.depthM + 0.1));
     scene.add(this.inside);
 
     // the mirror: the room flipped across the mirror's face, pressed to MIRROR_DEPTH_K of its depth, with daylight
@@ -177,21 +209,30 @@ export class SalonMeshes {
     this.mirror.matrixAutoUpdate = false;
     this.mirror.matrix.copy(frame).multiply(flip).multiply(frame.clone().invert());
     this.mirror.matrixWorldNeedsUpdate = true; // the scene updates no matrix that isn't marked (render/stage.ts)
-    const daylight = new THREE.Mesh(
+    const daylight = mesh(
       place(boxGeo([span(0.4, 9.2, -0.4, SALON_SIZE.ceilingM, -0.32, -0.3, DAYLIGHT)])),
       this.daylightMat,
+      false,
     );
-    for (const m of [rest, chrome, lamps, glass, front]) {
+    daylight.receiveShadow = false;
+    const mirrorInked = new THREE.Group();
+    mirrorInked.userData[INK_FLAG] = true;
+    this.mirror.add(mirrorInked);
+    for (const [m, into] of [
+      [rest, mirrorInked],
+      [chrome, mirrorInked],
+      [front, mirrorInked],
+      [lamps, this.mirror],
+      [glass, this.mirror],
+    ] as const) {
       const c = new THREE.Mesh(m.geometry, m.material);
       c.receiveShadow = true;
       c.renderOrder = m.renderOrder;
-      this.mirror.add(c);
+      into.add(c);
     }
     this.mirror.add(daylight);
     // the room's shade over the copy too, in the world behind the back wall where the copy stands (not in the flipped group)
     this.inside.add(shade(SALON_SIZE.depthM + 0.2, SALON_SIZE.depthM + HOUSE_BEHIND_M - 0.05));
-    this.mirror.userData[INK_FLAG] = true;
-    this.mirror.visible = false;
     scene.add(this.mirror);
 
     // the camera's shot from the chair: your face, as the mirror shows it
@@ -205,24 +246,80 @@ export class SalonMeshes {
 
   /** Once a frame: the room near the camera, the mirror's copy while the camera is in the room, and the glow for the hour. */
   update(camera: THREE.Vector3, cameraInside: boolean) {
-    const near = camera.distanceTo(this.middle) < SHOW_M,
-      dark = this.g.nightLevel();
+    const dark = this.g.nightLevel(),
+      warm = this.warmFrames > 0;
+    this.near = camera.distanceTo(this.middle) < (this.near ? HIDE_M : SHOW_M);
+    this.mirrored = this.near && cameraInside;
+    const near = this.near || warm,
+      mirrored = this.mirrored || warm;
     this.inside.visible = near;
     this.far.visible = !near;
-    const mirrored = near && cameraInside;
     this.mirror.visible = mirrored;
-    this.mirrorPane.visible = !mirrored;
+    this.mirrorPane.visible = !this.mirrored;
     this.glowMat.emissive.copy(this.glow).multiplyScalar(GLOW_DAY + GLOW_NIGHT * dark);
     this.lampMat.color.copy(this.glow).multiplyScalar(0.8 + 0.2 * dark);
-    this.farMat.color.copy(this.glass).lerp(this.lit, dark);
+    this.farMat.color.copy(this.glass).lerp(this.litPane, dark);
     this.daylightMat.color.copy(this.day).multiplyScalar(1 - 0.85 * dark);
-    if (!mirrored) return;
-    if (!this.copy) {
-      this.copy = new PlayerCopy(this.g.scene, this.g.player, null);
-      this.mirror.add(this.copy.ghost); // its own transform is yours in the world: the mirror's flips it
+    if (mirrored) {
+      if (!this.copy) {
+        this.copy = new PlayerCopy(this.g.scene, this.g.player, null);
+        this.mirror.add(this.copy.ghost); // its own transform is yours in the world: the mirror's flips it
+      }
+      this.copy.pose();
+      this.copy.ghost.visible = this.g.player.visible;
     }
-    this.copy.pose();
-    this.copy.ghost.visible = this.g.player.visible;
+    // drawn wherever the camera looks on the warm-up frame, your copy included; culled as ever after it
+    this.cullAll(!warm);
+    if (warm) this.warmFrames--;
+  }
+
+  /** Frustum culling on the room's meshes and its mirror's, or off for the warm-up frame. */
+  private cullAll(on: boolean) {
+    if (this.front.frustumCulled === on) return;
+    for (const group of [this.inside, this.mirror, this.front])
+      group.traverse(o => {
+        o.frustumCulled = on;
+      });
+  }
+
+  /**
+   * Draws with `draw`. While the camera is in the room, the world's sky light takes the room's warm fill for the draw, at
+   * least as strong as the day's, and gets the day's back after it, also when it throws: you are lit indoors at night as
+   * the room glows. The same light rather than one of its own, as the garage's showroom does (render/showroom.ts lit):
+   * three builds each material's shader for the lights that light it, so a light more or less would rebuild them.
+   */
+  lit(draw: () => void) {
+    if (!this.mirrored) return draw();
+    const { hemi } = this.g,
+      hemiI = hemi.intensity,
+      dark = this.g.nightLevel();
+    _sky.copy(hemi.color);
+    _ground.copy(hemi.groundColor);
+    hemi.intensity = Math.max(hemiI, ROOM_FILL_I);
+    hemi.color.lerp(ROOM_FILL_SKY, dark);
+    hemi.groundColor.lerp(ROOM_FILL_FLOOR, dark);
+    try {
+      draw();
+    } finally {
+      hemi.intensity = hemiI;
+      hemi.color.copy(_sky);
+      hemi.groundColor.copy(_ground);
+    }
+  }
+
+  /** Takes the salon out of the scene and frees what it made, each geometry and material once: the mirror's copies share
+   * them, and the front's paint and your copy's are other modules'. */
+  dispose() {
+    for (const o of [this.inside, this.mirror, this.front, this.far]) o.removeFromParent();
+    const geometries = new Set<THREE.BufferGeometry>(),
+      materials = new Set<THREE.Material>();
+    for (const m of this.owned) {
+      geometries.add(m.geometry);
+      if (m.material !== paintMat) materials.add(m.material as THREE.Material);
+    }
+    for (const g of geometries) g.dispose();
+    for (const m of materials) m.dispose();
+    this.owned.length = 0;
   }
 }
 
