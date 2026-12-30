@@ -38,6 +38,16 @@ describe('the speed to snap a trunk', () => {
 });
 
 describe('snapping trees', () => {
+  it('measures a boxed car to its corners, which reach past the capsule’s rounded nose', () => {
+    // off the front-left corner (−0.9, −2.4): 0.11 m from the box, 0.48 m from the capsule, past its margin
+    const at = trunk(-0.95, -2.5),
+      capsule = new TreeTrunks([at]),
+      boxed = new TreeTrunks([at]);
+    expect(snapTreesAhead(car(5), capsule, STEP_S, none)).toBe(0);
+    expect(snapTreesAhead(car(5), boxed, STEP_S, none, undefined, true)).toBe(1);
+    expect(boxed.isStanding(0)).toBe(false);
+  });
+
   it('snaps a trunk just ahead of a fast car, slows the car, and fells the tree its way', () => {
     const trunks = new TreeTrunks([trunk(0, -2.9)]); // 0.35 m ahead of the nose: 15 m/s covers 0.5 m in two steps
     const c = car(15),

@@ -1,7 +1,8 @@
 // The cars' numbers in the tunables registry (#217): the driving model (DRIVING in cars.ts), the jumps (AIRTIME in
-// airtime.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
+// airtime.ts), the crash that throws you off a two-wheeler (THROWN in thrown-rider.ts), floating on water (BOATING in water-drive.ts), the steering lock (STEERING in handling.ts), each car type's speed and response (vehicle-spec.ts) and Plåt-Pelle's upgrades (upgrades.ts). The first slice of #217; other areas follow.
 // Pure: no DOM, no three.js.
 import { DRIVING } from '#game/cars';
+import { THROWN } from '#game/thrown-rider';
 import { AIRTIME } from './airtime';
 import { STEERING } from './handling';
 import { PERFORMANCE } from './parts/performance';
@@ -9,6 +10,7 @@ import { TUNING } from './parts/tuning';
 import type { TunableSpec, Tunables } from './tunables';
 import { UPGRADES } from './upgrades';
 import { type CarType, NON_TOY_TYPES, specsOfType, tuneResponse, VEHICLE_SPECS } from './vehicle-spec';
+import { BOATING } from './water-drive';
 
 /** Adds every car number to the registry. */
 export function registerCarTunables(t: Tunables): void {
@@ -22,7 +24,13 @@ export function registerCarTunables(t: Tunables): void {
       help: 'below this speed a drift fizzles out',
     },
     GRIP: { name: 'grip', unit: '1/s', min: 0.5, max: 50, help: 'how fast the line of travel follows the nose' },
-    DRIFT_GRIP: { name: 'drift-grip', unit: '1/s', min: 0.1, max: 20, help: 'the same, in a drift' },
+    DRIFT_GRIP: {
+      name: 'drift-grip',
+      unit: '1/s',
+      min: 0.1,
+      max: 20,
+      help: 'the same, in a drift, on drive(); the car you drive uses physics.drive.drift-line-grip',
+    },
     DIRT_GRIP: {
       name: 'dirt-grip',
       unit: '×',
@@ -35,9 +43,15 @@ export function registerCarTunables(t: Tunables): void {
       unit: 'm/s²',
       min: 3,
       max: 30,
-      help: 'the most sideways pull in a turn, before the car takes a wider line',
+      help: 'the most sideways pull in a turn, before the car takes a wider line, on drive(); the car you drive uses physics.drive.max-sideways-accel',
     },
-    DRIFT_YAW: { name: 'drift-yaw', unit: '×', min: 0.5, max: 4, help: 'how much faster the nose turns in a drift' },
+    DRIFT_YAW: {
+      name: 'drift-yaw',
+      unit: '×',
+      min: 0.5,
+      max: 4,
+      help: 'how much faster the nose turns in a drift, on drive(); the car you drive uses physics.drive.drift-yaw',
+    },
     DRIFT_MAX_SLIP: {
       name: 'drift-max-slip',
       unit: 'rad',
@@ -47,9 +61,21 @@ export function registerCarTunables(t: Tunables): void {
     },
     DRIFT_DRAG: { name: 'drift-drag', unit: 'm/s²', min: 0, max: 20, help: 'speed lost to sideways scrub' },
     DRIFT_THR: { name: 'drift-throttle', unit: 'share', min: 0, max: 1, help: 'of the acceleration left in a slide' },
-    BRAKE_MS2: { name: 'brake', unit: 'm/s²', min: 1, max: 60, help: 'braking' },
+    BRAKE_MS2: {
+      name: 'brake',
+      unit: 'm/s²',
+      min: 1,
+      max: 60,
+      help: 'braking on drive(); the car you drive brakes by physics.drive.brake',
+    },
     COUNTER_MS2: { name: 'counter-brake', unit: 'm/s²', min: 1, max: 60, help: 'reverse or throttle against the roll' },
-    RECOVER_S: { name: 'grip-recovery', unit: 's', min: 0.1, max: 5, help: 'for the grip to come back after a drift' },
+    RECOVER_S: {
+      name: 'grip-recovery',
+      unit: 's',
+      min: 0.1,
+      max: 5,
+      help: 'for the grip to come back after a drift, on drive(); the car you drive uses physics.drive.grip-recovery',
+    },
     SPIN_DECAY: {
       name: 'spin-decay',
       unit: '1/s',
@@ -62,7 +88,7 @@ export function registerCarTunables(t: Tunables): void {
       unit: 's',
       min: 0,
       max: 2,
-      help: 'looseness each quick left-right reversal adds',
+      help: 'looseness each quick left-right reversal adds, on drive(); the car you drive uses physics.drive.flick-loose',
     },
     FLICK_S: {
       name: 'flick-window',
@@ -84,7 +110,7 @@ export function registerCarTunables(t: Tunables): void {
       unit: 'share',
       min: 0,
       max: 1,
-      help: 'of the grip that counter-steer turns the nose back',
+      help: 'of the grip that counter-steer turns the nose back, on drive(); the car you drive uses physics.drive.drift-counter-steer',
     },
     TURBO_ACC: { name: 'turbo-acceleration', unit: 'm/s²', min: 0, max: 60, help: 'the mini-turbo push' },
     TURBO_TOP: { name: 'turbo-top-speed', unit: '×', min: 1, max: 3, help: 'top speed while the mini-turbo lasts' },
@@ -169,6 +195,91 @@ export function registerCarTunables(t: Tunables): void {
       min: 0,
       max: 40,
       help: 'landing up to this fast jolts the car; faster crashes it',
+    },
+  });
+  t.addFields('thrown', THROWN, {
+    OFF_MS: {
+      name: 'off-speed',
+      unit: 'm/s',
+      min: 1,
+      max: 40,
+      help: 'a crash at this closing speed or more throws you off a two-wheeler',
+    },
+  });
+  t.addFields('boating', BOATING, {
+    COAST_DRAG_MS2: {
+      name: 'coast-drag',
+      unit: 'm/s²',
+      min: 0,
+      max: 10,
+      help: 'how fast a hull slows off the throttle',
+    },
+    TURN_SCRUB_PER_S: {
+      name: 'turn-scrub',
+      unit: '1/s',
+      min: 0,
+      max: 5,
+      help: 'speed lost while sliding sideways in a turn',
+    },
+    STEER_IDLE_SHARE: {
+      name: 'steer-idle',
+      unit: '×',
+      min: 0,
+      max: 1,
+      help: 'share of the turn a jet keeps off the throttle',
+    },
+    IDLE_STEER_FULL_MS: {
+      name: 'steer-idle-speed',
+      unit: 'm/s',
+      min: 0.1,
+      max: 10,
+      help: 'the speed from which a jet keeps its whole idle share of the turn',
+    },
+    YAW_MAX_RADS: { name: 'yaw-max', unit: 'rad/s', min: 0.2, max: 6, help: 'the fastest a hull turns, at low speed' },
+    LAT_MAX_MS2: {
+      name: 'lat-max',
+      unit: 'm/s²',
+      min: 1,
+      max: 40,
+      help: 'sideways acceleration at full lock: higher turns tighter at speed',
+    },
+    GRIP: { name: 'grip', unit: '1/s', min: 0.2, max: 20, help: 'how fast the line of travel follows the nose' },
+    MAX_SLIP_RAD: {
+      name: 'max-slip',
+      unit: 'rad',
+      min: 0,
+      max: 1.2,
+      help: 'the most the stern slides out in a turn',
+    },
+    BRAKE_MS2: { name: 'brake', unit: 'm/s²', min: 0, max: 20, help: 'how hard the reverse bucket slows a hull' },
+    REVERSE_ACC_MS2: {
+      name: 'reverse-accel',
+      unit: 'm/s²',
+      min: 0,
+      max: 10,
+      help: 'acceleration in reverse',
+    },
+    REVERSE_TOP_MS: { name: 'reverse-top-speed', unit: 'm/s', min: 0, max: 10, help: 'top speed in reverse' },
+    SHORE_MARGIN_M: {
+      name: 'shore-margin',
+      unit: 'm',
+      min: 0.3,
+      max: 5,
+      help: 'how far out from the waterline a hull keeps its middle',
+    },
+    SHORE_BOUNCE: {
+      name: 'shore-bounce',
+      unit: '×',
+      min: 0,
+      max: 1,
+      help: 'share of the speed into the shore that comes back out',
+    },
+    SHORE_FRICTION: {
+      name: 'shore-friction',
+      unit: '×',
+      min: 0,
+      max: 1,
+      help: 'the speed lost along the shore, as a share of the speed into it',
     },
   });
   t.addFields('steering', STEERING, {

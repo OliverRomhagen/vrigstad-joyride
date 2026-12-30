@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DRIVING } from '#game/cars';
+import { type Car, CarMode, DRIVING, Fleet, newCar } from '#game/cars';
 import { Commands } from '#game/commands';
 import { DMG_MAX, RUN_OVER_MIN_MS } from '#game/health';
 import {
@@ -13,9 +13,13 @@ import {
   type WantedSight,
 } from '#game/police';
 import { RadioEvent } from '#game/sim/police-radio';
+import { specFor } from '#game/sim/vehicle-spec';
+import { BuildingIndex } from '#world/buildings';
 import { RoadClass } from '#world/data';
 import { makeRnd } from '#world/random';
-import type { RoadLine, RoadNetwork } from '#world/roads';
+import { type RoadLine, RoadNetwork } from '#world/roads';
+import { Water } from '#world/water';
+import { centred, makeWorld } from '../world/fixture';
 
 // counts planRoute calls without changing routing, to show re-plans are throttled
 const planCalls = vi.hoisted(() => ({ n: 0 }));
@@ -57,12 +61,24 @@ function wanted(
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
-  const world = { lyingLow: false, god: false, caught: 0, removed: 0, evading: false };
+  const world = {
+    lyingLow: false,
+    god: false,
+    caught: 0,
+    removed: 0,
+    evading: false,
+    taken: [] as [number, number][],
+    solid: false,
+  };
   const deps: WantedDeps = {
     roads,
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
-    spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
+    isClear: (x, z) => !world.taken.some(([tx, tz]) => tx === x && tz === z),
+    spawnCar: (x, z, h): PoliceCar => {
+      if (world.solid) world.taken.push([x, z]);
+      return { x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
+    },
     removeCar: () => {
       world.removed++;
     },
@@ -102,6 +118,51 @@ function run(w: Wanted, secs: number, speed = 0, stop = () => false) {
 }
 
 describe('Wanted', () => {
+  // one road per spot, each a single point
+  const spots = (...at: [number, number][]) => at.map(p => street([p, p]));
+
+  // `world.solid` makes a police car take its spot, as Fleet.isClear sees it; other tests leave it off to stack cars on one road
+  it('sends cars from the farthest free roads it tried when none is in the spawn ring (#2646)', () => {
+    const { w, world } = wanted(false, 14, undefined, spots([20, 0], [150, 0], [60, 0]));
+    world.solid = true;
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.x)).toEqual([150, 60, 20]);
+  });
+
+  it('prefers free roads just past the spawn ring to ones far past it or inside it (#2646)', () => {
+    const { w, world } = wanted(false, 14, undefined, spots([150, 0], [900, 0], [600, 0]));
+    world.solid = true;
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.x)).toEqual([600, 900, 150]);
+  });
+
+  it('spawns no car inside another one (#2646)', () => {
+    const { w, world } = wanted(
+      false,
+      14,
+      undefined,
+      spots([300, 0], [310, 0], [320, 0], [0, 300], [0, 310], [0, 320]),
+    );
+    world.solid = true;
+    world.taken.push([300, 0], [310, 0], [320, 0]);
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.z).sort()).toEqual([300, 310, 320]);
+  });
+
+  it('waits for a spot to come free rather than spawn inside a car (#2646)', () => {
+    const { w, world } = wanted();
+    world.taken.push([300, 0]);
+    w.addStar();
+    run(w, 0.05);
+    expect(w.police).toHaveLength(0);
+    world.taken.length = 0;
+    run(w, 0.01);
+    expect(w.police).toHaveLength(1);
+  });
+
   it('chases a decoy instead of you while fooled, then you again (#1542)', () => {
     // the stand-in driving never turns a car, so this reads the steering the police ask for
     const { w, driven } = wanted();
@@ -143,6 +204,16 @@ describe('Wanted', () => {
     w.fool({ x: -30, z: 0 }, 2); // the afterimage beyond you
     w.update(0.01, target, 0, true);
     expect(driven[driven.length - 1]).toMatchObject({ brake: true, thr: 0 });
+  });
+
+  it('doesn’t creep on past you while fooled, facing the decoy (#2645)', () => {
+    const { w, driven } = wanted();
+    w.addStar();
+    w.update(0.01, target, 0);
+    Object.assign(w.police[0]!, { x: 8, z: 0, h: 0 }); // 8 m east of you, facing north
+    w.fool({ x: 8, z: -30 }, 2); // the decoy is dead ahead of it
+    w.update(0.01, target, 0);
+    expect(driven.at(-1)).toMatchObject({ thr: 0, brake: false });
   });
 
   it('still catches you while fooled, if a police car happens to be on you', () => {
@@ -988,5 +1059,61 @@ describe('following the roads (#2453)', () => {
     place(car, 44, 0, T.x, T.z); // 48.3 m: inside ROAD_FOLLOW_M less the band, so it leaves the road
     step(w, T, 0.05);
     expect(Math.abs(driven.at(-1)!.steer)).toBeLessThan(0.05); // straight at you
+  });
+});
+
+describe('a police car that arrives slowly, on the real driving model (#2645)', () => {
+  const DT = 1 / 60;
+
+  // whether a police car put `x` m east of your stopped car, heading `h` at `v` m/s, gets you within 15 s
+  function arrests(x: number, v: number, h: number) {
+    const data = makeWorld({ bounds: centred(2000), r: [{ c: RoadClass.STREET, n: '', p: [-600, 0, 600, 0] }] });
+    const roads = new RoadNetwork(data, { heightAt: () => 0 }),
+      buildings = new BuildingIndex(data),
+      T = specFor('polis');
+    const cars = new Fleet({
+      roads,
+      buildings,
+      water: new Water(data, roads),
+      bounds: data.bounds,
+      rnd: makeRnd(1),
+      pick: a => a[0]!,
+      addCar: () => {
+        throw new Error('no car is added');
+      },
+      placeCar: () => {},
+      crash: () => {},
+      rammed: () => {},
+      canPark: () => true,
+      boundariesTouching: () => 0,
+      player: target,
+      inCar: true,
+    });
+    const police = Object.assign(newCar('polis', x, 0, h, CarMode.POLICE, T, T.cols[0]!), { stuck: 0 });
+    const { deps, world } = wanted();
+    const w = new Wanted({
+      ...deps,
+      spawnCar: () => police,
+      drive: (c, thr, steer, brake, dt) => cars.drive(c as Car, thr, steer, brake, dt),
+    });
+    w.addStar();
+    w.update(DT, target, 0); // the car is sent; then it is put where the case starts
+    Object.assign(police, { x, z: 0, h, vh: h, v, thr: 0, st: 0 });
+    for (let t = 0; t < 15 && !world.caught; t += DT) w.update(DT, target, 0);
+    return world.caught === 1;
+  }
+
+  const WEST = -Math.PI / 2; // facing you
+
+  it.each([
+    [8, 0],
+    [8.5, 3],
+    [10, 0],
+  ])('closes in from %d m at %d m/s, facing you', (x, v) => {
+    expect(arrests(x, v, WEST)).toBe(true);
+  });
+
+  it('comes back when it stopped just out of reach facing away', () => {
+    expect(arrests(8, 0, -WEST)).toBe(true);
   });
 });

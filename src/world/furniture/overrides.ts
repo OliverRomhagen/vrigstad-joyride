@@ -30,6 +30,16 @@ export const OVERRIDE_PREFIX = 'ovr:';
 export const FURNITURE_MARKER = '// builder: new furniture edits are added above this line';
 
 export const FURNITURE_OVERRIDES: readonly FurnitureOverride[] = [
+  {
+    op: 'remove',
+    id: 'gen:mailbox:h-6175.-9003',
+    note: "Slättsjön's shed by the bathing place: nobody lives in it (#2602)",
+  },
+  {
+    op: 'remove',
+    id: 'gen:wheelie-bin:h-6175.-9003:0',
+    note: "Slättsjön's shed by the bathing place: nobody lives in it (#2602)",
+  },
   // builder: new furniture edits are added above this line
 ];
 

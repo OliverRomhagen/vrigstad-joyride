@@ -6,6 +6,7 @@ import { SKIN } from '#game/appearance-colours';
 import { EmoteId, emoteSecs } from '#game/emotes';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { boxGeo, type Person, paintMat } from './models';
+import { ELBOW_M } from './person-body';
 import { heldModel } from './pickup-props';
 import { WORN_FLAG } from './worn-items';
 
@@ -28,6 +29,17 @@ const CROUCH_LEG_K = 0.5,
   HIP_M = 0.8, // the box person's hip over its feet (person-body.ts)
   CROUCH_MIDDLE_M = 1.3; // the body's middle along it from the feet: moved back over where you stand as it hunches
 const TAU = Math.PI * 2;
+/** treading water, your feet are drawn this far under the surface (m, scaled to the body): the shoulders (1.42 m) just out */
+export const TREAD_FEET_M = 1.35;
+/** into and out of swimming, and from treading water into the stroke, a drawn body eases at this rate: 90% in about 0.3 s */
+export const SWIM_EASE_PER_S = 8;
+const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far forward, 32°: further tips the box head face down
+  SWIM_DIP_M = 0.1, // and rides this much lower in it than the shoulders' line, so the back is under and the head out
+  SWIM_MIDDLE_M = 0.9, // the body's middle along it from the feet, kept over where you are as it leans
+  SWIM_REACH_RAD = 1.5, // the arms reach forward along the surface, from hanging, in the water's frame
+  SWIM_PULL_RAD = 0.9, // and pull back down to this, under the chest, as the elbows bend
+  SWIM_ELBOW_RAD = 1, // by this much, bringing the hands together under the chin, under the surface
+  TREAD_SCULL_PER_S = 7; // treading water, the hands scull and the legs pedal at about 1.1 a second
 const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
 /**
  * Carrying a held item (#339), as you would a shovel you're about to swing: in the right hand at your side, the hand round
@@ -40,7 +52,7 @@ const CARRY_ARM_RAD = 0.22, // the right arm a little forward, the hand by your 
   CARRY_ARM_OUT_RAD = 0.1, // and a little out, so the shaft clears your leg
   CARRY_SWAY_RAD = 0.08; // its swing as you walk: small, so the item doesn't rock
 const _along = new THREE.Vector3();
-/** Swinging the shovel (lab melee, #341): the shaft runs on from the arms, both hands on it, raised high in front of your head and brought down before you */
+/** Swinging the shovel (#341): the shaft runs on from the arms, both hands on it, raised high in front of your head and brought down before you */
 const SWING_HELD_Q = new THREE.Quaternion().setFromUnitVectors(
   new THREE.Vector3(0, 0, -1),
   new THREE.Vector3(0, -1, 0),
@@ -57,11 +69,11 @@ const smooth = (x: number) => x * x * (3 - 2 * x);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 // a move's push out and back: 0 at the start, 1 at the hit, 0 again at the end, eased
 const strikeOf = (k: number, hitAt: number) => (k < hitAt ? smooth(k / hitAt) : 1 - smooth((k - hitAt) / (1 - hitAt)));
-/** where an arm's hand is, along its own −y from the shoulder: the bottom of its box */
-const handY = (arm: THREE.Mesh) => {
-  const g = arm.geometry;
+/** where an arm's hand is, along its own −y from the shoulder, as its hand frame (models.ts) measures: the bottom of its forearm's box */
+const handY = (forearm: THREE.Mesh) => {
+  const g = forearm.geometry;
   if (!g.boundingBox) g.computeBoundingBox();
-  return g.boundingBox!.min.y;
+  return g.boundingBox!.min.y - ELBOW_M;
 };
 /** 0 before `a` s, 1 after `b` s, eased in and out between them (smoothstep). */
 const ramp = (t: number, a: number, b: number) => {
@@ -84,7 +96,11 @@ export class PlayerPose {
   private readonly held: THREE.Mesh;
   private heldItem: string | null = null; // whose geometry `held` has
 
-  constructor(m: Person) {
+  /** `calm` (the reduced-motion query): treading water doesn't bob, and sculls slower */
+  constructor(
+    m: Person,
+    private readonly calm: { readonly matches: boolean },
+  ) {
     this.m = m;
     this.finger = new THREE.Mesh(
       boxGeo([
@@ -94,7 +110,7 @@ export class PlayerPose {
       paintMat,
     );
     this.finger.visible = false;
-    m.arms![1].add(this.finger);
+    m.hands![1].add(this.finger);
     // a two-stick transmitter, held level in front of you: its case, two sticks and the aerial. In the right arm's own
     // frame, which points down to the hand; the pose swings the arm forward, so the case is tilted back to lie level
     this.transmitter = new THREE.Mesh(
@@ -107,12 +123,12 @@ export class PlayerPose {
       paintMat,
     );
     this.transmitter.visible = false;
-    m.arms![1].add(this.transmitter);
+    m.hands![1].add(this.transmitter);
     this.held = new THREE.Mesh(new THREE.BufferGeometry(), paintMat);
     this.held.visible = false;
     this.held.castShadow = false; // the blob shadow covers it
     this.held.userData[WORN_FLAG] = true; // copies of the player keep it, and follow its visible (player-copy.ts)
-    m.arms![1].add(this.held);
+    m.hands![1].add(this.held);
   }
 
   /** Walking: arms swing against the legs and the body bobs. In the air: legs apart and both arms up. */
@@ -123,6 +139,14 @@ export class PlayerPose {
     this.limbs(sw, -sw, air ? 2.4 : -sw * 0.8, 0, air ? 2.4 : sw * 0.8, 0);
     this.finger.visible = false;
     return this.body(air ? 0 : Math.abs(Math.sin(phase)) * 0.05, 0, 0);
+  }
+
+  /** Climbing a ladder (#2603), facing it: the arms reach up hand over hand, and the legs step up against them, by `phase`. */
+  climb(phase: number) {
+    this.transmitter.visible = this.held.visible = this.finger.visible = false;
+    const s = Math.sin(phase);
+    this.limbs(0.45 + 0.35 * s, 0.45 - 0.35 * s, 2.7 - 0.3 * s, -0.1, 2.7 + 0.3 * s, 0.1);
+    return this.body(0, -0.12, 0); // a little into the ladder's lean
   }
 
   /** `t` s into the emote. Loops repeat on their own beat; the others ease in and out over their length in EMOTES. */
@@ -222,16 +246,16 @@ export class PlayerPose {
       sway = air ? 0 : Math.sin(phase) * CARRY_SWAY_RAD,
       right = arms[1];
     this.limbs(sw, -sw, freeArmOf(sw, air), 0, CARRY_ARM_RAD + sway, CARRY_ARM_OUT_RAD);
-    // the item's turn in the arm's frame that keeps it at CARRY_Q in the body's, moved so the point holdM down its
+    // the item's turn in the hand's frame (the arm's own, with the elbow straight) that keeps it at CARRY_Q in the body's, moved so the point holdM down its
     // shaft is in the hand
     held.quaternion.copy(right.quaternion).invert().multiply(CARRY_Q);
     _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
-    held.position.set(0, handY(right), 0).sub(_along);
+    held.position.set(0, handY(this.m.forearms![1]!), 0).sub(_along);
     return this.body(carryBobOf(phase, air), 0, 0);
   }
 
   /**
-   * A melee move `k` (0..1) of the way through (lab melee, #2185): a shove of both hands, a kick, or the shovel swung in
+   * A melee move `k` (0..1) of the way through (#2185): a shove of both hands, a kick, or the shovel swung in
    * both hands, raised high and brought down in front; `item` is what you hold, which a kick keeps at your side.
    */
   swing(move: MeleeMove, k: number, item: string | null): BodyPlacement {
@@ -274,12 +298,11 @@ export class PlayerPose {
             : SWING_TWIST_RAD * 0.6 * (1 - smooth((k - hitAt) / (1 - hitAt))),
       turnIn = SWING_IN_RAD * smooth(Math.min(1, Math.max(0, (a - CARRY_ARM_RAD) / SWING_IN_FULL_RAD)));
     this.limbs(0.25 * p, -0.25 * p, a, turnIn, a, -turnIn);
-    const right = arms[1];
     const held = this.heldMesh(item, model.geo);
     held.visible = true;
     held.quaternion.copy(SWING_HELD_Q);
     _along.set(0, 0, -model.holdM).applyQuaternion(held.quaternion);
-    held.position.set(0, handY(right), 0).sub(_along);
+    held.position.set(0, handY(this.m.forearms![1]!), 0).sub(_along);
     return this.body(0, -0.2 * p, twist);
   }
 
@@ -320,9 +343,45 @@ export class PlayerPose {
     return this.body(LYING_LIFT_M * share, (Math.PI / 2) * share, 0);
   }
 
+  /**
+   * Swimming (#92), `k` of the way into it (0 to 1, as the loop eases you in and out): treading water upright while
+   * still, `moveK` 0, and leaning into a breaststroke while moving, 1, `phase` along the stroke (one every 2π) and `t`
+   * the time (s). The lift is from feet TREAD_FEET_M under the surface, where treading puts the shoulders.
+   */
+  swim(phase: number, t: number, moveK: number, k: number) {
+    this.finger.visible = this.transmitter.visible = this.held.visible = false;
+    const lean = SWIM_LEAN_RAD * moveK * k,
+      w = (this.calm.matches ? 0.5 : 1) * TREAD_SCULL_PER_S * t,
+      scull = Math.sin(w),
+      // the stroke, u from 0 to 1: reach, out (to OUT), pull down and in, the elbows bending (to PULL), and shoot forward
+      u = phase / TAU - Math.floor(phase / TAU),
+      out = ramp(u, 0, 0.3) * (1 - ramp(u, 0.45, 0.65)),
+      pull = ramp(u, 0.3, 0.6) * (1 - ramp(u, 0.7, 1)),
+      kick = Math.sin(Math.PI * ramp(u, 0.55, 0.95)), // the legs open and close a quarter stroke after the arms
+      // arm angles measured from hanging in the water's frame, so they stay right whatever the lean: lean + world angle
+      armX = lerp(0.5 + 0.15 * scull, lean + lerp(SWIM_REACH_RAD, SWIM_PULL_RAD, pull), moveK),
+      armZ = lerp(1.05 + 0.12 * scull, 0.1 + 0.75 * out, moveK),
+      elbow = lerp(0.6, SWIM_ELBOW_RAD * pull, moveK),
+      tread = 0.3 * scull, // pedalling, one leg against the other
+      legL = lerp(tread, 0.25 * kick, moveK),
+      legR = lerp(-tread, 0.25 * kick, moveK);
+    this.limbs(legL * k, legR * k, armX * k, -armZ * k, armX * k, armZ * k);
+    const { forearms } = this.m;
+    if (forearms) for (const f of forearms) f.rotation.x = elbow * k;
+    this.m.legs[0].rotation.z = -0.35 * kick * moveK * k;
+    this.m.legs[1].rotation.z = 0.35 * kick * moveK * k;
+    const bob = this.calm.matches ? 0 : 0.02 * scull * (1 - moveK) + 0.04 * (pull - 0.5) * moveK;
+    // the shoulders kept at the surface as you lean: feet TREAD_FEET_M · cos(lean) under it, and SWIM_DIP_M deeper
+    // into the stroke, so the head and the top of the back show
+    this.body(k * (TREAD_FEET_M * (1 - Math.cos(lean)) - SWIM_DIP_M * Math.sin(lean) + bob), -lean, 0);
+    _at.ahead = -SWIM_MIDDLE_M * Math.sin(lean); // the middle of the body over where you are, as in a crouch
+    return _at;
+  }
+
   private limbs(legL: number, legR: number, armLX: number, armLZ: number, armRX: number, armRZ: number, reachR = 1) {
-    const { legs, arms } = this.m;
+    const { legs, arms, forearms } = this.m;
     arms![1].scale.y = reachR; // the right arm's length, as a share of its own
+    for (const f of forearms ?? []) f.rotation.set(0, 0, 0); // the elbows straight
     legs[0].rotation.set(legL, 0, 0);
     legs[1].rotation.set(legR, 0, 0);
     arms![0].rotation.set(armLX, 0, armLZ);

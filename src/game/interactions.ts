@@ -24,11 +24,14 @@ export const INTERACTION_RANK = {
   GUN_BENCH: 540,
   /** at the range's weapon table: E borrows the gun in reach, before the table's gateway in front of it */
   RANGE_TABLE: 550,
-  /** at the arena's rack, before a round runs: E takes the item in reach into your arsenal, or puts it back, before the arena's gateway */
+  /** at the arena's rack, before a round runs: E takes the item in reach into your arsenal, or puts it back */
   ARENA_RACK: 560,
   /** on foot at a gateway (#2211): before the cats, places and cars around it */
   GATEWAY: 600,
-  /** a challenge round over in the arena: E plays it again, after the arena's own gateway, so E there still leaves */
+  /** on foot at a dropped gun of another build than yours (drops.ts): E swaps the two. Before Play again, as a round's
+   * Halmgubbar drop their guns where it ends */
+  GUN_SWAP: 610,
+  /** a challenge round over in the arena: E plays it again */
   ARENA_AGAIN: 620,
   /** on foot at an item lying in the village (#339): E takes it into your hands */
   PICKUP: 650,
@@ -36,6 +39,8 @@ export const INTERACTION_RANK = {
   CAT: 700,
   /** a safehouse's door or the kiosk's hatch */
   PLACE: 800,
+  /** the pantmaskin at Hemköp: E feeds it your empty cans (pant.ts) */
+  PANTMASKIN: 850,
   /** the range's firing line (#545) */
   RANGE: 900,
   /** the kiosk's secret back hatch on her night side */
@@ -54,6 +59,10 @@ export const INTERACTION_RANK = {
   BOX_CLIMB: 1600,
   /** a car in reach on foot: getting in, taking it, or asking its price on Skroten's lot */
   CAR: 1700,
+  /** someone in the street in reach on foot (#718): E talks to them. After the car, so a person walking past a car you
+   * stand at doesn't take E from it; before the RC helicopter from range, which is offered anywhere within its signal's
+   * reach, so while it hovers in range Talk would otherwise never be offered */
+  PERSON: 1750,
   /** no car near: the RC helicopter taken back from range (lab rc) */
   REMOTE_RANGE: 1800,
 } as const;
@@ -71,18 +80,21 @@ export const MarkPurpose = {
   CARS: 'cars',
   /** a gateway: into a mode or an experiment, somewhere else */
   GATEWAY: 'gateway',
+  /** an objective: where a job wants you, there while the job does */
+  OBJECTIVE: 'objective',
 } as const;
 export type MarkPurpose = (typeof MarkPurpose)[keyof typeof MarkPurpose];
 
 /**
  * Each purpose's colour (sRGB, as CSS writes it): one meaning each, the same on the ring and its icon (render/mark-meshes.ts),
- * Skroten's lift and the minimap (hud.ts).
+ * Skroten's lift, the minimap (hud.ts) and the full map (ui/MapOverlay.svelte).
  */
 export const MARK_COLOUR: Record<MarkPurpose, string> = {
   [MarkPurpose.HIDE]: '#4fd27a',
   [MarkPurpose.SHOP]: '#f2c230',
   [MarkPurpose.CARS]: '#d2692f',
   [MarkPurpose.GATEWAY]: '#9a5cff', // violet, which no place in the village uses: somewhere else. Saturated, as tone mapping greys it
+  [MarkPurpose.OBJECTIVE]: '#5ad1ff', // the waypoint's cyan too: the minimap and the map draw it in this (hud.ts, MapOverlay.svelte)
 };
 
 /** A spot in the world where something can be done, drawn as a ring and maybe an icon: lit while E would act there. */

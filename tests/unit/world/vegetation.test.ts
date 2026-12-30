@@ -69,6 +69,18 @@ describe('placeVegetation', () => {
     for (const p of others) expect(Math.hypot(p.x - 120, p.z + 150)).toBeGreaterThan(5);
   });
 
+  it('stands the trees set by hand with their own crowns, kept at any quality, and grows nothing where it is kept clear', () => {
+    const clear = (x: number, z: number) => Math.hypot(x + 170, z - 60) < 60;
+    const { placements: set } = setUp(
+      {},
+      { planted: [{ x: -150, z: 80, archetype: TreeArchetype.LIGHT }], clear },
+    ).layout;
+    const birch = set.find(p => p.id === 'set:open-grass:-150,80');
+    expect(birch).toMatchObject({ archetype: TreeArchetype.LIGHT, priority: VegetationPriority.LANDMARK });
+    expect(set.filter(p => p !== birch && clear(p.x, p.z))).toEqual([]);
+    expect(of(VegetationContext.OPEN_GRASS).some(p => clear(p.x, p.z))).toBe(true); // without it, the grass grows trees there
+  });
+
   it('is the same every time and whatever order the data comes in', () => {
     expect(placeVegetation(input)).toEqual(layout);
     const reversed = setUp({ l: input.data.l.slice().reverse(), r: input.data.r.slice().reverse() });

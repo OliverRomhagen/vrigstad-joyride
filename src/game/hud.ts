@@ -8,7 +8,7 @@ import { fmtKr } from './economy';
 import { LOW_HP } from './health';
 import { type HurtFlash, NO_HURT_FLASH, nextHurtFlash } from './hurt-flash';
 import { MARK_COLOUR, MarkPurpose } from './interactions';
-import { PlaceKind } from './places';
+import { MapPlaceKind, PlaceKind } from './places';
 import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
@@ -32,7 +32,7 @@ export interface HudDeps {
   Px(x: number): number; // world x (m) to a pixel column on `ground`
   Pz(z: number): number; // world z (m) to a pixel row on `ground`
   K: number; // pixels of `ground` per metre
-  paintBridgeRoads(ctx: CanvasRenderingContext2D): void; // the roads `ground` leaves out under the bridges, in world metres
+  paintOverWater(ctx: CanvasRenderingContext2D): void; // what `ground` leaves out over water: the roads under the bridges and the jetties, in world metres
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
   cars: readonly (Point & { mode: CarMode })[];
@@ -123,13 +123,23 @@ export class Hud {
   /**
    * For screen readers only: `msg` is read out and nothing shows, as when what you hold changes (hands-plate.ts). Its
    * own region, so it never cancels a toast written in the same frame, as when a range round ends and gives the shovel back.
+   * A line someone says (#213) comes as `quote`: who says it, in the page's English, then the line in its own language,
+   * so a screen reader reads Swedish with a Swedish voice.
    */
-  say(msg: string) {
+  say(msg: string, quote?: { readonly who: string; readonly lang: string }) {
     const said = this.g.$('hud-said');
     said.textContent = '';
     const n = ++this.spokenN;
     requestAnimationFrame(() => {
-      if (n === this.spokenN) said.textContent = msg;
+      if (n !== this.spokenN) return;
+      if (!quote) {
+        said.textContent = msg;
+        return;
+      }
+      const line = said.ownerDocument.createElement('span');
+      line.lang = quote.lang;
+      line.textContent = msg; // text, never HTML
+      said.append(quote.who, line);
     });
   }
 
@@ -246,6 +256,9 @@ export class Hud {
     card.classList.remove('reading');
     card.hidden = false;
     this.hideToast();
+    // read out, as a toast is: the card itself is no live region. Emptied and written the next frame, so the same card
+    // twice in a row is read twice. Its Swedish title isn't marked: say() puts a quote's language after its speaker
+    this.say(title + ' ' + msg);
   }
 
   /** You can move again: the tint and the big title go, and the text stays until the card is hidden. */
@@ -293,7 +306,7 @@ export class Hud {
     // the bridge roads over it, in world metres: the same square as the copy above, scaled to the minimap
     const s = MW / (2 * MR);
     mctx.setTransform(s, 0, 0, s, (MR - T.x) * s, (MR - T.z) * s);
-    this.g.paintBridgeRoads(mctx);
+    this.g.paintOverWater(mctx);
     mctx.setTransform(1, 0, 0, 1, 0, 0);
     const q = (v: number) => ((v / MR) * 0.5 + 0.5) * MW;
     for (const c of cars) {
@@ -312,7 +325,7 @@ export class Hud {
       const L = Math.hypot(dx, dz),
         edge = MR * 0.88;
       if (L > edge) {
-        if (p.kind === PlaceKind.KIOSK) continue;
+        if (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY) continue;
         dx *= edge / L;
         dz *= edge / L;
       } // safehouses and Skroten stay pinned to the rim so they can be found
@@ -332,6 +345,9 @@ export class Hud {
       } else if (p.kind === PlaceKind.SKROT) {
         mctx.rect(x - 8, y - 8, 16, 16);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.CARS];
+      } else if (p.kind === MapPlaceKind.NAME_ONLY) {
+        mctx.arc(x, y, 5, 0, Math.PI * 2); // a name alone (the M map writes it): a small white dot
+        mctx.fillStyle = '#ffffff';
       } else {
         mctx.arc(x, y, 8, 0, Math.PI * 2);
         mctx.fillStyle = MARK_COLOUR[MarkPurpose.SHOP];
@@ -349,7 +365,7 @@ export class Hud {
       _from[1] = T.z;
       const route = this.g.guide.update(_from, this.clockS, this.g.inCar, wp, this.g.waypoint.version);
       mctx.setLineDash(ROUTE_DASH);
-      mctx.strokeStyle = '#5ad1ff';
+      mctx.strokeStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
       mctx.lineWidth = 3;
       mctx.beginPath();
       if (route.length > 1) {
@@ -370,7 +386,7 @@ export class Hud {
       mctx.lineTo(x, y + 10);
       mctx.lineTo(x - 10, y);
       mctx.closePath();
-      mctx.fillStyle = '#5ad1ff';
+      mctx.fillStyle = MARK_COLOUR[MarkPurpose.OBJECTIVE];
       mctx.strokeStyle = '#1a1a14';
       mctx.stroke();
       mctx.fill();

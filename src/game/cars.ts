@@ -39,7 +39,8 @@ import {
   steerResponseOf,
   topSpeedOf,
 } from './sim/upgrades';
-import { type CarType, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { type CarType, Locomotion, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
+import { SHORE_BUMP_MS, type ShoreDistance, stepOnWater } from './sim/water-drive';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
@@ -88,7 +89,7 @@ export const DRIVING = {
   DIRT_SHARE: 0.5, // #117: on Hagabanan's dirt, better than grass, worse than asphalt
 };
 /** The most sideways pull a car's tyres hold gripping on dry asphalt (m/s²): its type's own, else DRIVING.LAT_MAX_MS2. */
-export function latMaxMs2(c: Car): number {
+function latMaxMs2(c: Car): number {
   return c.T.handling.latMaxMs2 ?? DRIVING.LAT_MAX_MS2;
 }
 /** the fastest a car goes in water (m/s): it wades */
@@ -101,7 +102,9 @@ export const ON_ROAD_M = 0.6;
 /** the speed (m/s) past which a car that hits a police car rams it, and the driver gets a star for it */
 export const RAM_MS = 6;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
-const startsDrift = (c: Car, steer: number) => c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
+// not on the cargo moped: its top speed is just over the drift's start, and a flakmoped doesn't drift
+const startsDrift = (c: Car, steer: number) =>
+  !c.T.saddle && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -125,6 +128,8 @@ const FLAT_NAMES = {
 const _pivot = { dx: 0, dz: 0 }; // rearPivotShift writes here: no allocation per car per frame
 const _onC = { x: 0, z: 0 },
   _onO = { x: 0, z: 0 }; // nearestBetweenSpines writes the nearest points of two cars here
+const _tip = { x: 0, z: 0 }; // the point of a car's outline that keptOffDeck tries
+const noShore: ShoreDistance = () => Number.POSITIVE_INFINITY; // with no lakes to keep to, a hull goes where it's steered
 const _touch = { x: 0, z: 0 }; // where a crash touched, handed to `crash`, which reads it at once: the next crash reuses it
 /** `_touch` set to `p` moved `r` along the unit direction (dx, dz): a body's surface out from its spine. */
 const touchAt = (p: { x: number; z: number }, dx: number, dz: number, r: number) => {
@@ -156,7 +161,7 @@ const LOOK_PLAYER_M = 9,
 const DOOR_PLAYER_M = 2.5,
   DOOR_STOP_MS = 6,
   DOOR_SIDE_M = 1; // the driver's door: this far to the car's left of its middle (m)
-const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
+export const DOOR_STAND_M = 1.8; // `go traffic` stands you this far to a traffic car's left of its middle (m): at its door, clear of its body
 const STUCK_S = 6,
   GHOST_S = 3; // blocked this long, a traffic car drives through what blocks it for GHOST_S
 /**
@@ -227,6 +232,7 @@ export interface Car extends Point {
   wet: boolean;
   owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
   bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
+  lent?: boolean; // the donut challenge's loan: Skroten won't buy it
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
   blocked: number; // traffic: s stuck behind something; then it drives through it as a ghost for `ghost` s
   ghost: number;
@@ -334,8 +340,11 @@ export interface FleetDeps {
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
   groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
   canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
+  /** keeps a car just moved from (x0, z0), `above` m over the ground there, off a jetty it can't climb (Decks.keepOff): true when it did */
+  offDeck?: (o: Point, x0: number, z0: number, above: number) => boolean;
   buildings: Pick<BuildingIndex, 'collide'>;
   water: Pick<Water, 'inWater'>;
+  shoreDistance?: ShoreDistance; // metres to a lake's waterline, positive on the water (WaterBodies.lakeShoreDistance): what keeps a vehicle that floats on its lake; absent where none does
   bounds: WorldBounds; // the world's [x0, z0, x1, z1] (m)
   rnd: () => number; // the game's seeded stream, so the rolls stay in the order they were
   paceRnd?: () => number; // traffic drivers' own stream for their pace, so rolling it shifts none of `rnd`'s rolls; absent in tests, where every driver keeps the limit
@@ -534,7 +543,7 @@ export class Fleet {
     return null;
   }
   // no car within SPAWN_CLEAR_M of (x, z), so a new one there doesn't stand inside it
-  private isClear(x: number, z: number) {
+  isClear(x: number, z: number) {
     return !this.cars.some(c => Math.hypot(c.x - x, c.z - z) < SPAWN_CLEAR_M);
   }
   // a car at (x, z) reaches onto the asphalt of a road other than `own`: the kerb offset only clears the road a car was placed along, not one crossing it, which a car parked along its street meets end-on
@@ -751,9 +760,75 @@ export class Fleet {
     if (!c.T.twoWheel) return held;
     return held && (c.drift !== 0 || startsDrift(c, steer));
   }
+  /**
+   * Keeps a car just driven from (x0, z0), heading h0, over ground at g0, off a jetty's side: its middle, and the
+   * corners and midpoints of both flanks, so they don't move in under the planks; a point already under them (a car that
+   * drove off and landed beside them) is let go. All step up by where the car's wheels are, so a car on the deck is never
+   * held. True when stopped.
+   */
+  private keptOffDeck(c: Car, x0: number, z0: number, h0: number, g0: number) {
+    const { offDeck, groundAt } = this.g;
+    if (!offDeck) return false;
+    let held = offDeck(c, x0, z0, c.air);
+    const halfW = bodyRadius(c);
+    for (let end = -1; end <= 1; end++)
+      for (let side = -1; side <= 1; side += 2) {
+        const reach = spineAhead(c) + (end * c.T.lengthM) / 2,
+          out = side * halfW,
+          wasX = x0 + Math.sin(h0) * reach + Math.cos(h0) * out,
+          wasZ = z0 - Math.cos(h0) * reach + Math.sin(h0) * out,
+          x = c.x + Math.sin(c.h) * reach + Math.cos(c.h) * out,
+          z = c.z - Math.cos(c.h) * reach + Math.sin(c.h) * out,
+          above = g0 + c.air - (groundAt?.(wasX, wasZ) ?? 0);
+        _tip.x = wasX;
+        _tip.z = wasZ;
+        if (offDeck(_tip, wasX, wasZ, above)) continue; // under them already
+        _tip.x = x;
+        _tip.z = z;
+        if (!offDeck(_tip, wasX, wasZ, above)) continue;
+        c.x += _tip.x - x;
+        c.z += _tip.z - z;
+        held = true;
+      }
+    return held;
+  }
+
+  /**
+   * One step of the shared driving model, for the player, the police and traffic: the type's own way of moving
+   * (`locomotion`: on the ground, or on water), then what every vehicle runs into, whichever way it moves.
+   */
   drive(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift = false) {
-    const { roads, water, bounds, crash, rammed, placeCar } = this.g,
-      cars = this.cars,
+    if (c.T.locomotion === Locomotion.WATER) this.moveOnWater(c, thr, steer, brake, dt);
+    else this.moveOnGround(c, thr, steer, brake, dt, canDrift);
+    this.contacts(c, dt);
+  }
+
+  /**
+   * Moves a vehicle that floats (sim/water-drive.ts): it answers the controls as late as a car does, keeps to the lake,
+   * and is never wet the way a car in the lake is, wading on the bed. A hard hit on the shore is a crash, as a wall is.
+   */
+  private moveOnWater(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
+    const { shoreDistance } = this.g;
+    if (wrecked(c)) thr = c.thr = 0; // the engine is dead: it only glides to a stop
+    c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
+    c.st = approach(c.st, clamp(steer, -1, 1), steerResponseOf(c), dt);
+    c.wet = false;
+    c.air = c.vy = c.drift = c.boost = c.loose = 0;
+    c.brk = brake || (thr < 0 && c.v > 0.5);
+    const lx = c.x,
+      lz = c.z,
+      h0 = c.h,
+      // damage takes top speed off, as for a car; a wreck's share is 0, which the drag divides by, and it has no thrust
+      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1),
+      into = stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shoreDistance ?? noShore);
+    clampInside(this.g.bounds, c, 4);
+    if (this.keptOffDeck(c, lx, lz, h0, this.g.groundAt?.(lx, lz) ?? 0)) c.v *= 0.02 ** dt; // a jetty's side is a wall to a hull too
+    if (into > SHORE_BUMP_MS) this.g.crash(c, null, into, c);
+  }
+
+  /** Moves a car on wheels: the throttle and brake, the road's and the surface's limits, hills, drifts, airtime and the jetties' sides. */
+  private moveOnGround(c: Car, thr: number, steer: number, brake: boolean, dt: number, canDrift: boolean) {
+    const { roads, water, bounds } = this.g,
       v0 = c.v;
     c.thr = thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     const pull = flatPull(c); // a flat tyre drags the car towards its side
@@ -788,6 +863,7 @@ export class Fleet {
           c.flickT < DRIVING.FLICK_S &&
           c.flickHeld >= DRIVING.FLICK_LOAD_S &&
           c.v > DRIVING.DRIFT_MIN_V &&
+          !c.T.saddle &&
           !c.drift &&
           !c.wet
         ) {
@@ -887,11 +963,18 @@ export class Fleet {
     c.x += Math.sin(c.vh) * c.v * dt;
     c.z -= Math.cos(c.vh) * c.v * dt;
     clampInside(bounds, c, 4);
+    if (this.keptOffDeck(c, lx, lz, h0, g0)) c.v *= 0.02 ** dt; // in the lake at a jetty's side: held as by a wall, with no crash, as it rolled in at wading speed
     if (this.g.groundAt && this.g.canLaunch) {
       const landedMs = stepAir(c, g0, this.g.groundAt(c.x, c.z), dt, this.g.canLaunch(lx, lz));
       const felt = landedMs * landingShare(c.parts); // long-travel suspension takes some of it
       if (felt > 0 && landingKind(felt) === LandingKind.CRASH) this.g.crash(c, null, felt, c); // it lands on its own wheels: the touch is under the car
     }
+  }
+
+  /** What a car runs into after it moved, whichever way it moves: walls, hedges and fences, and the other cars. */
+  private contacts(c: Car, dt: number) {
+    const { crash, rammed, placeCar } = this.g,
+      cars = this.cars;
     const vx = Math.sin(c.vh) * c.v,
       vz = -Math.cos(c.vh) * c.v,
       bx = c.x,
@@ -941,6 +1024,8 @@ export class Fleet {
           c.v *= 0.02 ** dt;
           continue;
         }
+        // before the crash, which can stop c dead or take it from you (thrown off the bike, #1447), and the star is still yours
+        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         crash(
           c,
           o,
@@ -949,7 +1034,6 @@ export class Fleet {
         );
         c.x += nx * push;
         c.z += nz * push;
-        if (Math.abs(c.v) > RAM_MS && o.mode === CarMode.POLICE) rammed(c, o);
         // a parked car gives a little; one for sale on Skroten's lot stands like a wall, as nothing would stop it leaving the yard
         if ((o.mode === CarMode.PARKED || o.mode === CarMode.IDLE) && !o.saleKr) {
           o.x -= nx * push * 0.4;

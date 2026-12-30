@@ -1,4 +1,4 @@
-// Armbandet's invisibility, in ?lab=powers with the bracelet worn at tier 2 or more (docs/plans/powers.md): U, or the
+// Armbandet's invisibility, in ?lab=characters with the bracelet (?wear=armbandet) worn at tier 2 or more (docs/plans/powers.md): U, or the
 // touch Cloak button, and nobody sees you for a few seconds. The police chase where you vanished; a meter under the hearts shows the next vanish filling.
 // The rules are sim/cloak.ts; this wires them to the key, the model, the police and the meter.
 import { MoveMeter } from './move-meter';

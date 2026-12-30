@@ -2,13 +2,16 @@
 // you get out. Getting in, the key turns once the door has shut, and the starter turns the engine's own sound over
 // below its idle until it catches, flares and settles (startRevs); getting out, it is switched off with a shudder. It
 // sounds from under the car's bonnet, so it is heard where the car is seen. It reads the car and never writes it, as
-// the drawing does. Other cars' engines play through the same class, one per car heard (other-cars.ts).
+// the drawing does. Other cars' engines play through the same class, one per car heard (other-cars.ts). Its exhaust
+// (#1819) picks which step of the engine plays, read every frame, so a try-on is heard on the lift; a straight pipe pops
+// as the foot comes off at high revs.
 import { type Car, CarMode, TURBO_S } from '#game/cars';
 import { DMG_MAX } from '#game/health';
 import { DOOR_SHUT_S } from '#game/sim/car-entry';
 import { MAX_STEPS_PER_FRAME, STEP_S } from '#game/sim/fixed-step';
+import { liftOffPops, newLiftOff } from '#game/sim/sounds/exhaust';
 import { GAME_INPUT } from '#game/sim/sounds/kinds';
-import { engineSoundFor, SOUND, type SoundId } from '#game/sim/sounds/library';
+import { engineSoundFor, POPS_ON_LIFT_OFF, SOUND, type SoundId } from '#game/sim/sounds/library';
 import { BUS } from '#game/sim/sounds/patch';
 import {
   BOOST_PHASE,
@@ -40,6 +43,12 @@ import type { PlayingSound, SoundPlayer } from './player';
 
 /** frames between two tries to start an engine that the player wouldn't start (sound off, the voices full) */
 const RETRY_FRAMES = 30;
+
+/**
+ * how long the old engine plays on beside the new one when the exhaust changes (s): half the engine's attack (its
+ * `hold`, 0.15 s, engine.ts), so the new one is half up before the old one starts its fall, and neither leaves a gap
+ */
+export const SWAP_OVERLAP_S = 0.08;
 
 /**
  * how long after you get in the key is turned (s): after the door's thunk, as the drawn door lands (sim/car-entry.ts),
@@ -90,6 +99,7 @@ export type EngineCar = Pick<
   | 'h'
   | 'vh'
   | 'mode'
+  | 'parts'
 >;
 
 /**
@@ -116,7 +126,15 @@ export class EngineSound {
   // when the key was turned, on `now`'s clock (s): the start runs from it; null once the engine idles
   private turnedAt: number | null = null;
   private voice: PlayingSound | null = null;
+  // which sound the voice plays: the exhaust it was started with
+  private voiceId: SoundId | null = null;
+  // the engine before an exhaust changed, playing on until `fadeAt` on `now`'s clock, so the new one comes up under it
+  private fading: PlayingSound | null = null;
+  private fadeAt = 0;
   private retryIn = 0;
+  private swapIn = 0;
+  // the foot on the throttle, for a straight pipe's pops
+  private readonly lift = newLiftOff();
   // what the pause last set the bus to, so a mute from elsewhere (the settings, the console) isn't undone every frame
   private wasPaused = false;
   private readonly gearbox = newGearbox();
@@ -194,6 +212,7 @@ export class EngineSound {
       // out of the car, into another, or it was wrecked: the old engine dies away by its own release
       this.voice?.stop();
       this.voice = null;
+      this.endFade();
       if (gotOut && this.car && this.car === lastLeft && this.caught())
         this.player.play(SOUND.ENGINE_OFF, undefined, this.place(this.car));
       this.car = running;
@@ -210,6 +229,8 @@ export class EngineSound {
       this.letOffUntil = 0;
       this.liftedSpark = TURBO_SPARK.NONE;
       this.isLettingOff = false;
+      this.swapIn = 0;
+      Object.assign(this.lift, newLiftOff());
       Object.assign(this.load, newEngineLoad());
       // each car's foot wanders on its own: where it starts comes from where the car is
       this.loading.phaseS = running ? Math.abs(running.x * 0.37 + running.z * 0.21) % 60 : 0;
@@ -248,14 +269,46 @@ export class EngineSound {
     const isPopping = this.isLettingOff && running.boost <= 0;
     shares[GAME_INPUT.OVERRUN] = isPopping ? 1 : 1 - shares[GAME_INPUT.THROTTLE];
     const at = this.place(running);
+    const id = this.soundOf(running);
+    // followed whatever the exhaust, so one fitted mid-pull pops at the lift
+    const lifted = liftOffPops(this.lift, running.thr, shares[GAME_INPUT.REVS], now, dt);
+    if (lifted && POPS_ON_LIFT_OFF.has(id))
+      this.player.play(this.isOwn ? SOUND.EXHAUST_POP : SOUND.OTHER_EXHAUST_POP, undefined, at);
     // a voice can be taken for a sound that matters more, or cut as sound is switched off: it is asked for again, now and then
     if (this.voice && !this.voice.isEnding) {
+      if (id !== this.voiceId && --this.swapIn <= 0) this.swap(id, shares, at, now);
       this.voice.setInputs(shares);
       this.voice.moveTo(at);
     } else if (--this.retryIn <= 0) {
-      this.voice = this.player.play(this.soundOf(running), shares, at);
+      this.voice = this.player.play(id, shares, at);
+      this.voiceId = id;
       this.retryIn = RETRY_FRAMES;
     }
+    if (this.fading && now >= this.fadeAt) this.endFade();
+    else if (this.fading) {
+      this.fading.setInputs(shares);
+      this.fading.moveTo(at);
+    }
+  }
+
+  // The exhaust changed (a try-on, Avbryt, a part fitted): the new step comes up beside the old one, which falls once it
+  // is half up (SWAP_OVERLAP_S). With the voices full the old one plays on, and the swap is asked for again later
+  private swap(id: SoundId, shares: EngineShares, at: WorldPoint, now: number) {
+    const next = this.player.play(id, shares, at);
+    if (!next) {
+      this.swapIn = RETRY_FRAMES;
+      return;
+    }
+    this.endFade(); // one changed again before the last swap was through
+    this.fading = this.voice;
+    this.fadeAt = now + SWAP_OVERLAP_S;
+    this.voice = next;
+    this.voiceId = id;
+  }
+
+  private endFade() {
+    this.fading?.stop();
+    this.fading = null;
   }
 
   // How hard the engine works: the slope is read from the ground either side of the car, along its line of travel,
@@ -330,6 +383,8 @@ export class EngineSound {
   restart() {
     this.voice?.cut();
     this.voice = null;
+    this.fading?.cut();
+    this.fading = null;
     this.retryIn = 0;
   }
 

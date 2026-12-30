@@ -128,12 +128,14 @@ describe('Settings', () => {
         'grain-amount': 0.25,
         'force-webgl2': false,
         'limit-fps': false,
+        handwriting: true,
         sound: true,
         volume: 0.7,
         music: 0.6,
         'swedish-time': true,
         hour: 12,
         'clock-runs': true,
+        'text-size': 1,
       },
     });
     const next = new Settings(saved);

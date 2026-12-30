@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   damageFighter,
   FIGHTER,
+  fighterHpLossOf,
   hpLossOf,
   isUtslagen,
   letGetUp,
@@ -9,6 +10,7 @@ import {
   stepFighter,
   Team,
 } from '#game/sim/fighter';
+import { WeaponId } from '#game/sim/weapon-id';
 
 const run = (f: ReturnType<typeof newFighter>, s: number, dt = 1 / 60) => {
   for (let t = 0; t < s - 1e-9; t += dt) stepFighter(f, dt);
@@ -35,8 +37,18 @@ describe('fighter', () => {
   it('takes health by the push a hit carries, more on the head', () => {
     expect(hpLossOf(40)).toBe(10); // the Pickadoll's gegga
     expect(hpLossOf(200)).toBe(50); // the Älgstudsare
-    expect(hpLossOf(40, true)).toBe(15);
+    expect(hpLossOf(40, true)).toBe(15); // a headshot by push: half again a body hit
     expect(hpLossOf(-5)).toBe(0);
+  });
+
+  it('takes a gun’s own health per hit, whatever its push, so a shooter’s counts down a Halmgubbe', () => {
+    const downIn = (weapon: WeaponId, isHead: boolean) => Math.ceil(100 / fighterHpLossOf(weapon, 1, 1, isHead));
+    expect([downIn(WeaponId.KPISTEN, false), downIn(WeaponId.KPISTEN, true)]).toEqual([4, 2]); // was 17 and 11, by its push
+    expect([downIn(WeaponId.PICKADOLL, false), downIn(WeaponId.PICKADOLL, true)]).toEqual([5, 3]);
+    expect([downIn(WeaponId.ALGSTUDSARE, false), downIn(WeaponId.ALGSTUDSARE, true)]).toEqual([2, 1]);
+    expect(Math.ceil(150 / fighterHpLossOf(WeaponId.ALGSTUDSARE, 1, 1, true))).toBe(1); // still one on Hard
+    expect(fighterHpLossOf(WeaponId.KPISTEN, 24.5, 0.5)).toBe(12.5); // a shard's share, or a shot sized down, takes its part
+    expect(fighterHpLossOf(WeaponId.GRANAT, 40, 1)).toBe(hpLossOf(40)); // a gun not in the table: by its push
   });
 
   it('flinches at a hit that leaves health, and is floored by the one that takes the last of it', () => {

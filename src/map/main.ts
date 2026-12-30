@@ -7,8 +7,10 @@ import '../fonts/families';
 import { BuildingIndex } from '#world/buildings';
 import { withBuildingEdits } from '#world/edits';
 import { DEPA_GRAVEL } from '#world/hagabanan-layout';
-import { ROAD_WIDTH_M as ROAD_W } from '#world/data';
+import { LabelKind, ROAD_WIDTH_M as ROAD_W } from '#world/data';
 import { BridgeIndex } from '#world/bridges';
+import { Decks } from '#world/decks';
+import { DivingTower } from '#world/diving-tower';
 import { Heightfield } from '#world/heightfield';
 import { BuildingShellsByMaterial } from '#world/mesh/building-shells';
 import { TerrainMesh } from '#world/mesh/terrain';
@@ -19,6 +21,8 @@ import { WaterSurface } from '#world/mesh/water-surface';
 import { makeRnd } from '#world/random';
 import { TRACK_APRON_COLOUR, TRACK_APRON_M, TRACK_DIRT_COLOUR, TRACK_HALF_W_M } from '#world/race-track';
 import { BridgeMesh } from '#world/mesh/bridge-mesh';
+import { deckMeshes, SLATTSJON_JETTIES } from '#world/mesh/deck-mesh';
+import { divingTowerMesh } from '#world/mesh/diving-tower-mesh';
 import { withForecourts, withShopsCut } from '#world/petrol-stations';
 import { RoadNetwork } from '#world/roads';
 import { buildStreetscape, StreetscapeIndex } from '#world/streetscape';
@@ -30,13 +34,14 @@ import { treeSpots } from '#world/trees';
 import { placeVegetation } from '#world/vegetation';
 import { VEGETATION_PALETTE } from '#world/vegetation-palette';
 import { layoutShore } from '#world/shore';
+import { BATHING_JETTY, DIVING_JETTY, keptClear, PLANTED, shallows, withSlattsjon } from '#world/slattsjon';
 import { Water } from '#world/water';
 import { MAP_WATER_DARK, MAP_WATER_LIGHT } from '#world/water-palette';
 import { WaterBodies } from '#world/water-shapes';
 import { reloadAfterLoss, searchAfterLoss } from '#game/render/device-loss';
 import { portMeshes, startOnCanvas } from '#game/render/webgpu-renderer';
 
-const { data: editedWorld, unmatched: unmatchedEdits } = withBuildingEdits(withShopsCut(raw));
+const { data: editedWorld, unmatched: unmatchedEdits } = withBuildingEdits(withShopsCut(withSlattsjon(raw)));
 const { data: D } = withForecourts(editedWorld);   // the petrol stations' forecourts, as in the game
 if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} building edit(s) match no building`, unmatchedEdits);
 
@@ -44,7 +49,7 @@ if (unmatchedEdits.length) console.warn(`Builder: ${unmatchedEdits.length} build
 'use strict';
 const [X0, Z0, X1, Z1] = D.bounds, NX = D.nx, NZ = D.nz, EX = 2;
 // the game's river channels and lake shores, cut into the same doubled relief (src/world/water-shapes.ts)
-const baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround), shore = layoutShore(waterBodies, baseGround);
+const baseGround = new Heightfield(D), waterBodies = new WaterBodies(D, baseGround, { levelsFrom: raw, shallows }), shore = layoutShore(waterBodies, baseGround, keptClear);
 const heightfield = new Heightfield(D, { exaggeration: EX, cut: waterBodies }), hAt = heightfield.heightAt.bind(heightfield);
 // the cut ground in metres, as the game's water reads it: what is wet, and so where the streetscape builds, matches the game's
 const unexaggerated = { heightAt: (x: number, z: number) => hAt(x, z) / EX };
@@ -288,6 +293,9 @@ scene.add(...waterSurface.meshes);
 const bridgeMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const bridges = new BridgeMesh(bridgeIndex, { materials: { body: bridgeMat, railing: bridgeMat }, top: true, groundAt: hAt });
 scene.add(...bridges.meshes);
+// Slättsjön's jetties (#2602), the game's meshes, on the lake as the map draws it: its level doubled with the relief
+scene.add(...deckMeshes(SLATTSJON_JETTIES, new Decks([BATHING_JETTY, DIVING_JETTY], (x, z) => waterBodies.levelAt(x, z) * EX), hAt));
+scene.add(divingTowerMesh(new DivingTower((x, z) => waterBodies.levelAt(x, z) * EX, hAt).level));   // the diving tower on its jetty (#2603)
 
 // ---- buildings ----
 // one mesh per material, so a theme change only recolours them
@@ -323,7 +331,7 @@ const vegetationMat = (function () {
   const roads = new RoadNetwork(D, heightfield), buildings = new BuildingIndex(D);
   const water = new Water(D, roads, { bodies: waterBodies, ground: unexaggerated }), trees = forestSpots.slice();
   for (const t of street.trees) trees.push(t.x, t.z, 0.75);
-  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield) });
+  const { placements } = placeVegetation({ data: D, roads, buildings, heightfield: baseGround, water, trees, street: new StreetscapeIndex(street, D, heightfield), planted: PLANTED, clear: keptClear });
   const draw = new VegetationRenderer(placements, { groundAt: hAt, colour: t => new THREE.Color(VEGETATION_PALETTE[t]), forceLevel: DetailLevel.FAR, castShadows: false });
   scene.add(...draw.meshes);
   return draw.material;
@@ -344,9 +352,9 @@ if (hasFocus) {   // a gold post with a ball on top, sunk a little into it
 // ---- place-name labels ----
 const labelBox = document.getElementById('labels');
 const labels = D.labels.map(l => { const el = document.createElement('div');
-  el.className = 'lbl ' + l.k; el.textContent = l.t; if (l.k !== 'w') el.appendChild(document.createElement('i'));
+  el.className = 'lbl ' + l.k; el.textContent = l.t; if (l.k !== LabelKind.WATER) el.appendChild(document.createElement('i'));
   labelBox.appendChild(el);
-  return { el, k: l.k, v: new THREE.Vector3(l.x, hAt(l.x, l.z) + (l.k === 'w' ? 1 : 26), l.z) }; });
+  return { el, k: l.k, v: new THREE.Vector3(l.x, hAt(l.x, l.z) + (l.k === LabelKind.WATER ? 1 : 26), l.z) }; });
 const tmp = new THREE.Vector3();
 function placeLabels() {
   const w = canvas.clientWidth, h = canvas.clientHeight, taken = [];
@@ -356,10 +364,10 @@ function placeLabels() {
     l.el.hidden = !ok;
     if (ok) { const x = (tmp.x + 1) / 2 * w, y = (1 - tmp.y) / 2 * h;
       if (!l.w) l.w = l.el.offsetWidth || 90;
-      const bx = [x - l.w / 2 - 4, y - (l.k === 'w' ? 12 : 36), x + l.w / 2 + 4, y + (l.k === 'w' ? 12 : 0)];
+      const bx = [x - l.w / 2 - 4, y - (l.k === LabelKind.WATER ? 12 : 36), x + l.w / 2 + 4, y + (l.k === LabelKind.WATER ? 12 : 0)];
       if (taken.some(t => bx[0] < t[2] && bx[2] > t[0] && bx[1] < t[3] && bx[3] > t[1])) { l.el.hidden = true; continue; }
       taken.push(bx);
-      l.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,' + (l.k === 'w' ? '-50%' : '-100%') + ')'; }
+      l.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,' + (l.k === LabelKind.WATER ? '-50%' : '-100%') + ')'; }
   }
 }
 

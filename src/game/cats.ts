@@ -10,13 +10,16 @@ import { makeRnd } from '#world/random';
 import { CarMode } from './cars';
 import { CAT_COATS, type CatCoat } from './cat-coats';
 import {
+  chaseM,
   chaseMs,
+  chaseTo,
   crouchAt,
   landed,
   leapTop,
   moveToy,
   pounceDropped,
   reaim,
+  recordTrail,
   startWand,
   underDeck,
   WAND_CROUCH_MIN_S,
@@ -32,6 +35,7 @@ import {
 } from './cat-wand';
 import { command, optional, toggle } from './command-args';
 import type { Commands } from './commands';
+import { gridPath } from './sim/grid-path';
 import { countOf, type Inventory, type ItemDef, ItemKind } from './sim/inventory';
 
 const TREAT_POCKET_MAX = 9; // how many cat treats fit in your pockets
@@ -62,21 +66,51 @@ const CAT_FREEZE_MIN_S = 0.3,
   CAT_FREEZE_SPREAD_S = 0.3; // how long it freezes: at least this, plus up to this more (s)
 const CAT_BOLT_CAR_M = 6,
   CAT_BOLT_RUN_M = 2.5; // a moving car / sprinting player closer than this skips the freeze (m)
-// riding on an EPA-traktor's flak: a sitting cat near a standing EPA now and then trots over and hops up, and stays on while it drives
+// riding on a flak (an EPA-traktor's, or the flakmoped's load bed): a sitting cat near one standing now and then trots over and hops up,
+// and stays on while it drives
 const CAT_EPA_M = 8,
   CAT_EPA_ON = 0.03,
   CAT_EPA_OFF = 0.08,
   CAT_EPA_RIDE_S = 20; // range (m); chance per second to go for it / to hop off a standing EPA; shortest ride (s)
 export const CAT_HOP_S = 0.5; // seconds per hop
-const CAT_TROT = 1.4,
-  FLAK_Y = 0.77; // m/s; flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
-/** Where a riding cat sits on a car and how it is turned, in the car's frame (see CAT_SEATS), and what you say when yours gets on. */
-export type Seat = { x: number; y: number; z: number; ry: number; inside?: boolean; hi: string };
+const CAT_TROT = 1.4, // a cat's trot: to a flak, and its slowest pace after you or away from Bulten (m/s)
+  FLAK_Y = 0.77, // flak floor height in the car's frame (m), where +z points backwards: the Duett model's (#176); a far EPA's simpler fallback flak sits higher
+  MOPED_BED_Y = 0.47, // the flakmoped's load bed: its floor's height in the same frame (m), from mcb-1189.glb
+  MOPED_BED_Z = -0.62; // the bed's middle, ahead of the handlebars (m); the bed is 0.92 m square
+/**
+ * Where a riding cat sits on a car and how it is turned, in the car's frame (see CAT_SEATS), and what you say when yours gets on.
+ * A flak (`flak`) also takes strays, who trot to `from` before they hop up, and sit up to `spread` off the seat each time.
+ */
+export type Seat = {
+  x: number;
+  y: number;
+  z: number;
+  ry: number;
+  inside?: boolean;
+  hi: string;
+  flak?: { from: Point; spread: { x: number; z: number; ry: number } };
+};
 // where a riding cat sits, in the car's frame (m; +z points backwards), how it is turned (rad), and what you say when
-// your own cat gets on: on the EPA's flak looking out the back, on the tractor's cab roof, or on the back seat of any other car, where it
-// is hidden (the car glass isn't see-through). Only the EPA takes cats that aren't yours. {n} is your cat's name.
+// your own cat gets on: on the EPA's flak looking out the back, in the flakmoped's bed looking ahead, on the tractor's cab roof, or on the
+// back seat of any other car, where it is hidden (the car glass isn't see-through). Only a flak takes cats that aren't yours: a stray
+// trots to the EPA's tailgate, or beside the moped's bed. {n} is your cat's name.
 const CAT_SEATS: Record<string, Seat> = {
-  epa: { x: 0, y: FLAK_Y, z: 1.5, ry: Math.PI, hi: '”Upp på flaket mä dä, {n}!”' },
+  epa: {
+    x: 0,
+    y: FLAK_Y,
+    z: 1.5,
+    ry: Math.PI,
+    hi: '”Upp på flaket mä dä, {n}!”',
+    flak: { from: { x: 0, z: 3 }, spread: { x: 0.7, z: 0.7, ry: 1.2 } },
+  },
+  flakmoped: {
+    x: 0,
+    y: MOPED_BED_Y,
+    z: MOPED_BED_Z,
+    ry: 0,
+    hi: '”Hoppa i flaket, {n}, så puttrar vi iväg!”',
+    flak: { from: { x: 1.1, z: MOPED_BED_Z }, spread: { x: 0.4, z: 0.4, ry: 0.8 } },
+  },
   traktor: { x: 0, y: 2.75, z: 0.8, ry: 0, hi: '”Håll i dä, {n}, nu åker vi traktor!”' },
   car: { x: 0.35, y: 0.8, z: 0.55, ry: 0, inside: true, hi: '”Mjau.”\n”Hoppa in, {n}. Baksätet ä ditt.”' },
 };
@@ -165,7 +199,8 @@ const CAT_WAND_END: Partial<Record<WandEnd, readonly string[]>> = {
   [WandEnd.LEFT]: ['”Såja {n}, vi får leka sen.”'],
 };
 const CAT_WAND_TIRED_S = 20, // a tired cat won't play again for this long after (s); it can still be petted
-  CAT_WAND_GONE_M = 16; // you this far from your cat ends the game: you were moved, it was (m); a cat that missed a pounce as you run on is about 12 m behind, and one held up by a wall or the water gets left here
+  CAT_WAND_GONE_M = 16, // you this far from your cat ends the game: you were moved, it was (m); a cat that missed a pounce as you run on is about 12 m behind, and one held up by a wall or the water gets left here
+  CAT_WAND_ROUND_M = 80; // unless it is on its way round to you, its next corner in sight, a bridge over the water, say, no longer than this (m)
 const CAT_WAND_LATER = ['”Mjau.”\n”Nä, {n} orkar inte leka mer just nu.”'];
 const CAT_WAND_ARMED = ['”Inte me vapnet framme, {n} blir ju rädd.”']; // Leka with a weapon drawn: the wand takes that hand
 const CAT_WAND_BUSY = ['”{n} har annat för sej just nu.”']; // Leka while it cowers, romps with Bulten or rides
@@ -179,15 +214,15 @@ const CAT_BOLT = [
 ];
 
 type Point = { x: number; z: number };
-/** A car as the cats see it; `cat` is the cat on (or hopping onto) an EPA's flak. */
+/** A car as the cats see it; `cat` is the cat on (or hopping onto) its flak. */
 export interface CatCar extends Point {
   type: string;
   v: number;
   h: number;
   cat?: Cat | null;
   trimmad?: boolean;
-  /** the car's spec, of which only this is read: a two-wheeler takes no cat, nor hides one, and nor does a toy (lab rc) */
-  T?: { twoWheel?: true; toy?: true };
+  /** the car's spec, of which only this is read: a two-wheeler takes no cat, nor hides one, and nor does a toy (lab rc); a saddled moped takes one only on its flak */
+  T?: { twoWheel?: true; saddle?: unknown; toy?: true };
   /** who drives it: a scared cat hides only in a car nobody drives */
   mode?: CarMode;
 }
@@ -211,7 +246,7 @@ export const CatState = {
   WALK: 'walk',
   FREEZE: 'freeze', // startled by you or a car: crouched still, staring at it, a moment before it bolts
   FLEE: 'flee', // running from you or a car
-  EPA: 'epa', // trotting after an EPA-traktor to ride it
+  EPA: 'epa', // trotting after a flak (an EPA-traktor's or the flakmoped's) to ride it
   HOP: 'hop', // jumping onto or off a car
   FOLLOW: 'follow', // your own cat, at your heels
   COWER: 'cower', // scared by Bulten: crouched behind you
@@ -524,8 +559,13 @@ export class CatColony {
       k.state === CatState.PLAY || k.state === CatState.HOP || (k.state === CatState.SIT && w.landing !== null);
     if (g.inCar || g.inside || !g.handsFree || this.home || !k.owned || !playing || !this.cats.includes(k))
       return this.endWand(WandEnd.CALLED_OFF);
-    if (Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M) return this.endWand(WandEnd.LOST);
+    if (
+      Math.hypot(k.x - g.player.x, k.z - g.player.z) > CAT_WAND_GONE_M &&
+      (w.seesToy || chaseM(w) > CAT_WAND_ROUND_M || w.heldUp)
+    )
+      return this.endWand(WandEnd.LOST);
     moveToy(w, g.player, dt, g.player.speed > 0); // walking or running, you drag the feather behind you
+    recordTrail(w, g.player, this.clearWayTo, this.dry); // and your cat runs your way after it, round the walls you went round
     if (k.state === CatState.PLAY && !k.pounce && w.landing) pounceDropped(w); // it gave the pounce up while it crouched
     if (k.state === CatState.SIT) {
       // the pounce has landed (the hop sat it down)
@@ -660,6 +700,7 @@ export class CatColony {
         ((c.x - k.x) * fx + (c.z - k.z) * fz) / ((d || 1) * fd) < CAT_HIDE_AWAY_COS &&
         Math.abs(c.v) < STILL_MS &&
         !c.T?.twoWheel &&
+        !c.T?.saddle &&
         !c.T?.toy &&
         (c.mode === CarMode.PARKED || c.mode === CarMode.IDLE) &&
         this.clearWay(k, c)
@@ -682,6 +723,12 @@ export class CatColony {
     }
     return true;
   }
+
+  private readonly clearWayTo = (a: Point, b: Point) => this.clearWay(a, b); // handed to the wand's trail
+  private readonly dry = (p: Point) => !this.g.inWater(p.x, p.z); // where you stand, for the trail: you wade, it doesn't
+
+  // your cat's own way round, where yours went over a fence or through the water
+  private readonly findWay = (a: Point, b: Point) => gridPath(a, b, this.clearWayTo);
 
   // whether your cat can get at the wand's feather: not under a bridge, as you wade beside it, with the cat on the deck
   private reachesToy(w: WandPlay) {
@@ -838,11 +885,11 @@ export class CatColony {
     k.pounce = null;
   }
 
-  // a still EPA with an empty flak, close enough to go for; trimmade EPAs (not in the game yet) won't take cats
-  private freeEpa(k: Cat) {
+  // a still car with an empty flak, close enough to go for; trimmade EPAs (not in the game yet) won't take cats
+  private freeFlak(k: Cat) {
     for (const c of this.g.cars)
       if (
-        c.type === 'epa' &&
+        CAT_SEATS[c.type]?.flak &&
         !c.cat &&
         !c.trimmad &&
         Math.abs(c.v) < STILL_MS &&
@@ -852,12 +899,13 @@ export class CatColony {
     return null;
   }
 
-  // where on this car the cat sits; on the roomy EPA flak, a little different each time
+  // where on this car the cat sits; on a roomy flak, a little different each time
   private seat(c: CatCar): Seat {
     const s = CAT_SEATS[c.type] || CAT_SEATS.car,
-      r = this.rnd;
-    return c.type === 'epa'
-      ? { ...s, x: (r() - 0.5) * 0.7, z: s.z + (r() - 0.5) * 0.7, ry: s.ry + (r() - 0.5) * 1.2 }
+      r = this.rnd,
+      spread = s.flak?.spread;
+    return spread
+      ? { ...s, x: s.x + (r() - 0.5) * spread.x, z: s.z + (r() - 0.5) * spread.z, ry: s.ry + (r() - 0.5) * spread.ry }
       : s;
   }
 
@@ -1003,7 +1051,8 @@ export class CatColony {
     const g = this.g,
       { player, inWater, bounds } = g,
       rnd = this.rnd;
-    const car = k.owned && g.inCar && !g.pcar?.T?.twoWheel ? g.pcar : null; // the car your own cat goes with; a bike has no seat for it (#299)
+    const p = g.inCar ? g.pcar : null,
+      car = k.owned && p && !p.T?.twoWheel && (!p.T?.saddle || CAT_SEATS[p.type]?.flak) ? p : null; // the car your own cat goes with; a bike has no seat for it (#299), a moped only a flak
     if (k.dog.s > 0) k.dog.s -= dt;
     if (k.dog.pounceS > 0) k.dog.pounceS -= dt;
     if (k.ride) {
@@ -1204,7 +1253,7 @@ export class CatColony {
       k.t = 1; // its fear ends it, not its timer
     }
     if (!k.owned && k.state === CatState.SIT && rnd() < CAT_EPA_ON * dt) {
-      const c = this.freeEpa(k);
+      const c = this.freeFlak(k);
       if (c) {
         k.state = CatState.EPA;
         k.epa = c;
@@ -1213,8 +1262,7 @@ export class CatColony {
     }
     if (k.state === CatState.EPA && k.epa) {
       const c = k.epa,
-        bx = c.x - Math.sin(c.h) * 3,
-        bz = c.z + Math.cos(c.h) * 3; // trot to just behind the tailgate
+        { x: bx, z: bz } = seatOnGround(c, CAT_SEATS[c.type].flak!.from, _seat); // trot to where it hops up from: freeFlak picks only a car with a flak
       if (Math.abs(c.v) > STILL_MS || c.cat) {
         k.state = CatState.SIT;
         k.t = 3 + rnd() * 6;
@@ -1236,8 +1284,11 @@ export class CatColony {
         k.want = Math.atan2(w.toy.x - k.x, -(w.toy.z - k.z)); // eyes on the feather
         const move = wandMove(w);
         if (move === WandMove.STALK) playSpeed = WAND_STALK_MS;
-        else if (move === WandMove.CHASE) playSpeed = chaseMs(w);
-        else if (
+        else if (move === WandMove.CHASE) {
+          const to = chaseTo(w, this.clearWayTo, this.findWay, dt); // the feather, or round a wall the way you went
+          k.want = Math.atan2(to.x - k.x, -(to.z - k.z));
+          playSpeed = chaseMs(w);
+        } else if (
           (move === WandMove.POUNCE || move === WandMove.LEAP) &&
           this.reachesToy(w) &&
           this.clearPounce(k, w.toy)

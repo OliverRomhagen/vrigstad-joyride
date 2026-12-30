@@ -17,7 +17,11 @@ import { type ClearLine, type Noises, newEye, newSightTarget, SightPose } from '
 export const MAX_STARS = 3;
 const SPAWN_MIN_M = 200,
   SPAWN_MAX_M = 480,
-  SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on any road
+  SPAWN_TRIES = 60; // a police car starts on a road this far from you (m); after this many misses, on the nearest road point tried past the ring, else the farthest inside it (ringMiss)
+// past any distance in the 2.6 km world (m), so a point beyond the spawn ring always beats one inside it, which is closer to you
+const INSIDE_RING_MISS_M = 1e5;
+/** How badly a road point `d` m from you misses the spawn ring, smaller being better: one beyond it by how far past it is, so its car arrives sooner than one from across the map, and one inside it only after every point beyond, the farthest from you first. */
+const ringMiss = (d: number) => (d >= SPAWN_MAX_M ? d - SPAWN_MAX_M : INSIDE_RING_MISS_M + SPAWN_MIN_M - d);
 
 // stay EVADE_DIST_M from every police car for EVADE_S to lose them (sim/evade.ts); the stars show it after EVADE_SHOW_S
 export { EVADE_DIST_M, EVADE_S };
@@ -29,7 +33,8 @@ const BUST_DIST_M = 7.5,
 const FULL_ANGLE = 1.1,
   TURN_THROTTLE = 0.45,
   STEER_GAIN = 2.2; // rad; throttle while turning towards you; steer per rad off course
-const STOP_M = 9,
+const STOP_M = 9, // next to you: brakes inside this (m); a slow car facing you creeps on to PULL_UP_M
+  PULL_UP_M = 7, // under BUST_DIST_M, so a car that arrives slowly doesn't stop just out of reach
   STUCK_MS = 0.8,
   STUCK_S = 1.1,
   REVERSE_S = 1.3,
@@ -111,6 +116,7 @@ export interface WantedDeps {
   roads: Pick<RoadNetwork, 'lines' | 'driveable'>;
   rnd(): number; // the seeded stream: police rolls are part of gameplay
   pick<T>(a: readonly T[]): T; // a random element, from the same stream
+  isClear(x: number, z: number): boolean; // no car stands where a new one at (x, z) would (Fleet.isClear)
   spawnCar(x: number, z: number, h: number): PoliceCar; // adds a police car to the world
   removeCar(c: PoliceCar): void;
   drive(c: PoliceCar, throttle: number, steer: number, brake: boolean, dt: number): void; // the shared driving model
@@ -428,14 +434,20 @@ export class Wanted {
   private spawn(T: Point) {
     const { lines: R, driveable } = this.g.roads,
       g = this.g;
-    let spot: [number, number] | null = null;
-    for (let t = 0; t < SPAWN_TRIES && !spot; t++) {
+    let spot: [number, number] | null = null,
+      miss = Infinity; // how badly `spot` misses the ring (ringMiss), while no point has been in it
+    for (let t = 0; t < SPAWN_TRIES; t++) {
       const r = R[g.pick(driveable)],
         p = g.pick(r.p),
-        d = Math.hypot(p[0] - T.x, p[1] - T.z);
-      if (d > SPAWN_MIN_M && d < SPAWN_MAX_M) spot = p;
+        d = Math.hypot(p[0] - T.x, p[1] - T.z),
+        inRing = d > SPAWN_MIN_M && d < SPAWN_MAX_M,
+        m = inRing ? 0 : ringMiss(d);
+      if ((!inRing && m >= miss) || !g.isClear(p[0], p[1])) continue;
+      spot = p;
+      miss = m;
+      if (inRing) break;
     }
-    if (!spot) spot = g.pick(R[g.pick(driveable)].p);
+    if (!spot) return; // a car on every point tried: the next update tries again
     this.police.push(this.g.spawnCar(spot[0], spot[1], Math.atan2(T.x - spot[0], -(T.z - spot[1]))));
   }
 
@@ -478,19 +490,20 @@ export class Wanted {
     const steerAt = c.rev <= 0 ? (this.routeTarget(c, dt, aim, seen, ad) ?? aim) : aim,
       dx = steerAt.x - c.x,
       dz = steerAt.z - c.z;
-    // the stuck test is counted only away from you: on foot out of bust range, in a car outside the stop distance
+    // the stuck test is counted only out of bust range
     const { thr, steer, reversing } = this.steering(
       c,
       dt,
       wrap(Math.atan2(dx, -dz) - c.h),
-      fooled ? ad > BUST_DIST_M : d > (onFoot ? BUST_DIST_M : STOP_M),
+      (fooled ? ad : d) > BUST_DIST_M,
     );
     let throttle = thr,
       brake = false;
     if (!reversing) {
       // for you, and, fooled (aiming where it believes you are, or at a decoy), for that spot as for someone standing
       // still on foot
-      const stop = this.stopping(c, d, tv, onFoot) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
+      const stop =
+        this.stopping(c, d, tv, onFoot, !fooled && thr === 1) ?? (fooled ? this.stopping(c, ad, 0, true) : null);
       if (stop !== null) {
         brake = stop;
         throttle = 0;
@@ -575,7 +588,7 @@ export class Wanted {
   }
 
   /** Whether a police car `d` m from someone moving at `tv` must brake (true) or coast (false) to meet them safely; null to drive on. */
-  private stopping(c: PoliceCar, d: number, tv: number, onFoot: boolean): boolean | null {
+  private stopping(c: PoliceCar, d: number, tv: number, onFoot: boolean, facing = false): boolean | null {
     if (onFoot) {
       // it closes in at full speed, and brakes just early enough to be under the run-over limit when it touches you;
       // only your speed is known, not your heading, so it allows for you running straight at it while it brakes
@@ -583,7 +596,9 @@ export class Wanted {
         stopping = (c.v * c.v - safe * safe) / (2 * DRIVING.BRAKE_MS2) + (tv * (c.v - safe)) / DRIVING.BRAKE_MS2;
       return c.v > safe && d - FOOT_REACH_M < stopping + FOOT_BRAKE_SLACK_M ? true : null;
     }
-    // next to you: stop
-    return d < STOP_M ? c.v > Math.max(1, tv) : null;
+    // next to you: stop. A slow car facing you creeps on until it's near enough to catch you
+    if (d >= STOP_M) return null;
+    if (c.v > Math.max(1, tv)) return true;
+    return facing && d >= PULL_UP_M ? null : false;
   }
 }

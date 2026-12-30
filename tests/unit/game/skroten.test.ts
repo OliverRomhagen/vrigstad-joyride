@@ -131,6 +131,13 @@ describe('Skroten', () => {
     expect(polis.calls[0]).toContain('En polisbil?');
   });
 
+  it('never buys the car the donut challenge lent you', () => {
+    const loan = skroten({ car: { lent: true } });
+    loan.s.open();
+    expect(loan.menu()).toBeNull();
+    expect(loan.calls[0]).toContain('raggarns');
+  });
+
   it('makes the offer again at the sale: stars that came while the menu was open stop it', () => {
     const t = skroten();
     t.s.open();
