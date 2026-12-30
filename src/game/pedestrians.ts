@@ -152,6 +152,7 @@ export interface Npc extends Point {
   // what you have asked them (#718): made the first time you talk to them and reused after
   talk?: Talk;
   remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
+  hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
 }
 
 /** How much someone has been asked to talk, lately. */
