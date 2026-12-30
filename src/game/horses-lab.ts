@@ -38,7 +38,7 @@ const PET_HORSE = 'pet-horse',
   RIDE_HORSE = 'ride-horse',
   EXIT = 'exit'; // Actions' own, which gets you off what you ride
 
-// what a pet sounds like and what you say to the horse, {name} the name it has in the stable (from the writer agent, as Bulten's PET_LINES)
+// what a pet sounds like and what you say to the horse, {name} its name (from the writer agent, as Bulten's PET_LINES)
 const PET_LINES = [
   '”*frustar*”\n”Lugn, {name}. Ja har inga äpplen mä mä.”',
   '”Hnnhhh-hhh!”\n”Ja, du ä en fin en, du, {name}.”',
@@ -184,6 +184,6 @@ export class HorsesLab {
   private pet(k: Horse) {
     this.herd.pet(k);
     const line = PET_LINES[Math.floor(this.rnd() * PET_LINES.length)]!;
-    this.g.toast(line.replaceAll('{name}', k.barnName), PET_TOAST_S);
+    this.g.toast(line.replaceAll('{name}', k.name), PET_TOAST_S);
   }
 }
