@@ -162,6 +162,8 @@ export function stowForCar(items: Items, inv: Inventory): string | null {
 export const INVENTORY_REFUSAL = {
   /** you drive, and the item doesn't stay in your hands in a car: they are on the wheel */
   IN_CAR: 'in-car',
+  /** you ride a horse (lab horses): both hands are on the reins */
+  RIDING: 'riding',
   /** `stow` with empty hands */
   NOTHING_HELD: 'nothing-held',
   /** `give` when no more of the item fit */
@@ -205,7 +207,7 @@ export function registerInventoryCommands(
       access: 'player',
       args: [item()],
       run: ({ item: id }) => {
-        if (who.ride && !who.inCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you ride.');
+        if (who.ride && !who.inCar) return refuse(INVENTORY_REFUSAL.RIDING, 'Not while you ride.');
         if (who.ride && !items.get(id)?.keptInCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
         const why = hold(items, who.inventory, id);
         if (why) return refuse(why, HOLD_REASON[why](nameOf(id)));

@@ -24,9 +24,9 @@ import type { Person } from './models';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
 
-// a horse's gaits: a four-beat walk, about one stride a second at its amble (1.1 m/s), a two-beat trot with its diagonal
-// legs together and a bounding gallop, which it breaks into only under a rider (sim/horse-ride.ts): about two strides a
-// second at its 12 m/s, as a real gallop
+// a horse's gaits: a four-beat walk, a stride and a half a second under a rider (3 m/s), a two-beat trot with its diagonal
+// legs together and a bounding gallop, which it breaks into only under a rider (sim/horse-ride.ts): over two strides a
+// second at its 16 m/s, as a real gallop
 const WALK: Gait = { strideM: 2, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
   TROT: Gait = { strideM: 3.2, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
   GALLOP: Gait = { strideM: 7, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 };

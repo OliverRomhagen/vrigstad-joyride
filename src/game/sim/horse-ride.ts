@@ -40,7 +40,8 @@ export const PACE_TROT = 0.5,
   PACE_GALLOP = 0.9;
 const PACE_GIVE = 0.05; // a thumb resting on a line between two gaits keeps the one it has
 const BALK_MS = 6, // into a wall faster than this, head on, it stops dead (m/s)
-  SLIDE_KEEP = 0.6; // otherwise it keeps its speed along what it met: all of it at a glance, this share nearer square
+  GLANCE = 0.5, // met squarer than this (about 30° off along it), it stops rather than turning along what it met
+  SLIDE_KEEP = 0.6; // at a glance it keeps its speed along what it met: all of it along, this share nearer square
 /** Its size, as walls and the other horses see it: a circle round its middle (m). It is 2.2 m long. */
 export const HORSE_R_M = 0.9;
 /** At or below this you step off; faster, getting off is a jump, and you land knocked flat (m/s): above its walk. */
@@ -113,7 +114,7 @@ export function rideHorse(k: Rideable, rein: Rein, i: RideIntent, dt: number, wo
   if (k.x !== tx || k.z !== tz) hitWall(k, tx, tz);
 }
 
-// pushed back from (tx, tz) by a wall, the world's edge or another horse: head on and fast it stops dead; otherwise it
+// pushed back from (tx, tz) by a wall, the world's edge or another horse: met squarely, or fast, it stops; at a glance it
 // loses the speed it had into what it met, once, and turns along it, so the next step slides on rather than meeting it again
 function hitWall(k: Rideable, tx: number, tz: number) {
   const nx = k.x - tx,
@@ -125,7 +126,7 @@ function hitWall(k: Rideable, tx: number, tz: number) {
     az = -Math.cos(k.h) * way,
     into = -(ax * nx + az * nz) / n; // how square it met it: 1 head on, 0 along it
   if (into <= 0) return; // moving away from what pushed it
-  if (Math.abs(k.v) * into > BALK_MS) {
+  if (into >= GLANCE || Math.abs(k.v) * into > BALK_MS) {
     k.v = 0;
     return;
   }

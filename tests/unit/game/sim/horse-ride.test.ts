@@ -122,6 +122,29 @@ describe('riding a horse', () => {
     expect(k.v).toBe(0);
   });
 
+  it('stops at a wall met a few degrees off square, at a walk as at a gallop, and doesn’t swing along it', () => {
+    for (const pace of [WALK_PACE, FULL])
+      for (const off of [-0.05, 0.03]) {
+        const k = horse();
+        k.x = -60;
+        k.h = Math.PI / 2 + off;
+        ride(k, ask(1, pace), 25, WALL);
+        expect(k.v).toBeLessThan(0.1);
+        expect(Math.abs(k.h - (Math.PI / 2 + off))).toBeLessThan(1e-9);
+      }
+  });
+
+  it('backing into a wall at a slant, turns its tail along it', () => {
+    const k = horse(),
+      rein = ride(k, ask(-1), 1); // backing south
+    expect(k.v).toBeLessThan(0);
+    k.x = 5 - HORSE_R_M - 0.001;
+    k.h = Math.PI + 0.3; // facing a little west of south, so it backs north and a little east, into the wall
+    ride(k, ask(-1), DT, WALL, rein);
+    expect(Math.abs(k.h)).toBeCloseTo(Math.PI); // its back along the wall, northwards
+    expect(k.v).toBeLessThan(0);
+  });
+
   it('meeting a wall at a slant at a gallop, turns along it and gallops on, a little slower', () => {
     const k = horse(),
       rein = ride(k, ask(1, FULL), 8); // galloping north

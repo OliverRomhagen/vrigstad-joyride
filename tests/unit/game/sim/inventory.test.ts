@@ -269,6 +269,16 @@ describe('the hold, stow and give commands', () => {
     expect(c.inv.held).toBeNull();
   });
 
+  it('hold refuses anything on a horse, even what stays in your hands in a car: both hands are on the reins', () => {
+    const c = rig();
+    c.items.register({ id: 'pistol', name: 'Pistol', kind: ItemKind.TOOL, holdable: true, keptInCar: true });
+    c.run('give pistol');
+    Object.defineProperty(c.who, 'inCar', { get: () => false }); // what they ride is a horse
+    c.who.ride = ridden();
+    expect(c.run('hold pistol')).toMatchObject({ ok: false, code: 'riding' });
+    expect(c.inv.held).toBeNull();
+  });
+
   it('hold takes out what stays in your hands in a car while you drive', () => {
     const c = rig();
     c.items.register({ id: 'pistol', name: 'Pistol', kind: ItemKind.TOOL, holdable: true, keptInCar: true });

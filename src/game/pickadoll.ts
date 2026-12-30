@@ -1352,6 +1352,8 @@ export class Pickadoll {
           ),
         ],
         run: ({ slot, ammo }) => {
+          const asked = slot === SLOT_LAST ? this.history.last : this.slots[Number(slot) - 1];
+          if (asked && asked.weapon !== null && this.onHorse) return refuse(REFUSED.RIDING, 'Not while you ride.');
           if (ammo !== undefined) {
             const i = Number(slot) - 1,
               ammos = slot === SLOT_LAST ? null : slotAmmos(this.slots[i]);
