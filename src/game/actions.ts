@@ -118,7 +118,7 @@ export const ACTION_REFUSAL = {
   NO_SHORE: 'no-shore',
 } as const;
 
-const _shore = { x: 0, z: 0 }; // where exitCar finds you could step ashore: asked, not used
+const _shore = { x: 0, z: 0 }; // where canStepOff finds you could step ashore: asked, not used
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
 // press then, but a typed line, a script or a test gets to a rule without E
@@ -162,6 +162,7 @@ export class Actions {
                   ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
                   : undefined)),
       nearestCar: () => this.nearestCar(),
+      canStepOff: c => this.canStepOff(c),
     });
     this.interactions.add(...offers.interactions);
     this.offerCommands = offers.commands;
@@ -201,6 +202,9 @@ export class Actions {
     // beside them. Only then: anywhere else the nearest car wins, or you couldn't walk up to a car beside your own and take it
     return c?.saleKr ? (carInReach(player, cars, enterable) ?? c) : c;
   };
+  // a vehicle that floats is only got off with dry ground in a stride
+  private canStepOff = (c: Car) =>
+    c.T.locomotion !== Locomotion.WATER || ashoreSpot(c, this.g.collide, this.g.inWater, _shore);
   // park the car where it stands and put you on foot; the caller places you
   leaveCar = () => {
     const { game, placeCar, showPlayer } = this.g;
@@ -344,10 +348,7 @@ export class Actions {
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
     if (!game.inCar) return refuse(ACTION_REFUSAL.NOT_DRIVING, 'You are not in a car.');
     if (tooFastToGetOut(game.pcar!)) return refuse(ACTION_REFUSAL.TOO_FAST, 'Slow down before you get out.');
-    const c = game.pcar!,
-      { collide, inWater } = this.g;
-    if (c.T.locomotion === Locomotion.WATER && !ashoreSpot(c, collide, inWater, _shore))
-      return refuse(ACTION_REFUSAL.NO_SHORE, 'Steer in to the shore to get off.');
+    if (!this.canStepOff(game.pcar!)) return refuse(ACTION_REFUSAL.NO_SHORE, 'Steer in to the shore to get off.');
     const name = carName(game.pcar!);
     this.getOut();
     return 'You got out of the ' + name + '.';

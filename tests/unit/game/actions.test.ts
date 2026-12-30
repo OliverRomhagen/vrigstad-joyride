@@ -546,6 +546,7 @@ describe('getting off a jetski (#2786)', () => {
   it('is refused out on the lake, with no dry ground in a stride, and you stay aboard', () => {
     const c = jetski(10 + ASHORE_REACH_M + 2),
       t = riding(c);
+    expect(t.a.interactions.top).toMatchObject({ label: '', noKey: true, run: 'exit' });
     expect(t.commands.execute('exit')).toMatchObject({ ok: false, code: ACTION_REFUSAL.NO_SHORE });
     expect(t.game.inCar).toBe(true);
   });
@@ -553,6 +554,7 @@ describe('getting off a jetski (#2786)', () => {
   it('puts you on the shore beside it, facing its way, when it lies in a stride of it', () => {
     const c = jetski(12),
       t = riding(c);
+    expect(t.a.interactions.top).toMatchObject({ label: 'Get out', run: 'exit' });
     expect(t.commands.execute('exit')).toMatchObject({ ok: true });
     expect(t.game.inCar).toBe(false);
     expect(lakeEast(t.player.x)).toBe(false);
