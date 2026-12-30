@@ -2,7 +2,7 @@
 // hears it. Taking a parked car, knocking someone down and a shot raise a deed; the pedestrians near it and the police
 // sense it right then (sim/witnesses.ts), and a pedestrian who saw it shouts, then calls the police, unless you reach
 // them first or their nerve fails. A police car that sees it calls at once. A call tells the police where the deed was,
-// not where you are now. What the crowd does in each mode is pedestrians.ts's; the ring over a caller is
+// not where you are now, with lab heist; without it, police sight is off and a call sends them after you (#1727). What the crowd does in each mode is pedestrians.ts's; the ring over a caller is
 // witness-hud.ts's. No three.js or DOM here.
 import { makeRnd } from '#world/random';
 import { choice, command } from './command-args';

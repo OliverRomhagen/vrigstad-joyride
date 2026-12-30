@@ -1875,7 +1875,7 @@ if (lab.on('heist')) labLoad(Promise.all([import('./heist-lab'), import('./heist
 }).catch(err => console.warn('Lab: heist failed', err));
 
 // witnesses (#34; docs/plans/senses.md, "Witnesses"): a stolen car, a knock-down or a shot costs a star only when
-// someone sees or hears it: they shout, then call, and the police are told where it happened (src/game/witness-lab.ts,
+// someone sees or hears it: they shout, then call, and the police are told where it happened, with lab heist (#1727; src/game/witness-lab.ts,
 // the rules in sim/witnesses.ts, the ring over a caller in witness-hud.ts)
 {
   let viewer: Npc | null = null;   // whose eyes the next line looks from: it passes through their own body
