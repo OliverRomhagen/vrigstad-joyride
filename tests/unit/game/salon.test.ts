@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { fmtKr, HAIRCUT_KR } from '#game/economy';
 import type { LookSession } from '#game/look-builder';
-import { BARBER_CHAIR_COMMAND, HAIRCUT_PARTS, HaircutBill, haircutBill, payForHaircut, Salon } from '#game/salon';
+import {
+  BARBER_CHAIR_COMMAND,
+  HAIRCUT_PARTS,
+  HaircutBill,
+  haircutBill,
+  NOT_YOURSELF_LINE,
+  payForHaircut,
+  Salon,
+} from '#game/salon';
 import { AppearancePart, Hair } from '#game/sim/appearance';
 import type { Room } from '#world/rooms';
 import { BARBER_CHAIR, CHAIR_SIDE, SALON_FACING_BACK, SEAT_FLOOR_M, salonPoint } from '#world/salon';
@@ -41,15 +49,17 @@ describe('the haircut', () => {
 
 describe('the barber chair', () => {
   const room = { floorY: 7 } as Room;
-  function setUp(builderRefusal: string | null = null) {
+  function setUp(builderRefusal: string | null = null, { asYourself = true, builderOpen = false } = {}) {
     const chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v),
       player = { x: chair.x + 0.8, z: chair.z, h: 0 },
-      seen = { sat: [] as boolean[], sessions: [] as LookSession[], closed: 0, toasts: [] as string[] },
+      seen = { sat: [] as boolean[], sessions: [] as LookSession[], closed: 0 },
       salon = new Salon({
         room,
         game: { inCar: false },
         player,
         wallet: { kr: 0 },
+        asYourself,
+        builder: { isOpen: builderOpen },
         standAt: (x, z, h) => Object.assign(player, { x, z, h }),
         sit: on => seen.sat.push(on),
         openBuilder: s => {
@@ -57,7 +67,6 @@ describe('the barber chair', () => {
           return builderRefusal;
         },
         closeBuilder: () => seen.closed++,
-        toast: line => seen.toasts.push(line),
       });
     const commands = new Commands();
     salon.registerCommands(commands);
@@ -81,25 +90,58 @@ describe('the barber chair', () => {
     const { salon, player, seen, sit } = setUp(),
       side = salonPoint(CHAIR_SIDE.u, CHAIR_SIDE.v);
     sit();
-    seen.sessions[0]!.closed();
+    seen.sessions[0]!.closed(false);
     expect(salon.seated).toBe(false);
     expect(seen.sat).toEqual([true, false]);
     expect(player).toMatchObject({ x: side.x, z: side.z });
     expect(salon.floorAt(player.x, player.z)).toBeNull();
   });
 
-  it('refuses the price on the screen and in a toast when you have no money', () => {
+  it('gives the builder a short button, with the price on its own bill', () => {
+    const { seen, sit } = setUp();
+    sit();
+    const s = seen.sessions[0]!;
+    expect(s.label(SHORT as never, BALD as never)).toBe('Cut');
+    expect(s.bill?.(SHORT as never, BALD as never)).toEqual({ what: 'Haircut', kr: HAIRCUT_KR, over: true });
+    expect(s.tabs).toBeUndefined(); // Your look alone
+  });
+
+  it('says why it cannot cut when you have no money', () => {
     const { seen, sit } = setUp();
     sit();
     expect(seen.sessions[0]!.pay(SHORT as never, BALD as never)).toMatch(/can't afford/);
-    expect(seen.toasts).toHaveLength(1);
   });
 
-  it('gets you up again when the builder cannot open', () => {
-    const { salon, seen, sit } = setUp('Put the wand away first.');
+  it('leaves you where you stand when the builder cannot open', () => {
+    const { salon, seen, sit, player } = setUp('Put the wand away first.'),
+      was = { ...player };
     expect(sit()).toMatchObject({ ok: false, text: 'Put the wand away first.' });
     expect(salon.seated).toBe(false);
-    expect(seen.sat).toEqual([true, false]);
+    expect(seen.sat).toEqual([]);
+    expect(player).toEqual(was);
+  });
+
+  it('seats nobody while the builder is open for something else', () => {
+    const { salon, seen, sit } = setUp(null, { builderOpen: true });
+    expect(sit()).toMatchObject({ ok: false });
+    expect(salon.seated).toBe(false);
+    expect(seen.sessions).toEqual([]);
+  });
+
+  it("cuts only your own hair, not another character's", () => {
+    const { salon, seen, sit, player } = setUp(null, { asYourself: false }),
+      was = { ...player };
+    expect(sit()).toMatchObject({ ok: false, text: NOT_YOURSELF_LINE });
+    expect(salon.seated).toBe(false);
+    expect(seen.sessions).toEqual([]);
+    expect(player).toEqual(was);
+  });
+
+  it('stands only you on the seat, and nobody before you sit', () => {
+    const { salon, sit, chair } = setUp();
+    expect(salon.floorAt(chair.x, chair.z)).toBeNull();
+    sit();
+    expect(salon.floorAt(chair.x + 2, chair.z)).toBeNull(); // past the seat, the room's own floor
   });
 
   it('closes the builder when something moves you off the seat', () => {

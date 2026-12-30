@@ -5,7 +5,7 @@
 import type { Room } from '#world/rooms';
 import { BARBER_CHAIR, CHAIR_SIDE, SALON_FACING_BACK, salonPoint, seatFloorAt } from '#world/salon';
 import { command } from './command-args';
-import { type Commands, refuse } from './commands';
+import { type Commands, type Outcome, refuse } from './commands';
 import { fmtKr, HAIRCUT_KR, pay, type Wallet } from './economy';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
 import type { LookSession } from './look-builder';
@@ -44,8 +44,17 @@ export const HAIRCUT_PARTS: readonly AppearancePart[] = [AppearancePart.HAIR];
 
 /** The command E runs at the chair. */
 export const BARBER_CHAIR_COMMAND = 'barber-chair';
-/** Why the chair didn't seat you, beside not being in reach: the builder can't open now (the cat's wand out, say). */
-const SalonRefusal = { BUILDER: 'builder-refused' } as const;
+/** Why the chair didn't seat you, beside not being in reach. */
+const SalonRefusal = {
+  /** the builder can't open now (the cat's wand out, say) */
+  BUILDER: 'builder-refused',
+  /** the builder is open already, for something else */
+  BUILDER_OPEN: 'builder-open',
+  /** you play as another character, whose hair is their own */
+  NOT_YOURSELF: 'not-yourself',
+} as const;
+/** what the chair says while you play as someone else */
+export const NOT_YOURSELF_LINE = 'You can only get a haircut as yourself.';
 
 /** how far from the chair's middle E reaches it (m) */
 const CHAIR_REACH_M = 1.3;
@@ -56,6 +65,10 @@ export interface SalonDeps {
   game: { readonly inCar: boolean };
   player: { readonly x: number; readonly z: number };
   wallet: Wallet;
+  /** whether you play as yourself: another character's body (Conny's, Kaparen's, lillebror's) keeps its own hair */
+  readonly asYourself: boolean;
+  /** the character builder, open or not */
+  builder: { readonly isOpen: boolean };
   /** stands you at (x, z), facing h (a heading), on foot and still */
   standAt(x: number, z: number, h: number): void;
   /** sits you down where you stand, as the sit emote does, or stands you up */
@@ -64,7 +77,6 @@ export interface SalonDeps {
   openBuilder(session: LookSession): string | null;
   /** closes the builder, when something else got you up (a respawn) */
   closeBuilder(): void;
-  toast(line: string): void;
 }
 
 /** The barber chair: E sits you down, the builder on your hair opens, and getting up stands you beside it. */
@@ -80,14 +92,12 @@ export class Salon {
     this.g = g;
     this.chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v);
     this.side = salonPoint(CHAIR_SIDE.u, CHAIR_SIDE.v);
+    // the builder says a refusal to pay beside its button, so it is no toast as well
     this.session = {
       parts: HAIRCUT_PARTS,
-      label: `Cut · ${fmtKr(HAIRCUT_KR)}`,
-      pay: (from, to) => {
-        const why = payForHaircut(g.wallet, from, to);
-        if (why) g.toast(why);
-        return why;
-      },
+      label: () => 'Cut',
+      bill: () => ({ what: 'Haircut', kr: HAIRCUT_KR, over: g.wallet.kr < HAIRCUT_KR }),
+      pay: (from, to) => payForHaircut(g.wallet, from, to),
       closed: () => this.getUp(),
     };
   }
@@ -115,14 +125,17 @@ export class Salon {
     return this.seated ? seatFloorAt(this.g.room, x, z) : null;
   }
 
-  /** Sits you down facing the mirror and opens the builder on your hair; why the builder can't open, or null when you sat down. */
-  private sitDown(): string | null {
+  /** Opens the builder on your hair and sits you down facing the mirror; why you weren't seated, or null when you were.
+   * Refused, you stay where you stand. */
+  private sitDown(): Outcome | null {
+    if (!this.g.asYourself) return refuse(SalonRefusal.NOT_YOURSELF, NOT_YOURSELF_LINE);
+    if (this.g.builder.isOpen) return refuse(SalonRefusal.BUILDER_OPEN, 'Close the character builder first.');
+    const why = this.g.openBuilder(this.session);
+    if (why) return refuse(SalonRefusal.BUILDER, why);
     this.seated = true;
     this.g.standAt(this.chair.x, this.chair.z, SALON_FACING_BACK);
     this.g.sit(true);
-    const why = this.g.openBuilder(this.session);
-    if (why) this.getUp();
-    return why;
+    return null;
   }
 
   /** Stands you up beside the chair, facing into the shop; nothing when you don't sit. */
@@ -153,8 +166,7 @@ export class Salon {
         run: () => {
           if (this.near() === null)
             return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'The barber chair is in the salon on Torget.');
-          const why = this.sitDown();
-          return why ? refuse(SalonRefusal.BUILDER, why) : 'You sit down in the barber chair.';
+          return this.sitDown() ?? 'You sit down in the barber chair.';
         },
       }),
     );
