@@ -6,7 +6,7 @@
 // through the console's `play-as`.
 // Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
 import type { Commands } from './commands';
-import { BuilderTab, LOOK_PARTS, type LookBuilder } from './look-builder';
+import { BuilderTab, type LookBuilder, type LookSession } from './look-builder';
 import { esc } from './menu';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import { type Appearance, AppearancePart, Hat, Top } from './sim/appearance';
@@ -105,22 +105,23 @@ export class LookBuilderHud {
     });
   }
 
-  /** Opens the builder, on a tab when given one; why it can't open now, or null when it did. */
-  tryOpen(tab?: BuilderTab): string | null {
+  /** Opens the builder, on a tab when given one, or for a session's parts only (the barber chair's); why it can't open
+   * now, or null when it did. */
+  tryOpen(tab?: BuilderTab, session: LookSession | null = null): string | null {
     const why = this.g.refusal();
     if (why) return why;
     if (tab) this.g.builder.setTab(tab);
-    this.open();
+    this.open(session);
     this.sync(); // open() does nothing when it's open already: the tab still shows
     return null;
   }
 
-  open() {
+  open(session: LookSession | null = null) {
     const { builder, panels, root, body } = this.g;
     if (builder.isOpen) return;
     const before = root.ownerDocument.activeElement;
     this.returnFocus = before instanceof HTMLElement && !root.contains(before) ? before : null;
-    builder.open();
+    builder.open(session);
     panels.open(PanelId.LOOK);
     root.hidden = false;
     body.classList.add('in-look');
@@ -267,7 +268,16 @@ export class LookBuilderHud {
     const { builder } = this.g;
     if (!builder.canConfirm) return;
     const keptPick = builder.saveKeepsPick ? builder.keptPickLine : null,
-      who = builder.confirm();
+      who = builder.confirm(),
+      refused = builder.refusal;
+    if (refused) {
+      // nothing kept (the haircut you can't pay for): the builder stays open and says why, beside the button
+      this.sync();
+      this.live.textContent = refused;
+      this.said = '';
+      if (!this.focusedAct()) this.focusLitRow();
+      return;
+    }
     if (keptPick) {
       // the pick stays for Characters' button: the builder stays open, and says where to play them from. Not kept in
       // `said`, so the next say() leaves it be until the tab or character changes
@@ -353,10 +363,12 @@ ${characters ? this.charactersView() : this.lookView()}
   /** The parts down one side, the options of the one you're changing on the other, with the buttons under them. */
   private lookView(): string {
     const { builder } = this.g;
-    const parts = LOOK_PARTS.map(
-      p =>
-        `<button type="button" class="g-row" data-act="${ACTS.PART}:${p}" aria-pressed="${p === builder.part}"><span class="g-name">${PART_LABELS[p]}</span><span class="g-sub">${optionLabel(builder.look[p])}</span><span class="g-dot" aria-hidden="true">${builder.lookChanged(p) ? '●' : ''}</span></button>`,
-    ).join('');
+    const parts = builder.parts
+      .map(
+        p =>
+          `<button type="button" class="g-row" data-act="${ACTS.PART}:${p}" aria-pressed="${p === builder.part}"><span class="g-name">${PART_LABELS[p]}</span><span class="g-sub">${optionLabel(builder.look[p])}</span><span class="g-dot" aria-hidden="true">${builder.lookChanged(p) ? '●' : ''}</span></button>`,
+      )
+      .join('');
     const options = builder
       .options()
       .map(
@@ -393,7 +405,7 @@ ${characters ? this.charactersView() : this.lookView()}
     const { builder } = this.g,
       who = builder.confirmPlays,
       // playing someone else, the look waits for you: their bodies keep their own colours
-      lookNote = builder.lookNote;
+      lookNote = builder.refusal ?? builder.lookNote;
     // playing someone else costs the run: say so beside the button that does it
     const reload = who ? `<p class="g-reload" id="${RELOAD_ID}">${RELOAD_LINE}</p>` : '',
       note = lookNote ? `<p class="g-note" id="${NOTE_ID}">${esc(lookNote)}</p>` : '',

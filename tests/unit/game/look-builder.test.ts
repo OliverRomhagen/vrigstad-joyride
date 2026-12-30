@@ -186,3 +186,62 @@ describe('LookBuilder', () => {
     expect(b.confirm()).toBeNull();
   });
 });
+
+describe('LookBuilder sessions', () => {
+  const session = (pay: (from: Appearance, to: Appearance) => string | null = () => null) => {
+    const s = { parts: [AppearancePart.HAIR], label: 'Cut', pay, closed: () => s.closedTimes++, closedTimes: 0 };
+    return s;
+  };
+
+  it('shows only the session parts, on Your look alone, with its own button', () => {
+    const { b } = builder();
+    b.open(session());
+    expect(b.parts).toEqual([AppearancePart.HAIR]);
+    expect(b.part).toBe(AppearancePart.HAIR);
+    expect(b.tabs).toEqual([BuilderTab.LOOK]);
+    expect(b.confirmLabel).toBe('Cut');
+    b.stepPart(1);
+    expect(b.part).toBe(AppearancePart.HAIR);
+    b.setPart(AppearancePart.HAT);
+    expect(b.part).toBe(AppearancePart.HAIR);
+  });
+
+  it('gives every part back once the session closes, and tells it', () => {
+    const { b } = builder(),
+      s = session();
+    b.open(s);
+    b.close();
+    expect(s.closedTimes).toBe(1);
+    expect(b.parts).toBe(LOOK_PARTS);
+    expect(b.confirmLabel).toBe('Save look');
+  });
+
+  it('keeps the look only once the session is paid', () => {
+    const { b, saved } = builder();
+    let why: string | null = 'no money';
+    b.open(session(() => why));
+    b.pick(b.options().indexOf(Hair.BALD));
+    b.confirm();
+    expect(saved).toEqual([]);
+    expect(b.refusal).toBe('no money');
+    expect(b.lookChanged()).toBe(true);
+    why = null;
+    b.confirm();
+    expect(saved).toEqual([b.look]);
+    expect(b.refusal).toBeNull();
+  });
+
+  it('asks the session nothing when the look is the same', () => {
+    const { b, saved } = builder();
+    let asked = 0;
+    b.open(
+      session(() => {
+        asked++;
+        return null;
+      }),
+    );
+    b.confirm();
+    expect(asked).toBe(0);
+    expect(saved).toEqual([]);
+  });
+});
