@@ -13,10 +13,10 @@ import { minimapSetting, type Settings } from '#game/settings.svelte';
 export const LAYERS_KEY = { CODE: 'KeyO', LABEL: 'O' } as const;
 /** The other key that closes it, as its code. */
 const CLOSE_CODE = 'Escape';
-/** The keys a focused switch and Tab use, which the game doesn't get while focus is in the list. */
-const LIST_KEYS: ReadonlySet<string> = new Set(['Tab', 'Space']);
 /** The brake: held into the list, its repeats would arm the switch under focus. */
 const SPACE_CODE = 'Space';
+/** The keys a focused switch and Tab use, which the game doesn't get while focus is in the list. */
+const LIST_KEYS: ReadonlySet<string> = new Set(['Tab', SPACE_CODE]);
 
 /** Where focus goes when the list closes. */
 export const FocusTo = {
