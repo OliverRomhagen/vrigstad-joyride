@@ -3052,9 +3052,6 @@ export class Pickadoll {
     this.world.lying = k ? lying : undefined;
   }
 
-  // a shot or a blast that meets n lying on the ground (#2909): the body jolted along (dx, dz), by its push (N·s), from
-  // an ammo that knocks or throws someone standing. `by`: your gun's shot or blast, a crime already (shotPerson), or
-  // nobody's (a toy's, another player's, a bot's)
   // a fighter lying down, with health left, takes a hit that knocks or throws as health, as one standing does; the blow
   // that takes the last of it leaves them utslagen where they lie, and drops what a knock-out drops when it was yours
   private hurtLying(n: Npc, ammo: Ammo, hpLoss: number, byYou: boolean) {
@@ -3062,6 +3059,9 @@ export class Pickadoll {
     if (damageFighter(n.fighter, hpLoss)) this.g.ragdolls.knockedOutLying(n, byYou);
   }
 
+  // a shot or a blast that meets n lying on the ground (#2909): the body jolted along (dx, dz), by its push (N·s), from
+  // an ammo that knocks or throws someone standing. `by`: your gun's shot or blast, a crime already (shotPerson), or
+  // nobody's (a toy's, another player's, a bot's)
   private joltLying(n: Npc, ammo: Ammo, dx: number, dz: number, pushNs: number, by: JoltBy) {
     if (effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW))
       this.g.ragdolls.nudge(n, dx, dz, downJoltMsOf(pushNs), by);
