@@ -889,7 +889,7 @@ const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get
     if (seers) { if (!seers.deed(DeedKind.KNOCK_DOWN) && !hud.toasting) toast(NOBODY_NOTICED); return false; }   // said once, not again for each person a car goes through
     wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
     return true;
-  }, downedByYou: n => drops.downedByYou(n),   // what someone you knock out drops (src/game/drops.ts), declared further down
+  }, downedByYou: (n, at) => drops.downedByYou(n, at),   // what someone you knock out drops (src/game/drops.ts), declared further down
   jolted: (_n, x, z, v, line) => { impactSound.knockDown(x, z, v); if (line) toast(quoted(line)); }, get hearer() { return game.inCar && game.pcar ? game.pcar : player; }, get toasting() { return hud.toasting; } });   // someone down kicked, hit or shot again (#2909): a thump where the body lies, and now and then a grumble
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };

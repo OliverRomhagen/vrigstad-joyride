@@ -345,4 +345,31 @@ describe('Ragdolls.nudge: a hit on someone already down (#2909)', () => {
     expect(f.n.down).toBe(true);
     expect(f.ragdolls.nudge(f.n, 1, 0, 2)).toBe(true); // and still jolts
   });
+
+  it('gets a fighter up on his own clock, FIGHTER_DOWN_MAX_S from the fall, however he is hit lying there', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    hit(n);
+    let t = 0;
+    for (; t < DOWN_SHOVE.DOWN_MAX_S && n.down; t += 0.3) {
+      ragdolls.nudge(n, 1, 0, 2);
+      tick(ragdolls, 0.3);
+    }
+    expect(n.down).toBe(false);
+    expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // a settle and a get-up past it, not the villagers' 8 s
+  });
+
+  it('puts a challenge fighter knocked out as he got up back down, for good', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP, true);
+    hit(n);
+    const body = (ragdolls as unknown as { bodies: { r: { state: string } }[] }).bodies[0]!;
+    for (let t = 0; t < 10 && body.r.state !== 'up'; t += 0.05) tick(ragdolls, 0.05);
+    expect(body.r.state).toBe('up');
+    n.fighter.outS = Infinity; // the hit that emptied him landed now
+    tick(ragdolls, 20);
+    expect(n.down).toBe(true);
+  });
 });

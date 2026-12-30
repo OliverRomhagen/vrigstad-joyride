@@ -61,7 +61,7 @@ export interface RagdollDeps {
    */
   knockedDown(n: Npc): boolean;
   /** You knocked n over (your car, or a push you gave: `push`'s byYou): what they drop (drops.ts) */
-  downedByYou?(n: Npc): void;
+  downedByYou?(n: Npc, at?: { readonly x: number; readonly z: number }): void;
   /**
    * n, down already, was jolted (`nudge`) at `speedMs`, their hips at (x, z): a thump, and `line` when they grumble
    * about it (null most of the time). A fighter, the arena's straw dummy, never grumbles
@@ -142,8 +142,7 @@ export class Ragdolls {
     if (car !== pcar || !pcar || this.bodies.length >= this.max) return false;
     const bump = carPush(n, pcar);
     if (!bump) return false;
-    const r = knockOver(n, bump, this.g.world, this.rnd, n.scale);
-    this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
+    this.lay(n, knockOver(n, bump, this.g.world, this.rnd, n.scale));
     n.down = true; // as the crowd sets it on our true, but before the star: those who witness it don't count the one knocked down
     this.costStar(n);
     this.g.downedByYou?.(n);
@@ -175,9 +174,8 @@ export class Ragdolls {
     const len = Math.hypot(dx, dz);
     const fx = len > 1e-6 ? dx / len : 0;
     const fz = len > 1e-6 ? dz / len : 1;
-    const r = knockOver(n, { fx, fz, speed: speedMs, left: 0 }, this.g.world, this.rnd, n.scale);
+    this.lay(n, knockOver(n, { fx, fz, speed: speedMs, left: 0 }, this.g.world, this.rnd, n.scale));
     n.down = true;
-    this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
     if (byYou) {
       // knocking someone in the village over with your own shot or blast is a crime too, as the car's and the
       // shovel's are: one star a run of them (costStar). A fighter is there to be hit
@@ -187,12 +185,19 @@ export class Ragdolls {
     return true;
   };
 
+  // n's body, just knocked over: a fighter's is up on his own clock, however he is hit lying there
+  private lay(n: Npc, r: Ragdoll) {
+    if (n.fighter) r.downMaxS = DOWN_SHOVE.FIGHTER_DOWN_MAX_S;
+    this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
+  }
+
   /**
    * n, down already, was knocked out where they lie: a fighter's hit took the last of their health. When it was yours,
    * what they drop, as for one your push threw down
    */
   readonly knockedOutLying = (n: Npc, byYou: boolean): void => {
-    if (byYou && n.down) this.g.downedByYou?.(n);
+    const b = this.bodyOf(n);
+    if (byYou && b) this.g.downedByYou?.(n, ragdollCentre(b.r, this.hips)); // by the body, wherever it slid
   };
 
   /**
@@ -251,8 +256,15 @@ export class Ragdolls {
         copyInto(b.was, b.r.pos);
         stepRagdoll(b.r, world, pushers);
       }
-      // a fighter out of the fight for good (the arena's challenge) lies where they fell, however long, jolts or not
-      if (b.r.state === 'lie' && b.npc.fighter?.staysDown && isUtslagen(b.npc.fighter)) b.r.t = b.r.downS = 0;
+      // a fighter out of the fight for good (the arena's challenge) lies where they fell, however long, jolts or not; one
+      // knocked out as he got up falls back down
+      if (b.npc.fighter?.staysDown && isUtslagen(b.npc.fighter)) {
+        if (b.r.state === 'up') {
+          b.r.state = 'fly';
+          b.r.still = 0;
+        }
+        if (b.r.state === 'lie' || b.r.state === 'fly') b.r.t = b.r.downS = 0;
+      }
       if (b.r.state === 'done') {
         standUp(b);
         this.bodies.splice(i, 1);

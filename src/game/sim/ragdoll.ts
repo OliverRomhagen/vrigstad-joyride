@@ -103,6 +103,11 @@ export const DOWN_SHOVE = {
    * while a car is still shoving them, nor a fighter floored for the round
    */
   DOWN_MAX_S: 8,
+  /**
+   * … and a fighter (the arena's) no longer than this (s): about as long as a knock-over's fall and lie take left alone,
+   * so hits on one lying there (which take his health) can't keep him down until he is out
+   */
+  FIGHTER_DOWN_MAX_S: 4.5,
 } as const;
 
 export type RagdollState = 'fly' | 'lie' | 'up' | 'done';
@@ -117,7 +122,8 @@ export interface Ragdoll {
   h: number; // the way they face when they stand again (rad, as a pedestrian's h)
   from: number[]; // where the points were when they started to get up
   scale: number; // their size, as the pedestrian mesh's scale: every stick is this times its standing length
-  downS: number; // s since they were knocked over, for DOWN_SHOVE.DOWN_MAX_S
+  downS: number; // s since they were knocked over, for downMaxS
+  downMaxS: number; // the longest they stay down, jolts or not (s): DOWN_SHOVE.DOWN_MAX_S, or a fighter's
   coolS: number; // s until a jolt can move them again (DOWN_SHOVE.COOL_S)
 }
 
@@ -192,7 +198,19 @@ export function knockOver(
     prev[i + 2] -= _speed.z * STEP_S;
   }
   kickLimbs(prev, spread);
-  return { pos, prev, state: 'fly', t: 0, still: 0, h: person.h, from: [], scale, downS: 0, coolS: DOWN_SHOVE.COOL_S };
+  return {
+    pos,
+    prev,
+    state: 'fly',
+    t: 0,
+    still: 0,
+    h: person.h,
+    from: [],
+    scale,
+    downS: 0,
+    downMaxS: DOWN_SHOVE.DOWN_MAX_S,
+    coolS: DOWN_SHOVE.COOL_S,
+  };
 }
 
 /** A shove that knocks a person down: the way it goes (a unit vector along the ground), its speed (m/s) and how far
@@ -422,7 +440,7 @@ function advanceState(r: Ragdoll, fastest: number, pushed: boolean): void {
     case 'lie':
       if (pushed)
         r.t = 0; // nobody gets up while the car is still shoving them: they'd stand up inside it
-      else if (r.t >= LIE_S || r.downS >= DOWN_SHOVE.DOWN_MAX_S) {
+      else if (r.t >= LIE_S || r.downS >= r.downMaxS) {
         r.state = 'up';
         r.t = 0;
         r.from = r.pos.slice();
@@ -437,10 +455,10 @@ function advanceState(r: Ragdoll, fastest: number, pushed: boolean): void {
  * at most DOWN_SHOVE.MAX_MS. Its speed is set, not added to, so hits in a row never build up; one getting up is knocked
  * back over, and its lie starts again. False, and nothing moves, while it is cooling from the last jolt or the knock
  * that floored it (DOWN_SHOVE.COOL_S), while it still moves faster than a jolt would send it (a throw in the air), once
- * it has been down DOWN_SHOVE.DOWN_MAX_S, or when it is up again.
+ * it has been down its downMaxS, or when it is up again.
  */
 export function shoveRagdoll(r: Ragdoll, fx: number, fz: number, speedMs: number): boolean {
-  if (r.state === 'done' || r.coolS > 0 || r.downS >= DOWN_SHOVE.DOWN_MAX_S || !(speedMs > 0)) return false;
+  if (r.state === 'done' || r.coolS > 0 || r.downS >= r.downMaxS || !(speedMs > 0)) return false;
   // still flying faster than a jolt could send it, from the throw that knocked them over: a jolt would only slow it
   if (fastestMs(r) > DOWN_SHOVE.MAX_MS) return false;
   const speed = Math.min(speedMs, DOWN_SHOVE.MAX_MS),
