@@ -4,7 +4,7 @@ import { DMG_MAX } from '#game/health';
 import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
-import { limitYawRate, yawRate } from '#game/sim/handling';
+import { drawnSlideShare, frontAxleAngle, limitYawRate, yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
 import { noMods } from '#game/sim/upgrades';
@@ -1278,6 +1278,26 @@ describe('rapier drive', () => {
     rig.drive.readBack();
   });
 
+  it('a slide at its wall is washed out only on the ground: in the air it keeps its speed', () => {
+    const { rig, c } = slide(10, 2.8, tapThenLetGo); // at its wall from about 2.4 s
+    expect(c.drift).toBe(1);
+    // the ground taken away: the car falls, with nothing under its tyres to slow it
+    const fixed: Parameters<typeof rig.host.world.removeRigidBody>[0][] = [];
+    rig.host.world.forEachRigidBody(b => {
+      if (b.isFixed()) fixed.push(b);
+    });
+    for (const b of fixed) rig.host.world.removeRigidBody(b);
+    const v0 = c.v;
+    for (let i = 0; i < 15; i++) {
+      tick(rig, c, 1, 0, true);
+      rig.drive.readBack();
+    }
+    expect(c.drift).toBe(1);
+    // its speed, not c.v, whose sign turns over as the nose spins past sideways in the air. At its wall on the ground it
+    // would lose DRIFT_WALL_DRAG, 0.75 m/s in 0.25 s
+    expect(v0 - Math.abs(c.v)).toBeLessThan(0.2);
+  });
+
   it('steered fully into, a slide meets its wall within 0.3 s: wide at 10 m/s, narrow at 20', () => {
     for (const speed of [10, 20]) {
       const { steps } = slide(speed, 1, () => 1),
@@ -1660,6 +1680,35 @@ describe('rapier drive', () => {
     expect(steps.slice(30).every(s => s.yaw > 0)).toBe(true);
     // wider: its angle held to what gripping may pull at 20 m/s, about 0.4 rad, which turns it about 1.3 rad/s
     expect(mean(steps.slice(-60).map(s => s.yaw))).toBeLessThan(1.9);
+  });
+
+  it('its drawn front wheels point into a fast gripping turn, and against a held slide', () => {
+    // the angle vehicle-visuals.ts draws, from each step's move, for a right-hand turn at about 20 m/s: + into the bend
+    const drawn = (steer: number, space: boolean) => {
+      const rig = makeRig(wide),
+        c = car(),
+        L = c.T.handling.wheelbaseM,
+        r = c.T.handling.rearAxleM;
+      for (let i = 0; i < 3000 && c.v < 20; i++) {
+        tick(rig, c, 1, 0, false);
+        rig.drive.readBack();
+      }
+      const angles: number[] = [];
+      for (let i = 0; i < 90; i++) {
+        const x0 = c.x,
+          z0 = c.z,
+          h0 = c.h;
+        tick(rig, c, space ? 1 : 0.6, steer, space);
+        rig.drive.readBack();
+        const share = drawnSlideShare(c.v, c.slip, c.drift);
+        if (i > 20) angles.push(frontAxleAngle(c.x - x0, c.z - z0, c.h, c.h - h0, L, r, share));
+      }
+      return angles;
+    };
+    for (const steer of [0.5, 1]) {
+      expect(drawn(steer, false).every(a => a > 0)).toBe(true);
+      expect(mean(drawn(steer, true))).toBeLessThan(0);
+    }
   });
 
   describe("with Plåt-Pelle's parts and the car's damage, as in drive()", () => {

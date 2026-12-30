@@ -784,7 +784,8 @@ export class RapierDrive {
         // a car over the speed it is held to (a limping one, or one slid onto grass) is braked down to it no harder than
         // OVERSPEED_BRAKE_MS2, as outside a slide, not in one step
         want = atWall ? Math.max(now - RAPIER_DRIVE.OVERSPEED_BRAKE_MS2 * STEP_S, held) : held;
-      if (now > 0.1 && (atWall || want > now)) {
+      // at its wall only on the ground, as holdSlide: in the air there are no tyres to wash the slide out on
+      if (now > 0.1 && (atWall ? grounded : want > now)) {
         const k = (RAPIER_DRIVE.MASS_KG * (want - now)) / now;
         body.applyImpulse(setVec(_v, lv.x * k, 0, lv.z * k), true);
       }
@@ -928,7 +929,7 @@ export class RapierDrive {
    * DRIFT_SWING. Steered into, it opens faster; countersteered, it closes, at DRIFT_STEER_RATE at full lock, so holding
    * an angle takes a steady countersteer. It never closes past straight into a slide the other way. The nose turns as
    * fast as the line follows it (DRIFT_LINE_GRIP times the angle) plus that rate, and the line follows the nose at
-   * DRIFT_LINE_GRIP. The turn stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own 5 m/s². It
+   * DRIFT_LINE_GRIP. The turn stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own (SLIDING_TYRES_MS2). It
    * used to set the angle itself, from the steering, so the car steered into the slide on its own; before that it set
    * the nose's turn (drive()'s yaw times a DRIFT_YAW), which at town speeds spun the car into a donut.
    */

@@ -5,7 +5,7 @@ import type { LampState } from '#game/car-lamps';
 import { NO_FLAT } from '#game/cars';
 import { type CarParts, noParts, PART_SLOTS, type PartSlot } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
-import { frontAxleAngle } from '#game/sim/handling';
+import { drawnSlideShare, frontAxleAngle } from '#game/sim/handling';
 import type { LoadCounter } from '#game/sim/loader';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { paintLook } from '#game/sim/parts/finish';
@@ -29,10 +29,6 @@ import {
   WHEEL_NODES,
 } from './vehicle-registry';
 
-// below SLIDE_FROM_MS a car's drawn front wheels show only its turn, from SLIDE_FULL_MS also its slide (m/s)
-const SLIDE_FROM_MS = 1,
-  SLIDE_FULL_MS = 3;
-
 type Car = {
   mesh: THREE.Object3D;
   x: number;
@@ -43,7 +39,10 @@ type Car = {
   parts?: CarParts;
   v?: number;
   yr?: number;
-}; // v, yr: speed and yaw rate; flat: the burst tyre, as on the sim's Car
+  slip?: number;
+  drift?: number;
+}; // as on the sim's Car. v, yr: speed and yaw rate; slip, drift: the nose off the way it goes, a held slide's side;
+// flat: the burst tyre
 type Definition = NonNullable<ReturnType<typeof vehicleDefinition>>;
 // y: the pivot's height with the tyre whole; lift: how far its spring has it from there (m, up; liftWheels); steered:
 // inside the model's steering node, which turns it
@@ -498,12 +497,8 @@ export class VehicleVisuals {
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     const advance = dx * Math.sin(at.h) - dz * Math.cos(at.h);
     // Body yaw is -heading for a -Z-forward model; signed travel also handles reversing.
-    // the rear's sideways move counts from walking pace up, so a car shoved sideways standing (whose v is 0) keeps its
-    // wheels as they were, rather than flicking them to full lock while it slides
-    const slideShare = Math.min(
-      1,
-      Math.max(0, (Math.abs(car.v ?? 0) - SLIDE_FROM_MS) / (SLIDE_FULL_MS - SLIDE_FROM_MS)),
-    );
+    // the rear's sideways move counts only in a slide, and from walking pace up (drawnSlideShare)
+    const slideShare = drawnSlideShare(car.v ?? 0, car.slip ?? 0, car.drift ?? 0);
     const steering =
       Math.abs(advance) > 0.001 && distance < 20
         ? -Math.max(
