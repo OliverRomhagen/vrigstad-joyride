@@ -104,8 +104,8 @@ export const RAPIER_DRIVE = {
   // left alone at 36 km/h in about 2.5 s; 8 took 1.4 s, and a full lock into a corner lost a third of its speed in half
   // a second
   DRIFT_WALL_DRAG: 3,
-  // the share of the engine's pull a slide held off its wall keeps (drive()'s DRIVING.DRIFT_THR, 0.35, for traffic and
-  // the police): 0.35, less DRIVING.DRIFT_DRAG, left a worked slide too weak to power round a roundabout ("orkar knappast
+  // the share of the engine's pull a slide held off its wall keeps (drive()'s DRIVING.DRIFT_THR, 0.35, for traffic, the
+  // police and the donut challenge's loan car): 0.35, less DRIVING.DRIFT_DRAG, left a worked slide too weak to power round a roundabout ("orkar knappast
   // att sladda runt i rondellen"). At its wall the throttle still gives nothing, so a slide left alone still washes out
   // The EPA and the traktor (acc 4 and 3.5) still lose a little in one. A slide out-pulls gripping near top speed only
   // past an acc of about 2.5 / (DRIFT_THROTTLE − 0.4), 16.7 here: the rc car with its engine upgrade (15.6) is near, so
@@ -331,7 +331,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'share',
     min: 0,
     max: 1,
-    help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out',
+    help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out. The donut challenge’s loan car, with no wall, keeps driving.drift-throttle',
   });
   add('drift-wall-drag', 'DRIFT_WALL_DRAG', {
     unit: 'm/s²',
