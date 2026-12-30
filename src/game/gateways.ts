@@ -338,7 +338,7 @@ export class Gateways {
     if (s.indoors && !this.g.inside()) {
       if (!reloaded) return;
       const stopped = this.run(GO_INSIDE_LINE);
-      if (stopped) return this.g.toast(stopped, 2.5);
+      if (stopped) return this.g.toast(stopped.split('\n').at(-1)!, 2.5); // as enter() does: the last line says why
       if (!this.g.inside()) return; // a police car sees the door: the house said why, and the picker stays shut
     }
     this.enter(s);
