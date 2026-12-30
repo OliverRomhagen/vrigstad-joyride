@@ -1,7 +1,7 @@
 // Prickskytt: the gun club's marksman exercise, Halmgubbens dag. You lie on the scaffold up the church tower
 // (world/church-scaffold.ts) with a scoped rifle, and 90 to 175 m west, at Vrigstad Värdshus, the club has dressed its
 // Halmgubbar as a party: guests at the terrace's tables and on the veranda, three funktionärer in yellow vests keeping
-// watch, and one of them, Målgubben in a red mössa, walking his round between the veranda, the terrace and the north
+// watch, and one of them, Målgubben in red from head to toe, walking his round between the veranda, the terrace and the north
 // porch. Paint him before he gets away. The funktionärer see and hear with the senses (senses.ts): a shot they
 // hear makes them look where it came from, and a gubbe they see lying painted, or you on the scaffold, sounds the
 // alarm, and Målgubben runs for the porch's door. Nobody dies: they are straw (fighter.ts).
@@ -43,7 +43,7 @@ export const MissionRating = {
   TYST: 'tyst',
   /** the alarm went, but nobody else painted */
   REN: 'ren',
-  /** another gubbe painted on the way */
+  /** a guest painted on the way: the funktionärer are fair game */
   SLARVIG: 'slarvig',
 } as const;
 export type MissionRating = (typeof MissionRating)[keyof typeof MissionRating];
@@ -102,8 +102,12 @@ export const WALK_MS = 1.2;
 export const RUN_MS = 3.5;
 /** how near a stop counts as there (m) */
 export const ARRIVE_M = 0.3;
-/** how much a gubbe at the party takes (HP): under one rifle hit's 50 (fighter.ts), so one shot paints him down */
-export const PARTY_HP = 40;
+/**
+ * how much a gubbe at the party takes (HP): the least there is, so any hit paints him down, a grazing one too. A
+ * marksman's exercise counts hits, not how hard they land; with more, a hit that took less than all of it knocked him
+ * over, he got up and walked on, and read as a miss
+ */
+export const PARTY_HP = 1;
 
 /**
  * how a funktionär senses: far down his look, in a narrow cone, as someone set to watch does, and hears a shot out to
@@ -252,9 +256,9 @@ export function coverRunFrom(coverRun: readonly Stop[], x: number, z: number): n
   return best;
 }
 
-/** The score card's verdict on a won exercise: whether the alarm went, and how many others were painted. */
-export function ratingOf(wasAlarmed: boolean, othersPainted: number): MissionRating {
-  if (othersPainted > 0) return MissionRating.SLARVIG;
+/** The score card's verdict on a won exercise: whether the alarm went, and how many guests were painted. */
+export function ratingOf(wasAlarmed: boolean, guestsPainted: number): MissionRating {
+  if (guestsPainted > 0) return MissionRating.SLARVIG;
   return wasAlarmed ? MissionRating.REN : MissionRating.TYST;
 }
 

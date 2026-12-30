@@ -1,5 +1,5 @@
 // Prickskytt, the gun club's marksman exercise (sim/sniper-mission.ts): you up the scaffold on the church tower with
-// Tysta Tora and the Älgstudsare lent, and the club's Halmgubbar as a party at Vrigstad Värdshus below. This runs it in
+// the club's Älgstudsare lent (Kaparen brings his Tysta Tora), and the club's Halmgubbar as a party at Vrigstad Värdshus below. This runs it in
 // the village: the street's people, the traffic and the police out of the way while it is on, as the arena does; the
 // party's gubbar walked and turned; what each funktionär and guest sees and hears, by the senses' own sight and noise;
 // the alarm; and the verdict. `prickskytt` starts it (the mode and the gateway at the scaffold's foot run that),
@@ -82,22 +82,26 @@ const START_GRACE_S = 5;
 /** until a verdict's toast goes (s) */
 const LINE_S = 4;
 
-/** the party's clothes: the club's straw men in old overalls (as the arena's), the funktionärer in yellow vests, Målgubben's red mössa */
+/**
+ * the party's clothes: the guests in the club's old overalls in blues, greens and greys (as the arena's), the funktionärer
+ * in yellow vests, and Målgubben red from head to toe, the only red at the party, so 150 m off through the scope he is
+ * the one red figure: a red cap alone was a few pixels, and a reddish-brown guest was shot for him
+ */
 const GUEST_LOOKS: readonly Look[] = [
   { shirt: '#3c5a86', pants: '#3c5a86', hair: '#d8b45a' },
-  { shirt: '#7a4b3a', pants: '#3a3a40', hair: '#d8b45a' },
+  { shirt: '#6d6f73', pants: '#3a3a40', hair: '#d8b45a' },
   { shirt: '#5c6b3a', pants: '#2b3a55', hair: '#c9a35a' },
 ];
 const GUARD_LOOK: Look = { shirt: '#e3c22a', pants: '#2f3440', hair: '#d8b45a' };
-const TARGET_LOOK: Look = { shirt: '#3c5a86', pants: '#3c5a86', hair: '#c0262c' };
+const TARGET_LOOK: Look = { shirt: '#c41e24', pants: '#8e1418', hair: '#c41e24' };
 
-const START_LINE = `Halmgubbens dag: måla Målgubben, han mä röda mössan. Huka dej bakom räcket (${CROUCH_KEY.LABEL}), så ser ingen dej.`;
+const START_LINE = `Paint Målgubben, the straw man all in red, before he gets away. The funktionärer in yellow vests watch, and hear every shot: crouch behind the rail (${CROUCH_KEY.LABEL}) right after you fire, and they can't see you. Paint them too, if nobody sees.`;
 const ALARM_LINE = 'Larm! Målgubben springer mot farstun!';
 const LOST_LINE = 'Målgubben kom undan. Prickskytt again försöker igen.';
 const WON_LINES: Readonly<Record<MissionRating, string>> = {
   [MissionRating.TYST]: 'Målgubben ä målad, å ingen märkte nåt. Tyst å fint!',
   [MissionRating.REN]: 'Målgubben ä målad, fast larmet gick.',
-  [MissionRating.SLARVIG]: 'Målgubben ä målad, men du målade fler än honom. Slarvigt.',
+  [MissionRating.SLARVIG]: 'Målgubben ä målad, men du målade gästerna å. Slarvigt.',
 };
 const END_LINE = 'The exercise is over: the village is back.';
 
@@ -179,7 +183,8 @@ export class Sniper {
   private stateNow: MissionState = MissionState.CALM;
   private rating: MissionRating | null = null;
   private wasAlarmed = false;
-  private othersPainted = 0;
+  /** guests painted: the funktionärer are fair game, a guest isn't */
+  private guestsPainted = 0;
   private t = 0;
   /** steps since the party was laid out, which sets whose turn it is to think */
   private steps = 0;
@@ -199,8 +204,8 @@ export class Sniper {
     g.commands.register('prickskytt', {
       help: 'the gun club’s marksman exercise, from the scaffold up the church tower',
       details:
-        'Puts you on the scaffold up the church tower with Tysta Tora and the Älgstudsare lent, and lays out Halmgubbens ' +
-        'dag at Vrigstad Värdshus: guests, three funktionärer in yellow vests, and Målgubben in a red mössa, walking ' +
+        'Puts you on the scaffold up the church tower with the Älgstudsare lent (Kaparen has his Tysta Tora), and lays out Halmgubbens ' +
+        'dag at Vrigstad Värdshus: guests, three funktionärer in yellow vests, and Målgubben all in red, walking ' +
         'his round. Paint him. A funktionär who hears a shot looks where it came from; one who sees you, or a painted ' +
         'gubbe lying there, sounds the alarm, and Målgubben runs for the porch. Crouched behind the rail nobody sees ' +
         'you, but for a moment after each shot. No traffic, people or police while it is on. prickskytt again lays ' +
@@ -218,7 +223,7 @@ export class Sniper {
         if (g.wanted.stars > 0 && !this.isOn) return refuse(SNIPER_REFUSAL.WANTED, 'Lose the police first.');
         if (g.arenaOn) return refuse(SNIPER_REFUSAL.BUSY, 'Leave the arena first.');
         this.start(word === SNIPER_AGAIN || this.isOn);
-        return `${this.mission.label}: paint Målgubben, in the red mössa.`;
+        return `${this.mission.label}: paint Målgubben, all in red.`;
       },
     });
   }
@@ -285,6 +290,9 @@ export class Sniper {
         g.removeCar(c);
         this.trafficTaken++;
       }
+      // the club's Älgstudsare, whose shot is heard at the inn; Tysta Tora, its suppressed kin, is Kaparen's own and
+      // nobody else's (OWN_WEAPONS in pickadoll.ts), so it is only in his hands, first. A suppressor for anyone is a
+      // decision still open
       const kit = [WeaponId.TYSTA_TORA, WeaponId.ALGSTUDSARE].filter(w => g.weapons.canLend(w));
       g.weapons.lendKit(kit, kit[0] ?? null);
     } else if (!isAnew) return;
@@ -301,7 +309,7 @@ export class Sniper {
     this.stateNow = MissionState.CALM;
     this.rating = null;
     this.wasAlarmed = false;
-    this.othersPainted = 0;
+    this.guestsPainted = 0;
     this.t = 0;
     this.showsS = 0;
     this.graceS = START_GRACE_S;
@@ -350,12 +358,12 @@ export class Sniper {
     p.isDown = true;
     this.g.noises.raise(p.n.x, p.n.z, FALL_NOISE_M, NoiseKind.LANDING, NoiseSource.NONE);
     if (p.spec.role !== PartyRole.TARGET) {
-      this.othersPainted++;
+      if (p.spec.role === PartyRole.GUEST) this.guestsPainted++;
       return;
     }
     if (this.stateNow === MissionState.WON || this.stateNow === MissionState.FAILED) return;
     this.stateNow = MissionState.WON;
-    this.rating = ratingOf(this.wasAlarmed, this.othersPainted);
+    this.rating = ratingOf(this.wasAlarmed, this.guestsPainted);
     this.g.toast(WON_LINES[this.rating], LINE_S + 2);
   }
 

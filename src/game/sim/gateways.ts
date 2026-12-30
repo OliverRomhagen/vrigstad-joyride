@@ -223,7 +223,7 @@ export const GATEWAYS: readonly Gateway[] = [
     lines: 'macro prickskytt', // the `prickskytt` mode: up on the scaffold, the party laid out at the inn
     leaveLines: 'prickskytt off', // the party gone, the rifles back with the gun club, the village back
     saysIn: [
-      'Prickskytt: paint Målgubben, the Halmgubbe in the red mössa, at the inn. Crouch behind the rail to stay unseen.',
+      'Prickskytt: paint Målgubben, the Halmgubbe all in red, at the inn. Crouch behind the rail to stay unseen.',
     ],
     saysOut: ["You've left the exercise: the village is back."],
     saysEnded: "You're out of the exercise.",
