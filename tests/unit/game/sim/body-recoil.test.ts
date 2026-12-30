@@ -25,6 +25,10 @@ describe("a shot's push on the body that fires it (#2296)", () => {
     }
   });
 
+  it('never leans the smallest body past 20° or shoves it further than a step, however hard the push', () => {
+    expect(bodyRecoil(1000, 0.25)).toEqual({ shoveM: BODY_RECOIL.ROCK_SHOVE_MAX_M, leanRad: BODY_RECOIL.ROCK_MAX_RAD });
+  });
+
   it('moves a body bigger than a grown-up less', () => {
     const grown = bodyRecoil(200, 1)!,
       big = bodyRecoil(200, 1.5)!;
