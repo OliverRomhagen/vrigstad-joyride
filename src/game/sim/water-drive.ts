@@ -41,6 +41,19 @@ export type Hull = {
 /** What the water tells a hull: metres to the waterline, positive on the water; Infinity where there's no shore near. */
 export type ShoreDistance = (x: number, z: number) => number;
 
+// far from every shore is open water only inside a lake; inland it is dry ground, this far past the waterline
+const INLAND_SHORE_M = -100;
+
+/** The `ShoreDistance` a hull goes by, from the two lake queries. */
+export function hullShoreDistance(
+  lakes: { lakeShoreDistance: ShoreDistance; lakeAt(x: number, z: number): number },
+  x: number,
+  z: number,
+) {
+  const d = lakes.lakeShoreDistance(x, z);
+  return d === Number.POSITIVE_INFINITY && lakes.lakeAt(x, z) < 0 ? INLAND_SHORE_M : d;
+}
+
 const SHORE_PROBE_M = 0.5; // half the step of the central difference that finds the way out from the shore
 
 /** Whether hull `c` has run up onto the bank: its jet sucks air, so it neither pushes nor steers. */

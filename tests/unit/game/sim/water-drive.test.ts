@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BOATING, type Hull, isAground, type ShoreDistance, stepOnWater } from '#game/sim/water-drive';
+import {
+  BOATING,
+  type Hull,
+  hullShoreDistance,
+  isAground,
+  type ShoreDistance,
+  stepOnWater,
+} from '#game/sim/water-drive';
 
 const DT = 1 / 60;
 const TOP_MS = 20;
@@ -127,5 +134,25 @@ describe('stepOnWater', () => {
     ride(c, 0.5, 0, 0, false, westOfShore);
     expect(c.z).toBeLessThan(z0 - 3);
     expect(c.x).toBeLessThanOrEqual(-BOATING.SHORE_MARGIN_M + 1e-6);
+  });
+});
+
+describe('hullShoreDistance', () => {
+  // the lake's shore distance is Infinity away from every shore, in the lake and on land alike
+  const lakes = (shoreM: number, lake: number) => ({ lakeShoreDistance: () => shoreM, lakeAt: () => lake });
+  const aground = (shoreM: number, lake: number) =>
+    isAground({ x: 0, z: 0 }, (x, z) => hullShoreDistance(lakes(shoreM, lake), x, z));
+
+  it('leaves a hull far out on a lake afloat', () => {
+    expect(aground(Number.POSITIVE_INFINITY, 0)).toBe(false);
+  });
+
+  it('has a hull far inland aground', () => {
+    expect(aground(Number.POSITIVE_INFINITY, -1)).toBe(true);
+  });
+
+  it('keeps the distance to a shore in reach', () => {
+    expect(hullShoreDistance(lakes(5, 0), 0, 0)).toBe(5);
+    expect(hullShoreDistance(lakes(-5, -1), 0, 0)).toBe(-5);
   });
 });

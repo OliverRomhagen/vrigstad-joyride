@@ -338,7 +338,8 @@ import { pumpSpot, stationLamp, stationSpot, wayIn, withForecourts, withShopsCut
 import { planShopfronts, planSigns, type Shopfront } from '#world/signage';
 import { addBridges, addBuildings, addRoadRibbons, addStreetscapeMeshes, addTerrain, addTrees, addWater } from './render/world-meshes';
 import { WINDOW_FRAMES_COARSE_M, WINDOW_FRAMES_M } from './render/window-frames';
-import { type CarType, isRidden, newCarPaints, specFor } from './sim/vehicle-spec';
+import { type CarType, isRidden, Locomotion, newCarPaints, specFor } from './sim/vehicle-spec';
+import { hullShoreDistance } from './sim/water-drive';
 import { Tunables } from './sim/tunables';
 import { registerCarTunables } from './sim/car-tunables';
 import { registerPhysicsTunables } from './sim/physics-tunables';
@@ -743,8 +744,7 @@ const bikeRider = new BikeRider({ person: () => player.mesh, ridden: () => (game
 // the lakes' chop under the clouds' wind (?wind=from°,m/s), which the hire jetski rides (#2786): drawn only, on the frame's clock
 const lakeWaves = new LakeWaves(parseCloudConfig(new URLSearchParams(location.search), coarse));
 function waterSurfaceAt(x: number, z: number) { const level = waterBodies.levelAt(x, z); return Number.isNaN(level) ? groundAt(x, z) : level + lakeWaves.heightAt(x, z, performance.now() / 1000, waterBodies.lakeShoreDistance(x, z)); }
-// far from every shore is open water only inside a lake; inland it is dry ground, so a hull there is aground
-const hullShoreM = (x: number, z: number) => { const d = waterBodies.lakeShoreDistance(x, z); return d === Infinity && waterBodies.lakeAt(x, z) < 0 ? -100 : d; };
+const hullShoreM = (x: number, z: number) => hullShoreDistance(waterBodies, x, z);
 const carMeshes: CarMeshes = new CarMeshes({ scene, groundAt, normalAt, waterSurfaceAt, carGeo, sharesCarGeo, lampGeo, carMat: carMatFor, blob, barGeo, barMat, vehicleVisuals, bodyMotion, repainted: c => cockpit.reclip(c), bike: bikeRider });
 const flakeWarmer = new FlakeWarmer({ renderer, scene, camera, standInGeo: carGeo, standInMat: carMatFor });   // compiles the metallic paint's shader while Skroten offers it
 // the Rapier car: its chassis is a dynamic body in the shared world (rapier-drive.ts), and its model
@@ -788,7 +788,9 @@ const fleet: Fleet = new Fleet({ roads, buildings, water, shoreDistance: hullSho
   rammed: c => rammedPolice(c),
   get player() { return player; }, get inCar() { return game.inCar; } });
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
-const selectedVehicle = vehicleDefinition(new URLSearchParams(location.search).get('vehicle'));
+// what ?vehicle= takes: not a floating type, which would be aground in the stall at Torget, where the Volvo stands instead
+const stallVehicles = VEHICLES.filter(v => specFor(v.archetype).locomotion !== Locomotion.WATER);
+const selectedVehicle = stallVehicles.find(v => v.id === new URLSearchParams(location.search).get('vehicle'));
 // in dev mode, uncaught errors show over the game (a phone has no devtools), and the console's fps or ?debug=fps shows frame times (src/game/presentation/debug-overlay.ts)
 const DEBUG_FPS = showsDebugView(DEBUG_PARAM, DebugView.FPS); // ?debug=fps shows the frame times from the start
 if (DEBUG_FPS && !DEV) console.warn('?debug=fps works in dev mode only: add ?dev');
@@ -1289,7 +1291,7 @@ registerEmoteCommand(commands, player, whyCantEmote);   // emote dance, emote ki
 registerSettingsCommands(commands, settings, shownSettings(id => lab.on(id)), () => keepTimeSettings());   // settings outlines off, settings reset: as the pause menu does, saved; the hour caught up with the clock first, which the game writes only while paused
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
-registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: VEHICLES.map(v => v.id) });   // url clouds=clear time=18
+registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: stallVehicles.map(v => v.id) });   // url clouds=clear time=18
 // go ringbanan (lab rc, #2068): RINGBANAN_BESIDE_M off the RC plane, square to the row its stand stands in (the car on one
 // side of the plane, the helicopter on the other) and on the side away from the ring course's first ring, facing that
 // ring, so E takes the plane, not the toy beside it, and throws it that way; Torget until the lab's code has loaded
