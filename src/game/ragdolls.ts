@@ -34,9 +34,10 @@ export interface RagdollDeps {
   readonly pcar: HitCar | null;
   /**
    * You knocked someone over and it may cost you a star: true when it gave one now, and the next STAR_COOL_S of
-   * knock-downs are the same crash; false leaves telling crashes apart to the caller (the witnesses' deeds).
+   * knock-downs are the same crash; false leaves telling crashes apart to the caller (the witnesses' deeds). `n` is the
+   * one knocked over: the witnesses don't count one your shot floored (WitnessLab.knockedByShot).
    */
-  knockedDown(): boolean;
+  knockedDown(n: Npc): boolean;
   /** You knocked n over (your car, or a push you gave: `push`'s byYou): what they drop (drops.ts) */
   downedByYou?(n: Npc): void;
 }
@@ -97,7 +98,7 @@ export class Ragdolls {
     const r = knockOver(n, bump, this.g.world, this.rnd, n.scale);
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
     n.down = true; // as the crowd sets it on our true, but before the star: those who witness it don't count the one knocked down
-    this.costStar();
+    this.costStar(n);
     this.g.downedByYou?.(n);
     return true;
   };
@@ -106,9 +107,9 @@ export class Ragdolls {
    * You knocked someone over: a star, but at most one every STAR_COOL_S, whether it was your car or a hit on foot (lab
    * melee), so a run of knocks is one crime. A knock-down that gave no star now (nobody saw it) holds no cooldown.
    */
-  costStar() {
+  costStar(n: Npc) {
     if (this.starCool > 0) return;
-    if (this.g.knockedDown()) this.starCool = STAR_COOL_S;
+    if (this.g.knockedDown(n)) this.starCool = STAR_COOL_S;
   }
 
   /**
@@ -133,7 +134,7 @@ export class Ragdolls {
     if (byYou) {
       // knocking someone in the village over with your own shot or blast is a crime too, as the car's and the
       // shovel's are: one star a run of them (costStar). A fighter is there to be hit
-      if (!n.fighter) this.costStar();
+      if (!n.fighter) this.costStar(n);
       this.g.downedByYou?.(n);
     }
     return true;

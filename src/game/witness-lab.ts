@@ -158,8 +158,8 @@ export class WitnessLab {
   readonly deeds = new Deeds(this.needed);
   private readonly rnd = makeRnd(WITNESS_SEED);
   private shoutS = 0;
-  /** someone was shot by you since the last step: the knock-down that shot gave is no deed of its own (deed) */
-  private victimHit = false;
+  /** the last person your shot hit, until the knock-down it gives them (knockedByShot) or the next step */
+  private shotNpc: Npc | null = null;
   /** who is near enough to sense the deed being asked, nearest first: reused */
   private readonly near: Npc[] = [];
   private readonly nearD2 = new Map<Npc, number>();
@@ -197,11 +197,9 @@ export class WitnessLab {
    * You did a deed of `kind` where you stand: the police and the people near sense it now. True when anyone saw or heard
    * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S, but a knock-down is
    * asked each time. `heard` false makes this one silent, though its kind makes a noise: a suppressed gun's shot is a
-   * crime only for whoever sees it. A knock-down your shot gave in this step is no deed of its own: its victim reports
-   * the shot, one star, so it is true (not "Nobody noticed.") and raises nothing.
+   * crime only for whoever sees it.
    */
   deed(kind: DeedKind, heard = true): boolean {
-    if (kind === DeedKind.KNOCK_DOWN && this.victimHit) return true;
     const g = this.g,
       you = g.you(_you),
       { deed, fresh } = this.deeds.raise(kind, you);
@@ -292,11 +290,12 @@ export class WitnessLab {
    * physics world has loaded, as every deed: before, a crime costs what it did without witnesses.
    */
   victim(n: Npc): void {
-    if (n.fighter || n.mad > 0) return; // an arena dummy stands to be shot at; one already mad at you is busy with you
+    // an arena dummy stands to be shot at; one already mad at you is busy with you: flooring them stays a knock-down
+    if (n.fighter || n.mad > 0) return;
+    this.shotHit(n);
     const { deed, fresh } = this.deeds.raise(DeedKind.SHOT, this.g.you(_you));
     if (fresh) this.counts.deeds++;
     deed.witnessed = true;
-    this.victimHit = true;
     if (deed.called) return;
     n.witness ??= newWitness(attentiveness(n.id));
     const w = n.witness;
@@ -333,6 +332,25 @@ export class WitnessLab {
     const you = this.g.you(_you);
     startVictim(w, deed, you.x, you.z); // a scared one too: being shot, they call
     this.shout(DeedKind.SHOT);
+  }
+
+  /**
+   * Your shot hit `n`, in a crime's place or a free one (the range's firing line, the arena): if it knocks them over,
+   * that knock-down is no crime of its own (knockedByShot). victim does it too, for any but one it leaves out.
+   */
+  shotHit(n: Npc): void {
+    this.shotNpc = n;
+  }
+
+  /**
+   * You knocked `n` over: true when the shot that just hit them did it, which is no crime of its own (its victim reports
+   * the shot, or it was where shooting is free), and then a later knock-down of them is asked again. False for one your
+   * car, a swing or a shove gave, which is a knock-down deed.
+   */
+  knockedByShot(n: Npc): boolean {
+    if (n !== this.shotNpc) return false;
+    this.shotNpc = null;
+    return true;
   }
 
   /** Whether a police car in the chase plainly sees you do it. */
@@ -385,7 +403,7 @@ export class WitnessLab {
       counts = this.counts;
     this.deeds.step(dt);
     this.shoutS = Math.max(0, this.shoutS - dt);
-    this.victimHit = false;
+    this.shotNpc = null; // a shot that didn't knock them over: a later knock-down of them is a deed
     counts.witnessing = counts.calling = 0;
     this.raysLeft = RAYS_PER_DEED; // the looks of those alarmed, in a step: past it, a look sees nothing, and the next is 0.25 s on
     let you: SightTarget | null = null;
