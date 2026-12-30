@@ -62,7 +62,7 @@ pad(tNote, tArena - tNote, [196, 246.94, 293.66], 0.8, 0.3, 0.3);
 ding(tNote + 0.3, 0.8);
 
 // --- H. the arena and the melee: a snare roll into the groove as the firing starts, a hit on the kick, drawn out in its slow motion
-const tFire = ev('v09_arena', 'fire', 34), tMelee = at.v10_melee, tNotes = at.v11_notes;
+const tFire = ev('v09_arena', 'fire', 34), tMelee = at.v10_melee, tNotes = has('v11_notes') ? at.v11_notes : at.v12_drift;
 for (let s = 0; s < 8; s++) snare(tArena + s * BEAT / 4, 0.3 + s * 0.08);
 groove(tArena + 2 * BEAT, beatsTo(tArena + 2 * BEAT, tMelee));
 impact(tFire, 0.8);
@@ -71,8 +71,8 @@ groove(tMelee, beatsTo(tMelee, tKick));
 impact(tKick, 1); sweep(tKick, 1, 300, 80, 0.6);
 pad(tKick, tNotes - tKick, [110, 130.81, 164.81], 0.7, 0.2, 0.3);
 stab(ev('v10_melee', 'drop', 70), [523.25, 659.25, 783.99], 1.2);
-// the notes: a ding for the glow
-ding(tNotes + 0.1, 1.1); pad(tNotes, len('v11_notes'), [261.63, 329.63, 392], 0.6, 0.3, 0.3);
+// the notes: a ding for the glow, on their own shot when it plays, else as they drop
+if (has('v11_notes')) { ding(tNotes + 0.1, 1.1); pad(tNotes, len('v11_notes'), [261.63, 329.63, 392], 0.6, 0.3, 0.3); } else ding(ev('v10_melee', 'drop', 70) + 0.1, 1);
 
 // --- I. the drive: a riser under the slide's charge, the full groove from the boost, sirens on the roadblock, a hit on it
 const tDrift = at.v12_drift, tBoost = ev('v12_drift', 'boost', 86), tBlock = at.v13_roadblock, tCrash = at.v14_crash;
@@ -84,14 +84,14 @@ siren(tBlock, tCrash - tBlock, 0.8);
 impact(ev('v13_roadblock', 'hit', 130), 1);
 
 // --- J. the crash: a hit as you go, the slow motion drawn out, and silence on the held frame
-const tThrown = ev('v14_crash', 'thrown', 40), tFreeze = ev('v14_crash', 'freeze', 54), tMont = at.m1_eyes;
+const tThrown = ev('v14_crash', 'thrown', 40), tFreeze = ev('v14_crash', 'freeze', 54);
 groove(tCrash, beatsTo(tCrash, tThrown));
 impact(tThrown, 1); sweep(tThrown, tFreeze - tThrown, 700, 200, 0.6);
 impact(tFreeze, 1.2);
 
 // --- K. the montage: the groove on the beat, a hit and a stab on every cut
 const montage = ['m1_eyes', 'm2_catbed', 'm3_hug', 'm4_rc', 'm5_minimap', 'm6_pant', 'm7_weapons'].filter(has);
-const tMontEnd = at[montage[montage.length - 1]] + len(montage[montage.length - 1]);
+const tMont = at[montage[0]], tMontEnd = at[montage[montage.length - 1]] + len(montage[montage.length - 1]);
 groove(tMont, beatsTo(tMont, tMontEnd));
 for (const [j, name] of montage.entries()) { impact(at[name], 0.45); stab(at[name], j % 2 ? [220, 277.18, 329.63] : [196, 246.94, 293.66], 1.1); }
 if (has('v15_fixes')) impact(at.v15_fixes, 1);

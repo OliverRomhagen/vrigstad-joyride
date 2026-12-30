@@ -31,6 +31,8 @@ const LINE = {
 // their place in CHAT_LINES (the roll picks pool[floor(roll * 20)]), so a shot can have someone say that one
 const LINE_AT = { torget: 9, lake: 8, everyone: 17 };
 
+// in a shot that shows the game's own HUD, the tag goes to the bottom left, clear of the minimap
+const TAG_LOW = "Object.assign(document.querySelector('#tx .tag').style, { top: 'auto', bottom: 'calc(9.5% + 26px)' });";
 // a setup made from source text, so a shot can splice in the constants above
 const src = (body, extra = {}) => ({ ...extra, setup: new Function(body) });
 const tag = (kicker, text, from, to) => `X.tag(${JSON.stringify(kicker)}, ${JSON.stringify(text)}, X.io(i, ${from}, ${to}, 5));`;
@@ -97,7 +99,7 @@ const NEW = [
 
   // swimming (#2799) until your strength runs out (#2812): the trailer's one silence, the swimmer seen low over the water, and
   // the game's own Drunknad! card. Stamina is set nearly empty so it runs out within the shot
-  { name: 'v05_drown', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+  { name: 'v05_drown', n: 105, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'god off', 'go slattsjon']) G.commands.run(line, 'script');
     __step(10); X.hideToast(); G.keys.up = true;
     for (let s = 0; s < 1200 && !p.swimming; s++) __step(1);
@@ -144,15 +146,14 @@ const NEW = [
     const note = document.getElementById('note-screen');
     if (!note || note.hidden) throw new Error('v08_note: the notice did not open');
     const ui = document.getElementById('ui'); if (ui && !ui.contains(note)) ui.style.visibility = 'hidden';
+    X.bars(false);   // the note is taller than the letterboxed frame
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.fade(i > n - 8 ? (i - (n - 8)) / 8 : 0); };`) },
 
   // the note's way in: the arena's training room and its mixed track (#2805), in at a run with the Kpisten
   { name: 'v09_arena', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'god on', 'arena stage mixed', 'arena take kpisten', 'weapon kpisten']) G.commands.run(line, 'script');
     __step(20); X.hideToast();
-    const H = p.h, fx = Math.sin(H), fz = -Math.cos(H), rx = Math.cos(H), rz = Math.sin(H);
-    X.setCam(cam => { const x = p.x - fx * 5.5 + rx * 1.6, z = p.z - fz * 5.5 + rz * 1.6; X.lens(cam, 50);
-      cam.position.set(x, G.hAt(x, z) + 2.3, z); cam.lookAt(p.x + fx * 14, G.hAt(p.x, p.z) + 1.1, p.z + fz * 14); });
+    const H = p.h;   // the game's own camera, which knows the training room's walls, behind you down the track
     X.pre.push(() => { let best = null, bd = 40; for (const q of G.crowd.npcs) if (q.fighter && !(q.fighter.outS > 0)) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = q; } }
       if (best) G.view.camYaw = Math.atan2(best.x - p.x, -(best.z - p.z)); else G.view.camYaw = H; });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
@@ -164,7 +165,7 @@ const NEW = [
 
   // melee, out of the lab for everyone (#2816): a kick on Torget, slowed down as it lands, and what they drop (#2821) as real
   // Swedish notes (#2857). The star a kick costs is called off, so the police stay out of it
-  { name: 'v10_melee', n: 105, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+  { name: 'v10_melee', n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'go torget']) G.commands.run(line, 'script');
     __step(30); G.commands.run('go person', 'script'); __step(2); X.hideToast();
     document.getElementById('speech-bubbles')?.style.setProperty('display', 'none');
@@ -172,8 +173,9 @@ const NEW = [
     X.keepClear(p, 10, n);
     const a = Math.atan2(n.x - p.x, -(n.z - p.z)); p.x = n.x - Math.sin(a) * 1.0; p.z = n.z + Math.cos(a) * 1.0; G.view.camYaw = p.h = a; __step(2);
     const mx = (p.x + n.x) / 2, mz = (p.z + n.z) / 2, rx = Math.cos(a), rz = Math.sin(a);
-    X.setCam(cam => { const x = mx + rx * 4.2 - Math.sin(a) * 0.8, z = mz + rz * 4.2 + Math.cos(a) * 0.8; X.lens(cam, 40);
-      cam.position.set(x, G.hAt(x, z) + 1.0, z); cam.lookAt(mx + Math.sin(a) * 0.5, G.hAt(mx, mz) + 0.8, mz - Math.cos(a) * 0.5); });
+    // wide enough for where the kick sends them: off to the side, looking a little ahead of the two of you
+    X.setCam(cam => { const x = mx + rx * 7.5 + Math.sin(a) * 1.5, z = mz + rz * 7.5 - Math.cos(a) * 1.5; X.lens(cam, 44);
+      cam.position.set(x, G.hAt(x, z) + 1.3, z); cam.lookAt(mx + Math.sin(a) * 2.2, G.hAt(mx, mz) + 0.7, mz - Math.cos(a) * 2.2); });
     let slow = -1;
     window.__frame = (i, n2) => { X.k = i / (n2 - 1); X.hideToast();
       if (i === 14) X.key('KeyC', true); if (i === 16) X.key('KeyC', false);
@@ -181,15 +183,19 @@ const NEW = [
       if (slow >= 0 && i - slow === 30) X.slow(1);
       if (i === 70) { G.commands.run('stars 0', 'script'); G.commands.run('drop money 500', 'script'); X.mark('drop', i); }
       X.hideToast();
-      ${tag('New', 'Melee, for everyone', 6, 98)} };`) },
+      if (slow >= 0) X.say('Den du sparka', 'Aj! Va gör du?!', 'Ow! What are you doing?!', X.io(i, slow + 2, slow + 44, 4));
+      ${tag('New', 'Melee, for everyone', 6, 66)}
+      if (i > 72) X.tag('New', 'Money in real Swedish notes', X.io(i, 73, n2 - 2, 5)); };`) },
 
   // the notes up close: a fan of them on the cobbles, glowing in the colour of the biggest, the camera turning round them low
   { name: 'v11_notes', n: 60, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
-    for (const line of ['time noon', 'time hold', 'go torget', 'drop money 1000']) G.commands.run(line, 'script');
-    __step(10); X.hideToast(); X.keepClear(p, 8);
+    for (const line of ['time noon', 'time hold', 'go torget']) G.commands.run(line, 'script');
+    __step(10); G.commands.run('drop money 1000', 'script');   // after a step: go moves you on the next one, and the drop lands ahead of where you are
+    __step(20); X.hideToast(); X.keepClear(p, 8);
     const fx = Math.sin(p.h), fz = -Math.cos(p.h), c = { x: p.x + fx * 2.5, z: p.z + fz * 2.5 };
+    const gy = G.hAt(c.x, c.z);
     X.setCam(cam => { const a = p.h + Math.PI * 0.6 + X.k * 0.9, x = c.x + Math.sin(a) * 1.5, z = c.z - Math.cos(a) * 1.5; X.lens(cam, 34);
-      cam.position.set(x, G.hAt(c.x, c.z) + 0.55, z); cam.lookAt(c.x, G.hAt(c.x, c.z) + 0.12, c.z); });
+      cam.position.set(x, gy + 0.55, z); cam.lookAt(c.x, gy + 0.12, c.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('glow', i);
       ${tag('New', 'Money in real Swedish notes', 4, 56)} };`) },
 
@@ -221,15 +227,19 @@ const NEW = [
     for (let s = 0; s < 900 && Math.hypot(car.x - b.x, car.z - b.z) > 150; s++) __step(1);
     X.hideToast();
     const ux = (b.x - car.x), uz = (b.z - car.z), d = Math.hypot(ux, uz), dx = ux / d, dz = uz / d;   // from you to the block
-    const cx = b.x + dx * 11 - dz * 3.5, cz = b.z + dz * 11 + dx * 3.5;
-    X.setCam(cam => { X.lens(cam, X.lerp(34, 44, X.k)); cam.position.set(cx, G.hAt(cx, cz) + 1.5, cz); cam.lookAt(X.lerp(b.x - dx * 30, car.x, 0.7), G.hAt(b.x, b.z) + 1.2, X.lerp(b.z - dz * 30, car.z, 0.7)); });
+    // beside the road, 26 m short of the block on your side: the block ahead in the frame, the Volvo comes up from behind and past
+    const cx = b.x - dx * 26 - dz * 6, cz = b.z - dz * 26 + dx * 6;
+    let hit = -1;
+    X.setCam(cam => { X.lens(cam, 40); cam.position.set(cx, G.hAt(cx, cz) + 1.4, cz);
+      const k = Math.min(1, Math.max(0, 1 - Math.hypot(car.x - b.x, car.z - b.z) / 60)); cam.lookAt(X.lerp(b.x - dx * 10, b.x, k), G.hAt(b.x, b.z) + 1.1, X.lerp(b.z - dz * 10, b.z, k)); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      if (Math.hypot(car.x - b.x, car.z - b.z) < 7) X.mark('hit', i);
+      if (hit < 0 && Math.hypot(car.x - b.x, car.z - b.z) < 7) { hit = i; X.mark('hit', i); }
+      if (hit >= 0) X.say('Du', 'Va fan, vem satte dit den där?!', 'What the hell, who put that there?!', X.io(i, hit + 3, n - 2, 4));
       ${tag('New at three stars', 'Roadblocks', 10, 140)} };`) },
 
   // Hagabanan's motocross (#2701): a hard crash throws you over the bars. Slow motion as you go, and the picture holds still
   // in the air: the drive act's last frame
-  { name: 'v14_crash', n: 105, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+  { name: 'v14_crash', n: 120, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'go hagabanan', 'car husqvarna-250cr', 'enter', 'go hagabanan', 'god off']) G.commands.run(line, 'script');
     const bike = G.game.pcar; if (!bike) throw new Error('v14_crash: not on the bike');
     __step(10); X.hideToast();
@@ -241,7 +251,8 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); G.keys.up = true; G.joy.y = 1;
       if (i === 2) bike.v = Math.max(bike.v, 17);
       if (off < 0 && !G.game.inCar) { off = i; X.slow(0.25); X.mark('thrown', i); }
-      if (off >= 0 && i - off === 14) { X.slow(0); X.mark('freeze', i); }
+      if (off >= 0 && i - off === 30) { X.slow(0); X.mark('freeze', i); }
+      if (off >= 0) X.say('Du', 'Hoppsan. Dä där va inte meningen.', 'Oops. That was not the plan.', X.io(i, off + 6, n - 2, 4));
       ${tag('New', 'Crash hard, fly far', 6, 98)} };`) },
 
   // ---------- the montage: the small things, a beat or two each, cut on the music
@@ -249,9 +260,11 @@ const NEW = [
   { name: 'm1_eyes', n: 30, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
     for (const line of ['go torget', 'time noon', 'time hold', 'adopt cat']) G.commands.run(line, 'script');
     __step(60); X.hideToast();
-    const cat = G.colony.cats.find(k => k.owned) || G.colony.owned; if (!cat) throw new Error('m1_eyes: no cat');
+    const cat = G.colony.owned || G.colony.cats.find(k => k.owned); if (!cat) throw new Error('m1_eyes: no cat');
+    X.keepClear(p, 6); cat.x = p.x + Math.sin(p.h) * 1.6; cat.z = p.z - Math.cos(p.h) * 1.6; cat.h = p.h + Math.PI; __step(2);
+    const gy = G.hAt(cat.x, cat.z);
     X.setCam(cam => { const h = cat.h || 0, x = cat.x + Math.sin(h) * 0.75, z = cat.z - Math.cos(h) * 0.75; X.lens(cam, 32);
-      cam.position.set(x, G.hAt(cat.x, cat.z) + 0.3, z); cam.lookAt(cat.x, G.hAt(cat.x, cat.z) + 0.24, cat.z); });
+      cam.position.set(x, gy + 0.3, z); cam.lookAt(cat.x, gy + 0.24, cat.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'A glint in every eye', 2, 28)} };`) },
 
   // your cat in the cargo moped's load bed (#2796)
@@ -289,7 +302,7 @@ const NEW = [
   // the minimap's layers (#2823), the ostkaka mark among them: the game's own screen, with its layers menu open
   { name: 'm5_minimap', n: 30, ...src(`const G = __G, X = __X; X.start();
     for (const line of ['time noon', 'time hold', 'go torget', 'drop ostkaka', 'settings minimap-ostkaka on']) G.commands.run(line, 'script');
-    __step(20); X.hideToast(); X.key('KeyO', true); X.key('KeyO', false); __step(4);
+    __step(20); X.hideToast(); X.key('KeyO', true); X.key('KeyO', false); __step(4); ${TAG_LOW}
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Choose what the minimap shows', 2, 28)} };`) },
 
   // empty cans into the pantmaskin at Hemköp (#2821), the receipt ticking up
@@ -297,8 +310,8 @@ const NEW = [
     for (const line of ['time noon', 'time hold', 'go hemkop', 'give tomburk 12']) G.commands.run(line, 'script');
     __step(10); X.keepClear(p, 6); G.action(); __step(15); X.hideToast();
     const fx = Math.sin(p.h), fz = -Math.cos(p.h), rx = Math.cos(p.h), rz = Math.sin(p.h);
-    X.setCam(cam => { const x = p.x + rx * 1.9 - fx * 0.6, z = p.z + rz * 1.9 - fz * 0.6; X.lens(cam, 40);
-      cam.position.set(x, G.hAt(p.x, p.z) + 1.5, z); cam.lookAt(p.x + fx * 0.9, G.hAt(p.x, p.z) + 1.1, p.z + fz * 0.9); });
+    X.setCam(cam => { const x = p.x + rx * 2.8 - fx * 1.6, z = p.z + rz * 2.8 - fz * 1.6; X.lens(cam, 40);
+      cam.position.set(x, G.hAt(p.x, p.z) + 1.7, z); cam.lookAt(p.x + fx * 0.8, G.hAt(p.x, p.z) + 1.2, p.z + fz * 0.8); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pant your cans at Hemköp', 2, 28)} };`) },
 
   // every weapon its own picture (#2817): the wheel held open, the game's own screen
@@ -308,6 +321,7 @@ const NEW = [
     for (let t = 0; t < 80 && document.querySelectorAll('.lab-weapon img.tile, #lab-wheel img').length < 1; t++) { __step(2); await new Promise(r => setTimeout(r, 120)); }
     for (let t = 0; t < 30; t++) { __step(1); await new Promise(r => setTimeout(r, 60)); }
     X.hideToast(); X.key('KeyQ', true); __step(6);
+    Object.assign(document.querySelector('#tx .tag').style, { top: 'auto', bottom: 'calc(9.5% + 26px)' });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Every gun, its own picture', X.io(i, 2, n - 2, 5)); }; } },
 
   // and the fixes, when there are enough to name, over black
@@ -354,8 +368,8 @@ const NEW = [
 ];
 
 // The cut, in the order the shots play. The fixes card plays only when there are ten or more
-const CUT = ['v01_cold', 'v02_version', 'v03_beach', 'v04_dive', 'v05_drown', 'v06_jetski', 'v07_horses', 'v08_note', 'v09_arena', 'v10_melee', 'v11_notes',
-  'v12_drift', 'v13_roadblock', 'v14_crash', 'm1_eyes', 'm2_catbed', 'm3_hug', 'm4_rc', 'm5_minimap', 'm6_pant', 'm7_weapons',
+const CUT = ['v01_cold', 'v02_version', 'v03_beach', 'v04_dive', 'v05_drown', 'v06_jetski', 'v07_horses', 'v08_note', 'v09_arena', 'v10_melee',
+  'v12_drift', 'v13_roadblock', 'v14_crash', 'm2_catbed', 'm3_hug', 'm4_rc', 'm5_minimap', 'm6_pant', 'm7_weapons',
   ...(FIXES >= 10 ? ['v15_fixes'] : []), 'v16_title', 'v17_discord', 'v18_stinger'];
 module.exports = CUT.map(name => { const s = NEW.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
 module.exports.spare = NEW.filter(s => !CUT.includes(s.name));
