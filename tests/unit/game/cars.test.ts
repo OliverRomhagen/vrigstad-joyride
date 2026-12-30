@@ -1050,8 +1050,11 @@ describe('traffic pace', () => {
 });
 
 describe('traffic and people walking', () => {
+  // who stands in the road: a pedestrian from the crowd, or you on foot
+  const Walker = { SOMEONE: 'someone', YOU: 'you' } as const;
+  type Walker = (typeof Walker)[keyof typeof Walker];
   // a traffic car up to speed, and someone `ahead` m in front of it and `side` m to its right (its left is (-cos h, -sin h))
-  const withWalker = (ahead: number, side: number, down = false, who = 'someone') => {
+  const withWalker = (ahead: number, side: number, down = false, who: Walker = Walker.SOMEONE) => {
     const { cars, walkers, player } = fleet();
     const c = trafficCar('volvo', 0, 500, 400);
     cars.add(c);
@@ -1059,12 +1062,12 @@ describe('traffic and people walking', () => {
     const fx = Math.sin(c.h),
       fz = -Math.cos(c.h);
     const at = { x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side };
-    if (who === 'you') Object.assign(player, at);
+    if (who === Walker.YOU) Object.assign(player, at);
     else walkers.push({ ...at, down });
-    return { cars, c, walker: who === 'you' ? player : walkers[0]! };
+    return { cars, c, walker: who === Walker.YOU ? player : walkers[0]! };
   };
 
-  it.each(['someone', 'you'])(
+  it.each([Walker.SOMEONE, Walker.YOU])(
     'stops for %s in its lane rather than push them along, and drives on once they have crossed',
     who => {
       const { cars, c, walker } = withWalker(8, 0.5, false, who);
@@ -1097,20 +1100,23 @@ describe('traffic and people walking', () => {
     }
   });
 
-  it.each(['someone', 'you'])('drives on past %s on the pavement beyond a bend, straight ahead but in no road', who => {
-    const { cars, walkers, player } = fleet({ r: [{ ...STREET, p: [-600, 0, 0, 0, 0, -600] }] });
-    const c = trafficCar('volvo', -30, 0, 570);
-    cars.add(c);
-    const at = { x: 3.8, z: 1 }; // 3.8 m off the second leg
-    if (who === 'you') Object.assign(player, at);
-    else walkers.push(at);
-    let stoodS = 0;
-    for (let t = 0; t < 8; t += DT) {
-      cars.updateTraffic(c, DT);
-      stoodS = Math.max(stoodS, c.blocked);
-    }
-    expect(stoodS).toBe(0);
-  });
+  it.each([Walker.SOMEONE, Walker.YOU])(
+    'drives on past %s on the pavement beyond a bend, straight ahead but in no road',
+    who => {
+      const { cars, walkers, player } = fleet({ r: [{ ...STREET, p: [-600, 0, 0, 0, 0, -600] }] });
+      const c = trafficCar('volvo', -30, 0, 570);
+      cars.add(c);
+      const at = { x: 3.8, z: 1 }; // 3.8 m off the second leg
+      if (who === Walker.YOU) Object.assign(player, at);
+      else walkers.push(at);
+      let stoodS = 0;
+      for (let t = 0; t < 8; t += DT) {
+        cars.updateTraffic(c, DT);
+        stoodS = Math.max(stoodS, c.blocked);
+      }
+      expect(stoodS).toBe(0);
+    },
+  );
 });
 
 describe('traffic and you at its door (#1763)', () => {
