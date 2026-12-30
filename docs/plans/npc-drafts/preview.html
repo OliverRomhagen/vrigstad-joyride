@@ -499,6 +499,7 @@ kbd {
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Banknotes } from '/src/game/render/banknotes.ts';
 import {
   CAN_GLIMMER,
   CAN_SHOWN_SCALE,
@@ -522,6 +523,7 @@ import { Loader, LoadStatus } from '/src/game/sim/loader.ts';
 import { CAR_MODELS_FAILED, CAR_MODELS_PART, LoadPartId } from '/src/game/sim/loading-lines.ts';
 import { VEHICLE_SPECS } from '/src/game/sim/vehicle-spec.ts';
 import { FURNITURE_MODELS } from '/src/world/mesh/street-furniture.ts';
+import { makeRnd } from '/src/world/random.ts';
 import { col, srgb } from '/src/world/three-legacy.ts';
 import { EffectLayer, shotEffectFor } from '../paintball-pistol/comic-fx.ts';
 import * as weapons from '../paintball-pistol/pickadoll-model.ts'; // the weapon drafts (#868)
@@ -684,6 +686,7 @@ const CATEGORY_NAMES = {
 const Status = { DRAFT: 'draft', IN_GAME: 'in-game', SKETCH: 'sketch' };
 const STATUS_NAMES = { [Status.DRAFT]: 'Draft', [Status.IN_GAME]: 'In the game', [Status.SKETCH]: 'Sketch' };
 const ALL = 'all'; // a filter that lets everything through
+const BANKNOTES = 'banknotes'; // the game's shower of notes, below
 const SOURCES = {
   [Category.PEOPLE]: 'docs/plans/npc-drafts/people-model.ts',
   [Category.ANIMALS]: 'docs/plans/npc-drafts/animals-model.ts',
@@ -897,8 +900,18 @@ const LIBRARY = [
     family: 'Drops',
     status: Status.IN_GAME,
     source: 'src/game/render/drop-props.ts',
-    note: 'Turns and bobs in a glow that says what it is: green an ostkaka (a slice of småländsk curd cake with strawberry jam), blue money, cream a gun, gold a legendary; an item with no model yet floats as a carton with a ?',
+    note: 'Turns and bobs in a glow that says what it is: green an ostkaka (a slice of småländsk curd cake with strawberry jam), money in its biggest note’s colour, cream a gun, gold a legendary; an item with no model yet floats as a carton with a ?',
   })),
+  // the game's own shower of notes (L, låt det regna), falling again each time the last has faded
+  {
+    id: BANKNOTES,
+    name: 'Banknotes',
+    category: Category.PROPS,
+    family: 'Pengar',
+    status: Status.IN_GAME,
+    source: 'src/game/render/banknotes.ts',
+    note: 'The six values of the series, each its own colour and width, with a foil patch that glints as it tumbles',
+  },
   ...CONTEXT_CARS.map(c => ({
     id: `ctx:${c.id}`,
     name: `By the ${c.name}`,
@@ -1400,6 +1413,38 @@ async function kaparenScene() {
   };
 }
 
+// the banknotes as the game throws them, over the page's floor: the class itself, ticked by the page's loop
+function banknoteShower() {
+  const g = new THREE.Group(),
+    notes = new Banknotes({
+      scene: g,
+      camera,
+      glint: () => 1, // the page's sun is a clear midday's
+      doc: document,
+      groundAt: () => 0,
+      rnd: makeRnd(76),
+      calmMotion: { matches: calm },
+    });
+  notes.drop({ x: 0, z: 0 }); // before the page frames them, so the camera takes in the whole shower
+  // the note faces are the series' own (note-series.ts), which the drops' money shares: free only the shower's geometry
+  // and materials, never their textures
+  const owned = new Set();
+  g.traverse(o => {
+    if (o.geometry) owned.add(o.geometry);
+    for (const m of [o.material ?? []].flat()) owned.add(m);
+  });
+  g.userData.shared = true;
+  g.userData.owned = [...owned];
+  let last = null;
+  g.userData[TICK_EFFECTS] = t => {
+    const dt = last === null ? 0 : Math.min(0.1, t - last); // a hidden tab's gap doesn't drop them all at once
+    last = t;
+    notes.update(dt);
+    if (!notes.live) notes.drop({ x: 0, z: 0 });
+  };
+  return { model: g, caption: 'Banknotes: 20, 50, 100, 200, 500 and 1000 kronor, as L throws them', props: true };
+}
+
 // Knallen in sell mode: the pack stood on its frame, the rug out with the goods on it, and Dragen at its other end
 function knallenScene() {
   const g = new THREE.Group(),
@@ -1581,6 +1626,7 @@ function build(id) {
       props: true,
     };
   }
+  if (id === BANKNOTES) return banknoteShower();
   if (id === 'pelle') {
     // Plåt-Pelle as the game draws him: facing -z, so turned to face the camera like everyone else
     const pelle = platPelle();
