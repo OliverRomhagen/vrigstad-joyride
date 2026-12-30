@@ -5,6 +5,7 @@ import { STEP_S } from '#game/sim/fixed-step';
 import { PHYSICS } from '#game/sim/physics-tunables';
 import {
   CHASSIS_GROUPS,
+  DRIVEN_OBSTACLE_GROUPS,
   newSegmentHit,
   PhysicsWorld,
   type PhysicsWorldOptions,
@@ -13,6 +14,8 @@ import {
   speedAfterPushBack,
 } from '#game/sim/physics-world';
 import { BuildingKind } from '#world/data';
+import { Decks } from '#world/decks';
+import { landmarkPoint } from '#world/landmarks';
 import { makeWorld, square } from '../../world/fixture';
 
 beforeAll(() => RAPIER.init());
@@ -153,6 +156,84 @@ describe("the driven car's patch of the ground as drawn (#2166)", () => {
     w.dispose();
   });
 
+  it("stands a jetty's planks as boxes over the lake bed, with no ground past their edges (#2602)", () => {
+    // a jetty shaped as Slättsjön's diving jetty, at the origin, its top 0.4 m over a lake whose bed is 1.2 m under the level
+    const deck = {
+        x: 0,
+        z: 0,
+        angle: -2.2704,
+        planks: [
+          { u0: -0.6, u1: 0.6, v0: 0, v1: 8.75 },
+          { u0: -1.05, u1: 1.05, v0: 8.75, v1: 42.1 },
+          { u0: 1.05, u1: 5.2, v0: 12.75, v1: 15 },
+          { u0: -1.05, u1: 5.7, v0: 37, v1: 42.1 },
+        ],
+      },
+      jetty = new Decks([deck], () => 0),
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: field(() => -1.2),
+        groundAt: (x, z) => jetty.deckAt(x, z) ?? -1.2, // the ground as drawn, the planks in it, as the game's
+        waterBed: { inWater: () => true, sinkM: 0.55 },
+        jetties: jetty,
+        props: [],
+      }),
+      at = (u: number, v: number) => landmarkPoint(deck, u, v);
+    const end = at(0, 40);
+    w.followDrivenGround(end.x, end.z);
+    w.step();
+    const ray = (p: { x: number; z: number }) => wheelRay(w, p.x, p.z) ?? Number.NaN;
+    expect(ray(at(0, 39.5))).toBeCloseTo(0.4, 3); // the planks
+    expect(ray(at(-0.8, 30))).toBeCloseTo(0.4, 3); // across the whole stem, out to its edge
+    // 0.3 m past the end and off the side: the bed, unsunk as off a shore, so a car rolled off meets it with its wheels
+    expect(ray(at(0, 42.4))).toBeCloseTo(-1.2, 1);
+    expect(ray(at(-1.35, 30))).toBeCloseTo(-1.2, 1);
+    expect(ray(at(0, 52))).toBeCloseTo(-1.75, 2); // a car's length and two samples more out: sunk as anywhere in the lake
+    expect(w.drivenGroundAt(end.x, end.z)).toBeCloseTo(0.4, 3); // a car put on it is set down on its planks
+    // a car in the water beside it meets the planks' side where they are drawn
+    const side = at(-3, 30),
+      across = landmarkPoint({ ...deck, x: 0, z: 0 }, 1, 0),
+      hit = w.world.castRay(
+        new RAPIER.Ray({ x: side.x, y: 0.2, z: side.z }, { x: across.x, y: 0, z: across.z }),
+        5,
+        true,
+        undefined,
+        CHASSIS_GROUPS,
+      );
+    expect(hit?.timeOfImpact).toBeCloseTo(3 - 1.05, 2);
+    // to a loose thing (a ragdoll, a thrown box, a car in traffic) the planks are as any box: one slid along them stops
+    const body = w.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic()
+        .setTranslation(at(0, 30).x, 0.65, at(0, 30).z)
+        .setLinvel(across.z * 3, 0, -across.x * 3), // along the stem, at 3 m/s
+    );
+    w.world.createCollider(RAPIER.ColliderDesc.cuboid(0.25, 0.25, 0.25), body);
+    for (let i = 0; i < 90; i++) w.step();
+    expect(Math.hypot(body.linvel().x, body.linvel().z)).toBeLessThan(0.1);
+    w.dispose();
+  });
+
+  it("raises the car's ground to a jetty's top where it starts on dry land, so it drives up without a step (#2602)", () => {
+    // a jetty along +z from the origin, its first 5 m over dry ground 0.3 m under its top, then the lake
+    const deck = { x: 0, z: 0, angle: 0, planks: [{ u0: -1, u1: 1, v0: 0, v1: 20 }] },
+      jetty = new Decks([deck], () => 0),
+      dry = (z: number) => z < 5,
+      bed = (z: number) => (dry(z) ? 0.1 : -1.2),
+      w = new PhysicsWorld(RAPIER, {
+        data: makeWorld({}),
+        heightfield: field((_x, z) => bed(z)),
+        groundAt: (x, z) => jetty.deckAt(x, z) ?? bed(z),
+        waterBed: { inWater: (_x, z) => !dry(z), sinkM: 0.55 },
+        jetties: jetty,
+        props: [],
+      });
+    w.followDrivenGround(0, 0);
+    expect(w.drivenGroundAt(0, -1)).toBeCloseTo(0.4, 3); // a sample out from its shore end: up to its top already
+    expect(w.drivenGroundAt(0, -2)).toBeCloseTo(0.1, 3); // and then the shore
+    expect(w.drivenGroundAt(0, 10)).toBeCloseTo(0.4, 3); // set down on it over the water
+    w.dispose();
+  });
+
   it('stops the chassis at a railing, but lets a shot through it', () => {
     // a railing across x 5, 0.2 m thick and 1.1 m over the road
     const w = make([{ p: [4.9, -5, 5.1, -5, 5.1, 5, 4.9, 5], topY: [2.1, 2.1, 2.1, 2.1], bottomY: 0.5 }]);
@@ -167,6 +248,50 @@ describe("the driven car's patch of the ground as drawn (#2166)", () => {
     expect(across?.timeOfImpact).toBeCloseTo(4.9, 2);
     const hit = newSegmentHit();
     expect(w.castSegment(0, 1.5, 0, 9, 1.5, 0, null, hit)).toBe(false);
+    w.dispose();
+  });
+
+  it('stops the chassis at a trunk only it meets, but lets a shot and a look through it', () => {
+    // a trunk 5 m along x, as driven-obstacles.ts stands one near the player's car
+    const w = make();
+    w.world.createCollider(
+      RAPIER.ColliderDesc.cylinder(1.75, 0.3).setTranslation(5, 1.25, 0).setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
+    );
+    w.step();
+    const across = w.world.castRay(
+      new RAPIER.Ray({ x: 0, y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }),
+      20,
+      true,
+      undefined,
+      CHASSIS_GROUPS,
+    );
+    expect(across?.timeOfImpact).toBeCloseTo(4.7, 2);
+    const hit = newSegmentHit();
+    expect(w.castSegment(0, 1.5, 0, 9, 1.5, 0, null, hit)).toBe(false);
+    expect(w.castRay(0, 1.5, 0, 1, 0, 0, 9)).toBeNull();
+    w.dispose();
+  });
+
+  it('stops the chassis at a driven-only solid, but lets a shot and a look over a low wall through it', () => {
+    // a landmark's low wall across x 5, stood up to a car's 1.1 m over the road though it is drawn lower
+    const w = new PhysicsWorld(RAPIER, {
+      data: makeWorld({}),
+      heightfield: flat,
+      groundAt: drawn,
+      drivenSolids: [{ p: [4.9, -5, 5.1, -5, 5.1, 5, 4.9, 5], topY: [2.1, 2.1, 2.1, 2.1] }],
+      props: [],
+    });
+    w.step();
+    const across = w.world.castRay(
+      new RAPIER.Ray({ x: 0, y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }),
+      20,
+      true,
+      undefined,
+      CHASSIS_GROUPS,
+    );
+    expect(across?.timeOfImpact).toBeCloseTo(4.9, 2);
+    expect(w.castSegment(0, 1.5, 0, 9, 1.5, 0, null, newSegmentHit())).toBe(false);
+    expect(w.castRay(0, 1.5, 0, 1, 0, 0, 9)).toBeNull();
     w.dispose();
   });
 });
@@ -265,14 +390,31 @@ describe('PhysicsWorld', () => {
           undefined,
           CHASSIS_GROUPS,
         );
-    w.followSolidPerson({ x: 5, z: 0 }, 0.35);
+    w.followSolidPerson(0, { x: 5, z: 0 }, 0.35);
     w.step();
     expect(across()?.timeOfImpact).toBeCloseTo(4.65, 2);
     // only the chassis: a shot and the police's sight (castSegment) pass him, as they did before he had a body
     expect(w.castSegment(0, 1, 0, 9, 1, 0, null, newSegmentHit())).toBe(false);
-    w.followSolidPerson(null, 0.35);
+    w.followSolidPerson(0, null, 0.35);
     w.step();
     expect(across()).toBeNull();
+    w.dispose();
+  });
+
+  it('stops the chassis at each solid person, Plåt-Pelle and Galne Gunnar, apart, and not at one who has gone in', () => {
+    const w = world(flat),
+      along = (z: number) =>
+        w.world.castRay(new RAPIER.Ray({ x: 0, y: 1, z }, { x: 1, y: 0, z: 0 }), 20, true, undefined, CHASSIS_GROUPS);
+    w.followSolidPerson(0, { x: 5, z: 0 }, 0.35);
+    w.followSolidPerson(1, { x: 8, z: 10 }, 0.4);
+    w.step();
+    expect(along(0)?.timeOfImpact).toBeCloseTo(4.65, 2);
+    expect(along(10)?.timeOfImpact).toBeCloseTo(7.6, 2);
+    // the second goes indoors: only his body leaves, the first still stands
+    w.followSolidPerson(1, null, 0.4);
+    w.step();
+    expect(along(10)).toBeNull();
+    expect(along(0)?.timeOfImpact).toBeCloseTo(4.65, 2);
     w.dispose();
   });
 
@@ -351,6 +493,24 @@ describe('PhysicsWorld', () => {
   it("leaves out the walls of a building the solids replace, so a shot goes in at Skroten's door", () => {
     const data = makeWorld({ b: [{ p: square(20, -5, 10), h: 5, k: BuildingKind.OTHER }] });
     const w = new PhysicsWorld(RAPIER, { data, heightfield: flat, props: [], passable: [0] });
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull();
+    w.dispose();
+  });
+
+  it("builds the walls again from the builder's houses: an added one stands, a moved one leaves its old place", () => {
+    const w = new PhysicsWorld(RAPIER, { data: makeWorld({}), heightfield: flat, props: [] });
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull();
+    // a house added at x 20, seen from the next step
+    w.replaceWalls({ b: [{ p: square(20, -5, 10), h: 5, k: BuildingKind.OTHER }] }, []);
+    w.step();
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeCloseTo(20, 2);
+    // moved to x 40: nothing is left at x 20
+    w.replaceWalls({ b: [{ p: square(40, -5, 10), h: 5, k: BuildingKind.OTHER }] }, []);
+    w.step();
+    expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeCloseTo(40, 2);
+    // and one the solids replace stays out
+    w.replaceWalls({ b: [{ p: square(40, -5, 10), h: 5, k: BuildingKind.OTHER }] }, [0]);
+    w.step();
     expect(w.castRay(0, 2, 0, 1, 0, 0, 100)).toBeNull();
     w.dispose();
   });
@@ -828,6 +988,31 @@ describe('PhysicsWorld', () => {
     awayFor(w, [c], 100);
     expect(w.loosened).toEqual([0]);
     w.dispose();
+  });
+
+  it("lets a knocked mailbox fly through the driven car's trunks, which stand only for its chassis", () => {
+    const flight = (obstacle: boolean) => {
+      const w = world(flat, [mailbox(10, 0)]),
+        c = car(8, 4);
+      w.follow([c], null, c, null);
+      c.x += 1; // traffic passes: it joins, anchored
+      w.follow([c], null, c, null);
+      // a trunk 1 m east of the mailbox, as driven-obstacles.ts stands one near the player's car
+      if (obstacle)
+        w.world.createCollider(
+          RAPIER.ColliderDesc.cylinder(1.75, 0.3)
+            .setTranslation(11, 1.25, 0)
+            .setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
+        );
+      w.knockProp(0, 10, 0.65, 0, 120, 0, 0); // 10 m/s east
+      for (let k = 0; k < 30; k++) w.step();
+      const x = w.propPose(0, pose()).x;
+      w.dispose();
+      return x;
+    };
+    const past = flight(true);
+    expect(past).toBeGreaterThan(12);
+    expect(past).toBeCloseTo(flight(false), 3);
   });
 
   it('keeps a mailbox down that one the player shot over knocks over in turn', () => {
@@ -1352,8 +1537,8 @@ describe('PhysicsWorld', () => {
       parts: [{ x: 0.5, y: 0.4, z: 0, hx: 1.5, hy: 0.4, hz: 0.025, massKg: 10 }],
     };
     const w = world(flat, [board]);
-    w.followSolidPerson({ x: 30, z: 30 }, 0.35);
-    w.followSolidPerson(null, 0.35);
+    w.followSolidPerson(0, { x: 30, z: 30 }, 0.35);
+    w.followSolidPerson(0, null, 0.35);
     let x = -6;
     for (let k = 0; k < 180; k++) {
       x += 4 * STEP_S;
@@ -1671,6 +1856,15 @@ describe('what only sight meets', () => {
     w.dispose();
   });
 
+  it('built ahead, in an idle moment, sees the roof and the hedge as when built at the first look', () => {
+    const w = make();
+    w.prepareSight();
+    w.prepareSight(); // built once
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(true); // the roof
+    expect(w.sightBlocked(0, 1.1, 20, 0, 1.1, 0, hit)).toBe(true); // across the hedge at z 10
+    w.dispose();
+  });
+
   it('hides someone behind a hedge from sight alone: shots and everything else pass through it', () => {
     const w = make();
     expect(w.sightBlocked(0, 1.6, 0, 0, 1.1, 20, hit)).toBe(true);
@@ -1678,6 +1872,17 @@ describe('what only sight meets', () => {
     expect(w.castSegment(0, 1.6, 0, 0, 1.1, 20, null, hit)).toBe(false);
     expect(w.sightBlocked(0, 5, 0, 0, 1.6, 20, hit)).toBe(false); // over it, from a window
     expect(w.sightBlocked(10, 1.6, 0, 10, 1.1, 20, hit)).toBe(false); // past its end
+    w.dispose();
+  });
+
+  it("follows the builder's houses: a moved roof hides from where it stands now, not from where it stood", () => {
+    const w = make();
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(true); // built from the world's own house, at x 20 to 30
+    // moved 20 m north: its old place hides nothing, its new one does, by the same line moved with it
+    w.replaceWalls({ b: [{ p: square(20, -25, 10), h: 5, k: BuildingKind.OTHER, g: [25, -25, 25, -15, 5] }] }, []);
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(false);
+    expect(w.sightBlocked(0, 1.6, -20, 28, 7.5, -20, hit)).toBe(true);
+    expect(w.sightBlocked(0, 1.6, 0, 0, 1.1, 20, hit)).toBe(true); // and the hedge, which no house holds, still hides
     w.dispose();
   });
 });

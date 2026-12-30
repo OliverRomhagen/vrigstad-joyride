@@ -95,6 +95,32 @@ export const RAPIER_DRIVE = {
   // where the tyres' push meets the body, as a share of the way from the centre of mass down to the ground (Bullet's
   // roll influence): at 1 a sideways slide into a curb levers the car over it, lower keeps it on its wheels
   ROLL_INFLUENCE: 0.35,
+  // the speed at which the front wheels' lock has halved (m/s), as STEERING.LOCK_FADE_MS is drive()'s: its 13 left 7° of
+  // lock at 90 km/h, and the playtest of #2551 found the car heavy to steer at speed. At 17 a small correction at 90 km/h
+  // turns it half as far again (9.6° in half a second at a third of the stick, from 6.4°)
+  LOCK_FADE_MS: 17,
+  // the most sideways pull the steering assist turns the car by (m/s²), for a car type without its own, as
+  // DRIVING.LAT_MAX_MS2 (14) is drive()'s: there the car ran wide of a corner it was steered round. The tyres give about 15.5
+  // of it; a full lock held at 50 km/h scrubs speed and keeps tightening the turn
+  LAT_MAX_MS2: 17,
+  // after a slide or a flick, how long the rear takes to grip again (s), as DRIVING.RECOVER_S (0.9) is drive()'s: there a
+  // slide let go slid on for most of a second
+  RECOVER_S: 0.55,
+  // in a held slide, how fast the line follows the nose (1/s), as DRIVING.DRIFT_GRIP (1.6) is drive()'s: there the line
+  // turned 63° in a second of slide at 15 m/s while the nose turned 114°, and the playtest called it slippery; at 2.6, 78°
+  DRIFT_LINE_GRIP: 2.6,
+  // in a held slide, how far steering against it turns the nose back: at 1 a full countersteer stops the nose's swing, past
+  // 1 it turns back toward the line, so the slide closes and is caught. Into the slide, steering tightens it at 0.4. In
+  // drive() a countersteer only slows the swing, and the playtest of #2551 found the slide couldn't be caught
+  DRIFT_COUNTER_STEER: 1.6,
+  // a held slide countersteered this near straight (rad) is caught: it ends as if Space were let go, turbo and all
+  DRIFT_CATCH_SLIP_RAD: 0.2,
+  // a held slide can be caught only once it has opened this wide (rad): a slide starts under the catch angle, so a swing
+  // into it the other way (Space and right, then left) was caught within a few frames
+  DRIFT_CATCH_FROM_RAD: 0.4,
+  // how much looser each flick leaves the rear (s of RECOVER_S), as DRIVING.FLICK_LOOSE (0.5 of 0.9) is drive()'s: the same
+  // share of the shorter recovery, so each flick of a run still swings the car more than the last
+  FLICK_LOOSE_S: 0.3,
   // bumped when a number needs the car made again
   generation: 0,
 };
@@ -235,6 +261,54 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 1,
     max: 40,
     help: 'how fast a held slide’s turn eases to its drift yaw',
+  });
+  add('lock-fade-speed', 'LOCK_FADE_MS', {
+    unit: 'm/s',
+    min: 1,
+    max: 60,
+    help: 'the speed at which the front wheels’ lock has halved; higher steers more at speed',
+  });
+  add('max-sideways-accel', 'LAT_MAX_MS2', {
+    unit: 'm/s²',
+    min: 3,
+    max: 30,
+    help: 'the most sideways pull the steering turns the car by, for a car type without its own',
+  });
+  add('grip-recovery', 'RECOVER_S', {
+    unit: 's',
+    min: 0.1,
+    max: 5,
+    help: 'after a slide or a flick, how long the rear takes to grip again',
+  });
+  add('drift-line-grip', 'DRIFT_LINE_GRIP', {
+    unit: '1/s',
+    min: 0.1,
+    max: 20,
+    help: 'in a held slide, how fast the line follows the nose; lower slides on',
+  });
+  add('drift-counter-steer', 'DRIFT_COUNTER_STEER', {
+    unit: 'share',
+    min: 0,
+    max: 3,
+    help: 'in a held slide, how far steering against it turns the nose back; past 1 the slide closes',
+  });
+  add('drift-catch-slip', 'DRIFT_CATCH_SLIP_RAD', {
+    unit: 'rad',
+    min: 0,
+    max: 1,
+    help: 'a held slide countersteered this near straight is caught and ends, as if Space were let go',
+  });
+  add('drift-catch-from', 'DRIFT_CATCH_FROM_RAD', {
+    unit: 'rad',
+    min: 0,
+    max: 1.5,
+    help: 'how wide a held slide must have opened before a countersteer can catch it',
+  });
+  add('flick-loose', 'FLICK_LOOSE_S', {
+    unit: 's',
+    min: 0,
+    max: 2,
+    help: 'how much looser each flick leaves the rear, in seconds of grip-recovery',
   });
   add('overspeed-brake', 'OVERSPEED_BRAKE_MS2', {
     unit: 'm/s²',

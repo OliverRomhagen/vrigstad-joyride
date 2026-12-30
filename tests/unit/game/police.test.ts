@@ -46,6 +46,7 @@ function wanted(
   lines?: RoadLine[],
   openLine?: WantedDeps['openLine'],
   rnd = makeRnd(1),
+  inWater?: WantedDeps['inWater'],
 ) {
   const roads = {
     lines: lines ?? [
@@ -61,12 +62,24 @@ function wanted(
   } as unknown as Pick<RoadNetwork, 'lines' | 'driveable'>;
   const toasts: string[] = [],
     driven: { thr: number; steer: number; brake: boolean }[] = [];
-  const world = { lyingLow: false, god: false, caught: 0, removed: 0, evading: false };
+  const world = {
+    lyingLow: false,
+    god: false,
+    caught: 0,
+    removed: 0,
+    evading: false,
+    taken: [] as [number, number][],
+    solid: false,
+  };
   const deps: WantedDeps = {
     roads,
     rnd,
     pick: a => a[Math.floor(rnd() * a.length)],
-    spawnCar: (x, z, h): PoliceCar => ({ x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 }),
+    isClear: (x, z) => !world.taken.some(([tx, tz]) => tx === x && tz === z),
+    spawnCar: (x, z, h): PoliceCar => {
+      if (world.solid) world.taken.push([x, z]);
+      return { x, z, h, vh: h, v: 0, rev: 0, stuck: 0, revSteer: 1, dmg: 0 };
+    },
     removeCar: () => {
       world.removed++;
     },
@@ -96,6 +109,7 @@ function wanted(
     },
     sight,
     openLine,
+    inWater,
   };
   return { w: new Wanted(deps), deps, toasts, driven, world };
 }
@@ -106,6 +120,51 @@ function run(w: Wanted, secs: number, speed = 0, stop = () => false) {
 }
 
 describe('Wanted', () => {
+  // one road per spot, each a single point
+  const spots = (...at: [number, number][]) => at.map(p => street([p, p]));
+
+  // `world.solid` makes a police car take its spot, as Fleet.isClear sees it; other tests leave it off to stack cars on one road
+  it('sends cars from the farthest free roads it tried when none is in the spawn ring (#2646)', () => {
+    const { w, world } = wanted(false, 14, undefined, spots([20, 0], [150, 0], [60, 0]));
+    world.solid = true;
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.x)).toEqual([150, 60, 20]);
+  });
+
+  it('prefers free roads just past the spawn ring to ones far past it or inside it (#2646)', () => {
+    const { w, world } = wanted(false, 14, undefined, spots([150, 0], [900, 0], [600, 0]));
+    world.solid = true;
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.x)).toEqual([600, 900, 150]);
+  });
+
+  it('spawns no car inside another one (#2646)', () => {
+    const { w, world } = wanted(
+      false,
+      14,
+      undefined,
+      spots([300, 0], [310, 0], [320, 0], [0, 300], [0, 310], [0, 320]),
+    );
+    world.solid = true;
+    world.taken.push([300, 0], [310, 0], [320, 0]);
+    w.setStars(MAX_STARS);
+    run(w, 0.01);
+    expect(w.police.map(p => p.z).sort()).toEqual([300, 310, 320]);
+  });
+
+  it('waits for a spot to come free rather than spawn inside a car (#2646)', () => {
+    const { w, world } = wanted();
+    world.taken.push([300, 0]);
+    w.addStar();
+    run(w, 0.05);
+    expect(w.police).toHaveLength(0);
+    world.taken.length = 0;
+    run(w, 0.01);
+    expect(w.police).toHaveLength(1);
+  });
+
   it('chases a decoy instead of you while fooled, then you again (#1542)', () => {
     // the stand-in driving never turns a car, so this reads the steering the police ask for
     const { w, driven } = wanted();
@@ -916,9 +975,12 @@ describe('following the roads (#2453)', () => {
       ]),
     ];
     const T = { x: 0, z: 0 };
-    const retry = (openLine: (ax: number, az: number, bx: number, bz: number) => boolean) => {
+    const retry = (
+      openLine: (ax: number, az: number, bx: number, bz: number) => boolean,
+      inWater?: (x: number, z: number) => boolean,
+    ) => {
       planCalls.n = 0;
-      const r = wanted(false, 14, undefined, lines, openLine);
+      const r = wanted(false, 14, undefined, lines, openLine, makeRnd(1), inWater);
       r.w.addStar();
       r.w.update(DT, T, 0);
       place(r.w.police[0], 150, 0, T.x, T.z);
@@ -929,6 +991,9 @@ describe('following the roads (#2453)', () => {
     expect(Math.abs(retry(() => true).driven.at(-1)!.steer)).toBeLessThan(0.05);
     // with something solid across: north up the road, round the dog-leg
     expect(retry(() => false).driven.at(-1)!.steer).toBeGreaterThan(0.5);
+    // with a stream 2 m wide across it, though nothing solid: round by the road too, not into the water (#2735)
+    const stream = (x: number) => x > 74 && x < 76;
+    expect(retry(() => true, stream).driven.at(-1)!.steer).toBeGreaterThan(0.5);
   });
 
   it('judges the shortcut once per plan, so a car partway along its route stays on the road', () => {
@@ -1058,5 +1123,178 @@ describe('a police car that arrives slowly, on the real driving model (#2645)', 
 
   it('comes back when it stopped just out of reach facing away', () => {
     expect(arrests(8, 0, -WEST)).toBe(true);
+  });
+});
+
+describe('roadblocks at three stars (#2764)', () => {
+  const DT = 0.01;
+  // a street east along z = 0 from x = 0, a vertex every 50 m
+  const east = (toM = 1000) => street(Array.from({ length: toM / 50 + 1 }, (_, i): [number, number] => [i * 50, 0]));
+  // three stars on `lines`, the chasers sent far off and parked, so only a roadblock is near you
+  const chase = (lines = [east()], openLine?: WantedDeps['openLine'], seed = 1) => {
+    const r = wanted(false, 14, undefined, lines, openLine, makeRnd(seed)),
+      T = { x: 0, z: 0 };
+    r.w.setStars(3);
+    r.w.update(DT, T, 0);
+    for (const p of r.w.police) Object.assign(p, { x: -5000, z: 0 });
+    return { ...r, T };
+  };
+  // drives you east at `v` m/s for up to `secs`, or until a roadblock is set
+  const driveEast = (w: Wanted, T: { x: number; z: number }, secs: number, v = 20) => {
+    for (let t = 0; t < secs && !w.blocks.length; t += DT) {
+      T.x += v * DT;
+      w.update(DT, T, v);
+    }
+  };
+
+  it('sets one on the road ahead, out of sight and well away from you, and says so', () => {
+    const { w, T, toasts } = chase();
+    driveEast(w, T, 6);
+    expect(w.blocks).toHaveLength(1);
+    const b = w.blocks[0]!;
+    // ahead, on the road, both cars across it
+    expect(b.x - T.x).toBeGreaterThan(120);
+    expect(Math.abs(b.z)).toBeLessThan(0.01);
+    for (const c of b.cars) {
+      expect(Math.abs(c.x - b.x)).toBeLessThan(2);
+      expect(Math.abs(c.z)).toBeCloseTo(2.6);
+    }
+    // with no line of sight to ask, out of sight means far off
+    expect(Math.hypot(b.x - T.x, b.z - T.z)).toBeGreaterThan(250);
+    expect(toasts.at(-1)).toContain('The police have blocked the road ahead.');
+    // its cars are on duty, but not in the chase's one car per star
+    expect(w.police).toHaveLength(3);
+    expect(w.onDuty).toHaveLength(5);
+  });
+
+  it('stays where it was set while you drive up to it, and goes once you are well past it', () => {
+    const { w, T, world } = chase([east(2000)]);
+    driveEast(w, T, 6);
+    const b = w.blocks[0]!,
+      removed = world.removed;
+    // up to 10 m short of it, a step at a time
+    while (T.x < b.x - 10) {
+      T.x += 20 * DT;
+      w.update(DT, T, 20);
+    }
+    expect(w.blocks).toContain(b);
+    expect(world.removed).toBe(removed);
+    // round it and on: it stays until it is far behind, out of sight
+    while (T.x < b.x + 250) {
+      T.x += 20 * DT;
+      w.update(DT, T, 20);
+    }
+    expect(w.blocks).toContain(b);
+    while (T.x < b.x + 270) {
+      T.x += 20 * DT;
+      w.update(DT, T, 20);
+    }
+    expect(w.blocks).not.toContain(b);
+  });
+
+  it('waits a few seconds after the third star before the first', () => {
+    const { w, T } = chase();
+    driveEast(w, T, 3.9);
+    expect(w.blocks).toHaveLength(0);
+    driveEast(w, T, 2);
+    expect(w.blocks).toHaveLength(1);
+  });
+
+  it('sets one nearer where a house hides it', () => {
+    const { w, T } = chase([east()], () => false);
+    driveEast(w, T, 6);
+    const b = w.blocks[0]!;
+    expect(b.x - T.x).toBeGreaterThanOrEqual(150);
+    expect(b.x - T.x).toBeLessThanOrEqual(300);
+  });
+
+  it('sets none below three stars, on foot or while you hardly move', () => {
+    const two = chase();
+    two.w.setStars(2);
+    driveEast(two.w, two.T, 5);
+    expect(two.w.blocks).toHaveLength(0);
+    const slow = chase();
+    driveEast(slow.w, slow.T, 5, 5);
+    expect(slow.w.blocks).toHaveLength(0);
+    const foot = chase();
+    for (let t = 0; t < 5; t += DT) {
+      foot.T.x += 20 * DT;
+      foot.w.update(DT, foot.T, 20, true);
+    }
+    expect(foot.w.blocks).toHaveLength(0);
+  });
+
+  it('never sets one where another car stands', () => {
+    const { w, T, deps } = chase();
+    deps.isClear = x => x < 360; // cars stand on the road's far half of the spots that fit
+    driveEast(w, T, 6);
+    expect(w.blocks).toHaveLength(1);
+    for (const c of w.blocks[0]!.cars) expect(c.x).toBeLessThan(360);
+  });
+
+  it('needs open ground on one side of the road to go round it', () => {
+    const shut = chase();
+    shut.deps.openGround = (_x, z) => Math.abs(z) < 5; // the road and its edges, walls either side
+    driveEast(shut.w, shut.T, 6);
+    expect(shut.w.blocks).toHaveLength(0);
+    const open = chase();
+    open.deps.openGround = (_x, z) => z < 5; // a field to the north
+    driveEast(open.w, open.T, 6);
+    expect(open.w.blocks).toHaveLength(1);
+  });
+
+  it('catches you if you stop at it, and holds the evade timer only near it', () => {
+    const { w, T, world } = chase();
+    driveEast(w, T, 6);
+    const b = w.blocks[0]!;
+    // stopped 100 m short of it: out of reach, so you are getting away
+    T.x = b.x - 100;
+    for (let t = 0; t < 1; t += DT) w.update(DT, T, 0);
+    expect(w.evade).toBeGreaterThan(0.9);
+    // stopped at it: Gripen!
+    T.x = b.x - 5;
+    for (let t = 0; t < 2 && !world.caught; t += DT) w.update(DT, T, 0);
+    expect(world.caught).toBe(1);
+  });
+
+  it('no longer counts once you are past it, and the next waits its turn', () => {
+    const { w, T, world } = chase([east(2000)]);
+    driveEast(w, T, 6);
+    const first = w.blocks[0]!;
+    // round it and 30 m on, then stopped
+    T.x = first.x + 30;
+    for (let t = 0; t < 2; t += DT) w.update(DT, T, 0);
+    expect(first.passed).toBe(true);
+    expect(world.caught).toBe(0);
+    // driving on, no second block for 12 s
+    for (let t = 0; t < 10; t += DT) {
+      T.x += 20 * DT;
+      w.update(DT, T, 20);
+    }
+    expect(w.blocks.filter(b => !b.passed)).toHaveLength(0);
+  });
+
+  it('is gone when the stars clear, and drives off when they drop below three', () => {
+    const cleared = chase();
+    driveEast(cleared.w, cleared.T, 6);
+    const removedBefore = cleared.world.removed;
+    cleared.w.setStars(0);
+    expect(cleared.w.blocks).toHaveLength(0);
+    expect(cleared.w.onDuty).toHaveLength(0);
+    expect(cleared.world.removed - removedBefore).toBe(5);
+    const dropped = chase();
+    driveEast(dropped.w, dropped.T, 6);
+    dropped.w.setStars(2);
+    expect(dropped.w.blocks).toHaveLength(0);
+    expect(dropped.w.onDuty).toHaveLength(2);
+  });
+
+  it('places the same block from the same seed', () => {
+    const at = (seed: number) => {
+      const { w, T } = chase([east()], () => false, seed);
+      driveEast(w, T, 6);
+      return w.blocks[0]!.x;
+    };
+    expect(at(7)).toBe(at(7));
   });
 });

@@ -20,12 +20,15 @@ import { Commands } from '#game/commands';
 import { CRASH_COOL_S, DMG_MAX } from '#game/health';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { AIRTIME } from '#game/sim/airtime';
+import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { PERFORMANCE } from '#game/sim/parts/performance';
 import { UPGRADES } from '#game/sim/upgrades';
-import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { type CarType, Locomotion, specFor } from '#game/sim/vehicle-spec';
+import { BOATING } from '#game/sim/water-drive';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
+import { Decks } from '#world/decks';
 import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
 import { RaceTrackIndex } from '#world/race-track';
 import { makeRnd } from '#world/random';
@@ -50,7 +53,7 @@ function fleet(
   canPark = (_x: number, _z: number) => true,
   boundariesTouching = (_x: number, _z: number, _r: number) => 0,
   onTrack?: (x: number, z: number) => boolean,
-  air: Pick<FleetDeps, 'groundAt' | 'canLaunch'> = {}, // airtime (#117): absent, cars never leave the ground
+  air: Pick<FleetDeps, 'groundAt' | 'canLaunch' | 'offDeck'> = {}, // airtime (#117) and decks (#2602): absent, cars never leave the ground
   paceRnd?: () => number, // traffic drivers' own stream: absent, every driver keeps the limit
 ) {
   const data = makeWorld({ bounds: centred(SIZE_M), ...world });
@@ -64,11 +67,13 @@ function fleet(
   const log = {
     crashes: [] as [Car, Car | null][],
     rammed: [] as Car[],
+    onCrash: null as ((c: Car, o: Car | null) => void) | null, // what else a test's crash does, as the game's can
     placed: new Set<Car>(),
     models: [] as (string | null | undefined)[],
     colours: [] as (string | undefined)[],
   };
   const player = { x: 0, z: -800 };
+  const walkers: { x: number; z: number; down?: boolean }[] = []; // the crowd: nobody until a test puts someone in
   const cars: Fleet = new Fleet({
     roads,
     onTrack,
@@ -89,6 +94,7 @@ function fleet(
     },
     crash: (c, o) => {
       log.crashes.push([c, o]);
+      log.onCrash?.(c, o);
     },
     rammed: (_c, o) => {
       log.rammed.push(o);
@@ -97,8 +103,9 @@ function fleet(
     boundariesTouching,
     player,
     inCar: false,
+    walkers,
   });
-  return { cars, log, player, rolls: () => rolls };
+  return { cars, log, player, walkers, rolls: () => rolls };
 }
 
 /** A traffic car of `type` on road 0, `t` m along it from vertex 0, keeping `pace`: every field a TrafficCar needs. */
@@ -216,6 +223,38 @@ describe('Fleet.add and remove', () => {
 });
 
 describe('drive', () => {
+  it('moves a type that floats on the water model (#2786): never wet, and it glides to a stop off the throttle', () => {
+    const { cars } = fleet({ r: [] });
+    const T = { ...specFor('crosser'), locomotion: Locomotion.WATER },
+      hull = cars.add(newCar('crosser', 0, 0, 0, CarMode.PLAYER, T, T.cols[0]!)),
+      wheels = cars.add(car('crosser', 50, 0, 0, CarMode.PLAYER));
+    driveFor(cars, hull, 1, -1, 0, false);
+    driveFor(cars, wheels, 1, -1, 0, false);
+    expect(hull.v).toBeGreaterThanOrEqual(-BOATING.REVERSE_TOP_MS); // its slow reverse bucket, not a car's reverse gear
+    expect(wheels.v).toBeLessThan(-BOATING.REVERSE_TOP_MS);
+    driveFor(cars, hull, 4, 1, 0, false);
+    expect(hull.wet).toBe(false);
+    expect(hull.v).toBeGreaterThan(10);
+    driveFor(cars, hull, 6, 0, 0, false);
+    expect(hull.v).toBe(0);
+  });
+
+  it('gives a damaged hull less top speed, and a wrecked one no thrust at all (#2786)', () => {
+    const { cars } = fleet({ r: [] });
+    const T = { ...specFor('crosser'), locomotion: Locomotion.WATER },
+      hull = cars.add(newCar('crosser', 0, 0, 0, CarMode.PLAYER, T, T.cols[0]!));
+    hull.dmg = DMG_MAX - 1;
+    driveFor(cars, hull, 10, 1, 0, false);
+    expect(hull.v).toBeLessThan(T.max * 0.8);
+    hull.dmg = DMG_MAX;
+    const v0 = hull.v;
+    driveFor(cars, hull, DT, 1, 0, false);
+    expect(hull.thr).toBe(0);
+    expect(hull.v).toBeLessThan(v0);
+    driveFor(cars, hull, 10, 1, 0, false);
+    expect(hull.v).toBe(0);
+  });
+
   it('speeds up under full throttle, and never past the top speed', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -718,6 +757,21 @@ describe('drive', () => {
     cars.drive(c, 0, 0, false, DT);
     expect(log.rammed).toEqual([police]);
   });
+
+  it('reports the ram even when the crash stops the car dead (thrown off the bike, #1447)', () => {
+    const { cars, log } = fleet();
+    const c = car('volvo', 0, 800, 0, CarMode.PLAYER),
+      police = car('polis', 0, 798, 0, CarMode.POLICE);
+    cars.add(c);
+    cars.add(police);
+    c.v = 10;
+    log.onCrash = hit => {
+      hit.v = 0; // as getting off does
+    };
+    cars.drive(c, 0, 0, false, DT);
+    expect(log.crashes.length).toBeGreaterThan(0);
+    expect(log.rammed).toEqual([police]);
+  });
 });
 
 describe('brake lights (#304)', () => {
@@ -1044,6 +1098,76 @@ describe('traffic pace', () => {
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT);
     expect(c.v).toBe(0);
   });
+});
+
+describe('traffic and people walking', () => {
+  // who stands in the road: a pedestrian from the crowd, or you on foot
+  const Walker = { SOMEONE: 'someone', YOU: 'you' } as const;
+  type Walker = (typeof Walker)[keyof typeof Walker];
+  // a traffic car up to speed, and someone `ahead` m in front of it and `side` m to its right (its left is (-cos h, -sin h))
+  const withWalker = (ahead: number, side: number, down = false, who: Walker = Walker.SOMEONE) => {
+    const { cars, walkers, player } = fleet();
+    const c = trafficCar('volvo', 0, 500, 400);
+    cars.add(c);
+    for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
+    const fx = Math.sin(c.h),
+      fz = -Math.cos(c.h);
+    const at = { x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side };
+    if (who === Walker.YOU) Object.assign(player, at);
+    else walkers.push({ ...at, down });
+    return { cars, c, walker: who === Walker.YOU ? player : walkers[0]! };
+  };
+
+  it.each([Walker.SOMEONE, Walker.YOU])(
+    'stops for %s in its lane rather than push them along, and drives on once they have crossed',
+    who => {
+      const { cars, c, walker } = withWalker(8, 0.5, false, who);
+      for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+      expect(c.v).toBe(0);
+      // they step on across, to 3 m on its right: clear of its path, and of its driver's door, where it waits for you
+      walker.x += Math.cos(c.h) * 2.5;
+      walker.z += Math.sin(c.h) * 2.5;
+      for (let t = 0; t < 1; t += DT) cars.updateTraffic(c, DT);
+      expect(c.v).toBeGreaterThan(1);
+    },
+  );
+
+  it('stops short of someone standing in its lane on a main road, from its top speed there', () => {
+    const { cars, c, walker } = withWalker(40, 0);
+    let nearestM = Infinity;
+    for (let t = 0; t < 5; t += DT) {
+      cars.updateTraffic(c, DT);
+      nearestM = Math.min(nearestM, c.z - walker.z); // it drives north: negative once past them
+    }
+    expect(c.v).toBe(0);
+    expect(nearestM).toBeGreaterThan(c.T.lengthM / 2 + PERSON_RADIUS_M); // its bumper never touches them
+  });
+
+  it('drives on past someone on the pavement, and past someone lying knocked over', () => {
+    for (const w of [withWalker(8, 2.2), withWalker(8, 0, true)]) {
+      const v = w.c.v;
+      w.cars.updateTraffic(w.c, DT);
+      expect(w.c.v).toBeGreaterThanOrEqual(v);
+    }
+  });
+
+  it.each([Walker.SOMEONE, Walker.YOU])(
+    'drives on past %s on the pavement beyond a bend, straight ahead but in no road',
+    who => {
+      const { cars, walkers, player } = fleet({ r: [{ ...STREET, p: [-600, 0, 0, 0, 0, -600] }] });
+      const c = trafficCar('volvo', -30, 0, 570);
+      cars.add(c);
+      const at = { x: 3.8, z: 1 }; // 3.8 m off the second leg
+      if (who === Walker.YOU) Object.assign(player, at);
+      else walkers.push(at);
+      let stoodS = 0;
+      for (let t = 0; t < 8; t += DT) {
+        cars.updateTraffic(c, DT);
+        stoodS = Math.max(stoodS, c.blocked);
+      }
+      expect(stoodS).toBe(0);
+    },
+  );
 });
 
 describe('traffic and you at its door (#1763)', () => {
@@ -1432,6 +1556,106 @@ describe('the flat command', () => {
     const onFoot = new Commands();
     registerFlatTyreCommand(onFoot, () => null);
     expect(onFoot.run('flat front-left')).toBe('Get in a car first.');
+  });
+});
+
+describe('a car at a jetty (#2602)', () => {
+  // the lake north of z = 0, its bed 1.2 m under the level at 0, the shore south of it at 0.2 m; a deck 3 m wide out
+  // north from the shore over 20 m of it, its top 0.4 m over the water (angle π turns its v north)
+  const decks = new Decks([{ x: 0, z: 0, angle: Math.PI, planks: [{ u0: -1.5, u1: 1.5, v0: -1, v1: 20 }] }], () => 0);
+  const groundAt = (x: number, z: number) => decks.deckAt(x, z) ?? (z < 0 ? -1.2 : 0.2);
+  const offDeck = (o: { x: number; z: number }, x0: number, z0: number, above: number) =>
+    decks.keepOff(o, x0, z0, groundAt(x0, z0) + above);
+  const AWAY = { r: [{ c: RoadClass.STREET, n: 'Slättsjövägen', p: [-600, 800, 600, 800] }] };
+  const atJetty = (withDecks: boolean) =>
+    fleet(AWAY, undefined, undefined, undefined, {
+      groundAt,
+      canLaunch: () => false,
+      offDeck: withDecks ? offDeck : undefined,
+    });
+
+  it("stops a car wading in the lake at the deck's side, with no crash, and it never gets up onto it", () => {
+    const { cars, log } = atJetty(true);
+    const c = car('volvo', 5, -10, -Math.PI / 2, CarMode.PLAYER); // in the lake east of the deck, nose west at it
+    c.v = 2.5;
+    for (let t = 0; t < 3; t += DT) {
+      cars.drive(c, 1, 0, false, DT, true);
+      expect(decks.onDeck(c.x - c.T.lengthM / 2, c.z)).toBe(false); // its nose, west of it
+    }
+    const side = 1.5 + c.T.lengthM / 2; // where the nose meets the side
+    expect(c.x).toBeGreaterThan(side);
+    expect(c.x).toBeLessThan(side + 0.1);
+    expect(Math.abs(c.v)).toBeLessThan(2); // held there, as by a wall: what full throttle adds back each step
+    expect(log.crashes).toHaveLength(0);
+  });
+
+  it.each([
+    ['along it', 3, -0.15],
+    ['at 45°', 5, -Math.PI / 4],
+  ])("keeps its corners out from under the deck's side when driven into it %s", (_, x0, h) => {
+    const { cars } = atJetty(true);
+    const c = car('volvo', x0, -8, h, CarMode.PLAYER); // in the lake east of the deck, nose north-west at it
+    c.v = 2.5;
+    let nearest = Infinity; // the westmost any corner got
+    for (let t = 0; t < 4; t += DT) {
+      cars.drive(c, 1, 0, false, DT, true);
+      for (const end of [-1, 1])
+        for (const side of [-1, 1]) {
+          const along = (end * c.T.lengthM) / 2,
+            out = (side * c.T.widthM) / 2,
+            x = c.x + Math.sin(c.h) * along + Math.cos(c.h) * out,
+            z = c.z - Math.cos(c.h) * along + Math.sin(c.h) * out;
+          expect(decks.onDeck(x, z)).toBe(false);
+          nearest = Math.min(nearest, x);
+        }
+    }
+    expect(nearest).toBeLessThan(1.6); // it did reach the side
+  });
+
+  it('drives onto the deck from the shore', () => {
+    const { cars } = atJetty(true);
+    const c = car('volvo', 0, 6, 0, CarMode.PLAYER); // on the shore south of the deck, nose north along it
+    driveFor(cars, c, 2, 1, 0, false, true);
+    expect(decks.onDeck(c.x, c.z)).toBe(true);
+  });
+
+  it('drives off its far end at speed just as it would with no deck rule: no jolt, no braking, no crash', () => {
+    const run = (withDecks: boolean) => {
+      const { cars, log } = atJetty(withDecks);
+      const c = car('volvo', 0, -15, 0, CarMode.PLAYER); // on the deck, 5 m from its end, nose north
+      c.v = 20;
+      const path: number[] = [];
+      for (let t = 0; t < 1.5; t += DT) {
+        cars.drive(c, 1, 0, false, DT, true);
+        path.push(c.x, c.z, c.v);
+      }
+      expect(log.crashes).toHaveLength(0);
+      return path;
+    };
+    const path = run(true);
+    expect(path.at(-2)!).toBeLessThan(-25); // well out past the end
+    expect(path).toEqual(run(false));
+  });
+
+  it('never holds a car on the deck whose nose swings out over the side', () => {
+    const run = (withDecks: boolean) => {
+      const c = car('volvo', 0, -10, 0.6, CarMode.PLAYER); // on the deck, nose north-east, turning further
+      c.v = 1;
+      driveFor(atJetty(withDecks).cars, c, 0.5, 1, 1, false, true);
+      expect(decks.onDeck(c.x, c.z)).toBe(true);
+      expect(decks.onDeck(c.x + (Math.sin(c.h) * c.T.lengthM) / 2, c.z)).toBe(false); // its nose, out over the water
+      return [c.x, c.z, c.v];
+    };
+    expect(run(true)).toEqual(run(false));
+  });
+
+  it('lets a car in the air come down on the deck from over the water', () => {
+    const { cars } = atJetty(true);
+    const c = car('volvo', 6, -10, -Math.PI / 2, CarMode.PLAYER); // over the lake east of the deck, flying west at it
+    c.air = 3;
+    c.v = 15;
+    driveFor(cars, c, 0.4, 0, 0, false, true);
+    expect(decks.onDeck(c.x, c.z)).toBe(true);
   });
 });
 

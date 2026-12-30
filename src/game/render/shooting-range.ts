@@ -291,7 +291,7 @@ function pavilion(): BoxPart[] {
     wall = p.wallM,
     roof = roofBox();
   return [
-    [w, 0.15, d, 0, 0.075, 0, BOARDS],
+    [w, p.floorM, d, 0, p.floorM / 2, 0, BOARDS],
     [w, h, wall, 0, h / 2, -d / 2, FALU],
     [wall, h, d, -w / 2, h / 2, 0, FALU],
     // the side nearest the firing line, either side of its doorway, and over it

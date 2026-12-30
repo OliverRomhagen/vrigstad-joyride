@@ -2,6 +2,8 @@
 // who knows the place has said where they are, it's in SURVEYED; else they go on the free ground beside the shop, by
 // rule, with the forecourt and the price sign. Pure: no three.js.
 // src/game/render/petrol-stations.ts draws them.
+
+import type { StandingSolid } from './buildings';
 import {
   type ParkingArea,
   ParkingKind,
@@ -73,7 +75,7 @@ export interface PetrolStation {
   /** the price sign's middle, and the unit normal of its face, along the main road */
   sign: { x: number; z: number; nx: number; nz: number } | null;
   /** what you collide with, each an outline and how tall it stands: the islands with their posts and pumps first, then the price sign */
-  solids: { p: number[]; heightM: number }[];
+  solids: StandingSolid[];
 }
 
 /** A road's piece near the shop, and half its road's width. */

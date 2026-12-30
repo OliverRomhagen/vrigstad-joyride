@@ -1,7 +1,7 @@
 // Pedestrians: walk the streets and footpaths, now and then stop for a while.
 // Moved from src/game/main.ts (#177); main.ts passes in what the pedestrians read from the rest of the game.
 import type { BuildingIndex } from '#world/buildings';
-import type { Label } from '#world/data';
+import { type Label, LabelKind } from '#world/data';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { nodeKey, ROAD_CELL_M as RC, type RoadLine, type RoadNetwork } from '#world/roads';
@@ -41,6 +41,8 @@ const CHAT_M = 2.5; // how close another standing person must be to pair with (m
 const CHAT_MIN_S = 1; // and how much longer both must still stand, or the pair is over before it shows (s)
 const LOST_RUN = 2; // back on their feet off their path, they run back to it at this many times their walking speed
 export const LOST_MAX_S = 8; // and if they're not there after this long (s), a house is in the way: they're put on it
+const PUSHED_LOST_M = 0.05; // a car pushing someone further than this in a step (m) puts them off their path: they run back as after a fall
+const PUSH_CAR_MIN_MS = 0.1; // only a car moving this fast (m/s) does: one standing on their spot would have them run into it over and over
 
 // A car coming at someone (the yard dog's test, sim/dodge.ts) makes them jump out of its way: they freeze a moment, then dash
 // sideways out of its path, and run back to their own afterwards (lost). Nobody rolls for it: everyone tries, and a car fast
@@ -152,6 +154,7 @@ export interface Npc extends Point {
   // what you have asked them (#718): made the first time you talk to them and reused after
   talk?: Talk;
   remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
+  hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
 }
 
 /** How much someone has been asked to talk, lately. */
@@ -191,6 +194,10 @@ export interface CrowdDeps {
   lightAt(x: number, z: number): number;
   /** whether (x, z) is in water: nobody jumps into it */
   inWater(x: number, z: number): boolean;
+  /** how deep the water at (x, z) is (m), 0 where it's dry: a chaser wades no deeper after you (#1107) */
+  waterDepthAt(x: number, z: number): number;
+  /** keeps someone just moved from (x0, z0) off a jetty they can't step up onto from there, wading beside it (Decks.keepOff) */
+  offDeck?(o: Point, x0: number, z0: number): boolean;
   rnd(): number; // the game's seeded stream, so the rolls stay in the order they were
   pick<T>(a: readonly T[]): T;
   /** moves a walker on to the next segment at a junction of `graph` */
@@ -254,7 +261,8 @@ export class Crowd {
       let n = 0;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += cnt.get(x + i + ',' + (z + j)) || 0;
       let d = 0.04 + Math.min(1, n / 16) * 0.66;
-      for (const l of g.labels) if (l.k === 'p') d += 0.45 * Math.max(0, 1 - Math.hypot(l.x - cx, l.z - cz) / 110);
+      for (const l of g.labels)
+        if (l.k === LabelKind.PLACE) d += 0.45 * Math.max(0, 1 - Math.hypot(l.x - cx, l.z - cz) / 110);
       for (const o of NPC_ZONES) if (Math.hypot(o.x - cx, o.z - cz) < o.r) d *= o.m;
       dens.set(k, Math.min(1, d));
     });
@@ -553,7 +561,9 @@ export class Crowd {
       if (n.talk.forgetS <= 0) n.talk.n = 0; // left alone long enough, they'll chat again
     }
     const { rnd, advance, player, inCar, outOfReach, toast, shove } = this.g,
-      { R } = this;
+      { R } = this,
+      x0 = n.x,
+      z0 = n.z;
     const d0 = this.densAt(n.x, n.z),
       mad = n.mad > 0;
     let stopped = false; // stopped walking this step: they pair up once they're where they'll stand
@@ -608,18 +618,23 @@ export class Crowd {
     if (mad) {
       const ex = player.x - n.x,
         ez = player.z - n.z,
-        d = Math.hypot(ex, ez);
+        d = Math.hypot(ex, ez),
+        run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
+        s = run / d;
       if (d > MAD_GIVE_UP_M || outOfReach) n.mad = 0;
-      // in a car you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked down again)
-      else if (d > SHOVE_REACH_M && !inCar) {
-        const run = Math.min(d - SHOVE_REACH_M, MAD_RUN_MS * dt),
-          s = run / d;
+      // in a car you're out of their hands: they wait where they are, glaring, rather than run into it (and get knocked
+      // down again); nor do they go into the water after you, or deeper into it, but wait until they give up (#1107)
+      else if (
+        d > SHOVE_REACH_M &&
+        !inCar &&
+        this.g.waterDepthAt(n.x + ex * s, n.z + ez * s) <= this.g.waterDepthAt(n.x, n.z)
+      ) {
         n.x += ex * s;
         n.z += ez * s;
         n.phase += run * 2.1;
       } else {
-        n.phase *= 0.8; // standing in reach, or waiting you out in your car: the legs settle, as when idle
-        if (!inCar && n.cool <= 0 && d > 0.01) {
+        n.phase *= 0.8; // standing in reach, or waiting you out in your car or the water: the legs settle, as when idle
+        if (!inCar && d <= SHOVE_REACH_M && n.cool <= 0 && d > 0.01) {
           n.cool = SHOVE_COOL_S;
           if (shove((ex / d) * SHOVE_PUSH_M, (ez / d) * SHOVE_PUSH_M, SHOVE_HP)) toast(quoted(this.line(SHOVE_LINES)));
         }
@@ -684,6 +699,7 @@ export class Crowd {
     // from (px, pz), not n.x/n.z: they still trail their place on the path and ease the rest of the way after stopping
     if (stopped) this.pairUp(n, px, pz);
     if (this.standClear(n, true)) return;
+    this.g.offDeck?.(n, x0, z0);
     // walking: face the way along the path; standing around: glance at the player when they come close, or stare while gawking,
     // else face whoever they stand with; angry: glare at the player
     const ph = Math.hypot(player.x - n.x, player.z - n.z),
@@ -729,8 +745,12 @@ export class Crowd {
           n.down = true;
           return true;
         }
+        // pushed aside: their legs go as they're shoved, and they run back to their path after, rather than glide there
         n.x += (ex / d) * (apart - d);
         n.z += (ez / d) * (apart - d);
+        if (Math.abs(c.v) < PUSH_CAR_MIN_MS) continue;
+        n.phase += (apart - d) * 2.1;
+        if (knocks && n.mad <= 0 && !n.lost && apart - d > PUSHED_LOST_M) n.lost = LOST_MAX_S; // a fighter has no path to go back to
       }
     }
     if (!inCar) {

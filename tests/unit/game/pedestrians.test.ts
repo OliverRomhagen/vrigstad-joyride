@@ -30,8 +30,11 @@ import { GLANCE_BASE_M, GLANCE_RAGGAR_M, RAGGAR_MAX } from '#game/sim/raggar';
 import { SpeakerKind, Speech } from '#game/sim/speech';
 import { newWitness, type Witness, WitnessMode } from '#game/sim/witness-modes';
 import type { BuildingIndex } from '#world/buildings';
+import { type Label, LabelKind } from '#world/data';
+import { Decks } from '#world/decks';
 import { makeRnd } from '#world/random';
 import { ROAD_CELL_M, type RoadLine } from '#world/roads';
+import { BEACH_LABEL } from '#world/slattsjon';
 
 // a round car (as long as it's wide), so its spine is a point and the crowd's push is plain distance
 const car = (x: number, z: number, v = 0, vh = 0, mode: CarMode = CarMode.PARKED): CrowdCar => ({
@@ -55,7 +58,13 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
     walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
-    lake = { isWet: (_x: number, _z: number) => false }; // no water unless a test puts some in
+    // no water unless a test puts some in; wet ground is 1 m deep unless a test says how deep
+    lake = {
+      isWet: (_x: number, _z: number) => false,
+      depthAt: (x: number, z: number): number => (lake.isWet(x, z) ? 1 : 0),
+    },
+    // a jetty that keeps waders off (Decks.keepOff, from feet at the ground they came from): none unless a test sets one
+    jetty = { keepOff: (_o: { x: number; z: number }, _x0: number, _z0: number) => false };
   const player = { x: 0, z: 0 },
     // knocks: whether the ragdolls take a car's hit (your car, fast enough, room for one more): they decide, not the crowd
     drive = { inCar: false, outOfReach: false, airborne: false, knocks: false, raggar: 0, emptied: false },
@@ -78,7 +87,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
       collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
       footprints: town?.footprints ?? [],
     } as unknown as BuildingIndex,
-    labels: [],
+    labels: town?.labels ?? [],
     walkOffset: () => sideM,
     coarse: false,
     hour: 10,
@@ -87,6 +96,8 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     },
     lightAt: () => sky.light,
     inWater: (x, z) => lake.isWet(x, z),
+    waterDepthAt: (x, z) => lake.depthAt(x, z),
+    offDeck: (o, x0, z0) => jetty.keepOff(o, x0, z0),
     rnd: () => {
       rolls.n++;
       return town?.rnd() ?? 0.5;
@@ -154,7 +165,7 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
   const run = (secs: number) => {
     for (let t = 0; t < secs; t += 0.05) c.update(player, 0.05);
   };
-  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, speech, run };
+  return { c, n, player, drive, sky, cars, toasts, later, hurts, shoves, rolls, walls, lake, jetty, speech, run };
 }
 
 describe('pedestrians glancing at your car', () => {
@@ -243,6 +254,20 @@ describe('pedestrians you drive into', () => {
     expect(w.toasts.length).toBeGreaterThan(0);
   });
 
+  it("wading after the player, stop at a jetty's side rather than step up onto it (#2602)", () => {
+    const w = crowd();
+    // the player stands beyond a jetty 2 m wide across the way, its top 1.6 m over the lake bed they wade on
+    const decks = new Decks([{ x: 15, z: 10, angle: Math.PI, planks: [{ u0: -1, u1: 1, v0: 0, v1: 20 }] }], () => 0);
+    w.lake.isWet = (x, z) => !decks.onDeck(x, z);
+    w.jetty.keepOff = (o, x0, z0) => decks.keepOff(o, x0, z0, -1.2);
+    w.n.mad = MAD_S;
+    for (let t = 0; t < 8; t += 0.05) {
+      w.c.update(w.player, 0.05);
+      expect(decks.onDeck(w.n.x, w.n.z)).toBe(false);
+    }
+    expect(w.n.x).toBeGreaterThan(15);
+  });
+
   it('wait where they are while the player is in a car, rather than run into it', () => {
     const w = crowd();
     w.n.mad = MAD_S;
@@ -253,6 +278,37 @@ describe('pedestrians you drive into', () => {
     w.drive.inCar = false; // out of the car: the chase goes on
     w.run(1);
     expect(w.n.x).toBeLessThan(30);
+  });
+
+  it('stop at the water’s edge after a player who swims out, and give up there (#1107)', () => {
+    const w = crowd();
+    w.lake.isWet = x => x < 10; // the shore 10 m east of the player, who is out in the lake
+    w.n.mad = MAD_S;
+    w.run(4);
+    expect(w.n.x).toBeGreaterThanOrEqual(10); // on the last dry ground
+    expect(w.n.x).toBeLessThan(10.5);
+    expect(w.shoves).toHaveLength(0);
+    w.run(MAD_S);
+    expect(w.n.mad).toBeLessThanOrEqual(0); // calmed down
+  });
+
+  it('wade no deeper after a swimmer, when something put them in the shallows (#1107)', () => {
+    const w = crowd();
+    w.lake.isWet = x => x < 30;
+    w.lake.depthAt = x => (x < 10 ? 1.5 : x < 30 ? 0.3 : 0); // the player swims; the chaser stands knee-deep further out
+    w.n.x = 20;
+    w.n.mad = MAD_S;
+    w.run(4);
+    expect(w.n.x).toBeGreaterThanOrEqual(10); // still in the shallows, short of the deep water
+    expect(w.shoves).toHaveLength(0);
+  });
+
+  it('walk out of the water after the player, when something put them in it', () => {
+    const w = crowd();
+    w.lake.isWet = x => x > 20; // they stand in the lake, the player ashore
+    w.n.mad = MAD_S;
+    w.run(8);
+    expect(w.shoves.length).toBeGreaterThan(0);
   });
 
   it("don't shout at a player they can't push: on a car's roof or in the air", () => {
@@ -526,6 +582,28 @@ describe('pedestrians and a car coming at them', () => {
     expect(parked.n.dodge).toBeUndefined();
   });
 
+  it('run back to their path after a car pushes them aside, rather than glide there', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x - 1, 0, 1, Math.PI / 2)); // moving, 1 m off: inside the 1.3 m of body and person
+    w.run(0.05);
+    expect(w.n.lost).toBeGreaterThan(0);
+    expect(w.n.phase).toBeGreaterThan(0); // legs going as they're shoved
+    w.cars.length = 0;
+    w.run(3);
+    expect(w.n.lost).toBe(0);
+    expect(w.n.x).toBeCloseTo(30, 5); // back on their place on the path
+  });
+
+  it('settle beside a car parked over their spot, rather than run into it again and again', () => {
+    const w = crowd();
+    w.cars.push(car(w.n.x, 0.2));
+    w.run(1);
+    const { phase } = w.n;
+    w.run(10); // past the 8 s after which someone lost is put on their spot
+    expect(w.n.lost ?? 0).toBe(0);
+    expect(w.n.phase).toBe(phase); // standing, not marching against it
+  });
+
   it("don't jump from traffic, which keeps to its lane", () => {
     const w = crowd(),
       c = aimed(w, 8, 0, CarMode.AI);
@@ -778,7 +856,7 @@ describe('a fighter in the crowd', () => {
 
 // A footpath through each of the crowd's cells (ROAD_CELL_M) in a square round (atM, atM), far from Torget's
 // extra crowd. A built-up town has 16 houses in every cell, which makes it as busy as houses alone can; else none.
-function townAt(atM: number, builtUp: boolean) {
+function townAt(atM: number, builtUp: boolean, labels: Label[] = []) {
   const lines: RoadLine[] = [],
     cells: [number, number][] = [],
     footprints: { x0: number; x1: number; z0: number; z1: number }[] = [],
@@ -806,7 +884,7 @@ function townAt(atM: number, builtUp: boolean) {
       for (const [i, j] of cells) f(i, j);
     },
   };
-  return { roads, footprints, rnd: makeRnd(1) };
+  return { roads, footprints, labels, rnd: makeRnd(1) };
 }
 
 describe('the crowd filling and emptying round the player', () => {
@@ -828,6 +906,19 @@ describe('the crowd filling and emptying round the player', () => {
     country.c.update(country.player, 0.05);
     expect(town.c.npcs).toHaveLength(NPC_MAX);
     expect(country.c.npcs).toHaveLength(4); // density 0.04: 42 * 0.04 * 2.2, rounded
+  });
+
+  it("gathers more people round a place's name, but not round one the crowd keeps away from, as Slättsjöbadet's", () => {
+    const filled = (labels: Label[]) => {
+      const w = crowd(0, townAt(AT_M, false, labels));
+      w.c.npcs.length = 0;
+      w.player.x = w.player.z = AT_M;
+      w.c.update(w.player, 0.05);
+      return w.c.npcs.length;
+    };
+    const bare = filled([]);
+    expect(filled([{ t: 'Torget', x: AT_M, z: AT_M, k: LabelKind.PLACE }])).toBeGreaterThan(bare);
+    expect(filled([{ ...BEACH_LABEL, x: AT_M, z: AT_M }])).toBe(bare);
   });
 
   it('refills a few at a time and away from the player, once the first fill after a jump is done', () => {
