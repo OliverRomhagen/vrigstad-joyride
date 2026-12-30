@@ -91,7 +91,7 @@ describe('the horses lab', () => {
     expect(on[0]!.ride).toBe(k);
     expect(lab.herd.ridden).toBe(k);
     expect(lab.riding).toBe(on[0]);
-    expect(toasts.at(-1)).toContain(k.barnName);
+    expect(toasts.at(-1)).toContain(k.name);
   });
 
   it('gets you on none from outside the fence, where E pets', () => {

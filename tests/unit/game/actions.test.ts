@@ -1014,7 +1014,7 @@ describe('riding a horse (lab horses)', () => {
       c: RideControl = {
         ride,
         noun: 'horse',
-        name: 'Fröja',
+        name: 'Sir Kaffekask',
         get tooFastToStepOff() {
           return ride.v > 3.2;
         },
@@ -1050,7 +1050,7 @@ describe('riding a horse (lab horses)', () => {
     const slow = actions(),
       walk = horse(1);
     slow.a.getOnRide(walk.c);
-    expect(slow.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You got off Fröja.' });
+    expect(slow.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You got off Sir Kaffekask.' });
     expect(slow.game.ride).toBeNull();
     expect(slow.a.rideControl).toBeNull();
     expect(walk.done).toEqual(['let go']);
@@ -1058,7 +1058,7 @@ describe('riding a horse (lab horses)', () => {
     const fast = actions(),
       gallop = horse(12);
     fast.a.getOnRide(gallop.c);
-    expect(fast.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You jumped off Fröja.' });
+    expect(fast.commands.execute('exit', 'input')).toMatchObject({ ok: true, text: 'You jumped off Sir Kaffekask.' });
     expect(fast.calls.filter(l => l.startsWith('thrown'))).toEqual(['thrown 0.0 -3.0 30']); // on, the way it went (north), hurt by how fast
   });
 

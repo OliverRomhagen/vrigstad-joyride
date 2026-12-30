@@ -55,7 +55,7 @@ export interface RideControl {
   readonly ride: Rideable;
   /** what it is, in a line: "Get off the horse first." */
   readonly noun: string;
-  /** its name, as you would say it: "You got off Fröja." */
+  /** its name, as you would say it: "You got off Sir Kaffekask." */
   readonly name: string;
   /** too fast to step off: getting off is a jump, and you land knocked flat */
   readonly tooFastToStepOff: boolean;

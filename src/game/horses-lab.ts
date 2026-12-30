@@ -91,12 +91,12 @@ export class HorsesLab {
           const no = g.refusal();
           if (no) return no;
           const on = this.herd.ridden;
-          if (on) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'You are on ' + on.barnName + ' already.');
+          if (on) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'You are on ' + on.name + ' already.');
           const k = this.near();
           if (!k) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'No horse is in reach.');
           if (!this.sameSide(k)) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'The fence is in the way.');
           this.getOn(k);
-          return 'You are on ' + k.barnName + '.';
+          return 'You are on ' + k.name + '.';
         },
       }),
     );
@@ -138,7 +138,7 @@ export class HorsesLab {
   private getOn(k: Horse) {
     this.herd.takeUp(k);
     this.g.getOn(this.controlOf(k));
-    this.g.toast('You are on ' + k.barnName + '.', ON_TOAST_S);
+    this.g.toast('You are on ' + k.name + '.', ON_TOAST_S);
   }
 
   // the horse as the game rides it: one made for each horse the first time it is ridden, keeping its reins between steps
@@ -152,7 +152,7 @@ export class HorsesLab {
       c = {
         ride: k,
         noun: 'horse',
-        name: k.barnName,
+        name: k.name,
         get tooFastToStepOff() {
           return Math.abs(k.v) > STEP_OFF_MS;
         },
