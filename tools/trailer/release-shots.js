@@ -75,7 +75,7 @@ const NEW = [
       const x = p.x - fx * back + fz * side, z = p.z - fz * back - fx * side; X.lens(cam, 46);
       cam.position.set(x, G.hAt(p.x, p.z) + up, z); cam.lookAt(c.x, G.hAt(p.x, p.z) + X.lerp(0, 2, k), c.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
-      ${tag('New', 'Slättsjöbadet', 6, 128)}
+      ${tag('New', 'Slättsjöbadet', 6, 'n - 2')}
       if (i >= 50) X.say('En badgäst', ${JSON.stringify(LINE.lake[0])}, ${JSON.stringify(LINE.lake[1])}, X.io(i, 50, n - 4, 6)); };`) },
 
   // the diving tower: up the ladder off camera, then a run off its open end. Slow motion from the moment you leave the
@@ -98,7 +98,7 @@ const NEW = [
       if (i === 30) { X.key('Space', true); X.key('Space', false); }
       if (slow < 0 && i > 18 && p.y < top - 0.25 && !p.swimming) { slow = i; X.slow(0.25); X.mark('leap', i); }
       if (slow >= 0 && (p.swimming || i - slow > 54) && window.__speed < 1) { X.slow(1); X.mark('splash', i); G.keys.up = false; }
-      ${tag('New', 'The diving tower', 8, 70)} };`) },
+      ${tag('New', 'The diving tower', 8, 'n - 2')} };`) },
 
   // swimming (#2799) until your strength runs out (#2812): the trailer's one silence, the swimmer seen low over the water, and
   // the game's own Drunknad! card. Stamina is set nearly empty so it runs out within the shot
@@ -115,8 +115,8 @@ const NEW = [
     let gone = -1;
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       if (!card.hidden && gone < 0) { gone = i; X.mark('drowned', i); }
-      X.fade(gone < 0 ? 0 : Math.min(1, (i - gone + 1) / 3));
-      ${tag('New', 'Swim, while your strength lasts', 6, 60)} };`) },
+      const dark = gone < 0 ? 0 : Math.min(1, (i - gone + 1) / 3); X.fade(dark);
+      X.tag('New', 'Swim, while your strength lasts', X.io(i, 6, n - 2, 5) * (1 - dark)); };   // up until the picture goes to black for the card`) },
 
   // out of that silence, the jetski (PR 2801) bursts past at water level, the groove back with it: a lap of Slättsjön, the hire
   // from the camping. Filmed alongside, low
@@ -131,7 +131,7 @@ const NEW = [
       const x = ski.x - fz * 4.6 + fx * (1.5 + 4 * X.k), z = ski.z + fx * 4.6 + fz * (1.5 + 4 * X.k); X.lens(cam, 46);
       cam.position.set(x, wy + 0.6, z); cam.lookAt(ski.x - fx * 5, wy + 0.5, ski.z - fz * 5); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('ski', i);
-      ${tag('New', 'Hire a jetski at the camping', 10, 125)} };`) },
+      ${tag('New', 'Hire a jetski at the camping', 10, 'n - 2')} };`) },
 
   // the horses at Månsagården (PRs 2872, 2890), in the lab: up on one and away across the paddock at a gallop, filmed beside it
   { name: 'v07_horses', pr: 2890, n: 120, query: '&lab=horses', setup: async () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
@@ -144,7 +144,7 @@ const NEW = [
     G.keys.up = true; G.keys.run = true; __step(70); X.hideToast();
     X.setCam(X.rigSide(7.5, 3, 1.3));
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('gallop', i);
-      X.tag('In the lab', 'Ride the horses at Månsagården', X.io(i, 8, n - 6, 5)); }; } },
+      X.tag('In the lab', 'Ride the horses at Månsagården', X.io(i, 8, n - 2, 5)); }; } },
 
   // ---------- act two, trouble. Galne Gunnar's notice on Torget's tree (#2706), read as the game shows it, full frame
   { name: 'v08_note', n: 90, ...src(`const G = __G, X = __X, p = G.player; X.start();
@@ -222,7 +222,7 @@ const NEW = [
       if (i === 34) { G.keys.brake = true; X.mark('slide', i); }
       if (i >= 34 && i < 114) G.joy.x = -0.85;
       if (i === 114) { G.keys.brake = false; G.joy.x = 0; X.mark('boost', i); }
-      ${tag('New', 'Sparks, then boost fire', 10, 128)} };`) },
+      ${tag('New', 'Sparks, then boost fire', 10, 'n - 2')} };`) },
 
   // three stars, and the police block the road ahead (#2814): the camera waits behind the roadblock, the Volvo comes at it
   { name: 'v13_roadblock', n: 180, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
@@ -244,7 +244,7 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
       if (hit < 0 && Math.hypot(car.x - b.x, car.z - b.z) < 7) { hit = i; X.mark('hit', i); }
       if (hit >= 0) X.say('Du', 'Va fan, vem satte dit den där?!', 'What the hell, who put that there?!', X.io(i, hit + 3, n - 2, 4));
-      ${tag('New', 'Roadblocks at three stars', 10, 140)} };`) },
+      ${tag('New', 'Roadblocks at three stars', 10, 'n - 2')} };`) },
 
   // Hagabanan's motocross (#2701): a hard crash throws you over the bars. Slow motion as you go, and the picture holds still
   // in the air: the drive act's last frame
@@ -262,7 +262,7 @@ const NEW = [
       if (off < 0 && !G.game.inCar) { off = i; X.slow(0.25); X.mark('thrown', i); }
       if (off >= 0 && i - off === 30) { X.slow(0); X.mark('freeze', i); }
       if (off >= 0) X.say('Du', 'Hoppsan. Dä där va inte meningen.', 'Oops. That was not the plan.', X.io(i, off + 6, n - 2, 4));
-      ${tag('New', 'Crash hard, fly far', 6, 98)} };`) },
+      ${tag('New', 'Crash hard, fly far', 6, 'n - 2')} };`) },
 
   // ---------- the montage: the small things, a beat or two each, cut on the music
   // eye glints (#2865), on your cat, close
@@ -286,7 +286,7 @@ const NEW = [
     // beside the load bed from the first frame, on the moped's own heading, so the cat in the bed is in the middle of the frame
     X.setCam(cam => { const fx = Math.sin(car.h), fz = -Math.cos(car.h), x = car.x - fz * 4.4 - fx * 0.8, z = car.z + fx * 4.4 - fz * 0.8, y = car.mesh ? car.mesh.position.y : G.hAt(car.x, car.z);
       X.lens(cam, 42); cam.position.set(x, y + 1.6, z); cam.lookAt(car.x - fx * 0.5, y + 1.0, car.z - fz * 0.5); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Cats ride in the flakmoped', 4, 112)} };`) },
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Cats ride in the flakmoped', 4, 'n - 2')} };`) },
 
   // a hug for your cat (PR 2713)
   { name: 'm3_hug', pr: 2713, n: 120, ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
@@ -297,7 +297,7 @@ const NEW = [
     __step(22); X.hideToast();   // the cat on its way in: the shot opens as you take it up
     X.setCam(cam => { const fx = Math.sin(p.h), fz = -Math.cos(p.h), x = p.x + fx * 3.3 - fz * 1.2, z = p.z + fz * 3.3 + fx * 1.2; X.lens(cam, 36);
       cam.position.set(x, G.hAt(p.x, p.z) + 1.3, z); cam.lookAt(p.x, G.hAt(p.x, p.z) + 1.05, p.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pet your cat. Hug it', 4, 112)} };`) },
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pet your cat. Hug it', 4, 'n - 2')} };`) },
 
   // Lillebror's RC car lapping Torget by itself (PR 2876), from down at its height
   { name: 'm4_rc', pr: 2876, n: 120, setup: async () => { const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
@@ -309,7 +309,7 @@ const NEW = [
     // ahead of it, low, from the car as drawn (hAt on Torget can read the square's own surface, not the cobbles it runs on)
     X.setCam(cam => { const h = rc.h, y = rc.mesh ? rc.mesh.position.y : G.hAt(rc.x, rc.z), x = rc.x + Math.sin(h) * 2.2 + Math.cos(h) * 0.9, z = rc.z - Math.cos(h) * 2.2 + Math.sin(h) * 0.9; X.lens(cam, 40);
       cam.position.set(x, y + 0.3, z); cam.lookAt(rc.x, y + 0.1, rc.z); });
-    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Lillebror laps Torget', X.io(i, 4, 112, 5)); }; } },
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Lillebror laps Torget', X.io(i, 4, n - 2, 5)); }; } },
 
   // the minimap's layers (#2823), the ostkaka mark among them: the game's own screen, with its layers menu open
   { name: 'm5_minimap', n: 30, ...src(`const G = __G, X = __X; X.start();
