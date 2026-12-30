@@ -77,8 +77,9 @@ const SLIP_FROM_MS = 1;
 /** the least steer (of 1) that counts as steering one way: to start a slide, and to countersteer one */
 const STEER_FROM = 0.3;
 /**
- * what a held slide's sliding tyres pull the car round by on their own (m/s²), measured: its cap on the pull takes the rest.
- * 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26
+ * what a held slide's sliding tyres pull the car round by on their own on asphalt (m/s²), measured: its cap on the pull
+ * takes the rest. 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26. On looser ground
+ * it scales with the grip, as the cap does: measured about 7 on asphalt, 5 on gravel and 4 on grass
  */
 const SLIDING_TYRES_MS2 = 6.5;
 // the least a slide's wall comes in to, on ground too loose to pull with it (rad), so a slide still opens a little
@@ -89,6 +90,10 @@ const SLIDE_AT_WALL_SHARE = 0.9;
 // a held slide charges from the least of DRIFT_CHARGE_SLIP_RAD and this share of its wall, so a narrow wall still has a
 // band to charge in, between this and SLIDE_AT_WALL_SHARE
 const SLIDE_CHARGE_SHARE = 0.5;
+// and never from less than this (rad), so a slide all but straight charges nothing, even at the narrowest wall
+// (SLIDE_LEAST_WALL_RAD), where the band is then 0.08 to 0.09; the narrowest a real ground gives, grass at 30 m/s, is
+// about 0.14
+const SLIDE_CHARGE_LEAST_RAD = 0.08;
 // how much faster a full countersteer closes a held slide than it opens by itself, at the least (rad/s), whatever
 // physics.drive.drift-steer-rate and drift-oversteer are set to: under it a full countersteer couldn't close a slide
 const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
@@ -596,7 +601,8 @@ export class RapierDrive {
         wall = this.slideWidest(c, Math.hypot(lv.x, lv.z)),
         open = this.slideOpen(body);
       if (
-        open > Math.min(RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD, SLIDE_CHARGE_SHARE * wall) &&
+        open >
+          Math.max(SLIDE_CHARGE_LEAST_RAD, Math.min(RAPIER_DRIVE.DRIFT_CHARGE_SLIP_RAD, SLIDE_CHARGE_SHARE * wall)) &&
         (c.lent || this.slideAim < SLIDE_AT_WALL_SHARE * wall)
       )
         this.charge += STEP_S;
@@ -846,7 +852,7 @@ export class RapierDrive {
     // no wider than pulls the car round as hard as gripping may (the steering assist's cap, on this ground): the line
     // follows the nose at DRIFT_LINE_GRIP times the angle, so at speed a wide slide would out-corner grip and keep its
     // speed, and Space would take every fast bend. Not the loan car, whose donut is the point
-    const pullRoom = (c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) * this.groundGrip - SLIDING_TYRES_MS2;
+    const pullRoom = ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) - SLIDING_TYRES_MS2) * this.groundGrip;
     return Math.max(
       SLIDE_LEAST_WALL_RAD,
       Math.min(widest, pullRoom / (Math.max(0.1, v) * RAPIER_DRIVE.DRIFT_LINE_GRIP)),

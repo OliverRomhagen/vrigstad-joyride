@@ -79,8 +79,8 @@ export const RAPIER_DRIVE = {
   // wall now prevents
   DRIFT_ASSIST_MS2: 45,
   // the widest a held slide opens (rad), its wall: left alone the rear comes round to it, as grip-first wants it
-  // (#2861), and washes out there. Never wider than pulls the car round as hard as gripping may (LAT_MAX_MS2): about 0.8
-  // at 10 m/s on asphalt, 0.4 at 20, less on looser ground. A car type's drift.maxSlipRad takes its place. holdSlide
+  // (#2861), and washes out there. Never wider than pulls the car round as hard as gripping may (LAT_MAX_MS2): about 0.75
+  // at 10 m/s on asphalt and 0.375 at 20, where gravel gives 0.25 and grass 0.21. A car type's drift.maxSlipRad takes its place. holdSlide
   // holds it, and DRIFT_DONUT_SLIP_RAD, at or under the line's own cap (DRIVING.DRIFT_MAX_SLIP), whatever they are set
   // to: past it the nose would chase an angle the line never reaches, and spin
   DRIFT_SLIP_RAD: 0.9,
@@ -88,8 +88,8 @@ export const RAPIER_DRIVE = {
   // donuts) still spins round on its car park. Its slide doesn't wash out at the wall
   DRIFT_DONUT_SLIP_RAD: 1,
   // how fast a held slide opens by itself, left alone (rad/s): the oversteer the player has to catch (#2861). Left alone,
-  // it opens slowly and then dies: at 36 km/h it reaches its wall in about 2.4 s and washes out by 3.7 s, where 1.2
-  // swung the rear round in 0.6 s. 0.8 also leaves a keyboard the narrowest swing that still charges: a countersteer
+  // it opens slowly and then dies: at 36 km/h, after a tap of the steer, it is at nine tenths of its wall at about 2.4 s
+  // (within 0.05 rad of it at 2.9 s) and washes out by 3.7 s, where 1.2 swung the rear round in 0.6 s. 0.8 also leaves a keyboard the narrowest swing that still charges: a countersteer
   // tapped 50 ms in every 200 holds 0.21 to 0.54 rad (0.13 to 0.52 at 0.7, and 0.54 to 0.70 at 1.2)
   DRIFT_OVERSTEER: 0.8,
   // how much faster a full lock opens a held slide, or a full countersteer closes it (rad/s): a steady countersteer of
