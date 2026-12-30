@@ -14,16 +14,16 @@ const at = { x: 0, z: 0 };
 
 describe('drop looks: the placeholder for an item with no model', () => {
   it('shows a modelled gun, the ostkaka and the money as themselves', () => {
-    expect(dropThing(weaponDrop(WeaponId.PICKADOLL))).not.toBeNull();
-    expect(dropThing({ kind: DropKind.HEALTH, item: 'ostkaka', build: undefined })).not.toBeNull();
-    expect(dropThing({ kind: DropKind.MONEY, item: '', build: undefined })).not.toBeNull();
+    expect(dropThing(weaponDrop(WeaponId.PICKADOLL), doc)).not.toBeNull();
+    expect(dropThing({ kind: DropKind.HEALTH, item: 'ostkaka', build: undefined, kr: 0 }, doc)).not.toBeNull();
+    expect(dropThing({ kind: DropKind.MONEY, item: '', build: undefined, kr: 60 }, doc)).not.toBeNull();
     const look = dropLook({ ...weaponDrop(WeaponId.PICKADOLL), ...at }, doc);
     expect(look.isPlaceholder).toBe(false);
   });
 
   it('floats a weapon with no model as the carton, in a gun’s glow, and tells of it', () => {
     const told: string[] = [];
-    expect(dropThing(weaponDrop(WeaponId.GRANAT))).toBeNull();
+    expect(dropThing(weaponDrop(WeaponId.GRANAT), doc)).toBeNull();
     const look = dropLook({ ...weaponDrop(WeaponId.GRANAT), ...at }, doc, item => told.push(item));
     expect(look.isPlaceholder).toBe(true);
     expect(look.spin.children).toHaveLength(1);
@@ -63,9 +63,45 @@ describe('drop looks: the placeholder for an item with no model', () => {
   });
 });
 
+describe('drop looks: money is a fan of its own notes', () => {
+  const notesIn = (kr: number) =>
+    dropThing({ kind: DropKind.MONEY, item: '', build: undefined, kr }, doc)!.model.children.filter(
+      c => c instanceof THREE.Mesh && Array.isArray(c.material),
+    ).length;
+
+  it('fans out the notes the amount is made of, and no more than seven', () => {
+    expect(notesIn(60)).toBe(1); // a 50
+    expect(notesIn(370)).toBe(4); // 200, 100, 50 and 20
+    expect(notesIn(50_000)).toBe(7);
+  });
+
+  it('glows a shade of its biggest note, as a rupee does, and the same for the same note', () => {
+    const glow = (kr: number) =>
+      (
+        dropLook({ kind: DropKind.MONEY, item: '', build: undefined, kr, ...at }, doc).halo
+          .material as THREE.SpriteMaterial
+      ).color;
+    expect(glow(1000).equals(glow(1500))).toBe(true); // both topped by a thousand
+    expect(glow(1000).equals(glow(500))).toBe(false);
+    expect(glow(200).g).toBeGreaterThan(glow(500).g); // the 200's green over the 500's red
+  });
+
+  it('draws each note in two calls: its paper edges and its faces', () => {
+    const { model } = dropThing({ kind: DropKind.MONEY, item: '', build: undefined, kr: 370 }, doc)!;
+    for (const note of model.children.filter(c => c instanceof THREE.Mesh && Array.isArray(c.material)))
+      expect((note as THREE.Mesh).geometry.groups).toHaveLength(2);
+  });
+
+  it('turns about its middle', () => {
+    const { model } = dropThing({ kind: DropKind.MONEY, item: '', build: undefined, kr: 370 }, doc)!,
+      mid = new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());
+    expect(mid.length()).toBeLessThan(1e-6);
+  });
+});
+
 describe('drop looks: the ostkaka leans to the camera', () => {
   it('leans its top toward the camera, whichever way it has turned', () => {
-    const look = dropLook({ kind: DropKind.HEALTH, item: 'ostkaka', build: undefined, ...at }, doc),
+    const look = dropLook({ kind: DropKind.HEALTH, item: 'ostkaka', build: undefined, kr: 0, ...at }, doc),
       up = new THREE.Vector3();
     for (const eye of [new THREE.Vector3(0, 2, 5), new THREE.Vector3(-5, 2, 0)])
       for (const t of [0, 1.3, 2.9]) {

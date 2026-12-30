@@ -1,7 +1,8 @@
 // What drops look like (sim/drops.ts), as in GTA Vice City: the thing itself, waist-high, turning slowly inside a soft
-// round glow that faces the camera, its colour saying what it is: heal green an ostkaka, note blue money, warm cream a
-// gun and gold a legendary one. The motion says it too, for whoever can't tell the colours apart: money spins fast, an
-// ostkaka's glow breathes. A toon halo, not a light: one camera-facing quad, blended normally, one material per colour.
+// round glow that faces the camera, its colour saying what it is: heal green an ostkaka, money its biggest note's own
+// (as a rupee's says its worth), warm cream a gun and gold a legendary one. The motion says it too, for whoever can't
+// tell the colours apart: money spins fast, an ostkaka's glow breathes. A toon halo, not a light: one camera-facing
+// quad, blended normally, one material per colour.
 // The models are built here once for the page's life, so the workbench (docs/plans/npc-drafts/preview.html) shows the
 // game's own. Rendering only: reads the drops, never changes them.
 import * as THREE from 'three';
@@ -12,16 +13,15 @@ import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { lyingGun } from './lying-gun';
 import { boxPart, cached, mergeGeo, paintMat } from './models';
+import { DENOMINATIONS, noteAspect, notesFor, noteTexture } from './note-series';
 import { INK_CREASE_DEG } from './toon-style';
 
-/** the glows' colours (sRGB): what each drop is, at a glance */
+/** the glows' colours (sRGB): what each drop is, at a glance; money's is its biggest note's (DENOMINATIONS' glow) */
 const GlowColour = {
   HEALTH: '#5fd38a', // heal green: red would say danger
-  MONEY: '#7a96ff', // a lighter note blue than the notes, to read round them
   WEAPON: '#fff0cc', // warm cream: any gun
   LEGENDARY: '#ffc83d', // gold: a gun with gold leaf
 } as const;
-type GlowColour = (typeof GlowColour)[keyof typeof GlowColour];
 
 /** the item's middle over the ground (m): waist-high, and how far it bobs (m) and how long a bob takes (s) */
 const UP_M = 0.9,
@@ -86,18 +86,20 @@ const GLYPH_PARTS: readonly (readonly [number, number, number, number])[] = [
   [GLYPH_STROKE_M, 0.034, 0, -0.008], // the stem
   [GLYPH_STROKE_M, GLYPH_STROKE_M, 0, -0.058], // the dot
 ];
-// the money: a bundle of hundreds held with a wooden clothes peg. About 60 triangles
-const NOTE_BLUE = '#6f82c2',
-  PAPER_EDGE = '#eef1fa',
-  PEG_WOOD = '#c9a77a',
-  PEG_STEEL = '#8c9399';
-const MONEY_PARTS: BoxPart[] = [
-  [0.22, 0.05, 0.11, 0, 0, 0, NOTE_BLUE],
-  [0.224, 0.012, 0.114, 0, 0, 0, PAPER_EDGE], // the paper's edge, a pale band round the middle of the stack
-  [0.016, 0.01, 0.09, 0.05, 0.031, 0.05, PEG_WOOD], // the peg's two slats, over and under the bundle's long edge
-  [0.016, 0.01, 0.09, 0.05, -0.031, 0.05, PEG_WOOD],
-  [0.02, 0.072, 0.01, 0.05, 0, 0.08, PEG_STEEL], // its spring, joining them past the edge
-];
+// the money: the amount's own notes (note-series.ts), fanned out like a hand of cards from a paper band at their foot,
+// so both faces show as it turns. Each note is a thin box, 12 triangles; a fan of the most is about 100
+/** a note's height here (m), about twice life, so the values read from waist height; its width follows its value */
+const FAN_NOTE_H_M = 0.14,
+  FAN_NOTE_T_M = 0.003; // and its thickness, thicker than paper so its edge inks
+/** the most notes a fan shows, and the angle between two of them (rad), and the gap between their faces (m) */
+const FAN_MOST = 7,
+  FAN_STEP_RAD = 0.2,
+  FAN_GAP_M = 0.004;
+/** how far above a note's foot the fan turns about (m): just inside it, under the band */
+const FAN_PIVOT_M = 0.012;
+const PAPER_EDGE = '#f1efe6', // a note's edge: the paper
+  BAND = '#e9dcc0', // the paper band round the fan's foot, and its printed stripe
+  BAND_STRIPE = '#9a6a3a';
 
 /** The shared halo texture: greyscale, tinted by each colour's material. Drawn once. */
 let haloTexture: THREE.CanvasTexture | null = null;
@@ -140,9 +142,9 @@ function haloOf(doc: Pick<Document, 'createElement'>): THREE.CanvasTexture {
   return haloTexture;
 }
 
-/** One halo material per colour, shared by every drop of it. */
-const haloMats = new Map<GlowColour, THREE.SpriteMaterial>();
-function haloMat(colour: GlowColour, doc: Pick<Document, 'createElement'>): THREE.SpriteMaterial {
+/** One halo material per colour (sRGB), shared by every drop that glows it. */
+const haloMats = new Map<string, THREE.SpriteMaterial>();
+function haloMat(colour: string, doc: Pick<Document, 'createElement'>): THREE.SpriteMaterial {
   let m = haloMats.get(colour);
   if (!m) {
     m = new THREE.SpriteMaterial({
@@ -296,14 +298,73 @@ function placeholderGeo(): THREE.BufferGeometry {
   });
 }
 
-/** The money's geometry, its middle at the origin, inked. */
-function moneyGeo(): THREE.BufferGeometry {
-  return cached('drop:money', () => {
-    const g = mergeGeo(MONEY_PARTS.map(boxPart));
+/** A note of the series (an index) as a thin box standing in x–y, its faces to ±z, its foot's middle at the origin; inked. */
+function fanNoteGeo(k: number): THREE.BufferGeometry {
+  return cached(`drop:note:${k}`, () => {
+    const h = FAN_NOTE_H_M,
+      g = new THREE.BoxGeometry(h * noteAspect(DENOMINATIONS[k]!), h, FAN_NOTE_T_M).translate(0, h / 2, 0);
+    // two groups, not a box's six, so a note is two draw calls: its four edges (±x, ±y: indices 0–23) and its faces
+    g.clearGroups();
+    g.addGroup(0, 24, 0);
+    g.addGroup(24, 12, 1);
     bakeInkEdges(g, INK_CREASE_DEG);
     g.computeBoundingSphere();
     return g;
   });
+}
+/** A note's materials, by fanNoteGeo's groups: paper on its edges, its face front and back. Shared. */
+const noteMats = new Map<number, THREE.Material[]>();
+let paperMat: THREE.MeshLambertMaterial | null = null;
+function fanNoteMats(k: number, doc: Pick<Document, 'createElement'>): THREE.Material[] {
+  let m = noteMats.get(k);
+  if (!m) {
+    paperMat ??= new THREE.MeshLambertMaterial({ color: col(PAPER_EDGE) });
+    const face = new THREE.MeshLambertMaterial({ map: noteTexture(k, doc) });
+    m = [paperMat, face];
+    noteMats.set(k, m);
+  }
+  return m;
+}
+/** The band round the fan's foot, as wide as `n` notes stacked, its middle at the origin; inked. */
+function bandGeo(n: number): THREE.BufferGeometry {
+  return cached(`drop:band:${n}`, () => {
+    const depth = n * FAN_GAP_M + 0.008,
+      g = mergeGeo(
+        (
+          [
+            [0.03, 0.022, depth, 0, 0, 0, BAND],
+            [0.031, 0.006, depth + 0.001, 0, 0, 0, BAND_STRIPE], // the stripe printed round it
+          ] satisfies BoxPart[]
+        ).map(boxPart),
+      );
+    bakeInkEdges(g, INK_CREASE_DEG);
+    g.computeBoundingSphere();
+    return g;
+  });
+}
+
+/** A fan of the notes that make up `kr`, the biggest in front, its middle at the origin. */
+function moneyFan(kr: number, doc: Pick<Document, 'createElement'>): DropThing {
+  const notes = notesFor(kr, FAN_MOST).reverse(), // the smallest at the back
+    fan = new THREE.Group(),
+    n = notes.length;
+  notes.forEach((k, i) => {
+    const note = new THREE.Mesh(fanNoteGeo(k), fanNoteMats(k, doc));
+    note.position.set(0, -FAN_PIVOT_M, (i - (n - 1) / 2) * FAN_GAP_M);
+    note.rotation.z = ((n - 1) / 2 - i) * FAN_STEP_RAD; // the back one leans furthest left, the front one right
+    fan.add(note);
+  });
+  fan.add(new THREE.Mesh(bandGeo(n), paintMat));
+  // centred on its middle, which the spin turns about and the halo stands behind
+  const box = new THREE.Box3().setFromObject(fan),
+    mid = box.getCenter(new THREE.Vector3()),
+    model = new THREE.Group();
+  for (const part of [...fan.children]) {
+    part.position.sub(mid);
+    model.add(part);
+  }
+  // its glow is its biggest note's, which notesFor gave first and the reverse put in front
+  return { model, radiusM: box.getSize(mid).length() / 2, glow: DENOMINATIONS[notes[n - 1]!]!.glow };
 }
 
 /** A drop's look: the thing, turning inside `spin`, bobbing and leaning inside `lift`, and its glow. */
@@ -334,10 +395,11 @@ export interface DropLook {
   calmYaw: number;
 }
 
-/** What `dropLook` puts in its spin: the item's meshes and its radius (m). */
+/** What `dropLook` puts in its spin: the item's meshes and its radius (m), and money's own glow colour (sRGB). */
 interface DropThing {
   readonly model: THREE.Object3D;
   readonly radiusM: number;
+  readonly glow?: string;
 }
 const meshed = (geo: THREE.BufferGeometry): DropThing => ({
   model: new THREE.Mesh(geo, paintMat), // no shadow: a glow's thing floats
@@ -348,9 +410,12 @@ const meshed = (geo: THREE.BufferGeometry): DropThing => ({
  * What a drop shows: its gun as its build, the ostkaka or the money, or else the placeholder carton (null from the
  * first: its item has no model).
  */
-export function dropThing(d: Pick<GroundDrop, 'kind' | 'item' | 'build'>): DropThing | null {
+export function dropThing(
+  d: Pick<GroundDrop, 'kind' | 'item' | 'build' | 'kr'>,
+  doc: Pick<Document, 'createElement'>,
+): DropThing | null {
   if (d.kind === DropKind.WEAPON) return lyingGun(d.item, d.build);
-  return meshed(d.kind === DropKind.MONEY ? moneyGeo() : ostkakaGeo());
+  return d.kind === DropKind.MONEY ? moneyFan(d.kr, doc) : meshed(ostkakaGeo());
 }
 
 /**
@@ -358,7 +423,7 @@ export function dropThing(d: Pick<GroundDrop, 'kind' | 'item' | 'build'>): DropT
  * Its geometry and materials are shared, so it is never disposed.
  */
 export function dropLook(
-  d: Pick<GroundDrop, 'kind' | 'item' | 'build' | 'x' | 'z'>,
+  d: Pick<GroundDrop, 'kind' | 'item' | 'build' | 'kr' | 'x' | 'z'>,
   doc: Pick<Document, 'createElement'>,
   missing?: (item: string) => void,
 ): DropLook {
@@ -367,7 +432,7 @@ export function dropLook(
     spin = new THREE.Group();
   lift.rotation.order = 'YXZ'; // turned to the camera, then leant toward it
   spin.userData[INK_FLAG] = true;
-  let thing = dropThing(d);
+  let thing = dropThing(d, doc);
   const isPlaceholder = !thing;
   if (!thing) {
     missing?.(d.item);
@@ -378,14 +443,8 @@ export function dropLook(
     isGun = d.kind === DropKind.WEAPON,
     isOstkaka = d.kind === DropKind.HEALTH && !isPlaceholder,
     haloM = isGun ? Math.max(HALO_M, radiusM * GUN_HALO_K * 2) : HALO_M,
-    colour = isGun
-      ? isLegendary(d)
-        ? GlowColour.LEGENDARY
-        : GlowColour.WEAPON
-      : d.kind === DropKind.MONEY
-        ? GlowColour.MONEY
-        : GlowColour.HEALTH;
-  const halo = new THREE.Sprite(haloMat(colour, doc));
+    colour = thing.glow ?? (isGun ? (isLegendary(d) ? GlowColour.LEGENDARY : GlowColour.WEAPON) : GlowColour.HEALTH),
+    halo = new THREE.Sprite(haloMat(colour, doc));
   halo.scale.setScalar(haloM);
   halo.raycast = () => {};
   lift.add(spin);

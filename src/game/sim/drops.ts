@@ -1,5 +1,5 @@
-// Drops: what someone you knock out leaves on the ground, as in GTA Vice City: a Vrigstads ostkaka that heals, a bundle
-// of riksdaler, or a gun, floating waist-high and turning in a glow until you walk over it or it goes (#30). The fixed
+// Drops: what someone you knock out leaves on the ground, as in GTA Vice City: a Vrigstads ostkaka that heals, a fan of
+// notes, or a gun, floating waist-high and turning in a glow until you walk over it or it goes (#30). The fixed
 // pickups that wait for E are another thing (pickups.ts). Plain data and functions: no three.js, no DOM.
 import type { Rnd } from '#world/random';
 import { buildKey, GUN_BUILDS, type GunBuild } from './gun-builds';
@@ -13,7 +13,7 @@ export const OSTKAKA: ItemDef = { id: 'ostkaka', name: 'Vrigstads ostkaka', kind
 export const DropKind = {
   /** a Vrigstads ostkaka: health back, or a lost heart in an arena round */
   HEALTH: 'health',
-  /** a bundle of hundreds: riksdaler in your wallet */
+  /** a fan of notes: riksdaler in your wallet */
   MONEY: 'money',
   /** a gun: yours, if you don't own one already */
   WEAPON: 'weapon',

@@ -1,4 +1,4 @@
-// The game's drops (src/game/render/drop-props.ts) for the workbench (preview.html beside it): an ostkaka, a bundle of
+// The game's drops (src/game/render/drop-props.ts) for the workbench (preview.html beside it): an ostkaka, two fans of
 // money, a gun and a legendary each in its glow, and the placeholder carton a drop with no model shows, as the game
 // draws them, turning, bobbing and breathing on the page's clock.
 import * as THREE from 'three';
@@ -11,7 +11,9 @@ import { TICK_EFFECTS } from './effects-model';
 /** The drops the workbench shows, by the id after `drop:` in its address, with what each is called there. */
 export const DROP_DRAFTS = {
   ostkaka: { name: 'Vrigstads ostkaka, a slice', kind: DropKind.HEALTH, item: 'ostkaka' },
-  money: { name: 'A bundle of hundreds', kind: DropKind.MONEY, item: '' },
+  'money-small': { name: 'Money: 60 riksdaler, a 50', kind: DropKind.MONEY, item: '', kr: 60 },
+  money: { name: 'Money: 370 riksdaler, fanned', kind: DropKind.MONEY, item: '', kr: 370 },
+  'money-big': { name: 'Money: 2 500 riksdaler, fanned', kind: DropKind.MONEY, item: '', kr: 2500 },
   gun: { name: 'A gun: the Pickadoll', kind: DropKind.WEAPON, item: WeaponId.PICKADOLL },
   legendary: { name: 'A legendary: the Guldärtpuffra', kind: DropKind.WEAPON, item: WeaponId.GULDARTPUFFRA },
   // the granat has no model to float: any such drop shows the carton
@@ -25,7 +27,10 @@ export type DropDraftId = keyof typeof DROP_DRAFTS;
  */
 export function dropDraft(id: DropDraftId, camera: THREE.Camera, calm: boolean): THREE.Object3D {
   const d = DROP_DRAFTS[id],
-    look = dropLook({ kind: d.kind, item: d.item, build: GUN_BUILDS[d.item as WeaponId], x: 0, z: 0 }, document);
+    look = dropLook(
+      { kind: d.kind, item: d.item, build: GUN_BUILDS[d.item as WeaponId], kr: 'kr' in d ? d.kr : 0, x: 0, z: 0 },
+      document,
+    );
   // the game's own geometry and materials, cached for the page's life: the workbench neither disposes them (owned: none
   // of its own) nor gives them shadows the game doesn't
   look.root.userData.shared = true;
