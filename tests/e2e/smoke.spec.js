@@ -1053,8 +1053,10 @@ test.describe('game (index.html)', () => {
     await expect.poll(async () => (await state(page)).pickadoll.owned.toSorted()).toEqual(weapons.toSorted()); // in the inventory now; sorted, as owned lists them in Q's order, not the order given
     await expect.poll(async () => (await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
+    // a shove is over in 0.3 s, so watch every frame from before the press: a poll can fall either side of it (#2901)
+    const shoved = page.waitForFunction(() => window.__joyride.state().swing === 'shove');
     await page.keyboard.press('KeyX');
-    await expect.poll(async () => (await state(page)).swing).toBe('shove');
+    await shoved;
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
     await page.keyboard.press('KeyH');
     await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('pickadoll');
