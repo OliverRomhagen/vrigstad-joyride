@@ -192,12 +192,22 @@ export class Ragdolls {
   }
 
   /**
-   * n, down already, was knocked out where they lie: a fighter's hit took the last of their health. When it was yours,
-   * what they drop, as for one your push threw down
+   * n, down already, was knocked out where they lie: a fighter's hit took the last of their health. One who gets up
+   * once he comes to (a training dummy) gets up FIGHTER_DOWN_MAX_S from now, as if knocked over now, and lies there
+   * while he is out (update), not up on the clock of his first fall. When it was yours, what they drop, as for one
+   * your push threw down
    */
   readonly knockedOutLying = (n: Npc, byYou: boolean): void => {
     const b = this.bodyOf(n);
-    if (byYou && b) this.g.downedByYou?.(n, ragdollCentre(b.r, this.hips)); // by the body, wherever it slid
+    if (!b) return;
+    if (n.fighter && !n.fighter.staysDown) {
+      b.r.downMaxS = b.r.downS + DOWN_SHOVE.FIGHTER_DOWN_MAX_S;
+      if (b.r.state === 'up') {
+        b.r.state = 'fly'; // knocked out as he got up: back down
+        b.r.still = 0;
+      }
+    }
+    if (byYou) this.g.downedByYou?.(n, ragdollCentre(b.r, this.hips)); // by the body, wherever it slid
   };
 
   /**
@@ -257,14 +267,16 @@ export class Ragdolls {
         stepRagdoll(b.r, world, pushers);
       }
       // a fighter out of the fight for good (the arena's challenge) lies where they fell, however long, jolts or not; one
-      // knocked out as he got up falls back down
-      if (b.npc.fighter?.staysDown && isUtslagen(b.npc.fighter)) {
+      // knocked out as he got up falls back down. One out for a while (a training dummy) lies there while he is out, up
+      // at the latest on his downMaxS (knockedOutLying)
+      const f = b.npc.fighter;
+      if (f?.staysDown && isUtslagen(f)) {
         if (b.r.state === 'up') {
           b.r.state = 'fly';
           b.r.still = 0;
         }
         if (b.r.state === 'lie' || b.r.state === 'fly') b.r.t = b.r.downS = 0;
-      }
+      } else if (f && isUtslagen(f) && b.r.state === 'lie') b.r.t = 0;
       if (b.r.state === 'done') {
         standUp(b);
         this.bodies.splice(i, 1);

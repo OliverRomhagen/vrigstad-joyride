@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOST_MAX_S, type Npc } from '#game/pedestrians';
 import { GRUMBLE_NEAR_M, JoltBy, Ragdolls } from '#game/ragdolls';
-import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
+import { FIGHTER, isUtslagen, newFighter, stepFighter, Team } from '#game/sim/fighter';
 import { DOWN_SHOVE, HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 
 // Flat ground with no houses; your car drives north (towards -z) at 14 m/s, 2 m south of each person it hits.
@@ -358,6 +358,46 @@ describe('Ragdolls.nudge: a hit on someone already down (#2909)', () => {
     }
     expect(n.down).toBe(false);
     expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // a settle and a get-up past it, not the villagers' 8 s
+  });
+
+  it('keeps a training dummy knocked out where he lies down while he is out, then gets him up', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    hit(n);
+    tick(ragdolls, 2); // landed and lying, 2.5 s from getting up on the clock of his fall
+    n.fighter.outS = FIGHTER.UTSLAGEN_S; // the hit that emptied him landed now
+    ragdolls.knockedOutLying(n, false);
+    let t = 0;
+    for (; t < 20 && n.down; t += 0.05) {
+      if (isUtslagen(n.fighter)) expect(n.down).toBe(true);
+      stepFighter(n.fighter, 0.05);
+      tick(ragdolls, 0.05);
+    }
+    expect(n.down).toBe(false);
+    expect(t).toBeGreaterThan(FIGHTER.UTSLAGEN_S);
+    expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // a get-up past it, not for good
+  });
+
+  it('puts a training dummy knocked out as he got up back down until he comes to', () => {
+    const { ragdolls, hit } = setUp(),
+      n = person();
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    hit(n);
+    const body = (ragdolls as unknown as { bodies: { r: { state: string } }[] }).bodies[0]!;
+    for (let t = 0; t < 10 && body.r.state !== 'up'; t += 0.05) tick(ragdolls, 0.05);
+    expect(body.r.state).toBe('up');
+    n.fighter.outS = FIGHTER.UTSLAGEN_S;
+    ragdolls.knockedOutLying(n, false);
+    tick(ragdolls, 0.1);
+    expect(body.r.state).not.toBe('up');
+    for (let t = 0; t < FIGHTER.UTSLAGEN_S; t += 0.05) {
+      expect(n.down).toBe(true);
+      stepFighter(n.fighter, 0.05);
+      tick(ragdolls, 0.05);
+    }
+    tick(ragdolls, 5);
+    expect(n.down).toBe(false);
   });
 
   it('puts a challenge fighter knocked out as he got up back down, for good', () => {
