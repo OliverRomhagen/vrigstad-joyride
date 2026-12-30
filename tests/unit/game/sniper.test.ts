@@ -2,6 +2,7 @@
 // verdict, and any hit paints a gubbe down. On an empty village, with nobody able to see or hear (the rules' own tests,
 // sniper-mission.test.ts, pin the senses).
 import { describe, expect, it } from 'vitest';
+import { type Car, CarMode } from '#game/cars';
 import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import { damageFighter, type Fighter } from '#game/sim/fighter';
@@ -14,13 +15,18 @@ function setup({
   seen = false,
   heard = (): boolean => false,
   panelOpen = (): boolean => false,
+  hasArrived = true,
 }: {
   seen?: boolean;
   heard?: () => boolean;
   panelOpen?: () => boolean;
+  /** run until Målgubben's car has parked and he is out */
+  hasArrived?: boolean;
 } = {}) {
   const commands = new Commands(),
     people: Npc[] = [],
+    cars: Car[] = [],
+    placed: Car[] = [],
     screens: ModeSetup[] = [],
     perch = VARDSHUSET.perch;
   const sniper = new Sniper({
@@ -51,7 +57,13 @@ function setup({
     lightAt: () => 1,
     game: { started: true, titleCardT: 0 },
     cars: [],
-    removeCar: () => {},
+    removeCar: c => cars.splice(cars.indexOf(c), 1),
+    addCar: (x, z, h, colour) => {
+      const c = { x, z, h, vh: h, v: 0, colour, engineOff: false, mode: CarMode.CREW, dmg: 0 } as unknown as Car;
+      cars.push(c);
+      return c;
+    },
+    placeCar: c => placed.push(c),
     spawnTraffic: () => {},
     wanted: { stars: 0, clear: () => {} },
     weapons: { lendKit: () => {}, returnKit: () => {}, canLend: () => true },
@@ -66,13 +78,22 @@ function setup({
     anyPanelOpen: panelOpen,
   });
   expect(commands.execute('prickskytt').ok).toBe(true);
-  const byRole = (role: string) =>
-    people.filter((_, i) => VARDSHUSET.party[i]!.role === role).map(n => n.fighter!) as Fighter[];
-  const npcOf = (role: string) => people.find((_, i) => VARDSHUSET.party[i]!.role === role)!;
+  // the party in the order they were added: everyone at the start, then Målgubben once out of his car
+  const order = [
+    ...VARDSHUSET.party.filter(p => p.role !== PartyRole.TARGET),
+    ...VARDSHUSET.party.filter(p => p.role === PartyRole.TARGET),
+  ];
+  const byRole = (role: string) => people.filter((_, i) => order[i]!.role === role).map(n => n.fighter!) as Fighter[];
+  const npcOf = (role: string) => people.find((_, i) => order[i]!.role === role)!;
   const run = (seconds: number) => {
     for (let t = 0; t < seconds; t += 1 / 60) sniper.step(1 / 60);
   };
-  return { sniper, byRole, npcOf, run, screens, commands };
+  const arrive = () => {
+    for (let steps = 0; people.length < order.length && steps < 60 * 120; steps++) sniper.step(1 / 60);
+    expect(people).toHaveLength(order.length);
+  };
+  if (hasArrived) arrive();
+  return { sniper, byRole, npcOf, run, screens, commands, cars, placed, people, arrive };
 }
 
 describe('Sniper', () => {
@@ -174,5 +195,89 @@ describe('Sniper', () => {
     run(3);
     expect(screens).toHaveLength(1);
     expect(screens[0]).toMatchObject({ title: 'Målgubben got away', start: 'Try again' });
+  });
+
+  it('brings Målgubben by car: driven up to the inn, parked, and out at the driver’s door to his first stop', () => {
+    const { sniper, cars, people, npcOf } = setup({ hasArrived: false }),
+      route = VARDSHUSET.arrival,
+      [ex, ez] = route[route.length - 1]!,
+      car = cars[0]!;
+    expect(cars).toHaveLength(1);
+    expect(people).toHaveLength(VARDSHUSET.party.length - 1); // everyone but him
+    const fromStart = Math.hypot(car.x - route[0]![0], car.z - route[0]![1]);
+    expect(fromStart).toBeLessThan(0.01);
+    let steps = 0;
+    while (people.length < VARDSHUSET.party.length && steps++ < 60 * 120) sniper.step(1 / 60);
+    const tookS = steps / 60;
+    expect(tookS).toBeGreaterThan(15); // time to follow him in the scope
+    expect(tookS).toBeLessThan(35);
+    expect(car.v).toBe(0);
+    expect(car.engineOff).toBe(true);
+    expect(Math.hypot(car.x - ex, car.z - ez)).toBeLessThan(2.5); // at the road's end, kept right of its line
+    const him = npcOf(PartyRole.TARGET),
+      // the car's left, facing along it: the driver's side
+      side = (him.x - car.x) * -Math.cos(car.h) + (him.z - car.z) * -Math.sin(car.h);
+    expect(side).toBeGreaterThan(0.8);
+    // round the car's nose and on to his first stop, where he stands a while: never through the car
+    const fx = Math.sin(car.h),
+      fz = -Math.cos(car.h);
+    for (let k = 0; k < 60 * 14; k++) {
+      sniper.step(1 / 60);
+      const dx = him.x - car.x,
+        dz = him.z - car.z;
+      expect(Math.abs(dx * fx + dz * fz) < 2.4 && Math.abs(-dx * fz + dz * fx) < 0.9).toBe(false);
+    }
+    const first = VARDSHUSET.party.find(p => p.role === PartyRole.TARGET)!.stops[0]!;
+    expect(Math.hypot(him.x - first.x, him.z - first.z)).toBeLessThan(0.5);
+    expect(sniper.report?.state).toBe(MissionState.CALM);
+  });
+
+  it('takes his car away on a retry and at the end, and brings a new one', () => {
+    const { cars, commands } = setup(),
+      first = cars[0];
+    expect(commands.execute('prickskytt again').ok).toBe(true);
+    expect(cars).toHaveLength(1);
+    expect(cars[0]).not.toBe(first);
+    expect(commands.execute('prickskytt off').ok).toBe(true);
+    expect(cars).toHaveLength(0);
+  });
+
+  it('leaves a car you took to you: he gets out of it, and neither a retry nor the end takes it away', () => {
+    const { sniper, cars, people, commands, run } = setup({ hasArrived: false }),
+      car = cars[0]!;
+    run(5);
+    car.mode = CarMode.PLAYER; // you got in while it slowed through the bend
+    const at = { x: car.x, z: car.z };
+    sniper.step(1 / 60);
+    expect(people).toHaveLength(VARDSHUSET.party.length); // he is out
+    run(3);
+    expect(Math.hypot(car.x - at.x, car.z - at.z)).toBeLessThan(0.01); // and the exercise drives it no more
+    expect(commands.execute('prickskytt again').ok).toBe(true);
+    expect(cars).toContain(car);
+    expect(cars).toHaveLength(2); // his new one, too
+    expect(commands.execute('prickskytt off').ok).toBe(true);
+    expect(cars).toEqual([car]);
+  });
+
+  it('stops his car where it is once it is shot to a wreck, and he gets out', () => {
+    const { sniper, cars, people, run } = setup({ hasArrived: false }),
+      car = cars[0]!;
+    run(5);
+    car.dmg = 1e9;
+    sniper.step(1 / 60);
+    expect(people).toHaveLength(VARDSHUSET.party.length);
+    expect(car.v).toBe(0);
+  });
+
+  it('still has him run for cover from his car when the alarm went while he drove', () => {
+    let shot = false;
+    const { sniper, run } = setup({ seen: true, heard: () => shot, hasArrived: false });
+    run(6);
+    shot = true;
+    run(0.1);
+    shot = false;
+    let steps = 0;
+    while (sniper.report?.state !== MissionState.FAILED && steps++ < 60 * 120) sniper.step(1 / 60);
+    expect(sniper.report?.state).toBe(MissionState.FAILED);
   });
 });

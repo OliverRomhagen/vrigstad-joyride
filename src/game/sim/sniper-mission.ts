@@ -8,6 +8,7 @@
 // This file is the plain data and the rules a step runs on, no three.js, no DOM; game/sniper.ts runs it in the village.
 import { CHURCH_SCAFFOLD } from '#world/church-scaffold';
 import { CHURCH, INN, landmarkPoint } from '#world/landmarks';
+import type { PatrolRoute } from './patrol';
 import { PLAINLY_SEEN_SHARE, type SenseSpec } from './senses';
 
 /** The way along (dx, dz) as a heading (rad: 0 north, −z; π/2 east), as a car's. */
@@ -94,6 +95,26 @@ export interface Mission {
    * and reaching its end fails the exercise (world m)
    */
   readonly coverRun: readonly Stop[];
+  /**
+   * how Målgubben comes to the party: driven along this way by car, parked at its end, from where he gets out and walks
+   * to his first stop (world m). Its last point is where the car stops; the car keeps right of the line, as traffic does
+   */
+  readonly arrival: PatrolRoute;
+}
+
+/** his car's pace on the way in (m/s): 36 km/h, a village street's, slow enough to follow in the scope */
+export const ARRIVAL_MS = 10;
+/** the car parked, he steps out this far to its left, the driver's side (m) … */
+export const DOOR_OUT_M = 1.1;
+/** … and walks round its nose, this far ahead of the car's middle, before he turns for his first stop (m) */
+export const PAST_NOSE_M = 3.3;
+
+/** How far a car on leg `leg` of `route`, `t` m along it, has left to drive to the route's last point (m). */
+export function arrivalLeftM(route: PatrolRoute, leg: number, t: number): number {
+  let left = -t;
+  for (let i = leg; i < route.length - 1; i++)
+    left += Math.hypot(route[i + 1]![0] - route[i]![0], route[i + 1]![1] - route[i]![1]);
+  return leg >= route.length - 1 ? 0 : Math.max(0, left);
 }
 
 /** a walk's pace (m/s): a guest's stroll, as the arena's Halmgubbe walks back to his spot */
@@ -345,4 +366,14 @@ export const VARDSHUSET: Mission = {
     { role: PartyRole.GUEST, stops: [at(55.2, -56, 6), at(55.2, -33, 8)] },
   ],
   coverRun: [at(51.2, -60), at(30, -64), at(0, -62)],
+  // up Värdshusvägen from the west, round its bend, to the inn's front, parked by the veranda
+  arrival: [
+    [-612.7, -143.7],
+    [-618.1, -129.8],
+    [-583.8, -116.4],
+    [-526.7, -94.1],
+    [-485.7, -77.8],
+    [-465.7, -70.7],
+    [-451.5, -65.8],
+  ],
 };

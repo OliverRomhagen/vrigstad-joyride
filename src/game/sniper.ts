@@ -10,9 +10,11 @@ import type { Look } from './appearance-colours';
 import { CROUCH_KEY } from './car-keys';
 import { type Car, CarMode } from './cars';
 import { type Commands, refuse } from './commands';
+import { wrecked } from './health';
 import type { Crowd, Npc } from './pedestrians';
 import { isUtslagen, newFighter, Team } from './sim/fighter';
 import type { ModeSetup, SetupValues } from './sim/mode-setup';
+import { newPatrolDrive, PATROL_BRAKE_MS2, type PatrolDrive, stepPatrol } from './sim/patrol';
 import {
   type ClearLine,
   fillEye,
@@ -27,8 +29,11 @@ import {
 } from './sim/senses';
 import {
   ALARM_FREEZE_S,
+  ARRIVAL_MS,
   ARRIVE_M,
+  arrivalLeftM,
   coverRunFrom,
+  DOOR_OUT_M,
   FIRING_SHOWS_S,
   GUARD_SENSES,
   GUEST_SENSES,
@@ -39,6 +44,7 @@ import {
   newRound,
   newWatch,
   PARTY_HP,
+  PAST_NOSE_M,
   type PartyGuest,
   PartyRole,
   type Round,
@@ -100,8 +106,10 @@ const GUEST_LOOKS: readonly Look[] = [
 ];
 const GUARD_LOOK: Look = { shirt: '#e3c22a', pants: '#2f3440', hair: '#d8b45a' };
 const TARGET_LOOK: Look = { shirt: '#c41e24', pants: '#8e1418', hair: '#c41e24' };
+/** his car's paint: the Volvo's own wine red, as near his red as its paints come */
+const TARGET_CAR_COLOUR = '#7a2530';
 
-const START_LINE = `Paint Målgubben, the straw man all in red, before he gets away. The funktionärer in yellow vests hear every shot and look up here: crouch behind the rail (${CROUCH_KEY.LABEL}) right after you fire, and they can't see you. Paint them too, if nobody sees.`;
+const START_LINE = `Målgubben, the straw man all in red, is on his way to the inn in his red Volvo. Paint him once he is out, before he gets away. The funktionärer in yellow vests hear every shot and look up here: crouch behind the rail (${CROUCH_KEY.LABEL}) right after you fire, and they can't see you. Paint them too, if nobody sees.`;
 const ALARM_LINE = 'Larm! Målgubben springer mot farstun!';
 const LOST_LINE = 'Målgubben kom undan.';
 const WON_LINES: Readonly<Record<MissionRating, string>> = {
@@ -151,6 +159,10 @@ export interface SniperDeps {
   game: Pick<GameState, 'started' | 'titleCardT'>;
   cars: readonly Car[];
   removeCar(c: Car): void;
+  /** adds Målgubben's car, a Volvo 240 painted `colour`, standing at (x, z) facing `h`, driven by the game (CarMode.CREW) */
+  addCar(x: number, z: number, h: number, colour: string): Car;
+  /** a car moved outside the driving model: draw it where it now is */
+  placeCar(c: Car): void;
   spawnTraffic(): void;
   wanted: { readonly stars: number; clear(): void };
   /** the gun club's loan (as the arena's): what of `kit` you don't own lent, `out` in your hands; all back at the end */
@@ -218,6 +230,13 @@ export class Sniper {
   /** won or lost, until the end screen opens (s); -1 with none to open */
   private overMenuS = -1;
   private trafficTaken = 0;
+  /** Målgubben's car, from the start until the exercise ends; parked once he is out */
+  private car: Car | null = null;
+  private drive: PatrolDrive = newPatrolDrive();
+  /** on his way in: 0 in the car, 1 out and round its nose, 2 on his round */
+  private arrivalStep = 0;
+  /** the point ahead of the parked car's nose he walks to before his round */
+  private readonly pastNose = { x: 0, z: 0 };
   private readonly eye = newEye();
   private readonly target = newSightTarget();
   private readonly heard = newHeardNoise();
@@ -228,8 +247,8 @@ export class Sniper {
       help: 'the gun club’s marksman exercise, from the scaffold up the church tower',
       details:
         'Puts you on the scaffold up the church tower with the Älgstudsare lent (Kaparen has his Tysta Tora), and lays out Halmgubbens ' +
-        'dag at Vrigstad Värdshus: guests, three funktionärer in yellow vests, and Målgubben all in red, walking ' +
-        'his round. Paint him. Nobody watches the tower until a funktionär hears a shot or a fall and looks where it ' +
+        'dag at Vrigstad Värdshus: guests and three funktionärer in yellow vests. Målgubben, all in red, comes up ' +
+        'Värdshusvägen in his Volvo, parks at the inn and walks his round. Paint him. Nobody watches the tower until a funktionär hears a shot or a fall and looks where it ' +
         'came from; one who sees you then, or a painted gubbe lying there, sounds the alarm, and Målgubben stands a ' +
         'moment, then runs for the porch. Crouched behind the rail nobody sees you, but for a moment after each shot. ' +
         'No traffic, people or police while it is on. Won or lost, a screen offers Try again or Leave. prickskytt again ' +
@@ -298,6 +317,7 @@ export class Sniper {
     this.t += dt;
     this.showsS = Math.max(0, this.showsS - dt);
     this.graceS = Math.max(0, this.graceS - dt);
+    this.stepArrival(dt);
     for (const p of this.party) this.stepDown(p);
     for (const p of this.party) if (!p.isDown) this.stepMove(p, dt);
     this.steps++;
@@ -345,15 +365,18 @@ export class Sniper {
     this.frozenS = 0;
     this.overMenuS = -1;
     this.steps = 0;
+    this.arrivalStep = 0;
+    this.dropCar();
+    const route = this.mission.arrival,
+      [ax, az] = route[0]!,
+      [bx, bz] = route[1]!;
+    this.car = g.addCar(ax, az, headingTo(bx - ax, bz - az), TARGET_CAR_COLOUR);
+    this.drive = newPatrolDrive();
     let guests = 0;
     for (const spec of this.mission.party) {
+      if (spec.role === PartyRole.TARGET) continue; // he comes by car (stepArrival)
       const s = spec.stops[0]!,
-        look =
-          spec.role === PartyRole.TARGET
-            ? TARGET_LOOK
-            : spec.role === PartyRole.GUARD
-              ? GUARD_LOOK
-              : GUEST_LOOKS[guests++ % GUEST_LOOKS.length]!,
+        look = spec.role === PartyRole.GUARD ? GUARD_LOOK : GUEST_LOOKS[guests++ % GUEST_LOOKS.length]!,
         h = s.h ?? (spec.sweep ? sweepHeading(spec.sweep, 0, spec.sweepAt) : 0);
       this.party.push({
         spec,
@@ -368,12 +391,78 @@ export class Sniper {
     }
   }
 
+  // Målgubben's car on its way in: up the road to the inn, braking to stand at its end; there he gets out
+  private stepArrival(dt: number) {
+    const { car, drive } = this;
+    if (!car) return;
+    if (car.mode !== CarMode.CREW) {
+      // you took it: it is yours now, never driven or taken away by the exercise, and he gets out where it stands
+      this.car = null;
+      if (this.arrivalStep === 0) this.getOut(car);
+      return;
+    }
+    if (this.arrivalStep > 0) return;
+    if (wrecked(car)) {
+      // shot to a wreck on the way: it stops where it is, and he gets out
+      car.v = 0;
+      car.engineOff = true;
+      this.getOut(car);
+      return;
+    }
+    const route = this.mission.arrival,
+      leftM = arrivalLeftM(route, drive.leg, drive.t),
+      // brake for the end of the road, as hard as the patrol brakes for what stands in its way
+      isBraking = leftM <= (drive.v * drive.v) / (2 * PATROL_BRAKE_MS2) + ARRIVE_M;
+    if (isBraking && drive.v < 0.3) {
+      car.v = 0;
+      car.engineOff = true;
+      this.g.placeCar(car);
+      this.getOut(car);
+      return;
+    }
+    stepPatrol(car, drive, route, isBraking, dt, false, ARRIVAL_MS);
+    this.g.placeCar(car);
+  }
+
+  // his car taken away, unless you took it, which leaves it yours
+  private dropCar() {
+    if (this.car?.mode === CarMode.CREW) this.g.removeCar(this.car);
+    this.car = null;
+  }
+
+  // out of the parked car at the driver's door, on the left, to walk round its nose to his round
+  private getOut(car: Car) {
+    const spec = this.mission.party.find(p => p.role === PartyRole.TARGET)!,
+      fx = Math.sin(car.h),
+      fz = -Math.cos(car.h),
+      // the car's left, facing along it (x east, z south)
+      lx = fz,
+      lz = -fx,
+      x = car.x + lx * DOOR_OUT_M,
+      z = car.z + lz * DOOR_OUT_M;
+    this.pastNose.x = car.x + fx * PAST_NOSE_M + lx * DOOR_OUT_M;
+    this.pastNose.z = car.z + fz * PAST_NOSE_M + lz * DOOR_OUT_M;
+    this.arrivalStep = 1;
+    if (this.stateNow === MissionState.ALARM) this.g.toast(ALARM_LINE, LINE_S); // the alarm went while he drove
+    this.party.push({
+      spec,
+      n: this.g.crowd.addFighter(x, z, car.h, TARGET_LOOK, newFighter(Team.TARGETS, PARTY_HP, true)),
+      round: newRound(),
+      watch: newWatch(),
+      isDown: false,
+      lastX: x,
+      lastZ: z,
+      heardUpTo: this.g.noises.newestSerial,
+    });
+  }
+
   // `isTakenOver`: the arena started over it, and keeps the village and the loan as they are
   private end(wasAsked = false, isTakenOver = false) {
     const { g } = this;
     if (!this.isOn) return;
     this.isOn = false;
     while (this.party.length) g.crowd.removeFighter(this.party.pop()!.n);
+    this.dropCar();
     if (isTakenOver) this.trafficTaken = 0;
     else {
       for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
@@ -443,6 +532,18 @@ export class Sniper {
       if (d <= ARRIVE_M) this.coverRunI++;
       const step = Math.min(d, RUN_MS * dt);
       if (d > 1e-6) {
+        n.x += (dx / d) * step;
+        n.z += (dz / d) * step;
+      }
+      want = headingTo(dx, dz);
+    } else if (spec.role === PartyRole.TARGET && this.arrivalStep === 1) {
+      // just out of his car: round its nose before he turns for the party
+      const dx = this.pastNose.x - n.x,
+        dz = this.pastNose.z - n.z,
+        d = Math.hypot(dx, dz),
+        step = Math.min(d, WALK_MS * dt);
+      if (d <= ARRIVE_M) this.arrivalStep = 2;
+      else {
         n.x += (dx / d) * step;
         n.z += (dz / d) * step;
       }
@@ -520,7 +621,7 @@ export class Sniper {
       this.stateNow = MissionState.ALARM;
       this.wasAlarmed = true;
       this.frozenS = ALARM_FREEZE_S;
-      g.toast(ALARM_LINE, LINE_S);
+      if (this.arrivalStep > 0) g.toast(ALARM_LINE, LINE_S); // still in his car, he is told as he gets out (getOut)
     }
   }
 }

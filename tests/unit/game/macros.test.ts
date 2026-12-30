@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Arena } from '#game/arena';
 import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
+import type { Car } from '#game/cars';
 import type { Cat } from '#game/cats';
 import { choice, command, optional, toggle } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
@@ -397,6 +398,8 @@ describe('built-in macros', () => {
       game: { started: true, titleCardT: 0 },
       cars: [],
       removeCar: () => {},
+      addCar: (x, z, h) => ({ x, z, h, vh: h, v: 0, engineOff: false }) as unknown as Car,
+      placeCar: () => {},
       spawnTraffic: () => {},
       wanted: { stars: 0, clear: () => {} },
       weapons: { lendKit: () => {}, returnKit: () => {}, canLend: () => true },
