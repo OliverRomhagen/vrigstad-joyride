@@ -354,7 +354,7 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(deps.standAt).not.toHaveBeenCalled();
     expect(deps.modeNow.name).toBeNull();
     expect(deps.plate.hidden).toBe(true);
-    expect(deps.toast).toHaveBeenLastCalledWith("You've left Police chase.");
+    expect(deps.toast).toHaveBeenLastCalledWith('Back in the village.');
   });
 
   it('tidies the mode you were in before the next one sets up, but not another round at the same gateway', () => {
@@ -403,6 +403,9 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(ran).toEqual(['stars 0', 'god off']); // god mode off, not left on after the chase
     expect(deps.modeNow.name).toBeNull();
     expect(deps.standAt).not.toHaveBeenCalled();
+    run(gateways, 'police-chase');
+    gateways.end(true);
+    expect(deps.toast).toHaveBeenLastCalledWith('Back in the village.', 3);
   });
 
   it('tidies the last mode from a car too, beside its gateway, where its lines can run', () => {

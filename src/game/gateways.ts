@@ -25,6 +25,11 @@ export const SEEN_KEY = 'gateway-labs-seen';
 const NOTICE = 'gateway';
 /** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
+/**
+ * what leaving a mode with no gateway says, or getting caught in it: no title in it, which reads oddly mid-sentence
+ * ("You've left Horn.") and is on the plate anyway
+ */
+const NO_GATEWAY_OUT = 'Back in the village.';
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
@@ -229,8 +234,8 @@ export class Gateways {
       title,
       site: null,
       leaveLines: macro.leaveLines,
-      saysOut: [`You've left ${title}.`],
-      saysEnded: `You're out of ${title}.`,
+      saysOut: [NO_GATEWAY_OUT],
+      saysEnded: NO_GATEWAY_OUT,
     };
   }
 
