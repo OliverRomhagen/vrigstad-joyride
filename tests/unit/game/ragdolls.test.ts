@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { LOST_MAX_S, type Npc } from '#game/pedestrians';
-import { Ragdolls } from '#game/ragdolls';
+import { GRUMBLE_NEAR_M, JoltBy, Ragdolls } from '#game/ragdolls';
 import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
-import { HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
+import { DOWN_SHOVE, HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 
 // Flat ground with no houses; your car drives north (towards -z) at 14 m/s, 2 m south of each person it hits.
 const flat = { groundAt: () => 0, collide: () => false };
@@ -220,5 +220,129 @@ describe('Ragdolls', () => {
     npcs.length = 0;
     ragdolls.update(1 / 60);
     expect(ragdolls.count).toBe(0);
+  });
+});
+
+describe('Ragdolls.nudge: a hit on someone already down (#2909)', () => {
+  // the game's frames: update steps the physics at most four steps a call
+  const tick = (ragdolls: Ragdolls, seconds: number) => {
+    for (let t = 0; t < seconds - 1e-9; t += 1 / 60) ragdolls.update(1 / 60);
+  };
+  function downed(starNow = true) {
+    const rig = setUp(false, starNow),
+      jolts: { speedMs: number; line: string | null }[] = [];
+    const g = (rig.ragdolls as unknown as { g: { jolted: unknown; hearer: unknown; toasting: boolean } }).g,
+      you = { x: 0, z: 0 };
+    g.hearer = you;
+    g.toasting = false;
+    g.jolted = (_n: Npc, _x: number, _z: number, speedMs: number, line: { sv: string } | null) =>
+      jolts.push({ speedMs, line: line?.sv ?? null });
+    const n = person();
+    rig.hit(n);
+    tick(rig.ragdolls, 2); // landed and lying
+    return { ...rig, n, jolts, you, g };
+  }
+
+  it("moves the body of someone down, adding none, and refuses someone who isn't", () => {
+    const { ragdolls, n, jolts } = downed(),
+      at = { x: 0, z: 0 };
+    ragdolls.hipsOf(n, at);
+    const fromX = at.x;
+    expect(ragdolls.nudge(n, 1, 0, 4)).toBe(true);
+    expect(ragdolls.count).toBe(1);
+    tick(ragdolls, 1);
+    ragdolls.hipsOf(n, at);
+    expect(at.x).toBeGreaterThan(fromX + 0.3);
+    expect(jolts.length).toBe(1);
+    expect(jolts[0]!.speedMs).toBe(4);
+    expect(ragdolls.nudge(person(5), 1, 0, 4)).toBe(false);
+    expect(ragdolls.hipsOf(person(5), at)).toBe(false);
+  });
+
+  it('caps the jolt it reports, and moves a body once per cooldown, as a minigun stream hits it', () => {
+    const { ragdolls, n, jolts } = downed();
+    let moved = 0;
+    for (let t = 0; t < 1; t += 1 / 60) {
+      if (ragdolls.nudge(n, 1, 0, 40)) moved++;
+      tick(ragdolls, 1 / 60);
+    }
+    expect(moved).toBeLessThanOrEqual(Math.ceil(1 / DOWN_SHOVE.COOL_S));
+    expect(Math.max(...jolts.map(j => j.speedMs))).toBe(DOWN_SHOVE.MAX_MS);
+  });
+
+  it('a run of kicks on someone down is one knock-down crime, a fighter none', () => {
+    const { ragdolls, n, stars } = downed();
+    tick(ragdolls, 1.1); // past the car's crash's STAR_COOL_S
+    const was = stars();
+    for (let i = 0; i < 5; i++) {
+      ragdolls.nudge(n, 1, 0, 3, JoltBy.YOUR_KNOCK);
+      tick(ragdolls, 0.3);
+    }
+    expect(stars()).toBe(was + 1); // the first kick's, the rest within its STAR_COOL_S
+    tick(ragdolls, 1.6); // past it
+    ragdolls.nudge(n, 1, 0, 3, JoltBy.YOUR_KNOCK);
+    expect(stars()).toBe(was + 2);
+    const f = downed();
+    f.n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    tick(f.ragdolls, 1.1);
+    const fWas = f.stars();
+    f.ragdolls.nudge(f.n, 1, 0, 3, JoltBy.YOUR_KNOCK);
+    expect(f.stars()).toBe(fWas);
+  });
+
+  it("your shot adds no crime of its own (the shot is one already), nor does anyone else's jolt", () => {
+    const { ragdolls, n, stars } = downed(),
+      was = stars();
+    tick(ragdolls, 3.1);
+    ragdolls.nudge(n, 1, 0, 3, JoltBy.YOUR_SHOT);
+    tick(ragdolls, 0.3);
+    ragdolls.nudge(n, 1, 0, 3);
+    expect(stars()).toBe(was);
+  });
+
+  // jolts for 6 s, one every 0.3 s, by `by`: how many of them came with a line
+  const grumbles = (rig: ReturnType<typeof downed>, by: JoltBy) => {
+    for (let t = 0; t < 6; t += 0.3) {
+      rig.ragdolls.nudge(rig.n, 1, 0, 2, by);
+      tick(rig.ragdolls, 0.3);
+    }
+    return rig.jolts.filter(j => j.line).length;
+  };
+
+  it('they grumble now and then at your jolts, not at every one, and a fighter never does', () => {
+    const rig = downed(),
+      lines = grumbles(rig, JoltBy.YOUR_SHOT);
+    expect(lines).toBeGreaterThan(0);
+    expect(lines).toBeLessThan(rig.jolts.length / 2);
+    const f = downed();
+    f.n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    expect(grumbles(f, JoltBy.YOUR_KNOCK)).toBe(0);
+  });
+
+  it("don't grumble at someone else's jolt, out of your hearing, nor over a toast", () => {
+    expect(grumbles(downed(), JoltBy.OTHER)).toBe(0);
+    const far = downed();
+    far.you.x = GRUMBLE_NEAR_M + 5;
+    expect(grumbles(far, JoltBy.YOUR_KNOCK)).toBe(0);
+    const toasting = downed();
+    toasting.g.toasting = true;
+    expect(grumbles(toasting, JoltBy.YOUR_KNOCK)).toBe(0);
+  });
+
+  it('nobody stays down past DOWN_MAX_S from the fall, but a fighter floored for the round still lies there', () => {
+    const { ragdolls, n } = downed();
+    for (let t = 0; t < DOWN_SHOVE.DOWN_MAX_S + 3 && n.down; t += 0.3) {
+      ragdolls.nudge(n, 1, 0, 2);
+      tick(ragdolls, 0.3);
+    }
+    expect(n.down).toBe(false);
+    const f = downed();
+    f.n.fighter = { ...newFighter(Team.TARGETS, FIGHTER.DUMMY_HP, true), outS: Infinity };
+    for (let t = 0; t < 20; t += 0.3) {
+      f.ragdolls.nudge(f.n, 1, 0, 2);
+      tick(f.ragdolls, 0.3);
+    }
+    expect(f.n.down).toBe(true);
+    expect(f.ragdolls.nudge(f.n, 1, 0, 2)).toBe(true); // and still jolts
   });
 });

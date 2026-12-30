@@ -281,7 +281,9 @@ import { SenseDebugView } from './render/sense-debug-view';
 import { raggarOf } from './sim/raggar';
 import type { DonutLab } from './donut-lab';
 import { DONUT_LOT_ID, DONUT_START, loanOver } from './sim/donuts';
+import { quoted } from './dialogue/lines';
 import { Ragdolls } from './ragdolls';
+import { FIGHTER } from './sim/fighter';
 import { Melee } from './melee';
 import { throwDriver } from './thrown-driver';
 import { ThrownRider, throwsRider } from './thrown-rider';
@@ -887,7 +889,8 @@ const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get
     if (seers) { if (!seers.deed(DeedKind.KNOCK_DOWN) && !hud.toasting) toast(NOBODY_NOTICED); return false; }   // said once, not again for each person a car goes through
     wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
     return true;
-  }, downedByYou: n => drops.downedByYou(n) });   // what someone you knock out drops (src/game/drops.ts), declared further down
+  }, downedByYou: n => drops.downedByYou(n),   // what someone you knock out drops (src/game/drops.ts), declared further down
+  jolted: (_n, x, z, v, line) => { impactSound.knockDown(x, z, v); if (line) toast(quoted(line)); }, get hearer() { return game.inCar && game.pcar ? game.pcar : player; }, get toasting() { return hud.toasting; } });   // someone down kicked, hit or shot again (#2909): a thump where the body lies, and now and then a grumble
 // the crowd's hit: someone knocked over is heard, with a thump as hard as the car hit them (src/game/audio/impact-sound.ts)
 const knockOver: Ragdolls['hit'] = (n, car) => { const down = ragdolls.hit(n, car); if (down) impactSound.knockDown(n.x, n.z, game.pcar?.v ?? 0); return down; };
 const ragdollMeshes = new RagdollMeshes({ scene, groundAt, geoCache, boxGeo, paintMat, blob, ragdolls, meshOf: n => npcMeshes.meshOf(n) });
@@ -1817,7 +1820,7 @@ loop.addFrameUpdate(() => gallery.draw());
 // ---------- the arena: north-west of the range, the village switched off around it, and Halmgubben, the first fighter, to shoot until he's utslagen (src/game/arena.ts, sim/fighter.ts, render/fighter-marks.ts) ----------
 function arenaCanLend(item: string): boolean { return item === SHOVEL.id || pickadoll.canBorrow(item); }   // what the arena's rack lends: the shovel, and not another character's own gun in its place
 const arena = new Arena({ commands, clearDrops: () => drops.clear(), crowd, player, game, cars, removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, spawnTraffic: () => spawnTraffic(player), wanted, toast, get bodySizeK() { return bodySizeK(); }, inRoom: lab.on('multiplayer'), groundAt, get physics() { return rapierLab?.world ?? null; }, health, drawHealth, knockdown, fireAtYou: (shot, seed, hurtHp) => pickadoll.fireAtYou(shot, seed, hurtHp), aimed: at => sounds.play(SOUND.BOT_AIM, {}, at),
-  standAt: (x, z, h) => gatewayStandAt(x, z, h), setWalkBounds: b => { walkBounds = b ?? BOUNDS; }, anyPanelOpen: () => panels.anyOpen, weapons: { lendKit: (kit, out, isFresh) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out, isFresh); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: wasAsked => { if (gateways.on && ARENA_GATEWAYS.includes(gateways.on)) { if (wasAsked) gateways.seeOut(); else gateways.end(); } }, openSetup: (setup, values) => modeSetup.open(setup, values) });
+  standAt: (x, z, h) => gatewayStandAt(x, z, h), topple: (n, dx, dz) => ragdolls.push(n, dx, dz, FIGHTER.UTSLAGEN_THROW_MS), setWalkBounds: b => { walkBounds = b ?? BOUNDS; }, anyPanelOpen: () => panels.anyOpen, weapons: { lendKit: (kit, out, isFresh) => { if (gallery.practising) commands.execute('practice off', 'input'); gallery.stopRound(); pickadoll.lendKit(kit, out, isFresh); }, returnKit: () => pickadoll.returnKit(), canLend: arenaCanLend, rowOf: item => pickadoll.rowOf(item), has: ownsItem, lent: (item): boolean => pickadoll.hasOnLoan(item) }, ended: wasAsked => { if (gateways.on && ARENA_GATEWAYS.includes(gateways.on)) { if (wasAsked) gateways.seeOut(); else gateways.end(); } }, openSetup: (setup, values) => modeSetup.open(setup, values) });
 loop.addStepUpdate(dt => arena.step(dt), PerfSection.PEOPLE);
 const fighterMarks = new FighterMarks({ scene, crowd, groundAt, headOf: (n, out) => ragdolls.headOf(n, out) });
 loop.addFrameUpdate(() => fighterMarks.update(loop.drawnS), PerfSection.EFFECTS);

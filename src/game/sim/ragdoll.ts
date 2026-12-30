@@ -84,6 +84,27 @@ const LIFT_SPREAD = 0.3; // share of the lift: some skid low, some fly high
 const LIMB_KICK_MS = 2.5; // a hand or foot's own kick (m/s, each way), so the limbs flail differently
 const HANDS_AND_FEET = [L_HAND, R_HAND, L_FOOT, R_FOOT];
 
+/**
+ * A hit on someone already down (#2909): a kick, a swing or a shot jolts the body along the ground, as slapstick. Each
+ * starts their lie over, up to a cap on the whole time down.
+ */
+export const DOWN_SHOVE = {
+  /**
+   * the most speed a jolt gives the body (m/s), however hard the hit: about 2 m of hop and slide on flat ground, so a
+   * stream of shots can't fling it across the village. Well under the throw's LAUNCH_MAX_MS
+   */
+  MAX_MS: 5,
+  /** the jolt's lift, as a share of its speed along the ground: a hop, so it skids and rolls rather than only sliding */
+  LIFT: 0.4,
+  /** after a jolt, the body takes no other for this long (s): a minigun's stream moves it four times a second, not sixty */
+  COOL_S: 0.25,
+  /**
+   * nobody stays down longer than this from when they fell (s), jolts or not: then they scramble up and run off. Not
+   * while a car is still shoving them, nor a fighter floored for the round
+   */
+  DOWN_MAX_S: 8,
+} as const;
+
 export type RagdollState = 'fly' | 'lie' | 'up' | 'done';
 
 /** One knocked-over person. Plain data: `pos` and `prev` are this step's and the last step's positions, POINTS × (x, y, z). */
@@ -96,6 +117,8 @@ export interface Ragdoll {
   h: number; // the way they face when they stand again (rad, as a pedestrian's h)
   from: number[]; // where the points were when they started to get up
   scale: number; // their size, as the pedestrian mesh's scale: every stick is this times its standing length
+  downS: number; // s since they were knocked over, for DOWN_SHOVE.DOWN_MAX_S
+  coolS: number; // s until a jolt can move them again (DOWN_SHOVE.COOL_S)
 }
 
 /** What a ragdoll touches. */
@@ -169,7 +192,7 @@ export function knockOver(
     prev[i + 2] -= _speed.z * STEP_S;
   }
   kickLimbs(prev, spread);
-  return { pos, prev, state: 'fly', t: 0, still: 0, h: person.h, from: [], scale };
+  return { pos, prev, state: 'fly', t: 0, still: 0, h: person.h, from: [], scale, downS: 0, coolS: DOWN_SHOVE.COOL_S };
 }
 
 /** A shove that knocks a person down: the way it goes (a unit vector along the ground), its speed (m/s) and how far
@@ -265,6 +288,8 @@ const _floor: number[] = new Array(POINTS); // how low each point may go this st
 export function stepRagdoll(r: Ragdoll, world: RagdollWorld, pushers: readonly Pusher[] = []): void {
   if (r.state === 'done') return;
   r.t += STEP_S;
+  r.downS += STEP_S;
+  r.coolS = Math.max(0, r.coolS - STEP_S);
   if (r.state === 'up') {
     blendUp(r, world);
     return;
@@ -397,7 +422,7 @@ function advanceState(r: Ragdoll, fastest: number, pushed: boolean): void {
     case 'lie':
       if (pushed)
         r.t = 0; // nobody gets up while the car is still shoving them: they'd stand up inside it
-      else if (r.t >= LIE_S) {
+      else if (r.t >= LIE_S || r.downS >= DOWN_SHOVE.DOWN_MAX_S) {
         r.state = 'up';
         r.t = 0;
         r.from = r.pos.slice();
@@ -405,6 +430,43 @@ function advanceState(r: Ragdoll, fastest: number, pushed: boolean): void {
       }
       break;
   }
+}
+
+/**
+ * Jolts a body that is down (#2909): it hops and slides along (fx, fz), a unit vector along the ground, at `speedMs`,
+ * at most DOWN_SHOVE.MAX_MS. Its speed is set, not added to, so hits in a row never build up; one getting up is knocked
+ * back over, and its lie starts again. False, and nothing moves, while it is cooling from the last jolt or the knock
+ * that floored it (DOWN_SHOVE.COOL_S), while it still moves faster than a jolt would send it (a throw in the air), once
+ * it has been down DOWN_SHOVE.DOWN_MAX_S, or when it is up again.
+ */
+export function shoveRagdoll(r: Ragdoll, fx: number, fz: number, speedMs: number): boolean {
+  if (r.state === 'done' || r.coolS > 0 || r.downS >= DOWN_SHOVE.DOWN_MAX_S || !(speedMs > 0)) return false;
+  // still flying faster than a jolt could send it, from the throw that knocked them over: a jolt would only slow it
+  if (fastestMs(r) > DOWN_SHOVE.MAX_MS) return false;
+  const speed = Math.min(speedMs, DOWN_SHOVE.MAX_MS),
+    stepX = fx * speed * STEP_S,
+    stepY = speed * DOWN_SHOVE.LIFT * STEP_S,
+    stepZ = fz * speed * STEP_S;
+  const { pos, prev } = r;
+  for (let i = 0; i < POINTS * 3; i += 3) {
+    prev[i] = pos[i] - stepX;
+    prev[i + 1] = pos[i + 1] - stepY;
+    prev[i + 2] = pos[i + 2] - stepZ;
+  }
+  r.state = 'fly';
+  r.t = 0;
+  r.still = 0;
+  r.coolS = DOWN_SHOVE.COOL_S;
+  return true;
+}
+
+/** How fast its fastest point moves (m/s), by its last step. */
+function fastestMs(r: Ragdoll): number {
+  const { pos, prev } = r;
+  let fastest = 0;
+  for (let i = 0; i < POINTS * 3; i += 3)
+    fastest = Math.max(fastest, Math.hypot(pos[i] - prev[i], pos[i + 1] - prev[i + 1], pos[i + 2] - prev[i + 2]));
+  return fastest / STEP_S;
 }
 
 /** Where a ragdoll is, from its hips (m); into `out` when given, so a step makes no new object. */

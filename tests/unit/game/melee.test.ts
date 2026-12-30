@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Melee, MeleeButton } from '#game/melee';
 import type { Npc } from '#game/pedestrians';
+import { JoltBy } from '#game/ragdolls';
 import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
-import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S } from '#game/sim/melee';
+import { DOWN_PUSH_SHARE, MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S } from '#game/sim/melee';
 import { HIT_MIN_MS } from '#game/sim/ragdoll';
 import { SHOVEL } from '#game/sim/shovel';
 
@@ -11,7 +12,16 @@ const STEP_S = 1 / 60;
 // you at the origin facing north, one person a metre in front; a push of HIT_MIN_MS or more knocks them over
 function rig(held: string | null = null) {
   const n = { x: 0, z: -1, h: 0 } as Npc,
-    t = { staggers: 0, pushes: [] as number[], stars: 0, pauses: 0, thuds: 0 },
+    t = {
+      staggers: 0,
+      pushes: [] as number[],
+      nudges: [] as { dx: number; dz: number; speedMs: number }[],
+      stars: 0,
+      pauses: 0,
+      thuds: 0,
+    },
+    // where the body lies once down, as Ragdolls.hipsOf has it: a body's length on from where they stood
+    hips = { x: 0, z: -1.8 },
     inventory = { held },
     me = { isDown: false },
     player = { x: 0, z: 0, h: 0, y: 0 },
@@ -31,6 +41,19 @@ function rig(held: string | null = null) {
           if (byYou && !p.fighter) t.stars++;
           return true;
         },
+        // as Ragdolls.nudge: a jolt of someone down, a knock-down to the witnesses but a fighter's
+        nudge: (p, dx, dz, speedMs, by) => {
+          if (!p.down) return false;
+          t.nudges.push({ dx, dz, speedMs });
+          if (by === JoltBy.YOUR_KNOCK && !p.fighter) t.stars++;
+          return true;
+        },
+        hipsOf: (p, out) => {
+          if (!p.down) return false;
+          out.x = hips.x;
+          out.z = hips.z;
+          return true;
+        },
       },
       stagger: () => t.staggers++,
       get isDown() {
@@ -42,7 +65,7 @@ function rig(held: string | null = null) {
   const run = (s: number) => {
     for (let i = 0; i <= Math.round(s / STEP_S); i++) melee.step(STEP_S); // a step past, so a swing of exactly s is over
   };
-  return { n, t, melee, inventory, me, player, world, run };
+  return { n, t, melee, inventory, me, player, world, run, hips };
 }
 
 describe('melee', () => {
@@ -157,5 +180,40 @@ describe('melee', () => {
     roof.melee.press(MeleeButton.KICK);
     roof.run(MELEE_MOVES[MeleeMove.KICK].swingS);
     expect(roof.n.down).toBeUndefined();
+  });
+
+  it('kicks someone already down where the body lies, away from you, at half the push, as a knock-down', () => {
+    const { n, t, melee, run, hips } = rig(),
+      kick = MELEE_MOVES[MeleeMove.KICK];
+    n.down = true;
+    hips.x = 0.6; // lying off to the right, still inside the kick's arc
+    hips.z = -1.2;
+    melee.press(MeleeButton.KICK);
+    run(kick.swingS);
+    expect(t.pushes).toEqual([]);
+    expect(t.nudges.length).toBe(1);
+    expect(t.nudges[0]!.speedMs).toBeCloseTo(kick.pushMs * DOWN_PUSH_SHARE, 9);
+    expect(t.nudges[0]!.dx).toBeCloseTo(0.6 / Math.hypot(0.6, 1.2), 9); // from you to the hips, not to where they stood
+    expect(t.stars).toBe(1);
+  });
+
+  it("can't reach someone down whose body lies out of reach, though they stood in it", () => {
+    const { n, t, melee, run, hips } = rig();
+    n.down = true;
+    hips.z = -(MELEE_MOVES[MeleeMove.KICK].reachM + 0.3);
+    melee.press(MeleeButton.KICK);
+    run(1);
+    expect(t.nudges.length + t.pushes.length).toBe(0);
+  });
+
+  it('takes no health off a fighter who is down, only jolts him, and costs no star', () => {
+    const { n, t, melee, run } = rig(SHOVEL.id);
+    n.fighter = newFighter(Team.TARGETS, 100);
+    n.down = true;
+    melee.press(MeleeButton.HIT);
+    run(MELEE_MOVES[MeleeMove.SHOVEL].swingS);
+    expect(n.fighter.hp).toBe(100);
+    expect(t.nudges.length).toBe(1);
+    expect(t.stars).toBe(0);
   });
 });

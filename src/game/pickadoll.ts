@@ -28,7 +28,7 @@ import { type Control, type Input, MouseButton } from './input';
 import { type Melee, MeleeButton } from './melee';
 import type { Npc } from './pedestrians';
 import { CROUCH_DROP_M, type PlayerState } from './player';
-import type { Ragdolls } from './ragdolls';
+import { JoltBy, type Ragdolls } from './ragdolls';
 import {
   CAM_PITCH_MAX_RAD,
   CAM_PITCH_MIN_RAD,
@@ -101,6 +101,7 @@ import {
   BURST_GAP_S,
   blastPush,
   CALIBRE_MM_BY_WEAPON,
+  downJoltMsOf,
   firesShot,
   fitWeapon,
   flightPath,
@@ -437,7 +438,7 @@ export interface PickadollDeps {
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the weapons pose it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
   cars: readonly RenderedCar[];
-  ragdolls: Pick<Ragdolls, 'push'> & { readonly bodies?: Ragdolls['bodies'] };
+  ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf'> & { readonly bodies?: Ragdolls['bodies'] };
   /** the box of someone lying down nearest a point, for a shot's paint to stick to (RagdollMeshes.partNear) */
   lyingPartNear?(n: Npc, x: number, y: number, z: number, out: SplatBox): boolean;
   placeCar(c: RenderedCar): void;
@@ -545,6 +546,7 @@ export class Pickadoll {
   private readonly spikeWorld: { -readonly [K in keyof SpikeWorld]: SpikeWorld[K] };
   private readonly spikeStep = newSpikeStep();
   private readonly push = { dx: 0, dz: -1 };
+  private readonly hips = { x: 0, z: 0 }; // where someone lying in a blast lies
   private startedFrames = 0; // frames since Start, up to 2
   private readonly limping: { npc: Npc; leftS: number; speed: number }[] = [];
   private spikeHurtS = 0; // s until a fotangel can hurt you again
@@ -2825,10 +2827,23 @@ export class Pickadoll {
       return;
     }
     const person = hit.kind === HitKind.PERSON ? crowd.npcs[hit.target] : null;
+    // a blast never lands here, so returning skips none: a grenade, the one weapon with a blast, has a fuse, and shots with
+    // one pass lying bodies (stepShot) and go off on the ground
     if (person?.down) {
-      // someone lying on the ground, out of the fight: the shot's paint on the body where it met it, and nothing else
+      // someone lying on the ground, out of the fight: the shot's paint on the body where it met it, and a jolt along
+      // the shot's way from an ammo that knocks or throws (#2909). No health off a fighter, no hit pause, and no crime
+      // but the shot's own (shotPerson)
       if (splat?.onPeople && this.g.lyingPartNear?.(person, hit.x, hit.y, hit.z, this.lyingPart))
         fx.splatOnBox(this.lyingPart, hit, sized.splatM * splat.sizeK, colour, s.seed);
+      if (isYourCrime) this.g.shotPerson?.(person, s.isCrime);
+      this.joltLying(
+        person,
+        ammo,
+        hit.dx,
+        hit.dz,
+        sized.pushNs * shareOf(s),
+        isYourCrime ? JoltBy.YOUR_SHOT : JoltBy.OTHER,
+      );
       return;
     }
     const car = hit.kind === HitKind.CAR ? this.world.cars[hit.target] : null,
@@ -2913,9 +2928,26 @@ export class Pickadoll {
     const near = this.g.game.inCar && this.g.game.pcar ? this.g.game.pcar : this.g.player,
       shake = blastShake(Math.hypot(hit.x - near.x, hit.z - near.z));
     if (shake > 0) this.g.shake(shake);
-    const { push } = this;
+    const { push, hips } = this;
     for (const n of crowd.npcs) {
-      if (n === person || n.down || !blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
+      if (n === person) continue;
+      // someone lying in it is jolted away from its middle, from where the body lies: a victim of the blast, as anyone
+      // it hits
+      if (n.down) {
+        if (this.g.ragdolls.hipsOf(n, hips) && blastPush(hit.x, hit.z, weapon.blastM, hips.x, hips.z, push)) {
+          if (isYourCrime) this.g.shotPerson?.(n, s.isCrime);
+          this.joltLying(
+            n,
+            ammo,
+            push.dx,
+            push.dz,
+            knockbackNs * BLAST_SHARE,
+            isYourCrime ? JoltBy.YOUR_SHOT : JoltBy.OTHER,
+          );
+        }
+        continue;
+      }
+      if (!blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
       if (isYourCrime) this.g.shotPerson?.(n, s.isCrime);
       this.hitPerson(
         n,
@@ -3001,6 +3033,14 @@ export class Pickadoll {
       }
     lying.length = k;
     this.world.lying = k ? lying : undefined;
+  }
+
+  // a shot or a blast that meets n lying on the ground (#2909): the body jolted along (dx, dz), by its push (N·s), from
+  // an ammo that knocks or throws someone standing. `by`: your gun's shot or blast, a crime already (shotPerson), or
+  // nobody's (a toy's, another player's, a bot's)
+  private joltLying(n: Npc, ammo: Ammo, dx: number, dz: number, pushNs: number, by: JoltBy) {
+    if (effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW))
+      this.g.ragdolls.nudge(n, dx, dz, downJoltMsOf(pushNs), by);
   }
 
   // the ammo's effects on a person; (dx, dz): the way the hit pushes them, a unit vector along the ground. `byYou`: your

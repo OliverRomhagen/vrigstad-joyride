@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
 import { MouseButton } from '#game/input';
 import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { JoltBy } from '#game/ragdolls';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
-import { HitKind, WEAPONS, WeaponId } from '#game/sim/shots';
+import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
 import { makeRnd } from '#world/random';
@@ -279,13 +280,16 @@ describe('a shot that lands on someone lying on the ground', () => {
     const fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
       halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
       paintedOnBody = vi.fn(),
+      nudge = vi.fn(() => true),
+      shotPerson = vi.fn(),
       fx = new Proxy({}, { get: (_t, key) => (key === 'splatOnBox' ? paintedOnBody : anything) }),
       { p } = weapons({
         crowd: { npcs: [halmgubbe], stare: () => false },
-        ragdolls: { bodies: [], push() {} },
+        ragdolls: { bodies: [], push() {}, nudge, hipsOf: () => false },
         meshOf: () => null,
         fx,
         lyingPartNear: () => true, // the shot met the body where it lies
+        shotPerson,
       });
     const shot = {
         x: 0,
@@ -304,6 +308,7 @@ describe('a shot that lands on someone lying on the ground', () => {
         from: null,
         sizeK: 1,
         isMine: true,
+        isCrime: true, // fired in the village
         fromToy: false,
         hitsPlanes: false,
         isTracer: false,
@@ -325,7 +330,13 @@ describe('a shot that lands on someone lying on the ground', () => {
       };
     // land is private: what a shot does once it meets something, which only a whole frame of flying shots would reach
     (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
-    return { hp: fighter.hp, painted: paintedOnBody.mock.calls.length };
+    return {
+      halmgubbe,
+      hp: fighter.hp,
+      painted: paintedOnBody.mock.calls.length,
+      nudges: nudge.mock.calls as unknown[][],
+      told: shotPerson.mock.calls as unknown[][],
+    };
   }
 
   it('takes no health from them, where it would from someone standing', () => {
@@ -335,6 +346,107 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   it('paints the body where it met it', () => {
     expect(landOn(true).painted).toBe(1);
+  });
+
+  it('jolts the body along the shot, by its push, as no crime of its own (#2909)', () => {
+    const { halmgubbe, nudges, told } = landOn(true);
+    expect(told).toEqual([[halmgubbe, true]]); // the shot's victim, as anyone it hits, fired where it is a crime
+    expect(nudges.length).toBe(1);
+    const [, dx, dz, speedMs, by] = nudges[0]!;
+    expect([dx, dz]).toEqual([0, -1]); // the shot's way along the ground
+    expect(speedMs).toBeCloseTo(downJoltMsOf(knockbackOf(WEAPONS.find(w => w.id === WeaponId.PICKADOLL)!)), 9);
+    expect(by).toBe(JoltBy.YOUR_SHOT); // its crime is the shot's: no knock-down of its own
+    expect(landOn(false).nudges.length).toBe(0); // someone standing is knocked as before
+  });
+
+  // a grenade that goes off on the ground 1 m from a villager lying there, out of the blast's reach where they stood:
+  // whom the blast jolts, how, and whom it tells the witnesses of. `over`: whose it is, and where it was thrown
+  function blastNearBody(over: { isMine?: boolean; fromToy?: boolean; isCrime?: boolean } = {}) {
+    const villager = { x: 6, z: -10, scale: 1, down: true },
+      nudge = vi.fn(() => true),
+      shotPerson = vi.fn(),
+      { p } = weapons({
+        crowd: { npcs: [villager], stare: () => false },
+        ragdolls: {
+          bodies: [],
+          push() {},
+          nudge,
+          hipsOf: (_n: unknown, out: { x: number; z: number }) => {
+            out.x = 1;
+            out.z = -10;
+            return true;
+          },
+        },
+        meshOf: () => null,
+        fx: new Proxy({}, { get: () => anything }),
+        shotPerson,
+      });
+    const granat = {
+        x: 0,
+        y: 0,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        ageS: 2.2,
+        bounced: 0,
+        lifeS: 2.2,
+        lying: true,
+        weapon: WEAPONS.findIndex(w => w.id === WeaponId.GRANAT),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.PANG),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: over.isMine ?? true,
+        isCrime: over.isCrime ?? true, // thrown in the village, unless said
+        fromToy: over.fromToy ?? false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      wentOff = {
+        kind: HitKind.GROUND,
+        x: 0,
+        y: 0,
+        z: -10,
+        nx: 0,
+        ny: 1,
+        nz: 0,
+        dx: 0,
+        dz: -1,
+        target: -1,
+        fliesOn: false,
+        wentOff: true,
+        reLocked: false,
+      };
+    (p as unknown as { land(s: typeof granat, h: typeof wentOff): void }).land(granat, wentOff);
+    return { villager, nudges: nudge.mock.calls as unknown[][], told: shotPerson.mock.calls as unknown[][] };
+  }
+
+  it("jolts a body lying in your grenade's blast away from it, from where the body lies, as the blast's victim", () => {
+    const { villager, nudges, told } = blastNearBody();
+    expect(nudges.length).toBe(1);
+    const [n, dx, dz, speedMs, by] = nudges[0]!;
+    expect(n).toBe(villager);
+    expect([dx, dz]).toEqual([1, 0]); // east, away from the blast, from the hips rather than where they stood
+    expect(speedMs).toBeGreaterThan(0);
+    expect(by).toBe(JoltBy.YOUR_SHOT); // the blast's crime: the jolt adds no knock-down of its own
+    expect(told).toEqual([[villager, true]]); // a victim of the blast, who reports it
+  });
+
+  it('thrown where shooting is free, its victim lying there is told so', () => {
+    const { villager, nudges, told } = blastNearBody({ isCrime: false });
+    expect(told).toEqual([[villager, false]]);
+    expect(nudges[0]![4]).toBe(JoltBy.YOUR_SHOT);
+  });
+
+  it("another player's blast jolts the body as nobody's, and a toy's none: neither tells the witnesses", () => {
+    const others = blastNearBody({ isMine: false });
+    expect(others.nudges.length).toBe(1);
+    expect(others.nudges[0]![4]).toBe(JoltBy.OTHER);
+    expect(others.told).toEqual([]);
+    const toy = blastNearBody({ fromToy: true });
+    expect(toy.nudges).toEqual([]); // a toy's ammo throws and knocks nobody (TOY_AMMOS)
+    expect(toy.told).toEqual([]);
   });
 });
 

@@ -52,7 +52,7 @@ import {
   type StageObstacle,
   TRAINING_ROOM,
 } from './sim/arena-stages';
-import { FIGHTER, FIGHTER_HP_BY_WEAPON, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
+import { damageFighter, FIGHTER, FIGHTER_HP_BY_WEAPON, isUtslagen, letGetUp, newFighter, Team } from './sim/fighter';
 import { spotBeside, trainingSite } from './sim/gateways';
 import { GUN_STAT_ROWS } from './sim/gun-stats';
 import { isDown, KNOCKDOWN, type Knockdown, knockDown, standUp } from './sim/knockdown';
@@ -495,6 +495,8 @@ export interface ArenaDeps {
   wanted: { readonly stars: number; clear(): void };
   /** puts you at (x, z) on foot, facing h: out of any car first */
   standAt(x: number, z: number, h: number): void;
+  /** knocks n, a Halmgubbe just floored, over where he stands, falling along (dx, dz) (Ragdolls.push) */
+  topple?(n: Npc, dx: number, dz: number): void;
   /** where you can walk: a track's fence in the training room, or null for the world's own edge again */
   setWalkBounds(bounds: WorldBounds | null): void;
   /**
@@ -1889,6 +1891,13 @@ export class Arena {
       side: count % 2 ? 1 : -1,
     });
     this.placeBots();
+    // one laid lying (#2909) is floored where he stands, falling on his back, away from where you start. Laid so, not
+    // downed by you: no "utslagen" notice for it
+    const b = this.bots[this.bots.length - 1]!;
+    if (spec.lying && b.n.fighter && damageFighter(b.n.fighter, b.n.fighter.hp)) {
+      b.wasOut = true;
+      this.g.topple?.(b.n, 0, 1);
+    }
   }
 
   /** how many Halmgubbar on the grounds have no place of their own, and stand in the rows */

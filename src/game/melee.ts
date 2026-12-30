@@ -3,11 +3,19 @@
 // runs the swing on the game's steps: the hit lands partway through, on whoever sim/melee.ts finds in front of you.
 
 import type { Npc } from './pedestrians';
-import type { Ragdolls } from './ragdolls';
+import { JoltBy, type Ragdolls } from './ragdolls';
 import { damageFighter, FIGHTER } from './sim/fighter';
 import { GUN_FEEL } from './sim/gun-feel';
 import type { Inventory } from './sim/inventory';
-import { MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S, SHOVE_OVER_MS, swingTarget, walledOff } from './sim/melee';
+import {
+  DOWN_PUSH_SHARE,
+  MELEE_MOVES,
+  MeleeMove,
+  SHOVE_AGAIN_S,
+  SHOVE_OVER_MS,
+  swingTarget,
+  walledOff,
+} from './sim/melee';
 import { SHOVEL } from './sim/shovel';
 
 /** Which button was pressed: the trigger (left mouse, X, Fire) or the aim (right mouse, C, Aim). */
@@ -23,7 +31,7 @@ export interface MeleeDeps {
   collide(o: { x: number; z: number }, r: number): boolean;
   readonly inventory: Pick<Inventory, 'held'>;
   readonly crowd: { readonly npcs: readonly Npc[] };
-  readonly ragdolls: Pick<Ragdolls, 'push'>;
+  readonly ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf'>;
   /** a hit too light to knock `n` over makes them flinch and step back along (dx, dz), as a light shot does */
   stagger(n: Npc, dx: number, dz: number): void;
   /** you are down yourself: no swing starts, and one under way stops */
@@ -47,6 +55,7 @@ export class Melee {
   private clockS = 0; // the steps' own clock (s), for SHOVE_AGAIN_S
   private readonly shovedAtS = new Map<Npc, number>(); // when each person was last shoved and stayed up (clockS)
   private readonly drawn: Swing = { move: MeleeMove.SHOVE, k: 0 };
+  private readonly hips = { x: 0, z: 0 }; // where someone down lies, for the way a swing jolts them
 
   constructor(private readonly g: MeleeDeps) {}
 
@@ -99,16 +108,36 @@ export class Melee {
   private land(move: MeleeMove) {
     const { player, crowd, groundAt, collide } = this.g,
       spec = MELEE_MOVES[move],
-      n = swingTarget(crowd.npcs, player.x, player.z, player.h, spec, {
-        y: groundAt(player.x, player.z) + player.y,
-        feetY: p => groundAt(p.x, p.z), // the crowd walks on the ground
-        blocked: (ax, az, bx, bz) => walledOff(collide, ax, az, bx, bz),
-      });
+      n = swingTarget(
+        crowd.npcs,
+        player.x,
+        player.z,
+        player.h,
+        spec,
+        {
+          y: groundAt(player.x, player.z) + player.y,
+          feetY: (_p, x, z) => groundAt(x, z), // the crowd walks, and lies, on the ground
+          blocked: (ax, az, bx, bz) => walledOff(collide, ax, az, bx, bz),
+        },
+        this.g.ragdolls,
+      );
     if (!n) return;
-    const d = Math.hypot(n.x - player.x, n.z - player.z),
+    // where they are: standing, or for one down, where the body lies
+    const { hips } = this,
+      isDown = !!n.down && this.g.ragdolls.hipsOf(n, hips),
+      nx = isDown ? hips.x : n.x,
+      nz = isDown ? hips.z : n.z,
+      d = Math.hypot(nx - player.x, nz - player.z),
       // straight away from you; one right on top of you goes the way you face
-      dx = d > 1e-6 ? (n.x - player.x) / d : Math.sin(player.h),
-      dz = d > 1e-6 ? (n.z - player.z) / d : -Math.cos(player.h);
+      dx = d > 1e-6 ? (nx - player.x) / d : Math.sin(player.h),
+      dz = d > 1e-6 ? (nz - player.z) / d : -Math.cos(player.h);
+    // someone down (#2909): the body is jolted along the ground, a crime as a knock-down is, and a fighter loses no
+    // health to it. The ragdolls thump it; a jolt too soon after the last moves nothing and holds no picture
+    if (n.down) {
+      if (this.g.ragdolls.nudge(n, dx, dz, spec.pushMs * DOWN_PUSH_SHARE, JoltBy.YOUR_KNOCK))
+        this.g.holdPicture(GUN_FEEL.HITSTOP_S);
+      return;
+    }
     // a fighter (the arena's Halmgubbar) takes the swing as health; the blow that floors them throws them down utslagen,
     // as a shot's does (Pickadoll.hitPerson). Up from the ragdoll but still utslagen, they take nothing, and the push below
     // only knocks them over again
