@@ -25,7 +25,7 @@ Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run b
 | Move / drive | W A S D or arrows | Left stick |
 | Steal / get out | E | Use button |
 | Sprint | Shift | Stick sprints on foot |
-| Jump on foot / hop the motocross bike | Space | Jump button, which becomes Drift on the bike and hops it |
+| Jump on foot / hop the motocross bike | Space | Jump button, which becomes Drift in a car or on the bike, and hops the bike |
 | Brake, then reverse | S or ↓ | Pull the stick back |
 | Drift (the handbrake), or slide the motocross bike | Hold Space while steering at speed | Hold Drift while steering |
 | Wheelie on the motocross bike | Hold Shift with the throttle | |
