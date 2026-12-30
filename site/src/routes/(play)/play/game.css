@@ -430,7 +430,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
 /* the character builder (#18, src/game/look-builder-hud.ts): the garage's plates round you, the camera on you in the middle */
-body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks, body.in-look #witness-rings, body.in-look #speech-bubbles { visibility: hidden; }
+body.in-look #ui, body.in-look #prompt, body.in-look #hide, body.in-look #heist-marks, body.in-look #witness-rings, body.in-look #speech-bubbles { visibility: hidden; }
 body.in-look #gl { cursor: grab; }   /* dragging looks round you */
 body.in-look #gl:active { cursor: grabbing; }
 #look { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);

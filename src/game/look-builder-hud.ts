@@ -5,7 +5,8 @@
 // at once. With ?lab=characters its Characters tab picks who you play as (#1872): confirming one loads the page again,
 // through the console's `play-as`.
 // Page code; main.ts saves the look through AppearanceStore (appearance-store.ts).
-import type { Commands } from './commands';
+import { choice, command, described, optional } from './command-args';
+import { type Commands, refuse } from './commands';
 import { BuilderTab, LOOK_PARTS, type LookBuilder } from './look-builder';
 import { esc } from './menu';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
@@ -19,8 +20,9 @@ export interface LookBuilderHudDeps {
   builder: LookBuilder;
   panels: Pick<Panels, 'register' | 'open' | 'close'>; // frees the cursor while it's open, so you can click round the screen
   commands: Pick<Commands, 'register'>;
-  refusal(): string | null; // why the builder can't open now (in a car, inside a house), or null
+  refusal(): string | null; // why the builder can't open now (in a car, with the cat wand out), or null
   turnCamera(): void; // round to your front as it opens
+  shown?(isOpen: boolean): void; // it opened or closed: inside a safehouse, where you're hidden, you show while it's open
   dress(look: Appearance): void; // puts the look on your character
   preview(who: Playable | null, look: Appearance): void; // stands them in your place, in that look if it's you; null for your own body
   playAs(who: Playable): void; // loads the page again as them, with ?lab=characters
@@ -28,6 +30,11 @@ export interface LookBuilderHudDeps {
 
 /** How long the live region stays empty before a line is written again, ms: long enough for screen readers to read it as new. */
 const REREAD_MS = 100;
+/** Why `look` didn't open. */
+const LOOK_REFUSAL = {
+  /** the tab asked for isn't there: Characters, with the characters lab off */
+  NO_TAB: 'no-tab',
+} as const;
 const PART_LABELS: Readonly<Record<AppearancePart, string>> = {
   [AppearancePart.BUILD]: 'Build',
   [AppearancePart.SKIN]: 'Skin',
@@ -98,11 +105,28 @@ export class LookBuilderHud {
       takeKey: this.takeKey,
       close: this.close,
     });
-    g.commands.register('look', {
-      help: 'change how your character looks',
-      access: 'player',
-      run: () => this.tryOpen() ?? 'Opened the character builder.',
-    });
+    g.commands.register(
+      'look',
+      command({
+        help: 'change how your character looks, or who you play',
+        details: 'A safehouse’s wardrobe opens it on Characters (#2217).',
+        examples: ['look', 'look characters'],
+        access: 'player',
+        args: [
+          optional(
+            described(
+              choice('tab', Object.values(BuilderTab)),
+              'the tab to open it on: Characters (with ?lab=characters) or Your look',
+            ),
+          ),
+        ],
+        run: ({ tab }) => {
+          if (tab && !g.builder.tabs.includes(tab))
+            return refuse(LOOK_REFUSAL.NO_TAB, 'Who you play is picked with the characters lab on: lab on characters.');
+          return this.tryOpen(tab) ?? 'Opened the character builder.';
+        },
+      }),
+    );
   }
 
   /** Opens the builder, on a tab when given one; why it can't open now, or null when it did. */
@@ -125,6 +149,7 @@ export class LookBuilderHud {
     root.hidden = false;
     body.classList.add('in-look');
     this.g.turnCamera();
+    this.g.shown?.(true);
     this.sync();
     // the screen takes the focus, on the row that is lit, so the keyboard and a screen reader start inside it
     this.focusLitRow();
@@ -151,6 +176,7 @@ export class LookBuilderHud {
     panels.close(PanelId.LOOK); // locks the mouse again if it was locked before
     root.hidden = true;
     body.classList.remove('in-look');
+    this.g.shown?.(false);
     this.said = ''; // so the first line is read again next time it opens
     clearTimeout(this.sayLater);
     this.live.textContent = '';

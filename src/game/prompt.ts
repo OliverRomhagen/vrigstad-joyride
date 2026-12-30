@@ -20,8 +20,9 @@ const limiterNote = (c: Car, coarse: boolean) =>
 const neonNote = (c: Car, coarse: boolean) =>
   c.parts[PART_SLOTS.NEON] && !coarse ? (c.neonOff ? ' · neon off' : ' · neon on') + ` (${NEON_KEY.LABEL})` : '';
 /**
- * The prompt's quieter second key: who a named character is (#1476), or an RC toy's build mode at its stand (lab rc),
- * which are never in reach together. One constant for the key and the letter the prompt shows.
+ * The prompt's quieter second key: who a named character is (#1476), an RC toy's build mode at its stand (lab rc), or
+ * an offer's second thing to do (a safehouse's wardrobe, #2217), which are never in reach together. One constant for
+ * the key and the letter the prompt shows.
  */
 export const SECOND_KEY = { CODE: 'KeyB', LABEL: 'B' } as const;
 
@@ -50,6 +51,12 @@ const buildNote = (label: string, coarse: boolean) =>
     ? `<button type="button" class="build" data-build lang="sv">${label}</button>`
     : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd><span lang="sv">${label}</span></span>`;
 
+// an offer's second thing to do (the wardrobe beside Go outside): its key, or on touch a chip to tap, as the build's is
+const secondNote = (label: string, coarse: boolean) =>
+  coarse
+    ? `<button type="button" class="build" data-second>${label}</button>`
+    : `<span class="also"><kbd>${SECOND_KEY.LABEL}</kbd>${label}</span>`;
+
 /** What the prompt reads from the rest of the game. The getters are read every time it is drawn. */
 export interface ActionPromptDeps {
   $(id: string): HTMLElement;
@@ -63,6 +70,7 @@ export interface ActionPromptDeps {
   carName(c: Car): string;
   esc(t: string): string; // escapes a name for HTML
   showWho(who: NamedCharacter): void; // opens a named character's wiki page: the prompt's chip, tapped
+  runSecond(line: string): void; // runs an offer's second command line: B, or its chip tapped
 }
 
 /** Redraws the prompt and the plates; the loop calls `update` a few times a second. */
@@ -73,6 +81,8 @@ export class ActionPrompt {
   // the prompt offers an RC toy's build mode (lab rc), which B opens: only then, not whenever a toy is in reach, as the
   // prompt can be offering something else (a cat, the kiosk) with a toy beside it
   private buildOffered = false;
+  // the command line of the second thing to do the prompt offers, which B runs; null when it offers none
+  private secondLine: string | null = null;
   /** the offer the prompt drew last, shown or quiet: the marks light its ring, without asking the list again */
   offer: Offer | null = null;
   // what the prompt last showed: it is drawn a few times a second, and rewriting the same HTML would swap the who
@@ -86,7 +96,8 @@ export class ActionPrompt {
       const at = e.target instanceof Element ? e.target : null,
         chip = at?.closest<HTMLElement>('[data-who]'),
         build = at?.closest<HTMLElement>('[data-build]'),
-        boxMode = at?.closest<HTMLElement>('[data-box-mode]');
+        boxMode = at?.closest<HTMLElement>('[data-box-mode]'),
+        second = at?.closest<HTMLElement>('[data-second]');
       if (chip && this.whoNear) {
         g.showWho(this.whoNear);
         chip.blur(); // or Enter, the game's action key, would also press the chip again
@@ -96,7 +107,7 @@ export class ActionPrompt {
       } else if (boxMode && this.g.bassBoxSeat?.on) {
         this.g.bassBoxSeat.switchMode();
         boxMode.blur();
-      }
+      } else if (second && this.pressSecond()) second.blur();
     });
   }
 
@@ -108,6 +119,13 @@ export class ActionPrompt {
   /** the prompt offers an RC toy's build mode, which B opens (lab rc) */
   get offersBuild() {
     return this.buildOffered;
+  }
+
+  /** B, or its chip: runs the second thing to do the prompt offers; false when it offers none */
+  pressSecond(): boolean {
+    if (!this.secondLine) return false;
+    this.g.runSecond(this.secondLine);
+    return true;
   }
 
   private show(pr: HTMLElement, html: string) {
@@ -134,6 +152,9 @@ export class ActionPrompt {
       } else if (n.kind === PromptNoteKind.BUILD) {
         this.buildOffered = true;
         after += buildNote(esc(n.label), coarse);
+      } else if (n.kind === PromptNoteKind.SECOND) {
+        this.secondLine = n.run;
+        after += secondNote(esc(n.label), coarse);
       } else if (n.kind === PromptNoteKind.BOX_MODE && coarse)
         after += `<button type="button" class="build" data-box-mode>${esc(n.text)}</button>`;
     }
@@ -147,6 +168,7 @@ export class ActionPrompt {
     this.offer = o;
     this.whoNear = null;
     this.buildOffered = false;
+    this.secondLine = null;
     $('hide').hidden = !places.inside;
     if (places.inside) {
       const hide = wanted.stars

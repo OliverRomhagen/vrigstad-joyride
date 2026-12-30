@@ -89,7 +89,8 @@ export interface ActionOffersDeps {
     | 'pressFromRange'
     | 'nearM'
   > | null;
-  readonly gateway?: { readonly offer: Offer | null; press(): boolean } | null;
+  // a gateway in reach: what E offers there, and indoors, where E is Go outside, the B beside it (a safehouse's wardrobe)
+  readonly gateway?: { readonly offer: Offer | null; readonly second: PromptNote | null; press(): boolean } | null;
   readonly rangeTable?: { readonly offer: Offer | null } | null; // a gun on the range's weapon table in reach: E borrows it
   readonly gunBench?: { readonly offer: Offer | null } | null; // the range's gun bench in reach: E puts the gun in your hand in its vise
   readonly pickup?: { readonly offer: Offer | null; press(): boolean } | null; // an item lying in reach (the shovel, #339): press is false when none is
@@ -169,7 +170,14 @@ export function actionOffers(
       rank: INTERACTION_RANK.WAND,
       offer: () => (g.wandOut ? { label: 'Put the wand away', run: 'put-away-wand' } : null),
     },
-    { rank: INTERACTION_RANK.INSIDE, offer: () => (places.inside ? { label: 'Go outside', run: 'go-outside' } : null) },
+    {
+      rank: INTERACTION_RANK.INSIDE,
+      offer: () => {
+        if (!places.inside) return null;
+        const second = g.gateway?.second;
+        return { label: 'Go outside', run: 'go-outside', notes: second ? [second] : undefined };
+      },
+    },
     // the prompt waits behind a screen, and E closes the menu plate; the garage and the pause menu close from their own keys,
     // so E does nothing behind them, as it did before the offers
     {

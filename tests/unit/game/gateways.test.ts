@@ -11,14 +11,18 @@ import {
   gatewayMark,
   gilletNoticeSite,
   hagabananSite,
+  type ModeGateway,
   rcStandSite,
   skjutbananSite,
   spotBeside,
+  wardrobeSite,
 } from '#game/sim/gateways';
 import { NoteId } from '#game/sim/notes';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
-  haga = hagabananSite({ x: 100, z: 0, h: 0 });
+  haga = hagabananSite({ x: 100, z: 0, h: 0 }),
+  hagaMode = haga.gateway as ModeGateway, // what the motocross says: a mode's
+  wardrobe = wardrobeSite({ x: 200, z: 0 });
 
 /** A game with both gateways, the lines they run recorded, and the menu plate's last menu kept to press. */
 function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
@@ -47,12 +51,30 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       return 'ok';
     },
   });
+  const where = { inside: false, seen: false }; // seen: a police car sees the door, and `hide` refuses
+  commands.register('look', {
+    help: 'a stand-in',
+    run: a => {
+      ran.push('look ' + a.join(' '));
+      return 'ok';
+    },
+  });
+  commands.register('hide', {
+    help: 'a stand-in: in through the door you stand at',
+    run: () => {
+      if (where.seen) return refuse('seen', 'The police can see you.');
+      ran.push('hide');
+      where.inside = true;
+      return 'ok';
+    },
+  });
   const player = { x: rc.x, z: rc.z },
     game = { started: true, inCar: false },
     deps: GatewaysDeps = {
       sites: [rc, haga],
       player,
       game,
+      inside: () => where.inside,
       labOn: id => labs.includes(id),
       labLoaded: () => true,
       inRoom: false,
@@ -75,7 +97,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       modeNow: new ModeNow(),
       ...over,
     };
-  return { gateways: new Gateways(deps), deps, ran, menus, store, player, game, commands };
+  return { gateways: new Gateways(deps), deps, ran, menus, store, player, game, commands, where };
 }
 
 describe('a gateway without a lab', () => {
@@ -139,7 +161,7 @@ describe('a gateway without a lab', () => {
     expect(deps.toast).not.toHaveBeenCalled(); // R or Back to Torget: you chose to go
     gateways.press();
     gateways.end(true);
-    expect(deps.toast).toHaveBeenLastCalledWith(haga.gateway.saysEnded, 3);
+    expect(deps.toast).toHaveBeenLastCalledWith(hagaMode.saysEnded, 3);
   });
 
   it('refuses the Play tab’s Leave while the police are after you, away from the gateway', () => {
@@ -171,7 +193,7 @@ describe('a mode left from inside it', () => {
     expect(deps.standAt).toHaveBeenLastCalledWith(at.x, at.z, at.h);
     expect(gateways.on).toBeNull();
     expect(deps.toast).toHaveBeenCalledOnce();
-    expect(deps.toast).toHaveBeenCalledWith(haga.gateway.saysOut[0]);
+    expect(deps.toast).toHaveBeenCalledWith(hagaMode.saysOut[0]);
   });
 
   it("says goodbye once when its own leave lines end the mode, as the arena's do", () => {
@@ -419,5 +441,85 @@ describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
     gateways.press();
     gateways.leave();
     expect(vi.mocked(deps.toast).mock.lastCall![0]).toMatch(/^Gunnar: /);
+  });
+});
+
+describe('a wardrobe in a safehouse, a panel gateway indoors', () => {
+  /** inside the house whose door ring the wardrobe is at */
+  function inside(labs: string[] = []) {
+    const t = setUp({ sites: [rc, haga, wardrobe] }, labs);
+    t.player.x = wardrobe.x;
+    t.player.z = wardrobe.z;
+    t.where.inside = true;
+    return t;
+  }
+
+  it('is no E and no ring: E stays the house’s Go outside, and B opens it', () => {
+    const { gateways } = inside(['characters']);
+    expect(gateways.offer).toBeNull();
+    expect(gateways.second).toEqual({ kind: 'second', label: 'Open the wardrobe', run: 'gateway' });
+    expect(gateways.marks.map(m => m.id)).not.toContain(gatewayMark(wardrobe));
+  });
+
+  it('is out of reach from the street, at the door it stands behind', () => {
+    const { gateways, where } = inside(['characters']);
+    where.inside = false;
+    expect(gateways.near()).toBeNull();
+    expect(gateways.second).toBeNull();
+  });
+
+  it('opens the character picker and nothing more: no mode, no plate, nothing said', () => {
+    const { gateways, deps, ran, store } = inside(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    expect(gateways.press()).toBe(true);
+    expect(ran).toEqual(['look characters']);
+    expect(gateways.on).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+    expect(deps.toast).not.toHaveBeenCalled();
+    expect(gateways.press()).toBe(true); // again: open again, never a Leave
+    expect(ran).toEqual(['look characters', 'look characters']);
+  });
+
+  it('leaves a mode you are in running behind the picker', () => {
+    const { gateways, ran, store, player, where } = inside(['characters']);
+    store.set(SEEN_KEY, '["characters"]');
+    where.inside = false;
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    player.x = wardrobe.x;
+    player.z = wardrobe.z;
+    where.inside = true;
+    gateways.press();
+    expect(ran).toEqual(['macro hagabanan', 'look characters']);
+    expect(gateways.on).toBe('hagabanan');
+  });
+
+  it('with the lab off, says so and loads the page again with it on', () => {
+    const { gateways, deps, menus, ran } = inside();
+    gateways.press();
+    expect(menus[0]!.title).toBe('The character picker is an experiment');
+    menus[0]!.pick(MenuKey.OK);
+    expect(deps.reloadWith).toHaveBeenCalledWith('characters', 'wardrobe');
+    expect(ran).toEqual([]);
+  });
+
+  it('after the reload, takes you back inside the house before it opens the picker', () => {
+    const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe' }, ['characters']);
+    t.player.x = wardrobe.x; // the reload starts you on the door ring, outside
+    t.player.z = wardrobe.z;
+    t.gateways.update();
+    expect(t.ran).toEqual(['hide', 'look characters']);
+    expect(t.where.inside).toBe(true);
+  });
+
+  it('after the reload, opens nothing when the house won’t let you in, and says why', () => {
+    const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe' }, ['characters']);
+    t.where.seen = true;
+    t.player.x = wardrobe.x;
+    t.player.z = wardrobe.z;
+    t.gateways.update();
+    expect(t.ran).toEqual([]);
+    expect(t.deps.toast).toHaveBeenCalledWith('The police can see you.', 2.5);
   });
 });

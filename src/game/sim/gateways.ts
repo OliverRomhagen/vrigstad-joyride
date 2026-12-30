@@ -23,31 +23,43 @@ export const GatewayId = {
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
+  WARDROBE: 'wardrobe',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
 /** Who stands at a gateway, drawn there; a gateway without one is its ring alone. */
 export const GatewayHost = { LILLEBROR: 'lillebror', GUNNAR: 'gunnar', RAGGARE: 'raggare' } as const;
-export type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
+type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
-/** One gateway: what it offers and what it runs. Where it stands is its site's. */
-export interface Gateway {
+/**
+ * What a gateway's way in does: switch you into a mode, with a Leave and its plate, or open a panel over the game (the
+ * character picker at a wardrobe, #2217), which is all it does: no Leave, no plate, nothing said.
+ */
+const GatewayKind = { MODE: 'mode', PANEL: 'panel' } as const;
+
+/** What every gateway has, whatever its way in does. */
+interface GatewayCommon {
   readonly id: GatewayId;
-  /** the mode's name, as the HUD, the menu and the lab notice show it */
+  /** the mode's or the panel's name, as the HUD, the menu and the lab notice show it */
   readonly name: string;
   /** what the E prompt offers on the way in, after the key */
   readonly enter: string;
-  /** what the E prompt offers while you are in its mode, after the key */
-  readonly leave: string;
-  /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines */
+  /** console lines run on the way in, as a key press: a showcase macro for a mode (`macro hagabanan`), or its own lines; a panel's open it */
   readonly lines: string;
-  /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
-  readonly leaveLines?: string;
-  /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
+  /** the lab experiment it needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
   readonly lab?: string;
   readonly host?: GatewayHost;
   /** the note pinned up at it (sim/notes.ts): E opens it to read first, and its button is the way in */
   readonly note?: NoteId;
+}
+
+/** A gateway into a mode: E there, or the Play tab's Leave, takes you out again. Every gateway was one before panels. */
+export interface ModeGateway extends GatewayCommon {
+  readonly kind?: typeof GatewayKind.MODE;
+  /** what the E prompt offers while you are in its mode, after the key */
+  readonly leave: string;
+  /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
+  readonly leaveLines?: string;
   /** what the host says, or the toast says, on the way in and on the way out, in turn, a line each time */
   readonly saysIn: readonly string[];
   readonly saysOut: readonly string[];
@@ -57,6 +69,17 @@ export interface Gateway {
   readonly saysAway?: { readonly out: readonly string[]; readonly ended: string };
 }
 
+/** A gateway that opens a panel: its lines open it, and closing the panel is all the way out there is. */
+export interface PanelGateway extends GatewayCommon {
+  readonly kind: typeof GatewayKind.PANEL;
+}
+
+/** One gateway: what it offers and what it runs. Where it stands is its site's. */
+export type Gateway = ModeGateway | PanelGateway;
+
+/** Whether a gateway switches you into a mode, rather than opening a panel. */
+export const isMode = (g: Gateway): g is ModeGateway => g.kind !== GatewayKind.PANEL;
+
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
 export interface GatewaySite {
   readonly gateway: Gateway;
@@ -65,6 +88,11 @@ export interface GatewaySite {
   readonly h: number;
   /** a note's board is nailed to a tree's trunk here, so it has no post of its own */
   readonly onTree?: boolean;
+  /**
+   * it stands indoors, in the safehouse whose door ring is at (x, z): reached only while you are inside it, where you
+   * stand on that ring, and it has no ring of its own. E there is still the house's Go outside; B is the gateway's
+   */
+  readonly indoors?: boolean;
 }
 
 /** how near a gateway you press E (m): a step inside its ring, which is drawn this wide */
@@ -211,6 +239,14 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
+  },
+  {
+    id: GatewayId.WARDROBE,
+    kind: GatewayKind.PANEL,
+    name: 'The character picker',
+    enter: 'Open the wardrobe',
+    lines: 'look characters', // the character builder, on its Characters tab: who you play
+    lab: 'characters',
   },
 ];
 
@@ -422,6 +458,18 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
     h: s.h + Math.PI,
   };
 }
+
+/**
+ * A safehouse's wardrobe (#2217), indoors at the house whose door ring is at `door`: you stand on that ring while you're
+ * inside. Safehouses have no room to walk in yet (#136), so it is a gateway without a spot of its own.
+ */
+export const wardrobeSite = (door: { readonly x: number; readonly z: number }): GatewaySite => ({
+  gateway: gatewayById(GatewayId.WARDROBE)!,
+  x: door.x,
+  z: door.z,
+  h: 0, // nothing puts you beside it: a panel has no Leave
+  indoors: true,
+});
 
 /** The raggare on the car park, who offers the donut challenge. */
 export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });

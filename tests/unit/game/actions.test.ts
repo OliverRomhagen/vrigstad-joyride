@@ -8,6 +8,7 @@ import { Commands, refuse } from '#game/commands';
 import { FINE_PER_STAR_KR } from '#game/economy';
 import { EmoteId, type Emoting, startEmote } from '#game/emotes';
 import { HP_MAX } from '#game/health';
+import { type PromptNote, PromptNoteKind } from '#game/interactions';
 import type { Place } from '#game/places';
 import { HOME } from '#game/player';
 import { BassBoxMode } from '#game/sim/parts/bass-box';
@@ -63,6 +64,7 @@ function actions(
     remote?: (calls: string[]) => ActionsDeps['remote']; // the RC toys' remotes (lab rc), recording into calls
     box?: { on: boolean; near: boolean }; // a bass box you man, or stand at the tail of (lab crews)
     pickup?: boolean; // an item lying in reach, which E takes (the shovel)
+    second?: PromptNote; // a gateway indoors in reach: the safehouse's wardrobe, B beside Go outside
   } = {},
 ) {
   const calls: string[] = [],
@@ -150,6 +152,7 @@ function actions(
       : null,
     petDog: () => void calls.push('dog'),
     nearRange: () => !!o.range,
+    gateway: { offer: null, second: o.second ?? null, press: () => true },
     offerCar: c => void calls.push('offer ' + c.saleKr),
     collide: () => {},
     inWater: () => false,
@@ -646,6 +649,17 @@ describe('enter and exit as commands', () => {
     expect(driving.commands.execute('enter', 'test').ok).toBe(true);
     expect(driving.commands.execute('talk', 'test')).toMatchObject({ ok: false, code: 'already-driving' });
     expect(driving.calls).not.toContain('talk');
+  });
+
+  it('inside a safehouse, E is Go outside, with its wardrobe beside it on B (#2217)', () => {
+    const safe = { kind: 'safe', name: 'Göransgatan', x: 0, z: 0 } as Place,
+      wardrobe: PromptNote = { kind: PromptNoteKind.SECOND, label: 'Open the wardrobe', run: 'gateway' };
+    expect(actions({ inside: safe, second: wardrobe }).a.interactions.top).toMatchObject({
+      label: 'Go outside',
+      run: 'go-outside',
+      notes: [wardrobe],
+    });
+    expect(actions({ inside: safe }).a.interactions.top?.notes).toBeUndefined();
   });
 
   it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {

@@ -3,15 +3,25 @@
 // every time while it's off, as the page then loads again with the lab on and runs the way in once its code is in. Gripen!,
 // a knock-out or going back to Torget ends the mode where you are. A gateway with a note pinned up at it (Gunnar's
 // notice at Torget, #2677) opens the note to read first, and the note's button is its way in. The gateways themselves are plain data in
-// sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
+// sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate. A panel gateway (the
+// safehouse's wardrobe, #2217) only opens a panel: its lines run, after the same notice, and that is all. One indoors is
+// reached only from inside its house, where E is Go outside, so it is the prompt's B instead.
 import type { CallSource, Commands } from './commands';
-import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
+import { type Mark, MarkPurpose, type Offer, type PromptNote, PromptNoteKind } from './interactions';
 import type { MenuPlate } from './menu';
 import { MenuKey } from './menu-key';
 import { LAB_TAB_TITLE } from './menu-tab';
 import type { ModeNow } from './menu-tabs.svelte';
 import type { NoteAction } from './note-screen.svelte';
-import { GATEWAY_REACH_M, type GatewaySite, gatewayMark, siteInReach, spotBeside } from './sim/gateways';
+import {
+  GATEWAY_REACH_M,
+  type GatewaySite,
+  gatewayMark,
+  isMode,
+  type ModeGateway,
+  siteInReach,
+  spotBeside,
+} from './sim/gateways';
 import { NOTES, type Note } from './sim/notes';
 import type { GameState } from './state';
 
@@ -23,12 +33,22 @@ export const SEEN_KEY = 'gateway-labs-seen';
 const NOTICE = 'gateway';
 /** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
+/** what E runs at a gateway, and B at one indoors: the `gateway` command (action-offers.ts) */
+const PRESS_LINE = 'gateway';
+/** what takes you back into the house you stood in, after a reload for a gateway indoors: the door's own command */
+const GO_INSIDE_LINE = 'hide';
+
+/** A site whose gateway switches you into a mode. */
+type ModeSite = GatewaySite & { readonly gateway: ModeGateway };
+const isModeSite = (s: GatewaySite): s is ModeSite => isMode(s.gateway);
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
   sites: readonly GatewaySite[];
   player: { readonly x: number; readonly z: number };
   game: Pick<GameState, 'started' | 'inCar'>;
+  /** you are inside a safehouse: only a gateway indoors is in reach then */
+  inside(): boolean;
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
   labOn(id: string): boolean;
@@ -61,7 +81,7 @@ export interface GatewaysDeps {
 /** The gateways in the village, and the mode you're in. */
 export class Gateways {
   private readonly g: GatewaysDeps;
-  private active: GatewaySite | null = null;
+  private active: ModeSite | null = null;
   private pending: GatewaySite | null;
   /** where you stood when the pending way in was asked for (null after a reload until the game starts) */
   private pendingAt: { x: number; z: number } | null = null;
@@ -98,13 +118,15 @@ export class Gateways {
 
   /** Each gateway's mark that shows to you: a dashed violet ring where E is pressed. */
   get marks(): Mark[] {
-    return this.g.sites.filter(this.shows).map(s => ({
-      id: gatewayMark(s),
-      purpose: MarkPurpose.GATEWAY,
-      x: s.x,
-      z: s.z,
-      radiusM: GATEWAY_REACH_M,
-    }));
+    return this.g.sites
+      .filter(s => !s.indoors && this.shows(s))
+      .map(s => ({
+        id: gatewayMark(s),
+        purpose: MarkPurpose.GATEWAY,
+        x: s.x,
+        z: s.z,
+        radiusM: GATEWAY_REACH_M,
+      }));
   }
 
   /** The gateway E would use now: on foot, within reach, shown to you, and with its host at it. */
@@ -114,22 +136,30 @@ export class Gateways {
     return siteInReach(this.g.sites, player.x, player.z, this.reachable);
   }
 
-  private readonly reachable = (s: GatewaySite) => this.shows(s) && this.hostHere(s);
+  // indoors or out as you are: from inside a house, only its own gateway; from the street, none indoors
+  private readonly reachable = (s: GatewaySite) => !!s.indoors === this.g.inside() && this.shows(s) && this.hostHere(s);
 
   /** What E offers at a gateway (interactions.ts), or null away from one: in, or out of the mode it switched you into. */
   get offer(): Offer | null {
     const s = this.near();
-    if (!s) return null;
+    if (!s || s.indoors) return null; // indoors, E is the house's Go outside: the gateway is `second`
     const { gateway } = s,
-      isIn = s === this.active;
+      active = this.active,
+      isIn = s === active;
     const { player } = this.g;
     return {
-      label: isIn ? gateway.leave : gateway.note ? NOTES[gateway.note].readLabel : gateway.enter, // a note's: a reading verb
-      run: 'gateway',
+      label: isIn ? active.gateway.leave : gateway.note ? NOTES[gateway.note].readLabel : gateway.enter, // a note's: a reading verb
+      run: PRESS_LINE,
       mark: gatewayMark(s),
       distM: Math.hypot(s.x - player.x, s.z - player.z),
       notes: gateway.lab && !isIn ? [{ kind: PromptNoteKind.TAG, text: LAB_TAB_TITLE }] : undefined,
     };
+  }
+
+  /** The prompt's B beside Go outside, at a gateway indoors (a safehouse's wardrobe), or null elsewhere. */
+  get second(): PromptNote | null {
+    const s = this.near();
+    return s?.indoors ? { kind: PromptNoteKind.SECOND, label: s.gateway.enter, run: PRESS_LINE } : null;
   }
 
   /** E: in or out at the gateway in reach. False when none is, so E does what else is there. */
@@ -181,7 +211,7 @@ export class Gateways {
   }
 
   /** what a gateway says instead while its host is away, so nobody absent sees you off; null while they're in */
-  private away(s: GatewaySite) {
+  private away(s: ModeSite) {
     return this.hostHere(s) ? null : (s.gateway.saysAway ?? null);
   }
 
@@ -202,6 +232,11 @@ export class Gateways {
     this.g.forgetPending();
     if (left) return; // walked off while the lab's code was on its way: not sent back to the gateway
     this.markSeen(lab);
+    // the reload started you on the house's door ring, outside: back in first, as you were when you asked
+    if (s.indoors && !this.g.inside()) {
+      const stopped = this.run(GO_INSIDE_LINE);
+      if (stopped) return this.g.toast(stopped, 2.5);
+    }
     this.enter(s);
   }
 
@@ -257,6 +292,12 @@ export class Gateways {
   }
 
   private enter(s: GatewaySite) {
+    if (!isModeSite(s)) {
+      // a panel: its lines open it, and a mode you're in goes on behind it
+      const stopped = this.run(s.gateway.lines);
+      if (stopped) this.g.toast(stopped.split('\n').at(-1)!, 2.5);
+      return;
+    }
     // one mode at a time: the last one's own things tidied first (the RC toys handed back), then the new one's lines set
     // you up
     const was = this.active;
@@ -279,7 +320,7 @@ export class Gateways {
     return null;
   }
 
-  private setActive(s: GatewaySite | null) {
+  private setActive(s: ModeSite | null) {
     this.active = s;
     const name = s?.gateway.name ?? null;
     this.g.modeNow.name = name;
@@ -287,7 +328,7 @@ export class Gateways {
     this.g.plate.textContent = name ?? '';
   }
 
-  private line(s: GatewaySite, lines: readonly string[]) {
+  private line(s: ModeSite, lines: readonly string[]) {
     const n = this.said.get(s.gateway.id + lines[0]) ?? 0;
     this.said.set(s.gateway.id + lines[0], n + 1);
     return lines[n % lines.length]!;

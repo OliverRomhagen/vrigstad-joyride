@@ -5,6 +5,7 @@ import { ActionPrompt, type ActionPromptDeps } from '#game/prompt';
 
 // Node has no DOM: each element the prompt writes to is a stub holding what it sets
 function setup(top: Offer | null, { coarse = false } = {}) {
+  const ran: string[] = [];
   const els = new Map<string, { hidden: boolean; innerHTML: string; textContent: string; addEventListener(): void }>();
   const $ = (id: string) => {
     if (!els.has(id)) els.set(id, { hidden: false, innerHTML: '', textContent: '', addEventListener() {} });
@@ -21,11 +22,12 @@ function setup(top: Offer | null, { coarse = false } = {}) {
     carName: () => 'car',
     esc: t => t.replace(/</g, '&lt;'),
     showWho() {},
+    runSecond: line => void ran.push(line),
   };
   const prompt = new ActionPrompt(deps);
   prompt.update();
   const pr = els.get('prompt')!;
-  return { prompt, html: () => pr.innerHTML, hidden: () => pr.hidden };
+  return { prompt, html: () => pr.innerHTML, hidden: () => pr.hidden, ran };
 }
 
 describe('ActionPrompt draws the first offer', () => {
@@ -78,5 +80,23 @@ describe('ActionPrompt draws the first offer', () => {
     expect(toy.prompt.offersBuild).toBe(true);
     expect(toy.html()).toContain('<span lang="sv">Bygg om</span>');
     expect(setup({ label: 'Pet the cat', run: 'pet-cat' }).prompt.offersBuild).toBe(false);
+  });
+
+  it('offers a second thing to do on B, or as a chip on touch, and B runs its line (#2217)', () => {
+    const o: Offer = {
+      label: 'Go outside',
+      run: 'go-outside',
+      notes: [{ kind: PromptNoteKind.SECOND, label: 'Open the wardrobe', run: 'gateway' }],
+    };
+    const keys = setup(o);
+    expect(keys.html()).toBe('<kbd>E</kbd>Go outside<span class="also"><kbd>B</kbd>Open the wardrobe</span>');
+    expect(keys.prompt.pressSecond()).toBe(true);
+    expect(keys.ran).toEqual(['gateway']);
+    expect(setup(o, { coarse: true }).html()).toBe(
+      '<kbd>E</kbd>Go outside<button type="button" class="build" data-second>Open the wardrobe</button>',
+    );
+    const none = setup({ label: 'Pet the cat', run: 'pet-cat' });
+    expect(none.prompt.pressSecond()).toBe(false);
+    expect(none.ran).toEqual([]);
   });
 });

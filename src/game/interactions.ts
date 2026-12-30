@@ -123,6 +123,11 @@ export const PromptNoteKind = {
   BUILD: 'build',
   /** the bass box's switch between its shots: a chip to tap, on touch only, where the pad has no room for its key */
   BOX_MODE: 'box-mode',
+  /**
+   * another thing to do here, which E isn't: B on a keyboard, a chip to tap on touch, and either runs its command line.
+   * The safehouse's wardrobe beside its Go outside (#2217)
+   */
+  SECOND: 'second',
 } as const;
 
 /** One note beside an offer's label, as data: the prompt draws it. */
@@ -131,7 +136,8 @@ export type PromptNote =
   | { readonly kind: typeof PromptNoteKind.TAG; readonly text: string }
   | { readonly kind: typeof PromptNoteKind.WHO; readonly who: NamedCharacter }
   | { readonly kind: typeof PromptNoteKind.BUILD; readonly label: string }
-  | { readonly kind: typeof PromptNoteKind.BOX_MODE; readonly text: string };
+  | { readonly kind: typeof PromptNoteKind.BOX_MODE; readonly text: string }
+  | { readonly kind: typeof PromptNoteKind.SECOND; readonly label: string; readonly run: string };
 
 /** What one interaction offers where you stand now. */
 export interface Offer {

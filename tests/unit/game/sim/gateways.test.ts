@@ -10,6 +10,7 @@ import {
   GatewayId,
   gatewayById,
   hagabananSite,
+  isMode,
   RC_HOST_AT,
   RC_STAND_SPOT,
   rcStandSite,
@@ -17,6 +18,7 @@ import {
   skjutbananSite,
   spotBeside,
   tallasenSite,
+  wardrobeSite,
 } from '#game/sim/gateways';
 import { GALLERY_REACH_M, GALLERY_SPOT, offRange } from '#game/sim/shooting-gallery';
 import { LAB_EXPERIMENTS } from '#lab/flags';
@@ -52,7 +54,7 @@ describe('the gateways', () => {
           return macro ? expand(macro.lines) : [l];
         });
     for (const g of GATEWAYS)
-      for (const line of expand(`${g.lines};${g.leaveLines ?? ''}`))
+      for (const line of expand(`${g.lines};${(isMode(g) && g.leaveLines) || ''}`))
         expect(['time', 'settings'], `${g.id}: ${line}`).not.toContain(line.split(/\s+/)[0]);
   });
 
@@ -61,12 +63,19 @@ describe('the gateways', () => {
     for (const g of GATEWAYS) if (g.lab) expect(labs).toContain(g.lab);
   });
 
-  it('each has something to say on the way in, out and when its mode ends', () => {
-    for (const g of GATEWAYS) {
+  it('each into a mode has something to say on the way in, out and when its mode ends', () => {
+    for (const g of GATEWAYS.filter(isMode)) {
       expect(g.saysIn.length).toBeGreaterThan(0);
       expect(g.saysOut.length).toBeGreaterThan(0);
       expect(g.saysEnded).not.toBe('');
     }
+  });
+
+  it('a safehouse’s wardrobe opens the character picker, a lab panel indoors at the door ring you stand on inside', () => {
+    const s = wardrobeSite({ x: 12, z: -3 });
+    expect(s).toMatchObject({ x: 12, z: -3, indoors: true });
+    expect(isMode(s.gateway)).toBe(false);
+    expect(s.gateway).toMatchObject({ lines: 'look characters', lab: 'characters' });
   });
 
   it('finds a gateway by id, and nothing for another word', () => {
