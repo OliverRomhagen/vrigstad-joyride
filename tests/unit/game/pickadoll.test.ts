@@ -300,12 +300,12 @@ describe('who your shot hits, for the witnesses (#34)', () => {
   });
 
   // a shot of `weapon` landing on Halmgubben, with someone else standing 2 m off, inside a grenade's blast: who it hits
-  // and who `shotPerson` is told of, by their names, and what `shotFired` is told as it lands (`fired`, each `heard`)
+  // and who `shotPerson` is told of, by their names, and how often `blastWentOff` is told as it lands
   function hitBy(weapon: WeaponId, shotOver: { isMine?: boolean; fromToy?: boolean } = {}) {
     const halmgubbe = { name: 'halmgubbe', x: 0, z: -10, scale: 1, down: false, mad: 0 },
       passerBy = { name: 'passer-by', x: 2, z: -10, scale: 1, down: false, mad: 0 },
       shotPerson = vi.fn((n: { name: string }) => n.name),
-      shotFired = vi.fn((heard: boolean) => heard),
+      blastWentOff = vi.fn(),
       { p } = weapons({
         crowd: { npcs: [halmgubbe, passerBy], stare: () => false },
         ragdolls: { bodies: [], push() {} },
@@ -313,7 +313,7 @@ describe('who your shot hits, for the witnesses (#34)', () => {
         holdPicture() {},
         shake() {},
         shotPerson,
-        shotFired,
+        blastWentOff,
       }),
       // hitPerson is private: whom the shot, or its blast, reached
       hitPerson = vi.spyOn(p as unknown as { hitPerson(n: { name: string }): void }, 'hitPerson');
@@ -357,33 +357,33 @@ describe('who your shot hits, for the witnesses (#34)', () => {
     return {
       hit: hitPerson.mock.calls.map(([n]) => n.name),
       told: shotPerson.mock.results.map(r => r.value),
-      fired: shotFired.mock.results.map(r => r.value),
+      blasts: blastWentOff.mock.calls.length,
     };
   }
 
-  it('tells of the one your gun hits, once, and of nobody beside them; the shot was told of as it was fired', () => {
-    expect(hitBy(WeaponId.PICKADOLL)).toEqual({ hit: ['halmgubbe'], told: ['halmgubbe'], fired: [] });
+  it('tells of the one your gun hits, once, and of nobody beside them; the shot was told of as it was fired, not here', () => {
+    expect(hitBy(WeaponId.PICKADOLL)).toEqual({ hit: ['halmgubbe'], told: ['halmgubbe'], blasts: 0 });
   });
 
   it("tells of nobody a toy's shot or another player's shot hits", () => {
-    expect(hitBy(WeaponId.PICKADOLL, { fromToy: true })).toEqual({ hit: ['halmgubbe'], told: [], fired: [] });
-    expect(hitBy(WeaponId.PICKADOLL, { isMine: false })).toEqual({ hit: ['halmgubbe'], told: [], fired: [] });
+    expect(hitBy(WeaponId.PICKADOLL, { fromToy: true })).toEqual({ hit: ['halmgubbe'], told: [], blasts: 0 });
+    expect(hitBy(WeaponId.PICKADOLL, { isMine: false })).toEqual({ hit: ['halmgubbe'], told: [], blasts: 0 });
   });
 
   it('tells of your grenade going off, heard, once, and of everyone it hits or its blast pushes', () => {
     expect(hitBy(WeaponId.GRANAT)).toEqual({
       hit: ['halmgubbe', 'passer-by'],
       told: ['halmgubbe', 'passer-by'],
-      fired: [true],
+      blasts: 1,
     });
   });
 
   it("tells of nothing for another player's grenade", () => {
-    expect(hitBy(WeaponId.GRANAT, { isMine: false })).toEqual({ hit: ['halmgubbe', 'passer-by'], told: [], fired: [] });
+    expect(hitBy(WeaponId.GRANAT, { isMine: false })).toEqual({ hit: ['halmgubbe', 'passer-by'], told: [], blasts: 0 });
   });
 
   it('tells of nothing for a thrown fotangel, which never goes off', () => {
-    expect(hitBy(WeaponId.FOTANGLAR).fired).toEqual([]);
+    expect(hitBy(WeaponId.FOTANGLAR).blasts).toBe(0);
   });
 
   it("tells of everyone a gun's blast pushes, the one it hit first", () => {

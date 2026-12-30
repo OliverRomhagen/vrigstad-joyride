@@ -488,11 +488,10 @@ export interface PickadollDeps {
   now(): number; // the game's time (s) as the frame draws it, for the limping and dancing hops: it stops while paused
   sounds: Pick<WeaponSound, 'fired' | 'firedOwn' | 'landed' | 'marked' | 'gun' | 'shattered' | 'missile' | 'relock'>; // what firing, landing and hitting sound like (#512)
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
-  /**
-   * you fired a gun's shot, or something you threw went off (a grenade), a crime for whoever sees it, and for whoever
-   * hears it when `heard` (heardAsShot; a blast is always heard): the witnesses' deed (#34)
-   */
+  /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (#34) */
   shotFired?(heard: boolean): void;
+  /** something you threw went off (a grenade): a crime for whoever sees or hears it, as a shot (WitnessLab.blast, #34) */
+  blastWentOff?(): void;
   /** your gun's shot, or a blast of yours, hit `n`, before it knocks them over: they report it (WitnessLab.victim, #34) */
   shotPerson?(n: Npc): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
@@ -2789,7 +2788,7 @@ export class Pickadoll {
     // another player's, nor a throw that doesn't go off (a fotangel)
     const isYourCrime = s.isMine && !s.fromToy && (firesShot(weapon) || weapon.blastM > 0);
     // a gun's shot was the crime as it was fired; a throw's is its going off, heard as far as a shot is
-    if (isYourCrime && !firesShot(weapon)) this.g.shotFired?.(true);
+    if (isYourCrime && !firesShot(weapon)) this.g.blastWentOff?.();
     if (hit.kind === HitKind.PERSON && hit.target === YOU_TARGET) {
       // a bot's shot on you: your health, a jolt, and its paint on you
       if (this.g.hurtPlayer(s.hurtsYouHp ?? 0)) this.g.shake(HIT_YOU_SHAKE);

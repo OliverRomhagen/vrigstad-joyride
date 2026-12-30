@@ -518,7 +518,7 @@ describe('the one your shot hits', () => {
     const crowd = Array.from({ length: 4 }, (_, i) => person(i - 1.5, -15, 0)), // its blast, facing away
       bystanders = Array.from({ length: 3 }, (_, i) => person(i * 4 - 4, -6, Math.PI)), // who see you throw it
       w = world([...crowd, ...bystanders]);
-    w.lab.deed(DeedKind.SHOT); // it goes off (main.ts's shotFired)
+    w.lab.blast(); // it goes off (main.ts's blastWentOff)
     for (const n of crowd) {
       w.lab.victim(n); // as pickadoll.ts does: each one the blast reaches, then knocks over
       n.down = true;
@@ -529,19 +529,44 @@ describe('the one your shot hits', () => {
     w.run(1);
     for (const n of crowd) n.down = false;
     w.run(10);
-    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('shoot')]);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('grenade go off')]); // its own words
   });
 
   it('a second grenade a moment later, while you keep throwing, is the same crime', () => {
     const n = person(0, -10, Math.PI),
       w = world([n]);
-    w.lab.deed(DeedKind.SHOT);
+    w.lab.blast();
     w.run(0.9); // thrown as fast as you can (the grenade's coolS): each goes off that long after the last
-    w.lab.deed(DeedKind.SHOT);
+    w.lab.blast();
     expect(w.lab.state.deeds).toBe(1);
     w.run(DEED_SAME_S + 0.1); // one thrown well after, as a gun slower than DEED_SAME_S: a crime of its own
-    w.lab.deed(DeedKind.SHOT);
+    w.lab.blast();
     expect(w.lab.state.deeds).toBe(2);
+  });
+
+  it('a grenade amid gunfire is the same crime as the shots, one star, told as the grenade', () => {
+    const n = person(0, -10, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(0.5);
+    w.lab.blast();
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(10);
+    expect(w.stars.map(s => s.msg)).toEqual([expect.stringContaining('grenade go off')]);
+  });
+
+  it('gunfire well after a grenade is a crime of its own, told as a shot again', () => {
+    // enough who see it that one keeps their nerve each time (half of a shot's witnesses run)
+    const people = Array.from({ length: 12 }, (_, i) => person(i - 5.5, -10, Math.PI)),
+      w = world(people);
+    w.lab.blast();
+    w.run(10);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(10);
+    expect(w.stars.map(s => s.msg)).toEqual([
+      expect.stringContaining('grenade go off'),
+      expect.stringContaining('saw you shoot'),
+    ]);
   });
 
   it('a grenade on the range (main.ts gives it no deed): its knock-downs are free too', () => {

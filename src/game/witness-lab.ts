@@ -88,6 +88,8 @@ const CALLED: Readonly<Record<DeedKind, string>> = {
   [DeedKind.KNOCK_DOWN]: 'Someone saw you knock a person down and called the police.',
   [DeedKind.SHOT]: 'Someone saw you shoot and called the police.',
 };
+// what the toast says as a call about a shot deed a blast of yours joined gets through: the same crime, its own words
+const CALLED_BLAST = 'Someone saw your grenade go off and called the police.';
 const POLICE_SAW = 'A police car saw you.';
 
 export interface WitnessLabDeps {
@@ -200,10 +202,24 @@ export class WitnessLab {
    * crime only for whoever sees it.
    */
   deed(kind: DeedKind, heard = true): boolean {
+    return this.raise(kind, heard, false);
+  }
+
+  /**
+   * A blast of yours went off (a grenade): a shot deed, heard as far as a shot, and one crime with the shots and blasts
+   * around it, but its call is told in its own words (CALLED_BLAST). True when anyone saw or heard it.
+   */
+  blast(): boolean {
+    return this.raise(DeedKind.SHOT, true, true);
+  }
+
+  /** deed's and blast's asking: `isBlast` marks the deed as one a blast joined */
+  private raise(kind: DeedKind, heard: boolean, isBlast: boolean): boolean {
     const g = this.g,
       you = g.you(_you),
       { deed, fresh } = this.deeds.raise(kind, you);
     if (fresh) this.counts.deeds++;
+    if (isBlast) deed.isBlast = true;
     else if (
       kind !== DeedKind.KNOCK_DOWN &&
       this.deeds.timeS - deed.judgedAtS < REJUDGE_S &&
@@ -442,7 +458,7 @@ export class WitnessLab {
       else if (r === WitnessStep.CALLED && deed && !deed.called) {
         deed.called = true;
         counts.called++;
-        g.star(CALLED[deed.kind], deed);
+        g.star(deed.isBlast ? CALLED_BLAST : CALLED[deed.kind], deed);
       }
       // a victim's call ended (got through, or you reached them): their part in it is done
       if ((r === WitnessStep.CALLED || r === WitnessStep.DROPPED) && deedId === w.victimDeedId) w.victimDeedId = 0;

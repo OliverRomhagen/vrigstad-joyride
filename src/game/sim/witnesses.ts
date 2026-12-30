@@ -94,6 +94,8 @@ export interface Deed {
   firstAtS: number;
   /** a call about it got through: its star is given, and nobody else's call about it counts */
   called: boolean;
+  /** a shot deed that a blast of yours (a grenade) joined: the same crime, told in its own words */
+  isBlast: boolean;
   /** anyone saw or heard it, as last asked */
   witnessed: boolean;
   /** the buffer's time when who sensed it was last asked (s): a deed going on is asked again only every `REJUDGE_S` */
@@ -128,6 +130,7 @@ const newDeed = (): Deed => ({
   atS: Number.NEGATIVE_INFINITY,
   firstAtS: Number.NEGATIVE_INFINITY,
   called: false,
+  isBlast: false,
   witnessed: false,
   judgedAtS: Number.NEGATIVE_INFINITY,
   judgedHeard: false,
@@ -187,6 +190,7 @@ export class Deeds {
     copySpot(d, at);
     d.atS = d.firstAtS = this.nowS;
     d.called = false;
+    d.isBlast = false;
     d.witnessed = false;
     d.judgedAtS = Number.NEGATIVE_INFINITY;
     d.judgedHeard = false;
