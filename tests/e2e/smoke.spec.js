@@ -1919,7 +1919,8 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).inCar).toBe(true);
     const s = await state(page);
-    expect(s).toMatchObject({ car: 'volvo', gateway: { on: null } });
+    expect(s).toMatchObject({ car: 'volvo', gateway: { on: 'tallasen' } });
+    await expect(page.locator('#mode-on')).toHaveText('Tallåsen'); // as after E at its gateway (#2220)
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
     // go tallasen: the centre spot of the A-plan (484.1, 217.1, src/world/tallasen.ts), facing its north goal
     expect(Math.hypot(s.carAt.x - 484.1, s.carAt.z - 217.1)).toBeLessThan(1);
@@ -1941,6 +1942,7 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
     await pressStart(page);
     await expect.poll(async () => (await state(page)).ownCat).toBe(true);
+    await expect(page.locator('#mode-on')).toHaveText('Cats'); // a mode with no gateway has its plate too (#2220)
     // your cat comes to you and sits: E then opens its menu
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
