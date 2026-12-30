@@ -883,7 +883,7 @@ const ragdolls = new Ragdolls({ world: { groundAt, collide }, crowd, coarse, get
   knockedDown: () => {
     if (donuts?.onLot) return false;   // lab donuts: nobody calls the police over a donut that went wide
     const seers = witnessesSee();
-    if (seers) { if (!seers.deed(DeedKind.KNOCK_DOWN) && !seers.victimJustHit && !hud.toasting) toast(NOBODY_NOTICED); return false; }   // said once, not again for each person a car goes through; not after a shot, whose victim reports it once up
+    if (seers) { if (!seers.deed(DeedKind.KNOCK_DOWN) && !hud.toasting) toast(NOBODY_NOTICED); return false; }   // said once, not again for each person a car goes through; a knock-down by your shot is no deed of its own, as its victim reports the shot
     wanted.addStar('”Aj! Va gör du?!” Someone calls the police.');
     return true;
   }, downedByYou: n => drops.downedByYou(n) });   // what someone you knock out drops (src/game/drops.ts), declared further down

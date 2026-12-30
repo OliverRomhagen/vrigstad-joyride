@@ -291,6 +291,96 @@ describe('a shot that lands on someone lying on the ground', () => {
   });
 });
 
+describe('who your shot hits, for the witnesses (#34)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // a shot of `weapon` landing on Halmgubben, with someone else standing 2 m off, inside a grenade's blast: who it hits
+  // and who `shotPerson` is told of, by their names
+  function hitBy(weapon: WeaponId, shotOver: { isMine?: boolean; fromToy?: boolean } = {}) {
+    const halmgubbe = { name: 'halmgubbe', x: 0, z: -10, scale: 1, down: false, mad: 0 },
+      passerBy = { name: 'passer-by', x: 2, z: -10, scale: 1, down: false, mad: 0 },
+      shotPerson = vi.fn((n: { name: string }) => n.name),
+      { p } = weapons({
+        crowd: { npcs: [halmgubbe, passerBy], stare: () => false },
+        ragdolls: { bodies: [], push() {} },
+        meshOf: () => null,
+        holdPicture() {},
+        shake() {},
+        shotPerson,
+      }),
+      // hitPerson is private: whom the shot, or its blast, reached
+      hitPerson = vi.spyOn(p as unknown as { hitPerson(n: { name: string }): void }, 'hitPerson');
+    const shot = {
+        x: 0,
+        y: 1,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: -60,
+        ageS: 0.2,
+        bounced: 0,
+        lifeS: 0.2,
+        lying: false,
+        weapon: WEAPONS.findIndex(w => w.id === weapon),
+        ammo: shotOver.fromToy ? 0 : AMMOS.findIndex(a => a.id === AmmoId.GEGGA),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: shotOver.isMine ?? true,
+        fromToy: shotOver.fromToy ?? false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      hit = {
+        kind: HitKind.PERSON,
+        x: 0,
+        y: 1,
+        z: -10,
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        dx: 0,
+        dz: -1,
+        target: 0,
+        fliesOn: false,
+        wentOff: true,
+        reLocked: false,
+      };
+    (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
+    return { hit: hitPerson.mock.calls.map(([n]) => n.name), told: shotPerson.mock.results.map(r => r.value) };
+  }
+
+  it('tells of the one your gun hits, once, and of nobody beside them', () => {
+    expect(hitBy(WeaponId.PICKADOLL).told).toEqual(['halmgubbe']);
+  });
+
+  it("tells of nobody a toy's shot or another player's shot hits", () => {
+    expect(hitBy(WeaponId.PICKADOLL, { fromToy: true })).toEqual({ hit: ['halmgubbe'], told: [] });
+    expect(hitBy(WeaponId.PICKADOLL, { isMine: false })).toEqual({ hit: ['halmgubbe'], told: [] });
+  });
+
+  it('tells of nobody a grenade hits or its blast pushes: a throw is no shot', () => {
+    expect(hitBy(WeaponId.GRANAT)).toEqual({ hit: ['halmgubbe', 'passer-by'], told: [] });
+  });
+
+  it("tells of everyone a gun's blast pushes, the one it hit first", () => {
+    // no gun has a blast yet: the pickadoll is given the grenade's for this test
+    const gun = WEAPONS.find(w => w.id === WeaponId.PICKADOLL) as { blastM: number },
+      was = gun.blastM;
+    gun.blastM = 5;
+    try {
+      expect(hitBy(WeaponId.PICKADOLL).told).toEqual(['halmgubbe', 'passer-by']);
+    } finally {
+      gun.blastM = was;
+    }
+  });
+});
+
 describe('both hands on a ladder (#2603)', () => {
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: element });

@@ -158,7 +158,7 @@ export class WitnessLab {
   readonly deeds = new Deeds(this.needed);
   private readonly rnd = makeRnd(WITNESS_SEED);
   private shoutS = 0;
-  /** someone was shot by you since the last step: the knock-down that shot gave isn't "nobody noticed" */
+  /** someone was shot by you since the last step: the knock-down that shot gave is no deed of its own (deed) */
   private victimHit = false;
   /** who is near enough to sense the deed being asked, nearest first: reused */
   private readonly near: Npc[] = [];
@@ -197,9 +197,11 @@ export class WitnessLab {
    * You did a deed of `kind` where you stand: the police and the people near sense it now. True when anyone saw or heard
    * it (for the theft's "Nobody noticed."). A deed going on is asked again only every REJUDGE_S, but a knock-down is
    * asked each time. `heard` false makes this one silent, though its kind makes a noise: a suppressed gun's shot is a
-   * crime only for whoever sees it.
+   * crime only for whoever sees it. A knock-down your shot gave in this step is no deed of its own: its victim reports
+   * the shot, one star, so it is true (not "Nobody noticed.") and raises nothing.
    */
   deed(kind: DeedKind, heard = true): boolean {
+    if (kind === DeedKind.KNOCK_DOWN && this.victimHit) return true;
     const g = this.g,
       you = g.you(_you),
       { deed, fresh } = this.deeds.raise(kind, you);
@@ -312,25 +314,25 @@ export class WitnessLab {
       return;
     }
     if ((w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) && w.deedId === id) {
-      // they saw the burst before it hit them: now they don't lose their nerve, and their call is a victim's
+      if (w.isVictim) return; // already a victim's call: asked every step, it is cut short only once
+      // they saw the burst before it hit them (or called it next): now they don't lose their nerve, and their call is a
+      // victim's. One already on the phone has the rest cut to a victim's call, and the ring fills on from what it showed
       w.isVictim = true;
-      if (w.mode === WitnessMode.CALLING && w.s > VICTIM_CALL_S) w.s = VICTIM_CALL_S;
+      if (w.mode === WitnessMode.CALLING && w.s > VICTIM_CALL_S) {
+        w.callS -= w.s - VICTIM_CALL_S;
+        w.s = VICTIM_CALL_S;
+      }
       return;
     }
     if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) {
-      // busy with another deed: this one is their next call, unless they already have one (then it goes unreported)
+      // busy with another deed: this one is their next call. `victimDeedId` stays, so a knock-down that drops the next
+      // call doesn't lose it, and one who already has another next call reports this after that one
       if (w.nextDeedId === 0) w.nextDeedId = id;
-      w.victimDeedId = 0;
       return;
     }
     const you = this.g.you(_you);
     startVictim(w, deed, you.x, you.z); // a scared one too: being shot, they call
     this.shout(DeedKind.SHOT);
-  }
-
-  /** Whether your shot hit someone since the last step: for the toast after a knock-down, which they will report. */
-  get victimJustHit(): boolean {
-    return this.victimHit;
   }
 
   /** Whether a police car in the chase plainly sees you do it. */
