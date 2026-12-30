@@ -176,3 +176,13 @@ describe('VARDSHUSET', () => {
     expect(Math.abs(VARDSHUSET.perch.h - want)).toBeLessThan(0.05);
   });
 });
+
+describe('coverRunFrom', () => {
+  it('runs from his stop by the road straight to the porch, not back east to the run’s middle first', () => {
+    const { coverRun } = VARDSHUSET,
+      stops = VARDSHUSET.party.find(p => p.role === PartyRole.TARGET)!.stops,
+      byRoad = stops[stops.length - 1]!;
+    expect(coverRunFrom(coverRun, byRoad.x, byRoad.z)).toBe(coverRun.length - 1);
+    expect(coverRunFrom(coverRun, coverRun[0]!.x, coverRun[0]!.z)).toBe(0); // on the run's start, from there
+  });
+});

@@ -10,7 +10,7 @@ import type { ModeSetup } from '#game/sim/mode-setup';
 import { ALARM_FREEZE_S, MissionRating, MissionState, PartyRole, VARDSHUSET } from '#game/sim/sniper-mission';
 import { Sniper } from '#game/sniper';
 
-/** `seen`: the funktionärer's sight is clear and you stand; `heard()`: whether a shot from the perch is heard now */
+/** `seen`: the funktionärer's sight is clear to you; `heard()`: whether a shot from the perch is heard now */
 function setup({
   seen = false,
   heard = (): boolean => false,
@@ -39,7 +39,7 @@ function setup({
       },
       removeFighter: () => {},
     },
-    player: { x: perch.x, z: perch.z, y: 0, crouched: !seen },
+    player: { x: perch.x, z: perch.z, y: 0 },
     groundAt: () => 0,
     onPerch: true,
     standOnPerch: () => {},
@@ -279,5 +279,35 @@ describe('Sniper', () => {
     let steps = 0;
     while (sniper.report?.state !== MissionState.FAILED && steps++ < 60 * 120) sniper.step(1 / 60);
     expect(sniper.report?.state).toBe(MissionState.FAILED);
+  });
+
+  it('raises the alarm the moment your shot meets his car, and he runs as soon as he is out', () => {
+    const { sniper, cars, people, npcOf, run } = setup({ hasArrived: false }),
+      car = cars[0]!;
+    run(5);
+    sniper.carShot(car);
+    expect(sniper.report?.state).toBe(MissionState.ALARM);
+    run(3);
+    expect(car.v).toBeGreaterThan(10); // his foot down
+    let steps = 0;
+    while (people.length < VARDSHUSET.party.length && steps++ < 60 * 60) sniper.step(1 / 60);
+    const him = npcOf(PartyRole.TARGET),
+      at = { x: him.x, z: him.z },
+      fx = Math.sin(car.h),
+      fz = -Math.cos(car.h);
+    run(0.5);
+    expect(Math.hypot(him.x - at.x, him.z - at.z)).toBeGreaterThan(1); // no stare: off at a run
+    for (let k = 0; k < 60 * 6; k++) {
+      sniper.step(1 / 60);
+      const dx = him.x - car.x,
+        dz = him.z - car.z;
+      expect(Math.abs(dx * fx + dz * fz) < 2.4 && Math.abs(-dx * fz + dz * fx) < 0.9).toBe(false); // round it, not through
+    }
+  });
+
+  it('takes no alarm from his car shot once he is out of it', () => {
+    const { sniper, cars } = setup();
+    sniper.carShot(cars[0]!);
+    expect(sniper.report?.state).toBe(MissionState.CALM);
   });
 });

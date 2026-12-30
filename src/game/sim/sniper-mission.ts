@@ -104,6 +104,8 @@ export interface Mission {
 
 /** his car's pace on the way in (m/s): 36 km/h, a village street's, slow enough to follow in the scope */
 export const ARRIVAL_MS = 10;
+/** … and once the alarm is out while he drives, his foot down (m/s): 54 km/h, to the inn and in */
+export const ARRIVAL_FLEE_MS = 15;
 /** the car parked, he steps out this far to its left, the driver's side (m) … */
 export const DOOR_OUT_M = 1.1;
 /** … and walks round its nose, this far ahead of the car's middle, before he turns for his first stop (m) */
@@ -168,11 +170,6 @@ export const SEE_DOWN_DWELL_S = 0.6;
 export const SUSPICIOUS_S = 6;
 /** seen time drains at this share of the rate it builds, once out of sight: a glimpse fades over twice as long as it took */
 const DRAIN_K = 0.5;
-/**
- * after a shot you count as standing up for this long (s), whatever your crouch: rising to aim over the rail, and the
- * rifle's barrel out past it. Crouched behind the scaffold's rail otherwise, nobody sees you
- */
-export const FIRING_SHOWS_S = 0.8;
 
 /** A watcher's mind: how long he has seen you and a painted gubbe, and what he heard, where from, and how long ago. */
 export interface Watch {
@@ -273,12 +270,19 @@ export function stepRound(
   return s.h ?? null;
 }
 
-/** Where on `coverRun` someone at (x, z) starts their run: the stop nearest them. */
+/**
+ * Where on `coverRun` someone at (x, z) starts their run: the stop nearest them, or the next one when they are nearer it
+ * than that stop is, past it already on the way, so they don't first run back to it. The run's stops keep to open
+ * ground, so a stop further on isn't taken just for being nearer as the crow flies
+ */
 export function coverRunFrom(coverRun: readonly Stop[], x: number, z: number): number {
   let best = 0;
   for (let i = 1; i < coverRun.length; i++)
     if (Math.hypot(coverRun[i]!.x - x, coverRun[i]!.z - z) < Math.hypot(coverRun[best]!.x - x, coverRun[best]!.z - z))
       best = i;
+  const s = coverRun[best]!,
+    next = coverRun[best + 1];
+  if (next && Math.hypot(next.x - x, next.z - z) < Math.hypot(next.x - s.x, next.z - s.z)) best++;
   return best;
 }
 
@@ -324,7 +328,7 @@ export const VARDSHUSET: Mission = {
   },
   party: [
     // Målgubben's round: a smoke on the veranda, round to the terrace's tables, down to its south end, back, and along
-    // the north path to the porch, out of sight a while, and back to the veranda
+    // the north path to the porch, out of sight a while, then out to the road and back along the inn's front to the veranda
     {
       role: PartyRole.TARGET,
       stops: [
@@ -335,7 +339,9 @@ export const VARDSHUSET: Mission = {
         at(51.2, -60, 0),
         at(30, -64, 0),
         at(0, -63.5, 16, facing(0, -63.5, 0, -60)),
-        at(30, -64, 0),
+        // out of the porch to the road's verge, and back along the inn's front to the veranda, in the tower's view
+        at(2, -74, 4, facing(2, -74, 2, -80)),
+        at(22, -71.5, 0), // north of the funktionär at the terrace's corner, by a body's width and more
       ],
     },
     // the funktionärer: one at the terrace's edge, sweeping from along it to the tower and back; one at the veranda's

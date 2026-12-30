@@ -7,7 +7,6 @@
 // Plain data and rules, no three.js or DOM: the party's bodies are the crowd's fighters, which the crowd draws.
 import { wrap } from '#world/math';
 import type { Look } from './appearance-colours';
-import { CROUCH_KEY } from './car-keys';
 import { type Car, CarMode } from './cars';
 import { type Commands, refuse } from './commands';
 import { wrecked } from './health';
@@ -29,12 +28,12 @@ import {
 } from './sim/senses';
 import {
   ALARM_FREEZE_S,
+  ARRIVAL_FLEE_MS,
   ARRIVAL_MS,
   ARRIVE_M,
   arrivalLeftM,
   coverRunFrom,
   DOOR_OUT_M,
-  FIRING_SHOWS_S,
   GUARD_SENSES,
   GUEST_SENSES,
   headingTo,
@@ -85,7 +84,7 @@ const THINK_EVERY = 4;
 const DOWN_LOOKS_MAX = 4;
 /** a source id no noise has: a funktionär hears every noise, yours and the falls' (NoiseSource.NONE) alike */
 const IGNORE_NONE = -2;
-/** at the start nobody sees you for this long (s): time to get down behind the rail before the first sweep reaches the tower */
+/** at the start nobody sees you for this long (s), even past a shot heard: time to find the party before anyone looks up */
 const START_GRACE_S = 5;
 /** until a verdict's toast goes (s) */
 const LINE_S = 4;
@@ -109,8 +108,10 @@ const TARGET_LOOK: Look = { shirt: '#c41e24', pants: '#8e1418', hair: '#c41e24' 
 /** his car's paint: the Volvo's own wine red, as near his red as its paints come */
 const TARGET_CAR_COLOUR = '#7a2530';
 
-const START_LINE = `Målgubben, the straw man all in red, is on his way to the inn in his red Volvo. Paint him once he is out, before he gets away. The funktionärer in yellow vests hear every shot and look up here: crouch behind the rail (${CROUCH_KEY.LABEL}) right after you fire, and they can't see you. Paint them too, if nobody sees.`;
+const START_LINE = `Målgubben, the straw man all in red, is on his way to the inn in his red Volvo. Paint him once he is out, before he gets away. The funktionärer in yellow vests hear every shot and look up here, and the rail hides nobody: a suppressor keeps them looking elsewhere. Paint them too, if nobody sees.`;
 const ALARM_LINE = 'Larm! Målgubben springer mot farstun!';
+/** the alarm while he still drives: his car splattered, or a funktionär who saw you */
+const ALARM_DRIVING_LINE = 'Larm! Målgubben trampar gasen i botten!';
 const LOST_LINE = 'Målgubben kom undan.';
 const WON_LINES: Readonly<Record<MissionRating, string>> = {
   [MissionRating.TYST]: 'Målgubben ä målad, å ingen märkte nåt. Tyst å fint!',
@@ -143,10 +144,10 @@ const SNIPER_OFF = 'off',
 export interface SniperDeps {
   commands: Pick<Commands, 'register'>;
   crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
-  /** where you stand, your feet's height over the ground there (m), and whether you crouch */
-  player: { readonly x: number; readonly z: number; readonly y: number; readonly crouched?: boolean };
+  /** where you stand, and your feet's height over the ground there (m) */
+  player: { readonly x: number; readonly z: number; readonly y: number };
   groundAt(x: number, z: number): number;
-  /** whether you stand on the scaffold's planks: crouched there, its rail hides you */
+  /** whether you stand on the scaffold's planks, up in the sky's light */
   readonly onPerch: boolean;
   /** puts you on foot on the scaffold at (x, z), facing h */
   standOnPerch(x: number, z: number, h: number): void;
@@ -219,8 +220,6 @@ export class Sniper {
   private t = 0;
   /** steps since the party was laid out, which sets whose turn it is to think */
   private steps = 0;
-  /** until you are hidden by the rail again after a shot (s) */
-  private showsS = 0;
   /** until the funktionärer can see you at all (s): START_GRACE_S from the start */
   private graceS = 0;
   /** where on the mission's coverRun Målgubben runs to, once the alarm is out; -1 before */
@@ -233,10 +232,13 @@ export class Sniper {
   /** Målgubben's car, from the start until the exercise ends; parked once he is out */
   private car: Car | null = null;
   private drive: PatrolDrive = newPatrolDrive();
-  /** on his way in: 0 in the car, 1 out and round its nose, 2 on his round */
+  /** on his way in: 0 in the car, 1 and 2 out and round its nose (pastNose), 3 on his round */
   private arrivalStep = 0;
   /** the point ahead of the parked car's nose he walks to before his round */
-  private readonly pastNose = { x: 0, z: 0 };
+  private readonly pastNose = [
+    { x: 0, z: 0 },
+    { x: 0, z: 0 },
+  ];
   private readonly eye = newEye();
   private readonly target = newSightTarget();
   private readonly heard = newHeardNoise();
@@ -250,7 +252,7 @@ export class Sniper {
         'dag at Vrigstad Värdshus: guests and three funktionärer in yellow vests. Målgubben, all in red, comes up ' +
         'Värdshusvägen in his Volvo, parks at the inn and walks his round. Paint him. Nobody watches the tower until a funktionär hears a shot or a fall and looks where it ' +
         'came from; one who sees you then, or a painted gubbe lying there, sounds the alarm, and Målgubben stands a ' +
-        'moment, then runs for the porch. Crouched behind the rail nobody sees you, but for a moment after each shot. ' +
+        'moment, then runs for the porch. The rail hides nobody, crouched or not. Splatter his car and he knows at once. ' +
         'No traffic, people or police while it is on. Won or lost, a screen offers Try again or Leave. prickskytt again ' +
         'lays it out anew; prickskytt off, or walking away from the church, ends it.',
       examples: ['prickskytt', 'prickskytt again', 'prickskytt off'],
@@ -288,11 +290,6 @@ export class Sniper {
     return { state: this.stateNow, rating: this.rating, painted, suspicious };
   }
 
-  /** You fired: for FIRING_SHOWS_S you show over the rail, crouched or not. A suppressed shot too: the barrel shows. */
-  fired() {
-    if (this.isOn) this.showsS = FIRING_SHOWS_S;
-  }
-
   /** One step: the police kept off, the party walked, each watcher's senses, and the alarm and the verdict. */
   step(dt: number) {
     const { g } = this;
@@ -315,7 +312,6 @@ export class Sniper {
       if (this.overMenuS < 0 && !this.openOver()) this.overMenuS = OVER_RETRY_S;
     }
     this.t += dt;
-    this.showsS = Math.max(0, this.showsS - dt);
     this.graceS = Math.max(0, this.graceS - dt);
     this.stepArrival(dt);
     for (const p of this.party) this.stepDown(p);
@@ -359,7 +355,6 @@ export class Sniper {
     this.wasAlarmed = false;
     this.guestsPainted = 0;
     this.t = 0;
-    this.showsS = 0;
     this.graceS = START_GRACE_S;
     this.coverRunI = -1;
     this.frozenS = 0;
@@ -391,6 +386,20 @@ export class Sniper {
     }
   }
 
+  /** Your shot met a car: his, while he is still in it, and he knows he is shot at, whether or not anyone heard it. */
+  carShot(c: Car) {
+    if (!this.isOn || c !== this.car || this.arrivalStep > 0 || this.stateNow !== MissionState.CALM) return;
+    this.raiseAlarm();
+  }
+
+  // the alarm: Målgubben runs for cover, at once if he still drives (stepArrival), else after a moment's stare
+  private raiseAlarm() {
+    this.stateNow = MissionState.ALARM;
+    this.wasAlarmed = true;
+    this.frozenS = ALARM_FREEZE_S;
+    this.g.toast(this.arrivalStep > 0 ? ALARM_LINE : ALARM_DRIVING_LINE, LINE_S);
+  }
+
   // Målgubben's car on its way in: up the road to the inn, braking to stand at its end; there he gets out
   private stepArrival(dt: number) {
     const { car, drive } = this;
@@ -420,7 +429,15 @@ export class Sniper {
       this.getOut(car);
       return;
     }
-    stepPatrol(car, drive, route, isBraking, dt, false, ARRIVAL_MS);
+    stepPatrol(
+      car,
+      drive,
+      route,
+      isBraking,
+      dt,
+      false,
+      this.stateNow === MissionState.ALARM ? ARRIVAL_FLEE_MS : ARRIVAL_MS,
+    );
     this.g.placeCar(car);
   }
 
@@ -440,10 +457,20 @@ export class Sniper {
       lz = -fx,
       x = car.x + lx * DOOR_OUT_M,
       z = car.z + lz * DOOR_OUT_M;
-    this.pastNose.x = car.x + fx * PAST_NOSE_M + lx * DOOR_OUT_M;
-    this.pastNose.z = car.z + fz * PAST_NOSE_M + lz * DOOR_OUT_M;
+    // ahead of its nose on the driver's side, then on the other: the inn lies on that side
+    for (const [i, side] of [
+      [0, 1],
+      [1, -1],
+    ] as const) {
+      this.pastNose[i]!.x = car.x + fx * PAST_NOSE_M + lx * DOOR_OUT_M * side;
+      this.pastNose[i]!.z = car.z + fz * PAST_NOSE_M + lz * DOOR_OUT_M * side;
+    }
     this.arrivalStep = 1;
-    if (this.stateNow === MissionState.ALARM) this.g.toast(ALARM_LINE, LINE_S); // the alarm went while he drove
+    if (this.stateNow === MissionState.ALARM) {
+      // the alarm went while he drove: warned all the way in, he runs for it at once
+      this.frozenS = 0;
+      this.g.toast(ALARM_LINE, LINE_S);
+    }
     this.party.push({
       spec,
       n: this.g.crowd.addFighter(x, z, car.h, TARGET_LOOK, newFighter(Team.TARGETS, PARTY_HP, true)),
@@ -509,7 +536,25 @@ export class Sniper {
     if (n.down || (f && f.flinchS > 0)) return; // knocked or stumbling from a hit that didn't paint him down
     let want: number | null;
     if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.FAILED) return; // in cover: he stays there
-    if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.ALARM && this.frozenS > 0) {
+    if (
+      spec.role === PartyRole.TARGET &&
+      this.arrivalStep > 0 &&
+      this.arrivalStep <= this.pastNose.length &&
+      this.stateNow !== MissionState.WON
+    ) {
+      // just out of his car: round its nose before he turns for the party, or for cover at a run with the alarm out
+      const to = this.pastNose[this.arrivalStep - 1]!,
+        dx = to.x - n.x,
+        dz = to.z - n.z,
+        d = Math.hypot(dx, dz),
+        step = Math.min(d, (this.stateNow === MissionState.ALARM ? RUN_MS : WALK_MS) * dt);
+      if (d <= ARRIVE_M) this.arrivalStep++;
+      else {
+        n.x += (dx / d) * step;
+        n.z += (dz / d) * step;
+      }
+      want = headingTo(dx, dz);
+    } else if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.ALARM && this.frozenS > 0) {
       // the alarm just went: he stands, looking for where the shot came from, a last chance at a still target
       this.frozenS -= dt;
       const { perch } = this.mission;
@@ -532,18 +577,6 @@ export class Sniper {
       if (d <= ARRIVE_M) this.coverRunI++;
       const step = Math.min(d, RUN_MS * dt);
       if (d > 1e-6) {
-        n.x += (dx / d) * step;
-        n.z += (dz / d) * step;
-      }
-      want = headingTo(dx, dz);
-    } else if (spec.role === PartyRole.TARGET && this.arrivalStep === 1) {
-      // just out of his car: round its nose before he turns for the party
-      const dx = this.pastNose.x - n.x,
-        dz = this.pastNose.z - n.z,
-        d = Math.hypot(dx, dz),
-        step = Math.min(d, WALK_MS * dt);
-      if (d <= ARRIVE_M) this.arrivalStep = 2;
-      else {
         n.x += (dx / d) * step;
         n.z += (dz / d) * step;
       }
@@ -577,8 +610,8 @@ export class Sniper {
       eye = fillEye(this.eye, senses, n.x, n.z, n.h, g.groundAt(n.x, n.z)),
       sensed = this.sensed,
       target = this.target;
-    // you, from your feet up; crouched on the scaffold its rail hides you, but for a moment after each shot
-    const isHidden = this.graceS > 0 || (g.onPerch && !!g.player.crouched && this.showsS <= 0);
+    // you, from your feet up: the scaffold's rail is only a rail, and hides nobody, crouched or not
+    const isHidden = this.graceS > 0;
     sensed.youShare = 0;
     // nobody looks for a marksman up the church tower until something he heard turned him: a shot turns him up here,
     // a fall to the gubbe lying there, past which he sees you only if the tower is in his view
@@ -617,11 +650,6 @@ export class Sniper {
         sensed.heard = this.heard;
       p.heardUpTo = g.noises.newestSerial;
     }
-    if (stepWatch(p.watch, sensed, dt) === WatchState.ALARMED) {
-      this.stateNow = MissionState.ALARM;
-      this.wasAlarmed = true;
-      this.frozenS = ALARM_FREEZE_S;
-      if (this.arrivalStep > 0) g.toast(ALARM_LINE, LINE_S); // still in his car, he is told as he gets out (getOut)
-    }
+    if (stepWatch(p.watch, sensed, dt) === WatchState.ALARMED) this.raiseAlarm();
   }
 }
