@@ -1257,6 +1257,14 @@ describe('the car command', () => {
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
 
+  it("parks someone's car, not yours, with someones, in any order: taking it is a theft", () => {
+    const { cars, c } = withCommand();
+    expect(c.run('car someones volvo240')).toBe("Parked someone's " + specFor('volvo').name + ' next to you.');
+    expect(cars.cars.at(-1)!.owned).toBe(false);
+    c.run('car volvo240 guldmetallic someones');
+    expect(cars.cars.at(-1)!.owned).toBe(false);
+  });
+
   it('parks a tractor in John Deere green every time, and in another of its paints when you name one', () => {
     const [green, red] = specFor('traktor').cols as [string, string];
     const { cars, log } = fleet(),
@@ -1361,22 +1369,24 @@ describe('the car command', () => {
 
   it('says in help that the order is free, and names the models and the paints apart', () => {
     expect(withCommand().c.run('help car')).toBe(
-      'car [model] [paint]: park a car next to you\n' +
+      'car [model] [paint] [owner]: park a car next to you\n' +
         '  - model (optional): traktor|volvo240 (traktor is a car type, which picks its model)\n' +
         '  - paint (optional): guldmetallic|röd\n' +
-        'Give both in either order, or one, or neither: what is left out is randomized.\n' +
-        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic',
+        '  - owner (optional): someones\n' +
+        'Give both in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+        'someones: then taking it is a theft, for whoever sees it.\n' +
+        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic\n  car volvo240 someones',
     );
   });
 
   it('refuses a name it does not know, and Tab offers the models and paints it does', () => {
     const { c } = withCommand();
     expect(c.run('car lada')).toBe(
-      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. Usage: car [model] [paint]',
+      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. No owner called lada. Pick one of: someones. Usage: car [model] [paint] [owner]',
     );
-    expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'traktor', 'volvo240']);
-    expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd']);
-    expect(c.complete('car röd ')).toEqual(['traktor', 'volvo240']);
+    expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'someones', 'traktor', 'volvo240']);
+    expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd', 'someones']);
+    expect(c.complete('car röd ')).toEqual(['someones', 'traktor', 'volvo240']);
   });
 
   it('gets no replacement when it is sold, so the cheat adds no cars to the village', () => {

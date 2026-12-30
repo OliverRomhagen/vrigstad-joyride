@@ -48,6 +48,9 @@ const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's w
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
 const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
   PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
+/** what `car` takes to park a car that isn't yours: taking it is then a theft (the `witness` mode) */
+export const SOMEONES_CAR = 'someones';
+
 export const PARK_HALF_LENGTH_M = 2.75; // half the longest model (impala1970, 5.49 m): it can stand across a crossing road's edge
 /**
  * The driving model's numbers, in one object so the tunables registry can change them while the game runs; drive()
@@ -427,13 +430,22 @@ export class Fleet {
       'car',
       command({
         help: 'park a car next to you',
-        details: 'Give both in either order, or one, or neither: what is left out is randomized.',
-        examples: ['car', 'car volvo240', 'car guldmetallic', 'car volvo240 guldmetallic'],
+        details:
+          'Give both in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+          `${SOMEONES_CAR}: then taking it is a theft, for whoever sees it.`,
+        examples: [
+          'car',
+          'car volvo240',
+          'car guldmetallic',
+          'car volvo240 guldmetallic',
+          `car volvo240 ${SOMEONES_CAR}`,
+        ],
         args: [
           optional(described(choice('model', ids), 'traktor is a car type, which picks its model')),
           optional(choice('paint', names)), // no paint shares a model's name (a test checks), so one word is whichever it names
+          optional(choice('owner', [SOMEONES_CAR])),
         ],
-        run: ({ model, paint }) => {
+        run: ({ model, paint, owner }) => {
           if (this.g.inCar) return 'Get out of the car first.';
           const choices = paint === undefined ? undefined : paints.get(paint)!;
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
@@ -447,9 +459,11 @@ export class Fleet {
           const o = { x: this.g.player.x + CAR_BY_YOU_M, z: this.g.player.z };
           this.g.buildings.collide(o, PARK_CLEAR_M);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
-          c.owned = true;
+          c.owned = owner === undefined;
           this.noReplacement.add(c);
-          return 'Parked a ' + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.';
+          return (
+            'Parked ' + (c.owned ? 'a ' : "someone's ") + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.'
+          );
         },
       }),
     );

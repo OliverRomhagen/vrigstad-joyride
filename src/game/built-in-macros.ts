@@ -2,6 +2,8 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
+import { START_STALL } from '#world/torget-ground';
+import { SOMEONES_CAR } from './cars';
 import { PANT_MACHINE_AT } from './pant';
 
 /** A macro that comes with the game. */
@@ -25,6 +27,13 @@ export interface BuiltInMacro {
  * key press, so a `time` there would be saved and turn off Follow Swedish time.
  */
 export const TALLASEN_LINES = 'go tallasen; car volvo240; enter; go tallasen';
+
+/**
+ * The `witness` mode's setup (#34): you in the yard behind Torget's east block, beside someone's car that houses hide
+ * from every street, and a waypoint to the Volvo in Torget's car park, in plain view. Take the one here and nobody
+ * notices; take the Volvo, and someone who sees you calls the police. Its gateway runs this alone, as Tallåsen's does.
+ */
+export const WITNESS_LINES = `go bakgarden; car volvo240 ${SOMEONES_CAR}; waypoint ${START_STALL.x.toFixed(1)} ${START_STALL.z.toFixed(1)}`;
 
 export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'dusk-torget', lines: 'go torget; time dusk; time hold', help: 'Torget at dusk, the clock held' },
@@ -155,6 +164,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     showcase: true,
   },
   // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
+  // midday, so the lesson isn't the dark's: at night fewer see you anywhere
+  {
+    name: 'witness',
+    lines: `time noon; ${WITNESS_LINES}`,
+    help: 'behind Torget at midday: take the car here, where nobody sees, then the Volvo on Torget, where people do',
+    showcase: true,
+  },
   {
     name: 'waypoint',
     lines: 'go torget; waypoint 25 -43',

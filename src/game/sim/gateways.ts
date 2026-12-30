@@ -4,7 +4,7 @@
 // fixed (Lillebror's spot) or worked out from the world (a raceway's start) by the site functions below. The page module that runs them is
 // src/game/gateways.ts. A feat PR that adds a mode places its gateway here too, where a place for one makes sense.
 
-import { TALLASEN_LINES } from '#game/built-in-macros';
+import { TALLASEN_LINES, WITNESS_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
@@ -23,6 +23,7 @@ export const GatewayId = {
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
+  WITNESS: 'witness',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -212,6 +213,18 @@ export const GATEWAYS: readonly Gateway[] = [
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
   },
+  {
+    id: GatewayId.WITNESS,
+    name: 'Nobody saw a thing',
+    enter: 'Try taking a car unseen',
+    leave: 'Stop trying',
+    lines: WITNESS_LINES, // the `witness` mode's setup, without its noon
+    saysIn: [
+      'Nobody can see this car from the street: take it. Then try the Volvo on Torget, where people can see you.',
+    ],
+    saysOut: ["You've stopped trying cars."],
+    saysEnded: 'Somebody saw you after all.',
+  },
 ];
 
 /** The gateway with this id. */
@@ -382,6 +395,18 @@ export function tallasenSite(): GatewaySite {
     ...pitchPoint(A_PLAN, TALLASEN_GATEWAY_AT.u, TALLASEN_GATEWAY_AT.v),
     h: A_PLAN.angle - Math.PI / 2, // the frame's west (−u), as a heading
   };
+}
+
+/**
+ * Where the `witness` mode puts you (m): in the yard behind Torget's east block, facing east, with someone's car parked
+ * 3.5 m on. Houses hide the car from every street and path within a pedestrian's sight (35 m), by the map's footprints
+ * alone, before any hedge or fence (`go bakgarden`).
+ */
+export const WITNESS_YARD = { x: 51, z: 11, h: Math.PI / 2 } as const;
+
+/** The `witness` mode's gateway: a few steps north-west of where it puts you, facing that spot (south-east). */
+export function witnessSite(): GatewaySite {
+  return { gateway: gatewayById(GatewayId.WITNESS)!, x: 48, z: 7, h: (3 * Math.PI) / 4 };
 }
 
 /** A gateway's mark (its ring on the ground), by its id. */
