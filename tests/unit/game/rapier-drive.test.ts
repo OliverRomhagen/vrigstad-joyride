@@ -1126,7 +1126,9 @@ describe('rapier drive', () => {
     expect(Math.min(...held)).toBeGreaterThan(RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD - 0.05); // measured 0.98
     expect(steps.every(s => s.drift === 1)).toBe(true);
     expect(c.v).toBeGreaterThan(9); // still going round at speed
-    expect(Math.abs(mean(steps.slice(-60).map(s => s.yaw)))).toBeGreaterThan((140 * Math.PI) / 180); // measured 157°/s at 16.9 m/s
+    // measured 9.9 m/s: on physics.drive.drift-throttle 0.55 it sped up to 16.9 and the donut widened off the lot
+    expect(c.v).toBeLessThan(11);
+    expect(Math.abs(mean(steps.slice(-60).map(s => s.yaw)))).toBeGreaterThan((140 * Math.PI) / 180); // measured 159°/s at 9.9 m/s
   });
 
   it('swings out quickly at town speeds: half a radian of slide within a third of a second at 8 to 12 m/s', () => {

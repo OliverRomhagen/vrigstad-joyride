@@ -707,7 +707,8 @@ export class RapierDrive {
       // what the sliding tyres scrubbed past the slide's own pull (acc·DRIFT_THROTTLE·thr − DRIFT_DRAG) is given back along the
       // way the car goes, so a slide at full throttle powers on, more than drive()'s DRIFT_THR lets traffic, and lasts as long as Space is held.
       // At its wall the throttle gives nothing and it loses DRIFT_WALL_DRAG instead, so a slide left there washes out
-      // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. Not the loan car's donut
+      // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. The loan car's donut is the
+      // exception: it has no wall and keeps drive()'s DRIFT_THR, as at DRIFT_THROTTLE, held at full lock, it sped up and widened off the lot
       const lv = body.linvel(_lv),
         now = Math.hypot(lv.x, lv.z),
         atWall = !c.lent && this.slideAim >= SLIDE_AT_WALL_SHARE * this.slideWidest(c, now),
@@ -717,7 +718,8 @@ export class RapierDrive {
           speedBefore +
             (atWall
               ? -RAPIER_DRIVE.DRIFT_WALL_DRAG
-              : (thr > 0 ? acc * RAPIER_DRIVE.DRIFT_THROTTLE * thr : 0) - DRIVING.DRIFT_DRAG) *
+              : (thr > 0 ? acc * (c.lent ? DRIVING.DRIFT_THR : RAPIER_DRIVE.DRIFT_THROTTLE) * thr : 0) -
+                DRIVING.DRIFT_DRAG) *
               STEP_S,
           cap,
         ),
