@@ -525,11 +525,12 @@ export class Session {
     this.cars.remove(peer);
   }
 
-  // the player is not seen any more; the car they drove stays where it stands
+  // the player is not seen any more; the car they drove stays where it stands, still theirs
   private hide(peer: string) {
     if (!this.shown.delete(peer)) return;
     this.g.remotes.remove(peer);
     this.g.toys?.remove(peer);
+    this.cars.stop(peer);
   }
 
   /** Leaves the room: hears nothing more, and takes the others away, letting go of the cars they drove. */

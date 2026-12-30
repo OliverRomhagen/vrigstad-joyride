@@ -473,6 +473,17 @@ export class SharedCars {
     this.g.placeAfterSteps(car);
   }
 
+  /**
+   * The player `peer` went silent but may come back: the car they drive stops where it stands, still theirs, so it
+   * neither rolls on nor squeals and draws a slide on its last snapshot's speed and slip until they do.
+   */
+  stop(peer: string) {
+    const shown = this.shownByPeer.get(peer);
+    if (!shown || shown.car.mode !== CarMode.REMOTE) return; // someone else has it by now
+    shown.car.v = shown.car.slip = 0;
+    shown.car.vh = shown.car.h;
+  }
+
   private release(peer: string, { car: c, word }: { car: Car; word: RestingCar | undefined }) {
     this.shownByPeer.delete(peer);
     if (c.mode !== CarMode.REMOTE) return; // someone else has it by now
