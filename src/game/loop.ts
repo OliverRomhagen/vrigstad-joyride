@@ -10,7 +10,7 @@ import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
-import { type Input, pedalOf } from './input';
+import { burnsOut, type Input, pedalOf } from './input';
 import type { Swing } from './melee';
 import type { Npc } from './pedestrians';
 import type { Places } from './places';
@@ -480,9 +480,16 @@ export class GameLoop {
       return;
     }
     this.drawnPaused = false;
-    const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
+    const pv = game.inCar ? game.pcar?.v : undefined, // the speed of what you drive, none on foot
+      // W and S at a stop in a car, not on a bike, where Space held pops a hop: a burnout, W against the brake (#1182)
+      burning =
+        game.started &&
+        pv !== undefined &&
+        !game.pcar?.T.twoWheel &&
+        burnsOut(!!keys.up, !!keys.down, Math.abs(pv) <= ROLLING_MS),
+      mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
       // in a car rolling forward, S with W still held brakes, as S wins over Space (#2866)
-      my = game.started ? pedalOf(!!keys.up, !!keys.down, joy.y, game.inCar && (game.pcar?.v ?? 0) > ROLLING_MS) : 0;
+      my = game.started ? pedalOf(!!keys.up, !!keys.down && !burning, joy.y, (pv ?? 0) > ROLLING_MS) : 0;
     // where the frame's real time becomes the game's time (game.clockS, the day, every rule): a time scale goes here, once
     const steps = this.clock.advance(frameS);
     for (let n = steps; n > 0; n--) {
@@ -504,7 +511,7 @@ export class GameLoop {
       this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
       const atMs = stepTimeMs(now, n - 1, this.clock.alpha);
       for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
-      this.step(STEP_S, mx, my);
+      this.step(STEP_S, mx, my, burning);
     }
     this.drawFrame(now, dt, steps * STEP_S);
     g.perf.endFrame(steps);
@@ -512,7 +519,7 @@ export class GameLoop {
   };
 
   /** One fixed step of the game's rules: the clock, health, you, the traffic, the people, the cats and the police. */
-  private step(dt: number, mx: number, my: number) {
+  private step(dt: number, mx: number, my: number, burning: boolean) {
     const g = this.g,
       {
         game,
@@ -560,7 +567,7 @@ export class GameLoop {
       this.crouchK = 0; // and drawn up, so you get out standing
       this.swimK = 0; // and out of the water
       const c = game.pcar; // a hard crash in drive() can throw you off the bike (thrown-rider.ts): game.pcar is null after it
-      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake, mx), dt, true); // S brakes a car; on the motocross Space slides or hops (cars.ts)
+      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake || burning, mx), dt, true); // S brakes a car; on the motocross Space slides or hops (cars.ts)
       ride(player, c);
       player.emote = null;
       standUp(g.knockdown);

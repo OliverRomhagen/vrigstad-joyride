@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Input, type InputDeps, MAP_KEY, MouseButton, pedalOf } from '#game/input';
+import { burnsOut, Input, type InputDeps, MAP_KEY, MouseButton, pedalOf } from '#game/input';
 
 // Node has EventTarget and Event, so the input gets real listeners on stub elements; each stub carries only what the input touches.
 type Stub = EventTarget & {
@@ -793,5 +793,14 @@ describe('pedalOf', () => {
     expect(pedalOf(true, true, 0, true)).toBe(-1);
     expect(pedalOf(false, false, -0.4, true)).toBeCloseTo(-0.4); // the stick pulled back
     expect(pedalOf(true, false, 0.5, false)).toBe(1); // held to 1
+  });
+});
+
+describe('burnsOut', () => {
+  it('W and S held together at a stop are a burnout, and nothing else is (#1182)', () => {
+    expect(burnsOut(true, true, true)).toBe(true);
+    expect(burnsOut(true, true, false)).toBe(false); // rolling: S brakes (pedalOf)
+    expect(burnsOut(true, false, true)).toBe(false);
+    expect(burnsOut(false, true, true)).toBe(false);
   });
 });

@@ -67,6 +67,13 @@ export function pedalOf(up: boolean, down: boolean, joyY: number, sWins: boolean
   const keys = down && (sWins || !up) ? -1 : up && !down ? 1 : 0;
   return clamp(keys + joyY, -1, 1);
 }
+/**
+ * W and S held together in a car at a stop (`stopped`): the throttle against the foot brake, a burnout (#1182), so the
+ * pedals give W and the brake is held, where they would otherwise cancel. Rolling forward S wins instead (pedalOf).
+ */
+export function burnsOut(up: boolean, down: boolean, stopped: boolean): boolean {
+  return up && down && stopped;
+}
 
 /** The mouse buttons a control can take, as their bits in PointerEvent.buttons. */
 export const MouseButton = { LEFT: 1, RIGHT: 2 } as const;

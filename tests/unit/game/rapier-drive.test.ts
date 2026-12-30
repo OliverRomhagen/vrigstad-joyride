@@ -7,6 +7,7 @@ import { STEP_S } from '#game/sim/fixed-step';
 import { drawnSlideShare, frontAxleAngle, limitYawRate, yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
 import { RAPIER_DRIVE } from '#game/sim/rapier-drive-tunables';
+import { burnout } from '#game/sim/sounds/tyres';
 import { noMods } from '#game/sim/upgrades';
 import { Surface } from '#world/data';
 import { Decks } from '#world/decks';
@@ -300,6 +301,25 @@ describe('rapier drive', () => {
     expect(c.brk).toBe(false); // backing up, the brake is off
     expect(c.v).toBeLessThan(-5); // reversing
     expect(fastest).toBeGreaterThan(-REVERSE_TOP_MS - 0.2); // at no more than drive()'s top speed backing up
+  });
+
+  it('W with Space held at a stop is a burnout: the car stays put on the brake, and the tyres and revs hear it (#1182)', () => {
+    const rig = makeRig(),
+      c = car();
+    // Space alone at a stop: no throttle, no burnout, and no brake lights
+    for (let i = 0; i < 30; i++) tick(rig, c, 0, 0, true);
+    expect(c.brk).toBe(false);
+    // W and Space, as the loop also hands on W and S held together at a stop (burnsOut in input.ts)
+    for (let i = 0; i < 120; i++) tick(rig, c, 1, 0, true);
+    expect(Math.abs(c.v)).toBeLessThan(0.5); // held by Space's brake
+    expect(c.thr).toBe(1);
+    expect(c.brk).toBe(true);
+    const sliding = { speedMs: c.v, throttle: c.thr, braking: c.brk, slipRad: 0, wet: false, chargeS: 0 };
+    expect(burnout(sliding)).toBeGreaterThan(0.9); // floored, standing still: its hardest
+    // letting go of Space launches it, and the brake is off
+    for (let i = 0; i < 60; i++) tick(rig, c, 1, 0, false);
+    expect(c.brk).toBe(false);
+    expect(c.v).toBeGreaterThan(2);
   });
 
   it('a tap of S at a stop does not creep the car backwards', () => {

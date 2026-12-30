@@ -689,7 +689,9 @@ export class RapierDrive {
       // brake. Not while sliding or reversing, nor after a slide ran out of speed with Space still held
       handbraking = brake && !this.drift && !this.brakeSpent && !reversing && pressed <= spaceShare,
       foot = handbraking ? 0 : pressed;
-    c.brk = pressed > 0; // the brake lights, and the tyre and engine sounds' braking: S's, whichever brake is harder, not Space's
+    // the brake lights, and the tyre and engine sounds' braking: S's, whichever brake is harder, and a burnout's, the
+    // throttle against Space's brake at a stop (W and Space, or W and S, which the loop hands on as Space; #1182)
+    c.brk = pressed > 0 || (handbraking && thr > 0 && Math.abs(v) < ROLLING_MS);
     // the rear's sideways grip: a share while it slides (the slide's own turn and line are drive()'s, below), coming back
     // over RECOVER_S after, and as the slide left opens past RAPIER_DRIVE.DRIFT_HOLD_SLIP_RAD, all of it at DRIFT_FULL_SLIP_RAD
     const low = RAPIER_DRIVE.DRIFT_REAR_GRIP,
