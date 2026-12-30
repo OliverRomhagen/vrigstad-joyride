@@ -116,6 +116,7 @@ export class CameraRig {
   private shakeM = 0;
   private readonly joltNow = { x: 0, y: 0, z: 0 }; // m the shake moves the camera this frame: zero when still
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
+  private groundBefore = 0; // the ground under T last frame (m), for T.steady
   private lowered = 0; // m the camera is held down under a roof you are under, easing
   private showing = false; // the garage's camera was on last frame
   private followedToy = false; // the camera followed a toy you steer by remote last frame (lab rc)
@@ -170,7 +171,11 @@ export class CameraRig {
    * than jumping a metre and a half in a frame as you climb up or step off, and lifts with a share of each hop, and all
    * of any height above HOP_HIGH_M.
    */
-  update(T: Point & { readonly floor?: number; readonly y?: number }, now: number, dt: number) {
+  update(
+    T: Point & { readonly floor?: number; readonly y?: number; readonly steady?: boolean },
+    now: number,
+    dt: number,
+  ) {
     const jolt = this.joltNow;
     jolt.x = jolt.y = jolt.z = 0;
     const { camera, sun, skyDome, game, view, groundAt, heightAt: hAt, rnd: dmgRnd } = this.g,
@@ -191,12 +196,15 @@ export class CameraRig {
       camera.updateProjectionMatrix();
     }
     this.followedToy = !!toy;
+    const ground = groundAt(T.x, T.z);
+    if (T.steady) this.rise += this.groundBefore - ground; // up on the diving tower its boards pass from over the planks to over the lake: the view stays level
+    this.groundBefore = ground;
     this.rise += (floor + hop - this.rise) * (1 - Math.exp(-RISE_K * dt));
     let dist: number,
       lookY = 1.5, // m over the ground the camera aims at
       up = 1.5, // m over T the camera rides, before its pitch lifts it
       clear = 0.8, // m over the terrain it stays at least
-      ty = groundAt(T.x, T.z) + this.rise;
+      ty = ground + this.rise;
     if (!game.started) {
       view.camYaw = wrap(view.camYaw + dt * 0.07);
       dist = 46;

@@ -6,9 +6,9 @@ tags: [map, controls]
 
 Press **M** to open the map of the whole village, and M or Esc to close it. The game waits while it's open. Drag to move around, scroll or use the **+** and **−** buttons to zoom, and **Centre on me** brings you back to your arrow.
 
-Click a spot to set a waypoint there. A new one replaces the old, and **Clear waypoint** takes it away. Back in the game, the minimap draws a dashed blue line along the roads to it: for driving when you're in a car, for walking when you're on foot. Leave the line and it finds you a new way. When the waypoint is off the minimap, a blue diamond on its rim points the way, and once you get there the waypoint clears itself.
+Click a spot to set a waypoint there. A new one replaces the old, and **Clear waypoint** takes it away. Back in the game, the minimap draws a dashed blue line along the roads to it: for driving when you're in a car, for walking when you're on foot. Leave the line and it finds you a new way. When the waypoint is off the minimap, a blue diamond on its rim points the way, and once you get there the waypoint clears itself. One you set right beside you stays until you've walked away and come back.
 
-On a touch screen the map can't be opened yet, so there are no waypoints there.
+On a touch screen the map can't be opened yet, so you can't set a waypoint there.
 
 ## The minimap
 

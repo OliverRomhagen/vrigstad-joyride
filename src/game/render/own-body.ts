@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { type BoxPart, turnedTaper, withTaper } from '#game/box-part';
 import { INK_FLAG } from './ink-flag';
-import { blob, blobParts, boxGeo, type Person, paintMat } from './models';
+import { addArms, armGeometry, blob, blobParts, boxGeo, type Person, paintMat } from './models';
 import { BOX_PERSON, BodyPartName, partOf } from './person-body';
 
 /** A body's boxes, facing -z: the body from the ground, an arm from its shoulder and a leg from its hip, on the box
@@ -39,16 +39,14 @@ export function ownBodyParts(own: OwnBody, castsShadow: boolean): Person {
       m.castShadow = castsShadow;
       return m;
     },
-    legGeo = boxGeo(own.leg),
-    armGeo = boxGeo(own.arm);
+    legGeo = boxGeo(own.leg);
   const g = new THREE.Group() as Person,
     body = mesh(boxGeo(own.body), null),
-    legs = [BodyPartName.LEFT_LEG, BodyPartName.RIGHT_LEG].map(n => mesh(legGeo, n)),
-    arms = [BodyPartName.LEFT_ARM, BodyPartName.RIGHT_ARM].map(n => mesh(armGeo, n));
-  g.add(body, ...legs, ...arms);
+    legs = [BodyPartName.LEFT_LEG, BodyPartName.RIGHT_LEG].map(n => mesh(legGeo, n));
+  g.add(body, ...legs);
   g.body = body;
   g.legs = legs;
-  g.arms = arms;
+  addArms(g, armGeometry(own.arm), [pivotOf(BodyPartName.LEFT_ARM), pivotOf(BodyPartName.RIGHT_ARM)], castsShadow);
   g.blob = blob(g, blobParts.personBlobM, blobParts.personBlobM);
   g.userData[INK_FLAG] = true; // inked in the toon style, as personParts' people are
   return g;

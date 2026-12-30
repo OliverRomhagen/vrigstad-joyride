@@ -28,7 +28,8 @@ body { background: var(--sky); color: var(--ink); font-family: var(--body); font
 body { isolation: isolate; }
 #stage { position: relative; height: 100%; overflow: hidden; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-#ui { position: absolute; inset: 0; pointer-events: none; display: grid; gap: 10px;
+#ui { position: absolute; inset: 0; pointer-events: none; isolation: isolate;   /* a stacking context of its own: what rises inside the HUD (the minimap's layers list) stays under the screens over it */
+  display: grid; gap: 10px;
   grid-template: "tl tr" auto ". ." 1fr "bl br" auto / minmax(0, 1fr) auto;
   padding-block: 14px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -36,6 +37,9 @@ body { isolation: isolate; }
 .plate { background: var(--hud); border-radius: 4px; color: var(--ink); }
 
 #tl { grid-area: tl; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
+/* the minimap, and the round buttons on its ring (src/game/ui/MinimapRimButton.svelte), placed over the ring's box */
+#mini-frame { position: relative; z-index: 3; }   /* above the plates on the right (the Menu plate's dimmed build line paints over what comes before it), so the layers list covers them; only inside the HUD (#ui's isolation), never over a screen */
+#minimap-rim { position: absolute; inset: 0; pointer-events: none; }
 #mini { width: 148px; height: 148px; border-radius: 50%; border: 3px solid var(--hud); background: #6f9a5e; display: block; }
 #sign { background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 10px 4px; max-width: 100%;
   font-family: var(--display); font-weight: 600; font-size: 18px; font-stretch: 75%; line-height: 1.15; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
@@ -92,7 +96,33 @@ body { isolation: isolate; }
   background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .85) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }
 .witness-ring svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .witness-ring.on { opacity: .9; }
-@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }
+/* pinned at the view's edge for a caller off screen or behind you: a small arrow outside the rim points at them (--angle) */
+.witness-pointer { position: absolute; inset: 0; transform: rotate(var(--angle, 0deg)); opacity: 0; filter: drop-shadow(0 0 1px rgba(16, 22, 20, .9)); }   /* outlined, so it shows over a bright sky */
+.witness-pointer::before { content: ''; position: absolute; left: 100%; top: 50%; margin: -5px 0 0 3px; border-style: solid; border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent rgba(244, 241, 230, .85); }
+.witness-ring.edge .witness-pointer { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; }
+  .witness-pointer { transition: opacity .12s ease-in; } .witness-ring.edge .witness-pointer { transition: opacity .25s ease-out; } }
+/* what people say (src/game/speech-bubbles.ts, #213): oat paper over the speaker's head, its tail pointing down at them, as
+   Plåt-Pelle's in the wiki's garage. The HUD's plates turned inside out: their cream for paper, a step darker than white so
+   it sits in the picture, and their near-black for ink. The script places it over the speaker, inside the window, by
+   `translate`, sets its width to its widest line, and moves its tail (--tail-dx) to still point at them. Its size follows
+   the Accessibility settings' Text size (--text-scale, 1 to 2); padding in em, so the paper grows with the text */
+#speech-bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.speech-bubble { position: absolute; left: 0; top: 0; margin: 0; width: max-content; max-width: min(20em, 86vw); padding: .47em .8em;
+  transform-origin: calc(50% + var(--tail-dx, 0px)) calc(100% + 10px); background: #ebe4d3; color: #161c1a; border: 1.5px solid #161c1a;
+  border-radius: 10px; font: 500 calc(15px * var(--text-scale, 1)) / 1.3 var(--body); text-wrap: balance;
+  box-shadow: 0 2px 0 rgba(16, 22, 20, .28); opacity: 0; visibility: hidden; }
+.speech-bubble::after { content: ""; position: absolute; left: calc(50% - 6px + var(--tail-dx, 0px)); top: calc(100% - 5.5px); width: 10px; height: 10px; background: #ebe4d3;
+  border-right: 1.5px solid #161c1a; border-bottom: 1.5px solid #161c1a; border-bottom-right-radius: 2px; rotate: 45deg; }
+.speech-bubble.on { opacity: .92; visibility: inherit; }   /* a hint of the world through it: the ink keeps over 11:1 on dark ground and on sky */
+.speech-bubble.going { opacity: 0; }
+/* in with a little spring from its tail; out quicker and plainer than it came, a fade and a slight blur */
+@media (prefers-reduced-motion: no-preference) {
+  .speech-bubble.on { animation: speech-in 280ms cubic-bezier(.34, 1.4, .64, 1) both; }
+  .speech-bubble.going { filter: blur(3px); transition: opacity .16s ease-in, filter .16s ease-in; } }
+@keyframes speech-in { from { opacity: 0; scale: .85; } }
+@media (prefers-contrast: more) { .speech-bubble.on { opacity: 1; border-width: 2px; } }
 
 /* het potatis: the round's players in a row; the potato's holder lit, those out struck through (src/game/hud.ts) */
 #potato { padding: 4px 10px 5px; font: 500 13px var(--body); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
@@ -156,6 +186,30 @@ body { isolation: isolate; }
 /* on a phone held upright the top-right column runs down past 18%: the panel stands under it */
 @media (max-width: 600px) { #ring-finish { top: 36%; } }
 #rings-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the donut challenge (lab donuts): the score big over the road while the combo lives (src/game/donut-lab.ts) */
+#donuts { position: absolute; left: 50%; top: 9%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; text-align: center; white-space: nowrap;
+  font-family: var(--display); font-weight: 800; font-style: italic; font-variant-numeric: tabular-nums; text-shadow: 0 2px 0 #161c1a, 0 0 12px rgba(0, 0, 0, .6); }
+#donuts .hint { padding: 4px 10px; font: 500 13px var(--body); text-shadow: none; }
+#donuts .live { display: flex; flex-direction: column; align-items: center; }
+#donuts [hidden] { display: none; }
+#donuts .score { font-size: clamp(48px, 9vw, 84px); line-height: 1; }
+#donuts .mult { font-size: 26px; color: var(--gold); }
+#donuts .mult[data-heat="hot"] { color: #ff8a2a; font-size: 30px; }
+#donuts .mult[data-heat="red"] { color: #ff5a45; font-size: 34px; }
+#donuts .flame { width: 160px; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--hud); overflow: hidden; }
+#donuts .flame div { height: 100%; background: linear-gradient(90deg, var(--alarm), var(--gold)); transform-origin: left; }
+#donuts .pop { height: 44px; }
+#donuts .pop b { display: block; font-size: 30px; animation: donut-fade .9s forwards; }
+#donuts .pop .switch { font-size: 40px; color: var(--gold); }
+#donuts .end b { display: block; font-size: clamp(28px, 6vw, 48px); animation: donut-fade 3s forwards; }
+#donuts .end .record { color: var(--gold); }
+@keyframes donut-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  #donuts .pop b { animation: donut-fade .9s forwards, donut-pop .35s cubic-bezier(.2, 2, .4, 1); }
+  #donuts .end b { animation: donut-fade 3s forwards, donut-pop .45s cubic-bezier(.2, 2, .4, 1); }
+}
+@keyframes donut-pop { from { scale: 1.8; rotate: -6deg; } }
 
 #bl { grid-area: bl; align-self: end; }
 #joy { width: 124px; height: 124px; border-radius: 50%; background: var(--hud); position: relative; pointer-events: auto; touch-action: none; }
@@ -296,13 +350,13 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) { #lab-scope { transition: opacity .08s ease-in; } #lab-scope.on { transition-duration: .14s; } }
 #stage:has(#lab-wheel.open) #toast { visibility: hidden; }   /* a toast would cover the top of the wheel */
 #p-aim[aria-pressed="true"], #p-crouch[aria-pressed="true"] { background: var(--gold); color: #1a1a14; }
-/* with the lab's Fire and Aim the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
+/* with Fire and Aim (a weapon's, or a shove and a kick on foot) the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
-   With the lab in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (lab powers) are each a third on foot the same way,
-   beside Brake and Use, and the two together a fourth: with the lab's Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the lab's
-   class, is a third the same way, and the cloak with it a fourth. The arena's Crouch is a third on foot too, with Fire a fourth, and with the lab's five, and the cloak six.
-   Rules of their own, so a browser without :has() drops only these and keeps the lab's above */
+   With a weapon's Fire and Aim in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (?wear=armbandet) are each a third on foot the same way,
+   beside Brake and Use, and the two together a fourth: with Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the `lab`
+   class, is a third the same way, and the cloak with it a fourth. The arena's Crouch is a third on foot too, with Fire a fourth, and with Fire and Aim five, and the cloak six.
+   Rules of their own, so a browser without :has() drops only these and keeps the four-button rule above */
 @media (max-width: 613px) { #pad.lab:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad.lab:has(#p-down:not([hidden])):has(#p-cloak:not([hidden])), #pad.lab:has(#p-crouch:not([hidden])):has(#p-cloak:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 @media (max-width: 545px) { #pad.lab:has(#p-view:not([hidden]), #p-down:not([hidden]), #p-cloak:not([hidden]), #p-crouch:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 @media (max-width: 480px) { #pad:has(#p-view:not([hidden])):has(#p-limiter:not([hidden]), #p-hop:not([hidden])), #pad:has(#p-down:not([hidden]), #p-fire):has(#p-cloak:not([hidden])), #pad:has(#p-fire):has(#p-crouch:not([hidden])) { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
@@ -310,9 +364,12 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 #hands[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }   /* in your hands: a ring, which a touch screen shows too, and not by colour alone */
 #hands[aria-pressed="true"] kbd { background: var(--gold); }
-.lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
+.lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the weapon's picture or the ammo's icon, and the name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
 #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
+/* the buttons down the right share one width, the widest's (the hearts and the money keep their own), with their keys in one column */
+#tr > :is(#pets, #hands, #menu, .lab-weapon, .bag) { align-self: stretch; justify-content: flex-start; text-align: left; }
+#tr > :is(#pets, #hands, #menu, .lab-weapon, .bag) kbd { box-sizing: border-box; min-width: 30px; }
 @media (pointer: coarse) { #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #hands, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
 #pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
 /* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the
@@ -373,7 +430,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (max-width: 560px) { #mini { width: 108px; height: 108px; } #sign { font-size: 15px; } #speed > b { font-size: 30px; } }
 @media (prefers-reduced-motion: reduce) { #stars.evading b, #hp.bad i, #toast.win { animation: none; } #hp b { transition: none; } }
 /* the character builder (#18, src/game/look-builder-hud.ts): the garage's plates round you, the camera on you in the middle */
-body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks, body.in-look #witness-rings { visibility: hidden; }
+body.in-look #ui, body.in-look #prompt, body.in-look #heist-marks, body.in-look #witness-rings, body.in-look #speech-bubbles { visibility: hidden; }
 body.in-look #gl { cursor: grab; }   /* dragging looks round you */
 body.in-look #gl:active { cursor: grabbing; }
 #look { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
@@ -389,7 +446,7 @@ body.in-look #gl:active { cursor: grabbing; }
 #look .g-reload { margin: 0; font: 500 12px/1.35 var(--body); opacity: .78; text-wrap: pretty; }   /* kept on a phone, where the garage's help lines go */
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
-body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks, #witness-rings) { visibility: hidden; }
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks, #witness-rings, #speech-bubbles) { visibility: hidden; }
 body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl { cursor: grab; }   /* dragging turns the car on its turntable, the camera round a toy (lab rc), or the gun in the bench's vise */
 body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl:active { cursor: grabbing; }
 .workshop { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);

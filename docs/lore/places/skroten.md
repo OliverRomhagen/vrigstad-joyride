@@ -16,6 +16,8 @@ Skroten is [Plåt-Pelle](../characters/plat-pelle.md)'s scrapyard, at the end of
 
 **The workshop.** Drive onto the lift inside the workshop and press E. The car turns on the lift while you go through Pelle's shelves, in four tabs: *Verkstan* for mending, the engine, springs and body, and the turbo, gearbox, brakes and tyres, *Lack & dekor* for paint, decals and rims, *Kaross* for the ride height (the reinforced body is on *Verkstan*) and *Specialare* for neon and a horn of your own, which he honks for you before you buy it (La Cucaracha 800 kr, the cow 350 kr). What you pick shows on the car before you pay, and one bill pays for all of it. Only the parts that fit your car are there: the motocross has plastics, graphics and start numbers of its own.
 
+An exhaust is heard as well as seen: each on the shelf is louder than the one before it.
+
 Two parts come with a switch: N turns neon off and on again, and a car on hydraulics hops on J. A tuned EPA-traktor has something of its own under the wheel.
 
 To look at every car in the game before you choose, go to [the garage](https://vrigstad-joyride.se/wiki/garage).

@@ -202,3 +202,18 @@ export const turboLevelUpOrange = backfire({
   again: 0.7,
   gainDb: -15,
 });
+
+/**
+ * A straight pipe's pop as the foot comes off at high revs (#1819, exhaust.ts): the same exhaust's bang, smaller and
+ * higher than a spark's, so it isn't heard as a drift's reward. Pop-pop, the second weaker and sooner than the orange's.
+ */
+export const exhaustPop = backfire({
+  bodyHz: 260,
+  body: 1.2,
+  crack: 0.3,
+  snap: 1.6,
+  snapS: 0.008,
+  againS: 0.065,
+  again: 0.5,
+  gainDb: -18,
+});

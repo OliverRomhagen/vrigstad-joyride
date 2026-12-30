@@ -31,6 +31,7 @@ const CAR_KR_BY_TYPE: Readonly<Record<string, number>> = {
   epa: 500,
   traktor: 1200,
   crosser: 700,
+  flakmoped: 500,
 };
 const CAR_KR_BY_MODEL: Readonly<Record<string, number>> = {
   volvo240: 800,
@@ -39,6 +40,7 @@ const CAR_KR_BY_MODEL: Readonly<Record<string, number>> = {
   impala1970: 1600, // a raggarbil: a collector pays for it
   'micra-k11': 400,
   'duett-epa': 600,
+  'mcb-1189': 900, // a veteran in working order
   'husqvarna-250cr': 900, // a 1983 works crosser: worth more than an old Volvo to the right buyer (#299)
 };
 const SALE_MARKUP = 2.5; // Plåt-Pelle sells a car on his lot for this many times what he pays for one whole

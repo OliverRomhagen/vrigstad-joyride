@@ -6,6 +6,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { type BuildingShape, forEachBuilding } from '#world/buildings';
 import type { WorldData } from '#world/data';
+import type { Decks } from '#world/decks';
 import type { Heightfield } from '#world/heightfield';
 import { triangulate } from '#world/polygon';
 import { bodyRadius, bodyReach, type CarBody, PERSON_RADIUS_M, spineAhead, spineHalf } from './car-body';
@@ -35,12 +36,15 @@ const TELEPORT_M = 8;
  */
 const PERSON_JOIN_M = 260;
 // Rapier's collision groups: the high 16 bits are the groups a collider is in, the low 16 the groups it touches. Every
-// other collider keeps Rapier's default, in every group and touching all
+// other collider keeps Rapier's default, in every group and touching all: those are fixed, or kinematic, and so meet no
+// fixed collider anyway. The props, which come loose as dynamic bodies, have groups of their own (PROP_GROUPS)
 const PERSON_GROUP = 0x0002,
   CHASSIS_GROUP = 0x0004,
   TERRAIN_GROUP = 0x0008,
   DRIVEN_GROUND_GROUP = 0x0010,
-  DRIVEN_OBSTACLE_GROUP = 0x0020;
+  DRIVEN_OBSTACLE_GROUP = 0x0020,
+  JETTY_GROUP = 0x0040,
+  CAST_GROUP = 0x0080;
 /** a person's capsule: touches everything but the externally driven car's chassis */
 const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 /**
@@ -50,6 +54,8 @@ const PERSON_GROUPS = (PERSON_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 const TERRAIN_GROUPS = (TERRAIN_GROUP << 16) | 0xffff;
 /** the driven car's patch of the ground as drawn: what is loose rests on it too, but people walk on their own ground */
 const DRIVEN_GROUND_GROUPS = (DRIVEN_GROUND_GROUP << 16) | (0xffff & ~PERSON_GROUP);
+/** a jetty's planks (#2602), as any box to everything but the driven car's chassis; their slick copies touch it alone */
+const JETTY_GROUPS = (JETTY_GROUP << 16) | (0xffff & ~CHASSIS_GROUP);
 /**
  * the externally driven car's chassis, and its wheels' rays (src/game/rapier-drive.ts): they pass through people, as a
  * kinematic capsule would be a wall to the chassis, and the game's own run-over check knocks them down. They pass
@@ -59,10 +65,22 @@ const DRIVEN_GROUND_GROUPS = (DRIVEN_GROUND_GROUP << 16) | (0xffff & ~PERSON_GRO
 export const CHASSIS_GROUPS = (CHASSIS_GROUP << 16) | (0xffff & ~PERSON_GROUP & ~TERRAIN_GROUP);
 /**
  * what only the externally driven car's chassis meets, as the game's own collide stops everything else at it already:
- * Plåt-Pelle (followSolidPerson). Shots and sight skip it by `shotsPass`, as ray casts keep the default groups. A collider in
- * the default groups is in every group, the chassis's too, so a loose prop still meets it
+ * the trunks near it and Skroten's gate (driven-obstacles.ts), the landmarks' and the churchyard's solids
+ * (`drivenSolids`), and the people cars stop at, Plåt-Pelle and Galne Gunnar (followSolidPerson). Shots and sight skip
+ * it by their CAST_GROUPS and `shotsPass`, and props by PROP_GROUPS
  */
-const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;
+export const DRIVEN_OBSTACLE_GROUPS = (DRIVEN_OBSTACLE_GROUP << 16) | CHASSIS_GROUP;
+/**
+ * a ray cast's own groups (a shot, the police's sight): it meets everything but the driven car's obstacles, which stand
+ * only for its chassis, so a shot or a look stops where the game's own trunks and gate stop it, not at those colliders
+ */
+const CAST_GROUPS = (CAST_GROUP << 16) | (0xffff & ~DRIVEN_OBSTACLE_GROUP);
+/**
+ * a prop's colliders, the furniture and fence panels a car knocks loose: in every group, as Rapier's default, but
+ * touching nothing of the driven car's obstacles, which stand only for its chassis; a knocked prop meets the game's own
+ * trunks and gate no more than it did before them. `>>> 0` keeps the top bit a u32's, not a sign
+ */
+const PROP_GROUPS = ((0xffff << 16) | (0xffff & ~DRIVEN_OBSTACLE_GROUP)) >>> 0;
 /**
  * the props this near the player join the world, anchored, so a shot meets them: a shot further off passes through one
  * no car has been near. Short of the line of sight, as each one joined stays (m)
@@ -186,7 +204,7 @@ function aimSamples(p: GroundSamples, x: number, z: number) {
 }
 
 /** What is at a patch's sample: dry ground, water, whose bed the wheels sink to, or a bridge deck, which never sinks. */
-const Wet = { DRY: 0, WATER: 1, DECK: 2 } as const;
+const Wet = { DRY: 0, WATER: 1, DECK: 2, UNDER_JETTY: 3 } as const; // UNDER_JETTY: the bed under a jetty's planks, unsunk
 
 /** A patch's samples: its middle and corner (m), the ground as drawn and what is there (Wet) at each, column by column. */
 interface GroundSamples {
@@ -326,6 +344,12 @@ export interface PhysicsWorldOptions {
   waterBed?: { inWater(x: number, z: number): boolean; sinkM: number };
   /** the bridge decks, which the driven car's patch carries out to its railings (`followDrivenGround`) */
   decks?: { deckAt(x: number, z: number): number | null };
+  /**
+   * decks over water with no railings, Slättsjön's jetties (#2602): their planks are fixed boxes with real edges, the
+   * driven car's patch is the bed under them over the water (`waterBed` must count it as water there), and on dry
+   * ground at their shore end it rises to their top a sample out, so a car drives up onto them without a step
+   */
+  jetties?: Pick<Decks, 'deckAt' | 'boxes'>;
   /** the bridges' railings, as `solids` are given, which stop cars and props but not shots: they are open bars */
   railings?: PhysicsWorldOptions['solids'];
   props: readonly PropSpec[];
@@ -336,6 +360,13 @@ export interface PhysicsWorldOptions {
    * `bottomY`, or from below the ground without it: Skroten's fence, walls, wrecks and heaps (src/game/skroten-yard.ts)
    */
   solids?: readonly { p: readonly number[]; topY: readonly number[]; bottomY?: number }[];
+  /**
+   * more fixed shapes, as `solids` are given, that only the driven car's chassis meets (DRIVEN_OBSTACLE_GROUPS): the
+   * landmarks' tables and stacks and the churchyard's wall and stones, which the game's own collide stops people on foot
+   * and drive() at. They stand at a car's height, not as drawn (a low wall, a pool's edge), so shots, sight and the props
+   * pass them, as they did before the car drove here
+   */
+  drivenSolids?: PhysicsWorldOptions['solids'];
   /**
    * boxes in the world (x0, z0, x1, z1) where the ground is built from the heightfield's refined cells, not its coarse
    * grid: hills finer than the grid, such as the shooting range's banks (range-hills.ts), which the coarse grid would
@@ -370,6 +401,31 @@ function wetShare(wet: Uint8Array, side: number, c: number, r: number) {
     )
       if (wet[i * side + j] === Wet.WATER) wetNear++;
   return wetNear / near;
+}
+
+/**
+ * how far from a jetty's planks the wheels' bed in water stays unsunk, as at a shore (samples): about a car's wheelbase
+ * and front overhang, where a car whose rear wheels are still on the planks puts its nose down. With the 0.55 m sink
+ * there, a car rolled slowly off the end met the bed 2.15 m below the planks with its bumper before its wheels, and hung
+ * on the edge with no wheel on anything; from 2 samples it drives away, on or back
+ */
+const JETTY_SHORE_SAMPLES = 4;
+
+/**
+ * The patch's samples with the water within JETTY_SHORE_SAMPLES of a jetty's planks counted as shore, so the wheels'
+ * sink eases in beyond it as off any shore (wetShare); the samples themselves when there is no jetty.
+ */
+function jettyShore(wet: Uint8Array, side: number) {
+  if (!wet.includes(Wet.UNDER_JETTY)) return wet;
+  const shore = wet.slice();
+  for (let c = 0; c < side; c++)
+    for (let r = 0; r < side; r++) {
+      if (wet[c * side + r] !== Wet.UNDER_JETTY) continue;
+      for (let i = Math.max(0, c - JETTY_SHORE_SAMPLES); i <= Math.min(side - 1, c + JETTY_SHORE_SAMPLES); i++)
+        for (let j = Math.max(0, r - JETTY_SHORE_SAMPLES); j <= Math.min(side - 1, r + JETTY_SHORE_SAMPLES); j++)
+          if (shore[i * side + j] === Wet.WATER) shore[i * side + j] = Wet.UNDER_JETTY;
+    }
+  return shore;
 }
 
 /** a body's turn about the vertical, read from its own +z axis, as `follow` turns a car's capsule (π − the car's heading) */
@@ -529,6 +585,8 @@ export class PhysicsWorld {
   private readonly blockByCollider = new Map<number, number>();
   private readonly colliderByBlock = new Map<number, number>();
   private readonly events: InstanceType<Rapier['EventQueue']>;
+  /** keeps the slick copies of the jetties' planks to the driven car's chassis (#2602) */
+  private readonly hooks: RAPIER.PhysicsHooks | undefined;
   private readonly ray: InstanceType<Rapier['Ray']>;
   private readonly propCells = new Map<number, number[]>();
   private readonly carBodies = new Map<CarBody, Body>();
@@ -543,12 +601,14 @@ export class PhysicsWorld {
    */
   private sightWorld: RAPIER.World | null = null;
   private readonly buildSight: () => RAPIER.World;
+  /** the buildings the sight world's roofs are built from: the world's own, then the ones replaceWalls was last given */
+  private sightBuildings: Pick<WorldData, 'b'>;
   private sightHit: CastHit | undefined;
   private readonly carByCollider = new Map<number, CarBody>();
   /** the car the player drives, as `follow` was last told; null on foot */
   private yours: CarBody | null = null;
   /**
-   * the car whose body is simulated outside this world (the lab's dynamic chassis, rapier-drive.ts): `follow` leaves it
+   * the car whose body is simulated outside this world (the player's dynamic chassis, rapier-drive.ts): `follow` leaves it
    * to its own body instead of making it a kinematic capsule. Null when no car is driven that way.
    */
   private dynamicDriven: CarBody | null = null;
@@ -560,11 +620,16 @@ export class PhysicsWorld {
   private readonly personBodies = new Map<PersonBody, Body>();
   private readonly personByCollider = new Map<number, PersonBody>();
   private readonly playerBody: Body;
-  /** followSolidPerson's body, made on its first call */
-  private solidPerson: Body | null = null;
-  private solidPersonAway = false; // parked far under the ground while he's in his hut, as the player's body is
+  /** followSolidPerson's bodies, by the person's index, each made on its first call */
+  private readonly solidPeople: Body[] = [];
+  /** those of them parked far under the ground while they're indoors, as the player's body is */
+  private readonly solidPeopleAway = new Set<Body>();
   /** the terrain's collider, and the raised ground's built so far: what a shot meets there is the ground */
   private readonly groundColliders = new Set<number>();
+  /** the fixed body the ground, the walls and the solids hang on */
+  private readonly fixedBody: Body;
+  /** the buildings' walls, as one trimesh (wallTriangles), null while there are none; replaceWalls swaps it */
+  private wallCollider: InstanceType<Rapier['Collider']> | null = null;
   /** PhysicsWorldOptions.waterBed */
   private readonly waterBed: PhysicsWorldOptions['waterBed'];
   /** the railings' colliders, which a shot passes through */
@@ -580,6 +645,8 @@ export class PhysicsWorld {
   private nextGround: GroundSamples | null = null;
   /** PhysicsWorldOptions.decks */
   private readonly decks: PhysicsWorldOptions['decks'];
+  /** PhysicsWorldOptions.jetties */
+  private readonly jetties: PhysicsWorldOptions['jetties'];
   /** the cells whose raised ground is built, or queued to be, by cellKey */
   private readonly raisedCells = new Set<number>();
   /** the built ones' bodies and colliders, by cellKey, so a cell no loose prop needs any more can be taken out */
@@ -634,9 +701,11 @@ export class PhysicsWorld {
       groundAt,
       waterBed,
       decks,
+      jetties,
       props,
       blocks = [],
       solids = [],
+      drivenSolids = [],
       railings = [],
       passable = [],
       sightWalls = [],
@@ -647,6 +716,7 @@ export class PhysicsWorld {
     this.standAt = groundAt ?? ((x, z) => heightfield.heightAt(x, z));
     this.waterBed = waterBed;
     this.decks = decks;
+    this.jetties = jetties;
     this.terrainAt = (x, z) => heightfield.heightAt(x, z);
     this.flatGround = !groundAt;
     this.props = props;
@@ -703,7 +773,8 @@ export class PhysicsWorld {
     this.rapierWorld.timestep = STEP_S;
     this.events = new R.EventQueue(true);
     this.ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
-    const fixed = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed());
+    this.fixedBody = this.rapierWorld.createRigidBody(R.RigidBodyDesc.fixed());
+    const fixed = this.fixedBody;
     const ground = groundTriangles(heightfield, fineGround);
     this.groundColliders.add(
       this.rapierWorld.createCollider(
@@ -711,25 +782,49 @@ export class PhysicsWorld {
         fixed,
       ).handle,
     );
-    const walls = wallTriangles(data, heightfield, new Set(passable));
-    if (walls.indices.length)
-      this.rapierWorld.createCollider(R.ColliderDesc.trimesh(walls.vertices, walls.indices), fixed);
+    this.sightBuildings = data;
+    this.replaceWalls(data, passable);
     this.playerBody = this.rapierWorld.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0), // out of the way until `follow` places it
     );
     this.rapierWorld.createCollider(R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, PERSON_RADIUS_M), this.playerBody);
-    for (const b of blocks) {
+    const box = (b: NonNullable<PhysicsWorldOptions['blocks']>[number]) => {
       const half = (b.rotationY ?? 0) / 2;
-      this.rapierWorld.createCollider(
-        R.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
-          .setTranslation(b.x, b.y, b.z)
-          .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) }),
+      return R.ColliderDesc.cuboid(b.hx, b.hy, b.hz)
+        .setTranslation(b.x, b.y, b.z)
+        .setRotation({ x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) });
+    };
+    for (const b of blocks) this.rapierWorld.createCollider(box(b), fixed);
+    // each plank box twice: as any box to all but the driven car's chassis, and slick to that chassis alone
+    // (the hook drops its contacts with anything else), so a car whose wheels have run off the planks slides off them
+    // rather than hanging on its belly (#2602)
+    const slick = new Set<number>();
+    for (const b of jetties?.boxes() ?? []) {
+      this.rapierWorld.createCollider(box(b).setCollisionGroups(JETTY_GROUPS), fixed);
+      const c = this.rapierWorld.createCollider(
+        box(b)
+          .setFriction(0)
+          .setFrictionCombineRule(R.CoefficientCombineRule.Min)
+          .setActiveHooks(R.ActiveHooks.FILTER_CONTACT_PAIRS),
         fixed,
       );
+      slick.add(c.handle);
     }
+    this.hooks = slick.size
+      ? {
+          // the chassis is the driven body's one collider (setDynamicDriven); the world can't be read mid-step
+          filterContactPair: (c1, c2) =>
+            (slick.has(c1) ? c2 : c1) === this.dynamicCollider ? R.SolverFlags.COMPUTE_IMPULSE : null,
+          filterIntersectionPair: () => true,
+        }
+      : undefined;
     for (const s of solids) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
       if (hull) this.rapierWorld.createCollider(hull, fixed);
+    }
+    for (const s of drivenSolids) {
+      const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
+      if (hull) this.rapierWorld.createCollider(hull.setCollisionGroups(DRIVEN_OBSTACLE_GROUPS), fixed);
     }
     for (const s of railings) {
       const hull = R.ColliderDesc.convexHull(solidPoints(s, heightfield));
@@ -739,7 +834,27 @@ export class PhysicsWorld {
       if (p.isTarget || p.moves) this.join(i);
     });
     this.rapierWorld.step(); // ray casts read the broad phase, which a step builds: one now, so they work before the first frame
-    this.buildSight = () => buildSightWorld(R, data, heightfield, this.standAt, sightWalls);
+    this.buildSight = () => buildSightWorld(R, this.sightBuildings, heightfield, this.standAt, sightWalls);
+  }
+
+  /**
+   * Builds the buildings' walls again from `data.b`, but the `passable` ones (by their index there): for the builder's
+   * houses, added, moved or removed after the world was built (#779). Seen by the cars and ray casts from the next step.
+   * Their roofs, which only sight meets, are built again from them on the next `sightBlocked`.
+   */
+  replaceWalls(data: Pick<WorldData, 'b'>, passable: readonly number[]) {
+    this.sightBuildings = data;
+    this.sightWorld?.free();
+    this.sightWorld = null;
+    this.sightHit = undefined; // a hit of the world just freed
+    if (this.wallCollider) this.rapierWorld.removeCollider(this.wallCollider, true); // waking what leant on the old walls
+    this.wallCollider = null;
+    const walls = wallTriangles(data, { heightAt: this.terrainAt }, new Set(passable));
+    if (walls.indices.length)
+      this.wallCollider = this.rapierWorld.createCollider(
+        this.R.ColliderDesc.trimesh(walls.vertices, walls.indices),
+        this.fixedBody,
+      );
   }
 
   /** the time the last step took (ms) */
@@ -752,7 +867,7 @@ export class PhysicsWorld {
     return this.stepCount;
   }
 
-  /** the Rapier world itself, for a lab that builds its own bodies in it (rapier-drive.ts) */
+  /** the Rapier world itself, for code that builds its own bodies in it (rapier-drive.ts) */
   get world(): InstanceType<Rapier['World']> {
     return this.rapierWorld;
   }
@@ -800,7 +915,7 @@ export class PhysicsWorld {
   }
 
   /**
-   * Marks `car` as simulated outside this world by `body` (the lab's dynamic chassis, made in this world), so `follow`
+   * Marks `car` as simulated outside this world by `body` (the player's dynamic chassis, made in this world), so `follow`
    * leaves it to that body, or null to let it be a kinematic capsule again. A kinematic body already made for it is
    * removed. The anchored props the body is about to hit, or touches, come loose, as a kinematic car knocks them. The
    * body's collider is the car's, as a capsule's is: a shot or a look that meets it meets that car, and one from inside
@@ -914,10 +1029,11 @@ export class PhysicsWorld {
       n = Math.round((2 * DRIVEN_GROUND_HALF_M) / DRIVEN_GROUND_STEP_M),
       side = n + 1,
       heights = new Float32Array(side * side),
-      bed = this.waterBed;
+      bed = this.waterBed,
+      shore = jettyShore(wet, side);
     for (let c = 0, k = 0; c <= n; c++)
       for (let r = 0; r <= n; r++, k++)
-        heights[k] = ground[k] - (bed && wet[k] === Wet.WATER ? bed.sinkM * wetShare(wet, side, c, r) : 0);
+        heights[k] = ground[k] - (bed && shore[k] === Wet.WATER ? bed.sinkM * wetShare(shore, side, c, r) : 0);
     return heights;
   }
 
@@ -967,7 +1083,8 @@ export class PhysicsWorld {
       side = Math.round((2 * DRIVEN_GROUND_HALF_M) / step) + 1,
       g = this.drivenGround,
       bed = this.waterBed,
-      decks = this.decks;
+      decks = this.decks,
+      jetties = this.jetties;
     let sampled = 0;
     for (; p.filled < side * side && sampled < most; p.filled++) {
       const k = p.filled,
@@ -985,6 +1102,24 @@ export class PhysicsWorld {
       sampled++;
       let h = this.standAt(px, pz),
         onDeck = decks?.deckAt(px, pz) != null;
+      let wet = !!bed?.inWater(px, pz),
+        under = false;
+      if (jetties) {
+        // under a jetty's planks over the water, the bed, unsunk, as at a shore: its boxes are the planks, and its end is
+        // where a car leaves them for the water, as it leaves a shore. On dry ground a sample out from one, its top, as a
+        // bridge's end is carried, so a car drives up onto it without a step; never over the water beside it
+        if (wet && jetties.deckAt(px, pz) !== null) {
+          h = this.terrainAt(px, pz);
+          wet = false;
+          under = true;
+        } else if (!wet)
+          for (const [ox, oz] of NEIGHBOURS) {
+            const qx = px + ox * step,
+              qz = pz + oz * step,
+              top = jetties.deckAt(qx, qz);
+            if (top !== null && top > h && !bed?.inWater(qx, qz)) h = top;
+          }
+      }
       if (decks && !onDeck)
         for (const [ox, oz] of NEIGHBOURS) {
           const deck = decks.deckAt(px + ox * step, pz + oz * step);
@@ -994,7 +1129,7 @@ export class PhysicsWorld {
           }
         }
       p.ground[k] = h;
-      p.wet[k] = onDeck ? Wet.DECK : bed?.inWater(px, pz) ? Wet.WATER : Wet.DRY;
+      p.wet[k] = onDeck ? Wet.DECK : under ? Wet.UNDER_JETTY : wet ? Wet.WATER : Wet.DRY;
     }
   }
 
@@ -1005,6 +1140,8 @@ export class PhysicsWorld {
   // called through DriveHost (rapier-drive.ts), which fallow doesn't follow
   // fallow-ignore-next-line unused-class-member
   drivenGroundAt(x: number, z: number) {
+    const top = this.jetties?.deckAt(x, z) ?? null;
+    if (top !== null) return top; // on a jetty's planks, which are boxes over the patch
     const g = this.drivenGround;
     if (!g) return Number.NaN;
     const step = DRIVEN_GROUND_STEP_M,
@@ -1169,30 +1306,36 @@ export class PhysicsWorld {
   }
 
   /**
-   * Moves the one person cars stop at as at a wall, Plåt-Pelle (#2041), to where the game put them: a capsule of radius
-   * `r` (m) that only the driven car's chassis meets (DRIVEN_OBSTACLE_GROUPS); shots and sight pass it. Null puts it far
-   * under the ground, out of the way.
+   * Moves one of the people cars stop at as at a wall, Plåt-Pelle (#2041) or Galne Gunnar, by their index `k`, to where
+   * the game put them: a capsule of radius `r` (m) that only the driven car's chassis meets (DRIVEN_OBSTACLE_GROUPS);
+   * shots and sight pass it. Null puts it far under the ground, out of the way. Each index keeps its first call's `r`.
    */
-  followSolidPerson(at: { x: number; z: number } | null, r: number) {
-    if (!this.solidPerson) {
-      this.solidPerson = this.rapierWorld.createRigidBody(
+  followSolidPerson(k: number, at: { x: number; z: number } | null, r: number) {
+    let body = this.solidPeople[k];
+    if (!body) {
+      body = this.rapierWorld.createRigidBody(
         this.R.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -1000, 0),
       );
       const collider = this.rapierWorld.createCollider(
         this.R.ColliderDesc.capsule(PLAYER_HALF_HEIGHT_M, r).setCollisionGroups(DRIVEN_OBSTACLE_GROUPS),
-        this.solidPerson,
+        body,
       );
       this.shotsPass.add(collider.handle);
+      this.solidPeople[k] = body;
     }
-    this.solidPersonAway = !at;
-    if (at) this.aim(this.solidPerson, at.x, this.groundUnder(at) + r + PLAYER_HALF_HEIGHT_M, at.z, Number.NaN, true);
-    else this.aim(this.solidPerson, 0, -1000, 0, Number.NaN, true);
+    if (at) {
+      this.solidPeopleAway.delete(body);
+      this.aim(body, at.x, this.groundUnder(at) + r + PLAYER_HALF_HEIGHT_M, at.z, Number.NaN, true);
+    } else {
+      this.solidPeopleAway.add(body);
+      this.aim(body, 0, -1000, 0, Number.NaN, true);
+    }
   }
 
-  // a body parked far under the ground, the player's or Plåt-Pelle's, which the loops that compare positions across the
-  // ground alone would see standing at (0, 0)
+  // a body parked far under the ground, the player's or a solid person's, which the loops that compare positions across
+  // the ground alone would see standing at (0, 0)
   private isParked(body: Body) {
-    return (body === this.playerBody && this.playerAway) || (body === this.solidPerson && this.solidPersonAway);
+    return (body === this.playerBody && this.playerAway) || this.solidPeopleAway.has(body);
   }
 
   /** how many people the world holds */
@@ -1267,7 +1410,7 @@ export class PhysicsWorld {
       this.keepPrev(i);
       this.keepPreVel(i);
     }
-    this.rapierWorld.step(this.events);
+    this.rapierWorld.step(this.events, this.hooks);
     this.dampRolls();
     this.events.drainCollisionEvents(this.loosenTouched);
     this.events.drainContactForceEvents(this.addPushBack);
@@ -1443,7 +1586,7 @@ export class PhysicsWorld {
     ray.dir.x = dx;
     ray.dir.y = dy;
     ray.dir.z = dz;
-    const hit = this.rapierWorld.castRay(ray, maxM, true);
+    const hit = this.rapierWorld.castRay(ray, maxM, true, undefined, CAST_GROUPS);
     return hit ? hit.timeOfImpact : null;
   }
 
@@ -1492,7 +1635,7 @@ export class PhysicsWorld {
       len,
       true,
       undefined,
-      undefined,
+      CAST_GROUPS,
       skipped,
       player,
       undefined,
@@ -1507,7 +1650,7 @@ export class PhysicsWorld {
         len,
         true,
         undefined,
-        undefined,
+        CAST_GROUPS,
         skipped,
         player,
         this.castable,
@@ -1529,6 +1672,14 @@ export class PhysicsWorld {
     out.block = this.blockByCollider.get(h) ?? -1;
     out.kind = this.surfaceOfCollider(h);
     return true;
+  }
+
+  /**
+   * Builds what only sight meets (every roof, a box per piece of hedge) now, if it isn't built: called in an idle moment
+   * once the world has loaded, so the first look (a theft's witnesses, a chase) doesn't stop a step to build it.
+   */
+  prepareSight(): void {
+    if (!this.sightWorld) this.sightWorld = this.buildSight();
   }
 
   /**
@@ -1930,7 +2081,8 @@ export class PhysicsWorld {
           : R.ColliderDesc.cuboid(p.widthM / 2, p.heightM / 2, p.depthM / 2)
         )
           .setMass(p.massKg)
-          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+          .setCollisionGroups(PROP_GROUPS),
         body,
       );
       this.propByCollider.set(collider.handle, i);
@@ -1940,7 +2092,8 @@ export class PhysicsWorld {
         R.ColliderDesc.cuboid(part.hx, part.hy, part.hz)
           .setTranslation(part.x, part.y, part.z)
           .setMass(part.massKg)
-          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS),
+          .setActiveEvents(R.ActiveEvents.COLLISION_EVENTS)
+          .setCollisionGroups(PROP_GROUPS),
         body,
       );
       this.propByCollider.set(extra.handle, i);
@@ -2501,7 +2654,11 @@ function raisedTriangles(
 }
 
 /** Every building's walls as one triangle mesh, from below its lowest corner up to its roof's edge, but the `passable` ones. */
-function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>, passable: ReadonlySet<number>) {
+function wallTriangles(
+  data: Pick<WorldData, 'b'>,
+  heightfield: Pick<Heightfield, 'heightAt'>,
+  passable: ReadonlySet<number>,
+) {
   const vertices: number[] = [],
     indices: number[] = [];
   let index = -1;
@@ -2527,7 +2684,7 @@ function wallTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt
  */
 function buildSightWorld(
   R: Rapier,
-  data: WorldData,
+  data: Pick<WorldData, 'b'>,
   heightfield: Pick<Heightfield, 'heightAt'>,
   groundAt: (x: number, z: number) => number,
   walls: NonNullable<PhysicsWorldOptions['sightWalls']>,
@@ -2566,7 +2723,7 @@ function buildSightWorld(
 }
 
 /** Every building's roof faces as one triangle mesh: flat roofs at the walls' top, pitched halves up to the ridge. */
-function roofTriangles(data: WorldData, heightfield: Pick<Heightfield, 'heightAt'>) {
+function roofTriangles(data: Pick<WorldData, 'b'>, heightfield: Pick<Heightfield, 'heightAt'>) {
   const vertices: number[] = [],
     indices: number[] = [];
   forEachBuilding(data, heightfield, ({ sides, roofY }: BuildingShape) => {
