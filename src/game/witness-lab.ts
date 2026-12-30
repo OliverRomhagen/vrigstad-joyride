@@ -173,6 +173,8 @@ export class WitnessLab {
   private shotNpc: Npc | null = null;
   /** the deeds' time of the last blast (s): a victim in that same moment is the blast's, raised where it went off */
   private blastAtS = Number.NEGATIVE_INFINITY;
+  /** how long before it went off that blast was thrown (s): its victims' deed is done then, as the blast's is */
+  private blastThrownAgoS = 0;
   /** who is near enough to sense the deed being asked, nearest first: reused */
   private readonly near: Npc[] = [];
   private readonly nearD2 = new Map<Npc, number>();
@@ -229,6 +231,7 @@ export class WitnessLab {
     at.baseY = this.g.groundAt(x, z);
     at.pose = SightPose.STANDING;
     this.blastAtS = this.deeds.timeS;
+    this.blastThrownAgoS = thrownAgoS;
     return this.raise(DeedKind.SHOT, true, at, thrownAgoS, true);
   }
 
@@ -334,8 +337,10 @@ export class WitnessLab {
     // an arena dummy stands to be shot at; one already mad at you is busy with you: flooring them stays a knock-down
     if (n.fighter || n.mad > 0) return;
     this.shotHit(n);
-    const at = this.blastAtS === this.deeds.timeS ? _blastAt : this.g.you(_you), // a blast's victim: its deed is where it went off
-      { deed, fresh } = this.deeds.raise(DeedKind.SHOT, at);
+    // a blast's victim: its deed is where it went off, done when it was thrown
+    const ofBlast = this.blastAtS === this.deeds.timeS,
+      at = ofBlast ? _blastAt : this.g.you(_you),
+      { deed, fresh } = this.deeds.raise(DeedKind.SHOT, at, ofBlast ? this.blastThrownAgoS : 0);
     if (fresh) this.counts.deeds++;
     deed.witnessed = true;
     if (deed.called) return;

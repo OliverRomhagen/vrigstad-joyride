@@ -181,7 +181,10 @@ export class Deeds {
         if (dx * dx + dz * dz > sameM * sameM) continue;
       }
       copySpot(d, at);
-      d.atS = this.nowS;
+      // from when it was done, so a grenade's windows run from its throw, not its bang; a blast thrown before the
+      // deed began moves its start back, so it never looks newer than its throw
+      d.atS = Math.max(d.atS, doneS);
+      d.firstAtS = Math.min(d.firstAtS, doneS);
       _raised.deed = d;
       _raised.fresh = false;
       return _raised;
@@ -190,7 +193,7 @@ export class Deeds {
     d.id = ++this.lastId;
     d.kind = kind;
     copySpot(d, at);
-    d.atS = d.firstAtS = this.nowS;
+    d.atS = d.firstAtS = doneS;
     d.called = false;
     d.isBlast = false;
     d.witnessed = false;

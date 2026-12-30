@@ -153,6 +153,30 @@ describe('the deeds buffer', () => {
     expect(deeds.raise(DeedKind.SHOT, doerAt(270, 0)).fresh).toBe(true);
   });
 
+  it('a grenade’s windows count from its throw, not its bang, whichever comes first, it or the shot', () => {
+    const fuseS = 2.2;
+    // you throw, and fire DEED_SAME_S + 0.5 s after the throw, once it has gone off: two deeds
+    let deeds = new Deeds();
+    deeds.step(fuseS);
+    const blast = deeds.raise(DeedKind.SHOT, doerAt(0, 0), fuseS).deed.id;
+    deeds.step(DEED_SAME_S + 0.5 - fuseS);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id).not.toBe(blast);
+    // you fire, and throw DEED_SAME_S + 0.1 s later: two deeds too, as in the other order
+    deeds = new Deeds();
+    const shot = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
+    deeds.step(DEED_SAME_S + 0.1 + fuseS);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0), fuseS).deed.id).not.toBe(shot);
+  });
+
+  it('a grenade thrown before a burst began starts the burst’s DEED_MAX_S at the throw', () => {
+    const deeds = new Deeds(),
+      shot = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed;
+    deeds.step(1);
+    deeds.raise(DeedKind.SHOT, doerAt(0, 0), 1.5); // thrown half a second before the shot, gone off now
+    expect(shot.firstAtS).toBeCloseTo(-0.5);
+    expect(shot.atS).toBeCloseTo(0); // not newer than the shot that came after the throw
+  });
+
   it('knock-downs are one crash for its crashS wherever they are, a car through a group; then a new one', () => {
     const deeds = new Deeds(),
       crashS = DEED_SPECS[DeedKind.KNOCK_DOWN].crashS!,
