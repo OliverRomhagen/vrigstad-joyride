@@ -1024,27 +1024,31 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('weapons given in the console fire a shot through Rapier that lands, switch weapon and ammo, and aim through a scope', async ({
-    page,
-  }) => {
-    const errors = watchErrors(page);
+  // every weapon there is, given in the dev console, as you own none at the start; `then` runs after the gives. The page
+  // starts without clouds, sun rays or full vegetation: these tests read only the hook, and software WebGL in CI draws
+  // a frame every second or two at Torget, so the weapons' tests were split in two to stay under the two minutes (#2901)
+  const weapons =
+    'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(',');
+  const startArmed = async (page, then) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    // you own no weapon at the start: the dev console's give hands out every one there is, then the pickadoll is taken out and put away
-    const weapons =
-      'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(',');
     const give = weapons.map(w => 'give ' + w).join(';');
-    await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';weapon pickadoll;holster')}`);
+    await page.goto(`/play/?dev&clouds=off&sunrays=off&veg=low&cmd=${encodeURIComponent(`${give};${then}`)}`);
     await pressStart(page);
-    await expect
-      .poll(async () => (await state(page)).pickadoll)
-      .toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
-    expect((await state(page)).pickadoll.owned.toSorted()).toEqual(weapons.toSorted()); // in the inventory now; sorted, as owned lists them in Q's order, not the order given
     // Rapier loads after the page, and a failure only warns: wait until the shots go through it
     await expect
       .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
       .toBe(true);
-    expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
+  };
+
+  test('weapons given in the console fire a shot through Rapier that lands, and switch weapon and ammo', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await startArmed(page, 'weapon pickadoll;holster'); // the pickadoll taken out and put away
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'hands', ammo: 'gegga', holstered: true });
+    expect((await state(page)).pickadoll.owned.toSorted()).toEqual(weapons.toSorted()); // in the inventory now; sorted, as owned lists them in Q's order, not the order given
+    expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
     await page.keyboard.press('KeyX');
     await expect.poll(async () => (await state(page)).swing).toBe('shove');
@@ -1067,12 +1071,19 @@ test.describe('game (index.html)', () => {
         aiming: true,
       });
     await expect(page.locator('#p-aim')).toHaveAttribute('aria-pressed', 'true');
-    // on to the sniper: aiming it looks through its scope, and its fast shot still lands
-    for (let i = 0; i < 12 && (await state(page)).pickadoll.weapon !== 'algstudsare'; i++) {
-      await page.keyboard.press('KeyQ');
-      await frames(page, 1);
-    }
-    await expect.poll(async () => (await state(page)).pickadoll).toMatchObject({ weapon: 'algstudsare', scoped: true });
+    expect(errors).toEqual([]);
+  });
+
+  test('the sniper aims through a scope and its shot lands, the weapon wheel picks by key and by drag, and a held trigger waits for a fresh pull', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    // the sniper taken out from the console: Q through every weapon before it costs a slow frame each in CI
+    await startArmed(page, 'weapon algstudsare');
+    expect((await state(page)).pickadoll).toMatchObject({ weapon: 'algstudsare', holstered: false });
+    // aiming it looks through its scope, and its fast shot still lands
+    await page.keyboard.press('KeyC');
+    await expect.poll(async () => (await state(page)).pickadoll).toMatchObject({ aiming: true, scoped: true });
     const { hits } = (await state(page)).pickadoll;
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
