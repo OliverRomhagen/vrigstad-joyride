@@ -8,6 +8,7 @@ import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { HitKind, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
+import { LAB_KEYS } from '#game/weapon-keys';
 import { makeRnd } from '#world/random';
 
 // Node has no DOM, and Svelte mounts nothing there: the wheel and the HUD are stand-ins that do nothing
@@ -40,13 +41,20 @@ const element = () => ({
 
 // The weapons on foot, with the shovel in your hands and nothing else owned but what the range lends
 function weapons(over: object = {}) {
-  const items = new Items(),
+  const controls: Parameters<PickadollDeps['input']['addControl']>[0][] = [],
+    idle = () => ({ held: false, hold() {}, dropAll() {} }),
+    trigger = idle(),
+    items = new Items(),
     inventory = newInventory(),
     game = newGameState();
   items.register(SHOVEL);
   game.started = true;
   const g = {
-    input: { addControl: () => anything, keys: {} },
+    input: {
+      // the trigger is the first control the weapons add
+      addControl: (spec: (typeof controls)[number]) => (controls.push(spec) === 1 ? trigger : idle()),
+      keys: {},
+    },
     commands: new Commands(),
     items,
     inventory,
@@ -74,7 +82,16 @@ function weapons(over: object = {}) {
   const p = new Pickadoll(deps);
   give(items, inventory, SHOVEL.id);
   hold(items, inventory, SHOVEL.id);
-  return { p, inventory };
+  const pull = () => {
+    trigger.held = true;
+    controls[0].press?.();
+  };
+  const letGo = () => {
+    trigger.held = false;
+  };
+  // C: aiming on until it is pressed again
+  const pressAim = () => controls.find(c => c.codes?.includes(LAB_KEYS.AIM.code))?.press?.();
+  return { p, g: deps, inventory, pull, letGo, pressAim };
 }
 
 describe('the range lends and gives back what you held', () => {
@@ -334,5 +351,105 @@ describe('both hands on a ladder (#2603)', () => {
     frames();
     pullTrigger();
     expect(press).toHaveBeenCalledTimes(1);
+  });
+});
+
+// the weapons on foot, played: a shot needs the game's loop, so the few things it reads for numbers are stand-ins
+function shooting(deps: Partial<PickadollDeps> = {}) {
+  const recoilBody = vi.fn(),
+    nothing = () => anything,
+    fx = new Proxy(
+      {
+        // the camera looks level, east
+        sightLine: (_y: number, line: object) => Object.assign(line, { x: 0, y: 1.5, z: 0, dx: 1, dy: 0, dz: 0 }),
+        gunReachM: 1,
+        gunAboveArmM: 0.1,
+      },
+      { get: (t, key) => (key in t ? t[key as keyof typeof t] : nothing) },
+    );
+  const w = weapons({
+    fx: fx as unknown as PickadollDeps['fx'],
+    player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } } as unknown as PickadollDeps['player'],
+    view: { camYaw: 1, camPitch: 0 },
+    calmMotion: { matches: false },
+    eye: { x: 0, y: 2, z: 0 },
+    crowd: { npcs: [], stare: () => false },
+    recoilBody,
+    ...deps,
+  });
+  const steps = (n: number) => {
+    for (let i = 0; i < n; i++) w.p.update(1 / 60);
+  };
+  return { ...w, recoilBody, steps };
+}
+
+describe('your body and your shots on foot', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('drops the aim and holds fire while you are knocked down, and fires again once you are up', () => {
+    let knockedDown = false;
+    const { p, g, pull, letGo, pressAim, steps } = shooting();
+    Object.defineProperty(g, 'knockedDown', { get: () => knockedDown });
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2); // the weapons wait a frame after Start
+    pressAim();
+    steps(60); // long enough for the camera to get over the shoulder, or back
+    expect(p.aimShare).toBe(1);
+    knockedDown = true;
+    pull();
+    steps(1);
+    letGo();
+    steps(60);
+    expect(p.state.fired).toBe(0);
+    expect(p.aimShare).toBe(0);
+    knockedDown = false;
+    pull();
+    steps(1);
+    expect(p.state.fired).toBe(1);
+    steps(60);
+    expect(p.aimShare).toBe(1);
+  });
+
+  it('knocks your body back with a heavy shot, the way you fired', () => {
+    const { p, recoilBody, pull, steps } = shooting();
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2);
+    pull();
+    steps(1);
+    expect(recoilBody).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.closeTo(Math.PI / 2));
+  });
+
+  it('leaves your body be for a throw and for a shot from a car', () => {
+    const thrown = shooting();
+    thrown.p.borrow(WeaponId.GRANAT);
+    thrown.steps(2);
+    thrown.pull();
+    thrown.steps(1);
+    thrown.letGo();
+    thrown.steps(1);
+    expect(thrown.p.state.fired).toBe(1);
+    expect(thrown.recoilBody).not.toHaveBeenCalled();
+
+    const driving = shooting();
+    driving.p.borrow(WeaponId.ALGSTUDSARE);
+    driving.g.game.inCar = true;
+    driving.g.game.pcar = {
+      x: 0,
+      z: 0,
+      h: 0,
+      vh: 0,
+      v: 0,
+      T: { twoWheel: false },
+    } as unknown as PickadollDeps['game']['pcar'];
+    driving.steps(2);
+    driving.pull();
+    driving.steps(1);
+    expect(driving.p.state.fired).toBe(1);
+    expect(driving.recoilBody).not.toHaveBeenCalled();
   });
 });
