@@ -26,15 +26,15 @@ const NOTICE = 'gateway';
 /** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
 /**
- * what leaving a mode with no gateway says, or getting caught in it: no title in it, which reads oddly mid-sentence
- * ("You've left Horn.") and is on the plate anyway
+ * what leaving a mode with no gateway says: no title in it, which reads oddly mid-sentence ("You've left Horn.") and is
+ * on the plate anyway. Getting caught in one says nothing, as Gripen! says it all
  */
 const NO_GATEWAY_OUT = 'Back in the village.';
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
   sites: readonly GatewaySite[];
-  player: { readonly x: number; readonly z: number };
+  player: { readonly x: number; readonly z: number; readonly h: number };
   game: Pick<GameState, 'started' | 'inCar'>;
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
@@ -74,6 +74,8 @@ interface Mode {
   /** its gateway, which Leave puts you back beside; a mode with none leaves you where you are */
   site: GatewaySite | null;
   leaveLines?: string;
+  /** a mode with no gateway: what Gripen!, a knock-out or R tidies, the stars already cleared (police-chase's god mode off) */
+  endLines?: string;
   saysOut: readonly string[];
   saysEnded: string;
 }
@@ -195,14 +197,15 @@ export class Gateways {
 
   /**
    * Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless
-   * they're away. A mode with no gateway is tidied here (police-chase's god mode off), as nothing else of it would.
+   * they're away. A mode with no gateway is tidied here by its end lines (police-chase's god mode off), as nothing else
+   * of it would; not its leave lines, as this runs inside the bust or the respawn, which clear the stars themselves.
    */
   end(caught = false) {
     const mode = this.active;
     if (!mode) return;
     this.setActive(null);
-    if (!mode.site) this.tidy(mode);
-    if (caught) this.g.toast(this.away(mode)?.ended ?? mode.saysEnded, 3);
+    if (!mode.site && mode.endLines) this.run(mode.endLines);
+    if (caught && mode.site) this.g.toast(this.away(mode)?.ended ?? mode.saysEnded, 3);
   }
 
   /** what a gateway says instead while its host is away, so nobody absent sees you off; null while they're in */
@@ -214,6 +217,17 @@ export class Gateways {
   entering(name: string) {
     const next = this.modeOf(name);
     if (next) this.tidyFor(next);
+  }
+
+  /**
+   * A mode's macro stopped at a refused line after others had run: what they set up taken down again, as a refused way
+   * in at a gateway is, so no half a mode stays on with no plate to Leave it by. The mode you're in is left alone.
+   */
+  refused(name: string) {
+    const mode = this.modeOf(name);
+    if (!mode || mode.id === this.active?.id) return;
+    if (mode.site) this.tidy(mode);
+    else if (mode.endLines) this.run(mode.endLines); // not its leave lines: the stars it would clear may be your own
   }
 
   /** A mode's macro set it up: the one you're in kept when it's the same, so Leave still takes you back the way you came in. */
@@ -234,6 +248,7 @@ export class Gateways {
       title,
       site: null,
       leaveLines: macro.leaveLines,
+      endLines: macro.endLines,
       saysOut: [NO_GATEWAY_OUT],
       saysEnded: NO_GATEWAY_OUT,
     };
@@ -337,7 +352,14 @@ export class Gateways {
 
   private enter(s: GatewaySite) {
     const mode = siteMode(s);
+    const { inCar } = this.g.game;
+    const { x, z, h } = this.g.player;
     this.tidyFor(mode); // the RC toys handed back, say, before the new one's lines set you up
+    // on foot, back at this gateway if the last mode's lines moved you (go rc puts you behind the plane), as this one's
+    // may be refused and leave you there. Only here: from the console, where they put you is right (arena off takes
+    // you out of the training room, which is far off the map)
+    const { player } = this.g;
+    if (!inCar && (player.x !== x || player.z !== z)) this.g.standAt(x, z, h);
     const before = this.active;
     const stopped = this.run(s.gateway.lines);
     if (stopped) {

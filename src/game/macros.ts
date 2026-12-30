@@ -31,10 +31,14 @@ const STORE_KEY = 'joyride.macros';
 export const SUBCOMMAND = { ADD: 'add', LIST: 'list', REMOVE: 'remove' } as const;
 const SUBCOMMANDS: readonly string[] = Object.values(SUBCOMMAND);
 
-/** Told when a mode, a showcase macro, is set up: before its lines run, and after they all did. */
+/**
+ * Told when a mode, a showcase macro, is set up: before its lines run, and after they all did, or that a line was
+ * refused after others had run.
+ */
 export interface ModeListener {
   entering(name: string): void;
   entered(name: string): void;
+  refused(name: string): void;
 }
 
 /** The macros you saved and the built-in ones, and the `macro` command that adds, lists, removes and runs them. */
@@ -141,6 +145,7 @@ export class Macros {
     if (last && !last.outcome.ok) {
       // a circle is refused one level down, inside a line: hand its name up, so a caller sees the loop
       const code = last.outcome.code === MACRO_REFUSAL.LOOP ? MACRO_REFUSAL.LOOP : MACRO_REFUSAL.STOPPED;
+      if (isMode && runs.length > 1) this.modes?.refused(name); // what the lines before it set up, taken down
       return refuse(code, `${shown}\nStopped ${name} at line ${runs.length}: ${last.line}`);
     }
     if (isMode) this.modes?.entered(name);

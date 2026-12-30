@@ -49,7 +49,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       return 'ok';
     },
   });
-  const player = { x: rc.x, z: rc.z },
+  const player = { x: rc.x, z: rc.z, h: 0 },
     game = { started: true, inCar: false },
     deps: GatewaysDeps = {
       sites: [rc, haga],
@@ -400,12 +400,35 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
       commands.register(name, { help: 'a stand-in', run: a => `${ran.push(`${name} ${a.join(' ')}`)}` });
     run(gateways, 'police-chase');
     gateways.end();
-    expect(ran).toEqual(['stars 0', 'god off']); // god mode off, not left on after the chase
+    // god mode off, not left on after the chase; the stars are the bust's or the respawn's own to clear
+    expect(ran).toEqual(['god off']);
     expect(deps.modeNow.name).toBeNull();
     expect(deps.standAt).not.toHaveBeenCalled();
     run(gateways, 'police-chase');
     gateways.end(true);
-    expect(deps.toast).toHaveBeenLastCalledWith('Back in the village.', 3);
+    expect(deps.toast).not.toHaveBeenCalled(); // nothing over Gripen!, which says it all
+  });
+
+  it('takes a half set-up mode down again when its macro stops at a refused line', () => {
+    const { gateways, deps, commands, ran } = setUp();
+    for (const name of ['stars', 'god'])
+      commands.register(name, { help: 'a stand-in', run: a => `${ran.push(`${name} ${a.join(' ')}`)}` });
+    gateways.entering('police-chase');
+    gateways.refused('police-chase');
+    expect(ran).toEqual(['god off']); // not stars 0: the stars you had before are yours
+    expect(deps.modeNow.name).toBeNull();
+    const two = setUp({ sites: [arenaSite()] });
+    two.commands.register('arena', { help: 'a stand-in', run: a => `${two.ran.push('arena ' + a.join(' '))}` });
+    two.gateways.entering('arena-challenge');
+    two.gateways.refused('arena-challenge');
+    expect(two.ran).toEqual(['arena off']);
+    const at = spotBeside(arenaSite());
+    expect(two.deps.standAt).toHaveBeenCalledWith(at.x, at.z, at.h); // beside its gateway, as a refused way in at it
+    run(two.gateways, 'arena');
+    two.ran.length = 0;
+    two.gateways.refused('arena-challenge'); // the mode you're in: left alone
+    expect(two.ran).toEqual([]);
+    expect(two.gateways.on).toBe('arena');
   });
 
   it('counts the arena as one mode whether you came in by Gunnar or by his notice', () => {
@@ -443,6 +466,42 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(deps.standAt).not.toHaveBeenCalled(); // not pulled back to the range
     expect([player.x, player.z]).toEqual([haga.x, haga.z]);
     expect(deps.toast).toHaveBeenLastCalledWith('Lose the police first.', 2.5);
+  });
+
+  it("on foot, puts you back where you pressed when the last mode's lines moved you", () => {
+    const ran: string[] = [],
+      commands = new Commands();
+    const { gateways, deps, player, store } = setUp({ commands }, ['rc']);
+    for (const name of ['go', 'rc'])
+      commands.register(name, {
+        help: 'a stand-in: go rc puts you behind the plane, as the real one does',
+        run: a => {
+          if (name === 'go') [player.x, player.z] = [rc.x + 3, rc.z];
+          return `${ran.push(`${name} ${a.join(' ')}`)}`;
+        },
+      });
+    commands.register('macro', { help: 'a stand-in', run: () => refuse('wanted', 'Lose the police first.') });
+    store.set(SEEN_KEY, '["rc"]');
+    gateways.press(); // Lillebror's toys
+    expect(gateways.on).toBe('rc-stand');
+    player.x = haga.x;
+    player.z = haga.z;
+    vi.mocked(deps.standAt).mockClear();
+    gateways.press();
+    expect(ran.at(-1)).toBe('go rc'); // the toys handed back
+    expect(deps.standAt).toHaveBeenCalledWith(haga.x, haga.z, 0);
+    expect([player.x, player.z]).toEqual([haga.x, haga.z]); // not left at the RC stand
+  });
+
+  it("from the console, leaves you where the last mode's lines put you (arena off: out of the training room)", () => {
+    const range = skjutbananSite(),
+      commands = new Commands();
+    const { gateways, deps, player } = setUp({ sites: [range], commands });
+    commands.register('practice', { help: 'a stand-in that moves you', run: () => `${(player.x = 4321)}` });
+    run(gateways, 'skjutbanan');
+    run(gateways, 'horn');
+    expect(deps.standAt).not.toHaveBeenCalled();
+    expect(player.x).toBe(4321);
   });
 
   it('tidies the last mode from a car too, beside its gateway, where its lines can run', () => {

@@ -265,6 +265,7 @@ describe('modes', () => {
     new Macros(() => memory(), {
       entering: name => void seen.push('entering ' + name),
       entered: name => void seen.push('entered ' + name),
+      refused: name => void seen.push('refused ' + name),
     }).registerCommands(commands);
     return { commands, seen };
   }
@@ -275,11 +276,24 @@ describe('modes', () => {
     expect(seen).toEqual(['entering horn', 'car', 'entered horn']);
   });
 
-  it('is not set up when a line is refused, and a macro that is no mode says nothing', () => {
+  it('is not set up when a line is refused, but taken down again, and a macro that is no mode says nothing', () => {
     const { commands, seen } = modes('No car here.');
     commands.execute('macro horn');
     commands.execute('macro noon');
-    expect(seen).toEqual(['entering horn', 'car']);
+    expect(seen).toEqual(['entering horn', 'car', 'refused horn']);
+  });
+
+  it('has nothing to take down when its first line is refused', () => {
+    const commands = new Commands(),
+      seen: string[] = [];
+    commands.register('car', { help: 'a stand-in', run: () => refuse('no', 'No car here.') });
+    new Macros(() => memory(), {
+      entering: () => {},
+      entered: () => {},
+      refused: name => void seen.push('refused ' + name),
+    }).registerCommands(commands);
+    commands.execute('macro horn');
+    expect(seen).toEqual([]);
   });
 });
 

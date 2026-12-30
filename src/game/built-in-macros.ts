@@ -21,6 +21,11 @@ export interface BuiltInMacro {
   readonly title?: string;
   /** console lines that tidy up a mode with no gateway, on leaving it */
   readonly leaveLines?: string;
+  /**
+   * console lines that tidy up a mode with no gateway when Gripen!, a knock-out or R ends it, or a line of it is refused:
+   * its leave lines but for what those already see to (the stars, which they clear)
+   */
+  readonly endLines?: string;
 }
 
 /**
@@ -41,6 +46,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'police-chase',
     title: 'Police chase',
     leaveLines: 'stars 0; god off',
+    endLines: 'god off',
     lines: 'god on; car volvo240; enter; stars 3',
     help: 'in the Volvo with three police cars on their way, sirens going, and god mode so they never catch you',
     showcase: true,
