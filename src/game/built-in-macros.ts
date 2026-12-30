@@ -241,6 +241,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // swing at him (left mouse, X) where he lies, and he slides off; once he's up, one blow floors him again
   {
     name: 'arena-knocked-down',
+    title: 'Halmgubbe knocked down',
     lines: 'arena stage knocked-down',
     help: 'in the arena with the shovel, and a Halmgubbe lying in front of you: kick and hit him where he lies, and he slides off; one blow floors him again once he is up',
     showcase: true,

@@ -143,7 +143,7 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Leave the arena',
     lines: ARENA_LINES,
     leaveLines: ARENA_LEAVE_LINES,
-    modes: ['arena-challenge'], // its harder round, on the same grounds
+    modes: ['arena-challenge', 'arena-knocked-down'], // its harder round, and a Halmgubbe lying there, on the same grounds
     host: GatewayHost.GUNNAR,
     // his lines from the writer agent (docs/plans/npc-drafts/galne-gunnar.md), then the arena's one word on crouching
     saysIn: [
