@@ -47,6 +47,7 @@ import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
 import { poseThrown, releaseThrown } from './render/thrown-pose';
 import type { ToonStyle } from './render/toon-style';
+import { type Rock, rockLean, stepRock } from './sim/body-recoil';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
@@ -87,6 +88,8 @@ export interface GameLoopDeps {
   crouching(): boolean;
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
+  /** you rocked back on your heels by a heavy gun (sim/body-recoil.ts) */
+  rock: Rock;
   /** you thrown off the bike as a ragdoll (thrown-rider.ts): down as well, stepped here and drawn from its points */
   thrown: Pick<ThrownRider, 'down' | 'step' | 'shown' | 'cancel'>;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
@@ -551,6 +554,7 @@ export class GameLoop {
         jump = false;
       }
     }
+    stepRock(g.rock, dt);
     const swam = !!player.swimming;
     player.swimming = false; // in a car, on a ladder or inside; on foot, worked out below
     if (game.inCar && game.pcar) {
@@ -862,16 +866,17 @@ export class GameLoop {
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
-        lift = y + poseLift;
+        lift = y + poseLift,
+        lean = pose.lean + (fallen ? 0 : rockLean(g.rock, Math.max(0, g.rock.t - behindS))); // a heavy gun's recoil
       // the blob shadow stays flat on the ground, in the turned model's own frame: under your feet, which a crouch puts
       // ahead of the model (pose.ahead), or knocked flat, under your middle
       const down = (0.06 - lift) / size,
-        along = fallen ? LYING_SHADOW_M * Math.sin(pose.lean) : pose.ahead, // in the model's own units, as `down`
-        c = Math.cos(pose.lean),
-        s = Math.sin(pose.lean);
+        along = fallen ? LYING_SHADOW_M * Math.sin(lean) : pose.ahead, // in the model's own units, as `down`
+        c = Math.cos(lean),
+        s = Math.sin(lean);
       m.blob.position.y = down * c + along * s;
       m.blob.position.z = -down * s + along * c;
-      m.blob.rotation.x = -pose.lean;
+      m.blob.rotation.x = -lean;
       // where your feet are drawn, before the pose: wading, on the bed, or nearer the surface for a smaller body (#1226);
       // swimming, eased towards treading water at the surface, or floating on your back there as you're knocked flat
       const wadeY = wadingFeetY(g.groundAt(at.x, at.z) + y, this.wetNow ? level : -Infinity, size),
@@ -882,7 +887,7 @@ export class GameLoop {
       const ahead = pose.ahead * size;
       this.drawnAhead = ahead;
       m.position.set(at.x + Math.sin(at.h) * ahead, standY + poseLift, at.z - Math.cos(at.h) * ahead);
-      m.rotation.set(pose.lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
+      m.rotation.set(lean, -at.h + pose.twist, 0, 'YXZ'); // heading last, so the lean is forward whichever way you face
       this.drawnYaw = m.rotation.y;
       const feet = this.feet;
       feet.x = at.x;
