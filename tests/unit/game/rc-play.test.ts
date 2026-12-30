@@ -11,18 +11,18 @@ import {
 } from '#game/sim/mode-setup';
 import { TORGET_RINGS } from '#game/sim/ring-course';
 import { ToyKind } from '#game/sim/toy-kinds';
-import { DEFAULT_BUILDS, type ToyBuild, ToyMotion, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import { DEFAULT_BUILDS, type ToyBuild, ToyMotion, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 import type { OwnBuild } from '#game/toy-builds-store';
 import { toyStatRows } from '#game/toy-workshop';
 
-// the toys as rc play uses them, recording what it asks; one build of yours, a glider
-function setUp(started = true) {
+// the toys as rc play uses them, recording what it asks; one build of yours, a glider, and any `more`
+function setUp(started = true, more: readonly OwnBuild[] = []) {
   const did: string[] = [],
     applied: { kind: ToyKind; build: ToyBuild }[] = [],
     stood: number[][] = [],
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
-    own: OwnBuild[] = [{ id: 'own-1', name: 'Mitt bygge 1', build: VARIANT_BUILDS.GLIDER.build }];
+    own: OwnBuild[] = [{ id: 'own-1', name: 'Mitt bygge 1', build: VARIANT_BUILDS.GLIDER.build }, ...more];
   const carBase = specFor('rc');
   let baseReads = 0;
   const rc = {
@@ -193,6 +193,17 @@ describe('the RC toys: rc play', () => {
     expect(t.run('rc back')).toMatchObject({ ok: true });
     expect(t.did.at(-1)).toBe('give back');
     expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('tags the card with what the toy does and what its build carries: its guns, one or more, and missiles', () => {
+    const { [ToySlot.RIGHT_MOUNT]: _right, ...oneGun } = DEFAULT_BUILDS.RC_PLANE,
+      setup = setUp(true, [{ id: 'own-2', name: 'Mitt bygge 2', build: oneGun }]).play.setup(),
+      traits = (toy: ToyKind, build: string) => setup.preview!({ toy, build, activity: RcActivity.FREE }).card!.traits;
+    expect(traits(ToyKind.CAR, 'standard')).toEqual(['Drives']); // no guns, no missiles
+    expect(traits(ToyKind.PLANE, 'standard')).toEqual(['Flies', '2 guns']);
+    expect(traits(ToyKind.PLANE, 'own-2')).toEqual(['Flies', '1 gun']);
+    expect(traits(ToyKind.HELI, 'standard')).toEqual(['Hovers', '2 guns', 'Missiles']);
+    expect(traits(ToyKind.HELI, 'bare-heli')).toEqual(['Hovers']);
   });
 
   it("puts the car's rows on the parked car's own spec, as the build mode does", () => {
