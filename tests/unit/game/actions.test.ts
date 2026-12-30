@@ -660,6 +660,15 @@ describe('enter and exit as commands', () => {
       notes: [wardrobe],
     });
     expect(actions({ inside: safe }).a.interactions.top?.notes).toBeUndefined();
+    // its lab notice on the menu plate: E closes it, rather than walking you out under it
+    expect(actions({ inside: safe, second: wardrobe, menuOpen: true }).a.interactions.top).toMatchObject({
+      quiet: true,
+      run: 'close-menu',
+    });
+    // another screen (the builder it opened): no B behind it
+    expect(
+      actions({ inside: safe, second: wardrobe, menuOpen: true, plateOpen: false }).a.interactions.top,
+    ).toMatchObject({ label: 'Go outside', notes: undefined });
   });
 
   it('pick-up refuses with nothing in reach, from up on a roof, inside a safehouse and in a car (#339)', () => {

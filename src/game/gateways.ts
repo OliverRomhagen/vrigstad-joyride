@@ -224,7 +224,8 @@ export class Gateways {
       lab = s?.gateway.lab;
     if (!s || !this.g.game.started) return;
     const { player } = this.g;
-    // where it was asked for, or after a reload, where you start: the way in runs wherever that is
+    // where it was asked for, or after a reload, where you start: the way in runs wherever that is. Only a reload's has no spot yet
+    const reloaded = !this.pendingAt;
     this.pendingAt ??= { x: player.x, z: player.z };
     const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
     if (!left && lab && !this.g.labLoaded(lab)) return;
@@ -232,10 +233,13 @@ export class Gateways {
     this.g.forgetPending();
     if (left) return; // walked off while the lab's code was on its way: not sent back to the gateway
     this.markSeen(lab);
-    // the reload started you on the house's door ring, outside: back in first, as you were when you asked
+    // the reload started you on the house's door ring, outside: back in first, as you were when you asked. Not on a
+    // wait without a reload, where Go outside was yours to choose
     if (s.indoors && !this.g.inside()) {
+      if (!reloaded) return;
       const stopped = this.run(GO_INSIDE_LINE);
       if (stopped) return this.g.toast(stopped, 2.5);
+      if (!this.g.inside()) return; // a police car sees the door: the house said why, and the picker stays shut
     }
     this.enter(s);
   }

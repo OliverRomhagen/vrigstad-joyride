@@ -107,7 +107,10 @@ export class ActionPrompt {
       } else if (boxMode && this.g.bassBoxSeat?.on) {
         this.g.bassBoxSeat.switchMode();
         boxMode.blur();
-      } else if (second && this.pressSecond()) second.blur();
+      } else if (second) {
+        second.blur(); // first: what it opens (the builder) keeps the focus to give back, and Enter on the chip would open it again
+        this.pressSecond();
+      }
     });
   }
 

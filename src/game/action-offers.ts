@@ -173,8 +173,10 @@ export function actionOffers(
     {
       rank: INTERACTION_RANK.INSIDE,
       offer: () => {
-        if (!places.inside) return null;
-        const second = g.gateway?.second;
+        // the menu plate (the wardrobe's lab notice) takes E to close it, as everywhere else
+        if (!places.inside || g.plateOpen()) return null;
+        // and B waits behind any screen, the builder the wardrobe opened among them
+        const second = g.menuOpen() ? null : g.gateway?.second;
         return { label: 'Go outside', run: 'go-outside', notes: second ? [second] : undefined };
       },
     },

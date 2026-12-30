@@ -51,7 +51,8 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
       return 'ok';
     },
   });
-  const where = { inside: false, seen: false }; // seen: a police car sees the door, and `hide` refuses
+  // seen: a police car sees the door, so `hide` keeps you outside, though it isn't refused (as action-offers.ts's)
+  const where = { inside: false, seen: false };
   commands.register('look', {
     help: 'a stand-in',
     run: a => {
@@ -62,8 +63,8 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
   commands.register('hide', {
     help: 'a stand-in: in through the door you stand at',
     run: () => {
-      if (where.seen) return refuse('seen', 'The police can see you.');
       ran.push('hide');
+      if (where.seen) return 'You stay outside.';
       where.inside = true;
       return 'ok';
     },
@@ -446,8 +447,8 @@ describe('a gateway whose host is away (Galne Gunnar at night, #2677)', () => {
 
 describe('a wardrobe in a safehouse, a panel gateway indoors', () => {
   /** inside the house whose door ring the wardrobe is at */
-  function inside(labs: string[] = []) {
-    const t = setUp({ sites: [rc, haga, wardrobe] }, labs);
+  function inside(labs: string[] = [], over: Partial<GatewaysDeps> = {}) {
+    const t = setUp({ sites: [rc, haga, wardrobe], ...over }, labs);
     t.player.x = wardrobe.x;
     t.player.z = wardrobe.z;
     t.where.inside = true;
@@ -513,13 +514,25 @@ describe('a wardrobe in a safehouse, a panel gateway indoors', () => {
     expect(t.where.inside).toBe(true);
   });
 
-  it('after the reload, opens nothing when the house won’t let you in, and says why', () => {
+  it('after the reload, opens nothing when the house won’t let you in', () => {
     const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe' }, ['characters']);
     t.where.seen = true;
     t.player.x = wardrobe.x;
     t.player.z = wardrobe.z;
     t.gateways.update();
-    expect(t.ran).toEqual([]);
-    expect(t.deps.toast).toHaveBeenCalledWith('The police can see you.', 2.5);
+    expect(t.ran).toEqual(['hide']);
+    expect(t.where.inside).toBe(false);
+  });
+
+  it('pulls nobody back in who went outside while the lab’s code was on its way, without a reload', () => {
+    let loaded = false;
+    const { gateways, ran, store, where } = inside(['characters'], { labLoaded: () => loaded });
+    store.set(SEEN_KEY, '["characters"]');
+    gateways.press();
+    where.inside = false; // Go outside, on the same door ring
+    loaded = true;
+    gateways.update();
+    expect(ran).toEqual([]);
+    expect(where.inside).toBe(false);
   });
 });

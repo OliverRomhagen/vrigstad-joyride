@@ -34,6 +34,8 @@ const REREAD_MS = 100;
 const LOOK_REFUSAL = {
   /** the tab asked for isn't there: Characters, with the characters lab off */
   NO_TAB: 'no-tab',
+  /** something else holds you (a car, the cat wand): its reason says what */
+  BUSY: 'busy',
 } as const;
 const PART_LABELS: Readonly<Record<AppearancePart, string>> = {
   [AppearancePart.BUILD]: 'Build',
@@ -123,7 +125,8 @@ export class LookBuilderHud {
         run: ({ tab }) => {
           if (tab && !g.builder.tabs.includes(tab))
             return refuse(LOOK_REFUSAL.NO_TAB, 'Who you play is picked with the characters lab on: lab on characters.');
-          return this.tryOpen(tab) ?? 'Opened the character builder.';
+          const why = this.tryOpen(tab);
+          return why ? refuse(LOOK_REFUSAL.BUSY, why) : 'Opened the character builder.'; // a refusal, so a gateway's E says it
         },
       }),
     );
