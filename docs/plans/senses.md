@@ -64,7 +64,8 @@ visibleShare(eye, spec, target, light, clearLine): number
   left out through `castSegment`'s `hittable` filter, instead of today's "a car hit within 3 m of you is yours", and a
   knock-down by car is looked at as the car.
 - **Before the physics world loads**, a clear line counts as clear today, so everyone would witness a deed in the first
-  seconds after Start. For witnesses, nobody sees until it has loaded.
+  seconds after Start. For witnesses, nobody is asked until it has loaded (or if it fails to): a stolen car and a
+  knock-down cost what they did without witnesses, and a shot costs nothing.
 - There is no crouch. If sneaking (npc-behaviour.md, ticket 8) adds one, it is a third row in the table.
 - Draugr's hiding (#2450) adds `seenByAny` with a camera view on the same `ClearLine`; whichever merges second moves
   onto the other's shape.
@@ -223,8 +224,8 @@ As planned, but for these:
   another person, maybe the first in someone's view. One deed gives at most one star, from the first call to get
   through; the others' calls end with it.
 - **Who is asked**: the police in the chase first (one that plainly sees it calls at once), then the pedestrians who
-  could sense it, nearest first, at most 16 rays a deed. A pedestrian's ray passes through their own body, and nobody
-  sees anything before the physics world has loaded.
+  could sense it, nearest first, at most 16 rays a deed. A pedestrian's ray passes through their own body. Before the
+  physics world has loaded nobody is asked, and a deed costs what it did without witnesses.
 - **Attentiveness and noticing** (decided 2026-12-28): no dice roll on whether someone sees you, so sight stays
   readable and learnable, with no luck in being detected. Instead:
   - Each person has a fixed attentiveness, 0.7 to 1 (`ATTENTIVENESS_MIN_SHARE`), from their crowd id, so the same
@@ -263,7 +264,7 @@ As planned, but for these:
 - **Not yet** (each in #34's description, under "Left after the witnesses PR"): the heist's patrols as witnesses,
   traffic's drivers, a knock-down's victim as a witness; the phone to the ear while calling (only the ring shows it);
   the debug view's labels over each witness with their mode, timer and nerve (`senses why` on a person says the mode
-  and time left); and a toast for every deed nobody noticed, not the theft's alone.
+  and time left); and a "Nobody noticed." toast for a shot, which the theft and a knock-down already say.
 
 ## PRs
 

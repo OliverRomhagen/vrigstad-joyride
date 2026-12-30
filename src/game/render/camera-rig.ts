@@ -54,6 +54,14 @@ const HOP_HIGH_M = 1.2;
 // 1/s: how fast the camera comes down under a roof over you, a petrol station's (#798), and how far under it the camera stays (m)
 const CEILING_K = 12,
   CEILING_CLEAR_M = 0.5;
+// on foot, the camera tilts up its arc while a deck (a jetty) stands between it and you in the water (#2806): far enough
+// for the line to your shoulders, SHOULDERS_M over a grown-up's feet, to pass DECK_CLEAR_M over the deck's near edge; 1/s it
+// eases. Swimming (#92), your shoulders are at the surface
+const SHOULDERS_M = 1.3,
+  DECK_CLEAR_M = 0.1,
+  DECK_TILT_K = 5, // 90% in about 0.45 s, as RISE_K
+  DECK_TILT_MAX_RAD_S = 1.2; // and no faster than this: 7.4 m/s at the camera's 6.2 m, about as fast as a dive falls
+const TOWER_CHECK_SHARES = [0, 0.5, 1] as const; // untilted, halfway, fully tilted
 /** how far a toy's camera turns from the toy towards its guns' cross, by angle: halfway, both as far from the middle */
 const TOY_AIM_SHARE = 0.5;
 /** m: the near plane while the camera follows a toy you steer by remote, as close as first person's */
@@ -80,6 +88,12 @@ export interface CameraRigDeps {
   readonly toy?: ToyCamera | null; // the toy you steer by remote: the camera follows it, and T is where it is drawn
   roofTopAt?(x: number, z: number): number; // the highest roof over a spot (m), -Infinity where there is none: a toy's camera stays over it
   ceilingAt?(x: number, z: number): number; // the underside of a roof you can go under (m), Infinity where there is none: the camera stays under it with you
+  /** how steeply a line from a point on you out towards the camera must climb over the decks in its way (Decks.slopeOver) */
+  slopeOver?(px: number, py: number, pz: number, cx: number, cz: number, clear: number): number;
+  waterLevelAt?(x: number, z: number): number; // the water's surface (m), -Infinity off water: a swimmer's shoulders are there
+  readonly swimming?: boolean; // afloat in deep water (player.swimming, #92): your shoulders are at the surface
+  readonly bodySizeK?: number; // your body's size beside a grown-up's (lillebror's is smaller): where your shoulders are
+  towerTopAt?(x: number, z: number): number; // the diving tower's top over a spot (m), -Infinity off it: the tilt lifts no camera through its boards
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -114,6 +128,7 @@ export class CameraRig {
   private rise = 0; // m the camera is lifted for what you stand on, easing after `floor`
   private groundBefore = 0; // the ground under T last frame (m), for T.steady
   private lowered = 0; // m the camera is held down under a roof you are under, easing
+  private deckTilt = 0; // rad the camera is tilted up over a deck in the way, easing; 0 with none
   private showing = false; // the garage's camera was on last frame
   private followedToy = false; // the camera followed a toy you steer by remote last frame
   private nearBefore = 0; // the camera's near plane (m) before it followed a toy, given back after
@@ -286,12 +301,62 @@ export class CameraRig {
       camera.fov = this.fov;
       camera.updateProjectionMatrix();
     }
-    const cp = Math.cos(view.camPitch),
+    // over a deck between you and the camera: the least pitch at which the camera, `up` over you and `dist` out, sees
+    // the line to your shoulders clear its edge, d(sin p - s cos p) >= k, solved as p >= atan s + asin(k / d√(1+s²))
+    let tiltTo = 0;
+    if (this.g.slopeOver && game.started && !game.inCar && !toy && !this.g.posing) {
+      const surface = this.g.waterLevelAt?.(T.x, T.z) ?? -Infinity,
+        shoulders = this.g.swimming && surface > -Infinity ? surface : ty + SHOULDERS_M * (this.g.bodySizeK ?? 1),
+        // asked from where the camera stands untilted, its furthest reach: from the tilted spot the answer fed back on
+        // itself, and with the near edge in between, the camera cut back and forth every frame
+        reach = dist * Math.cos(view.camPitch),
+        s = this.g.slopeOver(
+          T.x,
+          shoulders,
+          T.z,
+          T.x - Math.sin(view.camYaw) * reach,
+          T.z + Math.cos(view.camYaw) * reach,
+          DECK_CLEAR_M,
+        );
+      if (s > 0) {
+        const r = Math.hypot(1, s),
+          need = Math.atan(s) + Math.asin(clamp((shoulders - ty - up) / (dist * r), -1, 1));
+        tiltTo = clamp(need, view.camPitch, CAM_PITCH_MAX_RAD) - view.camPitch;
+        // with the tower over the camera, untilted, tilted or halfway, the tilt would rise through its boards: none
+        const towerAt = this.g.towerTopAt;
+        if (towerAt)
+          for (const k of TOWER_CHECK_SHARES) {
+            const pk = view.camPitch + tiltTo * k;
+            if (
+              towerAt(
+                T.x - Math.sin(view.camYaw) * dist * Math.cos(pk),
+                T.z + Math.cos(view.camYaw) * dist * Math.cos(pk),
+              ) > -Infinity
+            ) {
+              tiltTo = 0;
+              break;
+            }
+          }
+      }
+    }
+    // reduced motion: there at once, a cut rather than a swing
+    this.deckTilt = this.g.calmMotion.matches
+      ? tiltTo
+      : this.deckTilt +
+        clamp(
+          (tiltTo - this.deckTilt) * (1 - Math.exp(-DECK_TILT_K * dt)),
+          -DECK_TILT_MAX_RAD_S * dt,
+          DECK_TILT_MAX_RAD_S * dt,
+        );
+    if (this.deckTilt < 1e-4 && tiltTo === 0) this.deckTilt = 0;
+    // capped as they add up: a flick of the mouse while tilted would take the camera past straight up, over to your far side
+    const pitch = Math.min(view.camPitch + this.deckTilt, CAM_PITCH_MAX_RAD),
+      cp = Math.cos(pitch),
       cx = T.x - Math.sin(view.camYaw) * dist * cp,
       cz = T.z + Math.cos(view.camYaw) * dist * cp;
     // behind a plane over the village the camera can come down on a house: it stays over its roof as over the ground
     const under = Math.max(hAt(cx, cz), toy && this.g.roofTopAt ? this.g.roofTopAt(cx, cz) : -Infinity) + clear;
-    const wanted = ty + up + dist * Math.sin(view.camPitch),
+    const wanted = ty + up + dist * Math.sin(pitch),
       // over you, over the camera or halfway: a roof between the two would hide you
       ceilingAt = toy ? undefined : this.g.ceilingAt,
       overCamera = ceilingAt ? ceilingAt(cx, cz) : Infinity,

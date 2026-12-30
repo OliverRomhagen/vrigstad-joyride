@@ -15,6 +15,11 @@ export type Handling = {
    * not given. For a type whose turns that road car's figure would make far wider than it looks, such as a toy.
    */
   latMaxMs2?: number;
+  /**
+   * The fastest the nose turns at any speed, in rad/s, whether the driver or the game drives it: no ceiling when not
+   * given. For a type whose short wheelbase would spin it round faster than anyone can steer, such as a toy.
+   */
+  maxYawRadS?: number;
 };
 
 // in one object so the tunables registry can change them while the game runs; each one's unit, range and meaning are
