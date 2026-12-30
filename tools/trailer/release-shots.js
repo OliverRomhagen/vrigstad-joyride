@@ -122,7 +122,11 @@ const NEW = [
     const ski = G.game.pcar; if (!ski || ski.type !== 'jetski') throw new Error('v06_jetski: not on the jetski');
     const pts = [[-469, -675], [-469, -720], [-465, -800], [-430, -870], [-390, -920], [-420, -970], [-475, -960], [-490, -870], [-480, -760]];
     X.autopilot(pts, { look: 18 }); __step(75); X.hideToast();
-    X.setCam(X.rigSide(4.2, 1.5, 0.55));
+    // alongside, low over the water: from the jetski as drawn, since the ground under the lake is its bed
+    let sh = ski.h;
+    X.setCam(cam => { sh += Math.atan2(Math.sin(ski.h - sh), Math.cos(ski.h - sh)) * 0.12; const fx = Math.sin(sh), fz = -Math.cos(sh), wy = ski.mesh ? ski.mesh.position.y : G.hAt(ski.x, ski.z);
+      const x = ski.x - fz * 4.6 + fx * (1.5 + 4 * X.k), z = ski.z + fx * 4.6 + fz * (1.5 + 4 * X.k); X.lens(cam, 46);
+      cam.position.set(x, wy + 0.6, z); cam.lookAt(ski.x - fx * 5, wy + 0.5, ski.z - fz * 5); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('ski', i);
       ${tag('New', 'Hire a jetski at the camping', 10, 125)} };`) },
 
@@ -283,9 +287,9 @@ const NEW = [
     __step(90); X.hideToast(); X.keepClear(p, 6);
     const cat = G.colony.owned || G.colony.cats.find(k => k.owned); if (!cat) throw new Error('m3_hug: no cat');
     G.colony.pet(cat); if (G.colony.petting) G.colony.petting.move = 'hug';
-    __step(40); X.hideToast();
-    X.setCam(cam => { const fx = Math.sin(p.h), fz = -Math.cos(p.h), x = p.x + fx * 2.4 - fz * 0.9, z = p.z + fz * 2.4 + fx * 0.9; X.lens(cam, 36);
-      cam.position.set(x, G.hAt(p.x, p.z) + 1.0, z); cam.lookAt(p.x, G.hAt(p.x, p.z) + 0.75, p.z); });
+    __step(22); X.hideToast();   // the cat on its way in: the shot opens as you take it up
+    X.setCam(cam => { const fx = Math.sin(p.h), fz = -Math.cos(p.h), x = p.x + fx * 3.3 - fz * 1.2, z = p.z + fz * 3.3 + fx * 1.2; X.lens(cam, 36);
+      cam.position.set(x, G.hAt(p.x, p.z) + 1.3, z); cam.lookAt(p.x, G.hAt(p.x, p.z) + 1.05, p.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); ${tag('New', 'Pet your cat. Hug it', 2, 43)} };`) },
 
   // Lillebror's RC car lapping Torget by itself (PR 2876), from down at its height
@@ -295,8 +299,9 @@ const NEW = [
     for (let t = 0; t < 150 && !find(); t++) { __step(2); await new Promise(r => setTimeout(r, 100)); }
     const rc = find(); if (!rc) throw new Error('m4_rc: no RC car on Torget');
     __step(120); X.hideToast();
-    X.setCam(cam => { const h = rc.h, x = rc.x + Math.sin(h) * 1.6 + Math.cos(h) * 0.7, z = rc.z - Math.cos(h) * 1.6 + Math.sin(h) * 0.7; X.lens(cam, 40);
-      cam.position.set(x, G.hAt(x, z) + 0.28, z); cam.lookAt(rc.x, G.hAt(rc.x, rc.z) + 0.12, rc.z); });
+    // ahead of it, low, from the car as drawn (hAt on Torget can read the square's own surface, not the cobbles it runs on)
+    X.setCam(cam => { const h = rc.h, y = rc.mesh ? rc.mesh.position.y : G.hAt(rc.x, rc.z), x = rc.x + Math.sin(h) * 2.2 + Math.cos(h) * 0.9, z = rc.z - Math.cos(h) * 2.2 + Math.sin(h) * 0.9; X.lens(cam, 40);
+      cam.position.set(x, y + 0.3, z); cam.lookAt(rc.x, y + 0.1, rc.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Lillebror laps Torget', X.io(i, 2, 28, 5)); }; } },
 
   // the minimap's layers (#2823), the ostkaka mark among them: the game's own screen, with its layers menu open
