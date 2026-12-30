@@ -20,6 +20,7 @@ import {
   CALL_DROP_M,
   CALL_SPREAD,
   canWitness,
+  DEED_MAX_S,
   DEED_SAME_S,
   DEED_SPECS,
   Deeds,
@@ -135,9 +136,21 @@ describe('the deeds buffer', () => {
     const deeds = new Deeds(),
       id = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
     expect(deeds.raise(DeedKind.KNOCK_DOWN, doerAt(0, 0)).deed.id).not.toBe(id);
-    expect(deeds.raise(DeedKind.SHOT, doerAt(20, 0)).deed.id).not.toBe(id);
+    const theft = deeds.raise(DeedKind.CAR_TAKEN, doerAt(0, 0)).deed.id;
+    expect(deeds.raise(DeedKind.CAR_TAKEN, doerAt(20, 0)).deed.id).not.toBe(theft);
     deeds.step(DEED_SAME_S + 0.1);
     expect(deeds.raise(DeedKind.SHOT, doerAt(0, 0)).fresh).toBe(true);
+  });
+
+  it('a burst you keep firing is one shot deed wherever you drive it, up to DEED_MAX_S; then a new one', () => {
+    const deeds = new Deeds(),
+      id = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
+    for (let t = 1; t <= DEED_MAX_S; t++) {
+      deeds.step(1); // a shot a second, from a car 30 m on each time
+      expect(deeds.raise(DeedKind.SHOT, doerAt(t * 30, 0)).deed.id).toBe(id);
+    }
+    deeds.step(1);
+    expect(deeds.raise(DeedKind.SHOT, doerAt(270, 0)).fresh).toBe(true);
   });
 
   it('knock-downs are one crash for its crashS wherever they are, a car through a group; then a new one', () => {
@@ -155,18 +168,18 @@ describe('the deeds buffer', () => {
   it('keeps a deed someone still needs, and forgets the oldest nobody does', () => {
     let neededId = 0;
     const deeds = new Deeds(out => out.add(neededId)),
-      first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id,
-      second = deeds.raise(DeedKind.SHOT, doerAt(100, 0)).deed.id;
+      first = deeds.raise(DeedKind.CAR_TAKEN, doerAt(0, 0)).deed.id,
+      second = deeds.raise(DeedKind.CAR_TAKEN, doerAt(100, 0)).deed.id;
     neededId = first; // a witness is on the phone about the first
-    for (let i = 2; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.SHOT, doerAt(i * 100, 0));
+    for (let i = 2; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.CAR_TAKEN, doerAt(i * 100, 0));
     expect(deeds.byId(first)).not.toBeNull();
     expect(deeds.byId(second)).toBeNull();
   });
 
   it('forgets the oldest once full', () => {
     const deeds = new Deeds(),
-      first = deeds.raise(DeedKind.SHOT, doerAt(0, 0)).deed.id;
-    for (let i = 1; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.SHOT, doerAt(i * 100, 0));
+      first = deeds.raise(DeedKind.CAR_TAKEN, doerAt(0, 0)).deed.id;
+    for (let i = 1; i <= DEEDS_MAX; i++) deeds.raise(DeedKind.CAR_TAKEN, doerAt(i * 100, 0));
     expect(deeds.byId(first)).toBeNull();
     expect(deeds.byId(first + DEEDS_MAX)).not.toBeNull();
   });

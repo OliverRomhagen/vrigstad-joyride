@@ -490,6 +490,8 @@ export interface PickadollDeps {
   noises?: Pick<Noises, 'raise'>; // what NPCs hear (sim/senses.ts): your shots
   /** you fired a gun's shot, a crime for whoever sees it, and for whoever hears it when `heard` (heardAsShot): the witnesses' deed (#34) */
   shotFired?(heard: boolean): void;
+  /** your gun's shot, or its blast, hit `n`, before it knocks them over: they report it (WitnessLab.victim, #34) */
+  shotPerson?(n: Npc): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -2814,6 +2816,8 @@ export class Pickadoll {
         person.scale,
       );
     let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
+    const isYourGun = s.isMine && !s.fromToy && firesShot(weapon); // a crime to whoever it hits: not a toy's, nor a throw
+    if (person && isYourGun) this.g.shotPerson?.(person);
     if (person)
       this.hitPerson(
         person,
@@ -2886,6 +2890,7 @@ export class Pickadoll {
     const { push } = this;
     for (const n of crowd.npcs) {
       if (n === person || n.down || !blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
+      if (isYourGun) this.g.shotPerson?.(n);
       this.hitPerson(
         n,
         s.isMine,

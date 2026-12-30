@@ -9,7 +9,7 @@ Vrigstad is small enough to walk, but nobody does. Every car in the village is y
 
 ## Getting a car
 
-You start on [Torget](../places/torget.md) with a Volvo 240 parked beside you and a motocross a few steps away. Walk up to any car parked along a street or in a driveway and press E to get in. Mostly nobody notices. Sometimes somebody does, and you get a star. Pulling a driver out of a car in traffic, once it has slowed down, always gets you one, and the police's own cars stay locked. Press E again to get out once the car has all but stopped. [Plåt-Pelle](../characters/plat-pelle.md) sells cars too, if you'd rather pay.
+You start on [Torget](../places/torget.md) with a Volvo 240 parked beside you and a motocross a few steps away. Walk up to any car parked along a street or in a driveway and press E to get in. If nobody sees you, nobody minds. If somebody does, they call the police (see [the police](police.md)). Pulling a driver out of a car in traffic, once it has slowed down, always gets you one, and the police's own cars stay locked. Press E again to get out once the car has all but stopped. [Plåt-Pelle](../characters/plat-pelle.md) sells cars too, if you'd rather pay.
 
 ## The keys
 

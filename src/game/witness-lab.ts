@@ -39,6 +39,7 @@ import {
   Deeds,
   NoticeLook,
   noticeLook,
+  REJUDGE_M,
   REJUDGE_S,
   Sensing,
   senseDeed,
@@ -47,6 +48,7 @@ import {
   startCalling,
   startNoticing,
   startSaw,
+  startVictim,
   stepWitness,
   WITNESS_LOOK_S,
   WitnessStep,
@@ -148,12 +150,15 @@ export class WitnessLab {
       const w = n.witness;
       if (!w) continue;
       if (w.nextDeedId !== 0) out.add(w.nextDeedId);
+      if (w.victimDeedId !== 0) out.add(w.victimDeedId);
       if (witnessing(w) && w.mode !== WitnessMode.SCARED) out.add(w.deedId);
     }
   };
   readonly deeds = new Deeds(this.needed);
   private readonly rnd = makeRnd(WITNESS_SEED);
   private shoutS = 0;
+  /** someone was shot by you since the last step: the knock-down that shot gave isn't "nobody noticed" */
+  private victimHit = false;
   /** who is near enough to sense the deed being asked, nearest first: reused */
   private readonly near: Npc[] = [];
   private readonly nearD2 = new Map<Npc, number>();
@@ -201,11 +206,14 @@ export class WitnessLab {
     else if (
       kind !== DeedKind.KNOCK_DOWN &&
       this.deeds.timeS - deed.judgedAtS < REJUDGE_S &&
-      (deed.judgedHeard || !heard)
+      (deed.judgedHeard || !heard) &&
+      (deed.x - deed.judgedX) ** 2 + (deed.z - deed.judgedZ) ** 2 <= REJUDGE_M * REJUDGE_M
     )
       return deed.witnessed; // a knock-down is asked every time: each is another person, maybe in someone's view
     deed.judgedAtS = this.deeds.timeS;
     deed.judgedHeard = heard;
+    deed.judgedX = deed.x;
+    deed.judgedZ = deed.z;
     const light = g.lightAt(you.x, you.z),
       counts = this.counts;
     counts.lastSaw = counts.lastNoticing = counts.lastHeard = 0;
@@ -261,15 +269,62 @@ export class WitnessLab {
         if (!shouted) shouted = this.shout(kind);
       } else {
         counts.lastHeard++;
-        if (n.witness.mode === WitnessMode.ALARMED && n.witness.deedId === deed.id)
-          n.witness.s = ALARMED_S; // heard again, in a burst: they keep looking rather than walk on and stop again
-        else {
+        if (n.witness.mode === WitnessMode.ALARMED && n.witness.deedId === deed.id) {
+          n.witness.s = ALARMED_S; // heard again, in a burst: they keep looking rather than walk on and stop again,
+          n.witness.lookX = deed.x; // towards the latest shot, which a burst from a car has moved on
+          n.witness.lookZ = deed.z;
+        } else {
           startAlarmed(n.witness, deed);
           n.witness.lookS = WITNESS_LOOK_S * this.rnd(); // their first looks spread over a look's time, not all one step
         }
       }
     }
     return deed.witnessed;
+  }
+
+  /**
+   * Your shot hit `n`: they know who did it, whatever they faced, and call the police about the shot, quicker than one
+   * who saw it, unless you reach them first (startVictim). A shot of a burst is that burst's deed, so it is still one
+   * star. One knocked over by it calls once they are up. Needs no line of sight, so it counts before the physics world
+   * has loaded.
+   */
+  victim(n: Npc): void {
+    if (n.fighter || n.mad > 0) return; // an arena dummy stands to be shot at; one already mad at you is busy with you
+    const { deed, fresh } = this.deeds.raise(DeedKind.SHOT, this.g.you(_you));
+    if (fresh) this.counts.deeds++;
+    deed.witnessed = true;
+    this.victimHit = true;
+    if (deed.called) return;
+    n.witness ??= newWitness(attentiveness(n.id));
+    const w = n.witness;
+    if (w.victimDeedId === deed.id) return; // hit again in the same burst: their call isn't started over
+    w.victimDeedId = deed.id;
+    if (!n.down) this.victimUp(w);
+  }
+
+  /** `w`, shot in `w.victimDeedId` and standing, sees to it: they freeze and then call, or keep at the call they make. */
+  private victimUp(w: Witness): void {
+    const id = w.victimDeedId,
+      deed = this.deeds.byId(id);
+    if (!deed || deed.called) {
+      w.victimDeedId = 0;
+      return;
+    }
+    if ((w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) && w.deedId === id) return; // on it already
+    if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) {
+      // busy with another deed: this one is their next call
+      if (w.nextDeedId === 0) w.nextDeedId = id;
+      w.victimDeedId = 0;
+      return;
+    }
+    const you = this.g.you(_you);
+    startVictim(w, deed, you.x, you.z); // a scared one too: being shot, they call
+    this.shout(DeedKind.SHOT);
+  }
+
+  /** Whether your shot hit someone since the last step: for the toast after a knock-down, which they will report. */
+  get victimJustHit(): boolean {
+    return this.victimHit;
   }
 
   /** Whether a police car in the chase plainly sees you do it. */
@@ -322,14 +377,17 @@ export class WitnessLab {
       counts = this.counts;
     this.deeds.step(dt);
     this.shoutS = Math.max(0, this.shoutS - dt);
+    this.victimHit = false;
     counts.witnessing = counts.calling = 0;
     this.raysLeft = RAYS_PER_DEED; // the looks of those alarmed, in a step: past it, a look sees nothing, and the next is 0.25 s on
     let you: SightTarget | null = null;
     for (const n of g.crowd.npcs) {
       const w = n.witness;
+      if (w && w.victimDeedId !== 0 && !n.down) this.victimUp(w); // up again after the shot knocked them over
       if (!witnessing(w)) continue;
       you ??= g.you(_you);
-      const deed = this.deeds.byId(w.deedId);
+      const deedId = w.deedId,
+        deed = this.deeds.byId(deedId);
       if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING || w.mode === WitnessMode.NOTICING) {
         w.lookX = you.x; // they keep their eyes on you
         w.lookZ = you.z;
@@ -360,6 +418,8 @@ export class WitnessLab {
         counts.called++;
         g.star(CALLED[deed.kind], deed);
       }
+      // a victim's call ended (got through, or you reached them): their part in it is done
+      if ((r === WitnessStep.CALLED || r === WitnessStep.DROPPED) && deedId === w.victimDeedId) w.victimDeedId = 0;
       // a call ended (got through, or someone else's did): one who saw a second deed meanwhile calls about it now
       if ((r === WitnessStep.CALLED || r === WitnessStep.DROPPED) && w.nextDeedId !== 0 && this.callNext(w))
         g.calling(n);
@@ -404,7 +464,11 @@ export class WitnessLab {
 
   /** You were put back somewhere safe (Gripen!, R, knocked out): every witness drops what they were doing about you. */
   forget(): void {
-    for (const n of this.g.crowd.npcs) if (n.witness) dropWitness(n.witness);
+    for (const n of this.g.crowd.npcs)
+      if (n.witness) {
+        dropWitness(n.witness);
+        n.witness.victimDeedId = 0;
+      }
   }
 
   /** What the test hook and the debug view read. */

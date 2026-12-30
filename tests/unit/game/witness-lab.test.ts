@@ -4,7 +4,7 @@ import type { Npc } from '#game/pedestrians';
 import type { PoliceCar } from '#game/police';
 import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
 import { ATTENTIVENESS_MIN_SHARE, DeedKind, newWitness, WitnessMode, witnessing } from '#game/sim/witness-modes';
-import { DEED_SPECS, SAW_S } from '#game/sim/witnesses';
+import { DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
 const DT = 1 / 60;
@@ -71,7 +71,7 @@ describe('the witnesses lab', () => {
     const w = world([person(0, -20, Math.PI)]);
     w.lab.deed(DeedKind.CAR_TAKEN);
     w.run(SAW_S + 0.5);
-    w.you.z = 200; // far off, out of their sight; each shot a new deed, 10 m from the last
+    w.you.z = 200; // far off, out of their sight; one burst, 10 m on each shot
     for (let i = 0; i < 8; i++) {
       w.you.x = i * 10;
       expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false);
@@ -344,6 +344,64 @@ describe('the witnesses lab', () => {
     const commands = new Commands();
     w.lab.registerCommands(commands);
     expect(commands.execute('deed shot').text).toBe('Saw it: 1. Heard it: 1.');
+  });
+});
+
+describe('the one your shot hits', () => {
+  it('reports it though they faced away, quicker than a witness, and five hits of a burst are one star', () => {
+    const n = person(0, -20, 0), // looking north, away from you
+      w = world([n], [], () => false); // and nobody sees anything
+    for (let i = 0; i < 5; i++) {
+      w.lab.victim(n);
+      w.run(0.1);
+    }
+    expect(w.shouts).toHaveLength(1);
+    expect(w.lab.state.deeds).toBe(1);
+    w.run(SAW_S + VICTIM_CALL_S * 1.3 - 0.5);
+    expect(w.stars).toEqual([{ msg: expect.stringContaining('shoot'), x: 0, z: 0 }]);
+  });
+
+  it('never loses their nerve, where half of those who see a shot run', () => {
+    const people = Array.from({ length: 8 }, (_, i) => person(i * 3, -20, 0)),
+      w = world(people, [], () => false);
+    for (const n of people) w.lab.victim(n);
+    w.run(SAW_S + 0.1);
+    expect(people.every(n => n.witness?.mode === WitnessMode.CALLING)).toBe(true);
+  });
+
+  it('knocked over by it, they call once they are up', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false);
+    w.lab.victim(n);
+    n.down = true; // the shot's push threw them: the crowd drops what they were doing while they lie there
+    n.witness!.mode = WitnessMode.NONE;
+    w.run(3);
+    expect(w.stars).toHaveLength(0);
+    n.down = false;
+    w.run(SAW_S + VICTIM_CALL_S * 1.3 + 0.1);
+    expect(w.stars).toHaveLength(1);
+  });
+
+  it('stops calling when you reach them, and the shot goes unreported', () => {
+    const n = person(0, -20, 0),
+      w = world([n], [], () => false);
+    w.lab.victim(n);
+    w.run(SAW_S + 0.1);
+    w.you.z = -18;
+    w.run(DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(5);
+    expect(w.stars).toHaveLength(0);
+  });
+
+  it('a burst fired from a car past someone is asked again as it passes them, not only every half second', () => {
+    const n = person(30, -10, Math.PI), // beside the road ahead, facing it
+      w = world([n], [], (_ax, _ay, _az, bx) => bx > 20); // a wall hides the road before x = 20
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(false); // silent shots, so only sight counts
+    w.run(0.1);
+    w.you.x = REJUDGE_M * 5; // 30 m on in a tenth of a second, still one burst
+    expect(w.lab.deed(DeedKind.SHOT, false)).toBe(true);
+    expect(w.lab.state.deeds).toBe(1);
   });
 });
 

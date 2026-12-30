@@ -30,16 +30,25 @@ export interface DeedSpec {
   scaredShare: number;
   /**
    * one of this kind within this long (s) of the deed's first raising is that deed, wherever it is: a car through a
-   * group, as the ragdolls' one star a crash counts it (STAR_COOL_S). null: `DEED_SAME_M` and `DEED_SAME_S` decide
+   * group, as the ragdolls' one star a crash counts it (STAR_COOL_S). null: `sameM`, `DEED_SAME_S` and `DEED_MAX_S`
+   * decide
    */
   crashS: number | null;
+  /**
+   * one of this kind this near (m) to a live one is that deed going on, with `crashS` null: Infinity for a shot, so a
+   * burst you keep firing is one crime wherever you drive it
+   */
+  sameM: number;
 }
 
 export const DEED_SPECS: Readonly<Record<DeedKind, Readonly<DeedSpec>>> = {
-  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1, crashS: null },
-  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3, crashS: 3 },
-  [DeedKind.SHOT]: { heard: NoiseKind.SHOT, callS: 3, scaredShare: 0.5, crashS: null },
+  [DeedKind.CAR_TAKEN]: { heard: null, callS: 6, scaredShare: 0.1, crashS: null, sameM: 6 },
+  [DeedKind.KNOCK_DOWN]: { heard: NoiseKind.CRASH, callS: 3, scaredShare: 0.3, crashS: 3, sameM: 6 },
+  [DeedKind.SHOT]: { heard: NoiseKind.SHOT, callS: 3, scaredShare: 0.5, crashS: null, sameM: Number.POSITIVE_INFINITY },
 };
+
+/** the call of someone your shot hit takes this long, on average (s): quicker than one about a shot they only saw */
+export const VICTIM_CALL_S = 2;
 
 /** a call takes its deed's callS times 1 ± this, rolled per witness */
 export const CALL_SPREAD = 0.3;
@@ -91,15 +100,23 @@ export interface Deed {
   judgedAtS: number;
   /** it was heard as well as seen when last asked: a silent shot's asking, then a loud one's, asks again at once */
   judgedHeard: boolean;
+  /** where it was when last asked (m): a burst driven past people is asked again once it has moved `REJUDGE_M` */
+  judgedX: number;
+  judgedZ: number;
 }
 
-/** a deed going on (a burst of shots) asks again who senses it at most this often (s): each asking casts rays */
+/** a deed going on (a burst of shots) asks again who senses it at most this often (s): each asking casts rays … */
 export const REJUDGE_S = 0.5;
+/** … or once it has moved this far since (m), so the people a burst from a car passes between askings are asked too */
+export const REJUDGE_M = 6;
 
-/** a deed of the same kind this near (m) … */
-const DEED_SAME_M = 6;
-/** … and this recent (s) is that deed going on, a minigun's burst or a car through a group: one crime, one star */
+/**
+ * a deed of the same kind within its `sameM` and this recent (s) is that deed going on, a minigun's burst or a car
+ * through a group: one crime, one star. A gun slower than a shot in this long makes a deed of each shot
+ */
 export const DEED_SAME_S = 2;
+/** a deed goes on at most this long from its first raising (s): past it, a burst held across the village is a new crime */
+export const DEED_MAX_S = 8;
 
 const newDeed = (): Deed => ({
   id: 0,
@@ -114,6 +131,8 @@ const newDeed = (): Deed => ({
   witnessed: false,
   judgedAtS: Number.NEGATIVE_INFINITY,
   judgedHeard: false,
+  judgedX: 0,
+  judgedZ: 0,
 });
 
 /**
@@ -140,21 +159,21 @@ export class Deeds {
   }
 
   /**
-   * Raise a deed of `kind` at `at`. The same kind within `DEED_SAME_M` and `DEED_SAME_S` of a live one (or within its
-   * kind's `crashS` of its first raising) is that one going on: it moves here, under its old id, and `fresh` in the
-   * result is false.
+   * Raise a deed of `kind` at `at`. The same kind within its `sameM` and `DEED_SAME_S` of a live one, up to `DEED_MAX_S`
+   * from its first raising (or within its kind's `crashS` of that), is that one going on: it moves here, under its old
+   * id, and `fresh` in the result is false.
    */
   raise(kind: DeedKind, at: Readonly<SightTarget>): { deed: Deed; fresh: boolean } {
-    const crashS = DEED_SPECS[kind].crashS;
+    const { crashS, sameM } = DEED_SPECS[kind];
     for (const d of this.slots) {
       if (d.id === 0 || d.kind !== kind) continue;
       if (crashS !== null) {
         if (this.nowS - d.firstAtS > crashS) continue;
       } else {
-        if (this.nowS - d.atS > DEED_SAME_S) continue;
+        if (this.nowS - d.atS > DEED_SAME_S || this.nowS - d.firstAtS > DEED_MAX_S) continue;
         const dx = d.x - at.x,
           dz = d.z - at.z;
-        if (dx * dx + dz * dz > DEED_SAME_M * DEED_SAME_M) continue;
+        if (dx * dx + dz * dz > sameM * sameM) continue;
       }
       copySpot(d, at);
       d.atS = this.nowS;
@@ -267,6 +286,7 @@ export function senseReachM(spec: Readonly<SenseSpec>, kind: DeedKind, heard = t
 
 /** `w` saw deed `deed`, or its doer at (x, z) while alarmed: they freeze facing you, and their nerve decides what's next. */
 export function startSaw(w: Witness, deed: Readonly<Deed>, x: number, z: number): void {
+  w.isVictim = false;
   w.mode = WitnessMode.SAW;
   w.s = SAW_S;
   w.deedId = deed.id;
@@ -322,12 +342,23 @@ export function noticeLook(w: Witness, isSeen: boolean, needS: number): NoticeLo
 
 /** `w` heard deed `deed`: they turn to it and look for the doer, for `ALARMED_S`. */
 export function startAlarmed(w: Witness, deed: Readonly<Deed>): void {
+  w.isVictim = false;
   w.mode = WitnessMode.ALARMED;
   w.s = ALARMED_S;
   w.deedId = deed.id;
   w.lookX = deed.x;
   w.lookZ = deed.z;
   w.lookS = 0;
+}
+
+/**
+ * Your shot hit `w`'s person in `deed`, you at (x, z): they saw it, whatever they faced, and freeze and shout as any
+ * witness does, but their nerve holds and their call is quicker (`VICTIM_CALL_S`).
+ */
+export function startVictim(w: Witness, deed: Readonly<Deed>, x: number, z: number): void {
+  startSaw(w, deed, x, z);
+  w.isVictim = true;
+  w.nextDeedId = 0; // what they saw before, they forget for this
 }
 
 /**
@@ -338,7 +369,7 @@ export function startCalling(w: Witness, deed: Readonly<Deed>, roll: () => numbe
   w.mode = WitnessMode.CALLING;
   w.deedId = deed.id;
   w.doerWasFar = false;
-  w.callS = DEED_SPECS[deed.kind].callS * (1 + CALL_SPREAD * (2 * roll() - 1));
+  w.callS = (w.isVictim ? VICTIM_CALL_S : DEED_SPECS[deed.kind].callS) * (1 + CALL_SPREAD * (2 * roll() - 1));
   w.s = w.callS;
 }
 
@@ -405,9 +436,10 @@ export function stepWitness(
       if (w.s > 0) return WitnessStep.NONE;
       if (!deed) {
         w.mode = WitnessMode.NONE;
+        w.deedId = 0;
         return WitnessStep.DROPPED;
       }
-      if (roll() < DEED_SPECS[deed.kind].scaredShare) {
+      if (!w.isVictim && roll() < DEED_SPECS[deed.kind].scaredShare) {
         w.mode = WitnessMode.SCARED;
         w.s = SCARED_S;
         w.nextDeedId = 0; // running, they call about nothing
@@ -420,12 +452,14 @@ export function stepWitness(
       // a deed already called in, or forgotten, ends the call: their star is given, or nobody can be told where
       if (!deed || deed.called) {
         w.mode = WitnessMode.NONE;
+        w.deedId = 0;
         return WitnessStep.DROPPED;
       }
       // you walking up to them ends it; standing beside them as they dial doesn't
       if (doerDistM > CALL_DROP_M) w.doerWasFar = true;
       else if (w.doerWasFar) {
         w.mode = WitnessMode.NONE;
+        w.deedId = 0;
         w.nextDeedId = 0; // stopped: the second deed they saw goes uncalled too
         return WitnessStep.DROPPED;
       }
