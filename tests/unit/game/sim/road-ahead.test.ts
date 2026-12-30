@@ -64,6 +64,23 @@ describe('roadAhead', () => {
     expect(walk(CROSS, 100.02, 0, 1, 0, 25, 25)[0].junctionM).toBeCloseTo(25.02);
   });
 
+  it('counts a junction past the last spot', () => {
+    // the vertex at x = 80 is only a bend in the data; the side street leaves at x = 90
+    const side = graph(
+      street([
+        [0, 0],
+        [80, 0],
+        [90, 0],
+        [200, 0],
+      ]),
+      street([
+        [90, 0],
+        [90, 50],
+      ]),
+    );
+    expect(walk(side, 0, 0, 1, 0, 75, 25).map(p => p.junctionM)).toEqual([65, 40, 15]);
+  });
+
   it('walks the other way when you drive the other way', () => {
     const s = walk(CROSS, 150, 1, -1, 0, 300, 25);
     expect(s[0]).toMatchObject({ x: 125, z: 0 });
@@ -88,6 +105,8 @@ describe('roadAhead', () => {
 
   it('finds nothing when you cross the road rather than drive along it', () => {
     expect(walk(CROSS, 50, 20, 0, 1)).toHaveLength(0);
+    // nor at about 87° to it, a little your way along it
+    expect(walk(CROSS, 50, 2, 0.05, 1)).toHaveLength(0);
   });
 
   it('stops where the road comes back round to where it passed, not round and round', () => {
