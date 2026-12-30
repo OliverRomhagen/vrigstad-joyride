@@ -407,6 +407,7 @@ export class Sniper {
   // the alarm: Målgubben runs for cover after a moment's stare; still driving, he stops and runs near the inn, else turns
   // and drives off (stepArrival)
   private raiseAlarm() {
+    if (this.stateNow !== MissionState.CALM) return; // a second watcher in the same step: he is already turned round
     this.stateNow = MissionState.ALARM;
     this.wasAlarmed = true;
     this.frozenS = ALARM_FREEZE_S;

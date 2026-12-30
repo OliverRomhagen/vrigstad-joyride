@@ -318,6 +318,22 @@ describe('Sniper', () => {
     expect(sniper.report?.state).toBe(MissionState.FAILED);
   });
 
+  it('takes one alarm when two watchers see the painted in the same step: out on the road, he stays in and drives off', () => {
+    const { sniper, byRole, cars, people, run } = setup({ seen: true, hasArrived: false }),
+      car = cars[0]!,
+      [sx, sz] = VARDSHUSET.arrival[0]!;
+    run(5);
+    damageFighter(byRole(PartyRole.GUARD)[1]!, 75);
+    damageFighter(byRole(PartyRole.GUEST)[1]!, 75);
+    let steps = 0;
+    while (sniper.report?.state === MissionState.CALM && steps++ < 60 * 10) sniper.step(1 / 60);
+    expect(sniper.report?.state).toBe(MissionState.ALARM);
+    const outM = Math.hypot(car.x - sx, car.z - sz);
+    run(3);
+    expect(people).toHaveLength(VARDSHUSET.party.length - 1); // still in his car
+    expect(Math.hypot(car.x - sx, car.z - sz)).toBeLessThan(outM); // back the way he came
+  });
+
   it('turns him round when your shot meets his car out on the road: he drives off the way he came, and got away', () => {
     const { sniper, cars, people, run, screens } = setup({ hasArrived: false }),
       car = cars[0]!,
