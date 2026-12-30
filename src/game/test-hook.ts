@@ -75,9 +75,9 @@ export interface TestHookDeps {
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
-  // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
   // prickskytt (src/game/sniper.ts): how the exercise stands (calm, alarm, won, failed), the verdict once won, how many are painted and how many funktionärer are suspicious; null while it is off
   readonly sniper: SniperReport | null;
+  // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
   readonly arena: {
     readonly on: boolean;
     readonly traffic: number;

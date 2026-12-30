@@ -2,6 +2,7 @@
 // a funktionär's sweep, a round of stops, the verdict, and the exercise at the inn laid where it can be played.
 import { describe, expect, it } from 'vitest';
 import {
+  coverRunFrom,
   headingTo,
   MissionRating,
   newRound,
@@ -152,6 +153,21 @@ describe('VARDSHUSET', () => {
           expect(insideMass(u, v), `${p.role} stop ${i}, ${k}/20 at u ${u.toFixed(1)} v ${v.toFixed(1)}`).toBe(false);
         }
       });
+  });
+
+  it('runs Målgubben to cover round the inn, not through it, from wherever on his round the alarm finds him', () => {
+    const target = VARDSHUSET.party.find(p => p.role === PartyRole.TARGET)!,
+      { coverRun } = VARDSHUSET;
+    for (const from of target.stops) {
+      const path = [from, ...coverRun.slice(coverRunFrom(coverRun, from.x, from.z))];
+      for (let i = 1; i < path.length; i++)
+        for (let k = 0; k <= 20; k++) {
+          const a = path[i - 1]!,
+            b = path[i]!,
+            { u, v } = innUV(a.x + ((b.x - a.x) * k) / 20, a.z + ((b.z - a.z) * k) / 20);
+          expect(insideMass(u, v), `from u ${innUV(from.x, from.z).u.toFixed(1)}: ${k}/20 of leg ${i}`).toBe(false);
+        }
+    }
   });
 
   it('faces you from the perch towards the inn', () => {

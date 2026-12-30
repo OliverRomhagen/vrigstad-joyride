@@ -89,8 +89,11 @@ export interface Mission {
   /** where you start on the scaffold, facing the party (world m, rad) */
   readonly perch: { readonly x: number; readonly z: number; readonly h: number };
   readonly party: readonly PartyGuest[];
-  /** cover: Målgubben reaching here, at a run, fails the exercise (world m) */
-  readonly cover: { readonly x: number; readonly z: number };
+  /**
+   * his way to cover at the alarm, over open ground, cover last: he runs from the stop on it nearest him on along it,
+   * and reaching its end fails the exercise (world m)
+   */
+  readonly coverRun: readonly Stop[];
 }
 
 /** a walk's pace (m/s): a guest's stroll, as the arena's Halmgubbe walks back to his spot */
@@ -133,13 +136,13 @@ export const SEE_YOU_DWELL_S = 0.8;
 export const SEE_DOWN_DWELL_S = 0.6;
 /** how long a watcher stays suspicious after what he heard, looking where it came from (s) */
 export const SUSPICIOUS_S = 6;
-/** seen time drains this many times faster than it builds, once out of sight (1/s per s) */
+/** seen time drains at this share of the rate it builds, once out of sight: a glimpse fades over twice as long as it took */
 const DRAIN_K = 0.5;
 /**
  * after a shot you count as standing up for this long (s), whatever your crouch: rising to aim over the rail, and the
  * rifle's barrel out past it. Crouched behind the scaffold's rail otherwise, nobody sees you
  */
-export const FIRING_SHOWS_S = 1.5;
+export const FIRING_SHOWS_S = 0.8;
 
 /** A watcher's mind: how long he has seen you and a painted gubbe, and what he heard, where from, and how long ago. */
 export interface Watch {
@@ -240,6 +243,15 @@ export function stepRound(
   return s.h ?? null;
 }
 
+/** Where on `coverRun` someone at (x, z) starts their run: the stop nearest them. */
+export function coverRunFrom(coverRun: readonly Stop[], x: number, z: number): number {
+  let best = 0;
+  for (let i = 1; i < coverRun.length; i++)
+    if (Math.hypot(coverRun[i]!.x - x, coverRun[i]!.z - z) < Math.hypot(coverRun[best]!.x - x, coverRun[best]!.z - z))
+      best = i;
+  return best;
+}
+
 /** The score card's verdict on a won exercise: whether the alarm went, and how many others were painted. */
 export function ratingOf(wasAlarmed: boolean, othersPainted: number): MissionRating {
   if (othersPainted > 0) return MissionRating.SLARVIG;
@@ -323,5 +335,5 @@ export const VARDSHUSET: Mission = {
     { role: PartyRole.GUEST, stops: [at(45, -62, 0, facing(45, -62, 38, -63))] },
     { role: PartyRole.GUEST, stops: [at(55.2, -56, 6), at(55.2, -33, 8)] },
   ],
-  cover: landmarkPoint(INN, 0, -62),
+  coverRun: [at(51.2, -60), at(30, -64), at(0, -62)],
 };

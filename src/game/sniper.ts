@@ -7,6 +7,7 @@
 // Plain data and rules, no three.js or DOM: the party's bodies are the crowd's fighters, which the crowd draws.
 import { wrap } from '#world/math';
 import type { Look } from './appearance-colours';
+import { CROUCH_KEY } from './car-keys';
 import { type Car, CarMode } from './cars';
 import { type Commands, refuse } from './commands';
 import type { Crowd, Npc } from './pedestrians';
@@ -25,6 +26,7 @@ import {
 } from './sim/senses';
 import {
   ARRIVE_M,
+  coverRunFrom,
   FIRING_SHOWS_S,
   GUARD_SENSES,
   GUEST_SENSES,
@@ -59,11 +61,19 @@ const TURN_K = 5;
 /** how far a painted gubbe's fall is heard, by a hearScale of 1 (m): a thud on the paving */
 const FALL_NOISE_M = 8;
 /**
- * a painted gubbe lies on the ground: he is looked at as a standing target sunk this far (m), so the sight's points
- * (a chest at 1.1, a head at 1.6, senses.ts) fall on his body lying there, at 0.3 and 0.8
+ * a painted gubbe lies on the ground: he is looked at as someone in a car sunk this far (m), so the sight's one point
+ * (a cabin's at 1.2, senses.ts) falls on his body lying there, at 0.4, and counts for all of him: a low table hiding a
+ * lower point can't hide him whole
  */
 const LYING_SINK_M = 0.8;
-/** the most painted gubbar a watcher looks at for in a step, nearest the party first: what is cast stays bounded */
+/**
+ * you on the scaffold are a figure against the sky: seen as if this lit at least (0 dark … 1 day), so after dark the
+ * funktionärer still see you there out to half their day sight, rather than only from under the tower
+ */
+const SKYLINE_LIGHT = 0.5;
+/** each watcher thinks once in this many steps, in turn (15 a second at 60): his senses cost rays, his mind dwell */
+const THINK_EVERY = 4;
+/** the most painted gubbar a watcher looks at for in a step, in the party's order: what is cast stays bounded */
 const DOWN_LOOKS_MAX = 4;
 /** a source id no noise has: a funktionär hears every noise, yours and the falls' (NoiseSource.NONE) alike */
 const IGNORE_NONE = -2;
@@ -81,7 +91,7 @@ const GUEST_LOOKS: readonly Look[] = [
 const GUARD_LOOK: Look = { shirt: '#e3c22a', pants: '#2f3440', hair: '#d8b45a' };
 const TARGET_LOOK: Look = { shirt: '#3c5a86', pants: '#3c5a86', hair: '#c0262c' };
 
-const START_LINE = 'Halmgubbens dag: måla Målgubben, han mä röda mössan. Huka dej bakom räcket (Z), så ser ingen dej.';
+const START_LINE = `Halmgubbens dag: måla Målgubben, han mä röda mössan. Huka dej bakom räcket (${CROUCH_KEY.LABEL}), så ser ingen dej.`;
 const ALARM_LINE = 'Larm! Målgubben springer mot farstun!';
 const LOST_LINE = 'Målgubben kom undan. Prickskytt again försöker igen.';
 const WON_LINES: Readonly<Record<MissionRating, string>> = {
@@ -171,10 +181,14 @@ export class Sniper {
   private wasAlarmed = false;
   private othersPainted = 0;
   private t = 0;
+  /** steps since the party was laid out, which sets whose turn it is to think */
+  private steps = 0;
   /** until you are hidden by the rail again after a shot (s) */
   private showsS = 0;
   /** until the funktionärer can see you at all (s): START_GRACE_S from the start */
   private graceS = 0;
+  /** where on the mission's coverRun Målgubben runs to, once the alarm is out; -1 before */
+  private coverRunI = -1;
   private trafficTaken = 0;
   private readonly eye = newEye();
   private readonly target = newSightTarget();
@@ -241,13 +255,23 @@ export class Sniper {
       if (g.game.titleCardT <= 0) g.toast(END_LINE, LINE_S);
       return;
     }
+    if (g.arenaOn) {
+      // the arena started over it (from the console or a link): it has the village to itself, and its loan took the
+      // rifles back already, so the exercise steps aside without handing the arena's guns back or traffic into it
+      this.end(false, true);
+      return;
+    }
     if (g.wanted.stars > 0) g.wanted.clear(); // straw and paint: nothing here is a crime
     this.t += dt;
     this.showsS = Math.max(0, this.showsS - dt);
     this.graceS = Math.max(0, this.graceS - dt);
     for (const p of this.party) this.stepDown(p);
     for (const p of this.party) if (!p.isDown) this.stepMove(p, dt);
-    if (this.stateNow === MissionState.CALM) for (const p of this.party) if (!p.isDown) this.stepSenses(p, dt);
+    this.steps++;
+    if (this.stateNow === MissionState.CALM)
+      this.party.forEach((p, i) => {
+        if (!p.isDown && !p.n.down && (i + this.steps) % THINK_EVERY === 0) this.stepSenses(p, dt * THINK_EVERY);
+      });
   }
 
   private start(isAnew: boolean) {
@@ -281,6 +305,8 @@ export class Sniper {
     this.t = 0;
     this.showsS = 0;
     this.graceS = START_GRACE_S;
+    this.coverRunI = -1;
+    this.steps = 0;
     let guests = 0;
     for (const spec of this.mission.party) {
       const s = spec.stops[0]!,
@@ -304,13 +330,17 @@ export class Sniper {
     }
   }
 
-  private end(wasAsked = false) {
+  // `isTakenOver`: the arena started over it, and keeps the village and the loan as they are
+  private end(wasAsked = false, isTakenOver = false) {
     const { g } = this;
     if (!this.isOn) return;
     this.isOn = false;
     while (this.party.length) g.crowd.removeFighter(this.party.pop()!.n);
-    for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
-    g.weapons.returnKit();
+    if (isTakenOver) this.trafficTaken = 0;
+    else {
+      for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
+      g.weapons.returnKit();
+    }
     g.ended(wasAsked);
   }
 
@@ -334,19 +364,27 @@ export class Sniper {
       f = n.fighter;
     if (n.down || (f && f.flinchS > 0)) return; // knocked or stumbling from a hit that didn't paint him down
     let want: number | null;
+    if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.FAILED) return; // in cover: he stays there
     if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.ALARM) {
-      const { cover } = this.mission,
-        dx = cover.x - n.x,
-        dz = cover.z - n.z,
+      // along his way to cover, from the stop on it nearest him, and the exercise failed at its end
+      const { coverRun } = this.mission,
+        last = coverRun[coverRun.length - 1]!;
+      if (this.coverRunI < 0) this.coverRunI = coverRunFrom(coverRun, n.x, n.z);
+      const s = coverRun[this.coverRunI]!,
+        dx = s.x - n.x,
+        dz = s.z - n.z,
         d = Math.hypot(dx, dz);
-      if (d <= ARRIVE_M) {
+      if (d <= ARRIVE_M && s === last) {
         this.stateNow = MissionState.FAILED;
         this.g.toast(LOST_LINE, LINE_S + 2);
         return;
       }
+      if (d <= ARRIVE_M) this.coverRunI++;
       const step = Math.min(d, RUN_MS * dt);
-      n.x += (dx / d) * step;
-      n.z += (dz / d) * step;
+      if (d > 1e-6) {
+        n.x += (dx / d) * step;
+        n.z += (dz / d) * step;
+      }
       want = headingTo(dx, dz);
     } else want = stepRound(n, p.round, spec.stops, WALK_MS, dt);
     if (spec.sweep) {
@@ -385,7 +423,14 @@ export class Sniper {
       target.z = g.player.z;
       target.baseY = g.groundAt(g.player.x, g.player.z) + g.player.y;
       target.pose = SightPose.STANDING;
-      sensed.youShare = visibleShare(eye, senses, target, g.lightAt(target.x, target.z), clearLine);
+      const light = g.lightAt(target.x, target.z);
+      sensed.youShare = visibleShare(
+        eye,
+        senses,
+        target,
+        g.onPerch ? Math.max(light, SKYLINE_LIGHT) : light,
+        clearLine,
+      );
     }
     // the painted gubbar lying there, the first few in the party's order
     sensed.downShare = 0;
@@ -395,7 +440,7 @@ export class Sniper {
       target.x = o.n.x;
       target.z = o.n.z;
       target.baseY = g.groundAt(o.n.x, o.n.z) - LYING_SINK_M;
-      target.pose = SightPose.STANDING;
+      target.pose = SightPose.IN_CAR;
       sensed.downShare = Math.max(
         sensed.downShare,
         visibleShare(eye, senses, target, g.lightAt(o.n.x, o.n.z), clearLine),

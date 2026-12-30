@@ -120,7 +120,7 @@ export class ChurchScaffold {
 
   /**
    * Whether the planks stand between a camera at (ax, ay, az) and a point on you at (bx, by, bz): the picture sees
-   * through them then, as through the diving tower's. Checked at a few points along the line: the planks are thin.
+   * through them then, as through the diving tower’s. Checked where the line crosses the planks’ height: they are flat.
    */
   hides(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
     if (Math.max(ax, bx) < this.x0 || Math.min(ax, bx) > this.x1) return false;
