@@ -31,7 +31,7 @@ export interface MeleeDeps {
   collide(o: { x: number; z: number }, r: number): boolean;
   readonly inventory: Pick<Inventory, 'held'>;
   readonly crowd: { readonly npcs: readonly Npc[] };
-  readonly ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf'>;
+  readonly ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf' | 'knockedOutLying'>;
   /** a hit too light to knock `n` over makes them flinch and step back along (dx, dz), as a light shot does */
   stagger(n: Npc, dx: number, dz: number): void;
   /** you are down yourself: no swing starts, and one under way stops */
@@ -131,9 +131,17 @@ export class Melee {
       // straight away from you; one right on top of you goes the way you face
       dx = d > 1e-6 ? (nx - player.x) / d : Math.sin(player.h),
       dz = d > 1e-6 ? (nz - player.z) / d : -Math.cos(player.h);
-    // someone down (#2909): the body is jolted along the ground, a crime as a knock-down is, and a fighter loses no
-    // health to it. The ragdolls thump it; a jolt too soon after the last moves nothing and holds no picture
+    // someone down (#2909): the body is jolted along the ground, a crime as a knock-down is, and a fighter with health
+    // left loses it, as standing: the blow that takes the last leaves them utslagen where they lie, with the long hit
+    // pause. The ragdolls thump it; a jolt too soon after the last moves nothing and holds no picture
     if (n.down) {
+      if (n.fighter && damageFighter(n.fighter, spec.hp)) {
+        this.g.ragdolls.knockedOutLying(n, true);
+        this.g.ragdolls.nudge(n, dx, dz, spec.pushMs * DOWN_PUSH_SHARE, JoltBy.YOUR_KNOCK);
+        this.g.holdPicture(GUN_FEEL.HITSTOP_LONG_S);
+        this.g.thud(nx, nz, FIGHTER.UTSLAGEN_THROW_MS);
+        return;
+      }
       if (this.g.ragdolls.nudge(n, dx, dz, spec.pushMs * DOWN_PUSH_SHARE, JoltBy.YOUR_KNOCK))
         this.g.holdPicture(GUN_FEEL.HITSTOP_S);
       return;

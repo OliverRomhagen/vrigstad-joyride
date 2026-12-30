@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Melee, MeleeButton } from '#game/melee';
 import type { Npc } from '#game/pedestrians';
 import { JoltBy } from '#game/ragdolls';
-import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
+import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
 import { DOWN_PUSH_SHARE, MELEE_MOVES, MeleeMove, SHOVE_AGAIN_S } from '#game/sim/melee';
 import { HIT_MIN_MS } from '#game/sim/ragdoll';
 import { SHOVEL } from '#game/sim/shovel';
@@ -19,6 +19,7 @@ function rig(held: string | null = null) {
       stars: 0,
       pauses: 0,
       thuds: 0,
+      knockedOut: [] as boolean[],
     },
     // where the body lies once down, as Ragdolls.hipsOf has it: a body's length on from where they stood
     hips = { x: 0, z: -1.8 },
@@ -54,6 +55,7 @@ function rig(held: string | null = null) {
           out.z = hips.z;
           return true;
         },
+        knockedOutLying: (_p, byYou) => t.knockedOut.push(byYou),
       },
       stagger: () => t.staggers++,
       get isDown() {
@@ -206,14 +208,27 @@ describe('melee', () => {
     expect(t.nudges.length + t.pushes.length).toBe(0);
   });
 
-  it('takes no health off a fighter who is down, only jolts him, and costs no star', () => {
+  it('takes health off a fighter who is down, as standing, jolts him, and costs no star', () => {
     const { n, t, melee, run } = rig(SHOVEL.id);
     n.fighter = newFighter(Team.TARGETS, 100);
     n.down = true;
     melee.press(MeleeButton.HIT);
     run(MELEE_MOVES[MeleeMove.SHOVEL].swingS);
-    expect(n.fighter.hp).toBe(100);
+    expect(n.fighter.hp).toBe(100 - MELEE_MOVES[MeleeMove.SHOVEL].hp);
     expect(t.nudges.length).toBe(1);
     expect(t.stars).toBe(0);
+    expect(t.knockedOut).toEqual([]);
+  });
+
+  it('knocks out a fighter who is down with the blow that takes the last of his health, where he lies', () => {
+    const { n, t, melee, run } = rig(SHOVEL.id);
+    n.fighter = newFighter(Team.TARGETS, 1);
+    n.down = true;
+    melee.press(MeleeButton.HIT);
+    run(MELEE_MOVES[MeleeMove.SHOVEL].swingS);
+    expect(isUtslagen(n.fighter)).toBe(true);
+    expect(t.knockedOut).toEqual([true]); // your blow: what he drops is yours
+    expect(t.pushes.length).toBe(0); // not thrown down again: he lies there already
+    expect(t.thuds).toBe(1);
   });
 });

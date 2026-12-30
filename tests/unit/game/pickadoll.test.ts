@@ -4,7 +4,7 @@ import { MouseButton } from '#game/input';
 import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
 import { JoltBy } from '#game/ragdolls';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
-import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
+import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
@@ -276,16 +276,17 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   // a pickadoll's gegga, which knocks and splats, landing on the crowd's first person: Halmgubben, at full health.
   // What it paints on a body lying down is counted; everything else it draws does nothing
-  function landOn(down: boolean) {
-    const fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
+  function landOn(down: boolean, hp: number = FIGHTER.DUMMY_HP) {
+    const fighter = newFighter(Team.TARGETS, hp),
       halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
       paintedOnBody = vi.fn(),
       nudge = vi.fn(() => true),
       shotPerson = vi.fn(),
+      knockedOutLying = vi.fn(),
       fx = new Proxy({}, { get: (_t, key) => (key === 'splatOnBox' ? paintedOnBody : anything) }),
       { p } = weapons({
         crowd: { npcs: [halmgubbe], stare: () => false },
-        ragdolls: { bodies: [], push() {}, nudge, hipsOf: () => false },
+        ragdolls: { bodies: [], push() {}, nudge, hipsOf: () => false, knockedOutLying },
         meshOf: () => null,
         fx,
         lyingPartNear: () => true, // the shot met the body where it lies
@@ -332,16 +333,26 @@ describe('a shot that lands on someone lying on the ground', () => {
     (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
     return {
       halmgubbe,
+      fighter,
       hp: fighter.hp,
+      knockedOut: knockedOutLying.mock.calls as unknown[][],
       painted: paintedOnBody.mock.calls.length,
       nudges: nudge.mock.calls as unknown[][],
       told: shotPerson.mock.calls as unknown[][],
     };
   }
 
-  it('takes no health from them, where it would from someone standing', () => {
-    expect(landOn(true).hp).toBe(FIGHTER.DUMMY_HP);
-    expect(landOn(false).hp).toBeLessThan(FIGHTER.DUMMY_HP);
+  it('takes the health from a fighter lying there that it would from one standing', () => {
+    const lying = landOn(true).hp;
+    expect(lying).toBeLessThan(FIGHTER.DUMMY_HP);
+    expect(lying).toBe(landOn(false).hp);
+  });
+
+  it('knocks out a fighter lying there with the shot that takes the last of his health, with what he drops', () => {
+    const { halmgubbe, fighter, knockedOut } = landOn(true, 1);
+    expect(isUtslagen(fighter)).toBe(true);
+    expect(knockedOut).toEqual([[halmgubbe, true]]); // your shot: what a knock-out drops is yours
+    expect(landOn(true).knockedOut).toEqual([]); // one with health left isn't out
   });
 
   it('paints the body where it met it', () => {

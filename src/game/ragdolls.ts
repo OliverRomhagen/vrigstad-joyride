@@ -188,6 +188,14 @@ export class Ragdolls {
   };
 
   /**
+   * n, down already, was knocked out where they lie: a fighter's hit took the last of their health. When it was yours,
+   * what they drop, as for one your push threw down
+   */
+  readonly knockedOutLying = (n: Npc, byYou: boolean): void => {
+    if (byYou && n.down) this.g.downedByYou?.(n);
+  };
+
+  /**
    * Jolts n, who is down already (#2909), along (dx, dz) along the ground at `speedMs` (sim/ragdoll.ts' shoveRagdoll,
    * capped there): a kick, a swing or a shot on someone lying there. It adds no body, so the cap on bodies down doesn't
    * apply. True when the body moved; false when n isn't down, or the body is cooling from the last jolt, still flying

@@ -438,7 +438,7 @@ export interface PickadollDeps {
   /** the model a pedestrian is drawn with (PedestrianMeshes.meshOf): the weapons pose it over the crowd's drawing */
   meshOf(n: Npc): PersonMesh | undefined;
   cars: readonly RenderedCar[];
-  ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf'> & { readonly bodies?: Ragdolls['bodies'] };
+  ragdolls: Pick<Ragdolls, 'push' | 'nudge' | 'hipsOf' | 'knockedOutLying'> & { readonly bodies?: Ragdolls['bodies'] };
   /** the box of someone lying down nearest a point, for a shot's paint to stick to (RagdollMeshes.partNear) */
   lyingPartNear?(n: Npc, x: number, y: number, z: number, out: SplatBox): boolean;
   placeCar(c: RenderedCar): void;
@@ -2830,9 +2830,15 @@ export class Pickadoll {
     // a blast never lands here, so returning skips none: a grenade, the one weapon with a blast, has a fuse, and shots with
     // one pass lying bodies (stepShot) and go off on the ground
     if (person?.down) {
-      // someone lying on the ground, out of the fight: the shot's paint on the body where it met it, and a jolt along
-      // the shot's way from an ammo that knocks or throws (#2909). No health off a fighter, no hit pause, and no crime
-      // but the shot's own (shotPerson)
+      // someone lying on the ground: the shot's paint on the body where it met it, a jolt along the shot's way from an
+      // ammo that knocks or throws (#2909), and a fighter's health, as standing, but for a headshot. No hit pause, and
+      // no crime but the shot's own (shotPerson)
+      this.hurtLying(
+        person,
+        ammo,
+        fighterHpLossOf(weapon.id, sized.pushNs * shareOf(s), shareOf(s) * s.sizeK ** 3),
+        s.isMine,
+      );
       if (splat?.onPeople && this.g.lyingPartNear?.(person, hit.x, hit.y, hit.z, this.lyingPart))
         fx.splatOnBox(this.lyingPart, hit, sized.splatM * splat.sizeK, colour, s.seed);
       if (isYourCrime) this.g.shotPerson?.(person, s.isCrime);
@@ -2936,6 +2942,7 @@ export class Pickadoll {
       if (n.down) {
         if (this.g.ragdolls.hipsOf(n, hips) && blastPush(hit.x, hit.z, weapon.blastM, hips.x, hips.z, push)) {
           if (isYourCrime) this.g.shotPerson?.(n, s.isCrime);
+          this.hurtLying(n, ammo, hpLossOf(knockbackNs * BLAST_SHARE), s.isMine);
           this.joltLying(
             n,
             ammo,
@@ -3038,6 +3045,13 @@ export class Pickadoll {
   // a shot or a blast that meets n lying on the ground (#2909): the body jolted along (dx, dz), by its push (N·s), from
   // an ammo that knocks or throws someone standing. `by`: your gun's shot or blast, a crime already (shotPerson), or
   // nobody's (a toy's, another player's, a bot's)
+  // a fighter lying down, with health left, takes a hit that knocks or throws as health, as one standing does; the blow
+  // that takes the last of it leaves them utslagen where they lie, and drops what a knock-out drops when it was yours
+  private hurtLying(n: Npc, ammo: Ammo, hpLoss: number, byYou: boolean) {
+    if (!n.fighter || !(effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW))) return;
+    if (damageFighter(n.fighter, hpLoss)) this.g.ragdolls.knockedOutLying(n, byYou);
+  }
+
   private joltLying(n: Npc, ammo: Ammo, dx: number, dz: number, pushNs: number, by: JoltBy) {
     if (effectOf(ammo, EffectKind.KNOCK) || effectOf(ammo, EffectKind.THROW))
       this.g.ragdolls.nudge(n, dx, dz, downJoltMsOf(pushNs), by);
