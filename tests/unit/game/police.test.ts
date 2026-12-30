@@ -46,6 +46,7 @@ function wanted(
   lines?: RoadLine[],
   openLine?: WantedDeps['openLine'],
   rnd = makeRnd(1),
+  inWater?: WantedDeps['inWater'],
 ) {
   const roads = {
     lines: lines ?? [
@@ -108,6 +109,7 @@ function wanted(
     },
     sight,
     openLine,
+    inWater,
   };
   return { w: new Wanted(deps), deps, toasts, driven, world };
 }
@@ -973,9 +975,12 @@ describe('following the roads (#2453)', () => {
       ]),
     ];
     const T = { x: 0, z: 0 };
-    const retry = (openLine: (ax: number, az: number, bx: number, bz: number) => boolean) => {
+    const retry = (
+      openLine: (ax: number, az: number, bx: number, bz: number) => boolean,
+      inWater?: (x: number, z: number) => boolean,
+    ) => {
       planCalls.n = 0;
-      const r = wanted(false, 14, undefined, lines, openLine);
+      const r = wanted(false, 14, undefined, lines, openLine, makeRnd(1), inWater);
       r.w.addStar();
       r.w.update(DT, T, 0);
       place(r.w.police[0], 150, 0, T.x, T.z);
@@ -986,6 +991,9 @@ describe('following the roads (#2453)', () => {
     expect(Math.abs(retry(() => true).driven.at(-1)!.steer)).toBeLessThan(0.05);
     // with something solid across: north up the road, round the dog-leg
     expect(retry(() => false).driven.at(-1)!.steer).toBeGreaterThan(0.5);
+    // with a stream 2 m wide across it, though nothing solid: round by the road too, not into the water (#2735)
+    const stream = (x: number) => x > 74 && x < 76;
+    expect(retry(() => true, stream).driven.at(-1)!.steer).toBeGreaterThan(0.5);
   });
 
   it('judges the shortcut once per plan, so a car partway along its route stays on the road', () => {
