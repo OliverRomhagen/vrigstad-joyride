@@ -118,3 +118,24 @@ describe('a dressed body', () => {
     expect(handOf(m).y).toBeCloseTo(m.arms![1]!.position.y - 0.6, 2); // the box person's 0.6 m arm, hanging
   });
 });
+
+describe('a backflip off your own heavy gun', () => {
+  it('starts and ends standing, turned once all the way over', () => {
+    const pose = new PlayerPose(playerPerson(), FULL_MOTION);
+    for (const u of [0, 1]) {
+      const at = pose.flip(u);
+      expect(at.lift).toBeCloseTo(0, 5);
+      expect(Math.cos(at.lean)).toBeCloseTo(1, 5);
+      expect(at.ahead).toBeCloseTo(0, 5);
+    }
+    expect(pose.flip(1).lean).toBeCloseTo(2 * Math.PI, 5);
+  });
+
+  it('is upside down halfway, the hips held up high enough that the head clears the ground', () => {
+    const at = new PlayerPose(playerPerson(), FULL_MOTION).flip(0.49);
+    expect(Math.cos(at.lean)).toBeLessThan(-0.9);
+    // the hips are 0.8 m over the feet and the head about 1 m over the hips; upside down it hangs that far under them
+    const hipsY = at.lift + 0.8 * Math.cos(at.lean); // turned about the feet by the lean
+    expect(hipsY - 1).toBeGreaterThan(0);
+  });
+});

@@ -1,14 +1,14 @@
-// A heavy gun's push on the body that fires it (#2296), by how big the body is: a small one tumbles back (knockdown.ts),
+// A heavy gun's push on the body that fires it (#2296), by how big the body is: a small one backflips (knockdown.ts),
 // a grown-up rocks on their heels. Plain data and functions.
 import { steadinessOf } from './recoil';
 
 export const BODY_RECOIL = {
   /** a shot pushing less, all its pellets together (N·s), moves nobody: peas, pistols and the Minigun */
   FROM_NS: 100,
-  /** a push that feels this big to the body (N·s, more to a small one) puts it on its back */
+  /** a push that feels this big to the body (N·s, more to a small one) throws it into a backflip, onto its feet */
   TUMBLE_FROM_NS: 250,
-  TUMBLE_M_PER_NS: 0.0025, // how far a tumble slides, for each N·s felt
-  TUMBLE_DOWN_S: 0.3, // short, so you are up about as soon as the gun is ready again
+  TUMBLE_M_PER_NS: 0.0025, // how far a flip takes you back, for each N·s felt
+  FLIP_S: 0.8, // the whole flip, about as long as the gun takes to be ready again
   ROCK_SHOVE_M_PER_NS: 0.0005,
   ROCK_RAD_PER_NS: 0.0007, // the lean back onto the heels
   ROCK_S: 0.45,

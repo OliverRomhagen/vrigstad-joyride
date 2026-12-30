@@ -50,7 +50,7 @@ import type { ToonStyle } from './render/toon-style';
 import { type Rock, rockLean, stepRock } from './sim/body-recoil';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
-import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
+import { downShare, flipShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
 import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladder';
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
@@ -82,7 +82,7 @@ export interface GameLoopDeps {
   player: PlayerState & Emoting & { mesh: Person };
   pose: Pick<
     PlayerPose,
-    'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch' | 'climb' | 'swim'
+    'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'flip' | 'carry' | 'swing' | 'crouch' | 'climb' | 'swim'
   >; // the player's arms and legs
   /** whether you hold crouch down (Z, Option on a Mac, or the touch button): you crouch on your feet, out of water */
   crouching(): boolean;
@@ -827,6 +827,7 @@ export class GameLoop {
         e = player.emote,
         air = player.y > player.floor,
         fallen = downShare(g.knockdown, Math.max(0, g.knockdown.t - behindS)),
+        flipped = flipShare(g.knockdown, g.knockdown.t - behindS), // in a backflip off your own heavy gun, or null
         swing = g.swing,
         climbing = this.climbState.ladder >= 0,
         level = g.waterLevelAt(at.x, at.z),
@@ -838,36 +839,46 @@ export class GameLoop {
       const swimK = this.swimK,
         // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
         carry =
-          !fallen && !swing && !e && !swimK && !climbing && g.wandArmRad === null && !g.remote?.steering && g.carried
+          !fallen &&
+          flipped === null &&
+          !swing &&
+          !e &&
+          !swimK &&
+          !climbing &&
+          g.wandArmRad === null &&
+          !g.remote?.steering &&
+          g.carried
             ? g.pose.carry(g.carried, phase, air)
             : null,
         posed = fallen
           ? g.pose.down(fallen)
-          : swing
-            ? g.pose.swing(
-                swing.move,
-                Math.max(0, swing.k - behindS / MELEE_MOVES[swing.move].swingS),
-                g.carried ?? null,
-              )
-            : e
-              ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
-              : swimK
-                ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
-                : g.wandArmRad !== null
-                  ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
-                  : g.remote?.steering
-                    ? g.pose.remote(now / 1000)
-                    : climbing
-                      ? g.pose.climb(this.climbState.phase)
-                      : carry || g.pose.walk(phase, air);
+          : flipped !== null
+            ? g.pose.flip(flipped)
+            : swing
+              ? g.pose.swing(
+                  swing.move,
+                  Math.max(0, swing.k - behindS / MELEE_MOVES[swing.move].swingS),
+                  g.carried ?? null,
+                )
+              : e
+                ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
+                : swimK
+                  ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
+                  : g.wandArmRad !== null
+                    ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
+                    : g.remote?.steering
+                      ? g.pose.remote(now / 1000)
+                      : climbing
+                        ? g.pose.climb(this.climbState.phase)
+                        : carry || g.pose.walk(phase, air);
       this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
-      if (this.crouchK < 1e-3 || fallen || e || carry) this.crouchK = 0; // knocked flat, in an emote or carrying: up at once
+      if (this.crouchK < 1e-3 || fallen || flipped !== null || e || carry) this.crouchK = 0; // knocked flat, flipping, in an emote or carrying: up at once
       const pose = g.pose.crouch(posed, this.crouchK),
         m = player.mesh,
         size = m.scale.y, // a character drawn smaller than the box person (?character=lillebror) sits and bobs to scale
         poseLift = pose.lift * size,
         lift = y + poseLift,
-        lean = pose.lean + (fallen ? 0 : rockLean(g.rock, Math.max(0, g.rock.t - behindS))); // a heavy gun's recoil
+        lean = pose.lean + (fallen || flipped !== null ? 0 : rockLean(g.rock, Math.max(0, g.rock.t - behindS))); // a heavy gun's recoil
       // the blob shadow stays flat on the ground, in the turned model's own frame: under your feet, which a crouch puts
       // ahead of the model (pose.ahead), or knocked flat, under your middle
       const down = (0.06 - lift) / size,
