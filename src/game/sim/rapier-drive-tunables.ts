@@ -87,8 +87,9 @@ export const RAPIER_DRIVE = {
   // off it. Under 1: the slide is held off its wall and only nears it, so at 1 one left alone would never wash out
   DRIFT_AT_WALL_SHARE: 0.9,
   // a held slide charges from the least of DRIFT_CHARGE_SLIP_RAD and this share of its wall, so a narrow wall still has
-  // a band to charge in, between this and DRIFT_AT_WALL_SHARE; its range ends under the least of that one's, so the
-  // band never closes
+  // a band to charge in, between this and DRIFT_AT_WALL_SHARE; its range ends under the least of that one's, and that
+  // one's least keeps the band over the charge's floor at the narrowest wall (rapier-drive.ts, SLIDE_CHARGE_LEAST_RAD),
+  // so the band never closes
   DRIFT_CHARGE_SHARE: 0.5,
   // the widest a held slide opens (rad), its wall: left alone the rear comes round to it, as grip-first wants it
   // (#2861), and washes out there. Never wider than pulls the car round as hard as gripping may (LAT_MAX_MS2): about 0.75
@@ -350,7 +351,8 @@ export function registerRapierDriveTunables(t: Tunables): void {
   });
   add('drift-at-wall', 'DRIFT_AT_WALL_SHARE', {
     unit: 'share',
-    min: 0.7,
+    // over SLIDE_CHARGE_LEAST_RAD / SLIDE_LEAST_WALL_RAD (0.8, rapier-drive.ts): under it the narrowest wall leaves no band to charge in
+    min: 0.85,
     max: 0.95,
     help: 'of its wall a held slide counts as at it from: there it charges nothing and, but for the loan car, washes out',
   });

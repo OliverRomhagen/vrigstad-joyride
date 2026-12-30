@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { type Car, DRIVING, NO_FLAT, RAM_MS, REVERSE_TOP_MS, TURBO_AT, TURBO_S, WATER_TOP_MS, WHEEL } from '#game/cars';
 import { DMG_MAX } from '#game/health';
-import { type DriveHost, makeRapierDrive, type RapierDeps } from '#game/rapier-drive';
+import {
+  type DriveHost,
+  makeRapierDrive,
+  type RapierDeps,
+  SLIDE_CHARGE_LEAST_RAD,
+  SLIDE_LEAST_WALL_RAD,
+} from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { STEP_S } from '#game/sim/fixed-step';
 import { drawnSlideShare, frontAxleAngle, limitYawRate, yawRate } from '#game/sim/handling';
@@ -1871,5 +1877,29 @@ describe('rapier drive', () => {
     expect(rig.drive.poseOf(c)).not.toBeNull();
     rig.drive.remove(c);
     expect(rig.drive.poseOf(c)).toBeNull();
+  });
+});
+
+describe('a held slide’s charge band', () => {
+  // a held slide charges while open past max(SLIDE_CHARGE_LEAST_RAD, min(drift-charge-slip, drift-charge-share × wall))
+  // and short of drift-at-wall × wall: at every end of those keys' ranges, and down to the narrowest wall, it stays open
+  it('stays open at the ends of the tunables and at the narrowest wall', () => {
+    const t = new Tunables();
+    registerRapierDriveTunables(t);
+    const ends = (key: string) => {
+      const e = t.entry(`physics.drive.${key}`);
+      if (!e) throw new Error(`no ${key}`);
+      return [e.min, e.max];
+    };
+    for (const atWall of ends('drift-at-wall'))
+      for (const chargeShare of ends('drift-charge-share'))
+        for (const chargeSlip of ends('drift-charge-slip'))
+          for (const wall of [SLIDE_LEAST_WALL_RAD, 0.14, 0.3, 0.9, 1.5]) {
+            const from = Math.max(SLIDE_CHARGE_LEAST_RAD, Math.min(chargeSlip, chargeShare * wall));
+            expect(
+              atWall * wall,
+              `at-wall ${atWall}, share ${chargeShare}, slip ${chargeSlip}, wall ${wall}`,
+            ).toBeGreaterThan(from);
+          }
   });
 });
