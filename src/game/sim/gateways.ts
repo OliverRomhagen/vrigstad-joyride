@@ -34,7 +34,7 @@ type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
 /**
  * What a gateway's way in does: switch you into a mode, with a Leave and its plate, or open a panel over the game (the
- * character picker at the salon's closet, #2217), which is all it does: no Leave, no plate, nothing said.
+ * character picker at the salon's closet, #2925), which is all it does: no Leave, no plate, nothing said.
  */
 const GatewayKind = { MODE: 'mode', PANEL: 'panel' } as const;
 
@@ -472,7 +472,7 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
 }
 
 /**
- * The closet at the back of the salon on Torget (#2217): its ring in front of the closet's doors, inside the room, facing
+ * The closet at the back of the salon on Torget (#2925): its ring in front of the closet's doors, inside the room, facing
  * out into the shop, as the picker turns you to stand (gateways.ts).
  */
 export const closetSite = (): GatewaySite => ({

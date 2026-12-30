@@ -783,6 +783,15 @@ describe('the closet at the back of the salon, a panel gateway', () => {
     expect(t.deps.forgetPending).toHaveBeenCalled();
   });
 
+  it('from a ?gateway= link that starts you away from the closet, opens nothing', () => {
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.player.x = haga.x;
+    t.player.z = haga.z;
+    t.gateways.update();
+    expect(t.ran).toEqual([]);
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+  });
+
   it('after the reload, waits for the lab’s code when it comes in after Start', () => {
     let loaded = false;
     const t = atCloset(['characters'], { pending: 'closet', labLoaded: () => loaded });

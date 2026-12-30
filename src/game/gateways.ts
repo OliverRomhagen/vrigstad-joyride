@@ -4,7 +4,7 @@
 // a knock-out or going back to Torget ends the mode where you are. A gateway with a note pinned up at it (Gunnar's
 // notice at Torget, #2677) opens the note to read first, and the note's button is its way in. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate. A panel gateway (the
-// salon's closet, #2217) only opens a panel: its lines run, after the same notice, and that is all.
+// salon's closet, #2925) only opens a panel: its lines run, after the same notice, and that is all.
 // A gateway is one way into a mode: its macro, from ?mode= or the console, is another (#2220), and shows the same plate.
 import { BUILT_IN_MACROS } from './built-in-macros';
 import type { CallSource, Commands } from './commands';
@@ -374,6 +374,8 @@ export class Gateways {
       // a panel: its lines open it, and a mode you're in goes on behind it. You turn the way the site faces first, your
       // back to what it opens (the salon’s closet), as the panel's camera stands in front of you: facing it, the camera would be in its doors
       const { x, z } = this.g.player;
+      // only at its site: a ?gateway= link with no ?at= starts you at Torget, and no macro moves you to a panel
+      if (!siteInReach([s], x, z)) return;
       this.g.standAt(x, z, s.h);
       const stopped = this.run(s.gateway.lines);
       if (stopped) this.g.toast(stopped.split('\n').at(-1)!, 2.5);

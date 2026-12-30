@@ -44,7 +44,7 @@ export const SALON_FURNITURE = {
   shelf: { u0: 2.2, u1: 6.8, v0: 7.65, v1: 8, hM: 0.8 },
   /** the three waiting chairs and the magazine table, in a row under the window, their backs to it */
   waiting: { u0: 1.1, u1: 4.6, v0: 0.15, v1: 0.95, hM: 0.85 },
-  /** the staff's closet in the back corner east of the basin, marked Personal: it opens the character picker (#2217) */
+  /** the staff's closet in the back corner east of the basin, marked Personal: it opens the character picker (#2925) */
   closet: { u0: 9.8, u1: 10.8, v0: 7.45, v1: 8, hM: 2.1 },
 } as const;
 /** the waiting chairs' middles along the window (m, u), and the magazine table's */

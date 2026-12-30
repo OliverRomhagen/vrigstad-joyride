@@ -113,7 +113,7 @@ export class LookBuilderHud {
       'look',
       command({
         help: 'change how your character looks, or who you play',
-        details: 'The closet at the back of the salon on Torget opens it on Characters (#2217).',
+        details: 'The closet at the back of the salon on Torget opens it on Characters (#2925).',
         examples: ['look', 'look characters'],
         access: 'player',
         args: [
