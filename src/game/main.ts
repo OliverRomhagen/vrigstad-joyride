@@ -872,7 +872,7 @@ function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if 
 // ---------- drift effects: sparks at the rear wheels, a flame while boosting, skid marks, tyre smoke (src/game/render/drift-fx.ts) ----------
 const puffs = new PuffPool(scene); // one ring of smoke puffs for the tyres and the damaged bonnets (src/game/render/puffs.ts)
 const driftFx = new DriftFx({ scene, groundAt, profiles: PROFILES, turboAt: TURBO_AT, puffs }), jetskiSpray = new JetskiSpray({ puffs, surfaceAt: waterSurfaceAt, shoreDistance: hullShoreM });
-const updateDriftFx = (dt: number, c: Car | null, at: Readonly<Pose>) => { driftFx.update(dt, c, at); jetskiSpray.update(dt, c, at); };   // the jetski's spray rides the same per-frame call (#2786)
+const updateDriftFx = (dt: number, c: Car | null, at: Readonly<Pose>) => { driftFx.update(dt, c && c.T.locomotion !== Locomotion.WATER ? c : null, at); jetskiSpray.update(dt, c, at); };   // the jetski's spray rides the same per-frame call (#2786); a hull lays no tyre marks
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   // the Raggarpoäng of the car you drive, 0 on foot: people and police notice a loud car (sim/raggar.ts)
@@ -1302,7 +1302,7 @@ function ringbananSpot() { const p = rc?.plane, r0 = rings?.course.rings[0]; if 
 // lab donuts: the loan ends once you walk away from the car, so it isn't a free car
 function returnDonutLoan() { let i = 0; while (i < cars.length && !cars[i].lent) i++; const c = cars[i]; if (!c || !loanOver(game.inCar, player.x - c.x, player.z - c.z)) return; if (game.lastCar === c) game.lastCar = null; colony.hopOffCar(meshed(c)); removeCar(c); toast('”Tack för lånet. Den tar ja tebax.”', 3); }
 // the car you last got out of, else a raggarbil from the `car` command, set on the car park's start
-function bringDonutCar() { let c = game.lastCar && cars.find(o => o === game.lastCar && !wrecked(o) && topSpeedOf(o) * o.T.off > DRIVING.DRIFT_MIN_V);   // a stock EPA can't drift out there
+function bringDonutCar() { let c = game.lastCar && cars.find(o => o === game.lastCar && !wrecked(o) && o.T.locomotion !== Locomotion.WATER && topSpeedOf(o) * o.T.off > DRIVING.DRIFT_MIN_V);   // a stock EPA can't drift out there, nor a hull at all
   if (!c) { if (commands.execute('car impala1970', 'input').ok) c = cars.at(-1); if (c) c.lent = true; }
   if (!c) return;
   Object.assign(c, DONUT_START); c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); }
