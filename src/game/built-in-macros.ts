@@ -207,6 +207,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   },
   // the mixed track in the training room, out past the village (sim/arena-stages.ts): five sections start to finish,
   // each woken as you cross its stripe, with rushers who come at you and snipers down long lanes. Its gateway is at the range, behind the pavilion
+  // the gun club's marksman exercise (src/game/sniper.ts): up the scaffold on the church tower with a scoped rifle, the
+  // Halmgubbar a party at Vrigstad Värdshus 90 to 175 m below, and Målgubben in his red mössa to paint before anyone
+  // sees you. Its gateway is at the scaffold's foot in the churchyard
+  {
+    name: 'prickskytt',
+    lines: 'prickskytt again; first-person on', // from your own eyes: behind you, the camera would stand inside the tower
+    help: 'up the scaffold on the church tower with Tysta Tora and the Älgstudsare lent: paint Målgubben, in the red mössa, at the inn below before the funktionärer see you',
+    showcase: true,
+  },
   {
     name: 'arena-mixed',
     lines: 'arena stage mixed',

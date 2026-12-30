@@ -21,6 +21,7 @@ import { Items, newInventory, registerInventoryCommands } from '#game/sim/invent
 import { weaponItem } from '#game/sim/loadout';
 import { WEAPONS } from '#game/sim/shots';
 import { WeaponId } from '#game/sim/weapon-id';
+import { Sniper } from '#game/sniper';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -277,6 +278,7 @@ describe('built-in macros', () => {
         'range',
         'roadblock',
         'police-chase',
+        'prickskytt',
         'slattsjon',
         'simma',
         'tallasen',
@@ -375,6 +377,28 @@ describe('built-in macros', () => {
       inRoom: false,
       ended: () => {},
       openSetup: () => true,
+    });
+    // the marksman exercise on an empty village, its party a crowd that takes its fighters (sniper-mission.test.ts pins the rules)
+    new Sniper({
+      commands,
+      crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
+      player: { x: 0, z: 0, y: 0 },
+      groundAt: () => 0,
+      onPerch: false,
+      standOnPerch: () => {},
+      noises: { clearestHeard: () => false, raise: () => {}, newestSerial: 0 },
+      clearLineFrom: () => () => true,
+      lightAt: () => 1,
+      game: { started: true, titleCardT: 0 },
+      cars: [],
+      removeCar: () => {},
+      spawnTraffic: () => {},
+      wanted: { stars: 0, clear: () => {} },
+      weapons: { lendKit: () => {}, returnKit: () => {}, canLend: () => true },
+      toast: () => {},
+      inRoom: false,
+      arenaOn: false,
+      ended: () => {},
     });
     // and bench for the gun bench's, which needs the weapons and the screen (gun-bench-stand.ts); the bench's rules are
     // pinned in gun-bench.test.ts

@@ -1,0 +1,417 @@
+// Prickskytt, the gun club's marksman exercise (sim/sniper-mission.ts): you up the scaffold on the church tower with
+// Tysta Tora and the Älgstudsare lent, and the club's Halmgubbar as a party at Vrigstad Värdshus below. This runs it in
+// the village: the street's people, the traffic and the police out of the way while it is on, as the arena does; the
+// party's gubbar walked and turned; what each funktionär and guest sees and hears, by the senses' own sight and noise;
+// the alarm; and the verdict. `prickskytt` starts it (the mode and the gateway at the scaffold's foot run that),
+// `prickskytt again` lays it out anew, and `prickskytt off`, or walking away from the church, ends it.
+// Plain data and rules, no three.js or DOM: the party's bodies are the crowd's fighters, which the crowd draws.
+import { wrap } from '#world/math';
+import type { Look } from './appearance-colours';
+import { type Car, CarMode } from './cars';
+import { type Commands, refuse } from './commands';
+import type { Crowd, Npc } from './pedestrians';
+import { isUtslagen, newFighter, Team } from './sim/fighter';
+import {
+  type ClearLine,
+  fillEye,
+  NoiseKind,
+  NoiseSource,
+  type Noises,
+  newEye,
+  newHeardNoise,
+  newSightTarget,
+  SightPose,
+  visibleShare,
+} from './sim/senses';
+import {
+  ARRIVE_M,
+  FIRING_SHOWS_S,
+  GUARD_SENSES,
+  GUEST_SENSES,
+  headingTo,
+  type Mission,
+  MissionRating,
+  MissionState,
+  newRound,
+  newWatch,
+  PARTY_HP,
+  type PartyGuest,
+  PartyRole,
+  type Round,
+  RUN_MS,
+  ratingOf,
+  type Sensed,
+  stepRound,
+  stepWatch,
+  sweepHeading,
+  VARDSHUSET,
+  WALK_MS,
+  type Watch,
+  WatchState,
+} from './sim/sniper-mission';
+import { WeaponId } from './sim/weapon-id';
+import type { GameState } from './state';
+
+/** walking further than this from where you lie ends the exercise (m): off past the churchyard, the inn's far side */
+const LEAVE_M = 260;
+/** how fast a gubbe turns to where he faces (1/s) */
+const TURN_K = 5;
+/** how far a painted gubbe's fall is heard, by a hearScale of 1 (m): a thud on the paving */
+const FALL_NOISE_M = 8;
+/**
+ * a painted gubbe lies on the ground: he is looked at as a standing target sunk this far (m), so the sight's points
+ * (a chest at 1.1, a head at 1.6, senses.ts) fall on his body lying there, at 0.3 and 0.8
+ */
+const LYING_SINK_M = 0.8;
+/** the most painted gubbar a watcher looks at for in a step, nearest the party first: what is cast stays bounded */
+const DOWN_LOOKS_MAX = 4;
+/** a source id no noise has: a funktionär hears every noise, yours and the falls' (NoiseSource.NONE) alike */
+const IGNORE_NONE = -2;
+/** at the start nobody sees you for this long (s): time to get down behind the rail before the first sweep reaches the tower */
+const START_GRACE_S = 5;
+/** until a verdict's toast goes (s) */
+const LINE_S = 4;
+
+/** the party's clothes: the club's straw men in old overalls (as the arena's), the funktionärer in yellow vests, Målgubben's red mössa */
+const GUEST_LOOKS: readonly Look[] = [
+  { shirt: '#3c5a86', pants: '#3c5a86', hair: '#d8b45a' },
+  { shirt: '#7a4b3a', pants: '#3a3a40', hair: '#d8b45a' },
+  { shirt: '#5c6b3a', pants: '#2b3a55', hair: '#c9a35a' },
+];
+const GUARD_LOOK: Look = { shirt: '#e3c22a', pants: '#2f3440', hair: '#d8b45a' };
+const TARGET_LOOK: Look = { shirt: '#3c5a86', pants: '#3c5a86', hair: '#c0262c' };
+
+const START_LINE = 'Halmgubbens dag: måla Målgubben, han mä röda mössan. Huka dej bakom räcket (Z), så ser ingen dej.';
+const ALARM_LINE = 'Larm! Målgubben springer mot farstun!';
+const LOST_LINE = 'Målgubben kom undan. Prickskytt again försöker igen.';
+const WON_LINES: Readonly<Record<MissionRating, string>> = {
+  [MissionRating.TYST]: 'Målgubben ä målad, å ingen märkte nåt. Tyst å fint!',
+  [MissionRating.REN]: 'Målgubben ä målad, fast larmet gick.',
+  [MissionRating.SLARVIG]: 'Målgubben ä målad, men du målade fler än honom. Slarvigt.',
+};
+const END_LINE = 'The exercise is over: the village is back.';
+
+/** Why `prickskytt` didn't start it. */
+const SNIPER_REFUSAL = {
+  NOT_STARTED: 'not-started',
+  IN_ROOM: 'in-room',
+  WANTED: 'wanted',
+  BUSY: 'busy',
+  NOT_ON: 'not-on',
+} as const;
+const SNIPER_OFF = 'off',
+  SNIPER_AGAIN = 'again';
+
+/** What the exercise reads from the rest of the game. The getters are read when used. */
+export interface SniperDeps {
+  commands: Pick<Commands, 'register'>;
+  crowd: Pick<Crowd, 'addFighter' | 'removeFighter'>;
+  /** where you stand, your feet's height over the ground there (m), and whether you crouch */
+  player: { readonly x: number; readonly z: number; readonly y: number; readonly crouched?: boolean };
+  groundAt(x: number, z: number): number;
+  /** whether you stand on the scaffold's planks: crouched there, its rail hides you */
+  readonly onPerch: boolean;
+  /** puts you on foot on the scaffold at (x, z), facing h */
+  standOnPerch(x: number, z: number, h: number): void;
+  /** the noises the funktionärer hear: a shot, and a gubbe's fall, which this raises */
+  noises: Pick<Noises, 'clearestHeard' | 'raise' | 'newestSerial'>;
+  /** the line of sight from `n`'s eyes, as the witnesses' (sight world: houses, roofs, hedges), past his own body */
+  clearLineFrom(n: Npc): ClearLine;
+  /** how lit a spot is, 0 dark … 1 day */
+  lightAt(x: number, z: number): number;
+  game: Pick<GameState, 'started' | 'titleCardT'>;
+  cars: readonly Car[];
+  removeCar(c: Car): void;
+  spawnTraffic(): void;
+  wanted: { readonly stars: number; clear(): void };
+  /** the gun club's loan (as the arena's): what of `kit` you don't own lent, `out` in your hands; all back at the end */
+  weapons: {
+    lendKit(kit: readonly string[], out: string | null): void;
+    returnKit(): void;
+    canLend(item: string): boolean;
+  };
+  toast(msg: string, secs?: number): void;
+  /** ?lab=multiplayer: emptying the village for one player would leave the others' out of step */
+  readonly inRoom: boolean;
+  /** whether the arena is on, which has the village to itself already */
+  readonly arenaOn: boolean;
+  /** the exercise is over, however it ended: its gateway's mode ends with it. `wasAsked`: you left it (`prickskytt off`) */
+  ended(wasAsked: boolean): void;
+}
+
+/** Someone at the party, as it runs: their body, their round, and a watcher's mind. */
+interface Partygoer {
+  spec: PartyGuest;
+  n: Npc;
+  round: Round;
+  watch: Watch;
+  /** painted down: lying there for the rest of the exercise */
+  isDown: boolean;
+  /** where he stood a step ago, so his legs swing as far as he went */
+  lastX: number;
+  lastZ: number;
+  /** the noise serial he has heard up to */
+  heardUpTo: number;
+}
+
+/** The exercise's state for the test hook and the HUD: what stands, the verdict once won, and who is up. */
+export interface SniperReport {
+  readonly state: MissionState;
+  readonly rating: MissionRating | null;
+  readonly painted: number;
+  readonly suspicious: number;
+}
+
+export class Sniper {
+  private isOn = false;
+  private mission: Mission = VARDSHUSET;
+  private party: Partygoer[] = [];
+  private stateNow: MissionState = MissionState.CALM;
+  private rating: MissionRating | null = null;
+  private wasAlarmed = false;
+  private othersPainted = 0;
+  private t = 0;
+  /** until you are hidden by the rail again after a shot (s) */
+  private showsS = 0;
+  /** until the funktionärer can see you at all (s): START_GRACE_S from the start */
+  private graceS = 0;
+  private trafficTaken = 0;
+  private readonly eye = newEye();
+  private readonly target = newSightTarget();
+  private readonly heard = newHeardNoise();
+  private readonly sensed: Sensed = { youShare: 0, downShare: 0, heard: null };
+
+  constructor(private readonly g: SniperDeps) {
+    g.commands.register('prickskytt', {
+      help: 'the gun club’s marksman exercise, from the scaffold up the church tower',
+      details:
+        'Puts you on the scaffold up the church tower with Tysta Tora and the Älgstudsare lent, and lays out Halmgubbens ' +
+        'dag at Vrigstad Värdshus: guests, three funktionärer in yellow vests, and Målgubben in a red mössa, walking ' +
+        'his round. Paint him. A funktionär who hears a shot looks where it came from; one who sees you, or a painted ' +
+        'gubbe lying there, sounds the alarm, and Målgubben runs for the porch. Crouched behind the rail nobody sees ' +
+        'you, but for a moment after each shot. No traffic, people or police while it is on. prickskytt again lays ' +
+        'it out anew; prickskytt off, or walking away from the church, ends it.',
+      examples: ['prickskytt', 'prickskytt again', 'prickskytt off'],
+      run: words => {
+        const word = words[0]?.toLowerCase();
+        if (word === SNIPER_OFF) {
+          if (!this.isOn) return refuse(SNIPER_REFUSAL.NOT_ON, 'The exercise is not on.');
+          this.end(true);
+          return END_LINE;
+        }
+        if (!g.game.started) return refuse(SNIPER_REFUSAL.NOT_STARTED, 'Press Start first.');
+        if (g.inRoom) return refuse(SNIPER_REFUSAL.IN_ROOM, 'The exercise is for one player, not in a room.');
+        if (g.wanted.stars > 0 && !this.isOn) return refuse(SNIPER_REFUSAL.WANTED, 'Lose the police first.');
+        if (g.arenaOn) return refuse(SNIPER_REFUSAL.BUSY, 'Leave the arena first.');
+        this.start(word === SNIPER_AGAIN || this.isOn);
+        return `${this.mission.label}: paint Målgubben, in the red mössa.`;
+      },
+    });
+  }
+
+  /** Whether the exercise is on: the village's people, traffic and police kept away. */
+  get on() {
+    return this.isOn;
+  }
+
+  /** For the test hook and the HUD: null while it is off. */
+  get report(): SniperReport | null {
+    if (!this.isOn) return null;
+    let painted = 0,
+      suspicious = 0;
+    for (const p of this.party) {
+      if (p.isDown) painted++;
+      if (p.watch.state === WatchState.SUSPICIOUS) suspicious++;
+    }
+    return { state: this.stateNow, rating: this.rating, painted, suspicious };
+  }
+
+  /** You fired: for FIRING_SHOWS_S you show over the rail, crouched or not. A suppressed shot too: the barrel shows. */
+  fired() {
+    if (this.isOn) this.showsS = FIRING_SHOWS_S;
+  }
+
+  /** One step: the police kept off, the party walked, each watcher's senses, and the alarm and the verdict. */
+  step(dt: number) {
+    const { g } = this;
+    if (!this.isOn) return;
+    const { perch } = this.mission;
+    if (Math.hypot(g.player.x - perch.x, g.player.z - perch.z) > LEAVE_M) {
+      this.end();
+      if (g.game.titleCardT <= 0) g.toast(END_LINE, LINE_S);
+      return;
+    }
+    if (g.wanted.stars > 0) g.wanted.clear(); // straw and paint: nothing here is a crime
+    this.t += dt;
+    this.showsS = Math.max(0, this.showsS - dt);
+    this.graceS = Math.max(0, this.graceS - dt);
+    for (const p of this.party) this.stepDown(p);
+    for (const p of this.party) if (!p.isDown) this.stepMove(p, dt);
+    if (this.stateNow === MissionState.CALM) for (const p of this.party) if (!p.isDown) this.stepSenses(p, dt);
+  }
+
+  private start(isAnew: boolean) {
+    const { g } = this;
+    if (!this.isOn) {
+      this.isOn = true;
+      g.wanted.clear();
+      for (let i = g.cars.length - 1; i >= 0; i--) {
+        const c = g.cars[i];
+        if (c.mode !== CarMode.AI) continue;
+        g.removeCar(c);
+        this.trafficTaken++;
+      }
+      const kit = [WeaponId.TYSTA_TORA, WeaponId.ALGSTUDSARE].filter(w => g.weapons.canLend(w));
+      g.weapons.lendKit(kit, kit[0] ?? null);
+    } else if (!isAnew) return;
+    this.lay();
+    const { perch } = this.mission;
+    g.standOnPerch(perch.x, perch.z, perch.h);
+    g.toast(START_LINE, LINE_S + 2);
+  }
+
+  // the party laid out anew: everyone at their first stop, nobody painted, nobody alarmed
+  private lay() {
+    const { g } = this;
+    while (this.party.length) g.crowd.removeFighter(this.party.pop()!.n);
+    this.stateNow = MissionState.CALM;
+    this.rating = null;
+    this.wasAlarmed = false;
+    this.othersPainted = 0;
+    this.t = 0;
+    this.showsS = 0;
+    this.graceS = START_GRACE_S;
+    let guests = 0;
+    for (const spec of this.mission.party) {
+      const s = spec.stops[0]!,
+        look =
+          spec.role === PartyRole.TARGET
+            ? TARGET_LOOK
+            : spec.role === PartyRole.GUARD
+              ? GUARD_LOOK
+              : GUEST_LOOKS[guests++ % GUEST_LOOKS.length]!,
+        h = s.h ?? (spec.sweep ? sweepHeading(spec.sweep, 0, spec.sweepAt) : 0);
+      this.party.push({
+        spec,
+        n: g.crowd.addFighter(s.x, s.z, h, look, newFighter(Team.TARGETS, PARTY_HP, true)),
+        round: newRound(),
+        watch: newWatch(),
+        isDown: false,
+        lastX: s.x,
+        lastZ: s.z,
+        heardUpTo: g.noises.newestSerial,
+      });
+    }
+  }
+
+  private end(wasAsked = false) {
+    const { g } = this;
+    if (!this.isOn) return;
+    this.isOn = false;
+    while (this.party.length) g.crowd.removeFighter(this.party.pop()!.n);
+    for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
+    g.weapons.returnKit();
+    g.ended(wasAsked);
+  }
+
+  // a gubbe just painted down: the verdict if it was Målgubben, else one more painted; and the thud of his fall
+  private stepDown(p: Partygoer) {
+    if (p.isDown || !p.n.fighter || !isUtslagen(p.n.fighter)) return;
+    p.isDown = true;
+    this.g.noises.raise(p.n.x, p.n.z, FALL_NOISE_M, NoiseKind.LANDING, NoiseSource.NONE);
+    if (p.spec.role !== PartyRole.TARGET) {
+      this.othersPainted++;
+      return;
+    }
+    if (this.stateNow === MissionState.WON || this.stateNow === MissionState.FAILED) return;
+    this.stateNow = MissionState.WON;
+    this.rating = ratingOf(this.wasAlarmed, this.othersPainted);
+    this.g.toast(WON_LINES[this.rating], LINE_S + 2);
+  }
+
+  private stepMove(p: Partygoer, dt: number) {
+    const { n, spec } = p,
+      f = n.fighter;
+    if (n.down || (f && f.flinchS > 0)) return; // knocked or stumbling from a hit that didn't paint him down
+    let want: number | null;
+    if (spec.role === PartyRole.TARGET && this.stateNow === MissionState.ALARM) {
+      const { cover } = this.mission,
+        dx = cover.x - n.x,
+        dz = cover.z - n.z,
+        d = Math.hypot(dx, dz);
+      if (d <= ARRIVE_M) {
+        this.stateNow = MissionState.FAILED;
+        this.g.toast(LOST_LINE, LINE_S + 2);
+        return;
+      }
+      const step = Math.min(d, RUN_MS * dt);
+      n.x += (dx / d) * step;
+      n.z += (dz / d) * step;
+      want = headingTo(dx, dz);
+    } else want = stepRound(n, p.round, spec.stops, WALK_MS, dt);
+    if (spec.sweep) {
+      const { perch } = this.mission,
+        w = p.watch;
+      want =
+        this.stateNow === MissionState.ALARM
+          ? headingTo(perch.x - n.x, perch.z - n.z) // they know where you are
+          : w.state === WatchState.SUSPICIOUS
+            ? headingTo(w.heardX - n.x, w.heardZ - n.z)
+            : sweepHeading(spec.sweep, this.t, spec.sweepAt);
+    }
+    if (want !== null) n.h = wrap(n.h + wrap(want - n.h) * Math.min(1, dt * TURN_K));
+    const moved = Math.hypot(n.x - p.lastX, n.z - p.lastZ);
+    if (moved > 1e-3 && moved < 1) n.phase += moved * 2.1; // the legs swing as a walker's (pedestrians.ts)
+    p.lastX = n.x;
+    p.lastZ = n.z;
+  }
+
+  // what a funktionär or a guest senses this step, and the alarm if he saw enough
+  private stepSenses(p: Partygoer, dt: number) {
+    const { g } = this,
+      { n, spec } = p,
+      isGuard = spec.role === PartyRole.GUARD;
+    if (spec.role === PartyRole.TARGET) return;
+    const senses = isGuard ? GUARD_SENSES : GUEST_SENSES,
+      clearLine = g.clearLineFrom(n),
+      eye = fillEye(this.eye, senses, n.x, n.z, n.h, g.groundAt(n.x, n.z)),
+      sensed = this.sensed,
+      target = this.target;
+    // you, from your feet up; crouched on the scaffold its rail hides you, but for a moment after each shot
+    const isHidden = this.graceS > 0 || (g.onPerch && !!g.player.crouched && this.showsS <= 0);
+    sensed.youShare = 0;
+    if (isGuard && !isHidden) {
+      target.x = g.player.x;
+      target.z = g.player.z;
+      target.baseY = g.groundAt(g.player.x, g.player.z) + g.player.y;
+      target.pose = SightPose.STANDING;
+      sensed.youShare = visibleShare(eye, senses, target, g.lightAt(target.x, target.z), clearLine);
+    }
+    // the painted gubbar lying there, the first few in the party's order
+    sensed.downShare = 0;
+    let looks = 0;
+    for (const o of this.party) {
+      if (!o.isDown || looks++ >= DOWN_LOOKS_MAX) continue;
+      target.x = o.n.x;
+      target.z = o.n.z;
+      target.baseY = g.groundAt(o.n.x, o.n.z) - LYING_SINK_M;
+      target.pose = SightPose.STANDING;
+      sensed.downShare = Math.max(
+        sensed.downShare,
+        visibleShare(eye, senses, target, g.lightAt(o.n.x, o.n.z), clearLine),
+      );
+    }
+    // a funktionär hears what is new since he last listened: the Älgstudsare's shot, a fall
+    sensed.heard = null;
+    if (isGuard) {
+      if (g.noises.clearestHeard(n.x, n.z, senses.hearScale, IGNORE_NONE, this.heard, p.heardUpTo))
+        sensed.heard = this.heard;
+      p.heardUpTo = g.noises.newestSerial;
+    }
+    if (stepWatch(p.watch, sensed, dt) === WatchState.ALARMED) {
+      this.stateNow = MissionState.ALARM;
+      this.wasAlarmed = true;
+      g.toast(ALARM_LINE, LINE_S);
+    }
+  }
+}

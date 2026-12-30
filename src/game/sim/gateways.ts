@@ -7,6 +7,8 @@
 import { TALLASEN_LINES } from '#game/built-in-macros';
 import { CROUCH_KEY } from '#game/car-keys';
 import { HOME } from '#game/player';
+import { CHURCH_SCAFFOLD } from '#world/church-scaffold';
+import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { A_PLAN, pitchPoint } from '#world/tallasen';
 import { DONUT_RAGGARE } from './donuts';
 import { NoteId } from './notes';
@@ -23,6 +25,7 @@ export const GatewayId = {
   BOSSMAKARN: 'bossmakarn',
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
+  PRICKSKYTT: 'prickskytt',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -211,6 +214,19 @@ export const GATEWAYS: readonly Gateway[] = [
     saysIn: ["Tallåsen, Vrigstads IF's ground: the pitch is yours."],
     saysOut: ["You've left Tallåsen's pitch."],
     saysEnded: "You're off Tallåsen's pitch.",
+  },
+  {
+    id: GatewayId.PRICKSKYTT,
+    name: 'Prickskytt',
+    enter: "Up the scaffold for the gun club's exercise",
+    leave: 'Leave the exercise',
+    lines: 'macro prickskytt', // the `prickskytt` mode: up on the scaffold, the party laid out at the inn
+    leaveLines: 'prickskytt off', // the party gone, the rifles back with the gun club, the village back
+    saysIn: [
+      'Prickskytt: paint Målgubben, the Halmgubbe in the red mössa, at the inn. Crouch behind the rail to stay unseen.',
+    ],
+    saysOut: ["You've left the exercise: the village is back."],
+    saysEnded: "You're out of the exercise.",
   },
 ];
 
@@ -425,3 +441,17 @@ export function spotBeside(s: GatewaySite): { x: number; z: number; h: number } 
 
 /** The raggare on the car park, who offers the donut challenge. */
 export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });
+
+/** how far north of the scaffold ladder's foot its gateway stands (m): clear of the rungs, so E there is its own */
+const SCAFFOLD_FOOT_M = 1.4;
+
+/** Prickskytt's gateway: in the churchyard at the foot of the scaffold's ladder up the church tower, facing the ladder. */
+export function prickskyttSite(): GatewaySite {
+  const { u, runM } = CHURCH_SCAFFOLD.ladder,
+    at = landmarkPoint(CHURCH, u, CHURCH_SCAFFOLD.v0 - runM - SCAFFOLD_FOOT_M);
+  return {
+    gateway: gatewayById(GatewayId.PRICKSKYTT)!,
+    ...at,
+    h: Math.atan2(-Math.sin(CHURCH.angle), -Math.cos(CHURCH.angle)),
+  };
+}
