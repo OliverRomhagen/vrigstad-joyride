@@ -126,7 +126,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   {
     name: 'hopptornet',
     lines: 'time noon; time hold; go hopptornet',
-    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and jump in",
+    help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and dive, for a score",
     showcase: true,
   },
   // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance

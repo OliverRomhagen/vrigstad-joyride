@@ -21,6 +21,6 @@ Two jetties float out into the lake. The bathing jetty is an L of pale planks of
 
 You can walk out on both and stay dry, or drive out on them, carefully. Drive off the end and you're in the lake. From the water, you can climb back onto the diving jetty by one of its ladders: walk into it. To start on the sand at midday, [go to the bathing place](https://vrigstad-joyride.se/play/?mode=slattsjon).
 
-You can climb the diving tower's ladder too, to its low platform or all the way to the top, and look out over the lake. From there it's a long way down, and the only quick way is the water. To start at the foot of its ladder, [go to the diving tower](https://vrigstad-joyride.se/play/?mode=hopptornet).
+You can climb the diving tower's ladder too, to its low platform or all the way to the top, and look out over the lake. From there it's a long way down, and the only quick way is the water. Jump, and it's a dive: somersault or twist on the way down, and go in straight for a good score. Go in flat and the whole beach winces. Curl up and it's a bomben. The tower remembers your best dive from each platform. To start at the foot of its ladder, [go to the diving tower](https://vrigstad-joyride.se/play/?mode=hopptornet).
 
 Back to [Torget](torget.md).
