@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approach, frontAxleAngle, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
+import { approach, drawnSlideShare, frontAxleAngle, limitYawRate, rearPivotShift, yawRate } from '#game/sim/handling';
 
 describe('yawRate', () => {
   it('is the bicycle model: v / L · tan(lock)', () => {
@@ -60,6 +60,21 @@ describe('limitYawRate', () => {
   });
   it('does not cap a crawl: the cap is at least the cap value at 1 m/s', () => {
     expect(limitYawRate(1.3, 0, 12)).toBe(1.3);
+  });
+});
+
+describe('drawnSlideShare', () => {
+  it('counts all of a held slide from walking pace up, and none of a car shoved standing', () => {
+    expect(drawnSlideShare(10, 0.05, 1)).toBe(1);
+    expect(drawnSlideShare(-10, 0.05, -1)).toBe(1); // either side, backing up too
+    expect(drawnSlideShare(0, 0.5, 1)).toBe(0);
+    expect(drawnSlideShare(2, 0.5, 1)).toBeCloseTo(0.5, 10);
+  });
+  it("leaves out a gripping turn's slip, and counts a wide one with no slide held, as a flick's", () => {
+    expect(drawnSlideShare(20, 0.22, 0)).toBe(0);
+    expect(drawnSlideShare(20, -0.22, 0)).toBe(0);
+    expect(drawnSlideShare(20, 0.5, 0)).toBe(1);
+    expect(drawnSlideShare(20, -0.5, 0)).toBe(1);
   });
 });
 
