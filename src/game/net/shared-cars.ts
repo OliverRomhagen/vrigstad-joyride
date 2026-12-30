@@ -6,6 +6,7 @@
 // answer, and where each car nobody drives stands. A guest gets in at once and asks the host (`enter`); the host's
 // table of drivers is the answer, and a guest it gives the car to someone else gets out. No three.js or DOM here.
 import { type Car, CarMode } from '#game/cars';
+import { wrap } from '#world/math';
 import { utf8Bytes } from './relay-protocol';
 import { type CarLook, type CarRef, type Snapshot, sentDmg, sentPose, sentRef } from './snapshots';
 
@@ -465,6 +466,9 @@ export class SharedCars {
     car.h = s.h;
     car.vh = s.vh;
     car.v = s.v;
+    // a slide isn't sent, but the line of travel is: the nose off it, as the driver's own car keeps it, draws the front
+    // wheels against a wide slide (drawnSlideShare). A narrow held slide's side (drift) isn't sent, so it shows only wide
+    car.slip = wrap(s.h - s.vh);
     car.dmg = ref.dmg;
     this.g.placeAfterSteps(car);
   }
@@ -476,7 +480,7 @@ export class SharedCars {
     // after the one who took it (#1398)
     for (const other of this.shownByPeer.values()) if (other.car === c) return;
     c.mode = CarMode.IDLE;
-    c.v = 0;
+    c.v = c.slip = 0;
     c.vh = c.h;
     this.g.placeCar(c);
     // where the host says it was left, if that word came before their last snapshot was drawn: a word from before they
