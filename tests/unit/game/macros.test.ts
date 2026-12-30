@@ -275,6 +275,7 @@ describe('built-in macros', () => {
         'horn',
         'hot-potato',
         'range',
+        'roadblock',
         'police-chase',
         'slattsjon',
         'simma',
@@ -313,6 +314,7 @@ describe('built-in macros', () => {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
         tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
         slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
+        vaxjovagen: { x: 0, z: 0, h: 0, name: 'Växjövägen, heading out of the village' }, // and the road out, for roadblocks
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
         rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand, with lab rc on

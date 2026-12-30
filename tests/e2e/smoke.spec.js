@@ -1924,6 +1924,22 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
   });
 
+  test('?mode=roadblock: at three stars on Växjövägen, the police block the road ahead (#2764)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=roadblock&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).stars, { timeout: 60000 }).toBe(3);
+    // drive on down the road out: a block is set 150–300 m ahead along it once you're going (BLOCK_MIN_SPEED_MS)
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).roadblocks.length, { timeout: 90000 }).toBeGreaterThan(0);
+    await page.keyboard.up('KeyW');
+    const { roadblocks, carAt } = await state(page);
+    expect(Math.hypot(roadblocks[0].x - carAt.x, roadblocks[0].z - carAt.z)).toBeGreaterThan(120);
+    expect(errors).toEqual([]);
+  });
+
   test("?mode=tallasen puts you in a Volvo on the A-plan's centre spot at noon, with the ground built (#2530)", async ({
     page,
   }) => {
