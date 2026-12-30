@@ -228,7 +228,7 @@ export class RcPlay {
     const toy = TOYS.find(t => t.kind === choiceOf(toyField, values)) ?? TOYS[0]!,
       buildId = choiceOf(buildField, values) ?? STOCK_ID,
       build = this.buildFor(toy.kind, buildId) ?? toy.stock,
-      own = build === toy.stock || buildId === STOCK_ID,
+      own = build === toy.stock,
       numbers = buildToy(build).numbers,
       guns = numbers?.guns.length ?? 0,
       traits = [
