@@ -209,7 +209,7 @@ const NEW = [
       ${tag('New', 'Money in real Swedish notes', 4, 56)} };`) },
 
   // ---------- act three, the drive: on Tallåsen's pitch at dusk, the Volvo slides a circle, its sparks going white, blue, orange,
-  // and lets go into its boost fire (PR 2792). Countersteered front wheels and the body's lean (PR 2864) show here too
+  // and lets go into its boost fire (PR 2792)
   { name: 'v12_drift', pr: 2792, n: 180, query: '&clouds=clear&lights=on', startMs: DEC_DUSK, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
     for (const line of ['time hold', 'go tallasen', 'car volvo240', 'enter', 'go tallasen']) G.commands.run(line, 'script');
     const car = G.game.pcar; if (!car) throw new Error('v12_drift: no car on the pitch');
