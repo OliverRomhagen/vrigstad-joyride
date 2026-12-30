@@ -73,6 +73,7 @@ export interface TestHookDeps {
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
+  readonly pixelRatio: number; // what the canvas is drawn at (sim/pixel-ratio.ts)
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   // prickskytt (src/game/sniper.ts): how the exercise stands (calm, alarm, won, failed), the verdict once won, how many are painted and how many funktionärer are suspicious; null while it is off
@@ -460,6 +461,7 @@ export function installTestHook(g: TestHookDeps) {
         standIn: g.standIn,
         kaparen: g.kaparen,
         webgpu: g.webgpu,
+        pixelRatio: g.pixelRatio,
         x: player.x,
         z: player.z,
         y: player.y,

@@ -4,6 +4,8 @@
 // a knock-out or going back to Torget ends the mode where you are. A gateway with a note pinned up at it (Gunnar's
 // notice at Torget, #2677) opens the note to read first, and the note's button is its way in. The gateways themselves are plain data in
 // sim/gateways.ts; this is the page side: the prompt, the notice, the reload and the mode's plate.
+// A gateway is one way into a mode: its macro, from ?mode= or the console, is another (#2220), and shows the same plate.
+import { BUILT_IN_MACROS } from './built-in-macros';
 import type { CallSource, Commands } from './commands';
 import { type Mark, MarkPurpose, type Offer, PromptNoteKind } from './interactions';
 import type { MenuPlate } from './menu';
@@ -23,11 +25,16 @@ export const SEEN_KEY = 'gateway-labs-seen';
 const NOTICE = 'gateway';
 /** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
+/**
+ * what leaving a mode with no gateway says: no title in it, which reads oddly mid-sentence ("You've left Horn.") and is
+ * on the plate anyway. Getting caught in one says nothing, as Gripen! says it all
+ */
+const NO_GATEWAY_OUT = 'Back in the village.';
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
   sites: readonly GatewaySite[];
-  player: { readonly x: number; readonly z: number };
+  player: { readonly x: number; readonly z: number; readonly h: number };
   game: Pick<GameState, 'started' | 'inCar'>;
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
@@ -58,10 +65,30 @@ export interface GatewaysDeps {
   modeNow: ModeNow;
 }
 
+/** The mode you're in. */
+interface Mode {
+  /** which mode it is: its gateway's id (or the gateway's whose mode it shares), or with none its macro's name (`police-chase`) */
+  id: string;
+  /** what the HUD's plate and the Play tab's Leave row show ('Police chase') */
+  title: string;
+  /** its gateway, which Leave puts you back beside; a mode with none leaves you where you are */
+  site: GatewaySite | null;
+  leaveLines?: string;
+  /** a mode with no gateway: what Gripen!, a knock-out or R tidies, the stars already cleared (police-chase's god mode off) */
+  endLines?: string;
+  saysOut: readonly string[];
+  saysEnded: string;
+}
+
+const siteMode = (site: GatewaySite): Mode => {
+  const { id, modeOf, name, leaveLines, saysOut, saysEnded } = site.gateway;
+  return { id: modeOf ?? id, title: name, site, leaveLines, saysOut, saysEnded };
+};
+
 /** The gateways in the village, and the mode you're in. */
 export class Gateways {
   private readonly g: GatewaysDeps;
-  private active: GatewaySite | null = null;
+  private active: Mode | null = null;
   private pending: GatewaySite | null;
   /** where you stood when the pending way in was asked for (null after a reload until the game starts) */
   private pendingAt: { x: number; z: number } | null = null;
@@ -80,7 +107,7 @@ export class Gateways {
 
   /** the id of the gateway whose mode you're in, or null */
   get on() {
-    return this.active?.gateway.id ?? null;
+    return this.active?.site?.gateway.id ?? null;
   }
 
   /** Whether a gateway shows to you, its mark as well as its prompt: in a room, a lab's only with that lab on (#2212). */
@@ -121,7 +148,7 @@ export class Gateways {
     const s = this.near();
     if (!s) return null;
     const { gateway } = s,
-      isIn = s === this.active;
+      isIn = s === this.active?.site;
     const { player } = this.g;
     return {
       label: isIn ? gateway.leave : gateway.note ? NOTES[gateway.note].readLabel : gateway.enter, // a note's: a reading verb
@@ -136,53 +163,120 @@ export class Gateways {
   press(): boolean {
     const s = this.near();
     if (!s) return false;
-    if (s === this.active) this.leave();
+    if (s === this.active?.site) this.leave();
     else if (s.gateway.note)
       this.g.readNote(NOTES[s.gateway.note], { label: s.gateway.enter, run: () => this.open(s) });
     else this.open(s);
     return true;
   }
 
-  /** The Play tab's Leave, or E at the gateway: its mode's own things tidied, and you back beside it. */
+  /** The Play tab's Leave, or E at the gateway: its mode's own things tidied, and you back beside its gateway, if any. */
   leave = () => {
-    const s = this.active;
-    if (!s) return;
-    if (this.near() !== s && this.g.wanted()) {
+    const mode = this.active;
+    if (!mode) return;
+    const { site } = mode;
+    if (site && this.near() !== site && this.g.wanted()) {
       this.g.toast('Lose the police first.', 2.5);
       return;
     }
-    // out of any car first, where the tidy-up lines can run (go rc refuses in one), then beside the gateway again, as
-    // they may move you (go rc stands you behind the plane)
-    const at = spotBeside(s);
-    this.g.standAt(at.x, at.z, at.h);
-    if (s.gateway.leaveLines) this.run(s.gateway.leaveLines);
-    if (this.active === s) this.seeOut(); // unless its lines ended the mode, which saw you out already
+    this.tidy(mode);
+    if (this.active === mode) this.seeOut(); // unless its lines ended the mode, which saw you out already
   };
 
   /**
    * The mode was left from inside it, by its own way out (the arena's `arena off`, from a round's screen): you back
-   * beside its gateway, and its goodbye, as its Leave does, without its lines run again.
+   * beside its gateway, if any, and its goodbye, as its Leave does, without its lines run again.
    */
   seeOut() {
-    const s = this.active;
-    if (!s) return;
-    const at = spotBeside(s); // after Leave's lines too, as they may move you (go rc stands you behind the plane)
-    this.g.standAt(at.x, at.z, at.h);
+    const mode = this.active;
+    if (!mode) return;
+    this.standBeside(mode.site); // after Leave's lines too, as they may move you (go rc stands you behind the plane)
     this.setActive(null);
-    this.g.toast(this.line(s, this.away(s)?.out ?? s.gateway.saysOut));
+    this.g.toast(this.line(mode, this.away(mode)?.out ?? mode.saysOut));
   }
 
-  /** Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless they're away. */
+  /**
+   * Gripen!, a knock-out or R: the mode ends where you are put, with its host's laugh when you were caught, unless
+   * they're away. A mode with no gateway is tidied here by its end lines (police-chase's god mode off), as nothing else
+   * of it would; not its leave lines, as this runs inside the bust or the respawn, which clear the stars themselves.
+   */
   end(caught = false) {
-    const s = this.active;
-    if (!s) return;
+    const mode = this.active;
+    if (!mode) return;
     this.setActive(null);
-    if (caught) this.g.toast(this.away(s)?.ended ?? s.gateway.saysEnded, 3);
+    if (!mode.site && mode.endLines) this.run(mode.endLines);
+    if (caught && mode.site) this.g.toast(this.away(mode)?.ended ?? mode.saysEnded, 3);
   }
 
   /** what a gateway says instead while its host is away, so nobody absent sees you off; null while they're in */
-  private away(s: GatewaySite) {
-    return this.hostHere(s) ? null : (s.gateway.saysAway ?? null);
+  private away({ site }: Mode) {
+    return !site || this.hostHere(site) ? null : (site.gateway.saysAway ?? null);
+  }
+
+  /** A mode's macro is about to set it up: the one you were in is tidied first, unless it's at the same gateway. */
+  entering(name: string) {
+    const next = this.modeOf(name);
+    if (next) this.tidyFor(next);
+  }
+
+  /**
+   * A mode's macro stopped at a refused line after others had run: what they set up taken down again, as a refused way
+   * in at a gateway is, so no half a mode stays on with no plate to Leave it by. The mode you're in is left alone.
+   */
+  refused(name: string) {
+    const mode = this.modeOf(name);
+    if (!mode || mode.id === this.active?.id) return;
+    if (mode.site) this.tidy(mode);
+    else if (mode.endLines) this.run(mode.endLines); // not its leave lines: the stars it would clear may be your own
+  }
+
+  /** A mode's macro set it up: the one you're in kept when it's the same, so Leave still takes you back the way you came in. */
+  entered(name: string) {
+    const mode = this.modeOf(name);
+    if (mode && mode.id !== this.active?.id) this.setActive(mode);
+  }
+
+  // the mode a showcase macro sets up, or null for any other macro
+  private modeOf(name: string): Mode | null {
+    const macro = BUILT_IN_MACROS.find(m => m.name === name && m.showcase);
+    if (!macro) return null;
+    const site = this.g.sites.find(s => s.gateway.id === name || s.gateway.modes?.includes(name));
+    if (site) return siteMode(site);
+    const title = macro.title ?? name;
+    return {
+      id: name,
+      title,
+      site: null,
+      leaveLines: macro.leaveLines,
+      endLines: macro.endLines,
+      saysOut: [NO_GATEWAY_OUT],
+      saysEnded: NO_GATEWAY_OUT,
+    };
+  }
+
+  // one mode at a time: the last one's own things tidied before the next sets you up; by id, as two modes can share a
+  // title (garage and bike-garage are both Plåt-Pelle's garage)
+  private tidyFor(next: Mode) {
+    const was = this.active;
+    if (!was || was.id === next.id) return;
+    this.setActive(null); // first, so lines that end the mode from inside it (arena off) don't see you out to it
+    // where you are on foot, as the next mode's lines may be refused and leave you there; from a car beside its gateway,
+    // where they can run (`macro horn` in a car while the RC toys are out)
+    this.tidy(was, this.g.game.inCar);
+  }
+
+  // a mode's own things tidied by its leave lines; `beside`: stood in front of its gateway first, which gets you out of
+  // any car, where they can run (go rc refuses in a car)
+  private tidy(mode: Mode, beside = true) {
+    if (beside) this.standBeside(mode.site);
+    if (mode.leaveLines) this.run(mode.leaveLines);
+  }
+
+  // on foot in front of the gateway, facing it, as `standAt` gets you out of any car; nowhere for a mode with none
+  private standBeside(site: GatewaySite | null) {
+    if (!site) return;
+    const at = spotBeside(site);
+    this.g.standAt(at.x, at.z, at.h);
   }
 
   /**
@@ -257,20 +351,30 @@ export class Gateways {
   }
 
   private enter(s: GatewaySite) {
-    // one mode at a time: the last one's own things tidied first (the RC toys handed back), then the new one's lines set
-    // you up
-    const was = this.active;
-    if (was && was !== s) {
-      this.setActive(null); // first, so lines that end the mode from inside it (arena off) don't see you out to it
-      if (was.gateway.leaveLines) this.run(was.gateway.leaveLines);
-    }
+    const mode = siteMode(s);
+    const { inCar } = this.g.game;
+    const { x, z, h } = this.g.player;
+    this.tidyFor(mode); // the RC toys handed back, say, before the new one's lines set you up
+    // on foot, back at this gateway if the last mode's lines moved you (go rc puts you behind the plane), as this one's
+    // may be refused and leave you there. Only here: from the console, where they put you is right (arena off takes
+    // you out of the training room, which is far off the map)
+    const { player } = this.g;
+    if (!inCar && (player.x !== x || player.z !== z)) this.g.standAt(x, z, h);
+    const before = this.active;
     const stopped = this.run(s.gateway.lines);
     if (stopped) {
+      // a mode's macro among the lines may have set it up before a later line was refused (macro arena, then arena
+      // setup): taken down again, back beside this gateway, so a refused way in leaves no mode on
+      const half = this.active;
+      if (half && half.id !== before?.id) {
+        this.setActive(null);
+        this.tidy({ ...half, site: s });
+      }
       this.g.toast(stopped.split('\n').at(-1)!, 2.5); // a macro's refusal carries its log: the last line says why
       return;
     }
-    this.setActive(s);
-    this.g.toast(this.line(s, s.gateway.saysIn), 3.5);
+    this.setActive(mode);
+    this.g.toast(this.line(mode, s.gateway.saysIn), 3.5);
   }
 
   /** Runs console lines as a key press; the refusal's text if one stopped them, else null. */
@@ -279,17 +383,17 @@ export class Gateways {
     return null;
   }
 
-  private setActive(s: GatewaySite | null) {
-    this.active = s;
-    const name = s?.gateway.name ?? null;
-    this.g.modeNow.name = name;
-    this.g.plate.hidden = !name;
-    this.g.plate.textContent = name ?? '';
+  private setActive(mode: Mode | null) {
+    this.active = mode;
+    const title = mode?.title ?? null;
+    this.g.modeNow.name = title;
+    this.g.plate.hidden = !title;
+    this.g.plate.textContent = title ?? '';
   }
 
-  private line(s: GatewaySite, lines: readonly string[]) {
-    const n = this.said.get(s.gateway.id + lines[0]) ?? 0;
-    this.said.set(s.gateway.id + lines[0], n + 1);
+  private line(mode: Mode, lines: readonly string[]) {
+    const n = this.said.get(mode.id + lines[0]) ?? 0;
+    this.said.set(mode.id + lines[0], n + 1);
     return lines[n % lines.length]!;
   }
 
