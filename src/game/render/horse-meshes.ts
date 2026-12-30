@@ -17,17 +17,19 @@ import { PADDOCK_GATE, PADDOCK_TROUGH, paddockFenceLines } from '#game/sim/paddo
 import { PlotBoundaries } from '#world/mesh/plot-boundaries';
 import { BoundaryKind, type BoundaryRun, HEIGHT_M } from '#world/plot-boundaries';
 import type { CatMeshMaker } from './cat-meshes';
-import { type Gait, type GaitMix, gaitAngle, gaitBob, gaitMix, ramp, TAU } from './four-legged-gait';
+import { type Gaits, type LegSwing, legSwing, ramp, swingFourLegs, TAU } from './four-legged-gait';
 import { bakeInkEdges } from './ink-edges';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
 
 // a horse's gaits: a four-beat walk, about one stride a second at its amble (1.1 m/s), a two-beat trot with its diagonal
 // legs together and a bounding gallop; only the walk shows yet, until you can ride one
-const WALK: Gait = { strideM: 1.6, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
-  TROT: Gait = { strideM: 2.6, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
-  GALLOP: Gait = { strideM: 4, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 };
-const GAIT_SPEEDS = { trotFromMs: 2.6, gallopFromMs: 6, blendMs: 0.4 };
+const GAITS: Gaits = {
+  walk: { strideM: 1.6, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
+  trot: { strideM: 2.6, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
+  gallop: { strideM: 4, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 },
+  speeds: { trotFromMs: 2.6, gallopFromMs: 6, blendMs: 0.4 },
+};
 const SPEED_EASE = 4, // its legs catch up with its speed at this rate (per s): only the drawing eases, not where it is
   MOVING_FROM_MS = 0.25; // below this speed its legs ease to standing (m/s)
 // the neck's pitch at the shoulder for each state (rad, + lifts the head): grazing it reaches the grass, dozing it hangs
@@ -53,7 +55,6 @@ const BLOB_Y_M = 0.06, // a blob shadow's height above what it lies on (render/m
   BLOB_W_M = 0.9,
   BLOB_L_M = 2.2;
 
-const _mix: GaitMix = { walk: 1, trot: 0, gallop: 0 };
 const _at: Pose = { x: 0, z: 0, h: 0 };
 
 // the tube gate, galvanised: three rails and four uprights across the gap, between two wooden posts (m, from its middle)
@@ -109,7 +110,7 @@ interface Drawn {
   sway: number; // how much of the grazing sway it has (0 to 1)
   cock: number; // how far its hind hoof is cocked (0 to 1), dozing
   speed: number; // how fast its legs think it goes (m/s), easing after its speed
-  stride: number; // where in its stride it is (rad)
+  swing: LegSwing; // where in its stride it is, and what its steps do to its body this frame
   seed: number; // so the herd's tails and grazing heads don't move in step
 }
 
@@ -148,10 +149,10 @@ export class HorseMeshes {
       const k = horses[i]!,
         d = this.drawn[i]!;
       this.smoothing.between(k, alpha, _at);
-      const bob = this.step(d, k.v, dt);
-      d.mesh.position.set(_at.x, groundAt(_at.x, _at.z) + bob, _at.z);
+      const lift = this.step(d, k.v, dt);
+      d.mesh.position.set(_at.x, groundAt(_at.x, _at.z) + lift, _at.z);
       d.mesh.rotation.set(0, -_at.h, 0);
-      d.shadow.position.y = BLOB_Y_M - bob;
+      d.shadow.position.y = BLOB_Y_M - lift;
       d.neckRad += (NECK_RAD[k.state] - d.neckRad) * Math.min(1, dt * NECK_EASE);
       d.sway += ((k.state === HorseState.GRAZE ? 1 : 0) - d.sway) * ease;
       d.cock += ((k.state === HorseState.DOZE ? 1 : 0) - d.cock) * ease;
@@ -163,23 +164,12 @@ export class HorseMeshes {
     }
   };
 
-  // swings its legs through its gaits for moving at `ms` (m/s), `dt` s after the last frame; gives how far its steps lift it (m)
+  // swings its legs through its gaits for moving at `ms` (m/s), `dt` s after the last frame; gives how far its steps lift
+  // it (m), lowered at a walk so a hoof stays on the ground
   private step(d: Drawn, ms: number, dt: number) {
     d.speed += (ms - d.speed) * Math.min(1, dt * SPEED_EASE);
-    const sp = d.speed,
-      { walk, trot, gallop } = gaitMix(GAIT_SPEEDS, sp, _mix),
-      moving = ramp(sp, 0, MOVING_FROM_MS),
-      strideM = WALK.strideM * walk + TROT.strideM * trot + GALLOP.strideM * gallop;
-    d.stride = (d.stride + (dt * TAU * sp) / strideM) % TAU;
-    for (let i = 0; i < d.legs.length; i++)
-      d.legs[i].rotation.x =
-        (gaitAngle(WALK, d.stride, i) * walk +
-          gaitAngle(TROT, d.stride, i) * trot +
-          gaitAngle(GALLOP, d.stride, i) * gallop) *
-        moving;
-    return (
-      (gaitBob(WALK, d.stride) * walk + gaitBob(TROT, d.stride) * trot + gaitBob(GALLOP, d.stride) * gallop) * moving
-    );
+    const { bob, drop } = swingFourLegs(GAITS, d.legs, d.speed, ramp(d.speed, 0, MOVING_FROM_MS), dt, d.swing);
+    return bob - drop;
   }
 
   private geo(key: string, parts: () => BoxPart[]) {
@@ -235,7 +225,7 @@ export class HorseMeshes {
       sway: 1,
       cock: 0,
       speed: 0,
-      stride: 0,
+      swing: legSwing(),
       seed: i * 1.7,
     };
   }

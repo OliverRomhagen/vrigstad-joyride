@@ -80,4 +80,26 @@ describe('the horse meshes', () => {
     frames(2);
     expect(legs().some(a => Math.abs(a) > 0.05)).toBe(true);
   });
+
+  it('keep a walking horse’s lowest hoof on the ground, lifted by no more than its walk’s bob', () => {
+    const { scene, herd, frames, meshes } = setUp();
+    const k = herd.horses[0];
+    k.state = HorseState.WALK;
+    k.v = 1.1;
+    meshes.remember();
+    frames(2); // its legs catch up with its speed
+    const legs = scene.children[0].children.filter(c => c instanceof THREE.Mesh && c.position.y > 0.5),
+      foot = new THREE.Vector3();
+    expect(legs.length).toBe(4);
+    let highest = -Infinity;
+    for (let i = 0; i < 90; i++) {
+      frames(1 / 60);
+      scene.updateMatrixWorld(true);
+      // where each leg's hoof is: straight below its hip, as far as the hip stands above the ground at rest
+      const lowest = Math.min(...legs.map(l => l.localToWorld(foot.set(0, -l.position.y, 0)).y));
+      expect(lowest).toBeGreaterThan(GROUND_M - 1e-6);
+      highest = Math.max(highest, lowest);
+    }
+    expect(highest).toBeLessThan(GROUND_M + 0.02 + 1e-6); // its walk's bob
+  });
 });
