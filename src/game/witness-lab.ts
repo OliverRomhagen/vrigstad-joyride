@@ -223,7 +223,9 @@ export class WitnessLab {
       willCall = false; // someone who saw it calls about it, or runs scared: not one who only heard it, or is noticing
     for (const n of this.nearby(kind, you, heard)) {
       if (n.witness?.nextDeedId === deed.id) continue; // already saw it, and will call about it
-      if (n.witness?.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue; // already saw it
+      // already saw it, and still busy with it: one who went back about their day (a caller you reached) keeps its id, and
+      // sees it go on afresh (#2740)
+      if (witnessing(n.witness) && n.witness.deedId === deed.id && n.witness.mode !== WitnessMode.ALARMED) continue;
       const busy = !canWitness(n.witness);
       if (busy && willCall) continue; // a free witness, or one busy witness, who saw it is enough
       this.line = g.clearLineFrom(n);

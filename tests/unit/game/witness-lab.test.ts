@@ -314,6 +314,21 @@ describe('the witnesses lab', () => {
     expect(w.rays()).toBeLessThanOrEqual(16);
   });
 
+  it('a caller you reached sees the same burst go on in front of them, and calls again', () => {
+    const n = person(0, -8, Math.PI),
+      w = world([n]);
+    w.lab.deed(DeedKind.SHOT);
+    w.run(SAW_S + 0.1);
+    expect(n.witness?.mode).toBe(WitnessMode.CALLING);
+    w.you.z = -5.5; // you walk up to them: the call is dropped
+    w.run(DT * 2);
+    expect(n.witness?.mode).toBe(WitnessMode.NONE);
+    w.run(0.5); // and fire again in front of them, while the burst is still the same deed
+    w.lab.deed(DeedKind.SHOT);
+    expect(w.lab.state.deeds).toBe(1);
+    expect(n.witness?.mode).toBe(WitnessMode.SAW);
+  });
+
   it('a burst of shots is one deed, asked again only every half second', () => {
     const w = world([person(0, -20, Math.PI)]);
     w.lab.deed(DeedKind.SHOT);
