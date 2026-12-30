@@ -92,6 +92,10 @@ function footBrakeShare(back: number) {
 // and from this far it counts as pressed: it ends a slide and keeps one from starting, where a stick pulled a little
 // back while steering doesn't
 const BRAKE_FROM = 0.3;
+// a phone stick pulled back less than this (of 1) counts as not pulled at all: 4.4 px of the knob's 44, about a resting
+// thumb's wobble. Without it a thumb a hair below centre turned Space's soft brake off for a gentle brake of next to
+// nothing, which also dropped the drag of lifting off: Space slowed the car 1.0 m/s² instead of 4.9. S on a key is 1
+const BACK_DEAD_ZONE = 0.1;
 // rolling forward faster than this (m/s), S is the foot brake; slower, the car is stopped, and S reverses after
 // RAPIER_DRIVE.REVERSE_DELAY_S. The loop reads it too: rolling forward, S wins over W
 export const ROLLING_MS = 0.5;
@@ -553,7 +557,8 @@ export class RapierDrive {
     // rear out
     const steerIn = steer; // the key as pressed: a slide and a flick read it, as in drive()
     // S, or the stick pulled back, as pressed: the brakes read it, not the eased throttle, so they bite at once
-    const back = Math.max(0, Math.min(1, -thr)),
+    const pulledBy = Math.max(0, Math.min(1, -thr)),
+      back = pulledBy < BACK_DEAD_ZONE ? 0 : pulledBy,
       pressesBrake = back >= BRAKE_FROM;
     thr = c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, STEP_S);
     // a flat tyre drags the car toward its side, as in drive()
@@ -655,8 +660,13 @@ export class RapierDrive {
     const pulled = back > 0 && !this.drift;
     this.stoppedS = pulled && !rolling ? this.stoppedS + STEP_S : 0;
     if (!pulled) this.reverseLost = this.hasReversed = false;
+    // a wrecked car's dead engine has no reverse: S holds it on the brake, or the brake would let go and it would roll
     let reversing =
-      pulled && !rolling && !this.reverseLost && (v < -ROLLING_MS || this.stoppedS >= RAPIER_DRIVE.REVERSE_DELAY_S);
+      pulled &&
+      !rolling &&
+      !this.reverseLost &&
+      !wrecked(c) &&
+      (v < -ROLLING_MS || this.stoppedS >= RAPIER_DRIVE.REVERSE_DELAY_S);
     if (reversing) this.hasReversed = true;
     // counted on through a roll past ROLLING_MS, where S brakes, so a steep slope can't reset it by turns
     this.forwardWhileReversingS = this.hasReversed && v > REVERSE_LOST_MS ? this.forwardWhileReversingS + STEP_S : 0;

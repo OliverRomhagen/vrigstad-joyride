@@ -512,6 +512,18 @@ describe('rapier drive', () => {
       expect(Math.abs(c.h - h0)).toBeLessThan(0.05);
     });
 
+    it('Space still brakes softly with a phone stick resting a hair back of centre', () => {
+      const { rig, c } = upTo(20),
+        v0 = c.v;
+      for (let i = 0; i < 60; i++) {
+        tick(rig, c, -0.04, 0, true); // a thumb resting 2 px below the knob's centre
+        rig.drive.readBack();
+        expect(c.brk).toBe(false);
+      }
+      // as Space alone, about 4.9 m/s²; before, the pull turned the soft brake off and its gentle brake took 1.0
+      expect(v0 - c.v).toBeGreaterThan(4.5);
+    });
+
     it('S during a slide ends it with no turbo, and brakes', () => {
       const { rig, c } = upTo(12);
       for (let i = 0; i < 60; i++) tick(rig, c, 1, i < 30 ? 1 : -0.28, true); // a slide held off its wall
@@ -883,9 +895,9 @@ describe('rapier drive', () => {
     expect(fromZ - c.z).toBeGreaterThan(1);
   });
 
-  // a rig on a slope falling `grade` toward +z (the ground's body turned about x), with a car facing +z, down it, set
-  // down on Space at the middle and left to stand
-  function downSlope(grade: number, T: Partial<Car['T']> = {}) {
+  // a rig on a slope falling `grade` toward +z (the ground's body turned about x), with a car facing +z, down it (or `h`,
+  // 0 to face up it), set down on Space at the middle and left to stand
+  function downSlope(grade: number, T: Partial<Car['T']> = {}, h = Math.PI) {
     const angle = Math.atan(grade),
       world = new R.World({ x: 0, y: -9.81, z: 0 });
     world.timestep = STEP_S;
@@ -898,7 +910,7 @@ describe('rapier drive', () => {
         host: { world, setDynamicDriven: () => {} },
       } as unknown as Rig,
       base = car(),
-      c = { ...base, h: Math.PI, T: { ...base.T, ...T } } as Car;
+      c = { ...base, h, T: { ...base.T, ...T } } as Car;
     for (let i = 0; i < 60; i++) tick(rig, c, 0, 0, true);
     return { rig, c };
   }
@@ -919,6 +931,18 @@ describe('rapier drive', () => {
     expect(darkAfter).toBe(0); // the brake lights stay on: held, not let go by turns
     expect(c.z - z0).toBeLessThan(0.8);
     expect(Math.abs(c.v)).toBeLessThan(0.1);
+  });
+
+  it('S held in a wrecked car, nose up a slope, holds it on the brake: a dead engine has no reverse to let it go for', () => {
+    const { rig, c } = downSlope(0.15, {}, 0),
+      z0 = c.z;
+    c.dmg = DMG_MAX;
+    for (let i = 0; i < 3 * 60; i++) tick(rig, c, -1, 0, false);
+    // before, S reversed after REVERSE_DELAY_S with nothing to push: the brake let go and it rolled back down, measured
+    // −3.6 m/s and 5 m in 3 s
+    expect(Math.abs(c.v)).toBeLessThan(0.1);
+    expect(c.brk).toBe(true);
+    expect(Math.abs(c.z - z0)).toBeLessThan(0.5);
   });
 
   it('the tractor, the weakest car, still backs up a 15% slope on S, and is held from 25%', () => {
