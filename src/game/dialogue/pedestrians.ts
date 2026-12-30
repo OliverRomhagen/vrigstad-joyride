@@ -77,7 +77,8 @@ export const SHOVE_LINES: readonly Line[] = [
 export const DOWN_HIT_LINES: readonly Line[] = [
   { id: 'pedestrian.down-hit.give-over', sv: 'Aj! Men lägg av!' },
   { id: 'pedestrian.down-hit.lying-already', sv: 'Ja ligger ju redan!' },
-  { id: 'pedestrian.down-hit.give-up', sv: 'Nu får du väl ge dej?' },
-  { id: 'pedestrian.down-hit.good-grief', sv: 'Va i hela friden…' },
+  { id: 'pedestrian.down-hit.give-up', sv: 'Ge dej nu, för sjutton!' },
+  { id: 'pedestrian.down-hit.not-the-one-down', sv: 'Man sparkar inte på den som ligger, dä vet väl alla!' },
   { id: 'pedestrian.down-hit.enough', sv: 'Dä räcker nu, hörru!' },
+  { id: 'pedestrian.down-hit.calling-lansman', sv: 'Ja ringer länsman, ska du veta!' },
 ];
