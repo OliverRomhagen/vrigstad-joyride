@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
-import { BuilderTab, LookBuilder } from '#game/look-builder';
+import { BuilderTab, LookBuilder, type LookSession } from '#game/look-builder';
 import { LookBuilderHud } from '#game/look-builder-hud';
 import { Panels } from '#game/panels.svelte';
-import { DEFAULT_APPEARANCE } from '#game/sim/appearance';
+import { AppearancePart, DEFAULT_APPEARANCE } from '#game/sim/appearance';
 import { Playable } from '#game/sim/playable';
 
 // Node has no DOM, so the screen gets stubs that carry only what opening it touches: the two elements it writes its
@@ -33,7 +33,7 @@ function hud(opts: { playingAs?: Playable | null; refusal?: string | null } = {}
   const builder = new LookBuilder({ look: DEFAULT_APPEARANCE, save() {}, playingAs: opts.playingAs ?? null });
   const panels = new Panels({ cursor: { holdCursor() {}, releaseCursor() {}, relockLater() {} } });
   const commands = new Commands();
-  new LookBuilderHud({
+  const screen = new LookBuilderHud({
     root: root as unknown as HTMLElement,
     body: element() as unknown as HTMLElement,
     builder,
@@ -45,7 +45,7 @@ function hud(opts: { playingAs?: Playable | null; refusal?: string | null } = {}
     preview() {},
     playAs() {},
   });
-  return { builder, commands };
+  return { builder, commands, screen };
 }
 
 describe('look', () => {
@@ -78,5 +78,17 @@ describe('look', () => {
     const out = commands.execute(`look ${BuilderTab.CHARACTERS}`);
     expect(out).toEqual({ ok: false, code: 'busy', text: 'You are in a car.' });
     expect(builder.isOpen).toBe(false);
+  });
+
+  it('refuses as busy while the barber chair has it open, with the characters lab on or off, and keeps the chair’s session', () => {
+    const chair: LookSession = { parts: [AppearancePart.HAIR], label: () => 'Cut', pay: () => null, closed() {} };
+    for (const playingAs of [Playable.YOU, null]) {
+      const { builder, commands, screen } = hud({ playingAs });
+      expect(screen.tryOpen(undefined, chair)).toBeNull();
+      const out = commands.execute(`look ${BuilderTab.CHARACTERS}`);
+      expect(out).toEqual({ ok: false, code: 'busy', text: 'Close the character builder first.' });
+      expect(builder.session).toBe(chair);
+      expect(builder.tab).toBe('look');
+    }
   });
 });

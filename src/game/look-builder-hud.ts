@@ -125,7 +125,8 @@ export class LookBuilderHud {
           ),
         ],
         run: ({ tab }) => {
-          if (tab && !g.builder.tabs.includes(tab))
+          // open for a session (the barber chair's), its tabs are the session's: tryOpen says it is busy, the right reason
+          if (tab && !g.builder.session && !g.builder.tabs.includes(tab))
             return refuse(LOOK_REFUSAL.NO_TAB, 'Who you play is picked with the characters lab on: lab on characters.');
           const why = this.tryOpen(tab);
           return why ? refuse(LOOK_REFUSAL.BUSY, why) : 'Opened the character builder.'; // a refusal, so a gateway's E says it
