@@ -81,8 +81,6 @@ export class ActionPrompt {
   // the prompt offers an RC toy's build mode (lab rc), which B opens: only then, not whenever a toy is in reach, as the
   // prompt can be offering something else (a cat, the kiosk) with a toy beside it
   private buildOffered = false;
-  // the command line of the second thing to do the prompt offers, which B runs; null when it offers none
-  private secondLine: string | null = null;
   /** the offer the prompt drew last, shown or quiet: the marks light its ring, without asking the list again */
   offer: Offer | null = null;
   // what the prompt last showed: it is drawn a few times a second, and rewriting the same HTML would swap the who
@@ -126,8 +124,10 @@ export class ActionPrompt {
 
   /** B, or its chip: runs the second thing to do the prompt offers; false when it offers none */
   pressSecond(): boolean {
-    if (!this.secondLine) return false;
-    this.g.runSecond(this.secondLine);
+    // asked at the press, not kept from the last draw a few times a second, which can be from before you went outside
+    const second = this.g.interactions.top?.notes?.find(n => n.kind === PromptNoteKind.SECOND);
+    if (!second) return false;
+    this.g.runSecond(second.run);
     return true;
   }
 
@@ -156,7 +156,6 @@ export class ActionPrompt {
         this.buildOffered = true;
         after += buildNote(esc(n.label), coarse);
       } else if (n.kind === PromptNoteKind.SECOND) {
-        this.secondLine = n.run;
         after += secondNote(esc(n.label), coarse);
       } else if (n.kind === PromptNoteKind.BOX_MODE && coarse)
         after += `<button type="button" class="build" data-box-mode>${esc(n.text)}</button>`;
@@ -171,7 +170,6 @@ export class ActionPrompt {
     this.offer = o;
     this.whoNear = null;
     this.buildOffered = false;
-    this.secondLine = null;
     $('hide').hidden = !places.inside;
     if (places.inside) {
       const hide = wanted.stars

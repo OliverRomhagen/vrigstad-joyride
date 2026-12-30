@@ -784,6 +784,19 @@ describe('a wardrobe in a safehouse, a panel gateway indoors', () => {
     expect(t.where.inside).toBe(true);
   });
 
+  it('after the reload, still takes you back inside when the lab’s code comes in after Start', () => {
+    let loaded = false;
+    const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe', labLoaded: () => loaded }, ['characters']);
+    t.player.x = wardrobe.x;
+    t.player.z = wardrobe.z;
+    t.gateways.update(); // a slow phone: the stand-in's code isn't in yet
+    expect(t.ran).toEqual([]);
+    loaded = true;
+    t.gateways.update();
+    expect(t.ran).toEqual(['hide', 'look characters']);
+    expect(t.where.inside).toBe(true);
+  });
+
   it('after the reload, opens nothing when the house won’t let you in', () => {
     const t = setUp({ sites: [rc, haga, wardrobe], pending: 'wardrobe' }, ['characters']);
     t.where.seen = true;

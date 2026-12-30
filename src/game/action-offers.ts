@@ -43,6 +43,7 @@ export interface ActionOffersDeps {
   endWand(why?: WandEnd): void; // put the wand away, saying why (cats.ts's CAT_WAND_END); by default you put it away
   menuOpen(): boolean; // a screen is open: the menu plate, the garage or the pause menu
   plateOpen(): boolean; // the menu plate is open, the one screen closeMenu closes
+  lookOpen(): boolean; // the look builder is open, which a safehouse's wardrobe opens without leaving the house
   closeMenu(): void;
   leaveHouse(): void;
   nearPlace(): Place | null;
@@ -173,8 +174,9 @@ export function actionOffers(
     {
       rank: INTERACTION_RANK.INSIDE,
       offer: () => {
-        // the menu plate (the wardrobe's lab notice) takes E to close it, as everywhere else
-        if (!places.inside || g.plateOpen()) return null;
+        // the menu plate (the wardrobe's lab notice) takes E to close it, as everywhere else, and the builder the wardrobe
+        // opened keeps F and Enter on its buttons from walking you out behind it
+        if (!places.inside || g.plateOpen() || g.lookOpen()) return null;
         // and B waits behind any screen, the builder the wardrobe opened among them
         const second = g.menuOpen() ? null : g.gateway?.second;
         return { label: 'Go outside', run: 'go-outside', notes: second ? [second] : undefined };

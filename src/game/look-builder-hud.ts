@@ -22,7 +22,7 @@ export interface LookBuilderHudDeps {
   commands: Pick<Commands, 'register'>;
   refusal(): string | null; // why the builder can't open now (in a car, with the cat wand out), or null
   turnCamera(): void; // round to your front as it opens
-  shown?(isOpen: boolean): void; // it opened or closed: inside a safehouse, where you're hidden, you show while it's open
+  showPlayer?(isOpen: boolean): void; // it opened or closed: inside a safehouse, where you're hidden, you show while it's open
   dress(look: Appearance): void; // puts the look on your character
   preview(who: Playable | null, look: Appearance): void; // stands them in your place, in that look if it's you; null for your own body
   playAs(who: Playable): void; // loads the page again as them, with ?lab=characters
@@ -152,7 +152,7 @@ export class LookBuilderHud {
     root.hidden = false;
     body.classList.add('in-look');
     this.g.turnCamera();
-    this.g.shown?.(true);
+    this.g.showPlayer?.(true);
     this.sync();
     // the screen takes the focus, on the row that is lit, so the keyboard and a screen reader start inside it
     this.focusLitRow();
@@ -179,7 +179,7 @@ export class LookBuilderHud {
     panels.close(PanelId.LOOK); // locks the mouse again if it was locked before
     root.hidden = true;
     body.classList.remove('in-look');
-    this.g.shown?.(false);
+    this.g.showPlayer?.(false);
     this.said = ''; // so the first line is read again next time it opens
     clearTimeout(this.sayLater);
     this.live.textContent = '';

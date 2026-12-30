@@ -5,7 +5,8 @@ import { ActionPrompt, type ActionPromptDeps } from '#game/prompt';
 
 // Node has no DOM: each element the prompt writes to is a stub holding what it sets
 function setup(top: Offer | null, { coarse = false } = {}) {
-  const ran: string[] = [];
+  const ran: string[] = [],
+    offers = { top }; // what E would do, which a test can change between draws
   const els = new Map<string, { hidden: boolean; innerHTML: string; textContent: string; addEventListener(): void }>();
   const $ = (id: string) => {
     if (!els.has(id)) els.set(id, { hidden: false, innerHTML: '', textContent: '', addEventListener() {} });
@@ -16,7 +17,7 @@ function setup(top: Offer | null, { coarse = false } = {}) {
     game: { inCar: false, pcar: null },
     places: { inside: null },
     wanted: { stars: 0, hideLeft: 0 },
-    interactions: { top },
+    interactions: offers,
     coarse,
     remote: null,
     carName: () => 'car',
@@ -27,7 +28,7 @@ function setup(top: Offer | null, { coarse = false } = {}) {
   const prompt = new ActionPrompt(deps);
   prompt.update();
   const pr = els.get('prompt')!;
-  return { prompt, html: () => pr.innerHTML, hidden: () => pr.hidden, ran };
+  return { prompt, html: () => pr.innerHTML, hidden: () => pr.hidden, ran, offers };
 }
 
 describe('ActionPrompt draws the first offer', () => {
@@ -95,6 +96,11 @@ describe('ActionPrompt draws the first offer', () => {
     expect(setup(o, { coarse: true }).html()).toBe(
       '<kbd>E</kbd>Go outside<button type="button" class="build" data-second>Open the wardrobe</button>',
     );
+    // gone from the offers since the last draw (you went outside): B runs nothing, before the prompt draws again
+    const left = setup(o);
+    left.offers.top = { label: 'Go inside the safehouse', run: 'hide' };
+    expect(left.prompt.pressSecond()).toBe(false);
+    expect(left.ran).toEqual([]);
     const none = setup({ label: 'Pet the cat', run: 'pet-cat' });
     expect(none.prompt.pressSecond()).toBe(false);
     expect(none.ran).toEqual([]);

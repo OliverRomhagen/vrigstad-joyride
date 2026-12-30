@@ -112,6 +112,8 @@ export class Gateways {
   private pending: GatewaySite | null;
   /** where you stood when the pending way in was asked for (null after a reload until the game starts) */
   private pendingAt: { x: number; z: number } | null = null;
+  /** the pending way in came with the page, from a lab gateway's reload, rather than from a wait for the lab's code */
+  private fromReload: boolean;
   /** how many times each gateway's lines have been said, so each comes in turn */
   private readonly said = new Map<string, number>();
   /** a lab gateway's reload is on its way: the plate says so until the page goes */
@@ -123,6 +125,7 @@ export class Gateways {
     this.g = g;
     this.siteByMark = new Map(g.sites.map(s => [gatewayMark(s), s]));
     this.pending = g.pending ? (g.sites.find(s => s.gateway.id === g.pending) ?? null) : null;
+    this.fromReload = !!this.pending;
   }
 
   /** the id of the gateway whose mode you're in, or null */
@@ -321,11 +324,12 @@ export class Gateways {
     if (!s || !this.g.game.started) return;
     const { player } = this.g;
     // where it was asked for, or after a reload, where you start: the way in runs wherever that is. Only a reload's has no spot yet
-    const reloaded = !this.pendingAt;
     this.pendingAt ??= { x: player.x, z: player.z };
     const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
     if (!left && lab && !this.g.labLoaded(lab)) return;
+    const reloaded = this.fromReload;
     this.pending = this.pendingAt = null;
+    this.fromReload = false;
     this.g.forgetPending();
     if (left) return; // walked off while the lab's code was on its way: not sent back to the gateway
     this.markSeen(lab);
@@ -342,7 +346,9 @@ export class Gateways {
 
   private open(s: GatewaySite) {
     if (this.reloading) return this.sayReloading();
-    if (this.pending === s) return; // already on its way in, at the next update: no second notice over it
+    // already on its way in, at the next update: no second notice over it. By gateway, since a reload finds the first
+    // of its sites, and each safehouse's wardrobe is one of several
+    if (this.pending?.gateway === s.gateway) return;
     const { gateway } = s,
       { lab } = gateway;
     if (!lab) return this.enter(s);
@@ -384,6 +390,7 @@ export class Gateways {
   private wait(s: GatewaySite) {
     this.pending = s;
     this.pendingAt = { x: this.g.player.x, z: this.g.player.z };
+    this.fromReload = false;
   }
 
   // nothing to press: Esc or E closes it, and E at the gateway brings it back rather than a second reload

@@ -54,6 +54,7 @@ function actions(
     cat?: Cat | null;
     menuOpen?: boolean;
     plateOpen?: boolean; // defaults to menuOpen: the open screen is the menu plate
+    lookOpen?: boolean; // the open screen is the look builder
     skroten?: boolean;
     owner?: boolean;
     dog?: boolean;
@@ -120,6 +121,7 @@ function actions(
     commands,
     menuOpen: () => !!o.menuOpen,
     plateOpen: () => o.plateOpen ?? !!o.menuOpen,
+    lookOpen: () => !!o.lookOpen,
     showPlayer: v => {
       mesh.visible = v;
     },
@@ -665,7 +667,12 @@ describe('enter and exit as commands', () => {
       quiet: true,
       run: 'close-menu',
     });
-    // another screen (the builder it opened): no B behind it
+    // the builder it opened: E, F and Enter do nothing behind it, rather than walk you out of the house
+    const builder = actions({ inside: safe, second: wardrobe, menuOpen: true, plateOpen: false, lookOpen: true });
+    expect(builder.a.interactions.top).toMatchObject({ quiet: true, run: undefined });
+    builder.a.action();
+    expect(builder.calls).not.toContain('leaveHouse');
+    // another screen (the pause menu): Go outside as before, with no B behind it
     expect(
       actions({ inside: safe, second: wardrobe, menuOpen: true, plateOpen: false }).a.interactions.top,
     ).toMatchObject({ label: 'Go outside', notes: undefined });
