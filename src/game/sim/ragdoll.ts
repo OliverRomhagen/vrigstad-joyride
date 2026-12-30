@@ -192,7 +192,7 @@ export function knockOver(
     prev[i + 2] -= _speed.z * STEP_S;
   }
   kickLimbs(prev, spread);
-  return { pos, prev, state: 'fly', t: 0, still: 0, h: person.h, from: [], scale, downS: 0, coolS: 0 };
+  return { pos, prev, state: 'fly', t: 0, still: 0, h: person.h, from: [], scale, downS: 0, coolS: DOWN_SHOVE.COOL_S };
 }
 
 /** A shove that knocks a person down: the way it goes (a unit vector along the ground), its speed (m/s) and how far
@@ -435,11 +435,14 @@ function advanceState(r: Ragdoll, fastest: number, pushed: boolean): void {
 /**
  * Jolts a body that is down (#2909): it hops and slides along (fx, fz), a unit vector along the ground, at `speedMs`,
  * at most DOWN_SHOVE.MAX_MS. Its speed is set, not added to, so hits in a row never build up; one getting up is knocked
- * back over, and its lie starts again. False, and nothing moves, while it is cooling from the last jolt
- * (DOWN_SHOVE.COOL_S), once it has been down DOWN_SHOVE.DOWN_MAX_S, or when it is up again.
+ * back over, and its lie starts again. False, and nothing moves, while it is cooling from the last jolt or the knock
+ * that floored it (DOWN_SHOVE.COOL_S), while it still moves faster than a jolt would send it (a throw in the air), once
+ * it has been down DOWN_SHOVE.DOWN_MAX_S, or when it is up again.
  */
 export function shoveRagdoll(r: Ragdoll, fx: number, fz: number, speedMs: number): boolean {
   if (r.state === 'done' || r.coolS > 0 || r.downS >= DOWN_SHOVE.DOWN_MAX_S || !(speedMs > 0)) return false;
+  // still flying faster than a jolt could send it, from the throw that knocked them over: a jolt would only slow it
+  if (fastestMs(r) > DOWN_SHOVE.MAX_MS) return false;
   const speed = Math.min(speedMs, DOWN_SHOVE.MAX_MS),
     stepX = fx * speed * STEP_S,
     stepY = speed * DOWN_SHOVE.LIFT * STEP_S,
@@ -455,6 +458,15 @@ export function shoveRagdoll(r: Ragdoll, fx: number, fz: number, speedMs: number
   r.still = 0;
   r.coolS = DOWN_SHOVE.COOL_S;
   return true;
+}
+
+/** How fast its fastest point moves (m/s), by its last step. */
+function fastestMs(r: Ragdoll): number {
+  const { pos, prev } = r;
+  let fastest = 0;
+  for (let i = 0; i < POINTS * 3; i += 3)
+    fastest = Math.max(fastest, Math.hypot(pos[i] - prev[i], pos[i + 1] - prev[i + 1], pos[i + 2] - prev[i + 2]));
+  return fastest / STEP_S;
 }
 
 /** Where a ragdoll is, from its hips (m); into `out` when given, so a step makes no new object. */

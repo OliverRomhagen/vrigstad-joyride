@@ -301,6 +301,24 @@ describe('shoveRagdoll: a hit on someone already down (#2909)', () => {
     stepRagdoll(r, flat);
     expect(shoveRagdoll(r, 0, 1, 3)).toBe(true);
     expect(r.state).toBe('fly');
+    for (let t = 0; r.state === 'fly' && t < 6; t += STEP_S) stepRagdoll(r, flat);
+    expect(r.state).toBe('lie'); // lying again, flat on the ground, before they get up anew
+    expect(minY(r)).toBeLessThan(0.2);
+  });
+
+  it("leaves a car's throw alone: no jolt as it is knocked over, nor while it flies faster than a jolt", () => {
+    const thrown = () => knockByCar(person, car(16), flat, () => 0.5) as Ragdoll,
+      alone = thrown();
+    run(alone, 1.5);
+    const r = thrown();
+    expect(shoveRagdoll(r, 0, 1, 5)).toBe(false); // the same step it was hit: a shotgun's later pellets
+    let refused = 0;
+    for (let t = 0; t < 1.5; t += STEP_S) {
+      if (t > DOWN_SHOVE.COOL_S && t < 0.5 && !shoveRagdoll(r, 0, 1, 5)) refused++; // a kick as it flies
+      stepRagdoll(r, flat);
+    }
+    expect(refused).toBeGreaterThan(0);
+    expect(ragdollCentre(r).z).toBeCloseTo(ragdollCentre(alone).z, 5); // thrown as far as with no kick
   });
 
   it('gets them up once down DOWN_MAX_S from when they fell, however often they are hit, and then takes no jolt', () => {
