@@ -1645,11 +1645,11 @@ function hurtPlayer(n: number) { if (!canHurt(health, n)) return false; const wa
   if (was >= LOW_HP && health.hp < LOW_HP && health.hp > 0) loop.sayLater('”Ja behöver nog en korv me brö.”'); return true; }   // a hint at the kiosk; true when it took any
 
 // ---------- the E prompt and the speed plate (src/game/prompt.ts) ----------
-const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, $, game, places, wanted, interactions: actions.interactions, coarse, carName, esc, showWho, runSecond: line => { const o = commands.execute(line, 'input'); if (!o.ok) toast(o.text, 2); } });   // the E prompt draws the first offer E would run (interactions.ts, #534)
+const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, $, game, places, wanted, interactions: actions.interactions, coarse, carName, esc, showWho });   // the E prompt draws the first offer E would run (interactions.ts, #534)
 const markMeshes = new MarkMeshes({ scene, marks: [...places.marks, ...gateways.marks, ...pantmaskin.marks], groundAt, floorAt: pavilionFloorAt, paintMat, mergeGeo, lit: () => prompt.offer, viewer: () => (game.inCar && game.pcar ? game.pcar : player), calm: () => calmMotion.matches, shown: gateways.markShown });   // the rings where E does something, lit where it would act (render/mark-meshes.ts); Gunnar's goes home with him
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
-input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); else prompt.pressSecond(); } });   // a control: not with a menu or the console open. B: who's this, at an RC toy its build mode (lab rc), or an offer's second thing to do
+input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode (lab rc)
 
 // ---------- multiplayer prototype: ?lab=multiplayer shows the players of this browser's other tabs; with &net=webrtc, a friend's on another computer (src/game/net/start.ts, the design in #1457) ----------
 let net: { update(): void; stepCars(at: number): void; readonly peers: number; readonly onFoot: number; isVillageCar(c: Car): boolean; toyHit(to: string, ammo: AmmoId): boolean } | null = null;
