@@ -58,6 +58,30 @@ export const LAP_LOOP: readonly Point[] = [...TORGET_TRIAL.rings, ...TORGET_TRIA
   (r): Point => [r.x, r.z],
 );
 const GATES = TORGET_TRIAL.rings.length;
+/** m along the loop to where each segment starts, by its end vertex (1 to GATES), and once round it (m) */
+const SEG_START_M: number[] = [0, 0];
+for (let i = 1; i <= GATES; i++) {
+  const [ax, az] = LAP_LOOP[i - 1]!,
+    [bx, bz] = LAP_LOOP[i]!;
+  SEG_START_M[i + 1] = SEG_START_M[i]! + Math.hypot(bx - ax, bz - az);
+}
+const LOOP_M = SEG_START_M[GATES + 1]!;
+
+// m along the loop of the point on segment seg nearest (x, z)
+function lapAlongM(seg: number, x: number, z: number): number {
+  const [ax, az] = LAP_LOOP[seg - 1]!,
+    [bx, bz] = LAP_LOOP[seg]!,
+    dx = bx - ax,
+    dz = bz - az,
+    len = Math.hypot(dx, dz);
+  return SEG_START_M[seg]! + (len > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / len, 0, len) : 0);
+}
+
+// m from `fromM` forward to `toM` along the loop, the short way round: negative when toM is behind
+function lapAheadM(fromM: number, toM: number): number {
+  const d = toM - fromM;
+  return d > LOOP_M / 2 ? d - LOOP_M : d < -LOOP_M / 2 ? d + LOOP_M : d;
+}
 
 /** Where the car is on its loop and what it is doing about being stuck: plain data, one per car. */
 export interface LapState {
@@ -77,11 +101,11 @@ export interface LapState {
   /** s a car has held it up for */
   carWaitS: number;
   /**
-   * the loop's vertex it was heading for when it last backed out, from a car or stuck, or −1: getting going again on
-   * that same segment doesn't count as past it, so a car, a kerb or a bin it can't get round sends it home after
-   * MOST_BACKS
+   * m along the loop (lapAlongM) where it last backed out, from a car or stuck, or −1: only getting STUCK_PROGRESS_M
+   * further along than that counts as past it, so a car, a kerb or a bin it can't get round sends it home after
+   * MOST_BACKS, even when backing out leaves it off the loop beside the segment before
    */
-  backSeg: number;
+  backAtM: number;
 }
 
 export const newLapState = (): LapState => ({
@@ -94,7 +118,7 @@ export const newLapState = (): LapState => ({
   backs: 0,
   clearS: 0,
   carWaitS: 0,
-  backSeg: -1,
+  backAtM: -1,
 });
 
 /** Whether the car is backing out: it drives backwards, so what is in its way is behind it (lapStep's `blocked`). */
@@ -198,7 +222,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     s.carWaitS += dt;
     if (s.carWaitS <= CAR_WAIT_S) return true;
     s.carWaitS = 0;
-    s.backSeg = s.seg;
+    s.backAtM = lapAlongM(s.seg, car.x, car.z);
     return backOut(s, 0);
   }
   s.carWaitS = 0;
@@ -222,14 +246,14 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
   s.checkS += dt;
   if (Math.hypot(car.x - s.checkX, car.z - s.checkZ) > STUCK_PROGRESS_M) {
     checkFrom(s, car);
-    if (s.seg !== s.backSeg) {
-      // going again, and past what it last backed out from, if anything
+    if (s.backAtM < 0 || lapAheadM(s.backAtM, lapAlongM(s.seg, car.x, car.z)) > STUCK_PROGRESS_M) {
+      // going again, and further along the loop than where it last backed out, if it did
       s.backs = 0;
-      s.backSeg = -1;
+      s.backAtM = -1;
     }
   } else if (s.checkS > STUCK_S) {
     checkFrom(s, car);
-    s.backSeg = s.seg;
+    s.backAtM = lapAlongM(s.seg, car.x, car.z);
     return backOut(s, out.steer);
   }
   return true;
@@ -250,11 +274,16 @@ export function inLapWay(x: number, z: number, h: number, px: number, pz: number
   return d < STOP_AHEAD_M && Math.abs(wrap(Math.atan2(dx, -dz) - h)) < STOP_HALF_RAD;
 }
 
-/** m ahead of its nose that a car stops Lillebror's car, as for someone, and m of room it wants either side of its body */
+/**
+ * m ahead of its nose that a car stops Lillebror's car, as for someone, and how far into the path its body would sweep
+ * a car must reach (m): one alongside it, touching it or not, is left to the contacts and the stuck rule, since a way
+ * wider than the car, or reaching back beside it, finds such a car both ahead and behind, and it could never move
+ */
 const CAR_WAY_AHEAD_M = STOP_AHEAD_M,
-  CAR_WAY_SIDE_M = 0.3;
+  CAR_WAY_INTO_M = 0.02;
 
-// the way ahead of Lillebror's car, as a body: from its tail to CAR_WAY_AHEAD_M past its nose, CAR_WAY_SIDE_M wider each side
+// the way ahead of Lillebror's car, as a body as wide as the car: its rounded back end at the car's nose, its front
+// CAR_WAY_AHEAD_M past it (car-body.ts: the spine is centred bodyAheadM ahead, and the ends are rounded by half the width)
 const _wayT = { lengthM: 0, widthM: 0, bodyAheadM: 0 },
   _way: CarBody = { x: 0, z: 0, h: 0, T: _wayT },
   _onWay = { x: 0, z: 0 },
@@ -265,15 +294,15 @@ const _wayT = { lengthM: 0, widthM: 0, bodyAheadM: 0 },
  * backs out): any part of o's body, not only its middle, so a car across its way stops it however long it is.
  */
 export function carInLapWay(toy: CarBody, h: number, o: CarBody): boolean {
-  _wayT.lengthM = toy.T.lengthM + CAR_WAY_AHEAD_M;
-  _wayT.widthM = toy.T.widthM + 2 * CAR_WAY_SIDE_M;
-  _wayT.bodyAheadM = CAR_WAY_AHEAD_M / 2;
+  _wayT.lengthM = CAR_WAY_AHEAD_M;
+  _wayT.widthM = toy.T.widthM;
+  _wayT.bodyAheadM = toy.T.lengthM / 2 + CAR_WAY_AHEAD_M / 2;
   _way.x = toy.x;
   _way.z = toy.z;
   _way.h = h;
   const reach = bodyReach(_way) + bodyReach(o);
   if (Math.abs(o.x - toy.x) > reach || Math.abs(o.z - toy.z) > reach) return false;
   nearestBetweenSpines(_way, o, _onWay, _onCar);
-  const r = bodyRadius(_way) + bodyRadius(o);
+  const r = bodyRadius(_way) + bodyRadius(o) - CAR_WAY_INTO_M;
   return (_onWay.x - _onCar.x) ** 2 + (_onWay.z - _onCar.z) ** 2 < r * r;
 }

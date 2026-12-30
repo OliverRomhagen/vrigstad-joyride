@@ -222,12 +222,58 @@ describe("Lillebror's laps round Torget", () => {
     const c = start(),
       s = newLapState(),
       o: LapIntent = { throttle: 0, steer: 0, brake: false };
-    for (let t = 0; t < 10; t += DT) lapStep(c, s, LapBlock.SOMEONE, DT, o);
     for (let t = 0; t < 1; t += DT) {
       lapStep(c, s, LapBlock.CLEAR, DT, o);
       drive(c, o, DT);
-      expect(lapBacking(s)).toBe(false);
     }
+    c.v = 2.65; // pinned from here on: its speed held, going nowhere
+    for (let t = 0; t < 1.4; t += DT) lapStep(c, s, LapBlock.CLEAR, DT, o); // nearly stuck
+    expect(lapBacking(s)).toBe(false);
+    for (let t = 0; t < 1; t += DT) lapStep(c, s, LapBlock.SOMEONE, DT, o);
+    for (let t = 0; t < 1.5; t += DT) {
+      lapStep(c, s, LapBlock.CLEAR, DT, o);
+      expect(lapBacking(s)).toBe(false); // its pause, then a whole new STUCK_S before it is stuck again
+    }
+  });
+
+  it('goes home from a wall by a gate, though backing out leaves it beside the segment before', () => {
+    // pinned a metre past gate k; each back-out leaves it 1.5 m before the gate and 1.5 m out on the turn's outside, more
+    // than REJOIN_M off the segment it was on, so it finds the one before; from there it rolls a metre, then hits the wall
+    const k = 3,
+      g = gate(k),
+      gIn = gate(k - 1),
+      gOut = gate(k + 1),
+      inL = Math.hypot(g.x - gIn.x, g.z - gIn.z),
+      outL = Math.hypot(gOut.x - g.x, gOut.z - g.z),
+      [ix, iz] = [(g.x - gIn.x) / inL, (g.z - gIn.z) / inL],
+      [ox, oz] = [(gOut.x - g.x) / outL, (gOut.z - g.z) / outL],
+      side = -iz * ox + ix * oz > 0 ? -1 : 1, // the perpendicular of the way in that points away from the way out
+      wall = { x: g.x + ox, z: g.z + oz, h: Math.atan2(ox, -oz) },
+      back = { x: g.x - ix * 1.5 - iz * side * 1.5, z: g.z - iz * 1.5 + ix * side * 1.5, h: Math.atan2(ix, -iz) };
+    expect(nearestLapSeg(back.x, back.z).seg).toBe(k);
+    const c = car(wall.x, wall.z, wall.h),
+      s = newLapState(),
+      o: LapIntent = { throttle: 0, steer: 0, brake: false };
+    s.seg = k + 1;
+    let home = false,
+      rollM = -1, // m rolled from where backing out left it, or −1 while pinned or backing
+      rolledBefore = false; // rolled on the segment before, as the old reset counted for getting past
+    for (let t = 0; t < 60 && !home; t += DT) {
+      home = !lapStep(c, s, LapBlock.CLEAR, DT, o);
+      if (lapBacking(s)) {
+        Object.assign(c, back, { v: -1 });
+        rollM = 0;
+      } else if (rollM >= 0 && rollM < 1) {
+        if (s.seg === k) rolledBefore = true;
+        rollM += 2 * DT;
+        Object.assign(c, { x: back.x + ix * rollM, z: back.z + iz * rollM, v: 2 });
+      } else {
+        rollM = -1;
+        Object.assign(c, wall, { v: 2.65 });
+      }
+    }
+    expect(rolledBefore).toBe(true);
+    expect(home).toBe(true);
   });
 
   // Lillebror's car at the origin heading north (−z), and a Volvo (4.8 × 1.74 m) about it
@@ -245,16 +291,24 @@ describe("Lillebror's laps round Torget", () => {
   });
 
   it('waits for a car at an angle whose corner reaches into its way', () => {
-    // heading 45° (north-east), its tail's end a metre east of the toy's line
-    const angled = volvo(2.08, -2.58, Math.PI / 4);
+    // heading 45° (north-east), its tail's end 0.7 m east of the toy's line
+    const angled = volvo(1.78, -2.58, Math.PI / 4);
     expect(inLapWay(0, 0, 0, angled.x, angled.z)).toBe(false);
     expect(carInLapWay(toy, 0, angled)).toBe(true);
   });
 
   it('waits for your car when its nose is across its way', () => {
-    const yours = { x: 2.5, z: -1, h: -Math.PI / 2, T: VEHICLE_SPECS.saab }; // heading west, its nose over the line
+    const yours = { x: 2, z: -1, h: -Math.PI / 2, T: VEHICLE_SPECS.saab }; // heading west, its nose over the line
     expect(inLapWay(0, 0, 0, yours.x, yours.z)).toBe(false);
     expect(carInLapWay(toy, 0, yours)).toBe(true);
+  });
+
+  it('doesn’t wait for a car touching its side, forwards or backing out', () => {
+    for (const beside of [volvo(1.02, 0, 0), volvo(2.55, 0, -Math.PI / 2)]) {
+      // parallel, and its nose against the toy's flank: their bodies touch, 0.15 + 0.87 m apart
+      expect(carInLapWay(toy, 0, beside)).toBe(false);
+      expect(carInLapWay(toy, Math.PI, beside)).toBe(false);
+    }
   });
 
   it('ignores a car behind it, unless it is backing out towards it', () => {

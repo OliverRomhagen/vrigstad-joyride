@@ -56,18 +56,24 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
     o: LapIntent = { throttle: 0, steer: 0, brake: false };
   let home = false,
     backed = false,
+    blockedT = -1, // s when a car was first in its way, and when it first backed out
+    backT = -1,
     segs = 0,
     t = 0;
   for (; t < secs && !home; t += DT) {
     const seg = s.seg,
       h = lapBacking(s) ? toy.h + Math.PI : toy.h,
       blocked = other && carInLapWay(toy, h, other) ? LapBlock.CAR : LapBlock.CLEAR;
+    if (blocked === LapBlock.CAR && blockedT < 0) blockedT = t;
     home = !lapStep(toy, s, blocked, DT, o);
-    if (lapBacking(s)) backed = true;
+    if (lapBacking(s) && !backed) {
+      backed = true;
+      backT = t;
+    }
     if (s.seg !== seg) segs++;
     if (!home) f.drive(toy, o.throttle, o.steer, o.brake, DT, false);
   }
-  return { home, backed, segs, t };
+  return { home, backed, segs, t, blockedT, backT };
 }
 
 describe("Lillebror's laps on the real driving", () => {
@@ -80,7 +86,8 @@ describe("Lillebror's laps on the real driving", () => {
 
   it('waits for a car parked across its loop, then goes home when it can never get past', () => {
     const r = lap({}, 'volvo', 180);
-    expect(r.backed).toBe(true);
+    expect(r.blockedT).toBeGreaterThan(0);
+    expect(r.backT - r.blockedT).toBeGreaterThan(4.9); // waits its five seconds before it first backs out
     expect(r.home).toBe(true);
   });
 });
