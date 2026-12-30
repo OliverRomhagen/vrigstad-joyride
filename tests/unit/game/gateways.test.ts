@@ -415,7 +415,8 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     for (const name of ['go', 'rc'])
       commands.register(name, {
         help: 'a stand-in that refuses in a car, as go rc does',
-        run: a => (game.inCar ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`),
+        run: a =>
+          game.inCar ? refuse('in-car', 'Get out of the car first.') : `${ran.push(`${name} ${a.join(' ')}`)}`,
       });
     const standAt = vi.fn(() => {
       game.inCar = false;
