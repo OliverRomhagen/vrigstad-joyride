@@ -2,7 +2,7 @@
 // thing to give up, and only helps when the GPU is what's slow. Plain numbers, no DOM, so the tests feed it made-up frames.
 
 const MIN_PIXEL_RATIO = 1; // below a CSS pixel the village goes mushy
-const STEP = 0.25;
+const RATIO_STEP = 0.25; // how far the pixel ratio moves at a time, down or up
 const SLOW_FPS = 50;
 const FAST_FPS = 57; // a 60 Hz screen keeping up: far enough over SLOW_FPS that it doesn't flip back and forth
 const WINDOW_MS = 1000; // frames are judged this much at a time
@@ -84,7 +84,7 @@ export class AdaptivePixelRatio {
     if (this.fastWindows < this.fastNeeded || this.current >= this.top) return;
     this.fastWindows = 0;
     this.sinceUp = 0;
-    this.current = Math.min(this.top, this.current + STEP);
+    this.current = Math.min(this.top, this.current + RATIO_STEP);
   }
 
   private stepDown(fps: number): void {
@@ -93,7 +93,7 @@ export class AdaptivePixelRatio {
       if (this.sinceUp <= FAST_WINDOWS) this.fastNeeded = Math.min(MAX_FAST_WINDOWS, this.fastNeeded * 2);
       this.sinceUp = Number.POSITIVE_INFINITY; // a step down ends the step up's test: it held or it didn't
       this.before ??= { ratio: this.current, fps };
-      this.current = Math.max(this.floor, this.current - STEP);
+      this.current = Math.max(this.floor, this.current - RATIO_STEP);
       return;
     }
     // at the floor: if it got no faster on the way down (a screen held at 30 Hz), the pixels are given back. Judged only
