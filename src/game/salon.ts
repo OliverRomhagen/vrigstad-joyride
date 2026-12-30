@@ -1,0 +1,162 @@
+// The barber chair in the hair salon at Torget 1 (#2924): what E offers at it, the `barber-chair` command E runs, and
+// the haircut's price. Sitting down opens the character builder on your hair only, facing the mirror; keeping a new
+// style costs HAIRCUT_KR. Where the salon is and what stands in it is world/salon.ts's, its look render/salon.ts's.
+// No DOM here: the builder and the camera come in as callbacks.
+import type { Room } from '#world/rooms';
+import { BARBER_CHAIR, CHAIR_SIDE, SALON_FACING_BACK, salonPoint, seatFloorAt } from '#world/salon';
+import { command } from './command-args';
+import { type Commands, refuse } from './commands';
+import { fmtKr, HAIRCUT_KR, pay, type Wallet } from './economy';
+import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
+import type { LookSession } from './look-builder';
+import { type Appearance, AppearancePart } from './sim/appearance';
+
+/** What keeping a new look in the barber chair comes to. */
+export const HaircutBill = {
+  /** the same hair as you came in with: nothing to pay, nothing changed */
+  SAME: 'same',
+  /** a new style, paid for */
+  PAID: 'paid',
+  /** a new style you can't pay for: it isn't cut */
+  CANT_AFFORD: 'cant-afford',
+} as const;
+export type HaircutBill = (typeof HaircutBill)[keyof typeof HaircutBill];
+
+/** The bill for going from `from` to `to` with `kr` in your wallet: only the hair is the barber's. */
+export function haircutBill(from: Pick<Appearance, 'hair'>, to: Pick<Appearance, 'hair'>, kr: number): HaircutBill {
+  if (from.hair === to.hair) return HaircutBill.SAME;
+  return kr >= HAIRCUT_KR ? HaircutBill.PAID : HaircutBill.CANT_AFFORD;
+}
+
+/** What the builder says when you can't pay. */
+const HAIRCUT_REFUSAL = `You can't afford a haircut: it costs ${fmtKr(HAIRCUT_KR)}.`;
+
+/** Pays for the haircut from `from` to `to` when it is one; why it can't, or null when it's paid or free. */
+export function payForHaircut(wallet: Wallet, from: Pick<Appearance, 'hair'>, to: Pick<Appearance, 'hair'>) {
+  const bill = haircutBill(from, to, wallet.kr);
+  if (bill === HaircutBill.CANT_AFFORD) return HAIRCUT_REFUSAL;
+  if (bill === HaircutBill.PAID) pay(wallet, HAIRCUT_KR);
+  return null;
+}
+
+/** The parts the barber chair changes. */
+export const HAIRCUT_PARTS: readonly AppearancePart[] = [AppearancePart.HAIR];
+
+/** The command E runs at the chair. */
+export const BARBER_CHAIR_COMMAND = 'barber-chair';
+/** Why the chair didn't seat you, beside not being in reach: the builder can't open now (the cat's wand out, say). */
+const SalonRefusal = { BUILDER: 'builder-refused' } as const;
+
+/** how far from the chair's middle E reaches it (m) */
+const CHAIR_REACH_M = 1.3;
+
+/** What the chair reads from the rest of the game. */
+export interface SalonDeps {
+  room: Room;
+  game: { readonly inCar: boolean };
+  player: { readonly x: number; readonly z: number };
+  wallet: Wallet;
+  /** stands you at (x, z), facing h (a heading), on foot and still */
+  standAt(x: number, z: number, h: number): void;
+  /** sits you down where you stand, as the sit emote does, or stands you up */
+  sit(on: boolean): void;
+  /** opens the character builder for the session; why it can't, or null when it did */
+  openBuilder(session: LookSession): string | null;
+  /** closes the builder, when something else got you up (a respawn) */
+  closeBuilder(): void;
+  toast(line: string): void;
+}
+
+/** The barber chair: E sits you down, the builder on your hair opens, and getting up stands you beside it. */
+export class Salon {
+  /** you sit in the barber chair */
+  seated = false;
+  private readonly g: SalonDeps;
+  private readonly chair: { x: number; z: number };
+  private readonly side: { x: number; z: number };
+  private readonly session: LookSession;
+
+  constructor(g: SalonDeps) {
+    this.g = g;
+    this.chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v);
+    this.side = salonPoint(CHAIR_SIDE.u, CHAIR_SIDE.v);
+    this.session = {
+      parts: HAIRCUT_PARTS,
+      label: `Cut · ${fmtKr(HAIRCUT_KR)}`,
+      pay: (from, to) => {
+        const why = payForHaircut(g.wallet, from, to);
+        if (why) g.toast(why);
+        return why;
+      },
+      closed: () => this.getUp(),
+    };
+  }
+
+  private near(): number | null {
+    if (this.g.game.inCar || this.seated) return null;
+    const d = Math.hypot(this.chair.x - this.g.player.x, this.chair.z - this.g.player.z);
+    return d < CHAIR_REACH_M ? d : null;
+  }
+
+  /** E at the chair, at its rank. */
+  get interaction(): Interaction {
+    return {
+      rank: INTERACTION_RANK.BARBER_CHAIR,
+      reaches: true,
+      offer: () => {
+        const distM = this.near();
+        return distM === null ? null : { label: 'Sit in the barber chair', run: BARBER_CHAIR_COMMAND, distM };
+      },
+    };
+  }
+
+  /** The floor under (x, z) while you sit (m, the terrain's), or null: main.ts's floorAt asks it first. */
+  floorAt(x: number, z: number): number | null {
+    return this.seated ? seatFloorAt(this.g.room, x, z) : null;
+  }
+
+  /** Sits you down facing the mirror and opens the builder on your hair; why the builder can't open, or null when you sat down. */
+  private sitDown(): string | null {
+    this.seated = true;
+    this.g.standAt(this.chair.x, this.chair.z, SALON_FACING_BACK);
+    this.g.sit(true);
+    const why = this.g.openBuilder(this.session);
+    if (why) this.getUp();
+    return why;
+  }
+
+  /** Stands you up beside the chair, facing into the shop; nothing when you don't sit. */
+  getUp() {
+    if (!this.seated) return;
+    this.seated = false;
+    this.g.sit(false);
+    this.g.standAt(this.side.x, this.side.z, SALON_FACING_BACK);
+  }
+
+  /** Each step: something that moved you off the chair (a respawn, Gripen!) gets you up, and closes the builder. */
+  step(x: number, z: number) {
+    if (!this.seated || seatFloorAt(this.g.room, x, z) !== null) return;
+    this.seated = false;
+    this.g.sit(false);
+    this.g.closeBuilder();
+  }
+
+  registerCommands(commands: Pick<Commands, 'register'>) {
+    commands.register(
+      BARBER_CHAIR_COMMAND,
+      command({
+        help: 'sit in the barber chair at the salon on Torget, for a haircut',
+        details: `Opens the character builder on your hair, facing the mirror. A new style costs ${fmtKr(HAIRCUT_KR)}.`,
+        examples: [BARBER_CHAIR_COMMAND],
+        access: 'player',
+        args: [],
+        run: () => {
+          if (this.near() === null)
+            return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, 'The barber chair is in the salon on Torget.');
+          const why = this.sitDown();
+          return why ? refuse(SalonRefusal.BUILDER, why) : 'You sit down in the barber chair.';
+        },
+      }),
+    );
+  }
+}

@@ -8,7 +8,7 @@ import { type Building, LandUse, ParkingKind, Surface, type WorldData } from './
 import { HALO_DROP_M } from './furniture/definitions';
 import { lampPoolAcrossM } from './furniture/placement';
 import type { Heightfield } from './heightfield';
-import { inFrame, pointInPolygon } from './polygon';
+import { fromFrame, inFrame, pointInPolygon } from './polygon';
 import { SignFace, SignLayout, type SignLook } from './signage';
 import { BIN, PICNIC_TABLES } from './slattsjon';
 import { withTorgetGround } from './torget-ground';
@@ -1327,10 +1327,8 @@ export const LANDMARKS: readonly Landmark[] = [
 ];
 
 /** The world point at (u, v) in a landmark's frame, or any other frame with an origin and an angle. */
-export function landmarkPoint({ x, z, angle }: Pick<Landmark, 'x' | 'z' | 'angle'>, u: number, v: number) {
-  const c = Math.cos(angle),
-    s = Math.sin(angle);
-  return { x: x + u * c - v * s, z: z + u * s + v * c };
+export function landmarkPoint(frame: Pick<Landmark, 'x' | 'z' | 'angle'>, u: number, v: number) {
+  return fromFrame(frame, u, v); // a new point each time: callers spread it
 }
 
 /** The highest ground at a mass's corners, which its heights count from (m), as BuildingShape's `hi`; or the ground at the landmark's `floor`. */

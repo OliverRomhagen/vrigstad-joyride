@@ -71,6 +71,8 @@ import { Decks } from '#world/decks';
 import { DivingTower } from '#world/diving-tower';
 import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
+import { openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
+import { CHAIR_BEHIND, SALON_FACING_BACK, salonPoint, salonRoom, salonSign, salonSolids } from '#world/salon';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { A_PLAN } from '#world/tallasen';
@@ -253,6 +255,8 @@ import { OWNER_R_M, OwnerMode, YardOwner } from './yard-owner';
 import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
 import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
+import { SalonMeshes } from './render/salon';
+import { Salon } from './salon';
 import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, onMaps, type Place, PlaceKind, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
@@ -264,7 +268,7 @@ import { type FootMoves, HOME, HOP, standAt, swimmingNow } from './player';
 import { type BodyKick, newRock, rockBody } from './sim/body-recoil';
 import { isDown, knockDown, newKnockdown, standUp } from './sim/knockdown';
 import { STEP_S } from './sim/fixed-step';
-import { EMOTE_REFUSAL, type EmoteRefusal, type Emoting, registerEmoteCommand } from './emotes';
+import { EMOTE_REFUSAL, EmoteId, type EmoteRefusal, type Emoting, registerEmoteCommand, startEmote } from './emotes';
 import { PlayerPose } from './render/player-pose';
 import { BikeRider } from './render/bike-rider';
 import { CarEntry } from './render/car-entry';
@@ -659,10 +663,16 @@ const buildings = new BuildingIndex(D), { footprints: bPolys } = buildings;
 const collide = buildings.collide.bind(buildings);
 buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and cats as walls do (#238)
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
+const salonAt = salonRoom(heightfield);   // the hair salon at Torget 1 (#2924, src/world/salon.ts): its chairs, counter and basin in src/game/salon.ts, render/salon.ts
+const rooms: readonly Room[] = [salonAt];   // the insides you walk into (src/world/rooms.ts): cut out of their houses, walls and doors as solids
+for (const r of rooms) openRoom(buildings, r);
+const salonFurniture = salonSolids();
+for (const { p } of salonFurniture) buildings.addSolid(p);   // the salon's counter, basin, shelf and waiting chairs, which you walk round, and Rapier's too
+let salon: Salon | null = null;   // the barber chair, made with the character builder further down: while you sit in it, floorAt stands you on its seat
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
 for (const s of petrolStations) for (const { p } of s.solids) buildings.addSolid(p);   // the pumps' islands and the price signs
 const landmarkStepAt = landmarkSteps(heightfield, bareGroundAt);   // a step only where it stands above the path or road beside the door
-floorAt = (x, z) => trainingFloorAt(x, z) ?? yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z) ?? jetties.deckAt(x, z) ?? rockTopAt(x, z, hAt);   // everyone stands on the even floor of Skroten's workshop, on the steps at the church's doors, on the jetties, and on the training room's floor out past the village (sim/arena-stages.ts)
+floorAt = (x, z) => salon?.floorAt(x, z) ?? roomFloorAt(rooms, x, z) ?? trainingFloorAt(x, z) ?? yardFloorAt(yard, x, z, hAt) ?? landmarkStepAt(x, z) ?? jetties.deckAt(x, z) ?? rockTopAt(x, z, hAt);   // everyone stands on the even floor of Skroten's workshop, on the steps at the church's doors, on the jetties, and on the training room's floor out past the village (sim/arena-stages.ts)
 // the roofs you can stand on (#1526), drawn as the building meshes are; heights above the ground where you stand, as the player's are
 // Slättsjön's diving tower (#2603): its two platforms are floors you stand on as on a roof; its ladder and the jetty's bathing ladders are climbed (loop.ts)
 const tower = new DivingTower((x, z) => waterBodies.levelAt(x, z), groundAt);
@@ -688,7 +698,7 @@ addLandmarks(scene, { heightfield, litWindows, windowSpill, boardSeams: celShade
 freeChurchModels = null;   // their triangles are in the landmarks' mesh: the parsed models needn't stay for the visit
 const houses = addBuildings(scene, D, heightfield, { rnd, pick, maxAnisotropy, addedKeys, skip: [SKROT_HALL, ...LANDMARKS.flatMap(l => l.at)], shopfronts: shopfrontByBuilding, noDoorAt: SAFEHOUSES.map(([, x, z]) => ({ x, z })), roads, outbuildingDoorsAt, houseStyleAt, flatWalls: celShaded, boardSeams: celShaded, toonWindows: celShaded, windowFramesM: celShaded ? (coarse ? WINDOW_FRAMES_COARSE_M : WINDOW_FRAMES_M) : 0, litWindows, windowSpill });   // rolls rnd() for the house colours, before any tree spot
 let shopfrontMeshes = addShopfronts(scene, shopfrontsAtLoad, hAt);
-const signsOn = (d: WorldData) => withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield);   // the landmarks have their own (src/world/landmark-signs.ts)
+const signsOn = (d: WorldData) => [...withLandmarkSigns(planSigns(d, heightfield, roads, outbuildingDoorsAt, houseStyleAt), d.b, heightfield), salonSign(salonAt)];   // the landmarks have their own (src/world/landmark-signs.ts); the salon's over its window
 let signMeshes = addSigns(scene, signsOn(D), maxAnisotropy);   // generic shop signs (#798) on the buildings the POIs in D.poi say are shops, from the data only: no rnd()
 const stationMeshes = addPetrolStations({ scene, stations: petrolStations, osmId: s => D.poi![s.poi].i, heightAt: hAt, maxAnisotropy });
 const signedBuildings = new Set((D.poi ?? []).flatMap(p => (p.b === undefined ? [] : [p.b])));   // the buildings a sign can be on: buildingsChanged plans the signs again only when one of them changed
@@ -836,9 +846,9 @@ let toyLock: ((out: LockTarget) => boolean) | null = null;   // what an RC helic
 let rcOthers: RemoteToys | null = null;
 let rcHitTick: ((ammo: AmmoId, at: { x: number; y: number; z: number }) => void) | null = null;   // flashes the plane's aim cross when one of its shots hits another player's plane at `at`, and sounds the hit there
 const rcRoom: ToyRoom = { local: () => rc?.toys ?? null, seat: n => { if (rc) rc.stand = n; }, show: (id, t, at) => rcOthers?.show(id, t, at), remove: id => rcOthers?.remove(id), struck: (ammo, gun, hits, seed, damages) => rc?.struck(ammo, gun, hits, seed, damages) ?? false, toast: line => toast(line, 4) };
-const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), ceilingAt: stationMeshes.ceilingAt, slopeOver: (px, py, pz, cx, cz, clear) => jetties.slopeOver(px, py, pz, cx, cz, clear), waterLevelAt, get swimming() { return !!player.swimming; }, get bodySizeK() { return bodySizeK(); }, towerTopAt: (x, z) => tower.topAt(x, z), get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
+const cameraRig = new CameraRig({ camera, sun, skyDome, game, view, get toy() { return rc?.camera ?? null; }, roofTopAt: (x, z) => roofs.topAt(x, z), ceilingAt: stationMeshes.ceilingAt, slopeOver: (px, py, pz, cx, cz, clear) => jetties.slopeOver(px, py, pz, cx, cz, clear), waterLevelAt, get swimming() { return !!player.swimming; }, get bodySizeK() { return bodySizeK(); }, towerTopAt: (x, z) => tower.topAt(x, z), roomAt: (x, z, y, marginM) => roomAt(rooms, x, z, y, marginM), get dragging() { return input.dragging; }, get inside() { return !!places.inside; },
   groundAt, heightAt: (x, z) => trainingFloorAt(x, z) ?? hAt(x, z), rnd: dmgRnd, calmMotion, get sunIntensity() { return daylight.sunIntensity; },
-  get showroom() { return inGarage(); }, get showroomPitch() { return garage.pitchGoal; }, get showroomCar() { return showroom.size; }, get posing() { return lookBuilder.isOpen; } });   // the camera circles the car while the garage is open, fitted to its size
+  get showroom() { return inGarage(); }, get showroomPitch() { return garage.pitchGoal; }, get showroomCar() { return showroom.size; }, get posing() { return lookBuilder.isOpen; }, get shot() { return salon?.seated ? salonMeshes.chairShot : null; } });   // the camera circles the car while the garage is open, fitted to its size
 const shake = cameraRig.shake;
 // the ISO 800 grain (src/game/presentation/) runs faster while the camera moves; it compares with the camera last frame
 const grainPos = new THREE.Vector3(), grainQuat = new THREE.Quaternion();
@@ -850,7 +860,8 @@ const carEntry = new CarEntry({ person: () => player.mesh, driven: () => (game.i
 const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunStreaks({ sunDir: SUN_DIR });
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); fadeTower(camera.position, null, Infinity); return; } // the editor camera is the builder's (build-mode.ts), not the player's; the diving tower solid at once, as build mode pauses the game (dt 0)
-  cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped && !gunBench.bench.isOpen, gunInHand, pickadoll.gunKickRad, pickadoll.aimShare);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
+  cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); cameraRig.fitNearToRoom(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped && !gunBench.bench.isOpen, gunInHand, pickadoll.gunKickRad, pickadoll.aimShare);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
+  salonMeshes.update(camera.position, !!roomAt(rooms, camera.position.x, camera.position.z, camera.position.y));   // the salon's room near the camera, its mirror while the camera is in it
   gunBench.update(camera);   // the range's gun bench: while it's open, the camera close on the gun in its vise, after the rest
   fadeTower(camera.position, game.inCar || firstPerson.on ? null : player.mesh.position, dt);   // once the camera is where it ends up
   houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
@@ -979,6 +990,7 @@ const onlookers = new Onlookers({ get started() { return game.started; }, get st
 const places: Places = new Places({ footprints: bPolys, roads: R, police: wanted.onDuty, lieLow: secs => wanted.lieLow(secs), toast, get stars() { return wanted.stars; } });
 const mapPlaces = onMaps(places.list, [BEACH_LABEL]);   // and Slättsjöbadet's name, on the minimap and the M map only (#2602)
 placeBuildings({ scene, places, heightAt: hAt, boxGeo, paintMat });
+const salonMeshes = new SalonMeshes({ scene, room: salonAt, player: player.mesh, nightLevel: () => dark });
 const skrotenMeshes = new SkrotenMeshes({ scene, heightAt: hAt, owner: () => yardOwner.owner, now: () => loop.drawnS, layout: yard, coarse, carModel: d => vehicleVisuals.template(d), nightLevel: () => dark, calmMotion });
 const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicleVisuals.visibleModel(c) });   // Plåt-Pelle's price in the windscreens and rear windows on his lot
 await step(LoadPartId.FURNITURE);
@@ -1311,6 +1323,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
     ...(lab.on('donuts') ? { donuts: () => { if (game.inCar) return { ...DONUT_START, name: 'the car park by the raggare' }; bringDonutCar(); return { x: DONUT_START.x - Math.cos(DONUT_START.h) * DOOR_STAND_M, z: DONUT_START.z - Math.sin(DONUT_START.h) * DOOR_STAND_M, h: DONUT_START.h, name: 'your car on the car park' }; } } : {}),   // go donuts (lab donuts): your last car brought out, you at its door
     hemkop: { ...PANT_STAND_AT, name: "the pantmaskin at Hemköp" },   // go hemkop: in front of the pantmaskin by its door
+    frisor: { ...salonPoint(CHAIR_BEHIND.u, CHAIR_BEHIND.v), h: SALON_FACING_BACK, name: 'the barber chair in the salon on Torget' },   // go frisor: inside, behind the chair, facing it and the mirror (#2924)
     tallasen: { x: A_PLAN.x, z: A_PLAN.z, h: A_PLAN.angle, name: 'the centre spot at Tallåsen' },   // go tallasen: on the A-plan, facing the north goal (#2530)
     slattsjon: { x: -164.1, z: -675.6, h: 0.48, name: "Slättsjön's south shore" },   // go slattsjon: on the grass facing the lake, where its bed slopes gently down to deep enough to swim 6 m out (#92)
     vaxjovagen: { x: -42, z: 350, h: Math.atan2(-16, -36), name: 'Växjövägen, heading out of the village' },   // go vaxjovagen: south of the houses, facing down the road out, where three stars set a roadblock ahead (#2764)
@@ -1588,6 +1601,11 @@ const lookHud = new LookBuilderHud({ root: $('look'), body: document.body, build
   playAs: who => { const o = commands.execute(`play-as ${who}`, 'panel'); if (!o.ok || !o.reloads) toast(o.text, 2); },   // the console's play-as, as the Lab tab runs lab on: its refusals and hooks apply
   refusal: () => (game.inCar ? 'Get out of the car first.' : colony.wand ? 'Put the wand away first.' : null),   // the wand's string would hang beside a stand-in; playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
   turnCamera: () => { const door = places.inside?.door; if (door) player.h = Math.atan2(door.nx, -door.nz); view.camYaw = wrap(player.h + Math.PI); }, showPlayer: isOpen => { if (places.inside) player.mesh.visible = isOpen; } });   // walking forward faces you the camera's way, so half a turn faces it; in a safehouse, its wardrobe opens the builder (#2217), and you, hidden there, show while it's open, turned to the street first, or the camera in front of you stands inside the house's wall
+// the barber chair in the salon on Torget (#2924, src/game/salon.ts): E sits you facing the mirror, with the builder on your hair only, for HAIRCUT_KR
+salon = new Salon({ room: salonAt, game, player, wallet, toast: line => toast(line, 3), standAt: (x, z, h) => { standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; },
+  sit: on => { if (on) startEmote(player, EmoteId.SIT); else player.emote = null; }, openBuilder: session => lookHud.tryOpen(undefined, session), closeBuilder: () => lookHud.close() });
+salon.registerCommands(commands);   // barber-chair: what E runs at the chair
+actions.interactions.add(salon.interaction);
 // play-as <character>, with ?lab=characters: loads the page again as them, where you stand, as lab on does
 if (lab.on('characters') && character) labLoad(import('./play-as')).then(m => m.registerPlayAs(commands, { playingAs: character, reloadAs: who => { location.search = withParam(withParam(location.search, CHARACTER_PARAM, who), 'at', atParam(spotNow())); } })).catch(err => console.warn('Lab: characters failed', err));
 // T: a tuned EPA-traktor's switch under the wheel (src/game/sim/upgrades.ts)
@@ -1696,6 +1714,7 @@ loop.addFrameUpdate(() => pickupProps.draw(ownsItem));
 const canWalkOver = () => !game.inCar && !places.inside && !isDown(knockdown) && !rider.down;   // who takes what they walk over, a can or a drop: on your feet, outdoors, out of a car
 loop.addStepUpdate(() => { keepDay(canField, canDayOf(dayClock.real)); if (!game.started || !canWalkOver()) return; const { result, spot } = pickUpCan(canField, items, game.inventory, player.x, player.z, player.y); if (result === CanPickup.TAKEN) { toast(PANT_LINES.picked(countOf(game.inventory, TOMBURK.id)), 1.5); inventoryChanged(TOMBURK.id); } else if (result === CanPickup.FULL && spot !== canFullAt) toast(PANT_LINES.full[spot % PANT_LINES.full.length]!, 2.5); canFullAt = result === CanPickup.FULL ? spot : -1; });
 loop.addStepUpdate(dt => pantmaskin.step(dt));
+loop.addStepUpdate(() => salon?.step(player.x, player.z));   // moved off the barber chair (a respawn, Gripen!): up, and the builder closed
 loop.addFrameUpdate(() => pantFace.show(pantmaskin.screen));
 loop.addOverlayUpdate(() => canProps.draw(canField, loop.drawnS, camera.quaternion), PerfSection.OTHER);   // after the camera has moved: each glimmer faces this frame's view
 // ---------- drops: what someone you knock out leaves, floating in its glow until you walk over it, and the ostkaka set out in the village (src/game/drops.ts, sim/drops.ts, render/drop-props.ts) ----------
@@ -1756,7 +1775,7 @@ const NO_FENCES: Pick<PlotBoundaries, 'panels' | 'detach' | 'reattach'> = { pane
 // the jetties' planks are boxes in Rapier's world, with real edges, over the lake bed its car's ground has under them (#2602)
 const rapierJetties = { deckAt: (x: number, z: number) => jetties.deckAt(x, z), boxes: () => [...jetties.boxes(), ...tower.boxes()] };   // and the diving tower's legs, boxes beside them that its cars meet (#2603)
 const solidStoodUp = ({ p, heightM }: StandingSolid) => ({ p, topY: p.flatMap((x, i) => (i % 2 ? [] : [hAt(x, p[i + 1]) + heightM])) });   // a solid's outline, stood up to its height over the ground
-const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater: waterUnderJetties.inWater.bind(waterUnderJetties), railings: bridges.railingWalls(), decks: bridges, jetties: rapierJetties, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, sightWalls: plots.runs.filter(r => r.kind === BoundaryKind.HEDGE), yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids).map(solidStoodUp)] }, drivenSolids: standingSolids.map(solidStoodUp),
+const startRapier = () => loader.track(LoadPartId.COLLISION, COLLISION_PART, simulated(loadingSimulation.physics).then(() => fencesBuilt.catch(() => NO_FENCES)).then(fences => startRapierLab({ scene, data: D, heightfield, groundAt, inWater: waterUnderJetties.inWater.bind(waterUnderJetties), railings: bridges.railingWalls(), decks: bridges, jetties: rapierJetties, placements: furniture.layout.placements, furniture: { detach: (...a) => furniture.draw.detach(...a), reattach: (...a) => furniture.draw.reattach(...a) }, fences, sightWalls: plots.runs.filter(r => r.kind === BoundaryKind.HEDGE), yard: { passable: yard.passable, solids: [...yard.solids, ...petrolStations.flatMap(st => st.solids).map(solidStoodUp), ...salonFurniture.map(solidStoodUp)] }, drivenSolids: standingSolids.map(solidStoodUp),
   cars, people: crowd.npcs, player, inCar: () => game.inCar, playerCar: () => game.pcar, solidPeople: [{ at: () => yardOwner.body, r: OWNER_R_M }, { at: () => gillet.body, r: GILLET_HOST_R_M }], addStepUpdate: (update, section) => loop.addStepUpdate(update, section), addFrameUpdate: (update, section) => loop.addFrameUpdate(update, section), knockDown: (id, down) => streetLamps.knockDown(id, down), knockedOver: (what, x, z) => impactSound.propDown(what, x, z), cottageDoor: () => gillet.host.door,
   fenceDown: (k, down) => { if (down) boundaryIndex?.knockOff(k, fences.panels[k]); else boundaryIndex?.putBack(k); } })), COLLISION_FAILED).then(s => {
   rapierLab = s;
@@ -2117,7 +2136,7 @@ const surroundings = new Surroundings({ lakeAt: (x, z) => waterBodies.lakeAt(x, 
 const ambienceClock = { hour: 0, night: 0, windMps: parseCloudConfig(new URLSearchParams(location.search), coarse).windSpeedMps };   // the wind the clouds drift on, ?wind=from°,m/s
 // the real clock reaches the birds as the game's own day and skip, so its dawn and dusk run smoothly
 const ambienceSound = new AmbienceSound(sounds, surroundings, () => gameMomentOf(dayClock, ambienceClock));
-loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z, !!places.inside, performance.now() / 1000); }, PerfSection.AUDIO);
+loop.addFrameUpdate(() => { if (game.started) ambienceSound.update(camera.position.x, camera.position.z, !!places.inside || !!roomAt(rooms, camera.position.x, camera.position.z, camera.position.y), performance.now() / 1000); }, PerfSection.AUDIO);
 // your footsteps on foot, of what you step on, in time with your feet, and a thump as you land (src/game/audio/step-sound.ts, #1411)
 // music from places in the village (src/game/audio/placed-music.ts, #704): a feature adds a source; only the nearest is heard, standing back under the game's own music
 const placedMusic = new PlacedMusic({ pieces: PIECES, sound: sounds, maxVoices: coarse ? MUSIC_VOICES.PHONE : MUSIC_VOICES.DESKTOP, scoreOn: () => music.isPlaying, yieldsToScore: coarse, now: () => game.clockS });   // the game's clock, not the page's: the crews' cannon fires on a box's beat (lab crews), so it runs as the game does below 15 fps and stands still while paused; the steps' own, as the cannon fires in them (rule 5)

@@ -7,6 +7,7 @@ import { SHOWROOM_CAMERA_FROM_NOSE_RAD, SHOWROOM_PITCH_DEFAULT_RAD } from '#game
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
+import { clampIntoRoom, type Room } from '#world/rooms';
 import type { Sky } from './sky';
 import { CAMERA_FOV_DEG, SUN_DIR } from './stage';
 import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
@@ -66,6 +67,18 @@ const TOWER_CHECK_SHARES = [0, 0.5, 1] as const; // untilted, halfway, fully til
 const TOY_AIM_SHARE = 0.5;
 /** m: the near plane while the camera follows a toy you steer by remote (lab rc), as close as first person's */
 const TOY_NEAR_M = 0.1;
+// in a room (#2924): the camera follows this close (m, times the zoom), its near plane comes in from the outdoor 0.8 m,
+// and it stays this far inside the walls, floor and ceiling (m), more than the near plane's corners reach from the
+// camera at 0.2 m: 0.3 m on a 16:9 screen, 0.36 m on a 21:9 one
+const ROOM_FOLLOW_M = 2.5,
+  ROOM_NEAR_M = 0.2,
+  ROOM_CLEAR_M = 0.4;
+/** s: how long the camera takes to come in to ROOM_FOLLOW_M through a door, and to go back out to FOOT_FOLLOW_M */
+const ROOM_EASE_S = 0.25;
+/** m: once in a room, the camera keeps to it until you are this far out of its box: past a doorway's depth, so standing in the door doesn't flip it every frame */
+const ROOM_KEEP_M = 0.5;
+/** m: how far behind you the camera follows on foot, outdoors (times the zoom) */
+const FOOT_FOLLOW_M = 6.2;
 
 /** What the camera reads from the rest of the game. The getters are read every frame. */
 export interface CameraRigDeps {
@@ -94,7 +107,12 @@ export interface CameraRigDeps {
   readonly swimming?: boolean; // afloat in deep water (player.swimming, #92): your shoulders are at the surface
   readonly bodySizeK?: number; // your body's size beside a grown-up's (lillebror's is smaller): where your shoulders are
   towerTopAt?(x: number, z: number): number; // the diving tower's top over a spot (m), -Infinity off it: the tilt lifts no camera through its boards
+  /** the room you are in on foot (world/rooms.ts), at a height `y` (m, the terrain's), its box grown by `marginM` (m), or null: the camera comes in close and stays inside it */
+  roomAt?(x: number, z: number, y: number, marginM: number): Room | null;
+  /** a fixed shot on foot: the camera stands at `from` and looks at `to` (the salon's barber chair, at your face in its mirror), or null */
+  readonly shot?: { readonly from: Point3; readonly to: Point3 } | null;
 }
+type Point3 = { readonly x: number; readonly y: number; readonly z: number };
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
   SHOWROOM_REF_LENGTH_M = 4.82,
@@ -132,6 +150,9 @@ export class CameraRig {
   private showing = false; // the garage's camera was on last frame
   private followedToy = false; // the camera followed a toy you steer by remote last frame (lab rc)
   private nearBefore = 0; // the camera's near plane (m) before it followed a toy, given back after
+  private nearOutside = 0; // the camera's near plane (m) before it came into a room, given back after
+  private room: Room | null = null; // the room the camera keeps inside this frame (roomAt), with ROOM_KEEP_M once it is in one
+  private roomShare = 0; // 0 outdoors to 1 in a room: how far the follow distance has come in from FOOT_FOLLOW_M to ROOM_FOLLOW_M
   private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons' scope scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
@@ -161,6 +182,25 @@ export class CameraRig {
     if (this.shakeT <= 0 || m > this.shakeM) this.shakeM = m;
     this.shakeT = SHAKE_S;
   };
+
+  /**
+   * In a room the near plane comes in, so the walls close round the camera aren't cut away, and goes back once out of it.
+   * Only lowered, and only its own value given back: first person's nearer one (render/first-person.ts) is left alone.
+   * main.ts calls it after first person's update, which gives back the outdoor near plane as first person ends: in a
+   * room this takes it in again before the frame is drawn.
+   */
+  fitNearToRoom() {
+    const { camera } = this.g,
+      { room } = this;
+    if (room && camera.near > ROOM_NEAR_M) {
+      this.nearOutside = camera.near;
+      camera.near = ROOM_NEAR_M;
+      camera.updateProjectionMatrix();
+    } else if (!room && camera.near === ROOM_NEAR_M && this.nearOutside) {
+      camera.near = this.nearOutside;
+      camera.updateProjectionMatrix();
+    }
+  }
 
   // the garage closed: the whole world in the picture again, behind the car, at the pitch it had
   private leaveShowroom() {
@@ -216,6 +256,12 @@ export class CameraRig {
       up = 1.5, // m over T the camera rides, before its pitch lifts it
       clear = 0.8, // m over the terrain it stays at least
       ty = ground + this.rise;
+    const room =
+      game.started && !game.inCar && !toy ? (this.g.roomAt?.(T.x, T.z, ty, this.room ? ROOM_KEEP_M : 0) ?? null) : null;
+    this.room = room;
+    // eased by time, so the same at any frame rate: walking in through a door, the camera doesn't jump in by 3.7 m
+    const roomStep = dt / ROOM_EASE_S;
+    this.roomShare = clamp(this.roomShare + (room ? roomStep : -roomStep), 0, 1);
     if (!game.started) {
       view.camYaw = wrap(view.camYaw + dt * 0.07);
       dist = 46;
@@ -279,7 +325,11 @@ export class CameraRig {
       clear = toy.clearM;
     } else {
       if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
-      dist = this.g.posing ? POSE_DIST_M : this.g.inside ? 15 : 6.2;
+      dist = this.g.posing
+        ? POSE_DIST_M
+        : this.g.inside
+          ? 15
+          : FOOT_FOLLOW_M + (ROOM_FOLLOW_M - FOOT_FOLLOW_M) * this.roomShare;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
     if (this.g.posing && game.started && !game.inCar) {
@@ -368,6 +418,7 @@ export class CameraRig {
     // already in under the roof: at once, or a fast car would show the inside of it on the way down
     if (over > 0) this.lowered = Math.max(this.lowered, wanted - overCamera + CEILING_CLEAR_M);
     camera.position.set(cx, Math.max(wanted - this.lowered, under), cz);
+    if (room) clampIntoRoom(room, camera.position, ROOM_CLEAR_M); // a box with no way out but its doors: clamped is enough
     const aim = toy?.aim;
     if (aim) {
       // a toy with guns: the camera looks between the toy and where its guns' lines meet, by angle, so the toy sits as far
@@ -388,6 +439,11 @@ export class CameraRig {
         pz + (tz / toToy) * (1 - k) + (az / toAim) * k,
       );
     } else camera.lookAt(T.x, ty + lookY, T.z);
+    const shot = game.started && !game.inCar && !toy ? this.g.shot : null;
+    if (shot) {
+      camera.position.set(shot.from.x, shot.from.y, shot.from.z);
+      camera.lookAt(shot.to.x, shot.to.y, shot.to.z);
+    }
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const k = Math.max(0, this.shakeT / SHAKE_S) ** 2 * this.shakeM * 2; // eases out, so the jolt fades instead of stopping dead
@@ -397,6 +453,7 @@ export class CameraRig {
       camera.position.x += jolt.x;
       camera.position.y += jolt.y;
       camera.position.z += jolt.z;
+      if (room) clampIntoRoom(room, camera.position, ROOM_CLEAR_M);
     }
     // the shadow box: ahead of the player in the camera's direction, moved only in whole pixels (render/sun-shadow.ts)
     // cx, cz are where the camera is before the shake, so a crash doesn't jolt the box
