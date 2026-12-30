@@ -16,19 +16,28 @@ function setup({
   heard = (): boolean => false,
   panelOpen = (): boolean => false,
   hasArrived = true,
+  wasFirstPerson = false,
 }: {
   seen?: boolean;
   heard?: () => boolean;
   panelOpen?: () => boolean;
   /** run until Målgubben's car has parked and he is out */
   hasArrived?: boolean;
+  /** first person already chosen before the exercise */
+  wasFirstPerson?: boolean;
 } = {}) {
   const commands = new Commands(),
     people: Npc[] = [],
     cars: Car[] = [],
     placed: Car[] = [],
     screens: ModeSetup[] = [],
-    perch = VARDSHUSET.perch;
+    perch = VARDSHUSET.perch,
+    firstPerson = {
+      chosen: wasFirstPerson,
+      choose(on: boolean) {
+        this.chosen = on;
+      },
+    };
   const sniper = new Sniper({
     commands,
     crowd: {
@@ -70,6 +79,7 @@ function setup({
     toast: () => {},
     inRoom: false,
     arenaOn: false,
+    firstPerson,
     ended: () => {},
     openSetup: (screen: ModeSetup) => {
       screens.push(screen);
@@ -93,7 +103,7 @@ function setup({
     expect(people).toHaveLength(order.length);
   };
   if (hasArrived) arrive();
-  return { sniper, byRole, npcOf, run, screens, commands, cars, placed, people, arrive };
+  return { sniper, byRole, npcOf, run, screens, commands, cars, placed, people, arrive, firstPerson };
 }
 
 describe('Sniper', () => {
@@ -152,6 +162,33 @@ describe('Sniper', () => {
     expect(Math.hypot(target.x - at.x, target.z - at.z)).toBeLessThan(0.01);
     run(1.5);
     expect(Math.hypot(target.x - at.x, target.z - at.z)).toBeGreaterThan(1);
+  });
+
+  it('stands Målgubben frozen at an alarm just as he gets out, before he runs round his car', () => {
+    let shot = false;
+    const { sniper, run, npcOf, arrive } = setup({ seen: true, heard: () => shot, hasArrived: false });
+    run(6); // past the start's grace, his car still on its way
+    arrive(); // he is just out
+    shot = true;
+    run(0.1);
+    shot = false;
+    let steps = 0;
+    while (sniper.report?.state !== MissionState.ALARM && steps++ < 600) sniper.step(1 / 60);
+    expect(sniper.report?.state).toBe(MissionState.ALARM);
+    const target = npcOf(PartyRole.TARGET),
+      at = { x: target.x, z: target.z };
+    run(ALARM_FREEZE_S - 0.2);
+    expect(Math.hypot(target.x - at.x, target.z - at.z)).toBeLessThan(0.01);
+  });
+
+  it('looks from your own eyes for the exercise, and puts back what you had as it ends', () => {
+    const { commands, firstPerson } = setup();
+    expect(firstPerson.chosen).toBe(true); // `prickskytt` alone, not only its mode's macro
+    commands.execute('prickskytt off');
+    expect(firstPerson.chosen).toBe(false);
+    const already = setup({ wasFirstPerson: true });
+    already.commands.execute('prickskytt off');
+    expect(already.firstPerson.chosen).toBe(true);
   });
 
   it('offers Try again or Leave a moment after the verdict, once nothing else is open', () => {

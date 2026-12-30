@@ -4,7 +4,7 @@ import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
 import type { Car } from '#game/cars';
 import type { Cat } from '#game/cats';
-import { choice, command, optional, toggle } from '#game/command-args';
+import { choice, command } from '#game/command-args';
 import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
 import { Drops } from '#game/drops';
@@ -342,11 +342,6 @@ describe('built-in macros', () => {
       }),
     );
     commands.register('enter', command({ help: 'get in', args: [], run: () => 'You are in.' }));
-    // and first-person for prickskytt's, whose camera needs the page (render/first-person.ts)
-    commands.register(
-      'first-person',
-      command({ help: 'look from your eyes', args: [optional(toggle('on'))], run: () => 'From your eyes.' }),
-    );
     // and practice for the range's, which refuses off the range this test's places don't stand you on; its own tests pin it
     // (shooting-gallery.test.ts)
     commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));
@@ -381,6 +376,7 @@ describe('built-in macros', () => {
       },
       toast: () => {},
       inRoom: false,
+      sniperOn: false,
       ended: () => {},
       openSetup: () => true,
     });
@@ -406,6 +402,7 @@ describe('built-in macros', () => {
       toast: () => {},
       inRoom: false,
       arenaOn: false,
+      firstPerson: { chosen: false, choose: () => {} },
       ended: () => {},
       openSetup: () => true,
       anyPanelOpen: () => false,

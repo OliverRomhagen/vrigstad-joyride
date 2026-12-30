@@ -32,6 +32,7 @@ function setup({
   screenBusy = false,
   built = {} as Record<string, Weapon>,
   bodySizeK = 1,
+  sniperOn = false,
 } = {}) {
   const commands = new Commands(),
     cars: Car[] = [CarMode.AI, CarMode.PARKED, CarMode.AI].map(mode => ({ mode }) as Car),
@@ -109,6 +110,7 @@ function setup({
     },
     toast: () => {},
     inRoom,
+    sniperOn,
     ended: wasAsked => log.push(wasAsked ? 'ended, asked' : 'ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
     anyPanelOpen: () => panel.isOpen,
@@ -211,6 +213,8 @@ describe('arena', () => {
   it('refuses with the police after you, and in a room', () => {
     expect(setup({ stars: 2 }).commands.execute('arena')).toMatchObject({ ok: false });
     expect(setup({ inRoom: true }).commands.execute('arena')).toMatchObject({ ok: false });
+    // nor over the sniper exercise, whose village cars only it puts back
+    expect(setup({ sniperOn: true }).commands.execute('arena')).toMatchObject({ ok: false, code: 'busy' });
   });
 
   it('keeps the police off while it is on', () => {

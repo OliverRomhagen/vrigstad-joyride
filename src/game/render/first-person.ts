@@ -56,6 +56,11 @@ export class FirstPerson {
     this.zoomSwitch = new ZoomSwitch(g.view);
   }
 
+  /** Whether first person is chosen, though you may be in a car now: you step out into it. */
+  get chosen() {
+    return this.isChosen;
+  }
+
   /** Whether the camera is at your eyes this frame. */
   get on() {
     return this.isChosen && this.onFoot;

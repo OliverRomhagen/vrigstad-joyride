@@ -112,6 +112,8 @@ export const FLEE_NEAR_M = 30;
 export const DOOR_OUT_M = 1.1;
 /** … and walks round its nose, this far ahead of the car's middle, before he turns for his first stop (m) */
 export const PAST_NOSE_M = 3.3;
+/** braking for the road's end, below this his car stands parked (m/s) */
+export const PARKED_BELOW_MS = 0.3;
 
 /** How far a car on leg `leg` of `route`, `t` m along it, has left to drive to the route's last point (m). */
 export function arrivalLeftM(route: PatrolRoute, leg: number, t: number): number {

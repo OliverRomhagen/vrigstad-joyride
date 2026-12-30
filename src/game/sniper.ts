@@ -43,6 +43,7 @@ import {
   MissionState,
   newRound,
   newWatch,
+  PARKED_BELOW_MS,
   PARTY_HP,
   PAST_NOSE_M,
   type PartyGuest,
@@ -176,6 +177,8 @@ export interface SniperDeps {
   readonly inRoom: boolean;
   /** whether the arena is on, which has the village to itself already */
   readonly arenaOn: boolean;
+  /** looking from your own eyes: on for the exercise, since behind you the camera would stand inside the tower */
+  firstPerson: { readonly chosen: boolean; choose(on: boolean): void };
   /** the exercise is over, however it ended: its gateway's mode ends with it. `wasAsked`: you left it (`prickskytt off`) */
   ended(wasAsked: boolean): void;
   /** opens the arena's mode screen (ModeSetupScreen.open), here with no fields: Try again or Leave. False when another screen is open */
@@ -209,6 +212,8 @@ export interface SniperReport {
 
 export class Sniper {
   private isOn = false;
+  /** first person was already chosen as the exercise started: it stays on as it ends */
+  private wasFirstPerson = false;
   private mission: Mission = VARDSHUSET;
   private party: Partygoer[] = [];
   private stateNow: MissionState = MissionState.CALM;
@@ -320,15 +325,17 @@ export class Sniper {
     for (const p of this.party) if (!p.isDown) this.stepMove(p, dt);
     this.steps++;
     if (this.stateNow === MissionState.CALM)
-      this.party.forEach((p, i) => {
+      for (let i = 0; i < this.party.length; i++) {
+        const p = this.party[i]!;
         if (!p.isDown && !p.n.down && (i + this.steps) % THINK_EVERY === 0) this.stepSenses(p, dt * THINK_EVERY);
-      });
+      }
   }
 
   private start(isAnew: boolean) {
     const { g } = this;
     if (!this.isOn) {
       this.isOn = true;
+      this.wasFirstPerson = g.firstPerson.chosen; // put back as it ends
       g.wanted.clear();
       for (let i = g.cars.length - 1; i >= 0; i--) {
         const c = g.cars[i];
@@ -345,6 +352,7 @@ export class Sniper {
     this.lay();
     const { perch } = this.mission;
     g.standOnPerch(perch.x, perch.z, perch.h);
+    g.firstPerson.choose(true);
     g.toast(START_LINE, LINE_S + 2);
   }
 
@@ -396,7 +404,8 @@ export class Sniper {
     this.raiseAlarm();
   }
 
-  // the alarm: Målgubben runs for cover, at once if he still drives (stepArrival), else after a moment's stare
+  // the alarm: Målgubben runs for cover after a moment's stare; still driving, he stops and runs near the inn, else turns
+  // and drives off (stepArrival)
   private raiseAlarm() {
     this.stateNow = MissionState.ALARM;
     this.wasAlarmed = true;
@@ -446,7 +455,7 @@ export class Sniper {
       leftM = arrivalLeftM(route, drive.leg, drive.t),
       // brake for the end of the road, as hard as the patrol brakes for what stands in its way
       isBraking = leftM <= (drive.v * drive.v) / (2 * PATROL_BRAKE_MS2) + ARRIVE_M;
-    if (isBraking && drive.v < 0.3) {
+    if (isBraking && drive.v < PARKED_BELOW_MS) {
       car.v = 0;
       car.engineOff = true;
       this.g.placeCar(car);
@@ -526,6 +535,7 @@ export class Sniper {
       for (; this.trafficTaken > 0; this.trafficTaken--) g.spawnTraffic();
       g.weapons.returnKit();
     }
+    if (!this.wasFirstPerson) g.firstPerson.choose(false);
     g.ended(wasAsked);
   }
 
@@ -571,7 +581,8 @@ export class Sniper {
       spec.role === PartyRole.TARGET &&
       this.arrivalStep > 0 &&
       this.arrivalStep <= this.pastNose.length &&
-      this.stateNow !== MissionState.WON
+      this.stateNow !== MissionState.WON &&
+      !(this.stateNow === MissionState.ALARM && this.frozenS > 0)
     ) {
       // just out of his car: round its nose before he turns for the party, or for cover at a run with the alarm out
       const to = this.pastNose[this.arrivalStep - 1]!,

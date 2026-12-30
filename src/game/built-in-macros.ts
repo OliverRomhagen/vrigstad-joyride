@@ -210,7 +210,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // sees you. Its gateway is at the scaffold's foot in the churchyard
   {
     name: 'prickskytt',
-    lines: 'prickskytt again; first-person on', // from your own eyes: behind you, the camera would stand inside the tower
+    lines: 'prickskytt again', // it looks from your own eyes: behind you, the camera would stand inside the tower
     help: 'up the scaffold on the church tower with the Älgstudsare lent: paint Målgubben, all in red, at the inn below before the funktionärer see you',
     showcase: true,
   },
