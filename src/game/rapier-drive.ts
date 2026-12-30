@@ -724,7 +724,8 @@ export class RapierDrive {
         // a car over the speed it is held to (a limping one, or one slid onto grass) is braked down to it no harder than
         // OVERSPEED_BRAKE_MS2, as outside a slide, not in one step
         want = atWall ? Math.max(now - RAPIER_DRIVE.OVERSPEED_BRAKE_MS2 * STEP_S, held) : held;
-      if (now > 0.1 && (atWall || want > now)) {
+      // at its wall only on the ground, as holdSlide: in the air there are no tyres to wash the slide out on
+      if (now > 0.1 && (atWall ? grounded : want > now)) {
         const k = (RAPIER_DRIVE.MASS_KG * (want - now)) / now;
         body.applyImpulse(setVec(_v, lv.x * k, 0, lv.z * k), true);
       }

@@ -1049,6 +1049,26 @@ describe('rapier drive', () => {
     rig.drive.readBack();
   });
 
+  it('a slide at its wall is washed out only on the ground: in the air it keeps its speed', () => {
+    const { rig, c } = slide(10, 2.8, tapThenLetGo); // at its wall from about 2.4 s
+    expect(c.drift).toBe(1);
+    // the ground taken away: the car falls, with nothing under its tyres to slow it
+    const fixed: Parameters<typeof rig.host.world.removeRigidBody>[0][] = [];
+    rig.host.world.forEachRigidBody(b => {
+      if (b.isFixed()) fixed.push(b);
+    });
+    for (const b of fixed) rig.host.world.removeRigidBody(b);
+    const v0 = c.v;
+    for (let i = 0; i < 15; i++) {
+      tick(rig, c, 1, 0, true);
+      rig.drive.readBack();
+    }
+    expect(c.drift).toBe(1);
+    // its speed, not c.v, whose sign turns over as the nose spins past sideways in the air. At its wall on the ground it
+    // would lose DRIFT_WALL_DRAG, 0.75 m/s in 0.25 s
+    expect(v0 - Math.abs(c.v)).toBeLessThan(0.2);
+  });
+
   it('steered fully into, a slide meets its wall within 0.3 s: wide at 10 m/s, narrow at 20', () => {
     for (const speed of [10, 20]) {
       const { steps } = slide(speed, 1, () => 1),
