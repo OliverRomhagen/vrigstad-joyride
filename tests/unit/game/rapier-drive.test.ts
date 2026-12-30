@@ -268,24 +268,51 @@ describe('rapier drive', () => {
     run(rig, c, 0.5, 0, 0.5);
     let most = 0;
     for (let i = 0; i < 120; i++) {
-      tick(rig, c, 0, 0, true);
+      tick(rig, c, -1, 0, false); // S
       most = Math.max(most, Math.abs(rig.drive.tiltOf(c)?.pitch ?? 0));
     }
     expect(most).toBeGreaterThan(0.01); // a dip to see: about 1.2° at roll influence 0.6, 0.6° at 0.35
     expect(most).toBeLessThan(0.035); // and under 2°
   });
 
-  it('braking straight from 15 m/s stops the car without rolling it back', () => {
+  it('S held from 10 m/s stops the car, holds it for physics.drive.reverse-delay, then reverses (#2866)', () => {
     const rig = makeRig(),
       c = car();
-    for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
+    for (let i = 0; i < 3000 && c.v < 10; i++) tick(rig, c, 1, 0, false);
+    let steps = 0;
+    for (; steps < 120 && c.v > 0.5; steps++) tick(rig, c, -1, 0, false);
+    expect(steps * STEP_S).toBeLessThan(0.6); // stopped: measured 0.48 s
+    expect(c.brk).toBe(true); // the brake lights, for S
+    let held = 0;
+    for (; held < 120 && c.v > -0.2; held++) {
+      tick(rig, c, -1, 0, false);
+      // held on the brake, not rolling back (the drive's own speed can pass 0.5 m/s a step before the read-back's does)
+      if ((held + 2) * STEP_S < RAPIER_DRIVE.REVERSE_DELAY_S) expect(c.brk).toBe(true);
+    }
+    // it rolls back only once the delay is over: measured 0.28 s from the stop, at the 0.25 s delay
+    expect(held * STEP_S).toBeGreaterThanOrEqual(RAPIER_DRIVE.REVERSE_DELAY_S);
+    expect(held * STEP_S).toBeLessThan(RAPIER_DRIVE.REVERSE_DELAY_S + 0.15);
+    let fastest = 0;
+    for (let i = 0; i < 180; i++) {
+      tick(rig, c, -1, 0, false);
+      fastest = Math.min(fastest, c.v);
+    }
+    expect(c.brk).toBe(false); // backing up, the brake is off
+    expect(c.v).toBeLessThan(-5); // reversing
+    expect(fastest).toBeGreaterThan(-REVERSE_TOP_MS - 0.2); // at no more than drive()'s top speed backing up
+  });
+
+  it('a tap of S at a stop does not creep the car backwards', () => {
+    const rig = makeRig(),
+      c = car();
+    run(rig, c, 0, 0, 1); // standing
+    for (let i = 0; i < 6; i++) tick(rig, c, -1, 0, false); // a tenth of a second
     let lowest = Infinity;
-    for (let i = 0; i < 120; i++) {
-      tick(rig, c, 0, 0, true); // two seconds with Space held, straight
+    for (let i = 0; i < 60; i++) {
+      tick(rig, c, 0, 0, false);
       lowest = Math.min(lowest, c.v);
     }
-    expect(c.v).toBeLessThan(0.5); // stopped
-    expect(lowest).toBeGreaterThan(-0.2); // and never rolling back
+    expect(lowest).toBeGreaterThan(-0.2);
   });
 
   it('keeps the car inside the world edge when it is driven at it', () => {
@@ -357,14 +384,14 @@ describe('rapier drive', () => {
     expect(remade.slip).toBeCloseTo(kept.slip, 3);
   });
 
-  it("brakes about as hard as drive()'s brake, as its tyres grip harder along the wheel", () => {
+  it("brakes on S about as hard as drive()'s brake, as its tyres grip harder along the wheel", () => {
     const rig = makeRig(wide),
       c = car();
     for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
     const from = c.v;
     expect(from).toBeGreaterThanOrEqual(15);
     let steps = 0;
-    for (; steps < 600 && c.v > 1; steps++) tick(rig, c, 0, 0, true);
+    for (; steps < 600 && c.v > 1; steps++) tick(rig, c, -1, 0, false);
     const decel = (from - c.v) / (steps * STEP_S);
     // the tyres hold it at their peak along the wheel, BRAKE_GRIP_ALONG past what they grip across: about drive()'s 21
     expect(decel).toBeGreaterThan(0.85 * DRIVING.BRAKE_MS2);
@@ -377,7 +404,7 @@ describe('rapier drive', () => {
         c = car();
       for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
       let steps = 0;
-      for (; steps < 600 && c.v > 0.5; steps++) tick(rig, c, 0, 0, true);
+      for (; steps < 600 && c.v > 0.5; steps++) tick(rig, c, -1, 0, false);
       return steps;
     };
     const mass = RAPIER_DRIVE.MASS_KG;
@@ -395,6 +422,124 @@ describe('rapier drive', () => {
       RAPIER_DRIVE.MASS_KG = mass;
       RAPIER_DRIVE.generation++;
     }
+  });
+
+  describe('S is the foot brake, and Space only slides (#2866)', () => {
+    // up to `ms` from the test ground's south end, northward, so a long stop stays on the ground
+    const upTo = (ms: number, parts: Car['parts'] = {}) => {
+      const rig = makeRig(wide),
+        c = { ...car(), parts } as Car;
+      c.z = 190;
+      for (let i = 0; i < 3000 && c.v < ms; i++) tick(rig, c, 1, 0, false);
+      return { rig, c };
+    };
+    // how far S stops the car from `ms` (m)
+    const stopsIn = (ms: number, parts: Car['parts'] = {}) => {
+      const { rig, c } = upTo(ms, parts),
+        z0 = c.z;
+      for (let i = 0; i < 900 && c.v > 0.2; i++) tick(rig, c, -1, 0, false);
+      return z0 - c.z;
+    };
+
+    it('S stops the car from 90 km/h in about 15 m, and shorter on upgraded brakes', () => {
+      const stock = stopsIn(25);
+      expect(stock).toBeLessThan(16); // measured 15.1 m: 21 m/s², as drive()'s brake
+      expect(stock).toBeGreaterThan(13);
+      expect(stopsIn(25, { [PART_SLOTS.BRAKES]: 'sport' })).toBeLessThan(0.9 * stock); // measured 12.5 m
+      expect(stopsIn(50 / 3.6)).toBeLessThan(5.5); // measured 4.8 m from 50 km/h
+      expect(stopsIn(30 / 3.6)).toBeLessThan(2.2); // measured 1.8 m from 30 km/h
+    });
+
+    it('S with the wheel turned never starts a slide: lightly turned it brakes at about 21 m/s², at full lock it keeps the turn', () => {
+      for (const steer of [0.3, 1]) {
+        const { rig, c } = upTo(15),
+          v0 = c.v,
+          h0 = c.h;
+        for (let i = 0; i < 30; i++) {
+          tick(rig, c, -1, steer, false);
+          rig.drive.readBack();
+          expect(c.drift).toBe(0);
+        }
+        const decel = (v0 - c.v) / 0.5;
+        if (steer < 1) {
+          expect(decel).toBeGreaterThan(0.85 * DRIVING.BRAKE_MS2); // measured 18.6
+          expect(decel).toBeLessThan(1.15 * DRIVING.BRAKE_MS2);
+        } else {
+          // the tyres give the turn first and the brake what is left (sim/tyre.ts): measured 7.4 m/s², turning 0.76 rad
+          // in half a second, as far as coasting through it does
+          expect(decel).toBeGreaterThan(6);
+          expect(c.h - h0).toBeGreaterThan(0.6);
+        }
+        expect(upright(rig, c)).toBeGreaterThan(0.95);
+      }
+    });
+
+    it('a phone stick pulled less than half back brakes gently, and past half as S does', () => {
+      const decelAt = (back: number) => {
+        const { rig, c } = upTo(15),
+          v0 = c.v;
+        for (let i = 0; i < 30; i++) tick(rig, c, -back, 0, false);
+        return (v0 - c.v) / 0.5;
+      };
+      const light = decelAt(0.25),
+        half = decelAt(0.5);
+      expect(light).toBeLessThan(DRIVING.COUNTER_MS2 * 0.25 + 1.5); // about the stick's old counter-brake: measured 5.1
+      expect(light).toBeGreaterThan(3);
+      expect(half).toBeGreaterThan(0.85 * DRIVING.BRAKE_MS2); // measured 20.2
+    });
+
+    it('Space with the wheel straight is a soft brake on the rear wheels: no slide, no brake lights, the car stays straight', () => {
+      const { rig, c } = upTo(20),
+        v0 = c.v,
+        h0 = c.h;
+      for (let i = 0; i < 60; i++) {
+        tick(rig, c, 0, 0, true);
+        rig.drive.readBack();
+        expect(c.drift).toBe(0);
+        expect(c.brk).toBe(false);
+      }
+      const decel = v0 - c.v; // over one second
+      expect(decel).toBeGreaterThan(2.8); // measured 3.4 m/s² at physics.drive.handbrake-share 0.25
+      expect(decel).toBeLessThan(4);
+      expect(Math.abs(c.h - h0)).toBeLessThan(0.05);
+    });
+
+    it('S during a slide ends it with no turbo, and brakes', () => {
+      const { rig, c } = upTo(12);
+      for (let i = 0; i < 60; i++) tick(rig, c, 1, i < 30 ? 1 : -0.28, true); // a slide held off its wall
+      rig.drive.readBack();
+      expect(c.drift).toBe(1);
+      expect(c.charge).toBeGreaterThan(0.3); // charging: a turbo would fire on letting go of Space
+      const v0 = c.v;
+      for (let i = 0; i < 30; i++) {
+        tick(rig, c, -1, 0, true); // S, with Space still held
+        rig.drive.readBack();
+        expect(c.boost).toBe(0);
+      }
+      expect(c.drift).toBe(0);
+      expect(c.v).toBeLessThan(v0 - 3); // braked
+      expect(upright(rig, c)).toBeGreaterThan(0.95);
+    });
+
+    it('Space and S together with a steer at speed: S brakes, and no slide starts', () => {
+      const { rig, c } = upTo(15),
+        v0 = c.v;
+      for (let i = 0; i < 30; i++) {
+        tick(rig, c, -1, 1, true);
+        rig.drive.readBack();
+        expect(c.drift).toBe(0);
+      }
+      expect(c.brk).toBe(true);
+      expect(v0 - c.v).toBeGreaterThan(3); // measured 7.6 m/s² over half a second, as S alone at full lock
+    });
+
+    it('Space and a steer above the slide’s start speed still start a slide that charges', () => {
+      const { rig, c } = upTo(DRIVING.DRIFT_MIN_V + 2);
+      for (let i = 0; i < 60; i++) tick(rig, c, 1, i < 30 ? 1 : -0.28, true);
+      rig.drive.readBack();
+      expect(c.drift).toBe(1);
+      expect(c.charge).toBeGreaterThan(0);
+    });
   });
 
   it('drives on the ground as drawn in the shared world, where it stands above the terrain, as a bridge deck (#2166)', () => {
@@ -1346,7 +1491,7 @@ describe('rapier drive', () => {
       c = car();
     for (let i = 0; i < 3000 && c.v < 50 / 3.6; i++) tick(rig, c, 1, 0, false);
     for (let i = 0; i < 15; i++) tick(rig, c, 0.5, 1, false);
-    for (let i = 0; i < 18; i++) tick(rig, c, 0.5, 1, true); // braking into the bend with Space starts a slide
+    for (let i = 0; i < 18; i++) tick(rig, c, 0.5, 1, true); // Space into the bend starts a slide
     let most = 0;
     for (let i = 0; i < 120; i++) {
       tick(rig, c, 1, 1, false);
@@ -1454,7 +1599,7 @@ describe('rapier drive', () => {
         c = { ...car(), parts } as Car;
       for (let i = 0; i < 3000 && c.v < 15; i++) tick(rig, c, 1, 0, false);
       const z0 = c.z;
-      for (let i = 0; i < 600 && c.v > 0.2; i++) tick(rig, c, 0, 0, true);
+      for (let i = 0; i < 600 && c.v > 0.2; i++) tick(rig, c, -1, 0, false); // S
       return z0 - c.z;
     };
     // the fastest it goes in `seconds` of full throttle from rest (m/s), from the test ground's south end northward

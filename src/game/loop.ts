@@ -120,7 +120,7 @@ export interface GameLoopDeps {
   readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
   groundAt(x: number, z: number): number;
   drive: Fleet['drive'];
-  spaceBrakes: Fleet['spaceBrakes']; // whether Space brakes the car you drive, or slides or hops a bike
+  spaceBrakes: Fleet['spaceBrakes']; // the Space the vehicle you drive gets: a car's as held, for a slide or a soft rear brake; a bike's slides or hops
   updateTraffic: Fleet['updateTraffic'];
   pruneCars(T: Point): void; // takes away the cars left far behind (#70)
   knockedOut(): void;
@@ -558,7 +558,7 @@ export class GameLoop {
       this.crouchK = 0; // and drawn up, so you get out standing
       this.swimK = 0; // and out of the water
       const c = game.pcar; // a hard crash in drive() can throw you off the bike (thrown-rider.ts): game.pcar is null after it
-      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
+      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake, mx), dt, true); // S brakes a car; on the motocross Space slides or hops (cars.ts)
       ride(player, c);
       player.emote = null;
       standUp(g.knockdown);
@@ -673,7 +673,7 @@ export class GameLoop {
       this.steady = nearTower && aloft && !Number.isNaN(this.worldYBefore);
       const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
       this.wetNow = wetNow;
-      hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Brake button jump, unless a move took the press
+      hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Jump button jump, unless a move took the press
       const standing = player.y === player.floor;
       if (standing) {
         this.fromRoof = isOnRoof;

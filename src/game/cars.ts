@@ -751,7 +751,9 @@ export class Fleet {
   /**
    * On a two-wheeler Space slides rather than brakes (#299): held with the steering at drift speed it starts a slide,
    * and holding it keeps one going. A tap, or Space held without steering, pops a hop instead (render/bike-rider.ts), and
-   * S brakes. A car brakes whenever Space is down. Returns the `brake` to drive with.
+   * S brakes. A car gets Space as held: the player's, on rapier-drive.ts, slides with it at speed with the wheel turned,
+   * and otherwise brakes softly on its rear wheels, while S is its foot brake (#2866); drive(), which the car falls back
+   * on without Rapier, still brakes with it. Returns the `brake` to drive with.
    */
   spaceBrakes(c: Car, held: boolean, steer: number) {
     if (!c.T.twoWheel) return held;

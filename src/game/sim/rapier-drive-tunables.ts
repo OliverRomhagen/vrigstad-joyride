@@ -127,6 +127,12 @@ export const RAPIER_DRIVE = {
   // braking, how much further the tyres grip along the wheel than across (as ABS and a tyre's own shape give): with the
   // brake input below, the car stops from 100 km/h in about drive()'s distance (BRAKE_MS2 21) instead of 27 m
   BRAKE_GRIP_ALONG: 1.5,
+  // Space with the wheel straight, or below a slide's start speed: each rear wheel takes this share of what the foot
+  // brake (S) puts on a wheel, and the front wheels none, so the key still answers without starting a slide (#2866). The
+  // rear wheels alone, with no BRAKE_GRIP_ALONG, slow the car by about 3.4 m/s² on asphalt (measured), where S stops it at 21
+  HANDBRAKE_SHARE: 0.25,
+  // how long S is held with the car stopped before it reverses (s), so a held brake doesn't creep backwards (#2866)
+  REVERSE_DELAY_S: 0.25,
   // where the tyres' push meets the body, as a share of the way from the centre of mass down to the ground (Bullet's
   // roll influence): at 1 a sideways slide into a curb levers the car over it, lower keeps it on its wheels. 0.35 left
   // hardly any lean in a turn; at 0.6 a slide into a 15 cm curb at 80 km/h tips it 11° (4° at 0.35), the most at any speed:
@@ -390,6 +396,18 @@ export function registerRapierDriveTunables(t: Tunables): void {
     min: 1,
     max: 2.5,
     help: 'braking, how much further the tyres grip along the wheel than across',
+  });
+  add('handbrake-share', 'HANDBRAKE_SHARE', {
+    unit: 'share',
+    min: 0,
+    max: 1,
+    help: 'Space with the wheel straight or slow: the share of the foot brake each rear wheel takes, the front none',
+  });
+  add('reverse-delay', 'REVERSE_DELAY_S', {
+    unit: 's',
+    min: 0,
+    max: 1,
+    help: 'how long S is held with the car stopped before it reverses',
   });
   add('roll-influence', 'ROLL_INFLUENCE', {
     unit: 'share',

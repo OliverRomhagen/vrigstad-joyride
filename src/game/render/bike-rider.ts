@@ -141,7 +141,7 @@ export interface BikeRiderDeps {
   bars(c: Car): THREE.Object3D | null;
   /** While nobody should see the rider: from the driver's seat (cockpit.ts, #473). */
   hidden(): boolean;
-  /** Whether Space (or the touch Brake button) is down: let go, it hops the bike, unless it slid it. */
+  /** Whether Space (or the touch Drift button) is down: let go, it hops the bike, unless it slid it. */
   spaceHeld(): boolean;
   /** Whether the wheelie key (Shift) is down. */
   wheelieHeld(): boolean;

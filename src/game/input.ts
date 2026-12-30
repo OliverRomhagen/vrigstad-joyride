@@ -130,7 +130,7 @@ export interface InputDeps {
   respawn(): void; // R
   rain(): void; // L: låt det regna
   toggleView(): void; // V, or the touch View button: the driver's view in a car (#473)
-  jump(): void; // a fresh Space / touch Brake press; main.ts decides whether a jump can start
+  jump(): void; // a fresh Space, or a press of the touch button (Jump on foot, Drift in a car); main.ts decides whether a jump can start
   look(dx: number, dy: number): void; // turns the camera by this many pixels: a drag's own, or a locked mouse's scaled by LOCK_K
   /** multiplies the camera distance: above 1 is further out. `at` is the pointer it zooms at (client px), when there is one */
   zoom(factor: number, at?: { x: number; y: number }): void;
