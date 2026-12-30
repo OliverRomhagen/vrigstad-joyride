@@ -6,7 +6,14 @@
 import type { Outcome } from './commands';
 import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
-import { type ModeSetup, type SetupValue, type SetupValues, setupLine, shownPicks } from './sim/mode-setup';
+import {
+  type ModeSetup,
+  SetupFieldKind,
+  type SetupValue,
+  type SetupValues,
+  setupLine,
+  shownPicks,
+} from './sim/mode-setup';
 
 /** The key that closes it, as the close button's title names it. */
 export const SETUP_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
@@ -45,6 +52,15 @@ export interface ModeSetupScreenDeps {
   run(line: string): Outcome; // Start's command
   /** starts a 3D box in `host` for a loadout of items; left out, a loadout shows none */
   startItemPreview?: (host: HTMLElement) => ItemPreview;
+  /** told, as the screen opens, every item its loadouts can hold, so their HUD pictures are drawn before the mode lends them */
+  itemsOffered?(items: readonly string[]): void;
+}
+
+/** Every item the loadouts of `setup` can hold: the options of its slots. */
+function offeredItems(setup: ModeSetup): string[] {
+  return setup.fields.flatMap(f =>
+    f.kind === SetupFieldKind.SLOTS ? f.slots.flatMap(slot => slot.options.map(o => o.id)) : [],
+  );
 }
 
 export class ModeSetupScreen {
@@ -88,6 +104,7 @@ export class ModeSetupScreen {
     root.hidden = false;
     this.isOpen = true;
     for (const el of this.g.behind) el.inert = true;
+    this.g.itemsOffered?.(offeredItems(setup));
     return true;
   }
 

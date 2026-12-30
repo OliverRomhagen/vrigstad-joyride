@@ -3,11 +3,9 @@
 // the paused game draws its canvas once (loop.ts), and drawing the gun there would draw the whole world again every
 // frame. Cel-shaded and inked as the game draws it, with the game's daytime lights. Browser only.
 import * as THREE from 'three';
-import type { WeaponId } from '#game/sim/weapon-id';
-import { glassMat, gunModel, MODELLED_WEAPONS } from './gun-models';
+import { MODELLED_WEAPONS } from './gun-models';
 import { INK_FLAG } from './ink-flag';
-import { paintMat } from './models';
-import { heldModel } from './pickup-props';
+import { type LyingGun, lyingGun, lyingHeld } from './lying-gun';
 import { Stage } from './preview-stage';
 import { gameLights, SUN_DIR } from './stage';
 import { ToonStyle } from './toon-style';
@@ -19,13 +17,6 @@ const PITCH_RAD = 0.22; // the camera looks down on the gun a little, so its top
 const FILL = 1.05;
 const NEAR_M = 0.02,
   FAR_M = 20;
-/** from the hand's frame (gun-models.ts: barrel down −y, top towards −z) to side-on: barrel +x (right), top +y, its +x side facing the camera */
-const SIDE_ON = new THREE.Matrix4().set(0, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0, 0, 0, 1);
-/**
- * from a held item's frame (pickup-props.ts: along −z from the grip, a shovel's blade flat, thin in y) to face-on: the
- * shaft along +x (the blade right), the blade's face (+y) towards the camera, so its edge doesn't turn to you
- */
-const FACE_ON = new THREE.Matrix4().set(0, 0, -1, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 
 /** The box's gun: what it shows, and its handle to stop. */
 export interface GunPreview {
@@ -35,46 +26,11 @@ export interface GunPreview {
   stop(): void;
 }
 
-/** A gun's meshes (or the shovel's), centred on its bounding sphere, and the sphere's radius (m). */
-interface LyingGun {
-  readonly model: THREE.Object3D;
-  readonly radiusM: number;
-}
-
 /** How far a camera with a vertical field of view of `fovDeg`, at `aspect` (width / height), stands from a sphere of `radiusM` to fit it whole (m). */
 export function fitDistance(radiusM: number, fovDeg: number, aspect: number): number {
   const halfV = THREE.MathUtils.degToRad(fovDeg) / 2,
     halfH = Math.atan(Math.tan(halfV) * aspect);
   return radiusM / Math.sin(Math.min(halfV, halfH));
-}
-
-// new meshes over the gun's shared geometry and materials, as GunsInHand.look makes them: the holders' own models are
-// moved onto their arms, so none is borrowed. Nothing here is disposed, as the geometry is cached for the page's life
-function lyingGun(item: string): LyingGun | null {
-  if (!MODELLED_WEAPONS.includes(item as WeaponId)) return null;
-  const made = gunModel(item as WeaponId);
-  if (!made) return null;
-  const model = new THREE.Group();
-  model.quaternion.setFromRotationMatrix(SIDE_ON);
-  model.add(new THREE.Mesh(made.paint, paintMat));
-  if (made.glass) model.add(new THREE.Mesh(made.glass, glassMat));
-  if (!made.paint.boundingSphere) made.paint.computeBoundingSphere();
-  const sphere = made.paint.boundingSphere as THREE.Sphere;
-  model.position.copy(sphere.center).applyQuaternion(model.quaternion).negate(); // the sphere's middle on the turntable's axis
-  return { model, radiusM: sphere.radius };
-}
-
-// an item with a model of its own that isn't a gun (the shovel): the one your hands and the arena's rack hold, face-on,
-// its grip to the left. Its geometry is shared with them and cached for the page's life, so it isn't disposed either
-function lyingHeld(item: string): LyingGun | null {
-  const held = heldModel(item);
-  if (!held) return null;
-  if (!held.geo.boundingSphere) held.geo.computeBoundingSphere();
-  const sphere = held.geo.boundingSphere as THREE.Sphere,
-    model = new THREE.Mesh(held.geo, paintMat);
-  model.quaternion.setFromRotationMatrix(FACE_ON);
-  model.position.copy(sphere.center).applyQuaternion(model.quaternion).negate(); // the sphere's middle on the turntable's axis
-  return { model, radiusM: sphere.radius };
 }
 
 /**
