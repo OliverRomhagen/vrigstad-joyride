@@ -53,6 +53,8 @@ export const TYRE_KR = 100;
 export const UPGRADE_KR: Readonly<Record<Upgrade, number>> = { engine: 600, springs: 400, body: 500 };
 /** A respray in one of the car's own colours (kr). */
 export const RESPRAY_KR = 150;
+/** A haircut in the barber chair at the salon on Torget (#2924): a new style for less than a respray, a little more than a trisslott run. */
+export const HAIRCUT_KR = 100;
 /** One of his special paints, which no car comes in (kr). */
 export const SPECIAL_PAINT_KR = 400;
 /** A colour mixed to order (kr, #1044): he blends it himself, so more than a stock respray, less than his special paints. */

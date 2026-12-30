@@ -109,7 +109,10 @@ export interface CameraRigDeps {
   towerTopAt?(x: number, z: number): number; // the diving tower's top over a spot (m), -Infinity off it: the tilt lifts no camera through its boards
   /** the room you are in on foot (world/rooms.ts), at a height `y` (m, the terrain's), its box grown by `marginM` (m), or null: the camera comes in close and stays inside it */
   roomAt?(x: number, z: number, y: number, marginM: number): Room | null;
+  /** a fixed shot on foot: the camera stands at `from` and looks at `to` (the salon's barber chair, at your face in its mirror), or null */
+  readonly shot?: { readonly from: Point3; readonly to: Point3 } | null;
 }
+type Point3 = { readonly x: number; readonly y: number; readonly z: number };
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
   SHOWROOM_REF_LENGTH_M = 4.82,
@@ -436,6 +439,11 @@ export class CameraRig {
         pz + (tz / toToy) * (1 - k) + (az / toAim) * k,
       );
     } else camera.lookAt(T.x, ty + lookY, T.z);
+    const shot = game.started && !game.inCar && !toy ? this.g.shot : null;
+    if (shot) {
+      camera.position.set(shot.from.x, shot.from.y, shot.from.z);
+      camera.lookAt(shot.to.x, shot.to.y, shot.to.z);
+    }
     if (this.shakeT > 0) {
       this.shakeT -= dt;
       const k = Math.max(0, this.shakeT / SHAKE_S) ** 2 * this.shakeM * 2; // eases out, so the jolt fades instead of stopping dead
