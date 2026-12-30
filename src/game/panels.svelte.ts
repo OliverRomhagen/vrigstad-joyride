@@ -80,6 +80,11 @@ export class Panels {
     return this.stack.includes(id);
   }
 
+  /** Anything open, a window or a screen. */
+  get anyOpen() {
+    return this.stack.length > 0;
+  }
+
   /** A screen is open: the pause menu, the menu plate or the garage. */
   get screenOpen() {
     // An index loop, not .some() or for-of: the weapons read this every frame, and those allocate a closure or an iterator
