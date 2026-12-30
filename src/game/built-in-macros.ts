@@ -2,7 +2,7 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
-import { SOMEONES_CAR } from './cars';
+import { CAR_BY_YOU_M, SOMEONES_CAR } from './cars';
 import { PANT_MACHINE_AT } from './pant';
 import { HOME } from './player';
 
@@ -29,13 +29,13 @@ export interface BuiltInMacro {
 export const TALLASEN_LINES = 'go tallasen; car volvo240; enter; go tallasen';
 
 /**
- * The `witness` mode's setup (#34): someone's Volvo on Torget, in plain view (`car` parks it 3.5 m east of where `go
- * torget` stands you), then you in the yard behind Torget's east block, beside someone's car that houses hide from every
- * street, with a waypoint to the one on Torget. Take the one here and nobody notices; take the one on Torget, and
+ * The `witness` mode's setup (#34): someone's Volvo on Torget, in plain view (`car` parks it `CAR_BY_YOU_M` east of
+ * where `go torget` stands you), then you in the yard behind Torget's east block, beside someone's car that houses hide
+ * from every street, with a waypoint to the one on Torget. Take the one here and nobody notices; take the one on Torget, and
  * someone who sees you calls the police. Both are someone else's, whatever you did with the start car. Its gateway runs
  * this alone, as Tallåsen's does.
  */
-export const WITNESS_LINES = `go torget; car volvo240 ${SOMEONES_CAR}; go bakgarden; car volvo240 ${SOMEONES_CAR}; waypoint ${(HOME.x + 3.5).toFixed(1)} ${HOME.z.toFixed(1)}`;
+export const WITNESS_LINES = `go torget; car volvo240 ${SOMEONES_CAR}; go bakgarden; car volvo240 ${SOMEONES_CAR}; waypoint ${(HOME.x + CAR_BY_YOU_M).toFixed(1)} ${HOME.z.toFixed(1)}`;
 
 export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'dusk-torget', lines: 'go torget; time dusk; time hold', help: 'Torget at dusk, the clock held' },

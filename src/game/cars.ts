@@ -47,8 +47,9 @@ const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's w
 
 // Drifting (player only): brake plus steering at speed breaks the rear loose. The car keeps sliding along its line of
 // travel (c.vh) while the nose (c.h) swings into the turn. Holding a slide charges a mini-turbo, fired when the brake is let go.
-const CAR_BY_YOU_M = 3.5, // the car command parks this far to your side
-  PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
+/** the car command parks this far to your side (m), east of you */
+export const CAR_BY_YOU_M = 3.5;
+const PARK_CLEAR_M = 2.6; // a parked car stands this clear of any wall
 /** what `car` takes to park a car that isn't yours: taking it is then a theft (the `witness` mode) */
 export const SOMEONES_CAR = 'someones';
 

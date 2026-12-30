@@ -399,8 +399,8 @@ export function tallasenSite(): GatewaySite {
 
 /**
  * Where the `witness` mode puts you (m): in the yard behind Torget's east block, facing north, with someone's car parked
- * 3.5 m to your right (`car` parks east of you). Houses hide the car from every street and path within a pedestrian's sight (35 m), by the map's footprints
- * alone, before any hedge or fence (`go bakgarden`).
+ * to your right (`car` parks it `CAR_BY_YOU_M` east of you, cars.ts). Houses hide the car from every street and path
+ * within a pedestrian's sight (35 m), by the map's footprints alone, before any hedge or fence (`go bakgarden`).
  */
 export const WITNESS_YARD = { x: 51, z: 11, h: 0 } as const;
 
