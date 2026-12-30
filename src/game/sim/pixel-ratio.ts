@@ -7,7 +7,7 @@ const SLOW_FPS = 50;
 const FAST_FPS = 57; // a 60 Hz screen keeping up: far enough over SLOW_FPS that it doesn't flip back and forth
 const WINDOW_MS = 1000; // frames are judged this much at a time
 const STALL_MS = 1000; // a longer frame is a hidden tab or a load, not the game's speed: the window starts again
-const HITCH_MS = 250; // a longer frame is a hitch (a shader compiling, an area loading): left out of the window, so two hitchy seconds don't step the ratio down
+const HITCH_MS = 250; // a longer frame is a hitch (a shader compiling, an area loading): the first in a window is left out, so two hitchy seconds don't step the ratio down, and more count, so a device that is that slow every frame still steps down
 const SLOW_WINDOWS = 2; // slow windows in a row before a step down
 const FAST_WINDOWS = 5; // fast windows in a row before a step up
 const MAX_FAST_WINDOWS = 80; // the most that wait grows to, after steps up that didn't hold
@@ -22,6 +22,7 @@ export class AdaptivePixelRatio {
   private ms = 0; // this window's frame time, work and frames
   private work = 0;
   private frames = 0;
+  private hitched = false; // this window has left a hitch out already
   private slowWindows = 0; // slow windows in a row
   private fastWindows = 0; // fast windows in a row
   private fastNeeded = FAST_WINDOWS;
@@ -45,9 +46,13 @@ export class AdaptivePixelRatio {
   push(frameMs: number, workMs: number): void {
     if (frameMs > STALL_MS) {
       this.ms = this.work = this.frames = 0;
+      this.hitched = false;
       return;
     }
-    if (frameMs > HITCH_MS) return;
+    if (frameMs > HITCH_MS && !this.hitched) {
+      this.hitched = true;
+      return;
+    }
     this.ms += frameMs;
     this.work += workMs;
     this.frames++;
@@ -55,6 +60,7 @@ export class AdaptivePixelRatio {
     const fps = (this.frames * 1000) / this.ms,
       cpuBound = this.work >= this.ms * WORK_SHARE;
     this.ms = this.work = this.frames = 0;
+    this.hitched = false;
     this.judge(fps, cpuBound);
   }
 

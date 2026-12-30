@@ -215,7 +215,7 @@ export function screenInk(
   const inkedFlag: N = kind.greaterThan(0.25).select(float(1), float(0));
   const smallFlag: N = kind.greaterThan(0.25).and(kind.lessThan(0.75)).select(float(1), float(0));
   const edgeHalfPx = uniform(EDGE_HALF_PX).onRenderUpdate(
-    () => ((gpu.startRatio ?? renderer.getPixelRatio()) <= 1 ? EDGE_HALF_LOW_DPR_PX : EDGE_HALF_PX), // the screen's, so lines keep the 2x screen's width in device pixels as the ratio drops
+    () => ((gpu.startRatio ?? renderer.getPixelRatio()) <= 1 ? EDGE_HALF_LOW_DPR_PX : EDGE_HALF_PX), // the start's, so lines keep their width in drawing-buffer pixels as the ratio drops (a little wider on screen), and a screen that started above 1x never takes the 1x boost
   );
   // from the baked edges (bakeInkEdges): each coordinate over its change across a pixel is the distance in device
   // pixels from the edge it measures, and the line covers what's within half its width of the nearest, with a pixel's

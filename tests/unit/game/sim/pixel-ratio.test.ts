@@ -107,6 +107,20 @@ describe('AdaptivePixelRatio', () => {
     expect(rule.ratio).toBe(2);
   });
 
+  it('still steps down when every frame is that slow, or hitches keep coming', () => {
+    const slowEveryFrame = new AdaptivePixelRatio(2);
+    for (let i = 0; i < 20; i++) slowEveryFrame.push(300, 3);
+    expect(slowEveryFrame.ratio).toBeLessThan(2);
+    const hitchy = new AdaptivePixelRatio(2);
+    let lowest = hitchy.ratio; // these frames don't get faster with fewer pixels, so the ratio is put back at the floor
+    for (let i = 0; i < 100; i++) {
+      hitchy.push(1000 / 60, 3);
+      hitchy.push(300, 3);
+      lowest = Math.min(lowest, hitchy.ratio);
+    }
+    expect(lowest).toBeLessThan(2);
+  });
+
   it('waits at most four minutes before trying fewer pixels again', () => {
     const rule = new AdaptivePixelRatio(2);
     run(rule, 1000, 30, 8); // a screen held at 30 Hz for a long while: the wait would have doubled past 4 min

@@ -96,7 +96,7 @@ function describe(r: unknown): string {
 export class DebugOverlay {
   private readonly stats = new FrameStats();
   private readonly recording = new FrameRecording();
-  private readonly recordedRatios = { low: 0, high: 0 }; // the pixel ratios the recording's frames were drawn at, which can change while it runs
+  private readonly recordedRatios = { low: Number.POSITIVE_INFINITY, high: 0 }; // the pixel ratios the recording's frames were drawn at, which can change while it runs
   private readonly view: OverlayView;
   private readonly recordBtn: HTMLButtonElement;
   private readonly copyBtn: HTMLButtonElement;
@@ -185,7 +185,9 @@ export class DebugOverlay {
     if (!this.shown) this.last = -1; // the time it was hidden isn't a frame
     this.statsEl.hidden = false;
     this.recording.start();
-    this.recordedRatios.low = this.recordedRatios.high = this.view.pixelRatio();
+    // from the first recorded frame: a step just before the click is drawn only after it
+    this.recordedRatios.low = Number.POSITIVE_INFINITY;
+    this.recordedRatios.high = 0;
     this.recordBtn.disabled = true;
     this.copyBtn.hidden = true;
     this.resultEl.textContent = '';
