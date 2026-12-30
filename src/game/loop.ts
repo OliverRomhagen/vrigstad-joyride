@@ -10,7 +10,7 @@ import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
 import type { Cat } from './cats';
 import { type Emoting, stepEmote } from './emotes';
 import { CRASH_COOL_S, type Health, impactSpeed, regen, runOverHurt } from './health';
-import type { Input } from './input';
+import { type Input, pedalOf } from './input';
 import type { Swing } from './melee';
 import type { Npc } from './pedestrians';
 import type { Places } from './places';
@@ -480,7 +480,8 @@ export class GameLoop {
     }
     this.drawnPaused = false;
     const mx = game.started ? clamp((keys.right ? 1 : 0) - (keys.left ? 1 : 0) + joy.x, -1, 1) : 0,
-      my = game.started ? clamp((keys.up ? 1 : 0) - (keys.down ? 1 : 0) + joy.y, -1, 1) : 0;
+      // in a car rolling forward, S with W still held brakes, as S wins over Space (#2866)
+      my = game.started ? pedalOf(!!keys.up, !!keys.down, joy.y, game.inCar && (game.pcar?.v ?? 0) > 0.5) : 0;
     // where the frame's real time becomes the game's time (game.clockS, the day, every rule): a time scale goes here, once
     const steps = this.clock.advance(frameS);
     for (let n = steps; n > 0; n--) {

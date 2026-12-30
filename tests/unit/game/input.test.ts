@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Input, type InputDeps, MAP_KEY, MouseButton } from '#game/input';
+import { Input, type InputDeps, MAP_KEY, MouseButton, pedalOf } from '#game/input';
 
 // Node has EventTarget and Event, so the input gets real listeners on stub elements; each stub carries only what the input touches.
 type Stub = EventTarget & {
@@ -782,5 +782,16 @@ describe('Input: a claimed key’s repeats', () => {
     expect(wheel.held).toBe(false);
     fire(t.win, 'keyup', { code: 'KeyQ' });
     expect(turn.held).toBe(false);
+  });
+});
+
+describe('pedalOf', () => {
+  it('W and S held together cancel on foot and in a car at a stop, and brake a car rolling forward (#2866)', () => {
+    expect(pedalOf(true, false, 0, false)).toBe(1);
+    expect(pedalOf(false, true, 0, false)).toBe(-1);
+    expect(pedalOf(true, true, 0, false)).toBe(0);
+    expect(pedalOf(true, true, 0, true)).toBe(-1);
+    expect(pedalOf(false, false, -0.4, true)).toBeCloseTo(-0.4); // the stick pulled back
+    expect(pedalOf(true, false, 0.5, false)).toBe(1); // held to 1
   });
 });
