@@ -1,11 +1,12 @@
 // Draws the paddock's horses (src/game/sim/horses.ts) and the paddock itself (sim/paddock.ts): each horse's body with its
 // neck and head on a pivot that grazes, dozes, looks up and nods, a tail that swishes and four legs that walk (trot and
-// gallop too, for the riding to come), as Bulten's are (yard-dog-mesh.ts), and a blob shadow; and the gärdsgård round the
+// gallop too, under a rider), as Bulten's are (yard-dog-mesh.ts), and a blob shadow; and the gärdsgård round the
 // paddock, built by the fields' own fence code, its tube gate and its bathtub trough. Reads the herd; never writes it.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
 import {
   HORSE_NECK_AT,
+  HORSE_SEAT,
   HORSE_TAIL_AT,
   horseBodyParts,
   horseLegs,
@@ -19,14 +20,16 @@ import { BoundaryKind, type BoundaryRun, HEIGHT_M } from '#world/plot-boundaries
 import type { CatMeshMaker } from './cat-meshes';
 import { type Gait, type GaitMix, gaitAngle, gaitBob, gaitMix, ramp, TAU } from './four-legged-gait';
 import { bakeInkEdges } from './ink-edges';
+import type { Person } from './models';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
 
 // a horse's gaits: a four-beat walk, about one stride a second at its amble (1.1 m/s), a two-beat trot with its diagonal
-// legs together and a bounding gallop; only the walk shows yet, until you can ride one
+// legs together and a bounding gallop, which it breaks into only under a rider (sim/horse-ride.ts): about two strides a
+// second at its 12 m/s, as a real gallop
 const WALK: Gait = { strideM: 1.6, legs: [0.25, 0.75, 0, 0.5], swing: 0.3, bobM: 0.02, bobsPerStride: 2 },
   TROT: Gait = { strideM: 2.6, legs: [0, 0.5, 0.5, 0], swing: 0.45, bobM: 0.05, bobsPerStride: 2 },
-  GALLOP: Gait = { strideM: 4, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 };
+  GALLOP: Gait = { strideM: 5.5, legs: [0.5, 0.6, 0, 0.1], swing: 0.6, bobM: 0.08, bobsPerStride: 1 };
 const GAIT_SPEEDS = { trotFromMs: 2.6, gallopFromMs: 6, blendMs: 0.4 };
 const SPEED_EASE = 4, // its legs catch up with its speed at this rate (per s): only the drawing eases, not where it is
   MOVING_FROM_MS = 0.25; // below this speed its legs ease to standing (m/s)
@@ -38,6 +41,7 @@ const NECK_RAD: Record<HorseState, number> = {
   [HorseState.WALK]: -0.15,
   [HorseState.COME]: -0.05,
   [HorseState.WATCH]: 0.2,
+  [HorseState.RIDDEN]: -0.05, // carried up and forward, as it goes where you steer it
 };
 const NECK_EASE = 1.8, // the neck moves to its pitch at this rate (per s)
   GRAZE_SWAY_RAD = 0.12, // grazing, it moves its head from tuft to tuft, this far either side
@@ -49,6 +53,7 @@ const TAIL_HANG_RAD = 0.12, // the tail hangs a little away from the rump
   SWISH_HZ = 0.35;
 const DOZE_HOOF_RAD = 0.25; // dozing, it rests one hind hoof, cocked forward
 const POSE_EASE = 2; // the grazing sway and the cocked hoof come and go at this rate (per s), not in one frame
+const HIP_M = 0.8; // the box person's hips over its feet (person-body.ts), which sit on the saddle
 const BLOB_Y_M = 0.06, // a blob shadow's height above what it lies on (render/models.ts)
   BLOB_W_M = 0.9,
   BLOB_L_M = 2.2;
@@ -96,6 +101,12 @@ export interface HorseMeshesDeps extends CatMeshMaker {
   groundAt(x: number, z: number): number;
   horses: readonly Horse[];
   now(): number; // the game's time as drawn (s), for the grazing, the tail and the nod
+  /** you, when you ride one: your body, seated on it here each frame after the loop has placed you */
+  rider: {
+    readonly person: Person;
+    /** sets your arms and legs astride it, leaning forward by `gallop` (0 to 1); gives how far you lean (render/player-pose.ts) */
+    pose(gallop: number): { readonly lean: number };
+  };
 }
 
 /** One horse as drawn: its parts, and how its legs think it moves. */
@@ -126,6 +137,7 @@ export class HorseMeshes {
   private readonly drawn: Drawn[];
   private readonly smoothing = new Smoothing();
   private lastS = 0;
+  private seated = false; // whether your body sat on a horse last frame, so its shadow comes back once you are off
 
   constructor(g: HorseMeshesDeps) {
     this.g = g;
@@ -144,6 +156,7 @@ export class HorseMeshes {
       dt = Math.max(0, t - this.lastS);
     this.lastS = t;
     const ease = Math.min(1, dt * POSE_EASE);
+    let seated = false;
     for (let i = 0; i < horses.length; i++) {
       const k = horses[i]!,
         d = this.drawn[i]!;
@@ -160,8 +173,27 @@ export class HorseMeshes {
       d.neck.rotation.set(d.neckRad + nod, sway, 0);
       d.tail.rotation.set(-TAIL_HANG_RAD, 0, Math.sin((t + d.seed * 2) * TAU * SWISH_HZ) * SWISH_RAD);
       d.legs[3]!.rotation.x += DOZE_HOOF_RAD * d.cock;
+      if (k.state === HorseState.RIDDEN) {
+        this.seat(_at, groundAt(_at.x, _at.z) + bob, gaitMix(GAIT_SPEEDS, d.speed, _mix).gallop);
+        seated = true;
+      }
     }
+    // off the horse, your own shadow again; nothing else of yours needs putting back, as the loop poses you each frame
+    if (this.seated && !seated) this.g.rider.person.blob.visible = true;
+    this.seated = seated;
   };
+
+  // your body in the saddle of the horse drawn at `at`, its back `y` m up, leaning into a gallop by `gallop` (0 to 1)
+  private seat(at: Pose, y: number, gallop: number) {
+    const { person: m, pose } = this.g.rider,
+      { lean } = pose(gallop),
+      s = Math.sin(at.h),
+      c = Math.cos(at.h);
+    // the seat is HORSE_SEAT.z behind the horse's middle along its −z, and your hips, HIP_M up your body, sit on it
+    m.position.set(at.x - HORSE_SEAT.z * s, y + HORSE_SEAT.y - HIP_M * m.scale.y, at.z + HORSE_SEAT.z * c);
+    m.rotation.set(lean, -at.h, 0, 'YXZ');
+    m.blob.visible = false; // the horse's covers you
+  }
 
   // swings its legs through its gaits for moving at `ms` (m/s), `dt` s after the last frame; gives how far its steps lift it (m)
   private step(d: Drawn, ms: number, dt: number) {

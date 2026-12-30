@@ -29,3 +29,34 @@ export function takeRide(r: Pick<Rideable, 'keeper'>): boolean {
   r.keeper = Keeper.PLAYER;
   return theft;
 }
+
+/** What the rider asks of a ride that isn't a car, from the move keys or the touch stick. */
+export interface RideIntent {
+  /** forward (W, 1) or back (S, −1), or how far the stick is pushed forward or back */
+  ahead: number;
+  /** right (D, 1) or left (A, −1) */
+  steer: number;
+  /** Shift held: a faster gait */
+  rush: boolean;
+  /** from the touch stick, whose push picks the gait, rather than from keys */
+  stick: boolean;
+}
+
+/**
+ * A ride you sit on that isn't a car (a horse, #97; a moose, #33, later), as the game rides it: the loop steps it with
+ * your intent each step, the camera follows it, and getting off goes through it. A car keeps its own path (cars.ts).
+ */
+export interface RideControl {
+  readonly ride: Rideable;
+  /** what it is, in a line: "Get off the horse first." */
+  readonly noun: string;
+  /** its name, as you would say it: "You got off Fröja." */
+  readonly name: string;
+  /** too fast to step off: getting off is a jump, and you land knocked flat */
+  readonly tooFastToStepOff: boolean;
+  step(dt: number, intent: RideIntent): void;
+  /** you are off it: it stops, and goes on without you where it stands */
+  letGo(): void;
+  /** you are off it far away (Gripen!, R, knocked out): it is put back where it belongs */
+  sendHome(): void;
+}

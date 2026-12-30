@@ -99,6 +99,12 @@ const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing 
 export const SHOWROOM_SIDE = SHOWROOM_CAMERA_FROM_NOSE_RAD - Math.PI; // off the car's right front, as it stood when the garage opened: its paint, rims and nose
 // the character builder's camera: dragging circles you and the wheel zooms, as on foot, but from closer in; zoomed all the
 // way in (ZOOM_MIN) it stands 1.8 m off and aims at your face, and from 4.5 m out at your middle, so all of you is in view
+// on a horse: this far behind it, further the faster it goes, turning after it at this rate, and aimed this high, at
+// about your chest in the saddle (m, 1/s)
+const RIDE_DIST_M = 7,
+  RIDE_DIST_PER_MS = 0.12,
+  RIDE_FOLLOW_PER_S = 4,
+  RIDE_LOOK_M = 2.3;
 const POSE_DIST_M = 3,
   POSE_FACE_DIST_M = 1.8,
   POSE_BODY_DIST_M = 4.5,
@@ -240,6 +246,15 @@ export class CameraRig {
       if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
       view.camYaw += wrap(game.pcar.h - game.pcar.slip * 0.6 + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
       dist = 10 + Math.abs(game.pcar.v) * 0.09;
+    } else if (game.ride) {
+      // on a horse (lab horses): behind it as behind a car, closer, and aimed up at you in the saddle
+      if (this.showing) this.leaveShowroom();
+      const r = game.ride;
+      view.lookIdle += dt;
+      if (view.lookIdle > 1.2 && !this.g.dragging) view.lookOff *= 0.02 ** dt;
+      view.camYaw += wrap(r.h + view.lookOff - view.camYaw) * Math.min(1, dt * RIDE_FOLLOW_PER_S);
+      dist = RIDE_DIST_M + Math.abs(r.v) * RIDE_DIST_PER_MS;
+      lookY = up = RIDE_LOOK_M;
     } else if (toy) {
       // a toy you steer by remote (lab rc): close behind it and low, as the car camera is behind a car, at its own height
       // rather than eased after it, as a plane climbs and dives faster than the rise follows

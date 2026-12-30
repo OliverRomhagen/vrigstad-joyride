@@ -28,6 +28,14 @@ const CROUCH_LEG_K = 0.5,
   HIP_M = 0.8, // the box person's hip over its feet (person-body.ts)
   CROUCH_MIDDLE_M = 1.3; // the body's middle along it from the feet: moved back over where you stand as it hunches
 const TAU = Math.PI * 2;
+// astride a horse: the legs forward, and out down its barrel, 0.64 m across, from the hips; the arms forward to the reins
+// and a little in; the body leaning forward, more at a gallop (rad; − leans forward, as `lean`)
+const RIDE_LEG_RAD = 0.35,
+  RIDE_LEG_OUT_RAD = 0.5,
+  RIDE_ARM_RAD = 0.9,
+  RIDE_ARM_IN_RAD = 0.15,
+  RIDE_LEAN_RAD = -0.08,
+  RIDE_GALLOP_LEAN_RAD = -0.22;
 const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
 /**
  * Carrying a held item (#339), as you would a shovel you're about to swing: in the right hand at your side, the hand round
@@ -304,6 +312,20 @@ export class PlayerPose {
     const sw = strideOf(phase, air);
     this.limbs(sw, -sw, freeArmOf(sw, air), 0, Math.PI / 2 - belowRad + 0.03 * Math.sin(5 * t), 0.02 * Math.sin(3 * t));
     return this.body(carryBobOf(phase, air), 0.05, 0);
+  }
+
+  /**
+   * Astride a horse (lab horses, #97): the legs apart down its sides and a little forward, the hands forward and low on
+   * the reins, the body leaning forward by `share` of a gallop's lean (0 at a stand, 1 at a gallop).
+   */
+  ride(share: number) {
+    this.finger.visible = false;
+    this.transmitter.visible = false;
+    this.held.visible = false;
+    this.limbs(RIDE_LEG_RAD, RIDE_LEG_RAD, RIDE_ARM_RAD, RIDE_ARM_IN_RAD, RIDE_ARM_RAD, -RIDE_ARM_IN_RAD);
+    this.m.legs[0].rotation.z = -RIDE_LEG_OUT_RAD;
+    this.m.legs[1].rotation.z = RIDE_LEG_OUT_RAD;
+    return this.body(0, RIDE_LEAN_RAD + RIDE_GALLOP_LEAN_RAD * share, 0);
   }
 
   /**

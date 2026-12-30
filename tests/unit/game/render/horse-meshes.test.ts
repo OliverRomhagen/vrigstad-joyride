@@ -12,10 +12,12 @@ vi.hoisted(() => {
 const { blob, boxGeo, paintMat } = await import('#game/render/models');
 
 const GROUND_M = 2;
+// you, as the horses seat you: only what seating reads and writes
+const rider = () => Object.assign(new THREE.Group(), { body: new THREE.Mesh(), legs: [], blob: new THREE.Mesh() });
 
 function setUp() {
   const scene = new THREE.Scene(),
-    herd = new HorseHerd({ you: () => null });
+    herd = new HorseHerd({ you: () => null, where: () => ({ x: -470, z: 420 }) });
   let now = 0;
   const meshes = new HorseMeshes({
     scene,
@@ -26,6 +28,7 @@ function setUp() {
     blob,
     horses: herd.horses,
     now: () => now,
+    rider: { person: rider(), pose: () => ({ lean: 0 }) },
   });
   const frames = (s: number) => {
     for (let i = 0; i < s * 60; i++) {

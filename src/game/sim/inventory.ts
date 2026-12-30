@@ -171,6 +171,8 @@ export const INVENTORY_REFUSAL = {
 /** Whose pockets and hands the commands change, and what they ride, if anything. */
 export interface Carrier {
   readonly ride: Rideable | null;
+  /** what they ride is a car, where a gun stays in their hands; on a horse (lab horses) both hands are on the reins */
+  readonly inCar: boolean;
   readonly inventory: Inventory;
 }
 
@@ -203,6 +205,7 @@ export function registerInventoryCommands(
       access: 'player',
       args: [item()],
       run: ({ item: id }) => {
+        if (who.ride && !who.inCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you ride.');
         if (who.ride && !items.get(id)?.keptInCar) return refuse(INVENTORY_REFUSAL.IN_CAR, 'Not while you drive.');
         const why = hold(items, who.inventory, id);
         if (why) return refuse(why, HOLD_REASON[why](nameOf(id)));

@@ -35,6 +35,8 @@ const TWINE = '#e8762b', // the halter: orange baler twine, as on every Småland
 export const HORSE_NECK_AT = { y: 1.15, z: -0.68 } as const;
 /** Where the tail hangs from, at the top of the rump (m). */
 export const HORSE_TAIL_AT = { y: 1.34, z: 0.94 } as const;
+/** Where a rider sits (m): on the flat top of the barrel, a little behind its middle. */
+export const HORSE_SEAT = { y: 1.51, z: -0.05 } as const;
 /** How high the legs' hips are (m): each leg's boxes are measured from it. */
 const HORSE_HIP_Y = 0.98;
 

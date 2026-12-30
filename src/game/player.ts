@@ -92,7 +92,7 @@ export const tooFastToTake = (c: Pick<CarNearby, 'mode' | 'v'>) => drivenByGame(
  */
 export function stepOut(
   p: PlayerState,
-  c: CarNearby,
+  c: Pick<CarNearby, 'x' | 'z' | 'h'>,
   collide: (o: Point, r: number) => unknown,
   inWater: (x: number, z: number) => boolean,
 ) {
@@ -109,7 +109,12 @@ export function stepOut(
 }
 
 // from the car's middle out to one side of it (1 right, -1 left); returns how far from it you came
-function walkOut(p: PlayerState, c: CarNearby, side: 1 | -1, collide: (o: Point, r: number) => unknown) {
+function walkOut(
+  p: PlayerState,
+  c: Pick<CarNearby, 'x' | 'z' | 'h'>,
+  side: 1 | -1,
+  collide: (o: Point, r: number) => unknown,
+) {
   const step = (side * GET_OUT_M) / GET_OUT_STEPS;
   p.x = c.x;
   p.z = c.z;
@@ -121,8 +126,8 @@ function walkOut(p: PlayerState, c: CarNearby, side: 1 | -1, collide: (o: Point,
   return Math.hypot(p.x - c.x, p.z - c.z);
 }
 
-/** While you drive, you are where the car is. */
-export function ride(p: PlayerState, c: CarNearby) {
+/** While you drive or ride, you are where the car or the horse is. */
+export function ride(p: PlayerState, c: Pick<CarNearby, 'x' | 'z' | 'h' | 'v'>) {
   p.x = c.x;
   p.z = c.z;
   p.h = c.h;
