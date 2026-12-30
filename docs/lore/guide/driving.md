@@ -21,13 +21,13 @@ You start on [Torget](../places/torget.md) with a Volvo 240 parked beside you an
 - **R** takes you back to Torget. With the police after you, it counts as giving up, and that costs you a fine.
 - Click the game to look around with the mouse, and **Esc** to let the mouse go. The wheel zooms.
 
-On a phone, the joystick on the left drives and steers: pull it back to slow down and reverse. **Brake** is the handbrake, the same as Space, **Use** gets you in and out, and **View** changes the view. The horn has no button on a phone yet.
+On a phone, the joystick on the left drives and steers: pull it back to brake and then reverse: past halfway it brakes as hard as S. **Drift** is the handbrake, the same as Space, **Use** gets you in and out, and **View** changes the view. The horn has no button on a phone yet.
 
 The motocross has no driver's seat to look from, so V does nothing on it. Space slides it when you steer and hops it when you don't, and **Shift** pulls a wheelie. It's at home on [Hagabanan](../places/hagabanan.md), the dirt track east of the village.
 
 ## Drifting
 
-Hold Space, or Brake on a phone, and steer at speed, and the back of the car comes round. Keep the slide going until sparks show under the car, then let go for a boost. The longer the slide, the longer the boost.
+Hold Space, or Drift on a phone, and steer at speed, and the back of the car comes round. Keep the slide going until sparks show under the car, then let go for a boost. The longer the slide, the longer the boost.
 
 ## Crashes
 
