@@ -236,6 +236,22 @@ describe('drive', () => {
     expect(hull.v).toBe(0);
   });
 
+  it('gives a damaged hull less top speed, and a wrecked one no thrust at all (#2786)', () => {
+    const { cars } = fleet({ r: [] });
+    const T = { ...specFor('crosser'), locomotion: Locomotion.WATER },
+      hull = cars.add(newCar('crosser', 0, 0, 0, CarMode.PLAYER, T, T.cols[0]!));
+    hull.dmg = DMG_MAX - 1;
+    driveFor(cars, hull, 10, 1, 0, false);
+    expect(hull.v).toBeLessThan(T.max * 0.8);
+    hull.dmg = DMG_MAX;
+    const v0 = hull.v;
+    driveFor(cars, hull, DT, 1, 0, false);
+    expect(hull.thr).toBe(0);
+    expect(hull.v).toBeLessThan(v0);
+    driveFor(cars, hull, 10, 1, 0, false);
+    expect(hull.v).toBe(0);
+  });
+
   it('speeds up under full throttle, and never past the top speed', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);

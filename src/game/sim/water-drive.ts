@@ -9,6 +9,7 @@ export const BOATING = {
   COAST_DRAG_MS2: 2.5, // the hull drops off the plane once you let go: quick at first, then it glides
   TURN_SCRUB_PER_S: 0.8, // sliding sideways costs speed, which tightens the turn; MAX_SLIP_RAD bounds it
   STEER_IDLE_SHARE: 0.25, // a jet steers by its thrust: off the throttle a quarter of the turn is left
+  IDLE_STEER_FULL_MS: 3, // under this speed the idle share fades out: a hull at rest, off the throttle, doesn't turn
   YAW_MAX_RADS: 2,
   LAT_MAX_MS2: 14, // 7 m turning circle at 10 m/s, 29 m at 20
   GRIP: 3, // half the slide is gone 0.23 s after a turn
@@ -79,7 +80,8 @@ export function stepOnWater(
   if (thr < 0 && !brake && c.v <= 0.5) c.v = Math.max(c.v - B.REVERSE_ACC_MS2 * -thr * dt, -B.REVERSE_TOP_MS);
   if (c.v < -B.REVERSE_TOP_MS) c.v = -B.REVERSE_TOP_MS;
   // the jet steers by its thrust, and more sharply the slower it goes, up to a pivot at walking pace
-  const share = B.STEER_IDLE_SHARE + (1 - B.STEER_IDLE_SHARE) * push;
+  const share =
+    B.STEER_IDLE_SHARE * Math.min(1, Math.abs(c.v) / B.IDLE_STEER_FULL_MS) + (1 - B.STEER_IDLE_SHARE) * push;
   c.yr = steer * share * Math.min(B.YAW_MAX_RADS, B.LAT_MAX_MS2 / Math.max(Math.abs(c.v), 0.1)) * Math.sign(c.v || 1);
   c.h = wrap(c.h + c.yr * dt);
   // the line of travel follows the nose late, so the stern slides out in a turn

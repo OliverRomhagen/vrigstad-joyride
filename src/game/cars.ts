@@ -810,7 +810,8 @@ export class Fleet {
    */
   private moveOnWater(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
     const shore = this.g.shoreDistance ?? noShore;
-    if (wrecked(c) || isAground(c, shore)) thr = 0; // the engine is dead, or its jet sucks air: it only glides to a stop
+    if (wrecked(c)) thr = c.thr = 0; // the engine is dead: it only glides to a stop
+    else if (isAground(c, shore)) thr = 0; // its jet sucks air: it only glides to a stop
     c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     c.st = approach(c.st, clamp(steer, -1, 1), steerResponseOf(c), dt);
     c.wet = false;
@@ -818,8 +819,10 @@ export class Fleet {
     c.brk = brake || (thr < 0 && c.v > 0.5);
     const lx = c.x,
       lz = c.z,
-      h0 = c.h;
-    stepOnWater(c, c.thr, c.st, brake, dt, topSpeedOf(c), accelOf(c), shore);
+      h0 = c.h,
+      // damage takes top speed off, as for a car; a wreck's share is 0, which the drag divides by, and it has no thrust
+      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1);
+    stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shore);
     clampInside(this.g.bounds, c, 4);
     if (this.keptOffDeck(c, lx, lz, h0, this.g.groundAt?.(lx, lz) ?? 0)) c.v *= 0.02 ** dt; // a jetty's side is a wall to a hull too
   }
