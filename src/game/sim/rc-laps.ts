@@ -52,13 +52,21 @@ export const LapBlock = { CLEAR: 'clear', SOMEONE: 'someone', CAR: 'car' } as co
 export type LapBlock = (typeof LapBlock)[keyof typeof LapBlock];
 
 /**
- * The loop's points: the time trial's gates in order, with two more round Torggrillen, where a player drives round
- * what a straight line between the gates goes through and the lap car follows the straight lines. One is before the
- * last gate, by the house's north wall, so it keeps off the café tables there instead of cutting across one; the other
- * is after it, off the house's north-west corner, so the way back to the first gate goes round the house, not through it.
+ * The loop's own points round Torggrillen (m, x east, z south), where a player drives round what a straight line
+ * between the gates goes through and the lap car follows the straight lines: by the house's north wall before the last
+ * gate, so it keeps off the café tables there instead of cutting across one, and off the house's north-west corner
+ * after it, so the way back to the first gate goes round the house, not through it.
  */
+const BY_GRILL_NORTH_WALL: Point = [-15.8, 47.5],
+  OFF_GRILL_NW_CORNER: Point = [-25, 46.2];
+/** The loop's points: the time trial's gates in order, with its own two round Torggrillen. */
 const GATE_POINTS = TORGET_TRIAL.rings.map((r): Point => [r.x, r.z]);
-const LAP_POINTS: readonly Point[] = [...GATE_POINTS.slice(0, -1), [-15.8, 47.5], GATE_POINTS.at(-1)!, [-25, 46.2]];
+const LAP_POINTS: readonly Point[] = [
+  ...GATE_POINTS.slice(0, -1),
+  BY_GRILL_NORTH_WALL,
+  GATE_POINTS.at(-1)!,
+  OFF_GRILL_NW_CORNER,
+];
 /**
  * The loop, closed: its points in order, then the first two again, so the point ahead is found past the last one. Its
  * progress folds back by the point count once it is past them.

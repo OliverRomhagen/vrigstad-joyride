@@ -2,7 +2,7 @@
 // throttle tops it up: what the laps' own stub car can't show.
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, Fleet, newCar } from '#game/cars';
-import { bodyRadius, nearestBetweenSpines } from '#game/sim/car-body';
+import { bodyRadius, nearestBetweenSpines, spineAhead, spineHalf } from '#game/sim/car-body';
 import { RC_STAND_SPOT } from '#game/sim/gateways';
 import { carInLapWay, LAP_LOOP, LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from '#game/sim/rc-laps';
 import { TORGET_TRIAL } from '#game/sim/ring-course';
@@ -40,13 +40,24 @@ const _onToy = { x: 0, z: 0 },
 
 /** The village as the game builds it, with what stands on Torget that stops a car: its houses, and Torggrillen's tables and bins. */
 const VILLAGE = withLandmarks(raw as unknown as WorldData),
-  SOLIDS = landmarkSolids().map(s => s.p);
+  SOLIDS = landmarkSolids().map(s => s.p),
+  /** the loop's segments once round: its points, without the first two again that close it */
+  LAP_SEGS = LAP_LOOP.length - 2;
+
+/** How a lap is driven: in the real village, and with someone stepping into its way for STOP_S every `stopEveryS` (s). */
+interface LapOptions {
+  village?: boolean;
+  stopEveryS?: number;
+}
+const STOP_S = 1;
 
 /**
- * Laps from Lillebror's stand for up to `secs` with `parked` in the world: whether it went home, backed out, and how far
- * it got. In a small world of `world`'s, or with `village`, in the real one.
+ * Laps from Lillebror's stand for up to `secs` with `parked` in the world: whether it went home, backed out, how far it
+ * got, and in the village how close its body came to a house or a solid. In a small world of `world`'s, or with
+ * `village`, in the real one.
  */
-function lap(world: Partial<WorldData>, parked: CarType | null, secs: number, village = false) {
+function lap(world: Partial<WorldData>, parked: CarType | null, secs: number, opts: LapOptions = {}) {
+  const { village = false, stopEveryS = 0 } = opts;
   const data = village ? VILLAGE : makeWorld({ bounds: centred(SIZE_M), ...world }),
     roads = village ? new RoadNetwork(data, new Heightfield(data)) : new RoadNetwork(data, { heightAt: () => 0 }),
     buildings = new BuildingIndex(data);
@@ -73,7 +84,8 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number, vi
     o: LapIntent = { throttle: 0, steer: 0, brake: false };
   let home = false,
     backed = false,
-    laps = 0, // times round, by passing from the loop's last segment to its first
+    throughFirst = 0, // times it passed from the loop's last segment to its first: the first is it joining from its stand
+    solidGapM = Infinity, // m between its body and the nearest house or solid, the least
     blockedT = -1, // s when a car was first in its way, and when it first backed out
     backT = -1,
     waitGapM = Infinity, // m between its body and the car's, the least while it waited for it
@@ -82,7 +94,8 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number, vi
   for (; t < secs && !home; t += DT) {
     const seg = s.seg,
       h = lapBacking(s) ? toy.h + Math.PI : toy.h,
-      blocked = other && carInLapWay(toy, h, other) ? LapBlock.CAR : LapBlock.CLEAR;
+      stopped = stopEveryS > 0 && t % stopEveryS > stopEveryS - STOP_S,
+      blocked = other && carInLapWay(toy, h, other) ? LapBlock.CAR : stopped ? LapBlock.SOMEONE : LapBlock.CLEAR;
     if (blocked === LapBlock.CAR && blockedT < 0) blockedT = t;
     if (other && blocked === LapBlock.CAR && !lapBacking(s)) {
       nearestBetweenSpines(toy, other, _onToy, _onOther);
@@ -95,10 +108,11 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number, vi
       backT = t;
     }
     if (s.seg !== seg) segs++;
-    if (s.seg === 1 && seg !== 1) laps++;
+    if (s.seg === 1 && seg !== 1) throughFirst++;
     if (!home) f.drive(toy, o.throttle, o.steer, o.brake, DT, false);
+    if (village) solidGapM = Math.min(solidGapM, gapToNearM(toy, NEAR_TORGET));
   }
-  return { home, backed, segs, laps, t, blockedT, backT, waitGapM };
+  return { home, backed, segs, laps: Math.max(0, throughFirst - 1), t, blockedT, backT, waitGapM, solidGapM };
 }
 
 describe("Lillebror's laps on the real driving", () => {
@@ -106,7 +120,7 @@ describe("Lillebror's laps on the real driving", () => {
     const r = lap({ b: [{ p: square(ON_WAY.x - 1.5, ON_WAY.z - 1.5, 3), h: 3, k: BuildingKind.OTHER }] }, null, 120);
     expect(r.backed).toBe(true);
     expect(r.home).toBe(false);
-    expect(r.segs).toBeGreaterThan(TORGET_TRIAL.rings.length); // round the loop, past the wall
+    expect(r.segs).toBeGreaterThan(LAP_SEGS); // round the loop, past the wall
   });
 
   it('waits for a car parked across its loop, then backs out to go round it or goes home', () => {
@@ -116,7 +130,7 @@ describe("Lillebror's laps on the real driving", () => {
     expect(r.blockedT).toBeGreaterThan(0);
     expect(r.backT - r.blockedT).toBeGreaterThan(4.9); // waits its five seconds before it first backs out
     expect(r.waitGapM).toBeGreaterThan(0); // short of the car, not touching it
-    expect(r.home || r.segs > TORGET_TRIAL.rings.length).toBe(true); // never held there for good
+    expect(r.home || r.segs > LAP_SEGS).toBe(true); // never held there for good
   });
 
   it('goes home when a car closes its way between two walls, and it can never get past', () => {
@@ -134,6 +148,24 @@ describe("Lillebror's laps on the real driving", () => {
     expect(r.home).toBe(true);
   });
 });
+
+/** the houses and solids with a corner within 60 m of (-10, 40), the middle of the loop, which reaches about 30 m out */
+const NEAR_TORGET = [...VILLAGE.b.map(b => b.p), ...SOLIDS].filter(p =>
+  p.some((v, i) => i % 2 === 0 && Math.hypot(v + 10, p[i + 1]! - 40) < 60),
+);
+
+/** m between the car's body (its spine, rounded by half its width) and the nearest of `outlines`, 0 when inside one */
+function gapToNearM(c: Car, outlines: readonly (readonly number[])[]): number {
+  const fx = Math.sin(c.h),
+    fz = -Math.cos(c.h),
+    mx = c.x + fx * spineAhead(c),
+    mz = c.z + fz * spineAhead(c),
+    half = spineHalf(c);
+  let m = Infinity;
+  for (const p of outlines)
+    m = Math.min(m, legClearM([mx - fx * half, mz - fz * half], [mx + fx * half, mz + fz * half], p));
+  return Math.max(0, m - bodyRadius(c));
+}
 
 /** m from the straight leg a–b to the outline p, 0 where they cross or the leg ends inside it */
 function legClearM(a: readonly number[], b: readonly number[], p: readonly number[]): number {
@@ -165,10 +197,19 @@ describe("Lillebror's laps in the real village", () => {
     expect(tight).toEqual([]);
   });
 
-  it('laps Torget from its stand without backing out or being sent home', () => {
-    const r = lap({}, null, 120, true);
+  it('laps Torget from its stand without backing out, being sent home or touching a wall', () => {
+    const r = lap({}, null, 120, { village: true });
     expect(r.backed).toBe(false);
     expect(r.home).toBe(false);
-    expect(r.laps).toBeGreaterThanOrEqual(3); // about 28 s a lap
+    expect(r.laps).toBeGreaterThanOrEqual(3); // full laps, about 28 s each
+    expect(r.solidGapM).toBeGreaterThan(0.2); // inside each turn too, which the legs' check can't see
+  });
+
+  it('keeps clear when someone stops it again and again, so it sets off from rest all round the loop', () => {
+    const r = lap({}, null, 120, { village: true, stopEveryS: 4.3 });
+    expect(r.backed).toBe(false);
+    expect(r.home).toBe(false);
+    expect(r.laps).toBeGreaterThanOrEqual(2);
+    expect(r.solidGapM).toBeGreaterThan(0.2);
   });
 });
