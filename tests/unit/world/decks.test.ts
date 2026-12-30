@@ -60,3 +60,26 @@ describe('Decks', () => {
     expect(off).toEqual({ x: 0, z: -12 });
   });
 });
+
+describe('Decks.slopeOver (#2806)', () => {
+  const CLEAR = 0.1,
+    shoulders = TOP - 0.4; // someone in the water beside the deck
+
+  it('climbs over the near edge of a deck between you and the camera, as steeply as its height over your shoulders asks', () => {
+    // in the water 0.3 m east of the stem, the camera west of it: 0.5 m up over 0.3 m
+    expect(decks.slopeOver(1.3, shoulders, -5, -5, -5, CLEAR)).toBeCloseTo(0.5 / 0.3);
+    // 2 m out, the edge 2 m away
+    expect(decks.slopeOver(3, shoulders, -5, -5, -5, CLEAR)).toBeCloseTo(0.5 / 2);
+  });
+
+  it('climbs over the L-shaped arm from the water inside the L', () => {
+    expect(decks.slopeOver(4, shoulders, -6.5, 4, -14, CLEAR)).toBeCloseTo(0.5 / 1.5);
+  });
+
+  it('asks for nothing with no deck in the way, standing on the deck, or with your shoulders over it', () => {
+    expect(decks.slopeOver(1.3, shoulders, -5, 7, -5, CLEAR)).toBe(0); // the camera on your side of the stem
+    expect(decks.slopeOver(0, TOP + 1.4, -5, 0, 1, CLEAR)).toBe(0); // on the stem, the camera behind you along it
+    expect(decks.slopeOver(1.3, TOP + 0.2, -5, -5, -5, CLEAR)).toBe(0); // shoulders clear of the planks
+    expect(decks.slopeOver(20, shoulders, 20, 26, 20, CLEAR)).toBe(0); // nowhere near it
+  });
+});

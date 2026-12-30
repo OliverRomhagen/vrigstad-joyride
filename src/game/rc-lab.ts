@@ -866,8 +866,8 @@ export class RcLab {
       this.car.mode = CarMode.PLAYER;
       toast(
         this.g.coarse
-          ? 'Joystick: drive and steer · Brake: brake, or drift at speed · Use: put the remote down'
-          : 'W/S: throttle and reverse · A/D: steer · Space: brake, or drift at speed · E: put the remote down',
+          ? 'Joystick: drive and steer · Brake: slow down, even in a turn · Use: put the remote down'
+          : 'W/S: throttle and reverse · A/D: steer · Space: brake, even in a turn · E: put the remote down',
         5,
       );
     } else if (kind === ToyKind.HELI) this.takeHeli();

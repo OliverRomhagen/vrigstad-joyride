@@ -7,6 +7,7 @@
 import { type LabId, withParam } from '#lab/flags';
 import { num, toggle } from './command-args';
 import { clockText, DAY_H, LAST_HOUR } from './day-cycle';
+import { MinimapLayer } from './minimap-layers';
 
 /** How a setting is changed: a switch, or a slider between two numbers. */
 export const SettingKind = { TOGGLE: 'toggle', RANGE: 'range' } as const;
@@ -17,6 +18,7 @@ export const SETTING_GROUPS = {
   GRAPHICS: { id: 'graphics', label: 'Graphics' },
   SOUND: { id: 'sound', label: 'Sound' },
   TIME: { id: 'time', label: 'Time' },
+  MINIMAP: { id: 'minimap', label: 'Minimap' },
   ACCESSIBILITY: { id: 'accessibility', label: 'Accessibility' },
 } as const;
 
@@ -98,6 +100,35 @@ const SWEDISH_TIME = {
   default: true,
   needsReload: false,
 } as const satisfies SettingDef;
+
+// a switch for each of the minimap's layers (minimap-layers.ts), `minimap-<layer>`, so a new layer is one entry there
+type LayerSetting<L> = L extends MinimapLayer
+  ? {
+      readonly id: `minimap-${L['id']}`;
+      readonly kind: typeof SettingKind.TOGGLE;
+      readonly label: L['label'];
+      readonly help: L['help'];
+      readonly group: typeof SETTING_GROUPS.MINIMAP;
+      readonly default: L['shownByDefault'];
+      readonly needsReload: false;
+    }
+  : never;
+/** The switch that shows or hides one of the minimap's layers. */
+export type MinimapLayerSetting = LayerSetting<MinimapLayer>;
+type LayerKey = keyof typeof MinimapLayer;
+const layerSetting = <L extends MinimapLayer>(layer: L) =>
+  ({
+    id: `minimap-${layer.id}`,
+    kind: SettingKind.TOGGLE,
+    label: layer.label,
+    help: layer.help,
+    group: SETTING_GROUPS.MINIMAP,
+    default: layer.shownByDefault,
+    needsReload: false, // the HUD reads them every frame
+  }) as LayerSetting<L>;
+const MINIMAP_SETTINGS = Object.fromEntries(
+  Object.entries(MinimapLayer).map(([key, layer]) => [`MINIMAP_${key}`, layerSetting(layer)]),
+) as { readonly [K in LayerKey as `MINIMAP_${K}`]: LayerSetting<(typeof MinimapLayer)[K]> };
 
 /** Every setting there is, in the order the menu shows them. */
 export const SETTINGS = {
@@ -248,6 +279,7 @@ export const SETTINGS = {
     needsReload: false,
     unless: SWEDISH_TIME,
   },
+  ...MINIMAP_SETTINGS,
   TEXT_SIZE: {
     id: 'text-size',
     kind: SettingKind.RANGE,
@@ -264,6 +296,10 @@ export const SETTINGS = {
 } as const satisfies Record<string, SettingDef>;
 
 export type Setting = (typeof SETTINGS)[keyof typeof SETTINGS];
+
+/** The switch for a layer of the minimap. */
+export const minimapSetting = (layer: MinimapLayer): MinimapLayerSetting =>
+  byId(`minimap-${layer.id}`) as MinimapLayerSetting;
 
 /** The settings to show the player, in the menu's order: all but those of a lab experiment that is off. */
 export const shownSettings = (isLabOn: (id: LabId) => boolean): Setting[] =>
