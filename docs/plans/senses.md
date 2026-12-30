@@ -247,8 +247,12 @@ As planned, but for these:
   runs them from you, and keeps a caller from being removed. Nerve and the call's spread come from the witnesses' own
   stream (seed 34). Nerve fails for 10% of a theft's witnesses, 30% of a knock-down's, 50% of a shot's: first guesses.
 - **The theft** asks once you sit in the car, as the car's own body would hide you from anyone across it before.
-- **A shot** is a deed for every gun fired (`firesShot`), not for a throw or the hook. It is raised once a shot, apart
-  from its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
+- **A shot** is a deed for every gun fired (`firesShot`), and for a throw of yours that goes off (a grenade, decided
+  2026-12-30), as it goes off (`WitnessLab.blast`): it is seen and heard where it went off, as far as a shot is, and
+  its windows count from when it was thrown, so a shot and a grenade thrown at once are one crime, though the fuse
+  (2.2 s) outlasts `DEED_SAME_S`. Whether it is free (the firing line, the arena) is judged where it was thrown. Its
+  call and shouts have their own words. Not for the hook, a fotangel or a toy's. It is raised once a shot, apart from
+  its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
   so only someone who sees it is a witness. A shot both seen and heard is still one deed. A shot on the shooting
   range's firing line (within 12 m of it, `offRange` false) is no deed: shooting is what the range is for. A shot from
   there at someone walking past is no deed either, and one from beside the targets is.
@@ -280,8 +284,10 @@ Witnesses are on for everyone; the lab `witnesses` is gone and its flag ignored.
   lose their nerve, and their call takes 2 s (`VICTIM_CALL_S`), against a shot's 3 s. Their hit is the burst's deed,
   so it is still one star; hit again in the same burst, their call isn't started over. Reaching them stops it as
   any call. One knocked over by it calls once they are up (`Witness.victimDeedId`, which the crowd's drop while they
-  lie there keeps), and the knock-down's "Nobody noticed." isn't said. Toy guns and throws make no victim; nor do the
-  range's firing line and the arena.
+  lie there keeps), and that knock-down is no crime of its own (`WitnessLab.knockedByShot`, for the very person the
+  shot hit). Everyone a blast of yours hits or knocks over (a grenade's) is a victim too. Toy guns, another player's
+  shots and a throw that doesn't go off make no victim; the range's firing line and the arena make none either, and
+  the knock-downs a shot gives there are free.
 
 ## PRs
 

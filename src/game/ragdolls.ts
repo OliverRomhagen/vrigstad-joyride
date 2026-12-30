@@ -38,9 +38,9 @@ export const GRUMBLE_NEAR_M = 30;
 
 /** Who jolts someone down (Ragdolls.nudge), which says what it costs and whether they grumble at it. */
 export const JoltBy = {
-  /** your kick, swing or throw's blast: a knock-down to the witnesses, and they may grumble */
+  /** your kick or swing, or a throw that isn't a blast: a knock-down to the witnesses, and they may grumble */
   YOUR_KNOCK: 'your-knock',
-  /** your gun's shot: a crime of its own already (Pickadoll's shotPerson), and they may grumble */
+  /** your gun's shot or your blast (a grenade): a crime of its own already, its victim's (Pickadoll's shotPerson), and they may grumble */
   YOUR_SHOT: 'your-shot',
   /** anyone else's, another player's shot or a bot's: nothing of yours */
   OTHER: 'other',
@@ -191,8 +191,8 @@ export class Ragdolls {
    * Jolts n, who is down already (#2909), along (dx, dz) along the ground at `speedMs` (sim/ragdoll.ts' shoveRagdoll,
    * capped there): a kick, a swing or a shot on someone lying there. It adds no body, so the cap on bodies down doesn't
    * apply. True when the body moved; false when n isn't down, or the body is cooling from the last jolt, still flying
-   * from its throw, or has been down as long as anyone stays. `by` says whose it is: your kick, swing or grenade is a
-   * knock-down to the witnesses, so a run of kicks is one crime (costStar), a fighter's none; your gun's shot is its own
+   * from its throw, or has been down as long as anyone stays. `by` says whose it is: your kick or swing is a knock-down
+   * to the witnesses, so a run of kicks is one crime (costStar), a fighter's none; your gun's shot or blast is its own
    * crime already. Someone
    * you jolt, but a fighter, now and then grumbles, near you and with no toast showing.
    */

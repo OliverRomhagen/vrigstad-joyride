@@ -94,6 +94,8 @@ export interface Deed {
   firstAtS: number;
   /** a call about it got through: its star is given, and nobody else's call about it counts */
   called: boolean;
+  /** a shot deed that a blast of yours (a grenade) joined: the same crime, told in its own words */
+  isBlast: boolean;
   /** anyone saw or heard it, as last asked */
   witnessed: boolean;
   /** the buffer's time when who sensed it was last asked (s): a deed going on is asked again only every `REJUDGE_S` */
@@ -128,6 +130,7 @@ const newDeed = (): Deed => ({
   atS: Number.NEGATIVE_INFINITY,
   firstAtS: Number.NEGATIVE_INFINITY,
   called: false,
+  isBlast: false,
   witnessed: false,
   judgedAtS: Number.NEGATIVE_INFINITY,
   judgedHeard: false,
@@ -161,16 +164,18 @@ export class Deeds {
   /**
    * Raise a deed of `kind` at `at`. The same kind within its `sameM` and `DEED_SAME_S` of a live one, up to `DEED_MAX_S`
    * from its first raising (or within its kind's `crashS` of that), is that one going on: it moves here, under its old
-   * id, and `fresh` in the result is false.
+   * id, and `fresh` in the result is false. `doneAgoS`: it was done that long ago (s), and is raised only now, a
+   * grenade going off after its fuse: the windows count from when it was thrown.
    */
-  raise(kind: DeedKind, at: Readonly<SightTarget>): { deed: Deed; fresh: boolean } {
-    const { crashS, sameM } = DEED_SPECS[kind];
+  raise(kind: DeedKind, at: Readonly<SightTarget>, doneAgoS = 0): { deed: Deed; fresh: boolean } {
+    const { crashS, sameM } = DEED_SPECS[kind],
+      doneS = this.nowS - doneAgoS;
     for (const d of this.slots) {
       if (d.id === 0 || d.kind !== kind) continue;
       if (crashS !== null) {
         if (this.nowS - d.firstAtS > crashS) continue;
       } else {
-        if (this.nowS - d.atS > DEED_SAME_S || this.nowS - d.firstAtS > DEED_MAX_S) continue;
+        if (doneS - d.atS > DEED_SAME_S || doneS - d.firstAtS > DEED_MAX_S) continue;
         const dx = d.x - at.x,
           dz = d.z - at.z;
         if (dx * dx + dz * dz > sameM * sameM) continue;
@@ -187,6 +192,7 @@ export class Deeds {
     copySpot(d, at);
     d.atS = d.firstAtS = this.nowS;
     d.called = false;
+    d.isBlast = false;
     d.witnessed = false;
     d.judgedAtS = Number.NEGATIVE_INFINITY;
     d.judgedHeard = false;

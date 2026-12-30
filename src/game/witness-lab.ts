@@ -18,6 +18,7 @@ import {
   PLAINLY_SEEN_SHARE,
   SENSES,
   SenseKind,
+  SightPose,
   type SightTarget,
   visibleShare,
 } from './sim/senses';
@@ -82,12 +83,21 @@ const SAW_LINES: Readonly<Record<DeedKind, readonly string[]>> = {
     '”Va i helvete, skjuter han mitt i byn?!”',
   ],
 };
+// what someone shouts who saw or heard a blast of yours (a grenade): a shot deed's, but not a gun's lines
+const BLAST_LINES: readonly string[] = [
+  '”Va va dä för en smäll?! Ring polisen!”',
+  '”Nämen! Han kastar granater mitt i byn!”',
+  '”Ja trodde dä va åskan, men dä va han!”',
+  '”Dä small så fönstren skallra! Ring snuten!”',
+];
 // what the toast says as a call gets through
 const CALLED: Readonly<Record<DeedKind, string>> = {
   [DeedKind.CAR_TAKEN]: 'Someone saw you take the car and called the police.',
   [DeedKind.KNOCK_DOWN]: 'Someone saw you knock a person down and called the police.',
   [DeedKind.SHOT]: 'Someone saw you shoot and called the police.',
 };
+// what the toast says as a call about a shot deed a blast of yours joined gets through: the same crime, its own words
+const CALLED_BLAST = 'Someone saw your grenade go off and called the police.';
 const POLICE_SAW = 'A police car saw you.';
 
 export interface WitnessLabDeps {
@@ -137,6 +147,7 @@ export interface WitnessCounts {
 }
 
 const _you = newSightTarget(),
+  _blastAt = newSightTarget(), // where the last blast went off: blast's, and its victims'
   _eye = newEye(),
   _senses = { ...PEDESTRIAN };
 
@@ -160,6 +171,8 @@ export class WitnessLab {
   private shoutS = 0;
   /** the last person your shot hit, until the knock-down it gives them (knockedByShot) or the next step */
   private shotNpc: Npc | null = null;
+  /** the deeds' time of the last blast (s): a victim in that same moment is the blast's, raised where it went off */
+  private blastAtS = Number.NEGATIVE_INFINITY;
   /** who is near enough to sense the deed being asked, nearest first: reused */
   private readonly near: Npc[] = [];
   private readonly nearD2 = new Map<Npc, number>();
@@ -200,27 +213,55 @@ export class WitnessLab {
    * crime only for whoever sees it.
    */
   deed(kind: DeedKind, heard = true): boolean {
+    return this.raise(kind, heard, this.g.you(_you), 0, false);
+  }
+
+  /**
+   * A blast of yours went off at (x, z) (a grenade), thrown `thrownAgoS` ago: a shot deed, where it went off, so those
+   * near the bang see and hear it, heard as far as a shot. It is one crime with the shots and blasts around its throw (a
+   * shot, then a grenade thrown at once, whose fuse outlasts DEED_SAME_S), and its call and shouts are its own
+   * (CALLED_BLAST, BLAST_LINES). True when anyone saw or heard it.
+   */
+  blast(x: number, z: number, thrownAgoS: number): boolean {
+    const at = _blastAt;
+    at.x = x;
+    at.z = z;
+    at.baseY = this.g.groundAt(x, z);
+    at.pose = SightPose.STANDING;
+    this.blastAtS = this.deeds.timeS;
+    return this.raise(DeedKind.SHOT, true, at, thrownAgoS, true);
+  }
+
+  /**
+   * deed's and blast's asking, of a deed done at `at`, `agoS` ago (its throw's, for a blast): `isBlast` marks the deed
+   * as one a blast joined
+   */
+  private raise(kind: DeedKind, heard: boolean, at: SightTarget, agoS: number, isBlast: boolean): boolean {
     const g = this.g,
-      you = g.you(_you),
-      { deed, fresh } = this.deeds.raise(kind, you);
+      { deed, fresh } = this.deeds.raise(kind, at, agoS);
     if (fresh) this.counts.deeds++;
-    else if (
+    if (isBlast) deed.isBlast = true;
+    // a deed going on is asked again only every REJUDGE_S, or once it has moved REJUDGE_M; a knock-down and a blast
+    // are asked every time: each knock-down is another person, maybe in someone's view, and each blast another bang
+    if (
+      !fresh &&
+      !isBlast &&
       kind !== DeedKind.KNOCK_DOWN &&
       this.deeds.timeS - deed.judgedAtS < REJUDGE_S &&
       (deed.judgedHeard || !heard) &&
       (deed.x - deed.judgedX) ** 2 + (deed.z - deed.judgedZ) ** 2 <= REJUDGE_M * REJUDGE_M
     )
-      return deed.witnessed; // a knock-down is asked every time: each is another person, maybe in someone's view
+      return deed.witnessed;
     deed.judgedAtS = this.deeds.timeS;
     deed.judgedHeard = heard;
     deed.judgedX = deed.x;
     deed.judgedZ = deed.z;
-    const light = g.lightAt(you.x, you.z),
+    const light = g.lightAt(at.x, at.z),
       counts = this.counts;
     counts.lastSaw = counts.lastNoticing = counts.lastHeard = 0;
     counts.lastPolice = false;
     this.raysLeft = RAYS_PER_DEED; // shared by the police and the people
-    if (!deed.called && this.policeSaw(deed, you, light)) {
+    if (!deed.called && this.policeSaw(deed, at, light)) {
       counts.lastPolice = true;
       deed.called = deed.witnessed = true;
       this.counts.called++;
@@ -230,7 +271,7 @@ export class WitnessLab {
     if (deed.called) return deed.witnessed;
     let shouted = false,
       willCall = false; // someone who saw it calls about it, or runs scared: not one who only heard it, or is noticing
-    for (const n of this.nearby(kind, you, heard)) {
+    for (const n of this.nearby(kind, at, heard)) {
       if (n.witness?.nextDeedId === deed.id) continue; // already saw it, and will call about it
       // already saw it, and still busy with it: one who went back about their day (a caller you reached) keeps its id, and
       // sees it go on afresh (#2740)
@@ -240,7 +281,7 @@ export class WitnessLab {
       this.line = g.clearLineFrom(n);
       const spec = sensesOf(n);
       fillEye(_eye, spec, n.x, n.z, n.h, g.groundAt(n.x, n.z));
-      const sensed = senseDeed(_eye, spec, kind, you, light, this.budgeted, this.housesUpTo2, heard);
+      const sensed = senseDeed(_eye, spec, kind, at, light, this.budgeted, this.housesUpTo2, heard);
       if (sensed === Sensing.NOTHING) continue;
       if (busy) {
         // frozen, calling or running about another deed: they stay with it, and one who sees this too calls about it
@@ -258,16 +299,16 @@ export class WitnessLab {
       n.witness ??= newWitness(attentiveness(n.id)); // made the first time, reused after
       if (sensed === Sensing.SAW) {
         // seen near, or in good light not far off: at once; past that, they watch you a while first
-        const needS = noticeS(_eye, spec, you, light);
+        const needS = noticeS(_eye, spec, at, light);
         if (needS > 0) {
           counts.lastNoticing++;
-          startNoticing(n.witness, deed, needS, you.x, you.z);
+          startNoticing(n.witness, deed, needS, at.x, at.z);
           continue;
         }
         counts.lastSaw++;
         willCall = true;
-        startSaw(n.witness, deed, you.x, you.z);
-        if (!shouted) shouted = this.shout(kind);
+        startSaw(n.witness, deed, at.x, at.z);
+        if (!shouted) shouted = this.shout(deed);
       } else {
         counts.lastHeard++;
         if (n.witness.mode === WitnessMode.ALARMED && n.witness.deedId === deed.id) {
@@ -293,7 +334,8 @@ export class WitnessLab {
     // an arena dummy stands to be shot at; one already mad at you is busy with you: flooring them stays a knock-down
     if (n.fighter || n.mad > 0) return;
     this.shotHit(n);
-    const { deed, fresh } = this.deeds.raise(DeedKind.SHOT, this.g.you(_you));
+    const at = this.blastAtS === this.deeds.timeS ? _blastAt : this.g.you(_you), // a blast's victim: its deed is where it went off
+      { deed, fresh } = this.deeds.raise(DeedKind.SHOT, at);
     if (fresh) this.counts.deeds++;
     deed.witnessed = true;
     if (deed.called) return;
@@ -331,7 +373,7 @@ export class WitnessLab {
     }
     const you = this.g.you(_you);
     startVictim(w, deed, you.x, you.z); // a scared one too: being shot, they call
-    this.shout(DeedKind.SHOT);
+    this.shout(deed);
   }
 
   /**
@@ -389,10 +431,10 @@ export class WitnessLab {
   }
 
   /** Someone shouts what they saw, unless someone just did: true when they did. */
-  private shout(kind: DeedKind): boolean {
+  private shout(deed: Readonly<Deed>): boolean {
     if (this.shoutS > 0) return false;
     this.shoutS = SHOUT_GAP_S;
-    const lines = SAW_LINES[kind];
+    const lines = deed.isBlast ? BLAST_LINES : SAW_LINES[deed.kind];
     this.g.shout(lines[Math.floor(this.rnd() * lines.length)]!);
     return true;
   }
@@ -431,18 +473,18 @@ export class WitnessLab {
         if (w.mode === WitnessMode.NOTICING) {
           if (noticeLook(w, isSeen, needS) === NoticeLook.SAW) {
             startSaw(w, deed, you.x, you.z);
-            this.shout(deed.kind);
+            this.shout(deed);
           }
         } else if (isSeen && needS > 0) startNoticing(w, deed, needS, you.x, you.z);
         else if (isSeen) {
           startSaw(w, deed, you.x, you.z);
-          this.shout(deed.kind);
+          this.shout(deed);
         }
       } else if (r === WitnessStep.CALLING) g.calling(n);
       else if (r === WitnessStep.CALLED && deed && !deed.called) {
         deed.called = true;
         counts.called++;
-        g.star(CALLED[deed.kind], deed);
+        g.star(deed.isBlast ? CALLED_BLAST : CALLED[deed.kind], deed);
       }
       // a victim's call ended (got through, or you reached them): their part in it is done
       if ((r === WitnessStep.CALLED || r === WitnessStep.DROPPED) && deedId === w.victimDeedId) w.victimDeedId = 0;
