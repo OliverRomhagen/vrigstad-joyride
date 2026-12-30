@@ -222,7 +222,9 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     s.carWaitS += dt;
     if (s.carWaitS <= CAR_WAIT_S) return true;
     s.carWaitS = 0;
-    s.backAtM = lapAlongM(s.seg, car.x, car.z);
+    // past the car, not past where it waited: it waits as soon as the car is within CAR_WAY_AHEAD_M of its nose, so
+    // another approach can stop that much further on, short of the same car
+    s.backAtM = (lapAlongM(s.seg, car.x, car.z) + CAR_WAY_AHEAD_M) % LOOP_M;
     return backOut(s, 0);
   }
   s.carWaitS = 0;

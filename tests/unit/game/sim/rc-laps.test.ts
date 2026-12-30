@@ -153,6 +153,38 @@ describe("Lillebror's laps round Torget", () => {
     expect(home).toBe(true);
   });
 
+  it('goes home from a car it can never get past, though it stops a metre further on every other time', () => {
+    const g1 = gate(1),
+      g2 = gate(2),
+      len = Math.hypot(g2.x - g1.x, g2.z - g1.z),
+      [dx, dz] = [(g2.x - g1.x) / len, (g2.z - g1.z) / len],
+      at = (m: number) => ({ x: g1.x + dx * m, z: g1.z + dz * m, h: Math.atan2(dx, -dz) });
+    expect(len).toBeGreaterThan(5);
+    const c = car(at(2).x, at(2).z, at(2).h),
+      s = newLapState(),
+      o: LapIntent = { throttle: 0, steer: 0, brake: false };
+    s.seg = 2;
+    let home = false,
+      stopM = 2, // m past gate 1 that it stops for the car: 2 and 3 by turns
+      rollM = -1; // m past gate 1 it has rolled back up to, or −1 while it waits or backs out
+    for (let t = 0; t < 120 && !home; t += DT) {
+      const waiting = rollM < 0 && !lapBacking(s);
+      home = !lapStep(c, s, waiting ? LapBlock.CAR : LapBlock.CLEAR, DT, o);
+      if (lapBacking(s)) {
+        Object.assign(c, at(1), { v: -1 });
+        if (rollM < 0) stopM = 5 - stopM; // the other spot next time
+        rollM = 1;
+      } else if (rollM >= 0 && rollM < stopM) {
+        rollM += 2 * DT;
+        Object.assign(c, at(rollM), { v: 2 });
+      } else {
+        rollM = -1;
+        Object.assign(c, { v: 0 });
+      }
+    }
+    expect(home).toBe(true);
+  });
+
   it('stops backing out when something is behind it', () => {
     const c = start(),
       s = newLapState(),

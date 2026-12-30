@@ -2,6 +2,7 @@
 // throttle tops it up: what the laps' own stub car can't show.
 import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, Fleet, newCar } from '#game/cars';
+import { bodyRadius, nearestBetweenSpines } from '#game/sim/car-body';
 import { RC_STAND_SPOT } from '#game/sim/gateways';
 import { carInLapWay, LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from '#game/sim/rc-laps';
 import { TORGET_TRIAL } from '#game/sim/ring-course';
@@ -29,6 +30,9 @@ const g2 = TORGET_TRIAL.rings[2]!,
     z: (g2.z + g3.z) / 2 + ((g3.x - g2.x) / len) * 1.2,
     across: Math.atan2(g3.x - g2.x, -(g3.z - g2.z)) + Math.PI / 2,
   };
+
+const _onToy = { x: 0, z: 0 },
+  _onOther = { x: 0, z: 0 };
 
 /** Laps from Lillebror's stand for up to `secs` with `parked` in the world: whether it went home, backed out, and how far it got. */
 function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
@@ -58,6 +62,7 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
     backed = false,
     blockedT = -1, // s when a car was first in its way, and when it first backed out
     backT = -1,
+    waitGapM = Infinity, // m between its body and the car's, the least while it waited for it
     segs = 0,
     t = 0;
   for (; t < secs && !home; t += DT) {
@@ -65,6 +70,11 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
       h = lapBacking(s) ? toy.h + Math.PI : toy.h,
       blocked = other && carInLapWay(toy, h, other) ? LapBlock.CAR : LapBlock.CLEAR;
     if (blocked === LapBlock.CAR && blockedT < 0) blockedT = t;
+    if (other && blocked === LapBlock.CAR && !lapBacking(s)) {
+      nearestBetweenSpines(toy, other, _onToy, _onOther);
+      const gap = Math.hypot(_onToy.x - _onOther.x, _onToy.z - _onOther.z) - bodyRadius(toy) - bodyRadius(other);
+      waitGapM = Math.min(waitGapM, gap);
+    }
     home = !lapStep(toy, s, blocked, DT, o);
     if (lapBacking(s) && !backed) {
       backed = true;
@@ -73,7 +83,7 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
     if (s.seg !== seg) segs++;
     if (!home) f.drive(toy, o.throttle, o.steer, o.brake, DT, false);
   }
-  return { home, backed, segs, t, blockedT, backT };
+  return { home, backed, segs, t, blockedT, backT, waitGapM };
 }
 
 describe("Lillebror's laps on the real driving", () => {
@@ -88,6 +98,7 @@ describe("Lillebror's laps on the real driving", () => {
     const r = lap({}, 'volvo', 180);
     expect(r.blockedT).toBeGreaterThan(0);
     expect(r.backT - r.blockedT).toBeGreaterThan(4.9); // waits its five seconds before it first backs out
+    expect(r.waitGapM).toBeGreaterThan(0); // short of the car, not touching it
     expect(r.home).toBe(true);
   });
 });
