@@ -95,9 +95,11 @@ const BRAKE_FROM = 0.3;
 // rolling forward faster than this (m/s), S is the foot brake; slower, the car is stopped, and S reverses after
 // RAPIER_DRIVE.REVERSE_DELAY_S
 const ROLLING_MS = 0.5;
-// reversing with S, the car rolling forward faster than this (m/s) is going down a slope too steep for reverse to climb:
-// S holds it on the brake instead until it is let go, or it would creep down, braking and letting go by turns
+// once S has reversed, the car rolling forward faster than this (m/s) for REVERSE_LOST_S on end is going down a slope too
+// steep for reverse to climb: S holds it on the brake instead until it is let go, or it would creep down, braking and
+// letting go by turns. Held that long, so a jolt forward (backing into a wall, a bump) doesn't take the reverse away
 const REVERSE_LOST_MS = 0.1;
+const REVERSE_LOST_S = 0.2;
 /**
  * what a held slide's sliding tyres pull the car round by on their own on asphalt (m/s²), measured: its cap on the pull
  * takes the rest. 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26. On looser ground
@@ -316,6 +318,8 @@ export class RapierDrive {
   private brakeSpent = false; // a slide ran out of speed with Space still held: no rear brake until it is let go
   private stoppedS = 0; // how long S has been held with the car stopped (s): it reverses after RAPIER_DRIVE.REVERSE_DELAY_S
   private reverseLost = false; // S's reverse couldn't hold the car on a slope nose down: braked until S is let go
+  private hasReversed = false; // S has reversed the car since it was pressed
+  private forwardWhileReversingS = 0; // how long the car has rolled forward on end since S reversed it (s)
   private readonly speedAfter = { x: 0, z: 0, yaw: 0 }; // the body's speed along the ground and its turn (rad/s) as step() left it, before the world stepped
   private hasSpeedAfter = false; // set by step(), used up by the next read-back: a hit is only read across one world step
   private wroteV = Number.NaN; // the speed the read-back last wrote into the car's c.v (m/s): a rule that lowered it since slowed the car
@@ -647,10 +651,13 @@ export class RapierDrive {
     // slope too steep to back up, it holds the car on the brake until let go (REVERSE_LOST_MS)
     const rolling = v > ROLLING_MS;
     this.stoppedS = back > 0 && !rolling ? this.stoppedS + STEP_S : 0;
-    if (back === 0) this.reverseLost = false;
+    if (back === 0) this.reverseLost = this.hasReversed = false;
     let reversing =
       back > 0 && !rolling && !this.reverseLost && (v < -ROLLING_MS || this.stoppedS >= RAPIER_DRIVE.REVERSE_DELAY_S);
-    if (reversing && v > REVERSE_LOST_MS) {
+    if (reversing) this.hasReversed = true;
+    // counted on through a roll past ROLLING_MS, where S brakes, so a steep slope can't reset it by turns
+    this.forwardWhileReversingS = this.hasReversed && v > REVERSE_LOST_MS ? this.forwardWhileReversingS + STEP_S : 0;
+    if (this.forwardWhileReversingS >= REVERSE_LOST_S) {
       this.reverseLost = true;
       reversing = false;
     }
@@ -986,7 +993,8 @@ export class RapierDrive {
     this.sinceHit = Number.POSITIVE_INFINITY;
     this.brakeSpent = false;
     this.stoppedS = 0;
-    this.reverseLost = false;
+    this.reverseLost = this.hasReversed = false;
+    this.forwardWhileReversingS = 0;
     this.shove.x = this.shove.z = 0;
     const ctl = this.controller,
       body = this.body;

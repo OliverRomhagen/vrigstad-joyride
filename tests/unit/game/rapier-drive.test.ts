@@ -883,10 +883,10 @@ describe('rapier drive', () => {
     expect(fromZ - c.z).toBeGreaterThan(1);
   });
 
-  it('S held nose down a slope too steep to back up holds the car on the brake, rather than creeping down it by turns', () => {
-    // a 50% slope falling toward +z: the ground's body is turned about x, and the car faces +z, down it
-    const grade = 0.5,
-      angle = Math.atan(grade),
+  // a rig on a slope falling `grade` toward +z (the ground's body turned about x), with a car facing +z, down it, set
+  // down on Space at the middle and left to stand
+  function downSlope(grade: number, T: Partial<Car['T']> = {}) {
+    const angle = Math.atan(grade),
       world = new R.World({ x: 0, y: -9.81, z: 0 });
     world.timestep = STEP_S;
     const ground = world.createRigidBody(
@@ -897,20 +897,60 @@ describe('rapier drive', () => {
         drive: makeRapierDrive(R, { world, setDynamicDriven: () => {} }, { ...wide, heightAt: (_x, z) => -grade * z }),
         host: { world, setDynamicDriven: () => {} },
       } as unknown as Rig,
-      c = { ...car(), h: Math.PI } as Car;
-    for (let i = 0; i < 60; i++) tick(rig, c, -1, 0, false); // set down and stopped on S
-    const z0 = c.z;
+      base = car(),
+      c = { ...base, h: Math.PI, T: { ...base.T, ...T } } as Car;
+    for (let i = 0; i < 60; i++) tick(rig, c, 0, 0, true);
+    return { rig, c };
+  }
+
+  it('S held nose down a slope too steep to back up holds the car on the brake, rather than creeping down it by turns', () => {
+    const { rig, c } = downSlope(0.5),
+      z0 = c.z;
     let fastest = 0,
-      dark = 0;
+      darkAfter = 0;
     for (let i = 0; i < 8 * 60; i++) {
       tick(rig, c, -1, 0, false);
       fastest = Math.max(fastest, c.v);
-      if (!c.brk) dark++;
+      if (i > 60 && !c.brk) darkAfter++;
     }
-    // before, reverse couldn't climb it, the car rolled forward past 0.5 m/s, braked and let go every quarter second
-    expect(fastest).toBeLessThan(0.3);
-    expect(dark).toBe(0); // the brake lights stay on: held, not let go
-    expect(c.z - z0).toBeLessThan(0.5); // measured 0.2 m in 8 s
+    // before, reverse couldn't climb it, the car rolled forward past 0.5 m/s, braked and let go every quarter second.
+    // Now it rolls forward for REVERSE_LOST_S once, then is held: measured 0.67 m/s at most
+    expect(fastest).toBeLessThan(0.9);
+    expect(darkAfter).toBe(0); // the brake lights stay on: held, not let go by turns
+    expect(c.z - z0).toBeLessThan(0.8);
+    expect(Math.abs(c.v)).toBeLessThan(0.1);
+  });
+
+  it('the tractor, the weakest car, still backs up a 15% slope on S, and is held from 25%', () => {
+    const tractor = { acc: 3.5, max: 11 }, // VEHICLE_SPECS.traktor's
+      climbs = downSlope(0.15, tractor);
+    for (let i = 0; i < 8 * 60; i++) tick(climbs.rig, climbs.c, -1, 0, false);
+    expect(climbs.c.v).toBeLessThan(-2); // measured −3.9 m/s after 8 s; at 20% it barely backs up, −0.6
+    const held = downSlope(0.25, tractor);
+    for (let i = 0; i < 8 * 60; i++) tick(held.rig, held.c, -1, 0, false);
+    expect(held.c.brk).toBe(true);
+    expect(Math.abs(held.c.v)).toBeLessThan(0.1);
+  });
+
+  it('a jolt forward while S reverses, or backing into a wall, leaves the reverse on', () => {
+    const rig = makeRig(),
+      c = car();
+    run(rig, c, 0, 0, 1);
+    for (let i = 0; i < 60 && c.v > -1; i++) tick(rig, c, -1, 0, false); // reversing
+    expect(c.v).toBeLessThan(-0.9);
+    rig.drive.shoveBy(0, -2); // a knock forward (the car faces −z): about 1 m/s forward for a moment
+    for (let i = 0; i < 120; i++) tick(rig, c, -1, 0, false);
+    expect(c.v).toBeLessThan(-3); // backing up again
+    // into a wall 6 m behind it, S still held: the bounce off it doesn't put S on the brake
+    const host = makeHost(),
+      wall = host.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0, 1, 6));
+    host.world.createCollider(R.ColliderDesc.cuboid(5, 1, 0.5), wall);
+    const walled = { drive: makeRapierDrive(R, host, flat), host },
+      d = car();
+    run(walled, d, 0, 0, 1);
+    for (let i = 0; i < 4 * 60; i++) tick(walled, d, -1, 0, false);
+    expect(d.z).toBeGreaterThan(2); // backed up to it
+    expect(d.brk).toBe(false); // still pushing back, not held on the brake
   });
 
   it('drives through a pedestrian in the shared world, rather than meeting them as a wall', () => {
