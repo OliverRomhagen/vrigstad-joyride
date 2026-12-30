@@ -352,6 +352,8 @@ describe('drawing a hugged cat', () => {
     t.c.endPet(); // getting in calls it off
     t.drive.inCar = true;
     t.drive.pcar = car;
+    t.play(5, () => !!t.cat.hop);
+    expect(t.mesh.position.y).toBeGreaterThan(HUG_UP_M * 0.8); // its hop starts from your arms, not the ground under them
     t.play(5, () => t.cat.ride === car);
     expect(t.cat.ride).toBe(car);
     car.x = 60; // driven off

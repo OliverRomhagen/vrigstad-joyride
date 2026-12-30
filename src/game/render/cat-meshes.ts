@@ -232,6 +232,8 @@ export class CatMeshes {
       // a new hop starts where the cat is drawn: off a car, where it sat on the car's mesh
       d.hop = H;
       if (mesh.parent && mesh.parent !== scene) mesh.getWorldPosition(d.from);
+      else if (d.held > 0)
+        d.from.copy(mesh.position); // or in your arms, from a hug called off as it hops
       else d.from.set(H.x0, groundAt(H.x0, H.z0), H.z0);
     }
     if (mesh.parent !== scene) scene.add(mesh);
