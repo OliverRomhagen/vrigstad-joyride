@@ -3,12 +3,35 @@ import { Commands, refuse } from '#game/commands';
 import { Gateways, type GatewaysDeps, SEEN_KEY } from '#game/gateways';
 import { MenuKey } from '#game/menu';
 import { ModeNow } from '#game/menu-tabs.svelte';
-import { hagabananSite, rcStandSite, spotBeside } from '#game/sim/gateways';
+import {
+  type GatewayId,
+  GatewayKind,
+  hagabananSite,
+  type ModeGateway,
+  rcStandSite,
+  spotBeside,
+  type TryGateway,
+} from '#game/sim/gateways';
 import type { Rideable } from '#game/sim/riding';
 import { ridden } from './ridden';
 
 const rc = rcStandSite({ x: 0, z: 0, h: -Math.PI / 2 }),
-  haga = hagabananSite({ x: 100, z: 0, h: 0 });
+  haga = hagabananSite({ x: 100, z: 0, h: 0 }),
+  // a try gateway, as the horses' will be (#97): no such gateway is in GATEWAYS yet, so its id is a stand-in
+  paddockGateway: TryGateway = {
+    kind: GatewayKind.TRY,
+    id: 'paddock' as GatewayId,
+    name: 'Horses',
+    enter: 'See the horses',
+    lab: 'horses',
+    says: 'The horses graze in the paddock.',
+  },
+  paddock = {
+    gateway: paddockGateway,
+    x: 0,
+    z: 100,
+    h: 0,
+  };
 
 /** A game with both gateways, the lines they run recorded, and the menu plate's last menu kept to press. */
 function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
@@ -40,7 +63,7 @@ function setUp(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
   const player = { x: rc.x, z: rc.z },
     game = { started: true, ride: null as Rideable | null },
     deps: GatewaysDeps = {
-      sites: [rc, haga],
+      sites: [rc, haga, paddock],
       player,
       game,
       labOn: id => labs.includes(id),
@@ -128,7 +151,7 @@ describe('a gateway without a lab', () => {
     expect(deps.toast).not.toHaveBeenCalled(); // R or Back to Torget: you chose to go
     gateways.press();
     gateways.end(true);
-    expect(deps.toast).toHaveBeenLastCalledWith(haga.gateway.saysEnded, 3);
+    expect(deps.toast).toHaveBeenLastCalledWith((haga.gateway as ModeGateway).saysEnded, 3);
   });
 
   it('refuses the Play tab’s Leave while the police are after you, away from the gateway', () => {
@@ -272,5 +295,58 @@ describe('a lab gateway', () => {
     store.set(SEEN_KEY, '{oops');
     gateways.press();
     expect(menus).toHaveLength(1);
+  });
+});
+
+describe('a try gateway', () => {
+  function atPaddock(over: Partial<GatewaysDeps> = {}, labs: string[] = []) {
+    const t = setUp(over, labs);
+    t.player.x = paddock.x;
+    t.player.z = paddock.z;
+    return t;
+  }
+
+  it('with its lab off, offers it as a lab and loads the page again with it on', () => {
+    const { gateways, deps, menus, ran } = atPaddock();
+    expect(gateways.offer).toMatchObject({ label: 'See the horses', notes: [{ kind: 'tag', text: 'Lab' }] });
+    gateways.press();
+    expect(menus[0]!.title).toBe('Horses is an experiment');
+    menus[0]!.pick(MenuKey.OK);
+    expect(deps.reloadWith).toHaveBeenCalledWith('horses', 'paddock');
+    expect(ran).toEqual([]);
+  });
+
+  it('after the reload, says what there is to try once the lab’s code is in, and puts you in no mode', () => {
+    let loaded = false;
+    const { gateways, deps, ran, store } = atPaddock({ pending: 'paddock', labLoaded: () => loaded }, ['horses']);
+    gateways.update();
+    expect(deps.toast).not.toHaveBeenCalled();
+    loaded = true;
+    gateways.update();
+    expect(deps.toast).toHaveBeenCalledWith('The horses graze in the paddock.', 3.5);
+    expect(gateways.on).toBeNull();
+    expect(deps.plate.hidden).toBe(true);
+    expect(ran).toEqual([]);
+    expect(store.get(SEEN_KEY)).toBe('["horses"]');
+  });
+
+  it('shows only while its lab is off, and never in a room', () => {
+    expect(atPaddock().gateways.shows(paddock)).toBe(true);
+    const on = atPaddock({}, ['horses']).gateways;
+    expect(on.shows(paddock)).toBe(false);
+    expect(on.near()).toBeNull(); // so E does what else is there
+    expect(on.marks.map(m => m.id)).not.toContain('gateway:paddock');
+    expect(atPaddock({ inRoom: true }).gateways.shows(paddock)).toBe(false);
+    expect(atPaddock({ inRoom: true }, ['horses']).gateways.shows(paddock)).toBe(false);
+  });
+
+  it('leaves the mode you are in as it is', () => {
+    const { gateways, ran, player } = atPaddock({ pending: 'paddock', labLoaded: () => true }, ['horses']);
+    player.x = haga.x;
+    player.z = haga.z;
+    gateways.press();
+    gateways.update();
+    expect(gateways.on).toBe('hagabanan');
+    expect(ran).toEqual(['macro hagabanan']);
   });
 });

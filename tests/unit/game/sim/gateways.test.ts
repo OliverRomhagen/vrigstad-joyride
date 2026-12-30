@@ -10,6 +10,7 @@ import {
   GatewayId,
   gatewayById,
   hagabananSite,
+  hasMode,
   RC_HOST_AT,
   RC_STAND_SPOT,
   rcStandSite,
@@ -51,7 +52,7 @@ describe('the gateways', () => {
           const macro = word === 'macro' ? BUILT_IN_MACROS.find(m => m.name === name) : undefined;
           return macro ? expand(macro.lines) : [l];
         });
-    for (const g of GATEWAYS)
+    for (const g of GATEWAYS.filter(hasMode))
       for (const line of expand(`${g.lines};${g.leaveLines ?? ''}`))
         expect(['time', 'settings'], `${g.id}: ${line}`).not.toContain(line.split(/\s+/)[0]);
   });
@@ -61,8 +62,12 @@ describe('the gateways', () => {
     for (const g of GATEWAYS) if (g.lab) expect(labs).toContain(g.lab);
   });
 
-  it('each has something to say on the way in, out and when its mode ends', () => {
+  it('each has something to say on the way in, out and when its mode ends, or, with no mode, once its lab is on', () => {
     for (const g of GATEWAYS) {
+      if (!hasMode(g)) {
+        expect(g.says).not.toBe('');
+        continue;
+      }
       expect(g.saysIn.length).toBeGreaterThan(0);
       expect(g.saysOut.length).toBeGreaterThan(0);
       expect(g.saysEnded).not.toBe('');
