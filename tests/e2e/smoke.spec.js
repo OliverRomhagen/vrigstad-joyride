@@ -1024,16 +1024,22 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  // Loads the game with every weapon there is given in the dev console, as you own none at the start, then `then`'s
+  // console lines; returns the weapons' ids. Press Start after it.
+  async function openArmed(page, then) {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
+    const weapons =
+      'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(',');
+    const give = weapons.map(w => 'give ' + w).join(';');
+    await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';' + then)}`);
+    return weapons;
+  }
+
   test('weapons given in the console fire a shot through Rapier that lands, switch weapon and ammo, and aim through a scope', async ({
     page,
   }) => {
     const errors = watchErrors(page);
-    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook; keep software WebGL affordable
-    // you own no weapon at the start: the dev console's give hands out every one there is, then the pickadoll is taken out and put away
-    const weapons =
-      'artpuffra,kpisten,hagelbossa,minigun,guldartpuffra,luftgevar,algstudsare,granat,fotanglar,pickadoll'.split(',');
-    const give = weapons.map(w => 'give ' + w).join(';');
-    await page.goto(`/play/?dev&cmd=${encodeURIComponent(give + ';weapon pickadoll;holster')}`);
+    const weapons = await openArmed(page, 'weapon pickadoll;holster');
     await pressStart(page);
     await expect
       .poll(async () => (await state(page)).pickadoll)
@@ -1046,8 +1052,10 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).rapier).toMatchObject({ targets: 10, movers: 3, targetsDown: 0 }); // the range's, three moving, all standing (#545)
     await frames(page, 3); // the lab waits a frame after Start, and a pull before it is ready is dropped
     // on Hands the trigger fires nothing but shoves (#2185); H takes out the weapon held last, the pickadoll
+    // a shove is over in 0.3 s, so watch every frame from before the press: a poll can fall either side of it (#2901)
+    const shoved = page.waitForFunction(() => window.__joyride.state().swing === 'shove');
     await page.keyboard.press('KeyX');
-    await expect.poll(async () => (await state(page)).swing).toBe('shove');
+    await shoved;
     expect((await state(page)).pickadoll).toMatchObject({ holstered: true, fired: 0 });
     await page.keyboard.press('KeyH');
     await expect.poll(async () => (await state(page)).pickadoll.weapon).toBe('pickadoll');
@@ -1077,6 +1085,21 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyX');
     await expect.poll(async () => (await state(page)).pickadoll.hits).toBeGreaterThan(hits);
     await page.keyboard.up('KeyX');
+    expect(errors).toEqual([]);
+  });
+
+  // a test of its own, so each fits its two minutes at the few frames a second software WebGL draws (#2901)
+  test('the weapon wheel opens on a held Q or a drag on the weapon button, and closing it over a held trigger fires nothing (#526)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await openArmed(page, 'weapon algstudsare');
+    await pressStart(page);
+    // the lab is ready once Rapier has loaded and a frame has passed, and the weapon button shows
+    await expect
+      .poll(async () => (await state(page)).pickadoll?.throughPhysics ?? false, { timeout: 60_000 })
+      .toBe(true);
+    await frames(page, 3);
     // the weapon wheel (#526): holding Q opens it, and letting go in its middle picks nothing
     await page.keyboard.down('KeyQ');
     await expect.poll(async () => (await state(page)).pickadoll.wheel).toBe(true);
