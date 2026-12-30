@@ -129,7 +129,13 @@ export class RcPlay {
         `ready-made one, or one of yours, own-1 and on) and ${RcActivity.FREE} or the toy's challenge ` +
         `(${TOYS.map(t => CHALLENGE_OF[t.kind].id).join(', ')}). It stands you behind the toy with its remote. ` +
         'rc off puts the remote down and leaves the challenge. rc back gives the toys back to Lillebror.',
-      examples: ['rc setup', `rc play car ${STOCK_ID} ${TORGET_TRIAL.id}`, 'rc play plane glider free', 'rc off'],
+      examples: [
+        'rc setup',
+        `rc play car ${STOCK_ID} ${TORGET_TRIAL.id}`,
+        'rc play plane glider free',
+        'rc off',
+        'rc back',
+      ],
       access: 'player',
       complete: (i, before) => this.complete(i, before),
       run: words => {
