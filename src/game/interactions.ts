@@ -28,6 +28,9 @@ export const INTERACTION_RANK = {
   ARENA_RACK: 560,
   /** on foot at a gateway (#2211): before the cats, places and cars around it */
   GATEWAY: 600,
+  /** on foot at a dropped gun of another build than yours (drops.ts): E swaps the two. Before Play again, as a round's
+   * Halmgubbar drop their guns where it ends */
+  GUN_SWAP: 610,
   /** a challenge round over in the arena: E plays it again */
   ARENA_AGAIN: 620,
   /** on foot at an item lying in the village (#339): E takes it into your hands */
@@ -36,6 +39,8 @@ export const INTERACTION_RANK = {
   CAT: 700,
   /** a safehouse's door or the kiosk's hatch */
   PLACE: 800,
+  /** the pantmaskin at Hemköp: E feeds it your empty cans (pant.ts) */
+  PANTMASKIN: 850,
   /** the range's firing line (#545) */
   RANGE: 900,
   /** the kiosk's secret back hatch on her night side */

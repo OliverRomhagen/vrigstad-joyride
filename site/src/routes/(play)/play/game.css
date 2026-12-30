@@ -28,7 +28,8 @@ body { background: var(--sky); color: var(--ink); font-family: var(--body); font
 body { isolation: isolate; }
 #stage { position: relative; height: 100%; overflow: hidden; }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
-#ui { position: absolute; inset: 0; pointer-events: none; display: grid; gap: 10px;
+#ui { position: absolute; inset: 0; pointer-events: none; isolation: isolate;   /* a stacking context of its own: what rises inside the HUD (the minimap's layers list) stays under the screens over it */
+  display: grid; gap: 10px;
   grid-template: "tl tr" auto ". ." 1fr "bl br" auto / minmax(0, 1fr) auto;
   padding-block: 14px;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
@@ -36,6 +37,9 @@ body { isolation: isolate; }
 .plate { background: var(--hud); border-radius: 4px; color: var(--ink); }
 
 #tl { grid-area: tl; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; }
+/* the minimap, and the round buttons on its ring (src/game/ui/MinimapRimButton.svelte), placed over the ring's box */
+#mini-frame { position: relative; z-index: 3; }   /* above the plates on the right (the Menu plate's dimmed build line paints over what comes before it), so the layers list covers them; only inside the HUD (#ui's isolation), never over a screen */
+#minimap-rim { position: absolute; inset: 0; pointer-events: none; }
 #mini { width: 148px; height: 148px; border-radius: 50%; border: 3px solid var(--hud); background: #6f9a5e; display: block; }
 #sign { background: var(--sign); color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 3px 10px 4px; max-width: 100%;
   font-family: var(--display); font-weight: 600; font-size: 18px; font-stretch: 75%; line-height: 1.15; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); }
@@ -92,7 +96,13 @@ body { isolation: isolate; }
   background: conic-gradient(var(--alarm) var(--fill, 0%), rgba(16, 22, 20, .85) var(--fill, 0%)); box-shadow: 0 0 0 2px rgba(244, 241, 230, .85); }
 .witness-ring svg { width: 14px; height: 14px; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .witness-ring.on { opacity: .9; }
-@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; } }
+/* pinned at the view's edge for a caller off screen or behind you: a small arrow outside the rim points at them (--angle) */
+.witness-pointer { position: absolute; inset: 0; transform: rotate(var(--angle, 0deg)); opacity: 0; filter: drop-shadow(0 0 1px rgba(16, 22, 20, .9)); }   /* outlined, so it shows over a bright sky */
+.witness-pointer::before { content: ''; position: absolute; left: 100%; top: 50%; margin: -5px 0 0 3px; border-style: solid; border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent rgba(244, 241, 230, .85); }
+.witness-ring.edge .witness-pointer { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .witness-ring { transition: opacity .15s ease-in; } .witness-ring.on { transition: opacity .3s ease-out; }
+  .witness-pointer { transition: opacity .12s ease-in; } .witness-ring.edge .witness-pointer { transition: opacity .25s ease-out; } }
 /* what people say (src/game/speech-bubbles.ts, #213): oat paper over the speaker's head, its tail pointing down at them, as
    Plåt-Pelle's in the wiki's garage. The HUD's plates turned inside out: their cream for paper, a step darker than white so
    it sits in the picture, and their near-black for ink. The script places it over the speaker, inside the window, by
@@ -343,7 +353,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 /* with Fire and Aim (a weapon's, or a shove and a kick on foot) the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
-   With a weapon's Fire and Aim in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (lab powers) are each a third on foot the same way,
+   With a weapon's Fire and Aim in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (?wear=armbandet) are each a third on foot the same way,
    beside Brake and Use, and the two together a fourth: with Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the `lab`
    class, is a third the same way, and the cloak with it a fourth. The arena's Crouch is a third on foot too, with Fire a fourth, and with Fire and Aim five, and the cloak six.
    Rules of their own, so a browser without :has() drops only these and keeps the four-button rule above */
@@ -354,9 +364,12 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 #pets, #hands, #menu, .lab-weapon, .bag { border: 0; cursor: pointer; pointer-events: auto; }
 #hands[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--gold); }   /* in your hands: a ring, which a touch screen shows too, and not by colour alone */
 #hands[aria-pressed="true"] kbd { background: var(--gold); }
-.lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the ammo's icon and its name, their middles level; a drag from the weapon button points into the wheel, not pans */
+.lab-weapon { display: inline-flex; align-items: center; touch-action: none; }   /* the key, the weapon's picture or the ammo's icon, and the name, their middles level; a drag from the weapon button points into the wheel, not pans */
 .lab-weapon svg { width: 1.15em; height: 1.15em; margin-right: 5px; flex: none; opacity: .85; }
 #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd { font-size: 12px; min-width: 16px; padding: 0 4px; }
+/* the buttons down the right share one width, the widest's (the hearts and the money keep their own), with their keys in one column */
+#tr > :is(#pets, #hands, #menu, .lab-weapon, .bag) { align-self: stretch; justify-content: flex-start; text-align: left; }
+#tr > :is(#pets, #hands, #menu, .lab-weapon, .bag) kbd { box-sizing: border-box; min-width: 30px; }
 @media (pointer: coarse) { #pets kbd, #hands kbd, #menu kbd, .lab-weapon kbd, .bag kbd, .menu-resume kbd { display: none; } #pets, #hands, #menu, .lab-weapon, .bag { min-height: 44px; padding: 0 16px; } }   /* a finger-sized target */
 #pause { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(8, 12, 11, .5); }
 /* The menu (#1471): one surface in two panes, the tabs in a darker rail with Resume at its foot (the way back, in the

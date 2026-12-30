@@ -4,6 +4,7 @@
 // below (./context.ts); a setting the game reads only at load offers a reload once it's changed.
 import Accessibility from '@lucide/svelte/icons/accessibility';
 import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+import Layers from '@lucide/svelte/icons/layers';
 import Monitor from '@lucide/svelte/icons/monitor';
 import RotateCw from '@lucide/svelte/icons/rotate-cw';
 import SunMoon from '@lucide/svelte/icons/sun-moon';
@@ -24,6 +25,7 @@ const GROUP_ICONS = {
   [SETTING_GROUPS.GRAPHICS.id]: Monitor,
   [SETTING_GROUPS.SOUND.id]: Volume2,
   [SETTING_GROUPS.TIME.id]: SunMoon,
+  [SETTING_GROUPS.MINIMAP.id]: Layers,
   [SETTING_GROUPS.ACCESSIBILITY.id]: Accessibility,
 } satisfies Record<SettingGroupId, Component>;
 
