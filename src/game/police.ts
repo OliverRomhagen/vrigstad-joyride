@@ -60,7 +60,8 @@ const REPLAN_S = 1.5, // at most one re-plan per car per this many seconds
   DETOUR_DROP_RATIO = 1.4, // a car already cutting across keeps to it down to this ratio, so it doesn't flip at 1.6
   // a car that has left the road for the straight line stays straight until this far out, and one on the route holds it
   // until this far in; the band stops it flipping between the two each step
-  ROAD_FOLLOW_BAND_M = 10;
+  ROAD_FOLLOW_BAND_M = 10,
+  WATER_STEP_M = 1; // how far apart a shortcut is tried for water: under a stream's 2.2 m, so none is stepped over
 
 // roadblocks (#2764): at three stars, two police cars parked across the road ahead of you, set where you'd carry on
 const BLOCK_AHEAD_MIN_M = 150, // along the road from you: 3.6 s of warning at the Saab's 42 m/s
@@ -167,6 +168,7 @@ export interface WantedDeps {
   openLine?(ax: number, az: number, bx: number, bz: number): boolean;
   /** true when a car could drive at (x, z): no house, wall, fence or water there (a bridge's deck is over water). A roadblock stands only on such a spot, with such ground on one side to go round it; without it every spot is open */
   openGround?(x: number, z: number): boolean;
+  inWater?(x: number, z: number): boolean; // a lake, a river or a stream, never a bridge's deck: no shortcut crosses it
 }
 
 /** The radio's moment for a star that brought the stars to `stars`: at three, every further star is the third's. */
@@ -768,7 +770,18 @@ export class Wanted {
     plan.cut =
       !!this.g.openLine &&
       routeLength(plan.line) >= (wasCut ? DETOUR_DROP_RATIO : DETOUR_RATIO) * Math.hypot(aim.x - c.x, aim.z - c.z) &&
-      this.g.openLine(c.x, c.z, aim.x, aim.z);
+      this.g.openLine(c.x, c.z, aim.x, aim.z) &&
+      !this.waterAcross(c, aim);
+  }
+
+  /** Whether the straight line from `a` to `b` is over water anywhere (#2735): openLine knows only what stands on the ground. */
+  private waterAcross(a: Point, b: Point) {
+    const { inWater } = this.g;
+    if (!inWater) return false;
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / WATER_STEP_M);
+    for (let i = 1; i <= steps; i++)
+      if (inWater(a.x + ((b.x - a.x) * i) / steps, a.z + ((b.z - a.z) * i) / steps)) return true;
+    return false;
   }
 
   /** Whether a police car `d` m from someone moving at `tv` must brake (true) or coast (false) to meet them safely; null to drive on. */

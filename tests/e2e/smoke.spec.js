@@ -714,12 +714,13 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored', async ({
+  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, its old lab flag is ignored, and ?dpr= holds the pixel ratio', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?lab=webgpu');
+    // ?dpr= (dev mode) holds the ratio the rule in sim/pixel-ratio.ts would otherwise change
+    await page.goto('/play/?lab=webgpu&dev&dpr=1.5');
     // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
     // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
@@ -729,6 +730,8 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await frames(page, 10);
+    expect((await state(page)).pixelRatio).toBe(1.5);
+    expect(await page.evaluate(() => document.getElementById('gl').width)).toBe(960); // 640 CSS px at 1.5
     expect(errors).toEqual([]);
   });
 
@@ -1949,7 +1952,8 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).inCar).toBe(true);
     const s = await state(page);
-    expect(s).toMatchObject({ car: 'volvo', gateway: { on: null } });
+    expect(s).toMatchObject({ car: 'volvo', gateway: { on: 'tallasen' } });
+    await expect(page.locator('#mode-on')).toHaveText('Tallåsen'); // as after E at its gateway (#2220)
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
     // go tallasen: the centre spot of the A-plan (484.1, 217.1, src/world/tallasen.ts), facing its north goal
     expect(Math.hypot(s.carAt.x - 484.1, s.carAt.z - 217.1)).toBeLessThan(1);
@@ -1971,6 +1975,7 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
     await pressStart(page);
     await expect.poll(async () => (await state(page)).ownCat).toBe(true);
+    await expect(page.locator('#mode-on')).toHaveText('Cats'); // a mode with no gateway has its plate too (#2220)
     // your cat comes to you and sits: E then opens its menu
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
