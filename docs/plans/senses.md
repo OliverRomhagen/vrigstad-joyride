@@ -276,7 +276,7 @@ Witnesses are on for everyone; the lab `witnesses` is gone and its flag ignored.
   village isn't one star. A deed that moved 6 m since it was last asked (`REJUDGE_M`) is asked again at once, so the
   people a burst from a car passes are asked too, and those who heard it look towards its latest shot.
 - **The one your shot hits reports it** (`WitnessLab.victim`, `startVictim`): they know who did it whatever they
-  faced, so it needs no ray and counts before the physics world loads. They freeze and shout like any witness, never
+  faced, so it needs no ray (it is still asked only once the physics world has loaded, as every deed). They freeze and shout like any witness, never
   lose their nerve, and their call takes 2 s (`VICTIM_CALL_S`), against a shot's 3 s. Their hit is the burst's deed,
   so it is still one star; hit again in the same burst, their call isn't started over. Reaching them stops it as
   any call. One knocked over by it calls once they are up (`Witness.victimDeedId`, which the crowd's drop while they

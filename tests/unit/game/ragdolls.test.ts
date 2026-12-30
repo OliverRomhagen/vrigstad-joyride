@@ -8,7 +8,7 @@ import { HIT_MIN_MS, type HitCar } from '#game/sim/ragdoll';
 const flat = { groundAt: () => 0, collide: () => false };
 const person = (x = 0): Npc => ({ x, z: 0, h: 0, scale: 1, idle: 0 }) as Npc;
 
-/** `starNow` false: each knock-down gives no star itself, as with the witnesses lab, where its deeds tell crashes apart */
+/** `starNow` false: each knock-down gives no star itself, as with the witnesses, whose deeds tell crashes apart */
 function setUp(coarse = false, starNow = true) {
   const npcs: Npc[] = [];
   const drive = { pcar: { x: 0, z: 2, v: 14, vh: 0 } as HitCar | null };

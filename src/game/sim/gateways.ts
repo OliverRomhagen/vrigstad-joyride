@@ -215,12 +215,12 @@ export const GATEWAYS: readonly Gateway[] = [
   },
   {
     id: GatewayId.WITNESS,
-    name: 'Nobody saw a thing',
+    name: 'Bakgården',
     enter: 'Try taking a car unseen',
     leave: 'Stop trying',
     lines: WITNESS_LINES, // the `witness` mode's setup, without its noon
     saysIn: [
-      'Nobody can see this car from the street: take it. Then try the Volvo on Torget, where people can see you.',
+      'Bakgården: nobody can see this car from the street, so take it. Then try the Volvo on Torget, where people can.',
     ],
     saysOut: ["You've stopped trying cars."],
     saysEnded: 'Somebody saw you after all.',
@@ -398,11 +398,11 @@ export function tallasenSite(): GatewaySite {
 }
 
 /**
- * Where the `witness` mode puts you (m): in the yard behind Torget's east block, facing east, with someone's car parked
- * 3.5 m on. Houses hide the car from every street and path within a pedestrian's sight (35 m), by the map's footprints
+ * Where the `witness` mode puts you (m): in the yard behind Torget's east block, facing north, with someone's car parked
+ * 3.5 m to your right (`car` parks east of you). Houses hide the car from every street and path within a pedestrian's sight (35 m), by the map's footprints
  * alone, before any hedge or fence (`go bakgarden`).
  */
-export const WITNESS_YARD = { x: 51, z: 11, h: Math.PI / 2 } as const;
+export const WITNESS_YARD = { x: 51, z: 11, h: 0 } as const;
 
 /** The `witness` mode's gateway: a few steps north-west of where it puts you, facing that spot (south-east). */
 export function witnessSite(): GatewaySite {

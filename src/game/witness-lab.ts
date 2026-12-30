@@ -50,6 +50,7 @@ import {
   startSaw,
   startVictim,
   stepWitness,
+  VICTIM_CALL_S,
   WITNESS_LOOK_S,
   WitnessStep,
 } from './sim/witnesses';
@@ -285,8 +286,8 @@ export class WitnessLab {
   /**
    * Your shot hit `n`: they know who did it, whatever they faced, and call the police about the shot, quicker than one
    * who saw it, unless you reach them first (startVictim). A shot of a burst is that burst's deed, so it is still one
-   * star. One knocked over by it calls once they are up. Needs no line of sight, so it counts before the physics world
-   * has loaded.
+   * star. One knocked over by it calls once they are up. Needs no line of sight, but main.ts asks it only once the
+   * physics world has loaded, as every deed: before, a crime costs what it did without witnesses.
    */
   victim(n: Npc): void {
     if (n.fighter || n.mad > 0) return; // an arena dummy stands to be shot at; one already mad at you is busy with you
@@ -310,9 +311,14 @@ export class WitnessLab {
       w.victimDeedId = 0;
       return;
     }
-    if ((w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) && w.deedId === id) return; // on it already
+    if ((w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) && w.deedId === id) {
+      // they saw the burst before it hit them: now they don't lose their nerve, and their call is a victim's
+      w.isVictim = true;
+      if (w.mode === WitnessMode.CALLING && w.s > VICTIM_CALL_S) w.s = VICTIM_CALL_S;
+      return;
+    }
     if (w.mode === WitnessMode.SAW || w.mode === WitnessMode.CALLING) {
-      // busy with another deed: this one is their next call
+      // busy with another deed: this one is their next call, unless they already have one (then it goes unreported)
       if (w.nextDeedId === 0) w.nextDeedId = id;
       w.victimDeedId = 0;
       return;
@@ -383,7 +389,7 @@ export class WitnessLab {
     let you: SightTarget | null = null;
     for (const n of g.crowd.npcs) {
       const w = n.witness;
-      if (w && w.victimDeedId !== 0 && !n.down) this.victimUp(w); // up again after the shot knocked them over
+      if (w && w.victimDeedId !== 0 && !n.down && n.mad <= 0) this.victimUp(w); // up again after the shot knocked them over
       if (!witnessing(w)) continue;
       you ??= g.you(_you);
       const deedId = w.deedId,
@@ -435,6 +441,7 @@ export class WitnessLab {
   private callNext(w: Witness): boolean {
     const next = this.deeds.byId(w.nextDeedId);
     w.nextDeedId = 0;
+    w.isVictim = false; // the second deed is one they only saw
     if (!next || next.called) return false;
     startCalling(w, next, this.rnd);
     return true;

@@ -2,9 +2,9 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
-import { START_STALL } from '#world/torget-ground';
 import { SOMEONES_CAR } from './cars';
 import { PANT_MACHINE_AT } from './pant';
+import { HOME } from './player';
 
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
@@ -29,11 +29,13 @@ export interface BuiltInMacro {
 export const TALLASEN_LINES = 'go tallasen; car volvo240; enter; go tallasen';
 
 /**
- * The `witness` mode's setup (#34): you in the yard behind Torget's east block, beside someone's car that houses hide
- * from every street, and a waypoint to the Volvo in Torget's car park, in plain view. Take the one here and nobody
- * notices; take the Volvo, and someone who sees you calls the police. Its gateway runs this alone, as Tallåsen's does.
+ * The `witness` mode's setup (#34): someone's Volvo on Torget, in plain view (`car` parks it 3.5 m east of where `go
+ * torget` stands you), then you in the yard behind Torget's east block, beside someone's car that houses hide from every
+ * street, with a waypoint to the one on Torget. Take the one here and nobody notices; take the one on Torget, and
+ * someone who sees you calls the police. Both are someone else's, whatever you did with the start car. Its gateway runs
+ * this alone, as Tallåsen's does.
  */
-export const WITNESS_LINES = `go bakgarden; car volvo240 ${SOMEONES_CAR}; waypoint ${START_STALL.x.toFixed(1)} ${START_STALL.z.toFixed(1)}`;
+export const WITNESS_LINES = `go torget; car volvo240 ${SOMEONES_CAR}; go bakgarden; car volvo240 ${SOMEONES_CAR}; waypoint ${(HOME.x + 3.5).toFixed(1)} ${HOME.z.toFixed(1)}`;
 
 export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'dusk-torget', lines: 'go torget; time dusk; time hold', help: 'Torget at dusk, the clock held' },
@@ -163,7 +165,6 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and jump in",
     showcase: true,
   },
-  // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
   // midday, so the lesson isn't the dark's: at night fewer see you anywhere
   {
     name: 'witness',
@@ -171,6 +172,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'behind Torget at midday: take the car here, where nobody sees, then the Volvo on Torget, where people do',
     showcase: true,
   },
+  // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
   {
     name: 'waypoint',
     lines: 'go torget; waypoint 25 -43',

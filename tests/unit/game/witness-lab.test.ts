@@ -3,7 +3,14 @@ import { Commands } from '#game/commands';
 import type { Npc } from '#game/pedestrians';
 import type { PoliceCar } from '#game/police';
 import { type ClearLine, SightPose, type SightTarget } from '#game/sim/senses';
-import { ATTENTIVENESS_MIN_SHARE, DeedKind, newWitness, WitnessMode, witnessing } from '#game/sim/witness-modes';
+import {
+  ATTENTIVENESS_MIN_SHARE,
+  DeedKind,
+  dropWitness,
+  newWitness,
+  WitnessMode,
+  witnessing,
+} from '#game/sim/witness-modes';
 import { DEED_SPECS, REJUDGE_M, SAW_S, VICTIM_CALL_S } from '#game/sim/witnesses';
 import { WitnessLab, type WitnessLabDeps } from '#game/witness-lab';
 
@@ -361,6 +368,17 @@ describe('the one your shot hits', () => {
     expect(w.stars).toEqual([{ msg: expect.stringContaining('shoot'), x: 0, z: 0 }]);
   });
 
+  it('one who saw the burst before it hit them is a victim too: no nerve roll, one shout, a quick call', () => {
+    const people = Array.from({ length: 8 }, (_, i) => person(i * 1.5 - 5, -6, Math.PI)), // near you, facing you
+      w = world(people);
+    w.lab.deed(DeedKind.SHOT); // the shot is fired: they see it
+    expect(people.every(n => n.witness?.mode === WitnessMode.SAW)).toBe(true);
+    for (const n of people) w.lab.victim(n); // and it hits them
+    w.run(SAW_S + 0.1);
+    expect(people.every(n => n.witness?.mode === WitnessMode.CALLING)).toBe(true);
+    expect(w.shouts).toHaveLength(1);
+  });
+
   it('never loses their nerve, where half of those who see a shot run', () => {
     const people = Array.from({ length: 8 }, (_, i) => person(i * 3, -20, 0)),
       w = world(people, [], () => false);
@@ -374,7 +392,7 @@ describe('the one your shot hits', () => {
       w = world([n], [], () => false);
     w.lab.victim(n);
     n.down = true; // the shot's push threw them: the crowd drops what they were doing while they lie there
-    n.witness!.mode = WitnessMode.NONE;
+    dropWitness(n.witness!);
     w.run(3);
     expect(w.stars).toHaveLength(0);
     n.down = false;
