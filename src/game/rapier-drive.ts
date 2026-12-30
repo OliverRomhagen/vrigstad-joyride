@@ -868,7 +868,7 @@ export class RapierDrive {
    * DRIFT_SWING. Steered into, it opens faster; countersteered, it closes, at DRIFT_STEER_RATE at full lock, so holding
    * an angle takes a steady countersteer. It never closes past straight into a slide the other way. The nose turns as
    * fast as the line follows it (DRIFT_LINE_GRIP times the angle) plus that rate, and the line follows the nose at
-   * DRIFT_LINE_GRIP. The turn stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own 5 m/s². It
+   * DRIFT_LINE_GRIP. The turn stays within DRIFT_ASSIST_MS2 / v, the pull added past the sliding tyres' own (SLIDING_TYRES_MS2). It
    * used to set the angle itself, from the steering, so the car steered into the slide on its own; before that it set
    * the nose's turn (drive()'s yaw times a DRIFT_YAW), which at town speeds spun the car into a donut.
    */
