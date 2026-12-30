@@ -4,7 +4,7 @@
 // render/cast-mesh.ts turns a person into a mesh. Metres, feet at y = 0, the face looking along +z, as the drafts draw
 // them.
 import { SKIN, SKIN_DARK } from '#game/appearance-colours';
-import { type BoxPart, mirroredTaper, withTaper } from '#game/box-part';
+import { type BoxPart, mirroredTaper, TAPER_AXIS, TaperTo, withTaper } from '#game/box-part';
 
 /** The ink's black, for eyes and small dark parts: cloth never goes this dark (DARK_FLOOR). */
 export const INK = '#1d1d1d';
@@ -12,6 +12,35 @@ export const INK = '#1d1d1d';
 export const SKIN_SHADE = '#cf9f7c';
 /** The dark skin's hand and nose (SKIN_DARK, src/game/appearance-colours.ts); skin varies per person, never per family. */
 export const SKIN_DARK_SHADE = '#74482e';
+
+/** The glint in an eye (#2782): white, so a face shows where the light lands on it. */
+export const GLINT = '#ffffff';
+// A glint is a square on the eye's upper side, the same side on both eyes, as one light would put it. It stays inside
+// the eye, with at least a tenth of the eye's size to spare at each edge, so no side of it lies flush with the eye's.
+const GLINT_ACROSS = 0.35, // its width at most, as a share of the eye's width
+  GLINT_UP = 0.4, // and at most as a share of the eye's height
+  GLINT_OFF = 0.2, // its middle off the eye's, sideways and up, as a share of the eye's size
+  GLINT_DEPTH_M = 0.006, // how thick it is: standing out past a cat's slit, which stands 3 mm off its eye
+  GLINT_BURY_M = 0.0005; // how far its back sinks into the eye, so no face of it lies on the eye's
+
+/**
+ * The glint on `eye`, a box whose front faces `to` (any way but up or down): offset to the +x side, or +z on an eye
+ * looking along x, and up.
+ */
+export function eyeGlint(eye: Readonly<BoxPart>, to: TaperTo): BoxPart {
+  const [axis, sign] = TAPER_AXIS[to],
+    side = axis === 0 ? 2 : 0,
+    size = eye.slice(0, 3) as number[],
+    mid = eye.slice(3, 6) as number[],
+    g = Math.min(GLINT_ACROSS * size[side]!, GLINT_UP * size[1]!),
+    box = [0, 0, 0];
+  box[side] = box[1] = g;
+  box[axis] = GLINT_DEPTH_M;
+  mid[side]! += GLINT_OFF * size[side]!;
+  mid[1]! += GLINT_OFF * size[1]!;
+  mid[axis]! += sign * (size[axis]! / 2 + GLINT_DEPTH_M / 2 - GLINT_BURY_M);
+  return [box[0]!, box[1]!, box[2]!, mid[0]!, mid[1]!, mid[2]!, GLINT];
+}
 
 /** A box and its mirror image across x = 0: a pair of arms, of eyes, of shoes. */
 export const mirrored = (p: BoxPart): BoxPart[] => [
@@ -154,7 +183,10 @@ export function faceParts([w, h, d, x, y, z]: Readonly<BoxPart>, f: FaceKit): Bo
     eh = 0.18 * h,
     parts: BoxPart[] = [];
   // eyes about 5 cm wide, so they carry a face further
-  if (f.eyes !== false) parts.push(...mirrored([0.2 * w, eh * (f.eyeH ?? 1), 0.01, ex, ey, front, INK]));
+  if (f.eyes !== false) {
+    const eyes = mirrored([0.2 * w, eh * (f.eyeH ?? 1), 0.01, ex, ey, front, INK]);
+    parts.push(...eyes, ...eyes.map(e => eyeGlint(e, TaperTo.Z_PLUS)));
+  }
   if (f.glasses) parts.push([0.84 * w, 0.018, 0.01, x, ey + eh / 2, front + 0.004, f.glasses]);
   if (f.brow) {
     const bw = (f.browW ?? 0.22) * w,

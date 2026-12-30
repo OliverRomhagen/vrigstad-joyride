@@ -1,6 +1,7 @@
 // The cats' shape and coats (#1151): a cat as boxes, and the coats the strays wear. Plain data, so the wiki builds the same
 // cat as the game. Each box follows one bone of the cat's skeleton (CatBone), which render/cat-pose.ts turns as the cat moves.
-import type { BoxPart } from './box-part';
+import { type BoxPart, TaperTo } from './box-part';
+import { eyeGlint } from './cast/body';
 
 /** The coats' ids, kebab-case; each names its coat's geometry in the cache. */
 export const CatCoatId = {
@@ -262,10 +263,14 @@ function catGroups(c: CatCoat) {
     [0.025, 0.035, 0.02, side * 0.056, 0.4225, -0.225, colour], // tip, set out a little so the two flare into points
     [0.03, 0.028, 0.004, side * 0.05, 0.39, -0.2425, PINK], // inside
   ];
-  const eye = (side: number, colour: string): BoxPart[] => [
-    [0.035, 0.03, 0.012, side * 0.04, 0.335, -0.31, colour],
-    [0.008, 0.026, 0.004, side * 0.04, 0.335, -0.317, PUPIL], // a slit
-  ];
+  const eye = (side: number, colour: string): BoxPart[] => {
+    const iris: BoxPart = [0.035, 0.03, 0.012, side * 0.04, 0.335, -0.31, colour];
+    return [
+      iris,
+      [0.008, 0.026, 0.004, side * 0.04, 0.335, -0.317, PUPIL], // a slit
+      eyeGlint(iris, TaperTo.Z_MINUS), // standing out past the slit
+    ];
+  };
   return {
     // front left, front right, hind left, hind right (the cat faces −z, so its right is +x)
     legs: [

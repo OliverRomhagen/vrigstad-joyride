@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SKIN } from '#game/appearance-colours';
-import { INK } from '#game/cast/body';
+import { GLINT, INK } from '#game/cast/body';
 import { lookBody } from '#game/render/look-body';
 import { BOX_PERSON, BodyPartName, LookSlot, partOf } from '#game/render/person-body';
 import { type Appearance, Bottom, Build, DEFAULT_APPEARANCE, Face, Hair, Hat, Skin } from '#game/sim/appearance';
@@ -52,7 +52,16 @@ describe('lookBody', () => {
           [, head, ...rest] = boxes(look, BodyPartName.BODY),
           front = head[5] - head[2] / 2, // the box person faces −z
           faceBoxes = rest.filter(b => b[6].startsWith('#'));
-        expect(faceBoxes.map(b => b[6])).toEqual([INK, INK, brow, brow, expect.any(String), mouth]);
+        expect(faceBoxes.map(b => b[6])).toEqual([INK, INK, GLINT, GLINT, brow, brow, expect.any(String), mouth]);
+        const [eyeL, eyeR, ...glints] = faceBoxes.splice(0, 4);
+        for (const [i, [gx, gy, gz, x, y, z]] of glints.entries()) {
+          // each glint lies inside its eye, seen from the front, and stands out past it
+          const eye = i === 0 ? eyeL : eyeR;
+          expect(Math.abs(x - eye[3]) + gx / 2).toBeLessThan(eye[0] / 2);
+          expect(Math.abs(y - eye[4]) + gy / 2).toBeLessThan(eye[1] / 2);
+          expect(z - gz / 2).toBeLessThan(eye[5] - eye[2] / 2);
+        }
+        faceBoxes.unshift(eyeL, eyeR);
         for (const [sx, sy, sz, x, y, z] of faceBoxes) {
           // each plate lies on the front, within the head's front face, and stands out of it towards −z
           expect(z + sz / 2).toBeCloseTo(front, 5);
