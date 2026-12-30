@@ -237,13 +237,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in the arena with the pickadoll lent: no traffic, people or police, and Halmgubben to shoot',
     showcase: true,
   },
-  // the arena with the shovel and a Halmgubbe lying on his back in front of you (#2909): kick him (right mouse, C) or
-  // swing at him (left mouse, X) where he lies, and he slides off; once he's up, one blow floors him again
+  // the arena with the shovel and a Halmgubbe lying on his back in front of you, waiting for your first hit (#2909): a
+  // kick (right mouse, C) takes some of his health where he lies, and a swing (left mouse, X) after it knocks him out
+  // there; once he's up, one blow floors him again
   {
     name: 'arena-knocked-down',
     title: 'Halmgubbe knocked down',
     lines: 'arena stage knocked-down',
-    help: 'in the arena with the shovel, and a Halmgubbe lying in front of you: kick and hit him where he lies, and he slides off; one blow floors him again once he is up',
+    help: 'in the arena with the shovel, and a Halmgubbe lying in front of you: a kick takes some of his health where he lies, and a swing after it knocks him out; one blow floors him again once he is up',
     showcase: true,
   },
   // the arena at a harder setting: four Halmgubbar who shoot back, among cover on both sides

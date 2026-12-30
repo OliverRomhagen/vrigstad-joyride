@@ -360,6 +360,30 @@ describe('Ragdolls.nudge: a hit on someone already down (#2909)', () => {
     expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // a settle and a get-up past it, not the villagers' 8 s
   });
 
+  it('lays a fighter down with his health to wait for a hit, then gets him up on his own clock from it', () => {
+    const { ragdolls, npcs } = setUp(),
+      n = person();
+    npcs.push(n);
+    n.fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP);
+    expect(ragdolls.layDown(n, 0, 1)).toBe(true);
+    expect(n.down).toBe(true);
+    expect(ragdolls.layDown(n, 0, 1)).toBe(false); // down already
+    tick(ragdolls, 20); // left alone, far past any clock: he waits
+    expect(n.down).toBe(true);
+    expect(n.fighter.hp).toBe(FIGHTER.DUMMY_HP);
+    n.fighter.hp -= 20; // a kick takes some of his health where he lies
+    expect(ragdolls.nudge(n, 1, 0, 2)).toBe(true); // and jolts him
+    let t = 0;
+    for (; t < 20 && n.down; t += 0.05) tick(ragdolls, 0.05);
+    expect(n.down).toBe(false);
+    expect(t).toBeLessThan(DOWN_SHOVE.FIGHTER_DOWN_MAX_S + 2); // up on a fighter's clock from the kick
+  });
+
+  it('lays no one down who is no fighter', () => {
+    const { ragdolls } = setUp();
+    expect(ragdolls.layDown(person(), 0, 1)).toBe(false);
+  });
+
   it('keeps a training dummy knocked out where he lies down while he is out, then gets him up', () => {
     const { ragdolls, hit } = setUp(),
       n = person();

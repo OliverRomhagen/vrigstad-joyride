@@ -12,7 +12,7 @@ import {
   TRAINING_ROOM,
   trainingFloorAt,
 } from '#game/sim/arena-stages';
-import { damageFighter, FIGHTER } from '#game/sim/fighter';
+import { damageFighter, FIGHTER, isUtslagen } from '#game/sim/fighter';
 import { spotBeside, trainingSite } from '#game/sim/gateways';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
 import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
@@ -53,7 +53,7 @@ function setup({
     walkBounds: number[] = [], // empty: the world's own edge
     drops = { cleared: 0 }, // how often the arena took away what lies on the ground (Drops.clear)
     toasts: string[] = [],
-    toppled: { n: Npc; dx: number; dz: number }[] = [];
+    laidDown: { n: Npc; dx: number; dz: number }[] = [];
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
     clearDrops: () => drops.cleared++,
@@ -112,7 +112,7 @@ function setup({
       lent: item => lent.has(item),
     },
     toast: msg => toasts.push(msg),
-    topple: (n, dx, dz) => toppled.push({ n, dx, dz }),
+    layDown: (n, dx, dz) => laidDown.push({ n, dx, dz }),
     inRoom,
     ended: wasAsked => log.push(wasAsked ? 'ended, asked' : 'ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
@@ -138,7 +138,7 @@ function setup({
     drops,
     walkBounds,
     toasts,
-    toppled,
+    laidDown,
   };
 }
 
@@ -1020,20 +1020,20 @@ describe('arena', () => {
 });
 
 describe('the knocked-down stage (#2909)', () => {
-  it('lays one Halmgubbe floored on his back in front of you, with one shovel blow of health, and the shovel lent', () => {
-    const { arena, commands, people, player, lent, toasts, toppled } = setup();
+  it('lays one Halmgubbe on his back in front of you, with all of one shovel blow of health, and the shovel lent', () => {
+    const { arena, commands, people, player, lent, toasts, laidDown } = setup();
     expect(commands.execute('arena stage knocked-down')).toMatchObject({ ok: true });
     expect(people.length).toBe(1);
     const [n] = people;
     expect(n!.fighter!.hpMax).toBe(MELEE_MOVES[MeleeMove.SHOVEL].hp);
-    expect(n!.fighter!.hp).toBe(0);
-    expect(n!.fighter!.outS).toBe(FIGHTER.UTSLAGEN_S); // floored, to get up again whole
-    expect(toppled).toEqual([{ n, dx: 0, dz: 1 }]); // on his back, away from you
+    expect(n!.fighter!.hp).toBe(n!.fighter!.hpMax); // lying with his health, to lose it there
+    expect(isUtslagen(n!.fighter!)).toBe(false);
+    expect(laidDown).toEqual([{ n, dx: 0, dz: 1 }]); // on his back, away from you
     expect(n!.z - player.z).toBeGreaterThan(1.5); // a few steps in front of you, who face south
     expect(n!.z - player.z).toBeLessThan(3.5);
     expect([...lent]).toEqual([SHOVEL.id]);
     step(arena, 0.5);
-    expect(toasts).not.toContain('Halmgubben ä utslagen!'); // laid so, not downed by you
+    expect(toasts).not.toContain('Halmgubben ä utslagen!'); // laid down, not knocked out
   });
 });
 

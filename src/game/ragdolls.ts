@@ -6,7 +6,7 @@ import { makeRnd } from '#world/random';
 import { type Line, pickLine } from './dialogue/lines';
 import { DOWN_HIT_LINES } from './dialogue/pedestrians';
 import { LOST_MAX_S, type Npc } from './pedestrians';
-import { isUtslagen } from './sim/fighter';
+import { FIGHTER, isUtslagen } from './sim/fighter';
 import {
   carPush,
   DOWN_SHOVE,
@@ -82,6 +82,11 @@ export interface KnockedDown {
   /** where to draw the points this frame: between `was` and r.pos by how far the frame is into the next step, so a body
    * moves on every frame, not only on the frames a step falls on (every other one on a 120 Hz screen) */
   shown: number[];
+  /**
+   * a fighter laid down to wait for a hit (`layDown`): he lies there until one takes some of his health, and from then
+   * on is up on a fighter's own clock (DOWN_SHOVE.FIGHTER_DOWN_MAX_S), as one knocked over by it
+   */
+  isWaiting: boolean;
 }
 
 /** The pedestrians knocked over by your car. */
@@ -185,10 +190,27 @@ export class Ragdolls {
     return true;
   };
 
+  /**
+   * Lays n, a fighter standing with his health, down along (dx, dz) where he stands, at the slow speed of one floored
+   * (FIGHTER.UTSLAGEN_THROW_MS), to wait for a hit (#2909: the arena's knocked-down stage). He lies there, health and
+   * all, until a hit takes some of it, then gets up on a fighter's clock from that hit, unless one knocks him out
+   * first. False when n is no fighter, or is down already.
+   */
+  readonly layDown = (n: Npc, dx: number, dz: number): boolean => {
+    if (!n.fighter || n.down) return false;
+    const len = Math.hypot(dx, dz);
+    const fx = len > 1e-6 ? dx / len : 0;
+    const fz = len > 1e-6 ? dz / len : 1;
+    const r = knockOver(n, { fx, fz, speed: FIGHTER.UTSLAGEN_THROW_MS, left: 0 }, this.g.world, this.rnd, n.scale);
+    this.lay(n, r, true);
+    n.down = true;
+    return true;
+  };
+
   // n's body, just knocked over: a fighter's is up on his own clock, however he is hit lying there
-  private lay(n: Npc, r: Ragdoll) {
+  private lay(n: Npc, r: Ragdoll, isWaiting = false) {
     if (n.fighter) r.downMaxS = DOWN_SHOVE.FIGHTER_DOWN_MAX_S;
-    this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
+    this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice(), isWaiting });
   }
 
   /**
@@ -270,6 +292,10 @@ export class Ragdolls {
       // knocked out as he got up falls back down. One out for a while (a training dummy) lies there while he is out, up
       // at the latest on his downMaxS (knockedOutLying)
       const f = b.npc.fighter;
+      if (b.isWaiting && f && f.hp >= f.hpMax) {
+        // laid down to wait for a hit: no clock runs until one takes some of his health
+        if (b.r.state === 'lie' || b.r.state === 'fly') b.r.t = b.r.downS = 0;
+      } else b.isWaiting = false;
       if (f?.staysDown && isUtslagen(f)) {
         if (b.r.state === 'up') {
           b.r.state = 'fly';

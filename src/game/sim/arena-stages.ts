@@ -99,7 +99,10 @@ export interface StageBot {
   readonly section?: number;
   /** how far he sees you (m); left out, the arena's own sight, BOT_SIGHT_M. A sniper down a long lane sees further */
   readonly sight?: number;
-  /** laid lying on the ground: floored as the stage is laid, there to be kicked (#2909); left out, standing */
+  /**
+   * laid lying on the ground as the stage is laid, with all his health, there to be kicked (#2909): he lies there until
+   * a hit takes some of it, then is up on a fighter's clock; left out, standing
+   */
   readonly lying?: boolean;
 }
 
@@ -280,7 +283,8 @@ const MIXED_TRACK: ArenaTrack = {
 /** something for every section: a quick gun for the rushers, the rifle for the long lanes, a grenade for the barn */
 const TRACK_ARSENAL: readonly string[] = [WeaponId.KPISTEN, WeaponId.ALGSTUDSARE, WeaponId.GRANAT];
 
-// the knocked-down stage's Halmgubbe: as much health as one blow of the shovel takes (HP), and how far north of the
+// the knocked-down stage's Halmgubbe: as much health as one blow of the shovel takes (HP), so a kick leaves him some
+// and the swing after it takes the last and knocks him out where he lies; and how far north of the
 // arena's middle he stands (m): you start 8 m north of it (arena.ts' START_BACK_M), so he stands 2.5 m in front of you
 // and falls back to lie about 3 m off
 const KNOCKED_DOWN_HP = MELEE_MOVES[MeleeMove.SHOVEL].hp,
@@ -291,9 +295,9 @@ export const ARENA_STAGES = {
   /** Halmgubben alone, standing still: to shoot until he's utslagen, and again */
   halmgubben: { challenge: false, arsenal: PICKADOLL_ONLY, obstacles: [], bots: [{}] },
   /**
-   * one Halmgubbe floored on his back a few steps in front of you, and the shovel lent: to kick and hit him where he
-   * lies (#2909). He takes one blow of the shovel, so a swing floors him again once he's up. The `arena-knocked-down`
-   * mode lays it
+   * one Halmgubbe on his back a few steps in front of you, with all his health, and the shovel lent: to kick and hit
+   * him where he lies (#2909). He waits there for your first hit, and takes one blow of the shovel, so the swing after
+   * a kick knocks him out where he lies, and a swing floors him again once he's up. The `arena-knocked-down` mode lays it
    */
   'knocked-down': {
     challenge: false,
