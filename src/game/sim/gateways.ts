@@ -220,7 +220,7 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Hand the jetski back',
     lines: 'macro vattenskoter', // the `vattenskoter` mode: on the hire jetski at its mooring off the camping
     leaveLines: 'go vattenskoter', // handed back: the jetski at its mooring again, wherever you left it
-    saysIn: ['The camping hires you its jetski. Ride it to the shore to get off.'],
+    saysIn: ['Hired from the camping. Ride in to the shore to get off.'],
     saysOut: ['The jetski is back at its mooring.'],
     saysEnded: 'The camping took its jetski back.',
   },

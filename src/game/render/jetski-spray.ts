@@ -29,14 +29,15 @@ const STERN_M = 1.6,
 /** further than this in one frame is a jump, not a ride (m) */
 const TELEPORT_M = 20;
 
-/** How hard each spray runs now, 0 to 1, by the hull's speed (m/s), throttle (0 to 1) and slide (rad). */
+const _shares = { tail: 0, side: 0 }; // sprayShares' result, reused so a frame allocates nothing
+/** How hard each spray runs now, 0 to 1, by the hull's speed (m/s), throttle (0 to 1) and slide (rad). The result is reused: read it at once. */
 export function sprayShares(v: number, thr: number, slip: number) {
-  const tail = Math.min(1, Math.max(0, (v - SPRAY_MIN_MS) / SPRAY_FULL_MS)) * Math.max(0, thr),
-    side =
-      v > SIDE_MIN_MS && Math.abs(slip) > SIDE_SLIP_RAD
-        ? Math.min(1, (Math.abs(slip) - SIDE_SLIP_RAD) / (SIDE_FULL_RAD - SIDE_SLIP_RAD))
-        : 0;
-  return { tail, side };
+  _shares.tail = Math.min(1, Math.max(0, (v - SPRAY_MIN_MS) / SPRAY_FULL_MS)) * Math.max(0, thr);
+  _shares.side =
+    v > SIDE_MIN_MS && Math.abs(slip) > SIDE_SLIP_RAD
+      ? Math.min(1, (Math.abs(slip) - SIDE_SLIP_RAD) / (SIDE_FULL_RAD - SIDE_SLIP_RAD))
+      : 0;
+  return _shares;
 }
 
 const WHITE = col(0xf4f8fa);
