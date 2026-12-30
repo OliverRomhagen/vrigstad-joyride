@@ -1891,9 +1891,13 @@ export class Arena {
       side: count % 2 ? 1 : -1,
     });
     this.placeBots();
-    // one laid lying (#2909) is floored where he stands, falling on his back, away from where you start
-    const { n } = this.bots[this.bots.length - 1]!;
-    if (spec.lying && n.fighter && damageFighter(n.fighter, n.fighter.hp)) this.g.topple?.(n, 0, 1);
+    // one laid lying (#2909) is floored where he stands, falling on his back, away from where you start. Laid so, not
+    // downed by you: no "utslagen" notice for it
+    const b = this.bots[this.bots.length - 1]!;
+    if (spec.lying && b.n.fighter && damageFighter(b.n.fighter, b.n.fighter.hp)) {
+      b.wasOut = true;
+      this.g.topple?.(b.n, 0, 1);
+    }
   }
 
   /** how many Halmgubbar on the grounds have no place of their own, and stand in the rows */

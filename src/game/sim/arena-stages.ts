@@ -292,8 +292,8 @@ export const ARENA_STAGES = {
   halmgubben: { challenge: false, arsenal: PICKADOLL_ONLY, obstacles: [], bots: [{}] },
   /**
    * one Halmgubbe floored on his back a few steps in front of you, and the shovel lent: to kick and hit him where he
-   * lies (#2909). He takes one blow of the shovel, so a swing floors him again once he's up. An id with a hyphen, as
-   * the mode that lays it, `knocked-down`
+   * lies (#2909). He takes one blow of the shovel, so a swing floors him again once he's up. The `arena-knocked-down`
+   * mode lays it
    */
   'knocked-down': {
     challenge: false,

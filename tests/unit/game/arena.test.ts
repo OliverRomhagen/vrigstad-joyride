@@ -15,9 +15,11 @@ import {
 import { damageFighter, FIGHTER } from '#game/sim/fighter';
 import { spotBeside, trainingSite } from '#game/sim/gateways';
 import { isDown, newKnockdown } from '#game/sim/knockdown';
+import { MELEE_MOVES, MeleeMove } from '#game/sim/melee';
 import { type ModeSetup, type SetupValues, setupLine, splitFields } from '#game/sim/mode-setup';
 import { OBSTACLE_SIZE } from '#game/sim/obstacles';
 import { WEAPONS, type Weapon } from '#game/sim/shots';
+import { SHOVEL } from '#game/sim/shovel';
 import type { GunShot } from '#game/sim/toy-guns';
 import { Tunables } from '#game/sim/tunables';
 
@@ -49,7 +51,9 @@ function setup({
     panel = { isOpen: false }, // the console or another window, open over the game
     game = { started: true, titleCardT: 0, inCar: false },
     walkBounds: number[] = [], // empty: the world's own edge
-    drops = { cleared: 0 }; // how often the arena took away what lies on the ground (Drops.clear)
+    drops = { cleared: 0 }, // how often the arena took away what lies on the ground (Drops.clear)
+    toasts: string[] = [],
+    toppled: { n: Npc; dx: number; dz: number }[] = [];
   let nextBlock = 100; // a handle never given twice, as the physics world's
   const arena = new Arena({
     clearDrops: () => drops.cleared++,
@@ -107,7 +111,8 @@ function setup({
       has: item => lent.has(item),
       lent: item => lent.has(item),
     },
-    toast: () => {},
+    toast: msg => toasts.push(msg),
+    topple: (n, dx, dz) => toppled.push({ n, dx, dz }),
     inRoom,
     ended: wasAsked => log.push(wasAsked ? 'ended, asked' : 'ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
@@ -132,6 +137,8 @@ function setup({
     game,
     drops,
     walkBounds,
+    toasts,
+    toppled,
   };
 }
 
@@ -1009,6 +1016,24 @@ describe('arena', () => {
       commands.execute('arena off');
       expect(drops.cleared).toBe(5); // and what they dropped goes with them
     });
+  });
+});
+
+describe('the knocked-down stage (#2909)', () => {
+  it('lays one Halmgubbe floored on his back in front of you, with one shovel blow of health, and the shovel lent', () => {
+    const { arena, commands, people, player, lent, toasts, toppled } = setup();
+    expect(commands.execute('arena stage knocked-down')).toMatchObject({ ok: true });
+    expect(people.length).toBe(1);
+    const [n] = people;
+    expect(n!.fighter!.hpMax).toBe(MELEE_MOVES[MeleeMove.SHOVEL].hp);
+    expect(n!.fighter!.hp).toBe(0);
+    expect(n!.fighter!.outS).toBe(FIGHTER.UTSLAGEN_S); // floored, to get up again whole
+    expect(toppled).toEqual([{ n, dx: 0, dz: 1 }]); // on his back, away from you
+    expect(n!.z - player.z).toBeGreaterThan(1.5); // a few steps in front of you, who face south
+    expect(n!.z - player.z).toBeLessThan(3.5);
+    expect([...lent]).toEqual([SHOVEL.id]);
+    step(arena, 0.5);
+    expect(toasts).not.toContain('Halmgubben ä utslagen!'); // laid so, not downed by you
   });
 });
 
