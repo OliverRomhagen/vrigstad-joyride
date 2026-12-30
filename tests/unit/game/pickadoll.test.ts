@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Commands } from '#game/commands';
-import { Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { MouseButton } from '#game/input';
+import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
+import { AMMOS, AmmoId } from '#game/sim/ammo';
+import { FIGHTER, newFighter, Team } from '#game/sim/fighter';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
-import { WeaponId } from '#game/sim/shots';
+import { HitKind, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
 import { newGameState } from '#game/state';
 import { LAB_KEYS } from '#game/weapon-keys';
@@ -37,7 +40,7 @@ const element = () => ({
 });
 
 // The weapons on foot, with the shovel in your hands and nothing else owned but what the range lends
-function weapons(deps: Partial<PickadollDeps> = {}) {
+function weapons(over: object = {}) {
   const controls: Parameters<PickadollDeps['input']['addControl']>[0][] = [],
     idle = () => ({ held: false, hold() {}, dropAll() {} }),
     trigger = idle(),
@@ -64,6 +67,7 @@ function weapons(deps: Partial<PickadollDeps> = {}) {
     player: { mesh: {} },
     world: { groundAt: () => 0, collide: () => null },
     crowd: { npcs: [], stare: () => false },
+    ragdolls: { bodies: [] }, // update() reads who lies on the ground (syncLying)
     cars: [],
     fx: anything,
     sounds: anything,
@@ -72,9 +76,10 @@ function weapons(deps: Partial<PickadollDeps> = {}) {
     firstPerson: { on: false, pitch: 0 },
     firstPersonMuzzle: () => false,
     now: () => 0,
-    ...deps,
-  } as unknown as PickadollDeps; // only what building the weapons and the range's loans touch
-  const p = new Pickadoll(g);
+  } as Record<string, unknown>;
+  Object.defineProperties(g, Object.getOwnPropertyDescriptors(over)); // keeps a getter a getter
+  const deps = g as unknown as PickadollDeps; // only what building the weapons and the range's loans touch
+  const p = new Pickadoll(deps);
   give(items, inventory, SHOVEL.id);
   hold(items, inventory, SHOVEL.id);
   const pull = () => {
@@ -86,7 +91,7 @@ function weapons(deps: Partial<PickadollDeps> = {}) {
   };
   // C: aiming on until it is pressed again
   const pressAim = () => controls.find(c => c.codes?.includes(LAB_KEYS.AIM.code))?.press?.();
-  return { p, g, inventory, pull, letGo, pressAim };
+  return { p, g: deps, inventory, pull, letGo, pressAim };
 }
 
 describe('the range lends and gives back what you held', () => {
@@ -125,6 +130,27 @@ describe('the range lends and gives back what you held', () => {
     expect(countOf(inventory, WeaponId.MINIGUN)).toBe(0);
   });
 
+  it('lets you keep a borrowed or lent gun one like it was picked up for: the loan ends without taking it back', () => {
+    const { p, inventory } = weapons();
+    p.borrow(WeaponId.MINIGUN);
+    expect(p.isOnLoan(WeaponId.MINIGUN)).toBe(true);
+    p.keepLoaned(WeaponId.MINIGUN);
+    expect(p.isOnLoan(WeaponId.MINIGUN)).toBe(false);
+    p.putBack();
+    expect(countOf(inventory, WeaponId.MINIGUN)).toBe(1);
+    p.lend();
+    expect(p.isOnLoan(WeaponId.PICKADOLL)).toBe(true);
+    p.keepLoaned(WeaponId.PICKADOLL);
+    p.giveBack();
+    expect(countOf(inventory, WeaponId.PICKADOLL)).toBe(1);
+    expect(p.isOnLoan(WeaponId.PICKADOLL)).toBe(false);
+    p.lendKit([WeaponId.HAGELBOSSA, WeaponId.KPISTEN], null); // the arena's rack
+    p.keepLoaned(WeaponId.HAGELBOSSA);
+    p.returnKit();
+    expect(countOf(inventory, WeaponId.HAGELBOSSA)).toBe(1);
+    expect(countOf(inventory, WeaponId.KPISTEN)).toBe(0);
+  });
+
   it('gives back the shovel when practice takes over from a round, as the range does', () => {
     const { p, inventory } = weapons();
     p.lend();
@@ -136,6 +162,195 @@ describe('the range lends and gives back what you held', () => {
     expect(inventory.held).toBe(SHOVEL.id);
     expect(countOf(inventory, WeaponId.PICKADOLL)).toBe(0);
     expect(countOf(inventory, WeaponId.MINIGUN)).toBe(0);
+  });
+});
+
+describe('what Fire says on Hands, the weapons put away', () => {
+  it('swings the shovel, shoves with empty hands and fires anything else', () => {
+    expect(handsLabel(SHOVEL.id)).toBe('Swing');
+    expect(handsLabel(null)).toBe('Shove');
+    expect(handsLabel(WeaponId.PICKADOLL)).toBe('Fire');
+  });
+});
+
+describe('swimming puts the weapon away (#92)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('hides it and fires nothing in the water, and has it back in your hand ashore', () => {
+    const holsterGun = vi.fn(),
+      gunLook = vi.fn((_weapon: WeaponId | null) => null);
+    let pullTrigger = () => {};
+    const afloat = { swimming: false };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ holsterGun, sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      gunLook,
+      get handsBusy() {
+        return afloat.swimming;
+      },
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: false },
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+    });
+    const frames = () => {
+      for (let i = 0; i < 3; i++) p.update(1 / 60);
+    };
+    const showFor = vi.fn();
+    (p as unknown as { hud: { showFor: typeof showFor } }).hud.showFor = showFor;
+    p.borrow(WeaponId.PICKADOLL);
+    p.ownedChanged(); // the game's itemsChanged does this, and the stand-in doesn't
+    frames();
+
+    afloat.swimming = true;
+    frames();
+    expect(showFor).toHaveBeenLastCalledWith(false, false); // no Fire, Aim or weapon button in the water
+    expect(holsterGun).toHaveBeenLastCalledWith(true);
+    expect(gunLook.mock.lastCall?.[0]).toBeNull();
+    pullTrigger();
+    frames();
+    expect(p.state.fired).toBe(0);
+
+    afloat.swimming = false;
+    frames();
+    expect(showFor).toHaveBeenLastCalledWith(true, false);
+    expect(holsterGun).toHaveBeenLastCalledWith(false);
+    expect(gunLook.mock.lastCall?.[0]).toBe(WeaponId.PICKADOLL);
+    pullTrigger();
+    frames();
+    expect(p.state.fired).toBe(1);
+  });
+});
+
+describe('a shot that lands on someone lying on the ground', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // a pickadoll's gegga, which knocks and splats, landing on the crowd's first person: Halmgubben, at full health.
+  // What it paints on a body lying down is counted; everything else it draws does nothing
+  function landOn(down: boolean) {
+    const fighter = newFighter(Team.TARGETS, FIGHTER.DUMMY_HP),
+      halmgubbe = { x: 0, z: -10, scale: 1, down, fighter },
+      paintedOnBody = vi.fn(),
+      fx = new Proxy({}, { get: (_t, key) => (key === 'splatOnBox' ? paintedOnBody : anything) }),
+      { p } = weapons({
+        crowd: { npcs: [halmgubbe], stare: () => false },
+        ragdolls: { bodies: [], push() {} },
+        meshOf: () => null,
+        fx,
+        lyingPartNear: () => true, // the shot met the body where it lies
+      });
+    const shot = {
+        x: 0,
+        y: 1,
+        z: -10,
+        vx: 0,
+        vy: 0,
+        vz: -60,
+        ageS: 0.2,
+        bounced: 0,
+        lifeS: 0.2,
+        lying: false,
+        weapon: WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL),
+        ammo: AMMOS.findIndex(a => a.id === AmmoId.GEGGA),
+        seed: 1,
+        from: null,
+        sizeK: 1,
+        isMine: true,
+        fromToy: false,
+        hitsPlanes: false,
+        isTracer: false,
+      },
+      hit = {
+        kind: HitKind.PERSON,
+        x: 0,
+        y: 1,
+        z: -10,
+        nx: 0,
+        ny: 0,
+        nz: 1,
+        dx: 0,
+        dz: -1,
+        target: 0,
+        fliesOn: false,
+        wentOff: false,
+        reLocked: false,
+      };
+    // land is private: what a shot does once it meets something, which only a whole frame of flying shots would reach
+    (p as unknown as { land(s: typeof shot, h: typeof hit): void }).land(shot, hit);
+    return { hp: fighter.hp, painted: paintedOnBody.mock.calls.length };
+  }
+
+  it('takes no health from them, where it would from someone standing', () => {
+    expect(landOn(true).hp).toBe(FIGHTER.DUMMY_HP);
+    expect(landOn(false).hp).toBeLessThan(FIGHTER.DUMMY_HP);
+  });
+
+  it('paints the body where it met it', () => {
+    expect(landOn(true).painted).toBe(1);
+  });
+});
+
+describe('both hands on a ladder (#2603)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('starts no swing on a press, and swings again once off it', () => {
+    const press = vi.fn(() => false);
+    let pullTrigger = () => {};
+    const ladder = { on: true };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      melee: { press },
+      get handsBusy() {
+        return ladder.on;
+      },
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: false },
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+    });
+    const frames = () => {
+      for (let i = 0; i < 3; i++) p.update(1 / 60);
+    };
+    frames();
+    pullTrigger();
+    expect(press).not.toHaveBeenCalled();
+
+    ladder.on = false;
+    frames();
+    pullTrigger();
+    expect(press).toHaveBeenCalledTimes(1);
   });
 });
 

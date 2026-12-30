@@ -55,6 +55,8 @@ const SHORE_PERCENTILE = 0.1;
 const LAKE_LIP_M = 0.1;
 /** the lake bed falls this much per metre from the shore, down to the shelf's depth below the level */
 const LAKE_SHELF_SLOPE = 0.35;
+/** ... and this much off a bathing place's sand, where `shallows` says so: a gentle walk out into the water */
+const SHALLOWS_SHELF_SLOPE = 0.1;
 const LAKE_SHELF_M = 1.2;
 /** rise of a lake's bank per metre from the shore, before the wobble */
 const LAKE_BANK_SLOPE = 0.3;
@@ -201,7 +203,10 @@ const percentile = (values: number[], p: number) => {
 
 /**
  * The lakes, rivers and streams with their levels and banks, and the channels they cut. `base` is the uncut ground
- * (a Heightfield with no exaggeration); build the game's heightfield with `{ cut: bodies }` after this.
+ * (a Heightfield with no exaggeration); build the game's heightfield with `{ cut: bodies }` after this. `levelsFrom` is
+ * the data as mapped, when `data` has a stretch of shore corrected by hand: each lake keeps the level its mapped shore
+ * gives it, so the correction moves only that stretch. `shallows` says, from 0 to 1, how far the bed off a stretch of
+ * shore eases from the shelf's slope to the shallows' (a bathing place's sand); absent, nowhere.
  */
 export class WaterBodies implements TerrainCut {
   readonly courses: Course[] = [];
@@ -214,9 +219,15 @@ export class WaterBodies implements TerrainCut {
   /** what the channel keeps away from, KEEP_STRIDE numbers each: ax, az, bx, bz, keep and ease distances, open ends, seat */
   private readonly keepCells = new Map<number, number[]>();
   private readonly buildings: { p: number[]; x0: number; x1: number; z0: number; z1: number }[];
+  private readonly shallows: ((x: number, z: number) => number) | null;
 
-  constructor(data: WorldData, base: { heightAt(x: number, z: number): number }) {
+  constructor(
+    data: WorldData,
+    base: { heightAt(x: number, z: number): number },
+    { levelsFrom, shallows }: { levelsFrom?: WorldData; shallows?: (x: number, z: number) => number } = {},
+  ) {
     this.bounds = data.bounds;
+    this.shallows = shallows ?? null;
     this.base = base;
     this.buildings = data.b.map(b => ({ p: b.p, ...boundsOf(b.p) }));
     data.w.forEach(rings => {
@@ -226,9 +237,9 @@ export class WaterBodies implements TerrainCut {
     this.fileKeeps(data);
 
     // shore heights, for each lake's level
-    const lakeLevel = this.lakes.map(l => {
+    const lakeLevel = this.lakes.map((l, i) => {
       const heights: number[] = [];
-      this.forShore(l, (ax, az, bx, bz) => {
+      this.forShore(levelsFrom ? { ...l, rings: levelsFrom.w[i] } : l, (ax, az, bx, bz) => {
         const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4));
         for (let t = 0; t < steps; t++)
           heights.push(base.heightAt(ax + ((bx - ax) * t) / steps, az + ((bz - az) * t) / steps));
@@ -614,7 +625,13 @@ export class WaterBodies implements TerrainCut {
   lakeShoreDistance(x: number, z: number) {
     if (!this.nearestShore(x, z, this.shore)) return Infinity;
     const inside = this.lakeAt(x, z) >= 0;
-    return (inside ? this.shore.d : -this.shore.d) - LAKE_LIP_M / LAKE_SHELF_SLOPE;
+    return (inside ? this.shore.d : -this.shore.d) - LAKE_LIP_M / this.shelfSlope(x, z);
+  }
+  /** how steeply a lake's bed falls from its shore at (x, z), per metre */
+  private shelfSlope(x: number, z: number) {
+    return this.shallows
+      ? LAKE_SHELF_SLOPE + (SHALLOWS_SHELF_SLOPE - LAKE_SHELF_SLOPE) * this.shallows(x, z)
+      : LAKE_SHELF_SLOPE;
   }
 
   /** 1 where the ground may be cut, 0 on and beside roads and buildings, easing between. */
@@ -716,7 +733,7 @@ export class WaterBodies implements TerrainCut {
       const target =
         sd >= 0
           ? l.level + LAKE_LIP_M + sd * slope
-          : Math.max(l.level - LAKE_SHELF_M, l.level + LAKE_LIP_M + sd * LAKE_SHELF_SLOPE);
+          : Math.max(l.level - LAKE_SHELF_M, l.level + LAKE_LIP_M + sd * this.shelfSlope(x, z));
       if (baseM > target)
         h =
           sd >= MAX_BANK_M - 3

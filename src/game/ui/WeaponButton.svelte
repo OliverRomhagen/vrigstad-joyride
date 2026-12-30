@@ -4,6 +4,7 @@
 // button takes the touch whole (touch-action in the game's page), so a drag isn't taken for a pan and cancelled; a cancel,
 // or the capture lost some other way, closes the wheel and picks nothing.
 import HudPlate from './HudPlate.svelte';
+import WeaponTile from './WeaponTile.svelte';
 import type { WeaponHud, WeaponHudDeps } from './weapon-hud.svelte';
 
 const { hud, deps }: { hud: WeaponHud; deps: WeaponHudDeps } = $props();
@@ -52,6 +53,22 @@ function stepWeapon(e: MouseEvent) {
     onlostpointercapture={letGoWheel}
     onclick={stepWeapon}
   >
-    {hud.weapon}
+    <span class="picture"><WeaponTile look={hud.look} /></span>{hud.weapon}
   </HudPlate>
 {/if}
+
+<style>
+/* the picture between the key and the name, into the plate's padding: with a mouse, smaller, so the plate is about as
+   tall as its neighbours; on a touch screen, whose plates are a finger tall, whole */
+.picture {
+  display: inline-flex;
+  margin: -4px 6px -4px 0;
+  --weapon-tile-size: 28px;
+}
+@media (pointer: coarse) {
+  .picture {
+    margin: -2px 6px -2px 0;
+    --weapon-tile-size: initial;
+  }
+}
+</style>

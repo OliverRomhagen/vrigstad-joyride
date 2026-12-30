@@ -23,15 +23,16 @@ function rig(held: string | null = null) {
       inventory,
       crowd: { npcs: [n] },
       ragdolls: {
-        push: (p, _dx, _dz, speedMs) => {
+        // as Ragdolls.push: your push that knocks someone over costs a star, a fighter's none
+        push: (p, _dx, _dz, speedMs, byYou) => {
           t.pushes.push(speedMs);
           if (speedMs < HIT_MIN_MS) return false;
           p.down = true;
+          if (byYou && !p.fighter) t.stars++;
           return true;
         },
       },
       stagger: () => t.staggers++,
-      knockedDown: () => t.stars++,
       get isDown() {
         return me.isDown;
       },

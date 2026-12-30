@@ -4,6 +4,7 @@
 
 import type * as THREE from 'three';
 import type { WorldBounds } from '#world/data';
+import type { DivingTower } from '#world/diving-tower';
 import { clamp } from '#world/math';
 import { type Car, CarMode, type Fleet, type TrafficCar } from './cars';
 import type { Cat } from './cats';
@@ -29,7 +30,9 @@ import {
   ride,
   roofFloor,
   standOn,
+  swimmingNow,
   WALL_R_M,
+  wadingFeetY,
   walk,
   wayOf,
 } from './player';
@@ -39,17 +42,21 @@ import type { CameraRig } from './render/camera-rig';
 import type { CatsBetween } from './render/cat-meshes';
 import type { Person } from './render/models';
 import type { NpcPose } from './render/pedestrian-meshes';
-import type { PlayerPose } from './render/player-pose';
+import { type PlayerPose, SWIM_EASE_PER_S, TREAD_FEET_M } from './render/player-pose';
 import { type Pose, Smoothing } from './render/smoothing';
 import type { StandSpot } from './render/stand-in';
+import { poseThrown, releaseThrown } from './render/thrown-pose';
 import type { ToonStyle } from './render/toon-style';
 import { type Rock, rockLean, stepRock } from './sim/body-recoil';
 import { bodyRadius, nearestOnSpine, PERSON_RADIUS_M } from './sim/car-body';
 import { FixedStep, MAX_STEPS_PER_FRAME, STEP_S, stepTimeMs } from './sim/fixed-step';
 import { downShare, isDown, type Knockdown, standUp, stepKnockdown } from './sim/knockdown';
+import { type ClimbAt, ClimbEnd, type ClimbState, climb, grab } from './sim/ladder';
 import { MELEE_MOVES } from './sim/melee';
 import { type Perf, PerfSection } from './sim/perf';
+import { type Stamina, StaminaEvent, StaminaUse, stepStamina } from './stamina';
 import type { GameState, ViewState } from './state';
+import type { ThrownRider } from './thrown-rider';
 
 type Point = { x: number; z: number };
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per car per frame
@@ -57,6 +64,9 @@ const SIGN_S = 0.25; // the street sign, the prompt and the speed plate redraw t
 const PRUNE_S = 0.5; // the cars left far behind are looked for this often (s): 400 m takes far longer to cover
 const BLINK_S = 0.22; // the police lights change colour this often (s)
 const START_LINE = 'Find a car and press E to take it. Occupied cars always get you a wanted star.';
+// stamina's warnings while you swim (#92): the first while turning back still takes you to the shore you came from
+const TIRED_LINE = 'Your arms are getting heavy. Time to turn back.';
+const SPENT_LINE = 'You can hardly keep your head up. Get out of the water!';
 
 /** What the loop steps and reads. The getters are read every frame. */
 export interface GameLoopDeps {
@@ -70,18 +80,25 @@ export interface GameLoopDeps {
   game: GameState;
   view: ViewState;
   player: PlayerState & Emoting & { mesh: Person };
-  pose: Pick<PlayerPose, 'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch'>; // the player's arms and legs
+  pose: Pick<
+    PlayerPose,
+    'walk' | 'emote' | 'wand' | 'remote' | 'down' | 'carry' | 'swing' | 'crouch' | 'climb' | 'swim'
+  >; // the player's arms and legs
   /** whether you hold crouch down (Z, Option on a Mac, or the touch button): you crouch on your feet, out of water */
   crouching(): boolean;
   /** you knocked over on foot (sim/knockdown.ts): down, you neither walk nor jump */
   knockdown: Knockdown;
   /** you rocked back on your heels by a heavy gun (sim/body-recoil.ts) */
   rock: Rock;
+  /** you thrown off the bike as a ragdoll (thrown-rider.ts): down as well, stepped here and drawn from its points */
+  thrown: Pick<ThrownRider, 'down' | 'step' | 'shown' | 'cancel'>;
   /** how far below level you hold the cat wand out, playing with your cat (rad, cat-wand.ts); null when you don't */
   readonly wandArmRad: number | null;
   readonly carried?: string | null; // the item you carry on foot (#339), or null
-  readonly swing?: Readonly<Swing> | null; // a melee move under way (lab melee, #2185), drawn over an emote and the walk
+  readonly swing?: Readonly<Swing> | null; // a melee move under way (#2185), drawn over an emote and the walk
   health: Health;
+  stamina: Stamina; // how long you can still swim (stamina.ts)
+  drowned(): void; // it ran out (Actions.drowned): Drunknad! and Torget
   input: Pick<Input, 'keys' | 'joy' | 'lockMouse'>;
   places: Pick<Places, 'inside'>;
   readonly posing: boolean; // the character builder is open (#18): you stand still to be looked at
@@ -93,9 +110,14 @@ export interface GameLoopDeps {
   cameraRig: Pick<CameraRig, 'update'>;
   readonly toasting: boolean;
   inWater(x: number, z: number): boolean;
+  waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
+  readonly bodySizeK: number; // the body you play as a share of the box person's (Lillebror's 0.66 on foot): a smaller one swims in shallower water
   collide(o: Point, r: number): unknown;
   collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
+  offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
   roofs: RoofsToStandOn;
+  /** Slättsjön's diving tower (#2603): its railings and frame stop you, and its ladders and the jetty's bathing ladders are climbed */
+  tower: Pick<DivingTower, 'near' | 'keepOff' | 'ladders'>;
   /** the toys you steer by remote (#703, lab rc): null without the lab, and until it has loaded */
   readonly remote?: Pick<RcLab, 'steering' | 'steeredCar' | 'remember' | 'step' | 'drawnAt'> | null;
   readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
@@ -158,6 +180,7 @@ export interface GameLoopDeps {
 const CAP_SLACK_MS = 2; // how early a capped frame may run (ms), so a 60 Hz screen's 33.3 ms isn't missed by a hair
 /** how fast the drawn crouch follows the rules' (1/s): down or up in about a fifth of a second */
 const CROUCH_EASE_PER_S = 14;
+const FLOAT_FEET_M = 0.17; // knocked flat while swimming, you float on your back with your feet drawn this far under the surface
 const LYING_SHADOW_M = 0.75; // knocked flat, your shadow lies this far from your feet, under your middle
 const AIR_PUSH_MS = 4; // how fast a car pushes you off its side while you're in the air (m/s), rather than all at once
 
@@ -178,6 +201,12 @@ export class GameLoop {
     way: null,
   }; // what a character's moves read, rewritten each step
   private fromRoof = false; // whether you last stood on a roof (#1526): in the air after it, you catch no roof's edge until you land
+  private readonly climbState: ClimbState = { ladder: -1, t: 0, phase: 0 }; // the ladder you're on (#2603), -1 for none
+  private readonly climbAt: ClimbAt = { x: Number.NaN, z: 0, feetY: 0, landing: -1 }; // where the last climb step put you
+  // near the diving tower, where the ground under you can drop 1.6 m from the planks to the lake bed while you stay up on
+  // its boards: your height in the world before the last step, and whether to draw and follow you by it (#2603)
+  private worldYBefore = Number.NaN;
+  private steady = false;
   private readonly clock = new FixedStep();
   private readonly smoothing = new Smoothing();
   /** where the cats are drawn: between their last two steps, as the cars are */
@@ -195,12 +224,15 @@ export class GameLoop {
   private playerYBefore = 0; // how high the player was before the last step (m): hops are drawn between steps too
   private playerPhaseBefore = 0; // the walk cycle's phase before the last step: the legs are drawn between steps too
   private readonly at: Pose = { x: 0, z: 0, h: 0 }; // where to draw a car or the player this frame
+  private wasThrown = false; // drawn thrown last frame: the limbs and the blob go back once you're up
   private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
-  private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0 }; // what the camera follows this frame: you or your car, as drawn
+  private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0, steady: false }; // what the camera follows this frame: you or your car, as drawn
   private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame (lab rc)
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched
+  private swimK = 0; // how far into swimming you're drawn, 0 to 1, easing after player.swimming (#92)
+  private strokeK = 0; // and from treading water (0) into the stroke (1), easing after whether you move
   private drawnAhead = 0; // how far the model stands ahead of your feet this frame, along the way it faces (m): back, crouched
   private drawnYaw = 0; // the model's turn as placed this frame (rad, three's rotation.y): the way you face and the pose's own
   private chased = false; // whether the police chased you in the last step: their light bars blink while they do
@@ -217,6 +249,7 @@ export class GameLoop {
   private readonly stepStarts: ((atMs: number) => void)[] = [];
   private readonly stepUpdates: { update: (dt: number) => void; section: PerfSection }[] = [];
   private readonly frameUpdates: { update: (alpha: number) => void; section: PerfSection }[] = [];
+  private readonly overlayUpdates: { update: () => void; section: PerfSection }[] = [];
   private lapAt = 0; // when the last section's time was booked (ms): see lap
   /** Frames a second the game is held to (the player's Limit to 30 fps), 0 for the screen's own rate. */
   capFps = 0;
@@ -287,6 +320,15 @@ export class GameLoop {
   }
 
   /**
+   * Runs `update` once every frame after the camera has moved, with the HUD: what is laid over a point in the world
+   * (speech bubbles, #213) is placed by this frame's view, not the last one's, so it doesn't trail what it marks as the
+   * camera turns. Its time is booked to `section`.
+   */
+  addOverlayUpdate(update: () => void, section: PerfSection = PerfSection.HUD) {
+    this.overlayUpdates.push({ update, section });
+  }
+
+  /**
    * Books the time since the last lap to `section` (#359). The loop laps after each part of the frame; the cel-shaded
    * style laps inside its render, so the walk it does before three draws, and putting its swap back after, is told
    * apart from three's own.
@@ -311,7 +353,7 @@ export class GameLoop {
   }
 
   /**
-   * How high the ground under the player is drawn this frame (m): sunk when wading, and lowered by an emote such as
+   * How high the ground under the player is drawn this frame (m): the bed when wading, and lowered by an emote such as
    * sitting, but without what you stand on, a hop, the walk's bob or an emote's lift. An eye placed on it, lifted as
    * the camera is (CameraRig.lift), moves with the body you see without jumping onto a car's roof; in a car, the ground
    * under the car.
@@ -456,6 +498,10 @@ export class GameLoop {
       for (const npc of g.npcs) if (npc.down) this.smoothing.forget(npc);
       this.playerYBefore = player.y;
       this.playerPhaseBefore = player.phase;
+      this.worldYBefore =
+        this.climbState.ladder >= 0 || g.tower.near(player.x, player.z)
+          ? g.groundAt(player.x, player.z) + player.y
+          : Number.NaN;
       this.lap(PerfSection.CROWD_MESHES); // the crowd's meshes are most of what is remembered
       const atMs = stepTimeMs(now, n - 1, this.clock.alpha);
       for (const update of this.stepStarts) update(atMs); // booked with the step's first lap
@@ -509,21 +555,32 @@ export class GameLoop {
       }
     }
     stepRock(g.rock, dt);
+    const swam = !!player.swimming;
+    player.swimming = false; // in a car, on a ladder or inside; on foot, worked out below
     if (game.inCar && game.pcar) {
       player.crouched = false; // in a seat, not ducked: crouch held as you got in counts again once you are out
       this.crouchK = 0; // and drawn up, so you get out standing
-      g.drive(game.pcar, my, mx, g.spaceBrakes(game.pcar, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
-      ride(player, game.pcar);
+      this.swimK = 0; // and out of the water
+      const c = game.pcar; // a hard crash in drive() can throw you off the bike (thrown-rider.ts): game.pcar is null after it
+      g.drive(c, my, mx, g.spaceBrakes(c, !!keys.brake, mx), dt, true); // on the motocross Space slides or hops (cars.ts)
+      ride(player, c);
       player.emote = null;
       standUp(g.knockdown);
       this.hold.car = this.stood = this.left = null;
       this.wetNow = false;
-    } else {
+      this.climbState.ladder = -1;
+      this.steady = false;
+    } else if (!this.climbs(dt, mx, my, jump)) {
       carry(player, this.hold); // the car you're on moved since last step, and turned (#451)
+      const x0 = player.x,
+        z0 = player.z,
+        y0 = player.y, // where you stood, for the jetties below
+        aloft = y0 > 0 || player.floor > 0; // up off the ground: near the diving tower, kept at its height in the world as the ground under you changes
       if (game.titleCardT > 0 || places.inside) standUp(g.knockdown); // Gripen!, Däckad! or a safehouse: on your feet
+      if (places.inside) g.thrown.cancel(); // thrown, you fly on under Däckad!: the respawn after it stands you up
       const moves = g.footMoves,
         input = this.footInput,
-        down = isDown(g.knockdown),
+        down = isDown(g.knockdown) || g.thrown.down,
         live = !places.inside && game.titleCardT <= 0 && !g.posing && !down,
         wet = player.floor === 0 && g.inWater(player.x, player.z); // on a car's roof in the lake, you're dry
       input.jump = jump && live;
@@ -532,9 +589,15 @@ export class GameLoop {
       input.push = Math.min(1, Math.hypot(mx, my));
       input.standing = player.y === player.floor && player.vy <= 0; // on your floor as the step starts: a roof's pitch carries you up and down
       input.wading = input.standing && wet;
+      // afloat where it's deep, on the bed as the step starts: in the air you aren't, and land on the bed first (#92)
+      player.swimming =
+        input.standing &&
+        wet &&
+        swimmingNow(swam, g.waterLevelAt(player.x, player.z) - g.groundAt(player.x, player.z), g.bodySizeK);
       const still = game.titleCardT > 0 || !!places.inside || g.posing || down;
       player.crouched = g.crouching() && input.standing && !wet && !down && !places.inside && !player.emote;
       if (down) stepKnockdown(g.knockdown, player, dt); // the fall's slide: the wall check below keeps it out of walls
+      g.thrown.step(player); // one ragdoll step a game step: both are 1/60 s
       input.way = still ? null : wayOf(mx, my, view.camYaw);
       walk(
         player,
@@ -548,10 +611,19 @@ export class GameLoop {
           wet,
           still,
           crouched: player.crouched,
+          swimming: player.swimming,
         },
         g.bounds,
       );
       g.collideOnFoot(player, WALL_R_M);
+      // the diving tower's frame and railings, before what you stand on is found, so you never stand a step off its boards
+      const nearTower = g.tower.near(player.x, player.z);
+      if (nearTower) {
+        g.tower.keepOff(player, x0, z0, g.groundAt(x0, z0) + y0);
+        if (aloft) player.y += g.groundAt(x0, z0) - g.groundAt(player.x, player.z);
+      }
+      const xa = player.x,
+        za = player.z;
       let on: Car | null = null; // the car you stand on, or pull yourself up onto: it neither pushes you off nor runs you over
       let isOnRoof = false; // whether your floor this step is a roof
       // a character's moves before the floor (a boost, a slam), so the floor takes them in; in the air over water a boost
@@ -595,6 +667,14 @@ export class GameLoop {
             }
           }
         }
+      g.offDeck?.(player, x0, z0, y0); // wading beside a jetty, its side stops you; walked or pushed
+      if (nearTower && aloft && (player.x !== xa || player.z !== za)) {
+        // moved after the floor was found: it and you stay where they are in the world, over the new ground
+        const shift = g.groundAt(xa, za) - g.groundAt(player.x, player.z);
+        player.y += shift;
+        if (player.floor > 0) player.floor = Math.max(0, player.floor + shift);
+      }
+      this.steady = nearTower && aloft && !Number.isNaN(this.worldYBefore);
       const wetNow = player.floor === 0 && g.inWater(player.x, player.z); // after this step's move: take-off and wading depth follow where the player stands now
       this.wetNow = wetNow;
       hop(player, dt, input.jump && !wetNow, how); // on foot, Space and the touch Brake button jump, unless a move took the press
@@ -612,6 +692,24 @@ export class GameLoop {
       const air = player.y > player.floor;
       stepEmote(player, dt, player.speed > 0 || air || wetNow || down || game.titleCardT > 0 || !!places.inside);
     }
+    // stamina (#92): it runs down while you swim and fills up out of deep water; at its end you drown. It holds while
+    // something else has the game, and once a title card is up: whatever put it up this step is the one outcome
+    const held = !game.started || game.titleCardT > 0 || health.god || g.posing || !!g.remote?.steering,
+      tiring = stepStamina(
+        g.stamina,
+        dt,
+        held
+          ? StaminaUse.HELD
+          : player.swimming
+            ? player.speed > 0
+              ? StaminaUse.STROKING
+              : StaminaUse.TREADING
+            : this.wetNow
+              ? StaminaUse.WADING
+              : StaminaUse.DRY,
+      );
+    if (tiring === StaminaEvent.OUT) g.drowned();
+    else if (tiring !== StaminaEvent.NONE) g.toast(tiring === StaminaEvent.TIRED ? TIRED_LINE : SPENT_LINE);
     this.lap(PerfSection.PLAYER);
     const T = game.inCar && game.pcar ? game.pcar : player;
     for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
@@ -635,6 +733,49 @@ export class GameLoop {
     this.lap(PerfSection.OTHER);
   }
 
+  /**
+   * A step on a ladder (#2603), in place of walking: you take one by pushing into it at a landing, standing and able to
+   * move, and are let go of it, where you are, by a knockdown, Gripen!, a safehouse, the character builder or anything
+   * that moves you off it (a respawn, `go`). True while you're on it, and on the step you get off.
+   */
+  private climbs(dt: number, mx: number, my: number, jump: boolean) {
+    const g = this.g,
+      { game, player } = g,
+      c = this.climbState,
+      at = this.climbAt,
+      live = !g.places.inside && game.titleCardT <= 0 && !g.posing && !isDown(g.knockdown) && !g.thrown.down;
+    if (c.ladder >= 0 && (!live || player.x !== at.x || player.z !== at.z)) c.ladder = -1;
+    const way = wayOf(mx, my, g.view.camYaw),
+      push = Math.min(1, Math.hypot(mx, my)),
+      { ladders } = g.tower;
+    if (c.ladder < 0) {
+      const standing = player.y === player.floor && player.vy <= 0;
+      if (!live || !standing || way === null) return false;
+      if (!grab(c, ladders, player.x, player.z, g.groundAt(player.x, player.z) + player.y, way, push)) return false;
+    }
+    const ladder = ladders[c.ladder],
+      end = climb(c, ladder, way, push, jump, dt, at);
+    player.x = at.x;
+    player.z = at.z;
+    player.h = Math.atan2(ladder.fx, -ladder.fz); // facing it; stepped off, facing on the way you climbed
+    player.y = at.feetY - g.groundAt(at.x, at.z);
+    if (end === ClimbEnd.LANDING) player.y = Math.max(0, player.y); // stepped off, standing
+    player.floor = end === ClimbEnd.LET_GO ? 0 : player.y; // let go, you fall from there
+    player.vy = player.speed = 0;
+    player.crouched = false;
+    player.emote = null;
+    this.hold.car = this.stood = this.left = null;
+    this.wetNow = false;
+    this.steady = !Number.isNaN(this.worldYBefore);
+    game.onRoof = player.y >= OUT_OF_REACH_M; // high on it, out of reach as on a roof; let go there, until you land
+    return true;
+  }
+
+  /** The ladder you're on and how far up it (#2603), or null. */
+  get climbing(): Readonly<ClimbState> | null {
+    return this.climbState.ladder >= 0 ? this.climbState : null;
+  }
+
   /** Draws a frame: the cars and you between the last two steps, the effects, the camera and the HUD. dt is 0 while paused. */
   private drawFrame(now: number, dt: number, steppedS: number) {
     const g = this.g,
@@ -652,11 +793,32 @@ export class GameLoop {
     this.lap(PerfSection.CAR_MESHES);
     if (game.inCar && game.pcar) {
       this.smoothing.between(game.pcar, alpha, at);
+      focus.steady = false;
       focus.floor = focus.y = game.pcar.air; // off a lip the camera rises with the car (#117 part 3), easing after it
       this.groundY = g.groundAt(at.x, at.z); // the car as drawn: player.x and z stay where you got in
-    } else {
+    } else if (g.thrown.down) {
+      // thrown off the bike: the ragdoll poses you, and player.x and z, which follow its hips, lead the camera
       this.smoothing.between(player, alpha, at);
-      const y = this.playerYBefore + (player.y - this.playerYBefore) * alpha,
+      poseThrown(player.mesh, g.thrown.shown(alpha)!);
+      this.wasThrown = true;
+      this.drawnYaw = player.mesh.rotation.y; // posed by poseThrown: faceAsTurned would move the mesh off the ragdoll's hips
+      this.groundY = g.groundAt(at.x, at.z);
+      const feet = this.feet;
+      feet.x = at.x;
+      feet.y = this.groundY;
+      feet.z = at.z;
+      feet.yaw = -at.h;
+      focus.floor = focus.y = 0;
+    } else {
+      if (this.wasThrown) releaseThrown(player.mesh);
+      this.wasThrown = false;
+      this.smoothing.between(player, alpha, at);
+      // up on the diving tower or a ladder, between two heights in the world, as the ground under you can drop a step's width away
+      const drawnGround = this.steady ? g.groundAt(at.x, at.z) : 0,
+        shift = this.steady ? g.groundAt(player.x, player.z) - drawnGround : 0, // y over the ground drawn under you, not under where the step left you
+        y = this.steady
+          ? this.worldYBefore + (drawnGround + shift + player.y - this.worldYBefore) * alpha - drawnGround
+          : this.playerYBefore + (player.y - this.playerYBefore) * alpha,
         // the phase only grows while you walk and shrinks towards 0 while you stand, never wrapping, so a plain blend is safe
         phase = this.playerPhaseBefore + (player.phase - this.playerPhaseBefore) * alpha,
         // how far the last step is behind this frame (s): the timed poses below are drawn that much before where it left
@@ -666,9 +828,17 @@ export class GameLoop {
         air = player.y > player.floor,
         fallen = downShare(g.knockdown, Math.max(0, g.knockdown.t - behindS)),
         swing = g.swing,
+        climbing = this.climbState.ladder >= 0,
+        level = g.waterLevelAt(at.x, at.z),
+        ease = Math.min(1, dt * SWIM_EASE_PER_S);
+      // into swimming and out of it, eased (#92); at once on a ladder, or where there's no water to swim in, as after a respawn
+      this.swimK = level === -Infinity || climbing ? 0 : this.swimK + ((player.swimming ? 1 : 0) - this.swimK) * ease;
+      if (this.swimK < 1e-3) this.swimK = 0;
+      this.strokeK += ((player.speed > 0 ? 1 : 0) - this.strokeK) * ease;
+      const swimK = this.swimK,
         // a held model (the shovel) in your arm: you stay up, as a crouch would drive it into the ground
         carry =
-          !fallen && !swing && !e && g.wandArmRad === null && !g.remote?.steering && g.carried
+          !fallen && !swing && !e && !swimK && !climbing && g.wandArmRad === null && !g.remote?.steering && g.carried
             ? g.pose.carry(g.carried, phase, air)
             : null,
         posed = fallen
@@ -681,11 +851,15 @@ export class GameLoop {
               )
             : e
               ? g.pose.emote(e.id, Math.max(0, e.t - behindS))
-              : g.wandArmRad !== null
-                ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
-                : g.remote?.steering
-                  ? g.pose.remote(now / 1000)
-                  : carry || g.pose.walk(phase, air);
+              : swimK
+                ? g.pose.swim(phase, this.drawnS, this.strokeK, swimK)
+                : g.wandArmRad !== null
+                  ? g.pose.wand(now / 1000, g.wandArmRad, player.phase, air)
+                  : g.remote?.steering
+                    ? g.pose.remote(now / 1000)
+                    : climbing
+                      ? g.pose.climb(this.climbState.phase)
+                      : carry || g.pose.walk(phase, air);
       this.crouchK += ((player.crouched ? 1 : 0) - this.crouchK) * Math.min(1, dt * CROUCH_EASE_PER_S);
       if (this.crouchK < 1e-3 || fallen || e || carry) this.crouchK = 0; // knocked flat, in an emote or carrying: up at once
       const pose = g.pose.crouch(posed, this.crouchK),
@@ -703,7 +877,11 @@ export class GameLoop {
       m.blob.position.y = down * c + along * s;
       m.blob.position.z = -down * s + along * c;
       m.blob.rotation.x = -lean;
-      const standY = g.groundAt(at.x, at.z) - (this.wetNow ? 0.95 : 0) + y; // where your feet are drawn, before the pose
+      // where your feet are drawn, before the pose: wading, on the bed, or nearer the surface for a smaller body (#1226);
+      // swimming, eased towards treading water at the surface, or floating on your back there as you're knocked flat
+      const wadeY = wadingFeetY(g.groundAt(at.x, at.z) + y, this.wetNow ? level : -Infinity, size),
+        swimY = level - (TREAD_FEET_M - (TREAD_FEET_M - FLOAT_FEET_M) * fallen) * size,
+        standY = swimK ? wadeY + (swimY - wadeY) * swimK : wadeY;
       // a sit takes the eye down with you, and a crouch; a bob or a dance doesn't
       this.groundY = standY - y + (e ? Math.min(0, poseLift) : 0) - CROUCH_DROP_M * this.crouchK * size;
       const ahead = pose.ahead * size;
@@ -716,20 +894,23 @@ export class GameLoop {
       feet.y = standY;
       feet.z = at.z;
       feet.yaw = -at.h;
-      focus.floor = player.floor;
+      focus.floor = player.floor + shift;
       focus.y = y;
+      focus.steady = this.steady;
     }
     // a toy you steer by remote (lab rc): the camera follows it, while you stand drawn where you are
     const toyCar = game.inCar ? null : (g.remote?.steeredCar ?? null);
     if (toyCar) {
       this.smoothing.between(toyCar, alpha, at);
       focus.floor = focus.y = toyCar.air;
+      focus.steady = false;
     } else if (!game.inCar && g.remote?.drawnAt(alpha, this.toyAt)) {
       const toy = this.toyAt;
       at.x = toy.x;
       at.z = toy.z;
       at.h = toy.h;
       focus.floor = focus.y = toy.y;
+      focus.steady = false;
     }
     focus.x = at.x;
     focus.h = at.h; // the trailer rig's cameras (capture-hook.ts) aim by it
@@ -778,6 +959,10 @@ export class GameLoop {
     g.updateDaylight(dt);
     g.cameraRig.update(focus, now, dt);
     this.lap(PerfSection.CAMERA);
+    for (const { update, section } of this.overlayUpdates) {
+      update();
+      this.lap(section);
+    }
 
     // HUD
     g.drawHearts(dt);

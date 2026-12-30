@@ -54,7 +54,7 @@ export interface LillebrorLabDeps {
   afterimage: Afterimage;
   /** the police chase what stands at `at` for `seconds`, instead of him (Wanted.fool) */
   fool(at: { x: number; z: number }, seconds: number): void;
-  /** whether the sneakers' tier gives `move` (?lab=powers); without it, the top tier: every move (sim/items.ts) */
+  /** whether the sneakers' tier gives `move` (?wear=); without it, the top tier: every move (sim/items.ts) */
   has?(move: Move): boolean;
   /** whether a second Jump in a burst hops: a rocket on the back takes off from it */
   readonly hopsInBurst?: boolean;
