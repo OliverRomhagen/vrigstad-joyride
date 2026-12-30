@@ -228,6 +228,8 @@ export class Input {
   private mouseMask = 0; // the mouse buttons the controls took, as PointerEvent.buttons
   private cursorHolds = 0; // the windows open that need the cursor (holdCursor)
   private relock = false; // the mouse was locked when the first of them opened, so it is locked again when the last closes
+  private escDown = false; // Esc is held: a lock taken now is dropped by the browser, and the drop would pause the game
+  private lockOnEscUp = false; // a lock was asked for while Esc was held, so it waits for Esc to be let go
   private readonly g: InputDeps;
 
   constructor(g: InputDeps) {
@@ -236,6 +238,7 @@ export class Input {
       { keys, joy } = this;
     win.addEventListener('keydown', ev => {
       const e = ev as KeyboardEvent;
+      if (e.code === 'Escape') this.escDown = true;
       if (!this.g.started) return;
       const k = KEYMAP[e.code],
         command = GAME_KEYS[e.code];
@@ -284,8 +287,12 @@ export class Input {
       this.claimedBy.get(code)?.drop(code);
       if (k) keys[k] = false;
       else this.byCode.get(code)?.drop(code);
+      if (code === 'Escape') this.escLetGo();
     });
-    win.addEventListener('blur', () => this.releaseKeys());
+    win.addEventListener('blur', () => {
+      this.releaseKeys();
+      this.escDown = this.lockOnEscUp = false; // Esc's keyup goes elsewhere now: a click on the game locks the mouse
+    });
     doc.addEventListener('pointerlockchange', () => {
       if (this.locked()) {
         // a lock asked for just before a window took the cursor (Start with ?menu=, #1471) arrives over that window: let
@@ -586,9 +593,22 @@ export class Input {
     this.lockMouse(); // can be refused right after Esc: a click on the game locks it then
   }
 
+  private escLetGo() {
+    this.escDown = false;
+    if (!this.lockOnEscUp) return;
+    this.lockOnEscUp = false;
+    if (this.g.started && !this.cursorHeld && !this.g.mapOpen) this.lockMouse();
+  }
+
   lockMouse() {
     const { canvas } = this.g;
     if (this.locked() || !canvas.requestPointerLock) return;
+    // Esc closed a menu that locks the mouse again: the browser frees a lock taken while Esc is down, and that freed
+    // lock would open the pause menu straight away. Lock once Esc is let go
+    if (this.escDown) {
+      this.lockOnEscUp = true;
+      return;
+    }
     try {
       const p = canvas.requestPointerLock();
       if (p?.catch) p.catch(() => {});
