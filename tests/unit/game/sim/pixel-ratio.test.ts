@@ -87,6 +87,38 @@ describe('AdaptivePixelRatio', () => {
     expect(stepsUp).toBeLessThan(10); // 5 s, 10 s, 20 s, 40 s, then every 80 s: not every 7 s
   });
 
+  it('waits only the usual time again once a step up has held', () => {
+    const rule = new AdaptivePixelRatio(2);
+    onGpu(rule, 300, 9); // steps up to 1.5x that don't hold: the wait has grown to 80 s
+    onGpu(rule, 200, 2); // a light spot: back to 2x, and it holds
+    expect(rule.ratio).toBe(2);
+    run(rule, 2.1, 40); // a heavy moment steps down
+    expect(rule.ratio).toBe(1.75);
+    run(rule, 5.5, 60); // and the recovery takes 5 s again, not 80
+    expect(rule.ratio).toBe(2);
+  });
+
+  it("doesn't step down for a few hitches, such as shaders compiling", () => {
+    const rule = new AdaptivePixelRatio(2);
+    for (let s = 0; s < 3; s++) {
+      run(rule, 0.6, 60);
+      rule.push(400, 3);
+    }
+    expect(rule.ratio).toBe(2);
+  });
+
+  it('waits at most four minutes before trying fewer pixels again', () => {
+    const rule = new AdaptivePixelRatio(2);
+    run(rule, 1000, 30, 8); // a screen held at 30 Hz for a long while: the wait would have doubled past 4 min
+    expect(rule.ratio).toBe(2);
+    let tried = false;
+    for (let s = 0; s < 250 && !tried; s++) {
+      run(rule, 1, 30, 8);
+      tried = rule.ratio < 2;
+    }
+    expect(tried).toBe(true);
+  });
+
   it('puts the ratio back when fewer pixels did not help, and leaves it for longer each time', () => {
     const rule = new AdaptivePixelRatio(2);
     run(rule, 11, 30, 8); // a screen held at 30 Hz (a phone saving power)

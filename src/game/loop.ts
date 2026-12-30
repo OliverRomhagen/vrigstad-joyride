@@ -148,6 +148,7 @@ export interface GameLoopDeps {
   perf: Pick<Perf, 'startFrame' | 'lap' | 'endFrame'>; // where each frame's time goes (#359): the loop laps it after each section
   timeFrame(workStart: number, frameMs: number): void; // after drawing: the frame's work began at workStart (ms, performance.now), frameMs after the one before
   showPaused(): void; // after drawing while paused, which draws only when something changed: the frame times say so rather than freeze
+  sizeCanvas(): void; // before each draw: sets the pixel ratio the frame is drawn at, so a change never shows a cleared canvas (sim/pixel-ratio.ts)
   drawWithoutOwn(draw: () => void, spot: Readonly<StandSpot>): void; // runs the draw with your own body left out while the character builder stands someone in your place, at spot (#1875)
 }
 
@@ -812,6 +813,7 @@ export class GameLoop {
   }
 
   private draw() {
+    this.g.sizeCanvas();
     this.g.drawWithoutOwn(this.drawScene, this.feet);
   }
 
