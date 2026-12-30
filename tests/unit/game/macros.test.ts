@@ -14,6 +14,9 @@ import { Pets, type PetsDeps } from '#game/pets';
 import { Places } from '#game/places';
 import { type PoliceCar, Wanted } from '#game/police';
 import { CIVILIAN_CAR_TYPES } from '#game/render/vehicle-registry';
+import { Items, newInventory, registerInventoryCommands } from '#game/sim/inventory';
+import { weaponItem } from '#game/sim/loadout';
+import { WEAPONS } from '#game/sim/shots';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -343,6 +346,7 @@ describe('built-in macros', () => {
       spawnTraffic: () => {},
       wanted: { stars: 0, clear: () => {} },
       standAt: () => {},
+      setWalkBounds: () => {},
       weapons: {
         lendKit: () => {},
         returnKit: () => {},
@@ -359,6 +363,19 @@ describe('built-in macros', () => {
     // and bench for the gun bench's, which needs the weapons and the screen (gun-bench-stand.ts); the bench's rules are
     // pinned in gun-bench.test.ts
     commands.register('bench', command({ help: 'open the gun bench', args: [], run: () => 'In the vise.' }));
+    // the item store's own commands, with every weapon an item, as the weapons register them (pickadoll.ts); and
+    // `weapon`, which needs the weapons whole, as a stand-in that knows their ids
+    const items = new Items();
+    for (const w of WEAPONS) items.register(weaponItem(w));
+    registerInventoryCommands(commands, items, { inCar: false, inventory: newInventory() }, () => {});
+    commands.register(
+      'weapon',
+      command({
+        help: 'take out a weapon',
+        args: [choice('weapon', () => WEAPONS.map(w => w.id))],
+        run: ({ weapon }) => `Weapon: ${weapon}.`,
+      }),
+    );
     registerWalletCommands(commands, { kr: 0 });
     registerDayCommands(commands, makeClock(), makePace(), () => {});
     registerHealthCommands(commands, health, () => {});
