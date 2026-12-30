@@ -36,9 +36,14 @@ const start = () => {
 };
 
 describe("Lillebror's laps round Torget", () => {
-  it('closes the loop over the time trial’s gates', () => {
-    expect(LAP_LOOP).toHaveLength(TORGET_TRIAL.rings.length + 2);
-    expect(LAP_LOOP[TORGET_TRIAL.rings.length]).toEqual([gate(0).x, gate(0).z]);
+  it('closes the loop over the time trial’s gates, with two points more round Torggrillen', () => {
+    const points = TORGET_TRIAL.rings.length + 2;
+    expect(LAP_LOOP).toHaveLength(points + 2);
+    expect(LAP_LOOP[points]).toEqual([gate(0).x, gate(0).z]);
+    // every gate on it, in order
+    const at = TORGET_TRIAL.rings.map(r => LAP_LOOP.findIndex(([x, z]) => x === r.x && z === r.z));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at).not.toContain(-1);
   });
 
   it('drives past every gate in order, and round again', () => {

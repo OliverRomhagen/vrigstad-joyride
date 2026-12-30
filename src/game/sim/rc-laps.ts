@@ -1,9 +1,10 @@
 // Lillebror's laps (#703): while nobody has borrowed his toys, he drives the RC car round Torget by remote, so something
 // small and red buzzes about the square and draws you over to him. The loop is the car's time trial's gates
-// (TORGET_TRIAL), which the level designer laid out round Torggrillen for this car. Steered at a point ahead on the
-// loop, slowed into its turns; it waits while someone is in its way, backs out when it is stuck or a car has held it
-// up a while, and asks to be sent home when it is pushed far off the loop or can't get past. Plain maths on plain data, no three.js or DOM, metres and seconds; nothing
-// allocated per step.
+// (TORGET_TRIAL), which the level designer laid out round Torggrillen for this car, and two points more round the
+// house (LAP_POINTS). Steered at a point ahead on the loop, slowed into its turns; it waits while someone is in its
+// way, backs out when it is stuck or a car has held it up a while, and asks to be sent home when it is pushed far off
+// the loop or can't get past. Plain maths on plain data, no three.js or DOM, metres and seconds; nothing allocated per
+// step.
 import { clamp, wrap } from '#world/math';
 import type { Point } from '#world/roads';
 import { bodyRadius, bodyReach, type CarBody, nearestBetweenSpines } from './car-body';
@@ -51,21 +52,28 @@ export const LapBlock = { CLEAR: 'clear', SOMEONE: 'someone', CAR: 'car' } as co
 export type LapBlock = (typeof LapBlock)[keyof typeof LapBlock];
 
 /**
- * The loop, closed: the gates in order, then the first two again, so the point ahead is found past the last gate. Its
- * progress folds back by the gate count once it is past them.
+ * The loop's points: the time trial's gates in order, with two more round Torggrillen, where a player drives round
+ * what a straight line between the gates goes through and the lap car follows the straight lines. One is before the
+ * last gate, by the house's north wall, so it keeps off the café tables there instead of cutting across one; the other
+ * is after it, off the house's north-west corner, so the way back to the first gate goes round the house, not through it.
  */
-export const LAP_LOOP: readonly Point[] = [...TORGET_TRIAL.rings, ...TORGET_TRIAL.rings.slice(0, 2)].map(
-  (r): Point => [r.x, r.z],
-);
-const GATES = TORGET_TRIAL.rings.length;
-/** m along the loop to where each segment starts, by its end vertex (1 to GATES), and once round it (m) */
+const GATE_POINTS = TORGET_TRIAL.rings.map((r): Point => [r.x, r.z]);
+const LAP_POINTS: readonly Point[] = [...GATE_POINTS.slice(0, -1), [-15.8, 47.5], GATE_POINTS.at(-1)!, [-25, 46.2]];
+/**
+ * The loop, closed: its points in order, then the first two again, so the point ahead is found past the last one. Its
+ * progress folds back by the point count once it is past them.
+ */
+export const LAP_LOOP: readonly Point[] = [...LAP_POINTS, ...LAP_POINTS.slice(0, 2)];
+/** how many points the loop has once round: the gates and the two round Torggrillen, not only the gates */
+const POINTS = LAP_POINTS.length;
+/** m along the loop to where each segment starts, by its end vertex (1 to POINTS), and once round it (m) */
 const SEG_START_M: number[] = [0, 0];
-for (let i = 1; i <= GATES; i++) {
+for (let i = 1; i <= POINTS; i++) {
   const [ax, az] = LAP_LOOP[i - 1]!,
     [bx, bz] = LAP_LOOP[i]!;
   SEG_START_M[i + 1] = SEG_START_M[i]! + Math.hypot(bx - ax, bz - az);
 }
-const LOOP_M = SEG_START_M[GATES + 1]!;
+const LOOP_M = SEG_START_M[POINTS + 1]!;
 
 // m along the loop of the point on segment seg nearest (x, z)
 function lapAlongM(seg: number, x: number, z: number): number {
@@ -173,7 +181,7 @@ function segDist2(i: number, x: number, z: number): number {
 export function nearestLapSeg(x: number, z: number): { seg: number; offM: number } {
   let seg = 1,
     best = Infinity;
-  for (let i = 1; i <= GATES; i++) {
+  for (let i = 1; i <= POINTS; i++) {
     const d2 = segDist2(i, x, z);
     if (d2 < best) {
       best = d2;
@@ -199,7 +207,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     if (near.offM > HOME_M) return false;
     s.seg = near.seg;
   }
-  if (s.seg > GATES) s.seg -= GATES; // past the last gate: round again from the first segment's end
+  if (s.seg > POINTS) s.seg -= POINTS; // past the last point: round again from the first segment's end
   if (s.backS > 0) {
     s.backS -= dt;
     checkFrom(s, car); // backing out isn't driving on: its progress counts from where it stops

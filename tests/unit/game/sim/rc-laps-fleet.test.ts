@@ -4,13 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { type Car, CarMode, Fleet, newCar } from '#game/cars';
 import { bodyRadius, nearestBetweenSpines } from '#game/sim/car-body';
 import { RC_STAND_SPOT } from '#game/sim/gateways';
-import { carInLapWay, LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from '#game/sim/rc-laps';
+import { carInLapWay, LAP_LOOP, LapBlock, type LapIntent, lapBacking, lapStep, newLapState } from '#game/sim/rc-laps';
 import { TORGET_TRIAL } from '#game/sim/ring-course';
 import { type CarType, specFor } from '#game/sim/vehicle-spec';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, type WorldData } from '#world/data';
+import { Heightfield } from '#world/heightfield';
+import { landmarkSolids, withLandmarks } from '#world/landmarks';
+import { crossesOutline, pointInPolygon, segmentDistance } from '#world/polygon';
 import { RoadNetwork } from '#world/roads';
 import { Water } from '#world/water';
+import raw from '../../../../data/vrigstad.json';
 import { centred, makeWorld, square } from '../../world/fixture';
 
 const DT = 1 / 60;
@@ -34,15 +38,24 @@ const g2 = TORGET_TRIAL.rings[2]!,
 const _onToy = { x: 0, z: 0 },
   _onOther = { x: 0, z: 0 };
 
-/** Laps from Lillebror's stand for up to `secs` with `parked` in the world: whether it went home, backed out, and how far it got. */
-function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
-  const data = makeWorld({ bounds: centred(SIZE_M), ...world }),
-    roads = new RoadNetwork(data, { heightAt: () => 0 });
+/** The village as the game builds it, with what stands on Torget that stops a car: its houses, and Torggrillen's tables and bins. */
+const VILLAGE = withLandmarks(raw as unknown as WorldData),
+  SOLIDS = landmarkSolids().map(s => s.p);
+
+/**
+ * Laps from Lillebror's stand for up to `secs` with `parked` in the world: whether it went home, backed out, and how far
+ * it got. In a small world of `world`'s, or with `village`, in the real one.
+ */
+function lap(world: Partial<WorldData>, parked: CarType | null, secs: number, village = false) {
+  const data = village ? VILLAGE : makeWorld({ bounds: centred(SIZE_M), ...world }),
+    roads = village ? new RoadNetwork(data, new Heightfield(data)) : new RoadNetwork(data, { heightAt: () => 0 }),
+    buildings = new BuildingIndex(data);
+  if (village) for (const p of SOLIDS) buildings.addSolid(p);
   const f: Fleet = new Fleet({
     roads,
-    buildings: new BuildingIndex(data),
+    buildings,
     water: new Water(data, roads),
-    bounds: centred(SIZE_M),
+    bounds: village ? data.bounds : centred(SIZE_M),
     rnd: () => 0.5,
     pick: a => a[0]!,
     addCar: (type, x, z, h, mode) => f.add(car(type, x, z, h, mode)),
@@ -51,7 +64,7 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
     rammed: () => {},
     canPark: () => true,
     boundariesTouching: () => 0,
-    player: { x: 0, z: -SIZE_M / 2 },
+    player: { x: 0, z: village ? -1000 : -SIZE_M / 2 },
     inCar: false,
   });
   const toy = f.add(car('rc', RC_STAND_SPOT.x, RC_STAND_SPOT.z, RC_STAND_SPOT.h, CarMode.PLAYER)),
@@ -60,6 +73,7 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
     o: LapIntent = { throttle: 0, steer: 0, brake: false };
   let home = false,
     backed = false,
+    laps = 0, // times round, by passing from the loop's last segment to its first
     blockedT = -1, // s when a car was first in its way, and when it first backed out
     backT = -1,
     waitGapM = Infinity, // m between its body and the car's, the least while it waited for it
@@ -81,9 +95,10 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number) {
       backT = t;
     }
     if (s.seg !== seg) segs++;
+    if (s.seg === 1 && seg !== 1) laps++;
     if (!home) f.drive(toy, o.throttle, o.steer, o.brake, DT, false);
   }
-  return { home, backed, segs, t, blockedT, backT, waitGapM };
+  return { home, backed, segs, laps, t, blockedT, backT, waitGapM };
 }
 
 describe("Lillebror's laps on the real driving", () => {
@@ -117,5 +132,43 @@ describe("Lillebror's laps on the real driving", () => {
     const r = lap({ b: [wall(1), wall(-1)] }, 'volvo', 180);
     expect(r.backed).toBe(true);
     expect(r.home).toBe(true);
+  });
+});
+
+/** m from the straight leg a–b to the outline p, 0 where they cross or the leg ends inside it */
+function legClearM(a: readonly number[], b: readonly number[], p: readonly number[]): number {
+  const [ax, az] = a as [number, number],
+    [bx, bz] = b as [number, number];
+  if (crossesOutline(p, { x: ax, z: az }, { x: bx, z: bz }) || pointInPolygon(p, ax, az) || pointInPolygon(p, bx, bz))
+    return 0;
+  let m = Infinity;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    m = Math.min(m, segmentDistance(p[i]!, p[i + 1]!, ax, az, bx, bz));
+    m = Math.min(m, segmentDistance(ax, az, p[j]!, p[j + 1]!, p[i]!, p[i + 1]!));
+    m = Math.min(m, segmentDistance(bx, bz, p[j]!, p[j + 1]!, p[i]!, p[i + 1]!));
+  }
+  return m;
+}
+
+describe("Lillebror's laps in the real village", () => {
+  it('keeps every leg of its loop clear of the houses and of what stands on Torget', () => {
+    // the car steers along the straight legs, a little inside each turn: half its width (0.15 m) and some room
+    const clearM = 0.5,
+      outlines = [...VILLAGE.b.map(b => b.p), ...SOLIDS],
+      tight: string[] = [];
+    for (let i = 1; i < LAP_LOOP.length - 1; i++)
+      for (const p of outlines) {
+        const d = legClearM(LAP_LOOP[i - 1]!, LAP_LOOP[i]!, p);
+        if (d < clearM)
+          tight.push(`leg ${i} ${LAP_LOOP[i - 1]} to ${LAP_LOOP[i]}: ${d.toFixed(2)} m from ${p.slice(0, 4)}…`);
+      }
+    expect(tight).toEqual([]);
+  });
+
+  it('laps Torget from its stand without backing out or being sent home', () => {
+    const r = lap({}, null, 120, true);
+    expect(r.backed).toBe(false);
+    expect(r.home).toBe(false);
+    expect(r.laps).toBeGreaterThanOrEqual(3); // about 28 s a lap
   });
 });
