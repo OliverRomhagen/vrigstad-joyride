@@ -134,7 +134,7 @@ const SNIPER_REFUSAL = {
   NOT_STARTED: 'not-started',
   IN_ROOM: 'in-room',
   WANTED: 'wanted',
-  BUSY: 'busy',
+  ARENA_ON: 'arena-on',
   NOT_ON: 'not-on',
 } as const;
 const SNIPER_OFF = 'off',
@@ -273,7 +273,7 @@ export class Sniper {
         if (!g.game.started) return refuse(SNIPER_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.inRoom) return refuse(SNIPER_REFUSAL.IN_ROOM, 'The exercise is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(SNIPER_REFUSAL.WANTED, 'Lose the police first.');
-        if (g.arenaOn) return refuse(SNIPER_REFUSAL.BUSY, 'Leave the arena first.');
+        if (g.arenaOn) return refuse(SNIPER_REFUSAL.ARENA_ON, 'Leave the arena first.');
         this.start(word === SNIPER_AGAIN || this.isOn);
         return `${this.mission.label}: paint Målgubben, all in red.`;
       },

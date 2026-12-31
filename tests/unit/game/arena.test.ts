@@ -214,7 +214,7 @@ describe('arena', () => {
     expect(setup({ stars: 2 }).commands.execute('arena')).toMatchObject({ ok: false });
     expect(setup({ inRoom: true }).commands.execute('arena')).toMatchObject({ ok: false });
     // nor over the sniper exercise, whose village cars only it puts back
-    expect(setup({ sniperOn: true }).commands.execute('arena')).toMatchObject({ ok: false, code: 'busy' });
+    expect(setup({ sniperOn: true }).commands.execute('arena')).toMatchObject({ ok: false, code: 'exercise-on' });
   });
 
   it('keeps the police off while it is on', () => {

@@ -445,7 +445,7 @@ const ARENA_REFUSAL = {
   ROUND_RUNNING: 'round-running',
   BAD_SETUP: 'bad-setup',
   SCREEN_BUSY: 'screen-busy',
-  BUSY: 'busy',
+  EXERCISE_ON: 'exercise-on',
 } as const;
 
 /** what the gun club says as it lends you the pickadoll for Halmgubben, and when he goes down */
@@ -1118,7 +1118,7 @@ export class Arena {
         if (g.inRoom) return refuse(ARENA_REFUSAL.IN_ROOM, 'The arena is for one player, not in a room.');
         if (g.wanted.stars > 0 && !this.isOn) return refuse(ARENA_REFUSAL.WANTED, 'Lose the police first.');
         // the exercise took the village's cars, which only it puts back
-        if (g.sniperOn) return refuse(ARENA_REFUSAL.BUSY, 'Leave the exercise first: prickskytt off.');
+        if (g.sniperOn) return refuse(ARENA_REFUSAL.EXERCISE_ON, 'Leave the exercise first: prickskytt off.');
         if (word === ARENA_TRACK) return words.length > 1 ? this.playTrack(words.slice(1)) : this.openTrackSetup();
         if (word === ARENA_SETUP && this.inTrainingRoom) return this.openTrackSetup();
         if (word === ARENA_SETUP) {
