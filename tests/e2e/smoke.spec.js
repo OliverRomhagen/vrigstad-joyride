@@ -714,12 +714,13 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored', async ({
+  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, its old lab flag is ignored, and ?dpr= holds the pixel ratio', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?lab=webgpu');
+    // ?dpr= (dev mode) holds the ratio the rule in sim/pixel-ratio.ts would otherwise change
+    await page.goto('/play/?lab=webgpu&dev&dpr=1.5');
     // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
     // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
@@ -729,6 +730,8 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await frames(page, 10);
+    expect((await state(page)).pixelRatio).toBe(1.5);
+    expect(await page.evaluate(() => document.getElementById('gl').width)).toBe(960); // 640 CSS px at 1.5
     expect(errors).toEqual([]);
   });
 
@@ -1239,6 +1242,34 @@ test.describe('game (index.html)', () => {
     await setup.locator('button.start').click(); // `.start` alone is the map's start mark too
     await expect.poll(async () => (await state(page)).arena.challenge).not.toBeNull();
     await expect.poll(setupHidden).toBe(true);
+    // the mixed track, in the training room past the village's edge: its Halmgubbar laid, and R with W held takes you
+    // back to Torget and ends it, not to the room's fence
+    for (const line of ['arena off', 'arena stage mixed']) {
+      await page.keyboard.press('Backquote');
+      await page.locator('#devcon input').fill(line);
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await expect.poll(async () => (await state(page)).devcon).toBe(false);
+    }
+    await expect
+      .poll(
+        async () => (s => ({ on: s.arena.on, isInRoom: s.x > 5000, hasBots: s.arena.bots > 0 }))(await state(page)),
+        {
+          timeout: 30_000,
+        },
+      )
+      .toEqual({ on: true, isInRoom: true, hasBots: true });
+    await keysNow(page, [['keydown', 'KeyW']]);
+    await frames(page, 3);
+    await keysNow(page, [
+      ['keydown', 'KeyR'],
+      ['keyup', 'KeyR'],
+    ]);
+    await frames(page, 5);
+    await keysNow(page, [['keyup', 'KeyW']]);
+    await expect
+      .poll(async () => (s => ({ on: s.arena.on, isHome: s.x < 2000 }))(await state(page)), { timeout: 30_000 })
+      .toEqual({ on: false, isHome: true });
     expect(errors).toEqual([]);
   });
 
@@ -1910,6 +1941,37 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
   });
 
+  test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=vattenskoter&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('jetski');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).speed, { timeout: 60000 }).toBeGreaterThan(4); // past a car's 2.5 m/s wading cap
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
+  test('?mode=roadblock: at three stars on Växjövägen, the police block the road ahead (#2764)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=roadblock&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).stars, { timeout: 60000 }).toBe(3);
+    // drive on down the road out: a block is set 150–300 m ahead along it once you're going (BLOCK_MIN_SPEED_MS)
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).roadblocks.length, { timeout: 90000 }).toBeGreaterThan(0);
+    await page.keyboard.up('KeyW');
+    const { roadblocks, carAt } = await state(page);
+    expect(Math.hypot(roadblocks[0].x - carAt.x, roadblocks[0].z - carAt.z)).toBeGreaterThan(120);
+    expect(errors).toEqual([]);
+  });
+
   test("?mode=tallasen puts you in a Volvo on the A-plan's centre spot at noon, with the ground built (#2530)", async ({
     page,
   }) => {
@@ -1919,7 +1981,8 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).inCar).toBe(true);
     const s = await state(page);
-    expect(s).toMatchObject({ car: 'volvo', gateway: { on: null } });
+    expect(s).toMatchObject({ car: 'volvo', gateway: { on: 'tallasen' } });
+    await expect(page.locator('#mode-on')).toHaveText('Tallåsen'); // as after E at its gateway (#2220)
     await expect(page.locator('#carname')).toHaveText('Volvo 240');
     // go tallasen: the centre spot of the A-plan (484.1, 217.1, src/world/tallasen.ts), facing its north goal
     expect(Math.hypot(s.carAt.x - 484.1, s.carAt.z - 217.1)).toBeLessThan(1);
@@ -1941,6 +2004,7 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?mode=cats'); // no ?dev: a mode is for every player (#1516)
     await pressStart(page);
     await expect.poll(async () => (await state(page)).ownCat).toBe(true);
+    await expect(page.locator('#mode-on')).toHaveText('Cats'); // a mode with no gateway has its plate too (#2220)
     // your cat comes to you and sits: E then opens its menu
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
@@ -2199,7 +2263,7 @@ test.describe('game (index.html)', () => {
     await page.keyboard.press('Tab'); // nothing shared to fill in: the first Tab lists nothing yet
     await expect(lines).toHaveCount(before);
     await page.keyboard.press('Tab'); // the second lists what could follow
-    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}hang-out {2}help {2}.*kr {2}.*mynt {2}.*stars/);
+    await expect(lines.last()).toHaveText(/^adopt {2}.*god {2}hang-out {2}health {2}help {2}.*kr {2}.*mynt {2}.*stars/);
     await page.keyboard.press('Tab'); // and a third doesn't list it again
     await expect(lines).toHaveCount(before + 1);
     await expect(line).toHaveValue('help ');
@@ -2265,6 +2329,51 @@ test.describe('game (index.html)', () => {
     expect(await state(page)).toMatchObject({ emote: 'twerk' });
     await page.keyboard.press('KeyE'); // E stops it at once, whatever else it does
     expect(await state(page)).toMatchObject({ emote: null, inCar: false }); // not by getting into a car (#729)
+    // the drops (#30): the pickups macro lays one of each kind in a row along the way you face, the ostkaka first, ahead,
+    // and walking takes it (the macro leaves you hurt, so it isn't refused at full health). W walks the camera's way,
+    // which can start apart from your body's: a few steps first turn you to it, and `go torget` changes neither
+    const from = await state(page);
+    await page.keyboard.down('KeyW');
+    await expect
+      .poll(async () => {
+        const s = await state(page);
+        return Math.hypot(s.x - from.x, s.z - from.z);
+      })
+      .toBeGreaterThan(1.5);
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('macro pickups');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).drops.lying).toEqual(['health', 'money', 'weapon', 'weapon']);
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).drops.lying).not.toContain('health');
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
+  test('a can picked up by Torget is fed to the pantmaskin at Hemköp for a riksdaler (#1608)', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 360 }); // checks only the hook and the menu; keep software WebGL affordable
+    const errors = watchErrors(page);
+    // started on a can's spot by Torget (CAN_SPOTS[0], src/game/sim/cans.ts) at noon, when Hemköp is open: `cans here`
+    // lays one there, and standing on it takes it, so nothing hangs on which way the camera looks. One can only: the
+    // machine's spit-back roll has its own seeded stream, which spits none of the first four
+    await page.goto(`/play/?dev&at=-3.5,22&cmd=${encodeURIComponent('time hold;time noon;cans here')}`);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).pant.cansCarried).toBe(1);
+    const kr = (await state(page)).kr;
+    await page.keyboard.press('Backquote');
+    await page.keyboard.type('go hemkop'); // in front of the machine, facing it
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('pant'); // what E runs there; its menu closes the console as it opens
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(async () => (await state(page)).pant)
+      .toMatchObject({ open: true, feeding: false, cansCarried: 0, owedKr: 1 });
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.locator('#kmenu button[data-k="ok"]').click(); // Pantkvitto
+    await expect.poll(async () => (await state(page)).kr).toBe(kr + 1);
+    expect((await state(page)).pant.owedKr).toBe(0);
     expect(errors).toEqual([]);
   });
 

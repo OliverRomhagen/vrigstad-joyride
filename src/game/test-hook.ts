@@ -51,6 +51,7 @@ export interface TestHookDeps {
   labs: readonly string[]; // the lab experiments switched on
   readonly mapOpen: boolean; // the map over the game is shown (#707)
   readonly inventoryOpen: boolean; // the inventory screen is shown (#713)
+  readonly minimapLayers: readonly string[]; // the ids of the minimap's layers that are on (minimap-layers.ts)
   readonly menuTab: MenuTab | null; // the menu's open tab, null while it's closed (#1471)
   readonly waypoint: { x: number; z: number } | null; // the spot set on the map, or none
   readonly cockpit: boolean; // the camera is in the driver's seat (#473)
@@ -64,12 +65,14 @@ export interface TestHookDeps {
   readonly remoteOnFoot: number | null; // of them, the ones drawn on foot now: not in a car, a safehouse or on the title screen
   readonly multiplayer: NetPhase | null; // where multiplayer is, as the menu's Friends tab says it: connecting, ready or stopped; null without its lab, or until its code has loaded
   readonly ragdolls: number; // people knocked over right now
+  readonly drops: { readonly lying: readonly string[]; readonly placed: number }; // what lies dropped, by kind, oldest first, and the ostkaka still set out in the village (src/game/drops.ts)
   readonly thrownOff: boolean; // you thrown off the bike as a ragdoll, until you are up (thrown-rider.ts)
   readonly pedestrians: number; // people in the crowd around the player, as many as the area and the hour want (#1779)
   readonly speech: Pick<Speech, 'now'>; // what is being said just now (#213): the hook's `sayings`
   readonly rapier: RapierLabState | null; // Rapier's world, once it has loaded (#54)
   readonly loader: Pick<Loader, 'parts' | 'isStartReady' | 'startProgress'>; // what the game is loading (#542)
   readonly webgpu: GpuBackend; // the WebGPU renderer's backend: 'webgpu' or 'webgl2'
+  readonly pixelRatio: number; // what the canvas is drawn at (sim/pixel-ratio.ts)
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
   // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
@@ -126,6 +129,7 @@ export interface TestHookDeps {
     readonly bassBoxes: number;
   }; // the audio context's state ('none' until Start makes it), the voices playing, the sounds started so far (src/game/audio/player.ts), the nearest house on each side that sound comes back off (Infinity with none in range), what is around the camera with the ambient beds playing there (src/game/audio/ambience-sound.ts), the footsteps and landings that started a sound (src/game/audio/step-sound.ts), how many other cars are heard with the sounds they started (src/game/audio/other-cars.ts), whether the engine of the car you drive plays (src/game/audio/engine-sound.ts), and the piece in the music slot with its sting and the bar it is in, null when none plays (src/game/audio/music.ts), and the piece heard from a place in the village with how many such sources there are (src/game/audio/placed-music.ts), and how many cars play a bass box (src/game/bass-boxes.ts)
   readonly stars: number;
+  readonly roadblocks: readonly { readonly x: number; readonly z: number; readonly passed: boolean }[]; // the police's roadblocks ahead of you at three stars (#2764), where each stands and whether you're past it
   readonly track: { onTrack(x: number, z: number): boolean }; // Hagabanan's dirt (#117), read by the smoke tests
   readonly cats: number;
   readonly ownCat: boolean;
@@ -188,6 +192,15 @@ export interface TestHookDeps {
   readonly day: { readonly hour: number; readonly night: number; readonly sunLight: number }; // the clock (src/game/day-cycle.ts), its hour through the night skip too (hourOf), and the sun's share of its light
   // its hours, how far its gate has slid across (0 open, 1 shut), and Plåt-Pelle as his rules move him (yard-owner.ts)
   readonly skroten: { readonly open: boolean; readonly gateClosedShare: number; readonly owner: Readonly<Owner> };
+  // the empty cans (src/game/sim/cans.ts): how many lie about the village now, how many are in your bag, and Hemköp's
+  // pantmaskin (pant.ts): open by the shop's hours, still taking cans in, and the receipt waiting on it (riksdaler)
+  readonly pant: {
+    readonly cansLying: number;
+    readonly cansCarried: number;
+    readonly open: boolean;
+    readonly feeding: boolean;
+    readonly owedKr: number;
+  };
   readonly kioskKeeper: {
     readonly look: KioskKeeperId | null;
     readonly shutterDown: number;
@@ -375,6 +388,7 @@ export function installTestHook(g: TestHookDeps) {
         started: game.started,
         mapOpen: g.mapOpen,
         inventoryOpen: g.inventoryOpen,
+        minimapLayers: [...g.minimapLayers],
         menuTab: g.menuTab,
         waypoint: g.waypoint && { x: g.waypoint.x, z: g.waypoint.z },
         paused: game.paused,
@@ -390,6 +404,7 @@ export function installTestHook(g: TestHookDeps) {
         multiplayer: g.multiplayer,
         sound: g.sound,
         ragdolls: g.ragdolls,
+        drops: g.drops,
         thrownOff: g.thrownOff,
         pedestrians: g.pedestrians,
         // who says which line now, oldest first: a speaker's kind and id, and the line's id
@@ -442,6 +457,7 @@ export function installTestHook(g: TestHookDeps) {
         standIn: g.standIn,
         kaparen: g.kaparen,
         webgpu: g.webgpu,
+        pixelRatio: g.pixelRatio,
         x: player.x,
         z: player.z,
         y: player.y,
@@ -463,6 +479,7 @@ export function installTestHook(g: TestHookDeps) {
         flickDir: game.pcar ? game.pcar.flickDir : 0,
         flickHeld: game.pcar ? game.pcar.flickHeld : 0,
         stars: g.stars,
+        roadblocks: g.roadblocks.map(b => ({ x: b.x, z: b.z, passed: b.passed })),
         cats: g.cats,
         treats: treatsOf(game.inventory),
         held: game.inventory.held, // the item in your hands, by id (sim/inventory.ts), or null
@@ -506,6 +523,7 @@ export function installTestHook(g: TestHookDeps) {
           gateClosedShare: g.skroten.gateClosedShare,
           owner: { ...g.skroten.owner },
         },
+        pant: { ...g.pant },
         kioskKeeper: {
           look: g.kioskKeeper.look,
           shutterDown: g.kioskKeeper.shutterDown,

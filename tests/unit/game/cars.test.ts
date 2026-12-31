@@ -20,10 +20,12 @@ import { Commands } from '#game/commands';
 import { CRASH_COOL_S, DMG_MAX } from '#game/health';
 import { WHEEL_NODES } from '#game/render/vehicle-registry';
 import { AIRTIME } from '#game/sim/airtime';
+import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { PERFORMANCE } from '#game/sim/parts/performance';
 import { UPGRADES } from '#game/sim/upgrades';
-import { type CarType, specFor } from '#game/sim/vehicle-spec';
+import { type CarType, Locomotion, specFor } from '#game/sim/vehicle-spec';
+import { BOATING } from '#game/sim/water-drive';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { Decks } from '#world/decks';
@@ -71,6 +73,7 @@ function fleet(
     colours: [] as (string | undefined)[],
   };
   const player = { x: 0, z: -800 };
+  const walkers: { x: number; z: number; down?: boolean }[] = []; // the crowd: nobody until a test puts someone in
   const cars: Fleet = new Fleet({
     roads,
     onTrack,
@@ -100,8 +103,9 @@ function fleet(
     boundariesTouching,
     player,
     inCar: false,
+    walkers,
   });
-  return { cars, log, player, rolls: () => rolls };
+  return { cars, log, player, walkers, rolls: () => rolls };
 }
 
 /** A traffic car of `type` on road 0, `t` m along it from vertex 0, keeping `pace`: every field a TrafficCar needs. */
@@ -219,6 +223,38 @@ describe('Fleet.add and remove', () => {
 });
 
 describe('drive', () => {
+  it('moves a type that floats on the water model (#2786): never wet, and it glides to a stop off the throttle', () => {
+    const { cars } = fleet({ r: [] });
+    const T = { ...specFor('crosser'), locomotion: Locomotion.WATER },
+      hull = cars.add(newCar('crosser', 0, 0, 0, CarMode.PLAYER, T, T.cols[0]!)),
+      wheels = cars.add(car('crosser', 50, 0, 0, CarMode.PLAYER));
+    driveFor(cars, hull, 1, -1, 0, false);
+    driveFor(cars, wheels, 1, -1, 0, false);
+    expect(hull.v).toBeGreaterThanOrEqual(-BOATING.REVERSE_TOP_MS); // its slow reverse bucket, not a car's reverse gear
+    expect(wheels.v).toBeLessThan(-BOATING.REVERSE_TOP_MS);
+    driveFor(cars, hull, 4, 1, 0, false);
+    expect(hull.wet).toBe(false);
+    expect(hull.v).toBeGreaterThan(10);
+    driveFor(cars, hull, 6, 0, 0, false);
+    expect(hull.v).toBe(0);
+  });
+
+  it('gives a damaged hull less top speed, and a wrecked one no thrust at all (#2786)', () => {
+    const { cars } = fleet({ r: [] });
+    const T = { ...specFor('crosser'), locomotion: Locomotion.WATER },
+      hull = cars.add(newCar('crosser', 0, 0, 0, CarMode.PLAYER, T, T.cols[0]!));
+    hull.dmg = DMG_MAX - 1;
+    driveFor(cars, hull, 10, 1, 0, false);
+    expect(hull.v).toBeLessThan(T.max * 0.8);
+    hull.dmg = DMG_MAX;
+    const v0 = hull.v;
+    driveFor(cars, hull, DT, 1, 0, false);
+    expect(hull.thr).toBe(0);
+    expect(hull.v).toBeLessThan(v0);
+    driveFor(cars, hull, 10, 1, 0, false);
+    expect(hull.v).toBe(0);
+  });
+
   it('speeds up under full throttle, and never past the top speed', () => {
     const { cars } = fleet();
     const c = car('volvo', 0, 800, 0, CarMode.PLAYER);
@@ -1073,6 +1109,76 @@ describe('traffic pace', () => {
     for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT);
     expect(c.v).toBe(0);
   });
+});
+
+describe('traffic and people walking', () => {
+  // who stands in the road: a pedestrian from the crowd, or you on foot
+  const Walker = { SOMEONE: 'someone', YOU: 'you' } as const;
+  type Walker = (typeof Walker)[keyof typeof Walker];
+  // a traffic car up to speed, and someone `ahead` m in front of it and `side` m to its right (its left is (-cos h, -sin h))
+  const withWalker = (ahead: number, side: number, down = false, who: Walker = Walker.SOMEONE) => {
+    const { cars, walkers, player } = fleet();
+    const c = trafficCar('volvo', 0, 500, 400);
+    cars.add(c);
+    for (let t = 0; t < 3; t += DT) cars.updateTraffic(c, DT); // up to speed
+    const fx = Math.sin(c.h),
+      fz = -Math.cos(c.h);
+    const at = { x: c.x + fx * ahead - fz * side, z: c.z + fz * ahead + fx * side };
+    if (who === Walker.YOU) Object.assign(player, at);
+    else walkers.push({ ...at, down });
+    return { cars, c, walker: who === Walker.YOU ? player : walkers[0]! };
+  };
+
+  it.each([Walker.SOMEONE, Walker.YOU])(
+    'stops for %s in its lane rather than push them along, and drives on once they have crossed',
+    who => {
+      const { cars, c, walker } = withWalker(8, 0.5, false, who);
+      for (let t = 0; t < 2; t += DT) cars.updateTraffic(c, DT);
+      expect(c.v).toBe(0);
+      // they step on across, to 3 m on its right: clear of its path, and of its driver's door, where it waits for you
+      walker.x += Math.cos(c.h) * 2.5;
+      walker.z += Math.sin(c.h) * 2.5;
+      for (let t = 0; t < 1; t += DT) cars.updateTraffic(c, DT);
+      expect(c.v).toBeGreaterThan(1);
+    },
+  );
+
+  it('stops short of someone standing in its lane on a main road, from its top speed there', () => {
+    const { cars, c, walker } = withWalker(40, 0);
+    let nearestM = Infinity;
+    for (let t = 0; t < 5; t += DT) {
+      cars.updateTraffic(c, DT);
+      nearestM = Math.min(nearestM, c.z - walker.z); // it drives north: negative once past them
+    }
+    expect(c.v).toBe(0);
+    expect(nearestM).toBeGreaterThan(c.T.lengthM / 2 + PERSON_RADIUS_M); // its bumper never touches them
+  });
+
+  it('drives on past someone on the pavement, and past someone lying knocked over', () => {
+    for (const w of [withWalker(8, 2.2), withWalker(8, 0, true)]) {
+      const v = w.c.v;
+      w.cars.updateTraffic(w.c, DT);
+      expect(w.c.v).toBeGreaterThanOrEqual(v);
+    }
+  });
+
+  it.each([Walker.SOMEONE, Walker.YOU])(
+    'drives on past %s on the pavement beyond a bend, straight ahead but in no road',
+    who => {
+      const { cars, walkers, player } = fleet({ r: [{ ...STREET, p: [-600, 0, 0, 0, 0, -600] }] });
+      const c = trafficCar('volvo', -30, 0, 570);
+      cars.add(c);
+      const at = { x: 3.8, z: 1 }; // 3.8 m off the second leg
+      if (who === Walker.YOU) Object.assign(player, at);
+      else walkers.push(at);
+      let stoodS = 0;
+      for (let t = 0; t < 8; t += DT) {
+        cars.updateTraffic(c, DT);
+        stoodS = Math.max(stoodS, c.blocked);
+      }
+      expect(stoodS).toBe(0);
+    },
+  );
 });
 
 describe('traffic and you at its door (#1763)', () => {

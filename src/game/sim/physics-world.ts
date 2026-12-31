@@ -1675,6 +1675,14 @@ export class PhysicsWorld {
   }
 
   /**
+   * Builds what only sight meets (every roof, a box per piece of hedge) now, if it isn't built: called in an idle moment
+   * once the world has loaded, so the first look (a theft's witnesses, a chase) doesn't stop a step to build it.
+   */
+  prepareSight(): void {
+    if (!this.sightWorld) this.sightWorld = this.buildSight();
+  }
+
+  /**
    * Whether the line from (x0, y0, z0) to (x1, y1, z1) meets what only sight meets (a roof, a hedge),
    * written to `out` as a wall; false when it meets none. With `castSegment`, which meets everything else, it is the
    * whole line of sight.
