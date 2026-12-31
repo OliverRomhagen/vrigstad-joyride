@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Arena } from '#game/arena';
 import { registerBuilderCommands } from '#game/builder';
-import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
+import { BUILT_IN_MACROS, linesNeedToys, MODES } from '#game/built-in-macros';
 import { SOMEONES_CAR } from '#game/cars';
 import type { Cat } from '#game/cats';
 import { choice, command, optional } from '#game/command-args';
@@ -330,6 +330,20 @@ describe('built-in macros', () => {
     );
   });
 
+  it("wait for the RC toys' download only when a link's lines need the toys", () => {
+    expect(linesNeedToys('macro rc-stand')).toBe(true); // ?mode=rc-stand: its own lines go to the stand
+    expect(linesNeedToys('time noon; go rc')).toBe(true);
+    expect(linesNeedToys('go ringbanan')).toBe(true);
+    expect(linesNeedToys('tp rc')).toBe(true); // go's other name
+    expect(linesNeedToys('tp ringbanan')).toBe(true);
+    expect(linesNeedToys('RC setup')).toBe(true);
+    expect(linesNeedToys('macro my-own')).toBe(true); // a macro of the player's own may need them
+    expect(linesNeedToys('macro hagabanan')).toBe(false);
+    expect(linesNeedToys('go torget; time night')).toBe(false);
+    expect(linesNeedToys('go rcx; car volvo240')).toBe(false);
+    expect(linesNeedToys('')).toBe(false);
+  });
+
   it('leave a mode on the page it starts, and the browser as it was: no line of one reloads or saves', () => {
     // a mode's lines run as a script, past the hook that refuses these from a link, for anyone who opens its link
     for (const m of BUILT_IN_MACROS.filter(b => b.showcase))
@@ -362,7 +376,7 @@ describe('built-in macros', () => {
         vaxjovagen: { x: 0, z: 0, h: 0, name: 'Växjövägen, heading out of the village' }, // and the road out, for roadblocks
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
-        rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand, with lab rc on
+        rc: { x: 0, z: 0, h: 0, name: "the RC toys' stand" }, // and the toys' stand
         shovel: { x: 0, z: 0, h: 0, name: 'the shovel by Torget' }, // and in front of the shovel, from SHOVEL_PICKUP
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
@@ -385,6 +399,11 @@ describe('built-in macros', () => {
       }),
     );
     commands.register('enter', command({ help: 'get in', args: [], run: () => 'You are in.' }));
+    // and rc for Lillebror's screen, which RcPlay registers once the toys' code is in; its own tests pin it (rc-play.test.ts)
+    commands.register(
+      'rc',
+      command({ help: 'the RC toys', args: [choice('what', ['setup'])], run: () => "Lillebror's screen is open." }),
+    );
     // and practice for the range's, which refuses off the range this test's places don't stand you on; its own tests pin it
     // (shooting-gallery.test.ts)
     commands.register('practice', command({ help: 'borrow the rack', args: [], run: () => 'The rack is yours.' }));

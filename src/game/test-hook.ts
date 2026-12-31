@@ -88,11 +88,11 @@ export interface TestHookDeps {
     readonly fighter: object | null;
   };
   readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
-  readonly rc: object | null; // ?lab=rc once its code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
+  readonly rc: object | null; // once the RC toys' code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
   readonly gateway: { near: GatewayId | null; on: GatewayId | null; reading: NoteId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211), and the note open to read (#2677)
-  readonly rings: object | null; // ?lab=rc once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
-  readonly trial: object | null; // ?lab=rc once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
-  readonly delivery: object | null; // ?lab=rc once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
+  readonly rings: object | null; // once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
+  readonly trial: object | null; // once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time
+  readonly delivery: object | null; // once the challenges' code runs: the RC helicopter's delivery round: whether it is on, carrying, the next drop (0-based), the clock (s), parcels broken, the best kept and the last finished round
   readonly donuts: object | null; // ?lab=donuts once its code runs: whether a run is on, its score, multiplier and turns
   readonly heist: object | null; // ?lab=heist once its code runs: the heist's phase, whether you carry the loot, how lit you stand, and each patrol's mode
   readonly witnesses: object | null; // the witnesses: deeds done, people witnessing and calling now, calls through, and who saw and heard the last deed
@@ -506,8 +506,8 @@ export function installTestHook(g: TestHookDeps) {
         activeVehicle: game.pcar ? vehicleVisuals.state(game.pcar) : null,
         body: game.pcar ? bodyMotion.state(game.pcar) : null,
         wheelbase: (game.pcar || displayCar)?.T.handling.wheelbaseM ?? 0,
-        carCount: cars.length,
-        remoteCars: cars.filter(c => c.mode === CarMode.REMOTE).map(c => ({ x: c.x, z: c.z })),
+        carCount: cars.filter(c => !c.T.toy).length, // the RC toys left out: they arrive with their download, and show under `rc`
+        remoteCars: cars.filter(c => c.mode === CarMode.REMOTE && !c.T.toy).map(c => ({ x: c.x, z: c.z })),
         startGapM,
         lift: g.lift && { x: g.lift.x, z: g.lift.z, inX: g.lift.inX, inZ: g.lift.inZ },
         bike: (b => (b ? { x: b.x, z: b.z } : null))(cars.find(c => c.T.twoWheel && c.mode === CarMode.PARKED)), // the motocross bike parked by Torget (#299), null once ridden off

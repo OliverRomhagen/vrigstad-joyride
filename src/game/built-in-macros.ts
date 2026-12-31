@@ -3,7 +3,9 @@
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
 import { CAR_BY_YOU_M, SOMEONES_CAR } from './cars';
+import { splitLines } from './commands';
 import { PANT_MACHINE_AT } from './pant';
+import { GO_COMMAND } from './places';
 import { HOME } from './player';
 
 /** A macro that comes with the game. */
@@ -305,13 +307,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
-  // nor for the RC toys (lab rc, #703), for the same reason: ?lab=rc&dev&cmd=macro rc-stand until they graduate, when
-  // this becomes the `rc-stand` mode, which Lillebror's gateway (src/game/sim/gateways.ts) can then run. Nor for the crews (lab crews, #704): ?lab=crews&dev&cmd=time hold;time noon;go crews
-  // until they graduate
+  // nor for the crews (lab crews, #704), for the same reason: ?lab=crews&dev&cmd=time hold;time noon;go crews until they graduate
+  // the RC toys (#703): at their stand, with Lillebror's screen open to pick a toy, its build, and free roam or its challenge
   {
     name: 'rc-stand',
-    lines: 'time noon; time hold; go rc',
-    help: "behind the RC plane at the toys' stand on Torget at noon, ready for E to throw it (lab rc)",
+    lines: 'time noon; time hold; go rc; rc setup',
+    help: "behind the RC plane at the toys' stand on Torget at noon, with Lillebror's screen open to pick a toy and what to do with it",
+    showcase: true,
   },
   // a gun of each maker with a default build, a legendary among them (EPA-gänget's only comes from the gun bench's
   // Trimmaren), so their pictures show on the weapon plate and in the wheel (hold Q).
@@ -342,3 +344,25 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
 
 /** The names `?mode=` takes: the showcase macros. */
 export const MODES: readonly string[] = BUILT_IN_MACROS.filter(m => m.showcase).map(m => m.name);
+
+/** a console line that needs the RC toys' code, which every player downloads after the page (#703): `rc …`, and `go rc` or `go ringbanan` by any of go's names */
+const TOYS_LINE = new RegExp(
+  `^(?:rc|(?:${[GO_COMMAND.NAME, ...GO_COMMAND.ALIASES].join('|')})\\s+(?:rc|ringbanan))(?:\\s|$)`,
+  'i',
+);
+const MACRO_LINE = /^macro\s+(\S+)/i;
+
+/**
+ * Whether a link's console lines (`macro <mode>` for `?mode=`, or `?cmd=`) need the RC toys' code, so they wait for its
+ * download and the rest run at once (main.ts, runLinkLines). A built-in macro's lines are looked into; a macro of the
+ * player's own, or a name that is none, might need them, so it counts as needing them.
+ */
+export function linesNeedToys(lines: string): boolean {
+  return splitLines(lines).some(line => {
+    if (TOYS_LINE.test(line)) return true;
+    const name = MACRO_LINE.exec(line)?.[1]?.toLowerCase();
+    if (!name) return false;
+    const macro = BUILT_IN_MACROS.find(m => m.name === name);
+    return !macro || linesNeedToys(macro.lines);
+  });
+}
