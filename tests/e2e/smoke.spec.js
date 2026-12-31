@@ -1970,6 +1970,21 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]); // the room's printed canvas is painted while the page loads: unit tests have no canvas
   });
 
+  test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=vattenskoter&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('jetski');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).speed, { timeout: 60000 }).toBeGreaterThan(4); // past a car's 2.5 m/s wading cap
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=roadblock: at three stars on Växjövägen, the police block the road ahead (#2764)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);

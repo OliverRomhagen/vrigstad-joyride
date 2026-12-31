@@ -25,6 +25,7 @@ export const GatewayId = {
   DONUTS: 'donuts',
   TALLASEN: 'tallasen',
   CLOSET: 'closet',
+  VATTENSKOTER: 'vattenskoter',
 } as const;
 export type GatewayId = (typeof GatewayId)[keyof typeof GatewayId];
 
@@ -260,6 +261,17 @@ export const GATEWAYS: readonly Gateway[] = [
     lines: 'look characters', // the character builder, on its Characters tab: who you play
     lab: 'characters',
   },
+  {
+    id: GatewayId.VATTENSKOTER,
+    name: 'Jetski on Slättsjön',
+    enter: 'Hire the jetski',
+    leave: 'Hand the jetski back',
+    lines: 'macro vattenskoter', // the `vattenskoter` mode: on the hire jetski at its mooring off the camping
+    leaveLines: 'go vattenskoter', // handed back: the jetski at its mooring again, wherever you left it
+    saysIn: ['Hired from the camping. Ride in to the shore to get off.'],
+    saysOut: ['The jetski is back at its mooring.'],
+    saysEnded: 'The camping took its jetski back.',
+  },
 ];
 
 /** The gateway with this id. */
@@ -484,3 +496,23 @@ export const closetSite = (): GatewaySite => ({
 
 /** The raggare on the car park, who offers the donut challenge. */
 export const donutSite = (): GatewaySite => ({ gateway: gatewayById(GatewayId.DONUTS)!, ...DONUT_RAGGARE });
+
+/**
+ * Where the camping's hire jetski lies moored (#2786), world m: 3 m out on Slättsjön north of the camping, facing out
+ * over the lake. Measured on the data (WaterBodies.lakeShoreDistance), as the bathing shore there runs east-west.
+ */
+export const JETSKI_MOORING = { x: -468.8, z: -668.7, h: 0 };
+/** how far south of the mooring, up the shore, `go vattenskoter` stands you (m): dry, and in reach of the jetski */
+export const JETSKI_SHORE_M = 4.2;
+/** how far south of the mooring its gateway stands (m): a few steps up the bank, facing the jetski */
+const JETSKI_GATE_M = 6;
+
+/** The jetski's gateway: on the bank behind its mooring, facing it, so leaving puts you a step towards the water. */
+export function vattenskoterSite(): GatewaySite {
+  return {
+    gateway: gatewayById(GatewayId.VATTENSKOTER)!,
+    x: JETSKI_MOORING.x,
+    z: JETSKI_MOORING.z + JETSKI_GATE_M,
+    h: JETSKI_MOORING.h,
+  };
+}
