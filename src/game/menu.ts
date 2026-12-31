@@ -1,6 +1,7 @@
 // The menu plate: small menus on one plate over the game (the kiosk's one lucka, a cat, your pets, naming a pet).
 // Number keys / Esc, or tap; walking away closes it. DOM over the canvas.
 // Moved from src/game/main.ts (#177); main.ts passes in what the plate reads from the rest of the game.
+import { MenuKey } from './menu-key';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import type { MenuItem, Pet } from './pets';
 
@@ -9,8 +10,6 @@ const NUMBER_KEY = /^(?:Digit|Numpad)([1-9])$/,
   OK_KEYS = ['Enter', 'NumpadEnter'],
   CLOSE_KEY = 'Escape',
   PETS_KEY = 'KeyP';
-/** The item keys the plate itself knows: `OK` gets Enter, and `NO`, the last item, gets Esc and closes it. */
-export const MenuKey = { OK: 'ok', NO: 'no' } as const;
 /** Whether the menus use this key, with a menu open or not: Input then refuses it to a module's control. */
 export const menuOwnsKey = (code: string) => OK_KEYS.includes(code) || code === CLOSE_KEY || code === PETS_KEY;
 /** Whether the menus use this key only while one is open: the number keys, which a control that ignores repeats may share. */
