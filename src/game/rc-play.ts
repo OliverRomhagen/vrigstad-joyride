@@ -171,6 +171,7 @@ export interface RcPlayDeps {
     | 'steering'
     | 'putDown'
     | 'giveBack'
+    | 'lend'
     | 'lent'
     | 'carBase'
     | 'preview'
@@ -272,6 +273,8 @@ export class RcPlay {
         if (word === RC_SETUP) {
           // the screen frames a toy at its stand: one in your hands is out, and its own camera follows it
           if (this.g.rc.steering) return refuse(RC_REFUSAL.STEERING, 'Put the remote down first.');
+          // he lends the toys for it, as every way to them does, so his car is home and the plane and helicopter drawn
+          this.g.rc.lend();
           if (!g.openSetup(this.setup(), this.values))
             return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           return 'Pick a toy.';

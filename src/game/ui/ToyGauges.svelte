@@ -2,7 +2,7 @@
 // The RC toy you steer's height and reach in the speed plate, under its speed (./toy-gauges.svelte.ts): its height
 // against its build's ceiling, for the plane and the helicopter, and its distance from you against the remote's range,
 // each with a thin bar that has a tick where its limit starts and goes amber past it. Always shown while you steer;
-// ./Altimeter.svelte is the opt-in scale beside the aim mark. Not a live region: a screen reader reads it when asked.
+// ./Altimeter.svelte is the opt-in scale above the speed plate. Not a live region: a screen reader reads it when asked.
 import { LIMIT_AMBER, type ToyGauges } from './toy-gauges.svelte';
 
 const { gauges }: { gauges: ToyGauges } = $props();

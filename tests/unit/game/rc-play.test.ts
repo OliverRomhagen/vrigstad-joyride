@@ -57,6 +57,10 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
       rc.lent = false;
       did.push('give back');
     },
+    lend: () => {
+      if (!rc.lent) did.push('lend');
+      rc.lent = true;
+    },
     preview: (kind: ToyKind, build: ToyBuild) => {
       did.push('preview ' + kind);
       applied.push({ kind, build });
@@ -236,6 +240,14 @@ describe('the RC toys: rc play', () => {
     expect(t.run('rc back')).toMatchObject({ ok: true });
     expect(t.did.at(-1)).toBe('give back');
     expect(t.play.challengeOn(ToyKind.PLANE)).toBe(false);
+  });
+
+  it('borrows the toys from Lillebror for rc setup on its own, so his screen frames them at their stand', () => {
+    const t = setUp();
+    t.rc.lent = false;
+    expect(t.run('rc setup').ok).toBe(true);
+    expect(t.rc.lent).toBe(true);
+    expect(t.did).toEqual(['lend']);
   });
 
   it('refuses rc back while Lillebror has the toys, leaving his car on its laps', () => {
