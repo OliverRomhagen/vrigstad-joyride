@@ -76,13 +76,16 @@ const _edge = { x: 0, z: 0 };
 const SLIP_FROM_MS = 1;
 /** the least steer (of 1) that counts as steering one way: to start a slide, and to countersteer one */
 const STEER_FROM = 0.3;
-// the least a slide's wall comes in to, on ground too loose to pull with it (rad), so a slide still opens a little
-export const SLIDE_LEAST_WALL_RAD = 0.1;
+// the least a slide's wall comes in to, on ground too loose to pull with it (rad), so a slide still opens a little,
+// and enough to hold a charge in: at 0.1 the band at the narrowest wall was 0.005 rad, under one step's swing, so no
+// player could hold a charge there. It also takes in untuned grass at 30 m/s, about 0.14, so at high speed on low grip
+// a slide may open up to about 0.05 rad further before it is held. Never past the slide's own cap (slideWidest)
+export const SLIDE_LEAST_WALL_RAD = 0.15;
 // and never from less than this (rad), so a slide all but straight charges nothing, even at the narrowest wall
-// (SLIDE_LEAST_WALL_RAD), where the band is then 0.08 to 0.09 at physics.drive.drift-at-wall's default of 0.9, and
-// 0.08 to 0.085 at its least, 0.85: kept under the least times SLIDE_LEAST_WALL_RAD, so the band never closes. The
-// narrowest a real ground gives untuned, grass at 30 m/s, is about 0.14; a raised drift-sliding-tyres, or a raised
-// drift-line-grip (up to 20, which reaches the floor on asphalt from about 10 m/s), brings the wall down to the floor
+// (SLIDE_LEAST_WALL_RAD), where the band is then 0.08 to 0.135 at physics.drive.drift-at-wall's default of 0.9, and
+// 0.08 to 0.1275 at its least, 0.85: well under the least times SLIDE_LEAST_WALL_RAD, so the band never closes. A
+// raised drift-sliding-tyres, or a raised drift-line-grip (up to 20, which reaches the floor on asphalt from about
+// 6.5 m/s), brings the wall down to the floor
 const SLIDE_CHARGE_LEAST_RAD = 0.08;
 const _band = { from: 0, to: 0 };
 /**
@@ -856,8 +859,9 @@ export class RapierDrive {
     // speed, and Space would take every fast bend. Not the loan car, whose donut is the point
     const pullRoom =
       ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * this.groundGrip;
+    // the floor gives way to a slide's cap tuned under it (drift-slip, or a car type's drift-max-slip, down to 0.1)
     return Math.max(
-      SLIDE_LEAST_WALL_RAD,
+      Math.min(SLIDE_LEAST_WALL_RAD, widest),
       Math.min(widest, pullRoom / (Math.max(0.1, v) * RAPIER_DRIVE.DRIFT_LINE_GRIP)),
     );
   }
