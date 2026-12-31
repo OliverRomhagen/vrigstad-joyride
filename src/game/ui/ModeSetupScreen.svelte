@@ -185,7 +185,10 @@ function focusFirst(el: HTMLElement) {
   // this component lives as long as the page, the card only while open: what the last open left starts afresh (the
   // loadout's active slot with it, as SetupLoadout is made with the card)
   hotFoe = null;
+
+  // back from what an action opened (the build mode): on its button again
   (
+    (screen.focusOn ? el.querySelector<HTMLElement>(`[data-action-of="${screen.focusOn}"]`) : null) ??
     el.querySelector<HTMLElement>('.hero input:checked') ??
     el.querySelector<HTMLElement>('input:checked') ??
     el.querySelector<HTMLElement>('input') ??
@@ -435,22 +438,27 @@ function focusFirst(el: HTMLElement) {
           </section>
         {/if}
         {#each openFields as f (f.id)}
-          <fieldset class="field open-field">
-            <legend>{f.label}</legend>
+          <!-- its heading and the button share a row, so the button shows wherever the options do, on a phone too -->
+          <fieldset class="field open-field" aria-labelledby="setup-{f.id}-head">
+            <div class="open-head">
+              <span class="open-label" id="setup-{f.id}-head">{f.label}</span>
+              {#if f.kind === SetupFieldKind.CHOICE && f.action}
+                {@const action = f.action}
+                <button
+                  type="button"
+                  class="action"
+                  data-action-of={f.id}
+                  title={action.hint}
+                  aria-describedby="setup-{f.id}-act-hint"
+                  onclick={() => screen.act(action)}
+                >
+                  <Wrench size="1em" aria-hidden="true" />
+                  <span lang={action.lang}>{action.label}</span>
+                </button>
+                <span class="visually-hidden" id="setup-{f.id}-act-hint">{action.hint}</span>
+              {/if}
+            </div>
             {@render fieldBody(f, false)}
-            {#if f.kind === SetupFieldKind.CHOICE && f.action}
-              {@const action = f.action}
-              <button
-                type="button"
-                class="action"
-                aria-describedby="setup-{f.id}-action-hint"
-                onclick={() => screen.act(action)}
-              >
-                <Wrench size="1em" aria-hidden="true" />
-                <span lang={action.lang}>{action.label}</span>
-              </button>
-              <span class="action-hint" id="setup-{f.id}-action-hint">{action.hint}</span>
-            {/if}
           </fieldset>
         {/each}
         {#each foldFields as f (f.id)}
@@ -966,13 +974,25 @@ legend {
     gap: 10px;
   }
 }
-/* a field drawn open for its action: its options, the picked one's line, then the button and what it does */
+/* a field drawn open for its action: its heading with the button at the row's end, then its options */
+.open-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.open-label {
+  font: 700 13px / 1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
 .open-field .action {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 40px;
-  margin-top: 8px;
   padding: 6px 14px;
   border: 2px solid var(--gold);
   border-radius: 4px;
@@ -982,12 +1002,6 @@ legend {
   text-transform: uppercase;
   letter-spacing: 0.02em;
   cursor: pointer;
-}
-.open-field .action-hint {
-  display: block;
-  margin-top: 4px;
-  font: 500 13px var(--body);
-  color: var(--dim);
 }
 .open-field .action:focus-visible {
   outline: 3px solid #fff;

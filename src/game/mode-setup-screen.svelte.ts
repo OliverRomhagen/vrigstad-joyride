@@ -91,6 +91,8 @@ export class ModeSetupScreen {
   values = $state.raw<SetupValues>({});
   /** what Start was told when it was refused, for the screen to show; '' otherwise */
   note = $state('');
+  /** the field whose action button takes focus as it opens, coming back from what that action opened; null for none */
+  focusOn = $state<string | null>(null);
   private readonly g: ModeSetupScreenDeps;
   private pausedBefore = false;
 
@@ -110,10 +112,14 @@ export class ModeSetupScreen {
     });
   }
 
-  /** Opens it on `setup`, holding `values`: false before Start, or with another screen open. */
-  open(setup: ModeSetup, values: SetupValues): boolean {
+  /**
+   * Opens it on `setup`, holding `values`: false before Start, or with another screen open. `focusOn` names a field
+   * whose action button takes focus, when it opens again after that action.
+   */
+  open(setup: ModeSetup, values: SetupValues, focusOn: string | null = null): boolean {
     const { root, game, input, panels } = this.g;
     if (!game.started || panels.screenOpen) return false;
+    this.focusOn = focusOn;
     this.setup = setup;
     this.values = shownPicks(setup, values);
     this.note = '';

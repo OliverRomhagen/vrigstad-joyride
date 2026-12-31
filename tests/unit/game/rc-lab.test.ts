@@ -484,6 +484,16 @@ describe("rc lab: rebuilding a toy from Lillebror's screen", () => {
     expect(lab.buildOf(ToyKind.PLANE)).toEqual(VARIANT_BUILDS.GLIDER.build);
   });
 
+  it('goes back to nothing when it is closed under you: moved away, as by Gripen!', () => {
+    const { lab, player } = setup();
+    const told: (ToyBuild | null)[] = [];
+    lab.openWorkshop({ kind: ToyKind.CAR, build: DEFAULT_BUILDS.RC_CAR, back: b => told.push(b) });
+    player.x += 30;
+    lab.step(DT, 0, 0, false);
+    expect(lab.workshop.isOpen).toBe(false);
+    expect(told).toEqual([]);
+  });
+
   it('says nothing was put on after Avbryt, once', () => {
     const { lab } = setup();
     const told: (ToyBuild | null)[] = [];
