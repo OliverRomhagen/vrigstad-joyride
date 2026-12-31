@@ -144,6 +144,21 @@ is the `steering` node. The script splits the head and tail lamps' triangles int
 `lamp_tail_red`, which light as a car's do; with one lamp at each end (`oneLampY`), it casts one beam.
 `compress:vehicles` leaves this model alone: rebuild it with the script.
 
+## The hire jetski
+
+`jetski.glb`, the `jetski`'s model (#2786), is the repository's own too, under its LICENSE, written by
+`python3 tools/vehicles/jetski.py` (standard library and the pinned gltfpack, no Blender). It is a three-seat sit-down
+jetski of the kind a camping hires out, drawn to the usual proportions rather than one maker's: 3.10 m by 1.20 m, a deep
+V hull with a chine flattening aft, a teal hood with a smoked visor and mirrors, a stepped saddle on its pedestal,
+footwells, a grab handle, a swim platform and the jet's nozzle. Its y = 0 is the waterline it floats at, where a car's is
+the ground; the script fails if the length drifts more than 5 mm or it isn't centred on its length.
+
+Nodes: `body`, and `steering` (column cover, bars, grips, throttle), whose origin is the foot of the column on the hood,
+turned about the registry's `rakeDeg` of 25°. It has no wheels: the four wheel nodes are empty, at its handling's
+wheelbase on the waterline. Its white and teal livery is modelled, so it is `bakedPaint`, and it has no lamps. It is not
+in `CIVILIAN_CAR_TYPES`, so Skroten and the `car` command never park it on land. Compressed as the moped is: 2,372
+triangles in 31 kB.
+
 ## The driver's door
 
 No model has door parts: as you get in or out, `src/game/render/door-cut.ts` cuts the driver's door out of the model's
