@@ -1923,6 +1923,29 @@ test.describe('game (index.html)', () => {
     await page.keyboard.up('KeyW');
   });
 
+  test('?mode=frisor starts you behind the barber chair, where E opens the builder and a new haircut costs 100 kr (#2924)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=frisor&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(200);
+    await expect(page.locator('#mode-on')).toHaveText('Frisör'); // a mode with no gateway has its plate too (#2220)
+    // the mode stands you within reach of the chair: E sits you down, with the builder on your hair only
+    await expect
+      .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
+      .toMatch(/^ESit in the barber chair/);
+    await page.keyboard.press('KeyE');
+    await expect(page.locator('#look')).toBeVisible({ timeout: 60000 });
+    await page.keyboard.press('Digit2'); // Long
+    await page.keyboard.press('Enter'); // Cut
+    await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(100);
+    await expect(page.locator('#look')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test('?mode=roadblock: at three stars on Växjövägen, the police block the road ahead (#2764)', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 360 });
     const errors = watchErrors(page);

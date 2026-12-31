@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Commands } from '#game/commands';
 import { fmtKr, HAIRCUT_KR } from '#game/economy';
 import type { LookSession } from '#game/look-builder';
+import { GO_REFUSAL, type GoTarget } from '#game/places';
 import {
   BARBER_CHAIR_COMMAND,
   HAIRCUT_PARTS,
@@ -10,10 +11,11 @@ import {
   NOT_YOURSELF_LINE,
   payForHaircut,
   Salon,
+  salonGoTarget,
 } from '#game/salon';
 import { AppearancePart, Hair } from '#game/sim/appearance';
 import type { Room } from '#world/rooms';
-import { BARBER_CHAIR, CHAIR_SIDE, SALON_FACING_BACK, SEAT_FLOOR_M, salonPoint } from '#world/salon';
+import { BARBER_CHAIR, CHAIR_BEHIND, CHAIR_SIDE, SALON_FACING_BACK, SEAT_FLOOR_M, salonPoint } from '#world/salon';
 
 const SHORT = { hair: Hair.SHORT },
   BALD = { hair: Hair.BALD };
@@ -183,5 +185,24 @@ describe('the barber chair', () => {
     const { salon, player } = setUp();
     player.x += 5;
     expect(salon.interaction.offer()).toBeNull();
+  });
+});
+
+describe('go frisor', () => {
+  const spot = (t: GoTarget) => (typeof t === 'function' ? t() : t);
+  it('takes you on foot behind the barber chair, facing the mirror', () => {
+    const target = salonGoTarget({ inCar: false });
+    expect(spot(target)).toMatchObject({
+      ...salonPoint(CHAIR_BEHIND.u, CHAIR_BEHIND.v),
+      h: SALON_FACING_BACK,
+    });
+  });
+
+  it('refuses in a car, which could not get back out of the room', () => {
+    const game = { inCar: true },
+      target = salonGoTarget(game);
+    expect(spot(target)).toMatchObject({ ok: false, code: GO_REFUSAL.IN_CAR });
+    game.inCar = false; // read as it runs, not when the commands were made
+    expect(spot(target)).toMatchObject({ name: 'the barber chair in the salon on Torget' });
   });
 });
