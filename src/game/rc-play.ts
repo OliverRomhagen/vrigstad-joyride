@@ -212,6 +212,9 @@ export class RcPlay {
   // the screen's stage: the toy picked, with its build, framed by the camera behind the screen
   private readonly stage: SetupStage = {
     show: values => {
+      // he lends the toys for the screen, as every way to them does, so his car is home and the plane and helicopter drawn;
+      // lent here, after the screen's own busy check, so a refused setup lends nothing (lend does nothing when lent already)
+      this.g.rc.lend();
       const kind = this.toyIn(values);
       this.g.rc.preview(kind, this.buildFor(kind, this.buildIn(values)) ?? this.toyOfKind(kind).stock);
       this.g.redraw();
@@ -273,8 +276,7 @@ export class RcPlay {
         if (word === RC_SETUP) {
           // the screen frames a toy at its stand: one in your hands is out, and its own camera follows it
           if (this.g.rc.steering) return refuse(RC_REFUSAL.STEERING, 'Put the remote down first.');
-          // he lends the toys for it, as every way to them does, so his car is home and the plane and helicopter drawn
-          this.g.rc.lend();
+          // the stage lends the toys once the screen opens, so a refusal leaves his car on its laps
           if (!g.openSetup(this.setup(), this.values))
             return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           return 'Pick a toy.';

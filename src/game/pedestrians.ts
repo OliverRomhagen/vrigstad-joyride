@@ -155,6 +155,9 @@ export interface Npc extends Point {
   talk?: Talk;
   remarked?: boolean; // they have rolled for a remark as you passed, whether or not they made one: once each
   hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
+  // where they stood after their last wall check, which the next one checks the move from (BuildingIndex.collide): made the
+  // first time and reused after; the ragdolls set it where they get up (ragdolls.ts standUp)
+  stood?: Point;
 }
 
 /** How much someone has been asked to talk, lately. */
@@ -762,7 +765,16 @@ export class Crowd {
         n.z += (ez / d) * (0.75 - d);
       }
     }
-    this.collide(n, PEDESTRIAN_WALL_R_M);
+    // from where they stood after their last collide, so whatever moved them since (their own steps, a shove, a step
+    // back from a shot, a stumble) goes into a room only through its door
+    let stood = n.stood;
+    if (!stood) {
+      stood = { x: n.x, z: n.z };
+      n.stood = stood;
+    }
+    this.collide(n, PEDESTRIAN_WALL_R_M, undefined, stood);
+    stood.x = n.x;
+    stood.z = n.z;
     return false;
   }
 

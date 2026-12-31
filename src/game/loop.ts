@@ -60,6 +60,7 @@ import type { ThrownRider } from './thrown-rider';
 
 type Point = { x: number; z: number };
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per car per frame
+const _stood = { x: 0, z: 0 }; // where you stood before the step, for collideOnFoot
 const SIGN_S = 0.25; // the street sign, the prompt and the speed plate redraw this often (s)
 const PRUNE_S = 0.5; // the cars left far behind are looked for this often (s): 400 m takes far longer to cover
 const BLINK_S = 0.22; // the police lights change colour this often (s)
@@ -113,7 +114,7 @@ export interface GameLoopDeps {
   waterLevelAt(x: number, z: number): number; // the water's surface (m) where it is wet, -Infinity where it is dry
   readonly bodySizeK: number; // the body you play as a share of the box person's (Lillebror's 0.66 on foot): a smaller one swims in shallower water
   collide(o: Point, r: number): unknown;
-  collideOnFoot(p: PlayerState, r: number): unknown; // collide, but walls whose roof is under your feet you pass over (#1526)
+  collideOnFoot(p: PlayerState, r: number, from: Point): unknown; // collide from where you stood before the step (BuildingIndex.collide), but walls whose roof is under your feet you pass over (#1526)
   offDeck?(o: Point, x0: number, z0: number, above: number): unknown; // keeps you off a jetty you can't step up onto from (x0, z0) (Decks.keepOff, #2602)
   roofs: RoofsToStandOn;
   /** Slättsjön's diving tower (#2603): its railings and frame stop you, and its ladders and the jetty's bathing ladders are climbed */
@@ -616,7 +617,9 @@ export class GameLoop {
         },
         g.bounds,
       );
-      g.collideOnFoot(player, WALL_R_M);
+      _stood.x = x0;
+      _stood.z = z0;
+      g.collideOnFoot(player, WALL_R_M, _stood); // from where you stood: a knockdown's slide or a throw goes into a room only by its door
       // the diving tower's frame and railings, before what you stand on is found, so you never stand a step off its boards
       const nearTower = g.tower.near(player.x, player.z);
       if (nearTower) {

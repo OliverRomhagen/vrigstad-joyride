@@ -187,6 +187,11 @@ function standUp({ npc, r }: KnockedDown) {
   const { x, z } = ragdollCentre(r);
   npc.x = x;
   npc.z = z;
+  if (npc.stood) {
+    // the ragdoll kept to the walls while they lay: their next wall check starts here, not where they fell
+    npc.stood.x = x;
+    npc.stood.z = z;
+  }
   npc.h = r.h;
   npc.idle = 0;
   npc.down = false;
