@@ -66,7 +66,7 @@ export class Speech {
     this.hush(speaker.kind, speaker.id);
     if (this.now.length >= SAYINGS_MAX) {
       const unasked = this.now.findIndex(s => !s.asked);
-      this.now.splice(unasked < 0 ? 0 : unasked, 1);
+      this.now.splice(Math.max(unasked, 0), 1);
     }
     const s: Saying = { speaker, line, t: 0, forS: how.secs ?? toastSecs(line.sv), asked: how.asked ?? false };
     this.now.push(s);
