@@ -49,7 +49,7 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
   transform: translateY(-50%);
   padding: 12px 10px 12px 44px;
   border-radius: 4px;
-  background: rgba(16, 22, 20, 0.45);
+  background: var(--hud, rgba(16, 22, 20, 0.74));
   color: var(--ink, #f4f1e6);
   pointer-events: none;
 }
@@ -85,9 +85,9 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
   left: 13px;
   top: 50%;
   translate: 0 -50%;
-  font: 700 10px / 1 var(--display);
+  font: 700 12px / 1 var(--display);
   font-variant-numeric: tabular-nums;
-  color: var(--dim);
+  color: var(--ink, #f4f1e6);
   white-space: nowrap;
 }
 .ceiling {
@@ -130,6 +130,33 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
 }
 .near .now {
   color: var(--amber);
+}
+/* a touch screen: from the bottom, above the E prompt (raised over the speed plate on a narrow one, game.css), and shorter */
+@media (pointer: coarse) {
+  .altimeter {
+    top: auto;
+    bottom: calc(172px + 52px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+  }
+  .scale {
+    height: clamp(80px, 22vh, 180px);
+  }
+}
+@media (pointer: coarse) and (max-width: 560px) {
+  .altimeter {
+    bottom: calc(268px + 52px + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* a phone held sideways: the free strip at the top, between the aim mark and the plates on the right, with a short scale */
+@media (pointer: coarse) and (max-height: 420px) {
+  .altimeter {
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    padding-block: 8px;
+  }
+  .scale {
+    height: 90px;
+  }
 }
 @media (prefers-contrast: more) {
   .altimeter {

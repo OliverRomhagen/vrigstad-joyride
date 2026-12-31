@@ -40,7 +40,7 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
 .reads {
   display: flex;
   justify-content: flex-end;
-  gap: 14px;
+  gap: 12px;
   margin-top: 4px;
   text-align: left;
 }
@@ -57,9 +57,8 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
   gap: 6px;
 }
 .label {
-  font: 700 10px / 1 var(--display);
+  font: 700 12px / 1 var(--display);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--dim);
 }
 .value {
@@ -67,7 +66,7 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
   font-variant-numeric: tabular-nums;
 }
 .of {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--dim);
 }
 .bar {

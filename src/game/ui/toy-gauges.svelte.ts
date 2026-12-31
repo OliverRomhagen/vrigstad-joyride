@@ -3,6 +3,8 @@
 // `reach`) gives the numbers each frame. ./ToyGauges.svelte draws them in the speed plate, always; ./Altimeter.svelte
 // draws the height as a scale beside the aim mark, with the `rc-altimeter` setting on. Page code.
 
+import { CEILING_FADE_SHARE } from '#game/sim/rc-plane';
+
 /** What the gauges read from the toys each frame: null while you steer none. */
 export interface GaugeSource {
   readonly x: number;
@@ -21,8 +23,8 @@ export interface GaugeSource {
  */
 export const LIMIT_AMBER = '#ffb347';
 
-/** the share of the ceiling past which the height gauge goes amber: where the motor's pull has mostly faded */
-const NEAR_CEILING = 0.85;
+/** the share of the ceiling past which the height gauge goes amber: where the toy's climb starts to fade out */
+const NEAR_CEILING = 1 - CEILING_FADE_SHARE;
 
 /** the steps between an altimeter's numbered ticks (m), the smallest that keeps them to at most ALTIMETER_MAX_TICKS */
 const ALTIMETER_STEPS_M = [10, 20, 25, 50, 100] as const;
