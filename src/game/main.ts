@@ -73,6 +73,7 @@ import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/build
 import { type RoofEdge, Roofs } from '#world/roofs';
 import { inRoom, openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
 import { salonRoom, salonSign, salonSolids } from '#world/salon';
+import { pizzeriaFrontBase, pizzeriaRoom, pizzeriaSolids } from '#world/pizzeria';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
 import { A_PLAN } from '#world/tallasen';
@@ -256,7 +257,9 @@ import { MOOSE_HIT_KEEP, MooseHerd } from './moose';
 import { MooseMesh } from './render/moose-mesh';
 import { SkrotenMeshes } from './render/skroten';
 import { SalonMeshes } from './render/salon';
+import { PizzeriaMeshes } from './render/pizzeria';
 import { Salon, salonGoTarget } from './salon';
+import { pizzeriaGoTarget } from './pizzeria';
 import { PriceTags } from './render/price-tags';
 import { GO_REFUSAL, KIOSK, kioskBaseY, kioskPoint, onMaps, type Place, Places, SAFEHOUSES } from './places';
 import { flipLimiter, flipNeon, topSpeedOf } from './sim/upgrades';
@@ -667,10 +670,11 @@ const collide = buildings.collide.bind(buildings);
 buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and cats as walls do (#238)
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
 const salonAt = salonRoom(heightfield);   // the hair salon at Torget 1 (#2924, src/world/salon.ts): its chairs, counter and basin in src/game/salon.ts, render/salon.ts
-const rooms: readonly Room[] = [salonAt];   // the insides you walk into (src/world/rooms.ts): cut out of their houses, walls and doors as solids
+const pizzeriaAt = pizzeriaRoom(heightfield);   // Nya Gondola by the main road (#133, src/world/pizzeria.ts), drawn in render/pizzeria.ts
+const rooms: readonly Room[] = [salonAt, pizzeriaAt];   // the insides you walk into (src/world/rooms.ts): cut out of their houses, walls and doors as solids
 for (const r of rooms) openRoom(buildings, r);
-const salonFurniture = salonSolids();
-for (const { p } of salonFurniture) buildings.addSolid(p);   // the salon's counter, basin, shelf, waiting chairs and closet, which you walk round, and Rapier's too
+const salonFurniture = [...salonSolids(), ...pizzeriaSolids()];
+for (const { p } of salonFurniture) buildings.addSolid(p);   // the salon's counter, basin, shelf, waiting chairs and closet, and the pizzeria's counter, oven, tables and machines, which you walk round, and Rapier's too
 let salon: Salon | null = null;   // the barber chair, made with the character builder further down: while you sit in it, the loop stands you on its seat (playerGroundAt)
 const playerGroundAt = (x: number, z: number) => salon?.floorAt(x, z) ?? groundAt(x, z);   // yours, on the barber chair's seat while you sit in it; nobody else's (src/game/salon.ts)
 for (const p of yard.outlines) buildings.addSolid(p);   // its fence, workshop walls, hut, wrecks and heaps, before any car parks; solids, so crowds and cats don't take them for houses
@@ -865,7 +869,7 @@ const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunS
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); fadeTower(camera.position, null, Infinity); return; } // the editor camera is the builder's (build-mode.ts), not the player's; the diving tower solid at once, as build mode pauses the game (dt 0)
   cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); cameraRig.fitNearToRoom(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped && !gunBench.bench.isOpen, gunInHand, pickadoll.gunKickRad, pickadoll.aimShare);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
-  salonMeshes.update(camera.position, inRoom(salonAt, camera.position.x, camera.position.z, camera.position.y));   // the salon's room near the camera, its mirror and its light while the camera is in the salon, not in any other room
+  salonMeshes.update(camera.position, inRoom(salonAt, camera.position.x, camera.position.z, camera.position.y)); pizzeriaMeshes.update(camera.position, inRoom(pizzeriaAt, camera.position.x, camera.position.z, camera.position.y));   // the salon's room near the camera, its mirror and its light while the camera is in the salon, not in any other room
   gunBench.update(camera);   // the range's gun bench: while it's open, the camera close on the gun in its vise, after the rest
   fadeTower(camera.position, game.inCar || firstPerson.on ? null : player.mesh.position, dt);   // once the camera is where it ends up
   houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
@@ -995,6 +999,7 @@ const places: Places = new Places({ footprints: bPolys, roads: R, police: wanted
 const mapPlaces = onMaps(places.list, [BEACH_LABEL]);   // and Slättsjöbadet's name, on the minimap and the M map only (#2602)
 placeBuildings({ scene, places, heightAt: hAt, boxGeo, paintMat });
 const salonMeshes = new SalonMeshes({ scene, hemi, room: salonAt, player: player.mesh, nightLevel: () => dark });
+const pizzeriaMeshes = new PizzeriaMeshes({ scene, hemi, room: pizzeriaAt, frontBase: pizzeriaFrontBase(heightfield), nightLevel: () => dark, doc: document });
 const skrotenMeshes = new SkrotenMeshes({ scene, heightAt: hAt, owner: () => yardOwner.owner, now: () => loop.drawnS, layout: yard, coarse, carModel: d => vehicleVisuals.template(d), nightLevel: () => dark, calmMotion });
 const priceTags = new PriceTags({ doc: document, cars, visibleModel: c => vehicleVisuals.visibleModel(c) });   // Plåt-Pelle's price in the windscreens and rear windows on his lot
 await step(LoadPartId.FURNITURE);
@@ -1328,6 +1333,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     ...(lab.on('donuts') ? { donuts: () => { if (game.inCar) return { ...DONUT_START, name: 'the car park by the raggare' }; bringDonutCar(); return { x: DONUT_START.x - Math.cos(DONUT_START.h) * DOOR_STAND_M, z: DONUT_START.z - Math.sin(DONUT_START.h) * DOOR_STAND_M, h: DONUT_START.h, name: 'your car on the car park' }; } } : {}),   // go donuts (lab donuts): your last car brought out, you at its door
     hemkop: { ...PANT_STAND_AT, name: "the pantmaskin at Hemköp" },   // go hemkop: in front of the pantmaskin by its door
     frisor: salonGoTarget(game),   // go frisor: inside, behind the chair, facing it and the mirror (#2924); refused in a car, which couldn't get out of the room
+    pizzeria: pizzeriaGoTarget(game),   // go pizzeria: inside Nya Gondola's door, looking at its machines (#133); refused in a car
     tallasen: { x: A_PLAN.x, z: A_PLAN.z, h: A_PLAN.angle, name: 'the centre spot at Tallåsen' },   // go tallasen: on the A-plan, facing the north goal (#2530)
     slattsjon: { x: -164.1, z: -675.6, h: 0.48, name: "Slättsjön's south shore" },   // go slattsjon: on the grass facing the lake, where its bed slopes gently down to deep enough to swim 6 m out (#92)
     vaxjovagen: { x: -42, z: 350, h: Math.atan2(-16, -36), name: 'Växjövägen, heading out of the village' },   // go vaxjovagen: south of the houses, facing down the road out, where three stars set a roadblock ahead (#2764)
@@ -1678,7 +1684,7 @@ if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')
 // ---------- main loop (src/game/loop.ts) ----------
 // pruneCars spares the village's cars in a room: they are shared, and taking one away here would park a new one only this window has (#1404)
 let walkBounds: WorldBounds = BOUNDS;   // where you can walk: the world, or a track's fence in the training room (Arena.setWalkBounds)
-let litDraw = () => {}; const roomLitDraw = () => salonMeshes.lit(litDraw), drawLit = () => showroom.lit(roomLitDraw);   // the frame's draw in the garage's light, or in the salon's while the camera is in it, made once: the stand-in (lab characters) takes it every frame
+let litDraw = () => {}; const pizzeriaLitDraw = () => pizzeriaMeshes.lit(litDraw), roomLitDraw = () => salonMeshes.lit(pizzeriaLitDraw), drawLit = () => showroom.lit(roomLitDraw);   // the frame's draw in the garage's light, or in the salon's while the camera is in it, made once: the stand-in (lab characters) takes it every frame
 const loop: GameLoop = new GameLoop({ get remote() { return rc; }, $, renderer, sizeCanvas: () => { if (adaptiveRatio) renderer.setPixelRatio(adaptiveRatio.ratio); }, drawWithoutOwn: (draw, spot) => { litDraw = draw; if (standIn) standIn.drawWithoutOwn(drawLit, spot); else drawLit(); }, scene, camera, canvas, coarse, game, view, player, pose: playerPose, crouching: () => crouchControl.held || isCrouchKept, knockdown, rock, thrown: rider, get wandArmRad() { return colony.wand?.armRad ?? null; }, get swing() { return melee.swing; }, get carried() { const h = game.inventory.held; return h !== null && !game.inCar && heldModel(h) ? h : null; }, health, input, places, get posing() { return lookBuilder.isOpen || !!rc?.building || !!crews?.onBox; }, wanted, cars, startCam: START_CAM, barMat, barColours: [BAR_BLUE, BAR_RED], cameraRig: { update: placeCamera }, get bounds() { return walkBounds; },
   get toasting() { return hud.toasting; }, get footMoves() { return powerMoves; }, inWater, collide, groundAt: playerGroundAt, offDeck: offJetties, roofs: roofsOnFoot, tower, collideOnFoot: (p, r, from) => collide(p, r, roofs.under(groundAt(p.x, p.z) + p.y), from), spaceBrakes: (c, held, steer) => fleet.spaceBrakes(c, held, steer), drive: (c, thr, steer, brake, dt, canDrift) => inGarage() ? (liveRapierDrive() && holdRapierInPlace(rapierDrive!, c), drive(c, 0, 0, true, dt, canDrift)) : canDrift && !isRidden(c.T) && liveRapierDrive() && stepRapierDrive(rapierDrive!, c, thr, steer, brake, dt) ? loop.placeAfterSteps(c) : (drive(c, thr, steer, brake, dt, canDrift), canDrift && (towPull.ax || towPull.az) && tugCar(c, towPull.ax, towPull.az, dt)), updateTraffic, pruneCars: T => fleet.pruneAbandoned(T, game.lastCar, c => { colony.hopOffCar(meshed(c)); removeCar(c); }, c => !!net?.isVillageCar(c)), knockedOut: () => { if (!arena.downYou()) knockedOut(); }, stamina, drowned: () => actions.drowned(), hurtPlayer, runOver: (x, z, speedMs) => impactSound.knockDown(x, z, speedMs), shake, toast, hideTitleCard: () => hud.hideTitleCard(), releaseTitleCard: () => hud.releaseTitleCard(),
   stepDay, passPausedTime, updateTrisslott: dt => trisslott.update(dt), updatePotato: dt => hotPotato.update(dt), updateClosingTime: dt => closingTime.update(dt), updatePlaces: dt => { markMeshes.update(dt); if (!game.paused) potatoPlayers.update(dt, hotPotato); skrotenMeshes.update(dt, player, skrotenGate.closedShare); }, updateDriftFx, updateLights: () => { dark = lightLevel(dayClock, lightsMode); streetLights.update(); const hour = hourOf(dayClock); litWindows.update(dark, hour); windowSpill.update(dark, hour); signMeshes?.update(dark); stationMeshes.update(dark); }, updateVehicles: (T, dt) => { vehicleVisuals.update(T, dt); priceTags.update(); garage.settle(); garage.glide(dt); placeGarage(); garageHud.update(); }, updateSmoke, updatePuffs: dt => puffs.update(dt), updateBanknotes: dt => banknotes.update(dt), updateConfetti: dt => confetti.update(dt), updateNpcs, updateRagdolls: dt => { ragdolls.update(dt); ragdollMeshes.update(); pickadoll.update(dt); net?.update(); }, updateCats, drawCats: (dt, between) => catMeshes.update(dt, between), cats, rememberNpcs: () => npcMeshes.remember(), drawNpcs: (pose, alpha) => npcMeshes.update(pose, alpha), npcs: crowd.npcs, drawCarAt: (c, at) => placeCar(meshed(c), 0, at, true),

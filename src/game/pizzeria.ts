@@ -1,0 +1,18 @@
+// Nya Gondola, the pizzeria by the main road (#133): where `go pizzeria`, and the `pizzeria` mode, stands you. Its room is
+// world/pizzeria.ts and render/pizzeria.ts draws it; playing its arcade cabinet and gaming machine comes later (#3002, #2999).
+import { PIZZERIA_ENTRANCE, PIZZERIA_FACING_IN, pizzeriaPoint } from '#world/pizzeria';
+import { refuse } from './commands';
+import { GO_REFUSAL, type GoTarget } from './places';
+
+/** Where `go pizzeria` takes you: just inside the door, looking in at the machines and the counter. Refused in a car,
+ * which couldn't get out of the room. */
+export function pizzeriaGoTarget(game: { readonly inCar: boolean }): GoTarget {
+  return () =>
+    game.inCar
+      ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.')
+      : {
+          ...pizzeriaPoint(PIZZERIA_ENTRANCE.u, PIZZERIA_ENTRANCE.v),
+          h: PIZZERIA_FACING_IN,
+          name: 'Nya Gondola, the pizzeria by the main road',
+        };
+}

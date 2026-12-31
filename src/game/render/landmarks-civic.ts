@@ -2,6 +2,17 @@
 // the rest, which lists them. Plans and roofs are off the orthophoto and the walls off photos, but
 // for the sides no photo showed: the sports hall's changing rooms and way in, and the pizzeria's yard side.
 import { HEALTH_CENTRE, type LandmarkMass, PIZZERIA, PIZZERIA_BENCHES, SPORTS_HALL, WallSide } from '#world/landmarks';
+import {
+  PIZZERIA_DOOR,
+  PIZZERIA_SIDE_LIGHTS,
+  PIZZERIA_STEP_DOWN_M,
+  PIZZERIA_V0_M,
+  PIZZERIA_WINDOWS,
+  pizzeriaRoom,
+  SIDE_LIGHT_HEAD_M,
+  WINDOW_HEAD_OVER_BASE_M,
+  WINDOW_SILL_OVER_BASE_M,
+} from '#world/pizzeria';
 import { HOUSE_WHITE } from './house-meshes';
 import type { LandmarkModel, MassLook, Paint, PaneLook, Wall } from './landmark-kit';
 import { flagpole, gate, groundBy, outBy, SHEET_BLACK, solarPanels, spread } from './landmark-parts';
@@ -260,6 +271,67 @@ export function sportsHall(m: LandmarkModel) {
     boxOn(m, low, '#b9bfc0', u, v, 0.45, 0.5);
 }
 
+/** The holes in the pizzeria's low front for its room's windows, door and side lights (m, along the west wall and over
+ * the front's base, which the room's floor is `floorM` over). */
+function pizzeriaHoles(floorM: number): NonNullable<MassLook['hatches']> {
+  const along = ({ fromM, toM }: { fromM: number; toM: number }) => ({
+    s0: PIZZERIA_V0_M - toM,
+    s1: PIZZERIA_V0_M - fromM,
+  });
+  return [
+    ...PIZZERIA_WINDOWS.map(w => ({
+      side: WallSide.WEST,
+      ...along(w),
+      y0: WINDOW_SILL_OVER_BASE_M,
+      y1: WINDOW_HEAD_OVER_BASE_M,
+    })),
+    ...PIZZERIA_SIDE_LIGHTS.map(w => ({
+      side: WallSide.WEST,
+      ...along(w),
+      y0: floorM,
+      y1: floorM + SIDE_LIGHT_HEAD_M,
+    })),
+    // down into the ground: the room's step closes it under the floor
+    {
+      side: WallSide.WEST,
+      ...along(PIZZERIA_DOOR),
+      y0: floorM - PIZZERIA_STEP_DOWN_M,
+      y1: floorM + PIZZERIA_DOOR.headM,
+      doorway: true,
+    },
+  ];
+}
+
+/** A board from (s0, y0) to (s1, y1) on a wall, as cells round the holes in it (whose heights are over `base`). */
+function cellsAround(
+  s0: number,
+  s1: number,
+  y0: number,
+  y1: number,
+  holes: NonNullable<MassLook['hatches']>,
+  base: number,
+): [number, number, number, number][] {
+  const cuts = (lo: number, hi: number, inner: number[]) =>
+      [...new Set([lo, hi, ...inner.map(c => Math.min(hi, Math.max(lo, c)))])].sort((a, b) => a - b),
+    ss = cuts(
+      s0,
+      s1,
+      holes.flatMap(h => [h.s0, h.s1]),
+    ),
+    ys = cuts(
+      y0,
+      y1,
+      holes.flatMap(h => [base + h.y0, base + h.y1]),
+    ),
+    out: [number, number, number, number][] = [];
+  for (let i = 1; i < ss.length; i++)
+    for (let j = 1; j < ys.length; j++) {
+      const [a, b, c, d] = [ss[i - 1], ss[i], ys[j - 1], ys[j]];
+      if (!holes.some(h => h.s0 <= a && b <= h.s1 && base + h.y0 <= c && d <= base + h.y1)) out.push([a, b, c, d]);
+    }
+  return out;
+}
+
 export function pizzeria(m: LandmarkModel) {
   const { front, hall, north, south } = PIZZERIA.masses,
     plaster = '#d8ccb2',
@@ -274,8 +346,18 @@ export function pizzeria(m: LandmarkModel) {
     top = y + 4.3,
     shop: PaneLook = { panes: [1, 1], frame: dark, frameM: 0.07, shop: true };
   m.mass(hall, { wall: brick, roof: '#6fa596', trim: copper, plinth: plaster, overhangM: 0.4 });
+  // the room behind the front (#133, world/pizzeria.ts): its windows, door and side lights are holes, which
+  // render/pizzeria.ts frames and glazes, with the room behind them
+  const holes = pizzeriaHoles(pizzeriaRoom(m.heightfield).floorY - y);
   for (const mass of [front, north, south])
-    m.mass(mass, { wall: plaster, roof: '#75675a', trim: '#6f7577', plinth: null, overhangM: 0.06 });
+    m.mass(mass, {
+      wall: plaster,
+      roof: '#75675a',
+      trim: '#6f7577',
+      plinth: null,
+      overhangM: 0.06,
+      ...(mass === front && { hatches: holes }),
+    });
 
   // the steep sheet roof along a wall, from `s0` to `s1`: from `up` at the wall down to a lip `out` m from it. It never
   // reaches in past the wall: you stand on the low roof there
@@ -297,14 +379,11 @@ export function pizzeria(m: LandmarkModel) {
   sheet(road, 8, 23.2, h + 3.6, 0.9);
 
   // the front under it: red boards with a row of windows, narrow and wide by turns, and brown doors
-  m.board(red, west, 4.6, 22.9, y - 1.5, y + 2.7, 0.03);
+  for (const [a, b, c, d] of cellsAround(4.6, 22.9, y - 1.5, y + 2.7, holes, y)) m.board(red, west, a, b, c, d, 0.03);
   for (let at = y - 0.5; at < y + 0.7; at += 0.18) m.board('#7a302b', west, 4.6, 19.5, at, at + 0.03, 0.045);
-  for (const s of [6.2, 10.4, 14.6, 18.6]) m.window(west, s, y + 0.75, 0.95, 1.65, shop);
-  for (const s of [8.3, 12.5, 16.6]) m.window(west, s, y + 0.75, 2.1, 1.65, shop);
-  const door = groundBy(m, west, 21.2);
-  m.window(west, 20.2, door, 0.9, 2.3, { ...shop, panes: [1, 2], frame: brown });
-  m.door(west, 21.4, door, 1.5, brown, { h: 2.2, glazed: true, frame: brown });
-  m.window(west, 22.5, door, 0.6, 2.3, { ...shop, panes: [1, 2], frame: brown });
+  // north of the room, the two windows that are still the house's
+  m.window(west, 6.2, y + 0.75, 0.95, 1.65, shop);
+  m.window(west, 8.3, y + 0.75, 2.1, 1.65, shop);
   for (const v of PIZZERIA_BENCHES) {
     const g = m.ground(0.9, v),
       wood = '#b99a6b';
