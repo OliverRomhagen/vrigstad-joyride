@@ -136,6 +136,18 @@ const COUNTER_OVER_OVERSTEER_RAD_S = 0.5;
 /** What a full lock adds to or takes off a held slide's opening (rad/s): DRIFT_STEER_RATE, held so a full countersteer closes it. */
 const steerRateOf = () =>
   Math.max(RAPIER_DRIVE.DRIFT_STEER_RATE, RAPIER_DRIVE.DRIFT_OVERSTEER + COUNTER_OVER_OVERSTEER_RAD_S);
+/** 1 at or under `full`, 0 at or over `to` (m/s), eased between; `to` is held at least 0.5 over `full` */
+const fadeBelow = (v: number, full: number, to: number) => {
+  const t = Math.min(1, Math.max(0, (v - full) / Math.max(0.5, to - full)));
+  return 1 - t * t * (3 - 2 * t);
+};
+/** How much of a donut's a held slide at speed `v` (m/s) is (0–1): its wide wall, and its speed kept there (DRIFT_DONUT_*). */
+export const donutShare = (v: number) => fadeBelow(v, RAPIER_DRIVE.DRIFT_DONUT_FULL_MS, RAPIER_DRIVE.DRIFT_DONUT_TO_MS);
+/** How many times as hard as gripping a held slide at speed `v` (m/s) may pull the car round (DRIFT_TIGHT_*). */
+export const tightPullShare = (v: number) =>
+  1 +
+  (RAPIER_DRIVE.DRIFT_TIGHT_PULL_SHARE - 1) *
+    fadeBelow(v, RAPIER_DRIVE.DRIFT_TIGHT_FULL_MS, RAPIER_DRIVE.DRIFT_TIGHT_TO_MS);
 // a car read back slower than this isn't slowed by a lower c.v: the share it keeps of next to nothing is noise (m/s)
 const SLOWED_FROM_MS = 0.01;
 
@@ -642,15 +654,16 @@ export class RapierDrive {
       c.flickDir = d;
       c.flickT = 0;
     }
-    // a slide charges only while the player holds it off its wall: one left alone at the wall earns no turbo. A car in
-    // the donut challenge (Car.inDonuts) sits at its donut's wall, and its challenge counts on the turbo that carries a
-    // run past letting go
+    // a slide charges only while the player holds it: off its wall, or at it in a donut, steered into at full throttle
+    // (donutHeld), as every slide charged before #2861. One left alone at the wall earns no turbo. The donut challenge
+    // counts on the turbo that carries a run past letting go
     if (this.drift) {
       const lv = body.linvel(_lv),
-        wall = this.slideWidest(c, Math.hypot(lv.x, lv.z)),
+        now = Math.hypot(lv.x, lv.z),
+        wall = this.slideWidest(c, now),
         open = this.slideOpen(body),
         band = slideChargeBand(wall);
-      if (open > band.from && (c.inDonuts || this.slideAim < band.to)) this.charge += STEP_S;
+      if (open > band.from && (this.slideAim < band.to || this.donutHeld(now, steer, thr) > 0.5)) this.charge += STEP_S;
     }
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
     this.loose = Math.max(0, this.loose - STEP_S);
@@ -791,20 +804,19 @@ export class RapierDrive {
       // what the sliding tyres scrubbed past the slide's own pull (acc·DRIFT_THROTTLE·thr − DRIFT_DRAG) is given back along the
       // way the car goes, so a slide at full throttle powers on, more than drive()'s DRIFT_THR lets traffic, and lasts as long as Space is held.
       // At its wall the throttle gives nothing and it loses DRIFT_WALL_DRAG instead, so a slide left there washes out
-      // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. A car in the donut challenge
-      // (Car.inDonuts) is the exception: it has no wall and keeps drive()'s DRIFT_THR, as at DRIFT_THROTTLE, held at
-      // full lock, it sped up and widened off the lot
+      // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. A donut is the
+      // exception: at donut speeds, steered into at full throttle, the wall takes nothing (donutHeld), so it goes round
+      // the same circle, never faster, so never wider
       const lv = body.linvel(_lv),
         now = Math.hypot(lv.x, lv.z),
-        atWall = !c.inDonuts && this.slideAim >= RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * this.slideWidest(c, now),
+        atWall = this.slideAim >= RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * this.slideWidest(c, now),
         // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
         // slide doesn't speed it up past it
         held = Math.min(
           speedBefore +
             (atWall
-              ? -RAPIER_DRIVE.DRIFT_WALL_DRAG
-              : (thr > 0 ? acc * (c.inDonuts ? DRIVING.DRIFT_THR : RAPIER_DRIVE.DRIFT_THROTTLE) * thr : 0) -
-                DRIVING.DRIFT_DRAG) *
+              ? -RAPIER_DRIVE.DRIFT_WALL_DRAG * (1 - this.donutHeld(now, steer, thr))
+              : (thr > 0 ? acc * RAPIER_DRIVE.DRIFT_THROTTLE * thr : 0) - DRIVING.DRIFT_DRAG) *
               STEP_S,
           cap,
         ),
@@ -924,31 +936,40 @@ export class RapierDrive {
   }
 
   /**
-   * The widest a held slide may open at speed `v` (rad): RAPIER_DRIVE.DRIFT_SLIP_RAD (a car in
-   * the donut challenge's DRIFT_DONUT_SLIP_RAD, a car type's drift.maxSlipRad), and never wider than pulls as hard as
-   * gripping may, nor than the line's cap (DRIVING.DRIFT_MAX_SLIP, or the car type's drift.maxSlipRad), whatever the
-   * tunables say: past the cap the nose would chase an angle the line never reaches, and spin. It is the wall a slide left alone comes round to.
+   * How much a held slide at speed `v` (m/s) is held as a donut (0–1): its donutShare, times how far it is steered into
+   * (`steer`, of 1) and the throttle. At its wall it loses that much less of DRIFT_WALL_DRAG, and at over a half it
+   * charges there. Left alone or off the throttle it is 0, so a slide doesn't hold by itself.
+   */
+  private donutHeld(v: number, steer: number, thr: number) {
+    return donutShare(v) * Math.min(1, Math.max(0, steer * this.drift)) * Math.min(1, Math.max(0, thr));
+  }
+
+  /**
+   * The widest a held slide may open at speed `v` (rad), the wall a slide left alone comes round to: RAPIER_DRIVE.DRIFT_SLIP_RAD
+   * (a car type's drift.maxSlipRad), never wider than pulls DRIFT_TIGHT_PULL_SHARE times as hard as gripping may, and
+   * opened toward DRIFT_DONUT_SLIP_RAD at donut speeds (donutShare). Never wider than the line's cap
+   * (DRIVING.DRIFT_MAX_SLIP, or the car type's drift.maxSlipRad), whatever the tunables say: past the cap the nose
+   * would chase an angle the line never reaches, and spin.
    */
   private slideWidest(c: Car, v: number) {
     const cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
-      // a car in the donut challenge (lab donuts: its loan car, or yours on its car park) keeps a donut's wide angle,
-      // which the challenge's turns are counted on
-      widest = Math.min(
-        cap,
-        c.T.drift?.maxSlipRad ?? (c.inDonuts ? RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD : RAPIER_DRIVE.DRIFT_SLIP_RAD),
+      widest = Math.min(cap, c.T.drift?.maxSlipRad ?? RAPIER_DRIVE.DRIFT_SLIP_RAD),
+      donut = Math.min(cap, c.T.drift?.maxSlipRad ?? RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD),
+      // no wider than pulls the car round as hard as gripping may (the steering assist's cap, on this ground), and at
+      // town speeds a share harder (tightPullShare), so Space takes a tight corner tighter: the line follows the nose
+      // at DRIFT_LINE_GRIP times the angle, so at speed a wide slide would out-corner grip and keep its speed, and
+      // Space would take every fast bend
+      pullRoom =
+        ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) * tightPullShare(v) -
+          RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) *
+        this.groundGrip,
+      // the floor gives way to a cap under it, which no tunable reaches: drift-slip and either drift-max-slip go down to
+      // SLIDE_LEAST_WALL_RAD and no further
+      corner = Math.max(
+        Math.min(SLIDE_LEAST_WALL_RAD, widest),
+        Math.min(widest, pullRoom / (Math.max(0.1, v) * RAPIER_DRIVE.DRIFT_LINE_GRIP)),
       );
-    if (c.inDonuts) return widest;
-    // no wider than pulls the car round as hard as gripping may (the steering assist's cap, on this ground): the line
-    // follows the nose at DRIFT_LINE_GRIP times the angle, so at speed a wide slide would out-corner grip and keep its
-    // speed, and Space would take every fast bend. Not a car in the donut challenge, whose donut is the point
-    const pullRoom =
-      ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * this.groundGrip;
-    // the floor gives way to a cap under it, which no tunable reaches: drift-slip and either drift-max-slip go down to
-    // SLIDE_LEAST_WALL_RAD and no further
-    return Math.max(
-      Math.min(SLIDE_LEAST_WALL_RAD, widest),
-      Math.min(widest, pullRoom / (Math.max(0.1, v) * RAPIER_DRIVE.DRIFT_LINE_GRIP)),
-    );
+    return corner + (Math.max(corner, donut) - corner) * donutShare(v);
   }
 
   /**
