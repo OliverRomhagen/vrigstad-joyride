@@ -512,6 +512,7 @@ export class RcLab {
   set stand(seat: number) {
     if (seat === this.standNow) return;
     this.standNow = seat;
+    this.workshopBack = null; // the toys moved stand under you: nothing to go back to
     this.workshop.close();
     const { car, plane, heli, carHome, planeHome, heliHome } = this,
       carWaits =
@@ -1525,8 +1526,10 @@ export class RcLab {
             ? this.planeBrokenT > 0 || !this.planeResting
             : !this.heliWhole || !this.heli.onGround) ||
         Math.hypot(player.x - this.stood.x, player.z - this.stood.z) > STAND_SLACK_M)
-    )
+    ) {
+      this.workshopBack = null; // closed under you (Gripen!, a car, indoors, the toy broke): nothing to go back to
       this.workshop.close();
+    }
     if (this.workshop.isOpen) return;
     this.buildingNow = null;
     view.camYaw = this.viewBefore.yaw;
