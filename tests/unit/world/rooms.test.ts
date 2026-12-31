@@ -5,6 +5,7 @@ import { BuildingIndex } from '#world/buildings';
 import { BuildingKind } from '#world/data';
 import {
   clampIntoRoom,
+  depthInRoom,
   inRoom,
   openRoom,
   ROOM_OUTLINE_MAX_M,
@@ -97,6 +98,15 @@ describe('inRoom and roomAt', () => {
     const turned = { ...ROOM, angle: Math.PI / 2 }; // u runs south, v west
     expect(inRoom(turned, -3, 5)).toBe(true);
     expect(inRoom(turned, 3, 5)).toBe(false);
+  });
+});
+
+describe('depthInRoom', () => {
+  it('measures from the nearest wall, negative outside, as in the doorway', () => {
+    expect(depthInRoom(ROOM, 5, 3)).toBeCloseTo(3);
+    expect(depthInRoom(ROOM, 1, 3)).toBeCloseTo(1);
+    expect(depthInRoom(ROOM, 4.6, -0.4)).toBeCloseTo(-0.4);
+    expect(depthInRoom({ ...ROOM, angle: Math.PI / 2 }, -3, 0.5)).toBeCloseTo(0.5); // turned, u runs south: half a metre in from z = 0
   });
 });
 

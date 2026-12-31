@@ -85,6 +85,12 @@ export function inRoom(room: Room, x: number, z: number, y?: number, marginM = 0
   return u >= -marginM && u <= room.widthM + marginM && v >= -marginM && v <= room.depthM + marginM;
 }
 
+/** How far (m) (x, z) is inside the room's box from its nearest wall: negative outside it, as in its doorway. */
+export function depthInRoom(room: Room, x: number, z: number) {
+  const { u, v } = inFrame(room, x, z, _uv);
+  return Math.min(u, room.widthM - u, v, room.depthM - v);
+}
+
 /** The room (x, z) is in, its box grown by `marginM` (m), under its ceiling when `y` is given (m, the terrain's heights); null outside every room. */
 export function roomAt(rooms: readonly Room[], x: number, z: number, y?: number, marginM = 0): Room | null {
   for (const room of rooms) if (inRoom(room, x, z, y, marginM)) return room;

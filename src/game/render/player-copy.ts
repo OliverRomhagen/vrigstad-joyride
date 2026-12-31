@@ -32,6 +32,9 @@ export class PlayerCopy {
 
   /** whether the copy wears the player's own materials, followed on every pose */
   private readonly ownLook: boolean;
+  /** the player's posed parts the copy was made from, and what was on them then (childrenKey) */
+  private readonly sourceParts: THREE.Object3D[];
+  private readonly sourceKey: number;
 
   constructor(scene: THREE.Object3D, source: THREE.Object3D, material: THREE.Material | null) {
     this.ownLook = !material;
@@ -79,6 +82,22 @@ export class PlayerCopy {
     ghost.visible = false;
     scene.add(ghost);
     this.ghost = ghost;
+    this.sourceParts = from;
+    this.sourceKey = childrenKey(from);
+  }
+
+  /** Whether something was put on the player's posed parts or taken off since the copy was made (a hat, a gun in the
+   * hand, new hair): pose() follows a part's shape and material, not a new child, so the copy needs making again. */
+  get outdated() {
+    return childrenKey(this.sourceParts) !== this.sourceKey;
+  }
+
+  /** Takes the copy out of the scene and has the renderer drop what it keeps for each of its objects (WebGPU's render
+   * objects and their uniforms, freed only on a dispose event). The geometries and materials are the player's (or the
+   * effect's), shared, so they stay. */
+  dispose() {
+    this.ghost.removeFromParent();
+    this.ghost.traverse(o => o.dispose());
   }
 
   /**
@@ -97,4 +116,11 @@ export class PlayerCopy {
       }
     }
   }
+}
+
+/** What is on each of the parts, as one number from their children's ids, in order: it changes when a child comes or goes. */
+function childrenKey(parts: readonly THREE.Object3D[]) {
+  let key = parts.length;
+  for (const part of parts) for (const child of part.children) key = (Math.imul(key, 31) + child.id) | 0;
+  return key;
 }

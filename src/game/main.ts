@@ -71,7 +71,7 @@ import { Decks } from '#world/decks';
 import { DivingTower } from '#world/diving-tower';
 import { BUILDING_CELL_M, BuildingIndex, type StandingSolid } from '#world/buildings';
 import { type RoofEdge, Roofs } from '#world/roofs';
-import { openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
+import { inRoom, openRoom, type Room, roomAt, roomFloorAt } from '#world/rooms';
 import { CHAIR_BEHIND, SALON_FACING_BACK, salonPoint, salonRoom, salonSign, salonSolids } from '#world/salon';
 import { raceTrackMesh } from '#world/mesh/race-track-mesh';
 import { groundStripMesh } from '#world/mesh/tallasen-ground';
@@ -865,7 +865,7 @@ const sunStreaks = dayQs.get('sunrays') === SunraysSetting.OFF ? null : new SunS
 if (sunStreaks) scene.add(sunStreaks.object);
 function placeCamera(T: { x: number; z: number }, now: number, dt: number) { if (buildMode.active) { gunView.update(camera, false, null, 0); fadeTower(camera.position, null, Infinity); return; } // the editor camera is the builder's (build-mode.ts), not the player's; the diving tower solid at once, as build mode pauses the game (dt 0)
   cameraRig.update(T, now, dt); cockpit.update(inGarage()); firstPerson.update(); cameraRig.fitNearToRoom(); pickadoll.aimCamera(); gunView.update(camera, firstPerson.on && !pickadoll.scoped && !gunBench.bench.isOpen, gunInHand, pickadoll.gunKickRad, pickadoll.aimShare);   // the weapons' over-the-shoulder aim, last: it wins while you aim (declared at the end)
-  salonMeshes.update(camera.position, !!roomAt(rooms, camera.position.x, camera.position.z, camera.position.y));   // the salon's room near the camera, its mirror while the camera is in it
+  salonMeshes.update(camera.position, inRoom(salonAt, camera.position.x, camera.position.z, camera.position.y));   // the salon's room near the camera, its mirror and its light while the camera is in the salon, not in any other room
   gunBench.update(camera);   // the range's gun bench: while it's open, the camera close on the gun in its vise, after the rest
   fadeTower(camera.position, game.inCar || firstPerson.on ? null : player.mesh.position, dt);   // once the camera is where it ends up
   houses.frames?.update(camera.position.x, camera.position.z);   // the toon style's 3D window frames near the camera (#413); a builder edit replaces them
@@ -1607,7 +1607,7 @@ const lookHud = new LookBuilderHud({ root: $('look'), body: document.body, build
   refusal: () => (game.inCar ? 'Get out of the car first.' : places.inside ? 'Go outside first.' : colony.wand ? 'Put the wand away first.' : null),   // the wand's string would hang beside a stand-in; playing Kaparen, Conny or lillebror, Your look keeps the look for when you play yourself
   turnCamera: () => { view.camYaw = wrap(player.h + Math.PI); } });   // walking forward faces you the camera's way, so half a turn faces it
 // the barber chair in the salon on Torget (#2924, src/game/salon.ts): E sits you facing the mirror, with the builder on your hair only, for HAIRCUT_KR
-salon = new Salon({ room: salonAt, game, player, wallet, asYourself: playingAs === Playable.YOU, builder: lookBuilder, standAt: (x, z, h) => { standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; },
+salon = new Salon({ room: salonAt, game, player, wallet, asYourself: playingAs === Playable.YOU, get knockedDown() { return isDown(knockdown) || rider.down; }, builder: lookBuilder, standAt: (x, z, h) => { standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; },
   sit: on => { if (on) startEmote(player, EmoteId.SIT); else player.emote = null; }, openBuilder: session => lookHud.tryOpen(undefined, session), closeBuilder: () => lookHud.close() });
 salon.registerCommands(commands);   // barber-chair: what E runs at the chair
 actions.interactions.add(salon.interaction);

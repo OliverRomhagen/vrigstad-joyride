@@ -2,14 +2,28 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { paintMat } from '#game/render/models';
 import { SalonMeshes } from '#game/render/salon';
+import { WORN_FLAG } from '#game/render/worn-items';
 import { salonRoom } from '#world/salon';
 
 function setUp(night = 0) {
   const scene = new THREE.Scene(),
     hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0.1),
     room = salonRoom({ heightAt: () => 0 }),
-    meshes = new SalonMeshes({ scene, hemi, room, player: new THREE.Group(), nightLevel: () => night });
-  return { scene, hemi, room, meshes };
+    body = new THREE.Group(),
+    player = Object.assign(new THREE.Group(), { body });
+  player.name = 'you'; // its copy in the mirror keeps the name
+  player.add(body);
+  const meshes = new SalonMeshes({ scene, hemi, room, player, nightLevel: () => night });
+  return { scene, hemi, room, meshes, body };
+}
+
+/** how many objects called `name` the scene holds: the player isn't in it, so these are its copies in the mirror */
+function named(scene: THREE.Object3D, name: string) {
+  let n = 0;
+  scene.traverse(o => {
+    if (o.name === name) n++;
+  });
+  return n;
 }
 
 describe('SalonMeshes', () => {
@@ -31,6 +45,28 @@ describe('SalonMeshes', () => {
       during = hemi.intensity;
     });
     expect(during).toBe(0.1); // outside, the day's light as it is
+  });
+
+  it('shows in the mirror what you put on after you came in, and only one of you', () => {
+    const { scene, meshes, body } = setUp(),
+      inside = meshes.chairShot.from.clone();
+    meshes.update(inside, true); // the warm-up frame
+    meshes.update(inside, true);
+    const copy = () => scene.getObjectByName('you');
+    const before = copy();
+    meshes.update(inside, true);
+    expect(before).toBeDefined();
+    expect(copy()).toBe(before); // nothing changed: the same copy, not one made every frame
+    const hat = new THREE.Mesh(new THREE.BoxGeometry(), paintMat);
+    hat.name = 'hat';
+    hat.userData[WORN_FLAG] = true;
+    body.add(hat);
+    meshes.update(inside, true);
+    expect(named(scene, 'hat')).toBe(1);
+    body.remove(hat);
+    meshes.update(inside.clone().add(new THREE.Vector3(0, 0, 100)), false); // out, and back in
+    meshes.update(inside, true);
+    expect(named(scene, 'hat')).toBe(0);
   });
 
   it('frees each geometry once, the mirror sharing them, and leaves the shared paint alone', () => {

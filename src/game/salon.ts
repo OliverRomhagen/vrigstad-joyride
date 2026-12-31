@@ -52,6 +52,10 @@ const SalonRefusal = {
   BUILDER_OPEN: 'builder-open',
   /** you play as another character, whose hair is their own */
   NOT_YOURSELF: 'not-yourself',
+  /** Start isn't pressed yet: E does nothing then, but a typed `barber-chair` gets here */
+  NOT_STARTED: 'not-started',
+  /** you are knocked flat: E skips the chair then, but a typed `barber-chair` gets here */
+  KNOCKED_DOWN: 'knocked-down',
 } as const;
 /** what the chair says while you play as someone else */
 export const NOT_YOURSELF_LINE = 'You can only get a haircut as yourself.';
@@ -62,7 +66,9 @@ const CHAIR_REACH_M = 1.3;
 /** What the chair reads from the rest of the game. */
 export interface SalonDeps {
   room: Room;
-  game: { readonly inCar: boolean };
+  game: { readonly inCar: boolean; readonly started: boolean };
+  /** knocked flat on foot (sim/knockdown.ts): you get up before you sit */
+  readonly knockedDown: boolean;
   player: { readonly x: number; readonly z: number };
   wallet: Wallet;
   /** whether you play as yourself: another character's body (Conny's, Kaparen's, lillebror's) keeps its own hair */
@@ -96,7 +102,13 @@ export class Salon {
     this.session = {
       parts: HAIRCUT_PARTS,
       label: () => 'Cut',
-      bill: () => ({ what: 'Haircut', kr: HAIRCUT_KR, over: g.wallet.kr < HAIRCUT_KR }),
+      // no bill while the style you came in with is picked: nothing is owed for it
+      bill: (from, to) => {
+        const bill = haircutBill(from, to, g.wallet.kr);
+        return bill === HaircutBill.SAME
+          ? null
+          : { what: 'Haircut', kr: HAIRCUT_KR, over: bill === HaircutBill.CANT_AFFORD };
+      },
       pay: (from, to) => payForHaircut(g.wallet, from, to),
       closed: () => this.getUp(),
     };
@@ -128,6 +140,8 @@ export class Salon {
   /** Opens the builder on your hair and sits you down facing the mirror; why you weren't seated, or null when you were.
    * Refused, you stay where you stand. */
   private sitDown(): Outcome | null {
+    if (!this.g.game.started) return refuse(SalonRefusal.NOT_STARTED, 'Press Start first.');
+    if (this.g.knockedDown) return refuse(SalonRefusal.KNOCKED_DOWN, 'Get up first.');
     if (!this.g.asYourself) return refuse(SalonRefusal.NOT_YOURSELF, NOT_YOURSELF_LINE);
     if (this.g.builder.isOpen) return refuse(SalonRefusal.BUILDER_OPEN, 'Close the character builder first.');
     const why = this.g.openBuilder(this.session);
