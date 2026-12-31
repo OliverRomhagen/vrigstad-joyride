@@ -104,6 +104,8 @@ export class Hud {
   private readonly centre = { x: 0, z: 0 }; // the point the minimap is centred on now
   private viewAt = 0; // ms of the last minimap drawn, for the easing
   private readonly rim: RimButtons = { ringShare: 1, pxShare: 0 }; // the ring's controls, measured as the minimap resizes
+  private fog: CanvasGradient | null = null; // the fog past a remote's range, and its centre and radii (px) it was made for
+  private readonly fogKey = [0, 0, 0, 0];
   private calmMotion: MediaQueryList | null = null; // prefers-reduced-motion: the view takes a new radius at once
   private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
   private shownMsg: string | null = null; // the timed toast on screen, kept again if one raised while paused covers it
@@ -533,10 +535,20 @@ export class Hud {
     const { mctx, MW } = this,
       cx = q(reach.x - C.x),
       cy = q(reach.z - C.z),
-      fog = mctx.createRadialGradient(cx, cy, reach.fadeM * pxPerM, cx, cy, reach.rangeM * pxPerM);
-    fog.addColorStop(0, REACH_CLEAR);
-    fog.addColorStop(1, REACH_FOG);
-    mctx.fillStyle = fog;
+      r0 = reach.fadeM * pxPerM,
+      r1 = reach.rangeM * pxPerM,
+      k = this.fogKey;
+    // made again only when it moves or the zoom eases, not every frame
+    if (!this.fog || k[0] !== cx || k[1] !== cy || k[2] !== r0 || k[3] !== r1) {
+      this.fog = mctx.createRadialGradient(cx, cy, r0, cx, cy, r1);
+      this.fog.addColorStop(0, REACH_CLEAR);
+      this.fog.addColorStop(1, REACH_FOG);
+      k[0] = cx;
+      k[1] = cy;
+      k[2] = r0;
+      k[3] = r1;
+    }
+    mctx.fillStyle = this.fog;
     mctx.fillRect(0, 0, MW, MW);
     // a thin amber line where the signal starts to break up, in a dark edge so it reads over the ground
     mctx.beginPath();
