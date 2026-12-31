@@ -399,14 +399,14 @@ export class Hud {
       if (!placeShown(layers, p.kind)) continue;
       let dx = p.x - C.x,
         dz = p.z - C.z;
-      const L = Math.hypot(dx, dz),
-        edge = MR * PIN_SHARE;
-      if (L > edge) {
-        if (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY) continue;
-        const pin = MR * this.pinShare(dx, dz, L / MR, PIN_SHARE, SAFE_MARK_PX); // nearer in under a ring's control
+      const L = Math.hypot(dx, dz);
+      // past the rim, the kiosk and the names go; safehouses and Skroten stay pinned to it so they can be found
+      if (L > MR * PIN_SHARE && (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY)) continue;
+      const pin = MR * this.pinShare(dx, dz, PIN_SHARE, SAFE_MARK_PX); // nearer in under a ring's control
+      if (L > pin) {
         dx *= pin / L;
         dz *= pin / L;
-      } // safehouses and Skroten stay pinned to the rim so they can be found
+      }
       const x = q(dx),
         y = q(dz);
       mctx.beginPath();
@@ -438,13 +438,7 @@ export class Hud {
     if (wp) {
       const wdx = wp.x - C.x,
         wdz = wp.z - C.z,
-        o = minimapOffset(
-          wdx,
-          wdz,
-          MR,
-          MR * this.pinShare(wdx, wdz, Math.hypot(wdx, wdz) / MR, PIN_SHARE, WAYPOINT_MARK_PX),
-          _wpOffset,
-        );
+        o = minimapOffset(wdx, wdz, MR, MR * this.pinShare(wdx, wdz, PIN_SHARE, WAYPOINT_MARK_PX), _wpOffset);
       const x = q(o.dx),
         y = q(o.dz);
       _from[0] = T.x;
@@ -522,11 +516,12 @@ export class Hud {
     return this.viewR;
   }
 
-  // how far out a mark `share` of the minimap's radius out toward (dx, dz) is drawn, as a share: past `pin`, pinned
-  // there, or nearer in where that would be under one of the ring's controls (#game/minimap-rim); within it, where it
-  // is. `markPx` is the mark's half size (canvas px)
-  private pinShare(dx: number, dz: number, share: number, pin: number, markPx: number): number {
-    return share > pin ? rimPinShare(dx, dz, pin, markPx / (this.MW / 2), this.rim) : pin;
+  // how far out a mark toward (dx, dz) may be drawn, as a share of the minimap's radius: `pin`, or nearer in where that
+  // would be under one of the ring's controls (#game/minimap-rim). A mark nearer than that is drawn where it is, one
+  // farther out is pinned there, so it slides to the pin and stays clear of the controls at every distance. `markPx`
+  // is the mark's half size (canvas px)
+  private pinShare(dx: number, dz: number, pin: number, markPx: number): number {
+    return rimPinShare(dx, dz, pin, markPx / (this.MW / 2), this.rim);
   }
 
   // past the remote's range, dimmed as fog: clear within where the signal is sure, thickening as it breaks up, and as
@@ -567,7 +562,7 @@ export class Hud {
     const { mctx } = this,
       L = Math.hypot(dx, dz),
       mark = YOU_RING_R + 3, // its half size, with its edge (px)
-      edge = R * this.pinShare(dx, dz, L / R, 1 - mark / (this.MW / 2), mark), // its ring whole inside the round rim
+      edge = R * this.pinShare(dx, dz, 1 - mark / (this.MW / 2), mark), // its ring whole inside the round rim
       k = L > edge ? edge / L : 1,
       x = q(dx * k),
       y = q(dz * k);

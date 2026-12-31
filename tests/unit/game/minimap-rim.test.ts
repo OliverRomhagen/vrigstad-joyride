@@ -55,4 +55,20 @@ describe('rimPinShare', () => {
     expect(underMinus).toBeLessThan(middle);
     expect(pastEnds).toBe(0.88);
   });
+
+  // the HUD draws a mark at its true share up to what this returns, and there past it, so it slides out to the pin
+  // without a jump, and never passes under a control on the way
+  it('lets a mark coming out from the centre reach its pin clear of every control, without jumping back', () => {
+    for (const rim of [DESKTOP, PHONE])
+      for (let deg = 0; deg < 360; deg += 1) {
+        const pin = rimPinShare(...toward(deg), 0.88, MARK, rim);
+        let last = 0;
+        for (let share = 0.3; share <= 1.2; share += 0.01) {
+          const drawn = Math.min(share, pin);
+          expect(drawn).toBeGreaterThanOrEqual(last);
+          for (const slot of Object.values(RimSlot)) expect(gap(deg, drawn, slot, rim)).toBeGreaterThanOrEqual(-1e-9);
+          last = drawn;
+        }
+      }
+  });
 });
