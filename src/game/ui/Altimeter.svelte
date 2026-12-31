@@ -41,7 +41,7 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
 
 <style>
 /* a slim scale stacked above the speed plate, in the bottom-right column (#br), so it hides and dims with the HUD; no
-   plate of its own, only a dark edge round its lines and numbers to read over the sky, and a box behind the height */
+   plate of its own, only a dark edge round its lines and numbers to read over the sky */
 .altimeter {
   --dim: rgba(244, 241, 230, 0.8);
   padding: 6px 4px 6px 40px;
@@ -98,7 +98,7 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
   left: 17px;
   color: var(--amber);
 }
-/* the cross-bar: across the scale at the toy's height, the number in a box to its left */
+/* the cross-bar: across the scale at the toy's height, the number to its left */
 .cross {
   position: absolute;
   left: -10px;
@@ -113,11 +113,7 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
   right: calc(100% + 3px);
   top: 50%;
   translate: 0 -50%;
-  min-width: 3ch;
-  padding: 2px 4px;
-  border-radius: 3px;
-  background: var(--hud, rgba(16, 22, 20, 0.74));
-  font: 700 13px / 1 var(--display);
+  font: 700 14px / 1 var(--display);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -146,8 +142,8 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
   }
 }
 @media (prefers-contrast: more) {
-  .now {
-    background: rgba(10, 14, 12, 0.9);
+  .altimeter {
+    filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000);
   }
 }
 </style>
