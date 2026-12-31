@@ -106,6 +106,17 @@ const BEHIND_PLANE_M = 1.5;
 const ASIDE_TOY_M = 1.1;
 /** m from its stand that the plane still counts as at it, for `go rc` */
 const AT_HOME_M = 0.1;
+/** Where a remote reaches, round the one who holds it (m), and where its toy is: what the minimap darkens past. */
+interface ToyReach {
+  x: number;
+  z: number;
+  rangeM: number;
+  /** past this, the signal breaks up */
+  fadeM: number;
+  toyX: number;
+  toyZ: number;
+}
+
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
 const SIGNAL_FADE_FROM = 0.8;
 /** m from you past which Lillebror's car stops its laps and waits: nobody there to see it */
@@ -390,6 +401,7 @@ export class RcLab {
   // who opened the build mode from Lillebror's screen, told as it closes what Prova put on the toy (null for none)
   private workshopBack: ((tried: ToyBuild | null) => void) | null = null;
   private workshopTried: ToyBuild | null = null;
+  private readonly reachNow: ToyReach = { x: 0, z: 0, rangeM: 0, fadeM: 0, toyX: 0, toyZ: 0 };
   private guns: readonly MountedGun[] = built(DEFAULT_BUILDS.RC_PLANE).guns; // the plane's, left first
   private gunTimers: GunTimers = newGunTimers(this.guns);
   private readonly firing: number[] = []; // the guns that fire this step, reused
@@ -739,6 +751,25 @@ export class RcLab {
   /** The car you steer, while you steer the car: the loop draws the camera after it as it draws the car. */
   get steeredCar(): Car | null {
     return this.now === ToyKind.CAR ? this.car : null;
+  }
+
+  /**
+   * Where the toy you steer answers its remote, for the minimap: round you, out to its range, breaking up from `fadeM`;
+   * and where the toy is. Null when you steer none. The same object each time, changed in place.
+   */
+  get reach(): Readonly<ToyReach> | null {
+    const kind = this.now;
+    if (!kind) return null;
+    const toy = kind === ToyKind.CAR ? this.car : kind === ToyKind.PLANE ? this.plane : this.heli,
+      r = this.reachNow,
+      { player } = this.g;
+    r.x = player.x;
+    r.z = player.z;
+    r.rangeM = RANGE_M[kind];
+    r.fadeM = RANGE_M[kind] * SIGNAL_FADE_FROM;
+    r.toyX = toy.x;
+    r.toyZ = toy.z;
+    return r;
   }
 
   /** The remote's signal to the toy you steer, 0 to 1; 1 when you steer none. */

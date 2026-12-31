@@ -102,6 +102,19 @@ describe('rc lab: the remote’s range', () => {
     expect(lab.car.v).toBe(0);
     expect(lab.car.mode).toBe(CarMode.PARKED);
   });
+
+  it("tells the minimap the remote's reach round you and where the toy is, only while you steer it", () => {
+    const { lab, player } = setup();
+    expect(lab.reach).toBeNull();
+    lab.press(); // the car
+    lab.step(DT, 1, 0, false);
+    const r = lab.reach!;
+    expect([r.x, r.z, r.rangeM]).toEqual([player.x, player.z, RANGE_M[ToyKind.CAR]]);
+    expect(r.fadeM).toBeLessThan(r.rangeM);
+    expect([r.toyX, r.toyZ]).toEqual([lab.car.x, lab.car.z]);
+    lab.press();
+    expect(lab.reach).toBeNull();
+  });
 });
 
 describe('rc lab: hits on the plane', () => {

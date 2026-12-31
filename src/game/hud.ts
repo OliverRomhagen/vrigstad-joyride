@@ -20,7 +20,12 @@ const ROUTE_DASH = [6, 5]; // the route's dashes, as setLineDash takes them (px)
 const NO_DASH: number[] = [];
 const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route guide
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
-const MR = 210; // the minimap shows this far around the player (m)
+const MINI_R = 210; // the minimap shows this far around the player (m)
+const REACH_VIEW_K = 1.12; // steering a toy, it shows at least this much more than the remote's range, so its edge is in view
+const REACH_FOG = 'rgba(12, 16, 14, 0.62)'; // past the remote's range: the ground dimmed, the marks over it still read
+const REACH_CLEAR = 'rgba(12, 16, 14, 0)';
+const TOY_MARK_R = 5; // the toy you steer, a dot on the minimap (px)
+const TOY_MARK = '#f2c230'; // as your own arrow: it is yours
 const TOAST_FADE_S = 0.3; // a toast fades out over its last this many seconds
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
 const MARK_EDGE = '#1a1a14'; // the dark edge round every mark, so it reads over the painted ground
@@ -60,6 +65,19 @@ export interface HudDeps {
   readonly guide: Pick<RouteGuide, 'update'>; // the way along the roads to the waypoint, planned again as needed
   readonly paused: boolean; // a screen pauses the game: toasts raised then wait for it to close (sim/held-toasts.ts)
   readonly titleCardUp: boolean; // held toasts wait for it too, so they don't show over Gripen!
+  /**
+   * While you steer an RC toy: round you (x, z), how far its remote reaches and where its signal starts to break up (m),
+   * and where the toy is. The minimap zooms out to take the range in, and darkens past it, as fog over what it can't
+   * reach. Null otherwise.
+   */
+  readonly toyReach?: {
+    readonly x: number;
+    readonly z: number;
+    readonly rangeM: number;
+    readonly fadeM: number;
+    readonly toyX: number;
+    readonly toyZ: number;
+  } | null;
 }
 
 /** The HUD drawn over the canvas: shows toasts, the wanted stars, the health and damage bars, the minimap, the street sign and the clock. */
@@ -311,7 +329,9 @@ export class Hud {
   /** T is where the player (or their car) is, and its heading `h`. */
   drawMini(T: Point & { h: number }) {
     const { mctx, MW } = this,
-      { ground, Px, Pz, K, cars, pcar, blink, places, layers } = this.g;
+      { ground, Px, Pz, K, cars, pcar, blink, places, layers } = this.g,
+      reach = this.g.toyReach,
+      MR = reach ? Math.max(MINI_R, reach.rangeM * REACH_VIEW_K) : MINI_R; // how far it shows round you now (m)
     mctx.fillStyle = '#6f9a5e';
     mctx.fillRect(0, 0, MW, MW);
     mctx.drawImage(ground, Px(T.x - MR), Pz(T.z - MR), MR * 2 * K, MR * 2 * K, 0, 0, MW, MW);
@@ -321,6 +341,7 @@ export class Hud {
     this.g.paintOverWater(mctx);
     mctx.setTransform(1, 0, 0, 1, 0, 0);
     const q = (v: number) => ((v / MR) * 0.5 + 0.5) * MW;
+    if (reach) this.drawReachFog(reach, T, q, MW / (2 * MR));
     for (const c of cars) {
       const dx = c.x - T.x,
         dz = c.z - T.z;
@@ -329,7 +350,7 @@ export class Hud {
       const s = c.mode === CarMode.POLICE ? 12 : 6;
       mctx.fillRect(q(dx) - s / 2, q(dz) - s / 2, s, s);
     }
-    this.drawOstkaka(T, q);
+    this.drawOstkaka(T, q, MR);
     mctx.lineWidth = 3;
     mctx.strokeStyle = MARK_EDGE;
     for (const p of places) {
@@ -422,10 +443,39 @@ export class Hud {
     mctx.stroke();
     mctx.fill();
     mctx.restore();
+    if (reach) this.drawToyMark(reach.toyX - T.x, reach.toyZ - T.z, q, MR);
+  }
+
+  // past the remote's range, dimmed as fog: clear within where the signal is sure, thickening as it breaks up, and as
+  // thick as it gets past the range. One fill: a radial gradient keeps its last colour beyond its outer circle
+  private drawReachFog(reach: NonNullable<HudDeps['toyReach']>, T: Point, q: (v: number) => number, pxPerM: number) {
+    const { mctx, MW } = this,
+      cx = q(reach.x - T.x),
+      cy = q(reach.z - T.z),
+      fog = mctx.createRadialGradient(cx, cy, reach.fadeM * pxPerM, cx, cy, reach.rangeM * pxPerM);
+    fog.addColorStop(0, REACH_CLEAR);
+    fog.addColorStop(1, REACH_FOG);
+    mctx.fillStyle = fog;
+    mctx.fillRect(0, 0, MW, MW);
+  }
+
+  // the toy you steer: a dot in your arrow's colour, pinned to the rim when it is out of the minimap's square
+  private drawToyMark(dx: number, dz: number, q: (v: number) => number, R: number) {
+    const { mctx } = this,
+      L = Math.hypot(dx, dz),
+      edge = R * 0.88,
+      k = L > edge ? edge / L : 1;
+    mctx.beginPath();
+    mctx.arc(q(dx * k), q(dz * k), TOY_MARK_R, 0, Math.PI * 2);
+    mctx.fillStyle = TOY_MARK;
+    mctx.strokeStyle = MARK_EDGE;
+    mctx.lineWidth = 3;
+    mctx.stroke();
+    mctx.fill();
   }
 
   /** The ostkaka within the minimap's square, while their layer is on: a cream slice of cake, tip down, heal green along its top, in a dark edge. */
-  private drawOstkaka(T: Point, q: (v: number) => number) {
+  private drawOstkaka(T: Point, q: (v: number) => number, MR: number) {
     if (!this.g.layers[MinimapLayer.OSTKAKA.id]) return; // first: the list is gathered as it is read
     const { mctx } = this,
       list = this.g.ostkaka ?? NO_POINTS;
