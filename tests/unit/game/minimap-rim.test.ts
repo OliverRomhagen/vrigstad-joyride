@@ -28,7 +28,7 @@ function gap(deg: number, share: number, slot: RimSlot, rim: RimButtons) {
 
 describe('rimPinShare', () => {
   it('leaves a mark where no control is at the usual share', () => {
-    expect(rimPinShare(...toward(0), 0.88, MARK, DESKTOP)).toBe(0.88); // north
+    expect(rimPinShare(...toward(225), 0.88, MARK, DESKTOP)).toBe(0.88); // south-west
     expect(rimPinShare(...toward(270), 0.88, MARK, DESKTOP)).toBe(0.88); // west
   });
 
@@ -56,16 +56,15 @@ describe('rimPinShare', () => {
     expect(pastEnds).toBe(0.88);
   });
 
-  // the HUD draws a mark at its true share up to what this returns, and there past it, so it slides out to the pin
-  // without a jump, and never passes under a control on the way
-  it('lets a mark coming out from the centre reach its pin clear of every control, without jumping back', () => {
+  // the HUD draws a mark at the nearer of its true share and this, so a mark going round the map at one distance
+  // moves no more than this changes from one degree to the next
+  it('moves a mark going round near the rim by under a pixel a degree, and keeps it clear', () => {
     for (const rim of [DESKTOP, PHONE])
-      for (let deg = 0; deg < 360; deg += 1) {
-        const pin = rimPinShare(...toward(deg), 0.88, MARK, rim);
-        let last = 0;
-        for (let share = 0.3; share <= 1.2; share += 0.01) {
-          const drawn = Math.min(share, pin);
-          expect(drawn).toBeGreaterThanOrEqual(last);
+      for (const share of [0.8, 0.85, 0.88]) {
+        let last = Math.min(share, rimPinShare(...toward(-1), 0.88, MARK, rim));
+        for (let deg = 0; deg <= 360; deg += 1) {
+          const drawn = Math.min(share, rimPinShare(...toward(deg), 0.88, MARK, rim));
+          expect(Math.abs(drawn - last) / rim.pxShare).toBeLessThan(1);
           for (const slot of Object.values(RimSlot)) expect(gap(deg, drawn, slot, rim)).toBeGreaterThanOrEqual(-1e-9);
           last = drawn;
         }

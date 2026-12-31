@@ -399,11 +399,11 @@ export class Hud {
       if (!placeShown(layers, p.kind)) continue;
       let dx = p.x - C.x,
         dz = p.z - C.z;
-      const L = Math.hypot(dx, dz);
-      // past the rim, the kiosk and the names go; safehouses and Skroten stay pinned to it so they can be found
-      if (L > MR * PIN_SHARE && (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY)) continue;
-      const pin = MR * this.pinShare(dx, dz, PIN_SHARE, SAFE_MARK_PX); // nearer in under a ring's control
+      const L = Math.hypot(dx, dz),
+        pin = MR * this.pinShare(dx, dz, PIN_SHARE, SAFE_MARK_PX); // nearer in under a ring's control
       if (L > pin) {
+        // past it, the kiosk and the names go; safehouses and Skroten stay pinned there so they can be found
+        if (p.kind === PlaceKind.KIOSK || p.kind === MapPlaceKind.NAME_ONLY) continue;
         dx *= pin / L;
         dz *= pin / L;
       }
