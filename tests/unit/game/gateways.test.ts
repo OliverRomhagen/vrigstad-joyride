@@ -792,6 +792,40 @@ describe('the closet at the back of the salon, a panel gateway', () => {
     expect(t.deps.forgetPending).toHaveBeenCalled();
   });
 
+  it('after the reload, opens the picker from a spot its ?at= rounded just past the ring', () => {
+    // E at (-28.954, 76.953), 0.64 m from the closet; the reload's ?at= rounds that to 0.1 m
+    const t = atCloset(['characters'], { pending: 'closet' });
+    t.player.x = -29.0;
+    t.player.z = 77.0;
+    expect(Math.hypot(t.player.x - closet.x, t.player.z - closet.z)).toBeGreaterThan(INDOOR_GATEWAY_REACH_M);
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+  });
+
+  it('drops a way in that waits for the lab’s code once you step out of its ring, and keeps it while you stay', () => {
+    let loaded = false;
+    const t = atCloset(['characters'], { labLoaded: () => loaded });
+    t.store.set(SEEN_KEY, '["characters"]');
+    t.gateways.press();
+    t.player.x = closet.x + INDOOR_GATEWAY_REACH_M / 2; // a step about, still at the closet
+    t.gateways.update();
+    loaded = true;
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+
+    loaded = false;
+    t.player.x = closet.x;
+    vi.mocked(t.deps.forgetPending).mockClear();
+    t.gateways.press();
+    t.player.x = closet.x + 1; // a metre off while its code comes in: nearer than a mode's way in allows
+    t.gateways.update();
+    expect(t.deps.forgetPending).toHaveBeenCalled();
+    loaded = true;
+    t.player.x = closet.x; // back again: the old press doesn't open it
+    t.gateways.update();
+    expect(t.ran).toEqual(['look characters']);
+  });
+
   it('after the reload, waits for the lab’s code when it comes in after Start', () => {
     let loaded = false;
     const t = atCloset(['characters'], { pending: 'closet', labLoaded: () => loaded });

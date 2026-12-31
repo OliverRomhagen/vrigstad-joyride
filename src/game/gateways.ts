@@ -33,8 +33,16 @@ const SOURCE: CallSource = 'input';
 export const SEEN_KEY = 'gateway-labs-seen';
 /** the notice's menu kind, which the menu plate reports */
 const NOTICE = 'gateway';
-/** a way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where it was asked for (m) */
+/**
+ * a mode's way in that waits (for the lab's code, or for the notice to close) is dropped once you are this far from where
+ * it was asked for (m). A panel's is dropped once you are out of its site's reach (`atPanel`), as it only opens there
+ */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
+/**
+ * how far a lab gateway's reload can move you from where you pressed E (m): its `?at=` rounds x and z to 0.1 m
+ * (`atParam`, sim/coords.ts), at most half a 0.1 m square's diagonal, about 0.07 m, here rounded up
+ */
+const AT_ROUNDING_M = 0.1;
 /**
  * what leaving a mode with no gateway says: no title in it, which reads oddly mid-sentence ("You've left Horn.") and is
  * on the plate anyway. Getting caught in one says nothing, as Gripen! says it all
@@ -46,6 +54,12 @@ const PRESS_LINE = 'gateway';
 /** A site whose gateway switches you into a mode. */
 type ModeSite = GatewaySite & { readonly gateway: ModeGateway };
 const isModeSite = (s: GatewaySite): s is ModeSite => isMode(s.gateway);
+/**
+ * A panel opens only at its site: a ?gateway= link with no ?at= starts you at Torget, and no macro moves you to a panel.
+ * Its reach allows for the reload's rounded spot, so E at the ring's very edge still opens it once the page is back.
+ */
+const atPanel = (s: GatewaySite, x: number, z: number) =>
+  siteInReach([{ ...s, reachM: siteReachM(s) + AT_ROUNDING_M }], x, z) !== null;
 
 /** What the gateways read from the rest of the game. The getters are read when used. */
 export interface GatewaysDeps {
@@ -300,7 +314,7 @@ export class Gateways {
 
   /**
    * A few times a second: a lab gateway's way in, once the page is back from its reload and the lab's code is in, or
-   * once its notice has closed. Dropped if you walked off from where it was asked for meanwhile.
+   * once its notice has closed. Dropped if you walked off from where it was asked for meanwhile (a panel: from its site).
    */
   update() {
     const s = this.pending,
@@ -309,7 +323,9 @@ export class Gateways {
     const { player } = this.g;
     // where it was asked for, or after a reload, where you start: the way in runs wherever that is
     this.pendingAt ??= { x: player.x, z: player.z };
-    const left = Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M;
+    const left = isModeSite(s)
+      ? Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M
+      : !atPanel(s, player.x, player.z);
     if (!left && lab && !this.g.labLoaded(lab)) return;
     this.pending = this.pendingAt = null;
     this.g.forgetPending();
@@ -374,8 +390,7 @@ export class Gateways {
       // a panel: its lines open it, and a mode you're in goes on behind it. You turn the way the site faces first, your
       // back to what it opens (the salon’s closet), as the panel's camera stands in front of you: facing it, the camera would be in its doors
       const { x, z } = this.g.player;
-      // only at its site: a ?gateway= link with no ?at= starts you at Torget, and no macro moves you to a panel
-      if (!siteInReach([s], x, z)) return;
+      if (!atPanel(s, x, z)) return;
       this.g.standAt(x, z, s.h);
       const stopped = this.run(s.gateway.lines);
       if (stopped) this.g.toast(stopped.split('\n').at(-1)!, 2.5);
