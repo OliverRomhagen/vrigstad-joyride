@@ -9,12 +9,13 @@
 // (mapAfter, rosterAfter), and a card for the hero's pick under it. What is drawn first comes first in the page too, so
 // Tab follows the screen. A setup with a stage (Lillebror's) docks the card to the side and leaves the rest to the
 // game's own view of what is picked: its tabs (ChoiceLook.TABS, the toy) and the hero's card go over that view, which a
-// drag turns, the hero's options are big cards with their sketches (ChoiceLook.CARDS), and the rest fold away under a
-// line of what they hold.
+// drag turns, the hero's options are big cards with their sketches (ChoiceLook.CARDS), a field with an action (the
+// builds, with Bygg om) stays open with its button, and the rest fold away under a line of what they hold.
 import Check from '@lucide/svelte/icons/check';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
 import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 import RotateCw from '@lucide/svelte/icons/rotate-cw';
+import Wrench from '@lucide/svelte/icons/wrench';
 import { untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import { type ModeSetupScreen, SETUP_CLOSE_KEY } from '#game/mode-setup-screen.svelte';
@@ -59,7 +60,10 @@ const card = $derived(preview?.card);
 const staged = $derived(!!screen.setup?.stage);
 const isTabs = (f: SetupField) => f.kind === SetupFieldKind.CHOICE && f.look === ChoiceLook.TABS;
 const tabFields = $derived(staged ? parts.compact.filter(isTabs) : []);
-const foldFields = $derived(staged ? parts.compact.filter(f => !isTabs(f)) : []);
+// a field with an action button (Lillebror's builds) is drawn open, so the button is in sight; the rest fold
+const hasAction = (f: SetupField) => f.kind === SetupFieldKind.CHOICE && !!f.action;
+const openFields = $derived(staged ? parts.compact.filter(f => !isTabs(f) && hasAction(f)) : []);
+const foldFields = $derived(staged ? parts.compact.filter(f => !isTabs(f) && !hasAction(f)) : []);
 // what the tabs hold, said with the hero's heading: the cards under it are that toy's, and focus starts on them
 const tabPicks = $derived(tabFields.map(f => pickedLabel(f, screen.values[f.id], screen.values)).join(', '));
 // px of a drag one press of a turn button stands for: an eighth of a round at the build mode's turn per px
@@ -430,6 +434,25 @@ function focusFirst(el: HTMLElement) {
             <fieldset class="field" aria-labelledby={HERO_HEADING_ID}>{@render fieldBody(hero, false)}</fieldset>
           </section>
         {/if}
+        {#each openFields as f (f.id)}
+          <fieldset class="field open-field">
+            <legend>{f.label}</legend>
+            {@render fieldBody(f, false)}
+            {#if f.kind === SetupFieldKind.CHOICE && f.action}
+              {@const action = f.action}
+              <button
+                type="button"
+                class="action"
+                aria-describedby="setup-{f.id}-action-hint"
+                onclick={() => screen.act(action)}
+              >
+                <Wrench size="1em" aria-hidden="true" />
+                <span lang={action.lang}>{action.label}</span>
+              </button>
+              <span class="action-hint" id="setup-{f.id}-action-hint">{action.hint}</span>
+            {/if}
+          </fieldset>
+        {/each}
         {#each foldFields as f (f.id)}
           <details class="fold">
             <summary>
@@ -941,6 +964,43 @@ legend {
   .mode {
     grid-template-columns: 104px minmax(0, 1fr) 1em;
     gap: 10px;
+  }
+}
+/* a field drawn open for its action: its options, the picked one's line, then the button and what it does */
+.open-field .action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 2px solid var(--gold);
+  border-radius: 4px;
+  background: none;
+  color: var(--gold);
+  font: 700 15px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+}
+.open-field .action-hint {
+  display: block;
+  margin-top: 4px;
+  font: 500 13px var(--body);
+  color: var(--dim);
+}
+.open-field .action:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .open-field .action:hover {
+    background: rgba(240, 200, 60, 0.14);
+  }
+}
+@media (pointer: coarse) {
+  .open-field .action {
+    min-height: 44px;
   }
 }
 /* the folded fields: what they hold in a line, Change to open them */

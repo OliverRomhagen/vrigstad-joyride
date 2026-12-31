@@ -8,6 +8,7 @@ import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import {
   type ModeSetup,
+  type SetupAction,
   SetupFieldKind,
   type SetupValue,
   type SetupValues,
@@ -177,6 +178,20 @@ export class ModeSetupScreen {
       if (this.isOpen && !this.note) this.note = text;
     }, NOTE_AGAIN_MS);
   }
+
+  /**
+   * A field's action button: the screen closes, as its command opens another (the build mode), and the picks' line runs
+   * under the action's command. Refused, the screen opens again on the same picks with why.
+   */
+  act = (action: SetupAction) => {
+    const setup = this.setup;
+    if (!setup) return;
+    const values = this.values;
+    this.close();
+    const outcome = this.g.run(setupLine(setup, values, action.command));
+    if (outcome.ok || !this.open(setup, values)) return;
+    this.say(outcome.text);
+  };
 
   /** Sets a field's value: a choice's option, a pick's options, a level's slider values. */
   set(fieldId: string, value: SetupValue) {
