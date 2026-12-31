@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BOATING, type Hull, SHORE_BUMP_MS, type ShoreDistance, stepOnWater } from '#game/sim/water-drive';
+import {
+  BOATING,
+  type Hull,
+  hullShoreDistance,
+  isAground,
+  type ShoreDistance,
+  stepOnWater,
+} from '#game/sim/water-drive';
 
 const DT = 1 / 60;
 const TOP_MS = 20;
@@ -10,12 +17,12 @@ const westOfShore: ShoreDistance = x => -x;
 
 const hull = (h = 0, v = 0): Hull => ({ x: -100, z: 0, h, vh: h, v, slip: 0, yr: 0 });
 
-/** Steps `c` for `s` seconds with the same inputs, returning the hardest shore hit (m/s). */
+// the same shore, but the bank's distance is known only 12 m up it, as the lakes' is
+const knownBank: ShoreDistance = x => (x > 12 ? Number.POSITIVE_INFINITY : -x);
+
+/** Steps `c` for `s` seconds with the same inputs. */
 function ride(c: Hull, s: number, thr: number, steer: number, brake = false, shore = open) {
-  let hardest = 0;
-  for (let t = 0; t < s; t += DT)
-    hardest = Math.max(hardest, stepOnWater(c, thr, steer, brake, DT, TOP_MS, ACC_MS2, shore));
-  return hardest;
+  for (let t = 0; t < s; t += DT) stepOnWater(c, thr, steer, brake, DT, TOP_MS, ACC_MS2, shore);
 }
 
 describe('stepOnWater', () => {
@@ -82,23 +89,70 @@ describe('stepOnWater', () => {
     expect(slow.yr).toBeGreaterThan(fast.yr);
   });
 
-  it('keeps off the shore: heading straight at it, it stops short and bumps back', () => {
+  it('run at the shore flat out, it rides up onto the bank, grinds to a stop there and is stranded', () => {
     const c = hull(Math.PI / 2, TOP_MS); // east, at the shore
     c.x = -10;
-    const hit = ride(c, 2, 1, 0, false, westOfShore);
+    ride(c, 3, 1, 0, false, westOfShore);
+    expect(c.v).toBe(0);
+    expect(isAground(c, westOfShore)).toBe(true);
+    expect(c.x).toBeGreaterThan(7); // some 10 m up the bank: 20 m/s at 20 m/s²
+    expect(c.x).toBeLessThan(11);
+    const x = c.x,
+      h = c.h;
+    ride(c, 3, 1, 1, false, westOfShore); // its jet sucks air: no throttle, steering or reverse moves it
+    ride(c, 3, -1, -1, false, westOfShore);
+    expect(c.x).toBe(x);
+    expect(c.h).toBe(h);
+  });
+
+  it('stops on the last ground it knows, if the bank runs out of reach first', () => {
+    const c = hull(Math.PI / 2, TOP_MS * 2);
+    c.x = -10;
+    ride(c, 4, 1, 0, false, knownBank);
+    expect(c.v).toBe(0);
+    expect(c.x).toBeLessThanOrEqual(12);
+    expect(isAground(c, knownBank)).toBe(true);
+  });
+
+  it('nudged in gently, the shore holds it off, afloat', () => {
+    const c = hull(Math.PI / 2, BOATING.BEACH_MS * 0.8);
+    c.x = -3;
+    ride(c, 2, 0, 0, false, westOfShore);
     expect(c.x).toBeLessThanOrEqual(-BOATING.SHORE_MARGIN_M + 1e-6);
-    expect(hit).toBeGreaterThan(SHORE_BUMP_MS);
+    expect(isAground(c, westOfShore)).toBe(false);
+    ride(c, 2, -1, 0, false, westOfShore); // and backs off it
+    expect(c.x).toBeLessThan(-BOATING.SHORE_MARGIN_M - 1);
   });
 
   it('slides on along the shore when it grazes it', () => {
-    const c = hull(Math.PI / 6, TOP_MS); // north-north-east, 30° into the shore along x = 0
-    c.x = -1.3; // a step from the shore's margin
-    const z0 = c.z,
-      hit = stepOnWater(c, 0, 0, false, DT, TOP_MS, ACC_MS2, westOfShore);
-    expect(hit).toBeGreaterThan(0);
+    const c = hull(Math.PI / 18, TOP_MS); // 10° into the shore along x = 0: 3.5 m/s into it, under the speed that beaches
+    c.x = -1.21; // a step from the shore's margin
+    const z0 = c.z;
+    stepOnWater(c, 0, 0, false, DT, TOP_MS, ACC_MS2, westOfShore);
+    expect(isAground(c, westOfShore)).toBe(false);
     expect(c.v).toBeGreaterThan(TOP_MS * 0.7); // it keeps most of its speed, along the shore
     ride(c, 0.5, 0, 0, false, westOfShore);
     expect(c.z).toBeLessThan(z0 - 3);
     expect(c.x).toBeLessThanOrEqual(-BOATING.SHORE_MARGIN_M + 1e-6);
+  });
+});
+
+describe('hullShoreDistance', () => {
+  // the lake's shore distance is Infinity away from every shore, in the lake and on land alike
+  const lakes = (shoreM: number, lake: number) => ({ lakeShoreDistance: () => shoreM, lakeAt: () => lake });
+  const aground = (shoreM: number, lake: number) =>
+    isAground({ x: 0, z: 0 }, (x, z) => hullShoreDistance(lakes(shoreM, lake), x, z));
+
+  it('leaves a hull far out on a lake afloat', () => {
+    expect(aground(Number.POSITIVE_INFINITY, 0)).toBe(false);
+  });
+
+  it('has a hull far inland aground', () => {
+    expect(aground(Number.POSITIVE_INFINITY, -1)).toBe(true);
+  });
+
+  it('keeps the distance to a shore in reach', () => {
+    expect(hullShoreDistance(lakes(5, 0), 0, 0)).toBe(5);
+    expect(hullShoreDistance(lakes(-5, -1), 0, 0)).toBe(-5);
   });
 });
