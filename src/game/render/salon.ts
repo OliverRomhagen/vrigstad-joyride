@@ -25,11 +25,21 @@ import {
   SECOND_CHAIR,
   WAITING_CHAIRS_U,
 } from '#world/salon';
-import { col, LEGACY_LIGHT } from '#world/three-legacy';
+import { col } from '#world/three-legacy';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
 import { boxGeo, mergeGeo, paintMat } from './models';
 import { PlayerCopy } from './player-copy';
+import {
+  type Box,
+  drawInRoomLight,
+  ROOM_GLOW as GLOW,
+  ROOM_GLOW_DAY as GLOW_DAY,
+  ROOM_GLOW_NIGHT as GLOW_NIGHT,
+  pane,
+  roomFrame,
+  span,
+} from './room-kit';
 import { INK_CREASE_DEG } from './toon-style';
 import { WINDOW_GLASS } from './window-frames';
 
@@ -48,18 +58,6 @@ const HOUSE_BEHIND_M = 5;
 const SHOT_FROM = { u: 0.75, y: 1.45, v: 0.35 },
   FACE_Y_M = 1.35, // your face over the floor, sitting
   FACE_V_M = 0.08; // ahead of the chair's middle
-/** the warm glow the walls and lamps take on, by day (the shop's lights are on) and added at night (sRGB) */
-const GLOW = '#ffd9a0',
-  GLOW_DAY = 0.05,
-  GLOW_NIGHT = 0.06;
-/** the sky light while the camera is in the room, the shop's lamps on (r128 units, as daylight.ts's; sRGB colours): at
- * night it lights you as the room glows, by day the day's stronger light stays */
-const ROOM_FILL_I = 0.5 * LEGACY_LIGHT,
-  ROOM_FILL_SKY = col('#ffe6c4'),
-  ROOM_FILL_FLOOR = col('#6e5f4e');
-// the day's sky light, kept over a draw in the room's
-const _sky = new THREE.Color(),
-  _ground = new THREE.Color();
 // the room's paints (sRGB)
 const WALL = '#e6dccd',
   SKIRTING = '#8c7a66',
@@ -83,18 +81,6 @@ const WALL = '#e6dccd',
   CLOSET = '#7f9088',
   LIT_PANE = '#ffd9a0',
   DAYLIGHT = '#d6e6ee';
-
-type Box = Parameters<typeof boxGeo>[0][number];
-/** A box from (u0, y0, v0) to (u1, y1, v1) in the room's frame, y over its floor (m). */
-const span = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, k: string): Box => [
-  u1 - u0,
-  y1 - y0,
-  v1 - v0,
-  (u0 + u1) / 2,
-  (y0 + y1) / 2,
-  (v0 + v1) / 2,
-  k,
-];
 
 /** What the salon's meshes read from the rest of the game. */
 export interface SalonMeshDeps {
@@ -292,28 +278,11 @@ export class SalonMeshes {
   }
 
   /**
-   * Draws with `draw`. While the camera is in the room, the world's sky light takes the room's warm fill for the draw, at
-   * least as strong as the day's, and gets the day's back after it, also when it throws: you are lit indoors at night as
-   * the room glows. The same light rather than one of its own, as the garage's showroom does (render/showroom.ts lit):
-   * three builds each material's shader for the lights that light it, so a light more or less would rebuild them.
+   * Draws with `draw`, in the room's light while the camera is in the room (room-kit.ts drawInRoomLight).
    */
   lit(draw: () => void) {
     if (!this.mirrored) return draw();
-    const { hemi } = this.g,
-      hemiI = hemi.intensity,
-      dark = this.g.nightLevel();
-    _sky.copy(hemi.color);
-    _ground.copy(hemi.groundColor);
-    hemi.intensity = Math.max(hemiI, ROOM_FILL_I);
-    hemi.color.lerp(ROOM_FILL_SKY, dark);
-    hemi.groundColor.lerp(ROOM_FILL_FLOOR, dark);
-    try {
-      draw();
-    } finally {
-      hemi.intensity = hemiI;
-      hemi.color.copy(_sky);
-      hemi.groundColor.copy(_ground);
-    }
+    drawInRoomLight(this.g.hemi, this.g.nightLevel(), draw);
   }
 
   /** Takes the salon out of the scene and frees what it made, each geometry and material once: the mirror's copies share
@@ -332,14 +301,6 @@ export class SalonMeshes {
     for (const m of materials) m.dispose();
     this.owned.length = 0;
   }
-}
-
-/** The room's frame as a matrix: its (u, y over the floor, v) to the world's (x, y, z). */
-function roomFrame(room: Room) {
-  // u along (cos a, sin a) and v along (−sin a, cos a): a turn of −a about y
-  return new THREE.Matrix4()
-    .makeTranslation(room.x, room.floorY, room.z)
-    .multiply(new THREE.Matrix4().makeRotationY(-room.angle));
 }
 
 // the window's frame and bars, the door's frame, its leaf standing open into the shop, and the step up to it
@@ -498,11 +459,6 @@ function chromeParts() {
 function lampBoxes(): Box[] {
   const { ceilingM: h, depthM: d } = SALON_SIZE;
   return [2.5, 5.5, 8.5].map(u => span(u - 0.6, u + 0.6, h - 0.04, h, d / 2 - 0.3, d / 2 + 0.3, GLOW));
-}
-
-// an upright pane across the frame's u from u0 to u1 and y0 to y1, at v
-function pane(u0: number, u1: number, y0: number, y1: number, v: number) {
-  return new THREE.PlaneGeometry(u1 - u0, y1 - y0).translate((u0 + u1) / 2, (y0 + y1) / 2, v);
 }
 
 // the window's glass
