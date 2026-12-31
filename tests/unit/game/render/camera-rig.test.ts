@@ -5,6 +5,7 @@ import type { Sky } from '#game/render/sky';
 import { CAMERA_FOV_DEG } from '#game/render/stage';
 import { newGameState, newViewState } from '#game/state';
 import { Decks } from '#world/decks';
+import { inRoom, type Room, RoomWall } from '#world/rooms';
 
 // a rig on flat ground at height 0, following you on foot; `camY` is where the camera stands after a frame
 function rig(
@@ -15,6 +16,7 @@ function rig(
   ground = 0,
   towerTopAt?: (x: number, z: number) => number,
   bodySizeK?: number,
+  roomAt?: (x: number, z: number, y: number, marginM: number) => Room | null,
 ) {
   const game = { ...newGameState(), started: true };
   const camera = new THREE.PerspectiveCamera(),
@@ -39,6 +41,7 @@ function rig(
     swimming: ground <= -1.2, // the lake 1.2 m deep or more, as at the diving tower: you swim
     bodySizeK,
     towerTopAt,
+    roomAt,
   });
   return { r, game, camera, view, camY: () => camera.position.y };
 }
@@ -54,7 +57,42 @@ const overEdge = (camera: THREE.Camera, you: { z: number }) => {
   return BED + 1.4 + (c.y - BED - 1.4) * k - 0.4;
 };
 
+// a room 10 m wide and 6 m deep on the ground, its front wall along z = 0 with a door in it from x 4 to 5.2: the camera
+// north of you (yaw π), you facing south, into the room
+const ROOM: Room = {
+  x: 0,
+  z: 0,
+  angle: 0,
+  widthM: 10,
+  depthM: 6,
+  floorY: 0,
+  ceilingM: 2.8,
+  doors: [{ wall: RoomWall.FRONT, fromM: 4, toM: 5.2 }],
+};
+const inTheRoom = (x: number, z: number, y: number, marginM: number) => (inRoom(ROOM, x, z, y, marginM) ? ROOM : null);
+
 describe('CameraRig', () => {
+  it('stays inside a room with your back to its wall, as near as you can stand to it (#2924)', () => {
+    const { r, camera, view } = rig(false, false, undefined, undefined, 0, undefined, undefined, inTheRoom);
+    view.camYaw = Math.PI;
+    const you = { x: 2, z: 0.5, floor: 0 }; // your centre as near the front wall as it comes (player.ts WALL_R_M)
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(camera.position.z).toBeGreaterThan(0.39); // inside the box, ROOM_CLEAR_M from the wall, not behind it
+  });
+
+  it("stays behind you in a room's doorway, facing in (#2924)", () => {
+    const { r, camera, view } = rig(false, false, undefined, undefined, 0, undefined, undefined, inTheRoom);
+    view.camYaw = Math.PI;
+    const you = { x: 4.6, z: 1, floor: 0 };
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT); // in the room first, so it keeps you while you step back out
+    you.z = -0.4; // in the doorway, just outside the box
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(camera.position.z).toBeLessThan(you.z); // north of you, behind, not ahead looking back
+    you.z = 0.34; // just inside, where the clamp has begun but would still carry the camera ahead of you
+    for (let t = 0; t < 1; t += DT) r.update(you, 0, DT);
+    expect(camera.position.z).toBeLessThan(you.z);
+  });
+
   it('tilts up over a jetty between it and you in the water, eased, until your shoulders show over its edge (#2806)', () => {
     const { r, camera } = rig(false, false, undefined, jetty, BED),
       plain = rig(false, false, undefined, undefined, BED),
