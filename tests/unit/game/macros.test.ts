@@ -325,6 +325,7 @@ describe('built-in macros', () => {
         'hopptornet',
         'waypoint',
         'frisor',
+        'vattenskoter',
       ]),
     );
   });
@@ -357,6 +358,7 @@ describe('built-in macros', () => {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
         tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
         slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
+        vattenskoter: { x: 0, z: 0, h: 0, name: "the camping's jetski" }, // and the hire jetski's bank, from JETSKI_MOORING
         vaxjovagen: { x: 0, z: 0, h: 0, name: 'Växjövägen, heading out of the village' }, // and the road out, for roadblocks
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT
