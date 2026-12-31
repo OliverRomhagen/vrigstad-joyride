@@ -17,6 +17,8 @@ import {
 
 /** The key that closes it, as the close button's title names it. */
 export const SETUP_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
+/** ms between clearing the note and writing the same refusal again: long enough for a screen reader to see it go */
+const NOTE_AGAIN_MS = 100;
 /** The keys that press Start from a field (a radio, a checkbox, a slider), as a form's Enter would. */
 const SETUP_START_CODES: readonly string[] = ['Enter', 'NumpadEnter'];
 /**
@@ -156,12 +158,25 @@ export class ModeSetupScreen {
     if (!line) return this.close();
     const outcome = this.g.run(line);
     if (!outcome.ok) {
-      this.note = outcome.text;
+      this.say(outcome.text);
       return;
     }
     this.close();
     if (outcome.text) this.g.say?.(outcome.text);
   };
+
+  // the note, in its polite live line: the same refusal again is cleared first and written a moment later, so a
+  // screen reader reads it again rather than hearing nothing new
+  private say(text: string) {
+    if (text !== this.note) {
+      this.note = text;
+      return;
+    }
+    this.note = '';
+    setTimeout(() => {
+      if (this.isOpen && !this.note) this.note = text;
+    }, NOTE_AGAIN_MS);
+  }
 
   /** Sets a field's value: a choice's option, a pick's options, a level's slider values. */
   set(fieldId: string, value: SetupValue) {
@@ -190,7 +205,7 @@ export class ModeSetupScreen {
     if (!this.setup) return;
     const outcome = this.g.run(setupLine(this.setup, this.values));
     if (outcome.ok) this.close();
-    else this.note = outcome.text;
+    else this.say(outcome.text);
   };
 
   /** Sees each key first while open: Esc closes it, Enter in a field starts; the game's keys wait. */

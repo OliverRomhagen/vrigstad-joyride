@@ -167,6 +167,10 @@ describe('the RC toys: rc play', () => {
     expect(t.run('rc play car standard torget-rings')).toMatchObject({ ok: false, code: 'no-such-activity' });
     expect(t.did).toEqual([]);
     expect(setUp(false).run('rc setup')).toMatchObject({ ok: false, code: 'not-started' });
+    const steering = setUp();
+    steering.rc.take(ToyKind.CAR); // the screen frames a toy at its stand: not one in your hands
+    expect(steering.run('rc setup')).toMatchObject({ ok: false, code: 'steering' });
+    expect(steering.opened).toEqual([]);
   });
 
   it("opens Lillebror's screen, whose Start line plays what it shows", () => {
