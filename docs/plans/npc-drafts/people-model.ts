@@ -1707,7 +1707,7 @@ const TORSOS: Partial<Record<AnyKind, Taper>> = {
   [BodyKind.PENSIONER]: [0.9, 1],
   [BodyKind.LANDSFISKAL]: [1, 0.85],
   [BodyKind.GUNNAR]: [1, 0.86], // a drill chest over thin old legs
-  [BodyKind.PASTORN]: [1, 0.92], // soft and round, the cardigan to the hip
+  [BodyKind.PASTORN]: [1, 0.92], // soft and round
 };
 const samePlace = (a: BoxPart, b: BoxPart) => a.slice(0, 6).every((v, i) => v === b[i]);
 
