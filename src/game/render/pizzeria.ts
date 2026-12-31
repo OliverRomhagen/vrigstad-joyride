@@ -23,6 +23,7 @@ import type { Room } from '#world/rooms';
 import { col } from '#world/three-legacy';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
+import { cellsAround } from './landmark-kit';
 import { boxGeo, mergeGeo, paintMat } from './models';
 import {
   type Box,
@@ -93,7 +94,8 @@ const PRINT = {
   slotsScreen: [256, 696, 240, 192],
   cloth: [0, 896, 128, 128],
 } as const;
-type PrintPart = keyof typeof PRINT;
+/** A part of the printed canvas: x, y from the top, width, height (px). */
+type PrintRect = readonly [number, number, number, number];
 
 /** Which way a printed pane faces, in the room's frame. */
 const Facing = { BACK: 'back', UP: 'up', MINUS_U: 'minus-u', PLUS_U: 'plus-u' } as const;
@@ -342,26 +344,13 @@ function frontBoxes(openings: readonly Opening[]): Box[] {
 // the front's inner side round its openings, as cells of a grid cut at every opening's edges
 function frontInner(openings: readonly Opening[]): Box[] {
   const { widthM: w, ceilingM: h } = PIZZERIA_SIZE,
-    cuts = (lo: number, hi: number, inner: number[]) =>
-      [...new Set([lo, hi, ...inner.map(c => Math.min(hi, Math.max(lo, c)))])].sort((a, b) => a - b),
-    us = cuts(
-      -0.2,
-      w + 0.2,
-      openings.flatMap(o => [o.u0 - 0.06, o.u1 + 0.06]),
-    ),
-    ys = cuts(
-      0,
-      h,
-      openings.flatMap(o => [o.y0 - (o.isDoor ? 0 : 0.06), o.y1 + 0.06]),
-    ),
-    boxes: Box[] = [];
-  for (let i = 1; i < us.length; i++)
-    for (let j = 1; j < ys.length; j++) {
-      const [a, b, c, d] = [us[i - 1], us[i], ys[j - 1], ys[j]];
-      const inHole = openings.some(o => o.u0 - 0.06 <= a && b <= o.u1 + 0.06 && o.y0 - 0.06 <= c && d <= o.y1 + 0.06);
-      if (!inHole) boxes.push(span(a, b, c, d, INNER_FROM_V_M, 0, WALL));
-    }
-  return boxes;
+    framed = openings.map(o => ({
+      s0: o.u0 - 0.06,
+      s1: o.u1 + 0.06,
+      y0: o.y0 - (o.isDoor ? 0 : 0.06),
+      y1: o.y1 + 0.06,
+    }));
+  return cellsAround(-0.2, w + 0.2, 0, h, framed).map(([a, b, c, d]) => span(a, b, c, d, INNER_FROM_V_M, 0, WALL));
 }
 
 // the room's floor, walls, ceiling and what stands in it
@@ -613,9 +602,9 @@ function shineBoxes(): Box[] {
   return boxes;
 }
 
-// a pane for `part` of the printed canvas, u0..u1 (or v0..v1, for a pane facing along u) by y0..y1, at `at`, facing `facing`
-function printedPane(part: PrintPart, a0: number, a1: number, y0: number, y1: number, at: number, facing: Facing) {
-  const [x, y, w, h] = PRINT[part],
+// a pane for the part `rect` of the printed canvas, u0..u1 (or v0..v1, for a pane facing along u) by y0..y1, at `at`, facing `facing`
+function printedPane(rect: PrintRect, a0: number, a1: number, y0: number, y1: number, at: number, facing: Facing) {
+  const [x, y, w, h] = rect,
     geo = new THREE.PlaneGeometry(Math.abs(a1 - a0), Math.abs(y1 - y0)),
     uv = geo.getAttribute('uv');
   for (let i = 0; i < uv.count; i++)
@@ -642,20 +631,20 @@ function printedPanes(glowing: boolean): THREE.BufferGeometry[] {
     back = a.v0 + 0.3;
   if (glowing)
     return [
-      printedPane('slotsHeader', s.u0 + 0.02, s.u1 - 0.02, s.hM - 0.33, s.hM - 0.02, s.v0 + 0.045, Facing.BACK),
-      printedPane('slotsScreen', s.u0 + 0.07, s.u1 - 0.07, 1.03, 1.43, s.v0 - 0.035, Facing.BACK),
-      printedPane('marquee', a.u0 + 0.02, a.u1 - 0.02, 1.57, a.hM - 0.02, back - 0.105, Facing.BACK),
-      printedPane('arcadeScreen', a.u0 + 0.08, a.u1 - 0.08, 1.12, 1.53, back - 0.035, Facing.BACK),
+      printedPane(PRINT.slotsHeader, s.u0 + 0.02, s.u1 - 0.02, s.hM - 0.33, s.hM - 0.02, s.v0 + 0.045, Facing.BACK),
+      printedPane(PRINT.slotsScreen, s.u0 + 0.07, s.u1 - 0.07, 1.03, 1.43, s.v0 - 0.035, Facing.BACK),
+      printedPane(PRINT.marquee, a.u0 + 0.02, a.u1 - 0.02, 1.57, a.hM - 0.02, back - 0.105, Facing.BACK),
+      printedPane(PRINT.arcadeScreen, a.u0 + 0.08, a.u1 - 0.08, 1.12, 1.53, back - 0.035, Facing.BACK),
     ];
   const panes = [
-    printedPane('mural', 4.0, 6.9, 1.2, 2.55, d - 0.025, Facing.BACK),
-    printedPane('menu', 0.4, 2.3, 1.7, 2.5, w - 0.045, Facing.MINUS_U),
-    printedPane('arcadeSide', back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u0 - 0.005, Facing.MINUS_U),
-    printedPane('arcadeSide', back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u1 + 0.005, Facing.PLUS_U),
+    printedPane(PRINT.mural, 4.0, 6.9, 1.2, 2.55, d - 0.025, Facing.BACK),
+    printedPane(PRINT.menu, 0.4, 2.3, 1.7, 2.5, w - 0.045, Facing.MINUS_U),
+    printedPane(PRINT.arcadeSide, back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u0 - 0.005, Facing.MINUS_U),
+    printedPane(PRINT.arcadeSide, back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u1 + 0.005, Facing.PLUS_U),
   ];
   for (const [u, v, half] of allTables()) {
     const k = half - 0.005; // the cloth's top reaches half + 0.02: in by 2.5 cm
-    panes.push(printedPane('cloth', u - k, u + k, v + k, v - k, CLOTH_Y_M + 0.003, Facing.UP));
+    panes.push(printedPane(PRINT.cloth, u - k, u + k, v + k, v - k, CLOTH_Y_M + 0.003, Facing.UP));
   }
   return panes;
 }
@@ -679,8 +668,8 @@ function printCanvas(doc: Document): HTMLCanvasElement | null {
   canvas.width = canvas.height = PRINT_PX;
   const c = canvas.getContext('2d');
   if (!c) return null;
-  const at = (part: PrintPart, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void) => {
-    const [x, y, w, h] = PRINT[part];
+  const at = (rect: PrintRect, paint: (c: CanvasRenderingContext2D, w: number, h: number) => void) => {
+    const [x, y, w, h] = rect;
     c.save();
     c.translate(x, y);
     c.beginPath();
@@ -689,14 +678,14 @@ function printCanvas(doc: Document): HTMLCanvasElement | null {
     paint(c, w, h);
     c.restore();
   };
-  at('mural', paintMural);
-  at('menu', paintMenu);
-  at('marquee', paintMarquee);
-  at('slotsHeader', paintSlotsHeader);
-  at('arcadeSide', paintArcadeSide);
-  at('arcadeScreen', paintArcadeScreen);
-  at('slotsScreen', paintSlotsScreen);
-  at('cloth', paintCloth);
+  at(PRINT.mural, paintMural);
+  at(PRINT.menu, paintMenu);
+  at(PRINT.marquee, paintMarquee);
+  at(PRINT.slotsHeader, paintSlotsHeader);
+  at(PRINT.arcadeSide, paintArcadeSide);
+  at(PRINT.arcadeScreen, paintArcadeScreen);
+  at(PRINT.slotsScreen, paintSlotsScreen);
+  at(PRINT.cloth, paintCloth);
   return canvas;
 }
 

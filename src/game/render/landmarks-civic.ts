@@ -14,7 +14,7 @@ import {
   pizzeriaRoom,
 } from '#world/pizzeria';
 import { HOUSE_WHITE } from './house-meshes';
-import type { LandmarkModel, MassLook, Paint, PaneLook, Wall } from './landmark-kit';
+import { cellsAround, type LandmarkModel, type MassLook, type Paint, type PaneLook, type Wall } from './landmark-kit';
 import { flagpole, gate, groundBy, outBy, SHEET_BLACK, solarPanels, spread } from './landmark-parts';
 import type { Corner } from './shell-face';
 
@@ -302,36 +302,6 @@ function pizzeriaHoles(floorM: number): NonNullable<MassLook['hatches']> {
   ];
 }
 
-/** A board from (s0, y0) to (s1, y1) on a wall, as cells round the holes in it (whose heights are over `base`). */
-function cellsAround(
-  s0: number,
-  s1: number,
-  y0: number,
-  y1: number,
-  holes: NonNullable<MassLook['hatches']>,
-  base: number,
-): [number, number, number, number][] {
-  const cuts = (lo: number, hi: number, inner: number[]) =>
-      [...new Set([lo, hi, ...inner.map(c => Math.min(hi, Math.max(lo, c)))])].sort((a, b) => a - b),
-    ss = cuts(
-      s0,
-      s1,
-      holes.flatMap(h => [h.s0, h.s1]),
-    ),
-    ys = cuts(
-      y0,
-      y1,
-      holes.flatMap(h => [base + h.y0, base + h.y1]),
-    ),
-    out: [number, number, number, number][] = [];
-  for (let i = 1; i < ss.length; i++)
-    for (let j = 1; j < ys.length; j++) {
-      const [a, b, c, d] = [ss[i - 1], ss[i], ys[j - 1], ys[j]];
-      if (!holes.some(h => h.s0 <= a && b <= h.s1 && base + h.y0 <= c && d <= base + h.y1)) out.push([a, b, c, d]);
-    }
-  return out;
-}
-
 export function pizzeria(m: LandmarkModel) {
   const { front, hall, north, south } = PIZZERIA.masses,
     plaster = '#d8ccb2',
@@ -381,13 +351,12 @@ export function pizzeria(m: LandmarkModel) {
   // the front under it: red boards with a row of windows, narrow and wide by turns, and brown doors
   // the board stops at the room's frames' outer edges (render/pizzeria.ts frontBoxes), not in their faces' planes
   const framed = holes.map(h => ({
-    ...h,
     s0: h.s0 - 0.06,
     s1: h.s1 + 0.06,
-    y0: h.doorway ? h.y0 : h.y0 - 0.06,
-    y1: h.y1 + 0.06,
+    y0: y + h.y0 - (h.doorway ? 0 : 0.06),
+    y1: y + h.y1 + 0.06,
   }));
-  for (const [a, b, c, d] of cellsAround(4.6, 22.9, y - 1.5, y + 2.7, framed, y)) m.board(red, west, a, b, c, d, 0.03);
+  for (const [a, b, c, d] of cellsAround(4.6, 22.9, y - 1.5, y + 2.7, framed)) m.board(red, west, a, b, c, d, 0.03);
   for (let at = y - 0.5; at < y + 0.7; at += 0.18) m.board('#7a302b', west, 4.6, 19.5, at, at + 0.03, 0.045);
   // north of the room, the two windows that are still the house's
   m.window(west, 6.2, y + 0.75, 0.95, 1.65, shop);
