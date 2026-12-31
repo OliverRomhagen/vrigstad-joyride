@@ -130,4 +130,11 @@ describe('summaryLine', () => {
     );
     expect(line).toContain('webgl2 · dpr 2.63 · 1×1 · 0 frames');
   });
+
+  it('names the lowest and highest ratio when it changed while recording', () => {
+    const facts = { renderer: RendererKind.WEBGPU, pixelRatio: 2, width: 1, height: 1 };
+    const none = { frames: 0, medianMs: 0, p95Ms: 0, workMs: 0, calls: 0 };
+    expect(summaryLine({ ...facts, lowestPixelRatio: 1.5 }, none)).toContain('dpr 1.5–2 ·');
+    expect(summaryLine({ ...facts, lowestPixelRatio: 2 }, none)).toContain('dpr 2 ·');
+  });
 });
