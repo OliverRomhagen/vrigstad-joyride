@@ -82,8 +82,8 @@ export const RAPIER_DRIVE = {
   // pull takes the rest. 5 let a slide left alone at 20 m/s pull 27 m/s², past the steering's grip cap of 26. On looser
   // ground it scales with the grip, as the cap does: measured about 7 on asphalt, 5 on gravel and 4 on grass
   DRIFT_SLIDING_TYRES_MS2: 6.5,
-  // how near its wall a slide counts as at it, as a share of the wall: there it charges no turbo and, but for the loan
-  // car, washes out. A share, not an angle, so the narrow wall on grass or at speed still leaves room to hold a slide
+  // how near its wall a slide counts as at it, as a share of the wall: there it charges no turbo and washes out, but
+  // for a donut held at full lock and throttle (DRIFT_DONUT_FULL_MS). A share, not an angle, so the narrow wall on grass or at speed still leaves room to hold a slide
   // off it. Under 1: the slide is held off its wall and only nears it, so at 1 one left alone would never wash out
   DRIFT_AT_WALL_SHARE: 0.9,
   // a held slide charges from the least of DRIFT_CHARGE_SLIP_RAD and this share of its wall, so a narrow wall still has
@@ -92,18 +92,36 @@ export const RAPIER_DRIVE = {
   // so the band never closes
   DRIFT_CHARGE_SHARE: 0.5,
   // the widest a held slide opens (rad), its wall: left alone the rear comes round to it, as grip-first wants it
-  // (#2861), and washes out there. Never wider than pulls the car round as hard as gripping may (LAT_MAX_MS2): about 0.75
-  // at 10 m/s on asphalt and 0.375 at 20, where gravel gives 0.25 and grass 0.21. A car type's drift.maxSlipRad takes its place. holdSlide
+  // (#2861), and washes out there. Never wider than pulls the car round as hard as DRIFT_TIGHT_PULL_SHARE times gripping
+  // may (LAT_MAX_MS2): about 0.82 at 14 m/s on asphalt, 0.45 at 20 and 0.3 at 25, less on gravel and grass; under
+  // DRIFT_DONUT_TO_MS it opens toward DRIFT_DONUT_SLIP_RAD. A car type's drift.maxSlipRad takes its place. holdSlide
   // holds it, and DRIFT_DONUT_SLIP_RAD, at or under the line's own cap (DRIVING.DRIFT_MAX_SLIP), whatever they are set
   // to: past it the nose would chase an angle the line never reaches, and spin
   DRIFT_SLIP_RAD: 0.9,
-  // the wall of a car in the donut challenge (rad), its loan car or yours on its car park, in place of DRIFT_SLIP_RAD:
-  // a donut's, as wide as the slip cap, so the challenge (lab donuts) still spins round. Its slide doesn't wash out there
+  // the wall of a held slide at donut speeds (rad), under DRIFT_DONUT_FULL_MS, in place of DRIFT_SLIP_RAD: a donut's, as
+  // wide as the slip cap, so full lock, full throttle and Space spin the car round a tight circle anywhere, 6 to 7.5 m
+  // across at 29 to 36 km/h, as before #2861
   DRIFT_DONUT_SLIP_RAD: 1,
+  // under this speed (m/s) a held slide is a donut's: its wall opens to DRIFT_DONUT_SLIP_RAD and, steered into at full
+  // throttle, it keeps its speed at the wall instead of washing out, so it goes round one circle again and again. From
+  // DRIFT_DONUT_TO_MS it is a corner's slide again, eased between. 10 and 12.5, about 36 and 45 km/h: a playtest of #2864
+  // found donuts gone everywhere but the donut challenge's car park, and asked for them back below about 40 km/h
+  DRIFT_DONUT_FULL_MS: 10,
+  DRIFT_DONUT_TO_MS: 12.5,
+  // how much harder than gripping (LAT_MAX_MS2) a held slide may pull the car round at town speeds, up to
+  // DRIFT_TIGHT_FULL_MS, eased back to gripping's at DRIFT_TIGHT_TO_MS: the same playtest found no way round a tight
+  // village corner, as a slide pulled no harder than gripping. At 1.4 a slide at 50 km/h turns 90° in 11.6 m, where
+  // gripping takes 13.1 and a slide at 1 took 13.4 (under 45 km/h the donut's wider wall does it); past about 1.98 ((DRIFT_ASSIST_MS2 + DRIFT_SLIDING_TYRES_MS2) / LAT_MAX_MS2) the slide's own
+  // turn cap clips it. From 22 m/s (79 km/h) a slide pulls no harder than gripping, and gains only
+  // the speed it scrubs
+  DRIFT_TIGHT_PULL_SHARE: 1.4,
+  DRIFT_TIGHT_FULL_MS: 17,
+  DRIFT_TIGHT_TO_MS: 22,
   // how fast a held slide opens by itself, left alone (rad/s): the oversteer the player has to catch (#2861). Left alone,
-  // it opens slowly and then dies: at 36 km/h, after a tap of the steer, it is at nine tenths of its wall at about 2.4 s
-  // (within 0.05 rad of it at 2.9 s) and washes out by 3.7 s, where 1.2 swung the rear round in 0.6 s. 0.8 also leaves a keyboard the narrowest swing that still charges: a countersteer
-  // tapped 50 ms in every 200 holds 0.21 to 0.54 rad (0.13 to 0.52 at 0.7, and 0.54 to 0.70 at 1.2)
+  // it opens slowly and then dies: at 36 km/h, after a tap of the steer, it is at nine tenths of its wall at about 2.3 s
+  // (within 0.05 rad of it at 2.8 s) and washes out by 4.4 s, where 1.2 swung the rear round in 0.6 s. 0.8 also leaves a keyboard the narrowest swing that still charges: a countersteer
+  // tapped 50 ms in every 200 holds 0.22 to 0.68 rad at 10 m/s, under a donut's wall (on the old 0.9 rad wall 0.21 to 0.54,
+  // 0.13 to 0.52 at 0.7, and 0.54 to 0.70 at 1.2)
   DRIFT_OVERSTEER: 0.8,
   // how much faster a full lock opens a held slide, or a full countersteer closes it (rad/s): a steady countersteer of
   // about a fifth holds half its wall at 10 m/s, and a full one closes it in about 0.6 s. holdSlide holds it at least 0.5 over DRIFT_OVERSTEER, so a full
@@ -114,11 +132,12 @@ export const RAPIER_DRIVE = {
   DRIFT_SELF_CATCH: 1,
   // what a slide at its wall loses (m/s²), in place of what the throttle gives a slide held off it, so one left alone
   // washes out under DRIVING.DRIFT_KEEP_V and ends without a turbo: holding a slide is the player's work. 3 ends one
-  // left alone at 36 km/h in about 2.5 s; 8 took 1.4 s, and a full lock into a corner lost a third of its speed in half
+  // left alone at 36 km/h about 1.6 s after it reaches its wall (2.8 s to 4.4 s after a tap of the steer); 8 took 1.4 s
+  // on the old, narrower wall, and a full lock into a corner lost a third of its speed in half
   // a second
   DRIFT_WALL_DRAG: 3,
-  // the share of the engine's pull a slide held off its wall keeps (drive()'s DRIVING.DRIFT_THR, 0.35, for traffic, the
-  // police and a car in the donut challenge): 0.35, less DRIVING.DRIFT_DRAG, left a worked slide too weak to power round a roundabout ("orkar knappast
+  // the share of the engine's pull a slide held off its wall keeps (drive()'s DRIVING.DRIFT_THR, 0.35, for traffic and the
+  // police): 0.35, less DRIVING.DRIFT_DRAG, left a worked slide too weak to power round a roundabout ("orkar knappast
   // att sladda runt i rondellen"). At its wall the throttle still gives nothing, so a slide left alone still washes out
   // The EPA and the traktor (acc 4 and 3.5) still lose a little in one. A slide out-pulls gripping near top speed only
   // past an acc of about 2.5 / (DRIFT_THROTTLE − 0.4), 16.7 here: the rc car with its engine upgrade (15.6) is near, so
@@ -309,18 +328,50 @@ export function registerRapierDriveTunables(t: Tunables): void {
     // charge is held in is too thin to hold
     min: 0.15,
     max: 1,
-    help: 'the widest a held slide opens, its wall, where one left alone washes out; never wider than pulls as hard as gripping may, nor than driving.drift-max-slip',
+    help: 'the widest a held slide opens, its wall, where one left alone washes out; never wider than pulls drift-tight-pull times as hard as gripping may, nor than driving.drift-max-slip; at donut speeds it opens toward drift-donut-slip',
   });
   add('drift-donut-slip', 'DRIFT_DONUT_SLIP_RAD', {
     unit: 'rad',
     min: 0.1,
     max: 1,
-    help: 'the wall of a car in the donut challenge, in place of drift-slip, where it doesn’t wash out; never wider than driving.drift-max-slip',
+    help: 'the wall of a held slide at donut speeds (under drift-donut-full), in place of drift-slip; never wider than driving.drift-max-slip',
+  });
+  add('drift-donut-full', 'DRIFT_DONUT_FULL_MS', {
+    unit: 'm/s',
+    min: 6,
+    max: 14,
+    help: 'under this a held slide spins a donut: its wall opens to drift-donut-slip, and steered into at full throttle it keeps its speed there',
+  });
+  // no higher than 14: a donut's wall has no pull cap, so with it at 18 a slide held round a bend at 54 km/h opened
+  // near 1 rad, pulled about 37 m/s², past drift-tight-pull's 1.4 times gripping, and kept its speed
+  add('drift-donut-to', 'DRIFT_DONUT_TO_MS', {
+    unit: 'm/s',
+    min: 8,
+    max: 14,
+    help: 'from this a held slide washes out at its wall again, eased from drift-donut-full; held at least 0.5 over it',
+  });
+  add('drift-tight-pull', 'DRIFT_TIGHT_PULL_SHARE', {
+    unit: '×',
+    min: 1,
+    max: 1.8,
+    help: 'how much harder than max-sideways-accel a held slide may pull round at town speeds, so Space takes a tight corner tighter',
+  });
+  add('drift-tight-full', 'DRIFT_TIGHT_FULL_MS', {
+    unit: 'm/s',
+    min: 12,
+    max: 22,
+    help: 'up to this a held slide pulls drift-tight-pull times as hard as gripping',
+  });
+  add('drift-tight-to', 'DRIFT_TIGHT_TO_MS', {
+    unit: 'm/s',
+    min: 13,
+    max: 30,
+    help: 'from this a held slide pulls no harder than gripping, eased from drift-tight-full; held at least 0.5 over it',
   });
   // never near 0: holdSlide's own countersteer is held under nine tenths of it, so at 0 a slide left alone would never
   // open, meet its wall or wash out, and would charge for as long as Space is held. Too little is as bad, as the wall
   // widens while the car slows: at 36 km/h, at 0.2 a slide left alone was still short of it after 12 s; at 0.4 it meets
-  // it at 6.3 s and washes out by 6.8, about twice the default's 2.9 and 3.7
+  // it at 6.1 s and washes out by 6.8, about twice the default's 2.8 and 4.4
   add('drift-oversteer', 'DRIFT_OVERSTEER', {
     unit: 'rad/s',
     min: 0.4,
@@ -343,7 +394,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'share',
     min: 0,
     max: 1,
-    help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out. A car in the donut challenge, with no wall, keeps driving.drift-throttle',
+    help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out',
   });
   add('drift-sliding-tyres', 'DRIFT_SLIDING_TYRES_MS2', {
     unit: 'm/s²',
@@ -357,7 +408,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     // leaves no band to charge in: at 0.85 the band there is still 0.0475 rad wide, room to hold a charge in
     min: 0.85,
     max: 0.95,
-    help: 'of its wall a held slide counts as at it from: there it charges nothing and, but in the donut challenge, washes out',
+    help: 'of its wall a held slide counts as at it from: there it charges nothing and washes out, but for a donut steered into at full throttle',
   });
   add('drift-charge-share', 'DRIFT_CHARGE_SHARE', {
     unit: 'share',
