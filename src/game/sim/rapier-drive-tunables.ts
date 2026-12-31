@@ -312,7 +312,9 @@ export function registerRapierDriveTunables(t: Tunables): void {
   });
   add('drift-slip', 'DRIFT_SLIP_RAD', {
     unit: 'rad',
-    min: 0.1,
+    // no narrower than a held slide's least wall (SLIDE_LEAST_WALL_RAD, rapier-drive.ts), under which the band a
+    // charge is held in is too thin to hold
+    min: 0.15,
     max: 1,
     help: 'the widest a held slide opens, its wall, where one left alone washes out; never wider than pulls as hard as gripping may, nor than driving.drift-max-slip',
   });

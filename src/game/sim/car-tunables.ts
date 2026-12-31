@@ -54,7 +54,8 @@ export function registerCarTunables(t: Tunables): void {
     DRIFT_MAX_SLIP: {
       name: 'drift-max-slip',
       unit: 'rad',
-      min: 0.1,
+      // no narrower than a held slide's least wall (SLIDE_LEAST_WALL_RAD, rapier-drive.ts), as it caps that wall
+      min: 0.15,
       max: 1.5,
       help: 'the most the nose points off the line',
     },
@@ -434,7 +435,8 @@ const DRIFT: Record<'maxSlipRad' | 'yaw', TunableSpec & { name: string }> = {
   maxSlipRad: {
     name: 'drift-max-slip',
     unit: 'rad',
-    min: 0.1,
+    // no narrower than a held slide's least wall (SLIDE_LEAST_WALL_RAD, rapier-drive.ts), as it caps that wall
+    min: 0.15,
     max: 1.5,
     help: 'the most the nose points off the line',
   },

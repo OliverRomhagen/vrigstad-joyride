@@ -9,6 +9,7 @@ import {
   slideChargeBand,
 } from '#game/rapier-drive';
 import { PART_SLOTS } from '#game/sim/car-part-types';
+import { registerCarTunables } from '#game/sim/car-tunables';
 import { STEP_S } from '#game/sim/fixed-step';
 import { drawnSlideShare, frontAxleAngle, limitYawRate, yawRate } from '#game/sim/handling';
 import { newSegmentHit, PhysicsWorld, type PhysicsWorldOptions, type Rapier } from '#game/sim/physics-world';
@@ -2210,5 +2211,19 @@ describe('a held slide’s charge band', () => {
     } finally {
       t.reset();
     }
+  });
+
+  // the sweep above starts at SLIDE_LEAST_WALL_RAD, which is the narrowest wall only while no slide's cap can be tuned
+  // under it: slideWidest gives way to a cap below the floor
+  it('lets no slide cap be tuned narrower than the least wall', () => {
+    const t = new Tunables();
+    registerCarTunables(t);
+    registerRapierDriveTunables(t);
+    const caps = t.keys().filter(k => k === 'physics.drive.drift-slip' || k.endsWith('.drift-max-slip'));
+    expect(caps).toContain('physics.drive.drift-slip');
+    expect(caps).toContain('driving.drift-max-slip');
+    // a car type's own cap (the bike's, vehicle-spec.ts), so the check doesn't drop them if the names change
+    expect(caps.some(k => k.startsWith('vehicle.'))).toBe(true);
+    for (const key of caps) expect(t.entry(key)?.min, key).toBeGreaterThanOrEqual(SLIDE_LEAST_WALL_RAD);
   });
 });
