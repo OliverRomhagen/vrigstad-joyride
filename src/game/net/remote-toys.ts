@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer) with the RC toys (lab rc, #703): the other players' toys, drawn where their
+// Multiplayer prototype (lab: multiplayer) with the RC toys (#703): the other players' toys, drawn where their
 // snapshots say. Each player flies only their own: here the others' car is a car of the village that nobody here
 // drives (mode 'remote', as a car another player drives is), and their plane and helicopter only meshes. None is
 // stepped here.

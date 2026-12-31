@@ -44,7 +44,7 @@ export const WEAPON_SOUND = {
   SLANG_GULDARTPUFFRA: 'slang-guldartpuffra',
   SLANG_LUFTGEVAR: 'slang-luftgevar',
   SLANG_ALGSTUDSARE: 'slang-algstudsare',
-  /** an RC toy's gegga gun (lab rc): a small, light shot */
+  /** an RC toy's gegga gun: a small, light shot */
   SLANG_TOY: 'slang-toy',
   /** an RC helicopter's missile leaving its pod, and its motor burning as it flies, a straight rocket's and a homing one's */
   MISSILE_LAUNCH: 'missile-launch',
@@ -85,7 +85,7 @@ export const WEAPON_SOUND = {
   PAINT_POMP: 'paint-pomp',
   HIT_MARK: 'hit-mark',
   HIT_MARK_HEAD: 'hit-mark-head',
-  /** an RC plane hit by another player's toy gun (lab rc): pang ticking off its shell, paint slapping on it */
+  /** an RC plane hit by another player's toy gun: pang ticking off its shell, paint slapping on it */
   TOY_TICK: 'toy-tick',
   TOY_SLAP_GEGGA: 'toy-slap-gegga',
   TOY_SLAP_DANS: 'toy-slap-dans',
@@ -682,7 +682,7 @@ function botAim(): Patch {
   });
 }
 
-// ---------- missiles: an RC helicopter's (lab rc) ----------
+// ---------- missiles: an RC helicopter's ----------
 // A model rocket's motor: a hiss, no tone and no grit, that flutters as it burns unevenly. One loop a missile, carried
 // with it while its motor burns, and let go quickly as it burns out; a one-shot as it leaves the pod, the motor
 // catching. Not the minigun's sizzle, which is white noise above 6 kHz and only as it heats; not a throw's swoosh,
