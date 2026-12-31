@@ -1,7 +1,8 @@
 // What you play with the RC toys: the setup screen Lillebror opens (sim/mode-setup.ts, drawn by
-// ui/ModeSetupScreen.svelte as the arena's is), where you pick a toy, its build (the toy's own, a ready-made one, or one
-// of yours from the workshop, toy-builds-store.ts) and what to do with it: drive or fly it anywhere in its signal's
-// reach, or its challenge. Each toy has its own: the plane's rings round Torget, the car's time trial through gates on
+// ui/ModeSetupScreen.svelte as the arena's is), where you pick a toy, from tabs over the toy itself (the screen's stage,
+// the game's camera round it), what to do with it, from a card for each with a sketch of its course, and its build (the
+// toy's own, a ready-made one, or one of yours from the workshop, toy-builds-store.ts). What to do is drive or fly it
+// anywhere in its signal's reach, its challenge, or for the plane in a room, a dogfight with the others' planes. Each toy has its own: the plane's rings round Torget, the car's time trial through gates on
 // the ground (both ring-run.ts), and the helicopter's delivery round (delivery-run.ts). Start runs `rc play <toy>
 // <build> <activity>`, which puts the build on the toy, stands you behind it at its stand and gives you its remote; the
 // challenge picked runs while you steer that toy, until its remote is put down. A toy taken at its stand by hand is for
@@ -12,24 +13,34 @@ import type { RcLab } from './rc-lab';
 import { believableTime, type RecordsStore } from './records-store';
 import { recordIdOf } from './ring-run';
 import { KIOSK_ROUND } from './sim/delivery';
+import { RC_STAND_SPOT } from './sim/gateways';
 import {
   type ChoiceField,
+  ChoiceLook,
   choiceOf,
   type ModeSetup,
   type SetupCard,
   SetupEmphasis,
   SetupFieldKind,
   type SetupOption,
+  type SetupSketch,
+  type SetupStage,
   type SetupValues,
+  SketchMarkKind,
+  SketchRoute,
 } from './sim/mode-setup';
-import { TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
-import { ToyKind } from './sim/toy-kinds';
+import { MISS_PENALTY_S, TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
+import { type SketchWorld, sketchCourse } from './sim/setup-sketch';
+import { RANGE_M, ToyKind } from './sim/toy-kinds';
 import { buildToy, DEFAULT_BUILDS, type NamedBuild, type ToyBuild, ToyMotion, VARIANT_BUILDS } from './sim/toy-parts';
 import type { OwnBuild, ToyBuildsStore } from './toy-builds-store';
 import { toyStatRows } from './toy-workshop';
 
-/** What to do with the toy: anywhere in its signal's reach, or its challenge. `rc play`'s third word, beside a challenge's id. */
-export const RcActivity = { FREE: 'free' } as const;
+/**
+ * What to do with the toy: anywhere in its signal's reach, or, for the plane in a room with others, a dogfight with
+ * their planes, which their toy guns paint and wear (sim/toy-hits.ts). `rc play`'s third word, beside a challenge's id.
+ */
+export const RcActivity = { FREE: 'free', DOGFIGHT: 'dogfight' } as const;
 
 /** Each toy's challenge: its id (a course's or a round's, `rc play`'s third word), name and the record its best is kept under. */
 const CHALLENGE_OF: Readonly<Record<ToyKind, { id: string; name: string; parS: number; recordId: string }>> = {
@@ -53,18 +64,56 @@ const CHALLENGE_OF: Readonly<Record<ToyKind, { id: string; name: string; parS: n
   },
 };
 
-/** What each toy is called on the screen, what it moves as, and what its card says it does in a word. */
-const TOYS: readonly { kind: ToyKind; label: string; motion: ToyMotion; stock: ToyBuild; does: string }[] = [
-  { kind: ToyKind.CAR, label: 'RC-bil', motion: ToyMotion.ROLLS, stock: DEFAULT_BUILDS.RC_CAR, does: 'Drives' },
-  { kind: ToyKind.PLANE, label: 'RC-plan', motion: ToyMotion.FLIES, stock: DEFAULT_BUILDS.RC_PLANE, does: 'Flies' },
+/** What each challenge's card says you do, in a line. */
+const CHALLENGE_LINE: Readonly<Record<ToyKind, string>> = {
+  [ToyKind.PLANE]: `Thread every ring round Torget. Each one missed costs ${MISS_PENALTY_S} s.`,
+  [ToyKind.CAR]: `${TORGET_TRIAL.laps} laps through the gates round Torggrillen.`,
+  [ToyKind.HELI]: `${KIOSK_ROUND.drops.length} parcels to set down, each harder than the last.`,
+};
+
+/**
+ * What each toy is called on the screen, what it moves as, what its card says it does in a word, and the verb for free
+ * roam's line.
+ */
+const TOYS: readonly {
+  kind: ToyKind;
+  label: string;
+  motion: ToyMotion;
+  stock: ToyBuild;
+  does: string;
+  roam: string;
+}[] = [
+  {
+    kind: ToyKind.CAR,
+    label: 'RC-bil',
+    motion: ToyMotion.ROLLS,
+    stock: DEFAULT_BUILDS.RC_CAR,
+    does: 'Drives',
+    roam: 'Drive',
+  },
+  {
+    kind: ToyKind.PLANE,
+    label: 'RC-plan',
+    motion: ToyMotion.FLIES,
+    stock: DEFAULT_BUILDS.RC_PLANE,
+    does: 'Flies',
+    roam: 'Fly',
+  },
   {
     kind: ToyKind.HELI,
     label: 'RC-helikopter',
     motion: ToyMotion.HOVERS,
     stock: DEFAULT_BUILDS.RC_HELI,
     does: 'Hovers',
+    roam: 'Fly',
   },
 ];
+/** The dogfight's card: its name, Swedish, and why it can't start alone. */
+const DOGFIGHT = {
+  label: 'Luftstrid',
+  line: "Paint your friends' planes out of the sky with the toy guns.",
+  alone: 'Needs friends in your room: invite them from the Friends tab.',
+} as const;
 /** what the card's rows are measured against, for a build other than the toy's own */
 const AGAINST_STOCK = 'Against the standard build';
 /** the language of the toys', the challenges' and your builds' names on the screen, for a screen reader: Swedish */
@@ -88,6 +137,8 @@ const RC_REFUSAL = {
   NO_SUCH_TOY: 'no-such-toy',
   NO_SUCH_BUILD: 'no-such-build',
   NO_SUCH_ACTIVITY: 'no-such-activity',
+  ALONE: 'alone',
+  STEERING: 'steering',
   NOT_ON: 'not-on',
   NOT_LENT: 'not-lent',
 } as const;
@@ -102,7 +153,18 @@ export interface RcPlayDeps {
   commands: Commands;
   rc: Pick<
     RcLab,
-    'building' | 'readyAt' | 'take' | 'applyBuild' | 'steering' | 'putDown' | 'giveBack' | 'lent' | 'carBase'
+    | 'building'
+    | 'readyAt'
+    | 'take'
+    | 'applyBuild'
+    | 'steering'
+    | 'putDown'
+    | 'giveBack'
+    | 'lent'
+    | 'carBase'
+    | 'preview'
+    | 'endPreview'
+    | 'spinWorkshop'
   >;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
@@ -111,16 +173,41 @@ export interface RcPlayDeps {
   standAt(x: number, z: number, h: number): void;
   /** opens the setup screen on `setup` with `values`: false when another screen is open */
   openSetup(setup: ModeSetup, values: SetupValues): boolean;
+  /** the world the cards' sketches are cut from */
+  world: SketchWorld;
+  /** how many other players are in your room, or null outside the multiplayer lab, where no dogfight is offered */
+  peers(): number | null;
+  /** draws the frame again under the paused screen, after the stage moved the camera */
+  redraw(): void;
 }
 
 export class RcPlay {
   // `waiting` while the challenge is set up for a remote not taken yet (ready)
   private picked: { toy: ToyKind; challenge: boolean; waiting?: boolean } | null = null;
   private pickCount = 0;
+  // the first time, the car to roam with: the easiest start; after that, what you played last
   private values: SetupValues = {
-    [RcField.TOY]: ToyKind.PLANE,
+    [RcField.TOY]: ToyKind.CAR,
     [RcField.BUILD]: STOCK_ID,
-    [RcField.ACTIVITY]: CHALLENGE_OF[ToyKind.PLANE].id,
+    [RcField.ACTIVITY]: RcActivity.FREE,
+  };
+  // each card's sketch, by toy and activity, cut from the world once
+  private readonly sketches = new Map<string, SetupSketch>();
+  // the screen's stage: the toy picked, with its build, framed by the camera behind the screen
+  private readonly stage: SetupStage = {
+    show: values => {
+      const kind = this.toyIn(values);
+      this.g.rc.preview(kind, this.buildFor(kind, this.buildIn(values)) ?? this.toyOfKind(kind).stock);
+      this.g.redraw();
+    },
+    spin: (dx, dy) => {
+      this.g.rc.spinWorkshop(dx, dy);
+      this.g.redraw();
+    },
+    stop: () => {
+      this.g.rc.endPreview();
+      this.g.redraw();
+    },
   };
 
   constructor(private readonly g: RcPlayDeps) {
@@ -130,8 +217,9 @@ export class RcPlay {
       details:
         `rc setup opens the screen Lillebror shows: a toy, its build and what to do with it. Its Start runs rc play ` +
         `<toy> <build> <activity>: the toy (${TOYS.map(t => t.kind).join(', ')}), the build (${STOCK_ID}, a ` +
-        `ready-made one, or one of yours, own-1 and on) and ${RcActivity.FREE} or the toy's challenge ` +
-        `(${TOYS.map(t => CHALLENGE_OF[t.kind].id).join(', ')}). It stands you behind the toy with its remote. ` +
+        `ready-made one, or one of yours, own-1 and on) and ${RcActivity.FREE}, the toy's challenge ` +
+        `(${TOYS.map(t => CHALLENGE_OF[t.kind].id).join(', ')}) or, for the plane with others in your room, ` +
+        `${RcActivity.DOGFIGHT}. It stands you behind the toy with its remote. ` +
         'rc off puts the remote down and leaves the challenge. rc back gives the toys back to Lillebror.',
       examples: [
         'rc setup',
@@ -165,6 +253,8 @@ export class RcPlay {
         if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.game.inCar) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
         if (word === RC_SETUP) {
+          // the screen frames a toy at its stand: one in your hands is out, and its own camera follows it
+          if (this.g.rc.steering) return refuse(RC_REFUSAL.STEERING, 'Put the remote down first.');
           if (!g.openSetup(this.setup(), this.values))
             return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           return 'Pick a toy.';
@@ -204,14 +294,14 @@ export class RcPlay {
     return this.pickCount;
   }
 
-  /** The setup for the screen as it is now: your builds as they are kept, and your best times. */
+  /** The setup for the screen as it is now: your builds as they are kept, your best times, and who is in your room. */
   setup(): ModeSetup {
     const own = this.g.builds.list();
     const toyField: ChoiceField = {
         id: RcField.TOY,
         kind: SetupFieldKind.CHOICE,
         label: 'Toy',
-        emphasis: SetupEmphasis.HERO, // first and large: the builds and the challenge shown follow it
+        look: ChoiceLook.TABS, // over the toy itself: the stage shows the one picked
         options: TOYS.map(t => ({ id: t.kind, label: t.label, lang: SV })),
       },
       buildField: ChoiceField = {
@@ -225,22 +315,118 @@ export class RcPlay {
       command: `rc ${RC_PLAY}`,
       start: 'Start',
       leave: 'Not now',
-      compactLabel: 'Build and what to do',
+      compactLabel: 'Build',
       preview: values => ({ card: this.card(toyField, buildField, values) }),
+      stage: this.stage,
       fields: [
         toyField,
         buildField,
         {
           id: RcField.ACTIVITY,
           kind: SetupFieldKind.CHOICE,
-          label: 'Play',
-          options: [
-            { id: RcActivity.FREE, label: 'Free roam', hint: 'Anywhere its signal reaches.' },
-            ...TOYS.map(t => this.challengeOption(t.kind)),
-          ],
+          label: 'What to do',
+          look: ChoiceLook.CARDS,
+          emphasis: SetupEmphasis.HERO, // what the screen is about once the toy is picked: big, a card each
+          // each toy's own: free roam is one option a toy, all `free`, as only one toy's are shown at once
+          options: TOYS.flatMap(t => this.activityOptions(t.kind)),
         },
       ],
     };
+  }
+
+  // what `kind` can do, each with its card's sketch: roam, its challenge, and for the plane in a room, a dogfight
+  private activityOptions(kind: ToyKind): SetupOption[] {
+    const toy = this.toyOfKind(kind),
+      shownWhen = { field: RcField.TOY, is: [kind] },
+      peers = this.g.peers();
+    return [
+      {
+        id: RcActivity.FREE,
+        label: 'Free roam',
+        hint: `${toy.roam} it anywhere its signal reaches.`,
+        detail: `About ${RANGE_M[kind]} m from the stand.`,
+        sketch: this.sketchOf(kind, RcActivity.FREE),
+        shownWhen,
+      },
+      this.challengeOption(kind),
+      ...(kind === ToyKind.PLANE && peers !== null
+        ? [
+            {
+              id: RcActivity.DOGFIGHT,
+              label: DOGFIGHT.label,
+              lang: SV,
+              hint: DOGFIGHT.line,
+              detail: peers ? `${peers} in your room.` : undefined,
+              unavailable: peers ? undefined : DOGFIGHT.alone,
+              sketch: this.sketchOf(kind, RcActivity.DOGFIGHT),
+              shownWhen,
+            },
+          ]
+        : []),
+    ];
+  }
+
+  // the sketch on `kind`'s card for `activity`: the course's marks, or the signal's reach, over the streets round it
+  private sketchOf(kind: ToyKind, activity: string): SetupSketch {
+    const key = `${kind}:${activity}`,
+      kept = this.sketches.get(key);
+    if (kept) return kept;
+    const stand = { kind: SketchMarkKind.START, x: RC_STAND_SPOT.x, z: RC_STAND_SPOT.z },
+      { world } = this.g;
+    let sketch: SetupSketch;
+    if (activity !== CHALLENGE_OF[kind].id) {
+      const r = RANGE_M[kind];
+      sketch = sketchCourse(
+        world,
+        `Map: about ${r} m round the stand, as far as its signal reaches.`,
+        [stand],
+        SketchRoute.NONE,
+        {
+          x: stand.x,
+          z: stand.z,
+          r,
+        },
+      );
+    } else if (kind === ToyKind.HELI) {
+      const { pickup, drops } = KIOSK_ROUND;
+      sketch = sketchCourse(
+        world,
+        `Map: the parcels by the stand, and ${drops.length} places round Torget to set them down.`,
+        [
+          stand,
+          { kind: SketchMarkKind.PICKUP, x: pickup.x, z: pickup.z },
+          ...drops.map(d => ({ kind: SketchMarkKind.DROP, x: d.x, z: d.z, radius: d.radiusM })),
+        ],
+      );
+    } else {
+      const course = kind === ToyKind.PLANE ? TORGET_RINGS : TORGET_TRIAL,
+        ring = kind === ToyKind.PLANE ? SketchMarkKind.RING : SketchMarkKind.GATE;
+      sketch = sketchCourse(
+        world,
+        kind === ToyKind.PLANE
+          ? `Map: ${course.rings.length} rings in a loop over Torget.`
+          : `Map: ${course.rings.length} gates in a loop round Torggrillen.`,
+        [stand, ...course.rings.map(g => ({ kind: ring, x: g.x, z: g.z, h: g.h, radius: g.radiusM }))],
+        SketchRoute.LOOP,
+      );
+    }
+    this.sketches.set(key, sketch);
+    return sketch;
+  }
+
+  // the toy `values` picks, and the build: the first toy and its own build when they name none
+  private toyIn(values: SetupValues): ToyKind {
+    const v = values[RcField.TOY];
+    return TOYS.find(t => t.kind === v)?.kind ?? TOYS[0]!.kind;
+  }
+
+  private buildIn(values: SetupValues): string {
+    const v = values[RcField.BUILD];
+    return typeof v === 'string' ? v : STOCK_ID;
+  }
+
+  private toyOfKind(kind: ToyKind) {
+    return TOYS.find(t => t.kind === kind)!;
   }
 
   // the card under the toys for the picks now: the toy with its build, its rows against the toy's own build, the car's
@@ -293,7 +479,9 @@ export class RcPlay {
       id: c.id,
       label: c.name,
       lang: SV, // Runt Torget, Lillebrors budfirma
-      hint: `${best !== null ? `Best ${secs(best)} · ` : ''}par ${secs(c.parS)}.`,
+      hint: CHALLENGE_LINE[kind],
+      detail: `${best !== null ? `Best ${secs(best)}` : 'No time yet'} · par ${secs(c.parS)}`,
+      sketch: this.sketchOf(kind, c.id),
       shownWhen: { field: RcField.TOY, is: [kind] },
     };
   }
@@ -315,9 +503,12 @@ export class RcPlay {
     const build = this.buildFor(toy.kind, (buildWord ?? STOCK_ID).toLowerCase());
     if (!build) return refuse(RC_REFUSAL.NO_SUCH_BUILD, `No such build for the ${toy.label}.`);
     const activity = (activityWord ?? RcActivity.FREE).toLowerCase(),
-      challenge = CHALLENGE_OF[toy.kind];
-    if (activity !== RcActivity.FREE && activity !== challenge.id)
-      return refuse(RC_REFUSAL.NO_SUCH_ACTIVITY, `The ${toy.label} has ${RcActivity.FREE} or ${challenge.id}.`);
+      challenge = CHALLENGE_OF[toy.kind],
+      isDogfight = toy.kind === ToyKind.PLANE && activity === RcActivity.DOGFIGHT && this.g.peers() !== null;
+    if (activity !== RcActivity.FREE && activity !== challenge.id && !isDogfight)
+      return refuse(RC_REFUSAL.NO_SUCH_ACTIVITY, `The ${toy.label} has ${this.activitiesOf(toy.kind).join(', ')}.`);
+    // the dogfight is the room's toy-hits rule with others' planes up: there is nothing to it alone
+    if (isDogfight && !this.g.peers()) return refuse(RC_REFUSAL.ALONE, DOGFIGHT.alone);
     if (this.g.rc.building !== null) return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close the workshop first.');
     const at = this.g.rc.readyAt(toy.kind); // puts any remote down, and brings this toy to its stand
     // buildFor checked the build and readyAt put the remote down, so this takes; checked all the same, so the screen
@@ -335,7 +526,17 @@ export class RcPlay {
       [RcField.BUILD]: (buildWord ?? STOCK_ID).toLowerCase(),
       [RcField.ACTIVITY]: activity,
     };
+    if (isDogfight) return `${toy.label}: ${DOGFIGHT.label}.`;
     return this.picked.challenge ? `${toy.label}: ${challenge.name}.` : `${toy.label}: free roam.`;
+  }
+
+  // `rc play`'s third words for `kind`: free roam, its challenge, and for the plane in the multiplayer lab, the dogfight
+  private activitiesOf(kind: ToyKind): string[] {
+    return [
+      RcActivity.FREE,
+      CHALLENGE_OF[kind].id,
+      ...(kind === ToyKind.PLANE && this.g.peers() !== null ? [RcActivity.DOGFIGHT] : []),
+    ];
   }
 
   private complete(i: number, before: readonly string[]): readonly string[] {
@@ -355,7 +556,7 @@ export class RcPlay {
           .map(b => b.id)
           .filter(id => this.buildFor(toy.kind, id)),
       ];
-    if (i === 3) return [RcActivity.FREE, CHALLENGE_OF[toy.kind].id];
+    if (i === 3) return this.activitiesOf(toy.kind);
     return [];
   }
 }

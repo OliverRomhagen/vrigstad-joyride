@@ -6,14 +6,21 @@
 // field (SetupEmphasis) draws it first and big, under its own label, and the rest small together under the setup's
 // compactLabel: side by side on a wide screen, one under the other on a narrow one, where a line of the compact picks
 // goes first and takes you to them. The map and roster go among the compact fields, after the fields they name
-// (mapAfter, rosterAfter), and a card for the hero's pick under it (Lillebror's toy). What is drawn first comes first
-// in the page too, so Tab follows the screen.
+// (mapAfter, rosterAfter), and a card for the hero's pick under it. What is drawn first comes first in the page too, so
+// Tab follows the screen. A setup with a stage (Lillebror's) docks the card to the side and leaves the rest to the
+// game's own view of what is picked: its tabs (ChoiceLook.TABS, the toy) and the hero's card go over that view, which a
+// drag turns, the hero's options are big cards with their sketches (ChoiceLook.CARDS), and the rest fold away under a
+// line of what they hold.
 import Check from '@lucide/svelte/icons/check';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import RotateCw from '@lucide/svelte/icons/rotate-cw';
+import { untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import { type ModeSetupScreen, SETUP_CLOSE_KEY } from '#game/mode-setup-screen.svelte';
 import {
   type ChoiceField,
+  ChoiceLook,
   choiceOf,
   type LevelField,
   levelOf,
@@ -27,6 +34,7 @@ import {
   sliderValue,
   splitFields,
 } from '#game/sim/mode-setup';
+import CourseSketch from './CourseSketch.svelte';
 import ScreenCard from './ScreenCard.svelte';
 import SetupCard from './SetupCard.svelte';
 import SetupLoadout from './SetupLoadout.svelte';
@@ -45,8 +53,17 @@ const parts = $derived(screen.setup ? splitFields(screen.setup) : { hero: undefi
 const preview = $derived(screen.setup?.preview?.(screen.values));
 const map = $derived(preview?.map);
 const roster = $derived(preview?.roster?.length ? preview.roster : undefined);
-// the card for the hero's pick, drawn under it
+// the card for the hero's pick, drawn under it, or over the stage on a wide screen
 const card = $derived(preview?.card);
+// the game's view of what is picked, behind a docked card; its tabs go over it, and the other compact fields fold
+const staged = $derived(!!screen.setup?.stage);
+const isTabs = (f: SetupField) => f.kind === SetupFieldKind.CHOICE && f.look === ChoiceLook.TABS;
+const tabFields = $derived(staged ? parts.compact.filter(isTabs) : []);
+const foldFields = $derived(staged ? parts.compact.filter(f => !isTabs(f)) : []);
+// what the tabs hold, said with the hero's heading: the cards under it are that toy's, and focus starts on them
+const tabPicks = $derived(tabFields.map(f => pickedLabel(f, screen.values[f.id], screen.values)).join(', '));
+// px of a drag one press of a turn button stands for: an eighth of a round at the build mode's turn per px
+const TURN_STEP_PX = 87;
 // where among the compact fields the map and roster go: after the field at this index, or before them all (-1)
 const mapAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.mapAfter));
 const rosterAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.rosterAfter));
@@ -120,6 +137,35 @@ function shown(s: SetupSlider, v: number): string {
 // an option's hint's id, which its input points at, so arrowing onto it reads it
 const hintId = (fieldId: string, optionId: string) => `setup-${fieldId}-${optionId}-hint`;
 
+// the stage's place on the screen, told to the game as it is laid out and on each resize, so the view centres in it
+function stageBox(el: HTMLElement) {
+  const place = () => {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) screen.placeStage({ x: r.left, y: r.top, w: r.width, h: r.height });
+  };
+  const watch = new ResizeObserver(place);
+  watch.observe(el);
+  untrack(place); // what it reads isn't what the attachment follows: it is made once, with the stage
+  return () => watch.disconnect();
+}
+
+// a drag on the stage itself, not on its tabs or card, turns what it shows
+let dragFrom: { x: number; y: number; id: number } | null = null;
+function startTurn(e: PointerEvent) {
+  if (e.target !== e.currentTarget || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault(); // focus stays where it was, so Enter still starts
+  dragFrom = { x: e.clientX, y: e.clientY, id: e.pointerId };
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+}
+function turn(e: PointerEvent) {
+  if (dragFrom?.id !== e.pointerId) return;
+  screen.spinStage(e.clientX - dragFrom.x, e.clientY - dragFrom.y);
+  dragFrom = { x: e.clientX, y: e.clientY, id: e.pointerId };
+}
+function endTurn(e: PointerEvent) {
+  if (dragFrom?.id === e.pointerId) dragFrom = null;
+}
+
 function slide(f: LevelField, id: string, value: number) {
   screen.set(f.id, { ...sliders(f), [id]: value });
 }
@@ -147,7 +193,54 @@ function focusFirst(el: HTMLElement) {
 
 <!-- a field's choices, without its legend: the hero's heading and a compact field's legend are drawn round it -->
 {#snippet fieldBody(f: SetupField, captioned: boolean)}
-  {#if f.kind === SetupFieldKind.CHOICE}
+  {#if f.kind === SetupFieldKind.CHOICE && f.look === ChoiceLook.CARDS}
+    {@const now = chosen(f)}
+    <div class="cards">
+      {#each shownOptions(f, screen.values) as o (o.id)}
+        {@const isChosen = o.id === now}
+        <label class={['option', 'mode', { unavailable: !!o.unavailable }]}>
+          <input
+            type="radio"
+            name="setup-{f.id}"
+            checked={isChosen}
+            aria-describedby={hintId(f.id, o.id)}
+            onchange={() => screen.set(f.id, o.id)}
+          >
+          {#if o.sketch}
+            <span class="pic"><CourseSketch sketch={o.sketch} chosen={isChosen} /></span>
+          {/if}
+          <span class="words">
+            <span class="name" lang={o.lang}>{o.label}</span>
+            {#if o.hint}
+              <span class="line-of">{o.hint}</span>
+            {/if}
+            {#if o.unavailable}
+              <span class="why">{o.unavailable}</span>
+            {:else if o.detail}
+              <span class="detail">{o.detail}</span>
+            {/if}
+          </span>
+          <span class="tick" aria-hidden="true">
+            {#if isChosen}
+              <Check size="1em" />
+            {/if}
+          </span>
+        </label>
+        <!-- outside the label: what the card says is its name already, the sketch's words its description -->
+        <span class="visually-hidden" id={hintId(f.id, o.id)}>{o.sketch?.label ?? ''}</span>
+      {/each}
+    </div>
+  {:else if f.kind === SetupFieldKind.CHOICE && f.look === ChoiceLook.TABS}
+    {@const now = chosen(f)}
+    <div class="tabs">
+      {#each shownOptions(f, screen.values) as o (o.id)}
+        <label class="option tab">
+          <input type="radio" name="setup-{f.id}" checked={o.id === now} onchange={() => screen.set(f.id, o.id)}>
+          <span lang={o.lang}>{o.label}</span>
+        </label>
+      {/each}
+    </div>
+  {:else if f.kind === SetupFieldKind.CHOICE}
     {@const now = chosen(f)}
     {@const options = shownOptions(f, screen.values)}
     <div class="line">
@@ -267,6 +360,49 @@ function focusFirst(el: HTMLElement) {
   {/each}
 {/snippet}
 
+<!-- over the game's view of what is picked: its tabs, the hero's card on a wide screen, and a word on turning it -->
+{#snippet stage()}
+  <!-- the drag is a way more to look at the toy, not to pick anything: the tabs pick it, by the keyboard too -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div
+    class="stage-area"
+    {@attach stageBox}
+    onpointerdown={startTurn}
+    onpointermove={turn}
+    onpointerup={endTurn}
+    onpointercancel={endTurn}
+  >
+    {#each tabFields as f (f.id)}
+      <fieldset class="field tabs-field">
+        <legend class="visually-hidden">{f.label}</legend>
+        {@render fieldBody(f, false)}
+      </fieldset>
+    {/each}
+    {#if card && !narrow.current}
+      <div class="stage-card"><SetupCard {card} /></div>
+    {/if}
+    <div class="turn">
+      <button
+        type="button"
+        class="turn-by"
+        aria-label="Turn it left"
+        onclick={() => screen.spinStage(-TURN_STEP_PX, 0)}
+      >
+        <RotateCcw size="1em" aria-hidden="true" />
+      </button>
+      <p class="turn-hint" aria-hidden="true">Drag to turn it</p>
+      <button
+        type="button"
+        class="turn-by"
+        aria-label="Turn it right"
+        onclick={() => screen.spinStage(TURN_STEP_PX, 0)}
+      >
+        <RotateCw size="1em" aria-hidden="true" />
+      </button>
+    </div>
+  </div>
+{/snippet}
+
 {#if screen.setup}
   {@const setup = screen.setup}
   {@const hero = parts.hero}
@@ -277,10 +413,43 @@ function focusFirst(el: HTMLElement) {
     closeTitle="Close ({SETUP_CLOSE_KEY.LABEL})"
     onclose={() => screen.close()}
     width={480}
-    wideWidth={hero ? 1040 : 480}
+    wideWidth={staged ? 460 : hero ? 1040 : 480}
     {focusFirst}
+    stage={staged ? stage : undefined}
   >
-    {#if hero}
+    {#if staged}
+      <div class="body staged">
+        {#if hero}
+          <section class="hero">
+            <h3 id={HERO_HEADING_ID}>
+              {hero.label}
+              {#if tabPicks}
+                <span class="visually-hidden" lang="sv">: {tabPicks}</span>
+              {/if}
+            </h3>
+            <fieldset class="field" aria-labelledby={HERO_HEADING_ID}>{@render fieldBody(hero, false)}</fieldset>
+          </section>
+        {/if}
+        {#each foldFields as f (f.id)}
+          <details class="fold">
+            <summary>
+              <ChevronRight size="1em" aria-hidden="true" class="chev" />
+              <span class="fold-label">{f.label}</span>
+              <span class="fold-now">{pickedLabel(f, screen.values[f.id], screen.values)}</span>
+              <span class="change" aria-hidden="true">Change</span>
+            </summary>
+            <fieldset class="field">
+              <legend class="visually-hidden">{f.label}</legend>
+              {@render fieldBody(f, false)}
+            </fieldset>
+          </details>
+        {/each}
+        <!-- on a phone the card comes after the folds, so the build is in reach without a scroll -->
+        {#if card && narrow.current}
+          <SetupCard {card} />
+        {/if}
+      </div>
+    {:else if hero}
       <div class="body split">
         {#if summaryPicks.length}
           <button
@@ -606,6 +775,225 @@ legend {
   .start:active {
     transform: scale(0.97);
     transition: transform 80ms ease-out;
+  }
+}
+/* ---------- a staged setup: the card docked beside the game's view ---------- */
+.staged {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* the stage: the whole of what the card leaves, which a drag on turns the view; its tabs at the top, the card and the
+   hint at the bottom */
+.stage-area {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  touch-action: none;
+  cursor: grab;
+}
+.stage-area:active {
+  cursor: grabbing;
+}
+.tabs-field {
+  align-self: flex-start;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 6px;
+  background: rgba(16, 22, 20, 0.86); /* the gold and the dim words at 4.5:1 or more over a bright sky */
+}
+.tab {
+  min-height: 44px;
+  padding: 6px 16px;
+  font: 700 18px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.stage-card {
+  align-self: flex-start;
+  width: min(100%, 440px);
+  margin-top: auto;
+}
+.stage-card :global(.card) {
+  margin-top: 0;
+  background: rgba(16, 22, 20, 0.86);
+}
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+}
+.turn-by {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(16, 22, 20, 0.86);
+  color: var(--ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+.turn-by:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 6px #000;
+}
+.turn-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 22, 20, 0.86);
+  font: 500 13px var(--body);
+  color: var(--ink);
+  pointer-events: none;
+}
+/* over the game's view the white focus ring gets a dark one outside it, so it shows against a bright sky too */
+.tab:has(input:focus-visible) {
+  box-shadow:
+    inset 0 0 0 2px var(--gold),
+    0 0 0 6px #000;
+}
+/* a phone: the stage is the strip over the card; the tabs fill its width, the hint sits under them */
+@media (max-width: 759.98px) {
+  .stage-area {
+    padding: 10px 12px;
+  }
+  .tabs-field {
+    align-self: stretch;
+  }
+  .tab {
+    flex: 1;
+    justify-content: center;
+    padding: 6px 4px;
+    font-size: 15px;
+    text-transform: none; /* RC-helikopter fits its third of a phone in its own case, not in capitals */
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+  .tabs {
+    flex-wrap: nowrap;
+  }
+}
+/* the hero's options as cards: a sketch, the name, a line and the numbers, one under the other */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mode {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) 1em;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
+  font-weight: 500;
+}
+.mode .pic {
+  aspect-ratio: 16 / 10;
+}
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.name {
+  font: 700 18px / 1.1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.line-of {
+  font: 500 13px / 1.3 var(--body);
+  color: var(--ink);
+}
+.detail,
+.why {
+  font: 600 13px / 1.3 var(--body);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+.mode.unavailable .name,
+.mode.unavailable .line-of,
+.mode.unavailable .pic {
+  opacity: 0.55;
+}
+.mode.unavailable .why {
+  color: var(--ink);
+}
+@media (max-width: 400px) {
+  .mode {
+    grid-template-columns: 104px minmax(0, 1fr) 1em;
+    gap: 10px;
+  }
+}
+/* the folded fields: what they hold in a line, Change to open them */
+.fold summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.28);
+  font: 500 14px var(--body);
+  list-style: none;
+  cursor: pointer;
+}
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+.fold-label {
+  font: 700 13px var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+.fold-now {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.fold[open] .change {
+  visibility: hidden;
+}
+.fold > .field {
+  margin-top: 8px;
+}
+.fold[open] :global(.chev) {
+  transform: rotate(90deg);
+}
+.fold summary:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+}
+@media (hover: hover) {
+  .mode:hover {
+    background: rgba(244, 241, 230, 0.08);
+  }
+  .fold summary:hover {
+    background: rgba(244, 241, 230, 0.1);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fold :global(.chev) {
+    transition: transform 120ms ease-out;
   }
 }
 </style>

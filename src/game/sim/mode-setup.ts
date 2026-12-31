@@ -29,6 +29,15 @@ export interface SetupOption {
   readonly stats?: readonly SetupStat[];
   /** what it is, in a word or two each, such as 'Auto' or 'Two hands': tags over its stats */
   readonly traits?: readonly string[];
+  /** a picture of it, for a choice drawn as cards (ChoiceLook.CARDS): its course over the streets round it */
+  readonly sketch?: SetupSketch;
+  /** a line of numbers under its hint, for a choice drawn as cards: your best time and the par */
+  readonly detail?: string;
+  /**
+   * Why it can't start now, such as a mode for players you aren't in a room with: drawn greyed with this said on it, and
+   * still pickable, so a screen reader reads why; its command refuses it as ever
+   */
+  readonly unavailable?: string;
   /**
    * Shown, and pickable, only while another field holds one of these values: a toy's builds while that toy is picked
    * (rc-play.ts). Left out, always. A choice whose option is hidden by a change holds its first one shown (choiceOf).
@@ -113,9 +122,22 @@ interface FieldBase {
   readonly emphasis?: SetupEmphasis;
 }
 
+/** How a choice is drawn: its options on one strip, as tabs over the stage, or as big cards with their pictures. */
+export const ChoiceLook = {
+  /** a joined row of buttons, one pressed: the default */
+  BUTTONS: 'buttons',
+  /** tabs over the stage (ModeSetup.stage), such as Lillebror's toys: the thing the stage shows */
+  TABS: 'tabs',
+  /** a card each, with its sketch, hint and detail, such as what to do with a toy */
+  CARDS: 'cards',
+} as const;
+type ChoiceLook = (typeof ChoiceLook)[keyof typeof ChoiceLook];
+
 export interface ChoiceField extends FieldBase {
   readonly kind: typeof SetupFieldKind.CHOICE;
   readonly options: readonly SetupOption[];
+  /** BUTTONS when left out */
+  readonly look?: ChoiceLook;
 }
 
 export interface PickField extends FieldBase {
@@ -231,6 +253,72 @@ export interface SetupMap {
   readonly marks: readonly MapMark[];
 }
 
+/** What a mark on a sketch stands for. */
+export const SketchMarkKind = {
+  /** a ring to fly through, drawn edge on, across its heading */
+  RING: 'ring',
+  /** a gate on the ground to drive through, drawn as its two posts */
+  GATE: 'gate',
+  /** where something is picked up */
+  PICKUP: 'pickup',
+  /** where something is set down */
+  DROP: 'drop',
+  /** where you start: the stand */
+  START: 'start',
+} as const;
+type SketchMarkKind = (typeof SketchMarkKind)[keyof typeof SketchMarkKind];
+
+/** One mark on a sketch, in world metres (x east, z south), as the course's own data has it. */
+export interface SketchMark {
+  readonly kind: SketchMarkKind;
+  readonly x: number;
+  readonly z: number;
+  /** its heading (rad, 0 north, as a car's), for a ring or a gate: which way it is passed */
+  readonly h?: number;
+  /** its half width (m), for a ring or a gate */
+  readonly radius?: number;
+}
+
+/** How a sketch's route joins its marks: not at all, from the first to the last, or round and back to the first. */
+export const SketchRoute = { NONE: 'none', OPEN: 'open', LOOP: 'loop' } as const;
+export type SketchRoute = (typeof SketchRoute)[keyof typeof SketchRoute];
+
+/**
+ * A picture of a course, north up, as a map of the streets round it: what an option of a choice drawn as cards shows.
+ * In world metres, so it is drawn from the course's own data and can't go stale when the course moves.
+ */
+export interface SetupSketch {
+  /** the picture in a few words, for a screen reader: what it shows and where */
+  readonly label: string;
+  /** what it takes in (m): west, north, east and south edges */
+  readonly box: readonly [number, number, number, number];
+  /** the streets in it, each a line of points as x, z, x, z, … */
+  readonly streets: readonly (readonly number[])[];
+  /** the buildings in it, each a footprint as x, z, x, z, … */
+  readonly blocks: readonly (readonly number[])[];
+  /** the lakes in it, each an outline as x, z, x, z, … */
+  readonly water: readonly (readonly number[])[];
+  readonly marks: readonly SketchMark[];
+  /** how the route joins the marks other than the start, in order; NONE when left out */
+  readonly route?: SketchRoute;
+  /** a circle round a spot: how far a signal reaches */
+  readonly reach?: { readonly x: number; readonly z: number; readonly r: number };
+}
+
+/**
+ * What a setup with a stage shows behind its card: the game's own view of the thing picked, such as Lillebror's toy,
+ * framed by the game's camera in the part of the screen the card leaves clear. The screen tells it each pick, each drag
+ * and where its clear part is; what it draws is the game's.
+ */
+export interface SetupStage {
+  /** frames what `values` picks, as the screen opens and after each pick */
+  show(values: SetupValues): void;
+  /** a drag over the stage: `dx` px right, `dy` px down */
+  spin(dx: number, dy: number): void;
+  /** the screen closed: the view goes back to how it was */
+  stop(): void;
+}
+
 /** One measure on a roster row: a share for its bar, and the word for it, which says it without the bar. */
 export interface RosterStat {
   readonly label: string;
@@ -300,6 +388,11 @@ export interface ModeSetup {
   readonly rosterAfter?: string;
   /** the heading over the compact fields when a field is the hero, such as 'The fight' */
   readonly compactLabel?: string;
+  /**
+   * The game's view of what is picked, behind the card: the card docks to the side (to the bottom on a phone) and
+   * leaves the rest of the screen to it. Left out, the card sits in the middle over a dimmed game.
+   */
+  readonly stage?: SetupStage;
 }
 
 /**
