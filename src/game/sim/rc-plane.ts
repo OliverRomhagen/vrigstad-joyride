@@ -55,6 +55,12 @@ export const RC_PLANE = {
   /** m above the ground where the motor runs out of pull, so it can't climb out of sight */
   CEILING_M: 120,
 };
+/**
+ * The share of the ceiling over which the motor's pull fades out, just under it: full pull up to the rest, so a build
+ * climbs to near the ceiling it shows. Faded from the ground up, a plane that needs half its pull to stay flying
+ * levelled off at half its ceiling.
+ */
+const CEILING_FADE_SHARE = 0.2;
 /** A plane's numbers: the trainer's (RC_PLANE), or a build's (./toy-parts.ts). */
 export type PlaneSpec = typeof RC_PLANE;
 
@@ -193,7 +199,7 @@ export function stepPlane(
   const ground = w.groundAt(p.x, p.z),
     lift = liftShare(p.v, P),
     height = p.y - ground,
-    pull = p.thr * P.THRUST_MS2 * clamp(1 - height / P.CEILING_M, 0, 1);
+    pull = p.thr * P.THRUST_MS2 * clamp((P.CEILING_M - height) / (P.CEILING_M * CEILING_FADE_SHARE), 0, 1);
   if (p.onGround) {
     // rolling: the wings stay level, the nose can only come up, and it lifts off once it is fast enough and pulled up
     p.roll = easeTo(p.roll, 0, 0.1, dt);

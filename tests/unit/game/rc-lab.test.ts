@@ -875,7 +875,7 @@ describe('rc lab: the helicopter', () => {
     while (!lab.heli.onGround && steps++ < 60 * 20) lab.step(DT, 0, 0, false);
     expect(lab.report.heliEvent).toBe(HeliEvent.LANDED);
     expect(lab.heli.y).toBe(4);
-    expect(lab.plate?.name).toContain(' 0 m '); // its height over the roof it stands on
+    expect(lab.reach?.heightM).toBeCloseTo(0); // its height over the roof it stands on
     held.down = false;
     lab.press();
     for (let i = 0; i < 60; i++) lab.step(DT, 0, 0, false);

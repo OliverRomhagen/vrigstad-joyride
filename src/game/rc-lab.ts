@@ -1447,13 +1447,7 @@ export class RcLab {
     if (!this.now) return null;
     const p = this.plateNow,
       bars = Math.ceil(this.lastSignal * 4),
-      height =
-        this.now === ToyKind.PLANE
-          ? Math.round(this.heightNow)
-          : this.now === ToyKind.HELI
-            ? Math.round(this.heliHeight)
-            : 0,
-      key = `${this.now}:${bars}:${height}`;
+      key = `${this.now}:${bars}`;
     p.ms =
       this.now === ToyKind.CAR
         ? this.car.v
@@ -1467,7 +1461,7 @@ export class RcLab {
       p.name =
         this.now === ToyKind.CAR
           ? `${this.car.T.name} · ${signal}`
-          : `${this.now === ToyKind.PLANE ? PLANE_NAME : HELI_NAME} · ${height} m · ${signal}`;
+          : `${this.now === ToyKind.PLANE ? PLANE_NAME : HELI_NAME} · ${signal}`; // its height is under the speed (ui/ToyGauges.svelte)
       p.brake = this.now === ToyKind.CAR ? 'Brake' : this.now === ToyKind.PLANE ? 'Glide' : 'Up';
       p.down = this.now === ToyKind.HELI ? 'Down' : '';
     }

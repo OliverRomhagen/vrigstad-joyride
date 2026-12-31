@@ -171,6 +171,15 @@ export const SETTINGS = {
     default: false,
     needsReload: false,
   },
+  RC_ALTIMETER: {
+    id: 'rc-altimeter',
+    kind: SettingKind.TOGGLE,
+    label: 'RC altimeter',
+    help: 'Flying the RC plane or helicopter, a height scale beside the aim mark: a bar rises and falls with the toy, and its ceiling is marked. The speed plate shows the height either way.',
+    group: SETTING_GROUPS.CONTROLS,
+    default: false,
+    needsReload: false,
+  },
   CEL_SHADED,
   OUTLINES: {
     id: 'outlines',

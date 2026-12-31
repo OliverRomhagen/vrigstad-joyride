@@ -198,6 +198,7 @@ import MinimapLayersButton from './ui/MinimapLayersButton.svelte';
 import InventoryScreenView from './ui/InventoryScreen.svelte';
 import ModeSetupScreenView from './ui/ModeSetupScreen.svelte';
 import NoteScreenView from './ui/NoteScreen.svelte';
+import AltimeterView from './ui/Altimeter.svelte';
 import ToyGaugesView from './ui/ToyGauges.svelte';
 import { ToyGauges } from './ui/toy-gauges.svelte';
 import SettingsPanel from './ui/SettingsPanel.svelte';
@@ -1959,8 +1960,8 @@ toysLoad(Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), impo
   // B at a toy you don't steer: its build mode, a workshop screen with the camera round the toy (src/game/toy-workshop.ts, toy-workshop-hud.ts); you stand still meanwhile
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());
-  // the gauges beside the toy you steer: height against its build's ceiling, distance against its remote's range (ui/ToyGauges.svelte)
-  const toyGauges = new ToyGauges(); mount(ToyGaugesView, { target: $('ui'), props: { gauges: toyGauges } }); loop.addFrameUpdate(() => toyGauges.update(run.reach));
+  // the toy you steer's height against its build's ceiling and distance against its remote's range: in the speed plate (ui/ToyGauges.svelte), and as the opt-in altimeter by the aim mark (ui/Altimeter.svelte)
+  const toyGauges = new ToyGauges(); mount(ToyGaugesView, { target: $('speed'), props: { gauges: toyGauges } }); mount(AltimeterView, { target: $('ui'), props: { gauges: toyGauges } }); loop.addFrameUpdate(() => toyGauges.update(run.reach, settings.get(SETTINGS.RC_ALTIMETER)));
   loop.addFrameUpdate(() => toySound.update(run, game.paused), PerfSection.AUDIO);
   rc = run;
   const missileNow: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };

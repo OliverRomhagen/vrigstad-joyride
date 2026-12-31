@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ToyGauges } from '#game/ui/toy-gauges.svelte';
+import { altimeterScale, ToyGauges } from '#game/ui/toy-gauges.svelte';
 
 const reach = (toyX: number, heightM: number, ceilingM: number) => ({
   x: 0,
@@ -39,5 +39,23 @@ describe('the RC toy gauges', () => {
     expect([g.ceilingM, g.nearCeiling]).toEqual([0, false]);
     g.update(null);
     expect(g.shown).toBe(false);
+  });
+});
+
+describe('the RC altimeter', () => {
+  it('numbers its scale at even steps, to a step past the ceiling', () => {
+    expect(altimeterScale(120)).toEqual({ topM: 140, stepM: 20 });
+    expect(altimeterScale(60)).toEqual({ topM: 70, stepM: 10 });
+    expect(altimeterScale(212)).toEqual({ topM: 250, stepM: 50 });
+  });
+
+  it('shows only with its setting on, and only for a toy that flies', () => {
+    const g = new ToyGauges();
+    g.update(reach(10, 30, 120));
+    expect(g.altimeter).toBe(false);
+    g.update(reach(10, 30, 120), true);
+    expect(g.altimeter).toBe(true);
+    g.update(reach(10, 0, 0), true);
+    expect(g.altimeter).toBe(false);
   });
 });
