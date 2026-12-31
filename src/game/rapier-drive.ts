@@ -859,7 +859,8 @@ export class RapierDrive {
     // speed, and Space would take every fast bend. Not the loan car, whose donut is the point
     const pullRoom =
       ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * this.groundGrip;
-    // the floor gives way to a slide's cap tuned under it (drift-slip, or a car type's drift-max-slip, down to 0.1)
+    // the floor gives way to a cap under it, which no tunable reaches: drift-slip and either drift-max-slip go down to
+    // SLIDE_LEAST_WALL_RAD and no further
     return Math.max(
       Math.min(SLIDE_LEAST_WALL_RAD, widest),
       Math.min(widest, pullRoom / (Math.max(0.1, v) * RAPIER_DRIVE.DRIFT_LINE_GRIP)),
