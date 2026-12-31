@@ -7,7 +7,7 @@ import { SHOWROOM_CAMERA_FROM_NOSE_RAD, SHOWROOM_PITCH_DEFAULT_RAD } from '#game
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
-import { clampIntoRoom, type Room } from '#world/rooms';
+import { clampIntoRoom, depthInRoom, type Room } from '#world/rooms';
 import type { Sky } from './sky';
 import { CAMERA_FOV_DEG, SUN_DIR } from './stage';
 import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
@@ -74,6 +74,12 @@ const TOY_NEAR_M = 0.1;
 const ROOM_FOLLOW_M = 2.5,
   ROOM_NEAR_M = 0.2,
   ROOM_CLEAR_M = 0.4;
+/**
+ * m: the camera is clamped into a room only once you are ROOM_CLEAR_M inside its walls, and fully this much further in.
+ * Nearer the wall than ROOM_CLEAR_M, as in the doorway, the clamp would put it ahead of you, looking back; past that it
+ * never does, so this is only a step wide: any wider, and with your back to a wall the camera would stand out past it
+ */
+const ROOM_COME_IN_M = 0.2;
 /** s: how long the camera takes to come in to ROOM_FOLLOW_M through a door, and to go back out to FOOT_FOLLOW_M */
 const ROOM_EASE_S = 0.25;
 /** m: once in a room, the camera keeps to it until you are this far out of its box: past a doorway's depth, so standing in the door doesn't flip it every frame */
@@ -151,6 +157,7 @@ export class CameraRig {
   private nearOutside = 0; // the camera's near plane (m) before it came into a room, given back after
   private room: Room | null = null; // the room the camera keeps inside this frame (roomAt), with ROOM_KEEP_M once it is in one
   private roomShare = 0; // 0 outdoors to 1 in a room: how far the follow distance has come in from FOOT_FOLLOW_M to ROOM_FOLLOW_M
+  private clampShare = 0; // 0 to 1: how far keepInRoom moved the camera to its clamped spot this frame
   private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons' scope scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
@@ -203,14 +210,19 @@ export class CameraRig {
   /**
    * Moves `p` into `room`, ROOM_CLEAR_M inside its walls, floor and ceiling, by roomShare: as you walk in, the camera is
    * still FOOT_FOLLOW_M behind you outside, and clamped at once it would jump through the front wall. It comes in over
-   * ROOM_EASE_S with the follow distance, and is all the way in once that is.
+   * ROOM_EASE_S with the follow distance, and is all the way in once that is. And by how far in you stand (x, z): within
+   * ROOM_CLEAR_M of a wall, as in the doorway facing in, the clamp would carry the camera past you, so it stays behind you
+   * there and comes in over ROOM_COME_IN_M as you walk on. That share follows your steps, not time, so it is the same
+   * with reduced motion.
    */
-  private keepInRoom(room: Room, p: THREE.Vector3) {
+  private keepInRoom(room: Room, p: THREE.Vector3, x: number, z: number) {
+    const k = this.roomShare * clamp((depthInRoom(room, x, z) - ROOM_CLEAR_M) / ROOM_COME_IN_M, 0, 1);
+    this.clampShare = k;
+    if (!k) return;
     _inRoom.x = p.x;
     _inRoom.y = p.y;
     _inRoom.z = p.z;
     if (!clampIntoRoom(room, _inRoom, ROOM_CLEAR_M)) return;
-    const k = this.roomShare;
     p.x += (_inRoom.x - p.x) * k;
     p.y += (_inRoom.y - p.y) * k;
     p.z += (_inRoom.z - p.z) * k;
@@ -437,7 +449,7 @@ export class CameraRig {
     // already in under the roof: at once, or a fast car would show the inside of it on the way down
     if (over > 0) this.lowered = Math.max(this.lowered, wanted - overCamera + CEILING_CLEAR_M);
     camera.position.set(cx, Math.max(wanted - this.lowered, under), cz);
-    if (room) this.keepInRoom(room, camera.position); // a box with no way out but its doors: clamped, eased in with roomShare
+    if (room) this.keepInRoom(room, camera.position, T.x, T.z); // a box with no way out but its doors: clamped, eased in with roomShare
     const aim = toy?.aim;
     if (aim) {
       // a toy with guns: the camera looks between the toy and where its guns' lines meet, by angle, so the toy sits as far
@@ -468,7 +480,7 @@ export class CameraRig {
       camera.position.y += jolt.y;
       camera.position.z += jolt.z;
       // only once all the way in: while it eases in, a second blend would pull the camera in further on a shaking frame
-      if (room && this.roomShare === 1) clampIntoRoom(room, camera.position, ROOM_CLEAR_M);
+      if (room && this.clampShare === 1) clampIntoRoom(room, camera.position, ROOM_CLEAR_M);
     }
     // the shadow box: ahead of the player in the camera's direction, moved only in whole pixels (render/sun-shadow.ts)
     // cx, cz are where the camera is before the shake, so a crash doesn't jolt the box
