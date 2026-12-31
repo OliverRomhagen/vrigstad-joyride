@@ -376,7 +376,7 @@ import { heldModel, PickupProps } from './render/pickup-props';
 import { newGameState, newViewState, TITLE_CARD_S } from './state';
 import { Loader } from './sim/loader';
 import { ToyKind } from './sim/toy-kinds';
-import { BUILDING_MODELS_FAILED, BUILDING_MODELS_PART, CAR_MODELS_FAILED, CAR_MODELS_PART, COLLISION_FAILED, COLLISION_PART, LAB_FAILED, LAB_PART, LoadPartId, SETUP_STEPS } from './sim/loading-lines';
+import { BUILDING_MODELS_FAILED, BUILDING_MODELS_PART, CAR_MODELS_FAILED, CAR_MODELS_PART, COLLISION_FAILED, COLLISION_PART, LAB_FAILED, LAB_PART, LoadPartId, SETUP_STEPS, TOYS_FAILED, TOYS_PART } from './sim/loading-lines';
 import { LOADING_PARAM, parseLoadingScenarios } from './sim/loading-scenarios';
 import { STALE_DEPLOY_EVENT } from './stale-deploy';
 import { LoadingView, simulated, untilPainted } from './ui/loading.svelte';
@@ -386,7 +386,7 @@ import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
 import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setHour, setToUtc, skyAt, stepClock } from './day-cycle';
 import { DebugView, showsDebugView } from './debug-view';
-import { MODES } from './built-in-macros';
+import { linesNeedToys, MODES } from './built-in-macros';
 import { Macros } from './macros';
 import { Daylight, type DaylightTargets } from './render/daylight';
 import { SunStreaks } from './render/sun-streaks';
@@ -443,6 +443,10 @@ const step = async (id: LoadPartId) => { setup.begin(id); await untilPainted(); 
 const labDownloads = loader.counter(LoadPartId.LAB, LAB_PART, LAB_FAILED);
 const labWork: Promise<unknown>[] = [];   // every lab download asked for, so a link's lines can wait for them (runLinkLines)
 const labLoad = <T>(work: Promise<T>): Promise<T> => { labDownloads.ask(); labWork.push(work); work.then(() => labDownloads.settle(), () => labDownloads.settle(true)); return work; };
+const toysDownloads = loader.counter(LoadPartId.TOYS, TOYS_PART, TOYS_FAILED);
+const toysWork: Promise<unknown>[] = [];   // the RC toys' downloads, waited for only by a link's lines that need the toys (linesNeedToys), so every other ?mode= and ?cmd= runs at once
+let toysFailed = false;   // a toys' download or its setup failed: E at Lillebror says so, as they don't load before a reload
+const toysLoad = <T>(work: Promise<T>): Promise<T> => { toysDownloads.ask(); toysWork.push(work); work.then(() => toysDownloads.settle(), () => toysDownloads.settle(true)); return work; };   // the RC toys' files, counted on a line of their own
 let freeChurchModels: Promise<FreeChurchModels> | null = loadFreeChurches(loader.counter(LoadPartId.BUILDING_MODELS, BUILDING_MODELS_PART, BUILDING_MODELS_FAILED), loadingSimulation.models.fails ? () => simulated(loadingSimulation.models) : undefined);   // fetched while the ground is set up, waited for at the landmarks, and let go once drawn
 setup.begin(LoadPartId.HEIGHTS);
 
@@ -853,9 +857,9 @@ fleet.parkForSale(carsForSale(yard.forSale, id => CIVILIAN_CAR_TYPES.get(id)));
 // ---------- camera: follows you, shakes on a crash; the sun and sky follow it (src/game/render/camera-rig.ts) ----------
 // the getters are read every frame, so they can name things declared further down
 const dmgRnd = makeRnd(808);                   // own stream for the shake and the smoke puffs, which roll every frame
-// ?lab=rc: the radio-controlled toys (#703), declared here as the camera, the loop, E and the prompt read it; made near the end
+// the radio-controlled toys (#703), declared here as the camera, the loop, E and the prompt read it; made near the end
 let rc: RcLab | null = null;
-let toyLock: ((out: LockTarget) => boolean) | null = null;   // what an RC helicopter's homing missile would lock onto now, written to out (lab rc)
+let toyLock: ((out: LockTarget) => boolean) | null = null;   // what an RC helicopter's homing missile would lock onto now, written to out
 // with ?lab=multiplayer too, each player in a room steers their own set, and sees the others' (src/game/net/toys.ts): the
 // others' are drawn by rcOthers, made with the lab's code below; the session reaches both through rcRoom
 let rcOthers: RemoteToys | null = null;
@@ -1207,7 +1211,7 @@ registerHealthCommands(commands, health, drawHealth);
 registerStaminaCommands(commands, stamina);
 registerInventoryCommands(commands, items, game, inventoryChanged);   // hold, stow, give (#713)
 // first person on foot (#923, src/game/render/first-person.ts): zooming in past the closest camera looks from your own eyes; first-person [on|off] in the console
-const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen || !!colony.wand; }, get steeringToy() { return !!rc?.steering || !!rc?.building; }, waterLevelAt });   // and while you play with your cat, the camera steps back to show you, the wand and the cat
+const firstPerson = new FirstPerson({ camera, game, view, player, shadowCamera: sun.shadow.camera, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, jolt: cameraRig.jolt, get inside() { return !!places.inside; }, get showroom() { return inGarage(); }, get posing() { return lookBuilder.isOpen || !!colony.wand; }, get steeringToy() { return !!rc?.steering || !!rc?.framing; }, waterLevelAt });   // and while you play with your cat, the camera steps back to show you, the wand and the cat
 firstPerson.registerCommands(commands);
 registerCarDamageCommand(commands, () => (game.inCar ? game.pcar : null));
 registerFlatTyreCommand(commands, () => (game.inCar ? game.pcar : null));   // flat <wheel|off>: what the fotanglar do to a tyre
@@ -1313,7 +1317,7 @@ registerSettingsCommands(commands, settings, shownSettings(id => lab.on(id)), ()
 // lab on <id> writes ?lab= and loads the page again, with ?at= so you start where you stand (or where the car you drive does)
 registerLabCommands(commands, { lab, search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()) });
 registerUrlCommand(commands, { search: () => location.search, reload: search => { location.search = search; }, at: () => atParam(spotNow()), vehicleIds: stallVehicles.map(v => v.id) });   // url clouds=clear time=18
-// go ringbanan (lab rc, #2068): RINGBANAN_BESIDE_M off the RC plane, square to the row its stand stands in (the car on one
+// go ringbanan (#2068): RINGBANAN_BESIDE_M off the RC plane, square to the row its stand stands in (the car on one
 // side of the plane, the helicopter on the other) and on the side away from the ring course's first ring, facing that
 // ring, so E takes the plane, not the toy beside it, and throws it that way; Torget until the lab's code has loaded
 const RINGBANAN_BESIDE_M = 1.2;   // within reach of the plane, and farther from the car and the helicopter, 1.6 m along the row
@@ -1348,8 +1352,8 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     range: { ...GALLERY_SPOT, name: "the shooting range's firing line" },   // go range: where E starts a round (#545)
     slattsjobadet: { ...BEACH_SPOT, name: BEACH_LABEL.t },   // go slattsjobadet: on the sand by the water at Slättsjön's bathing place, facing the lake (#2602)
     hopptornet: { x: tower.ladders[0].landings[0].x, z: tower.ladders[0].landings[0].z, h: Math.atan2(tower.ladders[0].fx, -tower.ladders[0].fz), car: BEACH_SPOT, name: "the diving tower's ladder" },   // go hopptornet: on the jetty's head at the diving tower's ladder, facing it; a car to the sand, as the jetty is too narrow for one (#2603)
-    ...(lab.on('rc') ? { ringbanan: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rc.readyAtStand(), rcPlay?.ready(ToyKind.PLANE), ringbananSpot()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}),   // go ringbanan (lab rc): beside the RC plane at its stand, the remote put down and the plane brought back first as go rc does, facing the ring course's first ring, so E throws it that way (#2068)
-    ...(lab.on('rc') ? { rc: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rcPlay?.forget(), rc.readyAtStand()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.') } : {}),   // go rc (lab rc): behind the plane at your stand, the plane brought back to it if it is away; a challenge go ringbanan set up is forgotten
+    ringbanan: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rc.readyAtStand(), rcPlay?.ready(ToyKind.PLANE), ringbananSpot()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.'),   // go ringbanan: beside the RC plane at its stand, the remote put down and the plane brought back first as go rc does, facing the ring course's first ring, so E throws it that way (#2068)
+    rc: () => game.inCar ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : rc ? (rcPlay?.forget(), rc.readyAtStand()) : refuse(GO_REFUSAL.NO_RC, 'The RC toys are not out yet.'),   // go rc: behind the plane at your stand, the plane brought back to it if it is away; a challenge go ringbanan set up is forgotten
     ...(lab.on('heist') ? { heist: { x: BANK_HEIST.start.x, z: BANK_HEIST.start.z, h: START_HEADING, name: 'the start of the night heist' } } : {}),   // go heist (lab heist): by the kiosk, facing the bank
     ...(lab.on('crews') ? { crews: { x: 70, z: 50, h: 0.98, name: "EPA-gänget's spot behind Hemköp" } } : {}),   // go crews (lab crews): in the car park, looking at their gang EPA and them behind its boot
     ...(lab.on('knallen') ? { knallen: () => knallenLab ? knallenLab.meetAt() : refuse(GO_REFUSAL.NO_KNALLEN, 'Knallen is not out yet.') } : {}) });   // go knallen (lab knallen): beside him by day, at the woods' edge near Draugr by night
@@ -1367,11 +1371,13 @@ if (modeAsked && !mode) console.warn(`?mode=${modeAsked} is no mode; the modes a
 // by the lines' source, since a mode's macro runs its own lines as `script`
 let runningLinkLines = false;
 // A lab's code now arrives after Start (#1267), and a line such as `go knallen` refuses until it has: wait for every lab download
-// first, those asked for while waiting too, then one more task, so what each download's own .then() sets up (rc, knallenLab) is in
+// first, those asked for while waiting too, then one more task, so what each download's own .then() sets up (rc, knallenLab) is in.
+// The RC toys' downloads too, but only for lines that need them (`go rc`, `rc setup`, the rc-stand mode): every player fetches them
 let linkLinesWaiting = false;
 function runLinkLines() {
   if (linkLinesWaiting) return; linkLinesWaiting = true;
-  void (async () => { for (let n = -1; n !== labWork.length;) { n = labWork.length; await Promise.allSettled(labWork); await new Promise(r => setTimeout(r)); } runLinkLinesNow(); })();
+  const needsToys = linesNeedToys([mode ? 'macro ' + mode : '', linkLines ?? ''].join(';')), work = () => needsToys ? [...labWork, ...toysWork] : labWork;
+  void (async () => { for (let n = -1; n !== work().length;) { const all = work(); n = all.length; await Promise.allSettled(all); await new Promise(r => setTimeout(r)); } runLinkLinesNow(); })();
 }
 function runLinkLinesNow() {
   runningLinkLines = true;
@@ -1387,7 +1393,7 @@ if (DEV) registerPerfCommands(commands, perf);   // perf top
 registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => { linkTime = runningLinkLines; keepTimeSettings(); });   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed, but for a link's
 
 // ---------- gateways: E at one switches you into a mode, a lab's after a notice (src/game/gateways.ts, #2211) ----------
-// Lillebror lends you the RC toys behind Torggrillen (lab rc: the page loads again with the lab on, then the way in runs), and
+// Lillebror lends you the RC toys behind Torggrillen and opens his screen, and
 // Hagabanan's start gate puts you on the motocross, and Tallåsen's, inside its gates, in a Volvo on the centre spot. Leaving puts you back beside the gateway, unless the police are after you; Gripen!, a knock-out or R ends the mode where you are.
 // Galne Gunnar at the range lets you into the arena, and so does his notice at Torget, which E opens to read first (#2677)
 const gilletTree = vegetation.draw.kept.find(p => p.priority === VegetationPriority.LANDMARK && Math.hypot(p.x - GILLET_TREE.x, p.z - GILLET_TREE.z) < GILLET_TREE.findM);   // the big tree Gunnar's notice is nailed to, where it is drawn; on its own post without it
@@ -1398,7 +1404,7 @@ const noteScreen = new NoteScreen({ root: $('note-screen'), behind: [$('ui'), $(
 mount(NoteScreenView, { target: $('note-screen'), props: { screen: noteScreen } });
 function gatewayStandAt(x: number, z: number, h: number) { leaveHouse(); if (crews?.onBox) crews.climbDown(); rider.cancel(); if (game.inCar && !commands.execute('exit', 'input').ok) actions.getOut(); standAt(player, x, z); player.speed = 0; player.h = view.camYaw = h; }   // out of the car or off the bike first, through `exit` so its hooks run, as the fleet's fallback does; on the ground beside it. Thrown off the bike, you stand up there, or the ragdoll's next step would take you back to the crash, as `go` does
 const modeNow = new ModeNow();
-const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), labLoaded: id => ({ rc: !!rc && !!delivery, donuts: !!donuts } as Partial<Record<LabId, boolean>>)[id as LabId] ?? false, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
+const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => lab.on(id as LabId), modeLoaded: id => ({ [GatewayId.RC_STAND]: !!rc && !!delivery, [GatewayId.DONUTS]: !!donuts } as Partial<Record<GatewayId, boolean>>)[id as GatewayId] ?? true, modeFailed: id => id === GatewayId.RC_STAND && toysFailed, inRoom: lab.on('multiplayer'), wanted: () => wanted.stars > 0, commands, openMenu, toast, readNote: (note, action) => noteScreen.open(note, action),
   standAt: gatewayStandAt,
   reloadWith: (id, gateway) => { location.search = withParam(withParam(withParam(withLabFlag(location.search, id as LabId, true), 'at', atParam(spotNow())), GATEWAY_PARAM, gateway), 'mode', null); },   // as `lab on` does, with the gateway to run once the page is back, and no ?mode= to set you up somewhere else first
   pending: new URLSearchParams(location.search).get(GATEWAY_PARAM), forgetPending: () => replaceSearch(withParam(location.search, GATEWAY_PARAM, null)),
@@ -1516,7 +1522,7 @@ document.addEventListener('click', e => { if (!game.started) return; sounds.unlo
 // ---------- inventory: I or the Bag plate pauses and shows what you own, to hold or stow (src/game/inventory-screen.svelte.ts, #713) ----------
 const inventoryScreen = new InventoryScreen({ root: $('inventory'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, items, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), inGarage });
 mount(InventoryScreenView, { target: $('inventory'), props: { screen: inventoryScreen } });
-const modeSetup = new ModeSetupScreen({ root: $('mode-setup'), behind: [$('ui'), $('kmenu'), canvas], canvas, game, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), say: msg => toast(msg), startItemPreview: startGunPreview, itemsOffered: items => pickadoll.wantPicturesOf(items) });   // a mode's setup screen before it starts: the arena's first; its loadout's guns in 3D
+const modeSetup = new ModeSetupScreen({ root: $('mode-setup'), behind: [$('ui'), $('kmenu'), canvas], hud: [$('ui'), $('prompt'), $('toast')], canvas, game, get input() { return input; }, panels, run: line => commands.execute(line, 'panel'), say: msg => toast(msg), startItemPreview: startGunPreview, itemsOffered: items => pickadoll.wantPicturesOf(items), frameStage: clear => { if (clear) { const c = canvas.getBoundingClientRect(), w = c.width, h = c.height; camera.setViewOffset(w, h, w / 2 - (clear.x - c.left + clear.w / 2), h / 2 - (clear.y - c.top + clear.h / 2), w, h); } else camera.clearViewOffset(); loop.redraw(); } });   // a mode's setup screen before it starts: the arena's first; its loadout's guns in 3D; a staged one (Lillebror's) centres the view in the part its card leaves clear
 mount(ModeSetupScreenView, { target: $('mode-setup'), props: { screen: modeSetup } });
 mount(InventoryButton, { target: $('tr'), anchor: $('menu'), props: { screen: inventoryScreen } });   // beside Menu, once you own something
 
@@ -1548,11 +1554,11 @@ const input: Input = new Input({ win: window, doc: document, canvas, $, coarse, 
     if (colony.wand && !inGarage() && !player.speed) { steerWand(colony.wand, player, dx, dy * lookSpeed, view.camYaw); return; }   // playing with your cat, the camera holds still and your look moves the wand like a pointer: up is further, whatever invert Y says; walking on with it, your look turns the camera to steer by, as ever (#1906)
     dy *= settings.get(SETTINGS.INVERT_LOOK) ? -lookSpeed : lookSpeed;
     if (inGarage()) { garage.spin(dx); view.camPitch = clamp(view.camPitch + dy * 0.002, 0.1, 0.5); return; }   // turn the car, tilt the camera a little
-    if (rc?.building) { rc.spinWorkshop(dx, dy); return; }   // an RC toy's build mode (lab rc): round the toy, and tilt
+    if (rc?.building) { rc.spinWorkshop(dx, dy); return; }   // an RC toy's build mode: round the toy, and tilt
     if (pickadoll.aimLook(dx, dy)) return;
     if (firstPerson.look(dx, dy)) return;
     if (rc?.aiming) { rc.aimBy(dx * LOOK_YAW_K, dy * LOOK_PITCH_K); return; }   // flying the RC plane with the mouse: it points where to fly (the camera follows the aim)
-    if (game.inCar || rc?.steering) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);   // steering a toy (lab rc) looks round it as in a car
+    if (game.inCar || rc?.steering) { view.lookOff = wrap(view.lookOff + dx * LOOK_YAW_K); view.lookIdle = 0; } else view.camYaw = wrap(view.camYaw + dx * LOOK_YAW_K);   // steering a toy looks round it as in a car
     view.camPitch = clamp(view.camPitch + dy * LOOK_PITCH_K, CAM_PITCH_MIN_RAD, CAM_PITCH_MAX_RAD); },
   zoom: (f, at) => { if (buildMode.active) { buildMode.zoomBy(f, at); return; }   // build mode's camera, toward the pointer
     if (!pickadoll.zoomScope(f) && !(!inGarage() && cockpit.zoom(f)) && !firstPerson.zoom(f)) cameraRig.zoom(f); },   // through a weapon's scope the wheel zooms the scope; at the closest camera it enters the driver's seat in a car, first person on foot
@@ -1657,7 +1663,7 @@ const prompt = new ActionPrompt({ bassBoxSeat, get remote() { return rc; }, $, g
 const markMeshes = new MarkMeshes({ scene, marks: [...places.marks, ...gateways.marks, ...pantmaskin.marks], groundAt, floorAt: pavilionFloorAt, paintMat, mergeGeo, lit: () => prompt.offer, viewer: () => (game.inCar && game.pcar ? game.pcar : player), calm: () => calmMotion.matches, shown: gateways.markShown });   // the rings where E does something, lit where it would act (render/mark-meshes.ts); Gunnar's goes home with him
 // who a named character is (#1476): their wiki page in a new tab, on B beside them or the prompt's chip on touch; the game pauses as the tab hides
 function showWho(who: NamedCharacter) { window.open(wikiHref(who), '_blank', 'noopener'); }
-input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode (lab rc)
+input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) showWho(prompt.who); else if (prompt.offersBuild) rc?.openWorkshop(); } });   // a control: not with a menu or the console open. B: who's this, or at an RC toy its build mode
 
 // ---------- multiplayer prototype: ?lab=multiplayer shows the players of this browser's other tabs; with &net=webrtc, a friend's on another computer (src/game/net/start.ts, the design in #1457) ----------
 let net: { update(): void; stepCars(at: number): void; readonly peers: number; readonly onFoot: number; isVillageCar(c: Car): boolean; toyHit(to: string, ammo: AmmoId): boolean } | null = null;
@@ -1670,7 +1676,7 @@ if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')
   pause.addTab({ id: MenuTab.FRIENDS, title: 'Friends', icon: Users, mount: el => { Promise.all([made, import('./ui/InvitePanel.svelte')]).then(([room, m]) => { mount(m.default, { target: el, props: { friends: room } }); }).catch(err => console.warn('Lab: multiplayer tab failed', err)); } });
   const seeded = cars.filter(c => c.mode === CarMode.PARKED), seededAt = seeded.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));   // now, before anyone takes or pushes one: the import below comes back later
   Promise.all([made, labLoad(import('./net/start'))]).then(([room, m]) => m.startMultiplayer({ friends: room, game, player, carriedBy: () => loop.carriedBy, drawnAt: (c, out) => loop.carDrawnAt(c, out), inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z),   // the place only: each player's clock is their own until the room shares one (#1307), so the hours are the seller's to check
-    remotes: { scene, groundAt, waterLevelAt, calm: calmMotion, makePerson: () => personParts('#58c4dd', '#3a3f45', null, lab.on('rc')) }, toys: lab.on('rc') ? rcRoom : undefined, commands,   // with the rc lab, the others have arms, to hold a toy's remote
+    remotes: { scene, groundAt, waterLevelAt, calm: calmMotion, makePerson: () => personParts('#58c4dd', '#3a3f45', null, true) }, toys: rcRoom, commands,   // the others have arms, to hold a toy's remote
     modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null, knownPaint: (type, color) => type + color in geoCache,
     replaces: c => fleet.replaces(c), addCar: (look, x, z, h, replaceable) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color, model ?? null), model), { replaceWhenGone: replaceable }); },   // only what stands in for a replaceable car is replaced when sold or pruned: one made for another player's id would grow the village, one from Skroten's lot add a car it never had
     setReplaceable: (c, replaceable) => fleet.replaceWhenGone(c, replaceable), removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, rebuilt: (old, made) => { if (game.lastCar === old) game.lastCar = made; }, placeCar: c => placeCar(meshed(c)), placeAfterSteps: c => loop.placeAfterSteps(c), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast, dropToast: msg => hud.dropHeld(msg), menuTab: () => pause.tab }))   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
@@ -1825,10 +1831,10 @@ const gunLook = (weapon: WeaponId | null, build?: GunBuild) => { gunInHand = wea
 // the presses over, and the swing runs on the crowd's steps (updateNpcs)
 const melee = new Melee({ player, groundAt, collide: (o, r) => collide(o, r, roofs.under(groundAt(player.x, player.z) + player.y)), inventory: game.inventory, crowd, ragdolls, stagger: (n, dx, dz) => pickadoll.stagger(n, dx, dz), get isDown() { return isDown(knockdown) || rider.down; }, holdPicture: s => loop.holdPicture(s), thud: (x, z, v) => impactSound.knockDown(x, z, v) });
 
-// toyShotHits: your RC plane's shot through another player's plane (lab rc and multiplayer): counted, and their total rides your snapshots (net/toy-fights.ts); not once your own is shot down
+// toyShotHits: your RC plane's shot through another player's plane (lab multiplayer): counted, and their total rides your snapshots (net/toy-fights.ts); not once your own is shot down
 // the weapons' sounds (src/game/audio/weapon-sound.ts); an RC helicopter's missiles' motors are let go under the pause menu, where nothing steps them
 const weaponSound = new WeaponSound(sounds, () => sounds.ears.position);
-if (lab.on('rc')) loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the rc lab's missiles burn
+loop.addFrameUpdate(() => weaponSound.hold(game.paused), PerfSection.AUDIO);   // only the RC helicopter's missiles burn
 const bodySizeK = () => (lillebrorBody ? (lillebror?.sizeK ?? 1) : 1);   // your body's size beside a grown-up's, for your shots and the arena's bots
 const pickadoll: Pickadoll = new Pickadoll({ get steeringToy() { return !!rc?.steering; }, get handsBusy() { return !!player.swimming || !!loop.climbing; }, get onHandlebar() { return !!crews?.onBox; }, switchOnHandlebar: () => bassBoxSeat.switchMode(), get knockedDown() { return isDown(knockdown) || rider.down; }, recoilBody, get toyGunsInHand() { return !!rc?.gunsInHand; }, toyShotHits: (a, b, ammo) => { const id = net && rcOthers?.planeHit(a, b); if (!id || !net?.toyHit(id, ammo)) return false; rcHitTick?.(ammo, b); return true; }, tow: (ax, az) => { towPull.ax = ax; towPull.az = az; rapierDrive?.pullBy(ax, az); }, ownWeapons: ownRifle ? [ownRifle, { weapon: WeaponId.ENTRAHAKEN, replaces: WeaponId.MINIGUN }] : undefined, gunLook, pictures: weaponIcons, get bodySizeK() { return bodySizeK(); }, input, commands, items, inventory: game.inventory, itemsChanged: id => inventoryChanged(id), canvas, $, coarse, game, view, calmMotion, hurtPlayer, shake, holdPicture: s => loop.holdPicture(s), firstPerson, firstPersonMuzzle: (aheadM, out) => gunView.muzzleAt(aheadM, out), eye: camera.position, get god() { return health.god; }, now: () => loop.drawnS, player, get bodyY() { return loop.playerGroundY + cameraRig.lift; }, get feet() { return loop.drawnFeet; }, world: { groundAt, collide }, waterLevelAt, crowd, meshOf: n => npcMeshes.meshOf(n), lyingPartNear: (n, x, y, z, out) => ragdollMeshes.partNear(n, x, y, z, out), cars, ragdolls, placeCar, rnd: makeRnd(1717), toast,
   fx: new ShotFx({ scene, camera, coarse, groundAt, rnd: makeRnd(1718), calmMotion, jolt: cameraRig.jolt, viewScale: () => gunView.scale, viewHeightPx: () => canvas.height }), get menuOpen() { return panels.screenOpen; }, get consoleOpen() { return panels.isOpen(PanelId.CONSOLE); }, get inside() { return !!places.inside; }, get physics() { return rapierLab?.world ?? null; }, targetMesh: i => rapierLab?.targetMesh(i) ?? null, blockMesh: h => arenaObstacleMeshes.meshOf(arena.obstacleOfBlock(h)), sounds: weaponSound, noises, shotFired: heard => { const o = game.inCar && game.pcar ? game.pcar : player; if (offRange(o.x, o.z) && !arena.on && !sniper.on) witnessesSee()?.deed(DeedKind.SHOT, heard); },   // a shot from the range's firing line isn't a crime: shooting is what it is for
@@ -1946,11 +1952,11 @@ if (lab.on('crews')) labLoad(Promise.all([import('./crews-lab'), import('./rende
   loop.addFrameUpdate(alpha => { const now = loop.drawnS; waves.update(blasts.waves, clamp(now - wavesDrawnS, 0, 0.1), (1 - alpha) * STEP_S); wavesDrawnS = now; }, PerfSection.CROWD_MESHES);   // drawn between the steps, as far short of the last as the frame is
 }).catch(err => console.warn('Lab: crews failed', err));
 
-// ?lab=rc: an RC car, an RC plane and an RC helicopter by Torget (#703): E beside one takes its remote, and you steer it
+// An RC car, an RC plane and an RC helicopter by Torget (#703): E beside one takes its remote, and you steer it
 // from where you stand (src/game/rc-lab.ts, the flights in sim/rc-plane.ts and sim/rc-heli.ts, their meshes in
 // render/rc-plane-mesh.ts and render/rc-heli-mesh.ts). The helicopter's Down is Shift or the touch #p-down, added here
 const OTHERS_RC_CAR = '#2f6fd0';   // another player's RC car is blue, so yours, red, is the one you know
-if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud'), import('./render/rc-heli-mesh'), import('./render/toy-parts-mesh'), import('./audio/toy-sound'), import('./toy-builds-store')])).then(([m, r, w, rh, tp, ts, tb]) => {
+toysLoad(Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), import('./toy-workshop-hud'), import('./render/rc-heli-mesh'), import('./render/toy-parts-mesh'), import('./audio/toy-sound'), import('./toy-builds-store')])).then(([m, r, w, rh, tp, ts, tb]) => {
   const ownBuilds = new tb.ToyBuildsStore(() => localStorage);   // the builds you made at the workshop, kept between visits
   const downButton = $('p-down'), heliDown = input.addControl({}); heliDown.hold(downButton);   // no key of its own: Shift, run on foot, is read as it is held
   // Q and E turn a flying toy while you steer it, taken from the weapons' wheel and the action key for that long (m.TOY_KEYS)
@@ -1986,9 +1992,9 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
   const missileNow: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   toyLock = out => { const spec = run.homingMissileNow(missileNow); return !!spec && pickadoll.lockFor(missileNow, spec, out); };
   startRcChallenges(run, ownBuilds);
-  if (lab.on('multiplayer')) labLoad(import('./net/remote-toys')).then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), fitCar, makePlane: () => new r.RcPlaneMesh(scene), makeHeli: () => new rh.RcHeliMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed, ammo, flare, flight) => pickadoll.fireFrom(shot, sizeK, seed, ammo, false, null, flare, flight), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: rc in multiplayer failed', err));
-}).catch(err => console.warn('Lab: rc failed', err));
-// ?lab=rc: what you play with the RC toys, which Lillebror's screen picks (src/game/rc-play.ts): a toy and its build,
+  if (lab.on('multiplayer')) labLoad(import('./net/remote-toys')).then(t => { rcOthers = new t.RemoteToys({ addCar: (x, z, h) => addCar('rc', x, z, h, CarMode.REMOTE, null, OTHERS_RC_CAR), removeCar, placeCar: c => placeCar(meshed(c)), fitCar, makePlane: () => new r.RcPlaneMesh(scene), makeHeli: () => new rh.RcHeliMesh(scene), groundAt, clock: () => performance.now(), fireShot: (shot, sizeK, seed, ammo, flare, flight) => pickadoll.fireFrom(shot, sizeK, seed, ammo, false, null, flare, flight), rnd: makeRnd(7031), youAt: () => camera.position }); }).catch(err => console.warn('Lab: the RC toys in multiplayer failed', err));
+}).catch(err => { toysFailed = true; console.warn('The RC toys failed', err); });
+// What you play with the RC toys, which Lillebror's screen picks (src/game/rc-play.ts): a toy and its build,
 // and free roam or its challenge. The plane's rings round Torget (#2068) and the car's time trial through gates on the
 // ground (src/game/ring-run.ts, the rules in sim/ring-course.ts, the rings and the cones in render/ring-meshes.ts), and
 // the helicopter's delivery round (delivery-run.ts, sim/delivery.ts, render/delivery-meshes.ts), with one clock plate and
@@ -1996,8 +2002,8 @@ if (lab.on('rc')) labLoad(Promise.all([import('./rc-lab'), import('./render/rc-p
 // player plays alone: nothing of it goes to a room
 let rings: RingRun | null = null, trial: RingRun | null = null, delivery: DeliveryRun | null = null, rcPlay: RcPlay | null = null;
 function startRcChallenges(toys: RcLab, ownBuilds: ToyBuildsStore) {
-  labLoad(Promise.all([import('./ring-run'), import('./sim/ring-course'), import('./render/ring-meshes'), import('./ring-course-hud'), import('./delivery-run'), import('./sim/delivery'), import('./render/delivery-meshes'), import('./rc-play')])).then(([m, c, r, h, d, sd, dm, p]) => {
-    const play: RcPlay = new p.RcPlay({ commands, rc: toys, builds: ownBuilds, records, game, standAt: (x, z, h) => gatewayStandAt(x, z, h), openSetup: (setup, values) => modeSetup.open(setup, values) });
+  toysLoad(Promise.all([import('./ring-run'), import('./sim/ring-course'), import('./render/ring-meshes'), import('./ring-course-hud'), import('./delivery-run'), import('./sim/delivery'), import('./render/delivery-meshes'), import('./rc-play')])).then(([m, c, r, h, d, sd, dm, p]) => {
+    const play: RcPlay = new p.RcPlay({ commands, rc: toys, builds: ownBuilds, records, game, standAt: (x, z, h) => gatewayStandAt(x, z, h), openSetup: (setup, values, focusOn) => modeSetup.open(setup, values, focusOn), world: D, peers: () => lab.on('multiplayer') ? (net?.peers ?? 0) : null, redraw: () => loop.redraw() });   // the screen's cards sketch their courses over D's streets; a dogfight card only with multiplayer on
     const world = { groundAt, roofAbove: (x: number, z: number) => roofsOnFoot.aboveGround(x, z) }, carAt = { x: 0, y: 0, z: 0 };
     const ringRun: RingRun = new m.RingRun({ runner: { get on() { return play.challengeOn(ToyKind.PLANE) && !toys.planeBroken; }, get at() { return toys.plane; }, get pick() { return play.picks; } }, groundAt, records,
       heard: (e, k) => { h.ringHeard(courseHud, ringRun, e, k, loop.drawnS); if (e === m.RunEvent.MISSED) ringMeshes.flash(k % c.TORGET_RINGS.rings.length, loop.drawnS); else if (e !== m.RunEvent.ENDED) sounds.play(SOUND.RANGE_HIT); } }, c.TORGET_RINGS);   // the range's bell for a ring flown through, as for a board hit
@@ -2014,7 +2020,7 @@ function startRcChallenges(toys: RcLab, ownBuilds: ToyBuildsStore) {
       ringMeshes.draw(ringRun.state.next, ringRun.flying, loop.drawnS); trialMeshes.draw(trialRun.state.next % n, trialRun.flying, loop.drawnS);   // a lapped course's gates lit for the lap you're on
       parcel.draw(roundRun.state, roundRun.flying, toys.heliPose(alpha, heliAt)); courseHud.update(loop.drawnS); });
     rings = ringRun; trial = trialRun; delivery = roundRun; rcPlay = play;
-  }).catch(err => console.warn('Lab: rc challenges failed', err));
+  }).catch(err => { toysFailed = true; console.warn('The RC toys\' challenges failed', err); });
 }
 // ?lab=knallen: Knallen and Dragen walk a round of the village by day, the same for everyone on the same date, and at night
 // Dragen walks the woods by their camp as Draugr, watching and following you at a distance (src/game/knallen-lab.ts, the

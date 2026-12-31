@@ -440,7 +440,7 @@ function jetskiGeo(c: string) {
   ];
   return mergeGeo(parts);
 }
-// A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703, lab rc): chunky
+// A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703): chunky
 // tyres sticking out past a low chassis, a cab-forward shell, a wing on struts over the rear axle and the aerial.
 function rcCarGeo(c: string) {
   const wheel = (x: number, z: number, r: number): Part[] => [
@@ -545,7 +545,7 @@ export const playerPerson = () => personParts('#f2c230', '#2b3a55', null, true, 
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder, each with a forearm that bends at the elbow (four more draw calls,
-  // so only the player, the arena's fighters and the rc lab's other players have them)
+  // so only the player, the arena's fighters and the other players in a room have them)
   const paint: Paint = { shirt, pants, hair: hair || DEFAULT_HAIR, skin: SKIN },
     armParts = [partOf(BOX_PERSON, BodyPartName.LEFT_ARM), partOf(BOX_PERSON, BodyPartName.RIGHT_ARM)];
   const bk = shirt + paint.hair + (arms ? '+arms' : ''),

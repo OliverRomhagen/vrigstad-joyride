@@ -1,4 +1,4 @@
-// The RC helicopter's delivery (lab rc): Lillebror runs a delivery round from the toys' stand. A parcel waits on the
+// The RC helicopter's delivery: Lillebror runs a delivery round from the toys' stand. A parcel waits on the
 // ground by him; hover low and slow over it and the helicopter's hook takes it by itself, so it needs no key of its own.
 // Fly it to the round's next drop and set it down there gently: inside the drop's mark it is delivered and comes off the
 // hook, and the next parcel waits by Lillebror. Set down anywhere too hard and it breaks, and a new one waits by him

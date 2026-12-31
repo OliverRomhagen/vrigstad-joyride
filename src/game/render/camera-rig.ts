@@ -64,7 +64,7 @@ const SHOULDERS_M = 1.3,
 const TOWER_CHECK_SHARES = [0, 0.5, 1] as const; // untilted, halfway, fully tilted
 /** how far a toy's camera turns from the toy towards its guns' cross, by angle: halfway, both as far from the middle */
 const TOY_AIM_SHARE = 0.5;
-/** m: the near plane while the camera follows a toy you steer by remote (lab rc), as close as first person's */
+/** m: the near plane while the camera follows a toy you steer by remote, as close as first person's */
 const TOY_NEAR_M = 0.1;
 
 /** What the camera reads from the rest of the game. The getters are read every frame. */
@@ -85,7 +85,7 @@ export interface CameraRigDeps {
   readonly showroomPitch?: number | null; // the pitch the open shelf's view wants (rad), null once a drag took the camera
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
   readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
-  readonly toy?: ToyCamera | null; // the toy you steer by remote (lab rc): the camera follows it, and T is where it is drawn
+  readonly toy?: ToyCamera | null; // the toy you steer by remote: the camera follows it, and T is where it is drawn
   roofTopAt?(x: number, z: number): number; // the highest roof over a spot (m), -Infinity where there is none: a toy's camera stays over it
   ceilingAt?(x: number, z: number): number; // the underside of a roof you can go under (m), Infinity where there is none: the camera stays under it with you
   /** how steeply a line from a point on you out towards the camera must climb over the decks in its way (Decks.slopeOver) */
@@ -131,7 +131,7 @@ export class CameraRig {
   private lowered = 0; // m the camera is held down under a roof you are under, easing
   private deckTilt = 0; // rad the camera is tilted up over a deck in the way, easing; 0 with none
   private showing = false; // the garage's camera was on last frame
-  private followedToy = false; // the camera followed a toy you steer by remote last frame (lab rc)
+  private followedToy = false; // the camera followed a toy you steer by remote last frame
   private nearBefore = 0; // the camera's near plane (m) before it followed a toy, given back after
   private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons' scope scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
@@ -275,7 +275,7 @@ export class CameraRig {
       view.camYaw += wrap(game.pcar.h - game.pcar.slip * 0.6 + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
       dist = 10 + Math.abs(game.pcar.v) * 0.09;
     } else if (toy) {
-      // a toy you steer by remote (lab rc): close behind it and low, as the car camera is behind a car, at its own height
+      // a toy you steer by remote: close behind it and low, as the car camera is behind a car, at its own height
       // rather than eased after it, as a plane climbs and dives faster than the rise follows
       if (this.showing) this.leaveShowroom();
       view.lookIdle += dt;

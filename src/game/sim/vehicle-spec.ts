@@ -74,10 +74,15 @@ export type VehicleSpec = {
   /** How much the body buzzes on rough ground, in m at speed on gravel or grass; none for a car. Only rendering reads it. */
   buzzM?: number;
   /**
-   * A radio-controlled toy (#703, lab rc): nobody gets in, E takes its remote instead, and you steer it from where you
+   * A radio-controlled toy (#703): nobody gets in, E takes its remote instead, and you steer it from where you
    * stand. The fleet never spawns one.
    */
   toy?: true;
+  /**
+   * Its rear never breaks loose: braking in a turn only slows it, and throwing its weight left and right doesn't start a
+   * slide. Its yaw cap (latMaxMs2) still holds, as the player's car's does.
+   */
+  grips?: true;
   /** How it moves: on the ground when left out, as every car does, or on water, where it floats and can't leave the lake. */
   locomotion?: Locomotion;
   /** How it drifts, where not as a car (DRIVING): the most its nose points off its line (rad), and how much faster than gripping it swings. */
@@ -283,11 +288,13 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     buzzM: 0.014,
     oneLampY: 0.39,
   },
-  // A 1:10 radio-controlled buggy (#703, lab rc): a toy, so nobody sits in it (`toy`). Quick and twitchy: a short
-  // wheelbase, steering that answers at once, and real RC speed, which looks far faster at knee height than it is
+  // A 1:10 radio-controlled buggy (#703): a toy, so nobody sits in it (`toy`). Quick and nimble: a short
+  // wheelbase, steering that answers quickly, and real RC speed, which looks far faster at knee height than it is
   rc: {
     name: 'RC-bil',
     toy: true,
+    // a drift at 0.28 m of wheelbase spun it four turns a second, and it barely slowed in one: braking for a turn slows it instead
+    grips: true,
     max: 15,
     acc: 12,
     off: 0.7,
@@ -300,7 +307,17 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     roofFrontM: 0,
     // latMaxMs2: about 4 g where a road car holds 1.4, so it turns on a few of its own lengths, as an RC buggy does: at
     // the road cars' figure a 10 m/s turn took a 7 m radius, fifteen times its length
-    handling: { wheelbaseM: 0.28, rearAxleM: 0.14, steerResponseS: 0.04, throttleResponseS: 0.06, latMaxMs2: 40 },
+    // steerResponseS: 0.1 s, the Saab's, so a key tap gives two thirds of the lock rather than nearly all of it.
+    // maxYawRadS: a full circle in about 1.6 s at most; below 10 m/s, where the grip cap alone let it whip round at
+    // up to 9 rad/s as it slowed through a turn. 3 is calmer, 6 near how it turned before
+    handling: {
+      wheelbaseM: 0.28,
+      rearAxleM: 0.14,
+      steerResponseS: 0.1,
+      throttleResponseS: 0.06,
+      latMaxMs2: 40,
+      maxYawRadS: 4,
+    },
     suspension: {
       freqHz: 3.2,
       damping: 0.4,
@@ -364,8 +381,8 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
 };
 
 /**
- * Every vehicle type but the toys: a toy (lab rc) stays out of the wiki, the tunables and what another player may name
- * until its lab graduates, so with the flag off the game has none.
+ * Every vehicle type but the toys: a toy stays out of the wiki, the tunables and what another player may name, as
+ * it is Lillebror's, parked at his stand, and never one of the village's cars.
  */
 export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(
   type => !VEHICLE_SPECS[type].toy,

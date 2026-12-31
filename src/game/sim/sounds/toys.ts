@@ -1,4 +1,4 @@
-// The RC toys' own sounds (#2004, lab rc), beside their motors, which are the engine recipe's (library.ts): the air
+// The RC toys' own sounds (#2004), beside their motors, which are the engine recipe's (library.ts): the air
 // rushing past the plane. First guesses, measured but not yet heard. Plain data.
 import { CURVE, FILTER, GAME_INPUT, KIND, KNOB, NOISE } from './kinds';
 import { BUS, definePatch, OUT, PRIORITY } from './patch';

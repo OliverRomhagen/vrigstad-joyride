@@ -1,4 +1,4 @@
-// The guns on an RC toy (#703, lab rc): a gun on each of the plane's or the helicopter's mounts, firing gegga, smaller
+// The guns on an RC toy (#703): a gun on each of the plane's or the helicopter's mounts, firing gegga, smaller
 // than the player's. When each gun fires, where its shot leaves and how fast, and where the pair's shots meet ahead of
 // the toy, for the aim's cross. The shot itself then flies, hits and splats as the player's do (./shots.ts), scaled by the gun's sizeK.
 // Plain data and functions: no three.js, no DOM.
