@@ -870,7 +870,7 @@ describe('the closet at the back of the salon, a panel gateway', () => {
 
   it('drops a way in that waits for the lab’s code once you step out of its ring, and keeps it while you stay', () => {
     let loaded = false;
-    const t = atCloset(['characters'], { labLoaded: () => loaded });
+    const t = atCloset(['characters'], { modeLoaded: () => loaded });
     t.store.set(SEEN_KEY, '["characters"]');
     t.gateways.press();
     t.player.x = closet.x + INDOOR_GATEWAY_REACH_M / 2; // a step about, still at the closet
@@ -894,7 +894,7 @@ describe('the closet at the back of the salon, a panel gateway', () => {
 
   it('after the reload, waits for the lab’s code when it comes in after Start', () => {
     let loaded = false;
-    const t = atCloset(['characters'], { pending: 'closet', labLoaded: () => loaded });
+    const t = atCloset(['characters'], { pending: 'closet', modeLoaded: () => loaded });
     t.gateways.update(); // a slow phone: the stand-in's code isn't in yet
     expect(t.ran).toEqual([]);
     loaded = true;

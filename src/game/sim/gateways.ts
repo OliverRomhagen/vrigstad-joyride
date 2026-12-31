@@ -53,6 +53,9 @@ interface GatewayCommon {
   readonly host?: GatewayHost;
   /** the note pinned up at it (sim/notes.ts): E opens it to read first, and its button is the way in */
   readonly note?: NoteId;
+  /** the toast while E waits for its code to download (a mode's or a panel's), and when that download failed; a plain line by its name without them */
+  readonly saysLoading?: string;
+  readonly saysFailed?: string;
 }
 
 /** A gateway into a mode: E there, or the Play tab's Leave, takes you out again. Every gateway was one before panels. */
@@ -76,9 +79,6 @@ export interface ModeGateway extends GatewayCommon {
   readonly saysEnded: string;
   /** said instead on the way out, or when getting caught ends its mode, while its host is away (Gunnar home at night) */
   readonly saysAway?: { readonly out: readonly string[]; readonly ended: string };
-  /** the toast while E waits for the mode's code to download, and when that download failed; a plain line by its name without them */
-  readonly saysLoading?: string;
-  readonly saysFailed?: string;
 }
 
 /** A gateway that opens a panel: its lines open it, and closing the panel is all the way out there is. */
