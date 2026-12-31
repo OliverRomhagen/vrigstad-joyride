@@ -15,6 +15,7 @@ import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
 const _feet = { x: 0, y: 0, z: 0 }; // where the player stands, for the shadow's pivot: no allocation per frame
+const _inRoom = { x: 0, y: 0, z: 0 }; // where the camera would be, clamped into the room you are in (keepInRoom): no allocation per frame
 
 /** the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
 export const SHOWROOM_LAYER = 1;
@@ -199,6 +200,22 @@ export class CameraRig {
     }
   }
 
+  /**
+   * Moves `p` into `room`, ROOM_CLEAR_M inside its walls, floor and ceiling, by roomShare: as you walk in, the camera is
+   * still FOOT_FOLLOW_M behind you outside, and clamped at once it would jump through the front wall. It comes in over
+   * ROOM_EASE_S with the follow distance, and is all the way in once that is.
+   */
+  private keepInRoom(room: Room, p: THREE.Vector3) {
+    _inRoom.x = p.x;
+    _inRoom.y = p.y;
+    _inRoom.z = p.z;
+    if (!clampIntoRoom(room, _inRoom, ROOM_CLEAR_M)) return;
+    const k = this.roomShare;
+    p.x += (_inRoom.x - p.x) * k;
+    p.y += (_inRoom.y - p.y) * k;
+    p.z += (_inRoom.z - p.z) * k;
+  }
+
   // the garage closed: the whole world in the picture again, behind the car, at the pitch it had
   private leaveShowroom() {
     const { camera, view } = this.g;
@@ -256,9 +273,14 @@ export class CameraRig {
     const room =
       game.started && !game.inCar && !toy ? (this.g.roomAt?.(T.x, T.z, ty, this.room ? ROOM_KEEP_M : 0) ?? null) : null;
     this.room = room;
-    // eased by time, so the same at any frame rate: walking in through a door, the camera doesn't jump in by 3.7 m
+    // eased by time, so the same at any frame rate: walking in through a door, the camera doesn't jump in by 3.7 m;
+    // with reduced motion it cuts straight there, as the deck tilt and the FOV do
     const roomStep = dt / ROOM_EASE_S;
-    this.roomShare = clamp(this.roomShare + (room ? roomStep : -roomStep), 0, 1);
+    this.roomShare = this.g.calmMotion.matches
+      ? room
+        ? 1
+        : 0
+      : clamp(this.roomShare + (room ? roomStep : -roomStep), 0, 1);
     if (!game.started) {
       view.camYaw = wrap(view.camYaw + dt * 0.07);
       dist = 46;
@@ -415,7 +437,7 @@ export class CameraRig {
     // already in under the roof: at once, or a fast car would show the inside of it on the way down
     if (over > 0) this.lowered = Math.max(this.lowered, wanted - overCamera + CEILING_CLEAR_M);
     camera.position.set(cx, Math.max(wanted - this.lowered, under), cz);
-    if (room) clampIntoRoom(room, camera.position, ROOM_CLEAR_M); // a box with no way out but its doors: clamped is enough
+    if (room) this.keepInRoom(room, camera.position); // a box with no way out but its doors: clamped, eased in with roomShare
     const aim = toy?.aim;
     if (aim) {
       // a toy with guns: the camera looks between the toy and where its guns' lines meet, by angle, so the toy sits as far
@@ -445,7 +467,8 @@ export class CameraRig {
       camera.position.x += jolt.x;
       camera.position.y += jolt.y;
       camera.position.z += jolt.z;
-      if (room) clampIntoRoom(room, camera.position, ROOM_CLEAR_M);
+      // only once all the way in: while it eases in, a second blend would pull the camera in further on a shaking frame
+      if (room && this.roomShare === 1) clampIntoRoom(room, camera.position, ROOM_CLEAR_M);
     }
     // the shadow box: ahead of the player in the camera's direction, moved only in whole pixels (render/sun-shadow.ts)
     // cx, cz are where the camera is before the shake, so a crash doesn't jolt the box
