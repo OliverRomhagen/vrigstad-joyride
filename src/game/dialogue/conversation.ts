@@ -47,7 +47,7 @@ export interface Said {
 }
 
 /** Where a conversation starts: at node `to`, when `when` holds, or always without it. */
-export interface Opening {
+export interface TalkOpening {
   readonly when?: Condition;
   readonly to: string;
 }
@@ -82,7 +82,7 @@ export interface Conversation {
   /** the flags its answers set and its conditions read, each named once here */
   readonly flags?: readonly string[];
   /** where it starts, in order: the first whose `when` holds, so the last should have none */
-  readonly opens: readonly Opening[];
+  readonly opens: readonly TalkOpening[];
   readonly nodes: Readonly<Record<string, TalkNode>>;
 }
 
@@ -93,7 +93,7 @@ export interface TalkMemory {
 }
 
 /** A conversation going on now: with whom, at which node, and what they just said. */
-export interface Talk {
+export interface TalkStep {
   readonly with: string;
   readonly node: string;
   readonly said: Line;
@@ -130,7 +130,7 @@ export function holds(c: Condition | undefined, facts: Facts, memory: TalkMemory
   return v === true || (typeof v === 'number' && v > 0);
 }
 
-function at(conv: Conversation, node: string, { facts, memory, roll }: TalkContext): Talk | null {
+function at(conv: Conversation, node: string, { facts, memory, roll }: TalkContext): TalkStep | null {
   const n = conv.nodes[node];
   const said = n?.says.find(s => holds(s.when, facts, memory));
   if (!n || !said) return null;
@@ -144,7 +144,7 @@ function at(conv: Conversation, node: string, { facts, memory, roll }: TalkConte
  * Starts `conv`: the first opening that holds, and its line. The character remembers you from then on, so `met` is
  * false while the opening is chosen and true for every later condition. Null when no opening holds.
  */
-export function openTalk(conv: Conversation, ctx: TalkContext): Talk | null {
+export function openTalk(conv: Conversation, ctx: TalkContext): TalkStep | null {
   const open = conv.opens.find(o => holds(o.when, ctx.facts, ctx.memory));
   const talk = open ? at(conv, open.to, ctx) : null;
   ctx.memory.met = true;
@@ -156,14 +156,14 @@ export interface Reply {
   /** the answer that was said */
   readonly answer: Answer;
   /** the next step after `run` was done, or null when the conversation ends there */
-  next(refused: boolean): Talk | null;
+  next(refused: boolean): TalkStep | null;
 }
 
 /**
  * You say answer `i` (0 for key 1) of `talk`: its flags are remembered at once; run `reply.answer.run` if it has one,
  * then ask `reply.next` with whether the command was refused. Null when there is no such answer.
  */
-export function answerTalk(conv: Conversation, talk: Talk, i: number, ctx: TalkContext): Reply | null {
+export function answerTalk(conv: Conversation, talk: TalkStep, i: number, ctx: TalkContext): Reply | null {
   const answer = talk.answers[i];
   if (!answer) return null;
   const { flags } = ctx.memory;

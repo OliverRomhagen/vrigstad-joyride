@@ -61,6 +61,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'in the Volvo on Växjövägen with three stars: drive on, and the police block the road ahead',
     showcase: true,
   },
+  // a few steps in front of Pastorn as he strolls before the church tower, by day: press E to talk to him (#719)
+  {
+    name: 'pastorn',
+    title: 'Pastorn',
+    lines: 'go pastorn',
+    help: 'in front of Pastorn at the church: press E to talk to him, and 1–3 to answer',
+    showcase: true,
+  },
   {
     name: 'build',
     title: 'Build mode',

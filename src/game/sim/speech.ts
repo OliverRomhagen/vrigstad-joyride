@@ -9,6 +9,8 @@ import { toastSecs } from './toast-secs';
 export const SpeakerKind = {
   /** someone in the crowd (pedestrians.ts), by their Npc id */
   PEDESTRIAN: 'pedestrian',
+  /** Pastorn outside the church (pastorn.ts): there is one, id 0 */
+  PASTORN: 'pastorn',
 } as const;
 export type SpeakerKind = (typeof SpeakerKind)[keyof typeof SpeakerKind];
 
