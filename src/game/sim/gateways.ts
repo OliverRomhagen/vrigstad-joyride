@@ -35,7 +35,8 @@ type GatewayHost = (typeof GatewayHost)[keyof typeof GatewayHost];
 
 /**
  * What a gateway's way in does: switch you into a mode, with a Leave and its plate, or open a panel over the game (the
- * character picker at the salon's closet, #2925), which is all it does: no Leave, no plate, nothing said.
+ * character picker at the salon's closet, #2925), which is all it does: no Leave, no plate, and nothing said but a
+ * toast while its code downloads.
  */
 const GatewayKind = { MODE: 'mode', PANEL: 'panel' } as const;
 
@@ -264,6 +265,7 @@ export const GATEWAYS: readonly Gateway[] = [
     enter: 'Open the closet',
     lines: 'look characters', // the character builder, on its Characters tab: who you play
     lab: 'characters',
+    saysLoading: 'Fetching the characters…',
   },
   {
     id: GatewayId.VATTENSKOTER,
