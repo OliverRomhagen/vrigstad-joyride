@@ -342,20 +342,29 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(deps.modeNow.name).toBeNull();
   });
 
-  it('with no gateway, is named by its macro, and Leave tidies it up and leaves you where you are', () => {
-    const { gateways, deps, commands, ran } = setUp({ wanted: () => true });
-    for (const name of ['stars', 'god'])
-      commands.register(name, { help: 'a stand-in', run: a => `${ran.push(`${name} ${a.join(' ')}`)}` });
-    run(gateways, 'police-chase');
-    expect(deps.modeNow.name).toBe('Police chase');
-    expect(gateways.on).toBeNull();
-    gateways.leave();
-    expect(ran).toEqual(['stars 0', 'god off']);
-    expect(deps.standAt).not.toHaveBeenCalled();
-    expect(deps.modeNow.name).toBeNull();
-    expect(deps.plate.hidden).toBe(true);
-    expect(deps.toast).toHaveBeenLastCalledWith('Back in the village.');
-  });
+  // the modes with no gateway that tidy up after themselves, each with its plate name, so a slip in either one's lines shows
+  const chaseModes = [
+    { mode: 'police-chase', plate: 'Police chase' },
+    { mode: 'roadblock', plate: 'Roadblock' },
+  ];
+
+  it.each(chaseModes)(
+    'with no gateway, is named by its macro, and Leave tidies $mode up and leaves you where you are',
+    ({ mode, plate }) => {
+      const { gateways, deps, commands, ran } = setUp({ wanted: () => true });
+      for (const name of ['stars', 'god'])
+        commands.register(name, { help: 'a stand-in', run: a => `${ran.push(`${name} ${a.join(' ')}`)}` });
+      run(gateways, mode);
+      expect(deps.modeNow.name).toBe(plate);
+      expect(gateways.on).toBeNull();
+      gateways.leave();
+      expect(ran).toEqual(['stars 0', 'god off']);
+      expect(deps.standAt).not.toHaveBeenCalled();
+      expect(deps.modeNow.name).toBeNull();
+      expect(deps.plate.hidden).toBe(true);
+      expect(deps.toast).toHaveBeenLastCalledWith('Back in the village.');
+    },
+  );
 
   it('tidies the mode you were in before the next one sets up, but not another round at the same gateway', () => {
     const { gateways, ran, player } = setUp();
@@ -394,17 +403,17 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     expect(plates).toEqual([garage.title, '', bikeGarage.title]);
   });
 
-  it('with no gateway, is tidied up when R, a knock-out or Gripen! ends it', () => {
+  it.each(chaseModes)('with no gateway, $mode is tidied up when R, a knock-out or Gripen! ends it', ({ mode }) => {
     const { gateways, deps, commands, ran } = setUp();
     for (const name of ['stars', 'god'])
       commands.register(name, { help: 'a stand-in', run: a => `${ran.push(`${name} ${a.join(' ')}`)}` });
-    run(gateways, 'police-chase');
+    run(gateways, mode);
     gateways.end();
     // god mode off, not left on after the chase; the stars are the bust's or the respawn's own to clear
     expect(ran).toEqual(['god off']);
     expect(deps.modeNow.name).toBeNull();
     expect(deps.standAt).not.toHaveBeenCalled();
-    run(gateways, 'police-chase');
+    run(gateways, mode);
     gateways.end(true);
     expect(deps.toast).not.toHaveBeenCalled(); // nothing over Gripen!, which says it all
   });
@@ -497,7 +506,13 @@ describe('a mode you came into by its macro (?mode= or the console, #2220)', () 
     const range = skjutbananSite(),
       commands = new Commands();
     const { gateways, deps, player } = setUp({ sites: [range], commands });
-    commands.register('practice', { help: 'a stand-in that moves you', run: () => `${(player.x = 4321)}` });
+    commands.register('practice', {
+      help: 'a stand-in that moves you',
+      run: () => {
+        player.x = 4321;
+        return 'moved';
+      },
+    });
     run(gateways, 'skjutbanan');
     run(gateways, 'horn');
     expect(deps.standAt).not.toHaveBeenCalled();
