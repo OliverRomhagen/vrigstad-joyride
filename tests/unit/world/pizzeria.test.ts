@@ -73,9 +73,19 @@ describe('the pizzeria', () => {
     }
   });
 
-  it('leaves the doorway clear for the widest walker', () => {
-    const mid = (PIZZERIA_DOOR.fromM + PIZZERIA_DOOR.toM) / 2,
-      p = pizzeriaPoint(mid, ROOM_WALKER_R_M);
-    for (const s of pizzeriaSolids()) expect(pointInPolygon(s.p, p.x, p.z)).toBe(false);
+  it('leaves the doorway clear for the widest walker, all the way through', () => {
+    expect(PIZZERIA_DOOR.toM - PIZZERIA_DOOR.fromM).toBeGreaterThan(2 * ROOM_WALKER_R_M);
+    const mid = (PIZZERIA_DOOR.fromM + PIZZERIA_DOOR.toM) / 2;
+    // from the doorway in to where the mode stands you, a walker's centre stays its radius off every solid
+    for (let v = 0; v <= PIZZERIA_ENTRANCE.v; v += 0.1) {
+      const p = pizzeriaPoint(mid, v);
+      for (const s of pizzeriaSolids())
+        for (let i = 0; i < s.p.length; i += 2) {
+          const j = (i + 2) % s.p.length;
+          expect(segmentDistance(p.x, p.z, s.p[i]!, s.p[i + 1]!, s.p[j]!, s.p[j + 1]!)).toBeGreaterThan(
+            ROOM_WALKER_R_M,
+          );
+        }
+    }
   });
 });

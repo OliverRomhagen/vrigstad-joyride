@@ -18,12 +18,12 @@ export const PIZZERIA_SIZE = { widthM: 13, depthM: 6.3, ceilingM: 2.8 } as const
 export const PIZZERIA_DOOR = { fromM: 0.65, toM: 2.15, headM: 2.2 } as const;
 /** the doorway's step reaches this far under the floor (m), down past the ground outside, closing the hole under it */
 export const PIZZERIA_STEP_DOWN_M = 0.4;
-/** the glazed side lights beside the door (m, along the front), from the floor to SIDE_LIGHT_HEAD_M over it */
+/** the glazed side lights beside the door (m, along the front), from the floor to PIZZERIA_SIDE_LIGHT_HEAD_M over it */
 export const PIZZERIA_SIDE_LIGHTS = [
   { fromM: 0.05, toM: 0.6 },
   { fromM: 2.15, toM: 3.05 },
 ] as const;
-export const SIDE_LIGHT_HEAD_M = 2.3;
+export const PIZZERIA_SIDE_LIGHT_HEAD_M = 2.3;
 /** the shop windows along the front (m): where the landmark draws its row of windows, narrow and wide by turns */
 export const PIZZERIA_WINDOWS = [
   { fromM: 3.725, toM: 4.675 },
@@ -33,8 +33,8 @@ export const PIZZERIA_WINDOWS = [
   { fromM: 11.925, toM: 12.875 },
 ] as const;
 /** the windows' sill and head over the front's base (m, landmark heights), where the house draws its other windows */
-export const WINDOW_SILL_OVER_BASE_M = 0.75;
-export const WINDOW_HEAD_OVER_BASE_M = 2.4;
+export const PIZZERIA_WINDOW_SILL_OVER_BASE_M = 0.75;
+export const PIZZERIA_WINDOW_HEAD_OVER_BASE_M = 2.4;
 /** the floor stands this far over the highest ground under the room (m), so no terrain shows through it */
 const FLOOR_OVER_GROUND_M = 0.03;
 

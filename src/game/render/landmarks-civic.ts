@@ -4,14 +4,14 @@
 import { HEALTH_CENTRE, type LandmarkMass, PIZZERIA, PIZZERIA_BENCHES, SPORTS_HALL, WallSide } from '#world/landmarks';
 import {
   PIZZERIA_DOOR,
+  PIZZERIA_SIDE_LIGHT_HEAD_M,
   PIZZERIA_SIDE_LIGHTS,
   PIZZERIA_STEP_DOWN_M,
   PIZZERIA_V0_M,
+  PIZZERIA_WINDOW_HEAD_OVER_BASE_M,
+  PIZZERIA_WINDOW_SILL_OVER_BASE_M,
   PIZZERIA_WINDOWS,
   pizzeriaRoom,
-  SIDE_LIGHT_HEAD_M,
-  WINDOW_HEAD_OVER_BASE_M,
-  WINDOW_SILL_OVER_BASE_M,
 } from '#world/pizzeria';
 import { HOUSE_WHITE } from './house-meshes';
 import type { LandmarkModel, MassLook, Paint, PaneLook, Wall } from './landmark-kit';
@@ -282,14 +282,14 @@ function pizzeriaHoles(floorM: number): NonNullable<MassLook['hatches']> {
     ...PIZZERIA_WINDOWS.map(w => ({
       side: WallSide.WEST,
       ...along(w),
-      y0: WINDOW_SILL_OVER_BASE_M,
-      y1: WINDOW_HEAD_OVER_BASE_M,
+      y0: PIZZERIA_WINDOW_SILL_OVER_BASE_M,
+      y1: PIZZERIA_WINDOW_HEAD_OVER_BASE_M,
     })),
     ...PIZZERIA_SIDE_LIGHTS.map(w => ({
       side: WallSide.WEST,
       ...along(w),
       y0: floorM,
-      y1: floorM + SIDE_LIGHT_HEAD_M,
+      y1: floorM + PIZZERIA_SIDE_LIGHT_HEAD_M,
     })),
     // down into the ground: the room's step closes it under the floor
     {
@@ -379,7 +379,15 @@ export function pizzeria(m: LandmarkModel) {
   sheet(road, 8, 23.2, h + 3.6, 0.9);
 
   // the front under it: red boards with a row of windows, narrow and wide by turns, and brown doors
-  for (const [a, b, c, d] of cellsAround(4.6, 22.9, y - 1.5, y + 2.7, holes, y)) m.board(red, west, a, b, c, d, 0.03);
+  // the board stops at the room's frames' outer edges (render/pizzeria.ts frontBoxes), not in their faces' planes
+  const framed = holes.map(h => ({
+    ...h,
+    s0: h.s0 - 0.06,
+    s1: h.s1 + 0.06,
+    y0: h.doorway ? h.y0 : h.y0 - 0.06,
+    y1: h.y1 + 0.06,
+  }));
+  for (const [a, b, c, d] of cellsAround(4.6, 22.9, y - 1.5, y + 2.7, framed, y)) m.board(red, west, a, b, c, d, 0.03);
   for (let at = y - 0.5; at < y + 0.7; at += 0.18) m.board('#7a302b', west, 4.6, 19.5, at, at + 0.03, 0.045);
   // north of the room, the two windows that are still the house's
   m.window(west, 6.2, y + 0.75, 0.95, 1.65, shop);

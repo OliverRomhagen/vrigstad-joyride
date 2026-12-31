@@ -15,7 +15,8 @@ export const ROOM_GLOW = '#ffd9a0',
 const ROOM_FILL_I = 0.5 * LEGACY_LIGHT,
   ROOM_FILL_SKY = col('#ffe6c4'),
   ROOM_FILL_FLOOR = col('#6e5f4e');
-// the day's sky light, kept over a draw in a room's
+// the day's sky light, kept over a draw in a room's: one at a time, as the camera is in one room at most, so the rooms'
+// lit() can nest (main.ts) without one overwriting what the other kept
 const _sky = new THREE.Color(),
   _ground = new THREE.Color();
 

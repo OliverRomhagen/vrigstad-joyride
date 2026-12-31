@@ -11,13 +11,13 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   PIZZERIA_DOOR,
   PIZZERIA_FURNITURE,
+  PIZZERIA_SIDE_LIGHT_HEAD_M,
   PIZZERIA_SIDE_LIGHTS,
   PIZZERIA_SIZE,
   PIZZERIA_STEP_DOWN_M,
+  PIZZERIA_WINDOW_HEAD_OVER_BASE_M,
+  PIZZERIA_WINDOW_SILL_OVER_BASE_M,
   PIZZERIA_WINDOWS,
-  SIDE_LIGHT_HEAD_M,
-  WINDOW_HEAD_OVER_BASE_M,
-  WINDOW_SILL_OVER_BASE_M,
 } from '#world/pizzeria';
 import type { Room } from '#world/rooms';
 import { col } from '#world/three-legacy';
@@ -81,16 +81,17 @@ const EMBER = '#ff7a2a',
   BUTTON_YELLOW = '#ffd23a',
   BUTTON_RED = '#e0362c';
 
-/** The parts of the printed canvas (px: x, y from the top, width, height), each drawn on its own panes. */
+/** The parts of the printed canvas (px: x, y from the top, width, height), each drawn on its own panes, each the shape of
+ * its pane, with a gutter between them so the mipmaps of one don't bleed into the next. */
 const PRINT = {
-  mural: [0, 0, 1024, 480],
-  menu: [0, 480, 512, 216],
-  marquee: [512, 480, 384, 176],
-  slotsHeader: [512, 656, 384, 224],
+  mural: [0, 0, 1024, 472],
+  menu: [0, 480, 504, 208],
+  marquee: [512, 480, 376, 110],
+  slotsHeader: [512, 598, 376, 220],
   arcadeSide: [896, 480, 128, 268],
-  arcadeScreen: [0, 696, 256, 198],
+  arcadeScreen: [0, 696, 248, 192],
   slotsScreen: [256, 696, 240, 192],
-  cloth: [0, 894, 128, 128],
+  cloth: [0, 896, 128, 128],
 } as const;
 type PrintPart = keyof typeof PRINT;
 
@@ -121,7 +122,8 @@ export class PizzeriaMeshes {
   private readonly glowMat: THREE.MeshLambertMaterial;
   private readonly lampMat = new THREE.MeshBasicMaterial({ color: col(ROOM_GLOW) });
   private readonly shineMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  private readonly printMat: THREE.MeshBasicMaterial;
+  private readonly printMat: THREE.MeshBasicMaterial; // what glows: the screens, the header and the marquee
+  private readonly matteMat: THREE.MeshLambertMaterial; // what doesn't: the mural, the menu, the cloths, the side art
   private readonly farMat = new THREE.MeshBasicMaterial({ color: col(WINDOW_GLASS), side: THREE.DoubleSide });
   private readonly g: PizzeriaMeshDeps;
   private readonly glow = col(ROOM_GLOW);
@@ -158,7 +160,11 @@ export class PizzeriaMeshes {
       map.colorSpace = THREE.SRGBColorSpace; // painted in sRGB: read as linear it would show paler than painted
       map.anisotropy = 4;
       this.printMat = new THREE.MeshBasicMaterial({ map });
-    } else this.printMat = new THREE.MeshBasicMaterial({ color: col(WALL) });
+      this.matteMat = new THREE.MeshLambertMaterial({ map });
+    } else {
+      this.printMat = new THREE.MeshBasicMaterial({ color: col(WALL) });
+      this.matteMat = new THREE.MeshLambertMaterial({ color: col(WALL) });
+    }
     const chromeMat = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80, specular: col('#888888') }),
       glassMat = new THREE.MeshBasicMaterial({
         color: col('#b9d4de'),
@@ -189,7 +195,8 @@ export class PizzeriaMeshes {
       lamps = mesh(place(boxGeo(lampBoxes())), this.lampMat, false),
       shine = mesh(place(boxGeo(shineBoxes())), this.shineMat, false),
       // three's own merge, which keeps the panes' uv: mergeGeo keeps only positions, normals and colours
-      printed = mesh(place(mergeGeometries(printedPanes())!), this.printMat, false),
+      printed = mesh(place(mergeGeometries(printedPanes(true))!), this.printMat, false),
+      matte = mesh(place(mergeGeometries(printedPanes(false))!), this.matteMat, false),
       glass = mesh(place(mergeGeo(glassPanes(openings).map(p => [p]))), glassMat, false);
     glass.renderOrder = 1;
     // casts shadow and is never seen, as the salon's: everything inside is in its shade, the same shade everywhere
@@ -215,7 +222,7 @@ export class PizzeriaMeshes {
     const inked = new THREE.Group();
     inked.userData[INK_FLAG] = true;
     inked.add(rest, rounds, chrome);
-    this.inside.add(inked, lamps, shine, printed, glass, shade);
+    this.inside.add(inked, lamps, shine, printed, matte, glass, shade);
     scene.add(this.inside);
   }
 
@@ -232,7 +239,7 @@ export class PizzeriaMeshes {
     this.lampMat.color.copy(this.glow).multiplyScalar(0.8 + 0.2 * dark);
     const lit = 0.85 + 0.15 * dark;
     this.shineMat.color.setScalar(lit);
-    if (this.printMat.map) this.printMat.color.setScalar(lit);
+    if (this.printMat.map) this.printMat.color.setScalar(lit); // the matte ones take the room's light as the walls do
     this.farMat.color.copy(this.glass).lerp(this.litPane, dark);
     this.cullAll(!warm);
     if (warm) this.warmFrames--;
@@ -286,11 +293,17 @@ function frontOpenings(baseOverFloorM: number): Opening[] {
     ...PIZZERIA_WINDOWS.map(w => ({
       u0: w.fromM,
       u1: w.toM,
-      y0: baseOverFloorM + WINDOW_SILL_OVER_BASE_M,
-      y1: baseOverFloorM + WINDOW_HEAD_OVER_BASE_M,
+      y0: baseOverFloorM + PIZZERIA_WINDOW_SILL_OVER_BASE_M,
+      y1: baseOverFloorM + PIZZERIA_WINDOW_HEAD_OVER_BASE_M,
       isDoor: false,
     })),
-    ...PIZZERIA_SIDE_LIGHTS.map(w => ({ u0: w.fromM, u1: w.toM, y0: 0, y1: SIDE_LIGHT_HEAD_M, isDoor: false })),
+    ...PIZZERIA_SIDE_LIGHTS.map(w => ({
+      u0: w.fromM,
+      u1: w.toM,
+      y0: 0,
+      y1: PIZZERIA_SIDE_LIGHT_HEAD_M,
+      isDoor: false,
+    })),
     { u0: PIZZERIA_DOOR.fromM, u1: PIZZERIA_DOOR.toM, y0: 0, y1: PIZZERIA_DOOR.headM, isDoor: true },
   ];
 }
@@ -300,9 +313,14 @@ function frontBoxes(openings: readonly Opening[]): Box[] {
   const out = FACADE_V_M - 0.08,
     inn = 0.03,
     boxes: Box[] = [];
+  // the door has no jambs of its own: the side lights' stand either side of it, and its head runs between them
   for (const { u0, u1, y0, y1, isDoor } of openings) {
-    const k = isDoor ? DOOR : FRAME;
-    if (!isDoor) boxes.push(span(u0 - 0.06, u1 + 0.06, y0 - 0.06, y0, out - 0.06, inn, k)); // the sill
+    if (isDoor) {
+      boxes.push(span(u0 + 0.01, u1 - 0.06, y1, y1 + 0.06, out, inn, DOOR));
+      continue;
+    }
+    const k = y0 > 0 ? FRAME : DOOR; // the side lights, from the floor, in the door's brown
+    if (y0 > 0) boxes.push(span(u0 - 0.06, u1 + 0.06, y0 - 0.06, y0, out - 0.06, inn, k)); // the sill
     boxes.push(
       span(u0 - 0.06, u1 + 0.06, y1, y1 + 0.06, out, inn, k),
       span(u0 - 0.06, u0, y0, y1, out, inn, k),
@@ -403,10 +421,12 @@ function roomBoxes(openings: readonly Opening[]): Box[] {
   // the drinks fridge's body, its glass to the room
   const f = F.fridge;
   boxes.push(
-    span(f.u0 + 0.05, f.u1, 0, f.hM, f.v0, f.v1, FRIDGE),
-    span(f.u0, f.u0 + 0.05, 0, 0.2, f.v0, f.v1, FRIDGE),
-    span(f.u0, f.u0 + 0.05, 0.2, 1.8, f.v0, f.v0 + 0.04, FRIDGE),
-    span(f.u0, f.u0 + 0.05, 0.2, 1.8, f.v1 - 0.04, f.v1, FRIDGE),
+    // its body behind the shelves, and round them a hollow the cans stand in behind the glass
+    span(f.u0 + 0.25, f.u1, 0, f.hM, f.v0, f.v1, FRIDGE),
+    span(f.u0, f.u0 + 0.25, 0, 0.2, f.v0, f.v1, FRIDGE),
+    span(f.u0, f.u0 + 0.25, 1.8, f.hM, f.v0, f.v1, FRIDGE),
+    span(f.u0, f.u0 + 0.25, 0.2, 1.8, f.v0, f.v0 + 0.04, FRIDGE),
+    span(f.u0, f.u0 + 0.25, 0.2, 1.8, f.v1 - 0.04, f.v1, FRIDGE),
   );
   // the tables: two for two under the windows, a chair at each end, and two for four, a chair on each long side
   for (const t of [F.windowTableA, F.windowTableB]) {
@@ -495,7 +515,7 @@ function slotsBoxes(): Box[] {
     span(s.u0 + 0.04, s.u1 - 0.04, 1.0, 1.46, face - 0.03, face, BLACK),
     span(s.u0 + 0.03, s.u1 - 0.03, 0.9, 0.98, face - 0.15, face, BLACK),
     span(s.u0 + 0.12, s.u1 - 0.12, 0.3, 0.4, face - 0.14, face, CHROME),
-    span(s.u1 - 0.14, s.u1 - 0.06, 1.18, 1.3, face - 0.035, face - 0.03, CHROME),
+    span(s.u1 - 0.14, s.u1 - 0.06, 0.7, 0.82, face - 0.005, face, CHROME), // the coin slot's plate, under the ledge
   ];
 }
 
@@ -513,11 +533,11 @@ function arcadeBoxes(): Box[] {
   ];
 }
 
-// the pendant shades over the tables and the reds of the joystick's ball, as rounds
+// the pendant shades over the tables, closed under so the ceiling doesn't show through, their lamps just below and the reds of the joystick's ball, as rounds
 function roundParts() {
   const parts: [THREE.BufferGeometry, string][] = [];
   for (const [u, v] of allTables())
-    parts.push([new THREE.CylinderGeometry(0.12, 0.22, 0.2, 14, 1, true).translate(u, 2.1, v), RED]);
+    parts.push([new THREE.CylinderGeometry(0.12, 0.22, 0.2, 14).translate(u, 2.1, v), RED]);
   const a = PIZZERIA_FURNITURE.arcade;
   parts.push([new THREE.SphereGeometry(0.035, 10, 8).translate(a.u0 + 0.22, 1.14, a.v0 + 0.15), BUTTON_RED]);
   return parts;
@@ -573,7 +593,7 @@ function shineBoxes(): Box[] {
     om = (o.v0 + o.v1) / 2,
     boxes: Box[] = [
       span(o.u0 - 0.065, o.u0 - 0.06, 0.8, 0.9, om - 0.27, om + 0.27, EMBER),
-      span(f.u0, f.u0 + 0.05, 1.8, f.hM, f.v0, f.v1, FRIDGE_HEADER),
+      span(f.u0 - 0.01, f.u0, 1.8, f.hM, f.v0, f.v1, FRIDGE_HEADER),
     ];
   CANS.forEach((k, i) => {
     const y = 0.35 + i * 0.38;
@@ -614,33 +634,29 @@ function printedPane(part: PrintPart, a0: number, a1: number, y0: number, y1: nu
   }
 }
 
-// every printed pane: the mural over the booth, the menu, the cloths, the machines' screens, headers and side art
-function printedPanes(): THREE.BufferGeometry[] {
+// the printed panes that glow (the machines' screens, header and marquee), or the ones that don't: the mural over the
+// booth, the menu, the cloths, a cloth's a little in from its edges so the cloth's ink shows, and the cabinet's sides
+function printedPanes(glowing: boolean): THREE.BufferGeometry[] {
   const { depthM: d, widthM: w } = PIZZERIA_SIZE,
     { slots: s, arcade: a } = PIZZERIA_FURNITURE,
-    back = a.v0 + 0.3,
-    panes = [
-      printedPane('mural', 4.0, 6.9, 1.2, 2.55, d - 0.025, Facing.BACK),
-      printedPane('menu', 0.4, 2.3, 1.7, 2.5, w - 0.045, Facing.MINUS_U),
+    back = a.v0 + 0.3;
+  if (glowing)
+    return [
       printedPane('slotsHeader', s.u0 + 0.02, s.u1 - 0.02, s.hM - 0.33, s.hM - 0.02, s.v0 + 0.045, Facing.BACK),
       printedPane('slotsScreen', s.u0 + 0.07, s.u1 - 0.07, 1.03, 1.43, s.v0 - 0.035, Facing.BACK),
       printedPane('marquee', a.u0 + 0.02, a.u1 - 0.02, 1.57, a.hM - 0.02, back - 0.105, Facing.BACK),
       printedPane('arcadeScreen', a.u0 + 0.08, a.u1 - 0.08, 1.12, 1.53, back - 0.035, Facing.BACK),
-      printedPane('arcadeSide', back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u0 - 0.005, Facing.MINUS_U),
-      printedPane('arcadeSide', back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u1 + 0.005, Facing.PLUS_U),
     ];
-  for (const [u, v, half] of allTables())
-    panes.push(
-      printedPane(
-        'cloth',
-        u - half - 0.02,
-        u + half + 0.02,
-        v + half + 0.02,
-        v - half - 0.02,
-        CLOTH_Y_M + 0.003,
-        Facing.UP,
-      ),
-    );
+  const panes = [
+    printedPane('mural', 4.0, 6.9, 1.2, 2.55, d - 0.025, Facing.BACK),
+    printedPane('menu', 0.4, 2.3, 1.7, 2.5, w - 0.045, Facing.MINUS_U),
+    printedPane('arcadeSide', back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u0 - 0.005, Facing.MINUS_U),
+    printedPane('arcadeSide', back + 0.05, a.v1 - 0.05, 0.25, 1.5, a.u1 + 0.005, Facing.PLUS_U),
+  ];
+  for (const [u, v, half] of allTables()) {
+    const k = half - 0.005; // the cloth's top reaches half + 0.02: in by 2.5 cm
+    panes.push(printedPane('cloth', u - k, u + k, v + k, v - k, CLOTH_Y_M + 0.003, Facing.UP));
+  }
   return panes;
 }
 
