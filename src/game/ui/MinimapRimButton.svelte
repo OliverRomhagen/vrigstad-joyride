@@ -1,11 +1,11 @@
 <script lang="ts">
-// A small round button on the minimap's ring (#mini-frame in the game's page), half over the frame, in the ring's own
-// colour, so it reads as part of the minimap: placed by its slot's angle (`place`, #game/minimap-rim, which also keeps the
-// marks the HUD pins to the map's rim clear of it). The key that does the same sits on its edge as a small key cap, hidden
-// on touch. `popup` is drawn beside it, anchored to it: a list it opens.
+// A small round button on the minimap's ring, half over the frame, in the ring's own colour, so it reads as part of the
+// minimap: at its slot's spot on the ring (`place`, ./MinimapRimSpot.svelte). The key that does the same sits on its
+// edge as a small key cap, hidden on touch. `popup` is drawn beside it, anchored to it: a list it opens.
 import type { Snippet } from 'svelte';
 import type { HTMLButtonAttributes } from 'svelte/elements';
 import type { RimSlot } from '#game/minimap-rim';
+import MinimapRimSpot from './MinimapRimSpot.svelte';
 
 interface Props extends Omit<HTMLButtonAttributes, 'type' | 'aria-keyshortcuts' | 'class' | 'children'> {
   place: RimSlot;
@@ -18,7 +18,7 @@ interface Props extends Omit<HTMLButtonAttributes, 'type' | 'aria-keyshortcuts' 
 const { place, key, children, popup, ...rest }: Props = $props();
 </script>
 
-<div class="rim" style:--deg="{place.deg}deg">
+<MinimapRimSpot {place}>
   <button {...rest} type="button" class="rim-button" aria-keyshortcuts={key}>
     {@render children()}
     {#if key}
@@ -26,24 +26,15 @@ const { place, key, children, popup, ...rest }: Props = $props();
     {/if}
   </button>
   {@render popup?.()}
-</div>
+</MinimapRimSpot>
 
 <style>
-/* centred on the ring's border (the frame is the ring's box, its border 3 px): half over the map, half over the world */
-.rim {
-  --ring: calc(50% - 1.5px);
-  position: absolute;
-  left: calc(50% + sin(var(--deg)) * var(--ring));
-  top: calc(50% - cos(var(--deg)) * var(--ring));
-  translate: -50% -50%;
-  pointer-events: auto; /* the HUD lets clicks through to the game; this is for us */
-}
 .rim-button {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px; /* twice RIM_BUTTON_CLEAR_PX's first term (#game/minimap-rim): keep the two in step */
+  width: 32px; /* RIM_BUTTON_PX (#game/minimap-rim), which the pinned marks keep clear of: keep the two in step */
   height: 32px;
   padding: 0;
   border: 3px solid var(--hud); /* the ring's own border, over its own fill: a darker edge, as the ring has */
@@ -54,10 +45,6 @@ const { place, key, children, popup, ...rest }: Props = $props();
   font-size: 16px;
   cursor: pointer;
 }
-.rim-button[aria-disabled="true"] {
-  color: rgba(244, 241, 230, 0.4); /* at the end of its range, as the zoom's + and − are; still focusable */
-  cursor: default;
-}
 .rim-button[aria-expanded="true"] {
   background: #121816;
 }
@@ -67,7 +54,7 @@ const { place, key, children, popup, ...rest }: Props = $props();
   box-shadow: 0 0 0 4px #1a1a14; /* a dark halo, so the cream ring shows over a bright sky too */
 }
 @media (hover: hover) {
-  .rim-button:hover:not([aria-disabled="true"]) {
+  .rim-button:hover {
     background: #121816;
   }
 }

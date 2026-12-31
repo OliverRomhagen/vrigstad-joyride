@@ -31,6 +31,7 @@ Play it at https://vrigstad-joyride.se/play/, or run `pnpm install && pnpm run b
 | Look around | Move the mouse (click the game to lock it, Esc frees the cursor) | Drag the view |
 | Back to Torget (Gripen! if the police are after you) | R | |
 | Choose what the minimap shows | O | Map layers button beside the minimap |
+| Zoom the minimap in / out | + / − beside 0 and right Shift, or the number pad's (- and / on an English keyboard) | − + pill on the minimap's ring |
 | A tuned EPA-traktor's limiter switch | T | Limiter button |
 | Neon under the car, off and on | N | not yet |
 | Hop a car with hydraulics | J | Hop button |
