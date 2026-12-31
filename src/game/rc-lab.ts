@@ -112,6 +112,8 @@ const SIGNAL_FADE_FROM = 0.8;
 const LAP_AWAY_M = 150;
 /** s between the laps' looks for someone in the car's way */
 const LAP_LOOK_S = 0.1;
+/** s between looks, while his car waits at home for a car that held it up, at whether that car has moved */
+const LAP_HELD_LOOK_S = 2;
 /** s a broken or drowned toy lies where it is before it is back at its stand */
 const BROKEN_S = 2.5;
 /** m you may be moved from where you stood (a push, a respawn) before the remote drops from your hands */
@@ -423,6 +425,11 @@ export class RcLab {
   private lapLookT = 0; // s until the laps next look for someone in the way
   private lapBlock: LapBlock = LapBlock.CLEAR;
   private lapLookedBack = false; // whether the last look was behind the car, as it backed out
+  // where his car was, and its heading, when a car held it up past backing out (LapState.heldByCar): it waits at home
+  // until the way there is clear, or you go out of sight, rather than drive into the same parked car each lap
+  private isLapHeld = false;
+  private readonly lapHeldAt = { x: 0, z: 0, h: 0 };
+  private lapHeldLookT = 0;
 
   /** Puts the toys at their stand, `at`, facing h: the car first, the plane beside it to its right, the helicopter beyond. */
   constructor(g: RcLabDeps, at: Point, h: number) {
@@ -641,7 +648,7 @@ export class RcLab {
     this.planeHomeAgain();
     this.heliHomeAgain();
     this.rotor = 0; // stilled at once: its wind-down isn't heard from a stand nothing is drawn at
-    Object.assign(this.lap, newLapState());
+    this.isLapHeld = false;
   }
 
   /** Whether Lillebror is out on his laps with the car now, which is heard as when you drive it. */
@@ -1532,8 +1539,10 @@ export class RcLab {
       you = game.inCar && game.pcar ? game.pcar : player; // in a car, you are where it is: player stays where you got in
     if (Math.hypot(c.x - you.x, c.z - you.z) > LAP_AWAY_M) {
       if (c.mode !== CarMode.PARKED) this.parkCar();
+      this.isLapHeld = false; // out of your sight: he tries again by the time you are back
       return;
     }
+    if (this.isLapHeld && !this.lapWayFreed(dt)) return;
     c.mode = CarMode.PLAYER; // driven, as by your remote: drive() moves it, and it is heard (lapping)
     this.lapLookT -= dt;
     const back = lapBacking(this.lap);
@@ -1545,11 +1554,39 @@ export class RcLab {
     }
     const o = this.lapOut;
     if (!lapStep(c, this.lap, this.lapBlock, dt, o)) {
+      const byCar = this.lap.heldByCar,
+        at = this.lapHeldAt;
+      at.x = c.x;
+      at.z = c.z;
+      at.h = c.h;
       this.carHomeAgain(); // pushed far off its loop, or stuck: back at its stand, to set off again from there
-      Object.assign(this.lap, newLapState());
+      this.isLapHeld = byCar;
+      this.lapHeldLookT = LAP_HELD_LOOK_S;
       return;
     }
     this.g.drive(c, o.throttle, o.steer, o.brake, dt, false);
+  }
+
+  // while his car waits at home for a car that held it up: whether the way where it gave up is clear now. Asked
+  // by putting the parked car there for the look and back again, as lapBlocked reads where the car is
+  private lapWayFreed(dt: number): boolean {
+    this.lapHeldLookT -= dt;
+    if (this.lapHeldLookT > 0) return false;
+    this.lapHeldLookT = LAP_HELD_LOOK_S;
+    const c = this.car,
+      at = this.lapHeldAt,
+      { x, z, h } = c;
+    c.x = at.x;
+    c.z = at.z;
+    c.h = at.h;
+    const block = this.g.lapBlocked?.(c, at.h) ?? LapBlock.CLEAR;
+    c.x = x;
+    c.z = z;
+    c.h = h;
+    // someone there hides whether the car still is (lapBlocked says SOMEONE first): it waits for a clear way
+    if (block !== LapBlock.CLEAR) return false;
+    this.isLapHeld = false;
+    return true;
   }
 
   private carHomeAgain() {
@@ -1563,6 +1600,9 @@ export class RcLab {
     c.wet = false;
     c.flat = NO_FLAT; // a shot or a fotangel's burst tyre, mended with the rest
     this.parkCar();
+    // a lap set off afresh from the stand: nothing of the last one carried over, such as how often it backed out
+    Object.assign(this.lap, newLapState());
+    this.lapLookT = 0; // and it looks at once, not by what was in its way where it was
   }
 
   private planeHomeAgain() {

@@ -88,7 +88,7 @@ describe("Lillebror's laps round Torget", () => {
   });
 
   it('finds the loop again when pushed off it, and asks to go home when pushed far', () => {
-    const near = nearestLapSeg(gate(4).x + 3, gate(4).z);
+    const near = nearestLapSeg(gate(4).x + 3, gate(4).z, { seg: 0, offM: 0 });
     expect(near.offM).toBeLessThan(4);
     const s = newLapState(),
       o: LapIntent = { throttle: 0, steer: 0, brake: false };
@@ -109,6 +109,7 @@ describe("Lillebror's laps round Torget", () => {
     }
     expect(backed).toBe(true);
     expect(home).toBe(true);
+    expect(s.heldByCar).toBe(false); // a wall, not a car: it sets off again from home
   });
 
   it('gives up on a kerb or a bin it keeps bumping into, even when it gets going between the tries', () => {
@@ -156,6 +157,7 @@ describe("Lillebror's laps round Torget", () => {
       if (lapBacking(s)) c.v = 2; // as if it rolled off at speed between the tries
     }
     expect(home).toBe(true);
+    expect(s.heldByCar).toBe(true); // a car held it up: it waits at home for that car to move (rc-lab.ts)
   });
 
   it('goes home from a car it can never get past, though it stops a metre further on every other time', () => {
@@ -287,7 +289,7 @@ describe("Lillebror's laps round Torget", () => {
       side = -iz * ox + ix * oz > 0 ? -1 : 1, // the perpendicular of the way in that points away from the way out
       wall = { x: g.x + ox, z: g.z + oz, h: Math.atan2(ox, -oz) },
       back = { x: g.x - ix * 1.5 - iz * side * 1.5, z: g.z - iz * 1.5 + ix * side * 1.5, h: Math.atan2(ix, -iz) };
-    expect(nearestLapSeg(back.x, back.z).seg).toBe(k);
+    expect(nearestLapSeg(back.x, back.z, { seg: 0, offM: 0 }).seg).toBe(k);
     const c = car(wall.x, wall.z, wall.h),
       s = newLapState(),
       o: LapIntent = { throttle: 0, steer: 0, brake: false };

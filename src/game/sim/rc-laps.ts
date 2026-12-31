@@ -43,6 +43,8 @@ const REJOIN_M = 2,
 const MOST_BACKS = 3;
 /** s a car in its way holds it up before it backs out to go round, as when it is stuck: a parked one never moves */
 const CAR_WAIT_S = 5;
+/** m/s under which it counts as stopped: it brakes for what is in its way only down to this, then rests */
+const STOPPED_MS = 0.05;
 
 /**
  * What is in the way of Lillebror's car, by how it deals with it: nothing; someone (you, a pedestrian, a cat), whom it
@@ -122,6 +124,11 @@ export interface LapState {
    * MOST_BACKS, even when backing out leaves it off the loop beside the segment before
    */
   backAtM: number;
+  /**
+   * Whether the last time it asked to be sent home, it was because a car held it up past backing out: a parked car
+   * would hold it up again on the next lap, so it waits at home for that car to move (rc-lab.ts)
+   */
+  heldByCar: boolean;
 }
 
 export const newLapState = (): LapState => ({
@@ -135,6 +142,7 @@ export const newLapState = (): LapState => ({
   clearS: 0,
   carWaitS: 0,
   backAtM: -1,
+  heldByCar: false,
 });
 
 /** Whether the car is backing out: it drives backwards, so what is in its way is behind it (lapStep's `blocked`). */
@@ -185,8 +193,8 @@ function segDist2(i: number, x: number, z: number): number {
   return px * px + pz * pz;
 }
 
-/** The segment of the loop nearest (x, z), by its end vertex, and how far it is (m). */
-export function nearestLapSeg(x: number, z: number): { seg: number; offM: number } {
+/** The segment of the loop nearest (x, z), by its end vertex, and how far it is (m), into `out`. */
+export function nearestLapSeg(x: number, z: number, out: { seg: number; offM: number }): { seg: number; offM: number } {
   let seg = 1,
     best = Infinity;
   for (let i = 1; i <= POINTS; i++) {
@@ -196,8 +204,12 @@ export function nearestLapSeg(x: number, z: number): { seg: number; offM: number
       seg = i;
     }
   }
-  return { seg, offM: Math.sqrt(best) };
+  out.seg = seg;
+  out.offM = Math.sqrt(best);
+  return out;
 }
+
+const _near = { seg: 1, offM: 0 };
 
 /**
  * One step of Lillebror's driving: what the car is asked, into `out`. `blocked` says what is in the way it drives: ahead,
@@ -211,7 +223,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
   // where it is on the loop: forward from where it was, or the nearest part again once pushed off it
   s.seg = advanceOnRoute(LAP_LOOP, s.seg, car.x, car.z);
   if (segDist2(s.seg, car.x, car.z) > REJOIN_M * REJOIN_M) {
-    const near = nearestLapSeg(car.x, car.z);
+    const near = nearestLapSeg(car.x, car.z, _near);
     if (near.offM > HOME_M) return false;
     s.seg = near.seg;
   }
@@ -220,7 +232,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     s.backS -= dt;
     checkFrom(s, car); // backing out isn't driving on: its progress counts from where it stops
     if (blocked !== LapBlock.CLEAR) {
-      out.brake = Math.abs(car.v) > 0.05; // something behind: it stops backing into it
+      out.brake = Math.abs(car.v) > STOPPED_MS; // something behind: it stops backing into it
       return true;
     }
     out.throttle = -1;
@@ -230,7 +242,7 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
   if (blocked !== LapBlock.CLEAR) {
     s.clearS = 0;
     checkFrom(s, car); // nor is waiting
-    out.brake = Math.abs(car.v) > 0.05;
+    out.brake = Math.abs(car.v) > STOPPED_MS;
     if (blocked === LapBlock.SOMEONE) {
       s.carWaitS = 0; // waits for someone as long as they stand there
       return true;
@@ -241,13 +253,15 @@ export function lapStep(car: LapCar, s: LapState, blocked: LapBlock, dt: number,
     // past the car, not past where it waited: it waits as soon as the car is within CAR_WAY_AHEAD_M of its nose, so
     // another approach can stop that much further on, short of the same car
     s.backAtM = (lapAlongM(s.seg, car.x, car.z) + CAR_WAY_AHEAD_M) % LOOP_M;
-    return backOut(s, 0);
+    if (backOut(s, 0)) return true;
+    s.heldByCar = true;
+    return false;
   }
   s.carWaitS = 0;
   s.clearS += dt;
   if (s.clearS < WAIT_AFTER_S) {
     checkFrom(s, car);
-    out.brake = Math.abs(car.v) > 0.05;
+    out.brake = Math.abs(car.v) > STOPPED_MS;
     return true;
   }
   const look = clamp(Math.abs(car.v) * LOOK_AHEAD_S, LOOK_MIN_M, LOOK_MAX_M),

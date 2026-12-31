@@ -3,6 +3,7 @@ import { type Car, CarMode, newCar } from '#game/cars';
 import { RcLab, signalAt, TOY_PITCH_RAD } from '#game/rc-lab';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HeliEvent } from '#game/sim/rc-heli';
+import { LapBlock } from '#game/sim/rc-laps';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
 import { TORGET_TRIAL } from '#game/sim/ring-course';
 import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
@@ -16,7 +17,14 @@ const DT = 1 / 60;
 // the toys' stand at (0, 0), facing east: the car there, the plane 1.6 m south of it and the helicopter 3.2 m, on flat
 // ground with no houses, unless `world` has some
 const FLAT: PlaneWorld = { groundAt: () => 0, roofAbove: () => Number.NEGATIVE_INFINITY, inWater: () => false };
-function setup(mouseFlies = false, invertClimb = false, world = FLAT, isLent = true, stand = { x: 0, z: 0 }) {
+function setup(
+  mouseFlies = false,
+  invertClimb = false,
+  world = FLAT,
+  isLent = true,
+  stand = { x: 0, z: 0 },
+  lapBlocked?: () => LapBlock,
+) {
   const game = { started: true, inCar: false, pcar: null as Car | null, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
@@ -65,6 +73,7 @@ function setup(mouseFlies = false, invertClimb = false, world = FLAT, isLent = t
       soundHit: ammo => void hitsHeard.push(ammo),
       fireShot: (shot, sizeK, _seed, _ammo, _flare, flight) =>
         void shots.push({ shot: { ...shot }, sizeK, flight: flight ? { ...flight } : null }),
+      lapBlocked,
     },
     stand,
     Math.PI / 2,
@@ -928,6 +937,25 @@ describe('rc lab: the toys at home with Lillebror', () => {
     game.inCar = true;
     game.pcar = newCar('volvo', g0.x + 10, g0.z + 10, 0, CarMode.PLAYER, specFor('volvo'), '#fff'); // driving by
     lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(true);
+  });
+
+  it('waits at home for a car that held it up past backing out, and sets off once that car has moved', () => {
+    const g0 = TORGET_TRIAL.rings[0]!;
+    let blocked: LapBlock = LapBlock.CAR; // a car parked across the loop, ahead and behind
+    const { lab, player } = setup(false, false, FLAT, false, { x: g0.x, z: g0.z }, () => blocked);
+    Object.assign(player, { x: g0.x + 3, z: g0.z + 3 }); // there to see it
+    let t = 0;
+    for (; t < 60 && !lab.lapping; t += 0.1) lab.step(0.1, 0, 0, false); // set off: lapping from its first step
+    for (; t < 60 && lab.lapping; t += 0.1) lab.step(0.1, 0, 0, false); // held up past backing out: home, parked
+    expect(t).toBeLessThan(60);
+    for (let i = 0; i < 300; i++) lab.step(0.1, 0, 0, false); // half a minute with the car still there
+    expect(lab.lapping).toBe(false); // waits at home, rather than drive into it again every lap
+    blocked = LapBlock.SOMEONE; // someone walks by it: the car may still be there behind them
+    for (let i = 0; i < 30; i++) lab.step(0.1, 0, 0, false);
+    expect(lab.lapping).toBe(false);
+    blocked = LapBlock.CLEAR; // the car drove off
+    for (let i = 0; i < 30; i++) lab.step(0.1, 0, 0, false);
     expect(lab.lapping).toBe(true);
   });
 
