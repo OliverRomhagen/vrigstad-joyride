@@ -250,6 +250,7 @@ export class SalonMeshes {
   update(camera: THREE.Vector3, cameraInside: boolean) {
     const dark = this.g.nightLevel(),
       warm = this.warmFrames > 0;
+    const wasMirrored = this.mirrored;
     this.near = camera.distanceTo(this.middle) < (this.near ? HIDE_M : SHOW_M);
     this.mirrored = this.near && cameraInside;
     const near = this.near || warm,
@@ -263,6 +264,11 @@ export class SalonMeshes {
     this.farMat.color.copy(this.glass).lerp(this.litPane, dark);
     this.daylightMat.color.copy(this.day).multiplyScalar(1 - 0.85 * dark);
     if (mirrored) {
+      // made again each time the camera comes in, and when something you wear or hold changed while it's in
+      if (this.copy && (!wasMirrored || this.copy.outdated)) {
+        this.copy.dispose();
+        this.copy = null;
+      }
       if (!this.copy) {
         this.copy = new PlayerCopy(this.g.scene, this.g.player, null);
         this.mirror.add(this.copy.ghost); // its own transform is yours in the world: the mirror's flips it
@@ -313,6 +319,8 @@ export class SalonMeshes {
    * them, and the front's paint and your copy's are other modules'. */
   dispose() {
     for (const o of [this.inside, this.mirror, this.front, this.far]) o.removeFromParent();
+    this.copy?.dispose();
+    this.copy = null;
     const geometries = new Set<THREE.BufferGeometry>(),
       materials = new Set<THREE.Material>();
     for (const m of this.owned) {
