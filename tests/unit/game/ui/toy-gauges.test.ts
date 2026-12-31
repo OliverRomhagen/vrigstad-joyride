@@ -16,7 +16,7 @@ describe('the RC toy gauges', () => {
   it('show the distance against the range and the height against the ceiling, in whole metres', () => {
     const g = new ToyGauges();
     g.update(reach(120.4, 61.6, 140));
-    expect([g.shown, g.distM, g.rangeM, g.heightM, g.ceilingM, g.farOut, g.high]).toEqual([
+    expect([g.shown, g.distM, g.rangeM, g.heightM, g.ceilingM, g.fading, g.nearCeiling]).toEqual([
       true,
       120,
       350,
@@ -30,13 +30,13 @@ describe('the RC toy gauges', () => {
   it('go amber past where the signal breaks up, and near the ceiling', () => {
     const g = new ToyGauges();
     g.update(reach(300, 130, 140));
-    expect([g.farOut, g.high]).toEqual([true, true]);
+    expect([g.fading, g.nearCeiling]).toEqual([true, true]);
   });
 
   it('show no height for the car, which has no ceiling, and hide with no toy steered', () => {
     const g = new ToyGauges();
     g.update(reach(10, 0, 0));
-    expect([g.ceilingM, g.high]).toEqual([0, false]);
+    expect([g.ceilingM, g.nearCeiling]).toEqual([0, false]);
     g.update(null);
     expect(g.shown).toBe(false);
   });

@@ -32,9 +32,12 @@ export class ToyGauges {
   heightM = $state(0);
   ceilingM = $state(0);
   /** past where the signal starts to break up */
-  farOut = $state(false);
+  fading = $state(false);
   /** near the build's ceiling */
-  high = $state(false);
+  nearCeiling = $state(false);
+  /** where each bar turns amber, as a share of it: the tick drawn on it, so the limit reads without colour */
+  fadeShare = $state(1);
+  readonly ceilingShare = NEAR_CEILING;
 
   /** Every frame: the toy you steer's reach, or null. */
   update(r: GaugeSource | null) {
@@ -53,7 +56,8 @@ export class ToyGauges {
     this.rangeM = range;
     this.heightM = height;
     this.ceilingM = ceiling;
-    this.farOut = d > r.fadeM;
-    this.high = r.ceilingM > 0 && r.heightM > r.ceilingM * NEAR_CEILING;
+    this.fading = d > r.fadeM;
+    this.nearCeiling = r.ceilingM > 0 && r.heightM > r.ceilingM * NEAR_CEILING;
+    this.fadeShare = r.rangeM > 0 ? r.fadeM / r.rangeM : 1;
   }
 }

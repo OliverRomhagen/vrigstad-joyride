@@ -1960,7 +1960,7 @@ toysLoad(Promise.all([import('./rc-lab'), import('./render/rc-plane-mesh'), impo
   const workshopHud = w.toyWorkshopHud({ stage: $('stage'), canvas, body: document.body, workshop: run.workshop, panels, toast });
   loop.addFrameUpdate(() => workshopHud.update());
   // the gauges beside the toy you steer: height against its build's ceiling, distance against its remote's range (ui/ToyGauges.svelte)
-  const toyGauges = new ToyGauges(); mount(ToyGaugesView, { target: $('stage'), props: { gauges: toyGauges } }); loop.addFrameUpdate(() => toyGauges.update(run.reach));
+  const toyGauges = new ToyGauges(); mount(ToyGaugesView, { target: $('ui'), props: { gauges: toyGauges } }); loop.addFrameUpdate(() => toyGauges.update(run.reach));
   loop.addFrameUpdate(() => toySound.update(run, game.paused), PerfSection.AUDIO);
   rc = run;
   const missileNow: GunShot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };

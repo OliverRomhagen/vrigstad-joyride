@@ -13,8 +13,8 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
 {#if gauges.shown}
   <div class="gauges" aria-hidden="true" style:--amber={LIMIT_AMBER}>
     {#if gauges.ceilingM > 0}
-      <div class={['gauge', { near: gauges.high }]}>
-        <span class="bar"
+      <div class={['gauge', { near: gauges.nearCeiling }]}>
+        <span class="bar" style:--tick="{gauges.ceilingShare * 100}%"
           ><span class="fill" style:height="{share(gauges.heightM, gauges.ceilingM) * 100}%"></span></span
         >
         <span class="words">
@@ -23,8 +23,10 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
         </span>
       </div>
     {/if}
-    <div class={['gauge', { near: gauges.farOut }]}>
-      <span class="bar"><span class="fill" style:height="{share(gauges.distM, gauges.rangeM) * 100}%"></span></span>
+    <div class={['gauge', { near: gauges.fading }]}>
+      <span class="bar" style:--tick="{gauges.fadeShare * 100}%"
+        ><span class="fill" style:height="{share(gauges.distM, gauges.rangeM) * 100}%"></span></span
+      >
       <span class="words">
         <span class="label">Range</span>
         <span class="value">{gauges.distM}<span class="of">/{gauges.rangeM} m</span></span>
@@ -34,8 +36,9 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
 {/if}
 
 <style>
-/* right of the screen's middle, clear of the toy the camera keeps there; under the HUD's own plates and menus */
+/* right of the screen's middle, clear of the toy the camera keeps there; in #ui, so it hides and dims with the HUD */
 .gauges {
+  --dim: rgba(244, 241, 230, 0.75);
   position: fixed;
   left: calc(50% + clamp(70px, 12vw, 160px));
   top: 50%;
@@ -44,7 +47,6 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
   flex-direction: column;
   gap: 10px;
   pointer-events: none;
-  z-index: 4;
 }
 .gauge {
   display: flex;
@@ -52,7 +54,7 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
   gap: 6px;
   padding: 5px 8px 5px 5px;
   border-radius: 4px;
-  background: rgba(16, 22, 20, 0.62);
+  background: var(--hud, rgba(16, 22, 20, 0.74));
   color: var(--ink, #f4f1e6);
 }
 .bar {
@@ -62,6 +64,17 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
   border-radius: 3px;
   background: rgba(244, 241, 230, 0.22);
   overflow: hidden;
+}
+/* where the bar turns amber: past this line is near the limit, whatever its colour */
+.bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--tick);
+  height: 2px;
+  background: var(--amber);
+  z-index: 1;
 }
 .fill {
   position: absolute;
@@ -95,10 +108,9 @@ const share = (v: number, top: number) => (top > 0 ? Math.min(1, Math.max(0, v /
 .near .value {
   color: var(--amber);
 }
-@media (max-width: 759.98px) {
-  .gauges {
-    left: auto;
-    right: 10px;
+@media (prefers-contrast: more) {
+  .gauge {
+    background: rgba(10, 14, 12, 0.92);
   }
 }
 </style>
