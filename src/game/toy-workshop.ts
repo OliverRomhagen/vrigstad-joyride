@@ -1,4 +1,4 @@
-// A toy's build mode at its stand (#703, lab rc): a workshop (workshop.ts) where you try another build of the RC toy in
+// A toy's build mode at its stand (#703): a workshop (workshop.ts) where you try another build of the RC toy in
 // front of you, a ready-made one or part by part, see what it does to the toy's numbers, and Prova puts it on the toy.
 // It costs nothing, so it has no till. Each gun mount on the chassis has a shelf, to put a gun on or leave empty, and the
 // ammo its guns and pods fire has one, under the parts, while the build has a gun or a pod. A chassis with pylons (the helicopter's) has a

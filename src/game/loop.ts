@@ -118,7 +118,7 @@ export interface GameLoopDeps {
   roofs: RoofsToStandOn;
   /** Slättsjön's diving tower (#2603): its railings and frame stop you, and its ladders and the jetty's bathing ladders are climbed */
   tower: Pick<DivingTower, 'near' | 'keepOff' | 'ladders'>;
-  /** the toys you steer by remote (#703, lab rc): null without the lab, and until it has loaded */
+  /** the toys you steer by remote (#703): null until their code has loaded */
   readonly remote?: Pick<RcLab, 'steering' | 'steeredCar' | 'remember' | 'step' | 'drawnAt'> | null;
   readonly footMoves: FootMoves | null; // a character's own moves on foot (?character=conny, ?character=lillebror); null for the box person's
   groundAt(x: number, z: number): number;
@@ -228,7 +228,7 @@ export class GameLoop {
   private wasThrown = false; // drawn thrown last frame: the limbs and the blob go back once you're up
   private readonly feet: StandSpot = { x: 0, y: 0, z: 0, yaw: 0 }; // where your feet are drawn and the way you face, before an emote's pose: where a stand-in goes (#1875)
   private readonly focus = { x: 0, z: 0, h: 0, floor: 0, y: 0, steady: false }; // what the camera follows this frame: you or your car, as drawn
-  private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame (lab rc)
+  private readonly toyAt = { x: 0, z: 0, h: 0, y: 0 }; // where the toy you steer by remote is drawn this frame
   private wetNow = false; // whether the player stands in water after the last step
   private groundY = 0; // how high the ground under the player is drawn this frame (m): see playerGroundY
   private crouchK = 0; // how far down the drawn crouch is, 0 to 1, easing after player.crouched
@@ -544,7 +544,7 @@ export class GameLoop {
 
     let jump = game.jumpQ;
     game.jumpQ = false;
-    // a toy you steer by remote (lab rc) takes the stick, and you stand still holding the remote: on foot all the same,
+    // a toy you steer by remote takes the stick, and you stand still holding the remote: on foot all the same,
     // so a car can still run you over and the police still find you there
     const remote = g.remote;
     if (remote) {
@@ -658,7 +658,7 @@ export class GameLoop {
             player.z += (dz / d) * out;
             const a = c.mode === CarMode.AI ? c.h : c.vh,
               towardsMs = impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d), // the car's speed towards you
-              n = c.T.toy ? 0 : runOverHurt(towardsMs); // a toy (lab rc) weighs two kilos: it pushes you, never hurts you
+              n = c.T.toy ? 0 : runOverHurt(towardsMs); // a toy weighs two kilos: it pushes you, never hurts you
             if (n > 0 && game.clockS - this.runOverAt >= CRASH_COOL_S) {
               this.runOverAt = game.clockS;
               g.runOver(player.x, player.z, towardsMs);
@@ -899,7 +899,7 @@ export class GameLoop {
       focus.y = y;
       focus.steady = this.steady;
     }
-    // a toy you steer by remote (lab rc): the camera follows it, while you stand drawn where you are
+    // a toy you steer by remote: the camera follows it, while you stand drawn where you are
     const toyCar = game.inCar ? null : (g.remote?.steeredCar ?? null);
     if (toyCar) {
       this.smoothing.between(toyCar, alpha, at);

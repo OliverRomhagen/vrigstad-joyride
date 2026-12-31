@@ -71,7 +71,7 @@ export class WeaponSound {
   ) {}
 
   /**
-   * Once a frame for each missile in the air (lab rc), from the step it leaves: its motor heard while it `burning`,
+   * Once a frame for each missile in the air, from the step it leaves: its motor heard while it `burning`,
    * carried with it and bent by how fast it comes or goes. Not burning (burnt out, landed, gone), it is let go. The
    * same shot may be a missile again later: a new one is told apart by having been let go in between.
    */

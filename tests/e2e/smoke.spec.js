@@ -601,30 +601,11 @@ test.describe('game (index.html)', () => {
     // Rapier loads as a file of its own. A failed load only warns, so wait for its world: without this, a game without Rapier would pass
     await expect.poll(async () => (await state(page)).rapier?.props ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     expect(fetched).toContain('/play/vendor/rapier.mjs');
-    // each experiment's code is a file of its own, fetched only with its flag on (#1267). Two checks, as each misses what the
-    // other sees: the loader counts the lab imports that go through labLoad(), so a gate that lets one through shows there;
-    // and with no experiment on, the page fetches no script or stylesheet beyond those its HTML names and those its route
-    // files (nodes/) preload, which catches an import() without labLoad() too. The page imports the game once it mounts
-    // (#1268), so its route file preloads the game's file and that file's static imports, while the lab code is named only
-    // inside the game's file, which isn't scanned. Not the router (entry/app), which lists every route's files, the wiki's
-    // too: a lab file a wiki page imports would pass. The HTML as the server sent it, not the live page's: a build adds a
-    // modulepreload link for each file once it imports it, so the live page would list a file fetched by mistake as one of
-    // its own.
+    // each experiment's code is a file of its own, fetched only with its flag on (#1267): the loader counts the lab imports
+    // that go through labLoad(), so a gate that lets one through shows here. An import() without labLoad() isn't caught:
+    // every player fetches the RC toys' files after the page (#703), and as the built files are named by their hashes, a
+    // lab file fetched by mistake can't be told from a toy's
     expect((await state(page)).loading.parts.find(p => p.id === 'lab')?.count).toEqual({ settled: 0, asked: 0 });
-    const html = await (await page.request.get('/play/')).text();
-    const named = [
-      ...new Set([...html.matchAll(/(?:src|href)="(?:\.\.)?\/?(_app\/immutable\/[^"]+)"/g)].map(m => `/${m[1]}`)),
-    ];
-    expect(named.length).toBeGreaterThan(0);
-    const allowed = new Set(named);
-    for (const file of named.filter(f => f.includes('/nodes/')))
-      for (const m of (await (await page.request.get(file)).text()).matchAll(
-        /(?:chunks|entry|nodes|assets)\/[\w.-]+\.(?:js|css)/g,
-      ))
-        allowed.add(`/_app/immutable/${m[0]}`);
-    // route files hold only a page's component, and SvelteKit loads the root error page's with every page
-    const own = p => /^\/_app\/immutable\/(?!nodes\/).+\.(js|css)$/.test(p);
-    expect(fetched.filter(p => own(p) && !allowed.has(p))).toEqual([]);
     const before = (await state(page)).rapier.steps;
     await frames(page, 10);
     expect((await state(page)).rapier.steps).toBeGreaterThan(before); // the world steps with the game's fixed steps
@@ -785,28 +766,21 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  // a lab gateway (#2211): Lillebror by the RC stand says the toys are an experiment, the page loads again with the lab on
-  // and the gateway in the address, and once the toys are out its way in runs; the Play tab's Leave puts you back by him
-  test("Lillebror's gateway loads the page again with the RC toys on, opens his screen, starts the car's time trial, and the menu's Leave hands them back", async ({
+  // a gateway (#2211): Lillebror by the RC stand opens his screen; the toys left the lab, so the old ?lab=rc is ignored
+  // and E goes straight in, with no notice and no reload; the Play tab's Leave puts you back by him
+  test("Lillebror's gateway opens his screen, starts the car's time trial, and the menu's Leave hands the RC toys back", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 640, height: 360 }); // checks the prompt, the plate, the menu and the hook
     const errors = watchErrors(page);
-    await page.goto('/play/?at=-27.5,54.7,1.76,0.3'); // in Lillebror's ring behind Torggrillen, in front of him, facing him; no ?dev: gateways are for every player
+    await page.goto('/play/?lab=rc&at=-27.5,54.7,1.76,0.3'); // in Lillebror's ring behind Torggrillen, in front of him, facing him; no ?dev: gateways are for every player
     await pressStart(page);
+    expect((await state(page)).lab).toEqual([]); // the old flag is no experiment now
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
-    await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toysLab");
-    await page.keyboard.press('KeyE');
-    await expect(page.locator('#kmenu')).toContainText('RC toys is an experiment');
-    await expect(page.locator('#kmenu')).toContainText('The page loads again');
-    await page.locator('#kmenu button[data-k="ok"]').click();
-    await page.waitForURL(
-      url => url.searchParams.get('lab') === 'rc' && url.searchParams.get('gateway') === 'rc-stand',
-    );
-    await pressStart(page);
+    await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toys"); // no Lab tag
+    await page.keyboard.press('KeyE'); // the toys' code may still be on its way: the gateway waits for it
     await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
-    expect((await state(page)).rc).not.toBeNull();
-    expect(new URL(page.url()).searchParams.get('gateway')).toBeNull(); // a reload doesn't run it again
+    expect(page.url()).toContain('lab=rc'); // the page stayed: no reload
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
     // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings
     const setup = page.locator('#mode-setup'),

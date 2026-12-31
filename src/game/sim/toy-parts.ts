@@ -1,4 +1,4 @@
-// Toys built from parts (#703, lab rc): each RC toy is a build, a part in each slot, and what it does comes from what
+// Toys built from parts (#703): each RC toy is a build, a part in each slot, and what it does comes from what
 // it is made of. A part carries plain physical numbers (its mass, the drag it adds, its thrust, its wing area), the
 // build adds them up, and the toy's numbers follow from the sums: a motor that pulls harder speeds a toy up sooner, a
 // heavier build stalls sooner, more drag lowers its top speed. The chassis says how the toy moves; a helicopter, a tank
