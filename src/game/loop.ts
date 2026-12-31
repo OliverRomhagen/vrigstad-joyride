@@ -488,6 +488,7 @@ export class GameLoop {
         game.started && !!keys.down,
         game.started ? joy.y : 0,
         pcar ? pcar.v : null,
+        !!pcar?.drift, // a slide past sideways reads as backing up: S still wins there, and ends it
         !!pcar?.T.twoWheel,
       ),
       burning = pedals.burning,

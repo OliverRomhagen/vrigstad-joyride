@@ -798,8 +798,8 @@ describe('pedalOf', () => {
 });
 
 describe('carPedalsOf', () => {
-  const pedals = (up: boolean, down: boolean, speedMs: number | null, twoWheel = false, joyY = 0) => ({
-    ...carPedalsOf({ throttle: 0, burning: false }, up, down, joyY, speedMs, twoWheel),
+  const pedals = (up: boolean, down: boolean, speedMs: number | null, twoWheel = false, joyY = 0, sliding = false) => ({
+    ...carPedalsOf({ throttle: 0, burning: false }, up, down, joyY, speedMs, sliding, twoWheel),
   });
   it('W and S held together slower than ROLLING_MS, either way, are a burnout: W, with Space held (#1182)', () => {
     for (const v of [0, 0.4, -0.4]) expect(pedals(true, true, v)).toEqual({ throttle: 1, burning: true });
@@ -810,6 +810,10 @@ describe('carPedalsOf', () => {
     expect(pedals(true, true, 0.6)).toEqual({ throttle: -1, burning: false });
     expect(pedals(true, true, -ROLLING_MS)).toEqual({ throttle: 0, burning: false });
     expect(pedals(true, true, -0.6)).toEqual({ throttle: 0, burning: false });
+  });
+  it('in a slide S wins whatever way the nose points: one swung past sideways reads as backing up, and W and S end it', () => {
+    for (const v of [-8, -0.2, 0.2, 8])
+      expect(pedals(true, true, v, false, 0, true)).toEqual({ throttle: -1, burning: false });
   });
   it('not on a two-wheeler, whose Space pops a hop, nor on foot, nor with one pedal', () => {
     expect(pedals(true, true, 0, true)).toEqual({ throttle: 0, burning: false });
