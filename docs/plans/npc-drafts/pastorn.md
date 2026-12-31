@@ -35,6 +35,4 @@ Code: `src/game/dialogue/pastorn.ts`, played by `src/game/dialogue/conversation.
 ## Not yet
 
 - His errand itself, the Bible lying lost somewhere to bring back: #4.
-- The player walks through him: none of the cast stands in your way yet.
 - He strolls on a clock of his own, so two players in a room see him in different places.
-- No wiki page yet, so the prompt doesn't offer to show who he is (B).

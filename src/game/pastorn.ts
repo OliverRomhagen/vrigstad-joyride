@@ -14,6 +14,7 @@ import { SpeakerKind } from '#game/sim/speech';
 import { CHURCH, landmarkPoint } from '#world/landmarks';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
+import { NamedCharacter } from './characters';
 import { command, int } from './command-args';
 import type { Commands, Outcome } from './commands';
 import { refuse } from './commands';
@@ -28,7 +29,7 @@ import {
   type TalkStep,
 } from './dialogue/conversation';
 import { PASTORN_TALK } from './dialogue/pastorn';
-import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
+import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction, PromptNoteKind } from './interactions';
 
 /** the menu plate's kind while his answers show (menu.ts) */
 export const TALK_MENU_KIND = 'talk';
@@ -195,7 +196,12 @@ export class Pastorn {
     reaches: true,
     offer: () =>
       this.g.onFoot() && !this.talking && this.distM() < PASTORN_REACH_M
-        ? { label: 'Talk to Pastorn', run: PastornCommand.TALK, distM: this.distM() }
+        ? {
+            label: 'Talk to Pastorn',
+            run: PastornCommand.TALK,
+            distM: this.distM(),
+            notes: [{ kind: PromptNoteKind.WHO, who: NamedCharacter.PASTORN }],
+          }
         : null,
   };
 
