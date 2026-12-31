@@ -205,8 +205,9 @@ export interface OstkakaSpot {
  * houses, checked against data/vrigstad.json. Each is there once a visit: taken, it stays gone until the page loads again.
  */
 export const OSTKAKA_SPOTS: readonly OstkakaSpot[] = [
-  // Torget's one: on Torggrillen's paving, halfway between its two café tables (GRILL_TABLES), 0.7 m clear of each
-  { x: -18.7, z: 44.6, name: 'Torget, between the kiosk’s café tables' },
+  // Torget's one: on Torggrillen's paving between its two café tables (GRILL_TABLES), 0.8 m clear of each, on their
+  // side away from the wall, so it stays 1.4 m off the RC trial's last gate (ring-course.ts) and doesn't read as part of it
+  { x: -18.6, z: 44.1, name: 'Torget, between the kiosk’s café tables' },
   { x: -338, z: 14, name: 'the church hill, by Vrigstad kyrka’s east wall' },
   { x: 147.5, z: -83, name: 'outside Änglastugan kafé, by its wall' }, // off Njudungsvägen's carriageway
   { x: -476, z: -657, name: 'a picnic spot on Slättsjön’s shore, by the caravan site' },
