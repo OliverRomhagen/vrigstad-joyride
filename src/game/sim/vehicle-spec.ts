@@ -2,7 +2,7 @@
 // render/vehicle-registry.ts can override parts of it. Pure data and functions, no three.js.
 import type { Handling } from './handling';
 
-export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'rc';
+export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'jetski' | 'rc';
 
 /** How a vehicle type moves (#2786): on its wheels over the ground, or floating on a lake (sim/water-drive.ts). */
 export const Locomotion = { GROUND: 'ground', WATER: 'water' } as const;
@@ -206,6 +206,43 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       maxPitchRad: 0.12,
       heavePerAcc: 0.006,
       maxHeaveM: 0.1,
+    },
+  },
+  // A stand-up-and-sit jetski for hire at the camping by Slättsjön (#2786): it floats (`locomotion`), and moves by the
+  // water model (sim/water-drive.ts), so `off`, the wheelbase and the drift numbers mean nothing to it. 72 km/h and
+  // 0 to 50 in about 2 s, from systems-designer's sheet. Its height is measured from the waterline, where a car's is from
+  // the ground. Ridden in the open on its saddle, so it has no glass, doors or roof to stand on
+  jetski: {
+    name: 'Vattenskoter',
+    locomotion: Locomotion.WATER,
+    max: 20,
+    acc: 8,
+    off: 1,
+    cols: ['#f2f2f0', '#1a9e9a', '#1d4f9c'], // white, teal and blue, a hire fleet's colours, none near a workshop paint
+    lengthM: 3.1,
+    widthM: 1.2,
+    deckM: 0,
+    roofM: 0,
+    roofRearM: 0,
+    roofFrontM: 0,
+    handling: { wheelbaseM: 1.6, rearAxleM: 0.8, steerResponseS: 0.08, throttleResponseS: 0.15 },
+    suspension: {
+      freqHz: 1.1, // it rides on water: soft, and rocks a little before settling
+      damping: 0.35,
+      rollPerAcc: 0.012,
+      maxRollRad: 0.3,
+      pitchPerAcc: 0.006,
+      maxPitchRad: 0.1,
+      heavePerAcc: 0.006,
+      maxHeaveM: 0.08,
+    },
+    saddle: {
+      hips: { y: 0.95, z: 0.25 }, // on the saddle's top, 0.91 m over the water there
+      leanRad: 0.2,
+      peg: { x: 0.4, y: 0.54, z: 0.15 }, // on the footwells either side of the seat
+      grip: { x: 0.37, y: 1.02, z: -0.47 }, // on the model's grips (tools/vehicles/jetski.py)
+      bars: { y: 0.8, z: -0.62 }, // the foot of its column, where the model's steering node turns
+      eye: { y: 1.6, z: 0.15 },
     },
   },
   // The MCB 1189 veteran cargo moped: two small wheels under a load bed in front, one spoked wheel behind the saddle.

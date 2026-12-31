@@ -50,6 +50,7 @@ export function stepKnockdown(k: Knockdown, p: { x: number; z: number }, dt: num
   p.x += k.slideX * share;
   p.z += k.slideZ * share;
   k.t += dt;
+  if (!isDown(k)) k.t = Infinity; // over: a clock left a hair past the end reads, drawn a moment behind, as still getting up
 }
 
 /**

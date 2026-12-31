@@ -4,7 +4,7 @@ import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, MODES } from '#game/built-in-macros';
 import type { Cat } from '#game/cats';
 import { choice, command } from '#game/command-args';
-import { type Call, Commands, REFUSAL, reloading, splitLines } from '#game/commands';
+import { type Call, Commands, REFUSAL, refuse, reloading, splitLines } from '#game/commands';
 import { makeClock, makePace, registerDayCommands } from '#game/day-cycle';
 import { Drops } from '#game/drops';
 import { registerWalletCommands } from '#game/economy';
@@ -255,6 +255,48 @@ describe('a line that loads the page again', () => {
   });
 });
 
+describe('modes', () => {
+  function modes(enter = 'ok') {
+    const commands = new Commands(),
+      seen: string[] = [];
+    commands.register('car', { help: 'a stand-in', run: () => String(seen.push('car')) });
+    commands.register('enter', { help: 'a stand-in', run: () => (enter === 'ok' ? 'ok' : refuse('no', enter)) });
+    commands.register('time', { help: 'a stand-in', run: () => 'ok' });
+    new Macros(() => memory(), {
+      entering: name => void seen.push('entering ' + name),
+      entered: name => void seen.push('entered ' + name),
+      refused: name => void seen.push('refused ' + name),
+    }).registerCommands(commands);
+    return { commands, seen };
+  }
+
+  it('says a showcase macro is being set up, before its lines, and set up, after them', () => {
+    const { commands, seen } = modes();
+    commands.execute('macro horn');
+    expect(seen).toEqual(['entering horn', 'car', 'entered horn']);
+  });
+
+  it('is not set up when a line is refused, but taken down again, and a macro that is no mode says nothing', () => {
+    const { commands, seen } = modes('No car here.');
+    commands.execute('macro horn');
+    commands.execute('macro noon');
+    expect(seen).toEqual(['entering horn', 'car', 'refused horn']);
+  });
+
+  it('has nothing to take down when its first line is refused', () => {
+    const commands = new Commands(),
+      seen: string[] = [];
+    commands.register('car', { help: 'a stand-in', run: () => refuse('no', 'No car here.') });
+    new Macros(() => memory(), {
+      entering: () => {},
+      entered: () => {},
+      refused: name => void seen.push('refused ' + name),
+    }).registerCommands(commands);
+    commands.execute('macro horn');
+    expect(seen).toEqual([]);
+  });
+});
+
 describe('built-in macros', () => {
   it('have free kebab-case names, lines and one line of help each', () => {
     expect(() => new Macros(() => memory())).not.toThrow();
@@ -282,6 +324,7 @@ describe('built-in macros', () => {
         'tallasen',
         'hopptornet',
         'waypoint',
+        'vattenskoter',
       ]),
     );
   });
@@ -314,6 +357,7 @@ describe('built-in macros', () => {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
         tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
         slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
+        vattenskoter: { x: 0, z: 0, h: 0, name: "the camping's jetski" }, // and the hire jetski's bank, from JETSKI_MOORING
         vaxjovagen: { x: 0, z: 0, h: 0, name: 'Växjövägen, heading out of the village' }, // and the road out, for roadblocks
         verkstan: { x: 0, z: 0, h: 0, name: "Plåt-Pelle's lift" }, // and this one from the yard's workshop
         range: { x: 0, z: 0, h: 0, name: "the shooting range's firing line" }, // and the range, from GALLERY_SPOT

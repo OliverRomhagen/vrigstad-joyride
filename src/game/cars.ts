@@ -3,7 +3,7 @@
 // The Fleet owns the list of cars (#297): main.ts's addCar makes one with newCar, gives it its meshes, then adds it.
 import { clampInside, insideBounds } from '#world/bounds';
 import type { BuildingIndex } from '#world/buildings';
-import { OneWay, ROAD_WIDTH_M as ROAD_W, type WorldBounds } from '#world/data';
+import { OneWay, ROAD_WIDTH_M as ROAD_W, RoadClass, type WorldBounds } from '#world/data';
 import { clamp, wrap } from '#world/math';
 import { BoundaryKind } from '#world/plot-boundaries';
 import { segmentDistance } from '#world/polygon';
@@ -19,6 +19,7 @@ import {
   bodyReach,
   type CarBody,
   nearestBetweenSpines,
+  PERSON_RADIUS_M,
   pushBodyOut,
   spineAhead,
   spineHalf,
@@ -40,7 +41,7 @@ import {
   topSpeedOf,
 } from './sim/upgrades';
 import { type CarType, Locomotion, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
-import { SHORE_BUMP_MS, type ShoreDistance, stepOnWater } from './sim/water-drive';
+import { isAground, type ShoreDistance, stepOnWater } from './sim/water-drive';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
@@ -155,7 +156,8 @@ const BRAKE_LIGHT_DECEL_MS2 = 2.5;
 const LOOK_CAR_M = 11,
   LOOK_CAR_SIDE_M = 1.7; // a car this far ahead, and this close to the line ahead, stops traffic
 const LOOK_PLAYER_M = 9,
-  LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot
+  LOOK_PLAYER_SIDE_M = 1.8; // the same for you on foot, and for anyone else walking: a pedestrian at a crossing or back from a fall
+const WALKER_GAP_M = 3; // a fast traffic car's reach past its stopping distance: its position trails its speed by up to 2 m, so it stops about 1 m short
 // you on foot this close (m) to a traffic car's driver's door stop it too, when it is slower than DOOR_STOP_MS (m/s), so
 // you can take it (#1763); faster, it drives past
 const DOOR_PLAYER_M = 2.5,
@@ -316,6 +318,16 @@ export function newCar(
     engineOff: false,
   };
 }
+/** Whether someone on foot (dx, dz) from a traffic car facing (fx, fz) stands in its path, close enough that it stops. */
+const walkerAhead = (dx: number, dz: number, fx: number, fz: number, c: Car) => {
+  const fw = dx * fx + dz * fz,
+    // at speed, as far as it needs to stop short of them
+    reach = Math.max(
+      LOOK_PLAYER_M,
+      c.T.lengthM / 2 + PERSON_RADIUS_M + WALKER_GAP_M + (c.v * c.v) / (2 * TRAFFIC_BRAKE_MS2),
+    );
+  return fw > 0 && fw < reach && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M;
+};
 /** Where a car or a walker is on the street network: road ri, from vertex a towards a + dir. */
 export interface OnRoad {
   ri: number;
@@ -336,7 +348,7 @@ export interface TrafficCar extends Car, OnRoad {
  * The callbacks are function properties, not methods: the Fleet calls them detached, without `this`.
  */
 export interface FleetDeps {
-  roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear'>;
+  roads: Pick<RoadNetwork, 'lines' | 'junctions' | 'driveable' | 'nearestRoad' | 'forEachSegmentNear' | 'segmentsAt'>;
   onTrack?: (x: number, z: number) => boolean; // on the raceway's dirt (src/world/race-track.ts); absent in tests
   groundAt?: (x: number, z: number) => number; // the ground a car stands on, for airtime; absent in tests, where cars never leave it
   canLaunch?: (x: number, z: number) => boolean; // a take-off lip (src/world/race-track.ts launchAt)
@@ -365,6 +377,8 @@ export interface FleetDeps {
   boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots and along the fields a circle there touches, as bits: 1 << BoundaryKind
   readonly player: Point;
   readonly inCar: boolean;
+  /** the pedestrians, whom traffic stops for as it does for you on foot; one knocked over (down) lies in the ragdolls' hands. Absent, traffic stops for nobody else */
+  readonly walkers?: readonly (Point & { down?: boolean })[];
 }
 
 /** A car on Skroten's lot: where it stands, nose towards h, its model and paint, and its price (kr). */
@@ -664,6 +678,23 @@ export class Fleet {
     // its left: (-cos h, -sin h)
     return { x: best.x - Math.cos(best.h) * DOOR_STAND_M, z: best.z - Math.sin(best.h) * DOOR_STAND_M };
   }
+
+  /** Whether (x, z) is on a road traffic drives, within half its width of its centre line. */
+  private onCarriageway(x: number, z: number) {
+    const { roads } = this.g;
+    const list = roads.segmentsAt(x, z); // a plain loop: a visitor would be a new closure every frame
+    if (list)
+      for (let i = 0; i < list.length; i += 5) {
+        const r = roads.lines[list[i + 4]!]!;
+        if (
+          r.c <= RoadClass.STREET &&
+          segmentDistance(x, z, list[i]!, list[i + 1]!, list[i + 2]!, list[i + 3]!) < ROAD_W[r.c] / 2
+        )
+          return true;
+      }
+    return false;
+  }
+
   updateTraffic(c: TrafficCar, dt: number) {
     const {
         roads: { lines: R },
@@ -699,13 +730,19 @@ export class Fleet {
       if (!blocked && !this.g.inCar) {
         const { player } = this.g, // getters: read only when this car can see the player
           dx = player.x - c.x,
-          dz = player.z - c.z,
-          fw = dx * fx + dz * fz;
-        if (fw > 0 && fw < LOOK_PLAYER_M && Math.abs(-dx * fz + dz * fx) < LOOK_PLAYER_SIDE_M) blocked = true;
+          dz = player.z - c.z;
+        if (walkerAhead(dx, dz, fx, fz, c) && this.onCarriageway(player.x, player.z)) blocked = true;
         // at its driver's door, on its left: (fz, -fx)
         else if (c.v < DOOR_STOP_MS && Math.hypot(dx - fz * DOOR_SIDE_M, dz + fx * DOOR_SIDE_M) < DOOR_PLAYER_M)
           blocked = true;
       }
+      // anyone walking in its lane (on the carriageway: at a bend the far pavement is straight ahead too): it waits for them rather than push them along in front of it
+      if (!blocked && this.g.walkers)
+        for (const n of this.g.walkers)
+          if (!n.down && walkerAhead(n.x - c.x, n.z - c.z, fx, fz, c) && this.onCarriageway(n.x, n.z)) {
+            blocked = true;
+            break;
+          }
     }
     c.blocked = blocked ? c.blocked + dt : 0;
     if (c.blocked > STUCK_S) {
@@ -805,11 +842,14 @@ export class Fleet {
 
   /**
    * Moves a vehicle that floats (sim/water-drive.ts): it answers the controls as late as a car does, keeps to the lake,
-   * and is never wet the way a car in the lake is, wading on the bed. A hard hit on the shore is a crash, as a wall is.
+   * and is never wet the way a car in the lake is, wading on the bed. Run up onto the bank, it is stranded there: its jet
+   * neither pushes nor steers, and only handing it back at its gateway floats it again.
    */
   private moveOnWater(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
-    const { shoreDistance } = this.g;
-    if (wrecked(c)) thr = c.thr = 0; // the engine is dead: it only glides to a stop
+    const shore = this.g.shoreDistance ?? noShore;
+    // the engine is dead, at once, or its jet sucks air: it only glides to a stop
+    if (wrecked(c)) thr = c.thr = 0;
+    else if (isAground(c, shore)) thr = 0;
     c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     c.st = approach(c.st, clamp(steer, -1, 1), steerResponseOf(c), dt);
     c.wet = false;
@@ -819,11 +859,10 @@ export class Fleet {
       lz = c.z,
       h0 = c.h,
       // damage takes top speed off, as for a car; a wreck's share is 0, which the drag divides by, and it has no thrust
-      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1),
-      into = stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shoreDistance ?? noShore);
+      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1);
+    stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shore);
     clampInside(this.g.bounds, c, 4);
     if (this.keptOffDeck(c, lx, lz, h0, this.g.groundAt?.(lx, lz) ?? 0)) c.v *= 0.02 ** dt; // a jetty's side is a wall to a hull too
-    if (into > SHORE_BUMP_MS) this.g.crash(c, null, into, c);
   }
 
   /** Moves a car on wheels: the throttle and brake, the road's and the surface's limits, hills, drifts, airtime and the jetties' sides. */
