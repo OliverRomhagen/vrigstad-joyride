@@ -657,6 +657,7 @@ export class RcLab {
   /** The toys given back to Lillebror: the remote put down, each toy home, and his car out on its laps again. */
   giveBack() {
     if (this.now) this.putDown();
+    this.workshopBack = null; // the toys are his again: Lillebror's screen isn't opened again on them
     this.workshop.close();
     this.isLent = false;
     this.stand = 0; // in a room, back to the first stand, the one he laps from (a room seats only lent toys)

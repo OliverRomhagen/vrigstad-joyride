@@ -22,10 +22,12 @@ const _from: RoutePoint = [0, 0]; // scratch: where the player is, for the route
 const _wpOffset = { dx: 0, dz: 0, onRim: false }; // scratch: where the waypoint sits on the minimap
 const MINI_R = 210; // the minimap shows this far around the player (m)
 const REACH_VIEW_K = 1.12; // steering a toy, it shows at least this much more than the remote's range, so its edge is in view
-const REACH_FOG = 'rgba(12, 16, 14, 0.62)'; // past the remote's range: the ground dimmed, the marks over it still read
+const REACH_FOG = 'rgba(12, 16, 14, 0.48)'; // past the remote's range: the ground dimmed, the marks' dark edges still read over it
 const REACH_CLEAR = 'rgba(12, 16, 14, 0)';
-const TOY_MARK_R = 5; // the toy you steer, a dot on the minimap (px)
-const TOY_MARK = '#f2c230'; // as your own arrow: it is yours
+const TOY_MARK_R = 5; // the toy you steer, a ring on the minimap (px): hollow, so it isn't the kiosk's filled circle
+const YOU_COLOUR = '#f2c230'; // your arrow, and the ring of the toy you steer: both are yours
+const REACH_ZOOM_S = 0.12; // s the view takes to settle on a new radius as you take or put down a remote (about 0.3 s to the eye)
+const SNAP_M = 0.5; // m from its target the view radius just takes it
 const TOAST_FADE_S = 0.3; // a toast fades out over its last this many seconds
 const BAD_DAMAGE = 50; // the damage bar turns red from this much car damage (0–100)
 const MARK_EDGE = '#1a1a14'; // the dark edge round every mark, so it reads over the painted ground
@@ -86,6 +88,9 @@ export class Hud {
   private readonly mctx: CanvasRenderingContext2D;
   private readonly MW: number; // minimap side (px)
   private toastT = 0; // s until the toast hides
+  private viewR = MINI_R; // m the minimap shows round you now, easing to what a remote's range needs
+  private viewAt = 0; // ms of the last minimap drawn, for the easing
+  private calmMotion: MediaQueryList | null = null; // prefers-reduced-motion: the view takes a new radius at once
   private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
   private shownMsg: string | null = null; // the timed toast on screen, kept again if one raised while paused covers it
   private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
@@ -331,7 +336,7 @@ export class Hud {
     const { mctx, MW } = this,
       { ground, Px, Pz, K, cars, pcar, blink, places, layers } = this.g,
       reach = this.g.toyReach,
-      MR = reach ? Math.max(MINI_R, reach.rangeM * REACH_VIEW_K) : MINI_R; // how far it shows round you now (m)
+      MR = this.easeView(reach ? Math.max(MINI_R, reach.rangeM * REACH_VIEW_K) : MINI_R); // how far it shows now (m)
     mctx.fillStyle = '#6f9a5e';
     mctx.fillRect(0, 0, MW, MW);
     mctx.drawImage(ground, Px(T.x - MR), Pz(T.z - MR), MR * 2 * K, MR * 2 * K, 0, 0, MW, MW);
@@ -428,10 +433,11 @@ export class Hud {
       mctx.stroke();
       mctx.fill();
     }
+    if (reach) this.drawToyMark(reach.toyX - T.x, reach.toyZ - T.z, q, MR); // under your arrow, which it sits on at first
     mctx.save();
     mctx.translate(MW / 2, MW / 2);
     mctx.rotate(T.h);
-    mctx.fillStyle = '#f2c230';
+    mctx.fillStyle = YOU_COLOUR;
     mctx.strokeStyle = MARK_EDGE;
     mctx.lineWidth = 3;
     mctx.beginPath();
@@ -443,7 +449,18 @@ export class Hud {
     mctx.stroke();
     mctx.fill();
     mctx.restore();
-    if (reach) this.drawToyMark(reach.toyX - T.x, reach.toyZ - T.z, q, MR);
+  }
+
+  // the minimap's radius eased toward `target` (m), so taking a remote zooms out rather than jumping; at once for
+  // someone who asked for less motion
+  private easeView(target: number): number {
+    const now = performance.now(),
+      dt = Math.min(0.1, (now - this.viewAt) / 1000);
+    this.viewAt = now;
+    this.calmMotion ??= matchMedia('(prefers-reduced-motion: reduce)');
+    const r = this.viewR + (target - this.viewR) * (1 - Math.exp(-dt / REACH_ZOOM_S));
+    this.viewR = this.calmMotion.matches || Math.abs(target - r) < SNAP_M ? target : r;
+    return this.viewR;
   }
 
   // past the remote's range, dimmed as fog: clear within where the signal is sure, thickening as it breaks up, and as
@@ -459,19 +476,23 @@ export class Hud {
     mctx.fillRect(0, 0, MW, MW);
   }
 
-  // the toy you steer: a dot in your arrow's colour, pinned to the rim when it is out of the minimap's square
+  // the toy you steer: a ring in your arrow's colour, pinned just inside the round minimap's rim when it is past it, in
+  // the fog round the range's edge
   private drawToyMark(dx: number, dz: number, q: (v: number) => number, R: number) {
     const { mctx } = this,
       L = Math.hypot(dx, dz),
-      edge = R * 0.88,
-      k = L > edge ? edge / L : 1;
+      edge = R * (1 - (TOY_MARK_R + 3) / (this.MW / 2)), // its ring whole inside the round rim
+      k = L > edge ? edge / L : 1,
+      x = q(dx * k),
+      y = q(dz * k);
     mctx.beginPath();
-    mctx.arc(q(dx * k), q(dz * k), TOY_MARK_R, 0, Math.PI * 2);
-    mctx.fillStyle = TOY_MARK;
+    mctx.arc(x, y, TOY_MARK_R, 0, Math.PI * 2);
     mctx.strokeStyle = MARK_EDGE;
-    mctx.lineWidth = 3;
+    mctx.lineWidth = 5;
     mctx.stroke();
-    mctx.fill();
+    mctx.strokeStyle = YOU_COLOUR;
+    mctx.lineWidth = 2.5;
+    mctx.stroke();
   }
 
   /** The ostkaka within the minimap's square, while their layer is on: a cream slice of cake, tip down, heal green along its top, in a dark edge. */
