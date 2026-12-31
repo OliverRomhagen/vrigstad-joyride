@@ -109,6 +109,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on the MCB 1189 cargo moped at Torget, with a cat of your own for its load bed',
     showcase: true,
   },
+  // the camping's hire jetski on Slättsjön (#2786): go brings it back to its mooring and stands you on the bank by it
+  {
+    name: 'vattenskoter',
+    lines: 'go vattenskoter; enter',
+    help: 'on the hire jetski at its mooring on Slättsjön',
+    showcase: true,
+  },
   // noon from a link only, which isn't saved (TALLASEN_LINES)
   {
     name: 'tallasen',

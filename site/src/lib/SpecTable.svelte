@@ -1,7 +1,7 @@
 <!-- Every type of car the game has, with the numbers it drives by (src/game/sim/vehicle-spec.ts) and the paints it comes in. -->
 <script lang="ts">
 import { VEHICLES } from '#game/render/vehicle-registry';
-import { NON_TOY_TYPES, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { Locomotion, NON_TOY_TYPES, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { colourName } from './colour-name';
 import { kmh } from './units';
 
@@ -31,7 +31,7 @@ const rows = NON_TOY_TYPES.map(type => ({
           <td class="models">{r.models.join(', ') || '–'}</td>
           <td class="num">{kmh(r.max)} km/h</td>
           <td class="num">{r.acc} m/s²</td>
-          <td class="num">{Math.round(r.off * 100)} %</td>
+          <td class="num">{r.locomotion === Locomotion.WATER ? 'on water' : `${Math.round(r.off * 100)} %`}</td>
           <td>
             <ul class="swatches" aria-label="Paints">
               {#each r.cols as c (c)}

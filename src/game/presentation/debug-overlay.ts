@@ -96,6 +96,7 @@ function describe(r: unknown): string {
 export class DebugOverlay {
   private readonly stats = new FrameStats();
   private readonly recording = new FrameRecording();
+  private readonly recordedRatios = { low: Number.POSITIVE_INFINITY, high: 0 }; // the pixel ratios the recording's frames were drawn at, which can change while it runs
   private readonly view: OverlayView;
   private readonly recordBtn: HTMLButtonElement;
   private readonly copyBtn: HTMLButtonElement;
@@ -184,6 +185,9 @@ export class DebugOverlay {
     if (!this.shown) this.last = -1; // the time it was hidden isn't a frame
     this.statsEl.hidden = false;
     this.recording.start();
+    // from the first recorded frame: a step just before the click is drawn only after it
+    this.recordedRatios.low = Number.POSITIVE_INFINITY;
+    this.recordedRatios.high = 0;
     this.recordBtn.disabled = true;
     this.copyBtn.hidden = true;
     this.resultEl.textContent = '';
@@ -204,7 +208,13 @@ export class DebugOverlay {
   private finishRecording(): void {
     const { renderer, canvas } = this.view;
     this.resultEl.textContent = summaryLine(
-      { renderer, pixelRatio: this.view.pixelRatio(), width: canvas.width, height: canvas.height },
+      {
+        renderer,
+        pixelRatio: this.recordedRatios.high,
+        lowestPixelRatio: this.recordedRatios.low,
+        width: canvas.width,
+        height: canvas.height,
+      },
       this.recording.summary(),
     );
     this.recordBtn.disabled = false;
@@ -292,6 +302,11 @@ export class DebugOverlay {
     if (!this.shown) return;
     if (this.last >= 0) {
       this.stats.push(now, now - this.last, workMs);
+      if (this.recording.running) {
+        const r = this.view.pixelRatio();
+        this.recordedRatios.low = Math.min(this.recordedRatios.low, r);
+        this.recordedRatios.high = Math.max(this.recordedRatios.high, r);
+      }
       if (this.recording.push(now - this.last, workMs, info.render.calls)) this.finishRecording();
     }
     this.last = now;
@@ -329,7 +344,7 @@ export class DebugOverlay {
   private drawnLines({ render: r, memory: m }: RenderInfo): string {
     return (
       `${r.calls} calls · ${(r.triangles / 1000).toFixed(0)}k tris · ${m.geometries} geo · ${m.textures} tex\n` +
-      `build ${this.build}`
+      `dpr ${+this.view.pixelRatio().toFixed(2)} · build ${this.build}`
     );
   }
 
