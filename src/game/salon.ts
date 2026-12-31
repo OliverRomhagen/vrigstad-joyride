@@ -3,12 +3,13 @@
 // style costs HAIRCUT_KR. Where the salon is and what stands in it is world/salon.ts's, its look render/salon.ts's.
 // No DOM here: the builder and the camera come in as callbacks.
 import type { Room } from '#world/rooms';
-import { BARBER_CHAIR, CHAIR_SIDE, SALON_FACING_BACK, salonPoint, seatFloorAt } from '#world/salon';
+import { BARBER_CHAIR, CHAIR_BEHIND, CHAIR_SIDE, SALON_FACING_BACK, salonPoint, seatFloorAt } from '#world/salon';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { fmtKr, HAIRCUT_KR, pay, type Wallet } from './economy';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
 import type { LookSession } from './look-builder';
+import { GO_REFUSAL, type GoTarget } from './places';
 import { type Appearance, AppearancePart } from './sim/appearance';
 
 /** What keeping a new look in the barber chair comes to. */
@@ -37,6 +38,19 @@ export function payForHaircut(wallet: Wallet, from: Pick<Appearance, 'hair'>, to
   if (bill === HaircutBill.CANT_AFFORD) return HAIRCUT_REFUSAL;
   if (bill === HaircutBill.PAID) pay(wallet, HAIRCUT_KR);
   return null;
+}
+
+/** Where `go frisor` (and the `frisor` mode) takes you: inside, behind the barber chair, facing it and the mirror. Only on
+ * foot: `go` takes the car you drive with you, and one put in the room couldn't get out through its door. */
+export function salonGoTarget(game: { readonly inCar: boolean }): GoTarget {
+  return () =>
+    game.inCar
+      ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.')
+      : {
+          ...salonPoint(CHAIR_BEHIND.u, CHAIR_BEHIND.v),
+          h: SALON_FACING_BACK,
+          name: 'the barber chair in the salon on Torget',
+        };
 }
 
 /** The parts the barber chair changes. */
