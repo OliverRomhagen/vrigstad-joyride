@@ -6,7 +6,7 @@ import { type Car, WET_SINK_M } from '#game/cars';
 import type { CarParts } from '#game/sim/car-part-types';
 import { DECALS, type Decal } from '#game/sim/paint-jobs';
 import { rideOffsetM } from '#game/sim/parts/suspension';
-import type { CarType } from '#game/sim/vehicle-spec';
+import { type CarType, Locomotion } from '#game/sim/vehicle-spec';
 import { makeRnd } from '#world/random';
 import { col } from '#world/three-legacy';
 import type { BodyMotion } from './body-motion';
@@ -46,6 +46,8 @@ const _f = new THREE.Vector3(),
   _shift = new THREE.Vector3();
 const BIKE_BLOB_W_M = 1.2, // a two-wheeler's blob shadow: about its own width and length, not a car's (#299)
   BIKE_BLOB_L_M = 2.5;
+const HULL_SPAN_M = 1.4; // half a jetski's length (m): how far apart its tilt samples the waves
+const _wn = new THREE.Vector3(); // waterNormal writes here
 const SADDLE_BLOB_W_M = 1.3, // the cargo moped's, for its load bed and its length
   SADDLE_BLOB_L_M = 2.4;
 const RC_BLOB_W_M = 0.4, // a radio-controlled toy's: a little over its 0.3 × 0.46 m
@@ -77,6 +79,8 @@ export interface CarMeshesDeps {
   vehicleVisuals: VehicleVisuals;
   bodyMotion: BodyMotion;
   repainted(c: RenderedCar): void; // after a respray or a decal: the driver's view clips the new paint and decal (Cockpit.reclip)
+  /** The lakes' surface where it stands, with its waves (m): what a vehicle that floats rides on (#2786); absent where none does. */
+  waterSurfaceAt?: (x: number, z: number) => number;
   /** The motocross bike's flight and lean (render/bike-rider.ts): how high off the ground to draw a car (m), and how to turn it in its frame. */
   bike?: { lift(c: Car): number; tilt(c: Car): THREE.Quaternion | null; shift(c: Car): THREE.Vector3 | null };
 }
@@ -105,8 +109,8 @@ export class CarMeshes {
    * the last time, and a step's pose, a shove or a teleport between two drawn poses would make that move look like a reverse.
    */
   placeCar(c: RenderedCar, turn = 0, at: Readonly<Pose> = c, wheels = false) {
-    const { normalAt, vehicleVisuals } = this.g;
-    const n = normalAt(at.x, at.z);
+    const { vehicleVisuals } = this.g;
+    const n = this.floats(c) ? this.waterNormal(at) : this.g.normalAt(at.x, at.z);
     _f.set(Math.sin(at.h + turn), 0, -Math.cos(at.h + turn));
     _f.addScaledVector(n, -_f.dot(n)).normalize();
     _r.crossVectors(_f, n);
@@ -144,7 +148,26 @@ export class CarMeshes {
   }
   /** Where the car's wheels touch at `at` (m): the ground, or under the water's surface. */
   groundY(c: RenderedCar, at: Readonly<Pose> = c) {
+    if (this.floats(c)) return this.hullY(at.x, at.z); // its waterline on the waves, or the bank it ran up onto
     return this.g.groundAt(at.x, at.z) - (c.wet ? WET_SINK_M : 0);
+  }
+  private hullY(x: number, z: number) {
+    return Math.max(this.g.waterSurfaceAt!(x, z), this.g.groundAt(x, z));
+  }
+  private floats(c: Car) {
+    return c.T.locomotion === Locomotion.WATER && !!this.g.waterSurfaceAt;
+  }
+  // the waves' tilt under a hull: the surface sampled a hull's half-length either way, so it rides the long waves and
+  // shrugs off the short ones a point's slope would rock it on; beached, it lies along the bank
+  private waterNormal(at: Readonly<Pose>) {
+    const d = HULL_SPAN_M;
+    return _wn
+      .set(
+        (this.hullY(at.x - d, at.z) - this.hullY(at.x + d, at.z)) / (2 * d),
+        1,
+        (this.hullY(at.x, at.z - d) - this.hullY(at.x, at.z + d)) / (2 * d),
+      )
+      .normalize();
   }
   // a respray: the procedural body's geometry carries its paint, the model its materials. A stock or workshop paint's body is
   // shared by every car in it and kept; a colour mixed to order gets a body of its own, disposed when it is painted over

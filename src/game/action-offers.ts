@@ -112,6 +112,8 @@ export interface ActionOffersOwn {
   /** why a command can't run now, as `enter` says it (before Start, knocked flat, on a roof, a menu open), else undefined */
   refusal(where: ActReach): Outcome | undefined;
   nearestCar(): Car | null;
+  /** false on a vehicle that floats with no dry ground in a stride, where `exit` refuses */
+  canStepOff(c: Car): boolean;
 }
 
 const SKROTEN_MARK = placeMark({ name: 'Skroten' });
@@ -301,9 +303,9 @@ export function actionOffers(
       offer: () => {
         const c = game.inCar ? game.pcar : null;
         if (!c) return null;
-        // too fast to get out, only the bass box's keys stay: you play it while you drive
+        // too fast to get out, or out on the lake, only the bass box's keys stay: you play it while you drive
         const music = bassBoxNotes(c);
-        if (tooFastToGetOut(c))
+        if (tooFastToGetOut(c) || !own.canStepOff(c))
           return { label: '', noKey: true, quiet: g.coarse || !music.length, run: 'exit', notes: music };
         const view = g.hasDriverSeat
           ? [keys(g.inDriverSeat ? 'Behind the car' : 'Driver’s seat', GAME_KEY.VIEW.LABEL)]

@@ -695,12 +695,13 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored', async ({
+  test('the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, its old lab flag is ignored, and ?dpr= holds the pixel ratio', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 });
-    await page.goto('/play/?lab=webgpu');
+    // ?dpr= (dev mode) holds the ratio the rule in sim/pixel-ratio.ts would otherwise change
+    await page.goto('/play/?lab=webgpu&dev&dpr=1.5');
     // Software WebGL in CI has no WebGPU, so this is the fallback there. A tap on Start before the renderer is ready
     // is kept and starts the game later (#870); this waits for the hook, which comes after Start's handler
     await expect
@@ -710,6 +711,8 @@ test.describe('game (index.html)', () => {
     await pressStart(page);
     await expect.poll(async () => (await state(page)).started).toBe(true);
     await frames(page, 10);
+    expect((await state(page)).pixelRatio).toBe(1.5);
+    expect(await page.evaluate(() => document.getElementById('gl').width)).toBe(960); // 640 CSS px at 1.5
     expect(errors).toEqual([]);
   });
 
@@ -1895,6 +1898,21 @@ test.describe('game (index.html)', () => {
     await page.keyboard.down('KeyW');
     await expect.poll(async () => (await state(page)).speed, { timeout: 60000 }).toBeGreaterThan(2);
     await page.keyboard.up('KeyW');
+  });
+
+  test('?mode=vattenskoter puts you on the hire jetski on Slättsjön, and it rides off over the lake (#2786)', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 360 });
+    const errors = watchErrors(page);
+    await page.goto('/play/?mode=vattenskoter&clouds=off&sunrays=off&veg=low'); // no ?dev: a mode is for every player
+    await expectWebGL(page);
+    await pressStart(page);
+    await expect.poll(async () => (await state(page)).car, { timeout: 60000 }).toBe('jetski');
+    await page.keyboard.down('KeyW');
+    await expect.poll(async () => (await state(page)).speed, { timeout: 60000 }).toBeGreaterThan(4); // past a car's 2.5 m/s wading cap
+    await page.keyboard.up('KeyW');
+    expect(errors).toEqual([]);
   });
 
   test('?mode=roadblock: at three stars on Växjövägen, the police block the road ahead (#2764)', async ({ page }) => {
