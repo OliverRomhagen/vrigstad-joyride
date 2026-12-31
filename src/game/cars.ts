@@ -41,7 +41,7 @@ import {
   topSpeedOf,
 } from './sim/upgrades';
 import { type CarType, Locomotion, newCarPaints, specFor, type VehicleSpec } from './sim/vehicle-spec';
-import { SHORE_BUMP_MS, type ShoreDistance, stepOnWater } from './sim/water-drive';
+import { isAground, type ShoreDistance, stepOnWater } from './sim/water-drive';
 
 const WIDEST_ROAD_M = Math.max(...Object.values(ROAD_W)); // the widest road's width (m)
 
@@ -842,11 +842,14 @@ export class Fleet {
 
   /**
    * Moves a vehicle that floats (sim/water-drive.ts): it answers the controls as late as a car does, keeps to the lake,
-   * and is never wet the way a car in the lake is, wading on the bed. A hard hit on the shore is a crash, as a wall is.
+   * and is never wet the way a car in the lake is, wading on the bed. Run up onto the bank, it is stranded there: its jet
+   * neither pushes nor steers, and only handing it back at its gateway floats it again.
    */
   private moveOnWater(c: Car, thr: number, steer: number, brake: boolean, dt: number) {
-    const { shoreDistance } = this.g;
-    if (wrecked(c)) thr = c.thr = 0; // the engine is dead: it only glides to a stop
+    const shore = this.g.shoreDistance ?? noShore;
+    // the engine is dead, at once, or its jet sucks air: it only glides to a stop
+    if (wrecked(c)) thr = c.thr = 0;
+    else if (isAground(c, shore)) thr = 0;
     c.thr = Math.abs(thr - c.thr) < 0.02 ? thr : approach(c.thr, thr, c.T.handling.throttleResponseS, dt);
     c.st = approach(c.st, clamp(steer, -1, 1), steerResponseOf(c), dt);
     c.wet = false;
@@ -856,11 +859,10 @@ export class Fleet {
       lz = c.z,
       h0 = c.h,
       // damage takes top speed off, as for a car; a wreck's share is 0, which the drag divides by, and it has no thrust
-      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1),
-      into = stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shoreDistance ?? noShore);
+      top = topSpeedOf(c) * (topSpeedShare(c.dmg) || 1);
+    stepOnWater(c, c.thr, c.st, brake, dt, top, accelOf(c), shore);
     clampInside(this.g.bounds, c, 4);
     if (this.keptOffDeck(c, lx, lz, h0, this.g.groundAt?.(lx, lz) ?? 0)) c.v *= 0.02 ** dt; // a jetty's side is a wall to a hull too
-    if (into > SHORE_BUMP_MS) this.g.crash(c, null, into, c);
   }
 
   /** Moves a car on wheels: the throttle and brake, the road's and the surface's limits, hills, drifts, airtime and the jetties' sides. */
