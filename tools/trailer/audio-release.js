@@ -56,10 +56,11 @@ const tDrowned = ev('v05_drown', 'drowned', 79);
 pad(at.v05_drown, tDrowned - at.v05_drown, [55, 82.41], 0.8, 0.5, 1.4);
 impact(tDrowned, 0.45);
 
-// out of it, the jetski on the bar: a hit and the full groove, on through the horses
+// out of it, the jetski on the bar: a hit and the full groove, and the brass on its last bar
 impact(at.v06_jetski, 1.2); sweep(at.v06_jetski, 0.5, 200, 1200, 0.45);
-full(at.v06_jetski, end.v07_horses);
-brass(at.v07_horses, BEAT * 0.9, 110, 0.8); brass(at.v07_horses + BEAT, BEAT * 0.9, 164.81, 0.8);
+full(at.v06_jetski, end.v06_jetski);
+const tBrass = end.v06_jetski - BAR;
+brass(tBrass, BEAT * 0.9, 110, 0.8); brass(tBrass + BEAT, BEAT * 0.9, 164.81, 0.8);
 
 // --- act two, the afternoon in the village: the light layer under the melee, a hit on the kick and a ding as the notes fall;
 // the full groove back for the small things, a soft hit and a stab on each cut
@@ -67,7 +68,7 @@ light(at.v10_melee, end.v10_melee);
 chordPad(at.v10_melee, end.v10_melee, 0.45);
 impact(ev('v10_melee', 'down', 21), 0.9);
 ding(ev('v10_melee', 'drop', 70) + 0.05, 0.9);
-const montage = ['m2_catbed', 'm3_hug', 'm4_rc', 'm7_weapons'].filter(has);
+const montage = ['m2_catbed', 'm3_hug', 'm4_rc', 'm8_plane', 'm7_weapons'].filter(has);
 full(at[montage[0]], end[montage[montage.length - 1]], 0.9);
 for (const [j, name] of montage.entries()) { impact(at[name], 0.4); stab(at[name], j % 2 ? [220, 277.18, 329.63] : [196, 246.94, 293.66], 1); }
 

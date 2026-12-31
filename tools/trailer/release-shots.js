@@ -121,9 +121,9 @@ const NEW = [
       const dark = gone < 0 ? 0 : Math.min(1, (i - gone + 1) / 3); X.fade(dark);
       X.tag('New', 'Swim, while your strength lasts', X.io(i, 6, n - 2, 5) * (1 - dark)); };   // up until the picture goes to black for the card`) },
 
-  // out of that silence, the jetski (PR 2801) bursts past at water level, the groove back with it: a lap of Slättsjön, the hire
+  // out of that silence, the jetski (#2801) bursts past at water level, the groove back with it: a lap of Slättsjön, the hire
   // from the camping. Filmed alongside, low
-  { name: 'v06_jetski', pr: 2801, n: 180, query: '&wind=250,6', ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+  { name: 'v06_jetski', n: 180, query: '&wind=250,6', ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
     for (const line of ['time noon', 'time hold', 'macro vattenskoter']) G.commands.run(line, 'script');
     const ski = G.game.pcar; if (!ski || ski.type !== 'jetski') throw new Error('v06_jetski: not on the jetski');
     const pts = [[-469, -675], [-469, -720], [-465, -800], [-430, -870], [-390, -920], [-420, -970], [-475, -960], [-490, -870], [-480, -760]];
@@ -211,9 +211,9 @@ const NEW = [
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('glow', i);
       ${tag('New', 'Money in real Swedish notes', 4, 56)} };`) },
 
-  // ---------- act three, the drive: on Tallåsen's pitch at dusk, the Volvo slides a circle, its sparks going white, blue, orange,
-  // and lets go into its boost fire (PR 2792)
-  { name: 'v12_drift', pr: 2792, n: 180, query: '&clouds=clear&lights=on', startMs: DEC_DUSK, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
+  // ---------- act three, the drive: on Tallåsen's pitch at dusk, the Volvo slides a circle on the player's car's new physics,
+  // Rapier for everyone (#2551), and lets go. Once the drift's sparks and boost fire (PR 2792) merge, render it again and tag those
+  { name: 'v12_drift', n: 180, query: '&clouds=clear&lights=on', startMs: DEC_DUSK, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
     for (const line of ['time hold', 'go tallasen', 'car volvo240', 'enter', 'go tallasen']) G.commands.run(line, 'script');
     const car = G.game.pcar; if (!car) throw new Error('v12_drift: no car on the pitch');
     X.keepClear(car, 90); __step(10); X.hideToast();
@@ -225,7 +225,7 @@ const NEW = [
       if (i === 34) { G.keys.brake = true; X.mark('slide', i); }
       if (i >= 34 && i < 114) G.joy.x = -0.85;
       if (i === 114) { G.keys.brake = false; G.joy.x = 0; X.mark('boost', i); }
-      ${tag('New', 'Sparks, then boost fire', 10, 'n - 2')} };`) },
+      ${tag('New', 'A car that drives on real physics', 10, 'n - 2')} };`) },
 
   // three stars, and the police block the road ahead (#2814): the camera waits behind the roadblock, the Volvo comes at it
   { name: 'v13_roadblock', n: 180, ...src(`const G = __G, X = __X; X.start(); X.mode('cine');
@@ -314,6 +314,42 @@ const NEW = [
       cam.position.set(x, y + 0.3, z); cam.lookAt(rc.x, y + 0.1, rc.z); });
     window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); X.tag('New', 'Lillebror laps Torget', X.io(i, 4, n - 2, 5)); }; } },
 
+  // Lillebror's RC plane, lent to everyone now (#2854): off the stand and up over Torget, on the toy's own chase camera,
+  // banking round the square
+  { name: 'm8_plane', n: 120, setup: async () => { const G = __G, X = __X; X.start(); X.mode('cine');
+    for (const line of ['time 15', 'time hold', 'go rc']) G.commands.run(line, 'script');
+    // the toys' code comes in after the page, for everyone: wait until rc takes a line
+    // (rc is registered once that code is in: until then the line is an unknown command). Once only: each run sends the plane home
+    let out = null;
+    for (let t = 0; t < 150; t++) { __step(2); out = G.commands.execute('rc play plane standard free', 'script'); if (out.ok || !/^Unknown command/.test(out.text)) break; await new Promise(r => setTimeout(r, 100)); }
+    if (!out || !out.ok) throw new Error('m8_plane: no plane to fly (' + (out ? out.text : 'nothing') + ')');
+    X.hideToast();
+    // up and away: climb out over the square, then a long bank
+    G.joy.y = 0.7; G.joy.x = 0; __step(80); G.joy.y = 0.25; G.joy.x = 0.35; __step(40); X.hideToast();
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast(); if (i === 0) X.mark('plane', i);
+      G.joy.y = i < 40 ? 0.15 : -0.1; G.joy.x = i < 70 ? 0.45 : -0.3;
+      X.tag('New', 'Lillebror lends his RC toys', X.io(i, 4, n - 2, 5)); }; } },
+
+  // a shotgun's kick (#2732): EPA-lillebror fires the Hagelbössa and it rocks him back on his heels, slowed down as it lands
+  { name: 'm9_kick', n: 120, query: '&character=lillebror', ...src(`const G = __G, X = __X, p = G.player; X.start(); X.mode('cine');
+    for (const line of ['time 15', 'time hold', 'go torget', 'god on', 'give hagelbossa', 'weapon hagelbossa']) G.commands.run(line, 'script');
+    __step(30); X.hideToast(); X.keepClear(p, 14);
+    const h = p.h, fx = Math.sin(h), fz = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
+    p.x += fx * 7; p.z += fz * 7; __step(2);   // out from under Torget's trees, onto the open square
+    // something to hit: a parked Volvo broadside, close enough that the buckshot finds its glass
+    X.makeCar('volvo', '#7a2530', p.x + fx * 8, p.z + fz * 8, h + Math.PI / 2); __step(4);
+    // side on, a little ahead, low: the lean back reads against the sky
+    // from where the player is drawn (T), not p, which the aim can turn
+    X.setCam((cam, T) => { const x = T.x + rx * 5.5 + fx * 2.4, z = T.z + rz * 5.5 + fz * 2.4, gy = G.hAt(T.x, T.z); X.lens(cam, 40);
+      cam.position.set(x, gy + 1.25, z); cam.lookAt(T.x + fx * 1.2, gy + 1.0, T.z + fz * 1.2); });
+    window.__frame = (i, n) => { X.k = i / (n - 1); X.hideToast();
+      if (i === 2) X.key('KeyC', true);   // aimed from the start: C aims, X fires
+      if (i === 20) { X.key('KeyX', true); X.slow(0.3); X.mark('bang', i); }
+      if (i === 22) X.key('KeyX', false);
+      if (i === 60) X.slow(1);
+      if (i === 84) X.key('KeyX', true); if (i === 86) X.key('KeyX', false);
+      ${tag('New', 'Big guns kick back', 6, 'n - 2')} };`) },
+
   // the minimap's layers (#2823), the ostkaka mark among them: the game's own screen, with its layers menu open
   { name: 'm5_minimap', n: 30, ...src(`const G = __G, X = __X; X.start();
     for (const line of ['time noon', 'time hold', 'go torget', 'drop ostkaka', 'settings minimap-ostkaka on']) G.commands.run(line, 'script');
@@ -382,11 +418,13 @@ const NEW = [
       if (i >= 54) X.say('En Vrigstadbo', ${JSON.stringify(LINE.everyone[0])}, ${JSON.stringify(LINE.everyone[1])}, X.io(i, 54, n2 - 20, 6)); };`) },
 ];
 
-// The cut, in the order the shots play: the day goes down through it. The fixes card plays only when there are ten or more
+// The cut, in the order the shots play: the day goes down through it. The fixes card plays only when there are ten or more.
+// Only what is on main: the horses (a lab), the hug (PR 2713) and Lillebror's laps (PR 2876) are spares until theirs merge, and
+// the shotgun's kick (m9_kick) is a spare too, as its stagger is too slight to hold four seconds
 const CUT = [
   'v01_cold', 'v02_version',                                                          // noon on Torget
-  'v03_beach', 'v04_dive', 'v05_drown', 'v06_jetski', 'v07_horses',                   // act one: noon at the lake
-  'v10_melee', 'm2_catbed', 'm3_hug', 'm4_rc', 'm7_weapons',                          // act two: the afternoon in the village
+  'v03_beach', 'v04_dive', 'v05_drown', 'v06_jetski',                                 // act one: noon at the lake
+  'v10_melee', 'm2_catbed', 'm8_plane', 'm7_weapons',                                 // act two: the afternoon in the village
   'v13_roadblock', 'v14_crash', 'v12_drift',                                          // act three: the evening on the road, into dusk
   ...(FIXES >= 10 ? ['v15_fixes'] : []), 'v16_title', 'v17_discord', 'v18_stinger']; // night
 module.exports = CUT.map(name => { const s = NEW.find(o => o.name === name); if (!s) throw new Error('no shot ' + name); return { ...s, head: 0, len: s.n }; });
@@ -394,4 +432,4 @@ module.exports.spare = NEW.filter(s => !CUT.includes(s.name));
 module.exports.version = VERSION;
 module.exports.out = 'release-' + VERSION;
 module.exports.still = false;
-module.exports.gif = [['v04_dive', 0.8, 3.6], ['v06_jetski', 0.3, 3], ['v10_melee', 0.3, 2.8], ['m3_hug', 0.4, 3], ['v12_drift', 2.4, 5.2], ['v13_roadblock', 2.5, 5.2], ['v14_crash', 0.8, 3]];
+module.exports.gif = [['v04_dive', 0.8, 3.6], ['v06_jetski', 0.3, 3], ['v10_melee', 0.3, 2.8], ['m8_plane', 0.3, 3], ['v12_drift', 2.4, 5.2], ['v13_roadblock', 2.5, 5.2], ['v14_crash', 0.8, 3]];
