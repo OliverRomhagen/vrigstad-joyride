@@ -6,7 +6,7 @@ import { HeliEvent } from '#game/sim/rc-heli';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
 import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
-import { DEFAULT_BUILDS, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
+import { DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 import { wrap } from '#world/math';
 
@@ -464,6 +464,44 @@ describe('rc lab: rebuilding a toy at its stand', () => {
     lab.workshop.close();
     expect(lab.workshop.tryOn()).toContain('Fan buggy');
     expect(lab.buildOf(ToyKind.CAR)).toEqual(VARIANT_BUILDS.FAN_BUGGY.build);
+  });
+});
+
+describe("rc lab: rebuilding a toy from Lillebror's screen", () => {
+  it('opens on the toy named, out of reach, from the build given, and says what Prova put on as it closes', () => {
+    const { lab, player } = setup();
+    player.x += 40; // nowhere near the stand
+    const told: (ToyBuild | null)[] = [];
+    expect(lab.openWorkshop({ kind: ToyKind.PLANE, build: VARIANT_BUILDS.GLIDER.build, back: b => told.push(b) })).toBe(
+      true,
+    );
+    expect(lab.building).toBe(ToyKind.PLANE);
+    expect(lab.shownBuildOf(ToyKind.PLANE)).toEqual(VARIANT_BUILDS.GLIDER.build);
+    lab.workshop.close();
+    expect(lab.workshop.tryOn()).not.toBeNull();
+    lab.step(DT, 0, 0, false);
+    expect(told).toEqual([VARIANT_BUILDS.GLIDER.build]);
+    expect(lab.buildOf(ToyKind.PLANE)).toEqual(VARIANT_BUILDS.GLIDER.build);
+  });
+
+  it('goes back to nothing when it is closed under you: moved away, as by Gripen!', () => {
+    const { lab, player } = setup();
+    const told: (ToyBuild | null)[] = [];
+    lab.openWorkshop({ kind: ToyKind.CAR, build: DEFAULT_BUILDS.RC_CAR, back: b => told.push(b) });
+    player.x += 30;
+    lab.step(DT, 0, 0, false);
+    expect(lab.workshop.isOpen).toBe(false);
+    expect(told).toEqual([]);
+  });
+
+  it('says nothing was put on after Avbryt, once', () => {
+    const { lab } = setup();
+    const told: (ToyBuild | null)[] = [];
+    lab.openWorkshop({ kind: ToyKind.CAR, build: DEFAULT_BUILDS.RC_CAR, back: b => told.push(b) });
+    lab.workshop.close();
+    lab.step(DT, 0, 0, false);
+    lab.step(DT, 0, 0, false);
+    expect(told).toEqual([null]);
   });
 });
 

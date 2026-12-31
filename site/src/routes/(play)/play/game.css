@@ -166,7 +166,7 @@ body { isolation: isolate; }
     100% { opacity: 0; scale: 1; translate: 0 -40px; }
   }
 }
-/* the ring course (#2068, lab rc): the run's clock, the ring you're at with the penalties, and the best and par; the
+/* the ring course (#2068): the run's clock, the ring you're at with the penalties, and the best and par; the
    next ring's mark is a .gallery-mark; the finish panel stands under where a toast shows (src/game/ring-course-hud.ts) */
 #rings { padding: 3px 10px 5px; display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
 #rings .time { font: 600 26px/1.05 var(--display); }
@@ -238,7 +238,7 @@ body { isolation: isolate; }
 #prompt .who { touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
   margin: -10px 8px -10px -10px; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--ink); font-size: 22px; opacity: .75; cursor: pointer; }
 #prompt .who:focus-visible, #prompt .build:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-/* an RC toy's Bygg om chip on touch (lab rc): its build mode, a tap at the prompt's right end */
+/* an RC toy's Bygg om chip on touch: its build mode, a tap at the prompt's right end */
 #prompt .build { touch-action: manipulation; min-height: 44px; margin: -10px -10px -10px 12px; padding: 0 12px; border: 0; border-radius: 3px;
   background: rgba(244, 241, 230, .12); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
 /* on touch, the prompt sits above the joystick and the pad, clear of them stacked two by two as the weapons have
@@ -353,7 +353,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 /* with Fire and Aim (a weapon's, or a shove and a kick on foot) the pad has four buttons: on a narrow phone they stack two and two, Fire and Aim under the thumb, or Fire lies under the joystick */
 @media (max-width: 480px) { #pad.lab { flex-wrap: wrap-reverse; justify-content: flex-end; width: 146px; } }
 /* in a car View makes three buttons, which fit beside the joystick from 390 px, and Limiter or Hop (hydraulics, never with a Limiter) a fourth, which needs 458: stacked the same way.
-   With a weapon's Fire and Aim in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down (lab rc) and the cloak (?wear=armbandet) are each a third on foot the same way,
+   With a weapon's Fire and Aim in a car View makes five (546 px) and Limiter six (614 px). The RC helicopter's Down and the cloak (?wear=armbandet) are each a third on foot the same way,
    beside Brake and Use, and the two together a fourth: with Fire and Aim, five and six. Fire alone (the RC plane's guns, a bass box's handlebar), without the `lab`
    class, is a third the same way, and the cloak with it a fourth. The arena's Crouch is a third on foot too, with Fire a fourth, and with Fire and Aim five, and the cloak six.
    Rules of their own, so a browser without :has() drops only these and keeps the four-button rule above */
@@ -447,7 +447,7 @@ body.in-look #gl:active { cursor: grabbing; }
 @media (max-width: 560px) { #look { grid-template-columns: 1fr 1fr; grid-template-areas: "top top" "nav parts" "keys keys"; gap: 6px; } #look.tabbed { grid-template-areas: "top top" "tabs tabs" "nav parts" "keys keys"; } #look .g-keys, #look .g-part kbd { display: none; } #look .g-tabs { width: 100%; } #look .g-row .g-name { white-space: normal; overflow-wrap: anywhere; } }
 /* a workshop's screen over the canvas (src/game/workshop-screen.ts): Plåt-Pelle's garage (#3), a toy's build mode; the plates keep to the edges, the camera circles the car in the middle */
 body:is(.in-garage, .in-toy-workshop, .in-gun-bench) :is(#ui, #prompt, #heist-marks, #witness-rings, #speech-bubbles) { visibility: hidden; }
-body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl { cursor: grab; }   /* dragging turns the car on its turntable, the camera round a toy (lab rc), or the gun in the bench's vise */
+body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl { cursor: grab; }   /* dragging turns the car on its turntable, the camera round a toy, or the gun in the bench's vise */
 body:is(.in-garage, .in-toy-workshop, .in-gun-bench) #gl:active { cursor: grabbing; }
 .workshop { position: fixed; inset: 0; box-sizing: border-box; pointer-events: none; color: var(--ink); font: 500 14px/1.4 var(--body);
   padding: max(14px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));

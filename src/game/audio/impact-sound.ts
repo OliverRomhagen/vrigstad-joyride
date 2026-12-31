@@ -28,7 +28,7 @@ const PROP_CAR_M = 6;
 /** an RC car's crash sounds this far above the ground (m): the toy is a hand high */
 const TOY_UP_M = 0.1;
 
-/** What a crash reads of a car: where it is, how fast it goes, and whether it is an RC toy (lab rc). */
+/** What a crash reads of a car: where it is, how fast it goes, and whether it is an RC toy. */
 type ImpactCar = Pick<Car, 'x' | 'z' | 'v'> & { readonly T?: { readonly toy?: true } };
 
 export class ImpactSound {

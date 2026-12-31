@@ -34,44 +34,49 @@ describe('the film grain, out of the lab', () => {
     expect(parseLabFlags('?lab=grain')).toEqual([]);
     expect(parseLabFlags('?lab=grain,hello')).toEqual(['hello']);
   });
+
+  it('ignores the old ?lab=rc, now that the RC toys are out for everyone', () => {
+    expect(parseLabFlags('?lab=rc')).toEqual([]);
+    expect(parseLabFlags('?lab=rc,hello')).toEqual(['hello']);
+  });
 });
 
 describe('withLabFlag', () => {
   it('adds the parameter to a query string without one', () => {
-    expect(withLabFlag('', 'rc', true)).toBe('?lab=rc');
-    expect(withLabFlag('?dev', 'rc', true)).toBe('?dev&lab=rc');
-    expect(withLabFlag('?lab=', 'rc', true)).toBe('?lab=rc');
+    expect(withLabFlag('', 'donuts', true)).toBe('?lab=donuts');
+    expect(withLabFlag('?dev', 'donuts', true)).toBe('?dev&lab=donuts');
+    expect(withLabFlag('?lab=', 'donuts', true)).toBe('?lab=donuts');
   });
 
   it('adds a second id, in the order of LAB_EXPERIMENTS', () => {
-    expect(withLabFlag('?lab=rc', 'hello', true)).toBe('?lab=hello,rc');
+    expect(withLabFlag('?lab=donuts', 'hello', true)).toBe('?lab=hello,donuts');
     expect(withLabFlag('?lab=hello', 'hello', true)).toBe('?lab=hello');
   });
 
   it('removes one id and keeps the rest', () => {
-    expect(withLabFlag('?lab=hello,rc', 'hello', false)).toBe('?lab=rc');
-    expect(withLabFlag('?lab=rc', 'hello', false)).toBe('?lab=rc');
+    expect(withLabFlag('?lab=hello,donuts', 'hello', false)).toBe('?lab=donuts');
+    expect(withLabFlag('?lab=donuts', 'hello', false)).toBe('?lab=donuts');
   });
 
   it('drops the parameter with the last id', () => {
-    expect(withLabFlag('?lab=rc', 'rc', false)).toBe('');
-    expect(withLabFlag('?dev&lab=rc&time=16', 'rc', false)).toBe('?dev&time=16');
+    expect(withLabFlag('?lab=donuts', 'donuts', false)).toBe('');
+    expect(withLabFlag('?dev&lab=donuts&time=16', 'donuts', false)).toBe('?dev&time=16');
   });
 
   it('leaves the other parameters exactly as written, where they were', () => {
     const search = '?dev&at=12.5,-3,1.2&lab=hello&tune=driving.grip:8,vehicle.volvo.top-speed:45&wind=250%2C7';
-    expect(withLabFlag(search, 'rc', true)).toBe(search.replace('lab=hello', 'lab=hello,rc'));
+    expect(withLabFlag(search, 'donuts', true)).toBe(search.replace('lab=hello', 'lab=hello,donuts'));
     expect(withLabFlag(search, 'hello', false)).toBe(search.replace('&lab=hello', ''));
-    expect(withLabFlag('?label=x&lab=rc', 'rc', false)).toBe('?label=x');
+    expect(withLabFlag('?label=x&lab=donuts', 'donuts', false)).toBe('?label=x');
   });
 
   it('gathers repeated lab parameters into the first, without the ids that are not experiments', () => {
-    expect(withLabFlag('?lab=nope,rc&dev&lab=hello', 'rc', true)).toBe('?lab=hello,rc&dev');
+    expect(withLabFlag('?lab=nope,donuts&dev&lab=hello', 'donuts', true)).toBe('?lab=hello,donuts&dev');
     expect(withLabFlag('?lab=nope&dev', 'hello', false)).toBe('?dev');
   });
 
   it('reads back as the flags it wrote', () => {
-    expect(parseLabFlags(withLabFlag('?dev', 'rc', true))).toEqual(['rc']);
+    expect(parseLabFlags(withLabFlag('?dev', 'donuts', true))).toEqual(['donuts']);
   });
 });
 
