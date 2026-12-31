@@ -358,7 +358,8 @@ export function registerRapierDriveTunables(t: Tunables): void {
   });
   add('drift-at-wall', 'DRIFT_AT_WALL_SHARE', {
     unit: 'share',
-    // over SLIDE_CHARGE_LEAST_RAD / SLIDE_LEAST_WALL_RAD (0.8, rapier-drive.ts): under it the narrowest wall leaves no band to charge in
+    // well over SLIDE_CHARGE_LEAST_RAD / SLIDE_LEAST_WALL_RAD (about 0.53, rapier-drive.ts), under which the narrowest wall
+    // leaves no band to charge in: at 0.85 the band there is still 0.0475 rad wide, room to hold a charge in
     min: 0.85,
     max: 0.95,
     help: 'of its wall a held slide counts as at it from: there it charges nothing and, but for the loan car, washes out',

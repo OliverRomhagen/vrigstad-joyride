@@ -2179,8 +2179,11 @@ describe('rapier drive', () => {
 });
 
 describe('a held slide’s charge band', () => {
-  // at every end of the ranges of the keys that set it, and from the narrowest wall up, the band stays open
-  it('stays open at the ends of the tunables and at the narrowest wall', () => {
+  // the narrowest band a player can hold a charge in (rad): a few steps' swing of a held slide
+  const SLIDE_CHARGE_LEAST_BAND_RAD = 0.03;
+  // at every end of the ranges of the keys that set it, and from the narrowest wall up, the band stays open and wide
+  // enough to hold a slide in
+  it('stays open, wide enough to hold, at the ends of the tunables and at the narrowest wall', () => {
     const t = new Tunables();
     registerRapierDriveTunables(t);
     const keys = ['drift-at-wall', 'drift-charge-share', 'drift-charge-slip'].map(k => `physics.drive.${k}`);
@@ -2199,7 +2202,9 @@ describe('a held slide’s charge band', () => {
             t.set(slipKey, slip);
             for (let wall = SLIDE_LEAST_WALL_RAD; wall <= 1.5; wall += 0.01) {
               const { from, to } = slideChargeBand(wall);
-              expect(to, `at-wall ${atWall}, share ${share}, slip ${slip}, wall ${wall}`).toBeGreaterThan(from);
+              const at = `at-wall ${atWall}, share ${share}, slip ${slip}, wall ${wall}`;
+              expect(to, at).toBeGreaterThan(from);
+              expect(to - from, at).toBeGreaterThanOrEqual(SLIDE_CHARGE_LEAST_BAND_RAD);
             }
           }
     } finally {
