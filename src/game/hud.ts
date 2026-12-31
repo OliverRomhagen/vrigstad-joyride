@@ -24,6 +24,7 @@ const MINI_R = 210; // the minimap shows this far around the player (m)
 const REACH_VIEW_K = 1.12; // steering a toy, it shows at least this much more than the remote's range, so its edge is in view
 const REACH_FOG = 'rgba(12, 16, 14, 0.48)'; // past the remote's range: the ground dimmed, the marks' dark edges still read over it
 const REACH_CLEAR = 'rgba(12, 16, 14, 0)';
+const REACH_EDGE = '#ffb347'; // where the signal starts to break up: an amber line, apart from the kiosk's yellow and Skroten's orange, which are filled marks
 const TOY_MARK_R = 5; // the toy you steer, a ring on the minimap (px): hollow, so it isn't the kiosk's filled circle
 const YOU_COLOUR = '#f2c230'; // your arrow, and the ring of the toy you steer: both are yours
 const REACH_ZOOM_S = 0.12; // s the view takes to settle on a new radius as you take or put down a remote (about 0.3 s to the eye)
@@ -474,6 +475,15 @@ export class Hud {
     fog.addColorStop(1, REACH_FOG);
     mctx.fillStyle = fog;
     mctx.fillRect(0, 0, MW, MW);
+    // a thin amber line where the signal starts to break up, in a dark edge so it reads over the ground
+    mctx.beginPath();
+    mctx.arc(cx, cy, reach.fadeM * pxPerM, 0, Math.PI * 2);
+    mctx.strokeStyle = MARK_EDGE;
+    mctx.lineWidth = 4;
+    mctx.stroke();
+    mctx.strokeStyle = REACH_EDGE;
+    mctx.lineWidth = 2;
+    mctx.stroke();
   }
 
   // the toy you steer: a ring in your arrow's colour, pinned just inside the round minimap's rim when it is past it, in
