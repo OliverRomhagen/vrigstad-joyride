@@ -1,10 +1,12 @@
 <script lang="ts" module>
 /**
  * The places on the minimap's ring a button can sit, as the hour on a clock face it points to (0 at the top, clockwise,
- * in degrees): each button gets its own, so two never overlap. The layers list is the first; the rest are kept for the
- * buttons the minimap will want (zoom in and out, north up), clear of the street sign and the clock under the ring.
+ * in degrees): each button gets its own, so two never overlap. Zoom in and out sit above the layers list; the rest of the ring is
+ * kept for the buttons the minimap will want (north up), clear of the street sign and the clock under the ring.
  */
 export const RimSlot = {
+  ZOOM_IN: { id: 'zoom-in', deg: 42 }, // about half past one; 46° or so apart, so a phone's 44 px targets don't overlap
+  ZOOM_OUT: { id: 'zoom-out', deg: 88 }, // three
   LAYERS: { id: 'layers', deg: 135 }, // half past four
 } as const;
 export type RimSlot = (typeof RimSlot)[keyof typeof RimSlot];
@@ -64,6 +66,10 @@ const { place, key, children, popup, ...rest }: Props = $props();
   font-size: 16px;
   cursor: pointer;
 }
+.rim-button[aria-disabled="true"] {
+  color: rgba(244, 241, 230, 0.4); /* at the end of its range, as the zoom's + and − are; still focusable */
+  cursor: default;
+}
 .rim-button[aria-expanded="true"] {
   background: #121816;
 }
@@ -73,7 +79,7 @@ const { place, key, children, popup, ...rest }: Props = $props();
   box-shadow: 0 0 0 4px #1a1a14; /* a dark halo, so the cream ring shows over a bright sky too */
 }
 @media (hover: hover) {
-  .rim-button:hover {
+  .rim-button:hover:not([aria-disabled="true"]) {
     background: #121816;
   }
 }

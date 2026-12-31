@@ -135,6 +135,7 @@ describe('Settings', () => {
         'swedish-time': true,
         hour: 12,
         'clock-runs': true,
+        'minimap-zoom': 1,
         'minimap-police': true,
         'minimap-cars': true,
         'minimap-safehouses': true,

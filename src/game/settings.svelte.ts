@@ -288,6 +288,19 @@ export const SETTINGS = {
     needsReload: false,
     unless: SWEDISH_TIME,
   },
+  MINIMAP_ZOOM: {
+    id: 'minimap-zoom',
+    kind: SettingKind.RANGE,
+    label: 'Minimap zoom',
+    help: 'How close the minimap shows the village round you. The + and − buttons on its ring change it too.',
+    group: SETTING_GROUPS.MINIMAP,
+    default: 1, // × the minimap's own scale, about 210 m round you; 2 shows half as far, 0.5 twice as far
+    min: 0.5,
+    max: 2,
+    step: 0.25,
+    format: zoom => `${zoom}×`,
+    needsReload: false, // the HUD reads it every frame
+  },
   ...MINIMAP_SETTINGS,
   TEXT_SIZE: {
     id: 'text-size',
