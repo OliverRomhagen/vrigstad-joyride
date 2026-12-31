@@ -56,6 +56,9 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   // on Växjövägen heading out of the village at three stars: drive on, and the police block the road ahead (#2764)
   {
     name: 'roadblock',
+    title: 'Roadblock',
+    leaveLines: 'stars 0; god off',
+    endLines: 'god off',
     lines: 'god on; car volvo240; enter; go vaxjovagen; stars 3',
     help: 'in the Volvo on Växjövägen with three stars: drive on, and the police block the road ahead',
     showcase: true,
