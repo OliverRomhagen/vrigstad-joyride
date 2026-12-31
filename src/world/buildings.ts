@@ -290,10 +290,10 @@ export class BuildingIndex {
       dz = o.z - from.z;
     if (dx * dx + dz * dz > ROOM_JUMP_M * ROOM_JUMP_M) return false;
     for (const i of this.opened) {
-      // a room's inside lies within its house's box, so a move with neither end in the box enters or leaves none of them
-      const b = this.footprints[i]!;
-      if (!nearBox(b, o, 0) && !nearBox(b, from, 0)) continue;
+      // a move with neither end in open.box, round the house's insides and doorways, enters or leaves none of them; the
+      // footprint's own box won't do, as an outline mapped a little off can lie inside the room
       const open = this.openings[i]!;
+      if (!inBox(open.box, o) && !inBox(open.box, from)) continue;
       if (insideAt(open, from.x, from.z) === insideAt(open, o.x, o.z)) continue;
       if (inAnyOf(open.doorways, from.x, from.z) || inAnyOf(open.doorways, o.x, o.z)) continue;
       o.x = from.x;
@@ -381,12 +381,14 @@ export class BuildingIndex {
   letThrough(index: number, inside: readonly number[], doorways: readonly (readonly number[])[]) {
     let open = this.openings[index];
     if (!open) {
-      open = { insides: [], doorways: [] };
+      open = { insides: [], doorways: [], box: { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity } };
       this.openings[index] = open;
       this.opened.push(index);
     }
     open.insides.push(inside);
     open.doorways.push(...doorways);
+    polygonBounds(inside, open.box);
+    for (const d of doorways) polygonBounds(d, open.box);
   }
 
   /** Stops the footprint at `index` from colliding; it stays in `footprints`. For a building the game rebuilds as walls you can pass between. */
@@ -517,6 +519,8 @@ function clearIn(list: Footprint[], grid: Map<string, number[]>, key: string): b
 interface Openings {
   insides: (readonly number[])[];
   doorways: (readonly number[])[];
+  /** the bounding box of every inside and doorway, whether or not the footprint's outline covers them */
+  box: Bounds;
 }
 
 /** m: a circle that moves further than this from where it stood before the step jumped there (a respawn, a teleport), rather than stepped; more than any shove or throw moves in a step */
@@ -534,9 +538,9 @@ function insideAt(open: Openings, x: number, z: number) {
   return -1;
 }
 
-// whether a circle at o (radius r) reaches the footprint's bounding box
-function nearBox(b: Footprint, o: PointXZ, r: number) {
-  return o.x >= b.x0 - r && o.x <= b.x1 + r && o.z >= b.z0 - r && o.z <= b.z1 + r;
+// whether o lies in the box b
+function inBox(b: Bounds, o: PointXZ) {
+  return o.x >= b.x0 && o.x <= b.x1 && o.z >= b.z0 && o.z <= b.z1;
 }
 
 // pushes the circle o (radius r) out of any outline in list it overlaps, looked up through grid, but for those `over` passes
