@@ -460,7 +460,41 @@ export function hoverClimbMs(n: ToyNumbers) {
   return ((n.thrustN / (n.massKg * g) - 1) * g) / RC_HELI.VERT_DAMP_PER_S;
 }
 
-/** A flying build's numbers for the flight model: its thrust, drag and stall, and the trainer's handling for the rest. */
+/** m above the ground a flying or hovering build's climb can reach, at least and at most, whatever its parts */
+const CEILING_RANGE_M: Readonly<Record<'FLIES' | 'HOVERS', readonly [number, number]>> = {
+  FLIES: [60, 300],
+  HOVERS: [30, 150],
+};
+
+/**
+ * How high a build climbs (m above the ground), where its motor's pull has faded out: the standard toy's ceiling
+ * (RC_PLANE's, RC_HELI's), scaled by its parts against the standard build's. A plane by the square root of its wing
+ * against its weight and of its pull against its weight, so a light, big-winged glider soars and a heavy, armed one
+ * stays low; a helicopter by the square root of the pull it has to spare over its weight. 0 for a car.
+ */
+export function ceilingM(n: ToyNumbers): number {
+  const tw = (m: ToyNumbers) => m.thrustN / (m.massKg * RC_PLANE.GRAVITY_MS2);
+  if (n.motion === ToyMotion.FLIES) {
+    const stock = builtNumbers(DEFAULT_BUILDS.RC_PLANE),
+      k = Math.sqrt((n.wingM2 / n.massKg / (stock.wingM2 / stock.massKg)) * (tw(n) / tw(stock)));
+    return clamp(RC_PLANE.CEILING_M * k, ...CEILING_RANGE_M.FLIES);
+  }
+  if (n.motion === ToyMotion.HOVERS) {
+    const stock = builtNumbers(DEFAULT_BUILDS.RC_HELI),
+      k = Math.sqrt(Math.max(0, tw(n) - 1) / (tw(stock) - 1));
+    return clamp(RC_HELI.CEILING_M * k, ...CEILING_RANGE_M.HOVERS);
+  }
+  return 0;
+}
+
+// a stock build's numbers, which always build
+function builtNumbers(b: ToyBuild): ToyNumbers {
+  const n = buildToy(b).numbers;
+  if (!n) throw new Error('A stock build must build');
+  return n;
+}
+
+/** A flying build's numbers for the flight model: its thrust, drag, stall and ceiling, and the trainer's handling for the rest. */
 export function planeSpecOf(n: ToyNumbers): PlaneSpec {
   if (n.motion !== ToyMotion.FLIES) throw new Error('Only a flying build has flight numbers');
   return {
@@ -468,13 +502,14 @@ export function planeSpecOf(n: ToyNumbers): PlaneSpec {
     THRUST_MS2: n.thrustN / n.massKg,
     DRAG_PER_M: n.dragKgPerM / n.massKg,
     STALL_MS: stallMs(n),
+    CEILING_M: ceilingM(n),
   };
 }
 
-/** A hovering build's numbers for the hover model: its rotor's thrust and its drag, and the toy's handling for the rest. */
+/** A hovering build's numbers for the hover model: its rotor's thrust, its drag and its ceiling, and the toy's handling for the rest. */
 export function heliSpecOf(n: ToyNumbers): HeliSpec {
   if (n.motion !== ToyMotion.HOVERS) throw new Error('Only a hovering build has hover numbers');
-  return { ...RC_HELI, THRUST_MS2: n.thrustN / n.massKg, DRAG_PER_M: n.dragKgPerM / n.massKg };
+  return { ...RC_HELI, THRUST_MS2: n.thrustN / n.massKg, DRAG_PER_M: n.dragKgPerM / n.massKg, CEILING_M: ceilingM(n) };
 }
 
 /**

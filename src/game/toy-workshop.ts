@@ -130,7 +130,9 @@ const BAR_TOP_KMH = 80,
   BAR_CLIMB_MS = 8,
   BAR_STALL_KMH = 40,
   BAR_ROLLING_KG = 2.5,
-  BAR_FLYING_KG = 1.5;
+  BAR_FLYING_KG = 1.5,
+  BAR_FLYING_CEILING_M = 240, // the glider's about 212 m
+  BAR_HOVER_CEILING_M = 100; // the bare helicopter's about 87 m
 
 /**
  * What a build does to a toy that moves as `motion` does, as the workshop's rows: from `from`'s numbers to `to`'s, each
@@ -168,6 +170,7 @@ export function toyStatRows(
     return [
       row('Climb', hoverClimbMs(from), hoverClimbMs(to), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
       row('Top speed', heliTopMs(f) * 3.6, heliTopMs(t) * 3.6, BAR_HOVER_TOP_KMH, n => `${Math.round(n)} km/h`),
+      row('Ceiling', f.CEILING_M, t.CEILING_M, BAR_HOVER_CEILING_M, metres),
       row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
     ];
   }
@@ -176,6 +179,8 @@ export function toyStatRows(
     row('Climb', climbMs(f), climbMs(t), BAR_CLIMB_MS, n => `${n.toFixed(1)} m/s`),
     // the slowest it flies with the motor off: where it stalls, and so how slowly it can come in to land
     row('Slowest glide', f.STALL_MS * 3.6, t.STALL_MS * 3.6, BAR_STALL_KMH, n => `${Math.round(n)} km/h`, false),
+    // how high it climbs before its motor's pull fades out: the light, big-winged builds go highest
+    row('Ceiling', f.CEILING_M, t.CEILING_M, BAR_FLYING_CEILING_M, metres),
     row('Weight', from.massKg, to.massKg, BAR_FLYING_KG, kg, false),
   ];
 }
@@ -211,6 +216,7 @@ const firersOf = (build: ToyBuild, parts: readonly ToyPart[]) =>
     .filter(p => p?.kind === ToyPartKind.GUN || p?.kind === ToyPartKind.LAUNCHER)
     .filter(p => p !== undefined);
 const kg = (n: number) => `${n.toFixed(2)} kg`;
+const metres = (n: number) => `${Math.round(n)} m`;
 
 /**
  * The one shelf build that is `build`: the one with its parts and its ammo, as the store keeps them apart, else the

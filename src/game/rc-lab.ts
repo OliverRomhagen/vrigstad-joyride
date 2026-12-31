@@ -115,6 +115,9 @@ interface ToyReach {
   fadeM: number;
   toyX: number;
   toyZ: number;
+  /** m the toy is above the ground, and the most its build climbs to; both 0 for the car */
+  heightM: number;
+  ceilingM: number;
 }
 
 /** the share of the range past which the signal starts to break up, shown as fewer bars */
@@ -401,7 +404,7 @@ export class RcLab {
   // who opened the build mode from Lillebror's screen, told as it closes what Prova put on the toy (null for none)
   private workshopBack: ((tried: ToyBuild | null) => void) | null = null;
   private workshopTried: ToyBuild | null = null;
-  private readonly reachNow: ToyReach = { x: 0, z: 0, rangeM: 0, fadeM: 0, toyX: 0, toyZ: 0 };
+  private readonly reachNow: ToyReach = { x: 0, z: 0, rangeM: 0, fadeM: 0, toyX: 0, toyZ: 0, heightM: 0, ceilingM: 0 };
   private guns: readonly MountedGun[] = built(DEFAULT_BUILDS.RC_PLANE).guns; // the plane's, left first
   private gunTimers: GunTimers = newGunTimers(this.guns);
   private readonly firing: number[] = []; // the guns that fire this step, reused
@@ -756,8 +759,8 @@ export class RcLab {
   }
 
   /**
-   * Where the toy you steer answers its remote, for the minimap: round you, out to its range, breaking up from `fadeM`;
-   * and where the toy is. Null when you steer none. The same object each time, changed in place.
+   * Where the toy you steer answers its remote, for the minimap and the gauges: round you, out to its range, breaking up
+   * from `fadeM`; where the toy is, and how high against its build's ceiling. Null when you steer none. The same object each time, changed in place.
    */
   get reach(): Readonly<ToyReach> | null {
     const kind = this.now;
@@ -771,6 +774,9 @@ export class RcLab {
     r.fadeM = RANGE_M[kind] * SIGNAL_FADE_FROM;
     r.toyX = toy.x;
     r.toyZ = toy.z;
+    r.heightM = kind === ToyKind.PLANE ? this.heightNow : kind === ToyKind.HELI ? this.heliHeight : 0;
+    r.ceilingM =
+      kind === ToyKind.PLANE ? this.planeSpec.CEILING_M : kind === ToyKind.HELI ? this.heliSpec.CEILING_M : 0;
     return r;
   }
 

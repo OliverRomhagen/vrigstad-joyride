@@ -218,7 +218,7 @@ describe('the RC toys: rc play', () => {
     const plane = card({ toy: ToyKind.PLANE, build: 'standard', activity: RcActivity.FREE });
     expect(plane.label).toBe('RC-plan');
     expect(plane.traits?.[0]).toBe('Flies');
-    expect(plane.rows.map(r => r.label)).toEqual(['Climb', 'Slowest glide', 'Weight']);
+    expect(plane.rows.map(r => r.label)).toEqual(['Climb', 'Slowest glide', 'Ceiling', 'Weight']);
     expect(plane.rows.every(r => r.from === r.to)).toBe(true); // its own build: nothing to compare
     expect(plane.against).toBeUndefined();
     const glider = card({ toy: ToyKind.PLANE, build: 'own-1', activity: RcActivity.FREE });
