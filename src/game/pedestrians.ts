@@ -27,6 +27,7 @@ import { dropWitness, SCARED_RUN_MS, type Witness, WitnessMode, witnessing } fro
 // Each 50 m cell gets a density (0..1): how built-up the cell and its neighbours are, plus a boost near named places.
 // NPC_ZONES hand-tunes spots on top of that (m multiplies the density within r metres), with hours of their own (#1779).
 const _onCar = { x: 0, z: 0 }; // nearestOnSpine writes here: no allocation per walker per car
+const _before = { x: 0, z: 0 }; // where a walker stood before standClear pushed them
 const _spot = { x: 0, z: 0, dx: 0, dz: 0 }; // pathSpot writes here
 const NPC_ZONES: readonly (CrowdZone & { m: number })[] = [{ x: -8.9, z: 30.1, r: 80, m: 1.8, hours: TORGET_CROWD }]; // Torget
 const THIN_MIN_M = 150; // when the area or the hour wants fewer people, one at a time leaves from at least this far away, where few would notice
@@ -727,6 +728,8 @@ export class Crowd {
    */
   private standClear(n: Npc, knocks: boolean): boolean {
     const { cars, hit, player, inCar, sayLater } = this.g;
+    _before.x = n.x;
+    _before.z = n.z;
     for (const c of cars) {
       if (Math.abs(n.x - c.x) > c.T.lengthM || Math.abs(n.z - c.z) > c.T.lengthM) continue;
       nearestOnSpine(c, n.x, n.z, _onCar);
@@ -762,7 +765,7 @@ export class Crowd {
         n.z += (ez / d) * (0.75 - d);
       }
     }
-    this.collide(n, PEDESTRIAN_WALL_R_M);
+    this.collide(n, PEDESTRIAN_WALL_R_M, undefined, _before); // a car's shove goes into a room only through its door
     return false;
   }
 

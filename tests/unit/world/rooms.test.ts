@@ -45,25 +45,29 @@ function houseWithRoom(room = ROOM, house = HOUSE) {
   return index;
 }
 
-/** walks a circle from `from` to `to` in small steps, colliding after each, as the loop does; where it ends up */
+/** walks a circle from `from` to `to` in small steps, colliding after each from where it stood, as the loop does; where it ends up */
 function walk(index: BuildingIndex, from: { x: number; z: number }, to: { x: number; z: number }) {
   const o = { ...from },
+    stood = { ...from },
     steps = 400;
   for (let i = 1; i <= steps; i++) {
+    stood.x = o.x;
+    stood.z = o.z;
     o.x += (to.x - from.x) / steps;
     o.z += (to.z - from.z) / steps;
-    index.collide(o, R);
+    index.collide(o, R, undefined, stood);
   }
   return o;
 }
 
-/** collides a circle at `from`, then moves it to `to` in one step, as a shove does, and collides it again; where it ends up */
+/** collides a circle at `from`, then moves it to `to` in one step, as a shove does, and collides it again from there; where it ends up */
 function shove(index: BuildingIndex, from: { x: number; z: number }, to: { x: number; z: number }) {
   const o = { ...from };
   index.collide(o, R);
+  const stood = { ...o };
   o.x = to.x;
   o.z = to.z;
-  index.collide(o, R);
+  index.collide(o, R, undefined, stood);
   return o;
 }
 
@@ -165,6 +169,45 @@ describe('openRoom', () => {
   it('puts you where you were sent, from far off', () => {
     const o = shove(houseWithRoom(), { x: 2, z: -8 }, { x: 5, z: 3 });
     expect(o).toEqual({ x: 5, z: 3 });
+  });
+
+  it('lets a probe test one spot after another, with no history', () => {
+    // one scratch point reused for unrelated spots, as a ragdoll's joints or a shot's probe are: no step between them
+    const index = houseWithRoom(),
+      probe = { x: 2, z: -1 };
+    index.collide(probe, R);
+    probe.x = 2;
+    probe.z = 2;
+    expect(index.collide(probe, R)).toBe(false);
+    expect(probe).toEqual({ x: 2, z: 2 });
+  });
+
+  it('keeps each of two rooms side by side to its own doors', () => {
+    // a house that is only the room, and another 2.6 m east of it with the same room: a shove into the second, at its
+    // west end, near the first house too
+    const SMALL = [
+        -ROOM_WALL_M,
+        -ROOM_WALL_M,
+        10 + ROOM_WALL_M,
+        -ROOM_WALL_M,
+        10 + ROOM_WALL_M,
+        6 + ROOM_WALL_M,
+        -ROOM_WALL_M,
+        6 + ROOM_WALL_M,
+      ],
+      east = 13,
+      index = new BuildingIndex(
+        makeWorld({
+          b: [
+            { p: SMALL, h: 8, k: BuildingKind.OTHER },
+            { p: SMALL.map((c, i) => (i % 2 ? c : c + east)), h: 8, k: BuildingKind.OTHER },
+          ],
+        }),
+      );
+    openRoom(index, ROOM);
+    openRoom(index, { ...ROOM, x: east });
+    const o = shove(index, { x: east + 0.5, z: -0.8 }, { x: east + 0.5, z: 1.2 });
+    expect(o.z).toBeLessThan(-ROOM_WALL_M);
   });
 
   it('keeps the rest of the house solid, from outside and from the room', () => {
