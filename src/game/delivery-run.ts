@@ -1,4 +1,4 @@
-// The RC helicopter's delivery round run (lab rc): while it is on (the helicopter steered and whole, its challenge
+// The RC helicopter's delivery round run: while it is on (the helicopter steered and whole, its challenge
 // picked at Lillebror's), a parcel waits by him to be taken; the round's rules are in sim/delivery.ts. Its time is kept
 // as a record (records-store.ts) beside the round's par, as a course's is (ring-run.ts). A crash, the remote put down or
 // the challenge left ends a round. Each player flies it alone: nothing of it goes to a room. No three.js, no DOM.

@@ -8,6 +8,7 @@ import type { Input } from './input';
 import { PanelId, PanelKind, type Panels } from './panels.svelte';
 import {
   type ModeSetup,
+  type SetupAction,
   SetupFieldKind,
   type SetupValue,
   type SetupValues,
@@ -17,6 +18,8 @@ import {
 
 /** The key that closes it, as the close button's title names it. */
 export const SETUP_CLOSE_KEY = { CODE: 'Escape', LABEL: 'Esc' } as const;
+/** ms between clearing the note and writing the same refusal again: long enough for a screen reader to see it go */
+const NOTE_AGAIN_MS = 100;
 /** The keys that press Start from a field (a radio, a checkbox, a slider), as a form's Enter would. */
 const SETUP_START_CODES: readonly string[] = ['Enter', 'NumpadEnter'];
 /**
@@ -45,6 +48,8 @@ function isStartField(target: EventTarget | null): boolean {
 export interface ModeSetupScreenDeps {
   root: Pick<HTMLElement, 'hidden'>; // #mode-setup, which the view is mounted into
   behind: Pick<HTMLElement, 'inert'>[]; // the HUD, the menus and the canvas under it: Tab and clicks can't reach them while it's open
+  /** what a setup with a stage hides while open, so only the game's view shows beside the card: the HUD, the prompt, a toast */
+  hud?: Pick<HTMLElement, 'style'>[];
   canvas: Pick<HTMLElement, 'focus'>;
   game: { readonly started: boolean; paused: boolean };
   readonly input: Pick<Input, 'releaseKeys'>;
@@ -56,6 +61,19 @@ export interface ModeSetupScreenDeps {
   startItemPreview?: (host: HTMLElement) => ItemPreview;
   /** told, as the screen opens, every item its loadouts can hold, so their HUD pictures are drawn before the mode lends them */
   itemsOffered?(items: readonly string[]): void;
+  /**
+   * For a setup with a stage: centres the game's view in `clear`, the part of the screen the card leaves, or back to the
+   * whole canvas with null
+   */
+  frameStage?(clear: StageRect | null): void;
+}
+
+/** A part of the screen, in CSS px from the window's top left, as an element's bounding box is. */
+export interface StageRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
 }
 
 /** Every item the loadouts of `setup` can hold: the options of its slots. */
@@ -73,6 +91,8 @@ export class ModeSetupScreen {
   values = $state.raw<SetupValues>({});
   /** what Start was told when it was refused, for the screen to show; '' otherwise */
   note = $state('');
+  /** the field whose action button takes focus as it opens, coming back from what that action opened; null for none */
+  focusOn = $state<string | null>(null);
   private readonly g: ModeSetupScreenDeps;
   private pausedBefore = false;
 
@@ -92,10 +112,14 @@ export class ModeSetupScreen {
     });
   }
 
-  /** Opens it on `setup`, holding `values`: false before Start, or with another screen open. */
-  open(setup: ModeSetup, values: SetupValues): boolean {
+  /**
+   * Opens it on `setup`, holding `values`: false before Start, or with another screen open. `focusOn` names a field
+   * whose action button takes focus, when it opens again after that action.
+   */
+  open(setup: ModeSetup, values: SetupValues, focusOn: string | null = null): boolean {
     const { root, game, input, panels } = this.g;
     if (!game.started || panels.screenOpen) return false;
+    this.focusOn = focusOn;
     this.setup = setup;
     this.values = shownPicks(setup, values);
     this.note = '';
@@ -107,6 +131,10 @@ export class ModeSetupScreen {
     this.isOpen = true;
     for (const el of this.g.behind) el.inert = true;
     this.g.itemsOffered?.(offeredItems(setup));
+    if (setup.stage) {
+      for (const el of this.g.hud ?? []) el.style.visibility = 'hidden';
+      setup.stage.show(this.values);
+    }
     return true;
   }
 
@@ -114,6 +142,11 @@ export class ModeSetupScreen {
   close = () => {
     if (!this.isOpen) return;
     const { root, game, canvas, panels } = this.g;
+    if (this.setup?.stage) {
+      for (const el of this.g.hud ?? []) el.style.visibility = '';
+      this.g.frameStage?.(null);
+      this.setup.stage.stop();
+    }
     root.hidden = true;
     this.isOpen = false;
     this.setup = null; // the view goes with it, and its 3D box with its WebGL context, until the next open
@@ -132,11 +165,38 @@ export class ModeSetupScreen {
     if (!line) return this.close();
     const outcome = this.g.run(line);
     if (!outcome.ok) {
-      this.note = outcome.text;
+      this.say(outcome.text);
       return;
     }
     this.close();
     if (outcome.text) this.g.say?.(outcome.text);
+  };
+
+  // the note, in its polite live line: the same refusal again is cleared first and written a moment later, so a
+  // screen reader reads it again rather than hearing nothing new
+  private say(text: string) {
+    if (text !== this.note) {
+      this.note = text;
+      return;
+    }
+    this.note = '';
+    setTimeout(() => {
+      if (this.isOpen && !this.note) this.note = text;
+    }, NOTE_AGAIN_MS);
+  }
+
+  /**
+   * A field's action button: the screen closes, as its command opens another (the build mode), and the picks' line runs
+   * under the action's command. Refused, the screen opens again on the same picks with why.
+   */
+  act = (action: SetupAction) => {
+    const setup = this.setup;
+    if (!setup) return;
+    const values = this.values;
+    this.close();
+    const outcome = this.g.run(setupLine(setup, values, action.command));
+    if (outcome.ok || !this.open(setup, values)) return;
+    this.say(outcome.text);
   };
 
   /** Sets a field's value: a choice's option, a pick's options, a level's slider values. */
@@ -144,6 +204,17 @@ export class ModeSetupScreen {
     const next = { ...this.values, [fieldId]: value };
     this.values = this.setup ? shownPicks(this.setup, next) : next;
     this.note = '';
+    this.setup?.stage?.show(this.values);
+  }
+
+  /** A drag over the stage, `dx` px right and `dy` px down: turns what it shows. */
+  spinStage(dx: number, dy: number) {
+    this.setup?.stage?.spin(dx, dy);
+  }
+
+  /** Where the stage is on the screen now, as it is laid out and on each resize: the game's view is centred in it. */
+  placeStage(clear: StageRect) {
+    if (this.setup?.stage) this.g.frameStage?.(clear);
   }
 
   /**
@@ -155,7 +226,7 @@ export class ModeSetupScreen {
     if (!this.setup) return;
     const outcome = this.g.run(setupLine(this.setup, this.values));
     if (outcome.ok) this.close();
-    else this.note = outcome.text;
+    else this.say(outcome.text);
   };
 
   /** Sees each key first while open: Esc closes it, Enter in a field starts; the game's keys wait. */

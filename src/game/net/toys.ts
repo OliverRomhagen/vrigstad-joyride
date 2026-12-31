@@ -1,4 +1,4 @@
-// Multiplayer prototype (lab: multiplayer) with the RC toys (lab rc, #703): what a player sends of their own toys, and
+// Multiplayer prototype (lab: multiplayer) with the RC toys (#703): what a player sends of their own toys, and
 // how the others draw them between two snapshots. Each player owns and flies only their own set; the others only draw
 // it, and no toy is ever handed over. Plain data, so it can cross a channel as it is. No three.js or DOM here.
 

@@ -1,4 +1,4 @@
-// The RC plane's mesh (#703, lab rc): drawn from its build's parts (./toy-parts-mesh.ts), the trainer's or the glider's
+// The RC plane's mesh (#703): drawn from its build's parts (./toy-parts-mesh.ts), the trainer's or the glider's
 // body with its motor at the nose and a gegga gun under the wing on each mount its build has one on; what other
 // players' guns did to it, splats of paint and, worn, soot and a loose flap, on whichever body it has; and the cross
 // ahead of it where its guns aim, which flashes in the ammo's colour on a hit. Reads the plane's pose, never writes it;

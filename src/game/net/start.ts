@@ -100,7 +100,7 @@ export interface MultiplayerDeps {
   /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
   canSell: (x: number, z: number) => boolean;
   remotes: RemotePlayersDeps;
-  /** the RC toys, this player's and the others' (lab rc, with this lab); absent without it */
+  /** the RC toys, this player's and the others'; absent in a test's room without them */
   toys?: ToyRoom;
   /** the console's commands: the room's rules add `room` */
   commands: Pick<Commands, 'register'>;
@@ -145,7 +145,7 @@ export interface Multiplayer {
   /** whether `c` is one of the village's own cars, which the room shares */
   isVillageCar(c: Car): boolean;
   /**
-   * a shot of this player's plane hit the plane of the player `to`, as drawn here (lab rc); false when it doesn't count,
+   * a shot of this player's plane hit the plane of the player `to`, as drawn here; false when it doesn't count,
    * with this player's own plane shot down
    */
   toyHit(to: string, ammo: AmmoId): boolean;
@@ -184,7 +184,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     transport,
     remotes,
     toys: g.toys,
-    rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`, with lab rc
+    rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`
     // every car is drawn between its last two steps: the one this player drives, and the others', which the session
     // moves on the steps (stepCars)
     drawnAt: g.drawnAt,
@@ -235,7 +235,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
       },
     },
   });
-  if (g.toys) registerRoomCommands(g.commands, session); // the room's only rule so far is the rc toys' (lab rc)
+  if (g.toys) registerRoomCommands(g.commands, session); // the room's only rule so far is the rc toys'
   const closePanel = showInvitePanel(
     {
       friends: g.friends,

@@ -4,7 +4,7 @@
 // starts an online room over the relay, and any other room leaves for the tabs one, both by loading the page again
 // (#2577). It shows the state and calls the steps, which are in ../net/friends.svelte.ts, ../net/invite-swap.svelte.ts
 // and ../net/room-link.svelte.ts.
-// The menu takes every key while it is open, so typing a code never drives the car. With the rc lab on, the room's rules
+// The menu takes every key while it is open, so typing a code never drives the car. Once the RC toys are in, the room's rules
 // show here too, which its host sets (../net/room-rules.ts).
 import Copy from '@lucide/svelte/icons/copy';
 import Globe from '@lucide/svelte/icons/globe';
