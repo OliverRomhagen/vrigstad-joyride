@@ -32,7 +32,7 @@ export function vertexCentre(p: readonly number[]) {
 
 /** Grows `into` to cover the polygon, and returns it; with no `into`, the polygon's own bounding box. */
 export function polygonBounds(
-  p: number[],
+  p: readonly number[],
   into: Bounds = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity },
 ) {
   for (let i = 0; i < p.length; i += 2) {
@@ -46,7 +46,7 @@ export function polygonBounds(
 
 /**
  * The point (u, v) of a frame (an origin and a turn, as a landmark's) at the world point (x, z): the inverse of
- * landmarkPoint (landmarks.ts), u along (cos angle, sin angle) and v along (-sin angle, cos angle).
+ * `fromFrame`, u along (cos angle, sin angle) and v along (-sin angle, cos angle).
  */
 export function inFrame(
   { x: x0, z: z0, angle }: { x: number; z: number; angle: number },
@@ -60,6 +60,20 @@ export function inFrame(
     dz = z - z0;
   out.u = dx * c + dz * s;
   out.v = dz * c - dx * s;
+  return out;
+}
+
+/** The world point at (u, v) in a frame (an origin and a turn, as a landmark's): the inverse of `inFrame`. */
+export function fromFrame(
+  { x, z, angle }: { x: number; z: number; angle: number },
+  u: number,
+  v: number,
+  out = { x: 0, z: 0 }, // pass one to reuse it where this runs every step
+) {
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  out.x = x + u * c - v * s;
+  out.z = z + u * s + v * c;
   return out;
 }
 

@@ -57,7 +57,9 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     shoves: { dx: number; dz: number }[] = [],
     rolls = { n: 0 }, // how often the game's stream is rolled
     // a house wall the crowd collides with: none unless a test sets one (pushes o out and says so, as BuildingIndex.collide)
-    walls = { collide: (_o: { x: number; z: number }, _r: number) => false },
+    walls = {
+      collide: (_o: { x: number; z: number }, _r: number, _from?: { x: number; z: number }) => false,
+    },
     // no water unless a test puts some in; wet ground is 1 m deep unless a test says how deep
     lake = {
       isWet: (_x: number, _z: number) => false,
@@ -84,7 +86,8 @@ function crowd(sideM = 0, town?: ReturnType<typeof townAt>) {
     roads: town?.roads ?? { lines: [path], forEachCell: () => {} },
     // only what the pedestrians touch; a real index needs the map data
     buildings: {
-      collide: (o: { x: number; z: number }, r: number) => walls.collide(o, r),
+      collide: (o: { x: number; z: number }, r: number, _over?: unknown, from?: { x: number; z: number }) =>
+        walls.collide(o, r, from),
       footprints: town?.footprints ?? [],
     } as unknown as BuildingIndex,
     labels: town?.labels ?? [],
@@ -252,6 +255,22 @@ describe('pedestrians you drive into', () => {
     expect(w.shoves[0].dx).toBeLessThan(0); // pushed away from them: they came from the east
     expect(Math.hypot(w.player.x, w.player.z)).toBeGreaterThan(0.5);
     expect(w.toasts.length).toBeGreaterThan(0);
+  });
+
+  it('check the walls from where they stood after the last check, past a move made in between', () => {
+    // a step back from a shot (pickadoll.ts) moves them without a wall check: the next one must start from before it,
+    // or a room's thin wall would let it through
+    const w = crowd(),
+      froms: { x: number; z: number }[] = [];
+    w.walls.collide = (_o, _r, from) => {
+      if (from) froms.push({ ...from });
+      return false;
+    };
+    w.c.update(w.player, 0.05);
+    const x = w.n.x;
+    w.n.x += 0.5;
+    w.c.update(w.player, 0.05);
+    expect(froms.at(-1)).toEqual({ x, z: w.n.z });
   });
 
   it("wading after the player, stop at a jetty's side rather than step up onto it (#2602)", () => {
