@@ -1313,9 +1313,12 @@ function ringbananSpot() { const p = rc?.plane, r0 = rings?.course.rings[0]; if 
   return { x: p.x + Math.sin(p.h) * side * RINGBANAN_BESIDE_M, z: p.z - Math.cos(p.h) * side * RINGBANAN_BESIDE_M, h, name: "the RC plane's stand, facing the ring course" }; }
 // lab donuts: the loan ends once you walk away from the car, so it isn't a free car
 function returnDonutLoan() { let i = 0; while (i < cars.length && !cars[i].lent) i++; const c = cars[i]; if (!c || !loanOver(game.inCar, player.x - c.x, player.z - c.z)) return; if (game.lastCar === c) game.lastCar = null; colony.hopOffCar(meshed(c)); removeCar(c); toast('”Tack för lånet. Den tar ja tebax.”', 3); }
+// the car you drive on the car park is in the challenge, its slide free to open to a donut (Car.inDonuts, rapier-drive.ts), and grip-first again once it leaves; the loan car always
+let donutCar: Car | null = null;
+function markDonutCar() { const c = donuts?.onLot ? game.pcar : null; if (c === donutCar) return; if (donutCar && !donutCar.lent) donutCar.inDonuts = false; if (c) c.inDonuts = true; donutCar = c; }
 // the car you last got out of, else a raggarbil from the `car` command, set on the car park's start
 function bringDonutCar() { let c = game.lastCar && cars.find(o => o === game.lastCar && !wrecked(o) && o.T.locomotion !== Locomotion.WATER && topSpeedOf(o) * o.T.off > DRIVING.DRIFT_MIN_V);   // a stock EPA can't drift out there, nor a hull at all
-  if (!c) { if (commands.execute('car impala1970', 'input').ok) c = cars.at(-1); if (c) c.lent = true; }
+  if (!c) { if (commands.execute('car impala1970', 'input').ok) c = cars.at(-1); if (c) c.lent = c.inDonuts = true; }
   if (!c) return;
   Object.assign(c, DONUT_START); c.v = c.slip = c.drift = c.boost = 0; c.air = c.vy = c.airT = 0; c.vh = c.h; placeCar(meshed(c)); }
 // where you stand (or the car you drive does) and where the camera looks: ?at= for lab on, and for the coordinates line further down
@@ -1401,7 +1404,7 @@ placeNoteBoards({ scene, sites: gatewaySites.filter(gateways.shows), groundAt, d
 
 // ?lab=donuts: the raggare's donut challenge on the car park (src/game/donut-lab.ts, the rules in sim/donuts.ts)
 let donuts: DonutLab | null = null;
-if (lab.on('donuts')) labLoad(import('./donut-lab')).then(m => { const made = new m.DonutLab({ stage: $('stage'), lot: D.pa?.find(p => p.i === DONUT_LOT_ID)?.p ?? [], car: () => (game.inCar && game.pcar ? game.pcar : null), records }); donuts = made; loop.addStepUpdate(() => { donuts?.step(); returnDonutLoan(); }); }).catch(err => console.warn('Lab: donuts failed', err));
+if (lab.on('donuts')) labLoad(import('./donut-lab')).then(m => { const made = new m.DonutLab({ stage: $('stage'), lot: D.pa?.find(p => p.i === DONUT_LOT_ID)?.p ?? [], car: () => (game.inCar && game.pcar ? game.pcar : null), records }); donuts = made; loop.addStepUpdate(() => { donuts?.step(); markDonutCar(); returnDonutLoan(); }); }).catch(err => console.warn('Lab: donuts failed', err));
 
 // ---------- pickups: items lying in the village, which E takes into your hands (src/game/sim/pickups.ts, #339) ----------
 // each waits at its spot while you don't own its item: the shovel, against the house in the middle of Torget

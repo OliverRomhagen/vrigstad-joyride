@@ -66,7 +66,7 @@ export function registerCarTunables(t: Tunables): void {
       unit: 'share',
       min: 0,
       max: 1,
-      help: 'of the acceleration left in a slide on drive(); the car you drive uses physics.drive.drift-throttle, bar the donut challenge’s loan car',
+      help: 'of the acceleration left in a slide on drive(); the car you drive uses physics.drive.drift-throttle, bar a car in the donut challenge',
     },
     BRAKE_MS2: {
       name: 'brake',

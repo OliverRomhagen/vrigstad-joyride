@@ -18,6 +18,7 @@ import {
   tyreSkid,
 } from '#game/sim/sounds/tyres';
 import { topSpeedOf } from '#game/sim/upgrades';
+import { Locomotion } from '#game/sim/vehicle-spec';
 import type { Surface } from '#world/data';
 import type { Rnd } from '#world/random';
 import type { WorldPoint } from './place';
@@ -86,7 +87,8 @@ export class TyreSound<C extends TyreCar = TyreCar> {
       sliding.throttle = car.thr;
       sliding.braking = this.locksWheels(car);
       sliding.slipRad = car.slip;
-      sliding.wet = car.wet;
+      // a hull on water slides on nothing that squeals: a jetski's wet is never set, yours or a friend's
+      sliding.wet = car.wet || car.T.locomotion === Locomotion.WATER;
       // the charge stays put after a drift until the next one starts: only a drift on now is charging
       sliding.chargeS = car.drift ? car.charge : 0;
     }

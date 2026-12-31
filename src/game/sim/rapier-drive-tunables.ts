@@ -97,8 +97,8 @@ export const RAPIER_DRIVE = {
   // holds it, and DRIFT_DONUT_SLIP_RAD, at or under the line's own cap (DRIVING.DRIFT_MAX_SLIP), whatever they are set
   // to: past it the nose would chase an angle the line never reaches, and spin
   DRIFT_SLIP_RAD: 0.9,
-  // the loan car's wall (rad), in place of DRIFT_SLIP_RAD: a donut's, as wide as the slip cap, so the donut challenge (lab
-  // donuts) still spins round on its car park. Its slide doesn't wash out at the wall
+  // the wall of a car in the donut challenge (rad), its loan car or yours on its car park, in place of DRIFT_SLIP_RAD:
+  // a donut's, as wide as the slip cap, so the challenge (lab donuts) still spins round. Its slide doesn't wash out there
   DRIFT_DONUT_SLIP_RAD: 1,
   // how fast a held slide opens by itself, left alone (rad/s): the oversteer the player has to catch (#2861). Left alone,
   // it opens slowly and then dies: at 36 km/h, after a tap of the steer, it is at nine tenths of its wall at about 2.4 s
@@ -118,7 +118,7 @@ export const RAPIER_DRIVE = {
   // a second
   DRIFT_WALL_DRAG: 3,
   // the share of the engine's pull a slide held off its wall keeps (drive()'s DRIVING.DRIFT_THR, 0.35, for traffic, the
-  // police and the donut challenge's loan car): 0.35, less DRIVING.DRIFT_DRAG, left a worked slide too weak to power round a roundabout ("orkar knappast
+  // police and a car in the donut challenge): 0.35, less DRIVING.DRIFT_DRAG, left a worked slide too weak to power round a roundabout ("orkar knappast
   // att sladda runt i rondellen"). At its wall the throttle still gives nothing, so a slide left alone still washes out
   // The EPA and the traktor (acc 4 and 3.5) still lose a little in one. A slide out-pulls gripping near top speed only
   // past an acc of about 2.5 / (DRIFT_THROTTLE − 0.4), 16.7 here: the rc car with its engine upgrade (15.6) is near, so
@@ -322,7 +322,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'rad',
     min: 0.1,
     max: 1,
-    help: 'the donut challenge’s loan car’s wall, in place of drift-slip, where it doesn’t wash out; never wider than driving.drift-max-slip',
+    help: 'the wall of a car in the donut challenge, in place of drift-slip, where it doesn’t wash out; never wider than driving.drift-max-slip',
   });
   // never near 0: holdSlide's own countersteer is held under nine tenths of it, so at 0 a slide left alone would never
   // open, meet its wall or wash out, and would charge for as long as Space is held. Too little is as bad, as the wall
@@ -350,7 +350,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     unit: 'share',
     min: 0,
     max: 1,
-    help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out. The donut challenge’s loan car, with no wall, keeps driving.drift-throttle',
+    help: 'of the engine left to a slide held off its wall; at the wall the throttle gives nothing, so one left alone still washes out. A car in the donut challenge, with no wall, keeps driving.drift-throttle',
   });
   add('drift-sliding-tyres', 'DRIFT_SLIDING_TYRES_MS2', {
     unit: 'm/s²',
@@ -364,7 +364,7 @@ export function registerRapierDriveTunables(t: Tunables): void {
     // leaves no band to charge in: at 0.85 the band there is still 0.0475 rad wide, room to hold a charge in
     min: 0.85,
     max: 0.95,
-    help: 'of its wall a held slide counts as at it from: there it charges nothing and, but for the loan car, washes out',
+    help: 'of its wall a held slide counts as at it from: there it charges nothing and, but in the donut challenge, washes out',
   });
   add('drift-charge-share', 'DRIFT_CHARGE_SHARE', {
     unit: 'share',

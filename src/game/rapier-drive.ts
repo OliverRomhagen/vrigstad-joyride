@@ -642,14 +642,15 @@ export class RapierDrive {
       c.flickDir = d;
       c.flickT = 0;
     }
-    // a slide charges only while the player holds it off its wall: one left alone at the wall earns no turbo. The loan
-    // car's donut sits at its wall, and its challenge counts on the turbo that carries a run past letting go
+    // a slide charges only while the player holds it off its wall: one left alone at the wall earns no turbo. A car in
+    // the donut challenge (Car.inDonuts) sits at its donut's wall, and its challenge counts on the turbo that carries a
+    // run past letting go
     if (this.drift) {
       const lv = body.linvel(_lv),
         wall = this.slideWidest(c, Math.hypot(lv.x, lv.z)),
         open = this.slideOpen(body),
         band = slideChargeBand(wall);
-      if (open > band.from && (c.lent || this.slideAim < band.to)) this.charge += STEP_S;
+      if (open > band.from && (c.inDonuts || this.slideAim < band.to)) this.charge += STEP_S;
     }
     this.boost = c.wet ? 0 : Math.max(0, this.boost - STEP_S);
     this.loose = Math.max(0, this.loose - STEP_S);
@@ -790,18 +791,19 @@ export class RapierDrive {
       // what the sliding tyres scrubbed past the slide's own pull (acc·DRIFT_THROTTLE·thr − DRIFT_DRAG) is given back along the
       // way the car goes, so a slide at full throttle powers on, more than drive()'s DRIFT_THR lets traffic, and lasts as long as Space is held.
       // At its wall the throttle gives nothing and it loses DRIFT_WALL_DRAG instead, so a slide left there washes out
-      // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. The loan car's donut is the
-      // exception: it has no wall and keeps drive()'s DRIFT_THR, as at DRIFT_THROTTLE, held at full lock, it sped up and widened off the lot
+      // under DRIVING.DRIFT_KEEP_V and ends with no turbo: holding a slide is the player's work. A car in the donut challenge
+      // (Car.inDonuts) is the exception: it has no wall and keeps drive()'s DRIFT_THR, as at DRIFT_THROTTLE, held at
+      // full lock, it sped up and widened off the lot
       const lv = body.linvel(_lv),
         now = Math.hypot(lv.x, lv.z),
-        atWall = !c.lent && this.slideAim >= RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * this.slideWidest(c, now),
+        atWall = !c.inDonuts && this.slideAim >= RAPIER_DRIVE.DRIFT_AT_WALL_SHARE * this.slideWidest(c, now),
         // never past the speed it is held to, as drive() caps its slide at its limit: a limping or flat-tyred car's
         // slide doesn't speed it up past it
         held = Math.min(
           speedBefore +
             (atWall
               ? -RAPIER_DRIVE.DRIFT_WALL_DRAG
-              : (thr > 0 ? acc * (c.lent ? DRIVING.DRIFT_THR : RAPIER_DRIVE.DRIFT_THROTTLE) * thr : 0) -
+              : (thr > 0 ? acc * (c.inDonuts ? DRIVING.DRIFT_THR : RAPIER_DRIVE.DRIFT_THROTTLE) * thr : 0) -
                 DRIVING.DRIFT_DRAG) *
               STEP_S,
           cap,
@@ -922,22 +924,23 @@ export class RapierDrive {
   }
 
   /**
-   * The widest a held slide may open at speed `v` (rad): RAPIER_DRIVE.DRIFT_SLIP_RAD (the loan car's
-   * DRIFT_DONUT_SLIP_RAD, a car type's drift.maxSlipRad), and never wider than pulls as hard as gripping may, nor than
-   * the line's cap (DRIVING.DRIFT_MAX_SLIP, or the car type's drift.maxSlipRad), whatever the tunables say: past the
-   * cap the nose would chase an angle the line never reaches, and spin. It is the wall a slide left alone comes round to.
+   * The widest a held slide may open at speed `v` (rad): RAPIER_DRIVE.DRIFT_SLIP_RAD (a car in
+   * the donut challenge's DRIFT_DONUT_SLIP_RAD, a car type's drift.maxSlipRad), and never wider than pulls as hard as
+   * gripping may, nor than the line's cap (DRIVING.DRIFT_MAX_SLIP, or the car type's drift.maxSlipRad), whatever the
+   * tunables say: past the cap the nose would chase an angle the line never reaches, and spin. It is the wall a slide left alone comes round to.
    */
   private slideWidest(c: Car, v: number) {
     const cap = c.T.drift?.maxSlipRad ?? DRIVING.DRIFT_MAX_SLIP,
-      // the donut challenge's loan car (lab donuts) keeps a donut's wide angle, which the challenge's turns are counted on
+      // a car in the donut challenge (lab donuts: its loan car, or yours on its car park) keeps a donut's wide angle,
+      // which the challenge's turns are counted on
       widest = Math.min(
         cap,
-        c.T.drift?.maxSlipRad ?? (c.lent ? RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD : RAPIER_DRIVE.DRIFT_SLIP_RAD),
+        c.T.drift?.maxSlipRad ?? (c.inDonuts ? RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD : RAPIER_DRIVE.DRIFT_SLIP_RAD),
       );
-    if (c.lent) return widest;
+    if (c.inDonuts) return widest;
     // no wider than pulls the car round as hard as gripping may (the steering assist's cap, on this ground): the line
     // follows the nose at DRIFT_LINE_GRIP times the angle, so at speed a wide slide would out-corner grip and keep its
-    // speed, and Space would take every fast bend. Not the loan car, whose donut is the point
+    // speed, and Space would take every fast bend. Not a car in the donut challenge, whose donut is the point
     const pullRoom =
       ((c.T.handling.latMaxMs2 ?? RAPIER_DRIVE.LAT_MAX_MS2) - RAPIER_DRIVE.DRIFT_SLIDING_TYRES_MS2) * this.groundGrip;
     // the floor gives way to a cap under it, which no tunable reaches: drift-slip and either drift-max-slip go down to

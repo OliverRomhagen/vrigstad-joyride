@@ -130,6 +130,12 @@ describe('TyreSound', () => {
     expect(player.started[1].stopped).toBe(true);
   });
 
+  it('is silent on a jetski turning hard, though nothing sets its wet, as a friend’s is drawn', () => {
+    const { player, tyres } = tyresOf();
+    tyres.update({ ...volvo({ v: 10, thr: 1, slip: 0.44 }), type: 'jetski' as const, T: specFor('jetski') }, false);
+    expect(player.started).toEqual([]);
+  });
+
   it('starts again when its voice was taken for a sound that matters more', () => {
     const { player, tyres } = tyresOf();
     const car = volvo({ v: 20, slip: 0.9 });
