@@ -461,9 +461,9 @@ export function hoverClimbMs(n: ToyNumbers) {
 }
 
 /** m above the ground a flying or hovering build's climb can reach, at least and at most, whatever its parts */
-const CEILING_RANGE_M: Readonly<Record<'FLIES' | 'HOVERS', readonly [number, number]>> = {
-  FLIES: [60, 300],
-  HOVERS: [30, 150],
+const CEILING_RANGE_M: Readonly<Record<typeof ToyMotion.FLIES | typeof ToyMotion.HOVERS, readonly [number, number]>> = {
+  [ToyMotion.FLIES]: [60, 300],
+  [ToyMotion.HOVERS]: [30, 150],
 };
 
 /**
@@ -477,12 +477,12 @@ export function ceilingM(n: ToyNumbers): number {
   if (n.motion === ToyMotion.FLIES) {
     const stock = builtNumbers(DEFAULT_BUILDS.RC_PLANE),
       k = Math.sqrt((n.wingM2 / n.massKg / (stock.wingM2 / stock.massKg)) * (tw(n) / tw(stock)));
-    return clamp(RC_PLANE.CEILING_M * k, ...CEILING_RANGE_M.FLIES);
+    return clamp(RC_PLANE.CEILING_M * k, ...CEILING_RANGE_M[ToyMotion.FLIES]);
   }
   if (n.motion === ToyMotion.HOVERS) {
     const stock = builtNumbers(DEFAULT_BUILDS.RC_HELI),
       k = Math.sqrt(Math.max(0, tw(n) - 1) / (tw(stock) - 1));
-    return clamp(RC_HELI.CEILING_M * k, ...CEILING_RANGE_M.HOVERS);
+    return clamp(RC_HELI.CEILING_M * k, ...CEILING_RANGE_M[ToyMotion.HOVERS]);
   }
   return 0;
 }
