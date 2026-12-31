@@ -49,15 +49,19 @@ describe('the haircut', () => {
 
 describe('the barber chair', () => {
   const room = { floorY: 7 } as Room;
-  function setUp(builderRefusal: string | null = null, { asYourself = true, builderOpen = false } = {}) {
+  function setUp(
+    builderRefusal: string | null = null,
+    { asYourself = true, builderOpen = false, kr = 0, knockedDown = false } = {},
+  ) {
     const chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v),
       player = { x: chair.x + 0.8, z: chair.z, h: 0 },
       seen = { sat: [] as boolean[], sessions: [] as LookSession[], closed: 0 },
       salon = new Salon({
         room,
-        game: { inCar: false },
+        game: { inCar: false, started: true },
+        knockedDown,
         player,
-        wallet: { kr: 0 },
+        wallet: { kr },
         asYourself,
         builder: { isOpen: builderOpen },
         standAt: (x, z, h) => Object.assign(player, { x, z, h }),
@@ -106,6 +110,22 @@ describe('the barber chair', () => {
     expect(s.tabs).toBeUndefined(); // Your look alone
   });
 
+  it('bills nothing while the style you came in with is picked, however little you have', () => {
+    const { seen, sit } = setUp();
+    sit();
+    expect(seen.sessions[0]!.bill?.(SHORT as never, SHORT as never)).toBeNull();
+  });
+
+  it('bills a new style in plain figures when you can pay for it', () => {
+    const { seen, sit } = setUp(null, { kr: HAIRCUT_KR });
+    sit();
+    expect(seen.sessions[0]!.bill?.(SHORT as never, BALD as never)).toEqual({
+      what: 'Haircut',
+      kr: HAIRCUT_KR,
+      over: false,
+    });
+  });
+
   it('says why it cannot cut when you have no money', () => {
     const { seen, sit } = setUp();
     sit();
@@ -126,6 +146,13 @@ describe('the barber chair', () => {
     expect(sit()).toMatchObject({ ok: false });
     expect(salon.seated).toBe(false);
     expect(seen.sessions).toEqual([]);
+  });
+
+  it('seats nobody knocked flat, even when the command is typed', () => {
+    const { seen, sit } = setUp(null, { knockedDown: true });
+    expect(sit()).toMatchObject({ ok: false, text: 'Get up first.' });
+    expect(seen.sessions).toEqual([]);
+    expect(seen.sat).toEqual([]);
   });
 
   it("cuts only your own hair, not another character's", () => {
