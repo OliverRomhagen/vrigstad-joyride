@@ -5,7 +5,9 @@
 // anywhere in its signal's reach, its challenge, or for the plane in a room, a dogfight with the others' planes. Each toy has its own: the plane's rings round Torget, the car's time trial through gates on
 // the ground (both ring-run.ts), and the helicopter's delivery round (delivery-run.ts). Start runs `rc play <toy>
 // <build> <activity>`, which puts the build on the toy, stands you behind it at its stand and gives you its remote; the
-// challenge picked runs while you steer that toy, until its remote is put down. A toy taken at its stand by hand is for
+// challenge picked runs while you steer that toy, until its remote is put down. Bygg om beside the builds runs `rc build
+// <toy> <build> <activity>`, which opens the build mode on the toy from that build and, as it closes, the screen again
+// with what Prova put on it picked. A toy taken at its stand by hand is for
 // roaming, as it always was, unless a mode set its challenge up first (`ready`, as go ringbanan does). No three.js, no DOM.
 import { type Commands, refuse, UsageError } from './commands';
 import { deliveryRecordId } from './delivery-run';
@@ -32,7 +34,15 @@ import {
 import { MISS_PENALTY_S, TORGET_RINGS, TORGET_TRIAL } from './sim/ring-course';
 import { type SketchWorld, sketchCourse } from './sim/setup-sketch';
 import { RANGE_M, ToyKind } from './sim/toy-kinds';
-import { buildToy, DEFAULT_BUILDS, type NamedBuild, type ToyBuild, ToyMotion, VARIANT_BUILDS } from './sim/toy-parts';
+import {
+  buildToy,
+  DEFAULT_BUILDS,
+  type NamedBuild,
+  sameBuild,
+  type ToyBuild,
+  ToyMotion,
+  VARIANT_BUILDS,
+} from './sim/toy-parts';
 import type { OwnBuild, ToyBuildsStore } from './toy-builds-store';
 import { toyStatRows } from './toy-workshop';
 
@@ -130,6 +140,7 @@ const RC_SETUP = 'setup';
 const RC_PLAY = 'play';
 const RC_OFF = 'off';
 const RC_BACK = 'back';
+const RC_BUILD = 'build';
 const RC_REFUSAL = {
   NOT_STARTED: 'not-started',
   IN_CAR: 'in-car',
@@ -165,6 +176,7 @@ export interface RcPlayDeps {
     | 'preview'
     | 'endPreview'
     | 'spinWorkshop'
+    | 'openWorkshop'
   >;
   builds: Pick<ToyBuildsStore, 'list' | 'byId'>;
   records: Pick<RecordsStore, 'best'>;
@@ -212,7 +224,7 @@ export class RcPlay {
 
   constructor(private readonly g: RcPlayDeps) {
     g.commands.register('rc', {
-      usage: `${RC_SETUP} | ${RC_PLAY} <toy> <build> <activity> | ${RC_OFF} | ${RC_BACK}`,
+      usage: `${RC_SETUP} | ${RC_PLAY} <toy> <build> <activity> | ${RC_BUILD} <toy> <build> [activity] | ${RC_OFF} | ${RC_BACK}`,
       help: "the RC toys' setup screen, or a toy with a build to roam or race with",
       details:
         `rc setup opens the screen Lillebror shows: a toy, its build and what to do with it. Its Start runs rc play ` +
@@ -220,11 +232,13 @@ export class RcPlay {
         `ready-made one, or one of yours, own-1 and on) and ${RcActivity.FREE}, the toy's challenge ` +
         `(${TOYS.map(t => CHALLENGE_OF[t.kind].id).join(', ')}) or, for the plane with others in your room, ` +
         `${RcActivity.DOGFIGHT}. It stands you behind the toy with its remote. ` +
+        'rc build opens the build mode on the toy, from that build, and the screen again as it closes. ' +
         'rc off puts the remote down and leaves the challenge. rc back gives the toys back to Lillebror.',
       examples: [
         'rc setup',
         `rc play car ${STOCK_ID} ${TORGET_TRIAL.id}`,
         'rc play plane glider free',
+        `rc build car ${STOCK_ID}`,
         'rc off',
         'rc back',
       ],
@@ -260,6 +274,7 @@ export class RcPlay {
           return 'Pick a toy.';
         }
         if (word === RC_PLAY) return this.play(words[1], words[2], words[3]);
+        if (word === RC_BUILD) return this.rebuild(words[1], words[2], words[3]);
         throw new UsageError();
       },
     });
@@ -309,6 +324,13 @@ export class RcPlay {
         kind: SetupFieldKind.CHOICE,
         label: 'Build',
         options: this.buildOptions(own),
+        // the build mode on the toy picked, from the build picked, and back here as it closes
+        action: {
+          label: 'Bygg om',
+          lang: SV,
+          hint: 'Change its parts and guns, or save a build of your own.',
+          command: `rc ${RC_BUILD}`,
+        },
       };
     return {
       title: 'Lillebrors radiobilar',
@@ -497,6 +519,43 @@ export class RcPlay {
     return b && buildToy(b).numbers?.motion === toy.motion ? b : null;
   }
 
+  // `rc build`: the build mode on the toy, brought home to its stand, from the build named; as it closes, the screen
+  // again on that toy, with what Prova put on it picked, or the build it started from
+  private rebuild(toyWord?: string, buildWord?: string, activityWord?: string) {
+    const toy = TOYS.find(t => t.kind === toyWord?.toLowerCase());
+    if (!toy) return refuse(RC_REFUSAL.NO_SUCH_TOY, `Which toy? ${TOYS.map(t => t.kind).join(', ')}.`);
+    const buildId = (buildWord ?? STOCK_ID).toLowerCase(),
+      build = this.buildFor(toy.kind, buildId);
+    if (!build) return refuse(RC_REFUSAL.NO_SUCH_BUILD, `No such build for the ${toy.label}.`);
+    if (this.g.rc.building !== null) return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close the workshop first.');
+    const activity = activityWord?.toLowerCase() ?? this.values[RcField.ACTIVITY];
+    this.g.rc.readyAt(toy.kind); // puts any remote down, and brings the toy to its stand, on its wheels or skids
+    const opened = this.g.rc.openWorkshop({
+      kind: toy.kind,
+      build,
+      back: tried => {
+        if (!this.g.game.started || this.g.game.inCar) return; // closed under you, as you got into a car
+        this.values = {
+          [RcField.TOY]: toy.kind,
+          [RcField.BUILD]: (tried && this.idOf(toy.kind, tried)) ?? buildId,
+          [RcField.ACTIVITY]: activity ?? RcActivity.FREE,
+        };
+        this.g.openSetup(this.setup(), this.values);
+      },
+    });
+    if (!opened) return refuse(RC_REFUSAL.SCREEN_BUSY, `The ${toy.label} can't be rebuilt now.`);
+    return `${toy.label}: Bygg om.`;
+  }
+
+  // the screen's id for `build` on `kind`: its own, a ready-made one or one of yours, by its parts and ammo
+  private idOf(kind: ToyKind, build: ToyBuild): string | null {
+    const toy = this.toyOfKind(kind);
+    if (sameBuild(toy.stock, build)) return STOCK_ID;
+    const variant = Object.entries(VARIANT_BUILDS).find(([, b]) => sameBuild(b.build, build));
+    if (variant && this.buildFor(kind, variantId(variant[0]))) return variantId(variant[0]);
+    return this.g.builds.list().find(b => sameBuild(b.build, build))?.id ?? null;
+  }
+
   private play(toyWord?: string, buildWord?: string, activityWord?: string) {
     const toy = TOYS.find(t => t.kind === toyWord?.toLowerCase());
     if (!toy) return refuse(RC_REFUSAL.NO_SUCH_TOY, `Which toy? ${TOYS.map(t => t.kind).join(', ')}.`);
@@ -540,8 +599,8 @@ export class RcPlay {
   }
 
   private complete(i: number, before: readonly string[]): readonly string[] {
-    if (i === 0) return [RC_SETUP, RC_PLAY, RC_OFF, RC_BACK];
-    if (before[0] !== RC_PLAY) return [];
+    if (i === 0) return [RC_SETUP, RC_PLAY, RC_BUILD, RC_OFF, RC_BACK];
+    if (before[0] !== RC_PLAY && before[0] !== RC_BUILD) return [];
     if (i === 1) return TOYS.map(t => t.kind);
     const toy = TOYS.find(t => t.kind === before[1]);
     if (!toy) return [];

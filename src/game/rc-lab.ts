@@ -387,6 +387,9 @@ export class RcLab {
   private readonly viewBefore = { yaw: 0, pitch: 0 }; // the camera as the build mode or the preview opened, given back as it closes
   // the toy Lillebror's screen frames, and the build it shows on it, while that screen is open (preview)
   private previewNow: { kind: ToyKind; build: ToyBuild } | null = null;
+  // who opened the build mode from Lillebror's screen, told as it closes what Prova put on the toy (null for none)
+  private workshopBack: ((tried: ToyBuild | null) => void) | null = null;
+  private workshopTried: ToyBuild | null = null;
   private guns: readonly MountedGun[] = built(DEFAULT_BUILDS.RC_PLANE).guns; // the plane's, left first
   private gunTimers: GunTimers = newGunTimers(this.guns);
   private readonly firing: number[] = []; // the guns that fire this step, reused
@@ -860,11 +863,17 @@ export class RcLab {
     view.lookOff = 0;
   }
 
-  /** B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. */
-  openWorkshop(): boolean {
-    const kind = this.near();
-    if (!kind || (kind === ToyKind.HELI && !this.heli.onGround)) return false; // the helicopter on its skids
+  /**
+   * B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. From
+   * Lillebror's screen (`rc build`), `on` names the toy, wherever you stand, and the build to start from, and `back` is
+   * told as the build mode closes what Prova put on the toy, or null when nothing was.
+   */
+  openWorkshop(on?: { kind: ToyKind; build: ToyBuild; back(tried: ToyBuild | null): void }): boolean {
+    const kind = on ? on.kind : this.near();
+    if (!kind || this.now || this.building || (kind === ToyKind.HELI && !this.heli.onGround)) return false; // the helicopter on its skids
     this.endPreview();
+    this.workshopBack = on?.back ?? null;
+    this.workshopTried = null;
     const { view, player } = this.g,
       toy = this.toyOf(kind);
     this.buildingNow = kind;
@@ -883,10 +892,14 @@ export class RcLab {
       {
         name: kind === ToyKind.CAR ? this.car.T.name : kind === ToyKind.PLANE ? PLANE_NAME : HELI_NAME,
         motion: MOTION_OF[kind],
-        build: this.builds[kind],
+        build: on?.build ?? this.builds[kind],
         base: kind === ToyKind.CAR ? this.carBase : null,
       },
-      b => this.applyBuild(kind, b),
+      b => {
+        if (!this.applyBuild(kind, b)) return false;
+        this.workshopTried = b;
+        return true;
+      },
     );
     return true;
   }
@@ -1488,6 +1501,10 @@ export class RcLab {
     view.camYaw = this.viewBefore.yaw;
     view.camPitch = this.viewBefore.pitch;
     view.lookOff = 0;
+    // a step after it closed, so Prova, which runs after the close, has put its build on
+    const back = this.workshopBack;
+    this.workshopBack = null;
+    back?.(this.workshopTried);
   }
 
   // m the plane is above the ground under it

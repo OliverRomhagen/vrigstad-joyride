@@ -67,6 +67,13 @@ function setUp(started = true, more: readonly OwnBuild[] = [], peers: number | n
     spinWorkshop: (dx: number, dy: number) => {
       did.push(`spin ${dx} ${dy}`);
     },
+    // the build mode as `rc build` opens it: what it opened on, and its `back`, for a test to close it with
+    workshopOn: null as { kind: ToyKind; build: ToyBuild; back(tried: ToyBuild | null): void } | null,
+    openWorkshop: (on: { kind: ToyKind; build: ToyBuild; back(tried: ToyBuild | null): void }) => {
+      did.push('workshop ' + on.kind);
+      rc.workshopOn = on;
+      return true;
+    },
   };
   let redraws = 0;
   const commands = new Commands(),
@@ -321,5 +328,46 @@ describe('the RC toys: rc play', () => {
     expect(round.route).toBe(SketchRoute.NONE);
     // asked again, the same sketch: cut from the world once
     expect(options(ToyKind.PLANE)[1]!.sketch).toBe(rings);
+  });
+});
+
+describe('the RC toys: rc build, Bygg om on the screen', () => {
+  it('puts Bygg om beside the builds, running the picks under rc build', () => {
+    const t = setUp(),
+      setup = t.play.setup(),
+      field = setup.fields.find(f => f.id === 'build') as ChoiceField;
+    expect(field.action?.label).toBe('Bygg om');
+    const values = { toy: ToyKind.PLANE, build: 'glider', activity: 'free' };
+    expect(setupLine(setup, values, field.action!.command)).toBe('rc build plane glider free');
+  });
+
+  it('opens the build mode on the toy at its stand, from the build named', () => {
+    const t = setUp(),
+      out = t.run('rc build plane glider free');
+    expect(out.ok).toBe(true);
+    expect(t.did).toEqual(['ready plane', 'workshop plane']);
+    expect(t.rc.workshopOn?.build).toEqual(VARIANT_BUILDS.GLIDER.build);
+  });
+
+  it('opens the screen again as it closes, with what Prova put on picked, or the build it started from', () => {
+    const t = setUp();
+    t.run('rc build plane glider rings');
+    t.rc.workshopOn!.back(DEFAULT_BUILDS.RC_PLANE);
+    expect(t.opened.at(-1)?.values).toEqual({ toy: ToyKind.PLANE, build: 'standard', activity: 'rings' });
+    t.run('rc build plane standard rings');
+    t.rc.workshopOn!.back(null);
+    expect(t.opened.at(-1)?.values).toEqual({ toy: ToyKind.PLANE, build: 'standard', activity: 'rings' });
+    t.run('rc build plane standard free');
+    t.rc.workshopOn!.back(VARIANT_BUILDS.GLIDER.build); // the glider is also yours, own-1: the ready-made id comes first
+    expect(t.opened.at(-1)?.values.build).toBe('glider');
+  });
+
+  it('refuses an unknown toy, a build for another toy, and while the build mode is open', () => {
+    const t = setUp();
+    expect(t.run('rc build boat standard').ok).toBe(false);
+    expect(t.run('rc build car glider').ok).toBe(false);
+    t.rc.building = ToyKind.CAR;
+    expect(t.run('rc build car standard').ok).toBe(false);
+    expect(t.did).toEqual([]);
   });
 });

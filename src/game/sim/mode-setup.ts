@@ -133,11 +133,27 @@ export const ChoiceLook = {
 } as const;
 type ChoiceLook = (typeof ChoiceLook)[keyof typeof ChoiceLook];
 
+/**
+ * A button beside a field that does something with the picks other than Start, such as rebuilding the toy picked: it
+ * runs the line Start would (setupLine) under its own command, after the screen closes, so the console can run it too.
+ */
+export interface SetupAction {
+  readonly label: string;
+  /** the label's language when it isn't English, for a screen reader */
+  readonly lang?: string;
+  /** what it does, in a line, for a screen reader and the button's title */
+  readonly hint: string;
+  /** the command the picks are added to, as ModeSetup.command is */
+  readonly command: string;
+}
+
 export interface ChoiceField extends FieldBase {
   readonly kind: typeof SetupFieldKind.CHOICE;
   readonly options: readonly SetupOption[];
   /** BUTTONS when left out */
   readonly look?: ChoiceLook;
+  /** a button beside it; a staged setup draws a field with one open, never folded away */
+  readonly action?: SetupAction;
 }
 
 export interface PickField extends FieldBase {
@@ -448,11 +464,11 @@ export type SetupValues = Readonly<Record<string, SetupValue>>;
 export const NONE_PICKED = '-';
 
 /**
- * The line Start runs: the setup's command, then each field's value as a word, in order. A choice is its option's id, a
+ * The line Start runs: the setup's command (or an action's), then each field's value as a word, in order. A choice is its option's id, a
  * pick its ids joined by commas (NONE_PICKED for none), a level its sliders' values in the sliders' order.
  */
-export function setupLine(setup: ModeSetup, values: SetupValues): string {
-  const words = [setup.command];
+export function setupLine(setup: ModeSetup, values: SetupValues, command = setup.command): string {
+  const words = [command];
   for (const f of setup.fields) {
     const v = values[f.id];
     if (f.kind === SetupFieldKind.CHOICE) words.push(choiceOf(f, values) ?? NONE_PICKED);
