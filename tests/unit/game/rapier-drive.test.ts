@@ -994,9 +994,9 @@ describe('rapier drive', () => {
   // Drives into a slide at `speed` (m/s), then holds Space, `lock` and full throttle for `seconds`, logging each step's
   // turn (rad/s, as the heading grows), slip (rad, between the nose and the way it went over the step, not c.slip,
   // which is capped), speed along the way (m/s) and place.
-  function slide(speed: number, seconds: number, lock: (i: number) => number, lent = false) {
+  function slide(speed: number, seconds: number, lock: (i: number) => number, inDonuts = false) {
     const rig = makeRig(wide),
-      c = { ...car(), lent } as Car;
+      c = { ...car(), inDonuts } as Car;
     for (let i = 0; i < 3000 && c.v < speed; i++) tick(rig, c, 1, 0, false);
     const steps: {
       yaw: number;
@@ -1113,16 +1113,16 @@ describe('rapier drive', () => {
       }
   });
 
-  it('a held slide stays within driving.drift-max-slip set low, the loan car too, rather than chasing a wider angle and spinning', () => {
+  it('a held slide stays within driving.drift-max-slip set low, a car in the donut challenge too, rather than chasing a wider angle and spinning', () => {
     const most = DRIVING.DRIFT_MAX_SLIP;
     DRIVING.DRIFT_MAX_SLIP = 0.6; // under physics.drive.drift-slip 0.9 and drift-donut-slip 1
     try {
-      for (const lent of [false, true]) {
-        const { c, steps } = slide(10, 2, () => 1, lent);
+      for (const inDonuts of [false, true]) {
+        const { c, steps } = slide(10, 2, () => 1, inDonuts);
         const turned = mean(steps.slice(60).map(s => Math.abs(s.yaw)));
         expect(c.drift).toBe(1); // still the slide it started as
         expect(Math.max(...steps.map(s => Math.abs(s.slip)))).toBeLessThan(0.6 + 0.02); // never past the cap
-        // aiming past the cap, the nose dragged the line round at 235°/s, and the loan car at 258°/s, a spin on the spot
+        // aiming past the cap, the nose dragged the line round at 235°/s, and a car in the donut challenge at 258°/s, a spin on the spot
         expect(turned).toBeLessThan((150 * Math.PI) / 180);
         expect(Math.min(...steps.map(s => s.up))).toBeGreaterThan(0.9);
       }
@@ -1131,7 +1131,8 @@ describe('rapier drive', () => {
     }
   });
 
-  it("the donut challenge's loan car holds a donut's radian at full lock, and doesn't wash out", () => {
+  it("a car in the donut challenge, your own as much as the loan car, holds a donut's radian at full lock, and doesn't wash out", () => {
+    // Car.inDonuts, not lent: the challenge puts the car you last got out of on the car park, and that one isn't lent
     const { c, steps } = slide(10, 5, () => 1, true),
       held = steps.slice(60).map(s => Math.abs(s.slip));
     expect(Math.min(...held)).toBeGreaterThan(RAPIER_DRIVE.DRIFT_DONUT_SLIP_RAD - 0.05); // measured 0.98
