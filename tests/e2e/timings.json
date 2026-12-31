@@ -48,7 +48,7 @@
   "smoke.spec.js › game (index.html) › reaches east to Hagabanan: ?at= puts you at the motocross track's start gate, on the ground (#117)": 37,
   "smoke.spec.js › game (index.html) › starts you on the church tower with ?at= (#1526, #225)": 39,
   "smoke.spec.js › game (index.html) › the clock keeps running through the night and past midnight, with no skip (#1677)": 33,
-  "smoke.spec.js › game (index.html) › the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, and its old lab flag is ignored": 45,
+  "smoke.spec.js › game (index.html) › the game draws with the WebGPU renderer, or its WebGL 2 fallback, for everyone, its old lab flag is ignored, and ?dpr= holds the pixel ratio": 45,
   "smoke.spec.js › game (index.html) › the garage resprays the car and paints flames on it, and its Kliv ur gets you out": 47,
   "smoke.spec.js › game (index.html) › the kiosk is shut at the front after dark, and a knock on its back opens her hatch, with its old lab flag ignored": 46,
   "smoke.spec.js › game (index.html) › the lift opens the garage, where Laga shows on the car before one bill mends and tunes it, and ?lab=garage is ignored": 46,

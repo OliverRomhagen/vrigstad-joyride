@@ -36,16 +36,22 @@ export interface FrameSummary {
 /** What drew the recorded frames. */
 export interface RenderFacts {
   renderer: RendererKind;
+  /** the pixel ratio the frames were drawn at, the highest if it changed while recording */
   pixelRatio: number;
+  /** the lowest, when the ratio changed while recording (sim/pixel-ratio.ts) */
+  lowestPixelRatio?: number;
   /** the canvas's drawing buffer (pixels) */
   width: number;
   height: number;
 }
 
+const dprRange = ({ pixelRatio: high, lowestPixelRatio: low = high }: RenderFacts) =>
+  low < high ? `${+low.toFixed(2)}–${+high.toFixed(2)}` : `${+high.toFixed(2)}`;
+
 /** A recording as one line to paste beside another renderer's. */
 export function summaryLine(facts: RenderFacts, s: FrameSummary): string {
   return (
-    `${facts.renderer} · dpr ${+facts.pixelRatio.toFixed(2)} · ${facts.width}×${facts.height} · ${s.frames} frames · ` +
+    `${facts.renderer} · dpr ${dprRange(facts)} · ${facts.width}×${facts.height} · ${s.frames} frames · ` +
     `median ${s.medianMs.toFixed(1)} ms · p95 ${s.p95Ms.toFixed(1)} ms · work ${s.workMs.toFixed(1)} ms · ${Math.round(s.calls)} calls`
   );
 }
