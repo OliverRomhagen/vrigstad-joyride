@@ -23,11 +23,10 @@ function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: 
 }
 
 describe('Settings', () => {
-  it('shows a lab experiment’s setting only while it is on', () => {
-    expect(shownSettings(() => false)).not.toContain(SETTINGS.INVERT_CLIMB);
-    expect(shownSettings(() => false)).not.toContain(SETTINGS.FLY_WITH_MOUSE);
-    expect(shownSettings(() => false)).toContain(SETTINGS.INVERT_LOOK);
-    expect(shownSettings(id => id === 'rc')).toEqual(Object.values(SETTINGS));
+  it('shows the RC toys’ settings with no lab experiment on, now that the toys are out for everyone', () => {
+    expect(shownSettings(() => false)).toContain(SETTINGS.INVERT_CLIMB);
+    expect(shownSettings(() => false)).toContain(SETTINGS.FLY_WITH_MOUSE);
+    expect(shownSettings(() => false)).toEqual(Object.values(SETTINGS));
   });
 
   it('starts from the defaults with no storage, or nothing saved', () => {

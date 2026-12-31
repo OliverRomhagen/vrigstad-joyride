@@ -63,6 +63,9 @@ export interface Gateway {
   readonly saysEnded: string;
   /** said instead on the way out, or when getting caught ends its mode, while its host is away (Gunnar home at night) */
   readonly saysAway?: { readonly out: readonly string[]; readonly ended: string };
+  /** the toast while E waits for the mode's code to download, and when that download failed; a plain line by its name without them */
+  readonly saysLoading?: string;
+  readonly saysFailed?: string;
 }
 
 /** A gateway where it stands: the spot E is pressed at, and the way it faces (radians: 0 north, π/2 east). */
@@ -101,7 +104,6 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Give the RC toys back',
     lines: 'go rc; rc setup', // behind the plane at the stand, the remote put down, and Lillebror's screen: a toy, its build, and free roam or its challenge
     leaveLines: 'go rc', // the remote put down and the plane brought home, whatever you were flying
-    lab: 'rc', // a gate of lab rc too, beside its lab.on('rc') checks: the gateway shows its notice and reloads with it on
     host: GatewayHost.LILLEBROR,
     saysIn: [
       'Lillebror: ”Du får låna dom. Men krascha inte planet, va!”',
@@ -114,6 +116,8 @@ export const GATEWAYS: readonly Gateway[] = [
       'Lillebror: ”Tack för lånet. Du får låna igen. Kanske.”',
     ],
     saysEnded: 'Lillebror: ”Haha, där åkte du dit! Ge hit, nu ä dä min tur.”',
+    saysLoading: 'Lillebror is fetching his toys…',
+    saysFailed: "Lillebror's toys didn't load. Reload the page to try again.",
   },
   {
     id: GatewayId.HAGABANAN,
