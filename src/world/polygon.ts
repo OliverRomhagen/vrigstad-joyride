@@ -32,7 +32,7 @@ export function vertexCentre(p: readonly number[]) {
 
 /** Grows `into` to cover the polygon, and returns it; with no `into`, the polygon's own bounding box. */
 export function polygonBounds(
-  p: number[],
+  p: readonly number[],
   into: Bounds = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity },
 ) {
   for (let i = 0; i < p.length; i += 2) {

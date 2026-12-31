@@ -169,6 +169,14 @@ describe('openRoom', () => {
     expect(outward.z).toBeGreaterThan(0);
   });
 
+  it('lets no shove through a wall of a house whose outline lies inside the room', () => {
+    // the house's north outline mapped 0.5 m south of the room's front wall, so a shove from in front of the wall to
+    // just behind it starts and ends outside the house's box
+    const SHORT_HOUSE = [-ROOM_WALL_M, 0.5, 30, 0.5, 30, 6 + ROOM_WALL_M, -ROOM_WALL_M, 6 + ROOM_WALL_M];
+    const o = shove(houseWithRoom(ROOM, SHORT_HOUSE), { x: 2, z: -0.8 }, { x: 2, z: 0.3 });
+    expect(o.z).toBeLessThan(-ROOM_WALL_M);
+  });
+
   it('lets a shove through the door, and in a room', () => {
     const throughDoor = shove(houseWithRoom(), { x: 4.6, z: -0.8 }, { x: 4.6, z: 1.2 }),
       inside = shove(houseWithRoom(), { x: 2, z: 2 }, { x: 6, z: 3 });
