@@ -176,7 +176,7 @@ const LINE_TIE_M = 1.2, // Entrahaken's line pulls on him this high above his fe
   TELEPORT_M = 3; // moved further than this between two of its pulls, something else moved him: the line lets go
 // the weapon you start with
 const START_WEAPON = WEAPONS.findIndex(w => w.id === WeaponId.PICKADOLL);
-// what an RC toy's gun fires (lab rc): a smaller pickadoll's shot (sim/toy-guns.ts), of the ammo its build loads
+// what an RC toy's gun fires: a smaller pickadoll's shot (sim/toy-guns.ts), of the ammo its build loads
 const TOY_GUN_WEAPON = WEAPONS.findIndex(w => w.id === TOY_GUN_FIRES),
   GEGGA = AMMOS.findIndex(a => a.id === AmmoId.GEGGA);
 // hold to aim (the right mouse button, C, or the Aim button): the camera tucks in over your right shoulder and turns
@@ -371,7 +371,7 @@ type Point3 = { x: number; y: number; z: number };
 // until it first bounces, its size as a share of its weapon's (1 but for an RC toy's gun), and whether it is yours:
 // another player's toy's only splats and pushes here, and never marks your crosshair, scores a round or reaches the
 // heist's ears (its impact still sounds); and whether it is from an RC toy's guns, yours or another player's: it hurts
-// nobody (TOY_AMMOS), and yours can hit another player's plane (lab rc, toyShotHits)
+// nobody (TOY_AMMOS), and yours can hit another player's plane (toyShotHits)
 type FlyingShot = Shot & {
   seed: number;
   ammo: number;
@@ -415,13 +415,13 @@ export interface PickadollDeps {
    */
   readonly bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
-  readonly steeringToy?: boolean; // you steer a toy by remote (lab rc): both hands are on the remote, so no aim and no shot
+  readonly steeringToy?: boolean; // you steer a toy by remote: both hands are on the remote, so no aim and no shot
   readonly handsBusy?: boolean; // swimming in deep water (#92) or on a ladder (#2603): both hands are taken, so no aim, no shot and no swing, and the weapon out isn't drawn
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
   switchOnHandlebar?(): void; // Q, or the weapon button, up there: the box's music and firing modes in place of the wheel
-  readonly toyGunsInHand?: boolean; // the toy you steer has guns (lab rc), which the trigger fires: Fire shows for them on touch
+  readonly toyGunsInHand?: boolean; // the toy you steer has guns, which the trigger fires: Fire shows for them on touch
   /**
-   * a shot of your RC plane's guns (lab rc, with lab multiplayer) moved from `a` to `b` this frame: whether it hit another
+   * a shot of your RC plane's guns (with lab multiplayer) moved from `a` to `b` this frame: whether it hit another
    * player's plane, which takes it, so it flies no further
    */
   toyShotHits?(a: Readonly<Point3>, b: Readonly<Point3>, ammo: AmmoId): boolean;
@@ -1842,7 +1842,7 @@ export class Pickadoll {
       this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.inCar ? this.youBody() : null;
       const step = stepShot(s, dt, this.world, this.hit);
       this.world.you = null; // for this shot alone: a throw's aim arc steps through the same world
-      // an RC toy's missile's motor, heard while it burns (lab rc); a bounce cuts it for good, as the motor tumbles
+      // an RC toy's missile's motor, heard while it burns; a bounce cuts it for good, as the motor tumbles
       if (s.burnS !== undefined && !s.isShard)
         this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
       // a homing pea leaves a short trail along the way it flew, so its curve shows: to where it hit, on a hit. None
@@ -1988,7 +1988,7 @@ export class Pickadoll {
    * What a homing shot leaving as `shot` says would lock onto, homing as `spec` says (sim/homing.ts lockHome), among what
    * your shots meet this frame, written to `out`: where it aims on that target and what the target is. False for nothing
    * in its sights. `ownCar` is the car it would leave, never its target. Your own gun's lock asks it, and an RC
-   * helicopter's homing missiles (lab rc) do.
+   * helicopter's homing missiles do.
    */
   lockFor(shot: Readonly<GunShot>, spec: HomingSpec, out: LockTarget, ownCar: RenderedCar | null = null): boolean {
     const probe = this.lockShot;
@@ -2021,13 +2021,13 @@ export class Pickadoll {
     return this.trigger.held;
   }
 
-  /** The right mouse button is held, which aims on foot: an RC helicopter's missiles read it (lab rc). */
+  /** The right mouse button is held, which aims on foot: an RC helicopter's missiles read it. */
   get aimButtonHeld() {
     return this.aimHold.held;
   }
 
   /**
-   * Fires a shot of `ammo` from somewhere other than your hands, an RC toy's gun (lab rc) or a bass box (lab crews): from
+   * Fires a shot of `ammo` from somewhere other than your hands, an RC toy's gun or a bass box (lab crews): from
    * where `shot` says and at its speed, `sizeK` the size of the pickadoll's, and its splat with it, its colour from `seed`
    * (0 to 1). It flies, hits and splats as yours do. A toy's, from no car, hurts nobody: it throws or knocks no one down,
    * and dents, punctures or shoves no car (TOY_AMMOS); a bass box's, from the car it stands on, hurts as the weapons' do,

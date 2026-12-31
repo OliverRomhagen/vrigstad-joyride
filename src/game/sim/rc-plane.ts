@@ -1,4 +1,4 @@
-// A radio-controlled toy plane (#703, lab rc): a high-wing trainer about a metre across, thrown from the hand and flown
+// A radio-controlled toy plane (#703): a high-wing trainer about a metre across, thrown from the hand and flown
 // from where you stand. An arcade flight model rather than an aerodynamic one: the plane flies where its nose points at
 // its airspeed, banking turns it, climbing trades speed for height and diving gives it back, and too slow it stalls and
 // drops its nose. Plain data and functions: no three.js, no DOM.

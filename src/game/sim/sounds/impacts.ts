@@ -509,7 +509,7 @@ export const IMPACT = {
   WOOD: 'wood',
   SOFT: 'soft',
   SPLASH: 'splash',
-  /** an RC toy breaking (lab rc): a hit by a car into it, or the toy into a wall, a tree or the ground */
+  /** an RC toy breaking: a hit by a car into it, or the toy into a wall, a tree or the ground */
   TOY: 'toy',
   /** an RC toy into the water */
   TOY_SPLASH: 'toy-splash',
