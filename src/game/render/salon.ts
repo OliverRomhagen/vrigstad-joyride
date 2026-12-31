@@ -39,6 +39,8 @@ const SHOW_M = 40,
   HIDE_M = 45;
 /** how much of its depth the room's copy in the mirror keeps (see the top): its front, 8.45 m out with the step, lands 4.9 m behind the mirror, inside the house's 5 m */
 const MIRROR_DEPTH_K = 0.58;
+/** how far in from the house's front wall (v = 0) the front's inner side ends, m: the room's side walls and ceiling start there */
+const FRONT_INNER_M = 0.05;
 /** the house's back wall stands this far behind the room's (m, TORGET_9's 13 m deep beige house): the shade box behind the mirror reaches to it */
 const HOUSE_BEHIND_M = 5;
 /** the camera, while you sit in the barber chair (m, in the room's frame from the chair, and over the floor): behind your
@@ -368,16 +370,18 @@ function roomBoxes(): Box[] {
   for (let u = 0; u < w; u++)
     for (let v = 0; v < d; v++) boxes.push(span(u, u + 1, -0.04, 0, v, v + 1, (u + v) % 2 ? TILE_B : TILE_A));
   boxes.push(
-    span(-0.2, 0, 0, h, 0, d, WALL),
-    span(w, w + 0.2, 0, h, 0, d, WALL),
-    span(-0.2, w + 0.2, h, h + 0.08, -0.2, d + 0.2, CEILING),
+    // the side walls and the ceiling start behind the front's inner side, never at or past the house's own wall: there
+    // their ends would show on Torget as a frame round the shop
+    span(-0.2, 0, 0, h, FRONT_INNER_M, d, WALL),
+    span(w, w + 0.2, 0, h, FRONT_INNER_M, d, WALL),
+    span(-0.2, w + 0.2, h, h + 0.08, FRONT_INNER_M, d + 0.2, CEILING),
     // the front's inner side round the window and the door, a hair in from the house's wall
-    span(0, w0 - 0.06, 0, h, 0.01, 0.05, WALL),
-    span(w0 - 0.06, w1 + 0.06, 0, sillM - 0.07, 0.01, 0.05, WALL),
-    span(w0 - 0.06, d0 - 0.1, headM + 0.07, h, 0.01, 0.05, WALL),
-    span(w1 + 0.06, d0 - 0.1, 0, headM + 0.07, 0.01, 0.05, WALL),
-    span(d0 - 0.1, d1 + 0.1, doorH + 0.1, h, 0.01, 0.05, WALL),
-    span(d1 + 0.1, w, 0, h, 0.01, 0.05, WALL),
+    span(0, w0 - 0.06, 0, h, 0.01, FRONT_INNER_M, WALL),
+    span(w0 - 0.06, w1 + 0.06, 0, sillM - 0.07, 0.01, FRONT_INNER_M, WALL),
+    span(w0 - 0.06, d0 - 0.1, headM + 0.07, h, 0.01, FRONT_INNER_M, WALL),
+    span(w1 + 0.06, d0 - 0.1, 0, headM + 0.07, 0.01, FRONT_INNER_M, WALL),
+    span(d0 - 0.1, d1 + 0.1, doorH + 0.1, h, 0.01, FRONT_INNER_M, WALL),
+    span(d1 + 0.1, w, 0, h, 0.01, FRONT_INNER_M, WALL),
     span(0.02, 0.06, 0, 0.12, 0, d, SKIRTING),
     span(w - 0.06, w - 0.02, 0, 0.12, 0, d, SKIRTING),
   );
