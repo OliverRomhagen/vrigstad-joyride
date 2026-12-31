@@ -718,6 +718,7 @@ const FAMILIES = [
   ['On the road', [K.KNALLEN, K.DRAGEN]],
   ['Player characters', [K.KAPAREN]],
   ['Skyttegillet', [K.GUNNAR]],
+  ['The church', [K.PASTORN]],
 ];
 const PERSON_NOTES = {
   [K.RAGGARE_LEGEND]: 'Also a Pigga Pensionär',
@@ -735,6 +736,7 @@ const PERSON_NOTES = {
   [K.KNALLEN]: 'A pedlar from Borås on a round of the village; armed, his staff',
   [K.DRAGEN]: "Knallen's old bandmate; plays at his stops",
   [K.GUNNAR]: "The shooting guild's last member, at the arena's gateway; armed, his gavel",
+  [K.PASTORN]: 'The village priest, who has misplaced his Bible; armed, the Bible back, talking',
 };
 // the weapon drafts by gun, each with who makes it, and each draft's id and name (#868)
 const WEAPON_FAMILIES = [
@@ -900,7 +902,7 @@ const LIBRARY = [
     family: 'Drops',
     status: Status.IN_GAME,
     source: 'src/game/render/drop-props.ts',
-    note: 'Turns and bobs in a glow that says what it is: green an ostkaka (a slice of småländsk curd cake with strawberry jam), money in its biggest note’s colour, cream a gun, gold a legendary; an item with no model yet floats as a carton with a ?',
+    note: 'Turns and bobs in a glow that says what it is: green an ostkaka (a slice of småländsk curd cake with strawberry jam), money in its biggest note’s colour, cream a gun, gold a legendary, pale petrol something a villager lost (Pastorn’s Bible in its knitted cosy); an item with no model yet floats as a carton with a ?',
   })),
   // the game's own shower of notes (L, låt det regna), falling again each time the last has faded
   {
@@ -1005,7 +1007,7 @@ const lineupNames = new Map([[EVERYONE, 'Everyone']]);
 // raggare as brawlers, with garage tools (raggare-brawlers.md), Freddie with his gun; the pensioners, the
 // Jönköpingsbo, the child and the plain crowd have no weapon of their own, though
 // any of them can hold one they're handed (below).
-const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.KNALLEN, K.GUNNAR]); // Knallen's is his staff, drawn in his body, Gunnar's his gavel
+const OWN_WEAPON = new Set([K.KIOSK_KEEPER, K.KNALLEN, K.GUNNAR, K.PASTORN]); // Knallen's is his staff, drawn in his body, Gunnar's his gavel
 const ARMED = {
   [K.JAGARE]: { hand: [-0.4, 0.84, 0.05], gun: 'r3' }, // Jaktlaget's Älgstudsare
   [K.JAGARE_SHORT]: { hand: [-0.26, 0.72, 0.05], gun: 'r1' }, // the club's Luftgevär

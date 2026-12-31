@@ -9,6 +9,7 @@ import {
   holds,
   newMemory,
   openTalk,
+  type TalkMemory,
 } from '#game/dialogue/conversation';
 
 const line = (id: string) => ({ id: 'test.' + id, sv: id });
@@ -49,6 +50,8 @@ const facts =
   f =>
     f === Fact.NIGHT ? night : stars;
 
+const ctx = (f: Facts, memory: TalkMemory, roll = () => 0) => ({ facts: f, memory, roll });
+
 describe('a condition', () => {
   const m = newMemory();
   it('holds for a true fact alone, or a number above 0', () => {
@@ -86,42 +89,42 @@ describe('a condition', () => {
 describe('a conversation', () => {
   it('opens on the first greeting, then remembers you have met', () => {
     const m = newMemory();
-    expect(openTalk(TEST, facts(), m)?.said.id).toBe('test.first');
+    expect(openTalk(TEST, ctx(facts(), m))?.said.id).toBe('test.first');
     expect(m.met).toBe(true);
-    expect(openTalk(TEST, facts(), m)?.said.id).toBe('test.again');
+    expect(openTalk(TEST, ctx(facts(), m))?.said.id).toBe('test.again');
   });
 
   it('says the first opening that holds, wanted before anything else', () => {
-    expect(openTalk(TEST, facts(false, 1), newMemory())?.node).toBe('wanted');
+    expect(openTalk(TEST, ctx(facts(false, 1), newMemory()))?.node).toBe('wanted');
   });
 
   it('says the version of a line that holds: the night one after dark', () => {
-    expect(openTalk(TEST, facts(true), newMemory())?.said.id).toBe('test.first-night');
+    expect(openTalk(TEST, ctx(facts(true), newMemory()))?.said.id).toBe('test.first-night');
   });
 
   it('offers only the answers whose condition holds', () => {
     const m = newMemory();
     m.met = true;
-    expect(openTalk(TEST, facts(), m)?.answers.map(a => a.line.id)).toEqual(['test.a-again-bye']);
+    expect(openTalk(TEST, ctx(facts(), m))?.answers.map(a => a.line.id)).toEqual(['test.a-again-bye']);
     m.flags.push('asked-sausage');
-    expect(openTalk(TEST, facts(), m)?.answers).toHaveLength(2);
+    expect(openTalk(TEST, ctx(facts(), m))?.answers).toHaveLength(2);
   });
 
   it('remembers what an answer sets, for the next conversation', () => {
     const m = newMemory();
-    const talk = openTalk(TEST, facts(), m)!;
-    const reply = answerTalk(TEST, talk, 0, facts(), m)!;
+    const talk = openTalk(TEST, ctx(facts(), m))!;
+    const reply = answerTalk(TEST, talk, 0, ctx(facts(), m))!;
     expect(m.flags).toEqual(['asked-sausage']);
     expect(reply.next(false)?.node).toBe('sausage');
-    answerTalk(TEST, talk, 0, facts(), m);
+    answerTalk(TEST, talk, 0, ctx(facts(), m));
     expect(m.flags).toEqual(['asked-sausage']);
   });
 
   it('runs an answer’s command, and goes on by whether it was refused', () => {
     const m = newMemory();
-    const first = openTalk(TEST, facts(), m)!;
-    const sausage = answerTalk(TEST, first, 0, facts(), m)!.next(false)!;
-    const buy = answerTalk(TEST, sausage, 0, facts(), m)!;
+    const first = openTalk(TEST, ctx(facts(), m))!;
+    const sausage = answerTalk(TEST, first, 0, ctx(facts(), m))!.next(false)!;
+    const buy = answerTalk(TEST, sausage, 0, ctx(facts(), m))!;
     expect(buy.answer.run).toBe('buy korv');
     expect(buy.next(false)?.node).toBe('thanks');
     expect(buy.next(true)?.node).toBe('broke');
@@ -129,14 +132,36 @@ describe('a conversation', () => {
 
   it('ends on an answer that leads nowhere, and on a node with nothing to answer', () => {
     const m = newMemory();
-    const first = openTalk(TEST, facts(), m)!;
-    expect(answerTalk(TEST, first, 1, facts(), m)!.next(false)).toBeNull();
-    expect(openTalk(TEST, facts(false, 3), m)?.answers).toEqual([]);
+    const first = openTalk(TEST, ctx(facts(), m))!;
+    expect(answerTalk(TEST, first, 1, ctx(facts(), m))!.next(false)).toBeNull();
+    expect(openTalk(TEST, ctx(facts(false, 3), m))?.answers).toEqual([]);
   });
 
   it('has no answer past the ones offered', () => {
     const m = newMemory();
-    expect(answerTalk(TEST, openTalk(TEST, facts(), m)!, 2, facts(), m)).toBeNull();
+    expect(answerTalk(TEST, openTalk(TEST, ctx(facts(), m))!, 2, ctx(facts(), m))).toBeNull();
+  });
+
+  it('picks from a set of lines with its roll, the last included', () => {
+    const pool = [line('hi-1'), line('hi-2'), line('hi-3')];
+    const conv: Conversation = {
+      id: 'test',
+      opens: [{ to: 'hi' }],
+      nodes: { hi: { says: [{ line: pool }], answers: [] } },
+    };
+    expect(
+      openTalk(
+        conv,
+        ctx(facts(), newMemory(), () => 0),
+      )?.said.id,
+    ).toBe('test.hi-1');
+    expect(
+      openTalk(
+        conv,
+        ctx(facts(), newMemory(), () => 0.999),
+      )?.said.id,
+    ).toBe('test.hi-3');
+    expect(conversationProblems(conv)).toEqual([]);
   });
 
   it('checks clean', () => {
@@ -155,7 +180,7 @@ describe('the checker', () => {
           answers: [
             { line: line('x'), to: 'nowhere', sets: ['secret'] },
             { line: { id: 'other.y', sv: 'y' } },
-            { line: line('a') },
+            { line: { id: 'test.a', sv: 'not a' } },
           ],
         },
         lonely: { says: [{ line: line('lonely') }], answers: [] },
@@ -166,7 +191,7 @@ describe('the checker', () => {
     expect(p).toContain("lonely can't be reached");
     expect(p).toContain('flag "secret"');
     expect(p).toContain('"other.y"');
-    expect(p).toContain('used twice');
+    expect(p).toContain('two different things');
   });
 
   it('wants a fallback opening and line, and no more answers than fit', () => {

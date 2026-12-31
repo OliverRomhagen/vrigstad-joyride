@@ -7,7 +7,8 @@
 // game's own. Rendering only: reads the drops, never changes them.
 import * as THREE from 'three';
 import type { BoxPart } from '#game/box-part';
-import { DropKind, dropShows, type GroundDrop, isLegendary } from '#game/sim/drops';
+import { BIBLE_ITEM } from '#game/cast/pastorn';
+import { DropKind, dropShows, type GroundDrop, isLegendary, PASTORNS_BIBEL } from '#game/sim/drops';
 import { col } from '#world/three-legacy';
 import { bakeInkEdges } from './ink-edges';
 import { INK_FLAG } from './ink-flag';
@@ -21,6 +22,7 @@ const GlowColour = {
   HEALTH: '#5fd38a', // heal green: red would say danger
   WEAPON: '#fff0cc', // warm cream: any gun
   LEGENDARY: '#ffc83d', // gold: a gun with gold leaf
+  LOST: '#9fe6dc', // pale petrol: something lost, in its owner's colour (Pastorn's Bible wears Syjuntans petrol)
 } as const;
 
 /** the item's middle over the ground (m): waist-high, and how far it bobs (m) and how long a bob takes (s) */
@@ -60,6 +62,8 @@ const WEDGE_R_M = 0.24,
   PLATE_SIDES = 12; // 30° between faces, under the ink's crease: no ink line down every seam
 /** the ostkaka leans its top this far toward the camera (rad), whichever way it has turned */
 const OSTKAKA_TILT_RAD = 0.42;
+/** a lost thing leans less, so its front (the Bible's cross) still faces the camera as it turns past (rad) */
+const LOST_TILT_RAD = 0.25;
 /** with less motion asked for, it is turned so its tip points out to the camera's left: the wedge and one cut show */
 const OSTKAKA_CALM_TURN_RAD = Math.PI / 2 + 0.6;
 const CURD = '#f3e8c8',
@@ -275,6 +279,22 @@ function ostkakaGeo(): THREE.BufferGeometry {
 }
 
 /** The placeholder carton's geometry, its middle at the origin, inked: a ? on each of its four sides and a strip of tape on top. */
+// Pastorn's Bible: his own boxes (cast/pastorn.ts), the knitted petrol cosy with its cream cross and page edge, about
+// 1.6 times life so it reads from where a drop is seen, as the ostkaka is drawn bigger than life
+const BIBLE_K = 1.6;
+function bibleGeo(): THREE.BufferGeometry {
+  return cached('drop:bible', () => {
+    const g = mergeGeo(BIBLE_ITEM.map(boxPart));
+    g.scale(BIBLE_K, BIBLE_K, BIBLE_K);
+    bakeInkEdges(g, INK_CREASE_DEG);
+    g.computeBoundingSphere();
+    return g;
+  });
+}
+
+/** The models of the lost things, by item id: one with none floats as the placeholder. */
+const LOST_GEOS: Readonly<Record<string, () => THREE.BufferGeometry>> = { [PASTORNS_BIBEL.id]: bibleGeo };
+
 function placeholderGeo(): THREE.BufferGeometry {
   return cached('drop:placeholder', () => {
     const face = CRATE_M / 2 + 0.002,
@@ -415,6 +435,10 @@ export function dropThing(
   doc: Pick<Document, 'createElement'>,
 ): DropThing | null {
   if (d.kind === DropKind.WEAPON) return lyingGun(d.item, d.build);
+  if (d.kind === DropKind.LOST) {
+    const geo = LOST_GEOS[d.item];
+    return geo ? { ...meshed(geo()), glow: GlowColour.LOST } : null;
+  }
   return d.kind === DropKind.MONEY ? moneyFan(d.kr, doc) : meshed(ostkakaGeo());
 }
 
@@ -442,6 +466,7 @@ export function dropLook(
   const { radiusM } = thing,
     isGun = d.kind === DropKind.WEAPON,
     isOstkaka = d.kind === DropKind.HEALTH && !isPlaceholder,
+    isLost = d.kind === DropKind.LOST && !isPlaceholder,
     haloM = isGun ? Math.max(HALO_M, radiusM * GUN_HALO_K * 2) : HALO_M,
     colour = thing.glow ?? (isGun ? (isLegendary(d) ? GlowColour.LEGENDARY : GlowColour.WEAPON) : GlowColour.HEALTH),
     halo = new THREE.Sprite(haloMat(colour, doc));
@@ -460,7 +485,7 @@ export function dropLook(
     haloM,
     phaseS: Math.abs(d.x * 0.37 + d.z * 0.73) % BOB_S,
     upM: UP_M + Math.max(0, haloM / 2 - UP_M + HALO_CLEAR_M),
-    tiltRad: isOstkaka ? OSTKAKA_TILT_RAD : 0,
+    tiltRad: isOstkaka ? OSTKAKA_TILT_RAD : isLost ? LOST_TILT_RAD : 0,
     calmTurnRad: isOstkaka ? OSTKAKA_CALM_TURN_RAD : 0,
     calmYaw: Number.NaN,
   };

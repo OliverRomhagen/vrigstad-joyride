@@ -458,6 +458,8 @@ describe('built-in macros', () => {
       keepLoaned: () => {},
       roomForOstkaka: () => true,
       bagOstkaka: () => {},
+      owns: () => false,
+      bagLost: () => {},
       nameOf: id => id,
       weaponIds: Object.values(WeaponId),
     }).registerCommands(commands);

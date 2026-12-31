@@ -6,7 +6,7 @@
 //
 // Plain data and functions: no DOM, no three.js. What is being talked about now (`Talk`) and what a character remembers
 // of you (`TalkMemory`) are plain objects too, so they copy to a save or over the network.
-import type { Line } from './lines';
+import { type Line, pickLine } from './lines';
 
 /** The most answers one line can have: as many as fit under it on a phone held upright, and as a key each (1–3). */
 export const ANSWERS_MAX = 3;
@@ -39,10 +39,11 @@ export type Condition =
   | { readonly all: readonly Condition[] }
   | { readonly any: readonly Condition[] };
 
-/** One version of a character's line: said when `when` holds, or always without it. */
+/** One version of a character's line: said when `when` holds, or always without it. A set of lines is picked from
+ * with the conversation's roll, so a greeting heard every visit isn't the same each time. */
 export interface Said {
   readonly when?: Condition;
-  readonly line: Line;
+  readonly line: Line | readonly Line[];
 }
 
 /** Where a conversation starts: at node `to`, when `when` holds, or always without it. */
@@ -103,6 +104,16 @@ export interface Talk {
 /** What the game knows for a condition: a fact's value now. MET never reaches it. */
 export type Facts = (fact: Exclude<Fact, typeof Fact.MET>) => FactValue;
 
+/** What a conversation reads as it goes: the game's facts, this character's memory of you, and a seeded roll of 0 … 1
+ * for a set of lines, so the pick is seeded as the rest of the game is. */
+export interface TalkContext {
+  readonly facts: Facts;
+  readonly memory: TalkMemory;
+  readonly roll: () => number;
+}
+
+const linesOf = (s: Said): readonly Line[] => ('id' in s.line ? [s.line] : s.line);
+
 /** A fresh memory: never met, nothing said. */
 export const newMemory = (): TalkMemory => ({ met: false, flags: [] });
 
@@ -119,22 +130,24 @@ export function holds(c: Condition | undefined, facts: Facts, memory: TalkMemory
   return v === true || (typeof v === 'number' && v > 0);
 }
 
-function at(conv: Conversation, node: string, facts: Facts, memory: TalkMemory): Talk | null {
+function at(conv: Conversation, node: string, { facts, memory, roll }: TalkContext): Talk | null {
   const n = conv.nodes[node];
   const said = n?.says.find(s => holds(s.when, facts, memory));
   if (!n || !said) return null;
+  const lines = linesOf(said);
+  const line = lines.length === 1 ? lines[0]! : pickLine(roll, lines);
   const answers = n.answers.filter(a => holds(a.when, facts, memory)).slice(0, ANSWERS_MAX);
-  return { with: conv.id, node, said: said.line, answers };
+  return { with: conv.id, node, said: line, answers };
 }
 
 /**
  * Starts `conv`: the first opening that holds, and its line. The character remembers you from then on, so `met` is
  * false while the opening is chosen and true for every later condition. Null when no opening holds.
  */
-export function openTalk(conv: Conversation, facts: Facts, memory: TalkMemory): Talk | null {
-  const open = conv.opens.find(o => holds(o.when, facts, memory));
-  const talk = open ? at(conv, open.to, facts, memory) : null;
-  memory.met = true;
+export function openTalk(conv: Conversation, ctx: TalkContext): Talk | null {
+  const open = conv.opens.find(o => holds(o.when, ctx.facts, ctx.memory));
+  const talk = open ? at(conv, open.to, ctx) : null;
+  ctx.memory.met = true;
   return talk;
 }
 
@@ -150,15 +163,16 @@ export interface Reply {
  * You say answer `i` (0 for key 1) of `talk`: its flags are remembered at once; run `reply.answer.run` if it has one,
  * then ask `reply.next` with whether the command was refused. Null when there is no such answer.
  */
-export function answerTalk(conv: Conversation, talk: Talk, i: number, facts: Facts, memory: TalkMemory): Reply | null {
+export function answerTalk(conv: Conversation, talk: Talk, i: number, ctx: TalkContext): Reply | null {
   const answer = talk.answers[i];
   if (!answer) return null;
-  for (const f of answer.sets ?? []) if (!memory.flags.includes(f)) memory.flags.push(f);
+  const { flags } = ctx.memory;
+  for (const f of answer.sets ?? []) if (!flags.includes(f)) flags.push(f);
   return {
     answer,
     next(refused) {
       const to = refused ? (answer.refusedTo ?? answer.to) : answer.to;
-      return to === undefined ? null : at(conv, to, facts, memory);
+      return to === undefined ? null : at(conv, to, ctx);
     },
   };
 }
@@ -173,14 +187,14 @@ function flagsIn(c: Condition | undefined, out: string[]) {
 /**
  * What is wrong with a conversation's data, one sentence each; empty when nothing is. Every link leads to a node, every
  * node can be reached, the opening and each line have a version that always applies, no line has more answers than fit,
- * every flag is declared, and every line id is the conversation's own and used once.
+ * every flag is declared, and every line id is the conversation's own and says one thing: the same answer can be offered in several places.
  */
 export function conversationProblems(conv: Conversation): string[] {
   const problems: string[] = [];
   const names = Object.keys(conv.nodes);
   const declared = new Set(conv.flags ?? []);
   const reached = new Set<string>();
-  const ids = new Set<string>();
+  const texts = new Map<string, string>(); // what each line id says, to find one id given two texts
   const link = (from: string, to: string | undefined) => {
     if (to === undefined) return;
     if (!(to in conv.nodes)) problems.push(`${from} leads to "${to}", which is no node`);
@@ -188,8 +202,9 @@ export function conversationProblems(conv: Conversation): string[] {
   };
   const lineOk = (where: string, line: Line) => {
     if (!line.id.startsWith(conv.id + '.')) problems.push(`${where}: line "${line.id}" isn't under "${conv.id}."`);
-    if (ids.has(line.id)) problems.push(`${where}: line "${line.id}" is used twice`);
-    ids.add(line.id);
+    const was = texts.get(line.id);
+    if (was !== undefined && was !== line.sv) problems.push(`${where}: line "${line.id}" says two different things`);
+    texts.set(line.id, line.sv);
   };
   const flagsOk = (where: string, c: Condition | undefined, sets: readonly string[] = []) => {
     const used: string[] = [...sets];
@@ -208,7 +223,8 @@ export function conversationProblems(conv: Conversation): string[] {
     if (!n.says.length || n.says[n.says.length - 1]!.when)
       problems.push(`${name}: the last version of its line has a condition, so it could say nothing`);
     for (const s of n.says) {
-      lineOk(name, s.line);
+      if (!linesOf(s).length) problems.push(`${name}: a version of its line has no lines`);
+      for (const l of linesOf(s)) lineOk(name, l);
       flagsOk(name, s.when);
     }
     if (n.answers.length > ANSWERS_MAX) problems.push(`${name}: ${n.answers.length} answers, more than ${ANSWERS_MAX}`);
