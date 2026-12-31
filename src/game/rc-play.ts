@@ -176,8 +176,11 @@ export interface RcPlayDeps {
   game: { readonly started: boolean; readonly inCar: boolean };
   /** stands you at (x, z) facing h, the camera behind you, off any roof */
   standAt(x: number, z: number, h: number): void;
-  /** opens the setup screen on `setup` with `values`: false when another screen is open */
-  openSetup(setup: ModeSetup, values: SetupValues): boolean;
+  /**
+   * opens the setup screen on `setup` with `values`: false when another screen is open; `focusOn` names a field whose
+   * action button takes focus, coming back from that action
+   */
+  openSetup(setup: ModeSetup, values: SetupValues, focusOn?: string): boolean;
   /** the world the cards' sketches are cut from */
   world: SketchWorld;
   /** how many other players are in your room, or null outside the multiplayer lab, where no dogfight is offered */
@@ -519,13 +522,12 @@ export class RcPlay {
       kind: toy.kind,
       build,
       back: tried => {
-        if (!this.g.game.started || this.g.game.inCar) return; // closed under you, as you got into a car
         this.values = {
           [RcField.TOY]: toy.kind,
           [RcField.BUILD]: (tried && this.idOf(toy.kind, tried)) ?? buildId,
           [RcField.ACTIVITY]: activity ?? RcActivity.FREE,
         };
-        this.g.openSetup(this.setup(), this.values);
+        this.g.openSetup(this.setup(), this.values, RcField.BUILD); // on Bygg om again
       },
     });
     if (!opened) return refuse(RC_REFUSAL.SCREEN_BUSY, `The ${toy.label} can't be rebuilt now.`);
