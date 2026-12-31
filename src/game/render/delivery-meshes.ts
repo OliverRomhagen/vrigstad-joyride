@@ -1,4 +1,4 @@
-// The RC helicopter's delivery round in the world (lab rc): the parcel, a taped cardboard box, waiting on the ground
+// The RC helicopter's delivery round in the world: the parcel, a taped cardboard box, waiting on the ground
 // by Lillebror or hanging under the helicopter on a short line while it is carried; and the mark on the drop it goes
 // to, a flat gold ring on the table, the counter or the roof. The mark is a signal, so it is unlit (MeshBasicMaterial)
 // and reads at any hour, as the course's rings do. Reads the round, never writes it; the rules are in sim/delivery.ts.

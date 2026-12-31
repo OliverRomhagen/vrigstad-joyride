@@ -1,4 +1,4 @@
-// An RC toy's challenge on screen (#2068, lab rc): while one is on (the plane's rings, the car's gates, the helicopter's
+// An RC toy's challenge on screen (#2068): while one is on (the plane's rings, the car's gates, the helicopter's
 // delivery round), a plate with the run's clock, where you are in it (the ring or gate and the lap, or the parcel) and
 // the penalties, the best and the par; a mark over the next ring, or an arrow at the screen's edge towards it
 // when it's out of sight; and at the finish a panel with the total against the best and the par. What matters is said

@@ -38,6 +38,9 @@ const NOTICE = 'gateway';
  * it was asked for (m). A panel's is dropped once you are out of its site's reach (`atPanel`), as it only opens there
  */
 const PENDING_LEFT_M = 2 * GATEWAY_REACH_M;
+/** how long the toast says a mode's code is still on its way, or failed (s) */
+const LOADING_TOAST_S = 2.5;
+const FAILED_TOAST_S = 4;
 /**
  * how far a lab gateway's reload can move you from where you pressed E (m): its `?at=` rounds x and z to 0.1 m
  * (`atParam`, sim/coords.ts), at most half a 0.1 m square's diagonal, about 0.07 m, here rounded up
@@ -69,8 +72,10 @@ export interface GatewaysDeps {
   /** the police are after you: the Play tab's Leave would carry you out of a chase, as R would (#67) */
   wanted(): boolean;
   labOn(id: string): boolean;
-  /** the lab's code has loaded and its mode can be set up (lab rc: the toys are out) */
-  labLoaded(id: string): boolean;
+  /** the code a gateway's mode needs has loaded and it can be set up (the RC toys and their challenges, the donut round) */
+  modeLoaded(gateway: string): boolean;
+  /** the download of that code failed, so it never loads before a reload: E says so instead of waiting. None does, without it */
+  modeFailed?(gateway: string): boolean;
   /** ?lab=multiplayer: in a room, a lab gateway shows only to a player who has its lab on, until a room's labs are the host's (#2212) */
   readonly inRoom: boolean;
   commands: Pick<Commands, 'executeLines'>;
@@ -313,8 +318,9 @@ export class Gateways {
   }
 
   /**
-   * A few times a second: a lab gateway's way in, once the page is back from its reload and the lab's code is in, or
-   * once its notice has closed. Dropped if you walked off from where it was asked for meanwhile (a panel: from its site).
+   * A few times a second: a gateway's way in, once its mode's code is in (a lab's after the page is back from its
+   * reload), or once its notice has closed. Dropped if you walked off from where it was asked for meanwhile (a panel:
+   * from its site).
    */
   update() {
     const s = this.pending,
@@ -326,9 +332,12 @@ export class Gateways {
     const left = isModeSite(s)
       ? Math.hypot(this.pendingAt.x - player.x, this.pendingAt.z - player.z) > PENDING_LEFT_M
       : !atPanel(s, player.x, player.z);
-    if (!left && lab && !this.g.labLoaded(lab)) return;
+    const loaded = !left && this.g.modeLoaded(s.gateway.id),
+      failed = !left && !loaded && this.failed(s);
+    if (!left && !loaded && !failed) return;
     this.pending = this.pendingAt = null;
     this.g.forgetPending();
+    if (failed) return this.sayFailed(s); // its download failed meanwhile: said once, and no longer waited for
     if (left) return; // walked off while the lab's code was on its way: not sent back to the gateway
     this.markSeen(lab);
     this.enter(s);
@@ -336,14 +345,21 @@ export class Gateways {
 
   private open(s: GatewaySite) {
     if (this.reloading) return this.sayReloading();
-    if (this.pending === s) return; // already on its way in, at the next update: no second notice over it
+    if (this.pending === s) {
+      // already on its way in, at the next update: no second notice over it, only a word that it still loads
+      if (!this.g.modeLoaded(s.gateway.id)) this.sayLoading(s);
+      return;
+    }
     const { gateway } = s,
       { lab } = gateway;
-    if (!lab) return this.enter(s);
-    if (this.g.labOn(lab) && this.seen().includes(lab)) {
-      // its code may still be on its way: entered by the next update once it is in, as after a reload
-      if (!this.g.labLoaded(lab)) this.wait(s);
-      else this.enter(s);
+    if (!lab || (this.g.labOn(lab) && this.seen().includes(lab))) {
+      // its code may still be on its way (as after a lab's reload): entered by the next update once it is in
+      if (this.g.modeLoaded(gateway.id)) this.enter(s);
+      else if (this.failed(s)) this.sayFailed(s);
+      else {
+        this.wait(s);
+        this.sayLoading(s);
+      }
       return;
     }
     const reloads = !this.g.labOn(lab);
@@ -378,6 +394,21 @@ export class Gateways {
   private wait(s: GatewaySite) {
     this.pending = s;
     this.pendingAt = { x: this.g.player.x, z: this.g.player.z };
+  }
+
+  private failed(s: GatewaySite) {
+    return this.g.modeFailed?.(s.gateway.id) ?? false;
+  }
+
+  private sayLoading(s: GatewaySite) {
+    this.g.toast(s.gateway.saysLoading ?? `Loading ${s.gateway.name}…`, LOADING_TOAST_S);
+  }
+
+  private sayFailed(s: GatewaySite) {
+    this.g.toast(
+      s.gateway.saysFailed ?? `${s.gateway.name} didn't load. Reload the page to try again.`,
+      FAILED_TOAST_S,
+    );
   }
 
   // nothing to press: Esc or E closes it, and E at the gateway brings it back rather than a second reload
