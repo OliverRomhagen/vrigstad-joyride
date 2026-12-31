@@ -15,7 +15,7 @@ const PLACKET = '#225a56', // the shirt's placket, a shade under the petrol
   JACKET = DARK_FLOOR, // as dark as the cast's cloth goes, so the ink still draws round it
   CREAM = '#efe9dc', // the collar's tab and the Bible's cross and pages: the cast's white, never pure white
   SILVER = '#b8bcc0', // the cross on its chain
-  TROUSERS = '#46454a', // dark, a shade off the jacket
+  TROUSERS = '#5e5c63', // a mid charcoal, a step lighter than the jacket so its hem shows
   SHOES = '#33302d',
   HAIR_GREY = '#c9c6bf';
 
@@ -63,23 +63,23 @@ export const BIBLE_ITEM: BoxPart[] = [
   ...coverCross(0, 0, -0.03), // and the cross on its back
 ];
 
-const HEAD: BoxPart = [0.27, 0.29, 0.27, 0, 1.605, 0.01, SKIN];
+const HEAD: BoxPart = [0.27, 0.29, 0.27, 0, 1.645, 0.01, SKIN];
 
-// 1.75 m, bareheaded: the one named man without a hat, so his bald crown is what the chase camera knows him by. The
+// 1.79 m, bareheaded: the one named man without a hat, so his bald crown is what the chase camera knows him by. The
 // petrol clergy shirt with the white prästkrage all the way round his neck, under an open black
 // jacket that leaves a hand's width of shirt down his front, a silver cross hanging low on a long chain, and his left
 // arm folded for a Bible that isn't there.
 const BODY: BoxPart[] = [
-  [0.38, 0.1, 0.24, 0, 0.91, 0, TROUSERS],
-  [0.44, 0.52, 0.26, 0, 1.18, 0, SYJUNTA_PETROL], // the shirt,
-  [0.012, 0.44, 0.008, 0, 1.19, 0.133, PLACKET], // its placket,
-  // the prästkrage as a rundkrage: the standing collar white all the way round, hugging his neck from the shirt up
-  // into his head, so it is the neck the head stands on (Svenska kyrkan's everyday one, frimärket, would show white
-  // only in front)
-  [0.16, 0.045, 0.16, 0, 1.4425, 0.005, CREAM],
-  // the jacket, open: a front panel each side of the shirt, and its back between them
-  ...mirrored([0.155, 0.58, 0.29, 0.1575, 1.15, 0, JACKET]),
-  [0.16, 0.58, 0.02, 0, 1.15, -0.135, JACKET],
+  [0.38, 0.08, 0.24, 0, 0.8, 0, TROUSERS], // the pelvis, under the shirt in the jacket's opening
+  [0.44, 0.6, 0.26, 0, 1.14, 0, SYJUNTA_PETROL], // the shirt,
+  [0.012, 0.52, 0.008, 0, 1.15, 0.133, PLACKET], // its placket,
+  // the prästkrage as a rundkrage: the standing collar white all the way round, the neck the head stands on, tall
+  // enough to show as a band from behind, where the chase camera is, and tucked a centimetre into the head (Svenska
+  // kyrkan's everyday one, frimärket, would show white only in front)
+  [0.18, 0.09, 0.18, 0, 1.465, 0.005, CREAM],
+  // the jacket, open and long to the thigh: a front panel each side of a broad panel of petrol, and its back between them
+  ...mirrored([0.13, 0.67, 0.29, 0.17, 1.095, 0, JACKET]),
+  [0.21, 0.67, 0.02, 0, 1.095, -0.135, JACKET],
   // the cross on its long chain: each side down from the collar, a step in, and down to the top of the cross, a V in boxes
   ...mirrored([0.006, 0.09, 0.006, 0.03, 1.395, 0.135, SILVER]),
   ...mirrored([0.024, 0.006, 0.006, 0.021, 1.35, 0.135, SILVER]),
@@ -87,11 +87,12 @@ const BODY: BoxPart[] = [
   [0.026, 0.1, 0.01, 0, 1.22, 0.137, SILVER],
   [0.065, 0.022, 0.01, 0, 1.245, 0.137, SILVER],
   HEAD,
-  [0.28, 0.14, 0.04, 0, 1.57, -0.13, HAIR_GREY], // the grey fringe round the back, the crown bare
-  ...mirrored([0.04, 0.12, 0.18, 0.14, 1.59, -0.03, HAIR_GREY]),
+  [0.28, 0.14, 0.04, 0, 1.61, -0.13, HAIR_GREY], // the grey fringe round the back, the crown bare
+  ...mirrored([0.04, 0.12, 0.18, 0.14, 1.63, -0.03, HAIR_GREY]),
   // the left arm, folded for the Bible: the hand curled, the thumb up to pin a cover, nothing in it
   [0.12, 0.26, 0.14, 0.3, 1.31, 0.01, JACKET],
   [0.1, 0.1, 0.22, 0.28, 1.14, 0.13, JACKET],
+  [0.105, 0.105, 0.04, 0.28, 1.14, 0.225, SYJUNTA_PETROL], // the shirt's cuff, so the petrol frames both hands
   [0.1, 0.11, 0.08, 0.21, 1.17, 0.22, SKIN_SHADE],
   [0.03, 0.06, 0.03, 0.165, 1.25, 0.235, SKIN_SHADE],
 ];
@@ -101,11 +102,11 @@ export function pastorn(pose: PastornPose = PastornPose.AT_REST, withBible = fal
   return {
     id: 'pastorn',
     body: {
-      hipY: 0.88,
+      hipY: 0.84,
       legX: 0.1,
       leg: [
-        [0.15, 0.76, 0.17, 0, -0.38, 0, TROUSERS],
-        [0.16, 0.12, 0.27, 0, -0.82, 0.04, SHOES],
+        [0.15, 0.72, 0.17, 0, -0.36, 0, TROUSERS],
+        [0.16, 0.12, 0.27, 0, -0.78, 0.04, SHOES],
       ],
       body: [...BODY, ...RIGHT_ARMS[pose], ...(withBible ? PASTORN_BIBLE : [])],
     },
