@@ -44,9 +44,9 @@ describe('the RC toy gauges', () => {
 
 describe('the RC altimeter', () => {
   it('numbers its scale at even steps, to a step past the ceiling', () => {
-    expect(altimeterScale(120)).toEqual({ topM: 140, stepM: 20 });
-    expect(altimeterScale(60)).toEqual({ topM: 70, stepM: 10 });
-    expect(altimeterScale(212)).toEqual({ topM: 250, stepM: 50 });
+    expect(altimeterScale(120)).toEqual({ topM: 150, stepM: 50 });
+    expect(altimeterScale(60)).toEqual({ topM: 80, stepM: 20 });
+    expect(altimeterScale(212)).toEqual({ topM: 300, stepM: 100 });
   });
 
   it('shows only with its setting on, and only for a toy that flies', () => {

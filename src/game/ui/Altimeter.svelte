@@ -1,5 +1,5 @@
 <script lang="ts">
-// The altimeter beside the aim mark while you fly an RC plane or helicopter, with the `rc-altimeter` setting on
+// The altimeter above the speed plate while you fly an RC plane or helicopter, with the `rc-altimeter` setting on
 // (./toy-gauges.svelte.ts): a vertical scale from the ground to a step past the build's ceiling, numbered at even
 // steps, with the ceiling drawn in amber, a faint band under it where the motor's climb runs out, and a cross-bar that
 // rises and falls with the toy, its height beside it. Hidden from a screen reader: the speed plate says the height.
@@ -40,14 +40,10 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
 {/if}
 
 <style>
-/* right of the screen's middle, clear of the toy the camera keeps there; in #ui, so it hides and dims with the HUD */
+/* a small plate stacked above the speed plate, in the bottom-right column (#br), so it hides and dims with the HUD */
 .altimeter {
   --dim: rgba(244, 241, 230, 0.75);
-  position: fixed;
-  left: calc(50% + clamp(70px, 12vw, 160px));
-  top: 50%;
-  transform: translateY(-50%);
-  padding: 12px 10px 12px 44px;
+  padding: 8px 8px 8px 40px;
   border-radius: 4px;
   background: var(--hud, rgba(16, 22, 20, 0.74));
   color: var(--ink, #f4f1e6);
@@ -55,8 +51,8 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
 }
 .scale {
   position: relative;
-  width: 30px;
-  height: clamp(120px, 26vh, 200px);
+  width: 34px;
+  height: 80px;
   border-left: 2px solid var(--ink, #f4f1e6);
 }
 /* the band under the ceiling where the motor's climb runs out */
@@ -131,31 +127,16 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
 .near .now {
   color: var(--amber);
 }
-/* a touch screen: from the bottom, above the E prompt (raised over the speed plate on a narrow one, game.css), and shorter */
-@media (pointer: coarse) {
+/* a phone held sideways: no room above the speed plate, which it would push off the bottom; the free strip at the top
+   instead, between the aim mark and the plates on the right */
+@media (max-height: 420px) {
   .altimeter {
-    top: auto;
-    bottom: calc(172px + 52px + env(safe-area-inset-bottom, 0px));
-    transform: none;
-  }
-  .scale {
-    height: clamp(80px, 22vh, 180px);
-  }
-}
-@media (pointer: coarse) and (max-width: 560px) {
-  .altimeter {
-    bottom: calc(268px + 52px + env(safe-area-inset-bottom, 0px));
-  }
-}
-/* a phone held sideways: the free strip at the top, between the aim mark and the plates on the right, with a short scale */
-@media (pointer: coarse) and (max-height: 420px) {
-  .altimeter {
+    position: fixed;
     top: calc(10px + env(safe-area-inset-top, 0px));
-    bottom: auto;
-    padding-block: 8px;
+    left: calc(50% + clamp(70px, 12vw, 160px));
   }
   .scale {
-    height: 90px;
+    height: 64px;
   }
 }
 @media (prefers-contrast: more) {

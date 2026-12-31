@@ -1,7 +1,7 @@
 // The RC toy you steer's height and reach: how far it is from you against its remote's range, and for the plane and the
 // helicopter how high it is against its build's ceiling, each going amber near its limit. The toys' code (../rc-lab.ts
 // `reach`) gives the numbers each frame. ./ToyGauges.svelte draws them in the speed plate, always; ./Altimeter.svelte
-// draws the height as a scale beside the aim mark, with the `rc-altimeter` setting on. Page code.
+// draws the height as a scale above the speed plate, with the `rc-altimeter` setting on. Page code.
 
 import { CEILING_FADE_SHARE } from '#game/sim/rc-plane';
 
@@ -28,7 +28,7 @@ const NEAR_CEILING = 1 - CEILING_FADE_SHARE;
 
 /** the steps between an altimeter's numbered ticks (m), the smallest that keeps them to at most ALTIMETER_MAX_TICKS */
 const ALTIMETER_STEPS_M = [10, 20, 25, 50, 100] as const;
-const ALTIMETER_MAX_TICKS = 7;
+const ALTIMETER_MAX_TICKS = 4;
 
 /**
  * An altimeter's scale for a build's ceiling (m): its top, a step past the ceiling so the ceiling's line shows below
@@ -54,7 +54,7 @@ export class ToyGauges {
   /** where each bar turns amber, as a share of it: the tick drawn on it, so the limit reads without colour */
   fadeShare = $state(1);
   readonly ceilingShare = NEAR_CEILING;
-  /** the altimeter beside the aim mark: the `rc-altimeter` setting on, and a toy that flies */
+  /** the altimeter above the speed plate: the `rc-altimeter` setting on, and a toy that flies */
   altimeter = $state(false);
 
   /** Every frame: the toy you steer's reach, or null, and whether the `rc-altimeter` setting is on. */
