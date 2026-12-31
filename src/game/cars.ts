@@ -426,7 +426,7 @@ export class Fleet {
   // cars whose sale parks no new one: the car command's and another player's, which were never the village's, and traffic you
   // took, which replaceTaken already replaced
   private readonly noReplacement = new WeakSet<Car>();
-  /** the car command's cars, which the next one on the same spot takes the place of, while nobody has moved them */
+  /** the car command's cars, which the next one on the same spot takes the place of while nobody has got in (dropCommandCarAt) */
   private readonly commandParked = new WeakSet<Car>();
   private readonly collideBuildings = (o: Point, r: number) => this.g.buildings.collide(o, r); // once, not a bind per car per frame
 
@@ -458,7 +458,7 @@ export class Fleet {
       command({
         help: 'park a car next to you',
         details:
-          'Give both in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+          'Give the model and paint in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
           `${SOMEONES_CAR}: then taking it is a theft, for whoever sees it.`,
         examples: [
           'car',
@@ -498,7 +498,10 @@ export class Fleet {
     );
   }
 
-  /** Takes away, through `drop`, the car command's cars still parked within CAR_SPOT_M of `o`, untouched since. */
+  /**
+   * Takes away, through `drop`, the car command's cars that nobody has got into and that stand within CAR_SPOT_M of `o` now.
+   * Getting in ends PARKED for good (out again, a car is IDLE), so a car someone drove is kept wherever it is left.
+   */
   private dropCommandCarAt(o: Point, drop: (c: Car) => void) {
     // backwards, so a removal doesn't shift the cars still to come
     for (let i = this.cars.length - 1; i >= 0; i--) {

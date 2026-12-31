@@ -1509,6 +1509,31 @@ describe('the car command', () => {
     expect(f.cars.cars).toContain(second);
   });
 
+  it('with drop, keeps a car it parked that someone got into, even left back on its spot', () => {
+    const f = fleet(undefined),
+      c = new Commands(),
+      dropped: unknown[] = [];
+    f.cars.registerCommands(
+      c,
+      MODELS,
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+      car => {
+        dropped.push(car);
+        f.cars.remove(car);
+      },
+    );
+    c.run('car volvo240');
+    const driven = f.cars.cars.at(-1)!;
+    driven.mode = CarMode.PLAYER; // got in, as actions.ts does
+    driven.mode = CarMode.IDLE; // and out again where it was parked, as leaveCar does
+    c.run('car volvo240');
+    expect(dropped).toEqual([]);
+    expect(f.cars.cars).toContain(driven);
+  });
+
   it("takes the car's own of the paints a name shares", () => {
     const { log, c } = withCommand();
     c.run('car volvo240 röd');
@@ -1531,7 +1556,7 @@ describe('the car command', () => {
         '  - model (optional): traktor|volvo240 (traktor is a car type, which picks its model)\n' +
         '  - paint (optional): guldmetallic|röd\n' +
         '  - owner (optional): someones\n' +
-        'Give both in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+        'Give the model and paint in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
         'someones: then taking it is a theft, for whoever sees it.\n' +
         'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic\n  car volvo240 someones',
     );
