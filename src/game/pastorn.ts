@@ -1,6 +1,6 @@
 // Pastorn at the church (#719): he strolls about the churchyard in front of the tower, pausing here and there and
-// looking about, and comes back to the tower's door; E beside him starts his conversation (dialogue/pastorn.ts), and he
-// stops and turns to you while you talk. His stroll is Dragen's lingering at a stop (sim/linger.ts), one stay after
+// looking about, and comes back to the tower's door; E beside him starts his conversation (dialogue/pastorn.ts, run by
+// dialogue/talks.ts, as anyone's is), and he stops and turns to you while you talk. His stroll is Dragen's lingering at a stop (sim/linger.ts), one stay after
 // another, each planned from a stream of its own. Plain data and rules, no three.js or DOM: render/pastorn.ts draws him,
 // and main.ts shows his answers on the menu plate.
 //
@@ -8,43 +8,35 @@
 // jump to where the plan had walked on to. So two players see him in different places: fine while he is nobody's
 // errand yet (#4 may tie him to the day's clock, as Knallen's round is).
 
+import { pushOutOfBody } from '#game/sim/body-push';
 import { type Linger, type LingerStyle, lingerAt, planLinger } from '#game/sim/linger';
-import type { Speech } from '#game/sim/speech';
 import { SpeakerKind } from '#game/sim/speech';
-import { CHURCH, landmarkPoint } from '#world/landmarks';
+import { CHURCH, CHURCH_LANTERNS, landmarkPoint, WallSide } from '#world/landmarks';
 import { wrap } from '#world/math';
 import { makeRnd } from '#world/random';
 import { NamedCharacter } from './characters';
-import { command, int } from './command-args';
+import { command } from './command-args';
 import type { Commands, Outcome } from './commands';
 import { refuse } from './commands';
-import {
-  ANSWERS_MAX,
-  answerTalk,
-  Fact,
-  type FactValue,
-  newMemory,
-  openTalk,
-  type TalkContext,
-  type TalkStep,
-} from './dialogue/conversation';
+import { newMemory } from './dialogue/conversation';
 import { PASTORN_TALK } from './dialogue/pastorn';
+import type { Talker, Talks } from './dialogue/talks';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction, PromptNoteKind } from './interactions';
 
-/** the menu plate's kind while his answers show (menu.ts) */
-export const TALK_MENU_KIND = 'talk';
-
-/** the command E runs beside him, and the one an answer on the menu plate runs */
-export const PastornCommand = { TALK: 'talk-pastorn', ANSWER: 'answer' } as const;
+/** the command E runs beside him */
+export const PastornCommand = { TALK: 'talk-pastorn' } as const;
 
 /** E offers to talk to him this near (m), */
 export const PASTORN_REACH_M = 2.5;
 /** and the conversation ends once you are this far from him (m): a step back doesn't end it */
 export const PASTORN_LEAVE_M = PASTORN_REACH_M + 2;
 
-/** The tower door's step, in the church's frame (landmarks.ts: the tower's north portal at u 10.8, its lanterns at
- * v −48.2): his home, a couple of metres out on the path between the lanterns, facing out, the way a visitor comes. */
-const HOME_UV = { u: 10.8, v: -49.8 } as const;
+/** how far out past the lanterns his home is (m) */
+const HOME_PAST_LANTERNS_M = 1.6;
+const TOWER_DOOR = CHURCH.doors!.find(d => d.mass === 'tower' && d.wall === WallSide.NORTH)!;
+/** The tower door's step, in the church's frame (landmarks.ts): his home, in line with the door and a little out past
+ * its lanterns, on the path between them, facing out, the way a visitor comes. */
+const HOME_UV = { u: TOWER_DOOR.s, v: CHURCH_LANTERNS[0].v - HOME_PAST_LANTERNS_M } as const;
 export const PASTORN_HOME = landmarkPoint(CHURCH, HOME_UV.u, HOME_UV.v);
 /** the way he faces at home: out from the tower, along the church's −v (rad; 0 looks north) */
 const PASTORN_HOME_H = CHURCH.angle;
@@ -79,14 +71,25 @@ const STAY_S = 600;
 /** his streams: this plus the stay's number */
 const STAY_SEED = 719_000;
 
-/** the church's walls, portals and lanterns, in its own frame: [u0, u1, v0, v1] (landmarks.ts's masses and solids) */
+/** the bounds [u0, u1, v0, v1] of an outline of u and v in turn */
+function boundsOf(p: readonly number[]): readonly [number, number, number, number] {
+  let u0 = Infinity,
+    u1 = -Infinity,
+    v0 = Infinity,
+    v1 = -Infinity;
+  for (let i = 0; i < p.length; i += 2) {
+    u0 = Math.min(u0, p[i]!);
+    u1 = Math.max(u1, p[i]!);
+    v0 = Math.min(v0, p[i + 1]!);
+    v1 = Math.max(v1, p[i + 1]!);
+  }
+  return [u0, u1, v0, v1];
+}
+/** the church's walls, portals and lanterns, in its own frame: [u0, u1, v0, v1], read from landmarks.ts's masses and
+ * solids, so they move with the church */
 const CHURCH_BOXES: readonly (readonly [number, number, number, number])[] = [
-  [0, 21.1, -39.2, -5], // the nave
-  [6.6, 15, -45.8, -37.4], // the tower
-  [8.3, 13.3, -46.5, -45.8], // its portal
-  [4.6, 16.5, -12, 0.1], // the chancel
-  [7.65, 7.95, -48.35, -48.05], // the lanterns
-  [13.65, 13.95, -48.35, -48.05],
+  ...Object.values(CHURCH.masses).map(({ u0, u1, v0, v1 }) => [u0, u1, v0, v1] as const),
+  ...(CHURCH.solids ?? []).map(boundsOf),
 ];
 /** he keeps this far from a wall (m): a man's half width, and a little */
 const WALL_CLEAR_M = 0.6;
@@ -116,19 +119,8 @@ export interface PastornDeps {
   you(): { readonly x: number; readonly z: number };
   /** you are on foot, outside and standing: only then can you talk, and a talk ends when you aren't */
   onFoot(): boolean;
-  /** it is dark (the day's clock) */
-  night(): boolean;
-  /** your wanted level, 0–3 */
-  stars(): number;
-  speech: Pick<Speech, 'say' | 'hush'>;
-  /** a seeded roll, 0 … 1, for which of a set of lines he says */
-  roll(): number;
-  /** shows the answers you can give to `talk` (the menu plate), or closes them with null */
-  show(talk: TalkStep | null): void;
-  /** whether his answers are still showing: a screen of the game's own can close them */
-  showing(): boolean;
-  /** runs a command line an answer runs (a sale, later an errand), as if typed */
-  run(line: string): Outcome;
+  /** the conversation going on now, which runs his */
+  talks: Pick<Talks, 'start' | 'with' | 'node'>;
   /** whether he can stand at (x, z) off the church: off the carriageway, out of the water, clear of the churchyard's
    * wall and stones. The map as drawn only, never what changes in play. Anywhere off the church, without it */
   canStand?(x: number, z: number): boolean;
@@ -136,14 +128,16 @@ export interface PastornDeps {
 
 const away = (reason: string) => refuse(INTERACTION_REFUSAL.NOT_IN_REACH, reason);
 
-/** Pastorn's rules: his stroll, and his conversation with you. */
-export class Pastorn {
+/** Pastorn's rules: his stroll, and his part in a conversation with you. */
+export class Pastorn implements Talker {
+  readonly conversation = PASTORN_TALK;
+  readonly speaker = { kind: SpeakerKind.PASTORN, id: 0 } as const;
+  readonly name = 'Pastorn';
   /** where he is now: read, never written, by what draws him */
   readonly pose: PastornAt = { x: PASTORN_HOME.x, z: PASTORN_HOME.z, h: PASTORN_HOME_H };
   /** what he remembers of you */
   readonly memory = newMemory();
   private readonly g: PastornDeps;
-  private talk: TalkStep | null = null;
   private strollS = 0; // his own clock (s): stops while you talk
   private stay = -1; // which stay is planned
   private plan: Linger | null = null;
@@ -156,32 +150,20 @@ export class Pastorn {
     this.update(0);
   }
 
-  /** You are talking to him now: his answers are showing. Only reads: update() forgets a talk closed from outside. */
+  /** You are talking to him now: his answers are showing. */
   get talking(): boolean {
-    return this.talk !== null && this.g.showing();
+    return this.g.talks.with === this;
   }
 
-  /** The node of his conversation you are at, or null when you aren't talking. */
+  /** The node of his conversation you are at, or null when you aren't talking to him. */
   get node(): string | null {
-    return this.talking ? this.talk!.node : null;
+    return this.talking ? this.g.talks.node : null;
   }
 
   /** Pushes the circle `o` (radius r, m) out of his body, as a wall does: main.ts adds him to the buildings as a
    * barrier, as Galne Gunnar is. True on contact. */
   collide(o: { x: number; z: number }, r: number): boolean {
-    const b = this.pose,
-      dx = o.x - b.x,
-      dz = o.z - b.z,
-      apart = r + PASTORN_BODY_R_M;
-    if (Math.abs(dx) >= apart || Math.abs(dz) >= apart) return false;
-    const d = Math.hypot(dx, dz);
-    if (d >= apart) return false;
-    // dead on his middle: out the way he faces
-    const nx = d > 1e-6 ? dx / d : Math.sin(b.h),
-      nz = d > 1e-6 ? dz / d : -Math.cos(b.h);
-    o.x = b.x + nx * apart;
-    o.z = b.z + nz * apart;
-    return true;
+    return pushOutOfBody(o, r, this.pose, PASTORN_BODY_R_M);
   }
 
   /** How far you are from him (m). */
@@ -210,8 +192,7 @@ export class Pastorn {
 
   /** One of the game's steps. */
   update(dt: number) {
-    if (this.talk && !this.g.showing()) this.talk = null; // closed from outside (E, Esc, a screen of the game's)
-    const talking = this.talk !== null;
+    const talking = this.talking;
     if (talking) this.turnedAway = true;
     const y = this.g.you();
     // his clock runs unless he talks, is still turning back from you, or someone on foot stands in the way of his next
@@ -270,50 +251,14 @@ export class Pastorn {
     return this.plan;
   }
 
-  private context(): TalkContext {
-    const { night, stars, roll } = this.g;
-    return {
-      facts: (f): FactValue => (f === Fact.NIGHT ? night() : stars()),
-      memory: this.memory,
-      roll,
-    };
-  }
-
-  // he says his line, and the answers show; with none to give, it ends on his line
-  private reach(talk: TalkStep | null) {
-    this.talk = talk?.answers.length ? talk : null;
-    if (talk) this.g.speech.say({ kind: SpeakerKind.PASTORN, id: 0 }, talk.said, { asked: true });
-    this.g.show(this.talk);
-  }
-
   /** E beside him: he greets you, and his answers show. */
   start(): string | Outcome {
     if (!this.g.onFoot()) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car to talk to Pastorn.');
     if (this.distM() >= PASTORN_REACH_M) return away('Pastorn isn’t in reach.');
-    const talk = openTalk(PASTORN_TALK, this.context());
-    this.reach(talk);
-    return talk ? 'Pastorn: ”' + talk.said.sv + '”' : 'Pastorn says nothing.';
+    return this.g.talks.start(this);
   }
 
-  /** You give answer `n` (1 for the first): what he says to it, or the end. */
-  answer(n: number): string | Outcome {
-    const talk = this.talking ? this.talk : null;
-    if (!talk) return away('You aren’t talking to anyone.');
-    const reply = answerTalk(PASTORN_TALK, talk, n - 1, this.context());
-    if (!reply) return refuse(INTERACTION_REFUSAL.NOT_IN_REACH, `There is no answer ${n}.`);
-    const ran = reply.answer.run === undefined ? null : this.g.run(reply.answer.run);
-    const next = reply.next(ran !== null && !ran.ok);
-    this.reach(next);
-    const you = 'You: ”' + reply.answer.line.sv + '”';
-    return next ? you + ' Pastorn: ”' + next.said.sv + '”' : you;
-  }
-
-  /** The conversation ends without a word: you said goodbye with Esc, walked away or got into a car. */
-  end() {
-    this.talk = null;
-  }
-
-  /** The player's `talk-pastorn` and `answer`. */
+  /** The player's `talk-pastorn`. */
   registerCommands(commands: Pick<Commands, 'register'>) {
     commands.register(
       PastornCommand.TALK,
@@ -324,17 +269,6 @@ export class Pastorn {
         access: 'player',
         args: [],
         run: () => this.start(),
-      }),
-    );
-    commands.register(
-      PastornCommand.ANSWER,
-      command({
-        help: 'give an answer in a conversation',
-        details: 'What the number keys do while a conversation’s answers show: answer 1 is the first.',
-        examples: ['answer 1'],
-        access: 'player',
-        args: [int('n', { min: 1, max: ANSWERS_MAX })],
-        run: ({ n }) => this.answer(n),
       }),
     );
   }

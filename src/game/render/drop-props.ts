@@ -278,7 +278,6 @@ function ostkakaGeo(): THREE.BufferGeometry {
   });
 }
 
-/** The placeholder carton's geometry, its middle at the origin, inked: a ? on each of its four sides and a strip of tape on top. */
 // Pastorn's Bible: his own boxes (cast/pastorn.ts), the knitted petrol cosy with its cream cross and page edge, about
 // 1.6 times life so it reads from where a drop is seen, as the ostkaka is drawn bigger than life
 const BIBLE_K = 1.6;
@@ -295,6 +294,7 @@ function bibleGeo(): THREE.BufferGeometry {
 /** The models of the lost things, by item id: one with none floats as the placeholder. */
 const LOST_GEOS: Readonly<Record<string, () => THREE.BufferGeometry>> = { [PASTORNS_BIBEL.id]: bibleGeo };
 
+/** The placeholder carton's geometry, its middle at the origin, inked: a ? on each of its four sides and a strip of tape on top. */
 function placeholderGeo(): THREE.BufferGeometry {
   return cached('drop:placeholder', () => {
     const face = CRATE_M / 2 + 0.002,

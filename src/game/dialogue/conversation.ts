@@ -13,7 +13,7 @@ export const ANSWERS_MAX = 3;
 
 /** What a condition can ask about. The game answers all but MET, which a conversation's memory answers itself. */
 export const Fact = {
-  /** you have talked to this character before: false the first time, true from the next conversation on */
+  /** you had talked to this character before this conversation: false all through the first, true from the next on */
   MET: 'met',
   /** it is dark: between dusk and dawn (true or false) */
   NIGHT: 'night',
@@ -99,6 +99,8 @@ export interface TalkStep {
   readonly said: Line;
   /** the answers you can give now, in the order shown: the first is key 1 */
   readonly answers: readonly Answer[];
+  /** whether you had met before this conversation began: what MET is at every step of it */
+  readonly met: boolean;
 }
 
 /** What the game knows for a condition: a fact's value now. MET never reaches it. */
@@ -130,23 +132,27 @@ export function holds(c: Condition | undefined, facts: Facts, memory: TalkMemory
   return v === true || (typeof v === 'number' && v > 0);
 }
 
-function at(conv: Conversation, node: string, { facts, memory, roll }: TalkContext): TalkStep | null {
+// the step at `node`, its conditions read with MET as `met`, whatever the memory says by now
+function at(conv: Conversation, node: string, { facts, memory, roll }: TalkContext, met: boolean): TalkStep | null {
   const n = conv.nodes[node];
+  if (met !== memory.met) memory = { met, flags: memory.flags };
   const said = n?.says.find(s => holds(s.when, facts, memory));
   if (!n || !said) return null;
   const lines = linesOf(said);
   const line = lines.length === 1 ? lines[0]! : pickLine(roll, lines);
   const answers = n.answers.filter(a => holds(a.when, facts, memory)).slice(0, ANSWERS_MAX);
-  return { with: conv.id, node, said: line, answers };
+  return { with: conv.id, node, said: line, answers, met };
 }
 
 /**
- * Starts `conv`: the first opening that holds, and its line. The character remembers you from then on, so `met` is
- * false while the opening is chosen and true for every later condition. Null when no opening holds.
+ * Starts `conv`: the first opening that holds, and its line. The character remembers you from then on, so the memory's
+ * `met` is true once it has started, while MET stays what it was at the start for every step of this conversation (the
+ * step's `met`). Null when no opening holds.
  */
 export function openTalk(conv: Conversation, ctx: TalkContext): TalkStep | null {
+  const { met } = ctx.memory;
   const open = conv.opens.find(o => holds(o.when, ctx.facts, ctx.memory));
-  const talk = open ? at(conv, open.to, ctx) : null;
+  const talk = open ? at(conv, open.to, ctx, met) : null;
   ctx.memory.met = true;
   return talk;
 }
@@ -172,7 +178,7 @@ export function answerTalk(conv: Conversation, talk: TalkStep, i: number, ctx: T
     answer,
     next(refused) {
       const to = refused ? (answer.refusedTo ?? answer.to) : answer.to;
-      return to === undefined ? null : at(conv, to, ctx);
+      return to === undefined ? null : at(conv, to, ctx, talk.met);
     },
   };
 }

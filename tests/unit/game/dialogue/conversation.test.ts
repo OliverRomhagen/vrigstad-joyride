@@ -94,6 +94,36 @@ describe('a conversation', () => {
     expect(openTalk(TEST, ctx(facts(), m))?.said.id).toBe('test.again');
   });
 
+  it('reads MET as it was when the talk began, on its first step and every later one', () => {
+    // a line and an answer for strangers only, on the opening step and on the step after it
+    const MET_TALK: Conversation = {
+      id: 'test',
+      opens: [{ to: 'hi' }],
+      nodes: {
+        hi: {
+          says: [{ when: { fact: Fact.MET }, line: line('hi-again') }, { line: line('hi') }],
+          answers: [{ line: line('a-who'), when: { not: { fact: Fact.MET } }, to: 'name' }, { line: line('a-bye') }],
+        },
+        name: {
+          says: [{ when: { fact: Fact.MET }, line: line('name-again') }, { line: line('name') }],
+          answers: [{ line: line('a-new'), when: { not: { fact: Fact.MET } } }],
+        },
+      },
+    };
+    expect(conversationProblems(MET_TALK)).toEqual([]);
+    const m = newMemory();
+    const first = openTalk(MET_TALK, ctx(facts(), m))!;
+    expect(first.said.id).toBe('test.hi');
+    expect(first.answers.map(a => a.line.id)).toEqual(['test.a-who', 'test.a-bye']);
+    const name = answerTalk(MET_TALK, first, 0, ctx(facts(), m))!.next(false)!;
+    expect(name.said.id).toBe('test.name');
+    expect(name.answers).toHaveLength(1);
+    expect(m.met).toBe(true); // remembered for the next talk,
+    const again = openTalk(MET_TALK, ctx(facts(), m))!; // where every step sees you have met
+    expect(again.said.id).toBe('test.hi-again');
+    expect(again.answers.map(a => a.line.id)).toEqual(['test.a-bye']);
+  });
+
   it('says the first opening that holds, wanted before anything else', () => {
     expect(openTalk(TEST, ctx(facts(false, 1), newMemory()))?.node).toBe('wanted');
   });

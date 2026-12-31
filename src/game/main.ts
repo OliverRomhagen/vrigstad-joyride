@@ -158,8 +158,9 @@ import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { MenuKey } from './menu-key';
-import { PASTORN_BODY_R_M, Pastorn, TALK_MENU_KIND } from './pastorn';
-import type { TalkStep } from './dialogue/conversation';
+import { PASTORN_BODY_R_M, Pastorn } from './pastorn';
+import { Fact, type TalkStep } from './dialogue/conversation';
+import { TALK_MENU_KIND, type Talker, Talks } from './dialogue/talks';
 import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
 import { isMenuTab, LAB_TAB_TITLE, MenuTab } from './menu-tab';
@@ -1409,12 +1410,14 @@ const gateways = new Gateways({ sites: gatewaySites, player, game, labOn: id => 
 const standOnAt = (x: number, z: number) => Math.max(groundAt(x, z) + pavilionFloorAt(x, z), cottageStepAt(x, z, groundAt) ?? -Infinity);   // the ground, the range pavilion's board floor or the cottage's step, which Gunnar stands on (the player still stands in them)
 const gunnarMeshes = new GunnarMeshes({ scene, host: () => gillet.host, doorway: GILLET_DOORWAY, standAt: standOnAt, sillY: cottageSillAt(groundAt), nowS: () => loop.drawnS });   // him walking, and through the cottage's door
 // Pastorn strolls about in front of the church tower, and E beside him starts his conversation: his line in a bubble, your answers on the menu plate (#719, src/game/pastorn.ts)
-const GO_PASTORN_M = 2.2, GO_PASTORN_SIDE_RAD = 0.6, PASTORN_NIGHT_DARK = 0.5, PASTORN_KERB_CLEAR_M = 0.3, PASTORN_GRAVE_ROOM_M = 0.05;   // go pastorn puts you this far from him (m), this far round from his front (rad), in his reach (PASTORN_REACH_M), looking a little past him so he isn't behind you on screen; he counts it as night from half dark (the street lamps’ dark, 0–1); he keeps as far off a carriageway's edge as Dragen does (KERB_CLEAR_M in knallen-lab.ts, m), and this much room round the stones and walls beyond his body (m)
+const GO_PASTORN_M = 2.2, GO_PASTORN_SIDE_RAD = 0.6, TALK_NIGHT_DARK = 0.5, PASTORN_KERB_CLEAR_M = 0.3, PASTORN_GRAVE_ROOM_M = 0.05;   // go pastorn puts you this far from him (m), this far round from his front (rad), in his reach (PASTORN_REACH_M), looking a little past him so he isn't behind you on screen; a conversation counts it as night from half dark (the street lamps’ dark, 0–1); he keeps as far off a carriageway's edge as Dragen does (KERB_CLEAR_M in knallen-lab.ts, m), and this much room round the stones and walls beyond his body (m)
 const pastornSolids = new BuildingIndex({ b: [] }), pastornAt = { x: 0, z: 0 };   // the churchyard's wall and stones and the landmarks' own solids, as the map draws them: the same for every player all day, unlike the live buildings, where houses are built
 for (const { p } of standingSolids) pastornSolids.addSolid(p);
 const pastornStands = (x: number, z: number) => { const near = roads.nearestRoad(x, z); if (inWater(x, z) || (near.ri >= 0 && R[near.ri].c <= RoadClass.SERVICE && near.d < PASTORN_KERB_CLEAR_M)) return false; pastornAt.x = x; pastornAt.z = z; return !pastornSolids.collide(pastornAt, PASTORN_BODY_R_M + PASTORN_GRAVE_ROOM_M); };   // off the carriageway, out of the water and clear of the graves, from the map as drawn, as Dragen's roam is (knallen-lab.ts); collide moves the point it is given, hence the scratch
-const showPastornAnswers = (talk: TalkStep | null) => { if (!talk) { if (menuPlate.menuKind === TALK_MENU_KIND) closeMenu(); return; } menuPlate.openMenu(TALK_MENU_KIND, 'Pastorn', [...talk.answers.map((a, i): [string, string] => [String(i + 1), '<span lang="sv">' + esc(a.line.sv) + '</span>']), [MenuKey.NO, '<span lang="sv">Hej då</span>']], k => { if (k === MenuKey.NO) pastornTalk.end(); else { const o = commands.execute('answer ' + k, 'panel'); if (!o.ok) toast(o.text, 3); } }, pastornTalk.stillHere); };   // his name as the plate's title (his line is in his bubble, and a screen reader hears it once from there), your answers on 1–3, marked Swedish for a screen reader's voice, Esc to leave; walking away closes it
-const pastornTalk: Pastorn = new Pastorn({ you: () => (game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar && !places.inside && !isDown(knockdown), night: () => streetLamps.dark >= PASTORN_NIGHT_DARK, stars: () => wanted.stars, speech, roll: makeRnd(719), show: showPastornAnswers, showing: () => menuPlate.menuKind === TALK_MENU_KIND, run: line => commands.execute(line, 'panel'), canStand: pastornStands });
+const showTalk = (talk: TalkStep | null, who: Talker) => { if (!talk) { if (menuPlate.menuKind === TALK_MENU_KIND) closeMenu(); return; } menuPlate.openMenu(TALK_MENU_KIND, who.name, [...talk.answers.map((a, i): [string, string] => [String(i + 1), '<span lang="sv">' + esc(a.line.sv) + '</span>']), [MenuKey.NO, '<span lang="sv">Hej då</span>']], k => { if (k === MenuKey.NO) talks.end(); else { const o = commands.execute('answer ' + k, 'panel'); if (!o.ok) toast(o.text, 3); } }, () => who.stillHere()); };   // their name as the plate's title (their line is in their bubble, and a screen reader hears it once from there), your answers on 1–3, marked Swedish for a screen reader's voice, Esc to leave; walking away closes it
+const talks = new Talks({ facts: f => (f === Fact.NIGHT ? streetLamps.dark >= TALK_NIGHT_DARK : wanted.stars), roll: makeRnd(719), speech, show: showTalk, showing: () => menuPlate.menuKind === TALK_MENU_KIND, run: line => commands.execute(line, 'panel') });   // the conversation going on now, whoever it is with (dialogue/talks.ts), and its `answer`
+talks.registerCommands(commands);
+const pastornTalk: Pastorn = new Pastorn({ you: () => (game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar && !places.inside && !isDown(knockdown), talks, canStand: pastornStands });
 pastornTalk.registerCommands(commands);
 buildings.addBarrier(pastornTalk);   // his body, which you, the crowd and the cars stop at, as Galne Gunnar's
 const pastornMeshes = new PastornMeshes({ scene, pose: () => pastornTalk.pose, talking: () => pastornTalk.talking, groundAt, nowS: () => loop.drawnS });   // him strolling, and talking with his hand up
@@ -1729,7 +1732,7 @@ loop.addStepUpdate(dt => { skrotenMeshes.rememberOwner(); if (game.started) yard
 loop.addFrameUpdate(skrotenMeshes.drawOwner);
 loop.addStepUpdate(dt => { gunnarMeshes.remember(); if (game.started) gillet.update(dt); });   // Galne Gunnar, as Pelle: remembered first
 loop.addFrameUpdate(gunnarMeshes.draw);
-loop.addStepUpdate(dt => { pastornMeshes.remember(); if (game.started) pastornTalk.update(dt); });   // Pastorn's stroll, remembered first as Gunnar is
+loop.addStepUpdate(dt => { talks.update(); pastornMeshes.remember(); if (game.started) pastornTalk.update(dt); });   // Pastorn's stroll, remembered first as Gunnar is
 loop.addFrameUpdate(pastornMeshes.draw);
 loop.addFrameUpdate(() => handsPlate.update());
 const STAMINA_BLUE = '#7cc6e8';   // lake water, well over 3:1 on the HUD's dark plate

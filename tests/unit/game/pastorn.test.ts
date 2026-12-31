@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome } from '#game/commands';
 import type { TalkStep } from '#game/dialogue/conversation';
+import { Talks } from '#game/dialogue/talks';
 import {
   PASTORN_BODY_R_M,
   PASTORN_HOME,
@@ -20,11 +21,8 @@ function setup() {
     said: string[] = [];
   let showing = false,
     onFoot = true;
-  const p = new Pastorn({
-    you: () => you,
-    onFoot: () => onFoot,
-    night: () => false,
-    stars: () => 0,
+  const talks = new Talks({
+    facts: () => 0,
     speech: {
       say: (_s, line) => {
         said.push(line.id);
@@ -40,8 +38,10 @@ function setup() {
     showing: () => showing,
     run: (): Outcome => ({ ok: true, text: '' }),
   });
+  const p = new Pastorn({ you: () => you, onFoot: () => onFoot, talks });
   return {
     p,
+    talks,
     you,
     shown,
     said,
@@ -102,15 +102,15 @@ describe('Pastorn', () => {
   });
 
   it('answers until a line with nothing to answer, which ends it', () => {
-    const { p, said, shown } = setup();
+    const { p, talks, said, shown } = setup();
     p.start();
-    p.answer(3); // "Hej! Trevligt att träffas." → coffee
+    talks.answer(3); // "Hej! Trevligt att träffas." → coffee
     expect(p.node).toBe('coffee');
-    p.answer(1); // "Bara om dä finns bullar." → buns, which ends it
+    talks.answer(1); // "Bara om dä finns bullar." → buns, which ends it
     expect(said.at(-1)).toBe('pastorn.coffee.buns');
     expect(shown.at(-1)).toBeNull();
     expect(p.node).toBeNull();
-    expect(p.answer(1)).toMatchObject({ ok: false });
+    expect(talks.answer(1)).toMatchObject({ ok: false });
   });
 
   it('stops strolling while you talk, and turns to you', () => {
