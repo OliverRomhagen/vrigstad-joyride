@@ -112,6 +112,7 @@ describe('rc lab: the remote’s range', () => {
     expect([r.x, r.z, r.rangeM]).toEqual([player.x, player.z, RANGE_M[ToyKind.CAR]]);
     expect(r.fadeM).toBeLessThan(r.rangeM);
     expect([r.toyX, r.toyZ]).toEqual([lab.car.x, lab.car.z]);
+    expect(r.toyH).toBe(lab.car.h); // what turns the minimap's arrow
     lab.press();
     expect(lab.reach).toBeNull();
   });

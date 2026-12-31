@@ -1,23 +1,11 @@
-<script lang="ts" module>
-/**
- * The places on the minimap's ring a button can sit, as the hour on a clock face it points to (0 at the top, clockwise,
- * in degrees): each button gets its own, so two never overlap. Zoom in and out sit above the layers list; the rest of the ring is
- * kept for the buttons the minimap will want (north up), clear of the street sign and the clock under the ring.
- */
-export const RimSlot = {
-  ZOOM_IN: { id: 'zoom-in', deg: 42 }, // about half past one; 46° or so apart, so a phone's 44 px targets don't overlap
-  ZOOM_OUT: { id: 'zoom-out', deg: 88 }, // three
-  LAYERS: { id: 'layers', deg: 135 }, // half past four
-} as const;
-export type RimSlot = (typeof RimSlot)[keyof typeof RimSlot];
-</script>
-
 <script lang="ts">
 // A small round button on the minimap's ring (#mini-frame in the game's page), half over the frame, in the ring's own
-// colour, so it reads as part of the minimap: placed by its slot's angle (`place`). The key that does the same sits on its edge
-// as a small key cap, hidden on touch. `popup` is drawn beside it, anchored to it: a list it opens.
+// colour, so it reads as part of the minimap: placed by its slot's angle (`place`, #game/minimap-rim, which also keeps the
+// marks the HUD pins to the map's rim clear of it). The key that does the same sits on its edge as a small key cap, hidden
+// on touch. `popup` is drawn beside it, anchored to it: a list it opens.
 import type { Snippet } from 'svelte';
 import type { HTMLButtonAttributes } from 'svelte/elements';
+import type { RimSlot } from '#game/minimap-rim';
 
 interface Props extends Omit<HTMLButtonAttributes, 'type' | 'aria-keyshortcuts' | 'class' | 'children'> {
   place: RimSlot;
@@ -55,7 +43,7 @@ const { place, key, children, popup, ...rest }: Props = $props();
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
+  width: 32px; /* twice RIM_BUTTON_CLEAR_PX's first term (#game/minimap-rim): keep the two in step */
   height: 32px;
   padding: 0;
   border: 3px solid var(--hud); /* the ring's own border, over its own fill: a darker edge, as the ring has */

@@ -5,8 +5,9 @@
 // disabled button would drop to the page.
 import Minus from '@lucide/svelte/icons/minus';
 import Plus from '@lucide/svelte/icons/plus';
+import { RimSlot } from '#game/minimap-rim';
 import { SETTINGS, type Settings } from '#game/settings.svelte';
-import MinimapRimButton, { RimSlot } from './MinimapRimButton.svelte';
+import MinimapRimButton from './MinimapRimButton.svelte';
 
 const { settings }: { settings: Pick<Settings, 'get' | 'set'> } = $props();
 

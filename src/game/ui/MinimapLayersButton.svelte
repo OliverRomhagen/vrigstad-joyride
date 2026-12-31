@@ -11,7 +11,8 @@ import Store from '@lucide/svelte/icons/store';
 import Wrench from '@lucide/svelte/icons/wrench';
 import type { Component } from 'svelte';
 import { MinimapLayer, type MinimapLayerId } from '#game/minimap-layers';
-import MinimapRimButton, { RimSlot } from './MinimapRimButton.svelte';
+import { RimSlot } from '#game/minimap-rim';
+import MinimapRimButton from './MinimapRimButton.svelte';
 import { LAYERS_KEY, type MinimapLayersMenu } from './minimap-layers.svelte';
 import Switch from './Switch.svelte';
 
