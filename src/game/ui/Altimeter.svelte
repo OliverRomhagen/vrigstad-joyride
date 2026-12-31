@@ -40,19 +40,19 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
 {/if}
 
 <style>
-/* a small plate stacked above the speed plate, in the bottom-right column (#br), so it hides and dims with the HUD */
+/* a slim scale stacked above the speed plate, in the bottom-right column (#br), so it hides and dims with the HUD; no
+   plate of its own, only a dark edge round its lines and numbers to read over the sky, and a box behind the height */
 .altimeter {
-  --dim: rgba(244, 241, 230, 0.75);
-  padding: 8px 8px 8px 40px;
-  border-radius: 4px;
-  background: var(--hud, rgba(16, 22, 20, 0.74));
+  --dim: rgba(244, 241, 230, 0.8);
+  padding: 6px 4px 6px 40px;
   color: var(--ink, #f4f1e6);
   pointer-events: none;
+  filter: drop-shadow(0 0 1px rgba(10, 14, 12, 0.9)) drop-shadow(0 1px 2px rgba(10, 14, 12, 0.6));
 }
 .scale {
   position: relative;
-  width: 34px;
-  height: 80px;
+  width: 30px;
+  height: 150px;
   border-left: 2px solid var(--ink, #f4f1e6);
 }
 /* the band under the ceiling where the motor's climb runs out */
@@ -136,12 +136,18 @@ const at = (m: number) => `${Math.min(1, Math.max(0, m / scale.topM)) * 100}%`;
     left: calc(50% + clamp(70px, 12vw, 160px));
   }
   .scale {
-    height: 64px;
+    height: 96px;
+  }
+}
+/* a phone held upright: shorter, so the E prompt above it still has room */
+@media (pointer: coarse) and (max-width: 560px) {
+  .scale {
+    height: 110px;
   }
 }
 @media (prefers-contrast: more) {
-  .altimeter {
-    background: rgba(10, 14, 12, 0.85);
+  .now {
+    background: rgba(10, 14, 12, 0.9);
   }
 }
 </style>
