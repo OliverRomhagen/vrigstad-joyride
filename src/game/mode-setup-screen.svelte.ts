@@ -45,6 +45,8 @@ function isStartField(target: EventTarget | null): boolean {
 export interface ModeSetupScreenDeps {
   root: Pick<HTMLElement, 'hidden'>; // #mode-setup, which the view is mounted into
   behind: Pick<HTMLElement, 'inert'>[]; // the HUD, the menus and the canvas under it: Tab and clicks can't reach them while it's open
+  /** what a setup with a stage hides while open, so only the game's view shows beside the card: the HUD, the prompt, a toast */
+  hud?: Pick<HTMLElement, 'style'>[];
   canvas: Pick<HTMLElement, 'focus'>;
   game: { readonly started: boolean; paused: boolean };
   readonly input: Pick<Input, 'releaseKeys'>;
@@ -56,6 +58,19 @@ export interface ModeSetupScreenDeps {
   startItemPreview?: (host: HTMLElement) => ItemPreview;
   /** told, as the screen opens, every item its loadouts can hold, so their HUD pictures are drawn before the mode lends them */
   itemsOffered?(items: readonly string[]): void;
+  /**
+   * For a setup with a stage: centres the game's view in `clear`, the part of the screen the card leaves, or back to the
+   * whole canvas with null
+   */
+  frameStage?(clear: StageRect | null): void;
+}
+
+/** A part of the screen, in CSS px from the window's top left, as an element's bounding box is. */
+export interface StageRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
 }
 
 /** Every item the loadouts of `setup` can hold: the options of its slots. */
@@ -107,6 +122,10 @@ export class ModeSetupScreen {
     this.isOpen = true;
     for (const el of this.g.behind) el.inert = true;
     this.g.itemsOffered?.(offeredItems(setup));
+    if (setup.stage) {
+      for (const el of this.g.hud ?? []) el.style.visibility = 'hidden';
+      setup.stage.show(this.values);
+    }
     return true;
   }
 
@@ -114,6 +133,11 @@ export class ModeSetupScreen {
   close = () => {
     if (!this.isOpen) return;
     const { root, game, canvas, panels } = this.g;
+    if (this.setup?.stage) {
+      for (const el of this.g.hud ?? []) el.style.visibility = '';
+      this.g.frameStage?.(null);
+      this.setup.stage.stop();
+    }
     root.hidden = true;
     this.isOpen = false;
     this.setup = null; // the view goes with it, and its 3D box with its WebGL context, until the next open
@@ -144,6 +168,17 @@ export class ModeSetupScreen {
     const next = { ...this.values, [fieldId]: value };
     this.values = this.setup ? shownPicks(this.setup, next) : next;
     this.note = '';
+    this.setup?.stage?.show(this.values);
+  }
+
+  /** A drag over the stage, `dx` px right and `dy` px down: turns what it shows. */
+  spinStage(dx: number, dy: number) {
+    this.setup?.stage?.spin(dx, dy);
+  }
+
+  /** Where the stage is on the screen now, as it is laid out and on each resize: the game's view is centred in it. */
+  placeStage(clear: StageRect) {
+    if (this.setup?.stage) this.g.frameStage?.(clear);
   }
 
   /**
