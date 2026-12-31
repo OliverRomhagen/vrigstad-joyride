@@ -75,11 +75,14 @@ const ROOM_FOLLOW_M = 2.5,
   ROOM_NEAR_M = 0.2,
   ROOM_CLEAR_M = 0.4;
 /**
- * m: the camera is clamped into a room only once you are ROOM_CLEAR_M inside its walls, and fully this much further in.
- * Nearer the wall than ROOM_CLEAR_M, as in the doorway, the clamp would put it ahead of you, looking back; past that it
- * never does, so this is only a step wide: any wider, and with your back to a wall the camera would stand out past it
+ * m: the camera is clamped into a room only once you are ROOM_COME_IN_FROM_M inside its walls, and fully this much further
+ * in. Nearer the wall, as in the doorway, the clamp would put it ahead of you, looking back. The clamp is full by 0.48 m,
+ * short of the 0.5 m your centre can come to a wall (player.ts WALL_R_M), so with your back to one the camera is all the
+ * way in; any later, and it would stand out past the wall, behind it. From ROOM_COME_IN_FROM_M up to ROOM_CLEAR_M the
+ * clamped spot is at most 0.12 m ahead of you and weighted low, so the camera still stays behind you in a doorway
  */
-const ROOM_COME_IN_M = 0.2;
+const ROOM_COME_IN_FROM_M = 0.28,
+  ROOM_COME_IN_M = 0.2;
 /** s: how long the camera takes to come in to ROOM_FOLLOW_M through a door, and to go back out to FOOT_FOLLOW_M */
 const ROOM_EASE_S = 0.25;
 /** m: once in a room, the camera keeps to it until you are this far out of its box: past a doorway's depth, so standing in the door doesn't flip it every frame */
@@ -212,11 +215,11 @@ export class CameraRig {
    * still FOOT_FOLLOW_M behind you outside, and clamped at once it would jump through the front wall. It comes in over
    * ROOM_EASE_S with the follow distance, and is all the way in once that is. And by how far in you stand (x, z): within
    * ROOM_CLEAR_M of a wall, as in the doorway facing in, the clamp would carry the camera past you, so it stays behind you
-   * there and comes in over ROOM_COME_IN_M as you walk on. That share follows your steps, not time, so it is the same
-   * with reduced motion.
+   * until ROOM_COME_IN_FROM_M in and comes in over ROOM_COME_IN_M as you walk on, all the way in before your back meets a
+   * wall. That share follows your steps, not time, so it is the same with reduced motion.
    */
   private keepInRoom(room: Room, p: THREE.Vector3, x: number, z: number) {
-    const k = this.roomShare * clamp((depthInRoom(room, x, z) - ROOM_CLEAR_M) / ROOM_COME_IN_M, 0, 1);
+    const k = this.roomShare * clamp((depthInRoom(room, x, z) - ROOM_COME_IN_FROM_M) / ROOM_COME_IN_M, 0, 1);
     this.clampShare = k;
     if (!k) return;
     _inRoom.x = p.x;
