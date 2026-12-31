@@ -7,6 +7,7 @@ import { SHOWROOM_CAMERA_FROM_NOSE_RAD, SHOWROOM_PITCH_DEFAULT_RAD } from '#game
 import { topSpeedOf } from '#game/sim/upgrades';
 import type { GameState, ViewState } from '#game/state';
 import { clamp, wrap } from '#world/math';
+import { clampIntoRoom, depthInRoom, type Room } from '#world/rooms';
 import type { Sky } from './sky';
 import { CAMERA_FOV_DEG, SUN_DIR } from './stage';
 import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
@@ -14,6 +15,7 @@ import { SHADOW_SUN_M, shadowFocus, steadyShadowCentre } from './sun-shadow';
 type Point = { x: number; z: number };
 const _focus = { x: 0, y: 0, z: 0 }; // where the shadow box would go, before steadyShadowCentre: no allocation per frame
 const _feet = { x: 0, y: 0, z: 0 }; // where the player stands, for the shadow's pivot: no allocation per frame
+const _inRoom = { x: 0, y: 0, z: 0 }; // where the camera would be, clamped into the room you are in (keepInRoom): no allocation per frame
 
 /** the camera layer the garage draws on, the showroom, the car on the lift and the lights (render/showroom.ts). */
 export const SHOWROOM_LAYER = 1;
@@ -64,8 +66,29 @@ const SHOULDERS_M = 1.3,
 const TOWER_CHECK_SHARES = [0, 0.5, 1] as const; // untilted, halfway, fully tilted
 /** how far a toy's camera turns from the toy towards its guns' cross, by angle: halfway, both as far from the middle */
 const TOY_AIM_SHARE = 0.5;
-/** m: the near plane while the camera follows a toy you steer by remote (lab rc), as close as first person's */
+/** m: the near plane while the camera follows a toy you steer by remote, as close as first person's */
 const TOY_NEAR_M = 0.1;
+// in a room (#2924): the camera follows this close (m, times the zoom), its near plane comes in from the outdoor 0.8 m,
+// and it stays this far inside the walls, floor and ceiling (m), more than the near plane's corners reach from the
+// camera at 0.2 m: 0.3 m on a 16:9 screen, 0.36 m on a 21:9 one
+const ROOM_FOLLOW_M = 2.5,
+  ROOM_NEAR_M = 0.2,
+  ROOM_CLEAR_M = 0.4;
+/**
+ * m: the camera is clamped into a room only once you are ROOM_COME_IN_FROM_M inside its walls, and fully this much further
+ * in. Nearer the wall, as in the doorway, the clamp would put it ahead of you, looking back. The clamp is full by 0.48 m,
+ * short of the 0.5 m your centre can come to a wall (player.ts WALL_R_M), so with your back to one the camera is all the
+ * way in; any later, and it would stand out past the wall, behind it. From ROOM_COME_IN_FROM_M up to ROOM_CLEAR_M the
+ * clamped spot is at most 0.12 m ahead of you and weighted low, so the camera still stays behind you in a doorway
+ */
+const ROOM_COME_IN_FROM_M = 0.28,
+  ROOM_COME_IN_M = 0.2;
+/** s: how long the camera takes to come in to ROOM_FOLLOW_M through a door, and to go back out to FOOT_FOLLOW_M */
+const ROOM_EASE_S = 0.25;
+/** m: once in a room, the camera keeps to it until you are this far out of its box: past a doorway's depth, so standing in the door doesn't flip it every frame */
+const ROOM_KEEP_M = 0.5;
+/** m: how far behind you the camera follows on foot, outdoors (times the zoom) */
+const FOOT_FOLLOW_M = 6.2;
 
 /** What the camera reads from the rest of the game. The getters are read every frame. */
 export interface CameraRigDeps {
@@ -85,7 +108,7 @@ export interface CameraRigDeps {
   readonly showroomPitch?: number | null; // the pitch the open shelf's view wants (rad), null once a drag took the camera
   readonly showroomCar?: Readonly<{ height: number; length: number }>; // the car on the turntable (m), 0 until measured (render/showroom.ts)
   readonly posing?: boolean; // the character builder is open (#18): on foot, the camera comes in close to look at you
-  readonly toy?: ToyCamera | null; // the toy you steer by remote (lab rc): the camera follows it, and T is where it is drawn
+  readonly toy?: ToyCamera | null; // the toy you steer by remote: the camera follows it, and T is where it is drawn
   roofTopAt?(x: number, z: number): number; // the highest roof over a spot (m), -Infinity where there is none: a toy's camera stays over it
   ceilingAt?(x: number, z: number): number; // the underside of a roof you can go under (m), Infinity where there is none: the camera stays under it with you
   /** how steeply a line from a point on you out towards the camera must climb over the decks in its way (Decks.slopeOver) */
@@ -94,6 +117,8 @@ export interface CameraRigDeps {
   readonly swimming?: boolean; // afloat in deep water (player.swimming, #92): your shoulders are at the surface
   readonly bodySizeK?: number; // your body's size beside a grown-up's (lillebror's is smaller): where your shoulders are
   towerTopAt?(x: number, z: number): number; // the diving tower's top over a spot (m), -Infinity off it: the tilt lifts no camera through its boards
+  /** the room you are in on foot (world/rooms.ts), at a height `y` (m, the terrain's), its box grown by `marginM` (m), or null: the camera comes in close and stays inside it */
+  roomAt?(x: number, z: number, y: number, marginM: number): Room | null;
 }
 const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing was tuned on
   SHOWROOM_LOOK_M = -0.4, // aims under the car, which lifts it in the frame, above the stats at the bottom
@@ -130,8 +155,12 @@ export class CameraRig {
   private lowered = 0; // m the camera is held down under a roof you are under, easing
   private deckTilt = 0; // rad the camera is tilted up over a deck in the way, easing; 0 with none
   private showing = false; // the garage's camera was on last frame
-  private followedToy = false; // the camera followed a toy you steer by remote last frame (lab rc)
+  private followedToy = false; // the camera followed a toy you steer by remote last frame
   private nearBefore = 0; // the camera's near plane (m) before it followed a toy, given back after
+  private nearOutside = 0; // the camera's near plane (m) before it came into a room, given back after
+  private room: Room | null = null; // the room the camera keeps inside this frame (roomAt), with ROOM_KEEP_M once it is in one
+  private roomShare = 0; // 0 outdoors to 1 in a room: how far the follow distance has come in from FOOT_FOLLOW_M to ROOM_FOLLOW_M
+  private clampShare = 0; // 0 to 1: how far keepInRoom moved the camera to its clamped spot this frame
   private fov = CAMERA_FOV_DEG; // the view angle (°), easing after the speed; the weapons' scope scales camera.fov, so it isn't read back
   private fitDist = 0; // m the garage's camera stands off the car, easing after its size
   private fitLook = 0; // m over the ground it aims at
@@ -161,6 +190,46 @@ export class CameraRig {
     if (this.shakeT <= 0 || m > this.shakeM) this.shakeM = m;
     this.shakeT = SHAKE_S;
   };
+
+  /**
+   * In a room the near plane comes in, so the walls close round the camera aren't cut away, and goes back once out of it.
+   * Only lowered, and only its own value given back: first person's nearer one (render/first-person.ts) is left alone.
+   * main.ts calls it after first person's update, which gives back the outdoor near plane as first person ends: in a
+   * room this takes it in again before the frame is drawn.
+   */
+  fitNearToRoom() {
+    const { camera } = this.g,
+      { room } = this;
+    if (room && camera.near > ROOM_NEAR_M) {
+      this.nearOutside = camera.near;
+      camera.near = ROOM_NEAR_M;
+      camera.updateProjectionMatrix();
+    } else if (!room && camera.near === ROOM_NEAR_M && this.nearOutside) {
+      camera.near = this.nearOutside;
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  /**
+   * Moves `p` into `room`, ROOM_CLEAR_M inside its walls, floor and ceiling, by roomShare: as you walk in, the camera is
+   * still FOOT_FOLLOW_M behind you outside, and clamped at once it would jump through the front wall. It comes in over
+   * ROOM_EASE_S with the follow distance, and is all the way in once that is. And by how far in you stand (x, z): within
+   * ROOM_CLEAR_M of a wall, as in the doorway facing in, the clamp would carry the camera past you, so it stays behind you
+   * until ROOM_COME_IN_FROM_M in and comes in over ROOM_COME_IN_M as you walk on, all the way in before your back meets a
+   * wall. That share follows your steps, not time, so it is the same with reduced motion.
+   */
+  private keepInRoom(room: Room, p: THREE.Vector3, x: number, z: number) {
+    const k = this.roomShare * clamp((depthInRoom(room, x, z) - ROOM_COME_IN_FROM_M) / ROOM_COME_IN_M, 0, 1);
+    this.clampShare = k;
+    if (!k) return;
+    _inRoom.x = p.x;
+    _inRoom.y = p.y;
+    _inRoom.z = p.z;
+    if (!clampIntoRoom(room, _inRoom, ROOM_CLEAR_M)) return;
+    p.x += (_inRoom.x - p.x) * k;
+    p.y += (_inRoom.y - p.y) * k;
+    p.z += (_inRoom.z - p.z) * k;
+  }
 
   // the garage closed: the whole world in the picture again, behind the car, at the pitch it had
   private leaveShowroom() {
@@ -216,6 +285,17 @@ export class CameraRig {
       up = 1.5, // m over T the camera rides, before its pitch lifts it
       clear = 0.8, // m over the terrain it stays at least
       ty = ground + this.rise;
+    const room =
+      game.started && !game.inCar && !toy ? (this.g.roomAt?.(T.x, T.z, ty, this.room ? ROOM_KEEP_M : 0) ?? null) : null;
+    this.room = room;
+    // eased by time, so the same at any frame rate: walking in through a door, the camera doesn't jump in by 3.7 m;
+    // with reduced motion it cuts straight there, as the deck tilt and the FOV do
+    const roomStep = dt / ROOM_EASE_S;
+    this.roomShare = this.g.calmMotion.matches
+      ? room
+        ? 1
+        : 0
+      : clamp(this.roomShare + (room ? roomStep : -roomStep), 0, 1);
     if (!game.started) {
       view.camYaw = wrap(view.camYaw + dt * 0.07);
       dist = 46;
@@ -264,7 +344,7 @@ export class CameraRig {
       view.camYaw += wrap(game.pcar.h - game.pcar.slip * 0.6 + view.lookOff - view.camYaw) * Math.min(1, dt * 4.5);
       dist = 10 + Math.abs(game.pcar.v) * 0.09;
     } else if (toy) {
-      // a toy you steer by remote (lab rc): close behind it and low, as the car camera is behind a car, at its own height
+      // a toy you steer by remote: close behind it and low, as the car camera is behind a car, at its own height
       // rather than eased after it, as a plane climbs and dives faster than the rise follows
       if (this.showing) this.leaveShowroom();
       view.lookIdle += dt;
@@ -279,7 +359,11 @@ export class CameraRig {
       clear = toy.clearM;
     } else {
       if (this.showing) this.leaveShowroom(); // out of the car with the garage open, as a sale or a respawn does
-      dist = this.g.posing ? POSE_DIST_M : this.g.inside ? 15 : 6.2;
+      dist = this.g.posing
+        ? POSE_DIST_M
+        : this.g.inside
+          ? 15
+          : FOOT_FOLLOW_M + (ROOM_FOLLOW_M - FOOT_FOLLOW_M) * this.roomShare;
     }
     if (game.started && !this.showing) dist *= view.zoom; // the showroom keeps its distance: zoomed out, the camera would leave the room
     if (this.g.posing && game.started && !game.inCar) {
@@ -368,6 +452,7 @@ export class CameraRig {
     // already in under the roof: at once, or a fast car would show the inside of it on the way down
     if (over > 0) this.lowered = Math.max(this.lowered, wanted - overCamera + CEILING_CLEAR_M);
     camera.position.set(cx, Math.max(wanted - this.lowered, under), cz);
+    if (room) this.keepInRoom(room, camera.position, T.x, T.z); // a box with no way out but its doors: clamped, eased in with roomShare
     const aim = toy?.aim;
     if (aim) {
       // a toy with guns: the camera looks between the toy and where its guns' lines meet, by angle, so the toy sits as far
@@ -397,6 +482,8 @@ export class CameraRig {
       camera.position.x += jolt.x;
       camera.position.y += jolt.y;
       camera.position.z += jolt.z;
+      // only once all the way in: while it eases in, a second blend would pull the camera in further on a shaking frame
+      if (room && this.clampShare === 1) clampIntoRoom(room, camera.position, ROOM_CLEAR_M);
     }
     // the shadow box: ahead of the player in the camera's direction, moved only in whole pixels (render/sun-shadow.ts)
     // cx, cz are where the camera is before the shake, so a crash doesn't jolt the box

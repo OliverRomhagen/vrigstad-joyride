@@ -1,4 +1,4 @@
-// A radio-controlled toy helicopter (#703, lab rc): a coaxial toy about 0.4 m long, flown from where you stand. An
+// A radio-controlled toy helicopter (#703): a coaxial toy about 0.4 m long, flown from where you stand. An
 // arcade hover model rather than a rotor's aerodynamics: the collective sets how hard the rotor pulls against the toy's
 // weight, trimmed so a centred stick holds its height; tilting the rotor pushes it along the tilt, as g·tan(tilt); and
 // with the stick let go it tilts back against its own drift until it holds a spot. Plain data and functions: no

@@ -102,10 +102,14 @@ export const REVERSE_TOP_MS = 7;
 export const ON_ROAD_M = 0.6;
 /** the speed (m/s) past which a car that hits a police car rams it, and the driver gets a star for it */
 export const RAM_MS = 6;
+/**
+ * Whether a type's rear can break loose at all, by braking in a turn or by a weight flick: not the cargo moped's, whose
+ * top speed is just over the drift's start (a flakmoped doesn't drift), nor a type that `grips`, such as the RC car.
+ */
+const slides = (T: VehicleSpec) => !T.saddle && !T.grips;
 /** Whether braking with this much steering (-1 to 1) would break the rear loose: fast enough, turning, and not in water. */
-// not on the cargo moped: its top speed is just over the drift's start, and a flakmoped doesn't drift
 const startsDrift = (c: Car, steer: number) =>
-  !c.T.saddle && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
+  slides(c.T) && c.v > DRIVING.DRIFT_MIN_V && Math.abs(steer) > 0.3 && !c.wet;
 export const TURBO_AT = [1, 2.2] as const; // s of sliding for a blue / an orange spark
 export const TURBO_S = [0.7, 1.3] as const; // s each of those boosts lasts
 // a flat tyre (c.flat) takes off top speed, for the player, the police and traffic alike
@@ -904,7 +908,7 @@ export class Fleet {
           c.flickT < DRIVING.FLICK_S &&
           c.flickHeld >= DRIVING.FLICK_LOAD_S &&
           c.v > DRIVING.DRIFT_MIN_V &&
-          !c.T.saddle &&
+          slides(c.T) &&
           !c.drift &&
           !c.wet
         ) {
@@ -964,6 +968,8 @@ export class Fleet {
     c.yr = yawRate(c.v, s, c.T.handling.wheelbaseM) * (c.drift ? (c.T.drift?.yaw ?? DRIVING.DRIFT_YAW) : 1); // rad/s
     // the player's car only (canDrift): a police chase never brakes for a turn, so capped it would circle wide. A drift keeps its own slide
     if (canDrift && !c.drift) c.yr = limitYawRate(c.yr, c.v, latMaxMs2(c));
+    const maxYaw = c.T.handling.maxYawRadS; // a type's own ceiling, at any speed and for anyone at the wheel
+    if (maxYaw) c.yr = clamp(c.yr, -maxYaw, maxYaw);
     const h0 = c.h;
     if (c.loose > 0) {
       c.loose -= dt;
@@ -1051,7 +1057,7 @@ export class Fleet {
         const push = apart - d,
           oh = o.mode === CarMode.AI ? o.h : o.vh; // traffic steers by h alone
         if (o.T.toy && !c.T.toy) {
-          // a toy (lab rc) is shoved aside whole, and neither takes damage: it weighs two kilos
+          // a toy is shoved aside whole, and neither takes damage: it weighs two kilos
           o.x -= nx * push;
           o.z -= nz * push;
           pushBodyOut(o, this.collideBuildings);

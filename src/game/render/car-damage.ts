@@ -265,7 +265,7 @@ export class CarDamageFx {
   }
   private crackGlass(c: RenderedCar, v: DamageView, lv: number) {
     const { vehicleVisuals } = this.g;
-    if (!lv || isRidden(c.T) || c.T.toy) return; // a bike or a moped has no glass (#299), nor has a toy (lab rc)
+    if (!lv || isRidden(c.T) || c.T.toy) return; // a bike or a moped has no glass (#299), nor has a toy
     if (v.crack !== lv) {
       if (!v.crackMesh) {
         v.crackMesh = new THREE.Mesh(this.crackGeo(c.type), this.crackMats[lv]!);

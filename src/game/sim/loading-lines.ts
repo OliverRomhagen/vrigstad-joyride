@@ -18,6 +18,7 @@ export const LoadPartId = {
   CAR_MODELS: 'car-models',
   BUILDING_MODELS: 'building-models',
   LAB: 'lab',
+  TOYS: 'toys',
 } as const;
 export type LoadPartId = (typeof LoadPartId)[keyof typeof LoadPartId];
 
@@ -57,6 +58,10 @@ export const BUILDING_MODELS_PART: LoadPartInfo = {
   weight: 50,
 };
 export const BUILDING_MODELS_FAILED = 'A church is drawn as a plain building';
+
+/** The RC toys' code by Lillebror (#703), files of their own fetched after the page; the game plays on without them. */
+export const TOYS_PART: LoadPartInfo = { line: 'Loading the RC toys…', need: LoadNeed.OPTIONAL };
+export const TOYS_FAILED = 'The RC toys failed to load';
 
 /** The code of the lab experiments switched on, files of their own fetched after the page (#1267), counted by file, not by experiment; one that fails is left out. */
 export const LAB_PART: LoadPartInfo = { line: 'Loading lab files…', need: LoadNeed.OPTIONAL };

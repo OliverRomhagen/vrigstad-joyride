@@ -86,6 +86,17 @@ describe('ModeSetupScreen', () => {
     expect([screen.isOpen, ran]).toEqual([false, ['off', 'play shut']]);
   });
 
+  it("runs a field's action on the picks after closing, or opens again on the same picks with why", () => {
+    const { screen, game, ran } = setup(),
+      action = { label: 'Rebuild', hint: 'Rebuild it.', command: 'mode build' };
+    screen.open(SETUP, { course: 'open' });
+    screen.act(action);
+    expect([screen.isOpen, game.paused, ran]).toEqual([false, false, ['build open']]);
+    screen.open(SETUP, { course: 'shut' });
+    screen.act(action);
+    expect([screen.isOpen, screen.values, screen.note]).toEqual([true, { course: 'shut' }, 'That course is shut.']);
+  });
+
   it("doesn't open before Start, nor over another screen", () => {
     expect(setup({ started: false }).screen.open(SETUP, {})).toBe(false);
     const { screen } = setup();
