@@ -12,6 +12,7 @@ import { PART_SLOTS } from './sim/car-part-types';
 import { hasHydraulics } from './sim/parts/suspension';
 import { hasLimiterSwitch } from './sim/upgrades';
 import type { GameState } from './state';
+import { SpaceButtonLabel } from './ui/pad-labels';
 
 // a tuned EPA's limiter on the speed plate, with the key that flips it; a touch screen shows the Limiter button instead
 const limiterNote = (c: Car, coarse: boolean) =>
@@ -162,7 +163,7 @@ export class ActionPrompt {
     pr.hidden = !o || !!o.quiet;
     if (o && !o.quiet) this.show(pr, this.html(o));
     const toy = game.inCar ? null : (this.g.remote?.plate ?? null);
-    const bl = game.inCar ? 'Drift' : toy ? toy.brake : 'Jump'; // in a car S, or the stick pulled back, brakes (#2866)
+    const bl = game.inCar ? SpaceButtonLabel.DRIFT : toy ? toy.brake : SpaceButtonLabel.JUMP; // in a car S, or the stick pulled back, brakes (#2866)
     if ($('p-brake').textContent !== bl) $('p-brake').textContent = bl;
     $('speed').hidden = !game.inCar && !toy;
     if ($('dmg').hidden !== !!toy) $('dmg').hidden = !!toy; // a toy has no damage to show: the meter would still hold the last car's

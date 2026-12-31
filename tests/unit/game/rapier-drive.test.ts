@@ -317,7 +317,7 @@ describe('rapier drive', () => {
     // Space alone at a stop: no throttle, no burnout, and no brake lights
     for (let i = 0; i < 30; i++) tick(rig, c, 0, 0, true);
     expect(c.brk).toBe(false);
-    // W and Space, as the loop also hands on W and S held together at a stop (burnsOut in input.ts)
+    // W and Space, as the loop also hands on W and S held together at a stop (carPedalsOf in input.ts)
     for (let i = 0; i < 120; i++) tick(rig, c, 1, 0, true);
     expect(Math.abs(c.v)).toBeLessThan(0.5); // held by Space's brake
     expect(c.thr).toBe(1);
@@ -1007,6 +1007,23 @@ describe('rapier drive', () => {
     for (let i = 0; i < 8 * 60; i++) tick(held.rig, held.c, -1, 0, false);
     expect(held.c.brk).toBe(true);
     expect(Math.abs(held.c.v)).toBeLessThan(0.1);
+  });
+
+  it('a burnout on a 25% slope, nose down or up, holds the car on the rear brake as Space alone does (#1182)', () => {
+    for (const h of [Math.PI, 0]) {
+      const { rig, c } = downSlope(0.25, {}, h),
+        z0 = c.z;
+      let fastest = 0;
+      for (let i = 0; i < 3 * 60; i++) {
+        tick(rig, c, 1, 0, true); // W and Space, as the loop hands on W and S held together at a stop
+        if (i > 30) fastest = Math.max(fastest, Math.abs(c.v));
+      }
+      // measured 0.05 m/s at most and 0.14 m in 3 s either way, the same slow creep as Space held with no throttle
+      expect(fastest).toBeLessThan(0.15);
+      expect(Math.abs(c.z - z0)).toBeLessThan(0.4);
+      expect(c.thr).toBe(1);
+      expect(c.brk).toBe(true);
+    }
   });
 
   it('a jolt forward while S reverses, or backing into a wall, leaves the reverse on', () => {
