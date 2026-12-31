@@ -18,6 +18,7 @@ import { command, int } from './command-args';
 import type { Commands, Outcome } from './commands';
 import { refuse } from './commands';
 import {
+  ANSWERS_MAX,
   answerTalk,
   Fact,
   type FactValue,
@@ -66,6 +67,12 @@ const PASTORN_LINGERS: Readonly<LingerStyle> = {
   },
   turnS: 1.4,
 };
+/** his body's radius (m): you, the crowd and cars stop at it as at a wall, as at Galne Gunnar's */
+export const PASTORN_BODY_R_M = 0.3;
+/** he waits while you stand on foot this near where his next step takes him, nearer than he is now (m) */
+const BLOCKED_M = PASTORN_BODY_R_M + 0.35 + 0.4;
+/** how fast he turns to you and back (rad/s): steadily, from where he faces, so he never swings round the far way */
+const TURN_RAD_S = 3;
 /** each stay is this long (s), then the next is planned from the next stream */
 const STAY_S = 600;
 /** his streams: this plus the stay's number */
@@ -76,7 +83,7 @@ const CHURCH_BOXES: readonly (readonly [number, number, number, number])[] = [
   [0, 21.1, -39.2, -5], // the nave
   [6.6, 15, -45.8, -37.4], // the tower
   [8.3, 13.3, -46.5, -45.8], // its portal
-  [4.6, 16.5, -5, 0.1], // the chancel
+  [4.6, 16.5, -12, 0.1], // the chancel
   [7.65, 7.95, -48.35, -48.05], // the lanterns
   [13.65, 13.95, -48.35, -48.05],
 ];
@@ -106,7 +113,7 @@ export interface PastornAt {
 export interface PastornDeps {
   /** where you are, on foot or in a car */
   you(): { readonly x: number; readonly z: number };
-  /** you are on foot, outside: only then can you talk */
+  /** you are on foot, outside and standing: only then can you talk, and a talk ends when you aren't */
   onFoot(): boolean;
   /** it is dark (the day's clock) */
   night(): boolean;
@@ -121,8 +128,8 @@ export interface PastornDeps {
   showing(): boolean;
   /** runs a command line an answer runs (a sale, later an errand), as if typed */
   run(line: string): Outcome;
-  /** whether he can stand at (x, z) off the church: off the carriageway, out of the water, clear of houses. The map as
-   * drawn only, never what changes in play. Anywhere off the church, without it */
+  /** whether he can stand at (x, z) off the church: off the carriageway, out of the water, clear of the churchyard's
+   * wall and stones. The map as drawn only, never what changes in play. Anywhere off the church, without it */
   canStand?(x: number, z: number): boolean;
 }
 
@@ -139,23 +146,41 @@ export class Pastorn {
   private strollS = 0; // his own clock (s): stops while you talk
   private stay = -1; // which stay is planned
   private plan: Linger | null = null;
-  private facing = 0; // how far he has turned to you, 0 to 1
+  private turnedAway = false; // turned from his stroll's way: to you, or still turning back after
   private readonly strolled = { x: 0, z: 0, h: 0 };
+  private readonly ahead = { x: 0, z: 0, h: 0 };
 
   constructor(g: PastornDeps) {
     this.g = g;
     this.update(0);
   }
 
-  /** You are talking to him now: his answers are showing. */
+  /** You are talking to him now: his answers are showing. Only reads: update() forgets a talk closed from outside. */
   get talking(): boolean {
-    if (this.talk && !this.g.showing()) this.talk = null; // closed from outside (E, Esc, a screen of the game's)
-    return this.talk !== null;
+    return this.talk !== null && this.g.showing();
   }
 
   /** The node of his conversation you are at, or null when you aren't talking. */
   get node(): string | null {
     return this.talking ? this.talk!.node : null;
+  }
+
+  /** Pushes the circle `o` (radius r, m) out of his body, as a wall does: main.ts adds him to the buildings as a
+   * barrier, as Galne Gunnar is. True on contact. */
+  collide(o: { x: number; z: number }, r: number): boolean {
+    const b = this.pose,
+      dx = o.x - b.x,
+      dz = o.z - b.z,
+      apart = r + PASTORN_BODY_R_M;
+    if (Math.abs(dx) >= apart || Math.abs(dz) >= apart) return false;
+    const d = Math.hypot(dx, dz);
+    if (d >= apart) return false;
+    // dead on his middle: out the way he faces
+    const nx = d > 1e-6 ? dx / d : Math.sin(b.h),
+      nz = d > 1e-6 ? dz / d : -Math.cos(b.h);
+    o.x = b.x + nx * apart;
+    o.z = b.z + nz * apart;
+    return true;
   }
 
   /** How far you are from him (m). */
@@ -179,9 +204,48 @@ export class Pastorn {
 
   /** One of the game's steps. */
   update(dt: number) {
-    const talking = this.talking;
-    if (!talking) this.strollS += dt;
-    const n = Math.floor(this.strollS / STAY_S);
+    if (this.talk && !this.g.showing()) this.talk = null; // closed from outside (E, Esc, a screen of the game's)
+    const talking = this.talk !== null;
+    if (talking) this.turnedAway = true;
+    const y = this.g.you();
+    // his clock runs unless he talks, is still turning back from you, or someone on foot stands in the way of his next
+    // step, whom he waits for rather than walk through
+    // (not across two stays, where he stands at the door, so no stay is planned twice over)
+    const sameStay = this.inStay(this.strollS + dt) > this.inStay(this.strollS);
+    if (!talking && !this.turnedAway && !sameStay) this.strollS += dt;
+    else if (!talking && !this.turnedAway) {
+      const next = lingerAt(this.planned(this.strollS + dt), this.inStay(this.strollS + dt), this.ahead),
+        toNext = Math.hypot(y.x - next.x, y.z - next.z),
+        blocked = this.g.onFoot() && toNext < BLOCKED_M && toNext < Math.hypot(y.x - this.pose.x, y.z - this.pose.z);
+      if (!blocked) this.strollS += dt;
+    }
+    const at = lingerAt(this.planned(this.strollS), this.inStay(this.strollS), this.strolled),
+      h = this.pose.h;
+    this.pose.x = at.x;
+    this.pose.z = at.z;
+    if (!this.turnedAway) {
+      this.pose.h = at.h;
+      return;
+    }
+    // to you while you talk, then back to his stroll's way, his clock held until he faces it again
+    const target = talking ? Math.atan2(y.x - at.x, -(y.z - at.z)) : at.h,
+      off = wrap(target - h),
+      most = TURN_RAD_S * dt;
+    this.pose.h = wrap(h + Math.max(-most, Math.min(most, off)));
+    if (!talking && Math.abs(off) <= most) {
+      this.turnedAway = false;
+      this.pose.h = at.h;
+    }
+  }
+
+  // seconds into the stay that `s` on his clock falls in
+  private inStay(s: number) {
+    return s - Math.floor(s / STAY_S) * STAY_S;
+  }
+
+  // the plan of the stay that `s` on his clock falls in, planned the first time it is asked for
+  private planned(s: number): Linger {
+    const n = Math.floor(s / STAY_S);
     if (n !== this.stay || !this.plan) {
       this.stay = n;
       this.plan = planLinger(
@@ -197,15 +261,7 @@ export class Pastorn {
         PASTORN_LINGERS,
       );
     }
-    const at = lingerAt(this.plan, this.strollS - n * STAY_S, this.strolled);
-    // turned to you while you talk, and back to where his stroll faces after, over his turn's time
-    this.facing = Math.min(1, Math.max(0, this.facing + (talking ? 1 : -1) * (dt / PASTORN_LINGERS.turnS)));
-    const y = this.g.you(),
-      toYou = Math.atan2(y.x - at.x, -(y.z - at.z)),
-      k = this.facing * this.facing * (3 - 2 * this.facing);
-    this.pose.x = at.x;
-    this.pose.z = at.z;
-    this.pose.h = wrap(at.h + wrap(toYou - at.h) * k);
+    return this.plan;
   }
 
   private context(): TalkContext {
@@ -271,7 +327,7 @@ export class Pastorn {
         details: 'What the number keys do while a conversation’s answers show: answer 1 is the first.',
         examples: ['answer 1'],
         access: 'player',
-        args: [int('n', { min: 1, max: 3 })],
+        args: [int('n', { min: 1, max: ANSWERS_MAX })],
         run: ({ n }) => this.answer(n),
       }),
     );

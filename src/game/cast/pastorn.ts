@@ -28,13 +28,13 @@ const RIGHT_ARMS: Record<PastornPose, BoxPart[]> = {
   [PastornPose.AT_REST]: [
     [0.12, 0.42, 0.14, -0.3, 1.22, 0, JACKET],
     [0.11, 0.04, 0.13, -0.3, 0.995, 0, SYJUNTA_PETROL], // the shirt's cuff
-    [0.1, 0.11, 0.08, -0.3, 0.91, 0.02, SKIN_SHADE],
+    [0.1, 0.11, 0.08, -0.3, 0.92, 0.02, SKIN_SHADE], // tucked into the cuff
   ],
   // "now listen": the elbow forward, the forearm up, the open hand beside his face, palm out
   [PastornPose.TALKING]: [
     [0.12, 0.24, 0.14, -0.3, 1.32, 0.02, JACKET],
     [0.1, 0.1, 0.2, -0.31, 1.15, 0.1, JACKET],
-    [0.1, 0.22, 0.1, -0.31, 1.3, 0.17, JACKET],
+    [0.1, 0.21, 0.1, -0.31, 1.305, 0.17, JACKET], // from the elbow's top, not overlapping it
     [0.09, 0.04, 0.09, -0.31, 1.43, 0.17, SYJUNTA_PETROL],
     [0.1, 0.12, 0.06, -0.31, 1.51, 0.17, SKIN_SHADE],
   ],
@@ -44,9 +44,11 @@ const RIGHT_ARMS: Record<PastornPose, BoxPart[]> = {
 const BIBLE_AT: readonly [x: number, y: number, z: number] = [0.11, 1.24, 0.185];
 const [BX, BY, BZ] = BIBLE_AT;
 /** a cross on a cover at (x, y, z): centred across the cover, its bar in the upper part, as a Latin cross's is */
+// the upright in two pieces, above the bar and below it, so no faces overlap in one plane and the ink doesn't flicker
 const coverCross = (x: number, y: number, z: number): BoxPart[] => [
-  [0.025, 0.12, 0.01, x, y, z, CREAM],
+  [0.025, 0.0725, 0.01, x, y - 0.02375, z, CREAM],
   [0.08, 0.025, 0.01, x, y + 0.025, z, CREAM],
+  [0.025, 0.0225, 0.01, x, y + 0.04875, z, CREAM],
 ];
 /** His Bible in its knitted cosy, held to his chest. */
 const PASTORN_BIBLE: BoxPart[] = [
@@ -70,7 +72,7 @@ const HEAD: BoxPart = [0.27, 0.29, 0.27, 0, 1.645, 0.01, SKIN];
 // jacket that leaves a hand's width of shirt down his front, a silver cross hanging low on a long chain, and his left
 // arm folded for a Bible that isn't there.
 const BODY: BoxPart[] = [
-  [0.38, 0.08, 0.24, 0, 0.8, 0, TROUSERS], // the pelvis, under the shirt in the jacket's opening
+  [0.38, 0.075, 0.24, 0, 0.8025, 0, TROUSERS], // the pelvis, under the shirt in the jacket's opening
   [0.44, 0.6, 0.26, 0, 1.14, 0, SYJUNTA_PETROL], // the shirt,
   [0.012, 0.52, 0.008, 0, 1.15, 0.133, PLACKET], // its placket,
   // the prästkrage as a rundkrage: the standing collar white all the way round, the neck the head stands on, tall
@@ -78,14 +80,15 @@ const BODY: BoxPart[] = [
   // kyrkan's everyday one, frimärket, would show white only in front)
   [0.18, 0.09, 0.18, 0, 1.465, 0.005, CREAM],
   // the jacket, open and long to the thigh: a front panel each side of a broad panel of petrol, and its back between them
-  ...mirrored([0.13, 0.67, 0.29, 0.17, 1.095, 0, JACKET]),
-  [0.21, 0.67, 0.02, 0, 1.095, -0.135, JACKET],
+  ...mirrored([0.13, 0.685, 0.29, 0.17, 1.1025, 0, JACKET]),
+  [0.21, 0.685, 0.02, 0, 1.1025, -0.135, JACKET],
   // the cross on its long chain: each side down from the collar, a step in, and down to the top of the cross, a V in boxes
   ...mirrored([0.006, 0.09, 0.006, 0.03, 1.395, 0.135, SILVER]),
   ...mirrored([0.024, 0.006, 0.006, 0.021, 1.35, 0.135, SILVER]),
   ...mirrored([0.006, 0.08, 0.006, 0.012, 1.31, 0.135, SILVER]),
-  [0.026, 0.1, 0.01, 0, 1.22, 0.137, SILVER],
+  [0.026, 0.064, 0.01, 0, 1.202, 0.137, SILVER], // the upright below the bar,
   [0.065, 0.022, 0.01, 0, 1.245, 0.137, SILVER],
+  [0.026, 0.014, 0.01, 0, 1.263, 0.137, SILVER], // and above it, so none overlap
   HEAD,
   [0.28, 0.14, 0.04, 0, 1.61, -0.13, HAIR_GREY], // the grey fringe round the back, the crown bare
   ...mirrored([0.04, 0.12, 0.18, 0.14, 1.63, -0.03, HAIR_GREY]),

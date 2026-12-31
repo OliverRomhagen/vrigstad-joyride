@@ -73,7 +73,10 @@ export class PastornMeshes {
     const r = shown.walker.root;
     r.visible = true;
     // lowered as his legs swing, so a foot stays on the ground
-    r.position.set(_at.x, this.g.groundAt(_at.x, _at.z) - shown.stride.step(_at, dt), _at.z);
+    // both strides step, so the look that comes in mid-walk swings as the one that goes did
+    const lower = shown.stride.step(_at, dt);
+    hidden.stride.step(_at, dt);
+    r.position.set(_at.x, this.g.groundAt(_at.x, _at.z) - lower, _at.z);
     r.rotation.y = FACE_TURN - _at.h;
   };
 }

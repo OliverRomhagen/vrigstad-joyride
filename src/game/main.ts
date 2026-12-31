@@ -158,8 +158,7 @@ import { installCaptureHook } from './capture-hook';
 import { installTestHook } from './test-hook';
 import { esc, MenuPlate, menuOwnsKey, menuSharesKey } from './menu';
 import { MenuKey } from './menu-key';
-import { Pastorn, TALK_MENU_KIND } from './pastorn';
-import { quoted } from './dialogue/lines';
+import { PASTORN_BODY_R_M, Pastorn, TALK_MENU_KIND } from './pastorn';
 import type { TalkStep } from './dialogue/conversation';
 import { PanelId, PanelKind, Panels } from './panels.svelte';
 import { PauseMenu, pauseWhenHidden } from './pause-menu';
@@ -889,7 +888,7 @@ const updateDriftFx = (dt: number, c: Car | null, at: Readonly<Pose>) => { drift
 
 // ---------- pedestrians: walk the streets and footpaths, now and then stop for a while (src/game/pedestrians.ts) ----------
 const youRaggar = () => (game.inCar && game.pcar ? raggarOf(game.pcar) : 0);   // the Raggarpoäng of the car you drive, 0 on foot: people and police notice a loud car (sim/raggar.ts)
-const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.asked ? 'They say: ' : 'Someone says: ', lang: 'sv' }) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said, who says it and in a Swedish voice
+const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.speaker.kind === SpeakerKind.PASTORN ? 'Pastorn says: ' : s.asked ? 'They say: ' : 'Someone says: ', lang: 'sv' }) });   // who says what just now (sim/speech.ts, #213): a screen reader hears each line once, as it is said, who says it and in a Swedish voice
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ speech, roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
   get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater, offDeck, waterDepthAt: (x, z) => Math.max(0, waterLevelAt(x, z) - groundAt(x, z)),   // people hurry home after dark, and don't stand about in it
@@ -1405,10 +1404,13 @@ const standOnAt = (x: number, z: number) => Math.max(groundAt(x, z) + pavilionFl
 const gunnarMeshes = new GunnarMeshes({ scene, host: () => gillet.host, doorway: GILLET_DOORWAY, standAt: standOnAt, sillY: cottageSillAt(groundAt), nowS: () => loop.drawnS });   // him walking, and through the cottage's door
 // Pastorn strolls about in front of the church tower, and E beside him starts his conversation: his line in a bubble, your answers on the menu plate (#719, src/game/pastorn.ts)
 const GO_PASTORN_M = 2.2, GO_PASTORN_SIDE_RAD = 0.6, PASTORN_NIGHT_DARK = 0.5;   // go pastorn puts you this far from him (m), this far round from his front (rad), in his reach (PASTORN_REACH_M), looking a little past him so he isn't behind you on screen; he counts it as night from half dark (the street lamps’ dark, 0–1)
-const pastornStands = (x: number, z: number) => { const near = roads.nearestRoad(x, z); return !inWater(x, z) && !(near.ri >= 0 && R[near.ri].c <= RoadClass.SERVICE && near.d < 0.3); };   // off the carriageway and out of the water, from the map as drawn, as Dragen's roam is (knallen-lab.ts)
-const showPastornAnswers = (talk: TalkStep | null) => { if (!talk) { if (menuPlate.menuKind === TALK_MENU_KIND) closeMenu(); return; } menuPlate.openMenu(TALK_MENU_KIND, esc(quoted(talk.said)), [...talk.answers.map((a, i): [string, string] => [String(i + 1), esc(a.line.sv)]), [MenuKey.NO, 'Hej då']], k => { if (k === MenuKey.NO) pastornTalk.end(); else commands.execute('answer ' + k, 'panel'); }, pastornTalk.stillHere); };   // his line as the plate's title, your answers on 1–3, Esc to leave; walking away closes it
-const pastornTalk: Pastorn = new Pastorn({ you: () => (game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar && !places.inside, night: () => streetLamps.dark >= PASTORN_NIGHT_DARK, stars: () => wanted.stars, speech, roll: makeRnd(719), show: showPastornAnswers, showing: () => menuPlate.menuKind === TALK_MENU_KIND, run: line => commands.execute(line, 'panel'), canStand: pastornStands });
+const pastornSolids = new BuildingIndex({ b: [] }), pastornAt = { x: 0, z: 0 };   // the churchyard's wall and stones and the landmarks' own solids, as the map draws them: the same for every player all day, unlike the live buildings, where houses are built
+for (const { p } of standingSolids) pastornSolids.addSolid(p);
+const pastornStands = (x: number, z: number) => { const near = roads.nearestRoad(x, z); if (inWater(x, z) || (near.ri >= 0 && R[near.ri].c <= RoadClass.SERVICE && near.d < 0.3)) return false; pastornAt.x = x; pastornAt.z = z; return !pastornSolids.collide(pastornAt, PASTORN_BODY_R_M + 0.05); };   // off the carriageway, out of the water and clear of the graves, from the map as drawn, as Dragen's roam is (knallen-lab.ts); collide moves the point it is given, hence the scratch
+const showPastornAnswers = (talk: TalkStep | null) => { if (!talk) { if (menuPlate.menuKind === TALK_MENU_KIND) closeMenu(); return; } menuPlate.openMenu(TALK_MENU_KIND, 'Pastorn', [...talk.answers.map((a, i): [string, string] => [String(i + 1), esc(a.line.sv)]), [MenuKey.NO, 'Hej då']], k => { if (k === MenuKey.NO) pastornTalk.end(); else { const o = commands.execute('answer ' + k, 'panel'); if (!o.ok) toast(o.text, 3); } }, pastornTalk.stillHere); };   // his name as the plate's title (his line is in his bubble, and a screen reader hears it once from there), your answers on 1–3, Esc to leave; walking away closes it
+const pastornTalk: Pastorn = new Pastorn({ you: () => (game.inCar && game.pcar ? game.pcar : player), onFoot: () => !game.inCar && !places.inside && !isDown(knockdown), night: () => streetLamps.dark >= PASTORN_NIGHT_DARK, stars: () => wanted.stars, speech, roll: makeRnd(719), show: showPastornAnswers, showing: () => menuPlate.menuKind === TALK_MENU_KIND, run: line => commands.execute(line, 'panel'), canStand: pastornStands });
 pastornTalk.registerCommands(commands);
+buildings.addBarrier(pastornTalk);   // his body, which you, the crowd and the cars stop at, as Galne Gunnar's
 const pastornMeshes = new PastornMeshes({ scene, pose: () => pastornTalk.pose, talking: () => pastornTalk.talking, groundAt, nowS: () => loop.drawnS });   // him strolling, and talking with his hand up
 placeGatewayHosts({ scene, sites: gatewaySites.filter(gateways.shows), groundAt: standOnAt }); // what shows to you: in a room, a lab's gateway only with its lab on
 placeNoteBoards({ scene, sites: gatewaySites.filter(gateways.shows), groundAt, doc: document });   // the notes pinned up at their gateways: Gunnar's at Torget
