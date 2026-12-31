@@ -134,6 +134,7 @@ const RC_REFUSAL = {
   NO_SUCH_BUILD: 'no-such-build',
   NO_SUCH_ACTIVITY: 'no-such-activity',
   ALONE: 'alone',
+  STEERING: 'steering',
   NOT_ON: 'not-on',
 } as const;
 
@@ -232,6 +233,8 @@ export class RcPlay {
         if (!g.game.started) return refuse(RC_REFUSAL.NOT_STARTED, 'Press Start first.');
         if (g.game.inCar) return refuse(RC_REFUSAL.IN_CAR, 'Get out of the car first.');
         if (word === RC_SETUP) {
+          // the screen frames a toy at its stand: one in your hands is out, and its own camera follows it
+          if (this.g.rc.steering) return refuse(RC_REFUSAL.STEERING, 'Put the remote down first.');
           if (!g.openSetup(this.setup(), this.values))
             return refuse(RC_REFUSAL.SCREEN_BUSY, 'Close what is open first.');
           return 'Pick a toy.';

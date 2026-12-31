@@ -5,9 +5,11 @@ import ArrowRight from '@lucide/svelte/icons/arrow-right';
 import type { WorkshopStat } from '#game/workshop';
 
 const { rows }: { rows: readonly WorkshopStat[] } = $props();
+// a row that changes says two values with an arrow between, so it takes a wider column: one a row on a phone
+const changing = $derived(rows.some(r => r.from !== r.to));
 </script>
 
-<div class="stats">
+<div class={['stats', { changing }]}>
   {#each rows as r (r.label)}
     {@const changed = r.from !== r.to}
     <div class="g-stat">
@@ -35,6 +37,9 @@ const { rows }: { rows: readonly WorkshopStat[] } = $props();
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   gap: 8px 16px;
+}
+.stats.changing {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
 }
 /* the garage's rows, side by side: the label and value on a line, the bar under them */
 .stats :global(.g-stat) {

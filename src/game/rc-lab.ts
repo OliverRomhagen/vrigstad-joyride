@@ -798,9 +798,9 @@ export class RcLab {
 
   /** B at a toy you don't steer: opens the build mode on it, the camera round it. Returns whether it opened. */
   openWorkshop(): boolean {
-    this.endPreview();
     const kind = this.near();
     if (!kind || (kind === ToyKind.HELI && !this.heli.onGround)) return false; // the helicopter on its skids
+    this.endPreview();
     const { view, player } = this.g,
       toy = this.toyOf(kind);
     this.buildingNow = kind;

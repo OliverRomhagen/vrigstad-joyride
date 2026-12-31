@@ -13,7 +13,9 @@
 // line of what they hold.
 import Check from '@lucide/svelte/icons/check';
 import ChevronRight from '@lucide/svelte/icons/chevron-right';
-import Rotate3d from '@lucide/svelte/icons/rotate-3d';
+import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+import RotateCw from '@lucide/svelte/icons/rotate-cw';
+import { untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import { type ModeSetupScreen, SETUP_CLOSE_KEY } from '#game/mode-setup-screen.svelte';
 import {
@@ -58,6 +60,10 @@ const staged = $derived(!!screen.setup?.stage);
 const isTabs = (f: SetupField) => f.kind === SetupFieldKind.CHOICE && f.look === ChoiceLook.TABS;
 const tabFields = $derived(staged ? parts.compact.filter(isTabs) : []);
 const foldFields = $derived(staged ? parts.compact.filter(f => !isTabs(f)) : []);
+// what the tabs hold, said with the hero's heading: the cards under it are that toy's, and focus starts on them
+const tabPicks = $derived(tabFields.map(f => pickedLabel(f, screen.values[f.id], screen.values)).join(', '));
+// px of a drag one press of a turn button stands for: an eighth of a round at the build mode's turn per px
+const TURN_STEP_PX = 87;
 // where among the compact fields the map and roster go: after the field at this index, or before them all (-1)
 const mapAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.mapAfter));
 const rosterAt = $derived(parts.compact.findIndex(f => f.id === screen.setup?.rosterAfter));
@@ -139,7 +145,7 @@ function stageBox(el: HTMLElement) {
   };
   const watch = new ResizeObserver(place);
   watch.observe(el);
-  place();
+  untrack(place); // what it reads isn't what the attachment follows: it is made once, with the stage
   return () => watch.disconnect();
 }
 
@@ -147,6 +153,7 @@ function stageBox(el: HTMLElement) {
 let dragFrom: { x: number; y: number; id: number } | null = null;
 function startTurn(e: PointerEvent) {
   if (e.target !== e.currentTarget || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault(); // focus stays where it was, so Enter still starts
   dragFrom = { x: e.clientX, y: e.clientY, id: e.pointerId };
   (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 }
@@ -218,10 +225,9 @@ function focusFirst(el: HTMLElement) {
               <Check size="1em" />
             {/if}
           </span>
-          <span class="visually-hidden" id={hintId(f.id, o.id)}>
-            {[o.unavailable, o.detail, o.sketch?.label].filter(Boolean).join(' ')}
-          </span>
         </label>
+        <!-- outside the label: what the card says is its name already, the sketch's words its description -->
+        <span class="visually-hidden" id={hintId(f.id, o.id)}>{o.sketch?.label ?? ''}</span>
       {/each}
     </div>
   {:else if f.kind === SetupFieldKind.CHOICE && f.look === ChoiceLook.TABS}
@@ -375,7 +381,25 @@ function focusFirst(el: HTMLElement) {
     {#if card && !narrow.current}
       <div class="stage-card"><SetupCard {card} /></div>
     {/if}
-    <p class="turn-hint" aria-hidden="true"><Rotate3d size="1em" />Drag to turn it</p>
+    <div class="turn">
+      <button
+        type="button"
+        class="turn-by"
+        aria-label="Turn it left"
+        onclick={() => screen.spinStage(-TURN_STEP_PX, 0)}
+      >
+        <RotateCcw size="1em" aria-hidden="true" />
+      </button>
+      <p class="turn-hint" aria-hidden="true">Drag to turn it</p>
+      <button
+        type="button"
+        class="turn-by"
+        aria-label="Turn it right"
+        onclick={() => screen.spinStage(TURN_STEP_PX, 0)}
+      >
+        <RotateCw size="1em" aria-hidden="true" />
+      </button>
+    </div>
   </div>
 {/snippet}
 
@@ -393,14 +417,18 @@ function focusFirst(el: HTMLElement) {
     {focusFirst}
     stage={staged ? stage : undefined}
   >
-    {#if staged && hero}
+    {#if staged}
       <div class="body staged">
-        <section class="hero">
-          <h3 id={HERO_HEADING_ID}>{hero.label}</h3>
-          <fieldset class="field" aria-labelledby={HERO_HEADING_ID}>{@render fieldBody(hero, false)}</fieldset>
-        </section>
-        {#if card && narrow.current}
-          <SetupCard {card} />
+        {#if hero}
+          <section class="hero">
+            <h3 id={HERO_HEADING_ID}>
+              {hero.label}
+              {#if tabPicks}
+                <span class="visually-hidden" lang="sv">: {tabPicks}</span>
+              {/if}
+            </h3>
+            <fieldset class="field" aria-labelledby={HERO_HEADING_ID}>{@render fieldBody(hero, false)}</fieldset>
+          </section>
         {/if}
         {#each foldFields as f (f.id)}
           <details class="fold">
@@ -416,6 +444,10 @@ function focusFirst(el: HTMLElement) {
             </fieldset>
           </details>
         {/each}
+        <!-- on a phone the card comes after the folds, so the build is in reach without a scroll -->
+        {#if card && narrow.current}
+          <SetupCard {card} />
+        {/if}
       </div>
     {:else if hero}
       <div class="body split">
@@ -776,7 +808,7 @@ legend {
   gap: 4px;
   padding: 4px;
   border-radius: 6px;
-  background: rgba(16, 22, 20, 0.72);
+  background: rgba(16, 22, 20, 0.86); /* the gold and the dim words at 4.5:1 or more over a bright sky */
 }
 .tab {
   min-height: 44px;
@@ -792,20 +824,49 @@ legend {
 }
 .stage-card :global(.card) {
   margin-top: 0;
-  background: rgba(16, 22, 20, 0.72);
+  background: rgba(16, 22, 20, 0.86);
+}
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+}
+.turn-by {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(16, 22, 20, 0.86);
+  color: var(--ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+.turn-by:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 6px #000;
 }
 .turn-hint {
   display: flex;
   align-items: center;
   gap: 6px;
-  align-self: center;
   margin: 0;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(16, 22, 20, 0.55);
+  background: rgba(16, 22, 20, 0.86);
   font: 500 13px var(--body);
   color: var(--ink);
   pointer-events: none;
+}
+/* over the game's view the white focus ring gets a dark one outside it, so it shows against a bright sky too */
+.tab:has(input:focus-visible) {
+  box-shadow:
+    inset 0 0 0 2px var(--gold),
+    0 0 0 6px #000;
 }
 /* a phone: the stage is the strip over the card; the tabs fill its width, the hint sits under them */
 @media (max-width: 759.98px) {
