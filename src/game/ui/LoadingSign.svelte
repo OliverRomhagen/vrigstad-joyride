@@ -7,8 +7,8 @@ import type { LoadingView } from './loading.svelte';
 const { view }: { view: LoadingView } = $props();
 </script>
 
-<!-- a failure before Start waits for Start to show here (./loading.svelte.ts); the count changes with every model, so only a failure is announced, once -->
-{#if view.signLine || (view.isStarted && view.failure)}
+<!-- a failure waits for the HUD's first paint after Start to show here (./loading.svelte.ts); the count changes with every model, so only a failure is announced, once -->
+{#if view.signLine || view.failure}
   <p class="plate loading-sign" aria-hidden={view.signLine ? 'true' : undefined}>
     {#if view.signLine}
       <span class="spin"><LoaderCircle size="1em" /></span>{view.signLine}

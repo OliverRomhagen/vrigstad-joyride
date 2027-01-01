@@ -55,4 +55,30 @@ describe('LoadingView', () => {
     await vi.advanceTimersByTimeAsync(20); // the frame paints
     expect(view.failure).toBe('No church');
   });
+
+  it('keeps a failure before Start hidden however long the start screen stays up', async () => {
+    const { loader, view } = setup();
+    loader.add('church', { line: 'Church', need: LoadNeed.OPTIONAL }).fail('No church');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(view.failure).toBeNull();
+  });
+
+  it('shows a failure after the paint at once, and the next one 6 s behind it', async () => {
+    const { loader, game, view } = setup();
+    game.started = true;
+    view.started();
+    await vi.advanceTimersByTimeAsync(20);
+
+    loader.add('church', { line: 'Church', need: LoadNeed.OPTIONAL }).fail('No church');
+    expect(view.failure).toBe('No church');
+    loader.add('lake', { line: 'Lake', need: LoadNeed.OPTIONAL }).fail('No lake');
+    expect(view.failure).toBe('No church');
+
+    await vi.advanceTimersByTimeAsync(5999);
+    expect(view.failure).toBe('No church');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(view.failure).toBe('No lake');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(view.failure).toBeNull();
+  });
 });

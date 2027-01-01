@@ -83,7 +83,6 @@ export class LoadingView {
   joke = $state('');
   isStartReady = $state(false);
   isStarting = $state(false); // Start was pressed while loading: it starts once ready
-  isStarted = $state(false); // the game has started: the sign shows only then, over the game
   /** what the sign says after Start while an optional part loads, with its count if it has one; null when nothing does */
   signLine = $state<string | null>(null);
   /** a part that failed, as the player is told, for FAILURE_SHOW_MS; null otherwise */
@@ -100,7 +99,7 @@ export class LoadingView {
    * The HUD has painted since Start, so the sign's status region is on screen: failures queue only from then. Not the
    * game's own started flag, which is set before `started()` runs, so a change in that frame would queue them early.
    */
-  private isSignOpen = false;
+  private isHudPainted = false;
   private stepId: string | null = null;
   private longWaitTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly loadBeganAt = performance.now();
@@ -185,9 +184,8 @@ export class LoadingView {
    * status region a screen reader already sees, and is read out, rather than one that arrives holding it.
    */
   started() {
-    this.isStarted = true;
     void untilPainted().then(() => {
-      this.isSignOpen = true;
+      this.isHudPainted = true;
       this.read();
     });
   }
@@ -221,7 +219,7 @@ export class LoadingView {
       if (part.need === LoadNeed.START && part.status !== LoadStatus.FAILED) continue;
       // before Start, and until the HUD has painted, there's nowhere to show it: it waits, and its time on the sign counts
       // from then
-      if (!this.isSignOpen) continue;
+      if (!this.isHudPainted) continue;
       this.toldFailures.add(part.id);
       this.failuresToShow.push(part.failure);
     }
