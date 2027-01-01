@@ -77,6 +77,49 @@ describe('Decks', () => {
     expect(via(0, 0.6, ...sand)).toEqual([...sand]);
     expect(via(...sand, 8, 3)).toEqual([8, 3]); // no deck between: straight there
   });
+
+  it('leads someone in the lake behind the arm round its nearer end, never through the planks, and up by the shore end', () => {
+    // walks from (x, z) towards (tx, tz) in steps of 0.1 m as wayOver leads, and returns the way walked
+    const walk = (x: number, z: number, tx: number, tz: number) => {
+      const out = { x: 0, z: 0 },
+        at = { x, z },
+        way: { x: number; z: number; deck: boolean }[] = [];
+      for (let i = 0; i < 2000 && Math.hypot(at.x - tx, at.z - tz) > 0.05; i++) {
+        decks.wayOver(at, { x: tx, z: tz }, out);
+        const d = Math.hypot(out.x - at.x, out.z - at.z),
+          s = Math.min(0.1, d);
+        at.x += ((out.x - at.x) / d) * s;
+        at.z += ((out.z - at.z) / d) * s;
+        way.push({ ...at, deck: decks.onDeck(at.x, at.z) });
+      }
+      return way;
+    };
+    const arm = [5, -9] as const;
+    for (const [x, z] of [
+      [6.5, -11], // behind the arm, near its end
+      [1.5, -11], // behind it, near the stem
+      [-2, -6], // beside the stem, outside the L
+      [4, -6], // inside the L
+    ]) {
+      const way = walk(x, z, ...arm),
+        shore = way.findIndex(p => p.z > -0.2); // by the shore end
+      expect(Math.hypot(way.at(-1)!.x - arm[0], way.at(-1)!.z - arm[1]), `from ${x}, ${z}`).toBeLessThan(0.06);
+      expect(shore, `from ${x}, ${z}`).toBeGreaterThan(0);
+      expect(
+        way.slice(0, shore).some(p => p.deck),
+        `from ${x}, ${z}: on the planks from the water`,
+      ).toBe(false);
+    }
+    // the shortest way: round the arm's end from near it, round the stem from near that
+    expect(Math.max(...walk(6.5, -11, ...arm).map(p => p.x))).toBeGreaterThan(7);
+    expect(
+      Math.max(
+        ...walk(1.5, -11, ...arm)
+          .slice(0, 30)
+          .map(p => p.x),
+      ),
+    ).toBeLessThan(2);
+  });
 });
 
 describe('Decks.slopeOver (#2806)', () => {
