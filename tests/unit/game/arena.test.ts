@@ -34,6 +34,7 @@ function setup({
   screenBusy = false,
   built = {} as Record<string, Weapon>,
   bodySizeK = 1,
+  sniperOn = false,
 } = {}) {
   const commands = new Commands(),
     cars: Car[] = [CarMode.AI, CarMode.PARKED, CarMode.AI].map(mode => ({ mode }) as Car),
@@ -49,7 +50,7 @@ function setup({
     lent = new Set<string>(),
     opened: { setup: ModeSetup; values: SetupValues }[] = [],
     panel = { isOpen: false }, // the console or another window, open over the game
-    game = { started: true, titleCardT: 0, inCar: false },
+    game = { started: true, titleCardT: 0, ride: null },
     walkBounds: number[] = [], // empty: the world's own edge
     drops = { cleared: 0 }, // how often the arena took away what lies on the ground (Drops.clear)
     toasts: string[] = [],
@@ -114,6 +115,7 @@ function setup({
     toast: msg => toasts.push(msg),
     layDown: (n, dx, dz) => laidDown.push({ n, dx, dz }),
     inRoom,
+    sniperOn,
     ended: wasAsked => log.push(wasAsked ? 'ended, asked' : 'ended'),
     openSetup: (setup, values) => !screenBusy && opened.push({ setup, values }) > 0,
     anyPanelOpen: () => panel.isOpen,
@@ -218,6 +220,8 @@ describe('arena', () => {
   it('refuses with the police after you, and in a room', () => {
     expect(setup({ stars: 2 }).commands.execute('arena')).toMatchObject({ ok: false });
     expect(setup({ inRoom: true }).commands.execute('arena')).toMatchObject({ ok: false });
+    // nor over the sniper exercise, whose village cars only it puts back
+    expect(setup({ sniperOn: true }).commands.execute('arena')).toMatchObject({ ok: false, code: 'exercise-on' });
   });
 
   it('keeps the police off while it is on', () => {

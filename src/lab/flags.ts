@@ -50,6 +50,11 @@ export const LAB_EXPERIMENTS = [
     cost: 'A small extra download; one more car, and three people drawn in three draw calls each with their shadows',
   },
   { id: 'donuts', name: 'Donut challenge', cost: 'Nothing: score your donuts on the car park, by the raggare' },
+  {
+    id: 'horses',
+    name: 'Horses: three farm horses graze in a paddock by Månsagården, and E pets one over the fence',
+    cost: 'A small extra download; three horses drawn, about 500 triangles in eight draw calls each, and their paddock’s fence, gate and trough',
+  },
 ] as const satisfies readonly LabExperiment[];
 
 export type LabId = (typeof LAB_EXPERIMENTS)[number]['id'];

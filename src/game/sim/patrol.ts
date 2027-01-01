@@ -23,9 +23,9 @@ export interface PatrolDrive {
 export const PATROL_MS = 5;
 /** a wary patrol, one that noticed something, slows to this share of its crawl, so you see it has */
 export const WARY_SHARE = 0.4;
-/** how fast it gets up to its crawl and slows for what's ahead (m/s²) */
-const PATROL_ACC_MS2 = 2,
-  PATROL_BRAKE_MS2 = 6;
+/** how fast it gets up to its crawl, and slows for what's ahead (m/s²) */
+const PATROL_ACC_MS2 = 2;
+export const PATROL_BRAKE_MS2 = 6;
 /** it keeps this far right of the line (m), as traffic does on a street */
 const KEEP_RIGHT_M = 1.4;
 /** blocked this long (s), it drives through what blocks it for this long (s), as traffic does */

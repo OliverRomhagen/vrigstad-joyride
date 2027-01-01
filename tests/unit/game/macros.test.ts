@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Arena } from '#game/arena';
 import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, linesNeedToys, MODES } from '#game/built-in-macros';
-import { SOMEONES_CAR } from '#game/cars';
+import { type Car, SOMEONES_CAR } from '#game/cars';
 import type { Cat } from '#game/cats';
 import { choice, command, optional } from '#game/command-args';
 import { type Call, Commands, REFUSAL, refuse, reloading, splitLines } from '#game/commands';
@@ -22,6 +22,7 @@ import { Items, newInventory, registerInventoryCommands } from '#game/sim/invent
 import { weaponItem } from '#game/sim/loadout';
 import { WEAPONS } from '#game/sim/shots';
 import { WeaponId } from '#game/sim/weapon-id';
+import { Sniper } from '#game/sniper';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -321,11 +322,13 @@ describe('built-in macros', () => {
         'range',
         'roadblock',
         'police-chase',
+        'prickskytt',
         'slattsjon',
         'simma',
         'tallasen',
         'hopptornet',
         'waypoint',
+        'frisor',
         'vattenskoter',
       ]),
     );
@@ -373,6 +376,7 @@ describe('built-in macros', () => {
         hagabanan: { x: 0, z: 0, h: 0, name: "Hagabanan's start gate" }, // main.ts adds it from the track data
         tallasen: { x: 0, z: 0, h: 0, name: 'the centre spot at Tallåsen' }, // and this one from the A-plan
         slattsjon: { x: 0, z: 0, h: 0, name: "Slättsjön's south shore" }, // and Slättsjön's shore, for swimming
+        busstation: { x: 0, z: 0, h: 0, name: 'Vrigstad busstation' }, // and the spot beside the bus's front door
         vattenskoter: { x: 0, z: 0, h: 0, name: "the camping's jetski" }, // and the hire jetski's bank, from JETSKI_MOORING
         vaxjovagen: { x: 0, z: 0, h: 0, name: 'Växjövägen, heading out of the village' }, // and the road out, for roadblocks
         pastorn: { x: 0, z: 0, h: 0, name: 'Pastorn, by the church tower' }, // and wherever Pastorn strolls
@@ -382,6 +386,7 @@ describe('built-in macros', () => {
         shovel: { x: 0, z: 0, h: 0, name: 'the shovel by Torget' }, // and in front of the shovel, from SHOVEL_PICKUP
         table: { x: 0, z: 0, h: 0, name: "the range's weapon table" }, // and in front of its middle gun, from WEAPON_TABLE
         bench: { x: 0, z: 0, h: 0, name: "the range's gun bench" }, // and in front of the gun bench's vise, from GUN_BENCH
+        frisor: { x: 0, z: 0, h: 0, name: 'the barber chair in the salon on Torget' }, // and behind the salon's chair (#2924)
         macken: { x: 0, z: 0, h: 0, name: 'Olja & Luft' }, // and the petrol station, from planPetrolStations
         slattsjobadet: { x: 0, z: 0, h: 0, name: 'Slättsjöbadet' }, // and the bathing place's sand, from BEACH_SPOT
         hopptornet: { x: 0, z: 0, h: 0, name: "the diving tower's ladder" }, // and the diving tower's ladder, from DivingTower
@@ -423,7 +428,7 @@ describe('built-in macros', () => {
       knockdown: { t: Infinity, slideX: 0, slideZ: 0 },
       fireAtYou: () => {},
       aimed: () => {},
-      game: { started: true, titleCardT: 0, inCar: false },
+      game: { started: true, titleCardT: 0, ride: null },
       cars: [],
       removeCar: () => {},
       spawnTraffic: () => {},
@@ -440,8 +445,36 @@ describe('built-in macros', () => {
       },
       toast: () => {},
       inRoom: false,
+      sniperOn: false,
       ended: () => {},
       openSetup: () => true,
+    });
+    // the marksman exercise on an empty village, its party a crowd that takes its fighters (sniper-mission.test.ts pins the rules)
+    new Sniper({
+      commands,
+      crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
+      you: out => Object.assign(out, { x: 0, z: 0, baseY: 0 }),
+      groundAt: () => 0,
+      onPerch: false,
+      standOnPerch: () => {},
+      noises: { clearestHeard: () => false, raise: () => {}, newestSerial: 0 },
+      clearLineFrom: () => () => true,
+      lightAt: () => 1,
+      game: { started: true, titleCardT: 0 },
+      cars: [],
+      removeCar: () => {},
+      addCar: (x, z, h) => ({ x, z, h, vh: h, v: 0, engineOff: false }) as unknown as Car,
+      placeCar: () => {},
+      spawnTraffic: () => {},
+      wanted: { stars: 0, clear: () => {} },
+      weapons: { lendKit: () => {}, returnKit: () => {}, canLend: () => true },
+      toast: () => {},
+      inRoom: false,
+      arenaOn: false,
+      firstPerson: { chosen: false, choose: () => {} },
+      ended: () => {},
+      openSetup: () => true,
+      anyPanelOpen: () => false,
     });
     // and bench for the gun bench's, which needs the weapons and the screen (gun-bench-stand.ts); the bench's rules are
     // pinned in gun-bench.test.ts
@@ -450,7 +483,7 @@ describe('built-in macros', () => {
     // `weapon`, which needs the weapons whole, as a stand-in that knows their ids
     const items = new Items();
     for (const w of WEAPONS) items.register(weaponItem(w));
-    registerInventoryCommands(commands, items, { inCar: false, inventory: newInventory() }, () => {});
+    registerInventoryCommands(commands, items, { ride: null, inventory: newInventory() }, () => {});
     commands.register(
       'weapon',
       command({
@@ -519,7 +552,7 @@ describe('built-in macros', () => {
       openRename: () => {},
       esc: t => t,
       caller: { x: 0, z: 0 },
-      inCar: false,
+      riding: false,
       showHeart: () => {},
     }).registerCommands(commands);
     registerBuilderCommands(commands, {
