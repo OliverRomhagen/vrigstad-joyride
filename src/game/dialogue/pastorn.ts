@@ -45,7 +45,7 @@ export const PASTORN_TALK: Conversation = {
         },
       ],
       answers: [
-        { line: { id: 'pastorn.answer.nice-church', sv: 'Tjena präst. Fin kyrka.' }, to: 'church' }, // Hey priest. Nice church.
+        { line: { id: 'pastorn.answer.nice-church', sv: 'Tjena prästen! Fin kyrka.' }, to: 'church' }, // Hey priest. Nice church.
         { line: LOST_SOMETHING, to: 'bible' },
         { line: { id: 'pastorn.answer.nice-to-meet', sv: 'Hej! Trevligt att träffas.' }, to: 'coffee' }, // Hi! Nice to meet you.
       ],
@@ -67,7 +67,7 @@ export const PASTORN_TALK: Conversation = {
         },
       ],
       answers: [
-        { line: { id: 'pastorn.answer.nice-church', sv: 'Tjena präst. Fin kyrka.' }, to: 'church' },
+        { line: { id: 'pastorn.answer.nice-church', sv: 'Tjena prästen! Fin kyrka.' }, to: 'church' },
         { line: LOST_SOMETHING, to: 'bible' },
         { line: { id: 'pastorn.answer.hello-again', sv: 'Hej igen, pastorn.' }, to: 'coffee' }, // Hello again, pastor.
       ],
@@ -113,8 +113,15 @@ export const PASTORN_TALK: Conversation = {
       answers: WANTED_ANSWERS,
     },
     church: {
-      // Thanks. The tower is older than anyone in the village. Almost older than the organist.
-      says: [{ line: { id: 'pastorn.church', sv: 'Tackar. Tornet ä äldre än nån i byn. Nästan äldre än kantorn.' } }],
+      // Thanks. The tower is older than anyone in the village. Almost older than the coffee in the parsonage.
+      says: [
+        {
+          line: {
+            id: 'pastorn.church',
+            sv: 'Tackar. Tornet ä äldre än nån i byn. Nästan äldre än kaffet i prästgården.',
+          },
+        },
+      ],
       answers: [
         { line: { id: 'pastorn.answer.unlocked-car', sv: 'Står nån bil olåst här?' }, to: 'unlocked' }, // Any unlocked cars round here?
         { line: LOST_SOMETHING, to: 'bible' },
@@ -140,10 +147,10 @@ export const PASTORN_TALK: Conversation = {
       says: [
         {
           when: NIGHT,
-          // In the middle of the night? …Yes. My Bible. I've looked all evening. Ask me tomorrow.
+          // In the middle of the night? …Well, yes. My Bible. I've looked all evening. Ask me tomorrow.
           line: {
             id: 'pastorn.bible.night',
-            sv: 'Mitt i natta? …Ja. Min bibel. Ja har letat hela kvällen. Fråga mej i morrn.',
+            sv: 'Mitt i natta? …Jo. Min bibel. Ja har letat hela kvällen. Fråga mej i morrn.',
           },
         },
         {
@@ -154,11 +161,11 @@ export const PASTORN_TALK: Conversation = {
             sv: 'Bibeln? Nä, inte än. Den ligger nånstans där ja inte har letat.',
           },
         },
-        // Lost? No, no. I've misplaced my Bible. There's a difference. I think.
+        // My Bible? I've misplaced it. Not lost, misplaced. There's a difference. I think.
         {
           line: {
             id: 'pastorn.bible.misplaced',
-            sv: 'Tappat? Nä nä. Ja har förlagt min bibel. Dä ä skillnad. Tror ja.',
+            sv: 'Bibeln? Ja har förlagt den. Inte tappat, förlagt. Dä ä skillnad. Tror ja.',
           },
         },
       ],
