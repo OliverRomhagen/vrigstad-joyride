@@ -561,6 +561,13 @@ describe('GameLoop', () => {
       expect(o.dives.fellIn).not.toHaveBeenCalled();
     });
 
+    it("flies every character's dive on the box person's hop, so a higher jump doesn't change its time or score", () => {
+      const plain = onTop(2.6),
+        higher = onTop(2.6, Math.PI / 2, { pace: () => 1, hop: () => ({ ...HOP, jumpMs: HOP.jumpMs * 1.5 }) });
+      expect(jumpOff(higher, () => [0, 1])).toBe(jumpOff(plain, () => [0, 1]));
+      expect(higher.dives.finished.mock.calls[0][0]).toEqual(plain.dives.finished.mock.calls[0][0]);
+    });
+
     it("doesn't tell you to press Space after a character's move took the press and ran you off the edge", () => {
       // Lillebror's burst: a press as he runs is his, and he doesn't hop (sim/lillebror.ts)
       const burst = {

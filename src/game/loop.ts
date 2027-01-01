@@ -711,7 +711,8 @@ export class GameLoop {
       // a character's moves before the floor (a boost, a slam), so the floor takes them in; in the air over water a boost
       // still goes, and only take-off waits for dry ground, below
       const wasOnFloor = input.standing,
-        how = moves ? moves.hop(player, dt, input) : HOP;
+        charHop = moves ? moves.hop(player, dt, input) : HOP,
+        how = dive.active ? HOP : charHop; // a dive flies the box person's hop (#2603): the same time in the air for everyone
       if (places.inside) player.floor = 0;
       else {
         on = standOn(player, cars, dt, this.left, this.stood, how.grabsEdges);
