@@ -926,6 +926,11 @@ export class GameLoop {
     this.steady = false;
   }
 
+  /** Whether a dive is under way (#2603): your hands are taken, as on a ladder, so no weapon. */
+  get isDiving() {
+    return this.dive.active;
+  }
+
   /** A dive under way (#2603), or the last one's outcome: for the test hook. */
   get diving() {
     return { active: this.dive.active, fromM: this.dive.fromM, last: this.lastDive, backS: this.diveBackS };

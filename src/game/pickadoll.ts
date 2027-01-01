@@ -416,7 +416,7 @@ export interface PickadollDeps {
   readonly bodySizeK: number;
   game: Pick<GameState, 'started' | 'paused' | 'inCar' | 'pcar' | 'titleCardT'>;
   readonly steeringToy?: boolean; // you steer a toy by remote: both hands are on the remote, so no aim and no shot
-  readonly handsBusy?: boolean; // swimming in deep water (#92) or on a ladder (#2603): both hands are taken, so no aim, no shot and no swing, and the weapon out isn't drawn
+  readonly handsBusy?: boolean; // swimming in deep water (#92), on a ladder or diving (#2603): both hands are taken, so no aim, no shot and no swing, and the weapon out isn't drawn
   readonly onHandlebar?: boolean; // up on a bass box you man (lab crews, #2140): both hands on its handlebar, the trigger its own
   switchOnHandlebar?(): void; // Q, or the weapon button, up there: the box's music and firing modes in place of the wheel
   readonly toyGunsInHand?: boolean; // the toy you steer has guns, which the trigger fires: Fire shows for them on touch

@@ -496,9 +496,11 @@ describe('GameLoop', () => {
       return { ...made, player, dives, step };
     };
     // a jump from the platform, then the stick as `steer` gives it each step until you're in the water or stood
-    const jumpOff = (o: ReturnType<typeof onTop>, steer: (i: number) => [number, number]) => {
-      o.step(STEP_S, 0, 0);
-      o.game.jumpQ = true;
+    const jumpOff = (o: ReturnType<typeof onTop>, steer: (i: number) => [number, number], jump = true) => {
+      if (jump) {
+        o.step(STEP_S, 0, 0);
+        o.game.jumpQ = true;
+      }
       let i = 0;
       do o.step(STEP_S, ...steer(i++));
       while (o.player.y !== o.player.floor && i < 300);
@@ -510,9 +512,14 @@ describe('GameLoop', () => {
       expect(o.dives.onBoard).not.toHaveBeenCalled();
       o.step(STEP_S, 0, 0);
       expect(o.dives.onBoard).toHaveBeenCalledTimes(1);
-      const steps = jumpOff(o, i => [0, i < 48 ? 1 : 0]); // W for 0.8 s: about a somersault
+      o.step(STEP_S, 0, 0);
+      o.game.jumpQ = true;
+      o.step(STEP_S, 0, 1);
+      expect(o.loop.isDiving).toBe(true); // your hands are taken in the air: no weapon (pickadoll.ts handsBusy)
+      const steps = 1 + jumpOff(o, i => [0, i + 1 < 48 ? 1 : 0], false); // W for 0.8 s: about a somersault
       expect(steps * STEP_S).toBeGreaterThan(1); // about a second in the air
       expect(o.dives.finished).toHaveBeenCalledTimes(1);
+      expect(o.loop.isDiving).toBe(false);
       const [r, fromM] = o.dives.finished.mock.calls[0];
       expect(r.halfSomersaults).toBe(2);
       expect(fromM).toBe(3);
