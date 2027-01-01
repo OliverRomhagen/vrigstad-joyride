@@ -15,6 +15,7 @@ const LEG_SWING_RAD = 0.6;
 
 const _at: Pose = { x: 0, z: 0, h: 0 };
 const _lying: LyingPose = { x: 0, y: 0, z: 0, h: 0, tilt: 0, roll: 0 };
+const _idle: IdlePose = { dh: 0, dy: 0 };
 // a person's pose for the instanced crowd, reused for each: their legs swing by `swing`, opposite ways, and their arms
 // are raised by `arms`, both together
 let _swing = 0,
@@ -41,10 +42,15 @@ const _crowdPose: CrowdPose = {
 /** Where to draw someone lying down (m), the way they face (rad) and how they're tipped (CrowdPose's tilt and roll). */
 export type LyingPose = { x: number; y: number; z: number; h: number; tilt: number; roll: number };
 
+/** How a bather standing at their spot is drawn off it: turned by dh (rad) and raised by dy (m). */
+export type IdlePose = { dh: number; dy: number };
+
 /** How Slättsjöbadet's bathers are drawn at their spots, over how anyone else is (#2602, render/bather-meshes.ts). */
 export interface BathingPoses {
   /** writes into `out` where `n` lies on their towel and is true, or is false when they aren't lying there */
   lying(n: Npc, out: LyingPose): boolean;
+  /** writes into `out` how `n` looks about and sways where they stand, and is true, or is false when they don't */
+  idle?(n: Npc, out: IdlePose): boolean;
   /** how far `n` has their arms raised (rad, forward about the shoulder): for the volleyball */
   arms(n: Npc): number;
 }
@@ -226,6 +232,10 @@ export class PedestrianMeshes {
         _at.z = _lying.z;
         _at.h = _lying.h;
         y = _lying.y;
+      } else if (n.bathe && bathing?.idle?.(n, _idle)) {
+        // standing in the water or on the jetty: looking about, and rising and sinking with the water
+        _at.h += _idle.dh;
+        y += _idle.dy;
       }
       if (instanced && (!m || this.isFree(n, m))) {
         _swing = swing;

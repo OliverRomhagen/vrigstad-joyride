@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BATHER_SPOTS, BatherKind } from '#game/bathers';
 import type { Npc } from '#game/pedestrians';
 import { BatherMeshes } from '#game/render/bather-meshes';
-import type { LyingPose } from '#game/render/pedestrian-meshes';
+import type { IdlePose, LyingPose } from '#game/render/pedestrian-meshes';
 import { col } from '#world/three-legacy';
 
 // the beach slopes up to the south-west, and a little more one way than the other, as the real sand does
@@ -224,5 +224,58 @@ describe("drawing Slättsjöbadet's bathers (#2602)", () => {
     expect(ball().visible).toBe(true);
     expect(Math.hypot(first.p.x - a.x, first.p.z - a.z)).toBeLessThan(0.01);
     for (const s of [0.4, 0.8, 1.55, 3.3]) expect(at(s)).toEqual(first);
+  });
+  it('has those in the water look about, rise and sink with it and splash now and then, each in their own time', () => {
+    const [a, b] = spotsOf(BatherKind.WADING),
+      wa = bather(a, { id: 1 }),
+      wb = bather(b, { id: 2 }),
+      { meshes, clock } = setUp(wa, wb),
+      p: IdlePose = { dh: 0, dy: 0 };
+    const turns: number[] = [],
+      bobs: number[] = [];
+    let splashed = false,
+      inStep = true;
+    for (clock.s = 0; clock.s < 30; clock.s += 0.1) {
+      expect(meshes.idle(wa, p)).toBe(true);
+      turns.push(p.dh);
+      bobs.push(p.dy);
+      const dh = p.dh;
+      meshes.idle(wb, p);
+      if (Math.abs(p.dh - dh) > 0.05) inStep = false;
+      if (meshes.arms(wa) > 0.5) splashed = true;
+    }
+    expect(Math.max(...turns) - Math.min(...turns)).toBeGreaterThan(0.5); // they turn to look about
+    expect(Math.max(...turns.map(Math.abs))).toBeLessThan(0.6); // but keep about the way their spot faces
+    expect(Math.max(...bobs) - Math.min(...bobs)).toBeGreaterThan(0.03);
+    expect(splashed).toBe(true);
+    expect(inStep).toBe(false);
+  });
+
+  it('keeps the one on the jetty out of the water: looking about, with no bob or splash', () => {
+    const [j] = spotsOf(BatherKind.JETTY),
+      n = bather(j, { id: 3 }),
+      { meshes, clock } = setUp(n),
+      p: IdlePose = { dh: 0, dy: 0 };
+    for (clock.s = 0; clock.s < 30; clock.s += 0.1) {
+      expect(meshes.idle(n, p)).toBe(true);
+      expect(p.dy).toBe(0);
+      expect(meshes.arms(n)).toBe(0);
+    }
+  });
+
+  it('holds those in the water still for someone who asks for less motion, and lets nobody else sway', () => {
+    const [a] = spotsOf(BatherKind.WADING),
+      w = bather(a, { id: 1 }),
+      t = bather(spotsOf(BatherKind.TOWEL)[0], { id: 4, towel: '#e8c547' }),
+      off = bather(a, { id: 5, lost: 3 }), // on their way back to it
+      { meshes, clock, calmMotion } = setUp(w, t, off),
+      p: IdlePose = { dh: 0, dy: 0 };
+    expect(meshes.idle(t, p)).toBe(false);
+    expect(meshes.idle(off, p)).toBe(false);
+    calmMotion.matches = true;
+    for (clock.s = 0; clock.s < 30; clock.s += 0.1) {
+      expect(meshes.idle(w, p)).toBe(false);
+      expect(meshes.arms(w)).toBe(0);
+    }
   });
 });

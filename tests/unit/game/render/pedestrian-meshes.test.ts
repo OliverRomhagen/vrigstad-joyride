@@ -314,6 +314,29 @@ describe('drawing the pedestrians', () => {
       expect(made).toEqual(['swimwear']);
     });
 
+    it('turns and raises someone standing at their spot as the bathing poses say', () => {
+      const wading = swimmer(1),
+        other = swimmer(3),
+        bathing: BathingPoses = {
+          lying: () => false,
+          arms: () => 0,
+          idle: (n, out) => {
+            if (n !== wading) return false;
+            Object.assign(out, { dh: 0.3, dy: 0.04 });
+            return true;
+          },
+        },
+        { draw, drawn } = swimSetUp([wading, other], bathing);
+      wading.h = 1;
+      other.h = 1;
+      draw();
+      const [a, b] = drawn.swimmers;
+      expect(a.h).toBeCloseTo(1.3);
+      expect(a.y).toBeCloseTo(0.04);
+      expect(b.h).toBe(1);
+      expect(b.y).toBe(0);
+    });
+
     it("lays a sunbather down on their towel as the bathing poses say, and raises a player's arms for the ball", () => {
       const lying = Object.assign(swimmer(1), { towel: '#e8c547' }),
         playing = swimmer(5),

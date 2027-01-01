@@ -7,7 +7,7 @@ import { BATHER_SPOTS, BATHERS_MAX, BatherKind } from '#game/bathers';
 import { calm, type Npc } from '#game/pedestrians';
 import { ColourCache, col } from '#world/three-legacy';
 import { INK_FLAG } from './ink-flag';
-import type { BathingPoses, LyingPose, NpcPose } from './pedestrian-meshes';
+import type { BathingPoses, IdlePose, LyingPose, NpcPose } from './pedestrian-meshes';
 import type { Pose } from './smoothing';
 import { uploadFirst } from './upload-range';
 
@@ -30,6 +30,17 @@ const FLIGHT_S = 1.55,
   HIT_SHARE = 0.16,
   ARMS_UP_RAD = 2.6,
   BALL_R_M = 0.11;
+
+// standing in the water or on the jetty, a bather looks about, turning this far either way (rad) over SWAY_S (s); in the
+// water they also rise and sink with it (m, over BOB_S), and every SPLASH_EVERY_S or so (s) splash with their arms for
+// SPLASH_S, the arms going up to SPLASH_RAD. Each on a clock of their own, from their id, so nobody moves in step
+const SWAY_RAD = 0.5,
+  SWAY_S = 11,
+  BOB_M = 0.035,
+  BOB_S = 3.2,
+  SPLASH_EVERY_S = 9,
+  SPLASH_S = 1.1,
+  SPLASH_RAD = 1.4;
 
 /** The slope of the sand under a towel's spot, read once: its ground at the feet and under the towel's middle (m), and how it rises along and across (rad). */
 type Slope = { feet: number; middle: number; along: number; across: number };
@@ -100,7 +111,23 @@ export class BatherMeshes implements BathingPoses {
   }
 
   arms(n: Npc): number {
-    return n === this.armsUp[0] || n === this.armsUp[1] ? ARMS_UP_RAD : 0;
+    if (n === this.armsUp[0] || n === this.armsUp[1]) return ARMS_UP_RAD;
+    if (this.g.calmMotion.matches || !this.atRest(n, BatherKind.WADING)) return 0;
+    // a splash now and then, the arms up and down again
+    const every = SPLASH_EVERY_S + (n.id % 5),
+      u = (this.g.now() + n.id * 3.7) % every;
+    return u < SPLASH_S ? SPLASH_RAD * Math.sin((Math.PI * u) / SPLASH_S) : 0;
+  }
+
+  idle(n: Npc, out: IdlePose): boolean {
+    if (this.g.calmMotion.matches) return false; // held still, as the ball is
+    const wading = this.atRest(n, BatherKind.WADING);
+    if (!wading && !this.atRest(n, BatherKind.JETTY)) return false;
+    const t = this.g.now() + n.id * 7.3,
+      w = (2 * Math.PI) / SWAY_S;
+    out.dh = SWAY_RAD * (0.7 * Math.sin(t * w) + 0.3 * Math.sin(t * w * 2.7));
+    out.dy = wading ? BOB_M * Math.sin((t * 2 * Math.PI) / BOB_S) : 0;
+    return true;
   }
 
   /** Lays out this frame's towels and the ball; `pose` says where each bather is drawn, as for the crowd. */
