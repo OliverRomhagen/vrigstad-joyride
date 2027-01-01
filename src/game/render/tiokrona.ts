@@ -19,6 +19,8 @@ const RADIUS_M = 0.4,
 const LEGEND_R_M = 0.298,
   LETTER_H_M = 0.036;
 const SEGMENTS = 40;
+/** how far over the face's true middle a design sits (m): a circle's exact middle looks low to the eye */
+const OPTICAL_LIFT_M = 0.008;
 
 /** Nordic gold in the shop's colour, the field a shade deeper so the relief reads against it */
 const GOLD = '#f2c230',
@@ -36,25 +38,40 @@ type Paint = (parts: [THREE.BufferGeometry, string][]) => THREE.BufferGeometry;
 export function tiokronaGeometry(mergeGeo: Paint): THREE.BufferGeometry {
   const face = RADIUS_M - RIM_M,
     half = THICK_M / 2,
+    up = reverseUpM(),
     inked = mergeGeo([
       [disc(face, THICK_M), FIELD],
       [extruded(ringShape(RADIUS_M, face), THICK_M + 2 * RIM_PROUD_M), GOLD],
       ...proud(profileParts(), half, RELIEF_M),
       ...proud(profileDetails(), half, RELIEF_M * 1.5), // a step prouder than the head they sit on
-      ...proud(reverseParts(), half, RELIEF_M).map(
-        ([g, c]) => [g.rotateY(Math.PI), c] as [THREE.BufferGeometry, string],
-      ),
+      ...toBack(proud(reverseParts(), half, RELIEF_M), up),
     ]);
   bakeInkEdges(inked, INK_CREASE_DEG);
-  const letters = mergeGeo([
-    ...proud(legend(), half, LETTER_M),
-    ...proud(kronorRow(), half, LETTER_M).map(([g, c]) => [g.rotateY(Math.PI), c] as [THREE.BufferGeometry, string]),
-  ]);
+  const letters = mergeGeo([...proud(legend(), half, LETTER_M), ...toBack(proud(kronorRow(), half, LETTER_M), up)]);
   letters.setAttribute(INK_EDGE_ATTRIBUTE, noInk(letters.getAttribute('position').count));
   const coin = mergeGeometries([inked, letters]);
   if (!coin) throw new Error('tiokrona: its parts have different attributes');
   return coin;
 }
+
+/**
+ * How far the reverse's crowns, 10 and KRONOR move up (m) to sit in the middle of the face, a little over it as the eye
+ * wants: measured from the shapes, so they stay centred when one changes.
+ */
+function reverseUpM() {
+  let lo = Infinity,
+    hi = -Infinity;
+  for (const [shape] of [...reverseParts(), ...kronorRow()])
+    for (const p of shape.getPoints()) {
+      lo = Math.min(lo, p.y);
+      hi = Math.max(hi, p.y);
+    }
+  return OPTICAL_LIFT_M - (lo + hi) / 2;
+}
+
+/** the reverse's parts moved `upM` and turned to the back: drawn facing them, they read right from behind */
+const toBack = (parts: [THREE.BufferGeometry, string][], upM: number) =>
+  parts.map(([g, c]): [THREE.BufferGeometry, string] => [g.translate(0, upM, 0).rotateY(Math.PI), c]);
 
 /** flat shapes on the face, pushed out from it by `depthM`, each in its colour */
 function proud(parts: [THREE.Shape, string][], faceZ: number, depthM: number): [THREE.BufferGeometry, string][] {
