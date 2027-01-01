@@ -1,4 +1,4 @@
-// The RC helicopter's mesh (#703, lab rc): drawn from its build's parts (./toy-parts-mesh.ts), a coaxial toy about 0.4 m
+// The RC helicopter's mesh (#703): drawn from its build's parts (./toy-parts-mesh.ts), a coaxial toy about 0.4 m
 // long, blue with yellow trim, its rotor's two blades turning opposite ways over the cabin and a small tail rotor at the
 // end of the boom, spinning with the collective. Reads the helicopter's pose, never writes it; the flight is in
 // sim/rc-heli.ts.

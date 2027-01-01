@@ -37,6 +37,6 @@ export const BRAKES: PartShelf = {
       },
     },
   ],
-  fits: type => type !== 'polis' && !specFor(type).toy && !specFor(type).saddle, // a toy (lab rc) never comes to his workshop
+  fits: type => type !== 'polis' && !specFor(type).toy && !specFor(type).saddle, // a toy never comes to his workshop
   done: '”Prova dom! Men håll i dig, dä tar tag.”',
 };

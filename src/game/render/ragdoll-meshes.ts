@@ -9,8 +9,19 @@ import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOUL
 import type { PersonMesh } from './pedestrian-meshes';
 import { BodyPartName, LookSlot, SWIMMER } from './person-body';
 
-const LEG_M = 0.8; // the box person's leg, from the hip to the foot
 const SWIM_LEG = SWIMMER.find(p => p.name === BodyPartName.LEFT_LEG)!.boxes;
+
+import type { SplatBox } from './shot-fx';
+
+// half the sizes of the boxes a body lying down is drawn with, before its scale (m): x across, y along, z through
+const TORSO_HALF_M = [0.25, 0.325, 0.14] as const,
+  HEAD_HALF_M = [0.135, 0.135, 0.135] as const,
+  LEG_HALF_M = [0.095, 0.4, 0.105] as const,
+  // the hair on the head's box, as personParts lays it: its top is the head's top face, for paint to sit on
+  HAIR_SIZE_M = [0.29, 0.1, 0.29] as const,
+  HAIR_UP_M = 0.16,
+  HEAD_TOP_M = HAIR_UP_M + HAIR_SIZE_M[1] / 2,
+  LEG_M = LEG_HALF_M[1] * 2; // the box person's leg, from the hip to the foot
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
@@ -89,6 +100,38 @@ export class RagdollMeshes {
     for (const d of drawn) this.sync(d);
   }
 
+  /**
+   * The box of someone lying down that is nearest (x, y, z), their head's, body's or a leg's, for a shot's paint to
+   * stick to, written into `out`; false while they aren't drawn lying (their standing mesh is hidden then, so paint on
+   * it wouldn't show)
+   */
+  partNear(n: Npc, x: number, y: number, z: number, out: SplatBox): boolean {
+    for (const d of this.drawn) {
+      if (d.body.npc !== n) continue;
+      _a.set(x, y, z);
+      let best: THREE.Mesh = d.torso,
+        half: readonly number[] = TORSO_HALF_M,
+        nearest = d.torso.position.distanceToSquared(_a);
+      const near = (m: THREE.Mesh, h: readonly number[]) => {
+        const d2 = m.position.distanceToSquared(_a);
+        if (d2 < nearest) {
+          nearest = d2;
+          best = m;
+          half = h;
+        }
+      };
+      near(d.head, HEAD_HALF_M);
+      for (const leg of d.legs) near(leg, LEG_HALF_M);
+      out.box = best;
+      [out.halfX, out.halfY, out.halfZ] = half;
+      out.isHead = best === d.head;
+      out.topY = out.isHead ? HEAD_TOP_M : out.halfY;
+      return true;
+    }
+    out.box = null;
+    return false;
+  }
+
   private isDrawn(body: KnockedDown): boolean {
     for (const d of this.drawn) if (d.body === body) return true;
     return false;
@@ -102,10 +145,12 @@ export class RagdollMeshes {
         m.scale.setScalar(body.r.scale);
         return m;
       };
-    const torso = part('rag-torso' + shirt, [[0.5, 0.65, 0.28, 0, 0, 0, shirt]]);
+    const torso = part('rag-torso' + shirt, [
+      [TORSO_HALF_M[0] * 2, TORSO_HALF_M[1] * 2, TORSO_HALF_M[2] * 2, 0, 0, 0, shirt],
+    ]);
     const head = part('rag-head' + hair, [
-      [0.27, 0.27, 0.27, 0, 0, 0, SKIN],
-      [0.29, 0.1, 0.29, 0, 0.16, 0, hair],
+      [HEAD_HALF_M[0] * 2, HEAD_HALF_M[1] * 2, HEAD_HALF_M[2] * 2, 0, 0, 0, SKIN],
+      [HAIR_SIZE_M[0], HAIR_SIZE_M[1], HAIR_SIZE_M[2], 0, HAIR_UP_M, 0, hair],
     ]);
     const swim = !!body.npc.swimwear,
       armIn = swim ? SKIN : shirt,
@@ -124,7 +169,7 @@ export class RagdollMeshes {
                 0,
                 slot === LookSlot.PANTS ? pants : SKIN,
               ])
-            : [[0.19, LEG_M, 0.21, 0, 0, 0, pants]],
+            : [[LEG_HALF_M[0] * 2, LEG_M, LEG_HALF_M[2] * 2, 0, 0, 0, pants]],
         ),
       );
     const group = new THREE.Group();

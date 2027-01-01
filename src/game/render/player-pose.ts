@@ -90,7 +90,7 @@ const strideOf = (phase: number, air: boolean) => (air ? 0.5 : Math.sin(phase) *
 export class PlayerPose {
   private readonly m: Person;
   private readonly finger: THREE.Mesh; // a fist with the middle finger up, on the right hand: only for the finger
-  private readonly transmitter: THREE.Mesh; // a toy's remote, in the right hand: only while you steer one (lab rc)
+  private readonly transmitter: THREE.Mesh; // a toy's remote, in the right hand: only while you steer one
   // the item you carry, in the right hand: only in carry. Made here, empty, so copies of the player made before you
   // first carry anything have it too (player-copy.ts); carry gives it the item's geometry
   private readonly held: THREE.Mesh;
@@ -217,7 +217,7 @@ export class PlayerPose {
   }
 
   /**
-   * Steering a toy by remote (#703, lab rc): both hands forward on the transmitter, the thumbs working the sticks, so the
+   * Steering a toy by remote (#703): both hands forward on the transmitter, the thumbs working the sticks, so the
    * arms twitch a little. `t` is the time (s).
    */
   remote(t: number) {

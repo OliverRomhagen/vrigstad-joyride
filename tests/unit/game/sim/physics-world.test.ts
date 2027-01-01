@@ -1856,6 +1856,15 @@ describe('what only sight meets', () => {
     w.dispose();
   });
 
+  it('built ahead, in an idle moment, sees the roof and the hedge as when built at the first look', () => {
+    const w = make();
+    w.prepareSight();
+    w.prepareSight(); // built once
+    expect(w.sightBlocked(0, 1.6, 0, 28, 7.5, 0, hit)).toBe(true); // the roof
+    expect(w.sightBlocked(0, 1.1, 20, 0, 1.1, 0, hit)).toBe(true); // across the hedge at z 10
+    w.dispose();
+  });
+
   it('hides someone behind a hedge from sight alone: shots and everything else pass through it', () => {
     const w = make();
     expect(w.sightBlocked(0, 1.6, 0, 0, 1.1, 20, hit)).toBe(true);

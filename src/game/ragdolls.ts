@@ -37,6 +37,8 @@ export interface RagdollDeps {
    * knock-downs are the same crash; false leaves telling crashes apart to the caller (the witnesses lab's deeds).
    */
   knockedDown(): boolean;
+  /** You knocked n over (your car, or a push you gave: `push`'s byYou): what they drop (drops.ts) */
+  downedByYou?(n: Npc): void;
 }
 
 /** One knocked-over pedestrian and the physics that moves them. */
@@ -96,6 +98,7 @@ export class Ragdolls {
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
     n.down = true; // as the crowd sets it on our true, but before the star: those who witness it (lab) don't count the one knocked down
     this.costStar();
+    this.g.downedByYou?.(n);
     return true;
   };
 
@@ -110,10 +113,12 @@ export class Ragdolls {
 
   /**
    * Knocks n over with a push that is no car: a shot (pickadoll.ts). The push goes (dx, dz), a unit vector along the
-   * ground, at `speedMs`. No star: the caller decides what a hit costs. Slower than a car must be to knock anyone over, it
-   * knocks no one but a fighter already floored.
+   * ground, at `speedMs`. Slower than a car must be to knock anyone over, it knocks no one but a fighter already
+   * floored. `byYou`: you gave the push (your shot, your swing, your bass box): it costs a star for anyone but a
+   * fighter, and what they drop is yours to take (downedByYou). Another player's shot or a driver thrown out costs you
+   * nothing and drops nothing.
    */
-  readonly push = (n: Npc, dx: number, dz: number, speedMs: number): boolean => {
+  readonly push = (n: Npc, dx: number, dz: number, speedMs: number, byYou = false): boolean => {
     // a fighter in a fight always goes over, the cap or not: the arena's at most eight, who can lie there for good. One
     // floored is out on their feet, so the slowest push tips them over where they stand (FIGHTER.UTSLAGEN_THROW_MS)
     const isFloored = !!n.fighter && isUtslagen(n.fighter);
@@ -125,6 +130,12 @@ export class Ragdolls {
     const r = knockOver(n, { fx, fz, speed: speedMs, left: 0 }, this.g.world, this.rnd, n.scale);
     n.down = true;
     this.bodies.push({ npc: n, r, was: r.pos.slice(), shown: r.pos.slice() });
+    if (byYou) {
+      // knocking someone in the village over with your own shot or blast is a crime too, as the car's and the
+      // shovel's are: one star a run of them (costStar). A fighter is there to be hit
+      if (!n.fighter) this.costStar();
+      this.g.downedByYou?.(n);
+    }
     return true;
   };
 
@@ -176,6 +187,11 @@ function standUp({ npc, r }: KnockedDown) {
   const { x, z } = ragdollCentre(r);
   npc.x = x;
   npc.z = z;
+  if (npc.stood) {
+    // the ragdoll kept to the walls while they lay: their next wall check starts here, not where they fell
+    npc.stood.x = x;
+    npc.stood.z = z;
+  }
   npc.h = r.h;
   npc.idle = 0;
   npc.down = false;

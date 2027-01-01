@@ -23,11 +23,10 @@ function storage(saved?: unknown, legacy?: unknown): SettingsStorage & { saved: 
 }
 
 describe('Settings', () => {
-  it('shows a lab experiment’s setting only while it is on', () => {
-    expect(shownSettings(() => false)).not.toContain(SETTINGS.INVERT_CLIMB);
-    expect(shownSettings(() => false)).not.toContain(SETTINGS.FLY_WITH_MOUSE);
-    expect(shownSettings(() => false)).toContain(SETTINGS.INVERT_LOOK);
-    expect(shownSettings(id => id === 'rc')).toEqual(Object.values(SETTINGS));
+  it('shows the RC toys’ settings with no lab experiment on, now that the toys are out for everyone', () => {
+    expect(shownSettings(() => false)).toContain(SETTINGS.INVERT_CLIMB);
+    expect(shownSettings(() => false)).toContain(SETTINGS.FLY_WITH_MOUSE);
+    expect(shownSettings(() => false)).toEqual(Object.values(SETTINGS));
   });
 
   it('starts from the defaults with no storage, or nothing saved', () => {
@@ -122,6 +121,7 @@ describe('Settings', () => {
         'invert-look': false,
         'fly-with-mouse': true,
         'invert-climb': false,
+        'rc-altimeter': false,
         'cel-shaded': true,
         outlines: false,
         grain: true,
@@ -135,6 +135,13 @@ describe('Settings', () => {
         'swedish-time': true,
         hour: 12,
         'clock-runs': true,
+        'minimap-police': true,
+        'minimap-cars': true,
+        'minimap-safehouses': true,
+        'minimap-kiosk': true,
+        'minimap-skroten': true,
+        'minimap-route': true,
+        'minimap-ostkaka': true,
         'text-size': 1,
       },
     });

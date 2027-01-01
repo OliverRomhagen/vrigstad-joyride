@@ -3,6 +3,7 @@
 // ./FireAimButtons.svelte, ./WeaponButton.svelte and ./AmmoButton.svelte draw them.
 import type { LucideIcon } from '@lucide/svelte';
 import { mount } from 'svelte';
+import type { TileLook } from '#game/sim/weapon-tile';
 import AmmoButton from './AmmoButton.svelte';
 import FireAimButtons from './FireAimButtons.svelte';
 import type { PadLabel } from './pad-labels';
@@ -38,19 +39,28 @@ export interface AmmoLabel {
   icon: LucideIcon;
 }
 
+/**
+ * A weapon as its picture shows it, on the weapon plate and in the wheel (./WeaponTile.svelte): the picture's URL once
+ * it is drawn (render/weapon-icons.ts), null until then and for Hands, when the tile shows `icon` instead
+ * (sim/weapon-tile.ts tileLook).
+ */
+export type WeaponLook = TileLook<LucideIcon>;
+
 /** What the buttons show, which the weapons set. */
 export class WeaponHud {
   weapon: string;
+  look: WeaponLook; // the weapon's picture, beside its name
   ammo: AmmoLabel;
   isAimKept = $state(false);
   isShown = $state(false); // with no weapon to take out, none of the buttons show
-  isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer (lab rc), with or without a weapon
+  isFireShown = $state(false); // Fire alone, for the guns of an RC toy you steer, with or without a weapon
   isMeleeShown = $state(false); // Fire and Aim, which shove and kick on Hands, with or without a weapon
   handsLabel = $state<PadLabel | null>(null); // what Fire says on Hands, the weapons put away, where Aim kicks; null with a weapon out
   private readonly pad: HTMLElement;
 
-  constructor(deps: WeaponHudDeps, weapon: string, ammo: AmmoLabel) {
+  constructor(deps: WeaponHudDeps, weapon: string, look: WeaponLook, ammo: AmmoLabel) {
     this.weapon = $state(weapon);
+    this.look = $state.raw(look); // replaced whole, never changed in place
     this.ammo = $state.raw(ammo); // replaced whole, never changed in place
     this.pad = deps.pad;
     mount(FireAimButtons, { target: deps.pad, anchor: deps.pad.firstChild ?? undefined, props: { hud: this, deps } });

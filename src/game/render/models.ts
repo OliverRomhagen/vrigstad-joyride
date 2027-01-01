@@ -6,7 +6,7 @@ import { type BoxPart, TAPER_AXIS } from '#game/box-part';
 import { hasLamps } from '#game/car-lamps';
 import type { Appearance } from '#game/sim/appearance';
 import { isMetallicPaint, takesDecal, WORKSHOP_PAINTS } from '#game/sim/paint-jobs';
-import { type CarType, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
+import { type CarType, Locomotion, specFor, VEHICLE_SPECS } from '#game/sim/vehicle-spec';
 import { col } from '#world/three-legacy';
 import { extrude } from './extrude';
 import { INK_FLAG } from './ink-flag';
@@ -349,6 +349,7 @@ function softTractor(c: string) {
 function softCar(t: CarType, c: string) {
   if (t === 'traktor') return softTractor(c);
   if (specFor(t).twoWheel) return bikeGeo(c);
+  if (specFor(t).locomotion === Locomotion.WATER) return jetskiGeo(c); // before the saddle: it has one too
   if (specFor(t).saddle) return mopedGeo(c);
   if (specFor(t).toy) return rcCarGeo(c);
   const P = PROFILES[t];
@@ -401,7 +402,46 @@ function mopedGeo(c: string) {
     boxPart([0.66, 0.03, 0.04, 0, 1.06, 0, '#2b2b2b']), // handlebar
   ]);
 }
-// A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703, lab rc): chunky
+// A hire jetski about 3.1 m long (nose at -z, as the cars), floating with its waterline at y = 0 (#2786): a hull in `c`
+// with a dark keel band, a raised hood over the nose, a saddle, the steering column and its bars, footwells either side
+// of the seat and a swim platform at the stern. Its saddle, bars and footwells are where its spec's seat puts your body.
+const JETSKI_HULL = [
+  [-1.55, 0.3],
+  [-1.05, -0.1],
+  [1.5, -0.12],
+  [1.55, 0.32],
+  [-0.5, 0.36],
+  [-0.95, 0.58],
+  [-1.45, 0.42],
+];
+const JETSKI_KEEL = [
+  [-1.08, -0.1],
+  [1.5, -0.12],
+  [1.52, 0.05],
+  [-1.22, 0.08],
+];
+const JETSKI_SEAT = [
+  [-0.35, 0.36],
+  [0.95, 0.36],
+  [0.95, 0.62],
+  [-0.3, 0.7],
+];
+function jetskiGeo(c: string) {
+  const parts: Part[] = [
+    [extrude(JETSKI_HULL, 1.1, 0.12), c],
+    [extrude(JETSKI_KEEL, 1.14, 0.06), '#2b2f3a'],
+    [extrude(JETSKI_SEAT, 0.46, 0.08), '#1c1a19'],
+    boxPart([0.24, 0.32, 0.26, 0, 0.74, -0.6, c]), // steering column
+    boxPart([0.78, 0.05, 0.05, 0, 0.98, -0.6, '#2b2b2b']), // handlebar
+    boxPart([0.12, 0.06, 0.07, -0.4, 0.98, -0.6, '#1c1a19']), // grips
+    boxPart([0.12, 0.06, 0.07, 0.4, 0.98, -0.6, '#1c1a19']),
+    boxPart([0.26, 0.03, 1.2, -0.42, 0.37, 0.3, '#3a3f45']), // footwells
+    boxPart([0.26, 0.03, 1.2, 0.42, 0.37, 0.3, '#3a3f45']),
+    boxPart([1.0, 0.04, 0.35, 0, 0.33, 1.38, '#3a3f45']), // swim platform
+  ];
+  return mergeGeo(parts);
+}
+// A 1:10 radio-controlled buggy, 0.46 m long (nose at -z, as the cars), with `c` on its shell (#703): chunky
 // tyres sticking out past a low chassis, a cab-forward shell, a wing on struts over the rear axle and the aerial.
 function rcCarGeo(c: string) {
   const wheel = (x: number, z: number, r: number): Part[] => [
@@ -506,7 +546,7 @@ export const playerPerson = () => personParts('#f2c230', '#2b3a55', null, true, 
 /** A box person (person-body.ts) in these clothes, with the legs apart to swing, and the arms too where `arms` asks. */
 export function personParts(shirt: string, pants: string, hair?: string | null, arms?: boolean, castsShadow = false) {
   // arms: separate meshes that swing from the shoulder, each with a forearm that bends at the elbow (four more draw calls,
-  // so only the player, the arena's fighters and the rc lab's other players have them)
+  // so only the player, the arena's fighters and the other players in a room have them)
   const paint: Paint = { shirt, pants, hair: hair || DEFAULT_HAIR, skin: SKIN },
     armParts = [partOf(BOX_PERSON, BodyPartName.LEFT_ARM), partOf(BOX_PERSON, BodyPartName.RIGHT_ARM)];
   const bk = shirt + paint.hair + (arms ? '+arms' : ''),
