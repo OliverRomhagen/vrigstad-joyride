@@ -390,6 +390,8 @@ export interface FleetDeps {
   readonly player: Point;
   /** whether you ride something (game.ride), not on foot */
   readonly riding: boolean;
+  /** whether you drive a car (game.inCar): the car is in `cars`, so traffic sees it there. On a horse traffic stops for you, as on foot */
+  readonly inCar: boolean;
   /** the pedestrians, whom traffic stops for as it does for you on foot; one knocked over (down) lies in the ragdolls' hands. Absent, traffic stops for nobody else */
   readonly walkers?: readonly (Point & { down?: boolean })[];
 }
@@ -775,7 +777,7 @@ export class Fleet {
           }
         }
       }
-      if (!blocked && !this.g.riding) {
+      if (!blocked && !this.g.inCar) {
         const { player } = this.g, // getters: read only when this car can see the player
           dx = player.x - c.x,
           dz = player.z - c.z;

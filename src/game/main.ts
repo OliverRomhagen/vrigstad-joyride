@@ -830,7 +830,7 @@ const fleet: Fleet = new Fleet({ roads, buildings, water, shoreDistance: hullSho
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => rammedPolice(c),
-  get player() { return player; }, get riding() { return !!game.ride; }, get walkers() { return crowd.npcs; } });   // traffic stops for the pedestrians in its path (the crowd is declared further down)
+  get player() { return player; }, get riding() { return !!game.ride; }, get inCar() { return game.inCar; }, get walkers() { return crowd.npcs; } });   // traffic stops for the pedestrians in its path (the crowd is declared further down)
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 // what ?vehicle= takes: not a floating type, which would be aground in the stall at Torget, where the Volvo stands instead
 const stallVehicles = VEHICLES.filter(v => specFor(v.archetype).locomotion !== Locomotion.WATER);
@@ -925,7 +925,7 @@ const speech = new Speech({ said: s => hud.say(s.line.sv, { who: s.speaker.kind 
 // the getters are read when the pedestrians use them, so they can name things declared further down
 const crowd = new Crowd({ speech, roads, buildings, labels: D.labels, walkOffset, coarse, get hour() { return hourOf(dayClock); }, rnd, pick, advance, cars,
   get dark() { return streetLamps.dark; }, lightAt: (x, z) => lightAt(x, z, streetLamps), inWater, offDeck, waterDepthAt: (x, z) => Math.max(0, waterLevelAt(x, z) - groundAt(x, z)),   // people hurry home after dark, and don't stand about in it
-  get player() { return player; }, get riding() { return !!game.ride; }, get raggar() { return youRaggar(); }, get hit() { return knockOver; },
+  get player() { return player; }, get riding() { return !!game.ride; }, get rideRadiusM() { return actions.rideControl?.radiusM ?? null; }, get raggar() { return youRaggar(); }, get hit() { return knockOver; },
   get outOfReach() { return !game.started || !!places.inside || game.titleCardT > 0; }, get emptied(): boolean { return arena.on || sniper.on; }, toast, sayLater: line => loop.sayLater(line),
   shove: shovePlayer });
 const updateNpcs = (T: { x: number; z: number }, dt: number) => { crowd.update(T, dt); pickadoll.stepStumbles(dt); if (game.ride) melee.stop(); else melee.step(dt); };   // the weapons' stumbles move on the crowd's steps (declared at the end)
