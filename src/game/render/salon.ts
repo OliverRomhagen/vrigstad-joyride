@@ -58,7 +58,8 @@ const GLOW = '#ffd9a0',
   GLOW_NIGHT = 0.06,
   LAMP_OFF = '#b8b2a6', // a lamp's shade with the bulb out, by day: it darkens with the night, as nothing lights it
   LAMP_OFF_NIGHT_K = 0.8, // how much of it the night takes
-  UNLIT_NIGHT_K = 0.85; // how much darker the room's paint is at night with its lamps out, in linear colour (about 60 % to the eye): its pale walls would read as lit
+  UNLIT_NIGHT_K = 0.85, // how much darker the room's paint is at night with its lamps out, in linear colour (about 60 % to the eye): its pale walls would read as lit
+  DAYLIGHT_NIGHT_K = 0.97; // how much of the daylight behind the mirror's window the night takes, in linear colour: less, and the mirror shows a bright window at midnight
 /** how far the door's leaf swings open, into the shop (rad): a quarter turn, against the front wall's inner side */
 const DOOR_OPEN_RAD = Math.PI / 2;
 /** the sky light while the camera is in the room, the shop's lamps on (r128 units, as daylight.ts's; sRGB colours): at
@@ -319,7 +320,7 @@ export class SalonMeshes {
     this.farMat.color.copy(this.glass).lerp(this.litPane, on ? dark : 0);
     const turn = DOOR_OPEN_RAD * smooth(this.g.doorOpen());
     for (const l of this.leaves) l.rotation.y = turn; // the leaf's far end from −u round to +v: into the shop
-    this.daylightMat.color.copy(this.day).multiplyScalar(1 - 0.85 * dark);
+    this.daylightMat.color.copy(this.day).multiplyScalar(1 - DAYLIGHT_NIGHT_K * dark);
     if (mirrored) {
       // made again each time the camera comes in, and when something you wear or hold changed while it's in
       if (this.copy && (!wasMirrored || this.copy.outdated)) {
