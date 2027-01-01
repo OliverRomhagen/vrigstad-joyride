@@ -357,6 +357,8 @@ export class Session {
   }
 
   /** The name the room shows the player `id` by, as its host gave it: null before the host has said (room-names.ts). */
+  // the unit tests read it; the game reads the names through the room's records (roomRecords)
+  // fallow-ignore-next-line unused-class-member
   nameOf(id: string): string | null {
     return this.names?.nameOf(id) ?? null;
   }

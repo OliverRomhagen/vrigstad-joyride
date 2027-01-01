@@ -330,7 +330,7 @@ describe('ring course HUD text', () => {
   });
 
   it('says a finish against the best and the par', () => {
-    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true, lapsS: [] };
+    const base = { clockS: 40, penaltyS: 0, missed: 0, parS: 45, kept: true, lapsS: [], standings: [], latestAt: null };
     expect(finishLines({ ...base, totalS: 40, bestS: 40, bestBeforeS: null, isRecord: true })).toMatchObject({
       total: '0:40.0',
       missed: 'No ring missed',
@@ -355,5 +355,31 @@ describe('ring course HUD text', () => {
     );
     expect(said.total).toBe('50.0 seconds');
     expect(said.par).toBe('5.0 seconds over par (45.0 seconds)');
+    expect([said.top, said.place]).toEqual([[], '']); // no list of one, nor of none
+  });
+
+  it('lists the top ten on the finish, the room’s with its names, and says the run’s place', () => {
+    const lines = finishLines({
+      clockS: 50,
+      penaltyS: 0,
+      missed: 0,
+      parS: 45,
+      kept: true,
+      lapsS: [],
+      totalS: 50,
+      bestS: 40,
+      bestBeforeS: 40,
+      isRecord: false,
+      standings: [
+        { value: 40, who: 'Ada', at: null },
+        { value: 50, who: null, at: 7 },
+      ],
+      latestAt: 7,
+    });
+    expect(lines.top).toEqual([
+      { text: '1. 0:40.0 · Ada', isYours: false, isLatest: false },
+      { text: '2. 0:50.0 · You', isYours: true, isLatest: true },
+    ]);
+    expect(lines.place).toBe('2nd in the top ten');
   });
 });
