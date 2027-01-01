@@ -285,14 +285,18 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
   // run by each frame of the game
   function update() {
     lastFrame = performance.now();
-    step();
+    step(true);
     if (running) friendShots.step(lastFrame); // drawn with the frames: a hidden tab's timer fires none
   }
-  function step() {
+  // `isFrame`: run by a frame, not the backup timer
+  function step(isFrame = false) {
     if (!running) return;
     lastUpdate = performance.now();
     try {
-      volleys.step(lastUpdate); // a stretch of shots that is due is raised, and goes with a snapshot once the bus delivers it
+      // a stretch of shots that is due is raised, and goes with a snapshot once the bus delivers it. Only with the
+      // frames: a hidden tab's timer would raise stretches the bus holds until the frames come back, and they would go
+      // together in one snapshot
+      if (isFrame) volleys.step(lastUpdate);
       session.update();
     } catch (err) {
       stop(err);

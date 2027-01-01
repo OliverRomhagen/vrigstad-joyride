@@ -41,6 +41,12 @@ import type { DrawnPlayer } from './session';
 export const SHOT_EVENT_GAP_MS = 334;
 /** The most stretches waiting to go: past it, a shot of another weapon or ammo is not sent. Switching this fast is play with the wheel, not a fight. */
 const STRETCHES_WAITING_MAX = 4;
+/**
+ * ms: a stretch still waiting this long after its first shot isn't sent: the frames stopped (a hidden tab, the pause
+ * menu), and on return it would be drawn from where the player is now, seconds after it was fired. The longest a
+ * stretch waits while the frames run is its own gap and one for each stretch ahead of it.
+ */
+const STRETCH_STALE_MS = (STRETCHES_WAITING_MAX + 1) * SHOT_EVENT_GAP_MS;
 /** The most stretches of friends' shots being drawn at once: past it, the oldest is dropped. */
 export const FRIEND_STREAMS_MAX = 16;
 /**
@@ -105,8 +111,12 @@ export class ShotVolleys {
     this.waiting.push(stretch);
   }
 
-  /** Every frame: the oldest stretch goes once it is over and SHOT_EVENT_GAP_MS has passed since the last event. */
+  /**
+   * Every frame, never on a timer while the frames stop: the oldest stretch goes once it is over and SHOT_EVENT_GAP_MS
+   * has passed since the last event. One left waiting past STRETCH_STALE_MS is dropped.
+   */
   step(nowMs: number) {
+    while (this.waiting.length && nowMs - this.waiting[0].firstMs > STRETCH_STALE_MS) this.waiting.shift();
     const s = this.waiting[0];
     if (!s || nowMs - s.firstMs < SHOT_EVENT_GAP_MS || nowMs - this.lastSentMs < SHOT_EVENT_GAP_MS) return;
     this.waiting.shift();

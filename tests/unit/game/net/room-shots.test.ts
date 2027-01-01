@@ -143,6 +143,17 @@ describe('ShotVolleys', () => {
     for (let i = 1; i < a.raisedAt.length; i++)
       expect(a.raisedAt[i] - a.raisedAt[i - 1]).toBeGreaterThanOrEqual(SHOT_EVENT_GAP_MS);
   });
+
+  it('drops the stretches still waiting when the frames stop, rather than send them seconds late', () => {
+    const a = shooter();
+    minigunShot(a.volleys, 0);
+    a.volleys.fired(WeaponId.HAGELBOSSA, AmmoId.GEGGA, 0, 0, 0, 0, 0, 20);
+    a.frame(SHOT_EVENT_GAP_MS); // the minigun's goes
+    expect(a.raised).toHaveLength(1);
+    // the tab is hidden for three seconds: no frames, and on return the shotgun's stretch is long past
+    for (let ms = 3000; ms < 4000; ms += FRAME_MS) a.frame(ms);
+    expect(a.raised).toHaveLength(1);
+  });
 });
 
 describe('a minigun in a room', () => {
