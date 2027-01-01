@@ -31,11 +31,16 @@ type RoadPoint = NonNullable<ReturnType<Placer['nearestRoadPoint']>>;
 /**
  * The road a bus stops on by (x, z): a service road only when the point is on one, as a station's stop is on its bus
  * loop, else the nearest street within reach, so a driveway or a parking aisle nearer a stop than its street isn't taken.
+ * A stop at a street's kerb is nearer the street's edge than a driveway's centre line where the driveway leaves the
+ * street beside it, so the service road counts only when the stop is nearer its centre line than the street's edge.
  */
 export function busRoadPoint(placer: Placer, x: number, z: number): RoadPoint | null {
+  const { lines } = placer.input.roads;
+  const street = placer.nearestRoadPoint(x, z, RoadClass.STREET, BUS_ROAD_REACH_M);
   const on = placer.nearestRoadPoint(x, z, RoadClass.SERVICE, ON_SERVICE_ROAD_M);
-  if (on && placer.input.roads.lines[on.ri].c === RoadClass.SERVICE) return on;
-  return placer.nearestRoadPoint(x, z, RoadClass.STREET, BUS_ROAD_REACH_M);
+  if (on && lines[on.ri].c === RoadClass.SERVICE && (!street || on.d < street.d - ROAD_WIDTH_M[lines[street.ri].c] / 2))
+    return on;
+  return street;
 }
 
 const stops = (data: Placer['data']) => (data.fu ?? []).filter(f => f.k === FurnitureCode.BUS_STOP);
