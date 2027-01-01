@@ -129,7 +129,8 @@ export const WALK_MS = 1.2;
 export const RUN_MS = 3.5;
 /**
  * at the alarm, how long Målgubben stands frozen, looking for where the shot came from, before he runs (s): a last
- * chance at a still target. Running, at 150 m he needs aiming half a metre ahead of him, about his own width
+ * chance at a still target. Running, at 150 m he needs aiming about 0.6 m ahead of him with the Älgstudsare, about
+ * his own width, and 0.7 m with a suppressor's slower shot
  */
 export const ALARM_FREEZE_S = 2;
 /** how near a stop counts as there (m) */
@@ -143,8 +144,8 @@ export const PARTY_HP = 1;
 
 /**
  * how a funktionär senses: far down his look, in a narrow cone, as someone set to watch does, and hears a shot out to
- * the tower (a shot's 60 m, NOISE_RADIUS_M, times hearScale). First guesses, for systems-designer: the far sight is
- * what makes you wait for his sweep to swing off the tower
+ * the tower (a shot's 60 m, NOISE_RADIUS_M, times hearScale). First guesses, for systems-designer. He looks for you
+ * only once a shot or a fall has turned him; his calm sweep only finds a painted gubbe lying there
  */
 export const GUARD_SENSES: Readonly<SenseSpec> = {
   sightM: 190,
