@@ -167,10 +167,10 @@ export const SHELTER = { widthM: 5, depthM: 1.4, heightM: 2.1, wallM: 0.08 } as 
 /** a busskur: its footprint is its roof's, which reaches `roofOverM` past the glass back and ends over its open front, +z (m) */
 export const BUS_SHELTER = { widthM: 4.2, depthM: 1.6, heightM: 2.5, roofOverM: 0.35, frameM: 0.07 } as const;
 /**
- * a stop's sign: the disc's middle up its pole, the disc's radius, and the pole behind the disc, reaching no higher than
- * its top edge (m); the sign is as tall as the disc's top
+ * a stop's sign, stacked so nothing passes through anything: the pole, the name plate on its top and the disc on the
+ * plate (m); the sign is as tall as the disc's top
  */
-export const BUS_STOP_SIGN = { heightM: 2.85, discY: 2.55, discR: 0.3, poleR: 0.04, poleZ: -0.07 } as const;
+export const BUS_STOP_SIGN = { heightM: 2.85, discY: 2.55, discR: 0.3, plateM: 0.14, poleR: 0.04 } as const;
 /** what a pitch's furniture is checked by; it is hand-placed (tallasen.ts), so it only keeps generated things off itself */
 const PITCH_SIDE = {
   clearanceM: 0.2,
@@ -416,7 +416,7 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
     kind: 'bus-stop-sign',
     modelId: 'bus-stop-sign',
     widthM: 2 * BUS_STOP_SIGN.discR,
-    depthM: 0.16, // the disc, and the pole behind it
+    depthM: 0.12, // the timetable round the pole
     heightM: BUS_STOP_SIGN.heightM,
     clearanceM: 0.4,
     carriagewayClearanceM: 0.4,
@@ -428,7 +428,7 @@ export const FURNITURE: Readonly<Record<FurnitureKind, FurnitureDefinition>> = {
       {
         x: 0,
         y: BUS_STOP_SIGN.heightM / 2,
-        z: BUS_STOP_SIGN.poleZ,
+        z: 0,
         widthM: 2 * BUS_STOP_SIGN.poleR,
         heightM: BUS_STOP_SIGN.heightM,
         depthM: 2 * BUS_STOP_SIGN.poleR,
