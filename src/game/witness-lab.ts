@@ -517,6 +517,8 @@ export class WitnessLab {
     w.nextDeedId = 0;
     w.isVictim = false; // the second deed is one they only saw
     if (!next || next.called) return false;
+    // they let this kind be a moment ago: no second roll for it, as raise skips them for a new deed of it
+    if (w.declinedKind === next.kind && this.deeds.timeS < w.declinedUntilS) return false;
     if (!callsAbout(next.kind, this.rnd)) {
       this.decline(w, next.kind);
       return false;

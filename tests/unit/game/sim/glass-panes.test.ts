@@ -211,7 +211,7 @@ describe('the glass', () => {
     expect(broke).toEqual([id(1), id(4)]);
   });
 
-  it('counts a swing or a car that breaks glass as vandalism, once a hit, and not a shot, a crime already', () => {
+  it("counts a swing or a car that breaks glass as vandalism, once a hit, and not a gun's shot, a crime already", () => {
     const { glass, vandalised, y } = setup();
     expect(glass.shot(0, y, 3, 0, y, -3)).toBe('osm:node/1');
     expect(vandalised.n).toBe(0);
@@ -222,6 +222,14 @@ describe('the glass', () => {
     const other = setup();
     expect(other.glass.drive(car(0, backZ - 2.35, Math.PI, 12), 1 / 60)).toBe(3); // three panels in one hit
     expect(other.vandalised.n).toBe(1);
+  });
+
+  it("counts glass broken by a throw or the hook as vandalism: they're no gun's shot", () => {
+    const { glass, vandalised, y } = setup();
+    expect(glass.shot(0, y, 3, 0, y, -3, false)).toBe('osm:node/1');
+    expect(vandalised.n).toBe(1);
+    expect(glass.shot(3, y, -0.3, -3, y, -0.3, true)).toBe('osm:node/1'); // a gun's, through the ends
+    expect(vandalised.n).toBe(1);
   });
 
   it('breaks an end pane with a shot through the opening where the back pane is out', () => {

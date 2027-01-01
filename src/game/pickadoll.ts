@@ -1882,7 +1882,7 @@ export class Pickadoll {
       // your shot through a shelter's glass breaks the pane, along its way this step to where it is or what it hit
       if (s.isMine && step !== ShotStep.GONE && this.g.glass) {
         const to = step === ShotStep.HIT ? this.hit : s;
-        this.glassPlacement = this.g.glass.shot(x, y, z, to.x, to.y, to.z);
+        this.glassPlacement = this.g.glass.shot(x, y, z, to.x, to.y, to.z, firesShot(gunAt(s.weapon))); // a throw's or the hook's glass is vandalism
       } else this.glassPlacement = null;
       // where a shelter's pane is out, broken before or on this step's way, its frame's solid doesn't stop the shot
       if (step === ShotStep.HIT && this.inOpening(this.hit, false)) {
