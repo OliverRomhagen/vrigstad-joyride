@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BuilderTab, LOOK_PARTS, LookBuilder } from '#game/look-builder';
+import { BuilderTab, LOOK_PARTS, LookBuilder, type LookSession } from '#game/look-builder';
 import { type Appearance, AppearancePart, DEFAULT_APPEARANCE, Hair, Hat, parseAppearance } from '#game/sim/appearance';
 import { Playable } from '#game/sim/playable';
 
-function builder() {
+function builder(playingAs: Playable | null = null) {
   const saved: Appearance[] = [];
-  return { b: new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look) }), saved };
+  return { b: new LookBuilder({ look: DEFAULT_APPEARANCE, save: look => saved.push(look), playingAs }), saved };
 }
 
 describe('LookBuilder', () => {
@@ -184,5 +184,136 @@ describe('LookBuilder', () => {
     b.pick(b.options().indexOf(Hat.CAP));
     expect(b.confirmLabel).toBe('Save look');
     expect(b.confirm()).toBeNull();
+  });
+});
+
+describe('LookBuilder sessions', () => {
+  const session = (
+    pay: (from: Appearance, to: Appearance) => string | null = () => null,
+    more: Partial<LookSession> = {},
+  ) => {
+    const s = {
+      parts: [AppearancePart.HAIR],
+      label: () => 'Cut',
+      pay,
+      closed: (kept: boolean) => s.closings.push(kept),
+      closings: [] as boolean[],
+      ...more,
+    };
+    return s;
+  };
+
+  it('shows only the session parts, on Your look alone, with its own button', () => {
+    const { b } = builder();
+    b.open(session());
+    expect(b.parts).toEqual([AppearancePart.HAIR]);
+    expect(b.part).toBe(AppearancePart.HAIR);
+    expect(b.tabs).toEqual([BuilderTab.LOOK]);
+    expect(b.confirmLabel).toBe('Cut');
+    b.stepPart(1);
+    expect(b.part).toBe(AppearancePart.HAIR);
+    b.setPart(AppearancePart.HAT);
+    expect(b.part).toBe(AppearancePart.HAIR);
+  });
+
+  it('gives every part back once the session closes, and tells it', () => {
+    const { b } = builder(),
+      s = session();
+    b.open(s);
+    b.close();
+    expect(s.closings).toEqual([false]);
+    expect(b.parts).toBe(LOOK_PARTS);
+    expect(b.confirmLabel).toBe('Save look');
+  });
+
+  it('keeps the look only once the session is paid', () => {
+    const { b, saved } = builder();
+    let why: string | null = 'no money';
+    b.open(session(() => why));
+    b.pick(b.options().indexOf(Hair.BALD));
+    b.confirm();
+    expect(saved).toEqual([]);
+    expect(b.refusal).toBe('no money');
+    expect(b.lookChanged()).toBe(true);
+    why = null;
+    b.confirm();
+    expect(saved).toEqual([b.look]);
+    expect(b.refusal).toBeNull();
+  });
+
+  it('asks the session nothing when the look is the same', () => {
+    const { b, saved } = builder();
+    let asked = 0;
+    b.open(
+      session(() => {
+        asked++;
+        return null;
+      }),
+    );
+    b.confirm();
+    expect(asked).toBe(0);
+    expect(saved).toEqual([]);
+  });
+
+  it('tells the session whether a look was kept', () => {
+    const { b } = builder(),
+      s = session();
+    b.open(s);
+    b.pick(b.options().indexOf(Hair.BALD));
+    b.confirm();
+    b.close();
+    expect(s.closings).toEqual([true]);
+  });
+
+  it('labels the button and bills by what changed', () => {
+    const { b } = builder();
+    b.open(
+      session(() => null, {
+        label: (from, to) => (from.hair === to.hair ? 'Same' : 'Cut'),
+        bill: (from, to) => (from.hair === to.hair ? null : { what: 'Haircut', kr: 100, over: false }),
+      }),
+    );
+    expect(b.confirmLabel).toBe('Same');
+    expect(b.bill).toBeNull();
+    b.pick(b.options().indexOf(Hair.BALD));
+    expect(b.confirmLabel).toBe('Cut');
+    expect(b.bill).toEqual({ what: 'Haircut', kr: 100, over: false });
+  });
+
+  it('shows the tabs a session asks for, of those the builder has, and opens on the one given', () => {
+    const { b } = builder(Playable.YOU);
+    b.open(
+      session(() => null, { parts: LOOK_PARTS, tabs: [BuilderTab.CHARACTERS, BuilderTab.LOOK] }),
+      BuilderTab.CHARACTERS,
+    );
+    expect(b.tabs).toEqual([BuilderTab.CHARACTERS, BuilderTab.LOOK]);
+    expect(b.tab).toBe(BuilderTab.CHARACTERS);
+    b.close();
+    const { b: plain } = builder();
+    plain.open(
+      session(() => null, { tabs: [BuilderTab.CHARACTERS] }),
+      BuilderTab.CHARACTERS,
+    );
+    expect(plain.tabs).toEqual([BuilderTab.LOOK]); // no Characters tab without ?lab=characters
+    expect(plain.tab).toBe(BuilderTab.LOOK);
+  });
+
+  it('opens the whole builder on its own tab and part again after a session', () => {
+    const { b } = builder(Playable.YOU);
+    expect(b.tab).toBe(BuilderTab.CHARACTERS);
+    b.open(session());
+    expect(b.tab).toBe(BuilderTab.LOOK);
+    b.close();
+    expect(b.tab).toBe(BuilderTab.CHARACTERS);
+    expect(b.part).toBe(LOOK_PARTS[0]);
+  });
+
+  it('redraws nothing for the part already being changed', () => {
+    const { b } = builder();
+    b.open(session());
+    const v = b.version;
+    b.setPart(AppearancePart.HAIR);
+    b.stepPart(1);
+    expect(b.version).toBe(v);
   });
 });
