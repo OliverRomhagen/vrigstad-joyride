@@ -129,7 +129,8 @@ Each call gives one star; a second deed gives the next. A police car that sees a
 today any theft is a star while any police car is out anywhere (`src/game/actions.ts`), seen or not.
 
 - **Where the police go.** A call tells the police where the deed was, not where you are now: `addStar` takes a spot,
-  and `witnesses` turns police sight on, since without it every police car aims at the player whatever it was told.
+  and police sight would send them there. It stays behind `?lab=heist` for now (#1727: a car that loses you parks at
+  your last known spot for good), so with witnesses on for everyone the police still aim at you.
 - **Who can witness.** Pedestrians near the player (they have a body in the physics world within 260 m, so only they
   block rays and witness), and the police. Traffic's drivers don't yet, so a crash in front of a queue goes unseen;
   they are a later step.
@@ -220,7 +221,7 @@ As planned, but for these:
 ## What the second PR built
 
 - **Deeds** (`sim/witnesses.ts`): eight slots; the same kind within 6 m and 2 s is one deed going on (a burst of shots,
-  a car through a group), asked again at most every 0.5 s, but for a knock-down, which is asked each time: each is
+  a car through a group; since the graduation a shot's burst follows you, below), asked again at most every 0.5 s, but for a knock-down, which is asked each time: each is
   another person, maybe the first in someone's view. One deed gives at most one star, from the first call to get
   through; the others' calls end with it.
 - **Who is asked**: the police in the chase first (one that plainly sees it calls at once), then the pedestrians who
@@ -246,8 +247,12 @@ As planned, but for these:
   runs them from you, and keeps a caller from being removed. Nerve and the call's spread come from the witnesses' own
   stream (seed 34). Nerve fails for 10% of a theft's witnesses, 30% of a knock-down's, 50% of a shot's: first guesses.
 - **The theft** asks once you sit in the car, as the car's own body would hide you from anyone across it before.
-- **A shot** is a deed for every gun fired (`firesShot`), not for a throw or the hook. It is raised once a shot, apart
-  from its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
+- **A shot** is a deed for every gun fired (`firesShot`), and for a throw of yours that goes off (a grenade, decided
+  2026-12-30), as it goes off (`WitnessLab.blast`): it is seen and heard where it went off, as far as a shot is, and
+  its windows count from when it was thrown, so a shot and a grenade thrown at once are one crime, though the fuse
+  (2.2 s) outlasts `DEED_SAME_S`. Whether it is free (the firing line, the arena) is judged where it was thrown. Its
+  call and shouts have their own words. Not for the hook, a fotangel or a toy's. It is raised once a shot, apart from
+  its noise: a suppressed gun's (Tysta Tora's, `heardAsShot` false) raises no noise and is asked as a silent deed,
   so only someone who sees it is a witness. A shot both seen and heard is still one deed. A shot on the shooting
   range's firing line (within 12 m of it, `offRange` false) is no deed: shooting is what the range is for. A shot from
   there at someone walking past is no deed either, and one from beside the targets is.
@@ -259,12 +264,30 @@ As planned, but for these:
   before that second call gets through: reaching them stops both calls. One running from a deed calls about neither.
   Each keeps at most one second deed (`Witness.nextDeedId`); a third they see is only noticed, so the theft's toast
   doesn't say nobody did.
-- **The police see** under `witnesses` as under `heist`, so a call can send them to the deed's spot: a playtest of
-  witnesses is also one of police sight in the chase. Compare it with `?lab=heist`, which changes the chase alone.
 - **Not yet** (each in #34's description, under "Left after the witnesses PR"): the heist's patrols as witnesses,
-  traffic's drivers, a knock-down's victim as a witness; the phone to the ear while calling (only the ring shows it);
+  traffic's drivers, a car's knock-down victim as a witness; the phone to the ear while calling (only the ring shows it);
   the debug view's labels over each witness with their mode, timer and nerve (`senses why` on a person says the mode
   and time left); and a "Nobody noticed." toast for a shot, which the theft and a knock-down already say.
+
+## The graduation (2026-12-30)
+
+Witnesses are on for everyone; the lab `witnesses` is gone and its flag ignored. Decided with it (2026-12-30):
+
+- **A shot costs a star for everyone**, which it never did before, but only when someone sees or hears it: still no
+  dice roll. In the village most shots are heard; out in the fields, few are.
+- **A burst is one crime** while you keep firing: a shot within 2 s of the last is that deed wherever you are
+  (`DeedSpec.sameM`, Infinity for a shot), up to 8 s from its first (`DEED_MAX_S`), so a trigger held across the
+  village isn't one star. A deed that moved 6 m since it was last asked (`REJUDGE_M`) is asked again at once, so the
+  people a burst from a car passes are asked too, and those who heard it look towards its latest shot.
+- **The one your shot hits reports it** (`WitnessLab.victim`, `startVictim`): they know who did it whatever they
+  faced, so it needs no ray (it is still asked only once the physics world has loaded, as every deed). They freeze and shout like any witness, never
+  lose their nerve, and their call takes 2 s (`VICTIM_CALL_S`), against a shot's 3 s. Their hit is the burst's deed,
+  so it is still one star; hit again in the same burst, their call isn't started over. Reaching them stops it as
+  any call. One knocked over by it calls once they are up (`Witness.victimDeedId`, which the crowd's drop while they
+  lie there keeps), and that knock-down is no crime of its own (`WitnessLab.knockedByShot`, for the very person the
+  shot hit). Everyone a blast of yours hits or knocks over (a grenade's) is a victim too. Toy guns, another player's
+  shots and a throw that doesn't go off make no victim; the range's firing line and the arena make none either, and
+  the knock-downs a shot gives there are free.
 
 ## PRs
 
@@ -292,10 +315,12 @@ Three, each with its commits by concern (fewer, larger PRs):
 3. **Sense ids are a counter of their own**, handed out at spawn, the player 0. The ECS (#55) or multiplayer's shared
    car ids can take them over later.
 4. **Deeds are a buffer of their own**, which the event bus (#367) feeds once it lands, as `Noises` is.
-5. **Witnesses ship behind lab `witnesses`** until a playtest says they're better than the roll.
+5. **Witnesses ship behind lab `witnesses`** until a playtest says they're better than the roll. They left it on
+   2026-12-30 (above, "The graduation").
 
 ## Open questions
 
-- Whether a knock-down's victim is a witness of their own, as a driver pulled out is.
+- Whether a car's knock-down victim is a witness of their own, as a driver pulled out is, and as one your shot hit
+  is since the graduation.
 - In multiplayer the police are each window's own, so a call is local; whether the host settles deeds goes with the police being the same for everyone in a room (#1307).
 - Whether tree trunks should hide you too.

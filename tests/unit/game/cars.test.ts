@@ -29,6 +29,7 @@ import { BOATING } from '#game/sim/water-drive';
 import { BuildingIndex } from '#world/buildings';
 import { BuildingKind, OneWay, ROAD_WIDTH_M, RoadClass, type WorldData } from '#world/data';
 import { Decks } from '#world/decks';
+import { wrap } from '#world/math';
 import { BoundaryIndex, BoundaryKind } from '#world/plot-boundaries';
 import { RaceTrackIndex } from '#world/race-track';
 import { makeRnd } from '#world/random';
@@ -490,6 +491,61 @@ describe('drive', () => {
     expect(Math.abs(toy.yr)).toBeLessThanOrEqual(cap / toy.v + 1e-9);
   });
 
+  it('slows the RC car when it brakes in a turn, instead of spinning it', () => {
+    const { cars } = fleet();
+    const toy = car('rc', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER),
+      maxYaw = toy.T.handling.maxYawRadS ?? 0;
+    toy.v = volvo.v = 12;
+    let turned = 0;
+    for (let t = 0; t < 0.5; t += DT) {
+      const h0 = toy.h;
+      cars.drive(toy, 0, 1, true, DT, true);
+      cars.drive(volvo, 0, 1, true, DT, true);
+      turned += Math.abs(wrap(toy.h - h0));
+    }
+    expect(toy.drift).toBe(0);
+    expect(toy.loose).toBe(0);
+    expect(toy.spin).toBe(0);
+    expect(toy.v).toBeLessThan(12 - 0.5 * DRIVING.BRAKE_MS2 * 0.8); // the plain brake, not a drift's drag
+    expect(turned).toBeLessThan(0.5 * maxYaw + 0.05);
+    expect(volvo.drift).toBe(1); // a road car still drifts on the same inputs
+  });
+
+  it("doesn't break the RC car's rear loose with a weight flick, as it does a road car's", () => {
+    const { cars } = fleet();
+    const toy = car('rc', 0, 800, 0, CarMode.PLAYER),
+      volvo = car('volvo', 0, 600, 0, CarMode.PLAYER);
+    let toyLoose = 0,
+      volvoLoose = 0;
+    for (const steer of [1, -1, 1, -1])
+      for (let t = 0; t < DRIVING.FLICK_LOAD_S + 0.05; t += DT) {
+        toy.v = volvo.v = 12; // hold the speed, so only the flick counts
+        cars.drive(toy, 0, steer, false, DT, true);
+        cars.drive(volvo, 0, steer, false, DT, true);
+        toyLoose = Math.max(toyLoose, toy.loose);
+        volvoLoose = Math.max(volvoLoose, volvo.loose);
+      }
+    expect(toyLoose).toBe(0);
+    expect(volvoLoose).toBeGreaterThan(0);
+  });
+
+  it("holds the RC car's nose to its yaw ceiling at every speed", () => {
+    const { cars } = fleet();
+    const T = specFor('rc'),
+      maxYaw = T.handling.maxYawRadS ?? 0,
+      cap = T.handling.latMaxMs2 ?? 0;
+    expect(maxYaw).toBeGreaterThan(0);
+    for (const v of [2, 4.5, 7, 10, 15]) {
+      const toy = car('rc', 0, 800, 0, CarMode.PLAYER);
+      for (let t = 0; t < 1; t += DT) {
+        toy.v = v; // hold the speed, so only the turn counts
+        cars.drive(toy, 0, 1, false, DT, true);
+      }
+      expect(Math.abs(toy.yr), `at ${v} m/s`).toBeLessThanOrEqual(Math.min(maxYaw, cap / toy.v) + 1e-9);
+    }
+  });
+
   it('slides a motocross bike less sideways than a car, and still charges its mini-turbo (#299)', () => {
     const { cars } = fleet();
     const bike = car('crosser', 0, 800, 0, CarMode.PLAYER),
@@ -707,7 +763,7 @@ describe('drive', () => {
     expect(c.z).toBeGreaterThan(798); // yours is pushed back off it instead
   });
 
-  it('shoves a toy aside whole, and neither crashes nor slows the car that hits it (lab rc)', () => {
+  it('shoves a toy aside whole, and neither crashes nor slows the car that hits it', () => {
     const drivenAt10 = (withToy: boolean) => {
       const { cars, log } = fleet();
       const c = car('volvo', 0, 800, 0, CarMode.PLAYER),
@@ -725,7 +781,7 @@ describe('drive', () => {
     expect(c.v).toBe(drivenAt10(false).c.v); // as fast as with nothing in its way
   });
 
-  it('stops a toy that drives into a car, without moving or harming either (lab rc)', () => {
+  it('stops a toy that drives into a car, without moving or harming either', () => {
     const { cars, log } = fleet();
     const parked = car('volvo', 0, 790, 0, CarMode.PARKED),
       toy = car('rc', 0, 0, 0, CarMode.PLAYER);
@@ -1330,6 +1386,14 @@ describe('the car command', () => {
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
   });
 
+  it("parks someone's car, not yours, with someones, in any order: taking it is a theft", () => {
+    const { cars, c } = withCommand();
+    expect(c.run('car someones volvo240')).toBe("Parked someone's " + specFor('volvo').name + ' next to you.');
+    expect(cars.cars.at(-1)!.owned).toBe(false);
+    c.run('car volvo240 guldmetallic someones');
+    expect(cars.cars.at(-1)!.owned).toBe(false);
+  });
+
   it('parks a tractor in John Deere green every time, and in another of its paints when you name one', () => {
     const [green, red] = specFor('traktor').cols as [string, string];
     const { cars, log } = fleet(),
@@ -1416,6 +1480,60 @@ describe('the car command', () => {
     expect(c.run('car jd6820 guldmetallic')).toContain('Parked'); // the model asked for, by name, takes a paint too
   });
 
+  it('with drop, takes away the car it parked on the same spot before, but not one moved off it', () => {
+    const f = fleet(undefined),
+      c = new Commands(),
+      dropped: unknown[] = [];
+    f.cars.registerCommands(
+      c,
+      MODELS,
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+      car => {
+        dropped.push(car);
+        f.cars.remove(car);
+      },
+    );
+    const count = f.cars.cars.length;
+    c.run('car volvo240 someones');
+    const first = f.cars.cars.at(-1)!;
+    c.run('car volvo240 someones'); // a mode run twice, as E at Bakgården after ?mode=witness
+    expect(dropped).toEqual([first]);
+    expect(f.cars.cars.length).toBe(count + 1);
+    const second = f.cars.cars.at(-1)!;
+    second.x += 10; // driven off the spot
+    c.run('car volvo240');
+    expect(dropped).toEqual([first]);
+    expect(f.cars.cars).toContain(second);
+  });
+
+  it('with drop, keeps a car it parked that someone got into, even left back on its spot', () => {
+    const f = fleet(undefined),
+      c = new Commands(),
+      dropped: unknown[] = [];
+    f.cars.registerCommands(
+      c,
+      MODELS,
+      PAINTS,
+      () => 0,
+      x => x.T.name,
+      makeRnd(1),
+      car => {
+        dropped.push(car);
+        f.cars.remove(car);
+      },
+    );
+    c.run('car volvo240');
+    const driven = f.cars.cars.at(-1)!;
+    driven.mode = CarMode.PLAYER; // got in, as actions.ts does
+    driven.mode = CarMode.IDLE; // and out again where it was parked, as leaveCar does
+    c.run('car volvo240');
+    expect(dropped).toEqual([]);
+    expect(f.cars.cars).toContain(driven);
+  });
+
   it("takes the car's own of the paints a name shares", () => {
     const { log, c } = withCommand();
     c.run('car volvo240 röd');
@@ -1434,22 +1552,24 @@ describe('the car command', () => {
 
   it('says in help that the order is free, and names the models and the paints apart', () => {
     expect(withCommand().c.run('help car')).toBe(
-      'car [model] [paint]: park a car next to you\n' +
+      'car [model] [paint] [owner]: park a car next to you\n' +
         '  - model (optional): traktor|volvo240 (traktor is a car type, which picks its model)\n' +
         '  - paint (optional): guldmetallic|röd\n' +
-        'Give both in either order, or one, or neither: what is left out is randomized.\n' +
-        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic',
+        '  - owner (optional): someones\n' +
+        'Give the model and paint in either order, or one, or neither: what is left out is randomized. It is yours, unless you add ' +
+        'someones: then taking it is a theft, for whoever sees it.\n' +
+        'Examples:\n  car\n  car volvo240\n  car guldmetallic\n  car volvo240 guldmetallic\n  car volvo240 someones',
     );
   });
 
   it('refuses a name it does not know, and Tab offers the models and paints it does', () => {
     const { c } = withCommand();
     expect(c.run('car lada')).toBe(
-      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. Usage: car [model] [paint]',
+      'No model called lada. Pick one of: traktor, volvo240. No paint called lada. Pick one of: guldmetallic, röd. No owner called lada. Pick one of: someones. Usage: car [model] [paint] [owner]',
     );
-    expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'traktor', 'volvo240']);
-    expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd']);
-    expect(c.complete('car röd ')).toEqual(['traktor', 'volvo240']);
+    expect(c.complete('car ')).toEqual(['guldmetallic', 'röd', 'someones', 'traktor', 'volvo240']);
+    expect(c.complete('car volvo240 ')).toEqual(['guldmetallic', 'röd', 'someones']);
+    expect(c.complete('car röd ')).toEqual(['someones', 'traktor', 'volvo240']);
   });
 
   it('gets no replacement when it is sold, so the cheat adds no cars to the village', () => {

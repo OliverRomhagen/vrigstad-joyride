@@ -2,7 +2,11 @@
 // one, add a line: a kebab-case name, its lines as you would type them after `macro add <name>`, and what it is for.
 // A saved macro can't take a built-in's name: one that had it first is renamed (macros.ts). A built-in can't be removed.
 
+import { CAR_BY_YOU_M, SOMEONES_CAR } from './cars';
+import { splitLines } from './commands';
 import { PANT_MACHINE_AT } from './pant';
+import { GO_COMMAND } from './places';
+import { HOME } from './player';
 
 /** A macro that comes with the game. */
 export interface BuiltInMacro {
@@ -35,6 +39,15 @@ export interface BuiltInMacro {
  */
 export const TALLASEN_LINES = 'go tallasen; car volvo240; enter; go tallasen';
 
+/**
+ * The `witness` mode's setup (#34): someone's Volvo on Torget, in plain view (`car` parks it `CAR_BY_YOU_M` east of
+ * where `go torget` stands you), then you in the yard behind Torget's east block, beside someone's car that houses hide
+ * from every street, with a waypoint to the one on Torget. Take the one here and nobody notices; take the one on Torget, and
+ * someone who sees you calls the police. Both are someone else's, whatever you did with the start car. Its gateway runs
+ * this alone, as Tallåsen's does.
+ */
+export const WITNESS_LINES = `go torget; car volvo240 ${SOMEONES_CAR}; go bakgarden; car volvo240 ${SOMEONES_CAR}; waypoint ${(HOME.x + CAR_BY_YOU_M).toFixed(1)} ${HOME.z.toFixed(1)}`;
+
 export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   { name: 'dusk-torget', lines: 'go torget; time dusk; time hold', help: 'Torget at dusk, the clock held' },
   { name: 'noon', lines: 'time noon; time hold', help: 'midday light, the clock held' },
@@ -59,6 +72,14 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     endLines: 'god off',
     lines: 'god on; car volvo240; enter; go vaxjovagen; stars 3',
     help: 'in the Volvo on Växjövägen with three stars: drive on, and the police block the road ahead',
+    showcase: true,
+  },
+  // a few steps in front of Pastorn as he strolls before the church tower, by day: press E to talk to him (#719)
+  {
+    name: 'pastorn',
+    title: 'Pastorn',
+    lines: 'go pastorn',
+    help: 'in front of Pastorn at the church: press E to talk to him, and 1–3 to answer',
     showcase: true,
   },
   {
@@ -197,6 +218,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: "at the foot of the diving tower's ladder on Slättsjön's diving jetty at midday: climb it and jump in",
     showcase: true,
   },
+  // midday, so the lesson isn't the dark's: at night fewer see you anywhere
+  {
+    name: 'witness',
+    lines: `time noon; ${WITNESS_LINES}`,
+    help: 'behind Torget at midday: take the car here, where nobody sees, then the Volvo on Torget, where people do',
+    showcase: true,
+  },
   // the spot is on Gästgivaregatan, about 80 m from Torget: a short walk, well past the arrival distance
   {
     name: 'waypoint',
@@ -235,6 +263,15 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     name: 'arena',
     lines: 'arena stage halmgubben',
     help: 'in the arena with the pickadoll lent: no traffic, people or police, and Halmgubben to shoot',
+    showcase: true,
+  },
+  // the arena with the shovel and a Halmgubbe lying on his back in front of you, waiting for your first hit (#2909): a
+  // kick (right mouse, C) takes some of his health where he lies, and a swing (left mouse, X) after it knocks him out
+  // there; once he's up, one blow floors him again
+  {
+    name: 'arena-knocked-down',
+    lines: 'arena stage knocked-down',
+    help: 'in the arena with the shovel, and a Halmgubbe lying in front of you: a kick takes some of his health where he lies, and a swing after it knocks him out; one blow floors him again once he is up',
     showcase: true,
   },
   // the arena at a harder setting: four Halmgubbar who shoot back, among cover on both sides
@@ -286,13 +323,13 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   },
   // no mode for the night heist while it's a lab (#1722): a mode's name is for good, and a lab can be dropped. Until it
   // graduates, its link is ?lab=heist&dev&cmd=time hold;time night;go heist, and the graduation adds the `heist` mode
-  // nor for the RC toys (lab rc, #703), for the same reason: ?lab=rc&dev&cmd=macro rc-stand until they graduate, when
-  // this becomes the `rc-stand` mode, which Lillebror's gateway (src/game/sim/gateways.ts) can then run. Nor for the crews (lab crews, #704): ?lab=crews&dev&cmd=time hold;time noon;go crews
-  // until they graduate
+  // nor for the crews (lab crews, #704), for the same reason: ?lab=crews&dev&cmd=time hold;time noon;go crews until they graduate
+  // the RC toys (#703): at their stand, with Lillebror's screen open to pick a toy, its build, and free roam or its challenge
   {
     name: 'rc-stand',
-    lines: 'time noon; time hold; go rc',
-    help: "behind the RC plane at the toys' stand on Torget at noon, ready for E to throw it (lab rc)",
+    lines: 'time noon; time hold; go rc; rc setup',
+    help: "behind the RC plane at the toys' stand on Torget at noon, with Lillebror's screen open to pick a toy and what to do with it",
+    showcase: true,
   },
   // a gun of each maker with a default build, a legendary among them (EPA-gänget's only comes from the gun bench's
   // Trimmaren), so their pictures show on the weapon plate and in the wheel (hold Q).
@@ -323,3 +360,25 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
 
 /** The names `?mode=` takes: the showcase macros. */
 export const MODES: readonly string[] = BUILT_IN_MACROS.filter(m => m.showcase).map(m => m.name);
+
+/** a console line that needs the RC toys' code, which every player downloads after the page (#703): `rc …`, and `go rc` or `go ringbanan` by any of go's names */
+const TOYS_LINE = new RegExp(
+  `^(?:rc|(?:${[GO_COMMAND.NAME, ...GO_COMMAND.ALIASES].join('|')})\\s+(?:rc|ringbanan))(?:\\s|$)`,
+  'i',
+);
+const MACRO_LINE = /^macro\s+(\S+)/i;
+
+/**
+ * Whether a link's console lines (`macro <mode>` for `?mode=`, or `?cmd=`) need the RC toys' code, so they wait for its
+ * download and the rest run at once (main.ts, runLinkLines). A built-in macro's lines are looked into; a macro of the
+ * player's own, or a name that is none, might need them, so it counts as needing them.
+ */
+export function linesNeedToys(lines: string): boolean {
+  return splitLines(lines).some(line => {
+    if (TOYS_LINE.test(line)) return true;
+    const name = MACRO_LINE.exec(line)?.[1]?.toLowerCase();
+    if (!name) return false;
+    const macro = BUILT_IN_MACROS.find(m => m.name === name);
+    return !macro || linesNeedToys(macro.lines);
+  });
+}

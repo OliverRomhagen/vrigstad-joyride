@@ -244,7 +244,7 @@ describe('toy workshop: the helicopter’s pods', () => {
   it('opens on the hovering builds, its own first, with its climb and top speed', () => {
     const { shop } = open(HELI);
     expect(shop.choices().map(c => c.name)).toEqual(['Standard', 'Unarmed', 'Rocket pods']);
-    expect(shop.stats().map(s => s.label)).toEqual(['Climb', 'Top speed', 'Weight']);
+    expect(shop.stats().map(s => s.label)).toEqual(['Climb', 'Top speed', 'Ceiling', 'Weight']);
   });
 
   it('has a shelf for each pylon, with the pods and an empty one, and only on a chassis with pylons', () => {
