@@ -34,6 +34,16 @@ function named(scene: THREE.Object3D, name: string) {
   return n;
 }
 
+/** the room's paint's colour scale, read off its walls' material: the salon's only Lambert one but the shared paint */
+function wallPaint(scene: THREE.Object3D) {
+  let r = Number.NaN;
+  scene.traverse(o => {
+    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshLambertMaterial && o.material !== paintMat)
+      r = o.material.color.r;
+  });
+  return r;
+}
+
 describe('SalonMeshes', () => {
   it('lights the draw warmly while the camera is in the room, and gives the day its light back after', () => {
     const { hemi, meshes } = setUp(1),
@@ -56,7 +66,7 @@ describe('SalonMeshes', () => {
   });
 
   it("keeps the day's light, or the night's, in the room outside the salon's hours, its lamps out", () => {
-    const { hemi, meshes } = setUp(1, { lightsOn: false }),
+    const { hemi, meshes, scene } = setUp(1, { lightsOn: false }),
       inside = meshes.chairShot.from.clone();
     meshes.update(inside, true); // the warm-up frame
     meshes.update(inside, true);
@@ -65,6 +75,13 @@ describe('SalonMeshes', () => {
       during = hemi.intensity;
     });
     expect(during).toBe(0.1);
+    expect(wallPaint(scene)).toBeCloseTo(0.15); // darker at night, or its pale walls read as lit
+  });
+
+  it('keeps the room its own colours by day with its lamps out', () => {
+    const { meshes, scene } = setUp(0, { lightsOn: false });
+    meshes.update(meshes.chairShot.from.clone(), true);
+    expect(wallPaint(scene)).toBe(1);
   });
 
   it("swings the door's leaf a quarter turn as it opens, in the room and in the mirror", () => {
