@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Arena } from '#game/arena';
 import { registerBuilderCommands } from '#game/builder';
 import { BUILT_IN_MACROS, linesNeedToys, MODES } from '#game/built-in-macros';
-import { SOMEONES_CAR } from '#game/cars';
+import { type Car, SOMEONES_CAR } from '#game/cars';
 import type { Cat } from '#game/cats';
 import { choice, command, optional } from '#game/command-args';
 import { type Call, Commands, REFUSAL, refuse, reloading, splitLines } from '#game/commands';
@@ -22,6 +22,7 @@ import { Items, newInventory, registerInventoryCommands } from '#game/sim/invent
 import { weaponItem } from '#game/sim/loadout';
 import { WEAPONS } from '#game/sim/shots';
 import { WeaponId } from '#game/sim/weapon-id';
+import { Sniper } from '#game/sniper';
 import { registerUrlCommand } from '#game/url-commands';
 import { registerWaypointCommand, Waypoint } from '#game/waypoint';
 import { makeWorld } from '../world/fixture';
@@ -321,6 +322,7 @@ describe('built-in macros', () => {
         'range',
         'roadblock',
         'police-chase',
+        'prickskytt',
         'slattsjon',
         'simma',
         'tallasen',
@@ -440,8 +442,36 @@ describe('built-in macros', () => {
       },
       toast: () => {},
       inRoom: false,
+      sniperOn: false,
       ended: () => {},
       openSetup: () => true,
+    });
+    // the marksman exercise on an empty village, its party a crowd that takes its fighters (sniper-mission.test.ts pins the rules)
+    new Sniper({
+      commands,
+      crowd: { addFighter: (x, z, h, look, fighter) => ({ x, z, h, look, fighter }) as never, removeFighter: () => {} },
+      you: out => Object.assign(out, { x: 0, z: 0, baseY: 0 }),
+      groundAt: () => 0,
+      onPerch: false,
+      standOnPerch: () => {},
+      noises: { clearestHeard: () => false, raise: () => {}, newestSerial: 0 },
+      clearLineFrom: () => () => true,
+      lightAt: () => 1,
+      game: { started: true, titleCardT: 0 },
+      cars: [],
+      removeCar: () => {},
+      addCar: (x, z, h) => ({ x, z, h, vh: h, v: 0, engineOff: false }) as unknown as Car,
+      placeCar: () => {},
+      spawnTraffic: () => {},
+      wanted: { stars: 0, clear: () => {} },
+      weapons: { lendKit: () => {}, returnKit: () => {}, canLend: () => true },
+      toast: () => {},
+      inRoom: false,
+      arenaOn: false,
+      firstPerson: { chosen: false, choose: () => {} },
+      ended: () => {},
+      openSetup: () => true,
+      anyPanelOpen: () => false,
     });
     // and bench for the gun bench's, which needs the weapons and the screen (gun-bench-stand.ts); the bench's rules are
     // pinned in gun-bench.test.ts

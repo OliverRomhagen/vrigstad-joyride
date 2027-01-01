@@ -37,6 +37,7 @@ import type { MeleeMove } from './sim/melee';
 import type { NoteId } from './sim/notes';
 import type { Perf } from './sim/perf';
 import type { Speech } from './sim/speech';
+import type { SniperReport } from './sniper';
 import type { GameState, ViewState } from './state';
 import type { StreetLamps } from './street-lamps';
 import type { Owner } from './yard-owner';
@@ -75,6 +76,8 @@ export interface TestHookDeps {
   readonly pixelRatio: number; // what the canvas is drawn at (sim/pixel-ratio.ts)
   readonly pickadoll: object | null; // the weapons: shots fired, hits, hits that got a mark, splats, the weapon and its ammo
   readonly gallery: object | null; // a round at the range, whether it runs, its score, the time left and the lit boards (#545)
+  // prickskytt (src/game/sniper.ts): how the exercise stands (calm, alarm, won, failed), the verdict once won, how many are painted and how many funktionärer are suspicious; null while it is off
+  readonly sniper: SniperReport | null;
   // the arena (src/game/arena.ts): whether it is on, how many cars drive in traffic and how many people walk, how many Halmgubbar and obstacles are spawned, the challenge round's state (running, won, lost), how many Halmgubbar are up and how many aim, and the first Halmgubbe's fighter
   readonly arena: {
     readonly on: boolean;
@@ -438,6 +441,7 @@ export function installTestHook(g: TestHookDeps) {
         },
         pickadoll: g.pickadoll,
         gallery: g.gallery,
+        sniper: g.sniper,
         arena: g.arena,
         gunBench: g.gunBench,
         rc: g.rc,
