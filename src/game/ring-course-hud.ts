@@ -322,7 +322,7 @@ export class RingCourseHud {
         line('p', l.par),
       ];
     if (l.top.length) {
-      // yours marked by weight, the run just made by the gold too, so neither leans on colour alone
+      // yours marked by weight; the run just made by the gold and, in its text, "(new)", so it leans on no colour
       const list = doc.createElement('ol');
       list.className = 'top-ten';
       for (const t of l.top) {

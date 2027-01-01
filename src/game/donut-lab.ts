@@ -107,7 +107,7 @@ export class DonutLab {
     into.replaceChildren(b);
   }
 
-  // the hint with the best, and under it the top ten once there are two scores to list; yours bold, the last gold
+  // the hint with the best, and under it the top ten once there are two scores to list; yours bold, the last gold and "(new)"
   private drawTopTen(rows: ReturnType<DonutLabDeps['records']['standings']>) {
     const best = rows[0];
     this.hintLine.textContent = `Drift to start a donut combo${best ? ` · best ${best.value}${best.who === null ? '' : ` (${best.who})`}` : ''}`;

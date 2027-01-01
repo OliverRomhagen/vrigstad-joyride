@@ -324,7 +324,7 @@ describe('RecordsStore', () => {
     expect(store.changes).toBe(before + 1);
     expect(standingLines(rows, String, 1)).toEqual([
       { text: '1. 55 · Mikael', isYours: false, isLatest: false },
-      { text: '2. 60 · You', isYours: true, isLatest: true },
+      { text: '2. 60 · You (new)', isYours: true, isLatest: true },
     ]);
     store.others = null;
     expect(standingLines(store.standings(TIME, RecordOrder.LOWER), String)).toEqual([

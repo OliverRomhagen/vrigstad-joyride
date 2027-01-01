@@ -13,6 +13,7 @@ import Globe from '@lucide/svelte/icons/globe';
 import LogOut from '@lucide/svelte/icons/log-out';
 import Share2 from '@lucide/svelte/icons/share-2';
 import { tick, untrack } from 'svelte';
+import type { Attachment } from 'svelte/attachments';
 import { Connector } from '#game/net/connector-names';
 import { type Friends, NetPhase } from '#game/net/friends.svelte';
 import type { InviteSwap } from '#game/net/invite-swap.svelte';
@@ -33,7 +34,21 @@ let rulesBox: HTMLElement | undefined = $state();
 let draft = $state(untrack(() => friends.name));
 let nameSaid = $state('');
 const nameCheck = $derived(checkName(draft));
-const nameWarning = $derived(NAME_CHECK_LINE[nameCheck]);
+let nameLeft = $state(false); // the field was left since the last key: a name too short is warned of only then
+const nameWarning = $derived(nameCheck === NameCheck.TOO_SHORT && !nameLeft ? '' : NAME_CHECK_LINE[nameCheck]);
+
+// The menu opened again, the field shown after it was hidden: it goes back to the saved name, with no warning. Not
+// while it has the focus, as a phone's keyboard coming up can scroll it out of view and back
+const backToSaved: Attachment<HTMLInputElement> = input => {
+  const seen = new IntersectionObserver(([e]) => {
+    if (!e?.isIntersecting || document.activeElement === input) return;
+    draft = friends.name;
+    nameSaid = '';
+    nameLeft = false;
+  });
+  seen.observe(input);
+  return () => seen.disconnect();
+};
 const shownAs = $derived(friends.shownAs);
 
 // typed here, so the static analysis sees what the markup reads of them
@@ -141,8 +156,14 @@ function copyLink() {
         enterkeyhint="done"
         maxlength={NAME_MAX * 2}
         bind:value={draft}
-        oninput={() => (nameSaid = '')}
+        aria-invalid={!!nameWarning}
+        oninput={() => {
+          nameSaid = '';
+          nameLeft = false;
+        }}
+        onblur={() => (nameLeft = true)}
         onchange={saveName}
+        {@attach backToSaved}
       >
       <p id="mp-name-said" role="status" class={{ error: !!nameWarning }}>{nameWarning || nameSaid}</p>
       <p id="mp-name-help" class="notice">

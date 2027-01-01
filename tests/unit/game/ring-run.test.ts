@@ -396,7 +396,7 @@ describe('ring course HUD text', () => {
     });
     expect(lines.top).toEqual([
       { text: '1. 0:40.0 · Ada', isYours: false, isLatest: false },
-      { text: '2. 0:50.0 · You', isYours: true, isLatest: true },
+      { text: '2. 0:50.0 · You (new)', isYours: true, isLatest: true },
     ]);
     expect(lines.place).toBe('2nd in the top ten');
   });

@@ -311,11 +311,10 @@ export function standingLines(
   latestAt: number | null = null,
 ) {
   const inRoom = rows.some(r => r.who !== null);
-  return rows.map(
-    (r, i): StandingLine => ({
-      text: `${i + 1}. ${shown(r.value)}${inRoom ? ` · ${r.who ?? 'You'}` : ''}`,
-      isYours: r.who === null,
-      isLatest: latestAt !== null && r.who === null && r.at === latestAt,
-    }),
-  );
+  return rows.map((r, i): StandingLine => {
+    const isLatest = latestAt !== null && r.who === null && r.at === latestAt;
+    // the run just made says so in words too, not only by the colour a list gives it
+    const who = inRoom ? ` · ${r.who ?? 'You'}` : '';
+    return { text: `${i + 1}. ${shown(r.value)}${who}${isLatest ? ' (new)' : ''}`, isYours: r.who === null, isLatest };
+  });
 }
