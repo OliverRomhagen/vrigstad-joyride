@@ -1582,10 +1582,32 @@ describe('bathers at Slättsjöbadet, on the real lake and jetties (#2602)', () 
       if (Math.hypot(n.x - x, n.z - z) > 0.01) moving++;
       steps++;
     }
-    expect(falls).toBeLessThanOrEqual(3);
+    expect(falls).toBeLessThanOrEqual(5); // twice, then once more after each rest
     expect(moving / steps).toBeLessThan(0.6); // standing more than running
     w.cars.length = 0; // driven off
     expect(until(w, BACK_S, () => atSpot(n))).toBeLessThan(BACK_S);
+  });
+
+  it('get back round the jetty when your body pushes them along the planks and then off into the lake', () => {
+    const w = atBeach(13),
+      n = jettyBather(w),
+      s = spotOf(n);
+    const along = landmarkPoint(BATHING_JETTY, -9.3, 11.2); // nudged along the arm first: on their way back already
+    n.x = along.x;
+    n.z = along.z;
+    w.run(0.2);
+    expect(n.lost).toBeGreaterThan(0);
+    const lake = landmarkPoint(BATHING_JETTY, -8.3, 12.75); // and on over its lake edge
+    n.x = lake.x;
+    n.z = lake.z;
+    let tries = 0;
+    const t = until(w, BACK_S, () => {
+      tries = Math.max(tries, n.way?.tries ?? 0);
+      return atSpot(n);
+    });
+    expect(tries).toBe(0);
+    expect(t).toBeLessThan(40);
+    expect(Math.hypot(n.x - s.x, n.z - s.z)).toBeLessThan(0.1);
   });
 
   it('start their way back afresh after jumping from a car, not taken as held up for how much longer it got', () => {

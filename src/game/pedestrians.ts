@@ -148,7 +148,10 @@ const STUCK_S = 2,
   PROGRESS_M = 0.5,
   ASIDE_S = 1.2,
   STUCK_TRIES = 3,
-  RETRY_S = 20;
+  RETRY_S = 20,
+  // a way back longer by JUMP_M (m) than the step before, pushed off a jetty, say, counts afresh JUMPS_MAX times a trip
+  JUMP_M = 2,
+  JUMPS_MAX = 2;
 // going home, through the gap in the fence once this near its middle (m): someone standing in it doesn't stop them
 const THROUGH_M = 1.5; // a bather shoved this far off their spot walks back to it
 const BATHER_SEED = 2602; // their looks have a stream of their own
@@ -194,10 +197,19 @@ export interface Npc extends Point {
   swimwear?: boolean; // dressed for the beach: drawn in trunks or a swimsuit (render/person-body.ts's SWIMMER), still on their way home
   towel?: string; // the colour of the towel they lie on at their spot, which they carry when they're off it
   leaving?: boolean; // a bather done for the day, on their way out through the gap in the fence to the road
-  // in swimwear, running back to their place (Crowd.headBack): the shortest their way there has been and how long since
-  // it was, how many times they've been held up on the way, how long they still step aside for, and how long they've
+  // in swimwear, running back to their place (Crowd.headBack): the shortest their way there has been, how long it was
+  // the step before and how often it got suddenly longer, and how long since it was shortest; how many times they've been held up on the way, how long they still step aside for, and how long they've
   // stood, given up; and the crowd's update they last ran back in
-  way?: { best: number; s: number; tries: number; asideS: number; restS: number; step: number };
+  way?: {
+    best: number;
+    left: number;
+    jumps: number;
+    s: number;
+    tries: number;
+    asideS: number;
+    restS: number;
+    step: number;
+  };
   hasRolledDrop?: boolean; // they have rolled for a drop (sim/drops.ts) the first time you knocked them out, whether or not it gave one: once each
   // where they stood after their last wall check, which the next one checks the move from (BuildingIndex.collide): made the
   // first time and reused after; the ragdolls set it where they get up (ragdolls.ts standUp)
@@ -893,11 +905,12 @@ export class Crowd {
    * again now and then, and are put on their place once you're out of sight. True when put there so.
    */
   private headBack(n: Npc, px: number, pz: number, dt: number): boolean {
-    n.way ??= { best: Infinity, s: 0, tries: 0, asideS: 0, restS: 0, step: 0 }; // made once a way back
+    n.way ??= { best: Infinity, left: 0, jumps: 0, s: 0, tries: 0, asideS: 0, restS: 0, step: 0 }; // made once a way back
     const way = n.way;
     if (way.step !== this.steps - 1) {
       // a way back of its own, after a chase, a car's jump or a fall: how far they got on the last one counts for nothing
       way.best = Infinity;
+      way.jumps = 0;
       way.s = 0;
       way.tries = 0;
       way.asideS = 0;
@@ -938,6 +951,12 @@ export class Crowd {
       left = this.g.wayOver(n, _to, _via);
       via = _via;
     }
+    // pushed off the planks on the way, the way is suddenly longer: it counts afresh, the first JUMPS_MAX times a trip
+    if (left > way.left + JUMP_M && way.jumps < JUMPS_MAX) {
+      way.best = left;
+      way.jumps++;
+    }
+    way.left = left;
     // getting somewhere is the way still to go getting shorter than it ever was: not where they are, as someone
     // pushed back off a jetty each time they reach the car on it gets about, but never nearer
     if (left < way.best - PROGRESS_M) {
