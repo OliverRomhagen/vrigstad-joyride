@@ -1036,7 +1036,7 @@ const places: Places = new Places({ footprints: bPolys, roads: R, police: wanted
 const mapPlaces = onMaps(places.list, [BEACH_LABEL]);   // and Slättsjöbadet's name, on the minimap and the M map only (#2602)
 placeBuildings({ scene, places, heightAt: hAt, boxGeo, paintMat });
 const salonOpen = () => isOpenAt(SALON_HOURS, hourOf(dayClock));   // the salon keeps its hours: its lamps on, its door unlocked, its chair cutting
-const salonDoor = new SalonDoor({ room: salonRoomBox, get isOpen() { return salonOpen(); }, you: player, get inCar() { return game.inCar; } });   // swings open as you come to it, and is locked from outside out of hours (src/game/salon-door.ts)
+const salonDoor = new SalonDoor({ room: salonRoomBox, get isOpen() { return salonOpen(); }, you: player, get riding() { return !!game.ride; } });   // swings open as you come to it, and is locked from outside out of hours (src/game/salon-door.ts)
 buildings.addBarrier(salonDoor);
 const salonMeshes = new SalonMeshes({ scene, hemi, room: salonRoomBox, player: player.mesh, nightLevel: () => dark, doorOpen: () => salonDoor.openShare, lightsOn: salonOpen });
 const skrotenMeshes = new SkrotenMeshes({ scene, heightAt: hAt, owner: () => yardOwner.owner, now: () => loop.drawnS, layout: yard, coarse, carModel: d => vehicleVisuals.template(d), nightLevel: () => dark, calmMotion });
