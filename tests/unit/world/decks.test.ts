@@ -109,6 +109,12 @@ describe('Decks', () => {
         way.slice(0, shore).some(p => p.deck),
         `from ${x}, ${z}: on the planks from the water`,
       ).toBe(false);
+      // outside a jetty's mooring poles, 0.25 m off its planks, all the way round (u is -x and v is -z here)
+      const off = (p: { x: number; z: number }) =>
+        Math.min(
+          ...L.planks.map(k => Math.hypot(Math.max(k.u0 + p.x, 0, -p.x - k.u1), Math.max(k.v0 + p.z, 0, -p.z - k.v1))),
+        );
+      expect(Math.min(...way.slice(0, shore).map(off)), `from ${x}, ${z}`).toBeGreaterThan(0.44);
     }
     // the shortest way: round the arm's end from near it, round the stem from near that
     expect(Math.max(...walk(6.5, -11, ...arm).map(p => p.x))).toBeGreaterThan(7);

@@ -64,9 +64,9 @@ const AT_MEETING_M = 0.3;
 /** on a plank this far past its edge, for walking: the next meeting is often right at it (m) */
 const ON_PLANK_M = 0.05;
 /** how far out from a deck's corners someone in the water goes round it (m): past its poles, a body's breadth off */
-const ROUND_M = 0.5;
-/** and how far off its planks the way round keeps, between those corners (m) */
-const CLEAR_M = 0.4;
+const ROUND_M = 0.8;
+/** and how far off its planks the way round keeps, between those corners (m): outside the poles, 0.25 m off (slattsjon.ts) */
+const CLEAR_M = 0.45;
 const _grown: Plank = { u0: 0, u1: 0, v0: 0, v1: 0 }; // a plank and CLEAR_M round it
 
 // whether (u, v) is within CLEAR_M of plank k
