@@ -133,13 +133,14 @@ export class RecordsStore {
   /**
    * The top ten for `id` as shown, better as `order` says: yours, and in a multiplayer room the others' too, best first.
    * A value that fails `couldBe` is left out, yours or theirs, as is one that isn't a number: the others' are sorted
-   * here, by this order, whatever order they came in.
+   * here, by this order, whatever order they came in. On a tie with another player, theirs goes first, so a tie is
+   * never your record (RecordsStore.offer keeps the same rule among your own): the room can't say who set it first.
    */
   standings(id: string, order: RecordOrder, couldBe?: (value: number) => boolean): Standing[] {
     const rows: Standing[] = [];
-    for (const e of this.top(id)) rows.push({ value: e.value, who: null, at: e.at });
     for (const e of this.others?.entries(id) ?? []) rows.push({ value: e.value, who: e.who, at: null });
-    // a stable sort: on a tie yours first, as the first to set it, then the others in the order they came
+    for (const e of this.top(id)) rows.push({ value: e.value, who: null, at: e.at });
+    // a stable sort: on a tie the others first, in the order they came, then yours in your top ten's order
     return rows
       .filter(r => Number.isFinite(r.value) && (!couldBe || couldBe(r.value)))
       .sort((a, b) => compare(a.value, b.value, order))

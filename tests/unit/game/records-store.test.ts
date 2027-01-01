@@ -335,6 +335,15 @@ describe('RecordsStore', () => {
     ]);
   });
 
+  it('lists another player’s result first on a tie, so a tie with them is never your record', () => {
+    const store = new RecordsStore(() => memory(), clock());
+    store.others = { changes: 0, entries: () => [{ value: 8, who: 'Ada' }] };
+    const tie = store.offer(SCORE, 8, RecordOrder.HIGHER),
+      rows = store.standings(SCORE, RecordOrder.HIGHER);
+    expect(rows.map(r => r.who)).toEqual(['Ada', null]);
+    expect(isShownRecord(rows, tie)).toBe(false);
+  });
+
   it('takes a result as a record only when it tops the top ten shown, the room’s in a room', () => {
     const store = new RecordsStore(() => memory(), clock());
     store.others = { changes: 0, entries: () => [{ value: 5000, who: 'Ada' }] };
