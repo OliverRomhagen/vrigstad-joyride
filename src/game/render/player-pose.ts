@@ -40,13 +40,16 @@ const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far fo
   SWIM_PULL_RAD = 0.9, // and pull back down to this, under the chest, as the elbows bend
   SWIM_ELBOW_RAD = 1, // by this much, bringing the hands together under the chin, under the surface
   TREAD_SCULL_PER_S = 7; // treading water, the hands scull and the legs pedal at about 1.1 a second
-// Diving (#2603): straight, the arms reach over the head and the legs keep together; tucked, the knees come up to the
-// chest, the legs folded to this share of their length, and the arms reach round them, in towards each other
+// Diving (#2603): straight, the arms reach over the head and the legs keep together. Tucked into a ball: the body curls
+// forward, so the head goes down and the back rounds; the legs, folded to this share of their length (the box person has
+// no knees), come up to the chest; and the arms reach down round the shins, the elbows bent and the hands in together
 const DIVE_ARM_RAD = 2.95,
-  TUCK_LEG_RAD = 1.9,
+  TUCK_CURL_RAD = 1.3,
+  TUCK_LEG_RAD = 2.8,
   TUCK_LEG_K = 0.55,
-  TUCK_ARM_RAD = 1.5,
-  TUCK_ARM_IN_RAD = 0.45;
+  TUCK_ARM_RAD = 0.9,
+  TUCK_ARM_IN_RAD = 0.5,
+  TUCK_ELBOW_RAD = 1.2;
 const X_AXIS = new THREE.Vector3(1, 0, 0),
   Y_AXIS = new THREE.Vector3(0, 1, 0),
   _yaw = new THREE.Quaternion(),
@@ -160,14 +163,16 @@ export class PlayerPose {
     return this.body(0, -0.12, 0); // a little into the ladder's lean
   }
 
-  /** Diving (#2603): straight, or `tucked` into a ball. The body is turned by diveTurn. */
+  /** Diving (#2603): straight, or `tucked` into a ball, curled forward by the lean. The body is turned by diveTurn. */
   dive(tucked: boolean) {
     this.transmitter.visible = this.held.visible = this.finger.visible = false;
-    const { legs } = this.m;
-    if (tucked) this.limbs(TUCK_LEG_RAD, TUCK_LEG_RAD, TUCK_ARM_RAD, TUCK_ARM_IN_RAD, TUCK_ARM_RAD, -TUCK_ARM_IN_RAD);
-    else this.limbs(0, 0, DIVE_ARM_RAD, -0.1, DIVE_ARM_RAD, 0.1);
+    const { legs, forearms } = this.m;
+    if (tucked) {
+      this.limbs(TUCK_LEG_RAD, TUCK_LEG_RAD, TUCK_ARM_RAD, TUCK_ARM_IN_RAD, TUCK_ARM_RAD, -TUCK_ARM_IN_RAD);
+      for (const f of forearms ?? []) f.rotation.x = TUCK_ELBOW_RAD;
+    } else this.limbs(0, 0, DIVE_ARM_RAD, -0.1, DIVE_ARM_RAD, 0.1);
     legs[0].scale.y = legs[1].scale.y = tucked ? TUCK_LEG_K : 1;
-    return this.body(0, 0, 0);
+    return this.body(0, tucked ? TUCK_CURL_RAD : 0, 0);
   }
 
   /**
