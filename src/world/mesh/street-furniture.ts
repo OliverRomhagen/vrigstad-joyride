@@ -488,7 +488,7 @@ function busShelter(): FurnitureModel {
     walls = d - over - t, // from the back post's middle to the front one's
     roof = 0.09,
     parts: Part[] = [
-      [box(w, roof, d, 0, h - roof / 2, 0), BUS_ROOF],
+      [box(w, roof, d - 0.04, 0, h - roof / 2, -0.02), BUS_ROOF], // stops where the fascia starts, so no faces share a plane
       [box(w, 0.14, 0.04, 0, h - 0.07, d / 2 - 0.02), BUS_FRAME], // the fascia along the roof's front edge
       [box(w - 2 * t, h - 0.25 - roof, 0.02, 0, 0.1 + (h - 0.25 - roof) / 2, back), BUS_GLASS],
       [box(w - 0.5, 0.05, 0.38, 0, 0.45, back + 0.24), WOOD],
@@ -515,7 +515,8 @@ function busStopSign(): FurnitureModel {
   const { discY: y, discR: r, poleR } = BUS_STOP_SIGN,
     disc = (radius: number, depth: number) =>
       new THREE.CylinderGeometry(radius, radius, depth, 20).rotateX(Math.PI / 2).translate(0, y, 0),
-    letter = 0.05, // the H's strokes: how thick, and how far each face's stands off the disc's middle
+    letter = 0.05, // how thick the H's strokes are
+    face = 0.045 / 2 + 0.0025, // how far each face's H stands off the disc's middle: just proud of the yellow
     parts: Part[] = [
       [cylinder(poleR, poleR, y - r + 0.01, 8, 0), POLE], // into the rim by a centimetre, so no gap shows
       [disc(r, 0.03), SIGN_GREEN],
@@ -523,7 +524,7 @@ function busStopSign(): FurnitureModel {
       [box(0.26, 0.36, 0.1, 0, 1.45, 0), TIMETABLE], // the tidtabell round the pole, read from either side
       [box(0.2, 0.16, 0.1, 0, 1.12, 0), TIMETABLE], // and a smaller panel for other notices under it
     ];
-  for (const z of [-0.025, 0.025]) {
+  for (const z of [-face, face]) {
     parts.push([box(letter, 0.3, 0.004, -0.09, y, z), SIGN_GREEN]);
     parts.push([box(letter, 0.3, 0.004, 0.09, y, z), SIGN_GREEN]);
     parts.push([box(0.18, letter, 0.004, 0, y, z), SIGN_GREEN]);

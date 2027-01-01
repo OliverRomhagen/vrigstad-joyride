@@ -27,7 +27,7 @@ import {
   type WorldData,
 } from '#world/data';
 import { placementFeet } from '#world/furniture/bales';
-import { FURNITURE } from '#world/furniture/definitions';
+import { BUS_SHELTER, FURNITURE } from '#world/furniture/definitions';
 import type { FurnitureOverride } from '#world/furniture/overrides';
 import {
   type FurnitureInput,
@@ -348,6 +348,45 @@ describe('placeFurniture: Torget, bus stops and the church', () => {
     expect(facing(bench.rotationY)[1]).toBeCloseTo(-1, 9);
     expect(placements.some(p => p.id === 'gen:waste-bin:bus:n50')).toBe(true);
     expect(placements.some(p => p.id === 'osm:n50')).toBe(false); // a bus stop is context, never drawn
+  });
+
+  // an eastbound street along z = 0, a stop south of it and its shelter mapped behind the stop, long side east–west
+  const shelterStop = (extra: Road[] = []) =>
+    place({
+      world: {
+        r: [road(RoadClass.STREET, [-100, 0, 100, 0]), ...extra],
+        fu: [
+          { i: 51, k: FurnitureCode.BUS_STOP, x: 40, z: 6 },
+          { i: 52, k: FurnitureCode.BUS_SHELTER, x: 40, z: 8, e: 'w', d: 90 },
+        ],
+      },
+    }).placements;
+  const signPast = BUS_SHELTER.widthM / 2 + 0.8; // the sign stands this far along from the shelter's middle
+
+  it("puts a stop's mapped shelter where it is mapped, open towards the road, with no bench and its sign at one end", () => {
+    const placements = shelterStop();
+    const shelter = placements.find(p => p.id === 'osm:w52')!;
+    expect(shelter).toMatchObject({ kind: 'bus-shelter', x: 40, z: 8 });
+    expect(facing(shelter.rotationY)[1]).toBeCloseTo(-1, 9); // open to the north, towards the street
+    expect(kinds(placements, 'bench')).toEqual([]); // the shelter's own bench is enough
+    const signs = kinds(placements, 'bus-stop-sign');
+    expect(signs.length).toBe(1);
+    expect(signs[0].x).toBeCloseTo(40 - signPast, 6);
+    expect(signs[0].z).toBeCloseTo(8 - BUS_SHELTER.depthM / 2, 6); // level with the shelter's open front
+  });
+
+  it("moves a shelter's sign to its other end when a footpath runs past the first", () => {
+    const path = road(RoadClass.PATH, [40 - signPast, 4, 40 - signPast, 30]);
+    const [sign] = kinds(shelterStop([path]), 'bus-stop-sign');
+    expect(sign.x).toBeCloseTo(40 + signPast, 6);
+  });
+
+  it('puts the sign of a stop without a shelter at the kerb, beside its bench', () => {
+    const fu: FurniturePoint[] = [{ i: 53, k: FurnitureCode.BUS_STOP, x: 40, z: 8 }];
+    const { placements } = place({ world: { r: [road(RoadClass.STREET, [-100, 0, 100, 0])], fu } });
+    const sign = placements.find(p => p.id === 'gen:bus-stop-sign:n53')!;
+    expect(sign.z).toBeCloseTo(ROAD_WIDTH_M[RoadClass.STREET] / 2 + 0.8, 6);
+    expect(Math.abs(sign.x - 40)).toBeCloseTo(FURNITURE.bench.widthM / 2 + 1.5, 6);
   });
 
   it('puts at most two benches by the paths along the church: beside the path, square to it, facing the church', () => {

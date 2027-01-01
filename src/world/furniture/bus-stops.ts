@@ -1,7 +1,7 @@
 // Bus stops (#3057): each mapped shelter where OpenStreetMap has it, open towards its stop's road, and each stop's sign,
 // by its shelter or at the kerb. The bench and bin of a stop without a shelter are in seats.ts. Pure: no three.js.
 import { FurnitureCode, type FurniturePoint, ROAD_WIDTH_M, RoadClass } from '#world/data';
-import { segmentParam } from '#world/polygon';
+import { segmentDistance, segmentParam } from '#world/polygon';
 import { hash01 } from '#world/random';
 import { BUS_SHELTER, FURNITURE } from './definitions';
 import { heading, osmKey, type Placer } from './placer';
@@ -14,6 +14,8 @@ const SHELTER_REACH_M = 25;
 /** without a shelter, the sign stands this far out from the carriageway's edge; by one, this far past the shelter's end (m) */
 const SIGN_KERB_M = 0.8;
 const SIGN_PAST_SHELTER_M = 0.8;
+/** by a shelter, the sign takes its other end when a road's or a path's edge comes closer than this to the first (m) */
+const SIGN_PATH_CLEAR_M = 0.5;
 /** without a shelter, the sign stands this far along the kerb from the bench, on the side away from its bin (m) */
 const SIGN_FROM_BENCH_M = 1.5;
 
@@ -78,6 +80,31 @@ function onStopRoad(placer: Placer, road: RoadPoint, x: number, z: number): Road
   return best;
 }
 
+/** How far (x, z) is from the edge of the nearest road or path of any class, within a few metres, else Infinity. */
+function edgeGap(placer: Placer, x: number, z: number) {
+  const { lines } = placer.input.roads;
+  let best = Infinity;
+  placer.input.roads.forEachSegmentNear(x, z, 10, (ax, az, bx, bz, ri) => {
+    best = Math.min(best, segmentDistance(x, z, ax, az, bx, bz) - ROAD_WIDTH_M[lines[ri].c] / 2);
+  });
+  return best;
+}
+
+/**
+ * Where a shelter's sign stands: at its front corner on the `(vx, vz)` end, out of the way of the bench and of anyone
+ * walking in, or at the other end when a footpath (or a road) runs past the first and the other is clearer.
+ */
+function shelterSignSpot(placer: Placer, shelter: FurniturePoint, [ux, uz]: [number, number]) {
+  const end = (side: number) => ({
+    x: shelter.x - ux * (BUS_SHELTER.depthM / 2) - side * uz * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
+    z: shelter.z - uz * (BUS_SHELTER.depthM / 2) + side * ux * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
+  });
+  const first = end(1),
+    other = end(-1),
+    firstGap = edgeGap(placer, first.x, first.z);
+  return firstGap >= SIGN_PATH_CLEAR_M || edgeGap(placer, other.x, other.z) <= firstGap ? first : other;
+}
+
 /**
  * A mapped shelter's turn: square to its footprint's long side, open towards `road` (its stop's, else the nearest a bus
  * drives on), as it stands where OSM maps it: by a street's kerb, or at the edge of a station's forecourt.
@@ -125,11 +152,7 @@ export function placeBusStops(placer: Placer) {
     const [ux, uz] = stopSide(placer, stop, at);
     const [vx, vz] = [-uz, ux]; // along the kerb, the other way from where seats.ts puts the bench's bin, (uz, -ux)
     const spot = shelter
-      ? {
-          // at the front corner, out of the way of the bench and of anyone walking in
-          x: shelter.x - ux * (BUS_SHELTER.depthM / 2) + vx * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
-          z: shelter.z - uz * (BUS_SHELTER.depthM / 2) + vz * (BUS_SHELTER.widthM / 2 + SIGN_PAST_SHELTER_M),
-        }
+      ? shelterSignSpot(placer, shelter, [ux, uz])
       : {
           x:
             at.px +
