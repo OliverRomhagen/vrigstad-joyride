@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome } from '#game/commands';
-import type { TalkStep } from '#game/dialogue/conversation';
+import { Fact, type TalkStep } from '#game/dialogue/conversation';
 import { Talks } from '#game/dialogue/talks';
 import {
   PASTORN_BODY_R_M,
@@ -22,7 +22,7 @@ function setup() {
   let showing = false,
     onFoot = true;
   const talks = new Talks({
-    facts: () => 0,
+    facts: { [Fact.NIGHT]: () => false, [Fact.STARS]: () => 0 },
     speech: {
       say: (_s, line) => {
         said.push(line.id);

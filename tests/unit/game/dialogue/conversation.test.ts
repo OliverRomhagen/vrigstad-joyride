@@ -45,10 +45,7 @@ const TEST: Conversation = {
   },
 };
 
-const facts =
-  (night = false, stars = 0): Facts =>
-  f =>
-    f === Fact.NIGHT ? night : stars;
+const facts = (night = false, stars = 0): Facts => ({ [Fact.NIGHT]: () => night, [Fact.STARS]: () => stars });
 
 const ctx = (f: Facts, memory: TalkMemory, roll = () => 0) => ({ facts: f, memory, roll });
 
@@ -77,9 +74,10 @@ describe('a condition', () => {
   });
 
   it('reads met and flags from the memory, not the game', () => {
-    const ask: Facts = () => {
+    const asked = () => {
       throw new Error('asked the game');
     };
+    const ask: Facts = { [Fact.NIGHT]: asked, [Fact.STARS]: asked };
     expect(holds({ fact: Fact.MET }, ask, { met: true, flags: [] })).toBe(true);
     expect(holds({ flag: 'x' }, ask, { met: false, flags: ['x'] })).toBe(true);
     expect(holds({ flag: 'y' }, ask, { met: false, flags: ['x'] })).toBe(false);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Outcome } from '#game/commands';
-import { type Conversation, newMemory } from '#game/dialogue/conversation';
+import { type Conversation, Fact, newMemory } from '#game/dialogue/conversation';
 import { TalkCommand, type Talker, Talks } from '#game/dialogue/talks';
 import { SAYINGS_MAX, SpeakerKind, Speech } from '#game/sim/speech';
 
@@ -31,7 +31,7 @@ function setup() {
   const speech = new Speech();
   let showing = false;
   const talks = new Talks({
-    facts: () => 0,
+    facts: { [Fact.NIGHT]: () => false, [Fact.STARS]: () => 0 },
     roll: () => 0,
     speech,
     show: t => (showing = t !== null),

@@ -3,7 +3,6 @@ import {
   answerTalk,
   conversationProblems,
   Fact,
-  type FactValue,
   newMemory,
   openTalk,
   type TalkContext,
@@ -12,7 +11,7 @@ import {
 import { PASTORN_TALK } from '#game/dialogue/pastorn';
 
 const ctx = (night: boolean, stars: number, memory: TalkMemory): TalkContext => ({
-  facts: (f): FactValue => (f === Fact.NIGHT ? night : stars),
+  facts: { [Fact.NIGHT]: () => night, [Fact.STARS]: () => stars },
   memory,
   roll: () => 0,
 });

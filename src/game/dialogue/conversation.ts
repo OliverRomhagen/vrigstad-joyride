@@ -103,8 +103,9 @@ export interface TalkStep {
   readonly met: boolean;
 }
 
-/** What the game knows for a condition: a fact's value now. MET never reaches it. */
-export type Facts = (fact: Exclude<Fact, typeof Fact.MET>) => FactValue;
+/** What the game knows for a condition: each fact's value now, one answer per fact, so a new fact can't go unanswered.
+ * MET never reaches it. */
+export type Facts = { readonly [F in Exclude<Fact, typeof Fact.MET>]: () => FactValue };
 
 /** What a conversation reads as it goes: the game's facts, this character's memory of you, and a seeded roll of 0 … 1
  * for a set of lines, so the pick is seeded as the rest of the game is. */
@@ -126,7 +127,7 @@ export function holds(c: Condition | undefined, facts: Facts, memory: TalkMemory
   if ('all' in c) return c.all.every(x => holds(x, facts, memory));
   if ('any' in c) return c.any.some(x => holds(x, facts, memory));
   if ('flag' in c) return memory.flags.includes(c.flag);
-  const v = c.fact === Fact.MET ? memory.met : facts(c.fact);
+  const v = c.fact === Fact.MET ? memory.met : facts[c.fact]();
   if (c.atLeast !== undefined) return typeof v === 'number' && v >= c.atLeast;
   if (c.is !== undefined) return v === c.is;
   return v === true || (typeof v === 'number' && v > 0);
