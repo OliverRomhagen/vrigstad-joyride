@@ -24,8 +24,8 @@ const COUNT_S = COUNT_WORDS.length - 1; // a word a second, from Tre to Eld!
 const PISTOLSERIEN = PROGRAMS[GalleryProgramId.PISTOLSERIEN],
   ROUND_S = PISTOLSERIEN.roundS;
 const rowOf = (id: WeaponId) => WEAPONS.findIndex(w => w.id === id); // a gun's stock row (gunAt)
-const IS_FOR_BEST = rowOf(WeaponId.PICKADOLL), // a shot from the pickadoll as it comes, in a round begun with it
-  OTHER_GUN = rowOf(WeaponId.MINIGUN); // from another gun
+const PICKADOLL_ROW = rowOf(WeaponId.PICKADOLL), // a shot from the pickadoll as it comes, in a round begun with it
+  MINIGUN_ROW = rowOf(WeaponId.MINIGUN); // from another gun
 
 /** every element the stub document made, in order: a lit board's "×2" marks among them */
 let made: FakeElement[] = [];
@@ -197,7 +197,7 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     const first = gallerySequence(PISTOLSERIEN).reduce((a, b) => (b.fromS < a.fromS ? b : a));
     runTo(COUNT_S + first.fromS + 0.1);
-    expect(g.hit(first.board, 0, 0, 10, IS_FOR_BEST)).toBe(true); // behind the camera, so no "+N" is drawn
+    expect(g.hit(first.board, 0, 0, 10, PICKADOLL_ROW)).toBe(true); // behind the camera, so no "+N" is drawn
     runTo(COUNT_S + ROUND_S + 0.1);
     expect(heard.slice(-2)).toEqual(['stop', 'sting record']);
   });
@@ -206,7 +206,7 @@ describe('the shooting gallery', () => {
     const { g, commands, heard, runTo } = gallery({ isRecord: true });
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
-    expect(g.hit(0, 0, 0, 10, OTHER_GUN)).toBe(true); // it still scores
+    expect(g.hit(0, 0, 0, 10, MINIGUN_ROW)).toBe(true); // it still scores
     runTo(COUNT_S + ROUND_S + 0.1);
     expect(heard.slice(-2)).toEqual(['stop', 'sting end']);
   });
@@ -219,10 +219,10 @@ describe('the shooting gallery', () => {
       rings = ringsOf(board);
     expect(rings.sizeM).toBe(1);
     // the red, 30 m off: 10 × 2
-    expect(g.hit(board, BOARD_AT.x, BOARD_AT.y + rings.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(true);
+    expect(g.hit(board, BOARD_AT.x, BOARD_AT.y + rings.yM, BOARD_AT.z, PICKADOLL_ROW)).toBe(true);
     expect(g.state.score).toBe(20);
     // the white, 0.2 m to the side: 3 × 2
-    expect(g.hit(board, BOARD_AT.x + 0.2, BOARD_AT.y + rings.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(true);
+    expect(g.hit(board, BOARD_AT.x + 0.2, BOARD_AT.y + rings.yM, BOARD_AT.z, PICKADOLL_ROW)).toBe(true);
     expect(g.state.score).toBe(26);
   });
 
@@ -231,11 +231,11 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
     // turned about, its head and its rings are to the west of its middle
-    expect(g.hit(MOOSE_PROP, BOARD_AT.x - MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(
+    expect(g.hit(MOOSE_PROP, BOARD_AT.x - MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, PICKADOLL_ROW)).toBe(
       true,
     );
     expect(g.state.score).toBe(20); // the red, 30 m off
-    expect(g.hit(MOOSE_PROP, BOARD_AT.x + MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, IS_FOR_BEST)).toBe(
+    expect(g.hit(MOOSE_PROP, BOARD_AT.x + MOOSE_RINGS.xM, BOARD_AT.y + MOOSE_RINGS.yM, BOARD_AT.z, PICKADOLL_ROW)).toBe(
       true,
     );
     expect(g.state.score).toBe(22); // its rump: off the rings, 1 × 2
@@ -246,10 +246,10 @@ describe('the shooting gallery', () => {
     commands.run('gallery');
     runTo(COUNT_S + 0.1);
     loose.add(0);
-    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, IS_FOR_BEST)).toBe(false);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, PICKADOLL_ROW)).toBe(false);
     expect(g.state.score).toBe(0);
     loose.delete(0);
-    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, IS_FOR_BEST)).toBe(true);
+    expect(g.hit(0, BOARD_AT.x, BOARD_AT.y + ringsOf(0).yM, BOARD_AT.z, PICKADOLL_ROW)).toBe(true);
   });
 
   describe('a board that lies down in its turn to be lit (#2223)', () => {
@@ -266,7 +266,7 @@ describe('the shooting gallery', () => {
       expect(lights(t)).toEqual({ gold: [], marks: [], lit: 0 });
       t.loose.delete(first.board); // back on its stand, just after its turn began
       expect(lights(t)).toEqual({ gold: [first.board], marks: [first.board], lit: 1 });
-      expect(t.g.hit(first.board, ...red(first.board), IS_FOR_BEST)).toBe(true);
+      expect(t.g.hit(first.board, ...red(first.board), PICKADOLL_ROW)).toBe(true);
       expect(t.g.state.score).toBe(40); // the red, ×2 for 30 m, ×2 lit: the double is still there to earn
     });
 
@@ -298,7 +298,7 @@ describe('the shooting gallery', () => {
       t.commands.run('gallery');
       t.runTo(COUNT_S + long.fromS + 0.1);
       expect(lights(t).gold).toContain(long.board);
-      expect(t.g.hit(long.board, ...red(long.board), IS_FOR_BEST)).toBe(true);
+      expect(t.g.hit(long.board, ...red(long.board), PICKADOLL_ROW)).toBe(true);
       expect(t.g.state.score).toBe(40);
       t.loose.add(long.board); // it falls
       t.runTo(COUNT_S + long.fromS + 0.6);
@@ -508,6 +508,14 @@ describe('each gun’s round at the range (#2303)', () => {
     expect(lent).toEqual(['lend']);
     expect(g.state.program).toBe(GalleryProgramId.PISTOLSERIEN);
     expect(g.offers()).toBeNull(); // one round at a time
+  });
+
+  it('starts the round of your own gun from the table, lending nothing', () => {
+    const { g, commands, lent, hands } = gallery();
+    hands.held = WeaponId.ALGSTUDSARE; // yours, in your hands: nothing borrowed
+    commands.run('gallery');
+    expect(lent).toEqual([]);
+    expect(g.state.program).toBe(GalleryProgramId.LANGHALLET);
   });
 
   it('offers and starts the round of the gun from the table in your hands, lending nothing', () => {
