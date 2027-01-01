@@ -89,7 +89,7 @@ export interface TestHookDeps {
   };
   readonly gunBench: object | null; // the range's gun bench (#511): whether it's open, on which gun, how many needed parts are off, and builds tried
   readonly rc: object | null; // once the RC toys' code runs: the toy you steer, the remote's signal, how often a toy broke, where the RC car, plane and helicopter are, and how the plane and the helicopter last came down; with ?lab=multiplayer, its stand and the others' toys as drawn here
-  readonly pastorn: { x: number; z: number; node: string | null }; // where Pastorn strolls, and the node of his conversation you're at, null when you aren't talking (#719)
+  readonly pastorn: { x: number; z: number; node: string | null }; // where Pastorn strolls, and the node of her conversation you're at, null when you aren't talking (#719)
   readonly gateway: { near: GatewayId | null; on: GatewayId | null; reading: NoteId | null }; // the gateway in reach and the one whose mode you're in, by id (#2211), and the note open to read (#2677)
   readonly rings: object | null; // once the ring course's code runs (#2068): whether you fly it, the next ring (0-based), the run's clock and penalties (s), the best total kept, and the last finished run
   readonly trial: object | null; // once the challenges' code runs: the RC car's time trial, as `rings` is, with each lap's time

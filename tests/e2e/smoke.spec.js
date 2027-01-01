@@ -306,7 +306,7 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
+  test('?mode=pastorn puts you by Pastorn at the church, and E talks with her: 1–3 answer, Esc says goodbye (#719)', async ({
     page,
   }) => {
     const errors = watchErrors(page);
@@ -314,7 +314,7 @@ test.describe('game (index.html)', () => {
     await page.goto('/play/?mode=pastorn&clouds=off&sunrays=off&veg=low');
     await expectWebGL(page);
     await pressStart(page);
-    // the mode's `go pastorn` stands you in his reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever he strolls
+    // the mode's `go pastorn` stands you in her reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever she strolls
     await expect
       .poll(async () => {
         const { x, z, pastorn } = await state(page);
