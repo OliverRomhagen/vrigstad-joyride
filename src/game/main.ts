@@ -383,7 +383,7 @@ import { showSetupFailure } from './ui/setup-failure';
 import { Trisslott, trisslottSeed } from './trisslott';
 import { HotPotato, POTATO_NAMES, registerPotatoTunables } from './hot-potato';
 import { PotatoPlayers } from './render/potato-players';
-import { CycleSetting, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setHour, setToUtc, skyAt, stepClock } from './day-cycle';
+import { CycleSetting, HOST_SETS_TIME, SunraysSetting, gameMomentOf, hourOf, makePace, makeRealClock, makeSky, pausedSkyMs, registerDayCommands, setHour, setToUtc, skyAt, stepClock } from './day-cycle';
 import { DebugView, showsDebugView } from './debug-view';
 import { linesNeedToys, MODES } from './built-in-macros';
 import { Macros } from './macros';
@@ -596,7 +596,7 @@ let dayMoved = false;   // a step moved the clock since the light was last worke
 function stepDay(dt: number) { if (game.started && stepClock(dayClock, dayPace, dt)) dayMoved = true; streetLamps.step(lightLevel(dayClock, LightsMode.AUTO), game.clockS); }   // the street lamps with the clock, before anyone thinks: the rules read how lit a spot is (light-at.ts), so they strike on a step, not on a drawn frame, and on the clock's dark, never ?lights='s
 const REAL_SYNC_MS = 1000;   // how often a real clock reads the computer's: the sun moves 0.004° a second
 let realSyncedAt = 0;
-function syncRealClock() { const now = Date.now(); if (dayPace.real && dayPace.running && now - realSyncedAt >= REAL_SYNC_MS) { realSyncedAt = now; setToUtc(dayClock, now); dayMoved = true; } }
+function syncRealClock() { const now = Date.now(); if (dayPace.real && dayPace.running && !dayPace.fromHost && now - realSyncedAt >= REAL_SYNC_MS) { realSyncedAt = now; setToUtc(dayClock, now); dayMoved = true; } }
 // while paused the time of day keeps going: the clock by the frame's real time, the real one from the computer's. The menu
 // draws the scene only when it changed, so the sky is drawn again every 30 s at the normal pace, sooner on a faster clock
 // (pausedSkyMs, #2002); the lamps land lit or dark at once, as after a `time`, since the game's time they warm up by stands still
@@ -1384,7 +1384,7 @@ function runLinkLinesNow() {
 fleet.registerCommands(commands, CIVILIAN_CAR_TYPES, paintsByName([...CIVILIAN_CAR_TYPES.values()].flatMap(t => specFor(t).cols)), () => view.camYaw, c => carName(c), makeRnd(crypto.getRandomValues(new Uint32Array(1))[0]!));   // car [model] [paint]; own stream, seeded per visit
 debugOverlay?.registerCommands(commands);
 if (DEV) registerPerfCommands(commands, perf);   // perf top
-registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => { linkTime = runningLinkLines; keepTimeSettings(); });   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed, but for a link's
+registerDayCommands(commands, dayClock, dayPace, () => { daylight.apply(skyAt(dayClock, sky)); landLamps(); }, () => { linkTime = runningLinkLines; keepTimeSettings(); }, () => settings.heldWhy(SETTING_GROUPS.TIME));   // time <hour>: the lamps land lit or dark at once; the Time settings show and keep what changed, but for a link's; refused, as the Time settings are, while a room's host sets the time
 
 // ---------- gateways: E at one switches you into a mode, a lab's after a notice (src/game/gateways.ts, #2211) ----------
 // Lillebror lends you the RC toys behind Torggrillen and opens his screen, and
@@ -1664,17 +1664,18 @@ input.addControl({ codes: [SECOND_KEY.CODE], press: () => { if (prompt.who) show
 let net: { update(): void; stepCars(at: number): void; readonly peers: number; readonly onFoot: number; isVillageCar(c: Car): boolean; toyHit(to: string, ammo: AmmoId): boolean } | null = null;
 let friends: Friends | null = null;   // what the menu's Friends tab shows of the room
 if (lab.on('multiplayer')) { const made = labLoad(import('./net/friends.svelte')).then(m => (friends = new m.Friends(new URLSearchParams(location.search).get(NetParam.NET))));   // the connector ?net= picks, known to the tab before the room's code has loaded
-  made.then(room => settings.hold(SETTING_GROUPS.TIME, () => (room.guest ? 'In a room, the host sets the time of day.' : null))).catch(() => {});   // the room shares the host's clock: #1307
+  made.then(room => settings.hold(SETTING_GROUPS.TIME, () => (room.guest || dayPace.fromHost ? HOST_SETS_TIME : null))).catch(() => {});   // the room shares the host's clock (#1307, src/game/net/room-time.ts): the menu and the console's `time` leave it to the host
   // the Friends tab's Play online and Leave the online room (#2577): a new room over that connector, where you stand, with no ?mode= to set you up somewhere else first. Tabs is the default, so it drops ?net=
   made.then(room => { room.switchRoom = to => { const s = [[NetParam.NET, to === Connector.TABS ? null : to], [NetParam.ROOM, null], [NetParam.BUILD, null], ['at', atParam(spotNow())], ['mode', null]] as const; location.search = s.reduce((q, [k, v]) => withParam(q, k, v), location.search); }; }).catch(() => {});
   // the tab is added at once, not once the code below has loaded: ?menu=friends and a replayed Start tap can open it first; its panel fills in as it loads
   pause.addTab({ id: MenuTab.FRIENDS, title: 'Friends', icon: Users, mount: el => { Promise.all([made, import('./ui/InvitePanel.svelte')]).then(([room, m]) => { mount(m.default, { target: el, props: { friends: room } }); }).catch(err => console.warn('Lab: multiplayer tab failed', err)); } });
   const seeded = cars.filter(c => c.mode === CarMode.PARKED), seededAt = seeded.map(c => ({ x: c.x, z: c.z, h: c.h, dmg: c.dmg }));   // now, before anyone takes or pushes one: the import below comes back later
-  Promise.all([made, labLoad(import('./net/start'))]).then(([room, m]) => m.startMultiplayer({ friends: room, game, player, carriedBy: () => loop.carriedBy, drawnAt: (c, out) => loop.carDrawnAt(c, out), inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z),   // the place only: each player's clock is their own until the room shares one (#1307), so the hours are the seller's to check
+  Promise.all([made, labLoad(import('./net/start'))]).then(([room, m]) => m.startMultiplayer({ friends: room, game, player, carriedBy: () => loop.carriedBy, drawnAt: (c, out) => loop.carDrawnAt(c, out), inside: () => !!places.inside, cars, seeded, seededAt, replacementOf: c => replacedBy.get(c) ?? null, canSell: (x, z) => !!places.skrotenAt(x, z) && skrotenOpen(),   // as the host, on its clock, which is the room's (#1307)
     remotes: { scene, groundAt, waterLevelAt, calm: calmMotion, makePerson: () => personParts('#58c4dd', '#3a3f45', null, true) }, toys: rcRoom, commands,   // the others have arms, to hold a toy's remote
     modelOf: c => vehicleVisuals.definition(meshed(c))?.id ?? null, knownPaint: (type, color) => type + color in geoCache,
     replaces: c => fleet.replaces(c), addCar: (look, x, z, h, replaceable) => { const model = vehicleDefinition(look.model)?.id; return fleet.add(carMeshes.attach(newCar(look.type, x, z, h, CarMode.IDLE, specFor(look.type, vehicleDefinition(model ?? null)), look.color, model ?? null), model), { replaceWhenGone: replaceable }); },   // only what stands in for a replaceable car is replaced when sold or pruned: one made for another player's id would grow the village, one from Skroten's lot add a car it never had
-    setReplaceable: (c, replaceable) => fleet.replaceWhenGone(c, replaceable), removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, rebuilt: (old, made) => { if (game.lastCar === old) game.lastCar = made; }, placeCar: c => placeCar(meshed(c)), placeAfterSteps: c => loop.placeAfterSteps(c), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast, dropToast: msg => hud.dropHeld(msg), menuTab: () => pause.tab }))   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
+    setReplaceable: (c, replaceable) => fleet.replaceWhenGone(c, replaceable), removeCar: c => { colony.hopOffCar(meshed(c)); removeCar(c); }, rebuilt: (old, made) => { if (game.lastCar === old) game.lastCar = made; }, placeCar: c => placeCar(meshed(c)), placeAfterSteps: c => loop.placeAfterSteps(c), getOut: () => { if (!commands.execute('exit', 'input').ok) actions.getOut(); }, toast, dropToast: msg => hud.dropHeld(msg), menuTab: () => pause.tab,   // the exit command, so its hooks run; when it refuses (too fast, a menu open, as the pause menu is whenever the tab is hidden) out all the same: someone else has the car now
+    time: { clock: dayClock, pace: dayPace, moved: jumped => { dayMoved = true; if (jumped) { linkTime = true; landLamps(); } } } }))   // a guest's clock runs at the host's; the room's time is kept from the Time settings' save as a link's is, until you change it yourself once alone
     .then(started => { net = started; }).catch(err => { friends?.stop(); console.warn('Lab: multiplayer failed', err); }); }
 
 // the player's car drives with Rapier's vehicle (src/game/rapier-drive.ts) in the shared world once that world has

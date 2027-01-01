@@ -9,6 +9,7 @@ import { ToyKind } from '#game/sim/toy-kinds';
 import { type GunPart, type ToyBuild, ToySlot } from '#game/sim/toy-parts';
 import { type CarType, NON_TOY_TYPES } from '#game/sim/vehicle-spec';
 import { DEFAULT_ROOM_RULES, isRoomRules, type RoomRules, ToyHits } from './room-rules';
+import { isRoomTime, type RoomClock, type RoomTime, TimeFollower, TimeSender } from './room-time';
 import {
   type CarMessage,
   type Drivers,
@@ -80,9 +81,10 @@ const MAX_POS_M = 1500,
  * What a player sends. Nothing in it says who hosts: that is the connector's to know (Transport.host), so a guest can't
  * claim it. Snapshots go 15 times a second, so one may be lost; everything about cars goes reliably. In a room with the
  * toys, the room's rules (the host's) ride the reliable welcome, the next RULES_REPEATS snapshots after they change and a
- * snapshot every RULES_REFRESH_MS; the toys' fights ride the snapshots (net/toy-fights.ts).
+ * snapshot every RULES_REFRESH_MS; the toys' fights ride the snapshots (net/toy-fights.ts). The host's time of day
+ * rides its snapshots too, stamped by theirs (net/room-time.ts): it needs the stamp, which the welcome hasn't got.
  */
-type Message = CarMessage & { snap?: Snapshot; rules?: RoomRules };
+type Message = CarMessage & { snap?: Snapshot; rules?: RoomRules; time?: RoomTime };
 
 /** Draws the other players: render/remote-players.ts in the game. */
 export interface RemoteView {
@@ -128,6 +130,8 @@ export interface SessionDeps {
   toys?: ToyRoom;
   /** the rules this player sets for a room they host; the defaults when left out */
   rules?: RoomRules;
+  /** the game's time of day: the host's goes out to the guests, and a guest's follows it. Left alone when left out */
+  time?: RoomClock;
 }
 
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
@@ -241,7 +245,8 @@ const valid = (m: Message) =>
   (m.enter === undefined || isEnter(m.enter)) &&
   (m.exit === undefined || isExit(m.exit)) &&
   (m.drivers === undefined || isDrivers(m.drivers)) &&
-  (m.rules === undefined || isRoomRules(m.rules));
+  (m.rules === undefined || isRoomRules(m.rules)) &&
+  (m.time === undefined || isRoomTime(m.time));
 
 /**
  * A player shown: their snapshots, when one last came (ms, this clock), the delays of the last few, and where this
@@ -292,6 +297,8 @@ export class Session {
   private rulesSentAt = Number.NEGATIVE_INFINITY; // as the host: this clock when a snapshot last carried them
   private rulesAt = Number.NEGATIVE_INFINITY; // the host's time (ms) of the snapshot whose rules were last taken
   private readonly fights: ToyFights | null; // the planes' fights, with the toys
+  private readonly timeSender = new TimeSender(); // as the host: which snapshots carry the time of day
+  private readonly timeFollower = new TimeFollower(); // as a guest: the host's time of day, which this clock runs at
 
   constructor(g: SessionDeps) {
     this.g = g;
@@ -406,6 +413,8 @@ export class Session {
     this.told.clear();
     this.rulesAt = Number.NEGATIVE_INFINITY; // another host's snapshots run on another clock
     this.welcomed.clear();
+    // a guest whose host left plays on alone from the room's time; one who comes into another room follows its host
+    this.timeFollower.release(this.g.time);
     if (this.hosting) {
       // a guest whose host left plays on alone by the room's rules as they were
       if (!wasHosting) this.ownRules = { ...this.hostRules };
@@ -433,12 +442,16 @@ export class Session {
           if (drivers) this.driversDue = drivers;
         }
         this.welcomeDue = true;
+        this.timeSender.refresh(); // the time of day goes with the next snapshots
       }
       const handingOver = clock <= (this.handoverUntil.get(from) ?? -Infinity);
       this.cars.fromGuest(from, m, this.shown.get(from)?.at ?? null, handingOver);
     } else if (from === this.host) this.cars.fromHost(m);
     if (m.rules && from === this.host && !this.hosting) this.hostRulesFrom(m.rules, m.snap ? m.snap.t : null);
     if (m.snap) this.snapshot(from, m.snap, clock);
+    // after the snapshot, so the delay the time is timed by counts this one too
+    if (m.time && m.snap && from === this.host && !this.hosting && this.g.time)
+      this.timeFollower.heard(m.time, m.snap.t, this.shown.get(from)?.delay ?? 0, clock);
     if (this.hosting) this.sendReplies(clock); // here too: a host in the background answers though its frames stopped
   };
 
@@ -540,6 +553,7 @@ export class Session {
     transport.close();
     for (const id of [...this.heard.keys()]) this.drop(id);
     this.g.toys?.seat(0); // alone again: the toys belong to the first stand
+    this.timeFollower.release(this.g.time); // and the clock is this player's own, from where the room had it
   }
 
   /**
@@ -566,13 +580,19 @@ export class Session {
         snap.toys.plane.hitsOn = this.fights?.hitsOn(clock);
         snap.toys.plane.downedBy = this.fights?.downedBy();
       }
+      // one message a tick: what the host has to say rides the snapshot
+      const m: Message = { snap };
       if (this.hosting && g.toys && (this.rulesLeft > 0 || clock - this.rulesSentAt >= RULES_REFRESH_MS)) {
         this.rulesLeft = Math.max(0, this.rulesLeft - 1);
         this.rulesSentAt = clock;
-        this.send({ snap, rules: this.ownRules }, false);
-      } else this.send({ snap }, false);
+        m.rules = this.ownRules;
+      }
+      const time = this.hosting && g.time ? this.timeSender.due(g.time, clock) : null;
+      if (time) m.time = time;
+      this.send(m, false);
     }
     this.follow(g.transport.host);
+    if (!this.hosting && g.time) this.timeFollower.apply(g.time, clock);
     // not the host: nobody takes their place while they are away (a locked phone), and what they settled stands
     for (const [id, at] of this.heard) if (clock - at > SILENT_MS && id !== this.host) this.drop(id);
     if (this.hosting) this.sendReplies(clock);

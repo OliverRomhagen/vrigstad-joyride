@@ -83,7 +83,7 @@ themselves first into a car, and with three players the room's clock went round 
 | Police | The player they chase, at first | Later the host (#737) |
 | Traffic | Local at first | The host's, once it is shared (#737); see "Known rough edges" |
 | Pedestrians, cats, confetti | Local | Share later, if ever |
-| Time of day, clouds | The host | Sent in the welcome and again when it jumps |
+| Time of day, clouds | The host | The time rides the host's snapshots, once a second and when it jumps (built, #1307); the clouds later |
 
 **Owner state and commands.** Two kinds of thing travel. State is what a thing's owner says it is, every snapshot:
 where a player stands, where a driven car is. Commands are one-off actions: getting in, getting out, later buying,
@@ -486,6 +486,18 @@ is `toyHits` (`damage`, the default, or `paint`), set by the host's switch "Toy 
 Friends tab (a guest sees it, greyed), their `room toy-hits` console line or `?toy-hits=` in their
 address; a friendly-fire rule comes later.
 
+**The time of day** (#1307; `src/game/net/room-time.ts`) is the host's. It rides the host's snapshots as `time`: the
+moment the host's clock shows at the snapshot's stamp, its offset from UTC, whether it runs, its speed and whether it
+follows Swedish time. It goes with one snapshot a second, with the next three when it jumps (a `time` of the host's,
+or their Time settings) and with the next three after someone new comes in. Not in the reliable welcome, which has no
+stamp to time it by. A guest takes it only from its host, works out the host's moment from the stamp and the delay it
+sees on the host's snapshots, and runs its own clock there by its computer's clock, not its game steps. The first word
+jumps the sky there; later corrections, a game second or so, are eased over about 1.5 s, and only one past five game
+minutes jumps. Meanwhile the guest's Time settings and the console's `time` are refused ("In a room, the host sets the
+time of day."), and nothing of the room's time is saved: as a link's, it isn't, until the player changes the time
+themselves. When the host leaves, or the guest does, the guest plays on from the room's time at the room's pace. The
+host also checks Skroten's hours, on its clock, when a guest sells a car there.
+
 **RC planes shooting each other** (#703; `src/game/net/toy-fights.ts`). The shooter tests its own
 shots against the other planes as it draws them and counts what landed: a running total per victim, which rides its
 own plane in every snapshot as `hitsOn: { [victim]: { n, ammo } }` (only victims hit in the last 2 s), so a fight adds
@@ -641,7 +653,7 @@ What it leaves out, on purpose:
 
 - Traffic and the police stay each window's own, so a friend can be chased by police you can't see.
 - The loser of a car still gets the star and the "cars stolen" count for it.
-- No name tags and no shared time of day.
+- No name tags, and no shared clouds.
 - Messages are checked for shape, numbers in range (inside the map, real speeds, damage), colours and known car
   types, not for sense: a peer can still say it is anywhere, in any car.
 - Remote cars don't knock down your pedestrians, and a teleport (to a safehouse, or the console's) is blended

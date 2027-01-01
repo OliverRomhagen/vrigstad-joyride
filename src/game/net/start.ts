@@ -13,6 +13,7 @@ import { type BeforeJoin, connect } from './connectors';
 import { type Friends, NetPhase } from './friends.svelte';
 import { friendsToasts, showInvitePanel } from './invite-panel';
 import { registerRoomCommands, rulesFromUrl } from './room-rules';
+import type { RoomClock } from './room-time';
 import { Session, type ToyRoom } from './session';
 import type { Pose } from './shared-cars';
 import type { CarLook } from './snapshots';
@@ -97,7 +98,7 @@ export interface MultiplayerDeps {
   seededAt: readonly Pose[];
   /** the car the village parked in place of `c` when this player sold it, if any */
   replacementOf: (c: Car) => Car | null;
-  /** whether a car standing at (x, z) is where it can be sold: at Skroten, whatever this player's clock says of its hours */
+  /** whether a car standing at (x, z) is where it can be sold: at Skroten, while it is open by the room's clock */
   canSell: (x: number, z: number) => boolean;
   remotes: RemotePlayersDeps;
   /** the RC toys, this player's and the others'; absent in a test's room without them */
@@ -127,6 +128,8 @@ export interface MultiplayerDeps {
   dropToast: (text: string) => void;
   /** the tab the menu shows, null while it's closed: the room's toasts are dropped once it shows the Friends tab, which says the same (friendsToasts) */
   menuTab: () => MenuTab | null;
+  /** the game's time of day: a guest's runs at the host's (./room-time.ts) */
+  time: RoomClock;
 }
 
 /** This player in a room, as the game's loop sees it. */
@@ -185,6 +188,7 @@ export async function startMultiplayer(g: MultiplayerDeps): Promise<Multiplayer>
     remotes,
     toys: g.toys,
     rules: g.toys ? rulesFromUrl(query) : undefined, // the rules of a room this player hosts: `?toy-hits=paint`
+    time: g.time,
     // every car is drawn between its last two steps: the one this player drives, and the others', which the session
     // moves on the steps (stepCars)
     drawnAt: g.drawnAt,

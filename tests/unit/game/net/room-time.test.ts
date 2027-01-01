@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { makePace, makeRealClock, momentOf, stepClock } from '#game/day-cycle';
+import { type Link, LoopbackHub } from '#game/net/loopback';
+import { isRoomTime, type RoomClock, type RoomTime } from '#game/net/room-time';
+import { Session } from '#game/net/session';
+
+const FRAME_MS = 16;
+const BAD: Link = { lagMs: 80, jitterMs: 60, loss: 0.2 }; // worse than most home networks
+const JULY_NOON = Date.UTC(2026, 6, 15, 10); // 12:00 Swedish summer time
+const MIN_MS = 60_000;
+/** a snapshot stamped `t`, standing at Torget, for a message a test sends itself */
+const snapAt = (t: number) => ({ t, x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false, car: null });
+
+/** A room of players, each with a session and a clock of the time of day, over the loopback connector. */
+function room(link: Partial<Link> = {}) {
+  const hub = new LoopbackHub(link),
+    players: { playing: boolean; session: Session; day: RoomClock; skewMs: number; jumps: number }[] = [];
+  let now = 0;
+
+  /** `hour`: where this player's own clock starts; `skewMs`: how far their computer's clock is from the true time */
+  function join(me: string, hour: number, { skewMs = 0, withTime = true } = {}) {
+    const transport = hub.join(me),
+      day: RoomClock = {
+        clock: makeRealClock(JULY_NOON, hour),
+        pace: makePace(),
+        moved: jumped => {
+          if (jumped) player.jumps++;
+        },
+      },
+      player = { playing: true, session: null as unknown as Session, day, skewMs, jumps: 0, transport };
+    player.session = new Session({
+      transport,
+      clock: () => now + player.skewMs,
+      local: () => ({ x: 0, z: 0, h: 0, vh: 0, v: 0, y: 0, phase: 0, hidden: false }),
+      carrier: () => null,
+      drawnAt: () => {},
+      remotes: { show: () => {}, remove: () => {} },
+      cars: {
+        cars: [],
+        seeded: [],
+        seededAt: [],
+        replacementOf: () => null,
+        canSell: () => true,
+        driven: () => null,
+        look: () => ({ type: 'volvo', model: null, color: '#27406b' }),
+        modelOf: () => null,
+        replaces: () => true,
+        setReplaceable: () => {},
+        addCar: () => {
+          throw new Error('no cars here');
+        },
+        removeCar: () => {},
+        rebuilt: () => {},
+        placeCar: () => {},
+        placeAfterSteps: () => {},
+        lostCar: () => {},
+      },
+      time: withTime ? day : undefined,
+    });
+    players.push(player);
+    return player;
+  }
+
+  /** Runs every player's frames for `ms`: each steps its own clock by the frame, as the game's steps do, then its session. */
+  function run(ms: number, each: () => void = () => {}) {
+    for (const end = now + ms; now < end; ) {
+      now += FRAME_MS;
+      hub.advance(now);
+      for (const p of players) {
+        if (!p.playing) continue;
+        stepClock(p.day.clock, p.day.pace, FRAME_MS / 1000);
+        p.session.update();
+      }
+      each();
+    }
+  }
+  return { hub, join, run };
+}
+
+/** how far apart two players' clocks are, in game seconds */
+const apartS = (a: { day: RoomClock }, b: { day: RoomClock }) =>
+  Math.abs(momentOf(a.day.clock)! - momentOf(b.day.clock)!) / 1000;
+
+describe("the host's time of day in a room", () => {
+  it("runs a guest's clock at the host's on a late, lossy network, with the computers' clocks minutes apart", () => {
+    const { join, run } = room(BAD),
+      host = join('h', 14),
+      guest = join('g', 8, { skewMs: -5 * MIN_MS });
+    host.day.pace.speed = 20; // `time speed 20`: a game minute every 3 s, so every ms off shows
+    run(2000);
+    expect(guest.jumps).toBe(1); // to the host's time, once, when the first word came
+    expect(guest.day.pace).toMatchObject({ running: true, speed: 20, fromHost: true });
+    let worst = 0,
+      last = momentOf(guest.day.clock)!,
+      steepest = 0;
+    run(20_000, () => {
+      worst = Math.max(worst, apartS(host, guest));
+      const at = momentOf(guest.day.clock)!;
+      steepest = Math.max(steepest, Math.abs(at - last - FRAME_MS * 20)); // game ms past the pace in one frame
+      last = at;
+    });
+    // behind by the least lag, 80 ms, which is 1.6 game s at 20×, and a share of the jitter
+    expect(worst).toBeLessThan(3);
+    expect(guest.jumps).toBe(1); // every later correction eased
+    expect(steepest).toBeLessThan(1000); // a game second a frame at most, past the 320 ms the pace moves it
+  });
+
+  it("follows the host's jump to another hour and a held clock at once, and their Swedish time", () => {
+    const { join, run } = room(BAD),
+      host = join('h', 14),
+      guest = join('g', 8);
+    run(2000);
+    host.day.clock.hour = 21.5; // the host's `time 21:30`
+    host.day.pace.running = false; // and `time hold`
+    run(500);
+    expect(apartS(host, guest)).toBeLessThan(1);
+    expect(guest.day.clock.hour).toBeCloseTo(21.5, 3);
+    expect(guest.day.pace.running).toBe(false);
+    host.day.pace.real = true; // Swedish time, which the page sets from the host's computer; here it stands still
+    host.day.pace.running = true;
+    run(500);
+    expect(guest.day.pace).toMatchObject({ real: true, running: true, fromHost: true });
+  });
+
+  it("takes the time only from the host, never from a guest's word", () => {
+    const { join, run } = room(),
+      host = join('h', 14),
+      cheat = join('0', 3, { withTime: false }), // the lowest id
+      guest = join('z', 8);
+    const lie: RoomTime = { at: JULY_NOON - 6 * 3600_000, offsetH: 2, running: false, speed: 200, swedish: false };
+    run(1000, () => cheat.transport.send({ snap: snapAt(1e9), time: lie }, false));
+    expect(host.day.pace.fromHost).toBeUndefined();
+    expect(host.day.clock.hour).toBeCloseTo(14, 2);
+    expect(apartS(host, guest)).toBeLessThan(1);
+    expect(guest.day.pace.speed).toBe(1);
+  });
+
+  it('drops a time from the host with a field out of range or of the wrong type', () => {
+    const { join, run } = room(),
+      host = join('h', 14, { withTime: false }), // says only what the test sends
+      guest = join('g', 8);
+    const good: RoomTime = { at: JULY_NOON, offsetH: 2, running: true, speed: 1, swedish: false };
+    const bad: unknown[] = [
+      { ...good, at: null }, // what NaN becomes on the wire
+      { ...good, at: -1 },
+      { ...good, at: 1e300 },
+      { ...good, offsetH: 99 },
+      { ...good, running: 'yes' },
+      { ...good, speed: 1e6 },
+      { ...good, speed: 0 },
+      { ...good, swedish: 1 },
+      'noon',
+    ];
+    for (const time of bad) expect(isRoomTime(time), JSON.stringify(time)).toBe(false);
+    let t = 0;
+    run(1000, () => {
+      for (const time of bad) {
+        t++;
+        host.transport.send({ snap: snapAt(t), time }, false);
+      }
+    });
+    expect(guest.day.pace.fromHost).toBeUndefined();
+    expect(guest.day.clock.hour).toBeCloseTo(8, 2);
+    expect(isRoomTime(good)).toBe(true);
+  });
+
+  it("lets a guest play on from the room's time when the host leaves, on a clock that is their own again", () => {
+    const { join, run } = room(),
+      host = join('h', 14),
+      guest = join('g', 8);
+    host.day.pace.speed = 20;
+    run(1000);
+    host.playing = false;
+    host.transport.close();
+    run(FRAME_MS);
+    const at = momentOf(guest.day.clock)!;
+    expect(guest.session.hosting).toBe(true);
+    expect(guest.day.pace).toMatchObject({ running: true, speed: 20, fromHost: false });
+    run(1000); // its own steps move it now, at the room's pace
+    expect((momentOf(guest.day.clock)! - at) / 1000).toBeCloseTo(20, 0);
+  });
+});
