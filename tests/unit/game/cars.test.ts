@@ -111,6 +111,7 @@ function fleet(
     get inCar() {
       return you.inCar;
     },
+    offFirst: () => (you.inCar ? 'Get out of the car first.' : 'Get off the horse first.'), // as Actions.offFirst
     walkers,
   });
   return { cars, log, player, walkers, you, rolls: () => rolls };
@@ -1404,6 +1405,14 @@ describe('the car command', () => {
     expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
     c.run('car traktor');
     expect(log.models.at(-1)).toBeUndefined(); // a type: main.ts picks one of its models
+  });
+
+  it('parks nothing while you ride, and says to get off what you ride first', () => {
+    const { cars, you, c } = withCommand(),
+      before = cars.cars.length;
+    you.riding = true; // on a horse
+    expect(c.run('car volvo240')).toBe('Get off the horse first.');
+    expect(cars.cars).toHaveLength(before);
   });
 
   it("parks someone's car, not yours, with someones, in any order: taking it is a theft", () => {

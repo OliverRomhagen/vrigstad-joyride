@@ -392,6 +392,8 @@ export interface FleetDeps {
   readonly riding: boolean;
   /** whether you drive a car (game.inCar): the car is in `cars`, so traffic sees it there. On a horse traffic stops for you, as on foot */
   readonly inCar: boolean;
+  /** what to say while you ride: out of the car, or off the horse (Actions.offFirst) */
+  offFirst(): string;
   /** the pedestrians, whom traffic stops for as it does for you on foot; one knocked over (down) lies in the ragdolls' hands. Absent, traffic stops for nobody else */
   readonly walkers?: readonly (Point & { down?: boolean })[];
 }
@@ -477,7 +479,7 @@ export class Fleet {
           optional(choice('owner', [SOMEONES_CAR])),
         ],
         run: ({ model, paint, owner }) => {
-          if (this.g.riding) return 'Get out of the car first.';
+          if (this.g.riding) return this.g.offFirst();
           const choices = paint === undefined ? undefined : paints.get(paint)!;
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
           const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);

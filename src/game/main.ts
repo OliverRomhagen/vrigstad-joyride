@@ -830,7 +830,7 @@ const fleet: Fleet = new Fleet({ roads, buildings, water, shoreDistance: hullSho
   canPark: (x, z) => streetIndex!.surfaceAt(x, z) === null,   // streetIndex is built before parkCars runs
   boundariesTouching: (x, z, r) => boundaryIndex?.touching(x, z, r) ?? 0,
   rammed: c => rammedPolice(c),
-  get player() { return player; }, get riding() { return !!game.ride; }, get inCar() { return game.inCar; }, get walkers() { return crowd.npcs; } });   // traffic stops for the pedestrians in its path (the crowd is declared further down)
+  get player() { return player; }, get riding() { return !!game.ride; }, get inCar() { return game.inCar; }, offFirst: () => actions.offFirst, get walkers() { return crowd.npcs; } });   // traffic stops for the pedestrians in its path (the crowd is declared further down)
 const cars = fleet.cars as RenderedCar[], drive = fleet.drive.bind(fleet), advance = fleet.advance.bind(fleet), spawnTraffic = fleet.spawnTraffic.bind(fleet), updateTraffic = fleet.updateTraffic.bind(fleet);
 // what ?vehicle= takes: not a floating type, which would be aground in the stall at Torget, where the Volvo stands instead
 const stallVehicles = VEHICLES.filter(v => specFor(v.archetype).locomotion !== Locomotion.WATER);
@@ -1372,7 +1372,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     shovel: { ...inFrontOf(SHOVEL_PICKUP), name: 'the shovel by Torget' }, table: { ...inFrontOf(WEAPON_TABLE[Math.floor(WEAPON_TABLE.length / 2)]), name: "the range's weapon table" }, bench: { ...rangeAt(GUN_BENCH.acrossM, GUN_BENCH.downM + 0.7), h: RANGE_HEADING + Math.PI, name: "the range's gun bench" }, ...Object.fromEntries(petrolStations.map((s, i) => [i ? `macken-${i + 1}` : 'macken', { ...stationSpot(s), name: s.name }])),   // go macken, macken-2: beside the pumps
     ...(hagaStart ? { hagabanan: { ...hagaStart, name: "Hagabanan's start gate" } } : {}),   // go hagabanan: just past the gate, facing down the start straight
     ...(lab.on('donuts') ? { donuts: () => { if (game.inCar) return { ...DONUT_START, name: 'the car park by the raggare' }; bringDonutCar(); return { x: DONUT_START.x - Math.cos(DONUT_START.h) * DOOR_STAND_M, z: DONUT_START.z - Math.sin(DONUT_START.h) * DOOR_STAND_M, h: DONUT_START.h, name: 'your car on the car park' }; } } : {}),   // go donuts (lab donuts): your last car brought out, you at its door
-    vattenskoter: () => game.ride ? refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.') : (mooredJetski(), { x: JETSKI_MOORING.x, z: JETSKI_MOORING.z + JETSKI_SHORE_M, h: JETSKI_MOORING.h, name: "the camping's jetski" }),   // go vattenskoter (#2786): the hire jetski back at its mooring, and you on the bank behind it, in reach
+    vattenskoter: () => game.ride ? refuse(GO_REFUSAL.IN_CAR, actions.offFirst) : (mooredJetski(), { x: JETSKI_MOORING.x, z: JETSKI_MOORING.z + JETSKI_SHORE_M, h: JETSKI_MOORING.h, name: "the camping's jetski" }),   // go vattenskoter (#2786): the hire jetski back at its mooring, and you on the bank behind it, in reach
     bakgarden: { ...WITNESS_YARD, name: 'the yard behind Torget' },   // go bakgarden: the witness mode's spot, out of every street's sight
     hemkop: { ...PANT_STAND_AT, name: "the pantmaskin at Hemköp" },   // go hemkop: in front of the pantmaskin by its door
     frisor: salonGoTarget(game),   // go frisor: inside, behind the chair, facing it and the mirror (#2924); refused in a car, which couldn't get out of the room
@@ -1382,7 +1382,7 @@ places.registerCommands(commands, (x, z, name, h, car) => { leaveHouse(); if (cr
     vaxjovagen: { x: -42, z: 350, h: Math.atan2(-16, -36), name: 'Växjövägen, heading out of the village' },   // go vaxjovagen: south of the houses, facing down the road out, where three stars set a roadblock ahead (#2764)
     traffic: () => { if (game.ride) return refuse(GO_REFUSAL.IN_CAR, actions.offFirst); const at = fleet.stopNearestTraffic(player);   // go traffic: on foot at a traffic car's driver's door, where it waits for you to take it (#1763)
       return at ? { ...at, name: "a traffic car's door" } : refuse(GO_REFUSAL.NO_TRAFFIC, 'No traffic to go to.'); },
-    person: () => { if (game.ride) return refuse(GO_REFUSAL.IN_CAR, 'Get out of the car first.'); const n = crowd.nearestToVisit(player.x, player.z); if (!n) return refuse(GO_REFUSAL.NO_PERSON, 'Nobody about to talk to.');   // go person: a step from the nearest person who'd talk, facing them, so E talks (#718)
+    person: () => { if (game.ride) return refuse(GO_REFUSAL.IN_CAR, actions.offFirst); const n = crowd.nearestToVisit(player.x, player.z); if (!n) return refuse(GO_REFUSAL.NO_PERSON, 'Nobody about to talk to.');   // go person: a step from the nearest person who'd talk, facing them, so E talks (#718)
       const d = Math.hypot(player.x - n.x, player.z - n.z) || 1, ux = (player.x - n.x) / d, uz = (player.z - n.z) / d; return { x: n.x + ux * VISIT_STAND_M, z: n.z + uz * VISIT_STAND_M, h: Math.atan2(-ux, uz), name: 'someone in the street' }; },
     range: { ...GALLERY_SPOT, name: "the shooting range's firing line" },   // go range: where E starts a round (#545)
     slattsjobadet: { ...BEACH_SPOT, name: BEACH_LABEL.t },   // go slattsjobadet: on the sand by the water at Slättsjön's bathing place, facing the lake (#2602)

@@ -431,7 +431,7 @@ export function actionOffers(
       'talk to the person in reach',
       'What E does on foot beside someone in the street (#718): they stop, turn to you and say a line.',
       () => {
-        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+        if (game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, own.offFirst());
         const said = onFoot() ? (g.person?.talk() ?? null) : null;
         return said === null ? away('Nobody in reach to talk to.') : 'They say: ”' + said + '”';
       },

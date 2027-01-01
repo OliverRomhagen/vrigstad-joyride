@@ -1097,6 +1097,7 @@ describe('a police car that arrives slowly, on the real driving model (#2645)', 
       player: target,
       riding: true,
       inCar: true,
+      offFirst: () => 'Get out of the car first.',
     });
     const police = Object.assign(newCar('polis', x, 0, h, CarMode.POLICE, T, T.cols[0]!), { stuck: 0 });
     const { deps, world } = wanted();

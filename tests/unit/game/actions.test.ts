@@ -1156,6 +1156,7 @@ describe('riding a horse (lab horses)', () => {
     a.getOnRide(horse().c);
     expect(a.offFirst).toBe('Get off the horse first.');
     expect(commands.execute('enter', 'input')).toMatchObject({ ok: false, text: 'Get off the horse first.' });
+    expect(commands.execute('talk', 'input')).toMatchObject({ ok: false, text: 'Get off the horse first.' });
   });
 
   it('exit steps you off at a walk, and at a trot you jump off and land hard', () => {

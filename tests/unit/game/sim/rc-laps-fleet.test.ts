@@ -78,6 +78,7 @@ function lap(world: Partial<WorldData>, parked: CarType | null, secs: number, op
     player: { x: 0, z: village ? -1000 : -SIZE_M / 2 },
     riding: false,
     inCar: false,
+    offFirst: () => 'Get out of the car first.',
   });
   const toy = f.add(car('rc', RC_STAND_SPOT.x, RC_STAND_SPOT.z, RC_STAND_SPOT.h, CarMode.PLAYER)),
     other = parked ? f.add(car(parked, ON_WAY.x, ON_WAY.z, ON_WAY.across, CarMode.PARKED)) : null,
