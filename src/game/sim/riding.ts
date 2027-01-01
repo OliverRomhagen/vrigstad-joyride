@@ -63,6 +63,8 @@ export interface RideControl {
   readonly radiusM: number;
   readonly view: RideView;
   step(dt: number, intent: RideIntent): void;
+  /** something in its way (a car) pushed it off (x, z), where it stood: met squarely it stops, at a glance it turns along it and slows */
+  bumped(x: number, z: number): void;
   /** you are off it: it stops, and goes on without you where it stands */
   letGo(): void;
   /** you are off it far away (Gripen!, R, knocked out): it is put back where it belongs */

@@ -1132,6 +1132,7 @@ describe('riding a horse (lab horses)', () => {
         radiusM: 0.9,
         view: { distM: 7, distPerMs: 0.1, lookM: 2 },
         step: () => void done.push('step'),
+        bumped: () => void done.push('bumped'),
         letGo: () => void done.push('let go'),
         sendHome: () => void done.push('home'),
       };

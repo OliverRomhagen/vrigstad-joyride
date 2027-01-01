@@ -116,6 +116,9 @@ export function rideHorse(k: Rideable, rein: Rein, i: RideIntent, dt: number, wo
   if (k.x !== tx || k.z !== tz) hitWall(k, sx, sz, tx, tz);
 }
 
+/** Something that isn't a wall (a car, loop.ts) pushed `k` off (x, z), where it stood: it stops, or turns along it, as at a wall. */
+export const bumpHorse = (k: Rideable, x: number, z: number) => hitWall(k, x, z, x, z); // pushed only away from it: no step along it to undo
+
 // pushed back from (tx, tz) by a wall, the world's edge or another horse, having started the step at (sx, sz): met squarely,
 // or fast, it stops where it started along what it met, so pressing into a wall at a slant doesn't slide it there like a
 // statue; at a glance it loses the speed it had into what it met, once, and turns along it, so the next step slides on

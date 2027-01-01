@@ -9,7 +9,7 @@ import { makeRnd } from '#world/random';
 import { command } from './command-args';
 import { type Commands, type Outcome, refuse } from './commands';
 import { INTERACTION_RANK, INTERACTION_REFUSAL, type Interaction } from './interactions';
-import { HORSE_R_M, newRein, type RideWorld, rideHorse, STEP_OFF_MS } from './sim/horse-ride';
+import { bumpHorse, HORSE_R_M, newRein, type RideWorld, rideHorse, STEP_OFF_MS } from './sim/horse-ride';
 import { type Horse, HorseHerd } from './sim/horses';
 import { PADDOCK_CORNERS } from './sim/paddock';
 import type { RideControl, RideView } from './sim/riding';
@@ -159,6 +159,7 @@ export class HorsesLab {
         radiusM: HORSE_R_M,
         view: HORSE_VIEW,
         step: (dt, intent) => rideHorse(k, rein, intent, dt, world),
+        bumped: (x, z) => bumpHorse(k, x, z),
         letGo: () => {
           Object.assign(rein, newRein());
           herd.letGo(k);

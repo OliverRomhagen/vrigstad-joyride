@@ -523,8 +523,9 @@ export class GameLoop {
 
   // a car that hits what you ride hard enough to hurt you on foot throws you off it, away from the car; a softer one only
   // pushes the horse aside, as it pushes you
-  private hitWhileRiding({ ride: r, radiusM }: RideControl) {
-    const { g } = this,
+  private hitWhileRiding(steered: RideControl) {
+    const { ride: r, radiusM } = steered,
+      { g } = this,
       { game, cars } = g;
     for (const c of cars) {
       if (Math.abs(r.x - c.x) > c.T.lengthM + radiusM || Math.abs(r.z - c.z) > c.T.lengthM + radiusM) continue;
@@ -534,8 +535,11 @@ export class GameLoop {
         d = Math.hypot(dx, dz),
         apart = bodyRadius(c) + radiusM;
       if (d >= apart || d <= 0.01) continue;
+      const x0 = r.x,
+        z0 = r.z;
       r.x += (dx / d) * (apart - d);
       r.z += (dz / d) * (apart - d);
+      steered.bumped(x0, z0); // run into squarely it stops, rather than gallop on the spot against the car
       const a = c.mode === CarMode.AI ? c.h : c.vh,
         towardsMs = impactSpeed(Math.sin(a) * c.v, -Math.cos(a) * c.v, -dx / d, -dz / d),
         n = c.T.toy ? 0 : runOverHurt(towardsMs);

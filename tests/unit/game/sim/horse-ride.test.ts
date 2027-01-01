@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bumpHorse,
   GALLOP_HOLD_S,
   Gait,
   HORSE_R_M,
@@ -166,6 +167,26 @@ describe('riding a horse', () => {
     const z = k.z;
     ride(k, ask(1, FULL), 0.5, WALL, rein);
     expect(z - k.z).toBeGreaterThan(RIDE_GALLOP_MS * 0.4); // on along the wall
+  });
+
+  it('pushed back by a car met head on at a gallop, stops; met at a glance, turns along it and slows', () => {
+    const k = horse();
+    k.v = RIDE_GALLOP_MS; // galloping north
+    bumpHorse(k, k.x, k.z - 0.3); // a car ahead pushed it 0.3 m back south
+    expect(k.v).toBe(0);
+    expect(k.z).toBe(0); // left where the push put it
+
+    const g = horse();
+    g.v = RIDE_GALLOP_MS;
+    g.h = 0.2; // a little east of north
+    bumpHorse(g, g.x + 0.1, g.z); // a car along its east side pushed it west
+    expect(g.h).toBeCloseTo(0); // along the car
+    expect(g.v).toBeGreaterThan(0);
+    expect(g.v).toBeLessThan(RIDE_GALLOP_MS);
+
+    const still = horse();
+    bumpHorse(still, 0, -0.3); // standing, it is only pushed
+    expect(still.h).toBe(0);
   });
 
   it('doesn’t go through another horse', () => {
