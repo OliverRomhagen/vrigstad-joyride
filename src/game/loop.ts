@@ -218,6 +218,7 @@ const DIVE_MIDDLE_M = 0.9, // the box person's middle over its feet (m): the bod
   DIVE_HOLD_S = 0.35,
   SWIM_OFF_PUSH = 0.3,
   DIVE_JUMPED_M = 2,
+  DIVE_MOVED_M = 5, // after a dive, this far from where it went in you were moved (`go`, a respawn): swimming covers 2.4 m in the wait
   BOARD_EPS_M = 0.02; // feet this near a platform's boards stand on it
 
 export class GameLoop {
@@ -671,7 +672,8 @@ export class GameLoop {
       if (this.diveBackS > 0) {
         if (input.push < SWIM_OFF_PUSH) this.stickFree = true;
         else if (this.stickFree) this.diveBackS = 0;
-        if (jump || !live || !wet) this.diveBackS = 0;
+        if (jump || !live || !wet || Math.hypot(player.x - this.diveAt.x, player.z - this.diveAt.z) > DIVE_MOVED_M)
+          this.diveBackS = 0;
       }
       if (dive.active && !takesOff) {
         player.x += dive.vx * dt;

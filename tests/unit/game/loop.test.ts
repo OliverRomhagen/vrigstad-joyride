@@ -549,6 +549,16 @@ describe('GameLoop', () => {
       expect(o.loop.climbing?.t).toBeGreaterThan(0);
     });
 
+    it("doesn't pull you back to the tower after `go` or a respawn has moved you into other water", () => {
+      const o = onTop(2.6);
+      jumpOff(o, () => [0, 0]);
+      expect(o.dives.finished).toHaveBeenCalledTimes(1);
+      o.player.x += 40; // still in the lake, far off
+      for (let i = 0; i < 150; i++) o.step(STEP_S, 0, 0);
+      expect(o.loop.climbing).toBeNull();
+      expect(o.player.x).toBeGreaterThan(40);
+    });
+
     it('keeps you swimming when you let go of the stick and push it again after the water', () => {
       const o = onTop(2.6);
       jumpOff(o, () => [0, 1]); // W held into the water: that alone doesn't swim off
