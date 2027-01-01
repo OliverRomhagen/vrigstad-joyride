@@ -40,6 +40,20 @@ const SWIM_LEAN_RAD = 0.55, // into the breaststroke, the body leans this far fo
   SWIM_PULL_RAD = 0.9, // and pull back down to this, under the chest, as the elbows bend
   SWIM_ELBOW_RAD = 1, // by this much, bringing the hands together under the chin, under the surface
   TREAD_SCULL_PER_S = 7; // treading water, the hands scull and the legs pedal at about 1.1 a second
+// Diving (#2603): straight, the arms reach over the head and the legs keep together. Tucked into a ball: the body curls
+// forward, so the head goes down and the back rounds; the legs, folded to this share of their length (the box person has
+// no knees), come up to the chest; and the arms reach down round the shins, the elbows bent and the hands in together
+const DIVE_ARM_RAD = 2.95,
+  TUCK_CURL_RAD = 1.3,
+  TUCK_LEG_RAD = 2.8,
+  TUCK_LEG_K = 0.55,
+  TUCK_ARM_RAD = 0.9,
+  TUCK_ARM_IN_RAD = 0.5,
+  TUCK_ELBOW_RAD = 1.2;
+const X_AXIS = new THREE.Vector3(1, 0, 0),
+  Y_AXIS = new THREE.Vector3(0, 1, 0),
+  _yaw = new THREE.Quaternion(),
+  _turn = new THREE.Quaternion();
 const LYING_LIFT_M = 0.15; // knocked flat on your back, the body lifts by about half its depth, so it lies on the ground
 /**
  * Carrying a held item (#339), as you would a shovel you're about to swing: in the right hand at your side, the hand round
@@ -147,6 +161,32 @@ export class PlayerPose {
     const s = Math.sin(phase);
     this.limbs(0.45 + 0.35 * s, 0.45 - 0.35 * s, 2.7 - 0.3 * s, -0.1, 2.7 + 0.3 * s, 0.1);
     return this.body(0, -0.12, 0); // a little into the ladder's lean
+  }
+
+  /** Diving (#2603): straight, or `tucked` into a ball, curled forward by the lean. The body is turned by diveTurn. */
+  dive(tucked: boolean) {
+    this.transmitter.visible = this.held.visible = this.finger.visible = false;
+    const { legs, forearms } = this.m;
+    if (tucked) {
+      this.limbs(TUCK_LEG_RAD, TUCK_LEG_RAD, TUCK_ARM_RAD, TUCK_ARM_IN_RAD, TUCK_ARM_RAD, -TUCK_ARM_IN_RAD);
+      for (const f of forearms ?? []) f.rotation.x = TUCK_ELBOW_RAD;
+    } else this.limbs(0, 0, DIVE_ARM_RAD, -0.1, DIVE_ARM_RAD, 0.1);
+    legs[0].scale.y = legs[1].scale.y = tucked ? TUCK_LEG_K : 1;
+    return this.body(0, tucked ? TUCK_CURL_RAD : 0, 0);
+  }
+
+  /**
+   * Turns the body for a dive (#2603): facing `yaw` (three's rotation.y), somersaulted `pitch` forward and twisted
+   * `twist` to the right about its own length, all about its middle, `middle` m over its feet, which is put at (x, y, z).
+   */
+  diveTurn(x: number, y: number, z: number, yaw: number, pitch: number, twist: number, middle: number) {
+    const m = this.m;
+    m.quaternion
+      .copy(_yaw.setFromAxisAngle(Y_AXIS, yaw))
+      .multiply(_turn.setFromAxisAngle(X_AXIS, -pitch))
+      .multiply(_turn.setFromAxisAngle(Y_AXIS, -twist));
+    _along.set(0, middle, 0).applyQuaternion(m.quaternion);
+    m.position.set(x - _along.x, y - _along.y, z - _along.z);
   }
 
   /** `t` s into the emote. Loops repeat on their own beat; the others ease in and out over their length in EMOTES. */
