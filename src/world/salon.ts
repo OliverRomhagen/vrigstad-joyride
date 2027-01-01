@@ -1,7 +1,8 @@
-// The hair salon at Torget 1 (#2924): the room you walk into at the west end of Torget 9's beige house (landmarks.ts
-// TORGET_9), where its shop window and door are, and where its furniture stands. Plain data and pure functions, in the
-// room's own frame (rooms.ts): u east along the shop front from its west wall, v south into the shop. The game opens it
-// (main.ts), render/salon.ts draws it and src/game/salon.ts seats you in its barber chair.
+// The hair salon at Torget 11 (#2924): the room you walk into at the west end of the beige house, Torget 11, which the
+// TORGET_9 landmark draws beside Torget 9's white one (landmarks.ts), where its shop window and door are, and where its
+// furniture stands. Plain data and pure functions, in the room's own frame (rooms.ts): u east along the shop front from
+// its west wall, v south into the shop. The game opens it (main.ts), render/salon.ts draws it and src/game/salon.ts
+// seats you in its barber chair.
 import type { StandingSolid } from './buildings';
 import type { Poi, WorldData } from './data';
 import type { Heightfield } from './heightfield';
@@ -108,7 +109,11 @@ export function seatFloorAt(room: Pick<Room, 'floorY'>, x: number, z: number): n
   return Math.hypot(x - c.x, z - c.z) <= SEAT_R_M ? room.floorY + SEAT_FLOOR_M : null;
 }
 
-/** The OSM node id of the real salon at Torget 1 (rättSTiL), which the map data puts in this house: the room is its shop. */
+/**
+ * The OSM node id of the real salon, rättSTiL, which the map data puts where the beige house meets the white one, with
+ * the address it had before it moved: Vrigstads hembygdsförening says it moved to Torget 11, the beige house, in spring
+ * 2021. The room is its shop.
+ */
 const SALON_POI_ID = 619250561;
 
 // the real salon's POI: its node, as a way can carry the same id (`Poi.i` is unique only with `e`, which a node leaves out)

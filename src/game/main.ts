@@ -683,7 +683,7 @@ const buildings = new BuildingIndex(D), { footprints: bPolys } = buildings;
 const collide = buildings.collide.bind(buildings);
 buildings.addBarrier(bridges);   // the bridges' railings stop cars, people and cats as walls do (#238)
 const yard = yardLayout(bPolys, hAt); for (const i of yard.passable) buildings.stopColliding(i);   // Skroten (src/game/skroten-yard.ts): its workshop becomes walls you can drive between
-const salonAt = salonRoom(heightfield);   // the hair salon at Torget 1 (#2924, src/world/salon.ts): its chairs, counter and basin in src/game/salon.ts, render/salon.ts
+const salonAt = salonRoom(heightfield);   // the hair salon at Torget 11 (#2924, src/world/salon.ts): its chairs, counter and basin in src/game/salon.ts, render/salon.ts
 const rooms: readonly Room[] = [salonAt];   // the insides you walk into (src/world/rooms.ts): cut out of their houses, walls and doors as solids
 for (const r of rooms) openRoom(buildings, r);
 const salonFurniture = salonSolids();
