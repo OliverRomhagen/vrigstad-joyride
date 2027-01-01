@@ -301,7 +301,11 @@ describe('StreetFurniture', () => {
     expect(drawn(5)).toEqual([true, true, true, true, false]); // the other stays
     f.setPaneBroken(shelter.id, 3, true); // broken while it lies there: gone from it too
     expect(knocked.children).toHaveLength(4);
-    f.setPaneBroken(shelter.id, 1, false); // mended while it lies there: back once it stands again
+    f.setPaneBroken(shelter.id, 1, false); // mended while it lies there: back on it at once, where it lies
+    expect(knocked.children).toHaveLength(5);
+    f.setPaneBroken(shelter.id, 1, false); // mended twice: still one pane
+    expect(knocked.children).toHaveLength(5);
+    expect(drawn(0)).toEqual([false, false, false, false, false]); // and not in the batch while it lies there
     f.reattach(shelter);
     expect(drawn(0)).toEqual([true, true, true, false, true]);
     f.dispose();
