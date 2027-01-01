@@ -501,7 +501,7 @@ export class CameraRig {
         pz + (tz / toToy) * (1 - k) + (az / toAim) * k,
       );
     } else camera.lookAt(T.x, ty + lookY, T.z);
-    const shot = game.started && !game.inCar && !toy ? this.g.shot : null;
+    const shot = game.started && !game.ride && !toy ? this.g.shot : null;
     if (shot) {
       camera.position.set(shot.from.x, shot.from.y, shot.from.z);
       camera.lookAt(shot.to.x, shot.to.y, shot.to.z);
