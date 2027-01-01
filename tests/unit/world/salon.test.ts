@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { WorldData } from '#world/data';
+import { type Poi, PoiKind, type WorldData } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { landmarksByBuilding, TORGET_9 } from '#world/landmarks';
 import { inFrame, pointInPolygon } from '#world/polygon';
@@ -83,5 +83,17 @@ describe('the salon', () => {
     expect(hairdressers(signs)).toEqual([]);
     expect(signs.length).toBe(planned.length);
     expect(signs.at(-1)!.text).toBe('Frisör');
+  });
+
+  it("drops only the real salon's node's sign, not a way's with the same OSM id", () => {
+    const own = withSalonSign([], [], room)[0]!,
+      // nodes and ways number separately: the real salon is node 619250561
+      pois: Poi[] = [
+        { i: 619250561, k: PoiKind.SHOP, s: 'hairdresser', x: 0, z: 0 },
+        { i: 619250561, e: 'w', k: PoiKind.SHOP, s: 'hairdresser', x: 0, z: 0 },
+      ],
+      planned = [0, 1].map(poi => ({ ...own, poi, text: `poi ${poi}` })),
+      signs = withSalonSign(planned, pois, room);
+    expect(signs.map(s => s.text)).toEqual(['poi 1', 'Frisör']);
   });
 });
