@@ -1,7 +1,7 @@
 // A dive's splash (#2603): white spray thrown up from where it went in, with the car smoke's puffs (puffs.ts). A clean
 // dive throws up a little, a magplask more, a bomben a fountain; with reduced motion it's foam on the water that fades
 // where it lies, nothing thrown.
-import * as THREE from 'three';
+import { col } from '#world/three-legacy';
 import { DiveKind } from '../sim/dive';
 import type { PuffLook, PuffPool } from './puffs';
 
@@ -22,7 +22,7 @@ const look: PuffLook = {
   size: 0,
   grow: 0,
   alpha: 0.75,
-  color: new THREE.Color(0xf4f8fb),
+  color: col(0xf4f8fb),
 };
 
 /** Throws up the splash of a dive that went in as `kind` at (x, y, z), y the water's surface. */
