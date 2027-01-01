@@ -345,6 +345,16 @@ describe('Actions.action', () => {
     expect(t.game.stolen).toBe(1);
   });
 
+  it('takes a ride nobody keeps with no star, no word of a theft and nothing counted as stolen', () => {
+    const c = parked({ keeper: Keeper.NOBODY }),
+      t = actions({ cars: [c] });
+    t.a.action();
+    expect(t.game.inCar).toBe(true);
+    expect(c.keeper).toBe('player');
+    expect(t.calls).toEqual([]);
+    expect(t.game.stolen).toBe(0);
+  });
+
   it("on Skroten's ring, E in the car asks Skroten instead of getting you out", () => {
     const c = parked(),
       t = actions({ cars: [c], skroten: true });
