@@ -190,6 +190,11 @@ describe('GameLoop', () => {
     frame(2100); // back: this frame passes only what came after
     expect(passPausedTime.mock.calls[2][0]).toBeCloseTo(0.1);
     expect(showPaused).toHaveBeenCalledTimes(2); // the sky changed while hidden: drawn again
+    loop.passTimeUnseen(2200);
+    frame(2190); // a frame stamped before the timer ran: no time passes backwards, and none twice
+    expect(passPausedTime.mock.calls[4][0]).toBe(0);
+    loop.passTimeUnseen(2150); // nor from a timer behind the last frame
+    expect(passPausedTime).toHaveBeenCalledTimes(5);
   });
 
   it('chases you by the on-foot rules on foot, and by the car rules inside a safehouse', () => {

@@ -152,7 +152,7 @@ const HOUR_S = 3600;
 /** The last hour a real clock is set to: a minute before midnight, for 24. */
 export const LAST_HOUR = DAY_H - 1 / 60;
 const DAY_MS = 24 * HOUR_S * 1000;
-const CET_H = 1,
+export const CET_H = 1,
   CEST_H = 2; // Sweden's winter and summer time, hours ahead of UTC
 const DST_SWITCH_UTC_H = 1; // the EU changes its clocks at 01:00 UTC on the last Sunday of March and of October
 const MARCH = 2,

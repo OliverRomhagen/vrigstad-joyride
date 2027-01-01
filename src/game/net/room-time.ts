@@ -4,6 +4,8 @@
 // there by its computer's clock, not by the game's steps, whose time runs slow below 15 fps (docs/multiplayer.md, "No
 // shared clock"). No three.js or DOM here.
 import {
+  CEST_H,
+  CET_H,
   type DayClock,
   type DayPace,
   MAX_SPEED,
@@ -28,7 +30,7 @@ const TIME_REPEATS = 3,
   EASE_MS = 1500,
   // what a peer may say: a moment up to about the year 2286, on Swedish winter or summer time (hours ahead of UTC)
   MAX_MOMENT_MS = 1e13,
-  OFFSETS_H: readonly number[] = [1, 2];
+  OFFSETS_H: readonly number[] = [CET_H, CEST_H];
 
 /** The host's clock, as a snapshot carries it. */
 export interface RoomTime {
@@ -95,10 +97,13 @@ export class TimeSender {
       swedishNow = pace.real && pace.running,
       at = swedishNow ? c.utcNow() : momentOf(c.clock);
     if (at === null) return null; // the game's own day has no moment to share
+    // on the title screen a running game-day clock stands, whatever its pace says: nothing goes until Start, so a guest
+    // keeps its own, and isn't left with a held clock should the host leave before Start
+    if (pace.running && !swedishNow && !c.started()) return null;
     const now: RoomTime = {
         at: Math.round(at),
         offsetH: swedishNow ? swedishUtcOffsetH(at) : c.clock.real!.utcOffsetH,
-        running: pace.running && (swedishNow || c.started()), // on the title screen a game-day clock stands
+        running: pace.running,
         speed: pace.speed,
         swedish: !!pace.real,
       },

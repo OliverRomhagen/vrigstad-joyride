@@ -191,18 +191,30 @@ describe("the host's time of day in a room", () => {
     }
   });
 
-  it("holds a guest's clock while the host is on the title screen, where a game-day clock stands", () => {
+  it('sends no running game-day clock while the host is on the title screen, where it stands', () => {
     const { join, run } = room(),
       host = join('h', 14),
       guest = join('g', 8);
     host.started = false;
     run(2000);
-    expect(guest.day.pace).toMatchObject({ running: false, fromHost: true });
-    expect(apartS(host, guest)).toBeLessThan(0.001);
+    expect(guest.day.pace.fromHost).toBeUndefined(); // its own until the host starts
+    expect(guest.day.clock.hour).toBeCloseTo(8, 2);
     host.started = true; // Start
     run(1000);
-    expect(guest.day.pace.running).toBe(true);
+    expect(guest.day.pace).toMatchObject({ running: true, fromHost: true });
     expect(apartS(host, guest)).toBeLessThan(1);
+  });
+
+  it('leaves a guest whose host left before Start on a clock that runs', () => {
+    const { join, run } = room(),
+      host = join('h', 14),
+      guest = join('g', 8);
+    host.started = false;
+    run(1000);
+    host.playing = false;
+    host.transport.close();
+    run(1000);
+    expect(guest.day.pace.running).toBe(true);
   });
 
   it("takes the time only from the host, never from a guest's word", () => {

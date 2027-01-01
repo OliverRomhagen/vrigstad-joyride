@@ -499,7 +499,7 @@ still set it up, and nothing of the room's time is saved: as a link's, it isn't,
 themselves. When the host leaves, or the guest does, the guest plays on from the room's time at the room's pace. A host
 on Swedish time sends the moment from its computer's clock, so a host whose page is in the background, drawing no
 frames, still sends the time as it runs; off it, the room's backup timer passes the host's paused clock as a frame
-would. Before Start the host's own clock stands, and is sent as held. Skroten's hours are still the seller's to
+would. Before Start a host's running game-day clock stands, so it isn't sent until Start. Skroten's hours are still the seller's to
 check: a guest's clock trails the host's a little.
 
 **RC planes shooting each other** (#703; `src/game/net/toy-fights.ts`). The shooter tests its own
