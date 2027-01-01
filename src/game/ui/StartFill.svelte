@@ -24,6 +24,7 @@ const READY_LINE = 'Ready to go'; // said, not shown: the button says Start
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={percent}
+    aria-valuetext="{percent}%, {view.startLabel}"
     style:--creep-ms="{view.aimMs}ms"
   >
     <span class="label">{view.startLabel}</span>
@@ -71,6 +72,9 @@ const READY_LINE = 'Ready to go'; // said, not shown: the button says Start
   color: #1a1a14;
   will-change: transform;
 }
+.ready > .label {
+  visibility: hidden; /* the button under it is gold with its own Start already: only the closing fill shows */
+}
 @media (prefers-reduced-motion: no-preference) {
   /* both move with one timing, so the dark words stay under the light ones. A fast ease-out that is mostly there by a
      third of the way: a step that runs long on a slow phone still sees the fill move at first, and then creep */
@@ -86,5 +90,23 @@ const READY_LINE = 'Ready to go'; // said, not shown: the button says Start
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* High Contrast replaces every colour, which would show Start's own text under the label and lose the fill's edge:
+   the system's own pair instead, the fill in Highlight */
+@media (forced-colors: active) {
+  .start-fill,
+  .fill,
+  .label {
+    forced-color-adjust: none;
+  }
+  .label {
+    color: ButtonText;
+  }
+  .fill {
+    background: Highlight;
+  }
+  .dark {
+    color: HighlightText;
+  }
 }
 </style>

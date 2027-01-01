@@ -318,7 +318,7 @@ body:has(#build-panel:not([hidden])) :is(#joy, #pad) { visibility: hidden; }
 @media (hover: hover) { #go:hover { filter: brightness(1.08); } }
 #go:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 #go[data-loading] { background: rgba(242, 194, 48, .35); color: var(--ink); cursor: progress; filter: none; }   /* held until the game has loaded (#542); still takes a press, which starts the game once it can */
-#go[data-loading][data-filled] { color: transparent; }   /* the fill over it shows the step instead; its own text stays what a screen reader says */
+#go[data-loading][data-filled] { color: transparent; forced-color-adjust: none; }   /* the fill over it shows the step instead; its own text stays what a screen reader says */
 @media (prefers-reduced-motion: no-preference) { #go[data-filled]:not([data-loading]) { animation: go-ready .5s ease-out .2s; } }   /* one quiet pulse once ready, after the fill has handed over (HANDOFF_MS, src/game/ui/loading.svelte.ts) */
 @keyframes go-ready { 40% { filter: brightness(1.18); } }
 #card .fine { font-size: 12px; color: var(--dim); margin-top: 12px; }
