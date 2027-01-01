@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CashRain, GAWK_LINES, RAIN_LINES } from '#game/cash-rain';
 import { RAIN_KR } from '#game/economy';
 import { newGameState } from '#game/state';
+import { ridden } from './ridden';
 
 function rain(o: { kr?: number; seen?: boolean; calm?: boolean; menuOpen?: boolean; lyingLow?: boolean } = {}) {
   const game = { ...newGameState(), started: true },
@@ -36,10 +37,9 @@ describe('låt det regna', () => {
     expect(t.later).toEqual([GAWK_LINES[0]]);
   });
 
-  it('rains around the car you drive', () => {
+  it('rains around what you ride', () => {
     const t = rain();
-    t.game.inCar = true;
-    t.game.pcar = { x: 10, z: -2 } as typeof t.game.pcar;
+    t.game.ride = { ...ridden(), x: 10, z: -2 };
     t.r.makeItRain();
     expect(t.drops).toEqual([{ x: 10, z: -2 }]);
   });

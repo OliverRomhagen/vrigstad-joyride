@@ -175,7 +175,7 @@ export class GilletHost {
         // he took his post beside his spot, you on it: back onto it once you're off
         else if (
           this.fromPost() > ARRIVE_M &&
-          (g.inCar || Math.hypot(g.you.x - POST.x, g.you.z - POST.z) > TAKE_POST_M)
+          (g.riding || Math.hypot(g.you.x - POST.x, g.you.z - POST.z) > TAKE_POST_M)
         )
           this.setOffTo(TO_SPOT);
         break;
@@ -192,7 +192,7 @@ export class GilletHost {
       }
       case GilletHostMode.WAIT:
         this.blockedS += dt;
-        faceTowards(o, GAIT, !g.inCar && fromYou < WAIT_WATCH_M ? g.you : this.home.target, dt);
+        faceTowards(o, GAIT, !g.riding && fromYou < WAIT_WATCH_M ? g.you : this.home.target, dt);
         if (this.waitS <= 0) this.become(GilletHostMode.WALK); // on to the same waypoint: he never gives the trip up
         break;
       case GilletHostMode.INSIDE:
@@ -219,7 +219,7 @@ export class GilletHost {
 
   private watching() {
     const { g, host: o } = this;
-    return !g.inCar && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
+    return !g.riding && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
   }
 
   // turns him towards the cottage's door, a step at a time; true once he faces it, to step through

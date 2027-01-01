@@ -549,7 +549,7 @@ export class GameLoop {
     // so a car can still run you over and the police still find you there
     const remote = g.remote;
     if (remote) {
-      const steering = !!remote.steering && !game.inCar;
+      const steering = !!remote.steering && !game.ride;
       remote.step(dt, steering ? my : 0, steering ? mx : 0, steering && !!keys.brake);
       if (remote.steering) {
         mx = my = 0;
@@ -715,7 +715,7 @@ export class GameLoop {
     if (tiring === StaminaEvent.OUT) g.drowned();
     else if (tiring !== StaminaEvent.NONE) g.toast(tiring === StaminaEvent.TIRED ? TIRED_LINE : SPENT_LINE);
     this.lap(PerfSection.PLAYER);
-    const T = game.inCar && game.pcar ? game.pcar : player;
+    const T = game.ride ?? player;
     for (const c of cars) if (c.mode === CarMode.AI) g.updateTraffic(c as TrafficCar, dt); // spawnTraffic gives every 'ai' car its place on the road
     this.pruneT -= dt;
     if (this.pruneT <= 0) {
@@ -727,7 +727,7 @@ export class GameLoop {
     this.lap(PerfSection.PEOPLE);
     g.updateCats(T, dt);
     this.lap(PerfSection.CATS);
-    this.chased = g.wanted.update(dt, T, player.speed, !game.inCar && !places.inside, !game.inCar && game.onRoof); // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
+    this.chased = g.wanted.update(dt, T, player.speed, !game.ride && !places.inside, !game.ride && game.onRoof); // inside a safehouse the police wait outside, as for a car; under a roof you're on, too
     this.lap(PerfSection.POLICE);
     for (const { update, section } of this.stepUpdates) {
       update(dt);
@@ -903,12 +903,12 @@ export class GameLoop {
       focus.steady = this.steady;
     }
     // a toy you steer by remote: the camera follows it, while you stand drawn where you are
-    const toyCar = game.inCar ? null : (g.remote?.steeredCar ?? null);
+    const toyCar = game.ride ? null : (g.remote?.steeredCar ?? null);
     if (toyCar) {
       this.smoothing.between(toyCar, alpha, at);
       focus.floor = focus.y = toyCar.air;
       focus.steady = false;
-    } else if (!game.inCar && g.remote?.drawnAt(alpha, this.toyAt)) {
+    } else if (!game.ride && g.remote?.drawnAt(alpha, this.toyAt)) {
       const toy = this.toyAt;
       at.x = toy.x;
       at.z = toy.z;
@@ -921,7 +921,7 @@ export class GameLoop {
     focus.z = at.z;
     this.lap(PerfSection.OTHER);
 
-    const T = game.inCar && game.pcar ? game.pcar : player;
+    const T = game.ride ?? player;
     this.catsBetween.behindS = (1 - alpha) * STEP_S;
     g.drawCats(dt, this.catsBetween);
     // not while paused, as updateRagdolls below: the weapons pose their dancers and stumblers over the crowd's pose, and
@@ -943,7 +943,7 @@ export class GameLoop {
     this.lap(PerfSection.EFFECTS);
     // not while paused: the weapons read a menu as a reason to let go, and would drop a throw being wound up
     if (!game.paused) g.updateRagdolls(dt);
-    if (!game.inCar && g.player.mesh.rotation.y !== this.drawnYaw) this.faceAsTurned();
+    if (!game.ride && g.player.mesh.rotation.y !== this.drawnYaw) this.faceAsTurned();
     this.lap(PerfSection.RAGDOLLS);
     if (this.chased) {
       this.blinkT += dt;

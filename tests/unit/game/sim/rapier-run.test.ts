@@ -28,7 +28,7 @@ function wire(cars: { x: number; z: number; h: number; T: { lengthM: number; wid
       cars,
       people: [],
       player: { x: 0, z: 0 },
-      inCar: () => false,
+      riding: () => false,
       playerCar: () => null,
       solidPeople: [
         { at: () => null, r: 0.35 },
