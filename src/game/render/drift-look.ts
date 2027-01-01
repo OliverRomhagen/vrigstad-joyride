@@ -69,7 +69,8 @@ export function nearerEye(halo: THREE.Sprite, camera: THREE.Camera) {
  * and a pool of light laid on the road. Both untone-mapped, as the lamps' glow is (car-glow.ts).
  */
 export class GlowLook {
-  private readonly texture: THREE.CanvasTexture;
+  /** the soft disc the halos and pools are drawn with, which the fireballs' puffs share */
+  readonly texture: THREE.CanvasTexture;
 
   constructor(doc: Pick<Document, 'createElement'>) {
     this.texture = smokeTexture(doc);
