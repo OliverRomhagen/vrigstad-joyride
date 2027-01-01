@@ -175,10 +175,10 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
     help: 'on Torget at noon with empty cans lying about: pick them up and pant them in the machine at Hemköp',
     showcase: true,
   },
-  // inside the hair salon on Torget, behind the barber chair, facing it and the mirror (#2924): E sits you down for a haircut
+  // inside Permanenten, the hair salon on Torget, behind the barber chair, facing it and the mirror (#2924): E sits you down for a haircut
   {
     name: 'frisor',
-    title: 'Frisör',
+    title: 'Permanenten', // the salon's sign (withSalonSign in src/world/salon.ts)
     lines: 'go frisor',
     help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
     showcase: true,

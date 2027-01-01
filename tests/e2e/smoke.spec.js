@@ -1923,7 +1923,7 @@ test.describe('game (index.html)', () => {
     await expectWebGL(page);
     await pressStart(page);
     await expect.poll(async () => (await state(page)).kr, { timeout: 60000 }).toBe(200);
-    await expect(page.locator('#mode-on')).toHaveText('Frisör'); // a mode with no gateway has its plate too (#2220)
+    await expect(page.locator('#mode-on')).toHaveText('Permanenten'); // a mode with no gateway has its plate too (#2220)
     // the mode stands you within reach of the chair: E sits you down, with the builder on your hair only
     await expect
       .poll(async () => page.locator('#prompt').textContent(), { timeout: 60_000 })
