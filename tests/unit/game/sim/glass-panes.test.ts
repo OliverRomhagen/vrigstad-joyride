@@ -182,6 +182,13 @@ describe('the glass', () => {
     expect(broke).toEqual(['osm:node/1:0', 'osm:node/1:2']);
   });
 
+  it('breaks an end pane with a shot through the opening where the back pane is out', () => {
+    const { glass, broke, y } = setup();
+    expect(glass.shot(0, y, -3, 0, y, 3)).toBe('osm:node/1'); // from behind: the whole back pane breaks
+    expect(glass.shot(0, y, -3, 2.5, y, 1)).toBe('osm:node/1'); // through the opening, on to the right end
+    expect(broke).toEqual(['osm:node/1:0', 'osm:node/1:2']);
+  });
+
   it('breaks a pane where its knocked-over shelter lies, not where it stood', () => {
     // shoved 5 m east and tipped onto its back: turned −90° about x, its up goes to −z and its back (−z) goes down
     const tip = -Math.PI / 2,

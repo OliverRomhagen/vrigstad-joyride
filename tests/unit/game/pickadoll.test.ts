@@ -878,6 +878,36 @@ describe('a shot at a bus shelter whose glass is out (#3057)', () => {
     return knockProp.mock.calls.length;
   }
 
+  // a gegga meeting prop `target` after a step that bounced it back off the frame: whether it flew on through the
+  // opening, and where it is then
+  function meetProp(target: number) {
+    const { p } = weapons({
+        physics: { knockProp: vi.fn(), isTarget: () => false, isLoose: () => false },
+        glass: { shot: () => null, brokenPaneAt: () => (target === 0 ? 'osm:1' : null) },
+        propPlacementId: (i: number) => (i === 0 ? 'osm:1' : 'osm:bin'),
+      }),
+      inner = p as unknown as {
+        keepBefore(s: object): void;
+        flewThroughOpening(s: object, h: object): boolean;
+      },
+      shot = { x: 0, y: 1, z: -9, vx: 0, vy: 0, vz: -60, bounced: 0, ageS: 0.2, lying: false };
+    inner.keepBefore(shot);
+    Object.assign(shot, { x: 0, y: 1, z: -9.99, vz: 30, bounced: 1, ageS: 0 }); // stepShot bounced it off the frame
+    const hit = { kind: HitKind.PROP, x: 0, y: 1, z: -10, target };
+    return { flew: inner.flewThroughOpening(shot, hit), shot };
+  }
+
+  it('flies on through the frame where a pane is out, as it came, and bounces off anything else', () => {
+    const through = meetProp(0);
+    expect(through.flew).toBe(true);
+    expect(through.shot.vz).toBe(-60);
+    expect(through.shot.bounced).toBe(0);
+    expect(through.shot.z).toBeLessThan(-10.1); // past the frame, on its way
+    const bin = meetProp(1);
+    expect(bin.flew).toBe(false);
+    expect(bin.shot.vz).toBe(30);
+  });
+
   it('goes through the opening where a pane is out: the shelter stays standing', () => {
     expect(landOnProp(0)).toBe(0);
   });

@@ -171,6 +171,7 @@ const SCOPE_FWD_M = 0.3, // the camera sits this far ahead of your middle, clear
   SCOPE_ON_K = 0.6; // the scope's edge and cross show, and you are hidden, from this far into the aim
 const TARGET_UP_M = 1; // the soft lock aims this far above its target's feet
 const TRAIL_FROM_M = 1; // a homing pea's trail starts this far along its way
+const OPENING_PASS_M = 0.15; // a shot that meets a shelter's frame where its pane is out flies on from this far past it: through the frame's solid, 7 cm thick, at a slant (#3057)
 const RELOCK_TRAIL_M = 1.5; // and is drawn bright this far on from a bounce that locked it onto a new target
 // weapons only their own character holds (PickadollDeps.ownWeapons)
 const OWN_WEAPONS: ReadonlySet<WeaponId> = new Set([WeaponId.TYSTA_TORA, WeaponId.ENTRAHAKEN]);
@@ -602,6 +603,7 @@ export class Pickadoll {
   private punctures = 0; // tyres a shot burst, for the test hook
   private readonly hit = newHit();
   private glassPlacement: string | null = null; // the shelter whose pane the shot landing now broke on its way, by id
+  private readonly before = { vx: 0, vy: 0, vz: 0, bounced: 0, ageS: 0, lying: false }; // a shot as its step began, for one that flies on through a pane's opening
   private readonly lying: LyingBody[] = []; // those on the ground, as the shots meet them (syncLying)
   private readonly lyingPart: SplatBox = { box: null, halfX: 0, halfY: 0, halfZ: 0, topY: 0, isHead: false }; // what a shot paints on one
   private readonly from3: Point3 = { x: 0, y: 0, z: 0 }; // a toy's shot's way this frame, reused
@@ -1871,13 +1873,16 @@ export class Pickadoll {
         { x, y, z } = s; // where it was when the frame began
       this.world.passCar = s.from;
       this.world.you = !s.isMine && s.hurtsYouHp && !this.g.game.ride ? this.youBody() : null;
-      const step = stepShot(s, dt, this.world, this.hit);
+      this.keepBefore(s);
+      let step = stepShot(s, dt, this.world, this.hit);
       this.world.you = null; // for this shot alone: a throw's aim arc steps through the same world
       // your shot through a shelter's glass breaks the pane, along its way this step to where it is or what it hit
       if (s.isMine && step !== ShotStep.GONE && this.g.glass) {
         const to = step === ShotStep.HIT ? this.hit : s;
         this.glassPlacement = this.g.glass.shot(x, y, z, to.x, to.y, to.z);
       } else this.glassPlacement = null;
+      // where a shelter's pane is out, broken before or on this step's way, its frame's solid doesn't stop the shot
+      if (step === ShotStep.HIT && this.flewThroughOpening(s, this.hit)) step = ShotStep.FLYING;
       // an RC toy's missile's motor, heard while it burns; a bounce cuts it for good, as the motor tumbles
       if (s.burnS !== undefined && !s.isShard)
         this.g.sounds.missile(s, step === ShotStep.FLYING && s.lifeS <= s.burnS && !s.bounced);
@@ -2827,6 +2832,41 @@ export class Pickadoll {
   }
 
   // what a hit does: its ammo's effects, on who or what it landed on; a weapon with a blast then reaches everyone around it
+  private keepBefore(s: Shot) {
+    const b = this.before;
+    b.vx = s.vx;
+    b.vy = s.vy;
+    b.vz = s.vz;
+    b.bounced = s.bounced;
+    b.ageS = s.ageS;
+    b.lying = s.lying;
+  }
+
+  /**
+   * Whether shot `s`, which met `hit` this step, met a shelter's frame in the opening of a pane that is out (#3057): the
+   * bus shelters' solids are whole walls, glass and all, so a shot through a broken pane would stop in the air where the
+   * glass was. It then flies on as it came, from just past the frame, to break the pane behind or land beyond; its
+   * bounce, or a grenade coming to rest there, is undone. A car is still stopped by the frame: the car's own test.
+   */
+  private flewThroughOpening(s: Shot, hit: ShotHit) {
+    const { glass, propPlacementId } = this.g;
+    if (hit.kind !== HitKind.PROP || !glass || !propPlacementId) return false;
+    const placementId = propPlacementId(hit.target);
+    if (placementId === null || glass.brokenPaneAt(hit.x, hit.y, hit.z) !== placementId) return false;
+    const b = this.before,
+      k = OPENING_PASS_M / (Math.hypot(b.vx, b.vy, b.vz) || 1);
+    s.vx = b.vx;
+    s.vy = b.vy;
+    s.vz = b.vz;
+    s.bounced = b.bounced;
+    s.ageS = b.ageS;
+    s.lying = b.lying;
+    s.x = hit.x + b.vx * k;
+    s.y = hit.y + b.vy * k;
+    s.z = hit.z + b.vz * k;
+    return true;
+  }
+
   private land(s: FlyingShot, hit: ShotHit) {
     const { fx, crowd, rnd } = this.g,
       weapon = gunAt(s.weapon),
