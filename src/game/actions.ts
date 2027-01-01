@@ -284,7 +284,8 @@ export class Actions {
     // with witnesses, whether anyone saw you take a parked car is asked once you sit in it, below: before, the car's
     // own body would hide you from anyone across it
     const { tookParked } = this.g,
-      askWitnesses = c.mode !== CarMode.AI && c.mode !== CarMode.CREW && c.keeper !== Keeper.PLAYER ? tookParked : null;
+      askWitnesses =
+        c.mode !== CarMode.AI && c.mode !== CarMode.CREW && c.keeper === Keeper.VILLAGE ? tookParked : null; // only a theft is asked about: a ride nobody keeps is no crime (takeRide)
     if (c.mode === CarMode.AI) {
       driverOut(c);
       wanted.addStar(
@@ -308,7 +309,7 @@ export class Actions {
           "”Ge hit'n! Ja har inte ens fått köra än!”",
         ]) + ' Someone nearby calls the police.',
       );
-    } else if (c.keeper !== Keeper.PLAYER && !tookParked) {
+    } else if (c.keeper === Keeper.VILLAGE && !tookParked) {
       if (wanted.police.length || rnd() < 0.35)
         wanted.addStar(
           pickLine(WANTED_LINES) + ' A neighbour saw you take the ' + carName(c) + ' and called the police.',
