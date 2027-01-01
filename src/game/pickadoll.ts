@@ -3024,18 +3024,7 @@ export class Pickadoll {
       if (c !== car && c !== this.sittingIn && blastPush(hit.x, hit.z, weapon.blastM, c.x, c.z, push))
         this.hitCar(c, ammo, push.dx, push.dz, knockbackNs * BLAST_SHARE, sized.damage * share * BLAST_SHARE);
     const spatter = effectOf(ammo, EffectKind.SPATTER);
-    for (let i = 0; spatter && i < spatter.drops; i++) {
-      const a = rnd() * Math.PI * 2,
-        reach = weapon.blastM * (DROP_REACH_K[0] + rnd() * (DROP_REACH_K[1] - DROP_REACH_K[0])),
-        x = hit.x + Math.cos(a) * reach,
-        z = hit.z + Math.sin(a) * reach;
-      fx.splat(
-        { kind: HitKind.GROUND, x, y: this.g.world.groundAt(x, z), z, nx: 0, ny: 1, nz: 0 },
-        weapon.splatM * (DROP_SIZE_K[0] + rnd() * (DROP_SIZE_K[1] - DROP_SIZE_K[0])),
-        colour,
-        rnd(),
-      );
-    }
+    if (spatter) this.spatter(hit, weapon, spatter.drops, colour, rnd);
   }
 
   // a friend's shot landed (fireFriends): only its paint, where it stays put, and its blast's spatter. It hurts, knocks,
@@ -3058,12 +3047,18 @@ export class Pickadoll {
       else if (hit.kind === HitKind.GROUND || hit.kind === HitKind.WALL) fx.splat(hit, splatM, colour, s.seed);
     }
     const spatter = weapon.blastM ? effectOf(ammo, EffectKind.SPATTER) : undefined;
-    for (let i = 0; spatter && i < spatter.drops; i++) {
+    if (spatter) this.spatter(hit, weapon, spatter.drops, colour, rnd);
+  }
+
+  // a blast's spatter: `drops` splats of `colour` on the ground round the hit, out to the blast's radius, rolled from
+  // `rnd` (the game's, or friends' shots' own stream)
+  private spatter(hit: ShotHit, weapon: Weapon, drops: number, colour: string, rnd: Rnd) {
+    for (let i = 0; i < drops; i++) {
       const a = rnd() * Math.PI * 2,
         reach = weapon.blastM * (DROP_REACH_K[0] + rnd() * (DROP_REACH_K[1] - DROP_REACH_K[0])),
         x = hit.x + Math.cos(a) * reach,
         z = hit.z + Math.sin(a) * reach;
-      fx.splat(
+      this.g.fx.splat(
         { kind: HitKind.GROUND, x, y: this.g.world.groundAt(x, z), z, nx: 0, ny: 1, nz: 0 },
         weapon.splatM * (DROP_SIZE_K[0] + rnd() * (DROP_SIZE_K[1] - DROP_SIZE_K[0])),
         colour,
