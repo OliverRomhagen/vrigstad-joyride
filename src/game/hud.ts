@@ -15,6 +15,7 @@ import { MAX_STARS } from './police';
 import type { RouteGuide } from './route-guide';
 import { dropHeldToast, type HeldToast, holdRunningToast, holdToast, nextHeldToast } from './sim/held-toasts';
 import { toastSecsFor } from './sim/toast-secs';
+import type { VehicleSpec } from './sim/vehicle-spec';
 import { LIMIT_AMBER } from './ui/toy-gauges.svelte';
 import { minimapOffset, type Waypoint } from './waypoint';
 
@@ -57,7 +58,8 @@ export interface HudDeps {
   paintOverWater(ctx: CanvasRenderingContext2D): void; // what `ground` leaves out over water: the roads under the bridges and the jetties, in world metres
   roads: Pick<RoadNetwork, 'nearestRoad' | 'lines'>;
   labels: readonly Label[];
-  cars: readonly (Point & { mode: CarMode })[];
+  /** every car; an RC toy (`T.toy`) isn't drawn, as the minimap shows cars, not toys */
+  cars: readonly (Point & { mode: CarMode; T: Pick<VehicleSpec, 'toy'> })[];
   places: readonly (Point & { kind: MapPlaceKind })[];
   /** which of the minimap's layers are on (minimap-layers.ts): it draws a kind only while its layer is on */
   readonly layers: Readonly<LayersShown>;
@@ -387,7 +389,7 @@ export class Hud {
     for (const c of cars) {
       const dx = c.x - C.x,
         dz = c.z - C.z;
-      if (c === pcar || Math.abs(dx) > MR || Math.abs(dz) > MR || !carShown(layers, c.mode)) continue;
+      if (c === pcar || c.T.toy || Math.abs(dx) > MR || Math.abs(dz) > MR || !carShown(layers, c.mode)) continue;
       mctx.fillStyle = c.mode === CarMode.POLICE ? (blink ? '#2f6bff' : '#ff3b30') : '#ffffff';
       const s = c.mode === CarMode.POLICE ? 12 : 6;
       mctx.fillRect(q(dx) - s / 2, q(dz) - s / 2, s, s);
