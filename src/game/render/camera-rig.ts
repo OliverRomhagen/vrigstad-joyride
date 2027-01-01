@@ -142,9 +142,9 @@ const SHOWROOM_DIST_M = 7, // off a Volvo 240, 4.82 m long: the car the framing 
  * The shelves' views (sim/showroom-views.ts) turned half a round, so the views and the camera can't drift apart.
  */
 export const SHOWROOM_SIDE = SHOWROOM_CAMERA_FROM_NOSE_RAD - Math.PI; // off the car's right front, as it stood when the garage opened: its paint, rims and nose
+const RIDE_FOLLOW_PER_S = 4; // on a horse, the camera turns after it at this rate (1/s); how far behind is the ride's own (RideView)
 // the character builder's camera: dragging circles you and the wheel zooms, as on foot, but from closer in; zoomed all the
 // way in (ZOOM_MIN) it stands 1.8 m off and aims at your face, and from 4.5 m out at your middle, so all of you is in view
-const RIDE_FOLLOW_PER_S = 4; // on a horse, the camera turns after it at this rate (1/s); how far behind is the ride's own (RideView)
 const POSE_DIST_M = 3,
   POSE_FACE_DIST_M = 1.8,
   POSE_BODY_DIST_M = 4.5,
