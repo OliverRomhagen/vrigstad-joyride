@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR cancels its run still going: the suite takes five runners for minutes, and only the newest commit's
+# A new push to a PR cancels its run still going: the suite takes seven runners for minutes, and only the newest commit's
 # result counts. Runs on main each get their own group, so every merge is tested. smoke-result still runs on a cancelled
 # run (always()) and reports it as cancelled, never as passing.
 concurrency:
