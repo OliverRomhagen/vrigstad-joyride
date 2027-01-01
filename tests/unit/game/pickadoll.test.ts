@@ -878,34 +878,89 @@ describe('a shot at a bus shelter whose glass is out (#3057)', () => {
     return knockProp.mock.calls.length;
   }
 
-  // a gegga meeting prop `target` after a step that bounced it back off the frame: whether it flew on through the
-  // opening, and where it is then
-  function meetProp(target: number) {
-    const { p } = weapons({
-        physics: { knockProp: vi.fn(), isTarget: () => false, isLoose: () => false },
-        glass: { shot: () => null, brokenPaneAt: () => (target === 0 ? 'osm:1' : null) },
-        propPlacementId: (i: number) => (i === 0 ? 'osm:1' : 'osm:bin'),
-      }),
-      inner = p as unknown as {
-        keepBefore(s: object): void;
-        flewThroughOpening(s: object, h: object): boolean;
+  // Your Älgstudsare fired east through the real frame of flying shots, at a shelter's frame across its way at x = 5,
+  // from 0.2 m to 2.2 m up (prop 0, 'osm:1'), and a bin behind it at x = 10 (prop 1). `pane` is the pane in the frame:
+  // out from the start, whole till the shot breaks it on its way, or whole and left so. Returns what the shot knocked
+  function fireAtShelter(pane: 'out' | 'breaks' | 'whole') {
+    let isOut = pane === 'out';
+    const knockProp = vi.fn(),
+      wall = (x: number, prop: number) => ({ x, prop }),
+      walls = [wall(5, 0), wall(10, 1)],
+      castSegment = (
+        x0: number,
+        y0: number,
+        z0: number,
+        x1: number,
+        y1: number,
+        z1: number,
+        _skip: unknown,
+        out: Record<string, unknown>,
+      ) => {
+        for (const w of walls) {
+          if (!(x0 < w.x && x1 >= w.x)) continue;
+          const t = (w.x - x0) / (x1 - x0),
+            y = y0 + (y1 - y0) * t;
+          if (y < 0.2 || y > 2.2) continue;
+          Object.assign(out, {
+            kind: HitKind.PROP,
+            x: w.x,
+            y,
+            z: z0 + (z1 - z0) * t,
+            nx: -1,
+            ny: 0,
+            nz: 0,
+            car: null,
+            person: null,
+            prop: w.prop,
+            block: -1,
+          });
+          return true;
+        }
+        return false;
       },
-      shot = { x: 0, y: 1, z: -9, vx: 0, vy: 0, vz: -60, bounced: 0, ageS: 0.2, lying: false };
-    inner.keepBefore(shot);
-    Object.assign(shot, { x: 0, y: 1, z: -9.99, vz: 30, bounced: 1, ageS: 0 }); // stepShot bounced it off the frame
-    const hit = { kind: HitKind.PROP, x: 0, y: 1, z: -10, target };
-    return { flew: inner.flewThroughOpening(shot, hit), shot };
+      near = (x: number) => Math.abs(x - 5) < 0.1,
+      { p, pull, steps } = shooting({
+        physics: {
+          castSegment,
+          knockProp,
+          isTarget: () => false,
+          isLoose: () => false,
+          moversNow() {},
+          boardsNow() {},
+        } as unknown as PickadollDeps['physics'],
+        glass: {
+          // the pane breaks under a shot whose way this step crosses it
+          shot: (ax: number, _ay: number, _az: number, bx: number) => {
+            if (pane !== 'breaks' || isOut || !(ax < 5 && bx >= 4.95)) return null;
+            isOut = true;
+            return 'osm:1';
+          },
+          brokenPaneAt: (x: number) => (isOut && near(x) ? 'osm:1' : null),
+          paneAt: (x: number) => (near(x) ? 'osm:1' : null),
+        },
+        propPlacementId: (i: number) => (i === 0 ? 'osm:1' : 'osm:bin'),
+        holdPicture() {},
+        targetMesh: () => null,
+        meshOf: () => null,
+      } as unknown as Partial<PickadollDeps>);
+    p.borrow(WeaponId.ALGSTUDSARE);
+    steps(2); // the weapons wait a frame after Start
+    pull();
+    steps(60);
+    expect(p.state.fired).toBe(1);
+    return knockProp.mock.calls.map(c => c[0]);
   }
 
-  it('flies on through the frame where a pane is out, as it came, and bounces off anything else', () => {
-    const through = meetProp(0);
-    expect(through.flew).toBe(true);
-    expect(through.shot.vz).toBe(-60);
-    expect(through.shot.bounced).toBe(0);
-    expect(through.shot.z).toBeLessThan(-10.1); // past the frame, on its way
-    const bin = meetProp(1);
-    expect(bin.flew).toBe(false);
-    expect(bin.shot.vz).toBe(30);
+  it('flies on through the frame where a pane is out, in the frame of flying shots, to what lies beyond', () => {
+    expect(fireAtShelter('out')).toEqual([1]); // the bin, not the shelter
+  });
+
+  it('flies on through a pane it breaks on the same step', () => {
+    expect(fireAtShelter('breaks')).toEqual([1]);
+  });
+
+  it('is stopped by the frame where the pane stays whole', () => {
+    expect(fireAtShelter('whole')).toEqual([0]);
   });
 
   it('goes through the opening where a pane is out: the shelter stays standing', () => {

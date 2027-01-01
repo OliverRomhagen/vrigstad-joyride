@@ -1,6 +1,8 @@
 // Glass that breaks (#3057): a bus shelter's back and ends are panes, each broken on its own by a car driven into it
-// fast enough, a shot or a swing, and back as a knocked prop goes back on its stand: PHYSICS.PROP_RESPAWN_S later, once
-// the player is PHYSICS.PROP_RESPAWN_M from it (breakables.ts). Each cause is settled where the game
+// fast enough, a shot or a swing, and back on the clock and the distance a knocked prop goes back on its stand by:
+// PHYSICS.PROP_RESPAWN_S later, once the player is PHYSICS.PROP_RESPAWN_M from it and no car stands in its shelter's
+// footprint (breakables.ts). Where the two differ: a prop your car knocks over stays down, and a pane your car broke
+// comes back all the same, as the village's glass is mended whoever broke it. Each cause is settled where the game
 // settles the hit itself, by a pure test against the panes: a car's body this step, a shot's way this step, a swing's
 // reach. The frame stays: a pane stops nothing by itself, and a car is stopped, or knocks the whole shelter over, by
 // the frame's solids as before. Only your own car, shots and swings break one: in a room each player breaks what they
@@ -8,7 +10,7 @@
 
 import { FURNITURE, type FurnitureKind } from '#world/furniture/definitions';
 import { type Breakables, paneId } from './breakables';
-import { bodyRadius, type CarBody, spineAhead, spineHalf } from './car-body';
+import { bodyRadius, type CarBody, nearestOnSpine, spineAhead, spineHalf } from './car-body';
 import { PHYSICS } from './physics-tunables';
 import { GLASS_HARDNESS, propHardness } from './sounds/impacts';
 
@@ -16,7 +18,11 @@ import { GLASS_HARDNESS, propHardness } from './sounds/impacts';
 export const CAR_BREAKS_GLASS_MS = 7;
 /** a car's body reaches this much further than its capsule for the glass (m): its mirrors and the give of the frame */
 const CAR_GLASS_REACH_M = 0.15;
-/** a shot or a swing meets a pane this much thicker than the glass (m): a shot's ball, a fist's width */
+/**
+ * a shot or a swing meets a pane this much thicker than the glass (m): a shot's ball, a fist's width. And a shot that
+ * meets the frame where a pane is out is in its opening within this of the glass's middle plane, across it only: the
+ * frame's posts round the opening still stop one
+ */
 const HIT_PAD_M = 0.05;
 /** how fast the shards fly off a pane a shot or a swing broke (m/s): a car's own speed throws them on a car's */
 const GLASS_SHARD_MS = { SHOT: 3, SWING: 2.5 } as const;
@@ -55,6 +61,11 @@ export interface Pane {
   hz: number;
   /** the radius of a ball round it (m), for the quick test before the exact one */
   r: number;
+  /** its placement's foot (m, world) and half its footprint across and front to back (m, scaled): where no car may stand as it comes back */
+  footX: number;
+  footZ: number;
+  footHx: number;
+  footHz: number;
 }
 
 /** What a pane needs of its placement. */
@@ -71,7 +82,8 @@ export interface PanePlacement {
 export function panesOf(placements: readonly PanePlacement[], groundAt: (x: number, z: number) => number): Pane[] {
   const out: Pane[] = [];
   for (const p of placements) {
-    const boxes = FURNITURE[p.kind].panes;
+    const def = FURNITURE[p.kind],
+      boxes = def.panes;
     if (!boxes) continue;
     const cos = Math.cos(p.rotationY),
       sin = Math.sin(p.rotationY),
@@ -101,6 +113,10 @@ export function panesOf(placements: readonly PanePlacement[], groundAt: (x: numb
         hy,
         hz,
         r: Math.hypot(hx, hy, hz),
+        footX: p.x,
+        footZ: p.z,
+        footHx: (def.widthM * s) / 2,
+        footHz: (def.depthM * s) / 2,
       });
     });
   }
@@ -183,6 +199,46 @@ function rotate(
 function insidePane(p: Pane, f: PaneFrame, x: number, y: number, z: number, padM: number) {
   rotate(f.qx, f.qy, f.qz, f.qw, x - f.x, y - f.y, z - f.z, -1, _v);
   return Math.abs(_v.x) <= p.hx + padM && Math.abs(_v.y) <= p.hy + padM && Math.abs(_v.z) <= p.hz + padM;
+}
+
+/**
+ * Whether (x, y, z) is in pane p's opening, where it is at `f`: within its width and height, and within `padM` of it
+ * across its thickness only (its thinnest side: z on the back, x on the ends).
+ */
+function inOpening(p: Pane, f: PaneFrame, x: number, y: number, z: number, padM: number) {
+  rotate(f.qx, f.qy, f.qz, f.qw, x - f.x, y - f.y, z - f.z, -1, _v);
+  const acrossX = p.hx < p.hz;
+  return (
+    Math.abs(_v.x) <= p.hx + (acrossX ? padM : 0) &&
+    Math.abs(_v.y) <= p.hy &&
+    Math.abs(_v.z) <= p.hz + (acrossX ? 0 : padM)
+  );
+}
+
+const _onSpine = { x: 0, z: 0 };
+/** Whether `car`'s body comes within `marginM` of pane p's shelter's footprint, where it stands as built. */
+function carInFootprint(p: Pane, car: CarBody, marginM: number) {
+  const reach = bodyRadius(car) + marginM,
+    // the footprint's corners are this far from its foot at most
+    r = Math.hypot(p.footHx, p.footHz) + reach + spineHalf(car) + Math.abs(spineAhead(car));
+  if (Math.hypot(car.x - p.footX, car.z - p.footZ) > r) return false;
+  // the point of the spine nearest the foot, then the spine's ends: a car across the shelter or along it
+  const half = spineHalf(car),
+    fx = Math.sin(car.h),
+    fz = -Math.cos(car.h),
+    o = spineAhead(car);
+  nearestOnSpine(car, p.footX, p.footZ, _onSpine);
+  for (let k = -1; k <= 1; k++) {
+    const x = k ? car.x + fx * (o + k * half) : _onSpine.x,
+      z = k ? car.z + fz * (o + k * half) : _onSpine.z,
+      dx = x - p.footX,
+      dz = z - p.footZ,
+      // into the placement's own frame: the inverse of x' = x cos + z sin, z' = −x sin + z cos
+      lx = dx * p.cos - dz * p.sin,
+      lz = dx * p.sin + dz * p.cos;
+    if (Math.abs(lx) <= p.footHx + reach && Math.abs(lz) <= p.footHz + reach) return true;
+  }
+  return false;
 }
 
 /** Where a segment enters and leaves the slabs met so far (0 to 1 along it): scratch for paneOnSegment, which runs every shot. */
@@ -333,6 +389,8 @@ export interface GlassDeps {
    * Once for the panes a hit broke together; not for a shot's, which is a crime of its own already (DeedKind.SHOT)
    */
   vandalised(): void;
+  /** every car in the village, parked, in traffic or yours: a pane waits to come back while one stands in its shelter */
+  cars(): readonly CarBody[];
 }
 
 /** What a car needs to be for the glass: its body, how fast it goes (m/s, negative in reverse) and which way. */
@@ -367,16 +425,21 @@ export class Glass {
   private farM = 0;
   /**
    * a due pane may come back once the viewer is PHYSICS.PROP_RESPAWN_M from where it stood and from where it is now
-   * (on a knocked shelter, where that lies), as a knocked prop; one no longer in the village goes at once
+   * (on a knocked shelter, where that lies), and no car's body is in its shelter's footprint, as a knocked prop waits
+   * for its stand to be clear of cars (physics-world.ts): glass put back round a car parked in the shelter would stand
+   * through its body. One no longer in the village goes at once
    */
-  private readonly outOfSight = (id: string) => {
+  private readonly mayMend = (id: string) => {
     const p = this.byId.get(id);
     if (!p) return true;
     const f = this.frameOf(p, this.hitFrame);
-    return (
-      Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) >= this.farM &&
-      Math.hypot(f.x - this.viewerX, f.z - this.viewerZ) >= this.farM
-    );
+    if (
+      Math.hypot(p.x - this.viewerX, p.z - this.viewerZ) < this.farM ||
+      Math.hypot(f.x - this.viewerX, f.z - this.viewerZ) < this.farM
+    )
+      return false;
+    for (const c of this.g.cars()) if (carInFootprint(p, c, CAR_GLASS_REACH_M)) return false;
+    return true;
   };
 
   constructor(
@@ -403,8 +466,8 @@ export class Glass {
 
   /**
    * On each of the game's steps: about once a second, the panes broken PHYSICS.PROP_RESPAWN_S ago come back, those the
-   * player (`viewer`: their car, or them on foot, as for the props) is PHYSICS.PROP_RESPAWN_M or more from. One still in
-   * sight waits for the next check. Both numbers are read at the check, so the console's `tune` changes them at once.
+   * player (`viewer`: their car, or them on foot, as for the props) is PHYSICS.PROP_RESPAWN_M or more from, with no car
+   * in their shelter. One still in sight, or with a car there, waits for the next check. Both numbers are read at the check, so the console's `tune` changes them at once.
    */
   step(viewer: { readonly x: number; readonly z: number }) {
     const { g } = this,
@@ -414,7 +477,7 @@ export class Glass {
     this.viewerX = viewer.x;
     this.viewerZ = viewer.z;
     this.farM = PHYSICS.PROP_RESPAWN_M;
-    for (const id of g.breakables.step(nowS, PHYSICS.PROP_RESPAWN_S, this.outOfSight, this.mendedIds)) {
+    for (const id of g.breakables.step(nowS, PHYSICS.PROP_RESPAWN_S, this.mayMend, this.mendedIds)) {
       const pane = this.byId.get(id);
       if (pane) g.mended(pane);
     }
@@ -473,15 +536,28 @@ export class Glass {
   }
 
   /**
-   * The id of the placement with a broken pane at (x, y, z), padded as a shot meets one, where the shelter is now; null
-   * when none is there. A shot that meets a shelter's frame where a pane is missing went through the opening.
+   * The id of the placement with a broken pane's opening at (x, y, z), where the shelter is now (inOpening: padded across
+   * the glass only, so a post beside it is no opening); null when none is there. A shot that meets a shelter's frame
+   * where a pane is missing went through the opening.
    */
   brokenPaneAt(x: number, y: number, z: number) {
+    return this.openingAt(x, y, z, true);
+  }
+
+  /**
+   * The id of the placement with a pane's opening at (x, y, z), broken or whole, as brokenPaneAt; null when none is
+   * there. For the aim arc of a throw, which flies through a whole pane as the throw itself breaks it on its way.
+   */
+  paneAt(x: number, y: number, z: number) {
+    return this.openingAt(x, y, z, false);
+  }
+
+  private openingAt(x: number, y: number, z: number, brokenOnly: boolean) {
     for (const p of this.list) {
-      if (!this.g.breakables.isBroken(p.id)) continue;
+      if (brokenOnly && !this.g.breakables.isBroken(p.id)) continue;
       const f = this.frameOf(p, this.hitFrame);
       if ((x - f.x) ** 2 + (y - f.y) ** 2 + (z - f.z) ** 2 > (p.r + HIT_PAD_M) ** 2) continue;
-      if (insidePane(p, f, x, y, z, HIT_PAD_M)) return p.placementId;
+      if (inOpening(p, f, x, y, z, HIT_PAD_M)) return p.placementId;
     }
     return null;
   }

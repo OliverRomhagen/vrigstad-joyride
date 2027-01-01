@@ -120,7 +120,8 @@ describe('the glass', () => {
       broke: string[] = [],
       mended: string[] = [],
       sounds: number[] = [],
-      vandalised = { n: 0 };
+      vandalised = { n: 0 },
+      cars: ReturnType<typeof car>[] = [];
     let nowS = 0;
     const glass = new Glass(
       {
@@ -137,6 +138,7 @@ describe('the glass', () => {
         vandalised: () => {
           vandalised.n++;
         },
+        cars: () => cars,
       },
       panes,
     );
@@ -147,6 +149,7 @@ describe('the glass', () => {
       mended,
       sounds,
       vandalised,
+      cars,
       y: panes[1].y,
       at: (s: number) => {
         nowS = s;
@@ -172,6 +175,15 @@ describe('the glass', () => {
     expect(glass.brokenPaneAt(0, y, backZ + 0.03)).toBe('osm:node/1'); // the frame's face, in the opening
     expect(glass.brokenPaneAt(0, 2.45, backZ)).toBeNull(); // at the roof, above where the glass was
     expect(glass.brokenPaneAt(3, y, -0.3)).toBeNull(); // the right end, still whole
+  });
+
+  it('counts the opening only across the glass: the posts beside a broken pane still stop a shot', () => {
+    const { glass, y } = setup(),
+      [, back] = panesOf([shelter], flat);
+    glass.shot(0, y, 3, 0, y, -3); // the middle panel
+    expect(glass.brokenPaneAt(back.hx - 0.01, y, backZ + 0.03)).toBe('osm:node/1'); // at the opening's edge
+    expect(glass.brokenPaneAt(back.hx + BUS_SHELTER.frameM / 2, y, backZ + 0.03)).toBeNull(); // the post beside it
+    expect(glass.brokenPaneAt(0, back.y - back.hy - 0.03, backZ + 0.03)).toBeNull(); // the frame under the glass
   });
 
   it("doesn't break a pane behind a wall on a swing", () => {
@@ -250,6 +262,20 @@ describe('the glass', () => {
     glass.step(far);
     expect(mended).toEqual([id(1)]);
     expect(breakables.isBroken(id(1))).toBe(false);
+  });
+
+  it('waits to put a pane back while a car stands in its shelter, whoever broke it', () => {
+    const { glass, mended, cars, y, at } = setup(),
+      far = { x: 0, z: PHYSICS.PROP_RESPAWN_M + 1 };
+    glass.shot(0, y, 3, 0, y, -3);
+    cars.push(car(0, 1, Math.PI / 2)); // parked across the shelter's open front, its body in the footprint
+    at(PHYSICS.PROP_RESPAWN_S);
+    glass.step(far);
+    expect(mended).toEqual([]);
+    cars[0] = car(0, 4, Math.PI / 2); // driven out onto the road
+    at(PHYSICS.PROP_RESPAWN_S + 1);
+    glass.step(far);
+    expect(mended).toEqual([id(1)]);
   });
 
   it("reads the props' time and distance at each check, so tuning them applies at once", () => {

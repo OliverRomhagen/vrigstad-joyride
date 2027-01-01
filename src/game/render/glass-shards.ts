@@ -13,7 +13,8 @@ export const SHARDS_PER_PANE = 20;
 export const LASTING_PER_PANE = 8;
 /**
  * the slots: every pane of the village's three shelters broken, five each, with its lasting shards down (120), and room over that for
- * several bursts in the air at once. A burst with no slot left for a shard leaves that shard out
+ * several bursts in the air at once. A burst that finds too few free takes the lasting shards of the pane that broke
+ * longest ago (as build mode's shelters add up); one with still none left for a shard leaves that shard out
  */
 const SHARDS_MAX = 256;
 /** a shard's size (m): a triangle this long at most, toughened glass's little cubes drawn as flakes */
@@ -38,15 +39,22 @@ const SHRINK_S = 1;
 const SPIN_RAD_S = 14;
 /** a shard lies this far above the ground (m): the ribbons of road and paving are drawn pulled towards the camera
  * (road-ribbons.ts), and would hide one lying a centimetre over them from a few metres away */
-const LIE_UP_M = 0.025;
-/** and is drawn pulled towards the camera past them (the road paint's -40 units, world-meshes.ts), as car-neon.ts is */
-const SHARD_OFFSET = { FACTOR: -2, UNITS: -42 } as const;
+const LIE_UP_M = 0.04;
+/**
+ * and is drawn pulled a little towards the camera, for the ground's own pull: no more, as it is opaque and writes its
+ * depth, and a pull as large as the road paint's (-40 units, world-meshes.ts) drew it over a tyre, a sill or the
+ * bench's feet from 30 m. Its height over the ground does the rest
+ */
+const SHARD_OFFSET = { FACTOR: -2, UNITS: -8 } as const;
 /** a shard lies tipped this much at most each way (rad), not dead flat, so some catch the sun while others don't */
 const LIE_TILT_RAD = 0.25;
 /** the glass's colour (sRGB): near white with a cool tint, lighter than the pane, as its broken edges catch the light,
  * so it reads on asphalt and grass alike; and a little of its own light, so it still reads in the shelter's shade */
 const SHARD_COLOUR = 0xeef6fa;
 const SHARD_GLOW = 0x2a3438;
+
+/** a pane this far from where it stood when it broke (m) has been moved, with its shelter: its shards don't follow */
+const MOVED_M = 0.01;
 
 /** What a slot holds. */
 const Slot = { FREE: 0, FLYING: 1, FADING: 2, LASTING: 3 } as const;
@@ -78,8 +86,11 @@ export class GlassShards {
   /** the free slots, the first `freeN` of them */
   private readonly free = new Int16Array(SHARDS_MAX);
   private freeN = SHARDS_MAX;
-  /** each broken pane's lasting shards, by the pane's id, until it is mended */
-  private readonly lastingByPane = new Map<string, number[]>();
+  /**
+   * each broken pane's lasting shards, by the pane's id, until it is mended, and where the pane stood as built when it
+   * broke (m): in the order the panes broke, the longest ago first
+   */
+  private readonly lastingByPane = new Map<string, { slots: number[]; x: number; z: number }>();
   private hasBurst = false; // until the first burst, the warm-up shard stays drawn: update leaves it alone
 
   constructor(
@@ -123,6 +134,11 @@ export class GlassShards {
   burst(pane: Pane, at: Readonly<PaneBreak>) {
     const { rnd, pos, vel, turn, spin } = this,
       carry = at.speedMs * CARRY_SHARE;
+    // too few slots free: the lasting shards of the panes that broke longest ago go, so this one's burst isn't left out
+    for (const oldest of this.lastingByPane.keys()) {
+      if (this.freeN >= SHARDS_PER_PANE) break;
+      if (oldest !== pane.id) this.mend(oldest);
+    }
     let lasting = this.lastingByPane.get(pane.id);
     for (let n = 0; n < SHARDS_PER_PANE && this.freeN > 0; n++) {
       const i = this.free[--this.freeN],
@@ -152,10 +168,10 @@ export class GlassShards {
       this.moving[this.movingN++] = i;
       if (lasts) {
         if (!lasting) {
-          lasting = [];
+          lasting = { slots: [], x: pane.x, z: pane.z };
           this.lastingByPane.set(pane.id, lasting);
         }
-        lasting.push(i);
+        lasting.slots.push(i);
       }
     }
     if (!this.hasBurst) {
@@ -166,24 +182,31 @@ export class GlassShards {
 
   /** Pane `paneId` is mended: its lasting shards go, wherever they are, in the air or on the ground. */
   mend(paneId: string) {
-    const slots = this.lastingByPane.get(paneId);
-    if (!slots) return;
+    const lasting = this.lastingByPane.get(paneId);
+    if (!lasting) return;
     this.lastingByPane.delete(paneId);
-    for (const i of slots) {
+    for (const i of lasting.slots) {
       if (this.state[i] === Slot.FLYING) this.stopMoving(i);
       this.release(i);
     }
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  /** The panes' lasting shards go but those of the panes `keep` says still lie broken, as the furniture is drawn again. */
-  keepOnly(keep: (paneId: string) => boolean) {
-    for (const paneId of [...this.lastingByPane.keys()]) if (!keep(paneId)) this.mend(paneId);
+  /**
+   * As the furniture is drawn again (build mode): the lasting shards stay only of the panes of `panes` that `isBroken`
+   * says still lie broken and that stand where they stood when they broke. A pane drawn whole, gone, or moved with its
+   * shelter takes its shards with it, which would otherwise lie where the shelter was.
+   */
+  keepOnly(panes: readonly Pane[], isBroken: (paneId: string) => boolean) {
+    for (const [paneId, lasting] of [...this.lastingByPane]) {
+      const p = panes.find(q => q.id === paneId);
+      if (!p || !isBroken(paneId) || Math.hypot(p.x - lasting.x, p.z - lasting.z) > MOVED_M) this.mend(paneId);
+    }
   }
 
   /** How many shards lie or fly for pane `paneId` until it is mended. */
   lastingOf(paneId: string) {
-    return this.lastingByPane.get(paneId)?.length ?? 0;
+    return this.lastingByPane.get(paneId)?.slots.length ?? 0;
   }
 
   /**
