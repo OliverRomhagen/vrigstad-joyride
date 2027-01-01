@@ -8,9 +8,6 @@ import type { KnockedDown } from '#game/ragdolls';
 import { HEAD, L_FOOT, L_HAND, L_HIP, L_SHOULDER, R_FOOT, R_HAND, R_HIP, R_SHOULDER } from '#game/sim/ragdoll';
 import type { PersonMesh } from './pedestrian-meshes';
 import { BodyPartName, LookSlot, SWIMMER } from './person-body';
-
-const SWIM_LEG = SWIMMER.find(p => p.name === BodyPartName.LEFT_LEG)!.boxes;
-
 import type { SplatBox } from './shot-fx';
 
 // half the sizes of the boxes a body lying down is drawn with, before its scale (m): x across, y along, z through
@@ -22,6 +19,8 @@ const TORSO_HALF_M = [0.25, 0.325, 0.14] as const,
   HAIR_UP_M = 0.16,
   HEAD_TOP_M = HAIR_UP_M + HAIR_SIZE_M[1] / 2,
   LEG_M = LEG_HALF_M[1] * 2; // the box person's leg, from the hip to the foot
+// in swimwear, SWIMMER's leg: trunks at the hip, bare below (#2602)
+const SWIM_LEG = SWIMMER.find(p => p.name === BodyPartName.LEFT_LEG)!.boxes;
 
 /** What the ragdoll meshes read from the rest of the game. */
 export interface RagdollMeshDeps {
