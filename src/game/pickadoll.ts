@@ -2153,10 +2153,14 @@ export class Pickadoll {
       gun: Weapon | undefined = WEAPONS[index];
     if (!gun || 'hook' in gun) return;
     const rnd = this.friendsRnd,
-      // a weapon that fires only its own ammo fires it, whatever the friend's game said
+      // an ammo the weapon doesn't fire is drawn as the first it does, whatever the friend's game said: caltrops as
+      // caltrops (ammoFor, as the wheel picks)
       ammoAt = Math.max(
         0,
-        AMMOS.findIndex(a => a.id === (gun.ammo ?? ammo)),
+        ammoFor(
+          gun,
+          AMMOS.findIndex(a => a.id === ammo),
+        ),
       );
     let last: FlyingShot | null = null;
     for (let i = 0; i < gun.pellets && hasRoomFor(this.shots.length, this.othersInAir, false, SHOTS_MAX); i++) {

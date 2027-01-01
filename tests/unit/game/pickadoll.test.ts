@@ -470,6 +470,19 @@ describe('your body and your shots on foot', () => {
     expect(p.state.fired).toBe(0);
   });
 
+  it('fires a friend’s caltrops as caltrops, and any other ammo as the weapon’s own when it fires only that', () => {
+    const { p, steps } = shooting();
+    steps(2);
+    const shots = (p as unknown as { shots: { ammo: number }[] }).shots;
+    p.fireFriends(WeaponId.FOTANGLAR, AmmoId.FOTANGLAR, 0, 1.4, 0, 0, 0.3, 0, 0, null);
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.every(s => AMMOS[s.ammo].id === AmmoId.FOTANGLAR)).toBe(true);
+    shots.length = 0;
+    p.fireFriends(WeaponId.FOTANGLAR, AmmoId.GEGGA, 0, 1.4, 0, 0, 0.3, 0, 0, null); // not an ammo it throws
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.every(s => AMMOS[s.ammo].id === AmmoId.FOTANGLAR)).toBe(true);
+  });
+
   it('keeps a friend’s split shots to the others’ share of the air, so your gun can still fire', () => {
     const { p, pull, steps } = shooting();
     p.borrow(WeaponId.ARTPUFFRA);
