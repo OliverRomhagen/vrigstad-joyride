@@ -6,6 +6,7 @@ import { DMG_MAX } from '#game/health';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { EPA_CREW } from '#game/sim/crew-epa-gang';
 import { NEON_IDS } from '#game/sim/parts/neon';
+import { Keeper } from '#game/sim/riding';
 import { specFor } from '#game/sim/vehicle-spec';
 
 const DT = 1 / 60;
@@ -120,7 +121,7 @@ describe('the crews lab (#704)', () => {
     lab.step(DT);
     const taken = cars[0];
     taken.mode = CarMode.PLAYER; // you took it
-    taken.owned = true;
+    taken.keeper = Keeper.PLAYER;
     lab.step(DT);
     expect(lab.report[0].mode).toBe('STRANDED');
     taken.mode = CarMode.IDLE; // drove it round, back onto their spot, got out and walked off
@@ -129,7 +130,7 @@ describe('the crews lab (#704)', () => {
     expect(lab.report[0].mode).toBe('HANG');
     expect(cars).toEqual([taken]);
     expect(taken.mode).toBe(CarMode.CREW);
-    expect(taken.owned).toBe(false);
+    expect(taken.keeper).toBe('village');
     expect(lab.crews[0].car).toBe(taken);
     expect(taken.engineOff).toBe(true); // parked and dark from the first frame
   });

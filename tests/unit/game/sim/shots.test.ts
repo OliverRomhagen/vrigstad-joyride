@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CarMode } from '#game/cars';
+import { GunMuzzle, gunTraits, TYSTA_TORA_BUILD } from '#game/sim/gun-builds';
 import {
   aimAt,
   aimAtMoving,
@@ -751,10 +752,12 @@ describe('a knock', () => {
 describe('Tysta Tora, Kaparen’s rifle', () => {
   const byId = (id: WeaponId) => WEAPONS.find(w => w.id === id)!;
 
-  it('hits as hard and as fast as the Älgstudsare it was made from, a little slower to fire again', () => {
+  it('hits as hard as the Älgstudsare it was made from, its shot slower for its suppressor, slower to fire again', () => {
     const tora = byId(WeaponId.TYSTA_TORA),
       club = byId(WeaponId.ALGSTUDSARE);
-    expect([tora.speedMs, tora.damage, tora.shotMassKg]).toEqual([club.speedMs, club.damage, club.shotMassKg]);
+    expect(tora.damage).toBe(club.damage);
+    expect(tora.shotMassKg * tora.speedMs).toBeCloseTo(club.shotMassKg * club.speedMs); // the same push
+    expect(tora.speedMs).toBeCloseTo(club.speedMs * 0.8, 0);
     expect(tora.coolS).toBeGreaterThan(club.coolS);
   });
 
@@ -762,6 +765,12 @@ describe('Tysta Tora, Kaparen’s rifle', () => {
     const tora = byId(WeaponId.TYSTA_TORA);
     expect(tora.streakM).toBe(0);
     expect('suppressed' in tora && tora.suppressed).toBe(true);
+  });
+
+  it('is silent for the suppressor on its barrel, not for being his', () => {
+    expect(TYSTA_TORA_BUILD.muzzle).toBe(GunMuzzle.SUPPRESSOR);
+    expect(gunTraits(TYSTA_TORA_BUILD).suppressed).toBe(true);
+    expect(heardAsShot(byId(WeaponId.TYSTA_TORA))).toBe(false);
   });
 });
 

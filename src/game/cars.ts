@@ -28,6 +28,7 @@ import { type CarParts, noParts } from './sim/car-part-types';
 import { approach, limitYawRate, rearPivotShift, yawRate } from './sim/handling';
 import type { Decal } from './sim/paint-jobs';
 import { BASS_BOX_START_STEP } from './sim/parts/bass-box';
+import { Keeper } from './sim/riding';
 import {
   accelOf,
   brakeShare,
@@ -243,7 +244,7 @@ export interface Car extends Point {
   boost: number; // s of turbo left
   mode: CarMode;
   wet: boolean;
-  owned: boolean; // you've taken it: stolen, bought or parked by the `car` command
+  keeper: Keeper; // whose it is (sim/riding.ts): yours once you've taken it, bought it or parked it with the `car` command
   bought: boolean; // Skroten sold it to you: it stays yours, so pruneAbandoned never takes it away
   lent?: boolean; // the donut challenge's loan: Skroten won't buy it
   saleKr: number; // what Plåt-Pelle asks for it on Skroten's lot; 0 when it isn't for sale
@@ -305,7 +306,7 @@ export function newCar(
     boost: 0,
     mode,
     wet: false,
-    owned: false,
+    keeper: Keeper.VILLAGE,
     bought: false,
     saleKr: 0,
     blocked: 0,
@@ -387,7 +388,8 @@ export interface FleetDeps {
   canPark: (x: number, z: number) => boolean; // not on a curb, verge or pavement
   boundariesTouching: (x: number, z: number, r: number) => number; // the hedges, fences and walls round the plots and along the fields a circle there touches, as bits: 1 << BoundaryKind
   readonly player: Point;
-  readonly inCar: boolean;
+  /** whether you ride something (game.ride), not on foot */
+  readonly riding: boolean;
   /** the pedestrians, whom traffic stops for as it does for you on foot; one knocked over (down) lies in the ragdolls' hands. Absent, traffic stops for nobody else */
   readonly walkers?: readonly (Point & { down?: boolean })[];
 }
@@ -473,7 +475,7 @@ export class Fleet {
           optional(choice('owner', [SOMEONES_CAR])),
         ],
         run: ({ model, paint, owner }) => {
-          if (this.g.inCar) return 'Get out of the car first.';
+          if (this.g.riding) return 'Get out of the car first.';
           const choices = paint === undefined ? undefined : paints.get(paint)!;
           // a model of a type that is itself on the list (jd6820, of traktor) isn't rolled too, or that type comes up twice as often
           const rolled = (i: string) => i === models.get(i) || !models.has(models.get(i)!);
@@ -487,11 +489,15 @@ export class Fleet {
           this.g.buildings.collide(o, PARK_CLEAR_M);
           if (drop) this.dropCommandCarAt(o, drop);
           const c = this.g.addCar(type, o.x, o.z, facing(), CarMode.PARKED, id === type ? undefined : id, colour); // a type picks one of its models
-          c.owned = owner === undefined;
+          c.keeper = owner === undefined ? Keeper.PLAYER : Keeper.VILLAGE;
           this.noReplacement.add(c);
           this.commandParked.add(c);
           return (
-            'Parked ' + (c.owned ? 'a ' : "someone's ") + carName(c) + (paint ? ' in ' + paint : '') + ' next to you.'
+            'Parked ' +
+            (c.keeper === Keeper.PLAYER ? 'a ' : "someone's ") +
+            carName(c) +
+            (paint ? ' in ' + paint : '') +
+            ' next to you.'
           );
         },
       }),
@@ -769,7 +775,7 @@ export class Fleet {
           }
         }
       }
-      if (!blocked && !this.g.inCar) {
+      if (!blocked && !this.g.riding) {
         const { player } = this.g, // getters: read only when this car can see the player
           dx = player.x - c.x,
           dz = player.z - c.z;

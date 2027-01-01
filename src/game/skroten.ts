@@ -31,6 +31,7 @@ import {
   takesPaint,
   WORKSHOP_PAINTS,
 } from './sim/paint-jobs';
+import { Keeper } from './sim/riding';
 import { UPGRADES, type Upgrade, upgradesFor } from './sim/upgrades';
 import type { CarType } from './sim/vehicle-spec';
 import { LIFT_RING_M, type YardCar, yardHeading, yardToWorld } from './skroten-yard';
@@ -111,7 +112,7 @@ export const OWNER_LINES = [
 
 /** What Skroten reads from the rest of the game. */
 export interface SkrotenDeps {
-  game: Pick<GameState, 'inCar' | 'pcar'>;
+  game: Pick<GameState, 'inCar' | 'pcar' | 'ride'>;
   player: { readonly x: number; readonly z: number };
   readonly owner: { readonly x: number; readonly z: number } | null; // where Plåt-Pelle is (yard-owner.ts); null while he's in his hut
   readonly stars: number;
@@ -190,7 +191,7 @@ export class Skroten {
     const { game, player, owner } = this.g;
     if (!owner) return false;
     const d = Math.hypot(player.x - owner.x, player.z - owner.z);
-    return !game.inCar && d < TALK_M && (!car || d < Math.hypot(player.x - car.x, player.z - car.z));
+    return !game.ride && d < TALK_M && (!car || d < Math.hypot(player.x - car.x, player.z - car.z));
   }
 
   /** E next to him: his next line, or a word about the police or the hour. */
@@ -417,7 +418,7 @@ export class Skroten {
   // you stand on foot by the car for sale, and he would sell it: what keeps his menu open
   private standsByCar(c: Car) {
     const { game, player } = this.g;
-    return !game.inCar && this.deals() && c.saleKr > 0 && Math.hypot(player.x - c.x, player.z - c.z) < SALE_REACH_M;
+    return !game.ride && this.deals() && c.saleKr > 0 && Math.hypot(player.x - c.x, player.z - c.z) < SALE_REACH_M;
   }
 
   // all asked again at the moment of paying, as for a sale: stars or closing time can come while the menu is open, and you can walk off before it closes
@@ -434,7 +435,7 @@ export class Skroten {
     if (!pay(wallet, kr)) toast(SHORT(kr), 3.5);
     else {
       c.saleKr = 0;
-      c.owned = true;
+      c.keeper = Keeper.PLAYER;
       c.bought = true;
       toast(OWNER_SAYS + '”Affärer ä affärer! Den ä din nu. Kör försiktigt.” −' + fmtKr(kr) + '.', 4);
     }

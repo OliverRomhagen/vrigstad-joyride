@@ -27,7 +27,7 @@ function owner(o: Partial<YardOwnerDeps> = {}) {
       rnd: makeRnd(449),
       heaps: HEAPS,
       you: { x: 0, z: 0 },
-      inCar: true,
+      riding: true,
       stars: 0,
       isOpen: true,
       carOnRing: false,
@@ -100,13 +100,13 @@ describe('Plåt-Pelle working his yard', () => {
   });
 
   it('only watches you drive past: the yard alone does not call him', () => {
-    const { y, run } = owner({ you: POST, inCar: true });
+    const { y, run } = owner({ you: POST, riding: true });
     expect(run(10, m => m === Mode.WALK)).toBe(true);
     expect(y.owner.mode).not.toBe(Mode.SERVE);
   });
 
   it('has a word with you on foot between jobs, not every moment', () => {
-    const { run, said } = owner({ you: { x: POST.x + 3, z: POST.z }, inCar: false });
+    const { run, said } = owner({ you: { x: POST.x + 3, z: POST.z }, riding: false });
     run(100);
     expect(said.length).toBeGreaterThanOrEqual(1);
     for (let i = 1; i < said.length; i++) expect(said[i] - said[i - 1]).toBeGreaterThanOrEqual(40 - 1e-6);
@@ -129,7 +129,7 @@ describe('Plåt-Pelle working his yard', () => {
 
   it('stops and turns to you when you speak to him, then goes back to work', () => {
     const you = { x: 0, z: 0 },
-      { y, run } = owner({ you, inCar: false });
+      { y, run } = owner({ you, riding: false });
     run(30, m => m === Mode.WALK);
     you.x = y.owner.x + 2; // beside him, east
     you.z = y.owner.z;
@@ -144,7 +144,7 @@ describe('Plåt-Pelle working his yard', () => {
 
   it('serves only at his post: spoken to on his way back, he walks on there once he has listened', () => {
     const you = { x: 0, z: 0 },
-      { y, g, run } = owner({ you, inCar: false });
+      { y, g, run } = owner({ you, riding: false });
     run(40); // out working somewhere
     g.stars = 1; // needed at his post
     run(1);
@@ -186,7 +186,7 @@ describe('Plåt-Pelle working his yard', () => {
     };
     const walking = () => {
       const you = { x: 5000, z: 5000 },
-        o = owner({ you, inCar: false });
+        o = owner({ you, riding: false });
       o.run(30, m => m === Mode.WALK);
       o.run(0.5);
       return { ...o, you, dir: heading(o.y, o.run) };
@@ -248,7 +248,7 @@ describe('Plåt-Pelle working his yard', () => {
     function inGame() {
       const buildings = new BuildingIndex(makeWorld()),
         you = { x: 5000, z: 5000 },
-        o = owner({ you, inCar: false, collide: (p, r) => buildings.collide(p, r) });
+        o = owner({ you, riding: false, collide: (p, r) => buildings.collide(p, r) });
       buildings.addBarrier(o.y);
       o.run(30, m => m === Mode.WALK);
       o.run(0.5);
@@ -376,7 +376,7 @@ describe('Plåt-Pelle working his yard', () => {
     // you far off: he walks the yard, and only you stand outside it
     const away = { x: 5000, z: 5000 },
       quiet = (o: Partial<YardOwnerDeps> = {}) =>
-        owner({ you: away, inCar: false, inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100, ...o });
+        owner({ you: away, riding: false, inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100, ...o });
     const inside = (m: OwnerMode) => m === Mode.INSIDE;
     const DOOR = yardToWorld(HUT_DOOR_UV.u, HUT_DOOR_UV.v),
       fromDoor = (p: { x: number; z: number }) => Math.hypot(p.x - DOOR.x, p.z - DOOR.z);
@@ -528,7 +528,7 @@ describe('the same Pelle as before (golden trace)', () => {
   ) {
     const { y, g, said } = owner({
         you: { ...away },
-        inCar: false,
+        riding: false,
         inYard: (x, z) => Math.hypot(x - away.x, z - away.z) > 100,
         ...o,
       }),

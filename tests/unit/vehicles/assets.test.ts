@@ -38,6 +38,7 @@ test.each(VEHICLES)('$id decodes with named body, wheel hubs and metre dimension
   const rear = scene.getObjectByName('wheel_rl')!.getWorldPosition(new Vector3());
   // a bike's wheels are on its middle line, and it is narrower and shorter than any car
   const bike = !!specFor(spec.archetype).twoWheel;
+  const bus = spec.archetype === 'buss'; // longer, higher and, over its mirrors, wider than any car
   const ridden = isRidden(specFor(spec.archetype)); // and a ridden moped is as narrow and short as a bike
 
   expect(front.z).toBeLessThan(rear.z);
@@ -48,14 +49,14 @@ test.each(VEHICLES)('$id decodes with named body, wheel hubs and metre dimension
   const box = new Box3().setFromObject(scene, true);
   const size = box.getSize(new Vector3());
   expect(size.x).toBeGreaterThan(ridden ? 0.5 : 1);
-  expect(size.x).toBeLessThan(3);
+  expect(size.x).toBeLessThan(bus ? 3.5 : 3);
   expect(size.y).toBeGreaterThan(1);
-  expect(size.y).toBeLessThan(3);
+  expect(size.y).toBeLessThan(bus ? 4 : 3);
   expect(Math.abs(size.z - spec.length)).toBeLessThan(0.005); // registry hitbox length follows the delivered model, within 5 mm
   const ahead = 'bodyAhead' in spec ? spec.bodyAhead : 0;
   expect(Math.abs(-box.getCenter(new Vector3()).z - ahead)).toBeLessThan(0.005); // and so does where it sits (#471)
   expect(size.z).toBeGreaterThan(ridden ? 1.5 : 3);
-  expect(size.z).toBeLessThan(7);
+  expect(size.z).toBeLessThan(bus ? 16 : 7);
 });
 test.each(VEHICLES)('$id has one static part per material on its body (#408)', async spec => {
   const bytes = readFileSync('src/public/' + spec.url);

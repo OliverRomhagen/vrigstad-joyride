@@ -111,8 +111,8 @@ export interface Owner extends Resident {
 export interface YardOwnerDeps extends YardGround, Bystanders {
   rnd: Rnd; // his own stream (AGENTS.md, rule 5)
   heaps: readonly Heap[]; // the yard's scrap heaps, in its frame
-  readonly you: Point; // where you are: on foot, or the car you drive
-  readonly inCar: boolean;
+  readonly you: Point; // where you are: on foot, or what you ride
+  readonly riding: boolean;
   readonly stars: number;
   readonly isOpen: boolean; // inside Skroten's hours
   readonly carOnRing: boolean; // the car you drive stands on the ring
@@ -261,7 +261,7 @@ export class YardOwner {
         if (this.freeS > LINGER_S) this.become(OwnerMode.IDLE, IDLE_S);
         break;
       default: {
-        const near = !g.inCar && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
+        const near = !g.riding && Math.hypot(g.you.x - o.x, g.you.z - o.z) < WATCH_M;
         if (this.waitS <= 0) this.listening = false;
         faceTowards(o, GAIT, near || this.listening ? g.you : spot.look, dt);
         // needed, he serves only at his post: stopped on his way there (you spoke to him, or he was stuck), he sets off

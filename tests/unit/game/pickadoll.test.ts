@@ -5,6 +5,7 @@ import { handsLabel, Pickadoll, type PickadollDeps } from '#game/pickadoll';
 import { JoltBy } from '#game/ragdolls';
 import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { FIGHTER, isUtslagen, newFighter, Team } from '#game/sim/fighter';
+import { GUN_BUILDS, GunMuzzle } from '#game/sim/gun-builds';
 import { countOf, give, hold, Items, newInventory } from '#game/sim/inventory';
 import { downJoltMsOf, HitKind, knockbackOf, WEAPONS, WeaponId } from '#game/sim/shots';
 import { SHOVEL } from '#game/sim/shovel';
@@ -153,6 +154,16 @@ describe('the range lends and gives back what you held', () => {
     expect(countOf(inventory, WeaponId.KPISTEN)).toBe(0);
   });
 
+  it('lends a gun built at the bench and puts it in your hands, as the exercise lends the Älgstudsare', () => {
+    const { p, inventory } = weapons();
+    const build = GUN_BUILDS[WeaponId.ALGSTUDSARE]!;
+    expect(p.fit(WeaponId.ALGSTUDSARE, { ...build, muzzle: GunMuzzle.SUPPRESSOR })).toBe(true);
+    expect(() => p.lendKit([WeaponId.ALGSTUDSARE], WeaponId.ALGSTUDSARE)).not.toThrow();
+    expect(inventory.held).toBe(WeaponId.ALGSTUDSARE);
+    p.returnKit();
+    expect(countOf(inventory, WeaponId.ALGSTUDSARE)).toBe(0);
+  });
+
   it('gives back the shovel when practice takes over from a round, as the range does', () => {
     const { p, inventory } = weapons();
     p.lend();
@@ -234,6 +245,66 @@ describe('swimming puts the weapon away (#92)', () => {
     pullTrigger();
     frames();
     expect(p.state.fired).toBe(1);
+  });
+});
+
+describe('a shot through the scope', () => {
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: element });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // looking north from 1.6 m up, through the Älgstudsare's scope: the line of sight runs straight out of your eye
+  it('leaves from under the sight, on the line of sight, not from the arm out to the right, and leaves no puff', () => {
+    const puff = vi.fn();
+    let pullTrigger = () => {};
+    const aim = { held: false, hold() {}, dropAll() {} };
+    const { p } = weapons({
+      input: {
+        keys: {},
+        addControl: (c: { mouseButton?: number; press?: () => void }) => {
+          if (c.mouseButton === MouseButton.LEFT) pullTrigger = c.press as () => void;
+          if (c.mouseButton === MouseButton.RIGHT) return aim;
+          return { held: false, hold() {}, dropAll() {} };
+        },
+      },
+      fx: new Proxy({ puff, sightLine: (_y: number, line: object) => line } as Record<string | symbol, unknown>, {
+        get: (t, key) => t[key] ?? anything,
+      }),
+      view: { camYaw: 0, camPitch: 0 },
+      calmMotion: { matches: true }, // straight into the aim, with no kick to move the view
+      eye: { x: 0, y: 1.6, z: 0 },
+      feet: { x: 0, z: 0 },
+      bodyY: 0,
+      player: { x: 0, y: 0, z: 0, h: 0, mesh: { rotation: { x: 0, y: 0 } } },
+      waterLevelAt: () => -Infinity,
+    });
+    // where each shot leaves, as it is let go: it flies on, and may land, in the same frame
+    type At = { x: number; y: number; z: number };
+    const shots = (p as unknown as { shots: At[] }).shots,
+      left: At[] = [];
+    shots.push = (...s: At[]) => {
+      for (const { x, y, z } of s) left.push({ x, y, z });
+      return Array.prototype.push.apply(shots, s);
+    };
+    p.borrow(WeaponId.ALGSTUDSARE);
+    p.ownedChanged();
+    aim.held = true;
+    const frame = () => {
+      p.update(1 / 60);
+      p.aimCamera(); // the scope goes on where the camera is placed, after the frame's update (main.ts)
+    };
+    for (let i = 0; i < 3; i++) frame();
+    expect(p.state.scoped).toBe(true);
+    pullTrigger();
+    frame();
+    expect(p.state.fired).toBe(1);
+    const shot = left[0]!;
+    expect(Math.abs(shot.x)).toBeLessThan(0.05); // the arm's barrel stands about 0.3 m to your right
+    expect(shot.y).toBeCloseTo(1.6 - 0.05, 1);
+    expect(puff).not.toHaveBeenCalled();
   });
 });
 
