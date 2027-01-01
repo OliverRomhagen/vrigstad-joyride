@@ -66,6 +66,9 @@ export function salonPoint(u: number, v: number) {
   return landmarkPoint(TORGET_9, SALON_U0_M + u, v);
 }
 
+// the barber chair's middle in the world, worked out once: seatFloorAt runs every step while you sit
+const CHAIR_AT = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v);
+
 /** The heading (rad, as player.h: you face (sin h, −cos h)) that faces into the shop, towards the back wall: +v in the frame. */
 export const SALON_FACING_BACK = TORGET_9.angle + Math.PI;
 
@@ -118,7 +121,7 @@ export const CHAIR_BEHIND = { u: BARBER_CHAIR.u, v: BARBER_CHAIR.v - 1.15 } as c
 
 /** The floor under (x, z) while you sit in the barber chair (m, the terrain's heights), or null off its seat. */
 export function seatFloorAt(room: Pick<Room, 'floorY'>, x: number, z: number): number | null {
-  const c = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v);
+  const c = CHAIR_AT;
   return Math.hypot(x - c.x, z - c.z) <= SEAT_R_M ? room.floorY + SEAT_FLOOR_M : null;
 }
 
