@@ -68,8 +68,9 @@ export const BIBLE_ITEM: BoxPart[] = [
 const HEAD: BoxPart = [0.27, 0.29, 0.27, 0, 1.645, 0.01, SKIN];
 
 // 1.79 m, bareheaded, her grey hair in a bun tied with petrol: what the chase camera knows her by from behind. The
-// petrol clergy shirt with the white prästkrage all the way round her neck, under an open black jacket that leaves a hand's width of shirt down her front, a silver cross hanging low on a long chain, and her left
-// arm folded for a Bible that isn't there.
+// petrol clergy shirt with the white prästkrage all the way round her neck, under an open black jacket that leaves a
+// hand's width of shirt down her front, a silver cross hanging low on a long chain, and her left arm folded for a Bible
+// that isn't there.
 const BODY: BoxPart[] = [
   [0.38, 0.075, 0.24, 0, 0.8025, 0, TROUSERS], // the pelvis, under the shirt in the jacket's opening
   [0.44, 0.6, 0.26, 0, 1.14, 0, SYJUNTA_PETROL], // the shirt,

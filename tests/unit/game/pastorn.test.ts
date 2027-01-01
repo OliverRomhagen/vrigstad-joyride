@@ -169,7 +169,7 @@ describe('Pastorn', () => {
     expect(Math.hypot(p.pose.x - held.x, p.pose.z - held.z)).toBeGreaterThan(0); // turned back, and on her way
   });
 
-  it('is in your way as a wall is, and waits for you to step out of her', () => {
+  it('is in your way as a wall is, and waits for you to step out of her way', () => {
     const { p, you } = setup();
     const o = { x: p.pose.x + 0.1, z: p.pose.z };
     expect(p.collide(o, 0.3)).toBe(true);

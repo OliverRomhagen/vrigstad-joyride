@@ -1,6 +1,6 @@
 # Pastorn
 
-The village priest at Vrigstad kyrka, and the first named character with a conversation of choices ([#719](https://github.com/OliverRomhagen/vrigstad-joyride/issues/719)). She has misplaced her Bible, which is the start of her errand in [#4](https://github.com/OliverRomhagen/vrigstad-joyride/issues/4) ("Hitta pastorns bibel", after the priest in *Bygg båtar med Mulle Meck* who keeps losing her Bible along the shore).
+The village priest at Vrigstad kyrka, and the first named character with a conversation of choices ([#719](https://github.com/OliverRomhagen/vrigstad-joyride/issues/719)). She has misplaced her Bible, which is the start of her errand in [#4](https://github.com/OliverRomhagen/vrigstad-joyride/issues/4) ("Hitta pastorns bibel", after the priest in *Bygg båtar med Mulle Meck* who keeps losing his Bible along the shore).
 
 She is invented and named only by her title: the parish has real clergy, and nothing of theirs is taken.
 

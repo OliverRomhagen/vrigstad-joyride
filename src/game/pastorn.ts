@@ -1,8 +1,8 @@
 // Pastorn at the church (#719): she strolls about the churchyard in front of the tower, pausing here and there and
 // looking about, and comes back to the tower's door; E beside her starts her conversation (dialogue/pastorn.ts, run by
-// dialogue/talks.ts, as anyone's is), and she stops and turns to you while you talk. Her stroll is Dragen's lingering at a stop (sim/linger.ts), one stay after
-// another, each planned from a stream of its own. Plain data and rules, no three.js or DOM: render/pastorn.ts draws her,
-// and main.ts shows her answers on the menu plate.
+// dialogue/talks.ts, as anyone's is), and she stops and turns to you while you talk. Her stroll is Dragen's lingering
+// at a stop (sim/linger.ts), one stay after another, each planned from a stream of its own. Plain data and rules, no
+// three.js or DOM: render/pastorn.ts draws her, and main.ts shows her answers on the menu plate.
 //
 // Her stroll runs on a clock of her own, which stops while you talk to her, so she picks up where she was rather than
 // jump to where the plan had walked on to. So two players see her in different places: fine while she is nobody's
