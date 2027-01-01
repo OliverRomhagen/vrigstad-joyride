@@ -64,7 +64,7 @@ export class BatherMeshes implements BathingPoses {
   private readonly slopes: (Slope | null)[] = BATHER_SPOTS.map(() => null);
   // this frame's players with their arms up for the ball, by their place in COURT_SPOTS
   private readonly armsUp: (Npc | null)[] = [null, null];
-  // those whose towel was spread when last seen on their feet: knocked over, it stays there
+  // those whose towel was spread and who haven't left their spot since: knocked over, it stays there
   private readonly spread = new WeakSet<Npc>();
 
   constructor(g: BatherMeshDeps) {
@@ -113,8 +113,9 @@ export class BatherMeshes implements BathingPoses {
       const spot = n.bathe?.spot;
       const atRest = this.atRest(n, BatherKind.TOWEL);
       if (atRest) this.spread.add(n);
-      else if (!n.down) this.spread.delete(n);
-      else if (!this.spread.has(n)) continue; // knocked over with it rolled under their arm: it's under them somewhere
+      else if (!n.down) {
+        if (!this.onSpot(n)) this.spread.delete(n);
+      } else if (!this.spread.has(n)) continue; // knocked over with it rolled under their arm: it's under them somewhere
       if (spot !== undefined && (atRest || n.down)) {
         // spread under them, or left where they lay when they were knocked over
         const s = BATHER_SPOTS[spot],
@@ -189,9 +190,14 @@ export class BatherMeshes implements BathingPoses {
 
   /** Whether n is calm at a spot of this kind: not knocked over, angry, on their way back to it or busy with a crime. */
   private atRest(n: Npc, kind: BatherKind) {
-    if (!n.bathe || !calm(n) || n.lost) return false;
+    return calm(n) && this.onSpot(n) && BATHER_SPOTS[n.bathe!.spot].kind === kind;
+  }
+
+  /** Whether n is still at their spot, calm or not: not yet run from it, nor on their way back to it. */
+  private onSpot(n: Npc) {
+    if (!n.bathe || n.lost) return false;
     const s = BATHER_SPOTS[n.bathe.spot];
-    return s.kind === kind && Math.hypot(n.x - s.x, n.z - s.z) < AT_SPOT_M;
+    return Math.hypot(n.x - s.x, n.z - s.z) < AT_SPOT_M;
   }
 
   // read once a spot, the first time someone lies there: the sand doesn't move
