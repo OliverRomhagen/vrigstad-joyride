@@ -21,8 +21,12 @@ import type { CatMeshMaker } from './cat-meshes';
 import { type Gaits, type LegSwing, legSwing, ramp, swingFourLegs, TAU } from './four-legged-gait';
 import { bakeInkEdges } from './ink-edges';
 import type { Person } from './models';
+import { HIP_M } from './player-pose';
 import { type Pose, Smoothing } from './smoothing';
 import { INK_CREASE_DEG } from './toon-style';
+import { WORN_FLAG } from './worn-items';
+
+const CAST_BEFORE_RIDE = 'castBeforeRide'; // userData: a worn mesh that cast its own shadow before you got on
 
 // a horse's gaits: a four-beat walk, a stride and a half a second under a rider (3 m/s), a two-beat trot with its diagonal
 // legs together and a bounding gallop, which it breaks into only under a rider (sim/horse-ride.ts): over two strides a
@@ -55,7 +59,6 @@ const TAIL_HANG_RAD = 0.12, // the tail hangs a little away from the rump
   SWISH_HZ = 0.35;
 const DOZE_HOOF_RAD = 0.25; // dozing, it rests one hind hoof, cocked forward
 const POSE_EASE = 2; // the grazing sway and the cocked hoof come and go at this rate (per s), not in one frame
-const HIP_M = 0.8; // the box person's hips over its feet (person-body.ts), which sit on the saddle
 const BLOB_Y_M = 0.06, // a blob shadow's height above what it lies on (render/models.ts)
   BLOB_W_M = 0.9,
   BLOB_L_M = 2.2;
@@ -308,8 +311,21 @@ export class HorseMeshes {
 }
 
 // whether your body casts the sun's shadow: it does on foot and in a car (render/models.ts makes you the one person that does)
+// What you wear and cast a shadow of its own (the rocket, worn-items.ts) is switched off with you and back on after; the
+// rest leave theirs to the blob, and stay as they are. Only as you get on or off, not each frame in the saddle.
 function castShadows(m: Person, on: boolean) {
+  if (m.body.castShadow === on) return;
   m.body.castShadow = on;
+  m.traverse(o => {
+    if (!o.userData[WORN_FLAG]) return;
+    if (!on && o.castShadow) {
+      o.castShadow = false;
+      o.userData[CAST_BEFORE_RIDE] = true;
+    } else if (on && o.userData[CAST_BEFORE_RIDE]) {
+      o.castShadow = true;
+      delete o.userData[CAST_BEFORE_RIDE];
+    }
+  });
   for (const leg of m.legs) leg.castShadow = on;
   for (const arm of m.arms ?? []) arm.castShadow = on;
   for (const forearm of m.forearms ?? []) forearm.castShadow = on;

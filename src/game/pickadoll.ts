@@ -2244,7 +2244,7 @@ export class Pickadoll {
       this.scope.classList.toggle('on', isScoped);
       // through the scope you see from your own eye, so you are not in the picture; first person keeps your body out
       // of it its own way, leaving your shadow (first-person.ts)
-      player.mesh.visible = !isScoped && !game.ride && !this.g.inside;
+      player.mesh.visible = !isScoped && !game.inCar && !this.g.inside;
     }
     if (this.aimK <= 0) {
       fx.aimCamera(0, 0, 0, 0, 0, 0, 0, 1);

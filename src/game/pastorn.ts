@@ -119,6 +119,8 @@ export interface PastornDeps {
   you(): { readonly x: number; readonly z: number };
   /** you are on foot, outside and standing: only then can you talk, and a talk ends when you aren't */
   onFoot(): boolean;
+  /** what to say while you ride: out of the car, or off the horse (Actions.offFirst) */
+  offFirst(): string;
   /** the conversation going on now, which runs his */
   talks: Pick<Talks, 'start' | 'with' | 'node'>;
   /** whether he can stand at (x, z) off the church: off the carriageway, out of the water, clear of the churchyard's
@@ -253,7 +255,7 @@ export class Pastorn implements Talker {
 
   /** E beside him: he greets you, and his answers show. */
   start(): string | Outcome {
-    if (!this.g.onFoot()) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car to talk to Pastorn.');
+    if (!this.g.onFoot()) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, this.g.offFirst());
     if (this.distM() >= PASTORN_REACH_M) return away('Pastorn isn’t in reach.');
     return this.g.talks.start(this);
   }

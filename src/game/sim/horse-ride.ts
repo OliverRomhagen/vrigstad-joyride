@@ -71,12 +71,9 @@ export interface RideWorld {
 // the gait your intent asks for, before the wait for a gallop: a little give either side of each line, for the gait it has
 function asked(rein: Readonly<Rein>, i: RideIntent): Gait {
   if (i.ahead <= ASK_MIN) return Gait.STAND;
-  const line = (at: number, above: Gait) => (rein.gait >= above ? at - PACE_GIVE : at + PACE_GIVE);
-  return i.pace >= line(PACE_GALLOP, Gait.GALLOP)
-    ? Gait.GALLOP
-    : i.pace >= line(PACE_TROT, Gait.TROT)
-      ? Gait.TROT
-      : Gait.WALK;
+  const g = rein.gait;
+  if (i.pace >= (g >= Gait.GALLOP ? PACE_GALLOP - PACE_GIVE : PACE_GALLOP + PACE_GIVE)) return Gait.GALLOP;
+  return i.pace >= (g >= Gait.TROT ? PACE_TROT - PACE_GIVE : PACE_TROT + PACE_GIVE) ? Gait.TROT : Gait.WALK;
 }
 
 /** One step of the horse `k` under you: picks its gait, speeds it up or reins it in, turns it, and moves it, stopped by walls. */

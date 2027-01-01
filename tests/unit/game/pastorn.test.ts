@@ -38,7 +38,7 @@ function setup() {
     showing: () => showing,
     run: (): Outcome => ({ ok: true, text: '' }),
   });
-  const p = new Pastorn({ you: () => you, onFoot: () => onFoot, talks });
+  const p = new Pastorn({ you: () => you, onFoot: () => onFoot, offFirst: () => 'Get off the horse first.', talks });
   return {
     p,
     talks,
@@ -134,6 +134,12 @@ describe('Pastorn', () => {
     expect(p.stillHere()).toBe(false);
     close();
     expect(p.talking).toBe(false);
+  });
+
+  it('says to get off first when you ride, in the car or on a horse', () => {
+    const { p, drive } = setup();
+    drive();
+    expect(p.start()).toMatchObject({ ok: false, text: 'Get off the horse first.' });
   });
 
   it('turns to you steadily, never swinging round the far way, and walks on only once he has turned back', () => {

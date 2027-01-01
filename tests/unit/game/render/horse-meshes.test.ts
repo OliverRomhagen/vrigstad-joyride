@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { HorseMeshes } from '#game/render/horse-meshes';
+import { WORN_FLAG } from '#game/render/worn-items';
 import { HorseHerd, HorseState } from '#game/sim/horses';
 import '#world/three-legacy';
 
@@ -15,13 +16,15 @@ const GROUND_M = 2;
 // you, as the horses seat you: only what seating reads and writes
 const rider = () => {
   const shadowed = () => Object.assign(new THREE.Mesh(), { castShadow: true }); // you cast the sun's shadow (models.ts)
-  return Object.assign(new THREE.Group(), {
+  const m = Object.assign(new THREE.Group(), {
     body: shadowed(),
     legs: [shadowed(), shadowed()],
     arms: [shadowed(), shadowed()],
     forearms: [shadowed(), shadowed()],
     blob: new THREE.Mesh(),
   });
+  m.add(m.body, ...m.legs, ...m.arms, ...m.forearms); // in its group, as models.ts builds you: what you wear hangs off them
+  return m;
 };
 
 function setUp() {
@@ -81,6 +84,26 @@ describe('the horse meshes', () => {
     frames(0.1);
     expect(you.blob.visible).toBe(true);
     expect(parts.every(p => p.castShadow)).toBe(true);
+  });
+
+  it('take the shadow of what you wear off you too while you ride, and give back only the ones that cast one', () => {
+    const { herd, frames, you } = setUp(),
+      k = herd.horses[0],
+      worn = (casts: boolean) => {
+        const m = Object.assign(new THREE.Mesh(), { castShadow: casts });
+        m.userData[WORN_FLAG] = true;
+        return m;
+      },
+      rocket = worn(true), // casts its own (worn-items.ts)
+      sneaker = worn(false); // leaves its to the blob
+    you.body.add(rocket);
+    you.legs[0].add(sneaker);
+    k.state = HorseState.RIDDEN;
+    frames(0.1);
+    expect([rocket.castShadow, sneaker.castShadow]).toEqual([false, false]);
+    k.state = HorseState.WATCH;
+    frames(0.1);
+    expect([rocket.castShadow, sneaker.castShadow]).toEqual([true, false]);
   });
 
   it('lower a grazing horse’s head to the grass, and lift it to look at you', () => {

@@ -21,12 +21,13 @@ interface BodyPlacement {
   ahead: number;
 }
 const _at: BodyPlacement = { lift: 0, lean: 0, twist: 0, ahead: 0 }; // returned every frame: no allocation
+/** the box person's hip over its feet (m, person-body.ts): where it sits on a saddle (horse-meshes.ts) */
+export const HIP_M = 0.8;
 // Crouched, as the box person can without knees: the legs shorter, the body hunched forward about the feet and the legs
 // and arms turned back by as much, so the legs hang straight and the arms keep their aim. Its height comes down by the
 // rules' CROUCH_DROP_M (player.ts): hip 0.8 m × CROUCH_LEG_K, then 1.03 m of body at CROUCH_LEAN_RAD, 1.23 m in all
 const CROUCH_LEG_K = 0.5,
   CROUCH_LEAN_RAD = 0.63,
-  HIP_M = 0.8, // the box person's hip over its feet (person-body.ts)
   CROUCH_MIDDLE_M = 1.3; // the body's middle along it from the feet: moved back over where you stand as it hunches
 const TAU = Math.PI * 2;
 /** treading water, your feet are drawn this far under the surface (m, scaled to the body): the shoulders (1.42 m) just out */
