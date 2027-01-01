@@ -14,7 +14,7 @@ const PLAY_RUN_MS = 3.8, // his fastest in tag (PLAY_MS in yard-dog.ts)
 // Bulten in an empty yard: the fence's rectangle in the yard's frame, nothing to collide with. You stand at (u, v) of the
 // yard's frame; v < 0 is outside the gate.
 function yardDog(
-  o: { u?: number; v?: number; stars?: number; inCar?: boolean; sent?: boolean; canSpeak?: boolean } = {},
+  o: { u?: number; v?: number; stars?: number; riding?: boolean; sent?: boolean; canSpeak?: boolean } = {},
 ) {
   const you = yardToWorld(o.u ?? 0, o.v ?? -40),
     said: string[] = [],
@@ -25,7 +25,7 @@ function yardDog(
   const t = {
     you,
     stars: o.stars ?? 0,
-    inCar: o.inCar ?? false,
+    riding: o.riding ?? false,
     sent: o.sent ?? false,
     canSpeak: o.canSpeak ?? true,
     said,
@@ -50,8 +50,8 @@ function yardDog(
     get owner() {
       return t.owner;
     },
-    get inCar() {
-      return t.inCar;
+    get riding() {
+      return t.riding;
     },
     get stars() {
       return t.stars;
@@ -126,7 +126,7 @@ describe("Bulten, Skroten's yard dog", () => {
   });
 
   it('barks at a car you drive up in too', () => {
-    const t = yardDog({ inCar: true });
+    const t = yardDog({ riding: true });
     t.besideDog(10);
     t.run(4);
     expect(t.d.dog.mode).toBe(DogMode.GREET);
@@ -153,7 +153,7 @@ describe("Bulten, Skroten's yard dog", () => {
     t.place(0, -30); // 40 m
     t.run(STEP_S);
     expect(t.d.dog.mode).toBe(DogMode.ROAM);
-    t.inCar = true;
+    t.riding = true;
     t.run(STEP_S);
     expect(t.d.dog.mode).toBe(DogMode.GREET);
   });
@@ -239,10 +239,10 @@ describe("Bulten, Skroten's yard dog", () => {
   });
 
   it('is not petted from a car, nor from out of reach, nor with stars', () => {
-    const t = yardDog({ inCar: true });
+    const t = yardDog({ riding: true });
     t.besideDog(1);
     expect(t.d.canPet()).toBe(false);
-    t.inCar = false;
+    t.riding = false;
     t.besideDog(PET_M + 0.3);
     expect(t.d.canPet()).toBe(false);
     t.besideDog(1);
@@ -270,7 +270,7 @@ describe("Bulten, Skroten's yard dog", () => {
   });
 
   it("can't nip a car: he runs beside it", () => {
-    const t = yardDog({ stars: 2, inCar: true });
+    const t = yardDog({ stars: 2, riding: true });
     t.place(10, 30);
     t.run(10);
     expect(t.d.dog.mode).toBe(DogMode.CHASE);
@@ -545,7 +545,7 @@ describe('Bulten and cars', () => {
   });
 
   it('runs beside a car you drive with room to get out of its way', () => {
-    const t = yardDog({ stars: 1, inCar: true });
+    const t = yardDog({ stars: 1, riding: true });
     t.place(10, 30);
     t.run(10);
     expect(Math.hypot(t.d.dog.x - t.you.x, t.d.dog.z - t.you.z)).toBeGreaterThan(4);
@@ -862,7 +862,7 @@ describe('Bulten playing tag with a real cat', () => {
       rnd: makeRnd(1),
       you: t.you,
       owner: t.owner,
-      inCar: false,
+      riding: false,
       stars: 0,
       sentAfterYou: false,
       canSpeak: true,
@@ -909,7 +909,7 @@ describe('Bulten playing tag with a real cat', () => {
       rnd: makeRnd(3),
       you: t.you,
       owner: t.owner,
-      inCar: false,
+      riding: false,
       stars: 0,
       sentAfterYou: false,
       canSpeak: true,

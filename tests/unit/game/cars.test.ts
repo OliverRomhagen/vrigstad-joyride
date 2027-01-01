@@ -23,6 +23,7 @@ import { AIRTIME } from '#game/sim/airtime';
 import { PERSON_RADIUS_M } from '#game/sim/car-body';
 import { PART_SLOTS } from '#game/sim/car-part-types';
 import { PERFORMANCE } from '#game/sim/parts/performance';
+import { Keeper } from '#game/sim/riding';
 import { UPGRADES } from '#game/sim/upgrades';
 import { type CarType, Locomotion, specFor } from '#game/sim/vehicle-spec';
 import { BOATING } from '#game/sim/water-drive';
@@ -103,7 +104,7 @@ function fleet(
     canPark,
     boundariesTouching,
     player,
-    inCar: false,
+    riding: false,
     walkers,
   });
   return { cars, log, player, walkers, rolls: () => rolls };
@@ -128,7 +129,7 @@ describe('drivenByGame', () => {
 });
 
 describe('newCar', () => {
-  it('stands still where it is put, nose and line of travel the same way, undamaged and owned by nobody', () => {
+  it('stands still where it is put, nose and line of travel the same way, undamaged and kept by the village', () => {
     const T = specFor('saab'),
       c = newCar('saab', 10, -20, 1.2, CarMode.PARKED, T, '#8c1c1c');
     expect(c).toMatchObject({
@@ -140,7 +141,7 @@ describe('newCar', () => {
       vh: 1.2,
       v: 0,
       mode: 'parked',
-      owned: false,
+      keeper: Keeper.VILLAGE,
       dmg: 0,
       color: '#8c1c1c',
     });
@@ -1378,7 +1379,7 @@ describe('the car command', () => {
     const { cars, log, player, c } = withCommand();
     expect(c.run('car Volvo240')).toBe('Parked a ' + specFor('volvo').name + ' next to you.');
     const parked = cars.cars.at(-1)!;
-    expect(parked.owned).toBe(true);
+    expect(parked.keeper).toBe('player');
     expect(Math.hypot(parked.x - player.x, parked.z - player.z)).toBeCloseTo(3.5);
     expect(log.models.at(-1)).toBe('volvo240');
     expect(specFor('volvo').cols).toContain(log.colours.at(-1)); // one of the type's own, rolled by the command
@@ -1389,9 +1390,9 @@ describe('the car command', () => {
   it("parks someone's car, not yours, with someones, in any order: taking it is a theft", () => {
     const { cars, c } = withCommand();
     expect(c.run('car someones volvo240')).toBe("Parked someone's " + specFor('volvo').name + ' next to you.');
-    expect(cars.cars.at(-1)!.owned).toBe(false);
+    expect(cars.cars.at(-1)!.keeper).toBe(Keeper.VILLAGE);
     c.run('car volvo240 guldmetallic someones');
-    expect(cars.cars.at(-1)!.owned).toBe(false);
+    expect(cars.cars.at(-1)!.keeper).toBe(Keeper.VILLAGE);
   });
 
   it('parks a tractor in John Deere green every time, and in another of its paints when you name one', () => {

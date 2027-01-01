@@ -5,12 +5,14 @@ import { AMMOS, AmmoId } from '#game/sim/ammo';
 import { HeliEvent } from '#game/sim/rc-heli';
 import { LapBlock } from '#game/sim/rc-laps';
 import { type PlaneWorld, RC_PLANE } from '#game/sim/rc-plane';
+import type { Rideable } from '#game/sim/riding';
 import { TORGET_TRIAL } from '#game/sim/ring-course';
 import type { GunShot, MissileFlight } from '#game/sim/toy-guns';
 import { RANGE_M, ToyKind } from '#game/sim/toy-kinds';
 import { DEFAULT_BUILDS, type ToyBuild, ToySlot, VARIANT_BUILDS } from '#game/sim/toy-parts';
 import { specFor } from '#game/sim/vehicle-spec';
 import { wrap } from '#world/math';
+import { ridden } from './ridden';
 
 const DT = 1 / 60;
 
@@ -25,7 +27,7 @@ function setup(
   stand = { x: 0, z: 0 },
   lapBlocked?: () => LapBlock,
 ) {
-  const game = { started: true, inCar: false, pcar: null as Car | null, onRoof: false, titleCardT: 0 },
+  const game = { started: true, ride: null as Rideable | null, onRoof: false, titleCardT: 0 },
     view = { camYaw: Math.PI / 2, camPitch: 0.3, lookOff: 0 },
     player = { x: -1, z: 0, y: 0, vy: 0, floor: 0, landedMs: 0, h: Math.PI / 2, speed: 0, phase: 0 },
     toasts: string[] = [],
@@ -159,9 +161,9 @@ describe('rc lab: taking and putting down the remote', () => {
 
   it('offers nothing while you drive a car, or out of reach of both toys', () => {
     const { lab, game, player } = setup();
-    game.inCar = true;
+    game.ride = ridden();
     expect(lab.near()).toBeNull();
-    game.inCar = false;
+    game.ride = null;
     player.x = 10;
     expect(lab.near()).toBeNull();
     expect(lab.nearM).toBeNull();
@@ -985,8 +987,7 @@ describe('rc lab: the toys at home with Lillebror', () => {
     Object.assign(player, { x: g0.x + 500, z: g0.z }); // where you got in, far off
     lab.step(0.1, 0, 0, false);
     expect(lab.lapping).toBe(false); // nobody there to see it: parked
-    game.inCar = true;
-    game.pcar = newCar('volvo', g0.x + 10, g0.z + 10, 0, CarMode.PLAYER, specFor('volvo'), '#fff'); // driving by
+    game.ride = newCar('volvo', g0.x + 10, g0.z + 10, 0, CarMode.PLAYER, specFor('volvo'), '#fff'); // driving by
     lab.step(0.1, 0, 0, false);
     expect(lab.lapping).toBe(true);
   });
