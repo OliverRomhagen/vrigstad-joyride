@@ -169,6 +169,20 @@ describe('Top tens in a room', () => {
     expect(a.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([{ value: 7, who: 'Ada', at: null }]);
   });
 
+  it('sends the whole table when its frames run again after a silence, though only one record changed', () => {
+    const { join, run } = room(),
+      a = join('a', 'Bo'),
+      b = join('b', 'Ada');
+    b.records.offer(DIVE, 7, RecordOrder.HIGHER);
+    run(3000);
+    run(5000, [b]); // b's page in the background: the host drops them
+    expect(a.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([]);
+    b.records.offer(TRIAL, 50, RecordOrder.LOWER); // a new record, the one change since the last message
+    run(3000); // well within the 20 s whole-table refresh
+    expect(a.records.standings(DIVE, RecordOrder.HIGHER)).toEqual([{ value: 7, who: 'Ada', at: null }]);
+    expect(a.records.standings(TRIAL, RecordOrder.LOWER)).toEqual([{ value: 50, who: 'Ada', at: null }]);
+  });
+
   it('brings back a change refused as too soon with the next whole table', () => {
     const tables: [string, number[]][] = [[DIVE, [7]]],
       sender = new RoomRecords({ own: { tables: () => tables }, nameOf: () => 'Ada', nameChanges: () => 0 }),

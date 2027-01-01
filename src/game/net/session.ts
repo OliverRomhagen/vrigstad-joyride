@@ -605,6 +605,12 @@ export class Session {
       clock = g.clock(),
       // never below 0: a computer's clock set back would otherwise hold the next snapshot back as far
       dt = Math.max(0, clock - this.lastFrame) / 1000;
+    // back after frames stopped this long (a page in the background): the others may have dropped this player, though
+    // this player dropped nobody, so the next sends carry the name and the whole table of top tens again
+    if (clock - this.lastFrame > SILENT_MS) {
+      this.names?.heardNew();
+      this.records?.heardNew();
+    }
     this.lastFrame = clock;
     this.sendIn -= dt;
     if (this.sendIn <= 0) {
