@@ -665,7 +665,7 @@ test.describe('game (index.html)', () => {
     await expect(page.locator('#intro')).toBeHidden(); // Start with it
     await expect(page.locator('#ui')).toBeHidden();
     expect(errors.join('\n')).toContain('simulated by ?loading='); // the error still reaches the console
-    const joke = () => page.locator('.loading .joke').textContent();
+    const joke = () => page.locator('.start-fill .label').first().textContent(); // Start's label, where a long step shows the jokes
     const before = await joke();
     await page.waitForTimeout(3000); // past JOKE_S (2.5 s), when the next joke would show
     expect(await joke()).toBe(before);

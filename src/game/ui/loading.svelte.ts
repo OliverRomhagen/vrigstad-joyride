@@ -1,12 +1,11 @@
 // What the player sees of the loader (#542, src/game/sim/loader.ts): on the start screen, Start itself filling up with the
-// step it's on (./StartFill.svelte) and held until the parts it needs are in, with a joke under it (./LoadingJoke.svelte);
+// step it's on (./StartFill.svelte) and held until the parts it needs are in;
 // after Start, a quiet sign at the top right while optional parts still load (./LoadingSign.svelte). Reads only the
 // loader, never the parts.
 import { mount } from 'svelte';
 import { type Loader, LoadNeed, type LoadPart, LoadStatus } from '#game/sim/loader';
 import { JOKE_S, shuffledJokes } from '#game/sim/loading-lines';
 import type { SimulatedLoad } from '#game/sim/loading-scenarios';
-import LoadingJoke from './LoadingJoke.svelte';
 import LoadingSign from './LoadingSign.svelte';
 import StartFill from './StartFill.svelte';
 import { LOADING_ATTR } from './setup-failure';
@@ -29,6 +28,10 @@ const CREEP_SHARE = 0.85;
 const CREEP_SLACK = 3;
 /** How long the fill takes to reach where the load is when nothing creeps, such as a step done (ms). */
 const SETTLE_MS = 300;
+/** How long a step runs before Start shows jokes in place of its line (ms): a laptop never waits this long, a slow phone does. */
+const JOKES_AFTER_MS = 1200;
+/** How long the fill takes to close up once Start is ready, before the plain button takes over from it (ms). */
+const HANDOFF_MS = 150;
 /** Marks Start as drawn over by the fill, which shows the step in place of its own text. */
 const FILLED_ATTR = 'data-filled';
 
@@ -55,7 +58,7 @@ export function simulated(load: SimulatedLoad): Promise<void> {
 
 /** Where the loading shows. */
 export interface LoadingViewDeps {
-  go: HTMLButtonElement; // Start, held until the loader is ready and filled while it loads; in a box of its own, with the joke under the box
+  go: HTMLButtonElement; // Start, held until the loader is ready and filled while it loads; in a box of its own, for the fill
   plates: HTMLElement; // the HUD's column at the top right, for the sign
   isStarted: () => boolean; // the sign shows only after Start, over the game
   rnd: () => number; // the jokes' order
@@ -67,9 +70,12 @@ export class LoadingView {
   aim = $state(0);
   /** how long the fill takes to get to `aim` (ms) */
   aimMs = $state(SETTLE_MS);
-  /** what Start shows while it loads: the step it's on, or that it will start once ready */
-  startLabel = $state<string>(START_TEXT.LOADING);
+  /** the fill is over Start: until a moment after it's ready, when it has closed up */
+  isFillShown = $state(true);
+  /** the step that runs has run past JOKES_AFTER_MS: Start shows the jokes until the next one */
+  isLongWait = $state(false);
   line = $state('');
+  private stepLine = $state<string>(START_TEXT.LOADING);
   joke = $state('');
   isStartReady = $state(false);
   isStarting = $state(false); // Start was pressed while loading: it starts once ready
@@ -84,6 +90,8 @@ export class LoadingView {
   private jokeTimer: ReturnType<typeof setInterval> | null = null;
   private readonly toldFailures = new Set<string>();
   private failureTimer: ReturnType<typeof setTimeout> | null = null;
+  private stepId: string | null = null;
+  private longWaitTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly loader: Loader,
@@ -97,21 +105,22 @@ export class LoadingView {
     }, JOKE_S * 1000);
     const box = deps.go.parentElement as HTMLElement;
     mount(StartFill, { target: box, props: { view: this } });
-    mount(LoadingJoke, {
-      target: box.parentElement as HTMLElement,
-      anchor: box.nextSibling ?? undefined,
-      props: { view: this },
-    });
     deps.go.toggleAttribute(FILLED_ATTR, true);
     mount(LoadingSign, { target: deps.plates, props: { view: this } });
     loader.subscribe(() => this.read());
     this.read();
   }
 
+  /** What the fill shows on Start: that it will start once ready, a joke on a long wait, or the step it's on. */
+  get startLabel(): string {
+    if (this.isStartReady) return START_TEXT.READY;
+    if (this.isStarting) return START_TEXT.STARTING;
+    return this.isLongWait && this.joke ? this.joke : this.stepLine;
+  }
+
   /** Start was pressed before the game was ready: says so on the button, and the game starts once it is. */
   keepStart() {
     this.isStarting = true;
-    this.startLabel = START_TEXT.STARTING;
     this.showStart();
   }
 
@@ -132,7 +141,28 @@ export class LoadingView {
     const to = step && total ? Math.min(1, this.progress + (step.weight * CREEP_SHARE) / total) : this.progress;
     if (to > this.aim) this.aimMs = step ? step.weight * CREEP_SLACK : SETTLE_MS;
     this.aim = Math.max(this.aim, to);
-    if (current?.need === LoadNeed.START && !this.isStarting) this.startLabel = current.line;
+    if (current?.need === LoadNeed.START) this.stepLine = current.line;
+    if (step && step.id !== this.stepId) this.stepBegan(step.id);
+  }
+
+  /** A new step: Start names it, and shows the jokes if it runs long, until the next step or Start is ready. */
+  private stepBegan(id: string) {
+    this.stepId = id;
+    this.isLongWait = false;
+    if (this.longWaitTimer !== null) clearTimeout(this.longWaitTimer);
+    this.longWaitTimer = setTimeout(() => {
+      if (this.stepId === id && this.jokeTimer !== null) this.isLongWait = true;
+    }, JOKES_AFTER_MS);
+  }
+
+  /** Start is ready: the fill closes up over HANDOFF_MS with Start's own word, then leaves the plain button, which looks the same. */
+  private handOff() {
+    this.aim = 1;
+    this.aimMs = HANDOFF_MS;
+    this.isLongWait = false;
+    setTimeout(() => {
+      this.isFillShown = false;
+    }, HANDOFF_MS + 50);
   }
 
   /** The sign checks again, as it shows only after Start. */
@@ -145,6 +175,8 @@ export class LoadingView {
   stopJokes() {
     if (this.jokeTimer !== null) clearInterval(this.jokeTimer);
     this.jokeTimer = null;
+    if (this.longWaitTimer !== null) clearTimeout(this.longWaitTimer);
+    this.longWaitTimer = null;
   }
 
   private read() {
@@ -156,6 +188,7 @@ export class LoadingView {
     if (loader.isStartReady && !this.isStartReady) {
       this.isStartReady = true;
       this.stopJokes();
+      this.handOff();
     }
     this.showStart();
     const optional = current?.need === LoadNeed.OPTIONAL ? current : null;
@@ -166,6 +199,8 @@ export class LoadingView {
     for (const part of loader.parts) {
       if (part.failure === null || this.toldFailures.has(part.id)) continue;
       if (part.need === LoadNeed.START && part.status !== LoadStatus.FAILED) continue;
+      // before Start there's nowhere to show it: it waits, and its time on the sign counts from Start
+      if (!this.deps.isStarted()) continue;
       this.toldFailures.add(part.id);
       this.failure = part.failure;
       if (this.failureTimer !== null) clearTimeout(this.failureTimer);
