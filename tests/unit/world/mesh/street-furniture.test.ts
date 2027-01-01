@@ -39,7 +39,7 @@ const BUDGET: Record<FurnitureModelId, number> = {
   'ad-board-green': 80,
   'bus-shelter': 260,
   'bus-stop-sign': 290, // the plate, the pole, and the lettering on both faces
-  'palm-planter': 200, // the planter, its shrubs, the trunk and nine fans
+  'palm-planter': 200, // the planter, its shrubs, the trunk and eight fans
 };
 const tris = (g?: THREE.BufferGeometry) => (g ? g.getAttribute('position').count / 3 : 0);
 const place = (

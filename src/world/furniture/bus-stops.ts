@@ -9,7 +9,7 @@ import { heading, osmKey, type Placer } from './placer';
 /** Vrigstad busstation's stop, an OSM node: where Länstrafiken's bus stands (src/game/main.ts) and the palms go */
 export const BUSSTATION_STOP_OSM = 12750311012;
 /** the palm planters stand this far along from the shelter's middle, either end, and this far back from its middle (m) */
-const PALM_ALONG_M = 3.3;
+const PALM_ALONG_M = 3.7; // the fans clear the sign at the shelter's front corner
 const PALM_BACK_M = 0.15;
 
 /** a bus stop finds its road within this (m): a service road too, as a station's bus loop is one */

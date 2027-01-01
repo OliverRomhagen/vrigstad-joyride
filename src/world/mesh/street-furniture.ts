@@ -547,7 +547,7 @@ const PLANTER = 0x8e8c86,
   PALM_TRUNK = 0x5b4a3a,
   PALM_LEAF = 0x567f34;
 /** the palm's fan leaves */
-const PALM_LEAVES = 9;
+const PALM_LEAVES = 8; // even, so the fans tip up and down in turn all the way round
 
 /** A windmill palm in a square concrete planter, its foot hidden in a round collar of clipped shrubs, its fans spread round the top. */
 function palmPlanter(): FurnitureModel {
