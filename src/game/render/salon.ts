@@ -1,4 +1,4 @@
-// The hair salon at Torget 1 (#2924), drawn once at load where world/salon.ts puts it: the frames of its shop window and
+// The hair salon at Torget 11 (#2924), drawn once at load where world/salon.ts puts it: the frames of its shop window and
 // open door in the beige house's front (render/landmarks.ts cuts the holes), the glass, and the room behind them with its
 // chairs, counter, wash basin and the staff's closet, in the game's blocky style. A few meshes, one per material; no lights of its own (each
 // light would rebuild every lit material on WebGPU), only lamps and walls that glow as it gets dark. The room shows only

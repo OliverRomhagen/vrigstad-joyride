@@ -4,6 +4,8 @@
 // stands in its way; a door that swings open as they come up to it and shuts behind them; and stepping in through it and
 // out again, waiting in the doorway while someone stands where they would come out. When to go and where stays each NPC's
 // own. Plain data and rules, no three.js or DOM: render code draws the door and the body.
+
+import { pushOutOfBody } from '#game/sim/body-push';
 import { WALL_R_M } from './player';
 import { bodyRadius, bodyReach, type CarBody, nearestOnSpine } from './sim/car-body';
 import { type Gait, stepTowards, type Walker, type YardGround } from './yard-walk';
@@ -129,19 +131,7 @@ export class HomeWalk<R extends Resident = Resident> {
    * True on contact. Never themselves, whom their own walk collides. */
   collide(o: Point, r: number): boolean {
     const b = this.body;
-    if (!b || o === b) return false;
-    const dx = o.x - b.x,
-      dz = o.z - b.z,
-      apart = r + this.gait.r;
-    if (Math.abs(dx) >= apart || Math.abs(dz) >= apart) return false;
-    const d = Math.hypot(dx, dz);
-    if (d >= apart) return false;
-    // dead on their middle: out the way they face
-    const nx = d > 1e-6 ? dx / d : Math.sin(b.h),
-      nz = d > 1e-6 ? dz / d : -Math.cos(b.h);
-    o.x = b.x + nx * apart;
-    o.z = b.z + nz * apart;
-    return true;
+    return !!b && o !== b && pushOutOfBody(o, r, b, this.gait.r);
   }
 
   /** Sets off along `route` from its waypoint `from`, its last the goal; `toDoor` when that is the door. The array is

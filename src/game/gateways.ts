@@ -228,7 +228,7 @@ export class Gateways {
   seeOut() {
     const mode = this.active;
     if (!mode) return;
-    this.standBeside(mode.site); // after Leave's lines too, as they may move you (go rc stands you behind the plane)
+    this.standBeside(mode.site); // after Leave's lines too, as they may move you (the arena's take you out of its room)
     this.setActive(null);
     this.g.toast(this.line(mode, this.away(mode)?.out ?? mode.saysOut));
   }
@@ -306,7 +306,7 @@ export class Gateways {
   }
 
   // a mode's own things tidied by its leave lines; `beside`: stood in front of its gateway first, which gets you out of
-  // any car, where they can run (go rc refuses in a car)
+  // any car, where they can run (a line may refuse in one)
   private tidy(mode: Mode, beside = true) {
     if (beside) this.standBeside(mode.site);
     if (mode.leaveLines) this.run(mode.leaveLines);

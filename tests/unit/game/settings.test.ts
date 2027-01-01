@@ -121,6 +121,7 @@ describe('Settings', () => {
         'invert-look': false,
         'fly-with-mouse': true,
         'invert-climb': false,
+        'rc-altimeter': false,
         'cel-shaded': true,
         outlines: false,
         grain: true,

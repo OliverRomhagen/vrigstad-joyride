@@ -306,6 +306,32 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('?mode=pastorn puts you by Pastorn at the church, and E talks with him: 1–3 answer, Esc says goodbye (#719)', async ({
+    page,
+  }) => {
+    const errors = watchErrors(page);
+    await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable
+    await page.goto('/play/?mode=pastorn&clouds=off&sunrays=off&veg=low');
+    await expectWebGL(page);
+    await pressStart(page);
+    // the mode's `go pastorn` stands you in his reach (PASTORN_REACH_M in src/game/pastorn.ts), wherever he strolls
+    await expect
+      .poll(async () => {
+        const { x, z, pastorn } = await state(page);
+        return Math.hypot(x - pastorn.x, z - pastorn.z);
+      })
+      .toBeLessThan(2.5);
+    await page.keyboard.press('KeyE');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('greet.first');
+    await expect(page.locator('#kmenu')).toBeVisible();
+    await page.keyboard.press('Digit3'); // "Hej! Trevligt att träffas."
+    await expect.poll(async () => (await state(page)).pastorn.node).toBe('coffee');
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await state(page)).pastorn.node).toBeNull();
+    await expect(page.locator('#kmenu')).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test("?mode=hopptornet climbs the diving tower's ladder, walks off its top and falls into the lake (#2603)", async ({
     page,
   }) => {
@@ -573,15 +599,15 @@ test.describe('game (index.html)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('ragdolls, the cel-shaded style, Rapier and the weapons are on for everyone, and their old lab flags are ignored', async ({
+  test('ragdolls, the cel-shaded style, Rapier, the weapons and the witnesses are on for everyone, and their old lab flags are ignored', async ({
     page,
   }) => {
     const errors = watchErrors(page);
     await page.setViewportSize({ width: 640, height: 360 }); // keep software WebGL affordable: CI is about 3x slower
     const fetched = [];
     page.on('request', r => fetched.push(new URL(r.url()).pathname));
-    // One page load for the five retired flags: none shows up as an experiment, nor switches its feature off.
-    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive');
+    // One page load for the six retired flags: none shows up as an experiment, nor switches its feature off.
+    await page.goto('/play/?lab=ragdoll,toon,rapier,pickadoll,rapier-drive,witnesses');
     await pressStart(page);
     // nobody knocked over yet, no lab without its flag, and the weapons there with none of them yours
     expect(await state(page)).toMatchObject({
@@ -590,6 +616,7 @@ test.describe('game (index.html)', () => {
       styled: true,
       pickadoll: { weapon: 'hands', holstered: true, owned: [] },
       heist: null,
+      witnesses: { deeds: 0, witnessing: 0, called: 0 }, // there from the first frame, with no crime yet (#34)
     });
     await expect(page.locator('.lab-weapon')).toHaveCount(0); // nothing to take out, so no weapon buttons
     await frames(page, 3); // the weapons wait a frame after Start
@@ -778,10 +805,12 @@ test.describe('game (index.html)', () => {
     expect((await state(page)).lab).toEqual([]); // the old flag is no experiment now
     await expect.poll(async () => (await state(page)).gateway.near, { timeout: 60_000 }).toBe('rc-stand');
     await expect(page.locator('#prompt')).toHaveText("EBorrow Lillebror's RC toys"); // no Lab tag
+    await expect.poll(async () => (await state(page)).rc?.lent, { timeout: 60_000 }).toBe(false); // once the toys' code is in: they wait with him, the car out on its laps
     await page.keyboard.press('KeyE'); // the toys' code may still be on its way: the gateway waits for it
     await expect.poll(async () => (await state(page)).gateway.on, { timeout: 60_000 }).toBe('rc-stand');
     expect(page.url()).toContain('lab=rc'); // the page stayed: no reload
     await expect(page.locator('#mode-on')).toHaveText('RC toys');
+    expect((await state(page)).rc.lent).toBe(true); // lent as he opens his screen
     // Lillebror's screen (src/game/rc-play.ts): the car, its own build, and its time trial in place of the plane's rings
     const setup = page.locator('#mode-setup'),
       setupHidden = () => setup.evaluate(el => el.hidden); // a wrapper of no size of its own, so not toBeVisible
@@ -801,6 +830,7 @@ test.describe('game (index.html)', () => {
     await page.getByRole('button', { name: 'Leave RC toys' }).click();
     await expect.poll(async () => (await state(page)).gateway).toEqual({ near: 'rc-stand', on: null, reading: null });
     await expect(page.locator('#mode-on')).toBeHidden();
+    await expect.poll(async () => (await state(page)).rc.lent).toBe(false); // given back: his car laps again
     expect(errors).toEqual([]);
   });
 
