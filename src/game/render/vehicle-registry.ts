@@ -1,4 +1,4 @@
-import type { CarType, FlatRoof } from '#game/sim/vehicle-spec';
+import { type CarType, type FlatRoof, Locomotion, specFor } from '#game/sim/vehicle-spec';
 
 // Metres, +Y up, -Z forward; normalized exports share these node names. rearAxle is metres behind the model's centre.
 // length is the model's, measured along Z; width is the body's without mirrors, from the car's spec sheet: the hitbox (#201).
@@ -490,14 +490,36 @@ export const VEHICLES = [
     ackermann: true,
     police: false,
   },
+  {
+    // The camping's hire jetski (#2786, tools/vehicles/jetski.py): it floats with its waterline at y = 0, and has no
+    // wheels, so its four wheel nodes are empty, at its handling's wheelbase. Its `steering` node is the column and bars
+    id: 'jetski',
+    spokenName: 'vattenskotern',
+    name: 'Vattenskoter',
+    archetype: 'jetski',
+    url: 'media/vehicles/jetski.glb',
+    radius: 0.2, // no wheel turns: what the empty nodes would spin by
+    wheelbase: 1.6,
+    rearAxle: 0.8,
+    length: 3.1,
+    bodyAhead: 0,
+    width: 1.2, // the hull's, without the rail, bars and mirrors
+    bakedPaint: true, // the hire fleet's white and teal, modelled
+    lamps: { head: [], rear: [] }, // a hire jetski has none (hasLamps)
+    rakeDeg: 25, // its column leans back towards the rider
+    police: false,
+  },
 ] as const satisfies readonly (Record<string, unknown> & { archetype: CarType })[];
 export type VehicleId = (typeof VEHICLES)[number]['id'];
 export const vehicleDefinition = (id: string | null) => VEHICLES.find(v => v.id === id);
 /** A model's bolt-on anchors, or undefined for one that takes none. */
 export const kitOf = (definition: object): VehicleKit | undefined => (definition as { kit?: VehicleKit }).kit;
 /** The kind of car each civilian model is, by id, and `traktor`, the tractor by its type, which picks its model: what Skroten buys and sells and the `car` command parks. */
+// not the jetski (#2786): it floats, so neither Skroten's lot nor the `car` command, which park on land, can have it
 export const CIVILIAN_CAR_TYPES: ReadonlyMap<string, CarType> = new Map<string, CarType>([
-  ...VEHICLES.filter(v => !v.police).map(v => [v.id, v.archetype] as const),
+  ...VEHICLES.filter(v => !v.police && specFor(v.archetype).locomotion !== Locomotion.WATER).map(
+    v => [v.id, v.archetype] as const,
+  ),
   ['traktor', 'traktor'],
 ]);
 // The models each simulation type can wear, with relative weights; every model is in the world.
@@ -516,6 +538,7 @@ export const VEHICLE_VARIANTS: Readonly<Partial<Record<CarType, readonly (readon
   traktor: [['jd6820', 1]],
   crosser: [['husqvarna-250cr', 1]],
   flakmoped: [['mcb-1189', 1]],
+  jetski: [['jetski', 1]],
 };
 // roll is in [0, 1); a type without a model would get none and keep the procedural mesh.
 export function pickVariant(type: CarType, roll: number): VehicleId | undefined {

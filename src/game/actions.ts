@@ -16,6 +16,7 @@ import { type Health, HP_MAX, wrecked } from './health';
 import { INTERACTION_REFUSAL, Interactions } from './interactions';
 import { type Places, WAKE_SPOT } from './places';
 import {
+  ashoreSpot,
   carInReach,
   HOME,
   type PlayerState,
@@ -29,6 +30,7 @@ import type { Wanted } from './police';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { Keeper, takeRide } from './sim/riding';
 import { toastSecs } from './sim/toast-secs';
+import { Locomotion } from './sim/vehicle-spec';
 import { NOBODY_NOTICED } from './sim/witness-modes';
 import type { Stamina } from './stamina';
 import type { GameState, ViewState } from './state';
@@ -81,7 +83,7 @@ export interface ActionsDeps extends Omit<ActionOffersDeps, 'game' | 'places'> {
   pickLine(lines: readonly string[]): string;
   settleMoves(): void; // you are put down (a respawn, into a car): a lab character's move under way in the air ends there, not landed
   /**
-   * You took a parked car, and sit in it: whether anyone saw (lab witnesses, witness-lab.ts), who then calls the police.
+   * You took a parked car, and sit in it: whether anyone saw (witness-lab.ts), who then calls the police.
    * Unset, a neighbour may have seen, as before: a star while any police car is out, else a roll.
    */
   readonly tookParked?: ((c: Car) => boolean) | null;
@@ -113,7 +115,11 @@ export const ACTION_REFUSAL = {
   CAR_MOVING: 'car-moving',
   /** you are knocked flat (sim/knockdown.ts) */
   KNOCKED_DOWN: 'knocked-down',
+  /** the jetski you ride is out on the lake, with no dry ground in a stride to step off onto (#2786) */
+  NO_SHORE: 'no-shore',
 } as const;
+
+const _shore = { x: 0, z: 0 }; // where canStepOff finds you could step ashore: asked, not used
 
 // the refusal when nobody can act at all, if that is so: Start not pressed, or a title card still up. E ignores the
 // press then, but a typed line, a script or a test gets to a rule without E
@@ -126,7 +132,7 @@ const notPlaying = (game: GameState): Outcome | undefined =>
 
 // a car you can get straight back into: one you got out of, while it still drives
 const enterable = (c: Car) => c.mode === CarMode.IDLE && !wrecked(c);
-// a car with a seat: not a radio-controlled toy (lab rc), whose remote E takes instead
+// a car with a seat: not a radio-controlled toy, whose remote E takes instead
 const hasSeat = (c: Car) => !c.T.toy;
 
 /** What E does, and putting you back on your feet. */
@@ -157,6 +163,7 @@ export class Actions {
                   ? refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.')
                   : undefined)),
       nearestCar: () => this.nearestCar(),
+      canStepOff: c => this.canStepOff(c),
     });
     this.interactions.add(...offers.interactions);
     this.offerCommands = offers.commands;
@@ -196,6 +203,9 @@ export class Actions {
     // beside them. Only then: anywhere else the nearest car wins, or you couldn't walk up to a car beside your own and take it
     return c?.saleKr ? (carInReach(player, cars, enterable) ?? c) : c;
   };
+  // a vehicle that floats is only got off with dry ground in a stride
+  private canStepOff = (c: Car) =>
+    c.T.locomotion !== Locomotion.WATER || ashoreSpot(c, this.g.collide, this.g.inWater, _shore);
   // park the car where it stands and put you on foot; the caller places you
   leaveCar = () => {
     const { game, placeCar, showPlayer } = this.g;
@@ -211,7 +221,10 @@ export class Actions {
   // out of the car you drive and onto your feet beside it, looking where you looked
   getOut = () => {
     const { game, view, player, collide, inWater, decks } = this.g;
-    stepOut(player, game.pcar!, collide, inWater, decks);
+    const c = game.pcar!;
+    // off a jetski onto the shore beside it; with none in a stride (a sale or a gateway taking you off it), into the lake
+    if (c.T.locomotion === Locomotion.WATER && ashoreSpot(c, collide, inWater, player)) player.h = c.h;
+    else stepOut(player, c, collide, inWater, decks);
     // only here, where you step out yourself: a car you were busted or knocked out in stays behind, and goes with the rest
     game.lastCar = game.pcar;
     this.leaveCar();
@@ -265,7 +278,7 @@ export class Actions {
     if (c.saleKr) return refuse(ACTION_REFUSAL.CAR_FOR_SALE, 'The ' + carName(c) + ' is for sale at Skroten.');
     // as fast as you could get out of a car, and no faster, you can still pull open the door of one someone drives
     if (tooFastToTake(c)) return refuse(ACTION_REFUSAL.CAR_MOVING, 'The ' + carName(c) + ' is moving too fast.');
-    // with witnesses (lab), whether anyone saw you take a parked car is asked once you sit in it, below: before, the car's
+    // with witnesses, whether anyone saw you take a parked car is asked once you sit in it, below: before, the car's
     // own body would hide you from anyone across it
     const { tookParked } = this.g,
       askWitnesses = c.mode !== CarMode.AI && c.mode !== CarMode.CREW && c.keeper !== Keeper.PLAYER ? tookParked : null;
@@ -336,6 +349,7 @@ export class Actions {
     if (menuOpen()) return refuse(ACTION_REFUSAL.MENU_OPEN, 'Close the menu first.');
     if (!game.inCar) return refuse(ACTION_REFUSAL.NOT_DRIVING, 'You are not in a car.');
     if (tooFastToGetOut(game.pcar!)) return refuse(ACTION_REFUSAL.TOO_FAST, 'Slow down before you get out.');
+    if (!this.canStepOff(game.pcar!)) return refuse(ACTION_REFUSAL.NO_SHORE, 'Steer in to the shore to get off.');
     const name = carName(game.pcar!);
     this.getOut();
     return 'You got out of the ' + name + '.';

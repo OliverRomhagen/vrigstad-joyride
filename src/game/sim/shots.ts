@@ -4,7 +4,7 @@
 import { CarMode } from '#game/cars';
 import { AmmoId, type AmmoRule } from './ammo';
 import { bodyRadius, type CarBody, nearestOnSpine, PERSON_RADIUS_M } from './car-body';
-import { buildKey, GUN_BUILDS, type GunBuild, gunTraits } from './gun-builds';
+import { buildKey, GUN_BUILDS, type GunBuild, type GunTraits, gunTraits, TYSTA_TORA_BUILD } from './gun-builds';
 import { type GunStats, gunStats } from './gun-stats';
 import { type Home, type HomingSpec, lockHome, steerHome } from './homing';
 import { type StandingTarget, SurfaceKind } from './physics-world';
@@ -49,8 +49,7 @@ export interface Weapon extends AmmoRule {
  * build, or one whose parts refuse to go together, throws here, so the game fails as it loads instead of firing a gun
  * nobody built.
  */
-function builtStats(id: WeaponId): GunStats {
-  const build = GUN_BUILDS[id];
+function statsOf(id: WeaponId, build: GunBuild | undefined = GUN_BUILDS[id]): GunStats {
   if (!build) throw new Error(`Weapon ${id} has no build`);
   const { stats, refusal } = gunStats(build);
   if (!stats) throw new Error(`Weapon ${id}'s build is refused: ${refusal}`);
@@ -59,11 +58,11 @@ function builtStats(id: WeaponId): GunStats {
 
 /** A built gun's row in WEAPONS, but for what no part sets (its name, its ammo, and the throwables' fields). */
 function built(id: WeaponId) {
-  return partsRow(builtStats(id));
+  return partsRow(statsOf(id), gunTraits(GUN_BUILDS[id]));
 }
 
-/** The fields of a weapon's row that a build's parts set. */
-function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats) {
+/** The fields of a weapon's row that a build's parts set: its numbers, and what its parts' traits do to its shot. */
+function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunStats, traits: GunTraits) {
   return {
     ...shotOf(splat),
     auto,
@@ -71,8 +70,15 @@ function partsRow({ splat, auto, bounces, scope, scatterNearM, twoHanded }: GunS
     scope,
     scatterNearM,
     ...(twoHanded && { twoHanded: true as const }), // left out, not false, for a one-handed gun (`'twoHanded' in`)
+    // a suppressor's shot draws no streak that gives away where it came from, and makes no bang (heardAsShot)
+    ...(traits.suppressed && { streakM: 0, suppressed: true as const }),
   };
 }
+
+/** Tysta Tora's numbers from its parts, with the slower bolt of his rifle (s): no part sets that, nor its scope */
+const TYSTA_TORA_STATS = statsOf(WeaponId.TYSTA_TORA, TYSTA_TORA_BUILD),
+  TYSTA_TORA_BEAT_S = 1.8,
+  TYSTA_TORA_SCOPE = 12;
 
 /**
  * How big each gun's shot in flight is drawn, as the real gun's calibre (mm across): the paint gun's .68 paintball, a
@@ -173,23 +179,22 @@ export const WEAPONS = [
     ammo: null,
   },
   // Kaparen's own (?character=kaparen, #1484): the club's Älgstudsare he took to the woods, blacked over, with a suppressor and
-  // a stronger scope. The same shot; slower to work its bolt, and nobody sees or hears where the shot came from
+  // a stronger scope. The same blot, a slower shot for the suppressor, slower to work its bolt, and nobody sees or hears
+  // where the shot came from
   {
     id: WeaponId.TYSTA_TORA,
     name: 'Tysta Tora',
-    // the Älgstudsare's splat from its parts, so it hits as that does even when that is retuned; its bolt is slower to work
-    ...shotOf({ ...builtStats(WeaponId.ALGSTUDSARE).splat, beatS: 1.8 }),
-    streakM: 0, // suppressed: no streak gives away where the shot came from
-    auto: false,
+    // the Älgstudsare's parts and a suppressor (TYSTA_TORA_BUILD), so it hits as that does even when that is retuned,
+    // and is silent for its part, as any gun with a suppressor is
+    ...partsRow(
+      { ...TYSTA_TORA_STATS, splat: { ...TYSTA_TORA_STATS.splat, beatS: TYSTA_TORA_BEAT_S } },
+      gunTraits(TYSTA_TORA_BUILD),
+    ),
     blastM: 0,
-    bounces: 0,
     thrown: false,
     fuseS: 0,
-    scope: 12,
-    scatterNearM: 0,
+    scope: TYSTA_TORA_SCOPE,
     ammo: null,
-    suppressed: true,
-    twoHanded: true,
   },
   // Kaparen's boarding hook (?character=kaparen, #1494): a grappling hook on a line of baler twine, welded from a speargun
   // and a tractor's winch. It doesn't splat or hurt: where it catches, it reels him there (sim/hook.ts)
@@ -267,14 +272,16 @@ export const WEAPONS = [
 ] as const satisfies readonly Weapon[];
 
 /** how each weapon's shots home, from its build's parts, by index (gunAt): none for most */
-const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(w => gunTraits(GUN_BUILDS[w.id]).homing);
+const HOMING_BY_WEAPON: (HomingSpec | undefined)[] = WEAPONS.map(
+  w => gunTraits(w.id === WeaponId.TYSTA_TORA ? TYSTA_TORA_BUILD : GUN_BUILDS[w.id]).homing,
+);
 /** whether the shots of the weapon at `weapon` (gunAt) home on a target: the Guldärtpuffran's peas */
 export const shotsHome = (weapon: number) => HOMING_BY_WEAPON[weapon] !== undefined;
 /** how the shots of the weapon at `weapon` (gunAt) home, or undefined for one whose shots fly straight */
 export const homingOf = (weapon: number): HomingSpec | undefined => HOMING_BY_WEAPON[weapon];
 /** whether firing `weapon` is a shot, a crime for whoever sees it (DeedKind.SHOT): a gun's is; a throw (a grenade, caltrops) and the grappling hook aren't */
 export const firesShot = (weapon: Weapon) => !weapon.thrown && !('hook' in weapon);
-/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for a suppressed one (Tysta Tora) */
+/** whether firing `weapon` is also heard as a shot (NoiseKind.SHOT): a gun is, but for one with a suppressor (Tysta Tora's, or one fitted at the gun bench) */
 export const heardAsShot = (weapon: Weapon) => firesShot(weapon) && !('suppressed' in weapon);
 
 // A player's own builds of a gun (the gun bench, #511): each build that isn't its gun's default gets a row of its own,
@@ -304,10 +311,10 @@ export function fitWeapon(id: WeaponId, build: GunBuild): number | null {
   if (seen !== undefined) return seen;
   const { stats } = gunStats(build);
   if (!stats) return null;
-  // its gun's row, less a two hands its own parts may not need, with what its parts set over it
-  const { twoHanded: _twoHanded, ...rest }: Weapon = WEAPONS[base],
+  // its gun's row, less a two hands and a silence its own parts may not have, with what its parts set over it
+  const { twoHanded: _twoHanded, suppressed: _suppressed, ...rest }: Weapon = WEAPONS[base],
     index = WEAPONS.length + FITTED.length;
-  FITTED.push({ ...rest, ...partsRow(stats) });
+  FITTED.push({ ...rest, ...partsRow(stats, gunTraits(build)) });
   HOMING_BY_WEAPON[index] = gunTraits(build).homing;
   fittedByKey.set(fitKey, index);
   return index;
@@ -688,6 +695,16 @@ const KNOCK_DOWN_FROM_NS = 100;
 /** Whether a knock (gegga) that pushes `pushNs` (N·s, a headshot's extra included) puts who it hits on the ground. */
 export const knocksDown = (pushNs: number) => pushNs >= KNOCK_DOWN_FROM_NS;
 
+// a shot on someone lying on the ground jolts the body (#2909) at this speed for each N·s of its push: the Minigun's
+// 16 N·s a twitch, the Pickadoll's 40 N·s 3 m/s, about a metre, and from about 67 N·s (a rifle) the cap on a jolt,
+// sim/ragdoll.ts' DOWN_SHOVE.MAX_MS
+const DOWN_JOLT_MS_PER_NS = 0.075;
+/**
+ * How fast a shot that pushes `pushNs` (N·s) jolts someone lying on the ground (m/s, before the jolt's cap): 0 for one
+ * too light to make someone standing stumble, an RC toy's pellet or a drop of a rain.
+ */
+export const downJoltMsOf = (pushNs: number) => (stumbles(pushNs) ? pushNs * DOWN_JOLT_MS_PER_NS : 0);
+
 const CAR_HOLD_NS = 60, // a parked car's brakes hold against a smaller push: a light shot marks it, a rifle's shoves it
   CAR_SLIDE_M_PER_NS = 0.0035; // past that, it slides this far for each N·s of the push
 
@@ -804,25 +821,28 @@ function moveShot(s: Shot, dt: number, world: ShotWorld, out: ShotHit, ownCar: C
     const hit = cast
       ? castOrGround(cast, x0, y0, z0, s.x, s.y, s.z, world, out, DRAWN_GROUND_STEP_M, STEP_CLEAR_OF_GROUND_M)
       : hitAt(s, world, out);
-    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets you
-    if (world.you && hitsYou(s, x0, y0, z0, world.you, hit, cast ? out : null, out)) {
-      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
-      out.fliesOn = false;
-      return ShotStep.HIT;
-    }
     // someone lying on the ground, nearer along the step than what it met
     // a shot with a fuse goes on to the ground past them and lies there, as it does past anyone lying down
+    let onBody = false;
     if (world.lying?.length && !fuseS) {
       const len = Math.hypot(s.x - x0, s.y - y0, s.z - z0),
         hitT = !hit ? 1 : len > 1e-6 ? Math.hypot(hit.x - x0, hit.y - y0, hit.z - z0) / len : 0;
       // out may hold the cast's hit, but its share is read: written over only when the body is nearer
-      if (lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null) {
-        s.x = out.x;
-        s.y = out.y;
-        s.z = out.z;
-        out.fliesOn = false; // a paintball bursts on a body
-        return ShotStep.HIT;
-      }
+      onBody = lyingHit(x0, y0, z0, s.x, s.y, s.z, world.lying, hitT, out) !== null;
+    }
+    // you, for a shot that can hit you: when you are nearer along the step than what it met, cover and all, it meets
+    // you. A body lying between is cover too (#2825): out then holds where the shot meets it
+    if (world.you && hitsYou(s, x0, y0, z0, world.you, onBody ? out : hit, onBody ? out : cast ? out : null, out)) {
+      surface(out, HitKind.PERSON, YOU_TARGET, -out.dx, 0, -out.dz);
+      out.fliesOn = false;
+      return ShotStep.HIT;
+    }
+    if (onBody) {
+      s.x = out.x;
+      s.y = out.y;
+      s.z = out.z;
+      out.fliesOn = false; // a paintball bursts on a body
+      return ShotStep.HIT;
     }
     if (hit) {
       hit.fliesOn = bounce(s, hit);

@@ -44,6 +44,7 @@ function hearing() {
   const ears = { x: 0, y: 1.6, z: 0 };
   const toys: Toys = {
     steering: null,
+    lapping: false,
     car: newCar('rc', 1, 0, 0, CarMode.PARKED, specFor('rc'), '#d8262c'),
     plane: newPlane(0, 0, 2, 0),
     planeBroken: false,
@@ -76,6 +77,17 @@ describe('ToySound: the RC car', () => {
     expect(shares[GAME_INPUT.REVS]).toBeCloseTo(0.5);
     expect(shares[GAME_INPUT.SPEED]).toBeCloseTo(0.5);
     expect(shares[GAME_INPUT.THROTTLE]).toBe(1);
+  });
+
+  it("whines on Lillebror's laps too, nobody's remote in hand", () => {
+    const { toys, sound, playing } = hearing();
+    toys.car.thr = 0.8;
+    toys.car.v = 5;
+    sound.update(toys, false);
+    expect(playing(SOUND.ENGINE_RC)).toHaveLength(0); // parked, not lapping: nothing
+    toys.lapping = true;
+    sound.update(toys, false);
+    expect(playing(SOUND.ENGINE_RC)).toHaveLength(1);
   });
 
   it('spins its motor up with the throttle from a standstill, and not once it is going', () => {

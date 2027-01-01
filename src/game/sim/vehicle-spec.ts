@@ -2,7 +2,7 @@
 // render/vehicle-registry.ts can override parts of it. Pure data and functions, no three.js.
 import type { Handling } from './handling';
 
-export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'rc';
+export type CarType = 'volvo' | 'saab' | 'epa' | 'traktor' | 'polis' | 'crosser' | 'flakmoped' | 'jetski' | 'rc';
 
 /** How a vehicle type moves (#2786): on its wheels over the ground, or floating on a lake (sim/water-drive.ts). */
 export const Locomotion = { GROUND: 'ground', WATER: 'water' } as const;
@@ -74,10 +74,15 @@ export type VehicleSpec = {
   /** How much the body buzzes on rough ground, in m at speed on gravel or grass; none for a car. Only rendering reads it. */
   buzzM?: number;
   /**
-   * A radio-controlled toy (#703, lab rc): nobody gets in, E takes its remote instead, and you steer it from where you
+   * A radio-controlled toy (#703): nobody gets in, E takes its remote instead, and you steer it from where you
    * stand. The fleet never spawns one.
    */
   toy?: true;
+  /**
+   * Its rear never breaks loose: braking in a turn only slows it, and throwing its weight left and right doesn't start a
+   * slide. Its yaw cap (latMaxMs2) still holds, as the player's car's does.
+   */
+  grips?: true;
   /** How it moves: on the ground when left out, as every car does, or on water, where it floats and can't leave the lake. */
   locomotion?: Locomotion;
   /** How it drifts, where not as a car (DRIVING): the most its nose points off its line (rad), and how much faster than gripping it swings. */
@@ -208,6 +213,43 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
       maxHeaveM: 0.1,
     },
   },
+  // A stand-up-and-sit jetski for hire at the camping by Slättsjön (#2786): it floats (`locomotion`), and moves by the
+  // water model (sim/water-drive.ts), so `off`, the wheelbase and the drift numbers mean nothing to it. 72 km/h and
+  // 0 to 50 in about 2 s, from systems-designer's sheet. Its height is measured from the waterline, where a car's is from
+  // the ground. Ridden in the open on its saddle, so it has no glass, doors or roof to stand on
+  jetski: {
+    name: 'Vattenskoter',
+    locomotion: Locomotion.WATER,
+    max: 20,
+    acc: 8,
+    off: 1,
+    cols: ['#f2f2f0', '#1a9e9a', '#1d4f9c'], // white, teal and blue, a hire fleet's colours, none near a workshop paint
+    lengthM: 3.1,
+    widthM: 1.2,
+    deckM: 0,
+    roofM: 0,
+    roofRearM: 0,
+    roofFrontM: 0,
+    handling: { wheelbaseM: 1.6, rearAxleM: 0.8, steerResponseS: 0.08, throttleResponseS: 0.15 },
+    suspension: {
+      freqHz: 1.1, // it rides on water: soft, and rocks a little before settling
+      damping: 0.35,
+      rollPerAcc: 0.012,
+      maxRollRad: 0.3,
+      pitchPerAcc: 0.006,
+      maxPitchRad: 0.1,
+      heavePerAcc: 0.006,
+      maxHeaveM: 0.08,
+    },
+    saddle: {
+      hips: { y: 0.95, z: 0.25 }, // on the saddle's top, 0.91 m over the water there
+      leanRad: 0.2,
+      peg: { x: 0.4, y: 0.54, z: 0.15 }, // on the footwells either side of the seat
+      grip: { x: 0.37, y: 1.02, z: -0.47 }, // on the model's grips (tools/vehicles/jetski.py)
+      bars: { y: 0.8, z: -0.62 }, // the foot of its column, where the model's steering node turns
+      eye: { y: 1.6, z: 0.15 },
+    },
+  },
   // The MCB 1189 veteran cargo moped: two small wheels under a load bed in front, one spoked wheel behind the saddle.
   // A 50 cc Sachs two-stroke through three gears, to 30 km/h; rigid and stable, so it barely rolls, but it buzzes over
   // rough ground on its unsprung front. Short wheelbase, so it turns tight at walking pace
@@ -246,11 +288,13 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     buzzM: 0.014,
     oneLampY: 0.39,
   },
-  // A 1:10 radio-controlled buggy (#703, lab rc): a toy, so nobody sits in it (`toy`). Quick and twitchy: a short
-  // wheelbase, steering that answers at once, and real RC speed, which looks far faster at knee height than it is
+  // A 1:10 radio-controlled buggy (#703): a toy, so nobody sits in it (`toy`). Quick and nimble: a short
+  // wheelbase, steering that answers quickly, and real RC speed, which looks far faster at knee height than it is
   rc: {
     name: 'RC-bil',
     toy: true,
+    // a drift at 0.28 m of wheelbase spun it four turns a second, and it barely slowed in one: braking for a turn slows it instead
+    grips: true,
     max: 15,
     acc: 12,
     off: 0.7,
@@ -263,7 +307,17 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
     roofFrontM: 0,
     // latMaxMs2: about 4 g where a road car holds 1.4, so it turns on a few of its own lengths, as an RC buggy does: at
     // the road cars' figure a 10 m/s turn took a 7 m radius, fifteen times its length
-    handling: { wheelbaseM: 0.28, rearAxleM: 0.14, steerResponseS: 0.04, throttleResponseS: 0.06, latMaxMs2: 40 },
+    // steerResponseS: 0.1 s, the Saab's, so a key tap gives two thirds of the lock rather than nearly all of it.
+    // maxYawRadS: a full circle in about 1.6 s at most; below 10 m/s, where the grip cap alone let it whip round at
+    // up to 9 rad/s as it slowed through a turn. 3 is calmer, 6 near how it turned before
+    handling: {
+      wheelbaseM: 0.28,
+      rearAxleM: 0.14,
+      steerResponseS: 0.1,
+      throttleResponseS: 0.06,
+      latMaxMs2: 40,
+      maxYawRadS: 4,
+    },
     suspension: {
       freqHz: 3.2,
       damping: 0.4,
@@ -327,8 +381,8 @@ export const VEHICLE_SPECS: Readonly<Record<CarType, VehicleSpec>> = {
 };
 
 /**
- * Every vehicle type but the toys: a toy (lab rc) stays out of the wiki, the tunables and what another player may name
- * until its lab graduates, so with the flag off the game has none.
+ * Every vehicle type but the toys: a toy stays out of the wiki, the tunables and what another player may name, as
+ * it is Lillebror's, parked at his stand, and never one of the village's cars.
  */
 export const NON_TOY_TYPES: readonly CarType[] = (Object.keys(VEHICLE_SPECS) as CarType[]).filter(
   type => !VEHICLE_SPECS[type].toy,

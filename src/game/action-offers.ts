@@ -113,6 +113,8 @@ export interface ActionOffersOwn {
   /** why a command can't run now, as `enter` says it (before Start, knocked flat, on a roof, a menu open), else undefined */
   refusal(where: ActReach): Outcome | undefined;
   nearestCar(): Car | null;
+  /** false on a vehicle that floats with no dry ground in a stride, where `exit` refuses */
+  canStepOff(c: Car): boolean;
 }
 
 const SKROTEN_MARK = placeMark({ name: 'Skroten' });
@@ -302,9 +304,9 @@ export function actionOffers(
       offer: () => {
         const c = game.inCar ? game.pcar : null;
         if (!c) return null;
-        // too fast to get out, only the bass box's keys stay: you play it while you drive
+        // too fast to get out, or out on the lake, only the bass box's keys stay: you play it while you drive
         const music = bassBoxNotes(c);
-        if (tooFastToGetOut(c))
+        if (tooFastToGetOut(c) || !own.canStepOff(c))
           return { label: '', noKey: true, quiet: g.coarse || !music.length, run: 'exit', notes: music };
         const view = g.hasDriverSeat
           ? [keys(g.inDriverSeat ? 'Behind the car' : 'Driver’s seat', GAME_KEY.VIEW.LABEL)]
@@ -413,20 +415,15 @@ export function actionOffers(
       },
       { reaches: true },
     ),
-    act(
-      'remote',
-      "take an RC toy's remote, or put it down",
-      'What E does at a toy, or while you steer one (lab rc).',
-      () => {
-        const r = g.remote;
-        // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
-        const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
-        if (fromRoof) return fromRoof;
-        if (!r?.steering && game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
-        if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
-        return r.steering ? 'You have the remote.' : 'You put the remote down.';
-      },
-    ),
+    act('remote', "take an RC toy's remote, or put it down", 'What E does at a toy, or while you steer one.', () => {
+      const r = g.remote;
+      // taking a toy reaches below you, so not from up on a roof, as E can't; putting the remote down works anywhere
+      const fromRoof = r?.steering ? undefined : own.refusal({ reaches: true });
+      if (fromRoof) return fromRoof;
+      if (!r?.steering && game.ride) return refuse(INTERACTION_REFUSAL.ALREADY_DRIVING, 'Get out of the car first.');
+      if (!r || !(r.press() || r.pressFromRange())) return away('No RC toy in reach.');
+      return r.steering ? 'You have the remote.' : 'You put the remote down.';
+    }),
     act(
       'talk',
       'talk to the person in reach',

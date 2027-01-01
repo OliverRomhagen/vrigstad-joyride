@@ -1,4 +1,4 @@
-// A course's rings (#2068, lab rc): one instanced mesh, so the whole course is one draw call. Red as the RC plane's
+// A course's rings (#2068): one instanced mesh, so the whole course is one draw call. Red as the RC plane's
 // trim, hoops hang upright where the course says, each facing the way it is flown; a course of gates on the ground
 // (GateLook.CONES, the RC car's) has a pair of cones each with a chalk line between them instead, as a kid marks a
 // track: two instanced meshes, the cones and the lines, so a cone stays a cone's size at any gate's width. While you fly the

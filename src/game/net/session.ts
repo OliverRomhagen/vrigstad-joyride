@@ -92,7 +92,7 @@ export interface RemoteView {
   remove(id: string): void;
 }
 
-/** The RC toys (lab rc) in a room: this player's own, which only they fly, and the others', drawn: net/remote-toys.ts. */
+/** The RC toys in a room: this player's own, which only they fly, and the others', drawn: net/remote-toys.ts. */
 export interface ToyRoom {
   /** this player's toys now, or null while they have none */
   local(): Toys | null;
@@ -124,7 +124,7 @@ export interface SessionDeps {
   carrier: () => { car: Car; above: number } | null;
   remotes: RemoteView;
   cars: Omit<SharedCarsDeps, 'me' | 'hosting' | 'send'>;
-  /** the RC toys, with lab rc on too */
+  /** the RC toys, once their code has loaded */
   toys?: ToyRoom;
   /** the rules this player sets for a room they host; the defaults when left out */
   rules?: RoomRules;
@@ -213,7 +213,7 @@ const isSnap = (s: Snapshot) =>
   typeof s.hidden === 'boolean' &&
   (s.car === null || isRef(s.car)) &&
   (s.on === undefined || s.on === null || isOn(s.on)) && // an older build sends none
-  (s.toys === undefined || s.toys === null || isToys(s.toys)); // nor does one without lab rc
+  (s.toys === undefined || s.toys === null || isToys(s.toys)); // nor does one whose toys haven't loaded
 const isResting = (r: RestingCar) =>
   isPose(r) &&
   isStr(r.id) &&
