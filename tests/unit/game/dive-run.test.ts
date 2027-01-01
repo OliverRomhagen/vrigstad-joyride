@@ -30,18 +30,18 @@ function run(storage: () => MacroStorage = memory) {
 describe('DiveRun', () => {
   it('says a clean dive as its score, the judges and what it was, and keeps it as the best', () => {
     const { said, records, dives } = run();
-    dives.finish(result({}), 3, 0);
+    dives.finish(result({}), 3);
     expect(said[0]).toBe('Dive 5 (4.5 · 5 · 5.5): 1 somersault, 6° off · new best');
     expect(records.best('dive.top')).toBe(5);
-    dives.finish(result({ score: 3.5, judges: [3.5, 3.5, 3.5], halfSomersaults: 1, halfTwists: 3, offDeg: 0 }), 3, 0);
+    dives.finish(result({ score: 3.5, judges: [3.5, 3.5, 3.5], halfSomersaults: 1, halfTwists: 3, offDeg: 0 }), 3);
     expect(said[1]).toBe('Dive 3.5 (3.5 · 3.5 · 3.5): ½ somersault, 1½ twists, 0° off · best 5');
   });
 
   it('keeps the bests after a reload, each platform its own', () => {
     const storage = memory();
-    run(() => storage).dives.finish(result({ score: 6 }), 3, 0);
+    run(() => storage).dives.finish(result({ score: 6 }), 3);
     const again = run(() => storage);
-    again.dives.finish(result({ score: 2, halfSomersaults: 0 }), 1.2, 0);
+    again.dives.finish(result({ score: 2, halfSomersaults: 0 }), 1.2);
     expect(again.said[0]).toBe('Dive 2 (4.5 · 5 · 5.5): a plain drop, 6° off · new best');
     expect(again.records.best('dive.top')).toBe(6);
     expect(again.records.best('dive.low')).toBe(2);
@@ -49,23 +49,25 @@ describe('DiveRun', () => {
 
   it('says a magplask with the beach groaning in Swedish', () => {
     const { said, records, dives } = run();
-    dives.finish(result({ kind: DiveKind.MAGPLASK, score: 1, judges: [1, 1, 1], offDeg: 71.6 }), 3, 0);
+    dives.finish(result({ kind: DiveKind.MAGPLASK, score: 1, judges: [1, 1, 1], offDeg: 71.6 }), 3);
     expect(said[0]).toBe('Magplask! 1: 72° off, flat on the water · "Aj aj aj, dä där kändes ända hit!"');
     expect(records.best('dive.top')).toBe(1);
   });
 
-  it('scores a bomben by the people it soaks, with its reach, kept on its own', () => {
+  it('says a bomben by its splash, bigger from the top, and keeps no record of it while no one bathes', () => {
     const { said, records, dives } = run();
-    dives.finish(result({ kind: DiveKind.BOMB, score: 0, judges: [0, 0, 0] }), 3, 2);
-    expect(said[0]).toBe('Bomben! Soaked 2 · reach 4.4 m · new best');
-    expect(records.best('dive.bomb')).toBe(2);
+    const bomb = result({ kind: DiveKind.BOMB, score: 0, judges: [0, 0, 0] });
+    dives.finish(bomb, 3);
+    dives.finish(bomb, 1.2);
+    expect(said).toEqual(['Bomben! A 4.4 m splash', "Bomben! A 3 m splash · from the top it's 4.4 m"]);
     expect(records.best('dive.top')).toBeNull();
+    expect(records.best('dive.low')).toBeNull();
     expect(DiveRun.reachM(1.2)).toBeCloseTo(2.96, 9);
   });
 
   it('still says the score when the storage refuses, and that it was not saved', () => {
     const { said, dives } = run(blocked);
-    dives.finish(result({}), 3, 0);
+    dives.finish(result({}), 3);
     expect(said[0]).toBe(
       'Dive 5 (4.5 · 5 · 5.5): 1 somersault, 6° off · new best · not saved: this browser keeps no data',
     );

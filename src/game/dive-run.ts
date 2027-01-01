@@ -1,12 +1,11 @@
 // A dive's outcome (#2603): the best kept for each platform between visits (records-store.ts), and the score said in
-// one plain line, the judges and what you did with it, which a screen reader reads as the toast. A bomben's score is
-// how many it soaks. And the hints: how to dive, the first time you stand on a platform, and once after a step off the
+// one plain line, the judges and what you did with it, which a screen reader reads as the toast. A bomben is said by
+// its splash, and keeps no record until there are bathers for it to soak. And the hints: how to dive, the first time you stand on a platform, and once after a step off the
 // edge, which is a plain fall. The rules are in sim/dive.ts. No three.js, no DOM.
+import { DIVING_TOWER } from '#world/diving-tower';
 import { RecordOrder, type RecordsStore } from './records-store';
 import { DiveKind, type DiveResult, levelOf } from './sim/dive';
 
-/** The record a bomben's best is kept under: the most people soaked. */
-const BOMB_RECORD = 'dive.bomb';
 /** a bomben's splash reaches this far, and this much further a metre it fell (m) */
 const BOMB_REACH_M = 2,
   BOMB_REACH_PER_M = 0.8;
@@ -16,6 +15,9 @@ const NOT_SAVED = 'not saved: this browser keeps no data';
 const SCORE_S = 4.5,
   HINT_S = 6;
 
+const TOP_M = DIVING_TOWER.levels[0].aboveWaterM;
+/** a length in metres as said: to a tenth, without a trailing .0 */
+const metres = (m: number) => `${Number(m.toFixed(1))} m`;
 /** `n` halves as a person says them: ½, 1, 1½ */
 const halves = (n: number) => `${n >= 2 ? Math.floor(n / 2) : ''}${n % 2 ? '½' : ''}`;
 const many = (n: number, what: string) => `${halves(n)} ${what}${n > 2 ? 's' : ''}`;
@@ -31,23 +33,24 @@ export class DiveRun {
 
   constructor(private readonly g: DiveRunDeps) {}
 
-  /** How far a bomben `fromM` m over the water soaks people (m). */
+  /** How far a bomben's splash `fromM` m over the water reaches (m). */
   static reachM(fromM: number) {
     return BOMB_REACH_M + BOMB_REACH_PER_M * fromM;
   }
 
-  /** A dive `fromM` m over the water went in as `r`, soaking `soaked` people as a bomben: kept if it's the best, and said. */
-  finish(r: DiveResult, fromM: number, soaked: number) {
-    const isBomb = r.kind === DiveKind.BOMB,
-      outcome = isBomb
-        ? this.g.records.offer(BOMB_RECORD, soaked, RecordOrder.HIGHER)
-        : this.g.records.offer(`dive.${levelOf(fromM)}`, r.score, RecordOrder.HIGHER),
+  /** A dive `fromM` m over the water went in as `r`: said, and kept if it's the platform's best. */
+  finish(r: DiveResult, fromM: number) {
+    let line: string;
+    if (r.kind === DiveKind.BOMB) {
+      line = `Bomben! A ${metres(DiveRun.reachM(fromM))} splash`;
+      if (fromM < TOP_M) line += ` · from the top it's ${metres(DiveRun.reachM(TOP_M))}`;
+      this.g.toast(line, SCORE_S);
+      return line;
+    }
+    const outcome = this.g.records.offer(`dive.${levelOf(fromM)}`, r.score, RecordOrder.HIGHER),
       best = `${outcome.isRecord ? 'new best' : `best ${outcome.best}`}${outcome.kept ? '' : ` · ${NOT_SAVED}`}`,
       off = Math.round(r.offDeg);
-    let line: string;
-    if (isBomb) line = `Bomben! Soaked ${soaked} · reach ${DiveRun.reachM(fromM).toFixed(1)} m · ${best}`;
-    else if (r.kind === DiveKind.MAGPLASK)
-      line = `Magplask! ${r.score}: ${off}° off, flat on the water · ${MAGPLASK_LINE}`;
+    if (r.kind === DiveKind.MAGPLASK) line = `Magplask! ${r.score}: ${off}° off, flat on the water · ${MAGPLASK_LINE}`;
     else {
       const did =
         [r.halfSomersaults && many(r.halfSomersaults, 'somersault'), r.halfTwists && many(r.halfTwists, 'twist')]
