@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BUILT_IN_MACROS } from '#game/built-in-macros';
 import { type Poi, PoiKind, type WorldData } from '#world/data';
 import { Heightfield } from '#world/heightfield';
 import { landmarksByBuilding, TORGET_9 } from '#world/landmarks';
@@ -82,7 +83,12 @@ describe('the salon', () => {
     expect(hairdressers(planned)).toHaveLength(1); // the map data puts the real salon in this house
     expect(hairdressers(signs)).toEqual([]);
     expect(signs.length).toBe(planned.length);
-    expect(signs.at(-1)!.text).toBe('Frisör');
+    expect(signs.at(-1)).toMatchObject({ text: 'Permanenten', small: 'Damfrisering' }); // the name its house was given
+    expect(BUILT_IN_MACROS.find(m => m.name === 'frisor')!.title).toBe(signs.at(-1)!.text); // its mode's plate says it too
+  });
+
+  it("says the trade's word when no sign was planned for the real salon", () => {
+    expect(withSalonSign([], [], room)[0]).toMatchObject({ text: 'Frisör', small: null });
   });
 
   it("drops only the real salon's node's sign, not a way's with the same OSM id", () => {
@@ -94,6 +100,6 @@ describe('the salon', () => {
       ],
       planned = [0, 1].map(poi => ({ ...own, poi, text: `poi ${poi}` })),
       signs = withSalonSign(planned, pois, room);
-    expect(signs.map(s => s.text)).toEqual(['poi 1', 'Frisör']);
+    expect(signs.map(s => s.text)).toEqual(['poi 1', 'poi 0']); // the real salon's planned name, on the salon's own sign
   });
 });
