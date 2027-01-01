@@ -322,7 +322,7 @@ export class Gateways {
   update() {
     const kept = this.active?.site?.gateway.keptWithin,
       you = this.g.game.ride ?? this.g.player;
-    if (kept && Math.hypot(you.x - kept.x, you.z - kept.z) > kept.m) this.end(true);
+    if (kept && Math.hypot(you.x - kept.x, you.z - kept.z) > kept.radiusM) this.end(true);
     const s = this.pending,
       lab = s?.gateway.lab;
     if (!s || !this.g.game.started) return;

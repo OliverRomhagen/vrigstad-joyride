@@ -79,8 +79,8 @@ export interface ModeGateway extends GatewayBase {
   readonly modes?: readonly string[];
   /** the gateway whose mode this one's is, when both set up the same (Gunnar's notice leads to his arena): one mode, whichever you came in by */
   readonly modeOf?: GatewayId;
-  /** the mode ends, with `saysEnded`, once you are further than `m` from (x, z); without it, it holds anywhere */
-  readonly keptWithin?: { readonly x: number; readonly z: number; readonly m: number };
+  /** the mode ends, with `saysEnded`, once you are further than `radiusM` from (x, z); without it, it holds anywhere */
+  readonly keptWithin?: { readonly x: number; readonly z: number; readonly radiusM: number };
   /** console lines that tidy up the mode's own things on the way out (the RC remote put down), before you're put back beside it */
   readonly leaveLines?: string;
   /** the lab experiment its mode needs (an id in LAB_EXPERIMENTS): a notice first, and a reload when it's off */
@@ -252,7 +252,7 @@ export const GATEWAYS: readonly Gateway[] = [
     leave: 'Leave the gun bench',
     lines: 'macro bossmakarn', // the `bossmakarn` mode: at the gun bench, the gun in your hand in the vise
     leaveLines: 'practice off', // a gun the range lent you goes back, and what you own stays
-    keptWithin: { x: GUN_BENCH.x, z: GUN_BENCH.z, m: BENCH_KEPT_M },
+    keptWithin: { x: GUN_BENCH.x, z: GUN_BENCH.z, radiusM: BENCH_KEPT_M },
     saysIn: ['Bössmakarn: take the gun apart and build it again. E at the vise opens the bench.'],
     saysOut: ['You’ve left the gun bench. Your build stays on the gun.'],
     saysEnded: 'You’re away from the gun bench.',
