@@ -3,7 +3,7 @@
 // (police.ts) and getting caught (actions.ts) keep only their rules: who is wanted, the fine, where you are put.
 import type { PointXZ } from '#world/buildings';
 import { fmtKr } from './economy';
-import { EventOrigin, type GameEvents } from './sim/events';
+import { EventOrigin, type GameEvents, type StarAdded } from './sim/events';
 import { RadioEvent, withRadio } from './sim/police-radio';
 import { toastSecs } from './sim/toast-secs';
 
@@ -11,19 +11,46 @@ import { toastSecs } from './sim/toast-secs';
 export interface WantedReactionsDeps {
   drawStars(): void; // the HUD reads the stars and redraws them
   toast(msg: string): void;
+  /** how many toasts have replaced the HUD's plate at once so far, from anywhere, not those held to wait their turn (Hud.toastsShownAtOnce) */
+  toastsShownAtOnce(): number;
   titleCard(title: string, msg: string, secs?: number): void; // secs: how long it stays on screen, else TITLE_CARD_S
   /** the police radio's line for this moment (sim/police-radio.ts), naming the street at `at`, else where you are */
   radio(e: RadioEvent, at?: PointXZ): string;
 }
 
-/** Listens for the wanted level's events; the function it returns stops listening. */
-export function reactToWanted(events: Pick<GameEvents, 'on'>, g: WantedReactionsDeps): () => void {
+/** What reactToWanted returns: `raising`, for the police to raise their stars through, and `off` to stop listening. */
+export interface WantedReactions {
+  /** raises an event on the bus, noting for a star how many toasts were up when it was raised */
+  readonly raising: Pick<GameEvents, 'emit'>;
+  off(): void;
+}
+
+/** Listens for the wanted level's events. */
+export function reactToWanted(events: Pick<GameEvents, 'on' | 'emit'>, g: WantedReactionsDeps): WantedReactions {
+  // The star's toast shows once its step is over, but the rules toast at once: a toast raised after the star in its step,
+  // such as the wreck line when ramming a police car wrecks you, would be covered by it. So the star's toast gives way
+  // to another module's toast shown after the star, as it did when the star toasted at once; a later star's toast
+  // still replaces an earlier star's. A toast held to wait its turn covers nothing, so it isn't counted (Hud.toast).
+  let ownToasts = 0; // the star toasts shown at once here
+  const othersToasts = () => g.toastsShownAtOnce() - ownToasts,
+    othersAtStar = new WeakMap<StarAdded, number>(); // othersToasts() when each star was raised, by its payload
+  const raising: Pick<GameEvents, 'emit'> = {
+    emit(name, payload) {
+      if (name === 'star-added') othersAtStar.set(payload as StarAdded, othersToasts());
+      events.emit(name, payload);
+    },
+  };
   const offs = [
     // your own stars and toast: a friend's star, once the room sends them (#1305), isn't yours to draw
-    events.on('star-added', ({ why, radio }, origin) => {
+    events.on('star-added', (star, origin) => {
       if (origin !== EventOrigin.LOCAL) return;
+      const { why, radio } = star,
+        others = othersAtStar.get(star); // none for a star raised straight on the bus: nothing to give way to
       g.drawStars();
-      if (why) g.toast(withRadio(why, g.radio(radio)));
+      if (!why || (others !== undefined && othersToasts() !== others)) return;
+      const before = g.toastsShownAtOnce();
+      g.toast(withRadio(why, g.radio(radio)));
+      ownToasts += g.toastsShownAtOnce() - before; // none when it was held to wait its turn
     }),
     events.on('caught', ({ fineKr, x, z }, origin) => {
       if (origin !== EventOrigin.LOCAL) return;
@@ -35,7 +62,10 @@ export function reactToWanted(events: Pick<GameEvents, 'on'>, g: WantedReactions
       g.titleCard('Gripen!', msg, said ? toastSecs(msg) : undefined); // a radio line makes the card long: it stays on screen long enough to read, as a toast does, though you move again after TITLE_CARD_S
     }),
   ];
-  return () => {
-    for (const off of offs) off();
+  return {
+    raising,
+    off: () => {
+      for (const off of offs) off();
+    },
   };
 }

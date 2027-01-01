@@ -70,6 +70,7 @@ export class Hud {
   private toastT = 0; // s until the toast hides
   private readonly held: HeldToast[] = []; // raised while paused, shown in turn once the game runs
   private shownMsg: string | null = null; // the timed toast on screen, kept again if one raised while paused covers it
+  private toastN = 0; // toasts that replaced the plate at once, not held (toastsShownAtOnce)
   private saidN = 0; // counts toasts, so a frame's late write for screen readers says only the newest
   private spokenN = 0; // the same for `say`, which has a region of its own, so a toast and a line in one frame are both read
   private clockS = 0; // the game clock (s) the route plans against, so it can replan every few seconds
@@ -88,6 +89,11 @@ export class Hud {
     this.drawClock();
   }
 
+  /** how many toasts have replaced the plate at once, not held to wait their turn: the star's toast gives way to one shown after the star in its step (wanted-reactions.ts) */
+  get toastsShownAtOnce() {
+    return this.toastN;
+  }
+
   /** whether a toast is showing */
   get toasting() {
     return this.toastT > 0;
@@ -97,7 +103,10 @@ export class Hud {
   toast(msg: string, secs?: number, cls?: string) {
     // behind those still held, so they show in the order raised
     if (!this.g.paused && this.held.length) holdToast(this.held, { msg, secs, cls });
-    else this.show(msg, secs, cls);
+    else {
+      if (!this.g.paused) this.toastN++; // a paused show is held too (show)
+      this.show(msg, secs, cls);
+    }
   }
 
   private show(msg: string, secs?: number, cls?: string) {

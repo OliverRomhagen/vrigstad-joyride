@@ -991,8 +991,8 @@ function openGround(x: number, z: number) { if (inWater(x, z)) return false; if 
 // the game's events (src/game/sim/events.ts, #367): the rules raise them, the loop delivers them after each step, and
 // what reacts to them listens here or in its own module
 const events = new GameEvents();
-reactToWanted(events, { drawStars: () => drawStars(), toast, titleCard, radio: radioSays });   // the stars on the HUD, the star's toast and the Gripen! card, each with the radio's line (wanted-reactions.ts)
-const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, radio: radioSays, events, openGround,
+const wantedReactions = reactToWanted(events, { drawStars: () => drawStars(), toast, toastsShownAtOnce: () => hud.toastsShownAtOnce, titleCard, radio: radioSays });   // the stars on the HUD, the star's toast and the Gripen! card, each with the radio's line (wanted-reactions.ts)
+const wanted: Wanted = new Wanted({ roads, rnd, pick, removeCar, drive, toast, radio: radioSays, events: wantedReactions.raising, openGround,
   isClear: (x, z) => fleet.isClear(x, z), spawnCar: (x, z, h) => addCar('polis', x, z, h, CarMode.POLICE),
   drawStars: () => drawStars(), showEvading: on => $('stars').classList.toggle('evading', on), caught: n => busted(n),
   get lyingLow() { return !!places.inside; }, get god() { return health.god; }, get raggar() { return youRaggar(); },

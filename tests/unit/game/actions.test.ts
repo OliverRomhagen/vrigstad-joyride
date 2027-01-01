@@ -234,6 +234,7 @@ function actions(
   reactToWanted(bus, {
     drawStars: () => {},
     toast: m => g.toast(m),
+    toastsShownAtOnce: () => 0, // stars raised straight on the bus: nothing for the star's toast to give way to
     titleCard: (t, m, secs) => g.titleCard(t, m, secs),
     radio: (e, at) => radio.say(e, at),
   });

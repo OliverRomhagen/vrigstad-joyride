@@ -119,6 +119,7 @@ function wanted(
   reactToWanted(bus, {
     drawStars: () => deps.drawStars(),
     toast: deps.toast,
+    toastsShownAtOnce: () => 0, // stars raised straight on the bus: nothing for the star's toast to give way to
     titleCard: () => {},
     radio: e => deps.radio?.(e) ?? '',
   });
