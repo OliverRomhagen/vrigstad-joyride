@@ -33,7 +33,7 @@ describe('DiveRun', () => {
     expect(said[0]).toBe('Dive 5: 1 somersault, 6° off · new best');
     expect(records.best('dive.top')).toBe(5);
     dives.finish(result({ score: 3.5, halfSomersaults: 1, halfTwists: 3, offDeg: 0 }), 3);
-    expect(said[1]).toBe('Dive 3.5: ½ somersault, 1½ twists, 0° off · best 5');
+    expect(said[1]).toBe('Dive 3.5: ½ somersault, 1½ twists, 0° off · best 5 · 2nd in the top ten');
   });
 
   it('keeps the bests after a reload, each platform its own', () => {

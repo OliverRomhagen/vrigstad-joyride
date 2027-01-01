@@ -1,12 +1,14 @@
 // An RC toy's challenge on screen (#2068): while one is on (the plane's rings, the car's gates, the helicopter's
 // delivery round), a plate with the run's clock, where you are in it (the ring or gate and the lap, or the parcel) and
 // the penalties, the best and the par; a mark over the next ring, or an arrow at the screen's edge towards it
-// when it's out of sight; and at the finish a panel with the total against the best and the par. What matters is said
+// when it's out of sight; and at the finish a panel with the total against the best and the par, and the top ten, in a
+// multiplayer room the room's, with the others' names (records-store.ts standings). What matters is said
 // in a live region too: the start, a miss, a parcel taken and delivered, the finish. Its elements are made here, only
 // with the lab on. Page code: it uses the DOM and the camera.
 import * as THREE from 'three';
 import type { DeliveryRun, RoundResult } from './delivery-run';
 import { RoundEvent } from './delivery-run';
+import { placeWord, standingLines } from './records-store';
 import type { RingRun, RunResult } from './ring-run';
 import { RunEvent } from './ring-run';
 import { type DeliveryWorld, dropSurfaceY, PARCEL_M } from './sim/delivery';
@@ -92,7 +94,10 @@ export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN, word =
     par =
       r.totalS <= r.parS
         ? `Under par (${w.time(r.parS)})`
-        : `${w.diff(r.totalS - r.parS)} over par (${w.time(r.parS)})`;
+        : `${w.diff(r.totalS - r.parS)} over par (${w.time(r.parS)})`,
+    // a list of one would only say the best again
+    top = r.standings.length > 1 ? standingLines(r.standings, w.time, r.latestAt) : [],
+    rank = top.findIndex(l => l.isLatest);
   return {
     total: w.time(r.totalS),
     laps: r.lapsS.length ? 'Laps ' + r.lapsS.map(l => w.time(l)).join(' · ') : '',
@@ -100,6 +105,8 @@ export function finishLines(r: Readonly<RunResult>, w: TimeWords = SHOWN, word =
     best,
     par,
     unsaved: r.kept ? '' : 'Not saved: this browser keeps no data',
+    top,
+    place: rank < 0 ? '' : `${placeWord(rank)} in the top ten`,
   };
 }
 
@@ -211,7 +218,7 @@ export class RingCourseHud {
     this.drawPanel(shown);
     this.panelUntilS = nowS + FINISH_SHOWN_S;
     this.say(
-      ['Finished in ' + spoken.total, spoken.laps, spoken.missed, spoken.best, spoken.par, spoken.unsaved]
+      ['Finished in ' + spoken.total, spoken.laps, spoken.missed, spoken.best, spoken.par, spoken.place, spoken.unsaved]
         .filter(Boolean)
         .join('. '),
     );
@@ -314,6 +321,19 @@ export class RingCourseHud {
         line('p', l.best),
         line('p', l.par),
       ];
+    if (l.top.length) {
+      // yours marked by weight, the run just made by the gold too, so neither leans on colour alone
+      const list = doc.createElement('ol');
+      list.className = 'top-ten';
+      for (const t of l.top) {
+        const item = doc.createElement('li');
+        item.textContent = t.text;
+        item.classList.toggle('yours', t.isYours);
+        item.classList.toggle('latest', t.isLatest);
+        list.append(item);
+      }
+      parts.push(list);
+    }
     if (l.unsaved) parts.push(line('small', l.unsaved));
     this.panel.replaceChildren(...parts);
   }

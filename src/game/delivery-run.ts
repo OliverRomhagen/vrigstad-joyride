@@ -1,8 +1,9 @@
 // The RC helicopter's delivery round run: while it is on (the helicopter steered and whole, its challenge
 // picked at Lillebror's), a parcel waits by him to be taken; the round's rules are in sim/delivery.ts. Its time is kept
 // as a record (records-store.ts) beside the round's par, as a course's is (ring-run.ts). A crash, the remote put down or
-// the challenge left ends a round. Each player flies it alone: nothing of it goes to a room. No three.js, no DOM.
-import { believableTime, RecordOrder, type RecordsStore } from './records-store';
+// the challenge left ends a round. Each player flies it alone: nothing of it goes to a room, only the top ten it made
+// (records-store.ts). No three.js, no DOM.
+import { believableTime, RecordOrder, type RecordsStore, type Standing } from './records-store';
 import {
   DeliveryEvent,
   type DeliveryRound,
@@ -27,13 +28,16 @@ export interface RoundResult {
   bestBeforeS: number | null;
   isRecord: boolean;
   kept: boolean;
+  /** the round's top ten after this round, as a course's run has it (RunResult.standings) */
+  standings: readonly Standing[];
+  latestAt: number | null;
 }
 
 export interface DeliveryRunDeps {
   /** whether the round is on, the helicopter, and a count of the picks, as a course's runner has; after the toys' step */
   carrier: { readonly on: boolean; readonly at: ParcelCarrier; readonly pick?: number };
   world: DeliveryWorld;
-  records: Pick<RecordsStore, 'offer' | 'best'>;
+  records: Pick<RecordsStore, 'offer' | 'best' | 'standings'>;
   /** each event of a round as it happens, `drop` the drop it was at (0-based) */
   heard?(event: RoundEvent, drop: number): void;
 }
@@ -108,12 +112,9 @@ export class DeliveryRun {
 
   private finish(bestBefore: number | null) {
     const s = this.state,
-      outcome = this.g.records.offer(
-        deliveryRecordId(this.round),
-        s.clockS,
-        RecordOrder.LOWER,
-        b => believableTime(b, this.round.parTimeS) !== null,
-      );
+      id = deliveryRecordId(this.round),
+      couldBe = (b: number) => believableTime(b, this.round.parTimeS) !== null,
+      outcome = this.g.records.offer(id, s.clockS, RecordOrder.LOWER, couldBe);
     s.bestS = believableTime(outcome.best, this.round.parTimeS) ?? s.clockS;
     this.resultNow = {
       totalS: s.clockS,
@@ -123,6 +124,8 @@ export class DeliveryRun {
       bestBeforeS: bestBefore,
       isRecord: outcome.isRecord,
       kept: outcome.kept,
+      standings: this.g.records.standings(id, RecordOrder.LOWER, couldBe),
+      latestAt: outcome.at ?? null,
     };
     this.rounds++;
     restartDelivery(s);

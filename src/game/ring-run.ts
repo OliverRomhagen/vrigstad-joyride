@@ -3,8 +3,8 @@
 // Passing it starts the clock; the last ring stops it, and the run's total is kept as a record (records-store.ts) beside
 // the course's par. A crash or the remote put down ends a run, and picking the course again starts the next fresh. The
 // rules of a run are in sim/ring-course.ts; this joins them to a toy and the records. Each player runs on their own:
-// nothing of a run is sent to a room. No three.js, no DOM.
-import { believableTime, RecordOrder, type RecordsStore } from './records-store';
+// nothing of a run is sent to a room, only the top ten it made (records-store.ts). No three.js, no DOM.
+import { believableTime, RecordOrder, type RecordsStore, type Standing } from './records-store';
 import {
   CourseEvent,
   type CourseState,
@@ -38,6 +38,10 @@ export interface RunResult {
   isRecord: boolean;
   /** false when the browser refused to save it: the best lasts only this visit */
   kept: boolean;
+  /** the course's top ten after this run, yours and in a room the others' (RecordsStore.standings) */
+  standings: readonly Standing[];
+  /** this run's date in `standings` when it made your top ten, else null */
+  latestAt: number | null;
 }
 
 /** What a run reads from the rest of the game. */
@@ -49,7 +53,7 @@ export interface RingRunDeps {
    */
   runner: { readonly on: boolean; readonly at: RingPoint; readonly pick?: number };
   groundAt(x: number, z: number): number;
-  records: Pick<RecordsStore, 'offer' | 'best'>;
+  records: Pick<RecordsStore, 'offer' | 'best' | 'standings'>;
   /** each event of a run as it happens, `ring` the ring it was at (the one passed or missed), or -1 */
   heard?(event: RunEvent, ring: number): void;
 }
@@ -145,12 +149,9 @@ export class RingRun {
   private finish(bestBefore: number | null) {
     const s = this.state,
       total = totalTimeS(s),
-      outcome = this.g.records.offer(
-        recordIdOf(this.course),
-        total,
-        RecordOrder.LOWER,
-        b => believableTime(b, this.course.parTimeS) !== null,
-      );
+      id = recordIdOf(this.course),
+      couldBe = (b: number) => believableTime(b, this.course.parTimeS) !== null,
+      outcome = this.g.records.offer(id, total, RecordOrder.LOWER, couldBe);
     s.bestS = believableTime(outcome.best, this.course.parTimeS) ?? total;
     this.resultNow = {
       totalS: total,
@@ -163,6 +164,8 @@ export class RingRun {
       bestBeforeS: bestBefore,
       isRecord: outcome.isRecord,
       kept: outcome.kept,
+      standings: this.g.records.standings(id, RecordOrder.LOWER, couldBe),
+      latestAt: outcome.at ?? null,
     };
     this.runs++;
     restartCourse(s);

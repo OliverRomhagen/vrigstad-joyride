@@ -179,6 +179,12 @@ body { isolation: isolate; }
 #ring-finish .title { font: 600 15px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--gold); }
 #ring-finish .total { display: block; font: 600 40px/1.1 var(--display); }
 #ring-finish small { display: block; margin-top: 4px; font-size: 12px; opacity: .8; }
+/* the top ten (records-store.ts standings): two columns of five, so ten lines fit a phone held sideways; yours bold,
+   the run just made gold as well */
+#ring-finish .top-ten, #donuts .top-ten { margin: 6px 0 0; padding: 0; list-style: none; columns: 2; column-gap: 16px; text-align: left; font: 500 12px/1.4 var(--body); }
+#ring-finish .top-ten li, #donuts .top-ten li { break-inside: avoid; white-space: nowrap; opacity: .8; }
+#ring-finish .top-ten .yours, #donuts .top-ten .yours { font-weight: 700; opacity: 1; }
+#ring-finish .top-ten .latest, #donuts .top-ten .latest { color: var(--gold); }
 @media (prefers-reduced-motion: no-preference) {
   #ring-finish:not([hidden]) { animation: ring-finish .35s ease-out; }
   @keyframes ring-finish { from { opacity: 0; translate: -50% -8px; } }

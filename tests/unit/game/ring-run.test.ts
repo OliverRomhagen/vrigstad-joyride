@@ -272,7 +272,10 @@ describe('ring course run with the RC plane', () => {
       first = setup(storage);
     flyAlong(first.step, takeOff(first), courseWaypoints());
     const best = first.run.result?.totalS ?? Number.NaN;
-    expect(JSON.parse(storage.data.get(RECORDS_KEY) ?? '{}').records[recordIdOf(TORGET_RINGS)]).toBeCloseTo(best, 6);
+    expect(JSON.parse(storage.data.get(RECORDS_KEY) ?? '{}').records[recordIdOf(TORGET_RINGS)][0].value).toBeCloseTo(
+      best,
+      6,
+    );
     // the next visit: a new page reads the best back
     const again = setup(storage);
     expect(again.run.state.bestS).toBeCloseTo(best, 6);
@@ -286,6 +289,10 @@ describe('ring course run with the RC plane', () => {
     expect(again.run.result?.bestS).toBeCloseTo(best, 6);
     expect(again.run.result?.bestBeforeS).toBeCloseTo(best, 6);
     expect(again.run.state.bestS).toBeCloseTo(best, 6);
+    // both runs in the course's top ten, the best first, the slower one marked as the run just made
+    const { standings, latestAt } = again.run.result!;
+    expect(standings.map(s => s.value)).toEqual([best, again.run.result?.totalS]);
+    expect(latestAt).toBe(standings[1]?.at);
   });
 
   it('reads a saved best that no run could have made as none', () => {
