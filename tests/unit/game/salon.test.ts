@@ -53,7 +53,7 @@ describe('the barber chair', () => {
   const room = { floorY: 7 } as Room;
   function setUp(
     builderRefusal: string | null = null,
-    { asYourself = true, builderOpen = false, kr = 0, knockedDown = false } = {},
+    { asYourself = true, builderOpen = false, kr = 0, knockedDown = false, isOpen = true } = {},
   ) {
     const chair = salonPoint(BARBER_CHAIR.u, BARBER_CHAIR.v),
       player = { x: chair.x + 0.8, z: chair.z, h: 0 },
@@ -61,6 +61,7 @@ describe('the barber chair', () => {
       salon = new Salon({
         room,
         game: { inCar: false, started: true },
+        isOpen,
         knockedDown,
         player,
         wallet: { kr },
@@ -153,6 +154,13 @@ describe('the barber chair', () => {
   it('seats nobody knocked flat, even when the command is typed', () => {
     const { seen, sit } = setUp(null, { knockedDown: true });
     expect(sit()).toMatchObject({ ok: false, text: 'Get up first.' });
+    expect(seen.sessions).toEqual([]);
+    expect(seen.sat).toEqual([]);
+  });
+
+  it("seats nobody outside the salon's hours, and says when it is open", () => {
+    const { seen, sit } = setUp(null, { isOpen: false });
+    expect(sit()).toMatchObject({ ok: false, text: "The salon is shut. It's open 09:00 to 18:00." });
     expect(seen.sessions).toEqual([]);
     expect(seen.sat).toEqual([]);
   });

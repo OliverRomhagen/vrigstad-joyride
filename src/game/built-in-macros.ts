@@ -198,7 +198,7 @@ export const BUILT_IN_MACROS: readonly BuiltInMacro[] = [
   {
     name: 'frisor',
     title: 'Permanenten', // the salon's sign (withSalonSign in src/world/salon.ts)
-    lines: 'go frisor',
+    lines: 'time noon; go frisor', // within the salon's hours (SALON_HOURS), its lamps on
     help: 'in the hair salon on Torget, at the barber chair: sit down and pick a new haircut in the mirror',
     showcase: true,
   },
