@@ -553,6 +553,18 @@ describe('GameLoop', () => {
       expect(o.loop.climbing?.t).toBeGreaterThan(0);
     });
 
+    it("draws a new dive's take-off from upright, not from the last dive's entry", () => {
+      const o = onTop(2.6),
+        before = o.loop as unknown as { divePitchBefore: number; diveTwistBefore: number };
+      o.step(STEP_S, 0, 0);
+      before.divePitchBefore = before.diveTwistBefore = 5; // as the frame left them after a dive before this one
+      o.game.jumpQ = true;
+      o.step(STEP_S, 0, 0);
+      expect(o.loop.isDiving).toBe(true);
+      expect(before.divePitchBefore).toBe(0);
+      expect(before.diveTwistBefore).toBe(0);
+    });
+
     it('takes a tap of Space as the take-off alone, and tucks only when it is held', () => {
       const dive = (holdSteps: number) => {
         const o = onTop(2.6),

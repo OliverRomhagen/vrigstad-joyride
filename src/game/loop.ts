@@ -665,6 +665,7 @@ export class GameLoop {
         dive.active = false; // knocked down, caught or moved: no score
       if (takesOff) {
         takeOff(dive, boardM, player.h, player.speed);
+        this.divePitchBefore = this.diveTwistBefore = 0; // drawn from upright, not from the last dive's entry
         this.diveJumpS = 0;
       } else if (dive.active) {
         this.diveJumpS = input.jumpHeld ? this.diveJumpS + dt : 0;
