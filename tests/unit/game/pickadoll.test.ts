@@ -378,7 +378,7 @@ describe('a shot that lands on someone lying on the ground', () => {
 
   it('jolts the body along the shot, by its push, as no crime of its own (#2909)', () => {
     const { halmgubbe, nudges, told } = landOn(true);
-    expect(told).toEqual([[halmgubbe, true]]); // the shot's victim, as anyone it hits, fired where it is a crime
+    expect(told).toEqual([[halmgubbe, true, false]]); // the shot's victim, as anyone it hits, fired where it is a crime, and no blast's
     expect(nudges.length).toBe(1);
     const [, dx, dz, speedMs, by] = nudges[0]!;
     expect([dx, dz]).toEqual([0, -1]); // the shot's way along the ground
@@ -458,12 +458,12 @@ describe('a shot that lands on someone lying on the ground', () => {
     expect([dx, dz]).toEqual([1, 0]); // east, away from the blast, from the hips rather than where they stood
     expect(speedMs).toBeGreaterThan(0);
     expect(by).toBe(JoltBy.YOUR_SHOT); // the blast's crime: the jolt adds no knock-down of its own
-    expect(told).toEqual([[villager, true]]); // a victim of the blast, who reports it
+    expect(told).toEqual([[villager, true, true]]); // a victim of the blast, who reports it
   });
 
   it('thrown where shooting is free, its victim lying there is told so', () => {
     const { villager, nudges, told } = blastNearBody({ isCrime: false });
-    expect(told).toEqual([[villager, false]]);
+    expect(told).toEqual([[villager, false, true]]);
     expect(nudges[0]![4]).toBe(JoltBy.YOUR_SHOT);
   });
 

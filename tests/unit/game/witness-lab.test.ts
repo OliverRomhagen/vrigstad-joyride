@@ -525,7 +525,7 @@ describe('the one your shot hits', () => {
       w = world([...crowd, ...bystanders]);
     w.lab.blast(0, -15, FUSE_S); // it goes off (main.ts's blastWentOff)
     for (const n of crowd) {
-      w.lab.victim(n); // as pickadoll.ts does: each one the blast reaches, then knocks over
+      w.lab.victim(n, true); // as pickadoll.ts does: each one the blast reaches, then knocks over
       n.down = true;
       dropWitness(n.witness!);
       expect(w.lab.knockedByShot(n)).toBe(true);
@@ -536,6 +536,17 @@ describe('the one your shot hits', () => {
     w.run(10);
     expect(w.stars).toEqual([{ msg: expect.stringContaining('grenade go off'), x: 0, z: -15 }]); // its own words, where it went off
     expect(w.shouts).toEqual([expect.stringMatching(BLAST_SHOUT)]);
+  });
+
+  it("a gun's shot that hits someone as your grenade goes off elsewhere is the shot's, where you fired it", () => {
+    const n = person(0, -3, 0),
+      w = world([n]);
+    w.lab.blast(12, -15, FUSE_S); // a grenade of yours goes off over there
+    w.lab.deed(DeedKind.SHOT); // as your gun fires, in the same step (main.ts's shotFired)
+    w.lab.victim(n); // and its shot hits them
+    const reported = w.lab.deeds.byId(n.witness!.victimDeedId);
+    expect(reported).toMatchObject({ x: 0, z: 0, isBlast: false }); // not the grenade's, where it went off
+    expect(w.lab.state.deeds).toBe(2);
   });
 
   it('a second grenade a moment later, while you keep throwing, is the same crime', () => {

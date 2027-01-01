@@ -171,9 +171,7 @@ export class WitnessLab {
   private shoutS = 0;
   /** the last person your shot hit, until the knock-down it gives them (knockedByShot) or the next step */
   private shotNpc: Npc | null = null;
-  /** the deeds' time of the last blast (s): a victim in that same moment is the blast's, raised where it went off */
-  private blastAtS = Number.NEGATIVE_INFINITY;
-  /** how long before it went off that blast was thrown (s): its victims' deed is done then, as the blast's is */
+  /** how long before it went off the last blast was thrown (s): its victims' deed is done then, as the blast's is */
   private blastThrownAgoS = 0;
   /** who is near enough to sense the deed being asked, nearest first: reused */
   private readonly near: Npc[] = [];
@@ -230,7 +228,6 @@ export class WitnessLab {
     at.z = z;
     at.baseY = this.g.groundAt(x, z);
     at.pose = SightPose.STANDING;
-    this.blastAtS = this.deeds.timeS;
     this.blastThrownAgoS = thrownAgoS;
     return this.raise(DeedKind.SHOT, true, at, thrownAgoS, true);
   }
@@ -331,15 +328,15 @@ export class WitnessLab {
    * Your shot hit `n`: they know who did it, whatever they faced, and call the police about the shot, quicker than one
    * who saw it, unless you reach them first (startVictim). A shot of a burst is that burst's deed, so it is still one
    * star. One knocked over by it calls once they are up. Needs no line of sight, but main.ts asks it only once the
-   * physics world has loaded, as every deed: before, a crime costs what it did without witnesses.
+   * physics world has loaded, as every deed: before, a crime costs what it did without witnesses. `ofBlast`: the last
+   * blast (blast(), just before) hit them, not a gun's shot, which can land in the same step.
    */
-  victim(n: Npc): void {
+  victim(n: Npc, ofBlast = false): void {
     // an arena dummy stands to be shot at; one already mad at you is busy with you: flooring them stays a knock-down
     if (n.fighter || n.mad > 0) return;
     this.shotHit(n);
     // a blast's victim: its deed is where it went off, done when it was thrown
-    const ofBlast = this.blastAtS === this.deeds.timeS,
-      at = ofBlast ? _blastAt : this.g.you(_you),
+    const at = ofBlast ? _blastAt : this.g.you(_you),
       { deed, fresh } = this.deeds.raise(DeedKind.SHOT, at, ofBlast ? this.blastThrownAgoS : 0);
     if (fresh) this.counts.deeds++;
     deed.witnessed = true;

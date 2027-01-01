@@ -507,9 +507,10 @@ export interface PickadollDeps {
   blastWentOff?(x: number, z: number, thrownAgoS: number): void;
   /**
    * your gun's shot, or a blast of yours, hit `n`, before it knocks them over: they report it when `isCrime` (as the shot
-   * was fired), and its knock-down is no crime of its own either way (WitnessLab.victim and shotHit, #34)
+   * was fired), and its knock-down is no crime of its own either way (WitnessLab.victim and shotHit, #34). `isBlast`:
+   * a blast hit them (told of by blastWentOff just before), not a gun's shot
    */
-  shotPerson?(n: Npc, isCrime: boolean): void;
+  shotPerson?(n: Npc, isCrime: boolean, isBlast: boolean): void;
   /** a shot landed at (x, y, z) (m) on a `kind` of surface: the night heist breaks a street lamp it hit (lab heist, #1722) */
   landed?(x: number, y: number, z: number, kind: HitKind): void;
   /** a shot of yours hit `car`: its crew turns on you (lab crews, #2136) */
@@ -2851,7 +2852,7 @@ export class Pickadoll {
       );
       if (splat?.onPeople && this.g.lyingPartNear?.(person, hit.x, hit.y, hit.z, this.lyingPart))
         fx.splatOnBox(this.lyingPart, hit, sized.splatM * splat.sizeK, colour, s.seed);
-      if (isYourCrime) this.g.shotPerson?.(person, s.isCrime);
+      if (isYourCrime) this.g.shotPerson?.(person, s.isCrime, !firesShot(weapon));
       this.joltLying(
         person,
         ammo,
@@ -2874,7 +2875,7 @@ export class Pickadoll {
         person.scale,
       );
     let movedProp = false; // whether a prop hit is knocked (all but a range target standing, under its fall)
-    if (person && isYourCrime) this.g.shotPerson?.(person, s.isCrime);
+    if (person && isYourCrime) this.g.shotPerson?.(person, s.isCrime, !firesShot(weapon));
     if (person)
       this.hitPerson(
         person,
@@ -2951,7 +2952,7 @@ export class Pickadoll {
       // it hits
       if (n.down) {
         if (this.g.ragdolls.hipsOf(n, hips) && blastPush(hit.x, hit.z, weapon.blastM, hips.x, hips.z, push)) {
-          if (isYourCrime) this.g.shotPerson?.(n, s.isCrime);
+          if (isYourCrime) this.g.shotPerson?.(n, s.isCrime, true);
           this.hurtLying(n, ammo, hpLossOf(knockbackNs * BLAST_SHARE), s.isMine);
           this.joltLying(
             n,
@@ -2965,7 +2966,7 @@ export class Pickadoll {
         continue;
       }
       if (!blastPush(hit.x, hit.z, weapon.blastM, n.x, n.z, push)) continue;
-      if (isYourCrime) this.g.shotPerson?.(n, s.isCrime);
+      if (isYourCrime) this.g.shotPerson?.(n, s.isCrime, true);
       this.hitPerson(
         n,
         s.isMine,
