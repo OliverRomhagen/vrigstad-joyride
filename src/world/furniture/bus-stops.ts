@@ -1,5 +1,6 @@
 // Bus stops (#3057): each mapped shelter where OpenStreetMap has it, open towards its stop's road, and each stop's sign,
-// by its shelter or at the kerb. The bench and bin of a stop without a shelter are in seats.ts. Pure: no three.js.
+// by its shelter or at the kerb. The bench of a stop without a shelter, and every stop's bin, are in seats.ts. Pure: no
+// three.js.
 import { FurnitureCode, type FurniturePoint, ROAD_WIDTH_M, RoadClass } from '#world/data';
 import { segmentDistance, segmentParam } from '#world/polygon';
 import { hash01 } from '#world/random';

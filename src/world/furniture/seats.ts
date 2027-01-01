@@ -107,14 +107,15 @@ function torgetBenchCandidates(placer: Placer): Candidate[] {
 
 /**
  * Bus stops: a bench back from the kerb facing the road, and its bin beside it, by the bench's id (for bins.ts to place
- * once the bench stands), on the stop's side (bus-stops.ts). A stop with a mapped shelter has its bench in the shelter.
+ * once the bench stands), on the stop's side (bus-stops.ts). A stop with a mapped shelter has its bench in the shelter,
+ * so it gets no bench, but its bin still stands where the bench's would: in `shelterBins`, for bins.ts to place anyway.
  */
 function busStopCandidates(placer: Placer) {
   const benches: Candidate[] = [];
   const binByBench = new Map<string, Candidate>();
+  const shelterBins: Candidate[] = [];
   for (const f of placer.data.fu ?? []) {
     if (f.k !== FurnitureCode.BUS_STOP) continue;
-    if (stopShelter(placer.data, f)) continue;
     const key = osmKey(f);
     const nearest = busRoadPoint(placer, f.x, f.z);
     if (!nearest) continue;
@@ -130,18 +131,22 @@ function busStopCandidates(placer: Placer) {
       0,
       nearest.ri,
     );
-    benches.push(bench);
     const along = FURNITURE.bench.widthM / 2 + BUS_BIN_M; // along the kerb, past the bench's end
-    binByBench.set(bench.id, {
+    const bin: Candidate = {
       ...bench,
       id: `gen:waste-bin:bus:${key}`,
       kind: 'waste-bin',
       modelId: FURNITURE['waste-bin'].modelId,
       x: bench.x + uz * along,
       z: bench.z - ux * along,
-    });
+    };
+    if (stopShelter(placer.data, f)) shelterBins.push(bin);
+    else {
+      benches.push(bench);
+      binByBench.set(bench.id, bin);
+    }
   }
-  return { benches, binByBench };
+  return { benches, binByBench, shelterBins };
 }
 
 /**
@@ -218,7 +223,8 @@ function churchBenchCandidates(placer: Placer): Candidate[] {
 
 /**
  * Places the benches, each place up to its count, Torget's kept apart. Returns Torget's accepted benches, for its bins,
- * and the bin candidates of the bus stops whose bench stands: no lone bin where the bench was turned down.
+ * and the bin candidates of the bus stops whose bench stands (no lone bin where the bench was turned down) or that have
+ * a shelter, whose own bench is the seat.
  */
 export function placeBenches(placer: Placer) {
   const bus = busStopCandidates(placer);
@@ -231,7 +237,7 @@ export function placeBenches(placer: Placer) {
   const placedByGroup = new Map<string, number>();
   const torgetBenches: Candidate[] = [];
   const churchBenches: Candidate[] = [];
-  const busBins: Candidate[] = [];
+  const busBins: Candidate[] = [...bus.shelterBins];
   for (const c of candidates) {
     const group = c.group ?? c.origin;
     if ((placedByGroup.get(group) ?? 0) >= (BENCH_CAP[c.origin] ?? Infinity)) continue;
