@@ -133,18 +133,23 @@ describe('marks: an objective comes and goes while the game runs', () => {
 
 describe('the kiosk coin, a tiokrona', () => {
   it('is inked round its shapes but not its letters', () => {
-    const coin = tiokronaGeometry(mergeGeo),
+    // the letters are the second part it paints; they come last in the coin
+    const painted: THREE.BufferGeometry[] = [],
+      coin = tiokronaGeometry(parts => {
+        const geo = mergeGeo(parts);
+        painted.push(geo);
+        return geo;
+      }),
       ink = coin.getAttribute(INK_EDGE_ATTRIBUTE),
-      corners = coin.getAttribute('position').count;
+      corners = coin.getAttribute('position').count,
+      letterCorners = painted[1].getAttribute('position').count;
+    expect(coin.index).toBeNull();
     expect(ink.count).toBe(corners);
-    let inkedTriangles = 0,
-      plainTriangles = 0;
-    for (let i = 0; i < corners; i += 3) {
-      const inked = [0, 1, 2].some(k => ink.getX(i + k) < 1 || ink.getY(i + k) < 1 || ink.getZ(i + k) < 1);
-      if (inked) inkedTriangles++;
-      else plainTriangles++;
-    }
-    expect(inkedTriangles).toBeGreaterThan(0);
-    expect(plainTriangles).toBeGreaterThan(0);
+    expect(letterCorners).toBeGreaterThan(0);
+    const noInk = (i: number) => ink.getX(i) === 1 && ink.getY(i) === 1 && ink.getZ(i) === 1 && ink.getW(i) === 0;
+    let inkedCorners = 0;
+    for (let i = 0; i < corners - letterCorners; i++) if (!noInk(i)) inkedCorners++;
+    expect(inkedCorners).toBeGreaterThan(0);
+    for (let i = corners - letterCorners; i < corners; i++) expect(noInk(i)).toBe(true);
   });
 });

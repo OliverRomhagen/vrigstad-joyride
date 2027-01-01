@@ -4,6 +4,7 @@
 // would smudge into a dark band at any distance the icon is seen from.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { MARK_COLOUR, MarkPurpose } from '#game/interactions';
 import { bakeInkEdges } from './ink-edges';
 import { INK_EDGE_ATTRIBUTE } from './ink-flag';
 import { INK_CREASE_DEG } from './toon-style';
@@ -23,7 +24,7 @@ const SEGMENTS = 40;
 const OPTICAL_LIFT_M = 0.008;
 
 /** Nordic gold in the shop's colour, the field a shade deeper so the relief reads against it */
-const GOLD = '#f2c230',
+const GOLD = MARK_COLOUR[MarkPurpose.SHOP],
   FIELD = '#d4a21e',
   HIGHLIGHT = '#f8d868'; // the relief's top, catching the light as worn brass does
 
@@ -156,7 +157,7 @@ function profileDetails(): [THREE.Shape, string][] {
     [-0.01, 0.17],
     [0.04, 0.16],
     [0.085, 0.12],
-    [0.11, 0.06],
+    [0.12, 0.045], // clear of its neighbours: two curls overlapping at one height would flicker
     [0.02, 0.115],
     [0.07, 0.075],
     [-0.04, 0.105],
